@@ -7855,10 +7855,12 @@ startup_quiz::add new-tab-door-while-form-holds-typed {
        {A box asks whether to apply the change first}}
   ok  0
   why {A form that holds something typed and not applied stops the doors into a new tab or
-       window: nothing is asked, opened or unselected, and the form stays as it is. Press OK
-       (the edit is written) or Cancel there, then press the door again. With nothing typed
-       the door opens as before (issue 2170).}
+       window: nothing is asked or opened, and the form stays as it is. Press OK (the edit
+       is written) or Cancel there, then press the door again. With nothing typed the door
+       opens as before. From another tab or one level down the door opens too: the form
+       waits, and its OK writes once its own sheet is in front again (issues 2170, 2165).}
   proof {[P_proc newwin_form_typed] && [P_body newwin_form_typed {slickprop::is_dirty}]
+         && [P_body newwin_form_typed {slickprop::home_away $::slickprop::nav(home)}]
          && [P_body newwin_busy_refusal {if {![newwin_form_typed]} { return 0 }}]
          && [P_body newwin_form_typed_say {Press OK or Cancel in the Edit Properties form first ($verb)}]}
 }
@@ -7870,9 +7872,12 @@ startup_quiz::add way-down-in-a-busy-window {
   ok  false
   why {It still does not go down, and it says why. The status line reads: Not going down:
        another command is under way in this window. Close its dialog or let it end, then go
-       down again. The Command window has the whole sentence once. The session log keeps a
-       comment for it, not a line that a replay would run (issue 2172).}
+       down again. The Command window has the whole sentence once for that window. The
+       session log keeps a comment for it, not a line that a replay would run (issue 2172).
+       When the dialog is closed the line goes from the status line at once.}
   proof {[P_proc descend_busy_other_say]
+         && [P_body descend_busy_other_say {xschem statusmsg -hold -refusal command $brief}]
+         && [P_has src/xinit.c {statusmsg_refusal_down(STATUSMSG_REFUSAL_COMMAND);}]
          && [P_body descend_busy_other_say {Not going down: another command is under way in this window.}]
          && [P_has src/actions.c {catch {descend_busy_other_say $descend_busy_verb}}]
          && [P_has src/scheduler.c {else descend_busy_say_walk("Descend");}]}

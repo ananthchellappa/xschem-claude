@@ -53,6 +53,11 @@ that refusal's. Down means an empty status line.
   the same way.
 - The line of a way down pressed while a campaign, or a point of one, runs comes down when
   the campaign or the point has ended, in every window and tab that still shows it.
+- (Joined with issue 2172.) The line of a way down pressed while ANOTHER COMMAND is under
+  way in the window (`Not going down: another command is under way in this window. ...`)
+  is a fourth refusal of this kind, with its own cause word (`command`): it comes down
+  where that window's busy count is 0 again (the dialog closed, the wait ended) and where
+  a way down is next entered there. Issue 2172 says where and what is left.
 
 A newer line stays: whatever was written into the status line after the refusal (another
 sentence, a selection's readout) is not taken down. While the cause holds the line stays,
@@ -68,7 +73,7 @@ they were.
 
 - Nothing looks at the disk between events. A file made writable by hand leaves the line up
   until the next edit, save or way down in that window, or the next line.
-- Only these three refusals. Every other line of the status line stays until the next line,
+- Only these three refusals and the one of issue 2172. Every other line of the status line stays until the next line,
   as before: a way down refused for another reason (nothing selected, a device that is not a
   block), `Check and Save: read-only, NOT saved`, and the note of a way up (`See the Command
   window: 'tb.sch' comes back with another tab's edits.`), which is no refusal and still

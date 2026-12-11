@@ -1153,6 +1153,23 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   two must leave the same selection, the same highlight, the same thing in hand. That needs
   no rule per action for "the object it names", so it holds with pin selection, the
   Cadence-style keys and a persistent wire command on, as the designer has them.
+- **A menu entry whose command is BARE is written by another wrapper** (issue 2171): File >
+  `Quit Xschem` is `quit_xschem` with no `menu_action_logged` around it, and the session
+  log's line comes from the wrapper of every menu pick (`menu_invoke_logged`,
+  `action_registry.tcl`). A helper that looks for its wrapper by the TEXT of the call
+  (`newwin_press_declined`) does not find it; `door_press_declined` looks for the frame's
+  proc. A row about "what the menu writes" presses the entry itself (`menu_pick`), not the
+  command wrapped by hand.
+- **A menu entry pressed by a hand is `invoke active`, and `active` is gone once the entry's
+  command has run a question's loop** (issue 2171, row R10): a suite's pick by number
+  (`$m invoke <n>`) cannot see a helper that reads the entry back through that index. A row
+  about the second press of an entry whose question is up presses it as Tk does.
+- **A child xschem that a suite starts for a replay stands in for EVERY box the replayed
+  lines can ask** (issue 2171, proc `fresh_replay`; issue 2169, proc `child`):
+  `already_open_question`, `alert_`, `tk_messageBox`, `ask_save`, `input_line`, and
+  `tk_getOpenFile` on the menu's road. A box that is not answered holds the child until its
+  `timeout`, and the row then reads `nofile`, not the fault. A child that must read the
+  REAL box answers it by a poll that reads it first (`poll`, row X3 of issue 2169's suite).
 
 ## 4. `xschem` command and data traps
 
@@ -1774,6 +1791,20 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   one netlist moved by 40 % between two runs of the same build (another session's load). Wrap
   the Tcl proc the code asks (`abs_sym_path`) and compare the COUNT of its calls on the two
   builds; the cost of one call comes from the same wrapper (rulings12_F1 R3).
+- **`xschem new_schematic create {} <file>` asks `Already open` of a script too** where
+  another tab shows the sheet (issue 2171, finding F2 of its receipt, older): a replayed
+  log that holds that line stands at the box unless the suite answers it, and a row that
+  counts questions counts this one.
+- **A tab that is busy cannot be left by `xschem new_schematic switch`** (`switch_tab()`
+  returns at once while the tab in front carries a busy count; the join of issues 2172 and
+  2174, row `D2172-J4` as first written: six presses "in two tabs" were all made in one).
+  Two tabs are busy at once only on the road of issue 2078: `xschem new_schematic create`
+  while the first is busy. Assert the tab in front after every switch a row depends on.
+- **A window that becomes free takes the line of issue 2172 down at once, and the readout
+  then writes** (row `D2172-J5`): after a key's handler has ended on a display the status
+  line reads the pointer's readout, not an empty line. Assert that the refusal is GONE
+  (`string match {Not going down*}`), not that the line is empty; without a display, and
+  after `xschem wait_unmark`, it is empty.
 
 ## 5. Registration, gates and flakes
 

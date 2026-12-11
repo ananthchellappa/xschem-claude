@@ -109,6 +109,17 @@ without one, N a second xschem without a display, X a second xschem on the displ
   script that a replay stopped. Whether the door should also write on the terminal is issue
   1619's Open 4, the user's; nothing of it is settled here. With the Command window closed
   the sentence goes into its pane, unseen until it is raised (older, issue 1619, Open 4).
+- WHAT THE NEW SESSION'S LOG HOLDS (measured at the join with issue 2171, each case in a
+  fresh xschem by the typed `replay_action_log_run <file>` and by Tools > `Replay action
+  log...`, the file's lines drawing a wire before its quit line; row X6). `Cancel` at the
+  question: the door says its sentence and answers 0; it does not raise to its wrapper, so
+  the line that did the work stays LIVE in the log (`replay_action_log_run <file>` with its
+  answer `#= 0`; `replay_action_log_dialog` for the menu), not a `# failed:` comment. A
+  replay of THAT log runs the file again and asks the Quit's question again. The Quit goes
+  through: xschem ends inside that line, before its wrapper writes it, and the Quit's own
+  line is not written from inside a replay: the log holds NEITHER line, so a replay of it
+  neither draws the wire nor ends xschem. That is older (before this issue the quit line
+  ended xschem at once and the log held nothing of it either); the join's open card JD-O1.
 - Not measured here: a simulation under way; a second replay started while the form `Save
   State` of the first replay's Quit is up. They are File > `Quit Xschem`'s own roads (issues
   1978, 1979, 1998, 2051). An unsaved ASE-L session at the quit line was measured by the

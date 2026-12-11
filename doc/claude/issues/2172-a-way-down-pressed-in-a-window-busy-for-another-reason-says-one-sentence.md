@@ -32,7 +32,8 @@ why, by the rule of issue 2103:
 - the status line, at every press:
   `Not going down: another command is under way in this window. Close its dialog or let it
   end, then go down again.`
-- the Command window, once (and again only after a way down was next entered):
+- the Command window, once for the window (and again only after a way down was next
+  entered in that window):
   `<Descend|Descend symbol>: not going down. Another command is under way in this window:
   close its dialog, or let it end, then go down again. Nothing was changed.`
 - the session log: one comment of a door that was stopped, `# declined: xschem descend` or
@@ -47,14 +48,31 @@ Edit > `Push schematic` opens `Descend into <name>`, and its `OK` is the press. 
 press said `hi_descend: cannot descend into <name> (busy)` in the Command window and nothing
 else. Now it says the sentence above, and with a display the raw line is no longer said
 under it (`descend_refusal_said`, the rule of issue 1956; the same now under issue 2103's
-sentence). When the window is free again and a way down is entered, the short form comes
-off the status line if it still stands there (`descend_clear_error()`), so that the sheet
-one level down does not read `Not going down`.
+sentence).
+
+**The line comes down with its cause (joined with issue 2174).** The line is a refusal's
+whose cause ends: `xschem statusmsg -hold -refusal command <text>`, the fourth cause word
+beside `autosave`, `down` and `busy`. It comes down, if it still stands, where the window's
+busy count is 0 again: the dialog of the key or of the menu's command was closed, the wait
+of the feature ended (`window_mark_free()`, `src/xinit.c`, called by the three functions
+that give a count back on the window it was raised on: `window_mark_lower()`,
+`window_mark_put()`, `window_wait_unmark()`), and where a way down is next entered in the
+window (`descend_clear_error()`). Before the join it stood for the rest of its hold
+and then until the next move of the mouse. A newer line said in the window stays;
+the ends of the other three causes do not take this line down, and the window's count does
+not take theirs. It is not marked `busy`: that mark comes off at the end of a campaign.
+
+**Told once per window.** "The whole sentence was told" is a fact of the window
+(`descend_busy_other_told` in the window's own record), not of the program. Before the
+join it was one flag and one remembered window: after a second busy window had been told,
+the first, which had never been free, was told the whole sentence again; and a way down
+entered in one window let it be said again in another (row J4: 1, 2, 2, 3, 4 sentences for
+five presses; now 1, 2, 2, 2, 3).
 
 Where it is built: `descend_busy_other_say` (`src/xschem.tcl`) says the sentence;
 `descend_busy_say()` in `src/actions.c` calls it when no campaign holds the window and
 writes the comment; `descend_clear_error()` lets the whole sentence be said again after a
-way down was entered. The arms of `descend` and `descend_symbol` in `src/scheduler.c` say
+way down was entered in that window. The arms of `descend` and `descend_symbol` in `src/scheduler.c` say
 it only for the forms a hand's door uses: a walk of the hierarchy (`-stay`, `-own`, a
 block by name with `-inst`, a sheet's number with a title word, `descend_symbol` with
 `-inst`) goes through `descend_busy_say_walk()` and stays silent, since nobody pressed a
@@ -70,10 +88,16 @@ way down there.
   of issue 2110): the form's own doors then say their sentences.
 - `hi_descend` in a window busy with TWO commands still says nothing for the target
   `current` (Open 1 of issue 2111, as the user left it).
-- The line stays in the status line after the dialog is closed, until something else is
-  said there or a way down is entered; it carries no cause mark, so item E's rule that
-  takes a refusal's line down when its cause is gone (`statusmsg -refusal <cause>`) does
-  not know it. The receipt's `## Join` names the one line to change (finding F1).
+- The line comes down where the count is given back through `window_mark_lower()`,
+  `window_mark_put()` or `window_wait_unmark()`: the end of every key's handler, the forms
+  of `src/editprop.c`, a feature's wait. A count that code lowers by hand is not seen: the
+  end of a walk of the hierarchy (`window_release()`, `src/scheduler.c`), the boxes that
+  ask about unsaved changes (`ask_unsaved`, the close pass of `src/xinit.c`), the keys
+  that take their own mark off for a new tab (`src/callback.c`). After those the line
+  stands as before the join: for the rest of its hold, then until the next move of the
+  mouse or the next line (the join's open card JD-O2).
+- A tab that is busy cannot be left by a switch (`switch_tab()`), so two tabs are busy at
+  once only on the road of issue 2078: a new tab made while the first is busy (row J4).
 - The short form asks 799 pixels in the user's font; the status line's label was 874
   pixels wide at the user's saved window size (the main window 1307 wide): in a narrower
   window its end is cut. Issue 2103's short forms are shorter.
@@ -88,8 +112,9 @@ way down there.
    written by the command; the Command window adds no line of its own.
 3. The whole sentence comes again in the Command window only after a way down was next
    entered. The alternative: once per dialog (each new busy stretch).
-4. Take the line down from the status line as soon as the window is free again (item E's
-   rule), or leave it until something else is said or a way down is entered.
+4. (confirm; built at the join with issue 2174 as recommended) The line is taken down
+   from the status line as soon as the window is free again. The alternative: leave it
+   until something else is said or a way down is entered.
 5. (build, a later batch) The Descend form's `OK` in a busy window writes `xschem
    unselect_all` into the log and the Command window at every press (older: before and
    after this issue alike; the second reader's runs `a_busy`, `b_busy`). Not built here.
@@ -106,6 +131,11 @@ was entered), U4b (the short form is off the status line after the way down that
 window busy for its own reason), U7 (a window that is not busy), U8 (a walk's forms stay
 silent), D1 to D5 and D9 (Shift+B's dialog waits: each door pressed twice), and with
 `--logdir` L1 to L3 (the log after the menu's entry and the typed lines), L4 and L5 (a
-click's line before the comment, and a replay of that part).
+click's line before the comment, and a replay of that part). The join's rows: J1 (two
+waits: the line stays while one still holds the window and is gone when the last has
+ended), J2 (a newer line stays), J3 (the other three causes and this one do not end each
+other), J4 (two tabs: told once per window), J7 (ASE-L's trip home in a busy window says
+and writes nothing), and with a display J5 (Shift+B's dialog closed: the line is gone at
+once), J6 (a newer line said while the dialog waits stays), J9.
 `tests/headless/test_way_down_while_a_point_runs_2103.tcl` rows U3 and U3b were turned: they
 held "nothing is said, as before" for a window busy for another reason.

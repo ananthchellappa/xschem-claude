@@ -26,8 +26,8 @@ the typed edit was on neither sheet and `*` stayed off on both. Without the door
 
 ## What it does now
 
-While the `Edit Properties` form is up for an instance of the tab in front and holds
-something that is not applied, each of those doors refuses before it asks anything:
+While the `Edit Properties` form is up, its own sheet is in front and it holds something
+that is not applied, each of those doors refuses before it asks anything:
 
 - the Command window says once per press:
   `Press OK or Cancel in the Edit Properties form first: it holds changes that are not
@@ -44,20 +44,34 @@ something that is not applied, each of those doors refuses before it asks anythi
 The test is `newwin_form_typed` (`src/xschem.tcl`), asked by `newwin_busy_refusal` after
 issue 2110's own test and before `Already open`; the sentence is `newwin_form_typed_say`.
 It asks the facts themselves: the form's mark (`::slickprop_form_open`), the form's window
-on the screen, the tab the form shows an instance of (the tab in front), and whether the
-form holds something that differs from the sheet (`slickprop::is_dirty`).
+on the screen, whether the form's own sheet is in front, and whether the form holds
+something that differs from the sheet (`slickprop::is_dirty`).
+
+**The form's own sheet (joined with issue 2165).** The form belongs to a sheet: one window,
+one level, one file (`slickprop::home_away` of the form's home). The door is refused only
+where that sheet is in front, because only there the form's `OK` writes: the sentence names
+a way out that works. Where the sheet is away the form's `OK` is itself refused, and issue
+2165 keeps the typed edit: the form stays, says where it belongs, and its `OK` writes once
+its sheet is in front again. So there the door is NOT refused for the form:
+
+- another tab in front (the form typed for a block of the bench's tab, a click on the
+  block's tab, the door taken there): the door opens its tab; back on the bench's tab the
+  form's `OK` writes the typed name (row J1; this road was right before the join too);
+- one level down in the form's own window (the plain way down with the form up, then the
+  door): the door opens its tab; after the way up the form's `OK` writes (row J2). Before
+  the join the door was refused there with `Press OK or Cancel in the Edit Properties form
+  first`, and that `OK` answered that the form belongs to another sheet;
+- another file loaded in place in the form's window and level: the same rule (read in
+  `slickprop::home_away`; no row drives it).
 
 ## Limits
 
 - A form that is up and holds NOTHING typed does not refuse the door (row G1): the door
   asks `Already open` as before and nothing can be lost. Confirm card 1 of the receipt.
-- A form that shows an instance of ANOTHER tab does not refuse a door pressed in the tab in
-  front (row G2): issue 2078's rule for that form is unchanged. What that leaves (the
-  second reader's steps `a_form2`): a form typed for a block of one tab, the door taken in
-  another tab, and the typed edit is still at risk when the form's own tab is left. The
-  rule of the property form's own item (which window a typed form belongs to) covers it
-  where the two are joined: `newwin_form_typed` asks that rule's helper there, with
-  `a_form2` as its row. Not built in this issue.
+- A form whose own sheet is not in front does not refuse a door (rows G2, J1 and J2):
+  the typed edit is kept by issue 2165's rule, not by this refusal. If the form's own tab
+  is CLOSED while the form holds something typed, issue 2165's sentence says that the
+  changes were given up; no door is refused for it.
 - The other forms that leave the editor free (the text form, the symbol's own properties,
   a wire's) are as the user left them (ruling 8).
 - Without a display there is no form: the test answers 0 there and nothing is said (row N1).
@@ -80,6 +94,8 @@ form holds something that differs from the sheet (`slickprop::is_dirty`).
 lists): rows F0 (the state of the card), F1 to F5 (the five doors: refused with the one
 sentence, nothing asked or made, the form's `OK` then writes the edit), F9 (nothing raised
 in the background), G1 to G3 (what must stay: a form with nothing typed, a form for a block
-of another tab, no form), N1 (both arms: the form's mark set with no form on any screen),
+of another tab, no form), J1 and J2 (the join with issue 2165: the form's sheet away in
+another tab and one level down: the door is not refused, and the form's `OK` writes once its
+sheet is in front again), J9, N1 (both arms: the form's mark set with no form on any screen),
 and with `--logdir` L1 and L2 (the log after a refused press of the menu's entry and of the
 typed line), L3 and L4 (a replay of those parts opens no tab).

@@ -267,4 +267,134 @@ group L {
     }
 }
 
+# ---- THE JOIN WITH ISSUE 2174 (a refusal's line comes down when its cause is gone): this
+# line has a cause of its own, the fourth (`command`), which ends where the window's busy
+# count is 0 again (window_mark_free(), src/xinit.c); and "the whole sentence was told" is a
+# fact of the WINDOW (xctx->descend_busy_other_told), not of the program.
+#   D2172-J1  both arms: the line stays while a second wait still holds the window and comes
+#             down when the last one has ended
+#   D2172-J2  a newer line stays
+#   D2172-J3  the other three causes are not ended by the window's count, nor this one by theirs
+#   D2172-J4  two tabs, both busy: each is told once; a way down entered in one does not make
+#             the other, which was never free, be told again
+#   D2172-J7  ASE-L's trip home (issue 2177) in a busy window: silent, nothing in the session log
+#   D2172-J5  with a display: Shift+B's dialog is closed, and the line is gone at once
+#   D2172-J6  with a display: a newer line said while the dialog waits stays after it
+set NEWER {A newer line of another command}
+group J {
+    fresh ; calm
+    set m1 [xschem wait_mark] ; set m2 [xschem wait_mark]
+    sel x1
+    set d [xschem descend]
+    set a [sline]
+    xschem wait_unmark $m1
+    set b [list [xschem get semaphore] [sline]]
+    xschem wait_unmark $m2
+    set c [list [xschem get semaphore] [sline]]
+    check "D2172-J1 (the join with issue 2174) THE LINE COMES DOWN WITH ITS CAUSE: two waits hold the window, the way down is pressed, one wait ends (the window is still busy: the line stays), the other ends (the window is free: the line is gone, with no move of the mouse and no wait for its hold) (the answer; the line after the press; {the count, the line} after the first wait ended; the same after the second)" \
+        [list $d $a $b $c] [list 0 $BRIEF [list 1 $BRIEF] [list 0 {}]]
+
+    calm
+    set m [xschem wait_mark] ; sel x1
+    xschem descend
+    xschem statusmsg -hold $NEWER
+    xschem wait_unmark $m
+    check "D2172-J2 A NEWER LINE STAYS: after the press another line is said in the window; the end of the wait leaves it (the count; the line)" \
+        [list [xschem get semaphore] [sline]] [list 0 $NEWER]
+
+    set kept {}
+    foreach cause {autosave down busy} {
+        xschem statusmsg -hold -refusal $cause "a refusal's line of the cause $cause"
+        set m [xschem wait_mark] ; xschem wait_unmark $m
+        lappend kept [sline]
+    }
+    calm
+    set m [xschem wait_mark] ; sel x1
+    xschem descend
+    set n [list [xschem statusmsg -down autosave] [xschem statusmsg -down down] [xschem statusmsg -down busy]]
+    set l1 [sline]
+    xschem wait_unmark $m
+    check "D2172-J3 THE OTHER THREE CAUSES ARE UNTOUCHED: a line of `autosave`, of `down` and of `busy` each stands after a wait in its window has begun and ended; and the end of each of those causes leaves this line, which then comes down with the wait (the three lines after a wait; how many lines the three ends took down; this line after them; after the wait ended)" \
+        [list $kept $n $l1 [sline]] \
+        [list [list {a refusal's line of the cause autosave} {a refusal's line of the cause down} {a refusal's line of the cause busy}] {0 0 0} $BRIEF {}]
+
+    # ASE-L's trip home (ase::hier_redescend, issue 2177: its forms are `-fallback -inst <name>
+    # <form>` and, where the level was asked, the titled form) in a window busy for another
+    # reason: a walk, not a press
+    fresh ; calm
+    set z0 [logsize]
+    set m [xschem wait_mark]
+    set trips {}
+    foreach ask {0 1} {
+        catch {xschem statusmsg { }}
+        set rc [catch {ase::hier_redescend {x1} 1 {} $ask} e]
+        lappend trips [list $rc [xschem get descend_error] [told] [string match {Not going down*} [sline]] [at]]
+    }
+    xschem wait_unmark $m
+    set seg [logslice $z0]
+    check "D2172-J7 (the join with issue 2177) ASE-L'S TRIP HOME IN A WINDOW BUSY FOR ANOTHER REASON (ase::hier_redescend, the plain trip and the one that asks): the way down is not entered (the trip's own error tells its caller), and NOTHING of this issue is said or written: no sentence in the Command window, no `Not going down` in the status line, no line and no comment in the session log (for each: the trip raised; the reason; told; a refusal in the status line; level and sheet; then the session log's live lines and its comments of a door that was stopped, both empty also where no log is open)" \
+        [list $trips [livelines $seg] [notes $seg]] [list [list {1 busy 0 0 {0 tb.sch}} {1 busy 0 0 {0 tb.sch}}] {} {}]
+
+    # two tabs, both busy with a wait of their own. A tab that is busy is not left by a
+    # switch (switch_tab(), src/xinit.c), so the road is the one of issue 2078: a new tab is
+    # made while the first is busy and comes in front
+    set tabs0 0 ; catch {set tabs0 $::tabbed_interface}
+    set ::tabbed_interface 1
+    if {$GUI} { catch {setup_tabbed_interface} ; update }
+    fresh ; set w0 [cur] ; calm
+    set trail {}
+    set ma [xschem wait_mark] ; sel x1
+    xschem descend ; lappend trail [told]
+    xschem new_schematic create {} $OTH ; upd
+    set w1 [cur]
+    set mb [xschem wait_mark]
+    xschem descend ; lappend trail [told]
+    xschem descend ; lappend trail [told]
+    # the second tab is free again: its line comes down, and a way down is entered there (a
+    # resistor: entered, then refused for what it is); the first tab was never free
+    xschem wait_unmark $mb
+    set lb [sline]
+    xschem select instance 0
+    set d1 [xschem descend] ; set e1 [xschem get descend_error]
+    xschem unselect_all
+    to $w0
+    set back [expr {[cur] eq $w0}]
+    xschem descend ; lappend trail [told] ; set la [sline]
+    xschem wait_unmark $ma
+    set la2 [sline]
+    # a way down entered in the first tab: the next busy stretch there is told again
+    set dn [down x1] ; xschem go_back 0
+    set ma [xschem wait_mark] ; sel x1
+    xschem descend ; lappend trail [told]
+    xschem wait_unmark $ma
+    check "D2172-J4 TOLD ONCE PER WINDOW: the first tab is busy and the way down is pressed there; a second tab is made, is busy too, and the way down is pressed there twice; its wait ends and a way down is entered there; back in the first tab, which was never free, the way down is pressed again; then its wait ends, a way down goes down there and comes up, and a press in its next busy stretch ({two tabs; the first tab came back in front}; the whole sentence told so far after each of the five presses: one for each tab, none for the press that follows in the second, NONE for the first tab after the second was told and a way down was entered there, one more after the first tab's own way down; the second tab's line when its wait ended; its way down there: answer, entered (the reason is not `busy`); the first tab's line at its second press and when its wait ended; the way down between went down)" \
+        [list [list [expr {$w1 ne $w0}] $back] $trail $lb [list $d1 [expr {$e1 ne {busy}}]] [list $la $la2] $dn] \
+        [list {1 1} {1 2 2 2 3} {} {0 1} [list $BRIEF {}] 1]
+    tabs_gone $w0
+    xschem unselect_all ; xschem set_modify 0
+    set ::tabbed_interface $tabs0
+    if {$GUI} { catch {setup_tabbed_interface} ; update }
+
+    if {!$GUI} {
+        puts "skip: D2172-J5 D2172-J6 D2172-J9 a dialog that waits needs a display"
+    } else {
+        fresh ; set w0 [cur]
+        set ::d_rc {} ; set ::d_before {} ; set ::d_seen {} ; set ::d_after {} ; set ::d_slice {}
+        set did [while_dialog $KEYB [list d_press {xschem callback .drw 2 300 300 101 0 0 0}]]
+        set l1 [sline]
+        check "D2172-J5 SHIFT+B'S DIALOG `Text input` WAITS, THE KEY `e` IS PRESSED, THE DIALOG IS CLOSED: the line `Not going down: another command is under way ...` is gone at once: the command has ended (it stood for the rest of its hold and until the next move of the mouse) ({the dialog came and the press ran}; {the window marked, the dialog up}; the line at the second press; the window's count after the dialog is closed; the status line still says `Not going down`)" \
+            [list [list $did $::d_rc] $::d_before [lindex $::d_seen 1 0] [xschem get semaphore] [string match {Not going down*} $l1]] \
+            [list {done ran} {1 1} $BRIEF 0 0]
+        tabs_gone $w0 ; xschem set_modify 0
+        fresh ; set w0 [cur]
+        set ::d_rc {} ; set ::d_before {} ; set ::d_seen {} ; set ::d_after {} ; set ::d_slice {}
+        set did [while_dialog $KEYB {d_press {xschem callback .drw 2 300 300 101 0 0 0} ; xschem statusmsg -hold $::NEWER}]
+        check "D2172-J6 A NEWER LINE SAID WHILE THE DIALOG WAITS STAYS after the dialog is closed ({the dialog came and the press ran}; the line at the second press; the window's count after the dialog is closed; the line then)" \
+            [list [list $did $::d_rc] [lindex $::d_seen 1 0] [xschem get semaphore] [sline]] \
+            [list {done ran} $BRIEF 0 $NEWER]
+        tabs_gone $w0 ; xschem set_modify 0
+        check "D2172-J9 NOTHING RAISED IN THE BACKGROUND" $::BG {}
+    }
+}
+
 finish

@@ -2219,6 +2219,12 @@ typedef struct {
                        * every other line: statusmsg() takes the mark off whenever it writes the
                        * record, so the mark says "the line still held is that refusal's". Set by
                        * statusmsg_refusal_mark(), read by statusmsg_refusal_down() (scheduler.c). */
+  int descend_busy_other_told; /* issue 2172, joined with issue 2174: 1 after the whole sentence of
+                       * a window busy for another reason was said in THIS window
+                       * (descend_busy_say(), actions.c): the next such press here says the status
+                       * line alone. 0 again when a way down is next entered here
+                       * (descend_clear_error()) or a campaign's sentence was said here. The
+                       * window's own fact: a second busy window is told its own sentence once. */
   char descend_err[192]; /* issues 0249/0251/0254: WHY the last descend attempt on THIS context
                        * refused. A reason token, never a sentence -- read as `xschem get
                        * descend_error`. Empty = the last attempt succeeded, or none has run.
@@ -4474,6 +4480,7 @@ extern void statusmsg_hold_clear(void);
 #define STATUSMSG_REFUSAL_AUTOSAVE 1
 #define STATUSMSG_REFUSAL_DOWN 2
 #define STATUSMSG_REFUSAL_BUSY 4
+#define STATUSMSG_REFUSAL_COMMAND 8 /* issue 2172: another command is under way in the window; down when its busy count is 0 again (window_mark_free(), xinit.c) */
 extern void statusmsg_refusal_mark(int cause);
 extern int statusmsg_refusal_down(int causes);
 extern void statusmsg_owed_show(void); /* issue 2011: the tab that came in front is shown a line it was given while not in view */

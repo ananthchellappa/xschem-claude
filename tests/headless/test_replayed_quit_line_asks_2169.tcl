@@ -25,6 +25,8 @@
 #       edit too (a suite's watchdog; X5 a timer's `xschem exit closewindow force`); the real box
 #       answered No ends the process at the quit
 #       line; answered Cancel the process goes on and its own `exit 7` ends it with 7.
+#       X6 (the join with issue 2171): what the NEW session's log holds after a file that
+#       drew a wire met the quit line, by the typed line and by the Tools menu's entry.
 #   T   on a display: TABS. The edit is in a tab that is not in front: the quit line asks about
 #       it as File > Quit Xschem does; Cancel leaves both tabs. One row answers the real box.
 #       T4: a line typed by hand without `force` asks its own box and is not asked again.
@@ -317,7 +319,9 @@ xschem load [file join $d tb.sch]
   if {[lsearch $opts gui] < 0} { lappend cmd --nogui }
   lappend cmd --pipe
   if {[lsearch $opts noq] < 0} { lappend cmd -q }
-  lappend cmd --nolog --script [file join $dir child.tcl] >& [file join $dir out.txt] < /dev/null
+  # <opts> `log` (the join with issue 2171): the child writes a session log of its own
+  if {[lsearch $opts log] >= 0} { file mkdir [file join $dir logdir] ; lappend cmd --logdir [file join $dir logdir] } else { lappend cmd --nolog }
+  lappend cmd --script [file join $dir child.tcl] >& [file join $dir out.txt] < /dev/null
   set st 0 ; set t0 [clock milliseconds]
   if {[catch {uplevel #0 $cmd}]} { set st [expr {[lindex $::errorCode 0] eq {CHILDSTATUS} ? [lindex $::errorCode 2] : -1}] }
   set ms [expr {[clock milliseconds] - $t0}]
@@ -356,7 +360,7 @@ group N {
 }
 
 if {!$GUI} {
-  puts "skip: X1 X2 X3 X4 X5 a second xschem on the display: a timer's `exit` while the door runs a file, the real box at the real end (no display)"
+  puts "skip: X1 X2 X3 X4 X5 X6 a second xschem on the display: a timer's `exit` while the door runs a file, the real box at the real end (no display)"
 } else {
 group X {
   set wd {after 400 {rep {the timer fires} ; exit 124}
@@ -379,6 +383,74 @@ exit 9}
   check "X4 ...answered Cancel: one box, the door answers 0, the process goes on with its edit and the autosave file, `exit` is the real command again and the script's own `exit 7` ends it with 7" \
     [list [lindex $r 0] [lindex $r 1] [lindex $r 2]] \
     [list 7 {{box Ask Save} {after the door: 0} {exit is the real command: 1 modified 1}} {other.sch tb.sch tb~.sch}]
+
+  # THE JOIN WITH ISSUE 2171 (the doors write their lines; a typed line is a comment only where
+  # the door is its one command). A file whose lines draw a wire and then meet the quit line,
+  # given by the two real roads, each in a second xschem that writes a session log of its own
+  # (the typed `replay_action_log_run <file>`; Tools > `Replay action log...`, the chooser
+  # answered with the file). What that NEW session's log holds when it has ended:
+  #   Cancel at the Quit's question: the door says its sentence and answers 0, it does not
+  #     raise to the wrapper, so the line that did the work stays LIVE (the typed line with its
+  #     answer `#= 0`; the menu's `replay_action_log_dialog`). It is not `# failed:`, the
+  #     comment the Command window has always written for a typed line that raises (issue 0129:
+  #     a typed `source <file>` with an error at its end, the same before the round), and not
+  #     `# declined:`, which is for a door that is the line's one command.
+  #   the Quit goes through: the process ends inside that line, before its wrapper writes it,
+  #     and the Quit's own line is not written from inside a replay: the log holds NEITHER
+  #     (the issue's Limits; older: before this issue the line ended xschem at once, the same).
+  proc joinlog {tag} {
+    set o {}
+    foreach f [glob -nocomplain -directory [file join $::scratch $tag logdir] *] {
+      foreach l [split [rbin $f] \n] {
+        set l [string map [list [file join $::scratch $tag]/ {}] $l]
+        if {$l eq {} || [regexp {^# (xschem action log|launch:|cwd:)} $l]} continue
+        if {[string index $l 0] ne {#} || [regexp {^(# failed:|# declined:|#= |#! )} $l]} { lappend o $l }
+      }
+    }
+    return $o
+  }
+  set typer {
+proc ciw_type {cmd} {
+  if {![winfo exists .ciw.c.e]} { catch {ciw_create} ; update }
+  set e .ciw.c.e ; set ::cli_opt_pipe 0
+  catch {raise .ciw} ; focus -force $e ; update
+  $e delete 1.0 end ; $e insert end $cmd
+  set n [llength $::ciw_history]
+  event generate $e <KeyPress> -keysym Return ; event generate $e <KeyRelease> -keysym Return ; update
+  if {[llength $::ciw_history] == $n} { ciw_exec }
+}
+proc ::tk_getOpenFile {args} { return [file join $::d wire.log] }
+proc menu_pick {top label} {
+  set n [.menubar index end]
+  for {set i 0} {$i <= $n} {incr i} {
+    if {[.menubar type $i] ne {cascade} || [.menubar entrycget $i -label] ne $top} continue
+    set m [.menubar entrycget $i -menu] ; catch {uplevel #0 [$m cget -postcommand]}
+    set k [$m index end]
+    for {set j 0} {$j <= $k} {incr j} {
+      if {[$m type $j] eq {command} && [$m entrycget $j -label] eq $label} { $m invoke $j ; return picked }
+    }
+  }
+  return no-entry
+}
+set f [open [file join $d wire.log] w] ; puts $f "# xschem action log\nxschem wire 100 100 200 100\nxschem exit closewindow force" ; close $f
+set w0 [xschem get wires]
+}
+  set got {}
+  foreach {tag button road} {
+    j_cancel_typed b2 {ciw_type "replay_action_log_run [file join $d wire.log]"}
+    j_cancel_menu  b2 {menu_pick Tools {Replay action log...}}
+    j_quit_typed   b3 {ciw_type "replay_action_log_run [file join $d wire.log]"}
+    j_quit_menu    b3 {menu_pick Tools {Replay action log...}}
+  } {
+    set r [child $tag {gui log} "$typer\nafter 100 \[list poll $button \[clock milliseconds\]\]\n$road\nupdate\nrep \"after the door: wires \[expr {\[xschem get wires\] - \$w0}\] modified \[xschem get modified\]\"\nxschem set_modify 0\nexit 7"]
+    lappend got [list [lindex $r 0] [lindex $r 1] [joinlog $tag]]
+  }
+  check "X6 (the join with issue 2171) A FILE WHOSE LINES DRAW A WIRE AND THEN MEET THE QUIT LINE, by the two real roads, each in a second xschem that writes its own session log. CANCEL at `Ask Save`: xschem stays with the wire, and the line that did the work is LIVE in the new log (typed: the line and its answer `#= 0`; the menu: its entry's command), not a `# failed:` or `# declined:` comment. THE QUIT GOES THROUGH (No): the process ends inside that line with status 0, and the new log holds neither that line nor the Quit's (for each of Cancel typed, Cancel by the menu, No typed, No by the menu: the status; the report's lines; the new log's live lines, answers and comments of a line that did not run)" \
+    $got \
+    [list [list 7 {{box Ask Save} {after the door: wires 1 modified 1}} {{replay_action_log_run wire.log} {#= 0}}] \
+          [list 7 {{box Ask Save} {after the door: wires 1 modified 1}} {replay_action_log_dialog}] \
+          [list 0 {{box Ask Save}} {}] \
+          [list 0 {{box Ask Save}} {}]]
 }
 }
 

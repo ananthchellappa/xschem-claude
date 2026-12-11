@@ -8332,9 +8332,17 @@ proc descend_busy_words {verb} {
 ## (the toolbar, the command palette, the Descend form's OK) and `xschem descend_symbol`.
 ## A walk of a feature (`-stay`, `-own`, a block given by name with `-inst`, a number of a
 ## sheet) is no press: it is answered 0 and `busy` and nothing is said, as before. Nothing
-## is written, selected or changed; the answer of the way down is as it was. The line is
-## held as every refusal's is and carries no mark of a cause (issue 2174): what is said
-## next stands in its place.
+## is written, selected or changed; the answer of the way down is as it was.
+## THE JOIN WITH ISSUE 2174: the line is a refusal's whose cause ends, the fourth cause
+## (`command`). It comes down, if it still stands, where the window's busy count is 0 again
+## (the dialog was closed, the wait ended: window_mark_free(), src/xinit.c) and where a way
+## down is next entered in the window (descend_clear_error(), src/actions.c). It is not
+## marked `busy`: that mark comes off at the end of a campaign. AND THE SENTENCE IS TOLD ONCE
+## PER WINDOW: the engine keeps "told" in the window's own record and hands it over in
+## ::descend_busy_other_was. It was one fact for the whole program (the last window told):
+## with two busy windows each press in the other one said the whole sentence again, and a
+## way down entered in one window let it be said again in a window that had never been free.
+## With nothing on record at all (::descend_busy_said absent) the sentence is said whole.
 proc descend_busy_other_say {verb} {
   set here {} ; catch {set here [xschem get current_win_path]}
   set brief {Not going down: another command is under way in this window. Close its dialog or let it end, then go down again.}
@@ -8344,12 +8352,13 @@ proc descend_busy_other_say {verb} {
   set ::descend_busy_brief $brief
   set id [list other $here]
   set ::descend_busy_told 0
-  if {![info exists ::descend_busy_said] || $::descend_busy_said ne $id} {
+  set was 0 ; catch {set was [expr {$::descend_busy_other_was ? 1 : 0}]}
+  if {!$was || ![info exists ::descend_busy_said]} {
     set ::descend_busy_said $id
     set ::descend_busy_told 1
     catch { if {[info procs ciw_echo] ne {}} { ciw_echo $msg error } }
   }
-  catch {xschem statusmsg -hold $brief}
+  catch {xschem statusmsg -hold -refusal command $brief}
   return $msg
 }
 proc descend_busy_say {verb} {
@@ -8582,10 +8591,21 @@ proc newwin_busy_refusal {verb} {
 ## newwin_form_typed_say: the one sentence, as newwin_busy_say says its own: whole in the
 ## Command window, the short form, the way out first, in the status line. `verb` names the
 ## door. The form stays as it is and keeps what was typed: its OK then writes it.
+## THE JOIN WITH ISSUE 2165: the form belongs to a SHEET (one window, one level, one file:
+## slickprop::home_away of the form's home, nav(home)), and the door asks that rule. It is
+## refused only where the form's own sheet is in front: there the form's OK writes, so the
+## sentence names a way out that works. Where the sheet is away (another tab in front, another
+## level of the form's own window, another file loaded in place) the form's OK is itself
+## refused, and issue 2165 keeps the typed edit: the form stays, says where it belongs, and
+## its OK writes once its sheet is in front again. The door is not refused for the form there
+## (it was, one level down in the form's own window, with a sentence whose OK did not work).
+## A form with no home noted is asked by its window, as before.
 proc newwin_form_typed {} {
   if {![info exists ::slickprop_form_open] || !$::slickprop_form_open} { return 0 }
   if {![llength [info commands winfo]] || ![winfo exists .dialog.fnav]} { return 0 }
-  if {![info exists ::slickprop::nav(win)] || [catch {xschem get window_number} here]
+  if {[info exists ::slickprop::nav(home)]} {
+    if {[catch {slickprop::home_away $::slickprop::nav(home)} away] || $away ne {}} { return 0 }
+  } elseif {![info exists ::slickprop::nav(win)] || [catch {xschem get window_number} here]
       || $::slickprop::nav(win) ne $here} { return 0 }
   set typed 0
   catch {set typed [slickprop::is_dirty]}

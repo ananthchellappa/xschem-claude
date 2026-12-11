@@ -604,6 +604,27 @@ int window_wait_mark(void)
   return wait_mark_tok[i];
 }
 
+/* THE JOIN OF ISSUES 2172 AND 2174: THE WINDOW IS BUSY WITH NOTHING ANY MORE. A way down
+ * pressed while another command was under way in ctx left its line in that window's status
+ * line (`Not going down: another command is under way in this window. ...`), held and marked
+ * with its cause (STATUSMSG_REFUSAL_COMMAND). Here the cause ends: the busy count of ctx is 0
+ * again. The line comes down if it is still that refusal's (statusmsg_refusal_down(),
+ * scheduler.c: a newer line stays; the other causes are not asked). Called by the three
+ * functions that give a count back on the window it was raised on: window_wait_unmark(),
+ * window_mark_lower() (the end of every key's handler, callback(); the forms of editprop.c)
+ * and window_mark_put(). A count that code lowers by hand is not seen here (issue 2172's
+ * Limits): the line then stands until its hold ends, as before. */
+static void window_mark_free(Xschem_ctx *ctx)
+{
+  Xschem_ctx *here = xctx;
+
+  if(!window_ctx_alive(ctx)) return; /* a window closed while it was marked is not read */
+  if(ctx->semaphore > 0 || !(ctx->statusmsg_refusal & STATUSMSG_REFUSAL_COMMAND)) return;
+  xctx = ctx; /* the mark, the record and the hold are read and written through xctx */
+  statusmsg_refusal_down(STATUSMSG_REFUSAL_COMMAND);
+  xctx = here;
+}
+
 int window_wait_unmark(int tok)
 {
   int i;
@@ -616,6 +637,7 @@ int window_wait_unmark(int tok)
   wait_mark_ctx[i] = NULL;
   wait_mark_tok[i] = 0;
   if(c->semaphore > 0) c->semaphore--;
+  window_mark_free(c);
   return 1;
 }
 
@@ -645,11 +667,13 @@ int window_ctx_alive(const Xschem_ctx *ctx)
 void window_mark_lower(Xschem_ctx *ctx)
 {
   if(window_ctx_alive(ctx) && ctx->semaphore > 0) ctx->semaphore--;
+  window_mark_free(ctx);
 }
 
 void window_mark_put(Xschem_ctx *ctx, int count)
 {
   if(window_ctx_alive(ctx)) ctx->semaphore = count;
+  window_mark_free(ctx);
 }
 
 /* A FORM ANSWERED AFTER ANOTHER TAB OR WINDOW CAME IN FRONT CHANGES NOTHING (issue 2078).

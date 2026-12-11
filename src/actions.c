@@ -7287,21 +7287,23 @@ int change_sch_path(int instnumber, int dr)
 
 /* Both verbs call this on entry, so a stale reason can never be read as a fresh
  * one and the SUCCESS path needs no bookkeeping of its own. */
-/* issue 2172: 1 after the sentence of a window busy for another reason was said (descend_busy_say()
- * below); a way down that is entered then lets it be said whole again at the next such press */
-static int descend_busy_other_told = 0;
-
+/* issue 2172: xctx->descend_busy_other_told is 1 after the sentence of a window busy for another
+ * reason was said in THIS window (descend_busy_say() below); a way down that is entered here then
+ * lets it be said whole again at the next such press.
+ * THE JOIN WITH ISSUE 2174: the fact was one flag for the whole program, and the line was taken
+ * down by comparing the status line's text. Told in one window, a way down entered in ANOTHER
+ * cleared the flag: the first window's line was then never taken down by its own way down, and
+ * it was told whole again though it had never been free. Now the fact is the window's own
+ * (xschem.h), and the line comes down by the mark of its cause (statusmsg_refusal_down(),
+ * scheduler.c), which is the window's own too: only the line that is still that refusal's. */
 void descend_clear_error(void)
 {
   if(xctx) xctx->descend_err[0] = '\0';
-  if(descend_busy_other_told) {
-    descend_busy_other_told = 0;
-    Tcl_UnsetVar(interp, "descend_busy_said", TCL_GLOBAL_ONLY);
+  if(xctx && xctx->descend_busy_other_told) {
+    xctx->descend_busy_other_told = 0;
     /* and its short form comes off the status line if it still stands there: the window is free
      * and a way down is being entered under a line that says `Not going down` */
-    tcleval("catch { if {[info exists ::descend_busy_brief] && $::descend_busy_brief ne {} && "
-            "[xschem get statusmsg] eq $::descend_busy_brief} { xschem statusmsg { } } }");
-    Tcl_ResetResult(interp);
+    statusmsg_refusal_down(STATUSMSG_REFUSAL_COMMAND);
   }
 }
 
@@ -7368,6 +7370,7 @@ static void descend_busy_say_how(const char *verb, int hand)
   if(said != '1' && said != '0' && hand) {
     /* ISSUE 2172: nothing of a campaign holds this window, and a hand pressed the way down: the
      * sentence of a window busy for another reason (descend_busy_other_say, xschem.tcl) */
+    tclsetvar("descend_busy_other_was", xctx->descend_busy_other_told ? "1" : "0"); /* this window's own fact */
     tcleval("if {[info procs descend_busy_other_say] ne {}} {catch {descend_busy_other_say $descend_busy_verb}}");
     said = tclgetvar("descend_busy_told") ? tclgetvar("descend_busy_told")[0] : '\0';
     other = (said == '1' || said == '0');
@@ -7388,7 +7391,7 @@ static void descend_busy_say_how(const char *verb, int hand)
     log_action_noecho("# not going down while a point of a campaign runs: xschem descend");
   }
   else if(said == '0') actionlog_cmd_logged = 1;
-  if(said == '1' || said == '0') descend_busy_other_told = other;
+  if(said == '1' || said == '0') xctx->descend_busy_other_told = other;
 }
 
 /* a way down in the form a hand's door uses (the keys, the dispatcher's plain forms) */

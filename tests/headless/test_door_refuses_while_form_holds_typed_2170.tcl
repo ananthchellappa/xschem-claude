@@ -16,6 +16,9 @@
 #             each door is refused with the one sentence and nothing else; then the form's OK
 #   D2170-G*  what must stay: the form up with nothing typed, the form on another tab's
 #             instance, no form
+#   D2170-J*  the join with issue 2165: the form's own sheet is not in front (another tab,
+#             one level down): the door is not refused, and the form's OK writes once its
+#             sheet is in front again
 #   D2170-N1  both arms: the test calls nothing of Tk where there is no display
 #   D2170-L*  the session log: a refused press leaves no live line (runs with --logdir)
 #
@@ -147,6 +150,85 @@ group G {
         check "D2170-G3 (guard) NO FORM: the door asks `Already open` once and at OK opens the block in a new tab (raised; answer; asked; the sentence said; tabs made; where the new tab stands)" \
             [list $rc $r $::asked [said $FORM_CIW] [expr {[xschem get ntabs] - $n0}] [at]] {0 1 1 0 1 {1 blk.sch}}
         tabs_gone $w0 ; xschem set_modify 0
+    }
+}
+
+# ---- THE JOIN WITH ISSUE 2165 (the form belongs to a SHEET: one window, one level, one file;
+# slickprop::home_away). The door asks that rule: it is refused only where the form's own sheet
+# is in front, because only there the form's OK would write. Where the sheet is away (another
+# tab in front, another level of the form's own window) issue 2165 keeps the typed edit: the
+# form stays, and its OK writes once its sheet is in front again. So the door's sentence, which
+# names OK, is never said where that OK would be refused.
+#   D2170-J1  the first reader's steps `a_form2`: the form typed for a block of the bench's
+#             tab, a click on the block's tab, the door taken there; then the hand's next
+#             actions (the click back on the bench's tab, the form's OK)
+#   D2170-J2  one level down in the form's own window: the door is not refused there; then
+#             the way up and the form's OK
+# a click on a tab's button, as a hand makes it
+proc tab_click {w} {
+    set b [expr {$w eq {.drw} ? {.tabs.x0} : ".tabs.[lindex [split $w .] 1]"}]
+    if {[catch {$b invoke} e]} { return "RAISED:$e" }
+    settle
+    return [cur]
+}
+proc form_state {} { list [winfo exists .dialog.fnav] [field] }
+group J {
+    if {!$GUI} {
+        puts "skip: D2170-J1 D2170-J2 D2170-J9 the property form and a tab need a display"
+    } else {
+        # J1: a second tab by the door, the form typed in the bench's tab, a click on the
+        # block's tab, the door there (nothing selected: this sheet once more)
+        fresh ; set w0 [cur]
+        sel x1 ; quiet ; set ::aoq ok
+        catch {by_hand {open_sub_schematic}} ; settle
+        set w1 [cur]
+        set back [tab_click $w0]
+        set up [form_on x1]
+        type_q
+        set there [tab_click $w1]
+        set f1 [form_state]
+        xschem unselect_all
+        quiet ; set ::aoq ok ; set n0 [xschem get ntabs]
+        set rc [catch {by_hand {open_sub_schematic}} r] ; settle
+        set door [list $rc $r [said $FORM_CIW] [string match {Press OK or Cancel*} [sline]] [expr {[xschem get ntabs] - $n0}]]
+        set f2 [form_state]
+        # THE USER'S NEXT ACTIONS: a click on the bench's tab, then the form's OK
+        set home [tab_click $w0]
+        set f3 [form_state]
+        quiet
+        set okrc [catch {.dialog.fb.ok invoke} okr] ; settle
+        set after_ok [list $okrc [winfo exists .dialog] [cur] [at] [expr {[lsearch -exact [names] x1q] >= 0}] [expr {[lsearch -exact [names] x1] >= 0}] [xschem get modified] [said {nothing was changed}]]
+        check "D2170-J1 (the join with issue 2165; the first reader's steps `a_form2`) THE FORM HOLDS ONE TYPED LETTER FOR A BLOCK OF THE BENCH'S TAB, A CLICK ON THE BLOCK'S TAB, THE DOOR TAKEN THERE: the door is not refused and no sentence names OK; the form stays with what was typed all the way; AND BACK ON THE BENCH'S TAB THE FORM'S OK WRITES IT ({two tabs; the click went back to the bench; the form came; the click put the block's tab in front}; the form after that click; the door: {raised; answer; the sentence of issue 2170 said; the status line names OK; tabs made}; the form after the door; {the click put the bench in front}; the form there; then OK: {raised; the form closed; the tab in front; level and sheet; the block has the typed name; the old name is gone; `*`; 'nothing was changed' said})" \
+            [list [list [expr {$w1 ne $w0}] [expr {$back eq $w0}] $up [expr {$there eq $w1}]] $f1 $door $f2 [expr {$home eq $w0}] $f3 $after_ok] \
+            [list {1 1 1 1} {1 x1q} {0 1 0 0 1} {1 x1q} 1 {1 x1q} [list 0 0 $w0 {0 tb.sch} 1 0 1 0]]
+        close_form ; tabs_gone $w0 ; xschem set_modify 0
+
+        # J2: the form typed on the bench, the plain way down in the form's own window (the
+        # key `e`, `Current window`: no door into a new tab), the door one level down
+        fresh ; set w0 [cur]
+        set up [form_on x1]
+        type_q
+        set dn [xschem descend] ; settle
+        set lvl [at]
+        set f1 [form_state]
+        xschem unselect_all
+        quiet ; set ::aoq ok ; set n0 [xschem get ntabs]
+        set rc [catch {by_hand {open_sub_schematic}} r] ; settle
+        set door [list $rc $r [said $FORM_CIW] [string match {Press OK or Cancel*} [sline]] [expr {[xschem get ntabs] - $n0}]]
+        set f2 [form_state]
+        # THE USER'S NEXT ACTIONS: a click on the form's own tab, the way up, then the form's OK
+        set home [tab_click $w0]
+        xschem go_back ; settle
+        set up_at [at]
+        set f3 [form_state]
+        quiet
+        set okrc [catch {.dialog.fb.ok invoke} okr] ; settle
+        set after_ok [list $okrc [winfo exists .dialog] [cur] [at] [expr {[lsearch -exact [names] x1q] >= 0}] [expr {[lsearch -exact [names] x1] >= 0}] [xschem get modified] [said {nothing was changed}]]
+        check "D2170-J2 (the join with issue 2165) THE FORM HOLDS ONE TYPED LETTER, THE PLAIN WAY DOWN IN ITS OWN WINDOW, THE DOOR TAKEN ONE LEVEL DOWN: the form's own sheet is not in front, so the door is not refused and no sentence names an OK that would be refused there; AND AFTER THE WAY UP THE FORM'S OK WRITES IT ({the form came; the way down's answer; level and sheet}; the form one level down; the door: {raised; answer; the sentence of issue 2170 said; the status line names OK; tabs made}; the form after the door; {the click put the form's tab in front; level and sheet after the way up}; the form there; then OK: {raised; the form closed; the tab in front; level and sheet; the block has the typed name; the old name is gone; `*`; 'nothing was changed' said})" \
+            [list [list $up $dn $lvl] $f1 $door $f2 [list [expr {$home eq $w0}] $up_at] $f3 $after_ok] \
+            [list {1 1 {1 blk.sch}} {1 x1q} {0 1 0 0 1} {1 x1q} {1 {0 tb.sch}} {1 x1q} [list 0 0 $w0 {0 tb.sch} 1 0 1 0]]
+        close_form ; tabs_gone $w0 ; xschem set_modify 0
+        check "D2170-J9 NOTHING RAISED IN THE BACKGROUND" $::BG {}
     }
 }
 

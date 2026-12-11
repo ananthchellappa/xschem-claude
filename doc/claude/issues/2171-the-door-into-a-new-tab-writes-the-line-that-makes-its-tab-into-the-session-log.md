@@ -155,6 +155,16 @@ the comment, as `Cancel` does.
 - `hi_descend_newwin`'s line carries the view as the form held it, a list with the
   schematic's path: a log replayed where that path is not there fails at that line, as
   `xschem load_new_window <path>` would.
+- A REPLAY THAT MEETS A QUIT (joined with issue 2169; row X6 of
+  `tests/headless/test_replayed_quit_line_asks_2169.tcl`). The typed line
+  `replay_action_log_run <file>` whose file ends in a quit line answered `Cancel` stays a
+  LIVE line of the new log, with its answer `#= 0`: the door of issue 2169 says its sentence
+  and does not raise, so the line is neither `# failed:` (the Command window's older comment
+  for a typed line that raises, a typed `source <file>` with an error at its end: the same
+  before the round) nor `# declined:` (which is for a door that is the line's one command;
+  the Quit inside the file is not that line's command). Where that Quit goes through, the
+  process ends inside the typed line or the menu's pick and the log holds neither that line
+  nor `xschem exit closewindow force` (older; the join's open card JD-O1).
 
 ## Open (the user's to decide)
 
