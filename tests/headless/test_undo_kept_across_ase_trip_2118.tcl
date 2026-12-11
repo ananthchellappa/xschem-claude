@@ -27,9 +27,10 @@
 #   L*  a block two levels down; E* an error raised in the trip's script
 #   V*  (a display) a level the question did NOT open, on a block whose attribute names a missing
 #       file, not edited: entered through a view picked in the form `Descend into ...`, or
-#       through its symbol. The way home does not answer `Yes` for the designer: the question
-#       comes in the trip, as before the round (red after repair pass 1, which took the cell's
-#       own schematic there with nothing asked)
+#       through its symbol. The way home does not answer `Yes` for the designer (red after
+#       repair pass 1, which took the cell's own schematic there with nothing asked). TURNED BY
+#       ISSUE 2177: the way home takes the sheet the level stood on (the view, the symbol), so
+#       no question is due there and none comes; until that issue the question came in the trip
 #   S*  only the trip uses the two commands; `xschem undo_trip back` with nothing put aside
 #   D*  (a display) the entry itself, Results > `Highlight Non-Converged Nodes`, with a real
 #       session and the log's readers answered by stand-ins
@@ -225,8 +226,9 @@ foreach K {disk memory} {
     } else {
         group V-$K {
             # A LEVEL THE QUESTION DID NOT OPEN, on a block whose attribute names a missing file, not
-            # edited: the trip's way home does not answer `Yes` for the designer. It goes down as it
-            # did before the round and the question comes in the trip (answered No here).
+            # edited: the trip's way home does not answer `Yes` for the designer. Since issue 2177
+            # it takes the sheet the level stood on, where no question is due (the stand-in would
+            # answer No, and counts): the window is on that sheet again and nothing was asked.
             # ...entered through a view picked in the form `Descend into ...` (the form sets
             # hi_descend_view_path for the one way down)
             wfile [file join $scratch alt.sch] "[rbin [file join $scratch blk.sch]]N 900 900 1000 900 {lab=ALT}"
@@ -239,8 +241,8 @@ foreach K {disk memory} {
             set in [list [at] $::asks]
             set ::asks 0 ; set ::answer no
             set r [trip]
-            check "F2118-V1-$K a block whose attribute names a missing file, entered through a view picked in the form (nothing asked), not edited, the trip: the question comes in the trip, once, and `No` leaves the window on the bench with the sentence" \
-                [list $in $::asks [string match {*could not put you back*x9*view-missing*} $r] [at]] {{{1 alt.sch} 0} 1 1 {0 tb.sch}}
+            check "F2118-V1-$K a block whose attribute names a missing file, entered through a view picked in the form (nothing asked), not edited, the trip: nothing is asked in the trip either, and the window is on that view again (issue 2177; never the cell's own schematic)" \
+                [list $in $::asks $r [at]] {{{1 alt.sch} 0} 0 ok {1 alt.sch}}
             set ::answer yes
             home
             file delete -force [file join $scratch alt.sch]
@@ -254,8 +256,8 @@ foreach K {disk memory} {
                 set in [list [at] $::asks]
                 set ::asks 0 ; set ::answer no
                 set r [trip]
-                check "F2118-V2-$K the same block entered through its symbol (nothing asked), not edited, the trip: the question comes in the trip, once, and `No` leaves the window on the bench with the sentence" \
-                    [list $in $::asks [string match {*could not put you back*x9*view-missing*} $r] [at]] {{{1 blk.sym} 0} 1 1 {0 tb.sch}}
+                check "F2118-V2-$K the same block entered through its symbol (nothing asked), not edited, the trip: nothing is asked in the trip either, and the window is in the symbol again (issue 2177)" \
+                    [list $in $::asks $r [at]] {{{1 blk.sym} 0} 0 ok {1 blk.sym}}
                 set ::answer yes
                 home
             }

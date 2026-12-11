@@ -96,6 +96,31 @@ trip, as before the round (rows V1 per undo kind, V2; red before the last pass).
   after Ctrl-v, a symbol or a text being placed: the thing itself does not come back from the
   trip either, as before); the undo was switched off or changed kind meanwhile; the window
   was closed during the trip; the way home was refused. No sentence says why. Open 2.
+  SINCE THE TWELFTH ROUND (found with issue 2178, its second pass): "as it was left" is asked
+  **with the `lab` attribute of every wire left out.** The netlister writes the net's name
+  into the attributes of the wires (`lab=#net1`) and writes it again at every netlist; while
+  something is highlighted in the window (the netlister's own error marks, a probe; ASE-L's
+  entries leave one) every way down names the nets of the sheet it enters, and the way home
+  of a trip is such a way down: the wire drawn before the trip came back with that name in it,
+  the sheet was not byte for byte the sheet that was left, and the list was given up at every
+  trip: inside a block a wire, File > Save, Simulation > Netlist > `Recreate`, `u` took
+  nothing back (measured in a real session on the code before the twelfth round and on issue
+  2178's first cut; the rows of this issue made their trips with nothing highlighted. A
+  netlist with nothing highlighted leaves the list kept, a highlight with no netlist gives
+  it up: measured by the round's closing reader on the code before the round). Now
+  the two sheets `undo_trip_back()` compares are written without that token of a wire and
+  without white space at the end of a wire's attributes (the netlister puts a newline in
+  front of its token; it is taken off the end of any wire's attributes) (`undo_trip_written()`,
+  `undo_trip_wire_text()` in `src/save.c`); a step of the list brings its own names back.
+  **And the order of the wires is not compared** (found as typed on the user's bench, with
+  their settings): File > Save writes joined the wires the window holds split, the read on
+  the way home splits them again and the pieces go to the end of the list, so the wire
+  drawn last came back at another place of the list of wires: the same
+  sheet, and the list was given up all the same. Both sheets are written with their wires in
+  one order (`undo_trip_wire_cmp()`: place, then attributes); the window's wires are not
+  changed. Nothing else is left out: a wire's place, any other attribute of a wire and
+  every other object's text still give the list up (rows `G2178-W4`, `G2177-E-flow` of the
+  suites of issues 2178 and 2177). `u` after the trip says why when it does (issue 2178).
 - **A move under way** when the entry is used is given up by the trip as Escape gives it up
   (issue 2028); nothing is in hand then, and the list is kept.
 - **A trip whose own work fails** (its script raises) still comes home, and the list is given
@@ -120,6 +145,8 @@ trip, as before the round (rows V1 per undo kind, V2; red before the last pass).
   `Fv/c1/c5.tcl`, `Fv/c1/c9.tcl`; as typed on the user's bench at 1366x768 for the symbol:
   `e`, View `symbol`, `OK`, Results > `Highlight Non-Converged Nodes`, and the title says
   `bandgap.sch`). Not built: an open card of the receipt (`repair` / `say` / `leave`).
+  BUILT SINCE (the twelfth round, `repair`): issue 2177; the window comes home on the sheet
+  each level stood on.
 - **The own-schematic sentence at every trip.** From a block entered with `Yes` each trip
   writes `xschem descend -own -inst <name>` and the whole sentence of issue 2038 into the
   Command window, and its short form on the status line (before the repair pass the question
@@ -135,4 +162,5 @@ trip, as before the round (rows V1 per undo kind, V2; red before the last pass).
    taken back with `u` after `Netlist and Run` from inside the block). The other reading keeps
    it only for a block with unsaved edits.
 2. When the list is given up, `u` does nothing and says nothing, as before. A sentence like
-   issue 2048's ("nothing to take back after ...") could say why.
+   issue 2048's ("nothing to take back after ...") could say why. BUILT SINCE (the twelfth
+   round, `say`): issue 2178.

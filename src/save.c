@@ -11865,13 +11865,21 @@ void undo_park_back(void)
   undo_park_free(p);
 }
 
+/* issue 2178: the reasons of the same record after a trip of ASE-L to the design and back
+ * (undo_trip_back(), below), after those of a look (UNDO_WHY_*, xschem.h) */
+#define UNDO_WHY_TRIP_SHEET 7 /* it could not be proved that the sheet came back as it was left */
+#define UNDO_WHY_TRIP_HAND 8  /* something was in hand when the trip started: the trip gave it up */
+#define UNDO_WHY_TRIP_KIND 9  /* the undo was switched off, or to the other kind, during the trip */
+
 /* ISSUE 2048 -- `u` ON A LIST THAT A WAY DOWN AND UP GAVE UP SAYS WHY. Called for the user's `u`
  * (run_core(), scheduler.c) just before the pop, which does nothing on an empty list. Said only
  * while it is true: the sheet shown is the one that came back (undo_gone_cell), its list did not
  * come back with it (undo_park_gone()) and nothing has been put on the list since (the three
  * numbers are still zero). Everything that empties or deletes the list for another reason takes
  * the note off (undo_park_cleared(), undo_park_drop_all()). One sentence in the status line; the
- * Command window gets it with the sheet's name (undo_say()). */
+ * Command window gets it with the sheet's name (undo_say()).
+ * Issue 2178: the same at `u` after a trip of ASE-L that could not keep the list (undo_trip_back()
+ * notes why in the same record), in words of the trip. */
 void undo_park_say(void)
 {
   static const char *why[] = { "", "",
@@ -11879,19 +11887,32 @@ void undo_park_say(void)
     "something was in hand at the way down",
     "this sheet may not be as it was left",
     "it went into an embedded symbol",
-    "the undo was switched while below" };
+    "the undo was switched while below",
+    /* issue 2178: after a trip of ASE-L to the design and back (undo_trip_back()) */
+    "this sheet may not be as it was left",
+    "a thing in hand was given up",
+    "the undo was switched meanwhile" };
   char msg[PATH_MAX + 300], brief[300];
   const char *name;
 
   if(!xctx || xctx->no_undo) return;
-  if(xctx->undo_gone < UNDO_WHY_BELOW || xctx->undo_gone > UNDO_WHY_KIND) return;
+  if(xctx->undo_gone < UNDO_WHY_BELOW || xctx->undo_gone > UNDO_WHY_TRIP_KIND) return;
   if(xctx->cur_undo_ptr || xctx->head_undo_ptr || xctx->tail_undo_ptr) return;
   name = xctx->sch[xctx->currsch];
   if(!name || strcmp(name, xctx->undo_gone_cell)) return;
-  my_snprintf(brief, S(brief), "Undo: nothing to take back after going down and up: %s.",
-              why[xctx->undo_gone]);
-  my_snprintf(msg, S(msg), "Undo: nothing to take back on %s after going down and up: %s. "
-              "Edits made from now on can be undone.", get_cell_w_ext(name, 0), why[xctx->undo_gone]);
+  if(xctx->undo_gone >= UNDO_WHY_TRIP_SHEET) {
+    /* issue 2178: the short form names ASE-L first; the status line is cut at the window's edge */
+    my_snprintf(brief, S(brief), "Undo: nothing to take back after ASE-L went up and back: %s.",
+                why[xctx->undo_gone]);
+    my_snprintf(msg, S(msg), "Undo: nothing to take back on %s after ASE-L took this window up to the "
+                "design and back: %s. Edits made from now on can be undone.", get_cell_w_ext(name, 0),
+                why[xctx->undo_gone]);
+  } else {
+    my_snprintf(brief, S(brief), "Undo: nothing to take back after going down and up: %s.",
+                why[xctx->undo_gone]);
+    my_snprintf(msg, S(msg), "Undo: nothing to take back on %s after going down and up: %s. "
+                "Edits made from now on can be undone.", get_cell_w_ext(name, 0), why[xctx->undo_gone]);
+  }
   undo_say(msg, brief);
 }
 
@@ -11938,6 +11959,29 @@ static void *undo_trip_ctx = NULL;   /* the window it was taken from */
 static int undo_trip_lev = -1;       /* ...and the level */
 static FILE *undo_trip_sheet = NULL; /* the sheet as it was written when the list went aside */
 
+/* ISSUE 2178 -- `u` SAYS ONE SENTENCE WHEN THE LIST COULD NOT BE KEPT ACROSS THE TRIP. Where the
+ * list is given up `u` did nothing and said nothing, and a thing in hand when the trip started
+ * was gone without a word. The trip now notes why for the window and the level it leaves from
+ * (undo_trip_why, with the two below), and undo_trip_back(), which the trip calls at its end
+ * whether a list went aside or not, hands it to the record of issue 2048 (undo_park_gone():
+ * xctx->undo_gone and the sheet's name) when the window stands on that level again:
+ * undo_park_say() then says it at `u`, in the status line and the Command window, while the
+ * list is still empty and the sheet shown is that one. Nothing is said during the trip. The
+ * three reasons are UNDO_WHY_TRIP_*, over undo_park_say(). */
+static int undo_trip_why = 0;          /* 0: nothing to say; UNDO_WHY_KEPT: a list went aside */
+static void *undo_trip_why_ctx = NULL; /* the window the trip left from */
+static int undo_trip_why_lev = -1;     /* ...and the level */
+/* A NOTE OF A TRIP THAT WAITS WHEN THE NEXT TRIP STARTS IS CARRIED OVER IT. From inside a block
+ * every press of Netlist, Run or Recreate is a trip, and the trip's own loads take the waiting
+ * note off (undo_park_cleared()): after a second press `u` did nothing and said nothing again.
+ * undo_trip_park() keeps the reason and the sheet's name of a note of UNDO_WHY_TRIP_* that
+ * waits at that moment (this window, this level, this sheet, the list empty; also while the
+ * undo is off, when `u` says nothing); undo_trip_note() puts it back when the trip has nothing
+ * newer to say and the list is still empty on that sheet. A trip with a step on the list
+ * carries nothing: the list goes aside instead. */
+static int undo_trip_carry = 0;               /* the reason of the note that waited; 0: none */
+static char undo_trip_carry_cell[PATH_MAX];   /* ...and the sheet it was noted for */
+
 void undo_trip_drop(void)
 {
   if(undo_trip_sheet) { fclose(undo_trip_sheet); undo_trip_sheet = NULL; }
@@ -11947,20 +11991,128 @@ void undo_trip_drop(void)
 }
 
 /* the undo of the window in front is deleted (undo_park_drop_all()): a list of that window that
- * waits here goes with it */
+ * waits here goes with it (issue 2178: noted as the undo switched during the trip; a window
+ * that was closed never asks for the note) */
 static void undo_trip_gone(void)
 {
-  if(undo_trip.on && undo_trip_ctx == (void *)xctx) undo_trip_drop();
+  if(undo_trip.on && undo_trip_ctx == (void *)xctx) {
+    undo_trip_drop();
+    if(undo_trip_why == UNDO_WHY_KEPT) undo_trip_why = UNDO_WHY_TRIP_KIND;
+  }
 }
 
-/* the sheet as a save would write it now, in a file of its own; NULL when it cannot be written */
+/* issue 2178: the trip is over and the list is not the window's again (why: UNDO_WHY_TRIP_*).
+ * Noted for `u` only in the window and on the level the trip left from, whatever sheet stands
+ * there now; a trip that ended above, or in another window, notes nothing. After the trip's
+ * own loads, each of which takes the note of a look off (undo_park_cleared()). */
+static void undo_trip_note(int why)
+{
+  void *ctx = undo_trip_why_ctx;
+  int lev = undo_trip_why_lev;
+  int carry = undo_trip_carry;
+
+  undo_trip_why = 0;
+  undo_trip_why_ctx = NULL;
+  undo_trip_why_lev = -1;
+  undo_trip_carry = 0;
+  if(!xctx || ctx != (void *)xctx || lev != xctx->currsch) return;
+  if(why >= UNDO_WHY_TRIP_SHEET) { undo_park_gone(why); return; }
+  /* nothing newer to say: the note that waited when this trip started, while it is still true */
+  if(why || !carry) return; /* also with the undo off: `u` says nothing while it is off */
+  if(xctx->cur_undo_ptr || xctx->head_undo_ptr || xctx->tail_undo_ptr) return;
+  if(!xctx->sch[lev] || strcmp(xctx->sch[lev], undo_trip_carry_cell)) return;
+  undo_park_gone(carry);
+}
+
+/* ISSUE 2118, FOUND WITH ISSUE 2178 -- THE COMPARISON LEAVES THE `lab` ATTRIBUTE OF EVERY WIRE
+ * OUT. The netlister writes the net's name into the attributes of the wires (`lab=#net1`:
+ * wirecheck(), name_attached_nets(), set_unnamed_net() in netlist.c) and writes it again at
+ * every netlist. While something is highlighted in the window (the netlister's own error
+ * marks, a probe; ASE-L's entries leave one) every way down names the nets of the sheet it
+ * enters (descend_schematic(), src/actions.c), and the way home of a trip is such a way down:
+ * the wire the designer drew before the trip came back with that name in it, the sheet was
+ * then not byte for byte the sheet that was left, and the undo list was given up at every
+ * trip: a wire, File > Save, Netlist, `u` took nothing back. (A netlist with nothing
+ * highlighted does not do it; a highlight with no netlist does.) The name is the netlister's,
+ * not the designer's, and a step of the list brings its own back, so both sheets
+ * undo_trip_back() compares are written without it. ONLY that token of a WIRE, and white
+ * space at the end of a wire's attributes (the netlister puts a newline in front of its
+ * token; it is taken off the end of any wire's attributes): a wire's place, every other
+ * attribute of a wire and every other object are compared as a save writes them, and a
+ * difference there gives the list up.
+ * AND THE ORDER OF THE WIRES IS NOT COMPARED (found as typed on the user's bench): a save
+ * writes joined the wires the window holds split, the read on the way home splits them again
+ * and the pieces go to the end of the list, so the wire drawn last, which stood last in the
+ * window, came back at another place of the list: the same sheet, another order of its wire
+ * records, and the list was given up all the same. Both sheets are written
+ * with their wires in one order (undo_trip_wire_cmp(): place, then attributes).
+ * Answers a wire's attributes without the token, in storage of its own; NULL for none. */
+static char *undo_trip_wire_text(const char *prop)
+{
+  char *s = NULL;
+  size_t n;
+
+  if(!prop || !prop[0]) return NULL;
+  my_strdup2(_ALLOC_ID_, &s, strstr(prop, "lab") ? subst_token(prop, "lab", NULL) : prop);
+  if(!s) return NULL;
+  n = strlen(s);
+  while(n > 0 && (s[n - 1] == ' ' || s[n - 1] == '\n' || s[n - 1] == '\t' || s[n - 1] == '\r')) s[--n] = '\0';
+  if(!n) my_free(_ALLOC_ID_, &s);
+  return s;
+}
+
+/* one order for the wires of both sheets: by place, then by the attributes as compared */
+static int undo_trip_wire_cmp(const void *a, const void *b)
+{
+  const xWire *p = (const xWire *)a, *q = (const xWire *)b;
+
+  if(p->x1 != q->x1) return p->x1 < q->x1 ? -1 : 1;
+  if(p->y1 != q->y1) return p->y1 < q->y1 ? -1 : 1;
+  if(p->x2 != q->x2) return p->x2 < q->x2 ? -1 : 1;
+  if(p->y2 != q->y2) return p->y2 < q->y2 ? -1 : 1;
+  return strcmp(p->prop_ptr ? p->prop_ptr : "", q->prop_ptr ? q->prop_ptr : "");
+}
+
+/* the sheet as a save would write it now, but for the `lab` attribute of its wires and their
+ * order (above), in a file of its own; NULL when it cannot be written. The window's wires are
+ * not changed: for the length of the write each wire points at its attributes without the
+ * token and the wires stand in the one order; before this returns the array is as it was,
+ * wire for wire, and each wire has its own string back. */
 static FILE *undo_trip_written(void)
 {
   FILE *fp = tmpfile();
+  char **own = NULL;
+  xWire *asis = NULL;
+  int i, n;
+
   if(!fp) return NULL;
+  n = xctx->wires;
+  if(n > 0) {
+    own = my_malloc(_ALLOC_ID_, n * sizeof(char *));
+    for(i = 0; i < n; ++i) {
+      own[i] = xctx->wire[i].prop_ptr;
+      xctx->wire[i].prop_ptr = undo_trip_wire_text(own[i]);
+    }
+    if(n > 1) {
+      asis = my_malloc(_ALLOC_ID_, n * sizeof(xWire));
+      memcpy(asis, xctx->wire, n * sizeof(xWire));
+      qsort(xctx->wire, n, sizeof(xWire), undo_trip_wire_cmp);
+    }
+  }
   in_hand_begin();
   write_xschem_file(fp);
   backup_skip_in_hand = 0;
+  if(asis) {
+    memcpy(xctx->wire, asis, n * sizeof(xWire));
+    my_free(_ALLOC_ID_, &asis);
+  }
+  if(own) {
+    for(i = 0; i < n; ++i) {
+      if(xctx->wire[i].prop_ptr) my_free(_ALLOC_ID_, &xctx->wire[i].prop_ptr);
+      xctx->wire[i].prop_ptr = own[i];
+    }
+    my_free(_ALLOC_ID_, &own);
+  }
   if(ferror(fp) || fflush(fp)) { fclose(fp); return NULL; }
   return fp;
 }
@@ -11972,9 +12124,27 @@ int undo_trip_park(void)
   Undo_park *p = &undo_trip;
 
   undo_trip_drop();
+  undo_trip_why = 0;
+  undo_trip_why_ctx = NULL;
+  undo_trip_why_lev = -1;
+  undo_trip_carry = 0;
   if(!xctx) return 0;
   lev = xctx->currsch;
   if(lev < 0 || lev >= CADMAXHIER) return 0;
+  /* issue 2178: a note of an earlier trip that waits on this sheet (its list still empty) is
+   * carried over this one (undo_trip_note()). Not the note of a way down and up (issue 2048),
+   * which a later look takes off by that issue's own rule. */
+  if(xctx->undo_gone >= UNDO_WHY_TRIP_SHEET && xctx->undo_gone <= UNDO_WHY_TRIP_KIND &&
+     !xctx->cur_undo_ptr && !xctx->head_undo_ptr && !xctx->tail_undo_ptr &&
+     xctx->sch[lev] && xctx->undo_gone_cell[0] && !strcmp(xctx->sch[lev], xctx->undo_gone_cell)) {
+    undo_trip_carry = xctx->undo_gone;
+    my_strncpy(undo_trip_carry_cell, xctx->undo_gone_cell, S(undo_trip_carry_cell));
+  }
+  /* issue 2178: a thing in hand does not come back from the trip, with or without a step on the
+   * list: `u` says so afterwards. Not with the undo off: `u` says nothing while it is off. */
+  undo_trip_why_ctx = xctx;
+  undo_trip_why_lev = lev;
+  if(!xctx->no_undo && undo_park_in_hand()) undo_trip_why = UNDO_WHY_TRIP_HAND;
   if(xctx->no_undo || xctx->head_undo_ptr <= 0) return 0; /* no step: nothing to keep */
   if(xctx->undo_type == 0 && (!xctx->undo_initialized || !xctx->undo_dirname)) return 0;
   if(xctx->undo_level != lev) return 0; /* the list in the window is not this sheet's (issue 2047) */
@@ -12000,6 +12170,7 @@ int undo_trip_park(void)
   }
   xctx->cur_undo_ptr = xctx->head_undo_ptr = xctx->tail_undo_ptr = 0;
   p->on = 1;
+  undo_trip_why = UNDO_WHY_KEPT; /* issue 2178: undo_trip_back() says why, if it does not come back */
   return 1;
 }
 
@@ -12010,12 +12181,16 @@ int undo_trip_back(void)
   FILE *now;
   Undo_park *p = &undo_trip;
 
-  if(!p->on || !xctx) { undo_trip_drop(); return 0; }
+  /* issue 2178: nothing went aside, or it went with the window's undo: what park noted (a thing
+   * in hand) or undo_trip_gone() (the undo switched) */
+  if(!p->on || !xctx) { undo_trip_drop(); undo_trip_note(undo_trip_why); return 0; }
   lev = xctx->currsch;
   if(undo_trip_ctx != (void *)xctx || lev != undo_trip_lev || p->kind != xctx->undo_type || xctx->no_undo ||
      !xctx->sch[lev] || !p->cell || strcmp(p->cell, xctx->sch[lev]) || !undo_trip_sheet ||
      undo_park_in_hand() || !(now = undo_trip_written())) {
+    int why = (p->kind != xctx->undo_type || xctx->no_undo) ? UNDO_WHY_TRIP_KIND : UNDO_WHY_TRIP_SHEET;
     undo_trip_drop();
+    undo_trip_note(why); /* issue 2178 */
     return 0;
   }
   rewind(now);
@@ -12026,7 +12201,7 @@ int undo_trip_back(void)
     if(ca != cb) { same = 0; break; }
   } while(ca != EOF);
   fclose(now);
-  if(!same) { undo_trip_drop(); return 0; }
+  if(!same) { undo_trip_drop(); undo_trip_note(UNDO_WHY_TRIP_SHEET); return 0; }
   /* what the window holds now is the list of the trip's own loads: given up; the storage put
    * aside is the window's again with its three numbers, as undo_park_back() gives a list back */
   undo_park_keep = 1;
@@ -12054,6 +12229,7 @@ int undo_trip_back(void)
   op_values_undo_cleared();
   p->on = 0;
   undo_trip_drop();
+  undo_trip_note(0); /* issue 2178: the list is the window's again: nothing to say */
   return 1;
 }
 

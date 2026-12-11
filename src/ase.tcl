@@ -24305,10 +24305,70 @@ proc ase::hier_left_above_msg {inst} {
 # sheet: the file its way down names is not there (`xschem get_sch_from_sym <name>`: the
 # plain way down would ask), AND the sheet the level stood on is the cell's own schematic
 # (`xschem get_sch_from_sym -1 <symbol>`, paths normalised). Every other level goes down
-# with `-fallback`, as before: a level entered plainly; a level that stood on no file (the
-# blank page of a script's own way down, or no record); and a level the question did NOT
-# open, entered through a view picked in the form `Descend into ...` or through the symbol
-# on such a block: there the question comes in the trip, because nobody has answered it.
+# with `-fallback`, as before: a level entered plainly, and a level that stood on no file
+# (the blank page of a script's own way down, or no record): there the question comes in the
+# trip, because nobody has answered it. (Until issue 2177, below, also a level entered through
+# a view picked in the form `Descend into ...` or through the symbol on such a block.)
+#
+# ISSUE 2177 -- AND THE WAY HOME TAKES THE SHEET EACH LEVEL STOOD ON. The form `Descend into
+# ...` (key `e`) goes into the block's symbol, or into a second schematic of the cell picked in
+# its View list; this way home went down by the instance's name alone, so from such a level
+# the window came home on the block's default schematic with nothing said: the designer's next
+# edit went into a sheet they had not opened, and an unsaved edit of a level on the way that
+# stood on a second schematic left the window. Now each level goes down the road it was
+# entered by (ase::hier_level_road reads it from `sheets`): the symbol through `xschem
+# descend_symbol`, a second schematic through the form's own one-shot
+# (::hi_descend_view_path, hi_descend_finish in src/xschem.tcl), every other level as before.
+# No question is due on these two roads, also on a block whose `schematic` attribute names a
+# file that is not there: the sheet taken is the one the designer went into, not the cell's
+# own schematic in the place of a missing one. The mode of a level on the way (read-only or
+# editable, `passed`) is given back as the climb found it, edited or not: the way down alone
+# gave every such level the mode of `descend_readonly`.
+proc ase::hier_level_road {n s want} {
+  if {$s eq {} || ![file isfile $s]} { return plain }
+  set ns [file normalize $s]
+  set sym {}
+  catch {set sym [abs_sym_path [xschem getprop instance $n cell::name]]}
+  if {$sym ne {} && [file normalize $sym] eq $ns} {
+    ## a schematic placed as a symbol is its own symbol file: the plain way down, as before
+    if {$want ne {} && [file normalize $want] eq $ns} { return plain }
+    return symbol
+  }
+  if {$want eq {} || [file normalize $want] eq $ns} { return plain }
+  if {[file extension $s] ne {.sch}} { return plain }
+  set gen 0
+  catch {set gen [xschem is_generator $want]}
+  if {$gen || [regexp {^(https?|ftp)://} $want]} { return plain }
+  return view
+}
+
+# ISSUE 2177 -- A COPY OF A BUSSED BLOCK. The path names a copy of a bussed block by the copy's
+# own name (`xb[1]` for the first copy of `xb[1:0]`), and no instance on the sheet above has
+# that name: `xschem descend -inst xb[1]` answered `instance not found`, so every trip made from
+# inside such a copy ended on the bench, and an unsaved edit of the copy was left in its
+# autosave file alone. This leads the path's name back to the instance and to the copy's
+# number: {<the instance's own name> <the number, 1 the leftmost>}. The number is 0 when the
+# path's name is an instance's own name (a block that is not bussed; the whole name of a bussed
+# one, which is what the path holds on the symbol's road); {} when the sheet holds neither.
+# Only a name the editor expands is asked (`xschem expandlabel`, the reading of the way down
+# itself: descend_schematic(), src/actions.c), and only when the plain lookup found nothing.
+# A bus of ONE copy (`xo[0:0]`) is led back as one of several is: its path's name (`xo[0]`) is
+# not the instance's own either, and its number is 1.
+proc ase::hier_level_inst {n} {
+  if {![catch {xschem instance_number $n}]} { return [list $n 0] }
+  set rows {}
+  catch {set rows [split [xschem instance_list] \n]}
+  foreach row $rows {
+    if {[catch {lindex $row 0} nm] || $nm eq {}} { continue }
+    if {[string first {[} $nm] < 0 && [string first , $nm] < 0 && [string first * $nm] < 0} { continue }
+    if {[catch {xschem expandlabel $nm} e]} { continue }
+    if {![regexp {^(.*) ([0-9]+)$} $e -> lab mult] || $mult < 1} { continue }
+    set k [lsearch -exact [split $lab ,] $n]
+    if {$k >= 0} { return [list $nm [expr {$k + 1}]] }
+  }
+  return {}
+}
+
 proc ase::hier_redescend {names target {passed {}} {ask 0} {sheets {}}} {
   set form [expr {$ask ? 1 : 9}]
   set guard 0
@@ -24333,16 +24393,56 @@ proc ase::hier_redescend {names target {passed {}} {ask 0} {sheets {}}} {
     ## Issue 1957: that holds for the trip that parked the autosave; a trip that
     ## carries unsaved edits asks ($form is 1, see `ask` above).
     set s [lindex $sheets [expr {$c + 1}]]
-    set own 0
+    ## issue 2177, a copy of a bussed block: the instance on this sheet that holds the path's
+    ## name, and the copy's number (0: the name is an instance's own, every lookup as before)
+    set iname $n
+    set copy 0
     catch {
-      set want [xschem get_sch_from_sym $n]
-      set base [xschem get_sch_from_sym -1 [xschem getprop instance $n cell::name]]
+      set r [ase::hier_level_inst $n]
+      if {[llength $r] == 2 && [lindex $r 1] > 0} { lassign $r iname copy }
+    }
+    set own 0
+    set want {}
+    catch {
+      set want [xschem get_sch_from_sym $iname]
+      set base [xschem get_sch_from_sym -1 [xschem getprop instance $iname cell::name]]
       set own [expr {$s ne {} && $want ne {} && ![file exists $want] && [file normalize $base] eq [file normalize $s]}]
     }
-    if {$own} {
+    ## issue 2177: the road this level was entered by (after the lookup above, which reads and
+    ## clears the form's one-shot)
+    set road plain
+    if {!$own} { catch {set road [ase::hier_level_road $iname $s $want]} }
+    if {$copy > 0 && $road ne {symbol}} {
+      ## The way down into ONE copy, in the editor's own form: the instance selected and the
+      ## copy's number given (`xschem descend [flag] <number> <form>`), so the editor's form
+      ## `input instance number` is not opened in the middle of the trip; the flags are those
+      ## of the arms below (`-own` for the level `Yes` opened, the form's one-shot for a second
+      ## schematic). A selection that stands on the sheet (the trip's own work can leave one) is
+      ## cleared without a line of the session log, as `xschem descend -inst` clears it: the
+      ## trip writes the same lines from a copy as from a block that is not bussed.
+      if {$road eq {view}} { set ::hi_descend_view_path $s }
+      set rc [catch {
+        catch {xschem log_action -suppress push}
+        catch {xschem unselect_all}
+        catch {xschem log_action -suppress pop}
+        xschem select instance $iname fast
+        xschem descend [expr {$own ? {-own} : {-fallback}}] $copy $form
+      } ok]
+      if {$road eq {view}} { set ::hi_descend_view_path {} }
+    } elseif {$own} {
       set rc [catch {xschem descend -own -inst $n $form} ok]
+    } elseif {$road eq {symbol}} {
+      ## The way into a symbol is always asked whether the sheet it leaves is carried
+      ## (descend_symbol(), src/save.c); it has no form `9`. The trip that parked the autosave
+      ## carries nothing, and a sheet that a load alone flagged must not stop the way home
+      ## (issue 1951): its mark comes off first. The plain way home leaves such a sheet the
+      ## same way: the user's own way up reads its saved file.
+      if {!$ask} { catch { if {[xschem get modified] eq {1}} { xschem set_modify 0 } } }
+      set rc [catch {xschem descend_symbol -inst $n} ok]
     } else {
+      if {$road eq {view}} { set ::hi_descend_view_path $s }
       set rc [catch {xschem descend -fallback -inst $n $form} ok]
+      if {$road eq {view}} { set ::hi_descend_view_path {} }
     }
     if {$rc} {
       return -code error [ase::hier_stranded_msg $n $ok]
@@ -24370,6 +24470,9 @@ proc ase::hier_redescend {names target {passed {}} {ask 0} {sheets {}}} {
         catch {xschem set readonly 0}
         catch {xschem load_backup $psch 0}
         catch {xschem set readonly $pro}
+      } elseif {$here eq $psch && ($pro eq {0} || $pro eq {1})} {
+        ## issue 2177: the mode this level had, carried (the next way down records it)
+        catch { if {[xschem get readonly] ne $pro} { xschem set readonly $pro } }
       }
     }
     if {[incr guard] > 64} {
@@ -24795,7 +24898,11 @@ proc ase::with_design_current {dpath script} {
   ## the level and the sheet it was taken from, as that sheet was left; otherwise it is given
   ## up there (a window that is gone, a way home that was refused, a sheet that came back
   ## otherwise) and `u` finds the list the trip left, as before this issue.
-  if {$undokept eq {1}} { catch {xschem undo_trip back} }
+  ## Issue 2178: asked at the end of every trip, also when no list went aside: the engine
+  ## notes there why `u` will find nothing (the sheet came back otherwise, a thing was in hand
+  ## when the trip started, the undo was switched meanwhile), and `u` says it. Nothing is said
+  ## here.
+  catch {xschem undo_trip back}
   if {[llength $park]} {
     if {[lindex $park 0]} {
       catch {set ::autosave_backup [lindex $park 1]}

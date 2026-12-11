@@ -5325,6 +5325,51 @@ startup_quiz::add recreate-in-block-names-the-bench {
   proof {[P_body ::ase::ui::do_netlist_recreate {ase::ui::left_above_failed_short}]
          && [P_body ::ase::ui::do_netlist_recreate {ase::ui::door_refused $key "$home $nl" 1 1}]}
 }
+# Issues 2177 and 2178, under the same topic.
+startup_quiz::add ase-trip-home-takes-its-sheet {
+  type tf  kind myth  topic {ASE-L from inside a block}
+  q   {You go into a block's symbol through the form Descend into (View: symbol) and edit
+       nothing. Simulation > Netlist > Recreate in ASE-L then leaves the design window in
+       the block's schematic.}
+  ok  false
+  why {ASE-L takes the window up to the design and back, and the way home takes the sheet
+       each level stood on: the block's symbol, or a second schematic of the cell picked in
+       the form's View list, read-only or editable as you left it. Before, the window came
+       home on the block's default schematic and only the title bar showed it.}
+  proof {[P_proc ::ase::hier_level_road]
+         && [P_body ::ase::hier_redescend {xschem descend_symbol -inst $n}]
+         && [P_body ::ase::hier_redescend {set ::hi_descend_view_path $s}]}
+}
+startup_quiz::add ase-trip-home-into-the-copy-of-a-bussed-block {
+  type tf  kind shipped  topic {ASE-L from inside a block}
+  q   {A block is placed as xb[1:0]. You go into its second copy (the path reads .xb[0].)
+       and pick Simulation > Netlist > Recreate in ASE-L. The design window is in that
+       same copy afterwards, and no form asks for the copy's number.}
+  ok  true
+  why {ASE-L takes the window up to the design and back, and the way home leads the
+       path's name of a copy back to the block on the sheet above and to the copy's
+       number. Before, the trip ended on the bench with 'could not put you back where you
+       were', and an edit not yet saved in the copy was left in its autosave file alone.}
+  proof {[P_proc ::ase::hier_level_inst]
+         && [P_body ::ase::hier_redescend {ase::hier_level_inst $n}]
+         && [P_body ::ase::hier_redescend {xschem select instance $iname fast}]}
+}
+startup_quiz::add undo-says-why-after-ase-trip {
+  type tf  kind shipped  topic {ASE-L from inside a block}
+  q   {Inside a block that holds no unsaved edit a copy hangs on the pointer after Ctrl-v.
+       You pick Simulation > Netlist > Recreate in ASE-L. The copy is given up, and the next
+       u tells you so in the status line.}
+  ok  true
+  why {ASE-L takes the design window up to the design and back, and a thing in hand does
+       not come back. u then finds nothing to take back and says why: 'Undo: nothing to
+       take back after ASE-L went up and back: a thing in hand was given up.' The same when
+       the sheet came back otherwise or the undo was switched meanwhile, and still after a
+       second press of Recreate. The Command window (Alt+F5) has the whole sentence.}
+  proof {[P_has src/save.c {Undo: nothing to take back after ASE-L went up and back: %s.}]
+         && [P_has src/save.c {a thing in hand was given up}]
+         && [P_has src/save.c {static void undo_trip_note(int why)}]
+         && [P_has src/save.c {static int undo_trip_carry = 0;}]}
+}
 startup_quiz::add rerun-point-keeps-rows-after-new-measurement {
   type tf  kind shipped  topic {Measurements}
   q   {After a campaign has run you add a measurement, select one row of Campaign Results
@@ -7015,10 +7060,24 @@ startup_quiz::add undo-kept-across-ase-trip {
   ok  true
   why {ASE-L puts the block's undo list aside before it moves the window and gives it back
        when the window shows the block again as you left it. If the block did not come back
-       as it was, or something was in hand when the entry was used, the list is given up and
-       u finds nothing to take back, as it did before.}
+       as it was, or something was in hand when the entry was used, the list is given up, u
+       finds nothing to take back, and the status line says why.}
   proof {[P_sub undo_trip] && [P_body ::ase::with_design_current {xschem undo_trip park}]
          && [P_has src/save.c {int undo_trip_back(void)}]}
+}
+startup_quiz::add undo-after-netlist-in-a-block {
+  type tf  kind shipped  topic {Undo and blocks}
+  q   {Inside a block you draw a wire, pick File > Save, and then Simulation > Netlist >
+       Recreate in ASE-L, which takes the design window up to the design and back. u still
+       takes the wire back.}
+  ok  true
+  why {A netlist writes each net's name into the wires of the sheet. ASE-L does not count
+       those names when it checks that the block came back as you left it, so the undo list
+       is kept and u works as before the netlist. A wire that moved, another attribute of
+       a wire or a device's text changed meanwhile still give the list up, and u says why.}
+  proof {[P_has src/save.c {static char *undo_trip_wire_text(const char *prop)}]
+         && [P_has src/save.c {subst_token(prop, "lab", NULL)}]
+         && [P_has src/save.c {xctx->wire[i].prop_ptr = undo_trip_wire_text(own[i]);}]}
 }
 # Issues 2117, 2119 and 2120, under a topic of their own ({CIW and action log} is full).
 startup_quiz::add replay-keeps-edit-after-copy-given-up {
