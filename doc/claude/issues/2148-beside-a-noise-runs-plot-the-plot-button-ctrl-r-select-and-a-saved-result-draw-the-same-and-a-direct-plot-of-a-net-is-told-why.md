@@ -82,13 +82,13 @@ user's build of ngspice and stock ngspice 45.2, the same in both):
   two spectra; a DC sweep beside noise with nets only (the sweep) and with a spectrum's row
   (the spectrum); the operating point beside noise with nets only (the viewer left as it was;
   `op results have no sweep`) and with a spectrum's row (the spectrum); AC beside noise (AC).
-  Ctrl-R says `viewer: reloaded test_ac_ase.raw (<analysis>)` with the analysis the run showed.
+  Ctrl-R says `wviewer: reloaded test_ac_ase.raw (<analysis>)` with the analysis the run showed.
 - Results > `Select…` lists the last run as what the viewer loaded: `test_ac_ase.raw (noise)`
   after a plot of spectra, `(dc)` after the sweep, `(ac)` after AC beside noise
   (`ase::ui::rsel_rows`).
 - A saved result of a noise run is listed with `noise`; selected under a session that plots
   AC, the plot button draws its ticked spectrum on a logarithmic X, tells a net's row issue
-  2067's sentence and a phase row the Select cure, and Ctrl-R says `viewer: reloaded <name>
+  2067's sentence and a phase row the Select cure, and Ctrl-R says `wviewer: reloaded <name>
   (noise)`.
 - The last run picked as its `(noise)` row and the spectrum's row unticked since: the plot
   button and Ctrl-R read it as noted (repair pass 3 of issue 2147, ruling N1).

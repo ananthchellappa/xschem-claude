@@ -1116,7 +1116,7 @@ check "P3 (1608 anti-vacuity for P1 and P2) the preprocessed census actually par
 ## ⚠ THE REAL FILE, NOT AN EXTRACTION. The 1606 batch's post-mortem names a `sed`-extracted
 ## copy of a function body as the instrument that produced a non-fact, and Stage B of this
 ## batch disclosed using one. This links the tree's own src/util.c, compiled with the build's
-## own CFLAGS, against link stubs for the 22 globals and helpers it references but does not
+## own CFLAGS, against link stubs for the globals and helpers it references but does not
 ## define. ONE FORK PER CASE, so a fortify abort is a recorded outcome.
 spew [file join $cdir stubs.c] {/* link stubs: the REAL src/util.c linked into a driver */
 #include <stdio.h>
@@ -1148,6 +1148,8 @@ void tclsetvar(const char *s, const char *value){ (void)s; (void)value; }
 char *Tcl_GetString(void *o){ (void)o; return (char *)""; }
 void *Tcl_GetVar2Ex(void *a, const char *b, const char *c, int d)
 { (void)a; (void)b; (void)c; (void)d; return 0; }
+/* issue 2117: util.c's two writers of the session log tell save.c that a live line was written */
+void hand_start_line(void){ }
 }
 spew [file join $cdir drv.c] {/* issue 1608: one fork per case; prints id|rc|sig|ret|canary|len|out */
 #include <stdio.h>

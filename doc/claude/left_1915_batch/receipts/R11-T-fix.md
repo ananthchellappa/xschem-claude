@@ -1650,7 +1650,7 @@ on that bench the registry names noise and the reload reads the sweep, so a phas
 told `select … in Results > Select…` where it was told `tick the AC analysis and run` before
 the round. S0, S1, the DC sweep as in CONFIRM 1, a row `ph(out)` ticked, run, Ctrl-R with the
 keyboard in the Waveforms window. Cure: one call of `ase::ui::plot_shown` in each (P's procs:
-not changed in this pass). On the bench Ctrl-R said `viewer: reloaded test_ac_ase.raw (dc)` and
+not changed in this pass). On the bench Ctrl-R said `wviewer: reloaded test_ac_ase.raw (dc)` and
 no line for the phase row was in the Command window's next 1500 characters (step DCN0r).
 
 **`defect` (the tenth round's sentence, pinned by its suite; not built): a noise name that a
@@ -1705,7 +1705,7 @@ Ready` on green after about 2 s.
 | N0, N0p | noise alone, the bench's own rows; the plot button | the viewer left (`out minus`, X `0 .. 1e-07`); the second fail-safe's sentence; the short form over the ASE-L status bar at both; totals `4.54m`, `42.77u` |
 | N1 | the two spectra ticked | one strip `{onoise_spectrum inoise_spectrum}`, X `0 .. 6` logarithmic, Y `3.5e-08 .. 0.0012`; the line gone |
 | DC0 | a DC sweep alone (`V3`, 0.85 to 0.95) | `out minus`, X `0.85 .. 0.95`; `ph(out)` told `… shows DC sweep; tick the AC analysis and run …` |
-| DCN0, DCN0p, DCN0r | noise ticked beside the sweep, no spectrum row; the plot button; Ctrl-R | the sweep at each (`analysis=dc`, the same strip); the same one line for `ph(out)`; Ctrl-R `viewer: reloaded test_ac_ase.raw (dc)`; no line over the status bar |
+| DCN0, DCN0p, DCN0r | noise ticked beside the sweep, no spectrum row; the plot button; Ctrl-R | the sweep at each (`analysis=dc`, the same strip); the same one line for `ph(out)`; Ctrl-R `wviewer: reloaded test_ac_ase.raw (dc)`; no line over the status bar |
 | DCN | `onoise_spectrum` ticked too | the spectrum, X `0 .. 6` logarithmic; `out`, `minus` told `… the DC sweep ticked beside noise draws the row when no row that names a noise spectrum is ticked Plot …` |
 | DCNb | its Plot unticked | the sweep again |
 | CT0, CT0p | op and noise, a real contributor's row ticked, the table off; the plot button | the viewer left (the sweep of DCNb stays); `ase: not plotted: 'dev0' (…): … 'Per-device contributor table' …` once and `ase: op results have no sweep — nothing to auto-plot` once, at both; no line for any other row |
@@ -1859,7 +1859,7 @@ On the bench (`p2b/reh/logs/t4_1366.txt`, `t4_1920.txt`; steps `DCN0s`, `S3`, `S
 lists `{dcn1 saved dc}`; with `ac` and `noise` ticked and run, then that result selected
 (`selected dcn1 (dc)`), the plot button draws `{out minus}` on X `0.85 .. 0.95` (the phase row
 is told `… the waveform viewer shows DC sweep; select a result that holds an AC analysis in
-Results > Select and press ~ to plot the AC rows`) and Ctrl-R says `viewer: reloaded dcn1
+Results > Select and press ~ to plot the AC rows`) and Ctrl-R says `wviewer: reloaded dcn1
 (dc)`; under `op` alone the same curves and the same `reloaded dcn1 (dc)`. A result saved
 before the round is read as it is noted (rows `T2147-S`, green as they were).
 
@@ -2381,7 +2381,7 @@ run or plot".) On the viewer's row it also goes with that row's next
 word and the viewer's next edit. Built and alternative as in pass 2's card.
 
 **CONFIRM 1 (corrected).** (a) … press the plot button: its sweep is drawn; then Ctrl-R with
-the keyboard in the Waveforms window: the Command window says `viewer: reloaded <name> (dc)`.
+the keyboard in the Waveforms window: the Command window says `wviewer: reloaded <name> (dc)`.
 (b) Results > `Direct Plot`, then the net `out` on the schematic: a second strip beside the
 sweep. Driven through the product's procs in my rehearsals, not by hand, as pass 2 says.
 
@@ -3151,7 +3151,7 @@ size` `0.01`, tick `Enable`, `OK`; untick `Enable` of `op`, `ac`, `tran`; run.
   run: the spectrum on a logarithmic X, and the Command window tells `out` and `minus` `… the DC
   sweep ticked beside noise draws the row when no row that names a noise spectrum is ticked
   Plot …`. Untick that row's Plot, run: the sweep again. The plot button and Ctrl-R draw what
-  the run drew, and Ctrl-R says `viewer: reloaded test_ac_ase.raw (dc)` or `(noise)`. A saved
+  the run drew, and Ctrl-R says `wviewer: reloaded test_ac_ase.raw (dc)` or `(noise)`. A saved
   result of the sweep is listed as `dc` in Results > `Select…`.
 - The alternative: the sweep at every run, whatever is ticked (noise ranked between the
   operating point and a DC sweep); the spectrum's row is then drawn only with the sweep
@@ -3323,7 +3323,7 @@ rows `onoise_spectrum` and `inoise_spectrum`, tick their Plot; run.
 - To see: one strip, two curves against `frequency` on a logarithmic X (`10 … 1MEG`), the
   legend naming the two rows, a linear Y: the input-referred spectrum lies flat on the X axis
   beside the far larger output spectrum (OPEN 7 and 8 are the two cures). Press the plot
-  button, then Ctrl-R in the Waveforms window: the same picture, and `viewer: reloaded
+  button, then Ctrl-R in the Waveforms window: the same picture, and `wviewer: reloaded
   test_ac_ase.raw (noise)` in the Command window.
 - Pictures, typed through the forms: `m6_user_LA_typed_spectra.png`,
   `m6_big_LA_typed_spectra.png` (the legend names `onoise_spectrum`, `inoise_spectrum`);

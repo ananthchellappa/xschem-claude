@@ -52,6 +52,8 @@ set suite_name move_given_up_at_quit_and_way_up_2113
 source [file join [file dirname [info script]] way_down_fixture_1956.tcl]
 source [file join [file dirname [info script]] in_hand_keys_2005.tcl]
 source [file join [file dirname [info script]] door_in_hand_lib_2113.tcl]
+## for row Z1 at the end: was an autosave file of an untitled sheet in the startup folder before this suite
+set ::litter0 [file exists [file join [test_startup_dir] untitled~.sch]]
 
 set SENT(move) {Move given up, as Escape does}
 set SENT(copy) {Copy given up, as Escape does}
@@ -890,7 +892,11 @@ group J {
             begin_case
             .tabs.add invoke ; update
             set t2 [xschem get current_win_path]
-            if {$other} { xschem wire 3000 3000 3100 3000 }
+            # the new tab is the untitled buffer: with the autosave on, an edit there writes
+            # `untitled~.sch` into the startup directory, which stays after the tab (row G1 of
+            # test_no_untitled_litter, seen only under the regression's driver); the row asks
+            # for the box of a tab that holds an edit, not for its autosave file
+            if {$other} { set ::autosave_backup 0 ; xschem wire 3000 3000 3100 3000 ; set ::autosave_backup 1 }
             xschem new_schematic switch .drw ; update
             edit
             set s1 [sheet]
@@ -942,6 +948,15 @@ group J {
         set ::tabbed_interface $tabs0
         setup_tabbed_interface ; update
     }
+}
+
+## Z1: this suite keeps the autosave on (its rows read the folder beside the bench), so an edit of an
+## untitled sheet would leave `untitled~.sch` in the startup folder, where only the last case of a whole
+## regression looks (row G1 of test_no_untitled_litter); the row of the join that drew in a new empty tab
+## did that once
+group Z {
+    check "Z1 THIS SUITE LEAVES NO AUTOSAVE FILE OF AN UNTITLED SHEET IN ITS STARTUP FOLDER (one that stood there before is not its own)" \
+        [expr {$::litter0 || ![file exists [file join [test_startup_dir] untitled~.sch]]}] 1
 }
 
 rename quit_carry {} ; rename quit_carry_2113 quit_carry

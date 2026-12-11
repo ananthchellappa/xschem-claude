@@ -1959,7 +1959,14 @@ down; one run of the lane. A suite that must keep the autosave on (it reads the 
 a bench for an autosave file) turns it off around every edit of the untitled sheet and reads
 `[test_startup_dir]` at its own end (row Z1 of `test_more_sentences_in_status_line_1988`);
 show such a row red on a variant of the suite without the guard. Check a hunt's method with a
-positive control before believing its silence.
+positive control before believing its silence. Seen again on 2026-12-10 (the eleventh round's
+gate): a JOIN's row drew a wire in a new empty tab of a suite that keeps the autosave on, and
+every run of that suite under the launchers was green. A row added to such a suite is read
+for an edit of an untitled sheet before the join is picked, and the suite carries its own row
+Z1 (now also `test_move_given_up_at_quit_and_way_up_2113`). A second way to name the case,
+with no copy of the driver: each display suite alone, started as the lane starts it (from
+`tests/`, `env PWD=<an empty folder of its own>`, `--logdir`), and a look into that folder
+after it.
 
 **A door that learns to ask or to refuse turns another suite's rows over, and the rows read
 as green claims about the old behaviour (2026-12-08, the ninth round, issues 1994 and 1995).**
