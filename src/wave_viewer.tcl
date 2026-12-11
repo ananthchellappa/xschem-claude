@@ -5179,6 +5179,54 @@ proc wviewer::db_xrange {idx} {
   catch {xschem raw switch $cur}
   return $r
 }
+# wviewer::db_xlow: the lowest POSITIVE X of the loaded database number `idx`
+# (its first vector, every data set), or {} when it has none. Issue 2187, the
+# closing read's F7: where a data set's X ASCENDS (its first value is not
+# above its last) the first value above zero is looked up from the front, in
+# a few steps of halving, and nothing is walked: every transient, AC and
+# noise result. A data set that does not ascend is walked (as
+# wviewer::db_xrange walks them all). The database that was current is put
+# back.
+proc wviewer::db_xlow {idx} {
+  if {![string is integer -strict $idx]} { return {} }
+  set cur {}
+  catch {set cur [dict get [wviewer::rawinfo_parse [xschem raw info]] cur]}
+  if {![string is integer -strict $cur] || $cur < 0} { return {} }
+  set low {}
+  catch {
+    if {$idx == $cur || [xschem raw switch $idx] == 1} {
+      set xn [lindex [split [xschem raw list] "\n"] 0]
+      set nd [xschem raw datasets]
+      for {set d 0} {$d < $nd} {incr d} {
+        set n [xschem raw points $d]
+        if {![string is integer -strict $n] || $n < 1} { continue }
+        set x0 [xschem raw value $xn 0 $d full]
+        set xl [xschem raw value $xn [expr {$n - 1}] $d full]
+        set v {}
+        if {$x0 <= $xl} {
+          # ascending: the first index whose value is above zero
+          if {$xl > 0} {
+            set a 0
+            set b [expr {$n - 1}]
+            while {$a < $b} {
+              set m [expr {($a + $b) / 2}]
+              if {[xschem raw value $xn $m $d full] > 0} { set b $m } else { set a [expr {$m + 1}] }
+            }
+            set v [xschem raw value $xn $a $d full]
+          }
+        } else {
+          foreach y [xschem raw values $xn $d] {
+            if {![string is double -strict $y] || $y <= 0} { continue }
+            if {$v eq {} || $y < $v} { set v $y }
+          }
+        }
+        if {$v ne {} && [string is double -strict $v] && $v > 0 && ($low eq {} || $v < $low)} { set low $v }
+      }
+    }
+  }
+  catch {xschem raw switch $cur}
+  return $low
+}
 # The strip model `G`, which has just taken its first trace, of the database
 # `trdb` (wviewer::add_trace's record of a database that is not the one in
 # view): where the plot's own axis for it is the logarithmic X
@@ -9792,6 +9840,12 @@ proc wviewer::overlay_latest {{token {}}} {
     wviewer::echo "wviewer: a simulation of this session is running; overlay its result when it has finished" error
     return 0
   }
+  # issue 2188: is the result selected in ASE-L out of reach? Asked before the
+  # read, as wviewer::reload asks
+  set gone2188 {}
+  if {[info commands ::ase::ui::reload_sel_gone] ne {}} {
+    catch {set gone2188 [::ase::ui::reload_sel_gone $token]}
+  }
   set src [wviewer::reload_source $token]
   if {![llength $src]} {
     wviewer::echo "wviewer: nothing to overlay: no result file is attached to this window" error
@@ -9853,6 +9907,12 @@ proc wviewer::overlay_latest {{token {}}} {
     }
     wviewer::data_from $token overlay
     set read 1
+    # issue 2188: the result selected in ASE-L is out of reach and this press
+    # read something else in its place: the sentence Ctrl-R says, and the
+    # session's title follows what is in view (ase::ui::sel_away_say)
+    if {[llength $gone2188] == 4 && [info commands ::ase::ui::sel_away_say] ne {}} {
+      catch {::ase::ui::sel_away_say $token $gone2188 $rf $type}
+    }
   }
   # what the versions are decided on, read in the viewer's context
   set ticket [wviewer::enter_ctx $token]
@@ -28503,6 +28563,267 @@ proc wviewer::step_ends {cmd} {
   return $w
 }
 
+# --- ISSUE 2187: A WHEEL NOTCH OR AN ARROW KEY WHERE A SUBWINDOW HOLDS TWO
+# SCALES STEPS THE POINTED STRIP AND HANDS ITS WINDOW TO THE OTHERS -----------
+# The user's answer of 2026-12-10 (issue 2141, Open 3): "Step the pointed strip
+# and hand its window to the others. Where the window holds two scales; strips
+# of one scale, and Shared X on, as now; the undo step of a Ctrl-wheel notch
+# kept."
+#
+# The wheel's X steps and the arrow keys (wviewer::wheel_zoom, wviewer::pan_x)
+# work each strip's new window out from that strip's own: a twentieth of its
+# span, a zoom about the pointer's place in it. On strips of one scale that
+# show one span those are one motion. A span is stored as its values on a
+# linear X and as their powers of ten on a logarithmic one, so a twentieth of
+# a logarithmic strip's window is another piece of time than a twentieth of
+# the linear strip's beside it: after one notch the strips showed spans a few
+# per cent apart, after ten another span altogether.
+#
+# PURE: 1 where a step is made by the POINTED strip and handed to the strips
+# `f`..`l` of its subwindow that are WITH it (wviewer::x_withs), each in its
+# own scale (wviewer::x_handed): the strips are of two scales, and the rebuild does not
+# already give them one window. It does under Shared X Axis (`sharedx`) where
+# the first strip's kind is not the user's: every strip then takes the first
+# strip's window in its own unit (wviewer::shared_graphs), the notches agree,
+# and the step stays the first strip's own, as before. A first strip whose
+# kind the user set hands its window to no plain strip (issue 2082), so there
+# the rule holds with Shared X on too. Strips of one scale: 0, each steps by
+# itself as before.
+proc wviewer::x_step_hands {gs f l sharedx} {
+  set lg {}
+  for {set t $f} {$t <= $l} {incr t} {
+    lappend lg [expr {[string is true -strict [wviewer::dget [lindex $gs $t] logx 0]] ? 1 : 0}]
+  }
+  if {[llength [lsort -unique $lg]] < 2} { return 0 }
+  if {[string is true -strict $sharedx] && [wviewer::dget [lindex $gs $f] xkindby {}] ne {user}} { return 0 }
+  return 1
+}
+
+# PURE: 1 when the lower end of the LINEAR window `w` (`{lo hi}`, values) has
+# no place on a logarithmic scale: zero, below zero, or closer to zero than a
+# billionth of the window's width (the dust a step out and back leaves where
+# zero stood).
+proc wviewer::x_no_log_place {w} {
+  if {[catch {llength $w} n] || $n != 2} { return 0 }
+  lassign $w lo hi
+  if {![wviewer::finite_num $lo] || ![wviewer::finite_num $hi]} { return 0 }
+  return [expr {$lo <= 1e-9 * abs($hi - $lo) ? 1 : 0}]
+}
+
+# PURE: the X window `w` (`{lo hi}` as strip `gi` of `gs` stores it) as strip
+# `t` stores the same span (wviewer::x_unit, the call Shared X makes): the
+# numbers for a strip of `gi`'s scale, their powers of ten for a logarithmic
+# strip beside a linear one, the values for a linear strip beside a
+# logarithmic one. {} when `w` is no window or the span has no place on `t`:
+# an end at zero or below for a logarithmic strip, powers no number holds for
+# a linear one, two ends that are one number there. The caller then leaves
+# strip `t` on the window it shows and says nothing (issue 2141, Open 1, as
+# the engine's own gestures do).
+#
+# `low` (issue 2187, the second reading's F3 and the closing read's F2): the
+# lowest positive X of the result strip `t` shows, as a value (wviewer::x_low),
+# or {} where nothing says. A LINEAR strip's window handed to a LOGARITHMIC
+# one whose lower end has NO PLACE on a logarithmic scale (zero, a negative
+# end, the dust a round trip leaves above zero: wviewer::x_no_log_place)
+# begins at `low` there: the place the engine starts a logarithmic full view
+# at (graph_fullxzoom()). The upper end is the handed one. So a step in and a
+# step out from the full view of a transient brings the logarithmic strip
+# back onto its start, and no strip is put on the decades between dust and
+# the run. EVERY OTHER lower end is handed as it is, also one below `low`
+# (500 Hz under a sweep that starts at 1 kHz has its place). A window with no
+# place whose upper end is not above `low` has no place at all: {}, and the
+# strip is left on its window and is NOT with the pointed one from there (it
+# steps by itself; nothing remembers that it was with it: a Limit of issue
+# 2187). Between two logarithmic strips the powers pass as they are.
+proc wviewer::x_handed {gs gi t w {low {}}} {
+  if {[catch {llength $w} n] || $n != 2} { return {} }
+  set lgG [wviewer::dget [lindex $gs $gi] logx 0]
+  set lgT [wviewer::dget [lindex $gs $t] logx 0]
+  if {[string is true -strict $lgT] && ![string is true -strict $lgG]
+      && [wviewer::finite_num $low] && $low > 0 && [wviewer::x_no_log_place $w]} {
+    # (a window that ends at or below the lowest point has no place at all)
+    if {[lindex $w 1] <= $low} { return {} }
+    set w [list $low [lindex $w 1]]
+  }
+  set a [wviewer::x_unit [lindex $w 0] $lgG $lgT]
+  set b [wviewer::x_unit [lindex $w 1] $lgG $lgT]
+  if {$a eq {} || $b eq {}} { return {} }
+  if {![wviewer::finite_num $a] || ![wviewer::finite_num $b] || [wviewer::ends_why $a $b] ne {}} { return {} }
+  return [list $a $b]
+}
+
+# --- ISSUE 2187, THE SECOND READING (F1, F4, F5): THE WINDOW IS HANDED ONLY TO
+# THE STRIPS THAT WERE WITH THE POINTED STRIP BEFORE THE STEP ------------------
+# A strip is WITH the pointed strip when, before the step, its X window is the
+# window a hand-over of the pointed strip's gives (wviewer::x_handed), or the
+# pointed strip's is what a hand-over of its own gives: the state after a
+# plot, a box, a pan, an earlier notch. Such a strip is handed the pointed
+# strip's new window. EVERY OTHER strip of the subwindow steps by itself, as
+# it did before issue 2187: a strip whose window was typed in Graph > Axes...,
+# the strips with curves when the pointer is over a strip that shows nothing,
+# and a strip of ANOTHER RESULT (a noise or an AC result read beside the
+# transient: issue 2073), which is never with a strip of the result in view
+# whatever its window, so no time is written onto an axis of frequency.
+
+# PURE: how far two ends may lie apart and still be one end, as a share of
+# the wider of the two windows (in the unit the strip stores): for windows
+# the viewer writes, which carry every figure
+proc wviewer::x_with_tol {} { return 1e-6 }
+
+# PURE: ...and, BETWEEN STRIPS OF TWO SCALES ONLY, for windows the ENGINE
+# writes (a box, a pan: waves_put_x() through dtoa(), eight figures): 2e-7 of
+# the number. Between two strips of one scale the engine writes the same text
+# into both, so there wviewer::x_with_tol alone decides. Half a unit of the
+# eighth figure is at most 5e-8 of a number; a linear strip's value and a
+# logarithmic strip's power are each rounded on its own (twice that), and
+# as much again is margin.
+proc wviewer::x_with_figs {} { return 2e-7 }
+
+# PURE: what the end `x` of a window, as its strip stores it (a power when
+# `lg`), may differ by from the same end handed from a strip of the OTHER
+# scale when each was written with eight figures: wviewer::x_with_figs of
+# the number; for a power one more unit (the linear value's rounding seen
+# through the logarithm); for a value handed from a power the power's
+# rounding seen through ten-to-the-power (ln 10 times the power, times the
+# value).
+proc wviewer::x_end_tol {x lg} {
+  set f [wviewer::x_with_figs]
+  set m [expr {abs($x)}]
+  if {$lg} { return [expr {$f * ($m + 1.0)}] }
+  if {$m == 0} { return 0.0 }
+  return [expr {$f * $m * (2.302585092994046 * abs(log10($m)) + 1.0)}]
+}
+
+# PURE: 1 when the window `w1` (handed from another strip) and the window
+# `w2` (the strip's own; both `{lo hi}` in the unit that strip stores: powers
+# when `lg`) are one window: each end within wviewer::x_with_tol of the
+# wider window; and where `w1` came from a strip of the other scale (`cross`)
+# within the LARGER of that and wviewer::x_end_tol of the end.
+proc wviewer::x_one_window {w1 w2 {lg 0} {cross 0}} {
+  if {[catch {llength $w1} n1] || $n1 != 2 || [catch {llength $w2} n2] || $n2 != 2} { return 0 }
+  foreach v [concat $w1 $w2] { if {![wviewer::finite_num $v]} { return 0 } }
+  lassign $w1 a b
+  lassign $w2 c d
+  set s1 [expr {abs($b - $a)}]
+  set s2 [expr {abs($d - $c)}]
+  set tw [expr {[wviewer::x_with_tol] * ($s1 > $s2 ? $s1 : $s2)}]
+  foreach {p q} [list $a $c $b $d] {
+    set te [expr {$cross ? [wviewer::x_end_tol $q $lg] : 0.0}]
+    if {abs($p - $q) > ($tw > $te ? $tw : $te)} { return 0 }
+  }
+  return 1
+}
+
+# PURE: the results the traces of strip model `G` name, sorted: {} for the
+# result in view, the `%file type` suffix of a trace of another one
+# (wviewer::db_suffix). No element for a strip with no trace.
+proc wviewer::strip_results {G} {
+  set o {}
+  foreach tr [wviewer::dget $G traces {}] {
+    if {[wviewer::dget $tr vec {}] eq {}} { continue }
+    lappend o [wviewer::db_suffix $tr]
+  }
+  return [lsort -unique $o]
+}
+
+# PURE: 1 when strip `t` of `gs` is WITH strip `gi`: `wg` and `wt` are the X
+# windows the two show (each as its strip stores it), `lowg` and `lowt` the
+# lowest positive X of each one's result (wviewer::x_low). Never when the two
+# show curves of different results; a strip with no trace is judged by its
+# window alone.
+proc wviewer::x_with {gs gi t wg wt {lowg {}} {lowt {}}} {
+  set rg [wviewer::strip_results [lindex $gs $gi]]
+  set rt [wviewer::strip_results [lindex $gs $t]]
+  if {[llength $rg] && [llength $rt] && $rg ne $rt} { return 0 }
+  set lgG [expr {[string is true -strict [wviewer::dget [lindex $gs $gi] logx 0]] ? 1 : 0}]
+  set lgT [expr {[string is true -strict [wviewer::dget [lindex $gs $t] logx 0]] ? 1 : 0}]
+  set cross [expr {$lgG != $lgT}]
+  set h [wviewer::x_handed $gs $gi $t $wg $lowt]
+  if {[wviewer::x_one_window $h $wt $lgT $cross]} { return 1 }
+  return [wviewer::x_one_window [wviewer::x_handed $gs $t $gi $wt $lowg] $wg $lgG $cross]
+}
+
+# The lowest positive X of the result strip model `G` shows, as a value: the
+# result its first trace names, the one in view where it names none or has no
+# trace. {} when the engine holds no such result. Read from the engine's
+# loaded data (wviewer::db_xlow) once per file as it stands on disk (its
+# name, analysis, time and size) and, for the result in view, as the engine
+# holds it (points, the first two X values), then kept: a notch must not walk
+# the data.
+namespace eval wviewer {
+  variable xlow_memo
+  if {![info exists xlow_memo]} { array set xlow_memo {} }
+}
+proc wviewer::x_low {token G} {
+  variable xlow_memo
+  if {![wviewer::switch_ctx $token]} { return {} }
+  set rf {}
+  set st {}
+  foreach tr [wviewer::dget $G traces {}] {
+    if {[wviewer::dget $tr vec {}] eq {}} { continue }
+    if {[wviewer::db_suffix $tr] ne {}} {
+      set rf [wviewer::dget $tr rawfile {}]
+      set st [wviewer::dget $tr sim_type {}]
+    }
+    break
+  }
+  set d {}
+  catch {set d [wviewer::rawinfo_parse [xschem raw info]]}
+  set cur [wviewer::dget $d cur -1]
+  set idx {}
+  set path {}
+  set type {}
+  foreach db [wviewer::dget $d dbs {}] {
+    set hit [expr {$rf eq {} ? [dict get $db idx] == $cur
+                             : ([dict get $db path] eq $rf && [dict get $db type] eq $st)}]
+    if {$hit} {
+      set idx [dict get $db idx]
+      set path [dict get $db path]
+      set type [dict get $db type]
+      break
+    }
+  }
+  if {$idx eq {}} { return {} }
+  set key [list $path $type]
+  set stamp {}
+  catch {set stamp [list [file mtime $path] [file size $path]]}
+  # ...and, for the result in view, what the engine holds of it now (its
+  # number of points and its first two X values): the file is rewritten by a
+  # run before the viewer reads it again, and the answer kept is the loaded
+  # data's, not the file's
+  if {$idx == $cur} {
+    catch {
+      set xn [lindex [split [xschem raw list] "\n"] 0]
+      lappend stamp [xschem raw points] [xschem raw value $xn 0] [xschem raw value $xn 1]
+    }
+  }
+  if {$stamp ne {} && [info exists xlow_memo($key)] && [lindex $xlow_memo($key) 0] eq $stamp} {
+    return [lindex $xlow_memo($key) 1]
+  }
+  set low [wviewer::db_xlow $idx]
+  set xlow_memo($key) [list $stamp $low]
+  return $low
+}
+
+# The strips `f`..`l` of `gi`'s subwindow that are WITH strip `gi` now, before
+# a step (wviewer::x_with, by the windows the strips show): a dict of each
+# such strip's index and the lowest positive X of its result, for the
+# hand-over (wviewer::x_handed). Empty where strip `gi` shows no window.
+proc wviewer::x_withs {token gs gi f l} {
+  set o {}
+  set wg [lrange [wviewer::graph_range $token $gi] 0 1]
+  if {[lindex $wg 0] eq {} || [lindex $wg 1] eq {}} { return $o }
+  set lowg [wviewer::x_low $token [lindex $gs $gi]]
+  for {set t $f} {$t <= $l} {incr t} {
+    if {$t == $gi} { continue }
+    set wt [lrange [wviewer::graph_range $token $t] 0 1]
+    if {[lindex $wt 0] eq {} || [lindex $wt 1] eq {}} { continue }
+    set lowt [wviewer::x_low $token [lindex $gs $t]]
+    if {[wviewer::x_with $gs $gi $t $wg $wt $lowg $lowt]} { dict set o $t $lowt }
+  }
+  return $o
+}
+
 # ONE CTRL+wheel click's new window for strip `gi`'s `axis` (x|y), anchored at
 # canvas pixel `p`, `dir` in in|out — straight from C (issue 0191, §18).
 #
@@ -28609,7 +28930,25 @@ proc wviewer::wheel_zoom {token dir gi {px {}} {py {}} {axis {}}} {
   set mine {}
   # the strips whose X this step writes and whose Y it leaves as shown
   set yshown {}
+  # issue 2187: where the subwindow holds two scales (wviewer::x_step_hands)
+  # the X step is the POINTED strip's, worked out first, and every strip that
+  # is WITH it (`withs` below) is handed that window in its own scale
+  # (wviewer::x_handed) in the place of a step of its own; a strip that is not
+  # steps by itself. `stepper` is the pointed strip (the target strip for a
+  # caller that names none, as wviewer::sw_range above)
+  set stepper [expr {$gi_ok ? $gi : [wviewer::target_index $token]}]
+  set hands [expr {$axis ne {y} && [string is integer -strict $stepper] && $stepper >= $swf && $stepper <= $swl
+                   && [wviewer::x_step_hands $gs $swf $swl [wviewer::dget [wviewer::layout_for $token] sharedx 0]]}]
+  set handw {}
+  # the strips that are WITH the pointed one before the step: those alone are
+  # handed its window, every other strip steps by itself (wviewer::x_withs)
+  set withs [expr {$hands ? [wviewer::x_withs $token $gs $stepper $swf $swl] : {}}]
+  set order {}
+  if {$hands} { lappend order $stepper }
   for {set t $swf} {$t <= $swl} {incr t} {
+    if {!$hands || $t != $stepper} { lappend order $t }
+  }
+  foreach t $order {
     if {$axis eq {y}} {
       # issue 1917: A Y STEP IS ONE STRIP'S, AND ONE AXIS OF IT. The freeze
       # below (D7) used to run here too, on every strip of the subwindow: it
@@ -28647,7 +28986,14 @@ proc wviewer::wheel_zoom {token dir gi {px {}} {py {}} {axis {}}} {
       # issue 0191: X only, on every strip, anchored at $px. Per STRIP, so each
       # is anchored in its OWN window at the same pointer pixel — the same answer
       # when the windows agree and the right one when they do not (D-33).
-      set w [wviewer::axis_wheel_window $token $t x $px $wdir]
+      if {$hands && $t != $stepper && [dict exists $withs $t]} {
+        # (a strip the engine reads no window back for is left as it is, as
+        # the engine's own answer of nothing leaves it)
+        set w [expr {$ax1 ne {} && $ax2 ne {} ? [wviewer::x_handed $gs $stepper $t $handw [dict get $withs $t]] : {}}]
+      } else {
+        set w [wviewer::axis_wheel_window $token $t x $px $wdir]
+        if {$hands && $t == $stepper} { set handw $w }
+      }
       if {[llength $w] == 2} {
         dict set G x1 [lindex $w 0]
         dict set G x2 [lindex $w 1]
@@ -28658,7 +29004,12 @@ proc wviewer::wheel_zoom {token dir gi {px {}} {py {}} {axis {}}} {
       # that axis of the strip is left as it is, as the one-axis arms above
       # leave a strip the engine answers nothing for
       if {$ax1 ne {} && $ax2 ne {}} {
-        set w [wviewer::step_ends [list wviewer::zoom_about $ax1 $ax2 $anx $f]]
+        if {$hands && $t != $stepper && [dict exists $withs $t]} {
+          set w [wviewer::x_handed $gs $stepper $t $handw [dict get $withs $t]]
+        } else {
+          set w [wviewer::step_ends [list wviewer::zoom_about $ax1 $ax2 $anx $f]]
+          if {$hands && $t == $stepper} { set handw $w }
+        }
         if {[llength $w] == 2} {
           dict set G x1 [lindex $w 0]
           dict set G x2 [lindex $w 1]
@@ -28679,6 +29030,7 @@ proc wviewer::wheel_zoom {token dir gi {px {}} {py {}} {axis {}}} {
     dict set mine $t xy
     if {!$ymine} { lappend yshown $t }
   }
+  if {$hands} { set yshown [lsort -integer $yshown] }
   if {$changed} {
     wviewer::set_graphs $token $gs
     wviewer::regenerate $token [wviewer::view_x_step \
@@ -29254,7 +29606,22 @@ proc wviewer::pan_x {token dir {gi {}}} {
   lassign [wviewer::sw_range $gs $gi] swf swl
   set mine {}
   set yshown {}
+  # issue 2187: where the subwindow holds two scales (wviewer::x_step_hands)
+  # the pointed strip `gi` moves by a twentieth of its own window, first, and
+  # every strip that is WITH it (`withs` below) is handed that window in its
+  # own scale (wviewer::x_handed) in the place of a twentieth of its own; a
+  # strip that is not moves by its own twentieth
+  set hands [wviewer::x_step_hands $gs $swf $swl [wviewer::dget [wviewer::layout_for $token] sharedx 0]]
+  set handw {}
+  # the strips that are WITH the pointed one before the step: those alone are
+  # handed its window, every other strip steps by itself (wviewer::x_withs)
+  set withs [expr {$hands ? [wviewer::x_withs $token $gs $gi $swf $swl] : {}}]
+  set order {}
+  if {$hands} { lappend order $gi }
   for {set t $swf} {$t <= $swl} {incr t} {
+    if {!$hands || $t != $gi} { lappend order $t }
+  }
+  foreach t $order {
     lassign [wviewer::graph_range $token $t] ax1 ax2 ay1 ay2
     set G [lindex $gs $t]
     # issue 1917: X alone goes into the model. Y stays as each strip shows it
@@ -29266,8 +29633,13 @@ proc wviewer::pan_x {token dir {gi {}}} {
       # a notch that would pass the end of the number line moves this strip
       # nowhere (wviewer::step_ends): with an infinite end on its rect the
       # engine's redraw never came back
-      set w [wviewer::step_ends [list wviewer::pan_about $ax1 $ax2 \
-               [expr {$dir eq {down} || $dir eq {left} ? -0.05 : 0.05}]]]
+      if {$hands && $t != $gi && [dict exists $withs $t]} {
+        set w [wviewer::x_handed $gs $gi $t $handw [dict get $withs $t]]
+      } else {
+        set w [wviewer::step_ends [list wviewer::pan_about $ax1 $ax2 \
+                 [expr {$dir eq {down} || $dir eq {left} ? -0.05 : 0.05}]]]
+        if {$hands && $t == $gi} { set handw $w }
+      }
       if {[llength $w] == 2} {
         dict set G x1 [lindex $w 0]
         dict set G x2 [lindex $w 1]
@@ -29278,6 +29650,7 @@ proc wviewer::pan_x {token dir {gi {}}} {
     dict set mine $t xy
     lappend yshown $t
   }
+  if {$hands} { set yshown [lsort -integer $yshown] }
   if {$changed} {
     wviewer::set_graphs $token $gs
     wviewer::regenerate $token [wviewer::view_x_step \

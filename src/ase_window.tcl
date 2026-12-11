@@ -9491,6 +9491,9 @@ proc ase::ui::dp_finish {key queue {qcolors {}}} {
   if {$pf ne {}} { set rf $pf }
   set attached 0
   set kept 0
+  ## issue 2188: is the selected result out of reach? Asked before the read
+  set gone2188 {}
+  catch {set gone2188 [ase::ui::reload_sel_gone $key]}
   if {$rf ne {}} {
     set vcds [ase::last_vcdfiles $key]
     if {$pf ne {}} { set vcds {} }
@@ -9508,6 +9511,9 @@ proc ase::ui::dp_finish {key queue {qcolors {}}} {
     # (it then has nothing to take back): what follows is owed after every
     # load that read
     set read [expr {$kept || [wviewer::hold_settle $key]}]
+    ## issue 2188: ...and something else was read in its place: Ctrl-R's
+    ## sentence, and the title follows what is in view (ase::ui::sel_away_say)
+    if {$read} { catch {ase::ui::sel_away_say $key $gone2188 $rf $sim_t} }
     # the waveforms an earlier plot left on a run of another analysis followed
     # this read: one line says so (ase::ui::plot_follow_say)
     catch {ase::ui::plot_follow_say $key {Direct Plot} $read}
@@ -10257,6 +10263,9 @@ proc ase::ui::pd_finish {key an first second} {
   # waveforms the viewer shows are kept on what they show before the result is
   # read, and only the difference is drawn from it
   set pkept 0
+  ## issue 2188: is the selected result out of reach? Asked before the read
+  set gone2188 {}
+  catch {set gone2188 [ase::ui::reload_sel_gone $key]}
   # issue 1987, the second pass: as ase::ui::dp_finish (wviewer::follow_was)
   set was1987 {}
   catch {set was1987 [wviewer::follow_was $key]}
@@ -10278,6 +10287,10 @@ proc ase::ui::pd_finish {key an first second} {
   # nothing was kept), as ase::ui::dp_finish asks it, and what follows is said
   # and done as there
   set pread [expr {!$pd_shown_ && ($pkept || [wviewer::hold_settle $key])}]
+  ## issue 2188: ...and this load read something else than the selected
+  ## result, which is out of reach: Ctrl-R's sentence, as a Direct Plot says
+  ## it (ase::ui::sel_away_say)
+  if {$pread} { catch {ase::ui::sel_away_say $key $gone2188 $rf $an} }
   # ...the waveforms left on a run of another analysis followed the read
   catch {ase::ui::plot_follow_say $key {Plot Difference} $pread}
   # ...a waveform kept on a copy of the very result just read is let go first
@@ -12273,6 +12286,44 @@ proc ase::ui::lbl_reload_sel_away {key name what dir why} {
     return "the folder of the saved results, $dir, cannot be read, so the selected result '$name' was not read: check that folder's rights, then press Ctrl-R again"
   }
   return "the folder $dir cannot be read, so the selected result '$name' was not read: check that folder's rights, then press Ctrl-R again"
+}
+# issue 2188: THE OTHER DOORS THAT MAKE THE VIEWER READ SAY IT TOO (the user's
+# answer of 2026-12-10: "The plot button, Alt-Shift-P and a Direct Plot say the
+# same sentence"). With the selected saved result out of reach those doors read
+# the last run as Ctrl-R does, said nothing of the selection, and the title
+# went on naming the saved result over the last run's curves until the next
+# Ctrl-R. Each door asks ase::ui::reload_sel_gone BEFORE its read, as
+# wviewer::reload does, and calls here once the viewer has read: `gone` is
+# that answer, `rf` and `type` the results file the viewer read and the
+# analysis it was read as. The line is the one Ctrl-R says after its own
+# (wviewer::reload: the same words, by ase::ui::lbl_reload_sel_away, with what
+# was read instead), and the mark that keeps the result's name out of the
+# title is set as there (ase::ui::viewaway_note). Nothing else is changed:
+# the selection stays, so the folder put back is read again by the next door
+# that reads. Nothing is said where `gone` is no answer, where nothing was
+# read, or where the file read is the selection itself (put back between the
+# question and the read). -> 1 when it said the line.
+# The doors: ase::ui::plot_outputs (the plot button), ase::ui::dp_finish (a
+# Direct Plot), ase::ui::pd_finish (a Plot Difference) and
+# wviewer::overlay_latest (Alt-Shift-P, File > Overlay Latest).
+proc ase::ui::sel_away_say {key gone rf {type {}}} {
+  if {[llength $gone] != 4 || $rf eq {}} { return 0 }
+  set f {}
+  catch {set f [ase::ui::view_file $key]}
+  if {$f ne {} && $f eq [file normalize $rf]} { return 0 }
+  set say {}
+  catch {set say [ase::ui::lbl_reload_sel_away $key {*}$gone]}
+  if {$say eq {}} { return 0 }
+  set live 0
+  catch {set live [expr {[file normalize $rf] eq [file normalize [::ase::live_rawpath $key]]}]}
+  set lab [wviewer::db_label $rf $type]
+  if {$live} {
+    wviewer::echo "wviewer: $say; the last run was read instead: $lab" error
+  } else {
+    wviewer::echo "wviewer: $say; $lab was read instead" error
+  }
+  catch {ase::ui::viewaway_note $key 1}
+  return 1
 }
 
 # What `result_view_changed` last painted, per session (absent = never).
@@ -27175,6 +27226,10 @@ proc ase::ui::evaluate_outputs {key} {
 # nothing to evaluate against.
 proc ase::ui::plot_outputs {key} {
   if {[catch {ase::session_exists $key} ok] || !$ok} { return 0 }
+  ## issue 2188: is the selected result out of reach? Asked before the read
+  ## (ase::ui::sel_away_say says it below, once something else was read)
+  set gone2188 {}
+  catch {set gone2188 [ase::ui::reload_sel_gone $key]}
   set gone [ase::ui::plot_picked_gone $key]
   set pf [ase::ui::plot_picked $key]
   if {$pf eq {}} {
@@ -27230,6 +27285,12 @@ proc ase::ui::plot_outputs {key} {
   lassign [ase::ui::plot_read_since $key $ms0] read shown
   if {$gone ne {}} {
     catch {::ase::echo [ase::ui::lbl_plot_picked_gone $gone [expr {$read ne {} && $shown}]] error}
+  }
+  ## issue 2188: a SAVED result that is out of reach, and the viewer read
+  ## something else for this press: Ctrl-R's sentence, and the title follows
+  ## (a file picked by path that is gone has the line above, its own)
+  if {$gone eq {} && $read ne {}} {
+    catch {ase::ui::sel_away_say $key $gone2188 $read [wviewer::dget [wviewer::attach_record $key] sim_type {}]}
   }
   if {$pf ne {}} {
     set ptype [lindex [ase::ui::plot_picked_as $key $sim_t] 1]

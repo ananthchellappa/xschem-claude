@@ -2882,12 +2882,56 @@ startup_quiz::add wv-zoom-on-log-strip-other-strips {
   why {A box, a middle-button pan and a drag over the X numbers hand every strip
        that shares the X axis the same span in its own scale: the values on a
        linear X, their powers of ten on Log X. The wheel and the arrow keys do
-       not yet: they step each strip by itself, so the two part a little at each
-       notch. A strip on Log X has no place for a time of zero or less: handed
-       such a span it keeps its window.}
+       too, for the strips on the pointed strip's span. Log X has no place for
+       a time of zero or less: a box that reaches it leaves that strip on its
+       window; a wheel notch starts it at its lowest time.}
   proof {[P_has src/draw.c {int graph_x_hand(int from, int to, double *x1, double *x2)}]
          && [P_has src/callback.c {if(waves_put_x(i, xx1, xx2)) need_redraw = 1;}]
-         && [P_has src/draw.c {if(!graph_x_hand(ilog, graph_rect_logx(k), &klo, &khi)) continue;}]}
+         && [P_has src/draw.c {if(!graph_x_hand(ilog, graph_rect_logx(k), &klo, &khi)) continue;}]
+         && [P_proc ::wviewer::x_handed]}
+}
+# issue 2187: the wheel and the arrow keys where a logarithmic strip stands beside linear ones.
+startup_quiz::add wv-wheel-on-two-scales-steps-pointed-strip {
+  type mc  kind howto  topic {Waveform viewer Log X}
+  q   {The Waveform Viewer shows a transient on three strips, one of them on Log X, with
+       Shared X Axis off. With the pointer in a strip you turn the wheel with Shift held,
+       or press the Right key. How do the strips move?}
+  a   {{The strip under the pointer moves a twentieth of its window; the others show the same span in their own scale}
+       {Each strip moves by a twentieth of its own window, so the logarithmic strip and the linear ones part}
+       {Only the strip under the pointer moves}
+       {Nothing moves until Shared X Axis is switched on}}
+  ok  0
+  why {Where a subwindow holds a logarithmic and a linear strip, a wheel notch or an arrow
+       key steps the strip under the pointer and hands its window to the strips that
+       showed its span: the values on a linear X, their powers of ten on Log X. A strip
+       with a window of its own (typed in Axes..., or another result's) steps by itself.
+       A Ctrl-wheel notch is still one undo step. Strips of one scale step as before.}
+  proof {[P_proc ::wviewer::x_step_hands]
+         && [P_proc ::wviewer::x_with]
+         && [P_body ::wviewer::pan_x {set w [wviewer::x_handed $gs $gi $t $handw [dict get $withs $t]]}]
+         && [P_body ::wviewer::wheel_zoom {set w [wviewer::x_handed $gs $stepper $t $handw [dict get $withs $t]]}]}
+}
+# issue 2188: the plot button, a Direct Plot and Alt-Shift-P with the selected saved result's folder gone.
+startup_quiz::add plot-doors-say-the-selected-result-is-gone {
+  type mc  kind howto  topic {Waveform viewer sentences}
+  q   {A saved result is selected in Results > Select, and its folder is then moved away in
+       a terminal. You press the plot button (~) in ASE-L. What happens?}
+  a   {{The last run is plotted; one line says that the selected result is gone, and the title stops naming it}
+       {The last run is plotted without a word, under a title that still names the saved result}
+       {Nothing is plotted until the folder is back}
+       {The selection is put back on the last run}}
+  ok  0
+  why {The plot button, a Direct Plot, a Plot Difference and Alt-Shift-P say the line
+       Ctrl-R says when they read something else than the selected result: its name, the
+       folder that is no longer there and what was read instead. The ASE-L title stops
+       naming the saved result while the last run is in view. The selection stays: put
+       the folder back and plot again, and the saved result is read and named again.}
+  proof {[P_proc ::ase::ui::sel_away_say]
+         && [P_body ::ase::result_view_reset {$painted ne {}}]
+         && [P_body ::ase::ui::plot_outputs {ase::ui::sel_away_say $key $gone2188 $read}]
+         && [P_body ::ase::ui::dp_finish {ase::ui::sel_away_say $key $gone2188 $rf $sim_t}]
+         && [P_body ::wviewer::overlay_latest {::ase::ui::sel_away_say $token $gone2188 $rf $type}]
+         && [P_body ::ase::ui::sel_away_say {catch {ase::ui::viewaway_note $key 1}}]}
 }
 startup_quiz::add wv-forms-open-on-strip-worked-on-last {
   type mc  kind howto  topic {Waveform viewer forms}

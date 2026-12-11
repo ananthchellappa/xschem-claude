@@ -462,6 +462,35 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   a DC sweep drawn on a bench that also ticks noise has a linear X, nor whether the plot button
   "read nothing": read the names of the strips there, and the axis and the `could not plot` line
   on the display arm (group `T2147-D` of `test_noise_run_plots_2147`).
+- **A gesture and then its opposite proves nothing about a step** (issue 2187): on strips of
+  two scales, where each strip moved by a share of its own window, a Shift-wheel notch up and
+  then a notch down brought every strip back onto one span, and a Ctrl-Shift-wheel notch in on
+  one strip and out on another did the same: both rows were green on the unrepaired code. A row
+  about drift steps ONE way (or the same way on two strips), from a fixture made anew, and reads
+  the ends after it (rows `K2187-1` and `K2187-4` of `test_wave_wheel_two_scales_2187`).
+- **Take the keyboard BEFORE moving the pointer** (issue 2187, the repair pass): an arrow key in
+  the Waveforms window steps the strip the pointer was last over, and the helper that gives the
+  plot the keyboard (`ms_focus`) moves the pointer. A key helper that sent its `<Motion>` first
+  and took the keyboard after it pressed its first key over the FIRST strip, whatever strip the
+  row named; the next key was right. Rows about "the pointer on strip N" then pass or fail for
+  another strip. And a round trip from the state right after a plot is a row of its own: the
+  suite that began every row with a box never saw the full view (rows `K2187-14`).
+- **A tolerance on two windows is judged against what the ENGINE writes, at more than one
+  width** (issue 2187, the last pass): a box or a middle-button drag is handed over in C, which
+  writes each strip's window with eight figures, each strip rounded on its own. A test of "the
+  same span to a millionth of the window" held after the suite's one wide box and failed after
+  a narrow box late in the run, where eight figures of the ends are coarser than a millionth
+  of the width; on a `Log X` strip the same figures are powers. Rows about "after any box"
+  draw a wide box AND narrow ones at two places, by real events, and a second road (box,
+  notches, drag); a table over widths and run lengths belongs in the receipt (rows
+  `K2187-16`).
+- **A row about "the strip comes back" needs its sibling "the strip that was apart stays
+  apart"** (issue 2187, the small pass): a rule that let a `Log X` strip rejoin the pointed
+  strip after a pan past the start of the data was held by a row whose every strip began on
+  one span, and by a pure row that said "whatever its window": the second pinned the defect
+  (a strip typed apart was taken onto the pointed strip's window, with no `u`). Where a rule
+  loosens a test of "the same", write the row of the pair a designer put apart first, at the
+  place the rule loosens it (rows `K2187-21`, `K2187-22`).
 - **A helper that rests on where a form opens breaks when the form opens elsewhere** (issue
   2142): nine suite helpers opened Graph > `Axes...` and picked a strip in its box only
   `if {$gi != 0}`, because the form opened on the first strip; when it took the last strip

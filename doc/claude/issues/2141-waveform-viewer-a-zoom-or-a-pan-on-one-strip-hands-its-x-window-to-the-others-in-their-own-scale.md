@@ -1,6 +1,6 @@
 # 2141 — Waveform Viewer: a zoom or a pan on one strip hands its X window to the strips beside it in each strip's own scale
 
-**STAMP:** `v1 claim=fixed tree=de3d4feaf stamped=2026-12-10 fix=taken open=5`
+**STAMP:** `v1 claim=fixed tree=5482231da stamped=2026-12-11 fix=taken open=4`
 
 Item R of the eleventh round of the batch `doc/claude/left_1915_batch/`: one card of the batch's
 decision page, answered by the user on the evening of 2026-12-09
@@ -40,6 +40,8 @@ logarithmic strip leaves the linear strips on the same span of time; one on a li
 the logarithmic strip on that span, in its powers. Strips of one scale get the numbers as before.
 **Not by the wheel and the arrow keys of the Waveforms window**: those are the viewer's own and
 are as they were (Open 3).
+(Since issue 2187 they hand their window over too: the strip under the pointer steps, and the
+others are handed its window.)
 
 The card's steps, run as typed off screen at 1366x768 and at 1920x1080 on `test_ac` after a
 transient run (a strip added with `v(out)`, `Log X` on its axis menu, a right-button drag inside
@@ -109,7 +111,7 @@ scales are answered here.
    share their X and are of two scales now follow each other in their own scale at a box, a pan,
    the drags, and the engine's arrow keys and wheel (band `R2141-B`, on a sheet). Graphs of one
    scale read exactly as before. The other way: the conversion for the Waveforms window alone.
-3. **DEFECT, older, not built: in the Waveforms window the wheel and the arrow keys step each
+3. **BUILT BY ISSUE 2187 (was: defect, older, not built): in the Waveforms window the wheel and the arrow keys stepped each
    strip by a share of its own window, so a logarithmic and a linear strip beside each other
    drift apart.** The Waveforms window binds the wheel (Shift, Ctrl, Ctrl-Shift) and the keys
    Left and Right itself (`wviewer::wheel`, `wviewer::pan_x`, `wviewer::wheel_zoom`): the engine's
@@ -137,6 +139,8 @@ scales are answered here.
    as now, and the undo step of a Ctrl-wheel notch and its burst are kept (issue 1917). When it
    is built the tip `wv-zoom-on-log-strip-other-strips` loses its sentence on the wheel.
    Recommended: build.
+   **Built by issue 2187** (the twelfth round, item K; the user's answer of 2026-12-10: `build`).
+   No longer open here.
 4. **DEFECT, older, not built: a middle-button drag under the X axis of a logarithmic strip of a
    transient that starts at time zero empties it.** The engine reads the first time, zero, as ten
    to the minus 35th and places the window among very small powers: from the whole run and from

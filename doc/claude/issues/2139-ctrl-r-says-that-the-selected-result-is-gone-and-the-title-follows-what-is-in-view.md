@@ -1,6 +1,6 @@
 # 2139 — A saved result is selected and its folder is then moved away: Ctrl-R says that the selected result is gone and what it read instead, and the title follows what is in view
 
-**STAMP:** `v1 claim=fixed tree=ce551a8a6 stamped=2026-12-10 fix=taken open=2`
+**STAMP:** `v1 claim=fixed tree=5482231da stamped=2026-12-11 fix=taken open=1`
 
 Item P of the eleventh round of the batch `doc/claude/left_1915_batch/`: one card of the batch's
 decision page, answered by the user on the evening of 2026-12-09
@@ -95,6 +95,8 @@ window's.
 - **Said at Ctrl-R and File > `Reload` of the Waveforms window only.** The plot button, Alt-Shift-P
   and a Direct Plot in that state read the last run as before, without this line, and the title
   follows at the next Ctrl-R. Open 1.
+  (Since issue 2188 those doors, and a Plot Difference, say the line too and the title follows at
+  their read.)
 - **While the result is out of reach the Outputs pane is not repainted**: its Value cells are the
   ones the window filled last, and they follow the session's view at their next fill, as before
   this issue.
@@ -122,5 +124,7 @@ window's.
    the card names Ctrl-R. The plot button has a line of its own for a file picked by path that is
    gone (`ase: <file>, picked in Results > Select, is no longer there; the last run is plotted.
    Pick a result again in Results > Select.`), none for a saved result whose folder is gone.
+   **Built by issue 2188** (the twelfth round, item K; the user's answer of 2026-12-10:
+   `say-there-too`). No longer open here.
 2. **A file picked by path that is gone is said at Ctrl-R too** (built, the same cause; its note
    is left as the plot button leaves it). The other option: only a saved result is said.
