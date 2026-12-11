@@ -560,14 +560,19 @@ if {[catch {winfo exists .}]} {
     [list disabled disabled 0.15 [list $sayL] 0 1 0]
   xschem set readonly 0
 
-  # FL8 -- control: the OK path unchanged
+  # FL8 -- control: the OK path. Issue 2167 (the ruling `stay`, 2026-12-11) turned the row's
+  # last figure, which pinned "the form is gone": an OK at which the limits corrected a value
+  # writes it and keeps the form up once, showing it; a second OK closes the form
   form_on $SKY_N $SK1
   type_into L 0
   reset_ciw
   .dialog.fb.ok invoke
   settle
-  check {FL8 control: L=0 typed and OK pressed with the focus still in L says apply's line once, and the instance's L is 0.15} \
-    [list [warnings] [xschem getprop instance 0 L] [winfo exists .dialog]] [list [list $sayL] 0.15 0]
+  set got8 [list [warnings] [xschem getprop instance 0 L] [winfo exists .dialog]]
+  catch {.dialog.fb.ok invoke}
+  settle
+  check {FL8 control: L=0 typed and OK pressed with the focus still in L says apply's line once, the instance's L is 0.15, and the form stays up with it (issue 2167); a second OK closes the form and says nothing more} \
+    [list {*}$got8 [winfo exists .dialog] [warnings]] [list [list $sayL] 0.15 1 0 [list $sayL]]
 
   # FL11 -- a click on another field: the Entry class's <1> binding runs `focus` on it
   # and nothing else that matters here (no <<TraverseOut>>, which the Tab rows send)

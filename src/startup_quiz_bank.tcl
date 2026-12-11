@@ -6625,6 +6625,39 @@ startup_quiz::add propform-count-corrected-said {
          && [P_body ::devlim::corrections {lappend fix "$tok set to $v on $inst: $must"}]
          && [P_body ::slickprop::limits_check {set short "In the form: $short"}]}
 }
+startup_quiz::add propform-limits-line-in-form {
+  type mc  kind howto  topic {Property form}
+  q   {In the property form (q) you type 5000 into a sky130 resistor's ns and press Tab. The
+       field now shows 1000. Where do you read why, without looking away from the form?}
+  a   {{In one line of the form itself, under its fields}
+       {Only in the schematic window's status line, which the form may cover}
+       {In a box that waits for OK}}
+  ok  0
+  why {The form says the sentence the status line was given, under its fields and above Prev
+       and Next: In the form: ns set to 1000 on R1: ns=5000 must be a whole number from 1 to
+       1000. The form grows down by that line. Every OK or Return that itself corrects a
+       value keeps the form up: the field shows the value, the line the sentence without In
+       the form: (it is written). An OK with nothing to correct closes.}
+  only  {[llength [info commands ::sky130_fet_drc]] > 0}
+  proof {[P_body ::slickprop::limits_check {slickprop::limits_line $line $about}]
+         && [P_body ::slickprop::limits_line {-after .dialog.fnav}]
+         && [P_body ::slickprop::ok {slickprop::after_apply $did $press ; return}]
+         && [P_body ::slickprop::after_apply {devlim::press_say $press $shown}]}
+}
+startup_quiz::add limits-size-said-status-line {
+  type tf  kind myth  topic {Typed commands}
+  q   {You type xschem setprop instance R1 L 0.1 for a sky130 poly resistor whose length may
+       not be below 0.5. The length is set to 0.5, and the only word of it is the warning in
+       the Command window.}
+  ok  false
+  why {Every correction of the limits is said in the schematic window's status line too, a
+       size as a count: L set to 0.5 on R1: L=0.1 is below the minimum 0.5. The Command
+       window keeps the whole warning. In the property form (q) the same sentence stands in
+       one line under the fields.}
+  only  {[llength [info commands ::sky130_fet_drc]] > 0}
+  proof {[P_body ::devlim::corrections {set short "[join $said {, }] on $inst: $what"}]
+         && [P_hasre sky130A/xschem_libs/sky130_fd_pr/sky130_geometry_limits.txt {(?n)^res_high_po\*,res_xhigh_po\*\s+L\s+range\s+0\.5\s}]}
+}
 startup_quiz::add sky-npn-multiplier {
   type tf  kind shipped  topic {sky130 symbols}
   q   {The sky130 npn (npn_05v5) shows its multiplier on the sheet only when it is not 1:

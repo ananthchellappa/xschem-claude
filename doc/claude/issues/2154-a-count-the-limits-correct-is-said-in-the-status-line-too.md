@@ -1,6 +1,6 @@
 # 2154 — A count the limits correct is said where you look: the status line says it too
 
-**STAMP:** `v1 claim=fixed tree=4c8391c43 stamped=2026-12-10 fix=taken open=4`
+**STAMP:** `v1 claim=fixed tree=4c8391c43 stamped=2026-12-10 fix=taken open=2`
 
 Item W of the eleventh round of the batch `doc/claude/left_1915_batch/`: the card
 `property-form-still-corrects-a-count-that-is-no-number-with-a-warning-in-the-command-window-alone`
@@ -53,9 +53,11 @@ no line of the status line: a replay runs the logged command, which corrects aga
 
 ## Limits
 
-- Only a COUNT's correction is said in the status line. A size the limits correct (a width
-  below its minimum, a length off the list) and a finger count that is not whole are said in
-  the Command window alone, as before.
+- Since issue 2167 EVERY correction of the limits is said in the status line, a size (a
+  width below its minimum, a length off the list) and a finger count that is not whole as a
+  count is, and the same sentence stands in one line of the property form (Open 1 and 4
+  below, built there). Until then only a count's was, and a size's was said in the Command
+  window alone.
 - The typed `xschem setprop instance <name> ns abc` (what is no number) is not taken at all
   and raises its own sentence (issue 2062); nothing of it goes to the status line.
 - What a script reads back is as before: the instance's name, and the corrected count.
@@ -71,8 +73,9 @@ no line of the status line: a replay runs the logged command, which corrects aga
   (`In the form: ...`), though nothing can be stored.
 - With another tab or window in front when the field is left, the sentence stands in THAT
   one's status line; its first words `In the form:` keep it true there.
-- With the main window taller than the screen the status line is out of view, and the
-  sentence with it (Open 4).
+- With the main window taller than the screen the status line is out of view; the sentence
+  stands in the property form too since issue 2167 (Open 4). An `OK` that itself corrects a
+  value keeps the form up once, with the sentence in its line (issue 2167, Open 6).
 - The line says what was done at that moment, in the Command window's own words (`set to`).
   On leaving the field it is the form's field that is set, and the status line says `In the
   form:` first; the Command window's line there has no such word, as before. `Cancel` after
@@ -89,9 +92,10 @@ no line of the status line: a replay runs the logged command, which corrects aga
 
 ## Open (the user's to decide)
 
-1. **Every correction of the limits, not only a count's** (not built; recommended: yes). A
-   width or a length the limits set back is said in the Command window alone, the same way a
-   count was. The same one line per correction in the status line would say those too.
+1. **Every correction of the limits, not only a count's**: BUILT in issue 2167 (the card
+   `a-correction-of-the-limits-is-said-in-the-status-line-for-a-count-only-and-not-in-the-form`,
+   answered `both`): a width or a length the limits set back is said in the status line in
+   the count's shape.
 2. **The typed one-token command is said in the status line too** (built; to confirm): `xschem
    setprop instance RD2 ns 2.5` typed in the Command window corrects through the same place as
    the form, so the schematic window's status line says the short form as well. The other
@@ -100,11 +104,10 @@ no line of the status line: a replay runs the logged command, which corrects aga
    be a whole number from 1 to 1000`, with `In the form:` in front where it is the form's
    field that was set. It stays as said after `u`, `Cancel` and `No`, on a read-only sheet,
    and in the status line of whichever tab or window is in front (Limits).
-4. **The sentence is said where the form is not** (not built). With a main window as tall
-   as the user's on a 1366x768 screen the status line lies below the screen's edge, and the
-   Command window is under the schematic window: the form is the one place in view. Ways:
-   `form`, one line in the form under its fields, as well as the two places of today
-   (recommended); `leave`.
+4. **The sentence is said where the form is not**: BUILT in issue 2167 (the same card, and
+   `the-property-form-opened-by-q-can-lie-over-the-status-line-that-carries-its-sentence`,
+   answered `repair`): one line in the form under its fields says it as well as the two
+   places of before.
 
 ## Suite
 

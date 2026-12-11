@@ -520,6 +520,7 @@ proc slickprop::build_fields {parent prop template} {
   variable has_name_field
   slickprop::init_fonts
   set ew $::slickprop_entry_width
+  catch {slickprop::limits_line {}}   ;# issue 2167: a line about the fields that go, goes with them
   array unset cur
   array unset chk
   # clear any prior field widgets (a rebuild on Next/Prev or Apply reuses the
@@ -1056,13 +1057,175 @@ proc slickprop::limits_check {} {
   set new [slickprop::result]
   lassign [slickprop::limits_inputs $new] inst cell model
   lassign [devlim::corrections $inst $cell $model $loaded_prop $new $new] out fixes
+  set press {}
   foreach fix $fixes {
     lassign $fix tok value msg short
     # issue 2154: the status line's short form of a corrected count. It is the form's field
     # that is set here; nothing is on the sheet until OK or Apply, and the line says so
     if {$short ne {}} { set short "In the form: $short" }
-    if {[slickprop::set_field $tok $value] && $msg ne {}} { devlim::say $msg $short }
+    if {[slickprop::set_field $tok $value] && $msg ne {}} {
+      devlim::say $msg $short
+      if {$short ne {}} {
+        lappend press [list $inst [devlim::typed $loaded_prop $new $tok] $short [list $tok $value]]
+      }
+    }
   }
+  # issue 2167: the same sentence stands in the form, under its fields. Several at one
+  # leave (a finger count made whole AND the width it then asks for) are all said, the
+  # field that was typed in first (devlim::press_say). Nothing said at this leave: a line
+  # that stands is taken down once the field it is about holds another value than the one
+  # it names
+  if {[llength $press]} {
+    lassign [devlim::press_say $press $inst] line about
+    slickprop::limits_line $line $about
+  } else {
+    slickprop::limits_line_check
+  }
+}
+
+# ---------------------------------------------------------------------------
+# issue 2167: THE SENTENCE OF A CORRECTED VALUE STANDS IN THE FORM TOO. The status line of
+# the schematic window carries it (issue 2154), and the form opened by `q` comes up by the
+# pointer and can lie over that line; with a schematic window taller than the screen the
+# status line is under the screen's edge. The form is where the eye is when a value
+# changes under the hand: ONE line under the fields, above Prev and Next, holds the short
+# form the status line was given (devlim::corrections), a size as a count:
+#   - when a field is left and the limits correct it (slickprop::limits_check):
+#     `In the form: ns set to 1000 on R6: ns=5000 must be a whole number from 1 to 1000`;
+#   - after Apply, which leaves the form up, for what Apply itself corrected
+#     (slickprop::apply_now: the keyboard was still in the field): `ns set to 1000 on R6: ...`.
+#   - after OK that corrected a number as it wrote it (slickprop::ok): the form STAYS UP
+#     with the corrected value and the same line; a second OK, with nothing more to
+#     correct, closes it as any OK does (the ruling `stay`: the road typed most, Return
+#     included, was the one where a value changed and nothing in view said so).
+# Several corrections at one press (two devices under `All Selected`; a finger count
+# made whole and the width it then asks for) are ALL said, by ONE rule for the status
+# line and this line (devlim::press_order, devlim::press_texts): those of the device
+# the form shows first, the field that was typed in before a value that followed from
+# it; the line holds the first two sentences and, where there are more, a closing
+# `and <n> more: see the Command window`; the status line the first and ` (+<n> more)`.
+# The line goes when the form shows its fields anew (Prev, Next, a click on another
+# device, an Apply that wrote something, another cell: slickprop::build_fields), when
+# the field it is about is left with another value, and with the form. A press of Apply
+# that wrote nothing and corrected nothing leaves it where it is (a double click on
+# Apply must not take the sentence away).
+#
+# THE FORM GROWS BY THE LINE, DOWNWARDS, its upper left corner where it is, and gives
+# the height back when the line goes. Its place along x and its width are never changed
+# by the line: a form the user put half past a side edge stays there, and the smallest
+# width is kept as it was while the smallest height is read again (slickprop::min_size,
+# whose width would follow whatever hint the button row holds at that moment). Only
+# where the grown form would pass the screen's LOWER edge is it moved up, by exactly the
+# pixels that are missing and with no tolerance (the size is the program's doing, not a
+# place the user left; what is drawn round the form counts, screen_frame_drawn), so the
+# buttons end on the screen with a window manager and without one. A form the screen
+# cannot hold at that height does not grow and is not moved: the line takes its room
+# from the field area, which scrolls, and the field it is about is scrolled into view.
+# Without a display, and for a caller with no form up, nothing is done.
+#
+# slickprop::limits_line <text> ?{token value}?  puts the line up ({} takes it down);
+# slickprop::limline holds {text {token value} height-given}.
+# ---------------------------------------------------------------------------
+proc slickprop::limits_line {text {about {}}} {
+  variable limline
+  variable cur
+  if {![llength [info commands winfo]] || ![winfo exists .dialog.fa.c] || ![winfo exists .dialog.fnav]} return
+  set w .dialog.flim
+  set text [string trim $text]
+  set gave 0
+  if {[winfo exists $w] && [info exists limline]} { set gave [lindex $limline 2] }
+  if {$text eq {} && ![winfo exists $w]} { unset -nocomplain limline ; return }
+  # an Apply that wrote nothing shows the fields anew and keeps the line (slickprop::after_apply)
+  if {$text eq {} && [info exists ::slickprop::limhold] && $::slickprop::limhold} return
+  set W [winfo width .dialog]
+  set H [expr {[winfo height .dialog] - $gave}]   ;# the form without a line
+  if {$text eq {}} {
+    destroy $w
+    unset -nocomplain limline
+    slickprop::limits_min
+    # (the wait for the new size is Tk's own, inside `update idletasks`: a line put up
+    # right after this one, as Apply does, reads the form's height as it then is)
+    if {$gave > 0} { catch {wm geometry .dialog ${W}x$H} ; update idletasks }
+    return
+  }
+  # The form is given its new size HERE, before the line is put into it: a form whose size
+  # Tk still follows would grow by itself at the next idle moment, before the screen's
+  # rule was asked (and a window manager then moves it by its own rule). The line's
+  # height is what its label asks for, which a label knows before it is shown.
+  set fresh [expr {![winfo exists $w]}]
+  if {$fresh} { label $w -anchor w -justify left -font slickPropLabel }
+  $w configure -text $text -wraplength [expr {$W > 40 ? $W - 22 : 18}]
+  set d [expr {[winfo reqheight $w] + 3}]
+  # down by the line, the corner where it is. Past the screen's lower edge: up by what is
+  # missing, to the pixel; a form the screen cannot hold at that height keeps its height
+  # and its place (the field area gives the room)
+  set newh [expr {$H + $d}]
+  set place {}
+  if {[regexp {\+(-?[0-9]+)\+(-?[0-9]+)$} [wm geometry .dialog] -> gx gy]} {
+    set dh 0 ; set y0 {} ; set y1 {}
+    catch {set dh [lindex [screen_frame_drawn .dialog] 1]}
+    catch {lassign [screen_room .dialog] x0 y0 x1 y1}
+    if {$y1 ne {}} {
+      set over [expr {$gy + $newh + $dh - $y1}]
+      if {$over > 0 && $gy - $over >= $y0} {
+        set place +$gx+[expr {$gy - $over}]
+      } elseif {$over > 0} {
+        set newh $H
+      }
+    }
+  }
+  set limline [list $text $about [expr {$newh - $H}]]
+  catch {wm geometry .dialog ${W}x$newh$place}
+  if {$fresh} {
+    pack $w -side bottom -fill x -after .dialog.fnav -padx 8 -pady {3 0}
+    # the form made narrower or wider by hand: the sentence wraps to the width it has
+    bind $w <Configure> {%W configure -wraplength [expr {%w > 12 ? %w - 6 : 6}]}
+  }
+  slickprop::limits_min
+  update idletasks
+  # where the field area gave way, the field the line is about stays in view
+  set tok [lindex $about 0]
+  if {$tok ne {} && [info exists cur(entry,$tok)] && $cur(entry,$tok) ne {} && [winfo exists $cur(entry,$tok)]
+      && [winfo parent $cur(entry,$tok)] eq {.dialog.fa.c.inner}} {
+    set e $cur(entry,$tok)
+    set ih [winfo height .dialog.fa.c.inner] ; set vh [winfo height .dialog.fa.c]
+    set y1 [expr {[winfo y $e] + [winfo height $e] + 6}]
+    if {$ih > 0 && $y1 > [.dialog.fa.c canvasy 0] + $vh} {
+      .dialog.fa.c yview moveto [expr {double($y1 - $vh) / $ih}]
+    }
+  }
+}
+# The smallest size with the line and without it: the height is read again
+# (slickprop::min_size, so a change of that rule is followed here), the WIDTH is kept as
+# it was: the line must not make the form wider because the button row holds a long
+# hint at this moment.
+proc slickprop::limits_min {} {
+  if {![winfo exists .dialog]} return
+  set mw [lindex [wm minsize .dialog] 0]
+  catch {slickprop::min_size}
+  catch {wm minsize .dialog $mw [lindex [wm minsize .dialog] 1]}
+}
+# A line that stands is taken down when the field it is about no longer holds the value
+# the line names (the designer typed another one and left the field). A line Apply put up
+# names no field of the form and stands until the fields are shown anew.
+proc slickprop::limits_line_check {} {
+  variable limline
+  variable cur
+  if {![info exists limline] || ![llength [info commands winfo]] || ![winfo exists .dialog.flim]} return
+  lassign [lindex $limline 1] tok value
+  if {$tok eq {} || ![info exists cur(entry,$tok)] || $cur(entry,$tok) eq {} || ![winfo exists $cur(entry,$tok)]} return
+  if {[$cur(entry,$tok) get] ne $value} { slickprop::limits_line {} }
+}
+# The geometry `wm geometry` answers for the form, less the height a standing line was
+# given: what OK and Cancel keep for the next form of the session.
+proc slickprop::limits_line_less {geom} {
+  variable limline
+  if {![info exists limline] || ![winfo exists .dialog.flim]} { return $geom }
+  set gave [lindex $limline 2]
+  if {$gave > 0 && [regexp {^([0-9]+)x([0-9]+)(.*)$} $geom -> gw gh rest] && $gh > $gave} {
+    return ${gw}x[expr {$gh - $gave}]$rest
+  }
+  return $geom
 }
 
 # Apply the current change set to the "Apply to" scope via the C engine (P2).
@@ -1197,23 +1360,82 @@ proc slickprop::log_event {line} {
   catch {xschem log_action $line}
 }
 
+# issue 2167: slickprop::do_apply with the corrections the limits say during this write
+# collected (devlim::say notes each while ::devlim::press exists). Answers {did press}:
+# what do_apply answered, and one {instance typed short {}} per correction said.
+proc slickprop::apply_press {} {
+  set ::devlim::press {}
+  set code [catch {slickprop::do_apply} did]
+  set press $::devlim::press
+  unset -nocomplain ::devlim::press
+  if {$code} { return -code error -errorinfo $::errorInfo $did }
+  return [list $did $press]
+}
+# After a write by Apply or OK that left the form up: the fields are shown anew (the
+# applied values become the baseline), and what the limits corrected at this press stands
+# in the form's line, the device the form shows first (devlim::press_say). A press that
+# wrote nothing and corrected nothing leaves a standing line where it is.
+#
+# NOTHING SELECTED (a click on the empty sheet empties the list and the form keeps its
+# device: slickprop::adopt_selection): the fields are shown anew all the same, by the
+# device the form SHOWS (nav(disp_id)), where it is still on the sheet. They were not: the
+# typed value stayed in the field and the form's baseline stayed the old text, so every
+# further OK found the same edit, wrote, warned and logged again, and an OK the limits
+# corrected could never close the form (Apply had repeated itself there before). The
+# list is that one device for the time of the load, and empty again after it, with the
+# readout and the outline as an emptied selection leaves them.
+proc slickprop::after_apply {did press} {
+  variable nav
+  set shown_only 0
+  if {(![info exists nav(ids)] || [llength $nav(ids)] == 0) && [info exists nav(disp_id)]
+      && $nav(disp_id) ne {} && $nav(disp_id) >= 0
+      && ![catch {xschem instance_index $nav(disp_id)} ix] && $ix >= 0} {
+    set shown_only 1
+    set nav(ids) [list $nav(disp_id)]
+    set nav(pos) 0
+  }
+  if {[info exists nav(ids)] && [llength $nav(ids)] > 0} {
+    set ::slickprop::limhold [expr {$did == 0 && ![llength $press]}]
+    set code [catch {slickprop::load_pos $nav(pos)} err]
+    set ::slickprop::limhold 0
+    if {$shown_only} {
+      set nav(ids) {}
+      catch {slickprop::update_nav_ui}
+      catch {slickprop::update_highlight}
+    }
+    if {$code} { return -code error -errorinfo $::errorInfo $err }
+    # (a line about a field that the fields shown anew no longer bear out goes all the same)
+    slickprop::limits_line_check
+  }
+  if {[llength $press]} {
+    set shown {}
+    catch {set shown [lindex [slickprop::limits_inputs [slickprop::result]] 0]}
+    slickprop::limits_line [lindex [devlim::press_say $press $shown] 0]
+  }
+}
+
 # The Apply button (P2): apply the change set to the scope and STAY OPEN,
 # refreshing the displayed instance so its applied values become the new
 # baseline (dirty dots clear, further edits diff against the applied state).
 proc slickprop::apply_now {} {
-  variable nav
-  if {[slickprop::do_apply] == -1} { return }  ;# nothing applied (issue 2078, 0042): the form is left as it is
-  if {[info exists nav(ids)] && [llength $nav(ids)] > 0} {
-    slickprop::load_pos $nav(pos)
-  }
+  lassign [slickprop::apply_press] did press
+  if {$did == -1} { return }  ;# nothing applied (issue 2078, 0042): the form is left as it is
+  # issue 2167: what this Apply corrected stands in the form, which stays up
+  slickprop::after_apply $did $press
 }
 
 # The OK action: apply the current change set to the scope, then close.
+# issue 2167 (the ruling `stay`): an OK at which the limits corrected a number has written
+# the corrected value, and the form STAYS UP showing it, with the sentence in its line; a
+# second OK, with nothing more to correct, closes. An OK that corrected nothing closes at
+# once, as ever.
 proc slickprop::ok {} {
-  if {[slickprop::do_apply] == -1} { return }  ;# vanished target (0042): keep form open, don't close
+  lassign [slickprop::apply_press] did press
+  if {$did == -1} { return }  ;# vanished target (0042): keep form open, don't close
+  if {[llength $press] && [winfo exists .dialog]} { slickprop::after_apply $did $press ; return }
   set ::tctx::rcode {ok}
   set ::slickprop_form_open 0
-  catch {set ::slickprop_geometry [wm geometry .dialog]} ;# remember size+pos
+  catch {set ::slickprop_geometry [slickprop::limits_line_less [wm geometry .dialog]]} ;# remember size+pos
   catch {xschem highlight_scope clear}                   ;# remove the scope outline
   # M2: the close cleanup moved here from the (now removed) post-tkwait block.
   catch {trace remove variable ::slickprop_apply_scope write slickprop::apply_scope_greying}
@@ -1225,7 +1447,7 @@ proc slickprop::cancel {} {
   set ::tctx::rcode {}
   set ::slickprop_form_open 0
   set edit_symbol_prop_new_sel {}
-  catch {set ::slickprop_geometry [wm geometry .dialog]} ;# remember size+pos
+  catch {set ::slickprop_geometry [slickprop::limits_line_less [wm geometry .dialog]]} ;# remember size+pos
   catch {xschem highlight_scope clear}                   ;# remove the scope outline
   # M2: the close cleanup moved here from the (now removed) post-tkwait block.
   catch {trace remove variable ::slickprop_apply_scope write slickprop::apply_scope_greying}
@@ -2306,6 +2528,7 @@ proc slickprop::edit_form {txtlabel} {
 namespace eval devlim {
   variable providers {}
   variable last {}      ;# the messages of the last clamp_edit, for tests and callers
+  variable said {}      ;# the short form devlim::say gave the status line last (issue 2167)
 }
 proc devlim::register {p} {
   variable providers
@@ -2355,9 +2578,12 @@ proc devlim::whole_text {lo max} {
 # value. It says nothing and sets nothing. It checks the tokens of <prop> that the
 # edit <old> -> <new> changed (a rule's finger token counts for the rule) and answers
 # {out fixes}: <out> is <prop> with every correction made, <fixes> one
-# {token value message} per correction, in rule order. A correction of a COUNT carries a
-# fourth element: the short form of its message for the schematic window's status line
-# (issue 2154; devlim::say), what the count now is first.
+# {token value message short} per correction, in rule order. <short> is the short form of
+# the message for the schematic window's status line and for the form's own line (issue
+# 2154, devlim::say; issue 2167, slickprop::limits_line), what the value now is first:
+# `ns set to 1000 on R6: ns=5000 must be ...`, `W set to 0.42 on M1: W=0.3 is below ...`.
+# Every correction that has a sentence has one, a size as a count (issue 2167); a second
+# token set by the same rule has neither (its message and its short form are {}).
 #
 # A rule is {token min max ?finger-token? ?kind?}. With kind `count` the token is a
 # COUNT (a resistor's series segments, user request 2026-11-16): a whole number in
@@ -2406,7 +2632,7 @@ proc devlim::corrections {inst cell model old new prop} {
       set out [xschem subst_tok $out $tok $v]
       set must "$tok=$t must be [devlim::whole_text $lo $max]"
       set fix [list $tok $v "$inst ($model): $must; $tok set to $v"]
-      if {$kind eq {count}} { lappend fix "$tok set to $v on $inst: $must" }
+      lappend fix "$tok set to $v on $inst: $must"
       lappend fixes $fix
       continue
     }
@@ -2421,10 +2647,11 @@ proc devlim::corrections {inst cell model old new prop} {
     set said {}
     foreach {t v} $sets { lappend said "$t set to $v" }
     set msg "$inst ($model): $what; [join $said {, }]"
+    set short "[join $said {, }] on $inst: $what"
     foreach {t v} $sets {
       set out [xschem subst_tok $out $t $v]
-      lappend fixes [list $t $v $msg]
-      set msg {}
+      lappend fixes [list $t $v $msg $short]
+      set msg {} ; set short {}
     }
   }
   return [list $out $fixes]
@@ -2666,18 +2893,66 @@ proc devlim::rule_text {rule unit} {
   return [join $parts {, }]
 }
 # Say one correction in the CIW. Apply and the form's focus-out check both say it here.
-# issue 2154: with a <short> form (a corrected count has one: devlim::corrections) it is
-# said where the user looks too, in the status line of the schematic window, by issue
-# 1988's rule (xschem::field_say: one held line, taken down by the editor's own rule; the
-# Command window keeps the whole sentence). Several corrections at one press leave the
-# last one in the status line.
+# issue 2154: with a <short> form (every correction with a sentence has one, a size as a
+# count: devlim::corrections, issue 2167) it is said where the user looks too, in the
+# status line of the schematic window, by issue 1988's rule (xschem::field_say: one held
+# line, taken down by the editor's own rule; the Command window keeps the whole
+# sentence). Several corrections at one press are all said: devlim::press_say, below
+# (issue 2167); devlim::said holds what the status line was given last.
 # Without a display there is no Command window: the same sentence goes to stderr, once,
 # as the standing check's lines do there (issue 2153: a script must not have a count
 # corrected without a word).
-proc devlim::say {msg {short {}}} {
+proc devlim::say {msg {short {}} {inst {}} {typed 0}} {
   catch {ciw_echo "warning: $msg" note}
   if {![info exists ::has_x] || !$::has_x} { catch {puts stderr "warning: $msg"} }
-  if {$short ne {}} { catch {xschem::field_say $short} }
+  if {$short ne {}} { catch {xschem::field_say $short} ; set ::devlim::said $short }
+  # the form's Apply and OK collect what one press corrected (slickprop::apply_press)
+  if {$short ne {} && $inst ne {} && [info exists ::devlim::press]} {
+    lappend ::devlim::press [list $inst $typed $short {}]
+  }
+}
+# issue 2167: SEVERAL CORRECTIONS AT ONE PRESS ARE ALL SAID, by one rule for the status line
+# and for the form's line. A correction is {instance typed short about}: <typed> is 1 for a
+# token the edit itself changed (devlim::typed), 0 for a value that followed from it (the
+# width a finger count made whole then asks for); <about> is {token value} or {}.
+# devlim::press_order: those of the device <shown> first, a typed token before one that
+# followed; then the other devices', as they were said.
+proc devlim::typed {old new tok} {
+  return [expr {[xschem get_tok $old $tok] ne [xschem get_tok $new $tok]}]
+}
+proc devlim::press_order {press {shown {}}} {
+  set a {} ; set b {} ; set c {}
+  foreach r $press {
+    if {$shown ne {} && [lindex $r 0] ne $shown} { lappend c $r
+    } elseif {[lindex $r 1]} { lappend a $r
+    } else { lappend b $r }
+  }
+  return [concat $a $b $c]
+}
+# devlim::press_texts <shorts>: {status line}. The status line holds the first sentence,
+# and ` (+<n> more)` where there are more; the form's line the first two in full, each on
+# a line of its own, and one closing sentence for the rest. One correction reads word
+# for word as it always did.
+proc devlim::press_texts {shorts} {
+  set n [llength $shorts]
+  if {!$n} { return [list {} {}] }
+  set status [lindex $shorts 0]
+  if {$n > 1} { append status " (+[expr {$n - 1}] more)" }
+  set line [join [lrange $shorts 0 1] \n]
+  if {$n > 2} { append line "\nand [expr {$n - 2}] more: see the Command window" }
+  return [list $status $line]
+}
+# devlim::press_say <press> ?shown?: with more than one correction the status line is
+# given its text again by the rule above (each was said there as it was made, so the last
+# one stood). Answers {line about}: the text for the form's line and what its first
+# sentence is about.
+proc devlim::press_say {press {shown {}}} {
+  set press [devlim::press_order $press $shown]
+  set shorts {}
+  foreach r $press { lappend shorts [lindex $r 2] }
+  lassign [devlim::press_texts $shorts] status line
+  if {[llength $press] > 1} { catch {xschem::field_say $status} ; set ::devlim::said $status }
+  return [list $line [lindex [lindex $press 0] 3]]
 }
 # issue 2153: what the standing check says of a sheet, without a flood. <lines> are its
 # findings, one per device and rule broken: "<inst> (<model>): <attribute>=<value> <the
@@ -2721,11 +2996,18 @@ proc devlim::clamp_edit {inst cell model old new prop} {
   variable last
   set last {}
   lassign [devlim::corrections $inst $cell $model $old $new $prop] out fixes
+  set these {}
   foreach fix $fixes {
-    if {[lindex $fix 2] eq {}} continue
-    lappend last [lindex $fix 2]
-    devlim::say [lindex $fix 2] [lindex $fix 3]
+    lassign $fix tok value msg short
+    if {$msg eq {}} continue
+    lappend last $msg
+    set typed [devlim::typed $old $new $tok]
+    devlim::say $msg $short $inst $typed
+    if {$short ne {}} { lappend these [list $inst $typed $short {}] }
   }
+  # issue 2167: several corrections of this one write: the status line names the first
+  # and counts the rest
+  if {[llength $these] > 1} { devlim::press_say $these $inst }
   if {$out eq $prop} { return {} }
   return $out
 }

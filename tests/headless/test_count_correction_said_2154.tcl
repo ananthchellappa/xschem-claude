@@ -10,8 +10,9 @@
 #
 #   S*  the whole-string form and the typed command: what the Command window is told, what
 #       the status line reads, the answer, the attribute
-#   K*  as before: a value that is taken, a value the typed command does not take, a size
-#       and a finger count the limits correct (the Command window alone)
+#   K*  as before: a value that is taken, a value the typed command does not take; and a
+#       size and a finger count the limits correct, which since issue 2167 are said in the
+#       status line as a count is (row K3 held "the Command window alone" until then)
 #   F*  the property form itself (a display): leaving the field (said as a thing of the form:
 #       nothing is on the sheet yet), OK, Apply, a read-only sheet
 #   L*  the session log (with --logdir): the typed line and nothing of the status line
@@ -166,7 +167,10 @@ group K {
     set r [typed xschem setprop instance RD2 ns abc]
     check "K2 the typed command with what is no number is not taken, as before (issue 2062): it raises its sentence, no warning is told and the status line is as it was" \
         [list [lindex $r 0] [string match {xschem setprop: the value was not taken. *} [lindex $r 1]] [ns RD2] [warnings] [corrected_line]] {1 1 6 {} 0}
-    # a size and a finger count the limits correct: the Command window alone, as before
+    # a size and a finger count the limits correct: since issue 2167 every correction of the
+    # limits has the status line's short form (this row pinned "the status line is as it
+    # was" for them; the card `a-correction-of-the-limits-is-said-in-the-status-line-for-
+    # a-count-only-and-not-in-the-form`, answered `both`, replaces that)
     proc ::s2154_others {cell model} {
         if {$cell ne {res}} { return {} }
         return [dict create unit u rules [list [list value 1 {} {} {}] [list m 1 {} {} whole]]]
@@ -177,9 +181,9 @@ group K {
     set a [list $r [pcall xschem getprop instance R9 value] [llength [warnings]] [corrected_line]]
     clear_line
     set r [typed xschem setprop instance R9 m 2.5]
-    check "K3 a size below its minimum and a finger count that is not whole are corrected with the warning in the Command window, and the status line is as it was (as before: not this issue's)" \
+    check "K3 a size below its minimum and a finger count that is not whole are corrected with the warning in the Command window, and the status line says each too (issue 2167: every correction of the limits, not a count's alone)" \
         [list $a [list $r [pcall xschem getprop instance R9 m] [llength [warnings]] [corrected_line]]] \
-        [list [list [done R9] 1u 1 0] [list [done R9] 3 1 0]]
+        [list [list [done R9] 1u 1 1] [list [done R9] 3 1 1]]
     set ::devlim::providers [lsearch -all -inline -not -exact $::devlim::providers ::s2154_others]
     check "K4 the short form is one line and begins with what the count now is" \
         [list [lindex [devlim::corrections RD2 res_high_po_0p35 res_high_po_0p35 {ns=2} {ns=abc} {ns=abc}] 1]] \
@@ -293,8 +297,13 @@ if {$GUI} {
         type_into ns 5000
         .dialog.fb.ok invoke
         settle
-        check "F2 5000 typed and OK pressed with the keyboard still in the field: the count reads 1000, the warning is told once (not once for the field and once for OK), and the status line says the short form after the form has gone" \
-            [list [ns RD2] [warnings] [sline] [winfo exists .dialog]] [list 1000 [list [W RD2 5000 1000]] [SL RD2 5000 1000] 0]
+        ## issue 2167 (the ruling `stay`) turned this row: it read "after the form has gone". An OK
+        ## at which the limits corrected the count keeps the form up; a second OK closes it
+        set a [list [ns RD2] [warnings] [sline] [winfo exists .dialog]]
+        catch {.dialog.fb.ok invoke}
+        settle
+        check "F2 5000 typed and OK pressed with the keyboard still in the field: the count reads 1000, the warning is told once (not once for the field and once for OK), the status line says the short form, and the form stays up with the corrected count (issue 2167); a second OK closes it and says nothing more" \
+            [list $a [winfo exists .dialog] [warnings]] [list [list 1000 [list [W RD2 5000 1000]] [SL RD2 5000 1000] 1] 0 [list [W RD2 5000 1000]]]
         close_form
         pcall xschem setprop instance RD2 ns 2
         form_on RD2
@@ -345,9 +354,10 @@ if {$GUI} {
         type_into ns 5000
         event generate [ent ns] <Key-Escape>
         settle
-        check "G2 Return in the field stores 1000 and says it once, as OK does; Escape in the field leaves the count, and nothing is said" \
+        ## (issue 2167 turned the second figure: Return is OK, and an OK that corrected keeps the form up)
+        check "G2 Return in the field stores 1000 and says it once, as OK does (the form stays up with the corrected count: issue 2167); Escape in the field leaves the count, and nothing is said" \
             [list $a [list [ns RD2] [winfo exists .dialog] [warnings] [corrected_line]]] \
-            [list [list 1000 0 [list [W RD2 5000 1000]] [SL RD2 5000 1000]] [list 2 0 {} 0]]
+            [list [list 1000 1 [list [W RD2 5000 1000]] [SL RD2 5000 1000]] [list 2 0 {} 0]]
         close_form
         # a click in another field is a way out of the field too
         form_on RD2
@@ -391,13 +401,16 @@ if {$GUI} {
 }
 
 # ---- JN: the join with issue 2155 (the form's smallest size), and who reads a correction ----------
-# A corrected COUNT's fix has four elements (the short form), every other fix three. JN1 lists
-# who asks devlim::corrections; JN2 and JN3 hand each of them a list that holds BOTH kinds.
-# JN4 to JN6: the form in a room of 1366x768 with this issue's sentence up. The sentence stands
-# in the schematic window's status line, so the form gains no line for it and the smallest
-# size issue 2155 read when the form was built (slickprop::min_size) still holds. The one
-# place where the form DOES gain a line after it is built is Prev/Next onto a device with
-# more fixed rows (a Limit of issue 2155): JN6 holds that the buttons stay whole there too.
+# Every fix with a sentence has four elements, the fourth the short form (issue 2167; until
+# then a corrected COUNT's alone, every other fix three). JN1 lists who asks
+# devlim::corrections; JN2 and JN3 hand each of them a list that holds BOTH kinds.
+# JN4 to JN6: the form in a room of 1366x768 with this issue's sentence up. Since issue 2167
+# the sentence stands in the form too, in ONE line under its fields: the form is taller by
+# that line and its smallest size (slickprop::min_size, issue 2155) is read again with it
+# (JN4 and JN5 pinned "the form has gained no line" until then; the rows of the line itself
+# are in test_limits_line_in_form_2167). Another place where the form gains a line after it
+# is built is Prev/Next onto a device with more fixed rows (a Limit of issue 2155): JN6
+# holds that the buttons stay whole there too.
 # The rows fence what stands (doc/claude/left_1915_batch/receipts/R11-JOIN-JN.md).
 proc jn_all_procs {{ns ::}} {
     set r [info procs [string trimright $ns :]::*]
@@ -461,9 +474,9 @@ group JN {
     set r [typed xschem setprop instance R9 m abc]
     set c [list [lindex $r 0] [string match {xschem setprop: the value was not taken. *} [lindex $r 1]] [pcall xschem getprop instance R9 m] [warnings] [corrected_line]]
     jn_drop ::s2154_mixed2
-    check "JN2 one edit the limits correct twice, a size (a fix of three elements) and a count (a fix of four), through the whole-string form: both are corrected and told once each, and the status line holds the count's short form whichever rule comes last; the typed command's refusal reads the same list and raises as before" \
+    check "JN2 one edit the limits correct twice, a size and a count (each fix has four elements since issue 2167: the fourth is the short form), through the whole-string form: both are corrected and told once each, and the status line holds the FIRST one, the size's or the count's, and counts the other (` (+1 more)`: issue 2167, several corrections at one press); the typed command's refusal reads the same list and raises as before" \
         [list $a $b $a2 $b2 $c [pcall xschem getprop instance R9 value]] \
-        [list {3 4} [list [done R9] 1u 1000 2 1 1 $JSL] {4 3} [list [done R9] 1u 1000 2 $JSL] [list 1 1 $m0 {} 0] $v0]
+        [list {4 4} [list [done R9] 1u 1000 2 1 1 {value set to 1u on R9: value=0.5u is below the minimum 1u (+1 more)}] {4 4} [list [done R9] 1u 1000 2 "$JSL (+1 more)"] [list 1 1 $m0 {} 0] $v0]
 }
 if {$GUI} {
     ## a bounded wait for `cond` (an expression), then until the form has kept one geometry for 300 ms
@@ -541,8 +554,8 @@ if {$GUI} {
         set a [list $kb [[ent value] get] [[ent m] get] [llength [warnings]] [sline] [pcall xschem getprop instance R9 value] [pcall xschem getprop instance R9 m]]
         close_form
         jn_drop ::s2154_mixed
-        check "JN3 the form's check of a field that is left, with a size and a count both off their limits: both fields are corrected, each is told once, the status line says the count's short form as a thing of the form, and nothing is on the sheet" \
-            $a [list 1 1u 1000 2 "In the form: $JSL" $v0 $m0]
+        check "JN3 the form's check of a field that is left, with a size and a count both off their limits: both fields are corrected, each is told once, the status line says the first one's short form as a thing of the form and counts the other (issue 2167), and nothing is on the sheet" \
+            $a [list 1 1u 1000 2 {In the form: value set to 1u on R9: value=0.5u is below the minimum 1u (+1 more)} $v0 $m0]
 
         ## the pointer low in the room, so that the form is one the rule has to move up: where
         ## the pointer is, is read back, and a form of this height put by it would pass the room
@@ -556,19 +569,23 @@ if {$GUI} {
         unset -nocomplain ::slickprop_geometry
         set up [form_on RD2] ; jn_stable .dialog
         set past [expr {[winfo pointery .] - 100 + [winfo height .dialog] > [lindex $::jn_room 3]}]
-        set m0 [wm minsize .dialog] ; set q0 [list [winfo reqwidth .dialog] [winfo reqheight .dialog]]
+        set m0 [wm minsize .dialog] ; set h0 [winfo height .dialog]
         clear_line
         set kb [jn_type ns 5000]
         tab_out ns
         jn_stable .dialog
-        set a [list $up $low $past $kb [sline] [[ent ns] get] [expr {[list [winfo reqwidth .dialog] [winfo reqheight .dialog]] eq $q0}] [expr {[wm minsize .dialog] eq $m0}]]
+        ## issue 2167: the form's own line, and the height the form gave it
+        set jg 0 ; catch {set jg [lindex $::slickprop::limline 2]}
+        set m1 [list [lindex $m0 0] [expr {[lindex $m0 1] + $jg}]]
+        set a [list $up $low $past $kb [sline] [[ent ns] get] [expr {$jg > 0 && [winfo height .dialog] == $h0 + $jg}] [expr {[wm minsize .dialog] eq $m1}]]
         catch {slickprop::min_size} ; settle
-        check "JN4 in a room of 1366x768, the pointer low in it (a form put by the pointer would pass the room), `5000` typed into ns and the field left: the sentence stands in the status line and the form has gained no line for it (it asks for the size it asked for, its smallest size is the one read when it was built, and a second reading gives the same); OK, Apply, Cancel, Prev and Next are whole in the form, and the form with its buttons is inside the room" \
-            [list $a [expr {[wm minsize .dialog] eq $m0}] [jn_buttons]] [list [list 1 1 1 1 [SLF RD2 5000 1000] 1000 1 1] 1 {1 1 1 1 1 1 1 1}]
+        check "JN4 in a room of 1366x768, the pointer low in it (a form put by the pointer would pass the room), `5000` typed into ns and the field left: the sentence stands in the status line, and since issue 2167 in ONE line of the form too: the form is taller by that line and its smallest size is larger by it (read again when the line came, and a second reading gives the same); OK, Apply, Cancel, Prev and Next are whole in the form, and the form with its buttons is inside the room" \
+            [list $a [expr {[wm minsize .dialog] eq $m1}] [jn_buttons]] [list [list 1 1 1 1 [SLF RD2 5000 1000] 1000 1 1] 1 {1 1 1 1 1 1 1 1}]
+        set m0 $m1
         set ::jn_h0 [winfo height .dialog]
         wm geometry .dialog [winfo width .dialog]x150
         jn_wait {[winfo height .dialog] != $::jn_h0} ; jn_stable .dialog
-        check "JN5 with that sentence up the form asked to be 150 pixels high stops at its smallest height: the five buttons whole, the field area still there, all inside the room" \
+        check "JN5 with that sentence up the form asked to be 150 pixels high stops at its smallest height (which counts the form's line since issue 2167): the five buttons whole, the field area still there, all inside the room" \
             [list [expr {[winfo height .dialog] == [lindex $m0 1] ? 1 : "[winfo height .dialog] high, smallest [lindex $m0 1]"}] \
                   [jn_buttons] [expr {[winfo viewable .dialog.fa.c] && [winfo height .dialog.fa.c] >= 20}]] \
             {1 {1 1 1 1 1 1 1 1} 1}
