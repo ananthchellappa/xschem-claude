@@ -63,12 +63,25 @@ static double find_closest_bezier(double mx, double my, double d, int c, int i, 
   int points = p->points;
   double *x = p->x;
   double *y = p->y;
+  /* The control point test reads the pointer, not the place asked (mx, my): so it always did.
+   * When a crosshair stands for the pointer it reads the place asked, which is then the
+   * crosshair (issue 2162): the hover outline and a press at the crosshair no longer take a
+   * curve because the ARROW is on one of its control points. Without one: as before.
+   * Which of the two is asked only when one of them is on a control point: this runs for
+   * every curve of the sheet at every pointer motion. */
+  int follows = -1;
 
   for(b = 0; b < points; b++) {
-    if(POINTINSIDE(xctx->mousex, xctx->mousey, p->x[b] - ds, p->y[b] - ds,
-                      p->x[b] + ds, p->y[b] + ds)) {
+    int at_pointer = POINTINSIDE(xctx->mousex, xctx->mousey, p->x[b] - ds, p->y[b] - ds,
+                      p->x[b] + ds, p->y[b] + ds);
+    int at_asked = POINTINSIDE(mx, my, p->x[b] - ds, p->y[b] - ds,
+                      p->x[b] + ds, p->y[b] + ds);
+    if(at_pointer || at_asked) {
+      if(follows < 0) follows = action_follows_crosshair();
+      if(follows ? at_asked : at_pointer) {
         *l = i; d = ds / 2.0; *col = c;
         return d;
+      }
     }
   }
 

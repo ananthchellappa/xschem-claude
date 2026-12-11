@@ -49,7 +49,9 @@ Concretely:
 ### 2.1 Why the click rules already "just work"
 
 The single deselect primitive `unselect_at_mouse_pos()` calls
-`select_object(mousex, mousey, /*select_mode=*/0, ...)`. With `select_mode==0`:
+`select_object(mousex, mousey, /*select_mode=*/0, ...)` (since issue 2162 at `action_pos()`:
+the crosshair's place when a crosshair stands for the pointer, else the raw pointer; the
+selected-pin test of `deselect_mode_click()` asks the same place). With `select_mode==0`:
 
 - `find_closest_obj()` only returns an object when the cursor is inside its bbox
   / pick band (`find_closest_element` uses `POINTINSIDE`; `find_closest_box`

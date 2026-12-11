@@ -5448,8 +5448,8 @@ proc rdw::_hint_start {} {
 # tests/headless/test_rdw_keys_1245.tcl holds one block and a silent CIW.
 #
 # THE PRESS HANDS ITS OWN POSITION TO THE ENGINE BEFORE THE CLICK IS RESOLVED.
-# The click reads the engine's un-snapped pointer pair, and the engine writes
-# that pair on every event it is handed, whatever the event is.  The editor
+# The click reads the engine's pointer position (`xschem get action_pos`), and
+# the engine writes it on every event it is handed, whatever the event is.  The editor
 # binds `<Configure>` on every design canvas, and that event carries the
 # canvas's position inside its window, not a pointer position: each time the
 # canvas is laid out again, that position goes into the pair (issue 1659).
@@ -5631,29 +5631,30 @@ proc rdw::pick_start {} {
     return 1
 }
 
-# ONE CLICK.  Coordinates default to the UN-SNAPPED mouse position --
-# `xschem get mousex` / `mousey`, scheduler.c:5047 and :5051 -- which is the
-# point the cursor is actually on and the pair every C click path reads.
+# ONE CLICK.  Coordinates default to the position a click of the editor acts
+# at, `xschem get action_pos` (issue 2162): the crosshair's point when the
+# crosshair stands for the pointer, so the device taken is the one the hover
+# outline is on; the pointer itself, un-snapped, in every other session.
 # Defaulting rather than requiring them is what lets a suite drive this proc
 # with exact coordinates AND through real events; issue 1303's own acceptance
 # is that the DEFAULT path is the one exercised, because that is where the
 # defect lived.
 #
-# ⚠ ISSUE 1303, MEASURED, AND WHY THERE IS NO FALLBACK TO THE GRID PAIR.
-# Resolving the click from the grid-snapped position instead names a DIFFERENT
-# DEVICE.  On the shipped xschem_library/examples/cmos_inv.sch, one pixel
+# ⚠ ISSUE 1303, AND WHY THE GRID PAIR IS NEVER READ BY ITSELF.  With no
+# crosshair standing for the pointer, resolving the click from the
+# grid-snapped position names a DIFFERENT DEVICE than the one under the
+# arrow.  On the shipped xschem_library/examples/cmos_inv.sch, one pixel
 # apart:
 #       175.175 -199.612  ->  M1     the point under the cursor
 #       180     -200      ->  R1     that same point snapped to the grid
-# Lattice sweep over every instance bbox on that sheet: 23725 points, 1513
-# (6.4%) miss the device entirely and 129 (0.5%) resolve to a different device
-# -- silently, with nothing on screen saying which happened.  That is invariant
-# I3's plausible-wrong-answer failure one object out: a results window headed
-# R1 for a click on M1.  So when the un-snapped readers cannot be read this
-# proc REFUSES through the one CIW channel and names what it could not read.
-# It does NOT fall back to the grid position, because that fallback IS the
-# defect, one binary mismatch away.  The grid position remains the right pair
-# for PLACING geometry and is used nowhere in this file.
+# A grid-snapped read does that silently, with nothing on screen saying which
+# device was taken: a results window headed R1 for a click on M1.
+# `xschem get action_pos` answers the grid point
+# only in a session whose crosshair is drawn there and whose outline says
+# which device it is on.  So when that reader cannot be read this proc
+# REFUSES through the one CIW channel and names what it could not read.  It
+# does NOT fall back to the grid position, because that fallback IS the
+# defect, one binary mismatch away.
 #
 # ⚠ AND THE PAIR READ HERE IS THE ENGINE'S, WHICH A REAL PRESS HAS JUST
 # WRITTEN.  The seize `break`s the press before the engine sees it, so the
@@ -5667,10 +5668,14 @@ proc rdw::pick_start {} {
 # answer here (the reader resolves instances only), and both keep the mode
 # live: a mode that ended on a mis-click would be unusable.
 proc rdw::pick_click {{x {}} {y {}}} {
-    if {$x eq {}} { catch {set x [xschem get mousex]} }
-    if {$y eq {}} { catch {set y [xschem get mousey]} }
     if {$x eq {} || $y eq {}} {
-        return [rdw::_ciw {Results window: this build cannot report the un-snapped mouse position, so a click cannot be resolved to the device under the cursor - press ESC to leave.} \
+        set ap {}
+        catch {set ap [xschem get action_pos]}
+        if {$x eq {}} { set x [lindex $ap 0] }
+        if {$y eq {}} { set y [lindex $ap 1] }
+    }
+    if {$x eq {} || $y eq {}} {
+        return [rdw::_ciw {Results window: this build cannot report the position a click acts at, so a click cannot be resolved to a device - press ESC to leave.} \
             {Press ESC: a click cannot be resolved in this build}]
     }
     rdw::_refresh_pick_gate

@@ -187,7 +187,8 @@ implementation: the Tk `<Double-Button-1>` binding funnels to synthetic event
 STARTPOLYGON, the tail of `handle_double_click`); a blind Tk rebind would drop that.
 Instead the branch lives inside `handle_double_click`: when
 `cadence_compat` and `ui_state` is idle/SELECTION, call
-`select_grow_connected_step(mousex, mousey, 1)` and return; an active draw gesture
+`select_grow_connected_step(mousex, mousey, 1)` (since issue 2162 at `action_pos()`, the place
+the click of the double took its object at) and return; an active draw gesture
 still falls through to the termination code below. This keeps the `-3` funnel's
 screen→schematic conversion, `semaphore>=2`/`ui_state` guards, and gesture
 termination — none of which a Tk rebind would have. Still honors O1=A: no

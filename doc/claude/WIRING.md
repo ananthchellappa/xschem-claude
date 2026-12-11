@@ -134,6 +134,25 @@ first (it's built only there).
 - Cadence plain LMB drag / `m` key: `connect_by_kissing=2` armed **before**
   `select_attached_nets()` (ordering load-bearing) then `move_objects(START,0,0,0)`
   (callback.c:6232-6236, 4813-4818). Ctrl = detached; Shift = copy; `Shift+M` = rigid move.
+- **Where a press is read (issue 2162): `action_pos()` (callback.c), not `xctx->mousex`.** With a
+  crosshair that stands for the pointer (`draw_crosshair` on, and `use_cursor_for_selection` set
+  or the full-size crosshair) it is the pointer's snap point, else the raw pointer as before. The
+  object of the press, its pin, the verb-noun pick-ups of `check_menu_start_commands()`, the
+  re-selects of the release (at the PRESS's place, `action_pos_of()`: a pixel or two of
+  motion under the drag threshold does not move them to another snap point), the double
+  click's seed and the HANDLE tests (`edit_wire_point()`,
+  `edit_line_point()`, `edit_rect_point()`, `edit_arc_point()`, `edit_polygon_point()`) all ask
+  it. So with such a crosshair ON a free wire end the end is always the thing grabbed
+  (`grab_free_wire_vertex()` matched the snap point exactly already; its `edit_wire_point()`
+  then read the arrow and, 7.4 pixels from the end, handed the press to `add_wire_from_wire()`).
+  A wire END that lies off the snap grid cannot have the crosshair on it: with the wire
+  selected and the arrow on that end, the press takes the wire the crosshair is on and the
+  drag moves it whole (rows O1, O2); a finer snap, or Ctrl and a rectangle around the end,
+  reaches the end (a plain rectangle takes nothing or the whole wire).
+  Only the PLACE of the press changed: nothing in `move.c`, the follow set or a pass reads it.
+  What stays at the raw pointer on purpose: the selection rectangle's corners (`select_rect()`),
+  the snap cursor's nearest pin (`find_snap_position()`), `waves_selected()`. Rows:
+  `tests/headless/test_action_pos_2162.tcl` (bands E, O and U for the wiring side).
 - **A start that comes to nothing takes back what it did (issue 1976).** `connect_by_kissing()`
   pushes an undo step and mints zero-length stubs at the kissed pins, and EVERY plain press on a
   device is such a start. `connect_by_kissing()` notes the undo list before its push

@@ -109,7 +109,12 @@ one a user should never see:
 > Results window: this build cannot report the un-snapped mouse position, so a
 > click cannot be resolved to the device under the cursor - press ESC to leave.
 
-It fires only when `xschem get mousex` / `mousey` are missing — a Tcl half newer
+(Since issue 2162 the pick asks the position a click of the editor acts at, and the
+sentence reads: "Results window: this build cannot report the position a click acts at, so
+a click cannot be resolved to a device - press ESC to leave." Its short form in the status
+line is unchanged. It fires when `xschem get action_pos` is missing.)
+
+As filed, it fired only when `xschem get mousex` / `mousey` were missing — a Tcl half newer
 than the binary. **The choice was to REFUSE rather than fall back to the
 grid-snapped pair**, under invariant **I3**, because that fallback *is* issue
 **1303**: measured on the shipped `cmos_inv.sch`, `175.175 -199.612 → M1` and

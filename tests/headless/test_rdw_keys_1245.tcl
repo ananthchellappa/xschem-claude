@@ -305,9 +305,11 @@ proc kx_oneline {s} { return [expr {[string first "\n" $s] < 0 && [string trim $
 
 ## Screen coordinates from user coordinates. THERE ARE TWO MOUSE PAIRS on this
 ## binary and the difference is issue 1303's whole subject: `xschem get mousex`
-## / `mousey` answer the UN-SNAPPED point the cursor is on (scheduler.c:5047,
-## :5051) and the `_snap` pair answers it rounded to the grid (:5055, :5059).
-## The pick must read the first; section C measures what the second costs.
+## / `mousey` answer the UN-SNAPPED point the cursor is on and the `_snap` pair
+## answers it rounded to the grid. The pick reads neither by itself: it asks
+## `xschem get action_pos` (issue 2162), which is the first in a session with
+## no crosshair standing for the pointer and the second in a session with one.
+## Section C measures both.
 proc sx {u} { expr {int(($u + [xschem get xorigin]) / [xschem get zoom])} }
 proc sy {v} { expr {int(($v + [xschem get yorigin]) / [xschem get zoom])} }
 ## The pick's own seize, as a predicate. `.drw` is a FRAME whose shipped
@@ -924,6 +926,37 @@ check {C2 THE DEFAULT PATH, at a straddling pixel found at run time: a real clic
         [expr {$C2_HDR eq "$C2_UNS:/" ? 1 : 0}] \
         [expr {$C2_HDR eq "$C2_SNAP:/" ? 1 : 0}]] \
   {1 0 1 1 0}
+
+## C3 (issue 2162): THE SAME PIXEL, WITH A CROSSHAIR THAT STANDS FOR THE POINTER.
+## rdw::pick_click's default is the position a click of the editor acts at
+## (`xschem get action_pos`). In such a session that is the crosshair's point,
+## so the device taken is the one at the crosshair -- the one the hover outline
+## is on -- or none where the crosshair is on no device. C2 above is the same
+## click in a session with no crosshair, and its answer did not move.
+set C3_KEEP [list $::draw_crosshair $::use_cursor_for_selection $::crosshair_size]
+set C3_AP {} ; set C3_HDR {} ; set C3_N {} ; set C3_GOT {}
+## The press itself is not sent again: a second press at one pixel is a double
+## click to Tk, which the seize swallows (row V3b). The pointer is handed to the
+## engine by a real motion and the proc is called with no coordinates, which is
+## the default path C2's binding runs.
+foreach {_on _ucs _size} {1 1 0   1 0 2} {
+  kx_reset
+  set ::draw_crosshair $_on ; set ::use_cursor_for_selection $_ucs ; set ::crosshair_size $_size
+  update          ;# the layout events of the dump before come first: each one writes the engine's pair (issue 1659)
+  event generate .drw <Motion> -x $C2_PX -y $C2_PY -when now
+  lappend C3_AP [expr {[xschem get action_pos] eq [list [xschem get mousex] [xschem get mousey]] ? {pointer}
+                     : [xschem get action_pos] eq [list [xschem get mousex_snap] [xschem get mousey_snap]] ? {crosshair} : {other}}]
+  lappend C3_GOT [kx_ans ::rdw::pick_click]
+  lappend C3_HDR [kx_top_hdr]
+  lappend C3_N [kx_nblocks]
+}
+lassign $C3_KEEP ::draw_crosshair ::use_cursor_for_selection ::crosshair_size
+set C3_WANT [expr {[string trim $C2_SNAP] eq {} ? {NO-BLOCK} : "$C2_SNAP:/"}]
+check {C3 (issue 2162) THE DEFAULT PATH WITH A CROSSHAIR THAT STANDS FOR THE POINTER, at the same straddling pixel: the click acts at the crosshair, so the block pushed is headed by the device the snapped point lands on (none pushed where it lands on no device); with a small crosshair that an action does not follow the click acts at the pointer and the block is headed by the device under the cursor, as in C2} \
+  [list $C2_FOUND $C3_AP \
+        [expr {[lindex $C3_HDR 0] eq $C3_WANT ? 1 : "[lindex $C3_HDR 0] (wanted $C3_WANT; the pick said [lindex $C3_GOT 0])"}] \
+        [expr {[lindex $C3_HDR 1] eq "$C2_UNS:/" ? 1 : "[lindex $C3_HDR 1] (wanted $C2_UNS:/; the pick said [lindex $C3_GOT 1])"}]] \
+  {1 {crosshair pointer} 1 1}
 
 ## Sections F and C leave the process exactly as they found it: no mode, no
 ## window, no selection, nothing in the store, the keyboard back on the canvas

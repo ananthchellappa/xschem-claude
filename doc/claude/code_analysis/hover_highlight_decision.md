@@ -27,6 +27,22 @@ the canvas, another app window active).
 - **What is under the cursor:** `find_closest_obj(mx, my, override_lock)`
   (`findnet.c:506`, returns a `Selected {type, n, col}`) is the existing hit-test
   used by click-selection (`callback.c:5092`). Reuse it verbatim.
+  **Since issue 2162** the place it is asked at is `action_pos()` (`src/callback.c`), the one
+  the button-1 press asks: the crosshair's place when a crosshair is drawn and stands for the
+  pointer (`draw_crosshair` on, and `use_cursor_for_selection` set or the full-size
+  crosshair), the raw pointer otherwise. The outline is therefore on the object a press
+  takes; `draw_flylines()` asks the same place. So does every other C site that asks "what is
+  under the cursor": the net highlight and deselect modes, the Alt click, Ctrl or Shift with
+  the right button, the double click, the pick-up after `m`, `c` or a rotate key, the Descend
+  pick, the same-net chord, the handle tests and `xschem closest_object`. The outline in a
+  pick mode is what the click takes. The picks written in Tcl ask it too for their object
+  and net, through `xschem get action_pos` (the Calculator's pick, the Results window's
+  pick, plot difference): they read `xschem get mousex` since issue 1303, and the getter
+  still answers that raw pointer in every session with no crosshair standing for the
+  pointer. NOT asking it: the PIN RULE of the ASE-L picks and of the Calculator's current
+  pick (`ase::ui::sod_terminal_at`), at the arrow on purpose: a pin lies on a snap point,
+  and at the crosshair every click on a wire's end at a device would be that pin;
+  `doc/claude/issues/2162-*.md`, Limits.
 - **Per-motion transient drawing (the model to copy):** `draw_crosshair()`
   (`callback.c:1730`) draws **window-only** (`xctx->draw_pixmap = 0;
   draw_window = 1`) so the mark never enters the backing `save_pixmap`; it **erases

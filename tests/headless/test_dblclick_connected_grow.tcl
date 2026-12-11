@@ -1468,13 +1468,78 @@ same "GQ3 the way back to the wire's form: one single click on the wire after th
 build_net
 show_net
 lassign [lrange [lindex [split [xschem instance_bbox LC] \n] 0] 1 4] bx1 by1 bx2 by2
-set lcx [expr {$bx1 + 3.0}] ; set lcy [expr {$by1 + 3.0}]
-same "LF16 that point picks the label LC and is on no wire, and LC is not the first instance of the sheet" \
+# The profile draws a crosshair that stands for the pointer, and a press and the double
+# click read ITS place, the pointer's snap point (issue 2162): the label is the seed where
+# the snap point of the click picks the label too. Three units inside the box's corner
+# that holds on one arm and not on the other (the box follows the font, and a snap point
+# just outside it is within the pick distance of the wire W4). So the click goes to the
+# first place where it holds: that corner point, then the snap points inside the box.
+proc lc_at {x y} {
+  set o [xschem object_at $x $y]
+  return [expr {[lindex $o 0] eq {instance} && [xschem getprop instance [lindex $o 1] name] eq {LC} && ![on_wire $x $y]}]
+}
+set lsn [expr {[info exists ::cadsnap] && $::cadsnap > 0 ? double($::cadsnap) : 10.0}]
+set lcands [list [list [expr {$bx1 + 3.0}] [expr {$by1 + 3.0}]]]
+for {set gy [expr {ceil($by1 / $lsn) * $lsn}]} {$gy <= $by2} {set gy [expr {$gy + $lsn}]} {
+  for {set gx [expr {ceil($bx1 / $lsn) * $lsn}]} {$gx <= $bx2} {set gx [expr {$gx + $lsn}]} { lappend lcands [list $gx $gy] }
+}
+set lcx [expr {$bx1 + 3.0}] ; set lcy [expr {$by1 + 3.0}] ; set lsnap 0
+foreach c $lcands {
+  lassign $c cx cy
+  if {[lc_at $cx $cy] && [lc_at [expr {round($cx / $lsn) * $lsn}] [expr {round($cy / $lsn) * $lsn}]]} {
+    set lcx $cx ; set lcy $cy ; set lsnap 1 ; break
+  }
+}
+same "LF16 that point picks the label LC and is on no wire, its snap point does too, and LC is not the first instance of the sheet" \
   [list [lindex [xschem object_at $lcx $lcy] 0] [xschem getprop instance [lindex [xschem object_at $lcx $lcy] 1] name] \
-        [on_wire $lcx $lcy] [xschem getprop instance 0 name]] {instance LC 0 LA}
+        [on_wire $lcx $lcy] $lsnap [xschem getprop instance 0 name]] {instance LC 0 1 LA}
 stream_tk $lcx $lcy ; stream_tk $lcx $lcy ; stream_tk $lcx $lcy
 same "GQ4 after three double clicks on a label, Edit Properties stays on that label" \
   [list [selw] [seli] [q_target]] {{W0 W1 W2 W3 W4} {LA LB LC} LC}
+# GQ4's first place, kept: three units inside the corner of the label's box. The arrow is in the
+# box there on every arm; the crosshair, at the snap point of that place, is in the box too with
+# one font and just outside it, on the wire W4 beside the label, with another. The double click
+# reads the crosshair's place (issue 2162): where the crosshair is on the wire the grow starts
+# from the WIRE and Edit Properties opens the first label of the net, as after a double click on
+# a wire (GQ1); where it is on the label, the label is the seed. Without the crosshair the arrow
+# decides, and the label is the seed on every arm, as before.
+set ocx [expr {$bx1 + 3.0}] ; set ocy [expr {$by1 + 3.0}]
+set osx [expr {round($ocx / $lsn) * $lsn}] ; set osy [expr {round($ocy / $lsn) * $lsn}]
+build_net
+show_net
+set o_arrow [lc_at $ocx $ocy]
+set o_cross [expr {[lc_at $osx $osy] ? {label} : [lindex [xschem object_at $osx $osy] 0] eq {wire} || [on_wire $osx $osy] ? {wire} : {other}}]
+stream_tk $ocx $ocy ; stream_tk $ocx $ocy ; stream_tk $ocx $ocy
+set o_got [list [selw] [seli] [q_target]]
+if {$o_cross eq {other}} {
+  puts "skip: GQ4b the first place of GQ4 with the crosshair (its snap point ($osx,$osy) is on neither the label nor a wire here)"
+} else {
+  same "GQ4b with the profile's crosshair, the arrow inside the label's box at GQ4's first place: three double clicks grow from what the CROSSHAIR is on (here: the $o_cross), and Edit Properties opens [expr {$o_cross eq {wire} ? {the first label of the net, as after a double click on a wire} : {that label}}]" \
+    [list $o_arrow $o_got] [list 1 [list {W0 W1 W2 W3 W4} {LA LB LC} [expr {$o_cross eq {wire} ? {LA} : {LC}}]]]
+}
+set o_keep $::draw_crosshair
+set ::draw_crosshair 0
+build_net
+show_net
+stream_tk $ocx $ocy ; stream_tk $ocx $ocy ; stream_tk $ocx $ocy
+same "GQ4c the same place WITHOUT the crosshair: the arrow decides, the label is the seed and Edit Properties stays on that label, as before" \
+  [list [lc_at $ocx $ocy] [selw] [seli] [q_target]] {1 {W0 W1 W2 W3 W4} {LA LB LC} LC}
+set ::draw_crosshair $o_keep
+# The same answer at a place that does not move with the font: 6 units left of LC's pin and 4
+# above the wire the label lies on. The arrow there is inside the label's box, off the wire; the
+# crosshair, at that place's snap point, is ON the wire W4. So this row pins the wire's branch on
+# every arm that runs the band. (GQ4b's own place is a corner of the label's box, which the font
+# moves: with the display arm's font its crosshair is on the wire, and that is the branch GQ4b
+# pins there; with a font that leaves the crosshair inside the box it pins the label's.)
+build_net
+show_net
+lassign [pinxy LC] lpx lpy
+set dcx [expr {$lpx - 6.0}] ; set dcy [expr {$lpy - 4.0}]
+set d_arrow [lc_at $dcx $dcy]
+set d_cross [on_wire [expr {round($dcx / $lsn) * $lsn}] [expr {round($dcy / $lsn) * $lsn}]]
+stream_tk $dcx $dcy ; stream_tk $dcx $dcy ; stream_tk $dcx $dcy
+same "GQ4d with the profile's crosshair, the arrow inside the label's box 4 units above the wire and the crosshair on the wire: three double clicks grow from the WIRE, and Edit Properties opens the first label of the net, not the label under the arrow" \
+  [list $d_arrow $d_cross [selw] [seli] [q_target]] {1 1 {W0 W1 W2 W3 W4} {LA LB LC} LA}
 
 # --- G13: a label straight on a pin of the double-clicked device ---------------
 # Issue 1767, as gestures: the sets of L13a from both streams, one real Tk double

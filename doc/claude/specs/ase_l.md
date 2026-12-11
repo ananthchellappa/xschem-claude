@@ -3369,7 +3369,11 @@ half is R-OUT17.
   binding) the pin test uses the RAW cursor (`xschem get mousex`/`mousey`);
   the rest of the click keeps the snapped pair. With the snapped pair any
   click within half a grid step of an on-grid pin would be that pin, and no
-  wire end near a pin could be picked for its voltage. A pin test that raises
+  wire end near a pin could be picked for its voltage. That holds in a session
+  whose crosshair stands for the pointer too (issue 2162): there every other
+  pick of the editor reads the crosshair's point, and the pin test still reads
+  the arrow, for the same reason; the pin's marker and the prompt's words show
+  where a pin is taken, which the hover outline cannot. A pin test that raises
   is announced and the click goes on as a wire or source pick.
 - **T2 — in range.** A pin counts when the pin-select click would reach it
   AND it is within 10 schematic units. The first is `xschem pin_at -all`'s own

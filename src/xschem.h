@@ -3544,6 +3544,11 @@ extern void draw_pin_markers(void);
 extern void draw_hover_shape(GC g, int type, int n, int c); /* hover outline for one object */
 extern int hover_inst_rect(int n, short rot_add, short flip_xor,
                            double *x1, double *y1, double *x2, double *y2); /* its instance box */
+/* the one position of an action (issue 2162): the crosshair's when it stands for the pointer,
+ * else the raw pointer; callback.c */
+extern int action_follows_crosshair(void);
+extern void action_pos(double *x, double *y);
+extern void action_pos_of(double rawx, double rawy, double *x, double *y);
 extern void draw_hover(int force);          /* hover (awareness) highlight, motion-driven */
 extern void draw_flylines(int force);       /* hover fly-line overlay (hover_flylines.md, Track B) */
 extern void flyline_restamp(void);          /* re-stroke the tracked fly-line star after a full redraw */

@@ -475,9 +475,44 @@ startup_quiz::add hover-outline {
        what the click would pick.}
   ok  true
   why {On by default. The variables hover_highlight and hover_highlight_color (yellow) in
-       an rc file switch it off or recolour it.}
+       an rc file switch it off or recolour it. Where a crosshair stands for the pointer
+       (the Cadence-style settings) the outline is on the object under the crosshair, which
+       is the one the click picks.}
   proof {[P_default hover_highlight 1] && [P_default hover_highlight_color yellow]
          && [P_has src/callback.c {tclgetboolvar("hover_highlight")}]}
+}
+
+# ---------------------------------------------------------------------- Crosshair
+startup_quiz::add crosshair-is-the-position {
+  type tf  kind myth  topic {Crosshair}
+  q   {With the small crosshair of the Cadence-style settings on the sheet, a click picks
+       the object under the tip of the arrow pointer, not the one under the crosshair.}
+  ok  false
+  why {The crosshair is the position. The dashed hover outline, a click, a double click, the
+       Alt click, Ctrl or Shift with the right button, the pick modes, the click after m or
+       c and the handle you stretch all take what is under the crosshair, the pointer
+       snapped to the grid. That holds when draw_crosshair is on and
+       use_cursor_for_selection is set, or with the full-size crosshair. With no crosshair
+       they read the pointer.}
+  proof {[P_has src/callback.c {void action_pos(double *x, double *y)}]
+         && [P_has src/callback.c {int action_follows_crosshair(void)}]
+         && [P_default use_cursor_for_selection 0]}
+}
+startup_quiz::add crosshair-between-grid-points {
+  type mc  kind howto  topic {Crosshair}
+  q   {The crosshair stands for the pointer and jumps from grid point to grid point. A small
+       object lies between two grid points, too far from both for a click. How do you
+       select it?}
+  a   {{Drag a selection rectangle around it, or make the snap finer}
+       {Click with the tip of the arrow exactly on it}
+       {Hold Alt and click it}
+       {It cannot be selected while the crosshair is on}}
+  ok  0
+  why {A click takes what lies within the pick distance of the crosshair. The corners of a
+       selection rectangle are the pointer's own, so a rectangle takes the object; a finer
+       snap (Options > Half Snap Threshold) puts the crosshair on it.}
+  proof {[P_has src/callback.c {a rectangle still takes an object that lies between two snap points}]
+         && [P_has src/xschem.tcl {-label "Half Snap Threshold"}]}
 }
 
 # Issue 1740. Asked where the connected drag is what a plain drag does (the Cadence
@@ -3910,7 +3945,7 @@ startup_quiz::add dblclick-labels {
   proof {[P_has src/cadence_style_rc {set cadence_compat 1}] && [P_sub select_grow_connected]
          && [P_has src/select.c {static int dblgrow_select_labels(void)}]
          && [P_has src/select.c {static int dblgrow_is_netname_label(int i)}]
-         && [P_has src/callback.c {select_grow_connected_step(xctx->mousex, xctx->mousey, 1);}]}
+         && [P_has src/callback.c {select_grow_connected_step(ax, ay, 1);}]}
 }
 startup_quiz::add dblclick-pin-label {
   type tf  kind myth  topic {Selection}

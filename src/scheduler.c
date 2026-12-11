@@ -3614,7 +3614,11 @@ static int xschem_cmds_c(Tcl_Interp *interp, int argc, const char *argv[], int *
       Selected sel;
       if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
 
-      sel = find_closest_obj(xctx->mousex, xctx->mousey, 0);
+      {
+        double ax, ay;  /* the object the hover outline is on: action_pos() (issue 2162) */
+        action_pos(&ax, &ay);
+        sel = find_closest_obj(ax, ay, 0);
+      }
       switch(sel.type)
       {
        case WIRE:    type="wire"; break;
@@ -5148,6 +5152,22 @@ static int xschem_cmds_g(Tcl_Interp *interp, int argc, const char *argv[], int *
           else if(!strcmp(argv[2], "actionlog_suppress")) {
             Tcl_SetResult(interp, my_itoa(actionlog_suppress), TCL_VOLATILE);
           }
+          /* (xschem get action_pos) the ONE position a press acts at, as a list `x y` in schematic
+           * coordinates (issue 2162): what action_pos() in callback.c answers. The crosshair's
+           * point when the crosshair stands for the pointer (action_follows_crosshair()), the
+           * unsnapped pointer otherwise; each number written as `xschem get mousex` writes it.
+           * A pick written in Tcl that asks "which object does this click take" asks here, so it
+           * takes the object the hover outline is on, as a click in C does. It is not the snapped
+           * pair: with no crosshair standing for the pointer a pick stays at the pointer itself
+           * (issue 1303: a snapped pick names another device). */
+          else if(!strcmp(argv[2], "action_pos")) {
+            char b[160];
+            double ax, ay;
+            if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
+            action_pos(&ax, &ay);
+            my_snprintf(b, S(b), "%.8g %.8g", ax, ay);
+            Tcl_SetResult(interp, b, TCL_VOLATILE);
+          }
           /* (xschem get annot_show) annotation-class visibility mask: bit0 device OP
            * info -- hide=op AND content-classified branch currents (issue 0678) --
            * bit1 node voltages (hide=voltage and content-classified node voltages).
@@ -6109,34 +6129,27 @@ static int xschem_cmds_g(Tcl_Interp *interp, int argc, const char *argv[], int *
             Tcl_SetResult(interp, my_itoa(xctx->modified),TCL_VOLATILE);
           }
           /* 1245 (item B4, issue 1303) -- THE UNSNAPPED PAIR, AND WHY IT HAD TO EXIST.
-           * Until 2026-09-04 this dispatcher exposed ONLY mousex_snap/mousey_snap,
-           * while every C click path reads the UNSNAPPED xctx->mousex/mousey
-           * (callback.c:520, :530, :4305, :4471, and :4664's own read-only
-           * find_closest_instance). So a Tcl canvas pick had no way to resolve the
-           * point the user's click actually resolved: it had to snap, and snapping
-           * moves the point up to half a grid step in each axis -- which is exactly
-           * the distance that crosses an instance boundary, because instance bbox
-           * edges are not on grid.
+           * Until 2026-09-04 this dispatcher exposed ONLY mousex_snap/mousey_snap, while a
+           * click in C asked what is under the pointer at the UNSNAPPED xctx->mousex/mousey.
+           * So a Tcl canvas pick had no way to resolve the point the user's click actually
+           * resolved: it had to snap, and snapping moves the point up to half a grid step in
+           * each axis -- which is exactly the distance that crosses an instance boundary,
+           * because instance bbox edges are not on grid.
            *
-           * MEASURED on the shipped xschem_library/examples/cmos_inv.sch, after an
+           * MEASURED then on the shipped xschem_library/examples/cmos_inv.sch, after an
            * update_all_sym_bboxes, one pixel apart:
            *     exact   175.175 -199.612  ->  'M1'
            *     snapped 180     -200      ->  'R1'
-           * Swept over every instance bbox on that sheet at the default snap:
-           * 23725 points, 1513 (6.4%) miss the device entirely and 129 (0.5%)
-           * resolve to a DIFFERENT device -- silently, with nothing on screen
-           * saying which happened. That is invariant I3's failure one object out:
-           * a results window headed R1 for a click on M1.
+           * a results window headed R1 for a click on M1, with nothing on screen saying so.
            *
-           * ⚠ NOT A REPLACEMENT. The snapped pair is correct for everything that
-           * PLACES or MOVES geometry -- that is what snapping is for -- and is
-           * still what new_arc/new_rect/new_polygon and the move/copy arms read.
-           * The unsnapped pair is for asking "what is under the pointer", which is
-           * a different question. Both are now askable and neither is a default.
+           * WHAT A CLICK ASKS SINCE ISSUE 2162. A click in C asks action_pos() (callback.c):
+           * the crosshair's point when the crosshair stands for the pointer, this pair
+           * otherwise. A pick written in Tcl asks the same through `xschem get action_pos`
+           * (above, under 'a'): neither this pair nor the snapped one by itself.
            *
-           * ⚠ src/ase_window.tcl HAS THE SAME DEFECT and is NOT fixed here: this
-           * commit adds the accessor that makes fixing it possible. Issue 1303
-           * carries the site. */
+           * This pair stays the pointer itself: what a rubber band, a drag's side and a
+           * tooltip read. The snapped pair is for everything that PLACES or MOVES geometry
+           * (new_arc/new_rect/new_polygon, the move and copy arms). */
           if(!strcmp(argv[2], "mousex")) { /* last mouse x, UNSNAPPED, schematic coords */
             if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
             Tcl_SetResult(interp, dtoa(xctx->mousex),TCL_VOLATILE);

@@ -546,7 +546,10 @@ static void net_hilight_mode_click(int add)
   /* unselect_all() and unhilight_net() reset ui_state to 0 when something is selected,
    * which would drop us out of the mode after one click; save and restore the mode bit. */
   unsigned int mode = xctx->ui_state & (NET_HILIGHT | NET_UNHILIGHT);
-  Selected sel = find_closest_obj(xctx->mousex, xctx->mousey, 0);
+  double ax, ay;   /* the click's place: action_pos(), where the hover outline is (issue 2162) */
+  Selected sel;
+  action_pos(&ax, &ay);
+  sel = find_closest_obj(ax, ay, 0);
   /* act only on nets: a wire, or a net-bearing instance (label/pin), never a plain
    * device body (which hilight_net would highlight by its first pin, surprising the user) */
   if(sel.type == ELEMENT) {
@@ -556,7 +559,7 @@ static void net_hilight_mode_click(int add)
     if(!(t && IS_LABEL_SH_OR_PIN(t))) return;
   } else if(sel.type != WIRE) return;
   unselect_all(0);
-  select_object(xctx->mousex, xctx->mousey, SELECTED, 0, &sel);
+  select_object(ax, ay, SELECTED, 0, &sel);
   rebuild_selected_array();
   if(add) {
     hilight_net_styled();             /* re-style + advance cursor per net (shared) */
@@ -4898,6 +4901,61 @@ void draw_crosshair(int what, int state)
   xctx->draw_pixmap = sdp;
 }
 
+/* THE ONE POSITION OF AN ACTION (issue 2162).
+ * Where is "the object under the cursor" looked for: by the hover outline, by the fly-line star,
+ * by a press, by a release? When a crosshair is drawn and stands for the pointer, AT THE
+ * CROSSHAIR: the pointer snapped to the grid (xctx->mousex_snap, xctx->mousey_snap, the place
+ * draw_crosshair() strokes). Otherwise at the raw pointer (xctx->mousex, xctx->mousey).
+ *
+ * The crosshair stands for the pointer when `draw_crosshair` is on and either
+ * `use_cursor_for_selection` is set or the crosshair is the full-size one (`crosshair_size` 0,
+ * which hides the pointer). Never on a no_snap canvas (the Waveform Viewer): no crosshair is
+ * drawn there. This is the condition the button-1 press had inline for its one pick; with it
+ * false every caller reads the raw pointer exactly as before, so a session without the
+ * crosshair is unchanged.
+ *
+ * Before this, the hover outline and the fly-lines read the raw pointer while the press read
+ * the crosshair: the outline showed nothing (or another object) where a press and drag then
+ * took an object and moved it with its wires, a selection rectangle being meant.
+ *
+ * action_follows_crosshair()  the condition, read from the Tcl variables at call time (the
+ *                             locals of callback() are read before a window switch)
+ * action_pos(&x, &y)          the place for the pointer where it is NOW
+ * action_pos_of(rx, ry, &x, &y)  the place for an EARLIER raw pointer position in schematic
+ *                             coordinates (the press point a drag started from)
+ * What is NOT asked here: the selection rectangle's own corners stay raw (select_rect()), so
+ * a rectangle still takes an object that lies between two snap points and that no press at a
+ * crosshair can reach. See doc/claude/issues/2162-*.md */
+int action_follows_crosshair(void)
+{
+  if(!xctx || xctx->no_snap) return 0;
+  if(!tclgetboolvar("draw_crosshair")) return 0;
+  return tclgetintvar("use_cursor_for_selection") || tclgetintvar("crosshair_size") == 0;
+}
+
+void action_pos(double *x, double *y)
+{
+  if(action_follows_crosshair()) {
+    *x = xctx->mousex_snap;
+    *y = xctx->mousey_snap;
+  } else {
+    *x = xctx->mousex;
+    *y = xctx->mousey;
+  }
+}
+
+void action_pos_of(double rawx, double rawy, double *x, double *y)
+{
+  if(action_follows_crosshair()) {
+    double c_snap = tclgetcadsnap();
+    *x = my_round(rawx / c_snap) * c_snap;
+    *y = my_round(rawy / c_snap) * c_snap;
+  } else {
+    *x = rawx;
+    *y = rawy;
+  }
+}
+
 /* Hover (awareness) highlight: outline the object under the tracking cursor with
  * a mild dashed line (xctx->gc_hover). WINDOW-ONLY, exactly like draw_crosshair():
  * the outline never enters save_pixmap, so it is erased by re-stamping the
@@ -4927,8 +4985,11 @@ void draw_hover(int force)
   if(tclgetboolvar("hover_highlight") && xctx->mouse_inside &&
      (xctx->ui_state & ~(SELECTION | NET_HILIGHT | NET_UNHILIGHT)) == 0 && xctx->semaphore < 2) {
     /* A selected object is outlined too: the cue answers the pointer whatever the object's
-     * state, and the selection outline shows through the dash gaps (decision doc §4). */
-    newsel = find_closest_obj(xctx->mousex, xctx->mousey, 0);
+     * state, and the selection outline shows through the dash gaps (decision doc §4).
+     * The outline is on the object a press would take: both look at action_pos() (issue 2162). */
+    double ax, ay;
+    action_pos(&ax, &ay);
+    newsel = find_closest_obj(ax, ay, 0);
   } else {
     newsel.type = 0; newsel.n = 0; newsel.col = 0;
   }
@@ -5087,6 +5148,7 @@ void draw_flylines(int force)
 {
   const char *netname = NULL;
   Selected pick;
+  double ax = xctx->mousex, ay = xctx->mousey; /* the hovered place: action_pos() (issue 2162) */
 
   if(!has_x) return;
   if(!tclgetboolvar("flylines")) {
@@ -5108,7 +5170,8 @@ void draw_flylines(int force)
      * unchanged, else a same-name-but-restructured net would keep a stale star (spec §5.4/§6.3). */
     if(!xctx->prep_hi_structs) force = 1;
     prepare_netlist_structs(0);           /* rebuilds wire[].node / inst[].node iff stale */
-    pick = find_closest_obj(xctx->mousex, xctx->mousey, 0);
+    action_pos(&ax, &ay);                 /* the star is of the net the hover outline is on */
+    pick = find_closest_obj(ax, ay, 0);
     netname = flyline_net_of(pick.type, pick.n, pick.col);
     if(netname && netname[0] == '#') netname = NULL;   /* A6: auto-named nets never fly */
   }
@@ -5128,7 +5191,7 @@ void draw_flylines(int force)
     if(!strcmp(cur, nw)) {
       if(netname && xctx->fly_nseg > 0 && flyline_pick_in_hub_cluster(&pick)) {
         double hx, hy;
-        flyline_hub_point(&pick, xctx->mousex, xctx->mousey, &hx, &hy);
+        flyline_hub_point(&pick, ax, ay, &hx, &hy);
         flyline_move_origin(hx, hy);           /* no-op when the projected origin is unchanged */
         return;
       }
@@ -5143,7 +5206,7 @@ void draw_flylines(int force)
   {
     FlyResult res;
     /* hub = hovered cluster; origin = the point on the hovered object under the pointer */
-    flyline_compute(netname, 1, &pick, xctx->mousex, xctx->mousey, &res);
+    flyline_compute(netname, 1, &pick, ax, ay, &res);
     if(res.nseg > 0) {
       int i;
       double x1 = res.sx1[0], y1 = res.sy1[0], x2 = res.sx1[0], y2 = res.sy1[0];
@@ -5187,11 +5250,13 @@ void draw_flylines(int force)
 
 static void unselect_at_mouse_pos(int mx, int my)
 {
+       double ax, ay;  /* the object under the one position: action_pos() (issue 2162) */
        xctx->last_command = 0;
        xctx->mx_save = mx; xctx->my_save = my;
        xctx->mx_double_save=xctx->mousex_snap;
        xctx->my_double_save=xctx->mousey_snap;
-       select_object(xctx->mousex, xctx->mousey, 0, 0, NULL);
+       action_pos(&ax, &ay);
+       select_object(ax, ay, 0, 0, NULL);
        rebuild_selected_array(); /* sets or clears xctx->ui_state SELECTION flag */
 }
 
@@ -5234,7 +5299,9 @@ static void deselect_mode_click(int mx, int my)
    * (GLOBAL Tcl var, not the per-context field). Inert -> read-only safe. */
   if(tclgetboolvar("en_pin_select")) {
     Selected psel;
-    if(find_closest_pin(xctx->mousex, xctx->mousey, &psel)) {
+    double ax, ay;  /* the pin under the one position, as the press that selected it (issue 2162) */
+    action_pos(&ax, &ay);
+    if(find_closest_pin(ax, ay, &psel)) {
       int i = (int)psel.n, j = (int)psel.col;
       if(xctx->inst[i].pin_sel && j < xctx->inst[i].pin_sel_size && xctx->inst[i].pin_sel[j]) {
         select_pin(i, j, 0, 0);          /* deselect just this pin */
@@ -5248,11 +5315,25 @@ static void deselect_mode_click(int mx, int my)
   xctx->ui_state |= mode;
 }
 
+/* The pin or wire end a snapped wire goes to is the one NEAREST A PLACE. Which place: the raw
+ * pointer, the place the snap cursor (the diamond of `snap_cursor`, find_snap_position()) looks
+ * from. With `snap_cursor` off and a crosshair that stands for the pointer, Shift moves the
+ * CROSSHAIR to the nearest pin instead (draw_crosshair()), looking from the pointer's snap
+ * point: then the wire goes to the pin the crosshair shows, so it looks from that same point
+ * (issue 2162). The two places can name different pins when two pins are about equally far. */
+static void snapped_wire_from(double *px, double *py)
+{
+  *px = xctx->mousex;
+  *py = xctx->mousey;
+  if(!tclgetintvar("snap_cursor") && action_follows_crosshair()) action_pos(px, py);
+}
+
 static void snapped_wire(double c_snap)
 {
-  double x, y;
+  double x, y, fx, fy;
+  snapped_wire_from(&fx, &fy);
   if(!(xctx->ui_state & STARTWIRE)){
-    find_closest_net_or_symbol_pin(xctx->mousex, xctx->mousey, &x, &y);
+    find_closest_net_or_symbol_pin(fx, fy, &x, &y);
     xctx->mx_double_save = my_round(x / c_snap) * c_snap;
     xctx->my_double_save = my_round(y / c_snap) * c_snap;
     /* xctx->manhattan_lines = 1; */
@@ -5260,7 +5341,7 @@ static void snapped_wire(double c_snap)
     new_wire(RUBBER, xctx->mousex_snap,xctx->mousey_snap);
   }
   else {
-    find_closest_net_or_symbol_pin(xctx->mousex, xctx->mousey, &x, &y);
+    find_closest_net_or_symbol_pin(fx, fy, &x, &y);
     new_wire(RUBBER, x, y);
     new_wire(PLACE|END, x, y);
     xctx->constr_mv=0;
@@ -5299,9 +5380,11 @@ static int check_menu_start_commands(int state, double c_snap, int mx, int my)
      * would pump a nested event loop and land every later event at semaphore >= 2, so the
      * Tcl continuation defers it to `after idle`. */
     int n;
+    double ax, ay;  /* the instance under the one position: action_pos() (issue 2162) */
     xctx->ui_state &= ~MENUSTART;
     xctx->ui_state2 &= ~MENUSTARTDESCEND;
-    n = find_closest_instance(xctx->mousex, xctx->mousey, 1);
+    action_pos(&ax, &ay);
+    n = find_closest_instance(ax, ay, 1);
     if(n >= 0) {
       statusmsg_hold_clear();   /* same as the ESC path: the blank must land (issue 0248) */
       statusmsg(" ", 1);
@@ -5343,7 +5426,9 @@ static int check_menu_start_commands(int state, double c_snap, int mx, int my)
     int stretch_move = (xctx->ui_state2 & MENUSTARTSTRETCH) ? 1 : 0;
     rebuild_selected_array();
     if(xctx->lastsel == 0) {
-      select_object(xctx->mousex, xctx->mousey, SELECTED, 0, NULL);
+      double ax, ay;  /* the pick-up takes the object under the one position (issue 2162) */
+      action_pos(&ax, &ay);
+      select_object(ax, ay, SELECTED, 0, NULL);
       rebuild_selected_array();
     }
     if(xctx->lastsel == 0) { /* clicked empty space: cancel the armed move cleanly */
@@ -5365,7 +5450,9 @@ static int check_menu_start_commands(int state, double c_snap, int mx, int my)
      * under this click and starts the copy in one gesture (see comment above). */
     rebuild_selected_array();
     if(xctx->lastsel == 0) {
-      select_object(xctx->mousex, xctx->mousey, SELECTED, 0, NULL);
+      double ax, ay;  /* the pick-up takes the object under the one position (issue 2162) */
+      action_pos(&ax, &ay);
+      select_object(ax, ay, SELECTED, 0, NULL);
       rebuild_selected_array();
     }
     xctx->mx_double_save=xctx->mousex_snap;
@@ -5383,7 +5470,9 @@ static int check_menu_start_commands(int state, double c_snap, int mx, int my)
     int t = xctx->menu_pending_transform;
     rebuild_selected_array();
     if(xctx->lastsel == 0) {
-      select_object(xctx->mousex, xctx->mousey, SELECTED, 0, NULL);
+      double ax, ay;  /* the pick-up takes the object under the one position (issue 2162) */
+      action_pos(&ax, &ay);
+      select_object(ax, ay, SELECTED, 0, NULL);
       rebuild_selected_array();
     }
     if(xctx->lastsel == 0) { /* clicked empty space: cancel the armed rotate cleanly */
@@ -5605,15 +5694,17 @@ static int edit_line_point(int state)
   if(line_n >= 0) {
     double ds = xctx->cadhalfdotsize * 2 * xctx->zoom;
     xLine *p = &xctx->line[line_c][line_n];
+    double ax, ay;  /* the handle under the one position of the press (issue 2162) */
 
+    action_pos(&ax, &ay);
     xctx->need_reb_sel_arr=1;
     /* C4: a cadhalfdotsize tolerance zone around each endpoint (was an exact snap-match),
      * matching rect corners / arc endpoints for a forgiving, consistent grab. */
-    if(POINTINSIDE(xctx->mousex, xctx->mousey, p->x1 - ds, p->y1 - ds, p->x1 + ds, p->y1 + ds)) {
+    if(POINTINSIDE(ax, ay, p->x1 - ds, p->y1 - ds, p->x1 + ds, p->y1 + ds)) {
       xctx->shape_point_selected = 1;
       p->sel = SELECTED1;
     }
-    else if(POINTINSIDE(xctx->mousex, xctx->mousey, p->x2 - ds, p->y2 - ds, p->x2 + ds, p->y2 + ds)) {
+    else if(POINTINSIDE(ax, ay, p->x2 - ds, p->y2 - ds, p->x2 + ds, p->y2 + ds)) {
       xctx->shape_point_selected = 1;
       p->sel = SELECTED2;
     }
@@ -5639,17 +5730,21 @@ static int edit_wire_point(int state)
   if(wire_n >= 0) {
     double ds = xctx->cadhalfdotsize * 2 * xctx->zoom;
     xWire *p = &xctx->wire[wire_n];
+    double ax, ay;  /* the end under the one position of the press: with the crosshair ON a
+                     * free end the end is grabbed wherever the arrow is in the grid cell
+                     * (issue 2162; before, the arrow decided between the end and a new wire) */
 
+    action_pos(&ax, &ay);
     xctx->need_reb_sel_arr=1;
     /* C4: tolerance zone around each endpoint (was exact snap-match). Free/connected wire
      * endpoints are still consumed earlier by grab_free_wire_vertex / add_wire_from_wire;
      * this forgiving zone applies when the wire reaches edit_wire_point (already selected,
      * or a near-endpoint click that missed those paths). */
-    if(POINTINSIDE(xctx->mousex, xctx->mousey, p->x1 - ds, p->y1 - ds, p->x1 + ds, p->y1 + ds)) {
+    if(POINTINSIDE(ax, ay, p->x1 - ds, p->y1 - ds, p->x1 + ds, p->y1 + ds)) {
       xctx->shape_point_selected = 1;
       p->sel = SELECTED1;
     }
-    else if(POINTINSIDE(xctx->mousex, xctx->mousey, p->x2 - ds, p->y2 - ds, p->x2 + ds, p->y2 + ds)) {
+    else if(POINTINSIDE(ax, ay, p->x2 - ds, p->y2 - ds, p->x2 + ds, p->y2 + ds)) {
       xctx->shape_point_selected = 1;
       p->sel = SELECTED2;
     }
@@ -5726,21 +5821,23 @@ static int edit_rect_point(int state, int fluid)
   if(rect_n >= 0) {
     double ds = xctx->cadhalfdotsize * 2 * xctx->zoom;
     xRect *p = &xctx->rect[rect_c][rect_n];
+    double ax, ay;  /* the corner or edge under the one position of the press (issue 2162) */
 
+    action_pos(&ax, &ay);
     xctx->need_reb_sel_arr=1;
-    if(POINTINSIDE(xctx->mousex, xctx->mousey, p->x1, p->y1, p->x1 + ds, p->y1 + ds)) {
+    if(POINTINSIDE(ax, ay, p->x1, p->y1, p->x1 + ds, p->y1 + ds)) {
       xctx->shape_point_selected = 1;
       p->sel = SELECTED1;
     }
-    else if(POINTINSIDE(xctx->mousex, xctx->mousey, p->x2 - ds, p->y1, p->x2, p->y1 + ds)) {
+    else if(POINTINSIDE(ax, ay, p->x2 - ds, p->y1, p->x2, p->y1 + ds)) {
       xctx->shape_point_selected = 1;
       p->sel = SELECTED2;
     }
-    else if(POINTINSIDE(xctx->mousex, xctx->mousey, p->x1, p->y2 - ds, p->x1 + ds, p->y2)) {
+    else if(POINTINSIDE(ax, ay, p->x1, p->y2 - ds, p->x1 + ds, p->y2)) {
       xctx->shape_point_selected = 1;
       p->sel = SELECTED3;
     }
-    else if(POINTINSIDE(xctx->mousex, xctx->mousey, p->x2 - ds, p->y2 - ds, p->x2, p->y2)) {
+    else if(POINTINSIDE(ax, ay, p->x2 - ds, p->y2 - ds, p->x2, p->y2)) {
       xctx->shape_point_selected = 1;
       p->sel = SELECTED4;
     }
@@ -5759,22 +5856,22 @@ static int edit_rect_point(int state, int fluid)
      * guard a thin (or zoomed-out) rect has its whole interior covered by the bands and
      * can never be moved, only deformed. */
     else if(fluid && (p->y2 - p->y1) > 2 * ds &&
-            POINTINSIDE(xctx->mousex, xctx->mousey, p->x1, p->y1 - ds, p->x2, p->y1 + ds)) {
+            POINTINSIDE(ax, ay, p->x1, p->y1 - ds, p->x2, p->y1 + ds)) {
       xctx->shape_point_selected = 1;
       p->sel = SELECTED1 | SELECTED2;              /* top edge (y1) */
     }
     else if(fluid && (p->y2 - p->y1) > 2 * ds &&
-            POINTINSIDE(xctx->mousex, xctx->mousey, p->x1, p->y2 - ds, p->x2, p->y2 + ds)) {
+            POINTINSIDE(ax, ay, p->x1, p->y2 - ds, p->x2, p->y2 + ds)) {
       xctx->shape_point_selected = 1;
       p->sel = SELECTED3 | SELECTED4;              /* bottom edge (y2) */
     }
     else if(fluid && (p->x2 - p->x1) > 2 * ds &&
-            POINTINSIDE(xctx->mousex, xctx->mousey, p->x1 - ds, p->y1, p->x1 + ds, p->y2)) {
+            POINTINSIDE(ax, ay, p->x1 - ds, p->y1, p->x1 + ds, p->y2)) {
       xctx->shape_point_selected = 1;
       p->sel = SELECTED1 | SELECTED3;              /* left edge (x1) */
     }
     else if(fluid && (p->x2 - p->x1) > 2 * ds &&
-            POINTINSIDE(xctx->mousex, xctx->mousey, p->x2 - ds, p->y1, p->x2 + ds, p->y2)) {
+            POINTINSIDE(ax, ay, p->x2 - ds, p->y1, p->x2 + ds, p->y2)) {
       xctx->shape_point_selected = 1;
       p->sel = SELECTED2 | SELECTED4;              /* right edge (x2) */
     }
@@ -5818,13 +5915,15 @@ static int edit_arc_point(int state, int fluid)
     double ya = p->y - p->r * sin(p->a * XSCH_PI / 180.);
     double xb = p->x + p->r * cos((p->a + p->b) * XSCH_PI / 180.);
     double yb = p->y - p->r * sin((p->a + p->b) * XSCH_PI / 180.);
+    double ax, ay;  /* the arc end under the one position of the press (issue 2162) */
 
+    action_pos(&ax, &ay);
     xctx->need_reb_sel_arr=1;
-    if(POINTINSIDE(xctx->mousex, xctx->mousey, xb - ds, yb - ds, xb + ds, yb + ds)) {
+    if(POINTINSIDE(ax, ay, xb - ds, yb - ds, xb + ds, yb + ds)) {
       xctx->shape_point_selected = 1;
       p->sel = SELECTED3;
     }
-    else if(POINTINSIDE(xctx->mousex, xctx->mousey, xa - ds, ya - ds, xa + ds, ya + ds)) {
+    else if(POINTINSIDE(ax, ay, xa - ds, ya - ds, xa + ds, ya + ds)) {
       xctx->shape_point_selected = 1;
       p->sel = SELECTED2;
     }
@@ -5851,11 +5950,13 @@ static int edit_polygon_point(int state)
     int c = poly_c;
     int n = poly_n;
     xPoly *p = &xctx->poly[c][n];
+    double ax, ay;  /* the point under the one position of the press (issue 2162) */
 
+    action_pos(&ax, &ay);
     xctx->need_reb_sel_arr=1;
     for(i = 0; i < p->points; i++) {
       if(
-          POINTINSIDE(xctx->mousex, xctx->mousey, p->x[i] - ds, p->y[i] - ds,
+          POINTINSIDE(ax, ay, p->x[i] - ds, p->y[i] - ds,
                         p->x[i] + ds, p->y[i] + ds)
         ) {
           dbg(1, "selecting point %d\n", i);
@@ -6570,21 +6671,26 @@ static int act_add_pin_stubs(const ActionEvent *e)
  * un-bind it from any rc / --script with
  *   xschem bind button 1 ctrl+alt+shift canvas select.same_net_by_label
  *   xschem unbind button 1 ctrl+alt+shift canvas
- * xctx->mousex/mousey are the unsnapped schematic coords callback() computed for
- * this event -- the same ones the other press branches pick objects with.
+ * The net is looked for at action_pos(), the place every other press branch picks
+ * objects at and the hover outline shows: the crosshair when one stands for the pointer,
+ * else the unsnapped schematic coords callback() computed for this event (issue 2162).
  * The core self-logs (command + outcome, log file and CIW), and the csv rows are
  * nolog, so nothing here logs a second line. */
 static int act_select_same_net(const ActionEvent *e)
 {
+  double ax, ay;  /* the net the hover outline is on: action_pos() (issue 2162) */
   (void)e;
-  select_same_net_by_name(xctx->mousex, xctx->mousey, 1, 0);
+  action_pos(&ax, &ay);
+  select_same_net_by_name(ax, ay, 1, 0);
   return 1;
 }
 /* additive twin: keeps the current selection and adds the clicked net to it */
 static int act_select_same_net_add(const ActionEvent *e)
 {
+  double ax, ay;
   (void)e;
-  select_same_net_by_name(xctx->mousex, xctx->mousey, 1, 1);
+  action_pos(&ax, &ay);
+  select_same_net_by_name(ax, ay, 1, 1);
   return 1;
 }
 
@@ -8060,8 +8166,11 @@ static void handle_motion_notify(int event, KeySym key, int state, int rstate, i
         if(abs(mx-xctx->mx_save) > 8 ||
            abs(my-xctx->my_save) > 8 ) { /* set reasonable threshold before unsel */
           if(!xctx->already_selected) {
-            select_object(X_TO_XSCHEM(xctx->mx_save),
-                          Y_TO_XSCHEM(xctx->my_save), 0, 0, NULL); /* remove near obj if dragging */
+            /* remove near obj if dragging: the object the press took, so at the press
+             * point's action position (issue 2162), not at its raw pixel */
+            double ax, ay;
+            action_pos_of(X_TO_XSCHEM(xctx->mx_save), Y_TO_XSCHEM(xctx->my_save), &ax, &ay);
+            select_object(ax, ay, 0, 0, NULL);
           }
           rebuild_selected_array();
         }
@@ -9984,7 +10093,6 @@ static void handle_button_press(int event, int state, int rstate, KeySym key, in
                                 double c_snap, int draw_xhair, int crosshair_size, int enable_stretch,
                                 int cadence_compat, int tabbed_interface, const char *win_path, int aux)
 {
-   int use_cursor_for_sel = tclgetintvar("use_cursor_for_selection");
    int excl = xctx->ui_state & (STARTWIRE | STARTRECT | STARTLINE | STARTPOLYGON | STARTARC);
 
    state &= ~(Button1Mask | Button2Mask | Button3Mask | Button4Mask | Button5Mask ); /* ignore ButtonStates */
@@ -10015,7 +10123,9 @@ static void handle_button_press(int event, int state, int rstate, KeySym key, in
    if(!excl && button == Button3 && state == ControlMask && xctx->semaphore <2)
    {
      Selected sel;
-     sel = select_object(xctx->mousex, xctx->mousey, SELECTED, 0, NULL);
+     double ax, ay;  /* the object the hover outline is on: action_pos() (issue 2162) */
+     action_pos(&ax, &ay);
+     sel = select_object(ax, ay, SELECTED, 0, NULL);
      if(sel.type) select_connected_nets(1);
    }
 
@@ -10043,7 +10153,9 @@ static void handle_button_press(int event, int state, int rstate, KeySym key, in
    else if(!excl && button == Button3 && state == ShiftMask && xctx->semaphore <2)
    {
      Selected sel;
-     sel = select_object(xctx->mousex, xctx->mousey, SELECTED, 0, NULL);
+     double ax, ay;  /* as the Ctrl chord above (issue 2162) */
+     action_pos(&ax, &ay);
+     sel = select_object(ax, ay, SELECTED, 0, NULL);
      if(sel.type) select_connected_nets(0);
    }
    /* moved to Button3 release */
@@ -10187,6 +10299,7 @@ static void handle_button_press(int event, int state, int rstate, KeySym key, in
      if(!excl && !(xctx->ui_state & STARTSELECT) &&
         !(xctx->ui_state & (PLACE_SYMBOL | PLACE_TEXT | START_SYMPIN)) && !xctx->sympin_preview) {
        Selected sel;
+       double ax, ay;          /* where this press happens: action_pos() (issue 2162) */
        int already_selected = 0;
        int did_snapshot = 0;   /* cadence deferred-selection: pre-press selection was captured */
        int prev_last_sel = xctx->lastsel;
@@ -10220,13 +10333,12 @@ static void handle_button_press(int event, int state, int rstate, KeySym key, in
         * For intuitive interface unselection see below... */
        if(!intuitive && no_shift_no_ctrl) unselect_all(1);
 
-       /* find closest object. Use snap coordinates if full crosshair is enabled
-        * since the mouse pointer is obscured and crosshair is snapped to grid points */
-       if(draw_xhair && (use_cursor_for_sel || crosshair_size == 0)) {
-         sel = find_closest_obj(xctx->mousex_snap, xctx->mousey_snap, 0);
-       } else {
-         sel = find_closest_obj(xctx->mousex, xctx->mousey, 0);
-       }
+       /* find closest object, at the one position of an action: the crosshair's when it
+        * stands for the pointer (it is snapped to grid points, and the full-size one hides
+        * the pointer), else the raw pointer. action_pos() holds the condition this site had
+        * inline; the hover outline asks it too, so the outline is on what this press takes. */
+       action_pos(&ax, &ay);
+       sel = find_closest_obj(ax, ay, 0);
        dbg(1, "sel.type=%d\n", sel.type);
        /* determine if closest object was already selected when button1 was pressed */
        switch(sel.type) {
@@ -10255,10 +10367,13 @@ static void handle_button_press(int event, int state, int rstate, KeySym key, in
        if(tclgetboolvar("en_pin_select") && !already_selected && intuitive &&
           !(state & (ShiftMask | ControlMask))) {
          Selected psel;
-         /* Detect the pin from the RAW cursor position (not the snapped one): a pin
-          * may not sit on the snap grid, and find_closest_pin already applies a
-          * zoom-scaled radius, so the raw cursor is both more accurate and forgiving. */
-         if(find_closest_pin(xctx->mousex, xctx->mousey, &psel)) {
+         /* Detect the pin at the press's own place (action_pos(), issue 2162): the RAW
+          * pointer (a pin may not sit on the snap grid, and find_closest_pin already applies
+          * a zoom-scaled radius), unless a crosshair stands for the pointer: then the pin
+          * under the crosshair, the place the object pick above looked at. With the raw
+          * pointer here and the crosshair there, a press with the crosshair on nothing drew
+          * a wire from a pin beside it. */
+         if(find_closest_pin(ax, ay, &psel)) {
            if(xctx->readonly) {
              /* inert select, no wire (and no readonly_block dialog) */
              unselect_all(1);
@@ -10294,7 +10409,7 @@ static void handle_button_press(int event, int state, int rstate, KeySym key, in
        if(tclgetboolvar("en_pin_select") && intuitive &&
           (state & ShiftMask) && !(state & ControlMask)) {
          Selected psel;
-         if(find_closest_pin(xctx->mousex, xctx->mousey, &psel)) {
+         if(find_closest_pin(ax, ay, &psel)) { /* at action_pos(), as the plain press above */
            xctx->pin_pending     = 1;
            xctx->pin_pending_add = 1;     /* additive: select on click, no wire, no copy */
            xctx->pin_pending_n   = (int)psel.n;
@@ -10343,7 +10458,7 @@ static void handle_button_press(int event, int state, int rstate, KeySym key, in
         * (doc/claude/specs/select_at.md). One-shot: reset right after. */
        if(!already_selected) {
          select_at_add = (state & ShiftMask) ? 1 : 0;
-         select_object(xctx->mousex, xctx->mousey, SELECTED, 0, &sel);
+         select_object(ax, ay, SELECTED, 0, &sel);
          select_at_add = 0;
        }
        rebuild_selected_array();
@@ -10432,6 +10547,22 @@ static void handle_button_press(int event, int state, int rstate, KeySym key, in
    } /* button==Button1 */
 
    return;
+}
+
+/* After Ctrl and a click ran a launcher: launcher() takes the launcher off the selection at the
+ * place it reads on entry, the crosshair's at the RELEASE. A pointer that moved a pixel or two
+ * with the button down (under the drag threshold) can leave the crosshair one snap step from
+ * where the PRESS took the launcher, and the launcher stayed selected (issue 2162). With a
+ * crosshair that stands for the pointer the press's place is asked once more; without one, and
+ * on another window than the click's (a launcher can open one), nothing is done. */
+static void launcher_off_at_press(Xschem_ctx *own)
+{
+  double ax, ay;
+  if(xctx != own || !action_follows_crosshair()) return;
+  rebuild_selected_array();
+  if(xctx->lastsel != 1) return;
+  action_pos_of(X_TO_XSCHEM(xctx->mx_save), Y_TO_XSCHEM(xctx->my_save), &ax, &ay);
+  select_object(ax, ay, 0, 0, NULL);
 }
 
 static void handle_button_release(int event, KeySym key, int state, int button, int mx, int my,
@@ -10566,7 +10697,15 @@ static void handle_button_release(int event, KeySym key, int state, int button, 
       * When nothing was kissed the selection is intact, so leave it untouched
       * (preserves the normal click / multi-select-then-isolate behavior). */
      if(xctx->lastsel == 0) {
-       select_object(xctx->mousex, xctx->mousey, SELECTED, 0, NULL);
+       double ax, ay;
+       /* where the PRESS picked it (issue 2162): the press point's action position, as
+        * handle_motion_notify() asks it. A pointer that moved a pixel or two with the button
+        * down (under the drag threshold) can be nearest another snap point by now. With no
+        * crosshair standing for the pointer: the pointer where it is, as before. */
+       if(action_follows_crosshair())
+         action_pos_of(X_TO_XSCHEM(xctx->mx_save), Y_TO_XSCHEM(xctx->my_save), &ax, &ay);
+       else action_pos(&ax, &ay);
+       select_object(ax, ay, SELECTED, 0, NULL);
        rebuild_selected_array();
      }
    }
@@ -10578,6 +10717,7 @@ static void handle_button_release(int event, KeySym key, int state, int button, 
      int savesem = own->semaphore;
      xctx->semaphore = 0;
      launcher(); /* works only if lastsel == 1 */
+     launcher_off_at_press(own);
      window_mark_put(own, savesem);
    }
 
@@ -10589,10 +10729,20 @@ static void handle_button_release(int event, KeySym key, int state, int button, 
      move_objects(ABORT, 0, 0.0, 0.0);
      unselect_all(1);
      xctx->drag_elements = 0; /* after ctrl-Button1Press on a launcher need to clear this */
-     select_object(xctx->mousex, xctx->mousey, SELECTED, 0, NULL);
+     {
+       double ax, ay;
+       /* the launcher the PRESS picked (issue 2162): at the press point's action position,
+        * not where a pixel or two of motion under the drag threshold left the crosshair.
+        * With no crosshair standing for the pointer: the pointer where it is, as before. */
+       if(action_follows_crosshair())
+         action_pos_of(X_TO_XSCHEM(xctx->mx_save), Y_TO_XSCHEM(xctx->my_save), &ax, &ay);
+       else action_pos(&ax, &ay);
+       select_object(ax, ay, SELECTED, 0, NULL);
+     }
      rebuild_selected_array();
      xctx->semaphore = 0;
      launcher(); /* works only if lastsel == 1 */
+     launcher_off_at_press(own);
      window_mark_put(own, savesem);
    }
 
@@ -10756,15 +10906,22 @@ static void handle_double_click(int event, int state, KeySym key, int button,
             * (dblclick_connected_select.md). */
            xctx->dblgrow_level = xctx->dblgrow_level_save;
            xctx->dblgrow_last_press_was_grow = 1;
-           select_grow_connected_step(xctx->mousex, xctx->mousey, 1);
+           {
+             double ax, ay;  /* the seed is what the press took: action_pos() (issue 2162) */
+             action_pos(&ax, &ay);
+             select_grow_connected_step(ax, ay, 1);
+           }
            xctx->place_click_committed = 1; /* release2: suppress cadence deselect-others */
            return;
          }
        }
        if(!xctx->lastsel && xctx->ui_state ==  0) {
          /* Following 5 lines do again a selection overriding lock,
-          * so locked instance attrs can be edited */
-         sel = select_object(xctx->mousex, xctx->mousey, SELECTED, 1, NULL);
+          * so locked instance attrs can be edited. At action_pos(): the object the
+          * hover outline is on (issue 2162). */
+         double ax, ay;
+         action_pos(&ax, &ay);
+         sel = select_object(ax, ay, SELECTED, 1, NULL);
          if(sel.type) {
            xctx->ui_state = SELECTION;
            rebuild_selected_array();
@@ -11172,6 +11329,7 @@ int callback(const char *win_path, int event, int mx, int my, KeySym key, int bu
   char restore_win[PATH_MAX];
   Xschem_ctx *marked; /* issue 2078 */
   double c_snap;
+  double found_zoom, found_xo, found_yo; /* issue 2162: the view this event found */
   int tabbed_interface = tclgetboolvar("tabbed_interface");
   int enable_stretch = tclgetboolvar("enable_stretch");
   /* ⚠ THESE TWO ARE NOT WHERE THE issue-0177 no_snap TEST GOES, and the first cut
@@ -11341,6 +11499,7 @@ int callback(const char *win_path, int event, int mx, int my, KeySym key, int bu
     xctx->mousex_snap=my_round(xctx->mousex / c_snap) * c_snap;
     xctx->mousey_snap=my_round(xctx->mousey / c_snap) * c_snap;
   }
+  found_zoom = xctx->zoom; found_xo = xctx->xorigin; found_yo = xctx->yorigin;
 
   /* The readout that reaches furthest (issue 0248): it runs for EVERY event -- motion, key press,
    * enter/leave -- so a gate message died on the next keystroke even if the pointer never moved
@@ -11437,6 +11596,37 @@ int callback(const char *win_path, int event, int mx, int my, KeySym key, int bu
     dbg(1, "callback(): Event:%d\n",event);
     break;
   } /* switch(event) */
+
+  /* THE CROSSHAIR IS WHERE THE POINTER IS, ALSO AFTER A KEY OR A WHEEL STEP THAT CHANGED THE VIEW
+   * OR THE SNAP (issue 2162). The mouse fields above were worked out from the pointer's pixel in
+   * the view, and with the snap, this event FOUND. A zoom or a pan done by the event leaves that
+   * pixel on another place of the sheet (a snap change leaves it nearest to another grid point),
+   * and draw() strokes the crosshair at the old place: the crosshair stood away from the pointer
+   * until the next motion, and a press with no motion in between acted at the pointer (the press
+   * works the fields out anew) while the crosshair showed another place. So when the event
+   * changed the view or the snap, the fields are worked out again from the same pixel, and the
+   * crosshair, the hover outline and the fly-lines follow.
+   * Narrow on purpose: only while the crosshair stands for the pointer (action_follows_crosshair():
+   * with no crosshair, or with one that an action does not follow, nothing changes), only for
+   * the events that carry the pointer's pixel (a key, a button), only with nothing in hand (a
+   * wire, a move or a band under way reads these fields at its next motion, as before; the
+   * states draw_hover() draws in are the states this runs in), only for the outermost event and
+   * on the window the event began on. */
+  if(xctx == marked && !redraw_only && xctx->semaphore == 1 && !xctx->no_snap &&
+     (event == KeyPress || event == ButtonPress || event == ButtonRelease) &&
+     (xctx->ui_state & ~(SELECTION | NET_HILIGHT | NET_UNHILIGHT)) == 0 &&
+     (xctx->zoom != found_zoom || xctx->xorigin != found_xo || xctx->yorigin != found_yo ||
+      tclgetcadsnap() != c_snap) &&
+     action_follows_crosshair()) {
+    c_snap = tclgetcadsnap();
+    xctx->mousex = X_TO_XSCHEM(mx);
+    xctx->mousey = Y_TO_XSCHEM(my);
+    xctx->mousex_snap = my_round(xctx->mousex / c_snap) * c_snap;
+    xctx->mousey_snap = my_round(xctx->mousey / c_snap) * c_snap;
+    draw_hover(0);
+    draw_flylines(0);
+    draw_crosshair(3, 0); /* erase where draw() stroked it, stroke it at the pointer */
+  }
 
   window_mark_lower(marked); /* issue 2078: on the window that was marked, not the one in front */
   if(redraw_only) {

@@ -1900,27 +1900,31 @@ check {W5 the section leaves nothing behind: .rdw and the control toplevel are b
 }
 
 # ============================================================================
-# SECTION P — ISSUE 1303: THE UNSNAPPED MOUSE PAIR EXISTS
+# SECTION P — ISSUE 1303: THE UNSNAPPED MOUSE PAIR EXISTS; ISSUE 2162: SO
+# DOES THE POSITION A CLICK ACTS AT
 # ============================================================================
 # Until 2026-09-04 `scheduler.c` exposed ONLY `mousex_snap`/`mousey_snap`, while
-# every C click path reads the UNSNAPPED `xctx->mousex`/`mousey`. So a Tcl
-# canvas pick had no way to resolve the point the user's own click resolved: it
-# had to snap, and snapping moves the point up to half a grid step in each axis
-# -- exactly the distance that crosses an instance boundary, because instance
-# bbox edges are not on grid.
+# a click in C asked what is under the pointer at the UNSNAPPED
+# `xctx->mousex`/`mousey`. So a Tcl canvas pick had no way to resolve the point
+# the user's own click resolved: it had to snap, and snapping moves the point
+# up to half a grid step in each axis -- exactly the distance that crosses an
+# instance boundary, because instance bbox edges are not on grid.
 #
-# MEASURED on the shipped cmos_inv.sch, one pixel apart:
+# MEASURED then on the shipped cmos_inv.sch, one pixel apart:
 #     exact   175.175 -199.612  ->  M1
 #     snapped 180     -200      ->  R1
-# Swept over every instance bbox on that sheet: 23725 points, 1513 (6.4%) miss
-# the device entirely, 129 (0.5%) resolve to a DIFFERENT device -- silently.
-# That is invariant I3's failure one object out: a results window headed `R1`
-# for a click on `M1`, with nothing on screen saying which happened.
+# a results window headed `R1` for a click on `M1`, with nothing on screen
+# saying which happened.
+#
+# SINCE ISSUE 2162 a click in C asks `action_pos()` (callback.c): the
+# crosshair's point when the crosshair stands for the pointer, the unsnapped
+# pair otherwise. A pick written in Tcl asks the same through ONE getter,
+# `xschem get action_pos` (P3), and K13 holds the results window's pick to it.
 #
 # ⚠ THE SNAPPED PAIR IS NOT REPLACED AND MUST NOT BE. It is correct for
 # everything that PLACES or MOVES geometry -- that is what snapping is for.
-# "What is under the pointer" is a different question. P2 holds both.
-# RED before the accessor landed: P1, P2.
+# "What does a click here take" is a different question. P2 holds both.
+# RED before the accessors landed: P1, P2 (issue 1303), P3 (issue 2162).
 
 check {P1 the UNSNAPPED mouse pair is askable from Tcl at all, which it was not before issue 1303} \
   [list [catch {xschem get mousex} p_x] [catch {xschem get mousey} p_y] \
@@ -1933,6 +1937,12 @@ check {P2 and the SNAPPED pair still answers too, because placing geometry still
         [expr {[string is double -strict $p_sx] ? 1 : 0}] \
         [expr {[string is double -strict $p_sy] ? 1 : 0}]] \
   {0 0 1 1}
+
+check {P3 (issue 2162) the position a click acts at is askable from Tcl as ONE answer: a list of two numbers} \
+  [list [catch {xschem get action_pos} p_ap] [llength $p_ap] \
+        [expr {[string is double -strict [lindex $p_ap 0]] ? 1 : 0}] \
+        [expr {[string is double -strict [lindex $p_ap 1]] ? 1 : 0}]] \
+  {0 2 1 1}
 
 # ============================================================================
 # SECTION N — 1298 AND 1297: THE DOOR OWNS THE ANALYSIS, AND THE ARTICLE AGREES
@@ -2365,25 +2375,90 @@ check {K12 A REFUSED KEY CHANGES NOTHING: with two instances selected, and again
         [rw_bad $K12_NIR] $K12_NI] \
   [list annotation 0 {1 annotation 0} 1 0 {1 annotation 0}]
 
-# --- K13  STRUCTURAL, ISSUE 1303: WHICH MOUSE PAIR THE PICK READS ------------
-## `xschem get mousex` / `mousey` are the UNSNAPPED pair every C click path
-## reads (scheduler.c:5047 and :5051, landed 2026-09-04); `mousex_snap` /
-## `mousey_snap` (:5055, :5059) are the SNAPPED pair, which is correct for
-## placing and moving geometry and wrong for "what is under the pointer".
-## Measured on the shipped cmos_inv.sch, one pixel apart: the exact point
-## answers M1 and the snapped point answers R1.
+# --- K13  STRUCTURAL, ISSUES 1303 AND 2162: WHICH POSITION THE PICK READS -----
+## `xschem get action_pos` is the position a click of the editor acts at
+## (issue 2162): the crosshair's point when the crosshair stands for the
+## pointer, the UNSNAPPED pointer in every other session. The grid pair by
+## itself is correct for placing and moving geometry and wrong for "which
+## device does this click take" (issue 1303: on the shipped cmos_inv.sch, one
+## pixel apart, the exact point answers M1 and the grid point answers R1); the
+## unsnapped pair by itself takes another device than the one the hover
+## outline is on in a session whose crosshair stands for the pointer.
 ##
 ## ⚠ THE RAW BODY, NOT rw_body. rw_body strips whole-line comments, and the
 ## point of the second half of this row is that the proc's own PROSE must not
-## still say it reads the snapped pair -- a file that argues against its own
-## code is how this batch has repeatedly re-derived the same fact. So the
-## comment says "the snapped pair" in words and the tokens appear nowhere.
+## still say it reads one of the two pairs -- a file that argues against its
+## own code is how this batch has repeatedly re-derived the same fact. So the
+## comment says "the grid pair" in words and the tokens appear nowhere.
 set K13_RAW [rw_w info body ::rdw::pick_click]
-check {K13 STRUCTURAL (issue 1303) rdw::pick_click defaults its coordinates from the UNSNAPPED mouse pair, and the snapped spellings appear nowhere in the proc - not in its code and not in its comment, which must describe the pair it does not use in words} \
+check {K13 STRUCTURAL (issues 1303, 2162) rdw::pick_click defaults its coordinates from the ONE position a click of the editor acts at, and neither the grid pair's spellings nor the unsnapped pair's appear anywhere in the proc - not in its code and not in its comment} \
   [list [rw_bad $K13_RAW] \
-        [rw_has $K13_RAW {xschem get mousex]}] [rw_has $K13_RAW {xschem get mousey]}] \
+        [rw_has $K13_RAW {xschem get action_pos]}] \
+        [rw_count $K13_RAW {xschem get mousex]}] [rw_count $K13_RAW {xschem get mousey]}] \
         [rw_count $K13_RAW {mousex_snap}] [rw_count $K13_RAW {mousey_snap}]] \
-  {0 1 1 0 0}
+  {0 1 0 0 0 0}
+
+# --- K13b  BEHAVIOUR, ON ISSUE 1303'S OWN SHEET: WHICH DEVICE THE DEFAULT TAKES
+## The DEFAULT path of rdw::pick_click (no coordinates passed: where issue
+## 1303's defect lived), with the pointer handed to the engine at a pixel whose
+## own point is on one device and whose grid point is on another, found at run
+## time on the shipped cmos_inv.sch:
+##   no crosshair                                  -> the device under the arrow
+##   a crosshair that stands for the pointer       -> the device at the crosshair's point
+##                                                    (the outline itself is not read here)
+##   a small crosshair an action does not follow   -> the device under the arrow
+## `rdw::show` is stood in for the length of the row: the row is about WHICH
+## device the pick hands on, not about what the window prints for it.
+set K13B_KEEP {}
+foreach _v {draw_crosshair use_cursor_for_selection crosshair_size} {
+  lappend K13B_KEEP [expr {[info exists ::$_v] ? [set ::$_v] : 0}]
+}
+set K13B_CTL {} ; set K13B_FOUND 0 ; set K13B_UNS {} ; set K13B_SNAP {} ; set K13B_GOT {} ; set K13B_AP {}
+set K13B_ERR {}
+if {[catch {
+  catch {xschem set modified 0}
+  xschem load [file join $repo xschem_library examples cmos_inv.sch]
+  catch {xschem update_all_sym_bboxes}
+  set K13B_CTL [list [rw_ans ::rdw::_pick_at 175.175 -199.612] [rw_ans ::rdw::_pick_at 180 -200]]
+  set ::draw_crosshair 0 ; set ::use_cursor_for_selection 0
+  set _z [xschem get zoom] ; set _xo [xschem get xorigin] ; set _yo [xschem get yorigin]
+  set _cx [expr {int((175.175 + $_xo) / $_z)}] ; set _cy [expr {int((-199.612 + $_yo) / $_z)}]
+  set _px 0 ; set _py 0
+  for {set _d 0} {$_d <= 40 && !$K13B_FOUND} {incr _d} {
+    foreach _dx [list $_d [expr {-$_d}]] {
+      for {set _dy -40} {$_dy <= 40 && !$K13B_FOUND} {incr _dy} {
+        set _px [expr {$_cx + $_dx}] ; set _py [expr {$_cy + $_dy}]
+        xschem callback .drw 6 $_px $_py 0 0 0 0
+        set _a [rw_ans ::rdw::_pick_at [xschem get mousex] [xschem get mousey]]
+        set _b [rw_ans ::rdw::_pick_at [xschem get mousex_snap] [xschem get mousey_snap]]
+        if {$_a ne $_b && [string trim $_a] ne {} && [string trim $_b] ne {}} {
+          set K13B_FOUND 1 ; set K13B_UNS $_a ; set K13B_SNAP $_b
+        }
+      }
+      if {$K13B_FOUND} break
+    }
+  }
+  rename ::rdw::show ::rdw::k13b_show_real
+  proc ::rdw::show {inst args} { return $inst }
+  foreach {_on _ucs _size} {0 0 0   1 1 0   1 0 2} {
+    set ::draw_crosshair $_on ; set ::use_cursor_for_selection $_ucs ; set ::crosshair_size $_size
+    xschem callback .drw 6 $_px $_py 0 0 0 0
+    lappend K13B_GOT [rw_ans ::rdw::pick_click]
+    lappend K13B_AP [expr {[xschem get action_pos] eq [list [xschem get mousex] [xschem get mousey]] ? {pointer}
+                         : [xschem get action_pos] eq [list [xschem get mousex_snap] [xschem get mousey_snap]] ? {crosshair} : {other}}]
+  }
+} K13B_ERR]} { set K13B_GOT "RAISED:$K13B_ERR" }
+if {[llength [info commands ::rdw::k13b_show_real]]} {
+  catch {rename ::rdw::show {}} ; rename ::rdw::k13b_show_real ::rdw::show
+}
+foreach _v {draw_crosshair use_cursor_for_selection crosshair_size} _k $K13B_KEEP { set ::$_v $_k }
+catch {xschem unselect_all} ; catch {xschem set modified 0}
+catch {xschem load $K_SCH} ; catch {xschem update_all_sym_bboxes}
+k_reset
+check {K13b BEHAVIOUR (issues 1303, 2162) on the shipped cmos_inv.sch, at a pixel found at run time whose own point is on one device and whose grid point is on another: with no crosshair the default pick takes the device under the arrow; with a crosshair that stands for the pointer it takes the device at the crosshair's point (the row reads the pick's answer and the getter, not the hover outline); with a small crosshair that an action does not follow, the device under the arrow again} \
+  [list $K13B_CTL $K13B_FOUND [expr {$K13B_UNS ne $K13B_SNAP ? 1 : 0}] \
+        [expr {$K13B_GOT eq [list $K13B_UNS $K13B_SNAP $K13B_UNS] ? 1 : $K13B_GOT}] $K13B_AP] \
+  {{M1 R1} 1 1 1 {pointer crosshair pointer}}
 
 # --- K14  STRUCTURAL, ISSUE 1304: THE SEIZE AND THE HAND-BACK AGREE ----------
 ## The seize was copied from ase::ui::select_on_design, which then took the press,

@@ -489,6 +489,20 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   the replay still handed the simulator ONE deck, because the first live line starts the run
   and every later one is refused while it goes. Read also what the replay said (the refusals
   of a run under way among the lines the log gained) and the lines of the replayed part.
+- **A row for "the release after X" must be seen to reach its branch** (issue 2162, row G8 of
+  `tests/headless/test_action_pos_2162.tcl`): it was written for the re-select that follows a
+  click whose move is given up after a stub wire; issue 1976 had closed that branch for every
+  click a hand makes, and the row passed on the code before and after. The branch is reached
+  only when the undo list moved while the button was down, and the row that stages it types
+  `xschem push_undo` between the press and the release (rows U1, U2).
+- **A row about WHICH PLACE an action reads needs both directions** (the same suite): one
+  place where the first candidate is on an object and the second on nothing, and one the
+  other way round. With one direction alone a double click "with the crosshair on the wire"
+  was green on the code that read the arrow: the click before it had selected the wire and
+  the double, finding nothing under the arrow, left the selection as it was (row D1).
+- **A session log row is not red just because a pick moved** (row R1): the click's line is
+  written by `log_action_stash_select_at()`, which snaps the place itself, so with a
+  crosshair the line was right before the pick was.
 
 ## 2. Text scans, names and Tcl parse traps
 
@@ -1118,6 +1132,27 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   user's profile sourced too; a chord with one more modifier than a bound one is NOT free
   (Ctrl-Alt-d in a viewer was Ctrl-d's Clear All). The cure for such a chord: bind the
   closer sequence, which names the extra modifier, to `{continue}` (rows N2161-C).
+- **A key sent as `xschem callback .drw 2 0 0 <key> ...` puts the pointer on the canvas
+  corner** (issue 2162): every event's pixel becomes the pointer's place, so the key's own
+  action happens there and a click after it reads from there. Carry the pointer's pixel in
+  the key event, as X does (`keyat` in `tests/headless/test_action_pos_2162.tcl`).
+- **After a key press alone the mouse fields say where the crosshair is DRAWN; after the key
+  release they are right again while the drawing is not.** Only a picture of the screen tells
+  the two apart (proc `marks` of the item's probes: the pixels of the crosshair's own colour
+  in the box around a sheet point).
+- **The default `intuitive_interface 1` makes Shift and a press on an object the start of a
+  copy**: a row about the Shift band sets it to 0 or stands on an object selected before.
+- **A warped motion cannot hold a modifier** (issue 2162, the probe `xshift.tcl`): `event
+  generate .drw <Motion> -warp 1 -state 1` is followed by the server's own motion, which
+  carries the keys really held (none), so "the crosshair with Shift held" read as if Shift
+  did nothing, twice. Warp the pointer first with no state, then hand the Shift motion to
+  the editor itself (`xschem callback .drw 6 <x> <y> 0 0 0 1`); and the crosshair goes to
+  the nearest pin only when the pointer's snap point CHANGES while Shift is held.
+- **An action "with the pointer anywhere in the grid cell" is checked against the same action
+  with the pointer ON the crosshair's own pixel** (the probe `same.tcl` of issue 2162): the
+  two must leave the same selection, the same highlight, the same thing in hand. That needs
+  no rule per action for "the object it names", so it holds with pin selection, the
+  Cadence-style keys and a persistent wire command on, as the designer has them.
 
 ## 4. `xschem` command and data traps
 
@@ -1681,6 +1716,31 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   the first row had only the first shape and was green for less than its name. A token the
   engine wrote is read back by its name (`xschem getprop instance $i <token>`), not by a
   pattern over the whole text: the engine puts it on a line of its own.
+- **An instance's box includes its texts, and their extent follows the font and the arm**
+  (issue 2162): the box of a resistor read one width on `--nogui` and another with a display.
+  A row about "a place beside the instance" stands on the edges the symbol's own lines give.
+- **`xschem get mousex_snap` can read `-0`**: compare numbers, not strings.
+- **`xschem object_at x y` on a curve (a polygon with `bezier=true`) reads the POINTER for the
+  curve's control points, not x and y** (`find_closest_bezier()`, src/findnet.c; with a
+  crosshair that stands for the pointer it reads the place asked, issue 2162): while the
+  pointer rests on a control point every `object_at` answers the curve. Move the pointer away
+  before a row reads other places (the `motion 50 60` after row Q1).
+- **An arc's grabbed end turns by the DIRECTION of the drag, not to the pointer** (`move.c`,
+  the `SELECTED2` and `SELECTED3` arms of the arc): a row that expects the end to be where
+  the pointer went is wrong. Read which angles of the arc's own circle the arc covers before
+  and after, and that it is not where a whole move would put it (row E7, proc `arc_cover`).
+  And a press a hair below an arc's start (outside its angles) does not take the arc at all.
+- **Under a profile with the crosshair, a place "three units inside the box" is two places**
+  (issue 2162; row GQ4 of `test_dblclick_connected_grow`, red on the display arm alone): the
+  arrow was in a label's box, its snap point 2 units outside it and within the pick distance
+  of the wire the label sits on. The click took the wire (it always read the crosshair) and
+  the double click grew from the label (it read the arrow) until both read the crosshair. A
+  row that means "on this object" under such a profile asserts the object at the place AND
+  at its snap point, and stands on a snap point when it can (LF16 of that suite).
+- **The nearest-pin search (`find_closest_net_or_symbol_pin()`) offers only what is IN VIEW,
+  and the second end of a wire only when its first end is in view too** (issue 2162, rows W1
+  and W2 as first written): a row about a snapped wire or the Shift-moved crosshair stands on
+  two PINS, in a view set with `xschem zoom_box` that holds both.
 
 ## 5. Registration, gates and flakes
 
@@ -2328,6 +2388,21 @@ the full regression. When a row is added that calls `ase::sim_register`, put
   `xschem callback $cv 2 ...` with the run key started nothing, and the probe went on as if
   its run were held. `xschem new_schematic switch $cv` before the key, as the suites of
   issues 2122 to 2125 do before every press.
+- **`XSCHEM=<the binary before> tests/headless/run_suites.sh <suite>` from the changed copy runs
+  the new suite on the old C code** without writing in the old tree: red first for a C change
+  (issue 2162). It does not serve for a Tcl change: the binary reads its own `src`.
+- **A probe that takes `exit` away must end the process on every path** (issue 2162, my own
+  slip): a probe that renamed `exit` to run the head of a suite raised before its last line,
+  and xschem stood with `--pipe -q --script` until the launcher's `timeout`, twice (the
+  second run was already queued on the same shell line). Wrap the probe's body in `catch`
+  and call the real exit after it; queue a second run only behind a check of the first.
+- **The binary of the stage before yours, when the copy has no commit of it** (part 2 of an
+  item whose part 1 stands uncommitted): copy `src/xschem` BEFORE the first build into a
+  folder of links to every other file of `src/`, put a link `xschem_library` BESIDE that
+  folder (the binary takes its libraries from the folder above its own: without the link no
+  symbol is found, every device is a placeholder with another box, and rows fail for that
+  reason alone), and give `XSCHEM=` that copy. The rows of the second part are then seen red
+  on the first part's code, not only on the code before the round.
 
 ## 7. Scope
 

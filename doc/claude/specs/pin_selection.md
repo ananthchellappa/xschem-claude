@@ -127,7 +127,13 @@ clears a pin under the cursor.
 - While OFF, no pin is ever selectable and there is **no observable change** from
   current behavior (including click behavior over pins).
 - Pin hit-testing uses the **raw cursor** position (not the snapped one) with a
-  zoom-scaled radius, so a pin off the snap grid is still selectable.
+  zoom-scaled radius, so a pin off the snap grid is still selectable. **Since issue 2162,
+  when a crosshair is drawn and stands for the pointer** (`draw_crosshair` on, and
+  `use_cursor_for_selection` set or the full-size crosshair) **the press tests the
+  crosshair's place instead** (`action_pos()`, `src/callback.c`), as its object pick does:
+  the pin must lie within the pick radius of a snap point. A pin off the grid by more than
+  that radius is then reached by a finer snap or a wider view
+  (`doc/claude/issues/2162-*.md`, Limits).
 
 ### 4.2 Selecting a pin (mouse)
 - With the toggle ON, a left-click whose cursor is within the tight snap radius

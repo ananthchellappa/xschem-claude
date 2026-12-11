@@ -238,8 +238,9 @@ proc pg_buf {} {
 }
 # ⚠⚠ AN EVENT'S `-x`/`-y` ARE SCREEN PIXELS AND THE PICK'S COORDINATES ARE
 # SCHEMATIC UNITS, AND CONFLATING THEM MAKES EVERY CLICK MISS.  `calc::pick_click`
-# reads `xschem get mousex`/`mousey`, which C fills in by transforming the event's
-# pixel pair -- so a row that generates `<Motion> -x 50 -y 0` to click schematic
+# reads the position a click acts at (`xschem get action_pos`: in this session,
+# which draws no crosshair, the un-snapped pointer pair `xschem get mousex`/`mousey`),
+# which C fills in by transforming the event's pixel pair -- so a row that generates `<Motion> -x 50 -y 0` to click schematic
 # (50,0) lands wherever pixel (50,0) happens to be, and the first run of band PG3
 # reported `nothing under the click` for a net that was certainly there.  The
 # transform is xschem's own (`X_TO_SCREEN` in src/xschem.h):
@@ -1924,7 +1925,8 @@ group PG23 {
 # =============================================================================
 # PG24 — THE CLICK IS RESOLVED AT THE PIXEL THAT WAS PRESSED
 # =============================================================================
-# `calc::pick_click` reads the engine's un-snapped pointer pair, and the engine
+# `calc::pick_click` reads the engine's pointer position (`xschem get action_pos`:
+# with no crosshair, as here, the un-snapped pointer pair), and the engine
 # overwrites that pair on every event it is handed.  The editor binds
 # `<Configure>` on every design canvas, and that event carries the canvas's
 # position inside its window: each time the canvas is laid out again, that

@@ -11466,12 +11466,14 @@ proc calc::sel_refuse {id why} {
 # `v(sq)`, `index(ph(sq))` 37 -> `ph(sq)`, `index(frequency)` 0.  Read as `tran`:
 # 10 rows, `index(v(sq))` 9 -> `v(sq)`, `index(time)` 0, `index(v(time))` -1.
 #
-# ⚠ THE UN-SNAPPED PAIR DECIDES; THE SNAPPED PAIR ONLY CHOOSES WORDING.  Issue
-# 1303 measured 23725 points on the shipped cmos_inv.sch: 6.4% of grid-snapped
-# reads miss the object entirely and 0.5% resolve to a DIFFERENT one, silently.
-# So `xschem get mousex`/`mousey` -- the point the cursor is actually on -- is
-# what `object_at` and `sod_net_at` are asked, and there is NO fallback to the
-# grid pair, because that fallback IS the defect.  `xschem net_at` is a bit-exact
+# ⚠ THE EDITOR'S OWN CLICK POSITION DECIDES; THE SNAPPED PAIR ONLY CHOOSES
+# WORDING.  `object_at` and `sod_net_at` are asked at `xschem get action_pos`
+# (issue 2162): the crosshair's point when the crosshair stands for the
+# pointer, so the pick takes what the hover outline is on, and the un-snapped
+# pointer in every other session.  Issue 1303 measured what a grid-snapped read
+# does with no crosshair there to show it: it misses the object under the
+# arrow, or resolves to a DIFFERENT one, silently.  So there is NO fallback to
+# the grid pair, because that fallback IS the defect.  `xschem net_at` is a bit-exact
 # on-copper predicate (MEASURED on an `nmos4`'s `g` pin: 1 at offset 0, 0 at
 # 0.0001), so it is asked at the SNAPPED pair, where it can actually answer -- and
 # all it can do is turn `body` into `terminal`, i.e. choose between two refusals.
@@ -12380,8 +12382,8 @@ proc calc::pick_decide {id g} {
 # the editor's again.
 #
 # THE PRESS HANDS ITS OWN POSITION TO THE ENGINE BEFORE THE CLICK IS RESOLVED.
-# The click reads the engine's un-snapped pointer pair, and the engine writes
-# that pair on every event it is handed, whatever the event is.  The editor
+# The click reads the engine's pointer position (`xschem get action_pos`), and
+# the engine writes it on every event it is handed, whatever the event is.  The editor
 # binds `<Configure>` on every design canvas, and that event carries the
 # canvas's position inside its window, not a pointer position: each time the
 # canvas is laid out again, that position goes into the pair (issue 1659).
@@ -12805,6 +12807,9 @@ proc calc::pick_hover {} {
     variable pick
     if {![info exists pick(id)] || [calc::pick_kind $pick(id)] ne {current}} { return {} }
     if {[catch {
+        # the ARROW: these words are the pin rule's, which reads the raw
+        # pointer with or without a crosshair (the reason is at the click's
+        # own pin test, calc::pick_click)
         set at [list [xschem get mousex] [xschem get mousey] [xschem get zoom] \
                     [xschem get current_win_path] [xschem get sch_path] \
                     [xschem get instances] [xschem get wires]]
@@ -12981,9 +12986,11 @@ proc calc::pick_arm {id} {
     return [calc::status [dict get $d msg]]
 }
 
-# ONE CLICK.  Coordinates DEFAULT to the un-snapped pair and can be passed, which
-# is the test seam -- and issue 1303's acceptance is that the DEFAULT path is the
-# one exercised, because that is where its defect lived.
+# ONE CLICK.  Coordinates DEFAULT to the position a click of the editor acts at
+# (`xschem get action_pos`, issue 2162: the crosshair's point when the crosshair
+# stands for the pointer, the un-snapped pointer otherwise) and can be passed,
+# which is the test seam -- and issue 1303's acceptance is that the DEFAULT path
+# is the one exercised, because that is where its defect lived.
 #
 # ⚠ THE PAIR READ HERE IS THE ENGINE'S, AND A REAL PRESS HAS JUST WRITTEN IT.
 # The seize `break`s the press before the engine sees it, so the press's script
@@ -13047,8 +13054,21 @@ proc calc::pick_click {{x {}} {y {}}} {
     set id $pick(id)
     set base [calc::pick_base $pick(design)]
     if {$base < 0} { return [calc::pick_end moved] }
-    if {$x eq {}} { catch {set x [xschem get mousex]} }
-    if {$y eq {}} { catch {set y [xschem get mousey]} }
+    # THE OBJECT AND THE NET are asked at the position a click of the editor
+    # acts at (issue 2162). THE PIN RULE of the current pick is asked at the
+    # ARROW (px, py: the raw pointer, or the point passed), also in a session
+    # whose crosshair stands for the pointer: a device pin lies on a snap point,
+    # so at the crosshair every click on a wire's end at a device would be that
+    # pin's terminal, and the wire beside it could not be reached. The prompt's
+    # words (calc::pick_hover) say where a pin is taken, from the same place.
+    set px $x
+    set py $y
+    if {$x eq {} || $y eq {}} {
+        set ap {}
+        catch {set ap [xschem get action_pos]}
+        if {$x eq {}} { set x [lindex $ap 0] ; catch {set px [xschem get mousex]} }
+        if {$y eq {}} { set y [lindex $ap 1] ; catch {set py [xschem get mousey]} }
+    }
     if {![string is double -strict $x] || ![string is double -strict $y]} {
         return [calc::pick_echo [calc::pick_msg nomouse $id]]
     }
@@ -13056,7 +13076,7 @@ proc calc::pick_click {{x {}} {y {}}} {
     catch {set hit [xschem object_at $x $y]}
     set an [calc::pick_analysis $id]
     if {[calc::pick_kind $id] eq {current}} {
-        set m [calc::pick_imeasure $pick(token) $x $y $hit]
+        set m [calc::pick_imeasure $pick(token) $px $py $hit]
         set plan [calc::pick_iplan $m]
         set lk {}
         if {[dict get $plan act] eq {try}} {

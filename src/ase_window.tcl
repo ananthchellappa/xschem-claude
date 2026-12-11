@@ -5088,6 +5088,10 @@ proc ase::ui::sod_prompt_now {key} {
   if {[info exists sod($key,band)] && $sod($key,band) eq {up}} {
     return [ase::ui::sod_band_words $key]
   }
+  ## THE ARROW, not the position a click of the editor acts at (issue 2162):
+  ## these words are the pin rule's (sod_prompt_text), and the pin rule reads
+  ## the raw pointer with or without a crosshair, for the reason written at
+  ## the click (sod_click)
   set x [xschem get mousex]
   set y [xschem get mousey]
   set cv {}
@@ -6045,6 +6049,14 @@ proc ase::ui::sod_click {key {x {}} {y {}}} {
   }
   set px $x
   set py $y
+  # THE PIN RULE READS THE ARROW, ALSO IN A SESSION WHOSE CROSSHAIR STANDS FOR
+  # THE POINTER (issue 2162; every other pick of that session reads the
+  # crosshair). A device pin lies on a snap point. Asked at the crosshair, every
+  # click on a wire's end at a device would be that pin's current, and a net
+  # held only by wires one snap step long between pins could not be picked for
+  # its voltage at all. So a pin is taken where the ARROW is on it; the pin's
+  # marker and the prompt's words (sod_prompt_text) show it, since the hover
+  # outline cannot. The wire and source pick below keep the snapped pair.
   if {$x eq {}} { set x [xschem get mousex_snap] ; set px [xschem get mousex] }
   if {$y eq {}} { set y [xschem get mousey_snap] ; set py [xschem get mousey] }
   # issue 1724: a device pin comes BEFORE the source rule, so the pin of a
@@ -10038,8 +10050,11 @@ proc ase::ui::pd_click {key {x {}} {y {}}} {
   if {[info exists sod($key,done)]} { ase::ui::sod_end $key ; return }
   set sx $x
   set sy $y
-  if {$x eq {}} { set x [xschem get mousex] ; set sx [xschem get mousex_snap] }
-  if {$y eq {}} { set y [xschem get mousey] ; set sy [xschem get mousey_snap] }
+  # the position a click of the editor acts at (issue 2162), as the other picks
+  set ap {}
+  if {$x eq {} || $y eq {}} { set ap [xschem get action_pos] }
+  if {$x eq {}} { set x [lindex $ap 0] ; set sx [xschem get mousex_snap] }
+  if {$y eq {}} { set y [lindex $ap 1] ; set sy [xschem get mousey_snap] }
   set an $sod($key,diffan)
   set first {}
   if {[info exists sod($key,difffirst)]} { set first $sod($key,difffirst) }

@@ -5365,7 +5365,11 @@ void launcher(void)
   if(xctx->lastsel ==1)
   {
     size_t tclcommand_found;
-    double mx=xctx->mousex, my=xctx->mousey;
+    double mx, my;
+    /* the place the click that selected the launcher looked at: action_pos() (issue 2162).
+     * The deselect at the end looks there again; at the raw pointer, with a crosshair on the
+     * launcher and the arrow beside it, the launcher stayed selected after its command ran. */
+    action_pos(&mx, &my);
     n=xctx->sel_array[0].n;
     c=xctx->sel_array[0].col;
     if     (xctx->sel_array[0].type==ELEMENT) prop_ptr = xctx->inst[n].prop_ptr;
