@@ -155,6 +155,8 @@ xschem; rows J3 drive a `Yes` whose save fails as issue 1974's save fails (a ful
   window without a display, its sheet edited, the autosave on, clears the sheet and REMOVES
   its autosave file with nothing asked, where `quit_xschem force` keeps that file. Older;
   not changed; an open card of the eleventh round's item C.)
+  (2026-12-11: no longer so with the tabs on: the sheet is cleared and the file stays,
+  issue 2173. With the tabs off that exit does nothing there, as before: issue 0363.)
 
 ## Open (the user's to decide)
 

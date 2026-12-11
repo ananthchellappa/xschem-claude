@@ -1376,6 +1376,26 @@ startup_quiz::add way-down-while-a-point-runs {
          && [P_has src/scheduler.c {descend_busy_say("Descend");}]
          && [P_has src/ase.tcl {set ::ase::campaign_wait_win [xschem get current_win_path]}]}
 }
+# Issue 2174. The topics {Status line} and {Autosave} are full.
+startup_quiz::add refusal-line-comes-down-when-cause-gone {
+  type mc  kind howto  topic {Refusals in the status line}
+  q   {The status line reads Autosave file is read-only: File > Save. You press File > Save,
+       and the save works. What does the status line show then?}
+  a   {{Nothing of that refusal: its line comes down, because its cause is gone}
+       {The same line, until you click in the sheet}
+       {The same line, until the next thing is said there}
+       {The same line in red, until xschem is started again}}
+  ok  0
+  why {A refusal's line comes down when its cause is gone: the autosave refusal at a save
+       that works and at the next edit whose autosave file is written, a way down refused
+       for that file the same way, and the line of a way down pressed while a campaign runs
+       when the campaign, or the point, has ended. A newer line stays. Before issue 2174
+       such a line stood until something else was said there.}
+  proof {[P_has src/scheduler.c {int statusmsg_refusal_down(int causes)}]
+         && [P_body ::autosave_failed_say {xschem statusmsg -hold -refusal autosave}]
+         && [P_has src/actions.c {statusmsg_refusal_down(STATUSMSG_REFUSAL_AUTOSAVE | STATUSMSG_REFUSAL_DOWN);}]
+         && [P_body ::ase::campaign_live_end {xschem statusmsg -down busy}]}
+}
 # Issue 1994. The topic {Files} is full.
 startup_quiz::add typed-load-asks-save-file {
   type tf  kind shipped  topic {Opening a sheet}
@@ -5755,6 +5775,25 @@ startup_quiz::add quit-xschem-in-script-without-display {
        were closed and xschem went on running. A sheet with unsaved edits cannot be asked
        about there: save it first (xschem save), or end with quit_xschem force.}
   proof {[P_body ::quit_xschem {[info commands winfo] ne {} && [winfo exists .ins]}]}
+}
+# Issue 2173.
+startup_quiz::add exit-without-display-keeps-autosave-file {
+  type mc  kind howto  topic {Scripts}
+  q   {A script runs xschem with no display (--nogui). The last tab holds unsaved edits,
+       the autosave is on, and the script calls xschem exit. What happens to the autosave
+       file of those edits?}
+  a   {{It stays beside the cell, as it does after quit_xschem force}
+       {It is removed together with the sheet}
+       {It is written over the saved cell}
+       {xschem asks on the terminal whether to keep it}}
+  ok  0
+  why {Without a display nothing can be asked, so the sheet is cleared and its autosave
+       file stays beside the cell: the edits are still in a file, and File > Open of the
+       cell on a display offers them. Before issue 2173 the file was removed with nothing
+       asked. xschem exit force, the form a door uses after it has asked, still removes the
+       file of a discard that was answered.}
+  proof {[P_sub exit] && [P_has src/scheduler.c {if(!has_x && !force && hierarchy_modified() && !sheet_never_saved())}]
+         && [P_has src/scheduler.c {AN `xschem exit` THAT ASKED NOTHING KEEPS THE}]}
 }
 startup_quiz::add close-entries-in-block-tab-name-block-alone {
   type mc  kind howto  topic {Closing a tab}

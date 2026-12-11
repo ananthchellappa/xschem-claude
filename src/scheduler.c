@@ -57,7 +57,10 @@ void statusmsg(char str[],int n)
   /* record what a user would now be reading, before the !has_x return: the status bar is a Tk
    * label that does not exist headlessly, so this copy is the only way a test can assert WHICH
    * message won the field (issue 0248) */
-  if(xctx && n != 2 && n != 3) my_strncpy(xctx->statusmsg_text, str, S(xctx->statusmsg_text));
+  if(xctx && n != 2 && n != 3) {
+    my_strncpy(xctx->statusmsg_text, str, S(xctx->statusmsg_text));
+    xctx->statusmsg_refusal = 0; /* issue 2174: whatever is written here is the newer line */
+  }
   if(!has_x) return;
   if(n == 2 || n == 3) {
     dbg(3, "statusmsg(): n = 2, str = %s\n", str);
@@ -149,8 +152,11 @@ void statusmsg_owed_show(void)
     statusmsg_owed_ctx[i] = NULL;
     /* only a line the tab's record still reads: what was said there since stands */
     if(statusmsg_owed_text[i][0] &&
-       !strncmp(xctx->statusmsg_text, statusmsg_owed_text[i], S(xctx->statusmsg_text) - 1))
+       !strncmp(xctx->statusmsg_text, statusmsg_owed_text[i], S(xctx->statusmsg_text) - 1)) {
+      int mark = xctx->statusmsg_refusal; /* issue 2174: the same line painted, a refusal's still */
       statusmsg_hold(statusmsg_owed_text[i], 1);
+      xctx->statusmsg_refusal = mark;
+    }
     statusmsg_owed_text[i][0] = '\0';
   }
 }
@@ -168,6 +174,66 @@ void statusmsg_front_paint(void)
   tclsetvar("statusmsg_front_text", xctx->statusmsg_text);
   tclvareval("catch {", xctx->top_path, ".statusbar.1 configure -text $::statusmsg_front_text}; "
              "unset -nocomplain ::statusmsg_front_text", NULL);
+}
+
+/* ISSUE 2174: A REFUSAL'S LINE COMES DOWN WHEN ITS CAUSE IS GONE. A refusal puts a short form
+ * in the status line, held (statusmsg_hold()), and nothing took it down when what it says had
+ * stopped being true: `Autosave file is read-only: ...` stood after the save that worked and
+ * after the next edit, whose autosave file was written; `Not going down: File > Save first
+ * (autosave file not writable).` after the file could be written again; `Not going down: a
+ * point of a campaign is being run again. ...` after the point had ended. Each stood until
+ * something else was said there, and read as a new fault.
+ * One rule, in these two functions, for the three refusals of that kind:
+ *   who holds such a line says whose it is: statusmsg_refusal_mark() right after the hold
+ *     (carry_check(), save.c), or `xschem statusmsg -hold -refusal <cause> <text>` from Tcl
+ *     (autosave_failed_say, descend_busy_say, xschem.tcl). The mark is the window's own
+ *     (xctx->statusmsg_refusal), and statusmsg() takes it off whenever it writes the
+ *     window's record: a newer line, held or not, is not a refusal's line any more;
+ *   the event that ends the cause calls statusmsg_refusal_down() with the causes it ends:
+ *     a write of the autosave file that worked (write_backup(), save.c) and a sheet that
+ *     holds nothing unsaved any more (set_modify(), actions.c: a save, a reload, a load, a
+ *     clear) end AUTOSAVE and DOWN; the end of a campaign or of a point run again
+ *     (ase::campaign_live_end, ase.tcl: `xschem statusmsg -down busy`, every window) ends BUSY.
+ * The line comes down ONLY IF THE LINE STILL HELD IS THAT REFUSAL'S (the mark): a newer line
+ * stays. Down means a blank line, as `xschem statusmsg` with no text writes it and as the
+ * line of a refused Save comes down (save_readonly_clear, xschem.tcl). A tab that is not in
+ * view has its record blanked alone: the main window's one label belongs to the tab in view
+ * (issue 2011), and it is painted from the record when the tab comes in front (issue 2079).
+ * The answer of the command under way is kept. Nothing is asked of the disk and nothing
+ * polls: a cause that ends with no event of the editor (a file made writable by hand)
+ * leaves the line until the next such event or the next line. Answers 1 when a line came
+ * down. Suite tests/headless/test_refusal_line_comes_down_2174.tcl. */
+void statusmsg_refusal_mark(int cause)
+{
+  if(xctx) xctx->statusmsg_refusal = cause;
+}
+
+int statusmsg_refusal_down(int causes)
+{
+  if(!xctx || !(xctx->statusmsg_refusal & causes)) return 0;
+  xctx->statusmsg_refusal = 0;
+  statusmsg_hold_clear();
+  if(statusmsg_in_view(xctx, xctx->current_win_path)) {
+    Tcl_Obj *saved = NULL;
+    if(has_x) { saved = Tcl_GetObjResult(interp); Tcl_IncrRefCount(saved); }
+    statusmsg(" ", 1);
+    if(saved) { Tcl_SetObjResult(interp, saved); Tcl_DecrRefCount(saved); }
+  } else {
+    my_strncpy(xctx->statusmsg_text, " ", S(xctx->statusmsg_text));
+  }
+  return 1;
+}
+
+static int statusmsg_refusal_cause(const char *word)
+{
+  if(!strcmp(word, "autosave")) return STATUSMSG_REFUSAL_AUTOSAVE;
+  if(!strcmp(word, "down")) return STATUSMSG_REFUSAL_DOWN;
+  if(!strcmp(word, "busy")) return STATUSMSG_REFUSAL_BUSY;
+  /* a cause nobody ends would hold its line for good: the caller raises this */
+  Tcl_ResetResult(interp);
+  Tcl_AppendResult(interp, "xschem statusmsg: unknown cause \"", word,
+                   "\": must be autosave, down or busy", NULL);
+  return 0;
 }
 
 /* issue 2115: is what abort_wire_line_command() is about to take down a LINE (begun, its
@@ -4592,6 +4658,26 @@ static int xschem_cmds_e(Tcl_Interp *interp, int argc, const char *argv[], int *
                }
                else {
                  if(has_x) tcleval("store_geom [xschem get topwindow] [xschem get current_name]");
+                 /* ISSUE 2173: WITHOUT A DISPLAY, AN `xschem exit` THAT ASKED NOTHING KEEPS THE
+                  * AUTOSAVE FILE. On a display the last tab is asked about before it is
+                  * cleared (ask_drop_unsaved(), above); without one nothing can be asked,
+                  * the sheet was cleared all the same and the clear removed the autosave
+                  * file of its unsaved edits (drop_owned_backup()): the edits were in no
+                  * window and in no file, while `quit_xschem force`, the other way out of
+                  * such a session, leaves that file beside the cell. Now this window gives
+                  * up its claim on the file before the clear, as backup_keep_above() does
+                  * for a sheet above: the file stays beside the cell, where an open of the
+                  * cell by hand on a display offers it (xschem_recover_backup, issue 1959).
+                  * Only this door: no display, no `force` (a door that has asked hands
+                  * its answer on with `force`, and a discard that was answered removes the
+                  * file: issue 1980), and unsaved edits in the window.
+                  * NOT AN UNTITLED SHEET that was never saved (sheet_never_saved()): it has
+                  * no cell whose open would offer the file, so the file would lie for good
+                  * in the folder xschem was started in. Its file is removed, as before. */
+                 if(!has_x && !force && hierarchy_modified() && !sheet_never_saved()) {
+                   xctx->backup_owned[0] = '\0';
+                   xctx->backup_line_of[0] = '\0';
+                 }
                  clear_schematic(0, 0);
                  last_sheet_given_up(); /* issue 2002 */
                }
@@ -16546,10 +16632,36 @@ static int xschem_cmds_s(Tcl_Interp *interp, int argc, const char *argv[], int *
        *   With either, the answer is 1 when the line was written, 0 when not (no such window,
        *   or a held line of other words); without them the answer is empty, as before. */
       int polite = 0, said = 1, asked = 0, inview = 1, slot = -1;
+      int refusal = 0; /* issue 2174 */
       Xschem_ctx *here = xctx;
       const char *text;
       if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
+      /* issue 2174: statusmsg -down <cause>
+       *   The cause of a refusal has ended (autosave, down, busy): in EVERY window and tab
+       *   whose status line still reads a refusal's line of that cause, the line comes down
+       *   (statusmsg_refusal_down()); a newer line stays. Answers how many came down.
+       * statusmsg -hold -refusal <cause> <text>
+       *   The held line is a refusal's of that cause (statusmsg_refusal_mark()).
+       * A cause that is none of the three is a Tcl error that names them. */
+      if(argc > 3 && !strcmp(argv[2], "-down")) {
+        int i, n = 0, causes = statusmsg_refusal_cause(argv[3]);
+        if(!causes) return TCL_ERROR;
+        for(i = 0; i < MAX_NEW_WINDOWS; ++i) {
+          Xschem_ctx *ctx = get_window_ctx(i, NULL);
+          if(!ctx) continue;
+          xctx = ctx; /* the mark, the record and the hold are read and written through xctx */
+          n += statusmsg_refusal_down(causes);
+          xctx = here;
+        }
+        Tcl_SetResult(interp, my_itoa(n), TCL_VOLATILE);
+        return TCL_OK;
+      }
       if(argc > 2 && !strcmp(argv[2], "-hold")) { hold = 1; ti = 3; }
+      if(hold && argc > ti + 1 && !strcmp(argv[ti], "-refusal")) {
+        refusal = statusmsg_refusal_cause(argv[ti + 1]);
+        if(!refusal) return TCL_ERROR;
+        ti += 2;
+      }
       if(hold && argc > ti && !strcmp(argv[ti], "-polite")) { polite = 1; asked = 1; ++ti; }
       if(hold && argc > ti + 1 && !strcmp(argv[ti], "-win")) {
         int i;
@@ -16582,6 +16694,7 @@ static int xschem_cmds_s(Tcl_Interp *interp, int argc, const char *argv[], int *
         statusmsg_hold_clear();
         statusmsg((char *)text, 1);
       }
+      if(said) statusmsg_refusal_mark(refusal); /* issue 2174: 0 for every line that is no refusal's */
       xctx = here;
       if(asked) Tcl_SetResult(interp, said ? "1" : "0", TCL_STATIC);
       else Tcl_ResetResult(interp);

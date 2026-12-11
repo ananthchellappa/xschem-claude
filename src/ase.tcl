@@ -34554,6 +34554,9 @@ proc ase::campaign_live_end {tok} {
   if {![dict exists $campaign_live $tok]} { return {} }
   set e [dict get $campaign_live $tok]
   dict unset campaign_live $tok
+  ## issue 2174: nothing is under way any more: the line of a way down that was pressed
+  ## meanwhile (descend_busy_say, xschem.tcl) comes down in every window that still holds it
+  if {![dict size $campaign_live]} { catch {xschem statusmsg -down busy} }
   return $e
 }
 # The entry that stands in the way of `entry` asked for `state`, or {}.

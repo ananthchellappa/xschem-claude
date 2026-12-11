@@ -245,6 +245,10 @@ int set_modify(int mod)
   }
   if(!held && (mod == 0 || mod == 2)) {
     xctx->backup_ahead = 0; /* nothing unsaved: nothing to hold */
+    /* issue 2174: nor a refusal's line about the unsaved edits (the autosave file that was not
+     * written, the way down that was not made for them): it comes down, if the status line
+     * still holds it (statusmsg_refusal_down(), scheduler.c) */
+    statusmsg_refusal_down(STATUSMSG_REFUSAL_AUTOSAVE | STATUSMSG_REFUSAL_DOWN);
     /* issue 2005: nor a copy that a deselect left on the sheet (a save unselects, writes the
      * sheet with that copy and then comes here): it is saved, so there is nothing left to
      * declare (declare_paste_left_in_place(), callback.c). A copy still in hand keeps its note. */

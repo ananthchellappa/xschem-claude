@@ -8210,6 +8210,9 @@ int write_backup(void)
   if(!ok) dbg(0, "write_backup(): the write of %s failed\n", bak);
   if(!ok) backup_failed(backup_why_of(werr), werr);
   if(ok) xctx->backup_said_path[0] = '\0'; /* issue 1992: what was said for this file is over */
+  /* issue 2174: ...and a refusal's line about this file that the status line still holds
+   * comes down: the file is written again, and the way down can be made again */
+  if(ok) statusmsg_refusal_down(STATUSMSG_REFUSAL_AUTOSAVE | STATUSMSG_REFUSAL_DOWN);
   /* issue 1952: the editor remembers whether the file holds the sheet. A write in place that
    * failed after the open left a cut file: the sheet is ahead of it. (A file that could not be
    * opened is as it was; set_modify() notes the edit it does not hold.) */
@@ -9090,6 +9093,7 @@ static int carry_check(const char *verb, int walk)
     return 0;
   }
   descend_set_error(code, NULL, brief, 1);
+  statusmsg_refusal_mark(STATUSMSG_REFUSAL_DOWN); /* issue 2174: this line comes down when its cause is gone */
   tclsetvar("descend_refused_msg", msg);
   tclsetvar("descend_refused_brief", brief);
   if(has_x) tcleval("if {[info procs ciw_echo] ne {}} {ciw_echo $::descend_refused_msg error}");

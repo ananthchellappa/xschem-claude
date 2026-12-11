@@ -1574,6 +1574,13 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   after the step, or ask the Command window's record of this step alone (rows R3 and T1 of
   `test_short_form_after_yes_2038` were first written the other way and were red on the new
   code for an earlier row's sentence).
+- **A row that reads the status line after a step selects with `fast`.** `xschem select
+  instance <n>` writes the selection's readout into the status line as soon as the time of a
+  held line is over, so a row "the line still reads X after the edit", or "the line is empty
+  now", is decided by how long the machine took between the sentence and the edit. `xschem
+  select instance <n> fast` writes nothing there, and neither do `xschem delete`, `xschem
+  unselect_all`, `xschem save` and `xschem set_modify 0` (the helpers `del` and `godown` of
+  `test_refusal_line_comes_down_2174`).
 - **`xschem new_schematic destroy <tab>` closes a tab only while that tab is the one in
   front.** Asked for the tab in front it closes it and answers 0; asked for a tab that is
   not in front it closes nothing and answers 1 (`destroy_tab()`: "must be in this tab to
@@ -2059,6 +2066,19 @@ Z1 (now also `test_move_given_up_at_quit_and_way_up_2113`). A second way to name
 with no copy of the driver: each display suite alone, started as the lane starts it (from
 `tests/`, `env PWD=<an empty folder of its own>`, `--logdir`), and a look into that folder
 after it.
+
+**A litter check looks in the folder the launcher gives the run, not in the caller's
+(2026-12-11, the twelfth round, issue 2173).** Issue 2173 made `xschem exit` without a display
+keep an autosave file. Its builder started every suite that reaches that exit from a folder of
+his own, looked into that folder afterwards and found it empty: the check could not fail,
+because the launcher had changed into a private startup folder and removed it at the end.
+Meanwhile the `untitled~.sch` of an edited untitled sheet was being kept in that private
+folder, which in the whole regression's lane is `tests/` (row G1 of `test_no_untitled_litter`).
+The check that can fail reads the folder where the file LANDS, from inside the run and before
+the process ends: `[file dirname [xschem get schname]]` on the untitled sheet, or
+`[test_startup_dir]` (row `E2173-W13` of `test_exit_without_display_keeps_autosave_2173`), or
+a wrapper that sources the suite and lists `$env(PWD)` when the suite calls `exit`. Show the
+check red once on a state that does litter before trusting its silence.
 
 **A door that learns to ask or to refuse turns another suite's rows over, and the rows read
 as green claims about the old behaviour (2026-12-08, the ninth round, issues 1994 and 1995).**

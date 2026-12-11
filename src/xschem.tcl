@@ -8311,7 +8311,9 @@ proc descend_busy_say {verb} {
     set ::descend_busy_told 1
     catch { if {[info procs ciw_echo] ne {}} { ciw_echo $msg error } }
   }
-  catch {xschem statusmsg -hold $brief}
+  ## issue 2174: the line is a refusal's whose cause ends (`busy`): it comes down when the
+  ## campaign or the point has ended (ase::campaign_live_end), if it still stands then
+  catch {xschem statusmsg -hold -refusal busy $brief}
   return $msg
 }
 
@@ -8448,7 +8450,7 @@ proc newwin_refused_first {{rawline {}} {verb Descend}} {
     ciw_echo "$rawline ($why)" error
   }
   if {[info exists ::descend_refused_brief] && $::descend_refused_brief ne {}} {
-    catch {xschem::field_say $::descend_refused_brief}
+    catch {descend_refused_field_say $::descend_refused_brief $why}   ;# issue 2174
   }
   return 1
 }
@@ -8558,7 +8560,7 @@ proc newwin_descend_failed {src_win new_win} {
       set s [descend_refusal_sentence $inst $why]
       if {[llength $s] == 2 && [info procs ciw_echo] ne {}} { ciw_echo [lindex $s 0] error }
     }
-    catch {xschem::field_say $b}
+    catch {descend_refused_field_say $b $why}   ;# issue 2174
     return 0
   }
   set tail [expr {$why eq {} ? {} : " ($why)"}]
@@ -9066,6 +9068,24 @@ proc descend_refusal_brief {instname why} {
   return {}
 }
 
+# Issue 2174: THE SHORT FORM A DOOR SAYS AGAIN IS STILL THAT REFUSAL'S LINE. A door into a new
+# tab or window that was refused says the short form of the refusal in the window the user is
+# back on (newwin_refused_first, newwin_descend_failed, hi_descend_newwin). For the three
+# reasons of descend_carry_check() (src/save.c) that line is a refusal's whose cause ends: it
+# is held with its cause (`down`), and comes down at the next write of the autosave file that
+# works and at a save, if it still stands then (statusmsg_refusal_down(), src/scheduler.c).
+# Every other reason's line is said as before (xschem::field_say). Answers 1 when the line
+# was given to the status line. Never raises.
+proc descend_refused_field_say {b why} {
+  if {$why ni {unsaved-not-carried autosave-write-failed foreign-autosave-file}} {
+    return [xschem::field_say $b]
+  }
+  set s [string trim [string map [list "\n" { } "\r" { } "\t" { }] $b]]
+  if {$s eq {}} { return 0 }
+  if {[catch {xschem statusmsg -hold -refusal down $s}]} { return 0 }
+  return 1
+}
+
 # issue 1982, repair pass 2: 1 WHEN THE WAY DOWN INTO $instname IS SURE TO BE REFUSED BEFORE
 # ANYTHING IS OPENED, so that a door that would first ask the box `Already open` (issue 1961:
 # already_open_beside_ask, at the form's New tab and New window and at File > Open selected
@@ -9299,7 +9319,7 @@ proc hi_descend_newwin {instname row dest iter mode} {
     catch { xschem new_schematic switch $current_win_path }
     catch { xschem select instance $instname fast }
     set b [descend_refusal_brief $instname $why]
-    if {$b ne {}} { catch {xschem::field_say $b} }
+    if {$b ne {}} { catch {descend_refused_field_say $b $why} }   ;# issue 2174
     return 0
   }
   # Cross-window descend chain (issue 0053): link the new window/tab to the window it
@@ -19164,7 +19184,9 @@ proc autosave_failed_say {f} {
     if {[info procs ciw_echo] ne {}} { ciw_echo $msg error }
   }
   save_say_terminal $msg
-  catch {xschem statusmsg -hold [autosave_failed_short $why $tab]}
+  ## issue 2174: the line is a refusal's whose cause ends (`autosave`): it comes down at the
+  ## next write of the autosave file that works and at a save, if it still stands then
+  catch {xschem statusmsg -hold -refusal autosave [autosave_failed_short $why $tab]}
   return $msg
 }
 # issue 1975: the alert of three writes that are not a Save of the sheet and cannot open

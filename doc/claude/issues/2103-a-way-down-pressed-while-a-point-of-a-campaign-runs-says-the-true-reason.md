@@ -79,6 +79,8 @@ replay of the log ends on the sheet where the session stayed.
    be written again; this issue's line after the point has ended; issue 2099's short form
    after the way it names has been done and after the next edit, whose autosave file is
    written. Take such a line down when its cause is gone, or leave it. One class, older.
+   (2026-12-11: answered `take-down` and built: issue 2174. This issue's line comes down
+   when the campaign, or the point, has ended.)
 4. **A look is owed**: driven off screen; the user's own eyes on their own screen have not
    seen it.
 

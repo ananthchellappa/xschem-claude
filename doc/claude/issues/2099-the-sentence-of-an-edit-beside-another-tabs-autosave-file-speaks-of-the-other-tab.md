@@ -109,6 +109,8 @@ The words are in `autosave_failed_tab_way`, `autosave_failed_words` and
    edit, whose autosave file is written; so did `Autosave file is read-only: File > Save.`
    before, with one tab too. Take such a line down when its cause is gone, or leave it
    (one class with issue 2103's Open 3; older).
+   (2026-12-11: answered `take-down` and built: issue 2174. The line comes down at the save
+   that works and at the next write of the autosave file that works.)
 
 ## Suite
 

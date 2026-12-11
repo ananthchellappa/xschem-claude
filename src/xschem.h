@@ -2197,6 +2197,13 @@ typedef struct {
                        * exists when has_x, so this is what makes the hold assertable headlessly --
                        * `xschem get statusmsg`. Fixed array on purpose: no allocation to free on
                        * context teardown. */
+  int statusmsg_refusal; /* issue 2174: whose line the status line reads, when it is a refusal's
+                       * whose cause can end: STATUSMSG_REFUSAL_AUTOSAVE (an edit whose autosave
+                       * file could not be written), _DOWN (a way down refused for what the sheet
+                       * holds), _BUSY (a way down pressed while a point of a campaign runs). 0 for
+                       * every other line: statusmsg() takes the mark off whenever it writes the
+                       * record, so the mark says "the line still held is that refusal's". Set by
+                       * statusmsg_refusal_mark(), read by statusmsg_refusal_down() (scheduler.c). */
   char descend_err[192]; /* issues 0249/0251/0254: WHY the last descend attempt on THIS context
                        * refused. A reason token, never a sentence -- read as `xschem get
                        * descend_error`. Empty = the last attempt succeeded, or none has run.
@@ -4444,6 +4451,12 @@ extern void statusmsg(char str[],int n);
 extern void statusmsg_hold(char str[],int n);
 extern int statusmsg_held(void);
 extern void statusmsg_hold_clear(void);
+/* issue 2174: a refusal's line comes down when its cause is gone (scheduler.c) */
+#define STATUSMSG_REFUSAL_AUTOSAVE 1
+#define STATUSMSG_REFUSAL_DOWN 2
+#define STATUSMSG_REFUSAL_BUSY 4
+extern void statusmsg_refusal_mark(int cause);
+extern int statusmsg_refusal_down(int causes);
 extern void statusmsg_owed_show(void); /* issue 2011: the tab that came in front is shown a line it was given while not in view */
 extern void statusmsg_front_paint(void); /* issue 2079: the status label is painted from the record of the tab that came in front */
 extern int place_text(int draw_text, double mx, double my);
