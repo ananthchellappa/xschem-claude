@@ -134,6 +134,7 @@ buttons is off the pointer.
    this box drops the session's unsaved edits (a run directory typed before was gone), before
    this issue and after it. With the repair above the question is in view first, as it was
    before this issue; the Return is still enough.
+   ANSWERED on 2026-12-10 (`cancel`) and built as issue 2186: the box starts on `Cancel`.
 2. Whether the box of `Load State` should stay above the session window (built: it is the
    window the box stands on) or be free of it, so that it stays up when the session window is
    minimized after the box came up. Row K2130-L5 pins the built choice: answered `free`, that

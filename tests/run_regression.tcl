@@ -521,6 +521,10 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
                  "headless/test_u_says_why_after_ase_trip_2178" \
                  "headless/test_replayed_form_line_keeps_cell_2168" \
                  "headless/test_replayed_quit_line_asks_2169" \
+                 "headless/test_ase_tip_wraps_2183" \
+                 "headless/test_ase_bracket_device_says_it_2184" \
+                 "headless/test_ase_choose_applies_all_2185" \
+                 "headless/test_ase_boxes_return_on_focus_2186" \
                  "headless/test_no_untitled_litter"]
 ## `headless/test_ase_run_writes_and_deletes_1968` IS IN BOTH LISTS, registered in the
 ## change that creates it (issue 1968: Netlist > Recreate is refused during a run; a Run
@@ -2266,6 +2270,10 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                  "headless/test_u_says_why_after_ase_trip_2178" \
                  "headless/test_replayed_form_line_keeps_cell_2168" \
                  "headless/test_replayed_quit_line_asks_2169" \
+                 "headless/test_ase_tip_wraps_2183" \
+                 "headless/test_ase_bracket_device_says_it_2184" \
+                 "headless/test_ase_choose_applies_all_2185" \
+                 "headless/test_ase_boxes_return_on_focus_2186" \
                  "headless/test_no_untitled_litter"]
 ## `headless/test_tab_way_up_shows_own_bench_2040` AND `headless/test_two_spellings_one_file_2041`
 ## ARE IN THIS LIST ALONE (issues 2040 and 2041), registered in the change that creates them:

@@ -1862,7 +1862,52 @@ proc ase::ui::tip_text {W x y} {
 proc ase::ui::tip_show {W txt} {
   set pos 1
   if {![catch {winfo class $W} cls] && $cls eq {Treeview}} { set pos 0 }
-  catch {balloon_show $W $txt $pos}
+  ## issue 2183: a tip wider than the screen is wrapped to it (ase::ui::tip_wrapped)
+  catch {balloon_show $W [ase::ui::tip_wrapped $W $txt] $pos}
+}
+
+# ISSUE 2183 -- A TIP WIDER THAN THE SCREEN IS WRAPPED TO THE SCREEN'S WIDTH. The balloon
+# (`balloon_show`, src/xschem.tcl) draws its text as it is given, on one line per line of
+# the text: the sentence of a Saves row that will hold nothing (issue 2129), which stands
+# in the row's `Save Options` cell and is read whole in the cell's tip, came out as one
+# line some 2500 pixels wide, and its end, with the second cure in it, was off the screen
+# at 1920x1080 and at 1366x768. `txt` is answered with line ends put in at blanks so that
+# no line is wider than the screen less a margin, measured in the balloon's own font; a
+# word wider than that by itself (a path) is cut where the room ends. A text whose lines
+# all fit is answered AS IT IS, so every tip that fitted looks as it did. `balloon_show`
+# itself is not changed: its place rules (rows FZ11, FZ17 and FZ18 of
+# tests/headless/test_rdw_window_1245.tcl) hold for the text it is given.
+# With no display the text is answered as it is.
+proc ase::ui::tip_wrapped {W txt} {
+  set room 0
+  catch {set room [expr {[winfo screenwidth $W] - 40}]}
+  if {$room < 200} { return $txt }
+  set f fixed
+  if {[catch {font measure $f $txt} ink]} { return $txt }
+  set out {}
+  foreach line [split $txt \n] {
+    ## a tab is a blank, before the line is measured: the balloon draws a tab wider than
+    ## the font measures it, so a tabbed line that measured as fitting was drawn wider
+    ## than the screen (the repair passes)
+    set line [string map [list \t { }] $line]
+    if {[font measure $f $line] <= $room} { lappend out $line ; continue }
+    set cur {}
+    foreach word [split $line { }] {
+      set try [expr {$cur eq {} ? $word : "$cur $word"}]
+      if {[font measure $f $try] <= $room} { set cur $try ; continue }
+      if {$cur ne {}} { lappend out $cur }
+      set cur $word
+      ## a word wider than the room by itself: cut where the room ends
+      while {[font measure $f $cur] > $room && [string length $cur] > 1} {
+        set n [expr {min([string length $cur], $room / max(1, [font measure $f 0]) + 2)}]
+        while {$n > 1 && [font measure $f [string range $cur 0 [expr {$n - 1}]]] > $room} { incr n -1 }
+        lappend out [string range $cur 0 [expr {$n - 1}]]
+        set cur [string range $cur $n end]
+      }
+    }
+    lappend out $cur
+  }
+  return [join $out \n]
 }
 
 proc ase::ui::tip_cancel {W} {
@@ -2499,6 +2544,7 @@ proc ase::ui::toggle_flag {key skey idx field} {
   dict set st $skey $rows
   ase::session_update $key $st
   ase::ui::populate $key
+  if {$skey eq {analyses}} { catch {ase::ui::chana_stale_lift $key} }   ;# issue 2185: the pane wrote analyses
 }
 
 # Double-click a row -> the per-item edit dialog (spec "Panes" interaction
@@ -2578,6 +2624,7 @@ proc ase::ui::delete_selection {key} {
     # writes the whole copy: the rows just deleted leave it too
     if {[llength $gone]} { ase::ui::meas_forget $key $gone }
     ase::ui::populate $key
+    if {$pane eq {ana}} { catch {ase::ui::chana_stale_lift $key} ; catch {ase::ui::chana_bench_gone $key} }   ;# issue 2185
     return
   }
   catch {::ase::echo "ase: nothing selected"}
@@ -2709,6 +2756,13 @@ proc ase::ui::bus_save_cell {state row} {
     catch {set m [ase::bus_save_why [list $ex] cell]}
     if {$m ne {}} { return $m }
   }
+  ## issue 2184: and the other rows a bracket in the device's name empties
+  ## (ase::output_bracket_device), in the cell of whichever tab the row stands in
+  if {[ase::state_get $row save 0] eq {1} && ![catch {ase::output_bracket_device $ex} p] && $p ne {}} {
+    set m {}
+    catch {set m [ase::bracket_save_why [list $ex] cell]}
+    if {$m ne {}} { return $m }
+  }
   return [ase::ui::save_options_cell $state $row]
 }
 # ...AND THE COMMAND WINDOW, ONCE PER ROW. Asked where a Save is ticked by a click
@@ -2723,13 +2777,25 @@ proc ase::ui::bus_saves_say {key} {
   variable bussaid
   set rows {}
   catch {set rows [ase::bus_save_rows [ase::session_state $key]]}
+  ## issue 2184: the other rows a bracket in the device's name empties
+  ## (ase::bracket_save_rows) are said by the same rule and kept in the same record,
+  ## in a sentence of their own (ase::bracket_save_why): no row is of both kinds
+  set others {}
+  catch {set others [ase::bracket_save_rows [ase::session_state $key]]}
   set had [expr {[info exists bussaid($key)] ? $bussaid($key) : {}}]
-  set new {}
+  set new {} ; set newo {}
   foreach r $rows { if {[lsearch -exact $had $r] < 0} { lappend new $r } }
-  if {[llength $rows]} { set bussaid($key) $rows } else { unset -nocomplain bussaid($key) }
-  if {![llength $new]} { return {} }
+  foreach r $others { if {[lsearch -exact $had $r] < 0} { lappend newo $r } }
+  if {[llength $rows] || [llength $others]} { set bussaid($key) [concat $rows $others] } \
+  else { unset -nocomplain bussaid($key) }
+  set mo {}
+  if {[llength $newo]} {
+    set mo [ase::bracket_save_why $newo]
+    if {$mo ne {}} { catch {::ase::echo $mo error} }
+  }
+  if {![llength $new]} { return $mo }
   set m [ase::bus_save_why $new]
-  if {$m eq {}} { return {} }
+  if {$m eq {}} { return $mo }
   catch {::ase::echo $m error}
   return $m
 }
@@ -3407,7 +3473,7 @@ proc ase::ui::populate {key} {
         [ase::ui::measures_by $key $i] \
         [ase::ui::chk_glyph [ase::state_get $row plot 0]] \
         [ase::ui::chk_glyph [ase::state_get $row save 0]] \
-        [ase::ui::save_options_cell $st $row]]
+        [ase::ui::bus_save_cell $st $row]]
   }
   set tv $top.body.saves.tv
   if {[winfo exists $tv]} {
@@ -11795,7 +11861,8 @@ proc ase::ui::rsel_tip_text {key which item} {
 }
 
 proc ase::ui::rsel_tip_show {W txt} {
-  catch {balloon_show $W $txt 0}
+  ## issue 2183: a path wider than the screen is wrapped to it (ase::ui::tip_wrapped)
+  catch {balloon_show $W [ase::ui::tip_wrapped $W $txt] 0}
 }
 
 proc ase::ui::rsel_tip {key which W x y} {
@@ -14403,6 +14470,11 @@ proc ase::ui::choose_analyses {key {type {}} {idx {}}} {
   # a cache that survived THAT would hand a new dialog the last one's typing.
   # `dialog_frame` destroying the toplevel is the one event every close shares.
   ase::ui::chana_cache_clear $key
+  ## issue 2185, the repair pass: the bench's analyses as this opening finds them
+  ## (ase::ui::chana_bench_moved: a form that is out of date writes nothing), and the
+  ## sentence of a form that was out of date has been answered by this opening
+  catch {ase::ui::chana_stale_lift $key}
+  ase::ui::chana_bench_mark $key
   set sim [ase::ui::chana_sim $key]
   set offered [ase::analysis_offered $sim]
   # ⚠ THE CACHE IS **PEEKED AT**, NEVER MEASURED. The free peek answers `{}` for a
@@ -14443,11 +14515,11 @@ proc ase::ui::choose_analyses {key {type {}} {idx {}}} {
   # `ase::ui::chana_cache_apply` are the reversal; this comment is no longer an
   # annotation on a decision the code still obeyed.
   #
-  # ⚠ D4's OWN REASON SURVIVED THE REVERSAL AND STILL HOLDS. "No hidden
-  # multi-type writes" defends the COMMIT, and the commit did not change:
-  # `ase::ui::chana_ok` writes ONLY the visible type and never reads the cache.
-  # Nothing is written until OK either way. The reason never defended the
-  # discarding; it was attached to it.
+  # ⚠ D4's OWN REASON, "no hidden multi-type writes", defended the COMMIT and
+  # held until issue 2185: `ase::ui::chana_ok` wrote ONLY the visible type.
+  # SINCE ISSUE 2185 `OK` WRITES EVERY ANALYSIS CHANGED IN THE OPENING (the
+  # user's choice; see ase::ui::chana_ok): the form showed the change as made
+  # and `OK` dropped it. Nothing is written until OK either way.
   #
   # ⚠ AND THE D4 THAT WAS REVERSED IS `doc/claude/ase_l_batch/prompts/item07_dialogs.md`,
   # NOT `ase_analyses_batch/DECISIONS.md`'s own D4, which is about the two
@@ -15316,10 +15388,11 @@ proc ase::ui::dialog_status {w key msg} {
 # they had typed every time. That discarding was D4 of
 # `doc/claude/ase_l_batch/prompts/item07_dialogs.md`; ⚖ R5 reversed it.
 #
-# ⚠ D4's REASON IS UNTOUCHED. "Deterministic, no hidden multi-type writes"
-# defends the COMMIT, and `ase::ui::chana_ok` still writes ONLY the visible type
-# and never reads this cache -- typing into `tran`, switching to `ac` and
-# pressing OK writes `ac` alone. The reason never defended the discarding.
+# ⚠ D4's REASON, "deterministic, no hidden multi-type writes", defended the
+# COMMIT, and until issue 2185 `ase::ui::chana_ok` wrote ONLY the visible type:
+# typing into `tran`, switching to `ac` and pressing OK wrote `ac` alone, and
+# the `tran` edit this cache showed on coming back was dropped without a word.
+# SINCE ISSUE 2185 `OK` writes both (ase::ui::chana_ok, ase::ui::chana_changed).
 #
 # ⚠ IT IS MEMORY, NOT STATE. One array slot per open dialog per type,
 # `dlg($key,anedit,$type)`; no new state key, no schema change, nothing
@@ -15744,12 +15817,13 @@ proc ase::ui::chana_form_vals {key type sim} {
 # and silently not committed. The field belongs to the type being committed, so
 # writing it is the same row and the same OK.
 #
-# ⚠ IT IS STILL A SINGLE-TYPE WRITE AND MUST STAY ONE. Only `anedit,<type>` for
-# the type being committed is read; `item07_dialogs.md`'s D4 reason -- *"no
-# hidden multi-type writes"* -- is what ⚖ R5 preserved and this does not spend.
-# `tests/headless/test_ase_dialogs.tcl` row GR6d is that sentence as a
-# measurement: it presses OK with another type's edit sitting in the cache and
-# asks for every other row of the bench back byte for byte.
+# ⚠ IT READS ONE ROW'S CACHE: only `anedit,<key>` for the row being judged.
+# Until issue 2185 that made `OK` a single-type write (`item07_dialogs.md`'s D4
+# reason, *"no hidden multi-type writes"*). Since issue 2185 `OK` judges every
+# analysis changed in the opening, each through this reader with the form put
+# on it (ase::ui::chana_ok_others), so each row still takes only its own edits:
+# `tests/headless/test_ase_dialogs.tcl` row GR6e presses OK with another type's
+# edit in the cache and asks that it lands in its own row and in no other.
 #
 # ⚠ THE LIVE WIDGET WINS WHERE BOTH EXIST, because the user may have typed,
 # folded, unfolded and retyped. The cache is only ever as new as the last
@@ -15847,11 +15921,32 @@ proc ase::ui::chana_note {key} {
   return $txt
 }
 
-proc ase::ui::chana_ok {key} {
+# ISSUE 2185 -- `OK` APPLIES EVERY ANALYSIS CHANGED IN THIS OPENING (the user's choice of
+# 10 December 2026; it takes the place of "OK writes only the analysis shown"). The form
+# remembers what was changed on an analysis left behind and shows it on coming back
+# (issue 1445), and `OK` dropped it without a word: `op` and `ac` unticked in one opening
+# left only the one shown at `OK` unticked. Now the other analyses changed in the opening
+# (ase::ui::chana_changed) are judged FIRST, each as the one shown is judged, by this
+# same body (`judge` 1: the form is put on that analysis, with what was changed on it,
+# and the row it would store is answered; nothing is written): ase::ui::chana_ok_others.
+# One that is refused stops the `OK`: the form stays on that analysis with its sentence,
+# and NOTHING of the opening is written. When all pass, the form is back on the analysis
+# that was shown, that one is judged as before, and all are written in one step. `Cancel`
+# and the close corner still write nothing.
+proc ase::ui::chana_ok {key {judge 0}} {
   variable wins; variable dlg
   if {![dict exists $wins $key] || ![info exists dlg($key,antype)]} { return }
   set w [dict get $wins $key].chana
   if {![winfo exists $w]} { return }
+  set _others {}
+  if {!$judge} {
+    ## A FORM THAT IS OUT OF DATE WRITES NOTHING (the repair pass): the bench's analyses
+    ## are not what this opening found; neither the analysis shown nor a remembered one
+    ## is written, the form closes as by `Cancel` and the session window says why
+    if {[ase::ui::chana_bench_moved $key]} { ase::ui::chana_stale_close $key ; return }
+    set _others [ase::ui::chana_ok_others $key]
+    if {$_others eq {refused}} { return }
+  }
   # ⚠ MEMBERSHIP, NOT EXISTENCE. The guard above is `[info exists]`, which is
   # TRUE for an `antype` of `{}` -- the value an empty grid leaves behind. That
   # is how a bench whose backend lists no analyses gained a `{type {} enabled 0}`
@@ -16010,7 +16105,14 @@ proc ase::ui::chana_ok {key} {
       set row [dict remove $row $nzkey]
     }
   }
+  ## issue 2185: the row as it would be stored, for an analysis that is not the one shown
+  if {$judge} { return [list $idx $row] }
   if {$idx >= 0} { lset rows $idx $row } else { lappend rows $row }
+  ## issue 2185: and the other analyses changed in this opening, each judged above
+  foreach _o $_others {
+    lassign $_o _oi _orow
+    if {$_oi >= 0 && $_oi < [llength $rows]} { lset rows $_oi $_orow } else { lappend rows $_orow }
+  }
   dict set st analyses $rows
   ase::session_update $key $st
   catch {ase::ui::kept_lift $key}
@@ -16018,11 +16120,174 @@ proc ase::ui::chana_ok {key} {
   ase::ui::chana_cancel $key
 }
 
+# ISSUE 2185: THE ANALYSES CHANGED IN THIS OPENING, OTHER THAN THE ONE SHOWN, as
+# `{type idx}` pairs in the order of the bench's rows, then a type with no row yet
+# (`idx` -1) in the order the simulator offers them. Changed: the form's memory holds
+# something for it that was typed or ticked (ase::ui::chana_cache_save keeps what
+# differs from what the form was built with), or its noise table differs from the
+# stored one. An analysis only looked at is not in the list, so it is not judged and
+# its row is not written. A row of a type this simulator does not offer is left out:
+# `OK` refuses it when shown, and it must not stop the others.
+proc ase::ui::chana_changed {key} {
+  variable dlg
+  set st [ase::session_state $key]
+  set sim [ase::ui::chana_sim $key]
+  set offered [ase::analysis_offered $sim]
+  set shown {}
+  if {[info exists dlg($key,anshownkey)]} { set shown $dlg($key,anshownkey) }
+  set out {}
+  set i -1
+  foreach r [ase::state_get $st analyses] {
+    incr i
+    set t [ase::state_get $r type]
+    set h [ase::analysis_handle $st $i]
+    if {$h eq {} || $h eq $shown || [lsearch -exact $offered $t] < 0} { continue }
+    set chg [expr {[info exists dlg($key,anedit,$h)] && [dict size $dlg($key,anedit,$h)] > 0}]
+    if {!$chg && [info exists dlg($key,annoise,$h)]} {
+      set nk [ase::analysis_setup_key $sim $t]
+      set old {}
+      if {$nk ne {} && [dict exists $r $nk]} { set old [dict get $r $nk] }
+      set chg [expr {$nk ne {} && $dlg($key,annoise,$h) ne $old}]
+    }
+    if {$chg} { lappend out [list $t $i] }
+  }
+  foreach t $offered {
+    set h "*$t"
+    if {$h eq $shown || [ase::ui::chana_row_idx $key $t] >= 0} { continue }
+    ## (the repair passes) CHANGED IS "TICKED, OR A VALUE TYPED": a type the bench does not
+    ## hold whose remembered form is ticked, or holds a value that was typed (a key other
+    ## than `enabled`, not empty), is written, switched off when it is unticked, as it is
+    ## when that form is the one shown at `OK`. Ticked and unticked again with nothing
+    ## typed is not a change and adds no row
+    if {![info exists dlg($key,anedit,$h)]} { continue }
+    set typed 0
+    dict for {f v} $dlg($key,anedit,$h) { if {$f ne {enabled} && $v ne {}} { set typed 1 } }
+    if {$typed || [ase::state_get [ase::ui::chana_cache_apply $key $h [ase::ui::chana_row $key $t]] enabled 0] eq {1}} {
+      lappend out [list $t -1]
+    }
+  }
+  return $out
+}
+# ISSUE 2185: EACH OF THEM JUDGED AS THE ONE SHOWN IS. The form is put on each in turn
+# (ase::ui::chana_show overlays what was changed on it, and keeps what stands in the
+# form now) and ase::ui::chana_ok answers the row it would store (`judge` 1). Answers
+# the list of `{idx row}` to write, {} for none; `refused` when one is refused: the
+# form then stays on that analysis, with the sentence of its refusal. When all pass
+# the form is put back on the analysis that was shown.
+proc ase::ui::chana_ok_others {key} {
+  variable dlg
+  set todo {}
+  catch {set todo [ase::ui::chana_changed $key]}
+  if {![llength $todo]} { return {} }
+  set type $dlg($key,antype)
+  set hidx [ase::ui::chana_row_idx $key $type]
+  set out {}
+  foreach p $todo {
+    lassign $p t i
+    set dlg($key,antype) $t
+    if {$i >= 0} { set dlg($key,anrow,$t) $i }
+    ase::ui::chana_show $key
+    set r [ase::ui::chana_ok $key 1]
+    if {[llength $r] != 2} { return refused }
+    lappend out $r
+  }
+  set dlg($key,antype) $type
+  if {$hidx >= 0} { set dlg($key,anrow,$type) $hidx }
+  ase::ui::chana_show $key
+  return $out
+}
+
+# ISSUE 2185, THE REPAIR PASS (the second reading's F1) -- A FORM THAT IS OUT OF DATE
+# WRITES NOTHING. The form is not modal and addresses its rows by their place and by a
+# name derived from it (`tran1`): with the form up a row can be deleted, added or
+# switched in the Analyses pane, a state can be loaded, a script can write. `OK` then
+# wrote the form of the analysis shown over whatever row had taken its place (older),
+# and since `OK` applies every analysis changed in the opening it wrote the remembered
+# ones over rows that were never in view. So the opening keeps the bench's analyses
+# WHOLE (every row with its values, not the count, the types or the names: a state with
+# the same types and other values is another bench), each write the form itself makes
+# before `OK` (`Options…`, the table of an analysis's ports) takes them again, and
+# EACH OF THE FORM'S THREE DOORS THAT WRITE (`OK`, the `OK` of `Options…`, the `OK` of the
+# ports table) asks first: when they are not what was kept, nothing
+# is written, the form closes as by `Cancel`, and the session window says why, as a door
+# that did nothing does (ase::ui::door_refused: the Command window, the status, the line
+# over the status bar; said while a run or a campaign goes, the status word is the
+# run's and stays). No attempt is made to carry what was typed over.
+# The rows as kept: each row's keys and values in a spelling of their own, so two reads
+# of one bench compare equal whatever wrote it.
+proc ase::ui::chana_bench {key} {
+  set out {}
+  catch {
+    foreach r [ase::state_get [ase::session_state $key] analyses] {
+      set c {}
+      foreach {k v} $r { lappend c $k $v }
+      lappend out $c
+    }
+  }
+  return $out
+}
+proc ase::ui::chana_bench_mark {key} {
+  variable dlg
+  set dlg($key,anbench) [ase::ui::chana_bench $key]
+}
+# 1 when the bench's analyses are not what the form's opening (or its own last write)
+# kept; 0 with no form's record.
+proc ase::ui::chana_bench_moved {key} {
+  variable dlg
+  if {![info exists dlg($key,anbench)]} { return 0 }
+  return [expr {$dlg($key,anbench) ne [ase::ui::chana_bench $key]}]
+}
+proc ase::ui::chana_stale_why {} {
+  return "ase: the analyses of this bench changed while the form Choose Analyses was up:\
+ nothing of the form was applied; open Analyses > Choose\u2026 again"
+}
+# The form closes as by `Cancel` and the sentence is said.
+proc ase::ui::chana_stale_close {key} {
+  ase::ui::chana_cancel $key
+  set msg [ase::ui::chana_stale_why]
+  if {[ase::ui::status_resting $key] eq {running}} {
+    ## said while a run or a campaign of this session goes: the status word is the run's
+    ## and stays (`keep` 1, which leaves the Command window's sentence to the caller)
+    catch {::ase::echo $msg error}
+    catch {ase::ui::door_refused $key $msg 0 1}
+  } else {
+    catch {ase::ui::door_refused $key $msg}
+  }
+}
+# The sentence is taken down by the opening it asks for, by a Session > `Load State` that
+# went well and by the next write of the bench's analyses from the pane (its `Enable` box,
+# its `Delete`), so that it never stands over a bench it is no longer true of; when it
+# still stands (and only
+# it: another door's sentence is that door's to lift).
+proc ase::ui::chana_stale_lift {key} {
+  if {[ase::ui::status_why_up $key] ne [ase::ui::chana_stale_why]} { return 0 }
+  return [ase::ui::door_done $key]
+}
+# Session > `Load State` and the Analyses pane's `Delete` have just written the bench:
+# a form Choose Analyses that is up and now out of date closes at that moment, as by
+# `Cancel`; with the sentence when the form held a change (something typed or ticked in
+# this opening). 1 when a form was closed.
+proc ase::ui::chana_bench_gone {key} {
+  variable wins; variable dlg
+  if {![dict exists $wins $key] || ![winfo exists [dict get $wins $key].chana]} { return 0 }
+  if {![ase::ui::chana_bench_moved $key]} { return 0 }
+  set held 0
+  catch {
+    ase::ui::chana_cache_save $key
+    foreach n [array names dlg $key,anedit,*] {
+      if {[dict size $dlg($n)] > 0} { set held 1 ; break }
+    }
+  }
+  if {$held} { ase::ui::chana_stale_close $key } else { ase::ui::chana_cancel $key }
+  return 1
+}
+
 proc ase::ui::chana_cancel {key} {
   variable wins; variable dlg
   array unset dlg $key,antype
   array unset dlg $key,anen
   array unset dlg $key,anextra
+  array unset dlg $key,anbench   ;# issue 2185: what the opening found goes with the form
   # issue 1454: the two Stage 9 subdialogs are Tk children of `.chana`, so the
   # destroy below takes their WINDOWS -- these are their RECORDS, which would
   # otherwise outlive them exactly as `anextra` did before item 10.
@@ -17103,6 +17368,8 @@ proc ase::ui::chana_x_ok {key} {
   variable wins; variable dlg
   if {![dict exists $wins $key] || ![info exists dlg($key,antype)] \
       || ![info exists dlg($key,anextra)]} { return }
+  ## issue 2185: a form that is out of date writes nothing by this door either
+  if {[ase::ui::chana_bench_moved $key]} { ase::ui::chana_stale_close $key ; return }
   # ⚠ THE SAME MEMBERSHIP GUARD AS chana_ok, AND IT IS NEEDED HERE TOO. This
   # door writes the bench through the same ase::session_update, and its
   # `[info exists dlg($key,antype)]` test is TRUE for an `antype` of `{}`.
@@ -17163,6 +17430,7 @@ proc ase::ui::chana_x_ok {key} {
   if {$idx >= 0} { lset rows $idx $row } else { lappend rows $row }
   dict set st analyses $rows
   ase::session_update $key $st
+  ase::ui::chana_bench_mark $key   ;# issue 2185: this write is the form's own
   ase::ui::populate $key
   array unset dlg $key,anextra
   catch {destroy [dict get $wins $key].chana.x}
@@ -17488,6 +17756,8 @@ proc ase::ui::setup_ok {key} {
   variable wins; variable dlg
   set w [ase::ui::setup_win $key]
   if {$w eq {} || ![info exists dlg($key,anports)]} { return }
+  ## issue 2185: a form that is out of date writes nothing by this door either
+  if {[ase::ui::chana_bench_moved $key]} { ase::ui::chana_stale_close $key ; return }
   set _sim [ase::ui::chana_sim $key]
   if {[ase::ui::chana_committable $key] eq {}} {
     catch {::ase::echo [ase::analysis_commit_refusal $_sim $dlg($key,antype)] error}
@@ -17519,6 +17789,7 @@ proc ase::ui::setup_ok {key} {
   if {$idx >= 0} { lset rows $idx $merged } else { lappend rows $merged }
   dict set st analyses $rows
   ase::session_update $key $st
+  ase::ui::chana_bench_mark $key   ;# issue 2185: this write is the form's own
   ase::ui::populate $key
   array unset dlg $key,anports
   catch {destroy $w.scan}
@@ -22525,9 +22796,13 @@ proc ase::ui::load_state_ok {key} {
   if {[ase::session_dirty $key]} {
     ## issue 2130: over the session window (the browser is gone)
     set over [dict get $wins $key]
-    ase::ui::confirm $key {Load State} \
+    set cw [ase::ui::confirm $key {Load State} \
       "Discard unsaved edits of this session\nand load $lib/$cell/$view?" \
-      [list ase::ui::do_load_state_from $key $path] $over
+      [list ase::ui::do_load_state_from $key $path] $over]
+    ## issue 2186: the keyboard starts on `Cancel`, as in the other boxes whose `OK`
+    ## loses work: one Return right after the browser's `OK` dropped the session's
+    ## unsaved edits
+    ase::ui::confirm_safe_default $cw
   } else {
     ase::ui::do_load_state_from $key $path
   }
@@ -22575,6 +22850,8 @@ proc ase::ui::do_load_state_from {key path} {
   # is (minimal contract arm — viewer_restore gates internally)
   ase::ui::viewer_restore $key
   catch {ase::ui::camp_said_done $key loadstate}   ;# issue 1947: its own sentence
+  catch {ase::ui::chana_stale_lift $key}   ;# issue 2185: an earlier sentence of a form out of date goes
+  catch {ase::ui::chana_bench_gone $key}   ;# issue 2185: a Choose Analyses form now out of date
   ## issue 2128: the load has ended well: a session with no state name of its own reads
   ## as unchanged from here on (ase::session_loaded). Last, so a load that raises on its
   ## way (the panes, the viewer) leaves the session reading as changed.
@@ -23029,14 +23306,19 @@ proc ase::ui::save_state_ok {key} {
 # the keyboard.
 #
 # Fixed HERE and not in `ase::ui::confirm`, deliberately: that proc is shared
-# (Load State discards unsaved edits through it too, :6288) and its
-# "Return = proceed" contract is documented at :4036. Narrowing the change to
-# the caller that can lose a file leaves every other confirm exactly as it was.
+# and its "Return = proceed" contract is documented there; each caller whose
+# `OK` loses work asks for this start (Save State's two questions; issue 2132:
+# the two Results boxes; issue 2186: Load State's `Discard unsaved edits ...`).
 # Escape already destroyed; now Return does too, and OK is one click or one Tab.
+# ISSUE 2186: AND RETURN ANSWERS THE BUTTON THAT HOLDS THE KEYBOARD. The box starts on
+# `Cancel`, so the first Return still cancels; with the keyboard taken to `OK` (one
+# Tab) Return now presses `OK`, where it cancelled: a designer who took the keyboard
+# there means it. Return anywhere else in the box cancels, as before.
 proc ase::ui::confirm_safe_default {w} {
   if {$w eq {} || ![winfo exists $w]} { return }
   catch {focus $w.btns.cancel}
   catch {bind $w <Return> [list destroy $w]}
+  catch {bind $w.btns.proceed <Return> "[list $w.btns.proceed invoke] ; break"}
 }
 
 # Tie a confirm's life to the dialog that raised it.

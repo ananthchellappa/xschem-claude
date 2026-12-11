@@ -110,13 +110,15 @@ Run and Run with a stand-in simulator (U5); a second session window (U6).
    shape, proposed words `ase: the Saves row <row> will hold nothing: the simulator saves
    no value of a device whose name holds a bracket (<the instance of a bus, or the device
    itself>); place the instances one by one under names of their own`.
+   ANSWERED on 2026-12-10 (`say`) and built as issue 2184.
 2. **The cell is `Save Options`.** The card says "the row's cell"; a Saves row has no Value
    cell, so the sentence stands in the one cell of words the row has. The other way: the
    Command window alone.
 3. **Said again at a new tick.** A row unticked and ticked again says the sentence again.
    The other way: once per row for the life of the session window.
 4. **A look is owed**: driven off screen; the tip of the cell is asked by a row, its picture
-   on the user's own screen has not been seen.
+   on the user's own screen has not been seen. (The tip was one line wider than the screen;
+   since issue 2183 it wraps to the screen's width.)
 5. **A third way that works, which the sentence does not name.** With the brackets of the
    instance's name replaced in the netlist (`x1<1>` or `x1_1_` for `x1[1]`), both simulators
    save the device's current under the name typed that way (`i(@m.x1<1>.m1[id])`; measured

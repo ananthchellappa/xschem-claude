@@ -49,8 +49,8 @@
 #          replaces so an untouched visible field (GR5c) and a field hidden
 #          behind `▸ Advanced` (GR5d) keep their stored values, covers the
 #          Advanced toggle too (GR5e, GR5l), records only what was TOUCHED
-#          (GR5f), and is not committed for any type but the visible one
-#          (GR5g). It
+#          (GR5f), and is committed at OK for every analysis changed in the
+#          opening (GR5g; issue 2185 -- until then for the visible one alone). It
 #          dies with the dialog, by Cancel (GR5h) and by a bare window-manager
 #          destroy (GR5i); Enable rides with it (GR5j); and clicking all eleven
 #          cells then pressing OK writes the same bytes as never opening the
@@ -65,9 +65,9 @@
 #          (GR6a), a merged value equal to the field's declared default writes
 #          no key and a non-default one does (GR6b), an emptied field deletes
 #          its stored key (GR6c), and a retyped live widget beats the cache
-#          (GR6d). It is STILL A SINGLE-TYPE WRITE -- GR6e presses OK with
-#          another type's edit cached and asks for every other row of the bench
-#          back byte for byte -- and it writes the same bytes as never opening
+#          (GR6d). Each row takes its own edits and no other row's -- GR6e
+#          presses OK with another type's edit cached and asks that it lands in
+#          its own row (issue 2185) -- and it writes the same bytes as never opening
 #          the dialog (GR6f). The cached copy of Enable never reaches the row
 #          (GR6g), because the reader answers in FIELDS. GR6h pins the one
 #          residual: the precondition banner's `chana_merged_row` still reads
@@ -4363,9 +4363,11 @@ if {[info exists ::has_x] && [info commands winfo] ne {}} {
   check "GR5f visiting a type caches no key at all; typing into one caches that\
  key and nothing else" [list $R5F_UNTOUCHED $R5F_TOUCHED] [list {} {stop 500u}]
 
-  ## GR5g -- OK COMMITS THE VISIBLE TYPE AND ONLY IT. D4's reason survives the
-  ## reversal untouched, and the user did not ask for a multi-type write. The
-  ## third term is the positive control that the two values differ.
+  ## GR5g -- OK COMMITS EVERY ANALYSIS CHANGED IN THE OPENING (issue 2185; the
+  ## user's choice of 10 December 2026). This row pinned the rule that choice
+  ## replaces ("OK writes the visible type alone", expected {2meg 1u 1}): the
+  ## remembered tran edit was dropped at OK without a word. The third term is
+  ## still the control that the two values differ from the stored one.
   set gw [r5_open $key]
   $gw.types.tran invoke
   update
@@ -4379,11 +4381,11 @@ if {[info exists ::has_x] && [info commands winfo] ne {}} {
   update
   set R5G_TRAN [ase::ui::chana_row $key tran]
   set R5G_AC   [ase::ui::chana_row $key ac]
-  check "GR5g OK writes the visible type alone -- the remembered tran edit is\
- NOT written, and the ac edit is" \
+  check "GR5g OK writes every analysis changed in the opening (issue 2185) -- the\
+ remembered tran edit IS written, and the ac edit is" \
     [list [ase::state_get $R5G_AC stop] [ase::state_get $R5G_TRAN stop] \
-          [expr {[ase::state_get $R5G_TRAN stop] ne {500u}}]] \
-    {2meg 1u 1}
+          [expr {[ase::state_get $R5G_TRAN stop] ne {1u}}]] \
+    {2meg 500u 1}
 
   ## GR5l -- THE SAVE MERGES OVER THE TYPE'S OWN EARLIER CACHE, and this is the
   ## journey that needs it: open `▸ Advanced`, type into `tmax`, close the
@@ -4714,12 +4716,13 @@ if {[info exists ::has_x] && [info commands winfo] ne {}} {
           [ase::state_get [ase::ui::chana_row $key tran] tmax]] \
     {7n 1 9n}
 
-  ## GR6e -- ONE OK WRITES ONE TYPE, AND THIS IS THE D4 GUARD. The remembered
-  ## `tran` edit is sitting in the cache, fully available to the commit door,
-  ## and OK on `ac` must not spend it. Term 1 is the positive control that it
-  ## was there; term 3 asks for EVERY OTHER ROW of the bench back byte for byte,
-  ## so a reader widened to "every cached type" reddens here and not merely on
-  ## the one field a narrower row happened to name.
+  ## GR6e -- EACH ROW TAKES ITS OWN EDITS AND NO OTHER ROW'S (issue 2185). This
+  ## was the D4 guard ("one OK writes ONE type": the tran edit in the cache must
+  ## not be spent by OK on `ac`; expected {{tmax 7n} 2meg 0 1}); the user's choice
+  ## of 10 December 2026 replaces that rule: OK writes every analysis changed in
+  ## the opening. Term 1 is the control that the edit was in the cache; term 3
+  ## that it does not land in the `ac` row; term 4 that it lands in the `tran`
+  ## row; term 5 asks for every row but those two back byte for byte.
   ase::session_update $key $R6FIX
   set ::ase::ui::dlg($key,advopen) 0
   set gw [r5_open $key]
@@ -4748,12 +4751,17 @@ if {[info exists ::has_x] && [info commands winfo] ne {}} {
     if {[ase::state_get $r6b type] ne {ac}} { lappend R6E_AFTER $r6b }
   }
   set R6E_AC [ase::ui::chana_row $key ac]
-  check "GR6e one OK writes ONE type: the folded tran edit is cached and\
- available, the ac row is written, no other type's field lands in it, and every\
- other row of the bench comes back byte for byte" \
+  set R6E_REST0 {} ; set R6E_REST1 {}
+  foreach r6b $R6E_OTHERS { if {[ase::state_get $r6b type] ne {tran}} { lappend R6E_REST0 $r6b } }
+  foreach r6b $R6E_AFTER  { if {[ase::state_get $r6b type] ne {tran}} { lappend R6E_REST1 $r6b } }
+  check "GR6e one OK writes every analysis changed in the opening, each row its\
+ own edits (issue 2185): the folded tran edit is cached, the ac row is written,\
+ the tran edit does not land in it, it lands in the tran row, and every row but\
+ those two comes back byte for byte" \
     [list $R6E_CACHED [ase::state_get $R6E_AC stop] \
-          [dict exists $R6E_AC tmax] [expr {$R6E_AFTER eq $R6E_OTHERS}]] \
-    [list {tmax 7n} 2meg 0 1]
+          [dict exists $R6E_AC tmax] [ase::state_get [ase::ui::chana_row $key tran] tmax] \
+          [expr {$R6E_REST1 eq $R6E_REST0}]] \
+    [list {tmax 7n} 2meg 0 7n 1]
 
   ## GR6f -- THE BYTE-IDENTITY ROW FOR THE NEW READER: GR5k with the disclosure
   ## in it. Click every cell, fold `▸ Advanced` open and shut on each one, press

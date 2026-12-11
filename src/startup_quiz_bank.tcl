@@ -6314,8 +6314,7 @@ startup_quiz::add results-delete-box-over-dialog {
        {Over the schematic window}}
   ok  0
   why {The question comes up on its dialog and stays above it, with the keyboard on
-       Cancel. Cancel, Escape, the close button and Return delete nothing; OK is one
-       click away. The box goes away with its dialog. 'exists. Overwrite?' of Results >
+       Cancel. Cancel, Escape, the close button and Return there delete nothing. The box goes away with its dialog. 'exists. Overwrite?' of Results >
        Save... comes up over the Save dialog the same way. With another name typed in
        the dialog, its OK writes over nothing: it asks about that name if it
        exists, and saves if it is new.}
@@ -6355,7 +6354,7 @@ startup_quiz::add results-boxes-start-on-cancel {
   why {The first Return raises 'exists. Overwrite?' with the keyboard on Cancel, so the
        second Return cancels and nothing is written. The box of Results > Delete...
        starts on Cancel too: Return right after Delete deletes nothing. OK is one click
-       away, or one Tab and the space bar.}
+       away, or one Tab and then Return or the space bar.}
   proof {[P_body ::ase::ui::rsave_ok {ase::ui::confirm_safe_default $cw}]
          && [P_body ::ase::ui::rdel_delete {ase::ui::confirm_safe_default $cw}]
          && [P_body ::ase::ui::confirm_safe_default {focus $w.btns.cancel}]}
@@ -7477,6 +7476,94 @@ startup_quiz::add bus-instance-device-current-says-it {
          && [P_body ::ase::ui::pane_click {catch {ase::ui::bus_saves_say $key}}]
          && [P_body ::ase::ui::populate {[ase::ui::bus_save_cell $st $row]}]
          && [P_body ::ase::bus_save_why {the simulator saves no current of a device under an instance of a bus}]}
+}
+# Issue 2183.
+startup_quiz::add tip-wider-than-screen-wraps {
+  type mc  kind howto  topic {ASE-L saves}
+  q   {In ASE-L's Saves tab a row's Save Options cell shows 'not saved:' and the start of a
+       long sentence. You hold the pointer over the cell. How does the tip show a sentence
+       that is wider than the screen?}
+  a   {{In several lines, each no wider than the screen, with the whole sentence in view}
+       {On one line that runs off the right edge of the screen}
+       {It shows the first words and three dots}
+       {No tip comes up for a sentence that long}}
+  ok  0
+  why {A tip of the ASE-L window that is wider than the screen is wrapped at blanks to the
+       screen's width, so the end of the sentence, with its second cure, can be read. A tip
+       that fits looks as it did. The Command window holds the whole sentence too.}
+  proof {[P_proc ::ase::ui::tip_wrapped]
+         && [P_body ::ase::ui::tip_show {[ase::ui::tip_wrapped $W $txt]}]}
+}
+# Issue 2184.
+startup_quiz::add device-placed-as-bus-saves-nothing {
+  type tf  kind myth  topic {ASE-L saves}
+  q   {A transistor is placed as a bus, M9[1:0]. In ASE-L you tick Save on the row
+       i(@m9[1][id]) and run: the current of that instance is in the results.}
+  ok  false
+  why {The simulator reads a device's name up to its first bracket, so it saves no value of
+       a device whose name holds one: not the current of m9[1], and not gm or vth of a
+       device under an instance of a bus (@m.xb[1].m1[gm]). ASE-L says so when the row's
+       Save is ticked, in the Command window and in the row's Save Options cell, and names
+       the cure: place the instances one by one under names of their own.}
+  proof {[P_proc ::ase::output_bracket_device]
+         && [ase::output_bracket_device {i(@m9[1][id])}] eq {m9[1]}
+         && [P_body ::ase::bracket_save_why {the simulator saves no value of a device whose name holds a bracket}]
+         && [P_body ::ase::ui::bus_saves_say {[ase::bracket_save_why $newo]}]}
+}
+# Issue 2185.
+startup_quiz::add choose-analyses-ok-applies-all-changed {
+  type tf  kind myth  topic {ASE-L Choose Analyses}
+  q   {In Analyses > Choose... of ASE-L you click op and untick Enable, click ac and untick
+       it, and press OK. Only ac, the analysis shown at OK, is switched off.}
+  ok  false
+  why {OK applies every analysis you changed in that opening of the form: op and ac are
+       both off, in the Analyses pane and in the saved state. If one of them cannot be
+       stored (an enabled analysis with a field left empty), the form stays, shows that
+       analysis with the reason, and nothing is written. Cancel writes nothing.}
+  proof {[P_proc ::ase::ui::chana_changed]
+         && [P_body ::ase::ui::chana_ok {[ase::ui::chana_ok_others $key]}]}
+}
+# Issue 2185, the repair pass: a form that is out of date writes nothing.
+startup_quiz::add choose-analyses-out-of-date-writes-nothing {
+  type tf  kind myth  topic {ASE-L Choose Analyses}
+  q   {With Analyses > Choose... of ASE-L up and a stop time typed in it, you load a state
+       whose analyses are other ones with Session > Load State. The form's OK would then write the typed stop time
+       into the loaded state.}
+  ok  false
+  why {The form is closed when a state is loaded or a row is deleted in the Analyses pane
+       under it, and the session window says that nothing of the form was applied. A form
+       that is out of date writes nothing: if the bench's analyses changed by any road while
+       it was up, its OK writes nothing, closes it and says so. Open Analyses > Choose...
+       again.}
+  proof {[P_proc ::ase::ui::chana_bench_moved]
+         && [P_body ::ase::ui::chana_ok {[ase::ui::chana_bench_moved $key]}]
+         && [P_body ::ase::ui::do_load_state_from {ase::ui::chana_bench_gone $key}]}
+}
+# Issue 2186.
+startup_quiz::add load-state-box-starts-on-cancel {
+  type tf  kind myth  topic {ASE-L boxes}
+  q   {Session > Load State on an ASE-L session with unsaved edits: you choose a state and
+       press OK, then Return. The Return answers the box 'Discard unsaved edits of this
+       session and load ...?' with OK and the edits are gone.}
+  ok  false
+  why {That box starts with the keyboard on Cancel, as the overwrite boxes and the box of
+       Results > Delete... do: the Return cancels and the unsaved edits are still there.
+       To load, click OK, or press Tab and then Return.}
+  proof {[P_body ::ase::ui::load_state_ok {ase::ui::confirm_safe_default $cw}]}
+}
+startup_quiz::add box-return-answers-focused-button {
+  type mc  kind howto  topic {ASE-L boxes}
+  q   {The box 'Delete r10a?' of Results > Delete... is up with the keyboard on Cancel. You
+       press Tab, so that OK holds the keyboard, and then Return. What happens?}
+  a   {{The result is deleted: Return presses the button that holds the keyboard}
+       {Nothing is deleted: Return always cancels in this box}
+       {The box asks once more}
+       {Nothing: only the space bar presses a button}}
+  ok  0
+  why {In the boxes that start on Cancel (Delete, exists. Overwrite?, Overwrite State,
+       Discard unsaved edits), the first Return cancels. Once you have taken the keyboard
+       to OK with Tab, Return presses OK, as the space bar does.}
+  proof {[P_body ::ase::ui::confirm_safe_default {bind $w.btns.proceed <Return>}]}
 }
 
 # ---------------------------------------------------------------------- Menu key texts

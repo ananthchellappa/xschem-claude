@@ -5,7 +5,7 @@
 ## Results > `Save…` Return in `Save As` (the form's own way to submit) and Return once
 ## more wrote over the saved result. They now start on `Cancel`, as the overwrite box
 ## of Session > `Save State` does: Return cancels, and `OK` is one click away, or one
-## Tab and the space bar. Return cancels with the keyboard on `OK` too, as in that box.
+## Tab and the space bar. (Since issue 2186 Return with the keyboard on `OK` presses it.)
 ##
 ## Run:  tests/headless/run_suites.sh [--nogui] test_ase_delete_overwrite_boxes_start_on_cancel_2132
 ##
@@ -16,13 +16,13 @@
 ##             the keyboard was on `Cancel`, nothing is written over, the dialog stays
 ##   K2132-C3  `OK` is one Tab and the space bar away: the result is deleted; and a
 ##             click on `OK` writes over (the disk)
-##   K2132-C4  the keyboard taken to `OK` with Tab, Return: it cancels, as in the box of
-##             Session > `Save State` (an open question of issue 2132)
+##   K2132-C4  the keyboard taken to `OK` with Tab, Return: it deletes (issue 2186: Return
+##             answers the button that holds the keyboard; it cancelled before)
 ##   K2132-C6  the keyboard left in `Save As` while the box is up (a window manager that
 ##             gives a new box no keyboard), Return there: the question is asked again
 ##             and nothing is written over
 ##   K2132-C5  the third box of the family, `Discard unsaved edits of this session and
-##             load …?` of Session > `Load State`, still starts on `OK` (left as it was)
+##             load …?` of Session > `Load State`, starts on `Cancel` too (issue 2186)
 ## RED FIRST on the code before the repair (this suite with a copy of that source
 ## folder as XSCHEM_SHAREDIR): C1 C2 (the result deleted, the result written over), C3
 ## (Tab went to `Cancel`), C4 (the keyboard started on `OK` and Tab took it off). G1, C5
@@ -140,10 +140,14 @@ check "K2132-C3 `OK` is one Tab and the space bar away: Results > Delete…, a r
  Tab (the keyboard is on `OK`), the space bar: the result is deleted and the dialog says\
  so; and a click on `OK` in `keep exists. Overwrite?` writes over the saved result (its\
  old file is gone, the result is there)" $c3 {1 {tab proceed} 0 {Deleted 1 saved result.} 1 0 1}
+## (issue 2186, the user's choice of 10 December 2026: Return answers the button that
+## holds the keyboard. This row pinned the rule that choice replaces, "in a box that
+## starts on `Cancel`, Return cancels wherever the keyboard is", expected
+## {1 {tab proceed} 1 1 {}}: the result stayed.)
 check "K2132-C4 Results > Delete…, a row, `Delete`, Tab (the keyboard is on `OK`), Return: the\
- box goes and nothing is deleted (the result is on the disk, the dialog says nothing),\
- as in the overwrite box of Session > Save State: in a box that starts on `Cancel`,\
- Return cancels wherever the keyboard is" $c4 {1 {tab proceed} 1 1 {}}
+ box goes and the result IS deleted (it is gone from the disk, the dialog says so):\
+ Return answers the button that holds the keyboard (issue 2186)" \
+  $c4 {1 {tab proceed} 1 0 {Deleted 1 saved result.}}
 
 ## ── C6: the keyboard left in `Save As` while the box is up (a guard) ──────────────
 t_wr [file join $ROOT keep MARK] x
@@ -176,9 +180,11 @@ t_box_has_kb
 set c5 [list [ase::session_dirty $gkey] $up [t_kb]]
 catch {$bx.btns.cancel invoke} ; update
 lappend c5 [ase::session_dirty $gkey]
+## (issue 2186: the third box starts on `Cancel` too; this row read `proceed` while it
+## was left as it was)
 check "K2132-C5 Session > Load State on a session with unsaved edits, a state chosen, OK: its\
- box still comes up with the keyboard on `OK` (left as it was: an open question of issue\
- 2132); `Cancel` discards nothing" $c5 {1 1 proceed 1}
+ box comes up with the keyboard on `Cancel`, as the two Results boxes (issue 2186);\
+ `Cancel` discards nothing" $c5 {1 1 cancel 1}
 }
 }
 catch {ase::ui::close $gkey}

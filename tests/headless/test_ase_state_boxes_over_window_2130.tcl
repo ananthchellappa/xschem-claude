@@ -142,11 +142,13 @@ catch {destroy $bx} ; update
 if {!$HAVEWM} {
   puts "skip: K2130-L1 no window manager on this display (none gives a new box the keyboard)"
 } else {
+## (issue 2186: the box starts on `Cancel`, as the other boxes whose `OK` loses work; this
+## row read `proceed` twice while it started on `OK`)
 check "K2130-L1 Session > Load State on a session with unsaved edits, a state chosen, OK, with\
  the session window at two places: each time the box `Discard unsaved edits of this\
  session and load …?` is centred on the session window, whole inside the screen, above\
- the session window, the keyboard on its `OK`" \
-  $l1 {1 {1 1 {1 1 1 proceed}} {1 1 {1 1 1 proceed}}}
+ the session window, the keyboard on its `Cancel` (issue 2186)" \
+  $l1 {1 {1 1 {1 1 1 cancel}} {1 1 {1 1 1 cancel}}}
 }
 
 ## ── L2: the session window most of the way off the screen ─────────────────────────

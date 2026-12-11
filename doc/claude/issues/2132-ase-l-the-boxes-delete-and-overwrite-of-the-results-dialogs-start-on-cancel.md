@@ -54,6 +54,9 @@ Results > `Delete…`, the row clicked, `Delete`, Return: the box gone, `r10a` o
 
 1. Whether Return with the keyboard on `OK` (after a Tab) should answer `OK`, in the three
    boxes that start on `Cancel`. Today it cancels there and the space bar is the key for `OK`.
+   ANSWERED on 2026-12-10 (`ok-on-ok`) and built as issue 2186: Return presses the button
+   that holds the keyboard; row K2132-C4 is turned.
 2. Whether the box of Session > `Load State` should start on `Cancel` as well (it discards
    the unsaved edits of a session). Measured by the second reader of this item: one Return
    at that box drops the session's unsaved edits (issue 2130, Open 1).
+   ANSWERED on 2026-12-10 (`cancel`) and built as issue 2186; row K2132-C5 is turned.

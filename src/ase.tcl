@@ -11825,6 +11825,73 @@ proc ase::bus_save_why {rows {form long}} {
   return "ase: $n Saves rows will hold nothing ($ex and [expr {$n - 1}] more): $tail"
 }
 
+# ISSUE 2184 -- THE OTHER ROWS THAT WILL HOLD NOTHING FOR A BRACKET IN THE DEVICE'S NAME, AND
+# THEIR SENTENCE. The simulator reads a device's name up to its first `[` (issue 2129), so
+# no value of such a device is saved, whatever the parameter: `@m.xb[1].m1[gm]` and
+# `@m.xb[1].m1[vth]` of a device under an instance of a bus, and `@m9[1][id]`,
+# `i(@m9[1][id])`, `@m9[0][gm]` of a device that is itself placed as a bus (`M9[1:0]`) hold
+# nothing on both simulators, where the same under a name of its own holds its value.
+# ase::output_bracket_device answers, for a row that is one such signal, the path up to and
+# with the LAST bracketed level, as ase::output_bus_current spells it (`xb[1]`; `m9[1]` for
+# the device itself; `xb[1].m9[0]`), else {}: one leading `-` allowed, `@<device>[<parameter>]`
+# bare or inside the current's wrapper `i( )`, with a bracket in the device's name. A row
+# that issue 2129 tells (a current's wrapper round a device UNDER an instance of a bus)
+# answers {} here: it keeps its own sentence, whose first cure is true for it. A voltage's
+# wrapper (`v(@m.xb[1].m1[vgs])`) was not measured and answers {}. PURE.
+proc ase::output_bracket_device {ex} {
+  set e [string trim $ex]
+  if {[string index $e 0] eq {-} && [string index $e 1] ne {-}} { set e [string range $e 1 end] }
+  ## (the repair pass, the second reading's F2) A DEVICE'S NAME IS ITS LEVELS, each a word
+  ## with the indexes it carries, joined by dots: no `@`, no operator and no bracket of
+  ## another signal comes into it, so a text that holds a second `@` or an operator
+  ## (`@m1[gm]/@m1[id]`, `@m.xb[1].m1[gm]/@m.xb[1].m1[id]`) is an expression and answers {}
+  set nm {[^\s()\[\]@.,;:+\-*/^=<>!&|?%~]+}
+  set ix {(?:\[[^\s()\[\]@.,;+\-*/^=<>!&|?%~]+\])*}
+  set dv "$nm${ix}(?:\\.$nm${ix})*"
+  if {![regexp -nocase "^i\\(\\s*@($dv)\\\[$nm\\\]\\s*\\)\$" $e -> dev]
+      && ![regexp "^@($dv)\\\[$nm\\\]\$" $e -> dev]} { return {} }
+  if {[string first \[ $dev] < 0} { return {} }
+  if {[ase::output_bus_current $ex] ne {}} { return {} }
+  set parts [split $dev .]
+  set lev [lrange $parts [expr {[llength $parts] >= 3 ? 1 : 0}] end]
+  for {set i [expr {[llength $lev] - 1}]} {$i >= 0} {incr i -1} {
+    if {[string first \] [lindex $lev $i]] >= 0} { return [join [lrange $lev 0 $i] .] }
+  }
+  return {}
+}
+# The rows of `state` that are such a row now, with their Save ticked: each row's text
+# once, in the order of the table (as ase::bus_save_rows). PURE.
+proc ase::bracket_save_rows {state} {
+  set out {}
+  if {$state eq {}} { return $out }
+  foreach o [ase::state_get $state outputs] {
+    if {![dict exists $o expr] || [ase::state_get $o save 0] ne {1}} { continue }
+    set ex [string trim [dict get $o expr]]
+    if {$ex eq {} || [ase::output_bracket_device $ex] eq {}} { continue }
+    if {[lsearch -exact $out $ex] < 0} { lappend out $ex }
+  }
+  return $out
+}
+# THEIR ONE SENTENCE, in the shape of ase::bus_save_why (the first row named, the others
+# counted; `form` long for the Command window, cell for the row's cell). The row is named
+# with the tab it stands in (ase::output_tab): a device's parameter typed bare is a row of
+# Measures, the current's wrapper a row of Saves. One cure, the one that holds for every
+# such row: the instances under names of their own. {} for no row. PURE.
+proc ase::bracket_save_why {rows {form long}} {
+  if {![llength $rows]} { return {} }
+  set ex [lindex $rows 0]
+  set path [ase::output_bracket_device $ex]
+  if {$path eq {}} { return {} }
+  set tail "the simulator saves no value of a device whose name holds a bracket ($path);\
+ place the instances one by one under names of their own"
+  if {$form eq {cell}} { return "not saved: $tail" }
+  set tab [expr {[ase::output_tab $ex] eq {saves} ? {Saves} : {Measures}}]
+  set n [llength $rows]
+  if {$n == 1} { return "ase: the $tab row $ex will hold nothing: $tail" }
+  foreach r $rows { if {[ase::output_tab $r] ne [ase::output_tab $ex]} { set tab {} } }
+  return "ase: $n [expr {$tab eq {} ? {} : "$tab "}]rows will hold nothing ($ex and [expr {$n - 1}] more): $tail"
+}
+
 # A PLAIN output row names one signal, optionally negated (`-i(v1)`, the one
 # ngspice idiom committed benches rely on; ngspice saves it as `i(v1)`):
 # see ase::output_is_signal.  Anything else -- `Vcc/I(Vr)`, `v(a) 2 *`,
