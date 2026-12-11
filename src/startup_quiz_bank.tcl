@@ -3841,6 +3841,35 @@ startup_quiz::add calc-measure-of-an-expression {
          && [P_body ::calc::et_check_text {set p [calc::ix_meas_prep $m]}]
          && [dict get [calc::ix_meas_prep [calc::meas_split {value(vf(out)-vf(minus),1e6)}]] vals] eq [list rpn [dict get [calc::ix_route {vf(out)-vf(minus)}] rpn] x 1e6]}
 }
+# issue 2163: a token that begins with a number and is not one.
+startup_quiz::add postfix-number-is-whole {
+  type tf  kind myth  topic {Postfix texts}
+  q   {In an ASE-L output row or the Calculator, the postfix text vt(out) 1k5 * multiplies
+       the signal by 1500.}
+  ok  false
+  why {1k5 is no number here. A number is digits, then its scale and unit: 1.5k, 2ms,
+       10pF, 1V/s, 100%. The row and the Calculator refuse the text and name the token:
+       '1k5' is not a number and not a vector; write 1.5k or 2ms. It used to read 1000
+       and drop the 5 with no word. Type 1.5k. A number glued to what follows it is
+       refused the same way: for 2*vt(out) inside a postfix text write 2 vt(out) *.}
+  proof {[P_proc ::wviewer::rpn_number] && ![wviewer::rpn_number 1k5] && [wviewer::rpn_number 1.5k]
+         && [wviewer::rpn_number 2ms] && ![wviewer::rpn_number 2*vt(out)]
+         && [wviewer::rpn_number 1V/s] && [wviewer::rpn_number 100%] && ![wviewer::rpn_number 3/4]
+         && [wviewer::rpn_number_msg 1k5] eq {'1k5' is not a number and not a vector; write 1.5k or 2ms}
+         && [P_has src/save.c {endptr) > n && rpn_number(n, endptr)}]}
+}
+# issue 2164: a running average with a negative window.
+startup_quiz::add ravg-negative-window {
+  type tf  kind myth  topic {Postfix texts}
+  q   {A running average with a negative window, as in vt(out) -1u ravg(), averages over
+       the microsecond ahead of each point.}
+  ok  false
+  why {ravg() looks back over its window, and the window must be above 0. With a negative
+       window the row is 0 at every point and the Calculator answers 0, as del() does for
+       a negative delay. It used to give the running integral divided by the window,
+       which is no average, with no word.}
+  proof {[P_has src/save.c {ravg() window must be >= 0}] && [P_has src/save.c {del() delay must be >= 0}]}
+}
 # issue 2043: the phase of a difference of AC signals.
 startup_quiz::add ase-out-phase-of-a-difference {
   type mc  kind howto  topic {ASE-L AC rows}

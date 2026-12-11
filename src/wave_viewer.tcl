@@ -5429,7 +5429,7 @@ proc wviewer::sweep_token {s} {
 # engine (every unit-style call in test_wave_viewer.tcl) still gets the
 # fold-mode answer and the proc stays unit-testable.
 # Returns {} when every token is (a) an operator/function
-# from the C table, (b) a number by the strtod-prefix rule (spice suffixes
+# from the C table, (b) a number, WHOLE (wviewer::rpn_number; spice suffixes
 # fine: 1k), or (c) a name the engine's ONE LOOKUP LADDER would resolve; else a
 # message naming the bad token.
 # WHY Tcl-side: the C evaluator DISCARDS its own error — raw_add_vector
@@ -5467,6 +5467,15 @@ proc wviewer::sweep_token {s} {
 # reasons written out at `name_rungs`, and the mirror is held down by AGREEMENT
 # checks (test_wave_casemode.tcl leg G, test_raw_case_mode.tcl CS49*) rather
 # than by inspection.
+#
+# issue 2163: A TOKEN THAT BEGINS WITH A NUMBER IS A NUMBER ONLY WHEN THE WHOLE
+# OF IT IS ONE (wviewer::rpn_number, the engine's rule). `2*v(out)`, `1k5` and
+# `1_0` passed here as numbers and the engine read 2, 1000 and 1 and dropped
+# the rest with no word. Such a token is now a NAME, here and in the engine:
+# it reads the vector of that name when the data holds one, and with none it
+# is refused in a sentence of its own (wviewer::rpn_number_msg), which is not
+# the `unknown token` one because that one's cures (save the net, run again:
+# ase::ui::plot_unknown_token) are not this token's.
 proc wviewer::validate_rpn {rpn varlist {fuzzy {}}} {
   # operator/function tokens verbatim from plot_raw_custom_data
   # in src/save.c — case-SENSITIVE like the C strcmp table
@@ -5482,7 +5491,7 @@ proc wviewer::validate_rpn {rpn varlist {fuzzy {}}} {
   # there; the operator/number alphabet below is this proc's own.
   set index [wviewer::name_index $varlist]
   if {$fuzzy eq {}} { set fuzzy [wviewer::db_fuzzy] }
-  set toks [regexp -all -inline {\S+} $rpn]
+  set toks [wviewer::rpn_split $rpn]
   if {![llength $toks]} { return "empty expression" }
   ## issue 2043: the engine reads so many tokens (calc::rpn_maxtokens) and
   ## writes a column of zeros for more: refused by count, in the Calculator's
@@ -5493,16 +5502,83 @@ proc wviewer::validate_rpn {rpn varlist {fuzzy {}}} {
   foreach t $toks {
     if {[lsearch -exact $ops $t] >= 0} { continue }
     if {[lsearch -exact $funcs $t] >= 0} { continue }
-    if {[regexp {^[-+]?(\d|\.\d)} $t]} { continue }
+    set led [regexp {^[-+]?(\d|\.\d)} $t]
+    if {$led && [wviewer::rpn_number $t]} { continue }
     switch -- [wviewer::name_lookup $index $t $fuzzy] {
       ok { continue }
       ambiguous {
         return "ambiguous token '$t' (two variables differ only in case; use one of their exact spellings)"
       }
     }
+    if {$led} { return [wviewer::rpn_number_msg $t] }
     return "unknown token '$t' (not an operator/function, number or raw variable)"
   }
   return {}
+}
+
+# PURE (issue 2163): the tokens of a postfix text, cut where the engine cuts
+# it: at the six blanks of C's isspace() (space, tab, line feed, carriage
+# return, form feed, vertical tab), which is the delimiter string of
+# plot_raw_custom_data()'s my_strtok_r() call and calc::rpn_tokens' own. A
+# blank of another kind (a no-break space) separates nothing for the engine,
+# so it separates nothing here: the token that holds it is refused by name.
+proc wviewer::rpn_split {rpn} {
+  return [regexp -all -inline {[^ \t\n\r\f\v]+} $rpn]
+}
+
+# PURE (issue 2163): is token `t`, which begins with a number, WHOLE a number
+# as the engine reads one? The mirror of rpn_number() in src/save.c: what
+# strtod() takes (2, -2, .5, 1e3, 0x10), then nothing or a UNIT, the scale and
+# a unit (2m, 1meg, 2ms, 10pF, 5v, 1V/s, 100%). A unit holds only ASCII
+# letters, `%`, the degree sign (U+00B0), the ohm sign (U+2126) and the Greek
+# capital omega (U+03A9), and `/` where it is not the unit's first character;
+# no digit, nothing else (the micro sign is none). An exponent mark with no
+# digits after it (`2e`, `1.5eV`, `0x1p`) and a `0x` with no hex digit after
+# it are no number: the engine's reader answers 0 for them. The three signs
+# stand as escapes in the two expressions, never as characters: Tcl reads this
+# file in the system's encoding, and in a locale that is not UTF-8 a raw sign
+# is two or three other characters (band NT14). Bands NT4 and NT10
+# of tests/headless/test_calc_number_token_2163.tcl give the engine and this
+# proc one list of tokens and compare.
+proc wviewer::rpn_number {t} {
+  if {[regexp {^[-+]?0[xX]} $t]} {
+    return [regexp {^[-+]?0[xX]([0-9a-fA-F]+\.?[0-9a-fA-F]*|\.[0-9a-fA-F]+)([pP][-+]?[0-9]+([A-Za-z%\u00b0\u2126\u03a9][A-Za-z%\u00b0\u2126\u03a9/]*)?|[G-OQ-Zg-oq-z%\u00b0\u2126\u03a9][A-Za-z%\u00b0\u2126\u03a9/]*)?$} $t]
+  }
+  return [regexp {^[-+]?([0-9]+\.?[0-9]*|\.[0-9]+)([eE][-+]?[0-9]+([A-Za-z%\u00b0\u2126\u03a9][A-Za-z%\u00b0\u2126\u03a9/]*)?|[A-DF-Za-df-z%\u00b0\u2126\u03a9][A-Za-z%\u00b0\u2126\u03a9/]*)?$} $t]
+}
+
+# PURE (issue 2163): the one sentence for a token that begins with a number,
+# is not one and names no vector. It names the token, what it is not and what
+# to type, and it is short: with `Cannot measure: ` in front it stands whole on
+# the Calculator's status line for a token of eight characters (row NT12). The
+# words after the token are rpn_number_tail, the ONE place that holds them:
+# wviewer::rpn_number_cut and calc::aq_name_back find the sentence by it.
+proc wviewer::rpn_number_tail {} { return { is not a number and not a vector; write 1.5k or 2ms} }
+proc wviewer::rpn_number_msg {t} {
+  return "'$t'[wviewer::rpn_number_tail]"
+}
+
+# PURE (issue 2163): `msg` with the token of that sentence shown in at most
+# `keep` characters, cut in its MIDDLE (its first and its last characters with
+# three dots between), for a place where the sentence stands on one line: the
+# Calculator's status line, the Graph > Add Trace form, a row's cell. The
+# Command window and the status history are handed the token whole. Any other
+# text, and a token that is short enough, are handed back as they are. A token
+# holds none of the six blanks, so it begins after the last blank before it.
+proc wviewer::rpn_number_cut {msg keep} {
+  set j [string first "'[wviewer::rpn_number_tail]" $msg]
+  if {$j < 0 || ![string is integer -strict $keep] || $keep < 5} { return $msg }
+  set i [expr {$j - 1}]
+  while {$i >= 0 && [string first [string index $msg $i] " \t\n\r\f\v"] < 0} { incr i -1 }
+  incr i
+  if {[string index $msg $i] ne {'}} { return $msg }
+  set tok [string range $msg [expr {$i + 1}] [expr {$j - 1}]]
+  set n [string length $tok]
+  if {$n <= $keep} { return $msg }
+  set head [expr {($keep - 3 + 1) / 2}]
+  set tail [expr {$keep - 3 - $head}]
+  set cut "[string range $tok 0 [expr {$head - 1}]]...[string range $tok [expr {$n - $tail}] end]"
+  return "[string range $msg 0 $i]$cut[string range $msg $j end]"
 }
 
 # Auto name for an expression trace: the first expr<N> unused both as a
@@ -9991,6 +10067,7 @@ proc wviewer::result_name {path} {
 #   analysis   the analysis the trace was computed on
 #   trace      the labels of the traces it is computed from, themselves empty
 #   unknown    the names that are neither in the results nor a trace's vector
+#   number     the tokens that begin with a number and are not one (issue 2163)
 #   ambiguous  the names two vectors answer to, differing only in letter case
 #   failed     nothing: every name was answered and it was still not evaluated
 # Only `missing` tells the user to save something and run again: that cure is
@@ -10013,6 +10090,7 @@ proc wviewer::expr_lost_msg {kind label a b c} {
     trace { return "wviewer: trace '$label' is empty: it is computed from [expr {$many ? {traces} : {trace}}] $quoted, which [expr {$many ? {are} : {is}}] empty; it draws again when [expr {$many ? {those traces do} : {that trace does}}]" }
     unknown { return "wviewer: trace '$label' is empty: $names [expr {$many ? {are} : {is}}] neither in $shows nor [expr {$many ? {traces} : {a trace}}] of this viewer; if [expr {$many ? {they are nets, save them} : {it is a net, save it}}] in ASE-L (Outputs > To Be Saved) and run again, and if [expr {$many ? {they were traces, plot those traces} : {it was a trace, plot that trace}}] again" }
     ambiguous { return "wviewer: trace '$label' is empty: $names [expr {$many ? {each answer} : {answers}}] to two vectors of $shows that differ only in letter case; plot the trace again with the exact spelling of one" }
+    number { return "wviewer: trace '$label' is empty: $quoted [expr {$many ? {are not numbers and not vectors} : {is not a number and not a vector}}]; plot the trace again with each number written as 1.5k or 2ms, and a blank after it" }
     failed { return "wviewer: trace '$label' is empty: it could not be evaluated on $shows; plot the trace again" }
   }
   return {}
@@ -10034,6 +10112,9 @@ proc wviewer::expr_lost_msg {kind label a b c} {
 #                     which is then empty itself: `trace`, by that trace's label
 #   a saved form      `v(...)`, `i(...)`, `@device[parameter]`, `...#branch`:
 #                     `missing`, the one kind whose cure is to save and run again
+#   no number         a token that begins with a number and is not one (issue
+#                     2163): `number`, said first, since only typing the text
+#                     again cures it
 #   anything else     a bare name, which is a net written without `v()` or the
 #                     vector of a trace that was deleted: `unknown`
 # One kind is answered, by that order of precedence; when its cause is cured
@@ -10044,9 +10125,16 @@ proc wviewer::expr_lost_why {ex varlist now vecs {fuzzy {}}} {
   set trs {}
   set sav {}
   set unk {}
-  foreach tok [regexp -all -inline {\S+} $ex] {
+  set num {}
+  foreach tok [wviewer::rpn_split $ex] {
     set why [wviewer::validate_rpn $tok $varlist $fuzzy]
     if {$why eq {}} { continue }
+    ## issue 2163: a token that begins with a number and is not one; no load
+    ## and no run cures it, only the text typed again
+    if {$why eq [wviewer::rpn_number_msg $tok]} {
+      if {[lsearch -exact $num $tok] < 0} { lappend num $tok }
+      continue
+    }
     if {[string match {ambiguous *} $why]} {
       if {[lsearch -exact $amb $tok] < 0} { lappend amb $tok }
       continue
@@ -10064,6 +10152,7 @@ proc wviewer::expr_lost_why {ex varlist now vecs {fuzzy {}}} {
       if {[lsearch -exact $unk $tok] < 0} { lappend unk $tok }
     }
   }
+  if {[llength $num]} { return [list number $num] }
   if {$ac} { return [list analysis ac] }
   if {[llength $amb]} { return [list ambiguous $amb] }
   if {[llength $trs]} { return [list trace $trs] }
@@ -30069,9 +30158,18 @@ proc wviewer::add_trace_dialog {token} {
   grid $w.lvars -row 4 -column 0 -columnspan 2 -sticky w -padx 8 -pady {6 0}
   grid $w.vars  -row 6 -column 0 -columnspan 2 -sticky nsew -padx {8 0}
   grid $w.vsb   -row 6 -column 2 -sticky ns -padx {0 8}
-  grid rowconfigure $w 6 -weight 1
-  label $w.err -text {} -font AseLabelFont -anchor w
+  ## issue 2163: when the form is dragged short the list gives way first (its
+  ## weight is a thousand times the refusal line's), then the lines of a
+  ## wrapped refusal below its first (the line's row keeps one line and its
+  ## text stands at the top of it); the row of buttons has no weight and never
+  ## gives way (wviewer::atok_report)
+  grid rowconfigure $w 6 -weight 1000
+  grid rowconfigure $w 7 -weight 1 -minsize [font metrics AseLabelFont -linespace]
+  label $w.err -text {} -font AseLabelFont -anchor nw -justify left
   grid $w.err -row 7 -column 0 -columnspan 3 -sticky we -padx 8
+  ## issue 2163: the refusal's line wraps at the width the form gives it, so
+  ## no sentence makes the form wider (wviewer::atok_report)
+  bind $w.err <Configure> [list wviewer::atd_err_wrap %W %w]
   # `extended` so several traces can be added from one pick (PLAN items 5+6).
   # add_trace_ok now adds ONE TRACE PER SELECTED ROW, in listbox order (item 6).
   $w.vars configure -selectmode extended
@@ -30376,9 +30474,31 @@ proc wviewer::add_trace_ok {token} {
 # use. That makes New Tab's error reporting ASYMMETRIC with the other three
 # destinations (CIW, not the dialog's red label) — a declared consequence of the
 # dialog being destroyed, not an oversight.
+# issue 2163: the wrap length of the Add Trace form's refusal line is the
+# width the form gives the line, so the line's own request never widens the
+# form. `lw` the label, `px` its width. MUST NOT THROW (a <Configure> binding).
+proc wviewer::atd_err_wrap {lw px} {
+  if {[catch {winfo exists $lw} e] || !$e} { return }
+  if {![string is integer -strict $px] || $px < 40} { return }
+  set want [expr {$px - 4}]
+  if {[catch {$lw cget -wraplength} have]} { return }
+  if {$have ne $want} { catch {$lw configure -wraplength $want} }
+}
+
 proc wviewer::atok_report {w msg} {
   if {[winfo exists $w.err]} {
-    $w.err configure -text $msg
+    ## issue 2163: the form does not grow or move for a sentence. Its size is
+    ## held as it stands, the line wraps inside the form (wviewer::atd_err_wrap
+    ## follows a drag), and a long token of that issue's sentence is shown cut
+    ## in its middle. The room for a second line comes from the list, and in a
+    ## form dragged short from the sentence's own further lines; OK and Cancel
+    ## stay in view (the rows' weights in wviewer::add_trace_dialog).
+    set tl [winfo toplevel $w]
+    if {[winfo ismapped $tl] && [winfo width $tl] > 1} {
+      catch {wm geometry $tl [winfo width $tl]x[winfo height $tl]}
+      wviewer::atd_err_wrap $w.err [winfo width $w.err]
+    }
+    $w.err configure -text [wviewer::rpn_number_cut $msg 24]
     return dialog
   }
   wviewer::echo "wviewer: $msg" error

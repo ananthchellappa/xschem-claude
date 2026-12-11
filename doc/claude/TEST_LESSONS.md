@@ -1121,6 +1121,27 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
 
 ## 4. `xschem` command and data traps
 
+- **Whether the ENGINE refused a postfix text cannot be read from a figure, and not from
+  `xschem raw add`'s answer** (issue 2163). `raw add` answers 1 for a new vector whatever
+  the engine made of the text, and a refused text leaves 0, which a right text can read
+  too. A row that asks the engine alone makes the vector empty first, puts a mark at one
+  point (`xschem raw add nm`, `xschem raw set nm 2 -777`), evaluates into it and reads the
+  point: the mark still there is the refusal (`eng` in `test_calc_number_token_2163`).
+  The Calculator's and the viewer's roads ask `wviewer::validate_rpn` first, so a row
+  through them proves the check, not the engine: band NT4 gives both one list of tokens.
+  And `wviewer::validate_rpn` is called with a whole text AND token by token
+  (`wviewer::expr_lost_why`): a rule added there must answer the same for one token alone.
+- **A splitter mirrored in Tcl names its characters; `\S` and `string is space` are not C's
+  blanks** (issue 2163, its second reading). Tcl's blank class takes a no-break space, an em
+  space and a zero-width space; the engine's `my_strtok_r()` takes the six characters of its
+  own string. A check that splits with `\S+` passes a text the engine reads as one token,
+  and a rule that made the engine stricter about a token then turned a right figure into 0
+  with no word (a number before a carriage return). The engine's set stands in the C and in
+  `calc::rpn_tokens`, `calc::engine_wsp` and `wviewer::rpn_split`: rows CE13
+  (`test_calc_engine`) and CB1 (`test_calc_buffer`) read the C's string, and it was CB1 on
+  the display arm, not a grep, that found the third copy. A row for "the two halves agree"
+  puts every kind of blank BETWEEN the tokens, not only tokens between spaces (band NT9).
+
 - **A result file written again inside one second, to the same size, is "the same data"
   to the viewer** (issue 1917). `wviewer::attach_raw` tells a re-run from a Direct Plot by
   the file's time and size (`wviewer::attach_stamp`), and the two loads carry the view by

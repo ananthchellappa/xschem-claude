@@ -26155,6 +26155,9 @@ proc ase::ui::value_cell {key row results} {
       return [ase::ui::lbl_value_nocurve]
     }
   }
+  ## issue 2163: a long token of that issue's sentence is shown cut in its
+  ## middle in the cell; the Value keeps it whole
+  if {[info commands ::wviewer::rpn_number_cut] ne {}} { return [wviewer::rpn_number_cut [ase::format_value $v] 24] }
   return [ase::format_value $v]
 }
 

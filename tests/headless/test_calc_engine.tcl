@@ -721,8 +721,9 @@ group CE1 {
         [list [llength [pcall info procs ::calc::rpn_of_text]] \
               [llength [pcall info procs ::calc::rpn_of_buffer]]] {1 1}
     # Identity means BYTE identity, including the whitespace the engine's own
-    # tokeniser cares about: `my_strtok_r(ntok_ptr, " \t\n", "", 0, ...)` splits
-    # on space, tab and newline with an EMPTY quote set, and the buffer is a
+    # tokeniser cares about: `my_strtok_r(ntok_ptr, " \t\n\r\f\v", "", 0, ...)`
+    # splits on the six blanks (space, tab, newline, and since issue 2163
+    # carriage return, form feed and vertical tab) with an EMPTY quote set, and the buffer is a
     # multi-line text widget, so a newline inside an expression is a legal
     # delimiter and must survive the translation untouched.
     foreach {label s} {
@@ -1989,7 +1990,7 @@ group CE13 {
         [join $cls " "] \
         {operator:/=-1 operator:**=-1 function:db20()=-1 function:abs()=-1 number:2=-1 number:1k=-1 number:-1=-1 vector:v(lp)=28 unresolvable:v(nosuch)=-1}
     # --- the tokeniser: the engine's own delimiter set, read out of the C ----
-    check "CE13 calc::rpn_tokens exists and splits on the engine's three delimiters" \
+    check "CE13 calc::rpn_tokens exists and splits on the engine's delimiters" \
         [list [llength [pcall info procs ::calc::rpn_tokens]] \
               [pcall calc::rpn_tokens "v(lp)\tv(sq)\n/ db20()"]] \
         {1 {v(lp) v(sq) / db20()}}
@@ -1998,8 +1999,8 @@ group CE13 {
     foreach ln [split [ce9_cfun $sv plot_raw_custom_data] \n] {
         if {[regexp {my_strtok_r\(ntok_ptr, "([^"]*)"} $ln -> d]} { set delim $d }
     }
-    check {CE13 ...and the delimiter set really is " \t\n", read out of plot_raw_custom_data's own my_strtok_r call} \
-        [list [expr {$sv ne {}}] $delim] [list 1 " \\t\\n"]
+    check {CE13 ...and the delimiter set really is " \t\n\r\f\v" (the six blanks, since issue 2163), read out of plot_raw_custom_data's own my_strtok_r call, and calc::rpn_tokens splits at each of the six} \
+        [list [expr {$sv ne {}}] $delim [lmap b [list " " "\t" "\n" "\r" "\f" "\v"] {llength [pcall calc::rpn_tokens "a${b}b"]}]] [list 1 " \\t\\n\\r\\f\\v" {2 2 2 2 2 2}]
     # --- L1: the token limit, from the C and from both sides of the boundary -
     set smax {}
     if {$sv ne {}} {
@@ -2123,8 +2124,10 @@ group CE13 {
         [list [pcall wviewer::validate_rpn {v(lp) -3 del()} [rawnames]] \
               [pcall calc::rpn_bad_token {v(lp) -3 del()}]] {{} {}}
     # ⚠⚠ A THIRD DISAGREEMENT, AND IT WAS FOUND BY AUDITING A COMMENT RATHER
-    # THAN BY A ROW.  `calc::rpn_tokens` splits on the engine's three delimiters;
-    # `wviewer::validate_rpn` scans with `regexp -all -inline` over non-space,
+    # THAN BY A ROW.  (AS IT STOOD UNTIL ISSUE 2163, which closed it: the rows
+    # below hold the closed state.)  `calc::rpn_tokens` split on the engine's
+    # three delimiters of then; `wviewer::validate_rpn` scanned with
+    # `regexp -all -inline` over non-space,
     # whose class ALSO breaks on carriage return, vertical tab and form feed.  So
     # two good names joined by a `\r` are approved as two tokens and handed to
     # the engine as ONE unresolvable one -- a false APPROVE, reachable because
@@ -2138,24 +2141,29 @@ group CE13 {
     # re-join's no-op-ness directly, so the dead fix cannot come back unnoticed.
     set crj "v(lp)\rv(sq)"
     set crtoks [pcall calc::rpn_tokens $crj]
-    check "CE13 the mirror DISAGREES ON TOKENISATION: `\r` is one token to the engine and two to validate_rpn's own \S+ scan -- a false APPROVE" \
+    ## SINCE ISSUE 2163 (the second reading's F1) THE DISAGREEMENT IS CLOSED: the
+    ## engine splits at `\r`, `\v` and `\f` too, as the check does.  The rows
+    ## below were pinned "so a later stage that closes it reds a row"; they are
+    ## turned, each to what the closed state is.
+    check "CE13 the mirror AGREES ON TOKENISATION since issue 2163: `\r` separates two tokens for the engine's splitter and for validate_rpn's own (wviewer::rpn_split); every token is known, and the Calculator's own count says what two names with a blank between them are told" \
         [list [llength $crtoks] \
-              [llength [regexp -all -inline {\S+} $crj]] \
+              [llength [pcall wviewer::rpn_split $crj]] \
               [pcall wviewer::validate_rpn $crj [rawnames]] \
-              [pcall calc::rpn_bad_token $crj]] {1 2 {} {}}
-    check "CE13 ...and re-joining the engine's tokens does NOT make them agree, which is why that line is not in the product" \
+              [pcall calc::rpn_bad_token $crj]] {2 2 {} {that expression leaves 2 values on the stack instead of one}}
+    check "CE13 ...and re-joining the engine's tokens changes nothing, as before" \
         [pcall wviewer::validate_rpn [join $crtoks { }] [rawnames]] {}
-    check "CE13 ...and the engine really cannot resolve the joined token, so the approval is wrong and not merely different" \
+    check "CE13 ...`xschem raw index` of the two names joined by a `\r` is still no vector (it takes one name, not a text)" \
         [pcall xschem raw index $crj] -1
     set crd [pcall calc::eval_rpn $crj 0]
-    check "CE13 ...and what the product does instead, pinned: a defined ZERO with no message" \
-        [list [dg $crd ok] [near [dg $crd value] 0 1e-30] [dg $crd msg]] {1 ok {}}
-    check "CE13 ...and space, tab and newline do NOT disagree, so the divergence is exactly the three characters named" \
+    set crs [pcall calc::eval_rpn "v(lp) v(sq)" 0]
+    check "CE13 ...and the product now answers the text as it answers the two names with a space between them: refused, with that sentence (it answered a defined ZERO with no message)" \
+        [list [dg $crd ok] [expr {$crd eq $crs ? {same} : "$crd / $crs"}] [dg $crd msg]] {0 same {Cannot evaluate: that expression leaves 2 values on the stack instead of one.}}
+    check "CE13 ...and space, tab, newline, vertical tab and form feed each separate two tokens" \
         [list [llength [pcall calc::rpn_tokens "v(lp) v(sq)"]] \
               [llength [pcall calc::rpn_tokens "v(lp)\tv(sq)"]] \
               [llength [pcall calc::rpn_tokens "v(lp)\nv(sq)"]] \
               [llength [pcall calc::rpn_tokens "v(lp)\vv(sq)"]] \
-              [llength [pcall calc::rpn_tokens "v(lp)\fv(sq)"]]] {2 2 2 1 1}
+              [llength [pcall calc::rpn_tokens "v(lp)\fv(sq)"]]] {2 2 2 2 2}
     set dd [pcall calc::eval_rpn {v(lp) -3 del()} 0]
     check "CE13 ...and what the product does instead, pinned so a later stage that closes it reds this row: it answers a defined ZERO with no message at all" \
         [list [dg $dd ok] [near [dg $dd value] 0 1e-30] [dg $dd msg]] {1 ok {}}

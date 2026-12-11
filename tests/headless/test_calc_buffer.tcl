@@ -19,7 +19,7 @@
 #   CB1  PLAN 2.2 — the twelve operator keys insert their token AT THE CARET,
 #        whitespace-separated.  The separator is a CORRECTNESS requirement and
 #        not a style choice: plot_raw_custom_data() in src/save.c tokenises with
-#        `my_strtok_r(ntok_ptr, " \t\n", "", 0, &ntok_save)` — whitespace
+#        `my_strtok_r(ntok_ptr, " \t\n\r\f\v", "", 0, &ntok_save)` — whitespace
 #        delimiters and an EMPTY quote set — so `v(out)+` is ONE token, which
 #        §3.1 looks up as a VECTOR NAME and the whole expression returns -1,
 #        phases later and with no trace of the cause.  The split is reproduced
@@ -311,11 +311,12 @@ proc bufset {s} {
     return [bufget]
 }
 # THE ENGINE'S OWN SPLIT, not a description of it.  plot_raw_custom_data() calls
-# my_strtok_r(ntok_ptr, " \t\n", "", 0, &ntok_save): the delimiter set is space,
-# tab and newline and the QUOTE SET IS EMPTY, so runs of delimiters collapse and
+# my_strtok_r(ntok_ptr, " \t\n\r\f\v", "", 0, &ntok_save): the delimiter set is
+# the six blanks (space, tab, newline, and since issue 2163 carriage return, form
+# feed and vertical tab) and the QUOTE SET IS EMPTY, so runs of delimiters collapse and
 # nothing is grouped.  Verified by reading that call site in src/save.c, which is
 # also what PLAN phase 2's driver note cites.
-proc engine_tokens {s} { return [regexp -all -inline {[^ \t\n]+} $s] }
+proc engine_tokens {s} { return [regexp -all -inline {[^ \t\n\r\f\v]+} $s] }
 # ...and the C source that call site lives in, located the way
 # test_calc_widgets.tcl locates the running calculator.tcl: $XSCHEM_SHAREDIR is
 # a Tcl GLOBAL the C core sets (xinit.c), and in-tree it is src/, which is where
@@ -325,7 +326,7 @@ proc engine_tokens {s} { return [regexp -all -inline {[^ \t\n]+} $s] }
 # newline into the verdict, and the `: FAIL` then lands on a later line than the
 # row name it belongs to.
 proc wsp_show {s} {
-    return [string map [list { } {<sp>} "\t" {<tab>} "\n" {<nl>} "\r" {<cr>}] $s]
+    return [string map [list { } {<sp>} "\t" {<tab>} "\n" {<nl>} "\r" {<cr>} "\f" {<ff>} "\v" {<vt>}] $s]
 }
 proc engine_src {} {
     if {[info exists ::XSCHEM_SHAREDIR]} {
@@ -478,14 +479,33 @@ group CB1 {
     }
     check "CB1 calc::engine_wsp, which token_sep's predicate reads, IS the delimiter string in src/save.c's own my_strtok_r(ntok_ptr, ...) call -- read out of that file, not described" \
         [list [wsp_show $cdelim] [wsp_show [nsv engine_wsp]]] \
-        {<sp><tab><nl> <sp><tab><nl>}
-    check "CB1 ...and engine_space answers 0 for the EMPTY STRING, 1 for a space and 0 for CR -- the empty-string answer is why token_sep's two emptiness guards are not dead code" \
+        {<sp><tab><nl><cr><ff><vt> <sp><tab><nl><cr><ff><vt>}
+    check "CB1 ...and engine_space answers 0 for the EMPTY STRING, 1 for a space, 1 for CR (a separator for the engine since issue 2163) and 0 for a no-break space -- the empty-string answer is why token_sep's two emptiness guards are not dead code" \
         [list [pcall calc::engine_space {}] [pcall calc::engine_space { }] \
-              [pcall calc::engine_space "\r"]] {0 1 0}
+              [pcall calc::engine_space "\r"] [pcall calc::engine_space "\u00a0"]] {0 1 1 0}
+    ## SINCE ISSUE 2163 (its second reading's F1) the engine splits a text at a
+    ## carriage return, a vertical tab and a form feed too: beside one of them
+    ## no further separator is written, and the engine's split of the buffer
+    ## still has the operator standing alone.
+    set sixbad {}
+    set nsix 0
+    foreach {nm ch} [list CR \r VT \v FF \f] {
+        incr nsix
+        if {[pcall calc::engine_space $ch] ne 1} { lappend sixbad "engine-rejects-$nm" }
+        if {[pcall calc::token_sep + "v(out)$ch" {}] ne "+"} { lappend sixbad "pre-$nm:[pcall calc::token_sep + "v(out)$ch" {}]" }
+        if {[pcall calc::token_sep + {} "${ch}v(in)"] ne "+"} { lappend sixbad "post-$nm:[pcall calc::token_sep + {} "${ch}v(in)"]" }
+        bufset "v(out)$ch"
+        pcall .calc.buf mark set insert end-1c
+        pcall calc::pad_click +
+        set tk1 [engine_tokens [bufget]]
+        if {[llength $tk1] != 2 || [lsearch -exact $tk1 +] < 0} { lappend sixbad "buffer-$nm:[llength $tk1]" }
+    }
+    check "CB1 a carriage return, a vertical tab and a form feed ARE separators for the engine since issue 2163: engine_space answers 1, token_sep writes no further separator beside one, and the engine splits the buffer into two tokens with the operator standing alone" \
+        [list $nsix $sixbad] {3 {}}
 
     # ⚠ the loop list is built with [list] and NOT braced: inside braces `\r`
     # would stay two characters and every row below would measure a backslash.
-    set wide [list CR \r VT \v FF \f NBSP   EN-SPACE  ]
+    set wide [list NBSP   EN-SPACE  ]
     # ⚠ FOUR LEGS, so the row's NAME is true of its METHOD: Tcl's class really
     # does accept each character, the engine's really does not, and token_sep
     # writes the separator on each side.  The first two legs used to be a claim
@@ -499,8 +519,8 @@ group CB1 {
         if {[pcall calc::token_sep + "v(out)$ch" {}] ne " +"} { lappend nowrap "pre-$nm" }
         if {[pcall calc::token_sep + {} "${ch}v(in)"] ne "+ "} { lappend nowrap "post-$nm" }
     }
-    check "CB1 token_sep: FIVE REPRESENTATIVE characters `string is space` accepts and the engine does not -- a Windows paste's CR, a form feed, VT, NBSP, EN-SPACE -- still get a separator, on both sides of the caret" \
-        [list $nch $nowrap] {5 {}}
+    check "CB1 token_sep: TWO REPRESENTATIVE characters `string is space` accepts and the engine does not -- NBSP, EN-SPACE -- still get a separator, on both sides of the caret" \
+        [list $nch $nowrap] {2 {}}
 
     set fused84 {}
     set nch 0
@@ -521,8 +541,8 @@ group CB1 {
             lappend fused84 "post-$nm:[llength $tk2]"
         }
     }
-    check "CB1 the ENGINE splits the buffer into exactly two tokens with the operator standing alone, for each of those five REPRESENTATIVE characters on both sides of the caret" \
-        [list $nch $fused84] {5 {}}
+    check "CB1 the ENGINE splits the buffer into exactly two tokens with the operator standing alone, for each of those two REPRESENTATIVE characters on both sides of the caret" \
+        [list $nch $fused84] {2 {}}
 
     # (b) at the end of the buffer
     bufset {v(out) v(in)}

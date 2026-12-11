@@ -1,6 +1,6 @@
 # 2145 — A measurement typed into the Calculator window reads its arguments as an output row does
 
-**STAMP:** `v1 claim=fixed tree=fe261bc8a stamped=2026-12-10 fix=taken open=2`
+**STAMP:** `v1 claim=fixed tree=fe261bc8a stamped=2026-12-10 fix=taken open=1`
 
 Item S of the eleventh round of the batch `doc/claude/left_1915_batch/`: one card of the batch's
 decision page, answered by the user on the evening of 2026-12-09
@@ -91,7 +91,10 @@ the Functions panel composes into the buffer is read the same way at `Eval`.
   with no word** (older; `plot_raw_custom_data()`). Where the whole argument is an expression
   the translator takes, the window is cured (item 7). Inside a postfix text it is alive, in the
   window and in a row: `value(2*vt(out) 1 +, 2m)` reads 3, `value(vt(out) 1k5 *, 2m)` reads the
-  signal times 1000. Open 2.
+  signal times 1000. Open 2. **Cured by issue 2163**: such a text is refused with one sentence.
+  Of the lone numbers in the first of these Limits, `1M` (0.001) and `0x10` (16) read as
+  before; `1_0` and `1k5`, which the engine cut to 1 and 1000, are handed to the engine as
+  typed, as before, and refused there in that sentence (row ME7 turned for these two).
 - **A device's parameter typed bare inside a measurement** (`value(@m1[id], 1m)`) is read by an
   output row through its `i(...)` spelling (issue 2074) and is still refused in the window, as a
   bare `@m1[id]` typed alone there is: `Cannot measure: unknown token '@m1[id]' (not an
@@ -126,7 +129,9 @@ the Functions panel composes into the buffer is read the same way at `Eval`.
    the results' own name `i(@m1[id])`; the window does not, alone or inside a measurement.
    Options: (a) leave (as built: write `i(@m1[id])` in the window); (b) read it in the window as
    a row does, in a plain expression and in a measurement alike.
-2. **The engine reads a token that begins with a number as that number.** Older, not built.
+2. **CLOSED by issue 2163** (the user chose `refuse` on 2026-12-10; not counted in the stamp
+   any more). As it stood:
+   **The engine reads a token that begins with a number as that number.** Older, not built.
    `plot_raw_custom_data()` (`src/save.c`) takes `2*vt(out)`, `1k5` or `2*nosuch` as 2, 1000
    and 2 and drops the rest with no word; the viewer's check of a postfix text
    (`wviewer::validate_rpn`) lets such a token through as a number. Alive inside a postfix

@@ -27,6 +27,8 @@
 #   - a rejected negative del() into a NEW vector, whose values are then read
 #     back through Tcl  (issue 0325: raw_add_vector() must have zeroed it, or
 #     this reads uninitialised heap)
+#   - a negative ravg() window into a NEW vector, read back  (issue 2164: the
+#     walk read one element past ravg_store()'s row; refused now)
 #   - a rejection that follows a ravg() on a SMALL raw, then a bigger raw and a
 #     plain ravg()  (issue 0325: the guard must release ravg_store()'s static
 #     arr[] on the way out, or the next ravg() writes past rows sized for the
@@ -71,6 +73,13 @@ if {$mode eq "mem"} {
   set col {}
   for {set i 0} {$i < 8} {incr i} { lappend col [xschem raw value brandnew $i] }
   puts "CHILD brandnew: $col"
+  # issue 2164: a NEGATIVE ravg() window. Its walk went past the window and
+  # read one element past ravg_store()'s row; it is refused now as the negative
+  # del() is. Into a NEW vector, then READ, as above.
+  xschem raw add rvneg {v(a) -2e-09 ravg()}
+  set col {}
+  for {set i 0} {$i < 8} {incr i} { lappend col [xschem raw value rvneg $i] }
+  puts "CHILD ravgneg: $col"
   # the static scratch: ravg() stores into arr[i] sized for THIS window, then
   # the del() is rejected; the next raw is longer
   xschem raw add rv {v(a) 2e-09 ravg() -1 del()}

@@ -93,10 +93,19 @@ catalogue in §7 must be expressed in it.
 
 ### 3.1 Lexing
 
-- Tokens are separated by **space, tab or newline** (`my_strtok_r(ntok_ptr, " \t\n", ...)`).
+- Tokens are separated by **space, tab, newline, carriage return, form feed or vertical tab**
+  (`my_strtok_r(ntok_ptr, " \t\n\r\f\v", ...)`; the last three since issue 2163, so that the
+  engine cuts a text where the viewer's check `wviewer::rpn_split` and `calc::rpn_tokens` do).
 - Function tokens carry **literal trailing parentheses**: `abs()`, not `abs`.
 - A token that parses as a number via `strtod` becomes a constant, converted with
   `atof_spice()` — **SPICE engineering suffixes work**: `1u`, `2k`, `3meg`.
+  **Since issue 2163 only when the WHOLE token is a number** (`rpn_number()` in `src/save.c`):
+  what `strtod` takes, then nothing or a unit (a scale and a unit: `2ms`, `10pF`, `1V/s`,
+  `50Ω`, `100%`; a unit holds only ASCII letters, `%`, the degree sign, the ohm sign and the
+  Greek capital omega, and `/` after its first character). A
+  token that only BEGINS with a number (`2*v(out)`, `1k5`, `1_0`, `3/4`) is a name like any other; it
+  was read as its leading number, the rest dropped. The table of what reads as what is in
+  `doc/claude/issues/2163-*.md`.
 - Any other token is looked up with `get_raw_index()` as a **vector name**.
 - **Unknown vector ⇒ the whole evaluation returns `-1` and the scratch column is not
   touched.** Callers must treat `-1` as "no data", never as "plot whatever is there".
@@ -145,6 +154,10 @@ exactly like an unresolvable vector name in §3.1**: `plot_raw_custom_data()` re
 the whole expression, and because a constant argument is seen at the first evaluated point the
 destination column is not written at all. Emit `lshift` as a T route (§7.2), never as a
 `del()` with a negative argument. Test: `tests/headless/test_del_negative_arg.tcl`.
+
+**`ravg()` takes a window that is not negative** (issue **2164**): a negative (or NaN) window
+is rejected in the same way, in the arm `RAVG`, and its walk has `del()`'s bound. A window of
+0 is left as it was.
 
 **"Not written" is a safety property only because the column is guaranteed to be defined.**
 A rejected expression written to a vector name that does not exist yet still creates the
@@ -1694,7 +1707,8 @@ Decided 2026-10-02. Full reasoning and measurements:
   - ⚠ **The composed form is comma-separated, and that is forced rather than chosen.** The engine's
     lexer splits on `" \t\n"` only and treats parentheses as ordinary name characters, so
     `cross(v(lp) 0.5 1)` lexes as `cross(v(lp)` / `0.5` / `1)` — and the trailing `1)` **passes the
-    gate as a number** by the strtod prefix test. Whitespace therefore cannot delimit the arguments,
+    gate as a number** by the strtod prefix test (as it stood then; since issue 2163 a `1)` is
+    refused as no number). Whitespace therefore cannot delimit the arguments,
     because argument 1 is itself a whitespace-separated RPN expression of unknown length. Splitting
     from the right by the verb's arity was built and **rejected**: `delay`, `gainMargin` and
     `phaseMargin` each carry **two** `rpn` operands and no arity count can find the boundary between

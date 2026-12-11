@@ -5042,6 +5042,47 @@ static int raw_dataset_start(int point)
   return start;
 }
 
+/* Is token `n` WHOLE a number, as the number arm of plot_raw_custom_data() and
+ * atof_spice() read one?  `end` is where strtod() stopped in it (end > n).
+ * Issue 2163: the arm took every token strtod() could START, and atof_spice()
+ * reads the leading number and one scale letter after it, so `2*v(out)`, `1k5`
+ * and `1_0` were read as 2, 1000 and 1 and the rest was dropped with no word.
+ * A number is what strtod() takes (2, -2, .5, 1e3, 0x10), then nothing or a
+ * UNIT: the scale and a unit (2m, 1meg, 2ms, 10pF, 5v, 1V/s, 100%).  A unit
+ * holds only ASCII letters, `%`, the degree sign (U+00B0), the ohm sign
+ * (U+2126) and the Greek capital omega (U+03A9), and `/` where it is not the
+ * unit's first character; no digit, nothing else (the micro sign is none:
+ * `10` and a micro sign read 10).  The token is UTF-8, so the three signs are
+ * their bytes here.  A token that is not a number goes to the name arm: it
+ * reads the vector of that name, or the expression is refused as an unknown
+ * name is.
+ * `inf` and `nan` are numbers when they are the whole token; with more after
+ * them (`info`, `nand`) the token is a name.
+ * The sscanf() is atof_spice()'s own first step: it takes no number out of
+ * `2e` or `1.5eV` (an exponent with no digits) and atof_spice() then answers
+ * 0, so such a token is no number either.
+ * The Tcl mirror is wviewer::rpn_number (src/wave_viewer.tcl); band NT4 of
+ * tests/headless/test_calc_number_token_2163.tcl holds the two together. */
+static int rpn_number(const char *n, const char *end)
+{
+  double d;
+  const unsigned char *p = (const unsigned char *)n;
+
+  if(!*end) return 1;
+  if(*p == '+' || *p == '-') p++;
+  if(!(*p >= '0' && *p <= '9') && *p != '.') return 0;
+  p = (const unsigned char *)end;
+  if(*p == '/') return 0; /* a `/` is not a unit's first character: 3/4, 1/x */
+  while(*p) {
+    if((*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z') || *p == '%' || *p == '/') p++;
+    else if(p[0] == 0xC2 && p[1] == 0xB0) p += 2;                 /* U+00B0, the degree sign */
+    else if(p[0] == 0xCE && p[1] == 0xA9) p += 2;                 /* U+03A9, Greek capital omega */
+    else if(p[0] == 0xE2 && p[1] == 0x84 && p[2] == 0xA6) p += 3; /* U+2126, the ohm sign */
+    else return 0;
+  }
+  return sscanf(n, "%lf", &d) == 1;
+}
+
 int plot_raw_custom_data(int sweep_idx, int first, int last, const char *expr, const char *yname)
 {
   int i, p, idx;
@@ -5069,7 +5110,10 @@ int plot_raw_custom_data(int sweep_idx, int first, int last, const char *expr, c
   my_strdup2(_ALLOC_ID_, &ntok_copy, expr);
   ntok_ptr = ntok_copy;
   dbg(1, "plot_raw_custom_data(): expr=%s, first=%d, last=%d\n", expr, first, last);
-  while( (n = my_strtok_r(ntok_ptr, " \t\n", "", 0, &ntok_save)) ) {
+  /* the six blanks of C's isspace(): the viewer's check (wviewer::rpn_split)
+   * and the Calculator (calc::rpn_tokens) split a text at the same six, so a
+   * line that ends in a carriage return is not one token with it (issue 2163) */
+  while( (n = my_strtok_r(ntok_ptr, " \t\n\r\f\v", "", 0, &ntok_save)) ) {
     if(stackptr1 >= STACKMAX -2) {
       dbg(0, "stack overflow in graph expression parsing. Interrupted\n");
       my_free(_ALLOC_ID_, &ntok_copy);
@@ -5163,11 +5207,11 @@ int plot_raw_custom_data(int sweep_idx, int first, int last, const char *expr, c
     else if(!strcmp(n, "exch()")) stack1[stackptr1++].i = EXCH;
     else if(!strcmp(n, "dup()")) stack1[stackptr1++].i = DUP;
     else if(!strcmp(n, "idx()")) stack1[stackptr1++].i = IDX;
-    else if( (strtod(n, &endptr), endptr) > n) { /* NUMBER */
+    else if( (strtod(n, &endptr), endptr) > n && rpn_number(n, endptr)) { /* NUMBER */
       stack1[stackptr1].i = NUMBER;
       stack1[stackptr1++].d = atof_spice(n);
     }
-    else { /* SPICE_NODE */
+    else { /* SPICE_NODE, or a token that only begins with a number (issue 2163) */
       idx = get_raw_index(n, NULL);
       if(idx == -1) {
         dbg(1, "plot_raw_custom_data(): no data found: %s\n", n);
@@ -5416,6 +5460,19 @@ int plot_raw_custom_data(int sweep_idx, int first, int last, const char *expr, c
             stackptr2--;
             break;
           case RAVG:
+            /* A NEGATIVE (or NaN) window has no running average: rejected as
+             * del() rejects a negative delay above -- issue 2164. The figure it
+             * gave was the running integral divided by the window, with no
+             * word. With a constant window this is at p == first, before the
+             * first y[p] store, so the destination column is not touched. A
+             * window of 0 is left as it was. */
+            tmp = stack2[stackptr2 - 1];
+            if(!(tmp >= 0.0)) {
+              dbg(1, "plot_raw_custom_data(): ravg() window must be >= 0 (got %g),"
+                     " expression rejected\n", tmp);
+              ravg_store(0, 0, 0, 0, 0.0); /* clear data */
+              return -1;
+            }
             if( p == first ) {
               result = 0;
               stack1[i].prevy = stack2[stackptr2 - 2];
@@ -5428,7 +5485,13 @@ int plot_raw_custom_data(int sweep_idx, int first, int last, const char *expr, c
             }
             ravg_store(1, i, p, last, result);
 
-            while(stack1[i].prevp <= last && x[p] - x[stack1[i].prevp] > stack2[stackptr2 - 1]) {
+            /* `< last`, as del()'s walk above: with a negative window the test
+             * held past p, prevp reached last + 1 and ravg_store() read
+             * arr[i][last + 1], one element past its my_calloc(last + 1). For a
+             * window >= 0 the walk stops at prevp <= p <= last (the difference
+             * is 0 at prevp == p), so no figure of a positive ravg() moves.
+             * Issue 2164. */
+            while(stack1[i].prevp < last && x[p] - x[stack1[i].prevp] > stack2[stackptr2 - 1]) {
               /* dbg(1, "%g  -->  %g\n", x[stack1[i].prevp], x[p]); */
               stack1[i].prevp++;
             }

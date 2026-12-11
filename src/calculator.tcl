@@ -233,14 +233,15 @@ namespace eval calc {
     variable wdests {}
     # Phase 2 (2.2).  THE CHARACTERS THE NETLIST ENGINE SPLITS AN EXPRESSION ON,
     # and the whole of them: plot_raw_custom_data() in src/save.c tokenises with
-    # my_strtok_r(ntok_ptr, " \t\n", "", 0, &ntok_save).  calc::engine_space is
+    # my_strtok_r(ntok_ptr, " \t\n\r\f\v", "", 0, &ntok_save) (the six blanks
+    # since issue 2163; it was space, tab and newline).  calc::engine_space is
     # the only predicate allowed to answer "already separated", because any
     # WIDER notion of whitespace suppresses a separator the engine still needs
     # and fuses two tokens into one (calc::token_sep says what that costs).
     # Row CB1 of tests/headless/test_calc_buffer.tcl reads the delimiter string
     # out of that C call site and compares it with this one, so the two copies
     # cannot drift apart without a red.
-    variable engine_wsp " \t\n"
+    variable engine_wsp " \t\n\r\f\v"
     # Phase 5 (5.4).  R412's argument dialog, four pieces of state.
     #
     # `arg_result` is the modal's answer -- a key/value list, or EMPTY for
@@ -1821,7 +1822,18 @@ proc calc::status {{msg {}} {record 1}} {
     variable statushist
     variable histmax
     if {![calc::has_win .calc.status.msg]} { return {} }
-    set statusmsg [calc::status_fit $msg]
+    ## issue 2163: the sentence for a token that only begins with a number
+    ## stands whole on the line: a long token is cut in its middle until the
+    ## sentence fits (the history and the Command window get `msg` whole)
+    set shown $msg
+    if {[info commands ::wviewer::rpn_number_cut] ne {} && [string first "'[wviewer::rpn_number_tail]" $msg] >= 0} {
+        lassign [calc::status_room] unit room
+        foreach keep {24 20 16 12 8} {
+            if {[calc::status_span $unit $shown] <= $room} { break }
+            set shown [wviewer::rpn_number_cut $msg $keep]
+        }
+    }
+    set statusmsg [calc::status_fit $shown]
     if {$msg eq {}} { return {} }
     if {!$record} { return $msg }
     set statushist [linsert $statushist 0 $msg]
@@ -2434,8 +2446,9 @@ proc calc::require_result {} {
 # is what makes "one place" checkable instead of merely intended.
 #
 # ⚠ IDENTITY MEANS BYTE IDENTITY, WHITESPACE INCLUDED.  The engine tokenises
-# with `my_strtok_r(ntok_ptr, " \t\n", "", 0, &ntok_save)` -- space, tab and
-# newline, with an EMPTY quote set -- and W15 is a multi-line text widget, so a
+# with `my_strtok_r(ntok_ptr, " \t\n\r\f\v", "", 0, &ntok_save)` -- the six
+# blanks (carriage return, form feed and vertical tab since issue 2163), with
+# an EMPTY quote set -- and W15 is a multi-line text widget, so a
 # newline inside an expression is a legal delimiter.  Trimming here would
 # silently rewrite what the user typed and collapsing runs would move where
 # tokens break.  `calc::eval_rpn` trims its own copy, once, where the decision
@@ -2492,24 +2505,24 @@ proc calc::rpn_of_buffer {} {
 
 # The engine's own tokenisation, and nothing else's.
 #
-# `plot_raw_custom_data()` scans with `my_strtok_r(ntok_ptr, " \t\n", "", 0,
-# &ntok_save)` -- space, tab and newline, with an EMPTY quote set -- so these
-# three characters and no others separate tokens, nothing is grouped by quotes
-# or braces, and a run of them is one separator.  Row CE13 reads that delimiter
-# string out of the C function's own call and compares, so the two cannot drift.
+# `plot_raw_custom_data()` scans with `my_strtok_r(ntok_ptr, " \t\n\r\f\v", "",
+# 0, &ntok_save)` -- the six blanks of C's isspace(), with an EMPTY quote set --
+# so these characters and no others separate tokens, nothing is grouped by
+# quotes or braces, and a run of them is one separator.  Row CE13 reads that
+# delimiter string out of the C function's own call and compares, so the two
+# cannot drift.
 #
-# ⚠ NOT `regexp -all -inline {\S+}`, which is what `wviewer::validate_rpn` uses
-# for its own scan, and the two DO disagree.  MEASURED: `\r`, `\v` and `\f`
-# each split a pair of names into TWO tokens for that regexp and leave them as
-# ONE for the engine; space, tab and newline agree.  The difference is reachable
-# -- W15 is a text widget and a paste can carry a `\r`.  This proc uses the
-# ENGINE's set, because what it is counting is the engine's parse stack
-# (landmine L1).  The divergence is DECLARED rather than papered over -- see
-# `calc::rpn_bad_token`, where an earlier revision of this file tried to paper
-# over it and the attempt did nothing at all.
+# SINCE ISSUE 2163 THE THREE SPLITTERS ARE ONE SET: the engine, this proc and
+# `wviewer::rpn_split` (what `wviewer::validate_rpn` scans with).  Until then
+# the engine split at space, tab and newline only and the check at every blank
+# (`\S+`), so a `\r` a paste carried (W15 is a text widget) joined two tokens
+# for the engine that the check had passed as two: a line that ended in a
+# number and a `\r` read 0 with no word.  A blank of another kind (a no-break
+# space) separates nothing for any of the three (band NT9 of
+# tests/headless/test_calc_number_token_2163.tcl).
 proc calc::rpn_tokens {rpn} {
     set out {}
-    foreach t [split $rpn " \t\n"] {
+    foreach t [split $rpn " \t\n\r\f\v"] {
         if {$t ne {}} { lappend out $t }
     }
     return $out
@@ -2581,8 +2594,9 @@ proc calc::rpn_maxtokens {} { return 1998 }
 # `dup()` takes one and leaves two, and `?` takes three.
 #
 # ⚠ A TOKEN THAT IS NOT IN HERE IS A VALUE -- a number or a vector name -- which
-# is the engine's own fall-through order (`strtod` prefix test, then
-# `get_raw_index()`), and is also what keeps the simulation safe when
+# is the engine's own fall-through order (a number when the WHOLE token is one,
+# `rpn_number()` since issue 2163; then `get_raw_index()`), and is also what
+# keeps the simulation safe when
 # `wviewer::validate_rpn` is absent and the alphabet question could not be
 # asked at all.
 proc calc::rpn_opstack {} {
@@ -2703,19 +2717,22 @@ proc calc::rpn_stack_fault {toks} {
 # row in CE13 and none of them hidden (the count is the rows', not this
 # sentence's -- an earlier revision of this paragraph quoted one and disagreed
 # with the two other statements of it in the same change):
-#   * STRICTER -- `nan` and `inf` are NUMBERS to the engine (its number rule is
-#     a strtod PREFIX test) and the mirror declines them.  A false REJECT.  It
+#   * STRICTER -- `nan` and `inf` are NUMBERS to the engine (its number rule
+#     takes what strtod() takes, when that is the whole token: rpn_number() in
+#     src/save.c, issue 2163) and the mirror declines them.  A false REJECT.  It
 #     costs nothing worth keeping: `calc::eval_finite` would refuse the answer
 #     one step later anyway.
 #   * LOOSER, TWICE OVER, and neither is named by anything here:
 #       - a NEGATIVE `del()` delay.  `case DEL` returns -1 for `!(tmp >= 0.0)`
 #         where `tmp` is a STACK VALUE, not a token, so no token-level test can
 #         see it and every token of `v(lp) -3 del()` resolves.
-#       - a token containing `\r`, `\v` or `\f`.  The engine keeps those INSIDE
-#         a token (it splits only on space, tab and newline) while the
-#         validator's own `\S+` scan breaks on them, so `v(lp)` and `v(sq)`
-#         joined by a `\r` are approved as two good names and handed to the
-#         engine as one unresolvable one.  MEASURED, in both directions.
+#       - a token containing `\r`, `\v` or `\f`: CLOSED since issue 2163.
+#         Until then the engine kept those INSIDE a token (it split only on
+#         space, tab and newline) while the validator's own `\S+` scan broke
+#         on them, so `v(lp)` and `v(sq)` joined by a `\r` were approved as
+#         two good names and handed to the engine as one unresolvable one.
+#         The engine, `calc::rpn_tokens` and `wviewer::rpn_split` now split
+#         at the same six blanks.
 #     In both cases the product answers issue 0325's defined zero with no
 #     message.  Declared, pinned by rows in band CE13, and left for a later
 #     stage.
@@ -2753,9 +2770,12 @@ proc calc::rpn_stack_fault {toks} {
 # Measured, after the comment was written.  The line is gone rather than kept,
 # because a statement that cannot fail reads as a guard and is not one -- and
 # refusing every token that carries one of those characters would not be the fix
-# either, since the engine's number rule is a strtod PREFIX test and `2\r3`
-# really does evaluate as 2, so that would trade a false approve for a false
-# reject.
+# either: when this was written the engine's number rule was a strtod PREFIX
+# test and `2\r3` evaluated as 2, so that would have traded a false approve for
+# a false reject.  Since issue 2163 the engine splits a text at a `\r`, a
+# form feed and a vertical tab too, as the validator does (`wviewer::rpn_split`,
+# `calc::rpn_tokens`): `2\r3` is the two tokens 2 and 3 to both, and this
+# disagreement is closed.
 #
 # THE METHOD THAT WOULD CLOSE BOTH, measured and not adopted, written up in
 # doc/claude/calculator_batch/receipts/D-plot.md: create the destination column
@@ -3442,13 +3462,19 @@ proc calc::aq_strip {s} {
 proc calc::aq_name_back {typed clause} {
     if {$clause eq {}} { return $clause }
     set map {}
+    set glued {}
     foreach m [calc::aq_scan $typed] {
         lassign $m a e id net
         set plain "[string index $id 0]($net)"
         if {[string first $plain $typed] >= 0} continue
         lappend map "'$plain'" "'[string range $typed $a $e]'"
+        lappend glued $plain [string range $typed $a $e]
     }
     if {![llength $map]} { return $clause }
+    ## issue 2163: a token that only begins with a number holds the rewritten
+    ## form INSIDE its quotes (`'2*v(out)'`); the rest of that sentence
+    ## (wviewer::rpn_number_msg) holds no signal, so it is put back anywhere
+    if {[info commands ::wviewer::rpn_number_tail] ne {} && [string first "'[wviewer::rpn_number_tail]" $clause] >= 0} { return [string map $glued $clause] }
     return [string map $map $clause]
 }
 
@@ -13486,7 +13512,7 @@ proc calc::build_buf {} {
 #
 # ⚠ WHITESPACE SEPARATION IS FORCED BY THE ENGINE, NOT CHOSEN.
 # plot_raw_custom_data() in src/save.c tokenises its expression with
-#     my_strtok_r(ntok_ptr, " \t\n", "", 0, &ntok_save)
+#     my_strtok_r(ntok_ptr, " \t\n\r\f\v", "", 0, &ntok_save)
 # — whitespace delimiters and an EMPTY quote set.  So inserting `+` straight
 # after `v(out)` yields the single token `v(out)+`, which §3.1 looks up as a
 # VECTOR NAME; get_raw_index() fails, and the WHOLE expression returns -1,
@@ -13507,12 +13533,13 @@ proc calc::build_buf {} {
 #
 # ⚠ THE FIRST IMPLEMENTATION ASKED `string is space`, AND THAT REINTRODUCED THE
 # VERY FUSION THE SEPARATOR RULE EXISTS TO PREVENT.  Tcl's space class is much
-# wider than the engine's three delimiters: it also accepts CR, VT, FF, NBSP and
-# EN-SPACE.  With any of those at the caret the predicate answered "already
-# separated", no separator was written, and plot_raw_custom_data() then saw ONE
-# token (`v(out)<CR>+`), looked it up as a vector name, and the whole expression
-# returned -1.  CR is not a hypothetical: this tree is used over a Windows X
-# server and a paste from a Windows program carries CRs.
+# wider than the engine's delimiters: it also accepts NBSP and EN-SPACE (and,
+# until issue 2163 made the engine split at them, CR, VT and FF).  With any of
+# those at the caret the predicate answered "already separated", no separator
+# was written, and plot_raw_custom_data() then saw ONE token, looked it up as a
+# vector name, and the whole expression returned -1.  CR was not a
+# hypothetical: this tree is used over a Windows X server and a paste from a
+# Windows program carries CRs; since issue 2163 the engine splits there.
 #
 # ⚠ THE EMPTY STRING IS NOT A SEPARATOR HERE, and that is what makes
 # calc::token_sep's two emptiness guards load-bearing.  `string is space {}`
@@ -15703,10 +15730,11 @@ proc calc::fn_measure {name} {
 # modify the buffer" are narrowed by the same ruling and say so there.
 #
 # ⚠ THE COMPOSED FORM IS COMMA-SEPARATED, AND THAT IS A MEASUREMENT RATHER THAN
-# A PREFERENCE.  The engine's lexer splits on " \t\n" ONLY and treats parens as
+# A PREFERENCE.  The engine's lexer splits on blanks ONLY and treats parens as
 # ordinary name characters -- `cross(v(lp) 0.5 1)` lexes as the three tokens
-# `cross(v(lp)`, `0.5`, `1)`, of which only the first is refused and the last
-# passes as a NUMBER by the strtod prefix test.  So whitespace cannot delimit
+# `cross(v(lp)`, `0.5`, `1)`, of which the first is refused, and the last too
+# since issue 2163 (it passed as a NUMBER by the strtod prefix test when this
+# was measured).  So whitespace cannot delimit
 # the arguments: argument 1 is itself a whitespace-separated RPN expression of
 # unknown length.  Splitting from the RIGHT by the verb's arity was built and
 # rejected -- `delay`, `gainMargin` and `phaseMargin` each carry TWO `rpn`

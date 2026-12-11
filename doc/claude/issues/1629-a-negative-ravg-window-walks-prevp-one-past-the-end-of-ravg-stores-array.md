@@ -1,6 +1,10 @@
 # 1629 — a negative `ravg()` window walks `prevp` one past the end of `ravg_store()`'s array
 
-**STAMP:** `v1 claim=open tree=99a948e8 stamped=2026-10-01 fix=none open=3`
+**STAMP:** `v1 claim=partial tree=5482231da stamped=2026-12-10 fix=taken open=1`
+
+**2026-12-10: items 1 and 2 below are answered by issue 2164** (the walk is bounded with
+`prevp < last`, and a negative window is refused as `del()` refuses a negative delay: nothing
+stopped one before the engine, and the engine now does). Item 3 stays open.
 
 Status: **OPEN**, measured 2026-10-01 · Branch: `fluid-editing`
 Found by: an adversarial C-semantics lens during issue **1628**, which was told to report

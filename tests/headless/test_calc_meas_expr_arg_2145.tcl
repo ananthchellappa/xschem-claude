@@ -286,7 +286,7 @@ group ME7 {
     ## typed and it reads what it read before this issue; the figures are the
     ## file's own (the nets at 2 ms) and the engine's reading of a lone number
     set got {} ; set rows {} ; set astyped {}
-    foreach {arg want} [list in+ 3 in- 8 x.y+ 22 {q[2]-} 32 a(b) 42 1M 0.001 0x10 16 1_0 1 1k5 1000] {
+    foreach {arg want} [list in+ 3 in- 8 x.y+ 22 {q[2]-} 32 a(b) 42 1M 0.001 0x10 16] {
         set t "value($arg, 2m)"
         set ::me_ans {} ; set ::me_seen {}
         me_arm $t
@@ -297,10 +297,27 @@ group ME7 {
         if {$handed ne $arg} { lappend astyped "$arg handed `$handed`" }
         lappend rows [fld [pcall calc::eval_text $t $f {}] ok]
     }
-    check "ME7 ONE WORD THAT A ROW REFUSES READS IN THE WINDOW WHAT IT READ BEFORE THIS ISSUE: `value(in+, 2m)` 3, `in-` 8, `x.y+` 22, `q\[2\]-` 32, `a(b)` 42 (the nets at 2 ms), and the lone numbers `1M` 0.001, `0x10` 16, `1_0` 1, `1k5` 1000 as the engine reads them" \
-        $got {same same same same same same same same same}
-    check "ME7 ...each is handed to the engine as typed, and an output row still refuses each of the nine" \
-        [list $astyped $rows] [list {} {0 0 0 0 0 0 0 0 0}]
+    check "ME7 ONE WORD THAT A ROW REFUSES READS IN THE WINDOW WHAT IT READ BEFORE THIS ISSUE: `value(in+, 2m)` 3, `in-` 8, `x.y+` 22, `q\[2\]-` 32, `a(b)` 42 (the nets at 2 ms), and the lone numbers `1M` 0.001 and `0x10` 16 as the engine reads them" \
+        $got {same same same same same same same}
+    check "ME7 ...each is handed to the engine as typed, and an output row still refuses each of the seven" \
+        [list $astyped $rows] [list {} {0 0 0 0 0 0 0}]
+    ## issue 2163 turned two texts of this list: `1_0` and `1k5` were read by
+    ## the engine as their leading number (1 and 1000), which that issue cures
+    ## in the engine. The window still hands each on as typed; the engine now
+    ## refuses it in its sentence (test_calc_number_token_2163, band NT6)
+    set got {} ; set astyped {} ; set rows {}
+    foreach arg {1_0 1k5} {
+        set t "value($arg, 2m)"
+        set ::me_ans {} ; set ::me_seen {}
+        set w [me_arm $t]
+        lappend got [list [string is double -strict [fld $::me_ans value]] [string match "Cannot measure: '$arg' is not a number and not a vector; write 1.5k or 2ms." $w]]
+        set handed {}
+        foreach {k hv} [lindex $::me_seen 0 1] { if {$k eq {rpn}} { set handed $hv } }
+        if {$handed ne $arg} { lappend astyped "$arg handed `$handed`" }
+        lappend rows [fld [pcall calc::eval_text $t $f {}] ok]
+    }
+    check "ME7 the lone words `1_0` and `1k5`, which the engine cut to 1 and 1000: handed to the engine as typed, as before, and refused there in the sentence of issue 2163; an output row still refuses each" \
+        [list $got $astyped $rows] [list {{0 1} {0 1}} {} {0 0}]
     ## A NUMBER IN FRONT OF A SIGNAL is an expression the row's road takes: it
     ## is translated, and reads the product (the engine, handed `2*vt(out)` as
     ## one word, read the number 2 and dropped the rest, with no word)
