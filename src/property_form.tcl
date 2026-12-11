@@ -1120,8 +1120,21 @@ proc slickprop::do_apply {} {
     # keep_name=1: the dedicated Name field is authoritative, so a source change does
     # NOT re-prefix the instance name (issue 0058). Passed as the 5th arg so the
     # logged/replayed command reproduces the same name behavior.
+    # issue 2168: THE CELL IS HANDED OVER, NOT LEFT IN A VARIABLE. The command reads the
+    # cell from its last word; a call without it keeps the instance's own cell. The form
+    # gives its Symbol field at every OK and Apply, so the form does what it always did;
+    # the line written into the session log names the cell only when it is not the
+    # instance's own (read here, before the apply changes it), so the line of an OK that
+    # left the cell alone reads as before, and a replay of it keeps the device's cell.
+    set cellnamed [catch {xschem getprop instance [xschem instance_index $nav(disp_id)] cell::name} own]
+    if {!$cellnamed && $own ne $symbol} { set cellnamed 1 }
+    # The box `No change properties` goes the same way: ticked, the old text is handed over
+    # as the new one (nothing differs, so no attribute is written; a new cell still is), in
+    # the call and in the line, and the command does not read the box's variable.
+    set newprop $::tctx::retval
+    if {[info exists ::no_change_attrs] && [string is true -strict $::no_change_attrs]} { set newprop $oldprop }
     set did [xschem apply_properties $::slickprop_apply_scope $nav(disp_id) \
-               $::tctx::retval $oldprop 1]
+               $newprop $oldprop 1 $symbol]
     if {$did == -1} {
       # The edited instance was regenerated/deleted (intervening undo, symbol reload,
       # regenerate-abstract) between opening the form and Apply. Surface the dropped edit
@@ -1139,8 +1152,10 @@ proc slickprop::do_apply {} {
       # the interactive layer — NOT in the C engine, which the replay command and
       # CIW-typed commands reuse and would double-log (see
       # doc/claude/code_analysis/apply_properties_logging_decision.md).
-      slickprop::log_apply [list xschem apply_properties \
-        $::slickprop_apply_scope $nav(disp_id) $::tctx::retval $oldprop 1]
+      set line [list xschem apply_properties \
+        $::slickprop_apply_scope $nav(disp_id) $newprop $oldprop 1]
+      if {$cellnamed} { lappend line $symbol }   ;# issue 2168: another cell is named
+      slickprop::log_apply $line
     }
   }
   set copy_cell 0

@@ -2262,7 +2262,7 @@ static int xschem_cmds_a(Tcl_Interp *interp, int argc, const char *argv[], int *
       Tcl_SetResult(interp, my_itoa(allocate_window_number()), TCL_VOLATILE);
     }
 
-    /* apply_properties scope displayed_id new_prop old_prop [keep_name]
+    /* apply_properties scope displayed_id new_prop old_prop [keep_name] [cell]
      *   Mid-session apply for the slick property form (P2 Apply / OK). Fans the
      *   change set (new_prop vs old_prop, changed-fields-only) to the instances
      *   named by 'scope' (current|selected|all) relative to the displayed
@@ -2270,7 +2270,11 @@ static int xschem_cmds_a(Tcl_Interp *interp, int argc, const char *argv[], int *
      *   keep_name (optional, default 0): preserve the instance name across a source
      *   change instead of re-prefixing it (issue 0058) -- passed in the logged command
      *   so replay is faithful. Pushes one undo; returns 1 if anything changed, 0 for a
-     *   legit no-op, -1 if the displayed instance no longer exists (issue 0042). */
+     *   legit no-op, -1 if the displayed instance no longer exists (issue 0042).
+     *   cell (optional; issue 2168): the cell the displayed instance is to be an instance
+     *   of, as the form's Symbol field has it. Not given: the instance keeps its own cell
+     *   (the Tcl variable `symbol` is not read). The form gives it at every OK and Apply;
+     *   the line it writes into the session log carries it when it names another cell. */
     else if(!strcmp(argv[1], "apply_properties"))
     {
       int modified, keep_name = 0;
@@ -2282,8 +2286,85 @@ static int xschem_cmds_a(Tcl_Interp *interp, int argc, const char *argv[], int *
         return TCL_ERROR;
       }
       if(argc > 6) keep_name = atoi(argv[6]);
+      /* issue 2168: AT A REPLAY OF THE SESSION LOG THE LINE MUST FIND ITS OWN INSTANCE. The
+       * line names the instance by the number it had in the session that wrote the line; on
+       * a sheet loaded another time, or after another sheet, that number is no instance, or
+       * another one. While Tools > `Replay action log...` runs a file (replay_quit(live),
+       * xschem.tcl) such a line changes nothing and raises: the replay stops there and says
+       * so (it answered -1, or edited the other instance, and the replay reported success).
+       * Stopped, in this order, when the line's old text holds a name and the device under
+       * the line's number does not have it:
+       *   1. the number is no instance of the sheet;
+       *   2. a device of the old text's name stands under ANOTHER number: the line's own
+       *      device is elsewhere, the one under the number is not it (also when that one
+       *      has the line's new name);
+       *   3. the device under the number has a THIRD name (neither the old text's nor the
+       *      new text's). It may be the line's own device under a later name (an edit, then
+       *      a rename, the log given again): the replay cannot tell, and says only that.
+       * Passed: the device has the old text's name; or it has the NEW text's name and no
+       * device of the old name is on the sheet (the line's own device met again: the sheet
+       * as the session saved it after a rename, the same log given a second time); or the
+       * old text holds no name (a line written or cut by hand: the command takes changed
+       * fields only), which is applied to the number.
+       * The form and a script are answered as ever, the form also when it is used while a
+       * line of a replay waits. */
+      {
+        const char *live = Tcl_GetVar(interp, "replay_quit(live)", TCL_GLOBAL_ONLY);
+        /* a line of the file is called at the top (`info level` 0); the form's own call,
+         * made by a proc while a line of the replay waits, is not looked at */
+        if(live && atoi(live) && Tcl_EvalEx(interp, "info level", -1, 0) == TCL_OK &&
+           !atoi(Tcl_GetStringResult(interp))) {
+          int idx = inst_index_from_id((unsigned int)strtoul(argv[3], NULL, 10));
+          char *was = NULL, *now = NULL, *cur = NULL;
+          int stop = 0, j, elsewhere = -1;
+          my_strdup2(_ALLOC_ID_, &was, get_tok_value(argv[5], "name", 0));
+          my_strdup2(_ALLOC_ID_, &now, get_tok_value(argv[4], "name", 0));
+          my_strdup2(_ALLOC_ID_, &cur,
+            idx >= 0 ? get_tok_value(xctx->inst[idx].prop_ptr, "name", 0) : "");
+          if(idx < 0) stop = 1;
+          else if(was[0] && strcmp(was, cur)) {
+            for(j = 0; j < xctx->instances; ++j) {
+              if(j != idx && !strcmp(was, get_tok_value(xctx->inst[j].prop_ptr, "name", 0))) {
+                elsewhere = j; break;
+              }
+            }
+            if(elsewhere >= 0) stop = 2;
+            else if(strcmp(now, cur)) stop = 3;
+          }
+          if(stop) {
+            Tcl_ResetResult(interp);
+            Tcl_AppendResult(interp, "xschem apply_properties: the instance of this line (",
+              was[0] ? was : "no name", ", number ", argv[3], NULL);
+            if(stop == 1) {
+              Tcl_AppendResult(interp,
+                ") is not on this sheet under that number; the line changed nothing", NULL);
+            } else if(stop == 2) {
+              char n[30];
+              my_snprintf(n, S(n), "%u", xctx->inst[elsewhere].id);
+              Tcl_AppendResult(interp, ") stands under number ", n, " in this sheet, and the device"
+                " under number ", argv[3], cur[0] ? " is named " : " has no name", cur,
+                "; the line changed nothing and the replay stopped here", NULL);
+            } else {
+              Tcl_AppendResult(interp, "): the device this sheet has under that number ",
+                cur[0] ? "is named " : "has no name", cur, ", and the replay cannot tell whether"
+                " it is the same device; the line changed nothing and the replay stopped here",
+                NULL);
+            }
+            Tcl_AppendResult(interp, ". The numbers are those of the session that wrote"
+              " the log: replay it in an xschem started the same way", NULL);
+            my_free(_ALLOC_ID_, &was);
+            my_free(_ALLOC_ID_, &now);
+            my_free(_ALLOC_ID_, &cur);
+            return TCL_ERROR;
+          }
+          my_free(_ALLOC_ID_, &was);
+          my_free(_ALLOC_ID_, &now);
+          my_free(_ALLOC_ID_, &cur);
+        }
+      }
       modified = apply_instance_properties(argv[2],
-                   (unsigned int)strtoul(argv[3], NULL, 10), argv[4], argv[5], keep_name);
+                   (unsigned int)strtoul(argv[3], NULL, 10), argv[4], argv[5], keep_name,
+                   argc > 7 ? argv[7] : NULL);
       /* -1 = target vanished (issue 0042); the Tcl form surfaces it instead of closing. */
       Tcl_SetResult(interp, modified < 0 ? "-1" : (modified ? "1" : "0"), TCL_STATIC);
     }
@@ -4546,6 +4627,29 @@ static int xschem_cmds_e(Tcl_Interp *interp, int argc, const char *argv[], int *
         if(!strcmp(argv[i], "force")) force = 1;
         if(strpbrk(argv[i], "0123456789-")) exit_status = argv[i];
       }
+      /* issue 2169: A QUIT LINE MET BY THE REPLAY DOOR ASKS AS File > Quit Xschem DOES. This
+       * line (`closewindow` and `force`) is what a session writes into its log when it ends
+       * (below). While Tools > `Replay action log...` runs a file, replay_quit_line
+       * (xschem.tcl) carries it out as quit_xschem: every question, once. It raises when
+       * xschem is still there after the questions (the replay stops on that), answers `done`
+       * when the Quit carried the end out itself, and nothing where the line is to run as
+       * written: no replay of the door under way (a script, `source`), the end that the
+       * asked Quit runs itself, or the end of a Quit that was pressed by hand while the
+       * replay waited (that Quit has asked). */
+      if(force && closewindow) {
+        /* evaluated where the line was called from: `info level` is 0 for a line of the
+         * file and more for the end that a proc runs (a Quit pressed by hand meanwhile) */
+        if(Tcl_EvalEx(interp,
+             "if {[llength [info commands ::replay_quit_line]]} {::replay_quit_line [info level]}",
+             -1, 0) != TCL_OK)
+          return TCL_ERROR;
+        if(!strcmp(Tcl_GetStringResult(interp), "done")) {
+          Tcl_SetResult(interp, my_itoa(get_window_count()), TCL_VOLATILE);
+          return TCL_OK;
+        }
+        Tcl_ResetResult(interp);
+        if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
+      }
       /* issue 1924: a window inside a walk of the hierarchy is not closed, and it is not
        * swapped into another window and closed there either: refused before anything moves
        * (window_close_refused(), xinit.c). One road passes: `force` on the road that ENDS
@@ -4612,6 +4716,10 @@ static int xschem_cmds_e(Tcl_Interp *interp, int argc, const char *argv[], int *
                   * full-session replay terminates deterministically, with no
                   * confirm dialog. */
                  log_action("xschem exit closewindow force");
+                 /* issue 2169: what this branch runs to end xschem is not a quit line of a
+                  * replayed file: the replay door does not ask at the `exit` below (its own
+                  * question, if it had one, is answered; replay_quit_line, xschem.tcl) */
+                 tcleval("catch {set ::replay_quit(asking) 1}");
                  my_snprintf(s, S(s), "exit %s", exit_status); /* xwin_exit() saves window geometry */
                  tcleval(s);
                }
@@ -4653,6 +4761,10 @@ static int xschem_cmds_e(Tcl_Interp *interp, int argc, const char *argv[], int *
                   * full-session replay terminates deterministically, with no
                   * confirm dialog. */
                  log_action("xschem exit closewindow force");
+                 /* issue 2169: what this branch runs to end xschem is not a quit line of a
+                  * replayed file: the replay door does not ask at the `exit` below (its own
+                  * question, if it had one, is answered; replay_quit_line, xschem.tcl) */
+                 tcleval("catch {set ::replay_quit(asking) 1}");
                  my_snprintf(s, S(s), "exit %s", exit_status); /* xwin_exit() saves window geometry */
                  tcleval(s);
                }

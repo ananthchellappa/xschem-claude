@@ -4340,7 +4340,8 @@ extern void edit_property(int x);
 extern void devlim_clamp(int i, const char *new_prop, const char *old_prop);
 extern int devlim_not_taken(int i, const char *tok, const char *val, char **why);
 extern int apply_instance_properties(const char *scope, unsigned int displayed_id,
-                              const char *new_prop, const char *old_prop, int keep_name);
+                              const char *new_prop, const char *old_prop, int keep_name,
+                              const char *cell);
 extern int scope_targets(int displayed_inst, const char *scope, int *targets);
 extern int pin_scope_targets(int primary_n, const char *scope, int *targets);
 /* Cadence-style pin-rename label propagation, doc/claude/specs/pin_rename_propagation.md.

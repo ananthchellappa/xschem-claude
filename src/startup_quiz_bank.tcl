@@ -7116,6 +7116,31 @@ startup_quiz::add replay-reads-the-result-selected {
   proof {[P_proc ::ase::ui::rsel_replay]
          && [P_body ::ase::ui::rsel_commit {ase::ui::rsel_replay $key $abs $ltype $ckind}]}
 }
+# Issues 2168 and 2169.
+startup_quiz::add replay-form-ok-keeps-the-cell {
+  type tf  kind myth  topic {Replaying the session log}
+  q   {You change a resistor's value in Edit Properties and press OK. Tools > Replay action
+       log... on that session's log, in a fresh xschem, leaves the resistor with no symbol.}
+  ok  false
+  why {The line of an OK or an Apply keeps the device's own cell: the cell is the instance's
+       own unless the line names another, and the form's line names the cell only when its
+       Symbol field gave the device another one. In a log written before, the line of an OK
+       that left the cell alone replays right too.}
+  proof {[P_body ::slickprop::do_apply {if {$cellnamed} { lappend line $symbol }}]
+         && [P_has src/scheduler.c {argc > 7 ? argv[7] : NULL}]}
+}
+startup_quiz::add replay-quit-line-asks {
+  type tf  kind shipped  topic {Replaying the session log}
+  q   {You have an unsaved edit and give Tools > Replay action log... the whole log of a
+       session that ended with File > Quit Xschem. xschem asks about your edit before it
+       ends.}
+  ok  true
+  why {The log's last line is that session's quit. Met by the replay it asks as File > Quit
+       Xschem does, once. Cancel stops the replay there: xschem stays open and the Command
+       window says so. With nothing unsaved xschem ends, as the session did.}
+  proof {[P_proc ::replay_quit_line] && [P_body ::replay_action_log_run {replay_quit_arm}]
+         && [P_has src/scheduler.c {::replay_quit_line [info level]}]}
+}
 
 # Issue 2002. The topic {Undo} is full with issue 2008's question; {Windows and tabs} is full too.
 startup_quiz::add last-tab-closed-undo-empty {

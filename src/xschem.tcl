@@ -24681,13 +24681,140 @@ proc replay_action_log_run {path} {
     catch { ciw_echo "# replay: cannot read action log {$path}" }
     return 0
   }
-  if {[catch {replay_action_log $path} res]} {
+  set quit_ [replay_quit_arm $path]               ;# issue 2169: a quit line in the file asks
+  set rc [catch {replay_action_log $path} res]
+  set stopped [replay_quit_disarm $quit_]
+  if {$rc} {
+    if {$stopped} {
+      # issue 2169: the file's quit line asked and xschem did not end: one sentence, said
+      # the way the door says its other outcomes (the Command window; issue 1619, Open 4)
+      catch { ciw_echo "# replay stopped at the quit line of {$path}: $res" error }
+      return 0
+    }
     catch { ciw_echo "# replay STOPPED in {$path}: $res" }
     catch { ciw_echo "# (lines before the failing one have already been applied; undo is per line)" }
     return 0
   }
   catch { ciw_echo "# replayed action log {$path}" }
   return 1
+}
+
+# ---- A QUIT LINE MET BY THE REPLAY DOOR ASKS AS File > Quit Xschem DOES (issue 2169) ----
+# A session that ends writes its end as the last line of its log: `xschem exit closewindow
+# force` (the `exit` branch of scheduler(), src/scheduler.c: File > Quit Xschem, Ctrl-q, the
+# main window's close button, a typed `quit_xschem` or `xschem exit closewindow`), or `exit`
+# where that word was typed in the Command window (ciw_exec writes it before it runs). Given
+# again whole through Tools > `Replay action log...`, that line ended xschem at once and
+# asked nothing, over the unsaved edits of the session the log was given to; with a second
+# tab open it closed the tab in front by force instead, its edit with it.
+# Now, while replay_action_log_run runs a file, such a line is carried out as quit_xschem:
+# every question of File > Quit Xschem, once. With nothing to ask xschem ends, as before.
+# When xschem is still there after the questions (a Cancel, a refused or failed save, a box
+# of a simulation under way), the line raises, so the replay stops there, and the door says
+# one sentence. The questions are asked ONCE: what quit_xschem itself runs to end xschem
+# (`xschem exit closewindow force`, then `exit`) comes through here again and is let pass.
+# Not asked: a log given to `source` or to replay_action_log by a script (those end xschem
+# as the line says); a forced quit a script asks for.
+# Without a display no box can come up, so the line is NOT asked there: it runs as written
+# and xschem ends at it, as it always did (what Quit itself does without a display is issue
+# 2106's ground and is not changed here).
+# An `xschem exit closewindow` WITHOUT `force` in a file (a line typed by hand) asks what it
+# always asked, its own box, and is not asked a second time at its `exit`: the `exit` branch
+# sets (asking) before it runs `exit`, on every road.
+# ONLY A LINE OF THE FILE ITSELF ASKS. While the door runs a file a timer, a binding or a
+# proc may run `exit` too (a suite's watchdog ends a stalled run with `exit 124`): that is
+# nobody's quit line, it runs the real command with its status word and raises no box.
+# replay_quit_of_file tells the two apart by the frame of the caller (`info frame`).
+# replay_quit(live) 1 while the door runs a file (read by the `apply_properties` branch of
+# scheduler() too, issue 2168); (asking) 1 while quit_xschem is asked by a quit line; (taken)
+# 1 when that Quit went on to end xschem; (stopped) 1 when it did not. replay_quit_files:
+# the files the door is running now, innermost last (a file may give a file to the door).
+array set replay_quit {live 0 asking 0 taken 0 stopped 0}
+set replay_quit_files {}
+
+# 1 when the command that came here is a line of a file the door is running: the first
+# frame below this item's own (the stand-in for `exit`, replay_quit_line, the script of the
+# `exit` branch of scheduler()) is a command of a sourced file, and that file is one the
+# door runs. 0 for a timer's or a binding's command (an `eval` frame), for a proc of
+# xschem (its file is another), and where `info frame` cannot say (the line then runs as
+# written). The frame's `proc` entry is not read for this: under `uplevel #0 source` every
+# line of the file carries the name of the proc that sourced it.
+proc replay_quit_of_file {} {
+  global replay_quit_files
+  if {![llength $replay_quit_files]} { return 0 }
+  set fr {}
+  if {[catch {
+    for {set i [expr {[info frame] - 1}]} {$i > 0} {incr i -1} {
+      set fr [info frame $i]
+      if {[dict exists $fr proc] && [lsearch -exact {exit replay_quit_line replay_quit_of_file} \
+            [string trimleft [dict get $fr proc] :]] >= 0} { continue }
+      if {[dict exists $fr cmd] && [string match {*::replay_quit_line*} [dict get $fr cmd]]} { continue }
+      break
+    }
+    set of [expr {$i > 0 && [dict get $fr type] eq {source} &&
+                  [lsearch -exact $replay_quit_files [file normalize [dict get $fr file]]] >= 0}]
+  }]} { return 0 }
+  return $of
+}
+
+# Called by the `exit` branch of scheduler() for `xschem exit closewindow force`, and by
+# the stand-in for `exit` below. Answers {} when the line is carried out as written (no
+# replay of the door under way, no display, not a line of the file, or this is the end that
+# the asked Quit runs itself), `done` when the asked Quit has carried the end out already
+# (reached only where `exit` does not end the process: a suite's stand-in), and raises when
+# the Quit left xschem open.
+proc replay_quit_line {{level 0}} {
+  global replay_quit
+  if {![info exists replay_quit(live)] || !$replay_quit(live)} { return {} }
+  if {$replay_quit(asking)} { set replay_quit(taken) 1 ; return {} }
+  # <level>: how deep the line was called. A line of the file is at the top (0). Deeper, it
+  # is the end that a proc runs: File > Quit Xschem or the close button pressed by hand while
+  # a line of the replay waited. That Quit has asked its questions and is not asked again.
+  if {$level > 0} { return {} }
+  # no display: no box can come up, the line runs as written
+  if {![info exists ::has_x] || !$::has_x || ![llength [info commands winfo]]} { return {} }
+  if {![replay_quit_of_file]} { return {} }
+  set replay_quit(asking) 1
+  set replay_quit(taken) 0
+  set rc [catch {quit_xschem} res]
+  set replay_quit(asking) 0
+  if {$replay_quit(taken)} { return done }
+  set replay_quit(stopped) 1
+  if {$rc} { return -code error $res }
+  return -code error "Quit was not carried out, xschem stays open; the lines before it have been applied"
+}
+
+# The door's two ends. While a file runs, `exit` is a stand-in that asks first when it is a
+# line of that file (a typed `exit` is a quit line too) and is the real command, with its
+# status word, for everybody else; the real command comes back whatever way the replay ends.
+# The token is what stood before, for a file that is given to the door by a line of a file.
+proc replay_quit_arm {{path {}}} {
+  global replay_quit replay_quit_files
+  set old [array get replay_quit]
+  array set replay_quit {live 1 asking 0 taken 0 stopped 0}
+  lappend replay_quit_files [file normalize $path]
+  if {![llength [info commands ::replay_quit_exit]]} {
+    rename ::exit ::replay_quit_exit
+    proc ::exit {args} {
+      if {[replay_quit_line] eq {done}} { return }
+      uplevel 1 [linsert $args 0 ::replay_quit_exit]
+    }
+    lappend old renamed 1
+  }
+  return $old
+}
+proc replay_quit_disarm {old} {
+  global replay_quit replay_quit_files
+  set stopped $replay_quit(stopped)
+  set replay_quit_files [lrange $replay_quit_files 0 end-1]
+  array set replay_quit {renamed 0}
+  array set replay_quit $old
+  if {$replay_quit(renamed)} {
+    rename ::exit {}
+    rename ::replay_quit_exit ::exit
+  }
+  unset replay_quit(renamed)
+  return $stopped
 }
 
 # The Tools-menu / command-palette entry: pick an action log, then replay it.

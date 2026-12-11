@@ -1397,8 +1397,14 @@ int devlim_not_taken(int i, const char *tok, const char *val, char **why)
   return not_taken;
 }
 
+/* issue 2168: <cell> is the cell the edit names. NULL: the caller has no cell of its own to
+ * say (update_symbol(), the editor that waits for its form: edit_symbol_property() set the Tcl
+ * variable `symbol` for it a moment before) and the variables `symbol` and `no_change_attrs`
+ * are read, as ever. The command `xschem apply_properties` never comes here with NULL
+ * (apply_instance_properties()), and reads neither. */
 static int apply_symbol_prop(const char *new_prop, const char *old_prop,
-                             int displayed_inst, const char *scope, int keep_name)
+                             int displayed_inst, const char *scope, int keep_name,
+                             const char *cell)
 {
   int k, sym_number;
   int no_change_props=0;
@@ -1417,8 +1423,11 @@ static int apply_symbol_prop(const char *new_prop, const char *old_prop,
 
   dbg(1, "apply_symbol_prop(): displayed_inst=%d scope=%s\n", displayed_inst, scope);
   *ii = displayed_inst;
-  my_strncpy(symbol, (char *) tclgetvar("symbol") , S(symbol));
-  no_change_props=tclgetboolvar("no_change_attrs");
+  my_strncpy(symbol, cell ? cell : (char *) tclgetvar("symbol") , S(symbol));
+  /* issue 2168: the box `No change properties` is the form's, like the cell: the command is
+   * not held by a box that an earlier form left ticked (the form hands over the old text as
+   * the new one when its box is ticked, slickprop::do_apply) */
+  no_change_props = cell ? 0 : tclgetboolvar("no_change_attrs");
   copy_cell=tclgetboolvar("user_wants_copy_cell");
   /* 20191227 necessary? --> Yes since a symbol copy has already been done
      in edit_symbol_property() -> tcl edit_prop, this ensures new symbol is loaded from disk.
@@ -1581,17 +1590,31 @@ static int apply_symbol_prop(const char *new_prop, const char *old_prop,
  * `xschem apply_properties <scope> <displayed_id> <new_prop> <old_prop> [keep_name]`.
  * keep_name (default 0): preserve the instance name across a source change (issue 0058).
  * Returns 1 if anything changed, 0 for a legit no-op, -1 if the displayed instance no
- * longer exists (regenerated/undone since the form opened -- issue 0042). */
+ * longer exists (regenerated/undone since the form opened -- issue 0042).
+ * issue 2168: THE CELL IS THE INSTANCE'S OWN UNLESS THE CALL NAMES ANOTHER. <cell> is the
+ * command's last word, the form's Symbol field (the form hands it over at OK and Apply, and
+ * the line it writes into the session log names it when it is not the instance's own). With
+ * no such word (NULL: a line of the log, a script) the instance keeps its cell. Before, the
+ * cell was read here from the Tcl variable `symbol`, which holds whatever form was opened
+ * last: a line of the log given again in a fresh xschem left the instance with no symbol, or
+ * made it the cell of that other form. */
 int apply_instance_properties(const char *scope, unsigned int displayed_id,
-                              const char *new_prop, const char *old_prop, int keep_name)
+                              const char *new_prop, const char *old_prop, int keep_name,
+                              const char *cell)
 {
   int idx = inst_index_from_id(displayed_id);
   int modified;
+  char *own = NULL;
   /* Target vanished/regenerated between form-open and Apply (intervening undo, symbol
    * reload, regenerate-abstract): return a DISTINCT code (-1) so the caller can surface
    * the dropped edit instead of mistaking it for a legit 0 no-op (issue 0042). */
   if(idx < 0) return -1;
-  modified = apply_symbol_prop(new_prop, old_prop, idx, scope, keep_name);
+  if(!cell) { /* a copy: the apply may give the instance another name string */
+    my_strdup2(_ALLOC_ID_, &own, xctx->inst[idx].name ? xctx->inst[idx].name : "");
+    cell = own;
+  }
+  modified = apply_symbol_prop(new_prop, old_prop, idx, scope, keep_name, cell);
+  my_free(_ALLOC_ID_, &own);
   if(modified) set_modify(1);
   return modified;
 }
@@ -1622,7 +1645,7 @@ static int update_symbol(const char *result, int x, int selected_inst)
   }
   /* legacy/vim path keeps the prior "all selected" semantics, which combined
    * with changed-fields-only reproduces the old behavior. */
-  modified = apply_symbol_prop(new_prop, xctx->old_prop, selected_inst, "selected", 0);
+  modified = apply_symbol_prop(new_prop, xctx->old_prop, selected_inst, "selected", 0, NULL);
   my_free(_ALLOC_ID_, &new_prop);
   my_free(_ALLOC_ID_, &xctx->old_prop);
   return modified;
