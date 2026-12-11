@@ -4712,3 +4712,80 @@ unchanged.
 
 This entry, the round's record above it and the gate's are a commit of their own on top of the
 gated one, text only.
+
+## The eleventh round after the landing: the rehearsal, the page, the debts
+
+The rehearsal of the look cards, 18:53 to 19:58 on 10 December, after the gate and the
+landing as in the tenth round: four agents on the gated copy at `bdd191156`, shared and read
+only, off screen in the user's form at 1366x768 and at 1920x1080 (three beside the port's
+agent, the fourth part when a place freed). All 42 cards ran as they now read, at both
+sizes: 14 ran as written and 28 were corrected and run again as corrected. The fourth part
+ran each card's road once on the tree of before the round too, where every sentence that
+says what was before holds; the other parts ran that tree only where a finding needed it.
+One card that had grown to seven steps and six minutes was cut by the driver to its
+first half (the session log says that the cell's own schematic was taken, issue 2119).
+
+Four faults of the round's own work were found, each low, none of which loses data or says
+a thing that is untrue, so no repair pass and no second gate followed that evening; each is
+an open card: before the first netlist a click on the Measurements row already shown does
+not write the form's note anew (issue 2136); the tip over a Saves row's `Save Options` cell
+is one line wider than the screen (issue 2129); the property form opened by `q` can lie over
+the status line that carries its own sentence (issue 2154); the Command window that answers
+the run key during a campaign covered the Campaign form's `Stop` off screen, which only the
+user's own window manager can settle (issue 2123). The first three are the head of the next
+round.
+
+Older things, each the same on the tree of before the round, became open cards and were not
+repaired: Analyses > `Choose…` applies at `OK` only the analysis shown; a log of an ASE-L
+session given again opens its dialogs and answers none, so the aim of the user's answer
+about the replay is reached only for the line the round built (issue 2120); a session log
+given again whole closes xschem over unsaved edits with no question, because its last line
+is the quit; a click on the sheet answers a waiting `Text input` dialog as its `OK` does;
+the replay's chooser lists only the first session log, and a question about a cell's own
+schematic comes in a box titled `Ask Save`; a terminal setting that cannot be read brings
+Tk's raw error box at `Simulate`.
+
+What the round did to the OLDER look cards: issue 2128 (a session that only loaded a state
+reads as unchanged) made untrue every older card that expects the star or `Save State?`
+after a mere load. The first rehearser met one such card of its own; a text search then
+found 62 older cards of the page that name the question after a load. A fifth rehearser,
+from 19:45 and back by 20:24, ran the 20 whose steps might depend on it (10 hold, 10 were corrected and
+run to their end) and reworded the leaving step of 41 more, and of one the search had
+missed, so that it is true whether the box comes or not. The page's script had to learn to
+replace a step inside its own card: as it stood it refused 32 of the 52 (a card that also
+has a note in another file, and one leaving step that stands word for word in several
+cards of a file). 56 steps of 55 older cards are replaced on the page, and twelve notes of
+8 December that named the load as the moment of the box were reworded. The 20 cards run
+again also showed that older look cards quote words and orders that later rounds changed;
+that is an open card (run them all again).
+
+The debts, filed after a backup of the owed ledger: one ruling per issue of the round (65:
+2096 to 2160), one look per look card (42), and a run on a real display for the two suites
+of the forms kept in view. Nothing was cleared.
+
+The pages: the decisions page at 20:01 and again at 20:29 with the older cards corrected:
+199 cards of the round at its head (42 things to look at, 67 choices made while building,
+to confirm, 90 open questions: the 78 drafted and fact-checked, ten of the rehearsal, the
+one about the older look cards, and the port's one choice), 1232 cards with the older ones.
+The state lines of the 90 cards the user had answered say what each became: 63 built, 5
+looked into, 1 not built, 21 left. A short page of the round's 157 cards that are no look
+(9 in full, 57 to build, 3 to look into, 21 to leave, 17 built and worth a glance, 50
+built) went out at 20:05 with 155 cards and again at 20:30 with the last two, in the form
+the user got for the tenth round's 264 cards.
+
+The issue numbers: the round's 65 numbers were in its issue files at the landing but not
+in `doc/claude/issues/NUMBERING.md`, whose pointer still said 2096; the port's reader found
+it. They are recorded, and the pointer moved to 2161, in the commit of this entry.
+
+Still open at this entry: the port. Its patch is cut on that tree's head with the ninth and
+the tenth round's patches under it (261 files, fifteen of them C) and its own suites pass
+there; one choice is left to the user (what `u` writes into the session log for a placing
+whose start is itself a line of the log) with both cuts made. While it was cut, that tree's
+own session took the ninth and the tenth patch on a branch of its own and added one commit;
+the whole regression of that tree was therefore started on that branch's head with the
+eleventh patch on top, alone, at 20:28.
+
+Kept for the next round: a round that changes when a question is asked sweeps the older
+look cards for that question before the page goes out; the round's numbers go into
+`NUMBERING.md` in the landing's own commit; a look card that takes a hand more than three
+minutes is cut before the rehearsal, not after it.

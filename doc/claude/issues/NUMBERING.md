@@ -5295,7 +5295,12 @@ to a checkout this branch cannot see. Do not "reclaim" them.
 - **2034** is skipped: four `NUMBERING.md` files of other clones name it, so the minting recipe's grep calls it taken.
 - **2044** is unused: it was set aside for a mark on an AC row that adds a number to a signal (`1+vf(loop)`). Issue **2043** made such a row right, so a mark would have been untrue, and the mark of issue 2019 went with it. No file carries the number.
 
-**The next free number is 2096.**
+~~**The next free number is 2096.**~~
+
+- **2096** to **2160**, taken on 2026-12-09 (evening) by the driver of the batch `doc/claude/left_1915_batch/` for its eleventh round (the user's ninth answers on the batch's page). Each number's issue file says in its first line what it is; the round's record is the batch's `LEDGER.md`, "The eleventh round". The numbers were in the tree's issue files from the round's landing on 2026-12-10 and were written here a commit late, after the port's reader found this file's pointer still at 2096.
+- **2161** to **2175** were set aside for that round at its start and not used: they are free.
+
+**The next free number is 2161.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**
 It used to carry a trailing clause naming the number just taken, and the recipe's `tail -n1` then
