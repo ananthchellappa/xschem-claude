@@ -550,6 +550,14 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   With 40 s a start, the display arm on the code before the cure read `TIMEOUT` from
   `run_suites.sh` (200 s), not the rows' reds. `timeout -k 5 20`, the answer `timed out`,
   and a count of the starts that stand on the code before.
+- **A row that says "no stale number is kept" first makes the state that would be stale**
+  (the join of issues 2161 and 2187). Band K2187-J4 asks that the lowest X kept per file
+  holds no strip's number after a key that renumbers the strips. Its first cut asked the
+  Log X strip alone before the key, and stayed green on a probe-only copy of
+  `wviewer::x_low` that kept its answers BY STRIP NUMBER: nothing had been kept yet under
+  the number the strip moved to. With a step on all four strips before the key (every
+  strip asked once) the same copy is red. Fill the store under the old numbers, then
+  renumber, then ask.
 
 ## 2. Text scans, names and Tcl parse traps
 

@@ -169,6 +169,23 @@ Difference before this change either (the viewer took the key and had no use for
   kept: the viewer is left with no strip (one undo step, `u` gives it back). The same
   happens when the strips under the dialog go by any other way. The dialog acts by the
   numbers it read; not cured here and not made worse.
+- **Beside issue 2187 (the wheel and the arrow keys where a sub-window holds two scales;
+  the join of the two, 11 December).** Nothing had to be changed. The strips the key leaves
+  are strips like any other for a step: where a logarithmic and a linear strip are left in
+  one sub-window, a Shift-wheel notch, a Ctrl-wheel notch, the keys Left and Right and
+  View > `Zoom In` step the strip under the pointer and hand its
+  window to the other, either way of the pointer, with Shared X off and on; a kept strip
+  of another result (a noise result beside the transient) stays apart. The strip under the
+  pointer is the one that lies there AFTER the key: the strips are laid out anew, and a
+  pointer that rested over the fourth of four strips is over the second of the two that
+  are left, without being moved. The key itself is no step of X: every kept strip stays
+  on the window it showed, so a strip that stood apart before the key stands apart after
+  it. `u` brings the strips back on their windows and a step after it hands again; the
+  key typed between two Ctrl-wheel notches of one burst ends the burst (the second notch
+  is an undo step of its own). In the session log the key's line names the strips that
+  stay and a notch after it names its strip by the number it has after the key; the two
+  lines given again end on the same windows. Rows `K2187-J1` to `K2187-J7` and `K2187-JL`
+  of `tests/headless/test_wave_wheel_two_scales_2187.tcl`.
 - The trace highlights (the `9` key) are no part of an undo step anywhere in the viewer:
   the highlight of a strip that went does not come back at `u`.
 - A viewer with no display does not exist; the command typed without one answers nothing
@@ -208,5 +225,8 @@ another tab, another window, the menu's entry, a run before and after, the form 
 the sentence in view, the sentence coming down at the click that follows it, a viewer
 dragged narrower than the sentence, the key held, a Ctrl-click across two strips, Ctrl-D
 with Alt in its five forms (the keyboard in the plot, and left in the schematic window),
-the session log and its replay, and the user's settings with the two schematic keys. The viewer's guide (`doc/waveform_viewer_guide.html`, its table of keys) has
+the session log and its replay, and the user's settings with the two schematic keys. The
+key beside the steps of issue 2187 (the wheel and the arrow keys on the strips it leaves):
+bands `K2187-J1` to `K2187-J7` and `K2187-JL` of
+`tests/headless/test_wave_wheel_two_scales_2187.tcl`. The viewer's guide (`doc/waveform_viewer_guide.html`, its table of keys) has
 the key's row, and a tip-of-the-day question (`wv-keep-selected-only`) teaches it.

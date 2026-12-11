@@ -184,6 +184,15 @@ Issue 2141's Open 3 is answered here.
   wheel is not theirs.
 - The ends handed to a strip of the other scale are kept to the figures a rect holds (issue
   2141's Limits): two strips can differ in the last figure shown by Graph > `Axes...`.
+- **After Graph > `Keep Selected Only` (Alt-Shift-D, issue 2161; the join of the two, 11
+  December)** the rule holds on the strips the key leaves as on strips built that way, and
+  nothing had to be changed for it. The hand-over asks the strips of the moment (their
+  scales, their windows, the strip under the pointer as the strips lie after the key), and
+  what is kept between two notches, the lowest positive X of a result (`wviewer::x_low`), is
+  kept by the file's name and its analysis, never by a strip's number: a Log X strip that
+  moved up to the number a linear strip had is answered its own result's lowest time. The
+  key moves no window, so a Log X strip that was left behind before it (the Limit above) is
+  behind after it too. Bands `K2187-J1` to `K2187-J7` and `K2187-JL` of the suite.
 
 ## Open
 

@@ -65,9 +65,19 @@
 #   K2187-21 a Log X strip typed apart is back on its window after a pan past
 #            the start of the data and back
 #   K2187-22 two linear strips typed apart far out in time stay apart
+#   K2187-J1 to K2187-J7  THE JOIN WITH ISSUE 2161 (Graph > `Keep Selected
+#            Only`, Alt-Shift-D): two strips of two scales the key left step
+#            and hand as strips built that way, both ways of the pointer; `u`
+#            after the key, a notch after that `u`, the key inside a burst of
+#            notches; a kept strip of another result stays apart; the lowest
+#            X kept per file holds no strip's number; the keys beside each
+#            other in one viewer, and issue 2163's check of a typed
+#            expression on a kept strip; the pointer at rest after the key;
+#            Shared X on with a first strip of the user's own kind
 # Band (display arm with the session log on: --logdir)
 #   K2187-L  the line of a Ctrl-wheel notch, given again, ends on the same
 #            windows
+#   K2187-JL the lines of the key and of a notch after it, given again
 #
 # The clock of a zoom burst is this suite's own (wviewer::zoom_clock): no row
 # waits for the real one.
@@ -354,6 +364,83 @@ proc k_x_file {path sets} {
     close $f
 }
 proc k_ramp {from to np} { set o {} ; for {set i 0} {$i < $np} {incr i} { lappend o [expr {$from + ($to - $from) * $i / ($np - 1.0)}] } ; return $o }
+
+## --- THE JOIN WITH ISSUE 2161 (Graph > `Keep Selected Only`, Alt-Shift-D) ---
+## a pixel on the curve of the first waveform of strip gi ({}: none found)
+proc kj_curve {key gi} {
+    set drw [ms_drw $key]
+    ms_ctx $key
+    lassign [lindex [wviewer::strip_bands_px $drw] $gi] bx1 by1 bx2 by2
+    if {$by2 eq {}} { return {} }
+    foreach fx {0.50 0.40 0.60 0.30 0.70} {
+        set x [expr {int($bx1 + $fx * ($bx2 - $bx1))}]
+        for {set y [expr {int($by1) + 1}]} {$y < int($by2)} {incr y} {
+            if {[wviewer::trace_at $drw $gi $x $y] == 0} { return [list $x $y] }
+        }
+    }
+    return {}
+}
+## real clicks select the first waveform of each strip of `strips` (the first
+## click plain, each further one with Ctrl held); answers the strips that hold
+## a selected waveform after them
+proc kj_select {key strips} {
+    set st 0
+    foreach gi $strips {
+        set c [kj_curve $key $gi]
+        if {$c eq {}} { return NOCURVE:$gi }
+        lassign $c x y
+        ms_ev $key <Motion> -x $x -y $y -state $st
+        ms_ev $key <ButtonPress-1> -x $x -y $y -state $st
+        ms_ev $key <ButtonRelease-1> -x $x -y $y -state [expr {$st | 256}]
+        ms_ctx $key
+        set st 4
+    }
+    return [lsort -integer -unique [lmap p [pcall wviewer::selection_pairs [ms_drw $key]] {lindex $p 0}]]
+}
+## Keep Selected Only by `how`: the real key Alt-Shift-D on the plot (the
+## keyboard there first, the pointer over the first strip), the same key with
+## Ctrl held as well (the editor's dimming switch), or the entry of the Graph
+## menu
+proc kj_keep {key {how key}} {
+    if {$how eq {menu}} {
+        set gm [wviewer::window_for $key].wvmenubar.graph
+        if {[catch {$gm invoke [$gm index {Keep Selected Only}]} e]} { return ERR:$e }
+        update
+        ms_ctx $key
+        return ok
+    }
+    set st [expr {$how eq {ctrl} ? 13 : 9}]
+    lassign [ms_inpix $key 0] px py
+    if {![ms_focus $key]} { return NOFOCUS }
+    ms_ev $key <Motion> -x $px -y $py -state 0
+    ms_ctx $key
+    ms_ev $key <KeyPress> -keysym D -state $st -x $px -y $py
+    ms_ev $key <KeyRelease> -keysym D -state $st -x $px -y $py
+    ms_ctx $key
+    return ok
+}
+## what a designer sees of the strips: per strip its traces and its Log X
+proc kj_strips {key} { return [lmap s [ms_seen $key] {lrange $s 0 1}] }
+## four strips of a transient, {v(a)} {v(b)} {v(b), Log X} {v(b)}, a box on the
+## first (every strip on one span, above zero); the history starts there
+proc kj_four {sub} {
+    set key [k_tran $sub {0 0 1 0}]
+    k_box $key 0 0.3 0.6
+    pcall wviewer::clear_history $key
+    return $key
+}
+## issue 2073's door with a strip more: {v(a)} {v(b)} {the noise result's
+## spectrum} {v(a), Log X}; the three time strips typed onto 1 ns to 9 ns
+proc kj_other {sub} {
+    set key [k_other $sub]
+    pcall wviewer::add_graph $key
+    pcall wviewer::add_trace $key 3 v(a)
+    update
+    ms_axis $key 3 {Log X} ; update
+    foreach gi {0 1 3} { ms_axes $key $gi {x1 1e-9 x2 9e-9} }
+    pcall wviewer::clear_history $key
+    return $key
+}
 
 set ::k_new [expr {[info commands ::wviewer::x_step_hands] ne {} && [info commands ::wviewer::x_handed] ne {}}]
 
@@ -977,9 +1064,259 @@ if {$GUI} {
         check "K2187-15 no error in the background" $::ms_bg {}
         ms_done $key
     }
+    ## ---------------------------------------------------------------------
+    ## THE JOIN WITH ISSUE 2161 (Graph > `Keep Selected Only`, Alt-Shift-D).
+    ## The key leaves only the strips of the selected waveforms: other strips
+    ## than before, their places and numbers moved. A step on what it left
+    ## goes as on strips that were built that way, and `u` gives back strips a
+    ## step still hands to. The selection is made by real clicks on the
+    ## curves, the key is the real key (or the entry of the Graph menu).
+    group K2187-J1 {
+        foreach {how seq} {key {SW+ 0  SW- 1  CW+ 0  CW- 1  Right 0  Left 1  MI 1}  menu {Left 0  SW+ 1  CW- 0}} {
+            set key [kj_four kj1$how]
+            set s0 [k_spans $key]
+            set sel [kj_select $key {1 2}]
+            set kp [kj_keep $key $how]
+            set left [kj_strips $key]
+            set s1 [k_spans $key]
+            set by [expr {$how eq {menu} ? {Graph > `Keep Selected Only`} : {the real key Alt-Shift-D}}]
+            check "K2187-J1 TWO STRIPS OF TWO SCALES LEFT BY Keep Selected Only (issue 2161; four strips, a box, real clicks on v(b) of the second strip and of the Log X strip, then $by): the two are left on the span they showed, as strips 0 and 1" \
+                [list $sel $kp $left [k_agree $s1 [lindex $s0 0]]] {{1 2} ok {{v(b) 0} {v(b) 1}} {1 1}}
+            foreach {g gi} $seq {
+                set w [k_raw $key $gi]
+                set r [k_g $key $gi $g 0.5]
+                set w1 [k_raw $key $gi]
+                set step [expr {$g in {SW+ Right} ? [k_same $w1 [k_pan $w 0.05]] : $g in {SW- Left} ? [k_same $w1 [k_pan $w -0.05]] : ![k_same $w1 $w]}]
+                k_note "K2187-J1 `$g` on kept strip $gi after Keep Selected Only ($how): the worst end differs by [k_worst [k_spans $key] $gi] %"
+                check "K2187-J1 ...then ($by) ONE `$g` WITH THE POINTER ON [expr {$gi ? {THE LOG X STRIP} : {THE LINEAR STRIP}}]: that strip steps (a twentieth of its own window for a pan) and the other is handed its window: one span on both" \
+                    [list $r $step [k_tight $key $gi]] {ok 1 1}
+            }
+            ms_done $key
+        }
+        check "K2187-J1 no error in the background" $::ms_bg {}
+    }
+    group K2187-J2 {
+        set key [kj_four kj2]
+        set r0 [k_raws $key]
+        set sel [kj_select $key {1 2}]
+        set kp [kj_keep $key key]
+        set n1 [llength [ms_gs $key]]
+        set r1 [k_raws $key]
+        set ku [ms_keyu $key]
+        set r2 [k_raws $key]
+        k_note "K2187-J2 after the key and `u`: the windows are the SAME TEXT as before the key: [expr {$r2 eq $r0}] ($r0 / $r2)"
+        check "K2187-J2 `u` AFTER THE KEY (the same four strips, the same two kept): the key left two strips on the windows they showed and moved no window; ONE `u` brings the four strips back, each on the window it showed before the key" \
+            [list $sel $kp $n1 [lmap a $r1 b [lrange $r0 1 2] {k_same $a $b}] $ku [kj_strips $key] [lmap a $r2 b $r0 {k_same $a $b}]] \
+            {{1 2} ok 2 {1 1} ok {{v(a) 0} {v(b) 0} {v(b) 1} {v(b) 0}} {1 1 1 1}}
+        set r [k_g $key 3 SW+ 0.5]
+        set s [k_spans $key]
+        check "K2187-J2 ...A SHIFT-WHEEL NOTCH AFTER THAT `u`, the pointer on the fourth strip (one the key had taken away): the window is handed still: every one of the four strips on one span" \
+            [list $r [k_agree $s [lindex $s 3]] [k_tight $key 3]] {ok {1 1 1 1} 1}
+        set r [list [k_g $key 2 CW+ 0.5] [k_g $key 0 Left 0.5]]
+        check "K2187-J2 ...then a Ctrl-wheel notch on the Log X strip and the key Left on the first: one span on all four" \
+            [list $r [k_tight $key 0]] {{ok ok} 1}
+        ms_done $key
+        ## `u` and then `U`
+        set key [kj_four kj2u]
+        kj_select $key {1 2} ; kj_keep $key key
+        set ra [k_raws $key]
+        ms_keyu $key
+        set nu [llength [ms_gs $key]]
+        set kU [ms_keyU $key]
+        set rU [k_raws $key]
+        set r [k_g $key 1 SW+ 0.5]
+        check "K2187-J2 `u` AND THEN `U`: the key's two strips are there again on the windows the key left them on, and a Shift-wheel notch on the Log X strip hands still (one span on both)" \
+            [list $nu $kU [kj_strips $key] [lmap a $rU b $ra {k_same $a $b}] $r [k_tight $key 1]] {4 ok {{v(b) 0} {v(b) 1}} {1 1} ok 1}
+        ms_done $key
+        ## a notch BETWEEN the key and `u`
+        set key [kj_four kj2b]
+        set r0 [k_raws $key]
+        kj_select $key {1 2} ; kj_keep $key key
+        set ra [k_raws $key]
+        k_g $key 0 CW+ 0.5
+        set rb [k_raws $key]
+        ms_keyu $key
+        set rc [k_raws $key]
+        set nc [llength [ms_gs $key]]
+        ms_keyu $key
+        set rd [k_raws $key]
+        check "K2187-J2 A CTRL-WHEEL NOTCH BETWEEN THE KEY AND `u` (it handed its window to the other kept strip): the first `u` takes the notch back alone (two strips, each on its window of after the key), the second brings the four strips and every window of before the key" \
+            [list [lmap a $rb b $ra {k_same $a $b}] $nc [lmap a $rc b $ra {k_same $a $b}] [llength [ms_gs $key]] [lmap a $rd b $r0 {k_same $a $b}]] \
+            {{0 0} 2 {1 1} 4 {1 1 1 1}}
+        set r [k_g $key 1 SW- 0.5]
+        check "K2187-J2 ...and a Shift-wheel notch after the two `u`: one span on all four" [list $r [k_tight $key 1]] {ok 1}
+        ms_done $key
+        ## the key INSIDE a burst of Ctrl-wheel notches
+        set key [kj_four kj2c]
+        set r0 [k_raws $key]
+        k_wheel $key 1 4 4 1 10000
+        set h1 [pcall wviewer::history_depth $key]
+        kj_select $key {1 2} ; kj_keep $key key
+        set h2 [pcall wviewer::history_depth $key]
+        k_wheel $key 0 4 4 1 10
+        set h3 [pcall wviewer::history_depth $key]
+        set ns {}
+        foreach i {1 2 3} { ms_keyu $key ; lappend ns [llength [ms_gs $key]] }
+        check "K2187-J2 THE KEY INSIDE A BURST OF CTRL-WHEEL NOTCHES (a notch, the key, a second notch 10 ms of the burst's clock after the first): the key ends the burst: the second notch is a step of its own (three undo steps, not two), and three `u` take back the notch (two strips), the key (four) and the first notch (four), every strip on its window of the start" \
+            [list $h1 $h2 $h3 $ns [pcall wviewer::history_depth $key] [lmap a [k_raws $key] b $r0 {k_same $a $b}]] {{1 0} {2 0} {3 0} {2 4 4} {0 3} {1 1 1 1}}
+        check "K2187-J2 no error in the background" $::ms_bg {}
+        ms_done $key
+    }
+    group K2187-J3 {
+        set key [kj_other kj3]
+        set sel [kj_select $key {1 2 3}]
+        set kp [kj_keep $key key]
+        check "K2187-J3 A KEPT STRIP OF ANOTHER RESULT (issue 2073's door: v(a), v(b), a noise result's spectrum, v(a) on Log X, the time strips typed onto 1 ns to 9 ns; real clicks on the waveforms of the last three, the real key Alt-Shift-D): left are v(b), the spectrum on its 1 kHz to 100 kHz and the Log X strip, as strips 0, 1 and 2" \
+            [list $sel $kp [kj_strips $key] [k_same [k_raw $key 1] {3 5}]] {{1 2 3} ok {{v(b) 0} {onoise_spectrum 1} {v(a) 1}} 1}
+        foreach g {SW+ Right CW+} {
+            set n0 [k_raw $key 1]
+            set s0 [k_spans $key]
+            set r [k_g $key 0 $g 0.5]
+            set s [k_spans $key]
+            check "K2187-J3 ...IT STAYS APART: `$g` with the pointer on the linear time strip: the Log X time strip is handed its window (one span on the two, moved), the noise strip is NOT: it steps by itself and stays on hertz" \
+                [list $r [expr {![k_same [k_raw $key 1] $n0]}] [expr {[lindex $s 1 1] > 1e3}] [k_same [lindex $s 0] [lindex $s 2]] [expr {![k_same [lindex $s 0] [lindex $s0 0]]}] [expr {[lindex $s 0 1] < 1e-6}]] {ok 1 1 1 1 1}
+        }
+        foreach g {SW+ Left} {
+            set n0 [k_raw $key 1]
+            set r [k_g $key 1 $g 0.5]
+            set s [k_spans $key]
+            check "K2187-J3 ...`$g` WITH THE POINTER ON THE KEPT NOISE STRIP: it steps and stays on hertz; the two kept time strips are not handed hertz: each steps by itself as before issue 2187 and stays on times of the run" \
+                [list $r [expr {![k_same [k_raw $key 1] $n0]}] [expr {[lindex $s 1 1] > 1e3}] [expr {[lindex $s 0 1] < 1e-6 && [lindex $s 2 1] < 1e-6}] [expr {[lindex $s 0 0] > 0 && [lindex $s 2 0] > 0}]] {ok 1 1 1 1}
+        }
+        check "K2187-J3 no error in the background" $::ms_bg {}
+        ms_done $key
+    }
+    ## what is kept per file (wviewer::x_low's answers, wviewer::xlow_memo) is
+    ## kept by the file's name and analysis, never by a strip's number
+    group K2187-J4 {
+        set key [k_tran kj4 {0 0 1 0}]
+        set r0 [k_raws $key]
+        ## a round trip on the four strips first: every strip has been asked
+        foreach g {CW- CW+} { k_g $key 0 $g 0.5 }
+        set back [k_same [lindex [k_raws $key] 2] [lindex $r0 2]]
+        set low0 [pcall wviewer::x_low $key [lindex [ms_gs $key] 2]]
+        set m0 [lsort [array names ::wviewer::xlow_memo]]
+        set sel [kj_select $key {1 2}]
+        set kp [kj_keep $key key]
+        set left [kj_strips $key]
+        set low1 [pcall wviewer::x_low $key [lindex [ms_gs $key] 1]]
+        set rs {}
+        set said [k_said { foreach g {CW- CW+} { lappend rs [k_g $key 0 $g 0.5] } }]
+        set r1 [k_raws $key]
+        set m1 [lsort [array names ::wviewer::xlow_memo]]
+        check "K2187-J4 THE LOWEST X KEPT PER FILE HOLDS NO STRIP'S NUMBER (wviewer::x_low, wviewer::xlow_memo; the full view of a transient on four strips, the third on Log X; a Ctrl-wheel notch out and one in on the four, so every strip has been asked; then the second and third kept by the real key): the Log X strip, now strip 1 (the number of a LINEAR strip before the key), is answered the same lowest time (0.25 ns) as when it was strip 2; every name kept is a file and an analysis, and the key and two notches add none" \
+            [list $back $sel $kp $left [lmap v [list $low0 $low1] {expr {[string is double -strict $v] ? [format %.4g $v] : $v}}] [expr {$m1 eq $m0}] \
+                  [lsort -unique [lmap k $m1 {expr {[llength $k] == 2 && [file pathtype [lindex $k 0]] eq {absolute} && ![string is double -strict [lindex $k 1]]}}]]] \
+            {1 {1 2} ok {{v(b) 0} {v(b) 1}} {2.5e-10 2.5e-10} 1 1}
+        check "K2187-J4 ...and FROM THAT FULL VIEW a Ctrl-wheel notch out and one in on the kept linear strip: the kept Log X strip is back on its start (the run's lowest time to its end: the window it showed as strip 2), nothing is said" \
+            [list [lsort -unique $rs] [k_same [lindex $r1 1] [lindex $r0 2]] $said] {ok 1 {}}
+        check "K2187-J4 no error in the background" $::ms_bg {}
+        ms_done $key
+    }
+    ## the keys beside each other in one window (the tag WaveViewer)
+    group K2187-J5 {
+        set key [kj_four kj5]
+        set r0 [k_raws $key]
+        set sel [kj_select $key {1 2}]
+        set rs {}
+        foreach {g gi} {Right 0 Left 2 SW+ 1 SW- 3 CW+ 0 CW- 2} { lappend rs [k_g $key $gi $g 0.5] }
+        lappend rs [k_wheel $key 1 4 5] [k_wheel $key 2 5 5]
+        ## the wheel with the key's own modifiers (Alt-Shift: the Y of the
+        ## pointed strip alone, issue 1910)
+        set rx [k_raws $key] ; set y0 [ms_ys $key]
+        lappend rs [k_wheel $key 1 4 9]
+        set ay [list [expr {[k_raws $key] eq $rx}] [lmap a $y0 b [ms_ys $key] {expr {$a ne $b}}]]
+        set n1 [llength [ms_gs $key]]
+        set t1 [k_tight $key 0]
+        set d0 [expr {[info exists ::selection_dim] ? $::selection_dim : {-}}]
+        set kc [kj_keep $key ctrl]
+        set d1 [expr {[info exists ::selection_dim] ? $::selection_dim : {-}}]
+        set n2 [llength [ms_gs $key]]
+        kj_keep $key ctrl
+        set ra [k_raws $key]
+        set kp [kj_keep $key key]
+        set rb [k_raws $key]
+        check "K2187-J5 THE KEYS BESIDE EACH OTHER IN ONE VIEWER (two waveforms selected by real clicks): the keys Right and Left and the wheel with Shift, with Ctrl and with Ctrl-Shift step and hand (every strip on one span) and take NO strip away; the wheel with Alt-Shift, the key's own modifiers, zooms the Y of the pointed strip alone and moves no X; Ctrl-Alt-Shift-D is the editor's dimming switch still (it flips) and takes none; Alt-Shift-D then leaves the two strips and is NO step: each stays on the window it showed" \
+            [list $sel [lsort -unique $rs] $n1 $t1 $ay $kc [expr {$d0 ne $d1}] $n2 $kp [llength [ms_gs $key]] [lmap a $rb b [lrange $ra 1 2] {k_same $a $b}]] \
+            {{1 2} ok 4 1 {1 {0 1 0 0}} ok 1 4 ok 2 {1 1}}
+        ## issue 2163's check of a typed expression (wviewer::validate_rpn)
+        ## stands where it stood, on a strip whose number the key moved
+        set t0 [llength [wviewer::dget [lindex [ms_gs $key] 1] traces {}]]
+        set e1 [pcall wviewer::add_trace $key 1 {v(a) 1k5 +}]
+        set t1 [llength [wviewer::dget [lindex [ms_gs $key] 1] traces {}]]
+        set e2 [pcall wviewer::add_trace $key 1 {v(a) 1.5k +}]
+        update
+        set t2 [llength [wviewer::dget [lindex [ms_gs $key] 1] traces {}]]
+        set r [k_g $key 0 SW+ 0.5]
+        check "K2187-J5 ...ON THE KEPT LOG X STRIP (strip 1 now) AN EXPRESSION IS CHECKED AS BEFORE (issue 2163, wviewer::validate_rpn): `v(a) 1k5 +` is refused with that issue's sentence and adds no waveform, `v(a) 1.5k +` is taken; a Shift-wheel notch after it hands still (one span on both strips)" \
+            [list [expr {$e1 eq [pcall wviewer::rpn_number_msg 1k5]}] [expr {$t1 - $t0}] [expr {$t2 - $t1}] $r [k_tight $key 0]] {1 0 1 ok 1}
+        check "K2187-J5 no error in the background" $::ms_bg {}
+        ms_done $key
+    }
+    ## the pointer at rest: the key is typed and nothing moves the pointer
+    ## before the next key or notch
+    group K2187-J6 {
+        foreach {pstrip now} {3 1 0 0} {
+            set key [kj_four kj6[incr ::kj6n]]
+            set sel [kj_select $key {1 2}]
+            lassign [k_pt $key $pstrip 0.5] px py
+            set fo [ms_focus $key]
+            ms_ev $key <Motion> -x $px -y $py -state 0
+            ms_ctx $key
+            ms_ev $key <KeyPress> -keysym D -state 9 -x $px -y $py
+            ms_ev $key <KeyRelease> -keysym D -state 9 -x $px -y $py
+            ms_ctx $key
+            set left [kj_strips $key]
+            set under [list [pcall wviewer::strip_at_pixel [ms_drw $key] $px $py] [pcall wviewer::graph_at_pointer [ms_drw $key]]]
+            set o {}
+            foreach {what press release st k} {key <KeyPress-Right> <KeyRelease-Right> 0 0.05  notch <ButtonPress-5> <ButtonRelease-5> 1 -0.05} {
+                set w0 [k_raws $key]
+                incr ::k_clock 10000
+                ms_ev $key $press -x $px -y $py -state $st
+                ms_ev $key $release -x $px -y $py -state $st
+                ms_ctx $key
+                lappend o [k_same [lindex [k_raws $key] $now] [k_pan [lindex $w0 $now] $k]] [k_tight $key $now]
+            }
+            check "K2187-J6 THE POINTER AT REST (over the [expr {$pstrip ? {fourth} : {first}}] of the four strips when the real key Alt-Shift-D is typed, and not moved after it): the strips are laid out anew under it, and the strip NOW under the pointer (strip $now of the two, [expr {$now ? {the Log X one} : {the linear one}}]) is the pointed one: the key Right and then a Shift-wheel notch each step THAT strip by a twentieth of its own window and hand it to the other (one span on both)" \
+                [list $sel $fo $left $under $o] [list {1 2} 1 {{v(b) 0} {v(b) 1}} [list $now $now] {1 1 1 1}]
+            ms_done $key
+        }
+        check "K2187-J6 no error in the background" $::ms_bg {}
+    }
+    ## Shared X on: a first strip whose kind the user set hands its window to
+    ## no plain strip (issue 2082), so there the rule of issue 2187 holds, and
+    ## the key can make such a strip the first
+    group K2187-J7 {
+        foreach {nm build keep left} {
+            {a transient, the third of four strips on the user's Log X; the third and fourth kept, so the Log X strip is the FIRST now} tran {2 3} {{v(b) 1} {v(b) 0}}
+            {an AC result, the first of three strips on the user's Linear X; the first and third kept} ac {0 2} {{v(a) 0} {v(b) 1}}
+        } {
+            if {$build eq {tran}} {
+                set key [k_tran kj7[incr ::kj7n] {0 0 1 0}]
+                ms_shared $key 1
+                k_box $key 0 0.3 0.6
+            } else {
+                set key [ms_base kj7[incr ::kj7n] ac]
+                ms_axis $key 0 {Linear X} ; update
+                ms_shared $key 1
+                k_box $key 1 0.3 0.6
+            }
+            pcall wviewer::clear_history $key
+            set s0 [k_spans $key]
+            set sel [kj_select $key $keep]
+            set kp [kj_keep $key key]
+            set s1 [k_spans $key]
+            set o {}
+            foreach {g gi} {SW+ 1 CW+ 0 Right 1 SW- 0 CW- 1} { k_g $key $gi $g 0.5 ; lappend o [k_tight $key $gi] }
+            check "K2187-J7 SHARED X ON ($nm; a box before): the key leaves the two on the span they showed, the first of them of the user's own kind; a Shift-wheel notch, a Ctrl-wheel notch and a key, on either strip: one span on both after each" \
+                [list $sel $kp [kj_strips $key] [lindex [ms_by $key] 0] [lmap a $s1 b [lmap i $keep {lindex $s0 $i}] {k_same $a $b}] $o] [list $keep ok $left user {1 1} {1 1 1 1 1}]
+            ms_done $key
+        }
+        check "K2187-J7 no error in the background" $::ms_bg {}
+    }
     set logf [pcall xschem get actionlog_filename]
     if {$logf eq {} || [string match ERR:* $logf]} {
-        puts "skip: K2187-L rows -- the session log is off here (--nolog); they run with --logdir and on the display lane of the full regression"
+        puts "skip: K2187-L and K2187-JL rows -- the session log is off here (--nolog); they run with --logdir and on the display lane of the full regression"
     } else {
         proc k_logsize {} { return [file size $::logf] }
         ## the live lines the log gained (the `#` lines are reports and comments, some by a timer)
@@ -1015,11 +1352,38 @@ if {$GUI} {
                 [list [llength $z] [string match ERR:* $r] [lmap a [k_raws $key] b $sess {k_same $a $b}] [k_agree $s [lindex $s 0]]] {2 0 {1 1 1} {1 1 1}}
             ms_done $key
         }
+        ## the join with issue 2161: the key's line names the strips that stay,
+        ## the notch's line the strip by the number it has AFTER the key
+        group K2187-JL {
+            set key [kj_four kjl]
+            set n0 [k_logsize]
+            set sel [kj_select $key {1 2}]
+            set kp [kj_keep $key key]
+            k_wheel $key 1 4 4
+            update
+            set sess [k_raws $key]
+            set lines [k_loggained $n0]
+            ms_done $key
+            set z [lsearch -all -inline -regexp $lines {^wviewer::(keep_strips|zoom_step) }]
+            set key [kj_four kjl]
+            set r [k_replay $z]
+            ms_ctx $key
+            set got [list [kj_strips $key] [lmap a [k_raws $key] b $sess {k_same $a $b}] [k_tight $key 0]]
+            ms_done $key
+            ## (the notch's line alone, as a control: four strips, other windows)
+            set key [kj_four kjl]
+            k_replay [lsearch -all -inline -glob $z {wviewer::zoom_step *}]
+            ms_ctx $key
+            set ctl [llength [ms_gs $key]]
+            check "K2187-JL (the session log on) THE KEY Alt-Shift-D AND A CTRL-WHEEL NOTCH ON THE KEPT LOG X STRIP are one line each (`wviewer::keep_strips` with the strips that stay, `wviewer::zoom_step` with the strip's number after the key); those two lines given again (Tools > `Replay action log...`) on a viewer built the same way, nothing selected, leave the same two strips on the session's windows, one span on both; the notch's line alone leaves four strips (the control)" \
+                [list $sel $kp [lmap l $z {lindex $l 0}] [string match ERR:* $r] $got $ctl] {{1 2} ok {wviewer::keep_strips wviewer::zoom_step} 0 {{{v(b) 0} {v(b) 1}} {1 1} 1} 4}
+            ms_done $key
+        }
     }
     rename wviewer::zoom_clock {}
     if {[info commands wviewer::__k_zoom_clock] ne {}} { rename wviewer::__k_zoom_clock wviewer::zoom_clock }
 } else {
-    puts "skip: K2187-1 to K2187-22 and K2187-L need a display (the Waveforms window's wheel and keys)"
+    puts "skip: K2187-1 to K2187-22, K2187-J1 to K2187-J7, K2187-L and K2187-JL need a display (the Waveforms window's wheel and keys)"
 }
 
 check "K2187-E no error in the background" $::ms_bg {}
