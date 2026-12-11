@@ -587,9 +587,16 @@ check {E5 STRUCTURAL the symbol form of the view resolver checks the instance\
 # which is refused what the fallback's doors are refused and never takes the cell's own
 # schematic in a missing file's place, so the measurement of issue 1233 is still not needed
 # for them. The last three figures pin that; the first six are as they were.
+# Issue 2171 (twelfth round): the way down inside the two doors into a new tab
+# (newwin_door_descend, and the way down hi_descend_newwin makes) is handed what a replayed
+# door's line carries: the own-schematic answer of issue 2119 where the session gave it, the
+# fallback otherwise. Pressed by a hand both doors ask for the fallback as before, so the
+# first figure is the SUM of the plain spelling and the doors' spelling ($e6_door): a door
+# that stops asking for the fallback, or a walk that starts to, still moves it.
+set e6_door {xschem descend [expr {$own eq {own} ? {-own} : {-fallback}}]}
 check {E6 STRUCTURAL every control a person can press asks for the fallback, and\
  the five scripted walks that must keep agreeing with the netlist do not} \
-  [list [dd_count $SRC_TCL  {xschem descend -fallback}] \
+  [list [expr {[dd_count $SRC_TCL {xschem descend -fallback}] + [dd_count $SRC_TCL $e6_door]}] \
         [dd_count $SRC_CAD  {xschem descend -fallback}] \
         [dd_count $SRC_CSV  {xschem descend -fallback}] \
         [dd_count $SRC_WAVE {descend -fallback}] \

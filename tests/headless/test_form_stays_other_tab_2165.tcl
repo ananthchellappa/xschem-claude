@@ -86,6 +86,15 @@ if {!$GUI} {
   t_finish
 }
 
+## The window's own size. A test home that other suites have used hands the next xschem the
+## size the last window was left at (the launch context's `geometry` file), and this suite's
+## clicks are worked out from the zoom that zoom_full gives in the window it finds: behind a
+## suite that leaves a short window they met no device. So, before its first sheet, the suite
+## gives the window back the size it asks for by itself, which is what a fresh home shows.
+wm geometry . {}
+set t_h0 -1
+for {set t_i 0} {$t_i < 40 && [winfo height .] != $t_h0} {incr t_i} { set t_h0 [winfo height .] ; update ; after 60 ; update }
+
 if {[catch {
 
 set head "v {xschem version=3.4.8RC file_version=1.3}\nG {}\nK {}\nV {}\nS {}\nF {}\nE {}"

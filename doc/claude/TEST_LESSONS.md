@@ -2321,6 +2321,28 @@ the full regression. When a row is added that calls `ase::sim_register`, put
   order removes guards the read (`file exists` first), or the group aborts where the row
   should be red.
 
+- **The display lane's home is one home for every suite of the lane, and it remembers the
+  last window's size** (the launch context's `geometry` file; the first whole run of the
+  twelfth round, 11 December 2026). `test_form_stays_other_tab_2165` passed alone, behind
+  its neighbour in the list and on every arm of `run_suites.sh`; in the lane it stood behind
+  suites that leave a short main window, the next xschem opened at that size, `zoom_full`
+  gave another zoom, and its clicks "off the block's middle" met no device. A suite whose
+  clicks are worked out from the zoom takes its own window size before its first sheet
+  (`wm geometry . {}` gives the size a fresh home shows) or works its places out so that
+  no zoom moves them off the thing. To see such a red again, run the suites that stood
+  before it in the lane and then the suite in ONE `run_suites.sh` call with
+  `XSCHEM_TEST_KEEP_HOME=1`: the kept home shows what was handed on. A suite that passes
+  alone has not been run as the regression runs it.
+- **A fence that reads a source file as text is moved by a respelling that changes
+  nothing** (the same run). `test_descend_doors_1228` pins how often one literal call
+  stands in `src/xschem.tcl`, and `test_selflog_grep_guard` wants a hand-written log line
+  within two lines of its `log_action -emitted` test; an item wrote two of those calls
+  with an `expr` in the flag's place and put the log line one branch deeper, and neither
+  suite was in that item's own runs because the item had not changed either suite. Before
+  a hand-back, `/usr/bin/grep -l` the registered suites for the literal a changed line
+  held, and before a gate run every registered suite that reads a source file as text in
+  the merged copy.
+
 ## 6. Measuring
 
 - **This machine's memory (as CLAUDE.md held it until 2026-11-28)**: 15.35 GiB RAM + 4 GiB

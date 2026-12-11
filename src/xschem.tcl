@@ -21625,10 +21625,10 @@ proc close_schematic_entry {} {
   # Rows D2171-Q of tests/headless/test_new_tab_door_writes_its_line_2171.tcl.
   catch {
     if {[info exists ::menu_action_log] && $::menu_action_log && ![xschem log_action -emitted]} {
-      if {([lindex $was 3] ne {0} || [lindex $was 4] ni {0 ?}) && $was eq [close_schematic_entry_state]} {
-        xschem log_action {# declined: xschem exit}
-      } else {
+      if {!(([lindex $was 3] ne {0} || [lindex $was 4] ni {0 ?}) && $was eq [close_schematic_entry_state])} {
         xschem log_action {xschem exit}
+      } else {
+        xschem log_action {# declined: xschem exit}
       }
     }
   }
