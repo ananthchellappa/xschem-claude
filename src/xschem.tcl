@@ -10433,7 +10433,10 @@ proc file_dialog_set_home {dir} {
 # (Symbol->schematic resolution never looks for a "~" name, so hiding them here is
 # both safe and complete.) doc/claude/specs/descend_hierarchy_in_memory.md (B7)
 proc is_backup_file {name} {
-  set t [file tail $name]
+  # issue 2191: `./` in front: `file tail` reads a name that starts with `~` (`~x`, the lock
+  # file `~$name.docx` Word leaves beside an open document) as a user's home folder and
+  # raised `user "x" doesn't exist`: one such file in a folder took every file dialog away
+  set t [file tail ./$name]
   return [expr {[string match {*~.sch} $t] || [string match {*~.sym} $t]}]
 }
 proc filter_backup_files {names} {
@@ -10702,8 +10705,22 @@ proc backup_offer_launch_now {} {
 
 proc setglob {dir} {
       global file_dialog_globfilter file_dialog_files2 OS
+      set ::file_dialog_listname {} ;# issue 2191: a new list: no name is read from it yet
       # puts "setglob: $dir, filter=$file_dialog_globfilter"
-      set file_dialog_files2 [lsort [glob -nocomplain -directory $dir -tails -type d .* *]]
+      # issue 2191: a folder that cannot be read (typed in the File field, or gone into) raised
+      # here and left a Tk error box: its list is empty, and one sentence says so in the
+      # Command window (the dialog has no line of its own)
+      if {[catch {glob -nocomplain -directory $dir -tails -type d .* *} dirs]} {
+        set file_dialog_files2 {}
+        # said when the folder is met, not at every key in `Search:` while it stands
+        if {![info exists ::file_dialog_unreadable] || $::file_dialog_unreadable ne [string trimright $dir /]} {
+          set ::file_dialog_unreadable [string trimright $dir /]
+          catch {ciw_echo "The folder $dir cannot be read: its list is empty. Choose another folder (file dialog)" error}
+        }
+        return
+      }
+      set ::file_dialog_unreadable {}
+      set file_dialog_files2 [lsort $dirs]
       if { $file_dialog_globfilter eq {*}} {
         set file_dialog_files2 ${file_dialog_files2}\ [lsort [filter_backup_files [
            glob -nocomplain -directory $dir -tails -type {f} .* $file_dialog_globfilter]]]
@@ -10778,7 +10795,7 @@ proc file_dialog_entry_enter {} {
   global file_dialog_dir1 file_dialog_loadfile
   set p [string trim [.load.buttons_bot.entry get]]
   if {$p eq {}} return
-  if { [string index $p 0] eq {~} } { catch {set p [file normalize $p]} }
+  if { [file_dialog_typed_home $p] } { catch {set p [file normalize $p]} }
   set resolved {}
   if { [regexp {^https?://} $p] } {
     set resolved $p
@@ -10862,6 +10879,15 @@ proc file_dialog_recent_pick {path} {
   file_dialog_entry_enter
 }
 
+# issue 2191: 1 when `name` starts with `~` and is the designer's own typing: their home
+# folder (issue 2157). 0 for the name a click on the folder's list put in the File field
+# (file_dialog_right_listboxselect notes it; setglob forgets it with the list): a file that
+# is called `~x`, or `~` and a user's name, is a plain name of the folder in view.
+proc file_dialog_typed_home {name} {
+  if { [string index $name 0] ne {~} } { return 0 }
+  return [expr {![info exists ::file_dialog_listname] || $name ne $::file_dialog_listname}]
+}
+
 # issue 2157: the OK button with a typed name that starts with `~` and is a folder once read
 # (`~`, `~/`, `~/pics`): the dialog goes into that folder and stays, as at Return in the name
 # field (file_dialog_entry_enter is asked: it goes in and answers nothing). 1 when it went
@@ -10869,7 +10895,7 @@ proc file_dialog_recent_pick {path} {
 proc file_dialog_ok_goes_in {} {
   if { ![winfo exists .load.buttons_bot.entry] } { return 0 }
   set p [string trim [.load.buttons_bot.entry get]]
-  if { [string index $p 0] ne {~} } { return 0 }
+  if { ![file_dialog_typed_home $p] } { return 0 }
   if { [catch {file normalize $p} d] || ![file isdirectory $d] } { return 0 }
   file_dialog_entry_enter
   return 1
@@ -10882,7 +10908,7 @@ proc file_dialog_getresult {loadfile confirm_overwrt} {
     # as it is at Return in the name field (file_dialog_entry_enter): `~/pics/x.png` was read
     # as a folder called `~` under the folder in view
     set typed $file_dialog_retval
-    if { [string index $typed 0] eq {~} } {
+    if { [file_dialog_typed_home $typed] } {
       # a folder (`~`, `~/`, `~/pics`) is no file to answer: the OK button goes into it and
       # the dialog stays (file_dialog_ok_goes_in); asked without the dialog, nothing is answered
       if { ![catch {set typed [file normalize $typed]}] && [file isdirectory $typed] } {
@@ -11039,6 +11065,7 @@ proc file_dialog_right_listboxselect {dirselect} {
       if {$file_dialog_loadfile == 1} {
         foreach i [lrange [.load.l.paneright.f.list curselection] 1 end] {
           set file_dialog_retval [.load.l.paneright.f.list get $i]
+          set ::file_dialog_listname $file_dialog_retval ;# issue 2191: a name of the list
           lappend file_dialog_others [file_dialog_getresult 1 0]
         }
       }
@@ -11056,6 +11083,9 @@ proc file_dialog_right_listboxselect {dirselect} {
       } else {
         .load.buttons_bot.entry delete 0 end
         .load.buttons_bot.entry insert 0 $file_dialog_dir2
+        # issue 2191: the name in the File field is read from the list: a plain name, also
+        # when it starts with `~` (file_dialog_typed_home)
+        set ::file_dialog_listname $file_dialog_dir2
 
         file_dialog_display_preview  $file_dialog_d
         # puts "xschem preview_window draw .load.l.paneright.draw \"$file_dialog_dir1/$file_dialog_dir2\""
@@ -11121,10 +11151,12 @@ proc fuzzy_walk {dir maxdepth} {
   if {[catch {glob -nocomplain -directory $dir -tails *} entries]} { return $out }
   foreach e $entries {
     if {[string index $e 0] eq "."} { continue }
-    set full [file join $dir $e]
+    # issue 2191: joined by hand: `file join` reads a name that starts with `~` as a home
+    # folder and drops what stands before it
+    set full $dir/$e
     if {[file isdirectory $full]} {
       foreach sub [fuzzy_walk $full [expr {$maxdepth - 1}]] {
-        lappend out [file join $e $sub]
+        lappend out $e/$sub
       }
     } else {
       lappend out $e
@@ -11139,12 +11171,13 @@ proc fuzzy_filter_files2 {q} {
     setglob $file_dialog_dir1
     return
   }
-  set all [fuzzy_walk $file_dialog_dir1 6]
+  # issue 2191: an autosave file is no cell: left out here as in the plain list (setglob)
+  set all [filter_backup_files [fuzzy_walk $file_dialog_dir1 6]]
   set ext_pat $file_dialog_ext
   if {$ext_pat ne {} && $ext_pat ne {*}} {
     set filt {}
     foreach f $all {
-      if {[fuzzy_match_glob $ext_pat [file tail $f]]} { lappend filt $f }
+      if {[fuzzy_match_glob $ext_pat [file tail ./$f]]} { lappend filt $f } ;# issue 2191: `./`, see is_backup_file
     }
     set all $filt
   }

@@ -531,6 +531,9 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
                  "headless/test_way_down_busy_other_reason_2172" \
                  "headless/test_flat_netlist_param_scan_2175" \
                  "headless/test_netlist_sheet_takes_cell_symbol_2176" \
+                 "headless/test_start_line_png_svg_end_2189" \
+                 "headless/test_start_line_print_exit_code_2190" \
+                 "headless/test_file_dialog_tilde_names_2191" \
                  "headless/test_no_untitled_litter"]
 ## `headless/test_ase_run_writes_and_deletes_1968` IS IN BOTH LISTS, registered in the
 ## change that creates it (issue 1968: Netlist > Recreate is refused during a run; a Run
@@ -2287,6 +2290,9 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                  "headless/test_way_down_busy_other_reason_2172" \
                  "headless/test_flat_netlist_param_scan_2175" \
                  "headless/test_netlist_sheet_takes_cell_symbol_2176" \
+                 "headless/test_start_line_png_svg_end_2189" \
+                 "headless/test_start_line_print_exit_code_2190" \
+                 "headless/test_file_dialog_tilde_names_2191" \
                  "headless/test_no_untitled_litter"]
 ## `headless/test_tab_way_up_shows_own_bench_2040` AND `headless/test_two_spellings_one_file_2041`
 ## ARE IN THIS LIST ALONE (issues 2040 and 2041), registered in the change that creates them:

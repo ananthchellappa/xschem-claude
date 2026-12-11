@@ -7737,7 +7737,7 @@ startup_quiz::add file-dialog-tilde-is-home {
        not there.}
   proof {[P_body ::file_dialog_getresult {![catch {set typed [file normalize $typed]}] && [file isdirectory $typed]}]
          && [P_proc ::file_dialog_ok_goes_in]
-         && [P_body ::file_dialog_entry_enter {if { [string index $p 0] eq {~} } { catch {set p [file normalize $p]} }}]}
+         && [P_body ::file_dialog_entry_enter {if { [file_dialog_typed_home $p] } { catch {set p [file normalize $p]} }}]}
 }
 startup_quiz::add export-name-with-a-brace-said {
   type tf  kind myth  topic {Image export}
@@ -7798,6 +7798,61 @@ startup_quiz::add working-folder-put-back {
   proof {[P_body ::simulate {set rc [catch {eval execute $st $cmd} id opts]   ;# Start simulation process}]
          && [P_body ::get_shell {set rc [catch {eval execute 0 $terminal} res opts]}]
          && [P_body ::waves {if {$rc} { return -options $opts $id }}]}
+}
+# Issues 2189 and 2190 (a topic of their own).
+startup_quiz::add start-line-png-svg-with-a-window {
+  type tf  kind shipped  topic {Start line}
+  q   {'xschem -q --png --plotfile pics/top.png top.sch' in a makefile, on a machine with a
+       display, writes the picture and ends.}
+  ok  true
+  why {--png and --svg with --plotfile write their file from the start line; with -q
+       xschem then ends, without it the window stays. Before, both waited for the drawing to
+       come into view, which it already was: no file was written and xschem never ended.
+       Without a display --pdf prints the sheet, --svg its devices, wires and texts but
+       not its graphs (before: an empty background), and --png cannot.}
+  proof {[P_has src/xinit.c {tcleval(cli_opt_plotfile[0] ? "if {![winfo viewable .drw]} {tkwait visibility .drw}" :}]
+         && [P_has src/xinit.c {print_image();}]
+         && [P_has src/xinit.c {else zoom_full(0, 0, 1 + 2 * tclgetboolvar("zoom_full_center"), 0.97);}]}
+}
+startup_quiz::add start-line-print-of-a-sheet-that-is-not-there {
+  type tf  kind myth  topic {Start line}
+  q   {A makefile line 'xschem -q --pdf --plotfile top.pdf tpo.sch' with the sheet's name
+       misspelt prints an empty sheet, or waits at a box when there is a window.}
+  ok  false
+  why {A start line that asks a print and names a sheet that is not there (or that cannot be
+       read) writes no file, says one line on the standard error with the sheet's whole path
+       ('Nothing was written: the sheet ... is not there or cannot be read. Check its name
+       and the folder xschem is started in') and ends with 1. A start line that asks no print
+       is as it was.}
+  proof {[P_has src/xinit.c {fprintf(stderr, "Nothing was written: the sheet %s is not there or cannot be read. "}]
+         && [P_has src/xinit.c {file_loaded = load_schematic(1, fname, !cli_opt_do_netlist, !cli_opt_do_print);}]}
+}
+startup_quiz::add start-line-print-wrote-nothing-ends-with-1 {
+  type tf  kind myth  topic {Start line}
+  q   {A makefile line 'xschem -q --pdf --plotfile out/top.pdf top.sch' whose folder out is
+       not there ends with exit code 0, like a print that wrote its file.}
+  ok  false
+  why {A print of the start line that wrote nothing ends with 1, and its sentence
+       ('Nothing was written: the folder ... is not there ...') goes where the standard
+       error goes, a makefile's log included. A print that wrote its file ends with 0; a
+       netlist with an error still ends with 10.}
+  proof {[P_has src/xinit.c {if(!exit_code && (!mark || strcmp(mark, "wrote"))) exit_code = 1;}]
+         && [P_body ::export_wrote {set ::export_start_line wrote}]
+         && [P_has src/main.c {if(cli_opt_do_print) cli_opt_print_stderr = dup(STDERR_FILENO);}]}
+}
+# Issue 2191 (a topic of its own).
+startup_quiz::add file-dialog-in-a-folder-with-a-tilde-file {
+  type tf  kind myth  topic {File dialog}
+  q   {A folder that holds a file whose name starts with ~ (the lock file Word leaves beside
+       an open document, or a schematic named ~x.sch) keeps the dialogs of File > Open and
+       File > Save as from coming up there.}
+  ok  false
+  why {The dialog reads a name of the folder's list as a plain name: it comes up, and a
+       click on such a file and OK takes that file. Before, a ~x.sch took File > Open away
+       and any such file took Save as away, with 'user ... doesn't exist'. A name you type
+       with ~ in front is still your home folder.}
+  proof {[P_body ::is_backup_file {file tail ./$name}] && [P_proc ::file_dialog_typed_home]
+         && [P_body ::file_dialog_getresult {[file_dialog_typed_home $typed]}]}
 }
 # Issue 2062.
 startup_quiz::add setprop-count-not-taken {

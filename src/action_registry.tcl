@@ -304,6 +304,10 @@ proc export_not_written {file {kind {}}} {
   set say "Nothing was written: $why. $cure (export)"
   catch {ciw_echo $say error}
   catch {xschem statusmsg -hold "Nothing was written: $short (export)"}
+  # issue 2190: the start line's print says it on the standard error at every writer's door:
+  # the SVG writer asks this proc alone (svg_draw(), svgdraw.c)
+  # (the mark then reads `said`: the start line adds no line of its own to this one)
+  if {[info exists ::export_start_line]} { puts stderr $say ; set ::export_start_line said }
   return $say
 }
 
@@ -340,6 +344,9 @@ proc export_name_braces {file} {
 # a file that was just written. A sentence of another door stays. Answers 1 when it took
 # the line down.
 proc export_wrote {} {
+  # issue 2190: the start line's print reads here that its file is there (the block
+  # if(cli_opt_do_print) of Tcl_AppInit(), xinit.c): a print that wrote nothing ends with 1
+  if {[info exists ::export_start_line]} { set ::export_start_line wrote }
   if {[catch {xschem get statusmsg} now]} { return 0 }
   if {![string match {Nothing was written: * (export)} $now]} { return 0 }
   catch {xschem statusmsg { }}
@@ -380,7 +387,8 @@ proc export_refused {file {folder 0}} {
   set say [export_not_written $file $kind]
   # issue 2157: the start line's print (--pdf, --png with --plotfile) says it on the terminal
   # also with a window: -q closes the window, and the Command window with it, at once
-  if {![llength [info commands winfo]] || [info exists ::export_start_line]} { puts stderr $say }
+  # (issue 2190: at the start line export_not_written has said it there)
+  if {![llength [info commands winfo]] && ![info exists ::export_start_line]} { puts stderr $say }
   # the session log holds a comment for it, in place of the pick's or the typed line's own
   # words (menu_action_logged, ciw_log_outcome and the menus' wrapper add no line once one is
   # written): nothing was exported, and those words given again from the log would ask for a

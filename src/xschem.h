@@ -3085,6 +3085,7 @@ extern char *cli_opt_tcl_command;
 extern char *cli_opt_preinit_command;
 extern char *cli_opt_tcl_post_command;
 extern int cli_opt_do_print;
+extern int cli_opt_print_stderr;
 extern int cli_opt_lastclosed;
 extern int cli_opt_lastopened;
 extern int cli_opt_do_netlist;

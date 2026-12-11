@@ -4424,6 +4424,32 @@ static void xschem_startup_abort(const char *sourced)
   Tcl_Exit(EXIT_FAILURE);
 }
 
+/* issue 2190: xschem started off the foreground of a terminal (from a makefile, with its
+ * output sent to a file) sends its standard error to nowhere (main()). The start line's print
+ * says its lines where the standard error went: on = 1 before the print, 0 after it, and the
+ * rest of the session is as it was. Nothing to do where main() kept nothing. */
+static int start_line_print_code = 0; /* issue 2190: the start line's print wrote nothing: 1 */
+static void start_line_stderr(int on)
+{
+  #ifdef __unix__
+  static int nowhere = -1;
+  if(cli_opt_print_stderr < 0) return;
+  fflush(stderr);
+  if(on) {
+    nowhere = dup(STDERR_FILENO);
+    dup2(cli_opt_print_stderr, STDERR_FILENO);
+  } else {
+    if(nowhere >= 0) {
+      dup2(nowhere, STDERR_FILENO);
+      close(nowhere);
+      nowhere = -1;
+    }
+    close(cli_opt_print_stderr);
+    cli_opt_print_stderr = -1;
+  }
+  #endif
+}
+
 int Tcl_AppInit(Tcl_Interp *inter)
 {
  char fname[PATH_MAX];
@@ -5355,7 +5381,21 @@ int Tcl_AppInit(Tcl_Interp *inter)
    remove_symbols();
    /* if cli_opt_do_netlist=1 call load_schematic with 'reset_undo=0' avoiding call
       to tcl is_xschem_file that could change xctx->netlist_type to symbol */
-   file_loaded = load_schematic(1, fname, !cli_opt_do_netlist, 1);
+   /* issue 2190: a start line that asks a print and names a sheet the load cannot open (not
+    * there, not to be read): with a window the start stood at the box `Unable to open file`
+    * for a hand, and without a display it printed an empty sheet and ended with 0. The answer
+    * is the load's own: where a print is asked the load is told to put up no box (its `alert`
+    * argument), and when it answers 0 the start says one line where the standard error went
+    * and ends with 1. Every name the load takes (a name with a blank after it, a sheet a
+    * generator makes, one from the web) is loaded and printed as it always was. A start line
+    * that asks no print is as it was */
+   file_loaded = load_schematic(1, fname, !cli_opt_do_netlist, !cli_opt_do_print);
+   if(cli_opt_do_print && !file_loaded) {
+     start_line_stderr(1);
+     fprintf(stderr, "Nothing was written: the sheet %s is not there or cannot be read. "
+             "Check its name and the folder xschem is started in (export)\n", fname);
+     tcleval("exit 1");
+   }
    if(cli_opt_do_netlist) if(!file_loaded) tcleval("exit 1");
    if(cli_opt_do_netlist) set_modify(-1); /* set tab/window title */
    tcl_call("update_recent_file", fname, NULL, NULL);
@@ -5406,6 +5446,7 @@ int Tcl_AppInit(Tcl_Interp *inter)
    }
  }
  if(cli_opt_do_print) {
+   start_line_stderr(1); /* issue 2190 */
    if(!cli_opt_filename[0]) {
      dbg(0, "xschem: can't do a print without a filename\n");
      tcleval("exit 1");
@@ -5436,16 +5477,57 @@ int Tcl_AppInit(Tcl_Interp *inter)
    } else if(cli_opt_do_print == 2) {
      if(!has_x) {
        dbg(0, "xschem: can not do a png export if no X11 present / Xserver running (check if DISPLAY set).\n");
+       tclsetvar("export_start_line", "said"); /* issue 2190: this arm has said its line */
      } else {
-       tcleval("tkwait visibility .drw");
+       /* issue 2189: the wait is for a drawing that is not yet in view. One that already is
+        * gets no second visibility event: the wait never ended and no picture was written.
+        * With no --plotfile the line is left as it was (the print would ask for a name in a
+        * dialog there: issue 2189, Open 1) */
+       tcleval(cli_opt_plotfile[0] ? "if {![winfo viewable .drw]} {tkwait visibility .drw}" :
+                                     "tkwait visibility .drw");
        print_image();
      }
    }
    else {
-     tcleval("tkwait visibility .drw");
+     /* issue 2189: as for the picture. Without a display there is no drawing to wait for: the
+      * wait was asked there too, raised, and said two lines of its own on every such print
+      * (issue 2190 keeps the standard error of a makefile's start: they would be in its log) */
+     if(has_x) tcleval(cli_opt_plotfile[0] ? "if {![winfo viewable .drw]} {tkwait visibility .drw}" :
+                                             "tkwait visibility .drw");
+     /* issue 2189: without a display nothing had set the drawing's area and its zoom (the PDF
+      * arm above sets both; a window does it when it comes up): the file held the background
+      * rectangle alone, for every sheet. The area is the one the engine has there */
+     else zoom_full(0, 0, 1 + 2 * tclgetboolvar("zoom_full_center"), 0.97);
      svg_draw();
    }
+   /* issue 2190: a print of the start line that wrote nothing ends with 1 (-q; a netlist's
+    * own code stays). The writers say when the file is there (export_wrote,
+    * src/action_registry.tcl, sets the mark to `wrote`). A picture written without cairo
+    * goes through a converter that answers nothing: that one road keeps its code */
+   #if HAS_CAIRO != 1
+   if(cli_opt_do_print != 2 || !has_x)
+   #endif
+   {
+     const char *mark = tclgetvar("export_start_line");
+     int silent = !mark || !strcmp(mark, "1");
+     if(!exit_code && (!mark || strcmp(mark, "wrote"))) exit_code = 1;
+     /* held apart too: a netlist run by --command or --script after the print starts from 0
+      * and took the print's 1 away. Joined at the -q exit below */
+     if(!mark || strcmp(mark, "wrote")) start_line_print_code = 1;
+     /* a writer that wrote nothing and said nothing (a device that is full, a converter that
+      * failed, a dialog that was closed): one line, so that the code does not come alone.
+      * export_not_written and the picture's arm above set the mark to `said` */
+     if(silent) {
+       if(cli_opt_plotfile[0]) fprintf(stderr, "Nothing was written: the write into %s did not end well. "
+           "Check that the folder is there, that it can be written and that the device has room, "
+           "then export again (export)\n", cli_opt_plotfile);
+       else fprintf(stderr, "Nothing was written: the print did not end well. "
+           "Check that the folder is there, that it can be written and that the device has room, "
+           "then export again (export)\n");
+     }
+   }
    tcleval("unset -nocomplain export_start_line"); /* issue 2157 */
+   start_line_stderr(0); /* issue 2190 */
  }
 
  if(cli_opt_do_simulation) {
@@ -5529,6 +5611,9 @@ int Tcl_AppInit(Tcl_Interp *inter)
 
  if(cli_opt_quit) {
    char s[40];
+   /* issue 2190: the start line's print that wrote nothing, where nothing later gave a code of
+    * its own (a netlist of --command or --script after the print sets exit_code anew) */
+   if(!exit_code) exit_code = start_line_print_code;
    my_snprintf(s, S(s), "exit %d", exit_code);
    tcleval(s);
  }

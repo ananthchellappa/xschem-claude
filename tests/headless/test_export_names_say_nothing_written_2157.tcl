@@ -366,15 +366,16 @@ proc startline {args} {
 }
 group C {
     set r [startline --nogui --pipe -q --norecent --nolog --pdf --plotfile [file join $nodir x.pdf] $fx]
-    check "C1 the start line's print with no window (`--nogui -q --pdf --plotfile <a folder that is not there>/x.pdf`): the sentence is printed on the terminal, nothing is written, and the exit code is 0 as before" \
-        [list $r [file exists $nodir]] [list [list 0 [list [say $nodir]]] 0]
+    # since issue 2190 a print of the start line that wrote nothing ends with 1 (it was 0)
+    check "C1 the start line's print with no window (`--nogui -q --pdf --plotfile <a folder that is not there>/x.pdf`): the sentence is printed on the terminal, nothing is written, and the exit code is 1 (issue 2190)" \
+        [list $r [file exists $nodir]] [list [list 1 [list [say $nodir]]] 0]
     set r [startline --nogui --pipe -q --norecent --nolog --pdf --plotfile [file join $scratch sl.ps] $fx]
     check "C1b into a folder that is there: the file is written and nothing is said" \
         [list $r [written [file join $scratch sl.ps]]] {{0 {}} 1}
     if {$GUI} {
         set r [startline --pipe -q --norecent --nolog --pdf --plotfile [file join $nodir x.pdf] $fx]
-        check "C2 the same with a window (no `--nogui`): the sentence is printed on the terminal too, once" \
-            [list $r [file exists $nodir]] [list [list 0 [list [say $nodir]]] 0]
+        check "C2 the same with a window (no `--nogui`): the sentence is printed on the terminal too, once (exit code 1: issue 2190)" \
+            [list $r [file exists $nodir]] [list [list 1 [list [say $nodir]]] 0]
     } else {
         puts "skip: C2 the start line's print with a window needs a display"
     }

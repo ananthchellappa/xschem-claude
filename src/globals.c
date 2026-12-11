@@ -248,6 +248,8 @@ char *cli_opt_preinit_command = NULL; /* tcl command given on command line with 
                                        * this commands will be executed before loading xschemrc */
 char *cli_opt_tcl_post_command = NULL; /* tcl command given on command line with --command <script> */
 int cli_opt_do_print=0;
+int cli_opt_print_stderr = -1; /* issue 2190: where the standard error went before main() sent it
+                                * to nowhere, kept for the start line's print (start_line_stderr()) */
 int cli_opt_lastclosed=0;
 int cli_opt_lastopened=0;
 int cli_opt_do_netlist=0;  /* set by process_options if user wants netllist from cmdline */

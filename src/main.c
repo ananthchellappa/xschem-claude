@@ -224,6 +224,12 @@ int main(int argc, char **argv)
 
 
   if(cli_opt_detach) {
+    #ifdef __unix__
+    /* issue 2190: a start line with a print keeps where the standard error went, for the
+     * print's own lines (start_line_stderr(), xinit.c): a makefile gets the sentence of a
+     * print that wrote nothing. Taken before stdin is closed, so that it is not descriptor 0 */
+    if(cli_opt_do_print) cli_opt_print_stderr = dup(STDERR_FILENO);
+    #endif
     fclose(stdin);
     #ifdef __unix__
     retval = freopen("/dev/null", "w", stdout);

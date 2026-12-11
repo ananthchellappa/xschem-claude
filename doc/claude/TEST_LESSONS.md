@@ -503,6 +503,24 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
 - **A session log row is not red just because a pick moved** (row R1): the click's line is
   written by `log_action_stash_select_at()`, which snaps the place itself, so with a
   crosshair the line was right before the pick was.
+- **A row that says "it says nothing" reads the whole stream, not the lines it knows**
+  (issue 2190). `startline` of `test_start_line_print_exit_code_2190` kept only the lines that
+  matched a print's sentences, and row K1 ("ends with 0 and says nothing") passed while the
+  stream held two lines of a failed `tkwait` on every `--nogui --svg`. A probe that printed
+  the whole stream showed them. The helper now names the first line it does not know
+  (`OTHER: ...`), and that also brought out the SVG writer's own older line beside the
+  sentence.
+- **A row that says "the picture is written" reads the SHEET in the picture** (issue 2189).
+  Row N1 answered `svg` for any `<svg ... </svg>` and was green on a file that held the
+  background rectangle alone, the same 3096 bytes for every sheet: a second reader found it
+  by the one md5 of three sheets. The helper `what` now reads the devices' names in the SVG,
+  and the PNG is compared byte for byte with the export the session itself makes on that
+  start (`--command "update; xschem print png <file>"`), not with a size.
+- **A row that starts a program which may stand gives it a bound that reads as a FAIL in
+  words, and the bounds of a suite add up under the launcher's own** (issues 2189, 2190).
+  With 40 s a start, the display arm on the code before the cure read `TIMEOUT` from
+  `run_suites.sh` (200 s), not the rows' reds. `timeout -k 5 20`, the answer `timed out`,
+  and a count of the starts that stand on the code before.
 
 ## 2. Text scans, names and Tcl parse traps
 
@@ -1170,6 +1188,19 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   `tk_getOpenFile` on the menu's road. A box that is not answered holds the child until its
   `timeout`, and the row then reads `nofile`, not the fault. A child that must read the
   REAL box answers it by a poll that reads it first (`poll`, row X3 of issue 2169's suite).
+- **The poll of a dialog that never came acts in the next dialog that does** (issue 2191).
+  On the code before the cure `load_file_dialog` raised before the event loop turned; each
+  row's `after 50 [list dlg_poll ...]` was still queued, and all of them fired inside the
+  first dialog that did come up, with the bodies of other rows (its red read `the list does
+  not hold ~root`, a click of a row three rows earlier). Give each call a token and let the
+  poll return when the token is no longer the current one (`dlg` and `dlg_poll` of
+  `test_file_dialog_tilde_names_2191`); a red-first run is where such a poll shows.
+- **A file dialog is asked with the pattern its door gives it** (issue 2191). `load_file_dialog
+  {Open file} *` lists every file; File > Open asks `*.{sch,sym,tcl}`, an export its own
+  ending, Save as and Merge `*`. A card that said "File > Open raises in a folder with Word's
+  lock file" was measured with `*`: the real Open came up there (row D1c is that control,
+  green on the code before). Copy the title and the pattern from the caller (`ask_new_file()`,
+  `merge_file()`, `saveas()`, `print_image()`).
 
 ## 4. `xschem` command and data traps
 
@@ -1805,6 +1836,20 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   line reads the pointer's readout, not an empty line. Assert that the refusal is GONE
   (`string match {Not going down*}`), not that the line is empty; without a display, and
   after `xschem wait_unmark`, it is empty.
+- **A name that starts with `~` is a home folder to `file tail`, `file dirname`, `file
+  normalize` and `file join`** (Tcl 8.6; issue 2191): `file tail ~x` raises `user "x" doesn't
+  exist`, `file join $dir ~x` answers `~x` alone, `file tail /dir/~x` answers `./~x`. `file
+  exists` and `file isdirectory` do not raise. A name read from a folder (`glob -tails`) gets
+  `./` in front before such a command, or is joined by hand (`$dir/$name`). A fixture writes
+  such a file as `[file join $dir ./$name]`.
+- **A second xschem "as a makefile starts it" is `exec ... < /dev/null > out 2> err` with NO
+  `--pipe`** (issues 2189, 2190): xschem off the foreground of a terminal sends its standard
+  output and error to nowhere (`main()`), so a row that reads the child's standard error with
+  `--pipe` reads a form a makefile never has. Drive both forms. The exit status is the
+  child's own (`CHILDSTATUS`, with `timeout <n>` in front: 124 is "did not end"); a row
+  whose red is a start that never ends costs its whole limit on the code before, so give the
+  red-first run a long `SUITE_TIMEOUT`. A session that must stay (no `-q`) is ended by the
+  start line's own `--command {after 1500 {exit 7}}`: the code 7 proves the session went on.
 
 ## 5. Registration, gates and flakes
 
