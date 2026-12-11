@@ -1545,6 +1545,7 @@ void remove_symbol(int j)
   my_free(_ALLOC_ID_, &xctx->sym[j].templ);
   my_free(_ALLOC_ID_, &xctx->sym[j].parent_prop_ptr);
   my_free(_ALLOC_ID_, &xctx->sym[j].file_path); /* issue 2151 */
+  sym_deps_free(&xctx->sym[j]); /* issue 2176 */
   my_free(_ALLOC_ID_, &xctx->sym[j].type);
   my_free(_ALLOC_ID_, &xctx->sym[j].name);
   /*  /20150409 */
@@ -5496,6 +5497,7 @@ void copy_symbol(xSymbol *dest_sym, xSymbol *src_sym)
   my_strdup(_ALLOC_ID_, &dest_sym->file_path, src_sym->file_path);
   dest_sym->file_st = src_sym->file_st;
   dest_sym->file_nsec = src_sym->file_nsec;
+  sym_deps_copy(dest_sym, src_sym); /* issue 2176: and of the other files it was made from */
 
   dest_sym->name = NULL;
   dest_sym->base_name = NULL; /* this is not allocated and points to the base symbol */

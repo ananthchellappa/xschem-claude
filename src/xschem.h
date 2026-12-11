@@ -1083,6 +1083,17 @@ typedef struct
                     * load by synth_pin_views(); rides struct-copy through undo/copy. */
 } xText;
 
+/* issue 2176: a file a symbol's copy was made from beside its own: the `.sym` of the cell a sheet
+ * placed as a symbol takes its pin order from, the file a placed symbol's type was read from
+ * (get_sym_type(), when the sheet's list had no symbol of that name) */
+typedef struct
+{
+  char *name;     /* the symbol name that was asked for */
+  char *path;     /* the file that was looked at; NULL: no file of that name was there (nsec -1) */
+  struct stat st; /* what that file was then (as xSymbol.file_st) */
+  long nsec;
+} Sym_dep;
+
 typedef struct
 {
   char *name;
@@ -1125,6 +1136,10 @@ typedef struct
   long file_nsec;      /* one). file_path NULL: no file of its own was read (embedded, a generator, from the web), */
                        /* or, with file_nsec -1, its file was not there. netlist_reread_changed_symbols() (save.c) */
                        /* reads these, and notes here a file it found and could not open (the copy stays then). */
+  Sym_dep *dep;        /* issue 2176: the OTHER files this copy was made from (get_sym_type() read them while */
+  int deps;            /* load_sym_def() loaded the symbol), and how many. hangs: get_sym_type() was asked at */
+  int hangs;           /* all, so the copy hangs on the sheet's list too (a sheet placed as a symbol, a symbol */
+                       /* file that places symbols). sym_deps_free(), sym_deps_copy() (save.c). */
 } xSymbol;
 
 typedef struct
@@ -4049,6 +4064,8 @@ extern void get_sym_type(const char *symname, char **type,
                          Int_hashtable *pintable, FILE *embed_fd, int *sym_n_pins);
 extern int is_from_web(const char *f);
 extern int load_sym_def(const char name[], FILE *embed_fd);
+extern void sym_deps_free(xSymbol *sym);                        /* issue 2176 */
+extern void sym_deps_copy(xSymbol *dest, const xSymbol *src);   /* issue 2176 */
 extern int descend_symbol(void);
 extern int place_symbol(int pos, const char *symbol_name, double x, double y, short rot, short flip,
                          const char *inst_props, int draw_sym, int first_call, int to_push_undo);

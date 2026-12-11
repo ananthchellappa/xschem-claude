@@ -7492,6 +7492,67 @@ startup_quiz::add netlist-reads-symbol-saved-elsewhere {
          && [P_has src/callback.c {netlist_reread_changed_symbols();}]}
 }
 
+# Issue 2176.
+startup_quiz::add netlist-sheet-takes-cell-symbol-pin-order {
+  type tf  kind myth  topic {Netlist and saved symbols}
+  q   {A bench places a block as its sheet (blk.sch), not as its symbol. You swap two pins
+       of blk.sym in another tab and save it. The first netlist of the bench then has the
+       instance line in the old pin order and the .subckt line in the new one.}
+  ok  false
+  why {It was so, and nothing was said about the two crossed nets. A sheet placed as a
+       symbol takes its pin order from the cell's symbol, so xschem now notes that file with
+       the sheet's copy and reads the sheet again before a netlist when the symbol was saved
+       elsewhere: the first netlist has both lines in the saved order, a netlist of one
+       level too, with the undo on disk or in memory.}
+  proof {[P_has src/save.c {dep = (state[j] && sym_hangs(j)) ? reread_dep_changed(j, &gone) : NULL;}]
+         && [P_has src/save.c {if(dep_collect_on) sym_dep_note(symname, name, fd);}]}
+}
+
+# Issue 2175 (a topic of its own).
+startup_quiz::add flat-netlist-own-name-parameter-ends {
+  type tf  kind myth  topic {Flat netlist}
+  q   {With Options > Netlist format / Symbol mode > Flat netlist on, the netlist of a sheet
+       that hands a parameter down under its own name (VTH=VTH on a block, as the library
+       example sr_flop does) never ends, and the window stops answering.}
+  ok  false
+  why {It was so: the step that puts the parameters' values into the flat netlist searched
+       its own replacement again, for ever. Now it scans forward and replaces each place
+       once, so the flat netlist is written. A parameter that nothing above gives a value
+       keeps its name in it, as in the hierarchical netlist.}
+  proof {[P_has src/flatten.awk {s = substr(s, RSTART + RLENGTH - 1)}]
+         && ![P_has src/flatten.awk {i = match(s, "[^a-zA-Z0-9_]" p "[^=a-zA-Z0-9_]")}]
+         && [P_has src/xschem.tcl {add checkbutton -label "Flat netlist" -variable flat_netlist}]}
+}
+
+startup_quiz::add flat-netlist-own-name-expression-said {
+  type tf  kind myth  topic {Flat netlist}
+  q   {A block hands a parameter down as an expression of its own name (W={W*2}) at two
+       levels. With Flat netlist on, the netlist always simulates to the same value as the
+       hierarchical one.}
+  ok  false
+  why {Below the first level a flat netlist reads the names of such an expression at the top
+       level, so the value can differ. The netlist now says so: a comment line ahead of the
+       device's line, and one sentence in the Command window (or on the terminal). Make the
+       hierarchical netlist, or hand the parameter down as a plain name or a number.}
+  proof {[P_has src/flatten.awk {if(hit && pa[p] != p && match(" " pa[p] " ", pat)) own_names = own_names " " p}]
+         && [P_has src/flatten.awk {own_name_say(line, num, nn + 2, paramarray2, line[1] pathname)}]
+         && [P_has src/xschem.tcl {flat_netlist_say $flat_said}]}
+}
+
+startup_quiz::add flat-netlist-self-placing-subcircuit-stops {
+  type tf  kind myth  topic {Flat netlist}
+  q   {With Flat netlist on, a subcircuit that places itself makes Netlist write its file
+       without end, until the disk is full.}
+  ok  false
+  why {It was so. Now the step stops at a depth no design has: the instance is left as it is,
+       a comment line in the netlist names it, and one sentence in the Command window (or on
+       the terminal) says that the flat netlist is not complete. Make the hierarchical
+       netlist, or take the subcircuit out of itself.}
+  proof {[P_has src/flatten.awk {if(flat_depth < flat_maxdepth) return 0}]
+         && [P_has src/flatten.awk {flat_too_deep_hit = 1}]
+         && [P_has src/xschem.tcl {flat_netlist_say $flat_said}]}
+}
+
 # Issue 2095 (a topic of its own).
 startup_quiz::add ase-save-device-current-spelling {
   type tf  kind myth  topic {ASE-L saves}

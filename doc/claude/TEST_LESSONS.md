@@ -1748,6 +1748,32 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   and the second end of a wire only when its first end is in view too** (issue 2162, rows W1
   and W2 as first written): a row about a snapped wire or the Shift-moved crosshair stands on
   two PINS, in a view set with `xschem zoom_box` that holds both.
+- **A step that xschem pipes its netlist through can spin, and then `xschem netlist` never
+  comes back** (issue 2175: `src/flatten.awk` on a parameter handed down under its own name).
+  That is a blocking `exec`: the suite's watchdog cannot end it, and the launcher's timeout
+  ends the suite with no row to read. A row about such a step keeps the text xschem hands to
+  it (a wrapper around proc `netlist` that copies its `source_file`), runs the step on it by
+  hand under `timeout` as a row of its own (cut = `DOES NOT END`), and asks xschem's own
+  Netlist only where that ended (`test_flat_netlist_param_scan_2175`, rows D).
+- **A copy of a symbol can hang on files that are no symbol of the sheet** (issue 2176): a
+  sheet placed as a symbol takes its pin order from the cell's `.sym`, a symbol file that
+  places symbols takes each one's type from that symbol's file. A row about "the symbol saved
+  elsewhere" tries the cell placed ONLY as its sheet too, and compares the whole netlist
+  with the one a fresh read gives (the bench loaded anew), on four roads: the undo on disk
+  and in memory, a whole netlist and a netlist of one level.
+- **A step that can write without end gets its output cut as well as its time** (issue 2175,
+  a subcircuit that places itself: gigabytes in seconds). `timeout` alone lets a broken limit
+  fill the scratch folder before it ends the run: pipe the step through `head -c` and name the
+  outcome (`GREW PAST 2 MB`), and ask xschem's own Netlist only where the bounded run ended
+  small (`test_flat_netlist_param_scan_2175`, rows R5, R6, P2).
+- **A line a netlist step adds to a SPICE file holds no quote and no brace**: `src/break.awk`
+  turns a switch at each `'`, `{` and `}` for the rest of the file. And what such a step writes
+  on its error output makes Tcl's `exec` raise though the file is written: proc `netlist`
+  takes the lines that begin with `flat netlist: ` for the designer and raises for the rest.
+- **A cost of a millisecond or two is counted, not timed, on this machine**: the wall clock of
+  one netlist moved by 40 % between two runs of the same build (another session's load). Wrap
+  the Tcl proc the code asks (`abs_sym_path`) and compare the COUNT of its calls on the two
+  builds; the cost of one call comes from the same wrapper (rulings12_F1 R3).
 
 ## 5. Registration, gates and flakes
 

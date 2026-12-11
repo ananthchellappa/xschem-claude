@@ -165,19 +165,13 @@ closing reading of repair pass 1 found it; rows Y1 to Y5).
   netlist and in what the sheet would have saved (rows K1, K2; the roads: rows Z1 to Z6).
   Making the FIRST whole netlist right in this state is an open card of the batch (V-open-2).
 - **A cell placed ONLY as its sheet, whose `.sym` is saved elsewhere with another pin order**
-  (older, not cured): the `.sym` is not in the sheet's list, so no file of the list is
-  another one and nothing is read again. With the undo on disk the first whole netlist has
-  the instance line in the old order against the definition in the new one, as before this
-  issue, and the second is right. With the undo in memory every whole netlist stays the old
-  one, whole (old line, old definition); at netlists of one level the old line stays with
-  either undo. A defect card of the batch (V-d3) asks for it to be built.
-- **A plain `.sym` file that PLACES symbols** (older, not cured): the loader asks the list for
-  the type of every symbol a symbol FILE places, whatever its name, as it does for a sheet
-  placed as a symbol; but only names that end in `.sch` are read again in the second step.
-  So when a placed symbol's TYPE is saved elsewhere as another one (a pin symbol that
-  becomes a label), the symbol that places it keeps its old pins: undo on disk, the first
-  whole netlist has the old line and the second is right; one level, and the undo in
-  memory: the old line at every netlist. The same before and after this issue.
+  was not cured by this issue (the `.sym` is not in the sheet's list, so no file of the list
+  was another one): **cured by issue 2176**, which notes with every copy the other files it
+  was made from. Its file has the lines that were measured.
+- **A plain `.sym` file that PLACES symbols** kept its old pins when a placed symbol's TYPE was
+  saved elsewhere as another one (only names that end in `.sch` were read again in the second
+  step): **cured by issue 2176** as well; the second step reads every copy that hangs on other
+  symbols.
 - A sheet placed as a symbol INSIDE another sheet placed as a symbol: the inner one's type is
   asked of the list while the list may still hold its old copy (the sheets are read in the
   list's order, once). It matters only when that inner sheet's own `type` attribute changed;

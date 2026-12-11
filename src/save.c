@@ -10315,15 +10315,18 @@ void link_symbols_to_instances(int from)
  * placed as a symbol (sch_placed_as_symbol(): the test align_sch_pins_with_sym() makes)
  * load_sym_def() asks get_sym_type() twice: for the pins of the cell's `.sym`, whose ORDER the
  * sheet's pins take, and for the type of every symbol the sheet places (a `.sym` FILE that places
- * symbols is asked the same and is NOT among step 2's: a Limit). get_sym_type() answers from the
- * list when it has a symbol of that name, else from the file. So the copy of such a sheet hangs on
- * other symbols' files, not noted on it, and on what the list holds when it is read. Therefore:
- *   step 1: every changed symbol that is NOT such a sheet is read again, into its place;
- *   step 2: when step 1 read one, or when the own file of such a sheet is another one, EVERY
- *           sheet placed as a symbol is read again, into its place: it then meets the new
- *           copies in the list, or the files where the list has none.
- * All of them, not the changed ones: which other files a sheet's copy was made from is not
- * known here, and reading one more is the same copy again.
+ * symbols is asked the same). get_sym_type() answers from the list when it has a symbol of that
+ * name, else from the file. So such a copy HANGS on other symbols (sym_hangs()): on what the list
+ * holds when it is read, and on the files get_sym_type() read, which are noted on the copy since
+ * issue 2176 (xSymbol.dep; reread_dep_changed() asks them). Therefore:
+ *   step 1: every changed symbol that hangs on no other is read again, into its place;
+ *   step 2: when step 1 read one, or when a file a hanging copy was made from is another one
+ *           (its own, or one noted on it: the `.sym` of a cell placed only as its sheet, a
+ *           placed symbol the list does not hold), EVERY hanging copy is read again, into its
+ *           place: it then meets the new copies in the list, or the files where the list has
+ *           none.
+ * All of them, not the changed ones: a hanging copy also took answers from the list, and which
+ * of the list's symbols it asked is not noted; reading one more is the same copy again.
  * A FILE THAT CANNOT BE READ KEEPS THE COPY. A file that is gone, is a folder now or cannot be
  * opened leaves the copy in memory as it is. The file that could not be opened is noted on
  * the copy as it was found, so the door does not try it again while it is the same file: it
@@ -10335,8 +10338,7 @@ void link_symbols_to_instances(int from)
  * NOT read again, as before: an embedded symbol (the sheet's own copy is the symbol), a
  * generator, a symbol from the web (no file of its own was looked for: file_path NULL), and
  * every symbol while `keep_symbols` is set (the drivers keep the copies too then). A file of
- * the same name put earlier on the search path is not seen. A cell placed ONLY as its sheet
- * whose `.sym` is saved elsewhere is not seen either (nothing of the list is another file).
+ * the same name put earlier on the search path is not seen.
  * Where the system gives no fine time and no inode, a file written in place within the second
  * it was read in, with the same size, is not seen as another one.
  * ONE STATE IN WHICH NOTHING IS READ AGAIN: a symbol the netlister made for a `schematic`
@@ -10345,7 +10347,8 @@ void link_symbols_to_instances(int from)
  * dropping the whole list, and that loses a symbol the sheet holds embedded (measured: a file
  * of its name takes its place, in the netlist and in what the sheet would save). So there the
  * copies stay, the netlist is what it was before this issue, and one sentence says so and
- * what to do (netlist_reread_kept_say()). The state is seen with either undo: the copy the
+ * what to do (netlist_reread_kept_say(); the file it names may be one noted on a hanging copy,
+ * the cell's `.sym`: issue 2176). The state is seen with either undo: the copy the
  * undo in memory makes of the list keeps the made symbol's mark (keep_made_symbol_marks(),
  * in_memory_undo.c). It is entered by any netlist that kept its symbols: the option, and
  * `xschem netlist -keep_symbols` (the operating-point annotation's own netlist).
@@ -10358,6 +10361,138 @@ static int sch_placed_as_symbol(const char *name)
   const char *ptr;
 
   return name && (ptr = strrchr(name, '.')) && !strcmp(ptr, ".sch");
+}
+
+/* Issue 2176: THE OTHER FILES A SYMBOL'S COPY IS MADE FROM ARE NOTED WITH IT.
+ * load_sym_def() asks get_sym_type() for the pins of the cell's `.sym` (a sheet placed as a
+ * symbol takes the ORDER of its pins from it) and for the type of every symbol a symbol's file
+ * places. get_sym_type() answers from the sheet's list or, when the list has no symbol of that
+ * name, from the symbol's FILE. Such a file is no symbol of the list, so issue 2151's note of a
+ * symbol's own file did not see it: a cell placed ONLY as its sheet kept the old pin order
+ * when the cell's `.sym` was saved elsewhere (undo on disk: the first whole netlist had the
+ * instance line in the old order against the definition in the new one).
+ * While load_sym_def() loads a symbol, get_sym_type() notes here each file it looks at, once
+ * for a name: the file it opened; a file that is there and cannot be opened; or that no file
+ * of the name was there. load_sym_def() hands the notes to the symbol's record (xSymbol.dep,
+ * deps), with the mark that get_sym_type() was asked at all (xSymbol.hangs: the copy hangs on
+ * the sheet's list as well). netlist_reread_changed_symbols() reads both. The notes of an
+ * enclosing load are kept aside and given back (load_sym_def() counts its own recursion). */
+static Sym_dep *dep_collect = NULL; /* the notes of the symbol being loaded */
+static int dep_collect_n = 0;
+static int dep_collect_on = 0;      /* 1: load_sym_def() is loading a symbol */
+static int dep_collect_asked = 0;   /* 1: get_sym_type() was asked while it did */
+
+/* get_sym_type() looked at `path` for the symbol `symname` (fd: the open file, or NULL) */
+static void sym_dep_note(const char *symname, const char *path, FILE *fd)
+{
+  int i, there;
+  Sym_dep *d;
+  struct stat st;
+
+  for(i = 0; i < dep_collect_n; ++i) if(!strcmp(dep_collect[i].name, symname)) return;
+#ifdef __unix__
+  there = fd ? !fstat(fileno(fd), &st) : (!stat(path, &st) && S_ISREG(st.st_mode));
+#else
+  there = !stat(path, &st) && S_ISREG(st.st_mode);
+#endif
+  my_realloc(_ALLOC_ID_, &dep_collect, (dep_collect_n + 1) * sizeof(Sym_dep));
+  d = &dep_collect[dep_collect_n++];
+  d->name = NULL;
+  d->path = NULL;
+  my_strdup2(_ALLOC_ID_, &d->name, symname);
+  if(there) {
+    my_strdup2(_ALLOC_ID_, &d->path, path);
+    d->st = st;
+    d->nsec = backup_stat_nsec(&st);
+  } else {
+    memset(&d->st, 0, sizeof(d->st));
+    d->nsec = -1; /* no file of that name was there */
+  }
+}
+
+/* the notes of a symbol's record are freed (remove_symbol(), free_undo_symbols()) */
+void sym_deps_free(xSymbol *sym)
+{
+  int i;
+
+  for(i = 0; i < sym->deps; ++i) {
+    my_free(_ALLOC_ID_, &sym->dep[i].name);
+    my_free(_ALLOC_ID_, &sym->dep[i].path);
+  }
+  my_free(_ALLOC_ID_, &sym->dep);
+  sym->deps = 0;
+}
+
+/* a copy of a symbol is of the files its original was made from (copy_symbol()); dest's
+ * fields are written, not freed: it may be a record that was never filled */
+void sym_deps_copy(xSymbol *dest, const xSymbol *src)
+{
+  int i;
+
+  dest->dep = NULL;
+  dest->deps = 0;
+  dest->hangs = src->hangs;
+  if(src->deps <= 0 || !src->dep) return;
+  dest->dep = my_calloc(_ALLOC_ID_, src->deps, sizeof(Sym_dep));
+  for(i = 0; i < src->deps; ++i) {
+    dest->dep[i] = src->dep[i];
+    dest->dep[i].name = NULL;
+    dest->dep[i].path = NULL;
+    my_strdup2(_ALLOC_ID_, &dest->dep[i].name, src->dep[i].name);
+    my_strdup(_ALLOC_ID_, &dest->dep[i].path, src->dep[i].path);
+  }
+  dest->deps = src->deps;
+}
+
+/* issue 2176: the copy at place j hangs on other symbols: load_sym_def() asked get_sym_type()
+ * while it made the copy. A sheet placed as a symbol always does (the pins of its cell's
+ * `.sym`); a symbol FILE does when it places symbols. Step 2 below reads these. */
+static int sym_hangs(int j)
+{
+  return sch_placed_as_symbol(xctx->sym[j].name) || xctx->sym[j].hangs;
+}
+
+/* issue 2176: is one of the OTHER files the copy at place j was made from (xSymbol.dep)
+ * another one: saved elsewhere, gone, or there now where none was? Answers the name that was
+ * asked for (the cell's `.sym`, a placed symbol), or NULL. A file that is gone, or that is
+ * there and cannot be opened, counts as well: the symbol's OWN file can still be read, and a
+ * fresh read of it is what a new xschem would hold (load_sym_def() then notes the file as it
+ * finds it, so it counts once). The libraries are asked again for every noted name (one Tcl
+ * call a note): a file that was not there may be there now, and a file of the same name may
+ * stand EARLIER on the search path now than the one that was read (rulings12_F1 R3).
+ * *gone is set when the answer is a noted file that is not there any more or cannot be
+ * opened (what the one state's sentence says of it). */
+static const char *reread_dep_changed(int j, int *gone)
+{
+  int i;
+  xSymbol *sym = &xctx->sym[j];
+  Sym_dep *d;
+  struct stat buf;
+  const char *now;
+  FILE *fd;
+
+  for(i = 0; i < sym->deps; ++i) {
+    d = &sym->dep[i];
+    now = abs_sym_path(d->name, "");
+    if(!d->path) {
+      if(!stat(now, &buf) && S_ISREG(buf.st_mode)) return d->name;
+      continue;
+    }
+    if(strcmp(now, d->path) && !stat(now, &buf) && S_ISREG(buf.st_mode)) return d->name;
+    if(stat(d->path, &buf) || !S_ISREG(buf.st_mode)) {
+      *gone = 1;
+      return d->name;
+    }
+    if(buf.st_dev != d->st.st_dev || buf.st_ino != d->st.st_ino ||
+       buf.st_size != d->st.st_size || buf.st_mtime != d->st.st_mtime ||
+       buf.st_mode != d->st.st_mode || backup_stat_nsec(&buf) != d->nsec) {
+      fd = fopen(d->path, fopen_read_mode);
+      if(fd) fclose(fd);
+      else *gone = 1;
+      return d->name;
+    }
+  }
+  return NULL;
 }
 
 /* what the file of the symbol at place j is against the note load_sym_def() took.
@@ -10452,19 +10587,28 @@ static int reread_symbol_in_place(int j, const char *path, const struct stat *bu
  * window is opened), and ALSO on stderr when the pane cannot be seen (the window was closed:
  * its corner withdraws it); on stderr when there is no pane, and without a display. It is
  * also left in the Tcl variable netlist_reread_said (what a check reads). The Tcl result
- * under way is kept. */
-static void netlist_reread_kept_say(const char *symname)
+ * under way is kept.
+ * gone: the file is one noted on a hanging copy (issue 2176) that is not there any more or
+ * cannot be opened: the sentence says that of it, not that it was saved (rulings12_F1 R4). */
+static void netlist_reread_kept_say(const char *symname, int gone)
 {
   char *msg = NULL;
   Tcl_Obj *saved = Tcl_GetObjResult(interp);
 
   Tcl_IncrRefCount(saved);
   my_mstrcat(_ALLOC_ID_, &msg, "Symbol ", symname,
-    " was saved elsewhere and is NOT read again for this netlist: a copy of a symbol made for"
+    gone ?
+    " is gone or cannot be read, and the sheet placed with it is NOT read again for this"
+    " netlist: a copy of a symbol made for" :
+    " was saved elsewhere and is NOT read again for this netlist: a copy of a symbol made for",
     " a schematic= attribute is still held from a netlist that kept its symbols",
     xctx->undo_type == 1 ?
     ", and with the undo buffer in memory it stays until the sheet is read again"
     " (File > Reload)." :
+    gone ?
+    ". A whole netlist drops that copy, but that netlist itself can mix the lines of before"
+    " with the definitions as they are read now: make the whole netlist a second time and"
+    " use the second." :
     ". A whole netlist drops that copy, but that netlist itself can mix the sheet's lines"
     " with the saved definitions: make the whole netlist a second time and use the second.",
     NULL);
@@ -10485,8 +10629,11 @@ static void netlist_reread_kept_say(const char *symname)
 int netlist_reread_changed_symbols(void)
 {
   int i, j, k, b, r, n = 0, stop = 0;
-  int first = -1;             /* the first symbol of the list whose file is another one */
-  int sheets = 0, others = 0; /* a sheet placed as a symbol, another symbol: its file is another one */
+  const char *saved = NULL;   /* the name of the first file that is another one (a symbol of the list, */
+  const char *dep;            /* or a file a copy of the list was made from: issue 2176) */
+  int gone, saved_gone = 0;   /* that file is not there any more, or cannot be opened */
+  int sheets = 0, others = 0; /* a copy that hangs on other symbols (sym_hangs()), another symbol: */
+                              /* a file it was made from is another one */
   int nsym = xctx->symbols;   /* the list's length; it is this again after every step below */
   struct stat buf;
   char *again;      /* again[j] = 1: the symbol at place j was read again */
@@ -10499,9 +10646,14 @@ int netlist_reread_changed_symbols(void)
   state = my_calloc(_ALLOC_ID_, nsym, sizeof(char));
   for(j = 0; j < nsym; ++j) {
     state[j] = (char)reread_file_state(j, &path, &buf);
-    if(state[j] == 2) {
-      if(first < 0) first = j;
-      if(sch_placed_as_symbol(xctx->sym[j].name)) sheets = 1;
+    gone = 0;
+    dep = (state[j] && sym_hangs(j)) ? reread_dep_changed(j, &gone) : NULL; /* issue 2176 */
+    if(state[j] == 2 || dep) {
+      if(!saved) {
+        saved = state[j] == 2 ? xctx->sym[j].name : dep;
+        saved_gone = state[j] != 2 && gone;
+      }
+      if(sym_hangs(j)) sheets = 1;
       else others = 1;
     }
   }
@@ -10511,25 +10663,26 @@ int netlist_reread_changed_symbols(void)
     for(k = 0; k < nsym && !stop; ++k) {
       if(!xctx->sym[k].base_name) continue;
       for(b = 0; b < nsym; ++b) if(xctx->sym[b].name == xctx->sym[k].base_name) break;
-      if(b < nsym && (sch_placed_as_symbol(xctx->sym[b].name) ? state[b] >= 1 : state[b] == 2)) {
+      if(b < nsym && (sym_hangs(b) ? state[b] >= 1 : state[b] == 2)) {
         /* the sentence names a file that WAS saved: the first one, not this base, which
          * may be a sheet placed as a symbol whose own file is the noted one */
-        netlist_reread_kept_say(xctx->sym[first].name);
+        netlist_reread_kept_say(saved, saved_gone);
         stop = 1;
       }
     }
-    /* step 1: the changed symbols that are not sheets placed as symbols */
+    /* step 1: the changed symbols that hang on no other symbol */
     for(j = 0; j < nsym && !stop; ++j) {
-      if(state[j] != 2 || sch_placed_as_symbol(xctx->sym[j].name)) continue;
+      if(state[j] != 2 || sym_hangs(j)) continue;
       if(reread_file_state(j, &path, &buf) != 2) continue;
       r = reread_symbol_in_place(j, path, &buf);
       if(r < 0) stop = 1;
       else if(r) { again[j] = 1; n++; }
     }
-    /* step 2: every sheet placed as a symbol, after them (get_sym_type() answers from the list) */
+    /* step 2: every copy that hangs on other symbols (a sheet placed as a symbol, a symbol
+     * file that places symbols), after them (get_sym_type() answers from the list) */
     if(n || sheets) {
       for(j = 0; j < nsym && !stop; ++j) {
-        if(!state[j] || !sch_placed_as_symbol(xctx->sym[j].name)) continue;
+        if(!state[j] || !sym_hangs(j)) continue;
         if(!reread_file_state(j, &path, &buf)) continue;
         r = reread_symbol_in_place(j, path, &buf);
         if(r < 0) stop = 1;
@@ -12254,6 +12407,7 @@ void get_sym_type(const char *symname, char **type,
     my_strncpy(name, abs_sym_path(symname, ""), S(name));
   }
   found=0;
+  if(dep_collect_on) dep_collect_asked = 1; /* issue 2176 */
   /* first look in already loaded symbols in xctx->sym[] array... */
   for(i=0;i<xctx->symbols; ++i) {
     if(xctx->x_strcmp(symname, xctx->sym[i].name) == 0) {
@@ -12274,7 +12428,10 @@ void get_sym_type(const char *symname, char **type,
     /* ... if not found open file and look for 'type' into the global attributes. */
 
     if(embed_fd) fd = embed_fd;
-    else fd=my_fopen(name,fopen_read_mode);
+    else {
+      fd=my_fopen(name,fopen_read_mode);
+      if(dep_collect_on) sym_dep_note(symname, name, fd); /* issue 2176 */
+    }
 
     if(fd==NULL) {
       dbg(1, "get_sym_type(): Symbol not found: %s\n",name);
@@ -12612,11 +12769,17 @@ int load_sym_def(const char *name, FILE *embed_fd)
   struct stat symstat;  /* issue 2151 */
   int file_read = 0;    /* 1: a file of its own was read; -1: it was looked for and is not there */
   char *file_path = NULL;
+  Sym_dep *dep_outer = dep_collect; /* issue 2176: the notes of an enclosing load, kept aside */
+  int dep_outer_n = dep_collect_n, dep_outer_on = dep_collect_on, dep_outer_asked = dep_collect_asked;
 
   if(!name) {
     dbg(0, "l_s_d(): Warning: name parameter set to NULL, returning with no action\n");
     return 0;
   }
+  dep_collect = NULL; /* issue 2176: get_sym_type() notes the files it looks at from here on */
+  dep_collect_n = 0;
+  dep_collect_on = 1;
+  dep_collect_asked = 0;
   sympath[0] = '\0'; /* set to empty */
   check_symbol_storage();
   symbol = xctx->sym;
@@ -12701,6 +12864,9 @@ int load_sym_def(const char *name, FILE *embed_fd)
   if(file_read != 1) memset(&symstat, 0, sizeof(symstat));
   symbol[symbols].file_st = symstat;
   symbol[symbols].file_nsec = file_read == 1 ? backup_stat_nsec(&symstat) : file_read; /* -1: was not there */
+  symbol[symbols].dep = NULL; /* issue 2176: filled when the file is read through */
+  symbol[symbols].deps = 0;
+  symbol[symbols].hangs = 0;
 
   symbol[symbols].line=my_calloc(_ALLOC_ID_, cadlayers, sizeof(xLine *));
   symbol[symbols].poly=my_calloc(_ALLOC_ID_, cadlayers, sizeof(xPoly *));
@@ -13356,6 +13522,13 @@ int load_sym_def(const char *name, FILE *embed_fd)
   /* given a .sch file used as instance in LCC schematics, order its pin
    * as in corresponding .sym file if it exists */
   align_sch_pins_with_sym(transl_name, symbols);
+  symbol[symbols].dep = dep_collect; /* issue 2176: the symbol's record owns the notes from here */
+  symbol[symbols].deps = dep_collect_n;
+  symbol[symbols].hangs = dep_collect_asked;
+  dep_collect = dep_outer;
+  dep_collect_n = dep_outer_n;
+  dep_collect_on = dep_outer_on;
+  dep_collect_asked = dep_outer_asked;
   my_free(_ALLOC_ID_, &prop_ptr);
   my_free(_ALLOC_ID_, &lastl);
   my_free(_ALLOC_ID_, &lastr);

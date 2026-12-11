@@ -41,6 +41,10 @@ BEGIN{
  first_subckt = 1
  global["0"] = 1 # 0 is always a global reference node
  pathsep="_"
+ # issue 2175: the deepest an instance is expanded. xschem itself does not go further down than
+ # CADMAXHIER sheets (src/xschem.h); this is several times that, so no design reaches it, and a
+ # subcircuit that places itself (which never ended, and filled the disk) stops here with a sentence.
+ flat_maxdepth = 200
  nodes["M"]=4; nodes["R"]=2; nodes["D"]=2; nodes["V"]=2
  nodes["I"]=2; nodes["C"]=2; nodes["L"]=2; nodes["Q"]=3
  nodes["E"]=4; nodes["G"]=4; nodes["H"]=2; nodes["F"]=2
@@ -173,9 +177,12 @@ function expand(name, path, param,ports,   		# func. params
    }
    print "*--------BEGIN_" pathnode line[1]_"->" subname
 
-   if( (subname,"first") in subckt) # 30032003 do not expand subcircuit call if undefined subckt
+   if( (subname,"first") in subckt && !flat_too_deep(pathnode line[1], subname)) {
+     # 30032003 do not expand subcircuit call if undefined subckt (or too deep: issue 2175)
+     flat_depth++
      expand(subname,pathnode line[1],paramlist,portlist)
-   else
+     flat_depth--
+   } else
    {
     printf "%s %s %s %s\n",line[1] pathname , portlist, subname, paramlist
    }
@@ -188,6 +195,7 @@ function expand(name, path, param,ports,   		# func. params
    {
     nn = nodes[substr(line[1],1,1)]
     if(a[j] ~ /^[GE].*(VALUE|CUR|VOL)=/) nn = 2 # behavioral VCVS/VCCS have 2 nodes only
+    own_name_say(line, num, nn + 2, paramarray2, line[1] pathname) # issue 2175
     printf "%s ",line[1] pathname
     for(k = 2; k <= nn + 1; k++)
      printf "%s ", getnode(name,pathnode,portarray,line[k])
@@ -231,24 +239,78 @@ function expand(name, path, param,ports,   		# func. params
  }
 }
 
-function subst_param(s, pa,     p, i, ss)
+# Each place of a parameter name is replaced once, scanning forward: the value that was put in is
+# never searched again, so a parameter handed down under its own name (VTH=VTH, W='W*2') ends
+# (issue 2175; before, the search started again from the beginning of the text and never ended).
+# own_names takes the parameters whose value was put in and holds the name again without being
+# the bare name (W={W*2}, not W=W): exactly the places the old search never left.
+function subst_param(s, pa,     p, ss, pat, hit)
 {
+  own_names = ""
   for(p in pa) {
-    while(1) {
-      i = match(s, "[^a-zA-Z0-9_]" p "[^=a-zA-Z0-9_]")
-      ss = ""
-      if(i) {
-        ss = ss substr(s, 1, RSTART)
-        ss = ss pa[p]
-        ss = ss substr(s, RSTART + RLENGTH - 1)
-        s = ss
-      }
-      if(!i) {
-        break
-      }
+    ss = ""
+    hit = 0
+    pat = "[^a-zA-Z0-9_]" p "[^=a-zA-Z0-9_]"
+    while(match(s, pat)) {
+      ss = ss substr(s, 1, RSTART) pa[p]
+      s = substr(s, RSTART + RLENGTH - 1)
+      hit = 1
     }
+    s = ss s
+    if(hit && pa[p] != p && match(" " pa[p] " ", pat)) own_names = own_names " " p
   }
   return s
+}
+
+# One sentence of this step: a comment line in the flat netlist where it applies, and once for each
+# kind on the error output, where proc netlist (src/xschem.tcl) takes it for the designer. The text
+# holds no quote and no brace: src/break.awk turns a switch at each of them for the rest of the file.
+function flat_say(kind, text)
+{
+  print "** flat netlist: " text
+  if(!(kind in flat_said)) {
+    flat_said[kind] = 1
+    print "flat netlist: " text > "/dev/stderr"
+  }
+}
+
+# The value field of a device line (the one subst_param() works on, found as expand() finds it):
+# a parameter handed down as an expression of its own name is said ahead of the device line.
+function own_name_say(line, num, k, pa, inst,     m, s, n, names)
+{
+  for(; k <= num; k++) {
+    if(line[1] ~ /^[FH]/ && k==4) continue
+    if(line[k] ~ /^(VALUE|VOL|CUR|R|C|L|V|I)=/) {
+      s = line[k]
+      for(m = k + 1; m <= num; m++) s = s " " line[m]
+      subst_param(s, pa)
+      n = split(own_names, names)
+      for(m = 1; m <= n; m++)
+        flat_say("own", "instance " inst ": parameter " names[m] " is handed down as an expression of" \
+          " its own name. Below the first level a flat netlist reads the names of such an expression" \
+          " at the top level, so the value can differ from the hierarchical netlist: make the" \
+          " hierarchical netlist, or hand the parameter down as a plain name or a number.")
+      return
+    }
+  }
+}
+
+# The depth limit of expand() (flat_maxdepth): 1 when the instance must not be expanded. Once the
+# limit was reached no instance is expanded any more, so a subcircuit that places itself twice ends too.
+function flat_too_deep(inst, subname)
+{
+  if(flat_too_deep_hit) {
+    flat_say("deep", "instance " inst " of " subname " is not expanded: the limit of " flat_maxdepth \
+      " levels was reached before it.")
+    return 1
+  }
+  if(flat_depth < flat_maxdepth) return 0
+  flat_too_deep_hit = 1
+  flat_say("deep", "instance " inst " of " subname " is not expanded: it stands " flat_maxdepth \
+    " levels down, deeper than any design (a subcircuit that places itself never ends), and no" \
+    " instance after it is expanded either. This flat netlist is NOT complete: make the" \
+    " hierarchical netlist, or take the subcircuit out of itself.")
+  return 1
 }
 
 

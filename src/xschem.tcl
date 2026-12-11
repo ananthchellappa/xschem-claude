@@ -2397,6 +2397,20 @@ proc has_included_subcircuit {symname spice_sym_def no_of_pins} {
   return [string tolower [join $pinlist]]
 }
 
+## issue 2175: a sentence of the flat netlist's flatten step (src/flatten.awk writes it on its error
+## output, and as a comment line into the netlist). It goes into the Command window's pane when the
+## pane exists, and on stderr when the pane cannot be seen or is not there (no display too). It is
+## also left in the variable flat_netlist_said (what a check reads).
+proc flat_netlist_say {txt} {
+  set ::flat_netlist_said $txt
+  if {[info exists ::has_x] && [info procs ciw_echo] ne {} && [winfo exists .ciw.l.t]} {
+    ciw_echo $txt note
+    if {![winfo viewable .ciw.l.t]} {puts stderr $txt}
+  } else {
+    puts stderr $txt
+  }
+}
+
 # should not be called directly by user
 # does netlist post processing, called from global_(spice|vhdl|verilog)_netlist()
 proc netlist {source_file show netlist_file} {
@@ -2428,7 +2442,15 @@ proc netlist {source_file show netlist_file} {
    if {$flat_netlist==0} {
      eval exec {awk -f $cmd -- $xyce $source_file | awk -f $brk > $dest}
    } else {
-     eval exec {awk -f $cmd -- $xyce $source_file | awk -f $flatten | awk -f $brk > $dest}
+     # issue 2175: the lines the flatten step writes on its error output (each begins with
+     # "flat netlist: ") are sentences for the designer, not a failure: the file is written.
+     # Anything else on the error output, and a step that fails, raise as before.
+     if {[catch {eval exec {awk -f $cmd -- $xyce $source_file | awk -f $flatten | awk -f $brk > $dest}} flat_said]} {
+       if {[lindex $::errorCode 0] ne {NONE} || [regexp -line {^(?!flat netlist: )} $flat_said]} {
+         error $flat_said $::errorInfo $::errorCode
+       }
+       flat_netlist_say $flat_said
+     }
    }
    if ![string compare $show "show"] {
       textwindow $dest

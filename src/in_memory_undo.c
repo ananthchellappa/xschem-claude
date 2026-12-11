@@ -152,6 +152,7 @@ static void free_undo_symbols(Undo_slot *s)
     my_free(_ALLOC_ID_, &sym->templ);
     my_free(_ALLOC_ID_, &sym->parent_prop_ptr);
     my_free(_ALLOC_ID_, &sym->file_path); /* issue 2151 */
+    sym_deps_free(sym); /* issue 2176 */
 
     for(c = 0;c<cadlayers; ++c) {
       for(j = 0;j<sym->polygons[c]; ++j) {
