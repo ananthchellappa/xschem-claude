@@ -4789,3 +4789,559 @@ Kept for the next round: a round that changes when a question is asked sweeps th
 look cards for that question before the page goes out; the round's numbers go into
 `NUMBERING.md` in the landing's own commit; a look card that takes a hand more than three
 minutes is cut before the rehearsal, not after it.
+
+## The twelfth round, first batch: the user's delegation, fourteen items in fifteen units, two looks, three joins
+
+10 and 11 December 2026, from 21:34 on the 10th to the start of the full regression at 14:08 on the
+11th; what came after that start stands in the sections below this one. The driver's own log of the
+round, entry by entry, is `/home/analog/gbs15/R12/DRIVER.md` (outside the tree); beside it are the
+plan (`PLAN.md`), the rulings on the plan's contradictions (`rulings12_plan.md`), the rulings on
+every reader's finding (`rulings12_<unit>.md`), the chosen cards word for word (`chosen12.md`), the
+user's two own items (`NEW_ITEMS.md`) and the join notes (`JOINS.md`); the readers' reports are
+`/home/analog/gbs15/driver/verify12_<unit>.md` and `look12_<look>.md`. In the tree: the issue files
+2161 to 2191 and 2219 (32) and the receipts `receipts/R12-<item>-fix.md` and
+`receipts/R12-JOIN-<tag>.md`. Every time below is that of the log's entry that records the thing,
+and a count with no other source named is the log's at that entry. This section is for a later
+reader.
+
+The count in the heading: FOURTEEN build items (N1 and N2, the user's own; A to M, where I is unused
+and L and P are looks; Z, added at 23:53), of which B was read and committed in two parts: fifteen
+units. N2 was built in two parts and read and committed as one.
+
+- 21:27 on 10 December, the user (the entry of that time in the eleventh round's log,
+  `/home/analog/gbs15/R11/DRIVER.md`): "OK, to finish what is on your plate, just go with your
+  recommendation for all. If you don't have a recommendation, leave unbuilt." Then two items of
+  their own under "Add to your backlog" (next), "put these at the top of your list", and the cut:
+  "For the "taking all 57", take only 30 of them in the first batch so you get to a decent stopping
+  point. At that point, do a patch cut for the private tree. Then you can proceed with the rest :)".
+  Read there as: every open card of the eleventh round's pages is answered by its recommendation; a
+  card with none is not built; no time limit is named; COMMON point 76 still holds (a question the
+  user kept by name is not overruled by a delegated choice).
+- The first item, word for word (`NEW_ITEMS.md`): "Waveform Viewer : give me a shortcut
+  (Ctrl-Shift-D is fine if available) that works as : if one (or more) waveforms is selected
+  (nothing selected? then do nothing)), then when user presses the shortcut, leave only those strips
+  hosting the selected waveforms and delete everything else (why? sometimes, user is interested in
+  only one waveform that gets plotted automatically based on setup. So, she just hits Run button and
+  now waits and deletes the clutter easily to focus on the waveform of interest)".
+- The second: "Schematic editor : the problem is that the hover highlight (highlight with the
+  dashed-yellow outline the object the cursor is on) is not matching (it SHOULD!!) the snap cursor
+  position. that is, it is possible to have the snap cursor be on nothing, and the mouse pointer
+  positioned such that something, that the snap cursor is NOT on, get highlighted by hover
+  highlight. The problem - the user expects that the snap cursor is what click and drag to select or
+  move-connected are loyal to. What I find is that, sometimes, the tool is using mouse-pointer
+  position and ignoring that snap cursor position - I click and drag to draw a selection rectangle
+  and end up moving-connected some object. The snap-cursor (when it is enabled) **IS** **THE**
+  position that should be used for actions. Actual mouse-pointer is interpreted by the tool and that
+  interpretation is revealed to the user as the snap cursor."
+- The cards, by the headings of `chosen12.md`: of the 90 open cards of the eleventh round's pages,
+  62 build (57 marked `build` and five of the nine the page showed in full), 4 are looked into
+  first, 23 are left as they are and one was answered in the port. The base is the user's tree at
+  `5482231da`; the code before the round, built and read-only, is `/home/analog/g11z`. The issue
+  numbers 2161 to 2240 were taken for the round: 2161 to 2191 are batch 1's, 2192 to 2218 are
+  provisional for batch 2 (`PLAN.md`), and 2219 went to item Z.
+- 21:34, both items read in the code. N1: Ctrl-Shift-D is taken in the viewer (Graph > `Clear
+  SubWin`, `wviewer::clear_target_subwin_at`); the driver ruled Ctrl-Shift-K with a menu twin, and
+  that a strip with a selected waveform stays whole. N2: the user's workarea loads
+  `src/cadence_style_rc`, so the "snap cursor" is the small crosshair at the grid-snapped pointer;
+  `draw_hover()` and about twenty press sites tested the raw pointer; ruled: one helper for all.
+- 21:39, the user: "for the waveform viewer work : my overrule if there is no conflict - use
+  Alt-Shift-D if it is available (concern - we want chord to fit one hand easily - which
+  Ctrl-Shift-K does not meet). If Alt-Shift-D already taken in Waveform Viewer, then use
+  Ctrl-Alt-D". Read then: no binding of the class `WaveViewer` names Alt-Shift-D. Ruled: N1's key is
+  Alt-Shift-D; the builder proves that it does nothing in a viewer today, else Ctrl-Alt-D. The log's
+  own line: "LESSON for me: a chord must fit one hand".
+- 21:34 to 22:05, the plan (a planner agent, text only): N1, N2 in two parts and the lettered items
+  A to M, 30 cards, 1850 builder minutes after the rulings; looks L and P; batch 2 with 31 cards in
+  items R to Y; and TWELVE contradictions at its head. The driver ruled on each at 22:01
+  (`rulings12_plan.md`). 1: `give-up-hold` (the tab that only carried the bench writes its older
+  bench over the first tab's newer autosave file) is HELD, not built, in no batch: two of the
+  driver's own recommendations stood against each other and `rule 2040` is the user's; item E is so
+  part 1 only, and the thirtieth place went to the stand-in `scan` (the flat netlist that never
+  ends), a second card of item F. 2, 3, 5 and 6 (`rule 2050`; the rulings of issues 1994 and 2029;
+  the built sentence of issue 2151; the kept sentence of issue 2067): batch 2, and not started
+  before the user says so by name. 4, 7, 8, 9 and 10: confirmed as the briefs read them (below, at
+  items M, A, D, G and E).
+- Beside the planner, a lessons writer (text only) made section 78 of the round's `COMMON.md` from
+  the eleventh round's records: points 79 to 92, handed back at 21:42.
+- The shape as in the eleventh round: a builder in its own copy (a linked worktree made at the base
+  and built), a second reader, a repair pass, a closing read, a last small pass whose diff the
+  driver reads itself, the commit in the copy. The trunk came LATE this round: after two trial joins
+  in the driver's scratch the merge copy `/home/analog/g12t` was made at 11:41 with eleven items
+  picked at once.
+- The port of the eleventh round to the user's private tree was still open; its record is the
+  driver's own section. What it cost this round: two whole runs of that tree ALONE under the file
+  `HOLD` (22:19 to 23:39, 00:52 to 02:01), during which the builders only read and wrote; the log's
+  figure at 02:08 is 2.7 hours for the two. What it gave: item Z (below).
+
+The rules of the round, each in the round's `COMMON.md` or the log's head:
+
+- At most FOUR agents at work; every start through one guard (`ok_to_run.sh`: `GO`, no `HOLD`, the
+  load) and niced; the driver's own test jobs one at a time and through the same guard.
+- Point 76 as since the eleventh round: before a delegated choice is built, the open issues and
+  `owed.sh show` are searched for a question the user kept; if one covers it, it is an OPEN card
+  "yours by name" and nothing is built.
+- From 00:32 on 11 December, the driver's line at item N1: "a new older defect is a card before it
+  is a stage". It is built in the item only where it is a sibling door of the item's own cause (H's
+  optimizer pack, G's bussed copy, D's click on a tab, M's empty picture).
+- A pick is never made under a live run of the merge copy (13:53: both joins' picks waited for
+  merged run 3). No file is left in a tree's root (in the join prompt after item M's reader).
+- The session did not stop in this round: the log names no interruption.
+
+The fifteen units, in the order of their commits in their own copies (H/M/L: the second reader's
+first findings by rank, older ones counted, from each report's verdict line; passes counted after
+the first cut; the commit is the unit's name in the merge copy, the only name that reaches the
+user's tree):
+
+| unit | issues | what | H/M/L | passes | commit |
+|---|---|---|---|---|---|
+| N1 | 2161 | one key keeps only the strips of the selected waveforms | 0/4/8 | 2 | `ed14c8134` |
+| A | 2163, 2164 | a token that only begins with a number; `ravg()` with a negative window | 1/2/7 | 2 | `9828c5a19` |
+| Z | 2219 | the file a save has made is held open until the last look at its name | 0/0/6 | 1 | `1c2536a47` |
+| H | 2179-2182 | a Measurements row behind a measurement called like its net; the campaign's table | 4/3/6 | 2 | `b4c4d8249` |
+| N2 | 2162 | one position for the hover outline and every press | 1/4/5 | 2 | `6da7c2e5b` |
+| E | 2173, 2174 | `xschem exit` without a display; a refusal's held line | 0/1/5 | 1 | `8fef98106` |
+| G | 2177, 2178 | ASE-L's trip comes home on each level's sheet; `u` says why | 1/3/6 | 3 | `63777ac23` |
+| C | 2168, 2169 | a replayed line of a property form; a replayed quit line | 1/3/5 | 2 | `574401919` |
+| J | 2183-2186 | ASE-L's tips, rows, Choose Analyses and boxes | 1/1/5 | 2 | `e98deb503` |
+| B part 1 | 2165, 2166 | a property form with something typed stays with its sheet | 0/4/5 | 3 | `289c3e38a` |
+| D | 2170-2172 | the doors into a new tab and the session log; a busy window's way down | 1/6/5 | 2 | `f865ce3a1` |
+| F | 2175, 2176 | the flat netlist ends; the pin order at the first netlist | 1/2/4 | 1 | `6154d2a23` |
+| M | 2189-2191 | the start line's prints; a file name with a tilde | 2/0/6 | 2 | `20411a082` |
+| K | 2187, 2188 | the wheel and the arrow keys over two scales; the saved result out of reach | 2/4/4 | 3 | `0b1ed5f6a` |
+| B part 2 | 2167 | the limits' sentence stands in the form too | 0/4/5 | 2 | `684596955` |
+
+Every unit came back from its reader with findings. Per unit, what the table cannot hold:
+
+- **N1** (03:24; Tcl only, `src/wave_viewer.tcl`): Alt-Shift-D and Graph > `Keep Selected Only` keep
+  every strip that hosts a selected waveform, whole, and take the others away as Close SubWin does;
+  with nothing selected one sentence; a logged command `wviewer::keep_strips`. The builder proved
+  first that the chord did nothing in a viewer (the named fallback, Ctrl-Alt-D, was Clear All
+  there). The reader: the road holds over three real runs. Ruled: the user's Plot Difference chord
+  with the pointer over the Waveforms window is the viewer's key now (before: nothing there): as
+  built, a confirm card; and, older, Ctrl-Alt-D over a viewer was Clear All with no undo: the Alt
+  forms no longer answer as Ctrl-D. The closing read held; the last small pass sets those three
+  bindings only where the default of Ctrl-D is installed.
+- **A** (03:36; C and Tcl): a token is a number only when the whole of it is one (`rpn_number()` in
+  `src/save.c`, its mirror `wviewer::rpn_number`), else a name, else it is refused with one
+  sentence; `ravg()` with a negative window is refused (0 at every point, no message: the chosen
+  words) and its walk is bounded. Ruling 7 of the plan held: a net or device whose name begins with
+  a digit keeps reading. The reader's high, made by the item: a number before a carriage return read
+  right and now read 0 with no word; repaired (the engine's delimiters take CR, FF, VT), with units
+  that hold `%`, the degree and ohm signs and an inner slash. The driver's FIRST RULING on a window
+  of 0 (refuse it as a negative one) was WITHDRAWN at 02:21: it says a sentence today and refusing
+  would silence it; an open card, `leave`. The closing read, two mediums made by the pass: the Add
+  Trace form dragged short lost `OK` and `Cancel` under a wrapped refusal; under `LC_ALL=C` the unit
+  signs were refused. Both closed in the last pass.
+- **Z** (04:29; C, `src/save.c` only): the first red case of the private tree's whole run of 23:39
+  was row L4 of `test_save_looks_at_the_name_once_more_2036`, a suite of this tree too. Measured at
+  23:53 by a probe that forces it: `save_name_holds_it()` told its file by device and file number
+  with the descriptor closed, and a file made right after the delete can be given that number. A
+  real hole of the tenth round's work AND a flake of its row, in both trees. Now a second descriptor
+  (`Part_id.fd`, taken in `part_open_new()`) holds the made file open through `part_is_ours()` and
+  `save_name_holds_it()`, and `part_id_done()` gives it back on every road. The reader: no
+  descriptor left on 20 roads, 500 saves, 500 autosaves and 60 failing saves, under valgrind too.
+  Ruled and built with a row: a file system that refuses to rename an open file gets one more try
+  with the descriptor given back. No closing reader; the driver read the whole C diff.
+- **H** (05:16; Tcl and the optimizer pack's script): a Measurements row stored behind a measurement
+  called like its net reads `-` with its cause on stock ngspice 45.2 and on the user's ngspice
+  build; the form's note is written anew at every click; a row in front keeps its figure at `Re-run
+  Point`; a campaign's table that cannot be written says one sentence with its cure. Built as a
+  sibling door of the same cause (a confirm card): Export for Optimizer no longer hands the wrong
+  figure of stock ngspice 45.2 to an optimizer. The reader's four highs: one made by the item (a
+  right figure became `-` for a plain row behind a measurement measured on an FFT or Resample row),
+  one on stock where the state names no Run Directory, two older on stock (the spellings `vdb()`,
+  `vm()`, `vp()`; the pack's own script). 0 of 879 rows of the user's states are touched (the
+  reader). The closing read did not hold whole: the family of spellings was built wider than ruled,
+  and the table's rename did not keep the file's mode. Both closed in the last pass
+  (`ase::meas_row_reads_v`: the whole of a signal field, the family on AC rows only). The driver's
+  ruling of 04:08 (the form's note asks the node-position nets too) was WITHDRAWN at 04:49: the
+  note's sentence is the user's own choice word for word; a low open card.
+- **N2** (06:47; C, `src/callback.c` first, and the picks written in Tcl): measured first in the
+  user's form at 1366x768 (every third pixel, 135248 places, the builder of part 1): the press
+  already took its object at the crosshair, while the hover outline and the press's pin test read
+  the arrow; outline and press disagreed at 5168 places, and 6 of 6 press-and-drags of the first
+  kind (the outline on nothing, the press on an object) became a MOVE. Built:
+  `action_follows_crosshair()`, `action_pos()`, `action_pos_of()`, asked by `draw_hover()`,
+  `draw_flylines()` and every press, release, double click and pick mode (or the site stays raw with
+  its reason, as `select_rect()` does); a session without the crosshair is byte for byte the code
+  before (the closing reader: six picks at 48830 places, the walk 0 differing lines in four
+  settings). The one reader of both parts: the wish is MET where measured (the outline on the
+  crosshair's object at 48830 of 48830 places of two sheets, all ten actions take it). Kept as
+  built, each a confirm card with the other option: the arrow ON an off-grid end of a taken wire now
+  moves the whole wire (the reader counted 998 of 25944 wire ends of the user's sheets off the 10
+  grid); a double click on a label that lies on a wire grows from the wire. The closing read's high,
+  made by the pass AS THE DRIVER RULED: the pin test of the save and plot prompt at the crosshair
+  queued a device pin's CURRENT at 67 places of the bench where the click queued the net's VOLTAGE
+  before. The last pass: the pin rule goes back to the arrow at every caller; object and net stay at
+  the one position.
+- **E** (about 07:00, between the log's entries of 06:59 and 07:12; C and Tcl; part 1 only): `xschem
+  exit` without a display, unforced, with unsaved edits keeps the autosave file byte for byte (an
+  exit that asked nothing keeps it; a discard the user answered removes it: ruling 10); ONE rule
+  takes a refusal's held status line down when its cause is gone (`statusmsg_refusal_mark()`; three
+  causes). The reader: both cards met; 42 door and answer cases and 27 typed-exit cases identical on
+  both codes. Its medium, made by the item where it meets an older log line (File > `Close
+  schematic` answered OK logs the plain `xschem exit`, and a replay without a display then keeps the
+  autosave file of a DISCARDED edit): not built here, a Limit, a card, and a line added to D's
+  brief. One small pass, read and run by the driver; no closing reader.
+- **G** (07:27; C and Tcl): ASE-L's trip to the bench comes home on the sheet each level stood on
+  (symbol, view or plain, the mode of each level carried: `ase::hier_level_road`,
+  `ase::hier_redescend`); `u` says one sentence when the undo list was not kept, and nothing is said
+  during a trip (ruling 9). Cured on the way, older: an unsaved edit on a level standing on a second
+  schematic left the window after any trip. The reader: 204 of 204 trips home; its high, older: from
+  a copy of a bussed block the trip never came home. Built in Tcl inside its time box
+  (`ase::hier_level_inst`). The repair pass's own find, HIGH and older (issue 2118's): in a session
+  that has netlisted, the undo list was given up at EVERY trip, because the netlister names a new
+  wire and the sheets were compared byte for byte; the designer's flow (a wire, File > `Save`,
+  `Recreate`, `u`) took nothing back. Ruled at once: the comparison leaves out the `lab` attribute
+  of every wire. The builder went BEYOND the ruling (the order of the wire records is not compared
+  either: `undo_trip_written()` sorts `xctx->wire` for the length of one write), because with the
+  ruled change alone the flow as typed on the user's bench still gave the list up. Kept; the closing
+  read holds it (10,000 park and back pairs identical; `u` takes the wire in 8 of 8 rounds, the code
+  before in 0 of 8). Its older high, a bus of ONE copy, closed in the last small pass.
+- **C** (07:59; C and Tcl): a replayed line of a property form's `OK` keeps the device's own cell
+  (`xschem apply_properties` has a last word `cell`); a quit line met at the door Tools > `Replay
+  action log...` asks as File > `Quit Xschem` does (`replay_quit_arm`, `replay_quit_line`). Beyond
+  the card, a confirm card: the replay STOPS at a form line that finds no instance or another one.
+  The reader: on a display both hold; its high, made by the item: without a display a door replay
+  whose lines leave an edit never ended. Ruled: without a display the quit line runs as written, as
+  before the round; the stand-in for `exit` asks only for a line of the replayed file. The reader
+  also MEASURED A JOIN TRAP: `patch` of E's hunk onto C's `scheduler()` answers 0 and lands in the
+  arm without tabs. The closing read, three mediums: a false stop with an untrue sentence; a
+  rename's line passing silently onto another device of the new name; in the user's form the door's
+  box has no keyboard (the Library Manager holds it). The last pass cured the first two; `update
+  idletasks` at the door was TRIED AND TAKEN OUT (it did not bring the keyboard): an open card, and
+  the look card answers by a click.
+- **J** (09:39; Tcl only): a tip wider than the screen wraps; a row under an instance of a bus says
+  that it will hold nothing; Analyses > `Choose...` applies every analysis changed in that opening;
+  the box of Load State starts on `Cancel` and Return answers the button that holds the keyboard, in
+  all four boxes. The reader's high, made by the item on an older root: with the Choose form up, a
+  row deleted in the pane or a state loaded, then `OK`: a change remembered for an analysis not in
+  view was written into ANOTHER row. Ruled: a form that is out of date writes nothing, says one
+  sentence and closes. The closing read, two mediums made by the pass: the builder's own red
+  `Status: Error` line stayed after a later Load State and replaced `Running`; and values typed for
+  a new analysis left unticked were dropped silently, where THE DRIVER'S R3 was worded wider than
+  its title ("the small case only"). The last pass: "changed" is ticked OR a value typed; the form's
+  two other doors refuse too.
+- **B part 1** (09:59; Tcl, one call in `src/editprop.c`): an instance's form with something typed
+  stays when a device of another tab is clicked; a second door does nothing while a text's form is
+  up. Cured unasked, high and older (a confirm card): `Edit Pin` with another tab in front wrote the
+  typed name into the OTHER tab's pin. The reader, four mediums; ruled: the form belongs to a SHEET
+  (window, level and file: `slickprop::home_away`); a tab closed under a typed form gives one true
+  sentence and a clean form; only the text's form stops the View doors (the wide stop had taken
+  `View data` away under three other forms). After the pass the driver ruled one thing more, L1:
+  find the device again by name under three guards (`slickprop::refind`), a short pass. THE CLOSING
+  READ: TWO HIGHS, both made by that short pass, that is by the driver's ruling: with `Apply to` on
+  `All Selected`, `OK` after the way up closed the form and wrote nothing; and with another FILE in
+  front the typed value was written into another cell's device of the same name, symbol and text.
+  THE LAST PASS WAS THE DRIVER'S OWN (all four places were taken): three hunks in
+  `src/property_form.tcl`, three rows red on the short pass's file, and the closing reader's two
+  probes run again: no case raised.
+- **D** (11:36; C and Tcl): a door into a new tab refuses while Edit Properties holds something
+  typed for a device of the tab in front (the ONE door the card names: ruling 8); the door writes
+  the one line that makes its tab in a replay, and `# declined:` for a tab taken down; a hand's way
+  down in a window busy for another reason says one sentence. With the two additions of the morning
+  (from C's and E's readers): Cancel at Quit and at Close schematic is a comment. The reader's high,
+  made by the item: a typed line that drew a wire and then met a Quit answered Cancel was logged
+  only as a comment, and a replay lost the wire. Ruled: the comment only where the wrapper's own
+  command is the door; and BUILD, older: a hand's change of tab writes `xschem new_schematic switch
+  <window>` (`tab_by_hand`), without which a replay runs the next door in the wrong tab. The closing
+  read, three highs: one made by the pass (a door with a second command after `;`), two older (a
+  Quit's answer logs a bare `xschem save`; Ctrl-Tab changes the tab inside the C code and wrote
+  nothing). The last pass: a real split into commands (`door_line_commands`) and Ctrl-Tab's line
+  (one hunk in `handle_key_press()`).
+- **F** (12:07; C, Tcl and one awk script): the flat netlist of a parameter handed down under its
+  own name ends (`subst_param()` of `src/flatten.awk` scans forward); a block placed only as its
+  sheet takes its pin order from the cell's symbol as it is saved now, at the first netlist
+  (`netlist_reread_changed_symbols()`). The reader: nothing high or medium made by F's code; in its
+  own runs 181 of 182 library flat netlists the same bytes and 910 of 910 netlists in five formats.
+  Its high, older, which F newly reaches where the code before froze: a parameter handed down as an
+  EXPRESSION of its own name simulates to another value in the flat netlist with no word. Ruled: at
+  the old loop's place one comment line in the flat netlist and one sentence; the older half is an
+  open card, `look into first`. Also built: a depth limit of 200 levels (a subcircuit that places
+  itself made the step write 2.7 GB in 7 to 12 s); the same-named symbol put EARLIER on the library
+  path, at about 0.3 ms a noted file (a confirm card with the cost). The words of the driver's R1
+  for the sentence's cure were untrue by one of the reader's decks; the builder's words stand ("a
+  plain name or a number"). No closing reader; the driver read the pass and ran every library sheet
+  in five formats.
+- **M** (12:53; C and Tcl): `--png` and `--svg` with a window write their file and end; a print that
+  wrote nothing ends with 1 and says so on the standard error; in the file dialog a name read from
+  the folder's list is plain and a name the designer types is the home folder (ruling 4). The
+  reader's two highs, both OLDER and pinned as good by the item's own rows: `--nogui --svg` wrote
+  only the background rectangle with exit 0; a start line naming a sheet that is not there printed
+  an empty sheet with exit 0 (or stood at a box, with a window). Both built (the sheet is drawn;
+  exit 1 and one line where a print is asked). The closing read's medium, made by the pass: the test
+  for "not there" was not the load's own, and a generator sheet ended with 1. The last pass asks the
+  load itself.
+- **K** (13:05; Tcl only): a wheel notch or an arrow key over two scales steps the pointed strip and
+  hands its window to the strips that are WITH it; with the selected saved result out of reach the
+  plot button, Alt-Shift-P and a Direct Plot say Ctrl-R's sentence and the title follows. The
+  reader: in the cards' own state both are met; its high, made by the item: beside another result's
+  frequency strip one notch on a time strip wrote the TIME window onto it. THREE RULINGS OF THE
+  DRIVER WERE WIDER THAN THEIR REASON, and each was built as worded: R2 ("at or below the result's
+  lowest positive X", where the reason was only an end with no place on a log scale: AC and noise
+  results were touched; the first closing read, 11:46), then L1 (an allowance of eight figures
+  between ALL strips, needed only across scales) and L3 (a pan past the data's start and back: a
+  strip typed apart was taken along, with no `u`), both found by a second, fresh closing reader at
+  12:36. The first closing read's high, made by the pass: the "with" tolerance was a millionth of
+  the window where the engine writes eight figures, and after a narrow box the logarithmic strip
+  parted by 117 to 455 px. Closed in the last pass (0 px at every box drawn, the second closing
+  reader); L3 was TAKEN OUT, an open card.
+- **B part 2** (13:50; Tcl only; in B's copy, on part 1): the limits' sentence stands in the
+  property form too, and a size set back is said as a count is. The reader, four mediums, three made
+  by the part: the grown form passed the screen's lower edge, leapt up and sideways at the first
+  correction, and held only the correction said last. Ruled: the form grows down and moves up only
+  by the missing pixels; several corrections at one press are two sentences and a count; and `stay`
+  (an `OK` that corrected keeps the form up, a second `OK` closes), built after a point 76 search
+  that found no kept question. The closing read's medium, made by the pass: with nothing selected,
+  an `OK` the limits correct never closed the form and wrote, warned and logged again at every
+  press; closed in the last pass (`slickprop::after_apply`).
+
+What a pass broke and the next cured, across the units: in A, H, N2, J, B part 1, D, K (twice), M
+and B part 2 the closing read found a high or a medium that a pass had made; in N2 (the pin rule), J
+(R3), B part 1 (L1), K (R2, L1, L3) and F (the words of R1) the fault was the driver's own ruling as
+worded, and in A and H a ruling was withdrawn before it was built. Each was closed in a later pass
+before the commit, or taken out.
+
+The two looks (nothing of them is built, no tree changed):
+
+- Look L (12:30 to 13:25 by its report; 44 starts, the guard held it 8 minutes). (1) A log of an
+  ASE-L session given again: every dialog door of the ASE-L menus writes only its OPENING (21 doors
+  measured; `menu_invoke_logged`, issue 0930), so a replay leaves four dialogs open and makes no
+  state, no run, no viewer; the base and the merge copy alike. Recommended `answers` (four doors
+  write what they were answered with; about 3 hours, 65 lines), to be built into batch 2's item R.
+  (2) The Command window over the campaign form's `Stop`: covered in 8 of 10 starts at 1920x1080 and
+  0 of 13 at 1366x768 under Openbox; a cure of about 45 lines is written and NOT applied, because
+  the user's own X server was not reached: an OPEN card, `look on your screen first`.
+- Look P (13:26 to 13:59 by its report). (1) After `u` and a whole netlist a redo gives nothing: 6
+  of 6 in the user's form, in all five formats and both undo kinds, the same before the round. The
+  cause is the walk's own `push_undo()` and `pop_undo(4, 0)` in the five `global_*_netlist()` and
+  `hier_psprint()` (upstream, 2021); the cure, about 3 hours and untried, REVERSES THE USER'S OWN
+  RULING "Leave it" (issue 1909, `Decided`): not built, an OPEN card "yours by name". For batch 2's
+  netlist item it sized the drop of the held copies in `netlist_reread_changed_symbols()` (safe
+  under four conditions, 3 to 4 hours). (2) Row PF9a of the property form's own older checks is the
+  CHECK's fault (a path read against the working folder), and two more rows are green over zero
+  instances for the same reason: one line, tried outside the tree (288 of 288): an OPEN card,
+  `build`, test only.
+
+The delegation. The user's words have no end time, so this round has no `DELEGATED.md`: every choice
+the driver took is a line of a rulings file and a CONFIRM card of its item. What it did NOT reach: a
+card with two of the driver's recommendations against each other (no recommendation, so left
+unbuilt: the ruling of 22:01); a question the user kept by name (point 76); a new older defect,
+which is a card first (00:32). Two things the driver had told the user were found untrue by the
+builders' measurements and are owed as corrections: the sentence of 21:34 was wrong in one part (the
+press that chooses between a rectangle and a move already followed the crosshair), and the word the
+log dates 21:40, that N1's key "works only when the keyboard is in a viewer window" (it answers with
+the pointer over the Waveforms window).
+
+The trunk (`/home/analog/g12t`, a linked worktree at the base). Before it, two trial joins of the
+committed items, file by file in the driver's scratch with nothing written in a tree: 112 paths
+changed, 14 by more than one item (10:43, ten items); 123 and 16 (11:36, eleven). All merged clean
+but the two registration lists (by hand, keeping both) and one hunk of `TEST_LESSONS.md`. At 11:41
+the eleven were picked in order, the lists checked, the trap in `scheduler()` checked (E's block
+stands in the tabs' arm), the copy configured and built. Then each unit as it committed: F (12:09),
+the join J_DOORS (12:30), M (12:53), K (13:05), B part 2 (13:50), the joins J_VIEW and J_ASE
+(13:55). At the end `check_lists.tcl` says 477 and 442 entries, none twice, the quiz complete with
+484 questions, and the merge copy is COMPLETE at `fa23a5161`: 18 commits on `5482231da`, fifteen
+picks of the units and three joins. The driver's runs in it, niced and behind the guard:
+
+- 12:47, merged run 1 (twelve items and J_DOORS): the 46 suites the round added or changed on three
+  arms, 138 runs: 133 pass, 3 self-skips without a display, and `test_rdw_window_1245` red on the
+  display and with the session log on. Measured at 13:06: the SAME three rows (K7, K8, HT5) fail on
+  the code before the round, on N2's copy and on the trunk: older, an OPEN card (`look into first`,
+  batch 2).
+- 13:22, merged run 2 (the 30 suites M and K added or can reach): 90 of 90. 13:34, the fences: 14 of
+  14 and the stamp check. 13:55, merged run 3 (the form's and the doors' suites): 36 of 36.
+- 14:08, before the gate at `fa23a5161`: nothing recompiled; the joins' suites and the fences 21 of
+  22 with one self-skip; all 56 suites of the round with the session log on: 55 pass and the one
+  older red above.
+
+The three joins, each by a join agent in a worktree at the trunk's commit, picked back by the
+driver. ONE CHANGED THE PRODUCT, as its notes had asked; two changed no line under `src/`:
+
+- J_DOORS, the doors, the way down, the session log and the property form: D with B part 1, E, C, G,
+  and N2 for `src/callback.c` (11:51 to 12:27; `e84b38016`). Built: the door's test of the property
+  form asks B's rule (`newwin_form_typed` asks `slickprop::home_away`), so the door's sentence is
+  never said where the form's `OK` would be refused; issue 2172's line comes down with its cause (a
+  fourth cause for E's mark, `window_mark_free()` in `src/xinit.c`, read by the driver) and is told
+  once per WINDOW. Nothing built at the replay that meets a Quit: after Cancel the typed line stays
+  live. Five rows red first, fences beside; 16 suites on three arms, all pass but the known older
+  ones. Two open cards (where the Quit goes through, the new session's log holds neither line, as
+  before the round; a window's count lowered by hand does not take the line down) and two look
+  cards, typed at 1366x768 only.
+- J_VIEW, the Waveform Viewer: N1 with K and A (13:11 to 13:53; `3e59b73c1`). No product line. Rows
+  in issue 2187's suite: two kept strips of two scales after real clicks and the real key step and
+  hand both ways; a kept noise strip stays apart; `u`; the keys beside each other. Every band but
+  one was seen red on a probe-only copy of one proc. 41 runs after, all pass. No card.
+- J_ASE, the ASE-L window: K with H, J, G, N2, E (13:11 to 13:53; `fa23a5161`). No product line; a
+  new suite of 29 checks (display only) and one Limits entry in each of seven issues. What met
+  holds: the view after a run and a campaign, G's trip, the four items' sentences one after another,
+  a stale Choose form beside the campaign's table. A KEPT QUESTION MET, nothing built: after `Re-run
+  Point` with the selected saved result's folder moved away the status bar stops naming it while the
+  title goes on (older; the user's open ruling of issue 2139): an OPEN card, yours by name. It found
+  the driver's note in its prompt WRONG (which proc the four plot doors call), the same slip as in
+  K's commit message.
+- Of the plan's seven meeting places, the property forms and `src/callback.c` went into J_DOORS; for
+  `src/save.c`, `src/scheduler.c`, the quiz bank and the two lists the log records no join agent:
+  the picks joined the lists and git merged the rest.
+
+Disk and machine:
+
+- 08:27, the user: "all patches cut for private, up to the tenth, have been merged by private.
+  eleventh is in progress. See what disk space you can recover from earlier work - up to tenth - if
+  any". Done in the folders of rounds three to ten outside the tree: 91614 files deleted by an
+  explicit list, 4259 MB to 1099 MB, gated in the same command on no process having a file open
+  there. Kept: every text, log, script, probe and diff, and nine folders this round's files read.
+- The guard, beside the two holds: 180 s once at a load of 13.7 from other sessions (13:05), look L
+  8 minutes. The driver's estimate of 02:08 was that the items end at 18:00 to 19:00; all were in
+  the trunk at 13:50.
+- Copies: one linked worktree per item, each removed when clean and picked; thirteen at 13:56, the
+  looks' two at 13:26 and by 14:08. Left for the gate and the landing: the trunk, the code before
+  the round, B's copy and the three joins' copies.
+
+The slips of the driving, each with what it cost and what was changed:
+
+- RULINGS WORDED WIDER THAN THEIR REASON, built as worded and found by a later reader: K three
+  times, J's R3, B part 1's L1, N2's pin rule, the words of F's R1 (each above). The cost: a second
+  closing reader and a third pass for K, the driver's own last pass for B, a last pass each for J
+  and N2. The log's entries of 11:46 and 12:36 name them as errors to say on the page.
+- 22:02: the driver decided to hand the eleventh round's port over without a second whole run of
+  that tree, and at 22:19 CHANGED THE DECISION BACK (the folder's mark means a whole green run on
+  the exact cut). The run that followed is the first of the two holds.
+- The driver's note in J_ASE's prompt and the parenthesis of item K's commit message (`0b1ed5f6a`)
+  name `ase::result_view_reset` where the four plot doors' proc is `ase::ui::sel_away_say`; issue
+  2188 and K's receipt name the right proc. The message is left as it is: rewording it would change
+  the names the join receipts carry. 12:07: one entry of the log was written through an unquoted
+  heredoc, lost its backticked names and was written again.
+- The agents' slips the log and the receipts name. M's reader ran a start line with no `--plotfile`,
+  which writes where it is started: `plot.svg` in the root of the item's copy and `plot.pdf`,
+  `plot.svg` in the root of the code before the round; removed by the reader, and the driver's check
+  of 12:52 found no stray file in either. The builder of H started the user's ngspice build through
+  the PATH's link for four small decks (nothing written there) and ran two process trees side by
+  side for two minutes. A tip-of-the-day explanation over the bank's budget of 420 characters
+  reddened row A9 of `test_startup_quiz` once each for the builders of H (two explanations), B, E, F
+  and J and for the join J_DOORS (their receipts); each was shortened before the hand-back. One
+  probe of G's builder stood at a box and was ended by its task id; one of N2's stood until its own
+  timeout; a probe of C's builder had replaced Tk's `menu`, so its report that the chooser could not
+  be driven was the probe's fault.
+- Flakes and older reds met beside and named for the gate, none repaired here: rows H7 and H2b of
+  `test_home_isolation` (each red once inside a family run, green alone), row W7 of
+  `test_ase_run_says_no_netlist_1984`, and the older reds listed at the head of `JOINS.md`.
+
+What the round taught, for a later one:
+
+- A ruling is read by its words. Where the reason is narrower than the sentence, the builder builds
+  the sentence; seven times a later reader or pass paid for it.
+- A short pass ruled after the repair pass is a pass: both highs of B part 1 came from one. And a
+  last pass that builds several things gets a fresh reader (K).
+- A red that moves between two runs of one code can still be a real hole (item Z came of one).
+- A textual merge that answers 0 can put a hunk in the wrong arm; the trap was found because a
+  reader measured it, and it is checked by the order of four lines.
+
+What waits for the user. The card writer (text only, started 13:42) had not handed back when the
+full regression started; its state file of 14:07 (`/home/analog/gbs15/R12/cards/STATE13.md`) counts
+the 66 chosen cards: 30 built in the first batch, 4 looked into, 31 waiting for the second batch, 1
+held. NOT built, and why:
+
+- Put to the user by name (the log's entry of 13:41; none is built on "go with your recommendation
+  for all"): the four cards of batch 2 that touch a kept question (`rule 2050`; the rulings of
+  issues 1994 and 2029; the built sentence of issue 2151; the kept sentence of issue 2067); the held
+  card under `rule 2040`; H's Open H11 (the cure's side effect on an Expression, against a sentence
+  of the eleventh round the user kept word for word); `rule 1619` where D's replayed door meets it
+  (recommended `leave`; the option: a replayed door that would ask stops the replay); F's question
+  whether upstream is told about the loop in `src/flatten.awk` (no recommendation); `rule 2157`,
+  beside which M's five open cards stand; the owed `device_limit_focus_scope`, untouched by B. After
+  that entry: J_ASE's card under issue 2139, and look P's redo after a whole netlist (issue 1909).
+- The open cards by item (ids as in each receipt; `build` means the second batch unless said). N1: a
+  door for viewer keys on the ASE-L window, `wviewer::delete_items` fixes the windows of the strips
+  it leaves, Clear All has no undo step (all `build`); the clutter returns at every run (`leave`);
+  two low. A: O-A1 (a bare name of digits and letters that is also a net), O-A2 (the window of 0,
+  `leave`), four older low ones. N2: N2-12 (the outline goes to the pin a press would take) and
+  N2-13 (the session log's line of a pick-up after `m`), both `build` at the head of the batch; N2-4
+  (`build`); N2-8 (`leave`). Z: Z-O1 (the alert before the rename names a full disk, `leave`); a low
+  test card. H: H6 to H9; H10 (a stale figure of an Expression in the Measures tab, `build`);
+  `Netlist and Run` cuts one bench wire in two in memory with no `*` (older, wiring: `look into
+  first`); three low. E: E-O1 to E-O6 (`leave`). G: G-4 and G-6 (a wire being drawn, and the list of
+  a level on the way, are let go by a trip with no word: `say`); G-5 (a replay of a second-schematic
+  session ends on the default schematic) and a replayed way down into a bussed block (`build`, the
+  session-log item); two low. C: 2168-2 (find the device by name), 2169-1 (a typed
+  `replay_action_log` and `source` still end xschem unasked), the keyboard in the door's box, and
+  three more of the chooser and the log's end (all `build`, the session-log item). J: J-O1, J-O2;
+  J-O4 (number-pad Enter, `build`); J-O5 (`Detect` drops what was typed, `say`); J-O7 (`leave`). B:
+  B1-5, B1-6, B1-11; B1-9 (a typed `xschem edit_prop selected`) and B2-9 (`All Selected` over two
+  cells), `build`; B1-12 (`build`, a later batch); B2-10 (`stay and say`); B1-10, B1-13, B2-7, B2-8
+  (`leave`). D: D-O1 (`build`), D-O3, D-O4 (issue 2111's Open 1, as the user left it); the bare save
+  at a Quit and two more (`build`, the session-log item); two `leave`. F: an expression of another
+  name (`look into first`); a library path in capitals (`build`). M: M-O1 (a print with a window and
+  no `--plotfile` still never ends: `plot-file`), M-O4 and M-O5 (`build`), M-O2 (no recommendation),
+  M-O3 (`leave`). K: O1 to O6 (`build`), among them the engine's box and pan (O2), the result's own
+  file out of reach (O3), the title after a failed run (O5) and the pan past the data's start (O6).
+  The joins: JD-O1 (`write-first`, a later batch), JD-O2. The merged run: `test_rdw_window_1245`
+  with the session log on (`look into first`). The looks: `answers` (into batch 2's item R), `Stop`
+  under the Command window (`look on your screen first`), the property form's check (`build`, test
+  only).
+- Held for the second batch: the 31 cards of items R to Y and the rehearsal of the older look cards
+  (`PLAN.md`), with what the two looks recommend. Held by the driver, in no batch: the tab that only
+  carried the bench.
+
+The times, from the log: the user's words 21:27 on 10 December; the round's log and the two items
+read 21:34; the overrule 21:39; the rulings on the plan 22:01; the first two builders 22:04; the
+holds 22:19 to 23:39 and 00:52 to 02:01; item Z added 23:53; the first unit committed 03:24 on 11
+December (N1); the user's word on disk space 08:27; the trunk 11:41; the looks 12:30 to 14:00; the
+list put to the user by name 13:41; every unit committed and in the trunk 13:50; the three joins
+11:51 to 13:55; the merge copy complete at `fa23a5161` 13:55; the start of the full regression
+14:08, on that copy, 18 commits past `5482231da`.
+
+## The twelfth round's first batch at the gate: two runs, three checks repaired, the second is green
+
+**Before the gate.** In the merge copy (18 commits on `5482231da`): every suite the batch added or
+changed on `--nogui`, the display and with the session log on, in four merged runs as the picks came in;
+the fences on both arms; `tests/headless/issue_stamp.tcl`. One suite was red and stayed red:
+`test_rdw_window_1245` with the session log on fails rows K7, K8 and HT5 on the code before the round too
+(HT5 also on the display arm). It is older and is an open card.
+
+**The first whole run** (11 December, 14:08 to 14:53; `results.1069617.log`): `T1-RUN-END cases=923
+blocks=922 counted_failures=12 skips=758`, both arms on private displays, no line of a live peer. The
+planned figure was derived first: the lists at the base hold 446 and 409 entries, the merge copy's 477
+and 442, 64 more, and the eleventh round's gate had planned 859. Three red cases, none a fault of xschem:
+
+- `test_descend_doors_1228`, row E6 (a count of one literal call in `src/xschem.tcl`): issue 2171 wrote
+  two of the three calls with the own-schematic answer in the flag's place.
+- `test_selflog_grep_guard`, row S2 (a hand-written log line must stand within two lines of its
+  `log_action -emitted` test): issue 2171 put that line one branch deeper in `close_schematic_entry`.
+- `test_form_stays_other_tab_2165` on the display arm, eight rows: in the display lane's one test home
+  it stood behind suites that leave a short main window (the launch context's `geometry` file hands the
+  size on), and its clicks, worked out from the zoom, met no device. It had passed alone and on every arm
+  of `run_suites.sh`. Seen again outside the regression by running the 45 suites that stood before it in
+  the lane and then the suite in one shared home that was kept.
+
+The first two were in nobody's runs because no item had changed either suite: the driver's merged runs
+took the suites the round touched, not the suites that read the round's source as text. That is the
+driver's miss, and the rule for the second batch is in `doc/claude/TEST_LESSONS.md` section 5.
+
+**The repair** (`6abbbe063`, tests and three swapped lines of `src/xschem.tcl`): the row counts both
+spellings; the two inner branches of `close_schematic_entry` change places, with the same lines written
+to the session log in every case; the suite gives its window back its own size before its first sheet.
+
+**The second whole run** (11 December, 15:08 to 15:59, on `6abbbe063`; `results.2360805.log`):
+`T1-RUN-END cases=923 blocks=922 counted_failures=0 skips=758`, both arms on private displays with
+openbox, no line of a live peer, no block with a failure. The skips are the first run's figure. It is
+the gate.
+
+## The twelfth round's first batch lands
+
+The landing, 15:59 on 11 December: the user's tree (`fluid-editing`) was fast-forwarded from
+`5482231da` to `6abbbe063` (19 commits: the fifteen units, the three joins, the gate's repairs) and
+built again there, one compiler at a time; no tracked change stood in that tree before or after, no
+xschem was running from it, and four suites pass in it after the build (the tip-of-the-day bank and
+the three the gate repaired) with `tests/headless/issue_stamp.tcl`. Not pushed. The user was told to
+restart any open xschem.
+
+What follows the landing is recorded in the next entry: the rehearsal of the 32 look cards (on the
+gated copy, off screen in the user's form: three agents beside the port's), the debts filed in the
+owed ledger, the pages with the batch's cards (32 to try, 76 built to confirm, 63 open as they stood
+at the landing; everything built under the delegation is there for the user to overrule), the port
+(one patch on that tree's head, which holds the ninth, tenth and eleventh), and then the second
+batch: the other build cards, on a new merge copy at the landed head.
+
+This entry, the batch's record above it and the gate's are a commit of their own on top of the
+gated one, text only.

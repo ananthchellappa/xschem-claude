@@ -5300,7 +5300,12 @@ to a checkout this branch cannot see. Do not "reclaim" them.
 - **2096** to **2160**, taken on 2026-12-09 (evening) by the driver of the batch `doc/claude/left_1915_batch/` for its eleventh round (the user's ninth answers on the batch's page). Each number's issue file says in its first line what it is; the round's record is the batch's `LEDGER.md`, "The eleventh round". The numbers were in the tree's issue files from the round's landing on 2026-12-10 and were written here a commit late, after the port's reader found this file's pointer still at 2096.
 - **2161** to **2175** were set aside for that round at its start and not used: they are free.
 
-**The next free number is 2161.**
+~~**The next free number is 2161.**~~
+
+- **2161** to **2191** and **2219**, taken on 2026-12-10 and 2026-12-11 by the driver of the batch `doc/claude/left_1915_batch/` for the FIRST BATCH of its twelfth round (the user's delegation of 10 December: every open card answered by its own recommendation; two items of the user's own first). Each number's issue file says in its first line what it is; the round's record is the batch's `LEDGER.md`, "The twelfth round, first batch". No other checkout on this machine held a file or a reservation of 2161 to 2240 when they were taken, and again at the landing (2026-12-11).
+- **2192** to **2218** and **2220** to **2240** are HELD for that round's second batch (one number per card of its plan; the numbers it does not use are freed at its landing). Do not mint from them. Each one, so that a search for a single number finds this line: 2192 2193 2194 2195 2196 2197 2198 2199 2200 2201 2202 2203 2204 2205 2206 2207 2208 2209 2210 2211 2212 2213 2214 2215 2216 2217 2218 2220 2221 2222 2223 2224 2225 2226 2227 2228 2229 2230 2231 2232 2233 2234 2235 2236 2237 2238 2239 2240.
+
+**The next free number is 2241.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**
 It used to carry a trailing clause naming the number just taken, and the recipe's `tail -n1` then
