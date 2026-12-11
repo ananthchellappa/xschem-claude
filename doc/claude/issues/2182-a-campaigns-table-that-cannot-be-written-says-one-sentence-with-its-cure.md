@@ -76,6 +76,11 @@ reads the sentence.
   words, and does not say that the table is as it was.
 - Where it is said is as before this issue: `Status: Error` on red with the sentence as its
   reason, the line above the table of Campaign Results, and the Command window.
+- **The join of the twelfth round** (suite `tests/headless/test_ase_join_run_bars_forms_2188.tcl`, rows `JA-S1`, `JA-S2`): at the `Re-run
+  Point` button of Campaign Results the sentence stands over the session window's status bar
+  with `Status: Error`, said once. A later sentence of another door (Choose Analyses out of
+  date, issue 2185) stands in its place and gives it back when that one is taken down; the
+  file made writable and the point run again takes it down with the run.
 
 ## Open
 

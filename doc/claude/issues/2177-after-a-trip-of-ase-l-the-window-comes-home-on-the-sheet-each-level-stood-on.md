@@ -189,6 +189,11 @@ and after: the same bench).
 - **The blank page of a script's own way down** (`xschem descend` with no `-fallback` on a
   block whose attribute names a missing file) asks for its autosave under the start folder
   (the second reading, older). An open card, `leave`.
+- **The join of the twelfth round** (suite `tests/headless/test_ase_join_run_bars_forms_2188.tcl`, rows `JA-T2` to `JA-T4`): the run key, `Run
+  Campaign` and `Re-run Point` pressed with the design window one level down and a saved
+  result selected (its folder standing and moved away): the editor is home on that sheet each
+  time, and the session window's bars read what they read after the same press made from the
+  bench.
 
 ## Open (the user's to decide)
 

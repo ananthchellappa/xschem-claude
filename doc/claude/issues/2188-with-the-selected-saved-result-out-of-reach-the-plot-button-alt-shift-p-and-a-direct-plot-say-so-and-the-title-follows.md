@@ -103,6 +103,22 @@ Issue 2139's Open 1 is answered here.
   read at every press, so each press says it while the folder is away (seen in the rehearsal).
   Nothing folds the repeats.
 - The line is not in the session log; a replay reads what the disk holds then.
+- **The join of the twelfth round at the ASE-L window** (receipt `doc/claude/left_1915_batch/receipts/R12-JOIN-JA.md`, suite `tests/headless/test_ase_join_run_bars_forms_2188.tcl`,
+  rows `JA-T`): by the window's own buttons, behind a stand-in simulator. `Run Campaign` takes
+  the view back to the last run at its launch, as Simulation > `Netlist and Run` does: with the
+  folder of the selected saved result moved away, both bars stop naming it and the Measurements
+  rows read the last run (before point 6 the Measurements rows went on reading the saved
+  result's figure under bars that named none: the control rows `JA-T5`). `Re-run Point` is not
+  such a launch: the selection stays, and with the folder standing both bars go on naming the
+  saved result. With the folder moved away the status bar loses the name at that press and the
+  title bar keeps it until the next door that repaints it, and the Measurements rows keep the
+  saved result's figures (older; `ase::ui::campres_rerun` does not call
+  `ase::result_view_reset`): measured, NOT built, an open card of the join's receipt, because
+  the rule of what the title follows is the user's (issue 2139); rows `JA-T4` pin it as it
+  stands. After a run that fails both bars are without the name in both folder states (row
+  `JA-T6`, as it stands; Open 6 is as written).
+  The sentence of these doors and a sentence over the status bar are two things: the bars lose
+  the name while a refusal's line and its `Status: Error` stay (row `JA-S3`).
 
 ## Open
 

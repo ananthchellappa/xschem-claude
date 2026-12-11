@@ -202,6 +202,12 @@ old code moved a block under no outline, the block is now outlined before the pr
   (`use_cursor_for_selection 0`), nothing is brought up to date after such a key**, as
   before the round: the hover outline stays on the old object, and that small crosshair on
   its old place, until the pointer moves (row K6 of the suite).
+- **The join of the twelfth round** (suite `tests/headless/test_ase_join_run_bars_forms_2188.tcl`, row `JA-P1`): an Outputs pick started
+  from the ASE-L window, a real click with the arrow four units off a wire, the crosshair on
+  (the user's settings) and off: the net at the snap point becomes one Outputs row, which the
+  Outputs pane shows. The sheet is zoomed in there, so that the arrow is out of a click's own
+  reach of the wire: over a scratch copy of `ase::ui::sod_click` that reads the arrow for its
+  net the click takes nothing.
 
 ## Open (the user's to decide)
 

@@ -120,6 +120,16 @@ visible type alone") and GR6e ("one OK writes ONE type").
   nothing (the sentence goes by what was typed or ticked).
 - `Detect` builds the form again from the bench and drops what was changed in the opening
   without a word (older; Open 4).
+- **The join of the twelfth round** (suite `tests/headless/test_ase_join_run_bars_forms_2188.tcl`, rows `JA-S` and `JA-C`): the sentence
+  said while a point of a campaign is run again leaves `Status: Running` and goes down at the
+  point's end with the run's status, as every line does at a run's end; a refusal said after
+  it during that point (Session > `Load State` asked then) stands in its place. Said OVER
+  another door's sentence (the table that cannot be written, issue 2182), it stands in that
+  one's place, and the opening it asks for puts the other sentence back (its cause still
+  stands: the table is still read-only). Said first, with the table's refusal over it, its own
+  take-down leaves the table's sentence up, and it does not come back after the run that ends
+  the other. A Session > `Load State` that goes well with Campaign Results up closes a form
+  that held a change with the sentence; the campaign's table on disk is not written.
 
 ## Open (the user's to decide)
 

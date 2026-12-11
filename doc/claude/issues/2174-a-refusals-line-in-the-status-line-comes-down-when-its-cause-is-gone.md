@@ -89,6 +89,11 @@ they were.
   too: the line keeps its mark when that tab comes in front) and `xschem statusmsg -down
   <cause>`. The cause is one word of `autosave`, `down`, `busy`; any other word is a Tcl error
   that names the three (rows `E2174-B5`, `E2174-B6`). `-down` reads one cause word.
+- **The join of the twelfth round** (suite `tests/headless/test_ase_join_run_bars_forms_2188.tcl`, row `JA-S4`): by a REAL point run again
+  (the `Re-run Point` button, the simulator held), where this issue's rows stand in for the
+  campaign: the way down pressed meanwhile is refused, its line is held on the sheet's status
+  line while the session window says two sentences of its own over its status bar, and it is
+  no longer there when the point has ended.
 
 ## Open (the user's to decide)
 

@@ -2299,7 +2299,12 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                  "headless/test_wave_wheel_two_scales_2187" \
                  "headless/test_plot_selected_gone_2188" \
                  "headless/test_limits_line_in_form_2167" \
+                 "headless/test_ase_join_run_bars_forms_2188" \
                  "headless/test_no_untitled_litter"]
+## `headless/test_ase_join_run_bars_forms_2188` IS IN THIS LIST ALONE (the join of the twelfth
+## round at the ASE-L window, registered in the change that creates it): every row needs the
+## session window, its forms and the real buttons. Under --nogui it prints a `skip:` line
+## and runs no check (`RESULT: SKIP (no X ...)`).
 ## `headless/test_tab_way_up_shows_own_bench_2040` AND `headless/test_two_spellings_one_file_2041`
 ## ARE IN THIS LIST ALONE (issues 2040 and 2041), registered in the change that creates them:
 ## every row needs a second tab, and a tab needs a display. Under --nogui each prints a

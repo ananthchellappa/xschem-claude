@@ -64,6 +64,11 @@ turned with the reason (`N1` case 26, `N2`).
 - The Measures tab of a single run is not the campaign's table: there a row made of another
   through `v( )` is judged by `ase::meas_standing` (issue 1768), which this issue does not
   change.
+- **The join of the twelfth round** (suite `tests/headless/test_ase_join_run_bars_forms_2188.tcl`, rows `JA-T3`, `JA-T4`): `Re-run Point`
+  leaves the result selected in Results > `Select` as it is (it writes the table, not the
+  session's last run), where `Run Campaign` and a plain run take the view back to the last
+  run. What the two bars read after it while the selected saved result's folder is moved away
+  is in issue 2188's Limits.
 
 ## Open
 
