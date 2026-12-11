@@ -654,7 +654,11 @@ strips; in <b>single</b>-plot mode they all land on the target strip. One
 <tr data-seq="Control-Key-d" data-menu="Clear All" data-accel="Ctrl+D">
 <td><kbd>Ctrl-D</kbd></td>
 <td>Clear All — drop every strip and trace, leave one empty strip. Plot mode,
-Shared X, cursors and the loaded raw are kept.</td>
+Shared X, cursors and the loaded raw are kept. A press that also carries Alt is
+not this key: <kbd>Ctrl-Alt-D</kbd> does nothing in a viewer. With Caps Lock
+on, Ctrl and Alt and the D key with no Shift is the editor's dimming switch, as
+it always was there, and the same three with Shift is the press that does
+nothing.</td>
 <td class="where">whole window</td>
 <td><span class="menu">Graph &gt; Clear All</span></td></tr>
 <tr data-seq="Control-Shift-Key-D" data-menu="Clear SubWin" data-accel="Ctrl+Shift+D">
@@ -663,6 +667,19 @@ Shared X, cursors and the loaded raw are kept.</td>
 The other subwindows are untouched. One <kbd>u</kbd> brings the plots back.</td>
 <td class="where">target subwindow</td>
 <td><span class="menu">Graph &gt; Clear SubWin</span></td></tr>
+<tr data-seq="Alt-Shift-Key-D" data-menu="Keep Selected Only" data-accel="Alt+Shift+D">
+<td><kbd>Alt-Shift-D</kbd></td>
+<td>Keep Selected Only — take away every strip of the tab that holds no
+selected waveform. A strip with a selected waveform stays whole (its other
+waveforms too), in its place, with its zoom and its markers. Click the waveform
+you want after a run has plotted every output, press the key, and its strip is
+alone. The next run plots the setup's outputs again and selects nothing, so
+click the waveform again after each run; a strip a saved state brought of its
+own is not plotted again by a run. One <kbd>u</kbd> brings the strips back.
+With no waveform selected nothing changes, and the status line says so until a
+waveform is clicked.</td>
+<td class="where">the tab in view</td>
+<td><span class="menu">Graph &gt; Keep Selected Only</span></td></tr>
 <tr data-seq="Control-Key-e" data-menu="Delete All Markers" data-accel="Ctrl+E">
 <td><kbd>Ctrl-E</kbd></td>
 <td>Delete every marker in the window. Strips, traces and ranges survive.</td>
@@ -790,7 +807,9 @@ on, <kbd>Ctrl-m</kbd> switches the plot mode and <kbd>Ctrl-Shift-M</kbd> makes
 the marker. A
 letter with no Shift twin (<kbd>Ctrl-B</kbd>, <kbd>Ctrl-C</kbd>,
 <kbd>Ctrl-Q</kbd>, <kbd>Ctrl-V</kbd>) does nothing with Caps Lock on unless
-you also hold Shift.
+you also hold Shift. The two shortcuts with Alt and Shift,
+<kbd>Alt-Shift-P</kbd> and <kbd>Alt-Shift-D</kbd>, are the same with Caps Lock
+on.
 </div>
 
 <h3 id="ref-window-keys">9.2 Window keys (handled by the viewer, not remappable today)</h3>

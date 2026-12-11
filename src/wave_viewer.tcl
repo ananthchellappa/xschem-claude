@@ -11855,6 +11855,202 @@ proc wviewer::clear_target_subwin_at {W} {
   return [wviewer::clear_target_subwin $token]
 }
 
+# Graph > Keep Selected Only (Alt-Shift-D, issue 2161): every strip of the tab
+# in view that holds NO selected waveform is taken away; a strip that holds
+# at least one stays WHOLE (its other waveforms too), in its place and order.
+# The user's use: a run plots every output of the setup, one waveform is the
+# one of interest, one click on it and this key leave its strip alone.
+#
+# Two procs. wviewer::keep_selected_strips reads the selection and says the
+# sentence when there is nothing to do. wviewer::keep_strips takes the strips
+# away, and its call is the line the session log holds: the strips that stay,
+# by number, so a replay does not rest on a selection the log does not hold.
+
+# Take away every strip of the tab in view but the strips `keep` (numbers, the
+# first strip is 0), as ONE undo step and ONE line of the session log.
+#
+# THE REMOVAL GOES AS Graph > Close SubWin's DOES (wviewer::close_subwin), NOT
+# AS Graph > Delete...'s (wviewer::delete_items). The view of the strips that
+# stay is read off their rects before the model changes and handed to the one
+# rebuild (wviewer::view_take, wviewer::view_keep); the model's axes are not
+# written. So a strip somebody zoomed stays zoomed, and a strip nobody zoomed
+# stays AUTOMATIC: a later, longer run read into it is shown whole. `u` gives
+# every strip back on the window it showed (the step holds its own view).
+# wviewer::delete_items stores the axes of every strip that stays, and a strip
+# kept that way shows the next run cut off where the old one ended (the rows
+# `N2161-S A STRIP NOBODY ZOOMED STAYS AUTOMATIC` of
+# tests/headless/test_wave_keep_selected_2161.tcl hold this proc to it).
+#
+# The target strip and the strip worked on last (wviewer::form_strip) move
+# with their strips; when the target strip is one that goes, the target is the
+# strip that took its place, else the last one. The markers and the highlights
+# of the strips that go are taken with them. A strip the setup made goes like
+# any other, and the next run plots the setup again.
+#
+# Returns the number of strips taken away. 0, and nothing changed (no undo
+# step, no log line), when `keep` names no strip or names every strip: a tab
+# with no strip left is Graph > Clear All's work, not this command's. {} on a
+# number that is no strip of the tab (said, as an error) and when no viewer
+# resolves.
+proc wviewer::keep_strips {keep {token {}}} {
+  variable windows
+  variable target
+  set token [wviewer::resolve_token $token]
+  if {$token eq {} || ![dict exists $windows $token]} {
+    wviewer::echo "wviewer: no waveform viewer window to keep strips in" error
+    return {}
+  }
+  set gs [dict get [wviewer::layout_for $token] graphs]
+  set n [llength $gs]
+  foreach gi $keep {
+    if {![string is integer -strict $gi] || $gi < 0 || $gi >= $n} {
+      wviewer::echo "wviewer: bad strip index '$gi' (0..[expr {$n - 1}])" error
+      return {}
+    }
+  }
+  set keep [lsort -integer -unique $keep]
+  set kill {}
+  for {set gi 0} {$gi < $n} {incr gi} {
+    if {[lsearch -exact $keep $gi] < 0} { lappend kill $gi }
+  }
+  if {![llength $keep] || ![llength $kill]} { return 0 }
+  if {![wviewer::switch_ctx $token]} { return {} }
+  wviewer::capture_live_view_state $token   ;# the selection and the markers, before the change
+  set view [wviewer::view_take $token]      ;# the strips that stay keep their view
+  wviewer::push_undo $token
+  set gs [dict get [wviewer::layout_for $token] graphs]
+  # THE STEP HOLDS ITS OWN VIEW, the way a step that `u` or `U` pushes holds it
+  # (wviewer::step_view, read by wviewer::state_apply): the strips that go
+  # take with them windows the engine alone knew (a box zoom, a pan), the fold
+  # above wrote no range, and without this `u` gave them back fitted again
+  # beside a strip still zoomed. With it `u` shows every strip as it stood,
+  # an axis somebody moved still known as moved, every other axis automatic.
+  variable undo_hist
+  set own [wviewer::step_view $view]
+  if {[llength $own] == [llength $gs] && [info exists undo_hist($token)]
+      && [llength [lindex $undo_hist($token) end]] == 2} {
+    lset undo_hist($token) end [linsert [lindex $undo_hist($token) end] end $own]
+  }
+  set gone {}
+  foreach k $kill {
+    foreach m [wviewer::markers_numbers [wviewer::dget [lindex $gs $k] markers {}]] {
+      lappend gone $m
+    }
+  }
+  # both read BEFORE the model changes, in the numbers `kill` speaks
+  # (wviewer::delete_items' rule: wviewer::target_index clamps against the
+  # count of the moment)
+  set tgt {}
+  if {[info exists target($token)]} {
+    set tgt [wviewer::index_after_removal [wviewer::target_index $token] $kill]
+  }
+  set wkd [wviewer::worked_strip $token]
+  if {$wkd ne {} && [lsearch -exact $kill $wkd] >= 0} { set wkd {} }
+  if {$wkd ne {}} { set wkd [wviewer::index_after_removal $wkd $kill] }
+  wviewer::wavehl_remap_apply $token \
+    [wviewer::wavehl_after_strip_removal [wviewer::wave_hilights $token] $kill]
+  wviewer::set_graphs $token \
+    [wviewer::markers_sweep_numbers [wviewer::remove_graphs $gs $kill] $gone]
+  if {$tgt ne {}} {
+    set target($token) [wviewer::target_clamp $tgt \
+                          [llength [dict get [wviewer::layout_for $token] graphs]]]
+  }
+  wviewer::strip_worked $token $wkd
+  # `$kill`: a strip that went hands its view to nobody, whatever traces it
+  # shared with one that stays (wviewer::close_subwin's rule)
+  wviewer::regenerate $token [wviewer::view_keep $token $view {} \
+    [expr {[llength $view] == [llength $gs] ? $kill : {}}]]
+  if {[llength $gone]} { catch {xschem graph_marker select -none} }
+  wviewer::log_action [list wviewer::keep_strips $keep $token]
+  return [llength $kill]
+}
+
+# The door of the key and of the menu entry: the strips that stay are those
+# holding a selected waveform. Only the tab in view of this window is read and
+# changed: the selection of another tab, or of another viewer window, is not
+# this window's.
+#
+# Returns wviewer::keep_strips' answer. 0 and nothing changed, no undo step
+# and no log line, when no waveform is selected (one sentence on the status
+# line and in the Command window says so and names the cure) or when every
+# strip holds a selected waveform (one sentence too; the Command window is
+# told once while the sentence stands, however often the key repeats); {}
+# when no viewer resolves, and when the viewer cannot be read because another
+# command holds the window that is current (one sentence in the Command
+# window). Whatever window was current stays current when nothing changed.
+proc wviewer::keep_selected_strips {{token {}}} {
+  variable windows
+  set token [wviewer::resolve_token $token]
+  if {$token eq {} || ![dict exists $windows $token]} {
+    wviewer::echo "wviewer: no waveform viewer window to keep the selected waveforms' strips in" error
+    return {}
+  }
+  # The selection is read off the viewer's rects, in the viewer's context: a
+  # loan (wviewer::enter_ctx), given back before anything is decided, so a
+  # press that changes nothing leaves the window that was current, and the
+  # viewer's title, as they were. A loan that is refused (another command
+  # holds the window that is current) reads nothing and removes nothing.
+  set ticket [wviewer::enter_ctx $token]
+  if {![lindex $ticket 0]} {
+    wviewer::echo "wviewer: Keep Selected Only: the viewer cannot be read while another command is under way, nothing removed - try again when it has ended"
+    return {}
+  }
+  set keep {}
+  foreach p [wviewer::selection_pairs [dict get $windows $token win_path]] {
+    if {[lsearch -exact $keep [lindex $p 0]] < 0} { lappend keep [lindex $p 0] }
+  }
+  wviewer::leave_ctx $token $ticket
+  set n [llength [dict get [wviewer::layout_for $token] graphs]]
+  if {![llength $keep] || [llength $keep] >= $n} {
+    # (`nothing else`: said also at the repeats of a key held a moment too
+    # long, after the first press took strips away)
+    set msg [expr {[llength $keep]
+      ? {Keep Selected Only: nothing else to remove}
+      : [wviewer::keep_note_none]}]
+    # said once: a press repeated while the sentence stands (the key held
+    # down) adds no further line to the Command window
+    variable stnote
+    if {![info exists stnote($token)] || $stnote($token) ne $msg} {
+      wviewer::echo "wviewer: $msg"
+    }
+    catch {wviewer::status_note $token $msg}
+    return 0
+  }
+  return [wviewer::keep_strips $keep $token]
+}
+proc wviewer::keep_selected_strips_at {W} {
+  set token [wviewer::token_for_canvas $W]
+  if {$token eq {}} { return {} }
+  return [wviewer::keep_selected_strips $token]
+}
+# The sentence of a press with nothing selected: an instruction.
+proc wviewer::keep_note_none {} { return {Keep Selected Only: click a waveform first} }
+# The instruction comes down from the status line once it has been followed:
+# a waveform is selected. Called by wviewer::strip_drag_release once a click's
+# release has gone to the engine, which is what selects. Only that sentence
+# is taken off; every other word of the line stands by its own rule
+# (wviewer::status_note). Until the next press of the key it would otherwise
+# stand over a selected waveform and tell the user to do what they just did.
+# 1 when it took the sentence off. Never throws: it runs in a binding.
+proc wviewer::keep_note_followed {token} {
+  variable windows
+  variable stnote
+  if {$token eq {} || ![info exists stnote($token)]
+      || $stnote($token) ne [wviewer::keep_note_none]} { return 0 }
+  if {![dict exists $windows $token]} { return 0 }
+  set n 0
+  catch {
+    set ticket [wviewer::enter_ctx $token]
+    if {[lindex $ticket 0]} {
+      catch {set n [llength [wviewer::selection_pairs [dict get $windows $token win_path]]]}
+      wviewer::leave_ctx $token $ticket
+    }
+  }
+  if {!$n} { return 0 }
+  catch {wviewer::status_note $token {}}
+  return 1
+}
+
 # --- plot mode / target strip: the window-facing surface (issue 0151) --------
 # doc/claude/specs/waveform_viewer_modes.md §7. Every command here is
 # CIW-typable, takes an OPTIONAL token (omitted = the viewer window that owns
@@ -14416,6 +14612,10 @@ proc wviewer::strip_drag_release {W px py state} {
     # stack-trace modal over the viewer; a refused reorder must just not happen.
     catch {wviewer::move_strip $from $to $token}
   }
+  # issue 2161: `Keep Selected Only: click a waveform first` has been followed
+  # when this release left a waveform selected, and comes down here: the
+  # engine has just been handed the release, so the selection is the click's
+  catch {wviewer::keep_note_followed $token}
   catch {wviewer::readout_refresh $token}
   return 1
 }
@@ -26251,8 +26451,63 @@ proc wviewer::install_default_binds {} {
   variable tagbinds
   if {$tagbinds} { return 0 }
   set tagbinds 1
+  # Keep Selected Only (issue 2161): Alt-Shift-D, the user's own choice of key
+  # (a chord for one hand). Bound for both keysym cases, as Alt-Shift-P below
+  # is: with Caps Lock on the same chord hands Tk the lower-case keysym. Shift
+  # is named, so Alt-d and Caps Lock with Alt-d are not this key.
+  # THESE TWO ARE THE FIRST BINDINGS OF THE LETTER ON THE TAG, ON PURPOSE. A Tk
+  # sequence matches a key that carries MORE modifiers than it names, so every
+  # chord of Control with Alt, Shift and D matches these too. Between two
+  # sequences of which neither names all the modifiers of the other, the one
+  # bound later wins: bound before every Control sequence of the letter, these
+  # lose to each of them, and Ctrl-Alt-Shift-D (the editor's dimming), Ctrl-d,
+  # Ctrl-Shift-D and their Caps Lock forms go where they went (rows N2161-K of
+  # tests/headless/test_wave_keep_selected_2161.tcl type each).
+  # What the chord did before, measured with real keys in a viewer, stock
+  # settings and src/cadence_style_rc: nothing. The filter forwards no key
+  # with Alt (wviewer::key_chord), no sequence of the tag matched, and Tk's
+  # own Alt binding found no letter in the viewer's menu bar. The profile's
+  # own Alt-Shift-D (ASE-L's Plot Difference) is a binding of the schematic
+  # canvas and is not touched: this one runs for a key the viewer takes.
+  # The lower-case form follows the key, as the overlay's does: an rc that
+  # gave Alt-Shift-D another job in the viewer does not find the chord back
+  # on this command when Caps Lock is on.
+  if {[bind WaveViewer <Alt-Shift-Key-D>] eq {}} {
+    bind WaveViewer <Alt-Shift-Key-D> {wviewer::keep_selected_strips_at %W; break}
+  }
+  set wv_keep <Alt-Shift-Key-d>
+  if {[bind WaveViewer $wv_keep] eq {}
+      && [string trim [bind WaveViewer <Alt-Shift-Key-D>]] eq {wviewer::keep_selected_strips_at %W; break}} {
+    bind WaveViewer $wv_keep {wviewer::keep_selected_strips_at %W; break}
+  }
   if {[bind WaveViewer <Control-Key-d>] eq {}} {
     bind WaveViewer <Control-Key-d> {wviewer::clear_all_at %W; break}
+    # CTRL-D WITH ALT IS NO KEY OF THE VIEWER (issue 2161). A Tk sequence
+    # matches a key that carries MORE modifiers than it names, so the line
+    # above took Ctrl-Alt-d too and emptied the window, with no undo step. In
+    # the Cadence-style profile that chord is the location note of the
+    # schematic window (`bind .drw <Control-Alt-Key-d>`, src/cadence_style_rc),
+    # and a key typed there while the pointer rests over a viewer is the
+    # viewer's (wviewer::key_door). These name the Alt as well, which makes
+    # them the closer match, the way the dimming's lines further down keep
+    # Ctrl-Alt-Shift-D off Clear SubWin; their script only lets the key go on
+    # to the tags below, which is what a key with no binding does. The
+    # lower-case letter as typed (wviewer::case_pairs): plain, and with Caps
+    # Lock on, where it is typed with Shift and a server gives either keysym.
+    # Num Lock is no part of a sequence and changes nothing. Ctrl-D alone,
+    # Graph > Clear All, Ctrl-Shift-D and Ctrl-Alt-Shift-D go where they went.
+    # With Caps Lock on, Ctrl-Alt and the D key with NO Shift types the
+    # capital and is the dimming switch, as before (issue 1769).
+    # ONLY BESIDE THE DEFAULT ABOVE, inside its `if`: a settings file that
+    # binds <Control-Key-d> on the tag itself keeps what it had, and a press
+    # that carries Alt runs the settings' own script there, as before this
+    # issue (band N2161-C of tests/headless/test_wave_keep_selected_2161.tcl
+    # types each form, with the default and with a settings binding).
+    foreach wv_alt {<Control-Alt-Key-d> <Control-Alt-Shift-Lock-Key-d> <Control-Alt-Shift-Lock-Key-D>} {
+      if {[bind WaveViewer $wv_alt] eq {}} {
+        bind WaveViewer $wv_alt {continue}
+      }
+    }
   }
   # Delete All Markers (viewer plan item 4). Ctrl-E is the schematic's
   # `go_back` in the legacy C switch (callback.c case 'e') and in
@@ -33889,6 +34144,10 @@ proc wviewer::build_menubar {token top} {
   # issue 0171: the menu twin of the Ctrl-D bindtag default. The accelerator
   # LABEL is static text (Tk does not dispatch it) — an rc that remaps the tag
   # binding changes the key, not this label.
+  # issue 2161: the menu twin of Alt-Shift-D. Above Clear SubWin, so that
+  # Clear SubWin stays right above Clear All.
+  $mb.graph add command -label {Keep Selected Only} -accelerator Alt+Shift+D \
+    -command [list wviewer::keep_selected_strips $token]
   # SW22: the menu twin of Ctrl-Shift-D -- the TARGET subwindow only. Above
   # Clear All, which keeps Delete All Markers right after Clear All (MD12).
   $mb.graph add command -label {Clear SubWin} -accelerator Ctrl+Shift+D \

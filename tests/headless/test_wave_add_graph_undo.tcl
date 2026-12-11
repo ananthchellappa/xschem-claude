@@ -261,6 +261,8 @@ check "AF2 ...and Add Graph is one of them, bound to wviewer::add_graph" \
 # New SubWin / Close SubWin (subwindows stage 1, 2026-10-15) each take ONE undo
 # point and log, like Add Graph. Clear SubWin (SW22) takes one and logs; SubWin
 # Grid (SW23) is a window option like the Grid checkbutton: it logs, no undo.
+# Keep Selected Only (issue 2161) takes one and logs, both in
+# wviewer::keep_strips, which the entry's command calls.
 set ag_want [list \
   {Add Graph}           {1 1} \
   {New SubWin}          {1 1} \
@@ -268,6 +270,7 @@ set ag_want [list \
   {Add Trace...}        {0 0} \
   {Delete...}           {0 0} \
   {Axes...}             {0 0} \
+  {Keep Selected Only}  {1 1} \
   {Clear SubWin}        {1 1} \
   {Clear All}           {0 1} \
   {Delete All Markers}  {0 1} \

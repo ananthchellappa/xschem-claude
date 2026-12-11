@@ -377,9 +377,11 @@ set bx_gsrc [read $bx_fp]; close $bx_fp
 # (Reload) and its File > Reload twin.
 # ⚠ WIDENED IN PLACE again 2026-11-26 (issue 1780): 22/17 -> 23/18, for
 # Alt-Shift-P (Overlay Latest) and its File > Overlay Latest twin.
-check {BX13 test_wave_grid's GH0 literals are 23/18 (item 12 added none)} \
-  [list [regexp {\[llength \$gh_seqs\] 23} $bx_gsrc] \
-        [regexp {\[llength \$gh_menus\] 18} $bx_gsrc]] \
+# ⚠ WIDENED IN PLACE again 2026-12-10 (issue 2161): 23/18 -> 24/19, for
+# Alt-Shift-D (Keep Selected Only) and its Graph > Keep Selected Only twin.
+check {BX13 test_wave_grid's GH0 literals are 24/19 (item 12 added none)} \
+  [list [regexp {\[llength \$gh_seqs\] 24} $bx_gsrc] \
+        [regexp {\[llength \$gh_menus\] 19} $bx_gsrc]] \
   [list 1 1]
 set bx_fp [open [file join $repo doc waveform_viewer_guide.html] r]
 set bx_gd [read $bx_fp]; close $bx_fp

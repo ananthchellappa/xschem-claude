@@ -306,13 +306,19 @@ proc wvproc_body {src name} {
 # another analysis leave the model and the strips are rebuilt, carrying every
 # strip forward. The fold stands before the call that takes them out, as in
 # `reload`.
+# ⚠ `keep_strips` ADDED WITH ISSUE 2161 (2026-12-10): Graph > Keep Selected
+# Only (Alt-Shift-D) takes away every strip holding no selected waveform and
+# rebuilds, carrying the strips that stay forward as Close SubWin does. It is
+# gx_must and not gx_pre on purpose: frozen into the model, the axes of a strip
+# nobody zoomed would stop following the next run (band N2161-S of
+# tests/headless/test_wave_keep_selected_2161.tcl measures it).
 set gx_must {configure_apply display_raw attach_raw add_trace add_graph
              plot_signals grid_apply sharedx_toggle apply_range wheel_zoom
              pan_x axes_write set_axis_scale
              select_tab new_tab close_tab paste_traces paste_payload
              rawbar_load new_subwin close_subwin clear_subwin set_text_size
              sw_stored_settle owned_clear hold_settle overlay_latest unpin_and_tidy
-             run_follow reload step_rows door_undrawn}
+             run_follow reload step_rows door_undrawn keep_strips}
 set gx_pre  {move_strip move_trace move_traces move_trace_to_new_strip
              split_strip delete_empty_strips delete_items}
 set gx_exempt {restore state_apply clear_all}
@@ -1821,9 +1827,9 @@ foreach {gh_all gh_m gh_a} \
 }
 # a guide whose attributes were stripped by an edit would make every loop below
 # vacuously green — assert the extraction FOUND something first
-check "GH0 the guide's §9.1 carries the twenty-three documented viewer keys" \
-  [llength $gh_seqs] 23
-check "GH0 ...and eighteen documented menu accelerators" [llength $gh_menus] 18
+check "GH0 the guide's §9.1 carries the twenty-four documented viewer keys" \
+  [llength $gh_seqs] 24
+check "GH0 ...and nineteen documented menu accelerators" [llength $gh_menus] 19
 
 set gh_idb [wvproc_body $wsrc wviewer::install_default_binds]
 check_true "GH1 install_default_binds was found in the source" [expr {$gh_idb ne {}}]
@@ -1840,20 +1846,31 @@ foreach gh_line [split $gh_idb "\n"] {
 check "GH2 every shipped WaveViewer default has a guide row" $gh_nb [llength $gh_seqs]
 # GH2b (issue 1780, found by its review). GH2 counts the statements spelled
 # `bind WaveViewer <`, so a default bound through a variable is not seen by it.
-# There are two such places and they are named here, so that a third does not
-# arrive unseen: the editor's dimming toggle with its Caps Lock forms (issue
+# There are three such places and they are named here, so that a fourth does
+# not arrive unseen: the editor's dimming toggle with its Caps Lock forms (issue
 # 1769: the editor's key, which the viewer hands on and the editor's own pages
-# document), and the Caps Lock form of Alt-Shift-P, a key that has its row.
+# document), the Caps Lock form of Alt-Shift-P, a key that has its row, and
+# the Caps Lock form of Alt-Shift-D (issue 2161), a key that has its row too.
+# ⚠ A FOURTH, ADDED WITH ISSUE 2161 (2026-12-11): `wv_alt`, the
+# three sequences of Ctrl-D with Alt. They are no key of the viewer and have
+# no guide row on purpose: their script only lets the key go on, so that the
+# default of Ctrl-D (Clear All) does not answer a press that carries Alt (the
+# user's location note in the Cadence-style profile). Band N2161-C of
+# tests/headless/test_wave_keep_selected_2161.tcl types them.
 set gh_var {}
 foreach gh_line [split $gh_idb "\n"] {
   if {[regexp {^\s*bind WaveViewer \$(\w+)} $gh_line -> gh_v]} { lappend gh_var $gh_v }
 }
-check "GH2b the defaults bound through a variable are the two named: the editor's dimming toggle, and the Caps Lock form of a key that has its guide row" \
+check "GH2b the defaults bound through a variable are the four named: the editor's dimming toggle, the Caps Lock forms of two keys that have their guide rows, and the three sequences that keep Ctrl-D with Alt off Clear All" \
   [list $gh_var \
+        [regexp {foreach wv_alt \{<Control-Alt-Key-d> <Control-Alt-Shift-Lock-Key-d> <Control-Alt-Shift-Lock-Key-D>\}} $gh_idb] \
+        [regexp -all -line {^\s*bind WaveViewer \$wv_alt \{continue\}$} $gh_idb] \
         [regexp {foreach wv_seq \{<Control-Alt-Shift-Key-D> <Control-Alt-Lock-Key-D> <Control-Alt-Lock-Key-d>\}} $gh_idb] \
         [regexp {set wv_ovl <Alt-Shift-Key-p>} $gh_idb] \
-        [expr {{Alt-Shift-Key-P} in $gh_seqs}]] \
-  {{wv_ovl wv_seq} 1 1 1}
+        [expr {{Alt-Shift-Key-P} in $gh_seqs}] \
+        [regexp {set wv_keep <Alt-Shift-Key-d>} $gh_idb] \
+        [expr {{Alt-Shift-Key-D} in $gh_seqs}]] \
+  {{wv_keep wv_alt wv_ovl wv_seq} 1 1 1 1 1 1 1}
 
 # the menu twins: label + accelerator, spelled exactly as the guide claims. The
 # source writes the label braced or bare depending on whether it has a space, so

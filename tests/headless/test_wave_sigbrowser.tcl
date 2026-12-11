@@ -1437,8 +1437,11 @@ set bt_accs [regexp -all {data-menu="[^"]+" data-accel="[^"]+"} $gsrc]
 # ⚠ WIDENED IN PLACE again 2026-11-26 (issue 1780): 22/17 -> 23/18, for
 # Alt-Shift-P (Overlay Latest), a `bind WaveViewer` default whose menu twin is
 # File > Overlay Latest.
-check {BT09 ...so the guide carries GH0's twenty-three keys and eighteen accelerators} \
-  [list $bt_seqs $bt_accs] [list 23 18]
+# ⚠ WIDENED IN PLACE again 2026-12-10 (issue 2161): 23/18 -> 24/19, for
+# Alt-Shift-D (Keep Selected Only), a `bind WaveViewer` default whose menu twin
+# is Graph > Keep Selected Only.
+check {BT09 ...so the guide carries GH0's twenty-four keys and nineteen accelerators} \
+  [list $bt_seqs $bt_accs] [list 24 19]
 set bt_i11 [wvproc_body $wsrc wviewer::install_default_binds]
 set bt_m11 [wvproc_body $wsrc wviewer::build_menubar]
 # count bind STATEMENTS only (test_wave_grid GH2's rule): each one sits under an

@@ -2745,6 +2745,29 @@ startup_quiz::add wv-row-with-no-name-shows-its-expression {
          && [wviewer::name_cut {vf(out)-vf(minus)} 13] eq {vf(ou...inus)}
          && [ase::ui::plot_legend_name {expr db(vf(out)) plot 1}] eq {db(vf(out))}}
 }
+# issue 2161: one key keeps only the strips of the selected waveforms.
+startup_quiz::add wv-keep-selected-only {
+  type mc  kind howto  topic {Waveform viewer strips}
+  q   {A run has plotted every output of the setup in the Waveform Viewer, each on a
+       strip of its own, and you care about one waveform. How do you take the other
+       strips away in one go?}
+  a   {{Click the waveform, then press Alt-Shift-D}
+       {Press Ctrl-Shift-D}
+       {Press Ctrl-D}
+       {Press e}}
+  ok  0
+  why {Alt-Shift-D is Graph > Keep Selected Only: every strip of the tab with no
+       selected waveform goes; a strip that holds one stays whole, with its zoom.
+       One u brings them back. The next run plots the setup's outputs again
+       and selects nothing, so click the waveform again. With no waveform selected
+       the status line says so. Ctrl-Shift-D empties the target sub-window, Ctrl-D
+       clears everything, e removes only empty strips.}
+  proof {[P_proc ::wviewer::keep_selected_strips]
+         && [P_has src/wave_viewer.tcl {bind WaveViewer <Alt-Shift-Key-D> {wviewer::keep_selected_strips_at %W; break}}]
+         && [P_has src/wave_viewer.tcl {-label {Keep Selected Only} -accelerator Alt+Shift+D}]
+         && [P_body ::wviewer::keep_selected_strips {wviewer::keep_strips $keep $token}]
+         && [P_body ::wviewer::keep_strips {wviewer::regenerate $token [wviewer::view_keep $token $view}]}
+}
 startup_quiz::add wv-axes-eight-figures {
   type tf  kind shipped  topic {Waveform viewer axes}
   q   {Inside a zoom, a field of Graph > Axes... in the Waveform Viewer shows a limit

@@ -1107,6 +1107,17 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   the idle moment (the run key's `ase::ui::run_for_window`) run before the next key, and the
   order a fast hand makes (the key, Ctrl-v, then the work) is never reached. Call `xschem
   callback` for each key in a row and `update` once after the last.
+- **A new default on a binding tag is measured against every chord that carries MORE
+  modifiers than it names** (issue 2161, `wviewer::install_default_binds`): a Tk sequence
+  matches such a key too, and between two sequences of which neither names all the
+  modifiers of the other the one bound LATER wins. A default of fewer modifiers is bound
+  BEFORE the older chords of its letter, and a row types each of them with real keys and
+  compares with the code before (rows N2161-K of `test_wave_keep_selected_2161`): reading
+  `bind <tag>` does not show which sequence a key runs. The same probe is how a chord is
+  shown to be free: type it in the window, tag by tag (`wviewer::tag_key_seq`), with the
+  user's profile sourced too; a chord with one more modifier than a bound one is NOT free
+  (Ctrl-Alt-d in a viewer was Ctrl-d's Clear All). The cure for such a chord: bind the
+  closer sequence, which names the extra modifier, to `{continue}` (rows N2161-C).
 
 ## 4. `xschem` command and data traps
 
