@@ -5369,16 +5369,93 @@ startup_quiz::add measurement-called-like-its-net {
        {Nothing: the form refuses a measurement called like a net}
        {The maximum of the net, but only after the measurements are sorted by name}}
   ok  0
-  why {A measurement's result is a vector called by the measurement's name, and v(x) reads the
-       vector called x. So the row below reads - or a figure of the measurement vbg. The name
-       is not refused (it is the commonest naming); where vbg is a net of the bench (by its
-       netlist, or before the first one by the drawn sheet) the note under the form names the
-       row below and the cure: give the measurement another name.}
+  why {A measurement's result is a vector called by its name, and v(x) reads the
+       vector called x: the row below gets nothing or a figure of vbg, and ASE-L shows - for
+       it with the cause. The name is not refused (the commonest naming); where vbg is a net
+       of the bench (by its netlist, or before the first one by the drawn sheet) the note
+       under the form names the row below and the cure: give the measurement another name.}
   proof {[P_proc ::ase::meas_name_shadows]
          && [P_body ::ase::ui::meas_note {ase::ui::meas_shadows $key [ase::ui::meas_sim $key]}]
          && [P_body ::ase::ui::meas_shadows {ase::meas_name_shadows $sim $state $sel}]
          && [P_body ::ase::ui::meas_shadows {ase::ui::meas_sheet_nets $key}]
-         && [P_body ::ase::meas_name_shadow_line {give this measurement another name}]}
+         && [P_body ::ase::meas_name_shadow_line {give this measurement another name}]
+         && [P_body ::ase::meas_results {ase::meas_name_shadowed_line $front}]}
+}
+
+# Issues 2179 to 2182: the row behind a measurement called like its net shows no figure on
+# any simulator; the form's note is written anew; a row in front keeps its figure at
+# Re-run Point; a table that cannot be written says its cure.
+startup_quiz::add row-behind-a-measurement-called-like-its-net-reads-a-dash {
+  type mc  kind howto  topic {Campaign table}
+  q   {vbg is the average of v(vbg), and a row top below it takes the maximum of v(vbg). On a
+       stock ngspice the simulator files the average under top. What does the campaign's
+       table show under top?}
+  a   {{A dash (-), on every simulator: the row's cell in the Measures tab says why and names
+        the cure}
+       {The average, under a green Ready}
+       {The net's maximum: ASE-L renames the measurement in the deck}
+       {The average on a stock ngspice and a dash on other builds}}
+  ok  0
+  why {Behind a measurement called like a net of the bench, v(<that net>) and the bare name
+       (in an AC analysis vdb( ), vm( ) and vp( ) too) are the measurement, not the net.
+       ASE-L shows no figure for such a row, whatever the simulator filed: - in the
+       campaign's table, its Distribution and its Scatter, and in the Measures tab the dash
+       with the cause. To read the net there, give the measurement another name.}
+  proof {[P_proc ::ase::meas_name_shadowed]
+         && [P_body ::ase::meas_row_reads_v {v(?:db|m|p|r|i)?}]
+         && [P_body ::ase::meas_shadow_pair {ase::meas_deck_group $sim $behind}]
+         && [P_body ::ase::meas_results {ase::meas_name_shadowed $sim $state $mi snets}]
+         && [P_body ::ase::campaign_index_row {ase::meas_name_shadowed $sim $state $mj snets}]
+         && [P_body ::ase::meas_name_shadowed_line {to read the net here}]}
+}
+startup_quiz::add measurements-note-written-at-every-click {
+  type tf  kind myth  topic {ASE-L outputs}
+  q   {In Outputs > Measurements the note under the form is written only when another row is
+       shown: a click on the row already shown, or leaving its Signal field, leaves the note
+       as it was.}
+  ok  false
+  why {The note is written anew at every click of a row, the row already shown too, and when
+       the Name field or a field of the row's kind (Signal, Value, ...) is left for another
+       field of the form. So a refusal goes when you have typed what it asked for, and the
+       sentence about a measurement called like its net follows the sheet the editor is on
+       when you click.}
+  proof {[P_proc ::ase::ui::meas_row_clicked]
+         && [P_has src/ase_window.tcl {<ButtonRelease-1> [list ase::ui::meas_row_clicked $key]}]
+         && [P_body ::ase::ui::meas_show_rows {bind $w.form.f$fn <FocusOut> [list ase::ui::meas_name_left $key %W]}]}
+}
+startup_quiz::add rerun-point-row-in-front-keeps-its-figure {
+  type mc  kind howto  topic {ASE-L Re-run Point}
+  q   {pre is the maximum of v(vbg) and stands in FRONT of a measurement called vbg. You change
+       the Kind of vbg and press Re-run Point on one row of Campaign Results. What do the
+       other rows read under pre?}
+  a   {{Their figure: in front of vbg, v(vbg) is the net, and nothing pre reads has changed}
+       {A dash, like every row that names vbg}
+       {The new meaning of vbg}
+       {Nothing: the rows are removed until Run Campaign}}
+  ok  0
+  why {The simulator gets the rows of an analysis in the order of the list, so a row reads a
+       measurement only where that measurement stands in front of it. The rows behind vbg
+       read - until their point is run again; a row in front keeps its figure. Move a row
+       across a measurement it names and it reads - too: its meaning changed.}
+  proof {[P_proc ::ase::campaign_def_reads]
+         && [P_body ::ase::campaign_point_def_table {if {$tf != $rf} { dict set bad $n 1 ; break }}]}
+}
+startup_quiz::add campaign-table-cannot-be-written {
+  type mc  kind howto  topic {ASE-L run directory}
+  q   {Re-run Point ends with: ase: the campaign's table .../campaign/index.tsv cannot be
+       written, so how its points ended is not filed in it. What do you do?}
+  a   {{Make that file writable, then press Re-run Point on the row again}
+       {Delete the run directory and start over}
+       {Nothing: the table was written all the same}
+       {Set another run directory and press Re-run Point}}
+  ok  0
+  why {The point ran, but its end could not be filed: the table still reads - for it. The
+       sentence names the file and the cure. Before, the press ended with the system's own
+       words (couldn't open ...: permission denied). A campaign whose table turns read-only
+       under it says the same sentence.}
+  proof {[P_proc ::ase::campaign_index_write_why]
+         && [P_body ::ase::campaign_index_write {ase::campaign_index_write_why $p $err}]
+         && [P_body ::ase::campaign_index_write_why {so how its points ended is not filed in it}]}
 }
 
 # Issue 1966: the Campaign form's buttons, a box above the form, the close button.

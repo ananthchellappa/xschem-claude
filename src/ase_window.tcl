@@ -18143,6 +18143,11 @@ proc ase::ui::measurements_dialog {key {sel {}}} {
                        -anchor $_an -stretch [expr {$_c eq {value}}]
   }
   bind $w.rows <<TreeviewSelect>> [list ase::ui::meas_pick $key]
+  bind $w.rows <ButtonRelease-1> [list ase::ui::meas_row_clicked $key]   ;# issue 2180
+  ## issue 2179: the cause a row's Value cell holds in place of a figure is longer
+  ## than the column: the pointer rested on a cell that is cut shows its whole text,
+  ## as in the Measures tab (ase::ui::cell_tip_text)
+  ase::ui::tip_attach $w.rows
   grid $w.rows -row 1 -column 0 -columnspan 2 -sticky nsew -padx 8 -pady {8 2}
   frame $w.bar
   button $w.bar.add -text Add -command [list ase::ui::meas_add $key]
@@ -18260,6 +18265,29 @@ proc ase::ui::meas_pick {key} {
   ase::ui::meas_harvest $key
   set dlg($key,msel) $sel
   ase::ui::meas_show $key
+}
+# ISSUE 2180: A CLICK ON THE ROW ALREADY SHOWN WRITES THE FORM'S NOTE ANEW. The
+# note is written when a row is shown, and a click on the row that is shown
+# already selects nothing new (no `<<TreeviewSelect>>`, and ase::ui::meas_pick
+# does nothing for the row it shows): the note kept what it said when the row
+# was shown. Before the bench's first netlist the sentence of issue 2136 hangs on
+# the sheet the editor is on at that moment (ase::ui::meas_sheet_nets), so the
+# note stayed empty after the pointer had been over the schematic window, until
+# ANOTHER row was clicked and this one again. What is in the form is read into
+# the working copy as at every rebuild, the note is written, and the dialog is
+# given the height it asks for, as when a row is shown (ase::ui::meas_show).
+# A click that selects another row is the pick's.
+proc ase::ui::meas_row_clicked {key} {
+  variable wins; variable dlg
+  if {![dict exists $wins $key] || ![info exists dlg($key,msel)]} { return }
+  set w [dict get $wins $key].meas
+  if {![winfo exists $w.rows] || ![winfo exists $w.note]} { return }
+  set sel [lindex [$w.rows selection] 0]
+  if {![string is integer -strict $sel] || $sel != $dlg($key,msel)} { return }
+  set _fit [ase::ui::fit_mark $w]
+  catch {ase::ui::meas_harvest $key}
+  catch {ase::ui::meas_note $key}
+  catch {ase::ui::fit_height $w {*}$_fit}
 }
 
 # ── THE FORM ────────────────────────────────────────────────────────────────
@@ -18492,6 +18520,9 @@ proc ase::ui::meas_show_rows {key} {
       $w.form.f$fn insert 0 [ase::meas_field_value $sim $kind $row $fn]
       bind $w.form.f$fn <Return> [list ase::ui::meas_ok $key]
     }
+    ## issue 2180: the note follows a field of the kind that is left, as it
+    ## follows the Name field (ase::ui::meas_name_left)
+    bind $w.form.f$fn <FocusOut> [list ase::ui::meas_name_left $key %W]
     if {$inline} {
       grid $w.form.lf$fn -row [expr {$r - 1}] -column 2 -sticky w -padx {12 6} -pady 2
       grid $w.form.f$fn  -row [expr {$r - 1}] -column 3 -sticky we -padx {0 8} -pady 2
@@ -18686,7 +18717,8 @@ proc ase::ui::meas_note {key} {
       ## 2026). Only where the row has no refusal of its own, which stays alone;
       ## the name is not refused. Said where the row's verdict is said: when
       ## the row is shown, and when the Name field is left (ase::ui::meas_name_left),
-      ## never at a key.
+      ## never at a key. Issue 2180: also at a click on the row that is shown
+      ## (ase::ui::meas_row_clicked) and when a field of the row's kind is left.
       if {$txt eq {}} {
         set later [ase::ui::meas_shadows $key [ase::ui::meas_sim $key] [ase::ui::meas_state $key] $sel]
         if {[llength $later]} {
@@ -18737,7 +18769,10 @@ proc ase::ui::meas_sheet_nets {key} {
   return $out
 }
 # ISSUE 2136: the Name field of the form was left for another field of the
-# form: what is in the form is read into the working copy, as at every rebuild
+# form (ISSUE 2180: or a field of the row's kind was: after `Signal` was emptied
+# the sentence about the name still stood where the row's own refusal belongs,
+# and after it was typed the refusal still stood, until the row was shown
+# again): what is in the form is read into the working copy, as at every rebuild
 # (ase::ui::meas_harvest), and the row's note is written anew, so the sentence
 # about a name read as a net stands once the name is typed, and goes once it is
 # changed. Nothing is rebuilt and nothing is selected, AND THE FORM KEEPS ITS

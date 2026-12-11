@@ -479,7 +479,7 @@ set N1 [list \
   "23 one of another analysis" [list [t_A a] [dict merge [t_P c 2*a] {analysis ac}]] [list [t_X a] [dict merge [t_P c 2*a] {analysis ac}]] {a - c -} \
   "24 a measurement called max beside a row of Kind Maximum" [list [t_A max] [t_X p v(y)]] [list [t_M max min target v(x)] [t_X p v(y)]] {max - p 5} \
   "25 with the plot's name: c=2*tran1.a" [list [t_A a] [t_P c 2*tran1.a]] [list [t_X a] [t_P c 2*tran1.a]] {a - c -} \
-  "26 c listed before a" [list [t_P c 2*a] [t_A a]] [list [t_P c 2*a] [t_X a]] {c - a -} \
+  "26 c listed before a (issue 2181: a measurement behind the row is not what it read; the row keeps its figure)" [list [t_P c 2*a] [t_A a]] [list [t_P c 2*a] [t_X a]] {c 5 a -} \
   "27 the middle of a chain changed" [list [t_A a] [t_P c 2*a] [t_P d c+1]] [list [t_A a] [t_P c 3*a] [t_P d c+1]] {a 5 c - d -} \
   "28 braces in the expression" [list [t_A a] [t_P c "{2*a}"]] [list [t_X a] [t_P c "{2*a}"]] {a - c -} \
   "29 a newline in the expression" [list [t_A a] [t_P c "2*\na"]] [list [t_X a] [t_P c "2*\na"]] {a - c -} \
@@ -501,24 +501,30 @@ check "N1 the follower of names, 35 cases, each asked of the proc that judges: a
 
 ## N2: WHERE A NAME CAN STAND, AND WHERE IT CANNOT. One called tran1 beside a row of the
 ## analysis tran1 costs it nothing. A measurement called like the net the others
-## measure is followed by them (the first part TURNED with the exclusion of v( ): a
-## dash more is right there, a figure of the old meaning never is). And the cases that
-## must follow.
+## measure is followed by the rows BEHIND it (a dash more is right there, a figure of
+## the old meaning never is), and NOT by the rows in front of it (the first part
+## TURNED with issue 2181: the measurement vbg stands last, so a and b in front of it
+## read the net, and their figures and those of c and d made of them stand when its
+## meaning changes; test_ase_rerun_front_row_keeps_2181 has the rows). And the cases
+## that must follow.
 set fa [t_M a avg analysis tran id tran1 target v(vbg)] ; set fb [t_M b max analysis tran id tran1 target v(vbg)]
 set fc [t_M c param analysis tran id tran1 expr 2*a] ; set fd [t_M d param analysis tran id tran1 expr c+1]
-check "N2 a = average, b = maximum of v(vbg), c = 2*a, d = c+1 and one called vbg (a minimum of v(vbg));\
- vbg made a maximum: a and b read v(vbg) and follow the measurement vbg, c and d follow a. A measurement\
+check "N2 a = average, b = maximum of v(vbg), c = 2*a, d = c+1 and BEHIND them one called vbg (a minimum of\
+ v(vbg)); vbg made a maximum: a and b stand in front of it and read the net, so they keep their figures,\
+ and so do c and d, which follow a; put in FRONT of them, vbg is followed by a and b. A measurement\
  called tran1, changed, beside a row of the analysis tran1: that row keeps its figure. Followed: c = a +\
  v(a) when the measurement a changes; c = 2*a; a find over a measurement's vector" \
   [list [t_judge [list $fa $fb $fc $fd [t_M vbg min analysis tran id tran1 target v(vbg)]] \
-                 [list $fa $fb $fc $fd [t_M vbg max analysis tran id tran1 target v(vbg)]] {a - b - c - d - vbg -}] \
+                 [list $fa $fb $fc $fd [t_M vbg max analysis tran id tran1 target v(vbg)]] {a 5 b 5 c 5 d 5 vbg -}] \
+        [t_judge [list [t_M vbg min analysis tran id tran1 target v(vbg)] $fa $fb $fc $fd] \
+                 [list [t_M vbg max analysis tran id tran1 target v(vbg)] $fa $fb $fc $fd] {a - b - c - d - vbg -}] \
         [t_judge [list [t_M tran1 avg analysis tran id tran1 target v(x)] [t_M p max analysis tran id tran1 target v(y)]] \
                  [list [t_M tran1 min analysis tran id tran1 target v(x)] [t_M p max analysis tran id tran1 target v(y)]] {tran1 - p 5}] \
         [t_judge [list [t_A a] [t_P c a+v(a)]] [list [t_X a] [t_P c a+v(a)]] {a - c -}] \
         [t_judge [list [t_A a] [t_P c 2*a]] [list [t_X a] [t_P c 2*a]] {c -}] \
         [t_judge [list [t_M ph cphase target v(out)] [t_M g find target vdb(out) when ph value -180]] \
                  [list [t_M ph cphase target v(o2)] [t_M g find target vdb(out) when ph value -180]] {g -}]] \
-  {{a - b - c - d - vbg -} {tran1 - p 5} {a - c -} {c -} {g -}}
+  {{a 5 b 5 c 5 d 5 vbg -} {a - b - c - d - vbg -} {tran1 - p 5} {a - c -} {c -} {g -}}
 
 ## N4: AN EXPRESSION THAT READS A MEASUREMENT THROUGH v( ). The simulator reads `v(a)` as
 ## the vector called `a`, and the measurement `a` in front of the row is one: d =

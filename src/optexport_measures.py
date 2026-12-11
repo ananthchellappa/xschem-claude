@@ -438,6 +438,11 @@ def measures_detail(rundir=".", *, log=None, timeout=120.0, check_fresh=True,
             if v in ("refuse", "fatal"):
                 rec.update(verdict="refused" if v == "refuse" else "fatal",
                            value="", why=x.get("why", ""))
+            elif x.get("behind"):
+                # a row behind a measurement called like a net of the bench:
+                # no figure on any simulator, by ase::meas_results' rule; the
+                # manifest holds the cause (issue 2179)
+                rec.update(verdict="failed", value="", why=x["behind"])
             elif k not in parsed and x.get("yields") != "number":
                 rec.update(verdict="produced", value="", why="")
             elif k not in parsed:

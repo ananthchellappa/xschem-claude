@@ -9949,6 +9949,23 @@ proc ase::meas_binding {sim state row} {
 # what makes the crash rule below precise instead of blanket.
 proc ase::meas_on {row} { return [string trim [ase::state_get $row on]] }
 
+# THE GROUP OF THE DECK'S MEASUREMENT BLOCK A ROW IS WRITTEN IN. The block of an
+# analysis is written in this order (the simulator's `meas_block`): first every
+# row that reads the analysis's own plot, in stored order; then every row that
+# MAKES a plot (FFT, Resample, PSD, Fourier), in stored order, each followed by
+# the rows measured ON it, in stored order.
+#   producer     the row makes a plot
+#   own          it reads the analysis's own plot
+#   {on <name>}  it is measured on the plot-making row <name>
+# The block sorts its rows by this answer, and the rule of issue 2179 asks it
+# (ase::meas_shadow_pair): a row stands behind a measurement FOR THE SIMULATOR
+# only inside one group, so the two cannot come apart.
+proc ase::meas_deck_group {sim row} {
+  if {[ase::meas_kind_form $sim [string trim [ase::state_get $row kind]]] eq {producer}} { return producer }
+  set on [ase::meas_on $row]
+  return [expr {$on eq {} ? {own} : [list on $on]}]
+}
+
 # THE PRODUCER ROW a `on` names, or `{}`.
 proc ase::meas_producer_of {sim state row} {
   set on [ase::meas_on $row]
@@ -10236,7 +10253,9 @@ proc ase::meas_result {sim state name {parsed _unset_}} {
 proc ase::meas_results {sim state {text {}}} {
   set parsed [ase::meas_read $sim $state $text]
   set out {}
+  set mi -1
   foreach r [ase::meas_rows $state] {
+    incr mi
     set nm [ase::meas_name $r]
     if {![ase::meas_enabled $r]} {
       lappend out [list $nm off {} {}] ; continue
@@ -10247,6 +10266,19 @@ proc ase::meas_results {sim state {text {}}} {
       fatal   { lappend out [list $nm fatal   {} [lindex $v 1]] ; continue }
     }
     set val [ase::meas_result $sim $state $nm $parsed]
+    ## ISSUE 2179: A ROW THAT READS A NET BEHIND A MEASUREMENT CALLED LIKE THAT
+    ## NET HAS NO FIGURE, ON ANY SIMULATOR (ase::meas_name_shadowed; the user's
+    ## choice of 10 December 2026). What the simulator printed for it is a figure
+    ## of the measurement in front (a stock ngspice) or nothing (the user's
+    ## build): the row reads `failed` with the cause, which names what the row
+    ## reads as it is typed there, and the cure; the Measures tab and the
+    ## Measurements form show it in its cell.
+    set front {}
+    set sspell {}
+    catch {set front [ase::meas_name_shadowed $sim $state $mi snets sspell]}
+    if {$front ne {}} {
+      lappend out [list $nm failed {} [ase::meas_name_shadowed_line $front $sspell]] ; continue
+    }
     if {$val eq {} &&
         [ase::meas_kind_yields $sim [string trim [ase::state_get $r kind]]] ne {number}} {
       ## A row that was never going to report a number. It did its job; there is
@@ -10409,8 +10441,10 @@ proc ase::meas_emits {sim state row} {
 # net). Naming a measurement like its net is the commonest naming, so nothing
 # is refused: the Measurements form says one sentence (ase::ui::meas_note).
 # For row `i` of the measurements of `state`: the names of the rows behind it
-# that reach the deck, read the same analysis and hold `v(<its name>)` in a
-# field, case and blanks aside; {} when the row does not reach the deck, has no
+# that reach the deck in the same group of it (ase::meas_deck_group: a
+# measurement measured ON a spectrum is written behind the plain rows stored
+# after it), read the same analysis and hold `v(<its name>)` in a field of
+# their Kind, case and blanks aside; {} when the row does not reach the deck, has no
 # name, or no such row stands behind it (a row that reaches the deck has a name).
 #   * ONLY WHERE THE BENCH HAS A NET OF THAT NAME, as far as ASE-L knows the
 #     bench's nets without a netlist run (ase::output_known_nodes: the top-level
@@ -10428,37 +10462,98 @@ proc ase::meas_name_shadows {sim state i {sheetnets {}}} {
   set rows [ase::meas_rows $state]
   if {![string is integer -strict $i] || $i < 0 || $i >= [llength $rows]} { return {} }
   set row [lindex $rows $i]
-  set n [string tolower [ase::meas_name $row]]
-  if {$n eq {} || ![ase::meas_emits $sim $state $row]} { return {} }
+  set nets $sheetnets
   if {$sheetnets ne {*}} {
     set nets {}
     catch {set nets [ase::output_known_nodes $state]}
     if {![llength $nets]} { set nets $sheetnets }
-    if {[lsearch -exact -nocase $nets $n] < 0} { return {} }
   }
-  set b [ase::meas_binding $sim $state $row]
-  if {$b eq {}} { return {} }
   set out {}
   set j -1
   foreach r $rows {
     incr j
-    if {$j <= $i || [catch {dict size $r}] || ![ase::meas_emits $sim $state $r]} { continue }
-    if {[ase::state_get $r kind] eq {param}} { continue }
-    if {[ase::meas_binding $sim $state $r] ne $b} { continue }
-    set hit 0
-    dict for {k v} $r {
-      if {$k in {name kind analysis id row enabled}} { continue }
-      set t [string tolower [regsub -all {\s+} $v {}]]
-      set at 0
-      while {!$hit && [set p [string first "v($n)" $t $at]] >= 0} {
-        if {$p == 0 || ![string match {[a-z0-9_]} [string index $t [expr {$p - 1}]]]} { set hit 1 }
-        set at [expr {$p + 1}]
-      }
-      if {$hit} { break }
-    }
-    if {$hit} { lappend out [ase::meas_name $r] }
+    if {$j > $i && [ase::meas_shadow_pair $sim $state $row $r $nets v]} { lappend out [ase::meas_name $r] }
   }
   return $out
+}
+# THE RULE OF ISSUES 2136 AND 2179 FOR TWO ROWS OF ONE LIST, asked by both finders
+# (ase::meas_name_shadows from the measurement's side, ase::meas_name_shadowed
+# from the reading row's): does the simulator read the measurement `front`
+# where the row `behind` names a net? 1 when
+#   * `front` has a name that is among `nets` (`*`: whatever the nets);
+#   * `behind` is no `Expression over other measurements` and reads that name in
+#     a field of its Kind (ase::meas_row_reads_v; `how` picks the spellings);
+#   * both reach the deck and read the same analysis;
+#   * BOTH ARE WRITTEN IN ONE GROUP OF THE DECK (ase::meas_deck_group: both read
+#     the analysis's own plot, or both are measured on the same plot-making
+#     row). The deck writes the rows of the analysis's own plot first and the
+#     rows measured on a spectrum or a resampled plot behind them, in that
+#     plot: a measurement measured ON a spectrum is made after the plain rows
+#     stored behind it, and those read the net. A row that makes a plot is in
+#     no group.
+# The caller sees to it that `behind` stands behind `front` in the list; inside
+# one group that is the order of the deck. `spellvar` names a variable of the
+# caller that receives what `behind` reads, as it is typed there.
+proc ase::meas_shadow_pair {sim state front behind nets {how all} {spellvar {}}} {
+  if {$spellvar ne {}} { upvar 1 $spellvar spell }
+  set spell {}
+  if {[catch {dict size $front}] || [catch {dict size $behind}]} { return 0 }
+  set n [string tolower [ase::meas_name $front]]
+  if {$n eq {} || [ase::state_get $behind kind] eq {param}} { return 0 }
+  set sp [ase::meas_row_reads_v $sim $behind $n $how]
+  if {$sp eq {}} { return 0 }
+  if {$nets ne {*} && [lsearch -exact -nocase $nets $n] < 0} { return 0 }
+  set g [ase::meas_deck_group $sim $front]
+  if {$g eq {producer} || [ase::meas_deck_group $sim $behind] ne $g} { return 0 }
+  if {![ase::meas_emits $sim $state $front] || ![ase::meas_emits $sim $state $behind]} { return 0 }
+  set b [ase::meas_binding $sim $state $front]
+  if {$b eq {} || [ase::meas_binding $sim $state $behind] ne $b} { return 0 }
+  ## the `vdb( )` family is the measurement's result only on an AC analysis: the
+  ## analysis the row is BOUND to decides (a row may name it by a handle alone)
+  if {[lindex $b 0] ne {ac} && [regexp -nocase {^v[a-z]+\(} $sp]} { return 0 }
+  set spell $sp
+  return 1
+}
+# WHAT THE MEASUREMENT ROW `row` READS THE NAME `n` WITH (`n` in lower case), as
+# it is typed in the row, or {}. Only the fields of the row's Kind are read (a
+# key left in the row by another Kind is no field), capitals aside.
+#   how `v`    `v(<n>)` anywhere in a field, blanks aside, where no letter,
+#              digit or underscore stands in front of the `v` (`xv(n)` is
+#              another function): what the form's note of issue 2136 speaks of.
+#   how `all`  THE CELL'S RULE (issue 2179): a spelling a stock ngspice reads
+#              the measurement's result with behind a measurement called <n>,
+#              MEASURED on ngspice 45.2 with ASE-L's own deck lines. It is
+#              judged only where it is THE WHOLE OF A SIGNAL FIELD, with no
+#              blank inside: `v(<n>)` and the bare name on any analysis, and
+#              `vdb( )`, `vm( )`, `vp( )`, `vr( )`, `vi( )` on a row of an AC
+#              analysis. Everything else gave no figure on either simulator IN
+#              FRONT of the measurement either (the family in a transient, a
+#              blank inside, a function or a difference around it, `par('...')`,
+#              `v(n,a)`): the measurement is not why such a row reads nothing,
+#              so its cell keeps the simulator's general words. `i(<n>)` is
+#              the current of a source.
+proc ase::meas_row_reads_v {sim row n {how all}} {
+  if {![regexp {^[a-z][a-z0-9_]*$} $n]} { return {} }
+  if {$how eq {v}} {
+    set re [format {(?i)(?:^|[^a-z0-9_])(v\s*\(\s*%s\s*\))} $n]
+  } else {
+    ## a row that names no type (its analysis is named by a handle alone) is
+    ## answered for the family too: ase::meas_shadow_pair judges it by the
+    ## analysis the row is bound to
+    set an [string tolower [string trim [ase::state_get $row analysis]]]
+    set fam [expr {$an eq {ac} || $an eq {} ? {v(?:db|m|p|r|i)?} : {v}}]
+    set re [format {(?i)^(%s\(%s\)|%s)$} $fam $n $n]
+  }
+  foreach f [ase::meas_kind_fields $sim [string trim [ase::state_get $row kind]]] {
+    if {[catch {dict get $f name} k] || ![dict exists $row $k]} { continue }
+    set v [dict get $row $k]
+    if {$how eq {v}} {
+      if {[regexp $re $v -> sp]} { return $sp }
+    } elseif {[dict exists $f kind] && [dict get $f kind] eq {vecexpr} && [regexp $re [string trim $v] -> sp]} {
+      return $sp
+    }
+  }
+  return {}
 }
 # The sentence of ase::meas_name_shadows for the measurement `name`: `later` is
 # what that proc answered (not empty).
@@ -10468,6 +10563,235 @@ proc ase::meas_name_shadow_line {name later} {
   return "ase: $who reads v($name), and behind a measurement called $name the simulator\
  takes that for this measurement's result, not for the net $name (it then reads - or a figure of this\
  measurement): to read the net there, give this measurement another name"
+}
+# ISSUE 2179: THE MEASUREMENT IN FRONT OF ROW `i` WHOSE NAME THE ROW READS AS A
+# NET, OR {}: ase::meas_name_shadows asked from the reading row's side, by the
+# one rule both ask (ase::meas_shadow_pair: the measurement reaches the deck
+# and is called like a net of the bench, the row reaches the deck in the same
+# group of it, reads the same analysis, is no `Expression over other
+# measurements` and reads that name with a spelling the simulator takes for
+# the measurement: ase::meas_row_reads_v); the first such measurement in the
+# list is named, and `spellvar` names a variable of the caller that receives
+# what the row reads it with, as typed.
+# On a stock ngspice such a row was given a FIGURE OF THE MEASUREMENT IN FRONT
+# (the average, where the net's maximum was meant) under a green `Ready`; the
+# user's build gives it no value. The readers of what a run measured show no
+# figure for it on any simulator (ase::meas_results, ase::campaign_index_row).
+# WHICH ROWS IN FRONT A ROW COULD READ SO is found once for a list of rows and
+# remembered by the list's text (ase::meas_shadow_candidates): a campaign's
+# table asks for every row of every point, and the rows in front are not
+# looked through again for each. The bench's nets are those of
+# ase::meas_result_nets, asked only for a row that has such a row in front;
+# `netsvar` names a variable of the caller that keeps them for its next rows
+# (a reader that asks for every row of one list).
+proc ase::meas_name_shadowed {sim state i {netsvar {}} {spellvar {}}} {
+  if {$netsvar ne {}} { upvar 1 $netsvar nets }
+  if {$spellvar ne {}} { upvar 1 $spellvar spell }
+  set spell {}
+  set rows [ase::meas_rows $state]
+  if {![string is integer -strict $i]} { return {} }
+  set cand [ase::meas_shadow_candidates $rows]
+  if {![dict exists $cand $i]} { return {} }
+  if {![info exists nets]} { set nets [ase::meas_result_nets $state] }
+  set row [lindex $rows $i]
+  foreach j [dict get $cand $i] {
+    if {[ase::meas_shadow_pair $sim $state [lindex $rows $j] $row $nets all spell]} {
+      return [ase::meas_name [lindex $rows $j]]
+    }
+  }
+  return {}
+}
+# For the measurement rows `rows`: a dict from the place of a row to the places
+# of the rows IN FRONT of it whose name is a word of its text, capitals aside
+# (the first of them first); a row with none has no entry.
+# Text alone, with no judgement: ase::meas_name_shadows judges each. The last
+# list asked about is remembered.
+namespace eval ase { variable meas_cand_memo [dict create] }
+proc ase::meas_shadow_candidates {rows} {
+  variable meas_cand_memo
+  if {[dict exists $meas_cand_memo $rows]} { return [dict get $meas_cand_memo $rows] }
+  set byname [dict create]
+  set out [dict create]
+  set i -1
+  foreach r $rows {
+    incr i
+    if {[catch {dict size $r}]} { continue }
+    set t [string tolower [join [dict values $r] { }]]
+    set c {}
+    foreach n [regexp -all -inline {[a-z][a-z0-9_]*} $t] {
+      if {![dict exists $byname $n]} { continue }
+      foreach j [dict get $byname $n] { if {$j ni $c} { lappend c $j } }
+    }
+    if {[llength $c]} { dict set out $i [lsort -integer $c] }
+    set n [string tolower [ase::meas_name $r]]
+    if {$n ne {}} { dict lappend byname $n $i }
+  }
+  set meas_cand_memo [dict create $rows $out]
+  return $out
+}
+# What the cell of such a row says in place of a figure: `front` is the
+# measurement in front that ase::meas_name_shadowed named, `spell` what the row
+# reads it with, as typed there (`v(<front>)` when not given).
+proc ase::meas_name_shadowed_line {front {spell {}}} {
+  if {$spell eq {}} { set spell "v($front)" }
+  return "- (behind the measurement '$front', $spell is that measurement's result, not the net\
+ $front: to read the net here, give '$front' another name)"
+}
+# THE BENCH'S NETS FOR A RESULT (issue 2179): the names in the node positions of
+# the bench's netlist (ase::netlist_node_names), read
+#   * from the netlist ASE-L has in hand, where one is;
+#   * else (a session that has not netlisted the bench yet, a sheet edited
+#     since the run) from the netlist file `<cell>.spice` that lies BESIDE THE
+#     MEASUREMENT FILE (ase::meas_result_dir), whether the state names a run
+#     directory or runs in the netlist directory, as every state does until
+#     Setup > Run Directory is used;
+#   * and a pack of Export for Optimizer carries them in its frozen bench (the
+#     key `meas_nets`, put there by ase::optexport): the pack's script reads a
+#     run in a folder that holds no netlist of the bench.
+# Nothing is netlisted and no folder is made. Where no such file is, the answer
+# is {} (no nets known: the reader then shows what the simulator gave).
+# THE FILE IS READ ONCE FOR ONE ASKING: it is remembered by its path, time and
+# size (a few files: the run's state and today's may lie in two directories). A file written in this very second can be written once more with the
+# same time and size, so between two askings it is trusted only once it is
+# older than that; inside one asking of what a run measured (ase::meas_shown
+# opens it with ase::meas_nets_asking) it is read once whatever its age.
+namespace eval ase {
+  variable meas_nets_memo [dict create]
+  variable meas_nets_hold 0
+}
+proc ase::meas_nets_asking {on} {
+  variable meas_nets_hold
+  variable meas_nets_memo
+  if {$on} {
+    if {$meas_nets_hold == 0} {
+      ## what was remembered of a file still young is not carried into the asking
+      foreach k [dict keys $meas_nets_memo] {
+        if {[clock seconds] - [lindex $k 1] < 2} { dict unset meas_nets_memo $k }
+      }
+    }
+    incr meas_nets_hold
+  } elseif {$meas_nets_hold > 0} {
+    incr meas_nets_hold -1
+  }
+  return $meas_nets_hold
+}
+proc ase::meas_result_nets {state} {
+  variable meas_nets_memo
+  variable meas_nets_hold
+  variable netlist_facts_slot
+  if {[dict exists $state meas_nets]} { return [dict get $state meas_nets] }
+  set out {}
+  catch {
+    set p {}
+    catch {
+      if {[dict get [ase::facts_status $state] state] eq {warm}} { set p [dict get $netlist_facts_slot path] }
+    }
+    if {$p eq {} || ![file isfile $p]} {
+      set p {}
+      if {[dict exists $state design cell]} {
+        set p [file join [ase::meas_result_dir $state] [dict get $state design cell].spice]
+      }
+    }
+    if {$p ne {} && [file isfile $p]} {
+      set m [file mtime $p]
+      set k [list $p $m [file size $p]]
+      if {[dict exists $meas_nets_memo $k] && ($meas_nets_hold > 0 || [clock seconds] - $m >= 2)} {
+        set out [dict get $meas_nets_memo $k]
+      } else {
+        set f [open $p r]
+        set txt [read $f]
+        close $f
+        set out [ase::netlist_node_names $txt]
+        if {[dict size $meas_nets_memo] >= 4} { set meas_nets_memo [dict create] }
+        dict set meas_nets_memo $k $out
+      }
+    }
+  }
+  return $out
+}
+# The directory the measurement file of `state` is read from (ase::meas_path
+# goes through ase::rundir), ASKED WITHOUT MAKING IT: the state's run directory,
+# else the netlist directory.
+proc ase::meas_result_dir {state} {
+  set rd [ase::state_get $state rundir]
+  if {$rd ne {}} { return [file normalize $rd] }
+  set d {}
+  catch {set d [set_netlist_dir 2]}
+  if {$d eq {}} { catch {set d [file join $::USER_CONF_DIR simulations]} }
+  return $d
+}
+# THE NAMES IN THE NODE POSITIONS of the top-level cards of a SPICE netlist as
+# xschem writes it, and its globals; ground (`0`) is left out. A word of a
+# source's value (`dc`, `pulse`, `1u`), a model's or a cell's name and a
+# parameter are no nets, and neither is a word of a `.control` block or a node
+# inside a subcircuit. How many words of a card are nodes is told by the
+# card's letter: two (R C L D V I B F H W), three (Q J Z U), four (M S T O; E
+# and G up to the first word that is no plain name), all but the last (X and N:
+# the last is the cell or the model). What is left out so: the substrate of a
+# four-node bipolar, the nodes of an `A` (code model) card, and every net of a
+# netlist whose top level is itself a `.subckt`.
+proc ase::netlist_node_names {netlist_text} {
+  set seen [dict create]
+  set depth 0
+  set ctl 0
+  set logical {}
+  foreach raw [split $netlist_text "\n"] {
+    set t [string trimleft $raw]
+    if {[string index $t 0] eq {+}} {
+      if {[llength $logical]} { lset logical end "[lindex $logical end] [string range $t 1 end]" }
+      continue
+    }
+    lappend logical $raw
+  }
+  foreach line $logical {
+    set toks [regexp -all -inline {\S+} $line]
+    if {![llength $toks]} { continue }
+    set first [string tolower [lindex $toks 0]]
+    set c [string index $first 0]
+    if {$c eq {*} || $c eq {;}} { continue }
+    if {$c eq {.}} {
+      if {$first eq {.subckt}} {
+        incr depth
+      } elseif {$first eq {.ends} || $first eq {.eom}} {
+        if {$depth > 0} { incr depth -1 }
+      } elseif {$first eq {.control}} {
+        set ctl 1
+      } elseif {$first eq {.endc}} {
+        set ctl 0
+      } elseif {$first eq {.global} && !$ctl} {
+        foreach g [lrange $toks 1 end] { dict set seen $g 1 }
+      }
+      continue
+    }
+    if {$depth > 0 || $ctl} { continue }
+    ## the words in front of the card's first parameter
+    set w {}
+    set nt [llength $toks]
+    for {set i 1} {$i < $nt} {incr i} {
+      set t [lindex $toks $i]
+      if {[string first = $t] >= 0 || [string index [lindex $toks [expr {$i + 1}]] 0] eq {=}} { break }
+      lappend w $t
+    }
+    switch -- $c {
+      r - c - l - d - v - i - b - f - h - w { set k 2 }
+      q - j - z - u { set k 3 }
+      m - s - t - o { set k 4 }
+      e - g {
+        set k 2
+        foreach t [lrange $w 2 3] {
+          if {![regexp {^[A-Za-z0-9_.#<>:/\[\]+-]+$} $t]
+              || [string tolower $t] in {value vol cur table laplace pwl poly and or nand nor}} { break }
+          incr k
+        }
+        if {$k == 3} { set k 2 }
+      }
+      x - n { set k [expr {[llength $w] - 1}] }
+      default { set k 0 }
+    }
+    foreach t [lrange $w 0 [expr {$k - 1}]] { dict set seen $t 1 }
+  }
+  dict unset seen 0
+  return [dict keys $seen]
 }
 
 # Did the run `runstate` describes measure `row` of `state` as it stands now?
@@ -10486,7 +10810,8 @@ proc ase::meas_was_run {sim state runstate row {memovar {}}} {
 #   2. where either state holds two analyses of the row's type, the analysis
 #      the row reads is the same one in both (ase::meas_reads_analysis);
 #   3. a row that makes a plot stands behind the same plot-making rows in both
-#      (ase::meas_feed);
+#      (ase::meas_feed), and a row reads a measurement in front of it as its
+#      net through `v( )` in both or in neither (issue 2179);
 #   4. every measurement the row is computed from (ase::meas_ref_words) stands
 #      as it stood, in turn. A measure over an edited measure is edited too;
 #      one over a measure that is gone, renamed or new has other inputs than it
@@ -10546,6 +10871,16 @@ proc ase::meas_standing_own {sim state runstate row} {
       && [ase::meas_feed $sim $runstate $rr] ne [ase::meas_feed $sim $state $row]} {
     return 0
   }
+  ## ISSUE 2179: ...AND IT READS A MEASUREMENT IN FRONT OF IT AS ITS NET EXACTLY WHEN
+  ## IT DID IN THAT RUN (ase::meas_name_shadowed, for the run's list and for
+  ## today's). The cure followed (the measurement in front renamed, or this row
+  ## moved in front of it) leaves this row's own text as it was, and the
+  ## figure the run filed under its name is the one of the measurement that
+  ## stood in front of it then: not this row's as it stands now.
+  set was {} ; set is {}
+  catch {set was [ase::meas_name_shadowed $sim $runstate [lsearch -exact [ase::meas_rows $runstate] $rr]]}
+  catch {set is [ase::meas_name_shadowed $sim $state [lsearch -exact [ase::meas_rows $state] $row]]}
+  if {$was ne $is} { return 0 }
   return 1
 }
 
@@ -10556,6 +10891,13 @@ proc ase::meas_standing_own {sim state runstate row} {
 # (`runstate` {}) nothing says what the run measured, and the answer is
 # ase::meas_results' own.
 proc ase::meas_shown {sim state {runstate {}} {text {}}} {
+  ## the bench's netlist file is read once for this asking (ase::meas_result_nets)
+  ase::meas_nets_asking 1
+  set rc [catch {ase::meas_shown_rows $sim $state $runstate $text} r o]
+  ase::meas_nets_asking 0
+  return -options $o $r
+}
+proc ase::meas_shown_rows {sim state runstate text} {
   set res [ase::meas_results $sim $state $text]
   if {$runstate eq {}} { return $res }
   set out {}
@@ -12945,6 +13287,14 @@ proc ase::output_known_nodes {state} {
   set fx {}
   catch {set fx [ase::netlist_facts_cached $state]}
   if {$fx eq {}} { return {} }
+  return [ase::facts_net_names $fx]
+}
+# The top-level node names and the globals (ground excluded) of the netlist
+# facts `fx` (ase::netlist_facts): what ase::output_known_nodes answers for the
+# netlist in hand. Every word of a card that holds no `=` counts here, a word
+# of a source's value too; the rule of issue 2179 asks the node positions
+# instead (ase::netlist_node_names).
+proc ase::facts_net_names {fx} {
   set out {}
   catch {
     if {[dict exists $fx nodes {} nodes]} {
@@ -33414,7 +33764,11 @@ proc ase::campaign_point_defs {state idx} {
 #            the Resample rows in front of it are those of the record
 #   changed  the record holds the name with another definition, or the row
 #            names a measurement that is not `same` (or is no longer there),
-#            or the Resample rows in front of a producer row are others
+#            or the Resample rows in front of a producer row are others, or
+#            a measurement the row names stood in front of it when the point
+#            ran and does not now, or the other way round (issue 2181; a
+#            measurement that stands in front of the row neither then nor
+#            now, on its analysis, is not one the row reads)
 #   absent   the record does not hold the name: the point's run never took it
 #   none     the folder holds no record: nobody knows what its values meant,
 #            and the cell is read as it was before the record was kept
@@ -33499,6 +33853,17 @@ proc ase::campaign_def_kind_is {sim def what} {
   }
   return [expr {$r ? 1 : 0}]
 }
+# The analysis a definition reads, as two definitions can be compared by: its
+# `analysis`, `id` and `row` keys (a key that is not there reads as empty).
+proc ase::campaign_def_reads {def} {
+  set out {}
+  foreach k {analysis id row} {
+    set v {}
+    catch {set v [string trim [dict get $def $k]]}
+    lappend out $v
+  }
+  return $out
+}
 # Today's measurements against one record, each judged once: `today` (a name to
 # the definition of its first enabled row) and `bad` (the names that are not
 # `same`: by their own text, by the Resample rows in front of a producer, gone
@@ -33525,6 +33890,9 @@ proc ase::campaign_point_def_table {defs rows sim} {
   }
   set all [lsort -unique [concat [dict keys $defs] [dict keys $today]]]
   set bad [dict create] ; set names [dict create]
+  set tpos [dict create] ; set rpos [dict create]
+  foreach x [dict keys $today] { dict set tpos $x [dict size $tpos] }
+  foreach x [dict keys $defs] { dict set rpos $x [dict size $rpos] }
   foreach x $all { if {![dict exists $today $x]} { dict set bad $x 1 } }
   dict for {n d} $today {
     incr campaign_def_judged
@@ -33535,8 +33903,30 @@ proc ase::campaign_point_def_table {defs rows sim} {
     }
     set w [ase::campaign_meas_def_words $d]
     set nm {}
-    foreach x $all { if {$x ne $n && [lsearch -exact -sorted $w $x] >= 0} { lappend nm $x } }
-    if {[llength $nm]} { dict set names $n $nm }
+    ## ISSUE 2181: A ROW READS A MEASUREMENT ONLY WHERE THAT MEASUREMENT STANDS IN
+    ## FRONT OF IT. The block gives the rows of one analysis to the simulator in
+    ## stored order, so a word of this row that names a measurement BEHIND it
+    ## (`pre` = the maximum of `v(vbg)` in front of a measurement `vbg`) read
+    ## the net, and a change of that measurement's meaning does not touch this
+    ## row's figure: it was turned to `-` with it. A measurement is NOT FOLLOWED
+    ## when it stands in front of this row neither in the record nor today
+    ## (behind it, or not there), and where it is there it reads this row's
+    ## analysis (the rows of another analysis are given to the simulator in the
+    ## order of the analyses: such a one is followed as it was).
+    ## A measurement that stood in front of this row when the point ran and
+    ## does not now, or the other way round, is another thing to this row than
+    ## it was (in front it is read, behind it is not): the row is not `same`.
+    set an [ase::campaign_def_reads $d]
+    foreach x $all {
+      if {$x eq $n || [lsearch -exact -sorted $w $x] < 0} { continue }
+      set tf [expr {[dict exists $tpos $x] && [dict get $tpos $x] < [dict get $tpos $n]}]
+      set rf [expr {[dict exists $rpos $x] && [dict get $rpos $x] < [dict get $rpos $n]}]
+      if {$tf != $rf} { dict set bad $n 1 ; break }
+      if {!$tf && (![dict exists $today $x] || [ase::campaign_def_reads [dict get $today $x]] eq $an)
+          && (![dict exists $defs $x] || [ase::campaign_def_reads [dict get $defs $x]] eq $an)} { continue }
+      lappend nm $x
+    }
+    if {![dict exists $bad $n] && [llength $nm]} { dict set names $n $nm }
   }
   set more 1
   while {$more} {
@@ -33677,14 +34067,24 @@ proc ase::campaign_index_row {sim state idx exitcode {started 1}} {
   ## table's file at the first `Re-run Point` of an old campaign.
   set defs unread
   if {$sst ne {}} { catch {set defs [ase::campaign_point_defs $state $idx]} }
+  ## ISSUE 2179: NOR UNDER A ROW THAT READS `v(<net>)` BEHIND A MEASUREMENT CALLED
+  ## LIKE THAT NET (ase::meas_name_shadowed): on a stock ngspice the point's file
+  ## holds a figure of the measurement in front under that row's name, and the
+  ## table, the Distribution and the Scatter showed it as the row's own. The
+  ## cell reads `-` on every simulator; the cause is said in the row's cell of
+  ## the Measures tab and of the Measurements form (ase::meas_results).
   set mrows [ase::meas_rows $state]
+  set mj -1
   foreach r $mrows {
+    incr mj
     if {![ase::meas_enabled $r]} { continue }
     set v -
     if {$sst ne {} && [ase::campaign_point_def_how $defs $r $mrows $sim] in {same none}} {
+      set front {}
+      catch {set front [ase::meas_name_shadowed $sim $state $mj snets]}
       catch {
         set got [ase::meas_result $sim $sst [ase::meas_name $r]]
-        if {$got ne {}} { set v $got }
+        if {$got ne {} && $front eq {}} { set v $got }
       }
     }
     lappend row $v
@@ -33788,13 +34188,66 @@ proc ase::campaign_index_stopped {state} {
   }
   return {}
 }
+# ISSUE 2182: A TABLE THAT CANNOT BE WRITTEN IS SAID IN ONE SENTENCE WITH ITS CURE.
+# `Re-run Point` asks before the point runs whether the file can be written
+# (issue 1985); made read-only WHILE the point ran, the write at the point's end
+# raised the system's own `couldn't open ".../campaign/index.tsv": permission
+# denied`, with no `ase:` in front and nothing to do named. Every write of the
+# table passes here, so a campaign's own writes say the same. The text is made
+# before the file is opened, so a raise on the way leaves the file as it was.
 proc ase::campaign_index_write {sim state rows {stopped {}} {changed 0}} {
   set p [ase::campaign_index_path $state]
-  file mkdir [file dirname $p]
-  set f [open $p w]
-  puts -nonewline $f [ase::campaign_index_text $sim $state $rows $stopped $changed]
-  close $f
+  set text [ase::campaign_index_text $sim $state $rows $stopped $changed]
+  ## THE NEW TEXT IS WRITTEN TO A FILE BESIDE THE TABLE AND PUT IN PLACE BY A
+  ## RENAME, so a write that fails on the way (a full disk) leaves the table as
+  ## it was. That file's name holds this process's number, so two xschem on one
+  ## campaign folder never write one such file, and each removes its own when
+  ## its write fails. The new table is given THE MODE OF THE TABLE IT REPLACES
+  ## (a new table gets what the system gives a new file). A table that stands
+  ## read-only is not written over through its folder. WRITTEN IN PLACE, as it
+  ## always was: a table that is a link, one whose folder takes no new file,
+  ## and one that is not this user's own (a rename would make it the writer's,
+  ## and the colleague who shares the folder could not write it again).
+  set part $p.[pid].part
+  set kept 0
+  if {[catch {
+    file mkdir [file dirname $p]
+    if {[file exists $p] && ![file writable $p]} { error "the file is read-only" }
+    set inplace [expr {![catch {file type $p} ty] && $ty eq {link}}]
+    if {!$inplace && [file exists $p] && ![file owned $p]} { set inplace 1 }
+    if {!$inplace && [catch {open $part w} f]} { set inplace 1 }
+    if {$inplace} { set f [open $p w] } else { set kept 1 }
+    if {[catch { puts -nonewline $f $text ; close $f } err2]} {
+      catch {close $f}
+      error $err2
+    }
+    if {!$inplace} {
+      if {[file exists $p]} { catch {file attributes $part -permissions [file attributes $p -permissions]} }
+      file rename -force $part $p
+    }
+  } err]} {
+    if {$kept} { catch {file delete $part} }
+    return -code error [ase::campaign_index_write_why $p $err $kept]
+  }
   return $p
+}
+# What a write of the table `p` that raised `err` says: what the disk shows now
+# picks the cure (the file, or its folder, is read-only); a failure the disk
+# does not explain keeps the system's words behind the table's name, and says
+# that the table is as it was where the write was made beside it (`kept`).
+proc ase::campaign_index_write_why {p err {kept 0}} {
+  set d [file dirname $p]
+  set what {}
+  if {[file exists $p] && ![file writable $p]} {
+    set what "that file"
+  } elseif {[file isdirectory $d] && ![file writable $d]} {
+    set what "its folder"
+  }
+  if {$what eq {}} {
+    return "ase: the campaign's table $p could not be written[expr {$kept ? {, so it is as it was} : {}}]: $err"
+  }
+  return "ase: the campaign's table $p cannot be written, so how its points ended is not filed in it:\
+ make $what writable, then run the point, or the campaign, again"
 }
 # ISSUE 2135: the comment line of the table's file that holds the count of
 # ase::campaign_index_text, and its reader: how many points the table on disk
@@ -35441,6 +35894,37 @@ proc ase::optexport {state dir {opts {}}} {
     }
   }
   set deck [dict get $c deck]
+  ## ISSUE 2179: THE PACK IS TOLD WHICH ROWS STAND BEHIND A MEASUREMENT CALLED LIKE
+  ## A NET OF THE BENCH. Its script reads a run in a folder that holds no netlist
+  ## of the bench, and a pack of measurements alone is read without xschem: on a
+  ## stock ngspice the optimizer was handed the measurement's figure under the
+  ## row's name. The nets are taken here from the netlist the deck is made of
+  ## (ase::netlist_node_names) and go into the frozen bench (`meas_nets`, for
+  ## ase::meas_result_nets when the script asks xschem); each such row gets the
+  ## cause in the manifest (`behind`), which the script reports as failed.
+  set mnets {}
+  catch {set mnets [ase::netlist_node_names [dict get $c netlist_text]]}
+  catch {
+    set nstate $state
+    dict set nstate meas_nets $mnets
+    set msim [ase::state_get $state simulator ngspice]
+    set bwhy [dict create]
+    set bi -1
+    foreach r [ase::meas_rows $state] {
+      incr bi
+      set bsp {}
+      set bfront [ase::meas_name_shadowed $msim $nstate $bi {} bsp]
+      if {$bfront ne {}} { dict set bwhy [ase::meas_name $r] [ase::meas_name_shadowed_line $bfront $bsp] }
+    }
+    set m2 {}
+    foreach m $measures {
+      if {[dict get $m source] eq {meas} && [dict exists $bwhy [dict get $m name]]} {
+        dict set m behind [dict get $bwhy [dict get $m name]]
+      }
+      lappend m2 $m
+    }
+    set measures $m2
+  }
   set vl [ase::optexport_varlines $state $deck [dict get $c tdeck]]
   set warnings {}
   dict for {nm e} $vl {
@@ -35482,6 +35966,7 @@ proc ase::optexport {state dir {opts {}}} {
   lappend files measures.py measures.tcl
   set fstate $state
   dict set fstate rundir {}
+  dict set fstate meas_nets $mnets
   ase::optexport_write [file join $dir measures_state.tcl] \
     "[list state $fstate casemode_requested [dict get $c casemode] \
            manifest_protocol [ase::optexport_protocol]]\n"
@@ -35567,11 +36052,14 @@ proc ase::optexport_manifest {state c vl measures off meta warnings} {
         analysis [ase::json_strn [dict get $m analysis]] \
         analysis_basis [ase::json_str predicted]]]
     } else {
-      lappend ms [ase::json_obj [list name [ase::json_str [dict get $m name]] \
+      set mo [list name [ase::json_str [dict get $m name]] \
         source [ase::json_str meas] kind [ase::json_str [dict get $m kind]] \
         analysis [ase::json_strn [dict get $m analysis]] \
         verdict [ase::json_str [dict get $m verdict]] why [ase::json_str [dict get $m why]] \
-        yields [ase::json_str [dict get $m yields]] digits [ase::json_str 6]]]
+        yields [ase::json_str [dict get $m yields]] digits [ase::json_str 6]]
+      ## a row behind a measurement called like its net (ase::optexport): the cause
+      if {[dict exists $m behind]} { lappend mo behind [ase::json_str [dict get $m behind]] }
+      lappend ms [ase::json_obj $mo]
     }
   }
   set camp [ase::json_obj [list \
@@ -42238,10 +42726,13 @@ $_leg
     # WHICH ROWS READ THE ANALYSIS'S OWN PLOT, AND WHICH READ A PRODUCER'S
     set own {}
     set prod {}
+    ## (::ase::meas_deck_group: the rule of issue 2179 asks the same proc which
+    ## rows stand in one group)
     foreach r $rows {
-      if {[::ase::meas_kind_form $sim [string trim [::ase::state_get $r kind]]] eq {producer}} {
+      set g [::ase::meas_deck_group $sim $r]
+      if {$g eq {producer}} {
         lappend prod $r
-      } elseif {[::ase::meas_on $r] eq {}} {
+      } elseif {$g eq {own}} {
         lappend own $r
       }
     }
@@ -42285,8 +42776,9 @@ $_leg
         lappend out "print [::ase::meas_name $p] >> $path"
       }
       set on {}
+      set g [list on [::ase::meas_name $p]]
       foreach r $rows {
-        if {[::ase::meas_on $r] eq [::ase::meas_name $p]} { lappend on $r }
+        if {[::ase::meas_deck_group $sim $r] eq $g} { lappend on $r }
       }
       foreach l [meas_group $state $on $path] { lappend out $l }
     }

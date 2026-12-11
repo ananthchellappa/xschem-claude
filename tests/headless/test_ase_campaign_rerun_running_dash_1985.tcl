@@ -754,7 +754,9 @@ if {![info exists ::has_x] || [info commands winfo] eq {}} {
   catch {file delete $HOLDF}
   set d8bro [expr {![file writable $d8bidx]}]
   file attributes $d8bidx -permissions 0644
-  set d8b [list [lindex [t_stat] 0] [string match {*permission denied*} [ase::ui::status_why_up $gkey]] [lindex [t_tally] 0]]
+  ## issue 2182: the write at the point's end says its sentence with the cure, where it
+  ## raised the system's own `couldn't open ...: permission denied` (this leg read that)
+  set d8b [list [lindex [t_stat] 0] [string match {ase: the campaign's table * cannot be written, so how its points ended is not filed in it: make that file writable, then run the point, or the campaign, again} [ase::ui::status_why_up $gkey]] [lindex [t_tally] 0]]
   ase::ui::entry_done $gkey ; update
   lappend d8b [expr {[t_stat] eq $d8bwas}] [lindex [t_stat] 0] [ase::ui::status_why_up $gkey]
   if {!$d8bro} {
