@@ -29,8 +29,8 @@
 # sweep that only watches private working directories is structurally blind to
 # it.  Nine suites do it; attributed one at a time with an mtime marker, and
 # identical on the pre-1486 binary, so it is not a regression:
-#   test_apply_properties_readonly, test_readonly_guard  -> xschem_library/examples/Q1~.sch
-#   test_load_window_routing                             -> xschem_library/examples/dlatch~.sch
+#   test_apply_properties_readonly, test_readonly_guard  -> xschem_library/examples/Q1~.sch    (cured, issue 2217)
+#   test_load_window_routing                             -> xschem_library/examples/dlatch~.sch (cured, issue 2217)
 #   test_undo_link_symbols                               -> xschem_library/examples/nand2~.sch
 #   test_fluid_bodyshove_guards_0132,
 #   test_fluid_ortho_ctrl1_shove_0132,

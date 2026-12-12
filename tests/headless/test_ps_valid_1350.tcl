@@ -134,8 +134,11 @@ proc child_export {dir tag sch ps {pre {}} {verb hier_psprint} {arm nogui} {dbg 
   set dflag [list] ; if {$dbg} { set dflag [list -d $dbg] }
   if {$arm eq {display}} {
     set dd [file join $::repo tests headless devdisplay.sh]
+    # --nolog (issue 2217): a start on a display with neither --nolog nor --logdir writes a
+    # session log into $TMPDIR, else /tmp, where ten names are shared by every session of the
+    # machine. No row here reads that log. Row X2217-TD11L of test_t1_display_arm measures it.
     if {[catch {exec $dd exec timeout 60 [info nameofexecutable] \
-                --pipe -q {*}$dflag --script $t 2>@1} out]} { set rc 1 }
+                --pipe -q --nolog {*}$dflag --script $t 2>@1} out]} { set rc 1 }
   } else {
     if {[catch {exec [info nameofexecutable] --nogui --pipe -q {*}$dflag \
                 --script $t 2>@1} out]} { set rc 1 }

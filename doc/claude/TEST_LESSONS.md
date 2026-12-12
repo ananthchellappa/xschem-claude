@@ -2354,10 +2354,12 @@ the full regression. When a row is added that calls `ase::sim_register`, put
   is gone, or `/proc/<pid>/cmdline` is no longer the script; one that can be neither taken
   nor broken lets the run proceed UNLOCKED with a warning.
 - **"Both arms" means the arms a suite is registered for.** A suite that stands in `hcases`
-  alone can wait for ever on a display: `test_shape_draw_gate` arms `xschem place_text` in
+  alone can wait for ever on a display: `test_shape_draw_gate` armed `xschem place_text` in
   its table of competing commands, and with a display that is the modal `Enter text` dialog
   (issue 2045: started on the display arm with a family of suites, it sat there until it was
-  stopped; without a display it takes seconds). Before a family is run on the display arm,
+  stopped; without a display it takes seconds). Issue 2217 gave that suite, and
+  `test_descend_doors_1228`, a stand-in for the one box each meets on a display and an entry
+  in `dcases`; the lesson holds for every suite still in `hcases` alone. Before a family is run on the display arm,
   read each suite's line in the two lists of `tests/run_regression.tcl` and leave out the
   ones that are in `hcases` only; give every first run on an arm a time limit.
 - **A row about the session log needs an edit that IS in the log, and a start that is not
@@ -2457,6 +2459,46 @@ the full regression. When a row is added that calls `ase::sim_register`, put
   `Q1~.sch` beside it (and ends `NORESULT` under `run_suites.sh --nogui`, on the code
   before issue 2228 too). After a sweep of suites found by a grep, run
   `find <tree> -name '*~.sch' -not -path '*/.scratch/*'`.
+- **A count over a whole source file measures the file, not the function the row is
+  about** (issue 2217). Row G3b of `test_rdw_seam_1245` counted a comparison over all of
+  `src/save.c` to hold what ONE function compares; another function gained a comparison of
+  its own and the row went red with the function unchanged. The suite was in no list, so
+  it stood red unseen. Take the count inside the function's own text (`rs_cfunc` there:
+  from the definition line at column 0 to the first closing brace at column 0, comments
+  blanked first); a function that is not found then counts nothing and the row is red.
+- **A check that edits a cell OF THE TREE sets the autosave off before its first load**
+  (issue 2217). The first edit writes `<cell>~.sch` beside the cell and a check that ends
+  with the edit unsaved leaves it; `git status` does not show it. The check that made it
+  never notices: a script's `xschem load` is not asked `Recover unsaved changes?`
+  (measured on a display, with the autosave on and off). The file is offered to the next
+  person who opens the cell by hand. Section Q of `test_no_untitled_litter` holds the
+  checks that load `xschem_library/examples/Q1.sch`; a new one joins by its text only when
+  it names `examples/Q1.sch` on one line (as a path, or as the last words of a `file join`).
+  A row over text does not see the cell under another spelling, another cell, or a guard
+  switched on again: for those the section reads the disk (every `*~.sch` and `*~.sym`
+  under `xschem_library` at the suite's head and after each child).
+- **A start on a display with neither `--nolog` nor `--logdir` writes a session log into
+  `$TMPDIR`, else `/tmp`** (issue 2217), where ten names are shared by every session of the
+  machine: a child a suite starts so pushes somebody's log out at every run. Give every
+  display child `--nolog` (or `--logdir` with a folder of the suite's own, where a row reads
+  the log). Row X2217-TD11L of `test_t1_display_arm` measures it for the children of row
+  TD11 by handing them a temp folder inside the fence's scratch and reading it afterwards;
+  run any suite by hand with `TMPDIR` set to a folder of your own.
+- **A row that runs a child says why the child is red** (issue 2217): its exit status and
+  its `FAIL:` lines, `timed out after <n> s`, `no verdict line`, or that the script is not
+  there. The child's output file goes with the suite's scratch folder, so a row that says
+  only "red" cannot be read after a whole run.
+- **A box or a form a suite meets only on a display gets a stand-in for that suite's own
+  run, and the stand-in answers ONE thing** (issue 2217). `test_descend_doors_1228` answers
+  `yes` to the one question its rows meet and `no` to any other, and a second question is a
+  red row: a stand-in that says `yes` to everything would also say it to `Save changes?`.
+  A row that reads a sentence where it is said reads it per arm: on a display the status
+  line can hold a short form and the Command window the whole sentence (issue 2038).
+- **A path that begins `../` is read against the working folder, and the launchers start
+  xschem in the tree's root** (issue 2239). `xschem load` of a file that is not there gives
+  an empty sheet and no error, so the rows after it were green over nothing. Name a bench
+  from the script's own folder (`[file dirname [info script]]`), and give a row over a
+  list a count that fails at 0.
 
 ## 6. Measuring
 

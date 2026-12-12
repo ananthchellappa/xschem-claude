@@ -25,6 +25,13 @@ set sch $env(REPO)/xschem_library/examples/Q1.sch
 set fail 0
 proc check {name ok detail} { global fail; if {$ok} { puts "ok:   $name $detail" } else { puts "FAIL: $name $detail"; incr fail } }
 
+# ISSUE 2217: this check edits a cell OF THE TREE in memory. With the autosave on, the first
+# edit wrote xschem_library/examples/Q1~.sch beside it and the check ended with the edit
+# unsaved: the file stayed (git does not show it), and an xschem that opens Q1.sch there by
+# hand offers it as unsaved work. So the autosave is off before the first load; rows
+# X2217-Q1 and X2217-Q3 of test_no_untitled_litter hold this line and what it is for.
+set ::autosave_backup 0
+
 # CONTROL: Shift+T -> prop.toggle_ignore (C-backed, mutates) on a WRITABLE buffer must mutate
 xschem load $sch
 xschem select_all

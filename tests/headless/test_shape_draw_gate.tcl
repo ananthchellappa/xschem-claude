@@ -24,9 +24,9 @@
 # clears it -- so a polygon draw plus a placement preview is the issue 0240 dead end exactly:
 # every click adds a polygon point and ESC is the only exit.
 #
-# Pure headless. Run from the repo ROOT:
-#   ./src/xschem --nogui --pipe -q --nolog --script tests/headless/test_shape_draw_gate.tcl
-# Prints "OVERALL: ok" on success (run_regression sentinel).
+# Run from the repo ROOT, without a display and on one (issue 2217):
+#   tests/headless/run_suites.sh --nogui test_shape_draw_gate     (and the same without --nogui)
+# Prints "OVERALL: ok (<n> checks)" on success (run_regression sentinel), `RESULT:` last.
 
 set fail 0; set npass 0
 proc check {name got exp} {
@@ -42,6 +42,20 @@ set ::src0269 [file join $::d0269 src.sch]
 set ::cln0269 [file join $::d0269 clean.sch]
 
 set ::autosave_backup 0
+
+# ON A DISPLAY THE FORM `Enter text` HAS AN ANSWER OF THIS SUITE'S OWN (issue 2217).
+# `xschem place_text` is one of the competing verbs of section B. Where there is a screen,
+# place_text() opens the form `Enter text` (the Tcl proc enter_text) and waits for a person:
+# this suite stood there until a time limit ended it, so it said nothing about a display.
+# For its own run enter_text has a stand-in that answers as `Cancel` does (nothing typed, no
+# text made) and counts the forms; row X2217-S1 reads the count. Without a display has_x is
+# 0, the form cannot come up, and no stand-in is installed.
+set ::SDG_GUI [expr {[info exists ::has_x] && $::has_x ? 1 : 0}]
+set ::sdg_forms 0
+if {$::SDG_GUI} {
+  rename enter_text sdg_enter_text_0269
+  proc enter_text {args} { incr ::sdg_forms ; set ::tctx::rcode {} ; return }
+}
 
 # --- state oracles ---------------------------------------------------------
 proc ui  {} { return [xschem get ui_state] }
@@ -198,10 +212,21 @@ foreach {nm armv} $::ARMS {
   }
 }
 
+# X2217-S1 -- only a display has it: `place_text` got as far as its form under each live shape
+#    (the gate fired at the ARM, before the form). The row reads the count of forms and nothing
+#    else: the number of arms in ::ARMS; nothing else in this suite opens that form. That the
+#    form was given up is what the stand-in does, not something this row reads.
+if {$::SDG_GUI} {
+  check "X2217-S1 on a display the form Enter text came up once under each live shape" \
+    $::sdg_forms [expr {[llength $::ARMS] / 2}]
+} else {
+  puts "skip: X2217-S1 needs a display (the form Enter text comes up only on one)"
+}
+
 # B2 -- the same in the MENU-ARMED state, i.e. the cadence branch, for a representative five.
-#    `place_text` opens a Tk dialog that cannot exist headlessly; it is in the list above on
-#    purpose (the gate must fire at the ARM, so the shape is gone even when the placement that
-#    displaced it never materializes) and stays here for the same reason.
+#    `place_text` opens a Tk dialog that cannot exist without a display, and on one it gets the
+#    stand-in's `Cancel`; it is in the list above on purpose (the gate must fire at the ARM, so
+#    the shape is gone even when the placement that displaced it never materializes).
 set ::infix_interface 0
 foreach {nm armv} $::ARMS {
   foreach {cnm cmd} {
@@ -568,5 +593,8 @@ foreach {nm cmd} {circle {xschem circle} zoom_box {xschem zoom_box}} {
 set ::infix_interface $saved_infix
 xschem abort_operation ; xschem abort_operation
 
-if {$fail == 0} { puts "RESULT: ALL PASS ($npass checks)"; puts "OVERALL: ok"; exit 0 } \
-else { puts "RESULT: $fail FAILED ($npass passed)"; puts "OVERALL: notok"; exit 1 }
+if {$::SDG_GUI} { rename enter_text {} ; rename sdg_enter_text_0269 enter_text }
+## `OVERALL: ok ($npass checks)` is the whole-line banner the regression driver reads
+## (tests/banner_rule.tcl); `RESULT:` stays last.
+if {$fail == 0} { puts "OVERALL: ok ($npass checks)"; puts "RESULT: ALL PASS ($npass checks)"; exit 0 } \
+else { puts "OVERALL: notok"; puts "RESULT: $fail FAILED ($npass passed)"; exit 1 }

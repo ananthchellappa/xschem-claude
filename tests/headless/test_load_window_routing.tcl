@@ -17,6 +17,12 @@ set here [file dirname [file normalize [info script]]]
 set repo [file normalize [file join $here .. ..]]
 proc ex {n} { global repo; return [file join $repo xschem_library examples $n] }
 set ::tabbed_interface 1
+# ISSUE 2217: this check draws a wire in a cell OF THE TREE (LR5, xschem_library/examples/
+# dlatch.sch). On a display the load that follows discards it; started without one, where it
+# has no second window to draw in, it ended with the edit unsaved and the autosave file
+# dlatch~.sch stayed beside the cell. The autosave is off before the first load; row X2217-Q1
+# of test_no_untitled_litter holds this line.
+set ::autosave_backup 0
 
 # Configurable ask_save stub (the real dialog is GUI). save(1,0) reads its result:
 # "" => Cancel (returns -1), "yes" => save, anything else ("no") => discard.

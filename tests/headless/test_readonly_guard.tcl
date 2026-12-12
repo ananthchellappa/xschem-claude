@@ -16,10 +16,18 @@ if {![info exists env(REPO)]} {
 }
 set sch $env(REPO)/xschem_library/examples/Q1.sch
 set fail 0
+set npass 0
 proc check {name ok detail} {
-  global fail
-  if {$ok} { puts "ok:   $name $detail" } else { puts "FAIL: $name $detail"; incr fail }
+  global fail npass
+  if {$ok} { puts "ok:   $name $detail"; incr npass } else { puts "FAIL: $name $detail"; incr fail }
 }
+
+# ISSUE 2217: this check edits a cell OF THE TREE in memory. With the autosave on, the first
+# edit wrote xschem_library/examples/Q1~.sch beside it and the check ended with the edit
+# unsaved: the file stayed (git does not show it), and an xschem that opens Q1.sch there by
+# hand offers it as unsaved work. So the autosave is off before the first load; rows
+# X2217-Q1 and X2217-Q3 of test_no_untitled_litter hold this line and what it is for.
+set ::autosave_backup 0
 
 # CONTROL A: writable buffer, delete mutates
 xschem load $sch
@@ -84,3 +92,8 @@ check "treatment: 'get' works read-only" [expr {[catch {xschem get instances}] =
 check "treatment: 'translate' (query) works read-only" [expr {[catch {xschem translate -1 {x}}] == 0}] ""
 
 if {$fail == 0} { puts "READONLY_GUARD_TEST_PASS" } else { puts "READONLY_GUARD_TEST_FAIL ($fail)" }
+## The word above is this check's own and stays: tests/headless/full_audit.sh and
+## test_readonly_guard.sh read it. The launcher tests/headless/run_suites.sh and the
+## regression read the tree's two lines (tests/banner_rule.tcl), which this check never
+## printed, so a run of it there ended with no result (issue 2217). `RESULT:` stays last.
+if {$fail == 0} { puts "OVERALL: ok ($npass checks)" ; puts "RESULT: ALL PASS ($npass checks)" } else { puts "RESULT: $fail FAILED ($npass passed)" }

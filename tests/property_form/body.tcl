@@ -117,7 +117,11 @@ check {PF8b requote escapes embedded double quotes} \
 ### no edits is byte-identical AND every declared token survives a re-insert with
 ### its meaning intact. This is run on real device prop strings at scale.
 xschem set modified 0
-xschem load [file normalize ../xschem_library/examples/mos_power_ampli.sch]
+## The bench is found from this script's own folder (::pf_dir, set by wrap.tcl), never from the
+## working folder: the launchers start xschem in the tree's root, where a path that begins `../`
+## names no file, `xschem load` then gives an empty sheet, and the three rows below counted nothing
+## (issue 2239).
+xschem load [file normalize [file join $::pf_dir .. .. xschem_library examples mos_power_ampli.sch]]
 xschem set modified 0
 set ninst [xschem get instances]
 set noop_ok 1; set fidel_ok 1; set tested 0
@@ -136,7 +140,12 @@ for {set i 0} {$i < $ninst} {incr i} {
   }
 }
 # corpus-size precondition (not a module test) — a plain check
-check {PF9a tested a meaningful number of real instances (> 50)} {$tested > 50}
+if {$ninst == 0} {
+  # an empty sheet: `xschem load` of a file that is not there gives one and says nothing
+  check {PF9a the bench was NOT FOUND or holds no instance (xschem_library/examples/mos_power_ampli.sch, from this script's folder): rows PF9b and PF9c below looked at nothing} {0}
+} else {
+  check {PF9a tested a meaningful number of real instances (> 50)} {$tested > 50}
+}
 check {PF9b no-op apply is byte-identical across all real instances} {$noop_ok == 1}
 check {PF9c every declared token survives re-insert with meaning intact} {$fidel_ok == 1}
 

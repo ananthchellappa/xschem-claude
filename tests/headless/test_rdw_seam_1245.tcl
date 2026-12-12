@@ -872,15 +872,37 @@ rs_annot $R_DC
 set G3DC [lindex [rs_sda {@m.x1.m1}] 0]
 rs_annot $R_SIX
 set G3OP [lindex [rs_sda {@m.x1.m1}] 0]
+## The text of ONE C function of a file whose comments are already blanked: from
+## its definition line (a line that starts at column 0, names the function before
+## an opening parenthesis and holds no semicolon) to the first closing brace at
+## column 0. A count taken over this text is a count of that function and moves
+## only when that function does (issue 2217: row G3b counted over the whole of
+## src/save.c and went red when ANOTHER function gained a compare of its own).
+proc rs_cfunc {code name} {
+  if {![regexp -indices -line "^\[A-Za-z_\]\[A-Za-z0-9_ \t*\]*\\m$name\\s*\\(\[^;\]*\$" $code m]} { return NOFUNC }
+  set s [lindex $m 0]
+  set e [string first "\n\}" $code $s]
+  if {$e < 0} { return NOEND }
+  return [string range $code $s $e]
+}
 ## THE CROSS-LANGUAGE FENCE. The Tcl allow-list is COPIED from update_op()'s own
-## guard (src/save.c:3780); the C leg reds if that list moves and leaves the
-## copy behind.
-set G3_C [rs_code [file join $repo src save.c]]
+## guard; the C leg reds if that list moves and leaves the copy behind. The C
+## leg counts inside update_op() ALONE (rs_cfunc): a compare of the same field
+## in another function of src/save.c says nothing about what is published on a
+## sheet (raw_dataset_start() has one, for a parametric .op, issue 1650), and a
+## function that is not found counts 0 and reds the row.
+set G3_C [rs_cfunc [rs_code [file join $repo src save.c]] update_op]
+## Where the function is not found the three counts are that word (NOFUNC, or
+## NOEND for a body with no closing brace), so the red row says why.
+if {[lsearch -exact {NOFUNC NOEND} $G3_C] >= 0} {
+  set G3_N [list $G3_C $G3_C $G3_C]
+} else {
+  set G3_N [list [regexp -all {strcmp\(xctx->raw->sim_type, "op"\)} $G3_C] \
+                 [regexp -all {strcmp\(xctx->raw->sim_type, "dc"\)} $G3_C] \
+                 [regexp -all {strcmp\(xctx->raw->sim_type, "} $G3_C]]
+}
 check {G3b CROSS-LANGUAGE FENCE the allow-list is exactly op and dc on BOTH sides - tran and noise refused, dc accepted, and update_op still compares those two literals and no others} \
-  [list $G3OP $G3DC $G3T $G3NOISE \
-        [regexp -all {strcmp\(xctx->raw->sim_type, "op"\)} $G3_C] \
-        [regexp -all {strcmp\(xctx->raw->sim_type, "dc"\)} $G3_C] \
-        [regexp -all {strcmp\(xctx->raw->sim_type, "} $G3_C]] \
+  [list $G3OP $G3DC $G3T $G3NOISE [lindex $G3_N 0] [lindex $G3_N 1] [lindex $G3_N 2]] \
   {ok ok not_op not_op 1 1 2}
 
 check {G4 an EMPTY devpath is told so: state no_devpath, so "you gave me nothing" is distinguishable from "nothing matched"} \
@@ -1073,5 +1095,7 @@ check {H1 HYGIENE the suite creates no untitled* anywhere: the repo root glob is
 # --- clean up ---------------------------------------------------------------
 catch {xschem raw clear}
 
-if {$fail == 0} { puts "RESULT: ALL PASS ($npass checks)"; exit 0 } \
+## `OVERALL: ok` is the whole-line banner the regression driver reads
+## (tests/banner_rule.tcl); `RESULT:` stays last.
+if {$fail == 0} { puts "OVERALL: ok ($npass checks)"; puts "RESULT: ALL PASS ($npass checks)"; exit 0 } \
 else { puts "RESULT: $fail FAILED ($npass passed)"; exit 1 }

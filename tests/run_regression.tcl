@@ -557,7 +557,14 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
                  "headless/test_ase_viewer_keys_2220" \
                  "headless/test_replayed_form_line_finds_by_name_2228" \
                  "headless/test_descend_line_names_view_and_copy_2234" \
+                 "headless/test_rdw_seam_1245" \
                  "headless/test_no_untitled_litter"]
+## `headless/test_rdw_seam_1245` IS IN BOTH LISTS (issue 2217). The check of the simulator
+## seam of the Results Display Window (issue 1245) had been in no list since it was written:
+## its row G3b counted a kind of comparison over the whole of src/save.c, went red when
+## another function of that file gained one, and stood red unseen. The row counts inside
+## update_op() alone now, and the check prints the completion line this driver reads. It
+## needs no window; every row runs on both arms and it prints no lowercase `skip:` line.
 ## `headless/test_ase_run_writes_and_deletes_1968` IS IN BOTH LISTS, registered in the
 ## change that creates it (issue 1968: Netlist > Recreate is refused during a run; a Run
 ## that is refused deletes nothing; a Run into a run directory that cannot be written is
@@ -2341,12 +2348,26 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                  "headless/test_ase_viewer_keys_2220" \
                  "headless/test_replayed_form_line_finds_by_name_2228" \
                  "headless/test_descend_line_names_view_and_copy_2234" \
+                 "headless/test_rdw_seam_1245" \
+                 "headless/test_descend_doors_1228" \
+                 "headless/test_shape_draw_gate" \
                  "headless/test_no_untitled_litter"]
 ## `headless/test_replayed_quit_box_takes_keyboard_2227` IS IN THIS LIST ALONE (issue 2227,
 ## registered in the change that creates it): every row reads where the keyboard is when the
 ## real box of a replayed quit line is up. Under --nogui it prints a `skip:` line and runs no
 ## check. The suites of issues 2195, 2196, 2229, 2230 and 2233 ARE ALSO IN `hcases`: there
 ## they run the rows that need no window and print a `skip:` line for the others.
+## `headless/test_rdw_seam_1245` IS ALSO IN `hcases` (see the note there): every row runs
+## on both arms. Its sibling test_rdw_window_1245 stays in no list (the note on
+## `headless/test_rdw_keys_1245` below says why).
+## `headless/test_descend_doors_1228` AND `headless/test_shape_draw_gate` ARE ALSO IN
+## `hcases`; these entries are their display arms (issue 2217). Until then the first
+## refused itself on a display and the second stood at the form `Enter text` until its time
+## limit. Each has a stand-in of its own for the one box or form its rows meet on a display
+## (the question `Do you want to open this cell's own schematic instead?`, answered `yes`;
+## the form `Enter text`, given up), and rows that only a display has: X2217-D1 and
+## X2217-D2 of the first, X2217-S1 of the second. In `hcases` each prints one lowercase
+## `skip:` line for those rows.
 ## `headless/test_ase_join_run_bars_forms_2188` IS IN THIS LIST ALONE (the join of the twelfth
 ## round at the ASE-L window, registered in the change that creates it): every row needs the
 ## session window, its forms and the real buttons. Under --nogui it prints a `skip:` line

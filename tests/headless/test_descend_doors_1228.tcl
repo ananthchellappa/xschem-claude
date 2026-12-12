@@ -3,8 +3,9 @@
 # THE CONTROLS THAT OPEN A SUB-SCHEMATIC DO NOT AGREE WITH EACH OTHER, AND ONE OF
 # THEM OPENS A DIFFERENT SCHEMATIC THAN THE ONE THE INSTANCE IS SET TO OPEN.
 #
-# Run TRUE HEADLESS from the repo root:
-#   ./src/xschem --nogui --pipe -q --nolog --script tests/headless/test_descend_doors_1228.tcl
+# Run from the repo root, without a display and on one (issue 2217):
+#   tests/headless/run_suites.sh --nogui test_descend_doors_1228
+#   tests/headless/run_suites.sh test_descend_doors_1228
 #
 # ============================================================================
 # WHAT A PERSON SEES
@@ -67,27 +68,41 @@ source [file join $here scratch.tcl]
 set scratch [test_scratch descend_doors_1228]
 
 # ---------------------------------------------------------------------------
-# THIS SUITE IS HEADLESS-ONLY, AND RUNNING IT WITH A DISPLAY USED TO HANG FOREVER.
-# Row A5 descends into copy x3, whose schematic file is not there. With a screen
-# to ask on, that is exactly the case that pops the "this file is not there -- open
-# the cell's own schematic instead?" question and WAITS for a person to answer, so
-# the run blocks with nothing on stdout (Tcl buffers to a pipe and this file only
-# flushes at the end). Measured: ten minutes, no output, no clue.
-# Every runner drives this file with --nogui, where has_x is 0 and no question is
-# ever asked -- tests/run_regression.tcl's hcases list and full_audit.sh's
-# nogui_tests string. This refuses in one second instead of hanging, so somebody
-# who reaches for the dev-display arm out of habit gets told which arm to use.
+# ON A DISPLAY THE QUESTION HAS AN ANSWER OF THIS SUITE'S OWN (issue 2217).
+# The rows that go down into copy x3, whose schematic file is not there, meet the
+# question `Do you want to open this cell's own schematic instead?` where there
+# is a screen to ask on (get_sch_from_sym(), through the Tcl proc ask_save), and
+# the box waits for a person. This suite once hung there for ten minutes with
+# nothing on stdout, and then refused itself on a display in one second, so it
+# said nothing about a display at all. Now ask_save has a stand-in for this
+# suite's own run:
+#   * it answers `yes` to THAT question and to no other, and keeps each question
+#     it was asked (row X2217-D1 reads the one asked at A5);
+#   * any other question is answered `no`, so nothing is ever saved by an answer
+#     nobody gave, and row X2217-D2 is red for it.
+# What the Command window is told is kept too, and handed on unchanged: on a
+# display the whole sentence after `Yes` goes there and the status line gets its
+# short form (issue 2038), which is what row C4 reads on that arm.
+# Without a display has_x is 0, nobody is asked and no stand-in is installed.
 # ---------------------------------------------------------------------------
-if {[info exists ::has_x] && $::has_x} {
-  puts "This suite has to run without a display. One of its checks opens a copy"
-  puts "whose schematic file is missing, and with a display that pops a question"
-  puts "and waits for someone to answer it, so the run never finishes."
-  puts "Run it like this instead:"
-  puts "  ./src/xschem --nogui --pipe -q --nolog --script tests/headless/test_descend_doors_1228.tcl"
-  puts "RESULT: 1 FAILED (0 passed)"
-  puts "OVERALL: notok"
-  flush stdout
-  exit 2
+set ::DD_GUI [expr {[info exists ::has_x] && $::has_x ? 1 : 0}]
+set ::DD_QUESTION {Do you want to open this cell's own schematic instead?}
+set ::dd_asked {}
+set ::dd_other {}
+set ::dd_said {}
+if {$::DD_GUI} {
+  rename ask_save dd_ask_save_1228
+  proc ask_save {args} {
+    set q [lindex $args 0]
+    if {[string first $::DD_QUESTION $q] >= 0} { lappend ::dd_asked $q ; return yes }
+    lappend ::dd_other $q
+    return no
+  }
+  rename ciw_echo dd_ciw_echo_1228
+  proc ciw_echo {args} {
+    lappend ::dd_said [lindex $args 0]
+    return [dd_ciw_echo_1228 {*}$args]
+  }
 }
 
 set ::FIX  [file join $repo xschem_library inst_sch_select inst_sch_select.sch]
@@ -265,6 +280,8 @@ check {A4 pressing E on copy x1, which has no per-copy setting, still opens the\
 dd_reload
 set c0 [xschem get currsch]
 set a5 [dd_ans {xschem descend -fallback -inst x3}]
+set a5asked $::dd_asked
+set a5said  $::dd_said
 check {A5 with the fallback asked for, copy x3 -- whose file is not there -- opens\
  the cell's own comp3.sch one level down, and reports no error} \
   [list $a5 [dd_sheet] [expr {[xschem get currsch] - $c0}] [xschem get descend_error]] \
@@ -305,11 +322,41 @@ check {C3 the message after the fallback names the copy, the file that is missin
 # leaves fifty characters of room: a future rewording that creeps toward the
 # ceiling reddens this row while the sentence still finishes, instead of shipping
 # a message that stops mid-word.
+#
+# ON A DISPLAY the status line carries the short form of issue 2038, which says
+# what was opened FIRST and names the two files after it, and the whole sentence,
+# with the end this row was written for, is told to the Command window once the
+# sheet is open. So the first element reads, on that arm, the short form WHOLE
+# (its first words and its last) and the one whole sentence in what the Command
+# window was told at A5; the second element is the same early warning on both.
+if {$::DD_GUI} {
+  set c4whole 0
+  foreach said $a5said {
+    if {[string match {*Opened the cell's own schematic instead.} $said]} { incr c4whole }
+  }
+  set c4end [expr {[string match {Opened the cell's own schematic, comp3.sch: *, which is not there.} $c3msg]
+                   && $c4whole == 1 ? 1 : 0}]
+} else {
+  set c4end [string match {*Opened the cell's own schematic instead.} $c3msg]
+}
 check {C4 the person actually reaches the end of the message, where it says what\
  was opened instead, and the wording still has room to spare in the status line} \
-  [list [string match {*Opened the cell's own schematic instead.} $c3msg] \
+  [list $c4end \
         [expr {[string length $c3msg] < 240 ? 1 : 0}]] \
   {1 1}
+
+# X2217-D1 rides on A5's state too, and only a display has it: the scripted door
+# ASKS before it opens another file than the one the copy names.
+if {$::DD_GUI} {
+  check {X2217-D1 on a display the way down into copy x3 asks first: one question,\
+ the one about the cell's own schematic, and it names the copy and both files} \
+    [list [llength $a5asked] \
+          [dd_has [lindex $a5asked 0] $::DD_QUESTION] \
+          [dd_has [lindex $a5asked 0] x3] \
+          [dd_has [lindex $a5asked 0] comp3_pex] \
+          [dd_has [lindex $a5asked 0] comp3.sch]] \
+    {1 1 1 1 1}
+}
 
 # A6. The E key must never strand a person on an empty page, even when the copy's
 # file is not there. GREEN AT HEAD BY CONSTRUCTION -- today E ignores the binding
@@ -657,16 +704,33 @@ check {F2 STRUCTURAL the code comments no longer quote line numbers that moved b
 set ::descend_readonly 0
 set ::hi_descend_view_path {}
 
-# --- verdict ----------------------------------------------------------------
-# The DUAL banner is required by tests/run_regression.tcl's hcases list, which
-# this file is registered in. banner_complete needs a WHOLE-LINE "OVERALL: ok"
-# as well as the RESULT line.
-if {$fail == 0} {
-  puts "RESULT: ALL PASS ($npass checks)"
-  puts "OVERALL: ok"
+# X2217-D2. The stand-in answered `yes` to one question only. Anything else that
+# asked during this run got `no` and is named here: a box this suite does not
+# know is a row, not a wait and not a file saved by an answer nobody gave.
+if {$::DD_GUI} {
+  set dd_other_short {}
+  foreach q $::dd_other { lappend dd_other_short [string range [lindex [split $q \n] 0] 0 70] }
+  check {X2217-D2 on a display nothing else asked a question during the run, and the\
+ question about the cell's own schematic was asked at least once} \
+    [list $dd_other_short [expr {[llength $::dd_asked] > 0 ? 1 : 0}]] {{} 1}
+  rename ciw_echo {}
+  rename dd_ciw_echo_1228 ciw_echo
+  rename ask_save {}
+  rename dd_ask_save_1228 ask_save
 } else {
-  puts "RESULT: $fail FAILED ($npass passed)"
+  puts "skip: X2217-D1 X2217-D2 need a display (the question about the cell's own schematic is asked only on one)"
+}
+
+# --- verdict ----------------------------------------------------------------
+# The DUAL banner is required by the two lists of tests/run_regression.tcl this
+# file is registered in. banner_complete needs a WHOLE-LINE "OVERALL: ok", here
+# with the count of checks, as well as the RESULT line, which stays last.
+if {$fail == 0} {
+  puts "OVERALL: ok ($npass checks)"
+  puts "RESULT: ALL PASS ($npass checks)"
+} else {
   puts "OVERALL: notok"
+  puts "RESULT: $fail FAILED ($npass passed)"
 }
 flush stdout
 exit [expr {$fail == 0 ? 0 : 1}]

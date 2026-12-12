@@ -389,7 +389,9 @@ proc child {dir tag body {pre {}} {arm nogui}} {
   set xs [info nameofexecutable]
   if {$arm eq {display}} {
     set dd [file join $::repo tests headless devdisplay.sh]
-    if {[catch {exec $dd exec timeout 60 $xs --pipe -q {*}$pre --script $t 2>@1} out opt]} {
+    # --nolog (issue 2217): a start on a display with neither --nolog nor --logdir writes a
+    # session log into $TMPDIR, else /tmp; no call here asks for this arm today.
+    if {[catch {exec $dd exec timeout 60 $xs --pipe -q --nolog {*}$pre --script $t 2>@1} out opt]} {
       set rc [__rc $opt]
     }
   } else {

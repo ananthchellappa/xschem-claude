@@ -39,6 +39,8 @@
 #   S1  source guard: each fixed suite still contains `set ::autosave_backup 0`
 #   F1-F4  the same for a NAMED sheet of the tree that a suite edits where it lies
 #       (issue 1919; the rows are described at section F below)
+#   X2217-Q1..Q3  the same for a cell of the tree's own library: the checks that
+#       load xschem_library/examples/Q1.sch and edit it (issue 2217; section Q below)
 #   G0-G1  the registered population: this suite runs last in each list of
 #       tests/run_regression.tcl and finds no autosave file in the startup
 #       directory the cases before it shared (issue 1919; section G below)
@@ -138,6 +140,25 @@ set ::untitled_before [untitled_in $::launch_cwd]
 # ...and what stands in the STARTUP directory, which is $PWD and not the cwd
 # (row G1): every file with a `~` in its name.
 set ::g_startup_left [lsort [glob -nocomplain -tails -directory [test_startup_dir] *~*]]
+# ...and the autosave files that stand in the tree's library (row X2217-Q2): every
+# `<cell>~.sch` and `<cell>~.sym` under xschem_library, at every level, as paths
+# from the tree's root, sorted. A linked folder is not followed.
+proc q_lib_tildes {} {
+  global repo
+  set out {} ; set todo [list [file join $repo xschem_library]]
+  while {[llength $todo]} {
+    set d [lindex $todo 0] ; set todo [lrange $todo 1 end]
+    foreach f [glob -nocomplain -directory $d -types f -- *~.sch *~.sym] { lappend out $f }
+    foreach sub [glob -nocomplain -directory $d -types d -- *] {
+      if {[file type $sub] eq {link}} continue
+      lappend todo $sub
+    }
+  }
+  set n [string length $repo] ; set rel {}
+  foreach f [lsort $out] { lappend rel [string range $f [expr {$n + 1}] end] }
+  return $rel
+}
+set ::q_stood [q_lib_tildes]
 
 # Run one --script child with cwd=$d. `cd` is safe for the PARENT: its own buffer path
 # was fixed at startup (src/xinit.c:174), so moving the cwd cannot re-point it.
@@ -161,7 +182,15 @@ proc run_child {d script} {
   set err {}
   cd $d
   set ::env(PWD) $d
-  if {[catch {exec timeout 60 $xschem --pipe -q --logdir $log --script $script >& $out} e]} { set err $e }
+  # the child's exit status is kept for a row that says why a child is red (q_why):
+  # 0, the status it ended with (124: stopped by the `timeout 60` here), or what
+  # exec reported where it was no exit status
+  set ::run_child_status 0
+  if {[catch {exec timeout 60 $xschem --pipe -q --logdir $log --script $script >& $out} e]} {
+    set err $e
+    set ec $::errorCode
+    set ::run_child_status [expr {[lindex $ec 0] eq {CHILDSTATUS} ? [lindex $ec 2] : [lrange $ec 0 2]}]
+  }
   cd $save
   if {$had} { set ::env(PWD) $savepwd } else { unset -nocomplain ::env(PWD) }
   set body ""
@@ -312,6 +341,118 @@ foreach nm {test_fluid_loop_0088 test_drag_keeps_selection
   check "F4 $nm ran, passed, and left no autosave beside its fixture" \
     [expr {[string match {RESULT: ALL PASS*} $res] && $gained eq {}}] "(gained={$gained} child said: $res)"
   foreach t $gained { catch {file delete $t} }
+}
+
+# --- Q: A CELL OF THE TREE'S OWN LIBRARY THAT A SUITE EDITS WHERE IT LIES (issue 2217) --
+# Section F's mechanism with a cell of xschem_library. The checks of the
+# read-only guard load xschem_library/examples/Q1.sch and edit it in memory, to
+# prove that an edit is possible before they prove that it is refused. With the
+# autosave on, the first edit wrote xschem_library/examples/Q1~.sch beside the
+# cell and the check ended with the edit unsaved: the file stayed, git does not
+# show it, and an xschem started on Q1.sch there by hand, on a display, offers
+# it as unsaved work of an earlier session (xschem_recover_backup, xschem.tcl).
+# None of these checks is a case of tests/run_regression.tcl, so no gate saw
+# it; a run by hand or an audit left it. The cure they carry is section F's:
+# the guard, set before the sheet is loaded.
+#   X2217-Q1  A ROW OVER TEXT: every suite whose code names examples/Q1.sch on
+#       one line (as a path, or as the last words of a `file join`) sets the
+#       guard BEFORE its first `xschem load`. The population is derived from the
+#       text of the suites; the row says how many it found and fails when it
+#       found none. One suite is added by name, as in F3: test_load_window_routing
+#       draws a wire in xschem_library/examples/dlatch.sch (started without a
+#       display, where it has no second window to draw it in, it left
+#       dlatch~.sch), and that folder cannot define the population: many suites
+#       load its cells without editing them. What a row over text does not see:
+#       a guard that is switched on again before the load; the cell reached by
+#       another spelling (the folder in one variable, the name in another);
+#       another cell of the library. Those are held by the two rows below,
+#       which read the disk.
+#   X2217-Q2  no autosave file stood in the tree's library when this suite
+#       began: xschem_library at every level, `*~.sch` and `*~.sym`. This suite
+#       is the last case of both lists, so a file found here was left by a case
+#       that ran before it, by an earlier run of a check, or by an xschem that
+#       holds or lost unsaved work on that cell. The row names each file and
+#       removes nothing; the children below are then not started (a file found
+#       after a child could not be told from these).
+#   X2217-Q3  each of the four re-run as a child: it reports its verdict, and
+#       the library holds no autosave file after it that was not there before
+#       it. A red row says why: the child's exit status and its FAIL: lines,
+#       `timed out after 60 s`, `no verdict line`, or that the script is not
+#       there. The one file these four can write, examples/Q1~.sch, is removed
+#       again when a child wrote it (the row runs only where none stood before,
+#       so the file is that child's); any other file is named and left. The
+#       child that drives keys needs a display: without one a `skip:` line
+#       names it.
+set q_pop {} ; set q_bad {}
+foreach f [lsort [glob -nocomplain -directory $here test_*.tcl]] {
+  set nm [file rootname [file tail $f]]
+  if {$nm eq {test_no_untitled_litter}} continue
+  set guard 0 ; set late 0 ; set loaded 0
+  set hit [expr {$nm eq {test_load_window_routing}}]
+  foreach line [f_code $f] {
+    if {[regexp {examples[/ ]+Q1\.sch} $line]} { set hit 1 }
+    if {[regexp {set\s+(::)?autosave_backup\s+0} $line]} { set guard 1 }
+    if {!$loaded && [regexp {xschem\s+load} $line]} { set loaded 1 ; if {!$guard} { set late 1 } }
+  }
+  if {!$hit} continue
+  lappend q_pop $nm
+  if {!$guard || $late} { lappend q_bad $nm }
+}
+check "X2217-Q1 by their text: every suite that names examples/Q1.sch on one line, and test_load_window_routing, sets the guard before its first load" \
+  [expr {[llength $q_pop] > 0 && $q_bad eq {}}] \
+  "([llength $q_pop] suites: $q_pop; without the guard before the load: $q_bad)"
+
+check "X2217-Q2 no autosave file stood in the tree's library (xschem_library, every level) when this suite began" \
+  [expr {$::q_stood eq {}}] \
+  "([expr {[llength $::q_stood] ? "[llength $::q_stood] THERE: [join [lrange $::q_stood 0 9] {, }] -- a case that ran before this one or an earlier run of a check left it, or an xschem holds or lost unsaved work on that cell. Look at each, then remove it by hand; nothing is removed here, and the four checks of row X2217-Q3 were not started" : {none there}}])"
+
+# why a child of row X2217-Q3 gave no passing verdict, in one line
+proc q_why {script body} {
+  if {![file exists $script]} { return "the script is not there: $script" }
+  set st $::run_child_status
+  if {$st eq {124}} { return "timed out after 60 s" }
+  set fails {} ; set lines {}
+  foreach l [split $body \n] {
+    set l [string trim $l]
+    if {$l eq {}} continue
+    lappend lines $l
+    if {[string match {FAIL:*} $l]} { lappend fails [string range $l 0 159] }
+  }
+  if {[llength $fails]} {
+    return "exit status $st, [llength $fails] FAIL line(s): [join [lrange $fails 0 2] { | }]"
+  }
+  return "no verdict line, exit status $st, its last lines: [string range [join [lrange $lines end-3 end] { | }] 0 319]"
+}
+
+# {suite  the line that is its verdict  needs a display}
+set q_children {
+  test_readonly_guard            READONLY_GUARD_TEST_PASS   0
+  test_apply_properties_readonly {RESULT: ALL PASS*}        0
+  test_edit_vi_prop_readonly     {RESULT: ALL PASS*}        0
+  test_readonly_action_dispatch  ACTION_READONLY_TEST_PASS  1
+}
+set q_has_display [expr {[info commands winfo] ne {}}]
+foreach {nm verdict needs_display} $q_children {
+  if {[llength $::q_stood]} break
+  if {$needs_display && !$q_has_display} {
+    puts "skip: X2217-Q3 $nm -- it drives keys on the drawing area and there is no display, so nothing was edited"
+    continue
+  }
+  set d [file join $root q_$nm] ; file mkdir $d
+  set q_before [q_lib_tildes]
+  set q_script [file join $here $nm.tcl]
+  set body [run_child $d $q_script]
+  set said {}
+  foreach l [split $body \n] { if {[string match $verdict [string trim $l]]} { set said [string trim $l] } }
+  set gained {}
+  foreach t [q_lib_tildes] { if {[lsearch -exact $q_before $t] < 0} { lappend gained $t } }
+  check "X2217-Q3 $nm ran, passed, and left no autosave file in the tree's library" \
+    [expr {$said ne {} && $gained eq {}}] \
+    "(left={$gained} child said: [expr {$said ne {} ? $said : [q_why $q_script $body]}])"
+  # only the one file these four can write, and only because none stood before them
+  if {[lsearch -exact $gained xschem_library/examples/Q1~.sch] >= 0} {
+    catch {file delete [file join $repo xschem_library examples Q1~.sch]}
+  }
 }
 
 # --- G: THE REGISTERED POPULATION, HELD WHERE IT RUNS (issue 1919, the close) --

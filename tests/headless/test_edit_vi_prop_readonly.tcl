@@ -42,6 +42,12 @@ proc check {name ok detail} {
 set has_gui [expr {[info commands winfo] ne {}}]
 puts "info: has_gui=$has_gui"
 
+# ISSUE 2217: this check edits a cell OF THE TREE in memory. With the autosave on, the first
+# edit wrote xschem_library/examples/Q1~.sch beside it and the check ended with the edit
+# unsaved: the file stayed (git does not show it), and an xschem that opens Q1.sch there by
+# hand offers it as unsaved work. So the autosave is off before the first load; rows
+# X2217-Q1 and X2217-Q3 of test_no_untitled_litter hold this line and what it is for.
+set ::autosave_backup 0
 xschem load $sch            ;# editable, never saved; all checks in-memory
 xschem unselect_all         ;# lastsel==0 -> GLOBAL prop arm (schprop, spice default)
 set orig [xschem get schprop]

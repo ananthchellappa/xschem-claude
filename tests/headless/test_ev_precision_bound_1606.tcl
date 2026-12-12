@@ -2143,8 +2143,11 @@ proc child {tag body {arm nogui}} {
   set rc 0 ; set out ""
   if {$arm eq {display}} {
     set dd [file join $::repo tests headless devdisplay.sh]
+    # --nolog (issue 2217): a start on a display with neither --nolog nor --logdir writes a
+    # session log into $TMPDIR, else /tmp, where ten names are shared by every session of the
+    # machine. No row here reads that log. Row X2217-TD11L of test_t1_display_arm measures it.
     if {[catch {exec $dd exec timeout 90 [info nameofexecutable] \
-                --pipe -q --script $t 2>@1} out]} { set rc [child_rc $::errorCode] }
+                --pipe -q --nolog --script $t 2>@1} out]} { set rc [child_rc $::errorCode] }
   } else {
     ## PWD=$::dir (issue 1919, the close): `cd` moves the working directory and not
     ## $PWD, which is where xschem puts the autosave of an untitled buffer. A child

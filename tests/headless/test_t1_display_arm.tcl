@@ -47,6 +47,10 @@
 # and must run its gated rows rather than skip them. A control run of one
 # member with a state dir that does not exist must skip, so the row is not
 # green merely because the gate stopped asking.
+# X2217-TD11L rides on it: the children of TD11 are handed a temp folder inside
+# this fence's scratch, and after them no session log (Xschem.log*) stands in
+# it -- a display child started with neither --nolog nor --logdir writes one
+# into $TMPDIR, else /tmp, which every session of the machine shares.
 #
 #   headless (the only arm; the displays here are fixtures it starts and stops)
 #     tests/headless/run_suites.sh --nogui test_t1_display_arm
@@ -846,11 +850,15 @@ foreach h $hlist {
 ## children shared it, and passed when they did not.
 set td11 {} ; set td11ok {}
 set n11 0
+## Every child of this row gets a temp folder inside this fence's scratch, for
+## row X2217-TD11L below: what a child's own xschem starts write into $TMPDIR
+## is then read here and never lands in the machine's shared /tmp.
+set t11 [file join $S tmp11] ; file mkdir $t11
 foreach m $pop {
   lassign $m h f ids
   set rc 0
   set h11 [file join $S home11_[incr n11]] ; file mkdir $h11
-  if {[catch {exec timeout 240 env -u DISPLAY HOME=$h11 XSCHEM_DEVDISPLAY_DIR=$FSD DEVDISPLAY_NUM=$FN \
+  if {[catch {exec timeout 240 env -u DISPLAY HOME=$h11 TMPDIR=$t11 XSCHEM_DEVDISPLAY_DIR=$FSD DEVDISPLAY_NUM=$FN \
                 $XS --nogui --pipe -q --script $f 2>@1} o opt]} { set rc 1 }
   set sk {}
   foreach id $ids { if {[regexp -line "^skip: [string map {( \\( ) \\) . \\.} $id] --" $o]} { lappend sk $id } }
@@ -867,7 +875,7 @@ if {[llength $pop]} {
   foreach m $pop { set z [file size [lindex $m 1]] ; if {$bsz eq {} || $z < $bsz} { set bsz $z ; set best $m } }
   lassign $best h f ids
   set h11 [file join $S home11_ctl] ; file mkdir $h11
-  catch {exec timeout 240 env -u DISPLAY HOME=$h11 XSCHEM_DEVDISPLAY_DIR=[file join $S nonexistent] DEVDISPLAY_NUM=$FN \
+  catch {exec timeout 240 env -u DISPLAY HOME=$h11 TMPDIR=$t11 XSCHEM_DEVDISPLAY_DIR=[file join $S nonexistent] DEVDISPLAY_NUM=$FN \
            $XS --nogui --pipe -q --script $f 2>@1} co
   set ctl [list [file tail $h] [regexp -line "^skip: [string map {( \\( ) \\) . \\.} [lindex $ids 0]] --" $co]]
 }
@@ -877,6 +885,34 @@ check TD11-every-hcases-row-gated-on-devdisplay-status-runs-on-the-display-T1-ha
  ran their gated rows on :$FN named only by XSCHEM_DEVDISPLAY_DIR/DEVDISPLAY_NUM: [expr {[llength $td11ok] ? [join $td11ok {; }] : {none}}];\
  failed or still skipped (must be none): [expr {[llength $td11] ? [join $td11 {; }] : {none}}];\
  control [lindex $ctl 0] with a missing state dir skipped=[lindex $ctl 1] (must be 1)"
+
+## ---------------------------------------------------------------------------
+## X2217-TD11L -- NO CHILD OF TD11 LEAVES A SESSION LOG (issue 2217). The gated
+## rows of those suites start xschem on a display. A start on a display with
+## neither --nolog nor --logdir writes its session log, Xschem.log or
+## Xschem.log.<n>, into $TMPDIR, else /tmp, where ten names are shared by every
+## session of the machine: each such start pushed somebody's log out of the
+## set, at every run of this fence and of the suites themselves. The suites
+## carry --nolog on that start now. This row measures it and does not read
+## their text: every child of TD11 was handed the temp folder $t11, and after
+## them no session log stands in it. It asks for at least one suite whose gated
+## rows ran, or it would be green over children that started nothing.
+## ---------------------------------------------------------------------------
+set t11logs [lsort [glob -nocomplain -tails -directory $t11 Xschem.log*]]
+set t11by {}
+foreach l $t11logs {
+  set who ?
+  catch {
+    set lfd [open [file join $t11 $l] r] ; gets $lfd ; gets $lfd launch ; close $lfd
+    regexp -- {--script\s+(\S+)} $launch -> who
+    set who [file tail [file dirname $who]]/[file tail $who]
+  }
+  lappend t11by $who
+}
+check X2217-TD11L-no-child-of-TD11-leaves-a-session-log-in-its-temp-folder \
+  [expr {[llength $td11ok] >= 1 && [llength $t11logs] == 0}] \
+  "-- [llength $td11ok] suite(s) ran their gated rows on a display with TMPDIR=$t11;\
+ session logs left there (must be none): [expr {[llength $t11logs] ? "[llength $t11logs], started as: [join $t11by {, }]" : {none}}]"
 
 } td_err]
 if {$td_rc} {
