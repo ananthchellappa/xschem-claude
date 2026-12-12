@@ -8,6 +8,17 @@
 # Needs X (creates windows). Run from the repo ROOT:
 #   ./src/xschem --pipe -q --nolog --script tests/headless/test_load_window_routing.tcl
 
+# issue 2239 (card N51): the subject is windows, and without a display there is one sheet
+# and no window to route to: four rows were red there (a new window, the save question of
+# a second window twice, the refusal of a window that is not there) and the other ten
+# passed on one sheet without meeting their subject. On an arm without a display the suite
+# says so and ends (tests/headless/arm_need.tcl).
+source [file join [file dirname [info script]] arm_need.tcl]
+arm_need test_load_window_routing {display}
+# the stall bound of every registered suite that reaches the event loop (row W20h of
+# test_suite_watchdog_1403): scratch.tcl arms the watchdog; nothing else of it is used here.
+source [file join [file dirname [info script]] scratch.tcl]
+
 set fail 0; set npass 0
 proc check {name ok detail} {
   global fail npass
@@ -126,5 +137,6 @@ check "LR6 -window unknown path errors" [expr {$rc != 0 && [string match {*no su
   "(rc=$rc msg=$emsg)"
 
 catch {xschem new_schematic destroy_all {}}
-if {$fail == 0} { puts "RESULT: ALL PASS ($npass checks)"; exit 0 } \
-else { puts "RESULT: $fail FAILED ($npass passed)"; exit 1 }
+# issue 2239: the gate's own banner (a whole line `OVERALL: ok (<n> checks)`), then `RESULT:` last.
+if {$fail == 0} { puts "OVERALL: ok ($npass checks)"; puts "RESULT: ALL PASS ($npass checks)"; exit 0 } \
+else { puts "OVERALL: notok"; puts "RESULT: $fail FAILED ($npass passed)"; exit 1 }

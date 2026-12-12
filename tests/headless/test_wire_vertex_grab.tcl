@@ -3,19 +3,33 @@
 # and COMMIT ON RELEASE (no STARTWIRE / wire-draw mode), instead of starting a new wire.
 #
 # Drives the REAL press dispatch (handle_button_press, callback.c) via `xschem callback`.
-# MUST run from repo ROOT under X:
-#   ./src/xschem --pipe -q --script tests/headless/test_wire_vertex_grab.tcl
+# Needs a display; it reads no file of the tree and runs from any working folder:
+#   tests/headless/run_suites.sh test_wire_vertex_grab
+# issue 2239 (card N51): on an arm without a display this suite says so and ends
+# (tests/headless/arm_need.tcl); it used to die at the next line and the launcher said NORESULT.
+source [file join [file dirname [info script]] arm_need.tcl]
+arm_need test_wire_vertex_grab {display}
+# the stall bound of every registered suite that reaches the event loop (row W20h of
+# test_suite_watchdog_1403): scratch.tcl arms the watchdog; nothing else of it is used here.
+source [file join [file dirname [info script]] scratch.tcl]
+# issue 2239: this suite edits the untitled sheet and ends without a save. With the autosave on
+# that left `untitled~.sch` in the startup folder, which one display lane of the whole regression
+# shares between its cases: row G1 of test_no_untitled_litter went red after it. The autosave is
+# off before the first edit; the suite is in that suite's list `guarded`.
+set ::autosave_backup 0
 update idletasks
 focus -force .drw
 update idletasks
 
-set ::fails 0
+set ::fails 0 ; set ::npass 0
 proc check {name ok} {
   puts "[expr {$ok ? {ok:  } : {FAIL:}}] $name"; flush stdout
-  if {!$ok} {incr ::fails}
+  if {!$ok} {incr ::fails} else {incr ::npass}
 }
 proc result {} {
-  puts [expr {$::fails == 0 ? "RESULT: ALL PASS" : "RESULT: $::fails FAILED"}]; flush stdout
+  # issue 2239: the gate's own banner (a whole line `OVERALL: ok (<n> checks)`), then `RESULT:` last.
+  puts [expr {$::fails == 0 ? "OVERALL: ok ($::npass checks)" : "OVERALL: notok"}]
+  puts [expr {$::fails == 0 ? "RESULT: ALL PASS ($::npass checks)" : "RESULT: $::fails FAILED ($::npass passed)"}]; flush stdout
   exit [expr {$::fails != 0}]
 }
 
@@ -96,10 +110,24 @@ check "junction: horizontal wire NOT shortened (still 0,0-100,0)" [has_wire 0 0 
 check "junction: vertical wire intact (100,0-100,50)" [has_wire 100 0 100 50]
 
 # === Case 4 (guard): stock cadence_compat=0 -> free end NOT grabbed (unchanged) ====
+# issue 2239 (card N51): "stock" is cadence off AND fluid editing off. Fluid editing came
+# after this suite, is ON by default, and gates the grab of a free end by itself, whatever
+# the cadence switch says (handle_button_press, callback.c: "fluid_editing (C4)"). The row
+# set the cadence switch alone and was red on every run since. It now sets both, and the
+# row after it holds what the default does today.
+set vg_fluid0 [expr {[info exists ::fluid_editing] ? $::fluid_editing : 1}]
 setup
 set ::cadence_compat 0
+set ::fluid_editing 0
 sdrag 100 0 60 0
-check "stock(cadence off): free end NOT grabbed, wire keeps length (0,0-100,0)" \
+check "stock(cadence off, fluid editing off): free end NOT grabbed, wire keeps length (0,0-100,0)" \
   [has_wire 0 0 100 0]
+setup
+set ::cadence_compat 0
+set ::fluid_editing 1
+sdrag 100 0 60 0
+check "cadence off, fluid editing ON (the default): the free end IS grabbed, the wire is (0,0)-(60,0), one wire" \
+  [expr {[has_wire 0 0 60 0] && [xschem get wires] == 1}]
+set ::fluid_editing $vg_fluid0
 
 result

@@ -10,10 +10,21 @@
 #
 # Run from the source tree (headless, needs the xschem token primitives):
 #   cd src && timeout -s KILL 120 ./xschem -q --script ../tests/property_form/wrap.tcl
-# Results in /tmp/sh_pf_test.log. PASS/FAIL per check, final line DONE.
+# Results in ONE FILE PER RUN, whose path the run prints (`property form checks: ... verdict
+# file: <path>`): PASS/FAIL per check, final line DONE. The file is PF_VERDICT where the
+# caller names one; else sh_pf_test.<pid>.log under $TMPDIR, or under /tmp where no TMPDIR
+# is set. It used to be the fixed /tmp/sh_pf_test.log, which every run of every tree wrote
+# over (issue 2239).
 
 set ::pf_dir [file normalize [file dirname [info script]]]
-set ::logfd [open /tmp/sh_pf_test.log w]
+proc pf_verdict_path {} {
+  if {[info exists ::env(PF_VERDICT)] && $::env(PF_VERDICT) ne {}} { return $::env(PF_VERDICT) }
+  set d /tmp
+  if {[info exists ::env(TMPDIR)] && $::env(TMPDIR) ne {} && [file isdirectory $::env(TMPDIR)]} { set d $::env(TMPDIR) }
+  return [file join $d sh_pf_test.[pid].log]
+}
+set ::pf_verdict [pf_verdict_path]
+set ::logfd [open $::pf_verdict w]
 
 proc check {what cond} {
   if { [catch {uplevel 1 [list expr $cond]} res] } {
@@ -48,4 +59,9 @@ if { [catch {source $::pf_dir/body.tcl} err] } {
 puts $::logfd "DONE"
 flush $::logfd
 close $::logfd
+# the counts are read back from the file itself, so they are what a reader of it finds
+set pf_fd [open $::pf_verdict r] ; set pf_txt [read $pf_fd] ; close $pf_fd
+puts "property form checks: [regexp -all -line {^PASS} $pf_txt] PASS, [regexp -all -line {^FAIL} $pf_txt] FAIL,\
+[regexp -all -line {^(ERROR|PFERR)} $pf_txt] error line(s); verdict file: $::pf_verdict"
+flush stdout
 exit

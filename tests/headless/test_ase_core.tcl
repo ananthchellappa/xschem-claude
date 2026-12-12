@@ -3694,15 +3694,28 @@ check "NT16 0658 R3 the LIVE ::xschem::notify is the FOUR-SINK one, not the\
 # the witness is FRESH FOR THIS CALL. `short {}` is the second discriminator:
 # the message is 71 characters, so the full channel would record a 28-char
 # clipped short form and only the bootstrap records {}.
+## issue 2239 (card N51): the sink list these two rows want is the ARM's. The bootstrap's
+## one sink is the session log: with a log open (--logdir) its honest list is `log`, and the
+## notice must then BE in that file; with --nolog the list is empty. The rows wanted the
+## empty list on every arm and were red wherever a session log was open.
+proc nt_want_sinks {} { return [expr {[xschem get actionlog_filename] ne {} ? {log} : {}}] }
+proc nt_in_log {msg} {
+  set f [xschem get actionlog_filename]
+  if {$f eq {}} { return no-log }
+  if {[catch {set fd [open $f r] ; set t [read $fd] ; close $fd}]} { return unread }
+  return [expr {[string first $msg $t] >= 0 ? {in-the-log} : {NOT-in-the-log}}]
+}
+proc nt_want_in_log {} { return [expr {[xschem get actionlog_filename] ne {} ? {in-the-log} : {no-log}}] }
 set NT_LONG_A {NT17 the notification channel is gone and this notice must still be made}
 set nt17_rc [catch {nt_no_notify {::ase::echo $::NT_LONG_A error}} nt17_r]
 check "NT17 0658 R1/R2 with ::xschem::notify RENAMED AWAY, ase::echo still\
  reaches the bootstrap: it does not raise, and notify_last is FRESH FOR THIS\
- CALL with no short form, no remedy and an HONEST (empty, --nolog) sink list" \
+ CALL with no short form, no remedy and an HONEST sink list for this arm (empty\
+ with --nolog; `log` with a session log, and the notice is in that file)" \
   [list $nt17_rc [nt_field msg] [nt_field tag] [nt_field short] \
         [nt_field menu] [nt_field command] [nt_field sinks] \
-        [expr {[string length $NT_LONG_A] > 28 ? 1 : 0}]] \
-  [list 0 $NT_LONG_A error {} {} {} {} 1]
+        [expr {[string length $NT_LONG_A] > 28 ? 1 : 0}] [nt_in_log $NT_LONG_A]] \
+  [list 0 $NT_LONG_A error {} {} {} [nt_want_sinks] 1 [nt_want_in_log]]
 
 # --- NT18: the same row for wviewer::echo -----------------------------------
 # Separate row on purpose: the two delegates were byte-identical copies before
@@ -3710,9 +3723,9 @@ check "NT17 0658 R1/R2 with ::xschem::notify RENAMED AWAY, ase::echo still\
 set NT_LONG_B {NT18 the waveform viewer delegate must reach the durable log too}
 set nt18_rc [catch {nt_no_notify {::wviewer::echo $::NT_LONG_B error}} nt18_r]
 check "NT18 0658 R2 with the channel gone wviewer::echo reaches the bootstrap\
- too, with its own fresh witness" \
-  [list $nt18_rc [nt_field msg] [nt_field tag] [nt_field short] [nt_field sinks]] \
-  [list 0 $NT_LONG_B error {} {}]
+ too, with its own fresh witness (the sink list is this arm's, as in NT17)" \
+  [list $nt18_rc [nt_field msg] [nt_field tag] [nt_field short] [nt_field sinks] [nt_in_log $NT_LONG_B]] \
+  [list 0 $NT_LONG_B error {} [nt_want_sinks] [nt_want_in_log]]
 
 # --- NT19: the I1 fences -- the bootstrap is SMALLER, and there is ONE delegate
 # "If you find yourself copying the trimright / trailing-backslash pad /

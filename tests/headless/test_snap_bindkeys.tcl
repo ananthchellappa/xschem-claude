@@ -21,15 +21,27 @@
 #   DISPLAY=:0 ./src/xschem --pipe -q --logdir $(mktemp -d) \
 #       --script tests/headless/test_snap_bindkeys.tcl
 
-set ::fail 0
+set ::fail 0 ; set ::npass 0 ; set ::nfail 0
 proc check {name ok {info {}}} {
-  if {$ok} { puts "ok   - $name" } else { puts "FAIL - $name $info" ; set ::fail 1 }
+  if {$ok} { puts "ok   - $name" ; incr ::npass } else { puts "FAIL - $name $info" ; set ::fail 1 ; incr ::nfail }
 }
 
 if {![info exists tk_version] || ![winfo exists .drw]} {
+  puts "skip: test_snap_bindkeys -- every row needs a display and the session log, and this start has no display; the armed spelling is: tests/headless/run_suites.sh --logdir test_snap_bindkeys"
   puts "RESULT: SKIP (no X)"
   return
 }
+# issue 2239 (card N51): on an arm without what it needs this suite says so and ends
+# (tests/headless/arm_need.tcl); it used to die at the next line and the launcher said NORESULT.
+source [file join [file dirname [info script]] arm_need.tcl]
+arm_need test_snap_bindkeys {display log}
+# the stall bound of every registered suite that reaches the event loop (row W20h of
+# test_suite_watchdog_1403): scratch.tcl arms the watchdog; nothing else of it is used here.
+source [file join [file dirname [info script]] scratch.tcl]
+# issue 2239: every file of the tree is found from this script's own place, never from the
+# working folder: the whole regression starts a display case from tests/ with a relative
+# script path, and from there `xschem_library/...` names nothing.
+set sb_repo [file normalize [file join [file dirname [info script]] .. ..]]
 update idletasks
 focus -force .drw
 update idletasks
@@ -63,7 +75,7 @@ check "plain Up still bound to view.scroll_up"     [has $rows {*key 65362 0 canv
 check "plain Down still bound to view.scroll_down" [has $rows {*key 65364 0 canvas view.scroll_down*}]
 
 # --- 2. schematic: x2 / x0.5 ------------------------------------------------
-xschem load xschem_library/examples/nand2.sch
+xschem load $sb_repo/xschem_library/examples/nand2.sch
 xschem set cadsnap 10
 set s0 $cadsnap
 key $UP $ALT
@@ -130,7 +142,7 @@ check "the logged line replays to the same snap" [expr {$cadsnap == 20}] "line='
 xschem set cadsnap 10
 
 # --- 3. symbol editor -------------------------------------------------------
-xschem load xschem_library/devices/nmos4.sym
+xschem load $sb_repo/xschem_library/devices/nmos4.sym
 check "a .sym is loaded" [string match {*.sym} [xschem get schname]]
 set s0 $cadsnap
 key $UP $ALT
@@ -139,7 +151,7 @@ key $DOWN $ALT
 check "Alt+Down halves cadsnap (symbol editor)" [expr {$cadsnap == $s0}] "got $cadsnap"
 
 # --- 4. read-only view ------------------------------------------------------
-xschem load xschem_library/examples/nand2.sch
+xschem load $sb_repo/xschem_library/examples/nand2.sch
 xschem set readonly 1
 check "the view really is read-only" [expr {[xschem get readonly] == 1}]
 set s0 $cadsnap
@@ -203,7 +215,7 @@ proc gvar {k} {
 }
 proc weight {} { list [gvar lw] [gvar cadhalfdotsize] }
 
-xschem load xschem_library/examples/nand2.sch
+xschem load $sb_repo/xschem_library/examples/nand2.sch
 xschem zoom_full ; update idletasks
 check "linewidth_follows_snap defaults to 0" [expr {$linewidth_follows_snap == 0}]
 xschem set cadsnap 10
@@ -224,7 +236,7 @@ check "zoom still changes the line width" [expr {[weight] ne $w0}] "was $w0 now 
 xschem zoom_out ; update idletasks
 
 # the same in the symbol editor
-xschem load xschem_library/devices/nmos4.sym
+xschem load $sb_repo/xschem_library/devices/nmos4.sym
 xschem zoom_full ; update idletasks
 xschem set cadsnap 10
 set ws [weight]
@@ -234,7 +246,7 @@ check "symbol view: snap 40 leaves line width + dot size alone" \
 xschem set cadsnap 10
 
 # opting back in restores the old stock coupling
-xschem load xschem_library/examples/nand2.sch
+xschem load $sb_repo/xschem_library/examples/nand2.sch
 xschem zoom_full ; update idletasks
 xschem set linewidth_follows_snap 1
 xschem set cadsnap 10
@@ -264,7 +276,7 @@ check "View menu offers 'Line width follows snap'" $found
 # session under the later checks. The runtime effect of these exact two lines is
 # what every check above already exercised.
 set rc {}
-foreach cand {src/cadence_style_rc ../../src/cadence_style_rc} {
+foreach cand [list [file join $sb_repo src cadence_style_rc]] {
   if {[file exists $cand]} { set rc $cand ; break }
 }
 if {$rc eq {}} {
@@ -277,4 +289,5 @@ if {$rc eq {}} {
     [regexp {xschem bind key 65364 alt canvas view\.snap_half} $body]
 }
 
-if {$::fail} { puts "RESULT: FAIL" } else { puts "RESULT: ALL PASS" }
+# issue 2239: the gate's own banner (a whole line `OVERALL: ok (<n> checks)`), then `RESULT:` last.
+if {$::fail} { puts "OVERALL: notok" ; puts "RESULT: $::nfail FAILED ($::npass passed)" } else { puts "OVERALL: ok ($::npass checks)" ; puts "RESULT: ALL PASS ($::npass checks)" }

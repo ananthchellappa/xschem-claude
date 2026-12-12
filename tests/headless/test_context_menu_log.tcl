@@ -7,6 +7,13 @@
 # Run under X with --pipe and --logdir:
 #   ./src/xschem --pipe -q --logdir $(mktemp -d) \
 #       --script tests/headless/test_context_menu_log.tcl
+# issue 2239 (card N51): on an arm without what it needs this suite says so and ends
+# (tests/headless/arm_need.tcl); it used to die at the next line and the launcher said NORESULT.
+source [file join [file dirname [info script]] arm_need.tcl]
+arm_need test_context_menu_log {display log}
+# the stall bound of every registered suite that reaches the event loop (row W20h of
+# test_suite_watchdog_1403): scratch.tcl arms the watchdog; nothing else of it is used here.
+source [file join [file dirname [info script]] scratch.tcl]
 update idletasks
 focus -force .drw
 update idletasks
@@ -22,9 +29,9 @@ set ::autosave_backup 0
 
 proc check {name ok} {
   puts "[expr {$ok ? {ok:  } : {FAIL:}}] $name"
-  if {!$ok} {incr ::fails}
+  if {!$ok} {incr ::fails} else {incr ::npass}
 }
-set ::fails 0
+set ::fails 0 ; set ::npass 0
 
 proc loglines {} {
   set fd [open [xschem get actionlog_filename] r]
@@ -72,7 +79,10 @@ update idletasks
 #    succeeds and is replayable.
 set fixdir [file dirname [xschem get actionlog_filename]]
 set fix [file normalize [file join $fixdir nand2.sch]]
-file copy -force xschem_library/examples/nand2.sch $fix
+# issue 2239: every file of the tree is found from this script's own place, never from the
+# working folder: the whole regression starts a display case from tests/ with a relative
+# script path, and from there `xschem_library/...` names nothing.
+file copy -force [file normalize [file join [file dirname [info script]] .. .. xschem_library examples nand2.sch]] $fix
 file copy -force $fix [file join $fixdir nand2~.sch]          ;# an autosave beside it ...
 file mtime $fix [expr {[clock seconds] - 3600}]               ;# ... newer than the sheet
 file mtime [file join $fixdir nand2~.sch] [clock seconds]     ;# (a copy keeps its source's time)
@@ -91,6 +101,8 @@ check "log file is source-able" \
 # clean RAIL teardown (issue 0002): drop the auto-opened CIW before exit
 catch {destroy .ciw}; update
 
-puts [expr {$::fails == 0 ? "RESULT: ALL PASS" : "RESULT: $::fails FAILED"}]
+# issue 2239: the gate's own banner (a whole line `OVERALL: ok (<n> checks)`), then `RESULT:` last.
+puts [expr {$::fails == 0 ? "OVERALL: ok ($::npass checks)" : "OVERALL: notok"}]
+puts [expr {$::fails == 0 ? "RESULT: ALL PASS ($::npass checks)" : "RESULT: $::fails FAILED ($::npass passed)"}]
 flush stdout
 exit [expr {$::fails != 0}]

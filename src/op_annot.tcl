@@ -4005,7 +4005,17 @@ proc op_annot::opdump_autofill {} {
 }
 
 proc op_annot::opdump_read {path} {
-  set path [string tolower $path]
+  ## ISSUE 2199 -- THE PATH IT IS GIVEN FIRST. op_annot::opdump_find answers the
+  ## dump that is THERE: the lowercased one a run leaves, else the one beside the
+  ## raw under the raw's own spelling, which is how a saved result keeps it
+  ## (ase::saved_save copies the dump case-kept). Lowercasing that answer again
+  ## here made a file that is not there out of one that is, wherever the saved
+  ## result's folder -- its name, its library or its cell -- has a capital
+  ## letter: the merge answered `no operating-point dump` and Annotate showed no
+  ## device number. So the given spelling is read where a file is there, and only
+  ## where none is the lowercased one, as before (a caller that hands the raw's
+  ## rootname of a run still finds the simulator's file).
+  if {![file exists $path]} { set path [string tolower $path] }
 
   ## G1 -- THE FILE THAT IS NOT THERE. This is hazard 1 arriving: ngspice
   ## exited 0 and the raw is perfectly good, so nothing upstream of here knows

@@ -10,6 +10,13 @@
 #   MW5..MW8  Phase 1-3 (per-window tabs, detach, attach, lock) <-- pending stubs
 # Each live check is expected to FAIL until its phase lands (that is the RED state).
 
+# issue 2239 (card N51): on an arm without what it needs this suite says so and ends
+# (tests/headless/arm_need.tcl); it used to die at the next line and the launcher said NORESULT.
+source [file join [file dirname [info script]] arm_need.tcl]
+arm_need test_multi_window {display}
+# the stall bound of every registered suite that reaches the event loop (row W20h of
+# test_suite_watchdog_1403): scratch.tcl arms the watchdog; nothing else of it is used here.
+source [file join [file dirname [info script]] scratch.tcl]
 set fail 0
 set npass 0
 proc check {name ok detail} {
@@ -217,9 +224,12 @@ pend "MW8 mode lock relaxed: Tabbed-interface menu not disabled with >=2 context
 catch {xschem new_schematic destroy_all {}}
 
 if {$fail == 0} {
+  # issue 2239: the gate's own banner (a whole line `OVERALL: ok (<n> checks)`), then `RESULT:` last.
+  puts "OVERALL: ok ($npass checks)"
   puts "RESULT: ALL PASS ($npass checks)"
   exit 0
 } else {
+  puts "OVERALL: notok"
   puts "RESULT: $fail FAILED ($npass passed)"
   exit 1
 }

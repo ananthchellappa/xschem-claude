@@ -368,6 +368,13 @@ if {[focus -displayof $cv] ne $cv} {
   t_ended
   set told {}
   foreach a $::t_echo { if {[lindex $a 1] eq {error}} { set told [lindex $a 0] } }
+  ## issue 2239 (card N51): THE ROW READ THE STACKING ORDER TOO EARLY. The session window
+  ## comes forward by a `raise` (ase::ui::status_front) that the window manager carries
+  ## out in its own time, and `wm stackorder` asks the X server: read in the moment the
+  ## sentence went up it could still answer the old order, and the row was red once in
+  ## many runs with its fourth value 0. The order is now waited for, bounded, and then
+  ## read: a session window that never comes forward is still red, after the wait.
+  t_until {expr {[lsearch -exact [wm stackorder .] $::gtop] > [lsearch -exact [wm stackorder .] [winfo toplevel $::cv]]}} 4000
   set so [wm stackorder .]
   puts "say: the run key, refused -> [t_sc] {[string range [t_why] 0 80]…} keyboard on [focus -displayof $cv]"
   lappend w7 [t_sc] [expr {$told ne {} && [t_why] eq $told}] \

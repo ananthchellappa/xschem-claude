@@ -120,6 +120,42 @@ proc tree {dir} {
 set here [file normalize [file dirname [info script]]]
 set repo [file normalize [file join $here .. ..]]
 source [file join $here scratch.tcl]
+## issue 2239 (card N51): UNDER A PATH WITH A CAPITAL LETTER this suite was red at rows
+## SVR0 and SVR10, and it wrote outside its scratch. The product hands the simulator the
+## OP dump's path in lower case, ALL of it, deliberately (`op_annot::opdump_path`: the
+## simulator folds a redirect's path, folders included, and the product says so where a
+## dump is not found), and the fixture below plants the dump where the simulator would
+## write it. With a capital in the scratch's path that is a TWIN folder beside the real
+## one: the two rows looked for the planted dump in the real one, and every run left its
+## planted dumps in the twin, outside the tree. A run folder with a capital in its path
+## is the simulator's limit and not this suite's subject. So where the scratch root has
+## a capital, the suite takes a root without one -- a folder of THIS RUN's own (its pid is
+## in the name, so no two runs, trees or sessions share one) under $TMPDIR, else under
+## /tmp -- says so in a `note:` line, and plants nothing outside it. Where
+## neither is to be had it says that in one red row and starts nothing.
+set SVR_ROOT0 [__scratch_root]
+if {[string tolower $SVR_ROOT0] ne $SVR_ROOT0} {
+  set SVR_ALT {}
+  foreach _c [list [expr {[info exists ::env(TMPDIR)] ? $::env(TMPDIR) : {}}] /tmp] {
+    if {$_c eq {}} continue
+    set _c [file normalize $_c]
+    if {[string tolower $_c] eq $_c && [file isdirectory $_c] && [file writable $_c]} {
+      set SVR_ALT [file join $_c xschem-test-scratch.[pid]] ; break
+    }
+  }
+  if {$SVR_ALT eq {}} {
+    puts "FAIL: SVR-P a scratch folder with no capital letter in its path: this suite's is $SVR_ROOT0, and neither \$TMPDIR nor /tmp is a folder without one that can be written -- give it one with XSCHEM_TEST_SCRATCH=<folder> : FAIL"
+    puts "OVERALL: notok"
+    puts "RESULT: 1 FAILED (0 passed)"
+    exit 1
+  }
+  set ::env(XSCHEM_TEST_SCRATCH) $SVR_ALT
+  ## the root made here is taken away again at the end, once scratch.tcl has removed this
+  ## run's own folder in it: a delete WITHOUT -force, which takes an empty folder only
+  rename ::exit ::svr_exit_2239
+  proc ::exit {{code 0}} { catch {__scratch_cleanup_all} ; catch {file delete $::SVR_ALT} ; ::svr_exit_2239 $code }
+  puts "note: scratch-moved -- this suite's scratch root $SVR_ROOT0 has a capital letter in its path; it runs in $SVR_ALT (the simulator is handed the OP dump's path in lower case)"
+}
 set scratch [test_scratch saved_1705]
 test_sim_registry_isolate
 
@@ -175,6 +211,40 @@ proc mksession {key dir {lib L} {cell tb} {extra {}}} {
   return $p
 }
 
+## the OP dump a run leaves, in the shape the reader reads (issue 2199): a first line
+## that is no device, then two device blocks, three numbers in all. VARIANT moves one.
+proc opdump_body {variant} {
+  set b "OP dump v$variant\n"
+  append b "m.x1.m1:\n    id                 = ${variant}e-05\n    gm                 = 0.0002\n"
+  append b "m.x1.m2:\n    id                 = 3e-05\n"
+  return $b
+}
+## issue 2199: what the merge READ of the dump beside the raw RAW, into that raw's own
+## operating point: {devices parameters <one device number>}. Anything else -- the
+## merge's error, a stale answer, a raw that does not load -- is returned in words, so
+## a row that compares with the three figures is red on it.
+proc svr_merge_counts {raw} {
+  catch {xschem raw clear}
+  if {[catch {xschem raw_read $raw op} e]} { return "RAW NOT LOADED: $e" }
+  set m [pcall op_annot::opdump_merge $raw]
+  set id [pcall op_annot::raw_or_blank {@m.x1.m1[id]}]
+  catch {xschem raw clear}
+  if {[dg $m error {}] ne {}} { return "MERGE ERROR: [dg $m error]" }
+  if {[dg $m stale 0] != 0} { return "MERGE STALE: $m" }
+  return [list [dg $m devices] [dg $m params] $id]
+}
+## issue 2199: the same through the door Annotate publishes through -- the raw is
+## loaded and `xschem update_op` is called, NO merge by hand (op_annot::opdump_autofill
+## reads the current raw's dump there). Answers the SECOND device's number, else {}.
+proc svr_autofill_id {raw} {
+  catch {xschem raw clear}
+  if {[catch {xschem raw_read $raw op} e]} { return "RAW NOT LOADED: $e" }
+  catch {xschem update_op}
+  set id [pcall op_annot::raw_or_blank {@m.x1.m2[id]}]
+  catch {xschem raw clear}
+  return $id
+}
+
 ## a complete run directory. VARIANT 1 or 2 gives different values. Every
 ## artifact is given an explicit, ordered mtime so freshness is deterministic.
 set T0 [expr {[clock seconds] - 7200}]
@@ -218,7 +288,7 @@ proc mkrun {dir variant {cell tb}} {
   }
   ## the OP dump, under the name the simulator was given (lowercased)
   set od [op_annot::opdump_path $raw]
-  set p [wr $od "OP dump v$variant\n"]
+  set p [wr $od [opdump_body $variant]]
   file mtime $p [expr {$t + 20}]
   ## never copied
   foreach f [list ${cell}_ase_evtprobe.spice ctr.so ctr.stamp ${cell}_ase.raw.ckpt.tmp] {
@@ -252,6 +322,10 @@ mksession $HZKEY $HZ
 
 # --- SVR0: the fixture is present and the two runs really differ ---------------
 group SVR0 {
+  ## issue 2239: the premise of the planted OP dump (see the note where the scratch is made)
+  check {SVR0 the scratch this run plants in has no capital letter in its path, so the dump the fixture plants where the simulator would write it is INSIDE the scratch} \
+    [list [expr {[string tolower $scratch] eq $scratch ? 1 : 0}] \
+          [expr {[op_annot::opdump_path [file join $LIVE tb_ase.raw]] eq [file join $LIVE tb_ase.opinfo] ? 1 : 0}]] {1 1}
   set want {tb_ase.raw tb_ase.log tb_ase.plotmap tb_ase.meas tb_ase.spice
             tb_ase.runstate tb_ase.raw.ckpt tb_ase.effective tb_ase.cosim ctr.vcd
             tb_ase_evt.vcd tb.spice tb_ase.s2p tb_ase_sp0.s2p .spiceinit tb_ase.opinfo
@@ -427,11 +501,29 @@ group SVR14 {
   set lo [file join [dg $r1 dir] tb_ase.raw]
   set fu [pcall op_annot::opdump_find $up]
   set fl [pcall op_annot::opdump_find $lo]
-  set mu [pcall op_annot::opdump_merge $up]
-  check {SVR14 the OP dump lands case-kept and opdump_find finds it for an UPPERCASE and a lowercase saved name; the merge reads it} \
-    [list [file tail [file dirname $fu]] [file isfile $fu] [file isfile $fl] \
-          [slurp $fu] [expr {[dg $mu error {}] ne {} || [dg $mu stale 0] == 0}]] \
-    [list TT_27C 1 1 "OP dump v1\n" 1]
+  check {SVR14 the OP dump lands case-kept and opdump_find finds it for an UPPERCASE and a lowercase saved name} \
+    [list [file tail [file dirname $fu]] [file isfile $fu] [file isfile $fl] [slurp $fu]] \
+    [list TT_27C 1 1 [opdump_body 1]]
+  ## issue 2199: the merge READS the dump. Until then this row took the merge's ERROR
+  ## for a pass (the reader lowercased the path opdump_find had just found, and no file
+  ## is at the lowercased one), so a saved result under a folder with a capital never
+  ## got its device numbers and no row said so.
+  check {SVR14 a saved result NAMED with a capital (TT_27C): the merge reads its OP dump -- devices, parameters and one device number} \
+    [svr_merge_counts $up] {2 3 1e-05}
+  check {SVR14 a saved result with a lowercase name under a LIBRARY folder with a capital (L): the same} \
+    [list [regexp {/saved/L/tb/tt_27c_low/} $lo] [svr_merge_counts $lo]] {1 {2 3 1e-05}}
+  check {SVR14 and with no merge called by hand: the raw of TT_27C loaded and published (xschem update_op, the door Annotate takes) has the device number of its dump} \
+    [svr_autofill_id $up] 3e-05
+  ## the one whose whole path is lower case, read as before the change: its own run
+  ## folder and a library spelled small
+  set kl lowlib/tb/s14
+  set dl [file join $scratch run14low]
+  mkrun $dl 1
+  mksession $kl $dl lowlib tb
+  set r2 [pcall ase::saved_save $kl tt_low {} {} 0]
+  set al [file join [dg $r2 dir] tb_ase.raw]
+  check {SVR14 a saved result whose whole path is lower case reads its OP dump as before} \
+    [list [dg $r2 ok] [string equal $al [string tolower $al]] [svr_merge_counts $al]] {1 1 {2 3 1e-05}}
   check {SVR14 the lowercased spelling is unchanged (the simulator is handed it)} \
     [pcall op_annot::opdump_path /A/B.raw] /a/b.opinfo
 }
@@ -1573,6 +1665,37 @@ group SVR51 {
     [list $a $b $c $e] \
     [list [list [list attach [file join $sv tb_ase.raw]]] {} {} \
           [list [list attach [file join $LIVE tb_ase.raw]]]]
+}
+group SVR51 {
+  ## issue 2199: the same door with NOTHING of the annotate half stood in. The saved
+  ## result TT_27C is the session's picked result (ase::result_sel_note, what Results >
+  ## `Select...` records), Annotate's loader attaches its raw (op_annot::db_attach,
+  ## `xschem annotate_op`), and the database then carries the device numbers of the
+  ## dump beside it. Only the staleness question is answered for it: the fixture has
+  ## no sheet a run could be older than.
+  set sv [file join $SROOT TT_27C]
+  xschem raw clear
+  rename ::ase::results_stale ::ase::results_stale__svr51
+  proc ::ase::results_stale {args} {return 0}
+  ase::result_sel_note $KEY [file join $sv tb_ase.raw]
+  set al [pcall ase::ui::annot_ensure_loaded $KEY 1]
+  set got {} ; catch {set got [file normalize [xschem raw rawfile]]}
+  set id1 [pcall op_annot::raw_or_blank {@m.x1.m1[id]}]
+  set id2 [pcall op_annot::raw_or_blank {@m.x1.m2[id]}]
+  set vo [pcall op_annot::raw_or_blank {v(out)}]
+  ## what the dump beside that raw says for the first device (the folder was saved
+  ## over by the rows above, so the figure is read from the file, not written here)
+  set want {}
+  regexp {m\.x1\.m1:\n +id += (\S+)} [slurp [pcall op_annot::opdump_find [file join $sv tb_ase.raw]]] -> want
+  ase::result_sel_note $KEY {}
+  catch {::op_annot::db_detach}
+  rename ::ase::results_stale {}
+  rename ::ase::results_stale__svr51 ::ase::results_stale
+  catch {xschem raw clear}
+  check {SVR51 Annotate on the picked saved result TT_27C, nothing of the annotate half stood in: its raw is attached and the device numbers of its dump are in the database beside the node voltage} \
+    [list $al [string equal $got [file normalize [file join $sv tb_ase.raw]]] \
+          [expr {$want ne {} && $id1 eq $want}] $id2 [expr {$vo ne {}}]] \
+    {{} 1 1 3e-05 1}
 }
 group SVR51b {
   ## a change of view schedules the forced re-attach

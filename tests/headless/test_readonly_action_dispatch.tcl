@@ -11,6 +11,13 @@
 # pops a modal dialog, so tk_messageBox is stubbed to auto-dismiss.
 #   REPO=<repo> src/xschem --rcfile tests/headless/minrc --pipe -q --nolog \
 #       --script tests/headless/test_readonly_action_dispatch.tcl
+# issue 2239 (card N51): on an arm without what it needs this suite says so and ends
+# (tests/headless/arm_need.tcl); it used to die at the next line and the launcher said NORESULT.
+source [file join [file dirname [info script]] arm_need.tcl]
+arm_need test_readonly_action_dispatch {display}
+# the stall bound of every registered suite that reaches the event loop (row W20h of
+# test_suite_watchdog_1403): scratch.tcl arms the watchdog; nothing else of it is used here.
+source [file join [file dirname [info script]] scratch.tcl]
 proc tk_messageBox {args} { return ok }
 update idletasks
 focus -force .drw
@@ -22,8 +29,8 @@ if {![info exists env(REPO)]} {
   set env(REPO) [file normalize [file join [file dirname [info script]] .. ..]]
 }
 set sch $env(REPO)/xschem_library/examples/Q1.sch
-set fail 0
-proc check {name ok detail} { global fail; if {$ok} { puts "ok:   $name $detail" } else { puts "FAIL: $name $detail"; incr fail } }
+set fail 0 ; set npass 0
+proc check {name ok detail} { global fail npass; if {$ok} { puts "ok:   $name $detail"; incr npass } else { puts "FAIL: $name $detail"; incr fail } }
 
 # ISSUE 2217: this check edits a cell OF THE TREE in memory. With the autosave on, the first
 # edit wrote xschem_library/examples/Q1~.sch beside it and the check ended with the edit
@@ -59,5 +66,8 @@ event generate .drw <Shift-Key-Z>; update idletasks
 check "treatment: zoom_in (non-mutating) still works read-only" [expr {[xschem get zoom] != $z0}] "(zoom $z0 -> [xschem get zoom])"
 
 if {$fail == 0} { puts "ACTION_READONLY_TEST_PASS" } else { puts "ACTION_READONLY_TEST_FAIL ($fail)" }
+# issue 2239: beside the suite's own word (tests/headless/test_readonly_action_dispatch.sh reads it), the
+# gate's banner and `RESULT:` last: tests/headless/run_suites.sh said NORESULT on every arm without them.
+if {$fail == 0} { puts "OVERALL: ok ($npass checks)" ; puts "RESULT: ALL PASS ($npass checks)" } else { puts "OVERALL: notok" ; puts "RESULT: $fail FAILED ($npass passed)" }
 after 100
 exit

@@ -5276,6 +5276,15 @@ check {PK0 THE IDENTITY IS `env(PDK)` AND THE OTHER CANDIDATES ARE MEASURABLY DE
 # --- PK1: the one definition of this launch's PDK ---------------------------
 ol_reset
 ol_ans ::op_param_lists::forget_pdk
+# issue 2239 (card N51): "nothing set" is ESTABLISHED here, not hoped for. A caller whose
+# shell exports PDK (a designer's does) hands it to this launch, and the row's first
+# reading then answered that name: red for the caller's environment, not for the product.
+# The inherited name is read first (it must answer itself, which is the row's own second
+# claim on a real value), then taken away. The row's end unsets the variable as before,
+# so nothing after this row changes.
+set PK1_INH [expr {[info exists ::env(PDK)] ? $::env(PDK) : {}}]
+set PK1_INHA [ol_ans ::op_param_lists::pdk]
+unset -nocomplain ::env(PDK)
 set PK1_ENV0 [ol_ans ::op_param_lists::pdk]
 set ::env(PDK) pk_from_env
 set PK1_ENV1 [ol_ans ::op_param_lists::pdk]
@@ -5292,8 +5301,9 @@ ol_ans ::op_param_lists::forget_pdk
 unset -nocomplain ::env(PDK)
 set PK1_GONE [ol_ans ::op_param_lists::pdk]
 check {PK1 ONE DEFINITION OF THIS LAUNCH'S PDK: nothing set answers empty, the PDK environment variable answers itself, an explicit declaration beats the environment, forgetting the declaration goes back to the environment, and a name carrying whitespace is REFUSED with a sentence and leaves the launch with NO PDK rather than a name no section header could be written with} \
-  [list $PK1_ENV0 $PK1_ENV1 $PK1_DECL $PK1_BACK $PK1_BADN $PK1_BADS $PK1_BADT $PK1_GONE] \
-  {{} pk_from_env pk_declared pk_from_env {} 1 1 {}}
+  [list $PK1_ENV0 $PK1_ENV1 $PK1_DECL $PK1_BACK $PK1_BADN $PK1_BADS $PK1_BADT $PK1_GONE \
+        [expr {$PK1_INHA eq $PK1_INH ? {inherited-answers-itself} : "inherited=$PK1_INH answered=$PK1_INHA"}]] \
+  {{} pk_from_env pk_declared pk_from_env {} 1 1 {} inherited-answers-itself}
 
 # --- PK1b: THE HEADER SPELLER AND THE HEADER PARSER ARE INVERSES ------------
 # ⚠ MINTED BY THIS ITEM'S ADVERSARY, WHO DELETED `_pdk_why`'s SECOND REFUSAL
@@ -6117,5 +6127,6 @@ $OL_FLOOR — rows were SKIPPED, and a skipped row is not a passing one : FAIL"
   incr fail
 }
 
-if {$fail == 0} { puts "RESULT: ALL PASS ($npass checks)"; exit 0 } \
-else { puts "RESULT: $fail FAILED ($npass passed)"; exit 1 }
+# issue 2239: the gate's own banner (a whole line `OVERALL: ok (<n> checks)`), then `RESULT:` last.
+if {$fail == 0} { puts "OVERALL: ok ($npass checks)"; puts "RESULT: ALL PASS ($npass checks)"; exit 0 } \
+else { puts "OVERALL: notok"; puts "RESULT: $fail FAILED ($npass passed)"; exit 1 }

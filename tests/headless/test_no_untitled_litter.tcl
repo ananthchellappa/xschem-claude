@@ -81,7 +81,9 @@ set xschem [info nameofexecutable]
 # needed both; test_ev_precision_bound_1606 and test_select_log_1620 needed only
 # that and are not in this list: the guard is not their cure.) THE SUITES FROM
 # test_select_same_net_by_label ON left the file on the display arm only, in the
-# startup directory of the display cases.
+# startup directory of the display cases. THE LAST TWO (issue 2239) are of that kind
+# and are run again here as children: each needs a display (the first the session
+# log too, which a child has), so without one the child says so and edits nothing.
 set guarded {
   test_undo_selection        1
   test_delete_cut_selflog    1
@@ -122,6 +124,8 @@ set guarded {
   test_netlist_log               0
   test_perform_action_redo       0
   test_perform_action_undo       0
+  test_select_at                 1
+  test_wire_vertex_grab          1
 }
 
 set missing {}
@@ -232,6 +236,14 @@ foreach {nm run} $guarded {
   set body [run_child $d [file join $here $nm.tcl]]
   set res [result_line $body]
   set left [lsort [glob -nocomplain -tails -directory $d untitled*.sch]]
+  ## issue 2239: a child that ended at its own skip (arm_need: it needs a display and
+  ## this arm has none) edited nothing, so the row did not run: one `skip:` line, as
+  ## row F4 below says it, and not a pass over nothing. A file left is still a red.
+  if {[string match {RESULT: SKIP*} $res] && $left eq {}} {
+    puts "skip: N$i $nm -- the child skipped itself ($res), so nothing was edited"
+    incr i
+    continue
+  }
   check "N$i $nm ran and left no untitled*.sch" \
     [expr {$res ne "" && $left eq {}}] "(left={$left} child said: $res)"
   incr i

@@ -15,10 +15,10 @@ set lib [file join $fixroot hidlib]
 lappend pathlist $lib                 ;# register hidlib (lib/cell/view layout) via auto-discovery
 set top [file join $lib top schematic top.sch]
 
-set fails 0
+set fails 0 ; set npass 0
 proc check {name ok detail} {
   puts "[expr {$ok ? {ok:  } : {FAIL:}}] $name $detail"; flush stdout
-  if {!$ok} {incr ::fails}
+  if {!$ok} {incr ::fails} else {incr ::npass}
 }
 # load the top fresh and clear any selection/override
 proc reload {} {
@@ -287,3 +287,6 @@ check "SELNW selected-instance new window does a REAL descend" \
 catch {xschem new_schematic destroy_all force}
 
 puts "hi_descend headless: [expr {$fails ? "$fails FAILURE(S)" : {all checks passed}}]"
+# issue 2239: beside the suite's own sentence, the gate's banner and `RESULT:` last:
+# tests/headless/run_suites.sh said NORESULT on every arm without them.
+if {$fails} { puts "OVERALL: notok" ; puts "RESULT: $fails FAILED ($npass passed)" } else { puts "OVERALL: ok ($npass checks)" ; puts "RESULT: ALL PASS ($npass checks)" }

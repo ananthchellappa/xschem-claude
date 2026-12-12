@@ -2507,6 +2507,61 @@ the full regression. When a row is added that calls `ase::sim_register`, put
   an empty sheet and no error, so the rows after it were green over nothing. Name a bench
   from the script's own folder (`[file dirname [info script]]`), and give a row over a
   list a count that fails at 0.
+- **A suite that needs a display, or the session log, says so on an arm that has none: call
+  `arm_need`** (`tests/headless/arm_need.tcl`, issue 2239) before the first Tk command. It
+  prints one `skip:` line with the armed spelling and `RESULT: SKIP (...)`; for a missing
+  log the line is `RESULT: SKIP (no log)`, which `run_suites.sh` answers by running the
+  suite again with a log, so its rows do run. Without it the suite dies at `focus` or
+  `winfo`, prints no verdict and the launcher says NORESULT, which reads like a crash. It
+  does not excuse a start that asked for a log and has none: that stays a red row. Such a
+  suite goes in `dcases` alone (a `RESULT: SKIP` is no completion for the gate), and its
+  name goes in the list of `test_arm_need_2239`, which fails for a caller it does not know.
+  `arm_need` is not all the gate's start asks of such a suite: it also runs from `tests/`
+  (so every file is found from `[info script]`) and in a startup folder the whole lane
+  shares (so the autosave is off); the next bullet.
+- **Before a suite is registered, start it as the gate starts it; no launcher does** (issue
+  2239). `run_suites.sh` and `gated_xschem.sh` go to the tree's root, make the script's path
+  absolute and give every run a startup folder of its own. `tests/run_regression.tcl`
+  starts a case from `tests/` with a relative script path (`../src/xschem --pipe -q
+  --logdir <dir> --script headless/<suite>.tcl`), and one display lane keeps ONE startup
+  folder for all its cases. Two things follow. A suite finds its fixture and every file of
+  the tree from `[info script]`, never from the working folder: four suites that were green
+  under both launchers were red in the gate's line (three died, one at its rows) on a path
+  written from the tree's root, `xschem_library/examples/nand2.sch`. And
+  a suite that edits the untitled sheet takes the autosave off at its head (`set
+  ::autosave_backup 0`) and goes in the `guarded` list of `test_no_untitled_litter`, or it
+  leaves `untitled~.sch` in the lane's startup folder and row G1 goes red for whoever runs
+  last. Measure both in the gate's line, the cases in list order in one startup folder.
+- **A row that reads the stacking order after a `raise` waits for it, bounded** (issue
+  2239). The window manager carries out a raise in its own time and `wm stackorder` asks
+  the X server; read in the same moment it can still answer the old order (row W7 of
+  `test_ase_run_says_no_netlist_1984`, red once in many runs). Wait with the suite's own
+  bounded loop, then read and assert. To show such a flake, force it: put the product's
+  raise behind `after 300` in memory and the row without the wait is red every time.
+- **"The wires were left behind" is a claim about what the wires cover, not about their
+  list** (issue 2239). The product breaks a wire in two where a pin comes to rest on it, so
+  a row that compares the wires by index sees a "moved" wire where none moved. Compare the
+  stretches the wires cover (`wire_cover` in `test_cadence_drag`), and give the instrument a
+  row of its own with a split, a shift, an added and a missing wire.
+- **A row that says "nothing set" sets nothing first** (issue 2239). A designer's shell
+  exports `PDK`; row PK1 of `test_op_param_store_1245` read it as the product's answer for
+  "nothing set" and was red for whoever ran it from such a shell. Read what was inherited,
+  take it away, then measure. And a row whose wanted value belongs to an arm asks for the
+  arm's value (rows NT17 and NT18 of `test_ase_core`: the sink list is empty with
+  `--nolog` and `log` with a session log, where the notice must also be in the file).
+- **"Stock" means every later switch off, not the one switch the suite knew** (issue 2239).
+  `fluid_editing` came after `test_wire_vertex_grab`, is on by default and gates the grab
+  of a free end by itself; a row that set `cadence_compat` to 0 and called that stock was
+  red from then on. Pin each switch the row is about, and hold what the default does in a
+  row of its own.
+- **A fixture that plants a file where the product would write it checks that the place is
+  inside its scratch** (issue 2239). The OP dump's path is handed to the simulator in lower
+  case, folders included; under a tree whose path has a capital letter the saved-results
+  suite planted its dumps in a lowercased twin folder outside the tree and left them
+  there. The suite now takes a scratch root without a capital (`$TMPDIR`, else `/tmp`).
+- **A log line is a Tcl command: match its words, not its braces** (issue 2239). The
+  session log writes `xschem instance lab_pin.sym ...`; `test_action_replay.sh` asked for
+  `{lab_pin.sym}` and was red on a line that replays.
 
 ## 6. Measuring
 

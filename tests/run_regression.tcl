@@ -571,6 +571,9 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
                  "headless/test_ase_run_entries_write_run_line_2194" \
                  "headless/test_ase_netlist_doors_keep_windows_2213" \
                  "headless/test_noise_under_klu_is_a_caution_2214" \
+                 "headless/test_arm_need_2239" \
+                 "headless/test_hi_descend" \
+                 "headless/test_op_param_store_1245" \
                  "headless/test_no_untitled_litter"]
 ## `headless/test_rdw_seam_1245` IS IN BOTH LISTS (issue 2217). The check of the simulator
 ## seam of the Results Display Window (issue 1245) had been in no list since it was written:
@@ -578,6 +581,14 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
 ## another function of that file gained one, and stood red unseen. The row counts inside
 ## update_op() alone now, and the check prints the completion line this driver reads. It
 ## needs no window; every row runs on both arms and it prints no lowercase `skip:` line.
+## `headless/test_arm_need_2239`, `headless/test_hi_descend` AND
+## `headless/test_op_param_store_1245` ARE IN BOTH LISTS (issue 2239, the older reds of the
+## tree's own checks). The first is new: a suite that needs a display, or the session log,
+## and is started without it says so in a `skip:` line and ends, and this is its fence.
+## The other two had been in no list: the second printed a sentence of its own that no
+## launcher read, the third was red wherever the caller's shell exports PDK. Each prints
+## the completion line this driver reads. The first prints one lowercase `skip:` line on
+## this arm, for its rows that start a suite on a display.
 ## `headless/test_ase_run_writes_and_deletes_1968` IS IN BOTH LISTS, registered in the
 ## change that creates it (issue 1968: Netlist > Recreate is refused during a run; a Run
 ## that is refused deletes nothing; a Run into a run directory that cannot be written is
@@ -2377,6 +2388,21 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                  "headless/test_ase_run_entries_write_run_line_2194" \
                  "headless/test_ase_netlist_doors_keep_windows_2213" \
                  "headless/test_noise_under_klu_is_a_caution_2214" \
+                 "headless/test_arm_need_2239" \
+                 "headless/test_hi_descend" \
+                 "headless/test_op_param_store_1245" \
+                 "headless/test_select_at" \
+                 "headless/test_action_log_dispatch" \
+                 "headless/test_gesture_end_log" \
+                 "headless/test_context_menu_log" \
+                 "headless/test_snap_bindkeys" \
+                 "headless/test_readonly_action_dispatch" \
+                 "headless/test_multi_window" \
+                 "headless/test_cadence_drag" \
+                 "headless/test_wire_vertex_grab" \
+                 "headless/test_load_window_routing" \
+                 "headless/test_calc_selector_names" \
+                 "headless/test_ase_core" \
                  "headless/test_no_untitled_litter"]
 ## `headless/test_replayed_quit_box_takes_keyboard_2227` IS IN THIS LIST ALONE (issue 2227,
 ## registered in the change that creates it): every row reads where the keyboard is when the
@@ -2394,6 +2420,17 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
 ## the form `Enter text`, given up), and rows that only a display has: X2217-D1 and
 ## X2217-D2 of the first, X2217-S1 of the second. In `hcases` each prints one lowercase
 ## `skip:` line for those rows.
+## THE ENTRIES FROM `headless/test_arm_need_2239` TO `headless/test_ase_core` (issue 2239).
+## Those from `headless/test_arm_need_2239` to `headless/test_op_param_store_1245` are also
+## in `hcases` (see the note there). Those from `headless/test_select_at` to
+## `headless/test_load_window_routing` ARE IN THIS LIST ALONE: each needs a display (some
+## of them the session log too, which this arm gives),
+## had been in no list, and under --nogui prints one `skip:` line and `RESULT: SKIP`
+## (tests/headless/arm_need.tcl), which this driver does not read as a completion.
+## `headless/test_calc_selector_names` and `headless/test_ase_core` are also in `hcases`;
+## these entries are their display arms, where a row of the first and rows NT17 and NT18 of
+## the second were red (a fixture row that can only hold without a display, now one `skip:` line
+## there; two rows that wanted the sink list of a start without a session log).
 ## `headless/test_ase_join_run_bars_forms_2188` IS IN THIS LIST ALONE (the join of the twelfth
 ## round at the ASE-L window, registered in the change that creates it): every row needs the
 ## session window, its forms and the real buttons. Under --nogui it prints a `skip:` line

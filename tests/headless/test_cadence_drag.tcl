@@ -9,16 +9,30 @@
 # callback.c) via `xschem callback` -- NOT the `xschem move_objects`/`copy_objects`
 # command path (which is MENUSTART and bypasses the modifier logic).
 #
-# MUST run from the repo ROOT under X (the nand2.sch fixture path is CWD-relative):
-#   ./src/xschem --pipe -q --script tests/headless/test_cadence_drag.tcl
+# Needs a display. The nand2.sch fixture is found from this script's own place, so the suite
+# runs from any working folder:
+#   tests/headless/run_suites.sh test_cadence_drag
+# issue 2239 (card N51): on an arm without a display this suite says so and ends
+# (tests/headless/arm_need.tcl); it used to die at the next line and the launcher said NORESULT.
+source [file join [file dirname [info script]] arm_need.tcl]
+arm_need test_cadence_drag {display}
+# the stall bound of every registered suite that reaches the event loop (row W20h of
+# test_suite_watchdog_1403): scratch.tcl arms the watchdog; nothing else of it is used here.
+source [file join [file dirname [info script]] scratch.tcl]
+# issue 2239: every file of the tree is found from this script's own place, never from the
+# working folder: the whole regression starts a display case from tests/ with a relative
+# script path, and from there `xschem_library/...` names nothing.
+set cd_repo [file normalize [file join [file dirname [info script]] .. ..]]
 update idletasks
 focus -force .drw
 update idletasks
+# the suite drags a cell OF THE TREE in memory and ends with the edit unsaved: no autosave file beside it (issue 2217)
+set ::autosave_backup 0
 
-set ::fails 0
+set ::fails 0 ; set ::npass 0
 proc check {name ok} {
   puts "[expr {$ok ? {ok:  } : {FAIL:}}] $name"; flush stdout
-  if {!$ok} {incr ::fails}
+  if {!$ok} {incr ::fails} else {incr ::npass}
 }
 
 # X11 event/mask constants
@@ -47,6 +61,37 @@ proc allwires {} {
 proc wires_moved {before after} {
   set m 0; foreach b $before a $after { if {$b ne $a} { incr m } }; return $m
 }
+# issue 2239 (card N51): WHAT "LEFT BEHIND" MEANS. The two rows that say a drag leaves the
+# wires behind counted every wire whose coordinates differ, by index (wires_moved). A wire
+# that STAYED where it lay and was broken in two where a pin of the moved gate came to rest
+# on it -- the product breaks a wire at a pin that lands on it -- was counted as moved, and
+# both rows were red with no wire having moved at all. The rows now compare what the wires
+# COVER: collinear pieces that touch are read as one stretch, so a break where a wire lay
+# changes nothing and a wire that went with the gate, was added or was taken away does.
+proc wire_cover {L} {
+  array set h {} ; array set v {} ; set other {}
+  foreach w $L {
+    lassign $w x1 y1 x2 y2
+    if {$y1 == $y2} { lappend h([expr {double($y1)}]) [lsort -real [list $x1 $x2]] } \
+    elseif {$x1 == $x2} { lappend v([expr {double($x1)}]) [lsort -real [list $y1 $y2]] } \
+    else { lappend other [lsort [list [list [expr {double($x1)}] [expr {double($y1)}]] [list [expr {double($x2)}] [expr {double($y2)}]]]] }
+  }
+  set out {}
+  foreach arr {h v} {
+    foreach k [lsort -real [array names $arr]] {
+      set segs [lsort -real -index 0 [set ${arr}($k)]]
+      set cur [lindex $segs 0]
+      foreach s [lrange $segs 1 end] {
+        if {[lindex $s 0] <= [lindex $cur 1]} {
+          if {[lindex $s 1] > [lindex $cur 1]} { lset cur 1 [lindex $s 1] }
+        } else { lappend out [list $arr $k [expr {double([lindex $cur 0])}] [expr {double([lindex $cur 1])}]] ; set cur $s }
+      }
+      lappend out [list $arr $k [expr {double([lindex $cur 0])}] [expr {double([lindex $cur 1])}]]
+    }
+  }
+  return [concat $out [lsort $other]]
+}
+proc wires_left_behind {before after} { return [expr {[wire_cover $before] eq [wire_cover $after]}] }
 # a Button1 drag from (x1,y1) to (x2,y2) holding modifier mask `mod`
 proc drag1 {x1 y1 x2 y2 mod} {
   global BP BR MOTION Button1Mask
@@ -57,7 +102,7 @@ proc drag1 {x1 y1 x2 y2 mod} {
 }
 # reload the fixture with given settings; returns nothing
 proc setup {cadence stretch intuitive} {
-  xschem load xschem_library/examples/nand2.sch
+  xschem load [file join $::cd_repo xschem_library examples nand2.sch]
   set ::persistent_command 0
   set ::intuitive_interface $intuitive; xschem set intuitive_interface $intuitive
   set ::enable_stretch $stretch
@@ -103,8 +148,11 @@ set p0 [inst_pos $GATE]
 lassign [inst_screen $GATE] sx sy
 drag1 $sx $sy [expr {$sx+30}] [expr {$sy+30}] 0
 check "plain drag moves the gate" [expr {[inst_pos $GATE] ne $p0}]
-check "plain drag carries attached wires (enable_stretch=0)" \
-  [expr {[wires_moved $before [allwires]] > 0}]
+# issue 2239: the instrument of the two rows below it. Counted by index, this row was green
+# for a drag that carried nothing (a wire broken where a pin came to rest counts as moved);
+# it wants what the wires cover to have CHANGED.
+check "plain drag carries attached wires (enable_stretch=0): what the wires cover has changed" \
+  [expr {![wires_left_behind $before [allwires]]}]
 
 # === Phase 4 — Ctrl+drag = detached move (wires left behind) ==============
 # Same gate, Ctrl held: instance moves, NO wire follows, count unchanged.
@@ -115,8 +163,8 @@ set i0 [xschem get instances]
 lassign [inst_screen $GATE] sx sy
 drag1 $sx $sy [expr {$sx+30}] [expr {$sy+30}] $ControlMask
 check "Ctrl+drag moves the gate" [expr {[inst_pos $GATE] ne $p0}]
-check "Ctrl+drag leaves wires behind (detached)" \
-  [expr {[wires_moved $before [allwires]] == 0}]
+check "Ctrl+drag leaves wires behind (detached): what the wires cover is unchanged" \
+  [wires_left_behind $before [allwires]]
 check "Ctrl+drag is a move not a copy (count unchanged)" \
   [expr {[xschem get instances] == $i0}]
 
@@ -128,8 +176,13 @@ set p0 [inst_pos $GATE]
 lassign [inst_screen $GATE] sx sy
 drag1 $sx $sy [expr {$sx+30}] [expr {$sy+30}] 0
 check "non-cadence plain drag still moves the gate" [expr {[inst_pos $GATE] ne $p0}]
-check "non-cadence plain drag leaves wires behind (enable_stretch=0 stock)" \
-  [expr {[wires_moved $before [allwires]] == 0}]
+check "non-cadence plain drag leaves wires behind (enable_stretch=0 stock): what the wires cover is unchanged" \
+  [wires_left_behind $before [allwires]]
+check "the instrument of the two rows above: a wire broken in two where it lay reads as left behind; one that went with the gate, one added and one taken away do not" \
+  [expr {[wires_left_behind {{0 0 100 0} {5 5 5 50}} {{40 0 100 0} {5 5 5 50} {0 0 40 0}}]
+         && ![wires_left_behind {{0 0 100 0}} {{30 30 130 30}}]
+         && ![wires_left_behind {{0 0 100 0}} {{0 0 100 0} {5 5 5 50}}]
+         && ![wires_left_behind {{0 0 100 0} {5 5 5 50}} {{0 0 100 0}}]}]
 
 # === Phase 6 — plain drag KISSES: abutted pins generate a connecting wire ====
 # Two devices with directly coincident pins (no wire). A plain cadence drag of
@@ -207,6 +260,8 @@ check "cadence click-to-isolate still leaves exactly one selected" \
 
 # --- teardown --------------------------------------------------------------
 catch {destroy .ciw}; update
-puts [expr {$::fails == 0 ? "RESULT: ALL PASS" : "RESULT: $::fails FAILED"}]
+# issue 2239: the gate's own banner (a whole line `OVERALL: ok (<n> checks)`), then `RESULT:` last.
+puts [expr {$::fails == 0 ? "OVERALL: ok ($::npass checks)" : "OVERALL: notok"}]
+puts [expr {$::fails == 0 ? "RESULT: ALL PASS ($::npass checks)" : "RESULT: $::fails FAILED ($::npass passed)"}]
 flush stdout
 exit [expr {$::fails != 0}]

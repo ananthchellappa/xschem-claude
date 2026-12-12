@@ -2066,10 +2066,19 @@ group PK15 {
 # at the pick, and it is strictly stronger than renaming `winfo` away, because
 # here the command really is gone.
 group PK11 {
+    # issue 2239 (card N51): this band is about the arm WITHOUT a display, and its fixture
+    # row can only be green there. On a display `winfo` is present by definition, the row
+    # was red on every such run, and the band's other rows ran and said nothing about
+    # absence. There the fixture row is a `skip:` line that names the arm it needs; on the
+    # arm without a display it is the row it was.
+    if {[info commands winfo] ne {}} {
+        puts "skip: PK11 fixture -- `winfo` is PRESENT on this arm (a display), so the rows of band PK11 below ran with a window system and say nothing there about the absence the band is for; the armed spelling is: tests/headless/run_suites.sh --nogui test_calc_selector_names"
+    } else {
     check "PK11 fixture: `winfo` really is ABSENT on this arm, so every row below is measuring the real hazard and not a rename of it" \
         [list [expr {[info commands winfo] eq {} ? {absent} : {PRESENT}}] \
               [pcall calc::has_win .calc]] \
         {absent 0}
+    }
     set before [pk_nssnap]
     set ans {}
     foreach c [list {calc::pick_arm vt} {calc::pick_arm vdc} {calc::pick_click} \

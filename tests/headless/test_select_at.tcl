@@ -5,10 +5,7 @@
 # through select_object() and log the same line.
 #
 # Needs X + --logdir (established action-log harness) -> registered in
-# full_audit.sh logdir_tests. Run from the repo ROOT:
-#   ./src/xschem --pipe -q --logdir $(mktemp -d) \
-#       --script tests/headless/test_select_at.tcl
-# or, gated:
+# full_audit.sh logdir_tests. It reads no file of the tree and runs from any working folder:
 #   tests/headless/run_suites.sh --logdir test_select_at
 # Without the flag the FIRST check ("action log open") reds and SA5/SA6b/SA7b/SA8b
 # fall with it -- 5 FAILED, for want of a log rather than for want of the
@@ -17,14 +14,26 @@
 # RED-first: on a build without select_at, the command throws (caught -> FAIL)
 # and the interactive funnel logs nothing (assert fails) -- every SA check reds.
 
+# issue 2239 (card N51): on an arm without what it needs this suite says so and ends
+# (tests/headless/arm_need.tcl); it used to die at the next line and the launcher said NORESULT.
+source [file join [file dirname [info script]] arm_need.tcl]
+arm_need test_select_at {display log}
+# the stall bound of every registered suite that reaches the event loop (row W20h of
+# test_suite_watchdog_1403): scratch.tcl arms the watchdog; nothing else of it is used here.
+source [file join [file dirname [info script]] scratch.tcl]
+# issue 2239: this suite edits the untitled sheet and ends without a save. With the autosave on
+# that left `untitled~.sch` in the startup folder, which one display lane of the whole regression
+# shares between its cases: row G1 of test_no_untitled_litter went red after it. The autosave is
+# off before the first edit; the suite is in that suite's list `guarded`.
+set ::autosave_backup 0
 update idletasks
 focus -force .drw
 update idletasks
 
-set ::fails 0
+set ::fails 0 ; set ::npass 0
 proc check {name ok {detail {}}} {
   puts "[expr {$ok ? {ok:  } : {FAIL:}}] $name $detail"; flush stdout
-  if {!$ok} { incr ::fails }
+  if {!$ok} { incr ::fails } else { incr ::npass }
 }
 proc loglines {} {
   set fn [xschem get actionlog_filename]
@@ -150,6 +159,12 @@ xschem set cadsnap $cadsnap
 check "SA8b shift-click logs 'select_at ... add'" \
   [expr {[lsearch -glob [newlines $n0] {xschem select_at * add}] >= 0}] "(new=[newlines $n0])"
 
-if {$::fails} { puts "RESULT: $::fails FAILED" } else { puts "RESULT: ALL PASS" }
-puts "OVERALL: [expr {$::fails ? {notok} : {ok}}]"
+# issue 2239: the gate's own banner (a whole line `OVERALL: ok (<n> checks)`), then `RESULT:` last.
+if {$::fails} {
+  puts "OVERALL: notok"
+  puts "RESULT: $::fails FAILED ($::npass passed)"
+} else {
+  puts "OVERALL: ok ($::npass checks)"
+  puts "RESULT: ALL PASS ($::npass checks)"
+}
 exit [expr {$::fails ? 1 : 0}]

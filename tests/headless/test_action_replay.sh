@@ -134,7 +134,11 @@ if grep -qx "xschem toggle_colorscheme" "$LOG" 2>/dev/null; then ok "log has tog
 # Layer C gesture ENDs, with the final coordinates
 if grep -q "^xschem wire " "$LOG" 2>/dev/null; then ok "log has gesture wire"; else bad "log missing gesture wire"; fi
 if grep -q "^xschem rect " "$LOG" 2>/dev/null; then ok "log has gesture rect"; else bad "log missing gesture rect"; fi
-if grep -q "^xschem instance {lab_pin.sym} " "$LOG" 2>/dev/null; then ok "log has placed instance"; else bad "log missing placed instance"; fi
+# issue 2239 (card N51): the line is a Tcl command, and the symbol's name is its second word
+# whether the log writes it in braces or bare (a name with no blank needs none, and the log
+# writes it bare). The row asked for the braces and was red on a line that replays; the
+# replay rows below are what proves the line. Both spellings are the same word.
+if grep -Eq '^xschem instance (\{lab_pin\.sym\}|lab_pin\.sym) ' "$LOG" 2>/dev/null; then ok "log has placed instance"; else bad "log missing placed instance"; fi
 if grep -q "^xschem polygon " "$LOG" 2>/dev/null; then ok "log has gesture polygon"; else bad "log missing gesture polygon"; fi
 
 # the recorded actions actually moved the view (guard against a vacuous pass:

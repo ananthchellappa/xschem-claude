@@ -9,6 +9,13 @@
 # Run under X with --pipe and --logdir:
 #   ./src/xschem --pipe -q --logdir $(mktemp -d) \
 #       --script tests/headless/test_gesture_end_log.tcl
+# issue 2239 (card N51): on an arm without what it needs this suite says so and ends
+# (tests/headless/arm_need.tcl); it used to die at the next line and the launcher said NORESULT.
+source [file join [file dirname [info script]] arm_need.tcl]
+arm_need test_gesture_end_log {display log}
+# the stall bound of every registered suite that reaches the event loop (row W20h of
+# test_suite_watchdog_1403): scratch.tcl arms the watchdog; nothing else of it is used here.
+source [file join [file dirname [info script]] scratch.tcl]
 update idletasks
 focus -force .drw
 update idletasks
@@ -16,9 +23,9 @@ update idletasks
 proc check {name ok} {
   puts "[expr {$ok ? {ok:  } : {FAIL:}}] $name"
   flush stdout
-  if {!$ok} {incr ::fails}
+  if {!$ok} {incr ::fails} else {incr ::npass}
 }
-set ::fails 0
+set ::fails 0 ; set ::npass 0
 
 proc loglines {} {
   set fd [open [xschem get actionlog_filename] r]
@@ -45,12 +52,16 @@ check "action log open" [expr {[xschem get actionlog_filename] ne {}}]
 # waited on that box until its timeout (doc/claude/left_1915_batch/receipts/R12-RB-fix.md,
 # "The chain's timeout"). No autosave is written here; the last row checks it.
 set ::autosave_backup 0
+# issue 2239: every file of the tree is found from this script's own place, never from the
+# working folder: the whole regression starts a display case from tests/ with a relative
+# script path, and from there `xschem_library/...` names nothing.
+set ge_repo [file normalize [file join [file dirname [info script]] .. ..]]
 proc bakstamp {} {
-  set b [file join xschem_library examples nand2~.sch]
+  set b [file join $::ge_repo xschem_library examples nand2~.sch]
   expr {[file exists $b] ? [list 1 [file mtime $b] [file size $b]] : 0}
 }
 set bak0 [bakstamp]
-xschem load xschem_library/examples/nand2.sch
+xschem load [file join $ge_repo xschem_library examples nand2.sch]
 set infix_interface 1   ;# `xschem wire/rect/... gui` starts the gesture at the mouse
 
 # --- 1. zoom rectangle: RMB press -> drag -> release => xschem zoom_box -----
@@ -279,6 +290,8 @@ check "this suite leaves the autosave file beside the tree's sheet as it found i
 # clean RAIL teardown (issue 0002): drop the auto-opened CIW before exit
 catch {destroy .ciw}; update
 
-puts [expr {$::fails == 0 ? "RESULT: ALL PASS" : "RESULT: $::fails FAILED"}]
+# issue 2239: the gate's own banner (a whole line `OVERALL: ok (<n> checks)`), then `RESULT:` last.
+puts [expr {$::fails == 0 ? "OVERALL: ok ($::npass checks)" : "OVERALL: notok"}]
+puts [expr {$::fails == 0 ? "RESULT: ALL PASS ($::npass checks)" : "RESULT: $::fails FAILED ($::npass passed)"}]
 flush stdout
 exit [expr {$::fails != 0}]

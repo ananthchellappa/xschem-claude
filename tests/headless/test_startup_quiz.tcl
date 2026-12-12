@@ -1483,7 +1483,13 @@ if {$have_tk} {
   fresh
   set ::cli_opt_pipe 1
   set tall {}; set wide {}; set n 0; set wrongmark {}
-  set maxh [expr {int([winfo screenheight .] * 0.7)}]
+  # issue 2217: the limit is what a 768 px screen shows whole, on EVERY screen, in place
+  # of a share of this screen's height: at 768 px that share was less than a window the
+  # screen shows whole (the row was red where the window is right), and on a taller
+  # screen it let pass a question the small screen cannot show. So the regression's
+  # screen guards the small one. The row names the tallest answered question.
+  set maxh 680
+  set tallest_h 0 ; set tallest_id {}
   foreach id $::startup_quiz::order {
     startup_quiz::show $id
     update idletasks
@@ -1493,6 +1499,7 @@ if {$have_tk} {
     update idletasks
     set ah($id) [winfo reqheight $W]
     if {[winfo reqheight $W] > $maxh} { lappend tall "$id=[winfo reqheight $W]" }
+    if {$ah($id) > $tallest_h} { set tallest_h $ah($id) ; set tallest_id $id }
     if {[winfo reqwidth $W] > 760} { lappend wide "$id=[winfo reqwidth $W]" }
     if {![string match {*(correct)} [$W.opts.o$right cget -text]] || ![dict get $::startup_quiz::last correct]} {
       lappend wrongmark $id
@@ -1501,7 +1508,7 @@ if {$have_tk} {
   }
   check "D41 every question of the shipped bank was displayed and answered ($n)" $n $nq
   check "D42 ... answering with the entry's own 'ok' is marked correct, for every one" $wrongmark {}
-  check "D43 ... and none makes the window taller than 70% of the screen or wider than 760 px" \
+  check "D43 ... and none makes the window taller than $maxh px (what a 768 px screen shows whole) or wider than 760 px (the tallest answered: $tallest_id, $tallest_h px; the screen: [winfo screenwidth .]x[winfo screenheight .])" \
     [list $tall $wide] {{} {}}
   catch {destroy $W}
 

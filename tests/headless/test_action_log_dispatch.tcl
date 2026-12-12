@@ -8,15 +8,22 @@
 # Run under X with --pipe; pass --logdir so the log lands in a temp dir:
 #   ./src/xschem --pipe -q --logdir $(mktemp -d) \
 #       --script tests/headless/test_action_log_dispatch.tcl
+# issue 2239 (card N51): on an arm without what it needs this suite says so and ends
+# (tests/headless/arm_need.tcl); it used to die at the next line and the launcher said NORESULT.
+source [file join [file dirname [info script]] arm_need.tcl]
+arm_need test_action_log_dispatch {display log}
+# the stall bound of every registered suite that reaches the event loop (row W20h of
+# test_suite_watchdog_1403): scratch.tcl arms the watchdog; nothing else of it is used here.
+source [file join [file dirname [info script]] scratch.tcl]
 update idletasks
 focus -force .drw
 update idletasks
 
 proc check {name ok} {
   puts "[expr {$ok ? {ok:  } : {FAIL:}}] $name"
-  if {!$ok} {incr ::fails}
+  if {!$ok} {incr ::fails} else {incr ::npass}
 }
-set ::fails 0
+set ::fails 0 ; set ::npass 0
 
 proc key {ks {st 0}} { xschem callback .drw 2 400 300 $ks 0 0 $st; update idletasks }
 proc loglines {} {
@@ -125,6 +132,8 @@ check "file is source-able" \
 destroy .ciw
 update
 
-puts [expr {$::fails == 0 ? "RESULT: ALL PASS" : "RESULT: $::fails FAILED"}]
+# issue 2239: the gate's own banner (a whole line `OVERALL: ok (<n> checks)`), then `RESULT:` last.
+puts [expr {$::fails == 0 ? "OVERALL: ok ($::npass checks)" : "OVERALL: notok"}]
+puts [expr {$::fails == 0 ? "RESULT: ALL PASS ($::npass checks)" : "RESULT: $::fails FAILED ($::npass passed)"}]
 flush stdout
 exit [expr {$::fails != 0}]

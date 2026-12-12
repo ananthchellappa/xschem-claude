@@ -1,6 +1,6 @@
 # 2217 — The tree's own checks: one counted over a whole file and was in no list; some left an autosave file beside a library cell; two could not run on a display
 
-**STAMP:** `v1 claim=partial tree=da2c31c76 stamped=2026-12-12 fix=partial open=3`
+**STAMP:** `v1 claim=partial tree=503fe897f stamped=2026-12-12 fix=partial open=1`
 
 Item X of the second batch of the twelfth round of the batch `doc/claude/left_1915_batch/`:
 four cards of the batch's decision page, each answered by its recommendation
@@ -8,10 +8,10 @@ four cards of the batch's decision page, each answered by its recommendation
 `count-and-register`; `three-of-the-trees-checks-leave-an-autosave-file-beside-a-cell-of-the-library`:
 `cure`; `two-checks-that-cannot-run-on-a-display-both-are-the-checks-not-the-product`: `both`;
 `tip-of-the-day-at-1366x768-the-window-is-right-and-the-checks-figure-is-too-tight`: `row`).
-The first three are built (part 1 of the item); the fourth, the row D43 of `test_startup_quiz`,
-is part 2 of the item and is not in this file yet. The receipt is
+The first three are built in part 1 of the item; the fourth, the row D43 of `test_startup_quiz`,
+in part 2 (the section "Row D43 of the tip of the day" below). The receipt is
 `doc/claude/left_1915_batch/receipts/R12-X-fix.md`; the probes and logs are in
-`/home/analog/gbs15/R13/X/`.
+`/home/analog/gbs15/R13/X/` and `/home/analog/gbs15/R13/X2/`.
 
 **Nothing a designer sees changes.** Every change is in `tests/` and in the papers; no line of
 xschem is touched. What changes is what the tree's own checks say, and what they leave behind
@@ -120,8 +120,28 @@ Four things, each met by somebody who ran the tree's checks by hand.
   `headless/test_descend_doors_1228` and `headless/test_shape_draw_gate` in the display list
   as well.
 
+## Row D43 of the tip of the day (part 2)
+
+**What was seen.** Row D43 of `test_startup_quiz` shows and answers every question of the
+shipped bank and wants no answered window taller than a limit. The limit was 70% of the
+screen's height. On a 1366x768 screen that is less than a window the screen shows whole
+with `Next question` and `Close` in view, so the row was red there on a window that is
+right; on a 1080 screen it is more than the small screen can show, so a question too tall
+for the small screen passed where the regression runs.
+
+**What it does now.** The limit is 680 px, what a 768 px screen shows whole, on every
+screen. The row's sentence names the tallest answered question, its height and the screen
+on every run, so neither is quoted here. It was the same question at 1366x768 and at
+1920x1080, with the bank of the merged tree and with every question of the batch's other
+items joined to it, and no question passed the limit.
+
+**How it is built.** `tests/headless/test_startup_quiz.tcl`: the limit, the tallest
+question kept in the loop, the row's sentence.
+
 ## Limits
 
+- Row D43 measures the window's requested height with the fonts of the screen it runs on.
+  A screen whose fonts are larger than the regression's is not measured by it.
 - An autosave file that already stands beside `Q1.sch` when one of the cured checks starts is
   left as it is, byte for byte (measured on a scratch copy of the cell: two of the checks
   without a display, and a script's `xschem load` on a display, which asks no box). Row
@@ -158,24 +178,22 @@ Four things, each met by somebody who ran the tree's checks by hand.
 - The other checks that the note at the head of `tests/headless/suite_cwd.sh` names for an
   autosave beside a cell of the tree (the fixtures of `tests/from_user` and of the SANDBOX
   library) were cured by issue 1919 and are held by section F of the litter check.
-- The property form's own older checks (`tests/property_form/wrap.tcl`) still write their
-  verdict to one fixed file under `/tmp`, whoever runs them: the card offered that as a
-  second option and it was not the one chosen.
+- The property form's own older checks (`tests/property_form/wrap.tcl`) wrote their verdict
+  to one fixed file under `/tmp`; part 2 of the item gave each run a file of its own
+  (issue 2239).
 
 ## Open (the user's to decide)
 
-1. **The row D43 of `test_startup_quiz`** (the fourth card, `row`): part 2 of this item, built
-   last, when every tip-of-the-day question of the batch is in. Not in this file yet.
-2. **`test_readonly_guard` in the regression's lists.** It is green on the three arms and by
+1. **`test_readonly_guard` in the regression's lists.** It is green on the three arms and by
    the regression's own rule on both, so it can be a case of both lists (two lines; the
    planned cases would move by two more). Not registered: row X2217-Q3 already runs it as a
    child on both arms and wants its verdict. Recommended: leave it so.
-3. **`test_load_window_routing` without a display.** Four of its rows are red there and it
-   prints no line that says it needs a display. Older, in no list, not cured here (the cure
-   is a self-skip of three lines, as its neighbours have).
+
+(The row D43, and `test_load_window_routing` without a display, stood here after part 1:
+both are built in part 2, the second in issue 2239.)
 
 ## Suite
 
 Rows of this issue: G3b of `test_rdw_seam_1245`; X2217-Q1 to X2217-Q3 of
 `test_no_untitled_litter`; C4, X2217-D1 and X2217-D2 of `test_descend_doors_1228`; X2217-S1 of
-`test_shape_draw_gate`; X2217-TD11L of `test_t1_display_arm`. How each was seen red on the code before: the receipt.
+`test_shape_draw_gate`; X2217-TD11L of `test_t1_display_arm`; D43 of `test_startup_quiz`. How each was seen red on the code before: the receipt.
