@@ -161,13 +161,16 @@ group S {
         check "R2231-S1 File > Close schematic ANSWERED OK ON THE ONE TAB (the bench holds unsaved changes): the sheet is cleared, its autosave file removed, and the log holds the line of a discard that was answered, `xschem exit force`, and no bare `xschem exit` (raised; the box asked; the sheet; `*`; the autosave file before; after; live lines; comments of a door that was stopped)" \
             [list $rc $::boxn [file tail [xschem get schname]] [xschem get modified] $b0 [file exists $TBB] [live $seg] [comments $seg {# declined: *}]] \
             [list 0 1 untitled.sch 0 1 0 {{xschem exit force}} {}]
-        # that line given back on the bench edited again: nothing is asked
+        # that line given back on the bench EDITED AGAIN BEFORE THE REPLAY BEGAN: the edit is work
+        # the replay did not make, and the replay door does not carry the line out (issue 2229,
+        # replay_quit_line_force): no box, one sentence, the replay stops, all is kept. The line
+        # given again where the replay itself made the edit ends as the session did: rows S4, S5.
         fresh ; del RD ; quiet ; set b0 [file exists $TBB]
         set ::boxans cancel ; set ::boxn 0
         set ok [replay_slice "xschem exit force\n"] ; upd
-        check "R2231-S2 THAT LINE GIVEN BACK (Tools > Replay action log, the bench edited again) asks no box, clears the sheet and removes its autosave file, as the session's OK did (the replay's answer; boxes; the sheet; `*`; the autosave file before; after)" \
+        check "R2231-S2 THAT LINE GIVEN BACK (Tools > Replay action log) ON THE BENCH EDITED AGAIN BEFORE THE REPLAY BEGAN is not carried out: the replay door stops at it, asks no box, and the sheet, its `*` and its autosave file are kept (the replay's answer; boxes; the sheet; `*`; the autosave file before; after)" \
             [list $ok $::boxn [file tail [xschem get schname]] [xschem get modified] $b0 [file exists $TBB]] \
-            [list 1 0 untitled.sch 0 1 0]
+            [list 0 0 tb.sch 1 1 1]
 
         # the road, replayed in a FRESH xschem: on a display, and without one
         fresh ; quiet ; set ::l_raised 0 ; set z0 [logsize]

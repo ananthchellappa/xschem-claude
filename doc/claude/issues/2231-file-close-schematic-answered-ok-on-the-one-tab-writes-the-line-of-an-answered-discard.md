@@ -63,14 +63,14 @@ The same holds with the tabs off, in the one window (measured by hand).
 - A log written before this change holds the bare line and replays as it did.
 - **`xschem exit force` takes what the sheet holds when it runs, whoever put it there.** In
   the session's own state (a fresh xschem on the bench, the log given again from its start)
-  that is the edit the log itself made, and the end is the session's. Given again in an
-  xschem whose sheet held unsaved work BEFORE the replay began, the line drops that work too,
-  with no box, and removes that sheet's autosave copy (measured: one tab, a device
-  deleted and unsaved, `tb~.sch` beside it: no box, the sheet
-  `untitled.sch`, `tb~.sch` removed; two tabs, the edited bench in front: that tab closed
-  with its edit). The bare `xschem exit` asked its box there, and `Cancel` kept the sheet,
-  its `*` and its autosave copy. Nothing in this change guards that state. A guard would be
-  the replay's own, which alone knows what the sheet held when it began.
+  that is the edit the log itself made, and the end is the session's. Given again through
+  the replay door in an xschem whose sheet in front held unsaved work BEFORE the replay
+  began, the line is not carried out: the replay door refuses it with one sentence and stops
+  there, and the sheet, its `*` and its autosave copy are kept (issue 2229, the door's
+  `replay_quit_line_force`; row `R2231-S2` here and the rows `X` of
+  `test_typed_replay_asks_at_quit_line_2229`). The refusal is the replay door's: the same
+  line given by a script or by `source`, where no door runs, drops what the sheet holds
+  with no box and removes that sheet's autosave copy, as `xschem exit force` always did.
 
 ## Open (the user's to decide)
 
