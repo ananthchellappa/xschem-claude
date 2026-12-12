@@ -9504,6 +9504,13 @@ proc ase::ui::dp_finish {key queue {qcolors {}}} {
       ## noise) was read as noted; it is again, and the cure a refused net is
       ## told (select a result of another analysis) can be followed.
       if {$nt_ in $holds_ && ($sim_t ni $holds_ || $sim_t eq {noise})} { set sim_t $nt_ }
+      ## issue 2210: ...and a result NOTED `noise` whose file holds a spectrum
+      ## is read as noted, whatever the session ticks: the question the plot
+      ## button and Ctrl-R ask (ase::ui::noted_noise_held). With the sweep
+      ## shown and such a result selected whose file holds the sweep too,
+      ## those two read noise and a Direct Plot drew the net from the sweep,
+      ## with no word.
+      if {$nt_ eq {noise} && $sim_t ne {noise} && [ase::ui::noted_noise_held $key [ase::last_rawfile $key]]} { set sim_t $nt_ }
     }
   }
   if {$sim_t eq {op}} {
@@ -9527,6 +9534,25 @@ proc ase::ui::dp_finish {key queue {qcolors {}}} {
   if {$rf ne {}} {
     set vcds [ase::last_vcdfiles $key]
     if {$pf ne {}} { set vcds {} }
+    ## issue 2210: a Direct Plot of nets that would read a noise result the
+    ## viewer does not show, and be refused, is refused BEFORE the read: the
+    ## viewer stays as it was (ase::ui::dp_noise_unread has the lines)
+    ## (repair pass, ruling 1: NOT where the selected result is out of reach.
+    ## The read is then made as before the question existed: the sentence of
+    ## issue 2188, the mark, the title and issue 2236's short form come with
+    ## it, as at the plot button and Ctrl-R; the viewer moves there, as it
+    ## did)
+    set pre2210 {}
+    if {$gone2188 eq {}} { catch {set pre2210 [ase::ui::dp_noise_unread $key $pf $rf $sim_t $vcds $queue]} }
+    if {[llength $pre2210]} {
+      ## (ruling 4: a short form an EARLIER door left in the two status places
+      ## goes at this press, as it went when the press read first; issue
+      ## 2236's stays while its mark stands: nothing was read)
+      if {![ase::ui::viewaway_short_is $key]} { catch {ase::ui::plot_why $key} }
+      foreach l2210 $pre2210 { catch {::ase::echo $l2210 error} }
+      ase::ui::dp_opened_close $key $opened   ;# issue 1908: a viewer this call opened goes again
+      return 0
+    }
     # issue 1780 (the ruling above): the waveforms kept on what they show; a
     # run that finished since the viewer read is a new result whatever the
     # file's time and size say (ase::ui::run_after_read)
@@ -9666,8 +9692,82 @@ proc ase::ui::dp_finish {key queue {qcolors {}}} {
   catch {ase::ui::plot_unseen_say $key $had}
   ## issue 2147, repair pass 3 (N3): it drew, so the word that nothing is
   ## plotted goes from both places, by the call the run's plot uses.
-  if {$attached} { catch {ase::ui::plot_why $key} }
+  ## (issue 2236: not the short form about a selected result out of reach,
+  ## which this very plot's read put up: ase::ui::viewaway_short)
+  if {$attached && ![ase::ui::viewaway_short_is $key]} { catch {ase::ui::plot_why $key} }
   return 1
+}
+## issue 2210: A DIRECT PLOT THAT IS REFUSED DOES NOT MOVE THE VIEWER FIRST.
+## With a saved sweep in view and a result selected that is read as noise, a
+## Direct Plot of a net read the noise result (the traces of the sweep lost
+## their curves) and was then refused, its line asking for `a result of
+## another analysis in view`: the one that had just been taken away. Asked by
+## ase::ui::dp_finish before its read, with the file `rf` it is about to read
+## as the analysis `sim_t`, the digital databases `vcds` it would attach
+## beside it and its signals `queue`. The answer is the refusal's lines, one a
+## signal, as ase::ui::dp_finish words them after the read (the viewer's own
+## validator, wviewer::validate_rpn, asked with the vectors of the file's
+## noise spectra, and ase::ui::dp_noise_words): the caller says them and reads
+## nothing. {} wherever the plot goes on as before, which is every case but
+## this one:
+##   * the result is read as noise and its file holds a spectrum;
+##   * the viewer shows data now (one that shows none is opened, and closed
+##     again, by the plot as before). Also where that data is this very
+##     result: after Results > Select the strips still show the traces of the
+##     result before, and the read took their curves;
+##   * no digital database would be attached beside the result;
+##   * EVERY signal is one plain name, unknown to the noise spectra, that is
+##     told `is not in a noise result` (a net or a current), and that no other
+##     database the viewer holds answers.
+## One signal that draws, or that is refused for another reason, and the read
+## is made as before. A refusal over a result of ANOTHER analysis than noise
+## (a net the result does not hold) still reads first. Never throws.
+proc ase::ui::dp_noise_unread {key pf rf sim_t vcds queue} {
+  if {$sim_t ne {noise} || $rf eq {} || ![llength $queue] || [llength $vcds]} { return {} }
+  set have {}
+  catch {set have [ase::noise_plot_vars $rf]}
+  if {![llength $have]} { return {} }
+  set loaded 0
+  catch {
+    set t [wviewer::enter_ctx $key]
+    if {[lindex $t 0]} {
+      catch {set loaded [expr {[xschem raw loaded] >= 0}]}
+      wviewer::leave_ctx $key $t
+    }
+  }
+  if {!$loaded} { return {} }
+  ## the other databases the viewer holds, where a name is looked for when
+  ## the data in view does not answer it (wviewer::resolve_signal_db's rule:
+  ## not the ones kept for the traces of an earlier run)
+  set others {}
+  if {[catch {
+    foreach db [wviewer::signal_list_all $key] {
+      if {[wviewer::dget $db cur 0]} { continue }
+      if {[wviewer::held_parse [wviewer::dget $db path {}]] ne {}} { continue }
+      lappend others [list [wviewer::name_index [dict get $db names]] [expr {[wviewer::dget $db case 0] ? 0 : 1}]]
+    }
+  }]} { return {} }
+  set from {}
+  set look {}
+  if {[catch {
+    if {$pf ne {}} { set from [ase::ui::lbl_plot_picked_from $pf [ase::ui::plot_lastrun_there $key]] }
+    set look [ase::ui::dp_noise_look $key $pf $rf]
+  }]} { return {} }
+  set lines {}
+  ## a signal picked twice is one line, as after the read
+  foreach ex [lindex [ase::ui::dedupe_plot_queue $queue] 0] {
+    if {[llength [regexp -all -inline {\S+} $ex]] != 1} { return {} }
+    if {[catch {wviewer::validate_rpn $ex $have 1} err]} { return {} }
+    if {[ase::ui::plot_unknown_token $err] eq {}} { return {} }
+    foreach o $others {
+      if {[catch {wviewer::name_lookup [lindex $o 0] $ex [lindex $o 1]} hit] || $hit eq {ok}} { return {} }
+    }
+    set nz {}
+    catch {set nz [ase::ui::dp_noise_words $key $pf $err $look]}
+    if {$nz eq {}} { return {} }
+    lappend lines "ase: cannot plot '$ex': $err$nz$from"
+  }
+  return $lines
 }
 ## issue 2148: WHAT A DIRECT PLOT SAYS OF A NET WHERE THE VIEWER SHOWS NOISE.
 ## `err` is the viewer's refusal of one signal. Where it is the Calculator's
@@ -10374,6 +10474,11 @@ proc ase::ui::pd_finish {key an first second} {
   catch {::ase::echo "$h — plotted $what as trace '$label'"}
   # ...and a difference that landed in a window the result does not reach is named
   catch {ase::ui::plot_unseen_say $key $had}
+  ## issue 2236, the last pass: a difference that is DRAWN takes the short form
+  ## of a plot that is not made down from both status places, as a Direct Plot
+  ## that draws does (ase::ui::dp_finish); issue 2236's own stays while its
+  ## result is still not read. One that drew nothing (above) takes nothing down.
+  if {![ase::ui::viewaway_short_is $key]} { catch {ase::ui::plot_why $key} }
   return 1
 }
 
@@ -11703,6 +11808,10 @@ proc ase::ui::rsel_commit {key} {
     set now {}
     catch {set now [ase::result_view $key]}
     if {$now ne $was} { catch {ase::ui::result_view_changed $key} }
+    ## issue 2236: ...and where the view did not change (the saved result was
+    ## out of reach and the last run is picked) the short form about the
+    ## selection before goes: ase::ui::viewaway_is asks the mark
+    catch {ase::ui::viewaway_is $key}
   }
   # issue 1780: the waveforms did not move, and the sentence says how to move
   # them, here and in the CIW
@@ -12239,8 +12348,10 @@ proc ase::ui::viewaway_note {key on {paint 1}} {
     set f {}
     catch {set f [ase::ui::view_file $key]}
     dict set viewaway $key $f
+    catch {ase::ui::viewaway_short $key 1}   ;# issue 2236: the short form, where the designer looks
   } elseif {$was} {
     dict unset viewaway $key
+    catch {ase::ui::viewaway_short $key 0}
   }
   if {$paint && ($on || $was)} {
     catch {ase::ui::refresh_title $key}
@@ -12248,12 +12359,69 @@ proc ase::ui::viewaway_note {key on {paint 1}} {
   }
   return {}
 }
+# issue 2236: THE SHORT FORM OF THE LINE ABOUT A RESULT OUT OF REACH, WHERE THE
+# DESIGNER LOOKS. The line (ase::ui::sel_away_say, wviewer::reload) is said in
+# the Command window, which the other windows can cover; the title and the
+# status bar lose the result's name, and nothing else in view said why. The
+# mark's own call puts a short form over the session's status bar and on the
+# Waveforms window's status row, by the one way a short form goes up
+# (ase::ui::plot_why, which ends it `; see the Command window`): so at every
+# door that says the line, Ctrl-R included. ONE RULE FOR WHEN IT GOES, the
+# short forms of a plot that is not made included: at the next run's start
+# (ase::ui::set_status), at the next plot (ase::ui::auto_plot), and here when
+# the mark goes (the selection was read again, or changed). One short form
+# stands at a time: the newer one takes the place of the other.
+#   ase::ui::viewaway_short_words  the words, PURE
+#   ase::ui::viewaway_short_is     1 when it is the short form that stands
+#   ase::ui::viewaway_short        `on` 1 puts it up, 0 takes it down where it
+#                                  is the one that stands
+#   ase::ui::viewaway_short_row    the Waveforms window's row once more, at
+#                                  the press's end: a Direct Plot, a Plot
+#                                  Difference and Alt-Shift-P edit the viewer
+#                                  AFTER their line, and an edit takes the
+#                                  viewer's word off its row
+#                                  (wviewer::status_note)
+proc ase::ui::viewaway_short_words {} { return {Selected result not read} }
+proc ase::ui::viewaway_short_is {key} {
+  variable plotwhy
+  return [expr {[info exists plotwhy($key)] && $plotwhy($key) eq "[ase::ui::viewaway_short_words]; see the Command window"}]
+}
+proc ase::ui::viewaway_short {key on} {
+  if {!$on} {
+    if {[ase::ui::viewaway_short_is $key]} { catch {ase::ui::plot_why $key} }
+    return {}
+  }
+  catch {ase::ui::plot_why $key}
+  catch {ase::ui::plot_why $key [ase::ui::viewaway_short_words]}
+  catch {
+    after cancel [list ase::ui::viewaway_short_row $key]
+    after idle [list ase::ui::viewaway_short_row $key]
+  }
+  return {}
+}
+proc ase::ui::viewaway_short_row {key} {
+  variable plotwhy
+  set did 0
+  catch {
+    if {[ase::session_exists $key] && [ase::ui::viewaway_is $key] && [ase::ui::viewaway_short_is $key]
+        && [wviewer::window_for $key] ne {}} {
+      wviewer::status_note $key $plotwhy($key)
+      set did 1
+    }
+  }
+  return $did
+}
 proc ase::ui::viewaway_is {key} {
   variable viewaway
   if {![dict exists $viewaway $key]} { return 0 }
   set f {}
   catch {set f [ase::ui::view_file $key]}
-  return [expr {$f ne {} && $f eq [dict get $viewaway $key]}]
+  if {$f ne {} && $f eq [dict get $viewaway $key]} { return 1 }
+  ## issue 2236: the selection is another one now (the last run picked in
+  ## Results > Select while the saved result was out of reach changes no
+  ## view, so nothing else is told): the short form spoke of the one before
+  catch {ase::ui::viewaway_short $key 0}
+  return 0
 }
 # A READ OF THE RESULT THE SELECTION NAMES HAS SUCCEEDED (wviewer::attach_raw
 # asks here, the load every door shares: the plot button, a Direct Plot, a
@@ -12266,6 +12434,9 @@ proc ase::ui::viewaway_is {key} {
 proc ase::ui::viewaway_read {key path} {
   variable viewaway
   if {![dict exists $viewaway $key] || $path eq {}} { return 0 }
+  ## issue 2236: a read while the selection is another one than the mark was
+  ## set on: the short form about the selection before goes (viewaway_is)
+  catch {ase::ui::viewaway_is $key}
   set f {}
   catch {set f [ase::ui::view_file $key]}
   if {$f eq {} || $f ne [file normalize $path]} { return 0 }
@@ -24115,6 +24286,13 @@ proc ase::ui::design_window {key {raise_mode always}} {
 # are current whenever the status changes.
 proc ase::ui::set_status {key what} {
   variable wins; variable idlebg
+  ## issue 2211: BOTH SHORT FORMS GO AT THE NEXT RUN'S START. The line over
+  ## this window's status bar goes below, with every status word; the same
+  ## word on the Waveforms window's status row stayed through a run that
+  ## failed, a campaign and a Re-run Point (none of them plots), and went on
+  ## speaking of the run before. One call takes both (ase::ui::plot_why), where
+  ## the status becomes Running: a plain run, a campaign, Re-run Point.
+  if {$what eq {running}} { catch {ase::ui::plot_why $key} }
   if {![dict exists $wins $key]} { return }
   set top [dict get $wins $key]
   if {![winfo exists $top.status.stat]} { return }
@@ -24123,6 +24301,15 @@ proc ase::ui::set_status {key what} {
   ## (ase::ui::door_refused)
   ase::ui::status_why $key {}
   catch {ase::ui::nocards_show $key}   ;# issue 1938: the reason of a netlist without cards stays
+  ## issue 2236 (repair pass, ruling 2): ...and where the selected result is
+  ## STILL not read (a Re-run Point's start and a sentence lifted during a run
+  ## leave the selection where it is; a plain run and a campaign put it back
+  ## on the last run before this call), its short form goes up again in both
+  ## places: what it says has not changed. BELOW the notice owed for a run
+  ## (the last pass: ase::ui::nocards_show writes only where nothing stands
+  ## over the bar, and a short form never writes over a line that is up): a
+  ## notice has the line, the Waveforms window's row says the short form
+  if {$what eq {running}} { catch {if {[ase::ui::viewaway_is $key]} { ase::ui::viewaway_short $key 1 }} }
   ase::ui::refresh_status $key
   switch -- $what {
     running { set bg orange;         set txt Running }
@@ -27552,9 +27739,31 @@ proc ase::ui::plot_why {key {text {}}} {
   ## it goes with the viewer's next word there and at its next edit, and at
   ## the next plot (above). Nothing is raised.
   catch {if {[wviewer::window_for $key] ne {}} { wviewer::status_note $key $plotwhy($key) }}
+  catch {set wp [dict get $::wviewer::windows $key win_path] ; if {[string first plot_why_left [bind $wp <Leave>]] < 0} { bind $wp <Leave> "+[string map {% %%} [list ase::ui::plot_why_left $key]]" }}
   if {$up ne {}} { return {} }
   catch {ase::ui::status_why $key $plotwhy($key)}
   return $plotwhy($key)
+}
+# Issue 2236 (repair pass, ruling 3): THE POINTER LEFT THE PLOT, and the short
+# form is still owed (the record stands; issue 2236's while its mark stands):
+# the Waveforms window's row says it again (wviewer::status_note, whose own
+# refresh writes the row: a pointer that has left has no readout). An edit of
+# the viewer that took the word off the row (wviewer::push_undo) does not take
+# it for good. While the pointer is on the plot the readout wins, as issue
+# 1971 has it: this is bound to the plot's <Leave> alone (ase::ui::plot_why
+# binds it where the word goes on the row; a percent sign in the key is
+# doubled there, a binding's script being read for % fields).
+# THE LAST PASS: ONLY WHERE THE ROW'S OWN NOTE IS EMPTY OR IS THAT WORD. A note
+# said since (`u: nothing to undo`, the note of Keep Selected Only) stays
+# until what takes it down by its own rule; the owed word is back at a later
+# leave. Each `return` ends the catch: nothing is done.
+proc ase::ui::plot_why_left {key} {
+  variable plotwhy
+  catch {
+    if {![info exists plotwhy($key)] || ([ase::ui::viewaway_short_is $key] && ![ase::ui::viewaway_is $key])} { return }
+    if {[info exists ::wviewer::stnote($key)] && $::wviewer::stnote($key) ni [list {} $plotwhy($key)]} { return }
+    wviewer::status_note $key $plotwhy($key)
+  }
 }
 
 # Auto-plot after a successful run (item 13, D5): every outputs row with
@@ -35553,6 +35762,11 @@ proc ase::ui::campres_rerun {key} {
       }
     }
     catch {ase::ui::set_status $key [expr {$bad ? {fail} : {ok}}]}
+    ## issue 2236, the last pass: a Re-run Point reads nothing and leaves the
+    ## selection where it is, so where the selected result is STILL not read
+    ## the short form is over the status bar again after the status word
+    ## took it, as the Waveforms window's row goes on saying it
+    catch {if {[ase::ui::viewaway_is $key]} { ase::ui::viewaway_short $key 1 }}
     ## the second pass: ...and so does the form's line (ase::ui::camp_line_of_table)
     catch {
       set fl [ase::ui::camp_line_of_table $key]

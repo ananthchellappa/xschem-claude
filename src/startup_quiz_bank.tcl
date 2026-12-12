@@ -8816,6 +8816,63 @@ startup_quiz::add replay-missing-tab-goes-on {
        lines after it would land on another sheet. Open the tabs as the session had them,
        then give the log again.}
   proof {[P_has src/scheduler.c {that name is open here, so the lines after this one would land on another sheet}]}
+startup_quiz::add direct-plot-agrees-on-a-result-noted-noise {
+  type mc  kind howto  topic {ASE-L plot refusals}
+  q   {In Results > Select you pick a saved result that the list names as noise, and
+       its file holds a DC sweep too. With Direct Plot you then pick a net on the
+       sheet. What happens?}
+  a   {{The net is refused: every door reads the result as noise, and the Waveform Viewer stays as it was}
+       {The net is drawn from the sweep in the file, while the plot button and Ctrl-R show noise}
+       {The viewer moves to the noise spectra first and then refuses the net}
+       {The selection is put back on the last run}}
+  ok  0
+  why {A result picked as noise is read as noise by every door: the plot button,
+       Ctrl-R and a Direct Plot. A noise result holds spectra and no nets, so the
+       Command window says how to see the net: select a result of another analysis
+       in Results > Select and press ~, then make the Direct Plot again. The refusal
+       comes before anything is read, so the curves on the screen stay.}
+  proof {[P_proc ::ase::ui::dp_noise_unread]
+         && [P_body ::ase::ui::dp_finish {$sim_t ne {noise} && [ase::ui::noted_noise_held $key [ase::last_rawfile $key]]}]
+         && [P_order src/ase_window.tcl {set pre2210 [ase::ui::dp_noise_unread $key $pf $rf $sim_t $vcds $queue]} {catch {set kept [wviewer::plot_keep $key $rf $sim_t $vcds [ase::ui::run_after_read $key]]}}]}
+}
+startup_quiz::add nothing-plotted-goes-at-the-next-run {
+  type mc  kind howto  topic {Status rows}
+  q   {A run plots nothing, and both the ASE-L window and the Waveforms window say
+       'Nothing plotted: ...; see the Command window'. When does that word go?}
+  a   {{From both windows when the next run starts, also a campaign or Re-run Point; and at the next plot}
+       {From the ASE-L window when the next run starts, from the Waveforms window only at the next plot}
+       {From both only when a later run has plotted something}
+       {After a few seconds}}
+  ok  0
+  why {The word speaks of the run before. The next run's start takes it from the line
+       over the ASE-L status bar and from the Waveforms window's status row together,
+       whether that run then plots, fails or is a campaign that plots nothing. A
+       plot that again has nothing to draw puts it back.}
+  proof {[P_body ::ase::ui::set_status {if {$what eq {running}} { catch {ase::ui::plot_why $key} }}]
+         && [P_body ::ase::ui::camp_run {ase::ui::set_status $key running}]
+         && [P_body ::ase::ui::plot_why {wviewer::status_note $key {}}]}
+}
+startup_quiz::add selected-result-not-read-short-form {
+  type mc  kind howto  topic {Status rows}
+  q   {A saved result is selected in Results > Select and its folder is moved away. You
+       press Ctrl-R in the Waveforms window, which is in front of the Command window.
+       Where do you see that the last run was read instead?}
+  a   {{A short form, 'Selected result not read ...', on the Waveforms status row and over the ASE-L status bar}
+       {Only in the Command window, behind the other windows}
+       {In a box that must be answered}
+       {In the title of the Waveforms window}}
+  ok  0
+  why {The whole line (which result, which folder is gone, what was read instead) is
+       in the Command window. A short form stands where you look: on the status row
+       of the Waveforms window and over the ASE-L status bar, after Ctrl-R, the plot
+       button, a Direct Plot, a Plot Difference and Alt-Shift-P alike. It goes when
+       the result is read again, when you pick another one, and at the next run
+       (not at a Re-run Point).}
+  proof {[P_body ::ase::ui::viewaway_short_words {Selected result not read}]
+         && [P_body ::ase::ui::viewaway_note {catch {ase::ui::viewaway_short $key 1}}]
+         && [P_body ::ase::ui::viewaway_short {after idle [list ase::ui::viewaway_short_row $key]}]
+         && [P_body ::ase::ui::set_status {if {$what eq {running}} { catch {if {[ase::ui::viewaway_is $key]} { ase::ui::viewaway_short $key 1 }} }}]
+         && [P_body ::ase::ui::campres_rerun {catch {if {[ase::ui::viewaway_is $key]} { ase::ui::viewaway_short $key 1 }}}]}
 }
 
 # ---------------------------------------------------------------------- This quiz

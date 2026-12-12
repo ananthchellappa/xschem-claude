@@ -358,19 +358,29 @@ if {$GUI} {
         catch {ase::session_setattr $key stopped 0}
         pcall ase::ui::run_finished $key
         update
-        check "T2148-G THE WORD AT THE NEXT RUN: up in both places after a run that plots nothing; the next run's start takes it off the session window (the product's one rule for the line over the status bar) and the Waveforms window's row keeps it, also after that run failed, until the next plot" \
-            [list $up $run [np_vnote $key]] [list [list $WHY_NS $WHY_NS] [list {} $WHY_NS] $WHY_NS]
+        ## (issue 2211 turned this row: the Waveforms window's row kept the
+        ## word through the run that failed, until the next plot; the user's
+        ## answer `both-at-start` takes both at the next run's start)
+        check "T2148-G THE WORD AT THE NEXT RUN: up in both places after a run that plots nothing; the next run's start takes it off the session window AND off the Waveforms window's row (issue 2211), and it stays off both after that run failed" \
+            [list $up $run [np_vnote $key]] [list [list $WHY_NS $WHY_NS] [list {} {}] {}]
         rw_hush
         rw_plot $key
-        check "T2148-G ...and where the results file is still the one that plotted nothing (the failure here is one the suite makes: no simulator ran and nothing was written), the next press of the plot button puts it over the session's status bar again; after a REAL failed run the press says `simulation failed` and puts nothing back" \
+        check "T2148-G ...and where the results file is still the one that plotted nothing (the failure here is one the suite makes: no simulator ran and nothing was written), the next press of the plot button puts it up in both places again; after a REAL failed run the press says `simulation failed` and puts nothing back" \
             [list [np_why $key] [np_vnote $key]] [list $WHY_NS $WHY_NS]
         ## a Direct Plot that only queues its traces (the results file is gone)
         file delete -force $::rw_raw
         rw_hush
         set dp [pcall ase::ui::dp_finish $key [list onoise_spectrum]]
+        ## the row right after the edit, before any event is served (issue
+        ## 2236's repair pass turned this row: a pointer that leaves the plot
+        ## brings a word that is still owed back to the row, and on a test
+        ## display the pointer rests where the windows change places)
+        set row0 {}
+        regexp {^Plot: \S+\s*(.*)$} [[wviewer::window_for $key].wvstatus.l cget -text] -> row0
         update
-        check "T2148-G A DIRECT PLOT THAT ONLY QUEUES ITS TRACES (no results file to read) drew nothing and leaves the word over the session's status bar; the Waveforms window's row drops it at the viewer's own edit (the queued trace), as with every edit there" \
-            [list [llength [rw_said {ase: no simulation results yet*}]] [np_why $key] [np_vnote $key]] [list 1 $WHY_NS {}]
+        event generate [rw_drw $key] <Leave>
+        check "T2148-G A DIRECT PLOT THAT ONLY QUEUES ITS TRACES (no results file to read) drew nothing and leaves the word over the session's status bar; the Waveforms window's row drops it at the viewer's own edit (the queued trace), as with every edit there, and says it again when the pointer has left the plot: no plot was made since (issue 2236, its repair pass)" \
+            [list [llength [rw_said {ase: no simulation results yet*}]] [np_why $key] [string trim $row0] [np_vnote $key]] [list 1 $WHY_NS {} $WHY_NS]
         check "T2148-G no background error" $::rw_bg {}
         np_close $key
     }

@@ -1,6 +1,6 @@
 # 2148 — Beside a noise run's plot: the plot button, Ctrl-R, Results > Select and a saved result draw the same, and a Direct Plot of a net is told why it is refused
 
-**STAMP:** `v1 claim=fixed tree=99a424a62 stamped=2026-12-10 fix=taken open=6`
+**STAMP:** `v1 claim=fixed tree=99a424a62 stamped=2026-12-12 fix=taken open=5`
 
 Item T, part 3, of the eleventh round of the batch `doc/claude/left_1915_batch/`. Issue 2146
 (part 1) gave the reader of results files its rule for a noise run; issue 2147 (part 2) made a
@@ -135,7 +135,9 @@ already so and proves no repair.
   the line came). And in the mirror state (the sweep shown, a saved result noted `noise`
   selected whose file holds the sweep too) the plot button and Ctrl-R read noise while a Direct
   Plot draws from the sweep, with no word. Both are older than this issue (the same on the
-  commit before); a `defect` card.
+  commit before); a `defect` card. BOTH CURED SINCE, in issue 2210: a Direct Plot reads a result
+  noted `noise` as noise, and a Direct Plot of nets that a noise result refuses is refused
+  before anything is read.
 - **After the cure, a ticked spectrum's row has no curve**: with the saved sweep selected, the
   Direct Plot draws the net on a strip of its own and the Command window says `Direct Plot:
   the result read is of another analysis, so 1 trace kept on an earlier run shows it again`
@@ -170,7 +172,10 @@ already so and proves no repair.
   run that fails, until the next plot (a run that plots, the plot button, a Direct Plot that
   draws), that row's next word, or the viewer's next edit. So after a run that fails the
   Waveforms window still says `Nothing plotted: …` and the ASE-L window does not (Open 3). A
-  run that is STOPPED was not driven.
+  run that is STOPPED was not driven. CHANGED SINCE, in issue 2211 (the user's answer to Open
+  3): both go at the next run's start. AND SINCE, in issue 2236's repair pass: a word the
+  viewer's edit took off that row comes back when the pointer next leaves the plot, while no
+  plot was made since (row `T2148-G A DIRECT PLOT THAT ONLY QUEUES ITS TRACES` is turned for it).
 - **A Direct Plot that only queues its trace** (no results file to read yet) draws nothing:
   the ASE-L line stays, and the Waveforms window's row drops the word, because the queued
   trace is an edit of the viewer.
@@ -200,7 +205,8 @@ already so and proves no repair.
    the Waveforms window's row at the next plot, word or edit there. The alternative: both go
    at the next run's start (one call of `ase::ui::plot_why` in `ase::ui::set_status`, where
    the status becomes Running); or both stand until the next plot. Recommended: both at the
-   next run's start, since the word speaks of the run before.
+   next run's start, since the word speaks of the run before. ANSWERED by the user on
+   2026-12-10 (`both-at-start`) and BUILT in issue 2211.
 4. **Two noise analyses in one bench** (a state written by hand; the form cannot make it). As
    measured (Limits). The alternative: one sentence at the run that says the two analyses'
    spectra are drawn as two data sets under one name. Recommended: leave (both are drawn and

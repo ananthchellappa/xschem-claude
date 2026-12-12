@@ -1,6 +1,6 @@
 # 2188 — With the selected saved result out of reach, the plot button, Alt-Shift-P, a Direct Plot and a Plot Difference say what Ctrl-R says, and the title follows what is in view
 
-**STAMP:** `v1 claim=fixed tree=5482231da stamped=2026-12-11 fix=taken open=6`
+**STAMP:** `v1 claim=fixed tree=5482231da stamped=2026-12-12 fix=taken open=5`
 
 Item K of the twelfth round of the batch `doc/claude/left_1915_batch/`: one card of the batch's
 decision page, answered by the user on 2026-12-10 with its recommendation
@@ -139,6 +139,7 @@ Issue 2139's Open 1 is answered here.
    other way: a short form over the session's status bar and on the Waveforms window's status row
    as well (`… see the Command window`), the way a plot that is not made is said since issue
    2147, at these doors and at Ctrl-R alike. Recommendation `build`, second batch (the ruling R4).
+   BUILT in issue 2236: `Selected result not read; see the Command window` in both places.
 5. **OPEN, not built (recommendation `build`, second batch): the same sentence where the saved
    result's own FILE is out of reach** (gone, a link to nowhere, unreadable; the folder
    standing). Today four doors say four other sentences and read nothing (the table of the

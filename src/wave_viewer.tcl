@@ -1787,7 +1787,7 @@ proc wviewer::open {token} {
   # hook — so the bar rides the motion pump. APPEND to the KEPT generic
   # <Motion> (never a more-specific sequence, which would preempt the generic
   # editor bind: the readout's <ButtonRelease> comment applies verbatim).
-  bind $wp <Motion> "+[list wviewer::status_refresh $token]"
+  bind $wp <Motion> "+[string map {% %%} [list wviewer::status_refresh $token]]"
   wviewer::status_refresh $token
   # signal-browser item 8: the LEFT sidebar, built HIDDEN (browser_build seeds
   # `browser($token) 0` and the mirror with it). Unpacked, so a viewer that
