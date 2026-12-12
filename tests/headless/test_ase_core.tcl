@@ -3065,8 +3065,20 @@ check "RG12 both ASE-L doors refuse without starting a simulator, without redden
 check "RG13 the session holds no run_id for this run, so only the lock can answer" \
   [list [ase::session_getattr $rg12key run_id {}] [ase::run_in_flight $rg1key]] \
   [list {} $::rg11id]
-set rg13said [rg_ciw {ase::ui::do_stop $rg12key}]
+set rg13raw [rg_ciw {ase::ui::do_stop $rg12key}]
 catch {ase::wait $::rg11id}
+## ISSUE 2194 (the join of its work with this suite's display arm, issue 2239): a Stop
+## that stopped a run writes its live line into the session log, and where a session
+## log is on (the regression's display arm starts with --logdir) the Command window
+## echoes a logged line, as it does every other. That echo is the log's, not a sentence
+## of ASE-L, and it is taken off HERE BY IDENTITY (the door's own line for this key, no
+## tag), so that what is left is still "what ASE-L said". Without a session log nothing
+## is echoed and nothing is taken off. The line itself is proved in the log's file by
+## tests/headless/test_ase_run_entries_write_run_line_2194.tcl.
+set rg13echo [list {} [list ase::ui::do_stop $rg12key]]
+set rg13said [lsearch -all -inline -not -exact $rg13raw $rg13echo]
+check "RG13 the session log's echo of the Stop's own line is there once at most" \
+  [expr {[llength $rg13raw] - [llength $rg13said] <= 1}] 1
 ## ⚠ THE EMPTY CIW HERE IS NOW AN ASSERTION, NOT AN ABSENCE (Stage 2e).
 ## A successful Stop DOES say what it cost -- but the sentence's clause comes
 ## from the BACKEND (ase::run_stop_cost), and this fixture's simulator is
