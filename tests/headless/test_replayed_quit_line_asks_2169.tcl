@@ -396,8 +396,10 @@ exit 9}
   #     a typed `source <file>` with an error at its end, the same before the round), and not
   #     `# declined:`, which is for a door that is the line's one command.
   #   the Quit goes through: the process ends inside that line, before its wrapper writes it,
-  #     and the Quit's own line is not written from inside a replay: the log holds NEITHER
-  #     (the issue's Limits; older: before this issue the line ended xschem at once, the same).
+  #     and the Quit's own line is not written from inside a replay. Since issue 2233 the line
+  #     under way is written FIRST, where the Quit is about to end xschem: the log holds the
+  #     line that did the work (the typed line; the menu entry's command), not the Quit's own
+  #     (until then it held neither; the suite of issue 2233 replays such a log).
   proc joinlog {tag} {
     set o {}
     foreach f [glob -nocomplain -directory [file join $::scratch $tag logdir] *] {
@@ -445,12 +447,12 @@ set w0 [xschem get wires]
     set r [child $tag {gui log} "$typer\nafter 100 \[list poll $button \[clock milliseconds\]\]\n$road\nupdate\nrep \"after the door: wires \[expr {\[xschem get wires\] - \$w0}\] modified \[xschem get modified\]\"\nxschem set_modify 0\nexit 7"]
     lappend got [list [lindex $r 0] [lindex $r 1] [joinlog $tag]]
   }
-  check "X6 (the join with issue 2171) A FILE WHOSE LINES DRAW A WIRE AND THEN MEET THE QUIT LINE, by the two real roads, each in a second xschem that writes its own session log. CANCEL at `Ask Save`: xschem stays with the wire, and the line that did the work is LIVE in the new log (typed: the line and its answer `#= 0`; the menu: its entry's command), not a `# failed:` or `# declined:` comment. THE QUIT GOES THROUGH (No): the process ends inside that line with status 0, and the new log holds neither that line nor the Quit's (for each of Cancel typed, Cancel by the menu, No typed, No by the menu: the status; the report's lines; the new log's live lines, answers and comments of a line that did not run)" \
+  check "X6 (the join with issue 2171) A FILE WHOSE LINES DRAW A WIRE AND THEN MEET THE QUIT LINE, by the two real roads, each in a second xschem that writes its own session log. CANCEL at `Ask Save`: xschem stays with the wire, and the line that did the work is LIVE in the new log (typed: the line and its answer `#= 0`; the menu: its entry's command), not a `# failed:` or `# declined:` comment. THE QUIT GOES THROUGH (No): the process ends inside that line with status 0, and the new log holds that line, written first (issue 2233), and not the Quit's own (for each of Cancel typed, Cancel by the menu, No typed, No by the menu: the status; the report's lines; the new log's live lines, answers and comments of a line that did not run)" \
     $got \
     [list [list 7 {{box Ask Save} {after the door: wires 1 modified 1}} {{replay_action_log_run wire.log} {#= 0}}] \
           [list 7 {{box Ask Save} {after the door: wires 1 modified 1}} {replay_action_log_dialog}] \
-          [list 0 {{box Ask Save}} {}] \
-          [list 0 {{box Ask Save}} {}]]
+          [list 0 {{box Ask Save}} {{replay_action_log_run wire.log}}] \
+          [list 0 {{box Ask Save}} {{replay_action_log_run wire.log}}]]
 }
 }
 

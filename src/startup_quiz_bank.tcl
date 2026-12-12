@@ -7296,6 +7296,97 @@ startup_quiz::add replay-quit-line-asks {
          && [P_has src/scheduler.c {::replay_quit_line [info level]}]}
 }
 
+# Issues 2195, 2196, 2227, 2229, 2230 and 2233. The topic {Replaying the session log} is full,
+# and so are {CIW and action log}, {The way down} and {The box Ask Save}.
+startup_quiz::add replay-says-refused-run-lines {
+  type tf  kind shipped  topic {The replay door}
+  q   {You give Tools > Replay action log... the log of a session that ran the bench four
+       times. The lines run back to back, so only the first run starts; afterwards the
+       Command window says how many requests to run were refused meanwhile.}
+  ok  true
+  why {A replay does not wait for a run: a run line that meets a run still under way is
+       refused, as the run key is. The door counts those refusals and says one sentence
+       after its own 'replayed' line, for example '3 requests were refused while it was
+       carried out'. Give them again by hand when that run has ended.}
+  proof {[P_proc ::replay_run_refused] && [P_body ::ase::run_refuse {::replay_run_refused}]
+         && [P_body ::replay_runs_say {requests were refused while it was carried out, because a simulation was already running}]}
+}
+startup_quiz::add replay-chooser-lists-session-logs {
+  type tf  kind myth  topic {The replay door}
+  q   {In the chooser of Tools > Replay action log... the file type 'Action logs' lists
+       Xschem.log only: a session log named Xschem.log.3 has to be typed, or 'All files'
+       picked.}
+  ok  false
+  why {The file type holds *.log and *.log.*, so the session logs Xschem.log.1,
+       Xschem.log.2 and so on are listed beside Xschem.log. If the chooser itself fails,
+       the Command window says why, and how to give the file by name:
+       replay_action_log_run <file>.}
+  proof {[P_body ::replay_action_log_filetypes {.log .log.*}]
+         && [P_body ::replay_action_log_dialog {replay_action_log_filetypes}]
+         && [P_body ::replay_action_log_dialog {the file chooser failed}]}
+}
+startup_quiz::add replay-quit-box-takes-keys {
+  type tf  kind shipped  topic {The replay door}
+  q   {A replayed session log reaches its quit line over an unsaved edit and the box 'Ask
+       Save' comes up. The log's first line raised the Library Manager; all the same y, n,
+       Return and Escape answer the box.}
+  ok  true
+  why {The box 'Ask Save' takes the keyboard itself and gives it back when it has gone.
+       Only with the cursor in a line of text (the Command window's line, a form's field)
+       it does not: there it answers to clicks and what you type goes on into that line.
+       Escape is Cancel: the replay stops there.}
+  proof {[P_body ::ask_save {catch {focus .dialog}}]
+         && [P_body ::ask_save {ask_save_kbd_back %W $kbd_was_}] && [P_proc ::ask_save_kbd_back]
+         && [P_body ::ask_save {if {![ask_save_kbd_in_text $kbd_was_]}}] && [P_proc ::ask_save_kbd_in_text]}
+}
+startup_quiz::add replayed-exit-force-keeps-unsaved-work {
+  type tf  kind shipped  topic {The replay door}
+  q   {The sheet holds an unsaved edit of yours, and you replay a log (Tools > 'Replay
+       action log...') that holds the line 'xschem exit force'. The replay stops at that
+       line and your edit stays on the sheet.}
+  ok  true
+  why {'xschem exit force' closes the tab or clears the sheet with no question. A replay
+       notes the tabs that hold unsaved work when it begins; over one of them the line is
+       not carried out, and a red sentence in the Command window names the file and the
+       line. A sheet that was saved when the replay began is closed as the line says.}
+  proof {[P_proc ::replay_quit_line_force]
+         && [P_body ::replay_quit_arm {set ::replay_unsaved_at_start [replay_unsaved_windows]}]
+         && [P_body ::replay_quit_line_force {held unsaved work before the replay began}]}
+}
+startup_quiz::add typed-replay-asks-at-quit-line {
+  type tf  kind myth  topic {The replay door}
+  q   {replay_action_log <file> typed in the Command window ends xschem at the file's quit
+       line without a question, even over an unsaved edit.}
+  ok  false
+  why {Typed by hand it asks as Tools > Replay action log... does: every question of File
+       > Quit Xschem, once; Cancel stops the replay there. A script that calls
+       replay_action_log, and a file given to source, still end xschem as the line says.}
+  proof {[P_proc ::replay_action_log_asks] && [P_body ::replay_action_log {replay_quit_arm $file}]}
+}
+startup_quiz::add session-ending-in-replay-keeps-line {
+  type tf  kind shipped  topic {The replay door}
+  q   {You type replay_action_log_run <file> and the file's quit line ends xschem. The
+       session's own log still holds the line you typed, so that log, given again, runs
+       the file again and asks its Quit again.}
+  ok  true
+  why {Where the Quit of a replayed quit line is about to end xschem, the line under way is
+       written into the session's log first, as a typed exit is. For Tools > Replay action
+       log... it is written as replay_action_log_run with the file you chose. Before, the
+       log held no line of the replay.}
+  proof {[P_proc ::replay_quit_write_first] && [P_body ::replay_quit_line {replay_quit_write_first}]
+         && [P_body ::replay_quit_line_under_way {list replay_action_log_run $::replay_dialog_file}]}
+}
+startup_quiz::add own-schematic-box-title {
+  type tf  kind myth  topic {Titles of boxes}
+  q   {The box that asks 'Do you want to open this cell's own schematic instead?' has the
+       title 'Ask Save'.}
+  ok  false
+  why {Nothing is saved there: its title bar reads 'Open the cell's own schematic?'. The
+       boxes that ask about unsaved changes are still titled 'Ask Save'.}
+  proof {[P_has src/actions.c {tclsetvar("ask_save_title", "Open the cell's own schematic?");}]
+         && [P_body ::ask_save {$::ask_save_title}]}
+}
+
 # Issue 2002. The topic {Undo} is full with issue 2008's question; {Windows and tabs} is full too.
 startup_quiz::add last-tab-closed-undo-empty {
   type tf  kind myth  topic {User interface}

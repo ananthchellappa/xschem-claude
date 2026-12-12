@@ -124,6 +124,10 @@ without one, N a second xschem without a display, X a second xschem on the displ
   State` of the first replay's Quit is up. They are File > `Quit Xschem`'s own roads (issues
   1978, 1979, 1998, 2051). An unsaved ASE-L session at the quit line was measured by the
   second reader (the door and File > `Quit Xschem` alike, Cancel and No).
+- Since issue 2233 the session's log holds the line under way, written first, where the
+  Quit of a replayed quit line ends xschem (for the menu's replay: `replay_action_log_run`
+  with the file the chooser gave); the Quit's own line is still not written. This answers
+  the open card JD-O1 of the first batch's join.
 
 ## Open (the user's to decide)
 

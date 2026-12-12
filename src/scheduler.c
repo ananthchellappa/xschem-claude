@@ -4662,6 +4662,11 @@ static int xschem_cmds_e(Tcl_Interp *interp, int argc, const char *argv[], int *
         Tcl_ResetResult(interp);
         if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
       }
+      /* ruling RA-7: a replayed `xschem exit force` over work that was unsaved before the
+       * replay began is not carried out (replay_quit_line_force, xschem.tcl, raises) */
+      if(force && !closewindow && Tcl_EvalEx(interp, "if {[llength [info commands "
+           "::replay_quit_line_force]]} {::replay_quit_line_force [info level]}", -1, 0) != TCL_OK)
+        return TCL_ERROR;
       /* issue 1924: a window inside a walk of the hierarchy is not closed, and it is not
        * swapped into another window and closed there either: refused before anything moves
        * (window_close_refused(), xinit.c). One road passes: `force` on the road that ENDS

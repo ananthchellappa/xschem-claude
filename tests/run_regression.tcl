@@ -542,6 +542,11 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
                  "headless/test_log_pickup_and_clicks_2225" \
                  "headless/test_given_up_doors_leave_comment_2192" \
                  "headless/test_close_schematic_ok_writes_discard_line_2231" \
+                 "headless/test_replay_says_refused_run_lines_2195" \
+                 "headless/test_replay_chooser_lists_session_logs_2196" \
+                 "headless/test_typed_replay_asks_at_quit_line_2229" \
+                 "headless/test_replay_door_says_chooser_error_2230" \
+                 "headless/test_session_ending_in_replay_writes_line_2233" \
                  "headless/test_no_untitled_litter"]
 ## `headless/test_ase_run_writes_and_deletes_1968` IS IN BOTH LISTS, registered in the
 ## change that creates it (issue 1968: Netlist > Recreate is refused during a run; a Run
@@ -2310,7 +2315,18 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                  "headless/test_log_pickup_and_clicks_2225" \
                  "headless/test_given_up_doors_leave_comment_2192" \
                  "headless/test_close_schematic_ok_writes_discard_line_2231" \
+                 "headless/test_replay_says_refused_run_lines_2195" \
+                 "headless/test_replay_chooser_lists_session_logs_2196" \
+                 "headless/test_replayed_quit_box_takes_keyboard_2227" \
+                 "headless/test_typed_replay_asks_at_quit_line_2229" \
+                 "headless/test_replay_door_says_chooser_error_2230" \
+                 "headless/test_session_ending_in_replay_writes_line_2233" \
                  "headless/test_no_untitled_litter"]
+## `headless/test_replayed_quit_box_takes_keyboard_2227` IS IN THIS LIST ALONE (issue 2227,
+## registered in the change that creates it): every row reads where the keyboard is when the
+## real box of a replayed quit line is up. Under --nogui it prints a `skip:` line and runs no
+## check. The suites of issues 2195, 2196, 2229, 2230 and 2233 ARE ALSO IN `hcases`: there
+## they run the rows that need no window and print a `skip:` line for the others.
 ## `headless/test_ase_join_run_bars_forms_2188` IS IN THIS LIST ALONE (the join of the twelfth
 ## round at the ASE-L window, registered in the change that creates it): every row needs the
 ## session window, its forms and the real buttons. Under --nogui it prints a `skip:` line

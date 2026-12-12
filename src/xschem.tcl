@@ -14701,14 +14701,32 @@ proc ask_save_key {button key time state} {
   if {[winfo exists $button]} { $button invoke }
 }
 
+## issue 2227: the keyboard back to where it was, as the box itself goes (its children's
+## <Destroy> comes here too: only the box's own counts)
+proc ask_save_kbd_back {w was} {
+  if {$w ne {.dialog}} { return }
+  if {$was ne {} && [winfo exists $was]} { catch {focus $was} }
+}
+## the last pass, ruling 1: 1 when the widget that holds the keyboard is one a hand types
+## text into (the one test that decides whether a box takes the keyboard)
+set ask_save_typing_classes {Text Entry TEntry TCombobox Spinbox TSpinbox}
+proc ask_save_kbd_in_text {w} {
+  if {$w eq {} || ![winfo exists $w]} { return 0 }
+  return [expr {[winfo class $w] in $::ask_save_typing_classes}]
+}
 proc ask_save { {ask {save file?}} {cancel 1}} {
   global wm_fix
   set tctx::rcode {}
   if { [winfo exists .dialog] } return
   array unset ::ask_save_up                    ;# issue 2035: the releases this box has seen
+  set kbd_was_ {} ; catch {set kbd_was_ [focus]} ;# issue 2227: where the keyboard is when the box is asked
   set busy_mark_ [xschem wait_mark] ;# issue 2078: the mark comes off the window that got it
   toplevel .dialog -class Dialog
   wm title .dialog {Ask Save}
+  ## issue 2196: a caller whose question saves nothing names the box itself, for the length
+  ## of its call (::ask_save_title; the question about a cell's own schematic,
+  ## get_sch_from_sym() in src/actions.c). Every other caller keeps `Ask Save`.
+  if {[info exists ::ask_save_title] && $::ask_save_title ne {}} { wm title .dialog $::ask_save_title }
   wm transient .dialog [xschem get topwindow]
 
   set X [expr {[winfo pointerx .dialog] - 60}]
@@ -14772,7 +14790,33 @@ proc ask_save { {ask {save file?}} {cancel 1}} {
   tkwait visibility .dialog
   raise .dialog
   grab set .dialog
+  ## issue 2227: THE BOX TAKES THE KEYBOARD ITSELF. The window manager gives a new box the
+  ## keyboard only when the window it belongs to has it. With the keyboard in another window
+  ## of this xschem (the Library Manager's list after every start and after a replayed
+  ## session log, whose first line raises that window; the Command window) the box came up
+  ## without it: y, n, Return and Escape went to that window and did nothing.
+  ## Every box, when it is on the screen and holds the grab, is given the keyboard, and once
+  ## more at the next idle moment (which comes after the Library Manager's own second call:
+  ## libmgr::raise_to_front, libmgr::refocus; idle work is done in the order it was left);
+  ## that second call is taken back when the box has gone. As the box goes the keyboard is
+  ## given back to the widget that had it when the box was asked ($kbd_was_), if it is still
+  ## there: at the box's own <Destroy>, while this xschem still holds the keyboard (once the
+  ## box is gone Tk holds it nowhere, and a `focus` without `-force` would only be noted).
+  ## `focus` without `-force` each time: it moves the keyboard between windows of this
+  ## xschem and takes it from no other program.
+  ## NOT FROM A WIDGET A HAND TYPES TEXT INTO (the last pass, ruling 1): with the keyboard in
+  ## a line of text when the box is asked (the Command window's line, a field of a form: the
+  ## classes of ask_save_typing_classes) the box is left as it always was: it answers to
+  ## clicks, and a letter typed on goes into that line, not into an answer. A hand that types
+  ## a second line there while the first one asks would else answer No or Yes with it.
+  set kbd_ {}
+  if {![ask_save_kbd_in_text $kbd_was_]} {
+    catch {focus .dialog}
+    set kbd_ [after idle {catch {focus .dialog}}]
+    bind .dialog <Destroy> [list ask_save_kbd_back %W $kbd_was_]
+  }
   tkwait window .dialog
+  if {$kbd_ ne {}} { after cancel $kbd_ }
   xschem wait_unmark $busy_mark_
   return $tctx::rcode
 }
@@ -25143,10 +25187,55 @@ proc source_user_tcl_files {} {
 # mid-file error still pops. (A cross-process replay into a --nolog session --
 # what tests/headless/test_action_replay.sh does -- is already safe because
 # actionlog_fp is NULL there; this seam is what makes an IN-session replay safe.)
+#
+# issue 2229: TYPED BY HAND, THIS COMMAND ASKS AT A QUIT LINE AS THE DOOR DOES. `replay_action_log
+# <file>` typed as a line of the Command window is the same
+# act as Tools > `Replay action log...`: it ended xschem at the file's quit line with no
+# question, over the unsaved edits of the session. Now such a line is armed as the door is
+# (replay_quit_arm, issue 2169): the quit line asks every question of File > `Quit Xschem`,
+# once; when xschem is still there after them the replay stops at that line, the door's
+# sentence is said in the Command window and the command answers nothing (it does not raise:
+# the lines before the quit line have been applied, and the typed line stays a live line of
+# the session log, as the door's does). "Typed by hand" is the mark of issue 1930
+# (typed_mark_on, which ciw_exec sets for what it evaluates) with no other file being read,
+# the command called by the typed line itself (`info level` 1), and the Command window's
+# ciw_exec as the wrapper of the line (door_press_wrapper). The Execute TCL dialog carries
+# the mark too and is not this door: a line typed there ends xschem as written.
+# The typed line stays live in the session's log, so the same holds where this command is A
+# LINE OF A FILE THE DOOR IS RUNNING (that log given again): it asks there too, where it
+# would have ended xschem unasked inside the door's replay.
+# A script, a suite, a proc that calls this command, a file given to `source`, and the door
+# itself (which arms on its own) are neither: the quit line there runs as written.
+# replay_action_log_asks answers 1 for the two cases; it is called by replay_action_log
+# alone and reads the frame of the command that called that proc (`info frame`).
+proc replay_action_log_asks {} {
+  global replay_quit replay_quit_files
+  if {[info level] != 2} { return 0 }
+  if {[info exists ::typed_by_hand_in] && $::typed_by_hand_in eq [info script]
+      && [lindex [door_press_wrapper] 0] eq {ciw_exec}} { return 1 }
+  if {![info exists replay_quit(live)] || !$replay_quit(live) || ![llength $replay_quit_files]} { return 0 }
+  set of 0
+  catch {
+    set fr [info frame -2]
+    set of [expr {[dict get $fr type] eq {source} &&
+                  [lsearch -exact $replay_quit_files [file normalize [dict get $fr file]]] >= 0}]
+  }
+  return $of
+}
 proc replay_action_log {file} {
+  set typed_ [replay_action_log_asks]
+  ## (issue 2195, the repair pass: where it asks as the door does it counts as the door does,
+  ## with the door's own two calls; a line of a door's file is counted by that door)
+  if {$typed_} { set quit_ [replay_quit_arm $file] ; set runs_ [replay_runs_begin] }
   xschem log_action -suppress push
   set rc [catch {uplevel #0 [list source $file]} res]
   xschem log_action -suppress pop
+  set stopped_ 0
+  if {$typed_} { set stopped_ [replay_quit_disarm $quit_] ; replay_runs_door_ended $runs_ $file }
+  if {$stopped_ && $rc} {
+    if {$stopped_ == 1} { catch { ciw_echo "# replay stopped at the quit line of {$file}: $res" error } }
+    return {}
+  }
   if {$rc} { return -code error $res }
   return $res
 }
@@ -25202,13 +25291,15 @@ proc replay_action_log_run {path} {
     return 0
   }
   set quit_ [replay_quit_arm $path]               ;# issue 2169: a quit line in the file asks
+  set runs_ [replay_runs_begin]                   ;# issue 2195: the run lines refused are counted
   set rc [catch {replay_action_log $path} res]
   set stopped [replay_quit_disarm $quit_]
+  replay_runs_door_ended $runs_ $path             ;# issue 2195: said when the run lines' work is done
   if {$rc} {
     if {$stopped} {
       # issue 2169: the file's quit line asked and xschem did not end: one sentence, said
       # the way the door says its other outcomes (the Command window; issue 1619, Open 4)
-      catch { ciw_echo "# replay stopped at the quit line of {$path}: $res" error }
+      if {$stopped == 1} { catch { ciw_echo "# replay stopped at the quit line of {$path}: $res" error } }
       return 0
     }
     catch { ciw_echo "# replay STOPPED in {$path}: $res" }
@@ -25217,6 +25308,96 @@ proc replay_action_log_run {path} {
   }
   catch { ciw_echo "# replayed action log {$path}" }
   return 1
+}
+
+# ---- THE DOOR SAYS HOW MANY RUN REQUESTS WERE REFUSED (issue 2195) ------------------------
+# A replay does not wait for a run that one of its lines started. The lines of a log run
+# back to back, so a second run line met the first run still under way and was refused (`a
+# simulation is already running ...`): a log of a session with several runs, given again,
+# ended with fewer runs than the session made, and the only word of it was the refusal's
+# own line, once per refused line, between the lines of the run that had started.
+# Now the door counts those refusals (ase::run_refuse, src/ase.tcl, the one place the
+# refusal is said, calls replay_run_refused) from its start until the work of its file's
+# run lines is done, and then says ONE sentence in the Command window, after its own
+# outcome: how many requests were refused for a run under way while the replay was
+# carried out, and that they can be given again. It still does not wait. The count is of
+# every refusal that says `a simulation is already running` while it is open, whoever
+# asked: a line of the file, the session window's Export for Optimizer met by a run, the
+# run key pressed by hand meanwhile. So the sentence says "requests", and not whose they
+# were. The work of a run key's line is left for the next idle moment
+# (ase::ui::run_for_current), so the count is closed later than the door ends:
+# replay_runs_work_left answers 1 while such work is still to begin (the queue of
+# ase::ui::run_for_current) or under way (a frame of ase::ui::run_for_window), and
+# replay_runs_end asks again, replay_runs(every) milliseconds apart, until it answers 0
+# or it has asked replay_runs(asks) times; then the count is said and closed.
+# With nothing refused nothing is said and, where no run line's work is left when the door
+# ends, no timer is made at all. A file that a line of the file gives to the door is
+# counted by the outer door. A SECOND DOOR BEGUN WHILE A COUNT IS OPEN closes that count
+# first: the work the first file's run lines left is done there and then, and the first
+# count is said with the first file's name, before the second file's first line.
+# The older command typed in the Command window (replay_action_log, issue 2229) counts the
+# same way.
+# replay_runs: (depth) the doors under way, one inside the other; (counting) 1 while a
+# count is open; (refused) the refusals counted; (id) the open count's number; (path) the
+# file of the door that counts; (asks, every) the bound of replay_runs_end.
+array set replay_runs {depth 0 counting 0 refused 0 id 0 path {} asks 400 every 50}
+proc replay_run_refused {} {
+  global replay_runs
+  if {$replay_runs(counting)} { incr replay_runs(refused) }
+  return
+}
+proc replay_runs_work_left {} {
+  if {[info exists ::ase::ui::runlines] && [llength $::ase::ui::runlines]} { return 1 }
+  for {set i [expr {[info frame] - 1}]} {$i >= 1} {incr i -1} {
+    if {[catch {info frame $i} fr] || ![dict exists $fr proc]} { continue }
+    if {[string trimleft [dict get $fr proc] :] eq {ase::ui::run_for_window}} { return 1 }
+  }
+  return 0
+}
+# The door's start: the number of the count this door opened, or {} for a door inside a door.
+proc replay_runs_begin {} {
+  global replay_runs
+  if {[incr replay_runs(depth)] > 1} { return {} }
+  if {$replay_runs(counting)} {
+    ## an earlier replay's count is still open (the work of its run lines is still to do):
+    ## that work is done now, and its count is said with its own file's name
+    catch {update idletasks}
+    if {$replay_runs(counting)} { replay_runs_say }
+  }
+  set replay_runs(counting) 1
+  set replay_runs(refused) 0
+  return [incr replay_runs(id)]
+}
+# The door's end, on every way out of it.
+proc replay_runs_door_ended {id path} {
+  global replay_runs
+  if {$replay_runs(depth) > 0} { incr replay_runs(depth) -1 }
+  if {$id eq {}} { return }
+  set replay_runs(path) $path
+  if {!$replay_runs(refused) && ![replay_runs_work_left]} { set replay_runs(counting) 0 ; return }
+  after idle [list replay_runs_end $id]
+  return
+}
+proc replay_runs_end {id {tries 0}} {
+  global replay_runs
+  if {!$replay_runs(counting) || $id != $replay_runs(id)} { return 0 }
+  if {$tries < $replay_runs(asks) && [replay_runs_work_left]} {
+    after $replay_runs(every) [list replay_runs_end $id [incr tries]]
+    return 0
+  }
+  return [replay_runs_say]
+}
+proc replay_runs_say {} {
+  global replay_runs
+  set n $replay_runs(refused)
+  set replay_runs(counting) 0
+  set replay_runs(refused) 0
+  if {$n == 1} {
+    catch { ciw_echo "# replay of {$replay_runs(path)}: 1 request was refused while it was carried out, because a simulation was already running (a replay does not wait for a run to end). Give it again by hand when that simulation has ended." note }
+  } elseif {$n > 1} {
+    catch { ciw_echo "# replay of {$replay_runs(path)}: $n requests were refused while it was carried out, because a simulation was already running (a replay does not wait for a run to end). Give them again by hand when that simulation has ended." note }
+  }
+  return $n
 }
 
 # ---- A QUIT LINE MET BY THE REPLAY DOOR ASKS AS File > Quit Xschem DOES (issue 2169) ----
@@ -25234,7 +25415,8 @@ proc replay_action_log_run {path} {
 # one sentence. The questions are asked ONCE: what quit_xschem itself runs to end xschem
 # (`xschem exit closewindow force`, then `exit`) comes through here again and is let pass.
 # Not asked: a log given to `source` or to replay_action_log by a script (those end xschem
-# as the line says); a forced quit a script asks for.
+# as the line says); a forced quit a script asks for. (replay_action_log typed by hand asks
+# as the door does: issue 2229, at that proc.)
 # Without a display no box can come up, so the line is NOT asked there: it runs as written
 # and xschem ends at it, as it always did (what Quit itself does without a display is issue
 # 2106's ground and is not changed here).
@@ -25266,13 +25448,14 @@ proc replay_quit_of_file {} {
   if {[catch {
     for {set i [expr {[info frame] - 1}]} {$i > 0} {incr i -1} {
       set fr [info frame $i]
-      if {[dict exists $fr proc] && [lsearch -exact {exit replay_quit_line replay_quit_of_file} \
+      if {[dict exists $fr proc] && [lsearch -exact {exit replay_quit_line replay_quit_line_force replay_quit_of_file} \
             [string trimleft [dict get $fr proc] :]] >= 0} { continue }
       if {[dict exists $fr cmd] && [string match {*::replay_quit_line*} [dict get $fr cmd]]} { continue }
       break
     }
     set of [expr {$i > 0 && [dict get $fr type] eq {source} &&
                   [lsearch -exact $replay_quit_files [file normalize [dict get $fr file]]] >= 0}]
+    if {$of} { set ::replay_quit_at [list [dict get $fr file] [dict get $fr line]] }
   }]} { return 0 }
   return $of
 }
@@ -25286,7 +25469,7 @@ proc replay_quit_of_file {} {
 proc replay_quit_line {{level 0}} {
   global replay_quit
   if {![info exists replay_quit(live)] || !$replay_quit(live)} { return {} }
-  if {$replay_quit(asking)} { set replay_quit(taken) 1 ; return {} }
+  if {$replay_quit(asking)} { set replay_quit(taken) 1 ; replay_quit_write_first ; return {} }
   # <level>: how deep the line was called. A line of the file is at the top (0). Deeper, it
   # is the end that a proc runs: File > Quit Xschem or the close button pressed by hand while
   # a line of the replay waited. That Quit has asked its questions and is not asked again.
@@ -25294,14 +25477,103 @@ proc replay_quit_line {{level 0}} {
   # no display: no box can come up, the line runs as written
   if {![info exists ::has_x] || !$::has_x || ![llength [info commands winfo]]} { return {} }
   if {![replay_quit_of_file]} { return {} }
+  ## issue 2233: the line under way, for the session's own log if this Quit ends xschem
+  set ::replay_quit_under_way [replay_quit_line_under_way]
   set replay_quit(asking) 1
   set replay_quit(taken) 0
   set rc [catch {quit_xschem} res]
   set replay_quit(asking) 0
+  set ::replay_quit_under_way {}
   if {$replay_quit(taken)} { return done }
   set replay_quit(stopped) 1
   if {$rc} { return -code error $res }
   return -code error "Quit was not carried out, xschem stays open; the lines before it have been applied"
+}
+
+# issue 2233: A SESSION THAT ENDS INSIDE A REPLAY WRITES THE LINE UNDER WAY INTO ITS LOG FIRST.
+# The wrapper of a line (the Command window for a typed line, the menu's wrapper for Tools >
+# `Replay action log...`) writes it into the session's log when its command comes back, and
+# the Quit's own line is not written from inside a replay. Where the quit line of the file
+# ended xschem, the command never came back: the session's log held neither line, and that
+# log, given again, neither did what the file did nor ended. Now, where the Quit that a quit
+# line asked is about to end xschem (replay_quit_line met again by that Quit's own end), the
+# line under way is written first, as the Command window writes a typed `exit` before it
+# runs it (ciw_exec, issue 0129): the typed line as it was typed, or the command of the
+# menu's entry (door_press_wrapper names both; noted by replay_quit_line before it asks).
+# Written once, through the scope in which a replay writes nothing; the scope is as deep
+# after it as before. A replay of that log runs the file again and asks its Quit again.
+# Nothing is written where no wrapper would have written the line (a script, a key, the
+# Execute TCL dialog), and nothing without a display (the quit line is not asked there).
+# THE MENU'S REPLAY IS WRITTEN WITH ITS FILE (the repair pass, ruling 1). The menu entry's
+# command is replay_action_log_dialog, which names no file: written first, that line made
+# the log, given again, open a chooser with nobody to answer it. Where the line under way
+# is that entry's command (Tools > `Replay action log...`, or the same action through a
+# wrapper of the menus), the line written first is the door's own command with the file
+# the chooser gave: `replay_action_log_run <file>` as a Tcl list (replay_dialog_file,
+# noted by replay_action_log_dialog for the length of its replay). Only this line: the line
+# that entry writes when a replay CAME BACK is its wrapper's, as before.
+set replay_quit_under_way {}
+set replay_dialog_file {}
+proc replay_quit_line_under_way {} {
+  set w [door_press_wrapper]
+  if {[lindex $w 0] in {menu_invoke_logged menu_action_logged}
+      && [string trim [lindex $w 1]] eq {replay_action_log_dialog}
+      && [info exists ::replay_dialog_file] && $::replay_dialog_file ne {}} {
+    return [list [lindex $w 0] [list replay_action_log_run $::replay_dialog_file]]
+  }
+  return $w
+}
+proc replay_quit_write_first {} {
+  global replay_quit_under_way
+  if {![info exists replay_quit_under_way] || [llength $replay_quit_under_way] != 2} { return }
+  lassign $replay_quit_under_way w line
+  set replay_quit_under_way {}
+  if {[string trim $line] eq {}} { return }
+  set depth 0
+  catch {set depth [xschem get actionlog_suppress]}
+  catch {xschem log_action -suppress 0}
+  if {$w eq {ciw_exec}} {
+    catch {xschem log_action -noecho $line}
+  } else {
+    catch {xschem log_action [string trim $line]}
+  }
+  catch {xschem log_action -suppress $depth}
+  return
+}
+
+# Ruling RA-7 (the last pass of item RA): A REPLAYED `xschem exit force` DOES NOT TAKE WORK
+# THAT WAS UNSAVED BEFORE THE REPLAY BEGAN. `xschem exit force` closes the tab or clears the
+# sheet in front with no question. As a line of a replayed file, in an xschem whose sheet in
+# front held unsaved work of its own, it took that work and its autosave copy with no word.
+# Where a replay of the door is live (replay_quit_arm notes the windows and tabs that hold
+# unsaved work when the outermost replay begins: replay_unsaved_windows), the line of the
+# file is not carried out when the window in front is one of those and still holds unsaved
+# work: one sentence in the Command window names the file, the line and the reason, and the
+# replay stops there with all kept, the road of a quit line answered Cancel (stopped is 2:
+# the sentence is this proc's, the door adds none). A sheet that was saved when the replay
+# began is taken as before, whatever the replay did to it since; so is a window the replay
+# opened, a line no door runs (a script, `source`), a proc's own call, and no display.
+# Called by the `exit` branch of scheduler() for `force` without `closewindow`.
+set replay_unsaved_at_start {}
+proc replay_unsaved_windows {} {
+  set u {}
+  catch {
+    if {[xschem get hierarchy_modified]} { lappend u [xschem get current_win_path] }
+    foreach e [xschem get unsaved_elsewhere] { lappend u [lindex $e 0] }
+  }
+  return $u
+}
+proc replay_quit_line_force {{level 0}} {
+  global replay_quit
+  if {![info exists replay_quit(live)] || !$replay_quit(live) || $level > 0} { return {} }
+  if {![info exists ::has_x] || !$::has_x || ![llength [info commands winfo]]} { return {} }
+  if {[lsearch -exact $::replay_unsaved_at_start [xschem get current_win_path]] < 0} { return {} }
+  if {![xschem get hierarchy_modified] || ![replay_quit_of_file]} { return {} }
+  lassign $::replay_quit_at file line
+  set replay_quit(stopped) 2
+  set msg "# replay of {$file} stopped at its line $line, `xschem exit force`: the line was not carried out, because {[xschem get schname]} held unsaved work before the replay began and the line would discard it with no question; nothing is closed, the lines before it have been applied"
+  catch { ciw_echo $msg error }
+  return -code error $msg
 }
 
 # The door's two ends. While a file runs, `exit` is a stand-in that asks first when it is a
@@ -25311,6 +25583,7 @@ proc replay_quit_line {{level 0}} {
 proc replay_quit_arm {{path {}}} {
   global replay_quit replay_quit_files
   set old [array get replay_quit]
+  if {![info exists replay_quit(live)] || !$replay_quit(live)} { set ::replay_unsaved_at_start [replay_unsaved_windows] }
   array set replay_quit {live 1 asking 0 taken 0 stopped 0}
   lappend replay_quit_files [file normalize $path]
   if {![llength [info commands ::replay_quit_exit]]} {
@@ -25342,6 +25615,18 @@ proc replay_quit_disarm {old} {
 # INITIALLOGDIR follows the house pattern for a per-dialog sticky initial
 # directory: seeded from the session's own open log (so the obvious first answer
 # is the log this session is writing), then remembered across opens.
+#
+# issue 2196: THE CHOOSER LISTS THE SESSION LOGS. A session's log is `Xschem.log` or, when
+# that name is taken, `Xschem.log.<n>` (the action log's own naming, src/util.c). The file
+# type `Action logs` held `.log` alone, so of a folder's session logs only the first was
+# listed; the others had to be typed, or `All files` picked. replay_action_log_filetypes is
+# the chooser's list of file types: `Action logs` now holds `.log` and `.log.*`.
+# issue 2230: THE DOOR SAYS THE ERROR OF ITS CHOOSER. An error raised by the chooser was
+# swallowed and the door answered 0 with no word. It is now said the way the door says its
+# other outcomes (the Command window), with the way to give the file by name.
+proc replay_action_log_filetypes {} {
+  return {{{Action logs} {.log .log.*}} {{All files} *}}
+}
 proc replay_action_log_dialog {} {
   global INITIALLOGDIR
   if {![info exists INITIALLOGDIR] || ![file isdirectory $INITIALLOGDIR]} {
@@ -25353,12 +25638,21 @@ proc replay_action_log_dialog {} {
     if {$INITIALLOGDIR eq {} || ![file isdirectory $INITIALLOGDIR]} { set INITIALLOGDIR [pwd] }
   }
   set path {}
-  catch { set path [tk_getOpenFile -initialdir $INITIALLOGDIR \
+  if {[catch { set path [tk_getOpenFile -initialdir $INITIALLOGDIR \
                       -title {Replay action log} \
-                      -filetypes {{{Action logs} {.log}} {{All files} *}}] }
+                      -filetypes [replay_action_log_filetypes]] } err]} {
+    catch { ciw_echo "# replay: the file chooser failed and nothing was replayed ($err). To give the file by name, type: replay_action_log_run <file>" error }
+    return 0
+  }
   if {$path eq {}} { return 0 }
   set INITIALLOGDIR [file dirname $path]
-  return [replay_action_log_run $path]
+  ## issue 2233: the file the chooser gave, for the line a session that ends inside this
+  ## replay writes first (replay_quit_line_under_way)
+  set was_ $::replay_dialog_file
+  set ::replay_dialog_file $path
+  set r_ [replay_action_log_run $path]
+  set ::replay_dialog_file $was_
+  return $r_
 }
 
 proc eval_user_startup_commands {} {

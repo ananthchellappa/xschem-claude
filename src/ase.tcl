@@ -25415,6 +25415,9 @@ proc ase::run_ciw_raise {} {
 proc ase::run_refuse {key} {
   set msg [ase::run_busy_msg $key]
   catch {::ase::echo $msg note}
+  ## issue 2195: a replay of a session log counts the run lines refused here and says the
+  ## count at its end (replay_run_refused, src/xschem.tcl)
+  catch {::replay_run_refused}
   ## issue 2068: brought forward the way that leaves the keyboard where it is
   ## (ase::ui::ciw_front, where the session windows' code is loaded)
   if {[llength [info commands ::ase::ui::ciw_front]]} {

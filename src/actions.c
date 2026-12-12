@@ -7160,8 +7160,12 @@ void get_sch_from_sym(char *filename, xSymbol *sym, int inst, int fallback)
             "'schematic' setting.", sentence, filename, basefile);
           /* two buttons, Yes and No: ask_save's third (Cancel) button meant the same
            * thing as No here and only made the choice ambiguous. issue 1230 */
+          /* issue 2196: the box has a title of its own for the length of this question (it read
+           * `Ask Save`, and nothing is saved here); ask_save reads ::ask_save_title */
+          tclsetvar("ask_save_title", "Open the cell's own schematic?");
           tcl_call("ask_save", msg, NULL, "0");
           yes = !strcmp(tclresult(), "yes");
+          tclsetvar("ask_save_title", "");
         } else if(!stay && from_form && !strcmp(filename, basefile)) yes = 1;
         if(!yes) {
           /* ISSUE 1230. Answering anything but Yes used to set fallback = 0 and LEAVE
