@@ -28305,6 +28305,7 @@ proc ase::ui::lbl_run_stopped_log {{how stop}} {
   switch -- $how {
     quit  { set by "[ase::ui::lbl_campquit_close], at File > Quit Xschem" }
     close { set by "[ase::ui::lbl_campquit_close], at the close button" }
+    key   { set by "[ase::ui::lbl_campquit_close], at Ctrl+W" }
     default { set by {Simulation > Stop} }
   }
   return "=== stopped: this run was ended with $by ==="
@@ -32689,18 +32690,44 @@ proc ase::ui::lbl_runquit_text {runs {door {}}} {
   } else {
     set self {nothing closes by itself}
     set then {Then the window closes as it does at any other time.}
+    ## issue 2200: at Ctrl-w (tab_run_close_again, xschem.tcl) it is the schematic that
+    ## closes: a tab, a window of its own, or the one sheet of the main window
+    if {[ase::ui::runquit_door_is_key $door]} {
+      set then {Then the schematic closes as it does at any other time.}
+    }
   }
   return "$head.\n\n[ase::ui::lbl_campquit_finish]: nothing is closed and $fin; $self.\n\n[ase::ui::lbl_campquit_close]:\
  $stop. $then"
 }
-namespace eval ase::ui { variable runquit ; array set runquit {agreed 0 door {} stopped {} button {}} }
+## issue 2200: 1 when the script that closes is Ctrl-w's (tab_run_close_ask, xschem.tcl)
+proc ase::ui::runquit_door_is_key {door} { return [regexp {^tab_run_close_again( |$)} $door] }
+namespace eval ase::ui { variable runquit ; array set runquit {agreed 0 door {} stopped {} button {} only {} kbd {} n 0} }
+## issue 2200: THE RUNS THE BOX IS ABOUT. At File > Quit Xschem and at the close button that
+## ends xschem: every run under way, as before (runquit(only) is empty). At Ctrl-w, which
+## closes one tab: the runs of the bench that tab holds, by their ids (runquit(only), set by
+## ase::ui::runquit_ask from tab_runs_under_way, xschem.tcl): the box names them alone and
+## `Stop it and close` stops them alone; a run of another bench goes on, unasked.
+proc ase::ui::runquit_runs {} {
+  variable runquit
+  set runs [ase::ui::runs_under_way]
+  if {![info exists runquit(only)] || ![llength $runquit(only)]} { return $runs }
+  set out {}
+  foreach r $runs { if {[lsearch -exact $runquit(only) [lindex $r 1]] >= 0} { lappend out $r } }
+  return $out
+}
 namespace eval ase::ui { variable stopby stop }   ;# issue 2014: the door ase::ui::do_stop stops for
 # 1: the close goes on (no run is under way, the answer was given, or there is
 # no window to ask in). 0: the box is up and the close waits for it; `door` is
 # the script that closes, run again by `Stop it and close`.
 proc ase::ui::runquit_ask {door} {
   variable runquit
-  set runs [ase::ui::runs_under_way]
+  ## issue 2200: at Ctrl-w the box is about the runs of the tab's bench alone
+  set runquit(only) {}
+  if {[ase::ui::runquit_door_is_key $door]} {
+    catch { foreach r [tab_runs_under_way] { lappend runquit(only) [lindex $r 1] } }
+    if {![llength $runquit(only)]} { return 1 }
+  }
+  set runs [ase::ui::runquit_runs]
   ## issue 1998: the agreement given at `Stop it and close` answers for the
   ## runs that button stopped (runquit(stopped), their ids: one of them that
   ## has not ended at the bound is not asked about again), not for a run that
@@ -32715,6 +32742,7 @@ proc ase::ui::runquit_ask {door} {
   if {![llength $runs]} { return 1 }
   if {[info commands winfo] eq {}} { return 1 }
   set runquit(door) $door
+  set runquit(n) [llength $runs]   ;# the runs the box's words name (ase::ui::runquit_follow)
   set b [ase::ui::runquit_win]
   if {[winfo exists $b]} {
     ## the box is up already: its words are those of the door pressed last
@@ -32722,11 +32750,17 @@ proc ase::ui::runquit_ask {door} {
     catch {raise $b}
     return 0
   }
+  ## the widget that holds the keyboard before the box takes it (ase::ui::runquit_follow
+  ## gives it back when the box takes itself down)
+  set runquit(kbd) {} ; catch {set runquit(kbd) [focus]}
   toplevel $b
   wm title $b [ase::ui::lbl_runquit_title]
   ## the box belongs to the main window when that is showing (a transient of a
-  ## minimized window is never mapped)
-  if {![catch {wm state .} st] && $st eq {normal} && [winfo ismapped .]} { catch {wm transient $b .} }
+  ## minimized window is never mapped). Issue 2200: at Ctrl-w it belongs to the window the
+  ## key was pressed in, which the door's script carries: a window of its own included
+  set over .
+  if {[ase::ui::runquit_door_is_key $door]} { catch {set over [winfo toplevel [lindex $door 1]]} }
+  if {![catch {wm state $over} st] && $st eq {normal} && [winfo ismapped $over]} { catch {wm transient $b $over} }
   wm protocol $b WM_DELETE_WINDOW [list ase::ui::runquit_answer finish]
   label $b.msg -text [ase::ui::lbl_runquit_text $runs $door] -justify left -anchor w \
     -wraplength 440 -padx 14 -pady 12
@@ -32740,19 +32774,72 @@ proc ase::ui::runquit_ask {door} {
   pack $b.btns -side bottom
   bind $b <Escape> [list ase::ui::runquit_answer finish]
   bind $b <Return> [list ase::ui::runquit_answer finish]
-  ## over the main window, whole on the screen
+  ## over that window, whole on the screen
   catch {
     update idletasks
     set bw [winfo reqwidth $b] ; set bh [winfo reqheight $b]
-    set x [expr {[winfo rootx .] + ([winfo width .] - $bw) / 2}]
-    set y [expr {[winfo rooty .] + ([winfo height .] - $bh) / 3}]
+    set x [expr {[winfo rootx $over] + ([winfo width $over] - $bw) / 2}]
+    set y [expr {[winfo rooty $over] + ([winfo height $over] - $bh) / 3}]
     set x [expr {max(0, min($x, [winfo screenwidth .] - $bw - 10))}]
     set y [expr {max(0, min($y, [winfo screenheight .] - $bh - 50))}]
     wm geometry $b +$x+$y
   }
   catch {raise $b}
   catch {focus $b.btns.finish}
+  after cancel ase::ui::runquit_follow ; after 300 ase::ui::runquit_follow   ;# the box follows the run
   return 0
+}
+## issue 2200: THE BOX FOLLOWS THE RUN. The box stayed up after the run it asked about had
+## ended by itself, still saying that a simulation was running, with the keyboard on it and
+## half under the Waveforms window the run's end had brought up; `Stop it and close` then
+## stopped nothing and closed the schematic. At Ctrl-w on a bench with a short run that was
+## the ordinary course. Now, while the box is up, it is looked at a few times a second: when
+## no run it is about is under way any more (ase::ui::runquit_runs) it is taken down as its
+## safe answer takes it down (`Let it finish`: nothing is stopped, nothing closes, xschem
+## does not end) and the Command window is told once, in the words of the door. A run still
+## under way keeps the box, and its words then name the runs that are left; so does a
+## campaign under way (no run is listed then, for another reason: its own box asks). No
+## answer of the box changed. Fenced by rows S2200-E* and S2200-K*.
+## THE KEYBOARD. A box that is destroyed leaves the keyboard to the window on top, and the
+## run's end has just raised the Waveforms window: the next keys were the viewer's. So when
+## the box takes itself down WHILE IT HOLDS THE KEYBOARD, the keyboard goes back to the widget
+## that held it when the box came up (or, when that is gone, to the sheet of the window the
+## door's script names; the main window's at Quit and at a close button), by a plain `focus`
+## made before the box is destroyed (the window manager then has nothing to hand over) and
+## once more at the next idle moment. Nothing is raised. When the keyboard is not in the
+## box at that moment (a hand gave it to another window meanwhile) it is left where it is.
+proc ase::ui::lbl_runquit_ended {door} {
+  set head {No simulation is running any more, so the question of}
+  set tail {is gone; the question itself stopped nothing and closed nothing}
+  if {[regexp {^quit_xschem( |$)} $door]} { return "$head File > Quit Xschem $tail (File > Quit Xschem again quits)." }
+  if {[ase::ui::runquit_door_is_key $door]} {
+    return "$head Ctrl+W $tail (to close the schematic, click its sheet and press Ctrl+W)."
+  }
+  return "$head the close $tail (the close button again closes the window)."
+}
+proc ase::ui::runquit_follow {} {
+  variable runquit
+  set b [ase::ui::runquit_win]
+  if {![winfo exists $b]} { return }
+  set runs [ase::ui::runquit_runs]
+  if {[llength $runs] || [ase::campaign_under_way] ne {}} {
+    if {[llength $runs] && [llength $runs] < $runquit(n)} {
+      set runquit(n) [llength $runs] ; catch {$b.msg configure -text [ase::ui::lbl_runquit_text $runs $runquit(door)]}
+    }
+    after 300 ase::ui::runquit_follow ; return
+  }
+  set f [focus] ; set held [expr {$f ne {} && [winfo toplevel $f] eq $b}]
+  if {$held} {
+    set w $runquit(kbd)
+    if {$w eq {} || ![winfo exists $w]} {
+      set w [expr {[ase::ui::runquit_door_is_key $runquit(door)] ? [lindex $runquit(door) 1] : {.drw}}]
+      if {![winfo exists $w]} { set w .drw }   ;# a tab's sheet is drawn in the main window's
+    }
+    catch {focus $w}
+  }
+  ase::ui::runquit_answer finish
+  if {$held} { after idle [list catch [list focus $w]] }
+  catch {::ase::echo [ase::ui::lbl_runquit_ended $runquit(door)]}
 }
 proc ase::ui::runquit_answer {how} {
   variable runquit
@@ -32765,8 +32852,9 @@ proc ase::ui::runquit_answer {how} {
   ## File > Quit Xschem, or of the main window's close button: every door but
   ## File > Quit's own script, the close button on Quit's road included)
   set by [expr {$runquit(door) eq {quit_xschem} ? {quit} : {close}}]
+  if {[ase::ui::runquit_door_is_key $runquit(door)]} { set by key }   ;# issue 2200: Ctrl-w
   set runquit(button) {}
-  foreach r [ase::ui::runs_under_way] {
+  foreach r [ase::ui::runquit_runs] {
     lassign $r key id
     lappend runquit(stopped) $id
     if {[lindex $r 2] eq {button}} {
@@ -32825,7 +32913,7 @@ proc ase::ui::runquit_say_stopped {} {
 }
 proc ase::ui::runquit_close_when_ended {door t0} {
   variable runquit
-  if {[llength [ase::ui::runs_under_way]]
+  if {[llength [ase::ui::runquit_runs]]
       && [clock milliseconds] - $t0 < [ase::ui::campquit_close_wait_ms]} {
     after 50 [list ase::ui::runquit_close_when_ended $door $t0]
     return 0

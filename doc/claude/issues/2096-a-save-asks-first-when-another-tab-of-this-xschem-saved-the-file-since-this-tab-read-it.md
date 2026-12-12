@@ -60,7 +60,9 @@ since this tab read it, a save in this tab first puts up the box `Ask Save` with
   edit_file` is not opened. The Command window says `Not saved: another tab or window of
   this xschem has saved 'tb.sch' since this tab read it. The file is as it was saved there,
   and this tab keeps its sheet. To keep both, save this tab's sheet under another name (File
-  > Save as).`
+  > Save as).` (Since issue 2197 the note names the tab by its number: `... since tab [4]
+  read it ... tab [4] keeps its sheet. To keep both, go to that tab and save its sheet
+  under another name (File > Save as).`)
 - **Return is `No` in this box, and the default ring is on `No`.** In every other `Ask Save`
   box Return is `Yes`; here a Return pressed afresh after the door's own box wrote this tab's
   sheet over the other tab's save, the box unread. A key that is held is not taken, as in

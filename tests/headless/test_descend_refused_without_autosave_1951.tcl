@@ -300,8 +300,11 @@ group F {
         [list [has RD] [xschem get modified] [expr {[rbin $::TBB] eq $foreign}]] {0 1 1}
     set msg $::descend_refused_msg
     puts "note: F the sentence as said: $msg"
+    # issue 2198: the whole sentence says `tab` wherever the schematic window shows tabs
+    set w2198 window
+    if {[info commands winfo] ne {} && [winfo exists .tabs] && ![catch {xschem get top_path} t2198] && $t2198 eq {}} { set w2198 tab }
     check "F3 the sentence (whole: ::descend_refused_msg) names the sheet, that file, what it is, that one session keeps the cell, the two choices, what a save here costs the open session, and says nothing was changed" \
-        [names $msg {tb.sch tb~.sch {another xschem session is editing this cell} {Only one of the two sessions can keep the cell} {no order of saving keeps both sessions' edits in the file} {save in the other session and take its sheet here (File > Reload, which gives up this window's edits)} {close the other session without saving and then File > Save here} {removes its autosave file} {Nothing was changed}}] {1 1 1 1 1 1 1 1 1}
+        [names $msg [string map [list @W@ $w2198] {tb.sch tb~.sch {another xschem session is editing this cell} {Only one of the two sessions can keep the cell} {no order of saving keeps both sessions' edits in the file} {save in the other session and take its sheet here (File > Reload, which gives up this @W@'s edits)} {close the other session without saving and then File > Save here} {removes its autosave file} {Nothing was changed}}]] {1 1 1 1 1 1 1 1 1}
     check "F3b the two choices are named BEFORE what a save here costs the open session, and nothing in the sentence promises that both edits are kept (closing pass, S2: the old words `Save or close that session first, then` are gone)" \
         [list [expr {[string first {Either save in the other session} $msg] < [string first {removes its autosave file} $msg]}] \
               [names $msg {{Save or close that session first} {keeps both edits} {safe}}]] {1 {0 0 0}}

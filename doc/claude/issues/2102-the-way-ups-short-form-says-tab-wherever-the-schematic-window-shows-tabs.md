@@ -40,7 +40,8 @@ it was.
 
 - Only the short forms. The whole sentence in the Command window is as it was: for another
   xschem session's file it says `This window shows 'tb.sch' with its own unsaved edits` and
-  `gives up this window's edits`.
+  `gives up this window's edits`. (Since issue 2198 the whole sentence says `tab` too,
+  wherever the short form does: Open 1 below was answered `tab-words`.)
 - The word follows the tab strip as it is when the way up is made.
 - In a narrow window the short form is cut at its end in the status line; the whole
   sentence is in the Command window.

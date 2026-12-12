@@ -1410,6 +1410,50 @@ startup_quiz::add way-up-short-form-says-tab {
   proof {[P_has src/save.c {bwho = (tab || window_shows_tabs()) ? "tab" : "window";}]
          && [P_has src/save.c {static int window_shows_tabs(void)}]}
 }
+# Issues 2197, 2198 and 2200: two tabs and a run. The topics {The box Ask Save} and {Two tabs
+# on one bench} are full; these stand under {Save as}, {Two tabs, one autosave file} and
+# {Closing a tab}.
+startup_quiz::add save-note-after-no-names-the-tab {
+  type tf  kind shipped  topic {Save as}
+  q   {After a No at the question whether to save this tab's sheet over what another tab
+       saved, the note in the Command window names the tab by the number its title bar
+       shows.}
+  ok  true
+  why {The note stays in the Command window after the tab has left the front: a Quit that
+       stops at this No brings back the tab it was pressed in. So it says, for example,
+       "tab [4] keeps its sheet. To keep both, go to that tab and save its sheet under
+       another name (File > Save as)". Before issue 2197 it said "this tab".}
+  proof {[P_proc ::save_saved_elsewhere_note]
+         && [P_body ::save_saved_elsewhere_note {go to that [lindex [split $who] 0] and save its sheet}]}
+}
+startup_quiz::add way-up-whole-sentence-says-tab {
+  type tf  kind myth  topic {Two tabs, one autosave file}
+  q   {In a tab, the whole sentence in the Command window after a way up beside another
+       session's autosave file says that "This window shows" the sheet with its own edits.}
+  ok  false
+  why {Since issue 2198 the whole sentence says "This tab shows ..." and "gives up this
+       tab's edits" wherever the schematic window shows its tab strip, as the short form
+       in the status line does; so does the refusal of the way down beside such a file. A
+       window of its own still reads "This window".}
+  proof {[P_has src/save.c {Who = !strcmp(bwho, "tab") ? "This tab" : "This window";}]
+         && [P_has src/save.c {window_shows_tabs() ? "tab" : "window", /* issue 2198}]}
+}
+startup_quiz::add ctrl-w-asks-while-the-bench-runs {
+  type tf  kind myth  topic {Closing a tab}
+  q   {Ctrl+W on a bench's sheet with nothing unsaved closes it at once, also while the
+       bench's ASE-L simulation is running.}
+  ok  false
+  why {Since issue 2200 the key asks first where the tab is the only one that holds the
+       bench, with the box File > Quit Xschem shows while a simulation runs: Let it finish
+       closes nothing; Stop it and close stops the run and then closes the tab the key was
+       pressed in. Ctrl+W on a tab of another sheet, or on a second tab of the same bench,
+       closes as before. If the run ends first, the box goes by itself; nothing closes.}
+  proof {[P_proc ::tab_run_close_ask]
+         && [P_body ::close_schematic_window {if {$door eq {key} && ![tab_run_close_ask]} return}]
+         && [P_body ::ase::ui::lbl_run_stopped_log {at Ctrl+W}]
+         && [P_body ::ase::ui::runquit_follow {ase::ui::runquit_answer finish}]
+         && [P_body ::ase::ui::lbl_runquit_ended {No simulation is running any more, so the question of}]}
+}
 startup_quiz::add two-spellings-silent-close {
   type tf  kind myth  topic {Two tabs, one autosave file}
   q   {A bench is open in one tab by its own path, with an edit. A tab that shows one of its
@@ -7591,7 +7635,7 @@ startup_quiz::add save-asks-after-another-tabs-save {
        writes this tab's sheet; No, Escape or the box's corner write nothing and the tab
        keeps its sheet and its *. File > Save as under another name keeps both.}
   proof {[P_proc ::save_saved_elsewhere_ask]
-         && [P_body ::save_saved_elsewhere_words {has saved '[file tail $f]' since this tab}]
+         && [P_body ::save_saved_elsewhere_words {has saved '[file tail $f]' since this $w}]
          && [P_has src/save.c {static void save_tell_other_tabs(const char *schname)}]}
 }
 startup_quiz::add save-over-another-tabs-save-return-is-no {

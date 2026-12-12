@@ -27001,7 +27001,7 @@ proc ase::run_stop_mark {id {how stop}} {
   set cb $::execute(callback,$id)
   if {[lindex $cb 0] ne {ase::run_done} || [llength $cb] < 5} { return 0 }
   set k [list [lindex $cb 1] [ase::state_get [lindex $cb 4] t0 {}]]
-  if {$how ni {stop quit close}} { set how stop }
+  if {$how ni {stop quit close key}} { set how stop }
   if {![dict exists $run_stops $k]} { dict set run_stops $k $how }
   return 1
 }
@@ -27012,7 +27012,7 @@ proc ase::run_stop_how {logpath meta} {
   set k [list $logpath [ase::state_get $meta t0 {}]]
   if {![dict exists $run_stops $k]} { return {} }
   set how [dict get $run_stops $k]
-  if {$how ni {stop quit close}} { set how stop }
+  if {$how ni {stop quit close key}} { set how stop }
   return $how
 }
 # How the most recent run ended, for the callback of the window that started it

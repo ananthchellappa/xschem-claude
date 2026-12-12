@@ -19493,9 +19493,13 @@ proc save_empty_over_design_ask {f} {
 # being read as a script, and a session started with --pipe, are not asked (unasked) and are
 # as before: the older box when the file's time differs, else the save they asked for.
 proc save_saved_elsewhere_words {f} {
-  return "Another tab or window of this xschem has saved '[file tail $f]' since this tab\
- read it.\n\nSave this tab's sheet over it?\n\nNo leaves the file as it was saved there and\
- this tab's sheet as it is; File > Save as then writes this tab's sheet under another name."
+  ## the word of the note that follows a No (save_saved_elsewhere_who): `window` for a sheet
+  ## in a window of its own or with the tab strip off, so that the two read as one thought
+  set w [lindex [split [save_saved_elsewhere_who]] 0]
+  if {$w eq {}} { set w tab }
+  return "Another tab or window of this xschem has saved '[file tail $f]' since this $w\
+ read it.\n\nSave this $w's sheet over it?\n\nNo leaves the file as it was saved there and\
+ this $w's sheet as it is; File > Save as then writes this $w's sheet under another name."
 }
 proc save_saved_elsewhere_ask {f} {
   if {![info exists ::has_x] || !$::has_x} { return unasked }
@@ -19509,13 +19513,42 @@ proc save_saved_elsewhere_ask {f} {
   set ::ask_save_escape_is_no 0 ; set ::ask_save_return_is_no 0
   if {$ans eq {yes}} { return yes }
   catch {
-    if {[info procs ciw_echo] ne {}} {
-      ciw_echo "Not saved: another tab or window of this xschem has saved '[file tail $f]'\
- since this tab read it. The file is as it was saved there, and this tab keeps its sheet. To\
- keep both, save this tab's sheet under another name (File > Save as)." note
-    }
+    if {[info procs ciw_echo] ne {}} { ciw_echo [save_saved_elsewhere_note $f] note }
   }
   return no
+}
+# ISSUE 2197: THE NOTE AFTER A No NAMES THE TAB BY ITS NUMBER. It said `this tab keeps its
+# sheet ... save this tab's sheet under another name` and stays in the Command window after
+# the tab it speaks of has left the front: a Quit that stops at this No brings the tab it was
+# pressed in back in front, and the tab menu's `Save` asks about a tab that is not in front
+# at all. File > Save as in the tab in front then writes a sheet that is in the file already.
+# Now the note names the tab the question was asked of by the number its title bar shows and
+# Quit's question names (`tab [4]`; a window of its own is `window [4]`: the words of
+# hierarchy_tab_words), and says to go there first. Words only: what is asked, written and
+# kept is as it was. A sheet whose window carries no number is spoken of as before.
+proc save_saved_elsewhere_who {} {
+  set who {}
+  catch {
+    set me [xschem get current_win_path]
+    foreach w [xschem windows] {
+      lassign $w path top_ group xwin name num
+      if {$path ne $me || ![string is integer -strict $num] || $num <= 0} { continue }
+      set what [expr {$top_ eq {.} && [info exists ::tabbed_interface] && $::tabbed_interface ? {tab} : {window}}]
+      set who "$what \[$num\]"
+    }
+  }
+  return $who
+}
+proc save_saved_elsewhere_note {f} {
+  set who [save_saved_elsewhere_who]
+  if {$who eq {}} {
+    return "Not saved: another tab or window of this xschem has saved '[file tail $f]'\
+ since this tab read it. The file is as it was saved there, and this tab keeps its sheet. To\
+ keep both, save this tab's sheet under another name (File > Save as)."
+  }
+  return "Not saved: another tab or window of this xschem has saved '[file tail $f]'\
+ since $who read it. The file is as it was saved there, and $who keeps its sheet. To\
+ keep both, go to that [lindex [split $who] 0] and save its sheet under another name (File > Save as)."
 }
 # issue 2096: THE ONE NOTE AFTER A Yes AT THAT QUESTION (save_schematic(), src/save.c, after
 # the write that worked). The tab or window whose save was written over still shows the sheet
@@ -21744,9 +21777,85 @@ proc close_schematic_entry {} {
   return $r
 }
 
+# Issue 2200: CTRL-W ON A BENCH WHOSE SIMULATION RUNS ASKS AS Quit DOES. With nothing unsaved
+# the key closed the bench's tab at once, also while the bench's ASE-L run was under way: the
+# run went on with its bench gone from the editor, and File > `Quit Xschem` asks in the same
+# state. Now the key puts up the box Quit shows while a simulation runs (run_close_ask: `A
+# simulation is running`, `Let it finish`, `Stop it and close`), before anything is given up,
+# asked or closed.
+# WHEN: only where a run under way is THIS TAB'S BENCH'S (tab_runs_under_way): a run of an
+# ASE-L session whose design is a sheet this tab or window holds, on screen or on a level
+# above (the stack of `xschem windows`, the rule a session finds its editor window by:
+# ase::ui::raise_design_editor), AND NO OTHER TAB OR WINDOW HOLDS THAT BENCH: the close would
+# take the bench out of the editor. While another tab holds it too (the bench in two tabs, a
+# block's tab opened beside the bench's) the key closes this one as before: the bench stays.
+# Ctrl-w on any other tab closes as before, whatever runs.
+# Not asked for: a run of the editor's own Simulate button, a campaign, a run no session
+# window answers for (they are asked about at Quit), and with no display (no box can be
+# shown; the close goes on, as before).
+# The box names the runs of this tab's bench alone, and they alone are stopped
+# (ase::ui::runquit_runs): a run of another bench goes on, unasked.
+# `Let it finish` closes nothing. `Stop it and close` stops the runs the box names, as at
+# Quit, and then closes THE TAB THE KEY WAS PRESSED IN (tab_run_close_again: the box holds
+# no grab, and another tab may be in front by then), with the questions Ctrl-w always asks;
+# a tab that is gone by then, or that shows another design at its top level, is not closed. The close button on a tab, the tab menu's
+# `Close tab` and File > `Close schematic` are as they were (`door` is `key` only at the key).
+# Suite tests/headless/test_ctrl_w_asks_while_bench_runs_2200.tcl.
+proc tab_runs_under_way {} {
+  set out {}
+  if {[info commands ase::ui::runs_under_way] eq {}} { return $out }
+  set me [xschem get current_win_path]
+  set held {} ; set others {}
+  foreach e [xschem windows] {
+    foreach s [lindex $e 6] {
+      if {$s eq {}} { continue }
+      if {[lindex $e 0] eq $me} { lappend held [file normalize $s] } else { lappend others [file normalize $s] }
+    }
+  }
+  if {![llength $held]} { return $out }
+  foreach r [ase::ui::runs_under_way] {
+    set key [lindex $r 0]
+    if {$key eq {} || [lindex $r 2] eq {button}} { continue }
+    set d {}
+    catch {set d [ase::ui::design_path $key]}
+    if {$d eq {}} { continue }
+    # two spellings of one file (a linked folder, issue 2041) are one bench here too
+    set mine 0 ; set also 0
+    foreach s $held { if {$s eq $d || [hierarchy_same_sheet $s $d]} { set mine 1 ; break } }
+    foreach s $others { if {$s eq $d || [hierarchy_same_sheet $s $d]} { set also 1 ; break } }
+    if {$mine && !$also} { lappend out $r }
+  }
+  return $out
+}
+proc tab_run_close_ask {} {
+  if {[catch {tab_runs_under_way} runs] || ![llength $runs]} { return 1 }
+  set me [xschem get current_win_path]
+  set top {}
+  foreach e [xschem windows] { if {[lindex $e 0] eq $me} { set top [lindex [lindex $e 6] 0] } }
+  if {[run_close_ask [list tab_run_close_again $me $top]]} { return 1 }
+  # the box is up and nothing was closed: a line typed in the Command window is its comment
+  # in the session log, as at Quit's box (door_press_declined); the key writes no line
+  catch {door_press_declined close_schematic_window}
+  return 0
+}
+proc tab_run_close_again {win top} {
+  # the tab the key was pressed in, told by its window and by the sheet at its top level: a
+  # window that shows another design by now (its sheet was closed by another door meanwhile,
+  # and the main window took another tab's sheet) is not closed
+  set there 0
+  foreach e [xschem windows] {
+    if {[lindex $e 0] eq $win && [lindex [lindex $e 6] 0] eq $top} { set there 1 }
+  }
+  if {!$there} { return }
+  if {[xschem get current_win_path] ne $win} { xschem new_schematic switch $win }
+  if {[xschem get current_win_path] ne $win} { return }
+  close_schematic_window
+}
+
 # Ctrl-W: close the current schematic window/tab, walking up the hierarchy first.
-proc close_schematic_window {} {
+proc close_schematic_window {{door key}} {
   if {[quit_second_press]} return   ;# issue 2105: a Quit is under way, its form comes to the front
+  if {$door eq {key} && ![tab_run_close_ask]} return   ;# issue 2200: this bench's run is under way
   if {[close_without_a_word]} { xschem exit force ; return }   ;# issue 2077
   if {![hierarchy_close close]} return
   xschem exit force   ;# prompts already handled above -> force skips the generic one
@@ -21930,7 +22039,7 @@ proc main_window_close {} {
       # to its top sheet first, and a sheet above that cannot be read then raised an alert
       catch {xschem give_up_under_way door} ;# issue 2113: a move under way is given up first, whichever road the button takes
       xschem end_live_drag ;# a drag still live is ended, so that its edit counts (hierarchy_ask)
-      if {[llength [hierarchy_unsaved_sheets]]} { close_schematic_window } else { xschem exit closewindow }
+      if {[llength [hierarchy_unsaved_sheets]]} { close_schematic_window button } else { xschem exit closewindow }
     }
   }
   if {$old eq {}} return

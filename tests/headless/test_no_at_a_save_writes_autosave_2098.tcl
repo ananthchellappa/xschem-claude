@@ -190,7 +190,8 @@ group W {
 #     file says the sentence that speaks of the other tab.
 # The rows fence what stands on the merged code: the join changed nothing of the product for
 # them (doc/claude/left_1915_batch/receipts/R11-JOIN-JT.md says how each was seen red).
-set JNOT {Not saved: another tab or window of this xschem has saved 'tb.sch' since this tab read it. The file is as it was saved there, and this tab keeps its sheet. To keep both, save this tab's sheet under another name (File > Save as).}
+# issue 2197: the note names the tab the question was asked of by its number (@N@)
+set JNOT {Not saved: another tab or window of this xschem has saved 'tb.sch' since tab [@N@] read it. The file is as it was saved there, and tab [@N@] keeps its sheet. To keep both, go to that tab and save its sheet under another name (File > Save as).}
 set JTABWAY {That file holds the edits of another tab or window of this session on the same sheet. Two tabs on one sheet do not keep their unsaved edits apart, and only one of them can keep the sheet: either save in the other tab and take its sheet here (File > Reload, which gives up this tab's edits), or close the other tab without saving and then File > Save here. A save here while the other tab is open removes that autosave file, and the other tab's edits are then in its window only.}
 # the number the title bar shows for a tab, and the whole question of a Quit about its bench
 proc jnum {w} { foreach e [xschem windows] { if {[lindex $e 0] eq $w} { return [lindex $e 5] } } ; return {} }
@@ -203,8 +204,8 @@ proc jbox {n} { return "Schematic \"tb.sch\" has unsaved changes.\nIt is the she
 #    is the save's question; xschem ended; tabs; the Command window was told `Not saved`;
 #    RD, R1 in the cell; the autosave file {there, R1, RD}; it can be written; the tab in
 #    front after the stop is the FIRST tab, the one the Quit was pressed in (as a Quit that
-#    stops always left it: the sentence `Not saved: ... this tab keeps its sheet` then stands
-#    in the Command window under another tab: an open card of the join's receipt)}
+#    stops always left it: the sentence `Not saved: ...` then stands in the Command window
+#    under another tab, and since issue 2197 it names the second tab by its number)}
 #   {the second tab: level and sheet, R1, RD, `*`} {the first tab: the same}
 #   {a second Quit, Cancel: what was asked; its box is the second tab's; xschem ended}
 proc jroad {file ro} {
@@ -225,7 +226,7 @@ proc jroad {file ro} {
     set road [list $a [expr {[lindex $t 0] eq [jbox $n1]}] [expr {[lindex $t 1] eq [jbox $n2]}] \
         [expr {$n1 ne {} && $n2 ne {} && $n1 ne $n2}] \
         [string match {Another tab or window of this xschem has saved 'tb.sch' since this tab read it.*} [lindex $t 2]] \
-        $::EXITS [tabs] [expr {[lsearch -exact $::ciw $::JNOT] >= 0}] [saved_has $::TB RD] [saved_has $::TB R1] \
+        $::EXITS [tabs] [expr {[lsearch -exact $::ciw [string map [list @N@ $n2] $::JNOT]] >= 0}] [saved_has $::TB RD] [saved_has $::TB R1] \
         [inbak] [file writable $::TBB] [expr {[cur] eq {.drw}}]]
     to $::w1 ; set second [list [at] [has R1] [has RD] [xschem get modified]]
     to .drw  ; set first  [list [at] [has R1] [has RD] [xschem get modified]]

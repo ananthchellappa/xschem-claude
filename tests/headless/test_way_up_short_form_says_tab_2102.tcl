@@ -6,8 +6,8 @@
 # window's own edits ... is not this window's` in a tab of the window that shows the tab
 # strip. It says `tab` wherever the schematic window shows tabs (window_shows_tabs()); a
 # window of its own, a main window without the strip and a session with no display keep
-# `this window's`. Only the word, and only in the short forms: the whole sentence in the
-# Command window is as it was.
+# `this window's`. Only the word. The whole sentence in the Command window says the same
+# word since issue 2198 (tests/headless/test_whole_sentence_says_tab_2198.tcl).
 #
 #   B2102-W1  the first tab        B2102-W2  a second tab       B2102-W3  the file gone
 #   B2102-W4  a window of its own  B2102-W5  the strip taken down (tabbed_interface off)
@@ -74,7 +74,8 @@ set STRIP [expr {$GUI && [winfo exists .tabs]}]
 set WHO [expr {$STRIP ? {tab} : {window}}]
 proc brief_other {who} { return "See the Command window: 'tb.sch' shows this ${who}'s own edits; its autosave file is not this ${who}'s." }
 proc brief_gone  {who} { return "See the Command window: 'tb.sch' shows this ${who}'s own edits; its autosave file is gone." }
-set WHOLE {*is no longer the file this window wrote when it went down*This window shows 'tb.sch' with its own unsaved edits*which gives up this window's edits*}
+# issue 2198: the whole sentence says the word of the short form (it said `window` in a tab)
+set WHOLE "*is no longer the file this $WHO wrote when it went down*This $WHO shows 'tb.sch' with its own unsaved edits*which gives up this $WHO's edits*"
 
 group W {
     if {$GUI} {
@@ -93,7 +94,7 @@ group W {
     xschem new_schematic create noconfirm $TB ; upd
     set w1 [cur]
     lassign [up_beside other] here rd r77 mod kept brief line whole
-    check "B2102-W2 A SECOND TAB on the bench, the same road in it: the short form says `$WHO` there too (a second tab; level and sheet; RD; `*`; the short form; the status line reads it; the whole sentence as it was)" \
+    check "B2102-W2 A SECOND TAB on the bench, the same road in it: the short form says `$WHO` there too (a second tab; level and sheet; RD; `*`; the short form; the status line reads it; the whole sentence says the same word, issue 2198)" \
         [list [expr {$w1 ne $w0}] $here $rd $mod $brief [expr {$line eq $brief}] [string match $WHOLE $whole]] \
         [list 1 {0 tb.sch} 0 1 [brief_other $WHO] 1 1]
     tabs_gone $w0

@@ -54,22 +54,22 @@ cases:
 1. The file was written by something else since this window went down (another xschem on the
    bench):
 
-   > Going up: the autosave file of 'tb.sch' (tb~.sch) is no longer the file this window wrote when it went down: something else has written it since, most likely another xschem session that is editing this cell, and then that session's unsaved edits are in it. That file was left as it is. This window shows 'tb.sch' with its own unsaved edits, as it left them; they are in no file now. Only one of the two sessions can keep the cell: no order of saving keeps both sessions' edits in the file. Either save in the other session and take its sheet here (File > Reload, which gives up this window's edits), or close the other session without saving and then File > Save here. While the other session is open, a save here removes its autosave file and an edit here is written over it.
+   > Going up: the autosave file of 'tb.sch' (tb~.sch) is no longer the file this tab wrote when it went down: something else has written it since, most likely another xschem session that is editing this cell, and then that session's unsaved edits are in it. That file was left as it is. This tab shows 'tb.sch' with its own unsaved edits, as it left them; they are in no file now. Only one of the two sessions can keep the cell: no order of saving keeps both sessions' edits in the file. Either save in the other session and take its sheet here (File > Reload, which gives up this tab's edits), or close the other session without saving and then File > Save here. While the other session is open, a save here removes its autosave file and an edit here is written over it.
 
-   Status line: `See the Command window: 'tb.sch' shows this window's own edits; its autosave file is not this window's.` (the pointer stands first since issue 2042)
+   Status line: `See the Command window: 'tb.sch' shows this tab's own edits; its autosave file is not this tab's.` (the pointer stands first since issue 2042)
 
 2. The file is gone and this xschem did not remove it (another xschem saved the bench or
    closed it; a file removed by hand):
 
-   > Going up: the autosave file of 'tb.sch' (tb~.sch) is gone, and this xschem did not remove it: most likely another xschem session that has this cell open has saved it or closed it. This window shows 'tb.sch' with its own unsaved edits, as it left them, from the copy it kept; they are in no file now. File > Save writes them into the cell (it asks first when the cell on the disk has changed since this window read it); File > Reload gives them up and shows the cell as it is on the disk.
+   > Going up: the autosave file of 'tb.sch' (tb~.sch) is gone, and this xschem did not remove it: most likely another xschem session that has this cell open has saved it or closed it. This tab shows 'tb.sch' with its own unsaved edits, as it left them, from the copy it kept; they are in no file now. File > Save writes them into the cell (it asks first when the cell on the disk has changed since this tab read it); File > Reload gives them up and shows the cell as it is on the disk.
 
-   Status line: `See the Command window: 'tb.sch' shows this window's own edits; its autosave file is gone.`
+   Status line: `See the Command window: 'tb.sch' shows this tab's own edits; its autosave file is gone.`
 
 3. The file is this window's own and cannot be read:
 
-   > Going up: the autosave file of 'tb.sch' (tb~.sch) could not be read. This window shows 'tb.sch' with its own unsaved edits, as it left them, from the copy it kept; they are in no file now. File > Save writes them into the cell (it asks first when the cell on the disk has changed since this window read it); File > Reload gives them up and shows the cell as it is on the disk.
+   > Going up: the autosave file of 'tb.sch' (tb~.sch) could not be read. This tab shows 'tb.sch' with its own unsaved edits, as it left them, from the copy it kept; they are in no file now. File > Save writes them into the cell (it asks first when the cell on the disk has changed since this tab read it); File > Reload gives them up and shows the cell as it is on the disk.
 
-   Status line: `See the Command window: 'tb.sch' shows this window's own edits; its autosave file cannot be read.`
+   Status line: `See the Command window: 'tb.sch' shows this tab's own edits; its autosave file cannot be read.`
 
 From there:
 
@@ -80,7 +80,7 @@ From there:
   file`, SKY130 > `Create FET .save file`, the device OP cards of ASE-L's netlist) and the
   doors into a new tab or window (Alt-e), in the way down's words:
 
-  > This command: not going down. 'tb.sch' has unsaved edits, and the autosave file beside it (tb~.sch) is not this session's: another xschem session is editing this cell and has unsaved edits of its own. Only one of the two sessions can keep the cell: no order of saving keeps both sessions' edits in the file. Either save in the other session and take its sheet here (File > Reload, which gives up this window's edits), or close the other session without saving and then File > Save here. A save here while the other session is open removes its autosave file, and its edits are then in no file. Nothing was changed.
+  > This command: not going down. 'tb.sch' has unsaved edits, and the autosave file beside it (tb~.sch) is not this session's: another xschem session is editing this cell and has unsaved edits of its own. Only one of the two sessions can keep the cell: no order of saving keeps both sessions' edits in the file. Either save in the other session and take its sheet here (File > Reload, which gives up this tab's edits), or close the other session without saving and then File > Save here. A save here while the other session is open removes its autosave file, and its edits are then in no file. Nothing was changed.
 
 - File > `Reload` answered `Yes` gives the cell as it is on the disk and leaves the other
   session's file.
@@ -104,9 +104,11 @@ window is left on the bench, with its edit and its mark, and ASE-L says why.
 **When the bytes cannot be read back** (the temporary folder takes no file), the bench is
 shown as saved, the bytes stay with this window, and the sentence says how to get them:
 
-> Going up: the autosave file of 'tb.sch' (tb~.sch) is no longer the file this window wrote when it went down: something else has written it since, most likely another xschem session that is editing this cell, and then that session's unsaved edits are in it. That file was left as it is. This window's unsaved edits of 'tb.sch' are in a copy it kept, and that copy could not be read back through the temporary folder (/tmp): the sheet is shown as saved, without them. This window still holds them until it goes down from this sheet again or is closed: type  xschem backup held <file>  in the Command window to write them into a new file of that name, which File > Open then shows.
+> Going up: the autosave file of 'tb.sch' (tb~.sch) is no longer the file this tab wrote when it went down: something else has written it since, most likely another xschem session that is editing this cell, and then that session's unsaved edits are in it. That file was left as it is. This tab's unsaved edits of 'tb.sch' are in a copy it kept, and that copy could not be read back through the temporary folder (/tmp): the sheet is shown as saved, without them. This tab still holds them until it goes down from this sheet again or is closed: type  xschem backup held <file>  in the Command window to write them into a new file of that name, which File > Open then shows.
 
-Status line: `See the Command window: 'tb.sch' is shown as saved; this window's unsaved edits of it are not on the sheet.`
+(Quoted as a tab prints it since issue 2198; a window of its own, and the main window with the tab strip off, say `window` where this says `tab`.)
+
+Status line: `See the Command window: 'tb.sch' is shown as saved; this tab's unsaved edits of it are not on the sheet.`
 
 A Quit or Ctrl-w that was answered `Yes` for that bench stops there, on the bench, with that
 sentence in the alert a stopped close uses, headed `Quit stopped.` (or `Close stopped.`):

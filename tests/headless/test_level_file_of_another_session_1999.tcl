@@ -90,6 +90,12 @@ proc b2102 {s} {
   if {$::GUI && [winfo exists .tabs] && ![catch {xschem get top_path} t] && $t eq {}} { set w tab }
   return [string map [list @W@ $w] $s]
 }
+# issue 2198: the whole sentences say the same word: a pattern written with `this window` is
+# read with `this tab` wherever the short form says `tab`
+proc b2198 {s} {
+  if {[b2102 @W@] ne {tab}} { return $s }
+  return [string map [list {This window} {This tab} {this window} {this tab}] $s]
+}
 # the Command window as the user has it, so that what it shows can be read (U2b, G2b)
 if {$GUI && ![winfo exists .ciw.l.t]} { catch {ciw_create} ; catch {update} }
 
@@ -325,7 +331,7 @@ set END0 [expr {$GUI ? 0 : {no-display}}]
 proc said {} {
   set m {} ; catch {set m $::way_up_file_msg}
   set w {} ; catch {set w $::way_up_file}
-  return [list $w [string match {Going up: the autosave file of 'tb.sch' (tb~.sch) is no longer the file this window wrote when it went down:*} $m]]
+  return [list $w [string match [b2198 {Going up: the autosave file of 'tb.sch' (tb~.sch) is no longer the file this window wrote when it went down:*}] $m]]
 }
 
 if {[catch {
@@ -349,7 +355,7 @@ group U {
     [list $two [at] [has V1] [has R1] [xschem get modified] [kept $::TBB $::THEIRS] [bak_names] [parts] [said]] \
     [list 1 {0 tb.sch} 0 1 1 1 tb~.sch {} {kept 1}]
   check "U2 the sentence names the two ways out, and the status line's short form names the cell" \
-    [list [string match {*This window shows 'tb.sch' with its own unsaved edits, as it left them; they are in no file now.*Either save in the other session and take its sheet here (File > Reload, which gives up this window's edits), or close the other session without saving and then File > Save here.*} $::way_up_file_msg] \
+    [list [string match [b2198 {*This window shows 'tb.sch' with its own unsaved edits, as it left them; they are in no file now.*Either save in the other session and take its sheet here (File > Reload, which gives up this window's edits), or close the other session without saving and then File > Save here.*}] $::way_up_file_msg] \
        $::way_up_file_brief] \
     [list 1 [b2102 {See the Command window: 'tb.sch' shows this @W@'s own edits; its autosave file is not this @W@'s.}]]
   puts "note: U the sentence of the way up, as said: $::way_up_file_msg"
@@ -549,7 +555,7 @@ group L {
   catch {update}
   check "L1 the temporary folder takes no file at the way up: the bench is shown as saved (V1 and R1 there), no mark, the other xschem's file is as it was, and the sentence says that the edits are not on the sheet and that this window still holds them" \
     [list $two [at] [has V1] [has R1] [xschem get modified] [kept $::TBB $::THEIRS] [lindex [said] 0] \
-       [string match {*This window's unsaved edits of 'tb.sch' are in a copy it kept, and that copy could not be read back through the temporary folder (*): the sheet is shown as saved, without them. This window still holds them until it goes down from this sheet again or is closed: type  xschem backup held <file>  in the Command window to write them into a new file of that name, which File > Open then shows.} $::way_up_file_msg] \
+       [string match [b2198 {*This window's unsaved edits of 'tb.sch' are in a copy it kept, and that copy could not be read back through the temporary folder (*): the sheet is shown as saved, without them. This window still holds them until it goes down from this sheet again or is closed: type  xschem backup held <file>  in the Command window to write them into a new file of that name, which File > Open then shows.}] $::way_up_file_msg] \
        $::way_up_file_brief] \
     [list 1 {0 tb.sch} 1 1 0 1 lost 1 [b2102 {See the Command window: 'tb.sch' is shown as saved; this @W@'s unsaved edits of it are not on the sheet.}]]
   puts "note: L the sentence when the bytes cannot be read back, as said: $::way_up_file_msg"
@@ -616,7 +622,7 @@ group L {
   xschem go_back 1
   catch {update}
   set got [list $a [at] [has V1] [has R1] [xschem get modified] [kept $::TBB $::THEIRS] [lindex [said] 0] \
-    [string match {*This window's unsaved edits of 'tb.sch' were in the file it wrote, and it kept no copy of them: the sheet is shown as saved, without them, and they have to be made again.*} $::way_up_file_msg]]
+    [string match [b2198 {*This window's unsaved edits of 'tb.sch' were in the file it wrote, and it kept no copy of them: the sheet is shown as saved, without them, and they have to be made again.*}] $::way_up_file_msg]]
   set ::autosave_backup 1
   puts "note: L the sentence when no bytes were kept, as said: $::way_up_file_msg"
   puts "note: L on the status line then: $::way_up_file_brief"
@@ -666,7 +672,7 @@ group G {
   xschem go_back 1
   catch {update}
   set got [list $sv [at] [has V1] [has R1] [xschem get modified] [lindex [said] 0] [bak_names] \
-    [string match {Going up: the autosave file of 'tb.sch' (tb~.sch) is gone, and this xschem did not remove it: most likely another xschem session that has this cell open has saved it or closed it. This window shows 'tb.sch' with its own unsaved edits, as it left them, from the copy it kept; they are in no file now. File > Save writes them into the cell (it asks first when the cell on the disk has changed since this window read it); File > Reload gives them up and shows the cell as it is on the disk.} $::way_up_file_msg] \
+    [string match [b2198 {Going up: the autosave file of 'tb.sch' (tb~.sch) is gone, and this xschem did not remove it: most likely another xschem session that has this cell open has saved it or closed it. This window shows 'tb.sch' with its own unsaved edits, as it left them, from the copy it kept; they are in no file now. File > Save writes them into the cell (it asks first when the cell on the disk has changed since this window read it); File > Reload gives them up and shows the cell as it is on the disk.}] $::way_up_file_msg] \
     $::way_up_file_brief]
   check "G2 another xschem deleted R1 on the bench and SAVED it while this window, which had deleted V1, was in the block (its save removes the autosave file): this window's way up shows its OWN bench (V1 gone, R1 there) with its mark, and the sentence says that the file is gone" \
     $got [list 1 {0 tb.sch} 0 1 1 kept {} 1 [b2102 {See the Command window: 'tb.sch' shows this @W@'s own edits; its autosave file is gone.}]]
@@ -710,7 +716,7 @@ group G {
   xschem go_back 1
   catch {update}
   set got [list [at] [xschem get instances] [has V1] [has R1] [xschem get modified] [lindex [said] 0] [llength $::ALERTS] \
-    [string match {Going up: the autosave file of 'tb.sch' (tb~.sch) could not be read. This window shows 'tb.sch' with its own unsaved edits, as it left them, from the copy it kept; they are in no file now. File > Save writes them into the cell*} $::way_up_file_msg] \
+    [string match [b2198 {Going up: the autosave file of 'tb.sch' (tb~.sch) could not be read. This window shows 'tb.sch' with its own unsaved edits, as it left them, from the copy it kept; they are in no file now. File > Save writes them into the cell*}] $::way_up_file_msg] \
     $::way_up_file_brief]
   file attributes $::TBB -permissions 0644
   puts "note: G the sentence when the file cannot be read, as said: $::way_up_file_msg"
@@ -995,7 +1001,7 @@ group R {
 # Each door asks quiet_walk_refusal first; on a bench beside another session's autosave file
 # it refuses as the user's own way down does, and nothing is written over that file.
 group W {
-  set WANT {*not going down. 'tb.sch' has unsaved edits, and the autosave file beside it (tb~.sch) is not this session's: another xschem session is editing this cell and has unsaved edits of its own.*Either save in the other session and take its sheet here (File > Reload, which gives up this window's edits), or close the other session without saving and then File > Save here.*Nothing was changed.}
+  set WANT [b2198 {*not going down. 'tb.sch' has unsaved edits, and the autosave file beside it (tb~.sch) is not this session's: another xschem session is editing this cell and has unsaved edits of its own.*Either save in the other session and take its sheet here (File > Reload, which gives up this window's edits), or close the other session without saving and then File > Save here.*Nothing was changed.}]
   proc came_back {} {
     set two [two_on_the_bench]
     xschem go_back 1

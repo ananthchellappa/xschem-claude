@@ -8658,10 +8658,16 @@ int level_backup_return(const char *cellfile, int set_title, int why)
   Who = tab ? "This tab" : "This window";
   /* ISSUE 2102: THE SHORT FORMS SAY `tab` WHEREVER THE SCHEMATIC WINDOW SHOWS TABS. They said
    * `this window's` in a tab of the window with the tab strip, where the window holds several
-   * sheets and the sentence is about one of them. Only the word, and only in the short forms
-   * (the status line, ::way_up_file_brief); a window of its own (no strip) and a session
-   * with no display keep `this window's`. */
+   * sheets and the sentence is about one of them. Only the word, in the short forms (the
+   * status line, ::way_up_file_brief) and, since issue 2198, in the whole sentence (below); a
+   * window of its own (no strip) and a session with no display keep `this window's`. */
   bwho = (tab || window_shows_tabs()) ? "tab" : "window";
+  /* ISSUE 2198: THE WHOLE SENTENCE SAYS `tab` WHERE THE SHORT FORM DOES. In a tab of the window
+   * with the tab strip the Command window still read `This window shows ...`, `the file this
+   * window wrote` and `gives up this window's edits` under a short form that said `this tab's`.
+   * Only the word: what is shown, kept and written is as it was. */
+  who = bwho;
+  Who = !strcmp(bwho, "tab") ? "This tab" : "This window";
   if(why == 1 && bak[0] && !strcmp(bak, xctx->backup_owned)) xctx->backup_owned[0] = '\0';
   tmp[0] = '\0';
   if(level >= 0 && level < CADMAXHIER && xctx->sch_backup_copy[level] &&
@@ -8710,6 +8716,10 @@ int level_backup_return(const char *cellfile, int set_title, int why)
   } else {
     what = tab ? "is no longer the file this tab wrote when it went down: another tab or window of this "
                  "xschem has written it since, and that tab's sheet is in it. That file was left as it is"
+               : !strcmp(bwho, "tab") /* issue 2198: the word only */
+               ? "is no longer the file this tab wrote when it went down: something else has written it "
+                 "since, most likely another xschem session that is editing this cell, and then that session's "
+                 "unsaved edits are in it. That file was left as it is"
                : "is no longer the file this window wrote when it went down: something else has written it "
                  "since, most likely another xschem session that is editing this cell, and then that session's "
                  "unsaved edits are in it. That file was left as it is";
@@ -8730,12 +8740,12 @@ int level_backup_return(const char *cellfile, int set_title, int why)
         "without saving and then File > Save here. While the other tab is open, a save here removes that "
         "autosave file and an edit here is written over it.", cell, bakcell, what, cell);
     } else if(why == 1) {
-      my_snprintf(msg, S(msg), "Going up: the autosave file of '%s' (%s) %s. This window shows '%s' with its "
+      my_snprintf(msg, S(msg), "Going up: the autosave file of '%s' (%s) %s. %s shows '%s' with its "
         "own unsaved edits, as it left them; they are in no file now. Only one of the two sessions can keep "
         "the cell: no order of saving keeps both sessions' edits in the file. Either save in the other "
-        "session and take its sheet here (File > Reload, which gives up this window's edits), or close the "
+        "session and take its sheet here (File > Reload, which gives up this %s's edits), or close the "
         "other session without saving and then File > Save here. While the other session is open, a save "
-        "here removes its autosave file and an edit here is written over it.", cell, bakcell, what, cell);
+        "here removes its autosave file and an edit here is written over it.", cell, bakcell, what, Who, cell, who);
     } else {
       my_snprintf(msg, S(msg), "Going up: the autosave file of '%s' (%s) %s. %s shows '%s' with its "
         "own unsaved edits, as it left them, from the copy it kept; they are in no file now. File > Save "
@@ -9002,9 +9012,11 @@ static int carry_check(const char *verb, int walk)
         "(%s) is not this session's: another xschem session is editing this cell and has unsaved edits of "
         "its own. Only one of the two sessions can keep the cell: no order of saving keeps both sessions' "
         "edits in the file. Either save in the other session and take its sheet here (File > Reload, which "
-        "gives up this window's edits), or close the other session without saving and then %s here. A "
+        "gives up this %s's edits), or close the other session without saving and then %s here. A "
         "save here while the other session is open removes its autosave file, and its edits are then in no "
-        "file. Nothing was changed.", verb, cell, bakcell, save_way);
+        "file. Nothing was changed.", verb, cell, bakcell,
+        window_shows_tabs() ? "tab" : "window", /* issue 2198: the word of the way up's sentence */
+        save_way);
       }
     } else {
       const char *why;

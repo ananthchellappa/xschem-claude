@@ -176,9 +176,11 @@ proc stands {} {
 }
 set STANDS {2 1 {0 tb.sch} 0 1 1 0 1}
 set OVERNOTE {Saved over what another tab or window of this xschem had saved in 'tb.sch'. A tab or window that still shows that sheet holds it in its window alone: closing it, or a Quit, may not ask about it. File > Save as there keeps it under another name.}
-set NOTSAVED {Not saved: another tab or window of this xschem has saved 'tb.sch' since this tab read it. The file is as it was saved there, and this tab keeps its sheet. To keep both, save this tab's sheet under another name (File > Save as).}
+# issue 2197: the note names the tab or window the question was asked of by its number (`tab [4]`);
+# which number it is, is row S2197-Q1 of test_save_note_names_the_tab_2197.tcl
+set NOTSAVED {^Not saved: another tab or window of this xschem has saved 'tb\.sch' since (tab|window) \[([0-9]+)\] read it\. The file is as it was saved there, and \1 \[\2\] keeps its sheet\. To keep both, go to that \1 and save its sheet under another name \(File > Save as\)\.$}
 # was the Command window told that sentence by the last door? (with the action log on it is told the logged line too)
-proc told {} { return [expr {[lsearch -exact $::ciw $::NOTSAVED] >= 0}] }
+proc told {} { return [expr {[lsearch -regexp $::ciw $::NOTSAVED] >= 0}] }
 
 set tabs0 0 ; catch {set tabs0 $::tabbed_interface}
 set ::tabbed_interface 1
