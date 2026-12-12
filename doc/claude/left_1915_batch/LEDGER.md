@@ -5345,3 +5345,54 @@ batch: the other build cards, on a new merge copy at the landed head.
 
 This entry, the batch's record above it and the gate's are a commit of their own on top of the
 gated one, text only.
+
+## The twelfth round's first batch after the landing: the rehearsal, the pages, the debts
+
+The rehearsal of the look cards, 16:02 to 16:49 on 11 December, after the gate and the landing as in
+the eleventh round: three agents on the gated copy at `6abbbe063`, shared and read only, off screen in
+the user's form at 1366x768 and at 1920x1080, beside the port's agent. All 32 cards ran as they now
+read, at both sizes: 15 ran as written and 17 were corrected and run again as corrected. The
+corrections are of the kinds the earlier rounds met: a step missing from a fresh start (Session >
+`Load State` in four cards; the step that makes the unsaved edit in one), the window that holds the
+keyboard (the Library Manager after every start, the Waveforms window after `Load State` and after a
+run), a device under the screen's edge at 768 lines, a menu entry that is none, a double click that
+marks half a number. One card saved the tree's own bench with a kept copy and a move back; it was
+rewritten onto a scratch workarea and the tree was never saved. Both trees were clean afterwards.
+
+One fault of the batch's own work was found, low, which loses nothing: with a property form up and
+something typed, a second door refused from the MENU still writes its live line into the session log
+(issue 2166), so that log given again brings up a form and waits there. It is an open card and is
+repaired in the second batch with the other doors given up or refused (issue 2192). Older things, each
+the same on the tree of before the round, became open cards or a sentence on one and were not
+repaired: File > `Save as` given up leaves a live line in the session log (built with issue 2192's
+doors in the second batch); a size that is no number (`0.0.1`) gets no word from the limits (a
+sentence on the open card about sizes the limits do not judge, which is left); the Library Manager
+holds the keyboard at every start, and a window made shorter keeps the sheet's scale (left).
+
+The cards as they went out: 32 to try (all rehearsed), 76 built choices to confirm, 66 open. Of the
+open ones eleven are questions the user kept by name in earlier rounds, which a card of this batch
+would have decided: none is built and none carries a recommendation. The first open card asks
+nothing and lists the driver's own errors of the batch: five rulings written wider than their
+reason and taken back before their item was committed, the three checks the first whole run found
+red, a wrong proc name in one commit message, two clock times. Under the user's words of 10 December
+("go with your recommendation for all") 23 open cards go into the second batch (the road of the
+user's two wishes, the batch's own faults and limits, the session log's code that batch opens anyway,
+two things lost or shown wrong with no word), nine wait for a third batch so that the second stays a
+size that ends, three are looked into first, and the others are left.
+
+The pages, both private to the user: the decisions page was republished at 16:53 and again at 16:56
+with the batch's three groups in front (1406 cards in all; six older look cards corrected in nine
+places for what this batch changed); a short page of 142 cards, about 5,900 words in view, went out
+at 16:57 as a page of its own, with the look cards left to the big page. The header says what the
+record found at 16:51: the branch was pushed at 16:02 on 11 December under the user's own git name,
+by no command of the driver or of its agents.
+
+The debts, filed after a backup of the ledger: one ruling per issue of the batch (32) and one look
+per look card (32); nothing was cleared.
+
+The port and the second batch go on from here: the patch for the user's other tree is cut on that
+tree's head (it holds the ninth, tenth and eleventh) and its own suites are being run there before
+that tree's whole regression; the second batch was planned between 16:46 and 17:11 (48 cards in 15
+build items, two looks, a table for a third batch) and its first three builders started at 17:16.
+
+This entry is a commit of its own, text only.
