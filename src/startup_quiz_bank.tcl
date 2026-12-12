@@ -4082,6 +4082,40 @@ startup_quiz::add calc-measure-of-an-expression {
          && [P_body ::calc::et_check_text {set p [calc::ix_meas_prep $m]}]
          && [dict get [calc::ix_meas_prep [calc::meas_split {value(vf(out)-vf(minus),1e6)}]] vals] eq [list rpn [dict get [calc::ix_route {vf(out)-vf(minus)}] rpn] x 1e6]}
 }
+# issue 2209: a device's parameter typed bare, in the Calculator window.
+startup_quiz::add calc-device-parameter-typed-bare {
+  type tf  kind myth  topic {Postfix texts}
+  q   {The results of a run hold a transistor's current as i(@m1[id]). An ASE-L output row
+       @m1[id] reads it, but the same text typed into the Calculator window is refused
+       with 'unknown token'.}
+  ok  false
+  why {The Calculator window reads a device's parameter typed bare as an output row does:
+       where the results hold it as i(@m1[id]), Eval of @m1[id], of 2*@m1[id] and of
+       value(@m1[id], 1m) reads that vector. The answer names the analysis it was read
+       from, for instance (transient, at the last point). The status line and the stack
+       keep what you typed. A name the results hold in neither spelling is refused as
+       typed.}
+  proof {[P_body ::calc::eval_win {set rpn [calc::et_resolve $rpn]}]
+         && [P_body ::calc::aq_arg_invoke {set vals [calc::et_resolve_vals $name $vals]}]
+         && [P_body ::calc::et_resolve {xschem raw index "i($tok)"}]
+         && [P_body ::calc::at_read {return [calc::analysis_word $::calc::aq_read]}]}
+}
+# issue 2235: the Measures tab follows a measurement that a row reads through v( ).
+startup_quiz::add meas-tab-follows-v-name {
+  type tf  kind myth  topic {Measures tab}
+  q   {After a run, m1 is the Average of v(a) and d is the Expression 2*v(m1). You make
+       m1 a Minimum and do not run again. The Measures tab of ASE-L now reads 'not
+       measured in this run' under m1 and still shows the run's figure under d.}
+  ok  false
+  why {Both cells read 'not measured in this run'. Behind a measurement m1 the simulator
+       reads v(m1) as that measurement's result, so d is made of m1 as 2*m1 is, and its
+       figure of the last run belongs to the old m1. The Value column of the Measurements
+       form reads the same. Run the bench again and both show their new figures.}
+  proof {[P_proc ::ase::meas_v_front]
+         && [P_body ::ase::meas_standing {foreach q [ase::meas_v_front $sim $state $runstate $row]}]
+         && [P_body ::ase::meas_v_front {ase::meas_shadow_pair $sim $runstate $qr $rr * $how}]
+         && [ase::ui::lbl_meas_notrun] eq {not measured in this run}}
+}
 # issue 2163: a token that begins with a number and is not one.
 startup_quiz::add postfix-number-is-whole {
   type tf  kind myth  topic {Postfix texts}

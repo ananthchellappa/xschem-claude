@@ -3318,7 +3318,7 @@ proc calc::eval_rpn {rpn {dataset 0} {usecursor 1}} {
 # R603 also asks for the value to be selectable and copyable: `.calc.status.msg`
 # is a readonly ENTRY rather than a label, which is what makes it so, and
 # `calc::build_status` says why.
-proc calc::eval_fmt {d} {
+proc calc::eval_fmt {d {read {}}} {
     set ok 0
     if {[catch {dict get $d ok} ok]} { return {} }
     if {!$ok} {
@@ -3328,8 +3328,15 @@ proc calc::eval_fmt {d} {
     }
     set v {} ; catch {set v [dict get $d value]}
     set at {} ; catch {set at [dict get $d at]}
-    if {$at eq {const}} { return "= $v" }
-    return "= $v  ([expr {$at eq {cursor} ? {at the cursor} : {at the last point}}])"
+    if {$at eq {const}} { return "= $v[expr {$read eq {} ? {} : "  ($read)"}]" }
+    return "= $v  ([expr {$read eq {} ? {} : "$read, "}][expr {$at eq {cursor} ? {at the cursor} : {at the last point}}])"
+}
+# issue 2209: for a text that holds a device's parameter typed BARE (a word that begins with `@`, not the
+# argument of `it( )` and its kin), the analysis the last loan read, in the window's words; else {}.
+namespace eval calc { variable aq_read {} }
+proc calc::at_read {text} {
+    if {![regexp {(^|[^\w.])@} [regsub -all -nocase {\mi(?:t|f|dc|s)?\(\s*@} $text {}]]} { return {} }
+    return [calc::analysis_word $::calc::aq_read]
 }
 
 # ---------------------------------------------------------------------------
@@ -3671,6 +3678,7 @@ namespace eval calc { variable aq_active {} }
 # `calc::aq_present` (band AT14).
 proc calc::aq_run {an cmd} {
     set cur [calc::wave_dest_cur]
+    set ::calc::aq_read [expr {$an ne {} ? $an : ($::calc::aq_active ne {} ? $::calc::aq_active : [lindex $cur 1])}]
     if {$an ne {} && [lindex $cur 1] eq $an
         && [calc::aq_present [lindex $cur 0] $an] == 0} {
         return [dict create ok 0 msg [calc::aq_msg absent $an]]
@@ -3787,7 +3795,14 @@ proc calc::eval_in_ctx {rpn {dataset 0} {an {}}} {
 #     `at const`, so `calc::eval_fmt` does not claim "(at the last point)" for
 #     a number that was not read at a point of any sweep -- a constant, or
 #     anything read from an operating point.
+#   * issue 2209: A DEVICE'S PARAMETER TYPED BARE (`@m1[id]`) IS READ AS AN
+#     OUTPUT ROW READS IT (`calc::et_one`): through the results' own name for
+#     it, `i(@m1[id])`, where the results hold it under that name and not under
+#     the typed one (`calc::et_resolve`, the row's reader, called and not
+#     copied).  A parameter the results hold under neither name is refused as
+#     typed, as before.
 proc calc::eval_win {rpn {dataset 0}} {
+    set rpn [calc::et_resolve $rpn]
     set d [calc::eval_rpn $rpn $dataset]
     if {![dict get $d ok]} { return $d }
     set dom [calc::et_scalar_dom $rpn $dataset]
@@ -3816,7 +3831,18 @@ proc calc::et_scalar_dom {rpn dataset} {
 # A measurement verb's invocation, with every qualified operand guarded in the
 # CURRENT database and rewritten to `v(net)`.  A refusal answers the verbs' own
 # `{ok 0 msg}` shape.
+#
+# issue 2209: A DEVICE'S PARAMETER TYPED BARE IN AN EXPRESSION ARGUMENT
+# (`value(@m1[id], 1m)`) IS READ THROUGH THE RESULTS' OWN NAME FOR IT,
+# `i(@m1[id])`, AT EVERY DOOR (`calc::et_resolve_vals`, the reader of an ASE-L
+# output row, called and not copied).  The row's two callers (`calc::et_one`,
+# `calc::et_sub_map`) hand the arguments in already read so, and asking a second
+# time changes nothing: a name that was turned no longer begins with `@`.  The
+# Calculator window's measurement arm (`calc::meas_in_ctx`) handed them in as
+# typed and was refused with `unknown token '@m1[id]'`.  This proc runs inside
+# the analysis bracket, so the name is asked of the database the verb reads.
 proc calc::aq_arg_invoke {name vals} {
+    set vals [calc::et_resolve_vals $name $vals]
     # A number argument typed as an expression is measured here, in the same
     # database, and its number takes its place (`calc::nest_resolve`).
     set nr [calc::nest_resolve $name $vals]
@@ -4482,12 +4508,12 @@ proc calc::eval_click {} {
     if {![dict get $r ok]} { return [calc::status [dict get $r msg]] }
     set post [dict get $r rpn]
     if {[llength [dict get $r subs]]} {
-        return [calc::status [calc::eval_fmt [calc::eval_subs_in_token $tok $post [dict get $r subs] 0 $an]]]
+        return [calc::status [calc::eval_fmt [calc::eval_subs_in_token $tok $post [dict get $r subs] 0 $an] [calc::at_read $rpn]]]
     }
     if {$an eq {}} {
-        return [calc::status [calc::eval_fmt [calc::eval_in_token $tok $post]]]
+        return [calc::status [calc::eval_fmt [calc::eval_in_token $tok $post] [calc::at_read $rpn]]]
     }
-    return [calc::status [calc::eval_fmt [calc::eval_in_token $tok $post 0 $an]]]
+    return [calc::status [calc::eval_fmt [calc::eval_in_token $tok $post 0 $an] [calc::at_read $rpn]]]
 }
 
 # ---------------------------------------------------------------------------
@@ -16496,6 +16522,7 @@ proc calc::meas_apply {name vals g {src {}}} {
     if {$keep eq {}} { set keep [calc::meas_compose $name $vals] }
     catch {calc::stk_push $keep}
     set num [calc::buf_set_number $v]
+    set name [regsub {.$} [calc::at_read "$src $vals"] {&: }]$name
     return [calc::arg_provenance $name $vals $num]
 }
 
@@ -16516,10 +16543,10 @@ proc calc::meas_apply {name vals g {src {}}} {
 # hands them to the verb; `$vals` stays what was typed, for the sentence and
 # the stack.  A raise below is a refusal naming it, as in `calc::et_check`.
 #
-# DECLARED LIMIT: a device's parameter typed bare (`@m1[id]`) is read through
-# its `i(...)` spelling by the row's reader only (`calc::et_resolve_vals`,
-# inside the row's own read of the file); the window does not, in a
-# measurement as in a plain expression.
+# issue 2209: a device's parameter typed bare (`@m1[id]`) is read through its
+# `i(...)` spelling in the window too, as the row's reader reads it: that step
+# asks the results, so it is made inside the loan (`calc::aq_arg_invoke` for a
+# measurement, `calc::eval_win` for a plain expression), not here.
 proc calc::meas_eval {m g {src {}}} {
     set p [calc::meas_prepare $m]
     if {![dict get $p ok]} { return [dict get $p msg] }

@@ -2457,7 +2457,12 @@ below are the ones a caller cannot answer for itself and so must not have to.
   case-sensitive); the sweep scale alone (`time`, `frequency`) is a wave, not its last
   point; and an ngspice device-current parameter typed bare (`@r1[i]`), which the raw
   spells `i(@r1[i])`, is read through that spelling when the raw does not know the bare
-  one — the save list keeps the bare `.save @r1[i]`. Row ET13 of `test_calc_eval_text`;
+  one — the save list keeps the bare `.save @r1[i]`. Since issue 2209 the Calculator
+  window's `Eval` reads it so too, alone and inside a measurement (`calc::eval_win`,
+  `calc::aq_arg_invoke`; `test_calc_device_param_window_2209`), and an answer over such a
+  name says which analysis it was read from (`calc::at_read`: `(transient, at the last point)`,
+  `(operating point)`; in front of a measurement's sentence), because the window reads the
+  analysis in view and a plain row the operating point. Row ET13 of `test_calc_eval_text`;
   OE14 of `test_ase_outputs_eval` (an unticked `v(out)*09` or 400-deep text beside a
   ticked `v(out)` renders the deck and passes the pre-flight).
   **A scalar that divided by zero or took a log of a value ≤ 0 is refused** (2026-10-12,

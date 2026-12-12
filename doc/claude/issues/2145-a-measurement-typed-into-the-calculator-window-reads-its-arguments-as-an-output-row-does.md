@@ -1,6 +1,6 @@
 # 2145 — A measurement typed into the Calculator window reads its arguments as an output row does
 
-**STAMP:** `v1 claim=fixed tree=fe261bc8a stamped=2026-12-10 fix=taken open=1`
+**STAMP:** `v1 claim=fixed tree=fe261bc8a stamped=2026-12-10 fix=taken open=0`
 
 Item S of the eleventh round of the batch `doc/claude/left_1915_batch/`: one card of the batch's
 decision page, answered by the user on the evening of 2026-12-09
@@ -99,7 +99,11 @@ the Functions panel composes into the buffer is read the same way at `Eval`.
   output row through its `i(...)` spelling (issue 2074) and is still refused in the window, as a
   bare `@m1[id]` typed alone there is: `Cannot measure: unknown token '@m1[id]' (not an
   operator/function, number or raw variable).` That step asks the results, not the translator,
-  and the card did not name it. `value(i(@m1[id]), 1m)` reads in both places. Open 1.
+  and the card did not name it. Open 1.
+  **Cured by issue 2209**: the window reads `@m1[id]` as a row does, alone and inside a
+  measurement. (Measured there: the spelling that reads in both places is `it(@m1[id])`;
+  `i(@m1[id])` with no analysis named is refused in both by the rule that a signal names
+  its analysis.)
 - **Which analysis is read when the text names none** is each place's own rule, as before: a row
   reads the run's results file by the row's rules, the window reads the result its Waveforms
   window shows. A text that names its analysis (`vf( )`, `vt( )`) reads the same in both.
@@ -125,7 +129,9 @@ the Functions panel composes into the buffer is read the same way at `Eval`.
 
 ## Open (the user's to decide)
 
-1. **A device's parameter typed bare in the Calculator window.** A row reads `@m1[id]` through
+1. **CLOSED by issue 2209** (the user chose `read` on 2026-12-10; not counted in the stamp
+   any more). As it stood:
+   **A device's parameter typed bare in the Calculator window.** A row reads `@m1[id]` through
    the results' own name `i(@m1[id])`; the window does not, alone or inside a measurement.
    Options: (a) leave (as built: write `i(@m1[id])` in the window); (b) read it in the window as
    a row does, in a plain expression and in a measurement alike.

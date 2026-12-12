@@ -558,6 +558,8 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
                  "headless/test_replayed_form_line_finds_by_name_2228" \
                  "headless/test_descend_line_names_view_and_copy_2234" \
                  "headless/test_rdw_seam_1245" \
+                 "headless/test_calc_device_param_window_2209" \
+                 "headless/test_ase_meas_tab_follows_v_2235" \
                  "headless/test_no_untitled_litter"]
 ## `headless/test_rdw_seam_1245` IS IN BOTH LISTS (issue 2217). The check of the simulator
 ## seam of the Results Display Window (issue 1245) had been in no list since it was written:
@@ -2351,6 +2353,8 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                  "headless/test_rdw_seam_1245" \
                  "headless/test_descend_doors_1228" \
                  "headless/test_shape_draw_gate" \
+                 "headless/test_calc_device_param_window_2209" \
+                 "headless/test_ase_meas_tab_follows_v_2235" \
                  "headless/test_no_untitled_litter"]
 ## `headless/test_replayed_quit_box_takes_keyboard_2227` IS IN THIS LIST ALONE (issue 2227,
 ## registered in the change that creates it): every row reads where the keyboard is when the

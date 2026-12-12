@@ -10491,6 +10491,7 @@ proc ase::meas_name_shadows {sim state i {sheetnets {}}} {
 #     plot: a measurement measured ON a spectrum is made after the plain rows
 #     stored behind it, and those read the net. A row that makes a plot is in
 #     no group.
+# How `vargs` (ase::meas_v_front, issue 2235) judges an Expression too.
 # The caller sees to it that `behind` stands behind `front` in the list; inside
 # one group that is the order of the deck. `spellvar` names a variable of the
 # caller that receives what `behind` reads, as it is typed there.
@@ -10499,7 +10500,7 @@ proc ase::meas_shadow_pair {sim state front behind nets {how all} {spellvar {}}}
   set spell {}
   if {[catch {dict size $front}] || [catch {dict size $behind}]} { return 0 }
   set n [string tolower [ase::meas_name $front]]
-  if {$n eq {} || [ase::state_get $behind kind] eq {param}} { return 0 }
+  if {$n eq {} || ([ase::state_get $behind kind] eq {param} && $how ne {vargs})} { return 0 }
   set sp [ase::meas_row_reads_v $sim $behind $n $how]
   if {$sp eq {}} { return 0 }
   if {$nets ne {*} && [lsearch -exact -nocase $nets $n] < 0} { return 0 }
@@ -10520,6 +10521,8 @@ proc ase::meas_shadow_pair {sim state front behind nets {how all} {spellvar {}}}
 #   how `v`    `v(<n>)` anywhere in a field, blanks aside, where no letter,
 #              digit or underscore stands in front of the `v` (`xv(n)` is
 #              another function): what the form's note of issue 2136 speaks of.
+#   how `vargs` (issue 2235) that, and `v(<n>,x)` and `v(x,<n>)`: in an
+#              Expression the simulator reads BOTH names of `v(a,b)`.
 #   how `all`  THE CELL'S RULE (issue 2179): a spelling a stock ngspice reads
 #              the measurement's result with behind a measurement called <n>,
 #              MEASURED on ngspice 45.2 with ASE-L's own deck lines. It is
@@ -10536,6 +10539,8 @@ proc ase::meas_row_reads_v {sim row n {how all}} {
   if {![regexp {^[a-z][a-z0-9_]*$} $n]} { return {} }
   if {$how eq {v}} {
     set re [format {(?i)(?:^|[^a-z0-9_])(v\s*\(\s*%s\s*\))} $n]
+  } elseif {$how eq {vargs}} {
+    set re [format {(?i)(?:^|[^a-z0-9_])(v\s*\(\s*(?:%1$s\s*(?:,[^(),]*)?|[^(),]*,\s*%1$s\s*)\))} $n]
   } else {
     ## a row that names no type (its analysis is named by a handle alone) is
     ## answered for the family too: ase::meas_shadow_pair judges it by the
@@ -10547,7 +10552,7 @@ proc ase::meas_row_reads_v {sim row n {how all}} {
   foreach f [ase::meas_kind_fields $sim [string trim [ase::state_get $row kind]]] {
     if {[catch {dict get $f name} k] || ![dict exists $row $k]} { continue }
     set v [dict get $row $k]
-    if {$how eq {v}} {
+    if {$how in {v vargs}} {
       if {[regexp $re $v -> sp]} { return $sp }
     } elseif {[dict exists $f kind] && [dict get $f kind] eq {vecexpr} && [regexp $re [string trim $v] -> sp]} {
       return $sp
@@ -10812,7 +10817,9 @@ proc ase::meas_was_run {sim state runstate row {memovar {}}} {
 #   3. a row that makes a plot stands behind the same plot-making rows in both
 #      (ase::meas_feed), and a row reads a measurement in front of it as its
 #      net through `v( )` in both or in neither (issue 2179);
-#   4. every measurement the row is computed from (ase::meas_ref_words) stands
+#   4. every measurement the row is computed from (ase::meas_ref_words, and a
+#      measurement in front of it that it reads through `v( )`:
+#      ase::meas_v_front, issue 2235) stands
 #      as it stood, in turn. A measure over an edited measure is edited too;
 #      one over a measure that is gone, renamed or new has other inputs than it
 #      had; one over a measure that was switched off in the run and still is
@@ -10845,8 +10852,88 @@ proc ase::meas_standing {sim state runstate row memovar} {
       }
     }
   }
+  ## ISSUE 2235: ...and every measurement IN FRONT of the row that the row reads
+  ## through `v( )` (ase::meas_v_front) stands as it stood, in turn
+  if {$ok} {
+    foreach q [ase::meas_v_front $sim $state $runstate $row] {
+      if {$q eq {-} || ![ase::meas_standing $sim $state $runstate $q memo]} { set ok 0 ; break }
+    }
+  }
   dict set memo $me $ok
   return $ok
+}
+
+# ISSUE 2235: THE MEASUREMENTS IN FRONT OF `row` THAT THE ROW READS THROUGH `v( )`,
+# as rows of `state`'s list. The simulator keeps a measurement's result as a
+# vector called by the measurement's name and `v(x)` reads a vector called `x`:
+# behind a measurement `m1`, `d` = `2*v(m1)` is made of that measurement as
+# `2*m1` is. ase::meas_ref_words takes the argument of `v( )` out (a node is no
+# measurement), so with `m1` given another meaning and the bench not run again
+# the Measures tab and the Value column of the Measurements form showed `not
+# measured in this run` under `m1` and the OLD figure under `d`.
+# A measurement is answered when
+#   * it stands IN FRONT of the row in `state`'s list (behind it, the simulator
+#     has not made the vector when the row is read), and its name is a word of
+#     the row's text (ase::meas_shadow_candidates, remembered for the list);
+#   * a field of the row's Kind holds `v(<its name>)`, capitals and blanks
+#     aside, with no letter, digit or underscore in front of the `v`: the
+#     reader of issue 2136's note (ase::meas_row_reads_v, how `v`); in an
+#     Expression also `v(<its name>,x)` and `v(x,<its name>)` (how `vargs`: a
+#     plain row's Signal of that form has no figure with or without it).
+#     `vdb( )`, `i( )` and `xv( )` are others;
+#   * THE SIMULATOR READS IT AT THE ROW, in the run or now: what the rule of
+#     issue 2179 asks apart from the net (ase::meas_shadow_pair, nets `*`: both
+#     reach the deck, read the same analysis, are written in one group of the
+#     deck). Behind a measurement that was switched off in the run and still
+#     is, one of another analysis or one measured on a spectrum the row reads
+#     the NET, then and now;
+#   * where the row reads it NOW and did not IN THE RUN (added in front, moved
+#     in front or switched on since: the run's list holds no such measurement
+#     in front of the row), `-` is answered in its place: the row does not
+#     stand (ase::meas_standing). One that is gone, was given another name or
+#     was moved BEHIND the row is not judged here. THEN is asked of the run's
+#     own copy of the row (it may be stored in another text than today's);
+#   * it is not the measurement the row reads AS ITS NET by the rule of issue
+#     2179 (ase::meas_name_shadowed): that row's cell has no figure and says
+#     why, with its own sentence.
+proc ase::meas_v_front {sim state runstate row} {
+  set rows [ase::meas_rows $state]
+  set i [lsearch -exact $rows $row]
+  if {$i <= 0} { return {} }
+  set cand [ase::meas_shadow_candidates $rows]
+  if {![dict exists $cand $i]} { return {} }
+  set how [expr {[ase::state_get $row kind] eq {param} ? {vargs} : {v}}]
+  ## THE RUN'S OWN COPY OF THE ROW, found by the row and not by its name (as
+  ## ase::meas_standing_own finds it), and the rows the run held in front of it
+  set want [ase::meas_row_canon $sim $row] ; set rr {} ; set rfront {}
+  foreach r [ase::meas_rows $runstate] {
+    if {[ase::meas_row_canon $sim $r] eq $want} { set rr $r ; break }
+    lappend rfront $r
+  }
+  set out {} ; set shadow - ; set seen {}
+  foreach j [dict get $cand $i] {
+    set n [string tolower [ase::meas_name [lindex $rows $j]]]
+    if {$n in $seen || [ase::meas_row_reads_v $sim $row $n $how] eq {}} { continue }
+    lappend seen $n
+    if {$shadow eq {-}} {
+      set shadow {}
+      catch {set shadow [string tolower [ase::meas_name_shadowed $sim $state $i]]}
+    }
+    if {$n eq $shadow} { continue }
+    ## the row of that name that REACHES THE DECK, today and in the run
+    set q [ase::meas_named_on [lrange $rows 0 [expr {$i - 1}]] $n]
+    set qr [expr {$rr ne {} ? [ase::meas_named_on $rfront $n] : {}}]
+    set now [expr {$q ne {} && [ase::meas_shadow_pair $sim $state $q $row * $how]}]
+    set then [expr {$qr ne {} && [ase::meas_shadow_pair $sim $runstate $qr $rr * $how]}]
+    if {$now && !$then} { return [list -] }
+    if {$then} { lappend out [expr {$q ne {} ? $q : [lindex $rows $j]}] }
+  }
+  return $out
+}
+# The first switched-ON row called `n` among `rows`, or {} (an off row of the name is stepped over).
+proc ase::meas_named_on {rows n} {
+  foreach r $rows { if {[ase::meas_enabled $r] && [string tolower [ase::meas_name $r]] eq $n} { return $r } }
+  return {}
 }
 
 # Points 1 to 3 of ase::meas_standing: the row itself, without what it reads.
