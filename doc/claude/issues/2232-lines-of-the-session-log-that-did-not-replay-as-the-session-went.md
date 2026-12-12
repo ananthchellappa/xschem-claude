@@ -373,11 +373,13 @@ that uses it does not replay.
    save`, `xschem exit closewindow force`.
 7. Put the three sheets back as they were; start again by the line of step 1; Tools >
    `Replay action log...`, the log of step 6. One box, `tb_b2.sch: UNSAVED data: want to
-   exit?` (the close of the edited tab, Open 3): `OK`. xschem ends; the three files are
-   as the session left them.
+   exit?` (the close of the edited tab, Open 3): `OK`. xschem ends; the three files hold
+   the same wires at the same places as the session left them. (A wire's saved name can
+   differ: a wire drawn by hand is saved with its net's name, `{lab=#net1}`, a replayed one
+   with `{}`; the same before this issue.)
 
-To see: every button of every box in view; the three files after step 7 the same as after
-step 6.
+To see: every button of every box in view; the three files after step 7 hold the same
+wires at the same places as after step 6.
 
 ## Tests
 

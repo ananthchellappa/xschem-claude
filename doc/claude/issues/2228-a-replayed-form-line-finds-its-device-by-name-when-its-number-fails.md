@@ -1,6 +1,6 @@
 # 2228 — A replayed form line finds its device by name when its number fails
 
-**STAMP:** `v1 claim=fixed tree=da2c31c76 stamped=2026-12-11 fix=taken open=5`
+**STAMP:** `v1 claim=fixed tree=da2c31c76 stamped=2026-12-12 fix=taken open=4`
 
 Item RC of the second batch of the twelfth round of `doc/claude/left_1915_batch/`: the card
 `older-a-replayed-form-line-names-its-device-by-a-number-of-one-session`, option `build`
@@ -205,7 +205,9 @@ line from the log's file, so they run with the session log on). Rows F1b and F3b
 4. OPEN, older. An earlier line of a device met again after its later rename stops the
    replay. Options: `follow` (the replay follows a device through the renames of the file
    it runs), `leave` (today: it stops and says so).
-5. OPEN, older, found beside this issue (not built). With two devices selected by a script
-   after `xschem clear force` and `xschem load`, `xschem apply_properties selected ...`
-   answers 0 and writes nothing, where the same call after the first load writes both
-   (`/home/analog/gbs15/R13/RC/p3.tcl`). Options: `look` (find why), `leave`.
+5. **Built** beside issue 2226 (it was: with two devices selected by a script after
+   `xschem clear force` and `xschem load`, `xschem apply_properties selected ...` answered 0
+   and wrote nothing, where the same call after the first load wrote both). The command
+   reads the selection as it stands at the write since issue 2226 (`scope_targets()` in
+   `src/editprop.c`), and the case was measured again on 12 December 2026 on the landed
+   batch: all six of its roads write both devices.

@@ -34,6 +34,13 @@
 #   A19       a sheet never saved: asked, and named
 #   C1        with the keyboard in the Command window's line the box leaves it there: it is
 #             answered by a click (the rule of every box of ask_save)
+#   W1 W2     ONE LINE AT A TIME (found at the rehearsal of the look cards): while a typed
+#             line is under way, a second Return in the Command window's line carries out
+#             nothing, leaves its text in the line and says one sentence; the same when the
+#             first line ends in an error; the next Return is carried out as ever
+#   W3 W4     the road itself: the box up with the keyboard in the line, `y` and Return typed
+#             there, then No: no background error (Tk makes its `Application Error` box of
+#             one), the door's one sentence and no other; W4: the session's log too
 #   E1        the Edit Properties form up: the question cannot be asked, the replay is not
 #             started and the sentence names the form
 #   E2        a second press of the menu's entry while the first one's question stands: not
@@ -179,7 +186,8 @@ if {$GUI} {
 # it gets the next answer of ::ANS: key:<keysym> (a generated key), click:<Yes|No>, corner
 # (closed as the window manager's corner closes it), again (the menu's entry picked a second
 # time while the box stands, then a click on No), real:<keysym> (a key made by the X
-# server). A box still up 4 s later is answered by a click on No and noted. A form that a
+# server), line:<letters> (the letters and Return as generated keys while the keyboard is in
+# the Command window's line; the box then gets the next answer too). A box still up 4 s later is answered by a click on No and noted. A form that a
 # row itself put up (::T_FORM, its title) is not a box.
 set ::BOXES {} ; set ::ANS {} ; set ::T_FORM {} ; set ::t_polling 0
 proc t_poll {t0} {
@@ -205,6 +213,7 @@ proc t_poll {t0} {
         corner { set c [wm protocol .dialog WM_DELETE_WINDOW] ; if {$c ne {}} { uplevel #0 $c } else { destroy .dialog } }
         again  { set ::T_AGAIN [list [catch {menu_pick Tools {Replay action log...}} rr] $rr] ; .dialog.f1.b3 invoke }
         real   { catch {bindtags .dialog [linsert [bindtags .dialog] 0 T_Land]} ; exec python3 $::RK $::env(DISPLAY) run k:$what & }
+        line   { foreach k [split $what {}] { t_key $k } ; t_key Return ; set ::T_LINE_THEN [.ciw.c.e get 1.0 end-1c] ; set ::t_keyed 0 }
       }
     } elseif {[clock milliseconds] - $::t_sight > 4000} {
       lset ::BOXES end [concat [lindex $::BOXES end] clicked]
@@ -322,6 +331,68 @@ set MACRO [file join $scratch macro_calls_door.tcl]
 wfile $MACRO "replay_action_log_run {$LOGW}"
 proc ::t_my_replay {f} { return [replay_action_log $f] }
 proc ::t_my_door {f} { return [replay_action_log_run $f] }
+# ---- one line at a time (rows W) ----------------------------------------------------------
+set UNDERWAY "A command is still under way (a box may be waiting for its answer): answer it first. This line was not carried out."
+# every line the Command window gained since said_mark; how often it says the sentence of a
+# second Return, and the tags (the colour) of that sentence
+proc pane {} {
+  if {!($::GUI && [winfo exists .ciw.l.t])} { return {} }
+  set out {}
+  foreach l [split [.ciw.l.t get $::T_CIW0 end-1c] \n] { if {$l ne {}} { lappend out $l } }
+  return $out
+}
+proc w_count {} { set n 0 ; foreach l [pane] { if {$l eq $::UNDERWAY} { incr n } } ; return $n }
+proc w_colour {} {
+  set i [.ciw.l.t search -exact -- $::UNDERWAY $::T_CIW0 end]
+  if {$i eq {}} { return {not said} }
+  return [.ciw.l.t tag names $i]
+}
+# `puts` as it stands: {the command kept aside while a line is under way, 1 when `puts` is the
+# Command window's stand-in for it}
+proc w_puts {} { return [list [info commands ::ciw_saved_puts] [expr {[llength [info procs ::puts]] && [string match *ciw_capture_puts* [info body ::puts]]}]] }
+# A LINE OF THE TEST'S THAT IS UNDER WAY puts a second text into the Command window's line and
+# calls its Return's command, as a second Return does while the first line waits. Written
+# down: {the catch code and the answer of that Return, the text in the line after it, the
+# second text was evaluated, the history's last line}. Then the first line comes back, or
+# ends in an error.
+proc ::t_w_second {text err} {
+  .ciw.c.e delete 1.0 end ; .ciw.c.e insert end $text
+  set rc [catch {uplevel #0 ciw_exec} r]
+  set ::T_W2ND [list $rc $r [.ciw.c.e get 1.0 end-1c] [info exists ::T_W_RAN] [lindex $::ciw_history end]]
+  if {$err} { error {the first line's own error} }
+  return first-came-back
+}
+# an error raised inside a binding is a background error, and Tk's box for it (`Application
+# Error`) holds the grab and blocks the suite: it is written down instead, for the road's time
+proc ::t_bgerr {msg opts} { lappend ::T_BGERR $msg }
+# THE ROAD OF THE REHEARSAL: unsaved work, the keyboard in the Command window's line, the
+# door's command typed there; while the box stands `y` and Return are typed (they land in the
+# line), then a click on No. {the widget with the keyboard before; the boxes: the one box,
+# written down at each of its two answers; the text in the line right after the second
+# Return; the background errors; the sheet ...; the door's sentences; how often the sentence
+# of a second Return is said; its colour; the text in the line afterwards; the history's last
+# line; `puts`}
+proc w_road {} {
+  fresh ; del R2
+  catch {wm deiconify .ciw} ; catch {raise .ciw} ; update
+  set was [kbd_at .ciw.c.e]
+  set ::T_BGERR {} ; unset -nocomplain ::T_LINE_THEN
+  set old [interp bgerror {}] ; interp bgerror {} ::t_bgerr
+  set ::T_W_L0 -1
+  if {[info exists ::LOGFN] && $::LOGFN ne {} && [file exists $::LOGFN]} { set ::T_W_L0 [string length [rbin $::LOGFN]] }
+  set r [typed {line:y click:No} "replay_action_log_run $::LOGW"]
+  catch {update}   ;# a background error is handed over when the event loop is idle
+  interp bgerror {} $old
+  set got [list $was [lindex $r 1] [expr {[info exists ::T_LINE_THEN] ? $::T_LINE_THEN : {-}}] $::T_BGERR [st] [said] [w_count] [w_colour] \
+                [.ciw.c.e get 1.0 end-1c] [lindex $::ciw_history end] [w_puts]]
+  .ciw.c.e delete 1.0 end
+  return $got
+}
+proc w_road_exp {} {
+  set b [list {Replay action log} [words tb.sch] {Yes No} No .ciw.c.e]
+  return [list .ciw.c.e [list [concat $b line:y] [concat $b click:No]] y {} {tb.sch 1 0 0 0 0} [list [format $::NOT $::LOGW]] 1 error \
+               y "replay_action_log_run $::LOGW" {{} 0}]
+}
 
 if {[catch {
 
@@ -345,7 +416,7 @@ if {!$GUI} {
   set r [replay_action_log_run $LOGW]
   check "N1 WITHOUT A DISPLAY the door is not asked and replays as before (the door's answer; calls of ask_save; the sheet, modified, wires, R2, the last line ran, -)" \
     [list $r $::ASKS [st]] [list 1 0 {tb.sch 1 1 0 1 0}]
-  puts "skip: S7 S8 S9 S10 S11 A1 A2 A3 A4 A5 A6 T1 T2 A7 A8 P1 P2 X1 A9 A10 A11 A12 A13 A14 A17 A18 A19 C1 E1 E2 A15 A16 K1 L1 L2 L3 H1 H2 H3 H4 H5 P3 the door given by the menu's entry or by a typed line (no display: no menu, no Command window, no box; the door replays as before, row N1)"
+  puts "skip: S7 S8 S9 S10 S11 A1 A2 A3 A4 A5 A6 T1 T2 A7 A8 P1 P2 X1 A9 A10 A11 A12 A13 A14 A17 A18 A19 C1 W1 W2 W3 E1 E2 A15 A16 K1 L1 L2 L3 W4 H1 H2 H3 H4 H5 P3 the door given by the menu's entry or by a typed line (no display: no menu, no Command window, no box; the door replays as before, row N1)"
 } else {
 
 # ---- never asked, TYPED: a file given to `source`, a designer's proc ----------------------
@@ -522,6 +593,29 @@ check "C1 WITH THE KEYBOARD IN THE COMMAND WINDOW'S LINE (where a typed line lea
   [list $was [lindex $r 1] [kbd_now] [st] [said]] \
   [list .ciw.c.e [list [list {Replay action log} [words tb.sch] {Yes No} No .ciw.c.e click:No]] .ciw.c.e {tb.sch 1 0 0 0 0} [list [format $NOT $LOGW]]]
 
+# ---- one line at a time: a second Return while a typed line is under way ------------------
+foreach {row err what first_says} {
+  W1 0 {COMES BACK}        first-came-back
+  W2 1 {ENDS IN AN ERROR}  {the first line's own error}
+} {
+  fresh ; kbd_at .drw
+  unset -nocomplain ::T_W_RAN ::T_W2ND
+  set line1 "t_w_second {set ::T_W_RAN 1} $err"
+  set r [typed {} $line1]
+  set got [list [lindex $r 1] [expr {[info exists ::T_W2ND] ? $::T_W2ND : {-}}] [pane] [w_colour] [w_puts] [lindex $::ciw_history end] [.ciw.c.e get 1.0 end-1c]]
+  ## the next Return, on the text that was left in the line
+  said_mark
+  set rc [catch {uplevel #0 ciw_exec} e] ; catch {update}
+  lappend got $rc [pane] [expr {[info exists ::T_W_RAN] ? $::T_W_RAN : {-}}] [.ciw.c.e get 1.0 end-1c] [lindex $::ciw_history end] [w_puts]
+  .ciw.c.e delete 1.0 end
+  check "$row ONE LINE AT A TIME: a typed line that is under way and $what, and A SECOND RETURN in the Command window's line meanwhile: the second Return raises no error, carries out NOTHING, its text STAYS IN THE LINE and is not in the history, and the Command window says the one sentence once, in the colour of an error, between the first line and what it answered; afterwards `puts` is the real command; THE NEXT RETURN on the text left in the line is carried out as ever (the boxes: none; the second Return: catch code, answer, the text in the line, evaluated, the history's last line; the Command window's lines; the sentence's colour; `puts`: the command kept aside, 1 when it is the Command window's stand-in; the history's last line; the text in the line; the next Return: catch code, the Command window's lines, the value it set, the text in the line, the history's last line, `puts`)" \
+    $got \
+    [list {} [list 0 {} {set ::T_W_RAN 1} 0 $line1] [list "> $line1" $UNDERWAY $first_says] error {{} 0} $line1 {set ::T_W_RAN 1} \
+          0 [list {> set ::T_W_RAN 1} 1] 1 {} {set ::T_W_RAN 1} {{} 0}]
+}
+check "W3 THE ROAD OF THE REHEARSAL: unsaved work, the keyboard in the Command window's line, the door's command typed there; WHILE THE BOX STANDS `y` AND RETURN ARE TYPED (they land in the line), then a click on No: NO BACKGROUND ERROR (Tk makes its `Application Error` box of one), the `y` is still in the line and not in the history, the sentence of a second Return is said once, the door says its one sentence and NOT that the typed line held more than the replay, nothing is carried out (the widget with the keyboard before; the one box at each of its two answers; the text in the line right after the second Return; the background errors; the sheet ...; the door's sentences; the sentence of a second Return: how often, its colour; the text in the line; the history's last line; `puts`)" \
+  [w_road] [w_road_exp]
+
 # ---- a form up: the question cannot be asked ----------------------------------------------
 fresh ; del R2 ; kbd_at .drw
 xschem select instance [idx R1] ; update
@@ -587,7 +681,7 @@ catch {destroy .libmgr}
 # ---- the session's log after No -----------------------------------------------------------
 set LOGFN {} ; catch {set LOGFN [xschem get actionlog_filename]}
 if {$LOGFN eq {} || ![file exists $LOGFN]} {
-  puts "skip: L1 L2 L3 H1 H2 H3 H4 H5 P3 what the session's log holds after No needs the session log (run with --logdir)"
+  puts "skip: L1 L2 L3 W4 H1 H2 H3 H4 H5 P3 what the session's log holds after No needs the session log (run with --logdir)"
 } else {
   # the lines the log gained: live lines, and the comments of a line that did not run
   proc gained {l0} {
@@ -611,6 +705,11 @@ if {$LOGFN eq {} || ![file exists $LOGFN]} {
   check "L3 Tools > `Replay action log...`, the chooser answered with the file, No: the log holds the comment of the menu's entry, never its live line (the door's answer; the boxes; the sheet ...; the sentences; the lines the log gained)" \
     [list [lindex $r 0] [lindex $r 1] [st] [said] [gained $l0]] \
     [list 0 [box1 tb.sch click:No] {tb.sch 1 0 0 0 0} [list [format $NOT $LOGW]] [list "# declined: replay_action_log_dialog"]]
+
+  # ---- the road of the rehearsal, the session's log ---------------------------------------
+  set r [w_road]
+  check "W4 THE ROAD OF THE REHEARSAL (row W3: `y` and Return typed in the Command window's line while the box stands, then No), THE SESSION'S LOG: the typed door is the comment of a door given up ONCE, with its answer 0; the `y` is no line of the log (all of row W3; the lines the log gained)" \
+    [list $r [gained $::T_W_L0]] [list [w_road_exp] [list "# declined: replay_action_log_run $LOGW" "#= 0"]]
 
   # ---- a typed line that holds more than the door ----------------------------------------
   # The part of the log a line gained, given to the door in a FRESH xschem: a second process

@@ -686,6 +686,18 @@ proc ciw_interactive_load {cmd} {
 proc ciw_exec {} {
   set cmd [string trim [.ciw.c.e get 1.0 end-1c]]
   if {$cmd eq {}} return
+  ## Issue 2240 (found at its rehearsal): ONE LINE AT A TIME. While a line is under way (its
+  ## evaluation below has not come back, for instance because a box it raised waits for an
+  ## answer and, by issue 2227's rule, left the keyboard in this line), a second Return here
+  ## entered this proc again: the second text was taken out of the line and put into the
+  ## history (where door_press_wrapper reads "the typed line" of the first), and the
+  ## `rename ::puts` below then failed with Tk's `Application Error` box. Now a second Return
+  ## carries out nothing and changes nothing (not `puts`, the history, the session log or the
+  ## flags of the first call), the text stays in the line, and one sentence says so.
+  if {[info exists ::ciw_exec_under_way] && $::ciw_exec_under_way} {
+    ciw_echo "A command is still under way (a box may be waiting for its answer): answer it first. This line was not carried out." error
+    return
+  }
   set cmd [ciw_interactive_load $cmd]
   ## record into history (failed commands too, bash-style; consecutive
   ## duplicates collapse) and reset the cursor to the live line
@@ -716,7 +728,9 @@ proc ciw_exec {} {
   set typed_ [typed_mark_on]
   unset -nocomplain ::typed_line_declined   ;# issue 2029: set while this line is evaluated, read in ciw_log_outcome
   unset -nocomplain ::door_typed_rest       ;# issue 2232: the same, the commands typed after a door (door_typed_first)
+  set ::ciw_exec_under_way 1   ;# issue 2240: down again on every way out of the evaluation, an error included
   set code [catch {uplevel #0 $cmd} res]
+  set ::ciw_exec_under_way 0
   typed_mark_off $typed_
   rename ::puts {}
   rename ::ciw_saved_puts ::puts

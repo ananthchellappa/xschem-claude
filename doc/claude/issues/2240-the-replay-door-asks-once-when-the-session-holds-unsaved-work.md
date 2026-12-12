@@ -84,6 +84,40 @@ before this issue.
 (`replay_unsaved_ask`, `replay_unsaved_due`, `replay_unsaved_names`, `replay_unsaved_words`
 in `src/xschem.tcl`; called by `replay_action_log_run` and `replay_action_log`.)
 
+## Found at the rehearsal (12 December): a second Return while the box waits
+
+**What a designer did and saw.** With unsaved work, `replay_action_log_run <file>` typed in
+the Command window brings the box, and the cursor stays in the Command window's line (Limits:
+the box answers to clicks only). `y` typed there and Return: a second box came, Tk's
+`Application Error` (`can't rename to "::ciw_saved_puts": command already exists`), and it
+held every click until its `OK`. After `OK` and `No` the Command window also said that the
+typed line held more than the replay, which was not true. Nothing was lost.
+
+**Why.** `ciw_exec` (`src/ciw.tcl`) was entered a second time while its first call waited in
+the box. It took the `y` out of the line and put it into the history, where
+`door_press_wrapper` reads the typed line of the first call (hence the untrue sentence), and
+its `rename ::puts` then failed. That weakness is older than this issue; this issue's typed
+door, with the rule that a box does not take the keyboard out of a line of text (issue 2227),
+made the first road to it.
+
+**What it does now.** The Command window carries out one line at a time. While a line is
+under way (for instance a box it raised waits for its answer), a second Return in the Command
+window's line carries out nothing and leaves the typed text in the line, and the Command
+window says, in the colour of an error: `A command is still under way (a box may be waiting
+for its answer): answer it first. This line was not carried out.` The history, `puts`, the
+session's log and the first line are untouched. After the box is answered the door says its
+one sentence and no other, the session's log holds `# declined: replay_action_log_run <file>`
+once, and the text left in the line is carried out by the next Return. A Return on an empty
+line says nothing, as before.
+
+**Rows** of `test_replay_door_asks_once_over_unsaved_work_2240` (they need a display): `W1` a
+typed line under way and a second Return meanwhile; `W2` the same where the first line ends
+in an error; `W3` the road itself (`y` and Return typed while the box stands, then `No`);
+`W4` the road with the session's log on.
+
+**Not built here.** The box still does not take the keyboard from the line (Limits), and the
+Execute TCL dialog keeps its own older fault with a box (Limits, Open 4).
+
 ## Limits
 
 - **Issue 1619's question is not answered by this**: whether a replay belongs in the
