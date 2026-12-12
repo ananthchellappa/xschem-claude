@@ -8150,6 +8150,51 @@ startup_quiz::add typed-load-new-window-of-an-unreadable-file {
          && [P_proc load_refused_say]}
 }
 
+# Issues 2192 and 2231, under a topic of their own ({Replaying the session log} and {CIW and
+# action log} are full).
+startup_quiz::add door-given-up-leaves-a-comment-in-the-log {
+  type tf  kind myth  topic {Session log: doors given up}
+  q   {You press File > Open, look at the Load form and leave it with Cancel. The session
+       log then holds the line xschem load, and a replay of that log brings the Load form up
+       and waits there.}
+  ok  false
+  why {The log holds the comment '# declined: xschem load': a door that did nothing leaves
+       no live line, so a replay does not wait at a form the session gave up (issue 2192).
+       The same for File > Save as given up, for File > Open selected schematic in new
+       window when it is refused, and for Properties > Edit, View and Edit with editor
+       refused while the form of a text is up.}
+  proof {[P_proc door_line_is] && [P_proc newwin_door_refused]
+         && [P_has src/actions.c {door_press_declined {xschem load}}]
+         && [P_has src/actions.c {door_press_declined {xschem saveas}}]
+         && [P_body form_up_say {door_press_declined [list xschem}]}
+}
+startup_quiz::add close-schematic-ok-writes-the-answered-discard {
+  type tf  kind shipped  topic {Session log: doors given up}
+  q   {File > Close schematic on the only tab, with unsaved changes on the sheet, asks
+       whether to drop them. After OK the session log holds xschem exit force, so a replay
+       of that log clears the sheet without asking the question again.}
+  ok  true
+  why {The line says the discard was answered (issue 2231). Before, the log held the bare
+       xschem exit: replayed on a display it asked the box again, and without a display it
+       kept the autosave file of the edits the session had dropped. Cancel writes the
+       comment '# declined: xschem exit', and a sheet with nothing unsaved writes xschem
+       exit, both as before. One level down in a block the line is still the bare one.}
+  proof {[P_body close_schematic_entry {set line {xschem exit force}}]
+         && [P_body close_schematic_entry {set line {# declined: xschem exit}}]}
+}
+startup_quiz::add open-yes-then-form-left-logs-the-save {
+  type tf  kind shipped  topic {Session log: doors given up}
+  q   {The sheet has unsaved edits. You press File > Open, answer Yes at 'save file?' and
+       then leave the Load form with Cancel. The session log holds a line for that save.}
+  ok  true
+  why {The Yes wrote the file, so the log holds xschem save and then the comment
+       '# declined: xschem load' (issue 2192): given again, the log saves the sheet and
+       opens no form. Where a file is chosen at the form, the log holds xschem save and
+       then the load with the file's name.}
+  proof {[P_proc door_press_is_own]
+         && [P_has src/actions.c {door_press_is_own {xschem load}}]}
+}
+
 # ---------------------------------------------------------------------- This quiz
 startup_quiz::add quiz-switch {
   type mc  kind howto  topic {This quiz}

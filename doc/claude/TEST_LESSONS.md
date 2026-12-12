@@ -2377,6 +2377,32 @@ the full regression. When a row is added that calls `ase::sim_register`, put
   a hand-back, `/usr/bin/grep -l` the registered suites for the literal a changed line
   held, and before a gate run every registered suite that reads a source file as text in
   the merged copy.
+- **A new suite is seen red against the BINARY of the code before, with nothing put aside**
+  (issues 2192 and 2231). The launchers take the binary from `XSCHEM`, and the binary of a
+  built tree reads that tree's own Tcl: `XSCHEM=<the tree before>/src/xschem
+  tests/headless/run_suites.sh --logdir <suite>`, started in the tree that holds the suite,
+  runs the new rows on the old code. Run it again after every row you add: a guard that is
+  green on both builds and a row that is red on the old one are told apart only so. The
+  launcher prints the `FAIL:` and `skip:` lines and no `note:` line: a value you want to
+  read goes into a row.
+- **`xschem get ntabs` counts the tabs BESIDE the first** (0 with one tab): a row that
+  expects "one tab" from it is red for its own reason (row `R2231-S3`, its first cut).
+- **A wrapped menu entry and a bare one are two roads to the session log** (issue 2192).
+  A row of `src/actions.csv` whose `nolog` field is 1 is entered bare (File > `Open`, `Save
+  as`, `Close schematic`), and the wrapper of every menu's `invoke` writes its line; the
+  others go through `menu_action_logged` (File > `Open selected schematic in new window`).
+  A rule about "the line the press's wrapper writes" has a row on each road.
+- **A row that reads the session's log line alone can pin a fault as the wanted end** (issue
+  2192, row `R2192-L2b`, its first cut: "the bench is saved, the log holds the comment and no
+  live line" asserted a save that was in no line of the log). A row about what a door writes
+  into the log is read at the END of that log given again in a fresh xschem on a FRESH COPY
+  of the files the session wrote (the file's bytes, the `*`, the forms and boxes that came),
+  and compared with the session's end. Put the files back before the next row.
+- **A line the engine writes takes the wrapper's own line out of the log** (issue 2192):
+  `menu_invoke_logged` and `ciw_log_outcome` write only where nothing was written. Before a
+  door logs a line for work it did on the way (a save before its form), ask whether the
+  wrapper's command is that door alone (`door_press_is_own`), and give the row of a typed
+  line of two commands (`xschem wire ... ; <the door>`): its first command must stay in the log.
 
 ## 6. Measuring
 

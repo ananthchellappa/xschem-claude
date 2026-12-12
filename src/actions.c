@@ -1145,6 +1145,15 @@ int saveas(const char *f, int type) /*  changed name from ask_save_file to savea
         }
         return 0;
       }
+      /* ISSUE 2192 -- THE SAVE AS FORM GIVEN UP IS A DOOR THAT DID NOTHING. File > Save as and
+       * Save as symbol wrote nothing and logged nothing, so the wrapper of the menu's pick
+       * wrote the live line `xschem saveas`: a replay of the log waited at the form. The
+       * wrapper is told (door_press_declined, xschem.tcl) and leaves `# declined: xschem
+       * saveas` (with the entry's own words behind it); a typed `xschem saveas` becomes its
+       * comment. Only where the wrapper's own command IS `xschem saveas`: every other door
+       * that comes to this form (File > Save on a sheet never saved, the `Yes` of a
+       * question) writes what it wrote. */
+      if(!res[0]) tcleval("catch {door_press_declined {xschem saveas}}");
     }
     else if(f) {
       my_strncpy(res, f, S(res));
@@ -1423,13 +1432,41 @@ void ask_new_file(int in_new_window, char *filename)
       if(above == -1) return;
     }
     if(!(in_new_window || tclgetboolvar("open_in_new_window")) && xctx->modified) {
+      int never = sheet_never_saved(); /* its `Yes` saves through the Save as form, which logs itself */
+      int wrote;
       door_stop_begin(); /* issue 2096 */
-      if(save(1, 0) == -1 ) { door_stop_log("xschem load"); return; } /*  user cancels save, so do nothing. */
+      wrote = save(1, 0);
+      if(wrote == -1 ) { door_stop_log("xschem load"); return; } /*  user cancels save, so do nothing. */
       said_no = save_answered_no(); /* issue 1980 */
+      /* ISSUE 2192 -- THE SAVE OF THIS DOOR'S `Yes` HAS ITS OWN LINE IN THE SESSION LOG. The
+       * `Yes` wrote the sheet's file and logged nothing: the save rode on the door's line. Where
+       * the Load form was then left that line is a comment (below), and where a file was chosen
+       * it is `xschem load {<file>}`, which asks nothing when the log is given again: either
+       * way the log given again ended with the bench's edits unsaved, or gone. So the save is
+       * written here, before the form, in the words File > Save and Ctrl-s write (`xschem
+       * save`); the comment below is then true (the open did nothing, the save is a line of
+       * its own), and a file chosen is saved to first. Only where save() answered that the
+       * file was written under the sheet's own name: not after `No`, not for a read-only
+       * sheet (neither wrote), and not for a sheet that was never saved (its Save as form
+       * wrote `xschem saveas {<name>} ...` itself; a bare `xschem save` there would bring the
+       * form up when the log is given again). The test of `filename` is true at every call
+       * today (each caller passes NULL: the road of the form, where the open logs itself); it
+       * stays for a caller that names the file. And only where the line takes no other line
+       * out (door_press_is_own, xschem.tcl): a typed line that did work first stays live. */
+      if(wrote == 1 && !never && (!filename || !filename[0]) &&
+         !strcmp(tcleval("door_press_is_own {xschem load}"), "1")) log_action("xschem save");
     }
     if(!filename || !filename[0]) {
       tcleval("load_file_dialog {Load file} *.\\{sch,sym,tcl\\} INITIALLOADDIR");
       my_snprintf(f, S(f),"%s", tclresult());
+      /* ISSUE 2192 -- THE LOAD FORM GIVEN UP IS A DOOR THAT DID NOTHING. The form answered no
+       * name, nothing was loaded and nothing was logged here, so the wrapper of the menu's
+       * pick wrote the door's own live line, `xschem load`: a replay of the log waited at
+       * the Load form. The wrapper is told (door_press_declined, xschem.tcl): File > Open
+       * leaves `# declined: xschem load`, a typed `xschem load` becomes its comment, and
+       * only where the wrapper's own command IS this door (a typed line that did work
+       * first stays live); the key and the toolbar's button write nothing, as before. */
+      if(!f[0]) tcleval("catch {door_press_declined {xschem load}}");
     } else {
       my_strncpy(f, filename, S(f));
     }

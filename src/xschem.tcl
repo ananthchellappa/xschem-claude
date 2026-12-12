@@ -8550,10 +8550,31 @@ proc newwin_press_declined {} {
 ## that ends in the Quit, a replay that item C's rule sends through the Quit).
 ## `how` is `declined` (the comment) or `nothing` (a menu's entry writes no line at all: the
 ## second press of a door whose question is up).
+## Issue 2192: THE SAME RULE AT THE DOORS WHOSE LINE IS MORE THAN ONE WORD. File > `Open`
+## given up at the Load form (`xschem load`: ask_new_file(), src/actions.c), File > `Save as`
+## and `Save as symbol` given up at their form (`xschem saveas`: saveas(), src/actions.c), a
+## second door into the properties refused while a form is up (`xschem edit_prop`, `xschem
+## view_prop`, `xschem edit_vi_prop`: form_up_say) and File > `Open selected schematic in new
+## window` refused at a full house or for a selection with no block (newwin_door_refused)
+## left the wrapper's live line, and a replay of the log waited at the form or made a tab the
+## session never had. They call this proc too. The first word of such a door is `xschem`,
+## the first word of every command of the editor, so the wrapper's own command is asked for
+## ALL the door's words (door_line_is): one command whose first words are the words of
+## `line`; what stands behind them are the door's own arguments (`xschem saveas {} symbol`).
+## A door of one word is told as before.
+proc door_line_is {text line} {
+  set cmds [door_line_commands $text]
+  if {[llength $cmds] != 1 || [llength $line] < 1} { return 0 }
+  if {[catch {lrange [lindex $cmds 0] 0 [expr {[llength $line] - 1}]} head]} { return 0 }
+  if {[llength $head] != [llength $line]} { return 0 }
+  set head [lreplace $head 0 0 [string trimleft [lindex $head 0] :]]
+  return [expr {$head eq [lrange $line 0 end]}]
+}
 proc door_press_declined {line {how declined}} {
   lassign [door_press_wrapper] w own
   set names [list [lindex $line 0]]
   if {$w eq {} || ![door_is_whole_line $own $names]} { return }
+  if {[llength $line] > 1 && ![door_line_is $own $line]} { return }   ;# issue 2192
   switch -- $w {
     ciw_exec           { catch {typed_line_declined} }
     menu_invoke_logged -
@@ -8561,6 +8582,20 @@ proc door_press_declined {line {how declined}} {
       if {$how eq {nothing}} { catch {xschem log_action -nothing} } else { catch {xschem log_action "# declined: [string trim $own]"} }
     }
   }
+}
+## Issue 2192: MAY A DOOR WRITE A LINE OF ITS OWN FOR WORK IT DID BEFORE ITS FORM (the save of
+## a `Yes` at `save file?` of File > Open: ask_new_file(), src/actions.c). A wrapper writes its
+## own command only where nothing else was written, so a line the engine writes takes the
+## wrapper's line away. That is right where the wrapper's command IS the door (the door then
+## writes its comment, or its own line with the file's name) and where no wrapper writes the
+## press (a key, the toolbar, a script). It is wrong for every other line: a typed line that
+## drew a wire first, a `source`, a replay started from the menu would be in the log no more.
+## 1 for the first two, 0 for the rest, which keep their live line as they had it.
+proc door_press_is_own {line} {
+  lassign [door_press_wrapper] w own
+  if {$w eq {}} { return 1 }
+  if {![door_is_whole_line $own [list [lindex $line 0]]]} { return 0 }
+  return [expr {[llength $line] < 2 || [door_line_is $own $line]}]
 }
 ## 1 when the door is refused because another command waits (newwin_other_command_waits): the
 ## sentence is said, the press is kept out of the session log (newwin_press_not_logged), and
@@ -8733,6 +8768,10 @@ proc form_up_say {{door edit}} {
   set line {Close the form that is open first}
   catch {::ciw_echo $line error}
   catch {xschem::field_say $line}
+  ## issue 2192: the door did nothing, and the wrapper of its press is told so: the menu's
+  ## entry leaves `# declined: xschem edit_prop` (`view_prop`, `edit_vi_prop`) in the session
+  ## log where it left the live line, which a replay ran as a form that waits
+  catch {door_press_declined [list xschem [dict get {edit edit_prop editor edit_vi_prop view view_prop} $door]]}
   return 1
 }
 
@@ -8861,6 +8900,17 @@ proc newwin_door_answers {inst} {
 ## which the session had kept. The teardown runs with its line kept out of the log, and the
 ## door that opened nothing is the comment of a door that was stopped (`# declined: <the
 ## door's line>`, door_stop_log()'s form). `line` is the door's own line.
+## Issue 2192: THE SAME DOOR REFUSED BEFORE ANYTHING WAS MADE: at a full house, or for a
+## selection that holds no block. It said its sentence and answered 0, and the wrapper of
+## the press wrote the door's live line: a replay of the log, where a place is free or
+## nothing is selected, made a tab the session never had. The sentence is said as before
+## (newwin_refuse) and the wrapper is told that the door did nothing (door_press_declined):
+## the File menu's entry leaves `# declined: open_sub_schematic`, a line typed in the
+## Command window becomes its comment; the key and a script write what they wrote.
+proc newwin_door_refused {msg} {
+  catch {door_press_declined open_sub_schematic}
+  return [newwin_refuse $msg]
+}
 proc newwin_door_taken_down {line src_win new_win} {
   catch {xschem log_action -suppress push}
   set rc [catch {newwin_descend_failed $src_win $new_win} r o]
@@ -8904,7 +8954,7 @@ proc open_sub_schematic {{inst {}} {inst_number 0} {own {}}} {
       set f [file rootname [xschem get schname]].sch
     }
     if {[hi_descend_house_full] && [newwin_shown_elsewhere $f] eq {}} {
-      return [newwin_refuse "Open in new window: could not open a new window or tab"]
+      return [newwin_door_refused "Open in new window: could not open a new window or tab"]
     }
     ## issue 2110: with nothing selected too the door refuses while another command waits
     ## (it asked `Already open` and made a tab on the sheet under that command's form)
@@ -8920,10 +8970,10 @@ proc open_sub_schematic {{inst {}} {inst_number 0} {own {}}} {
     set inst [lindex [xschem selected_set] 0]
     if {$inst eq {}} {
       # 0256(b): this used to fall through the whole window-creating body and return 1
-      return [newwin_refuse "Open in new window: select an instance to descend into"]
+      return [newwin_door_refused "Open in new window: select an instance to descend into"]
     }
     if {[hi_descend_house_full]} {   ;# issue 2000
-      return [newwin_refuse "Open in new window: could not open a new window or tab"]
+      return [newwin_door_refused "Open in new window: could not open a new window or tab"]
     }
     ## (issue 1982, pass 2: not asked for a tab that is sure not to be made: descend_sure_refusal)
     ## issue 2075: nor where the tab would be refused for the bench's autosave file: that
@@ -8939,7 +8989,7 @@ proc open_sub_schematic {{inst {}} {inst_number 0} {own {}}} {
       return [newwin_refuse "Open in new window: no such instance: $inst"]
     }
     if {[hi_descend_house_full]} {   ;# issue 2000
-      return [newwin_refuse "Open in new window: could not open a new window or tab"]
+      return [newwin_door_refused "Open in new window: could not open a new window or tab"]
     }
     if {![descend_sure_refusal $inst] && ([newwin_refused_first {} {Open in new window}] || ![already_open_beside_ask])} { return 0 }   ;# issue 1961: Cancel opens nothing; issue 2075
   }
@@ -21623,13 +21673,28 @@ proc close_schematic_entry {} {
   # dropped edits the session kept. Told by what is there: a sheet with unsaved changes, and
   # after the command the same tabs, the same tab in front, the same sheet, still unsaved.
   # Rows D2171-Q of tests/headless/test_new_tab_door_writes_its_line_2171.tcl.
+  # issue 2231: THE BOX ANSWERED OK ON THE ONE TAB writes a line of its own, `xschem exit
+  # force`: the discard was answered. The live `xschem exit` that stood there asked the box
+  # again at a replay of the log on a display (answered Cancel there, the replay kept edits
+  # the session had dropped) and, replayed without a display, kept the autosave file of
+  # those edits (issue 2173: an `xschem exit` that asked nothing keeps it). `force` is the
+  # word a door that has asked hands its answer on with: nothing is asked, the sheet is
+  # cleared and its autosave file removed, as the session's OK did. Told by what is there:
+  # a display (the box is asked only there), unsaved changes before the command, the sheet
+  # at the top level (the box named this sheet alone), and another state after it. One
+  # level down, where the box names the sheets above too, the line is as it was (the
+  # issue's Limits). The bare `xschem exit` is not changed by this.
+  # Suite tests/headless/test_close_schematic_ok_writes_discard_line_2231.tcl.
   catch {
+    set unsaved [expr {[lindex $was 3] ne {0} || [lindex $was 4] ni {0 ?}}]
+    set line {xschem exit}
+    if {$unsaved && $was eq [close_schematic_entry_state]} {
+      set line {# declined: xschem exit}
+    } elseif {$unsaved && [lindex $was 5] eq {0} && [info exists ::has_x] && $::has_x} {
+      set line {xschem exit force}
+    }
     if {[info exists ::menu_action_log] && $::menu_action_log && ![xschem log_action -emitted]} {
-      if {!(([lindex $was 3] ne {0} || [lindex $was 4] ni {0 ?}) && $was eq [close_schematic_entry_state])} {
-        xschem log_action {xschem exit}
-      } else {
-        xschem log_action {# declined: xschem exit}
-      }
+      xschem log_action $line
     }
   }
   return $r
