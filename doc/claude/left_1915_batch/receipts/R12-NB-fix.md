@@ -1111,3 +1111,11 @@ Not in the tree: `/home/analog/gbs15/R13/NB/` (the probes `n7scan.tcl`, `n8f5.tc
 repair pass `looktype.tcl`, `step5.tcl`, `chainA.sh`, `chainB.sh`, `chainC.sh`, `mutate2.sh`,
 `sumtab.py`, `rowsum.py`, `repair_section.md` (the draft of the section above); `logs/`,
 `pics/`, `keep/`).
+
+## The join with item RB (JC), by the driver, 12 December
+
+Card O4 above is CLOSED. Item RB of the same batch built the cure (issue 2225: a click's line names the
+place the click read), row `NB2224-L2` of `tests/headless/test_hover_pin_release_2223.tcl` turned at the
+join, and issue 2224's file says so (its Open 1 reads `Built`; its stamp counts one open point). The
+suite passed in the merge copy at the batch's head on the `--nogui` arm, a private display and `--logdir`
+(the last fence before the whole regression).

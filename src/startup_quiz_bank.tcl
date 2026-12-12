@@ -3133,7 +3133,7 @@ startup_quiz::add wv-drag-under-log-x-axis-stays-on-the-run {
          && [P_has src/callback.c {issue 2207: a sweep that starts at zero or below}]}
 }
 startup_quiz::add wv-pan-is-a-log-line-and-no-undo-step {
-  type tf  kind shipped  topic {Waveform viewer undo}
+  type tf  kind shipped  topic {What the session log holds}
   q   {A pan in the Waveform Viewer (Shift+wheel, the arrow keys, the plain wheel, a
        middle-button drag) is written to the session log, and is still no step of u.}
   ok  true

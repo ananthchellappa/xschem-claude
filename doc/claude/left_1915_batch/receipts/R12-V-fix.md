@@ -810,3 +810,11 @@ Every run said PASS; the stamp check said ok; the lists hold no stray entry. No 
 outside the temp folder and no autosave file was left in the copy.
 Not run by the driver: the whole regression (it runs once, in the merge copy, before the landing); a
 rehearsal in the user's form, Graph > `Axes...` at 1366x768 among it (it follows the landing).
+
+## The join of the tips (by the driver, 12 December)
+
+The section `## Quiz` above files the tip `wv-pan-is-a-log-line-and-no-undo-step` under the topic
+`Waveform viewer undo`. In the merge copy that topic then held seven tips, one over what row A8 of
+`tests/headless/test_startup_quiz.tcl` allows: another item of the batch had added one there too, and
+each copy alone held six. The tip now stands under `What the session log holds`, which is what it is
+about; its words and its proof are unchanged.

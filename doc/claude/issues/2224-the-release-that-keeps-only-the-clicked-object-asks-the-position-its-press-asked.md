@@ -1,6 +1,6 @@
 # 2224 — The release that keeps only the clicked object asks the position its press asked
 
-**STAMP:** `v1 claim=fixed tree=da2c31c76 stamped=2026-12-11 fix=taken open=2`
+**STAMP:** `v1 claim=fixed tree=da2c31c76 stamped=2026-12-12 fix=taken open=1`
 
 Item NB of the second batch of the twelfth round of the batch `doc/claude/left_1915_batch/`
 (card N8; issue 2162, Open 2 and its Limits line "The release in the Cadence profile that
@@ -60,9 +60,11 @@ everything reads the arrow, as before."
   selects the object the session kept (row L1). Without one it is not: where the arrow's
   object lies between snap points the line names the grid point beside it, as the line of
   every plain click in such a session does, and a replay can keep another object or none
-  (row L2 states today's line as a limit and turns with its repair; Open 1). Measured on the
-  bench without a crosshair: the session removed a wire, and its log given again removed the
-  block the wire's snap point lies on.
+  (row L2 stated that line as a limit; Open 1). Measured on the bench without a crosshair:
+  the session removed a wire, and its log given again removed the block the wire's snap point
+  lies on. **That limit is gone since item RB of the same batch (issue 2225):** the line names
+  the place the click read, and row L2 now holds that the log given again selects the object
+  the session kept.
   Before this change the release kept the object at the snap point, so its line agreed with
   what the session had kept there.
 - **With a crosshair, a pointer that moved a pixel or two while the button was down** (under
@@ -74,11 +76,11 @@ everything reads the arrow, as before."
 
 ## Open (the user's to decide)
 
-1. **The session log's click line in a session without the crosshair** names the snapped
-   place (finding F6 of the first batch's item N2). The cure: the line names the place the
-   click read (the arrow's, with no crosshair). It changes every click's line in such a
-   session and is the session log's own item: built in this batch by item RB, not here. With
-   it, row L2 turns: the release's line given again selects the object the session kept.
+1. **Built** (it was: the session log's click line in a session without the crosshair names
+   the snapped place; finding F6 of the first batch's item N2). The line names the place the
+   click read (the arrow's, with no crosshair): item RB of the same batch built it (issue
+   2225), for every click's line in such a session. Row L2 turned at the join of the two
+   items: the release's line given again selects the object the session kept.
 2. **The release after a pointer that crossed a snap point under the drag threshold, with a
    crosshair** (Limits). Not built: the card says that with a crosshair nothing changes.
 
