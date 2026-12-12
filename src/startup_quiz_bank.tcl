@@ -8724,6 +8724,7 @@ startup_quiz::add descend-line-names-view-and-copy {
          && [P_has src/actions.c {av[ac++] = "-mode";}]
          && [P_has src/scheduler.c {if(view && view[0]) tclsetvar("hi_descend_view_path", view);}]
          && [P_has src/save.c {descend_log_line("descend_symbol", n, instname_log, 0, NULL);}]}
+}
 startup_quiz::add drag-of-unselected-keeps-selection-in-log {
   type tf  kind myth  topic {Session log: moves, clicks}
   q   {You select R1, drag V1 (which was not selected) to another place and press Delete:
