@@ -39,6 +39,20 @@
 #
 # Seen red on the code before the cure: doc/claude/left_1915_batch/receipts/R12-R-fix.md, part 2.
 source [file join [file dirname [info script]] scratch.tcl]
+
+# The folder this suite was started in. A second xschem of this suite runs with the autosave
+# on (the rows read the autosave files beside the cells) and is started where the suite was,
+# so the autosave of a sheet never saved, `untitled~.sch`, lands in $PWD of the start: tests/
+# under the regression's driver, where it stayed for every later case of the arm (row G1 of
+# test_no_untitled_litter looks at that folder). start_litter_clean takes it away again,
+# after every second xschem and at the suite's end, and only where it was not there before
+# the suite began; row R2232-Z1 holds it.
+set ::start_dir2232 [expr {[info exists ::env(PWD)] && [file isdirectory $::env(PWD)] ? $::env(PWD) : [pwd]}]
+set ::start_litter2232 [file join $::start_dir2232 untitled~.sch]
+set ::start_had2232 [file exists $::start_litter2232]
+proc start_litter_clean {} {
+    if {!$::start_had2232 && [file exists $::start_litter2232]} { catch {file delete $::start_litter2232} }
+}
 set suite_name log_lines_2232
 source [file join [file dirname [info script]] way_down_fixture_1956.tcl]
 source [file join [file dirname [info script]] new_tab_doors_fixture_2109.tcl]
@@ -166,6 +180,7 @@ proc child_xschem {body bench {nogui 0}} {
     if {[info exists ::child_cwd] && $::child_cwd ne {}} { cd $::child_cwd ; set ::env(PWD) $::child_cwd }
     catch {exec timeout 150 [info nameofexecutable] {*}$more --nolog --rcfile $rc --script $pr $bench >& [file join $::scratch fresh.log]}
     cd $here ; if {$hadpwd} { set ::env(PWD) $pwd0 } else { unset -nocomplain ::env(PWD) }
+    start_litter_clean
     set r nofile
     if {[file exists $out]} { set r [string trim [rbin $out]] }
     file delete -force $out $pr $rc [file join $::scratch fresh.log]
@@ -882,4 +897,7 @@ catch {rename ::tk_messageBox {} ; rename ::tk_messageBox_r2232 ::tk_messageBox}
 catch {rename ::ask_save {} ; rename ::ask_save_r2232 ::ask_save}
 catch {rename ::load_file_dialog {} ; rename ::load_file_dialog_r2232 ::load_file_dialog}
 if {$GUI && !$tabs0} { set ::tabbed_interface 0 ; catch {setup_tabbed_interface} ; update }
+start_litter_clean
+check "R2232-Z1 THE FOLDER THIS SUITE WAS STARTED IN holds no autosave file of a sheet never saved that was not there before the suite (`untitled~.sch` in $::start_dir2232)" \
+    [expr {$::start_had2232 || ![file exists $::start_litter2232]}] 1
 finish

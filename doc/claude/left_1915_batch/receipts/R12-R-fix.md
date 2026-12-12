@@ -1863,3 +1863,16 @@ lists hold no stray entry. No session log was written outside the temp folder an
 left in the copy.
 Not run by the driver: the whole regression (it runs once, in the merge copy, before the landing); a
 rehearsal in the user's form (it follows the landing).
+
+## The start folder of the part 2 suite (by the driver, 12 December, before the gate)
+
+Found by the driver's run of every newly registered display entry as ONE lane with the regression's
+own start line: after `test_log_lines_replay_as_the_session_went_2232` the folder the lane was started
+in held `untitled~.sch`, and it stayed there for the 53 entries after it, until another suite's end
+took it away. The suite's second xschem runs with the autosave on and is started where the suite was,
+so the autosave of a sheet never saved lands in that folder (`tests/` under the regression's driver).
+Row G1 of `test_no_untitled_litter` did not see it only because of the order of the list. Test only:
+the suite now takes the file away after every second xschem and at its end, where it was not there
+before the suite (`start_litter_clean`), and row `R2232-Z1` holds it. Seen red with the cure switched
+off (1 FAILED, 61 passed, the file in the start folder) and green with it (62 checks, the folder
+empty), with the regression's start line; then PASS on `--nogui`, a private display and `--logdir`.
