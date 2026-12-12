@@ -542,6 +542,7 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
                  "headless/test_log_pickup_and_clicks_2225" \
                  "headless/test_given_up_doors_leave_comment_2192" \
                  "headless/test_close_schematic_ok_writes_discard_line_2231" \
+                 "headless/test_log_lines_replay_as_the_session_went_2232" \
                  "headless/test_replay_says_refused_run_lines_2195" \
                  "headless/test_replay_chooser_lists_session_logs_2196" \
                  "headless/test_typed_replay_asks_at_quit_line_2229" \
@@ -2359,6 +2360,7 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                  "headless/test_log_pickup_and_clicks_2225" \
                  "headless/test_given_up_doors_leave_comment_2192" \
                  "headless/test_close_schematic_ok_writes_discard_line_2231" \
+                 "headless/test_log_lines_replay_as_the_session_went_2232" \
                  "headless/test_replay_says_refused_run_lines_2195" \
                  "headless/test_replay_chooser_lists_session_logs_2196" \
                  "headless/test_replayed_quit_box_takes_keyboard_2227" \

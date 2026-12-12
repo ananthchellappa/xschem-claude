@@ -134,9 +134,11 @@ cadence::return_one_level; update idletasks
 check "H1 Ctrl-E hop focused the parent window .drw showing A" \
   [expr {[xschem get current_win_path] eq {.drw} && [tail] eq {a.sch} && [xschem get currsch]==0}] \
   "win=[xschem get current_win_path] sch=[tail] currsch=[xschem get currsch]"
-check "H1 hop logged exactly one `new_schematic switch .drw` line" \
-  [expr {[newmatch $n0 {xschem new_schematic switch .drw}]==1}] \
-  "n=[newmatch $n0 {xschem new_schematic switch .drw}]"
+# issue 2232: the hop's line carries the sheet its window shows (tab_line_log), so the
+# line is `xschem new_schematic switch .drw <file of A>`; the bare line is written no more
+check "H1 hop logged exactly one `new_schematic switch .drw <the parent's sheet>` line" \
+  [expr {[newmatch $n0 "xschem new_schematic switch .drw [xschem get schname]"]==1 && [newmatch $n0 {xschem new_schematic switch .drw}]==0}] \
+  "n=[newmatch $n0 {xschem new_schematic switch .drw *}] bare=[newmatch $n0 {xschem new_schematic switch .drw}]"
 check "H1 hop logged no OTHER `new_schematic switch` line" \
   [expr {[newmatch $n0 {xschem new_schematic switch *}]==1}] \
   "total switch lines=[newmatch $n0 {xschem new_schematic switch *}]"
@@ -192,7 +194,7 @@ set w2r [xschem get current_win_path]                 ;# we are IN the child
 
 # (a) child -> parent: record `switch .drw`, then replay that exact logged line
 cadence::focus_window .drw; update idletasks
-set line_parent [lastmatch {xschem new_schematic switch .drw}]
+set line_parent [lastmatch {xschem new_schematic switch .drw *}]
 check "H4a recorded a `switch .drw` line to replay" [expr {$line_parent ne {}}] "line=$line_parent"
 # go back into the child, then REPLAY the recorded line and check it lands in .drw
 cadence::focus_window $w2r; update idletasks
@@ -205,7 +207,7 @@ check "H4a replayed `switch .drw` line landed in the parent window" \
 
 # (b) parent -> child: record `switch <childpath>`, replay it from .drw
 cadence::focus_window $w2r; update idletasks           ;# record `switch .x1.drw`
-set line_child [lastmatch "xschem new_schematic switch $w2r"]
+set line_child [lastmatch "xschem new_schematic switch $w2r *"]
 check "H4b recorded a `switch $w2r` line to replay" [expr {$line_child ne {}}] "line=$line_child"
 cadence::focus_window .drw; update idletasks
 eval $line_child; update idletasks
@@ -262,12 +264,13 @@ event generate $w2e <Control-Key-e>; update
 # replayable hop line. (The live post-event context is NOT asserted here -- a full
 # `update` processes the pointer-warp events and WSLg focus-follows-mouse can thrash the
 # live context; H1's direct-call path already proves the context move deterministically.)
-check "H5 Ctrl-E (raw Tk bind) logged exactly one `new_schematic switch .drw` line" \
-  [expr {[newmatch $n0 {xschem new_schematic switch .drw}]==1}] \
-  "n=[newmatch $n0 {xschem new_schematic switch .drw}]"
+# issue 2232: the line carries the parent's sheet (`... switch .drw <file>`)
+check "H5 Ctrl-E (raw Tk bind) logged exactly one `new_schematic switch .drw <sheet>` line" \
+  [expr {[newmatch $n0 {xschem new_schematic switch .drw *}]==1}] \
+  "n=[newmatch $n0 {xschem new_schematic switch .drw *}]"
 # End-to-end proof that the recorded hop is faithful: replay the just-recorded line
 # from the child and confirm it resolves to the parent (deterministic, no live thrash).
-set line_e2e [lastmatch {xschem new_schematic switch .drw}]
+set line_e2e [lastmatch {xschem new_schematic switch .drw *}]
 cadence::focus_window $w2e; update idletasks
 check "H5 re-entered child before replaying the recorded Ctrl-E line" \
   [expr {[xschem get current_win_path] eq $w2e}] "win=[xschem get current_win_path]"

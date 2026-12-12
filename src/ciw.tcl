@@ -715,6 +715,7 @@ proc ciw_exec {} {
   ## mark comes off on every way out of the evaluation, an error included
   set typed_ [typed_mark_on]
   unset -nocomplain ::typed_line_declined   ;# issue 2029: set while this line is evaluated, read in ciw_log_outcome
+  unset -nocomplain ::door_typed_rest       ;# issue 2232: the same, the commands typed after a door (door_typed_first)
   set code [catch {uplevel #0 $cmd} res]
   typed_mark_off $typed_
   rename ::puts {}
@@ -747,6 +748,16 @@ proc ciw_log_outcome {code cmd res} {
     ## xschem.tcl notes it). It was written as a command all the same, and a replay of the
     ## log, which is a script and is asked nothing, then ran it over the sheet. It goes in as
     ## a comment, the way a line that raised an error does.
+    ## Issue 2232: THE COMMANDS TYPED AFTER A DOOR THAT WENT ON. A door of the line that was
+    ## answered `Yes` wrote the commands before it, its save and its own line
+    ## (door_typed_first, door_typed_own, xschem.tcl) and kept what was typed after it:
+    ## each is written here as its own line, where those commands wrote nothing themselves
+    ## and no question of theirs was given up (then nothing more is written, as for any
+    ## line that logged itself).
+    if {[info exists ::door_typed_rest] && [llength $::door_typed_rest] && ![info exists ::typed_line_declined]
+        && ![xschem log_action -emitted]} {
+      foreach c_ $::door_typed_rest { xschem log_action -noecho $c_ }
+    }
     if {[info exists ::typed_line_declined]} {
       unset -nocomplain ::typed_line_declined
       if {![xschem log_action -emitted]} { xschem log_action -noecho "# declined: [string map [list \n { }] $cmd]" }
@@ -755,6 +766,7 @@ proc ciw_log_outcome {code cmd res} {
     if {$res ne {}} { xschem log_action -result $res }
   }
   set ::ciw_out_pending {}
+  unset -nocomplain ::door_typed_rest
 }
 
 ## --- Tab completion ---------------------------------------------------------

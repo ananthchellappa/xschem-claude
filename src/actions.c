@@ -1205,6 +1205,15 @@ static void door_stop_begin(void)
 
 static void door_stop_log(const char *line)
 {
+  /* ISSUE 2232 -- A TYPED LINE OF SEVERAL COMMANDS LOSES ONLY THE DOOR THAT WAS STOPPED. The
+   * comment below is the one line of the press, so `xschem wire 600 -300 700 -300 ; xschem
+   * load` typed and answered Cancel at `save file?` left the comment alone: the wire was on
+   * the sheet and in no line, and the log given again drew no wire. Where the press is a line
+   * typed in the Command window, of several commands, and the command under way is this
+   * door, the commands typed before it are written first, live, one line each
+   * (door_typed_first, xschem.tcl: they have run); the comment then stands for the door,
+   * and nothing of the line is live from the door onward. Every other press is as it was. */
+  tclvareval("catch {door_typed_first {", line, "}}", NULL);
   if(save_schematic_declined(1)) log_action("# not saved, answered No: %s", line);
   else if(save_schematic_failed() == 1) log_action("# failed: %s", line);
   else log_action("# declined: %s", line);
@@ -1429,7 +1438,16 @@ void ask_new_file(int in_new_window, char *filename)
      * the last question is answered, and a Cancel at either leaves all as it was. */
     if(!(in_new_window || tclgetboolvar("open_in_new_window"))) {
       above = open_asks_above();
-      if(above == -1) return;
+      /* ISSUE 2192 -- `Cancel` AT THE QUESTION ABOUT THE BENCH ABOVE IS A DOOR THAT DID NOTHING.
+       * Nothing was opened, saved or moved, and nothing was logged here, so the wrapper of the
+       * press wrote the door's own live line, `xschem load`: given again, the log asked
+       * again. The door leaves its comment by the road of the question that comes next,
+       * the sheet's own `save file?` (door_stop_log(), above): `# declined: xschem load` at
+       * the menu's entry, at the door typed alone, and at the key and the toolbar's button
+       * too; of a typed line of several commands the commands before the door stay live and
+       * nothing of the line is live from the door onward. What is asked, and what Yes and
+       * No do, is as it was. */
+      if(above == -1) { door_stop_begin(); door_stop_log("xschem load"); return; }
     }
     if(!(in_new_window || tclgetboolvar("open_in_new_window")) && xctx->modified) {
       int never = sheet_never_saved(); /* its `Yes` saves through the Save as form, which logs itself */
@@ -1452,9 +1470,15 @@ void ask_new_file(int in_new_window, char *filename)
        * form up when the log is given again). The test of `filename` is true at every call
        * today (each caller passes NULL: the road of the form, where the open logs itself); it
        * stays for a caller that names the file. And only where the line takes no other line
-       * out (door_press_is_own, xschem.tcl): a typed line that did work first stays live. */
+       * out (door_press_is_own, xschem.tcl): a typed line that did work first stays live.
+       * Issue 2232: a typed line of several commands whose LAST command is this door has the
+       * commands before it written first, live (door_typed_first, xschem.tcl), and then the
+       * save's line: `xschem wire ... ; xschem load` answered `Yes` held neither the wire nor
+       * the save where a file was then chosen (the open's own line was the one line of the
+       * press), and the log given again drew no wire and wrote no file. */
       if(wrote == 1 && !never && (!filename || !filename[0]) &&
-         !strcmp(tcleval("door_press_is_own {xschem load}"), "1")) log_action("xschem save");
+         (!strcmp(tcleval("door_press_is_own {xschem load}"), "1") ||
+          !strcmp(tcleval("door_typed_first {xschem load} 2"), "1"))) log_action("xschem save");
     }
     if(!filename || !filename[0]) {
       tcleval("load_file_dialog {Load file} *.\\{sch,sym,tcl\\} INITIALLOADDIR");
@@ -8344,7 +8368,20 @@ void go_back(int what)
       /* issue 2028: a symbol, a text or a paste still in hand is given up before this save too
        * (save_schematic_asked()); it was written into the cell put down. A move in mid-air was
        * given up above, before the question (issue 2113) */
-      if(!strcmp(tclresult(), "yes") ) save_ok = save_schematic_asked(xctx->sch[xctx->currsch]);
+      if(!strcmp(tclresult(), "yes") ) {
+        save_ok = save_schematic_asked(xctx->sch[xctx->currsch]);
+        /* ISSUE 2232 -- THE SAVE OF THIS DOOR'S `Yes` HAS ITS OWN LINE IN THE SESSION LOG, as at
+         * File > Open (ask_new_file(), issue 2192). The `Yes` wrote the block's file and the log
+         * held `xschem go_back` alone: given again through the replay door, the way up asked
+         * its question again, where the session had answered it and written the cell. With
+         * the save's line before it the way up finds nothing unsaved and asks nothing. Only
+         * where the file was written, and where
+         * the line takes no other line out of the log (door_press_is_own, xschem.tcl; a typed
+         * line of several commands whose last is this door keeps the commands before it:
+         * door_typed_first). The way up writes its own line after it, below. */
+        if(save_ok && (!strcmp(tcleval("door_press_is_own {xschem go_back}"), "1") ||
+                       !strcmp(tcleval("door_typed_first {xschem go_back} 2"), "1"))) log_action("xschem save");
+      }
       else if(!strcmp(tclresult(), "") ) {
         door_before_box_say(gave_up, with_move); /* issue 2113: the level stays, the move is given up */
         go_back_stop_log(what); /* issue 2098: a Cancel leaves no live line */
@@ -8548,6 +8585,7 @@ void go_back(int what)
 void clear_schematic(int cancel, int symbol)
 {
       int above = 0; /* issue 1994: answers about the edited sheets above are held */
+      int typed_own = 0; /* issue 2232: the typed line's own clear is still to be written */
       if(cancel == 1) {
         /* issue 2113: the `save file?` below has a Yes that saves: a move or a copy under way is
          * given up before it (door_before_box(), callback.c; it was put down, issue 1716 G1) */
@@ -8559,10 +8597,51 @@ void clear_schematic(int cancel, int symbol)
         above = clear_asks_above();
         if(above == -1) {
           if(typed_load_asks()) typed_line_declined(); /* issue 2029: for the action log */
+          /* issue 2192: the same door given up one question earlier than `save file?` leaves
+           * the same comment by the same road (door_stop_log(), as in ask_new_file() above):
+           * the menu's entry and the key Ctrl-n wrote the live `xschem clear schematic` here,
+           * and given again it cleared the block's sheet. Of a typed line of several
+           * commands the commands before the door stay live (it was one comment, whole, by
+           * the call above alone). */
+          door_stop_begin();
+          door_stop_log(symbol ? "xschem clear symbol" : "xschem clear schematic");
           return;
         }
-        door_stop_begin(); /* issue 2096 */
-        cancel=save(1, 0);
+        {
+          /* ISSUE 2232 -- THE SAVE OF THIS DOOR'S `Yes` HAS ITS OWN LINE IN THE SESSION LOG, as
+           * at File > Open (ask_new_file(), issue 2192). The `Yes` wrote the sheet's file and
+           * the log held the door's line alone (`xschem clear schematic`): given again
+           * through the replay door, the door asked `save file?` again, where the session
+           * had answered it and written the file. With the save's line before it the door
+           * finds nothing unsaved and asks nothing. Only where save() answered that
+           * the file was written under the sheet's own name (not after `No`, not for a
+           * read-only sheet, not for a sheet with nothing unsaved, and not for a sheet never
+           * saved, whose Save as form writes its own line), and only where the wrapper's own
+           * command IS this door or no wrapper writes the press (door_press_is_own,
+           * xschem.tcl): any other typed line stays live, whole, as it was. The door's own
+           * line is still to come from its wrapper, which writes it only when nothing was
+           * written meanwhile: the record is taken back, as save() does after the form of a
+           * sheet never saved. */
+          int was_modified = xctx->modified, never = sheet_never_saved();
+          door_stop_begin(); /* issue 2096 */
+          cancel=save(1, 0);
+          if(cancel == 1 && was_modified && !never) {
+            if(!strcmp(tcleval(symbol ? "door_press_is_own {xschem clear symbol}" :
+                                        "door_press_is_own {xschem clear schematic}"), "1")) {
+              log_action("xschem save");
+              actionlog_cmd_logged = 0;
+            /* a typed line of several commands that ENDS in this door: the commands before
+             * it, the save, and then the door's own command (door_typed_first and
+             * door_typed_own, xschem.tcl), which is written below, AFTER the lines of the
+             * walk above a block: written before them, the log given again cleared the
+             * window before the walk had saved the bench */
+            } else if(!strcmp(tcleval(symbol ? "door_typed_first {xschem clear symbol} 1" :
+                                               "door_typed_first {xschem clear schematic} 1"), "1")) {
+              log_action("xschem save");
+              typed_own = 1;
+            }
+          }
+        }
         if(cancel == -1 && typed_load_asks()) typed_line_declined(); /* issue 2029 */
         if(cancel == -1) door_stop_log(symbol ? "xschem clear symbol" : "xschem clear schematic"); /* issue 2096 */
       }
@@ -8572,6 +8651,13 @@ void clear_schematic(int cancel, int symbol)
          * walk (the saves, then what was answered No with its autosave file); the window
          * then stands at its top sheet. A walk that stopped clears nothing. */
         if(above == 1 && !open_carries_above()) return;
+        /* issue 2232: the walk's own lines (the saves, the ways up) are lines of this press,
+         * and the wrapper adds the door's line only when nothing was written: the log ended
+         * on the walk and, given again, on the bench, not on the cleared sheet. Where the
+         * press is this door alone the record is taken back, so the door's line follows. */
+        if(above == 1 && !strcmp(tcleval(symbol ? "door_press_is_own {xschem clear symbol}" :
+                                                  "door_press_is_own {xschem clear schematic}"), "1")) actionlog_cmd_logged = 0;
+        if(typed_own) tcleval("door_typed_own"); /* the typed line's own clear, after the walk */
         /* issue 2029: a clear that asked nothing about the sheets above (`xschem clear force`,
          * a script's `xschem clear schematic`) does not take their unsaved edits: an autosave
          * file of a sheet above the one on screen stays beside its cell (the removal below

@@ -4987,10 +4987,21 @@ static int xschem_cmds_e(Tcl_Interp *interp, int argc, const char *argv[], int *
               ask_drop_unsaved();
             }
             if(force || !hierarchy_modified() || !strcmp(tclresult(), "ok")) {
+              /* issue 2232, as in the tabbed arm below: with no display nothing was asked,
+               * so nothing was answered and the line is the command as it was given */
+              int answered = hierarchy_modified() && (force || has_x);
+              /* issue 2232: with separate windows a click into a window writes no line, so the
+               * log cannot know that the main window is the one in front: the window's own
+               * line, with the sheet it holds before the other one is taken in, stands before
+               * the close's (tab_line_log, xschem.tcl) */
+              tcleval("catch {tab_line_log}");
               if(has_x) tcleval("store_geom [xschem get topwindow] [xschem get current_name]");
               swap_windows(0);
               set_modify(0); /* set modified status to 0 to avoid another confirm in following line */
+              log_action(answered ? "xschem exit force" : "xschem exit");
+              actionlog_suppress_push();
               new_schematic("destroy", xctx->current_win_path, NULL, 0);
+              actionlog_suppress_pop();
               draw();
             }
           } else {
@@ -5033,10 +5044,30 @@ static int xschem_cmds_e(Tcl_Interp *interp, int argc, const char *argv[], int *
               ask_drop_unsaved();
             }
             if(!has_x || force || !hierarchy_modified() || !strcmp(tclresult(), "ok")) {
+              /* ISSUE 2232 -- THE CLOSE OF THE MAIN WINDOW'S OWN SHEET WRITES WHAT THE SESSION
+               * CLOSED, NOT THE NAME OF THE PLACE THAT WENT. The sheet in front is closed by
+               * taking another tab's (or window's) sheet into the main window and destroying
+               * that place, and the destroy wrote its own line (`xschem new_schematic destroy
+               * .x1.drw`): the name of a tab that, when the log is given again, still holds
+               * the OTHER sheet. With tabs that line closed nothing there and said nothing
+               * (the command closes only the tab in front); with separate windows it closed
+               * the window the session had kept. Now this arm writes the command that was
+               * given, and the destroy's own line is not written: `xschem exit force` only
+               * where the sheet held unsaved work when the close took it and the discard was
+               * answered (the box answered OK; or `force`, with which Ctrl-w's road comes
+               * after its own question was answered No), the bare `xschem exit` where the
+               * sheet held nothing unsaved (Ctrl-w on a saved sheet comes with `force` too,
+               * and no discard was answered there), or where nothing could be asked (no
+               * display). Given again, either closes the sheet in front as the session did;
+               * the bare line asks its box where the sheet there holds unsaved work. */
+              int answered = hierarchy_modified() && (force || has_x);
               if(has_x) tcleval("store_geom [xschem get topwindow] [xschem get current_name]");
               swap_tabs();
               set_modify(0);
+              log_action(answered ? "xschem exit force" : "xschem exit");
+              actionlog_suppress_push();
               new_schematic("destroy", xctx->current_win_path, NULL, 1);
+              actionlog_suppress_pop();
             }
           } else {
             if(has_x && !force && hierarchy_modified()) {
@@ -9887,6 +9918,7 @@ static int xschem_cmds_l(Tcl_Interp *interp, int argc, const char *argv[], int *
        * at File > Open (typed_load_asks(), actions.c); a script's is not, as ever */
       int typed = force && has_x && typed_load_asks();
       int above = 0;          /* issue 1994: answers about the edited sheets above are held */
+      int typed_own = 0;      /* issue 2232: the typed line's own load is still to be written */
 
       if(has_x && target_win && target_win[0]) {
         /* -window <winpath>: reuse the named existing window. Switch to it and,
@@ -9984,8 +10016,41 @@ static int xschem_cmds_l(Tcl_Interp *interp, int argc, const char *argv[], int *
           above = open_asks_above();
           if(above == -1) go_on = 0;
         }
-        if(go_on && asked_save && save(1, 0) == -1) go_on = 0; /* save(1)==-1 --> user cancel */
-        else if(go_on) answered_no = asked_save && save_answered_no();
+        if(go_on && asked_save) {
+          /* ISSUE 2232 -- THE SAVE OF A TYPED LOAD'S `Yes` HAS ITS OWN LINE IN THE SESSION LOG, as
+           * at File > Open (ask_new_file(), actions.c, issue 2192). `xschem load -inplace
+           * {<file>}` typed over an edited sheet and answered `Yes` wrote the sheet's file,
+           * and the log held the typed line alone: given again, that line is a script's and is
+           * asked nothing, so it loaded over an edit the session had saved. Only for a line a
+           * person typed, where save() answered that the file was written under the sheet's
+           * own name (not after `No`, not for a read-only sheet, not for a sheet never saved,
+           * whose Save as form writes its own line), and where the typed line IS this door
+           * alone (door_press_is_own, xschem.tcl): any other typed line stays as it was. The
+           * typed line is still to come from the Command window, which writes it only when
+           * nothing was written meanwhile: the record is taken back, as save() does after the
+           * form of a sheet never saved. */
+          int never_saved = sheet_never_saved();
+          int wrote = save(1, 0);
+          if(wrote == -1) go_on = 0; /* save(1)==-1 --> user cancel */
+          else {
+            answered_no = save_answered_no();
+            if(wrote == 1 && typed && !never_saved) {
+              if(!strcmp(tcleval("door_press_is_own {xschem load}"), "1")) {
+                log_action("xschem save");
+                actionlog_cmd_logged = 0;
+              /* a typed line of several commands that ENDS in this load: the commands
+               * before it, the save, and then the load's own command (door_typed_first and
+               * door_typed_own, xschem.tcl), which is written below where the load goes on,
+               * AFTER the lines of the walk above a block: written before them, the log
+               * given again loaded over the bench before the walk had saved it */
+              } else if(!strcmp(tcleval("door_typed_first {xschem load} 1"), "1")) {
+                log_action("xschem save");
+                typed_own = 1;
+              }
+            }
+          }
+        }
+        else if(go_on) answered_no = 0;
         /* issue 2029: a typed load that did not run (refused above, or a question answered
          * Cancel): the Command window writes it into the action log as a comment
          * (typed_line_declined(), actions.c) */
@@ -10057,6 +10122,7 @@ static int xschem_cmds_l(Tcl_Interp *interp, int argc, const char *argv[], int *
               if(!open_carries_above()) break;
               said_no = 0;
             }
+            if(typed_own) { typed_own = 0; tcleval("door_typed_own"); } /* issue 2232, above */
             /* issue 1996: what was begun on the sheet that leaves is given up. Not at the
              * tool's own passing loads (-nodraw, -noundoreset: a walk that loads a sheet and
              * loads the one that was there again): the sheet in the window is not replaced
@@ -11760,6 +11826,67 @@ static int xschem_cmds_n(Tcl_Interp *interp, int argc, const char *argv[], int *
       int dr = 1;
       char s[20];
       if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
+      /* ISSUE 2232 -- A SUB-WORD THAT NEEDS A WINDOW'S NAME AND WAS GIVEN NONE ANSWERS AN ERROR.
+       * `xschem new_schematic switch` with no further word handed a null name down and ended
+       * xschem with signal 11 (a typed slip lost every unsaved sheet); so did the other
+       * sub-words that look their window up by name. AN EMPTY NAME IS NO NAME: `xschem
+       * new_schematic switch {}` (what a script's `switch $w` hands over when $w is empty)
+       * ended xschem the same way, so it is answered the same way at all four. */
+      if(argc > 2 && (argc == 3 || !argv[3][0]) && /* argc > 2: no sub-word at all reads no argv[3] */
+                      (!strcmp(argv[2], "switch") || !strcmp(argv[2], "switch_no_tcl_ctx") ||
+                       !strcmp(argv[2], "destroy") || !strcmp(argv[2], "detach"))) {
+        Tcl_ResetResult(interp);
+        Tcl_AppendResult(interp, "xschem new_schematic ", argv[2], ": the name of a tab or window is "
+          "needed after it (xschem tab_list shows the names). Nothing was changed.", NULL);
+        return TCL_ERROR;
+      }
+      /* ISSUE 2232 -- AT A REPLAY OF THE SESSION LOG A TAB'S LINE MUST FIND ITS WINDOW, AND THE
+       * SHEET THE SESSION HAD THERE. `xschem new_schematic switch <window> [<file>]` is the line
+       * a click on a tab writes and the line a Quit writes before the save of a tab it brought
+       * in front (tab_line_log, xschem.tcl). It names the tab's place and, since this issue,
+       * the file of the sheet that tab showed. Given again where no tab or window of that name
+       * is open (a replay begun with other tabs open, a tab made by a road that writes no
+       * line), it answered 1, said nothing, and every line after it landed on the tab in
+       * front; given again where the tab of that name holds ANOTHER sheet, the lines after it
+       * were carried out on that sheet (the `xschem save` after a Quit's line wrote its file).
+       * While Tools > `Replay action log...` runs a file (replay_quit(live), xschem.tcl), such
+       * a line of the file changes nothing and raises: the replay stops there and says so.
+       * The proof is of the sheet's identity alone: what the session here holds unsaved is
+       * not asked about. A line of the file is called at the top (`info level` 0); a proc's
+       * own call, a script, a file given to `source`, `previous`, and a line with no file
+       * (an older log) are answered as ever, and the file is no word the command acts on.
+       * A SHEET THAT HAS NO FILE HAS NO PATH TO PROVE: a sheet never saved is named after the
+       * folder xschem was started in and a running number (is_untitled_basename()), so its
+       * line stopped the replay in any xschem started elsewhere. For a line whose sheet was
+       * untitled only that is compared: the tab found must show an untitled sheet too,
+       * whatever its folder and number; a tab that shows a sheet with a file stops the
+       * replay as above. */
+      if(argc > 3 && !strcmp(argv[2], "switch") && strcmp(argv[3], "previous")) {
+        int here = xctx->current_win_path && !strcmp(argv[3], xctx->current_win_path);
+        int n = here ? 0 : get_tab_or_window_number(argv[3]);
+        const char *there = NULL; /* the sheet that the tab of that name holds here */
+        if(here) there = xctx->sch[xctx->currsch];
+        else if(n >= 0 && get_save_xctx()[n]) there = get_save_xctx()[n]->sch[get_save_xctx()[n]->currsch];
+        if(n == -1 || (argc > 4 && argv[4][0] && there &&
+           (is_untitled_basename(argv[4]) ? !is_untitled_basename(there) : strcmp(there, argv[4])))) {
+          const char *live = Tcl_GetVar(interp, "replay_quit(live)", TCL_GLOBAL_ONLY);
+          if(live && atoi(live) && Tcl_EvalEx(interp, "info level", -1, 0) == TCL_OK &&
+             !atoi(Tcl_GetStringResult(interp))) {
+            Tcl_ResetResult(interp);
+            if(n == -1) Tcl_AppendResult(interp, "xschem new_schematic switch ", argv[3], ": no tab or window of "
+              "that name is open here, so the lines after this one would land on another sheet. "
+              "Nothing was changed by this line. Open the tabs as the session that wrote the log "
+              "had them, then give the log again.", NULL);
+            else Tcl_AppendResult(interp, "xschem new_schematic switch ", argv[3], ": the tab of that name "
+              "holds ", there, " here, and held ", argv[4], " in the session that wrote the log, so the "
+              "lines after this one would be carried out on another sheet. "
+              "Nothing was changed by this line. Open the tabs as the session that wrote the log "
+              "had them, then give the log again.", NULL);
+            return TCL_ERROR;
+          }
+          Tcl_ResetResult(interp);
+        }
+      }
       if(argc > 2) {
 
         if(argc >= 6 ) dr = atoi(argv[5]);
@@ -15056,6 +15183,13 @@ static int xschem_cmds_s(Tcl_Interp *interp, int argc, const char *argv[], int *
          * `Save anyway?`) wrote nothing: it is a comment, so that a replay of the log does not
          * write the file the session left as it was. */
         if(save_schematic_declined(1)) { if(!fast) log_action("# not saved, answered No: xschem save"); }
+        /* Issue 2232: A SAVE WHOSE WRITE FAILED wrote nothing either (the file or its folder
+         * could not be written: save_schematic_failed() is 1, and the save's alert has said
+         * so). It was the live `xschem save` all the same, and the log given again saved the
+         * sheet wherever the file could be written there: a file the session had left as it
+         * was. It is a comment, in the form a door stopped by a failed save writes
+         * (door_stop_log(), actions.c). */
+        else if(!saved && save_schematic_failed() == 1) { if(!fast) log_action("# failed: xschem save"); }
         else
         if(!fast) log_action("xschem save");
       }
@@ -17264,7 +17398,9 @@ static int xschem_cmds_s(Tcl_Interp *interp, int argc, const char *argv[], int *
     {
       int r = 1; /* error: no switch was done */
       if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
-      if(argc > 2) r = new_schematic("switch", argv[2], NULL, 1);
+      /* issue 2232: an empty name is no name (it ended xschem with signal 11, as `xschem
+       * new_schematic switch {}` did): answered 1, "no switch was done" */
+      if(argc > 2 && argv[2][0]) r = new_schematic("switch", argv[2], NULL, 1);
       Tcl_SetResult(interp, my_itoa(r), TCL_VOLATILE);
     }
 

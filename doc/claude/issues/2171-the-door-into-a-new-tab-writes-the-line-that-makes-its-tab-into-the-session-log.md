@@ -1,6 +1,6 @@
 # 2171 — The door into a new tab writes the line that makes its tab into the session log
 
-**STAMP:** `v1 claim=fixed tree=5482231da stamped=2026-12-11 fix=taken open=11`
+**STAMP:** `v1 claim=fixed tree=4b5eb1d9e stamped=2026-12-12 fix=taken open=7`
 
 Item D of the twelfth round of the batch `doc/claude/left_1915_batch/`: the card
 `the-door-into-a-new-tab-writes-no-line-that-makes-its-tab-into-the-session-log` of the
@@ -116,23 +116,25 @@ the comment, as `Cancel` does.
 - Older, not touched: a typed `source <file>` whose file runs a command that writes its
   own line is not written itself; the log holds that command's line alone (measured before
   the repair, `logs/p5_before.out` case A; the same before the round).
-- Older, not built here: the Quit's saves. A Quit that saved a sheet at `Yes` writes a
-  bare `xschem save` for it, which names no window, and then, where it gave up at a later
-  question, the comment `# declined: quit_xschem`. A replay runs that `xschem save` on the
-  tab that is in front THERE. Measured by the closing reader (three tabs: the bench
-  answered `No`, `t2.sch` `Yes`, `t3.sch` `Cancel`): the replay wrote the BENCH's file, with
-  the wire the session had answered `No` for, and did not save `t2.sch`; nothing was asked
-  or said. A save that FAILED in the session (the file read-only) is the same line, and the
-  replay saves where it can. Open 7.
+- The Quit's saves (older; built in issue 2232). A Quit that saved a sheet at `Yes` wrote a
+  bare `xschem save`, which names no window, and a replay ran it on the tab in front THERE
+  (measured by the closing reader, three tabs: the replay wrote the BENCH's file, with the
+  wire the session had answered `No` for, and did not save `t2.sch`). The save's line is now
+  preceded by the tab's own line where the saved sheet is in another tab than the log has
+  in front, and a save that FAILED is a comment (`# failed: xschem save`), not a live line.
 - The tab's line names the tab's place (`.x1.drw` is the first tab made beside the
   bench's). It holds while every tab of the session was made and closed by logged lines. A
   replay started with a tab already open, or a tab made by a road that writes no line,
-  shifts the names; a line that names a window that is not there says nothing, and the
-  next edit lands on the tab in front (older ground; measured by the closing reader).
-  Open 8.
-- Older: File > `Close schematic` of the block's tab while the bench holds an unsaved edit
-  closes it without a word and writes `xschem go_back 0` and `xschem new_schematic destroy
-  <tab>`; a replay asks `UNSAVED data: want to exit?` at that line. Open 9.
+  shifts the names. A line that names a window that is not there said nothing, and the
+  next edit landed on the tab in front (older; measured by the closing reader); the replay
+  now stops at that line with one sentence (issue 2232). Since issue 2232 the line also
+  carries the file of the sheet the tab showed (`xschem new_schematic switch <window>
+  <file>`), and a replay stops where the tab of that name holds another sheet.
+- File > `Close schematic` of the block's tab while the bench holds an unsaved edit closes
+  it without a word. It wrote `xschem go_back 0` and `xschem new_schematic destroy <tab>`,
+  and a replay asked `UNSAVED data: want to exit?` at that line (older). The lines now
+  begin with `xschem backup carried_release above`, and given again they ask nothing
+  (issue 2232).
 - A typed line of several commands, or a door inside `if`, `catch`, `after`, `source` or a
   proc of the user's own, stays live whole (ruling R1). Its replay presses the door again,
   and a script is asked nothing there, so the replay may open a tab the session gave up:
@@ -147,11 +149,8 @@ the comment, as `Cancel` does.
   `logs/p7c.out`), so an edit typed after it lands, at a replay, in the window the replay
   has in front. The parent-window hop of Ctrl-e writes its line (older,
   `test_cadence_window_hop_log`).
-- File > `Close schematic` answered `OK` on the one tab still writes `xschem exit` (the
-  sheet is cleared and its autosave file removed). A replay of that line was not driven:
-  on a display `xschem exit` on a sheet with unsaved changes asks its box again. A line
-  that says "the discard was answered" needs a new form of `xschem exit` in the
-  dispatcher's `exit` branch (Open 5).
+- File > `Close schematic` answered `OK` on the one tab wrote `xschem exit`, which asks its
+  box again at a replay; it now writes `xschem exit force` (issue 2231; Open 5).
 - `hi_descend_newwin`'s line carries the view as the form held it, a list with the
   schematic's path: a log replayed where that path is not there fails at that line, as
   `xschem load_new_window <path>` would.
@@ -178,18 +177,18 @@ the comment, as `Cancel` does.
    line>`), not the two live lines of making and closing it.
 4. (confirm) `Quit Xschem` and `Close schematic` answered `Cancel` are comments in the log.
    The alternative: the live lines, as before.
-5. `Close schematic` answered `OK`: a line of its own that a replay does not ask about
-   (Limits, third point), or leave `xschem exit`.
+5. **Built in issue 2231** (it was: `Close schematic` answered `OK` writes a line of its
+   own that a replay does not ask about, or stays `xschem exit`).
 6. (leave) One instance name with an unbalanced brace (`x{3`) on the sheet stops the
    replay of the door's line for every instance of that sheet (`open_sub_schematic` reads
    `xschem instance_list` as a list; older, and Ctrl-Shift-x raises Tk's error box there
    before and after alike). Recommended: leave.
-7. (build, a later batch, with the session log's other cards) The Quit's save says WHICH
-   window was saved, and writes nothing for a save that failed (Limits; older, HIGH).
-8. (build, a later batch) A replay stops with one sentence at a tab's line that names a
-   window that is not there (Limits).
-9. (build, a later batch, the same item) File > `Close schematic` of the block's tab with
-   the bench edited: a line that a replay does not ask about (Limits).
+7. **Built in issue 2232** (it was: the Quit's save says WHICH window was saved, and
+   writes nothing for a save that failed).
+8. **Built in issue 2232** (it was: a replay stops with one sentence at a tab's line that
+   names a window that is not there).
+9. **Built in issue 2232** (it was: File > `Close schematic` of the block's tab with the
+   bench edited writes a line that a replay does not ask about).
 10. (leave) A typed line of several commands, or a door inside `if`, `catch`, `after`,
     `source` or a proc, stays live whole, and its replay presses the door again (Limits).
     The alternative: write such a line so that the door in it is not replayed.

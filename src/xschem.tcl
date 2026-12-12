@@ -8642,9 +8642,22 @@ proc door_line_is {text line} {
   set head [lreplace $head 0 0 [string trimleft [lindex $head 0] :]]
   return [expr {$head eq [lrange $line 0 end]}]
 }
+## Issue 2232: A DOOR GIVEN UP INSIDE A TYPED LINE OF SEVERAL COMMANDS. One rule, the rule of
+## a door stopped at `save file?` (door_stop_log(), src/actions.c): the commands typed before
+## the door stay live (door_typed_first, where the door's place is certain), the door is its
+## comment, and nothing of the line is live from the door onward (the Command window adds its
+## line only where nothing was written). It was the whole line, live: `xschem load ; xschem
+## wire ...` with the Load form left put the form up again when the log was given again. A
+## line of ONE command that is not the door itself (a `source`, a proc that calls the door)
+## is left to its wrapper as before.
 proc door_press_declined {line {how declined}} {
   lassign [door_press_wrapper] w own
   set names [list [lindex $line 0]]
+  if {$w eq {ciw_exec} && [llength [door_line_commands $own]] > 1} {
+    catch {door_typed_first $line}
+    catch {xschem log_action -noecho "# declined: $line"}
+    return
+  }
   if {$w eq {} || ![door_is_whole_line $own $names]} { return }
   if {[llength $line] > 1 && ![door_line_is $own $line]} { return }   ;# issue 2192
   switch -- $w {
@@ -8668,6 +8681,75 @@ proc door_press_is_own {line} {
   if {$w eq {}} { return 1 }
   if {![door_is_whole_line $own [list [lindex $line 0]]]} { return 0 }
   return [expr {[llength $line] < 2 || [door_line_is $own $line]}]
+}
+## Issue 2232: A TYPED LINE OF SEVERAL COMMANDS, ONE OF WHICH IS A DOOR, KEEPS THE COMMANDS
+## TYPED BEFORE THE DOOR. A line the engine writes for the door (the comment of a door that was
+## stopped: door_stop_log(), src/actions.c; the save of a `Yes`: ask_new_file(), go_back(),
+## clear_schematic(), the `load` branch of the dispatcher) is the one line of the press, since
+## the Command window adds its own only when nothing was written: `xschem wire 600 -300 700
+## -300 ; xschem load` answered Cancel at `save file?` left `# declined: xschem load` alone,
+## and the log given again drew no wire. Called by the door right before it writes such a
+## line. What divides the commands that have run from those that have not is the PLACE of
+## the door under way in the typed line, and a door that was given up must never become a
+## live line. So the commands before the door are written, live, one line each, only where
+## that place is certain:
+##   - the press is a line typed in the Command window (door_press_wrapper), cut into more
+##     than one command (door_line_commands), and nothing was written for the press so far;
+##   - the command under way, as Tcl itself tells it (the frame that the Command window's
+##     `uplevel #0` made for the typed line: `info frame`), IS the door `line` (door_line_is);
+##   - that text is one of the line's commands and stands in the typed line exactly once.
+## The last point is what makes it certain. Inside `if`, `catch` or a substitution Tcl
+## reports the door itself as the command under way, so a door named twice (`xschem go_back
+## ; xschem go_back`; `if {1} {xschem load} ; xschem load`) cannot be placed, and a door
+## inside a proc, `eval`, `source` or a variable is not reported as the door at all. In
+## each of those cases nothing is written and 0 is answered: the door's comment stands
+## alone, as it did. Answers 1 where the commands before the door were written.
+## `own` says what the door did. 0: it was given up (the caller writes its comment), and
+## nothing of the line is live from the door onward. 1 and 2: it was answered `Yes` and went
+## on (the caller writes the save's line). With 2 the door writes its own line itself (the
+## open through its form, the way up); what was typed after it is in no line. With 1 the
+## door's own command is kept for door_typed_own, which the caller has written after the
+## save's line and after the lines of its walk above a block, and THE COMMANDS TYPED AFTER
+## THE DOOR are kept too (::door_typed_rest): they run after this call, and the Command
+## window writes each as its own line after the door's, where they wrote nothing themselves
+## (ciw_log_outcome, ciw.tcl). One door of a line places itself; a second one is answered 0.
+proc door_typed_first {line {own 0}} {
+  set ::door_typed_cmd {}
+  if {[info exists ::door_typed_rest]} { return 0 }
+  lassign [door_press_wrapper] w text
+  if {$w ne {ciw_exec}} { return 0 }
+  if {[catch {xschem log_action -emitted} e] || $e} { return 0 }
+  set cmds [door_line_commands $text]
+  if {[llength $cmds] < 2} { return 0 }
+  set t {}
+  for {set k 1} {$k < [info frame]} {incr k} {
+    if {[catch {info frame $k} fr] || ![dict exists $fr proc] || ![dict exists $fr cmd]} { continue }
+    if {[string trimleft [dict get $fr proc] :] ne {ciw_exec} || ![string match {uplevel #0*} [dict get $fr cmd]]} { continue }
+    if {![catch {info frame [expr {$k + 1}]} nx] && [dict exists $nx cmd]} { set t [string trim [dict get $nx cmd]] }
+    break
+  }
+  set at [lsearch -all -exact $cmds $t]
+  if {$t eq {} || [llength $at] != 1 || ![door_line_is $t $line]} { return 0 }
+  if {[regexp -all -- "***=$t" $text] != 1} { return 0 }
+  foreach c [lrange $cmds 0 [expr {[lindex $at 0] - 1}]] { xschem log_action -noecho $c }
+  if {$own == 1} {
+    set ::door_typed_cmd $t
+    set ::door_typed_rest [lrange $cmds [expr {[lindex $at 0] + 1}] end]
+  }
+  return 1
+}
+## The door's own command of a typed line of several commands, written live after the line of
+## the save its `Yes` made (door_typed_first with `own`): `xschem wire ... ; xschem clear
+## schematic` answered `Yes` is then the wire's line, `xschem save`, `xschem clear schematic`.
+## Where commands were typed after the door, the record of "a line was written" is taken
+## back here: what they write themselves from now on is theirs, and the Command window
+## writes them after the line has run only where they wrote nothing (ciw_log_outcome).
+proc door_typed_own {} {
+  if {[info exists ::door_typed_cmd] && $::door_typed_cmd ne {}} {
+    xschem log_action -noecho $::door_typed_cmd
+    if {[info exists ::door_typed_rest] && [llength $::door_typed_rest]} { xschem log_action -reset }
+  }
+  set ::door_typed_cmd {}
 }
 ## 1 when the door is refused because another command waits (newwin_other_command_waits): the
 ## sentence is said, the press is kept out of the session log (newwin_press_not_logged), and
@@ -20114,6 +20196,27 @@ proc edit_menu_post {topwin} {
   }
 }
 
+## Issue 2232: THE ONE WRITER OF THE LINE OF A TAB THAT A HAND OR A QUIT BROUGHT IN FRONT, AND
+## THE LINE CARRIES ITS SHEET. The line named the tab's place alone (`.x1.drw`: the first tab
+## made beside the main one). Given again in an xschem whose tab of that name held ANOTHER
+## sheet, the lines after it were carried out there: measured, the `xschem save` after a
+## Quit's tab line wrote the file of a sheet that is in no line of the log, with that
+## session's own unsaved edit. The line is written for the window that is in front now, with
+## the file of the sheet it shows as one more word: `xschem new_schematic switch <window>
+## <file>`. The command does with that word what it did (nothing); while Tools > `Replay
+## action log...` runs a file, a line whose tab holds another sheet stops the replay with
+## one sentence and changes nothing (the `new_schematic` branch of the dispatcher,
+## src/scheduler.c). A line without the word (an older log) is read as before. Callers:
+## tab_by_hand (a click on a tab, the tab keys), quit_save_window (a Quit).
+proc tab_line_log {} {
+  set w {} ; set f {}
+  catch {set w [xschem get current_win_path]}
+  catch {set f [xschem get schname]}
+  if {$w eq {}} { return }
+  if {$f ne {}} { lappend w $f }
+  catch {xschem log_action "xschem new_schematic switch $w"}
+}
+
 ## Issue 2171, ruling R2 of its repair pass: A HAND'S CHANGE OF TAB IS A LINE OF THE SESSION
 ## LOG. The tab buttons ran the bare `xschem new_schematic switch <window>`, which writes
 ## nothing (the product's own switches use it at every turn). A session that pressed a door
@@ -20137,9 +20240,7 @@ proc tab_by_hand {args} {
   ## Ctrl-Tab (handle_key_press(), src/callback.c) asks for `previous`: the line names the window
   ## that came in front, as a click on that tab's button writes it
   if {[lindex $args end] eq {previous} && $after ne {}} { set args [lreplace $args end end $after] }
-  if {$after ne $before && $after eq [lindex $args end]} {
-    catch {xschem log_action "xschem $args"}
-  }
+  if {$after ne $before && $after eq [lindex $args end]} { tab_line_log }
   return $r
 }
 
@@ -21266,6 +21367,7 @@ proc hierarchy_ask {action {old {}}} {
       ## issue 2032: a never-saved sheet gets the Save as form. The save's ANSWER is read too: a
       ## form whose Save was not carried out because another tab came in front answers 0 in a
       ## window that is not this sheet's, where "modified" says nothing about it
+      quit_save_window   ;# issue 2232: a Quit's save in a tab it brought in front names that tab
       if {[xschem save asked] ne {1} || [xschem get modified]} { return cancel }
       set ans saved
     }
@@ -21468,11 +21570,13 @@ proc hierarchy_carry_saves {action answers latervar} {
           lappend later [list $bak $was]
         }
       } else {
+        quit_save_window   ;# issue 2232
         if {[xschem save asked] ne {1} || [xschem get modified]} { return 0 }   ;# issue 2032: the form, and the save's answer
       }
     }
     if {$l <= $top} { break }
     set ::way_up_file {}
+    quit_save_window   ;# issue 2232: the way up writes its line too
     xschem go_back 0                                     ;# answered above: nothing is asked here
     if {[xschem get currsch] >= $l} { return 0 }         ;# the window is busy and did not move
     if {[way_up_file_lost_stop $action $answers]} { return 0 }   ;# issue 1999
@@ -21547,10 +21651,12 @@ proc hierarchy_carry_drops {action answers} {
         xschem backup drop
         if {$l == 0} { set ::hierarchy_close_no 1 }      ;# the answer was No at the top sheet
       } else {
+        quit_save_window   ;# issue 2232
         if {[xschem save asked] ne {1} || [xschem get modified]} { return 0 }   ;# issue 2032: the form, and the save's answer
       }
     }
     if {$l <= 0} { break }
+    quit_save_window   ;# issue 2232: the way up writes its line too
     xschem go_back 0                                     ;# answered above: nothing is asked here
     if {[xschem get currsch] >= $l} { return 0 }         ;# the window is busy and did not move
   }
@@ -22338,6 +22444,31 @@ proc quit_second_press {} {
   return 1
 }
 
+## Issue 2232: A LINE THAT A QUIT WRITES IN A TAB IT BROUGHT IN FRONT NAMES THAT TAB. Quit asks
+## about every tab and window (quit_ask_all) and carries the answers out in each (quit_carry):
+## it makes each the current one in turn, and what it does there writes its own line (the save
+## of a `Yes`: `xschem save`; a way up of the walk: `xschem go_back 0`). The switch itself
+## wrote nothing, so those lines named no window, and a log given again ran them on the tab in
+## front THERE: measured with three tabs (the bench answered No, the second Yes, the third
+## Cancel), the replay wrote the BENCH's file, with the edit the session had answered No for,
+## and did not save the second tab's sheet. Now, while the questions and the carrying of a
+## Quit are under way (::quit_log_front holds the window the log has in front: the one Quit
+## was pressed in), a line written in another window is preceded by that window's own line,
+## the one a click on its tab writes (`xschem new_schematic switch <window> <file>`: tab_line_log);
+## and where the Quit ends nothing the window that is in front then is written the same way
+## (quit_xschem), so the log given again ends on the tab the session ended on. A line of
+## that kind that finds no such tab stops a replay with one sentence (the `new_schematic`
+## branch of the dispatcher, src/scheduler.c). Outside a Quit this proc does nothing: the
+## close of one tab and the doors that ask inside a block write what they wrote.
+proc quit_save_window {} {
+  if {![info exists ::quit_log_front] || $::quit_log_front eq {}} { return }
+  set w {}
+  catch {set w [xschem get current_win_path]}
+  if {$w eq {} || $w eq $::quit_log_front} { return }
+  tab_line_log
+  set ::quit_log_front $w
+}
+
 proc quit_xschem { {force {}} {door {}}} {
   global tabbed_interface
 
@@ -22415,12 +22546,20 @@ proc quit_xschem { {force {}} {door {}}} {
     # Issue 2051: the Quit is under way from here to its last answer carried out; the count
     # comes off whatever way the questions end, an error included (quit_second_press).
     incr ::quit_under_way
+    ## issue 2232: the window the session log has in front while this Quit asks and carries
+    ## (quit_save_window); where the Quit ends nothing, the window in front then is written
+    set log_front_ {}
+    if {[info exists ::quit_log_front]} { set log_front_ $::quit_log_front }
+    set ::quit_log_front {}
+    catch {set ::quit_log_front [xschem get current_win_path]}
     set rc [catch {
       set go 0
       set plan [quit_ask_all]
       if {$plan ne {cancel} && [campaign_close_ask $again] && [run_close_ask $again]
           && [quit_carry $plan]} { set go 1 }
     } err opts]
+    if {$rc || !$go} { quit_save_window }
+    set ::quit_log_front $log_front_
     incr ::quit_under_way -1
     if {$rc} { return -options $opts $err }
     if {!$go} {

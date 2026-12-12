@@ -9303,7 +9303,15 @@ int carried_levels_release(void)
    * close that asks walks the tab up and writes each `xschem go_back 0` before the destroy
    * line. Without those lines a replay of the log ended inside the block, where the session
    * ended on the bench. One line for each level the tab is down; the log line only: the tab
-   * is not walked, and nothing else of the session changes. */
+   * is not walked, and nothing else of the session changes.
+   * ISSUE 2232: THE LINE BEFORE THEM LETS A REPLAY'S TAB LET GO TOO. Given again, the way up
+   * came to the bench with the edits the tab only carries and the destroy line then asked
+   * `UNSAVED data: want to exit?`, where the session closed the tab without a word. The line
+   * written first is the command a close that asks runs before its own walk (hierarchy_close,
+   * xschem.tcl: `xschem backup carried_release above`, carried_levels_let_go()): the tab of
+   * the replay gives up its record of the sheets it only carries, no file is touched, the way
+   * up shows the bench as its file has it and the destroy line finds nothing to ask about. */
+  log_action("xschem backup carried_release above");
   for(i = 0; i < xctx->currsch && i < CADMAXHIER; ++i) log_action("xschem go_back 0");
   return 1;
 }
@@ -9391,7 +9399,9 @@ int carried_levels_release_wide(void)
   }
   if(!any) return 0;
   carried_levels_let_go();
-  /* the log line only, one for each level the tab is down: see carried_levels_release() */
+  /* the log line only, one for each level the tab is down: see carried_levels_release(); and
+   * before them the line that lets a replay's tab let go (issue 2232, there) */
+  log_action("xschem backup carried_release above");
   for(i = 0; i < xctx->currsch && i < CADMAXHIER; ++i) log_action("xschem go_back 0");
   return 1;
 }

@@ -207,7 +207,11 @@ group S {
         check "R2231-S6 (guards) ANSWERED Cancel the entry writes the comment of a door that was stopped and keeps the sheet, its `*` and its autosave file, as before; ON A SHEET WITH NOTHING UNSAVED it asks nothing and writes the bare `xschem exit`, as before (Cancel: raised, live lines, the comment, {the sheet; `*`; the autosave file}; nothing unsaved: raised, boxes, live lines, comments)" \
             [list $rc [live $seg] [comments $seg {# declined: *}] $kept $rc2 $::boxn [live $seg2] [comments $seg2 {# declined: *}]] \
             [list 0 {} {{# declined: xschem exit}} {tb.sch 1 1} 0 0 {{xschem exit}} {}]
-        # the first of two tabs, edited, answered OK: the tab is closed; the line is as it was
+        # the first of two tabs, edited, answered OK: the tab is closed. Since issue 2232 the
+        # line is the command that was given with its answer (`xschem exit force`): the row
+        # pinned the engine's `xschem new_schematic destroy <the other tab's place>`, which
+        # closed nothing when the log was given again (rows R2232-S1 to S3 of
+        # test_log_lines_replay_as_the_session_went_2232.tcl read the end of that log)
         fresh ; set w0 [cur] ; quiet
         xschem new_schematic create {} $OTH ; upd ; set w1 [cur]
         to $w0 ; del RD ; set n1 [xschem get ntabs] ; set z0 [logsize]
@@ -216,8 +220,8 @@ group S {
         set got [list $rc $::boxn [expr {$n1 - [xschem get ntabs]}] [file tail [xschem get schname]] [live $seg] [comments $seg {# declined: *}]]
         foreach {w name} [xschem tab_list] { catch {xschem new_schematic switch $w ; xschem set_modify 0} }
         tabs_gone [cur]
-        check "R2231-S9 (guard) THE FIRST OF TWO TABS, EDITED, answered OK: the tab is closed and the other sheet is in front; the log's lines are as they were (raised; the box asked; tabs closed; the sheet in front; live lines; comments)" \
-            $got [list 0 1 1 oth.sch [list "xschem new_schematic destroy $w1"] {}]
+        check "R2231-S9 THE FIRST OF TWO TABS, EDITED, answered OK: the tab is closed and the other sheet is in front; the log holds the line of a discard that was answered here too, and no line that names the place that went (raised; the box asked; tabs closed; the sheet in front; live lines; comments)" \
+            $got [list 0 1 1 oth.sch [list {xschem exit force}] {}]
         # one level down, the bench above edited: the box names the bench; the line is as it was
         fresh ; del RD ; quiet ; down x1 ; upd ; set lvl [at] ; set z0 [logsize]
         set rc [press ok {menu_pick File {Close schematic}}]

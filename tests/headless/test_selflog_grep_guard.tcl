@@ -291,8 +291,9 @@
 # Atom 12 (0053 Cadence Ctrl-E window hop) added: the S1 focus_window emit row
 # (utils/cadence_nav.tcl) and the S6 SEAM-EXCLUSIVITY block -- `new_schematic
 # switch` (a shared core: tab-strip/alt2/window-open machinery) must be logged
-# ONLY at the cadence::focus_window seam, never in the C core (else every tab
-# redraw floods the log). `new_schematic` is deliberately NOT in the S2 CVERBS set
+# ONLY by tab_line_log (since issues 2171 and 2232: a hand's click on a tab, a Quit and
+# the cadence::focus_window seam hand their line to it: the S6 block names the one
+# writer), never in the C core (else every tab redraw floods the log). `new_schematic` is deliberately NOT in the S2 CVERBS set
 # (it is Tcl-seam-logged, not C-self-logged, so the Tcl literal log is legitimate).
 # The library_manager do_* mutation seam (atom 7 / 0064) is Tcl-only and its
 # `libmgr::do_*` lines don't start with "xschem " (S2-invisible), so it is
@@ -531,7 +532,7 @@ set MANIFEST {
     {(?n)^\s*xschem\s+log_action\s+\[list\s+libmgr::do_} 14 {do_* mutation-seam logs, one per worker, line-anchored so a commented-out site does not count (atom 7 / 0064)}
   }
   utils/cadence_nav.tcl {
-    {(?n)^\s*xschem log_action "xschem new_schematic switch } 1 {focus_window logs the Cadence Ctrl-E parent-window hop at the entry seam, line-anchored so the prose in the comment above does not count (atom 12 / 0053)}
+    {(?n)^\s*tab_line_log$} 1 {focus_window logs the Cadence Ctrl-E parent-window hop at the entry seam (atom 12 / 0053), since issue 2232 through tab_line_log so that the line carries the sheet its window shows; line-anchored so the prose in the comment above does not count}
   }
   utils/apply_hilight.tcl {
     {(?n)^\s*xschem log_action \[list net_hilight_apply \$style\]} 1 {aphl::try_apply CLICK-arm emit: the click-to-apply style logs the RESOLVED row (atom 15 / 0065 §4 / 0067 §5); the click's own select_at is logged by the core (atom 1) and re-selects the net on replay}
@@ -766,30 +767,47 @@ if {$LOG eq {}} {
 }
 
 # ---------------------------------------------------------------------------
-# S6) new_schematic switch SEAM EXCLUSIVITY (atom 12 / 0053): the Cadence Ctrl-E
-#     parent-window hop is logged ONLY at the cadence::focus_window seam. The core
-#     `new_schematic switch` is shared by the tab-strip click machinery
-#     (xschem.tcl `... switch $w {} 0`, no-draw), alt2 toggle and window-open paths
-#     -- logging in the C core (or in any of those Tcl callers) would flood every
-#     tab redraw. So: exactly ONE Tcl file logs a `new_schematic switch` line, it is
-#     utils/cadence_nav.tcl, and the C scheduler branch logs it nowhere.
+# S6) THE WRITERS OF A `new_schematic switch` LOG LINE ARE NAMED (atom 12 / 0053; issues 2171
+#     and 2232). The core `new_schematic switch` is shared by the tab-strip machinery
+#     (xschem.tcl `... switch $w {} 0`, no-draw), the alt2 toggle and the window-open paths:
+#     a log line in the C core, or in any of those Tcl callers, would flood every tab
+#     redraw. A hand's change of window IS a line of the log, and ONE proc writes it:
+#     tab_line_log (src/xschem.tcl), through which a click on a tab and the tab keys
+#     (tab_by_hand), a Quit (quit_save_window) and the Cadence Ctrl-E parent-window hop
+#     (cadence::focus_window, utils/cadence_nav.tcl) hand theirs, so that every such line
+#     carries the sheet its window shows. The row reads every line that
+#     is no comment in src/*.tcl and utils/*.tcl: a line that holds a writer of the log
+#     (`log_action`, or a wrapper named `..._logged`) and the words `new_schematic` and
+#     `switch`, however the line is spelled (a literal, a list, a join), names the proc it
+#     stands in as a writer, and the one writer must be that proc. What no reading of the
+#     text can see: a proc that is handed the whole line by its caller in a variable, a line
+#     built in a variable on one line and written on the next, a line continued with a
+#     backslash, and a word of the line held in a variable (a Limit of this row).
 # ---------------------------------------------------------------------------
-set nsw_files {}
-set nsw_total 0
+set nsw_writers {}
 foreach rel [concat [glob -directory [file join $REPO src] *.tcl] \
                     [glob -directory [file join $REPO utils] *.tcl]] {
   set t [srctext [string range $rel [expr {[string length $REPO]+1}] end]]
-  set n 0
+  set cur {(top level)}
   foreach L [split $t \n] {
+    if {[regexp {^\s*proc\s+(\S+)} $L -> nm]} { set cur [string trimleft $nm :] }
     if {[regexp {^\s*#} $L]} continue
-    if {[regexp {log_action\s+["\{]?xschem new_schematic switch} $L]} { incr n }
+    append nsw_body([file tail $rel]:$cur) $L \n
+    if {[regexp {log_action|_logged\M} $L] && [regexp {\mnew_schematic\M} $L] && [regexp {\mswitch\M} $L]} {
+      lappend nsw_writers [file tail $rel]:$cur
+    }
   }
-  if {$n > 0} { lappend nsw_files [file tail $rel] ; incr nsw_total $n }
 }
-check "S6 exactly one Tcl 'new_schematic switch' log line exists" \
-  [expr {$nsw_total == 1}] "total=$nsw_total files=$nsw_files"
-check "S6 the sole 'new_schematic switch' logger is cadence_nav.tcl (focus_window seam)" \
-  [expr {$nsw_files eq {cadence_nav.tcl}}] "files=$nsw_files"
+set nsw_writers [lsort -unique $nsw_writers]
+check "S6 the one proc that writes a 'new_schematic switch' log line is tab_line_log" \
+  [expr {$nsw_writers eq {xschem.tcl:tab_line_log}}] "writers=$nsw_writers"
+set nsw_hand {}
+foreach pr {xschem.tcl:tab_by_hand xschem.tcl:quit_save_window cadence_nav.tcl:cadence::focus_window} {
+  set b {} ; catch {set b $nsw_body($pr)}
+  lappend nsw_hand [list [lindex [split $pr :] 1] [regexp {\mtab_line_log\M} $b] [regexp {log_action} $b]]
+}
+check "S6 a click on a tab (tab_by_hand), a Quit (quit_save_window) and the Ctrl-E hop (cadence::focus_window) hand their line to tab_line_log and write none themselves" \
+  [expr {$nsw_hand eq {{tab_by_hand 1 0} {quit_save_window 1 0} {cadence 1 0}}}] "got=$nsw_hand"
 # The C cores must not self-log the SWITCH form (that is the tab-strip/alt2/window-open
 # machinery). Scan ALL C files the switch machinery lives in -- scheduler.c (the dispatch
 # branch) AND xinit.c (switch_window/new_schematic) AND callback.c (the EnterNotify/FocusIn

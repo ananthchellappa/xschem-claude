@@ -412,7 +412,9 @@ group T {
         catch {prev_tab} ; update ; set c4 [cur] ; set seg4 [live [logslice $z0]]
         check "D2171-T1 A CLICK ON THE BENCH'S TAB (real events on its button) is a line of the session log; a click on the tab that is in front already writes nothing; the product's own switch writes nothing, as before; the key's road to the previous tab (prev_tab, which presses the button) writes its line (steps that raised; the click: the tab in front, the lines; the second click: the tab in front, the lines; the bare switch: the lines; prev_tab: the tab in front, the lines)" \
             [list $::l_raised [list $c1 $seg1] [list $c2 $seg2] $seg3 [list $c4 $seg4]] \
-            [list 0 [list $w0 [list "xschem new_schematic switch $w0"]] [list $w0 {}] {} [list $w0 [list "xschem new_schematic switch $w0"]]]
+            [list 0 [list $w0 [list "xschem new_schematic switch [list $w0 $TB]"]] [list $w0 {}] {} [list $w0 [list "xschem new_schematic switch [list $w0 $TB]"]]]
+        # (turned by issue 2232: the tab's line carries the file of the sheet the tab shows,
+        # so that a replay proves the sheet before it carries the next lines out there)
         tabs_gone $w0 ; xschem set_modify 0
 
         # the road of the reading: the door, a click on the bench's tab, an edit there, the door again
@@ -453,7 +455,8 @@ group T {
         set fend {} ; catch {set fend [dict get $fr end]}
         check "D2171-T3 THE DOOR, A CLICK ON THE BENCH'S TAB, AN EDIT TYPED THERE, A CLICK BACK ON THE BLOCK'S TAB, File > Quit Xschem ANSWERED Cancel, THEN THAT PART OF THE LOG IN A FRESH XSCHEM: no stop, no question, the block's tab in front, and the edit is on the bench (steps that raised; the session: the tab in front is the block's, the bench's `*`; the log's lines that change the tab; the fresh xschem: its answer, raised, `replay STOPPED` said, questions of a Quit, the end is the session's)" \
             [list $raisedB [expr {[dict get $endB front] eq $w1}] [lindex [dict get $endB sheets] 0 4] [lsearch -all -inline -glob [live $segB] {xschem new_schematic switch *}] [catch {dict get $fr answer} a ; set a] [catch {dict get $fr raised} a ; set a] [catch {dict get $fr stopped} a ; set a] [catch {dict get $fr asksave} a ; set a] [expr {$fend eq $endB}]] \
-            [list 0 1 1 [list "xschem new_schematic switch $w0" "xschem new_schematic switch $w1"] 1 0 0 0 1]
+            [list 0 1 1 [list "xschem new_schematic switch [list $w0 $TB]" "xschem new_schematic switch [list $w1 [file join $scratch blk.sch]]"] 1 0 0 0 1]
+        # (turned by issue 2232: each tab's line with the file of its sheet)
         if {$fend ne $endB} { puts "note: the session ended {$endB}" ; puts "note: the fresh xschem answered {$fr}" }
 
         # inside a scope that writes nothing, and what the buttons' commands read as
@@ -483,7 +486,12 @@ group R {
             rename ::ask_save {} ; rename ::r_held_ask_save ::ask_save
             return $rc
         }
-        # R1: a typed line that did work and then met a Quit answered Cancel stays a live line
+        # R1: a typed line that did work and then met a Quit answered Cancel stays a live line.
+        # Turned by issue 2232's closing read for the line of SEVERAL commands (one rule for a
+        # door given up inside such a line): its commands before the Quit are lines of their
+        # own, live, and the Quit given up is its comment; the row asserted the line whole
+        # and live, and given again that line asked the Quit's question again. The two lines
+        # of ONE command (`source`, the replay) stay whole and live, as they were.
         set qf [file join $scratch r_edit_quit.tcl]
         wfile $qf "xschem wire 600 -300 700 -300\nquit_xschem"
         set got {}
@@ -491,12 +499,13 @@ group R {
             fresh ; quiet ; set n0 [xschem get wires] ; set z0 [logsize]
             set rc [r_quit [list ciw_type $line]]
             set seg [logslice $z0]
-            lappend got [list $rc [expr {$::r_asked > 0}] [expr {[xschem get wires] - $n0}] [expr {[live $seg] eq [list $line]}] [llength [comments $seg {# declined: *}]]]
-            if {[live $seg] ne [list $line]} { puts "note: typed {$line}: the log holds {[live $seg]} {[comments $seg {#*}]}" }
+            set want [list $line] ; if {[llength [door_line_commands $line]] > 1} { set want [list {xschem wire 600 -300 700 -300}] }
+            lappend got [list $rc [expr {$::r_asked > 0}] [expr {[xschem get wires] - $n0}] [expr {[live $seg] eq $want}] [comments $seg {# declined: *}]]
+            if {[live $seg] ne $want} { puts "note: typed {$line}: the log holds {[live $seg]} {[comments $seg {#*}]}" }
             xschem set_modify 0
         }
-        check "D2171-R1 A LINE TYPED IN THE COMMAND WINDOW THAT DID WORK AND THEN MET A Quit ANSWERED Cancel (`source <a file of an edit and quit_xschem>`, `replay_action_log_run <that file>`, one line of the edit and the Quit) IS IN THE LOG AS TYPED, a live line, and no comment stands for it (for each: raised; the Quit asked; wires drawn; the log's live lines are the typed line alone; comments of a stopped door)" \
-            $got [list {0 1 1 1 0} {0 1 1 1 0} {0 1 1 1 0}]
+        check "D2171-R1 A LINE TYPED IN THE COMMAND WINDOW THAT DID WORK AND THEN MET A Quit ANSWERED Cancel (`source <a file of an edit and quit_xschem>`, `replay_action_log_run <that file>`, one line of the edit and the Quit) KEEPS ITS WORK IN THE LOG, live: the two lines of one command as typed with no comment, the line of two commands as the edit's own line and the Quit's comment (for each: raised; the Quit asked; wires drawn; the log's live lines are the typed line alone, or for the line of two commands the edit's command alone; comments of a stopped door)" \
+            $got [list {0 1 1 1 {}} {0 1 1 1 {}} {0 1 1 1 {{# declined: quit_xschem}}}]
         fresh ; quiet ; set z0 [logsize]
         r_quit [list ciw_type "source $qf"]
         set segS [logslice $z0] ; set endS [endstate2171 $scratch]
@@ -751,7 +760,8 @@ group W {
         set fend {} ; catch {set fend [dict get $fr end]}
         check "D2171-W6 Ctrl-Tab BY THE REAL KEY, two tabs, the bench's in front: the other tab comes in front and the key writes the line a click on that tab writes; an edit typed after it is on that tab's sheet, and in a FRESH xschem too; with one tab the key writes nothing ({the tab in front after the key with one tab, its lines}; the second tab is not the first; the tab in front after the key; the key's lines; {the tab, its sheet, its wires after the edit}; the fresh xschem: raised, `replay STOPPED` said, the end is the session's)" \
             [list $one [expr {$w1 ne $w0}] [expr {$c1 eq $w1}] $segK $here [catch {dict get $fr raised} a ; set a] [catch {dict get $fr stopped} a ; set a] [expr {$fend eq $endS}]] \
-            [list [list $w0 {}] 1 1 [list "xschem new_schematic switch $w1"] [list $w1 t2.sch 1] 0 0 1]
+            [list [list $w0 {}] 1 1 [list "xschem new_schematic switch [list $w1 $f2]"] [list $w1 t2.sch 1] 0 0 1]
+        # (turned by issue 2232: the key's line with the file of the sheet that came in front)
         if {$fend ne $endS} { puts "note: W6 the session ended {$endS}" ; puts "note: W6 the fresh xschem answered {$fr}" }
     }
 }

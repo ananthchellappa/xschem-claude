@@ -8623,11 +8623,11 @@ startup_quiz::add tab-click-in-session-log {
        later edit in whatever tab it has in front.}
   ok  false
   why {A click on a tab, the keys to the next and the previous tab, and Ctrl-Tab (back to
-       the tab that was in front before) write xschem new_schematic switch and the tab's
-       window when the tab in front really changed. A replay follows the session from tab
+       the tab that was in front before) write xschem new_schematic switch, the tab's
+       window and its sheet when the tab in front really changed. A replay follows the session from tab
        to tab, so an edit made on the bench after a look into a block's tab is on the bench
        again (issue 2171).}
-  proof {[P_body tab_by_hand {xschem log_action "xschem $args"}]
+  proof {[P_body tab_by_hand {tab_line_log}] && [P_proc tab_line_log]
          && [P_has src/xinit.c {tab_by_hand new_schematic switch .x}]
          && [P_has src/callback.c {tcleval("tab_by_hand new_schematic switch previous");}]}
 }
@@ -8793,6 +8793,29 @@ startup_quiz::add open-yes-then-form-left-logs-the-save {
        then the load with the file's name.}
   proof {[P_proc door_press_is_own]
          && [P_has src/actions.c {door_press_is_own {xschem load}}]}
+}
+startup_quiz::add quit-yes-save-names-its-tab {
+  type tf  kind shipped  topic {Session log: doors given up}
+  q   {Three tabs hold unsaved edits. You press File > Quit Xschem, answer Yes for a tab
+       that is not in front and Cancel for another. The session log says which tab was
+       saved.}
+  ok  true
+  why {Before that save's line the log holds the tab's own line with the sheet it showed,
+       xschem new_schematic switch <tab> <file> (issue 2232). Given again, a replay saves
+       that sheet; where the tab of that name holds another sheet it stops and saves none.}
+  proof {[P_proc quit_save_window] && [P_proc tab_line_log]
+         && [P_body hierarchy_ask {quit_save_window}]
+         && [P_has src/scheduler.c {lines after this one would be carried out on another sheet. "}]}
+}
+startup_quiz::add replay-missing-tab-goes-on {
+  type tf  kind myth  topic {Session log: doors given up}
+  q   {A session log is given again through Tools > Replay action log. One of its lines
+       names a tab that is not open now. The replay goes on, on the tab in front.}
+  ok  false
+  why {The replay stops at that line and says so in the Command window (issue 2232): the
+       lines after it would land on another sheet. Open the tabs as the session had them,
+       then give the log again.}
+  proof {[P_has src/scheduler.c {that name is open here, so the lines after this one would land on another sheet}]}
 }
 
 # ---------------------------------------------------------------------- This quiz

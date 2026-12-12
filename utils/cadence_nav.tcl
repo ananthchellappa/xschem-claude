@@ -146,7 +146,10 @@ proc cadence::focus_window {win} {
   # stable as the monotonic window number (both encode creation order) and the common
   # parent `.drw` is rock-solid. Logged AFTER the same-window early-out above so a no-op
   # switch records nothing. (cf. new_blank_window's create_window log, issue 0055.)
-  xschem log_action "xschem new_schematic switch $win"
+  # Issue 2232: the line carries the sheet the window shows, as every tab's line does
+  # (tab_line_log, xschem.tcl): given again where that window holds another sheet, the
+  # bare line let the save after it write that sheet's file.
+  tab_line_log
   catch {
     set top [winfo toplevel $win]
     set curtop {}

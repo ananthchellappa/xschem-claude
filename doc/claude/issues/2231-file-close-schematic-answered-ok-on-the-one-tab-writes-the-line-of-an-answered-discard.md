@@ -1,6 +1,6 @@
 # 2231 — File > `Close schematic` answered `OK` on the one tab writes the line of a discard that was answered
 
-**STAMP:** `v1 claim=fixed tree=da2c31c76 stamped=2026-12-12 fix=taken open=4`
+**STAMP:** `v1 claim=fixed tree=4b5eb1d9e stamped=2026-12-12 fix=taken open=3`
 
 Item R, part 1, of the second batch of the twelfth round of the batch
 `doc/claude/left_1915_batch/`: the card
@@ -83,11 +83,13 @@ The same holds with the tabs off, in the one window (measured by hand).
    writes it. `leave`.
 3. **`xschem exit` typed in the Command window and answered `OK`** stays the live typed line
    (measured; the same before): a replay asks again. The card names the File menu's entry.
-4. **Older, met beside the road: the FIRST of two tabs closed** (File > `Close schematic`,
-   answered `OK`) writes `xschem new_schematic destroy .x1.drw`: the sheets were swapped
-   before the tab went, so the line names the tab the OTHER sheet came from. Replayed in a
-   fresh xschem it closes nothing and says nothing: the replay ends with two tabs and the
-   edits the session had dropped (measured; the same before).
+4. **Built in issue 2232** (it was: the FIRST of two tabs closed wrote `xschem new_schematic
+   destroy .x1.drw`, the place the OTHER sheet came from, and a replay closed nothing). The
+   close of the first tab's sheet with another tab open now writes what the session closed:
+   `xschem exit force` where the close was answered, the bare `xschem exit` where nothing was
+   asked (row `R2231-S9`, turned by issue 2232, and rows `R2232-S1` to `R2232-S3`). Given
+   again, `xschem exit force` leaves the autosave copy the session's answer had removed:
+   issue 2232's Limits and its Open list.
 
 ## Tests
 

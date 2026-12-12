@@ -674,3 +674,1192 @@ No process of mine is left.
    left that line asks again when the log is given again; with a file chosen the log holds
    the open's line alone and the edit is lost unasked, as on the code before (open card O6,
    with `xschem load -inplace {<file>}` typed: part 2's).
+
+# Part 2 (issue 2232), the builder's receipt, 12 December 2026
+
+(What follows is the first cut as it was handed back at 04:54. The repair pass after the
+second reading is `## Repair pass` at the end of this file; where the two differ, that
+section and issue 2232 hold. `## Join` below was brought up to date by the repair pass.)
+
+Card N27 (`older-the-session-log-three-doors-whose-lines-do-not-replay-as-the-session-went`,
+answered `build`) and points 2 to 5 of `/home/analog/gbs15/R13/R/ADD2.md`. Built in my own
+copy `/home/analog/g13rp` (a linked worktree at `4b5eb1d9e`, uncommitted); my folder is
+`/home/analog/gbs15/R13/R/p2/`. The code before is `/home/analog/g13trunk` (clean at
+`4b5eb1d9e`, built), read only: its binary ran my suite for the red runs.
+
+Procs and C functions changed or added, by name:
+
+- `src/xschem.tcl`: `door_typed_first` (NEW), `quit_save_window` (NEW), `hierarchy_ask`,
+  `hierarchy_carry_saves`, `hierarchy_carry_drops`, `quit_xschem`.
+- `src/actions.c`: `door_stop_log()`, `ask_new_file()`, `go_back()`, `clear_schematic()`.
+- `src/save.c`: `carried_levels_release()`, `carried_levels_release_wide()`.
+- `src/scheduler.c`: the `save`, `new_schematic`, `exit` (both arms: tabs, separate
+  windows) and `load` branches of the dispatcher.
+- `src/callback.c`: the Ctrl-s branch of `handle_key_press()`.
+- Not touched: `replay_action_log_run` and every proc of the replay door (item RA's). The
+  `new_schematic` branch only READS the door's `replay_quit(live)`.
+
+## What is built
+
+Every change is to what the session LOG holds. No box, no question, no answer and no
+sentence of a door changed, but for the one new sentence of point 3.
+
+1. **N27 (1), the Quit's save names its tab.** Quit brings each tab in front in turn. Before
+   a line it writes in a tab that the log does not have in front (the save of a `Yes`, a way
+   up of the walk) the log now holds that tab's own line, `xschem new_schematic switch
+   <window>`, the line a click on the tab writes; where the Quit ends nothing, the tab in
+   front then is written the same way. Rows `R2232-Q1`, `Q2`, guard `Q5`.
+2. **N27 (1), a save that failed leaves no live line.** It is the comment `# failed: xschem
+   save`, at the command `xschem save` (File > Save, the toolbar, the `Yes` of a Quit and of
+   a tab's close) and at the key Ctrl-s. Rows `R2232-Q3`, `Q4`, `Q6`. Confirm card P2-C1.
+3. **N27 (2), a tab's line that finds no tab stops the replay** with one sentence, through
+   RA's own stop: the line itself raises while the door runs a file. Rows `R2232-U1`, guard
+   `U2`, `U4` (no display).
+4. **N27 (3), the block's tab closed without a word.** The silent close writes `xschem
+   backup carried_release above` before its `xschem go_back 0` lines; given again the
+   destroy line asks nothing. Rows `R2232-C1` (File > `Close schematic`), `C2` (Ctrl-w).
+5. **ADD2 point 2, the save of a `Yes` at the other doors.** File > `Clear Schematic` and
+   the way up write `xschem save` before their own line, only where the file was written
+   under the sheet's own name. Rows `R2232-Y3`, `Y4`.
+6. **ADD2 point 3, the two typed roads.** `xschem wire ... ; xschem load`, `Yes`, a file
+   chosen: the wire's line, `xschem save`, the open's line. `xschem load -inplace {<file>}`
+   typed, `Yes`: `xschem save`, then the typed line. Rows `R2232-Y1`, `Y2` (form left), `Y5`.
+7. **ADD2 point 4, a close's line that named a window.** The close of the main window's own
+   sheet with another tab or window open writes the command that was given (`xschem exit
+   force` where a discard was answered, the bare `xschem exit` where nothing was unsaved)
+   and not `xschem new_schematic destroy <the place the other sheet came from>`. Rows
+   `R2232-S1`, `S2`, `S3`.
+8. **ADD2 point 5 (the reader's F7), the typed line that lost its first command.** A typed
+   line of several commands whose LAST command is a door stopped at `save file?` has the
+   commands before the door written live, then the door's comment alone: for a line ending
+   in `xschem load`, `xschem clear schematic`, `xschem go_back`. Rows `R2232-F1`, `F2`, `F4`,
+   guard `F3`. The STOP rule did not fire: no row of
+   `test_doors_ask_before_sheet_goes_1994` or `test_typed_reload_and_clear_ask_2029` turned
+   (94 and 71 checks with the log, unchanged).
+
+Also handed over: the suite `tests/headless/test_log_lines_replay_as_the_session_went_2232.tcl`,
+registered in both lists before `test_no_untitled_litter`; the issue file
+`doc/claude/issues/2232-lines-of-the-session-log-that-did-not-replay-as-the-session-went.md`
+(stamped `tree=4b5eb1d9e`); two tip-of-the-day questions (`quit-yes-save-names-its-tab`,
+`replay-missing-tab-goes-on`; the topic `Session log: doors given up` now holds 5); issues
+2192, 2231 and 2171 brought to the last state (their Limits and Open lists pointed at issue
+2232, their stamps' `open=` counts lowered to 4, 3 and 7).
+
+## What is not built
+
+- **N27's fourth thing** (the Descend form's `OK` writes `xschem unselect_all`): it answers
+  the owed `rule 1620`. Nothing changed there.
+- **The two doors at the question about the bench above a block** (issues 1994 and 2029,
+  the user's by name): a typed line of two commands answered `Cancel` there is still one
+  comment. Card P2-O1.
+- A second tab or a separate window, edited, closed with `OK` (card P2-O3); a typed line of
+  several commands ending in `xschem clear schematic` or `xschem load -inplace`, `Yes`
+  (card P2-O4); the save answered `No` before an empty sheet goes over a design (card
+  P2-O5).
+- A rehearsal in the user's form (below).
+
+## Rows, and how each was seen red
+
+The suite has 25 rows on the arm with the log. Red runs: the suite of my copy against the
+binary and the Tcl of the code before (`XSCHEM=/home/analog/g13trunk/src/xschem`,
+`--logdir`; `p2/logs/test_log_lines_replay_as_the_session_went_2232_b6_logdir.txt`, with the
+rows' notes in `p2/logs/direct_b6direct.txt`): **20 FAILED, 5 passed**. After, on my build:
+**ALL PASS (25 checks)**.
+
+| row | red on the code before, by what |
+|---|---|
+| `U1` | the replay went on: answer 1, no `replay STOPPED`, the wire drawn on the tab in front |
+| `U3` | red only because the two helpers are not there (`invalid command name "quit_save_window"`); it is the guard that they do nothing outside a Quit and a typed line |
+| `Q1`, `Q2` | the Quit's live lines were `xschem save` alone; given again the BENCH's file was written |
+| `Q3`, `Q4` | a live `xschem save` after a save that failed; given again the file was written |
+| `Q6` | the key Ctrl-s and the command each wrote a live `xschem save` for a write that failed |
+| `C1`, `C2` | no `carried_release` line; given again one box came up |
+| `F1`, `F2`, `F4` | the wire's line in no line of the log; given again no wire |
+| `Y1` to `Y5` | no `xschem save` line; the end of the log given again differs from the session's |
+| `S1`, `S2`, `S3` | the line was `xschem new_schematic destroy .x1.drw`; given again nothing closed |
+
+Green before and after (guards): `U2`, `Q5`, `F3`, and the fixture's `E1`, `E2`.
+
+Every row that says "given again" starts a second xschem (`fresh_replay` of the suite: the
+binary under `timeout 150`, `--nolog`, its own rc file) on a fresh copy of the files, gives
+it the slice of the log through `replay_action_log_run`, and reads where it ends: the
+sheet, the tabs, the tab in front, each file changed or not, what stands beside the cells,
+and the boxes and forms that came up.
+
+Rows of part 1's suites that I turned, each with its reason in the row:
+`R2192-Y4` (`test_given_up_doors_leave_comment_2192.tcl`: the typed two-command line, `Yes`,
+the form left, now expects the live lines `xschem wire 600 -300 700 -300` and `xschem save`)
+and `R2231-S9` (`test_close_schematic_ok_writes_discard_line_2231.tcl`: the first of two
+tabs closed with `OK` now expects `xschem exit force`; it was a row that pinned the older
+line). Both suites against the binary of the code before, with the log
+(`p2/logs/family_bt.txt`): `1 FAILED (31 passed)` at `R2192-Y4` and `1 FAILED (11 passed)` at
+`R2231-S9`, nothing else red.
+
+## Runs: three arms, the last state
+
+All through `tests/headless/run_suites.sh` with `env -u DISPLAY AUDIT_DISPLAY=private`,
+one suite at a time, each behind the guard, niced, under `timeout 900` (`p2/run_arm.sh`).
+
+| suite | `--nogui` | display | `--logdir` |
+|---|---|---|---|
+| `test_log_lines_replay_as_the_session_went_2232` | ALL PASS (6) | ALL PASS (5) | ALL PASS (25) |
+| `test_given_up_doors_leave_comment_2192` | ALL PASS (5) | ALL PASS (5) | ALL PASS (32) |
+| `test_close_schematic_ok_writes_discard_line_2231` | ALL PASS (4) | ALL PASS (3) | ALL PASS (12) |
+| `test_doors_ask_before_sheet_goes_1994` | ALL PASS (3) | ALL PASS (94) | ALL PASS (94) |
+| `test_typed_reload_and_clear_ask_2029` | ALL PASS (11) | ALL PASS (57) | ALL PASS (71) |
+
+On `--nogui` and on the display my suite prints `skip:` for the rows `Q`, `C`, `F`, `Y`,
+`S` (the session log is not open on those arms) and, on the display arms, for `U4`.
+
+The family (44 suites, `p2/family_list.txt`: the session log's, the replay door's, the
+doors that ask, the Quit's and the closes') and the fences:
+
+| arm | suites | PASS | the rest |
+|---|---|---|---|
+| `--logdir` (`p2/logs/family_f3_logdir.txt`, the last state but for three comments in `src/actions.c`) | 56: mine, the 44, 11 fences | 54 | `test_action_log_libmgr` NORESULT; `test_descend_doors_1228` FAIL (`1 FAILED (0 passed)`) |
+| display (`family_f2_display.txt`) | 48: mine, the 44, 3 fences (`test_startup_quiz` 786 checks, `test_ase_saved_results_1705`, `test_no_untitled_litter`) | 46 | `test_action_log_libmgr`, `test_context_menu_log` NORESULT |
+| `--nogui` (`family_f2_nogui.txt`) | 56 | 50 | 2 SKIP by themselves (`test_cadence_window_hop_log`: no Tk; `test_close_other_window_1720`: no X); the same 2 NORESULT; 2 FAIL that were mine, repaired and run again green (`test_startup_quiz` 701 checks, `test_selflog_grep_guard` 391 checks: findings F5 and F1) |
+
+None of the reds that stand is mine: `test_action_log_libmgr`, `test_context_menu_log` and
+`test_descend_doors_1228` (a fence of the list without a display; red with a display) answer
+the same against the binary of the code before (`p2/logs/test_action_log_libmgr_b1_logdir.txt`,
+`test_context_menu_log_bc_*.txt`, `family_bt.txt`). The first two are in no list of
+`tests/run_regression.tcl`.
+
+The fences, on `--nogui` where they are registered: `test_startup_quiz` (701),
+`test_issue_stamp` (102), `test_home_isolation` (123), `test_registered_banner_1626` (10),
+`test_selflog_grep_guard` (391), `test_descend_doors_1228` (31), `test_ase_saved_results_1705`,
+`test_ase_simchoice_1395`, `test_fluid_capture_1817`, `test_snprintf_fmt_1608`,
+`test_no_untitled_litter` (21): all green at the end.
+
+After the last change to a source file (three comments in `src/actions.c`, then a serial
+`make`, rc 0) these ran again on the new binary (`p2/logs/family_h1.txt`): 21 of 21
+PASS. With the log: mine (25), 2192 (32), 2231 (12), 1994 (94), 2029 (71), 2171 (44),
+`test_quit_asks_first_1978` (38), 2166 (33), 2096 (84). `--nogui`: mine (6),
+`test_startup_quiz` (701), `test_selflog_grep_guard` (391), `test_issue_stamp` (102),
+`test_home_isolation` (123), `test_registered_banner_1626` (10), `test_no_untitled_litter`
+(21). Display: mine (5), 2192 (5), 2231 (3), `test_startup_quiz` (786),
+`test_no_untitled_litter` (21). `make -C src -q` answers 0: the binary handed back is the
+one of the sources handed back.
+
+## States beside the item that I tried
+
+- **A Quit that goes through** (`p2/m4.tcl`, `p2/logs/m4_after.txt`, `m4_before.txt`): the
+  bench answered `No`; a second tab one level down in a block, the block `Yes`, the sheet
+  above it `Yes`. After, the log ends `xschem new_schematic switch .x1.drw | xschem save |
+  xschem go_back 0 | xschem save | xschem exit closewindow force`; given again the block's
+  and the second tab's files are written, the bench's file is untouched, and the quit line
+  asks about the bench only (RA's rule: the replay stops at the quit line). Before, the log
+  held no tab's line; given again the BENCH's file was written with the edit answered `No`,
+  and the other two files were not.
+- **The tabs off** (separate windows; `p2/m3.tcl`, the suite's groups `Q` and `S` with
+  `tabbed_interface 0`; `p2/logs/direct_m3_after.txt`): ALL PASS (10 checks). A probe, not
+  a row of the suite.
+- **The real `save file?` box** (`p2/m5.tcl`, `p2/run_m5.sh`, `p2/logs/m5_after.txt`,
+  `m5_before.txt`): 1366x768 under openbox on a private display, no stand-in for
+  `ask_save`, the box's own buttons pressed (`No` for the bench, `Yes` for the second tab,
+  `Cancel` for the third; the box `Ask Save` 360x130 came up three times, each with its tab
+  in front). After: the log ends `xschem new_schematic switch .x1.drw | xschem save |
+  xschem new_schematic switch .drw | # declined: quit_xschem`; given again in a fresh
+  xschem no window came up, the second tab's file was written, the bench's and the third
+  tab's were not, the bench's tab was in front: the session's end. Before: the log ends
+  `xschem save | # declined: quit_xschem`; given again the BENCH's file was written and the
+  second tab's was not.
+- **No display**: row `U4` (the fresh xschem started with `--nogui`).
+- **One tab**: the tab's line that names the tab in front (`.drw` in a session of one tab)
+  does not stop a replay; the first cut of the check did stop it, and guard row `U2` caught
+  it.
+
+## In the user's form
+
+Half done. Part 1's rehearsal runner (`/home/analog/gbs15/R13/R/reh/run.sh`: the user's
+own start line and a copy of their settings) was NOT adapted to this part in the time I
+had. What was done in its place: the probe `m5.tcl` above, a Quit of three tabs with the
+REAL `save file?` box at 1366x768 under openbox, its buttons pressed, the session's log
+given again in a second xschem, before and after. It runs on the suite's fixture with the
+suite's settings, not with the user's start line, their settings or their designs, and
+only the Quit's road was driven that way: the closes, the typed lines and the stopped
+replay have the rows only (stand-ins for `ask_save` and `tk_messageBox`). A `look` is
+owed by whoever lands this.
+
+## Decisions that are the user's
+
+Open cards (each is also in issue 2232's Open list, same order):
+
+- **P2-O1** (BUILT since: Pass A for the doors' comment, the closing read's ruling 5 for
+  the typed line of two commands; "Last pass (part 2)" below. At the open the line was
+  whole and live, not one comment.) The two doors at the question about the bench above a block (issues 1994 and
+  2029, yours by name): a typed line of two commands answered `Cancel` there is one
+  comment, and the first command is lost when the log is given again. `build`: the rule of
+  point 8 at those two doors. `leave`. Not built because the doors are yours; I recommend
+  `build`: it changes the log only.
+- **P2-O2** `xschem exit force` given again closes the sheet and leaves the autosave file of
+  the edits the session dropped (rows `R2232-S1`, `S3` pin it). `build`: with `force` the
+  close of a tab removes that file, as the close of the last tab does. `leave`: nothing is
+  lost, the next open of the cell offers the edits. I recommend `leave`.
+- **P2-O3** A second tab or a separate window, edited, closed with `OK`, still writes
+  `xschem new_schematic destroy <window>`, which asks its box again when the log is given
+  again. `build`: a line that names its window and carries the answer. `leave`: a box is
+  the safe side. I recommend `leave` for now.
+- **P2-O4** (BUILT since: the repair pass, ruling 3; the closing read's ruling 4.) A typed line of several commands ending in `xschem clear schematic` or `xschem
+  load -inplace {<file>}`, `Yes`: the save is in no line. `build`: small. `leave`. I
+  recommend `build`.
+- **P2-O5** A save answered `No` before an empty sheet goes over a design writes the live
+  `xschem save` (read in the code, not driven). `build`: a comment, after it is measured.
+  `leave`.
+
+Confirm cards (a choice I had to make to build):
+
+- **P2-C1** A save whose write failed is the COMMENT `# failed: xschem save`. The card says
+  "nothing is written"; with no line at all the wrapper of the menu's pick, or the Command
+  window, would write its own LIVE line for the press. The other way: teach each wrapper to
+  write nothing.
+- **P2-C2** The Quit's save names its tab by the tab's own line before it (`xschem
+  new_schematic switch <window>`), not by a new word of `xschem save`. The other way: a
+  form of `xschem save` that takes a window.
+- **P2-C3** The line of the block's tab closed without a word is the command `xschem backup
+  carried_release above`, which the tree had (a close that asks runs it): no new word.
+
+## Findings
+
+### F1 MEDIUM, older, a fence that reads a spelling: row `S6` of `test_selflog_grep_guard`
+
+`S6` says "exactly one Tcl file logs a `new_schematic switch` line, and it is
+`utils/cadence_nav.tcl`". It counts lines that match `log_action "xschem new_schematic
+switch`. Since issue 2171 `tab_by_hand` (`src/xschem.tcl`) writes that line too, as
+`xschem log_action "xschem $args"`, which the row does not count. My `quit_save_window`
+first wrote the literal and `S6` went red on `--nogui` (2 FAILED); I then handed the line
+over as a list of its words, as `tab_by_hand` hands its own, and the row is green (391
+checks). So the row's sentence is not what the tree does, before me and after me: three
+writers, one counted. The row's REASON (the machinery's own switches must not flood the
+log) still holds: none of the three is the machinery. For the driver: turn `S6` so that it
+names its writers. I did not turn a fence that is no part of this item.
+
+### F2 LOW, mine, a Limit: `xschem exit force` given again leaves the autosave file
+
+Card P2-O2. The session's `OK` removed the file; the replay's own edit writes one and the
+line does not remove it. The fail-safe side: nothing is lost.
+
+### F3 LOW, older: a second tab or a separate window, edited, closed with `OK`
+
+Card P2-O3. Measured by the second reader of issue 2231 with the tabs off; for a tab read,
+not driven.
+
+### F4 LOW, older, not mine: two unregistered suites give no result
+
+`test_action_log_libmgr` (`exit 1 — binary never reported`, all three arms) and
+`test_context_menu_log` (`exit 0 — binary never reported` on `--nogui` and on the display;
+it passes with `--logdir`). Both are the same against the binary of the code before
+(`p2/logs/test_action_log_libmgr_b1_logdir.txt`, `test_context_menu_log_bc_nogui.txt`,
+`test_context_menu_log_bc_display.txt`), and neither is in a list of
+`tests/run_regression.tcl`.
+
+### F5 LOW, mine, repaired: a quiz proof that looked for a sentence broken across two source lines
+
+`P_has` reads the file's text as it stands, so a C string literal cut across two lines is
+not found whole. Row `A15` of `test_startup_quiz` went red on `--nogui`; the proof now
+looks for a piece that sits on one line. Seen only because the fences ran after the last
+edit of the bank.
+
+## Gaps I know of
+
+- No rehearsal with the user's start line and settings; the real box was pressed for the
+  Quit's road only (above).
+- With the tabs off the Quit's lines and the close of the main window's sheet are a probe's
+  (`m3.tcl`), not rows.
+- A click on another tab while a form of a Quit is up (the form holds no grab): the click
+  writes its line, the Quit brings its own tab back without one. Not driven.
+- A typed line of several commands one of which writes its own line (`xschem delete ;
+  xschem load`): the commands that write none are in no line, as before. Not built.
+- The key for File > `Clear Schematic` with `Yes`, and Ctrl-n with `Yes`: read (the same
+  functions), not driven.
+- Ctrl-w on the first of two tabs answered `Yes` (the save's line, then `xschem exit force`,
+  by the code as read): not driven; row `S3` drives `No`.
+- `xschem wire ... ; xschem go_back` typed in a block and answered `Yes` (the wire's line,
+  `xschem save`, `xschem go_back` by the code as read): not driven; the rows drive that
+  line with `Cancel` (`F4`) and the key Ctrl-e with `Yes` (`Y4`).
+- The save answered `No` before an empty sheet goes over a design: read, not driven
+  (card P2-O5).
+- `S6` of `test_selflog_grep_guard` (F1) is as blind as it was.
+- I did not run the whole regression (not allowed to a builder): the two lists were
+  checked with `/home/analog/gbs15/R13/check_lists.tcl` (hcases 490, dcases 456, both end
+  in `test_no_untitled_litter`, no duplicate; the quiz bank complete, 504 questions).
+
+## Join
+
+- `src/xschem.tcl`: item S's diff as I read it at the start of my work
+  (`p2/s_xschem_tcl.diff`) changes `close_schematic_window` and `main_window_close` and
+  adds its `tab_run*` procs; it did not touch the bodies of `quit_xschem`, `hierarchy_ask`,
+  `hierarchy_carry_saves`, `hierarchy_carry_drops`. It may have moved since: read those
+  four with S's last state. My two new procs stand alone (`door_typed_first` right after
+  `door_press_is_own`, `quit_save_window` right before `quit_xschem`).
+- The `exit` branch has twin arms (tabs, separate windows). After the join
+  `/usr/bin/grep -c 'log_action(answered ? "xschem exit force" : "xschem exit")'
+  src/scheduler.c` must answer 2, and each must be followed by `actionlog_suppress_push()`
+  around its `new_schematic("destroy", ...)`.
+- `ask_new_file()`, `go_back()`, `clear_schematic()` and `door_stop_log()` are part 1's and
+  the first batch's ground too: each of my hunks adds to a condition or wraps one call. If
+  a hunk does not apply, the rule to keep is: `log_action("xschem save")` only where the
+  file was written under the sheet's own name AND (`door_press_is_own` OR
+  `door_typed_first`).
+- The `save` branch and the Ctrl-s branch: the new arm sits between the `answered No`
+  comment and the live line. Keep that order: `save_schematic_declined(1)` first.
+- Item RA: nothing of the replay door is edited. The `new_schematic` branch reads the
+  global `replay_quit(live)` and `info level`, as the `apply_properties` branch already
+  does. If RA renames that variable, the check goes quiet (row `R2232-U1` turns red).
+- `tests/run_regression.tcl`: one line in each list, after the 2231 line. Run
+  `check_lists.tcl` after the lists are joined.
+- `src/startup_quiz_bank.tcl`: two questions after `open-yes-then-form-left-logs-the-save`;
+  the topic holds 5 of its cap of 6.
+- Turned rows travel with this part: `R2192-Y4`, `R2231-S9`.
+- Papers: issues 2171, 2192, 2231 are edited (Limits, Open lists, stamps). If another item
+  edited the same lists, keep both texts and recount `open=`.
+
+- Added by the repair pass (below), for the join:
+  - `src/xschem.tcl`: `tab_line_log` (NEW, right before `tab_by_hand`) is the one writer of a
+    tab's line; `tab_by_hand` and `quit_save_window` call it and write nothing themselves
+    (row `S6` of `test_selflog_grep_guard` reads exactly that). `door_typed_first` is
+    rewritten whole and `door_typed_own` (NEW) follows it. If another item touched
+    `tab_by_hand`, keep its switch and its test of the window that came in front, and the
+    one call `tab_line_log`.
+  - `src/scheduler.c`, the `new_schematic` branch: two blocks at its head, in this order:
+    the guard of the bare sub-words (`argc == 3`), then the proof of a tab's line. The
+    `exit` branch: the two `answered` lines (`hierarchy_modified()` in the windows arm,
+    `hierarchy_modified() && (force || has_x)` in the tabs arm), and in the windows arm
+    `tcleval("catch {tab_line_log}")` BEFORE `swap_windows(0)` (after it the main window
+    holds the other sheet and the line would carry the wrong file).
+  - `src/scheduler.c`, the `load` branch: the `asked_save` block was rewritten whole. A
+    neighbour's hunk there must keep `save_answered_no()` read only after a save that was
+    not cancelled, and the two arms after it (`door_press_is_own`: the save's line and the
+    record taken back; else `door_typed_first {xschem load} 1`: the save's line and
+    `door_typed_own`).
+  - `src/save.c`, `carried_levels_release()` and `carried_levels_release_wide()`: the new
+    line `xschem backup carried_release above` stands BEFORE the loop of `xschem go_back 0`
+    lines in both.
+  - `src/actions.c`, `clear_schematic()`: the `Yes` block has the same two arms as the
+    `load` branch, and after `open_carries_above()` one more test takes the record back
+    (`actionlog_cmd_logged = 0`) where the press is this door alone.
+  - `tests/headless/test_selflog_grep_guard.tcl`: I touched the head comment's sentence
+    about the seam and the block `S6` (its first two checks are replaced by two that name
+    the writers; its third, the C check, is as it was; the count of checks is unchanged).
+    Item RC's hunks of that file are in the `MANIFEST` block: apart from mine.
+  - `tests/headless/test_new_tab_door_writes_its_line_2171.tcl`: rows `D2171-T1`,
+    `D2171-T3`, `D2171-W6` turned (the click's and the key's line now carry the sheet).
+  - `src/startup_quiz_bank.tcl`: the tip `quit-yes-save-names-its-tab` has a new `why` and
+    one more proof literal, which stands on ONE line of `src/scheduler.c` (`lines after
+    this one would be carried out on another sheet. "`): do not re-wrap that C string.
+
+**The last pass (the closing read) touched, proc by proc and function by function:**
+- `src/scheduler.c`, the dispatcher: the `new_schematic` branch (the guard takes an EMPTY
+  name too; the proof compares an untitled sheet by `is_untitled_basename()` alone); the
+  `switch` branch (`xschem switch {}` answers 1); the `exit` branch, separate-windows arm
+  (`answered` has the term `(force || has_x)`, as the tabs arm); the `load` branch (a new
+  `typed_own` beside `above`: `door_typed_own` is called after the walk, inside `if(!skip)`).
+- `src/actions.c`: `ask_new_file()` (at `above == -1`: `door_stop_begin(); door_stop_log("xschem
+  load")` in place of Pass A's call; `door_typed_first {xschem load} 2`); `clear_schematic()`
+  (at `above == -1`: `door_stop_begin(); door_stop_log(...)` in place of Pass A's call; a new
+  `typed_own`, `door_typed_own` called after the walk); `go_back()` (`door_typed_first {xschem
+  go_back} 2`); `door_stop_log()` (its comment's words only).
+- `src/xschem.tcl`: `door_typed_first` (a third value of `own`; `::door_typed_rest`),
+  `door_typed_own` (takes the record back where commands follow), `door_press_declined`
+  (a new first arm for a typed line of several commands).
+- `src/ciw.tcl` (NEW in the item's list of files): `ciw_exec` (one `unset`), `ciw_log_outcome`
+  (writes `::door_typed_rest`, and one `unset` at its end).
+- `utils/cadence_nav.tcl` (NEW in the list): `cadence::focus_window` (calls `tab_line_log`).
+- Tests: the item's suite (rows `U5`, `U6`, `A13`, `A14`, group `L`; helpers `settle`,
+  `child_xschem`), `tests/headless/test_cadence_window_hop_log.tcl` (NEW in the list: `H1`,
+  `H4`'s two patterns, `H5`), `test_selflog_grep_guard.tcl` (table `S1`'s row for
+  `utils/cadence_nav.tcl`, block `S6`, two comments), `test_given_up_doors_leave_comment_2192.tcl`
+  (`L4`, `Y4`), `test_new_tab_door_writes_its_line_2171.tcl` (`R1`).
+- After the join (measured in my copy): `/usr/bin/grep -c 'door_press_declined {xschem clear'
+  src/actions.c` answers 0 and `/usr/bin/grep -c 'door_press_declined {xschem load}'
+  src/actions.c` answers 1 (Pass A's two calls at the question about the bench above are
+  gone; the one at the Load form stays), and each of the two `above == -1` places calls
+  `door_stop_begin()` and then `door_stop_log(...)`.
+
+## Cards
+
+As they stand after the last pass (issue 2232's Open list is the one list; the numbers there):
+open 2 (P2-O2, the autosave file after `xschem exit force`), 3 (P2-O3, a second tab closed
+with `OK`), 5 (P2-O5, a save answered `No` before an empty sheet), 7 (`No` at `save file?`
+of the clear and the way up), 8 (a tab's making that did not happen), 10 (`No` at the
+question about the bench above); confirm 6 (P2-C1 to P2-C3). Built since they were written:
+1 (P2-O1), 4 (P2-O4), 9 (the hop's line). For the next batch, filed by the driver (the
+closing read's F8, F9, F11; Limits in issue 2232): the tab bar's `+` writes no line; `Close
+tab` on a tab not in front; `xschem load -inplace` typed alone above a block. The look card
+is in issue 2232 ("Look"). None is delegated. Nothing was filed in the owed ledger (a
+builder only reads it): the driver files what it keeps.
+
+## What I searched (points 76 and 86)
+
+- `bash tests/headless/owed.sh show` (read only) and the heads of
+  `~/.claude/xschem_owed/rule/{1619,1620,1994,2029,2050}`: the open rules that touch these
+  doors. None is answered by this part: 1619 (where a replay runs) and 2050 (the close
+  button) are not changed by a line of the log; 1620 is why N27's fourth thing is not
+  built; 1994 and 2029 are why P2-O1 is a card.
+- `/usr/bin/grep` over `doc/claude/issues` for a question kept by name on my doors
+  (`STILL THE USER'S`, `for me`): nothing on these.
+- `/usr/bin/grep` over `tests/` for the literals I changed (`xschem save` lines of the
+  doors, `answered No: xschem save`, `carried_release`, `new_schematic destroy`, the
+  helpers' names): the rows that read them are part 1's two turned rows, issue 2096's row
+  (unaffected, green) and my suite.
+
+## About my own runs
+
+- Start `Sat Dec 12 04:03:15 MST 2026`; end `Sat Dec 12 04:54:07 MST 2026` (both from `date`). The limit was 100
+  minutes.
+- The guard (`ok_to_run.sh`) never made me wait: no `ok_to_run: waited` line in any of my
+  logs. One process tree at a time throughout; four serial `make -C src` (rc 0 each; the one
+  warning is the older `actions.c` `discards const`); the family runs went in the
+  background while I wrote papers, and nothing else was started beside them. The load
+  average was about 6.5 at the end, so the last runs were slow.
+- Every start had `--logdir <a folder of mine>` (`p2/plog.*`) or `--nolog`; I wrote, moved
+  and deleted no `/tmp/Xschem.log*`.
+- No `kill`. No process of mine is left. No commit, no stash, no branch.
+- Autosave files in my copy at the end: 0 (`find /home/analog/g13rp \( -name '*~.sch' -o -name '*~.sym' \)`, the suites' scratch included; 0 in my folder too). `git status --porcelain`: 16 lines.
+
+## Files changed (`git status --short`)
+
+```
+ M doc/claude/TEST_LESSONS.md
+ M doc/claude/issues/2171-the-door-into-a-new-tab-writes-the-line-that-makes-its-tab-into-the-session-log.md
+ M doc/claude/issues/2192-a-door-given-up-or-refused-leaves-a-comment-in-the-session-log.md
+ M doc/claude/issues/2231-file-close-schematic-answered-ok-on-the-one-tab-writes-the-line-of-an-answered-discard.md
+ M doc/claude/left_1915_batch/receipts/R12-R-fix.md
+ M src/actions.c
+ M src/callback.c
+ M src/save.c
+ M src/scheduler.c
+ M src/startup_quiz_bank.tcl
+ M src/xschem.tcl
+ M tests/headless/test_close_schematic_ok_writes_discard_line_2231.tcl
+ M tests/headless/test_given_up_doors_leave_comment_2192.tcl
+ M tests/run_regression.tcl
+?? doc/claude/issues/2232-lines-of-the-session-log-that-did-not-replay-as-the-session-went.md
+?? tests/headless/test_log_lines_replay_as_the_session_went_2232.tcl
+```
+
+`doc/claude/TEST_LESSONS.md`: two lessons (a quiz proof and a C sentence cut across two
+lines; a fence that counts a spelling).
+
+## What the driver must decide
+
+1. Whether `S6` of `test_selflog_grep_guard` is turned to name its three writers (F1).
+2. P2-C1: the failed save as a comment, where the card says "nothing".
+3. Whether P2-O4 (small, the log only) is built in a later pass of this item.
+4. Who rehearses this part with the user's own start line and settings, and the `look`
+   for it (the real box was pressed for the Quit's road only, on the suite's fixture).
+5. The cards P2-O1, P2-O2, P2-O3, P2-O5 go to the user as they stand.
+
+## Repair pass
+
+Part 2's repair pass, on the rulings `/home/analog/gbs15/R13/rulings13_RP.md` after the
+second reading `/home/analog/gbs15/driver/verify13_RP1.md` (findings F1 to F10). Same copy
+(`/home/analog/g13rp`, uncommitted), my folders `/home/analog/gbs15/R13/R/p2/` (probes of
+this pass in `p2/rp/`, logs in `p2/logs/`) and `/home/analog/t13/rp` (the temp folder of
+every start). The code before is `/home/analog/g13rpb` (`4b5eb1d9e`, built, read only).
+
+Procs and C functions changed or added in this pass: `tab_line_log` (NEW),
+`door_typed_own` (NEW), `door_typed_first` (rewritten), `tab_by_hand`, `quit_save_window`
+(`src/xschem.tcl`); the `new_schematic`, `exit` and `load` branches of the dispatcher
+(`src/scheduler.c`); `clear_schematic()` (`src/actions.c`).
+
+### The rulings
+
+1. **F2, the tab's line carries its sheet: BUILT.** `tab_line_log` writes `xschem
+   new_schematic switch <window> <file>` for the window in front; the Quit's line and the
+   click's line (`tab_by_hand`, issue 2171) both go through it: the same few lines, one
+   helper. At the door's replay only (the door's `replay_quit(live)`, the line called at
+   the top) a line whose tab holds another sheet raises one sentence that names the tab
+   and both sheets; RA's own stop reports it; nothing is written, nothing after it runs.
+   By hand, by a script, with no file on the line: as before. Nothing asks, counts or
+   refuses because the session holds unsaved work (that is `rule 1619`'s, untouched).
+   Row `R2232-Q7`. **A build without the item** (measured, `p2/rp/longline.tcl`,
+   `p2/logs/rp_long_before.txt`, `rp_long_g12t.txt`): `/home/analog/g13rpb` and
+   `/home/analog/g12t` read the longer line as the short one, by hand (answer 0, the tab
+   in front) and at a replay (answer 1, no stop): it does not raise and proves nothing.
+   Said in issue 2232's Limits for the port. NOT built: the Ctrl-e hop's line
+   (`cadence::focus_window`), the third writer, which no ruling names: card Open 9.
+2. **F3, nothing live from the door under way onward: BUILT.** `door_typed_first` no
+   longer takes "the last command" for the door under way. The place is told by Tcl: the
+   frame that the Command window's `uplevel #0` made reports the command under way. The
+   commands before the door are written only where that command IS the door, is one of
+   the line's commands, and stands in the typed line once; else nothing is written live
+   (the door named twice; the door inside `if`, `catch`, a substitution, where Tcl reports
+   the inner command and the text cannot place it; a proc, `eval`, `source`, a variable,
+   where the command under way is not the door). Measured in plain tclsh first
+   (`p2/rp/frames.tcl`). Rows `R2232-F5`, `F6`, `F7` (the reader's T11, T25, D0), each
+   with the log given again on a display: no box.
+3. **P2-O4: BUILT**, at the bound: fifteen lines of code beyond ruling 2 by my count (six
+   of Tcl: `door_typed_own` and the `own` word of `door_typed_first`; nine of C: one arm
+   in `clear_schematic()` and one in the `load` branch). A typed line of several commands whose door is `xschem clear schematic`,
+   `xschem load -inplace {<file>}` or `xschem load {<file>}`, `Yes`: the commands before
+   it, `xschem save`, the door's own command. Rows `R2232-Y6`, `Y7`, `Y8` (the reader's T23).
+4. **F4, `force` only where a discard was answered: BUILT**, both arms of the `exit`
+   branch. Row `R2232-S4` (Ctrl-w on the main sheet, two tabs, nothing unsaved: `xschem
+   exit`). The reader's own `scen_plain.tcl` was not run again by me; `S4` is its state.
+5. **F6, the close's line names its window first (tabs off): BUILT**, one line of code,
+   through the helper of ruling 1. In the separate-windows arm the window's own line, with the
+   sheet it holds before the other one is taken in, is written before the close's line.
+   It is written at EVERY such close, not only "while the log has another window in
+   front": with separate windows a click into a window writes no line, so the log cannot
+   know which window it has in front (see "Not foreseen", 3). Row `R2232-S5`, which runs
+   in row `T1`'s second xschem.
+6. **F5: NOT BUILT, measured, an open card (issue 2232, Open 8).** Lines that make a tab,
+   given at the door's replay where no tab comes of it (`p2/rp/maketab.tcl`,
+   `p2/logs/rp_maketab.txt`): `xschem new_schematic create {} <file>`, `xschem
+   load_new_window <file>`, `xschem load -gui <file>` with the file already open in a tab
+   and `Already open` answered `Cancel`: no tab, answer 1, no stop, the next line runs
+   (`create` brings the tab that shows the file in front; the other two leave the front
+   as it was). `open_sub_schematic` of an instance that is not there: no tab, no stop. A
+   file that is not there gets a tab all the same. A stop for each is three branches of
+   the dispatcher and the Tcl door of issue 2171: more than fifteen lines, and a session's
+   own `Already open` answered `Cancel` writes the same line. Issue 2232's Limits say what
+   the close's line does in an xschem with fewer tabs, in the reader's words.
+7. **F7: (b) STANDS, said** (issue 2232, Limits, the paragraph on the two kept doors; the
+   reader's case `b1`: File > `Clear Schematic` inside a block, the bench above edited,
+   `Yes` and `Yes`: one `xschem save` more than the code before, for the block's file,
+   which the session wrote; the two boxes and the answers are as before). **(a) BUILT**,
+   two lines of code in `clear_schematic()`: after the walk, where the press is this door alone,
+   the record is taken back, so the wrapper writes `xschem clear schematic` after the
+   walk's lines. No row of `test_doors_ask_before_sheet_goes_1994` (94) or
+   `test_typed_reload_and_clear_ask_2029` (71) turned. Row `R2232-Y9`.
+8. **F1, the bare sub-word: BUILT**, seven lines of code. `switch`, `switch_no_tcl_ctx`, `destroy`
+   and `detach` with no further word answer one sentence and xschem lives. The siblings
+   by reading the branch: `ntabs`, `create`, `create_window` and `destroy_all` need no
+   name. A probe each: (`p2/rp/bare.tcl`, `p2/logs/bare_all.txt`; a
+   second tab open; each word on the code before and on my build) the code before DIES at
+   bare `switch` (`FATAL: signal 11`); at bare `switch_no_tcl_ctx`, `destroy` and `detach`
+   it lives in that state and answers `1` with nothing done (each hands a null name down
+   all the same); my build answers the sentence at all four and lives. Bare `create`,
+   `ntabs` and `destroy_all` answer the same on both (2, 1, 0). No caller in the tree
+   gives one of the four words bare (grep over `src`, `utils`, `tests`). Row `R2232-U5` (a second xschem, every arm).
+9. **F10: BUILT.** Row `S6` of `test_selflog_grep_guard` names the procs that write a tab's
+   line (`cadence::focus_window`, `tab_line_log`) and checks that `tab_by_hand` and
+   `quit_save_window` hand theirs over; a line that holds a writer of the log and the
+   words `new_schematic` and `switch`, as a literal, a list or a join, in any other proc
+   fails it; my writer is spelled plainly. Over the code before's tree the same scan names
+   one writer (`p2/rp/s6scan_before.tcl`), so the turned row is red there; the list
+   spelling of part 2's first cut is seen by it. What it cannot see: a proc handed the
+   whole line in a variable by its caller (said in the row's comment). Rows added for
+   what the reader found none for: the tabs off (`T1`, with `S5`), Ctrl-w on a clean sheet
+   (`S4`), the door twice (`F5` to `F7`), the replay into a session that holds tabs (`Q7`).
+10. **F8: an open card (issue 2232, Open 7) and a Limits line.** PAPERS.
+11. **F9: PAPERS**, each done: issue 2192's sentence (no line at all for the door where the
+    form is left); `handle_key_press()` named in issue 2232, point 2; issue 2232's Limits
+    gain what is not built of F5 to F8 and the reader's list (a substitution, `if`, a
+    proc, `eval`); the tip `quit-yes-save-names-its-tab` says what is true after ruling 1;
+    `## Join` of this part names the `load` branch's hunk and the two functions of
+    `src/save.c`.
+12. **P2-C1 stands; P2-O1, P2-O2, P2-O3, P2-O5 stay open cards**: nothing built of them.
+    The rehearsal in the user's form is the closing reader's.
+
+### Rows added, and how each was seen red on `/home/analog/g13rpb`
+
+The suite of my copy against the binary and the Tcl of the code before, with the log:
+**28 FAILED (8 passed)** (`p2/logs/test_log_lines_replay_as_the_session_went_2232_zb_logdir.txt`,
+through `XSCHEM=/home/analog/g13rpb/src/xschem`; the rows' own notes of an earlier cut of
+the suite in `p2/logs/direct_r2before.txt`). Green there: `U2`, `Q5`, `F3`, `F5`, `F6`, `F7`,
+`E1`, `E2`. Red there: every other row (`U3` only because the helpers are absent). After, on my build: **ALL PASS (36 checks)**.
+
+| row | on the code before |
+|---|---|
+| `U5` | red: the second xschem dies at the first bare word and writes nothing (`{}`) |
+| `Q7` | red for its own reason: no stop (`answer 1`, 0 stops) and the BENCH's file written, with the edit the session answered `No` for |
+| `Q1` (expectation changed: the tab's lines carry their sheets) | red as before: `xschem save` alone |
+| `Y6`, `Y7`, `Y8` | red: the typed line whole, live; given again one box |
+| `Y9` | red: no line of the block's save and no line of the door |
+| `S4` | red: `xschem new_schematic destroy .x1.drw`; given again nothing closed |
+| `T1` (and `S5` in it) | red: the second xschem's rows fail (run by hand with the tabs off: `11 FAILED (3 passed)`; `S5`: the destroy line, the other window closed at the replay) |
+| `F5`, `F6`, `F7` | GREEN on the code before, which never wrote a live line there, so the code before cannot show them red. Seen red another way: for ONE run I put the first cut's rule back in `door_typed_first` of my copy (the door is taken for the LAST command of the typed line, no look at the command under way) and ran the suite with the log: `RESULT: 3 FAILED (33 passed)`, the reds exactly `R2232-F5`, `R2232-F6`, `R2232-F7` (`p2/logs/direct_mutF.txt`: a live `xschem go_back`; a live `xschem wire` and `xschem load`; the same with `xschem clear schematic`; one, one and two boxes at the replay). Then `src/xschem.tcl` was put back from the copy kept beside the run (`p2/rp/xschem.tcl.keep`; `cmp` says the same bytes), and the suite ran green again on it (36 with the log), with `test_selflog_grep_guard` (391) and `test_startup_quiz` (701) on `--nogui` and `make -C src -q` rc 0 |
+
+Rows of other suites turned in this pass, each with its reason in the row: `D2171-T1`,
+`D2171-T3`, `D2171-W6` (`test_new_tab_door_writes_its_line_2171.tcl`: the click's and the
+key's line carry the sheet) and the two checks of `S6` (`test_selflog_grep_guard.tcl`).
+
+### What I ran, after the last build
+
+Every run through `tests/headless/run_suites.sh` (or `gated_xschem.sh` for the probes), one
+suite at a time, behind the guard, niced, under `timeout`, with `env -u DISPLAY
+AUDIT_DISPLAY=private TMPDIR=/home/analog/t13/rp`. The last build is `make7` (06:30); after
+it only Tcl, suites and papers changed.
+
+**The family on the three arms** (`p2/logs/family_k1_*.txt`; the 44 of part 2's list, my
+suite, the eleven fences, and with the log the ten more suites the reader ran):
+
+| arm | suites | PASS | every non-green, by name |
+|---|---|---|---|
+| `--logdir` | 55 | 53 | `test_new_tab_door_writes_its_line_2171` `3 FAILED (41 passed)`: rows `T1`, `T3`, `W6` read the click's line, which is longer now; turned after this run, green in the run below. `test_action_log_libmgr` NORESULT (older, unregistered, the same on the code before) |
+| `--nogui` | 56 | 50 | 2 SKIP by themselves (`test_cadence_window_hop_log`: no Tk; `test_close_other_window_1720`: no X). `test_action_log_libmgr`, `test_context_menu_log` NORESULT (older, unregistered). `test_startup_quiz` `1 FAILED (700 passed)`: row `A15`, an older tip of issue 2171 (`tab-click-in-session-log`) quoted the line of `tab_by_hand` that the helper replaced; its proof now names the helper. `test_selflog_grep_guard` `1 FAILED (390 passed)`: my first repair of that proof quoted the very words the turned `S6` looks for, in `src/startup_quiz_bank.tcl`; taken out. Both green in the run below |
+| display | 48 | 46 | `test_action_log_libmgr`, `test_context_menu_log` NORESULT (older, unregistered) |
+
+With the log, the reader's ten more: 2100 (20), 1981 (41), 2097 (17), 2076 (15), 2039 (59),
+2158 (13), 2225 (48), 2172 (32), 2177 (64), 2103 (16): all PASS, the reader's counts.
+
+**After the last change** (the two proofs of the bank; one comment block and its proc moved
+inside `src/xschem.tcl`, no line of code changed; the three rows of issue 2171's suite),
+`p2/logs/family_z1_*.txt`, `family_zb.txt`, `family_z2_logdir.txt`, `bare_all.txt`:
+
+| arm | PASS | suites (checks) |
+|---|---|---|
+| `--logdir` | 10 of 10 | mine (36), 2171 (44), 2192 (32), 2231 (12), 1994 (94), 2029 (71), `test_quit_asks_first_1978` (38), `test_alt2_new_tab_and_menu_keys_1981` (41), `test_cadence_window_hop_log`, `test_second_door_form_up_2166` (33) |
+| `--nogui` | 8 of 8 | mine (7), 2171 (8), `test_startup_quiz` (701), `test_selflog_grep_guard` (391), `test_issue_stamp` (102), `test_home_isolation` (123), `test_registered_banner_1626` (10), `test_no_untitled_litter` (21) |
+| display | 5 of 5 | mine (6), 2171 (8), `test_startup_quiz` (786), `test_ase_saved_results_1705` (92), `test_no_untitled_litter` (21) |
+
+The suites of the two kept doors, after the last build: `test_doors_ask_before_sheet_goes_1994`
+94 with the log, 94 on the display, 3 on `--nogui`; `test_typed_reload_and_clear_ask_2029` 71,
+57, 11. No row of either turned.
+
+Against the code before, with the log (`family_zb.txt`): mine `28 FAILED (8 passed)`; issue
+2171's suite `3 FAILED (41 passed)`: the three turned rows `D2171-T1`, `T3`, `W6`, nothing
+else.
+
+With the log, the nine suites of the reader's list that nobody had run
+(`family_z2_logdir.txt`): 9 of 9 PASS: `test_action_pos_2162` (99), `test_ase_find_var_1909`
+(303), `test_ase_plot_difference_1727` (211), `test_count_ceiling_2153` (53),
+`test_count_correction_said_2154` (32), `test_hover_pin_release_2223` (43),
+`test_limits_line_in_form_2167` (38), `test_op_annot` (494), `test_wave_viewer` (538).
+
+After one last change of a comment at the head of my suite: mine again, 36 with the log, 7
+on `--nogui`, 6 on the display; `test_issue_stamp` 102. `check_lists.tcl`: hcases 490,
+dcases 456, both end in `test_no_untitled_litter`, no duplicate; the bank complete, 504
+questions. The whole regression was not run (not a builder's).
+
+Probes of this pass, each one start (`p2/rp/`, logs `p2/logs/rp_*.txt`): `longline.tcl` on
+my build, the code before and the code before the batch; `maketab.tcl`; `bare.tcl` seven
+words on two builds; the suite with the tabs off by hand on both builds
+(`direct_r5tabsoff.txt`: ALL PASS (14 checks); `direct_r5tabsoffbefore.txt`: 11 FAILED (3
+passed)). `frames.tcl` and `s6scan*.tcl` are plain `tclsh`, no xschem.
+
+### Not foreseen by the rulings
+
+1. **The click's line through the shared helper turned three rows of issue 2171's suite**
+   (`T1`, `T3`, `W6`): the line they read is longer. Turned. Recommended: keep.
+2. **The Ctrl-e hop's line** (`cadence::focus_window`) is the third writer and carries no
+   sheet. No ruling names it; card Open 9 of issue 2232. Recommended: `build`, three lines
+   and one row of `test_cadence_window_hop_log`.
+3. **Ruling 5 is built for every close of the main window's sheet with separate windows**,
+   not only where the log has another window in front: the log cannot know (a click into
+   a window writes no line). Such a close now writes two lines where it wrote one.
+   Recommended: keep; the other way is a record of the log's front that every line of a
+   window would have to keep right.
+4. **The proof compares the file's full name**: a log given again where the sheets stand
+   in another folder stops at the first tab's line. Its lines that name a file would not
+   find it there either. Recommended: leave; a Limit.
+5. **Ruling 7 (a) adds a line at a door of issue 1994** (the door's own, after its walk).
+   The ruling allows it; said here because the lines at that door are now two more than
+   on the code before (the block's `xschem save`, the door's line). The boxes and the
+   answers are the same.
+6. **Three of the four bare sub-words did not crash on the code before** in the state I
+   probed (`switch_no_tcl_ctx`, `destroy`, `detach` answered `1` with nothing done); they
+   now answer an error, as the ruling asks for every sub-word that needs a word. A script
+   that relied on the silent `1` would now raise; I found none in the tree. Recommended:
+   keep.
+7. **`/tmp/Xschem.log*`**: see "About this pass".
+
+### About this pass
+
+- Start `Sat Dec 12 06:12:51 MST 2026`; end `Sat Dec 12 06:54:12 MST 2026` (both from `date`); the limit was 85
+  minutes. The last four minutes were the one run with the first cut's rule put back (rows
+  `F5` to `F7`, in the table above), the file put back, and the three runs after it.
+- At the end: no autosave file in my copy, in `p2/` or in `/home/analog/g13rpb`; `git status
+  --porcelain` 18 lines in my copy, none in `/home/analog/g13rpb`; `/home/analog/t13/rp`
+  empty; no process of mine left (the `xschem` and `Xvfb` then alive stand in other copies'
+  folders, none started by me, none touched).
+- `/tmp/Xschem.log*`, read only: newest before my first start of this pass `12 04:53:52`
+  (`Xschem.log.3`, `.5`, `.8`); newest after my last: the same three files, the same time
+  (`12 04:53:52`): no file there is newer than my first start of this pass. Every start of this
+  pass carried `TMPDIR=/home/analog/t13/rp`. The time 04:53:52 lies inside my FIRST pass
+  (04:03 to 04:54), whose starts had no temp folder of their own; at 04:45 I had listed
+  the newest as 02:20. My own commands at 04:53:26 to 04:53:52 were two `tclsh` checks and
+  `make -q`, no xschem, and I counted no process of mine left at 04:53:26; I cannot prove
+  from that who wrote those three files.
+- The fence `test_t1_display_arm` was not run. No `rm` in any command or script of mine.
+  One process tree at a time: while the family batch ran in the background I wrote papers
+  and started nothing. No `kill`. No commit, no stash, no branch.
+- `make -C src`: three serial builds in this pass (`p2/logs/make5.txt`, `make6.txt`, `make7.txt`), rc 0
+  each; warnings: the one older one (`actions.c:659`, `discards const`) in the two builds
+  that compiled `src/actions.c`, none in the third. `make -C src -q` at the end answers 0.
+- Autosave files in the copy: 0 (0 in my folder and 0 in `/home/analog/g13rpb` too). `git status --porcelain`: 18 lines (the 16 of the first cut,
+  `tests/headless/test_selflog_grep_guard.tcl` and
+  `tests/headless/test_new_tab_door_writes_its_line_2171.tcl`); 0 in `/home/analog/g13rpb`. The temp
+  folder `/home/analog/t13/rp`: empty at the end. The guard never made me
+  wait. No process of mine is left. In my own folder `p2/scratch/` one scratch folder is
+  left by the probe that died on the code before (bare `switch`); it holds no autosave
+  file, and I may not remove a folder with what it holds.
+
+
+## Pass A (the two doors above a block)
+
+The order: `/home/analog/gbs15/R13/rulings13_RP_add.md`, point A1, nothing else. The ruling
+is the user's own, of 2026-12-12: card `two-doors-at-the-bench-above`, asked "The two doors
+that ask about the bench above a block: should they too leave a comment in the session log
+when given up?", answered "Yes: as the other doors of issue 2192"
+(`/home/analog/gbs15/R13/rulings13_USER_0729.md`, ruling 1). Where this section and the
+sections above differ about these two doors, this section holds.
+
+### Built
+
+- `ask_new_file()` (`src/actions.c`): at `Cancel` of the question about the bench above
+  (`open_asks_above()` answers -1) the wrapper of the press is told that the door did
+  nothing, `door_press_declined {xschem load}`, before the `return`.
+- `clear_schematic()` (`src/actions.c`): the same where `clear_asks_above()` answers -1,
+  `door_press_declined {xschem clear schematic}` (`{xschem clear symbol}` for the symbol's
+  entry), after issue 2029's own call for the typed line, which stands.
+- Two statements, no line of Tcl: the rule is the one there was (`door_press_declined`,
+  `door_line_is`, `src/xschem.tcl`), untouched. What the doors ask, in which order, and what
+  `Yes` and `No` do, write and save: untouched.
+
+What the log holds now, one level down in a block with the bench above edited, `Cancel` at
+the question about the bench:
+
+| the press | before this pass | now |
+|---|---|---|
+| File > `Open` | live `xschem load` | `# declined: xschem load` |
+| File > `Clear Schematic` | live `xschem clear schematic` | `# declined: xschem clear schematic` |
+| File > `Clear Symbol` | live `xschem clear symbol` | `# declined: xschem clear symbol` |
+| `xschem load` typed alone | live `xschem load` | `# declined: xschem load` |
+| `xschem clear schematic` typed alone | `# declined: xschem clear schematic` (issue 2029) | the same |
+| `xschem wire ... ; xschem load` typed | the line whole, live | the same (issue 2192's rule) |
+| `xschem wire ... ; xschem clear schematic` typed | ONE comment, whole (issue 2029's rule) | the same |
+
+### Rows (`tests/headless/test_log_lines_replay_as_the_session_went_2232.tcl`, group `A`)
+
+Fifteen rows, `R2232-A1` to `A15`; they read the session log, so they run with `--logdir` on
+a display (the other two arms print one `skip:` line that names them). `A1` to `A12` are the
+four presses (File > `Open`, File > `Clear Schematic`, `xschem load` typed, `xschem clear
+schematic` typed) times the three answers (`Cancel`, `Yes`, `No`), each log given again in a
+fresh xschem on a display AND in one without (`--nogui`). `A13`, `A14`: the typed line of two
+commands at each door. `A15`: File > `Clear Symbol`, `Cancel`.
+
+How each was seen red, on the copy as it stood when this pass began:
+
+- The first run, before the two statements were written (`p2/logs/direct_a0.txt`): `A1`,
+  `A4`, `A7` red for the product's reason; `A10`, `A13`, `A14`, `A2`, `A5` green. Six more
+  rows were red there for MY reason, not the product's, and were corrected to what was
+  measured: `A8`, `A11` (my test of "the press was made" read `typed` where the fixture
+  answers `typed-and-run-by-its-proc` for a line typed twice in a row), `A3`, `A6`, `A9`,
+  `A12` (I had written "given again it ends as the session did" for `No` before measuring;
+  it does not, see below).
+- The final rows on the code as it stood: for ONE build the two statements were taken out
+  (`p2/logs/make9_mut.txt`, rc 0) and the suite run with the log (`p2/logs/direct_mutA.txt`):
+  `RESULT: 4 FAILED (47 passed)`, exactly `A1`, `A4`, `A7`, `A15`. Then `src/actions.c` was
+  put back from the copy kept beside the run (`p2/rp/actions.c.keep`; `cmp`: the same
+  bytes) and built again (`p2/logs/make10.txt`, rc 0); every run named under "Runs" is
+  after that build.
+
+| row | on the code as it stood | now |
+|---|---|---|
+| `A1` File > `Open`, `Cancel` | live `xschem load`; given again on a display ONE box (the row counts boxes and forms together; by reading, the question about the bench again, which `ask_new_file()` puts before the Load form), none without a display; the end the session's | the comment, no live line; given again no box, the end the session's, both |
+| `A4` File > `Clear Schematic`, `Cancel` | live `xschem clear schematic`; given again the block's sheet is CLEARED (ends on `untitled.sch` at level 0), on a display and without | the comment; given again ends in the block, both |
+| `A7` `xschem load` typed, `Cancel` | as `A1` | as `A1` |
+| `A15` File > `Clear Symbol`, `Cancel` | live `xschem clear symbol`; given again not the session's end | the comment; given again ends in the block (one replay, on a display) |
+| `A10` `xschem clear schematic` typed, `Cancel` | green: the comment was issue 2029's already | the same |
+| `A2`, `A5`, `A8`, `A11` `Yes` | green (guards) | the same |
+| `A3`, `A9` `No` at the open; `A6`, `A12` `No` at the clear | as now (guards that pin a Limit) | see below |
+| `A13`, `A14` the typed line of two commands | green (guards) | the same |
+
+No row of another suite was turned: none of them read the live line of these two doors at
+that question (the suites of issues 1994 and 2029 keep 94 and 71 checks, every row green).
+
+### How the comment meets this pass's own repairs of the same branch (measured, rows `A1` to `A12`)
+
+The three answers at the question about the bench above, the block as it was loaded, the
+bench edited; "given again" is the whole log of the row in a fresh xschem on a fresh copy of
+the files, once on a display and once without:
+
+| answer | lines of the press, at the menu and typed | given again, both |
+|---|---|---|
+| `Cancel` | the comment alone. The door returns before any save and before the walk, so neither the save's line nor the record taken back (`actionlog_cmd_logged = 0`) is reached | no box, no form; ends in the block; the bench's file as it was; the bench's edits and its autosave file as the session left them |
+| `Yes` | `xschem go_back 0`, `xschem save` (the walk: the bench is saved where it stands, at level 0), then the door's own: `xschem load {<file>}` or `xschem clear schematic`. The door's own line follows the walk because the record is taken back after the walk (the clear) or because the open logs itself; the typed road writes the same three | no box; ends where the session ended (the other sheet, or the empty one, at level 0); the bench's file written with the edit, at the same place in the order of lines: after the way up, before the door |
+| `No` | `xschem go_back 0`, then the door's own | NOT as the session at the clear; a file left at the open: next paragraph |
+
+**`No` does not replay as the session went** (older: the same lines and the same replays on
+the code as it stood, `p2/logs/direct_a0.txt`; not built, the order is A1 alone). The session
+threw the bench's edits away with their autosave file; that is in no line.
+- The open (`A3`, `A9`): given again, `xschem load {<file>}` is a script's and loads over
+  the edited bench, asking nothing: the same sheets and the same files, but the bench's
+  autosave file `tb~.sch` is left beside its cell (on a display and without one).
+- The clear (`A6`, `A12`): given again, `xschem clear schematic` is a script's clear over
+  the edited bench at level 0 and asks `save file?` (ONE box, on a display and without
+  one); given up there, the bench stays in the window, edited, where the session ended on
+  the empty sheet.
+The rows pin both as Limits and say so in their names. Card: issue 2232, Open 10.
+
+**The typed line of two commands** (rows `A13`, `A14`; the same before): `xschem wire ... ;
+xschem load` stays whole and live, as the order says (issue 2192's rule); `xschem wire ... ;
+xschem clear schematic` is ONE comment, whole, because issue 2029's own call for the typed
+clear tells the Command window whatever the line holds, and that call stands. So the
+order's sentence "a typed line of two commands that did work stays whole and live" holds at
+the open and does NOT hold at the clear. Card: issue 2232, Open 1 (reworded).
+
+### Runs
+
+Every run through `tests/headless/run_suites.sh` (the whole output of my suite through
+`gated_xschem.sh`, `p2/run_direct.sh`), one suite at a time, behind the guard, niced, under
+`timeout`, with `env -u DISPLAY AUDIT_DISPLAY=private TMPDIR=/home/analog/t13/rp`. The guard
+never made me wait.
+
+Builds, serial, rc 0 each, each with the one older warning (`actions.c:659`, `discards
+const`; each compiled `src/actions.c`): `p2/logs/make8.txt` (the two statements),
+`make9_mut.txt` (the one build without them, for the rows), `make10.txt` (the source put
+back), `make11.txt` (the wording of one comment, no code). `make -C src -q` at the end
+answers 0.
+
+After `make10` (`p2/logs/family_a4.txt`), 21 runs, 21 PASS:
+
+| arm | suites (checks) |
+|---|---|
+| `--logdir` | mine (51), `test_doors_ask_before_sheet_goes_1994` (94), `test_typed_reload_and_clear_ask_2029` (71), `test_given_up_doors_leave_comment_2192` (32), `test_new_tab_door_writes_its_line_2171` (44), `test_close_schematic_ok_writes_discard_line_2231` (12), `test_quit_asks_first_1978` (38) |
+| `--nogui` | mine (7), 1994 (3), 2029 (11), 2192 (5), `test_selflog_grep_guard` (391), `test_startup_quiz` (701), `test_issue_stamp` (102), `test_registered_banner_1626` (10), `test_no_untitled_litter` (21) |
+| display | mine (6), 1994 (94), 2029 (57), 2192 (5), `test_no_untitled_litter` (21) |
+
+After `make11`, the last build (`p2/logs/family_a5.txt`), 12 runs, 12 PASS:
+
+| arm | suites (checks) |
+|---|---|
+| `--logdir` | mine (51), 1994 (94), 2029 (71), 2192 (32) |
+| `--nogui` | mine (7), 1994 (3), 2029 (11), `test_issue_stamp` (102), `test_startup_quiz` (701) |
+| display | mine (6), 1994 (94), 2029 (57) |
+
+The suites of the two doors keep their counts on every arm (1994: 94, 3, 94; 2029: 71, 11,
+57) and no row of them was turned. Mine went from 36 to 51 with the log; 7 and 6 on the
+other two arms as before (group `A` prints its `skip:` line there).
+
+Earlier in the pass: `p2/logs/direct_a0.txt` (the first rows on the copy as it stood, 9
+FAILED (41 passed)), `direct_a1.txt` (ALL PASS (50 checks)), `family_a2.txt` (17 runs on the
+three arms after `make8`, 17 PASS), `direct_a3.txt` (with `A15`: ALL PASS (51 checks)),
+`direct_mutA.txt` (4 FAILED (47 passed)). `check_lists.tcl`: the two lists as they were
+(no registration changed), no duplicate, the bank complete. `tclsh
+tests/headless/issue_stamp.tcl`: `ok (0 problems)`. Not run: the whole regression, the family
+of 44 beyond the suites named here, `test_t1_display_arm` (never).
+
+### What changed that nobody asked for
+
+- Row `A15` (File > `Clear Symbol`): the symbol's arm of the same statement, measured
+  instead of read.
+- `doc/claude/TEST_LESSONS.md`: two lessons (the fixture's `ciw_type` for a line typed
+  twice in a row; a guard that says "ends as the session did" is measured before it is
+  written).
+- `doc/claude/issues/2232-*.md`: Open 1 reworded (the doors' comment is built; the typed
+  line of two commands stays), Open 10 new (`No` at the question about the bench above),
+  the stamp's `open=8` to `open=9`, the Tests paragraph.
+- Nothing else: no tip of the day (no sentence of the bank turned untrue: the tip
+  `door-given-up-leaves-a-comment-in-the-log` holds, its proof finds its literal), no line
+  of `src/xschem.tcl`, no row of another suite, no list of `tests/run_regression.tcl`.
+
+Papers of the order: `doc/claude/issues/2192-*.md`: Open 1 is built text with the card's
+question, the answer and the date, a part of its own under "What it does now", two Limits,
+the head sentence, the stamp's `open=4` to `open=3`.
+
+### Join
+
+Nothing new to carry beyond part 2's list above: the two statements stand in
+`ask_new_file()` and `clear_schematic()` of `src/actions.c` (already in the list), group `A`
+in the item's own suite, the two issue files, `doc/claude/TEST_LESSONS.md`. No new file in
+the copy.
+
+### Gaps
+
+- The questions are stood in for, as in every row of this suite (`ask_save`, the Load form);
+  the real boxes were not pressed, and nothing was rehearsed in the user's form.
+- The key (Ctrl-o, Ctrl-n, Ctrl+Shift+N) and the toolbar's `Open` at that `Cancel`: read, not
+  driven: no wrapper writes them, `door_press_declined` answers nothing there, the log holds
+  no line, as before.
+- `A15` has one replay (a display); the tabs off (separate windows) were not run for group
+  `A` (row `T1` runs groups `Q` and `S`).
+- Other roads to the same question through the dispatcher's `load` branch (a hand's `xschem
+  load -gui <file>` over the window in front, `xschem load -inplace {<file>}` typed): not
+  touched and not measured in this pass. Read: at `Cancel` there only a typed line is told
+  (issue 2029's call); a menu's entry that loads over the window would keep its live line.
+- The whole regression was not run (not a builder's); `check_lists.tcl` and the fences
+  named under "Runs" were.
+
+### About this pass
+
+- Start `Sat Dec 12 08:17:47 MST 2026`; end `Sat Dec 12 08:34:27 MST 2026` (both from `date`); the limit
+  was 45 minutes.
+- `/tmp/Xschem.log*`, read only: newest before my first start of this pass `12 04:53:52`
+  (`Xschem.log.3`, `.5`, `.8`); newest after my last: `12 04:53:52, the same three files: none is newer`. Every start of this
+  pass carried `TMPDIR=/home/analog/t13/rp`.
+- One process tree at a time, each behind the guard, niced, under `timeout`; no `kill`, no
+  `setsid`, no `nohup`; no `rm` on a variable and no `rm -r`; no commit. I wrote in my copy,
+  in `p2/` and through the runs in `/home/analog/t13/rp` (empty at the end), nowhere else.
+- Autosave files in the copy: 0. `git status --porcelain`: 18 lines (no new file in this
+  pass). `ps -eo pid,etimes,args | /usr/bin/grep '[g]13rp/'` at the end: nothing.
+- For one build `src/actions.c` held the mutation of the rows (the two statements taken
+  out); it was put back byte for byte from `p2/rp/actions.c.keep` and built again before
+  every run named above as "after `make10`" and "after `make11`".
+
+## Last pass (part 2: the closing read, verify13_RPc.md)
+
+The order: `/home/analog/gbs15/R13/rulings13_RP_last.md`, nine rulings on the closing reader's
+findings F1 to F15. Where this section and the sections above differ, this one holds. The
+reader's scenario scripts (`scen_hop.tcl`, `scen_fs.tcl`, `scen_pa.tcl`, `scen_ty2.tcl`,
+`scen_bare1.tcl`, `p.tcl`, `run.sh`; `reh/reh7.tcl`, `reh/start.sh`) were copied to `p2/c/` and
+`p2/reh/` and pointed at my folders; each cured finding is shown with them below, a session
+and its replay in a fresh xschem (their logs: `p2/c/logs/`).
+
+### Ruling by ruling
+
+1. **F1: BUILT.** `cadence::focus_window` (`utils/cadence_nav.tcl`) hands its line to
+   `tab_line_log`. With `scen_hop.tcl` (`hop_h_after.txt`, `hop_hbusy_after.txt`): the session's
+   log ends `xschem new_schematic switch .drw SCR/tb.sch | xschem new_schematic switch .x1.drw
+   SCR/tb2.sch | xschem save`; given again in a fresh xschem: answer 1, `tb2.sch` written as in
+   the session (659, 0e6a08ae); given to an xschem whose tab `.x1.drw` holds `oth.sch`, one
+   device deleted: answer 0, `replay STOPPED` with the sentence that names the tab and both
+   sheets, **`oth.sch` not written (166, 9d6fc204), its `*` kept**. The reader's run of the same
+   script before: answer 1, `oth.sch` written. Rows: `R2232-L1`; `H1` and `H5` of
+   `test_cadence_window_hop_log` turned (and the two patterns of `H4`); block `S6` of
+   `test_selflog_grep_guard` names ONE writer and checks that the hop hands its line over;
+   the row of table `S1` for `utils/cadence_nav.tcl` follows.
+2. **F2: BUILT.** The guard of the `new_schematic` branch takes an EMPTY name at `switch`,
+   `switch_no_tcl_ctx`, `destroy` and `detach`. With `scen_bare1.tcl`, one form per process
+   (`bare1_c1..c8_after.txt`): `switch {}`, `switch_no_tcl_ctx {}`, `destroy {}`, `detach {}`
+   and `switch {} {}` each answer the sentence (rc 1), xschem lives, two tabs, the bench in
+   front; `switch .nosuch` and `destroy .nosuch` answer `1` as before. Row `R2232-U5` runs the
+   four bare forms, the five empty ones and the twin in a second xschem (every arm).
+   **Not foreseen: `xschem switch {}`, the older twin command, ended xschem the same way**
+   (`bare1_c6_after.run1`: died). Guarded in the `switch` branch: it answers `1`, its word for
+   "no switch was done" (`bare1_t1_after.txt`: lives). In `U5`.
+3. **F3: BUILT.** In the proof an untitled name (`is_untitled_basename()`) is compared only as
+   "untitled": the tab found must show an untitled sheet, whatever its folder and number; a
+   tab that shows a sheet with a file stops the replay; a sheet with a file is proved as
+   built. No Tcl changed (the line already carries the untitled name). With `scen_fs.tcl`
+   `unt` (`fs_unt_after.txt`, `fs_untcwd_after.txt`): the session's log given again in an xschem
+   started in ANOTHER folder (`p2/c/cwdB`): answer 1, three tabs, the bench `mod 1` with 4
+   wires: the wire drawn (the reader's same run before: answer 0, stopped at the first
+   click on the empty tab). Rows `R2232-L2` (a second xschem started in another folder) and
+   `L3` (the untitled line into a tab that holds a real sheet, edited: stops, nothing
+   written, the wire after it not drawn).
+4. **F4 and F5.**
+   - **(a) BUILT** (two statements at each of the two places): the typed line's own door is
+     written after the walk (`typed_own` in `clear_schematic()` and in the `load` branch;
+     where the walk stops or the load is skipped, the door's line is not written). With
+     `scen_pa.tcl` `two` (`pa_two2_after.txt`): `xschem wire ... | xschem save | xschem go_back 0 |
+     xschem save | xschem clear schematic` (the same with `xschem clear symbol` and `xschem load
+     -inplace {<file>}`); given again: no box, the bench's file 0e6a08ae and the block's
+     b56324f4, the session's (before: the bench's file not written). Row `R2232-L4`.
+   - **(b) BUILT for the doors whose own line the engine writes for the typed line**
+     (`xschem clear schematic`, `xschem clear symbol`, `xschem load -inplace {<file>}`, `xschem
+     load {<file>}`): `door_typed_first` keeps the commands typed after the door, `door_typed_own`
+     takes the record of "a line was written" back, and `ciw_log_outcome` (where the typed
+     line is written) writes each of them as its own line after the line has run, where they
+     wrote nothing themselves and no question of theirs was given up. One statement in each
+     of the first two, two in the third. With `scen_ty2.tcl` (`ty2_u2_after.txt`), T12, T14,
+     T16: `wire A | xschem save | <the door> | wire B`; given again: the same sheet, `mod 1`,
+     the same wires, `tb.sch` b5136f77 as the session's, no box, no form. Rows `R2232-L5`, `L6`.
+   - **(b) BUILT OTHERWISE for the two doors that write their own line themselves** (`xschem
+     load` through its form: T13; `xschem go_back`): the commands typed after the door are in
+     no line, and the shape stays AS THE REPAIR PASS WROTE IT (wire A, `xschem save`, the
+     open's own line), not as the code before the item wrote it. Why: there is no place to
+     mark where such a door's own line ends without a hook at each of them (not small), and
+     the shape of the code before the item loses the SAVE: I built that fallback first in
+     this pass and measured it with the reader's script (`ty2_u_after.txt`): T13's log was
+     `xschem load {SCR/oth.sch}` alone and T12's the line whole and live, and given again
+     `tb.sch` stayed 94579793 where the session had written b5136f77. That is a file the
+     session wrote and the replay does not: the first point of the order. As built, T13 given
+     again writes `tb.sch` b5136f77 and ends on `oth.sch` without wire B (`mod 0`; the session
+     `mod 1`): what is lost is an unsaved wire. Row `R2232-L7` pins it; a Limit in issue 2232.
+     **For the driver:** this is by the order of what matters and against the letter of
+     ruling 4 for that one shape; the letter is one statement in `door_typed_first` (answer 0
+     for `own == 2` where the door is not the line's last command).
+5. **F7 and F10: BUILT, one rule.** At the question about the bench above both doors go the
+   road of `save file?` (`door_stop_begin(); door_stop_log(...)`), which writes the commands
+   before the door and the door's comment; Pass A's two `door_press_declined` calls there are
+   replaced. At a form given up (or a door refused, a Quit answered `Cancel`) inside a typed
+   line of SEVERAL commands, `door_press_declined` does the same. With `scen_pa.tcl` `other`
+   (`pa_other2_after.txt`): `o-two-open-cancel` and `o-two-clear-cancel`: `xschem wire ... | #
+   declined: <the door>`; given again no box, the same end. With `scen_ty2.tcl` U1: `# declined:
+   xschem load | # declined: xschem clear schematic`, given again boxes 0, forms 0 (before:
+   the live `xschem load -gui`, one form); U2, U3: comments alone. Rows `R2232-A13`, `A14`
+   (turned), `L8`. Turned in other suites, each with its reason in the row: `R2192-L4`,
+   `R2192-Y4` (the comment of the form given up now stands after the save's line),
+   `D2171-R1` (its third case, the line of two commands). What the rule costs: the commands
+   typed AFTER the door given up are in no line (U1's wire); a Limit.
+6. **F6: BUILT, it is the same road.** `scen_pa.tcl` `keys` (`pa_keys2_after.txt`),
+   `k-ctrl-n-cancel`: `# declined: xschem clear schematic`, given again the block stays. Row
+   `R2232-L9` (the default keys). By the same statement Ctrl-o and the toolbar's `Open` at that
+   `Cancel` now leave `# declined: xschem load` where they wrote nothing (`k-ctrl-o-cancel`), as
+   they do one question later. The two comments in `src/actions.c` say what the code does.
+   Issue 2192 says that the user's key style does not reach this at Ctrl-n.
+7. **F14: BUILT**, one condition (`&& (force || has_x)` in the separate-windows arm). Row
+   `R2232-U6` (every arm): a second xschem with no display, separate windows, a second window,
+   the main sheet edited, `xschem exit`: the line is `xschem exit`. **Measured on the way:**
+   with no display and nothing standing in for the box, the close's question finds no box,
+   the close does not happen and NO line is written; the reader's scenario stood in for the
+   box (its fixture answers OK), and so does the row.
+8. **F8, F9, F11: NOT BUILT**; three Limits in issue 2232, each "a card for the next batch"
+   (the driver files them). **The look card** is in issue 2232 ("Look"): typed without the tab
+   bar's `+`, and it says that `+` writes no line yet. **Run as typed, off screen, in the
+   user's form** with the reader's `reh7.tcl` and `start.sh` (`TABS=typed`), on a copy of the
+   bandgap bench, the user's start line, the Library Manager up at the start and holding the
+   keyboard (`.libmgr.pw.lib.lb`), 1366x768 (the main window 1307x1040+51+30): session
+   `p2/reh/b768.txt`, its replay in a fresh start `p2/reh/rb768.txt`. Every box's button was in
+   view (seven presses). The log's last four lines: `xschem save`, `xschem new_schematic switch
+   .x1.drw WA/tb_b2.sch`, `xschem save`, `xschem exit closewindow force`. Given again: one box
+   (`tb_b2.sch: UNSAVED data: want to exit?`), xschem ends, and the three files are the
+   session's: `tb_b2.sch` 3424 ebbd76d3, `tb_b3.sch` 3430 9c0dcb93, `tb_bandgap.sch` 3451
+   afc0e7d0, at both ends. The wires were `xschem wire` through the menu's wrapper; the
+   `save file?` boxes were the real ones, their own buttons pressed.
+9. **F12, F13, F15: PAPERS.** "Older" corrected where the pass made the box (issue 2232, Open
+   10; issue 2192, the Limit about `No`); a Limit for row `S6` (issue 2232, and the row's own
+   comment); issue 2232's Limit about the file's full name says what to do; the receipt's
+   list of cards is true again ("Cards" above, and the two marks in "Decisions that are the
+   user's").
+
+### Rows
+
+In the item's suite (`test_log_lines_replay_as_the_session_went_2232.tcl`), 61 checks with
+the log (51 before this pass): `U5` extended, `U6` new (every arm), `A13` and `A14` turned,
+`L1` to `L9` new. How each was seen red: against ONE build of the product as it stood before
+this pass, with the cure of the crash kept so that the run could go on (`make14_mut`, rc 0;
+`p2/logs/direct_mutL2.txt`): `RESULT: 10 FAILED (51 passed)`.
+
+- `U6`: the line was `xschem exit force` (want `xschem exit`).
+- `A13`, `A14`: the typed line whole and live (`xschem wire ... ; xschem load`), no comment of
+  the door; given again one form (want the wire's line, `# declined: <the door>`, no form).
+- `L1`: the bare hop line; given again answer 1, no stop, the other sheet's file written.
+- `L2`: given again from the other folder: answer 0, stopped, the wire not drawn.
+- `L4`: `wire | xschem save | xschem clear schematic | xschem go_back 0 | xschem save` (the door
+  before its walk); given again the end is not the session's.
+- `L5`, `L6`: the command typed after the door in no line; given again the end is not the
+  session's.
+- `L8`: the live `xschem load -gui`; given again one form.
+- `L9`: the live `xschem clear schematic` (want its comment).
+
+Green in that build, each for a reason: `L3` is a guard (the stop it asserts stood before this
+pass), `L7` pins a Limit (the shape the repair pass wrote, kept), and `U5`'s new forms cannot
+be red there because the crash's cure was kept. **`U5`'s empty-name forms were therefore not
+seen red by a run of the row**: the crash is the reader's F2 (their logs under
+`/home/analog/gbs15/R13/RPv/c/logs/`), and for the twin my own start `bare1_c6_after.run1`,
+which died before its guard was written. The first mutation run (`direct_mutL.txt`,
+`9 FAILED (52 passed)`) had `L2` green for a reason of mine: Tcl's `cd` does not move
+`$PWD`, which names a sheet never saved, so the second xschem was not really in another
+folder; `child_xschem` now sets both, and the second run is the one counted. After it the
+five product files were put back from `p2/rp/*.keep_last` (`cmp`: the same bytes each; no
+`MUTATION-L` mark left in any) and built again (`make15`).
+
+Turned in other suites, each red on the first run after the change (`p2/logs/<suite>_l3_logdir.txt`:
+`test_cadence_window_hop_log` `2 FAILED`, `H5` among them; `R2192-L4` and `R2192-Y4`,
+`2 FAILED`; `D2171-R1`, `1 FAILED`) and green after the turn (`..._l5_logdir.txt`).
+
+### Runs
+
+Every start behind `ok_to_run.sh`, `nice -n 15 ionice -c 3`, one process tree at a time, a
+private display, `TMPDIR=/home/analog/t13/rp`; no start waited at the guard (no `ok_to_run:
+waited` line in any of the three family logs). Logs: `/home/analog/gbs15/R13/R/p2/logs/`.
+
+- **Builds** (serial `make -C src`): `make12` rc 0 (the first cut of rulings 1 to 7), `make13`
+  rc 0 (ruling 4 (b), the twin's guard), `make14_mut` rc 0 (the mutation build above),
+  `make15` rc 0 (the last build, the sources as handed back); `make -C src -q` rc 0 after it.
+  No new warning: the one older line (`actions.c`, a `const` discarded) is the only one, in
+  each build that compiled `actions.c` (`make13` did not and printed none).
+- **The reader's scenarios** on this build, a session and its replay in a fresh xschem each:
+  `p2/c/logs/` (`hop_h`, `hop_hbusy`, `fs_unt`, `fs_untcwd`, `bare1_c1` to `c8`, `bare1_t1`,
+  `pa_other2`, `pa_two2`, `pa_keys2`, `pa_menu2`, `pa_typed2`, `ty2_u`, `ty2_u2`): what each
+  showed is under its ruling above.
+- **The last three-arm batch, after the last build** (`family_l7.txt`, 33 runs: 32 ALL PASS,
+  one self-skip, no FAIL, no TIMEOUT, no NORESULT):
+
+  | suite | `--logdir` | `--nogui` | display |
+  |---|---|---|---|
+  | `test_log_lines_replay_as_the_session_went_2232` | 61 | 8 | 7 |
+  | `test_given_up_doors_leave_comment_2192` | 32 | 5 | 5 |
+  | `test_close_schematic_ok_writes_discard_line_2231` | 12 | 4 | 3 |
+  | `test_new_tab_door_writes_its_line_2171` | 44 | 8 | 8 |
+  | `test_doors_ask_before_sheet_goes_1994` | 94 | 3 | 94 |
+  | `test_typed_reload_and_clear_ask_2029` | 71 | 11 | 57 |
+  | `test_cadence_window_hop_log` | PASS | self-skip (`no Tk`) | PASS |
+  | `test_replay_door_1619` | 65 | 63 | 65 |
+
+  and on `--nogui`: `test_selflog_grep_guard` 391, `test_startup_quiz` 701, `test_issue_stamp`
+  102, `test_registered_banner_1626` 10, `test_no_untitled_litter` 21, `test_home_isolation`
+  123, `test_descend_doors_1228` 31; on the display: `test_startup_quiz` 786,
+  `test_no_untitled_litter` 21. The same figures stood in `family_l6.txt` after `make13`.
+- **The family the reader ran, once on the display arm** (`family_lf_display.txt`, after
+  `make13`; the product sources did not change between it and the last build): 49 runs, 46
+  ALL PASS. Not green: `test_action_log_libmgr` NORESULT and `test_context_menu_log` NORESULT
+  (as in this copy before); `test_descend_doors_1228` `1 FAILED (0 passed)`, which I put in
+  that family by mistake (the reader ran it without a display): red there with the binary of
+  the code before too, green on `--nogui` (31).
+- `tclsh tests/headless/issue_stamp.tcl`: `ISSUE-STAMP: ok (0 problems)`.
+  `tclsh /home/analog/gbs15/R13/check_lists.tcl /home/analog/g13rp`: terminators 2, hcases 490
+  (dups 0), dcases 456 (dups 0), quiz complete, 504 questions, 0 stray entries.
+- **The look card as typed**, off screen in the user's form at 1366x768: `p2/reh/b768.txt`
+  and its replay `p2/reh/rb768.txt` (ruling 8 above).
+- Not run, as ordered: the whole regression, `test_t1_display_arm`.
+
+### Not foreseen
+
+1. `xschem switch {}` ended xschem too (ruling 2 above): guarded, one statement.
+2. Ruling 4 (b) for the doors that write their own line themselves: built otherwise, by the
+   order of what matters (above). The driver's to confirm or turn.
+3. Ruling 6's road also gives Ctrl-o and the toolbar's `Open` a comment at that `Cancel`.
+4. Ruling 7's premise: without a display the edited main sheet is not closed at all and no
+   line is written; the condition matters only where a script carries its own box.
+5. Three rows of other suites turned by ruling 5 (`R2192-L4`, `R2192-Y4`, `D2171-R1`): each
+   asserted the shape the ruling replaces.
+6. `test_descend_doors_1228` is red on the DISPLAY arm (`1 FAILED (0 passed)`), and the same
+   with the binary of the code before (`XSCHEM=/home/analog/g13rpb/src/xschem`): not this
+   pass's; the reader ran it without a display, where it is green (below).
+7. Three files joined the item's list: `src/ciw.tcl`, `utils/cadence_nav.tcl`,
+   `tests/headless/test_cadence_window_hop_log.tcl` ("Join" above).
+
+### About this pass
+
+- **Clock** (`date`): first `Sat Dec 12 11:27:51 MST 2026`, this line written `Sat Dec 12 12:02:31 MST 2026`;
+  the limit was 75 minutes from the first.
+- **`/tmp/Xschem.log*`**: the newest before my first start `12 04:53:52` (`.3`, `.5`, `.8`), and
+  the same after my last. None written, moved or deleted.
+- **The crash and /tmp.** ONE start of mine ended xschem: the twin `xschem switch {}`
+  (`bare1_c6`, 11:33:43), before its guard was written; its session log is in my `--logdir`,
+  and by the times in /tmp it left one folder `/tmp/xschem_web_*`. Not removed. Counted by
+  reading only: `xschem_web_*` 21919 and `xschem_emergencysave_*` 18126 before my first batch
+  (11:33:40), 21930 and 18134 after it, 21993 and 18194 at 12:00:55; other sessions start
+  xschem at the same times, so the growth is not mine to name. The registered rows drive no
+  crash on the cured build (`U5` asks its forms of a second xschem that lives), so they
+  leave none of a crash's litter.
+- **A rule I broke, twice:** a waiting loop `until ... ; do sleep 3; done` with no count. Each
+  ended with its batch (the harness moved the second to the background; it ended at 11:58
+  with `family_l7`); nothing was stopped by hand. The loops after them are counted.
+- No `kill`, no signal, no `setsid`, no `nohup`, no `rm -r`, no `rm` on a variable, no
+  sub-agent, no writing git command, nothing committed. `g13rpb` was run only as
+  `XSCHEM=/home/analog/g13rpb/src/xschem` for one comparison; nothing written there.
+- **Kept copies** in `p2/rp/`: `*.before_last` (the four product files as this pass found
+  them) and `*.keep_last` (the five as handed back; `cmp` with the copy: the same bytes).
+- **At the end:** autosave files (`*~.sch`) 0 in the copy and 0 in `p2`; `git status --short |
+  wc -l` 21 (the 18 of the pass before plus `src/ciw.tcl`, `utils/cadence_nav.tcl`,
+  `tests/headless/test_cadence_window_hop_log.tcl`); `/home/analog/t13/rp` empty; `make -C src
+  -q` rc 0; `ps -eo pid,etimes,comm,args | /usr/bin/grep -E 'g13rp/|t13/rp/' | /usr/bin/grep -v
+  grep` prints nothing: nothing of mine runs.
+
+## The driver's own check of part 2 (after the last pass), 12:15 on 12 December
+
+Read by the driver: the last pass's diff (`ask_new_file()` and `clear_schematic()` in `src/actions.c`,
+the `new_schematic` arm and the answered close in `src/scheduler.c`, `door_press_declined`,
+`door_typed_first`, `door_typed_own` in `src/xschem.tcl`, `ciw_log_outcome` in `src/ciw.tcl`,
+`cadence::focus_window`).
+**One fault of the last pass, repaired by the driver in this copy.** The `new_schematic` arm read its
+fourth word before asking whether the line has one: `xschem new_schematic` with nothing after it read
+past the words it was given. The condition now asks for the third word first; row `R2232-U5` of
+`tests/headless/test_log_lines_replay_as_the_session_went_2232.tcl` gives that line too and expects an
+error and a living xschem. Built with a serial `make -C src`: status 0, no warning.
+Run by the driver in this copy after that repair, one start at a time, each on the `--nogui` arm, a
+private display and `--logdir`, with a temp folder of its own: the part's suite
+(`test_log_lines_replay_as_the_session_went_2232`), the suites it changed
+(`test_given_up_doors_leave_comment_2192`, `test_new_tab_door_writes_its_line_2171`,
+`test_cadence_window_hop_log`, `test_close_schematic_ok_writes_discard_line_2231`,
+`test_selflog_grep_guard`), the family (`test_replay_door_1619`, `test_doors_ask_before_sheet_goes_1994`,
+`test_typed_reload_and_clear_ask_2029`, `test_move_given_up_at_quit_and_way_up_2113`,
+`test_in_hand_given_up_when_sheet_replaced_1996`, `test_descend_doors_1228`) and the fences
+(`test_startup_quiz`, `test_issue_stamp`, `test_no_untitled_litter`, `test_home_isolation`,
+`test_registered_banner_1626`). Every run said PASS except three: `test_cadence_window_hop_log` skips
+itself on the `--nogui` arm (it needs Tk; it passes on the two display arms), and
+`test_descend_doors_1228` is red on the two display arms. That suite is red the same way in the copy
+before this part (`/home/analog/g13rpb`, run by the driver), and green in the merge copy, where another
+item of the batch cures it; it is run in the merge copy after the pick. The stamp check said ok; the
+lists hold no stray entry. No session log was written outside the temp folder and no autosave file was
+left in the copy.
+Not run by the driver: the whole regression (it runs once, in the merge copy, before the landing); a
+rehearsal in the user's form (it follows the landing).

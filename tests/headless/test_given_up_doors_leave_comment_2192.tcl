@@ -24,7 +24,8 @@
 #             chosen is saved to first. Each of these rows is read at the END of the log
 #             given again in a fresh xschem on a fresh copy of the bench: the file written,
 #             no `*`, no box, no form. Row Y4 reads the session alone: a typed line that did
-#             work first gets no line of the save and stays live, whole
+#             work first and ends in the door has its first commands written live, then the
+#             save's line (issue 2232; the end of that log given again is that issue's row Y2)
 #   R2192-D*  the same arm: the doors DONE keep their live line with the file's name; the
 #             REAL forms left by Escape and by their close button; other spellings typed
 #
@@ -245,9 +246,13 @@ group L {
         fresh ; quiet ; set z0 [logsize] ; set wr0 [xschem get wires] ; set ::asksave no
         set rc [press {ciw_type {xschem wire 600 -300 700 -300 ; xschem load}}]
         set seg [logslice $z0] ; set ::asksave {}
-        check "R2192-L4 A TYPED LINE THAT DREW A WIRE AND THEN MET THE LOAD FORM GIVEN UP (`xschem wire ... ; xschem load`, `save file?` answered No) keeps its wire in the log: it is never turned into a comment (raised; the forms asked; wires made; live lines that hold the wire; comments of a door that did nothing)" \
-            [list $rc $::forms [expr {[xschem get wires] - $wr0}] [llength [lsearch -all -glob [live $seg] {*xschem wire 600 -300 700 -300*}]] [comments $seg {# declined: *}]] \
-            [list 0 load 1 1 {}]
+        # turned by issue 2232's closing read (one rule for a door given up inside a typed line
+        # of several commands): the row asserted the typed line whole and live with no comment,
+        # and given again that line put the Load form up; now the wire's command is a line of
+        # its own and the door given up is its comment
+        check "R2192-L4 A TYPED LINE THAT DREW A WIRE AND THEN MET THE LOAD FORM GIVEN UP (`xschem wire ... ; xschem load`, `save file?` answered No) keeps its wire in the log, live, as a line of its own, and the door given up is its comment, never a live line (raised; the forms asked; wires made; the live lines; comments of a door that did nothing)" \
+            [list $rc $::forms [expr {[xschem get wires] - $wr0}] [live $seg] [comments $seg {# declined: *}]] \
+            [list 0 load 1 {{xschem wire 600 -300 700 -300}} {{# declined: xschem load}}]
         xschem set_modify 0
         # the same for a file of two lines given to `source` in the Command window
         set srcf [file join $scratch two_lines.tcl]
@@ -390,14 +395,18 @@ group L {
         check "R2192-Y3 `xschem load` TYPED on the edited bench, Yes, the form given up: the save's line is the line of that press (the Command window adds no line where the engine wrote one), no live line of the open (the session: raised; steps that raised; `save file?` asked; the forms asked; `*`; the file was written; the last live line; live lines of the open. Then $AGAIN)" \
             [concat $got [again_on_fresh_copy $seg $end0 $sess]] [list 0 0 1 load 0 1 {{xschem save}} 0 1 0 0 {} 0 0 1 1]
 
-        # a typed line that did work first is left whole: the save's line would take it out of the log
+        # a typed line that did work first and ENDS in the door: since issue 2232 the commands
+        # typed before the door are written first, live, and then the save's line (the row
+        # asserted the typed line live and whole, with no line of the save: given again it asked
+        # `save file?` again, and with a file chosen the save was in no line; the row that reads
+        # the end of that log given again is R2232-Y2 of test_log_lines_replay_as_the_session_went_2232.tcl)
         fresh ; quiet ; set z0 [logsize] ; set wr0 [xschem get wires] ; set ::asksave yes
         set rc [press {ciw_type {xschem wire 600 -300 700 -300 ; xschem load}}]
         set seg [logslice $z0] ; set ::asksave {}
         set got [list $rc $::saveasked $::forms [expr {[xschem get wires] - $wr0}] [live $seg] [comments $seg {# declined: *}]]
         put_bench $TB0
-        check "R2192-Y4 A TYPED LINE THAT DREW A WIRE AND THEN MET THE DOOR (`xschem wire ... ; xschem load`), Yes, the form given up: the typed line stays live, whole, and no line of the engine takes its place (raised; `save file?` asked; the forms asked; wires made; live lines; comments)" \
-            $got [list 0 1 load 1 {{xschem wire 600 -300 700 -300 ; xschem load}} {}]
+        check "R2192-Y4 A TYPED LINE THAT DREW A WIRE AND THEN MET THE DOOR (`xschem wire ... ; xschem load`), Yes, the form given up: the wire's command is a live line of its own, the save's line follows it, and the door that did nothing leaves no live line (raised; `save file?` asked; the forms asked; wires made; live lines; comments)" \
+            $got [list 0 1 load 1 {{xschem wire 600 -300 700 -300} {xschem save}} {{# declined: xschem load}}]
 
         # Yes where the save did not happen: a sheet that was never saved, its Save as form
         # given up (the door stops there); a read-only sheet with edits (its box answered OK:

@@ -760,6 +760,49 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   of `test_startup_quiz` for questions nobody touched (issue 2075). Before changing a line,
   grep the bank for its text; where the questions are still right, shape the change so that
   the quoted line stays (`if(new case) { } else if(write_backup_leaving()) return 1;`).
+- **A tip-of-the-day proof cannot find a C sentence that is cut across two source lines.**
+  `P_has` looks for the literal in the file's text as it stands, and a message written as
+  `"... no tab or window of "` on one line and `"that name is open here ..."` on the next
+  is not there whole. Row A15 of `test_startup_quiz` goes red for the new question (issue
+  2232). Quote a piece that sits on one physical line, and run the fence after the LAST
+  edit of the bank or of the quoted source.
+- **A fence that counts a spelling does not count the thing.** Row S6 of
+  `test_selflog_grep_guard` counted lines matching `log_action "xschem new_schematic switch`
+  and wanted one: a writer that handed the line over as a variable or a list was not
+  counted, so the row stayed green while three procs wrote that line (issue 2232). It now
+  names the procs whose body holds a writer of the log and the two words on one line, and
+  fails for any other. Before adding a writer of a log line, grep the fences for the
+  line's text and read what the row is for; when a row counts, ask what it cannot see.
+- **A typed line's command under way is what `info frame` says, not what the text says.**
+  The frame that the Command window's `uplevel #0` makes reports the top-level command
+  under way; inside `if`, `catch` or a substitution it reports the INNER command (the body
+  is compiled in line), and for a proc, `eval`, `source` or a variable it reports the
+  outer one. A rule that reads the typed text alone cannot tell `p ; xschem load` (the
+  door inside `p` stopped) from the door itself (issue 2232, `door_typed_first`).
+- **`ciw_type` of the same line twice in a row answers `typed-and-run-by-its-proc`, not
+  `typed`.** The Command window's history does not repeat its last line (`ciw_exec`), and
+  the fixture (`new_tab_doors_fixture_2109.tcl`) takes a history that did not grow for a
+  Return that ran nothing. The line ran once all the same. A row that types one door in a
+  loop tests `[string match typed* $how]`, never `$how eq {typed}` (issue 2192's rows
+  `R2232-A*`: the first of three in a row answered `typed`, the other two did not).
+- **A guard row that expects "the log given again ends as the session did" is measured
+  before it is written down.** At the two doors above a block, `No` about the bench had
+  never been given again: the open left the bench's autosave file, the clear asked `save
+  file?`. A first guess of "as the session" was red on the code as it stood; the rows pin
+  what was measured and name it a Limit (rows `R2232-A3`, `A6`, `A9`, `A12`).
+- **A second xschem "started in another folder" needs `$PWD`, not only the working
+  directory.** xschem names a sheet never saved after `$PWD` of its start. Tcl's `cd` before
+  `exec` changes the folder and leaves `env(PWD)` as it was, so the child named its sheet
+  after the parent's folder and the row passed on the code it was written to fail (seen
+  under a mutation build; row `R2232-L2`, `child_xschem`). Set both, and put both back.
+- **With no display a row that stands in for a box measures the stand-in.** Under `--nogui`
+  the close's question finds no `tk_messageBox`: the close does not happen and nothing is
+  logged. A fixture that defines one answering OK makes "a question answered" in a session
+  that has no display. Say in the row which of the two it runs (row `R2232-U6`).
+- **Before a session's log is given to a second xschem, put the files back.** A helper that
+  does it (`given_again`) hides the step; a direct `fresh_replay` after a session whose
+  save wrote a file starts the second xschem on that file, and "nothing was written" then
+  reads red for the test's reason (`settle`, row `R2232-L1`).
 - **`expr` reads a formatted figure back as a number.** `[expr {$ok ? [format %.2f $v] : $v}]` answers
   `-135.0` for `-135.00`: the branch's text looks like a number, so `expr` returns the number and the
   format is gone. A row that compares a figure as text formats it OUTSIDE `expr` (`if`, or a small proc:
