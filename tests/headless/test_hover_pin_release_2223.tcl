@@ -563,19 +563,18 @@ band L {
  line in the session log, run again, selects wire 0, as before" \
       [expr {[lindex $r 0] eq {wire#0} && [lindex $r 1] ne {} && [lindex $r 2] eq {wire#0}}] \
       "(kept {[lindex $r 0]}; the line {[lindex $r 1]}; run again it selects {[lindex $r 2]})"
-    # WITHOUT a crosshair every click's line carries the SNAPPED place today (log_action_stash_select_at():
-    # older, the session log's own ground, not changed here), so the line given again takes another
-    # object than the session kept. That is a LIMIT (issue 2224, Open 1), not the good answer: this
-    # row states today's line so that the repair of the click's line TURNS it (then: the line given
-    # again selects the object the session kept).
+    # WITHOUT a crosshair a click's line names the place the click READ, the arrow's own place (issue 2225:
+    # log_action_stash_select_at()), so the line given again selects the object the session kept. Until
+    # that repair the line carried the SNAPPED place and, given again, took another object: this row stated
+    # that limit (issue 2224, Open 1) and was turned at the join of the two items.
     xhair 0
     set r [logged_click {{50 20} {50 24}} 50 24.2]
     set p [logged_click {} 50 24.2]
-    check "NB2224-L2 WITHOUT a crosshair, wires 0 and 1 selected, the arrow on wire 1: the click keeps wire 1. A LIMIT,\
- stated and not the good answer (issue 2224, Open 1): today its line in the session log names the snapped place, as\
- a plain click's line does, and given again it selects another object; the repair of the click's line turns this row" \
+    check "NB2224-L2 WITHOUT a crosshair, wires 0 and 1 selected, the arrow on wire 1: the click keeps wire 1, and its\
+ line in the session log names the place the click read, as a plain click's line does: given again it selects\
+ wire 1, the object the session kept (the join of issues 2224 and 2225)" \
       [expr {[lindex $r 0] eq {wire#1} && [lindex $p 0] eq {wire#1} && [lindex $r 1] ne {} && [lindex $r 1] eq [lindex $p 1]
-             && [lindex $r 2] ne {wire#1}}] \
+             && [lindex $r 2] eq {wire#1}}] \
       "(kept {[lindex $r 0]}; its line {[lindex $r 1]}; a plain click there takes {[lindex $p 0]}, its line {[lindex $p 1]};\
  either line run again selects {[lindex $r 2]})"
   }
