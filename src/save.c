@@ -13953,7 +13953,8 @@ int descend_symbol(void)
    * would diverge on replay. Empty instname falls back to the bare form + the
    * flushed select_at, like descend_schematic.
    * doc/claude/code_analysis/action_log_coverage_audit_and_core_selflog_refactor.md */
-  if(instname_log[0]) log_action_descend("descend_symbol", n, instname_log);
+  /* issue 2234: the name is written as a list word (`{xb[1:0]}`), so that a replay reads it as a name */
+  if(instname_log[0]) descend_log_line("descend_symbol", n, instname_log, 0, NULL);
   else log_action("xschem descend_symbol");
   return 1;
 }

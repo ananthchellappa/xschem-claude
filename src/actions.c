@@ -7786,11 +7786,62 @@ static int descend_no_sch_file(int n, const char *symname, const char *filename)
  *              above flags can be ORed together
  * fallback = 3 (issue 2119, `xschem descend -own`): as 1, and the question about the cell's own
  *              schematic is not asked: it is taken (the line a session log holds after `Yes`) */
+/* issue 2234: THE LINE OF A WAY DOWN NAMES WHAT THE SESSION TOOK, AND HOLDS THE NAME AS A NAME.
+ * `xschem <verb> -inst <name> [1] [-copy <n>] [-view <file>] [-mode edit|read]`, the words after
+ * the name only where the way down had them:
+ *   -copy <n>   the copy of a bussed block that was entered (1 the leftmost), from the box
+ *               `input instance number` or from the form `Descend into ...`: a replay asks no box;
+ *   -view <file> the schematic the form's View list gave in place of the block's default one
+ *               (the one-shot `hi_descend_view_path`), as the form gave it: a replay goes into
+ *               THAT file. Without it a replay stood on the default schematic, and every edit
+ *               after it was written into another file than the session's.
+ *   -mode edit|read  the mode the form went down in (its Edit, its Read only): a replay makes
+ *               the sheet below editable or read-only as the form did, whatever the start's
+ *               own mode is (`descend_readonly`); with it the title's number 1 stands right
+ *               behind the name. A way down that is not the form's says no mode: it is the
+ *               start's, at the session and at the replay.
+ * The name and the file are quoted as list words (Tcl_Merge: a plain name is written as it is,
+ * `xb[1:0]` becomes `{xb[1:0]}`). Written bare, the line of a bussed block stopped a replay:
+ * `invalid command name "1:0"`. The branches `descend` and `descend_symbol` of scheduler() read
+ * the line. */
+void descend_log_line(const char *verb, int n, const char *instname, int copy, const char *view)
+{
+  const char *av[8];
+  char num[32];
+  char *words;
+  int ac = 0;
+  /* the mode the form `Descend into ...` goes down in (its one-shot, hi_descend_finish):
+   * `-mode edit|read` ends the line, and the title's number 1 stands before every other word
+   * so that a build that reads the word behind the name as that number reads a number */
+  const char *mode = Tcl_GetVar(interp, "hi_descend_mode", TCL_GLOBAL_ONLY);
+
+  av[ac++] = instname;
+  if(mode && mode[0]) av[ac++] = "1";
+  if(copy > 0) {
+    my_snprintf(num, S(num), "%d", copy);
+    av[ac++] = "-copy";
+    av[ac++] = num;
+  }
+  if(view && view[0]) {
+    av[ac++] = "-view";
+    av[ac++] = view;
+  }
+  if(mode && mode[0]) {
+    av[ac++] = "-mode";
+    av[ac++] = mode;
+  }
+  words = Tcl_Merge(ac, av);
+  log_action_descend(verb, n, words);
+  Tcl_Free(words);
+}
+
 int descend_schematic(int instnumber, int fallback, int alert, int set_title)
 {
  char *str = NULL;
  char filename[PATH_MAX];
  char descend_logname[256] = ""; /* raw instname captured for the outcome-level action log */
+ char descend_logview[PATH_MAX] = ""; /* issue 2234: the form's view, for the same line */
+ int descend_logcopy = 0;             /* issue 2234: the copy of a bussed block, 0 for none */
  int inst_mult, inst_number;
  int save_ok = 0;
  int i, n = 0;
@@ -7878,6 +7929,10 @@ int descend_schematic(int instnumber, int fallback, int alert, int set_title)
                  symname, (xctx->inst[n].ptr+ xctx->sym)->type);
      descend_set_error("not-descendable", (xctx->inst[n].ptr+ xctx->sym)->type, msg, 0);
      return 0;
+   }
+   { /* issue 2234: the form's one-shot view is read before get_sch_from_sym() takes it */
+     const char *ov = tclgetvar("hi_descend_view_path");
+     if(ov && ov[0]) my_strncpy(descend_logview, ov, S(descend_logview));
    }
    get_sch_from_sym(filename, xctx->inst[n].ptr+ xctx->sym, n, fallback);
 
@@ -7967,6 +8022,7 @@ int descend_schematic(int instnumber, int fallback, int alert, int set_title)
      if(inst_number < 0 ) inst_number += inst_mult+1;
      /* any invalid number->descend to leftmost inst */
      if(inst_number <1 || inst_number > inst_mult) inst_number = 1;
+     descend_logcopy = inst_number; /* issue 2234: the copy that is entered */
    }
 
    my_strdup(_ALLOC_ID_, &xctx->sch_path[xctx->currsch+1], xctx->sch_path[xctx->currsch]);
@@ -8082,8 +8138,12 @@ int descend_schematic(int instnumber, int fallback, int alert, int set_title)
       * (rare, unnamed instance) falls back to the plain form + a flushed
       * select_at. doc/claude/specs/action_log_absorb.md */
      /* issue 2119: a way down that took the cell's own schematic says so (descend_took_own) */
-     if(descend_logname[0] && descend_took_own) log_action_descend("descend -own", n, descend_logname);
-     else if(descend_logname[0]) log_action_descend("descend", n, descend_logname);
+     /* issue 2234: the line names the copy and the view (descend_log_line()); a way down that
+      * took the cell's own schematic names no view, `-own` says which schematic it was */
+     if(descend_logname[0] && descend_took_own)
+       descend_log_line("descend -own", n, descend_logname, descend_logcopy, NULL);
+     else if(descend_logname[0])
+       descend_log_line("descend", n, descend_logname, descend_logcopy, descend_logview);
      else log_action(descend_took_own ? "xschem descend -own" : "xschem descend");
      /* issue 2171: for a door into a new tab, whose own line carries this answer (its way down's
       * line is kept out of the log): newwin_door_answers, hi_descend_newwin (xschem.tcl) */

@@ -9338,8 +9338,12 @@ proc hi_descend_finish {instname vtype vpath iter mode {own {}}} {
     # to opening a BLANK one, one level down, with no way back but Pop schematic.
     # issue 2171 (ruling R3): `own` is the `Yes` of the own-schematic question that the door's
     # line carries; given back, nothing is asked (`xschem descend -own`, issue 2119)
+    # issue 2234: the line of this way down says the mode it is made in (`-mode edit|read`,
+    # descend_log_line(), actions.c): a replay goes down in that mode, not in the start's
+    set ::hi_descend_mode [expr {$mode eq {edit} ? {edit} : {read}}]   ;# one-shot, as the view
     set ok [xschem descend [expr {$own eq {own} ? {-own} : {-fallback}}] $iter]
     set ::hi_descend_view_path {}              ;# belt-and-suspenders if descend bailed early
+    set ::hi_descend_mode {}
   }
   if {$ok} {
     # browse-friendly default: the descended view opens read-only unless Edit was asked.

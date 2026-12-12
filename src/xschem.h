@@ -4271,6 +4271,7 @@ extern void toggle_ignore(void);
 extern void get_additional_symbols(int what);
 extern int change_sch_path(int instnumber, int dr);
 extern int descend_schematic(int instnumber, int fallback, int alert, int set_title);
+extern void descend_log_line(const char *verb, int n, const char *instname, int copy, const char *view);
 /* ---------------------------------------------------------------------------
  * The descend refusal channel (issues 0249 / 0251 / 0254 / 0366). Record ALWAYS,
  * speak SELECTIVELY. See xctx->descend_err above and

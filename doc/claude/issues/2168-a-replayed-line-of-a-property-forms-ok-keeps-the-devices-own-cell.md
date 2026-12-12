@@ -52,15 +52,29 @@ from a last word of its own:
   values and keep the cells (measured with the log of the code before, in both states above).
   Two kinds of older line do NOT replay to the session's end: Limits, the first two points.
 - The form hands its Symbol field over at every `OK` and `Apply`, so the form does what it did.
-  The line it writes names the cell only when the Symbol field is not the instance's own cell
-  (the form gave the device another cell). That line reads
+  The line `slickprop::do_apply` builds names the cell only when the Symbol field is not the
+  instance's own cell (the form gave the device another cell): it reads
   `xschem apply_properties current 4 {...} {name=R9 value=1k} 1 devices/capa.sym`, and given
-  again it makes the same device. A line of an `OK` that left the cell alone reads as before,
-  word for word.
+  again it makes the same device. SINCE ISSUE 2228 THE LINE IN THE LOG NAMES THE CELL AT
+  EVERY `OK` AND `Apply` (ruled at that issue's second reading): behind the form's words
+  stand the cell the device is of (where the form named none), `-of` with the cell it had
+  and `-at` with its place (rows F1b, F3b:
+  `... 1 devices/res -of devices/res -at 100 0`). A line whose cell is the cell of `-of`
+  gives no cell: the device keeps its own symbol, as a line of an `OK` that left the cell
+  alone always did.
 - The box `No change properties` is the form's too: ticked, the form hands over the old text as
   the new one (no attribute is written; a new cell still is), in its call and in its line. The
   command does not read the box's variable, so a box left ticked does not hold a replayed line.
-- **At Tools > `Replay action log...` the line must find its own instance.** A line whose old
+- **At Tools > `Replay action log...` the line must find its own instance.** Since issue
+  2228 a line that says `-of` or `-at` (the form's line) is applied only to the device it
+  means (the name of its old text, the cell of `-of`, the old text, the place of `-at`),
+  asked first of the device under its number (its name and its place; not its cell nor
+  its text: the line is applied there as it always was, so an edit met again goes on) and
+  then (a line with both words) of the one device of that name, which must also be of the
+  cell and read as the old text;
+  where no device is proven it stops with that issue's sentence: see that issue. THE RULE BELOW IS
+  NOW THE RULE OF A LINE THAT SAYS NEITHER WORD (a log written before issue 2228, a line
+  written by hand; this suite's rows I): such a line whose old
   text holds a name is stopped, changes nothing and stops the replay in three cases; the
   Command window says the door's two lines, the first with one of these sentences:
   1. the line's number is no instance of the sheet:
@@ -102,7 +116,10 @@ on).
 - The line still names its instance by the session's number. The check at the replay compares
   names only: a sheet where ANOTHER device of the line's old name sits under that number is
   edited, and a line whose old text holds no name is applied to whatever has the number
-  (Open 2).
+  (Open 2). (Since issue 2228 that holds for a line that says neither `-of` nor `-at`; the
+  form's line is asked the place of the device under its number too, and a device of that
+  name at another place is not edited: rows RC2228-B2, T2; a line whose old text holds no
+  name is asked the cell and the place: row RC2228-G1.)
 - An EARLIER line of a device met again after its LATER rename stops the replay (measured,
   row I8: an edit of R1, then its rename to R9, the log given a second time; the same on the
   sheet as the session saved it, and with two renames of one device, by the closing reader).
@@ -110,7 +127,8 @@ on).
   own device: it answers 0 there, the stopped line changes nothing, the lines after it are
   not applied. The code before the round replayed it to the session's end. Finding the
   device by name (Open 2) is its cure; a second replay of a session's own log is not built
-  for here.
+  for here. (Issue 2228 finds a device by the name of the line's old text; here no device
+  has that name any more, so this line still stops.)
 - After a rename, a device placed LATER may take the freed name. The same log given a second
   time then stops at the rename's line (case 2 above: a device of the old name stands under
   another number): a false stop; nothing is changed.
@@ -138,7 +156,10 @@ on).
    says so (built: the brief's "the
    replay must not report success where it changed nothing it was asked to"). The alternative: the replay goes on past such a line and says at its end how many
    lines found no instance.
-2. OPEN, older. The line names the device by a number of one session. Options: `name` (the
+2. BUILT IN PART by issue 2228 (the user's answer `build` of 10 December 2026): where the
+   number fails, the device is found by name where the line names its cell and place and
+   one device of that name, cell, text and place is on the sheet; following a device through the
+   renames of the file is not built (issue 2228, Open 4). As it stood: OPEN, older. The line names the device by a number of one session. Options: `name` (the
    replay finds the device by the name in the line's old text when the number is no instance or
    another one, on a sheet that has exactly one device of that name), `leave` (today: the replay
    stops there, as built above). `name` would also end the stop of an earlier line of a device

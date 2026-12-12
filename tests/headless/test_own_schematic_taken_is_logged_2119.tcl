@@ -116,13 +116,15 @@ if {[logfile] eq {}} {
     puts "skip: F2119-L-cmd L-key L-form L-no need a display (the question is asked only on one)"
 } else {
     group L {
-        foreach {k what session} {
-            cmd  {the toolbar's and the menu's road (`xschem descend -fallback`)} {sel x9 ; xschem descend -fallback}
-            key  {the editor's own key `e`}                                       {sel x9 ; xschem callback .drw 2 400 300 101 0 0 0 ; update idletasks}
-            form {the form `Descend into x9`, its OK}                             {sel x9 ; hi_descend_current x9 [defrow x9] 1 edit}
+        # issue 2234: the form's line says the mode the form went down in (and the title's
+        # number 1 before it); the other roads' line is the name alone, as before
+        foreach {k what session line} {
+            cmd  {the toolbar's and the menu's road (`xschem descend -fallback`)} {sel x9 ; xschem descend -fallback} {xschem descend -own -inst x9}
+            key  {the editor's own key `e`}                                       {sel x9 ; xschem callback .drw 2 400 300 101 0 0 0 ; update idletasks} {xschem descend -own -inst x9}
+            form {the form `Descend into x9`, its OK}                             {sel x9 ; hi_descend_current x9 [defrow x9] 1 edit} {xschem descend -own -inst x9 1 -mode edit}
         } {
             check "F2119-L-$k $what, the question answered Yes: the window is on the cell's own schematic; the log holds one line and it says so; given again, with nothing asked, it ends on the same sheet" \
-                [replayed yes $session] {{{1 blk.sch} 3 2} {{xschem descend -own -inst x9}} {{1 blk.sch} 3 2} 0}
+                [replayed yes $session] [list {{1 blk.sch} 3 2} [list $line] {{1 blk.sch} 3 2} 0]
         }
         check "F2119-L-no the question answered No: nothing was opened and the log holds no line of a way down; the replay stays on the bench" \
             [replayed no {sel x9 ; xschem descend -fallback}] {{{0 tb.sch} 14 3} {} {{0 tb.sch} 14 3} 0}

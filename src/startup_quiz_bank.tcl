@@ -7384,7 +7384,7 @@ startup_quiz::add replay-after-yes-at-own-schematic {
   why {The log says that the cell's own schematic was taken: its line is 'xschem descend
        -own -inst <name>', and given again it opens the cell's own schematic with no
        question. A log written before this still goes down into the missing file.}
-  proof {[P_has src/actions.c {log_action_descend("descend -own", n, descend_logname)}]
+  proof {[P_has src/actions.c {descend_log_line("descend -own", n, descend_logname, descend_logcopy, NULL)}]
          && [P_has src/scheduler.c {!strcmp(argv[a], "-own")}]}
 }
 startup_quiz::add replay-reads-the-result-selected {
@@ -7406,11 +7406,12 @@ startup_quiz::add replay-form-ok-keeps-the-cell {
        log... on that session's log, in a fresh xschem, leaves the resistor with no symbol.}
   ok  false
   why {The line of an OK or an Apply keeps the device's own cell: the cell is the instance's
-       own unless the line names another, and the form's line names the cell only when its
-       Symbol field gave the device another one. In a log written before, the line of an OK
-       that left the cell alone replays right too.}
+       own unless the line names another. The form's line names the cell the device has
+       after the form, and the cell it had behind -of: where both are the same the device
+       keeps its symbol. In a log written before, the line of an OK that left the cell
+       alone replays right too.}
   proof {[P_body ::slickprop::do_apply {if {$cellnamed} { lappend line $symbol }}]
-         && [P_has src/scheduler.c {argc > 7 ? argv[7] : NULL}]}
+         && [P_has src/scheduler.c {else if(!cell) cell = argv[w];}]}
 }
 startup_quiz::add replay-quit-line-asks {
   type tf  kind shipped  topic {Replaying the session log}
@@ -8360,6 +8361,38 @@ startup_quiz::add competing-key-after-typed-paste-in-log {
        with Ctrl+V has no line for its start and writes none (issue 2193).}
   proof {[P_has src/callback.c {static void hand_given_up_line(int in_log)}]
          && [P_has src/callback.c {hand_given_up_line(in_log); /* issue 2193: see leave_placement_for() */}]}
+}
+startup_quiz::add replay-form-line-finds-device-by-name {
+  type tf  kind shipped  topic {What the session log holds}
+  q   {The line of an Edit Properties OK holds the device's number of that session. Replayed
+       in an xschem that gave the devices other numbers, it finds its own device by the name
+       in its old text, or it stops: it never writes another device.}
+  ok  true
+  why {The line says which device it means: its cell (-of), its text and its place (-at).
+       Tools > Replay action log... applies it to the device under the line's number when
+       that has the line's name and stands at its place; where the number fails, the one
+       device of that name must also be of that cell and read as the form read it. If none
+       is proven, nothing is written and the replay stops, saying why (issue 2228).}
+  proof {[P_has src/scheduler.c {if(!why) target = xctx->inst[elsewhere].id; /* found by name: the line's own device */}]
+         && [P_has src/scheduler.c {why = apply_line_proof(idx, NULL, NULL, atx, aty);}]
+         && [P_has src/scheduler.c {why = apply_line_proof(elsewhere, of, argv[5], atx, aty);}]
+         && [P_body ::slickprop::log_apply {lappend more -of $nav(sym) -at [lindex $at 0] [lindex $at 1]}]}
+}
+startup_quiz::add descend-line-names-view-and-copy {
+  type tf  kind myth  topic {What the session log holds}
+  q   {You go down into the second copy of the bussed block xb[1:0], on its second schematic
+       view, through the form Descend into... The session log names only the block, so a
+       replay asks which copy and opens the default schematic.}
+  ok  false
+  why {The line holds what the session took: xschem descend -inst {xb[1:0]} 1 -copy 2 -view
+       and the view's file, then -mode and the form's Edit or Read only. A replay asks no
+       box and goes into that copy on that schematic in that mode, so an edit after it
+       lands in the file the session edited. The name stands in braces: written bare, a
+       replay read [1:0] as a command and stopped (issue 2234).}
+  proof {[P_has src/actions.c {av[ac++] = "-copy";}]
+         && [P_has src/actions.c {av[ac++] = "-mode";}]
+         && [P_has src/scheduler.c {if(view && view[0]) tclsetvar("hi_descend_view_path", view);}]
+         && [P_has src/save.c {descend_log_line("descend_symbol", n, instname_log, 0, NULL);}]}
 }
 startup_quiz::add descend-command-says-why-when-busy {
   type tf  kind shipped  topic {Busy windows}

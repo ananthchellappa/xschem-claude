@@ -490,6 +490,38 @@ static int scheduler_readonly_reject(Tcl_Interp *interp, const char *subcmd)
   return 1;
 }
 
+/* issue 2228 -- IS DEVICE j THE DEVICE A REPLAYED FORM LINE MEANS? Asked of a device that has
+ * the name the caller looks for. The line says what its device was when the form was applied:
+ * the cell (`-of`), the text (the old text, word for word) and the place (`-at x y`, the
+ * device's origin). Answers 0 when the device is all that is asked, else the first proof it
+ * fails: 1 another cell, 2 another text, 3 another place. A proof whose word is not given
+ * (NULL) is not asked:
+ *   - UNDER THE LINE'S NUMBER the caller asks the place alone ('of' and 'old_prop' NULL): the
+ *     device may have the line's edit already, or a later line's text or cell, and the line
+ *     is applied to it as the command always applied a line;
+ *   - BY NAME, where the number failed, the caller asks the cell and the text too.
+ * The place is compared as numbers with an allowance (the two differ by no more than 1e-9 of
+ * the larger of 1 and their sizes): the line holds sixteen digits (`xschem instance_origin`),
+ * which do not give every number back, and a move's line holds its step so too. */
+static int apply_line_proof(int j, const char *of, const char *old_prop,
+                            const char *atx, const char *aty)
+{
+  if(of && strcmp(xctx->inst[j].name ? xctx->inst[j].name : "", of)) return 1;
+  if(old_prop && strcmp(xctx->inst[j].prop_ptr ? xctx->inst[j].prop_ptr : "", old_prop)) return 2;
+  if(atx && aty) {
+    double p[2], q[2], m;
+    int k;
+    p[0] = xctx->inst[j].x0; p[1] = xctx->inst[j].y0;
+    q[0] = atof(atx); q[1] = atof(aty);
+    for(k = 0; k < 2; ++k) {
+      m = fabs(p[k]) > fabs(q[k]) ? fabs(p[k]) : fabs(q[k]);
+      if(m < 1.0) m = 1.0;
+      if(fabs(p[k] - q[k]) > 1e-9 * m) return 3;
+    }
+  }
+  return 0;
+}
+
 /* issue 1719 -- an INSERT POSITION given on the command line (`xschem rect|line|wire x1 y1 x2 y2
  * pos ...`). The store functions (storeobject(), wire_store(), store.c) shift the array up from
  * 'pos' and write slot 'pos', so the only positions that mean anything are -1 (append) and
@@ -2300,7 +2332,7 @@ static int xschem_cmds_a(Tcl_Interp *interp, int argc, const char *argv[], int *
       Tcl_SetResult(interp, my_itoa(allocate_window_number()), TCL_VOLATILE);
     }
 
-    /* apply_properties scope displayed_id new_prop old_prop [keep_name] [cell]
+    /* apply_properties scope displayed_id new_prop old_prop [keep_name] [cell] [-of cell_before] [-at x y]
      *   Mid-session apply for the slick property form (P2 Apply / OK). Fans the
      *   change set (new_prop vs old_prop, changed-fields-only) to the instances
      *   named by 'scope' (current|selected|all) relative to the displayed
@@ -2311,27 +2343,61 @@ static int xschem_cmds_a(Tcl_Interp *interp, int argc, const char *argv[], int *
      *   legit no-op, -1 if the displayed instance no longer exists (issue 0042).
      *   cell (optional; issue 2168): the cell the displayed instance is to be an instance
      *   of, as the form's Symbol field has it. Not given: the instance keeps its own cell
-     *   (the Tcl variable `symbol` is not read). The form gives it at every OK and Apply;
-     *   the line it writes into the session log carries it when it names another cell. */
+     *   (the Tcl variable `symbol` is not read). The form gives it at every OK and Apply,
+     *   and the line it writes into the session log names it (issue 2228: at every line, so
+     *   that a build that reads the first word behind keep_name as the cell reads a cell).
+     *   -of cell_before, -at x y (optional; issue 2228): the cell the displayed instance had
+     *   and the place it stood at when the form was applied. Written by the form behind the
+     *   cell (slickprop::log_apply); read here in a loop, wherever they stand behind the old
+     *   text; asked only at a replay of the session log (below). A line whose cell is the
+     *   cell of `-of` gives no cell: the instance keeps its own. */
     else if(!strcmp(argv[1], "apply_properties"))
     {
-      int modified, keep_name = 0;
+      int modified, keep_name = 0, w;
+      unsigned int target; /* the number of the displayed instance: the line's, or the one found by name */
+      const char *cell = NULL; /* the cell the instance is to be of: the first word behind keep_name */
+      const char *of = NULL;   /* issue 2228: the cell the instance had, behind `-of` */
+      const char *atx = NULL, *aty = NULL; /* issue 2228: the place it stood at, behind `-at` */
+      const char *after = NULL; /* issue 2228: the cell the line leaves the instance with */
       if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
       if(scheduler_readonly_reject(interp, "apply_properties")) return TCL_ERROR;
       if(argc < 6) {
         Tcl_SetResult(interp,
-          "xschem apply_properties needs: scope displayed_id new_prop old_prop [keep_name]", TCL_STATIC);
+          "xschem apply_properties needs: scope displayed_id new_prop old_prop [keep_name] [cell]"
+          " [-of cell_before] [-at x y]", TCL_STATIC);
         return TCL_ERROR;
       }
-      if(argc > 6) keep_name = atoi(argv[6]);
+      for(w = 6; w < argc; ++w) { /* [keep_name] [cell] [-of cell_before] [-at x y] */
+        if(!strcmp(argv[w], "-of")) { /* a word that announces a proof and does not give it */
+          if(w + 1 >= argc) {         /* is not read as no proof: the line changes nothing */
+            Tcl_SetResult(interp, "xschem apply_properties: -of needs the cell the device had;"
+              " the line changed nothing", TCL_STATIC);
+            return TCL_ERROR;
+          }
+          of = argv[++w];
+        } else if(!strcmp(argv[w], "-at")) {
+          if(w + 2 >= argc) {
+            Tcl_SetResult(interp, "xschem apply_properties: -at needs the place of the device,"
+              " x and y; the line changed nothing", TCL_STATIC);
+            return TCL_ERROR;
+          }
+          atx = argv[w + 1]; aty = argv[w + 2];
+          w += 2;
+        } else if(w == 6) keep_name = atoi(argv[6]);
+        else if(!cell) cell = argv[w];
+      }
+      if(of && !of[0]) of = NULL;
+      after = cell ? cell : of;
+      if(cell && of && !strcmp(cell, of)) cell = NULL; /* the cell it had: the instance keeps its own */
       /* issue 2168: AT A REPLAY OF THE SESSION LOG THE LINE MUST FIND ITS OWN INSTANCE. The
        * line names the instance by the number it had in the session that wrote the line; on
        * a sheet loaded another time, or after another sheet, that number is no instance, or
        * another one. While Tools > `Replay action log...` runs a file (replay_quit(live),
        * xschem.tcl) such a line changes nothing and raises: the replay stops there and says
        * so (it answered -1, or edited the other instance, and the replay reported success).
-       * Stopped, in this order, when the line's old text holds a name and the device under
-       * the line's number does not have it:
+       * A LINE THAT SAYS NEITHER `-of` NOR `-at` (a log written before issue 2228, a line
+       * written by hand) is stopped, in this order, when its old text holds a name and the
+       * device under the line's number does not have it:
        *   1. the number is no instance of the sheet;
        *   2. a device of the old text's name stands under ANOTHER number: the line's own
        *      device is elsewhere, the one under the number is not it (also when that one
@@ -2343,9 +2409,35 @@ static int xschem_cmds_a(Tcl_Interp *interp, int argc, const char *argv[], int *
        * device of the old name is on the sheet (the line's own device met again: the sheet
        * as the session saved it after a rename, the same log given a second time); or the
        * old text holds no name (a line written or cut by hand: the command takes changed
-       * fields only), which is applied to the number.
+       * fields only), which is applied to the number. Such a line is never looked up by name.
        * The form and a script are answered as ever, the form also when it is used while a
-       * line of a replay waits. */
+       * line of a replay waits.
+       * issue 2228: A LINE THAT SAYS `-of` OR `-at` (the form's line) IS APPLIED ONLY TO THE
+       * DEVICE IT MEANS (apply_line_proof(); a word the line does not have is not asked).
+       * UNDER THE LINE'S NUMBER that is the device which
+       *   - has the name of the line's old text, or the name of its NEW text while no device
+       *     of the sheet has the old name (issue 2168's rule for a rename met again), and
+       *   - stands at `-at`.
+       * Its cell and its text are not asked: the line is applied to it as the command always
+       * applied a line (the changed fields), so an edit met again writes what it wrote, a
+       * second line on the same device writes over the first, and a device that a later line
+       * of the same log gave another cell is still the line's (the same log given again, a
+       * sheet the session saved after its edits). A number can fit another device of that
+       * name at another place (a sheet that gained one since): it is not written.
+       * A LINE WHOSE OLD TEXT HOLDS NO NAME has no name to ask: the device under its number
+       * is asked the cell (of `-of`, or the one the line leaves its device with) and the
+       * place, and it is never looked up by name.
+       * BY NAME, where the device under the number is not that device or the number is no
+       * instance: for a line of scope `current` that says BOTH `-of` and `-at`, the device of
+       * the old text's name where EXACTLY ONE device of the sheet has it, when it is of the
+       * cell of `-of`, has the old text WORD FOR WORD and stands at `-at`; not where the
+       * device under the number already has the line's NEW name (a rename's line: which of
+       * the two is the line's own cannot be told). A line of scope `selected` or `all`, and
+       * a line that says only one of the two words, is not looked up by name.
+       * In every other case the line changes nothing and the replay stops with one sentence
+       * (at most 300 characters: what was found and the proof that failed first, then what
+       * to do). Asked at the door's replay only, as the stops above are. */
+      target = (unsigned int)strtoul(argv[3], NULL, 10);
       {
         const char *live = Tcl_GetVar(interp, "replay_quit(live)", TCL_GLOBAL_ONLY);
         /* a line of the file is called at the top (`info level` 0); the form's own call,
@@ -2359,7 +2451,80 @@ static int xschem_cmds_a(Tcl_Interp *interp, int argc, const char *argv[], int *
           my_strdup2(_ALLOC_ID_, &now, get_tok_value(argv[4], "name", 0));
           my_strdup2(_ALLOC_ID_, &cur,
             idx >= 0 ? get_tok_value(xctx->inst[idx].prop_ptr, "name", 0) : "");
-          if(idx < 0) stop = 1;
+          if((of || atx) && (was[0] || idx >= 0)) {
+            /* issue 2228: the form's line, applied to the device it means; `found` is what
+             * the stop's sentence says of the sheet (the name and the cell cut to 30 letters) */
+            int named = 0, why = 0, seen = -1;
+            char found[260], nm[32], cl[32], n[30];
+            found[0] = '\0';
+            my_snprintf(nm, S(nm), "%.30s", was);
+            if(!was[0]) { /* no name to ask: the cell and the place, under the number only */
+              const char *c = xctx->inst[idx].name ? xctx->inst[idx].name : "";
+              why = apply_line_proof(idx, (of && after && !strcmp(c, after)) ? NULL : of, NULL, atx, aty);
+              my_snprintf(cl, S(cl), "%.30s", c);
+              if(why == 1) my_snprintf(found, S(found), "the device under the line's number %s has no"
+                " name and is of another cell than the line's (%s)", argv[3], cl);
+              else if(why) my_snprintf(found, S(found), "the device under the line's number %s has no"
+                " name and stands at another place than the line's", argv[3]);
+            } else {
+              for(j = 0; j < xctx->instances; ++j) { /* the devices of the old text's name */
+                if(!strcmp(was, get_tok_value(xctx->inst[j].prop_ptr, "name", 0))) {
+                  if(j != idx && elsewhere < 0) elsewhere = j;
+                  ++named;
+                }
+              }
+              /* under the number: the old name, or the new one where no device has the old;
+               * the name and the place decide */
+              if(idx >= 0 && (!strcmp(was, cur) || (!named && !strcmp(now, cur)))) {
+                why = apply_line_proof(idx, NULL, NULL, atx, aty);
+                seen = idx;
+              }
+              if(seen < 0 || why) {
+                if(named == 1 && elsewhere >= 0 && !strcmp(argv[2], "current") && of && atx &&
+                   !(idx >= 0 && !strcmp(now, cur))) {
+                  why = apply_line_proof(elsewhere, of, argv[5], atx, aty);
+                  seen = elsewhere;
+                  if(!why) target = xctx->inst[elsewhere].id; /* found by name: the line's own device */
+                }
+              }
+              if(seen == idx && why) {
+                my_snprintf(nm, S(nm), "%.30s", cur);
+                my_snprintf(found, S(found), "the device named %s under the line's number %s stands"
+                  " at another place than the line's", nm, argv[3]);
+              } else if(seen >= 0 && why) {
+                my_snprintf(n, S(n), "%u", xctx->inst[seen].id);
+                my_snprintf(cl, S(cl), "%.30s", xctx->inst[seen].name ? xctx->inst[seen].name : "");
+                if(why == 1) my_snprintf(found, S(found), "the device named %s, found by its name"
+                  " under number %s, is of another cell (%s)", nm, n, cl);
+                else my_snprintf(found, S(found), "the device named %s, found by its name under"
+                  " number %s, %s", nm, n, why == 2 ? "has another text than the form read" :
+                  "stands at another place than the line's");
+              } else if(seen < 0 && named == 0) {
+                my_snprintf(found, S(found), "no device of this sheet is named %s (the line's"
+                  " number is %s)", nm, argv[3]);
+              } else if(seen < 0 && named > 1) {
+                my_snprintf(found, S(found), "%d devices are named %s and the one under the line's"
+                  " number %s is not proven the line's", named, nm, argv[3]);
+              } else if(seen < 0) { /* one device of the name, not asked */
+                my_snprintf(n, S(n), "%u", xctx->inst[elsewhere].id);
+                my_snprintf(found, S(found), "a device named %s stands under number %s, but %s", nm, n,
+                  strcmp(argv[2], "current") ? "a line for more than one device is not looked up by name" :
+                  !(of && atx) ? "a line without both -of and -at is not looked up by name" :
+                  "the device under the line's number already has the line's new name");
+              }
+            }
+            if(found[0]) {
+              Tcl_ResetResult(interp);
+              Tcl_AppendResult(interp, "xschem apply_properties: ", found, "; the line changed nothing"
+                " and the replay stopped: start from the sheet the session began with, or make this"
+                " edit by hand", NULL);
+              my_free(_ALLOC_ID_, &was);
+              my_free(_ALLOC_ID_, &now);
+              my_free(_ALLOC_ID_, &cur);
+              return TCL_ERROR;
+            }
+          }
+          else if(idx < 0) stop = 1;
           else if(was[0] && strcmp(was, cur)) {
             for(j = 0; j < xctx->instances; ++j) {
               if(j != idx && !strcmp(was, get_tok_value(xctx->inst[j].prop_ptr, "name", 0))) {
@@ -2400,9 +2565,7 @@ static int xschem_cmds_a(Tcl_Interp *interp, int argc, const char *argv[], int *
           my_free(_ALLOC_ID_, &cur);
         }
       }
-      modified = apply_instance_properties(argv[2],
-                   (unsigned int)strtoul(argv[3], NULL, 10), argv[4], argv[5], keep_name,
-                   argc > 7 ? argv[7] : NULL);
+      modified = apply_instance_properties(argv[2], target, argv[4], argv[5], keep_name, cell);
       /* -1 = target vanished (issue 0042); the Tcl form surfaces it instead of closing. */
       Tcl_SetResult(interp, modified < 0 ? "-1" : (modified ? "1" : "0"), TCL_STATIC);
     }
@@ -4204,6 +4367,12 @@ static int xschem_cmds_d(Tcl_Interp *interp, int argc, const char *argv[], int *
      *   name-addressed form: descend into the instance called <name> regardless of
      *   the current selection (selects it first). This is the replay-stable form
      *   the action log records. doc/claude/specs/action_log_absorb.md
+     * descend [-own] -inst <name> [1] [-copy <n>] [-view <file>] [-mode edit|read]
+     *   issue 2234: what the action log records for a way down into copy <n> of a bussed
+     *   block (1 the leftmost; no box is asked) and through a schematic other than the
+     *   block's default one (the form `Descend into ...`, its View list), and for the mode
+     *   the form went down in (its Edit or Read only; the title's number 1 then stands
+     *   behind the name). A copy the block does not have opens nothing and raises.
      *
      * ISSUES 0979 / 1228 -- THE OPTIONAL LEADING FLAG, AND WHY IT IS OPT-IN.
      * A copy on a sheet can carry its own `schematic=<file>` setting. When that file
@@ -4256,20 +4425,91 @@ static int xschem_cmds_d(Tcl_Interp *interp, int argc, const char *argv[], int *
            *   its instname, select it, then descend. This IS the coordinate-free
            *   replay form the action log emits (doc/claude/specs/action_log_absorb.md).
            *   Note: descend_schematic() logs its own outcome line, so no log here. */
-          int inst;
+          /* issue 2234: descend [...] -inst <name> [-copy <n>] [-view <file>] [-mode edit|read] [notitle]
+           *   what the line of the session log holds (descend_log_line(), actions.c):
+           *   -copy <n>    the copy of a bussed block to enter (1 the leftmost): the box
+           *                `input instance number` is not asked;
+           *   -view <file> the schematic to open in place of the block's default one, given to
+           *                the way down as the form `Descend into ...` gives it (the one-shot
+           *                `hi_descend_view_path`). A file that is not there opens nothing and
+           *                raises: the bare way down would stand one level down on an empty
+           *                sheet of that name, and an edit of a replay would make the file.
+           *   -mode edit|read  the mode the form `Descend into ...` went down in (its Edit or
+           *                its Read only): the sheet below is made editable or read-only, as the
+           *                form does after its way down (hi_descend_finish). Without the word
+           *                the mode is the start's, as before.
+           *   A copy the block's bus does not have opens nothing and raises.
+           *   The first word that is none of these is the title's number, as before; a later
+           *   one is not read, as before. */
+          int inst, k, copy = 0, title_read = 0;
+          const char *view = NULL, *mode = NULL;
           if(argc < a + 2) {
             Tcl_SetResult(interp, "xschem descend -inst: instance name required", TCL_STATIC);
             return TCL_ERROR;
           }
-          if(argc > a + 2) set_title = atoi(argv[a + 2]);
+          for(k = a + 2; k < argc; ++k) {
+            if(!strcmp(argv[k], "-copy")) {
+              if(k + 1 >= argc) {
+                Tcl_SetResult(interp, "xschem descend -inst: -copy needs a number", TCL_STATIC);
+                return TCL_ERROR;
+              }
+              copy = atoi(argv[++k]);
+            } else if(!strcmp(argv[k], "-view")) {
+              if(k + 1 >= argc) {
+                Tcl_SetResult(interp, "xschem descend -inst: -view needs a file", TCL_STATIC);
+                return TCL_ERROR;
+              }
+              view = argv[++k];
+            } else if(!strcmp(argv[k], "-mode")) {
+              if(k + 1 < argc) mode = argv[++k];
+            } else if(!title_read) {
+              set_title = atoi(argv[k]);
+              title_read = 1;
+            }
+          }
           inst = get_instance(argv[a + 1]);
           if(inst < 0) {
             Tcl_SetResult(interp, "xschem descend -inst: instance not found", TCL_STATIC);
             return TCL_ERROR;
           }
+          if(copy) { /* a copy the bus does not have: not the leftmost in its place */
+            int mult = 1;
+            expandlabel(xctx->inst[inst].instname ? xctx->inst[inst].instname : "", &mult);
+            if(copy > mult || copy < -mult) {
+              char nc[30], nm[30];
+              my_snprintf(nc, S(nc), "%d", copy);
+              my_snprintf(nm, S(nm), "%d", mult);
+              Tcl_ResetResult(interp);
+              Tcl_AppendResult(interp, "xschem descend -inst ", argv[a + 1], ": this line names copy ",
+                nc, " and the block has ", nm, mult == 1 ? " copy" : " copies",
+                " on this sheet; nothing was opened", NULL);
+              return TCL_ERROR;
+            }
+          }
+          if(view && view[0]) {
+            char f[PATH_MAX];
+            struct stat buf;
+            my_strncpy(f, abs_sym_path(view, ""), S(f));
+            if(stat(f, &buf)) {
+              Tcl_ResetResult(interp);
+              Tcl_AppendResult(interp, "xschem descend -inst ", argv[a + 1],
+                ": the schematic this line names is not there (", view, "); nothing was opened", NULL);
+              return TCL_ERROR;
+            }
+          }
           unselect_all(1);
           select_element(inst, SELECTED, 1, 1);
-          ret = descend_schematic(0, fallback, fallback, set_title);
+          if(mode && strcmp(mode, "edit") && strcmp(mode, "read")) mode = NULL;
+          if(view && view[0]) tclsetvar("hi_descend_view_path", view);
+          if(mode) tclsetvar("hi_descend_mode", mode); /* the line this way down writes says it again */
+          ret = descend_schematic(copy, fallback, fallback, set_title);
+          if(view && view[0]) tclsetvar("hi_descend_view_path", ""); /* a way down refused before it was read */
+          if(mode) tclsetvar("hi_descend_mode", "");
+          if(ret && mode) {
+            xctx->readonly = strcmp(mode, "edit") ? 1 : 0; /* as `xschem set readonly` */
+            set_modify(-1);
+            if(xctx->readonly) set_modify(0); /* the form's Read only: nothing of the load is an edit */
+          }
         } else {
           if(argc > a + 1) {
             set_title = atoi(argv[a + 1]);
@@ -8830,6 +9070,26 @@ static int xschem_cmds_i(Tcl_Interp *interp, int argc, const char *argv[], int *
       i = find_closest_instance(atof(argv[2]), atof(argv[3]), 1);
       Tcl_ResetResult(interp);
       if(i >= 0 && xctx->inst[i].instname) Tcl_AppendResult(interp, xctx->inst[i].instname, NULL);
+    }
+
+    /* instance_origin inst
+     *   return the place (the origin, x and y) of an instance as the sheet's file writes it
+     *   (`%.16g`: the numbers read back as they are; `xschem instance_coord` rounds to six
+     *   digits). 'inst' can be an instance name or number. issue 2228: the form's line of
+     *   the session log names its device's place with it (slickprop::log_apply). */
+    else if(!strcmp(argv[1], "instance_origin"))
+    {
+      int i;
+      char sx[40], sy[40];
+      if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
+      if(argc < 3 || (i = get_instance(argv[2])) < 0) {
+        Tcl_SetResult(interp, "xschem instance_origin: instance not found", TCL_STATIC);
+        return TCL_ERROR;
+      }
+      my_snprintf(sx, S(sx), "%.16g", xctx->inst[i].x0);
+      my_snprintf(sy, S(sy), "%.16g", xctx->inst[i].y0);
+      Tcl_ResetResult(interp);
+      Tcl_AppendResult(interp, sx, " ", sy, NULL);
     }
 
     /* instance_bbox inst

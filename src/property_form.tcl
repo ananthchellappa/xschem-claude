@@ -1348,7 +1348,32 @@ proc slickprop::do_apply {} {
 # Append one replayable apply command to the action log (Xschem.log) and mirror
 # it to the CIW pane, via the existing `xschem log_action` bridge. A thin seam:
 # one place to evolve the logging, and the spy point the tests hook.
+#
+# issue 2228: THE LINE SAYS WHICH DEVICE IT MEANS. It names its device by a number that holds
+# for one session; a replay finds the device by that number, or by the name in the line's old
+# text, only where it can prove it the session's device (the branch `apply_properties` of
+# scheduler()). For that the line says, behind the words slickprop::do_apply built:
+#   <cell>          the cell the device is of after this OK or Apply, where do_apply named
+#                   none (the form left the cell alone). At EVERY line: a build that reads the
+#                   first word behind keep_name as the cell to give then reads the device's own;
+#   -of <cell>      the cell the device had: the symbol the form loaded (nav(sym));
+#   -at <x> <y>     the place it stands at, as the sheet's file writes it (`xschem instance_origin`).
+# Only to a line of the shape do_apply builds today (seven words, or eight with the cell) are
+# they written, and all three or none: a line of another shape goes out as it came.
 proc slickprop::log_apply {line} {
+  variable nav
+  # (in a catch, as the write below is: a line that is no list is written as it came)
+  catch {
+    if {[lindex $line 1] eq {apply_properties} && [llength $line] in {7 8}
+        && [info exists nav(sym)] && $nav(sym) ne {}} {
+      set i [xschem instance_index [lindex $line 3]]
+      set at [xschem instance_origin $i]
+      set more {}
+      if {[llength $line] == 7} { lappend more [xschem getprop instance $i cell::name] }
+      lappend more -of $nav(sym) -at [lindex $at 0] [lindex $at 1]
+      set line [concat $line $more]
+    }
+  }
   catch {xschem log_action $line}
 }
 

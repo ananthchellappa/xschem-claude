@@ -2434,6 +2434,29 @@ the full regression. When a row is added that calls `ase::sim_register`, put
   door logs a line for work it did on the way (a save before its form), ask whether the
   wrapper's command is that door alone (`door_press_is_own`), and give the row of a typed
   line of two commands (`xschem wire ... ; <the door>`): its first command must stay in the log.
+- **The quiz bank's proofs quote calls of the C code too: grep `src/startup_quiz_bank.tcl`
+  with `tests/`** (issue 2234). A logging call that went through a new helper
+  (`descend_log_line()`) reddened a row of `test_selflog_grep_guard`, found by the grep of
+  `tests/`, and row A15 of `test_startup_quiz`, which that grep cannot see: an older
+  question's `proof` held the old call word for word. The question was still right; its
+  proof follows the call.
+- **A row that needs the session log on every arm starts a child xschem with `--logdir`**
+  (the suite of issue 2234: `exec timeout <n> [info nameofexecutable] --nogui
+  --pipe -q --logdir <a folder of the scratch> --script <file>`). The child's `Xschem.log`
+  is the session's; a second child, started with `--nolog`, is the fresh xschem that
+  replays it, and the parent compares the files on disk. No row then waits for the
+  `--logdir` arm to be run.
+- **Before naming a new `xschem` subcommand, grep `src/scheduler.c` for the name in
+  quotes** (issue 2228). The dispatcher is one chain of `strcmp`: an older branch of the
+  same name wins and the new one is never reached, with no word from the compiler. Mine met
+  the older `instance_at <x> <y>`; the call sat inside a `catch` in `slickprop::log_apply`,
+  so the form's line silently lost the words it was to gain, and only the rows that read
+  the line from the log's file (the `--logdir` arm) and a child's empty report said so.
+- **An unregistered suite can leave an autosave file in the tree that git does not show**:
+  `test_readonly_guard` edits `xschem_library/examples/Q1.sch` unsaved and leaves
+  `Q1~.sch` beside it (and ends `NORESULT` under `run_suites.sh --nogui`, on the code
+  before issue 2228 too). After a sweep of suites found by a grep, run
+  `find <tree> -name '*~.sch' -not -path '*/.scratch/*'`.
 
 ## 6. Measuring
 

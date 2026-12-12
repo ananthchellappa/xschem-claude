@@ -490,7 +490,8 @@ set MANIFEST {
     {log_action\("xschem saveas \{%s\}}               1 {saveas dialog-resolution arm}
     {log_action\("xschem load \{%s\}"}                1 {load ask-dialog arm}
     {log_action\("xschem load_new_window \{%s\}"}     1 {load_new_window ask-dialog arm}
-    {log_action_descend\("descend"}                   1 {descend core self-contained -inst form}
+    {descend_log_line\("descend"}                     1 {descend core self-contained -inst form; issue 2234: through descend_log_line(), which writes the name, the copy and the view as list words and calls log_action_descend}
+    {(?n)^\s*log_action_descend\(verb, n, words\);}   1 {descend_log_line(): the one emit of both descend verbs (issue 2234)}
     {log_action\("xschem go_back"\)}                  1 {go_back core bare form (atom 3)}
     {log_action\("xschem go_back %d"}                 1 {go_back core what!=1 form (atom 3)}
     {log_action\("xschem wire %}                      1 {new_wire storeobject site}
@@ -502,7 +503,7 @@ set MANIFEST {
     {log_action\("xschem make_symbol"}                1 {make_symbol core (slice 6)}
     {log_action\("xschem make_sch_from_sel"}          1 {make_sch_from_sel core (slice 6)}
     {log_action\("xschem make_sch"\)}                 1 {make_sch core (slice 6)}
-    {log_action_descend\("descend_symbol"}            1 {descend_symbol core -inst form (atom 3)}
+    {descend_log_line\("descend_symbol"}              1 {descend_symbol core -inst form (atom 3); issue 2234: the name as a list word}
   }
   src/select.c {
     {log_action\("xschem select_grow_connected}       2 {connected-grow core, both forms (atom 1)}

@@ -16,7 +16,10 @@
 #       a replayed line.
 #   I   both arms: a line whose number is no instance of the sheet, or a device of a third
 #       name (neither the line's old name nor its new one), changes nothing at the door and
-#       the door does not report success; a script is answered as ever. NOT stopped (I5, I6):
+#       the door does not report success; a script is answered as ever. (Issue 2228: the
+#       lines of these rows name no cell behind `-of`, as a log written before it; such a
+#       line is not looked up by name, and the rows hold as they were. The lines that are
+#       found by name: test_replayed_form_line_finds_by_name_2228.) NOT stopped (I5, I6):
 #       a device that already has the line's new name (a rename's line met again), and a
 #       line whose old text holds no name. I7: the stops that stay. I8: an earlier line
 #       of a device met again after its later rename stops, and its sentence states only the
@@ -401,7 +404,8 @@ group F {
     [list $up [dev R1] [llength $::WROTE] [llength $w] [lrange $w 0 2]] \
     [list 1 {3k devices/res resistor} 1 7 {xschem apply_properties current}]
   if {$LOGGED} {
-    check "F1b the session log holds that line, word for word" [log_lines] [list $w]
+    # issue 2228: in the file the words the form built stand first; behind them the cell the device is of (the form named none), `-of` with the cell it had and `-at` with its place
+    check "F1b the session log holds that line, word for word, and behind it the device's cell, `-of` with that cell and `-at` with the device's place" [log_lines] [list [concat $w [list devices/res -of devices/res -at 100 0]]]
   } else {
     puts "skip: F1b F3b the line read from the session log's file (no session log on this arm)"
   }
@@ -413,7 +417,7 @@ group F {
   check "F2 OK after the form's Symbol field was given another cell: the device is that cell; one line, and its last word names the cell" \
     [list $up [lrange $d1 1 2] [llength $::WROTE] [llength $w] [lindex $w end]] \
     [list 1 {devices/capa capacitor} 1 8 devices/capa]
-  if {$LOGGED} { check "F3b the session log holds that line, word for word" [log_lines] [list $w] }
+  if {$LOGGED} { check "F3b the session log holds that line, word for word (the cell the form gave is its eighth word), and behind it `-of` with the cell the device had BEFORE and `-at` with its place" [log_lines] [list [concat $w [list -of devices/res -at 100 0]]] }
   # that line given again: after `u` (the resistor is back) and with a third cell's form opened last
   xschem undo ; xschem unselect_all
   set back [dev R1]

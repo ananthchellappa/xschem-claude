@@ -389,8 +389,9 @@ group L {
         set got [list $r [xschem get sch_path] $new]
         home
         wbin $TB $TB0
-        check "G2177-L3 the session log of a trip from a copy of a bussed block, a selection standing on the bench when the way home starts: home in the copy, and the trip wrote the two lines a block that is not bussed writes (no line for the selection it cleared)" \
-            $got [list ok {.xb[0].} [list {xschem go_back 0} {xschem descend -inst xb[1:0]}]]
+        # issue 2234: the way down's line holds the bussed block's name as a name and names the copy
+        check "G2177-L3 the session log of a trip from a copy of a bussed block, a selection standing on the bench when the way home starts: home in the copy, and the trip wrote the two lines a block that is not bussed writes (no line for the selection it cleared), the way down's with the block's name in braces and the copy" \
+            $got [list ok {.xb[0].} [list {xschem go_back 0} {xschem descend -inst {xb[1:0]} -copy 2}]]
     }
 }
 
