@@ -5298,7 +5298,7 @@ to a checkout this branch cannot see. Do not "reclaim" them.
 ~~**The next free number is 2096.**~~
 
 - **2096** to **2160**, taken on 2026-12-09 (evening) by the driver of the batch `doc/claude/left_1915_batch/` for its eleventh round (the user's ninth answers on the batch's page). Each number's issue file says in its first line what it is; the round's record is the batch's `LEDGER.md`, "The eleventh round". The numbers were in the tree's issue files from the round's landing on 2026-12-10 and were written here a commit late, after the port's reader found this file's pointer still at 2096.
-- **2161** to **2175** were set aside for that round at its start and not used: they are free.
+- **2161** to **2175** were set aside for that round at its start and not used. They were free until 2026-12-10 and are TAKEN since: the entry below this one.
 
 ~~**The next free number is 2161.**~~
 
