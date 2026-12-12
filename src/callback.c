@@ -4969,6 +4969,52 @@ void action_pos_of(double rawx, double rawy, double *x, double *y)
  * MotionNotify, which X11 delivers to the window under the pointer regardless of
  * keyboard focus. See doc/claude/code_analysis/hover_highlight_decision.md. */
 
+/* THE PIN A PLAIN PRESS WOULD TAKE (issue 2223), asked by draw_hover() alone.
+ * handle_button_press() looks for a pin BEFORE it takes the object under the action position:
+ * with pin selection on (`en_pin_select`), in the intuitive interface (the Cadence profile
+ * forces it), with no Shift and no Ctrl, and unless the object found there is already selected
+ * (then the press picks that object up). A click then selects the pin and a drag begins a wire
+ * from it; the dashed outline was on the pin's own device, on a wire or a label beside it, or
+ * on nothing. This repeats that test, in that order, for the place and the object draw_hover()
+ * has in hand, and changes nothing: 1 and *psel (type INST_PIN, n the instance, col the pin)
+ * when the press would take a pin, else 0.
+ * Not while a click of the net highlight or unhighlight mode is waited for: that click takes
+ * the net of the object (net_hilight_mode_click()), never a pin.
+ * Nor while the persistent wire or line tool RESTS armed (`persistent_command`, which the
+ * Cadence-style settings switch on, with a last command and nothing in hand: the state after a
+ * wire ended by a double click, see abort_wire_line_command(); the status bar reads DRAW WIRE!):
+ * that press begins a wire or a line at the snapped pointer before any pin is looked for, as
+ * handle_button_press() has it.
+ * The press itself is NOT routed through here: keep the two tests in step by hand. */
+static int hover_press_pin(double ax, double ay, const Selected *obj, Selected *psel)
+{
+  if(xctx->ui_state & (NET_HILIGHT | NET_UNHILIGHT)) return 0;
+  if(xctx->last_command && !xctx->readonly && tclgetboolvar("persistent_command")) return 0;
+  if(!tclgetboolvar("en_pin_select")) return 0;
+  if(!(xctx->intuitive_interface || tclgetboolvar("cadence_compat"))) return 0;
+  switch(obj->type) { /* already selected: the press takes the object, as its own switch says */
+    case WIRE:    if(xctx->wire[obj->n].sel)            return 0; break;
+    case xTEXT:   if(xctx->text[obj->n].sel)            return 0; break;
+    case LINE:    if(xctx->line[obj->col][obj->n].sel)  return 0; break;
+    case POLYGON: if(xctx->poly[obj->col][obj->n].sel)  return 0; break;
+    case xRECT:   if(xctx->rect[obj->col][obj->n].sel)  return 0; break;
+    case ARC:     if(xctx->arc[obj->col][obj->n].sel)   return 0; break;
+    case ELEMENT: if(xctx->inst[obj->n].sel)            return 0; break;
+    default: break;
+  }
+  if(!find_closest_pin(ax, ay, psel)) return 0;
+  /* While a pick written in Tcl waits on this canvas (a command mode of cmdmode.tcl that holds
+   * the canvas's press: the Calculator's pick, Select On Design, the results window's pick) the
+   * click is the pick's, not the editor's: no pin's box, the outline is the object under the
+   * position, as it was before issue 2223. Asked last, and only where a pin was found: it is a
+   * call into Tcl, and the modes' own records answer it (cmdmode::holds). Where that proc is
+   * not there (a share directory without it) no mode holds and nothing is printed. */
+  tclvareval("expr {[llength [info commands ::cmdmode::holds]] && [cmdmode::holds {", xctx->top_path,
+             ".drw} <ButtonPress-1>]}", NULL);
+  if(tclresult()[0] == '1') return 0;
+  return 1;
+}
+
 void draw_hover(int force)
 {
   int sdw = xctx->draw_window, sdp = xctx->draw_pixmap;
@@ -4986,10 +5032,13 @@ void draw_hover(int force)
      (xctx->ui_state & ~(SELECTION | NET_HILIGHT | NET_UNHILIGHT)) == 0 && xctx->semaphore < 2) {
     /* A selected object is outlined too: the cue answers the pointer whatever the object's
      * state, and the selection outline shows through the dash gaps (decision doc §4).
-     * The outline is on the object a press would take: both look at action_pos() (issue 2162). */
+     * The outline is on the object a press would take: both look at action_pos() (issue 2162).
+     * Where that press would take a PIN first, the outline is on the pin (issue 2223). */
     double ax, ay;
+    Selected psel;
     action_pos(&ax, &ay);
     newsel = find_closest_obj(ax, ay, 0);
+    if(hover_press_pin(ax, ay, &newsel, &psel)) newsel = psel;
   } else {
     newsel.type = 0; newsel.n = 0; newsel.col = 0;
   }
@@ -10756,8 +10805,17 @@ static void handle_button_release(int event, KeySym key, int state, int button, 
            !(xctx->ui_state & (STARTMOVE | STARTCOPY))) {
      Selected sel;
      int already_selected = 0;
-
-     sel = find_closest_obj(xctx->mousex_snap, xctx->mousey_snap, 0);
+     double ax, ay;
+     /* "the clicked object" is looked for where the press of this click looked: at
+      * action_pos() (issue 2224). This read the snapped pointer whether or not a crosshair
+      * stands for the pointer; WITHOUT one the press had taken its object at the arrow, so
+      * with the arrow on one selected object and its snap point on another the click kept
+      * the other one, and with the snap point on nothing it kept the whole selection. With
+      * a crosshair that stands for the pointer the place is the snapped pointer, as it was.
+      * The click's line in the session log is not touched: it carries the snapped place
+      * (log_action_stash_select_at()), with or without a crosshair. */
+     action_pos(&ax, &ay);
+     sel = find_closest_obj(ax, ay, 0);
      switch(sel.type) {
        case WIRE:    if(xctx->wire[sel.n].sel)          already_selected = 1; break;
        case xTEXT:   if(xctx->text[sel.n].sel)          already_selected = 1; break;
@@ -11627,6 +11685,25 @@ int callback(const char *win_path, int event, int mx, int my, KeySym key, int bu
     draw_hover(0);
     draw_flylines(0);
     draw_crosshair(3, 0); /* erase where draw() stroked it, stroke it at the pointer */
+  }
+  /* THE HOVER OUTLINE IS READ AGAIN AFTER A KEY PRESS AND A BUTTON RELEASE (issue 2223). The
+   * outline says what a plain press would take, so it depends on what is selected, on
+   * `en_pin_select`, on a tool at rest and on the click modes; a key or a click changes those
+   * under a pointer that does not move (Ctrl-A with the pointer on a pin, Escape with a wire in
+   * hand under the resting tool), and the outline then named a pin where a press and a drag
+   * moved a device, until the next motion. One place for every such key: here, for the
+   * outermost event, on the window it began on, in the states draw_hover() draws in; it
+   * returns at once when the outline is what it was. Nothing is added at a pointer motion.
+   * NOT covered: a state changed by a command that no key or click of this door carried (a
+   * form, a script, a raw Tk binding; the net highlight mode's own command reads it itself).
+   * Only for an event that came through this context's OWN canvas: a key typed in another
+   * window acts here when the pointer rests here (issue 1720), but it carries a place measured
+   * from that window's canvas, and the outline under the resting pointer must stay. */
+  else if(xctx == marked && !redraw_only && xctx->semaphore == 1 &&
+          (event == KeyPress || event == ButtonRelease) &&
+          xctx->current_win_path && !strcmp(win_path, xctx->current_win_path) &&
+          (xctx->ui_state & ~(SELECTION | NET_HILIGHT | NET_UNHILIGHT)) == 0) {
+    draw_hover(0);
   }
 
   window_mark_lower(marked); /* issue 2078: on the window that was marked, not the one in front */

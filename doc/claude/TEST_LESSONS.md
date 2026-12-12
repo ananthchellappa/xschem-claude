@@ -1887,6 +1887,17 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   whose red is a start that never ends costs its whole limit on the code before, so give the
   red-first run a long `SUITE_TIMEOUT`. A session that must stay (no `-q`) is ended by the
   start line's own `--command {after 1500 {exit 7}}`: the code 7 proves the session went on.
+- **`xschem hover` can answer a PIN** (issue 2223): with `en_pin_select` on, in the intuitive
+  interface, with the object under the action position not selected, no persistent wire
+  tool resting (`persistent_command` with `xschem get last_command` not 0) and no command
+  mode holding the canvas's press (`cmdmode::holds .drw <ButtonPress-1>`), the outline is on
+  the pin a plain press would take (`type pin index <instance> layer <pin>`), not on the
+  object. A row that compares `xschem hover` with `xschem object_at` at the same place
+  either switches `en_pin_select` off (the rows H of `test_action_pos_2162` do) or expects
+  the pin where `xschem pin_at` at `xschem get action_pos` answers one (row H8 of
+  `test_hover_pin_release_2223`). A drag row there gives the gesture up
+  (`xschem abort_operation`) BEFORE its release: a drag from a pin leaves a wire otherwise,
+  and "undo if modified" takes a fixture step back when the flag was never cleared.
 
 ## 5. Registration, gates and flakes
 

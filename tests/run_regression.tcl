@@ -537,6 +537,7 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
                  "headless/test_wave_wheel_two_scales_2187" \
                  "headless/test_plot_selected_gone_2188" \
                  "headless/test_limits_line_in_form_2167" \
+                 "headless/test_hover_pin_release_2223" \
                  "headless/test_no_untitled_litter"]
 ## `headless/test_ase_run_writes_and_deletes_1968` IS IN BOTH LISTS, registered in the
 ## change that creates it (issue 1968: Netlist > Recreate is refused during a run; a Run
@@ -2300,6 +2301,7 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                  "headless/test_plot_selected_gone_2188" \
                  "headless/test_limits_line_in_form_2167" \
                  "headless/test_ase_join_run_bars_forms_2188" \
+                 "headless/test_hover_pin_release_2223" \
                  "headless/test_no_untitled_litter"]
 ## `headless/test_ase_join_run_bars_forms_2188` IS IN THIS LIST ALONE (the join of the twelfth
 ## round at the ASE-L window, registered in the change that creates it): every row needs the

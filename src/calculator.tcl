@@ -12788,8 +12788,10 @@ proc calc::pick_reseat {} {
 # pin: ` — pin R9:P`.  Empty for a voltage selector, with the pointer off every
 # pin, on another window's sheet, and whenever it cannot be worked out.
 #
-# The editor's hover outline cannot say this: on a pin with a wire ending on it
-# the outline is the wire, and the click takes the terminal.  The question is
+# The editor's hover outline does not say this: while the pick waits it is on
+# the object under the crosshair (on a pin with a wire ending on it the wire)
+# and shows no pin's box (issue 2223), and the click
+# takes the terminal by its own rule.  The question is
 # put to the rule the click itself asks (`ase::ui::sod_terminal_at` at the
 # un-snapped pointer, for the session the pick was armed for, behind the
 # click's own `calc::pick_base` test), so the prompt and the click cannot

@@ -674,11 +674,12 @@ static int pins_in_pick_radius(double mx, double my, Pin_near *best, Pin_near **
  * type=INST_PIN, n=instance index, col=pin index and return 1; else return 0.
  *
  * Deliberately NOT part of the find_closest_obj() cascade: its callers are the
- * en_pin_select-gated click gestures (callback.c), the same-net pick (select.c) and
- * the read-only `xschem pin_at` probe, so the other find_closest_obj callers (hover,
- * move-start, net-highlight) are unaffected. Because a pin is a point, the cursor
- * must sit essentially on the pin for it to win; the radius and the tie-break are
- * pins_in_pick_radius()'s. */
+ * en_pin_select-gated click gestures and the hover outline, which asks what a plain
+ * press would take (hover_press_pin(), under the same gate; both in callback.c), the
+ * same-net pick (select.c) and the read-only `xschem pin_at` probe, so the other
+ * find_closest_obj callers (move-start, net-highlight) are unaffected. Because a pin
+ * is a point, the cursor must sit essentially on the pin for it to win; the radius
+ * and the tie-break are pins_in_pick_radius()'s. */
 int find_closest_pin(double mx, double my, Selected *r)
 {
   Pin_near best;

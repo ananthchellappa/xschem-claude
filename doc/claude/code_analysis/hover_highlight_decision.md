@@ -43,6 +43,18 @@ the canvas, another app window active).
   pick (`ase::ui::sod_terminal_at`), at the arrow on purpose: a pin lies on a snap point,
   and at the crosshair every click on a wire's end at a device would be that pin;
   `doc/claude/issues/2162-*.md`, Limits.
+  **Since issue 2223** the outline is on a PIN where the plain press would take a pin first
+  (pin selection on, the intuitive interface, the object there not already selected):
+  `draw_hover()` asks `hover_press_pin()`, the press's own pin test repeated, and
+  `draw_hover_shape()` draws the box of a selected pin's mark without its cross. Not in the
+  net highlight modes (that click takes a net), not while the persistent wire or line tool
+  rests armed (`persistent_command` with a last command: that press begins a wire), and not
+  while a pick written in Tcl holds the canvas's press (`cmdmode::holds`: that click is the
+  pick's; the pin rule of the picks above is still at the arrow). The outline is read again
+  after a key press and a button release that came through the context's own canvas (the
+  end of `callback()`), so a key that changes what a press takes changes the outline under
+  a still pointer, and a key typed in another window does not move it;
+  `doc/claude/issues/2223-*.md`.
 - **Per-motion transient drawing (the model to copy):** `draw_crosshair()`
   (`callback.c:1730`) draws **window-only** (`xctx->draw_pixmap = 0;
   draw_window = 1`) so the mark never enters the backing `save_pixmap`; it **erases

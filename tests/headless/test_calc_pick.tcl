@@ -1765,8 +1765,9 @@ group PG21 {
 # =============================================================================
 # With a CURRENT selector armed the design window's prompt ends with the pin
 # the pointer is on, by the rule the click itself asks (`calc::pick_hover`).
-# The editor's hover outline cannot say it: on a pin with a wire on it the
-# outline is the wire.  The slot is read after the pump has had its turn, as
+# The editor's hover outline does not say it: while the pick waits it is on the
+# object under the crosshair (on a pin with a wire on it the wire) and shows no
+# pin's box (issue 2223).  The slot is read after the pump has had its turn, as
 # band PG10 reads it.
 proc pg22_slot {cv x y want} {
     pg_mouse $cv $x $y

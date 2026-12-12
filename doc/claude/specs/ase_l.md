@@ -3373,7 +3373,9 @@ half is R-OUT17.
   whose crosshair stands for the pointer too (issue 2162): there every other
   pick of the editor reads the crosshair's point, and the pin test still reads
   the arrow, for the same reason; the pin's marker and the prompt's words show
-  where a pin is taken, which the hover outline cannot. A pin test that raises
+  where a pin is taken, which the hover outline does not (while such a pick
+  waits it is on the object under the crosshair and shows no pin's box: issue
+  2223). A pin test that raises
   is announced and the click goes on as a wire or source pick.
 - **T2 — in range.** A pin counts when the pin-select click would reach it
   AND it is within 10 schematic units. The first is `xschem pin_at -all`'s own
@@ -4081,8 +4083,10 @@ half is R-OUT17.
     and wire counts and the canvas the mode is on, and works it out again
     only when one of them has changed, because the pin test can walk every
     wire of the sheet. In a window that does not show the session's design
-    no pin is named. The editor's hover outline cannot say this: on a pin
-    with a wire ending on it the outline is the wire.
+    no pin is named. The editor's hover outline does not say this: while the
+    mode waits it is on the object under the crosshair (on a pin with a wire
+    ending on it the wire) and shows no pin's box (issue 2223); it does not
+    follow this mode's pin rule.
   - *It names a pin only while the pointer is in the window the mode is on.*
     The engine's pointer is that of the current context, which is the window
     the pointer was last in, while the mode's bindings sit on ONE canvas: in

@@ -994,9 +994,10 @@ analysis of the current result's raw file whatever analysis is current.
     canvas, never raises, and keeps its answer with the pointer, the zoom, the window,
     the sheet and its instance and wire counts; `calc::pick_hover_text` is its words.
     `calc::pick_pump` and `calc::pick_echo`, the two writers of that slot, both append
-    it. A voltage selector's prompt names no pin. The editor's hover outline cannot say
-    this: on a pin with a wire ending on it the outline is the wire, and the click takes
-    the terminal. Select On Design's prompt says the same for its own mode, with
+    it. A voltage selector's prompt names no pin. The editor's hover outline does not say
+    this: while the pick waits it is on the object under the crosshair (on a pin with a wire
+    ending on it the wire) and shows no pin's box (issue 2223), and the click takes
+    the terminal by this mode's own rule. Select On Design's prompt says the same for its own mode, with
     *"(terminal current)"* behind the pin, which is left out here because every click
     under a current selector is a current.
   - Unchanged: one-shot on success (R208b), a miss leaves the mode armed, ESC, the analysis

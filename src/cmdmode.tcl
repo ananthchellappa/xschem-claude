@@ -159,6 +159,31 @@ proc cmdmode::pristine {canvas sequence script {canon {}}} {
   return $script
 }
 
+# Does a mode hold the PRESS of `canvas` now (answers 1 or 0, never raises)? Each mode that
+# declared a <held_cb> is asked, as cmdmode::pristine asks; one that raises, or answers a
+# list that is not groups of four, is passed over. `sequence` is `<ButtonPress-1>`, which
+# the modes spell that way; Tk's own spelling `<Button-1>` is taken for the same slot.
+#
+# The one caller is hover_press_pin() (callback.c, issue 2223): while a pick written in Tcl
+# holds the canvas's press, a click there is the pick's and not the editor's, so the hover
+# outline shows no pin's box. The modes' own records answer, so every end of a pick (its
+# click, Escape, its window closed, a suspend) is an end of the answer too.
+proc cmdmode::holds {canvas sequence} {
+  variable modes
+  dict for {key cbs} $modes {
+    set held [lindex $cbs 2]
+    if {$held eq {}} { continue }
+    if {[catch {uplevel #0 $held} rows]} { continue }
+    if {[catch {llength $rows} n] || $n % 4} { continue }
+    foreach {cv sq own prev} $rows {
+      if {$cv ne $canvas} { continue }
+      if {$sq eq $sequence} { return 1 }
+      if {$sequence eq {<ButtonPress-1>} && $sq eq {<Button-1>}} { return 1 }
+    }
+  }
+  return 0
+}
+
 # `sequence` as the `canon` prefix spells it; unchanged when there is no prefix or
 # the prefix raises.
 proc cmdmode::seq_spelled {canon sequence} {

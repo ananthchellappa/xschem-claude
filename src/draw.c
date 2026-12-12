@@ -12404,6 +12404,17 @@ void draw_hover_shape(GC g, int type, int n, int c)
         if(hover_inst_rect(n, 0, 0, &x1, &y1, &x2, &y2)) drawtemprect(g, ADD, x1, y1, x2, y2);
       }
       break;
+    case INST_PIN:
+      /* the pin a plain press would take (issue 2223; draw_hover() decides): the box of a
+       * selected pin's marker (draw_sel_entry() in move.c) without its cross, about the pin's
+       * point. n is the instance, c the pin. */
+      if(n >= 0 && n < xctx->instances && xctx->inst[n].ptr >= 0 &&
+         c >= 0 && c < (xctx->inst[n].ptr + xctx->sym)->rects[PINLAYER]) {
+        double px, py, h = PIN_SEL_HANDLE_H;
+        get_inst_pin_coord(n, c, &px, &py);
+        drawtemprect(g, ADD, px - h, py - h, px + h, py + h);
+      }
+      break;
     case WIRE:
       if(n >= 0 && n < xctx->wires)
         drawtempline(g, ADD, xctx->wire[n].x1, xctx->wire[n].y1,

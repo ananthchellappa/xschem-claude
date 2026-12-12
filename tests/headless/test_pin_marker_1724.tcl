@@ -1799,8 +1799,9 @@ group PC {
 # ---------------------------------------------------------------------------
 # PN — the prompt names the pin a click would take
 # ---------------------------------------------------------------------------
-# On a pin with a wire ending on it the editor's hover outline is the wire,
-# where the click takes the terminal.  The mode's prompt on the design window
+# On a pin with a wire ending on it the editor's hover outline is the wire while
+# the mode waits (no pin's box then: issue 2223), where the click takes the
+# terminal by its own rule.  The mode's prompt on the design window
 # says which it is, before the press.  The pointer is moved by a real motion
 # event; the prompt is written by the mode's own timer, so the row waits for it.
 #

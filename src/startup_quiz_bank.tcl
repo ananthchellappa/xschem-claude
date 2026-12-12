@@ -514,6 +514,20 @@ startup_quiz::add crosshair-between-grid-points {
   proof {[P_has src/callback.c {a rectangle still takes an object that lies between two snap points}]
          && [P_has src/xschem.tcl {-label "Half Snap Threshold"}]}
 }
+# Issue 2224: the release of such a click asks the place its press asked.
+startup_quiz::add click-keeps-clicked-object {
+  type tf  kind shipped  topic {Crosshair}
+  q   {Cadence-style keys, no crosshair drawn, several objects selected: a plain click with
+       the tip of the arrow on one of them keeps that object selected alone.}
+  ok  true
+  why {The release of the click drops the others and keeps the clicked object, which it
+       looks for where the press looked: under the arrow when no crosshair stands for the
+       pointer, under the crosshair when one does. It used to look at the grid point nearest
+       the arrow in both cases, so without a crosshair it could keep a neighbour, or leave
+       the whole selection as it was.}
+  proof {[P_has src/callback.c {action_pos() (issue 2224)}]
+         && [P_has src/callback.c {int action_follows_crosshair(void)}]}
+}
 
 # Issue 1740. Asked where the connected drag is what a plain drag does (the Cadence
 # profile) and fluid editing is on, which is where the answer holds.
@@ -633,6 +647,24 @@ startup_quiz::add pin-names-stay-in-any-netlist-mode {
          && [P_has src/actions.c {if(!symbol_sheet()) return;  /* only while editing a symbol}]
          && [P_has src/xschem.tcl {-label "Symbol global attrs"}]
          && [P_has src/xschem.tcl {-label "Netlist format / Symbol mode"}]}
+}
+
+# Issue 2223: the outline goes to the pin a plain press would take.
+startup_quiz::add hover-outline-on-pin {
+  type tf  kind myth  topic {Labels and pins}
+  q   {With pin selection on, the dashed hover outline never shows a pin: at a device's pin
+       it stays on the device, or on the wire that ends there, though the click selects the
+       pin.}
+  ok  false
+  why {Where a plain press would take a pin, the outline is a small dashed box about that
+       pin: a click selects the pin and a drag begins a wire from it. When the device is
+       already selected the press picks the device up, and the outline is on the device.
+       Pin selection is Options > Enable pin selection (click a pin to select it); the
+       Cadence-style settings switch it on.}
+  proof {[P_has src/callback.c {static int hover_press_pin(double ax, double ay}]
+         && [P_has src/draw.c {the pin a plain press would take (issue 2223}]
+         && [P_has src/xschem.tcl {-label "Enable pin selection (click a pin to select it)"}]
+         && [P_has src/cadence_style_rc {set en_pin_select 1}]}
 }
 
 # ---------------------------------------------------------------------- Hierarchy

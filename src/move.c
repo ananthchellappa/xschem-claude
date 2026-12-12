@@ -357,7 +357,8 @@ static void sel_own_flush(int c)
  * SELP_BOX (selection_style brightbox) is the hover outline's shape for each type, exactly as
  * draw_hover_shape() (draw.c) strokes it, at the overlay's position: an instance's
  * hover_inst_rect(), a text's bbox, a wire or line as a line along it (never THICK), a
- * rectangle, polygon or arc as itself; a selected pin has none, as the hover has none. A wire's
+ * rectangle, polygon or arc as itself; a selected pin has none (its mark is its own; the hover's
+ * box about a pin, draw_hover_shape()'s case INST_PIN, is that mark's box). A wire's
  * box takes its stroke's path, the L of drawtemp_manhattanline() included: a wire stretched by a
  * move is stroked as an L, and a straight box would cut across it. */
 static void draw_sel_entry(GC g, int type, int n, int c, int parts)

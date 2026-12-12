@@ -174,6 +174,14 @@ clears a pin under the cursor.
   unselect) clears the marker cleanly with no leftover pixels.
 - Multiple pins (on the same or different instances) may be selected at once,
   each highlighted independently.
+- **Before the click (issue 2223):** where a plain press would take a pin (D2, D3: the
+  toggle on, the intuitive interface, the object under the cursor not already selected, no
+  net highlight mode waiting, no persistent wire or line tool resting armed, whose press
+  begins a wire before any pin is looked for, and no pick written in Tcl holding the
+  canvas's press),
+  the dashed hover outline is on that pin: the marker's box, dashed, without the cross.
+  `draw_hover()` asks `hover_press_pin()` (`src/callback.c`), which repeats the press's own
+  test; the press itself is not routed through it.
 
 ### 4.5 Interaction with edit operations (D1)
 - With one or more pins selected and **no** whole object selected, Delete, Move,

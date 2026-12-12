@@ -8092,6 +8092,10 @@ static void net_hilight_interactive(int add)
     tcleval(add
       ? "if {[info procs ciw_echo] ne {}} {ciw_echo {Highlight net: click a net or label to highlight it; press ESC to end.}}"
       : "if {[info procs ciw_echo] ne {}} {ciw_echo {Unhighlight net: click a highlighted net or label to clear it; press ESC to end.}}");
+    /* the mode's click takes a net, never a pin: the hover outline is read again here (issue
+     * 2223), because the Cadence-rc keys 9/8 are raw Tk bindings to this command and never
+     * reach the end of callback(), where a key press reads it again */
+    draw_hover(0);
   }
 }
 
@@ -8142,7 +8146,11 @@ static int xschem_cmds_h(Tcl_Interp *interp, int argc, const char *argv[], int *
      *   The hover (awareness) highlight. Return the uniform descriptor dict of the
      *   object currently under the tracking cursor (same {type index layer id name}
      *   format as `xschem object`), or "" if none. Read-only — the outline itself
-     *   is driven by motion events (draw_hover()). */
+     *   is driven by motion events (draw_hover()).
+     *   Where a plain press would take a PIN of an instance (pin selection on, issue
+     *   2223) the outline is on the pin and the dict is {type pin index <instance>
+     *   layer <pin> id <the instance's id> name {<the instance's name>}}, the row
+     *   `xschem selection` gives a selected pin. */
     else if(!strcmp(argv[1], "hover"))
     {
       if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
@@ -11492,7 +11500,8 @@ static int object_type_from_name(const char *s)
  *   type T index I layer C id ID name {N}
  * (no outer braces — the single-object `object` command returns this verbatim;
  * the `objects` list enumerator wraps each in {...} to make a list element.)
- * 'type' is one of WIRE/ELEMENT/xRECT/LINE/POLYGON/ARC/xTEXT; i is the array
+ * 'type' is one of WIRE/ELEMENT/xRECT/LINE/POLYGON/ARC/xTEXT (and, from `hover`
+ * alone, INST_PIN: i the instance, c the pin, id and name the instance's); i is the array
  * index; c is the layer (the real per-layer layer for graphical types, the
  * fixed display layer otherwise, or the text's own .layer). id is the stable
  * id (-1 for text, which has none yet); name is the instance name (empty for
@@ -11511,6 +11520,8 @@ static void object_descriptor(char *buf, int bufsz, int type, int i, int c)
     case POLYGON: tname = "poly";     id = (int)xctx->poly[c][i].id; break;
     case ARC:     tname = "arc";      id = (int)xctx->arc[c][i].id;  break;
     case xTEXT:   tname = "text";     id = (int)xctx->text[i].id; break;
+    case INST_PIN: tname = "pin";     id = (int)xctx->inst[i].id; /* `hover` alone: i=inst, c=pin */
+                  name = xctx->inst[i].instname ? xctx->inst[i].instname : ""; break;
     default:      tname = "unknown";  break;
   }
   my_snprintf(buf, bufsz, "type %s index %d layer %d id %d name {%s}",

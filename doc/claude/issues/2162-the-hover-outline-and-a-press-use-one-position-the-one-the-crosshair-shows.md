@@ -1,6 +1,6 @@
 # 2162 — The hover outline and a press use ONE position, the one the crosshair shows
 
-**STAMP:** `v1 claim=fixed tree=5482231da stamped=2026-12-11 fix=taken open=10`
+**STAMP:** `v1 claim=fixed tree=da2c31c76 stamped=2026-12-11 fix=taken open=8`
 
 Item N2 of the twelfth round of the batch `doc/claude/left_1915_batch/`, the user's own wish
 of 10 December 2026: "the hover highlight ... is not matching (it SHOULD!!) the snap cursor
@@ -159,19 +159,20 @@ old code moved a block under no outline, the block is now outlined before the pr
   plain rectangle takes nothing, or the whole wire, before the round too). Counted by the item's reader over the
   sheets of a designer's own work: wire ends off the 10 grid, 998 of 25944, in 75 of 241
   sheets; 969 of them lie on the 5 grid.
-- **Where a PIN is under the crosshair the press takes the pin, whatever the outline is on.**
-  Older than this issue and not built in it: pin selection reaches further than a device's
-  box, and the hover outline does not show the pin a press would take. Measured by the
+- **Where a PIN is under the crosshair the press takes the pin; since issue 2223 the outline
+  is on that pin.** Until then (older than this issue and not built in it) pin selection
+  reached further than a device's box and the hover outline did not show the pin a press
+  would take. Measured then by the
   item's reader on the bench: at 117 of 885 places tried a click selects a pin (and a drag
   begins a wire) while the outline is on the pin's own instance (33) or on another object, a
   wire or a label (84). Over all 48830 places of a sheet at every fifth pixel, no outline is
   on and the press's pin test finds a pin: bench 24 (44 before the round), its block 248
   (287 before). The same class at a junction of wires: with nothing selected a click with
   the crosshair on the junction begins a wire and selects nothing while the outline is on
-  one of the wires, before the round and after.
+  one of the wires, before the round and after (still so: issue 2223, Open 1).
 - **The release in the Cadence profile that keeps only the clicked object of a larger
-  selection** reads the snapped pointer whether or not a crosshair is drawn, as before
-  (`handle_button_release()`).
+  selection** asks this position too since issue 2224 (`handle_button_release()`); until
+  then it read the snapped pointer whether or not a crosshair is drawn.
 - **While Shift moves the crosshair to the nearest pin** (`snap_cursor 0`) only the snapped
   wire reads the pin's place. A Shift PRESS there still reads the snapped pointer: Shift and
   a drag is the adding rectangle, which must be able to start anywhere.
@@ -189,8 +190,10 @@ old code moved a block under no outline, the block is now outlined before the pr
   pin's marker and the prompt's words say which the click takes. Measured by the item's
   closing reader on the bench at every fifth pixel (48830 places) while the pin rule stood
   at the crosshair for one pass: the kind of what the prompt's click queues changed at 95
-  places, at 67 of them a net's voltage became a pin's current. The pin rule follows the
-  outline once the outline can show a pin (Open 10).
+  places, at 67 of them a net's voltage became a pin's current. The outline shows a pin
+  since issue 2223, but not while such a pick waits (then it is the object under the
+  crosshair, as before); whether the pin rule follows the outline is open there (issue 2223,
+  Open 2).
 - **No hover outline is drawn in the deselect mode, nor while a key-armed pick-up waits for
   its click** (`draw_hover()` draws only with nothing in hand). The click there takes the
   object under the crosshair; nothing announces it. As before.
@@ -216,9 +219,9 @@ old code moved a block under no outline, the block is now outlined before the pr
    otherwise still begins a wire from a pin beside it. The alternative: the pin stays under
    the arrow, as the pin selection spec said, so that a pin off the grid is selectable at any
    zoom.
-2. **The Cadence-profile release without a crosshair** (Limits): leave it reading the snapped
-   pointer, or make it ask the one position too (then a session without the crosshair
-   changes there). Not built.
+2. **The Cadence-profile release without a crosshair** (Limits): BUILT in the second batch,
+   issue 2224: it asks the one position (a session without the crosshair changes there).
+   Not counted as open any more.
 3. **CONFIRM: the handles of the taken object are tested at the crosshair.** Built. The
    alternative: the arrow, as it was (then a press with the crosshair on a free wire end
    grabs the end or begins a new wire depending on where the arrow is inside the grid cell).
@@ -242,9 +245,9 @@ old code moved a block under no outline, the block is now outlined before the pr
    the net (Limits). Built by the rule; kept. The alternative: the label under the arrow,
    as it was (then the double click reads another place than the click it follows).
 10. **Where a pin is under the crosshair the press takes the pin while the outline is on the
-   instance, on another object or on nothing** (Limits). Older; not built. The cure offered:
-   the outline goes to the pin a press would take; the pin rule of the Tcl picks then
-   follows the outline too.
+   instance, on another object or on nothing** (Limits). The outline: BUILT in the second
+   batch, issue 2223. The other half (the pin rule of the Tcl picks follows the outline) is
+   not built and is carried as Open 2 of issue 2223. Not counted as open here any more.
 
 Beside this issue, for the session log's own item: a pick-up after the key `m` is written
 into the session log as `select_at` and `move_objects ... kissing` (a connected move), and

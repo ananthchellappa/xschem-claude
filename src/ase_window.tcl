@@ -5086,8 +5086,10 @@ proc ase::ui::sod_prompt_base {mode} {
 # THE PROMPT FOR A POINTER AT (x, y), schematic units: the mode's own words and,
 # when a click there would take a device pin, that pin after them --
 #   select outputs on design — pin R1:P (terminal current)
-# The editor's hover outline cannot say this: on a pin with a wire ending on it
-# the outline is the wire, and the click takes the terminal. The question is put
+# The editor's hover outline does not say this: while the mode waits it is on
+# the object under the crosshair (on a pin with a wire ending on it the wire)
+# and shows no pin's box (issue 2223), and the click
+# takes the terminal by its own rule. The question is put
 # to the rule the click itself uses (sod_terminal_at at the raw pointer, behind
 # the same window test, sod_design_shown), so the prompt and the click cannot
 # disagree about where a pin is. Writes nothing and touches no widget.
