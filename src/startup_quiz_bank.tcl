@@ -8816,6 +8816,7 @@ startup_quiz::add replay-missing-tab-goes-on {
        lines after it would land on another sheet. Open the tabs as the session had them,
        then give the log again.}
   proof {[P_has src/scheduler.c {that name is open here, so the lines after this one would land on another sheet}]}
+}
 startup_quiz::add direct-plot-agrees-on-a-result-noted-noise {
   type mc  kind howto  topic {ASE-L plot refusals}
   q   {In Results > Select you pick a saved result that the list names as noise, and
