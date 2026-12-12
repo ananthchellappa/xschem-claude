@@ -115,6 +115,11 @@ proc t_next {} {
 }
 rename ::ask_save ::t_real_ask_save
 proc ::ask_save {{ask {save file?}} {cancel 1}} {
+  ## issue 2240: THE DOOR'S OWN QUESTION, asked before the first line where the command was
+  ## typed by hand over unsaved work (never in a script's call: a row of `press` that met it
+  ## would show it here and fail). Recorded as {replay here} and answered Yes, taking none of
+  ## ::ANSWERS: the typed rows over an unsaved edit expect it ONCE, in front of what they ask.
+  if {[info exists ::ask_save_title] && $::ask_save_title eq {Replay action log}} { lappend ::ASKED {replay here} ; return yes }
   set cell {} ; regexp {"([^"]*)"} $ask -> cell
   lappend ::ASKED [list save $cell]
   set a [t_next]
@@ -213,7 +218,7 @@ if {!$GUI} {
 
   set r [typed {} "replay_action_log $LOGX"]
   check "X2 the same by the older command TYPED in the Command window (the road that asks as the door does): not carried out, the same one sentence (asked; the sheet, modified, R1, R2, the next line ran; the sentences)" \
-    [list [lindex $r 1] [x_state] [said]] [list {} {tb.sch 1 1 0 0} [list [format $XSENT $LOGX $nm]]]
+    [list [lindex $r 1] [x_state] [said]] [list {{replay here}} {tb.sch 1 1 0 0} [list [format $XSENT $LOGX $nm]]]
 
   set tab0 $::tabbed_interface
   if {!$tab0} { set ::tabbed_interface 1 ; setup_tabbed_interface ; update }
@@ -263,24 +268,24 @@ if {!$GUI} {
   set r [typed {cancel} "replay_action_log $LOGA"]
   check "T1 TYPED in the Command window, an unsaved edit, Cancel: asked once about the sheet, xschem is not ended, nothing is raised; the sheet, its edit, its mark and the autosave file (bytes) are as they were; the file's next line did not run; the door's sentence is in the Command window and no red line beside it (the typed line: raised, asked, ends; R2 on the sheet; modified; the autosave files as before; how many; the next line ran; R2 in the saved file; the sentences; the red lines)" \
     [list $r [has R2] [xschem get modified] [expr {[baks] eq $b0}] [expr {[llength $b0] / 2}] [info exists ::T_AFTER] [saved_has $TB R2] [said] [said_red]] \
-    [list [list 0 {{save tb.sch}} 0] 0 1 1 1 0 1 [list [format $SENT $LOGA]] [list [format $SENT $LOGA]]]
+    [list [list 0 {{replay here} {save tb.sch}} 0] 0 1 1 1 0 1 [list [format $SENT $LOGA]] [list [format $SENT $LOGA]]]
   check "T2 the door is as it was after it: its flags down and as they were before the line, `exit` the command it found, no file listed as running, the typed mark off" \
     [list [lsort -stride 2 [array get ::replay_quit]] [expr {[lsort -stride 2 [array get ::replay_quit]] eq $q0}] [expr {[info body ::exit] eq $T_EXIT_BODY}] [llength [info commands ::replay_quit_exit]] $::replay_quit_files [info exists ::typed_by_hand_in]] \
     [list {asking 0 live 0 stopped 0 taken 0} 1 1 0 {} 0]
   set r [typed {no} "replay_action_log $LOGQ"]
   check "T3 typed, No: asked once, xschem ends once, the saved file keeps the device the edit deleted, no autosave file is left (as at File > Quit Xschem)" \
-    [list [lindex $r 1] [lindex $r 2] [saved_has $TB R2] [llength [baks]]] [list {{save tb.sch}} 1 1 0]
+    [list [lindex $r 1] [lindex $r 2] [saved_has $TB R2] [llength [baks]]] [list {{replay here} {save tb.sch}} 1 1 0]
   fresh ; del R2
   set r [typed {yes} "replay_action_log $LOGQ"]
   check "T4 typed, Yes: asked once, the sheet is saved with its edit, xschem ends once" \
-    [list [lindex $r 1] [lindex $r 2] [saved_has $TB R2] [saved_has $TB R1]] [list {{save tb.sch}} 1 0 1]
+    [list [lindex $r 1] [lindex $r 2] [saved_has $TB R2] [saved_has $TB R1]] [list {{replay here} {save tb.sch}} 1 0 1]
   fresh
   set r [typed {} "replay_action_log $LOGQ"]
   check "T5 typed, nothing unsaved: no question, xschem ends once" [list [lindex $r 1] [lindex $r 2]] [list {} 1]
   fresh ; del R2
   set r [typed {cancel} "replay_action_log $LOGE"]
   check "T6 typed, a log that ends with a typed `exit`, Cancel: asked once, xschem is not ended, the sentence said" \
-    [list [lindex $r 1] [lindex $r 2] [said]] [list {{save tb.sch}} 0 [list [format $SENT $LOGE]]]
+    [list [lindex $r 1] [lindex $r 2] [said]] [list {{replay here} {save tb.sch}} 0 [list [format $SENT $LOGE]]]
 
   # NOT BUILT, and as before: `source <file>` typed; a proc that calls the command
   fresh ; del R2
@@ -301,7 +306,7 @@ if {!$GUI} {
   fresh ; del R2
   set r [typed {cancel} "replay_action_log $LOGF"]
   check "T10 typed, a file whose line FAILS: nothing is asked, the Command window shows the failing line's own error in red, as before, the file's next line did not run, and the sentence of a quit line is not said (asked; ends; the red lines; the next line ran; the sentences)" \
-    [list [lindex $r 1] [lindex $r 2] [said_red] [info exists ::T_AFTER] [said]] [list {} 0 {{the line that fails}} 0 {}]
+    [list [lindex $r 1] [lindex $r 2] [said_red] [info exists ::T_AFTER] [said]] [list {{replay here}} 0 {{the line that fails}} 0 {}]
 
   # THE SESSION LOG after Cancel: the typed line is LIVE, and given again it asks again
   set LOGFN {} ; catch {set LOGFN [xschem get actionlog_filename]}

@@ -7634,6 +7634,20 @@ startup_quiz::add replayed-exit-force-keeps-unsaved-work {
          && [P_body ::replay_quit_arm {set ::replay_unsaved_at_start [replay_unsaved_windows]}]
          && [P_body ::replay_quit_line_force {held unsaved work before the replay began}]}
 }
+startup_quiz::add replay-door-asks-over-unsaved-work {
+  type tf  kind shipped  topic {Replay over unsaved work}
+  q   {A sheet of your session holds unsaved work and you pick Tools > 'Replay action
+       log...' and a file. Before the first line of the file runs, xschem asks whether to
+       replay here.}
+  ok  true
+  why {A replayed log runs in this session and can load other sheets over yours. The door
+       asks once, naming up to three unsaved sheets: Yes replays as always; No, Return or
+       Escape runs nothing and says so in the Command window. 'replay_action_log <file>'
+       typed in the Command window asks too; 'source' and scripts do not.}
+  proof {[P_proc ::replay_unsaved_ask]
+         && [P_body ::replay_action_log_run {if {[replay_door_by_hand [info level]] && ![replay_unsaved_ask $path]} { return 0 }}]
+         && [P_body ::replay_unsaved_words {A replayed log can load other sheets over it. Replay here anyway?}]}
+}
 startup_quiz::add typed-replay-asks-at-quit-line {
   type tf  kind myth  topic {The replay door}
   q   {replay_action_log <file> typed in the Command window ends xschem at the file's quit

@@ -25405,8 +25405,7 @@ proc source_user_tcl_files {} {
 proc replay_action_log_asks {} {
   global replay_quit replay_quit_files
   if {[info level] != 2} { return 0 }
-  if {[info exists ::typed_by_hand_in] && $::typed_by_hand_in eq [info script]
-      && [lindex [door_press_wrapper] 0] eq {ciw_exec}} { return 1 }
+  if {[replay_door_typed 1]} { return 1 }
   if {![info exists replay_quit(live)] || !$replay_quit(live) || ![llength $replay_quit_files]} { return 0 }
   set of 0
   catch {
@@ -25418,6 +25417,9 @@ proc replay_action_log_asks {} {
 }
 proc replay_action_log {file} {
   set typed_ [replay_action_log_asks]
+  ## issue 2240: typed by hand over unsaved work, the door's one question first (a file that
+  ## cannot be read is left to `source`, which says so, as before)
+  if {[replay_door_by_hand [info level]] && [file readable $file] && ![file isdirectory $file] && ![replay_unsaved_ask $file]} { return {} }
   ## (issue 2195, the repair pass: where it asks as the door does it counts as the door does,
   ## with the door's own two calls; a line of a door's file is counted by that door)
   if {$typed_} { set quit_ [replay_quit_arm $file] ; set runs_ [replay_runs_begin] }
@@ -25484,6 +25486,8 @@ proc replay_action_log_run {path} {
     catch { ciw_echo "# replay: cannot read action log {$path}" }
     return 0
   }
+  ## issue 2240: given by a person, asked once over unsaved work; No: not started
+  if {[replay_door_by_hand [info level]] && ![replay_unsaved_ask $path]} { return 0 }
   set quit_ [replay_quit_arm $path]               ;# issue 2169: a quit line in the file asks
   set runs_ [replay_runs_begin]                   ;# issue 2195: the run lines refused are counted
   set rc [catch {replay_action_log $path} res]
@@ -25768,6 +25772,127 @@ proc replay_quit_line_force {{level 0}} {
   set msg "# replay of {$file} stopped at its line $line, `xschem exit force`: the line was not carried out, because {[xschem get schname]} held unsaved work before the replay began and the line would discard it with no question; nothing is closed, the lines before it have been applied"
   catch { ciw_echo $msg error }
   return -code error $msg
+}
+
+# ISSUE 2240: THE DOOR ASKS ONCE WHEN THE SESSION HOLDS UNSAVED WORK (the issue file quotes
+# the question and its answer). A replayed log runs in this session: its `xschem load {file}`
+# took an unsaved sheet with no box. Now the door asks before the first line of its file,
+# once, when a window or tab of this xschem holds unsaved work (replay_unsaved_windows, the
+# list the door takes at its start): the box of the family of `Save anyway?` (ask_save with
+# Yes and No; Return, Escape and the corner answer No), titled `Replay action log`, naming up
+# to three of the unsaved sheets. It follows the rule of every box of ask_save (issue 2227):
+# it takes the keyboard and gives it back, but not from a line of text: with the cursor in
+# the Command window's line it is answered by a click. Yes: the replay runs as it always did,
+# line for line (and a replayed `xschem exit force` over that work is still refused,
+# replay_quit_line_force). No: nothing of the file is carried out, one sentence in the
+# Command window says so, the door answers 0 (the older command answers nothing), and the
+# press is written into the session's log as a comment, never as a live line.
+# WHERE (replay_door_by_hand, the one test of both commands): ONLY WHERE A PERSON GAVE THE
+# DOOR. The menu's entry (the wrapper of the press is the menu's and its own command is
+# replay_action_log_dialog), and a line typed by hand in the Command window whose command is
+# the door (replay_door_typed, the test replay_action_log_asks makes too: the typed line
+# itself calls the command, no file is being read, the wrapper is ciw_exec; the door's
+# dialog typed there counts as the door); and the command palette's entry (the procs below
+# say how). At the OUTERMOST replay only: a file given to the
+# door by a line of a file is not asked about again. NOT in a script (`--script`), not in a
+# proc's own call, not inside a file given to `source` (typed or not), not without a
+# display: there the door runs the file as it did before this issue, with no question.
+# AFTER No, THE TYPED LINE IS A COMMENT, WHOLE (typed_line_declined), whatever else it holds:
+# this question is the one a replay of the log does not ask again (a fresh xschem holds
+# nothing unsaved), so a live line would carry the refused file out there. Where the line
+# held more than the door, one more sentence says that the rest of it is not replayed
+# either. The menu's entry leaves its comment through door_press_declined (issue 2192).
+# WITH A FORM OR A BOX UP (`.dialog`: ask_save cannot put its box there) the question cannot
+# be asked: the replay is not started, and the sentence names the form. Where the box that
+# is up is this question itself (a second press of the door while the first one's question
+# stands, ::replay_unsaved_asking), the sentence says to answer the question that is up.
+# A replay makes unsaved work of its own: a second replay in the session asks about that.
+# Whether a replay belongs in this session or in a fresh one (issue 1619) is not answered
+# by this: the door still replays here.
+# THE COMMAND PALETTE'S ENTRY is a hand's too, and no wrapper writes its press. It carries the
+# mark of a door a hand uses (by_hand, hand_mark_push: issue 1954): asked where that mark
+# holds, no script text is being handed in, and the hand's command is the door's own dialog.
+# After No the palette's press leaves the comment the menu's entry leaves.
+# NOT ASKED, and as before the issue: the Execute TCL dialog (a box raised from that dialog's
+# own evaluation would stand over the dialog with the keyboard still in its text), and a
+# key that a Tk binding gives to the door's dialog (it carries no mark of a hand).
+# replay_door_typed is the test of a typed line for this question and for the quit line's
+# (replay_action_log_asks, issue 2229): the Command window alone.
+proc replay_door_typed {level} {
+  if {$level == 2 && [string trimleft [lindex [info level 1] 0] :] eq {replay_action_log_dialog}} { set level 1 }
+  return [expr {$level == 1 && [info exists ::typed_by_hand_in] && $::typed_by_hand_in eq [info script]
+                && [lindex [door_press_wrapper] 0] eq {ciw_exec}}]
+}
+proc replay_door_hand_mark {} {
+  if {[info exists ::script_text_depth] && $::script_text_depth > 0} { return 0 }
+  return [expr {[info exists ::hand_door_in] && $::hand_door_in eq [info script]}]
+}
+proc replay_door_by_hand {level} {
+  if {[replay_door_typed $level]} { return 1 }
+  lassign [door_press_wrapper] w own
+  if {$w in {menu_invoke_logged menu_action_logged} && [string trim $own] eq {replay_action_log_dialog}} { return 1 }
+  return [expr {$w eq {} && $level == 2 && [string trimleft [lindex [info level 1] 0] :] eq {replay_action_log_dialog}
+                && [replay_door_hand_mark]}]
+}
+proc replay_unsaved_names {} {
+  set names {} ; set seen {}
+  catch {
+    set files {}
+    foreach s [hierarchy_unsaved_sheets] { lappend files [lindex $s 1] }
+    foreach e [xschem get unsaved_elsewhere] { lappend files [lindex $e 1] }
+    foreach f $files {
+      if {$f in $seen} { continue }
+      lappend seen $f ; lappend names [file tail $f]
+    }
+  }
+  return $names
+}
+proc replay_unsaved_words {names} {
+  set t [join [lrange $names 0 2] {, }]
+  if {[llength $names] > 3} { append t " and [expr {[llength $names] - 3}] more" }
+  if {$t ne {}} { set t " ($t)" }
+  return "This session holds unsaved work$t. A replayed log can load other sheets over it. Replay here anyway?"
+}
+# 1 when the question is due: no replay of the door under way, a display, unsaved work
+proc replay_unsaved_due {} {
+  if {[info exists ::replay_quit(live)] && $::replay_quit(live)} { return 0 }
+  if {![info exists ::has_x] || !$::has_x || ![llength [info commands winfo]]} { return 0 }
+  return [expr {[llength [replay_unsaved_windows]] > 0}]
+}
+# 1: go on (not due, or Yes); 0: not started (No, or a form up), the sentence said and the
+# press told to its wrapper. Called only where replay_door_by_hand answers 1.
+proc replay_unsaved_ask {path} {
+  if {![replay_unsaved_due]} { return 1 }
+  if {[winfo exists .dialog] && [info exists ::replay_unsaved_asking] && $::replay_unsaved_asking} {
+    catch { ciw_echo "# replay of {$path} not started: answer the question that is already up." note }
+  } elseif {[winfo exists .dialog]} {
+    set form {} ; catch {set form [string trim [wm title .dialog]]}
+    if {$form eq {}} { set form {another form} }
+    catch { ciw_echo "# replay of {$path} not started: this session holds unsaved work, and the question could not be asked while $form is up. Close it and replay again." note }
+  } else {
+    set ans {}
+    set ::ask_save_title {Replay action log}
+    set ::ask_save_escape_is_no 1 ; set ::ask_save_return_is_no 1
+    set ::replay_unsaved_asking 1
+    catch {set ans [ask_save [replay_unsaved_words [replay_unsaved_names]] 0]}
+    set ::replay_unsaved_asking 0
+    set ::ask_save_escape_is_no 0 ; set ::ask_save_return_is_no 0
+    set ::ask_save_title {}
+    if {$ans eq {yes}} { return 1 }
+    catch { ciw_echo "# replay of {$path} not started: this session holds unsaved work. Save it, or start a fresh xschem, and replay again." note }
+  }
+  lassign [door_press_wrapper] w own
+  if {$w eq {ciw_exec}} {
+    catch {typed_line_declined}
+    if {![door_is_whole_line $own {replay_action_log_run replay_action_log replay_action_log_dialog}]} {
+      catch { ciw_echo "# the typed line held more than the replay: the whole line is in the session's log as a comment, so a replay of that log repeats nothing of it." note }
+    }
+  } elseif {$w ne {}} {
+    catch {door_press_declined replay_action_log_dialog}
+  } elseif {[replay_door_hand_mark]} {
+    catch {xschem log_action "# declined: replay_action_log_dialog"}   ;# the palette's entry, a key
+  }
+  return 0
 }
 
 # The door's two ends. While a file runs, `exit` is a stand-in that asks first when it is a

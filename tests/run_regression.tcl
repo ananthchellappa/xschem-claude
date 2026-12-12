@@ -574,6 +574,7 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
                  "headless/test_arm_need_2239" \
                  "headless/test_hi_descend" \
                  "headless/test_op_param_store_1245" \
+                 "headless/test_replay_door_asks_once_over_unsaved_work_2240" \
                  "headless/test_no_untitled_litter"]
 ## `headless/test_rdw_seam_1245` IS IN BOTH LISTS (issue 2217). The check of the simulator
 ## seam of the Results Display Window (issue 1245) had been in no list since it was written:
@@ -2403,6 +2404,7 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                  "headless/test_load_window_routing" \
                  "headless/test_calc_selector_names" \
                  "headless/test_ase_core" \
+                 "headless/test_replay_door_asks_once_over_unsaved_work_2240" \
                  "headless/test_no_untitled_litter"]
 ## `headless/test_replayed_quit_box_takes_keyboard_2227` IS IN THIS LIST ALONE (issue 2227,
 ## registered in the change that creates it): every row reads where the keyboard is when the
