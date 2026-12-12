@@ -542,8 +542,9 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   one first, and since the repair pass of issue 2193 so does the Command window's writer
   `log_action_noecho()`; before, a line typed there landed BEFORE the click that came before
   it, and no row had a click held before a typed line) and leave the mark out of what is
-  given again. A session that ends with a click and no line after it leaves that click out
-  of the log. And a row about "the replay ends where the session
+  given again. A session that ends with a click and no line after it writes that click at
+  its end (issue 2246, `xwin_exit()`): a row about it needs a second xschem that ends, and
+  reads that one's log (rows E of `test_log_ends_as_session_2241`). And a row about "the replay ends where the session
   ended" compares the SELECTION and the highlights too, not the sheet alone: three of the
   four clicks of that issue left the sheet right and the selection wrong, and the next key
   of a log acts on the selection. And run such a row WITHOUT a crosshair too, at a place
@@ -556,6 +557,36 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   action log...`, writes no lines, so it never shows this). A command that acts when it is
   given again writes its own line there, and that line was less than the click's (the
   closing reader's F2 and F3; rows L of the same suite).
+- **"From the menu" and "typed" are two doors with two logs** (issue 2245). Edit > `Move
+  objects` taken through the menu (`$m invoke [$m index {Move objects}]`) writes NO line for
+  its start; the same command typed in the Command window does (`xschem move_objects`), and
+  only that log left a replay waiting for a click. A row that stands for the menu takes the
+  entry, and a row that stands for the Command window types into its entry; a finding of one
+  door is measured at the other before it is said of both. And the selection after a
+  put-down and a selection rectangle write no line: a row that compares the whole selection
+  at the end of a replay is red there for an older reason (rows T of
+  `test_log_ends_as_session_2241` leave the selection out and say so). A plain click on the
+  empty sheet that lets a selection go writes `xschem unselect_all` since the user's ruling
+  of 12 December 2026 (issue 2242): a row that counts a session's lines counts that one. So
+  does a press that begins a wire at a pin or at a wire's end while something is selected.
+- **A row that presses "on a wire's end" names what must be there, in its expectation.** A
+  second reader's case pressed at 200 100, an end where two wires meet in THAT reader's
+  bench; on the suite's own bench nothing ends there, the press was a press on the empty
+  sheet, and the row would have been green on the cured code for another cure's reason
+  (issue 2242: the empty sheet's press writes the same line). The piece's own line (`xschem
+  wire 200 100 300 100`) in the expectation showed it before the build. A free end is yet
+  another road (the grab of issue 0017): make the end one where two wires meet and no pin is.
+- **A new word on a line of the log: give the line to a build from BEFORE the change, and to
+  the command's own refusals.** `xschem move_objects 40 0 kissing stretch deselect` on two
+  older builds was carried out with the word dropped (the rejecter of issue 0266 reads the
+  two slots after the command's name; words after the deltas are issue 0406's), and the word
+  before the deltas was refused: which of the two a design wants is a ruling, so measure it
+  before the form is fixed (issue 2243, the receipt's `## Repair pass`). And the menu has more
+  than one entry for a verb: issue 2245's first cut drove Edit > `Move objects`, called "the
+  menu" right, and missed the entry under it, which takes the wires.
+- **`tests/headless/test_readonly_guard.sh` edits a sheet of the tree and leaves it unsaved**:
+  after it, `xschem_library/examples/Q1~.sch` stands in the tree and git does not show it.
+  Count the autosave files after any suite run by its own launcher.
 - **A row that says "it says nothing" reads the whole stream, not the lines it knows**
   (issue 2190). `startline` of `test_start_line_print_exit_code_2190` kept only the lines that
   matched a print's sentences, and row K1 ("ends with 0 and says nothing") passed while the

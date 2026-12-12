@@ -8656,8 +8656,8 @@ startup_quiz::add alt-click-writes-its-line {
   why {The Alt click and a click of the deselect mode write xschem select with the object's
        kind and number and the word clear. A click of the net highlight mode writes the
        highlight and that the wire is let go again, and a click that takes a pin writes
-       xschem select pin. A plain click on a pin does not write that the selection before it
-       was let go (issue 2225).}
+       xschem select pin, after xschem unselect_all when the click let other things go
+       (issues 2225, 2242).}
   proof {[P_has src/callback.c {log_action("xschem select instance %d clear", (int)sel->n);}]
          && [P_has src/callback.c {log_action("xschem select pin %d %d", pn, pc);}]}
 }
@@ -8724,6 +8724,34 @@ startup_quiz::add descend-line-names-view-and-copy {
          && [P_has src/actions.c {av[ac++] = "-mode";}]
          && [P_has src/scheduler.c {if(view && view[0]) tclsetvar("hi_descend_view_path", view);}]
          && [P_has src/save.c {descend_log_line("descend_symbol", n, instname_log, 0, NULL);}]}
+startup_quiz::add drag-of-unselected-keeps-selection-in-log {
+  type tf  kind myth  topic {Session log: moves, clicks}
+  q   {You select R1, drag V1 (which was not selected) to another place and press Delete:
+       R1 is deleted. Tools > Replay action log... on that session's log deletes V1.}
+  ok  false
+  why {A drag of an object that was not selected ends with the selection you had before
+       the press, and the log now says so: the move's own line ends in the word deselect,
+       and one xschem select line follows for each object the drag gave back, so the
+       replay deletes R1 as the session did. With nothing selected before the drag the
+       word is all that is added (issue 2243).}
+  proof {[P_has src/callback.c {if(restored) log_selection_given_back();}]
+         && [P_has src/callback.c {restored ? " deselect" : ""}]
+         && [P_has src/scheduler.c {if(deselect) unselect_all(1);}]}
+  only  {[llength [info commands ::cadence::q_key]] > 0}
+}
+startup_quiz::add right-button-select-in-log {
+  type tf  kind shipped  topic {Session log: moves, clicks}
+  q   {Shift + right button on a wire adds it and everything connected to the selection.
+       The session log holds that as two lines: the click with the word add, then xschem
+       connected_nets.}
+  ok  true
+  why {Ctrl + right button stops at wire junctions and writes xschem connected_nets 1.
+       Both are the commands of the two entries of the Tools menu that carry these buttons
+       as their shortcut; before, the log held a plain click, and a replay ended with one
+       object selected (issue 2241).}
+  proof {[P_has src/callback.c {if(sel.type) { select_connected_nets(1); log_action("xschem connected_nets 1"); }}]
+         && [P_has src/callback.c {if(sel.type) { select_connected_nets(0); log_action("xschem connected_nets"); }}]
+         && [P_sub connected_nets]}
 }
 startup_quiz::add descend-command-says-why-when-busy {
   type tf  kind shipped  topic {Busy windows}

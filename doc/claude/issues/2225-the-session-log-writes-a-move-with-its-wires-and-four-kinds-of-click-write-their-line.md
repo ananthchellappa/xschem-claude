@@ -1,6 +1,6 @@
 # 2225 — The session log writes a move as what it was (with the wires on its pins, or without), and four kinds of click write their line
 
-**STAMP:** `v1 claim=fixed tree=da2c31c76 stamped=2026-12-11 fix=taken open=3`
+**STAMP:** `v1 claim=fixed tree=da2c31c76 stamped=2026-12-11 fix=taken open=1`
 
 Item RB of the second batch of the twelfth round of the batch `doc/claude/left_1915_batch/`:
 the card `older-the-session-log-a-pick-up-after-the-key-m-is-written-as-a-connected-move-and-
@@ -100,13 +100,16 @@ on the code before (the receipt, "The card's own measure").
   has on the sheet at that moment (`instance 0`, `wire 0`, `pin 7 1`), as the lines of the
   forms name theirs: no command of `xschem` takes an object off the selection by a place. A
   log given again on a sheet whose objects stand in another order takes another object.
-- **A plain click on a pin lets go of what was selected before it, and that has no line.**
-  The line gives the pin again; given again after other things were selected, the log ends
-  with the pin and those things selected. A click on the empty sheet that lets a selection go
-  has no line either: whether such a line is written is the question of issue 1620 (Open 1).
-- **A drag of an object that was not selected** leaves nothing selected in the session (what
-  was selected before the press comes back); the log has no line for that, and the replay ends
-  with the dragged object selected. The sheet is the session's now. Older; Open 2.
+- **A plain click on a pin lets go of what was selected before it.** Since issue 2242 the
+  press on the pin writes `xschem unselect_all` when it let something go, before the pin's
+  line: the replay ends with the pin alone (row G3 pinned the limit and now proves the cure).
+  A plain click on the empty sheet that lets a selection go writes that line too, since the
+  user ruled it on 12 December 2026 (issue 2242). Issue 1620's own question, the line for the
+  internal callers of `unselect_all()`, is not answered by that.
+- **A drag of an object that was not selected** leaves the selection of before its press in
+  the session. Since issue 2243 the move's own line says so with the word `deselect`, and one
+  `xschem select ...` follows for each object the drag gave back; the replay ends with the
+  session's selection.
 - **A log written before this issue** has no word `stretch` and is run as it was (row
   P-older): the device and its wires go, the labels stay.
 - **The three lines of a highlight click lean on the first.** `xschem select_at` holds the
@@ -146,11 +149,11 @@ on the code before (the receipt, "The card's own measure").
   writes a line is the question of issue 1620 (the user's by name: the same lines would be
   written for every caller inside the program); not built, on the list of the item that
   follows this one. The door (Tools > `Replay action log...`) writes no lines at all.
-- **A stretch move that WAITS for its click is written as before, without the word**: Ctrl-m
-  and Ctrl-Shift-M with `infix_interface` off, and `xschem move_objects stretch` typed with no
-  distance, take the wires when the key is pressed and start the move at the next click. The
-  log's line of such a move moves the selection the old way in a replay. Not measured as a
-  replay; not built.
+- **A stretch move that WAITS for its click**: Ctrl-m and Ctrl-Shift-M with
+  `infix_interface` off, and Edit > `Move objects stretching attached wires`, take the wires
+  at the door and start the move at the next click. Since issue 2245 the line of such a move
+  carries the word too. `xschem move_objects stretch` typed with no distance is in the log as
+  its own line, which takes the wires in a replay; its move's line carries no word.
 - **Where the wires were not taken for this move the word is not written**, though the
   engine's own mark is up: after a waiting stretch move was given up with Escape (the mark
   stays; the next move's END still reads it), and for the other profile's `m` with
@@ -161,16 +164,13 @@ on the code before (the receipt, "The card's own measure").
 
 ## Open (the user's to decide)
 
-1. A plain click on a pin (and a click on the empty sheet) lets the selection go and writes
-   no line for it. Options: leave it (a replay keeps the earlier selection); or write the
-   line that lets a selection go, which is the question of issue 1620 (the user's by name).
-2. A drag of an object that was not selected ends with nothing selected in the session and
-   with the object selected in the replay. Options: leave it; or the release writes the line
-   that takes the object off again (`xschem select <kind> <n> clear`, one line where nothing
-   was selected before the press; where something was, its objects would need lines too).
-3. The lines of the four clicks name objects by number. Options: keep it (as the forms do);
+1. The lines of the four clicks name objects by number. Options: keep it (as the forms do);
    or a device by its name (`xschem select instance R1 clear`), which reads better and finds
    the wrong device where two have one name.
+
+The drag of an object that was not selected, which stood here, is built (issue 2243), and
+so is the click on the empty sheet that lets a selection go (issue 2242; the user's ruling
+of 12 December 2026).
 
 ## Suite
 
@@ -178,7 +178,7 @@ on the code before (the receipt, "The card's own measure").
 `tests/run_regression.tcl`. Rows P (the move: the pick-up, the selection by hand, the drag,
 the controls, a turned move, the other profile, a log of before), A (the Alt click), D (the
 deselect mode: an object, a pin), H (the highlight and unhighlight modes), G (a click that
-takes a pin; G3 is the limit above, pinned as it is), M (forty mixed actions), T (two tabs: a
+takes a pin; G3 was the limit above and proves its cure since issue 2242), M (forty mixed actions), T (two tabs: a
 click and a key in a second tab leave the first tab's move its word), C (no crosshair, a
 click between two snap points: the line names the place the click read; with the crosshair
 the line is the snap point's, as it was), H5 and O-word (the word `selection`), L (the

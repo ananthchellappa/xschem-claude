@@ -1,6 +1,6 @@
 # 2193 — Escape of a thing whose start is a line of the session log writes the line that gives it up
 
-**STAMP:** `v1 claim=fixed tree=da2c31c76 stamped=2026-12-11 fix=taken open=3`
+**STAMP:** `v1 claim=fixed tree=da2c31c76 stamped=2026-12-11 fix=taken open=2`
 
 Item RB of the second batch of the twelfth round of the batch `doc/claude/left_1915_batch/`:
 the card `four-older-places-where-the-session-log-does-not-replay-a-thing-in-hand-as-the-
@@ -120,13 +120,11 @@ click's line AFTER the typed line; the log has it before.
 2. The second and the fourth thing of the card (Shift-u with a copy on the pointer; a typed
    `xschem wire gui` given up by `u` or by Escape) are filed and not built: the user chose
    `three`.
-3. A text or a symbol asked in the Command window and then PUT DOWN with a click is in the
-   log twice: the typed start (`xschem place_text`, `xschem place_symbol <cell>`) and the line
-   of the drop (`xschem text ...`, `xschem instance ...`). Measured: a replay of such a log
-   ends with one text or one device more than the session and a second one on the pointer. A
-   paste asked there and put down replays right (`xschem paste`, then `xschem paste <dx>
-   <dy>`). Older; not on this card. Options: leave it; or the drop of a thing whose start is a
-   line writes the line that puts the thing in hand down (the same rule as this issue's).
+
+A text or a symbol asked in the Command window and then PUT DOWN with a click, which stood
+here as the third item (in the log twice: a replay ended with one more and a second one on
+the pointer), is built: issue 2244 (the put-down writes `xschem abort_operation 1` before
+its own line; a paste asked there and put down was right and is written as it was).
 
 ## Suite
 

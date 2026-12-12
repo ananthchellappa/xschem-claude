@@ -583,6 +583,53 @@ static void log_one_deselected(const Selected *sel)
   }
 }
 
+/* ISSUES 2242, 2243 -- THE LINES OF A GESTURE THAT CHANGES THE WHOLE SELECTION. A press on a pin
+ * drops what was selected before it, and a drag of an object that was not selected ends with the
+ * selection the press found (drag_sel_restore_now()); neither had a line, so the session log
+ * given again ended with OTHER objects selected than the session, and the next key acted on
+ * them (a Delete deleted other devices). The lines are written HERE, by the gesture, and never
+ * by `xschem unselect_all` or `xschem select` for their other callers (issue 1620, the user's
+ * question, is not touched). What is written where:
+ * log_selection_let_go(): `xschem unselect_all`, and ONLY when the press let something go (the
+ * user's own press changed the selection). Called before the selection is dropped at the four
+ * presses on a pin of handle_button_press(): the pin taken on a sheet that can be edited and on
+ * a read-only one (pin selection on), and the wire begun at a pin (add_wire_from_inst(): pin
+ * selection off, or Ctrl held); at the press on the END of a wire that begins a wire there
+ * (add_wire_from_wire()); and at a plain press on the EMPTY sheet (a click there, or the
+ * press that begins a selection rectangle; the user's ruling of 12 December 2026, issue 2242).
+ * A gesture that leaves the selection as the user had it never writes that line: not a drag
+ * of an object, and the rectangle itself has no line.
+ * log_selection_given_back(): NO `xschem unselect_all`. The drag's own line carries the word
+ * `deselect` (end_move_copy_logged(); in the one-shot form of `xschem move_objects`,
+ * scheduler.c, the word lets everything go after the move, by unselect_all(), which writes
+ * nothing), and this writes after it one `xschem select <kind> ...` for each object the drag
+ * gave back (the twin of log_one_deselected(): by kind and number, as the forms' lines name
+ * theirs). With nothing selected before the press the drag adds no line at all.
+ * Rows S and D of tests/headless/test_log_ends_as_session_2241.tcl. */
+static void log_selection_let_go(void)
+{
+  if((xctx->ui_state & SELECTION) || xctx->lastsel || xctx->pin_sel_active)
+    log_action("xschem unselect_all");
+}
+
+static void log_selection_given_back(void)
+{
+  int i;
+  for(i = 0; i < xctx->lastsel; ++i) {
+    const Selected *sel = &xctx->sel_array[i];
+    switch(sel->type) {
+      case WIRE:    log_action("xschem select wire %d", (int)sel->n); break;
+      case xTEXT:   log_action("xschem select text %d", (int)sel->n); break;
+      case ELEMENT: log_action("xschem select instance %d", (int)sel->n); break;
+      case xRECT:   log_action("xschem select rect %d %d", (int)sel->col, (int)sel->n); break;
+      case LINE:    log_action("xschem select line %d %d", (int)sel->col, (int)sel->n); break;
+      case POLYGON: log_action("xschem select poly %d %d", (int)sel->col, (int)sel->n); break;
+      case ARC:     log_action("xschem select arc %d %d", (int)sel->col, (int)sel->n); break;
+      default: break;
+    }
+  }
+}
+
 /* One click in interactive net-(un)highlight mode: act on the net/label/pin under the
  * cursor and stay in the mode (ESC exits via abort_operation). add!=0 highlights with
  * the current style and advances the style cursor (per-net); add==0 removes the
@@ -4356,6 +4403,8 @@ static void end_move_copy_logged(int is_copy)
   double ax = xctx->x1, ay = xctx->y1;
   /* mirror the END early-return: click on elements without motion does nothing */
   int nothing = xctx->drag_elements && dx == 0. && dy == 0.;
+  int restored = 0;     /* issue 2243: the drag gave the selection of before its press back */
+  int start_in_log = (ui & (START_SYMPIN | PLACE_SYMBOL | PLACE_TEXT)) && hand_start_in_log(); /* issue 2244 */
 
   xctx->move_took_wires = 0; /* issue 2225: read above; the next move notes its own */
   /* issue 0122 E1: count a COMMITTED Add-Pin/Add-Wire-Label FORM drop for the Tcl form queue.
@@ -4383,11 +4432,20 @@ static void end_move_copy_logged(int is_copy)
    * it actually MOVED: a click (nothing) keeps the normal click-select. Never on copy (the new copy
    * stays selected). Armed only for a plain no-modifier move of a not-already-selected object. */
   if(xctx->drag_sel_restore) {
-    if(!is_copy && !nothing) drag_sel_restore_now();  /* frees the snapshot internally */
+    if(!is_copy && !nothing) { drag_sel_restore_now(); restored = 1; } /* frees the snapshot internally */
     else                     drag_sel_free();
   }
 
   if(nothing) return;
+  /* issue 2244: a text, a symbol or a pin whose START is a line of the log (asked in the
+   * Command window or picked in a menu: hand_start_in_log(), the rule of `u` and of Escape)
+   * is put down here, and the line of the put-down below is whole in itself: the log given
+   * again had the thing in hand from the first line and placed a SECOND one with this line (two
+   * texts for one, one of them on the pointer). The line that gives the first one up is written
+   * before it, the one Escape writes (escape_terminal()); a thing taken by its key has no line
+   * for its start and gets none here. Not a paste: its two lines (`xschem paste`, then
+   * `xschem paste dx dy`) given again end as the session did, with one copy. */
+  if(start_in_log) log_action("xschem abort_operation 1");
   if(ui & STARTMERGE) {
     /* action-log (issue 0069): the drop replays through the scheduler's coordinate
      * paste arm (`xschem paste dx dy [rot flip [local]] [-file {f}]`), which calls
@@ -4500,7 +4558,7 @@ static void end_move_copy_logged(int is_copy)
      * Translation-only and `local` drops are pivot-independent -> no rider. `kissing` rides
      * last, exactly as the plain-translation arm below records it. */
     char xb[64], yb[64], rb[16], fb[16], axb[64], ayb[64];
-    const char *av[12];
+    const char *av[13];
     int ac = 0;
     my_snprintf(xb, S(xb), "%.16g", dx);
     my_snprintf(yb, S(yb), "%.16g", dy);
@@ -4516,12 +4574,19 @@ static void end_move_copy_logged(int is_copy)
     }
     if(kissing) av[ac++] = "kissing";
     if(stretch) av[ac++] = "stretch"; /* issue 2225: see `stretch` above */
+    if(restored) av[ac++] = "deselect"; /* issue 2243: see below */
     log_action_argv(ac, av);
   }
   else {
-    log_action("xschem %s %.16g %.16g%s%s", is_copy ? "copy_objects" : "move_objects",
-      dx, dy, kissing ? " kissing" : "", stretch ? " stretch" : "");
+    log_action("xschem %s %.16g %.16g%s%s%s", is_copy ? "copy_objects" : "move_objects",
+      dx, dy, kissing ? " kissing" : "", stretch ? " stretch" : "", restored ? " deselect" : "");
   }
+  /* issue 2243: the drag ended with the selection its press had found, not with what it
+   * moved. The move's line above says so with one word, `deselect` (given again, the move
+   * lets everything go when it is done), and after it stands one line for each object the
+   * drag gave back (log_selection_given_back()). No `xschem unselect_all` is written: with
+   * nothing selected before the press, the commonest drag, the word is all there is. */
+  if(restored) log_selection_given_back();
 }
 
 /* ISSUE 1716, finding G1 of doc/claude/drag_perf_batch/receipts/D2-verify.md: end a LIVE fluid drag
@@ -5649,12 +5714,29 @@ static int check_menu_start_commands(int state, double c_snap, int mx, int my)
      * MENUSTARTSTRETCH (cadence 'm') additionally grabs attached nets so wires stay
      * connected/reroute — see doc/claude/specs/cadence_stretch_move_keys.md */
     int stretch_move = (xctx->ui_state2 & MENUSTARTSTRETCH) ? 1 : 0;
+    /* issue 2245: the door that armed this move took the wires on the pins of the selection
+     * (MENUSTARTNETS: Ctrl-m and Ctrl-Shift-M that wait, Edit > `Move objects stretching
+     * attached wires`) and wrote no line: the move's own line says it, as for the doors that
+     * take the wires and start in one step. NOT when that start is itself a line of the log
+     * (`xschem move_objects stretch` typed in the Command window: given again, that line takes
+     * the wires, and the word on the move's line took them a second time and left them
+     * selected): the door noted its start (hand_start_note()) and the log's writers answer
+     * (hand_start_in_log(), the rule of issue 2117). Not when this click picks the object up
+     * itself (nothing was selected at the door: no wire was taken). The bit is taken down
+     * here, where it is read, by the click that starts the move. A wait that ends another way
+     * (Escape, `u`, the same door again, a typed move with its deltas, a way down and back)
+     * leaves it up beside MENUSTARTMOVE, which those ends leave up as well. Nothing reads it
+     * then: this is its one reader and it is reached with MENUSTART and MENUSTARTMOVE up, and
+     * every door that arms a wait ASSIGNS ui_state2, which takes the bit down. */
+    int took_nets = ((xctx->ui_state2 & MENUSTARTNETS) && !hand_start_in_log()) ? 1 : 0;
+    xctx->ui_state2 &= ~MENUSTARTNETS;
     rebuild_selected_array();
     if(xctx->lastsel == 0) {
       double ax, ay;  /* the pick-up takes the object under the one position (issue 2162) */
       action_pos(&ax, &ay);
       select_object(ax, ay, SELECTED, 0, NULL);
       rebuild_selected_array();
+      took_nets = 0;
     }
     if(xctx->lastsel == 0) { /* clicked empty space: cancel the armed move cleanly */
       xctx->ui_state &= ~MENUSTART;
@@ -5667,7 +5749,7 @@ static int check_menu_start_commands(int state, double c_snap, int mx, int my)
       xctx->connect_by_kissing = 2;
       select_attached_nets();
     }
-    xctx->move_took_wires = stretch_move; /* issue 2225: the session log's word, end_move_copy_logged() */
+    xctx->move_took_wires = stretch_move || took_nets; /* issues 2225, 2245: end_move_copy_logged() */
     move_objects(START,0,0,0);
     return 1;
   }
@@ -5866,6 +5948,7 @@ static int add_wire_from_inst(Selected *sel, double mx, double my)
     }
     if(i < npin) {
       dbg(1, "pin: %g %g\n", pinx0, piny0);
+      log_selection_let_go();          /* issue 2242: this press drops what was selected */
       unselect_all(1);
       start_wire(xctx->mousex_snap, xctx->mousey_snap);
       if(prev_state == STARTWIRE) {
@@ -5891,6 +5974,7 @@ static int add_wire_from_wire(Selected *sel, double mx, double my)
     double y2 = xctx->wire[n].y2;
     dbg(1, "add_wire_from_wire\n");
     if( (mx == x1 && my == y1) || (mx == x2 && my == y2) ) {
+      log_selection_let_go();          /* issue 2242: this press drops what was selected */
       unselect_all(1);
       start_wire(xctx->mousex_snap, xctx->mousey_snap);
       if(prev_state == STARTWIRE) {
@@ -9100,6 +9184,13 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
         } else {
           xctx->ui_state |= MENUSTART;
           xctx->ui_state2 = MENUSTARTMOVE;
+          /* issue 2245: this key took the wires on the pins of the selection, and waits: the
+           * bit and the note of the start are for the click (check_menu_start_commands()) */
+          if(!enable_stretch && xctx->lastsel &&
+             !(xctx->ui_state & (STARTMERGE | START_SYMPIN | PLACE_SYMBOL | PLACE_TEXT))) {
+            xctx->ui_state2 |= MENUSTARTNETS;
+            hand_start_note();
+          }
         }
       }
       /* Move selection adding wires to moved pins */
@@ -9170,6 +9261,13 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
         } else {
           xctx->ui_state |= MENUSTART;
           xctx->ui_state2 = MENUSTARTMOVE;
+          /* issue 2245: this key took the wires on the pins of the selection, and waits: the
+           * bit and the note of the start are for the click (check_menu_start_commands()) */
+          if(!enable_stretch && xctx->lastsel &&
+             !(xctx->ui_state & (STARTMERGE | START_SYMPIN | PLACE_SYMBOL | PLACE_TEXT))) {
+            xctx->ui_state2 |= MENUSTARTNETS;
+            hand_start_note();
+          }
         }
       }
       break;
@@ -10360,8 +10458,16 @@ static void handle_button_press(int event, int state, int rstate, KeySym key, in
      Selected sel;
      double ax, ay;  /* the object the hover outline is on: action_pos() (issue 2162) */
      action_pos(&ax, &ay);
+     /* issue 2241: this press ADDS the object to the selection and then takes the nets
+      * connected to everything selected. Its line was the plain click's (`xschem select_at
+      * x y`, which REPLACES the selection, and nothing for the nets): the log given again
+      * ended with the one object selected. Now the click's line carries `add` and the nets'
+      * line is the command of the same menu entry (Tools > `Select conn. wires, stop at
+      * junctions`). The Shift chord below: the same, without the stop. */
+     select_at_add = 1;
      sel = select_object(ax, ay, SELECTED, 0, NULL);
-     if(sel.type) select_connected_nets(1);
+     select_at_add = 0;
+     if(sel.type) { select_connected_nets(1); log_action("xschem connected_nets 1"); }
    }
 
    /* break wire at mouse coordinates, move break point to nearest grid point */
@@ -10390,8 +10496,10 @@ static void handle_button_press(int event, int state, int rstate, KeySym key, in
      Selected sel;
      double ax, ay;  /* as the Ctrl chord above (issue 2162) */
      action_pos(&ax, &ay);
+     select_at_add = 1;                 /* issue 2241: as the Ctrl chord above */
      sel = select_object(ax, ay, SELECTED, 0, NULL);
-     if(sel.type) select_connected_nets(0);
+     select_at_add = 0;
+     if(sel.type) { select_connected_nets(0); log_action("xschem connected_nets"); }
    }
    /* moved to Button3 release */
    /*
@@ -10566,7 +10674,17 @@ static void handle_button_press(int event, int state, int rstate, KeySym key, in
        /* In *NON* intuitive interface
         * a button1 press with no modifiers will first unselect everything...
         * For intuitive interface unselection see below... */
-       if(!intuitive && no_shift_no_ctrl) unselect_all(1);
+       if(!intuitive && no_shift_no_ctrl) {
+         /* issue 2242, the user's ruling of 12 December 2026: where this press is on the EMPTY
+          * sheet it lets the selection go for good (on an object the press's own line,
+          * `xschem select_at`, takes the object in place of the selection), so it writes the
+          * line of that: log_selection_let_go(), one line and only when something was selected.
+          * The object is asked before the selection is dropped; nothing else is moved. */
+         double px, py;
+         action_pos(&px, &py);
+         if(!find_closest_obj(px, py, 0).type) log_selection_let_go();
+         unselect_all(1);
+       }
 
        /* find closest object, at the one position of an action: the crosshair's when it
         * stands for the pointer (it is snapped to grid points, and the full-size one hides
@@ -10611,11 +10729,15 @@ static void handle_button_press(int event, int state, int rstate, KeySym key, in
          if(find_closest_pin(ax, ay, &psel)) {
            if(xctx->readonly) {
              /* inert select, no wire (and no readonly_block dialog) */
+             log_selection_let_go();          /* issue 2242: this press drops what was selected */
              unselect_all(1);
              select_pin((int)psel.n, (int)psel.col, SELECTED, 0);
              rebuild_selected_array();
              draw_selection(xctx->gc[SELLAYER], 0);
              xctx->ui_state |= SELECTION;
+             /* issues 2225, 2242: the pin is taken at the press here (no release decides), so
+              * its line is written here, the one the release writes on a sheet that can be edited */
+             log_action("xschem select pin %d %d", (int)psel.n, (int)psel.col);
            } else {
              double pinx, piny;
              int prev_state = xctx->ui_state;
@@ -10625,6 +10747,7 @@ static void handle_button_press(int event, int state, int rstate, KeySym key, in
              xctx->pin_pending_c = (int)psel.col;
              xctx->pin_press_x   = mx;   /* screen anchor for click-vs-drag at release */
              xctx->pin_press_y   = my;
+             log_selection_let_go();          /* issue 2242: this press drops what was selected */
              unselect_all(1);
              start_wire(pinx, piny);          /* wire emanates from the pin if dragged */
              if(prev_state == STARTWIRE) { tcleval("set constr_mv 0"); xctx->constr_mv = 0; }
@@ -10684,6 +10807,12 @@ static void handle_button_press(int event, int state, int rstate, KeySym key, in
           * drag of this (not-yet-selected) object can restore it at release and leave the selection
           * unchanged. Only when an object was actually hit (a drag candidate); armed at drag-start. */
          if(sel.type) { drag_sel_snapshot(); did_snapshot = 1; }
+         /* issue 2242, the user's ruling of 12 December 2026: a press on the EMPTY sheet (a
+          * click there, or the press that begins a selection rectangle) lets the selection go
+          * and no later line of the gesture says so: it writes `xschem unselect_all`, once
+          * and only when something was selected (log_selection_let_go()). With Shift or Ctrl
+          * held nothing is let go and this is not reached; the release writes nothing. */
+         else log_selection_let_go();
          unselect_all(1);
        }
 
@@ -10886,10 +11015,9 @@ static void handle_button_release(int event, KeySym key, int state, int button, 
        draw_selection(xctx->gc[SELLAYER], 0);
        xctx->ui_state |= SELECTION;
        /* issue 2225: a click that takes a pin writes its line, the command a script has for
-        * it. The line gives the PIN again; that the click let the selection before it go has
-        * no line (a click on the empty sheet has none either: the question of the line that
-        * lets a selection go is the user's, issue 1620), so given again after other things were
-        * selected the log ends with the pin AND those things selected. */
+        * it. The line gives the PIN again; that the click let the selection before it go is
+        * the line its PRESS wrote (issue 2242: log_selection_let_go(), handle_button_press()).
+        * A press on the empty sheet that lets a selection go writes that line too. */
        log_action("xschem select pin %d %d", pn, pc);
        return; /* click: pin selected, done */
      }

@@ -215,12 +215,12 @@ if {[logfile] eq {}} {
             [list [same $r] [hasline [lindex $r 0] {xschem move_objects 0 -40 kissing stretch}]] {1 1}
         if {![same $r]} { puts "      [why $r]" }
         # the drag: the SHEET is the session's. Its selection is not compared here: a drag of an
-        # object that was not selected leaves nothing selected and the log has no line for that
-        # (older; a card of the receipt)
+        # object that was not selected leaves nothing selected, and since issue 2243 the move's
+        # line says so with the word `deselect` (rows D of test_log_ends_as_session_2241)
         set r [session_replay {dragto 0 0 -100 0}]
         lassign $r lines sess rep rc
-        check "RB2225-P7 V1 dragged 100 to the left: the line carries `stretch`, and the log's lines given again leave the session's SHEET (devices and wires)" \
-            [list $rc [expr {[sheet_of $sess] eq [sheet_of $rep]}] [hasline $lines {xschem move_objects -100 0 kissing stretch}]] {0 1 1}
+        check "RB2225-P7 V1 dragged 100 to the left: the line carries `stretch` (and, since issue 2243, the word `deselect` after it), and the log's lines given again leave the session's SHEET (devices and wires)" \
+            [list $rc [expr {[sheet_of $sess] eq [sheet_of $rep]}] [hasline $lines {xschem move_objects -100 0 kissing stretch deselect}]] {0 1 1}
         if {[sheet_of $sess] ne [sheet_of $rep]} { puts "      [why $r]" }
         # the controls: a move that leaves the wires where they are, and a copy, carry no such word
         set r [session_replay {mpick 0 0 -100 0 77 1}]
@@ -244,8 +244,8 @@ if {[logfile] eq {}} {
         if {![same $r]} { puts "      [why $r]" }
         set ::cadence_compat 1 ; set ::enable_stretch 0
         set r [session_replay {set ::cadence_compat 0 ; set ::enable_stretch 1 ; dragto 0 0 -100 0 ; set ::cadence_compat 1 ; set ::enable_stretch 0}]
-        check "RB2225-P13 the same profile, V1 dragged 100 to the left: the line is `xschem move_objects -100 0 kissing stretch`; the log's lines given again leave the session's sheet" \
-            [list [lindex $r 3] [expr {[sheet_of [lindex $r 1]] eq [sheet_of [lindex $r 2]]}] [hasline [lindex $r 0] {xschem move_objects -100 0 kissing stretch}]] {0 1 1}
+        check "RB2225-P13 the same profile, V1 dragged 100 to the left: the line is `xschem move_objects -100 0 kissing stretch deselect` (the last word since issue 2243); the log's lines given again leave the session's sheet" \
+            [list [lindex $r 3] [expr {[sheet_of [lindex $r 1]] eq [sheet_of [lindex $r 2]]}] [hasline [lindex $r 0] {xschem move_objects -100 0 kissing stretch deselect}]] {0 1 1}
         if {[sheet_of [lindex $r 1]] ne [sheet_of [lindex $r 2]]} { puts "      [why $r]" }
         set r [session_replay {set ::cadence_compat 0 ; set ::infix_interface 1 ; clickat 0 0 ; key 109 4 ; hover -50 0 ; hover -100 0 ; clickat -100 0 ; set ::cadence_compat 1 ; set ::infix_interface 0}]
         check "RB2225-P14 the same profile with `infix_interface` on, V1 clicked, Ctrl-m, a click 100 to the left: the line is `xschem move_objects -100 0 stretch`; the log's lines given again leave the session's sheet" \
@@ -472,12 +472,14 @@ if {[logfile] eq {}} {
         check "RB2225-G2 V1 selected, a Shift click on the lower pin of R1 and one on the lower pin of V1: the device and the two pins are selected; two lines `xschem select pin ...`; the log's lines given again end with the session's selection" \
             [list [same $r] [dict get [lindex $r 1] sel] [llength [lsearch -all -glob [lindex $r 0] {xschem select pin *}]]] {1 {{inst V1} {pin R1 1} {pin V1 1}} 2}
         if {![same $r]} { puts "      [why $r]" }
-        # the limit: the plain click on a pin lets go of what was selected before, and that has
-        # no line (issue 1620, the user's question): the replay has the pin, and V1 too
+        # the plain click on a pin lets go of what was selected before: its press writes the
+        # line of that (issue 2242, `xschem unselect_all` at the gesture's own site; issue 1620's
+        # question is not touched), so the replay has the pin alone. This row pinned the limit
+        # ("V1 STILL selected there") until issue 2242 cured it.
         set r [session_replay "$pre clickat 0 0 ; clickat 200 30"]
         lassign $r lines sess rep
-        check "RB2225-G3 A LIMIT, PINNED AS IT IS (issue 2225, Limits; the line that lets a selection go is another item's): V1 selected, then a plain click on the lower pin of R1: the pin alone is selected in the session, and the log's lines given again select the pin, with V1 STILL selected there" \
-            [list [dict get $sess sel] [dict get $rep sel] [expr {[sheet_of $sess] eq [sheet_of $rep]}]] {{{pin R1 1}} {{inst V1} {pin R1 1}} 1}
+        check "RB2225-G3 (the limit this row pinned is cured by issue 2242) V1 selected, then a plain click on the lower pin of R1: the pin alone is selected in the session, and the log's lines given again end with the pin alone (V1 was still selected there)" \
+            [list [dict get $sess sel] [dict get $rep sel] [expr {[sheet_of $sess] eq [sheet_of $rep]}]] {{{pin R1 1}} {{pin R1 1}} 1}
         set ::en_pin_select 0 ; xschem set en_pin_select 0
     }
 
@@ -485,7 +487,9 @@ if {[logfile] eq {}} {
         # forty mixed actions of the kinds the card names, each at a device or a wire where it
         # stands at that moment; then the lines given again on the bench as saved. Where the
         # steps need nothing selected they say so with the command that has a line (`xschem
-        # unselect_all`): a selection let go by a click on the empty sheet has none (issue 1620).
+        # unselect_all`). (A plain click on the empty sheet that lets a selection go writes that
+        # line too since issue 2242's pass A, the user's ruling of 12 December 2026: rows C of
+        # test_log_ends_as_session_2241; these steps do not use it.)
         proc act {i} {
             set devs {V1 R1 RD x1 V1 R1}
             set d [lindex $devs [expr {$i % [llength $devs]}]]

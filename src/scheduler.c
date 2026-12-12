@@ -4159,16 +4159,18 @@ static int xschem_cmds_c(Tcl_Interp *interp, int argc, const char *argv[], int *
       Tcl_SetResult(interp, my_itoa(ret), TCL_VOLATILE);
     }
 
-    /* copy_objects [dx dy] [kissing] [stretch]
+    /* copy_objects [dx dy] [kissing] [stretch] [deselect]
      *   if kissing is given add nets to pins that touch other instances or nets
      *   if stretch is given stretch connected nets to follow instace pins
      *   if dx and dy are given copy selection
-     *   to specified offset, otherwise start a GUI copy operation */
+     *   to specified offset, otherwise start a GUI copy operation
+     *   if deselect is given (the last word, after dx dy only) nothing is left selected after the copy */
     else if(!strcmp(argv[1], "copy_objects"))
     {
       int nparam = 0;
       int kissing= 0;
       int stretch = 0;
+      int deselect = 0; /* issue 2243: see the move_objects arm */
       int rot = 0, flip = 0, rotl = 0, has_anchor = 0, k;
       double ax = 0.0, ay = 0.0;
       if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
@@ -4178,7 +4180,18 @@ static int xschem_cmds_c(Tcl_Interp *interp, int argc, const char *argv[], int *
         for(i = 2; i < argc; i++) {
           if(!strcmp(argv[i], "kissing")) {kissing = 1; nparam++;}
           if(!strcmp(argv[i], "stretch")) {stretch = 1; nparam++;}
+          if(!strcmp(argv[i], "deselect")) {deselect = 1; nparam++;}
         }
+      }
+      if(deselect && !(argc > 3 + nparam)) {
+        Tcl_ResetResult(interp);
+        Tcl_AppendResult(interp, "xschem copy_objects: \"deselect\" must follow <dx> <dy>", NULL);
+        return TCL_ERROR;
+      }
+      if(deselect && strcmp(argv[argc - 1], "deselect")) { /* the last word: see the move_objects arm */
+        Tcl_ResetResult(interp);
+        Tcl_AppendResult(interp, "xschem copy_objects: \"deselect\" must be the last word of the line", NULL);
+        return TCL_ERROR;
       }
       if(kissing) xctx->connect_by_kissing = 2;
       if(stretch) select_attached_nets();
@@ -4188,8 +4201,8 @@ static int xschem_cmds_c(Tcl_Interp *interp, int argc, const char *argv[], int *
          * (see move_objects for the pivot rationale). */
         k = 4;
         if(argc > 5 && argv[4][0] != '-' && argv[5][0] != '-' &&
-           strcmp(argv[4], "kissing") && strcmp(argv[4], "stretch") &&
-           strcmp(argv[5], "kissing") && strcmp(argv[5], "stretch")) {
+           strcmp(argv[4], "kissing") && strcmp(argv[4], "stretch") && strcmp(argv[4], "deselect") &&
+           strcmp(argv[5], "kissing") && strcmp(argv[5], "stretch") && strcmp(argv[5], "deselect")) {
           rot = atoi(argv[4]) & 0x3;
           flip = atoi(argv[5]) & 0x1;
           k = 6;
@@ -4208,6 +4221,10 @@ static int xschem_cmds_c(Tcl_Interp *interp, int argc, const char *argv[], int *
         xctx->rotatelocal = (short)rotl;
         if(has_anchor) { xctx->x1 = ax; xctx->y1 = ay; }
         copy_objects(END);
+        /* issue 2245: a copy that waits for its click is the copy this line carries out
+         * (see the move_objects arm) */
+        if((xctx->ui_state & MENUSTART) && (xctx->ui_state2 & MENUSTARTCOPY)) xctx->ui_state &= ~MENUSTART;
+        if(deselect) unselect_all(1); /* issue 2243: the C function, which writes no line */
       } else {
         /* The MENU "Duplicate objects" arms a DEFERRED copy: the mouse is over the menu, not
          * the canvas, so the next canvas click starts it (check_menu_start_commands). The C
@@ -10795,11 +10812,12 @@ static int xschem_cmds_m(Tcl_Interp *interp, int argc, const char *argv[], int *
      * guard test locks it). NO set_modify (the branch had none). No scattered readonly/log/push_undo here. */
     else if(!strcmp(argv[1], "move_instance"))
       return perform_action("move_instance", argc, argv);
-    /* move_objects [dx dy] [kissing] [stretch]
+    /* move_objects [dx dy] [kissing] [stretch] [deselect]
      *   Start a move operation on selection and let user terminate the operation in the GUI
      *   if kissing is given add nets to pins that touch other instances or nets
      *   if stretch is given stretch connected nets to follow instace pins
-     *   if dx and dy are given move by that amount. */
+     *   if dx and dy are given move by that amount.
+     *   if deselect is given (the last word, after dx dy only) nothing is left selected after the move */
     else if(!strcmp(argv[1], "move_objects"))
     {
       if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
@@ -10839,12 +10857,20 @@ static int xschem_cmds_m(Tcl_Interp *interp, int argc, const char *argv[], int *
       }
       else {
         int nparam = 0, kissing = 0, stretch = 0, i;
+        /* issue 2243: `deselect`, the word of a drag that ended with the selection its press had
+         * found and not with what it moved (end_move_copy_logged(), callback.c). In this
+         * one-shot form: after the move is carried out everything is let go, by unselect_all(),
+         * which writes no line (issue 1620 is not touched). Typed or in a script it means the
+         * same. It follows <dx> <dy> like the two flag words; alone, or with a flag word that
+         * arms a move, it is refused: a move that waits has nothing to let go yet. */
+        int deselect = 0;
         int rot = 0, flip = 0, rotl = 0, has_anchor = 0, k;
         double ax = 0.0, ay = 0.0;
         if(argc > 2) {
           for(i = 2; i < argc; i++) {
             if(!strcmp(argv[i], "kissing")) {kissing = 1; nparam++;}
             if(!strcmp(argv[i], "stretch")) {stretch = 1; nparam++;}
+            if(!strcmp(argv[i], "deselect")) {deselect = 1; nparam++;}
           }
         }
         /* issue 0266: refuse an argument shape this form cannot mean, instead of letting atof()
@@ -10854,6 +10880,19 @@ static int xschem_cmds_m(Tcl_Interp *interp, int argc, const char *argv[], int *
          * growth behind (test_paste_modify_flag_0244.tcl F15 is the witness). See the rejecter's
          * header comment for the four measured silent wrong answers it closes. */
         if(move_objects_args_reject(interp, argc, argv, nparam)) return TCL_ERROR;
+        if(deselect && !(argc > 3 + nparam)) { /* issue 2243: before the two side effects, as above */
+          Tcl_ResetResult(interp);
+          Tcl_AppendResult(interp, "xschem move_objects: \"deselect\" must follow <dx> <dy>", NULL);
+          return TCL_ERROR;
+        }
+        /* issue 2243: the word is the LAST word of the line (so the session writes it). A word
+         * after it was read by nobody: `40 0 deselect 1 0` moved and did not turn. Refused
+         * here, before the two side effects, with nothing moved. */
+        if(deselect && strcmp(argv[argc - 1], "deselect")) {
+          Tcl_ResetResult(interp);
+          Tcl_AppendResult(interp, "xschem move_objects: \"deselect\" must be the last word of the line", NULL);
+          return TCL_ERROR;
+        }
         /* arm kissing BEFORE select_attached_nets so the latter can see it and skip
          * grabbing a through-run tap arm (a stub will replace it). See wire_through_tap_arm(). */
         if(kissing) xctx->connect_by_kissing = 2;
@@ -10866,8 +10905,8 @@ static int xschem_cmds_m(Tcl_Interp *interp, int argc, const char *argv[], int *
            * plain `move_objects dx dy [kissing]` line parses identically to before. */
           k = 4;
           if(argc > 5 && argv[4][0] != '-' && argv[5][0] != '-' &&
-             strcmp(argv[4], "kissing") && strcmp(argv[4], "stretch") &&
-             strcmp(argv[5], "kissing") && strcmp(argv[5], "stretch")) {
+             strcmp(argv[4], "kissing") && strcmp(argv[4], "stretch") && strcmp(argv[4], "deselect") &&
+             strcmp(argv[5], "kissing") && strcmp(argv[5], "stretch") && strcmp(argv[5], "deselect")) {
             rot = atoi(argv[4]) & 0x3;
             flip = atoi(argv[5]) & 0x1;
             k = 6;
@@ -10886,12 +10925,33 @@ static int xschem_cmds_m(Tcl_Interp *interp, int argc, const char *argv[], int *
           xctx->rotatelocal = (short)rotl;
           if(has_anchor) { xctx->x1 = ax; xctx->y1 = ay; }
           move_objects( END,0,atof(argv[2]), atof(argv[3]));
+          /* issue 2245: a move that WAITS for its click (Edit > `Move objects`, `xschem
+           * move_objects` typed: the arm below, whose line is in the session log) is the move
+           * this line carries out: the wait is over. In the session the click that picked the
+           * selection up took the wait down; the log given again ran this line and stayed
+           * armed, so the first click after it picked an object up. ui_state2 is not
+           * touched: MENUSTARTMOVE stays up as after that click, and MENUSTARTNETS, which
+           * that click takes down, stays up here too if a stretch door had armed the wait
+           * (nothing reads either without MENUSTART; the next door assigns ui_state2). */
+          if((xctx->ui_state & MENUSTART) && (xctx->ui_state2 & MENUSTARTMOVE)) xctx->ui_state &= ~MENUSTART;
+          if(deselect) unselect_all(1); /* issue 2243: the C function, which writes no line */
         }
         else {
           /* MENU "Move objects" arms a DEFERRED move (mouse over the menu); the canvas click
            * starts it. The M KEY is made immediate separately in callback.c case 'm'. */
           xctx->ui_state |= MENUSTART;
           xctx->ui_state2 = MENUSTARTMOVE;
+          /* issue 2245: `stretch` took the wires on the pins of the selection just above and the
+           * move now waits for its click (Edit > `Move objects stretching attached wires`, whose
+           * entry writes no line for its start). The bit tells the click that starts the move;
+           * the start is noted, so that the click writes the word `stretch` only where this
+           * command is NOT itself a line of the log (check_menu_start_commands(), callback.c).
+           * Not with a thing in hand: the note is that thing's. */
+          if(stretch && xctx->lastsel &&
+             !(xctx->ui_state & (STARTMERGE | START_SYMPIN | PLACE_SYMBOL | PLACE_TEXT))) {
+            xctx->ui_state2 |= MENUSTARTNETS;
+            hand_start_note();
+          }
         }
       }
       Tcl_ResetResult(interp);

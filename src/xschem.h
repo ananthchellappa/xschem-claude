@@ -291,6 +291,16 @@ typedef int Tcl_Size;
                                 * change. Non-mutating, so it is deliberately absent from the
                                 * read-only backstop mask in check_menu_start_commands().
                                 * see doc/claude/issues/0200-descend-has-no-verb-noun-pick.md */
+#define MENUSTARTNETS 65536U    /* issue 2245, the session log only: the DOOR that armed this
+                                * pending MENUSTARTMOVE took the wires on the pins of the
+                                * selection first (select_attached_nets(): Ctrl-m, Ctrl-Shift-M
+                                * with infix_interface off, callback.c; Edit > `Move objects
+                                * stretching attached wires`, scheduler.c) and something was
+                                * selected. Set together with MENUSTARTMOVE only. ONE reader: the
+                                * click that starts the move (check_menu_start_commands()), which
+                                * takes it down; the move's line then carries `stretch`
+                                * (end_move_copy_logged()) unless the start is itself a line of
+                                * the log. */
 
 /* The SHAPE sub-mask of ui_state2: the menu-armed half of the shape-draw family, i.e. the
  * `infix_interface 0` (cadence) branch where the verb only arms MENUSTART and the FIRST CANVAS

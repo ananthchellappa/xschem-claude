@@ -1429,6 +1429,11 @@ static void xwin_exit(void)
   * First, while every window and the interpreter are whole. Every orderly end passes here
   * (tclexit(): Tcl's `exit`, `xschem exit ... force`, Quit). A plain run is not touched. */
  tcleval("if {[llength [info commands ::ase::campaign_end_at_exit]]} {catch {::ase::campaign_end_at_exit}}");
+ /* issue 2246: the last click's `xschem select_at` waits for the next line of the session log
+  * (log_action_stash_select_at(), util.c). A Quit writes its own line and that writes the
+  * click first; an end with no line of its own (Tcl's `exit`) lost the click. Written here,
+  * once: nothing is held after it. */
+ log_action_flush_pending();
  exit_kill_set(""); /* nothing is left for a signal that arrives while xschem ends */
  if(has_x) tcleval("store_geom . [xschem get current_name]");
 
