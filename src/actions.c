@@ -9829,9 +9829,12 @@ double my_round(double a)
 }
 
 /* snap a schematic coordinate to the current snap grid (cadsnap) -- the
- * "effective" position an interactive click resolves to. The action log must
- * record effective coordinates, not the raw mouse position with float noise
- * (doc/claude/specs/select_at.md). cadsnap <= 0 returns the value unchanged. */
+ * "effective" position an interactive click resolves to WHERE THE CROSSHAIR STANDS FOR
+ * THE POINTER (action_follows_crosshair(), callback.c). There the action log records this
+ * snapped place for a click; where no crosshair stands for the pointer a click reads the
+ * arrow's own place and its line names that place, off the grid, and the command `xschem
+ * select_at x y` always names the place it was given (log_action_stash_select_at(), util.c;
+ * issue 2225; doc/claude/specs/select_at.md). cadsnap <= 0 returns the value unchanged. */
 double snap_to_grid(double c)
 {
   double s = tclgetcadsnap();

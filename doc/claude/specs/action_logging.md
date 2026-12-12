@@ -260,7 +260,8 @@ by `tests/headless/test_replay_door_1619.tcl`:
   `doc/claude/suggestions/plan_layer_c_gesture_end.md`): gesture ENDs logged as the
   single command reproducing their effect. zoom-rect drag → `xschem zoom_box`
   (audit: factor-1 form effect-identical to `zoom_rectangle(END)`); move/copy
-  drop → `xschem move_objects/copy_objects dx dy [kissing]` via
+  drop → `xschem move_objects/copy_objects dx dy [kissing] [stretch]` (`stretch` on a move
+  that took the wires on its pins; issue 2225) via
   `end_move_copy_logged()` wrapping BOTH callback completion paths (state
   captured before the END resets it; selection-dependent, issue 0005 bound);
   symbol-placement drop → `xschem instance {sym} x y rot flip {prop}` and text
@@ -295,7 +296,7 @@ by `tests/headless/test_replay_door_1619.tcl`:
   `ui_state |= MENUSTART` mutation: it stops the replay with a message naming
   the bad token instead of diverging with no diagnostic. **That is the leading
   delta pair only.** The emitted form is
-  `move_objects <dx> <dy> <rot> <flip> [-anchor <ax> <ay>] [kissing]`, and a
+  `move_objects <dx> <dy> <rot> <flip> [-anchor <ax> <ay>] [kissing] [stretch]`, and a
   line truncated in the TAIL still replays silently as a different transform —
   measured, `… 0 0 1 0 -anchor 50` drops the anchor and rotates about the wrong
   pivot with rc 0 — issue **0406**; the sub-verb coordinates are unvalidated

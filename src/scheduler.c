@@ -8062,7 +8062,13 @@ static int xschem_cmds_g(Tcl_Interp *interp, int argc, const char *argv[], int *
  * net/label/pin is selected (act on it; highlight keeps the selection and advances the
  * style per net); else verb-noun: enter the click-loop mode with a statusbar + CIW
  * prompt (clicks handled in callback.c::net_hilight_mode_click, ESC exits). */
-static void net_hilight_interactive(int add)
+/* sel_only (issue 2225, the repair pass): the word `selection` after the command. The work
+ * on a selected net is the same; with NO net selected nothing is done: no mode, no line on
+ * the status bar (so no error where there is no display). It is the line a click of the
+ * mode writes into the session log after its `xschem select_at` (net_hilight_mode_click(),
+ * callback.c): given again on a sheet where that place finds nothing, the plain command
+ * found nothing selected and switched the mode on, in a replay. */
+static void net_hilight_interactive(int add, int sel_only)
 {
   int n, has_net = 0;
   rebuild_selected_array();
@@ -8082,8 +8088,11 @@ static void net_hilight_interactive(int add)
      * ONLY the noun-verb branch acts immediately -- the verb-noun branch below merely
      * ENTERS interactive click-mode (a gesture start; each click's effect is 0005/0069),
      * so it stays silent, matching the Phase-3 log-the-effect-not-the-start rule. */
-    log_action(add ? "xschem hilight_net_interactive" : "xschem unhilight_net_interactive");
-  } else {      /* verb-noun: enter interactive mode */
+    /* the last pass (issue 2225): called with the word, the line carries the word, so the
+     * log that a log given again writes is as fail safe as the first */
+    if(sel_only) log_action(add ? "xschem hilight_net_interactive selection" : "xschem unhilight_net_interactive selection");
+    else log_action(add ? "xschem hilight_net_interactive" : "xschem unhilight_net_interactive");
+  } else if(!sel_only) {      /* verb-noun: enter interactive mode */
     if(add) { xctx->ui_state &= ~NET_UNHILIGHT; xctx->ui_state |= NET_HILIGHT; }
     else    { xctx->ui_state &= ~NET_HILIGHT;   xctx->ui_state |= NET_UNHILIGHT; }
     tclvareval(xctx->top_path, ".statusbar.10 configure -state active -text {",
@@ -8367,15 +8376,18 @@ static int xschem_cmds_h(Tcl_Interp *interp, int argc, const char *argv[], int *
       net_hilight_sync_descend_windows(); /* issue 0073: push into linked descend children */
       Tcl_ResetResult(interp);
     }
-    /* hilight_net_interactive
+    /* hilight_net_interactive [selection]
      *   Cadence-style key '9': noun-verb if a net/label/pin is selected (highlight it,
      *   advancing the style cursor per net, leaving the selection intact); else verb-noun
      *   (enter interactive highlight mode: each click highlights the net under the cursor
-     *   with the next style, until ESC). */
+     *   with the next style, until ESC).
+     *   With the word 'selection' only the selected nets are highlighted: when none is
+     *   selected nothing is done and no mode is entered (the form a click of the mode
+     *   writes into the session log). */
     else if(!strcmp(argv[1], "hilight_net_interactive"))
     {
       if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
-      net_hilight_interactive(1);
+      net_hilight_interactive(1, argc > 2 && !strcmp(argv[2], "selection"));
       Tcl_ResetResult(interp);
     }
     /* hilight_instname [-fast] [-layer <n>] inst
@@ -15123,7 +15135,7 @@ static int xschem_cmds_s(Tcl_Interp *interp, int argc, const char *argv[], int *
         /* Stash (not write): identical to the interactive funnel, so a following
          * `descend` absorbs this into one stable line; else the next action flushes
          * it verbatim. Deferred by one action. doc/claude/specs/action_log_absorb.md */
-        log_action_stash_select_at(x, y, add, s.type == ELEMENT ? s.n : -1);
+        log_action_stash_select_at(x, y, add, s.type == ELEMENT ? s.n : -1, 0); /* 0: the place as given */
         /* one object -> a BARE `type index col id` row (mirrors `xschem object`'s
          * bare single vs `xschem objects`'/`selection`'s brace-wrapped list rows) */
         my_snprintf(row, S(row), "%s %d %d %d", tname, n, c, id);
@@ -17681,14 +17693,16 @@ static int xschem_cmds_u(Tcl_Interp *interp, int argc, const char *argv[], int *
       Tcl_SetResult(interp, ret ? "1" : "0", TCL_STATIC);
     }
 
-    /* unhilight_net_interactive
+    /* unhilight_net_interactive [selection]
      *   Cadence-style key '8': noun-verb if a net/label/pin is selected (remove its
      *   highlight); else verb-noun (enter interactive unhighlight mode: each click
-     *   removes the highlight on the net under the cursor, until ESC). */
+     *   removes the highlight on the net under the cursor, until ESC).
+     *   With the word 'selection' nothing is done and no mode is entered when no net is
+     *   selected (as for hilight_net_interactive). */
     else if(!strcmp(argv[1], "unhilight_net_interactive"))
     {
       if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
-      net_hilight_interactive(0);
+      net_hilight_interactive(0, argc > 2 && !strcmp(argv[2], "selection"));
       Tcl_ResetResult(interp);
     }
 

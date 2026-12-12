@@ -532,6 +532,30 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
 - **A session log row is not red just because a pick moved** (row R1): the click's line is
   written by `log_action_stash_select_at()`, which snaps the place itself, so with a
   crosshair the line was right before the pick was.
+- **The last click's line is not in the log yet when the row reads it** (issue 2225). A
+  click's `xschem select_at` waits in a one-line holding area until the next line of the
+  log is written (so that a descend can take it into its own line), and a row that reads
+  "the lines the log gained" right after a click misses the click's line and finds it at
+  the head of the NEXT row's lines. The first probe of that issue read four clicks as
+  "wrote no line" and one as two lines for that reason. Write a mark line before the read
+  (`xschem log_action {# end of the steps}`: a line written by `log_action()` writes the held
+  one first, and since the repair pass of issue 2193 so does the Command window's writer
+  `log_action_noecho()`; before, a line typed there landed BEFORE the click that came before
+  it, and no row had a click held before a typed line) and leave the mark out of what is
+  given again. A session that ends with a click and no line after it leaves that click out
+  of the log. And a row about "the replay ends where the session
+  ended" compares the SELECTION and the highlights too, not the sheet alone: three of the
+  four clicks of that issue left the sheet right and the selection wrong, and the next key
+  of a log acts on the selection. And run such a row WITHOUT a crosshair too, at a place
+  between two snap points: the click reads the arrow's place there, and a line that holds
+  the snap point finds another object when it is given again (the second reader's F2; rows C
+  of `test_log_pickup_and_clicks_2225`). A place on a device (found by its box) keeps the row
+  off the zoom; a place beside a wire is found within a distance that grows with the zoom.
+  And read the SECOND telling: give the log again by `source` typed in the Command window
+  with the session log on, and give THAT session's log again (the door, Tools > `Replay
+  action log...`, writes no lines, so it never shows this). A command that acts when it is
+  given again writes its own line there, and that line was less than the click's (the
+  closing reader's F2 and F3; rows L of the same suite).
 - **A row that says "it says nothing" reads the whole stream, not the lines it knows**
   (issue 2190). `startline` of `test_start_line_print_exit_code_2190` kept only the lines that
   matched a print's sentences, and row K1 ("ends with 0 and says nothing") passed while the

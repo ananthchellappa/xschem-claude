@@ -343,6 +343,25 @@ first (it's built only there).
   again left a command waiting for ever and the next `xschem undo` of the log only let it
   go. Only a line typed in the Command window is still written as typed. Rows G and G-menu
   of the same suite, by replay, under `--logdir`.
+- **The session log's line of a move says whether the move took the wires on its pins (issue
+  2225).** `end_move_copy_logged()` (callback.c) writes the word `stretch` after `kissing`
+  when two things hold BEFORE the END: the move's own note `xctx->move_took_wires` (the
+  window's; set by the doors of callback.c that call `select_attached_nets()` and the START
+  in one step: the click that picks an object up after the Cadence `m`, `m` with a
+  selection, the plain drag, and the other profile's `m` with `enable_stretch`, its stretch
+  drag, and Ctrl-m / Ctrl-Shift-M with `infix_interface` on), and the engine's mark
+  `xctx->stretch_select`, which the END's passes read. The one-shot arm of `xschem
+  move_objects` runs `select_attached_nets()` for that word before its START. Before, the
+  line was `move_objects dx dy kissing` and its replay moved the selection without its
+  follow-set: wires went, the labels on their far ends stayed. **The mark alone is not the
+  record of "this move took its wires"**: nothing takes it down when a stretch move that
+  waited for its click is given up, and the other profile's `m` with `enable_stretch` raises
+  it with nothing selected and then picks the object up without a follow-set; the END of the
+  NEXT move still reads it (older; not changed here). The note is taken down at the END and
+  at the next press or key that finds no move under way (`callback()`). A NEW door that
+  begins a move right after `select_attached_nets()` sets the note, or its line is a rigid
+  move's. Rows P of `tests/headless/test_log_pickup_and_clicks_2225.tcl`, by replay, under
+  `--logdir` (P16 and P17 are the two cases of the mark alone).
 - **A door that replaces the sheet in the window gives up what is in hand (issue 1996).**
   `give_up_in_hand()` (callback.c) is called by `ask_new_file()` and `clear_schematic()`, by
   the in-place road of the dispatcher's `load` branch (not at its `-nodraw` / `-noundoreset`
@@ -1164,7 +1183,7 @@ spec digest). Enforcement TODAY:
   `0 0 1 0 -anchor 50` silently drops the `-anchor` and rotates about the wrong pivot
   (`N 0 0 0 100` vs the full line's `N 100 0 100 100`), `0 0 1` drops the rotation, `0 0 X 0 …`
   reads `atoi("X")=0`, and `40 40 GARBAGE` ignores the tail — issue **0406**. So a truncated
-  *emitted* action-log line (the emitter writes `dx dy rot flip [-anchor ax ay] [kissing]`) can
+  *emitted* action-log line (the emitter writes `dx dy rot flip [-anchor ax ay] [kissing] [stretch]`) can
   still replay as a DIFFERENT transform with no diagnostic.
   Commit with `xschem move_objects end <dx> <dy>`, `xschem move_objects <dx> <dy>` or
   `xschem paste <dx> <dy>` (all → `ui_state 8`) — and note the `end` form's own deltas are the

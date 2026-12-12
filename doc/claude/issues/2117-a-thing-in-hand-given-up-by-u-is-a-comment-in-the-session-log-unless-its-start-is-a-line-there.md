@@ -119,7 +119,9 @@ The `undo` arm asks `hand_start_in_log()`.
   Open 2.
 - **Escape.** A thing asked in the Command window and then given up with Escape leaves its
   start in the log and no line for the Escape: the replay ends with the thing in hand. Older
-  (the same for a typed `xschem wire gui`); Open 3.
+  (the same for a typed `xschem wire gui`); Open 3. Since issue 2193 the Escape of a paste, a
+  text, a symbol or a pin whose start is a line writes `xschem abort_operation 1`; a typed
+  `xschem wire gui` given up with Escape is as it was.
 - **A typed `xschem wire gui`, `xschem line gui` or a typed move, given up by `u`:** the start
   is a line of the log and the give-up is the comment of issue 2045, so the replay ends with
   the command still waiting. Not changed here; Open 4.
@@ -157,6 +159,6 @@ The `undo` arm asks `hand_start_in_log()`.
    ruling about logging `xschem unselect_all` for internal callers is the same ground.
 2. Should a `U` that only gave something up be a comment too?
 3. Should an Escape that gives up a thing whose start is in the log write a line that gives it
-   up in a replay?
+   up in a replay? (Answered on 10 December 2026 with the card's `three`: built, issue 2193.)
 4. Should a `u` that gives up a command typed in the Command window stay `xschem undo`, as it
    now does for a paste, a symbol and a text?

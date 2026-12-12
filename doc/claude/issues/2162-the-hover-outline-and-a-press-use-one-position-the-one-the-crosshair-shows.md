@@ -251,7 +251,8 @@ old code moved a block under no outline, the block is now outlined before the pr
 
 Beside this issue, for the session log's own item: a pick-up after the key `m` is written
 into the session log as `select_at` and `move_objects ... kissing` (a connected move), and
-four kinds of click write no line. Older; named in the receipt's `## Join`.
+four kinds of click write no line. Older; named in the receipt's `## Join`. Built since:
+issue 2225.
 
 ## Suite
 

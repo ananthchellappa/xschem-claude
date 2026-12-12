@@ -173,8 +173,9 @@ if {[logfile] eq {}} {
         check "F2117-Z1 Ctrl-v, the pointer moved, a zoom's line written with the copy still in hand, `u`: the comment, not `xschem undo`; the replay leaves the session's sheet" \
             [list $r [expr {[lsearch -exact $lines {xschem zoom_full}] >= 0}]] {{1 1 1 0 1 0} 1}
         # ...and a second thing taken by its key after one whose start was a line: the note is of
-        # the last. The two sheets are not compared here: the Escape that gave the typed text up
-        # writes no line (older; a card of the receipt), so the replay still has the text in hand
+        # the last. The two sheets are not compared here (they were not when the Escape that gave
+        # the typed text up wrote no line; since issue 2193 it writes `xschem abort_operation 1`,
+        # and row Z5 of test_escape_gives_up_a_started_line_2193.tcl compares them)
         set r [replayed {typed {xschem place_text} ; hover 620 -280 ; esc ; esc ; copy_paste}]
         check "F2117-Z2 a text asked in the Command window and given up with Escape, then Ctrl-c, Ctrl-v, `u`: the comment (the line of the text's start is not taken for the paste's)" \
             [list [lindex $r 0] [lindex $r 1] [lindex $r 3] [lindex $r 4]] {1 1 0 1}

@@ -438,6 +438,7 @@ static void log_action_echo(const char *str)
 /* Commit any held select_at line to the log + CIW, then clear the slot.
  * Called at the top of log_action() so a held click always precedes the next
  * action; a no-op when nothing is held. */
+static int actionlog_flushing = 0; /* 1 while the held click's line is being written (below) */
 void log_action_flush_pending(void)
 {
   char line[300];
@@ -445,7 +446,11 @@ void log_action_flush_pending(void)
   my_strncpy(line, actionlog_pending, S(line));
   actionlog_pending[0] = '\0';       /* clear BEFORE re-logging (breaks recursion) */
   actionlog_pending_inst = -1;
+  /* a click's line is never the line of the start of a thing in hand (issue 2117): the
+   * writer that follows it here answers for itself (log_action(), log_action_noecho()) */
+  actionlog_flushing = 1;
   log_action("%s", line);            /* now a real write + CIW echo */
+  actionlog_flushing = 0;
 }
 
 /* Stash a provisional select_at from the interactive selection funnel instead
@@ -453,17 +458,30 @@ void log_action_flush_pending(void)
  * if the hit was not a single instance (only instance targets are absorbable).
  * A prior held line (a click with no follow-up) is flushed first, so at most
  * one select_at is ever pending. */
-void log_action_stash_select_at(double x, double y, int add, int inst)
+void log_action_stash_select_at(double x, double y, int add, int inst, int click)
 {
   if(!actionlog_fp || actionlog_suppress) return;
   log_action_flush_pending();
-  /* log the EFFECTIVE (grid-snapped) coordinate, not the raw mouse position:
-   * clicks resolve at snap resolution, and raw doubles fill the log with float
-   * noise. Snapping here covers both the interactive funnel (raw mouse) and
-   * the `xschem select_at` command (idempotent on already-snapped input). */
+  /* THE LINE NAMES THE PLACE THE CLICK READ (issue 2225, the repair pass). Where the crosshair
+   * stands for the pointer (action_follows_crosshair(): the Cadence settings) a click reads
+   * the grid-snapped place, and that is what is written: the interactive funnel hands the raw
+   * mouse in and it is snapped here (idempotent on a place already snapped), the line it has
+   * always been. Where NO crosshair stands for the pointer (the stock settings) a click reads
+   * the arrow's own place (action_pos(), issue 2162), and the snapped place written here was
+   * another one: the line given again found another object than the click, or none (a
+   * highlight click replayed onto another net; a click and Delete deleted another device).
+   * There the place is written as it was handed in.
+   * click (the last pass): 1 from the interactive funnel (select_object()), 0 from the COMMAND
+   * `xschem select_at x y`. The command reads the place it is given, with and without a
+   * crosshair, so its line names the place given and is never snapped: snapped, the line of a
+   * place off the grid named another place than the command read, and the log given again
+   * took another object (a log of the stock settings given again under the crosshair by a
+   * typed `source` wrote such lines). A place on the grid gives the line it always gave. */
+  if(click && action_follows_crosshair()) { x = snap_to_grid(x); y = snap_to_grid(y); }
+  if(x == 0.0) x = 0.0; /* never "-0" in the log */
+  if(y == 0.0) y = 0.0;
   my_snprintf(actionlog_pending, S(actionlog_pending),
-              "xschem select_at %.10g %.10g%s",
-              snap_to_grid(x), snap_to_grid(y), add ? " add" : "");
+              "xschem select_at %.10g %.10g%s", x, y, add ? " add" : "");
   actionlog_pending_inst = inst;
 }
 
@@ -560,7 +578,7 @@ void log_action(const char *fmt, ...)
   {
     const char *s = fmt;
     if(fmt[0] == '%' && fmt[1] == 's') { va_start(args, fmt); s = va_arg(args, const char *); va_end(args); }
-    if(!log_text_is_comment(s)) hand_start_line();
+    if(!actionlog_flushing && !log_text_is_comment(s)) hand_start_line();
   }
   /* a command line was recorded: let a wrapper (dispatch/context-menu/CIW/menu)
    * skip its own duplicate of the same command (self-log-at-core dedup). */
@@ -583,6 +601,22 @@ void log_action_noecho(const char *fmt, ...)
 {
   va_list args;
   if(!actionlog_fp || actionlog_suppress) return;
+  /* issue 2193, the repair pass: a click's held `xschem select_at` is written FIRST, as
+   * log_action() writes it. This is the writer of a line typed in the Command window whose
+   * command wrote no line of its own (`xschem paste`, `place_text`, `place_symbol`,
+   * `add_sch_pin -place`, `move_objects dx dy`): without this the typed line landed BEFORE
+   * the click that came before it, and the log given again ran the click with the thing in
+   * hand (its unselect put the thing down on the sheet) or moved before it selected. The
+   * typed line is still written after its command ran, and a `descend` typed there has
+   * taken the held click into its own line by then (log_action_descend()).
+   * The last pass: a typed `xschem select_at x y` holds its own line; the held line that IS
+   * the line about to be written is dropped, or the typed line stood twice. */
+  if(actionlog_pending[0] && fmt[0] == '%' && fmt[1] == 's' && !fmt[2]) {
+    va_start(args, fmt);
+    if(!strcmp(actionlog_pending, va_arg(args, const char *))) { actionlog_pending[0] = '\0'; actionlog_pending_inst = -1; }
+    va_end(args);
+  }
+  log_action_flush_pending();
   va_start(args, fmt);
   vfprintf(actionlog_fp, fmt, args);
   va_end(args);

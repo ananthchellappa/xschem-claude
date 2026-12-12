@@ -146,9 +146,10 @@ the palette and the cheat-sheet.
 - `src/keybindings.csv`: `key,100,0,canvas,edit.deselect_mode,1` (regenerated, so
   order/format match the table).
 - `src/actions.csv`: `edit.deselect_mode,command,edit,Deselect one object at a time,d,xschem deselect_mode,,,Deselect one object at a time (click a selected object; ESC to end),1,1`
-  (`idle=1`, `nolog=1`: mode entry is a UI affordance and its effect — the
-  deselect clicks — is not action-logged, like manual selection; so suppress the
-  entry log too, same justification as the gesture-START rows).
+  (`idle=1`, `nolog=1`: mode entry is a UI affordance, so the entry writes no line, same
+  justification as the gesture-START rows. Its effect is logged since issue 2225: each
+  click that takes an object or a pin off the selection writes `xschem select <kind> ...
+  clear`; `doc/claude/issues/2225-*.md`).
 
 ### 3.6 `xschem deselect_mode` subcommand
 

@@ -38,6 +38,18 @@ proc click1 {x y} {
 
 check "action log open" [expr {[xschem get actionlog_filename] ne {}}]
 
+# This suite edits a sheet of the TREE (xschem_library/examples/nand2.sch) and ends without a
+# save. With the autosave on that left the autosave file nand2~.sch beside the tree's sheet
+# (git ignores it, so nothing showed it), and the next start that opened the sheet on a display
+# asked `Recover unsaved changes?` in a box: test_context_menu_log, run after this suite,
+# waited on that box until its timeout (doc/claude/left_1915_batch/receipts/R12-RB-fix.md,
+# "The chain's timeout"). No autosave is written here; the last row checks it.
+set ::autosave_backup 0
+proc bakstamp {} {
+  set b [file join xschem_library examples nand2~.sch]
+  expr {[file exists $b] ? [list 1 [file mtime $b] [file size $b]] : 0}
+}
+set bak0 [bakstamp]
 xschem load xschem_library/examples/nand2.sch
 set infix_interface 1   ;# `xschem wire/rect/... gui` starts the gesture at the mouse
 
@@ -259,6 +271,10 @@ check "no-motion pan logs nothing" \
 # placements, selection-dependent move/copy on whatever is then selected)
 check "log file is source-able" \
   [expr {![catch {uplevel #0 [list source [xschem get actionlog_filename]]} err]}]
+
+# the sheet is the tree's and it was edited: nothing of that may be left beside it
+check "this suite leaves the autosave file beside the tree's sheet as it found it (none written, none rewritten)" \
+  [expr {[xschem get modified] && [bakstamp] eq $bak0}]
 
 # clean RAIL teardown (issue 0002): drop the auto-opened CIW before exit
 catch {destroy .ciw}; update

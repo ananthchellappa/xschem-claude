@@ -59,6 +59,25 @@ the raw mouse double with float noise (`242.99999999999997`). Same rule for
 command (idempotent on already-snapped input) get it. Replay hit-tests at the
 snapped point, which is Cadence's click-resolution model.
 
+**Since issue 2225's repair pass the rule above holds where the crosshair stands for
+the pointer** (`action_follows_crosshair()`, the Cadence settings): there a click
+reads the snap point, and the line is what it has always been. Where NO crosshair
+stands for the pointer (the stock settings) a click reads the arrow's own place
+(`action_pos()`, issue 2162), and the snap point written for it was another place:
+given again, the line found another object than the click, or none. There
+`log_action_stash_select_at()` writes the place as it was handed in, unsnapped (the
+same `%.10g`). Rows C of `tests/headless/test_log_pickup_and_clicks_2225.tcl`.
+
+**The command is never snapped (issue 2225's last pass).** `xschem select_at x y`
+reads the place it is given, with and without a crosshair, so its line names the place
+given: `log_action_stash_select_at()` takes a last argument, 1 from the interactive
+funnel (`select_object()`), 0 from the command, and snaps only a click, only where the
+crosshair stands for the pointer. So the sentence above about the command ("idempotent
+on already-snapped input") holds for a place on the grid, which gives the line it always
+gave; a place off the grid is written as given (before, under the crosshair, the line
+named the snap point, another place than the command read). Rows L1 and L2 of the same
+suite.
+
 - `!selptr` — the caller passed a coordinate (not a precomputed object); a
   caller that already holds the object logs its own gesture.
 - `select_mode == SELECTED` — excludes the deselect calls (`select_mode == 0`).

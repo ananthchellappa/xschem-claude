@@ -8079,6 +8079,52 @@ startup_quiz::add tab-click-in-session-log {
          && [P_has src/xinit.c {tab_by_hand new_schematic switch .x}]
          && [P_has src/callback.c {tcleval("tab_by_hand new_schematic switch previous");}]}
 }
+# Issues 2225 and 2193, under a topic of their own ({Replaying the session log}, {CIW and
+# action log} and {Selection} are full).
+startup_quiz::add replay-move-takes-its-wires {
+  type tf  kind shipped  topic {Session log: moves, clicks}
+  q   {With nothing selected you press m, click a device and click where it goes: it
+       moves with the wires on its pins. Tools > Replay action log... on that session's
+       log moves it with its wires too.}
+  ok  true
+  why {The line of a move that took the wires on its pins ends with the word stretch
+       (xschem move_objects dx dy kissing stretch), whether the object was picked up by the
+       click after the key, selected by hand first, or dragged. A log written before has no
+       such word and is run as it was: there the labels on the far ends of the wires stay
+       behind (issue 2225).}
+  proof {[P_has src/callback.c {kissing ? " kissing" : "", stretch ? " stretch" : ""}]
+         && [P_has src/callback.c {int stretch = !is_copy && xctx->move_took_wires && xctx->stretch_select;}]}
+  only  {[llength [info commands ::cadence::q_key]] > 0}
+}
+startup_quiz::add alt-click-writes-its-line {
+  type tf  kind myth  topic {Session log: moves, clicks}
+  q   {An Alt click that takes one object off the selection writes nothing into the session
+       log, so a replay ends with that object still selected.}
+  ok  false
+  why {The Alt click and a click of the deselect mode write xschem select with the object's
+       kind and number and the word clear. A click of the net highlight mode writes the
+       highlight and that the wire is let go again, and a click that takes a pin writes
+       xschem select pin. A plain click on a pin does not write that the selection before it
+       was let go (issue 2225).}
+  proof {[P_has src/callback.c {log_action("xschem select instance %d clear", (int)sel->n);}]
+         && [P_has src/callback.c {log_action("xschem select pin %d %d", pn, pc);}]}
+}
+startup_quiz::add escape-after-typed-paste-in-log {
+  type mc  kind howto  topic {Session log: moves, clicks}
+  q   {You type xschem paste in the Command window, the copy hangs on the pointer, and you
+       press Escape. What does the session log hold for the Escape?}
+  a   {{xschem abort_operation 1, which gives the copy up in a replay too}
+       {Nothing: a replay ends with the copy on the pointer}
+       {xschem undo}
+       {xschem unselect_all}}
+  ok  0
+  why {The typed line is the start of the thing in hand, so Escape writes the line that
+       gives it up; the same for xschem place_text, xschem place_symbol and Edit > Paste.
+       A copy taken with Ctrl-v has no line for its start, and its Escape writes none
+       (issue 2193).}
+  proof {[P_has src/callback.c {if(in_log && xctx && !(xctx->ui_state & hand)) log_action("xschem abort_operation 1");}]
+         && [P_has src/save.c {int hand_start_in_log(void)}]}
+}
 startup_quiz::add descend-command-says-why-when-busy {
   type tf  kind shipped  topic {Busy windows}
   q   {The command hi_descend target=new_tab, run while the window is busy with other

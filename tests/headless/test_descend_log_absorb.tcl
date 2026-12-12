@@ -35,12 +35,11 @@ proc center {inst} {
 }
 lassign [center x5] cx5 cy5
 lassign [center x1] cx1 cy1
-# the action log records EFFECTIVE (grid-snapped) coordinates (snap_to_grid,
-# actions.c), so snap the bbox-midpoint expectations the same way; the child
-# runs the same default cadsnap as this outer instance.
-proc gridsnap {v} { expr {round($v / $::cadsnap) * $::cadsnap} }
-set cx5 [gridsnap $cx5]; set cy5 [gridsnap $cy5]
-set cx1 [gridsnap $cx1]; set cy1 [gridsnap $cy1]
+# The action log records the place the command READ: the bbox midpoint as it was given.
+# Before the repair pass of issue 2225 the line held the grid-snapped place whatever the
+# settings (and this row snapped its expectation the same way); now it is snapped only
+# where the crosshair stands for the pointer (log_action_stash_select_at(), util.c), and
+# the child runs with the stock settings, with no crosshair.
 
 set workroot [test_scratch descend_log_absorb_work]
 set childn 0

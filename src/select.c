@@ -2126,7 +2126,7 @@ Selected select_object(double mx,double my, unsigned short select_mode,
      /* Stash (not write): a following outcome command (descend) may absorb this
       * click into one stable line; else the next action flushes it verbatim.
       * doc/claude/specs/action_log_absorb.md */
-     log_action_stash_select_at(mx, my, select_at_add, sel.type == ELEMENT ? sel.n : -1);
+     log_action_stash_select_at(mx, my, select_at_add, sel.type == ELEMENT ? sel.n : -1, 1);
    }
 
    return sel;

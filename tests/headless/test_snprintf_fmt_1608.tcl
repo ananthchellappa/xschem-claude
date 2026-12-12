@@ -1150,6 +1150,9 @@ void *Tcl_GetVar2Ex(void *a, const char *b, const char *c, int d)
 { (void)a; (void)b; (void)c; (void)d; return 0; }
 /* issue 2117: util.c's two writers of the session log tell save.c that a live line was written */
 void hand_start_line(void){ }
+/* issue 2225, the repair pass: log_action_stash_select_at() asks callback.c whether the
+ * crosshair stands for the pointer before it snaps a click's place */
+int action_follows_crosshair(void){ return 0; }
 }
 spew [file join $cdir drv.c] {/* issue 1608: one fork per case; prints id|rc|sig|ret|canary|len|out */
 #include <stdio.h>

@@ -537,10 +537,39 @@ int give_up_in_hand(void)
   return 1;
 }
 
+/* ISSUE 2225 -- THE LINE OF A CLICK THAT TAKES ONE OBJECT OFF THE SELECTION. The Alt click, the
+ * click of the deselect mode and the click of the net highlight modes (which selects the net's
+ * object for the moment of the highlight) wrote nothing for it, so the session log given again
+ * ended with that object still selected, and the next key acted on it. The line is the
+ * command a script has for it, `xschem select <kind> ... clear`: the object by its kind and
+ * the number it has on the sheet at that moment, as the forms' lines name theirs (no command
+ * of `xschem` takes an object off the selection by a place). Called AFTER the click did its
+ * work and only for an object that WAS selected. Rows A, D and H of
+ * tests/headless/test_log_pickup_and_clicks_2225.tcl. */
+static void log_one_deselected(const Selected *sel)
+{
+  switch(sel->type) {
+    case WIRE:    log_action("xschem select wire %d clear", (int)sel->n); break;
+    case xTEXT:   log_action("xschem select text %d clear", (int)sel->n); break;
+    case ELEMENT: log_action("xschem select instance %d clear", (int)sel->n); break;
+    case xRECT:   log_action("xschem select rect %d %d clear", (int)sel->col, (int)sel->n); break;
+    case LINE:    log_action("xschem select line %d %d clear", (int)sel->col, (int)sel->n); break;
+    case POLYGON: log_action("xschem select poly %d %d clear", (int)sel->col, (int)sel->n); break;
+    case ARC:     log_action("xschem select arc %d %d clear", (int)sel->col, (int)sel->n); break;
+    default: break;
+  }
+}
+
 /* One click in interactive net-(un)highlight mode: act on the net/label/pin under the
  * cursor and stay in the mode (ESC exits via abort_operation). add!=0 highlights with
  * the current style and advances the style cursor (per-net); add==0 removes the
- * highlight. The clicked object is not left selected (transient). */
+ * highlight. The clicked object is not left selected (transient).
+ * Issue 2225, the session log: the click is three things and each has its line. The object
+ * is selected in place of what was selected (select_object() notes `xschem select_at`, as for
+ * every click); the net is highlighted or let go (the line of the key with a net selected,
+ * which does the same work and keeps the selection); the object is taken off the selection
+ * again (log_one_deselected()). Before, only the first was written: the log given again
+ * ended with the wire selected and no highlight. */
 static void net_hilight_mode_click(int add)
 {
   /* unselect_all() and unhilight_net() reset ui_state to 0 when something is selected,
@@ -568,6 +597,11 @@ static void net_hilight_mode_click(int add)
   } else {
     unhilight_net(0);                 /* removes highlight; also unselects + redraws */
   }
+  /* the word `selection`: given again where the first line selected nothing, this line does
+   * nothing (the plain command would switch the mode on: net_hilight_interactive()) */
+  log_action(add ? "xschem hilight_net_interactive selection"
+                 : "xschem unhilight_net_interactive selection");
+  log_one_deselected(&sel);           /* issue 2225: see the comment above */
   xctx->ui_state |= mode;             /* stay in the mode until ESC */
 }
 
@@ -688,7 +722,26 @@ static void escape_do(int stop, int deselect)
   }
 }
 
-void escape_terminal(void) { escape_do(1, tclgetboolvar("escape_deselects")); }
+/* ISSUE 2193 -- ESCAPE OF A THING WHOSE START IS A LINE OF THE SESSION LOG WRITES THE LINE THAT
+ * GIVES IT UP. `xschem paste`, `xschem place_text` or `xschem place_symbol` typed in the
+ * Command window (or Edit > Paste picked) is written to the log by the wrapper of that door;
+ * Escape then wrote nothing, and the log given again ended with the copy, the text or the
+ * symbol still on the pointer. The rule is the one `u` has had since issue 2117
+ * (hand_start_in_log(), save.c; the `undo` arm of run_core(), scheduler.c): the start is a
+ * line, so the give-up is a line too; a thing taken by its key has no line for its start and
+ * Escape still writes none. The line is `xschem abort_operation 1`: what Escape did here (a
+ * thing in hand goes and the selection is not touched), and nothing of Escape's other work
+ * (`xschem escape` would stop a running simulation in the replay). Written AFTER the abort
+ * and only when the thing is gone: an Escape that a busy window refused gives nothing up.
+ * Only the line is added; what Escape does is abort_operation()'s, unchanged.
+ * Rows of tests/headless/test_escape_gives_up_a_started_line_2193.tcl. */
+void escape_terminal(void)
+{
+  int hand = STARTMERGE | START_SYMPIN | PLACE_SYMBOL | PLACE_TEXT;
+  int in_log = xctx && (xctx->ui_state & hand) && hand_start_in_log();
+  escape_do(1, tclgetboolvar("escape_deselects"));
+  if(in_log && xctx && !(xctx->ui_state & hand)) log_action("xschem abort_operation 1");
+}
 void escape_gesture(void) { escape_do(0, tclgetboolvar("escape_deselects")); }
 /* the same for the `u` key, which never dropped a selection: whatever escape_deselects says */
 void escape_gesture_keeping_selection(void) { escape_do(0, 0); }
@@ -4174,6 +4227,25 @@ static void end_move_copy_logged(int is_copy)
    * label and renames its net (the K1 policy). Both flags are still live here: move_objects(END)
    * below is what resets connect_by_kissing. */
   int kissing = xctx->connect_by_kissing || xctx->kissing;
+  /* ISSUE 2225 -- THE MOVE IS WRITTEN AS WHAT IT WAS: WITH THE WIRES ON ITS PINS, OR WITHOUT.
+   * A move that began by taking the wires on the pins of what moves (select_attached_nets():
+   * the key `m` of the Cadence keys, with a selection or with the click that picks the object
+   * up; the plain drag; the stretch keys of the other profile) was written `move_objects dx dy
+   * kissing`, and that line given again moves the selection alone: the wires went, the labels on
+   * their far ends stayed, and the replay ended on another sheet than the session. The one-shot
+   * form has had the word for it all along (`stretch`: select_attached_nets() before the START,
+   * scheduler.c), so the line carries it. Two things are asked. The move's own note
+   * (xctx->move_took_wires): the door that began the move called select_attached_nets() and
+   * the START in one step; it is the window's, set at those doors and taken down here and at
+   * the next press or key that finds no move under way (callback()). And the engine's mark
+   * (xctx->stretch_select), which select_attached_nets() raises and the END below takes down:
+   * the passes of the END read it, so the line says what the END did. The mark ALONE is not
+   * asked: it stays up after a move that waited for its click and was given up, and it is
+   * raised with nothing selected by the `m` of the other profile with `enable_stretch` on,
+   * whose click then picks the object up WITHOUT its wires; the word on those moves' lines
+   * made a replay take wires the session had left. An older log has no such word and replays
+   * as it did. Rows P of tests/headless/test_log_pickup_and_clicks_2225.tcl. */
+  int stretch = !is_copy && xctx->move_took_wires && xctx->stretch_select;
   /* paste/merge drop (issue 0069): reset/overwritten by move_objects(END) below, capture
    * now. The source test is merge_source == clip_file (bare `xschem paste`) vs anything
    * else (-file rider) -- NOT paste_from, which any failed/cancelled mid-gesture
@@ -4189,6 +4261,7 @@ static void end_move_copy_logged(int is_copy)
   /* mirror the END early-return: click on elements without motion does nothing */
   int nothing = xctx->drag_elements && dx == 0. && dy == 0.;
 
+  xctx->move_took_wires = 0; /* issue 2225: read above; the next move notes its own */
   /* issue 0122 E1: count a COMMITTED Add-Pin/Add-Wire-Label FORM drop for the Tcl form queue.
    * end_move_copy_logged is the only commit funnel (aborts are deleted in a different path and
    * never reach here; an off-copper net-label refusal returns from wire_label_try_commit() before
@@ -4346,11 +4419,12 @@ static void end_move_copy_logged(int is_copy)
       av[ac++] = "-anchor"; av[ac++] = axb; av[ac++] = ayb;
     }
     if(kissing) av[ac++] = "kissing";
+    if(stretch) av[ac++] = "stretch"; /* issue 2225: see `stretch` above */
     log_action_argv(ac, av);
   }
   else {
-    log_action("xschem %s %.16g %.16g%s", is_copy ? "copy_objects" : "move_objects",
-      dx, dy, kissing ? " kissing" : "");
+    log_action("xschem %s %.16g %.16g%s%s", is_copy ? "copy_objects" : "move_objects",
+      dx, dy, kissing ? " kissing" : "", stretch ? " stretch" : "");
   }
 }
 
@@ -5300,13 +5374,18 @@ void draw_flylines(int force)
 static void unselect_at_mouse_pos(int mx, int my)
 {
        double ax, ay;  /* the object under the one position: action_pos() (issue 2162) */
+       Selected sel;
+       int was_selected;
        xctx->last_command = 0;
        xctx->mx_save = mx; xctx->my_save = my;
        xctx->mx_double_save=xctx->mousex_snap;
        xctx->my_double_save=xctx->mousey_snap;
        action_pos(&ax, &ay);
-       select_object(ax, ay, 0, 0, NULL);
+       sel = select_object(ax, ay, 0, 0, NULL);
+       was_selected = xctx->already_selected; /* of the object under the click (select_object()) */
        rebuild_selected_array(); /* sets or clears xctx->ui_state SELECTION flag */
+       /* issue 2225: the Alt click and the click of the deselect mode write their line */
+       if(sel.type && was_selected) log_one_deselected(&sel);
 }
 
 /* Enter the persistent deselect-one-at-a-time mode (doc/claude/specs/deselect_one_mode.md).
@@ -5355,6 +5434,7 @@ static void deselect_mode_click(int mx, int my)
       if(xctx->inst[i].pin_sel && j < xctx->inst[i].pin_sel_size && xctx->inst[i].pin_sel[j]) {
         select_pin(i, j, 0, 0);          /* deselect just this pin */
         rebuild_selected_array();
+        log_action("xschem select pin %d %d clear", i, j); /* issue 2225: the click's line */
         xctx->ui_state |= mode;
         return;
       }
@@ -5491,6 +5571,7 @@ static int check_menu_start_commands(int state, double c_snap, int mx, int my)
       xctx->connect_by_kissing = 2;
       select_attached_nets();
     }
+    xctx->move_took_wires = stretch_move; /* issue 2225: the session log's word, end_move_copy_logged() */
     move_objects(START,0,0,0);
     return 1;
   }
@@ -7027,7 +7108,8 @@ static ActionDef action_registry[] = {
     "Shrink displayed text size of selected notes / pin-label names", 1 },
   /* deselect-one-at-a-time mode (doc/claude/specs/deselect_one_mode.md): default key 'd'.
    * C-backed; the csv command `xschem deselect_mode` is behavior-equivalent but nolog'd
-   * (mode entry is a UI affordance; its effect — the deselect clicks — is not logged). */
+   * (mode entry is a UI affordance; its effect, each deselect click, writes its own line
+   * since issue 2225: unselect_at_mouse_pos(), deselect_mode_click()). */
   { "edit.deselect_mode", act_deselect_mode, NULL,
     "Deselect one object at a time (click a selected object; ESC to end)" },
   /* B6 wire-stubs (doc/claude/specs/wire_stub_netlabel.md): SPACE's three behaviors,
@@ -8882,6 +8964,7 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
             select_attached_nets();
             xctx->mx_double_save=xctx->mousex_snap;
             xctx->my_double_save=xctx->mousey_snap;
+            xctx->move_took_wires = 1; /* issue 2225: the session log's word, end_move_copy_logged() */
             move_objects(START,0,0,0);
           } else {
             xctx->ui_state |= MENUSTART;
@@ -8895,6 +8978,7 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
         if(xctx->lastsel > 0) {
           xctx->mx_double_save=xctx->mousex_snap;
           xctx->my_double_save=xctx->mousey_snap;
+          xctx->move_took_wires = enable_stretch ? 1 : 0; /* issue 2225: end_move_copy_logged() */
           move_objects(START,0,0,0);
         } else {
           /* verb-noun: arm move mode so the NEXT canvas click selects the object under the
@@ -8915,6 +8999,7 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
         if(infix_interface) {
           xctx->mx_double_save=xctx->mousex_snap;
           xctx->my_double_save=xctx->mousey_snap;
+          xctx->move_took_wires = enable_stretch ? 0 : 1; /* issue 2225: end_move_copy_logged() */
           move_objects(START,0,0,0);
         } else {
           xctx->ui_state |= MENUSTART;
@@ -8984,6 +9069,7 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
         if(infix_interface) {
           xctx->mx_double_save=xctx->mousex_snap;
           xctx->my_double_save=xctx->mousey_snap;
+          xctx->move_took_wires = enable_stretch ? 0 : 1; /* issue 2225: end_move_copy_logged() */
           move_objects(START,0,0,0);
         } else {
           xctx->ui_state |= MENUSTART;
@@ -10546,6 +10632,7 @@ static void handle_button_press(int event, int state, int rstate, KeySym key, in
              xctx->connect_by_kissing = 2; /* armed BEFORE select_attached_nets so a through-run
                                             * tap arm is skipped (stub replaces it); reset at move end */
              select_attached_nets(); /* nets that land on selected instance pins follow */
+             xctx->move_took_wires = 1; /* issue 2225: the session log's word, end_move_copy_logged() */
              move_objects(START,0,0,0);
              if(did_snapshot) xctx->drag_sel_restore = 1;  /* cadence deferred-selection: arm restore */
            }
@@ -10575,6 +10662,7 @@ static void handle_button_press(int event, int state, int rstate, KeySym key, in
            else if(state & ShiftMask) copy_objects(START);
            /* else it is a normal move */
            else {
+             xctx->move_took_wires = stretch ? 1 : 0; /* issue 2225: end_move_copy_logged() */
              move_objects(START,0,0,0);
              if(did_snapshot) xctx->drag_sel_restore = 1;  /* cadence deferred-selection: arm restore */
            }
@@ -10683,6 +10771,7 @@ static void handle_button_release(int event, KeySym key, int state, int button, 
          rebuild_selected_array();
          draw_selection(xctx->gc[SELLAYER], 0);
          xctx->ui_state |= SELECTION;
+         log_action("xschem select pin %d %d", pn, pc); /* issue 2225: the click's line */
        }
        return;
      }
@@ -10697,6 +10786,12 @@ static void handle_button_release(int event, KeySym key, int state, int button, 
        rebuild_selected_array();
        draw_selection(xctx->gc[SELLAYER], 0);
        xctx->ui_state |= SELECTION;
+       /* issue 2225: a click that takes a pin writes its line, the command a script has for
+        * it. The line gives the PIN again; that the click let the selection before it go has
+        * no line (a click on the empty sheet has none either: the question of the line that
+        * lets a selection go is the user's, issue 1620), so given again after other things were
+        * selected the log ends with the pin AND those things selected. */
+       log_action("xschem select pin %d %d", pn, pc);
        return; /* click: pin selected, done */
      }
      /* drag: leave STARTWIRE armed and FALL THROUGH to the normal release handling so
@@ -11437,6 +11532,11 @@ int callback(const char *win_path, int event, int mx, int my, KeySym key, int bu
    * what is in hand (hand_start_note(), save.c) */
   if(event == KeyPress || event == ButtonPress || event == ButtonRelease || event == MotionNotify)
     hand_start_event();
+  /* issue 2225: a press or a key that finds no move under way starts with a clean note of
+   * "this move took the wires on its pins": a move given up leaves the note of its start
+   * (xctx->move_took_wires; end_move_copy_logged()) */
+  if((event == KeyPress || event == ButtonPress) && xctx && !(xctx->ui_state & (STARTMOVE | STARTCOPY)))
+    xctx->move_took_wires = 0;
 
   /* ISSUE 0227 (with 0834 and 0467, which the item-A map settles as the same site).
    * update_statusbar() calls XGetKeyboardControl(display, ...) on the unix arm and then

@@ -2573,6 +2573,9 @@ typedef struct {
    * (end_move_copy_logged) restore it iff the gesture actually moved. Freed/reset each gesture.
    * doc/claude/specs/cadence_modifier_drag.md (deferred-selection). */
   int drag_sel_restore;           /* 1 => a transient drag-select is pending restore on a moved drag */
+  int move_took_wires;            /* callback.c, issue 2225: 1 => the move under way began, in one step, by
+                                   * taking the wires on the pins of what moves (select_attached_nets()): its
+                                   * line in the session log carries `stretch` (end_move_copy_logged()) */
   int drag_sel_n;                 /* snapshot length (0 => pre-press selection was empty) */
   unsigned int *drag_sel_id;      /* session-stable ids of the pre-press selection */
   short *drag_sel_type;           /* parallel: object type (WIRE/ELEMENT/xTEXT/xRECT/LINE/POLYGON/ARC) */
