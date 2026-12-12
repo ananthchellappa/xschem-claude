@@ -32843,7 +32843,7 @@ proc ase::ui::lbl_runquit_ended {door} {
   if {[ase::ui::runquit_door_is_key $door]} {
     return "$head Ctrl+W $tail (to close the schematic, click its sheet and press Ctrl+W)."
   }
-  return "$head the close $tail (the close button again closes the window)."
+  return "$head the close button $tail (the close button again closes the window)."
 }
 proc ase::ui::runquit_follow {} {
   variable runquit

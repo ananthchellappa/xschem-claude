@@ -53,7 +53,7 @@ box Quit shows while a simulation runs, before anything is given up, asked or cl
   `Quit Xschem` and at the close button that ends xschem, whose box it is too, each in its
   door's words (`... the question of File > Quit Xschem is gone; the question itself
   stopped nothing and closed nothing (File > Quit Xschem again quits).`; `... the question
-  of the close is gone; ... (the close button again closes the window).`). Before, the box
+  of the close button is gone; ... (the close button again closes the window).`). Before, the box
   stayed up saying that a simulation was running, with the keyboard on it and half under
   the Waveforms window the run's end had brought up, and `Stop it and close` then stopped
   nothing and closed the schematic. A run still under way keeps the box (two runs of one
