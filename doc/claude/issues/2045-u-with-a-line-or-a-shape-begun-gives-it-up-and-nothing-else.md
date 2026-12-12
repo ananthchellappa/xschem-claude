@@ -113,7 +113,10 @@ The menu bar's logger (`::menu_invoke_logged`, src/action_registry.tcl) asks
 - **The zoom box (`z`) follows the rule too:** it is given up by the same gate as the four
   shapes. Before, `u` with a zoom box begun also took back the edit made before. Open 3.
 - **`u` with a command that only waits for its first click** (Shift-L, `r`, Shift-P, Shift-C
-  pressed, no click yet) gives the command up and takes back nothing. Open 4.
+  pressed, no click yet) gives the command up and takes back nothing. Open 4. Since issue
+  2206 a line command that only waits is given up with no word (`Undo: in-progress line
+  abandoned` is said for a line BEGUN only); rows T2, J-disk-2 and J-memory-2 of the suite
+  were turned for it.
 - **A line and a wire could both hang** when this issue was built: `w` pressed with a line
   begun did not give the line up, and Shift-L with a wire begun did not give the wire up.
   Since issue 2115 the second command gives the first one up, so only one hangs, and `u`

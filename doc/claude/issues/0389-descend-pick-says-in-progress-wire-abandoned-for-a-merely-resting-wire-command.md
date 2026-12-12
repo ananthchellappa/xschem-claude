@@ -1,6 +1,11 @@
 # 0389 — the descend-pick prompt says "in-progress wire abandoned" when no wire was in progress
 
-Status: **OPEN** (measured, not fixed — the inaccurate wording is currently *pinned* by a test)
+Status: **CLOSED by issue 2206** (2026-12-12). The user chose, for the card that carried this
+issue, "No sentence when nothing is begun": a resting wire or line command is taken off as
+before and the prompt is the plain `Descend: click the instance to descend into (ESC to
+cancel)`, at this door and at every other gate. Row MS9b now holds that. The fix sketch below
+(a third wording, `pending wire command cleared`) was not taken. What follows is the issue as
+it was filed: measured, not fixed — the inaccurate wording was *pinned* by a test.
 Found: 2026-08-10, crew item D6 adversary pass (`ATK-8`), after the 0257 fix landed.
 Area: `xschem descend_pick` (`src/scheduler.c`) — the composed sentence; `abort_wire_line_command()`
 (`src/callback.c`) returns one boolean for three distinct arms (a live rubber-band wire, a live

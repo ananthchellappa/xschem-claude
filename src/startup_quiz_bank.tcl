@@ -610,6 +610,39 @@ startup_quiz::add undo-gives-up-a-shape-begun {
          && [P_has src/scheduler.c {char word[] = "Undo: in-progress line abandoned";}]
          && [P_has src/callback.c {"%s: in-progress shape abandoned"}]}
 }
+startup_quiz::add escape-move-then-polygon {
+  type mc  kind howto  topic {Lines and shapes}
+  q   {A device hangs on the pointer after m. You press Shift+P and click three times (a
+       polygon is begun), then Escape. What is on the sheet?}
+  a   {{The device back at its place, and the polygon closed and stored}
+       {The device put down where the pointer is, and no polygon}
+       {The device back at its place, and no polygon}
+       {The device still on the pointer; only the polygon is closed}}
+  ok  0
+  why {Escape gives the move up first and then closes the polygon, as it closes a polygon
+       begun alone. The polygon is one undo step: u takes it and nothing else. With a copy
+       under way (c) you get the same: the copy is given up and the polygon is stored
+       (issue 2205).}
+  proof {[P_has src/callback.c {if(poly_after_move && (xctx->ui_state & STARTPOLYGON))}]}
+}
+startup_quiz::add resting-command-is-not-in-progress {
+  type mc  kind howto  topic {Lines and shapes}
+  q   {You put a piece of line down (Shift+L, two clicks) and press Escape once: nothing hangs
+       on the pointer, and the line command stays on for the next line. Then you press r.
+       What does the status line say about the line?}
+  a   {{Nothing: no line was in progress, and the rectangle command is on}
+       {Rectangle: in-progress line abandoned}
+       {Line command still on: press Escape first}}
+  ok  0
+  why {A command that only rests has nothing to lose: it goes off for the new command with
+       no word, at r, Shift+P, a symbol, the Descend pick and the other commands. The same
+       for the wire command after its double click, and for a command that only waits for
+       its first click (w or Shift+L, no click made). A line or a wire that IS begun is
+       still named: Rectangle: in-progress line abandoned (issue 2206).}
+  proof {[P_has src/scheduler.c {static int wire_line_only_rests(void)}]
+         && [P_has src/scheduler.c {rests = wire_line_only_rests(); /* issue 2206: read before the teardown too */}]
+         && [P_has src/scheduler.c {return 1; /* it only waits for its first click */}]}
+}
 
 # ---------------------------------------------------------------- Labels and pins
 startup_quiz::add wire-label {
@@ -8215,6 +8248,22 @@ startup_quiz::add escape-after-typed-paste-in-log {
        (issue 2193).}
   proof {[P_has src/callback.c {if(in_log && xctx && !(xctx->ui_state & hand)) log_action("xschem abort_operation 1");}]
          && [P_has src/save.c {int hand_start_in_log(void)}]}
+}
+startup_quiz::add competing-key-after-typed-paste-in-log {
+  type mc  kind howto  topic {Session log: moves, clicks}
+  q   {You type xschem paste in the Command window, the copy hangs on the pointer, and you
+       press w for a wire instead: the copy is given up. What does the session log hold for
+       that?}
+  a   {{xschem abort_operation 1, as for Escape: a replay gives the copy up too}
+       {Nothing: a replay ends with the copy on the pointer}
+       {xschem delete}}
+  ok  0
+  why {A thing whose start is a line of the log writes the line that gives it up at every
+       command that takes its place (a wire, a line, a shape, a text, Delete), not only at
+       Escape. u and U write their own line, xschem undo or xschem redo, and a copy taken
+       with Ctrl+V has no line for its start and writes none (issue 2193).}
+  proof {[P_has src/callback.c {static void hand_given_up_line(int in_log)}]
+         && [P_has src/callback.c {hand_given_up_line(in_log); /* issue 2193: see leave_placement_for() */}]}
 }
 startup_quiz::add descend-command-says-why-when-busy {
   type tf  kind shipped  topic {Busy windows}

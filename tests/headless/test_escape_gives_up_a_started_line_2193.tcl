@@ -17,6 +17,9 @@
 #   K*  taken by its key or by a script's command (no line for the start): no line for Escape
 #   H*  a click's line still held when the line is typed: the click stands first (the repair pass)
 #   Z*  the neighbours: put down, `u`, a second Escape, nothing in hand, a wire, a busy window
+#   C*  (rows U2193-C, the issue's Limits turn) the thing given up by a COMPETING command: the
+#       key of a wire, a line, a rectangle or a polygon, the Arc, Circle, Snap wire and Zoom box
+#       commands, the key `t`, Delete: the gate writes the line; `u` and `U` keep their own
 #   T*  two tabs: each Escape answers for its own tab's thing in hand (a display)
 #   O*  a log written before this issue replays as it did; the line with nothing in hand
 #
@@ -282,8 +285,58 @@ if {[logfile] eq {}} {
             [list $busy_hand [lsearch -exact $busy_lines {xschem abort_operation 1}] [inhand] [expr {[lsearch -exact $after_lines {xschem abort_operation 1}] >= 0}]] {1 -1 0 1}
         esc ; esc
     }
+    # -- A THING WHOSE START IS A LINE, GIVEN UP BY A COMPETING COMMAND (the issue's Limits turn).
+    # The key of another command gives a thing in hand up through its gate (leave_merge_for(),
+    # leave_placement_for(), src/callback.c: "Wire: pending paste abandoned"); Delete gives a
+    # paste up (paste_in_hand_given_up()). The gates wrote nothing, and the log given again
+    # ended with the thing still on the pointer. Each row is read at the END of the replay.
+    group C {
+        foreach {b what begin} {
+            paste  {RD copied, `xschem paste` typed}             {clickat 350 0 ; key 99 4 ; typed {xschem paste} ; hover 380 60}
+            text   {`xschem place_text` typed}                   {typed {xschem place_text} ; hover 620 -280}
+            symbol {`xschem place_symbol colib/blk.sym` typed}   {typed {xschem place_symbol colib/blk.sym} ; hover 620 -280}
+        } {
+            foreach {g gate gwhat} {
+                w    {key 119}          {the key `w` (a wire)}
+                L    {key 76 1}         {Shift-L (a line)}
+                r    {key 114}          {the key `r` (a rectangle)}
+                P    {key 80 1}         {Shift-P (a polygon)}
+                arc  {xschem arc}       {the Arc command}
+                circ {xschem circle}    {the Circle command}
+                snap {xschem snap_wire} {the Snap wire command}
+                zoom {xschem zoom_box}  {the Zoom box command}
+            } {
+                set r [escaped $begin $gate lines]
+                check "U2193-C-$b-$g an edit, $what in the Command window, then $gwhat: the thing was in hand and is given up, the edit is kept; ONE line `xschem abort_operation 1`; the log's lines given again end where the session ended, nothing on the pointer" \
+                    $r {1 1 1 1 1}
+            }
+        }
+        set r [escaped {clickat 350 0 ; key 99 4 ; typed {xschem paste} ; hover 380 60} {hover 600 -300 ; key 116 ; hover 620 -280 ; esc} lines]
+        check "U2193-C-paste-t `xschem paste` typed, then the key `t` (the copy is given up, a text is taken by its key) and Escape: ONE line `xschem abort_operation 1`, the gate's; the keyed text's Escape writes none; the log's lines given again end where the session ended" \
+            $r {1 1 1 1 1}
+        set r [escaped {clickat 350 0 ; key 99 4 ; typed {xschem paste} ; hover 380 60} {key 65535} lines]
+        check "U2193-C-paste-del `xschem paste` typed, then the Delete key (the copy is given up, nothing is deleted): ONE line `xschem abort_operation 1`; the log's lines given again end where the session ended, nothing on the pointer" \
+            $r {1 1 1 1 1}
+        set r [escaped {clickat 350 0 ; key 99 4 ; typed {xschem paste} ; hover 380 60} {typed {xschem place_text} ; hover 620 -280 ; esc} lines]
+        set a [lsearch -exact $lines {xschem abort_operation 1}]
+        check "U2193-C-paste-typed `xschem paste` typed, then `xschem place_text` typed (the copy is given up, a text is in hand), Escape: the gate's line stands BEFORE `xschem place_text`, which is still written, and the Escape's line after it; the log's lines given again end where the session ended" \
+            [list $r [expr {$a >= 0 && $a < [lsearch -exact $lines {xschem place_text}]}]] {{1 1 1 2 1} 1}
+        # a thing taken by its KEY has no line for its start: its give-up at a gate writes none
+        set r [escaped {copy_paste} {key 119} lines]
+        check "U2193-C-keyed RD clicked, Ctrl-c, Ctrl-v (no line for the start), then the key `w`: the copy is given up and NO `xschem abort_operation` line is written; the log's lines given again leave the session's sheet with nothing on the pointer" \
+            [list [lindex $r 0] [lindex $r 1] [lindex $r 3] [lsearch -glob $lines {xschem abort_operation*}] [lindex $r 4]] {1 1 0 -1 1}
+        # `u` and `U` come through the same gates and keep their own line
+        foreach {k press own what begin} {
+            text-u  ukey {xschem undo} {`xschem place_text` typed}  {typed {xschem place_text} ; hover 620 -280}
+            paste-U Ukey {xschem redo} {RD copied, `xschem paste` typed} {clickat 350 0 ; key 99 4 ; typed {xschem paste} ; hover 380 60}
+        } {
+            set r [escaped $begin $press lines]
+            check "U2193-C-$k $what, then `[expr {$press eq {ukey} ? {u} : {U}}]`: the thing is given up, the press writes its own line `$own` and NO `xschem abort_operation` line; the log's lines given again end where the session ended" \
+                [list $r [expr {[lsearch -exact $lines $own] >= 0}]] {{1 1 1 0 1} 1}
+        }
+    }
     if {!$GUI} {
-        puts "skip: RB2193-T1 T2 -- a second tab needs a display"
+        puts "skip: RB2193-T1 T2 U2193-T3 -- a second tab needs a display"
     } else {
     group T {
         # two tabs: each Escape answers for its own tab's thing in hand (the start of the thing
@@ -334,6 +387,25 @@ if {[logfile] eq {}} {
         esc ; esc ; closetabs
         check "RB2193-T2 a text asked in the Command window in tab 2 (in hand there), then Ctrl-c, Ctrl-v in tab 1 (a copy in hand there) and Escape: no line; back in tab 2 the text is still in hand, Escape: the line `xschem abort_operation 1`, once" \
             [list $h2 $h1 $h1b $a1 $h2b $h2c $a2] {1 1 0 0 1 0 1}
+        # the gate of a competing command asks its own tab's note too: a copy asked in the
+        # Command window in hand in tab 1; in tab 2 a copy by its keys and `w` (no line); back
+        # in tab 1, `w`: the line, once
+        start ; set n0 [logsize] ; logged_edit
+        clickat 350 0 ; key 99 4 ; typed {xschem paste} ; hover 380 60
+        set h1 [inhand]
+        set t2 [tab2]
+        clickat 350 0 ; key 99 4 ; key 118 4 ; hover 380 60
+        set h2 [inhand]
+        key 119
+        set h2b [inhand] ; set a2 [naborts $n0]
+        esc ; esc
+        xschem new_schematic switch .drw ; update
+        set h1b [inhand]
+        key 119
+        set h1c [inhand] ; set a1 [naborts $n0]
+        esc ; esc ; closetabs
+        check "U2193-T3 `xschem paste` typed in the Command window (the copy in hand in tab 1), a second tab, there Ctrl-c, Ctrl-v and the key `w`: that copy is given up and no line is written (its start is not a line); back in tab 1 the typed copy is still in hand, `w`: it is given up and the line `xschem abort_operation 1` is written, once" \
+            [list $h1 $h2 $h2b $a2 $h1b $h1c $a1 [expr {$t2 ne {.drw}}]] {1 1 0 0 1 0 1 1}
         foreach b {tk_messageBox alert_ ask_save} { rename ::$b {} ; if {[llength [info commands ::${b}_2193]]} { rename ::${b}_2193 ::$b } }
         rename tab2 {} ; rename closetabs {} ; rename naborts {}
     }

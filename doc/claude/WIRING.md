@@ -243,7 +243,8 @@ first (it's built only there).
   **A shape begun is dropped BEFORE the move is aborted**: `door_gives_up_in_hand()` calls
   `abort_shape_draw()` first, because `abort_operation()` runs `new_polygon(END)` ahead of
   its move arm, which stores the polygon with a `push_undo()` of the sheet in mid-move, and
-  the block was then not back (Escape on the canvas still does that: open).
+  the block was then not back (Escape on the canvas did the same until issue 2205, which
+  closes the polygon AFTER the move's ABORT: its bullet below).
   `door_gives_up_move()` is `door_gives_up_in_hand(what, 0)`, i.e.
   `abort_operation(0)` and so `move_objects(ABORT)` / `copy_objects(ABORT)` for a move or a
   copy with something selected, and only when that gave nothing up `end_live_fluid_drag()` (a
@@ -309,9 +310,31 @@ first (it's built only there).
   first click) is given up by the gate the `undo` arm always called (`leave_shape_draw_for()`,
   callback.c, which now answers whether it gave something up), and for `u` that is then the
   whole key: before, the pop ran on and took back the edit made before. `U` with a shape begun
-  is as it was (the shape goes and the step is made again). A line given up says `Undo:
-  in-progress line abandoned` on the status line, as a shape says its word; a wire says none.
+  is as it was (the shape goes and the step is made again). A line BEGUN and given up says
+  `Undo: in-progress line abandoned` on the status line, as a shape says its word; a wire says
+  none, and since issue 2206 a line command that only waits for its first click says none.
   Rows: `tests/headless/test_u_gives_up_a_line_or_a_shape_2045.tcl`.
+- **A wire or line command that only RESTS or only WAITS is taken off with no word (issue
+  2206).**
+  `abort_wire_line_command()` answers 1 for three states: a wire or a line begun, a command
+  that waits for its first click, and a command that only rests (`last_command` alone: after
+  the Escape that ends a line's run, after the double click that ends a wire). The gates
+  said `<Command>: in-progress line abandoned` for all three. `leave_wire_draw_for()` and
+  the `descend_pick` branch (scheduler.c) now ask `wire_line_only_rests()` BEFORE the
+  teardown and say nothing for the second and the third state (nothing is begun in either);
+  the teardown is unchanged (the command must go off, or its next click starts a wire under
+  the new command). Only a wire or a line BEGUN (`STARTWIRE`, `STARTLINE`) is named, at
+  every door, `u` included. Rows:
+  `tests/headless/test_resting_command_not_in_progress_2206.tcl`.
+- **Escape with a move under way and a polygon begun: the move's ABORT runs first (issue
+  2205).** `abort_operation()` closed the polygon first (`new_polygon(END)`: a `push_undo()`
+  of the sheet as the move's live steps had it) and came to `move_objects(ABORT)` after it:
+  the block was put down or the polygon lost, and the undo list held the sheet in mid-move.
+  Now the close is made in the move's arm, after the ABORT and before
+  `clear_orphan_gesture_bits()` (which would drop the polygon). Only a move by itself: a
+  copy under way and a thing being placed keep the old order (a copy was right). The doors
+  that are not Escape still DROP a polygon (`abort_shape_draw()`). Rows:
+  `tests/headless/test_escape_move_then_polygon_2205.tcl`.
 - **The run's note does not outlive the list it was taken on (join of issues 2007, 2045 with
   2047).** A wire or a line begun in a block stayed in hand across the way up (`go_back()`
   ends in an unselect that keeps `ui_state` when nothing is selected); since issue 2114 the

@@ -300,7 +300,10 @@ group T {
     Lkey
     xschem statusmsg "-"
     ukey
-    check "T2 `u` gives the line command that waits for its first click up: the same word" [list [waiting] [word]] [list 0 $LINEWORD]
+    # issue 2206 (its last pass): a command that only waits has nothing begun, so it is not
+    # named; this row held `$LINEWORD` for it
+    check "T2 `u` gives the line command that waits for its first click up, and says no word of an in-progress line (issue 2206: nothing was begun)" \
+        [list [waiting] [string match {*abandoned*} [word]]] {0 0}
     cfg disk 1
     edit
     wkey ; hover 600 -300 ; clickat 600 -300 ; hover 650 -300
@@ -486,7 +489,7 @@ foreach undo {disk memory} {
     group J-$undo {
         foreach {k what begun given} [list \
             1 {Shift-L and a click}                        {begin 600 -300 ; hover 650 -300}  $LINEWORD \
-            2 {the menu's line command waiting (`xschem line gui`)} {xschem line gui}          $LINEWORD \
+            2 {the menu's line command waiting (`xschem line gui`)} {xschem line gui}          {(no word)} \
             3 {a rectangle begun}                          {shape rect}                       {Undo: in-progress shape abandoned}] {
             cfg $undo 1
             jdel V1
@@ -494,9 +497,12 @@ foreach undo {disk memory} {
             eval $begun
             set held [expr {[lining] || [waiting] || [shaping]}]
             set p1 [jpress]
+            # issue 2206 (its last pass): a command that only waits is given up with no word
+            # (row 2 held the line's word): any status line that is no `Undo:` sentence
+            if {$given eq {(no word)} && ![string match {Undo:*} [lindex $p1 0]]} { set p1 [lreplace $p1 0 0 {(no word)}] }
             set s1 [list [expr {[lining] || [waiting] || [shaping]}] [has V1]]
             set p2 [jpress]
-            check "J-$undo-$k a Delete, a look with a change saved below, $what, `u`: it is given up with its own word, nothing of issue 2048 is said, the log has the comment; `u` again: the sentence of issue 2048, the log has `xschem undo`; the Delete stays" \
+            check "J-$undo-$k a Delete, a look with a change saved below, $what, `u`: it is given up (a thing begun with its own word, a command that only waits with none), nothing of issue 2048 is said, the log has the comment; `u` again: the sentence of issue 2048, the log has `xschem undo`; the Delete stays" \
                 [list $held $p1 $s1 $p2 [has V1]] \
                 [list 1 [list $given 0 [jlog 1 0]] {0 0} [list $JSENT $JTOLD [jlog 0 1]] 0]
             esc ; esc

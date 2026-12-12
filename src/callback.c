@@ -336,6 +336,7 @@ static int descend_pick_arm_live(void)
 void abort_operation(int deselect)
 {
   int keep_last_command = 0;
+  int poly_after_move = 0;
   xctx->no_draw = 0;
   xctx->pin_pending = 0; /* drop any armed pin-click gesture (pin_selection.md D3) */
   xctx->pin_pending_add = 0; /* and any armed SHIFT+pin additive gesture (D6) */
@@ -400,7 +401,24 @@ void abort_operation(int deselect)
     return;
   }
 
-  if(xctx->ui_state & STARTPOLYGON) new_polygon(END, xctx->mousex_snap, xctx->mousey_snap);
+  /* ISSUE 2205 -- WITH A MOVE UNDER WAY AND A POLYGON BEGUN, THE MOVE IS GIVEN UP FIRST AND THE
+   * POLYGON IS CLOSED AFTER IT (in the move's arm below). A block on the pointer by `m`, then
+   * Shift-P and three clicks, then Escape: the polygon was closed HERE, first, and its
+   * push_undo() stored the sheet as the move had it at that moment (with fluid editing a move
+   * changes the sheet while the pointer goes), in front of the move's own give-up. Measured
+   * (doc/claude/issues/2205-*.md): on the bench the block was PUT DOWN where the pointer was
+   * and the polygon was gone; one level down, with the undo in memory and with fluid editing
+   * off the block was back, the polygon was gone all the same, and `u` or `U` showed a sheet
+   * that was no edit of the user's. Closed after the give-up, the polygon's step is the sheet
+   * as it was before the move, and one `u` takes the polygon alone. Only a move by itself: a copy under
+   * way changes nothing on the sheet and was right (the polygon stored, the copy given up),
+   * and a symbol, a text, a pin or a paste in hand rides the move's bit and cannot be begun
+   * together with a polygon through any door (their gates give each other up): both keep
+   * the order they had. Rows of tests/headless/test_escape_move_then_polygon_2205.tcl. */
+  poly_after_move = (xctx->ui_state & STARTPOLYGON) && (xctx->ui_state & STARTMOVE) &&
+       !(xctx->ui_state & (STARTCOPY | STARTMERGE | START_SYMPIN | PLACE_SYMBOL | PLACE_TEXT));
+  if((xctx->ui_state & STARTPOLYGON) && !poly_after_move)
+    new_polygon(END, xctx->mousex_snap, xctx->mousey_snap);
   /* No `xctx->last_command &&` conjunct here (issue 0243 F3). It was there only to protect the
    * two-stage ESC below, but SEVERAL arms zero last_command while leaving STARTWIRE/STARTLINE set
    * -- `r`/`P`/`t` (callback.c: 'r', 'P', 't'), `xschem rect|polygon gui`, `place_text`. With the
@@ -469,6 +487,11 @@ void abort_operation(int deselect)
     * pins it), so it must not fall through to the unselect_all() at the bottom -- which is
     * exactly why it owes the clear below. STARTWIRE|STARTLINE are not part of that debt: the
     * wire/line block above owns them and reaching here with either still set is impossible. */
+   /* issue 2205: the move is given up and the sheet is what it was before it; NOW the polygon
+    * begun with it is closed and stored, as Escape does for a polygon alone. Before the clear
+    * below, which would drop it (abort_shape_draw()). */
+   if(poly_after_move && (xctx->ui_state & STARTPOLYGON))
+     new_polygon(END, xctx->mousex_snap, xctx->mousey_snap);
    clear_orphan_gesture_bits();
    return;
   }
@@ -1068,9 +1091,32 @@ void check_placement_preview_invariant(const char *where)
  * Returns 1 if the caller may go ahead and arm the draw. It no longer returns 0 for anything --
  * the one decline it ever had was the 0241 carve-out below, now gone -- but the int result is
  * kept: every wire/line arm already tests it, so a future refusal needs no call-site churn. */
+/* ISSUE 2193, ITS LIMITS TURN -- A THING WHOSE START IS A LINE OF THE SESSION LOG, GIVEN UP BY A
+ * COMPETING COMMAND, WRITES THE LINE THAT GIVES IT UP. `xschem paste`, `xschem place_text` or
+ * `xschem place_symbol` typed in the Command window (or picked in a menu) is a line of the log;
+ * the key of a wire, a line, a rectangle, a polygon, a text, an arc, a circle, a snap wire, a
+ * zoom box or a netlist then gave the thing up (leave_placement_for(), leave_merge_for()) and
+ * wrote nothing, and the log given again ended with the thing still on the pointer. The two
+ * gates now write the line Escape writes for it (escape_terminal()): `xschem abort_operation
+ * 1`, once, after the teardown and before the command that asked goes on. `in_log` is
+ * hand_start_in_log() read BEFORE the teardown: a thing taken by its key has no line for its
+ * start and its give-up writes none. The wrapper of the command that asked is not told that
+ * the command has logged itself (its own line is still to come). `u` and `U` come through the
+ * same gates and write their own line, which gives the thing up in a replay by itself: the
+ * `undo` arm of run_core() (scheduler.c) calls the gates with the log's writers held off.
+ * Rows U-C of tests/headless/test_escape_gives_up_a_started_line_2193.tcl. */
+static void hand_given_up_line(int in_log)
+{
+  int logged = actionlog_cmd_logged;
+  if(!in_log) return;
+  log_action("xschem abort_operation 1");
+  actionlog_cmd_logged = logged;
+}
+
 int leave_placement_for(const char *what)
 {
   char msg[128];
+  int in_log;
   if(!xctx) return 1;
   if(xctx->gate_bypass) return 1;   /* test-only construction seam, see xschem.h gate_bypass */
   if(!(xctx->ui_state & (START_SYMPIN | PLACE_SYMBOL | PLACE_TEXT))) return 1;
@@ -1086,7 +1132,9 @@ int leave_placement_for(const char *what)
    * gone and so is the guard -- which also removes the single inconsistency left in the ratified
    * modal-gesture rule: every other verb cancelled the pending gesture, this one alone refused.
    * tests/headless/test_placement_wire_gate.tcl E7 now asserts the opposite. */
+  in_log = hand_start_in_log();
   if(!abort_placement_preview()) return 1;
+  hand_given_up_line(in_log); /* issue 2193 */
   my_snprintf(msg, S(msg), "%s: pending placement abandoned", what);
   statusmsg_hold(msg, 1);
   return 1;
@@ -1143,11 +1191,20 @@ void placed_alone(void)
  * recovery question), a step whose `u` put the copy on the sheet, and the paste's bits left set
  * with nothing in hand. Now the key is the give-up and nothing else: nothing declared, no step,
  * the bits cleared, the clipboard as it was. Honours gate_bypass, the suites' construction seam,
- * as the other gates do. Returns 1 when a paste was given up. */
+ * as the other gates do. Returns 1 when a paste was given up.
+ * Issue 2193: a paste whose start is a line of the session log writes the line that gives it
+ * up here too (the one helper above leave_placement_for()): the Delete key and Ctrl-x write
+ * no line of their own for this press; a TYPED `xschem delete` or `xschem cut` writes its own
+ * line after this one (`xschem paste`, `xschem abort_operation 1`, `xschem delete`), and given
+ * again it deletes nothing, the give-up having left nothing selected in the session and in
+ * the replay alike. */
 int paste_in_hand_given_up(void)
 {
+  int in_log;
   if(!xctx || xctx->gate_bypass || !(xctx->ui_state & STARTMERGE)) return 0;
+  in_log = hand_start_in_log();
   escape_gesture();
+  if(!(xctx->ui_state & STARTMERGE)) hand_given_up_line(in_log);
   return 1;
 }
 
@@ -1414,6 +1471,7 @@ int leave_other_draw_for(const char *what, int line)
 int leave_merge_for(const char *what)
 {
   char msg[128];
+  int in_log;
   if(!xctx) return 1;
   if(xctx->gate_bypass) return 1;   /* test-only construction seam, see xschem.h gate_bypass */
   if(!(xctx->ui_state & STARTMERGE)) return 1;
@@ -1422,7 +1480,9 @@ int leave_merge_for(const char *what)
    * pending merge) -- kept for the same reason leave_placement_for() keeps its copy: the cheap
    * local guard that stays correct if a future door arms one. */
   if(xctx->readonly) return 1;
+  in_log = hand_start_in_log();
   if(!abort_pending_merge()) return 1;
+  hand_given_up_line(in_log); /* issue 2193: see leave_placement_for() */
   my_snprintf(msg, S(msg), "%s: pending paste abandoned", what);
   statusmsg_hold(msg, 1);
   return 1;

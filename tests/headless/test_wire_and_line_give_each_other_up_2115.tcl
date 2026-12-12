@@ -196,9 +196,13 @@ group N {
     begin_case
     Lkey ; hover 600 -300 ; clickat 600 -300 ; point 700 -300 ; hover 700 -250 ; esc
     set was [list [inhand] [xschem get last_command]]
+    xschem statusmsg {idle}
     key 114
-    check "N7 the line command resting after a piece (one Escape), then `r`: the gate names the line" \
-        [list $was [line]] [list {{0 0} 4} {Rectangle: in-progress line abandoned}]
+    # issue 2206 turned this row: it held `Rectangle: in-progress line abandoned`, said over a
+    # command that only rested. Nothing was in progress, and nothing is said of it now; a line
+    # BEGUN is still named (row N1). Rows of test_resting_command_not_in_progress_2206.tcl.
+    check "N7 the line command resting after a piece (one Escape), then `r`: nothing was in progress and no `abandoned` sentence is said; the line command is off" \
+        [list $was [string match {*abandoned*} [line]] [xschem get last_command]] [list {{0 0} 4} 0 0]
     esc ; esc
     xschem unselect_all ; xschem set_modify 0
 }

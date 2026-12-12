@@ -255,6 +255,29 @@ static int wire_line_is_line(void)
   return xctx->last_command == STARTLINE;
 }
 
+/* ISSUE 2206 -- A WIRE OR LINE COMMAND THAT ONLY RESTS IS NOT CALLED `in-progress`. After a
+ * piece is put down and the run is ended (one Escape of a line, the double click of a wire)
+ * the command stays on for the next one: nothing is begun, no rubber is on the pointer, and
+ * xctx->last_command alone says it. abort_wire_line_command() (callback.c) answers 1 for that
+ * state as for a wire begun, so `r`, Shift-P, a symbol, the Descend pick and every other
+ * command that comes through leave_wire_draw_for() said `<Command>: in-progress line
+ * abandoned` over a loss that did not happen. Asked BEFORE the teardown; the teardown itself
+ * is as it was (the resting command goes off, or its next click would start a wire under the
+ * new command), only the sentence is not said. A wire or a line BEGUN keeps its sentence at
+ * every door. A command that only WAITS for its first click (armed from the menu, or by its key
+ * where the key only arms it) is the same case as one that rests: nothing is begun, no rubber
+ * is on the pointer, so it goes off with no sentence too (ruled at the second reading of the
+ * item).
+ * Rows of tests/headless/test_resting_command_not_in_progress_2206.tcl. */
+static int wire_line_only_rests(void)
+{
+  if(!xctx) return 0;
+  if(xctx->ui_state & (STARTWIRE | STARTLINE)) return 0; /* begun: it keeps its sentence */
+  if((xctx->ui_state & MENUSTART) && (xctx->ui_state2 & (MENUSTARTWIRE | MENUSTARTSNAPWIRE | MENUSTARTLINE)))
+    return 1; /* it only waits for its first click */
+  return xctx->last_command != 0; /* it only rests */
+}
+
 /* A modal PLACEMENT and a wire/line draw cannot usefully coexist: end_place_move_copy_zoom()
  * tests STARTWIRE (callback.c:2872) BEFORE the placement arm (:2927), and under
  * `persistent_command` the press handler (callback.c:7843) seizes the click one step earlier
@@ -284,10 +307,12 @@ static int wire_line_is_line(void)
 void leave_wire_draw_for(const char *what)
 {
   char msg[128];
-  int line;
+  int line, rests;
   if(xctx && xctx->gate_bypass) return;  /* test-only construction seam, see xschem.h gate_bypass */
   line = wire_line_is_line(); /* issue 2115: the gate names what went, read before the teardown */
+  rests = wire_line_only_rests(); /* issue 2206: read before the teardown too */
   if(!abort_wire_line_command()) return;
+  if(rests) return; /* issue 2206: the command goes off, and nothing was in progress to name */
   /* not wrapped in `if(has_x)`: statusmsg() no-ops without a display anyway, and arming the hold
    * unconditionally is what makes the gate observable headlessly (issue 0248) */
   my_snprintf(msg, S(msg), "%s: in-progress %s abandoned", what, line ? "line" : "wire");
@@ -685,6 +710,9 @@ static int undo_gives_up_gesture(const char *what)
   if(!xctx) return 0;
   /* undo_gesture_drop() (save.c) says so when a teardown put the list back */
   xctx->gest_undo_gave = 0;
+  /* issue 2193: the gates write no line of their own here: this press writes `xschem undo` (or
+   * `xschem redo`, or the comment of issue 2117), and that line gives the thing up in a replay */
+  actionlog_suppress_push();
   leave_placement_for(what);
   if(xctx->gest_undo_gave) gave = 1;
   if((xctx->ui_state & STARTMERGE) && undo_gesture_holds(GEST_UNDO_PASTE)) {
@@ -692,6 +720,7 @@ static int undo_gives_up_gesture(const char *what)
     leave_merge_for(what);
     if(xctx->gest_undo_gave) gave = 1;
   }
+  actionlog_suppress_pop();
   if((xctx->ui_state & (STARTMOVE | STARTCOPY)) && !(xctx->ui_state & STARTMERGE)) {
     abort_operation(tclgetboolvar("escape_deselects")); /* what Escape does for it */
     gave = 1;
@@ -735,8 +764,9 @@ static int undo_gives_up_wire_or_waiting(void)
           (xctx->ui_state2 & (MENUSTARTWIRE | MENUSTARTSNAPWIRE | MENUSTARTLINE)));
   waiting = (xctx->ui_state & MENUSTART) && (xctx->ui_state2 & (MENUSTARTMOVE | MENUSTARTCOPY));
   if(!wire && !waiting) return 0;
-  line = (xctx->ui_state & STARTLINE) ||
-         ((xctx->ui_state & MENUSTART) && (xctx->ui_state2 & MENUSTARTLINE));
+  /* issue 2206: only a line BEGUN is named; a line command that waits for its first click goes
+   * off with no word, as at every other door (wire_line_only_rests()) */
+  line = (xctx->ui_state & STARTLINE) != 0;
   escape_gesture_keeping_selection(); /* `u` never dropped a selection; Escape may (escape_deselects) */
   /* issue 2045: a line says its word as a shape does (leave_shape_draw_for(), callback.c), so
    * that the designer is told this press took no edit back; a wire is as issue 2007 has it */
@@ -1703,7 +1733,9 @@ static int run_core(const char *verb, int argc, const char *argv[])
       if(undo_gives_up_gesture(redo ? "Redo" : "Undo")) return TCL_OK;
       undo_only_gave_up = 0;
     } else {
+      actionlog_suppress_push(); /* issue 2193: as in undo_gives_up_gesture() */
       leave_placement_for("Undo");
+      actionlog_suppress_pop();
     }
     /* issue 2047: the list in the window is of a sheet above (a quiet way down left it): nothing is popped */
     if((redo == 0 || redo == 1) && undo_park_other_level(redo ? "Redo" : "Undo")) return TCL_OK;
@@ -4336,12 +4368,14 @@ static int xschem_cmds_d(Tcl_Interp *interp, int argc, const char *argv[], int *
        * not measured -- see doc/claude/issues/0257-* for the next door if one ever is.
        * gate_bypass is the test-only construction seam (xschem.h), honoured the same way
        * leave_wire_draw_for() honours it; abort_click_mode() checks it itself. */
-      int wire_gone, was_line;
+      int wire_gone, was_line, rests;
       const char *mode_ended;
       char msg[192];
       if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
       was_line = wire_line_is_line(); /* issue 2115: the sentence names what went */
+      rests = wire_line_only_rests(); /* issue 2206: a command that only rests is not named */
       wire_gone = xctx->gate_bypass ? 0 : abort_wire_line_command();
+      if(rests) wire_gone = 0; /* the teardown ran; the prompt is the plain one */
       mode_ended = abort_click_mode();
       xctx->ui_state |= MENUSTART;
       xctx->ui_state2 = MENUSTARTDESCEND; /* assign, like every other arming site */
@@ -12605,6 +12639,7 @@ static int xschem_cmds_p(Tcl_Interp *interp, int argc, const char *argv[], int *
           px[i] = atof(argv[2 + 2*i]);
           py[i] = atof(argv[3 + 2*i]);
         }
+        xctx->push_undo(); /* issue 0127, as the rect branch: a polygon stored is one undo step of its own (issue 2205) */
         store_poly(-1, px, py, points, xctx->rectcolor, 0, (char *)prop);
         save = xctx->draw_window; xctx->draw_window = 1;
         drawpolygon(xctx->rectcolor, NOW, px, py, points, 0, 0, 0.0, 0);

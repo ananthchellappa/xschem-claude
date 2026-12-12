@@ -517,9 +517,12 @@ check "MS9a setup: a RESTING wire command owns the next click" \
 set w0 [xschem get wires]
 set ::resolved {}
 set r [hi_descend]
-check "MS9b the arm abandoned the wire command and said so" \
+# issue 2206 turned this row (issue 0389 said the wording was pinned here): the prompt read
+# `Descend: in-progress wire abandoned -- ...` over a command that only rested. The arm still
+# takes the resting command off (MS9c), and the prompt is the plain one: nothing was in progress.
+check "MS9b the arm took the resting wire command off and its prompt is the plain one" \
   [list $r [armed] [xschem get last_command] [expr {[xschem get ui_state] & 1}] [xschem get statusmsg]] \
-  [list 1 1 0 0 {Descend: in-progress wire abandoned -- click the instance to descend into (ESC to cancel)}]
+  [list 1 1 0 0 {Descend: click the instance to descend into (ESC to cancel)}]
 click $CX $CY
 update idletasks ; update
 check "MS9c the press DESCENDS instead of starting a wire, and commits no copper" \

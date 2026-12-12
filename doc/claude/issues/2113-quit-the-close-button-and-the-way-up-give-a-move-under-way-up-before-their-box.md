@@ -194,10 +194,10 @@ window's button) are unchanged: the doors below still use the old rule.
   with no box. That holds for what a script runs too: an unforced `xschem clear` and an
   `xschem descend_symbol` on an embedded symbol, with a move under way and nothing else
   edited, no longer stop at a question (they asked about the block that was put down).
-- **Escape itself on the canvas with a move under way and a polygon begun** is as it was,
-  on the code before this issue too: the polygon is closed and stored and the block is put
-  down where the pointer is, not given up. Only the doors drop the polygon first. A defect
-  card of the receipt, open.
+- **Escape itself on the canvas with a move under way and a polygon begun** was as before
+  this issue: the block was put down where the pointer was, not given up. Cured by issue
+  2205: Escape gives the move up first and then closes and stores the polygon. The doors of
+  this issue still DROP the polygon, as built here.
 - **At a Quit, a move left under way in ANOTHER tab** is given up when that tab holds
   unsaved edits and is therefore asked about (measured: its block is back before its box).
   A tab with a move under way and no unsaved edit is not asked about by Quit, as before:

@@ -49,6 +49,22 @@ a thing writes `xschem undo` as before, and no second line.
 What Escape DOES is unchanged: only the line is added (`escape_terminal()`,
 src/callback.c).
 
+**A competing command gives the thing up with the same line** (item U of the second batch;
+before, a limit of this issue: measured by the second reader of item RB). With a copy, a
+text or a symbol asked in the Command window in hand, the key of another command drops it:
+`w` says `Wire: pending paste abandoned` (or `pending placement abandoned`), and so do a
+line, a rectangle, a polygon, a text, an arc, a circle, a snap wire, a zoom box, a netlist,
+a symbol, a net label, a second paste and the other commands that come through the two gates
+(`leave_merge_for()`, `leave_placement_for()`, src/callback.c). The gates wrote nothing, and
+the log given again ended with the thing still on the pointer. Now a gate that gives up a
+thing whose start is a line writes `xschem abort_operation 1` too, once, before the command
+that asked goes on; the Delete key with such a copy in hand (`paste_in_hand_given_up()`)
+does the same. A command that is itself a line of the log (`xschem place_text` typed with a
+typed copy in hand) is still written, after the gate's line. A thing taken by its key writes
+none here either. `u` and `U` come through the same gates and keep their own line (`xschem
+undo`, `xschem redo`), which gives the thing up in a replay by itself: for them the gates
+write nothing (the `undo` arm of `run_core()`, src/scheduler.c).
+
 **A click made just before the line was typed** (the repair pass; the second reader's F1). A
 click's `xschem select_at` waits for the next line of the log, and the Command window's
 writer did not write it first: with V1 clicked and then `xschem paste` typed, the log held
@@ -67,14 +83,24 @@ click's line AFTER the typed line; the log has it before.
 
 ## Limits
 
-- **Only the Escape key** (and the Escape that a placement form hands on) writes the line. A
-  thing given up by a door that replaces the sheet, or by a refused Escape in a window that is
-  busy (a form up: the thing stays in hand, no line; row Z7), is as it was.
-- **A competing key gives the thing up with no line**: with a copy or a text asked in the
-  Command window in hand, the key of a wire, a line, a rectangle, a polygon, a text, an arc,
-  a circle, a snap wire, a zoom box or a netlist drops it (`leave_merge_for()`) and writes
-  nothing: the replay ends with the thing on the pointer (measured by the second reader;
-  older). Not built here: it belongs to the item that owns what gives a thing up.
+- **The Escape key** (and the Escape that a placement form hands on), the gates of the
+  competing commands and Delete with a copy in hand write the line. A thing given up by a
+  door that replaces the sheet, or by a refused Escape in a window that is busy (a form up:
+  the thing stays in hand, no line; row Z7), is as it was.
+- **Doors that give a thing in hand up and still write no line** (found by a grep of every
+  caller of `abort_operation()`, `abort_placement_preview()` and `abort_pending_merge()`;
+  none was driven for this issue): a placement form that is closed while its thing is in hand
+  (`ciform::abort_if_placing`, `addpin::abort_if_placing`, `addlabel::abort_if_placing` and
+  the Cancel of the file dialogs run `xschem abort_operation` themselves, and a command a
+  form runs is no line of the log); the entry `Abort command` of the right-button menu;
+  a copy taken from another xschem whose selection is cleared there. Where the start of such
+  a thing is a typed line, the replay ends with it on the pointer.
+- **Delete with a text or a symbol in hand** is no give-up at all (older, measured for this
+  issue's turn; the second reading measured it further): the thing goes, its bits stay up
+  (`ui_state` 1056 for a text, 8224 for a symbol, nothing selected, nothing on the pointer)
+  until the next Escape OR the next click, and that click is lost: it clears the bits and
+  selects nothing. The log holds `xschem delete`; given again it ends as the session does
+  after that Escape. Not cured here (a card of the driver's).
 - **A typed `xschem wire gui`, `xschem line gui` or a typed move given up with Escape** still
   leaves its start in the log and no line for the Escape: the replay ends with the command
   waiting. These are not "things in hand" of the rule above; the card's fourth thing (the same
@@ -110,4 +136,8 @@ on; what is done after the Escape; Edit > `Paste`; one line of two commands; a t
 `source`), K (taken by its key: no line), Z (three Escapes, `u`, put down, nothing in hand,
 two things in a row, a wire, a busy window), H (a click held before the typed line: a
 paste, a text, a symbol, a pin, a typed move, a line that fails), T (two tabs: each Escape
-answers for its own tab's thing in hand), O (a log of before; the line with nothing in hand). Rows O run on every arm; the others read the session log and run with `--logdir`.
+answers for its own tab's thing in hand), O (a log of before; the line with nothing in hand),
+U2193-C (a competing command: a typed copy, text and symbol against `w`, Shift-L, `r`,
+Shift-P, the Arc, Circle, Snap wire and Zoom box commands; the key `t`; Delete; a typed
+command; a thing taken by its key; `u` and `U`), each read at the end of the log given
+again. Rows O run on every arm; the others read the session log and run with `--logdir`.
