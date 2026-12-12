@@ -196,9 +196,11 @@ pcall {wviewer::graph_zoom $Z out 2 7 8}
 check "ZP9 ...and a second key 50 ms later joins the first (a held key is one step)" \
   [list $::zp_log [zdepth]] [list [list [list wviewer::zoom_step $Z out 2 7 8 {} join]] {7 0}]
 
-# controls: the two pans take no point and write no line, as before
+# controls: the two pans take no point, as before. (Issue 2207: a pan that
+# moves a window writes its own line; this stand-in viewer has no strip, so
+# nothing moves and nothing is written. Row ZU9 below has the real viewer.)
 tick [expr {$zgap * 4}]
-check "ZP10 control, the plain wheel and Shift-wheel (the pans): no undo point, no line" \
+check "ZP10 control, the plain wheel and Shift-wheel (the pans) where no window moves: no undo point, no line" \
   [list [lrange [zwheel up 0 40 50] 1 2] [lrange [zwheel up shift 40 50] 1 2]] {{{} {7 0}} {{} {7 0}}}
 
 # the point carries what the engine alone knows
@@ -821,8 +823,12 @@ if {$::have_x && [winfo exists .drw]} {
   tick [expr {$zgap * 4}]
   wheel plain up $px $py
   wheel shift up $px $py
-  check "ZU9 control: the plain wheel and Shift-wheel (the pans) take no undo point and write no line" \
-    [list [depth] $::z_log] {{0 0} {}}
+  ## issue 2207 turned this row: it held "and write no line". A pan is still
+  ## no step of the undo; since that issue each pan that moves a window writes
+  ## ONE line of its own (the Y pan `wviewer::apply_range ... pan`, the X pan
+  ## `wviewer::pan_x`), and no line of a zoom
+  check "ZU9 control: the plain wheel and Shift-wheel (the pans) take no undo point; each writes its own one line (issue 2207), none of them a zoom's" \
+    [list [depth] [lmap l $::z_log {list [lindex $l 0] [lindex $l end]}]] {{0 0} {{wviewer::apply_range pan} {wviewer::pan_x 1}}}
   trace remove execution wviewer::log_action enter z_logspy
 
   # ==========================================================================

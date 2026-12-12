@@ -2620,6 +2620,9 @@ static int waves_callback(int event, int mx, int my, KeySym key, int button, int
   int i, dataset = 0;
   int need_fullredraw = 0, need_all_redraw = 0, need_redraw = 0, need_redraw_master = 0;
   double xx1 = 0.0, xx2 = 0.0, yy1, yy2;
+  /* issue 2207: 1 when the drag under the X axis worked out a window to write
+   * (two finite numbers); the arm that writes it asks this first */
+  int bottom_placed = 0;
   double delta_threshold = 0.25;
   double zoom_m = 0.5;
   int save_mouse_at_end = 0, clear_graphpan_at_end = 0;
@@ -3545,6 +3548,7 @@ static int waves_callback(int event, int mx, int my, KeySym key, int button, int
     int idx;
     int dset;
     double wwx1, wwx2, pp, delta, ccx, ddx;
+    int place = 1;
 
     char *rawfile = NULL;
     char *sim_type = NULL;
@@ -3565,14 +3569,45 @@ static int waves_callback(int event, int mx, int my, KeySym key, int button, int
     wwx2 = get_raw_value(dset, idx, xctx->raw->npoints[dset] - 1);
     if(wwx1 == wwx2) wwx2 += 1e-6;
     if(gr->logx) {
+      /* issue 2207: a sweep that starts at zero or below (a transient) has no
+       * place on a logarithmic axis for its first point: mylog10() answers -35
+       * there, the strip's width stood for the decades below the run, and the
+       * drag left the window among them, empty. The positioning starts at the
+       * sweep's first value above zero, where the full view of this strip
+       * starts (graph_fullxzoom()).
+       * A SWEEP WITH NO VALUE ABOVE ZERO HAS NO PLACE ON THIS AXIS AT ALL, and
+       * the drag does no positioning there: the window stays as it is. Both
+       * ends of such a sweep (a DC sweep of a negative supply, -5n to 0)
+       * became mylog10()'s -35, the division below was by zero, the window
+       * written was not a number and the program never came back from the
+       * first motion (the test for two equal ends stood before the two
+       * logarithms). The two ends are compared again after them. */
+      if(wwx1 <= 0.0) {
+        int p, np = xctx->raw->npoints[dset];
+        place = 0;
+        for(p = 1; p < np; ++p) {
+          double v = get_raw_value(dset, idx, p);
+          if(v > 0.0) {
+            place = 1;
+            if(v < wwx2) wwx1 = v;
+            break;
+          }
+        }
+      }
       wwx1 = mylog10(wwx1);
       wwx2 = mylog10(wwx2);
+      if(wwx1 == wwx2) place = 0;
     }
-    ccx = (gr->x2 - gr->x1) / (wwx2 - wwx1);
-    ddx = gr->x1 - wwx1 * ccx;
-    pp = (xctx->mousex_snap - ddx) / ccx;
-    xx1 = pp - delta / 2.0;
-    xx2 = pp + delta / 2.0;
+    if(place) {
+      ccx = (gr->x2 - gr->x1) / (wwx2 - wwx1);
+      ddx = gr->x1 - wwx1 * ccx;
+      pp = (xctx->mousex_snap - ddx) / ccx;
+      xx1 = pp - delta / 2.0;
+      xx2 = pp + delta / 2.0;
+      /* no window that is not a finite number is written (a number less
+       * itself is zero only for a finite one) */
+      if(xx1 - xx1 == 0.0 && xx2 - xx2 == 0.0) bottom_placed = 1;
+    }
     if(switched) extra_rawfile(5, NULL, NULL, -1.0, -1.0); /* switch back to previous raw file */
   }
   else if(button == Button3 && (xctx->ui_state & GRAPHPAN) && !xctx->graph_left && !xctx->graph_top) {
@@ -4066,8 +4101,9 @@ static int waves_callback(int event, int mx, int my, KeySym key, int button, int
         /* selected or locked or master */
         if(xlink) {
 
-          /* xx1 and xx2 calculated for master graph above */
-          if(waves_put_x(i, xx1, xx2)) need_redraw = 1;
+          /* xx1 and xx2 calculated for master graph above; nothing is written
+           * where the drag had no place to put the window (issue 2207) */
+          if(bottom_placed && waves_put_x(i, xx1, xx2)) need_redraw = 1;
         }
       }
     }

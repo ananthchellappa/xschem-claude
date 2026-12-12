@@ -1474,9 +1474,11 @@ set gzr_borrow {wviewer::signal_list_all wviewer::trace_cursor_value wviewer::ra
                 ase::cosim_db_inventory ase::optexport_datasets
                 calc::wave_dest calc::wave_dest_drop calc::wave_dest_restore
                 calc::aq_run calc::aq_restore calc::et_run
-                wviewer::held_sweep wviewer::db_xrange wviewer::db_xlow}
+                wviewer::held_sweep wviewer::db_xrange wviewer::db_xlow wviewer::above_zero}
 # (wviewer::db_xrange, issue 2073: it reads the X range of a loaded database
 # by its number and puts the current one back)
+# (wviewer::above_zero, issue 2208: the same borrow for the samples of one
+# spectrum of a loaded database, asked whether any is above zero)
 # (wviewer::db_xlow, issue 2187: the same borrow for the lowest positive X of
 # a loaded database, read from the front where its X ascends)
 # (wviewer::held_sweep, issue 1780: it unloads the kept copies of earlier

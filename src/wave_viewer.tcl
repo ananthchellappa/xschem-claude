@@ -839,6 +839,14 @@ namespace eval wviewer {
   # press is what decides; the motions and the release just follow it, so a
   # press the filter refused can never leak a canvas pan mid-gesture.
   variable mmb;         array set mmb {}
+  variable mmbview;     array set mmbview {}
+  # issue 2208: the curves with no value above zero an add put on a
+  # logarithmic strip (zeropend: of the add under way, by strip), the ones a
+  # strip holds (zeroset) and the ones its sentence was last said for
+  # (zerosaid): wviewer::zero_note, wviewer::zero_flush
+  variable zeropend;    array set zeropend {}
+  variable zeroset;     array set zeroset {}
+  variable zerosaid;    array set zerosaid {}
   # Button-3 CLICK detection (viewer plan item 7): the press pixel of the
   # in-flight RMB gesture, keyed by CANVAS WIDGET rather than by session token
   # — the press and the release are two events on one widget, and the widget is
@@ -1263,6 +1271,10 @@ proc wviewer::forget {token} {
     catch {unset ::wviewer::${a}($token)}
   }
   catch {unset mmb($token)}
+  catch {unset ::wviewer::mmbview($token)}
+  catch {unset ::wviewer::zeropend($token)}
+  catch {array unset ::wviewer::zeroset $token,*}
+  catch {array unset ::wviewer::zerosaid $token,*}
   array unset axl ${token},*
   catch {unset delmap($token)}
   if {[info exists cfgafter($token)]} { catch {after cancel $cfgafter($token)} }
@@ -5072,14 +5084,138 @@ proc wviewer::axis_hint {simtype exprs {sweeps {}}} {
   return [dict create logx $logx yunit $yunit]
 }
 
+# ISSUE 2208 (the user's answer of 2026-12-10, `log-y`: "A logarithmic Y for
+# the spectra"): PURE, 1 when a strip that holds `exprs`, traces of the
+# analysis `simtype`, is drawn on a LOGARITHMIC Y by the plot's own rule: a
+# `noise` result (versus frequency: wviewer::axis_simtype) every trace of
+# which is a spectrum BY NAME (wviewer::spectrum_name) and none of which is
+# drawn against its own X column. Two spectra of different size on one linear
+# strip left the smaller one flat on the X axis. A formula over a spectrum
+# (`db(onoise_spectrum)`, a ratio) is no spectrum by name and stays linear:
+# decibels and a difference can be zero or below, which a logarithmic axis
+# has no place for. A question of its own beside wviewer::axis_hint, whose
+# answer keeps its two keys. A spectrum with no sample above zero is the
+# caller's to tell (wviewer::above_zero; wviewer::axis_apply's `pos`).
+proc wviewer::axis_hint_logy {simtype exprs {sweeps {}}} {
+  if {$simtype ne {noise} || ![llength $exprs]} { return 0 }
+  foreach s $sweeps { if {[string trim $s] ne {}} { return 0 } }
+  foreach e $exprs { if {![wviewer::spectrum_name $e]} { return 0 } }
+  return 1
+}
+
+# PURE: 1 when the trace text `ex` is the NAME of a noise spectrum, as the
+# simulator writes them and as ASE-L tells a spectrum's row
+# (ase::noise_plot_rows): `onoise_spectrum`, `inoise_spectrum`, a device's
+# share `onoise.<device>`, bare or inside `v( )`; a total (`onoise_total`) is
+# one number and no spectrum.
+proc wviewer::spectrum_name {ex} {
+  set ex [string tolower [string trim $ex]]
+  regexp {^v\((.*)\)$} $ex -> ex
+  if {[regexp {^[oi]noise_total} $ex]} { return 0 }
+  return [regexp {^(onoise([._][a-z0-9_.:#]*)?|inoise(_spectrum)?)$} $ex]
+}
+
+# ISSUE 2208, A SPECTRUM THAT IS ZERO AT EVERY FREQUENCY: 1 when the vector
+# `vec` of the loaded database number `idx` ({}: the data in view) holds a
+# sample above zero, and 1 too when its samples cannot be read (nothing is
+# known against it). A noise run writes shares that are zero at every point
+# (the flicker share of a resistor); a logarithmic axis has no place for
+# them: alone on a fresh strip such a share read 1e-35 to 1e-34, and beside a
+# real spectrum it was not drawn. The context is the viewer's; the database
+# that was current is put back (as wviewer::db_xrange does).
+proc wviewer::above_zero {vec {idx {}}} {
+  set cur {}
+  catch {set cur [dict get [wviewer::rawinfo_parse [xschem raw info]] cur]}
+  if {![string is integer -strict $cur] || $cur < 0} { return 1 }
+  if {![string is integer -strict $idx]} { set idx $cur }
+  set r 1
+  catch {
+    if {$idx == $cur || [xschem raw switch $idx] == 1} {
+      set vals [xschem raw values $vec -1]
+      if {[llength $vals]} {
+        set r 0
+        foreach v $vals { if {[string is double -strict $v] && $v > 0} { set r 1 ; break } }
+      }
+    }
+  }
+  if {$idx != $cur} { catch {xschem raw switch $cur} }
+  return $r
+}
+
+# issue 2208: what the Command window is told when a spectrum with no value
+# above zero is put on a strip whose Y is logarithmic (it cannot be drawn
+# there). ONE sentence, with the curve's name and the cure; where one add
+# brought several such curves (`more`: how many beside the first), still one
+# sentence, with the first one's name and the count of the others.
+proc wviewer::logy_zero_text {name {more 0}} {
+  if {[string is integer -strict $more] && $more > 0} {
+    return "wviewer: '$name' and $more more have no value above zero, so they cannot be drawn on this strip's logarithmic Y axis: right-click the strip's Y numbers and pick Linear Y to see them."
+  }
+  return "wviewer: '$name' has no value above zero, so it cannot be drawn on this strip's logarithmic Y axis: right-click the strip's Y numbers and pick Linear Y to see it."
+}
+
+# issue 2208: ONE SENTENCE FOR ONE ADD, AND NOT AGAIN FOR THE SAME CURVES.
+# wviewer::add_trace said the sentence above once for each trace: ASE-L's
+# plot of a run with six zero shares ticked said six at every run's end and
+# six more at every plot button, a browser selection of a whole noise result
+# several hundred. wviewer::add_trace now only NOTES the curve
+# (wviewer::zero_note); the sentence is said once, when the add is over (the
+# event loop's next turn: wviewer::zero_flush), for each strip the add
+# reached: the first curve's name and how many more. And it is not said
+# again for a strip while the curves it cannot draw are the ones the sentence
+# was last said for (a run made again with the same plot): `zeroset` holds
+# those a strip was given and still shows, `zerosaid` the ones last said.
+# Both are by the strip's number, like every record of a strip here.
+proc wviewer::zero_note {token gi name} {
+  variable zeropend
+  variable zeroset
+  if {![info exists zeropend($token)]} {
+    set zeropend($token) {}
+    after 0 [list wviewer::zero_flush $token]
+  }
+  dict lappend zeropend($token) $gi $name
+  lappend zeroset($token,$gi) $name
+}
+proc wviewer::zero_flush {token} {
+  variable zeropend
+  variable zeroset
+  variable zerosaid
+  variable windows
+  if {![info exists zeropend($token)]} { return }
+  set pend $zeropend($token)
+  unset zeropend($token)
+  if {![dict exists $windows $token]} { return }
+  set gs {}
+  catch {set gs [dict get [wviewer::layout_for $token] graphs]}
+  dict for {gi names} $pend {
+    set G [lindex $gs $gi]
+    if {$G eq {} || ![string is true -strict [wviewer::dget $G logy 0]]} { continue }
+    set on {}
+    foreach t [wviewer::dget $G traces {}] { lappend on [wviewer::dget $t name {}] [wviewer::dget $t expr {}] }
+    set cur {}
+    if {[info exists zeroset($token,$gi)]} {
+      foreach n $zeroset($token,$gi) { if {$n in $on && $n ni $cur} { lappend cur $n } }
+    }
+    set cur [lsort $cur]
+    set zeroset($token,$gi) $cur
+    if {[info exists zerosaid($token,$gi)] && $zerosaid($token,$gi) eq $cur} { continue }
+    set zerosaid($token,$gi) $cur
+    set these {}
+    foreach n $names { if {$n ni $these} { lappend these $n } }
+    wviewer::echo [wviewer::logy_zero_text [lindex $these 0] [expr {[llength $these] - 1}]]
+  }
+}
+
 # PURE. Strip model `G` after trace `trd` was appended to it (`fresh` = the
 # strip held no trace before), the traces' analysis being `simtype`. A fresh
 # strip takes the hint outright, so an auto strip reused by an AC run after a
 # transient one (or the reverse) is re-axed; a range kept from the other axis
 # kind is blanked to auto. A strip that already held traces keeps the user's
 # `logx` whatever it is, and loses its `yunit` when the new trace does not share
-# it (a mixed strip has no single unit).
-proc wviewer::axis_apply {G fresh simtype} {
+# it (a mixed strip has no single unit). `pos` 0: the trace is a spectrum
+# with no sample above zero (wviewer::above_zero), which does not make a
+# fresh strip logarithmic in Y: the strip stays linear, as before issue 2208.
+proc wviewer::axis_apply {G fresh simtype {pos 1}} {
   set trs [wviewer::dget $G traces {}]
   set exs [lmap t $trs {wviewer::dget $t expr {}}]
   set sws [lmap t $trs {wviewer::dget $t sweep {}}]
@@ -5090,6 +5226,16 @@ proc wviewer::axis_apply {G fresh simtype} {
       # (issue 1945: the axis kind is the plot's own from here on, whoever
       # had set the one it replaces: wviewer::xkind_user)
       set G [dict remove [dict replace $G logx $lx x1 {} x2 {}] xkindby]
+    }
+    # issue 2208: a strip that takes a noise spectrum as its first trace is
+    # logarithmic in Y (wviewer::axis_hint_logy); a Y range kept from the
+    # linear axis is blanked to auto, as the X range is above. Never on a
+    # digital strip (its Y is a band's place), and never taken back here: a
+    # strip that is logarithmic in Y already stays so, as before.
+    if {[wviewer::axis_hint_logy $simtype $exs $sws] && $pos
+        && ![string is true -strict [wviewer::dget $G logy 0]]
+        && ![string is true -strict [wviewer::dget $G digital 0]]} {
+      set G [dict replace $G logy 1 y1 {} y2 {}]
     }
     set yu [dict get $h yunit]
     if {$yu ne [wviewer::dget $G yunit {}]} { set G [dict replace $G y1 {} y2 {}] }
@@ -11794,7 +11940,19 @@ cannot be carried in a graph node= token (it contains whitespace or one of % \" 
   set G [dict replace $G traces $trs]
   # AC axes: the decision is wviewer::axis_hint's; this only applies it.
   if {$rawok} {
-    set G [wviewer::axis_apply $G $fresh [wviewer::axis_simtype $trdb $token]]
+    # issue 2208: a spectrum that is zero at every frequency does not make a
+    # fresh strip logarithmic in Y, and on a strip that is logarithmic already
+    # (beside a real spectrum) it cannot be drawn: one sentence says so, once
+    # for the whole add (wviewer::zero_note, wviewer::zero_flush)
+    set st_ [wviewer::axis_simtype $trdb $token]
+    set pos_ 1
+    if {[wviewer::axis_hint_logy $st_ [list $rpn] [list $sweep]]} {
+      catch {set pos_ [wviewer::above_zero $vec [wviewer::dget $trdb idx {}]]}
+    }
+    set G [wviewer::axis_apply $G $fresh $st_ $pos_]
+    if {!$pos_ && [string is true -strict [wviewer::dget $G logy 0]]} {
+      catch {wviewer::zero_note $token $gi [expr {$name ne {} ? $name : $rpn}]}
+    }
     # issue 2073: a logarithmic strip this plot makes for a result that is
     # not the data in view takes the range of its own result's X
     if {$fresh && $trdb ne {}} { catch {set G [wviewer::made_strip_own_x $G $trdb]} }
@@ -17985,15 +18143,21 @@ proc wviewer::trace_drag_drop {W} {
 # action) and Alt+MMB stay swallowed.
 proc wviewer::btn2_filter {W T px py state} {
   variable mmb
+  variable mmbview
   set token [wviewer::token_for_canvas $W]
   if {$token eq {}} { return }
   if {$T == 4} {
     set mmb($token) 0
+    catch {unset mmbview($token)}
     if {$state & 12} { return }                       ;# Control | Mod1
     set s [wviewer::strip_at_pixel_inset $W $px $py [wviewer::pan_inset_px]]
     if {$s < 0} { return }
     wviewer::strip_worked $token $s                   ;# where a form opens next
     set mmb($token) 1
+    # issue 2207: the view on screen before the pan, for the one line its
+    # release writes (wviewer::pan_note). The engine moves the windows at
+    # every motion, so the view is taken at the press.
+    catch {set mmbview($token) [wviewer::view_take $token]}
     catch {focus $W}
   }
   if {![info exists mmb($token)] || !$mmb($token)} { return }
@@ -18004,6 +18168,11 @@ proc wviewer::btn2_filter {W T px py state} {
   }
   if {$T == 5} {
     set mmb($token) 0
+    if {[info exists mmbview($token)]} {
+      set v_ $mmbview($token)
+      unset mmbview($token)
+      catch {wviewer::pan_note $token $v_}
+    }
     catch {wviewer::readout_refresh $token}
   }
 }
@@ -29416,7 +29585,8 @@ proc wviewer::wheel_zoom {token dir gi {px {}} {py {}} {axis {}}} {
 # The other zooms are steps as well since issue 1922, each by its own door:
 # the engine's box and its drags over the axis numbers (wviewer::zoom_note,
 # replayed by wviewer::zoom_to) and View > Fit (wviewer::fit). The pans are
-# not.
+# not; since issue 2207 a pan is a line of the log all the same
+# (wviewer::pan_x, wviewer::pan_note).
 #
 # THE POINT is the state before the step, as wviewer::history_step pushes one:
 # the model with no range folded in (wviewer::capture_live_view_state), and
@@ -29890,8 +30060,17 @@ proc wviewer::zoom_wins_shown {wins view} {
 #
 # The write needs no wviewer::unlogged bracket: the engine logs nothing for a
 # setprop (row FL10 reads the log file).
-proc wviewer::zoom_to {token wins} {
+#
+# ISSUE 2207. `how` is `zoom` (the default) or `pan`: the line a pan's release
+# writes carries `pan` (wviewer::pan_note). The windows are written the same
+# way, the line of the log is `wviewer::zoom_to <token> <windows> pan` again,
+# and NO point of the history is taken: a pan is no step of the undo.
+proc wviewer::zoom_to {token wins {how zoom}} {
   variable windows
+  if {$how ni {zoom pan}} {
+    wviewer::echo "wviewer::zoom_to: '$how' is neither zoom nor pan; leave the word out for a zoom, or write pan for the windows a pan ended on (no step of the undo). Nothing was changed." error
+    return 0
+  }
   if {![dict exists $windows $token]} {
     wviewer::echo "wviewer::zoom_to: no waveform viewer window is open for '$token' (it was closed, or the token is misspelled); open that session's viewer and give the command again. Nothing was changed." error
     return 0
@@ -29926,7 +30105,11 @@ proc wviewer::zoom_to {token wins} {
   set wins [wviewer::zoom_wins_order $wins $sufs]
   # issue 1930: with Shared X Axis on, an X window named for one strip is the
   # X of every strip of its subwindow
-  set wins [wviewer::zoom_wins_shared $wins $gs_ [wviewer::dget $lay_ sharedx 0]]
+  # (issue 2207: the line of a pan names every strip the pan moved, and is
+  # handed on to no other)
+  if {$how ne {pan}} {
+    set wins [wviewer::zoom_wins_shared $wins $gs_ [wviewer::dget $lay_ sharedx 0]]
+  }
   if {[wviewer::zoom_wins_shown $wins $before]} { return 0 }
   if {[catch {
     wviewer::with_edit $token {
@@ -29939,9 +30122,41 @@ proc wviewer::zoom_to {token wins} {
     return 0
   }
   catch {wviewer::in_ctx $token {xschem redraw}}
-  set r [wviewer::zoom_note $token $before]
+  if {$how eq {pan}} {
+    set r [wviewer::pan_note $token $before]
+  } else {
+    set r [wviewer::zoom_note $token $before]
+  }
   catch {wviewer::readout_refresh $token}
   return [expr {[llength $r] ? 1 : 0}]
+}
+
+# issue 2207: ONE LINE AT THE RELEASE OF A PAN. The engine's pans (the middle
+# button in a plot and over the Y numbers, the middle-button drag under the X
+# axis) write their windows straight onto the rects at every motion and tell
+# nobody, so a session with a pan was given again onto other windows than it
+# ended on. `before` is the wviewer::view_take answer from the PRESS
+# (wviewer::btn2_filter). When a window moved, the line is
+# `wviewer::zoom_to <token> <windows> pan`: the windows the pan ENDED ON, for
+# the strips and the axes it moved, as the rects read after it
+# (wviewer::zoom_moved, an end of a logarithmic axis in the marked form). The
+# word `pan` is what tells it from a zoom's line: wviewer::zoom_to then writes
+# the same windows and takes NO point of the history, as the pan took none
+# (the user's ruling of 2026-12-05 on issue 1917: the pans are not steps), so
+# a logged `wviewer::undo` takes back there what it took back here.
+# A press let go where it was moved no window and is no line. A pan that ended
+# on a window wviewer::zoom_to would refuse (two ends that read the same
+# number) is no line either; the windows stay as the engine left them.
+# Answers the windows that moved, {} when none did.
+proc wviewer::pan_note {token before} {
+  variable windows
+  if {![dict exists $windows $token] || ![llength $before]} { return {} }
+  set wins [wviewer::zoom_moved $before [wviewer::view_take $token]]
+  if {![llength $wins] || [wviewer::zoom_wins_flat $wins]} { return {} }
+  set gs_ {}
+  catch {set gs_ [dict get [wviewer::layout_for $token] graphs]}
+  wviewer::log_action [list wviewer::zoom_to $token [wviewer::zoom_wins_mark $wins $gs_] pan]
+  return $wins
 }
 
 # Horizontal (X) pan of the WHOLE stack — issue 0150. The X axis is shared: the
@@ -29954,7 +30169,9 @@ proc wviewer::zoom_to {token wins} {
 # larger x. X is re-frozen at its read-back value first (D7) so regenerate
 # cannot autozoom it away; Y is carried on the screen and stays automatic where
 # it was (issue 1917, wviewer::view_x_step); ONE set_graphs + regenerate
-# for the whole sweep. Returns 1 when anything was written.
+# for the whole sweep. Returns 1 when anything was written, and then writes
+# its own line to the session log (issue 2207), which is how a Shift-wheel
+# notch and the keys Left and Right are given again.
 proc wviewer::pan_x {token dir {gi {}}} {
   variable windows
   if {![dict exists $windows $token]} { return 0 }
@@ -30021,6 +30238,12 @@ proc wviewer::pan_x {token dir {gi {}}} {
     wviewer::regenerate $token [wviewer::view_x_step \
       [wviewer::view_keep $token $view $mine] $view \
       [wviewer::shared_graphs [wviewer::layout_for $token]] $yshown]
+    # issue 2207: A PAN IS A LINE OF THE SESSION LOG, as a zoom notch is
+    # (wviewer::zoom_step): this command with the strip it resolved to, one
+    # line per step that moved a window, so that a log given again ends on
+    # the windows the session ended on. No point of the history is taken, as
+    # before: `u` after a pan takes back the edit before it.
+    wviewer::log_action [list wviewer::pan_x $token $dir $gi]
   }
   return $changed
 }
@@ -30110,7 +30333,13 @@ proc wviewer::wheel {token wp dir mods {px {}} {py {}}} {
   # the X the strip showed into its model, and an automatic X became a fixed
   # one: after a later run with a longer sweep the panned strip stood on the
   # old X window beside strips that showed the new one.
-  wviewer::apply_range $token $gi {} {} $y1 $y2 pan
+  set r_ [wviewer::apply_range $token $gi {} {} $y1 $y2 pan]
+  # issue 2207: the Y pan (the plain wheel, the keys Up and Down) is a line of
+  # the session log too: the window it wrote, as the command that wrote it
+  if {[string is true -strict $r_]} {
+    wviewer::log_action [list wviewer::apply_range $token $gi {} {} $y1 $y2 pan]
+  }
+  return $r_
 }
 
 # View menu Zoom In/Out + the Z / Ctrl-z keys (D6, REVISED by issue 0145 — was
@@ -31358,6 +31587,9 @@ proc wviewer::axes_dialog {token} {
   variable axl
   if {![dict exists $windows $token]} { return {} }
   set top [dict get $windows $token top]
+  # the height noted for the form before this one (wviewer::axes_fit) is not
+  # this form's: a form closed by its corner left it (issue 2207)
+  catch {unset axl($token,left)}
   set w [ase::ui::dialog_frame $top.wvaxes {Axes}]
   set gcount [llength [dict get [wviewer::layout_for $token] graphs]]
   set vals {}
@@ -31380,8 +31612,16 @@ proc wviewer::axes_dialog {token} {
   grid $w.logy -row 5 -column 1 -sticky w
   # the message of a refused field is a sentence (wviewer::axes_ok): it wraps
   # inside the dialog and does not widen it
-  label $w.err -text {} -font AseLabelFont -anchor w -justify left -wraplength 340
+  label $w.err -text {} -font AseLabelFont -anchor nw -justify left -wraplength 340
   grid $w.err -row 6 -column 0 -columnspan 2 -sticky we -padx 8
+  # issue 2207: OK AND CANCEL STAY IN VIEW. The form cannot be made smaller
+  # than it asks for when it comes up (wviewer::axes_minsize); dragged to
+  # that size it had its two buttons cut by a refusal's sentence of several
+  # lines, so the sentence's row is the one that gives way (it keeps one line,
+  # the text standing at its top); the row of buttons has no weight and never
+  # gives way
+  grid rowconfigure $w 6 -weight 1 -minsize [font metrics AseLabelFont -linespace]
+  bind $w <Map> [list wviewer::axes_minsize $w %W]
   bind $w.graph <<ComboboxSelected>> [list wviewer::axes_load $token]
   ase::ui::dialog_buttons $w 7 [list wviewer::axes_ok $token] \
     [list wviewer::axes_cancel $token]
@@ -31393,6 +31633,123 @@ proc wviewer::axes_dialog {token} {
   wviewer::axes_load $token
   focus $w.x1
   return $w
+}
+
+# issue 2207: the smallest size of Graph > Axes... is the size it asks for
+# when it is first shown (`W` is the window the <Map> came for: the form's
+# own, not one of its fields'). Dragged shorter by hand the form cut OK and
+# Cancel; a window manager does not drag a form below this size. Taken once:
+# a form shown again with a sentence up asks for more, and that is not its
+# smallest size.
+proc wviewer::axes_minsize {w W} {
+  if {$W ne $w || ![winfo exists $w]} { return }
+  if {[lindex [wm minsize $w] 1] > 1} { return }
+  catch {wm minsize $w [winfo reqwidth $w] [winfo reqheight $w]}
+}
+
+# issue 2207: what Graph > Axes... says when the strip its box `Graph:` names
+# was deleted while the form was up.
+proc wviewer::axes_gone_text {{why gone}} {
+  if {$why eq {moved}} { return {the strips changed: pick the strip again in Graph:} }
+  return {that strip was deleted: pick another in Graph:}
+}
+
+# issue 2207: THE FORM'S HEIGHT IS THE LARGER OF WHAT THE USER SET AND WHAT THE
+# FORM ASKS FOR: the rule of issue 1925 for a form whose rows come and go
+# (ase::ui::fit_height_do in src/ase_window.tcl works it out for the forms of
+# ASE-L; this is the same arithmetic, with that section's own answers for the
+# room on the screen and the window manager's frame, which are in scope
+# wherever this form is: its scaffold, ase::ui::dialog_frame, is in the same
+# file). `h0` and `r0` are the form's height and the height it asked for
+# BEFORE its sentence changed. Equal: the user holds no height, the form
+# follows what it asks for. A form sized by hand GROWS for a refusal's
+# sentence (before, it showed one line of five) and goes back to the height
+# the user set when the sentence goes. Where the screen leaves no room below,
+# the form moves up as far as there is room; past that the sentence's row
+# gives way and the buttons stay (wviewer::axes_dialog). `axl(<token>,left)`
+# holds the height this proc left the form at and the user's own beside it (0
+# for none), so that its own height is not read back as the user's.
+proc wviewer::axes_fit {token w h0 r0} {
+  variable axl
+  if {![winfo exists $w] || ![winfo ismapped $w]} { return }
+  update idletasks
+  if {[info exists axl($token,left)] && [lindex $axl($token,left) 0] == $h0} {
+    set userh [lindex $axl($token,left) 1]
+  } elseif {$h0 == $r0} {
+    set userh 0
+  } else {
+    set userh $h0
+  }
+  set r1 [winfo reqheight $w]
+  set want [expr {$userh > $r1 ? $userh : $r1}]
+  lassign [ase::ui::fit_room $w] y0 y1
+  set tbar [ase::ui::fit_frame $w top]
+  set bord [ase::ui::fit_frame $w bottom]
+  set most [expr {$y1 - $bord - $y0 - $tbar}]
+  if {$want > $most} { set want [expr {$userh > $most ? $userh : $most}] }
+  set up 0
+  if {$want > $h0} {
+    set up [expr {[winfo rooty $w] + $want + $bord - $y1}]
+    set room [expr {[winfo rooty $w] - $y0 - $tbar}]
+    if {$up > $room} { set up $room }
+    if {$up < 0} { set up 0 }
+  }
+  set pos {}
+  if {$up > 0} {
+    lassign [ase::ui::fit_pos $w] gx gy
+    set pos [format {+%d+%d} $gx [expr {$gy - $up}]]
+  }
+  if {$want == $r1 && [winfo width $w] == [winfo reqwidth $w]} {
+    wm geometry $w {}
+    if {$pos ne {}} { wm geometry $w $pos }
+  } elseif {$want != [winfo height $w] || $pos ne {}} {
+    wm geometry $w [winfo width $w]x$want$pos
+  }
+  set axl($token,left) [list $want $userh]
+}
+
+# The form's sentence set (or taken down, `text` {}), and the form's height
+# after it (wviewer::axes_fit).
+proc wviewer::axes_say {token w text} {
+  if {![winfo exists $w.err]} { return }
+  set h0 [winfo height $w]
+  set r0 [winfo reqheight $w]
+  $w.err configure -text $text
+  catch {wviewer::axes_fit $token $w $h0 $r0}
+}
+
+# issue 2207: OK OF GRAPH > AXES... FOR A STRIP THAT IS GONE. The form is
+# modeless, so its strip can be deleted while it is up; OK then answered `no
+# such graph '2'`, a sentence that names no cure. The form MOVES TO A STRIP
+# THERE IS (wviewer::form_strip, of the strips the viewer has now; the box
+# lists those), its fields are filled again for that strip
+# (wviewer::axes_load), and it says wviewer::axes_gone_text. NOTHING IS
+# WRITTEN: what was typed was typed for the strip that is gone, and goes to no
+# other. Answers 1 when the form moved, 0 in a viewer with no strip left
+# (there is nowhere to move to; the caller says the old words).
+#
+# `why` moved: THE STRIPS CHANGED UNDER THE FORM AND ITS NUMBER STILL NAMES
+# ONE. A strip deleted ABOVE the form's strip gives the strips below it new
+# numbers; OK then wrote the typed range into the strip that took the number,
+# a strip the user did not name, with no word. The strips have no identity
+# beyond their place, so the form cannot follow its strip: it notes how many
+# strips there were when its fields were filled (wviewer::axes_load), and OK
+# over another count writes nothing, fills the fields again and says the
+# sibling sentence (wviewer::axes_gone_text moved).
+proc wviewer::axes_moved {token {why gone}} {
+  variable windows
+  if {![dict exists $windows $token]} { return 0 }
+  set w [dict get $windows $token top].wvaxes
+  if {![winfo exists $w]} { return 0 }
+  set n [llength [dict get [wviewer::layout_for $token] graphs]]
+  if {$n < 1} { return 0 }
+  set vals {}
+  for {set i 0} {$i < $n} {incr i} { lappend vals $i }
+  $w.graph configure -values $vals
+  $w.graph set [wviewer::form_strip $token]
+  wviewer::axes_load $token
+  wviewer::axes_say $token $w [wviewer::axes_gone_text $why]
+  return 1
 }
 
 # PURE: what the four fields of Graph > Axes... read for a strip (the close
@@ -31465,6 +31822,16 @@ proc wviewer::axes_raw {G rec} {
   return $out
 }
 
+# issue 2207: WHAT A STRIP SHOWS, for Graph > Axes... to tell at OK that the
+# strip of its number is still the strip its fields were filled for: its
+# list of curves as the strip holds it (each one's text, in order). The
+# strips have no identity beyond their place; two strips that show the same
+# curves are not told apart.
+proc wviewer::axes_strip_shows {G} {
+  if {[catch {dict size $G}]} { return {} }
+  return [lmap t [wviewer::dget $G traces {}] {wviewer::dget $t expr {}}]
+}
+
 # Fill the Axes… fields for the strip the combobox selects (wviewer::axes_shown)
 # and note what was put in them (`axl($token,was)`: the strip, the four
 # texts, the two flags) for wviewer::axes_ok to tell a field the user changed
@@ -31488,7 +31855,7 @@ proc wviewer::axes_load {token} {
   set shown [wviewer::axes_shown $G $rec]
   # `raw`: the same four ends as they are stored (wviewer::axes_ok hands an
   # end of a logarithmic axis nobody typed on as this number)
-  set was [dict create gi $gi raw [wviewer::axes_raw $G $rec]]
+  set was [dict create gi $gi n [llength $gs] shows [wviewer::axes_strip_shows [lindex $gs $gi]] raw [wviewer::axes_raw $G $rec]]
   foreach en {x1 x2 y1 y2} {
     $w.$en delete 0 end
     $w.$en insert 0 [dict get $shown $en]
@@ -31499,6 +31866,12 @@ proc wviewer::axes_load {token} {
   dict set was logx [expr {[string is true -strict $axl($token,x)] ? 1 : 0}]
   dict set was logy [expr {[string is true -strict $axl($token,y)] ? 1 : 0}]
   set axl($token,was) $was
+  # issue 2207: `that strip was deleted: pick another in Graph:` has been
+  # followed when a strip is picked, and comes down (wviewer::axes_moved puts
+  # it up after its own call of this proc)
+  if {[$w.err cget -text] in [list [wviewer::axes_gone_text] [wviewer::axes_gone_text moved]]} {
+    wviewer::axes_say $token $w {}
+  }
 }
 
 proc wviewer::axes_cancel {token} {
@@ -32001,9 +32374,30 @@ proc wviewer::axes_ok {token} {
   set gs [dict get [wviewer::layout_for $token] graphs]
   set gi [$w.graph get]
   if {![string is integer -strict $gi] || $gi < 0 || $gi >= [llength $gs]} {
-    $w.err configure -text "no such graph '$gi'"
+    # issue 2207: the strip was deleted while the form was up: the form moves
+    # to a strip there is and says so, nothing is written (wviewer::axes_moved)
+    if {![wviewer::axes_moved $token]} { wviewer::axes_say $token $w "no such graph '$gi'" }
     return
   }
+  # issue 2207: the count of strips is not the one the fields were filled
+  # over: the form's number may name another strip now. Nothing is written
+  # (wviewer::axes_moved)
+  if {[info exists axl($token,was)] && [string is integer -strict [wviewer::dget $axl($token,was) n {}]]
+      && [dict get $axl($token,was) n] != [llength $gs]} {
+    wviewer::axes_moved $token moved
+    return
+  }
+  # ... or the strip of that number shows other curves than the strip the
+  # fields were filled for: a strip dragged to another place while the form
+  # was up keeps the count and gives the number to another strip
+  if {[info exists axl($token,was)] && [wviewer::dget $axl($token,was) gi {}] eq $gi
+      && [dict exists $axl($token,was) shows]
+      && [dict get $axl($token,was) shows] ne [wviewer::axes_strip_shows [lindex $gs $gi]]} {
+    wviewer::axes_moved $token moved
+    return
+  }
+  # the form's height before a refusal's sentence goes up (wviewer::axes_fit)
+  set fit_ [list [winfo height $w] [winfo reqheight $w]]
   set was {}
   if {[info exists axl($token,was)] && [wviewer::dget $axl($token,was) gi {}] eq $gi} {
     set was $axl($token,was)
@@ -32120,6 +32514,7 @@ proc wviewer::axes_ok {token} {
       }
       default { $w.err configure -text "$la: '$va' cannot be taken." }
     }
+    catch {wviewer::axes_fit $token $w {*}$fit_}
     return
   }
   set typed {}

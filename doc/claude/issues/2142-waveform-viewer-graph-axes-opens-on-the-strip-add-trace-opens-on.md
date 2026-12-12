@@ -1,6 +1,6 @@
 # 2142 — Waveform Viewer: Graph > `Axes...` and Graph > `Add Trace...` open on the strip worked on last
 
-**STAMP:** `v1 claim=fixed tree=de3d4feaf stamped=2026-12-10 fix=taken open=3`
+**STAMP:** `v1 claim=fixed tree=de3d4feaf stamped=2026-12-10 fix=taken open=1`
 
 Item R of the eleventh round of the batch `doc/claude/left_1915_batch/`: one card of the batch's
 decision page, answered by the user on the evening of 2026-12-09
@@ -82,7 +82,7 @@ plotted into, and after a tab switch. That is where `Add Trace...` opened before
    too (before: always on the last strip of the stack). The other ways: `stack` (both forms on the
    last strip of the stack whatever was worked on: what `Add Trace...` did before) and `first`
    for `Axes...` (as before the round).
-2. **DEFECT, older, not built: Graph > `Axes...` left up while its strip is deleted answers OK
+2. **BUILT BY ISSUE 2207 (was: defect, older, not built): Graph > `Axes...` left up while its strip is deleted answers OK
    with `no such graph '2'`.** The form is modeless. Three strips, `Axes...` (it opens on a strip,
    say `2`), that strip deleted, a range typed, `OK`: the form stays up and reads
    `no such graph '2'`; no strip changes, no background error. The same before this issue with `2`
@@ -90,7 +90,7 @@ plotted into, and after a tab switch. That is where `Add Trace...` opened before
    sentence is the engine's word and names no cure. The smallest cure: when a strip goes, a form
    that names it moves its box to a strip there is (or closes), and the sentence says "that strip
    was deleted: pick another in `Graph:`". Recommended: build.
-3. **DEFECT, older, not built: the `Axes...` form dragged shorter by hand cuts its buttons.** At
+3. **BUILT BY ISSUE 2207 (was: defect, older, not built): the `Axes...` form dragged shorter by hand cuts its buttons.** At
    1366x768 the form opens at 492x232 with `OK` and `Cancel` in view; dragged 60 pixels shorter it
    cuts them. The same before this issue (nothing was added to the form). The cure is the one the
    other forms of the round took: a smallest size that keeps the buttons in view. Recommended:

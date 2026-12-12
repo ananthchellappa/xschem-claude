@@ -3084,6 +3084,88 @@ startup_quiz::add wv-wheel-on-two-scales-steps-pointed-strip {
          && [P_body ::wviewer::pan_x {set w [wviewer::x_handed $gs $gi $t $handw [dict get $withs $t]]}]
          && [P_body ::wviewer::wheel_zoom {set w [wviewer::x_handed $gs $stepper $t $handw [dict get $withs $t]]}]}
 }
+# issue 2207: four small things of Graph > Axes..., the drag under the X axis and the pans.
+startup_quiz::add wv-axes-form-smallest-size {
+  type tf  kind shipped  topic {Waveform viewer forms}
+  q   {The Waveform Viewer's Graph > Axes... form can be dragged wider and taller, but not
+       smaller than the size it opens at.}
+  ok  true
+  why {Dragged shorter, the form used to cut OK and Cancel. It now has a smallest size, the
+       one it asks for when it comes up. A refusal of several lines makes the form grow,
+       also after you sized it by hand, and it goes back to your height when the sentence
+       goes; the row of buttons never gives way.}
+  proof {[P_proc ::wviewer::axes_minsize] && [P_proc ::wviewer::axes_fit]
+         && [P_body ::wviewer::axes_dialog {bind $w <Map> [list wviewer::axes_minsize $w %W]}]
+         && [P_body ::wviewer::axes_minsize {wm minsize $w [winfo reqwidth $w] [winfo reqheight $w]}]}
+}
+startup_quiz::add wv-axes-form-strip-deleted {
+  type mc  kind howto  topic {Waveform viewer forms}
+  q   {Graph > Axes... is up on a strip of the Waveform Viewer, and you delete that strip
+       before pressing OK. What does OK do?}
+  a   {{The form moves to a strip there is and says: that strip was deleted: pick another in Graph:}
+       {It writes the typed range into the strip that took the deleted one's place}
+       {It answers no such graph and names nothing to do}
+       {It brings the deleted strip back with the typed range}}
+  ok  0
+  why {The form stays up while you work in the viewer, so its strip can go. OK then writes
+       nothing: what you typed was typed for the strip that is gone. The box Graph: lists
+       the strips that are left and the fields show the strip the form moved to; pick your
+       strip, type the range again and press OK. A strip deleted above the form's
+       strip renumbers the others: OK writes nothing then either, and says the strips
+       changed.}
+  proof {[wviewer::axes_gone_text] eq {that strip was deleted: pick another in Graph:}
+         && [wviewer::axes_gone_text moved] eq {the strips changed: pick the strip again in Graph:}
+         && [P_body ::wviewer::axes_ok {if {![wviewer::axes_moved $token]}}]
+         && [P_body ::wviewer::axes_moved {wviewer::axes_say $token $w [wviewer::axes_gone_text $why]}]}
+}
+startup_quiz::add wv-drag-under-log-x-axis-stays-on-the-run {
+  type tf  kind myth  topic {Waveform viewer Log X}
+  q   {In the Waveform Viewer, a middle-button drag under the X axis of a Log X strip of a
+       transient empties the strip, because the run starts at time zero.}
+  ok  false
+  why {The drag under the X axis places the window along the run by where the pointer is.
+       On a Log X strip the run is laid out from its first time above zero, where f starts
+       the strip too, so the window stays on the run. Time zero has no place on a
+       logarithmic axis; before, the strip's width stood for the decades far below the run.
+       Over a sweep with no value above zero at all the drag leaves the window as it is.}
+  proof {[P_has src/callback.c {if(v < wwx2) wwx1 = v;}]
+         && [P_has src/callback.c {if(wwx1 == wwx2) place = 0;}]
+         && [P_has src/callback.c {issue 2207: a sweep that starts at zero or below}]}
+}
+startup_quiz::add wv-pan-is-a-log-line-and-no-undo-step {
+  type tf  kind shipped  topic {Waveform viewer undo}
+  q   {A pan in the Waveform Viewer (Shift+wheel, the arrow keys, the plain wheel, a
+       middle-button drag) is written to the session log, and is still no step of u.}
+  ok  true
+  why {Each pan writes one line, as a zoom notch does, so a session log given again with
+       Tools > Replay action log... ends on the windows the session ended on. A wheel
+       notch or a key writes the step, a middle-button drag the windows it ended on with
+       the word pan. None of them takes an undo step: u after a pan still takes back the
+       edit before it.}
+  proof {[P_body ::wviewer::pan_x {wviewer::log_action [list wviewer::pan_x $token $dir $gi]}]
+         && [P_body ::wviewer::btn2_filter {catch {wviewer::pan_note $token $v_}}]
+         && [P_body ::wviewer::pan_note {[wviewer::zoom_wins_mark $wins $gs_] pan]}]
+         && [P_body ::wviewer::wheel {wviewer::log_action [list wviewer::apply_range $token $gi {} {} $y1 $y2 pan]}]
+         && ![P_body ::wviewer::pan_note {push_undo}]}
+}
+# issue 2208: the strip of a noise spectrum is logarithmic in Y.
+startup_quiz::add noise-spectrum-strip-log-y {
+  type tf  kind shipped  topic {Noise plot}
+  q   {A noise spectrum (onoise_spectrum, inoise_spectrum) comes into the Waveform Viewer
+       on a strip that is logarithmic in Y as well as in X.}
+  ok  true
+  why {Two spectra of different size on one linear strip left the smaller one flat on the
+       X axis. A strip whose first trace is a spectrum of a noise result is logarithmic in
+       Y; right-click over its Y numbers and pick Linear Y to go back. A formula over a
+       spectrum, such as its decibels, stays linear, and so do the other analyses and a
+       share that is zero at every frequency.}
+  proof {[wviewer::axis_hint_logy noise {onoise_spectrum inoise_spectrum}] == 1
+         && [wviewer::axis_hint_logy noise {{onoise_spectrum db20()}}] == 0
+         && [wviewer::axis_hint_logy ac {v(o)}] == 0
+         && [wviewer::spectrum_name onoise_total] == 0
+         && [P_body ::wviewer::axis_apply {[wviewer::axis_hint_logy $simtype $exs $sws] && $pos}]
+         && [P_proc ::wviewer::above_zero]}
+}
 # issue 2188: the plot button, a Direct Plot and Alt-Shift-P with the selected saved result's folder gone.
 startup_quiz::add plot-doors-say-the-selected-result-is-gone {
   type mc  kind howto  topic {Waveform viewer sentences}

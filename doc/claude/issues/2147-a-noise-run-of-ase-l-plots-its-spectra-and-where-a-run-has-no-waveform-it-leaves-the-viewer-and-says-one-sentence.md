@@ -1,6 +1,6 @@
 # 2147 — A noise run of ASE-L plots its spectra, and where a run has no waveform for the viewer it leaves the viewer as it is and says one sentence
 
-**STAMP:** `v1 claim=fixed tree=ce551a8a6 stamped=2026-12-10 fix=taken open=9`
+**STAMP:** `v1 claim=fixed tree=ce551a8a6 stamped=2026-12-10 fix=taken open=8`
 
 Item T, part 2, of the eleventh round of the batch `doc/claude/left_1915_batch/`: one card of the
 batch's decision page, answered by the user on the evening of 2026-12-09
@@ -283,7 +283,7 @@ reads` of `test_ase_row_other_kind_cause_2067` pins the call's text one characte
 
 1. **Noise beside AC**: the run shows AC, as before. The alternative: noise too, in strips of its
    own.
-2. **A logarithmic Y for the spectra.** Not built; the strips are linear in Y.
+2. **A logarithmic Y for the spectra.** BUILT BY ISSUE 2208 (was: not built; the strips are linear in Y).
 3. **A strip for each spectrum in single plot mode.** Not built; they share one strip.
 4. **Where noise stands against a DC sweep and S-parameters.** Built: with a spectrum's row
    ticked Plot a run with a DC sweep and noise draws the spectrum (the card's words: "with noise

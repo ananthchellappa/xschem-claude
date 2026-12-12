@@ -1082,8 +1082,12 @@ if {$::have_x && [winfo exists .drw]} {
   lassign [inpix 1] px py
   wheel plain up $px $py
   wheel shift up $px $py
-  check_true "FU21 control, the user's choice: the two wheel pans move the windows and are no step and no line" \
-    [expr {![same_wins [wins] [allfit 1.0 1.0]] && [depth] eq $d0 && [zlines] eq {}}]
+  ## issue 2207 turned this row: it held "and no line". The pans are still no
+  ## step and write no line of a zoom; since that issue each writes ONE line
+  ## of its own (`wviewer::apply_range ... pan`, `wviewer::pan_x`)
+  check_true "FU21 control, the user's choice: the two wheel pans move the windows, are no step and write no zoom's line; each writes its own one line (issue 2207)" \
+    [expr {![same_wins [wins] [allfit 1.0 1.0]] && [depth] eq $d0 && [zlines] eq {}
+           && [lmap l $::f_log {lindex $l 0}] eq {wviewer::apply_range wviewer::pan_x}}]
   set r [u]
   check "FU21 ...and u after the pans does what it did: it takes back the edit before them, the plot (strip 1 back to one trace)" \
     [list $d0 $r [ntraces] [depth]] {{1 0} 1 {1 1} {0 1}}

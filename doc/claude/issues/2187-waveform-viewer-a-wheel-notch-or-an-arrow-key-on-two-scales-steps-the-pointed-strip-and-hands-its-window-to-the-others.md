@@ -1,6 +1,6 @@
 # 2187 — Waveform Viewer: a wheel notch or an arrow key where a logarithmic strip stands beside linear ones steps the pointed strip and hands its X window to the others
 
-**STAMP:** `v1 claim=fixed tree=5482231da stamped=2026-12-11 fix=taken open=7`
+**STAMP:** `v1 claim=fixed tree=5482231da stamped=2026-12-11 fix=taken open=6`
 
 Item K of the twelfth round of the batch `doc/claude/left_1915_batch/`: one card of the batch's
 decision page, answered by the user on 2026-12-10 with its recommendation
@@ -233,7 +233,7 @@ Issue 2141's Open 3 is answered here.
    the right as the FIRST gesture on a 100 ns run takes the linear strips to `-6.22 .. 93.78 ns`
    and leaves the `Log X` strip on `0.1 .. 100 ns`; after one Ctrl-wheel notch the strips are
    392 px apart, 499 px after three; the same windows to every figure before the round.
-6. **OPEN, not built (recommendation `build`, second batch): a Shift-wheel notch and an arrow
+6. **BUILT BY ISSUE 2207 (was: open, not built, recommendation `build`, second batch): a Shift-wheel notch and an arrow
    key write a line in the session log**, as a zoom notch does, so that a session with pans is
    given again onto its own windows (the second reader's `p4.tcl`: 0.015 % away after nine
    gestures). The pan's line is another item's (issue 2141, Open 5).

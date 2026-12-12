@@ -1,6 +1,6 @@
 # 2141 — Waveform Viewer: a zoom or a pan on one strip hands its X window to the strips beside it in each strip's own scale
 
-**STAMP:** `v1 claim=fixed tree=5482231da stamped=2026-12-11 fix=taken open=4`
+**STAMP:** `v1 claim=fixed tree=5482231da stamped=2026-12-11 fix=taken open=2`
 
 Item R of the eleventh round of the batch `doc/claude/left_1915_batch/`: one card of the batch's
 decision page, answered by the user on the evening of 2026-12-09
@@ -141,7 +141,7 @@ scales are answered here.
    Recommended: build.
    **Built by issue 2187** (the twelfth round, item K; the user's answer of 2026-12-10: `build`).
    No longer open here.
-4. **DEFECT, older, not built: a middle-button drag under the X axis of a logarithmic strip of a
+4. **BUILT BY ISSUE 2207 (was: defect, older, not built): a middle-button drag under the X axis of a logarithmic strip of a
    transient that starts at time zero empties it.** The engine reads the first time, zero, as ten
    to the minus 35th and places the window among very small powers: from the whole run and from
    a zoomed window alike (measured from a box on 0.91 ns to 3.3 ns: the strip lands on the
@@ -149,7 +149,7 @@ scales are answered here.
    whatever it is. The same drag under a LINEAR strip moves every strip together on a real span
    (row `R2141-9`), and so does the drag under a logarithmic strip of an AC result. Recommended:
    build (the drag takes the strip's shown window, not the data's first point).
-5. **DEFECT, older, not built: a pan writes no line in the session log.** A middle-button pan in
+5. **BUILT BY ISSUE 2207 (was: defect, older, not built): a pan writes no line in the session log.** A middle-button pan in
    a plot, a middle-button drag under the X axis and a Shift-wheel pan move the X windows and
    write nothing a replay could give again; a box and a Ctrl-wheel zoom write `wviewer::zoom_to`.
    A log replayed after a pan ends on other windows than the session did. Recommended: build
