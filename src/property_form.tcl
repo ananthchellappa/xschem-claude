@@ -1240,6 +1240,11 @@ proc slickprop::do_apply {} {
   variable nav
   variable loaded_prop
   variable identity_pending
+  variable unwritten 0   ;# issue 2226: 1 while this press could write nothing under `All Selected`
+  variable leftsaid {}   ;# issue 2226: the short sentence of what this press left unwritten
+  variable switching     ;# issue 2226: 1 for the one call the question's Yes makes (slickprop::maybe_apply_then)
+  set atyes [expr {[info exists switching] && $switching}]
+  set switching 0
   global symbol prev_symbol copy_cell user_wants_copy_cell
   ## issue 2078: THE FORM SHOWS AN INSTANCE OF ONE WINDOW. It does not wait, so a click on
   ## another tab is taken while it is up; the id it holds then names another instance of the
@@ -1269,6 +1274,27 @@ proc slickprop::do_apply {} {
   }
   if {[xschem get readonly]} { return 0 }  ;# read-only viewer: never commit (issue 0051)
   slickprop::refind                 ;# issue 2165: a device made anew is found again by its name
+  ## issue 2226: `Apply to` ON `All Selected` WRITES THE SELECTED DEVICES OF THE SHOWN CELL AND
+  ## NO OTHER (scope_targets(), src/editprop.c: the ones the outline shows). Two doors of that
+  ## one rule said nothing. No selected device is of the shown cell (a click on the empty
+  ## sheet emptied the selection): the engine wrote nothing, OK closed the form and what was
+  ## typed was gone. Now nothing is written, one sentence says so in the Command window, the
+  ## status line and the form's own line, and the form stays with what was typed (the answer
+  ## -1, the shape of an OK the limits corrected: issue 2167). Devices of another cell among
+  ## the selected ones: they are not written, and after the write one sentence says how many.
+  set leftout {}
+  if {[info exists ::slickprop_apply_scope] && $::slickprop_apply_scope eq {selected}} {
+    set leftout [slickprop::scope_written]
+    if {[lindex $leftout 0] eq {0} && [slickprop::is_dirty]} {
+      set unwritten 1
+      # (at the question's Yes the form goes over as it ever did: the engine is asked, writes
+      # nothing, and slickprop::maybe_apply_then says what was not kept)
+      if {!$atyes} {
+        slickprop::unwritten_say
+        return -1
+      }
+    }
+  }
   slickprop::lcv_compose_symbol     ;# fold any Library/Cell/View edit into the ref
   set symbol [.dialog.f1.e2 get]
   set abssymbol [abs_sym_path $symbol]
@@ -1337,12 +1363,78 @@ proc slickprop::do_apply {} {
         $::slickprop_apply_scope $nav(disp_id) $newprop $oldprop 1]
       if {$cellnamed} { lappend line $symbol }   ;# issue 2168: another cell is named
       slickprop::log_apply $line
+      slickprop::unwritten_down   ;# issue 2226: this press wrote: a held `Nothing was written` comes down
+      # issue 2226: the selected devices of another cell were not written: said once, with their count
+      if {[llength $leftout] == 2 && [lindex $leftout 1] > [lindex $leftout 0]} {
+        slickprop::left_out_say [expr {[lindex $leftout 1] - [lindex $leftout 0]}] [lindex $leftout 1]
+      }
     }
   }
   set copy_cell 0
   set prev_symbol $symbol
   set identity_pending 0   ;# applied: identity change consumed
   return $did
+}
+
+# issue 2226: what `Apply to` on `All Selected` would write, asked of the engine's own rule
+# (`xschem highlight_scope selected <id>`: the devices the outline shows are the ones an OK
+# writes). Answers {written selected}, two counts; {} where the device the form shows is no
+# longer on the sheet (the engine's own answer follows, as before).
+proc slickprop::scope_written {} {
+  variable nav
+  if {![info exists nav(disp_id)] || $nav(disp_id) eq {} || $nav(disp_id) < 0} { return {} }
+  if {[catch {xschem instance_index $nav(disp_id)} ix] || $ix < 0} { return {} }
+  if {[catch {xschem highlight_scope selected $nav(disp_id)} written]} { return {} }
+  return [list [llength $written] [llength [slickprop::selected_inst_ids]]]
+}
+# issue 2226: the two sentences. The first is said where nothing could be written and the
+# form stays: the Command window has the whole of it, the status line and the form's line
+# the short form. The second after a write that left <n> of <total> selected devices as
+# they were; slickprop::leftsaid keeps its short form for the form's line (Apply).
+proc slickprop::unwritten_say {} {
+  set nm [slickprop::home_name]
+  catch {::ciw_echo "Edit properties: nothing was written, because `Apply to` is on `All Selected` and no device of the form's cell is selected. What you typed is still in the form: set `Apply to` to `Only Current` and press OK to write it to $nm." error}
+  set short "Nothing was written: `Apply to` is on `All Selected` and no device of this cell is selected. Set `Apply to` to `Only Current` and press OK"
+  variable nilsaid {}
+  if {![catch {xschem::field_say $short} r] && $r} { set nilsaid $short }
+  catch {slickprop::limits_line $short}
+}
+# issue 2226: the press that writes takes the held `Nothing was written` line down, where the
+# status line still reads it; a newer line stays.
+proc slickprop::unwritten_down {} {
+  variable nilsaid
+  if {![info exists nilsaid] || $nilsaid eq {}} return
+  catch {
+    set got [string trim [xschem get statusmsg]]
+    if {$got ne {} && [string first $got $nilsaid] == 0} { xschem statusmsg { } }
+  }
+  set nilsaid {}
+}
+# issue 2226: the question `Apply your changes to <name> before switching?` answered Yes with
+# nothing to write to (`All Selected`, no device of the shown cell selected). The form goes
+# over as it ever did and nothing is put back; one sentence says so, in the Command window
+# (slickprop::unkept_say) and in the form's own line once the form has found its place
+# (slickprop::unkept_line, from the two callers). Its end is `was not kept` where the form
+# went over to another device, and `was not written; it is still in the form` where it kept
+# its device (a press on the empty sheet: the typed value stands in its field).
+proc slickprop::unkept_say {nm {went 1}} {
+  variable unkept
+  set end [expr {$went ? {was not kept} : {was not written; it is still in the form}}]
+  set unkept "Nothing was written: `Apply to` is on `All Selected` and no device of that cell was selected, so what you typed for $nm $end"
+  catch {::ciw_echo "Edit properties: nothing was written: `Apply to` is on `All Selected` and no device of that cell was selected, so what you typed for $nm $end." error}
+}
+proc slickprop::unkept_line {} {
+  variable unkept
+  if {![info exists unkept] || $unkept eq {}} return
+  set s $unkept ; set unkept {}
+  catch {slickprop::limits_line $s}
+}
+proc slickprop::left_out_say {n total} {
+  variable leftsaid
+  set were [expr {$n == 1 ? {was} : {were}}]
+  catch {::ciw_echo "Edit properties: $n of the $total selected devices $were not written: `All Selected` writes the selected devices of the cell the form shows, and [expr {$n == 1 ? {this one is} : {these are}}] of another cell. Show one of them in the form with Prev or Next and press OK or Apply there." note}
+  set leftsaid "$n of the $total selected devices $were not written (another cell): show one of them with Prev or Next and apply there"
+  catch {xschem::field_say $leftsaid}
 }
 
 # Append one replayable apply command to the action log (Xschem.log) and mirror
@@ -1447,6 +1539,10 @@ proc slickprop::apply_now {} {
   if {$did == -1} { return }  ;# nothing applied (issue 2078, 0042): the form is left as it is
   # issue 2167: what this Apply corrected stands in the form, which stays up
   slickprop::after_apply $did $press
+  # issue 2226: so does what this Apply left unwritten, where the limits said nothing
+  if {![llength $press] && [info exists ::slickprop::leftsaid] && $::slickprop::leftsaid ne {}} {
+    catch {slickprop::limits_line $::slickprop::leftsaid}
+  }
 }
 
 # The OK action: apply the current change set to the scope, then close.
@@ -1458,6 +1554,16 @@ proc slickprop::ok {} {
   lassign [slickprop::apply_press] did press
   if {$did == -1} { return }  ;# vanished target (0042): keep form open, don't close
   if {[llength $press] && [winfo exists .dialog]} { slickprop::after_apply $did $press ; return }
+  # issue 2226 (ruled `stay` at the second reading): an OK that wrote and left selected devices
+  # of another cell unwritten has written (one undo step), and the form STAYS UP with the short
+  # sentence in its own line; the next OK, with nothing more to write, closes and writes
+  # nothing. An OK that left nothing out closes at once, as ever.
+  if {[info exists ::slickprop::leftsaid] && $::slickprop::leftsaid ne {} && [winfo exists .dialog]} {
+    set left $::slickprop::leftsaid
+    slickprop::after_apply $did $press
+    catch {slickprop::limits_line $left}
+    return
+  }
   set ::tctx::rcode {ok}
   set ::slickprop_form_open 0
   catch {set ::slickprop_geometry [slickprop::limits_line_less [wm geometry .dialog]]} ;# remember size+pos
@@ -1694,6 +1800,7 @@ proc slickprop::closed_say {what nm} {
 proc slickprop::maybe_apply_then {action cancelaction} {
   # issue 2165: something typed and the form's own sheet not in front: the form stays, nothing
   # is asked (1); its tab was closed: the changes were given up, the form follows (2)
+  set ::slickprop::unkept {}   ;# issue 2226: a sentence of an earlier question is not this one's
   set st [slickprop::stays_elsewhere]
   if {$st == 1} { return }
   if {$st == 2} { uplevel #0 $action ; return }
@@ -1705,7 +1812,22 @@ proc slickprop::maybe_apply_then {action cancelaction} {
     -title "Edit Properties" \
     -message "Apply your changes to [slickprop::disp_name] before switching?"]
   switch -- $ans {
-    yes     { slickprop::do_apply; uplevel #0 $action }
+    yes     {
+      # issue 2226: this Yes does what it always did (the form goes over, nothing is put
+      # back); where it had nothing to write to, one sentence says so (slickprop::unkept_say),
+      # with the end that is true: the form went over to another device, or (a press on the
+      # empty sheet) it kept its device and what was typed
+      set nm [slickprop::disp_name]
+      set id0 {} ; catch {set id0 $::slickprop::nav(disp_id)}
+      set ::slickprop::switching 1
+      slickprop::do_apply
+      set lost [expr {[info exists ::slickprop::unwritten] && $::slickprop::unwritten}]
+      uplevel #0 $action
+      if {$lost} {
+        set id1 {} ; catch {set id1 $::slickprop::nav(disp_id)}
+        slickprop::unkept_say $nm [expr {$id1 ne $id0}]
+      }
+    }
     no      { uplevel #0 $action }
     default { uplevel #0 $cancelaction }
   }
@@ -1733,13 +1855,52 @@ proc slickprop::adopt_selection {newids} {
 
 # Cancel path: re-select the previous set in the engine (by stable id) so canvas,
 # form and highlight agree again, and stay on the current instance (no rebuild).
+#
+# issue 2226 (the second reading, F2): THE RESTORE IS WRITTEN INTO THE SESSION LOG. The press
+# that asked is in the log, and `xschem unselect_all` below is; the devices put back were
+# not (`xschem select instance` writes no line), so a replay went on with nothing selected
+# and a later OK under `All Selected` wrote there what the session had not, or nothing where
+# the session wrote. Each device put back is written as the command a hand would type,
+# by its name, through the log's own writer. Nothing is done where the selection already is
+# what it must be.
+#
+# ALL OR NOTHING (the closing read, F1). A replay finds a device of such a line by the word
+# alone: a word of digits is read as a number of the sheet's list, and of two devices of one
+# name the first is taken. So the lines are written only where EVERY device put back is
+# found again by its name (slickprop::found_by_name: the name is not empty, is not digits
+# only, and the engine asked for that name answers this very device). Where one is not, no
+# line is written for that restore and ONE comment stands in their place, which a replay
+# skips: the replay then goes on with nothing selected and a later OK under `All Selected`
+# writes nothing there, as before the lines existed. Never a part of the set.
 proc slickprop::restore_selection {oldids} {
+  if {[lsort [slickprop::selected_inst_ids]] eq [lsort $oldids]} { slickprop::update_highlight ; return }
   xschem unselect_all
+  set lines {} ; set lost {} ; set n 0
   foreach id $oldids {
     set ix [xschem instance_index $id]
-    if {$ix >= 0} { xschem select instance $ix }
+    if {$ix < 0} continue
+    xschem select instance $ix
+    incr n
+    set nm [xschem getprop instance $ix name]
+    if {[slickprop::found_by_name $nm $id]} {
+      lappend lines [list xschem select instance $nm]
+    } elseif {$lost eq {}} {
+      set lost [expr {$nm eq {} ? {a device with no name} : [string map [list \n { } \r { } \{ ( \} ) \\ /] $nm]}]
+    }
+  }
+  if {$lost ne {}} {
+    catch {xschem log_action "# not replayed: the selection the form put back ($n devices): $lost is not found again by its name"}
+  } else {
+    foreach line $lines { catch {xschem log_action $line} }
   }
   slickprop::update_highlight
+}
+# 1 when `xschem select instance <name>` given again finds the device of the stable number
+# <id>: the test a replay makes (get_instance() of scheduler()).
+proc slickprop::found_by_name {nm id} {
+  if {$nm eq {} || [regexp {^[0-9]+$} $nm]} { return 0 }
+  if {[catch {xschem instance_id $nm} found]} { return 0 }
+  return [expr {$found eq $id}]
 }
 
 # Canvas-selection-changed hook (called from C on a Button1 selection while the
@@ -1752,9 +1913,12 @@ proc slickprop::on_selection_changed {} {
   set oldids {}
   if {[info exists nav(ids)]} { set oldids $nav(ids) }
   if {[lsort $newids] eq [lsort $oldids]} return   ;# unchanged -> no prompt/reload
+  set h0 [slickprop::fit_height]   ;# issue 2202: a press on a device with more rows, as Prev and Next
   slickprop::maybe_apply_then \
     [list slickprop::adopt_selection $newids] \
     [list slickprop::restore_selection $oldids]
+  catch {slickprop::fit_again $h0}
+  slickprop::unkept_line           ;# issue 2226
 }
 
 # ===========================================================================
@@ -1968,7 +2132,10 @@ proc slickprop::nav {dir} {
   if {![info exists nav(ids)] || [llength $nav(ids)] == 0} return
   set newpos [expr {$nav(pos) + $dir}]
   if {$newpos < 0 || $newpos >= [llength $nav(ids)]} return
+  set h0 [slickprop::fit_height]   ;# issue 2202
   slickprop::maybe_apply_then [list slickprop::load_pos $newpos] {}
+  catch {slickprop::fit_again $h0}
+  slickprop::unkept_line           ;# issue 2226
 }
 
 # Refresh the "k of N" readout and grey Prev at the first / Next at the last.
@@ -2148,6 +2315,7 @@ proc slickprop::on_identity_changed {} {
   if {[abs_sym_path $newref] eq [abs_sym_path $symbol]} return ;# same master: nothing to do
   set template [slickprop::template_of $newref]
   if {$template eq {}} return                                ;# unknown symbol: keep fields
+  set h0 [slickprop::fit_height]                             ;# issue 2202
   # PRESERVE the instance name across the source change (issue 0058): the name is
   # arbitrary, so re-pointing to a new cell resets only the OTHER props to the new
   # cell's defaults. Capture the current Name (the dedicated field's value, edits
@@ -2178,6 +2346,7 @@ proc slickprop::on_identity_changed {} {
   set identity_pending 1                                     ;# a real pending change (gates is_dirty)
   catch {slickprop::apply_scope_greying}
   catch {slickprop::update_warning}
+  catch {slickprop::fit_again $h0}                           ;# issue 2202
 }
 
 # Wire the identity-change handler onto the L/C/V entries and the raw Symbol entry,
@@ -2207,6 +2376,90 @@ proc slickprop::min_size {} {
   set ih [winfo reqheight .dialog.fa.c] ; set keep [slickprop::min_fields]
   if {$ih < $keep} { set keep $ih }
   wm minsize .dialog [winfo reqwidth .dialog.fb] [expr {[winfo reqheight .dialog] - $ih + $keep}]
+}
+
+# Issue 2202: AFTER Prev, Next AND A CHANGE OF THE MASTER IN THE FORM THE SMALLEST SIZE IS
+# READ AGAIN AND THE FORM IS KEPT CLEAR OF THE SCREEN'S FOOT. Another device can have other
+# fixed rows (Library, Cell and View where the first had the one Symbol row): the form then
+# grows downwards by them, its buttons with it, and the smallest size stayed the first
+# device's. At those doors, and at a press on another device on the sheet
+# (slickprop::nav, slickprop::on_identity_changed, slickprop::on_selection_changed), once
+# the fields are shown anew:
+#   - the smallest height is read again, the smallest width kept (slickprop::limits_min);
+#     a form dragged shorter than the new smallest size grows to it;
+#   - when the form's height has grown at this press and its foot (what is drawn round it
+#     counted, screen_frame_drawn) then stands lower than the room's foot less the band the
+#     placing rule keeps for a task bar (screen_usual taskbar), the form is moved up by what
+#     it gained: its foot, and the buttons under the pointer, stay where they were. Never
+#     above the room's top: there, the part of the gain that passes the room's foot is
+#     taken from the field area, which scrolls (issue 2203), down to the smallest size.
+# The place along x and the width are never changed, and a form that grows without reaching
+# that band grows downwards as ever. Not at a correction's line (slickprop::limits_line has
+# its own rule: down, up only by what is missing), not at Apply or OK. A press on another
+# device on the sheet (slickprop::on_selection_changed) is a fourth door of the same rule. The new size is read after `update idletasks`, where Tk itself waits for
+# it; a display that does not answer in that time leaves the form where it is.
+# slickprop::fit_height: the form's height now, {} with no form on a screen.
+# slickprop::fit_again <height before>: called after the fields were shown anew.
+proc slickprop::fit_height {} {
+  if {![llength [info commands winfo]] || ![winfo exists .dialog] || ![winfo ismapped .dialog]} { return {} }
+  return [winfo height .dialog]
+}
+proc slickprop::fit_again {h0} {
+  if {$h0 eq {} || [slickprop::fit_height] eq {}} return
+  slickprop::limits_min
+  update idletasks
+  set height [winfo height .dialog]
+  set gain [expr {$height - $h0}]
+  if {$gain <= 0} return
+  if {![regexp {\+(-?[0-9]+)\+(-?[0-9]+)$} [wm geometry .dialog] -> gx gy]} return
+  set dh 0 ; set y0 {} ; set y1 {}
+  catch {set dh [lindex [screen_frame_drawn .dialog] 1]}
+  catch {lassign [screen_room .dialog] x0 y0 x1 y1}
+  if {$y1 eq {}} return
+  if {$gy + $height + $dh <= $y1 - [screen_usual taskbar]} return
+  # up by what it gained, as far as the room's top allows (a form whose top the user put
+  # above the room is not moved)
+  set up $gain
+  if {$gy - $up < $y0} { set up [expr {$gy > $y0 ? $gy - $y0 : 0}] }
+  set ny [expr {$gy - $up}]
+  set size {}
+  if {$up < $gain && $gy >= $y0} {
+    # the room's top is reached: of what the form gained and could not move up by, the part
+    # that passes the room's foot is taken from the field area, never more than that
+    set over [expr {$ny + $height + $dh - $y1}]
+    if {$over > $gain - $up} { set over [expr {$gain - $up}] }
+    if {$over > 0 && $height - $over >= [lindex [wm minsize .dialog] 1]} {
+      set size [winfo width .dialog]x[expr {$height - $over}]
+    }
+  }
+  if {$ny != $gy || $size ne {}} { catch {wm geometry .dialog $size+$gx+$ny} ; update idletasks }
+}
+
+# Issue 2203: THE FIELD AREA'S HEIGHT FOLLOWS THE SCREEN'S HEIGHT. The area was given what
+# its fields ask for, up to a fixed cap; on a screen 600 pixels high the form of a symbol
+# with many attributes was taller than the screen and its buttons, at its foot, were below
+# it. slickprop::fields_room <height asked>: that height, or what the room (screen_room)
+# leaves beside everything else the form asks for and what stands round it (the frame as
+# drawn, screen_frame_drawn; else the title bar the placing rule keeps free above a form,
+# screen_frame), where that is less; never less than the two rows of
+# slickprop::min_fields. The fields beyond it scroll. On a screen that holds the form at
+# its cap nothing changes.
+proc slickprop::fields_cap {} { return 460 }
+proc slickprop::fields_room {ih} {
+  set cap [slickprop::fields_cap]
+  if {$ih > $cap} { set ih $cap }
+  if {[catch {
+    lassign [screen_room .dialog] x0 y0 x1 y1
+    # what stands round the form's own area where the placing rule puts a form as high as
+    # the room: the frame as it is drawn; where the frame reads as nothing (no window
+    # manager, a server that reports the window's own area) the title bar the rule keeps
+    # free above the place and the border it counts (screen_frame)
+    lassign [screen_frame .dialog] fw fh top bottom
+    set round [expr {$top > 0 ? $top + $fh : [lindex [screen_frame_drawn .dialog] 1]}]
+    set room [expr {$y1 - $y0 - $round - ([winfo reqheight .dialog] - [winfo reqheight .dialog.fa.c])}]
+  }]} { return $ih }
+  if {$room < [slickprop::min_fields]} { set room [slickprop::min_fields] }
+  return [expr {$ih > $room ? $room : $ih}]
 }
 
 # The slick replacement for the legacy edit_prop dialog: one single-line entry
@@ -2428,7 +2681,7 @@ proc slickprop::edit_form {txtlabel} {
   set iw [winfo reqwidth  .dialog.fa.c.inner]
   set ih [winfo reqheight .dialog.fa.c.inner]
   if {$iw < 300} {set iw 300}
-  if {$ih > 460} {set ih 460}
+  set ih [slickprop::fields_room $ih]   ;# the cap, and the screen's height (issue 2203)
   .dialog.fa.c configure -width $iw -height $ih
 
   # remembered size+position: if the user resized/moved a previous dialog, reuse
@@ -2618,7 +2871,16 @@ proc devlim::whole_text {lo max} {
 # edit (else <min>) -- because the netlister writes that many devices and can only do
 # it from a number. A token the edit removed is left alone: the template's default
 # applies.
-proc devlim::corrections {inst cell model old new prop} {
+#
+# issue 2201: A WORD TYPED AS A COUNT LEAVES EACH DEVICE ITS OWN COUNT. With `Apply to` on
+# several devices <old> is the SHOWN device's text, and "back to what the token held" gave
+# every device the shown one's count. A seventh word, when given, is the property string of
+# THIS device as it was before the edit (devlim_clamp_own(), src/editprop.c): the count is
+# put back to what it holds, by the same rule (a plain whole number, held to the range;
+# else the minimum). Without it <old> is read, as ever (the form's check at a loss of
+# focus, a script).
+proc devlim::corrections {inst cell model old new prop args} {
+  set own [expr {[llength $args] ? [lindex $args 0] : $old}]
   set fixes {}
   set d [devlim::spec $cell $model]
   if {![llength $d]} { return [list $prop $fixes] }
@@ -2648,7 +2910,7 @@ proc devlim::corrections {inst cell model old new prop} {
       } elseif {$kind eq {whole}} {
         continue
       } else {
-        set v [string trim [xschem get_tok $old $tok]]
+        set v [string trim [xschem get_tok $own $tok]]
         if {![regexp {^[1-9][0-9]*$} $v]} { set v $lo }
       }
       if {$v < $lo} { set v $lo }
@@ -3017,10 +3279,11 @@ proc devlim::drc_group {lines} {
 # Clamp the tokens this edit changed. <old>/<new> are the form's before/after strings,
 # <prop> the instance's property string as written. Answers the corrected string, or
 # {} when nothing needed correcting; each correction is said in the CIW.
-proc devlim::clamp_edit {inst cell model old new prop} {
+proc devlim::clamp_edit {inst cell model old new prop args} {
   variable last
   set last {}
-  lassign [devlim::corrections $inst $cell $model $old $new $prop] out fixes
+  # (issue 2201: a seventh word is this device's own text before the edit, handed on)
+  lassign [devlim::corrections $inst $cell $model $old $new $prop {*}$args] out fixes
   set these {}
   foreach fix $fixes {
     lassign $fix tok value msg short

@@ -1114,6 +1114,11 @@ int scope_targets(int displayed_inst, const char *scope, int *targets)
       if(xctx->inst[i].ptr == master) targets[n++] = i;
     }
   } else if(!strcmp(scope, "selected")) {
+    /* issue 2226 (the second reading, F2): the selection as it is NOW. A device selected by
+     * `xschem select instance` (a script; the lines a Cancel's restore leaves in the session
+     * log, given again at a replay) is in the list only once the list is built again; the
+     * write met the list as it stood before, and wrote nothing. */
+    rebuild_selected_array();
     for(k = 0; k < xctx->lastsel; ++k) {
       if(xctx->sel_array[k].type == ELEMENT &&
          xctx->inst[xctx->sel_array[k].n].ptr == master) targets[n++] = xctx->sel_array[k].n;
@@ -1331,7 +1336,13 @@ int propagate_pin_rename(int src_inst, const char *oldlab)
  * which tell the clamp what this edit changed. No provider registered: a no-op.
  * Also called by `xschem setprop instance` (scheduler.c), so a scripted edit is
  * clamped the same way. */
-void devlim_clamp(int i, const char *new_prop, const char *old_prop)
+/* issue 2201: <own_prop> is instance <i>'s OWN property string as it was before this edit.
+ * With `Apply to` on several devices <old_prop> is the SHOWN device's text, and a word typed
+ * as a count was put back to the shown device's count on every one of them (3, 5000, 7 and
+ * 1000 all became 2). The limits put a count that is no number back to what THIS device held
+ * (devlim::corrections reads it from the last word it is given). For `xschem setprop
+ * instance` the two are the same string. */
+static void devlim_clamp_own(int i, const char *new_prop, const char *old_prop, const char *own_prop)
 {
   char *cell = NULL, *model = NULL, *dot;
   const char *base, *res;
@@ -1350,11 +1361,16 @@ void devlim_clamp(int i, const char *new_prop, const char *old_prop)
   tclsetvar("devlim::a_old", old_prop ? old_prop : "");
   tclsetvar("devlim::a_new", new_prop ? new_prop : "");
   tclsetvar("devlim::a_prop", xctx->inst[i].prop_ptr ? xctx->inst[i].prop_ptr : "");
+  tclsetvar("devlim::a_own", own_prop ? own_prop : "");
   res = tcleval("devlim::clamp_edit $devlim::a_inst $devlim::a_cell $devlim::a_model"
-                " $devlim::a_old $devlim::a_new $devlim::a_prop");
+                " $devlim::a_old $devlim::a_new $devlim::a_prop $devlim::a_own");
   if(res && res[0]) my_strdup(_ALLOC_ID_, &xctx->inst[i].prop_ptr, res);
   my_free(_ALLOC_ID_, &cell);
   my_free(_ALLOC_ID_, &model);
+}
+void devlim_clamp(int i, const char *new_prop, const char *old_prop)
+{
+  devlim_clamp_own(i, new_prop, old_prop, old_prop);
 }
 
 /* issue 2062: is <val> a value the limits would not take for <tok> of instance <i>: no number,
@@ -1466,9 +1482,12 @@ static int apply_symbol_prop(const char *new_prop, const char *old_prop,
         char * ss=NULL;
         my_strdup(_ALLOC_ID_, &ss, xctx->inst[*ii].prop_ptr);
         if( set_different_token(&ss, new_prop, old_prop) ) {
+          char *own = NULL; /* issue 2201: this instance's own text before the edit */
+          my_strdup2(_ALLOC_ID_, &own, xctx->inst[*ii].prop_ptr ? xctx->inst[*ii].prop_ptr : "");
           if(!pushed) { xctx->push_undo(); pushed=1;}
           my_strdup(_ALLOC_ID_, &xctx->inst[*ii].prop_ptr, ss);
-          devlim_clamp(*ii, new_prop, old_prop); /* same undo slot as the edit */
+          devlim_clamp_own(*ii, new_prop, old_prop, own); /* same undo slot as the edit */
+          my_free(_ALLOC_ID_, &own);
         }
         my_free(_ALLOC_ID_, &ss);
       }

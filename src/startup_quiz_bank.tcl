@@ -983,6 +983,37 @@ startup_quiz::add info-window-dismiss-in-view {
   proof {[P_proc ::infowindow_inside] && [P_body ::infowindow {after idle {catch infowindow_inside}}]
          && [P_body ::infowindow_inside {geom_inside_screen $z}]}
 }
+# Issue 2202.
+startup_quiz::add propform-prev-next-foot-stays {
+  type tf  kind shipped  topic {Forms in view}
+  q   {Edit Properties opened low on the screen: Next onto a device whose form has more rows
+       makes the form taller upwards, and Prev, Next, OK, Apply and Cancel stay where they
+       were.}
+  ok  true
+  why {Another device can have more rows above the fields (Library, Cell and View where the
+       first had Symbol). Where growing down would take the form's foot into the strip kept
+       free for a task bar, the form moves up by what it gained; elsewhere it grows down as
+       ever. Its smallest size is read again, so dragged short it keeps its buttons whole.
+       The same after a master change in the form or a press on another device.}
+  proof {[P_body ::slickprop::nav {catch {slickprop::fit_again $h0}}]
+         && [P_body ::slickprop::on_identity_changed {catch {slickprop::fit_again $h0}}]
+         && [P_body ::slickprop::on_selection_changed {catch {slickprop::fit_again $h0}}]
+         && [P_body ::slickprop::fit_again {[screen_usual taskbar]}]}
+}
+# Issue 2203.
+startup_quiz::add propform-field-area-follows-screen {
+  type tf  kind myth  topic {Forms in view}
+  q   {On a screen 600 pixels high, Edit Properties of a symbol with 30 attributes comes up
+       with OK, Apply and Cancel below the screen.}
+  ok  false
+  why {The list of fields takes the height the screen leaves beside the rest of the form,
+       and scrolls: the buttons are in view and the last field is reached with the wheel or
+       the scrollbar. On a screen that holds the form nothing changes. A question box (Yes,
+       No) now has a smallest size too: dragged short it stops with its buttons whole.}
+  proof {[P_body ::slickprop::edit_form {set ih [slickprop::fields_room $ih]}]
+         && [P_body ::slickprop::fields_room {screen_room .dialog}]
+         && [P_body ::alert_ {catch {dialog_minsize_floor .alert}}]}
+}
 
 # -------------------------------------------------------------------------- Files
 startup_quiz::add autosave {
@@ -6838,6 +6869,39 @@ startup_quiz::add propform-limits-line-in-form {
          && [P_body ::slickprop::limits_line {-after .dialog.fnav}]
          && [P_body ::slickprop::ok {slickprop::after_apply $did $press ; return}]
          && [P_body ::slickprop::after_apply {devlim::press_say $press $shown}]}
+}
+# ------------------------------------------------------------------------ Apply to
+# Issue 2201.
+startup_quiz::add propform-word-count-own {
+  type tf  kind myth  topic {Apply to}
+  q   {Five sky130 resistors are selected, Apply to is on All Selected, and you type abc into
+       ns and press Return there. Every one of them now has the count of the resistor the
+       form shows.}
+  ok  false
+  why {What is no number is not written as a count: each resistor is put back to the count
+       it held itself (to the largest count allowed, if it held more), and each is told in
+       the Command window. The form stays up with the sentence in its line; one u gives
+       everything back. A number you type (7, or 2.5, which becomes 3) still goes to every
+       selected resistor.}
+  only  {[llength [info commands ::sky130_fet_drc]] > 0}
+  proof {[P_body ::devlim::corrections {set v [string trim [xschem get_tok $own $tok]]}]
+         && [P_has src/editprop.c {devlim_clamp_own(*ii, new_prop, old_prop, own);}]}
+}
+# Issue 2226.
+startup_quiz::add propform-all-selected-says-unwritten {
+  type tf  kind myth  topic {Apply to}
+  q   {In Edit Properties with Apply to on All Selected you click on the empty sheet, type a
+       value and press OK. The form closes and the value is gone.}
+  ok  false
+  why {All Selected writes the selected devices of the cell the form shows. With none
+       selected nothing is written: the form stays with what you typed and says so in its
+       own line. Set Apply to to Only Current and press OK to write the device it shows.
+       Selected devices of another cell are not written either: the form stays and its
+       line counts them; OK again closes it.}
+  proof {[P_body ::slickprop::do_apply {slickprop::unwritten_say}]
+         && [P_body ::slickprop::unwritten_say {set short "Nothing was written: }]
+         && [P_body ::slickprop::left_out_say {selected devices $were not written}]
+         && [P_body ::slickprop::ok {catch {slickprop::limits_line $left}}]}
 }
 startup_quiz::add limits-size-said-status-line {
   type tf  kind myth  topic {Typed commands}

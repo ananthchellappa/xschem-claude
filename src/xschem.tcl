@@ -16964,6 +16964,7 @@ proc alert_ {txtlabel {position +200+300} {nowait {0}} {yesno 0}} {
   pack .alert.b1 -side left -fill x -expand yes
   if {$yesno} {pack .alert.b2 -side left -fill x -expand yes}
   catch {place_inside_screen .alert} ;# issue 1955: a form by the pointer near an edge
+  catch {dialog_minsize_floor .alert} ;# issue 2203: dragged short, the box stops with its buttons whole
   tkwait visibility .alert
   # grab set .alert
   focus .alert.b1
