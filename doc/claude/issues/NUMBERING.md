@@ -5305,7 +5305,13 @@ to a checkout this branch cannot see. Do not "reclaim" them.
 - **2161** to **2191** and **2219**, taken on 2026-12-10 and 2026-12-11 by the driver of the batch `doc/claude/left_1915_batch/` for the FIRST BATCH of its twelfth round (the user's delegation of 10 December: every open card answered by its own recommendation; two items of the user's own first). Each number's issue file says in its first line what it is; the round's record is the batch's `LEDGER.md`, "The twelfth round, first batch". No other checkout on this machine held a file or a reservation of 2161 to 2240 when they were taken, and again at the landing (2026-12-11).
 - **2192** to **2218** and **2220** to **2240** are HELD for that round's second batch (one number per card of its plan; the numbers it does not use are freed at its landing). Do not mint from them. Each one, so that a search for a single number finds this line: 2192 2193 2194 2195 2196 2197 2198 2199 2200 2201 2202 2203 2204 2205 2206 2207 2208 2209 2210 2211 2212 2213 2214 2215 2216 2217 2218 2220 2221 2222 2223 2224 2225 2226 2227 2228 2229 2230 2231 2232 2233 2234 2235 2236 2237 2238 2239 2240.
 
-**The next free number is 2241.**
+~~**The next free number is 2241.**~~
+
+- **2192** to **2211**, **2213** to **2217**, **2220** to **2236** and **2238** to **2246**, taken on 2026-12-11 and 2026-12-12 by the driver of the batch `doc/claude/left_1915_batch/` for the SECOND BATCH of its twelfth round (the user's standing delegation of 11 December: every decision point by the driver's recommendation, each one a card of a live page the user can overrule). 2192 to 2240 are the numbers the line above held; **2241** to **2246** were minted during the batch for six faults its closing readers found on one item's road (the lines of the session log). Each number's issue file says in its first line what it is; the batch's record is the batch's `LEDGER.md`.
+- **2212** and **2218**, held by the line above, were not used: no issue file has either number and neither names anything. They are free again, like any number below the pointer that was never taken: mint one only by the two checks at the head of this file.
+- **2237** is TAKEN for the first item of that round's third batch (a click or a drag on the free end of a wire leaves another wire selected, and Delete deletes that one); its issue file comes with that item. Do not mint it.
+
+**The next free number is 2247.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**
 It used to carry a trailing clause naming the number just taken, and the recipe's `tail -n1` then
