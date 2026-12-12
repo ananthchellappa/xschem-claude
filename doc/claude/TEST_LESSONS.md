@@ -1922,6 +1922,37 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   `test_hover_pin_release_2223`). A drag row there gives the gesture up
   (`xschem abort_operation`) BEFORE its release: a drag from a pin leaves a wire otherwise,
   and "undo if modified" takes a fixture step back when the flag was never cleared.
+- **In the Waveform Viewer a right-button box in one strip moves the X of EVERY strip of
+  its sub-window** (the strips of a sub-window show one X; only the Y is the strip's own).
+  A row that zooms one strip and then expects "the untouched strip" on the whole run reads
+  the box's X there, and after a longer run a Y fitted over that window (rows NA2221-Z1
+  and NA2222-U3 of issues 2221 and 2222 were written so and were red on the repaired code).
+  Compare with the same road without the action under test (`seen1 eq seen0`), as row
+  `N2161-S ...A STRIP SOMEBODY ZOOMED` does. And **the windows a strip stores are written
+  by more commands than the one under test**: a strip or a waveform moved and a split
+  store every strip's X and Y (issue 2221, Open 1; a marker placed did too until that
+  issue's repair pass), so read `stored` before the action as well as after it.
+- **A window that is CARRIED from one rebuild to the next, and not stored, lasts only as
+  long as every rebuild carries it.** A row that reads it right after the command proves
+  nothing about the designer's next action. The strip a delete empties (issue 2221) kept
+  its X after the delete and lost it at the Shared X tick and at `u`, each of which hands
+  the first strip's X to the others and takes away what a strip carried when the first
+  names none; a right-button box drawn in it then sent every strip a thousand times off
+  the data. Try the tick, `u`, `U`, a second tab and back, and a box in THAT strip (rows
+  NA2221-D3, D3b, D3c, D7, D7b), and check that every X drawn lies inside the data.
+  And the doors that rebuild from the model ALONE carry nothing by design: another result
+  from the results bar, `wviewer::display_raw`, a state saved and loaded, the window closed
+  and restored (band NA2221-X; the closing reader found the four of them unheld).
+- **Which of two key sequences Tk runs is not one order, and a row that binds sequences
+  again changes it.** Of two matching sequences neither of which names all the other's
+  modifiers, the one bound LATER wins; so a sequence naming four modifiers lost to one
+  naming three that was bound after it, and only a sequence that names ALL the modifiers
+  of the press is safe. A row that binds the product's sequences again (to try a settings
+  file's own binding) makes them the newer ones for every row after it: the row for
+  Ctrl-Alt-Shift-D with Caps Lock and Mod4 was green on the faulty code when it stood
+  after such a band and red when it stood before it (issue 2222, band NA2222-F before
+  band NA2222-C). With Shift and Caps Lock both in the state a generated press delivers
+  the SMALL letter: bind `-Key-d`, and print `%K` before believing a sequence.
 
 ## 5. Registration, gates and flakes
 

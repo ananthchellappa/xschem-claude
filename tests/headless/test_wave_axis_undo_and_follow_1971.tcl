@@ -923,6 +923,12 @@ if {$::have_x && [winfo exists .drw]} {
   runplot {a1 a2} 0
   set wz [b3box 0]
   minvoke $::vtop.wvmenubar.graph {Add Graph}
+  # (issue 2221, its repair pass: Delete Empty Strips no longer writes the
+  # windows on screen into the strips that stay; a strip moved still does,
+  # issue 1945's Limits, so the empty strip is moved first to make the state
+  # this row is about)
+  pcall {wviewer::move_strip 1 0 $tok}
+  update ; ctx
   set rd [pcall {wviewer::delete_empty_strips $tok}]
   update ; ctx
   set st0 [stored]
@@ -931,7 +937,7 @@ if {$::have_x && [winfo exists .drw]} {
   runplot {a1 a2} 1
   set Y0 [ys]
   set k [keyu]
-  check "YD1 the card: a Y window nobody typed (a box zoom that Add Graph and Delete Empty Strips left STORED in the strip), then a run's plot that puts the same traces back fitted and with Log X (the first AC run), then u: the curves stay fitted (before: the stored Y window came back under them)" \
+  check "YD1 the card: a Y window nobody typed (a box zoom that Add Graph, the empty strip moved to the first place and Delete Empty Strips left STORED in the strip: a move writes the windows on screen into the strips), then a run's plot that puts the same traces back fitted and with Log X (the first AC run), then u: the curves stay fitted (before: the stored Y window came back under them)" \
     [list $rd $st0 [expr {![same_wins [lrange [lindex $wz 0] 2 3] [lindex $Y0 0]]}] $k [same_wins [ys] $Y0] [lrange [lindex [stored] 0] 2 3]] {1 {{F F F F}} 1 ok 1 {a a}}
   check "YD2 ...and that press, which showed nothing, said so" [word] "no more to undo: plot step, no change"
   one3 0

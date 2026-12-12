@@ -247,10 +247,13 @@ check "AF2 ...and Add Graph is one of them, bound to wviewer::add_graph" \
 #     `-command [list ...]` value, which is not command position, so this
 #     derivation cannot follow them. That is the declared limit above, not a
 #     verdict about those dialogs.
-#   Clear All and Delete All Markers log but take no undo point. That is a
-#     SEPARATE pre-existing gap, filed rather than fixed here, and this row is
-#     what stops it being forgotten: the day one of them gains an undo point,
-#     or a third entry loses one, AF3 says so.
+#   Delete All Markers logs but takes no undo point in a proc this derivation
+#     can follow. That is a SEPARATE pre-existing gap, filed rather than fixed
+#     here, and this row is what stops it being forgotten: the day it gains an
+#     undo point, or another entry loses one, AF3 says so.
+#   Clear All was the second such entry until issue 2222 (2026-12-11): it
+#     takes ONE undo point now (wviewer::clear_all; the rows NA2222-U of
+#     tests/headless/test_wave_clear_all_undo_2222.tcl press `u` after it).
 # Add Graph's own pair is the defect this suite closes, and AF3 is the
 # instrument that states it: no sentence here needs to name the value, because
 # the row recomputes the whole map every run and prints both sides on a miss.
@@ -272,7 +275,7 @@ set ag_want [list \
   {Axes...}             {0 0} \
   {Keep Selected Only}  {1 1} \
   {Clear SubWin}        {1 1} \
-  {Clear All}           {0 1} \
+  {Clear All}           {1 1} \
   {Delete All Markers}  {0 1} \
   {Delete Empty Strips} {1 1} \
   {Split Strip}         {1 1} \

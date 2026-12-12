@@ -850,6 +850,12 @@ if {$::have_x && [winfo exists .drw]} {
   one3 0
   runplot {a1 a2} 0
   minvoke $::vtop.wvmenubar.graph {Add Graph}
+  # (issue 2221, its repair pass: Delete Empty Strips no longer writes the
+  # windows on screen into the strips that stay; a strip moved still does,
+  # issue 1945's Limits, so the empty strip is moved first to make the state
+  # this row is about)
+  pcall {wviewer::move_strip 1 0 $tok}
+  update ; ctx
   set rd [pcall {wviewer::delete_empty_strips $tok}]
   update ; ctx
   set st0 [stored]
@@ -857,7 +863,7 @@ if {$::have_x && [winfo exists .drw]} {
   runplot {a1 a2} 1
   set X0 [xs]
   set k [keyu]
-  check "TR8 a linear plot, Graph > Add Graph, Delete Empty Strips (the strip stores the windows it shows), then a run whose plot puts the same traces back with Log X: u leaves Log X and the X window on screen (before this pass the new curves stood on the old linear window)" \
+  check "TR8 a linear plot, Graph > Add Graph, the empty strip moved to the first place (a move writes the windows on screen into the strips) and Delete Empty Strips: the strip stores the windows it shows; then a run whose plot puts the same traces back with Log X: u leaves Log X and the X window on screen (before this pass the new curves stood on the old linear window)" \
     [list $rd $st0 $k [logs] [same_wins [xs] $X0] [lrange [lindex [stored] 0] 0 1]] {1 {{F F F F}} ok {{1 0}} 1 {a a}}
 
   # T1 (the fourth pass): the step of a run brings back OTHER traces. The

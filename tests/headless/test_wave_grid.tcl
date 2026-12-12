@@ -245,7 +245,7 @@ proc wvproc_body {src name} {
 }
 
 # THE RULE: a regenerate that carries the current strips forward must capture
-# first. The gx_must list does; the three exemptions below replace the model
+# first. The gx_must list does; the exemptions below replace the model
 # wholesale and must not. gx_must + gx_exempt + the gx_pre sites that already
 # captured pre-0194 = every call site, and GX4 asserts exactly that sum, so the
 # three lists have to be kept in step with the source rather than approximated.
@@ -312,19 +312,36 @@ proc wvproc_body {src name} {
 # gx_must and not gx_pre on purpose: frozen into the model, the axes of a strip
 # nobody zoomed would stop following the next run (band N2161-S of
 # tests/headless/test_wave_keep_selected_2161.tcl measures it).
+# ⚠ `delete_items` MOVED HERE FROM gx_pre WITH ISSUE 2221 (2026-12-11): Graph >
+# Delete... and the Delete key froze the window of every strip they left into
+# the model, and a later, longer run was drawn cut off in them. It carries the
+# strips that stay forward as Close SubWin and Keep Selected Only do (band
+# NA2221-S of tests/headless/test_wave_delete_keeps_windows_2221.tcl measures
+# it). Until then GX3 held it to the full capture on purpose.
+# ⚠ `clear_all` MOVED HERE FROM gx_exempt WITH ISSUE 2222 (2026-12-11): Graph >
+# Clear All makes an undo step now, and the fold is what that step holds (the
+# selection and the markers of the strips it takes away). It still rebuilds
+# plain: nothing of the old strips is carried onto the one empty strip (GZP20
+# names it among the plain rebuilds).
+# ⚠ `delete_empty_strips` MOVED HERE FROM gx_pre WITH THE REPAIR PASS OF ISSUE
+# 2221 (2026-12-11): Graph > Delete Empty Strips (the key `e`) is the next key
+# after a delete that leaves empty strips, and it froze the window of every
+# strip that stayed as the delete had. It carries them forward now (band
+# NA2221-E of tests/headless/test_wave_delete_keeps_windows_2221.tcl).
 set gx_must {configure_apply display_raw attach_raw add_trace add_graph
              plot_signals grid_apply sharedx_toggle apply_range wheel_zoom
              pan_x axes_write set_axis_scale
              select_tab new_tab close_tab paste_traces paste_payload
              rawbar_load new_subwin close_subwin clear_subwin set_text_size
              sw_stored_settle owned_clear hold_settle overlay_latest unpin_and_tidy
-             run_follow reload step_rows door_undrawn keep_strips}
+             run_follow reload step_rows door_undrawn keep_strips
+             delete_items clear_all delete_empty_strips}
 set gx_pre  {move_strip move_trace move_traces move_trace_to_new_strip
-             split_strip delete_empty_strips delete_items}
-set gx_exempt {restore state_apply clear_all}
+             split_strip}
+set gx_exempt {restore state_apply}
 # TABS (doc/claude/specs/waveform_viewer_tabs.md). All five carry the fold and
 # then regenerate, so they are gx_must, not exemptions -- and the reason is NOT
-# the one the exemptions give. `restore`/`state_apply`/`clear_all` replace the
+# the one the exemptions give. `restore`/`state_apply` replace the
 # model wholesale from a source that owes the outgoing rects nothing; a tab
 # switch replaces it from a source (the stash) that is ABOUT TO BE WRITTEN with
 # those very rects, so the fold is what carries the outgoing tab's selection
@@ -350,7 +367,7 @@ foreach p $gx_exempt {
     [regexp -all {capture_live_(view|graph)_state} [wvproc_body $wsrc wviewer::$p]] 0
 }
 foreach p $gx_pre {
-  # the seven pre-0194 sites keep the FULL capture (a content edit means to
+  # the pre-0194 sites of this list keep the FULL capture (a content edit means to
   # freeze the view it is editing); 0194 must not have converted them. ANCHORED:
   # `capture_live_graph_state $token` is a strict PREFIX of the auto-safe
   # `... $token 0 1`, so a `string first` would report green on exactly the
@@ -359,8 +376,8 @@ foreach p $gx_pre {
     [regexp -all {capture_live_graph_state \$token *(;#[^\n]*)?\n} \
        [wvproc_body $wsrc wviewer::$p]] 1
 }
-# no unclassified site: 18 + 7 + 3 accounts for every `regenerate $token` call
-# (18 since item 13 added rawbar_load; the sum is computed below, not hardcoded)
+# no unclassified site: the three lists account for every `regenerate $token` call
+# (the sum is computed below, not hardcoded)
 check "GX4 every regenerate call site is classified by the rule" \
   [pcall {count_emitters $wv {wviewer::regenerate \$token}}] \
   [expr {[llength $gx_must] + [llength $gx_pre] + [llength $gx_exempt]}]
@@ -1859,11 +1876,20 @@ check "GH2 every shipped WaveViewer default has a guide row" $gh_nb [llength $gh
 # default of Ctrl-D (Clear All) does not answer a press that carries Alt (the
 # user's location note in the Cadence-style profile). Band N2161-C of
 # tests/headless/test_wave_keep_selected_2161.tcl types them.
+# ⚠ A FIFTH, ADDED WITH ISSUE 2222 (2026-12-11): `wv_x`, the same three forms
+# of Ctrl-D with Mod4 and with Mod5 (the Super or Windows key, AltGr). No key
+# of the viewer and no guide row either: their script only lets the key go
+# on, so that only Ctrl-D itself is Clear All. Band NA2222-C of
+# tests/headless/test_wave_clear_all_undo_2222.tcl types them.
+# ⚠ A SIXTH, ADDED WITH THE REPAIR PASS OF ISSUE 2222 (2026-12-11): `wv_up`,
+# the forms of the CAPITAL D with Mod4 and with Mod5, beside the default of
+# Ctrl-Shift-D (Clear SubWin), in a second loop over the two modifiers: no
+# key of the viewer, no guide row. Band NA2222-D of the same suite types them.
 set gh_var {}
 foreach gh_line [split $gh_idb "\n"] {
   if {[regexp {^\s*bind WaveViewer \$(\w+)} $gh_line -> gh_v]} { lappend gh_var $gh_v }
 }
-check "GH2b the defaults bound through a variable are the four named: the editor's dimming toggle, the Caps Lock forms of two keys that have their guide rows, and the three sequences that keep Ctrl-D with Alt off Clear All" \
+check "GH2b the defaults bound through a variable are the six named: the editor's dimming toggle, the Caps Lock forms of two keys that have their guide rows, the three sequences that keep Ctrl-D with Alt off Clear All, the six that keep Ctrl-D with Mod4 or Mod5 off it, and the ten that keep the capital D with Mod4 or Mod5 off Clear SubWin" \
   [list $gh_var \
         [regexp {foreach wv_alt \{<Control-Alt-Key-d> <Control-Alt-Shift-Lock-Key-d> <Control-Alt-Shift-Lock-Key-D>\}} $gh_idb] \
         [regexp -all -line {^\s*bind WaveViewer \$wv_alt \{continue\}$} $gh_idb] \
@@ -1871,8 +1897,11 @@ check "GH2b the defaults bound through a variable are the four named: the editor
         [regexp {set wv_ovl <Alt-Shift-Key-p>} $gh_idb] \
         [expr {{Alt-Shift-Key-P} in $gh_seqs}] \
         [regexp {set wv_keep <Alt-Shift-Key-d>} $gh_idb] \
-        [expr {{Alt-Shift-Key-D} in $gh_seqs}]] \
-  {{wv_keep wv_alt wv_ovl wv_seq} 1 1 1 1 1 1 1}
+        [expr {{Alt-Shift-Key-D} in $gh_seqs}] \
+        [regexp -all -line {^\s*foreach wv_mod \{Mod4 Mod5\} \{$} $gh_idb] \
+        [regexp -all -line {^\s*bind WaveViewer \$wv_x \{continue\}$} $gh_idb] \
+        [regexp -all -line {^\s*bind WaveViewer \$wv_up \{continue\}$} $gh_idb]] \
+  {{wv_keep wv_alt wv_x wv_ovl wv_up wv_seq} 1 1 1 1 1 1 1 2 1 1}
 
 # the menu twins: label + accelerator, spelled exactly as the guide claims. The
 # source writes the label braced or bare depending on whether it has a space, so
@@ -3290,8 +3319,9 @@ if {[info exists ::has_x] && [info commands winfo] ne {}} {
   pcall {wviewer::set_target_strip 0 $tok}
 
   # --- a zoom made AFTER the model was told what the rects show -----------------
-  # wviewer::marker_changed (every marker gesture) writes the live windows into
-  # the model with no rebuild, and View > Fit fits on the rects with no rebuild
+  # wviewer::marker_changed (every marker gesture) wrote the live windows into
+  # the model with no rebuild until issue 2221 (it writes no axis since; the
+  # rows GV18 below still zoom after it), and View > Fit fits on the rects with no rebuild
   # (since issue 1922 it leaves the model's ends blank, where it used to write
   # the fit there). The next carrying rebuild must not take either for a range
   # the screen has not shown yet and go back to it.
@@ -3306,12 +3336,15 @@ if {[info exists ::has_x] && [info commands winfo] ne {}} {
   pcall {wviewer::grid_toggle 1 $tok}
   gv_fresh $tok $vdrw
   xschem new_schematic switch $vdrw
-  check "GV18 the hook every marker gesture calls: the model takes the windows on screen" \
+  # ⚠ TURNED WITH THE REPAIR PASS OF ISSUE 2221 (2026-12-11): the hook wrote
+  # the windows on screen into the model (expected: the two zoomed windows),
+  # and every strip was fixed on them after one marker. It writes no axis now.
+  check "GV18 the hook every marker gesture calls: the model takes NO window (issue 2221; until then it took the windows on screen)" \
     [list [pcall {wviewer::marker_changed}] [gz_model $tok]] \
-    [list 1 [list $gv_s0 $gv_s1]]
+    [list 1 $gz_auto]
   xschem new_schematic switch $vdrw
   xschem graph_axis_zoom 1 x 0.3 0.35
-  check "GV18 the fixture: zoomed further after the fold" \
+  check "GV18 the fixture: zoomed further after the hook" \
     [lmap gv_r [gz_axes $vdrw] {lrange $gv_r 0 1}] {{0.3 0.35} {0.3 0.35}}
   pcall {wviewer::grid_toggle {} $tok}
   check "GV18 that later zoom survives Ctrl-G" \

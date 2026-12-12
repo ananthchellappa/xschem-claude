@@ -1637,6 +1637,34 @@ proc ase::ui::build {key top} {
   # captured AFTER theming so "idle" restores the themed panel color
   variable idlebg
   set idlebg($key) [$top.status.stat cget -background]
+  # a key of the Waveforms window typed with the keyboard on this window
+  # (issue 2220)
+  catch {ase::ui::viewer_keys $top}
+}
+
+# THE WAVEFORMS WINDOW'S KEYS, TYPED WITH THE KEYBOARD ON THE SESSION WINDOW
+# (issue 2220). A run started here leaves the keyboard here (issues 2121 and
+# 2122), and what the run plotted is in the Waveforms window. With the pointer
+# taken onto the plot and nothing clicked, a key of the viewer (Alt-Shift-D,
+# u, f, Ctrl-G ...) went to this window, where it means nothing, and nothing
+# was said: measured in the user's form after the strip's `N&>` and after
+# Simulation > `Netlist and Run`, with the Waveforms window there and with
+# the run bringing it up.
+# The session window's TOPLEVEL now carries the binding tag every schematic
+# canvas carries (wviewer::key_door_attach, src/wave_viewer.tcl): a key Tk
+# hands the toplevel is the viewer's while a viewer's context is the current
+# one and the pointer rests in that viewer's window, by the schematic
+# window's own rule (wviewer::key_door); the key then runs nothing here, the
+# window's own Ctrl-w included. Every other key goes on as it always did.
+# The key is handed on; the keyboard and the windows stay where they are.
+# THE TOPLEVEL ALONE. The tag is one of the toplevel's own, not a binding on
+# its path (the path is a tag of every widget inside the window): a key typed
+# while the keyboard is in the Temp entry, in a pane or in a form of this
+# window stays there, whatever is under the pointer.
+# 1 when the window carries the tag afterwards, else 0 (no Tk, no viewer code).
+proc ase::ui::viewer_keys {top} {
+  if {[info commands ::wviewer::key_door_attach] eq {}} { return 0 }
+  return [wviewer::key_door_attach $top]
 }
 
 # One themed treeview pane: columns + headings, vertical scrollbar, the

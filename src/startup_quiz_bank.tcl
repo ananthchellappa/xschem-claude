@@ -2547,6 +2547,25 @@ startup_quiz::add wv-undo-brings-back-only-a-typed-y {
          && [wviewer::dget [lindex [lindex [wviewer::replace_step_kind [list [list [dict create traces {{expr a name a vec a color 4}} logx 0 logy 0 x1 {} x2 {} y1 0.9 y2 0.92]] 0 {} replace] [list [dict create traces {{expr a name a vec a color 4}} logx 1 logy 0 x1 {} x2 {} y1 {} y2 {}]]] 0] 0] y1 -] eq {}
          && [wviewer::dget [lindex [lindex [wviewer::replace_step_kind [list [list [wviewer::ytyped_mark [dict create traces {{expr a name a vec a color 4}} logx 0 logy 0 x1 {} x2 {} y1 1 y2 100]]] 0 {} replace] [list [dict create traces {{expr a name a vec a color 4}} logx 1 logy 0 x1 {} x2 {} y1 {} y2 {}]]] 0] 0] y1 -] == 1}
 }
+startup_quiz::add wv-clear-all-undo {
+  type mc  kind howto  topic {Waveform viewer undo}
+  q   {You pressed Ctrl+D in the Waveform Viewer by mistake and every strip is gone.
+       How do you get them back?}
+  a   {{Press u: Clear All is one undo step}
+       {There is no way back: Clear All cannot be undone}
+       {Press Ctrl+R to read the results again}
+       {Run the simulation again}}
+  ok  0
+  why {Since issue 2222 Clear All (Ctrl+D, Graph > Clear All) is one undo step like every
+       other removal of the viewer: u gives the strips back with their waveforms, markers,
+       selection and zoom, and U empties the window again. And only Ctrl+D itself is Clear
+       All: pressed with Alt held, or with the X server's Mod4 or Mod5 modifier held (which
+       keys carry those is the keyboard map's), the chord takes nothing away.}
+  proof {[P_body ::wviewer::clear_all {wviewer::step_holds_view $token $view}]
+         && [P_proc ::wviewer::step_holds_view]
+         && [P_has src/wave_viewer.tcl {foreach wv_mod {Mod4 Mod5}}]
+         && [P_has src/wave_viewer.tcl {bind WaveViewer $wv_up {continue}}]}
+}
 startup_quiz::add wv-strip-drops-unit-for-other-unit {
   type tf  kind shipped  topic {Waveform viewer axes}
   q   {In the Waveform Viewer, a phase trace dragged onto a strip that reads in dB
@@ -2770,6 +2789,20 @@ startup_quiz::add wv-reload-says-the-selected-result-is-gone {
          && [P_body ::wviewer::attach_raw {catch {::ase::ui::viewaway_read $token $rawfile}}]}
 }
 # issue 2022: a phase stands apart in single-plot mode.
+startup_quiz::add wv-delete-keeps-windows {
+  type tf  kind myth  topic {Waveform viewer reload}
+  q   {After you delete one strip in the Waveform Viewer, the strips that stay are held on
+       the X and Y windows they showed, so a longer run read with Ctrl-R is drawn cut off
+       where the old one ended.}
+  ok  false
+  why {It was so until issue 2221. A delete (Graph > Delete..., the Delete key) now leaves
+       the windows of the strips that stay as they were: a strip nobody zoomed stays
+       automatic and shows the whole of the next run, a strip you zoomed stays zoomed, and
+       u gives every strip back as it stood.}
+  proof {[P_body ::wviewer::delete_items {wviewer::step_holds_view $token $view}]
+         && [P_body ::wviewer::delete_items {wviewer::capture_live_view_state $token}]
+         && ![P_body ::wviewer::delete_items {wviewer::capture_live_graph_state $token}]}
+}
 startup_quiz::add wv-phase-row-gets-its-own-strip {
   type mc  kind howto  topic {Waveform viewer strips}
   q   {An AC bench plots two voltages and a phase row, ph(out), with the Waveform Viewer
@@ -6351,6 +6384,25 @@ startup_quiz::add ciw-names-waveforms-window {
          && [P_body ::notify_window_active {wviewer::token_for_canvas [xschem get current_win_path]}]
          && [P_body ::wviewer::open {set ::wviewer::making [list $token $before]}]}
 }
+startup_quiz::add ase-run-then-viewer-key-no-click {
+  type mc  kind howto  topic {The end of a run}
+  q   {You press N&> in the ASE-L window; the run ends and its plot is in the Waveforms
+       window. You take the pointer onto the plot and, without clicking, press Ctrl+G.
+       What happens?}
+  a   {{The grid of the Waveforms window is switched: the key is handed on to the viewer under the pointer}
+       {Nothing: the keyboard is still on the ASE-L window, so the key is lost}
+       {The keyboard moves to the Waveforms window, and the next press switches the grid}
+       {The ASE-L window comes in front}}
+  ok  0
+  why {Since issue 2220. A run started in the ASE-L window leaves the keyboard there, and
+       the ASE-L window now hands a key on to the Waveforms window the pointer rests in, as
+       the schematic window does: u, f, Ctrl+G, Alt+Shift+D answer with no click. The
+       keyboard is not moved, and a key typed into the Temp entry or a pane stays there.}
+  proof {[P_proc ::ase::ui::viewer_keys]
+         && [P_body ::ase::ui::viewer_keys {wviewer::key_door_attach $top}]
+         && [P_body ::ase::ui::build {ase::ui::viewer_keys $top}]}
+}
+
 startup_quiz::add run-key-says-when-busy {
   type mc  kind howto  topic {Run key on the sheet}
   q   {A campaign is under way and you press the run key (Ctrl+Alt+Shift+R) on the

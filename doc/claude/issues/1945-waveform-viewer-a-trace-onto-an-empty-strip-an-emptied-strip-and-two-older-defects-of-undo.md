@@ -268,7 +268,8 @@ tick).
 - **The strips a split, a move or a delete leaves on screen store the window they show**, as
   before: these commands write the view into the strips, so without `u` the next run on
   another sweep is not fitted in them (View > `Fit` fits). The repair is for what `u`
-  gives back.
+  gives back. (Since issue 2221, 2026-12-11, a delete no longer does: it leaves the
+  windows of the strips that stay as they were. A split and a move still do.)
 - **A new run whose results no longer hold a trace** keeps the trace on its strip, not drawn,
   as before; the strip is not emptied and keeps its unit. Read in the code, not driven.
 - **A strip in `dB` or `deg` emptied by a delete and then filled by a plot** is fitted in Y,

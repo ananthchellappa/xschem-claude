@@ -10803,7 +10803,13 @@ proc wviewer::display_raw {token rawfile sim_type node {color 4}} {
   # guard would refuse a capture placed after it, silently) and before the `gs`
   # read (capture writes through set_graphs).
   wviewer::capture_live_view_state $token
-  set gs [dict get [wviewer::layout_for $token] graphs]
+  # issue 2221: this door rebuilds from the model alone; the strip a delete
+  # emptied keeps the X it shows (wviewer::emptied_x_held)
+  # (caught: a window that has no rects to read comes through as it did)
+  set lay2221 [wviewer::layout_for $token]
+  set gs [dict get $lay2221 graphs]
+  catch {set gs [wviewer::emptied_x_held $gs \
+            [wviewer::dget $lay2221 sharedx 0] [wviewer::view_take $token]]}
   if {![llength $gs]} { set gs [list [wviewer::empty_graph]] }
   set G [lindex $gs 0]
   set trs [dict get $G traces]
@@ -11124,12 +11130,19 @@ proc wviewer::restore_tabs {token vdict} {
 # no highlight set -- a saved layout carries the state, not the transient chrome
 # or the history that produced it). The ACTIVE tab is taken from the LIVE
 # arrays, the others from the stash. Deliberately does NOT call tab_freeze:
-# that reads the rects and would switch the xschem context inside what the ASE
-# state save expects to be a pure read.
-proc wviewer::tabs_serialize {token} {
+# that reads the rects and writes the stash.
+# IT IS NOT A PURE READ OF THE ENGINE AND NEVER WAS: its one caller,
+# wviewer::snapshot, enters the viewer's context and leaves it again (for the
+# raw selection, wviewer::selected_rawfile, since before issue 2221; for the
+# view on screen, wviewer::view_take, since that issue). What it leaves
+# unchanged is the live model, the stash, the undo list and the picture.
+proc wviewer::tabs_serialize {token {lay {}}} {
   set recs [wviewer::tab_records $token]
   if {[llength $recs] < 2} { return {} }
   set cur [wviewer::tab_index $token]
+  # `lay`: the layout of the tab in view as the caller wants it written
+  # (wviewer::snapshot, issue 2221); the live one when not given
+  if {$lay eq {}} { set lay [wviewer::layout_for $token] }
   set out {}
   set i 0
   foreach r $recs {
@@ -11137,12 +11150,22 @@ proc wviewer::tabs_serialize {token} {
     # it was (wviewer::held_plain); the kept data lives in memory only
     if {$i == $cur} {
       lappend out [dict create name [wviewer::dget $r name "Tab [wviewer::dget $r id $i]"] \
-                     layout [wviewer::layout_held_plain [wviewer::layout_for $token]] \
+                     layout [wviewer::layout_held_plain $lay] \
                      mode   [wviewer::base_mode $token] \
                      target [wviewer::target_index $token]]
     } else {
+      # issue 2221 (the last pass): a tab that is not in view is written from
+      # its stash, and the X of a strip a delete emptied in it lives in the
+      # view the tab was left with (`seen`, wviewer::tab_freeze), not in its
+      # layout: the same helper, asked of the stash. The stash is not written.
+      set rl [wviewer::dget $r layout [dict create sharedx 0 graphs {}]]
+      catch {
+        set rg [wviewer::emptied_x_held [wviewer::dget $rl graphs {}] \
+                  [wviewer::dget $rl sharedx 0] [wviewer::dget $r seen {}]]
+        if {$rg ne [wviewer::dget $rl graphs {}]} { set rl [dict replace $rl graphs $rg] }
+      }
       lappend out [dict create name [wviewer::dget $r name "Tab [wviewer::dget $r id $i]"] \
-                     layout [wviewer::layout_held_plain [wviewer::dget $r layout [dict create sharedx 0 graphs {}]]] \
+                     layout [wviewer::layout_held_plain $rl] \
                      mode   [wviewer::dget $r mode single] \
                      target [wviewer::dget $r target 0]]
     }
@@ -11275,7 +11298,20 @@ proc wviewer::snapshot {token prev} {
     # would otherwise mark every session dirty. An older build reading a new
     # file sees the active tab and ignores `tabs`; a new build reading an old
     # file finds no `tabs` and builds a one-tab viewer. No version bump.
-    set tabs [wviewer::tabs_serialize $token]
+    # issue 2221: a saved state is read back from the model alone; the strip a
+    # delete emptied is written with the X it shows (wviewer::emptied_x_held)
+    # INTO THE SNAPSHOT, the flat keys and the record of the tab in view. The
+    # live window's model is not written: saving a state changes nothing in it.
+    # Caught, each step: a window that cannot be entered or has no rects to
+    # read (a model-only one) is written as its model has it, as before.
+    if {![catch {wviewer::enter_ctx $token 1} tk2221] && [lindex $tk2221 0] == 1} {
+      catch {
+        set lay [dict replace $lay graphs [wviewer::emptied_x_held \
+          [wviewer::dget $lay graphs {}] [wviewer::dget $lay sharedx 0] [wviewer::view_take $token]]]
+      }
+      catch {wviewer::leave_ctx $token $tk2221}
+    }
+    set tabs [wviewer::tabs_serialize $token $lay]
     # RESULTS BATCH item 6 (R601/R602/R602a): THE SLOT IS FINALLY WRITTEN.
     # Absolute here; ase::ui::viewer_snapshot relativises it against the state's
     # rundir when it is under it, which is where the rundir is known.
@@ -12018,17 +12054,20 @@ proc wviewer::clear_target_subwin_at {W} {
 # Take away every strip of the tab in view but the strips `keep` (numbers, the
 # first strip is 0), as ONE undo step and ONE line of the session log.
 #
-# THE REMOVAL GOES AS Graph > Close SubWin's DOES (wviewer::close_subwin), NOT
-# AS Graph > Delete...'s (wviewer::delete_items). The view of the strips that
+# THE REMOVAL GOES AS Graph > Close SubWin's DOES (wviewer::close_subwin).
+# The view of the strips that
 # stay is read off their rects before the model changes and handed to the one
 # rebuild (wviewer::view_take, wviewer::view_keep); the model's axes are not
 # written. So a strip somebody zoomed stays zoomed, and a strip nobody zoomed
 # stays AUTOMATIC: a later, longer run read into it is shown whole. `u` gives
 # every strip back on the window it showed (the step holds its own view).
-# wviewer::delete_items stores the axes of every strip that stays, and a strip
-# kept that way shows the next run cut off where the old one ended (the rows
+# Until issue 2221 wviewer::delete_items stored the axes of every strip that
+# stayed, and a strip kept that way showed the next run cut off where the old
+# one ended; it goes this proc's way now (the rows
 # `N2161-S A STRIP NOBODY ZOOMED STAYS AUTOMATIC` of
-# tests/headless/test_wave_keep_selected_2161.tcl hold this proc to it).
+# tests/headless/test_wave_keep_selected_2161.tcl hold this proc to it, band
+# NA2221-S of tests/headless/test_wave_delete_keeps_windows_2221.tcl the
+# delete).
 #
 # The target strip and the strip worked on last (wviewer::form_strip) move
 # with their strips; when the target strip is one that goes, the target is the
@@ -12841,10 +12880,12 @@ proc wviewer::capture_live_graph_state {token {skip_markers 0} {skip_ranges 0}} 
 # to skip `push_undo` — window options stay outside the undo stack, spec
 # waveform_viewer_modes.md §14 — and NEVER a reason to skip the capture: the
 # capture is about surviving clear_drawing, not about undo.
-# The three exemptions are the procs that REPLACE the model wholesale and would
-# fold the outgoing window's rects on top of the incoming model: `restore`,
-# `state_apply` (its caller history_step captures) and `clear_all`. Plus
-# `delete_all_markers`, which must not regenerate at all.
+# The two exemptions are the procs that REPLACE the model wholesale and would
+# fold the outgoing window's rects on top of the incoming model: `restore` and
+# `state_apply` (its caller history_step captures). Plus `delete_all_markers`,
+# which must not regenerate at all. (`clear_all` replaces the model too, and
+# was the third until issue 2222: it folds now, before it empties the window,
+# because the fold is what its undo step holds.)
 #
 # The `skip_ranges` form is what makes this safe here (see the header above):
 # it folds the SELECTION and leaves every axis exactly as it was, so nothing
@@ -13927,11 +13968,13 @@ proc wviewer::rect_axes {n} {
 }
 
 # THE RECORD TAKEN AGAIN, for a command that brings the model and the rects
-# into agreement WITHOUT a rebuild: wviewer::marker_changed (every marker
-# gesture; its fold freezes every live window into the model) and View > Fit
-# (which fits on the rect and makes the model's ends blank, issue 1922: the
-# rect then shows the fit of a model that asks for one). The other callers of
-# that fold rebuild straight after, and the rebuild writes the record.
+# into agreement WITHOUT a rebuild: View > Fit (which fits on the rect and
+# makes the model's ends blank, issue 1922: the rect then shows the fit of a
+# model that asks for one). Until the repair pass of issue 2221
+# wviewer::marker_changed (every marker gesture) called it too: its fold froze
+# every live window into the model. It writes no axis now and leaves the
+# record alone. The other callers of that fold rebuild straight after, and
+# the rebuild writes the record.
 #
 # Without it the record still holds the model's OLDER word about those axes.
 # The next carrying rebuild then takes the fold for a range the screen has not
@@ -14137,15 +14180,18 @@ proc wviewer::marker_changed {} {
     }
     return 0
   }
-  # Fold the live rect state (MMB pan / RMB box-zoom ranges, the wave-bold) into
-  # the model FIRST, exactly as move_strip and move_trace do, so the undo
-  # snapshot below is "what the user was looking at" and one `u` does not also
-  # revert an unrelated pan. `skip_markers 1`: the markers are the change being
-  # recorded, and capturing them here would put them INSIDE the restore point.
-  wviewer::capture_live_graph_state $token 1
-  # that fold froze every live window into the model and no rebuild follows:
-  # say so in the record of what is on screen (wviewer::drawn_refresh)
-  wviewer::drawn_refresh $token
+  # Fold the wave-bold into the model FIRST, so the undo snapshot below holds
+  # the selection. `skip_markers 1`: the markers are the change being recorded,
+  # and capturing them here would put them INSIDE the restore point.
+  # NO AXIS IS WRITTEN (`skip_ranges 1`; issue 2221, the repair pass). Until
+  # then this fold wrote the window every strip showed into the model, as the
+  # delete did: after one marker (the key `m`) every strip was fixed on those
+  # numbers, and a later, longer run read with Ctrl-R was drawn cut off where
+  # the old one ended. The rects are not rebuilt here, so nothing is carried;
+  # what a pan or a box zoom left on screen goes beside the undo step as its
+  # own view (wviewer::step_holds_view below), so one `u` still shows every
+  # strip as it stood and does not also revert an unrelated pan.
+  wviewer::capture_live_graph_state $token 1 1
   set gs [dict get [wviewer::layout_for $token] graphs]
   set out {}
   set gi 0
@@ -14169,7 +14215,9 @@ proc wviewer::marker_changed {} {
   # pops that snapshot and applies it. Snapshotting AFTER set_graphs would store
   # the POST-marker model, so `u` would restore the very marker it was meant to
   # remove. Shipped order: move_strip, move_trace.
+  set view [wviewer::view_take $token]
   wviewer::push_undo $token
+  wviewer::step_holds_view $token $view
   wviewer::set_graphs $token $out
   return 1
 }
@@ -16316,7 +16364,13 @@ proc wviewer::state_apply {token snap {view {}}} {
   # the first strip's X is handed to the others here as the toggle hands it
   # (wviewer::sharedx_keep, turned on); the model is not written, and each
   # strip's stored X is still its own when Shared X is turned off.
-  if {[wviewer::dget $lay sharedx 0]} { set keep [wviewer::sharedx_keep $gsn $keep 0 1] }
+  # (Issue 2221, the repair pass: a strip with NO waveform keeps the X its own
+  # entry carries when the first strip names none, wviewer::empty_keeps_x; it
+  # is the strip a delete emptied, and after `u` of a zoom it came up on the
+  # window of an empty strip, where a box drawn in it sent every strip.)
+  if {[wviewer::dget $lay sharedx 0]} {
+    set keep [wviewer::empty_keeps_x $gsn $keep [wviewer::sharedx_keep $gsn $keep 0 1]]
+  }
   wviewer::regenerate $token $keep
   return 1
 }
@@ -16413,7 +16467,8 @@ proc wviewer::pinned_axes {gs} {
 # AN AXIS THAT WAS AUTOMATIC BEFORE THE COMMAND IS AUTOMATIC IN THE POINT
 # (issue 1945; issue 1942, Open 10; the user's answer of 2026-12-07: repair).
 # The commands that take the full fold (wviewer::capture_live_graph_state:
-# a move of a trace or a strip, a split, a delete, a marker) write the window
+# a move of a trace or a strip, a split; until issue 2221 a delete, Delete
+# Empty Strips and a marker too) write the window
 # every strip shows into the model first, and the point used to hold those
 # numbers: after `u` the picture was the one before, but a strip that had been
 # automatic was fixed on them, and the next run on another sweep was not
@@ -16459,6 +16514,31 @@ proc wviewer::push_undo {token} {
       [lrange $undo_hist($token) end-[expr {$undo_depth - 1}] end]
   }
   set redo_hist($token) {}
+  return 1
+}
+
+# THE STEP JUST PUSHED HOLDS ITS OWN VIEW (issues 2221 and 2222), for a
+# removal that writes no window into the model: Graph > Delete..., the Delete
+# key and Graph > Clear All, the way wviewer::keep_strips does it for Graph >
+# Keep Selected Only. `view` is the wviewer::view_take answer read before the
+# step was pushed. The strips that go take with them windows the engine alone
+# knew (a box zoom, a pan); with the view beside the step `u` shows every
+# strip as it stood, an axis somebody moved still known as moved, every other
+# axis automatic (wviewer::step_view, read by wviewer::state_apply).
+# Called right after wviewer::push_undo and BEFORE the model changes: the
+# view is the step's only while the strips are the ones the step holds.
+# 1 when the step took the view; 0, and the step is as push_undo left it, on
+# an empty view or one that is not the strips' (`u` then fits what is
+# automatic, as a step with no view always did).
+proc wviewer::step_holds_view {token view} {
+  variable windows
+  variable undo_hist
+  if {![dict exists $windows $token] || ![info exists undo_hist($token)]} { return 0 }
+  set own [wviewer::step_view $view]
+  set n [llength [dict get [wviewer::layout_for $token] graphs]]
+  if {![llength $own] || [llength $own] != $n
+      || [llength [lindex $undo_hist($token) end]] != 2} { return 0 }
+  lset undo_hist($token) end [linsert [lindex $undo_hist($token) end] end $own]
   return 1
 }
 
@@ -18503,6 +18583,9 @@ proc wviewer::unseen_after {token view} {
 #
 # The target strip resets to 0 — the only strip there is.
 #
+# ONE undo step (issue 2222): `u` brings the strips back, with their windows,
+# their markers and the selection; the body says how the step is taken.
+#
 # Optional token like every other command in this section ({} = the viewer
 # window owning the current xschem context). Returns 1, or {} plus a CIW error
 # when no viewer resolves. Logged replayably on EVERY successful call, unlike
@@ -18519,6 +18602,21 @@ proc wviewer::clear_all {{token {}}} {
       ciw_echo "wviewer: no waveform viewer window to clear" error
     }
     return {}
+  }
+  # ONE UNDO STEP (issue 2222): `u` brings every strip back as it stood. Until
+  # this issue Clear All was the one removal of the viewer with no way back,
+  # and a slip of Ctrl-D took every strip made by hand. The step is taken the
+  # way Graph > Keep Selected Only takes its own: the selection and the
+  # markers folded into the model first, no axis written (an automatic strip
+  # is automatic again after `u`), and the windows the engine alone knew
+  # beside the step (wviewer::step_holds_view). No step when the window
+  # already is what a Clear All leaves, one empty strip: a `u` that showed
+  # nothing would be a step of nothing.
+  if {[dict get [wviewer::layout_for $token] graphs] ne [list [wviewer::empty_graph]]} {
+    wviewer::capture_live_view_state $token
+    set view [wviewer::view_take $token]
+    wviewer::push_undo $token
+    wviewer::step_holds_view $token $view
   }
   # SW24: the one subwindow left keeps the TARGET's plot mode and grid
   variable mode
@@ -20494,6 +20592,13 @@ proc wviewer::rawbar_load {token path} {
   # the regenerate below owes the fold, and skip_ranges is what keeps the new
   # raw autozooming instead of being drawn in the outgoing raw's window.
   wviewer::capture_live_view_state $token
+  # issue 2221: this door rebuilds from the model alone; the strip a delete
+  # emptied keeps the X it shows (wviewer::emptied_x_held)
+  # (caught: a window that has no rects to read comes through as it did).
+  # The view is TAKEN here, before the file is read; the model is WRITTEN
+  # below, once the file is taken: a file the door refuses writes nothing.
+  set view2221 {}
+  catch {set view2221 [wviewer::view_take $token]}
   # THE DOOR (R303). `host none` — R501a: the sentence stays this proc's, so
   # results::select composes one into the returned `msg` and emits nothing.
   # No sim_type: the Location bar has never had one, and R301b made the verb's
@@ -20532,6 +20637,13 @@ proc wviewer::rawbar_load {token path} {
   wviewer::attach_forget $token
   # issue 1780: what is known of the database now current
   catch {wviewer::select_note $token $path $how}
+  # issue 2221: the file is taken; the strip a delete emptied is written
+  # with the X it showed before the read (`view2221`, taken above)
+  set lay2221 [wviewer::layout_for $token]
+  set gs2221 [wviewer::dget $lay2221 graphs {}]
+  catch {set gs2221 [wviewer::emptied_x_held $gs2221 \
+                [wviewer::dget $lay2221 sharedx 0] $view2221]}
+  if {$gs2221 ne [wviewer::dget $lay2221 graphs {}]} { wviewer::set_graphs $token $gs2221 }
   catch {wviewer::data_from $token hand}
   wviewer::regenerate $token
   # issue 1987, the second pass (the second reader's F2): a file of another
@@ -25646,12 +25758,21 @@ proc wviewer::delete_empty_strips {{token {}}} {
   # This is also the D-C answer for a window holding one empty strip.
   if {![llength $kill]} { return 0 }
   if {![wviewer::switch_ctx $token]} { return {} }
-  # capture only rewrites per-graph VALUES (ranges, bold, markers) and carries a
-  # 1:1 rect/model guard — it never adds or removes a graph, so the indices in
-  # `kill` survive it. Re-read the list anyway, as move_strip does, so the
-  # dictionaries below are the captured ones.
-  wviewer::capture_live_graph_state $token
-  wviewer::push_undo $token           ;# AFTER the capture: `u` restores the view
+  # THE WINDOWS OF THE STRIPS THAT STAY ARE LEFT AS THEY WERE (issue 2221, the
+  # repair pass): the delete's own way (wviewer::delete_items). The fold
+  # writes the selection and the markers and NO axis; until then it wrote the
+  # window every strip showed into the model, and after the key `e`, the next
+  # key after a delete that leaves empty strips, a later and longer run read
+  # with Ctrl-R was drawn cut off where the old one ended. The view is carried
+  # rect to rect and the step holds its own view (wviewer::step_holds_view).
+  # The fold only rewrites per-graph VALUES and carries a 1:1 rect/model guard
+  # — it never adds or removes a graph, so the indices in `kill` survive it.
+  # Re-read the list anyway, as move_strip does, so the dictionaries below are
+  # the folded ones.
+  wviewer::capture_live_view_state $token
+  set view [wviewer::view_take $token]
+  wviewer::push_undo $token           ;# AFTER the fold: `u` restores the selection
+  wviewer::step_holds_view $token $view
   set gs [dict get [wviewer::layout_for $token] graphs]
   set gone {}
   foreach gi $kill {
@@ -25677,7 +25798,9 @@ proc wviewer::delete_empty_strips {{token {}}} {
   wviewer::set_graphs $token \
     [wviewer::markers_sweep_numbers [wviewer::remove_graphs $gs $kill] $gone]
   if {$tgt ne {}} { set target($token) $tgt }
-  wviewer::regenerate $token
+  # `$kill`: a strip that went hands its view to nobody
+  wviewer::regenerate $token [wviewer::view_keep $token $view {} \
+    [expr {[llength $view] == [llength $gs] ? $kill : {}}]]
   # A selected marker that lived on a doomed strip now points at nothing —
   # clear_all's reset, narrowed to the only case that can actually dangle.
   # regenerate left the viewer as the current context.
@@ -25708,6 +25831,160 @@ proc wviewer::delete_empty_strips_at {W} {
 # `delete_in_graphs` is the pure list + marker + selection math, `delete_items`
 # is the ONE authoritative mutation, and both the dialog and the key go through
 # it. The dialog is repaired as a consequence — see the issue file.
+
+# --- THE STRIP A DELETE EMPTIES (issue 2221, the repair pass) ----------------
+# A strip whose last waveform a delete took STAYS, and it goes on showing the
+# X and Y window it showed, as it did before issue 2221 (then because the
+# delete wrote the window of every strip into the model). Left to the rebuild
+# it came up on the window of a strip with nothing in it (X 0 to 10u, Y 0 to
+# 2), and the designer's next action carried that window to every strip: a
+# right-button box drawn in it was mapped through its scale (every strip
+# 1000 times off the data), and under Shared X, the emptied strip first, the
+# next command that stores what the strips show (a marker, a move) handed
+# every strip X 0 to 10u.
+#   X IS CARRIED, NOT STORED (wviewer::emptied_carry_x): a stored X in the
+#   first strip of a subwindow is handed to every strip under Shared X
+#   (wviewer::shared_graphs), and they would all be fixed on it: the fault
+#   issue 2221 cured. The entry has the shape wviewer::view_align gives a
+#   fresh strip: the two ends as shown and blank ends in `left`, so the X
+#   counts as moved at every later rebuild and is carried again, with the Y
+#   (wviewer::view_entries: a strip drawn with the traces it has, X moved).
+#   Y IS STORED IN THAT ONE STRIP (wviewer::emptied_hold_y), as it was before:
+#   a waveform plotted into the strip later keeps that Y window when the strip
+#   has no unit (issue 1945, Limits and Open 5: the user's question, not
+#   answered here), and a carried Y cannot reach that plot (a strip that
+#   receives its first waveform takes nothing from the screen).
+# Only a strip that held a waveform before the delete and holds none after
+# it; a strip that was empty already, and a strip whose model holds the end
+# in question, are left alone.
+
+# PURE: `{old new ...}`, the strips of `gs` (as they were) that the delete of
+# the strips `delg` leaves with no waveform in `out` (wviewer::delete_in_graphs'
+# answer): the index before, and the index after the strips that went.
+proc wviewer::emptied_by_delete {gs out delg} {
+  set emp {}
+  set i -1
+  foreach G $gs {
+    incr i
+    if {[lsearch -exact $delg $i] >= 0 || [catch {dict size $G}]} { continue }
+    if {![llength [wviewer::dget $G traces {}]]} { continue }
+    set j [wviewer::index_after_removal $i $delg]
+    set N [lindex $out $j]
+    if {[catch {dict size $N}] || [llength [wviewer::dget $N traces {}]]} { continue }
+    lappend emp $i $j
+  }
+  return $emp
+}
+# PURE: the strips `out` with, in each strip of `emp` (wviewer::emptied_by_delete)
+# whose model holds no Y end, the Y window its rect showed (`view`, the
+# wviewer::view_take answer from before the delete).
+proc wviewer::emptied_hold_y {out view emp} {
+  foreach {i j} $emp {
+    set G [lindex $out $j]
+    set rec [lindex $view $i]
+    if {[catch {dict size $G}] || [catch {dict size $rec}]} { continue }
+    if {[wviewer::dget $G y1 {}] ne {} || [wviewer::dget $G y2 {}] ne {}} { continue }
+    set cur [wviewer::dget $rec cur {}]
+    if {[catch {dict size $cur}]} { continue }
+    set y1 [wviewer::dget $cur y1 {}]
+    set y2 [wviewer::dget $cur y2 {}]
+    if {![string is double -strict $y1] || ![string is double -strict $y2]} { continue }
+    lset out $j [dict replace $G y1 $y1 y2 $y2]
+  }
+  return $out
+}
+# `keep` (wviewer::view_keep's answer for the model the delete left) with, for
+# each strip of `emp` whose X the model does not say (as it will be drawn,
+# wviewer::shared_graphs), the X window its rect showed, known as moved.
+# `keep` as it is when it is not one entry a strip.
+proc wviewer::emptied_carry_x {token keep view emp} {
+  variable windows
+  if {![llength $emp] || ![dict exists $windows $token]} { return $keep }
+  set gs [wviewer::shared_graphs [wviewer::layout_for $token]]
+  if {[llength $keep] != [llength $gs]} { return $keep }
+  foreach {i j} $emp {
+    set G [lindex $gs $j]
+    set rec [lindex $view $i]
+    if {[catch {dict size $G}] || [catch {dict size $rec}]} { continue }
+    if {[wviewer::dget $G x1 {}] ne {} || [wviewer::dget $G x2 {}] ne {}} { continue }
+    set cur [wviewer::dget $rec cur {}]
+    if {[catch {dict size $cur}]} { continue }
+    set x1 [wviewer::dget $cur x1 {}]
+    set x2 [wviewer::dget $cur x2 {}]
+    if {![string is double -strict $x1] || ![string is double -strict $x2]} { continue }
+    # the entry is this strip's own and nothing else (wviewer::view_map may
+    # have handed it the view of another strip with no waveform)
+    lset keep $j [dict create x1 $x1 x2 $x2 left [dict create x1 {} x2 {}]]
+  }
+  return $keep
+}
+
+# PURE (issue 2221, the second repair pass): THE DOORS THAT CARRY NOTHING.
+# The X of a strip a delete emptied lives on screen and in the carried view
+# (wviewer::emptied_carry_x), nowhere in the model. A result shown from the
+# results bar (wviewer::rawbar_load), wviewer::display_raw and a saved state
+# (wviewer::snapshot, read back by wviewer::restore) rebuild from the model
+# alone: the strip came up on the window of an empty strip, and a
+# right-button box drawn in it, or a strip moved under Shared X, sent every
+# strip there. Before issue 2221 the delete had stored the X, so at those
+# doors the strip stayed.
+# Answers the strips `gs` with that X written where a rebuild from the model
+# reads it, for a door to hand on: `view` is wviewer::view_take's answer for
+# the same strips, `sharedx` the layout's flag. Only a strip that
+#   holds no waveform,
+#   holds no X end in the model, whatever its Y ends are (a strip with ONE
+#     typed Y end was passed by until the last pass and came up on the window
+#     of an empty strip), and
+#   shows an X carried for it: numbers on screen, blank ends in the record's
+#     `left` (the entry wviewer::emptied_carry_x makes). That is what keeps
+#     out a strip Graph > Add Graph made that never held a waveform: no
+#     rebuild carries an X for a strip with no waveform but the delete's
+#     (wviewer::view_align aligns only a strip that holds one), so its
+#     record's `left` holds the numbers the rebuild read back. Stored, a
+#     first one under Shared X would hand the window of an empty strip to all.
+# THE X WRITTEN IS THE ONE ON SCREEN AT THE DOOR, not the one the delete
+# carried: the record keeps no copy of that (its `left` X is blank on
+# purpose, so that the X is carried again), so a zoom made between the
+# delete and the door is written with it (issue 2221, Limits).
+# Under Shared X a strip that is not the first of its subwindow is drawn on
+# the FIRST strip's X (wviewer::shared_graphs), so the X goes there too when
+# that strip holds none: the strips of the subwindow are then held on it, as
+# they all were before issue 2221. `gs` as it is on a view that is not one
+# record a strip.
+proc wviewer::emptied_x_held {gs sharedx view} {
+  if {![llength $view] || [llength $view] != [llength $gs]} { return $gs }
+  set first {}
+  foreach r [wviewer::sw_runs $gs] {
+    lassign $r f l
+    for {set i $f} {$i <= $l} {incr i} { lappend first $f }
+  }
+  set i -1
+  foreach rec $view {
+    incr i
+    set G [lindex $gs $i]
+    if {[catch {dict size $G}] || [catch {dict size $rec}]} { continue }
+    if {[llength [wviewer::dget $G traces {}]]} { continue }
+    if {[wviewer::dget $G x1 {}] ne {} || [wviewer::dget $G x2 {}] ne {}} { continue }
+    set left [wviewer::dget $rec left {}]
+    set cur [wviewer::dget $rec cur {}]
+    if {[catch {dict size $left}] || [catch {dict size $cur}]} { continue }
+    if {![dict exists $left x1] || ![dict exists $left x2]} { continue }
+    if {[dict get $left x1] ne {} || [dict get $left x2] ne {}} { continue }
+    set x1 [wviewer::dget $cur x1 {}]
+    set x2 [wviewer::dget $cur x2 {}]
+    if {![string is double -strict $x1] || ![string is double -strict $x2]} { continue }
+    lset gs $i [dict replace $G x1 $x1 x2 $x2]
+    set f [lindex $first $i]
+    if {![string is true -strict $sharedx] || $f eq {} || $f == $i} { continue }
+    set F [lindex $gs $f]
+    if {[catch {dict size $F}]} { continue }
+    if {[wviewer::dget $F x1 {}] ne {} || [wviewer::dget $F x2 {}] ne {}} { continue }
+    set li [wviewer::dget $G logx 0]
+    set lf [wviewer::dget $F logx 0]
+    lset gs $f [dict replace $F x1 [wviewer::x_unit $x1 $li $lf] x2 [wviewer::x_unit $x2 $li $lf]]
+  }
+  return $gs
+}
 
 # PURE: the graph list after removing the WHOLE graphs whose indices are in
 # `delg` and, per surviving graph, the MODEL trace indices in `delt` (a dict
@@ -25802,9 +26079,11 @@ proc wviewer::delete_in_graphs {gs delg delt} {
 #   mutate -> remap the stored target IN PLACE -> exactly ONE regenerate ->
 #   exactly ONE log line.
 # Snapshot-after-mutate is the shipped bug class that order exists to prevent:
-# it makes `u` restore the very thing it was meant to undo. The capture is what
-# puts the live markers and the mouse-written pan/zoom INSIDE the restore point,
-# so one `u` brings the traces and their markers back together.
+# it makes `u` restore the very thing it was meant to undo. The fold is what
+# puts the live markers and the selection INSIDE the restore point, and a
+# mouse-written pan or zoom rides beside it as the step's own view (issue
+# 2221), so one `u` brings the traces, their markers and the windows back
+# together.
 #
 # ONE undo point and ONE log line per GESTURE, not per trace (D5): three
 # selected traces are one `u` and one replayable line.
@@ -25908,13 +26187,27 @@ proc wviewer::delete_items {graphs pairs {markers {}} {token {}}} {
   # mutation, no undo point, no repaint and NO log line for a replay to re-run.
   if {$nitems == 0} { return 0 }
   if {![wviewer::switch_ctx $token]} { return {} }
-  # capture only rewrites per-graph VALUES (ranges, the selection, markers) and
-  # carries a 1:1 rect/model guard — it never adds or removes a graph or a
-  # trace, so every index validated above survives it. Re-read the list anyway,
-  # as move_strip and delete_empty_strips do, so the dictionaries below are the
-  # captured ones.
-  wviewer::capture_live_graph_state $token
-  wviewer::push_undo $token           ;# AFTER the capture: `u` restores the view
+  # THE WINDOWS OF THE STRIPS THAT STAY ARE LEFT AS THEY WERE (issue 2221).
+  # The fold writes the selection and the markers and NO axis: until this
+  # issue it wrote the X and Y window every strip showed into the model, and
+  # after any delete (a strip, one waveform, a marker) every strip that stayed
+  # was fixed on those numbers: a later run that was longer or higher, read
+  # with Ctrl-R, was drawn cut off where the old one ended, with no word. Now
+  # the view is carried rect to rect, the way Graph > Close SubWin and Graph >
+  # Keep Selected Only carry it (wviewer::view_take, wviewer::view_keep): a
+  # strip somebody zoomed stays zoomed, an automatic one stays automatic, and
+  # a strip that lost a waveform keeps the axes somebody moved and is fitted
+  # again on the others (wviewer::view_entries' rule for a strip whose traces
+  # changed). The step holds its own view (wviewer::step_holds_view), so `u`
+  # shows every strip as it stood.
+  # The fold only rewrites per-graph VALUES and carries a 1:1 rect/model
+  # guard — it never adds or removes a graph or a trace, so every index
+  # validated above survives it. Re-read the list anyway, as move_strip and
+  # delete_empty_strips do, so the dictionaries below are the folded ones.
+  wviewer::capture_live_view_state $token
+  set view [wviewer::view_take $token]
+  wviewer::push_undo $token           ;# AFTER the fold: `u` restores the selection
+  wviewer::step_holds_view $token $view
   set gs [dict get [wviewer::layout_for $token] graphs]
   # THE TARGET IS READ BEFORE THE MUTATION — `split_strip`'s rule, and this is
   # the one place move_strip's contract must NOT be copied literally. move_strip
@@ -25961,6 +26254,14 @@ proc wviewer::delete_items {graphs pairs {markers {}} {token {}}} {
   # unit reads in that unit again, wviewer::units_settle_changed)
   catch {set out [wviewer::units_settle_changed $gs $out [wviewer::trace_simtype {}]]}
   foreach nm $delm { lappend gone $nm }
+  # THE STRIP THIS DELETE EMPTIES GOES ON SHOWING WHAT IT SHOWED (issue 2221,
+  # the repair pass; wviewer::emptied_hold_y and wviewer::emptied_carry_x say
+  # how and why)
+  set emp {}
+  if {[llength $view] == [llength $gs]} {
+    set emp [wviewer::emptied_by_delete $gs $out $delg]
+    set out [wviewer::emptied_hold_y $out $view $emp]
+  }
   # ONE sweep does both jobs: markers_drop_number REMOVES the record whose
   # number is in `gone` (that is the marker arm) and zeroes every surviving
   # `prev` that pointed at one (that is the window-wide dangling-link sweep the
@@ -25972,7 +26273,11 @@ proc wviewer::delete_items {graphs pairs {markers {}} {token {}}} {
   # deleted below the target left the target pointing one strip too high.
   if {$tgt ne {}} { set target($token) $tgt }
   if {[llength $delg]} { wviewer::strip_worked $token $wkd }
-  wviewer::regenerate $token
+  # `$delg`: a strip that went hands its view to nobody, whatever traces it
+  # shared with one that stays (wviewer::close_subwin's rule)
+  wviewer::regenerate $token [wviewer::emptied_carry_x $token \
+    [wviewer::view_keep $token $view {} \
+       [expr {[llength $view] == [llength $gs] ? $delg : {}}]] $view $emp]
   # A selected marker that just died points at nothing — clear_all's reset,
   # narrowed to the only case that can dangle. regenerate left the viewer as the
   # current context.
@@ -26657,6 +26962,22 @@ proc wviewer::install_default_binds {} {
         bind WaveViewer $wv_alt {continue}
       }
     }
+    # ONLY CTRL-D ITSELF IS CLEAR ALL (issue 2222): the same for a press that
+    # carries Mod4 (the Super or Windows key) or Mod5 (AltGr on most keyboard
+    # maps), which matched the default above for the same reason and emptied
+    # the window (pressed in a real viewer: rows NA2222-C of
+    # tests/headless/test_wave_clear_all_undo_2222.tcl). The same three forms
+    # of the lower-case letter as typed, the same script, and only beside the
+    # default, so a settings file's own Ctrl-D keeps every chord it had. Num
+    # Lock (Mod2) is named by no sequence and still changes nothing; Mod3 is
+    # left alone (no key of an ordinary keyboard map is on it).
+    foreach wv_mod {Mod4 Mod5} {
+      foreach wv_x [list <Control-$wv_mod-Key-d> <Control-$wv_mod-Shift-Lock-Key-d> <Control-$wv_mod-Shift-Lock-Key-D>] {
+        if {[bind WaveViewer $wv_x] eq {}} {
+          bind WaveViewer $wv_x {continue}
+        }
+      }
+    }
   }
   # Delete All Markers (viewer plan item 4). Ctrl-E is the schematic's
   # `go_back` in the legacy C switch (callback.c case 'e') and in
@@ -26880,6 +27201,27 @@ proc wviewer::install_default_binds {} {
   # neither is in key_filter's `graphkeys`, so nothing is forwarded to C.
   if {[bind WaveViewer <Control-Shift-Key-D>] eq {}} {
     bind WaveViewer <Control-Shift-Key-D> {wviewer::clear_target_subwin_at %W; break}
+    # WITH Mod4 OR Mod5 HELD THE CAPITAL TAKES NOTHING AWAY EITHER (issue 2222,
+    # the repair pass): the twin of the lines beside Ctrl-D's default. Until
+    # then Ctrl-Shift-D with one of them, and with Caps Lock on Ctrl and the D
+    # key with one of them (a capital as typed, which wviewer::case_key hands
+    # to the line above), cleared the target subwindow. These name the
+    # modifier as well, which makes them the closer match than the line above
+    # and than the Caps Lock sequences of wviewer::install_case_binds; their
+    # script only lets the key go on. The capital as typed in every form a
+    # server gives it: with Shift, with Caps Lock and no Shift in both
+    # keysyms, and the capital keysym with neither bit. REGISTERED BEFORE the
+    # dimming's lines below on purpose: Ctrl-Alt-Shift-D with one of these
+    # modifiers held as well names as many modifiers there as here, and of two
+    # such sequences Tk runs the one registered last, the dimming's, as
+    # before. Only beside the default above, inside its `if`.
+    foreach wv_mod {Mod4 Mod5} {
+      foreach wv_up [list <Control-$wv_mod-Shift-Key-D> <Control-$wv_mod-Shift-Key-d> <Control-$wv_mod-Lock-Key-D> <Control-$wv_mod-Lock-Key-d> <Control-$wv_mod-Key-D> <Control-Alt-$wv_mod-Shift-Lock-Key-d>] {
+        if {[bind WaveViewer $wv_up] eq {}} {
+          bind WaveViewer $wv_up {continue}
+        }
+      }
+    }
   }
   # Ctrl-Alt-Shift-D is the schematic editor's toggle for dimming what is not selected
   # (doc/claude/specs/selection_dim.md). A Tk sequence matches a key that carries MORE
@@ -27300,8 +27642,31 @@ proc wviewer::sharedx_toggle {token} {
   dict set layouts $token $lay
   # the view is kept (user ruling 2026-11-16) except the X windows the toggle
   # itself is about: wviewer::sharedx_keep
-  wviewer::regenerate $token \
-    [wviewer::sharedx_keep [dict get $lay graphs] $keep $was $now]
+  wviewer::regenerate $token [wviewer::empty_keeps_x [dict get $lay graphs] $keep \
+    [wviewer::sharedx_keep [dict get $lay graphs] $keep $was $now]]
+}
+
+# PURE (issue 2221, the repair pass): `kept` (wviewer::sharedx_keep's answer
+# for the strips `gs` and the carried view `keep`) with, for each strip that
+# holds NO waveform, the X window its entry of `keep` carried put back where
+# the toggle took it away. The toggle drops the carried X of a strip whose
+# first strip gives none, so that the strip is fitted as the first one is;
+# a strip with no waveform has nothing to be fitted to and came up on the
+# window of an empty strip. It is the strip a delete emptied, which goes on
+# showing the X it showed (wviewer::emptied_carry_x): a right-button box
+# drawn in it is mapped through that X. `kept` as it is when the three lists
+# are not one entry a strip.
+proc wviewer::empty_keeps_x {gs keep kept} {
+  if {[llength $keep] != [llength $gs] || [llength $kept] != [llength $gs]} { return $kept }
+  set i -1
+  foreach G $gs k0 $keep k1 $kept {
+    incr i
+    if {[catch {dict size $G}] || [llength [wviewer::dget $G traces {}]]} { continue }
+    if {[catch {dict size $k0}] || [catch {dict size $k1}]} { continue }
+    if {![dict exists $k0 x1] || ![dict exists $k0 x2] || [dict exists $k1 x1]} { continue }
+    lset kept $i [dict replace $k1 x1 [dict get $k0 x1] x2 [dict get $k0 x2]]
+  }
+  return $kept
 }
 
 # PURE: wviewer::live_axes' answer `keep`, adjusted for a Shared X toggle from
@@ -32001,6 +32366,10 @@ proc wviewer::key_at_graph {W px py} {
 #     which Tk runs after this proc; nothing here stands in their way.
 proc wviewer::key_filter {W T x y N K s} {
   variable graphkeys
+  # (issue 2220: 1 while this proc has a use for the key, 0 once it knows it
+  # has none; wviewer::foreign_key reads it)
+  variable keyused
+  set keyused 1
   # ⚠ THE Ctrl-W / Ctrl-Shift-W ARM THAT LIVED HERE IS GONE
   # (doc/claude/specs/waveform_viewer_tabs.md D11, 2026-08-03). It called
   # `wviewer::close`, i.e. destroyed the WINDOW. Ctrl-W now closes a TAB and is
@@ -32158,6 +32527,8 @@ proc wviewer::key_filter {W T x y N K s} {
         !($N == 97 && ($s & 4))} {
       wviewer::key_cursor_tail $W $N
     }
+  } elseif {$K ne {Escape}} {
+    set keyused 0
   }
 }
 
@@ -32400,11 +32771,21 @@ proc wviewer::foreign_key {W T N K s} {
   if {$K eq {}} { set K ?? }
   set fields [dict create W $W T $T N $N K $K s $s X $X Y $Y \
     x [expr {$X - [winfo rootx $W]}] y [expr {$Y - [winfo rooty $W]}]]
+  # `keytook`: 1 when a binding of the viewer TOOK the key, for the door that
+  # asks (wviewer::key_door for the ASE-L session window, issue 2220). A
+  # binding that ran took it, but for the canvas's generic one
+  # (wviewer::key_filter), which says through `keyused` when it had no use for
+  # the key. The answer of this proc is not changed by it.
+  variable keytook
+  variable keyused
+  set keytook 0
   foreach tag [lrange $tags 0 $last] {
     if {![winfo exists $W]} { break }
     set seq [wviewer::tag_key_seq [bind $tag] $T $N $K $s]
     if {$seq eq {}} { continue }
+    set keyused 1
     set code [catch {uplevel #0 [wviewer::key_subst [bind $tag $seq] $fields]} res opts]
+    if {$keyused} { set keytook 1 }
     if {$code == 1} {
       catch {after idle [list {*}[interp bgerror {}] $res $opts]}
       break
@@ -32429,17 +32810,33 @@ proc wviewer::key_door_tag {} { return WaveViewerKeyDoor }
 # viewer's: the schematic runs it in its own context. While a schematic's
 # context is the current one the engine is asked for the current context and,
 # when that is not this canvas's own, for its viewer flag; nothing more runs.
+# THE ASE-L SESSION WINDOW'S TOPLEVEL CARRIES THE TAG TOO (issue 2220,
+# ase::ui::viewer_keys in src/ase_window.tcl): a run started there leaves the
+# keyboard there, and a viewer key typed next with the pointer on the plot
+# went nowhere. `W` is then that toplevel and the question is the same one. A
+# widget inside the session window does not carry the tag: a key typed into
+# one of its fields stays there.
+# ONLY A KEY A BINDING OF THE VIEWER TOOK IS STOPPED THERE (the second repair
+# pass): Tab, F10 and every other key the viewer has no use for go on to the
+# session window's own bindings, as before issue 2220 (they were lost: Tab no
+# longer moved the keyboard to the Temp entry). A schematic canvas is as it
+# was: every key offered to the viewer is the viewer's there.
 proc wviewer::key_door {W T N K s} {
   if {[catch {
     set cur [xschem get current_win_path]
     set v [expr {$cur ne $W && [xschem get wave_viewer] == 1}]
   }] || !$v} { return 0 }
-  return [wviewer::foreign_key $cur $T $N $K $s]
+  set r [wviewer::foreign_key $cur $T $N $K $s]
+  variable keytook
+  if {$r && [info exists keytook] && !$keytook &&
+      ![catch {winfo toplevel $W} top] && $top eq $W} { return 0 }
+  return $r
 }
 
 # Put the tag first in the tag list of schematic canvas `cv`, and bind its two
 # sequences the first time. Called by set_bindings for every drawing canvas
-# it binds. Returns 1 when the canvas carries the tag afterwards, else 0 (no
+# it binds, and by ase::ui::viewer_keys for the toplevel of an ASE-L session
+# window. Returns 1 when the window carries the tag afterwards, else 0 (no
 # Tk, no such window).
 proc wviewer::key_door_attach {cv} {
   if {[info commands bindtags] eq {} || ![winfo exists $cv]} { return 0 }

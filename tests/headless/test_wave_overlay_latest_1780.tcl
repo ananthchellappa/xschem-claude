@@ -3781,7 +3781,8 @@ group OV30 {
     pcall ase::ui::dp_finish $key {v(vb)}
     update
     ## no waveform is on screen to keep. The undo history still holds VB, IN
-    ## and OUT (the step Alt-Shift-P took above; Ctrl-R has brought its
+    ## and OUT (the step Alt-Shift-P took above, and since issue 2222 the step
+    ## of the Clear All itself; Ctrl-R has brought their
     ## waveforms to run 2 since), and they would draw the data in view: run 2
     ## stays loaded for them (the user's ruling on Open 5), so two databases
     check "OV30 a Direct Plot into an empty viewer after another run: VB is drawn from run 3, no waveform on screen is kept, and run 2 stays loaded beside run 3 for the waveforms the undo history holds (it was dropped: one database)" \
@@ -3789,9 +3790,14 @@ group OV30 {
     set n 0
     while {$n < 4 && ![dict exists [ov_runs_by $key v(vb)] v(out)]} { ov_key $key <Key-u> ; incr n }
     set nm [ov_names $key]
-    check "OV30 ...real u until OUT is back (one takes VB out, one goes to the step the Direct Plot of IN took above: every Direct Plot is a step): the OUT plotted by hand and VB, IN and OUT show run 2, which they would have shown just before this Direct Plot, kept, each legend name ending in run 2's time (they came back on run 3 with no cue)" \
+    ## SINCE ISSUE 2222 THE CLEAR ALL ABOVE IS AN UNDO STEP ITSELF: the second u
+    ## takes it back and shows the strips as they stood before it, the IN of the
+    ## last Direct Plot among them (five waveforms). Until then the Clear All
+    ## took no step and the second u went one step further back, to the four
+    ## waveforms before that Direct Plot of IN; this row held that way.
+    check "OV30 ...real u until OUT is back (one takes VB out, one takes the Clear All back, a step of its own since issue 2222): the strips as they stood before the Clear All, the OUT plotted by hand, VB, and IN and OUT with their Direct Plots, show run 2, which they would have shown just before this Direct Plot, kept, each legend name ending in run 2's time (they came back on run 3 with no cue)" \
         [list $n [ov_runs_by $key v(vb)] [pcall wviewer::held_traces $key] \
-              [llength [lsearch -all -regexp $nm "@$::ov_when\$"]] [llength $nm]] {2 {v(out) {2 2} v(vb) 2 v(in) 2} 4 4 4}
+              [llength [lsearch -all -regexp $nm "@$::ov_when\$"]] [llength $nm]] {2 {v(in) {2 2} v(out) {2 2} v(vb) 2} 5 5 5}
     ov_key $key <Key-U>
     ov_key $key <Key-U>
     check "OV30 ...and two real U: the viewer holds VB alone again, on run 3" [ov_runs_by $key v(vb)] {v(vb) 3}
@@ -3828,9 +3834,9 @@ group OV30 {
         {{tbov30_ase.raw ac} 0 1 {}}
     set n 0
     while {$n < 4 && ![dict exists [ov_runs_by $key v(vb)] v(in)]} { ov_key $key <Key-u> ; incr n }
-    check "OV30 ...real u until IN is back (one takes this Direct Plot out, one the Direct Plot into the empty viewer, one goes to the step the Direct Plot of IN took): its waveforms come back on the AC result in view (v(vb) stands at 0.5 there), not kept, with no cue, as a step whose run is gone always did (left loaded, run 2 would have come back beside the AC result, seconds and hertz on one X window)" \
+    check "OV30 ...real u until IN is back (one takes this Direct Plot out, one the Direct Plot into the empty viewer, one takes the Clear All back, a step since issue 2222; until then the third went to the step the Direct Plot of IN took): the waveforms that stood before the Clear All come back on the AC result in view (v(vb) stands at 0.5 there), not kept, with no cue, as a step whose run is gone always did (left loaded, run 2 would have come back beside the AC result, seconds and hertz on one X window)" \
         [list $n [ov_runs_by $key v(vb)] [pcall wviewer::held_traces $key] [lsearch -all -inline -glob [ov_names $key] *@*] [ov_ndbs $key]] \
-        {3 {v(out) {0.5 0.5} v(vb) 0.5 v(in) 0.5} 0 {} 1}
+        {3 {v(in) {0.5 0.5} v(out) {0.5 0.5} v(vb) 0.5} 0 {} 1}
     check "OV30 no background error" $::ov_bg {}
     catch {wviewer::close $key}
     catch {ase::session_close $key}

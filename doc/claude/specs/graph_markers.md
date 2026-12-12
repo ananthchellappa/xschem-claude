@@ -1335,7 +1335,9 @@ A marker created or dragged with the mouse, followed by nothing but another
 mouse gesture, still reaches no capture — and the three sites that legitimately
 never fold (`restore`, `state_apply`, `clear_all`) would still lose it. Pushing
 on change keeps the model current at all times, which is the property this
-section actually needs.
+section actually needs. (Since issue 2222, 2026-12-11, `clear_all` folds too,
+before it empties the window: its undo step holds what the fold reads. The
+hook is needed as before.)
 
 Therefore **C notifies Tcl the moment a marker changes**:
 
@@ -1386,6 +1388,16 @@ to do) · `0` the viewer proc bailed · `-1` a Tcl error was caught.
    door. So the arm captures the ranges and the bold and deliberately leaves the
    `markers` key alone; the loop below it is what folds the markers in, after
    the snapshot.
+
+   **Since issue 2221 (its repair pass, 2026-12-11) the call is
+   `capture_live_graph_state $token 1 1`: the RANGES are not folded either.**
+   Folding them wrote the window on screen into every strip, and the next,
+   longer run was drawn cut off there. The pan or box-zoom made before the
+   marker is still what `u` shows: the step holds the view on screen
+   (`wviewer::view_take` before `push_undo`, `wviewer::step_holds_view` after
+   it). Rows NA2221-M1 to M3 of
+   `tests/headless/test_wave_delete_keeps_windows_2221.tcl` and GV18 of
+   `tests/headless/test_wave_grid.tcl` hold it.
 
 `capture_live_graph_state` also carries the **same rect/model 1:1 guard** as
 `marker_changed` (`xschem get graph_rects` vs `llength $gs`, bail on a
@@ -1642,7 +1654,7 @@ erroring.
 | `key_filter` (the m/d arms) | *not pure* — forwards those two keysyms, KeyPress only, inside `with_edit`, because the primitives they reach are readonly-gated (§6.6). ⚠ `Delete` was the third until issue 0176 and is **not forwarded at all** any more. |
 | `marker_graph_at {wp num}` | *not pure* — the graph rect whose `markers` token carries `num`, or **-1**. The Tcl mirror of C's `graph_marker_find`, read off the RECTS for the same reason C re-resolves it, and the half of the Delete key's strip-scope test that 0176 had to bring into Tcl. Fails closed. |
 | `delete_selection_at {W px py}` | *not pure* — THE DEL body (0176). Collects the selected traces (`selected_waves` → `trace_index_of_node`) and the selected marker when `marker_graph_at == strip_at_pixel`, then calls `delete_items` once. `0` when nothing is selected — and that `0` is load-bearing: it is why nothing reaches C. |
-| `delete_items {graphs pairs ?markers? ?token?}` | *not pure* — THE authoritative delete, shared by the Delete dialog and the DEL key. capture → `push_undo` → `delete_in_graphs` → window-wide `markers_sweep_numbers` (which also performs the marker arm) → target remap → ONE `regenerate` → ONE log line. Returns the count · `0` no-op · `{}` refused. |
+| `delete_items {graphs pairs ?markers? ?token?}` | *not pure* — THE authoritative delete, shared by the Delete dialog and the DEL key. capture (since issue 2221 the fold that writes no axis, `capture_live_view_state`; the view rides beside the step) → `push_undo` → `delete_in_graphs` → window-wide `markers_sweep_numbers` (which also performs the marker arm) → target remap → ONE `regenerate` → ONE log line. Returns the count · `0` no-op · `{}` refused. |
 | `delete_in_graphs {gs delg delt}` | **PURE** — → `{newgraphs gone}`. §9's whole trace-delete rule, lifted out of `delete_ok` by 0176 so the key and the dialog share it. |
 | `strip_drag_release` (the marker arm) | *not pure* — forwards `<ButtonRelease-1>` inside `with_edit` **only when `xschem get graph_marker_drag` > 0**, because that is the release a marker drag commits on. Every other release still goes raw: `with_edit` is too heavy to pay per release, and nothing else the release does writes durable content (§7.3). |
 

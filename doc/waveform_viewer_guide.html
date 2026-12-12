@@ -454,7 +454,8 @@ steps.</li>
 <p><b>Clear All</b> drops every strip and every trace and leaves one empty strip.
 It deliberately <b>keeps</b> the plot mode, Shared X, the cursors and — the point
 of the whole thing — <b>the loaded raw data</b>, so you can immediately pick new
-signals from the same results without re-running the simulation.</p>
+signals from the same results without re-running the simulation.
+It is one undo step: <kbd>u</kbd> gives the strips back as they stood.</p>
 
 <h3 id="undo">Undo and redo</h3>
 <p><kbd>u</kbd> undoes the last structural edit and <kbd>U</kbd> (Shift+u) redoes
@@ -884,9 +885,13 @@ schematic is then still the schematic's.</li>
 <li>With the keyboard focus on a viewer's plot, a key stays with that viewer
 wherever the pointer is: over a schematic window, or over another viewer
 (<a href="#trouble">§12</a>).</li>
-<li>A key typed into a window that is not a drawing window (ASE-L, the
-Calculator, the Signal Browser's search box) belongs to that window, wherever
-the pointer is, for as long as that window has the keyboard. A viewer that
+<li>A key typed into a window that is not a drawing window (a field or a pane
+of ASE-L, the Calculator, the Signal Browser's search box) belongs to that
+window, wherever the pointer is, for as long as that window has the keyboard.
+One case is handed on: with the keyboard on the ASE-L window itself and in none
+of its fields or panes (where a run started from that window leaves it), a key
+of the viewer typed while the pointer rests over a viewer's plot is that
+viewer's, with no click; any other key stays the ASE-L window's. A viewer that
 comes to the front (a run that finished) takes the keyboard to its own window,
 away from a field you were typing in; so may one that opens, depending on the
 desktop. What you type next is the viewer's while the pointer is over the
@@ -1958,9 +1963,11 @@ Click in the schematic's drawing area.</td></tr>
 <tr><td>A key "does nothing"</td>
 <td>Most likely it is one of the <a href="#ref-graph-keys">§9.3</a> keys and the
 pointer is not over a strip: those go by where the pointer is. Move the pointer
-onto a plot and try again. If the keyboard is in a window that is not a drawing
-window (ASE-L, the Calculator, the Signal Browser's search box), the key belongs
-to that window: click in the plot first.</td></tr>
+onto a plot and try again. If the keyboard is in a field or a pane of ASE-L, in
+the Calculator or in the Signal Browser's search box, the key belongs to that
+window: click in the plot first. After a run started from the ASE-L window, with
+nothing clicked in its fields or panes since, no click is needed: the key
+answers with the pointer over the plot.</td></tr>
 
 <tr><td>A drag reorders the stack when you meant to move a trace</td>
 <td>The press must land within about 10 pixels of the curve. Further out is

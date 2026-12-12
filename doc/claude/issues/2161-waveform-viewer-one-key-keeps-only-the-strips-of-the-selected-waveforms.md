@@ -50,10 +50,10 @@ shows the key and stands right above `Clear SubWin`):
   markers and their selection.
 - **A strip nobody zoomed stays automatic.** The key writes no X or Y window into a strip
   that stays, so the next run, read into it, is shown whole, also when it is longer or
-  higher than the one before. (Graph > `Delete...` writes the windows of the strips it
-  leaves, and such a strip then shows a longer run cut off where the old one ended:
+  higher than the one before. (Graph > `Delete...` wrote the windows of the strips it
+  left, and such a strip then showed a longer run cut off where the old one ended:
   measured in `/home/analog/gbs15/R12/N1/logs/probe_pin.log`, and the reason the removal
-  goes as `Close SubWin`'s does and not as `Delete...`'s.)
+  goes as `Close SubWin`'s does. Since issue 2221 a delete goes that way too.)
 - **Nothing selected: nothing changes**, and one sentence says so and names the cure, on the
   viewer's status line and in the Command window:
   `Keep Selected Only: click a waveform first`

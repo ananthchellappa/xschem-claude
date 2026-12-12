@@ -552,6 +552,9 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
                  "headless/test_save_note_names_the_tab_2197" \
                  "headless/test_whole_sentence_says_tab_2198" \
                  "headless/test_ctrl_w_asks_while_bench_runs_2200" \
+                 "headless/test_wave_delete_keeps_windows_2221" \
+                 "headless/test_wave_clear_all_undo_2222" \
+                 "headless/test_ase_viewer_keys_2220" \
                  "headless/test_no_untitled_litter"]
 ## `headless/test_ase_run_writes_and_deletes_1968` IS IN BOTH LISTS, registered in the
 ## change that creates it (issue 1968: Netlist > Recreate is refused during a run; a Run
@@ -2331,6 +2334,9 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                  "headless/test_save_note_names_the_tab_2197" \
                  "headless/test_whole_sentence_says_tab_2198" \
                  "headless/test_ctrl_w_asks_while_bench_runs_2200" \
+                 "headless/test_wave_delete_keeps_windows_2221" \
+                 "headless/test_wave_clear_all_undo_2222" \
+                 "headless/test_ase_viewer_keys_2220" \
                  "headless/test_no_untitled_litter"]
 ## `headless/test_replayed_quit_box_takes_keyboard_2227` IS IN THIS LIST ALONE (issue 2227,
 ## registered in the change that creates it): every row reads where the keyboard is when the
