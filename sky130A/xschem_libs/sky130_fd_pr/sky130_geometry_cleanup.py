@@ -656,10 +656,12 @@ def examine(symbol, toks, limits, library_dir, cache, names=()):
             low = int(vals[0]) if vals else 1
             m = WHOLE.match(text)
             # the words of the property form's rule (devlim::whole_text), and its ceiling
-            # (issue 2153): a count this utility itself writes (the file's is not the plain
-            # whole number the netlister reads: 1e30, 1001.5, +5000, 0) is the count the form
-            # gives for the same text, so at most the ceiling. A PLAIN whole count above the
-            # ceiling that is already in a file is the designer's: it is left, and not named
+            # (issue 2153). A count this utility itself writes (the file's is not the plain
+            # whole number the netlister reads: 5e2, 2.5, +3, 0) is the count the form gives
+            # for the same text. A count ABOVE the ceiling is the designer's, however it is
+            # written (5000, 5e3, 1e30, 1001.5, +5000): it is named for the designer and not
+            # changed (issue 2204: a utility that rewrites design files does not bring a
+            # device's count down on its own)
             high = int(vals[1]) if rule == 'count' and len(vals) > 1 and vals[1] != '-' else None
             def whole_text(new):
                 if high is not None:
@@ -674,7 +676,12 @@ def examine(symbol, toks, limits, library_dir, cache, names=()):
                 new, kind = str(max(low, int(math.floor(float(text) + 0.5)))), ALTER
             else:
                 # a count the netlister reads has to be the plain whole number it can read
-                if re.match(r'^[1-9][0-9]*$', text) and int(text) >= low:
+                plain = re.match(r'^[1-9][0-9]*$', text) and int(text) >= low
+                if plain and (high is None or int(text) <= high):
+                    continue
+                if plain:
+                    f.cannot.append('%s=%s must be %s: a count above the range is left as it is, '
+                                    'set it by hand' % (tok, text, whole_text(low)))
                     continue
                 if not (m or is_plain(text)):
                     f.cannot.append('%s=%s must be %s, and the netlister can read no '
@@ -683,7 +690,9 @@ def examine(symbol, toks, limits, library_dir, cache, names=()):
                 value = int(m.group(1)) if m else int(math.floor(float(text) + 0.5))
                 new = str(max(low, value))
                 if high is not None and int(new) > high:
-                    new = str(high)
+                    f.cannot.append('%s=%s must be %s: a count above the range is left as it is, '
+                                    'set it by hand' % (tok, text, whole_text(low)))
+                    continue
                 kind = KEEP if (m and int(m.group(1)) == int(new)) else ALTER
                 if kind == KEEP:
                     f.keeps.append('the same count, written as the netlister reads it')

@@ -57,7 +57,8 @@ A print into a folder that is not there says its sentence and ends with 1: issue
   one text less on the tenth); the bytes are not. **The sheet's graphs are not in it**: the
   SVG a start with a window writes holds each graph as one `<image>`, the file without a
   display holds none of them (`cmos_example.sch`: 2 of the window's 9 `<image>`, the two
-  that are pictures; `LCC_instances.sch`: 0 of 3), and it ends with 0 without a word. A test
+  that are pictures; `LCC_instances.sch`: 0 of 3), and it ends with 0 (since issue 2238
+  the start line says one sentence with their count; before: without a word). A test
   bench printed by a makefile comes out without its waves. Older, the SVG writer's without a
   display: `xschem print svg` typed in a `--nogui` session before the round gives the same
   file. Open 2. `--nogui --svg` also asked for the
@@ -67,11 +68,10 @@ A print into a folder that is not there says its sentence and ends with 1: issue
 - A start line that names a sheet that is not there: issue 2190 (one line, 1, no file).
 - A window that never comes into view (a start that the window manager keeps minimized)
   still waits, as before (read from the code, not driven).
-- `--png` and `--svg` with a window and NO `--plotfile` are left as they were: the start
-  never ends and writes nothing (measured before and now: ended by the trial's time limit).
-  Taking the wait away there would bring up the dialog `Select destination file` from the
-  start line, which is what `--pdf` with a window and no `--plotfile` does today; whether a
-  start line should ask in a dialog is Open 1.
+- `--png` and `--svg` with a window and NO `--plotfile` write `plot.png` / `plot.svg` in
+  the folder xschem was started in, since issue 2238 (before: the start never ended and
+  wrote nothing). `--pdf` with a window and no `--plotfile` asks for a name in the dialog
+  `Select destination file`, as before (Open 1).
 - The start line was tried off screen only (a private display at 1920x1080 and at 1366x768
   under openbox, on a terminal of the trial's own and as a makefile starts it), never on a
   designer's own screen.
@@ -82,9 +82,11 @@ A print into a folder that is not there says its sentence and ends with 1: issue
    could write `plot.png` / `plot.svg` in the folder xschem was started in (as `--svg` and
    `--pdf` do without a display), or ask for a name in the dialog `Select destination file`
    (as `--pdf` with a window does today; a makefile then stands at the dialog).
+   Built: issue 2238 (`plot.png` / `plot.svg` in the start folder).
 2. Without a display `--svg` leaves out the sheet's graphs and says nothing (the first
    Limit; measured on five sheets with graphs). It could say one sentence where graphs were
-   left out, or draw them. Recommended: build, in the second batch.
+   left out, or draw them. Recommended: build, in the second batch. Built: issue 2238
+   (the sentence).
 
 ## Suite
 

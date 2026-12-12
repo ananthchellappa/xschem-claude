@@ -8237,10 +8237,10 @@ startup_quiz::add start-line-png-svg-with-a-window {
        xschem then ends, without it the window stays. Before, both waited for the drawing to
        come into view, which it already was: no file was written and xschem never ended.
        Without a display --pdf prints the sheet, --svg its devices, wires and texts but
-       not its graphs (before: an empty background), and --png cannot.}
-  proof {[P_has src/xinit.c {tcleval(cli_opt_plotfile[0] ? "if {![winfo viewable .drw]} {tkwait visibility .drw}" :}]
+       not its graphs (it says so; before: an empty background), and --png cannot.}
+  proof {[P_has src/xinit.c {tcleval("if {![winfo viewable .drw]} {tkwait visibility .drw}");}]
          && [P_has src/xinit.c {print_image();}]
-         && [P_has src/xinit.c {else zoom_full(0, 0, 1 + 2 * tclgetboolvar("zoom_full_center"), 0.97);}]}
+         && [P_has src/xinit.c {zoom_full(0, 0, 1 + 2 * tclgetboolvar("zoom_full_center"), 0.97);}]}
 }
 startup_quiz::add start-line-print-of-a-sheet-that-is-not-there {
   type tf  kind myth  topic {Start line}
@@ -8250,10 +8250,10 @@ startup_quiz::add start-line-print-of-a-sheet-that-is-not-there {
   why {A start line that asks a print and names a sheet that is not there (or that cannot be
        read) writes no file, says one line on the standard error with the sheet's whole path
        ('Nothing was written: the sheet ... is not there or cannot be read. Check its name
-       and the folder xschem is started in') and ends with 1. A start line that asks no print
-       is as it was.}
+       and the folder xschem is started in') and ends with 1. With no print, a start line
+       with -n, or with -q and no --script or --command, says a line of its own.}
   proof {[P_has src/xinit.c {fprintf(stderr, "Nothing was written: the sheet %s is not there or cannot be read. "}]
-         && [P_has src/xinit.c {file_loaded = load_schematic(1, fname, !cli_opt_do_netlist, !cli_opt_do_print);}]}
+         && [P_has src/xinit.c {file_loaded = load_schematic(1, fname, !cli_opt_do_netlist, !(cli_opt_do_print || start_line_batch));}]}
 }
 startup_quiz::add start-line-print-wrote-nothing-ends-with-1 {
   type tf  kind myth  topic {Start line}
@@ -8266,7 +8266,91 @@ startup_quiz::add start-line-print-wrote-nothing-ends-with-1 {
        netlist with an error still ends with 10.}
   proof {[P_has src/xinit.c {if(!exit_code && (!mark || strcmp(mark, "wrote"))) exit_code = 1;}]
          && [P_body ::export_wrote {set ::export_start_line wrote}]
-         && [P_has src/main.c {if(cli_opt_do_print) cli_opt_print_stderr = dup(STDERR_FILENO);}]}
+         && [P_has src/main.c {cli_opt_print_stderr = fcntl(STDERR_FILENO, F_DUPFD_CLOEXEC, 3);}]}
+}
+# Issue 2238.
+startup_quiz::add start-line-png-svg-with-no-plotfile {
+  type tf  kind shipped  topic {Start line}
+  q   {'xschem -q --png top.sch' in a makefile, on a machine with a display and with no
+       --plotfile, writes plot.png in the folder xschem was started in, and ends.}
+  ok  true
+  why {With no --plotfile the start line's --png and --svg write plot.png and plot.svg in
+       the folder xschem was started in, as --svg and --pdf do without a display; with -q
+       xschem then ends. Before, such a start never ended and wrote nothing. --pdf with a
+       window and no --plotfile still asks for a name in a dialog.}
+  proof {[P_has src/xinit.c {"%s/plot.png", pwd_dir);}]
+         && [P_has src/xinit.c {"%s/plot.svg", pwd_dir);}]}
+}
+startup_quiz::add start-line-netlist-of-a-sheet-that-is-not-there {
+  type tf  kind myth  topic {Start line}
+  q   {A makefile line 'xschem -q -n -o out tpo.sch' with the sheet's name misspelt ends
+       without a word, or waits at the box 'Unable to open file' when there is a window.}
+  ok  false
+  why {A start line with -n, or with -q and nothing that runs after the load, that names a
+       sheet that is not there says one line on the standard error ('No netlist was written:
+       the sheet ... is not there or cannot be read. Check its name and the folder xschem is
+       started in') and ends with 1, with no box. Where a --script or a --command runs after
+       the load, it works on the empty sheet of that name, as before.}
+  proof {[P_has src/xinit.c {cli_opt_do_netlist ? "No netlist was written" : "Nothing was done", fname);}]
+         && [P_has src/xinit.c {!(cli_opt_do_print || start_line_batch));}]}
+}
+startup_quiz::add start-line-svg-without-a-display-names-its-graphs {
+  type tf  kind shipped  topic {Start line}
+  q   {'xschem --nogui -q --svg --plotfile top.svg top.sch' on a sheet with three graphs
+       writes the file without the graphs and says so, with their count.}
+  ok  true
+  why {A graph is drawn into a picture of the display, so without a display the SVG holds
+       the devices, wires and texts and leaves the graphs out. The start line says one
+       sentence on the standard error ('top.svg was written without the sheet's 3 graphs
+       ...') and still ends with 0. Print from a start with a display to have them in.}
+  proof {[P_has src/xinit.c {was written without the sheet's %d graph%s: a graph is "}]
+         && [P_has src/xinit.c {++graphs_left_out;}]}
+}
+# Issues 2215 and 2216.
+startup_quiz::add simulate-terminal-setting-unread {
+  type tf  kind myth  topic {Simulate button}
+  q   {With 'set terminal {${HOME}/bin/x}' a click on Simulate shows Tk's box 'Application
+       Error' with the words 'can't read "HOME": no such variable'.}
+  ok  false
+  why {A terminal setting that cannot be read (no Tcl variable HOME is in view there) says
+       one sentence that names it: 'Simulate started nothing: the terminal setting
+       '${HOME}/bin/x' cannot be read (...)', in a box with a title, and starts nothing.
+       Name the terminal program with 'set terminal', as a plain name or a whole path.
+       Shell [simulation path] and Waves > External viewer say it in their own words.}
+  proof {[P_proc ::terminal_setting_unread]
+         && [P_body ::simulate {terminal_setting_unread $sim($tool,$def,cmd) Simulate $id}]
+         && [P_body ::terminal_setting_unread {cannot be read ($why)}]}
+}
+startup_quiz::add terminal-of-several-words-at-the-tab-menu {
+  type tf  kind shipped  topic {Simulate button}
+  q   {With 'set terminal {xterm -geometry 100x35}', the entry 'Open sim. dir. term.' of a
+       tab's menu opens the terminal in the netlist folder, as Simulation > Shell
+       [simulation path] does.}
+  ok  true
+  why {A terminal setting of several words is started word by word at the tab menu's two
+       terminal entries too. Before, they took the whole setting as one program name and
+       showed 'Can not execute'. A setting that is ONE program whose name holds a space is
+       still started as one word there.}
+  proof {[P_proc ::terminal_several_words]
+         && [P_body ::tab_ctx_cmd {if {[terminal_several_words]} {eval execute 0 $terminal} else {execute 0 $terminal}}]}
+}
+# Issue 2204 (a topic of its own).
+startup_quiz::add cleanup-names-a-count-above-the-range {
+  type mc  kind howto  topic {sky130 cleanup utility}
+  q   {A sheet holds a resistor with ns=5000, above the 1000 the limits table allows. What
+       does sky130_geometry_cleanup.py do with that count?}
+  a   {{It writes ns=1000}
+       {It names the count for you and changes nothing}
+       {It leaves it and says nothing}
+       {It refuses to read the sheet}}
+  ok  1
+  why {A count above the range is yours to decide: the utility names it ('not corrected by
+       this tool: ns=5000 must be a whole number from 1 to 1000 ...') however it is written
+       (5000, 5e3, 1e30), changes nothing of it and ends with 1. Before, it wrote 1000 for
+       5e3 and passed over a plain 5000 without a word. A count within the range that is
+       not a plain whole number (5e2, 01) is still rewritten as the netlister reads it.}
+  only  {[llength [info commands ::sky130_fet_drc]] > 0}
+  proof {[P_has sky130A/xschem_libs/sky130_fd_pr/sky130_geometry_cleanup.py {a count above the range is left as it is, }]}
 }
 # Issue 2191 (a topic of its own).
 startup_quiz::add file-dialog-in-a-folder-with-a-tilde-file {

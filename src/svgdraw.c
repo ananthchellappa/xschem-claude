@@ -1283,7 +1283,10 @@ void svg_draw(void)
   if(xctx->plotfile[0]) {
     fd=fopen(xctx->plotfile, "w");
     if(!fd) {
-      dbg(0, "can not open file: %s\n", xctx->plotfile);
+      /* issue 2238: a start line's print with no --plotfile (plot.svg in the start folder,
+       * with a window) says the one sentence below alone, as its picture does */
+      if(cli_opt_plotfile[0] || !tclgetvar("export_start_line"))
+        dbg(0, "can not open file: %s\n", xctx->plotfile);
       /* issue 2004: it is said where a designer looks (export_not_written,
        * src/action_registry.tcl), and the destination is forgotten: left set, the next
        * export of any kind went to this name again without asking for a file */

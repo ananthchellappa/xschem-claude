@@ -4436,7 +4436,9 @@ static void start_line_stderr(int on)
   if(cli_opt_print_stderr < 0) return;
   fflush(stderr);
   if(on) {
-    nowhere = dup(STDERR_FILENO);
+    /* issue 2238: as the kept descriptor (main()), this one is never 0, 1 or 2: on a start
+     * whose standard input or output is closed a plain dup() takes that number */
+    if(nowhere < 0) nowhere = fcntl(STDERR_FILENO, F_DUPFD, 3);
     dup2(cli_opt_print_stderr, STDERR_FILENO);
   } else {
     if(nowhere >= 0) {
@@ -5360,6 +5362,7 @@ int Tcl_AppInit(Tcl_Interp *inter)
  tclsetvar("cli_opt_filename", "");
  if(cli_opt_filename[0]) {
     int file_loaded = 1;
+    int start_line_batch; /* issue 2238 */
    /* check if local_netlist_dir is set and set netlist_dir accordingly
     * following call is needed since load_schematic() may be called with
     * reset_undo=0 and will not call set_netlist_dir */
@@ -5387,13 +5390,29 @@ int Tcl_AppInit(Tcl_Interp *inter)
     * is the load's own: where a print is asked the load is told to put up no box (its `alert`
     * argument), and when it answers 0 the start says one line where the standard error went
     * and ends with 1. Every name the load takes (a name with a blank after it, a sheet a
-    * generator makes, one from the web) is loaded and printed as it always was. A start line
-    * that asks no print is as it was */
-   file_loaded = load_schematic(1, fname, !cli_opt_do_netlist, !cli_opt_do_print);
+    * generator makes, one from the web) is loaded and printed as it always was */
+   /* issue 2238: a start line that asks no print, with -n, or with -q and nothing that runs
+    * after the load (no --script, no --command, no simulation, no waves), is a makefile's too:
+    * with a window it stood at the same box, and without a display it ended with no word (0
+    * with -q alone, 1 with -n). The load is told to put up no box there either, and when it
+    * answers 0 the start says one line where the standard error went and ends with 1. A start
+    * line whose script or command runs after the load is as it was: the script works on the
+    * empty sheet of that name */
+   start_line_batch = !cli_opt_do_print && (cli_opt_do_netlist ||
+       (cli_opt_quit && !cli_opt_tcl_script[0] && !cli_opt_tcl_post_command &&
+        !cli_opt_do_simulation && !cli_opt_do_waves));
+   file_loaded = load_schematic(1, fname, !cli_opt_do_netlist, !(cli_opt_do_print || start_line_batch));
    if(cli_opt_do_print && !file_loaded) {
      start_line_stderr(1);
      fprintf(stderr, "Nothing was written: the sheet %s is not there or cannot be read. "
              "Check its name and the folder xschem is started in (export)\n", fname);
+     tcleval("exit 1");
+   }
+   if(start_line_batch && !file_loaded) {
+     start_line_stderr(1);
+     fprintf(stderr, "%s: the sheet %s is not there or cannot be read. "
+             "Check its name and the folder xschem is started in (start line)\n",
+             cli_opt_do_netlist ? "No netlist was written" : "Nothing was done", fname);
      tcleval("exit 1");
    }
    if(cli_opt_do_netlist) if(!file_loaded) tcleval("exit 1");
@@ -5418,6 +5437,17 @@ int Tcl_AppInit(Tcl_Interp *inter)
  }
  xctx->pending_fullzoom=1;
  if(has_x) tclvareval("set_geom . [xschem get current_name]", NULL);
+
+ #ifdef __unix__
+ /* issue 2238: main() keeps where the standard error went for a start line with -q or -n too
+  * (the line of a sheet that is not there, above). Past the load only a print has lines to
+  * say there: without one the kept descriptor is closed, so that a session that stays holds
+  * nothing of the terminal or the pipe it was started from */
+ if(!cli_opt_do_print && cli_opt_print_stderr >= 0) {
+   close(cli_opt_print_stderr);
+   cli_opt_print_stderr = -1;
+ }
+ #endif
 
  if(cli_opt_do_netlist) {
    if(!cli_opt_filename[0]) {
@@ -5446,6 +5476,7 @@ int Tcl_AppInit(Tcl_Interp *inter)
    }
  }
  if(cli_opt_do_print) {
+   int graphs_left_out = 0; /* issue 2238 */
    start_line_stderr(1); /* issue 2190 */
    if(!cli_opt_filename[0]) {
      dbg(0, "xschem: can't do a print without a filename\n");
@@ -5480,11 +5511,12 @@ int Tcl_AppInit(Tcl_Interp *inter)
        tclsetvar("export_start_line", "said"); /* issue 2190: this arm has said its line */
      } else {
        /* issue 2189: the wait is for a drawing that is not yet in view. One that already is
-        * gets no second visibility event: the wait never ended and no picture was written.
-        * With no --plotfile the line is left as it was (the print would ask for a name in a
-        * dialog there: issue 2189, Open 1) */
-       tcleval(cli_opt_plotfile[0] ? "if {![winfo viewable .drw]} {tkwait visibility .drw}" :
-                                     "tkwait visibility .drw");
+        * gets no second visibility event: the wait never ended and no picture was written */
+       /* issue 2238: with no --plotfile the picture is plot.png in the folder xschem was
+        * started in, as --svg and --pdf write theirs without a display: the wait is the same,
+        * no dialog is asked from a start line, and with -q the start ends */
+       if(!cli_opt_plotfile[0]) my_snprintf(xctx->plotfile, S(xctx->plotfile), "%s/plot.png", pwd_dir);
+       tcleval("if {![winfo viewable .drw]} {tkwait visibility .drw}");
        print_image();
      }
    }
@@ -5492,12 +5524,22 @@ int Tcl_AppInit(Tcl_Interp *inter)
      /* issue 2189: as for the picture. Without a display there is no drawing to wait for: the
       * wait was asked there too, raised, and said two lines of its own on every such print
       * (issue 2190 keeps the standard error of a makefile's start: they would be in its log) */
-     if(has_x) tcleval(cli_opt_plotfile[0] ? "if {![winfo viewable .drw]} {tkwait visibility .drw}" :
-                                             "tkwait visibility .drw");
+     if(has_x) {
+       /* issue 2238: as for the picture: with no --plotfile, plot.svg in the start folder */
+       if(!cli_opt_plotfile[0]) my_snprintf(xctx->plotfile, S(xctx->plotfile), "%s/plot.svg", pwd_dir);
+       tcleval("if {![winfo viewable .drw]} {tkwait visibility .drw}");
+     }
      /* issue 2189: without a display nothing had set the drawing's area and its zoom (the PDF
       * arm above sets both; a window does it when it comes up): the file held the background
       * rectangle alone, for every sheet. The area is the one the engine has there */
-     else zoom_full(0, 0, 1 + 2 * tclgetboolvar("zoom_full_center"), 0.97);
+     else {
+       int i;
+       zoom_full(0, 0, 1 + 2 * tclgetboolvar("zoom_full_center"), 0.97);
+       /* issue 2238: without a display the SVG writer leaves the sheet's graphs out (a graph
+        * is drawn into a picture of the display: svg_embedded_graph(), draw.c). Counted here,
+        * said below when the file was written */
+       for(i = 0; i < xctx->rects[GRIDLAYER]; ++i) if(xctx->rect[GRIDLAYER][i].flags & 1) ++graphs_left_out;
+     }
      svg_draw();
    }
    /* issue 2190: a print of the start line that wrote nothing ends with 1 (-q; a netlist's
@@ -5514,6 +5556,12 @@ int Tcl_AppInit(Tcl_Interp *inter)
      /* held apart too: a netlist run by --command or --script after the print starts from 0
       * and took the print's 1 away. Joined at the -q exit below */
      if(!mark || strcmp(mark, "wrote")) start_line_print_code = 1;
+     /* issue 2238: the SVG was written without its graphs: one sentence, the code stays 0 */
+     else if(graphs_left_out) fprintf(stderr, "%s was written without the sheet's %d graph%s: a graph is "
+         "drawn only where there is a display. Print it again from a start with a display "
+         "(no --nogui, no -x) to have %s in the picture (export)\n",
+         cli_opt_plotfile[0] ? cli_opt_plotfile : "plot.svg", graphs_left_out,
+         graphs_left_out == 1 ? "" : "s", graphs_left_out == 1 ? "it" : "them");
      /* a writer that wrote nothing and said nothing (a device that is full, a converter that
       * failed, a dialog that was closed): one line, so that the code does not come alone.
       * export_not_written and the picture's arm above set the mark to `said` */

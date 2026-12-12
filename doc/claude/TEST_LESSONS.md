@@ -583,6 +583,14 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   strip asked once) the same copy is red. Fill the store under the old numbers, then
   renumber, then ask.
 
+- **Close a stream on the program itself.** A probe that puts `timeout`, `nice` or `env`
+  between a redirection that closes a stream (`<&-`, `>&-`, `2>&-`) and the program under
+  test does not test a closed stream on a machine whose coreutils are uutils: they hand
+  /dev/null on in its place, and the row is green for a stream that was never closed. Close
+  in the `sh` that becomes the program (`timeout <n> sh -c 'exec "$@" >&-' sh <program>`),
+  and let one row prove the helper on a stand-in (row C0 of
+  `test_start_line_three_things_2238`, issue 2238).
+
 ## 2. Text scans, names and Tcl parse traps
 
 - **An `expr` ternary hands a text that reads as a number back as that number.**

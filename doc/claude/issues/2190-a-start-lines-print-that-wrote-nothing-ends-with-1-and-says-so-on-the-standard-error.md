@@ -69,8 +69,11 @@ the load takes is loaded and printed as before the round: a name with a blank or
 it, a sheet a generator makes (`schematicgen.tcl(inv)`), a sheet from the web (rows X5 to
 X7; the web read from the code, not driven). A first cut of this cure opened the file itself
 before the load and refused those sheets with "is not there"; the closing reader found it.
-A start line that asks NO print is as it was: with a window it stands at the box `Unable to
-open file`, without a display it goes on (rows X3, X4).
+A start line that asks NO print and has neither `-q` nor `-n` is as it was: with a window
+it stands at the box `Unable to open file` (row X3). With `-n`, or with `-q` and nothing
+that runs after the load (no `--script`, no `--command`, no simulation, no waves), it says a
+line of its own and ends with 1 since issue 2238 (row X4); with `-q` and a script or a
+command after the load it is as it was.
 
 **The print's 1 is kept under a later netlist.** `--command` and `--script` run after the
 print and before the `-q` exit, and every netlister starts from 0: a netlist asked there
@@ -107,6 +110,15 @@ is on the start line, and `start_line_stderr()` puts it back for the time of the
 - A build without cairo writes a picture through a converter that answers nothing: there
   `--png` with a window keeps its code (0), written or not.
 - On Windows the sentence is not kept for a start off a console (the code is).
+- The kept standard error was taken with a plain `dup()`: on a start whose standard input
+  or output was CLOSED (`<&-`, `>&-`, or both) it took descriptor 0 or 1. On a display the
+  print wrote its file whole and then aborted; without a display, and for a sheet that is
+  not there, the print's own line or sentence was lost with the exit code kept (exit 1 and
+  an empty log). With the standard error closed alone and the session log on, the print's
+  lines were written into the session log as a command. Found by the readers of issue
+  2238 and cured there: the descriptor is taken at 3 or above, and `main()` opens /dev/null
+  on each standard stream that is closed before any file is opened (rows C3, C6 and C7 of
+  `tests/headless/test_start_line_three_things_2238.tcl`).
 - With `-l <file>` the engine's own lines (`can not open file`, `can not do a png export`)
   go to that file, as every line of the engine does; the sentence goes to the standard error.
 - `--pdf` with a window and no `--plotfile` asks for a name in a dialog, as before; a
@@ -131,11 +143,12 @@ is on the start line, and `start_line_stderr()` puts it back for the time of the
   WROTE: of thirty prints of ten sheets one left a line (`get_surface_from_b64data(): failure
   creating image surface from "image_data" attribute`, for a sheet with an embedded image;
   exit 0, the picture written). Accepted (card M-C3).
-- A start line with NO print and a sheet that is not there is not changed (Open 2). Measured
-  as a makefile starts it: `--nogui -q <sheet>`: exit 0, nothing on either stream; `--nogui
-  -q -n -o <folder> <sheet>`: exit 1, no netlist, nothing on either stream (the line
-  `load_schematic(): unable to open file` goes to nowhere); with a window either stands at
-  the box `Unable to open file`.
+- A start line with NO print and a sheet that is not there was not changed here (Open 2).
+  Measured then, as a makefile starts it: `--nogui -q <sheet>`: exit 0, nothing on either
+  stream; `--nogui -q -n -o <folder> <sheet>`: exit 1, no netlist, nothing on either stream
+  (the line `load_schematic(): unable to open file` goes to nowhere); with a window either
+  stood at the box `Unable to open file`. Since issue 2238 both say one line and end with
+  1, with no box; a start line with a script or a command after the load is as it was.
 - A folder given as the sheet's name counts as not there (the load takes regular files
   only; driven by the closing reader). A sheet from the web that the load cannot get ends
   the same way, the line and 1 (read from the code, not driven).
@@ -151,7 +164,7 @@ is on the start line, and `start_line_stderr()` puts it back for the time of the
 2. A start line with `-q` or `-n` and NO print that names a sheet that is not there: with a
    window it stands at a box, and `--nogui -q` ends with 0 and no word (measured, in the
    Limits). It could get the print's cure (one line where the standard error went, 1, no
-   box). Recommended: build, in the second batch.
+   box). Recommended: build, in the second batch. Built: issue 2238.
 
 ## Suite
 

@@ -25,6 +25,9 @@
 #include <sys/wait.h>
 #endif
 #include <locale.h>
+#ifdef __unix__
+#include <errno.h> /* main(): a standard stream that is closed at the start */
+#endif
 
 /* THE PROCESSES THAT END WITH XSCHEM (issue 1964).
  * The simulator of a campaign's point that is under way. The Tcl side keeps the list
@@ -170,6 +173,20 @@ int main(int argc, char **argv)
   int stdin_is_a_fifo = 0;
   struct stat statbuf;
   #endif
+  #ifdef __unix__
+  /* issue 2238: a start whose standard input, output or error is CLOSED (`<&-`, `>&-`, `2>&-`
+   * in a recipe or a wrapper script). The first file xschem opens (the session log) took the
+   * closed stream's number: a line meant for the standard error was written into the log as
+   * a command, and the log lost its lines when main() below handled the streams. Before
+   * anything opens a file, each of the three that is closed is opened on /dev/null, which
+   * says nothing, as a closed stream does (the lowest free descriptor is that number) */
+  for(i = 0; i <= 2; ++i) {
+    if(fcntl(i, F_GETFD) == -1 && errno == EBADF) {
+      int got = open("/dev/null", i ? O_WRONLY : O_RDONLY);
+      if(got >= 0 && got != i) close(got);
+    }
+  }
+  #endif
   signal(SIGINT, sig_handler);
   signal(SIGSEGV, sig_handler);
   signal(SIGILL, sig_handler);
@@ -227,8 +244,25 @@ int main(int argc, char **argv)
     #ifdef __unix__
     /* issue 2190: a start line with a print keeps where the standard error went, for the
      * print's own lines (start_line_stderr(), xinit.c): a makefile gets the sentence of a
-     * print that wrote nothing. Taken before stdin is closed, so that it is not descriptor 0 */
-    if(cli_opt_do_print) cli_opt_print_stderr = dup(STDERR_FILENO);
+     * print that wrote nothing */
+    /* issue 2238: also for a start line with -q or -n, for the one line of a sheet that is
+     * not there (closed again after the load where no print is asked: Tcl_AppInit()) */
+    /* The kept descriptor is never 0, 1 or 2: a plain dup() took the number of a standard
+     * input or output that the start had CLOSED (`<&-`, `>&-`), and the close of it later
+     * closed xschem's own descriptor 0 or 1 (an empty netlist with exit 0; an abort with a
+     * display). Where the standard error itself was closed, the top of main() has opened
+     * /dev/null there: what is kept is a copy of that, and nothing is said.
+     * The kept descriptor is xschem's own (close-on-exec): a program started meanwhile (by an
+     * rc file, by --tcl) does not inherit it, or it would keep a makefile's log open after
+     * xschem ended */
+    if(cli_opt_do_print || cli_opt_quit || cli_opt_do_netlist) {
+      #ifdef F_DUPFD_CLOEXEC
+      cli_opt_print_stderr = fcntl(STDERR_FILENO, F_DUPFD_CLOEXEC, 3);
+      #else
+      cli_opt_print_stderr = fcntl(STDERR_FILENO, F_DUPFD, 3);
+      if(cli_opt_print_stderr >= 0) fcntl(cli_opt_print_stderr, F_SETFD, FD_CLOEXEC);
+      #endif
+    }
     #endif
     fclose(stdin);
     #ifdef __unix__

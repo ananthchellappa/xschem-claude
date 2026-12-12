@@ -6,8 +6,9 @@
 #   that folder, start the command and come back. A terminal setting that raises when it is
 #   worked out (`set terminal {${HOME}/bin/x}`: `can't read "HOME": no such variable`) raised
 #   between the two, and xschem went on working in the netlist folder: every relative path
-#   typed later started from there. The folder is now put back whatever the start did. The
-#   press still raises what it raised.
+#   typed later started from there. The folder is now put back whatever the start did. A
+#   press that raises still raises what it raised; where the terminal setting is what cannot
+#   be read, the press says one sentence since issue 2215 and raises nothing (rows R1 to R3).
 #
 #   R*  a setting that raises, at each door: the folder after the press
 #   N*  the user's next action after it: a relative name
@@ -120,16 +121,16 @@ group R {
         [list [expr {$here ne $::netlist_dir}] [string range $::sim(spice,$::sim(spice,default),cmd) 0 11]] [list 1 "\$terminal -e"]
     set ::terminal $RAISES
     lassign [press {simulate_from_button}] r wd
-    check "R1 the Simulate button, the terminal setting `$RAISES`: the press raises what it raised, and the folder xschem works in is as it was" \
-        [list $r [expr {$wd eq $here ? {as it was} : $wd}]] [list "raised: $WHY" {as it was}]
+    check "R1 the Simulate button, the terminal setting `$RAISES`: the press says its sentence and raises nothing (issue 2215; before: it raised), and the folder xschem works in is as it was" \
+        [list $r [llength [lsearch -all -glob $::errs "*cannot be read ($WHY)*"]] [expr {$wd eq $here ? {as it was} : $wd}]] [list ok 1 {as it was}]
     lassign [press $SHELL] r wd
-    check "R2 Simulation > `Shell \[simulation path\]`, the same setting: raised, and the folder is as it was" \
-        [list $r [expr {$wd eq $here ? {as it was} : $wd}]] [list "raised: $WHY" {as it was}]
+    check "R2 Simulation > `Shell \[simulation path\]`, the same setting: its sentence, no raise, and the folder is as it was" \
+        [list $r [llength [lsearch -all -glob $::errs "*cannot be read ($WHY)*"]] [expr {$wd eq $here ? {as it was} : $wd}]] [list ok 1 {as it was}]
     set save_def $::sim(spicewave,default)
     set ::sim(spicewave,default) 1
     lassign [press {waves external}] r wd
-    check "R3 Waves > `External viewer` (its command begins with \$terminal), the same setting: raised, and the folder is as it was" \
-        [list $r [expr {$wd eq $here ? {as it was} : $wd}]] [list "raised: $WHY" {as it was}]
+    check "R3 Waves > `External viewer` (its command begins with \$terminal), the same setting: its sentence, no raise, and the folder is as it was" \
+        [list $r [llength [lsearch -all -glob $::errs "*cannot be read ($WHY)*"]] [expr {$wd eq $here ? {as it was} : $wd}]] [list ok 1 {as it was}]
     set ::sim(spicewave,default) $save_def
     if {$GUI && [winfo exists .tabs] && [tabbut] ne {}} {
         foreach {what door} {term {Open circuit dir. term.} simterm {Open sim. dir. term.}} {

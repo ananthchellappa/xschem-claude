@@ -79,7 +79,7 @@ proc startline {form lim args} {
             # the SVG writer's own older line: put first, whichever of the two the C library
             # let through first (a standard error sent to a file is buffered)
             set said [linsert $said 0 $l]
-        } elseif {[regexp {^Nothing was written|can not do a png export|can't do a print|^LATER} $l]} {
+        } elseif {[regexp {^Nothing was written|^Nothing was done|can not do a png export|can't do a print|^LATER} $l]} {
             lappend said $l
         } elseif {$form eq {mk} && [string trim $l] ne {} && ![info exists other]} {
             # a makefile's log holds the print's lines alone: any other line is named (the first)
@@ -240,8 +240,11 @@ group X {
         }
         check "X2 the same with a window (`--png`, `--pdf`): no box to stand at, exit 1 within the row's bound, the line once, no file" \
             [list $r $files] [list [list [list 1 [list [say_sheet $nosheet]]] [list 1 [list [say_sheet $nosheet]]]] {0 0}]
-        # a start line that asks NO print: the box `Unable to open file` comes as before. The
-        # start's own --tcl looks for the box and ends the start with a code of its own
+        # a start line that asks NO print and has neither -q nor -n: the box `Unable to open
+        # file` comes as before. The start's own --tcl looks for the box and ends the start
+        # with a code of its own. (With -q this row stood at the box too, until issue 2238:
+        # such a start says its one line and ends with 1; its rows are in
+        # test_start_line_three_things_2238.tcl)
         set note [file join $scratch box.txt] ; file delete -force $note
         set look [string map [list @NOTE@ $note] {proc t2190_look {n} {
             if {[llength [info commands winfo]] && [winfo exists .alert]} {
@@ -250,8 +253,8 @@ group X {
             if {$n > 150} { exit 6 }
             after 100 [list t2190_look [incr n]]
         } ; after 100 {t2190_look 0}}]
-        set r [startline mk 20 {*}$Q --tcl $look $nosheet]
-        check "X3 a start line with a window that asks NO print and names a sheet that is not there stands at its box, as before (the start's own `--tcl` sees the box and ends it with 5)" \
+        set r [startline mk 20 --norecent --nolog --tcl $look $nosheet]
+        check "X3 a start line with a window, without `-q` and `-n`, that asks NO print and names a sheet that is not there stands at its box, as before (the start's own `--tcl` sees the box and ends it with 5)" \
             [list [lindex $r 0] [file exists $note]] {5 1}
     } else {
         puts "skip: X2 X3 a sheet that is not there with a window needs a display"
@@ -283,8 +286,8 @@ group X {
         puts "skip: X7 a sheet the load takes, printed with a window, needs a display"
     }
     set r [startline mk 20 --nogui {*}$Q $nosheet]
-    check "X4 `--nogui -q <a sheet that is not there>` with NO print, as a makefile starts it: as before, exit 0 and nothing in the log" \
-        $r {0 {}}
+    check "X4 `--nogui -q <a sheet that is not there>` with NO print, as a makefile starts it: one line of its own and 1 (issue 2238; before: exit 0 and nothing in the log), and nothing of a print is said" \
+        [list [lindex $r 0] [llength [lindex $r 1]] [string match {Nothing was done: the sheet *} [lindex [lindex $r 1] 0]]] {1 1 1}
 }
 
 # ---- L: a netlist after the print ---------------------------------------------------------------

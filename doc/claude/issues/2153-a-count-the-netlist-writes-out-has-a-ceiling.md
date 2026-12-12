@@ -92,11 +92,11 @@ window's status line (issue 2154).
   reaches it without passing the limits (a file, a sheet edited before a rule stands: issue
   2062's first Limit) is written out as before.
 - The cleanup utility for sheets (`sky130_geometry_cleanup.py`) reads the same table. A
-  count it WRITES, because the file's value is not a plain whole number in range (`1e30`,
-  `1001.5`, `5e3`, `0`, `2.5`, `01`), is the count the form gives for the same text, so at
-  most 1000, and its reason names both ends (`ns=1e30 must be a whole number from 1 to
-  1000`). A PLAIN whole count above the ceiling in a file (`ns=5000`) is left and nothing
-  is said of it, as before: so `5e3` is written 1000 while `5000` stays (Open 4).
+  count it WRITES, because the file's value is within the range and not a plain whole
+  number (`0`, `2.5`, `01`, `5e2`), is the count the form gives for the same text. A count
+  ABOVE the ceiling in a file, however it is written (`ns=5000`, `5e3`, `1e30`, `1001.5`),
+  is named for the designer and not changed, since issue 2204 (before: `5e3` was written
+  1000 while `5000` stayed without a word; Open 4).
 - A session log of an earlier day that holds `xschem setprop instance <name> ns 5000` as a
   command gives 1000 when it is given again with Tools > `Replay action log...`, with the
   warning.
@@ -133,7 +133,7 @@ window's status line (issue 2154).
    utility writes 1000 for `ns=5e3` (a value it corrects anyway) and leaves `ns=5000` (a
    plain whole number) without a word. Recommended: the same answer for both, either the
    utility brings `5000` down to 1000 as the form would, or it names it "for the designer"
-   and changes neither.
+   and changes neither. Built: issue 2204 (both named, neither changed).
 5. **One closing line from the fourth device on** (built; to confirm). The standing check
    said a line for every device that breaks a rule, at every load (measured on the code
    before: 300 lines for 300 resistors with `ns=0`). Now three lines and one closing line

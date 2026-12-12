@@ -6362,6 +6362,64 @@ or name the terminal program you have with `set terminal` in your xschemrc."
   return 1
 }
 
+# issue 2215: a terminal setting that cannot be read (`set terminal {${HOME}/bin/x}`: no
+# variable `HOME` is in view where the command is worked out) raised when the command was
+# started, and the press showed Tk's raw box `Application Error`, `Error: can't read "HOME":
+# no such variable`, which names neither the setting nor a way on. Asked by the doors that
+# start the terminal program where their start has raised (`why` is what it raised, `template`
+# the command as its setting writes it, `door` the door as its menu names it). Answers 1,
+# having said one sentence that names the setting (in a box with a title; on the standard
+# error where there is no display), only when the command begins with `$terminal` and the
+# terminal setting, worked out alone where the door worked the command out, raises the same
+# words: the setting is then what could not be read. Every other raise answers 0 and the
+# press raises what it raised, as before. The setting is read a second time only here,
+# after a start that raised.
+proc terminal_setting_unread {template door why} {
+  global has_x terminal
+  if {![regexp {^\s*\$(terminal\M|\{terminal\}|::terminal\M|\{::terminal\})} $template]} { return 0 }
+  if {![info exists terminal]} { return 0 }
+  if {![catch {uplevel 1 "list $terminal"} err] || $err ne $why} { return 0 }
+  # past a `;`, a line end or a bracket a command of the setting may have run before the
+  # raise (`xterm ; error x` starts the terminal first): the sentence then says only that
+  # the setting cannot be read, not that nothing was started
+  set none [expr {[regexp {[;\n\[]} $terminal] ? {} : { started nothing}}]
+  set say "$door$none: the terminal setting '$terminal' cannot be read ($why).\n\nName\
+the terminal program you have with `set terminal` in your xschemrc, as a plain name or a whole path."
+  puts stderr $say
+  # the session log holds a comment for the press (see simulate_no_terminal)
+  catch {xschem log_action -noecho "# $door$none: the terminal setting cannot be read"}
+  if {[info exists has_x]} {
+    tk_messageBox -title "$door: the terminal setting cannot be read" -message $say -icon error \
+        -parent [xschem get topwindow] -type ok
+  }
+  return 1
+}
+
+# issue 2216: a tab's `Open circuit dir. term.` and `Open sim. dir. term.` started the whole
+# terminal setting as ONE program name, so a setting of several words (`set terminal {xterm
+# -geometry 100x35}`, which Simulate and Simulation > `Shell [simulation path]` start) showed
+# `Can not execute '{xterm -geometry 100x35}'`. Answers 1 when the setting is to be started
+# word by word, as those doors start it: it holds several words, and it is not the name of
+# ONE program that can be started from the folder xschem works in at this moment (the door
+# has gone to its folder). A path that holds a space is such a name and is started as one
+# word, as before; so is every setting of one word.
+proc terminal_several_words {} {
+  global terminal
+  if {[catch {llength $terminal} n] || $n < 2} { return 0 }
+  set dirs [list {}]
+  if {[string first / $terminal] < 0} {
+    set path {} ; catch {set path $::env(PATH)}
+    set dirs {}
+    foreach d [split $path :] { lappend dirs [expr {$d eq {} ? {.} : $d}] }
+  }
+  foreach d $dirs {
+    # a name the file tests cannot take (`~nosuchuser/...`) is no program that is there
+    if {![catch {set f [file join [pwd] $d $terminal]
+                 expr {[file executable $f] && ![file isdirectory $f]}} one] && $one} { return 0 }
+  }
+  return 1
+}
+
 # wrapper to proc simulate, if called from button.
 proc simulate_from_button {{callback {}}} {
    global simulate_bg
@@ -6467,6 +6525,16 @@ proc simulate {{callback {}}} {
     # working in the netlist folder; the press raises what it raised.
     set rc [catch {eval execute $st $cmd} id opts]   ;# Start simulation process
     cd $save
+    if {$rc} {
+      # issue 2216: a start that raised has no end: the step handed to the run's end is taken
+      # back (left set, the next command started through `execute`, an editor or a viewer,
+      # ran it at its end), and the window's busy mark of a simulator that runs in the
+      # foreground comes off
+      unset -nocomplain execute(callback)
+      if {$fg eq {execute_wait}} { xschem wait_unmark $waitmark }
+      # issue 2215: a terminal setting that cannot be read: one sentence in place of the raise
+      if {[terminal_setting_unread $sim($tool,$def,cmd) Simulate $id]} { return -1 }
+    }
     if {$rc} { return -options $opts $id }
 
     if {[info exists has_x] && $id >= 0 } {
@@ -6716,6 +6784,8 @@ proc waves {{type {}}} {
     # issue 2160: the folder xschem works in is put back whatever the start did (see simulate)
     set rc [catch {eval execute $st $cmd} id opts]
     cd $save
+    # issue 2215: a terminal setting that cannot be read: one sentence in place of the raise
+    if {$rc && [terminal_setting_unread $sim($tool,$def,cmd) {Waves > External viewer} $id]} { return }
     if {$rc} { return -options $opts $id }
 
     if {$fg eq {execute_wait}} {
@@ -8024,6 +8094,8 @@ proc get_shell { {curpath {}} } {
  # issue 2160: the folder xschem works in is put back whatever the start did (see simulate)
  set rc [catch {eval execute 0 $terminal} res opts]
  cd $save
+ # issue 2215: a terminal setting that cannot be read: one sentence in place of the raise
+ if {$rc && [terminal_setting_unread {$terminal} {Shell [simulation path]} $res]} { return }
  if {$rc} { return -options $opts $res }
 }
 
@@ -18737,7 +18809,9 @@ proc context_menu { } {
 }
 
 proc tab_ctx_cmd {tab_but what} {
-  global terminal editor netlist_dir OS has_x
+  # (env: a terminal setting of several words is worked out here as Simulate works it out,
+  # where `$env(MYTERM)` is read: issue 2216)
+  global terminal editor netlist_dir OS has_x env
   regsub {/$} $netlist_dir {} netlist_dir
   # get win_path from tab name
   set win_path [lindex [$tab_but cget -command] 3] ;# xschem new_schematic switch .x1.drw
@@ -18772,15 +18846,19 @@ proc tab_ctx_cmd {tab_but what} {
         cd $save
       } else {
         # issue 2159: no terminal program: the box of the Simulate button, in this door's words.
-        # The setting is handed as ONE word: this arm starts the whole setting as one program
-        # name (no eval), so a path that holds a space is one program here, and it is started
+        # The setting is handed as ONE word: a path that holds a space is one program here,
+        # and it is started as one word (a setting of several words: issue 2216, below)
         if {[simulate_no_terminal {$terminal} [list $terminal] {Open circuit dir. term.} \
                [file dirname $filename]]} { return }
         set save [pwd]
         cd [file dirname $filename]
         # issue 2160: the folder xschem works in is put back whatever the start did
-        set rc [catch {execute 0 $terminal} res opts]
+        # issue 2216: a setting of several words is started word by word, as Simulate and
+        # `Shell [simulation path]` start it (terminal_several_words); issue 2215: one that
+        # cannot be read there says its sentence
+        set rc [catch {if {[terminal_several_words]} {eval execute 0 $terminal} else {execute 0 $terminal}} res opts]
         cd $save
+        if {$rc && [terminal_setting_unread {$terminal} {Open circuit dir. term.} $res]} { return }
         if {$rc} { return -options $opts $res }
       }
     } elseif {$what eq {simterm}} {
@@ -18795,8 +18873,10 @@ proc tab_ctx_cmd {tab_but what} {
         if {[simulate_no_terminal {$terminal} [list $terminal] {Open sim. dir. term.} $netlist_dir]} { return }
         set save [pwd]
         cd $netlist_dir
-        set rc [catch {execute 0 $terminal} res opts]   ;# issue 2160
+        # issue 2160: the folder is put back; issues 2216 and 2215: as above
+        set rc [catch {if {[terminal_several_words]} {eval execute 0 $terminal} else {execute 0 $terminal}} res opts]
         cd $save
+        if {$rc && [terminal_setting_unread {$terminal} {Open sim. dir. term.} $res]} { return }
         if {$rc} { return -options $opts $res }
       }
     } elseif {$what eq {edit}} {
