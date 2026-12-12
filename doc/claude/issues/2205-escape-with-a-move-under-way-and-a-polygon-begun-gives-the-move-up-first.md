@@ -1,6 +1,6 @@
 # 2205 — Escape with a move under way and a polygon begun gives the move up first, then closes the polygon
 
-**STAMP:** `v1 claim=fixed tree=f3f88a7d7 stamped=2026-12-12 fix=taken open=1`
+**STAMP:** `v1 claim=fixed tree=285294a47 stamped=2026-12-12 fix=taken open=1`
 
 Item U of the second batch of the twelfth round of the batch `doc/claude/left_1915_batch/`:
 the card `escape-with-a-move-under-way-and-a-polygon-begun-puts-the-block-down`, answered by

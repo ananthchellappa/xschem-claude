@@ -1,6 +1,6 @@
 # 2206 — A wire or line command that only rests, or only waits for its first click, is not called `in-progress` by the command pressed next
 
-**STAMP:** `v1 claim=fixed tree=f3f88a7d7 stamped=2026-12-12 fix=taken open=0`
+**STAMP:** `v1 claim=fixed tree=285294a47 stamped=2026-12-12 fix=taken open=0`
 
 Item U of the second batch of the twelfth round of the batch `doc/claude/left_1915_batch/`:
 the card `a-wire-or-line-command-that-only-rests-is-called-in-progress-by-every-other-command`,
