@@ -25,8 +25,12 @@ press; whether a run starts is decided later, when the press has returned.
 The press writes nothing at once (`ase::ui::run_for_current`). The work that follows writes
 the line when it knows (`ase::ui::run_for_window`, `ase::ui::run_key_logged`):
 
-- the press started the session's run: the live line, as before (`ase::ui::run_for_current`
-  for the key, `ase::ui::run_for_current .drw` with the window's canvas for the menu entry).
+- the press started the session's run: the live line. Until the repair pass of issue 2194 it
+  was the key's own name (`ase::ui::run_for_current` for the key, `ase::ui::run_for_current
+  .drw` with the window's canvas for the menu entry); since then it is the line that names
+  the session, `ase::ui::do_run <session>`, the line of the ASE-L window's entry that does
+  what the key did (the key's own name holds no session: given again with another bench in
+  front it ran that bench). A refused press is still the comment of the key's own name.
   "Started" is "this press's own call of `ase::ui::do_run` started the simulator" (the
   door says it to its caller, a local of `ase::ui::run_for_window`), whatever is raised
   after that (row L7); a run that ANOTHER door starts while the key's work is on its way
@@ -72,14 +76,11 @@ busy editor (row R5).
   was not started, and no refusal was said either).
 - `ase::ui::run_for_current` typed into the Command window is written by the same rule:
   live or a comment, when the work is done.
-- **The session window's own entries are not written by this rule** (measured at the join of
-  the eleventh round, not changed; an open card of `R11-JOIN-JR.md`). Simulation > `Netlist and
-  Run` in the ASE-L window, refused while a run is under way, is the live line
-  `ase::ui::do_run <session>` in the log, written by the menu's own wrapper; taken, the log
-  holds the netlist's line `xschem netlist <file>` and no line of the run (that line takes the
-  wrapper's). A replay starts a run for the refused pick and none for the taken one.
-  Simulation > `Run` is its own live line taken or refused; the strip's `N&>` and `>` write
-  no line of their own.
+- **The session window's own entries were not written by this rule** until issue 2194
+  (measured at the join of the eleventh round: a refused Simulation > `Netlist and Run` was a
+  live line, a taken one left the netlist's line alone, the strip's `>` wrote nothing). Since
+  issue 2194 the four run entries of the ASE-L window write their own line by this rule
+  (`ase::ui::run_entry_logged`): see that issue's file.
 - **A pick that waits loses its own line when the run key is typed in its wait** (Tools >
   `Insert text` at its form): the key's record takes it, as any line written inside a wait
   does (item D's finding F5 of this round, older than this issue). The text then given up by

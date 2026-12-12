@@ -90,10 +90,12 @@ box Quit shows while a simulation runs, before anything is given up, asked or cl
 - **A tab that was closed by another door while the box was up** is not looked for at
   `Stop it and close`: the run is stopped and nothing else closes.
 
-- **The stop made by `Stop it and close` writes no line of its own into the session log**
-  (at any door of the box): the close after it writes what a close writes, the stop
-  nothing, so a replay starts the run and lets it finish where the session stopped it. Not
-  built here (the stop is made in `ase::ui::runquit_answer`).
+- **The stop made by `Stop it and close` wrote no line of its own into the session log**
+  until issue 2194 (at any door of the box). Since that issue it writes the line Simulation >
+  `Stop` writes, `ase::ui::do_stop <session>`, once for each run of an ASE-L session it
+  stops, before whatever the close writes (`ase::ui::runquit_answer`). A replay stops a run
+  that one of the ASE-L window's run entries started; a run the run key started is not
+  stopped by it at a replay (issue 2194, Limits and Open 2).
 - **The narrowing.** The box comes only at the LAST holder of the bench: while another tab
   or window holds it (the bench in two tabs, a block's tab beside the bench's), Ctrl+W
   closes this one as before, with no box (Open 4).

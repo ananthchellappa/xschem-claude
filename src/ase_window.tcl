@@ -25616,6 +25616,7 @@ proc ase::ui::do_netlist_recreate {key} {
   ## the line over the status bar through issue 1940's entry with its `keep`,
   ## so the status word is left as it is found (`Running`) and the run's end
   ## takes the line down. Nothing is reached, written or deleted.
+  if {[ase::ui::no_session_said do_netlist_recreate $key]} { return {} }   ;# issue 2194, the last pass: no such session is open
   set busy [ase::ui::run_busy $key]
   if {$busy ne {}} {
     ## THE SECOND PASS: a sentence of another entry that stands over the run
@@ -25629,12 +25630,22 @@ proc ase::ui::do_netlist_recreate {key} {
     catch {ase::ui::ciw_front}   ;# issue 2068: the keyboard stays where it is
     catch {ase::ui::entry_refused $key $m 0 {} 1}
     catch {ase::ui::busy_line_note $key $m $busy}
+    ## issue 2194, the last pass: a refused Recreate is a comment in the session log, by
+    ## the run key's rule, at each way out that writes no netlist (the menu's wrapper
+    ## wrote the live line there: given again it wrote a netlist the session had not)
+    ase::ui::run_entry_logged 0 do_netlist_recreate $key
     return {}
   }
   ## issue 1939: not under a campaign, and said before the design is reached
-  if {[ase::ui::camp_busy $key netlist] ne {}} { return {} }
-  if {![ase::ui::route_design $key]} { return {} }
-  if {[catch {ase::netlist [ase::session_state $key]} nl]} {
+  if {[ase::ui::camp_busy $key netlist] ne {}} { ase::ui::run_entry_logged 0 do_netlist_recreate $key ; return {} }
+  if {![ase::ui::route_design $key stay]} { ase::ui::run_entry_logged 0 do_netlist_recreate $key ; return {} }   ;# issue 2213: the windows stay as they are, as at a run (issue 2122)
+  ## issue 2194, the repair pass: the netlist's own line is not written at this entry
+  ## either (see ase::ui::do_run); the entry's line, written below where the netlist was
+  ## made, recreates it from this session's design
+  incr ::ase::netlist_line_off
+  set nrc [catch {ase::netlist [ase::session_state $key]} nl]
+  incr ::ase::netlist_line_off -1
+  if {$nrc} {
     ## ISSUE 2089: PRESSED FROM INSIDE A BLOCK, THE TRIP CAN HAVE ENDED ABOVE BEFORE THE
     ## NETLIST COULD NOT BE WRITTEN (ase::netlist, ::ase::left_above_failed): the
     ## schematic window is on the bench, and the one line this door has in view
@@ -25655,9 +25666,11 @@ proc ase::ui::do_netlist_recreate {key} {
       ase::ui::door_refused $key "$home $nl" 1 1
       catch {ase::ui::home_mark $key why $home $nl [ase::ui::home_here]}   ;# issue 2090
     }
+    ase::ui::run_entry_logged 0 do_netlist_recreate $key
     return {}
   }
   catch {::ase::echo "ase: netlist written: $nl"}
+  catch {ase::ui::run_entry_logged 1 do_netlist_recreate $key}   ;# issue 2194, the repair pass: the entry's own line
   ase::ui::door_done $key
   catch {ase::ui::nocards_show $key}   ;# issue 1938: written without its cards, said in view
   ase::ui::left_above_said $key
@@ -29145,6 +29158,7 @@ proc ase::ui::sheets_in_more_than_one_window {} {
 namespace eval ase::ui { variable runfrom window }
 proc ase::ui::do_run {key} {
   variable runfrom
+  if {[ase::ui::no_session_said do_run $key]} { return }   ;# issue 2194, the repair pass: no such session is open
   ## 1389: FIRST STATEMENT, above the design-window routing. A refused launch
   ## must not withdraw+deiconify the schematic window on its way to saying no
   ## (issue 0616's cost), and must not re-netlist.
@@ -29155,12 +29169,13 @@ proc ase::ui::do_run {key} {
   ## of its call) says it in the Command window alone, as before
   if {$busy ne {}} {
     if {$runfrom eq {sheet}} { ase::run_refuse $busy } else { ase::ui::busy_said $key $busy }
+    ase::ui::run_entry_logged 0 do_run $key   ;# issue 2194: the entry's line, a comment (also at each way out below)
     return
   }
   ## 1939: NOR UNDER A CAMPAIGN (ase::ui::camp_busy), before the routing and
   ## the netlist for the reasons of the line above
-  if {[ase::ui::camp_busy $key run] ne {}} { return }
-  if {![ase::ui::route_design $key stay]} { return }   ;# issue 2122: the windows stay as they are
+  if {[ase::ui::camp_busy $key run] ne {}} { ase::ui::run_entry_logged 0 do_run $key ; return }
+  if {![ase::ui::route_design $key stay]} { ase::ui::run_entry_logged 0 do_run $key ; return }   ;# issue 2122: the windows stay as they are
   ## Issue 1937, second pass: a block on the way holds unsaved edits. Asked
   ## HERE and said as Recreate says it (ase::ui::door_refused: the sentence over
   ## the status bar too), for the menu entry, the button and the key on the
@@ -29169,15 +29184,33 @@ proc ase::ui::do_run {key} {
   ## under the other windows. The next run that starts takes the line down.
   set why {}
   catch {set why [ase::block_edits_refusal [ase::ui::design_path $key]]}
-  if {$why ne {}} { ase::ui::door_refused $key $why ; return }
+  if {$why ne {}} { ase::ui::door_refused $key $why ; ase::ui::run_entry_logged 0 do_run $key ; return }
   catch {ase::ui::temp_take $key}   ;# issue 2121: the `Temp` entry's pending text, before the deck
-  if {[catch {ase::run [ase::session_state $key] [list ase::ui::run_finished $key]} id]} {
+  ## issue 2194, the repair pass: the netlist's own line `xschem netlist <file>` is not
+  ## written at this entry (ase::netlist_in_place reads the count). It holds a path and no
+  ## design: given again with another sheet in front it wrote that sheet's netlist into
+  ## this session's file. The entry's own line below makes the netlist from ITS design.
+  set nm0 $::ase::netlist_made
+  incr ::ase::netlist_line_off
+  set rrc [catch {ase::run [ase::session_state $key] [list ase::ui::run_finished $key]} id]
+  incr ::ase::netlist_line_off -1
+  if {$rrc} {
     ase::ui::run_raised $key $id
+    ## the last pass: the netlist WAS written and the run then refused (a refusal said
+    ## when the deck is made): the record is what was done, the line of Netlist >
+    ## Recreate (ase::ui::run_entry_logged, `as`); the run key's work is told too
+    if {$::ase::netlist_made > $nm0} {
+      if {[info level] > 1} { upvar 1 ase_netlist_made nmade ; set nmade 1 }
+      ase::ui::run_entry_logged 0 do_run $key do_netlist_recreate
+    } else {
+      ase::ui::run_entry_logged 0 do_run $key
+    }
     return
   }
   ## issue 2125: the simulator was started, whatever comes after: said to the CALLER (the
   ## key's work reads it), so that it is this call's word and not the session's
   if {[info level] > 1} { upvar 1 ase_run_started started ; set started 1 }
+  ase::ui::run_entry_logged 1 do_run $key   ;# issue 2194: the entry's live line, after the netlist's own
   ase::ui::run_started $key $id
   ase::ui::left_above_said $key 1   ;# issue 1957: the trip ended above; the run goes on
   catch {ase::ui::bus_saves_say $key}   ;# issue 2129: a save that will hold nothing, said once per row
@@ -29294,9 +29327,10 @@ namespace eval ase::ui {
   variable keybusy_at 0   ;# issue 2124: when the key was last pressed on a busy editor (ms)
 }
 # ISSUE 2125: the session log's line of the press whose work `ase::ui::run_for_window`
-# has just done. `took` 1: the run started, the line is live, as it always was
-# (`ase::ui::run_for_current`, with the window's canvas after it for the menu
-# entry). `took` 0: nothing was started (the editor busy, a campaign, a run
+# has just done. `took` 1: the run started, the line is live (until issue 2194's
+# repair pass it was the key's own name, `ase::ui::run_for_current`, with the window's
+# canvas after it for the menu entry; since then ase::ui::run_for_window hands over the
+# line that names the session, `ase::ui::do_run <session>`). `took` 0: nothing was started (the editor busy, a campaign, a run
 # under way, no session, a refusal of the step into the design, a run that
 # could not start): the line is a comment, `# refused: ...`, in the file alone,
 # so that the Command window's last line is still the refusal's sentence. A
@@ -29320,6 +29354,106 @@ proc ase::ui::run_key_logged {took line} {
     catch {xschem log_action -noecho "# refused: $line"}
   }
   return $line
+}
+# ISSUE 2194: THE RUN ENTRIES OF THE ASE-L WINDOW WRITE THEIR LINE BY THE RUN KEY'S RULE.
+# Simulation > `Netlist and Run` and the strip's `N&>` (`door` do_run), Simulation > `Run`
+# and the strip's `>` (`door` do_run_existing). `took` 1: the simulator was started; the
+# line `ase::ui::<door> <session>` is live (the netlist's own line is no longer written at
+# these entries: the repair pass). `took` 0: nothing was started (a run under way, a campaign, a design that
+# cannot be reached, a block with unsaved edits, a run that could not start): the comment
+# `# refused: ase::ui::<door> <session>`, in the file alone, and the wrapper of a menu's
+# pick is told that this pick's record is written (it wrote the entry's command as a live
+# line there, and a replay started a run the session had refused). Until this a taken
+# `Netlist and Run` left the netlist's line alone and the strip's `>` no line at all: a
+# replay started no run where the session had started one.
+# The stop of a run under way (`door` do_stop, from ase::ui::do_stop where it stopped a
+# run: Simulation > `Stop` and the strip's `!`) is written through here too, live.
+# The run key's presses reach `ase::ui::do_run` too (`runfrom` is `sheet` for the length
+# of that call): their line is the key's own (ase::ui::run_for_window) and none is
+# written here. Inside a replay the log writes nothing, here as anywhere.
+# The line is written only where this press is the door's own (door_press_is_own,
+# src/xschem.tcl: no wrapper writes the press, as for the strip's buttons, or the
+# wrapper's own command is this door alone, as for the menu's entry and for the door's
+# name typed alone in the Command window). A typed line of several commands, a `source`,
+# a proc that calls the door keep the line their wrapper writes, as before: a line that
+# did work first is never turned into a comment (issue 2171).
+# THE LAST PASS (issue 2194, "The last pass"):
+#  * INSIDE THE RUN KEY'S WORK (`runfrom` is `sheet`) a pick of the session window's own
+#    entry can land (a menu's pick has a wrapper that writes it; the key's own call has
+#    none). For a session on a state view the wrapper's live line is the record, as
+#    before. For a session whose setup is not in the log that line ran the default setup
+#    at a replay: there the pick is written here, as at the other entries (the comment,
+#    and the wrapper is told that the record is written).
+#  * `as` (a door's name): the press did THAT door's work and was then refused: Netlist
+#    and Run wrote its netlist and the run could not start. What was done is the record:
+#    the live line `ase::ui::<as> <session>` (a comment for a session that is not in the
+#    log), in the file alone, so that the refusal's sentence stays the Command window's
+#    last line; then the comment of the refused press. A replayed `Run` after it finds
+#    the netlist the session's `Run` found.
+proc ase::ui::run_entry_logged {took door key {as {}}} {
+  variable runfrom
+  if {$runfrom eq {sheet}} {
+    set w {}
+    if {[ase::ui::session_not_in_log $key]} { catch {set w [lindex [::door_press_wrapper] 0]} }
+    if {$w eq {}} { return {} }
+  }
+  set line [list ase::ui::$door $key]
+  set own 1
+  catch {set own [::door_press_is_own $line]}
+  if {!$own} { return {} }
+  if {$as ne {}} {
+    ase::ui::run_line_logged 1 [list ase::ui::$as $key] $key 1
+    catch {xschem log_action -noecho "# refused: $line"}
+    catch {xschem log_action -nothing}
+    return $line
+  }
+  ase::ui::run_line_logged $took $line $key
+  if {!$took} { catch {xschem log_action -nothing} }
+  return $line
+}
+# ISSUE 2194, THE REPAIR PASS: A REPLAYED LOG MUST NOT START, STOP OR OVERWRITE A RUN THE
+# SESSION DID NOT (ruled at the plan, after the second reading).
+#  * A SESSION WHOSE SETUP IS NOT IN THE LOG. A session made by Tools > `Launch ASE-L` is
+#    named `<library>/<cell>/(unsaved)` (ase::new_session), and the state loaded into it
+#    is no line of the log: a replayed `ase::ui::do_run <that>` ran the DEFAULT state in
+#    the default folder, over what stood there. Every line of a run entry of such a
+#    session that did its work (a run started, a run stopped, a netlist recreated) is the
+#    comment `# not replayed: <line>: this session's setup is not in the log`, in the file
+#    alone; a wrapper is told that the pick's record is written. A press that was refused
+#    is `# refused: <line>` as for every session. A session opened on a state view keeps
+#    its live line: its name is the state's.
+#  * `ase::ui::run_line_logged` is the one writer of the three shapes (live, refused, not
+#    replayed) for the entries (ase::ui::run_entry_logged), the run key
+#    (ase::ui::run_for_window) and the box of a close (ase::ui::runquit_answer).
+proc ase::ui::session_not_in_log {key} {
+  return [expr {[lindex [split $key /] end] eq $::ase::untitled_view}]
+}
+proc ase::ui::run_line_logged {took line key {fileonly 0}} {
+  if {$line eq {}} { return {} }
+  if {$took && [ase::ui::session_not_in_log $key]} {
+    catch {xschem log_action -noecho "# not replayed: $line: this session's setup is not in the log"}
+    catch {xschem log_action -nothing}
+    return $line
+  }
+  ## (the last pass: `fileonly`, a live line that is not echoed in the Command window)
+  if {$took && $fileonly} {
+    catch {xschem log_action -noecho $line}
+    catch {xschem log_action -nothing}
+    return $line
+  }
+  return [ase::ui::run_key_logged $took $line]
+}
+# ISSUE 2194, THE REPAIR PASS: A LINE THAT NAMES NO OPEN SESSION SAYS ONE TRUE SENTENCE.
+# `ase::ui::do_run`, `ase::ui::do_run_existing` and `ase::ui::do_stop` given a session
+# that is not open in this xschem (a line of a log given again where that session was
+# never opened, a name typed wrong) said that the schematic could not be found in the
+# libraries, or nothing. 1 when the session is not open: the sentence is said, nothing
+# is started, and the door's own press is a comment in the log.
+proc ase::ui::no_session_said {door key} {
+  if {[ase::session_exists $key]} { return 0 }
+  catch {::ase::echo "ase: no ASE-L session named $key is open in this xschem; the line was not carried out." error}
+  catch {ase::ui::run_entry_logged 0 $door $key}
+  return 1
 }
 
 # The work of `ase::ui::run_for_current`, for the schematic window whose
@@ -29390,12 +29524,26 @@ proc ase::ui::run_for_window {win} {
   variable runfrom
   set runfrom sheet
   set ase_run_started 0   ;# issue 2125: ase::ui::do_run sets it, in this frame, once the simulator is started
+  set ase_netlist_made 0  ;# issue 2194, the last pass: ...and this, when it wrote the netlist and the run was then refused
   set rc [catch {ase::ui::do_run $key} r o]
   set runfrom window
   ## issue 2125: the press's line in the session log, live only when the run
   ## started: the simulator was started (ase::ui::do_run notes it, and answers
   ## 1 at its end), whatever was raised after that
-  ase::ui::run_key_logged [expr {$ase_run_started || (!$rc && $r eq {1})}] $mine
+  ## ISSUE 2194, THE REPAIR PASS: WHERE THE KEY STARTED A RUN ITS LINE NAMES THE SESSION, as
+  ## the entries' lines do (`ase::ui::do_run <session>`: what the key did). The key's own
+  ## name holds no session and its work is done later: given again with another bench's
+  ## tab in front it ran THAT bench, and a stop's line after it found nothing to stop.
+  ## A refused press stays the comment of the key's own name; a log of before replays as
+  ## it did. A session whose setup is not in the log: ase::ui::run_line_logged.
+  set took [expr {$ase_run_started || (!$rc && $r eq {1})}]
+  if {$took && $mine ne {}} { set mine [list ase::ui::do_run $key] }
+  ## (the last pass: a press that wrote the netlist and was then refused leaves the line
+  ## of what was done, in the file alone, before the comment of the refused press)
+  if {!$took && $ase_netlist_made && $mine ne {}} {
+    ase::ui::run_line_logged 1 [list ase::ui::do_netlist_recreate $key] $key 1
+  }
+  ase::ui::run_line_logged $took $mine $key
   if {$rc} { return -options $o $r }
   return $key
 }
@@ -29477,7 +29625,7 @@ proc ase::ui::optexport {key} {
   ## issue 1940, the sixth pass: the refusal of the step into the design is
   ## this entry's own sentence (ase::ui::entry_own)
   set tok [ase::ui::entry_begin $key]
-  if {![ase::ui::route_design $key]} { ase::ui::entry_own $key $tok ; return }
+  if {![ase::ui::route_design $key stay]} { ase::ui::entry_own $key $tok ; return }   ;# issue 2213: the windows stay as they are, as at a run (issue 2122)
   ## Issue 1937: the export netlists the design. Asked from inside a block
   ## that holds unsaved edits (or below one) it is refused HERE, before the
   ## folder is asked for, and in the session window too: ase::netlist's own
@@ -29554,10 +29702,11 @@ proc ase::ui::do_run_existing {key} {
   ## 1389: the same refusal, and the same reason it is not left to the catch
   ## below -- that arm calls `set_status $key fail`, which would recolour a
   ## session whose earlier run is still perfectly healthy.
+  if {[ase::ui::no_session_said do_run_existing $key]} { return }   ;# issue 2194, the repair pass: no such session is open
   set busy [ase::ui::run_busy $key]
-  if {$busy ne {}} { ase::ui::busy_said $key $busy ; return }   ;# issue 1948: over the bar too
+  if {$busy ne {}} { ase::ui::busy_said $key $busy ; ase::ui::run_entry_logged 0 do_run_existing $key ; return }   ;# issue 1948: over the bar too; issue 2194: the entry's line, a comment
   ## 1939: nor under a campaign (ase::ui::camp_busy)
-  if {[ase::ui::camp_busy $key existing] ne {}} { return }
+  if {[ase::ui::camp_busy $key existing] ne {}} { ase::ui::run_entry_logged 0 do_run_existing $key ; return }
   ## issue 1950: asked before the run starts, said when it has started (below)
   set stale {}
   catch {set stale [ase::ui::runstale_ask $key]}
@@ -29570,8 +29719,10 @@ proc ase::ui::do_run_existing {key} {
   catch {ase::ui::temp_take $key}   ;# issue 2121: the `Temp` entry's pending text, before the deck
   if {[catch {ase::run_existing [ase::session_state $key] [list ase::ui::run_finished $key]} id]} {
     ase::ui::run_raised $key $id
+    ase::ui::run_entry_logged 0 do_run_existing $key
     return
   }
+  ase::ui::run_entry_logged 1 do_run_existing $key   ;# issue 2194: the entry's live line (the strip's `>` wrote none)
   ## ISSUE 1950: `Run` FROM INSIDE A BLOCK WITH UNSAVED EDITS, OR ON A BENCH EDITED
   ## SINCE ITS NETLIST WAS WRITTEN (ase::run_stale_bench_why), RUNS, AND SAYS THAT
   ## THE NETLIST DOES NOT HOLD THEM (ase::run_stale_why): a line in the Command
@@ -29632,6 +29783,8 @@ proc ase::ui::do_run_existing {key} {
 # rather than hopeful.
 proc ase::ui::do_stop {key} {
   global OS
+  variable stopby
+  if {[ase::ui::no_session_said do_stop $key]} { return }   ;# issue 2194, the repair pass: no such session is open
   ## ISSUE 1965: WHAT RUNS FOR THIS SESSION MAY BE ITS CAMPAIGN, OR A POINT OF IT
   ## THAT IS BEING RUN AGAIN (the user's ruling of 7 December 2026: "Simulation >
   ## Stop stops the session's campaign, as the form's Stop does. Also a point
@@ -29653,12 +29806,17 @@ proc ase::ui::do_stop {key} {
       set id [ase::run_in_flight $lk]
     }
   }
+  ## issue 2194, the repair pass: a Stop that stopped nothing is a comment in the session
+  ## log, by the run key's rule (Simulation > `Stop` wrote its live line there: given again
+  ## after the run's own line it stopped a run the session had let end)
   if {$id eq {}} {
     catch {::ase::echo "ase: no simulation running for this session"}
+    if {$stopby eq {stop}} { catch {ase::ui::run_entry_logged 0 do_stop $key} }
     return
   }
   if {[regexp -nocase {windows} $OS]} {
     catch {::ase::echo "ase: Stop is not available on Windows"}
+    if {$stopby eq {stop}} { catch {ase::ui::run_entry_logged 0 do_stop $key} }
     return
   }
   ## ⚠ 1474: THE RUN RECORD IS READ **BEFORE** THE KILL. `execute` drops
@@ -29682,7 +29840,6 @@ proc ase::ui::do_stop {key} {
   ## stopped (the log's last line, no "first error line"; ase::run_done)
   ## issue 2014: ...with the door that stops it (`stopby`: Simulation > Stop,
   ## or the box of a close for the length of ase::ui::runquit_answer's call)
-  variable stopby
   catch {::ase::run_stop_mark $id $stopby}
   catch {kill_running_cmds $id -9}
   ## STAGE 2e: SAY WHAT THE STOP COST, AND ONLY ON THE PATH THAT KILLED
@@ -29706,6 +29863,11 @@ proc ase::ui::do_stop {key} {
                         [::ase::state_get [::ase::session_state $key] simulator] \
                         $stopckpt]}
   if {$stopmsg ne {}} { catch {::ase::echo $stopmsg} }
+  ## issue 2194: a stop that stopped a run is a line of the session log at the strip's `!`
+  ## too (it wrote none: a replay let the run go on to its end). Written here for the
+  ## entry and the button (`stopby` is `stop`); the box of a close writes its own
+  ## (ase::ui::runquit_answer). The menu's entry had this line from its wrapper: still once.
+  if {$stopby eq {stop}} { catch {ase::ui::run_entry_logged 1 do_stop $key} }
 }
 
 # Simulation > Netlist > Display: the FINAL deck, as ADE-L's Netlist > Display
@@ -32094,7 +32256,15 @@ proc ase::ui::camp_axis_cancel {key} {
 # bare `close` would leak the channel -- issue 1461, and row SL1 of
 # test_ase_conv_gui_1460 is a lint over the whole file for exactly this.
 proc ase::ui::camp_netlist_text {key} {
-  set p [ase::netlist [ase::session_state $key]]
+  ## issue 2194, the last pass: the campaign's netlist leaves no bare line in the session
+  ## log (it named the session's file and no design: given again with another bench in
+  ## front it put that bench's circuit into this session's file). The campaign's entries
+  ## have no line of their own, and none is made up here: a replay repeats no campaign.
+  incr ::ase::netlist_line_off
+  set nrc [catch {ase::netlist [ase::session_state $key]} p o]
+  incr ::ase::netlist_line_off -1
+  catch {xschem log_action -nothing}
+  if {$nrc} { return -options $o $p }
   set f [::open $p r]
   set t [read $f]
   ::close $f
@@ -32896,6 +33066,7 @@ proc ase::ui::runquit_answer {how} {
     } elseif {$key ne {}} {
       set stopby $by
       catch {ase::ui::do_stop $key}
+      catch {ase::ui::run_line_logged 1 [list ase::ui::do_stop $key] $key}   ;# issue 2194: the line Simulation > Stop writes, before the close's own
       set stopby stop
     } elseif {[info exists ::execute(pipe,$id)]} {
       ## a run no session window answers for: stopped by the id `execute` gave

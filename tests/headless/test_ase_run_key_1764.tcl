@@ -478,9 +478,13 @@ if {$HASX} {
     set l0 [string length [slurp $LOGFN]]
     reset ; press
     set tail [string range [slurp $LOGFN] $l0 end]
-    check {RK10 a press is written to the action log as the action's own command, once} \
-      [list [ran_views] [regexp -all -line {^ase::ui::run_for_current$} $tail]] \
-      [list ngspice_state2 1]
+    ## (turned by issue 2194's repair pass: where the key starts the run its line names
+    ## the session, as the entry's does; the key's own name, which holds no session, is
+    ## no longer written live)
+    check {RK10 a press that starts the run is written to the action log once, as the line that names its session (`ase::ui::do_run <session>`), and not as the key's own name} \
+      [list [ran_views] [regexp -all -line {^ase::ui::do_run \S+/ngspice_state2$} $tail] \
+            [regexp -all -line {^ase::ui::run_for_current$} $tail]] \
+      [list ngspice_state2 1 0]
   } else {
     puts "skip: RK10 needs the action log (run with --logdir)"
   }

@@ -4645,7 +4645,7 @@ startup_quiz::add ase-recreate-own-design-window {
        Waveforms window). When a door of the session window cannot do its work, the window
        shows Status: Error and a line over the status bar says why and what to do, as the
        Command window does.}
-  proof {[P_body ::ase::ui::do_netlist_recreate {if {![ase::ui::route_design $key]} { return {} }}]
+  proof {[P_body ::ase::ui::do_netlist_recreate {if {![ase::ui::route_design $key stay]} { ase::ui::run_entry_logged 0 do_netlist_recreate $key ; return {} }}]
          && [P_body ::ase::ui::campres_rerun {ase::ui::route_design $key}]
          && [P_body ::ase::ui::conv_highlight_door {ase::ui::route_design $key}]
          && [P_proc ::ase::ui::door_refused]
@@ -6433,6 +6433,57 @@ startup_quiz::add run-from-ase-windows-stay {
          && [P_body ::ase::ui::campres_rerun {ase::ui::route_design $key stay}]
          && [P_body ::ase::ui::raise_window_entry {if {$raise_mode eq {stay} && $vis} { return 1 }}]}
 }
+# Issues 2194, 2213 and 2214.
+startup_quiz::add ase-run-entries-log-line {
+  type mc  kind howto  topic {A run from the ASE-L window}
+  q   {While a simulation runs you pick Simulation > Netlist and Run in the ASE-L window
+       again, and it is refused. What does the session log hold for that pick?}
+  a   {{A comment, `# refused: ase::ui::do_run <session>`: a replay starts no run there}
+       {The live line `ase::ui::do_run <session>`: a replay starts a run there}
+       {Nothing at all}
+       {The refusal's sentence, as a line that a replay runs}}
+  ok  0
+  why {Since issue 2194 the run entries of the ASE-L window (Netlist and Run, Run, the
+       strip's N&> and >) write their line by the run key's rule: a live line that names
+       the session when the simulator was started, a comment when the press was refused.
+       In a session started by Tools > Launch ASE-L the line is a comment too: its setup
+       is not in the log, and a replay starts no run of it.}
+  proof {[P_proc ::ase::ui::run_entry_logged]
+         && [P_body ::ase::ui::do_run {ase::ui::run_entry_logged 1 do_run $key}]
+         && [P_body ::ase::ui::do_run_existing {ase::ui::run_entry_logged 1 do_run_existing $key}]
+         && [P_body ::ase::ui::run_entry_logged {ase::ui::run_line_logged $took $line $key}]
+         && [P_body ::ase::ui::run_line_logged {this session's setup is not in the log}]}
+}
+startup_quiz::add ase-recreate-export-windows-stay {
+  type tf  kind myth  topic {A run from the ASE-L window}
+  q   {With all sheets in one window and the schematic window on the screen, Simulation >
+       Netlist > Recreate picked in the ASE-L window brings the schematic window in front
+       of the ASE-L window and gives it the keyboard.}
+  ok  false
+  why {Not since issue 2213. Recreate and Tools > Export for Optimizer leave the windows as
+       a run does: the netlist is still made from the schematic window, which becomes the
+       editor's current one, but it is not raised and the keyboard stays in the ASE-L
+       window. A schematic window that is minimized is still put back on the screen.}
+  proof {[P_body ::ase::ui::do_netlist_recreate {if {![ase::ui::route_design $key stay]} { ase::ui::run_entry_logged 0 do_netlist_recreate $key ; return {} }}]
+         && [P_body ::ase::ui::optexport {if {![ase::ui::route_design $key stay]} { ase::ui::entry_own $key $tok ; return }}]}
+}
+startup_quiz::add ase-noise-under-klu-caution {
+  type mc  kind howto  topic {ASE-L Choose Analyses}
+  q   {A bench has klu among its simulator options and a noise analysis ticked. What does
+       Netlist and Run do?}
+  a   {{It runs, after one line of caution in the Command window}
+       {It is refused before the simulator starts}
+       {It switches to the sparse solver for the noise analysis}
+       {It leaves the noise analysis out of the deck}}
+  ok  0
+  why {Since issue 2214. Stock ngspice 45.2 refuses a noise analysis under the KLU solver;
+       a newer build runs it. ASE-L no longer refuses the run for every simulator: it says
+       one line that is true of both, and if the run fails at the noise analysis you
+       select the sparse solver. Pole-zero under KLU is still refused: both refuse it.}
+  proof {[P_has src/ase.tcl {"stock ngspice 45.2 refuses a noise analysis under the KLU solver; ASE-L does not hold the run back for it"}]
+         && [P_has src/ase.tcl {"if the run fails at the noise analysis, select the `sparse` solver"}]
+         && [P_has src/ase.tcl {"ngspice does not support pole-zero analysis under the KLU solver"}]}
+}
 startup_quiz::add ciw-names-waveforms-window {
   type mc  kind howto  topic {The end of a run}
   q   {The Waveforms window becomes the active one, as after a run's plot, and the
@@ -6494,13 +6545,15 @@ startup_quiz::add run-key-refused-log-comment {
        {Nothing at all}
        {The line `xschem netlist`}}
   ok  0
-  why {Since issue 2125. The line is live only when the press starts the session's run; a
-       refused press, of the key or of Tools > Netlist and Run (ASE-L), is a comment.
-       Before, every press was a live line, and Tools > Replay action log... started a
-       run where the session had refused one. A log written before replays as it did.}
+  why {Since issue 2125. The line is live only when the press starts the session's run (it
+       then names the session, issue 2194); a refused press, of the key or of Tools >
+       Netlist and Run (ASE-L), is a comment. Before, every press was a live line, and
+       Tools > Replay action log... started a run where the session had refused one. A log
+       written before replays as it did.}
   proof {[P_body ::ase::ui::run_for_current {xschem log_action -nothing}]
          && [P_body ::ase::ui::run_key_logged {xschem log_action -noecho "# refused: $line"}]
-         && [P_body ::ase::ui::run_for_window {ase::ui::run_key_logged [expr {$ase_run_started || (!$rc && $r eq {1})}] $mine}]}
+         && [P_body ::ase::ui::run_for_window {if {$took && $mine ne {}} { set mine [list ase::ui::do_run $key] }}]
+         && [P_body ::ase::ui::run_for_window {ase::ui::run_line_logged $took $mine $key}]}
 }
 # Issues 2013, 2014, 2015.
 startup_quiz::add run-key-refused-minimized-ciw {

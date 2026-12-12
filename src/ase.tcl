@@ -17265,15 +17265,23 @@ proc ase::needs_eval {sim type id row facts opts {state {}}} {
       # `sim_status` guard: `Error: Noise simulation is not (yet) supported with
       # 'option KLU'. Use 'option sparse' instead.`, rc 1, RUN-FAILED.
       #
-      # ⚠ `fatal` FOR `pz_klu`'s REASON: the guard's `quit 1` fires and every
-      # analysis after this one in the deck silently does not happen. And it
+      # ISSUE 2214: A `caution`, NOT A REFUSAL. That measure is still true of stock
+      # ngspice 45.2; a newer build runs the noise analysis under KLU (measured in
+      # the look that issue's file names: the same figures as under sparse). A `fatal`
+      # refused, before the simulator started, a run that such a build takes. The
+      # run goes on with one line that is true of both, said at every such run
+      # on either simulator. Where the simulator refuses (measured on stock 45.2
+      # at the second reading of that issue): the run ends `Status: Error` with
+      # the simulator's own sentence as its first error line; a noise analysis
+      # alone leaves no results, and a transient ticked above OR below the noise
+      # row leaves its results in the file. It
       # rests on the bench's own options, not on the netlist, so the static
-      # demotion never touches it.
+      # demotion never touches it. `pz_klu` stays a refusal: both refuse.
       dict for {on ov} $opts {
         if {[string equal -nocase $on klu] && $ov ne {0}} {
-          return [list fatal \
-            "ngspice does not support noise analysis under the KLU solver" \
-            "select the `sparse` solver for this run"]
+          return [list caution \
+            "stock ngspice 45.2 refuses a noise analysis under the KLU solver; ASE-L does not hold the run back for it" \
+            "if the run fails at the noise analysis, select the `sparse` solver"]
         }
       }
       return {}
@@ -25161,6 +25169,8 @@ proc ase::design_trip_home {sheet path view parked {win {}}} {
 # selection already, as a value; so has Find in design) or a gesture is under
 # way. The capture's own bracket in op_annot::save_cards covers the callers
 # that do not pass here.
+namespace eval ase { variable netlist_line_off 0 }   ;# issue 2194: >0 while an entry that writes its own line makes the netlist
+namespace eval ase { variable netlist_made 0 }       ;# issue 2194, the last pass: how many netlists ase::netlist_in_place has written
 proc ase::netlist_in_place {state cell} {
   ## issue 1948: the three writes that can fail for the run directory (it
   ## cannot be made, the old netlist cannot be deleted, the new one cannot be
@@ -25174,8 +25184,17 @@ proc ase::netlist_in_place {state cell} {
   set rc [catch {
     ## (a stale artifact must not mask a failed netlist)
     if {[catch {file delete -force -- $nl} derr]} { error [ase::rundir_write_why $state $derr] }
-    xschem netlist -noalert $nl
+    ## issue 2194, the repair pass: at the entries of the session window that say so
+    ## (ase::ui::do_run, ase::ui::do_netlist_recreate raise the count for the length of
+    ## their call) the netlist's own line is not written into the session log: the
+    ## entry's line is the record. Every other caller writes it as before.
+    set nlq [expr {$::ase::netlist_line_off > 0}]
+    if {$nlq} { catch {xschem log_action -suppress push} }
+    set nlrc [catch {xschem netlist -noalert $nl} nlres nlopts]
+    if {$nlq} { catch {xschem log_action -suppress pop} }
+    if {$nlrc} { return -options $nlopts $nlres }   ;# the engine's error whole: its code and its trace
     if {![file isfile $nl]} { error [ase::rundir_write_why $state "ase: netlist not produced: $nl"] }
+    incr ::ase::netlist_made   ;# the last pass: a netlist was written (ase::ui::do_run reads the count)
     catch {ase::op_cards_capture $state $nl}
     ## 1435: AND THE SAME BY-PRODUCT, FOR THE CIRCUIT'S OWN FACTS. This is the one
     ## `xschem netlist` in ASE-L and every arm of ase::netlist ends here, so this
@@ -35986,7 +36005,15 @@ proc ase::optexport_compose {state netlist_text sentinel} {
   ase::sim_apply_choice $sstate
   if {[ase::run_composes_registry $sim]} { ase::run_precheck $sstate }
   if {$netlist_text eq {}} {
-    set nf [ase::netlist $sstate]
+    ## issue 2194, the last pass: the export's netlist goes into a temp folder of the
+    ## export's own; its bare line `xschem netlist <that file>` is not written into the
+    ## session log (given again it made that folder anew and left a file in it, of the
+    ## sheet in front). The pick's record is no line, as it was no line of the export's.
+    incr ::ase::netlist_line_off
+    set nfrc [catch {ase::netlist $sstate} nf nfopts]
+    incr ::ase::netlist_line_off -1
+    catch {xschem log_action -nothing}
+    if {$nfrc} { return -options $nfopts $nf }
     set f [open $nf r]
     set netlist_text [read $f]
     close $f

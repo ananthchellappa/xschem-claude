@@ -2476,14 +2476,18 @@ eqcheck PF230d2-only-the-input-source-predicate-speaks-and-the-output-one-stays-
         [llength [dgn $MPS1 noise]] [llength [dgn $MPS3 noise]]] \
   {noise_insrc noise_insrc 1 1}
 
-## ⚠ ngspice REFUSES ITSELF UNDER KLU AND NAMES THE FIX, so ASE-L says the same
-## words earlier. `fatal`, for `pz_klu`'s reason: the guard's `quit 1` fires and
-## every analysis after this one in the deck silently does not happen.
+## ⚠ TURNED BY ISSUE 2214: `fatal` -> `caution`. Stock ngspice 45.2 refuses a
+## noise analysis under KLU and names the fix; a newer build runs it (the look
+## that issue's file names). The refusal stopped, before the simulator started,
+## a run such a build takes: now the run goes on with one line that is true of
+## both. The verdict is the least one (`caution`), so no run is held back for
+## it, and the pole-zero rule beside it still refuses (both simulators refuse).
 set MPK [pcheckx $MPNL [mprow {*}$MPGOOD] {{name klu value 1}} $MPBLANKET]
-eqcheck PF230e-noise-under-klu-is-fatal-and-offers-the-sparse-solver \
+eqcheck PF230e-noise-under-klu-is-a-caution-and-names-the-sparse-solver \
   [list [mpn $MPK noise 0] [mpv $MPK noise 0] [mps $MPK noise 0] \
-        [lindex [lindex [dgn $MPK noise] 0] 3]] \
-  {noise_klu fatal {ngspice does not support noise analysis under the KLU solver} {select the `sparse` solver for this run}}
+        [lindex [lindex [dgn $MPK noise] 0] 3] \
+        [ase::precheck_worst [dict create noise [dgn $MPK noise]]]] \
+  {noise_klu caution {stock ngspice 45.2 refuses a noise analysis under the KLU solver; ASE-L does not hold the run back for it} {if the run fails at the noise analysis, select the `sparse` solver} caution}
 
 ## ⚠ SENS IS THE ONE CROSS-RULE THAT IS MODE-DEPENDENT, and the mode is the
 ## difference between rc 0 and a SIGSEGV. `cktsens.c:97-105`'s guard is commented

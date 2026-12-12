@@ -61,10 +61,12 @@ lappend a1 $::T_DW [string match RAISED:* $r]
 rename ::ase::ui::design_window {} ; rename ::t_real_dw ::ase::ui::design_window
 t_on_main
 catch {xschem load $SCH}
+## (turned by issue 2213: Netlist > Recreate asked for the step as `ifhidden`, and now asks
+## for it as `stay`, as the run does; the suite of that issue reads the windows after it)
 check "A1 the step into the design for the netlist is asked as `stay` by Netlist and Run\
- (the windows are left as they are) and as `ifhidden` by Netlist > Recreate (as before);\
+ (the windows are left as they are) and, since issue 2213, by Netlist > Recreate too;\
  neither door raises an error (the modes Netlist and Run asked with; it raised; the modes\
- Recreate asked with; it raised)" $a1 {stay 0 ifhidden 0}
+ Recreate asked with; it raised)" $a1 {stay 0 stay 0}
 
 if {!$HAVEX} {
   puts "skip: S2122-1 S2122-2 S2122-3 S2122-T1 S2122-4 S2122-T2 T1 W2 W1 the windows and the keyboard after a run started in the ASE-L window (no DISPLAY)"

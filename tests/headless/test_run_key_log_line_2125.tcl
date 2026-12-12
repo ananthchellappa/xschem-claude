@@ -73,8 +73,13 @@ set ::t_l0 0
 proc t_mark {} { set ::t_l0 [string length [t_rd $::LOGFN]] }
 proc t_tail {} { return [string range [t_rd $::LOGFN] $::t_l0 end] }
 ## {live lines of the key or the entry; comments of a refused press} in `text`
+## (turned by issue 2194's repair pass: a press that starts the run is written as the
+## line that names its session, `ase::ui::do_run <session>`, the line of the entry that
+## does what the key did; the key's own name is no longer written live, and one that
+## were counts as a hundred here, so that it turns every row that reads this red)
 proc t_lines {text} {
-  return [list [regexp -all -line {^ase::ui::run_for_current( \S+)?$} $text] \
+  return [list [expr {[regexp -all -line {^ase::ui::do_run \S+$} $text]
+                      + 100 * [regexp -all -line {^ase::ui::run_for_current( \S+)?$} $text]}] \
                [regexp -all -line {^# refused: ase::ui::run_for_current( \S+)?$} $text]]
 }
 proc t_ciw_last {} {
@@ -91,8 +96,9 @@ set live [t_until {t_running} 30000]
 t_settle 300
 set T1 [t_tail]
 check "L1 the run key pressed on the sheet starts the session's run: the session log holds\
- the action's own command once, as a live line, and no comment of a refused press (the\
- run started; {live lines; comments})" [list $live [t_lines $T1]] {1 {1 0}}
+ the press once, as the live line that names the session (`ase::ui::do_run <session>`,\
+ since issue 2194's repair pass; not the key's own name), and no comment of a refused\
+ press (the run started; {live lines; comments})" [list $live [t_lines $T1]] {1 {1 0}}
 
 ## ── L2: the key again during the run ──────────────────────────────────────────────
 t_mark
@@ -243,12 +249,17 @@ set T9 [t_tail]
 rename ::ase::ui::temp_take {} ; rename ::t_real_tt ::ase::ui::temp_take
 set ended [t_release]
 t_until {expr {![t_running]}} 60000 ; t_settle 2200
+## (turned by issue 2194's repair pass: the door inside is the session window's entry, and
+## the run it started is now ITS live line, once (the netlist's own line, which stood for
+## that pick before, is no longer written); the key's own press is still the comment. One
+## live line and one comment: a replay starts the one run the session started.)
 check "L9 another door pressed inside the key's work (a stand-in for ase::ui::temp_take\
  presses the session window's Netlist and Run once): that door starts the run, one deck\
- is run, and the key's own line in the session log is the comment of a refused press, not\
- a live line (the door inside was pressed; a run is under way; {the key's live lines;\
- comments}; the run ended; decks)" \
-  [list $::t_inner $live [t_lines $T9] $ended [expr {[lindex [t_tally] 1] - [lindex $t0 1]}]] {2 1 {0 1} 1 1}
+ is run; the session log holds that entry's live line once, and the key's own press is\
+ the comment of a refused press, not a second live line (the door inside was pressed; a\
+ run is under way; {live lines that name the session; the key's comments}; the run ended;\
+ decks)" \
+  [list $::t_inner $live [t_lines $T9] $ended [expr {[lindex [t_tally] 1] - [lindex $t0 1]}]] {2 1 {1 1} 1 1}
 
 ## L0: work that no press asked for writes no line: ase::ui::run_for_window called with an
 ## empty queue starts the run (and is refused during it) and the log holds neither form.
@@ -430,7 +441,7 @@ t_ans $gtop.mb.sim invoke [$gtop.mb.sim index [ase::ui::lbl_netlist_and_run]] ; 
 t_until {expr {[t_decks] >= 1}} 30000
 t_until {expr {![t_running]}} 60000 ; t_settle 2200
 lappend r3 [t_decks] [t_status] [t_why]
-puts "say: R3 the session window's own Netlist and Run in the session log (not the key's line; an open card of the join): refused -> {[t_live $T6]}; taken -> {[t_live [t_from $m8]]}"
+puts "say: R3 the session window's own Netlist and Run in the session log (the entry's own line, by the key's rule since issue 2194): refused -> {[t_live $T6]}; taken -> {[t_live [t_from $m8]]}"
 check "R3 the run key on the sheet with the netlist whole: the run starts, the log holds the\
  key's live line once, the word reads Running and no line stands over the bar; the key again:\
  refused, the comment, the Command window's last line names the run; Simulation > Netlist and\

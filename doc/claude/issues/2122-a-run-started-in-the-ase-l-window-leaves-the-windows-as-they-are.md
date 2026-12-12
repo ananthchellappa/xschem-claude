@@ -1,6 +1,6 @@
 # 2122 — A run started in the ASE-L window leaves the windows as they are
 
-**STAMP:** `v1 claim=fixed tree=ce551a8a6 stamped=2026-12-10 fix=taken open=5`
+**STAMP:** `v1 claim=fixed tree=ce551a8a6 stamped=2026-12-10 fix=taken open=4`
 
 Item G, part 2, of the eleventh round of the batch `doc/claude/left_1915_batch/`: one card of
 the batch's decision page, answered by the user on 2026-12-09
@@ -68,9 +68,10 @@ the keyboard back to where it was).
   runs: the window in front is the editor's and its Edit menu acts on the sheet in front.
   The design itself taken out into its own window, with another tab in front in the main
   window, is the same line of code and is not driven. Open 5.
-- **Netlist > `Recreate`, Export for Optimizer and the highlight of the convergence aid**
-  take the same step into the design and still bring the schematic window forward, as
-  before: the card names a run. Open 3.
+- **The highlight of the convergence aid** takes the same step into the design and still
+  brings the schematic window forward, as before: it shows something on the sheet. Netlist >
+  `Recreate` and Export for Optimizer did so too until issue 2213; since then they leave the
+  windows as a run does (that issue's file).
 - **The editor's current window after such a run's start is the schematic window**, as
   before; at the end of a run that plots it goes where issue 2081 puts it.
 - **Text typed into the `Temp` entry DURING a run** is still taken (a figure) or dropped (a
@@ -89,7 +90,7 @@ the keyboard back to where it was).
 2. Whether a schematic window that is minimized should stay minimized at such a run (built:
    it is put back on the screen, as before).
 3. Whether Netlist > `Recreate` and Export for Optimizer should leave the windows as they
-   are too (built: as before, they bring the schematic window forward).
+   are too: answered and built as issue 2213 (they do).
 4. Whether the three doors should put the editor BACK on the tab (or window) it was on once
    their work ends, so that the tab in view after the door is the one of before it (built:
    the design's tab stays in view). It was built and measured, and taken out again: one
