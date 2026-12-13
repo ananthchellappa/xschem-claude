@@ -6062,3 +6062,74 @@ first, its builder already at work in a copy.
 
 This entry, the batch's record above it and the gate's are a commit of their own on top of the gated
 one, text only.
+
+## The twelfth round's second batch after the landing: the fact check, the rehearsal, one repair, its two runs at the gate, its landing
+
+**The fact check of the cards** (three readers, beside each other, text only). The 20 cards to try:
+11 corrected, 2 marked as needing a run, none dropped. The 39 open cards: 12 corrected, none
+dropped. The 49 choices the builders made: 9 corrected, none dropped. My decisions on what the second
+of these left open are cards of the live page.
+
+**The rehearsal of the look cards** (three rehearsers, off screen on a private display, in the user's
+form: the Library Manager raised first, the user's settings, at 1366x768 and at 1920x1080; the second
+with real keys). All 20 cards were run to their end: 4 stood as written, 2 had words added, 14 were
+corrected, and the cards file was written again from the three results with no problem left.
+
+What the rehearsal found, and what I decided for each (each is a card of the live page):
+
+| finding | whose | decision |
+|---|---|---|
+| after `u` of a later plot the emptied strip's X axis reads 0 to 10u where it read 0 to 200u before the batch (issue 2221) | the batch's own, low | repaired in the third batch |
+| Graph > `Axes...` can come up under its window at 1920x1080 | older, low | built in the third batch |
+| the `klu` caution under Choose Analyses comes only once the bench has a netlist (issue 2214) | as built | left |
+| a second Return in the Command window's line while the box of issue 2240 waits for its answer brings an `Application Error` box | **a road this batch made, medium** | **repaired before the patch: the next paragraph** |
+| a wire drawn by hand is saved with a name and replayed without one | older, low | left; the sentence of issue 2232 was made true (same wires at the same places; a wire's saved name can differ) |
+| a click on the middle of a small device takes a pin, and Properties > `Edit` then opens `Pin properties (read-only)` | older, low | an open card, to look into |
+| a run leaves a wire in two pieces | the subject of look LB | carded with it |
+
+**The repair (issue 2240, commit `46ba399f3`).** The Command window's line (`ciw_exec` in
+`src/ciw.tcl`) evaluated a second line while the first was still under way, waiting at a box. It now
+carries out one line at a time: a line typed while another is under way is not carried out and says
+so in one sentence in the Command window. Rows W1 to W4 of
+`test_replay_door_asks_once_over_unsaved_work_2240` hold it; three of them are red with the cure taken
+out. The builder's item 5 of issue 2228, which the rehearsal measured as built on all six roads, was
+marked built in that issue's file. Not built, both cards of the third batch: a box that takes the
+keyboard away from the Command window's line, and the same guard for Tools > `Execute TCL command`.
+My own check in the repair's copy before the gate: the 37 registered suites that read `src/ciw.tcl`
+or call `ciw_exec`, on the display arm and with the action log on, 74 runs, all pass; and five
+suites without a display, all pass.
+
+**The first run at the gate was red in one case.** On `46ba399f3`, alone, both arms on private
+displays: `cases=1028 blocks=1027 counted_failures=2 skips=833`. Both counted lines are one case, the
+display arm of `test_replayed_quit_box_takes_keyboard_2227`, row K9 (File > `Clear Schematic` with
+the keyboard in the Library Manager's list, Escape at the box): the widget that had the keyboard
+right after the box read as none where the Library Manager's list was expected; the suite's other 15
+rows passed, row K7 of the same shape among them. Read by case: the repair's own suite ran 45 display
+cases later, and the case before this one is the same as in the green run of 13:03, where this suite
+passed. The suite alone, 8 times on a private display in the merge copy: 8 passes. One observation
+that does not come back is a flake, and a flake's red is still a red (D8): nothing was changed and
+the whole regression was run again at the same commit. The row reads the keyboard's place at once
+after the box has gone; it and K7 get a bounded wait in the third batch, and the observation is in
+`doc/claude/TEST_LESSONS.md` §5.
+
+**The second run is green.** Same commit, started 16:23:59, alone (no line about a live peer), both
+arms private (the display lane on a private Xvfb with openbox, every one of its cases exit 0):
+`cases=1028 blocks=1027 counted_failures=0 skips=833`, the planned 1028 cases. The skips are the
+figure of the batch's own gate.
+
+**The landing of the repair, 17:26 on 12 December.** The user's tree (`fluid-editing`) was
+fast-forwarded from `a8bfa3e56` to `46ba399f3`: one commit, Tcl and text only, so nothing was built
+again. No tracked change stood in that tree before or after, and no xschem was running from it. Not
+pushed. The user was told to restart any open xschem.
+
+**One thing that went wrong beside this, not in the tree.** At 14:56 five of the shared session logs
+in `/tmp` were written again by test starts made from the port's replica, which had no `TMPDIR` of
+their own. No process had any of them open and what they hold is test headers; they were left as they
+are, the port's agent was told to set `TMPDIR` on every start, and the user was told.
+
+What follows is recorded in the next entry: the pages (the round's page and a short one), the debts
+filed in the owed ledger, the port's cut on this head and that tree's whole regression over it, the
+hand-over; then the third batch, with the wrong-wire fault (issue 2237) first.
+
+This entry and the line in the test lessons are a commit of their own on top of the gated one, text
+only.

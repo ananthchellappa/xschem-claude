@@ -2227,6 +2227,11 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   missing raw prints `NORAW rc={…} wall={…}ms raw={…}`, so read the rc), and one-off
   fixture-display reds in `test_home_isolation` (`H1a`/`H1b`, `H2b`: a failed Xvfb or
   `openbox` spawn).
+  - 2026-12-12, one observation: `test_replayed_quit_box_takes_keyboard_2227`, display
+    arm, row `K9`, inside a full T1 only (the widget with the keyboard read as none right
+    after the box had gone; the suite alone passed 8 times of 8 and the whole T1, run
+    again at the same commit, was green). The row asks `focus -displayof .` at once after
+    the box closes, with no wait for the window manager; row `K7` has the same shape.
 - **Dated T1 figures (none is a baseline).** 2026-11-20, issue 1724's tree on
   `d36cb429e`, clone `~/g1724`, `T1_DISPLAY=private`: `cases=225 blocks=224
   counted_failures=0 skips=13`, `wc -l` 679 (3 `tcases` + 148 `hcases` + 73 `dcases` +
