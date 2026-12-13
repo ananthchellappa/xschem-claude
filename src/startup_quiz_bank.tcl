@@ -8935,6 +8935,30 @@ startup_quiz::add selected-result-not-read-short-form {
          && [P_body ::ase::ui::campres_rerun {catch {if {[ase::ui::viewaway_is $key]} { ase::ui::viewaway_short $key 1 }}}]}
 }
 
+# ------------------------------------------------------------- ASE-L simulator options
+startup_quiz::add ase-global-options-grey-default {
+  type mc  kind howto  topic {ASE-L simulator options}
+  q   {In ASE-L, Simulation > Options... opens on the tab 'Global'. A field there shows a
+       value in grey italics. What does that say?}
+  a   {{Nothing is input: the tool-tip says where the figure comes from; nothing is written into the deck for it}
+       {The option is switched off and cannot be set}
+       {The value was set in another session}
+       {The value is out of range}}
+  ok  0
+  why {With nothing input a field of the 'Global' tab shows what the form could read: the
+       simulator's default, asked from the executable, or what a start-up file or an
+       .options line of the schematic's own text sets. The tool-tip says which, and what
+       was not read. Type a value to set the option; empty the field to go back. The tab
+       'All options' holds every option.}
+  proof {[P_proc ::ase::ui::gopt_build] && [P_body ::ase::ui::gopt_style {-slant italic}]
+         && [P_body ::ase::ui::gopt_tab_label {return {Global}}]
+         && [P_body ::ase::opt_default_for {source asked}]
+         && [P_body ::ase::opt_default_for {source startup}]
+         && [P_body ::ase::ui::gopt_default {dict set d runs $v}]
+         && [P_body ::ase::ui::gopt_sheet {why stale}]
+         && [P_body ::ase::ui::gopt_tip_text {An included file was not read}]}
+}
+
 # ---------------------------------------------------------------------- This quiz
 startup_quiz::add quiz-switch {
   type mc  kind howto  topic {This quiz}

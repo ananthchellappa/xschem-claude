@@ -166,7 +166,9 @@ namespace eval ase::ui {
     simopt [dict create win simopt skey options cols {name value} \
                         heads {Name Value} ed optrow edtitle {Simulation Option} \
                         fill ase::ui::optsheet_fill \
-                        stamp ase::ui::optsheet_stamp]]
+                        stamp ase::ui::optsheet_stamp \
+                        door ase::ui::set_sim_option \
+                        check ase::ui::simopt_row_check]]
   # sod(...): the Select On Design click mode (item 08). ONE mode globally:
   # sod(active) = the owning session key; per key: sod($key,canvas) = the
   # design window's canvas whose <ButtonPress-1>/<ButtonRelease-1>/
@@ -510,6 +512,8 @@ proc ase::ui::_combobox_popdown_font {w} {
 proc ase::ui::apply_theme {w} {
   catch {ase::theme}
   ase::ui::_theme_widget $w
+  ## (issue 2283) a field of the options form that shows a default keeps its look
+  catch {ase::ui::gopt_restyle $w}
   # the fonts may just have moved under the columns; retune_columns is a no-op
   # unless they actually did
   catch {ase::ui::retune_columns [winfo toplevel $w]}
@@ -20199,11 +20203,35 @@ proc ase::ui::sim_options_dialog {key {scope {}}} {
   set w [dict get $wins $key].[dict get $cfg win]
   catch {destroy $w}
   toplevel $w
+  ## shown at the end, when it has its one size (ase::ui::gopt_one_size)
+  wm withdraw $w
   wm title $w {Simulation Options}
   set sim [ase::ui::chana_sim $key]
   if {![info exists optsheet($key,needle)]}  { set optsheet($key,needle) {} }
   if {![info exists optsheet($key,showall)]} { set optsheet($key,showall) 0 }
   set optsheet($key,scope) [expr {$scope eq {} ? [ase::ui::optsheet_global_label] : $scope}]
+
+  ## ── the two tabs (issue 2283) ─────────────────────────────────────────────
+  ## `Global`: the few options that decide accuracy and convergence, each field
+  ## showing the simulator's default until a value is input (ase::ui::gopt_build).
+  ## `All options`: the sheet this form was before, whole. The tabs are the
+  ## Outputs pane's kind (two buttons that stay down), and each page is a frame
+  ## of this toplevel: THE SHEET'S WIDGETS KEEP THEIR PATHS ($w.tv, $w.bar.find,
+  ## $w.detail, $w.prev.t, $w.ctx), handed to the page with `grid -in`, because
+  ## every suite and every gesture of the sheet addresses them by those names.
+  ## The form opened from an analysis form's `Simulator Options...` button
+  ## (`scope` given) comes up on the sheet, filtered as before.
+  set optsheet($key,tab) [expr {$scope eq {} ? {global} : {all}}]
+  frame $w.tabs
+  radiobutton $w.tabs.g -text [ase::ui::gopt_tab_label global] -indicatoron 0 \
+    -variable ase::ui::optsheet($key,tab) -value global \
+    -command [list ase::ui::gopt_tab $key]
+  radiobutton $w.tabs.a -text [ase::ui::gopt_tab_label all] -indicatoron 0 \
+    -variable ase::ui::optsheet($key,tab) -value all \
+    -command [list ase::ui::gopt_tab $key]
+  pack $w.tabs.g $w.tabs.a -side left
+  frame $w.gl
+  frame $w.sheet
 
   ## ── the finder bar ────────────────────────────────────────────────────────
   frame $w.bar
@@ -20260,19 +20288,35 @@ proc ase::ui::sim_options_dialog {key {scope {}}} {
   $w.prev.t tag configure asenote -wrap word \
     -lmargin2 [font measure AseMonoFont {        }]
 
+  ## ── OK and Cancel, for both tabs (issue 2283) ─────────────────────────────
+  ## `OK` writes what was input on the `Global` tab and closes; `Cancel` (the
+  ## button this form had as `Close`, at its path) closes and writes nothing of
+  ## it. A row of the sheet is written by its own row editor's `OK`, as before.
+  ## THE BUTTONS ARE PACKED FIRST, at the bottom: a form dragged short cuts the
+  ## page above them, never the buttons.
   frame $w.btns
-  button $w.btns.close -text Close -command [list destroy $w]
+  button $w.btns.proceed -text OK -command [list ase::ui::gopt_ok $key]
+  button $w.btns.close -text Cancel -command [list ase::ui::gopt_cancel $key]
+  pack $w.btns.proceed -side left -padx 5
   pack $w.btns.close -side right -padx 5
+  pack $w.btns -side bottom -fill x -padx 8 -pady 6
+  ## ONE LINE BOTH TABS SHARE, above the buttons: the sentence of a state that
+  ## came into the session while something typed here was not yet given
+  ## (ase::ui::gopt_state_loaded). It is always there, empty when there is
+  ## nothing to say (ase::ui::gopt_said), and in view whichever tab is in front.
+  label $w.said -anchor w -justify left -wraplength 760 -text {}
+  pack $w.said -side bottom -fill x -padx 8 -pady {2 0}
+  pack $w.tabs -side top -anchor w -padx 8 -pady {6 0}
 
-  grid $w.bar    -row 0 -column 0 -columnspan 2 -sticky w   -padx 8 -pady 4
-  grid $w.tv     -row 1 -column 0 -sticky nsew -padx {8 0} -pady 2
-  grid $w.sb     -row 1 -column 1 -sticky ns   -padx {0 8} -pady 2
-  grid $w.detail -row 2 -column 0 -columnspan 2 -sticky w -padx 8 -pady 2
-  grid $w.prev   -row 3 -column 0 -columnspan 2 -sticky nsew -padx 8 -pady 4
-  grid $w.btns   -row 4 -column 0 -columnspan 2 -sticky ew -padx 8 -pady 6
-  grid rowconfigure $w 1 -weight 3
-  grid rowconfigure $w 3 -weight 2
-  grid columnconfigure $w 0 -weight 1
+  grid $w.bar    -in $w.sheet -row 0 -column 0 -columnspan 2 -sticky w   -padx 8 -pady 4
+  grid $w.tv     -in $w.sheet -row 1 -column 0 -sticky nsew -padx {8 0} -pady 2
+  grid $w.sb     -in $w.sheet -row 1 -column 1 -sticky ns   -padx {0 8} -pady 2
+  grid $w.detail -in $w.sheet -row 2 -column 0 -columnspan 2 -sticky w -padx 8 -pady 2
+  grid $w.prev   -in $w.sheet -row 3 -column 0 -columnspan 2 -sticky nsew -padx 8 -pady 4
+  grid rowconfigure $w.sheet 1 -weight 3
+  grid rowconfigure $w.sheet 3 -weight 2
+  grid columnconfigure $w.sheet 0 -weight 1
+  ase::ui::gopt_build $key
 
   menu $w.ctx -tearoff 0
   $w.ctx add command -label "Add…" \
@@ -20296,11 +20340,871 @@ proc ase::ui::sim_options_dialog {key {scope {}}} {
   ## is when the user reads it again. Only the preview's text is touched, and
   ## only when it moved. Row UI30 of tests/headless/test_ase_optsheet_1441.tcl.
   bind $w <FocusIn> +[list ase::ui::optsheet_focus $key]
-  ase::ui::bind_dialog_esc $w [list destroy $w]
+  ## (issue 2283) a value the store got by another road while the form was not
+  ## looked at shows in its `Global` field when the user comes back to the form
+  bind $w <FocusIn> +[list ase::ui::gopt_refresh $key]
+  ase::ui::bind_dialog_esc $w [list ase::ui::gopt_cancel $key]
   ase::ui::optsheet_fill $key
   ase::ui::apply_theme $w
+  ase::ui::gopt_tab $key
+  ase::ui::gopt_one_size $key
+  if {[winfo exists $w]} { wm deiconify $w }
   return $w
 }
+
+# ONE SIZE FOR BOTH TABS (issue 2283, the final pass): the larger of what the
+# two pages ask for, and no more than the screen has room for. The form so does
+# not change its size when the tab is switched or when the shared line says its
+# sentence: the page in front gives the room (the list of `All options` takes
+# what is left), and `OK` and `Cancel`, packed first at the foot, stay where
+# they are. Called once, by ase::ui::sim_options_dialog, before the form shows.
+proc ase::ui::gopt_one_size {key} {
+  variable wins; variable optsheet
+  if {![dict exists $wins $key]} { return }
+  set w [dict get $wins $key].simopt
+  if {![winfo exists $w.gl]} { return }
+  update idletasks
+  if {![winfo exists $w.gl]} { return }
+  set front [expr {$optsheet($key,tab) eq {global} ? "$w.gl" : "$w.sheet"}]
+  set rh [expr {[winfo reqheight $w] - [winfo reqheight $front]
+                + max([winfo reqheight $w.gl], [winfo reqheight $w.sheet])}]
+  set rw [expr {max([winfo reqwidth $w], [winfo reqwidth $w.gl], [winfo reqwidth $w.sheet])}]
+  ## the room a title bar and a panel take is not known here: 64 pixels are left
+  wm geometry $w [expr {min($rw, [winfo screenwidth $w] - 16)}]x[expr {min($rh, [winfo screenheight $w] - 64)}]
+}
+
+# ─── THE `Global` TAB OF Simulation > `Options...` (issue 2283) ──────────────
+#
+# One row per option of the simulator's table (ase::global_options): its name
+# with its unit, a field, one line of meaning. What a field shows:
+#
+#   NOTHING INPUT   the default of the executable that will run, in grey
+#                   italics (ase::opt_default_for, asked ONCE when the form
+#                   opens and kept for the life of the form). The field is
+#                   then read-only to the keyboard's editing keys, so the grey
+#                   figure cannot be half-edited into an input; a click or the
+#                   first printable key empties it and starts an input.
+#   AN INPUT        the typed value, in the entry's own font and colour. A
+#                   field emptied again shows the default again.
+#
+# NOTHING IS KEPT HERE. The store is the state's `options` list, the one the
+# sheet on the second tab reads and writes: a field with nothing input is an
+# option with no global row there, and nothing is written into the deck for it.
+# `OK` writes the fields the user changed (ase::ui::set_sim_option, one line of
+# the session log each) and closes; `Cancel` and Escape close and write none.
+namespace eval ase::ui {
+  variable gopt ; array set gopt {}
+  variable gopt_sugg [dict create]   ;# the fields that show a default now
+}
+
+# The words on the two tabs.
+proc ase::ui::gopt_tab_label {which} {
+  if {$which eq {global}} { return {Global} }
+  return {All options}
+}
+
+# The field of one option, or {} when the form is not up.
+proc ase::ui::gopt_entry {key name} {
+  variable wins
+  if {![dict exists $wins $key]} { return {} }
+  set e [dict get $wins $key].simopt.gl.e_$name
+  if {[catch {winfo exists $e} ok] || !$ok} { return {} }
+  return $e
+}
+
+# The names of the tab's options, in the order shown.
+proc ase::ui::gopt_names {key} {
+  return [dict keys [ase::global_options [ase::ui::chana_sim $key]]]
+}
+
+# WHAT THE FORM READ FOR ONE OPTION WITH NOTHING INPUT:
+# ase::opt_default_for's answer for the executable as it was asked
+# when the tab first came in front (ase::ui::gopt_ask), with three keys added:
+#
+#   unasked    1: the executable was not asked yet (the tab was never in front)
+#   answered   1: the executable answered (its listing may still lack one option)
+#   sheetread  1: the netlist of THIS bench is on disk, is not older than the
+#              sheet, and its text was read (ase::ui::gopt_sheet)
+#   sheetwhy   why it was not read (`none`, `other`, `nodesign`, `stale`,
+#              `local`), with `sheetfile` the netlist looked at and `sheetnames`
+#              the schematic its first line names
+#   sheet      {value line file}: an `.option` / `.options` line of that netlist
+#              sets the option; {} when none does. `shown` is then THAT value,
+#              as the text it is (with the rule in brackets, where it is a
+#              figure and there is one). It is what the schematic's text sets,
+#              and the tip says no more of it than that.
+#   ctl        the lines of a `.control` block of that netlist that name the option
+#   inc        the lines of that netlist that include a file (it is not read)
+#   runs       what the form read for a field with nothing input: the sheet's
+#              text, else `value`
+proc ase::ui::gopt_default {key name} {
+  variable gopt
+  set sim [ase::ui::chana_sim $key]
+  set asked [dict create known 0 exe {} values {} unasked 1]
+  if {[info exists gopt($key,asked)]} { set asked $gopt($key,asked) }
+  set d [ase::opt_default_for $sim $name $asked]
+  dict set d unasked [expr {[dict exists $asked unasked] ? 1 : 0}]
+  dict set d answered [expr {[dict exists $asked known] && [dict get $asked known] ? 1 : 0}]
+  set sh [ase::ui::gopt_sheet $key]
+  dict set d sheetread [dict get $sh read]
+  dict set d sheetwhy [dict get $sh why]
+  dict set d sheetfile [dict get $sh file]
+  dict set d sheetnames [dict get $sh names]
+  dict set d ctl {}
+  if {[dict exists [dict get $sh ctl] $name]} { dict set d ctl [dict get [dict get $sh ctl] $name] }
+  dict set d inc [dict get $sh inc]
+  dict set d sheet {}
+  dict set d runs [dict get $d value]
+  if {[dict exists [dict get $sh sets] $name]} {
+    lassign [dict get [dict get $sh sets] $name] v line
+    dict set d sheet [list $v $line [dict get $sh file]]
+    dict set d runs $v
+    set shown $v
+    set note {}
+    catch {
+      set h [ase::backend_hook $sim option_default_note]
+      if {$h ne {}} { set note [$h $name $v] }
+    }
+    dict set d short {} ; dict set d rule {}
+    if {[llength $note] == 2} {
+      dict set d short [lindex $note 0]
+      dict set d rule [lindex $note 1]
+      set shown "$v ([lindex $note 0])"
+    }
+    dict set d shown $shown
+  }
+  return $d
+}
+
+# WHAT THE SCHEMATIC'S OWN TEXT SETS, read in the netlist of this bench where
+# one is on disk (the reader of the list's `Deck preview`,
+# ase::ui::optsheet_netlist_read: it makes nothing and moves nothing):
+# `{read 0|1 why <word> file <the netlist> names <schematic> sets {name {value
+# line} ...} ctl {name {line ...} ...} inc {line ...}}`.
+#
+# THE NETLIST IS READ ONLY WHEN IT IS THIS BENCH'S AND NOT OLDER THAN THE SHEET
+# (issue 2283, the last pass). The file <run folder>/<cell>.spice is whatever
+# was netlisted there last: another cell of the same name writes the same file,
+# and a sheet edited since has another text than its netlist. So:
+#   * xschem writes the schematic's path into the first line of a netlist
+#     (`** sch_path: ...`): where that is not this session's design
+#     (ase::ui::design_path) the netlist is another cell's      (`why other`;
+#     `nodesign` where the design's own file cannot be found);
+#   * where the product's detector says the netlist may be older than the sheet
+#     (ase::ui::netlist_stale)                                   (`why stale`);
+#   * with no such file (`none`), or with netlists going into the schematic's
+#     own folder, which is not looked in (`local`):
+# the text is NOT READ, `sets` is empty, the field shows what it shows with no
+# netlist, and the tip's last line says why.
+#
+# THE TEXT IS PARSED ONCE FOR EACH TEXT, not once per field: the answer is kept
+# against the text (the twelve fields of one repaint ask twelve times, and a
+# tip asks again).
+proc ase::ui::gopt_sheet {key} {
+  variable gopt_nl
+  set out [dict create read 0 why none file {} names {} sets {} ctl {} inc {}]
+  ## as ase::ui::optsheet_netlist_full: a bench that names no run directory while
+  ## `local_netlist_dir` is set runs on another file than the one found here
+  set rd {}
+  catch {set rd [ase::state_get [ase::session_state $key] rundir]}
+  if {$rd eq {} && [info exists ::local_netlist_dir] &&
+      $::local_netlist_dir ne {} && $::local_netlist_dir ne {0}} { return [dict replace $out why local] }
+  set f {}
+  catch {set f [ase::ui::optsheet_netlist_path $key]}
+  if {$f eq {}} { return $out }
+  dict set out file $f
+  set both [list {} {}]
+  catch {set both [ase::ui::optsheet_netlist_read $key]}
+  ## whose netlist it is: its first line against this session's design
+  set names {}
+  regexp {^\*\* sch_path: ([^\n]*)} [lindex $both 1] -> names
+  set names [string trim $names]
+  dict set out names $names
+  set dpath {}
+  catch {set dpath [ase::ui::design_path $key]}
+  if {$dpath eq {}} { return [dict replace $out why nodesign] }
+  if {$names eq {} || [file normalize $names] ne $dpath} { return [dict replace $out why other] }
+  ## and not older than the sheet (a detector that cannot answer is not a yes)
+  set stale 1
+  catch {set stale [ase::ui::netlist_stale $key]}
+  if {$stale} { return [dict replace $out why stale] }
+  set sim [ase::ui::chana_sim $key]
+  ## kept against the TEXT that was read (the reader keeps it against the
+  ## file's size and time): a compare of two strings, never a second parse
+  set stamp [list $sim [lindex $both 0]]
+  if {![info exists gopt_nl]} { set gopt_nl [dict create] }
+  if {[dict exists $gopt_nl $f] && [lindex [dict get $gopt_nl $f] 0] eq $stamp} {
+    lassign [dict get $gopt_nl $f] _ sets notes
+  } else {
+    set sets {} ; set notes [dict create ctl {} inc {}]
+    catch {set sets [ase::opt_netlist_sets $sim [lindex $both 0]]}
+    catch {set notes [dict merge $notes [ase::opt_netlist_notes $sim [lindex $both 0]]]}
+    dict set gopt_nl $f [list $stamp $sets $notes]
+  }
+  dict set out read 1
+  dict set out why {}
+  dict set out sets $sets
+  dict set out ctl [dict get $notes ctl]
+  dict set out inc [dict get $notes inc]
+  return $out
+}
+
+# THE ONE PLACE THE FORM ASKS THE EXECUTABLE, when the tab `Global` first comes
+# in front (ase::ui::gopt_tab): a form opened on the list (from an analysis
+# form's `Simulator Options...`) starts nothing until its `Global` tab is
+# looked at. The ask is made as a run of this session's state is made
+# (ase::opt_defaults_asked), and none is made when the answer is already kept.
+proc ase::ui::gopt_ask {key} {
+  variable gopt
+  if {[info exists gopt($key,askedonce)]} { return 0 }
+  set gopt($key,askedonce) 1
+  set st {}
+  catch {set st [ase::session_state $key]}
+  set gopt($key,asked) [ase::opt_defaults_asked [ase::ui::chana_sim $key] $st]
+  foreach name [ase::ui::gopt_names $key] {
+    if {[info exists gopt($key,$name,typed)] && !$gopt($key,$name,typed)} {
+      ase::ui::gopt_suggest $key $name
+    }
+  }
+  return 1
+}
+
+# The line over the fields.
+proc ase::ui::gopt_hint {key} {
+  if {![llength [ase::ui::gopt_names $key]]} {
+    return "The simulator of this session ([ase::ui::chana_sim $key]) describes no options\
+ for this tab. Every option it has is on the tab `[ase::ui::gopt_tab_label all]`."
+  }
+  return "A value in grey italics is not input here: it is the simulator's default, or what a\
+ start-up file or the schematic's own text sets (the tool-tip says which, and where the figure\
+ comes from). Nothing is written into the simulation deck for it. Type a value to set an\
+ option; empty the field to go back."
+}
+
+# Make the page. Called once, by ase::ui::sim_options_dialog.
+proc ase::ui::gopt_build {key} {
+  variable wins; variable gopt
+  if {![dict exists $wins $key]} { return }
+  set g [dict get $wins $key].simopt.gl
+  if {![winfo exists $g]} { return }
+  set sim [ase::ui::chana_sim $key]
+  array unset gopt $key,*
+  ## NO START OF THE SIMULATOR HERE: it is asked when this tab first comes in
+  ## front (ase::ui::gopt_ask). Until then a field holds the documented figure.
+  set gopt($key,asked) [dict create known 0 exe {} values {} unasked 1]
+  label $g.hint -anchor w -justify left -wraplength 760 -text [ase::ui::gopt_hint $key]
+  grid $g.hint -row 0 -column 0 -columnspan 3 -sticky we -padx 8 -pady {6 4}
+  set r 1
+  dict for {name row} [ase::global_options $sim] {
+    set unit {}
+    if {[dict exists $row unit]} { set unit [dict get $row unit] }
+    set help {}
+    if {[dict exists $row help]} { set help [dict get $row help] }
+    label $g.l_$name -anchor w -text [expr {$unit eq {} ? $name : "$name ($unit)"}]
+    entry $g.e_$name -width 24 -font AseEntryFont
+    label $g.d_$name -anchor w -justify left -text $help
+    grid $g.l_$name -row $r -column 0 -sticky w  -padx {8 6} -pady 1
+    grid $g.e_$name -row $r -column 1 -sticky we -padx {0 8} -pady 1
+    grid $g.d_$name -row $r -column 2 -sticky w  -padx {0 8} -pady 1
+    set e $g.e_$name
+    bind $e <Button-1>         "[list ase::ui::gopt_unsay $key] ; [list ase::ui::gopt_begin $key $name]"
+    bind $e <KeyPress>         "[list ase::ui::gopt_unsay $key] ; [list ase::ui::gopt_key $key $name %A]"
+    bind $e <<Paste>>          [list ase::ui::gopt_begin $key $name]
+    bind $e <<PasteSelection>> [list ase::ui::gopt_begin $key $name]
+    bind $e <KeyRelease>       [list ase::ui::gopt_emptied $key $name 0]
+    bind $e <FocusOut>         [list ase::ui::gopt_emptied $key $name 1]
+    ## `break`: `OK` may have closed the form, and no later binding of this key
+    ## may then run on a field that is gone
+    bind $e <Return>           "[list ase::ui::gopt_ok $key] ; break"
+    bind $e <Motion>           [list ase::ui::gopt_tip_motion %W $key $name]
+    bind $e <Leave>            [list ase::ui::tip_cancel %W]
+    bind $e <Destroy>          [list ase::ui::gopt_gone %W]
+    incr r
+  }
+  ## the one sentence of a refusal (ase::ui::gopt_ok), under the fields
+  label $g.msg -anchor w -justify left -wraplength 760 -text {}
+  grid $g.msg -row $r -column 0 -columnspan 3 -sticky we -padx 8 -pady {4 2}
+  grid columnconfigure $g 2 -weight 1
+  ase::ui::gopt_refresh $key 1
+}
+
+# The sentence of a refusal (ase::ui::gopt_ok) is taken down by the next key or
+# click in a field: what it named is being changed. `OK` says it again if the
+# value is still one the option does not take.
+proc ase::ui::gopt_unsay {key} {
+  variable wins
+  if {![dict exists $wins $key]} { return }
+  catch {[dict get $wins $key].simopt.gl.msg configure -text {}}
+  catch {ase::ui::gopt_said $key {}}
+}
+
+# THE LINE BOTH TABS SHARE, above the buttons (the sentence of a load). With
+# `text` given: say it ({} empties the line, which stays where it is: the form
+# does not change its size for a sentence). Answers what it says.
+proc ase::ui::gopt_said {key args} {
+  variable wins
+  if {![dict exists $wins $key]} { return {} }
+  set l [dict get $wins $key].simopt.said
+  if {[catch {winfo exists $l} ok] || !$ok} { return {} }
+  if {[llength $args]} {
+    $l configure -text [lindex $args 0]
+  }
+  return [$l cget -text]
+}
+
+# A field went away: it is no longer one that shows a default, and its tip goes.
+proc ase::ui::gopt_gone {e} {
+  variable gopt_sugg
+  catch {dict unset gopt_sugg $e}
+  catch {ase::ui::tip_cancel $e}
+}
+
+# THE TWO LOOKS OF A FIELD. `typed` 0: a default, grey and italic, read-only
+# to the editing keys (the ground stays the entry's own, so that the field
+# does not look switched off). `typed` 1: an input, as every entry of ASE-L.
+proc ase::ui::gopt_style {e typed} {
+  set pal [ase::palette]
+  if {$typed} {
+    $e configure -state normal -foreground [dict get $pal fieldfg] -font AseEntryFont
+    return
+  }
+  set f [font actual AseEntryFont]
+  dict set f -slant italic
+  $e configure -state readonly -readonlybackground [dict get $pal table] \
+    -foreground [dict get $pal disabledfg] -font $f
+}
+
+# The colour walk every state change ends in (ase::ui::apply_theme) gives each
+# entry the look of an input: the fields below `w` that show a default get
+# their own look back.
+proc ase::ui::gopt_restyle {w} {
+  variable gopt_sugg
+  dict for {e _} $gopt_sugg {
+    if {![string match ${w}* $e]} { continue }
+    if {[catch {winfo exists $e} ok] || !$ok} { dict unset gopt_sugg $e ; continue }
+    catch {ase::ui::gopt_style $e 0}
+  }
+}
+
+# Show the default in the field: nothing is input.
+proc ase::ui::gopt_suggest {key name} {
+  variable gopt; variable gopt_sugg
+  set e [ase::ui::gopt_entry $key $name]
+  if {$e eq {}} { return }
+  $e configure -state normal
+  $e delete 0 end
+  $e insert 0 [dict get [ase::ui::gopt_default $key $name] shown]
+  $e icursor 0
+  catch {$e selection clear}
+  set gopt($key,$name,typed) 0
+  dict set gopt_sugg $e 1
+  ase::ui::gopt_style $e 0
+}
+
+# Show an input in the field.
+proc ase::ui::gopt_put {key name value} {
+  variable gopt; variable gopt_sugg
+  set e [ase::ui::gopt_entry $key $name]
+  if {$e eq {}} { return }
+  catch {dict unset gopt_sugg $e}
+  set gopt($key,$name,typed) 1
+  ase::ui::gopt_style $e 1
+  $e delete 0 end
+  $e insert 0 $value
+}
+
+# What is input in the field: {} while it shows the default.
+proc ase::ui::gopt_value {key name} {
+  variable gopt
+  set e [ase::ui::gopt_entry $key $name]
+  if {$e eq {}} { return {} }
+  if {![info exists gopt($key,$name,typed)] || !$gopt($key,$name,typed)} { return {} }
+  return [string trim [$e get]]
+}
+
+# A click, a paste or the first printable key in a field that shows the
+# default: the field is emptied and what follows is an input.
+proc ase::ui::gopt_begin {key name} {
+  variable gopt
+  if {[info exists gopt($key,$name,typed)] && $gopt($key,$name,typed)} { return }
+  ase::ui::gopt_put $key $name {}
+}
+proc ase::ui::gopt_key {key name char} {
+  if {$char eq {} || ![string is print -strict $char]} { return }
+  ase::ui::gopt_begin $key $name
+}
+
+# An input that was emptied shows the default again: at once when the last
+# character goes (`leaving` 0), and for an input of blanks alone when the
+# keyboard leaves the field (`leaving` 1).
+proc ase::ui::gopt_emptied {key name leaving} {
+  variable gopt
+  set e [ase::ui::gopt_entry $key $name]
+  if {$e eq {}} { return }
+  if {![info exists gopt($key,$name,typed)] || !$gopt($key,$name,typed)} { return }
+  set now [$e get]
+  if {$leaving} { set now [string trim $now] }
+  if {$now ne {}} { return }
+  ase::ui::gopt_suggest $key $name
+}
+
+# THE FIELDS FROM THE STORE. `force` 1: every field (the form opens). Else a
+# field the user changed since it was filled keeps what it shows, and a field
+# whose value in the store did not move is left alone; the others take the
+# store's value. An option the store holds no global row for shows its default.
+proc ase::ui::gopt_refresh {key {force 0}} {
+  variable wins; variable gopt
+  if {![dict exists $wins $key]} { return }
+  if {[catch {ase::session_state $key} st]} { return }
+  foreach name [ase::ui::gopt_names $key] {
+    if {[ase::ui::gopt_entry $key $name] eq {}} { continue }
+    set stv [string trim [ase::state_option_global $st $name]]
+    if {!$force && [info exists gopt($key,$name,loaded)]} {
+      if {[ase::ui::gopt_value $key $name] ne $gopt($key,$name,loaded)} { continue }
+      if {$stv eq $gopt($key,$name,loaded)} {
+        ## a field that shows a default: the figure may have moved under it (a
+        ## netlist written since, whose own text sets the option)
+        if {$stv eq {} && [info exists gopt($key,$name,typed)] && !$gopt($key,$name,typed)} {
+          set e [ase::ui::gopt_entry $key $name]
+          if {[$e get] ne [dict get [ase::ui::gopt_default $key $name] shown]} {
+            ase::ui::gopt_suggest $key $name
+          }
+        }
+        continue
+      }
+    }
+    set gopt($key,$name,loaded) $stv
+    if {$stv eq {}} {
+      ase::ui::gopt_suggest $key $name
+    } else {
+      ase::ui::gopt_put $key $name $stv
+    }
+  }
+}
+
+# The tab in front. `which` given: bring that tab in front (`global`, `all`).
+proc ase::ui::gopt_tab {key {which {}}} {
+  variable wins; variable optsheet
+  if {![dict exists $wins $key]} { return }
+  set w [dict get $wins $key].simopt
+  if {![winfo exists $w.gl]} { return }
+  if {$which ne {}} { set optsheet($key,tab) $which }
+  if {![info exists optsheet($key,tab)]} { set optsheet($key,tab) global }
+  if {$optsheet($key,tab) eq {global}} {
+    pack forget $w.sheet
+    pack $w.gl -side top -fill both -expand 1
+    ase::ui::gopt_ask $key
+    ase::ui::gopt_refresh $key
+  } else {
+    pack forget $w.gl
+    pack $w.sheet -side top -fill both -expand 1
+  }
+  return $optsheet($key,tab)
+}
+
+# THE TOOL-TIP OF A FIELD. Over a field with nothing input: what the figure is
+# and where it comes from. Over an input: that it was set here, and what the
+# field goes back to. Then the rule, where what runs is not the figure itself,
+# the lines of a command block of the netlist that name the option, the rows
+# the sheet keeps for one analysis, and last what the form could not read.
+#
+# ⚠ WHAT THE TIP MAY SAY (issue 2283, the final pass). NO SENTENCE SAYS WHAT A
+# RUN USES: the form does not read everything a run reads (an included file, a
+# netlist older than the sheet, a command line, a row for one analysis). A
+# figure the executable answered is called that: `<exe>, started as a run of
+# this session starts it, answers <name> <figure>`, with the start-up file
+# named where it sets the figure. What was read in the netlist is called what
+# it is: what the schematic's own text sets, the line quoted. Row T1 of
+# tests/headless/test_ase_global_options_2283.tcl reads every sentence.
+proc ase::ui::gopt_tip_text {key name} {
+  set sim [ase::ui::chana_sim $key]
+  set d [ase::ui::gopt_default $key $name]
+  set v [dict get $d value]
+  set exe [dict get $d exe]
+  set own {} ; catch {set own [dict get $d own]}
+  set from {} ; catch {set from [dict get $d from]}
+  set src [dict get $d source]
+  ## `what`: the simulator's default and where the figure comes from
+  switch -exact -- $src {
+    asked      { set what "$v (asked from $exe)" }
+    startup    { set what "$own (asked from $exe)" }
+    run        { set what "not known apart ($exe was asked as a run starts it)" }
+    documented {
+      if {[dict get $d unasked]} {
+        set what "$v, $sim's documented default (the simulator is asked when the tab\
+ `[ase::ui::gopt_tab_label global]` comes in front)"
+      } elseif {$exe eq {}} {
+        set what "$v, $sim's documented default (no $sim executable was found to ask)"
+      } elseif {[dict get $d answered]} {
+        set what "$v, $sim's documented default (the listing of $exe does not give this option)"
+      } else {
+        set what "$v, $sim's documented default ($exe could not be asked)"
+      }
+    }
+    default    { set what {not known} }
+  }
+  ## `why`: why the executable, started as a run starts it, answers another
+  ## figure than its own default
+  set why {}
+  if {$src eq {startup}} {
+    set why "the start-up file $from sets it, and a run of this session reads that file"
+  } elseif {$src eq {run}} {
+    set why "a run of this session reads the start-up file $from"
+  }
+  ## where ASE-L writes that file itself, the file to edit is not that one
+  if {$why ne {} && [dict exists $d ours] && [dict get $d ours]} {
+    append why ". ASE-L writes that file itself at each run: a copy of the user's own start-up file,\
+ where there is one, and then the START-UP FILE options of this state"
+  }
+  ## the rows the sheet keeps for ONE analysis, and the command lines of the
+  ## netlist that name the option
+  set per {}
+  catch {
+    foreach o [ase::state_get [ase::session_state $key] options] {
+      if {![dict exists $o name]} { continue }
+      if {![string equal -nocase [string trim [dict get $o name]] $name]} { continue }
+      set an [ase::opt_row_analysis $o]
+      if {$an eq {}} { continue }
+      set ov 1
+      if {[dict exists $o value]} { set ov [dict get $o value] }
+      lappend per "$an $ov"
+    }
+  }
+  set ctl [dict get $d ctl]
+  set sheet [dict get $d sheet]
+  set in [ase::ui::gopt_value $key $name]
+  if {[llength $sheet]} {
+    lassign $sheet sv line file
+    ## an expression or a parameter is shown as the text it is
+    set svsay "to $sv"
+    if {[ase::global_option_check $sim $name $sv] ne {}} {
+      set svsay "by the text $sv (not a figure: what it comes to is the simulator's to work out)"
+    }
+  }
+  if {$in eq {}} {
+    if {[llength $sheet]} {
+      set t "The schematic's own text sets $name $svsay, in the netlist $file:\n    $line\nNothing\
+ is input here. A value input here is written into the simulation deck after that line; of two such\
+ lines the simulator takes the later.\nThe default of $name is $what."
+    } elseif {$why ne {}} {
+      set t "$exe, started as a run of this session starts it, answers $name $v: $why.\n$sim's own\
+ default is $what.\nNothing is input here, and nothing is written into the simulation deck for it."
+    } else {
+      set t "This is the default of $name: $what.\nNothing is input here, and nothing is written\
+ into the simulation deck for it."
+    }
+  } else {
+    if {[llength $sheet]} {
+      set t "$name is set here to $in: it is written into the simulation deck after the schematic's\
+ own line, which sets $name $svsay (in the netlist $file):\n    $line\nOf two such lines the simulator\
+ takes the later. Empty the field to go back to the schematic's text. The default of $name is $what."
+    } elseif {$why ne {}} {
+      set t "$name is set here to $in. With nothing input $exe, started as a run of this session\
+ starts it, answers $v: $why.\n$sim's own default is $what.\nEmpty the field to go back to $v."
+    } else {
+      set t "$name is set here to $in. Its default is $what.\nEmpty the field to go back to\
+ the default."
+    }
+  }
+  if {[dict get $d rule] ne {}} { append t "\n[dict get $d rule]" }
+  ## a command line of the netlist that names the option: quoted, no figure
+  if {[llength $ctl]} {
+    append t "\nA .control block of the netlist [dict get $d sheetfile] names $name:"
+    foreach l $ctl { append t "\n    $l" }
+    append t "\nThe figure an analysis runs with depends on where that line stands among the analyses."
+  }
+  ## a row the sheet keeps for ONE analysis is not this field's: the tip names it,
+  ## so that a field showing the default is not read as "nothing sets this option"
+  if {[llength $per]} {
+    append t "\nOn the tab `[ase::ui::gopt_tab_label all]` $name is also set for one analysis: [join $per {, }]."
+  }
+  ## last, over a field with nothing input: what the form could not look at
+  if {$in eq {}} {
+    set inc [dict get $d inc]
+    if {[llength $inc]} {
+      set more {}
+      if {[llength $inc] > 1} { set more ", and [expr {[llength $inc] - 1}] more such" }
+      append t "\nAn included file was not read ([lindex $inc 0]$more): what it sets is not shown here."
+    }
+    if {![dict get $d sheetread]} {
+      set nf [dict get $d sheetfile]
+      switch -exact -- [dict get $d sheetwhy] {
+        other {
+          set nm [dict get $d sheetnames]
+          if {$nm eq {}} {
+            ## a netlist with no such line may be this bench's own: the form cannot tell
+            append t "\nThe netlist $nf was not read: its first line names no schematic.\
+ An .options line of this bench's schematic is used instead of this figure."
+          } else {
+            append t "\nThe schematic's own text was not read: the netlist $nf is not this bench's (its\
+ first line names $nm). An .options line of this bench's schematic is used instead of this figure."
+          }
+        }
+        nodesign {
+          append t "\nThe schematic's own text was not read: the schematic file of this bench was not found,\
+ so the netlist $nf cannot be told to be this bench's. An .options line of the schematic is used instead\
+ of this figure."
+        }
+        stale {
+          append t "\nThe schematic's own text was not read: the netlist $nf may be older than the schematic\
+ (the schematic was saved or changed after the netlist was written). An .options line of the schematic is\
+ used instead of this figure."
+        }
+        local {
+          append t "\nThe schematic's own text was not read: netlists go into the schematic's own folder\
+ (local_netlist_dir), which this form does not look in. An .options line of the schematic is used instead\
+ of this figure."
+        }
+        default {
+          append t "\nThe schematic's own text was not read (no netlist of this bench is on disk):\
+ an .options line there is used instead of this figure."
+        }
+      }
+    }
+  }
+  return $t
+}
+proc ase::ui::gopt_tip_motion {W key name} {
+  variable tip
+  set txt [ase::ui::gopt_tip_text $key $name]
+  if {[info exists tip($W,txt)] && $tip($W,txt) eq $txt} { return $txt }
+  ase::ui::tip_cancel $W
+  set tip($W,txt) $txt
+  set tip($W,id) [after 700 [list ase::ui::tip_show $W $txt]]
+  return $txt
+}
+
+# `OK`. The fields the user changed are checked first, all of them: a value
+# the option does not take is refused with one sentence under the fields and
+# in the Command window, the keyboard goes to that field, and NOTHING is
+# written. Else each change is written (ase::ui::set_sim_option) and the form
+# closes. Returns 1 when it closed.
+proc ase::ui::gopt_ok {key} {
+  variable wins; variable gopt
+  if {![dict exists $wins $key]} { return 0 }
+  set w [dict get $wins $key].simopt
+  if {![winfo exists $w]} { return 0 }
+  set sim [ase::ui::chana_sim $key]
+  set fields [dict create]
+  foreach name [ase::ui::gopt_names $key] {
+    if {![info exists gopt($key,$name,loaded)]} { continue }
+    set in [ase::ui::gopt_value $key $name]
+    if {$in eq $gopt($key,$name,loaded)} { continue }
+    set why [ase::global_option_check $sim $name $in]
+    if {$why ne {}} {
+      ase::ui::gopt_tab $key global
+      catch {$w.gl.msg configure -text $why}
+      catch {::ase::echo $why error}
+      set e [ase::ui::gopt_entry $key $name]
+      catch {focus $e ; $e selection range 0 end}
+      return 0
+    }
+    dict set fields $name $in
+  }
+  set changes {}
+  if {[catch {ase::global_option_changes $sim [ase::session_state $key] $fields} changes]} {
+    catch {$w.gl.msg configure -text $changes}
+    catch {::ase::echo $changes error}
+    return 0
+  }
+  destroy $w
+  foreach {name v} $changes { ase::ui::set_sim_option $key $name $v }
+  return 1
+}
+
+# `Cancel`, Escape and the window's corner: the form closes; what was input on
+# the `Global` tab and not yet given with `OK` is not written.
+proc ase::ui::gopt_cancel {key} {
+  variable wins
+  if {![dict exists $wins $key]} { return }
+  catch {destroy [dict get $wins $key].simopt}
+}
+
+# A WHOLE STATE CAME INTO THE SESSION (Session > `Load State`, and the two
+# scripting doors that put the session's own file or its saved state back,
+# ase::ui::load_state and ase::ui::revert_state). What was typed in the fields
+# for the state before and not given with `OK` is dropped, every field shows the
+# state that is in the session now, and one sentence under the fields names the
+# options whose input went. `OK` after it writes only what is changed from here
+# on, so the state the user asked for is the state they get. A change of ONE
+# option by another road is not this: ase::ui::gopt_refresh keeps the other
+# fields' input there. Returns the names whose input was dropped.
+#
+# THE SENTENCE IS ON THE LINE BOTH TABS SHARE (ase::ui::gopt_said), so it is
+# read with `All options` in front too, and it is said ONLY WHEN SOMETHING WAS
+# DROPPED: a row editor of the list that is up counts when what it holds is not
+# what it opened with; an editor closed by its corner left only its mark, which
+# is taken away here without a word. The fourth door is ase::open_state on an
+# open session whose file changed on disk (the Library Manager's opener).
+proc ase::ui::gopt_state_loaded {key} {
+  variable wins; variable gopt
+  if {![dict exists $wins $key]} { return {} }
+  set w [dict get $wins $key].simopt
+  if {[catch {winfo exists $w.gl} ok] || !$ok} { return {} }
+  set dropped {}
+  foreach name [ase::ui::gopt_names $key] {
+    if {![info exists gopt($key,$name,loaded)]} { continue }
+    if {[ase::ui::gopt_value $key $name] ne $gopt($key,$name,loaded)} { lappend dropped $name }
+  }
+  ## the list on the other tab is filled from the state now in the session (its
+  ## rows are addressed by their place), and a row editor of it that was up for
+  ## the state before goes: its input is dropped as the fields' is
+  variable dlg; variable listdlg
+  if {[info exists dlg($key,simopt)]} {
+    set typed 0
+    catch {
+      set ed [dict get $wins $key].[dict get $listdlg simopt ed]
+      if {[winfo exists $ed]} {
+        set cols [dict get $listdlg simopt cols]
+        set was {} ; set wasv {}
+        catch {set was $dlg($key,simopt,was)}
+        catch {set wasv $dlg($key,simopt,wasv)}
+        if {[string trim [$ed.[lindex $cols 0] get]] ne [string trim $was]
+            || [string trim [$ed.[lindex $cols 1] get]] ne [string trim $wasv]} { set typed 1 }
+      }
+    }
+    catch {ase::ui::listdlg_editor_cancel $key simopt}
+    if {$typed} { lappend dropped {the row being edited on the list} }
+  }
+  catch {ase::ui::listdlg_fill $key simopt}
+  ## the loaded state can run in another folder, with another start-up file:
+  ## where the executable was asked for the state before, it is asked again as
+  ## a run of this one starts it (no start where the kept answer fits)
+  if {[info exists gopt($key,askedonce)]} {
+    unset gopt($key,askedonce)
+    ase::ui::gopt_ask $key
+  }
+  ase::ui::gopt_refresh $key 1
+  set say {}
+  if {[llength $dropped]} {
+    set say "A state was loaded into this session: what was typed here and not given with OK\
+ was dropped ([join $dropped {, }]). The fields show the state that was loaded."
+  }
+  catch {$w.gl.msg configure -text {}}
+  catch {ase::ui::gopt_said $key $say}
+  return $dropped
+}
+
+# SET ONE OPTION OF A SESSION: the scriptable, replayable door, shaped like
+# ase::ui::set_rundir. Every change of the state's `options` list that the
+# options form makes goes through here, and each is ONE line of the session log.
+#
+#   ase::ui::set_sim_option <key> <name> <value>
+#       THE `Global` TAB'S LINE: the option's GLOBAL row is set to the value;
+#       `value` {} takes it out, and nothing is then written into the deck for
+#       it.
+#   ase::ui::set_sim_option <key> <name> <value> add ?<key> <value> ...?
+#       A ROW ADDED ON THE LIST (`All options`), as its row editor stores it:
+#       appended, its value kept as typed (an empty one too: a flag), with the
+#       pairs the list stamps a new row with (`analysis tran` for a row added
+#       from one analysis's form).
+#   ase::ui::set_sim_option <key> <name> <value> row <n> <was> ?<wasvalue>?
+#       THE ROW AT PLACE <n> OF THE LIST EDITED: it gets this name and value and
+#       keeps its other keys. <was> is the name the row had and <wasvalue>,
+#       where it is given, its value: where the row at that place has another
+#       name or another value the list changed meanwhile, and nothing is
+#       written (of two rows of one name the edit so never goes into the other).
+#   ase::ui::set_sim_option <key> <name> {} delete <n>
+#       THE ROW AT PLACE <n>, NAMED <name>, TAKEN OUT (the same proof).
+#
+# ONE RULE FOR EVERY ROW THAT IS WRITTEN (ase::opt_row_refusal), here, in the
+# list's row editor and in the `Global` tab's `OK`: the name is one plain word
+# (letters, digits, underscore), in the simulator's table or not, and for an
+# option of the `Global` tab the value is one its field takes; a row of the
+# LIST (`add`, `row`, the row editor) may also hold an expression in braces or
+# quotes, which the `Global` tab's own line and its `OK` do not take. So a row
+# the list wrote is taken here, and a replay of the session log gives it again.
+# The three-word line takes out a global row that holds a value, whatever its
+# name; a row with no value (a flag) is taken out by `delete <n>`.
+#
+# A refusal is one sentence in the Command window (tagged as an error), and on
+# standard error where there is no display to show it (ase::ui::opt_refused):
+# nothing is written, nothing is logged, no box rises, nothing is raised. Each
+# change repaints the options form when it is up and logs its line ON A CHANGE
+# ONLY. Returns the value, or {} for a refusal.
+proc ase::ui::simopt_row_check {key name value} {
+  return [ase::opt_row_refusal [ase::ui::chana_sim $key] $name $value 1]
+}
+proc ase::ui::opt_refused {msg} {
+  catch {::ase::echo $msg error}
+  if {![info exists ::has_x]} { catch {puts stderr $msg ; flush stderr} }
+  return {}
+}
+proc ase::ui::set_sim_option {key name value args} {
+  if {[catch {ase::session_exists $key} ok] || !$ok} {
+    return [ase::ui::opt_refused "ase: no ASE-L session is open under '$key'; the option was not set."]
+  }
+  set name [string trim $name]
+  set sim [ase::ui::chana_sim $key]
+  set st [ase::session_state $key]
+  set rows [ase::state_get $st options]
+  set how [lindex $args 0]
+  if {![llength $args]} {
+    set value [string trim $value]
+    ## a row of any name is taken out; a row that is written passes the one rule
+    if {$value ne {} || $name eq {} || [ase::state_option_global $st $name] eq {}} {
+      set why [ase::opt_row_refusal $sim $name $value]
+      if {$why ne {}} { return [ase::ui::opt_refused "$why; nothing was set."] }
+    }
+    set new [ase::state_option_set $st $name $value]
+  } else {
+    if {$how in {add row}} {
+      ## a row of the LIST may hold an expression (in braces or quotes), as the
+      ## sheet's own `.options reltol={rt}` does
+      set why [ase::opt_row_refusal $sim $name $value 1]
+      if {$why ne {}} { return [ase::ui::opt_refused "$why; nothing was set."] }
+    }
+    switch -exact -- $how {
+      add {
+        if {[llength $args] % 2 != 1} {
+          return [ase::ui::opt_refused "ase: the words after 'add' go in pairs (analysis tran); nothing was set."]
+        }
+        set row [dict create name $name value $value]
+        foreach {k v} [lrange $args 1 end] { dict set row $k $v }
+        lappend rows $row
+      }
+      row - delete {
+        set n [lindex $args 1]
+        set was [expr {$how eq {row} ? [lindex $args 2] : $name}]
+        set okn [expr {$how eq {row} ? ([llength $args] in {3 4}) : ([llength $args] == 2)}]
+        set there 0
+        if {$okn && [string is integer -strict $n] && $n >= 0 && $n < [llength $rows]
+            && [dict exists [lindex $rows $n] name] && [dict get [lindex $rows $n] name] eq $was} {
+          set there 1
+          if {$how eq {row} && [llength $args] == 4} {
+            set hv {}
+            catch {set hv [dict get [lindex $rows $n] value]}
+            if {$hv ne [lindex $args 3]} { set there 0 }
+          }
+        }
+        if {!$there} {
+          return [ase::ui::opt_refused "ase: the options of this session hold no row '$was' at place $n\
+ (the list changed since); nothing was written."]
+        }
+        if {$how eq {row}} {
+          set row [lindex $rows $n]
+          dict set row name $name
+          dict set row value $value
+          lset rows $n $row
+        } else {
+          set rows [lreplace $rows $n $n]
+        }
+      }
+      default {
+        return [ase::ui::opt_refused "ase: set_sim_option takes add, row or delete after the value, not '$how';\
+ nothing was set."]
+      }
+    }
+    set new $st
+    dict set new options $rows
+  }
+  if {[ase::state_get $new options] eq [ase::state_get $st options]} { return $value }
+  ase::session_update $key $new
+  catch {ase::ui::listdlg_fill $key simopt}
+  ase::ui::log_action [linsert $args 0 ase::ui::set_sim_option $key $name $value]
+  return $value
+}
+
 
 # The scope combobox's values: Global plus the analysis types THIS BENCH
 # carries. ⚠ THE BENCH'S OWN TYPES, not the simulator's whole registry -- a
@@ -20344,9 +21248,26 @@ proc ase::ui::optsheet_fill {key} {
     incr i
   }
   if {![ase::opt_truthy $showall]} {
+    ## issue 2283: ONE LIST ROW PER STORED ROW, each under the id of its OWN place
+    ## in the state's list. The names come one per stored row and in the list's
+    ## order (ase::opt_browse -changed 1), so the n-th row of a name on screen is
+    ## the n-th stored row of that name. Two rows of one name (a global row and a
+    ## row for one analysis, or two global rows) had ONE id, the last place, and
+    ## the second insert raised `Item <n> already exists`: the form did not open.
+    set places [dict create] ; set i 0
+    foreach o [ase::state_get $st options] {
+      if {[dict exists $o name]} { dict lappend places [dict get $o name] $i }
+      incr i
+    }
+    set nth [dict create]
     foreach n [ase::opt_browse $sim -needle $needle -scope $scope \
                                     -state $st -changed 1] {
-      ase::ui::optsheet_row $key $tv {} $n $idx
+      set at {}
+      if {[dict exists $places $n]} {
+        set at [lindex [dict get $places $n] [expr {[dict exists $nth $n] ? [dict get $nth $n] : 0}]]
+      }
+      dict incr nth $n
+      ase::ui::optsheet_row $key $tv {} $n $idx $at
     }
   } else {
     foreach {grp names} [ase::opt_group_index $sim \
@@ -20359,20 +21280,42 @@ proc ase::ui::optsheet_fill {key} {
   }
   ase::ui::optsheet_preview $key
   ase::ui::optsheet_detail $key
+  ## (issue 2283) a row written or deleted on this sheet shows in its field of
+  ## the `Global` tab: both read the one `options` list
+  catch {ase::ui::gopt_refresh $key}
 }
 
-proc ase::ui::optsheet_row {key tv parent name idx} {
+# `at` (issue 2283): the place of THIS row in the state's list, where the caller
+# shows one row per stored row. The row then reads its OWN value and its own
+# place in the deck (the block of its analysis, or the option's door), not what
+# the last row of the name holds.
+proc ase::ui::optsheet_row {key tv parent name idx {at {}}} {
   set sim [ase::ui::chana_sim $key]
   set st [ase::session_state $key]
   set id opt:$name
   set val {}
-  if {[dict exists $idx $name]} {
-    set id [dict get $idx $name]
-    set m [ase::state_option_map $st]
-    if {[dict exists $m $name]} { set val [dict get $m $name] }
+  set where {}
+  if {$at ne {}} {
+    set o [lindex [ase::state_get $st options] $at]
+    set id $at
+    set val 1
+    if {[dict exists $o value]} { set val [dict get $o value] }
+    set an [ase::opt_row_analysis $o]
+    if {$an ne {}} {
+      set where "[string toupper $an] BLOCK"
+    } else {
+      set where [ase::ui::optsheet_where $sim $name]
+    }
+  } else {
+    if {[dict exists $idx $name]} {
+      set id [dict get $idx $name]
+      set m [ase::state_option_map $st]
+      if {[dict exists $m $name]} { set val [dict get $m $name] }
+    }
+    set where [ase::ui::optsheet_where $sim $name $st]
   }
   $tv insert $parent end -id $id -values [list $name $val \
-    [ase::ui::optsheet_badge $sim $name] [ase::ui::optsheet_where $sim $name $st]]
+    [ase::ui::optsheet_badge $sim $name] $where]
 }
 
 # The selected row, in words: what it is, whether the bench has changed it,
@@ -20494,6 +21437,11 @@ proc ase::ui::optsheet_netlist_full {key} {
 # costs one `file size`, one `file mtime` and a dictionary lookup whichever of
 # the two is asked for. The unreduced text is kept whole: it is compared with
 # the text device requests are held for, which the session already keeps whole.
+#
+# A TEXT READ FROM A FILE WRITTEN WITHIN THE LAST TWO SECONDS IS NOT KEPT AS
+# THE FILE'S (issue 2283, the final pass): the time is in whole seconds, so a
+# file written again in the same second with the same size has the same stamp
+# and another text. Such a read is marked young and the next call reads again.
 proc ase::ui::optsheet_netlist_read {key} {
   variable optsheet_nlcache
   if {![info exists optsheet_nlcache]} { set optsheet_nlcache [dict create] }
@@ -20517,7 +21465,7 @@ proc ase::ui::optsheet_netlist_read {key} {
   if {[catch {set stamp [list [file size $f] [file mtime $f]]}]} { return $none }
   if {[dict exists $optsheet_nlcache $f]} {
     set c [dict get $optsheet_nlcache $f]
-    if {[lindex $c 0] eq $stamp} { return [lrange $c 1 2] }
+    if {[lindex $c 0] eq $stamp && ![lindex $c 3]} { return [lrange $c 1 2] }
   }
   set nl {}
   if {[catch {set fd [::open $f r] ; set nl [::read $fd] ; ::close $fd}]} {
@@ -20534,7 +21482,7 @@ proc ase::ui::optsheet_netlist_read {key} {
     if {[string equal -nocase $tl .endc]} { set inctl 0 }
   }
   set red [join $keep "\n"]
-  dict set optsheet_nlcache $f [list $stamp $red $nl]
+  dict set optsheet_nlcache $f [list $stamp $red $nl [expr {[clock seconds] - [lindex $stamp 1] <= 2}]]
   return [list $red $nl]
 }
 
@@ -20692,6 +21640,10 @@ proc ase::ui::optsheet_pick {key} {
   if {$ed ne {} && [winfo exists $ed.name]} {
     $ed.name delete 0 end
     $ed.name insert 0 [lindex [$w.tv item $sel -values] 0]
+    ## that name is what the editor OPENED with: a load with nothing typed after
+    ## it drops nothing and says nothing (ase::ui::gopt_state_loaded)
+    variable dlg
+    set dlg($key,simopt,was) [$ed.name get]
     catch {focus $ed.value}
   }
 }
@@ -21639,6 +22591,12 @@ proc ase::ui::listdlg_editor {key which idx} {
   set w [ase::ui::dialog_frame [dict get $wins $key].[dict get $cfg ed] \
     [expr {$idx >= 0 ? "Edit [dict get $cfg edtitle]" : "Add [dict get $cfg edtitle]"}]]
   set dlg($key,$which) $idx
+  ## issue 2283: the name the row had when the editor opened, so that `OK` can
+  ## prove the row at that place is still the one that was opened
+  set dlg($key,$which,was) [ase::state_get $row [lindex [dict get $cfg cols] 0]]
+  ## and the value it had (the last pass): the proof of a row among rows of one
+  ## name, and what tells an editor that was typed in from one that was not
+  set dlg($key,$which,wasv) [ase::state_get $row [lindex [dict get $cfg cols] 1]]
   set r 0
   foreach f [dict get $cfg cols] h [dict get $cfg heads] {
     set e [ase::ui::dialog_row $w $r "$h:" $f]
@@ -21712,6 +22670,45 @@ proc ase::ui::listdlg_ok {key which} {
     ase::ui::listdlg_editor_cancel $key $which
     return
   }
+  ## issue 2283: A LIST WITH A DOOR WRITES THROUGH IT, so that the change is one
+  ## line of the session log and a replay does not lose it. The door stores the
+  ## row as the lines below would (the two columns as typed, the stamp of a new
+  ## row, an edited row's other keys kept).
+  if {[dict exists $cfg door] && [llength $cols] == 2} {
+    set v0 [string trim [$w.[lindex $cols 0] get]]
+    set v1 [string trim [$w.[lindex $cols 1] get]]
+    ## the last pass: what the door would refuse is refused HERE, with its one
+    ## sentence, and the editor stays up with what was typed (the list's own
+    ## `check`, where it has one)
+    if {[dict exists $cfg check]} {
+      set why {}
+      catch {set why [[dict get $cfg check] $key $v0 $v1]}
+      if {$why ne {}} {
+        catch {::ase::echo "$why; nothing was set." error}
+        return
+      }
+    }
+    if {$idx < 0} {
+      [dict get $cfg door] $key $v0 $v1 add {*}[ase::ui::listdlg_stamp_pairs $cfg $key $idx]
+    } else {
+      ## the name the row had when the editor OPENED: where the list changed
+      ## under the editor the door finds another row at that place, writes
+      ## nothing and says so
+      set was {} ; catch {set was [dict get $row [lindex $cols 0]]}
+      if {[info exists dlg($key,$which,was)]} { set was $dlg($key,$which,was) }
+      if {[info exists dlg($key,$which,wasv)]} {
+        [dict get $cfg door] $key $v0 $v1 row $idx $was $dlg($key,$which,wasv)
+      } else {
+        [dict get $cfg door] $key $v0 $v1 row $idx $was
+      }
+    }
+    array unset dlg $key,$which
+    array unset dlg $key,$which,wasv
+    array unset dlg $key,$which,was
+    destroy $w
+    ase::ui::listdlg_fill $key $which
+    return
+  }
   foreach f $cols { dict set row $f [string trim [$w.$f get]] }
   ## --- §7e (issue 1442): A NEW ROW REMEMBERS WHICH SURFACE ADDED IT ---------
   foreach {sk sv} [ase::ui::listdlg_stamp_pairs $cfg $key $idx] {
@@ -21721,12 +22718,16 @@ proc ase::ui::listdlg_ok {key which} {
   dict set st [dict get $cfg skey] $rows
   ase::session_update $key $st        ;# D15: every mutation commits at once
   array unset dlg $key,$which
+  array unset dlg $key,$which,wasv
+  array unset dlg $key,$which,was
   destroy $w
   ase::ui::listdlg_fill $key $which
 }
 
 proc ase::ui::listdlg_editor_cancel {key which} {
   variable wins; variable listdlg; variable dlg
+  array unset dlg $key,$which,was
+  array unset dlg $key,$which,wasv
   array unset dlg $key,$which
   if {[dict exists $wins $key]} {
     catch {destroy [dict get $wins $key].[dict get $listdlg $which ed]}
@@ -21746,8 +22747,29 @@ proc ase::ui::listdlg_delete {key which} {
     catch {::ase::echo "ase: nothing selected"}
     return
   }
+  ## a row of the list that is not a stored row (`Show all`: an option of the
+  ## catalogue that is not set, a group's heading) has no place: there is
+  ## nothing of it to take out, and its id is no number to sort by
+  set places {}
+  foreach i $sel { if {[string is integer -strict $i]} { lappend places $i } }
+  set sel $places
   set st [ase::session_state $key]
   set rows [ase::state_get $st [dict get $cfg skey]]
+  ## issue 2283: a list with a door takes each row out through it (one line of
+  ## the session log each), from the highest place down so that the places hold
+  if {[dict exists $cfg door]} {
+    set c0 [lindex [dict get $cfg cols] 0]
+    foreach i [lsort -integer -decreasing $sel] {
+      if {[string is integer -strict $i] && $i >= 0 && $i < [llength $rows]} {
+        ## the name AS THE LIST SHOWS IT: a list that is out of date is refused
+        ## by the door instead of taking another row out
+        set nm {} ; catch {set nm [lindex [$tv item $i -values] 0]}
+        [dict get $cfg door] $key $nm {} delete $i
+      }
+    }
+    ase::ui::listdlg_fill $key $which
+    return
+  }
   foreach i [lsort -integer -decreasing $sel] {
     if {[string is integer -strict $i] && $i >= 0 && $i < [llength $rows]} {
       set rows [lreplace $rows $i $i]
@@ -23150,6 +24172,9 @@ proc ase::ui::load_state_commit {key st} {
   ase::ui::results_refill $key
   # R-OUT7: a state that loads shows the Measures tab
   ase::ui::outputs_tab $key measures
+  ## issue 2283: an options form of this session that is up drops what was typed
+  ## for the state before and shows the state just loaded
+  catch {ase::ui::gopt_state_loaded $key}
   return $rc
 }
 
@@ -24096,6 +25121,7 @@ proc ase::ui::load_state {key} {
   ase::ui::populate $key
   catch {ase::ui::kept_lift $key}   ;# issue 1948, the third pass (as ase::ui::revert_state)
   ase::ui::outputs_tab $key measures
+  catch {ase::ui::gopt_state_loaded $key}   ;# issue 2283 (as ase::ui::load_state_commit)
 }
 proc ase::ui::revert_state {key} {
   if {[ase::ui::camp_busy $key revert] ne {}} { return 0 }   ;# issue 1947
@@ -24106,6 +25132,7 @@ proc ase::ui::revert_state {key} {
   ## the state now shown: its sentence is asked of its cause again
   catch {ase::ui::kept_lift $key}
   ase::ui::outputs_tab $key measures
+  catch {ase::ui::gopt_state_loaded $key}   ;# issue 2283 (as ase::ui::load_state_commit)
 }
 
 # The session design's resolved schematic path ({} when unresolvable);

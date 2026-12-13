@@ -7630,6 +7630,463 @@ proc ase::opt_default {sim name} {
   return [dict get $d default]
 }
 
+# ─── THE `Global` TAB OF Simulation > `Options...` (issue 2283) ─────────────
+#
+# The tab shows a short list of options with, in each field where nothing is
+# input, what the executable that will run uses by default. Three things are
+# kept apart here, and each is in ONE place:
+#
+#   ase::global_options     WHICH options the tab shows: the adapter's table
+#                           (name, type, unit, one line of meaning, the
+#                           documented default), through the optional hook
+#   ase::opt_default_for    THE DEFAULT OF ONE OPTION FOR THE EXECUTABLE IN
+#                           FORCE, and where the figure comes from. The form,
+#                           its tool-tips and the rows ask this proc and
+#                           nothing else, so another source of defaults is a
+#                           change here (and in ase::opt_defaults_asked) alone
+#   ase::state_option_set   the ONE writer of an option of the tab into the
+#                           state's `options` list, the store the sheet of
+#                           every option reads too. There is no second store.
+#
+# Core names no option and no simulator here; the adapter owns the content.
+
+# The tab's table for one simulator: the hook's answer, or `{}` for a
+# simulator that describes none (its tab then says so and holds no field).
+proc ase::global_options {{sim {}}} {
+  if {$sim eq {}} { set sim [ase::default_simulator] }
+  set r {}
+  catch {
+    set h [ase::backend_hook $sim global_options]
+    if {$h ne {}} { set r [$h] }
+  }
+  return $r
+}
+
+# How long the form waits for the executable's answer, in whole seconds. A
+# form that cannot get it opens anyway and shows the documented defaults.
+proc ase::opt_defaults_secs {} { return 2 }
+
+# WHAT THE EXECUTABLE IN FORCE ANSWERS FOR THE TAB'S OPTIONS WITH NOTHING SET
+# IN THE DECK, ASKED AS A RUN OF `state` STARTS IT:
+#
+#   known     1: it answered; 0: it cannot be asked (no simulator in force, no
+#             hook, no place to work, no answer in time)
+#   exe       the program asked ({} when there is none)
+#   values    {name value ...}: what a run uses with nothing in the deck. A
+#             start-up file the run reads is read by the ask too
+#             (ase::opt_startup_for_run), so a figure such a file sets is here
+#   ownknown  1: the simulator's own defaults are known apart
+#   own       {name value ...}: the program's own defaults, asked with no
+#             start-up file read. The same dict as `values` where a run reads
+#             no start-up file
+#   from      the start-up file a run reads, {} when it reads none
+#   ours      1: that file is the one ASE-L itself writes into the run folder
+#             at each run (the state's own START-UP FILE options)
+#   skip      1: the simulator's entry skips start-up files
+#
+# ASKED ONCE PER EXECUTABLE AND START-UP TEXT, AND KEPT, by the rule the
+# capability probes keep theirs (ase::sim_capabilities_at): the key is the
+# program, the words it is started with and what a run reads at its start; the
+# stamp is the file's path, time and size, so a simulator rebuilt in place is
+# asked again. AN ASK THAT GOT NO ANSWER IS KEPT TOO, as "could not be asked":
+# a program that does not answer is waited for once in a session, not at every
+# opening of the form, until its file, its words or the file's stamp change.
+proc ase::opt_defaults_asked {sim {state {}}} {
+  set none [dict create known 0 exe {} values {}]
+  if {[catch {ase::sim_status $sim} s]} { return $none }
+  if {![dict get $s ok]} { return $none }
+  return [ase::opt_defaults_at $sim [dict get $s resolved] [dict get $s args] \
+            [ase::opt_startup_for_run $sim $state]]
+}
+
+# WHICH START-UP FILE A RUN OF `state` READS, as the adapter's optional hook
+# `option_startup` says it: `{skip 0|1 text <text> from <file> stamp <any>}`.
+# `text` is the text of a file in the RUN FOLDER (the ask reads a copy of it in
+# its own folder); `from` names the file a run reads, wherever it is; `stamp`
+# moves when what a run reads moved. Nothing is made, moved or written. A
+# simulator with no hook reads none, as far as core knows.
+proc ase::opt_startup_for_run {sim state} {
+  set su [dict create skip 0 text {} from {} stamp {} ours 0 as {}]
+  catch {
+    set h [ase::backend_hook $sim option_startup]
+    if {$h ne {}} { set su [dict merge $su [$h $state]] }
+  }
+  return $su
+}
+
+# The same question about a NAMED program and the words it is started with
+# (the shape of ase::sim_capabilities_at): the kept answer, the stamp, the
+# folder of its own and the starts are here, however the question arrives.
+# `startup`: the answer of ase::opt_startup_for_run; {} asks as a run that
+# reads whatever start-up file the program finds by itself.
+proc ase::opt_defaults_at {sim resolved eargs {startup {}}} {
+  variable opt_defaults_store
+  if {![info exists opt_defaults_store]} { set opt_defaults_store [dict create] }
+  set su [dict create skip 0 text {} from {} stamp {} ours 0 as {}]
+  if {$startup ne {}} { catch {set su [dict merge $su $startup]} }
+  set none [dict create known 0 exe $resolved values {} ownknown 0 own {} \
+              from [dict get $su from] skip [dict get $su skip] ours [dict get $su ours]]
+  if {$resolved eq {}} { return $none }
+  set h {}
+  catch {set h [ase::backend_hook $sim option_defaults]}
+  if {$h eq {}} { return $none }
+  if {[ase::sim_is_editor $resolved]} { return $none }
+  set live [ase::cap_stamp $resolved]
+  set base [ase::cap_key $resolved $eargs]
+  set ckey [list $base run [dict get $su skip] [dict get $su stamp] [dict get $su text]]
+  if {[dict exists $opt_defaults_store $ckey]} {
+    set stored [dict get $opt_defaults_store $ckey]
+    if {![ase::cap_stale [dict get $stored stamp] $live]} {
+      return [dict get $stored answer]
+    }
+  }
+  ## the ask as a run starts
+  set wd [ase::opt_defaults_workdir]
+  if {$wd eq {}} { return $none }
+  set vals {}
+  catch {set vals [$h $resolved $eargs $wd [ase::opt_defaults_secs] $su]}
+  catch {file delete -force -- $wd}
+  if {[catch {dict size $vals} n] || $n == 0} {
+    dict set opt_defaults_store $ckey [list stamp $live answer $none]
+    return $none
+  }
+  ## the program's own defaults, apart: one more ask with no start-up file
+  ## read, kept per program, and only where a run reads such a file at all
+  set own $vals ; set ownknown 1
+  if {![dict get $su skip] && ([dict get $su text] ne {} || [dict get $su from] ne {})} {
+    set okey [list $base own]
+    set own {} ; set ownknown 0
+    if {[dict exists $opt_defaults_store $okey]
+        && ![ase::cap_stale [dict get [dict get $opt_defaults_store $okey] stamp] $live]} {
+      set own [dict get [dict get $opt_defaults_store $okey] answer]
+    } else {
+      set wd [ase::opt_defaults_workdir]
+      if {$wd ne {}} {
+        catch {set own [$h $resolved $eargs $wd [ase::opt_defaults_secs] \
+                          [dict create skip 1 text {} from {} stamp {}]]}
+        catch {file delete -force -- $wd}
+        if {[catch {dict size $own}]} { set own {} }
+        dict set opt_defaults_store $okey [list stamp $live answer $own]
+      }
+    }
+    set ownknown [expr {[dict size $own] > 0}]
+  }
+  set ans [dict create known 1 exe $resolved values $vals ownknown $ownknown own $own \
+             from [dict get $su from] skip [dict get $su skip] ours [dict get $su ours]]
+  dict set opt_defaults_store $ckey [list stamp $live answer $ans]
+  return $ans
+}
+
+# A FOLDER OF ITS OWN FOR THE ONE QUESTION, in the temporary folder, or `{}`
+# when none can be made (the defaults are then "not asked").
+#
+# ⚠ NOT THE CAPABILITY PROBES' PLACE (ase::cap_workdir), ON PURPOSE. That one
+# asks set_netlist_dir, which makes the simulation folder, sets where netlists
+# go when nothing was set, and raises a box when the folder cannot be made:
+# right before a run, wrong for a form that is only being opened. This one is
+# made under $TMPDIR when that names a folder, else under the program's own
+# temporary folder, by a name nothing is sitting at, and it is removed by the
+# caller when the answer is in.
+proc ase::opt_defaults_workdir {} {
+  variable opt_defaults_seq
+  if {![info exists opt_defaults_seq]} { set opt_defaults_seq 0 }
+  set base {}
+  if {[info exists ::env(TMPDIR)] && $::env(TMPDIR) ne {} && [file isdirectory $::env(TMPDIR)]} {
+    set base $::env(TMPDIR)
+  } elseif {[info exists ::XSCHEM_TMP_DIR] && [file isdirectory $::XSCHEM_TMP_DIR]} {
+    set base $::XSCHEM_TMP_DIR
+  }
+  if {$base eq {}} { return {} }
+  for {set i 0} {$i < 64} {incr i} {
+    set d [file join [file normalize $base] xschem_optdef_[pid]_[incr opt_defaults_seq]]
+    if {[file exists $d]} { continue }
+    if {[catch {file mkdir $d}] || ![file isdirectory $d]} { return {} }
+    return $d
+  }
+  return {}
+}
+
+# Forget every kept answer, so that the next ask starts the executable again.
+proc ase::opt_defaults_forget {} {
+  variable opt_defaults_store
+  set opt_defaults_store [dict create]
+  return {}
+}
+
+# THE DEFAULT OF OPTION `name` FOR THE EXECUTABLE IN FORCE.
+#
+#   value   the default, in the form the field takes; {} when none is known
+#   source  asked       the executable answered it (ase::opt_defaults_asked),
+#                       and it is the program's own default
+#           startup     the executable answered it as a run starts it, and it
+#                       is NOT the program's own default: a start-up file the
+#                       run reads (`from`) sets it; `own` is the program's own
+#           run         answered as a run starts it, with a start-up file read
+#                       (`from`); the program's own default could not be asked
+#                       apart, so nothing says which of the two it is
+#           documented  the adapter's table: the executable could not be asked,
+#                       or its answer does not give this option
+#           none        nothing is known
+#   own     the program's own default where it is known apart, else {}
+#   from    the start-up file a run reads (`startup`, `run`), else {}
+#   ours    1: the start-up file a run reads is the one ASE-L writes itself
+#   exe     the executable in force ({} when there is none)
+#   short   a few words for the field, and
+#   rule    one sentence for the tool-tip, where what runs is not the default
+#           itself (it depends on the circuit, or the simulator bounds it):
+#           the adapter's `option_default_note`; {} and {} otherwise
+#   shown   what the field shows when nothing is input: the value, with `short`
+#           in brackets after it. Never a bare figure that the rule can make
+#           wrong for the user's circuit.
+#
+# `asked`: an answer of ase::opt_defaults_asked the caller already holds (a
+# form asks once when it opens and hands its answer to every field, so that a
+# program which does not answer is waited for once and not once per field).
+proc ase::opt_default_for {sim name {asked {}}} {
+  set out [dict create value {} source none exe {} short {} rule {} shown {}]
+  set row {}
+  set tbl [ase::global_options $sim]
+  if {[dict exists $tbl $name]} { set row [dict get $tbl $name] }
+  set a $asked
+  if {$a eq {}} { set a [ase::opt_defaults_asked $sim] }
+  dict set out exe [dict get $a exe]
+  dict set out own {}
+  dict set out from {}
+  dict set out ours [expr {[dict exists $a ours] && [dict get $a ours] ? 1 : 0}]
+  if {[dict get $a known] && [dict exists [dict get $a values] $name]} {
+    dict set out value [dict get [dict get $a values] $name]
+    dict set out source asked
+    ## where a run reads a start-up file: is the figure the program's own?
+    if {[dict exists $a ownknown]} {
+      if {[dict get $a ownknown]} {
+        if {[dict exists [dict get $a own] $name]} {
+          dict set out own [dict get [dict get $a own] $name]
+          if {[dict get $out own] ne [dict get $out value]} {
+            dict set out source startup
+            dict set out from [dict get $a from]
+          }
+        }
+      } else {
+        dict set out source run
+        dict set out from [dict get $a from]
+      }
+    }
+  } elseif {$row ne {} && [dict exists $row default] && [dict get $row default] ne {}} {
+    dict set out value [dict get $row default]
+    dict set out source documented
+  }
+  set v [dict get $out value]
+  set note {}
+  if {$v ne {}} {
+    catch {
+      set h [ase::backend_hook $sim option_default_note]
+      if {$h ne {}} { set note [$h $name $v] }
+    }
+  }
+  if {[llength $note] == 2} {
+    dict set out short [lindex $note 0]
+    dict set out rule [lindex $note 1]
+  }
+  set shown $v
+  if {$v ne {} && [dict get $out short] ne {}} {
+    set shown "$v ([dict get $out short])"
+  }
+  dict set out shown $shown
+  return $out
+}
+
+# WHAT THE TEXT OF A NETLIST SETS FOR THE TAB'S OPTIONS BY ITS OWN LINES:
+# `{name {value line} ...}`, the value as written and the line that sets it,
+# the LAST line of a name winning (as the simulator reads them). The syntax is
+# the simulator's, so the reading is the adapter's optional hook
+# `netlist_options`; a simulator with none sets nothing, as far as core knows.
+proc ase::opt_netlist_sets {sim text} {
+  set r [dict create]
+  if {$text eq {}} { return $r }
+  catch {
+    set h [ase::backend_hook $sim netlist_options]
+    if {$h ne {}} { set r [$h $text] }
+  }
+  return $r
+}
+
+# WHAT ELSE THE TEXT OF A NETLIST HOLDS THAT CAN MOVE AN OPTION OF THE TAB AND
+# THAT THE FORM DOES NOT WORK OUT: `{ctl {name {line ...} ...} inc {line ...}}`.
+# `ctl`: the lines of a command block of the netlist that name the option (the
+# figure an analysis then runs with depends on where such a line stands);
+# `inc`: the lines that include another file, a model library apart (that file
+# is not read). The adapter's optional hook `netlist_option_notes`; a simulator
+# with none answers two empty lists.
+proc ase::opt_netlist_notes {sim text} {
+  set r [dict create ctl {} inc {}]
+  if {$text eq {}} { return $r }
+  catch {
+    set h [ase::backend_hook $sim netlist_option_notes]
+    if {$h ne {}} { set r [dict merge $r [$h $text]] }
+  }
+  return $r
+}
+
+# IS `value` SOMETHING THE FIELD OF OPTION `name` TAKES? `{}` when it is, else
+# the one sentence that says what the option takes. A real takes a number with
+# an optional scale suffix (1e-4, 100u, 1meg), an integer a whole number of
+# zero or more, a word one of the row's words. An empty value is always taken:
+# it means "not set".
+#
+# A FIGURE THAT IS NO SETTING IS REFUSED WHERE THE ROW SAYS SO, and only there:
+# the row's optional keys `above` (the value must be greater), `min` and `max`
+# (it must not be below, not be over) hold what was MEASURED on the simulator
+# (the adapter's table says what and on which executables). A number too large
+# to be one (it reads as infinite) is no number. Nothing a run takes and uses
+# is refused: a row with no such key takes every number.
+proc ase::global_option_check {sim name value} {
+  set value [string trim $value]
+  if {$value eq {}} { return {} }
+  set tbl [ase::global_options $sim]
+  if {![dict exists $tbl $name]} { return {} }
+  set row [dict get $tbl $name]
+  set type real
+  if {[dict exists $row type]} { set type [dict get $row type] }
+  switch -exact -- $type {
+    word {
+      set words {}
+      if {[dict exists $row words]} { set words [dict get $row words] }
+      if {[lsearch -exact $words [string tolower $value]] >= 0} { return {} }
+      return "ase: $name takes one of the words [join $words {, }], not '$value'"
+    }
+    integer {
+      set lo {} ; set hi {}
+      if {[dict exists $row min]} { set lo [dict get $row min] }
+      if {[dict exists $row max]} { set hi [dict get $row max] }
+      if {$lo ne {} && $hi ne {}} {
+        ## the figure without its leading zeros: 08 is eight here, never a bad
+        ## octal number, and 0000000002 is two
+        set iv [string trimleft $value 0]
+        if {$iv eq {}} { set iv 0 }
+        if {[regexp {^[0-9]+$} $value] && [string length $iv] < 10 && $iv >= $lo && $iv <= $hi} { return {} }
+        return "ase: $name takes a whole number from $lo to $hi, not '$value'"
+      }
+      if {[regexp {^[0-9]+$} $value]} { return {} }
+      return "ase: $name takes a whole number (for example 200), not '$value'"
+    }
+  }
+  if {[regexp -nocase {^([-+]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:e[-+]?[0-9]+)?)(t|g|meg|k|mil|m|u|n|p|f|a)?$} $value -> mant suf]} {
+    ## read as a decimal figure (09 is nine, never a bad octal number); a figure
+    ## that reads as infinite is no number, every other one is (1e300 too)
+    set x {}
+    catch {
+      scan $mant %f m
+      set x [expr {$m * [dict get {{} 1 t 1e12 g 1e9 meg 1e6 k 1e3 mil 25.4e-6 m 1e-3 u 1e-6 n 1e-9 p 1e-12 f 1e-15 a 1e-18} [string tolower $suf]]}]
+    }
+    if {$x ne {} && $x == $x && abs($x) < Inf} {
+      if {[dict exists $row above] && !($x > [dict get $row above])} {
+        return "ase: $name takes a number above [dict get $row above], not '$value'"
+      }
+      if {[dict exists $row min] && $x < [dict get $row min]} {
+        return "ase: $name takes a number of [dict get $row min] or more, not '$value'"
+      }
+      return {}
+    }
+  }
+  return "ase: $name takes a number (for example 1e-4), not '$value'"
+}
+
+# MAY A ROW `name value` BE WRITTEN INTO THE STATE'S `options` LIST? `{}` when
+# it may, else the one sentence that says why not. ONE RULE for the three
+# places that write a row (the `Global` tab's `OK`, the list's row editor, the
+# scriptable door ase::ui::set_sim_option), so that what one of them wrote the
+# others take, and a replay of the session log gives every row again:
+#   * the name is one plain word (letters, digits, underscore), in the
+#     simulator's table or not: an option the table does not hold is written
+#     into the deck as it was typed;
+#   * for an option of the `Global` tab the value is one its field takes
+#     (ase::global_option_check), whatever the row's analysis;
+#   * with `expression` 1 (the LIST: its row editor and the door's `add` and
+#     `row`) a value in braces or in quotes is taken as well, as it was before
+#     issue 2283: the sheet's own `.options reltol={rt}` is such a text, and
+#     what it comes to is the simulator's to work out. A bare word that is no
+#     figure is refused there too.
+proc ase::opt_row_refusal {sim name value {expression 0}} {
+  set name [string trim $name]
+  if {$name eq {}} { return "ase: an option needs a name" }
+  if {![regexp {^[A-Za-z0-9_]+$} $name]} {
+    return "ase: an option's name is one word of letters, digits and underscores, not '$name'"
+  }
+  if {$expression && [regexp {^(\{.+\}|'.+'|".+")$} [string trim $value]]} { return {} }
+  return [ase::global_option_check $sim [string tolower $name] $value]
+}
+
+# THE VALUE THE STATE HOLDS FOR OPTION `name` ON ITS GLOBAL ROW, or `{}` when
+# it holds none. A row stored against one analysis (ase::opt_row_analysis) is
+# that analysis's and is not read here. Of several global rows of one name the
+# LAST is answered: it is the line the simulator reads last. The name is
+# matched whatever its case, as the sheet matches it.
+proc ase::state_option_global {state name} {
+  set v {}
+  foreach o [ase::state_get $state options] {
+    if {![dict exists $o name]} { continue }
+    if {![string equal -nocase [string trim [dict get $o name]] $name]} { continue }
+    if {[ase::opt_row_analysis $o] ne {}} { continue }
+    set v 1
+    if {[dict exists $o value]} { set v [dict get $o value] }
+  }
+  return $v
+}
+
+# THE STATE WITH OPTION `name` SET TO `value` ON ITS GLOBAL ROW, or with no
+# global row of that name when `value` is `{}`. Every other row, a row of the
+# same name stored against an analysis included, stays as it is and where it
+# is. A state that holds no such row and is given `{}` comes back unchanged,
+# key for key.
+proc ase::state_option_set {state name value} {
+  set name [string trim $name]
+  set value [string trim $value]
+  if {$name eq {}} { return $state }
+  set rows {}
+  set hit 0
+  set changed 0
+  foreach o [ase::state_get $state options] {
+    if {[dict exists $o name]
+        && [string equal -nocase [string trim [dict get $o name]] $name]
+        && [ase::opt_row_analysis $o] eq {}} {
+      set hit 1
+      if {$value eq {}} { set changed 1 ; continue }
+      if {![dict exists $o value] || [dict get $o value] ne $value} {
+        dict set o value $value
+        set changed 1
+      }
+    }
+    lappend rows $o
+  }
+  if {$value ne {} && !$hit} {
+    lappend rows [dict create name $name value $value]
+    set changed 1
+  }
+  if {!$changed} { return $state }
+  dict set state options $rows
+  return $state
+}
+
+# WHAT THE TAB'S `OK` WRITES: `{name value ...}` for the fields whose input is
+# not what the state holds (`{}` as a value: the option is taken out), in the
+# table's order. `fields` is `{name input ...}`, `{}` for a field with nothing
+# input. Raises with the one sentence of ase::global_option_check for the
+# first changed field whose input the option does not take; a field that was
+# not changed is neither checked nor written, so a value the sheet of every
+# option stored (a parameter, a word this check does not know) stays as it is.
+proc ase::global_option_changes {sim state fields} {
+  set out {}
+  dict for {name row} [ase::global_options $sim] {
+    if {![dict exists $fields $name]} { continue }
+    set in [string trim [dict get $fields $name]]
+    if {$in eq [string trim [ase::state_option_global $state $name]]} { continue }
+    set why [ase::global_option_check $sim $name $in]
+    if {$why ne {}} { return -code error $why }
+    lappend out $name $in
+  }
+  return $out
+}
+
 # §7e's restore: the line that puts an option back to the catalogue default
 # after the analysis it was set for. It is the SPELLER APPLIED TO THE DEFAULT,
 # deliberately -- a second body here would be a second answer to "how is this
@@ -8752,6 +9209,18 @@ proc ase::opt_scope_plan {sim state type} {
     }
     set rl {}
     catch {set rl [ase::opt_restore_line $sim $name control]}
+    ## issue 2283: WHERE THE STATE HOLDS A GLOBAL ROW OF THE NAME, THE OPTION GOES
+    ## BACK TO THAT ROW'S VALUE, not to the catalogue's figure: the analyses
+    ## after this one run with what the user set for the whole run. Only where a
+    ## restore exists at all (`rl`), and only when the global value spells a line
+    ## here; with no global row the line is the catalogue's, as it was.
+    if {$rl ne {}} {
+      set gv [ase::state_option_global $state $name]
+      if {$gv ne {}} {
+        set back {}
+        if {![catch {ase::opt_line $sim $name $gv control} back] && $back ne {}} { set rl $back }
+      }
+    }
     if {$rl eq {}} {
       lappend out [list $name $value leaks $setl {}]
     } else {
@@ -30992,10 +31461,26 @@ proc ase::open_state {lib cell view {ro 0}} {
     return 0
   }
   set key [ase::session_key $lib $cell $view]
+  ## issue 2283: an OPEN session that is clean takes its file's state anew below
+  ## (ase::session_open), without a word to any form: what the session held
+  ## before is kept here to see whether a whole state came in
+  set had 0 ; set before {}
+  catch {
+    if {[ase::session_exists $key]} { set had 1 ; set before [ase::session_state $key] }
+  }
   if {[catch {ase::session_open $key $path} err]} {
     # view exists but its state file is unloadable: clean report, no throw
     ::ase::echo $err error
     return 0
+  }
+  ## and where one did (the file changed on disk since), the options form is
+  ## told as the other doors that replace the whole state tell it
+  if {$had} {
+    ## compared as the states are written (two dicts that hold the same can
+    ## differ as strings); a compare that cannot be made counts as a change
+    set same 0
+    catch {set same [expr {[ase::state_serialize $before] eq [ase::state_serialize [ase::session_state $key]]}]}
+    if {!$same} { catch {ase::ui::gopt_state_loaded $key} }
   }
   # D7: both the fresh-open and the raise arm pass through here, so every
   # successful open records the flag
@@ -39283,6 +39768,19 @@ namespace eval ase::backend::ngspice {
       dict set rep status removed
     }
     if {![llength $lines]} { return $rep }
+    lassign [predeck_text $path $lines] text user
+    if {[catch {open $path w} f]} { return [dict replace $rep status foreign] }
+    puts -nonewline $f $text
+    close $f
+    return [dict replace $rep status written wrote [llength $lines] shadows $user]
+  }
+
+  # THE TEXT OF THE PRE-DECK FILE AT `path` FOR THESE LINES, and the user's own
+  # file it copies: `{text user}`. ONE body for the writer above and for the
+  # question "what does a run read at its start" (option_startup, issue 2283),
+  # so the two cannot say different things. It opens the user's file `r` and
+  # writes nothing.
+  proc predeck_text {path lines} {
     set user [predeck_user_file]
     if {$user ne {} && [file normalize $user] eq [file normalize $path]} { set user {} }
     set out [list [predeck_marker]]
@@ -39298,10 +39796,7 @@ namespace eval ase::backend::ngspice {
     lappend out "*"
     lappend out "* set by this bench -- last, so the bench wins"
     foreach l $lines { lappend out $l }
-    if {[catch {open $path w} f]} { return [dict replace $rep status foreign] }
-    puts -nonewline $f "[join $out "\n"]\n"
-    close $f
-    return [dict replace $rep status written wrote [llength $lines] shadows $user]
+    return [list "[join $out "\n"]\n" $user]
   }
 
   # ─── A FILESYSTEM PATH AS ONE WORD ON A CONTROL LINE ──── issues 1484/1490 ──
@@ -45029,6 +45524,343 @@ $_leg
     return [list $v $origin]
   }
 
+  # ─── THE OPTIONS OF THE `Global` TAB (issue 2283) ─────────────────────────
+  # Simulation > `Options...` opens on a tab that shows the few options a
+  # designer changes to trade accuracy for speed or to get a hard circuit to
+  # converge. THIS TABLE IS THE TAB: one row per option, in the order shown.
+  #
+  #   type     real | integer | word   what the field takes
+  #   words    (word only) the words the option takes
+  #   unit     the unit of the value, {} for a pure number
+  #   help     one line of meaning, in a designer's words: ONE line of the
+  #            form, so short (the form must keep its buttons on a 768-line
+  #            screen)
+  #   default  THE DOCUMENTED DEFAULT, used only when the executable cannot be
+  #            asked (`option_defaults` below asks it); the tab then says so
+  #
+  #   above    (optional) the value must be greater than this
+  #   min max  (optional) the value must not be below `min`, not over `max`
+  #            WHAT THESE THREE HOLD WAS MEASURED on the stock ngspice 45.2 and
+  #            on the user's build, the same on both: a reltol of 0 runs to a
+  #            green end with a wrong waveform and a negative one fails
+  #            (`Timestep too small`); a negative abstol or vntol fails the
+  #            operating point, zero runs as the default does; a trtol of 0 or
+  #            less fails; maxord below 1 runs as 1 and above 6 as 6, each with a
+  #            warning. chgtol and gmin carry none: a run takes zero and a
+  #            negative figure for both and ends as the default does.
+  #   words    the simulator also takes `trapezoidal`, in any case (measured)
+  #
+  # A later source of defaults (a switch of the executable that lists its
+  # options) changes `option_defaults` alone; a new option of the tab is one
+  # more row here. Why these twelve, what was measured on which executable and
+  # what is left out: doc/claude/code_analysis/ngspice_accuracy_options_2283.md.
+  variable global_options {
+    reltol    {type real unit {} default 1e-3 above 0
+               help {Relative accuracy: smaller is more accurate and slower}}
+    abstol    {type real unit A default 1e-12 min 0
+               help {Smallest current error that counts (for nA and pA circuits)}}
+    vntol     {type real unit V default 1e-6 min 0
+               help {Smallest voltage error that counts (for microvolt signals)}}
+    chgtol    {type real unit C default 1e-14
+               help {Smallest charge error that counts in a transient}}
+    trtol     {type real unit {} default 7 above 0
+               help {Trust in a transient step's error estimate: smaller, more points}}
+    gmin      {type real unit S default 1e-12
+               help {Conductance across every junction: raise it to help convergence}}
+    method    {type word words {trap gear trapezoidal} unit {} default trap
+               help {Integration of a transient: trap, or gear to damp ringing}}
+    maxord    {type integer unit {} default 2 min 1 max 6
+               help {Highest integration order: up to 2 for trap, 6 for gear}}
+    itl1      {type integer unit {} default 100
+               help {Iterations allowed for the operating point}}
+    itl4      {type integer unit {} default 10
+               help {Iterations allowed at one time point of a transient}}
+    gminsteps {type integer unit {} default 1
+               help {Gmin stepping if the operating point fails (0: off, 1: adaptive)}}
+    srcsteps  {type integer unit {} default 1
+               help {Source stepping if the operating point fails (0: off, 1: adaptive)}}
+  }
+  proc global_options {} {
+    variable global_options
+    return $global_options
+  }
+
+  # WHAT THIS EXECUTABLE RUNS WITH WHEN NOTHING IS SET: `{name value ...}` for
+  # the rows of the table above that its `option` listing gives, `{}` when it
+  # did not answer within `secs` seconds or printed no listing.
+  #
+  # ⚠ THE LISTING IS ASKED AFTER AN OPERATING POINT, NOT BEFORE. Measured on
+  # both executables (the note above): before any analysis the listing shows
+  # what the circuit was made with (gminsteps 0, srcsteps 0); the task's own
+  # values (1 and 1), which are what a run uses, are copied in when an analysis
+  # starts. The deck sets no option and holds no code model.
+  proc option_defaults {exe exeargs workdir secs {startup {}}} {
+    variable global_options
+    variable effective_labels
+    set deck [file join $workdir optdef.sp]
+    ## AS A RUN STARTS (issue 2283). `startup` is option_startup's answer:
+    ## `skip` 1 adds the word a run adds for an entry that skips start-up
+    ## files; a `text` is the start-up file of the RUN FOLDER, written into THIS
+    ## folder under the name the simulator looks for first, so the ask reads what
+    ## the run reads and the run folder is neither entered nor written. With
+    ## neither, the program finds the user's own file by itself, as in a run.
+    if {$startup ne {}} {
+      if {[dict exists $startup skip] && [dict get $startup skip]} {
+        lappend exeargs -n
+      } elseif {[dict exists $startup text] && [dict get $startup text] ne {}} {
+        ## under the name the run folder's file has (`.spiceinit`, or `spice.rc`)
+        set nm .spiceinit
+        if {[dict exists $startup as] && [dict get $startup as] ne {}} { set nm [dict get $startup as] }
+        if {[catch {
+          set f [open [file join $workdir $nm] w]
+          puts -nonewline $f [dict get $startup text]
+          close $f
+        }]} { return {} }
+      }
+    }
+    if {[catch {
+      set f [open $deck w]
+      puts -nonewline $f "* ase option defaults probe (issue 2283): no option is set
+v1 1 0 1
+r1 1 0 1k
+.control
+op
+echo [::ase::effective_marker begin]
+option
+echo [::ase::effective_marker end]
+.endc
+.end
+"
+      close $f
+    }]} { return {} }
+    set r [::ase::cap_run $exe [concat $exeargs [list -b $deck]] $workdir $secs]
+    if {[lindex $r 2]} { return {} }
+    set eff [::ase::effective_parse_task \
+               [join [::ase::effective_region [lindex $r 1]] "\n"]]
+    set out [dict create]
+    dict for {name row} $global_options {
+      set lbl $name
+      if {[dict exists $effective_labels $name]} {
+        set lbl [dict get $effective_labels $name]
+      }
+      if {![dict exists $eff $lbl]} { continue }
+      set v [option_default_word $name [dict get $eff $lbl]]
+      if {$v ne {}} { dict set out $name $v }
+    }
+    return $out
+  }
+
+  # One value of the listing in the form the field takes: `7.000000` is 7,
+  # `1e-06` is 1e-6, `TRAPEZOIDAL` is the word `trap`. `{}` for a value the
+  # row's type cannot take (it is then not a default this tab may show).
+  proc option_default_word {name v} {
+    variable global_options
+    set v [string trim $v]
+    set type real
+    catch {set type [dict get $global_options $name type]}
+    if {$type eq {word}} {
+      set lv [string tolower $v]
+      foreach w [dict get $global_options $name words] {
+        if {[string match ${w}* $lv]} { return $w }
+      }
+      return {}
+    }
+    if {![string is double -strict $v]} { return {} }
+    set t [format %.12g $v]
+    regsub {e([-+])0+([0-9])} $t {e\1\2} t
+    regsub {e\+} $t {e} t
+    return $t
+  }
+
+  # WHERE THE DEFAULT IS NOT WHAT RUNS, IN A FEW WORDS FOR THE FIELD AND ONE
+  # SENTENCE FOR THE TOOL-TIP: `{short sentence}`, or `{}`. Both rules were
+  # measured on both executables (the note above):
+  #   * with a code model (an `A` device) in the circuit a trtol above 1 is
+  #     run as 1 ("Reducing trtol to 1 for xspice 'A' devices"), a typed one too;
+  #   * an iteration limit below 100 is run as 100 (itl1=2: the operating point
+  #     took 5 iterations and no stepping began).
+  proc option_default_note {name value} {
+    if {![string is double -strict $value]} { return {} }
+    switch -exact -- $name {
+      trtol {
+        if {$value > 1} {
+          return [list {1 with a code model} \
+            {With an XSPICE code model (an A device) in the circuit ngspice runs trtol as 1, also for a value above 1 set here.}]
+        }
+      }
+      itl1 - itl4 {
+        if {$value < 100} {
+          return [list {runs as 100} \
+            {ngspice runs an iteration limit below 100 as 100.}]
+        }
+      }
+    }
+    return {}
+  }
+
+  # WHICH START-UP FILE A RUN OF `state` READS (issue 2283), looked at and never
+  # made, moved or written: `{skip text from stamp}` (ase::opt_startup_for_run).
+  #
+  #   * the simulator's entry skips start-up files: none (`skip` 1);
+  #   * the run folder holds a `.spiceinit` that ASE-L did not write: the run
+  #     reads THAT file and no other (predeck_write leaves it alone), so its
+  #     text is the answer;
+  #   * the bench sets a START-UP FILE option: the run reads the file ASE-L
+  #     writes into the run folder, whose text is predeck_text's;
+  #   * else the run reads the user's own file, where there is one
+  #     (predeck_user_file): `text` stays {}, the program finds it by itself.
+  #
+  # Measured on both executables: a start-up file in the folder of the deck is
+  # read INSTEAD of the one in the home folder, never beside it. A `spice.rc`
+  # of the run folder is such a file where the folder holds no `.spiceinit`
+  # (measured on both: read instead of the home's file; not read beside a
+  # `.spiceinit` of the folder; not read by an entry that skips start-up
+  # files): its text is the answer then, and `as` its name.
+  # `ours` 1: the file a run reads is the one ASE-L writes itself.
+  proc option_startup {state} {
+    set out [dict create skip 0 text {} from {} stamp {} ours 0 as {}]
+    if {[::ase::sim_nospiceinit ngspice]} { return [dict replace $out skip 1 stamp skip] }
+    ## THE RUN FOLDER, LOOKED AT AND NEVER MADE OR MOVED: the state's own, else
+    ## where netlists go now, else the default place. A bench that names none
+    ## while `local_netlist_dir` is set runs in the schematic's own folder, which
+    ## cannot be known here without moving where netlists go: that folder is not
+    ## looked at (the reader of the options sheet has the same limit).
+    set rd {}
+    if {$state ne {}} {
+      catch {set rd [::ase::state_get $state rundir]}
+      if {$rd ne {}} {
+        set rd [file normalize $rd]
+      } elseif {[info exists ::local_netlist_dir] && $::local_netlist_dir ne {} && $::local_netlist_dir ne {0}} {
+        set rd {}
+      } elseif {[info exists ::netlist_dir] && $::netlist_dir ne {}} {
+        set rd $::netlist_dir
+      } elseif {[info exists ::USER_CONF_DIR]} {
+        set rd [file join $::USER_CONF_DIR simulations]
+      }
+    }
+    if {$rd ne {}} {
+      set path [file join $rd .spiceinit]
+      if {[file isfile $path]} {
+        set there {} ; set got 0
+        if {![catch {open $path r} f]} {
+          if {![catch {read $f} there]} { set got 1 }
+          close $f
+        }
+        if {$got && [string trim [lindex [split $there "\n"] 0]] ne [string trim [predeck_marker]]} {
+          return [dict replace $out text $there from $path stamp [list own $path $there]]
+        }
+      }
+      set lines {}
+      catch {
+        set plan [::ase::predeck_plan ngspice $state]
+        if {[dict get $plan filewhy] eq {}} { set lines [dict get $plan file] }
+      }
+      if {[llength $lines]} {
+        set t [lindex [predeck_text $path $lines] 0]
+        return [dict replace $out text $t from $path ours 1 stamp [list bench $path $t]]
+      }
+      set rc [file join $rd spice.rc]
+      if {[file isfile $rc]} {
+        set there {} ; set got 0
+        if {![catch {open $rc r} f]} {
+          if {![catch {read $f} there]} { set got 1 }
+          close $f
+        }
+        if {$got} { return [dict replace $out text $there from $rc as spice.rc stamp [list rc $rc $there]] }
+      }
+    }
+    set user [predeck_user_file]
+    if {$user ne {}} {
+      return [dict replace $out from $user stamp [list user $user [::ase::cap_stamp $user]]]
+    }
+    return $out
+  }
+
+  # WHAT A NETLIST'S OWN `.option` / `.options` LINES SET FOR THE ROWS OF THE
+  # TABLE ABOVE: `{name {value line} ...}`, the value in lower case as written,
+  # the line whole (a continuation joined). Measured on both executables with
+  # decks ASE-L rendered: the simulator takes `.option` and `.options` in any
+  # case, `name=value` and `name = value`, a continuation line, a scale suffix;
+  # of two lines that set one option the LATER wins; a line inside a `.subckt`
+  # sets nothing. A `.control` block is commands, not these lines, and is not
+  # read here; nor is a file the netlist includes.
+  proc netlist_options {text} {
+    variable global_options
+    set logical {}
+    foreach l [split $text "\n"] {
+      set tl [string trim $l]
+      if {[string index $tl 0] eq {+}} {
+        if {[llength $logical]} {
+          lset logical end "[lindex $logical end] [string trim [string range $tl 1 end]]"
+        }
+        continue
+      }
+      lappend logical $tl
+    }
+    set out [dict create]
+    set depth 0 ; set inctl 0
+    foreach tl $logical {
+      set low [string tolower $tl]
+      if {$low eq {.control}} { set inctl 1 ; continue }
+      if {$low eq {.endc}} { set inctl 0 ; continue }
+      if {$inctl} { continue }
+      if {[regexp {^\.subckt(\s|$)} $low]} { incr depth ; continue }
+      if {[regexp {^\.ends(\s|$)} $low]} { if {$depth > 0} { incr depth -1 } ; continue }
+      if {$depth > 0} { continue }
+      if {![regexp {^\.options?\s+(.*)$} $low -> rest]} { continue }
+      regsub {\s[$;].*$} $rest {} rest
+      regsub -all {\s*=\s*} $rest {=} rest
+      foreach tok [split $rest] {
+        if {![regexp {^([a-z_0-9]+)=(\S+)$} $tok -> n v]} { continue }
+        if {![dict exists $global_options $n]} { continue }
+        dict set out $n [list $v $tl]
+      }
+    }
+    return $out
+  }
+
+  # WHAT ELSE A NETLIST'S TEXT HOLDS ABOUT THE ROWS OF THE TABLE ABOVE
+  # (ase::opt_netlist_notes): `ctl`, per option, the lines of a `.control`
+  # block that name it (`option name=...`, `options ...`, `set name...`), each
+  # line whole and as written; `inc`, the `.include` / `.inc` lines (a `.lib`
+  # line is a model library and is not counted). Nothing is worked out from
+  # either: where a command line stands among the analyses decides what it
+  # does, and an included file is not opened.
+  proc netlist_option_notes {text} {
+    variable global_options
+    set logical {}
+    foreach l [split $text "\n"] {
+      set tl [string trim $l]
+      if {[string index $tl 0] eq {+}} {
+        if {[llength $logical]} {
+          lset logical end "[lindex $logical end] [string trim [string range $tl 1 end]]"
+        }
+        continue
+      }
+      lappend logical $tl
+    }
+    set ctl [dict create] ; set inc {} ; set inctl 0
+    foreach tl $logical {
+      set low [string tolower $tl]
+      if {$low eq {.control}} { set inctl 1 ; continue }
+      if {$low eq {.endc}} { set inctl 0 ; continue }
+      if {!$inctl} {
+        if {[regexp {^\.inc(lude)?\s+\S} $low]} { lappend inc $tl }
+        continue
+      }
+      if {![regexp {^(?:options?|set)\s+(.*)$} $low -> rest]} { continue }
+      regsub -all {\s*=\s*} $rest {=} rest
+      foreach tok [split $rest] {
+        if {![regexp {^([a-z_0-9]+)(?:=.*)?$} $tok -> n]} { continue }
+        if {![dict exists $global_options $n]} { continue }
+        set have {}
+        if {[dict exists $ctl $n]} { set have [dict get $ctl $n] }
+        if {[lsearch -exact $have $tl] < 0} { dict lappend ctl $n $tl }
+      }
+    }
+    return [dict create ctl $ctl inc $inc]
+  }
+
   # ⚠ THE REVERSE SPELLING -- HOW AN OPTION IS TAKEN BACK (§7e). It is a
   # SEPARATE table from `option_spell` because for the flag class the two are
   # not mirror images: the forward line is `option @name` with no value slot at
@@ -47617,6 +48449,12 @@ $_leg
     option_restore_spell ::ase::backend::ngspice::option_restore_spell \
     effective_emit      ::ase::backend::ngspice::effective_emit \
     effective_lookup    ::ase::backend::ngspice::effective_lookup \
+    global_options      ::ase::backend::ngspice::global_options \
+    option_defaults     ::ase::backend::ngspice::option_defaults \
+    option_default_note ::ase::backend::ngspice::option_default_note \
+    option_startup      ::ase::backend::ngspice::option_startup \
+    netlist_options     ::ase::backend::ngspice::netlist_options \
+    netlist_option_notes ::ase::backend::ngspice::netlist_option_notes \
     analysis_suppress   ::ase::backend::ngspice::analysis_suppress \
     meas_kinds          ::ase::backend::ngspice::meas_kinds \
     meas_analyses       ::ase::backend::ngspice::meas_analyses \

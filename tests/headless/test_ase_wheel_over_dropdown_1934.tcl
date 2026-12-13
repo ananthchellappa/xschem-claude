@@ -283,6 +283,10 @@ check "D1 every window the session window's menus open, every window behind a bu
   {{} {} 1 1 1 1}
 
 ## ── D2: THE WHEEL OVER EVERY DROP-DOWN THAT IS ON SCREEN ───────────────────────
+## issue 2283: the options form opens on its `Global` tab, which holds no drop-down. Its
+## `Scope:` drop-down is on the tab `All options`, brought in front here as a click on
+## the tab does, so that it is on screen and turned over with the others.
+catch {ase::ui::gopt_tab $gkey all} ; catch {update}
 set changed {} ; set turned 0
 foreach cb [t_combos $gtop] {
   if {![t_live $cb]} { continue }

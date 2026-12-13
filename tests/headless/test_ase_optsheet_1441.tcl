@@ -1351,6 +1351,11 @@ dict set st save_op_params {}
 ase::session_update $ukey $st
 ase::ui::sim_options_dialog $ukey
 update
+## issue 2283: the form opens on its `Global` tab. The rows below measure the
+## sheet's preview pane ON THE SCREEN (row UI25b asks the pane where a character
+## is drawn), so the sheet's tab is brought in front, as a click on it does.
+ase::ui::gopt_tab $ukey all
+update
 set uinl2 [file join [ase::rundir [ase::session_state $ukey]] nfet_ui.spice]
 set ui_had2 [file exists $uinl2] ; set ui_old2 {}
 if {$ui_had2} { set f [open $uinl2 r] ; set ui_old2 [read $f] ; close $f }
