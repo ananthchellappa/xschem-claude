@@ -5311,7 +5311,12 @@ to a checkout this branch cannot see. Do not "reclaim" them.
 - **2212** and **2218**, held by the line above, were not used: no issue file has either number and neither names anything. They are free again, like any number below the pointer that was never taken: mint one only by the two checks at the head of this file.
 - **2237** is TAKEN for the first item of that round's third batch (a click or a drag on the free end of a wire leaves another wire selected, and Delete deletes that one); its issue file comes with that item. Do not mint it.
 
-**The next free number is 2247.**
+~~**The next free number is 2247.**~~
+
+- **2247**, **2267**, **2269**, **2270** to **2272** and **2282** to **2284**, taken on 2026-12-12 and 2026-12-13 by the driver of the batch `doc/claude/left_1915_batch/` for the FIRST HALF of its twelfth round's THIRD BATCH; each has an issue file, and with **2237** (the line above) they are the half's ten issues. 2282, 2283 and 2284 are the three items the user added on 13 December (the OP Analyzer's row `sigma(dVGS)`; the `Global` tab of ASE-L's Simulation > `Options…`; Ctrl-Up and Ctrl-Down size every pin of the sheet).
+- **2248** to **2266**, **2268** and **2273** to **2281** are HELD for that batch's SECOND HALF (one number per card of its plan, and 2278 to 2281 for the user's four answers of 12 December; the numbers it does not use are freed at its landing). Do not mint from them. 2268 was held for a card the first half ruled not to be built (a box that takes the keyboard from the Command window's line); it names nothing.
+
+**The next free number is 2285.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**
 It used to carry a trailing clause naming the number just taken, and the recipe's `tail -n1` then
