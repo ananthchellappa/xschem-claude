@@ -305,10 +305,24 @@ proc ms_ctx {key} {
     return 0
 }
 ## Tk hands a generated key to the window that has the keyboard: give the
-## plot the keyboard and wait, with a bound, until Tk says it has it
+## plot the keyboard and wait, with a bound, until Tk says it has it.
+## AS A DESIGNER'S CLICK GIVES IT. The plot of a run that ended brings the
+## Waveforms window forward, and a watch then keeps the keyboard where it was
+## (ase::ui::kbd_back, issue 2121): it takes the keyboard back from that
+## window unless the user went there, and a button pressed in the window is
+## the sign it reads (ase::ui::kbd_clicked). A keyboard forced there with no
+## such sign is one the watch takes back at its next tick: a tick that fell
+## between this proc's answer and the key put the keyboard on the sheet, and
+## the key then reached the plot only where the real pointer rested over the
+## Waveforms window (wviewer::key_door). A row passed or failed by the clock
+## and by where an earlier suite left the pointer of a shared display. So the
+## sign is given first, each time: the watch ends at its next tick and the
+## keyboard stays. Row H2270-W of test_wave_emptied_undo_plot_2270.tcl puts
+## a tick in that gap and holds this.
 proc ms_focus {key} {
     set drw [ms_drw $key]
     for {set i 0} {$i < 200} {incr i} {
+        catch {ase::ui::kbd_clicked [winfo toplevel $drw]}
         catch {raise [winfo toplevel $drw]}
         catch {focus -force $drw}
         update

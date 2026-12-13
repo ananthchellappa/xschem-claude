@@ -1520,6 +1520,20 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   with it, whatever the code under test did: park the pointer on a widget that takes no
   keyboard (`event generate $form <Motion> -warp 1 -x 4 -y 4`) before a row that reads
   the keyboard after a raise (row `H2272-R2` was red for that reason alone at first).
+- **A keyboard forced onto the plot right after a run's plot is one the product takes
+  back.** The plot of a finished run starts a watch (`ase::ui::kbd_back`, issue 2121)
+  that takes the keyboard back from the Waveforms window at its next tick, unless a
+  button was pressed in that window or the pointer was taken into it. A helper that
+  does `focus -force`, asks Tk, and then sends the key passes only while no tick falls
+  between its question and the key. When one does, the key goes to the sheet and
+  reaches the plot only where the real pointer rests over the Waveforms window
+  (`wviewer::key_door`); a suite run alone has a display of its own with the pointer
+  over that window, and the display lane of the whole regression has the pointer where
+  an earlier suite left it. So the red shows at a gate and nowhere else, in rows that
+  move with the clock. Give the sign a click gives first (`ase::ui::kbd_clicked` with
+  the window, as `ms_focus` of `wave_xy_lib.tcl` does) or press a button on the plot.
+  Row `H2270-W1` puts the tick in that gap by hand and `H2270-W2` is its control: the
+  same tick with the sign taken away takes the keyboard.
 - **`xschem set modified 0` does not take the sheet's mark off; `xschem set_modify 0`
   does.** A row whose premise is "the sheet is unmodified" reads `xschem get modified`
   after it (rows `H2272-K*a` read `{wires selected modified}` before the road starts).

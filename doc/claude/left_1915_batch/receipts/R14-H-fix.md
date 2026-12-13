@@ -1540,3 +1540,47 @@ pass (`git status --short` of the copy against the item's state): `src/wave_view
 tree: `/home/analog/gbs15/R14/cards/H_look.md`. A card that quotes the Waveforms title of
 a launched session must say `(unsaved)` in one pair of brackets, and a card of another
 item that quotes step numbers of `H_look.md` after 13 must add one.
+
+## The red at the gate and its repair (by the driver, 13 December 2026)
+
+**What the gate said.** The whole regression of the first half's seven commits ended with
+three counted lines, all of one case: `headless/test_wave_emptied_undo_plot_2270` on the
+display lane, two rows (`H2270-S` with the first strip emptied, and `H2270-O3`). In both
+the first `u` after a run's plot changed nothing in the plot; in `H2270-O3` the second
+`u` then did what the first should have done. The suite had passed in every run alone
+(the item's, the closing reader's, the driver's three arms, the fence).
+
+**What was ruled out, by measurement.** An instrumented copy of the suite (never part of
+the tree) printed, for every `u`, where the keyboard was, every call of the watch
+`ase::ui::kbd_back`, who took each undo point, and the history's depth before and after.
+(a) A second plot of one run: no; one undo point a plot, taken by `wviewer::owned_clear`
+under `ase::ui::auto_plot`. (b) A refused switch of the context in
+`wviewer::history_step`: none seen. (c) "A key sent while the keyboard is on the sheet
+is lost": not by itself; with the keyboard taken back to the sheet the `u` still took a
+step in the plot, through `wviewer::key_door`.
+
+**The cause, forced both ways.** `ms_focus` forced the keyboard onto the plot and asked
+Tk; `ms_keyu` then sent a `<Motion>` and the key. The plot of a run starts the watch of
+issue 2121, which takes the keyboard back from the Waveforms window at its next tick
+when no button was pressed there and the pointer was not taken into it. A tick between
+the helper's question and the key puts the keyboard on the sheet; the key door then
+hands the key to the plot only where the real pointer rests over the Waveforms window.
+With the watch's next tick held and run by hand in that gap:
+the pointer left at the screen's centre (over the Waveforms window, as on a display of
+the suite's own) gave every row green; the pointer put on the sheet, off that window,
+gave eight red rows, `H2270-S` (first strip) with the gate's values to the letter. On
+the regression's display lane the pointer is where an earlier suite left it: the lane's
+cases share one display, and suites before this one move the real pointer (`-warp 1`).
+
+**The repair.** A fault of the helper, not of the product: the product does what was
+chosen for issue 2121. `ms_focus` now gives the sign a click on the window gives
+(`ase::ui::kbd_clicked`) each time before it takes the keyboard, so the watch ends at
+its next tick and the keyboard stays. Rows `H2270-W1` (the tick in the gap: the
+keyboard stays, the watch ends), `H2270-W2` (the control: the sign taken away again, the
+same tick takes the keyboard) and `H2270-W3` (a `u` right after a run's plot takes that
+plot back). With the repair the forced run with the pointer off the window is green.
+
+**Not done here.** Three suites force the keyboard with code of their own after a run
+(`test_wave_overlay_latest_1780`, `test_notice_in_log_and_status_field_1970`,
+`test_ase_plot_outputs`); none has been red; they are to be read for the same gap in
+the second half.

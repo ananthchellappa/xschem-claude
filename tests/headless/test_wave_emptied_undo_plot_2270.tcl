@@ -24,6 +24,10 @@
 ##            run; the redo of the delete itself
 ##   H2270-O  `u` of something else leaves an emptied strip on what it shows;
 ##            a zoom between the delete and the plot; the note comes and goes
+##   H2270-W  the keyboard this suite's keys rely on: a tick of the watch
+##            that a run's plot starts (ase::ui::kbd_back), put between the
+##            helper's answer and the key, leaves the keyboard on the plot;
+##            without the click's sign the same tick takes it away
 ## Band (display arm with the session log on: --logdir)
 ##   H2270-L  the delete, `u` and `U` given again from the log end on the same
 ##            picture
@@ -111,7 +115,7 @@ group H2270-A {
 }
 
 if {!$GUI} {
-    puts "skip: H2270-P, H2270-S, H2270-K and H2270-O need a display (the real viewer and real keys)"
+    puts "skip: H2270-P, H2270-S, H2270-K, H2270-O and H2270-W need a display (the real viewer and real keys)"
     puts "skip: H2270-L rows need a display and the session log (--logdir)"
     ms_end
 }
@@ -406,6 +410,49 @@ group H2270-O {
 }
 
 set logf [pcall xschem get actionlog_filename]
+## The keyboard under every `u` of this suite (ms_keyu, ms_focus in
+## wave_xy_lib.tcl). A watch is started as the plot of a run starts it, the
+## keyboard on the sheet; its next tick is taken out of the event loop and run
+## by hand right after the helper answered that the plot has the keyboard,
+## which is where the clock put it when two rows of this suite failed at a
+## gate. hw_tick answers {the helper's answer, the keyboard is on the plot
+## after the tick, the watch goes on}; `forget` 1 takes the click's sign away
+## again before the tick, which is the helper as it was.
+proc hw_tick {key forget} {
+    set drw [ms_drw $key]
+    set top [winfo toplevel $drw]
+    catch {raise .} ; focus -force .drw ; update
+    pcall ase::ui::kbd_back .drw {} 0 0 [list $top]
+    set id [lindex $::ase::ui::kbdwatch 2]
+    set tick [lindex [after info $id] 0]
+    after cancel $id
+    set a [ms_focus $key]
+    if {$forget} { array unset ::ase::ui::kbdclick }
+    uplevel #0 $tick
+    set r [list $a [expr {[focus -displayof $drw] eq $drw}] $::ase::ui::kbdback]
+    catch {after cancel [lindex $::ase::ui::kbdwatch 2]}
+    set ::ase::ui::kbdwatch {} ; set ::ase::ui::kbdback 0
+    return $r
+}
+group H2270-W {
+    if {![winfo exists .drw]} {
+        puts "skip: H2270-W -- no sheet canvas .drw here to hold the keyboard before the plot"
+    } else {
+        set key [hu_run_base w1]
+        check "H2270-W1 THE KEYBOARD UNDER THIS SUITE'S KEYS: a tick of the watch a run's plot starts, put between the helper's answer and the key, leaves the keyboard on the plot and the watch ends (the helper gives the sign a click on the window gives): {the helper's answer; the keyboard is on the plot after the tick; the watch goes on}" \
+            [hw_tick $key 0] {1 1 0}
+        check "H2270-W2 ...and the row can fail: with the click's sign taken away again the same tick takes the keyboard back to the sheet and the watch goes on, which is what the two rows met: {the helper's answer; the keyboard is on the plot after the tick; the watch goes on}" \
+            [hw_tick $key 1] {1 0 1}
+        hu_run $key
+        set h0 [hu_hist $key]
+        set u [ms_keyu $key]
+        check "H2270-W3 ...and after a run's plot the key the helper sends lands in the plot: u takes back that plot: {steps to take back and to give again before; u; after}" \
+            [list $h0 $u [hu_hist $key]] {{1 0} ok {0 1}}
+        check "H2270-W no background error" $::ms_bg {}
+        ms_done $key
+    }
+}
+
 if {$logf eq {} || [string match ERR:* $logf]} {
     puts "skip: H2270-L rows -- the session log is off here (--nolog); they run with --logdir and on the display lane of the full regression"
 } else {

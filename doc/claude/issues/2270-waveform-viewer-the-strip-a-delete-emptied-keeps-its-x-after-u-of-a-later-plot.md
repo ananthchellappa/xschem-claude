@@ -126,3 +126,12 @@ click, and they end on the emptied strip on the X of the delete, which is what t
 session itself now ends on: row `H2270-L3`); a door of issue 2271 given again (the
 delete, a box drawn in the emptied strip, the same result from the results bar: row
 `H2270-L4`). Each row that names a "before" was seen red on the code before this issue.
+
+The keys of these rows go through `ms_keyu` of `tests/headless/wave_xy_lib.tcl`, which
+gives the plot the keyboard first (`ms_focus`). After a run's plot the product keeps the
+keyboard where it was (`ase::ui::kbd_back`, issue 2121), so the helper gives the sign a
+click on the window gives before it takes the keyboard; rows `H2270-W1` to `H2270-W3`
+hold that (a tick of that watch put between the helper's answer and the key, its
+control without the sign, and a `u` right after a run's plot). The why is in
+`doc/claude/TEST_LESSONS.md` §3 and in the receipt
+`doc/claude/left_1915_batch/receipts/R14-H-fix.md`.
