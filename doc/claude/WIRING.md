@@ -148,6 +148,30 @@ with the pins at the stock size (rows M1 to M6 of `test_pins_size_keys_2284`). T
 too. The drawn box stays what a click, the hover, a selection rectangle, the selection's
 footprint (`sel_entry_fp`) and Zoom full read; a captured case (`fluid_case_begin`) records the
 drawn box and its replay measures the pin anew.
+### 1.5 How the window holds a wire is not how the file holds it, and one reload does not tidy (issue 1926, its Limit)
+An ordinary load tidies the wires when `autotrim_wires` is on (`load_schematic()`, save.c:
+`maintain_wire_segments()`): two wires of the file that meet end to end with no pin there are
+ONE wire in the window, and a wire of the file that runs through a device pin is TWO. The
+file is not rewritten for it and the title stays clean. `load_schematic()` does that only
+when it is called with the reset of the undo list. The quiet way back up of a walk through
+the hierarchy is called without it (`go_back()` with the bit 2, actions.c: `xschem go_back
+2`), so after such a walk the window holds the wires as the FILE holds them, with new wire
+ids, no undo step and a clean title. The walk a designer meets is the one behind ASE-L's
+netlist with `Save device OP parameters` on (the default): the first netlist from ASE-L
+after a load, with no unsaved edit on the bench, reads the bench again that way. Measured
+on the bench `tb_bandgap` (the look of 2026-12-12, `/home/analog/gbs15/driver/look13_LB.md`,
+thing 1; the steps and the figures are in issue 1926, Limits): a wire the window held as one
+is two after it, a wire it held as two pieces at a pin is one, and what was selected is no
+longer selected (`selection_unpark()`, spice_netlist.c, gives nothing back when the object
+counts differ); the second netlist keeps the selection. The file, the netlist and the title
+are untouched, and the next wire edit, move, copy or delete tidies the whole sheet again
+(`maintain_wire_segments()` at their ends). With an unsaved edit on the bench the walk reads
+the autosave file, which holds the pieces as the window has them, and nothing changes.
+**Nothing is cured: it is the limit the user chose on 2026-12-06** (not chosen: tidying in
+the editor for every quiet walk). What it means for wiring work: a wire's number, its id and
+even whether it is one record or two do not survive a netlist asked from ASE-L; a probe or a
+row that reads the wires before and after such a netlist compares the file's records, not
+the window's, and a sheet "cut in two by Netlist and Run" is this and no pass of the END.
 
 ---
 
@@ -898,6 +922,58 @@ move.c:3671-3672). Don't "unify" them without preserving the domains.
     the wire arm takes every other `SELECTED1`/`SELECTED2` off and redraws (only that wire's
     end was selected when the grab began). All four have one root, which is not built: the wire
     would have to keep its record through `place_moved_wire()` when its end stays on its line.
+21. **The stretch mark outlives a stretch move that waited and never began (issue 2262).**
+    `select_attached_nets()` raises `xctx->stretch_select` and counts the wires the user had
+    selected (`fluid_startsel_wires`, with the id snapshot of issue 0091); only the END and
+    the ABORT of `move_objects()` (and `clear_schematic()`) take the mark down. A stretch door
+    that WAITS for its click (Ctrl-m and Ctrl-Shift-M with `infix_interface` off, Edit >
+    `Move objects stretching attached wires`) calls it at the key, with no move begun: Escape,
+    `u` or another command then end the wait and the mark stays up, and a second press of the
+    door counts the wire ends the first press took as the USER's wires. Every move that
+    begins after it runs as a stretch move: for a text, a symbol or a copy being placed the
+    START and the END gave those two wires back, whole and selected, beside the thing put
+    down (the Delete key then deleted them, and the session log's line of the put-down,
+    which wants the placed thing alone, was a comment). **The mark has a twin**,
+    `xctx->connect_by_kissing`, raised to 2 at the key of the stretch move that inserts wires
+    (Ctrl-Shift-M, Alt-m and Alt-c with either set of keys; Shift-M with the stock keys;
+    `xschem move_objects kissing`),
+    read at the START of a move or a copy and taken down at its END and its ABORT: a wait
+    that is given up leaves it up too, and a copy pasted after it was put down wired to its
+    source. Since issue 2262 a thing taken in hand takes BOTH marks down first
+    (`placement_creates()`, select.c; not while a move or a copy is under way). A creator
+    that a script calls with a place takes nothing in hand and leaves them
+    (`placement_creates_placed()`: `place_symbol()` without its in-hand bit, `create_pin()`
+    with no selection asked): taking the stretch mark down there, with the door's wire ends
+    still selected, turned the next plain move into a drag of two wire ends. **Still open**:
+    a plain move after such a wait runs with both marks up and with the door's wire ends
+    selected (issue 2245, Limits; issue 2262, Open 1). If you add a door that calls
+    `select_attached_nets()` or raises `connect_by_kissing` without starting the move in the
+    same step, it owes the marks' take-down at every way out of its wait.
+22. **A move and a drawing give each other up at their doors, in both orders (issue 2259).**
+    `leave_move_copy_for()` (callback.c) stands at every arm of the rectangle, the polygon,
+    the arc, the circle, the wire, the line and the snap wire (their keys, the verbs of the
+    menu and the toolbar in scheduler.c, the context menu's entries), after the arm's other
+    gates: a move or a copy under way is given up there. `leave_draw_for_move()` stands at
+    every door of a move or a copy (the keys `m`, `c` and Shift-M with their modifiers, the
+    arms of `xschem move_objects` and `xschem copy_objects` that take no distance, the
+    context menu's `Move` and `Duplicate`): a wire, a line or a shape begun is given up
+    there, and a drawing command that waits or rests goes off; a move or a copy that only
+    waits for its click goes off at the drawing command's door the same way (with
+    `infix_interface` on the key begins the shape at once and the wait stayed up beside it:
+    its click then began the move under the shape). Before them, a shape
+    completed with a move under way was stored with a `push_undo()` of the sheet as the
+    live move had it (`end_place_move_copy_zoom()` asks the shape's bits before the move's),
+    the move's next step took it away, and Escape put the block down. So NO key, menu entry
+    or toolbar button makes "a move under way and a shape begun" any more. A script still
+    does, by a form with a place or a distance, which neither gate stands at (`xschem
+    move_objects start x y` with a shape begun; `xschem rect x1 y1 x2 y2` with a move under
+    way, which still stores into the mid-move sheet): that state is what
+    `abort_operation()`'s `poly_after_move` arm (issue 2205) and the doors of issue 2113
+    answer, and their suites make it that way (`move_by_script`,
+    tests/headless/door_in_hand_lib_2113.tcl). If you add a door that begins a move, a copy
+    or a drawing, it owes the other side's gate. And since issue 2261 `new_polygon()` stores
+    nothing below three distinct places at any of its ends, with no `push_undo()` and no
+    `set_modify()`.
 
 ## 8. Root-cause classes from issues 0079–0111 (name the class before fixing)
 

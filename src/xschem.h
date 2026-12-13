@@ -3725,6 +3725,7 @@ extern void unselect_all(int dr);
  * so its teardown deletes the PREVIEW and not whatever happens to be selected. See select.c. */
 extern void stamp_placement_preview(void);
 extern void placement_creates(void); /* issue 1956: a creator notes the ids of before it creates */
+extern void placement_creates_placed(void); /* issue 2262: the same for a creator a script calls with a place */
 extern void clear_placement_preview(void);
 extern int select_placement_preview(void);
 extern int select_placement_created(void); /* issue 1977: only what the placement made */
@@ -3772,6 +3773,8 @@ extern int abort_pending_merge(void);
 extern int leave_merge_for(const char *what);
 /* issue 2028: a netlist or a save the designer asks for gives up what is under way first */
 extern int door_gives_up_in_hand(const char *what, int all);
+extern int leave_move_copy_for(const char *what); /* issue 2259: a drawing command gives a move or a copy under way up first */
+extern int leave_draw_for_move(const char *what); /* issue 2259: the door of a move or a copy gives a wire, a line or a shape begun up first */
 extern int leave_other_draw_for(const char *what, int line); /* issue 2115: the wire and the line command give each other up (callback.c) */
 extern int door_gives_up_move(const char *what);  /* issue 2113: a move or a copy is given up before a door's box (callback.c) */
 extern int door_before_box(const char *what, int *with);     /* issue 2113: what the way up and hierarchy_ask call before their box */

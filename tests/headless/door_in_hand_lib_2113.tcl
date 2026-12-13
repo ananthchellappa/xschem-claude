@@ -29,6 +29,24 @@ proc infile_n {f} { regexp -all -line {^N } [rbin $f] }
 proc put_back {f bytes} { set fd [open $f w] ; fconfigure $fd -translation binary ; puts -nonewline $fd $bytes ; close $fd }
 # a move or a copy is under way
 proc under_way {} { expr {([xschem get ui_state] & (32 | 64)) != 0} }
+# A MOVE UNDER WAY TOGETHER WITH A WIRE, A LINE OR A SHAPE BEGUN. Since issue 2259 no key, menu
+# entry or toolbar button makes that state: the key of a drawing command gives a move under
+# way up, and the door of a move gives a drawing begun up. A script still reaches it, by the
+# form of the move that takes a place and is no door of the rule: what is selected is picked
+# up where the pointer is, with the wires on its pins, as the key `m` of the user's form picks
+# it up. The suites that are about that state (Escape, Quit and the way up with both under
+# way) make it so: the device clicked, the drawing begun by its key, then this.
+proc move_by_script {} {
+    xschem move_objects start [xschem get mousex_snap] [xschem get mousey_snap] kissing stretch
+    update idletasks
+}
+# The same state with a COPY: no form of a script begins a copy that hangs on the pointer, so
+# the key `c` is pressed past the gates (the suites' own construction seam).
+proc copy_past_the_gates {} {
+    xschem test_gate_bypass 1
+    key 99
+    xschem test_gate_bypass 0
+}
 # what the Command window was told (the stand-in ends with `return`), and the status line
 if {[llength [info procs ciw_echo]]} { rename ciw_echo ciw_echo_door_lib }
 proc ciw_echo {line {tag {}}} { lappend ::CIW $line ; return }

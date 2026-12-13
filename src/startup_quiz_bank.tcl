@@ -612,18 +612,22 @@ startup_quiz::add undo-gives-up-a-shape-begun {
 }
 startup_quiz::add escape-move-then-polygon {
   type mc  kind howto  topic {Lines and shapes}
-  q   {A device hangs on the pointer after m. You press Shift+P and click three times (a
-       polygon is begun), then Escape. What is on the sheet?}
-  a   {{The device back at its place, and the polygon closed and stored}
-       {The device put down where the pointer is, and no polygon}
-       {The device back at its place, and no polygon}
-       {The device still on the pointer; only the polygon is closed}}
+  q   {A device is selected. You press Shift+P and click three times (a polygon is begun),
+       then m. What happens?}
+  a   {{The polygon is given up, nothing of it is stored, and the device hangs on the pointer}
+       {The device hangs on the pointer and the polygon stays begun: the next click adds a
+        point}
+       {The polygon is closed and stored, then the device hangs on the pointer}
+       {Nothing: m is refused until the polygon is ended}}
   ok  0
-  why {Escape gives the move up first and then closes the polygon, as it closes a polygon
-       begun alone. The polygon is one undo step: u takes it and nothing else. With a copy
-       under way (c) you get the same: the copy is given up and the polygon is stored
-       (issue 2205).}
-  proof {[P_has src/callback.c {if(poly_after_move && (xctx->ui_state & STARTPOLYGON))}]}
+  why {The status line and the Command window say Move: polygon given up. The key of a move
+       or a copy gives a wire, a line or a shape begun up first, as the key of a drawing
+       command gives a move up (issue 2259). Before, both were under way together: the
+       finished shape was lost and Escape put the device down. Escape with a polygon begun
+       and nothing on the pointer still closes and stores it (issue 2205).}
+  proof {[P_has src/callback.c {int leave_draw_for_move(const char *what)}]
+         && [P_has src/callback.c {"%s: polygon given up"}]
+         && [P_has src/callback.c {leave_draw_for_move("Move");}]}
 }
 startup_quiz::add resting-command-is-not-in-progress {
   type mc  kind howto  topic {Lines and shapes}
@@ -642,6 +646,42 @@ startup_quiz::add resting-command-is-not-in-progress {
   proof {[P_has src/scheduler.c {static int wire_line_only_rests(void)}]
          && [P_has src/scheduler.c {rests = wire_line_only_rests(); /* issue 2206: read before the teardown too */}]
          && [P_has src/scheduler.c {return 1; /* it only waits for its first click */}]}
+}
+startup_quiz::add draw-key-gives-up-a-move {
+  type mc  kind howto  topic {Lines and shapes}
+  q   {A device hangs on the pointer after m. You press r to draw a rectangle. What happens
+       to the device?}
+  a   {{The move is given up: the device is back at its place, still selected, and the
+        rectangle command is on}
+       {It stays on the pointer while you draw, and the next click after the rectangle
+        puts it down}
+       {It is put down where the pointer is}
+       {Nothing: r is refused until you press Escape}}
+  ok  0
+  why {The status line and the Command window say Rectangle: move given up, as Escape
+       does. The same for Shift+P, the arc, the circle, w, Shift+L and the snap wire, from
+       the keys, the menu and the toolbar, and for a copy under way (c). Before, the
+       rectangle drawn with a device on the pointer was gone at the pointer's next step and
+       Escape then put the device down (issue 2259).}
+  proof {[P_has src/callback.c {"%s: %s given up, as Escape does"}]
+         && [P_has src/callback.c {int leave_move_copy_for(const char *what)}]}
+}
+startup_quiz::add polygon-below-three-points {
+  type mc  kind howto  topic {Lines and shapes}
+  q   {You press Shift+P, click once and press Escape. What is stored on the sheet?}
+  a   {{Nothing: a polygon of fewer than three points is not stored, and the status line
+        says so}
+       {A polygon of one point, which you cannot see}
+       {A short line from the click to the pointer}
+       {Nothing, and the polygon command stays on for the next click}}
+  ok  0
+  why {The status line says Polygon: fewer than three points, nothing is stored. No undo
+       step is made and the title stays clean. What counts is the places the points lie on:
+       with fewer than three, Escape, Return, a double click and a click on the first point
+       all store nothing. Three places and more are closed and stored as before (issue
+       2261).}
+  proof {[P_has src/actions.c {"Polygon: fewer than three points, nothing is stored"}]
+         && [P_has src/actions.c {# polygon given up: fewer than three points, nothing is stored}]}
 }
 
 # ---------------------------------------------------------------- Labels and pins
@@ -7392,6 +7432,24 @@ startup_quiz::add wire-key-with-a-line-begun {
   proof {[P_has src/callback.c {int leave_other_draw_for(const char *what, int line)}]
          && [P_has src/callback.c {leave_other_draw_for("Wire", 1);}]
          && [P_has src/scheduler.c {leave_other_draw_for("Line", 0);}]}
+}
+startup_quiz::add delete-gives-up-a-placement {
+  type mc  kind howto  topic {Something in hand}
+  q   {You press t and type a text: it hangs on the pointer. You change your mind and press
+       the Delete key. What happens?}
+  a   {{The placement is given up, as with Escape: no text, no undo step, and your next
+        click is an ordinary click}
+       {The text is deleted as an edit: the title gets its star and u brings the text
+        onto the sheet}
+       {Nothing: Delete is refused while a text is on the pointer}
+       {The text is put down where the pointer is and then deleted}}
+  ok  0
+  why {Delete with a text or a symbol on the pointer is the give-up and nothing else, as it
+       is for a copy in hand since issue 2005. The same for Edit > Cut and the two entries
+       of the right-button menu. Before, the text went as a delete and the click after it
+       did nothing (issue 2260).}
+  proof {[P_has src/callback.c {unsigned int hand = STARTMERGE | PLACE_SYMBOL | PLACE_TEXT;}]
+         && [P_has src/callback.c {if(paste_in_hand_given_up()) break; /* issues 2005, 2260}]}
 }
 
 # Issues 2091, 2092 and 2093 (a topic of their own: Netlist is near its cap).

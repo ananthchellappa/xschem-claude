@@ -1,6 +1,6 @@
 # 2205 — Escape with a move under way and a polygon begun gives the move up first, then closes the polygon
 
-**STAMP:** `v1 claim=fixed tree=285294a47 stamped=2026-12-12 fix=taken open=1`
+**STAMP:** `v1 claim=fixed tree=285294a47 stamped=2026-12-12 fix=taken open=0`
 
 Item U of the second batch of the twelfth round of the batch `doc/claude/left_1915_batch/`:
 the card `escape-with-a-move-under-way-and-a-polygon-begun-puts-the-block-down`, answered by
@@ -13,7 +13,11 @@ is `doc/claude/left_1915_batch/receipts/R12-U-fix.md`; the probes and their logs
 ## What a user did and saw
 
 A device clicked, `m`: it hangs on the pointer. Then Shift-P and three clicks: a polygon is
-begun. Then Escape. Measured on the code before this issue, in the user's form:
+begun. Then Escape. (Since issue 2259 no key makes that state: Shift-P pressed with a
+device on the pointer gives the move up at the key, and `m` pressed with a polygon begun
+gives the polygon up. A script still makes it, by the form of the move that takes a place,
+`xschem move_objects start <x> <y>`, given with a polygon begun; what this issue says of
+Escape holds for it.) Measured on the code before this issue, in the user's form:
 
 - **On the bench** (the device has a wire on its pin; undo on disk, fluid editing on): the
   device was PUT DOWN where the pointer was, with the wires the move had drawn to it, and the
@@ -74,23 +78,26 @@ what Escape does.
   and stores nothing, the second gives the move up.
 - **The doors of issue 2113** (Quit, the close button, the way up and the others) drop the
   polygon and do not store it, as before: only Escape closes a polygon.
-- **A polygon of ONE or TWO points closed by Escape** is stored (a single point, or a line of
-  two), alone or with a move under way, as before; its line (`xschem polygon 300 300`,
-  `xschem polygon 300 300 400 400`) given again stores nothing and leaves the Polygon command
-  waiting for a click, because the `polygon` branch takes fewer than three points as the
-  bare command. Older, the same on the code before this issue for a polygon alone; with a
-  move under way the code before lost the polygon and wrote the same line. Not cured here
-  (the second reading's F3; a card of the driver's: fewer than three points store nothing).
-- **A shape that is COMPLETED while a move is under way** is as before, and it is the same
-  fault at another exit (older; measured for this issue, not cured): with a device on the
-  pointer, `r` and two clicks draw a rectangle that is gone at the pointer's next step; an
-  Escape after that puts the device down at the place of the second click, and a click that
-  puts the device down leaves an undo step with the sheet in mid-move. The same for a polygon
-  closed by a click on its first point. With a COPY under way (`c`) the same steps are
-  right: the rectangle is stored and the copy is given up (the second reading's measure, on
-  the code before the batch too). Open 1.
+- **A polygon of ONE or TWO points closed by Escape** was stored when this issue was built
+  (a single point, or a line of two), and its line given again stored nothing and left the
+  Polygon command waiting for a click (the second reading's F3). **Cured by issue 2261**
+  (2026-12-13): no end of the Polygon command stores fewer than three points.
+- **A shape that is COMPLETED while a move is under way** was the same fault at another exit
+  when this issue was built: with a device on the pointer, `r` and two clicks drew a
+  rectangle that was gone at the pointer's next step, and an Escape after that put the
+  device down. **Cured by issue 2259** (2026-12-13): the key of a drawing command gives the
+  move (or a copy) under way up first, and the door of a move or a copy gives a shape begun
+  up first. Since then a move and a polygon are under way together only when a script
+  begins the move by a form with a place while a polygon is begun; what this issue says of
+  Escape holds for that state, and the suite's rows make it that way (`move_by_script`,
+  `tests/headless/door_in_hand_lib_2113.tcl`; the one row with a copy presses `c` past
+  the gates).
 
 ## Open (the user's to decide)
+
+Nothing is left open here: item 1 below was built as issue 2259 on 2026-12-13 (the
+driver's ruling on the third batch's plan, under the user's words of 2026-12-11; it stands
+there as a choice the user can overrule, with what it changes for a copy).
 
 1. **A shape completed while a move is under way is lost** (the last Limit). The cure that
    covers the whole family is one rule at the drawing commands: `r`, Shift-P, the arc and

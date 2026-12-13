@@ -3155,7 +3155,44 @@ void clear_placement_preview(void)
  * place_text(), create_pin() in actions.c) notes the id counters as they stand BEFORE it creates
  * anything. Every object the sheet holds at this moment has an id at or below them; what the
  * creator makes next gets ids above. stamp_placement_preview() reads the note (xschem.h). */
+/* ISSUE 2262 -- A THING TAKEN IN HAND IS NO STRETCH MOVE: THE MARKS OF A STRETCH MOVE THAT
+ * WAITED AND NEVER BEGAN ARE TAKEN DOWN HERE. A stretch door that waits for its click (Ctrl-m
+ * and Ctrl-Shift-M with `infix_interface` off, Edit > `Move objects stretching attached
+ * wires`) calls select_attached_nets() at the key: the engine's mark of a move with wires
+ * (xctx->stretch_select) goes up and the wires the user had selected are counted
+ * (xctx->fluid_startsel_wires). Only the END and the ABORT of move_objects() take the mark
+ * down, so a wait that is given up (Escape, another command) leaves it up; and the SECOND
+ * press of the door counts the wire ends the first press took as the user's own. The move of
+ * the next thing placed then ran as a stretch move: its START and END gave "the user's wires"
+ * back, the text (or the symbol, or the copy) was put down with two wires of another device
+ * selected beside it, the Delete key deleted those wires with it, and the session log's line
+ * of the put-down, which wants the placed thing alone, was the comment `# place text (text
+ * not cleanly recordable)`.
+ * THE TWIN MARK goes down with it: xctx->connect_by_kissing, raised by the doors of the move
+ * that inserts wires (Ctrl-Shift-M, Shift-M, Alt-m, Alt-c, `xschem move_objects kissing`) and
+ * taken down only by a move's or a copy's END and ABORT. A wait of such a door that was given
+ * up left it up, and the START of the next thing taken in hand ran connect_by_kissing(): a
+ * copy pasted after Ctrl-Shift-M and Escape was WIRED to the pins of its source.
+ * Not while a move or a copy is under way: that move's own END reads its marks.
+ * ONLY FOR A THING TAKEN IN HAND (this entry). A creator that a script calls with a place
+ * (`xschem instance ...`, `xschem add_symbol_pin x y ...`) takes nothing in hand and calls
+ * placement_creates_placed(): the marks stay as they are, so that a stretch door that still
+ * waits finds its next move what it was. The marks of a wait that is given up and is followed
+ * by a plain MOVE are not touched here either (issue 2245, Limits; issue 2262, Open 1).
+ * Rows of tests/headless/test_text_after_stretch_key_twice_2262.tcl. */
 void placement_creates(void)
+{
+  if(!xctx) return;
+  if(!(xctx->ui_state & (STARTMOVE | STARTCOPY))) {
+    xctx->stretch_select = 0;
+    xctx->connect_by_kissing = 0;
+  }
+  placement_creates_placed();
+}
+
+/* the creator's note alone (issue 1956), for a creator called with a place by a script: see
+ * placement_creates() */
+void placement_creates_placed(void)
 {
   if(!xctx) return;
   xctx->create_base_inst = xctx->inst_id_counter;

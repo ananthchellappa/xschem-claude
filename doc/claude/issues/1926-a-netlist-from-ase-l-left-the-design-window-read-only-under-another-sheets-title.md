@@ -136,6 +136,46 @@ it as it was.", and its proof names the pair.
   selected objects were not selected after it; the second `Recreate` kept the selection.
   Row L of the suite holds the mode and the title on such a sheet and prints the two wire
   counts.
+- **The same limit in its other direction, and what a click shows** (added on 2026-12-13;
+  papers only, nothing is cured: it is the limit of the bullet above, and the user's choice
+  of 2026-12-06 stands). Measured by the look of the twelfth round's second batch on
+  2026-12-12 (`/home/analog/gbs15/driver/look13_LB.md`, thing 1), on the code of that batch
+  and on the code before it: the bench `tb_bandgap` in a scratch workarea with a copy of the
+  user's settings, off screen at 1920x1080, the user's start line with `--norecent`, Tools >
+  `Launch ASE-L`, Session > `Load State`, `ngspice_state1`; `Save device OP parameters` on,
+  which is the default; no unsaved edit on the bench.
+  - **No wire is cut.** With that setting on, ASE-L's netlist is followed by the walk into the
+    blocks that makes the devices' `.save` cards, and on each way back up the walk reads the
+    bench again from its file, by the quiet load. The quiet load leaves out the tidying that
+    every ordinary load makes when `autotrim_wires` is on: two wires that meet end to end
+    with no pin there are joined, and a wire that runs through a device pin is split at the
+    pin. After the walk the window holds the wires as the FILE holds them.
+  - **So it goes both ways.** Two wires of the file that the ordinary load had joined are two
+    again (this bench: 11 wires as loaded, 12 after). And a wire of the file that the ordinary
+    load had split at a device pin is ONE again (measured there: `200,-260,240,-260` and
+    `240,-260,280,-260` before, `200,-260,280,-260` after). Loaded once each by the ordinary
+    load, 36 of the 48 schematics of that workarea's `sky130_tests_ase` library held other
+    wires in the window than in their file (17 fewer, 19 more); 13 of the 36 have a block on
+    the sheet, which the walk needs to leave the sheet at all.
+  - **The click.** The vertical wire between the label `VCC` and the source `V2` clicked
+    (sheet 650,-370): the whole wire from the label to the source is selected. Then, in the
+    ASE-L window, Simulation > `Netlist` > `Recreate` (Simulation > `Netlist and Run` and the
+    run key on the design do the same and also run the simulator). Nothing is selected any
+    more. The same place clicked again: only the upper piece is selected (650,-400 to
+    650,-340). The title has no `*`. Shown in 11 of 11 fresh starts.
+  - **What is untouched**: the file on disk (same bytes, same time), the netlist, the title,
+    the undo list (`u` and `U` right after it change nothing). The selection is dropped at
+    the FIRST walk after a load (nothing is selected, never another object) and kept at the
+    second. The next wire edit, move, copy or delete tidies the whole sheet again.
+  - **Where nothing changes**: with an unsaved edit on the bench (the walk reads the autosave
+    file, which holds the pieces as the window has them); with `Save device OP parameters`
+    off; at the editor's own netlist.
+  - The cause, by function: `go_back()` (`src/actions.c`) on the walk's way up calls
+    `load_schematic()` (`src/save.c`) without the reset of the undo list, and
+    `load_schematic()` tidies the wires (`maintain_wire_segments()`) only with that reset;
+    `selection_unpark()` (`src/spice_netlist.c`) gives no selection back when the object
+    counts differ. The cure that was not chosen: tidy the wires once when that walk is back;
+    the selection would then stay. Written down in `doc/claude/WIRING.md`, section 1.5.
 - The title is written once, when the walk ends. While the walk runs nothing is drawn.
 - The second reader's finding 3 (an error raised inside `sky130_sch_expand` left the window
   one level down on the block, read-only, with drawing off; and a descend that refused

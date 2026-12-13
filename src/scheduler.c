@@ -3481,6 +3481,7 @@ static int xschem_cmds_a(Tcl_Interp *interp, int argc, const char *argv[], int *
         leave_shape_draw_for("Arc");   /* issue 0269 -- phase 3, all four gates at every shape arm: see the ctx-menu Rectangle pick (callback.c) */
         leave_placement_for("Arc");
         leave_merge_for("Arc");
+        leave_move_copy_for("Arc");   /* issue 2259: a move or a copy under way is given up first */
         xctx->ui_state |= MENUSTART;
         xctx->ui_state2 = MENUSTARTARC;
         Tcl_SetResult(interp, "1", TCL_STATIC);
@@ -4037,6 +4038,7 @@ static int xschem_cmds_c(Tcl_Interp *interp, int argc, const char *argv[], int *
       leave_wire_draw_for("Circle");
       leave_placement_for("Circle");
       leave_merge_for("Circle");
+      leave_move_copy_for("Circle");   /* issue 2259: a move or a copy under way is given up first */
       xctx->ui_state |= MENUSTART;
       xctx->ui_state2 = MENUSTARTCIRCLE;
     }
@@ -4263,6 +4265,7 @@ static int xschem_cmds_c(Tcl_Interp *interp, int argc, const char *argv[], int *
         /* The MENU "Duplicate objects" arms a DEFERRED copy: the mouse is over the menu, not
          * the canvas, so the next canvas click starts it (check_menu_start_commands). The C
          * KEY is made immediate (Cadence noun-verb) separately in callback.c case 'c'. */
+        leave_draw_for_move("Copy");   /* issue 2259: a wire, a line or a shape begun is given up first */
         xctx->ui_state |= MENUSTART;
         xctx->ui_state2 = MENUSTARTCOPY;
       }
@@ -9733,6 +9736,7 @@ static int xschem_cmds_l(Tcl_Interp *interp, int argc, const char *argv[], int *
          * leave_placement_for(), which is the wire/line teardown too). Same branch discipline as
          * the placement gate: ARM forms only, never the coordinate commit form above. */
         if(!leave_merge_for("Line")) return TCL_OK;
+        leave_move_copy_for("Line");   /* issue 2259: a move or a copy under way is given up first */
         prev_state = xctx->ui_state;
         if(infix_interface) {
           start_line(xctx->mousex_snap, xctx->mousey_snap);
@@ -9751,6 +9755,7 @@ static int xschem_cmds_l(Tcl_Interp *interp, int argc, const char *argv[], int *
         leave_other_draw_for("Line", 0);   /* issue 2115: a wire begun is given up */
         if(!leave_placement_for("Line")) return TCL_OK;  /* issue 0243 F2 */
         if(!leave_merge_for("Line")) return TCL_OK;      /* issue 0265 -- phase 4 */
+        leave_move_copy_for("Line");   /* issue 2259: a move or a copy under way is given up first */
         xctx->last_command = 0;
         xctx->ui_state |= MENUSTART;
         xctx->ui_state2 = MENUSTARTLINE;
@@ -10973,6 +10978,7 @@ static int xschem_cmds_m(Tcl_Interp *interp, int argc, const char *argv[], int *
         else {
           /* MENU "Move objects" arms a DEFERRED move (mouse over the menu); the canvas click
            * starts it. The M KEY is made immediate separately in callback.c case 'm'. */
+          leave_draw_for_move("Move");   /* issue 2259: a wire, a line or a shape begun is given up first */
           xctx->ui_state |= MENUSTART;
           xctx->ui_state2 = MENUSTARTMOVE;
           /* issue 2245: `stretch` took the wires on the pins of the selection just above and the
@@ -13255,6 +13261,7 @@ static int xschem_cmds_p(Tcl_Interp *interp, int argc, const char *argv[], int *
         leave_shape_draw_for("Polygon");   /* issue 0269 -- phase 3, all four gates at every shape arm: see the ctx-menu Rectangle pick (callback.c) */
         leave_placement_for("Polygon");
         leave_merge_for("Polygon");
+        leave_move_copy_for("Polygon");   /* issue 2259: a move or a copy under way is given up first */
         if(infix_interface) {
           xctx->mx_double_save=xctx->mousex_snap;
           xctx->my_double_save=xctx->mousey_snap;
@@ -13269,6 +13276,7 @@ static int xschem_cmds_p(Tcl_Interp *interp, int argc, const char *argv[], int *
         leave_shape_draw_for("Polygon");   /* issue 0269 -- phase 3, all four gates at every shape arm: see the ctx-menu Rectangle pick (callback.c) */
         leave_placement_for("Polygon");
         leave_merge_for("Polygon");
+        leave_move_copy_for("Polygon");   /* issue 2259: a move or a copy under way is given up first */
         xctx->ui_state |= MENUSTART;
         xctx->ui_state2 = MENUSTARTPOLYGON;
       }
@@ -14930,6 +14938,7 @@ static int xschem_cmds_r(Tcl_Interp *interp, int argc, const char *argv[], int *
         leave_shape_draw_for("Rectangle");   /* issue 0269 -- phase 3, all four gates at every shape arm: see the ctx-menu Rectangle pick (callback.c) */
         leave_placement_for("Rectangle");
         leave_merge_for("Rectangle");
+        leave_move_copy_for("Rectangle");   /* issue 2259: a move or a copy under way is given up first */
         if(infix_interface) {
           xctx->mx_double_save=xctx->mousex_snap;
           xctx->my_double_save=xctx->mousey_snap;
@@ -14946,6 +14955,7 @@ static int xschem_cmds_r(Tcl_Interp *interp, int argc, const char *argv[], int *
         leave_shape_draw_for("Rectangle");   /* issue 0269 -- phase 3, all four gates at every shape arm: see the ctx-menu Rectangle pick (callback.c) */
         leave_placement_for("Rectangle");
         leave_merge_for("Rectangle");
+        leave_move_copy_for("Rectangle");   /* issue 2259: a move or a copy under way is given up first */
         xctx->ui_state |= MENUSTART;
         xctx->ui_state2 = MENUSTARTRECT;
       }
@@ -17395,6 +17405,7 @@ static int xschem_cmds_s(Tcl_Interp *interp, int argc, const char *argv[], int *
       leave_other_draw_for("Snap wire", 1);   /* issue 2115: a line begun is given up */
       if(!leave_placement_for("Snap wire")) return TCL_OK;  /* issue 0243 F2 */
       if(!leave_merge_for("Snap wire")) return TCL_OK;      /* issue 0265 -- phase 4 */
+      leave_move_copy_for("Snap wire");   /* issue 2259: a move or a copy under way is given up first */
       xctx->ui_state |= MENUSTART;
       xctx->ui_state2 = MENUSTARTSNAPWIRE;
     }
@@ -19068,6 +19079,7 @@ static int xschem_cmds_w(Tcl_Interp *interp, int argc, const char *argv[], int *
         if(!leave_placement_for("Wire")) return TCL_OK;
         if(!leave_merge_for("Wire")) return TCL_OK;   /* issue 0265 -- phase 4, see the `line gui`
                                                        * arm above for the branch discipline */
+        leave_move_copy_for("Wire");   /* issue 2259: a move or a copy under way is given up first */
         prev_state = xctx->ui_state;
         if(infix_interface) {
           start_wire(xctx->mousex_snap, xctx->mousey_snap);
@@ -19085,6 +19097,7 @@ static int xschem_cmds_w(Tcl_Interp *interp, int argc, const char *argv[], int *
         leave_other_draw_for("Wire", 1);   /* issue 2115: a line begun is given up */
         if(!leave_placement_for("Wire")) return TCL_OK;  /* issue 0243 F2 */
         if(!leave_merge_for("Wire")) return TCL_OK;      /* issue 0265 -- phase 4 */
+        leave_move_copy_for("Wire");   /* issue 2259: a move or a copy under way is given up first */
         xctx->last_command = 0;
         xctx->ui_state |= MENUSTART;
         xctx->ui_state2 = MENUSTARTWIRE;

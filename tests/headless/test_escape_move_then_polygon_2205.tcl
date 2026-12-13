@@ -15,13 +15,23 @@
 #       undo list against a hand list, the autosave file on disk
 #   B*  one level down
 #   C*  the memory undo, and fluid editing off
-#   S*  two devices selected and moved together; the polygon begun before the `m`
+#   S*  two devices selected and moved together; the polygon begun before the move
 #   D*  what is as before: a copy under way and a polygon begun; a polygon alone; a move with
 #       a rectangle or a wire begun; `xschem abort_operation` typed by a script in that state
 #   L*  the session log (with --logdir): the session's lines given again leave its sheet
 #
 # Seen red on the code before the cure: see the receipt
 # doc/claude/left_1915_batch/receipts/R12-U-fix.md.
+#
+# Turned for issue 2259 (doc/claude/issues/2259-*.md), twice. Shift-P pressed with a move under
+# way gives the move up, and `m` or `c` pressed with a shape begun gives the shape up: no
+# key makes the state these rows are about (a move under way AND a shape begun) any more.
+# A script still does, and the cure in abort_operation() still answers it: the device
+# clicked, the shape begun by its key, then the move begun by the form of a script that is
+# no door of the rule (`xschem move_objects start <x> <y> kissing stretch` at the pointer's
+# place: proc `move_by_script`, door_in_hand_lib_2113.tcl). For a copy no such form is
+# there: row D1 presses `c` past the gates (`xschem test_gate_bypass`). Every expectation
+# is as it was.
 source [file join [file dirname [info script]] scratch.tcl]
 set suite_name escape_move_then_polygon_2205
 source [file join [file dirname [info script]] way_down_fixture_1956.tcl]
@@ -35,12 +45,18 @@ if {$GUI} {
     for {set i 0} {$i < 40 && [winfo height .] != $h0} {incr i} { set h0 [winfo height .] ; update ; after 60 ; update }
 }
 
-# R1 of the bench (200,0; a wire on its upper pin) clicked, then `m`: it hangs on the pointer
-# (the pointer goes in two steps: a live step is made when it is at another grid point)
-proc g_move {} { clickat 200 0 ; key 109 ; hover 220 10 ; hover 240 30 }
-proc g_copy {} { clickat 200 0 ; key 99 ; hover 220 10 ; hover 240 30 }
-# R1 of the block (100,0; a wire on each pin)
-proc b_move {} { clickat 100 0 ; key 109 ; hover 120 10 ; hover 140 30 }
+# R1 of the bench (200,0; a wire on its upper pin) and R1 of the block (100,0; a wire on each
+# pin) are what moves (the pointer goes in two steps: a live step is made when it is at
+# another grid point).
+# Since issue 2259 each of the two commands gives the other up at its key, so a move and a
+# shape are under way TOGETHER only by a script: the device clicked, the shape begun by its
+# key, THEN the move begun by `xschem move_objects start` (`k` 109), or `c` pressed past the
+# gates (`k` 99).
+proc both {shape x y k} {
+    clickat $x $y ; $shape
+    if {$k == 109} { move_by_script } else { copy_past_the_gates }
+    hover 430 330 ; hover 440 340
+}
 # Shift-P and three clicks: a polygon begun, its fourth point on the pointer
 proc g_poly {} { key 80 1 ; hover 300 300 ; clickat 300 300 ; hover 400 400 ; clickat 400 400 ; hover 450 350 ; clickat 450 350 ; hover 420 320 }
 proc g_rect {} { key 114 ; hover 300 300 ; clickat 300 300 ; hover 400 400 }
@@ -65,7 +81,7 @@ proc walk {s0 s1 s2} {
 }
 
 # One case: an edit, the move, the polygon, Escape. `level` 1: in the block x1.
-proc esc_case {tag level mover r1} {
+proc esc_case {tag level cx cy r1} {
     begin_case
     cfg_apply
     if {$level} { down x1 ; xschem zoom_full ; update idletasks }
@@ -74,11 +90,11 @@ proc esc_case {tag level mover r1} {
     set s0 [sheetp]
     edit
     set s1 [sheetp]
-    $mover ; g_poly
+    both g_poly $cx $cy 109
     set was [list [bit 32] [bit 2048]]
     esc
     set s2 [list [lindex $s1 0] 1]
-    check "$tag.1 ${where}an edit, R1 on the pointer by `m`, Shift-P and three clicks, Escape $how: both were under way; R1 is back at its place, the sheet is the one with the edit, ONE polygon is stored, nothing is under way, R1 is still selected" \
+    check "$tag.1 ${where}an edit, R1 clicked, Shift-P and three clicks, then the move begun by a script (R1 on the pointer), Escape $how: both were under way; R1 is back at its place, the sheet is the one with the edit, ONE polygon is stored, nothing is under way, R1 is still selected" \
         [list $was [at_of R1] [expr {[sheet] eq [lindex $s1 0]}] [npoly] [under_way] [bit 2048] [selnames]] [list {1 1} $r1 1 1 0 0 R1]
     hover 600 200 ; hover 620 220
     check "$tag.2 the user's next action (the pointer moved): nothing follows it, the sheet and the polygon are as after the Escape" \
@@ -90,10 +106,10 @@ proc esc_case {tag level mover r1} {
 }
 
 group A {
-    esc_case A 0 g_move {200 0}
+    esc_case A 0 200 0 {200 0}
     # the autosave file on disk: the block at its place and the polygon in it
     begin_case
-    g_move ; g_poly
+    both g_poly 200 0 109
     esc
     update idletasks
     set f [expr {[file exists $::TBB] ? [rbin $::TBB] : {}}]
@@ -105,16 +121,16 @@ group A {
 }
 
 group B {
-    esc_case B 1 b_move {100 0}
+    esc_case B 1 100 0 {100 0}
 }
 
 group C {
     foreach {undo fluid} {memory 1 disk 0 memory 0} {
         set ::CFG_UNDO $undo ; set ::CFG_FLUID $fluid
-        esc_case "C-$undo-fluid$fluid" 0 g_move {200 0}
+        esc_case "C-$undo-fluid$fluid" 0 200 0 {200 0}
     }
     set ::CFG_UNDO memory ; set ::CFG_FLUID 1
-    esc_case "C-memory-fluid1-down" 1 b_move {100 0}
+    esc_case "C-memory-fluid1-down" 1 100 0 {100 0}
     set ::CFG_UNDO disk ; set ::CFG_FLUID 1
 }
 
@@ -126,24 +142,24 @@ group S {
     lassign [scr 200 0] sx sy ; set ::LAST [list $sx $sy]
     xschem callback .drw 6 $sx $sy 0 0 0 1 ; xschem callback .drw 4 $sx $sy 0 1 0 1 ; xschem callback .drw 5 $sx $sy 0 1 0 257 ; update idletasks
     set sel0 [selnames]
-    key 109 ; hover 220 10 ; hover 240 30
     g_poly
+    move_by_script ; hover 430 330 ; hover 440 340
     set was [list [bit 32] [bit 2048]]
     esc
-    check "S1 V1 and R1 selected, `m` (both on the pointer), Shift-P and three clicks, Escape: both are back at their places and still selected, the sheet is the bench's, ONE polygon is stored" \
+    check "S1 V1 and R1 selected, Shift-P and three clicks, then the move begun by a script (both on the pointer), Escape: both are back at their places and still selected, the sheet is the bench's, ONE polygon is stored" \
         [list $sel0 $was [at_of V1] [at_of R1] [expr {[sheet] eq [lindex $s0 0]}] [npoly] [selnames] [under_way]] [list {R1 V1} {1 1} {0 0} {200 0} 1 1 {R1 V1} 0]
     ukey
     check "S2 then `u`: the polygon goes and the sheet is the bench's" [expr {[sheetp] eq $s0}] 1
     esc ; esc ; xschem unselect_all ; xschem set_modify 0
-    # the other order of the two keys: the polygon begun first (R1 selected before), then `m`
+    # the polygon begun first (R1 selected before), then the move
     begin_case
     set s0 [sheetp]
     clickat 200 0
     g_poly
-    key 109 ; hover 430 330 ; hover 440 340
+    move_by_script ; hover 430 330 ; hover 440 340
     set was [list [bit 32] [bit 2048]]
     esc
-    check "S3 R1 selected, Shift-P and three clicks, THEN `m` (R1 on the pointer), Escape: R1 is back at its place, the sheet is the bench's, ONE polygon is stored, nothing is under way" \
+    check "S3 R1 selected, Shift-P and three clicks, THEN the move begun by a script (R1 on the pointer), Escape: R1 is back at its place, the sheet is the bench's, ONE polygon is stored, nothing is under way" \
         [list $was [at_of R1] [expr {[sheet] eq [lindex $s0 0]}] [npoly] [under_way] [bit 2048]] {{1 1} {200 0} 1 1 0 0}
     esc ; esc ; xschem unselect_all ; xschem set_modify 0
 }
@@ -152,12 +168,12 @@ group D {
     # a copy under way: nothing of it is on the sheet, and this was right before
     begin_case
     set s0 [sheetp]
-    g_copy ; g_poly
+    both g_poly 200 0 99
     set was [list [bit 64] [bit 2048]]
     esc
     set after [list $was [at_of R1] [xschem get instances] [npoly] [under_way] [bit 2048]]
     ukey
-    check "D1 (as before) R1 on the pointer by `c` (a copy), Shift-P and three clicks, Escape: the copy is given up (no device more), the polygon is closed and stored; `u` takes the polygon" \
+    check "D1 (as before) R1 clicked, Shift-P and three clicks, then `c` pressed past the gates (a copy on the pointer), Escape: the copy is given up (no device more), the polygon is closed and stored; `u` takes the polygon" \
         [list $after [expr {[sheetp] eq $s0}]] [list [list {1 1} {200 0} [lindex $s0 0 0] 1 0 0] 1]
     esc ; esc ; xschem unselect_all ; xschem set_modify 0
     # a polygon alone
@@ -174,16 +190,16 @@ group D {
     foreach {k with what} {3 g_rect {a rectangle begun} 4 g_wire {a wire begun}} {
         begin_case
         set s0 [sheetp] ; set r0 [nrect]
-        g_move ; $with
+        both $with 200 0 109
         esc
-        check "D$k (as before) R1 on the pointer by `m` and $what, Escape: both are given up, R1 is back, nothing is stored, the title is clean" \
+        check "D$k (as before) R1 clicked, $what, then the move begun by a script (R1 on the pointer), Escape: both are given up, R1 is back, nothing is stored, the title is clean" \
             [list [at_of R1] [expr {[sheetp] eq $s0}] [nrect] [under_way] [bit 1] [bit 2] [xschem get modified]] [list {200 0} 1 $r0 0 0 0 0]
         esc ; esc ; xschem unselect_all ; xschem set_modify 0
     }
     # the same state given up by a script's `xschem abort_operation` (every caller of the one function)
     begin_case
     set s0 [sheetp]
-    g_move ; g_poly
+    both g_poly 200 0 109
     xschem abort_operation 1
     check "D5 the move and the polygon, then `xschem abort_operation 1` (the line Escape writes for a typed thing in hand): R1 is back, ONE polygon is stored, nothing is under way" \
         [list [at_of R1] [expr {[sheet] eq [lindex $s0 0]}] [npoly] [under_way] [bit 2048]] {{200 0} 1 1 0 0}
@@ -191,7 +207,7 @@ group D {
     # `u` in that state (issue 2045): the polygon is given up, then the move
     begin_case
     set s0 [sheetp]
-    g_move ; g_poly
+    both g_poly 200 0 109
     ukey
     set one [list [bit 2048] [npoly] [under_way]]
     ukey
@@ -245,7 +261,7 @@ group L {
         set n0 [logsize]
         logged_edit
         set s1 [sheetp]
-        g_move ; g_poly
+        both g_poly 200 0 109
         esc
         set sess [sheetp]
         # a mark line first: a click's line still held is written before it (the lines read

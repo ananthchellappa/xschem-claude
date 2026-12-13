@@ -471,18 +471,37 @@ check "F1 no action-log line either"      [polys] 0
 check "F1 document still clean"           [xschem get modified] 0
 xschem abort_operation ; xschem abort_operation
 
-mkdoc_clean ; arm_live polygon
+# Issue 2261: a polygon whose points lie on fewer than three places is not stored, so the
+# polygon that ESC commits has three: arm_live gives the first click where the pointer is,
+# poly_more two more through the canvas. The pointer is put at a third place first
+# (poly_first): arm_live clicks where the pointer was left, and after a poly_more that is
+# poly_more's last point, which made a polygon of three points on TWO places (the click on
+# the first point closes it): stored before issue 2261 counted places, not stored now.
+proc poly_first {} { xschem callback .drw 6 200 100 0 0 0 0 }
+proc poly_more {} {
+  foreach {x y} {300 200 400 300} {
+    xschem callback .drw 6 $x $y 0 0 0 0
+    xschem callback .drw 4 $x $y 0 1 0 0
+    xschem callback .drw 5 $x $y 0 1 0 256
+  }
+}
+mkdoc_clean ; poly_first ; arm_live polygon ; poly_more
 xschem abort_operation
 check "F2 ESC still COMMITS the polygon"  [polys] 1
 check "F2 and the commit dirties"         [xschem get modified] 1
+mkdoc_clean ; arm_live polygon
+xschem abort_operation
+check "F2b ESC with ONE point stores nothing and leaves the document clean (issue 2261)" \
+    [list [polys] [xschem get modified] [shapebits]] {0 0 0}
 
 # F3 -- issue 0270: arming a polygon used to dirty a CLEAN document with nothing stored, because
 #    set_modify(1) sat in new_polygon(PLACE) and was the polygon's only modify write. Harmless
 #    while ESC (which commits) was the only exit; a lie the moment a gate can abandon the gesture.
 mkdoc_clean
 check "F3 clean document"                 [xschem get modified] 0
-arm_live polygon
+poly_first ; arm_live polygon
 check "F3 polygon ARM does not dirty"     [xschem get modified] 0
+poly_more
 xschem abort_operation
 check "F3 but the ESC commit does"        [xschem get modified] 1
 foreach nm {rect arc circle zoom} {
@@ -496,7 +515,7 @@ foreach nm {rect arc circle zoom} {
 #    leaked, the NEXT polygon would inherit the abandoned one's vertices.
 mkdoc_clean
 arm_live polygon ; xschem wire gui ; xschem abort_operation ; xschem abort_operation
-arm_live polygon ; xschem abort_operation
+poly_first ; arm_live polygon ; poly_more ; xschem abort_operation
 check "F4 second polygon commits alone"   [polys] 1
 xschem saveas [file join $::d0269 poly2.sch]
 set fh [open [file join $::d0269 poly2.sch] r] ; set body [read $fh] ; close $fh

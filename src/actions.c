@@ -3845,7 +3845,9 @@ int create_pin(double x, double y, const char *name, const char *dir, unsigned s
    * `dir` needs no such care: it is forced non-empty a few lines above. */
   my_mstrcat_tok(_ALLOC_ID_, &prop, "name", name, NULL);
   my_mstrcat(_ALLOC_ID_, &prop, " dir=", dir, nums, NULL);
-  placement_creates(); /* issue 1956: the pin and its name made below are the placement's */
+  /* issue 1956: the pin and its name made below are the placement's. Issue 2262: a pin a
+   * script places with coordinates (sel 0) is not taken in hand */
+  if(sel) placement_creates(); else placement_creates_placed();
   storeobject(-1, x - 2.5, y - 2.5, x + 2.5, y + 2.5, xRECT, PINLAYER, sel, prop);
   my_free(_ALLOC_ID_, &prop);
   ri = xctx->rects[PINLAYER] - 1;
@@ -5055,7 +5057,10 @@ int place_symbol(int pos, const char *symbol_name, double x, double y, short rot
    undo_gesture_note(GEST_UNDO_PLACE); /* issue 1977: a placement given up takes this step back */
    xctx->push_undo();
  }
- placement_creates(); /* issue 1956: the instance made below is the placement's; nothing else is */
+ /* issue 1956: the instance made below is the placement's; nothing else is. Issue 2262: only
+  * a symbol that is selected when it is placed (draw_sym & 4) is taken in hand; a script's
+  * `xschem instance ...` is not */
+ if(draw_sym & 4) placement_creates(); else placement_creates_placed();
 
  if(i!=-1)
  {
@@ -9793,6 +9798,24 @@ void new_rect(int what, double mousex_snap, double mousey_snap)
 }
 
 
+/* issue 2261: do the points of the polygon being drawn lie on fewer than three distinct
+ * places? Asked where new_polygon() is about to store it. The closing point of a polygon
+ * closed on its first point is the first place again and counts once. */
+static int polygon_places_below_three(void)
+{
+  double px[2] = { 0.0, 0.0 }, py[2] = { 0.0, 0.0 };
+  int i, k, places = 0;
+
+  for(i = 0; i < xctx->nl_points && places < 3; ++i) {
+    for(k = 0; k < places && k < 2; ++k)
+      if(px[k] == xctx->nl_polyx[i] && py[k] == xctx->nl_polyy[i]) break;
+    if(k < places) continue;   /* a place seen before */
+    if(places < 2) { px[places] = xctx->nl_polyx[i]; py[places] = xctx->nl_polyy[i]; }
+    places++;
+  }
+  return places < 3;
+}
+
 void new_polygon(int what, double mousex_snap, double mousey_snap)
 {
    if( what & PLACE ) xctx->nl_points=0; /*  start new polygon placement */
@@ -9854,6 +9877,33 @@ void new_polygon(int what, double mousex_snap, double mousey_snap)
         /* closed poly end by clicking on first point */
         ((what & ADD) && xctx->nl_polyx[xctx->nl_points-1] == xctx->nl_polyx[0] &&
          xctx->nl_polyy[xctx->nl_points-1] == xctx->nl_polyy[0]) ) {
+     /* ISSUE 2261 -- A POLYGON OF FEWER THAN THREE POINTS IS NOT STORED. Escape after one or two
+      * clicks stored a polygon of one point or of two (an object that cannot be seen, or a
+      * line), with an undo step and the `*`; Return after one click stored the same point twice,
+      * and a double click after one click two points. The line of each (`xschem polygon 300
+      * 300`) given again stored nothing and left the Polygon command waiting for a click,
+      * because the `polygon` branch of the dispatcher (scheduler.c) takes fewer than three
+      * points as the bare command. Now every end of the command (Escape: abort_operation();
+      * Return; the double click; a click on the first point) stores nothing below three points:
+      * the rubber is erased, the command is over, no step is pushed, nothing is declared, one
+      * held sentence says so, and the session log gets a comment in the place of the line.
+      * What is counted is the PLACES the points lie on (polygon_places_below_three()): two
+      * clicks and Return, or two clicks and a click on the first point, close the polygon on
+      * its first point, which makes three points on two places, a line there and back: not
+      * stored either, and no line is written.
+      * Rows of tests/headless/test_polygon_below_three_points_2261.tcl. */
+     if(polygon_places_below_three()) {
+       drawtemppolygon(xctx->gctiled, NOW, xctx->nl_polyx, xctx->nl_polyy, xctx->nl_points+1, 0);
+       xctx->rubber_shown &= ~STARTPOLYGON;
+       restore_selection(xctx->nl_x1, xctx->nl_y1, xctx->nl_x2, xctx->nl_y2);
+       xctx->ui_state &= ~STARTPOLYGON;
+       my_free(_ALLOC_ID_, &xctx->nl_polyx);
+       my_free(_ALLOC_ID_, &xctx->nl_polyy);
+       xctx->nl_maxpoints = xctx->nl_points = 0;
+       log_action("# polygon given up: fewer than three points, nothing is stored");
+       statusmsg_hold("Polygon: fewer than three points, nothing is stored", 1);
+       return;
+     }
      xctx->push_undo();
      drawtemppolygon(xctx->gctiled, NOW, xctx->nl_polyx, xctx->nl_polyy, xctx->nl_points+1, 0);
      store_poly(-1, xctx->nl_polyx, xctx->nl_polyy, xctx->nl_points, xctx->rectcolor, 0, NULL);

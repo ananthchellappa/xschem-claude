@@ -1549,6 +1549,61 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   body of such a probe inside one `catch` that writes the error into the probe's own record and
   then exits.
 
+### Keys with a thing in hand: what the rows of issues 2259 to 2262 ran into
+
+- **The right button raises the context menu with a thing in hand too.** The press starts a
+  zoom box, the release ends a box of no size, `end_place_move_copy_zoom()` answers 0 for
+  it, and `context_menu_action()` runs with the move, the text or the copy still on the
+  pointer. A reading of that function alone ("a move under way is put down first") is
+  wrong; a row with a stand-in for `context_menu` that counts its calls says which it is.
+- **A hand list around `u` and `U` compares the sheet, not the title's mark.** An undo leaves
+  `modified` at 1, so a state that holds `xschem get modified` is never "the sheet as
+  loaded" again after `u`: compare devices, wires, texts and shapes.
+- **Wire ENDS a stretch door took are selected and not listed.** After Ctrl-m, `xschem get
+  lastsel` counts three (the device and two wire ends) and `xschem objects -selected` lists
+  the device alone; a row about that state reads both.
+- **A rule that makes two commands give each other up turns the rows that built the two
+  together.** `g_move ; g_poly` (a move, then Shift-P) made "a move under way and a polygon
+  begun" in the suites of issues 2205, 2113 and 2114; once the key gives the move up, the
+  state is made another way. Grep `tests/` for the gesture, not for the function, and for
+  the two keys anywhere in one file: the suite of issue 2114 has them on two lines, was in
+  nobody's family, and only that grep found it.
+- **Turning such rows to the other ORDER of the two keys is not a road, it is the next
+  fault.** The first turn made the state by "the shape begun, then `m`": the same loss was
+  there by that order, and when its door was gated too the rows had to be turned a second
+  time. When no key makes a state any more, make it by a form a script gives with a place
+  (`move_by_script`, `tests/headless/door_in_hand_lib_2113.tcl`: `xschem move_objects start
+  <x> <y> kissing stretch`), or past the gates (`xschem test_gate_bypass`), and say in the
+  row's text which. Before trusting the turn, try the order you turned to as a user would:
+  press the closing click and Escape after it.
+- **A command that only WAITS is a third state, and `infix_interface` decides whether a key
+  replaces it.** With it off the key of a drawing command assigns `ui_state2` and so
+  replaces a move that waits for its click; with it on the key begins the shape at once and
+  the wait (`MENUSTART` and its bit) stays up beside it, so the next click is the wait's. A
+  gate that asks only the `START*` bits holds both orders of the two commands and misses
+  this one (rows QW of `test_draw_key_gives_up_a_move_2259`: an entry of the Edit menu,
+  then `r`, with the settings the binary starts with). Try a rule about two commands with
+  both values of `infix_interface`, and with each side begun, waiting and resting.
+- **A creator that takes marks down is asked whether a thing was taken in hand.**
+  `placement_creates()` (select.c) is called by every creator; a script's `xschem instance
+  <sym> <x> <y> ...` comes through the same function as a symbol on the pointer. A cleanup
+  that is right for "in hand" (take the stretch marks down) is wrong for "placed at a
+  place" while a stretch door waits: the row that shows it runs the script line DURING the
+  wait and compares the move after it with the same steps without that line (group R of
+  `test_text_after_stretch_key_twice_2262`).
+- **A seam that clicks "where the pointer is" clicks where the last helper left it.**
+  `xschem test_shape_click` (`arm_live` of `test_shape_draw_gate`) gives a shape its first
+  point at the pointer's place. After a helper that ends on a click (`poly_more`), the next
+  polygon armed that way begins ON that helper's last point, and the helper's last click
+  then lands on the polygon's first point and closes it: rows F3 and F4 held "Escape
+  commits the polygon" with three points on TWO places, a line there and back, and went
+  red when issue 2261 began to count places. Put the pointer somewhere of your own before
+  such a seam (`poly_first`), and read the stored object's points once, not only its count.
+- **A give-up's sentence is asked in two places.** `statusmsg_hold()` writes the status
+  line; the Command window is told by `ciw_echo`, which does nothing under `--nogui`. The
+  stand-in of `door_in_hand_lib_2113.tcl` records it (`told`, `::CIW`) on every arm; a row
+  that reads only `xschem get statusmsg` passes when the Command window was never told.
+
 ## 4. `xschem` command and data traps
 
 - **Whether the ENGINE refused a postfix text cannot be read from a figure, and not from

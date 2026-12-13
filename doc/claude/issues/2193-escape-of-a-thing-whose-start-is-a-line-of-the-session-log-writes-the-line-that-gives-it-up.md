@@ -100,7 +100,9 @@ click's line AFTER the typed line; the log has it before.
   (`ui_state` 1056 for a text, 8224 for a symbol, nothing selected, nothing on the pointer)
   until the next Escape OR the next click, and that click is lost: it clears the bits and
   selects nothing. The log holds `xschem delete`; given again it ends as the session does
-  after that Escape. Not cured here (a card of the driver's).
+  after that Escape. That is how it was when this issue was built. **Cured by issue 2260**
+  (2026-12-13): Delete and the cut with a text or a symbol in hand give the placement up as
+  Escape does, and write the line of this issue when the thing's start is a line.
 - **A typed `xschem wire gui`, `xschem line gui` or a typed move given up with Escape** still
   leaves its start in the log and no line for the Escape: the replay ends with the command
   waiting. These are not "things in hand" of the rule above; the card's fourth thing (the same

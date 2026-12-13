@@ -1245,13 +1245,28 @@ void placed_alone(void)
  * line after this one (`xschem paste`, `xschem abort_operation 1`, `xschem delete`), and given
  * again it deletes nothing, the give-up having left nothing selected in the session and in
  * the replay alike. */
+/* ISSUE 2260 -- THE SAME KEYS WITH A TEXT OR A SYMBOL BEING PLACED GIVE THE PLACEMENT UP, AS
+ * ESCAPE DOES. The selection of a text or a symbol in hand is that thing, so Delete (and the
+ * cut) deleted it with a declared delete(1): the `*` on a sheet nothing was done to, a step
+ * whose `u` put the thing on the sheet where the pointer had been, the line `xschem delete`
+ * in the session log, and the placement's bits left up with nothing in hand, so that the next
+ * click took the bits down and did nothing else: one click of the user lost. Now the key is
+ * the give-up and nothing else, by Escape's own road: nothing declared, no step, the bits
+ * down, the clipboard as it was, and the line Escape writes when the thing's start is a line
+ * of the log (issue 2193). Asked by the doors of the paste's rule: the Delete key, Ctrl-x,
+ * `xschem delete`, `xschem cut` and the context menu's Cut; and by the context menu's Delete,
+ * which did not ask for a paste either and deleted it as an edit (the right button raises
+ * the menu with a thing in hand). A pin or a label of a form being placed (START_SYMPIN) is
+ * not taken in: its form has its own way out.
+ * Rows of tests/headless/test_delete_gives_up_a_placement_2260.tcl. */
 int paste_in_hand_given_up(void)
 {
+  unsigned int hand = STARTMERGE | PLACE_SYMBOL | PLACE_TEXT;
   int in_log;
-  if(!xctx || xctx->gate_bypass || !(xctx->ui_state & STARTMERGE)) return 0;
+  if(!xctx || xctx->gate_bypass || !(xctx->ui_state & hand)) return 0;
   in_log = hand_start_in_log();
   escape_gesture();
-  if(!(xctx->ui_state & STARTMERGE)) hand_given_up_line(in_log);
+  if(!(xctx->ui_state & hand)) hand_given_up_line(in_log);
   return 1;
 }
 
@@ -1662,6 +1677,129 @@ void door_gave_up_say(int gave, const char *how)
   else    my_snprintf(msg, S(msg), "%s given up, as Escape does", thing[gave]);
   statusmsg_hold(msg, 1);
   tclvareval("if {[info procs ciw_echo] ne {}} {ciw_echo {", msg, "}}", NULL);
+}
+
+/* ISSUE 2259 -- A DRAWING COMMAND GIVES A MOVE OR A COPY UNDER WAY UP FIRST, AS THE KEY `t` DOES
+ * SINCE ISSUE 2006 AND AS EVERY OTHER PAIR OF COMMANDS GIVES EACH OTHER UP (the gates above).
+ * With a block on the pointer by `m`, the key `r` and two clicks drew a rectangle that was
+ * stored with an undo step of the sheet in mid-move and was gone at the pointer's next step;
+ * Escape then PUT THE BLOCK DOWN where the pointer was, and a click that put it down left a
+ * step that showed a sheet nobody made. The same for a wire, a line and a polygon closed by a
+ * click on its first point (issue 2205, its last Limit and Open 1). The rule of that issue,
+ * at every arm of the six drawing commands (the rectangle, the polygon, the arc, the circle,
+ * the wire and the line: their keys in handle_key_press(), the verbs of the keys, the menu
+ * and the toolbar in scheduler.c, and the context menu's entries, which the right button
+ * raises with a block on the pointer too), after the arm's other gates: the move or the copy
+ * is given up by its own give-up (door_gives_up_in_hand() with all == 0: abort_operation()'s
+ * road, the block back in its place and still selected, no step, no `*` that was not there),
+ * and one held sentence says so. A COPY under way was right before (it changes nothing on
+ * the sheet until it is put down, and the shape was stored); the rule takes it in all the
+ * same, so that the two keys `m` and `c` answer a drawing command alike: the copy leaves the
+ * pointer at the command's key, where it stayed on the pointer while the shape was drawn and
+ * could be put down after.
+ * Not called by a coordinate form (`xschem rect x1 y1 x2 y2`): those are the replay's lines.
+ * The snap wire draws a wire too and is a seventh door of the rule: its key in each profile
+ * (Shift-W; `s` with the Cadence keys) and `xschem snap_wire` (Tools > `Insert snap wire`).
+ * Not at the zoom box or the placements.
+ * A move or a copy that only WAITS for its click goes off here as well, with no word (the
+ * block at the head of the function says why).
+ * What door_gives_up_in_hand() leaves is left here too: a move's bit with nothing selected,
+ * a placement or a paste that its own gate refused (a read-only window), and gate_bypass.
+ * The sentence goes where the other give-ups are said (door_gave_up_say()): the status line,
+ * held, and the Command window, because the status line of a tall window can lie below a
+ * short screen.
+ * Answers 1 for a move given up, 2 for a copy, 0.
+ * Rows of tests/headless/test_draw_key_gives_up_a_move_2259.tcl. */
+int leave_move_copy_for(const char *what)
+{
+  char msg[128];
+  int gave;
+  if(!xctx) return 0;
+  if(!(xctx->ui_state & (STARTMOVE | STARTCOPY))) {
+    /* A move or a copy that only WAITS for its click (Edit > `Move objects` and its two
+     * stretch entries, `Duplicate objects`, the toolbar, the keys with nothing selected) goes
+     * off at the drawing command's door, with no word: nothing was in progress (the rule of
+     * issue 2206). With `infix_interface` off the arm that follows assigns ui_state2 and so
+     * replaced the wait already. With it on the key begins the shape at once and the wait
+     * stayed up beside it: its click then began the move with the shape begun, the state the
+     * two gates are there to keep away (after Edit > `Move objects stretching attached
+     * wires`, `r` and two clicks the rectangle was stored and gone at the pointer's next
+     * step). Rows QW of the suite. */
+    if(!xctx->gate_bypass && (xctx->ui_state & MENUSTART) &&
+       (xctx->ui_state2 & (MENUSTARTMOVE | MENUSTARTCOPY))) {
+      xctx->ui_state &= ~MENUSTART;
+      xctx->ui_state2 &= ~(MENUSTARTMOVE | MENUSTARTCOPY | MENUSTARTSTRETCH | MENUSTARTNETS);
+    }
+    return 0;
+  }
+  gave = door_gives_up_in_hand(what, 0);
+  if(gave != 1 && gave != 2) return 0;
+  my_snprintf(msg, S(msg), "%s: %s given up, as Escape does", what, gave == 1 ? "move" : "copy");
+  statusmsg_hold(msg, 1);
+  tclvareval("if {[info procs ciw_echo] ne {}} {ciw_echo {", msg, "}}", NULL);
+  return gave;
+}
+
+/* ISSUE 2259, THE OTHER ORDER OF THE TWO COMMANDS -- THE DOOR OF A MOVE OR A COPY GIVES A
+ * DRAWING BEGUN UP FIRST. With a rectangle begun (`r` and one click) and THEN `m`, the block
+ * was on the pointer beside the rectangle; the rectangle's second click stored it with an undo
+ * step of the sheet in mid-move, the pointer's next step took it away again, and Escape put
+ * the block down where the pointer was: the loss leave_move_copy_for() cures, reached by the
+ * other order. The same with a polygon, a line and a wire begun.
+ * Called at every door that begins a move or a copy or arms one that waits for its click:
+ * the keys `m` and `c` with their modifiers and Shift-M with its (handle_key_press()), the
+ * entries `Move` and `Duplicate` of the context menu (context_menu_action()), and the arms of
+ * `xschem move_objects` and `xschem copy_objects` that take no distance (scheduler.c: Edit >
+ * `Move objects` and its two stretch entries, `Duplicate objects`, the toolbar). A door that
+ * only arms needs it as much: its click begins the move before the shape's own click is asked
+ * (check_menu_start_commands() comes before end_place_move_copy_zoom()).
+ * What goes: a wire or a line begun (abort_wire_line_command(): the rubber, the bit and the
+ * command) and a rectangle, a polygon, an arc or a circle begun (abort_shape_draw()). Nothing
+ * is stored, no step is pushed, the title and the selection are not touched: the move then
+ * begins on what was selected. A polygon is dropped as every competing command drops it,
+ * where Escape closes and stores it, so its sentence does not name Escape. A drawing command
+ * that only WAITS for its first click or RESTS between two wires goes off as well, with no
+ * word (the rule of issue 2206: nothing was in progress): left on, its next click would begin
+ * the shape under the move. A zoom box is not touched: it stores nothing.
+ * NOT called by the forms a script gives with coordinates (`xschem move_objects dx dy`,
+ * `xschem move_objects start x y`): those are the replay's and the suites' lines, and the
+ * one road on which a move and a shape are still under way together. Honours gate_bypass.
+ * One sentence, held, and said in the Command window too: `Move: rectangle given up, as
+ * Escape does`.
+ * Answers what was begun and went: 5 a wire, 6 a line, 7 a rectangle, 8 a polygon, 9 an arc
+ * or a circle (the numbers of door_before_box()); 0 when nothing was begun.
+ * Rows M, D, Q and MS of tests/headless/test_draw_key_gives_up_a_move_2259.tcl. */
+int leave_draw_for_move(const char *what)
+{
+  static const char *low[] = { "wire", "line", "rectangle", "polygon", "arc" };
+  char msg[128];
+  const char *thing;
+  int had;
+
+  if(!xctx) return 0;
+  if(xctx->gate_bypass) return 0;   /* test-only construction seam, see xschem.h gate_bypass */
+  /* with a move or a copy under way no door begins another: the keys test it themselves, and
+   * the menu's arm is left as it was */
+  if(xctx->ui_state & (STARTMOVE | STARTCOPY)) return 0;
+  /* read FIRST: the teardowns take the bits */
+  had = (xctx->ui_state & STARTWIRE) ? 5 : (xctx->ui_state & STARTLINE) ? 6 :
+        (xctx->ui_state & STARTRECT) ? 7 : (xctx->ui_state & STARTPOLYGON) ? 8 :
+        (xctx->ui_state & STARTARC) ? 9 : 0;
+  thing = had ? low[had - 5] : "";
+  if(had == 9 && xctx->nl_sweep_angle == 360.) thing = "circle";
+  /* the wire and the line command in each of their three states: begun, waiting, resting */
+  abort_wire_line_command();
+  /* the four shapes, begun or waiting for their first click; never a zoom box alone */
+  if((xctx->ui_state & (STARTRECT | STARTPOLYGON | STARTARC)) ||
+     ((xctx->ui_state & MENUSTART) &&
+      (xctx->ui_state2 & (MENUSTARTRECT | MENUSTARTPOLYGON | MENUSTARTARC | MENUSTARTCIRCLE))))
+    abort_shape_draw();
+  if(!had) return 0;
+  if(had == 8) my_snprintf(msg, S(msg), "%s: polygon given up", what);
+  else my_snprintf(msg, S(msg), "%s: %s given up, as Escape does", what, thing);
+  statusmsg_hold(msg, 1);
+  tclvareval("if {[info procs ciw_echo] ne {}} {ciw_echo {", msg, "}}", NULL);
+  return had;
 }
 
 /* ISSUE 2113 -- WHAT A DOOR THAT ASKS `Save ...?` DOES WITH A MOVE OR A COPY UNDER WAY BEFORE ITS
@@ -6450,6 +6588,7 @@ static void context_menu_action(double mx, double my)
        * measured: the SAME ui_state 297 from `wire gui` + `merge`), and merge_file() now carries
        * leave_wire_draw_for() of its own. */
       if(!leave_merge_for("Insert wire")) break;
+      leave_move_copy_for("Insert wire");   /* issue 2259: a move or a copy under way is given up first */
       prev_state = xctx->ui_state;
       start_wire(mx, my);
       if(prev_state == STARTWIRE) {
@@ -6462,6 +6601,7 @@ static void context_menu_action(double mx, double my)
       leave_other_draw_for("Insert line", 0);   /* issue 2115: a wire begun is given up */
       if(!leave_placement_for("Insert line")) break;  /* issue 0243 F2 -- see leave_placement_for() */
       if(!leave_merge_for("Insert line")) break;      /* issue 0265 -- phase 4, see the wire pick */
+      leave_move_copy_for("Insert line");   /* issue 2259: a move or a copy under way is given up first */
       prev_state = xctx->ui_state;
       start_line(mx, my);
       if(prev_state == STARTLINE) {
@@ -6482,6 +6622,7 @@ static void context_menu_action(double mx, double my)
       leave_shape_draw_for("Rectangle");
       leave_placement_for("Rectangle");
       leave_merge_for("Rectangle");
+      leave_move_copy_for("Rectangle");   /* issue 2259: a move or a copy under way is given up first */
       xctx->mx_double_save=xctx->mousex_snap;
       xctx->my_double_save=xctx->mousey_snap;
       xctx->last_command = 0;
@@ -6492,6 +6633,7 @@ static void context_menu_action(double mx, double my)
       leave_shape_draw_for("Polygon");   /* issue 0269 -- phase 3, all four gates at every shape arm: see the ctx-menu Rectangle pick */
       leave_placement_for("Polygon");
       leave_merge_for("Polygon");
+      leave_move_copy_for("Polygon");   /* issue 2259: a move or a copy under way is given up first */
       xctx->mx_double_save=xctx->mousex_snap;
       xctx->my_double_save=xctx->mousey_snap;
       xctx->last_command = 0;
@@ -6573,6 +6715,7 @@ static void context_menu_action(double mx, double my)
       break;
     case 16: /* move selection */
       if(!(xctx->ui_state & (STARTMOVE | STARTCOPY))) {
+        leave_draw_for_move("Move");   /* issue 2259: a wire, a line or a shape begun is given up first */
         xctx->mx_double_save=xctx->mousex_snap;
         xctx->my_double_save=xctx->mousey_snap;
         move_objects(START,0,0,0);
@@ -6580,12 +6723,14 @@ static void context_menu_action(double mx, double my)
       break;
     case 17: /* duplicate selection */
       if(!(xctx->ui_state & (STARTMOVE | STARTCOPY))) {
+        leave_draw_for_move("Copy");   /* issue 2259: a wire, a line or a shape begun is given up first */
         xctx->mx_double_save=xctx->mousex_snap;
         xctx->my_double_save=xctx->mousey_snap;
         copy_objects(START);
       }
       break;
     case 18: /* delete selection */
+      if(paste_in_hand_given_up()) break; /* issues 2005, 2260: a paste, a text or a symbol in hand is given up */
       if(xctx->ui_state & SELECTION) delete(1/* to_push_undo */);
       break;
     case 19: /* place arc */
@@ -6593,6 +6738,7 @@ static void context_menu_action(double mx, double my)
       leave_shape_draw_for("Arc");       /* issue 0269 -- phase 3, all four gates at every shape arm: see the ctx-menu Rectangle pick */
       leave_placement_for("Arc");
       leave_merge_for("Arc");
+      leave_move_copy_for("Arc");   /* issue 2259: a move or a copy under way is given up first */
       xctx->mx_double_save=xctx->mousex_snap;
       xctx->my_double_save=xctx->mousey_snap;
       xctx->last_command = 0;
@@ -6603,6 +6749,7 @@ static void context_menu_action(double mx, double my)
       leave_shape_draw_for("Circle");    /* issue 0269 -- phase 3, all four gates at every shape arm: see the ctx-menu Rectangle pick */
       leave_placement_for("Circle");
       leave_merge_for("Circle");
+      leave_move_copy_for("Circle");   /* issue 2259: a move or a copy under way is given up first */
       xctx->mx_double_save=xctx->mousex_snap;
       xctx->my_double_save=xctx->mousey_snap;
       xctx->last_command = 0;
@@ -8899,6 +9046,7 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
       if(rstate==0 && !(xctx->ui_state & (STARTMOVE | STARTCOPY))) {
         if(xctx->semaphore >= 2) break;
         if(readonly_block()) break;
+        leave_draw_for_move("Copy");   /* issue 2259: a wire, a line or a shape begun is given up first */
         rebuild_selected_array();
         if(xctx->lastsel > 0) {
           xctx->mx_double_save=xctx->mousex_snap;
@@ -8927,6 +9075,7 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
       else if(EQUAL_MODMASK && !(xctx->ui_state & (STARTMOVE | STARTCOPY))) {
         if(xctx->semaphore >= 2) break;
         if(readonly_block()) break;
+        leave_draw_for_move("Copy");   /* issue 2259: a wire, a line or a shape begun is given up first */
         xctx->connect_by_kissing = 2; /* 2 will be used to reset var to 0 at end of move */
         if(infix_interface) {
           xctx->mx_double_save=xctx->mousex_snap;
@@ -8947,6 +9096,7 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
         leave_shape_draw_for("Arc");    /* issue 0269 -- phase 3, all four gates at every shape arm: see the ctx-menu Rectangle pick */
         leave_placement_for("Arc");
         leave_merge_for("Arc");
+        leave_move_copy_for("Arc");   /* issue 2259: a move or a copy under way is given up first */
         if(infix_interface) {
           xctx->mx_double_save=xctx->mousex_snap;
           xctx->my_double_save=xctx->mousey_snap;
@@ -8964,6 +9114,7 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
         leave_shape_draw_for("Circle"); /* issue 0269 -- phase 3, all four gates at every shape arm: see the ctx-menu Rectangle pick */
         leave_placement_for("Circle");
         leave_merge_for("Circle");
+        leave_move_copy_for("Circle");   /* issue 2259: a move or a copy under way is given up first */
         if(infix_interface) {
           xctx->mx_double_save=xctx->mousex_snap;
           xctx->my_double_save=xctx->mousey_snap;
@@ -9217,6 +9368,7 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
         leave_other_draw_for("Line", 0);   /* issue 2115: a wire begun is given up */
         if(!leave_placement_for("Line")) break;   /* issue 0243 F2 -- see leave_placement_for() */
         if(!leave_merge_for("Line")) break;       /* issue 0265 -- phase 4, a draw cancels a paste */
+        leave_move_copy_for("Line");   /* issue 2259: a move or a copy under way is given up first */
         prev_state = xctx->ui_state;    /* the teardowns just cleared the placement/merge bits */
         if(infix_interface) {
           start_line(xctx->mousex_snap, xctx->mousey_snap);
@@ -9262,6 +9414,7 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
           break;
         }
         if(readonly_block()) break;
+        leave_draw_for_move("Move");   /* issue 2259: a wire, a line or a shape begun is given up first */
         if(cadence_compat) {
           /* Cadence 'm' = STRETCH (connectivity-preserving), mirror of the plain LMB drag.
            * noun-verb: pick up the selection now with attached nets so wires reroute;
@@ -9304,6 +9457,7 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
           break;
         }
         if(readonly_block()) break;
+        leave_draw_for_move("Move");   /* issue 2259: a wire, a line or a shape begun is given up first */
         if(!enable_stretch) select_attached_nets(); /* stretch nets that land on selected instance pins */
         if(infix_interface) {
           xctx->mx_double_save=xctx->mousex_snap;
@@ -9325,6 +9479,7 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
       /* Move selection adding wires to moved pins */
       else if(EQUAL_MODMASK && !(xctx->ui_state & (STARTMOVE | STARTCOPY))) {
         if(readonly_block()) break;
+        leave_draw_for_move("Move");   /* issue 2259: a wire, a line or a shape begun is given up first */
         xctx->connect_by_kissing = 2; /* 2 will be used to reset var to 0 at end of move */
         if(infix_interface) {
           xctx->mx_double_save=xctx->mousex_snap;
@@ -9350,6 +9505,7 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
           break;
         }
         if(readonly_block()) break;
+        leave_draw_for_move("Move");   /* issue 2259: a wire, a line or a shape begun is given up first */
         if(cadence_compat) {
           /* Cadence Shift+M = MOVE (rigid / disconnected): move selected objects only,
            * attached wires stay put (connections break). Mirror of Ctrl+LMB drag detach.
@@ -9380,6 +9536,7 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
       /* move selection, stretch attached nets, create new wires on pin-to-moved-pin connections */
       else if(rstate == ControlMask && !(xctx->ui_state & (STARTMOVE | STARTCOPY))) {
         if(readonly_block()) break;
+        leave_draw_for_move("Move");   /* issue 2259: a wire, a line or a shape begun is given up first */
         xctx->connect_by_kissing = 2; /* armed before select_attached_nets (through-run tap skip) */
         if(!enable_stretch) select_attached_nets(); /* stretch nets that land on selected instance pins */
         if(infix_interface) {
@@ -9613,6 +9770,7 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
                                               * arm: see the ctx-menu Rectangle pick */
         leave_placement_for("Rectangle");
         leave_merge_for("Rectangle");
+        leave_move_copy_for("Rectangle");   /* issue 2259: a move or a copy under way is given up first */
         if(infix_interface) {
           xctx->mx_double_save=xctx->mousex_snap;
           xctx->my_double_save=xctx->mousey_snap;
@@ -9698,6 +9856,7 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
         leave_other_draw_for("Snap wire", 1);   /* issue 2115: a line begun is given up */
         if(!leave_placement_for("Snap wire")) break;   /* issue 0243 F2 -- see leave_placement_for() */
         if(!leave_merge_for("Snap wire")) break;       /* issue 0265 -- phase 4 */
+        leave_move_copy_for("Snap wire");   /* issue 2259: a move or a copy under way is given up first */
         snapped_wire(c_snap);
       }
       else if(rstate == ControlMask ){ /* save 20121201 */
@@ -9954,6 +10113,7 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
         leave_other_draw_for("Wire", 1);   /* issue 2115: a line begun is given up */
         if(!leave_placement_for("Wire")) break;   /* issue 0243 F2 -- see leave_placement_for() */
         if(!leave_merge_for("Wire")) break;       /* issue 0265 -- phase 4, a draw cancels a paste */
+        leave_move_copy_for("Wire");   /* issue 2259: a move or a copy under way is given up first */
         prev_state = xctx->ui_state;   /* the teardowns just cleared the placement/merge bits */
 
         if(infix_interface) {
@@ -9990,6 +10150,7 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
         leave_other_draw_for("Snap wire", 1);   /* issue 2115: a line begun is given up */
         if(!leave_placement_for("Snap wire")) break;   /* issue 0243 F2 -- see leave_placement_for() */
         if(!leave_merge_for("Snap wire")) break;       /* issue 0265 -- phase 4 */
+        leave_move_copy_for("Snap wire");   /* issue 2259: a move or a copy under way is given up first */
         snapped_wire(c_snap);
       }
       break;

@@ -551,11 +551,18 @@ group L {
 set SENT(movepoly) {Move and polygon given up}
 proc g_poly {} { key 80 1 ; hover 300 300 ; clickat 300 300 ; hover 400 400 ; clickat 400 400 ; hover 450 350 ; clickat 450 350 ; hover 420 320 }
 proc npoly {} { xschem get polygons [xschem get rectcolor] }
+# Since issue 2259 each of the two commands gives the other up at its key (a drawing key gives
+# a move under way up, `m` gives a shape, a wire or a line begun up), so no key makes a move
+# and a shape under way TOGETHER. A script still does: the device clicked, the shape begun
+# by its key, THEN the move begun by `xschem move_objects start` at the pointer's place (proc
+# `move_by_script`, door_in_hand_lib_2113.tcl; no door of the rule). Groups P and R make
+# their state so; every expectation is as it was.
+proc poly_then_move {x y} { clickat $x $y ; g_poly ; move_by_script ; hover 430 330 ; hover 440 340 }
 proc said {s} { expr {[lsearch -exact $::CIW $s] >= 0} }
 group P {
     begin_case
     edit
-    g_move ; g_poly
+    poly_then_move 200 0
     set was [list [bit 32] [bit 2048]]
     set ::ANSWER yes ; set ::CIW {} ; set ::QC {}
     d_ctrlq
@@ -568,7 +575,7 @@ group P {
     set s0 [sheet]
     edit
     set s1 [sheet]
-    g_move ; g_poly
+    poly_then_move 200 0
     set ::ANSWER {} ; set ::CIW {}
     key 119 4
     check "P2 the same state, Ctrl-w, Cancel: one box; neither is in hand, no polygon is stored, the sheet is the one with the edit, the status line says it" \
@@ -585,7 +592,7 @@ group P {
     set s0 [sheet]
     edit
     set s1 [sheet]
-    b_move ; g_poly
+    poly_then_move 100 0
     set was [list [bit 32] [bit 2048]]
     set ::ANSWER {} ; set ::CIW {}
     d_up
@@ -600,14 +607,14 @@ group P {
     begin_case
     down x1
     xschem zoom_full ; update idletasks
-    b_move ; g_poly
+    poly_then_move 100 0
     set ::ANSWER {} ; set ::CIW {}
     d_up
     check "P6 one level down, no edit, a move under way and a polygon begun, the way up: no box; up on the bench, the bench clean, the block's file as it was, the sentence once" \
         [list $::ASKED [at] [titled] [expr {[rbin $::BLK] eq $::BLK0}] [told] [said $::SENT(movepoly)]] {0 {0 tb.sch} {0 0} 1 1 1}
     xschem unselect_all
     begin_case
-    g_move ; g_poly
+    poly_then_move 200 0
     set ::ANSWER {} ; set ::CIW {} ; set ::QC {}
     d_ctrlq
     check "P7 no edit, a move under way and a polygon begun, Ctrl-q: no box (Quit goes on); the sheet is clean, R1 at its place, nothing in hand" \
@@ -618,7 +625,7 @@ group P {
     set s0 [sheet]
     edit
     set s1 [sheet]
-    g_move ; g_poly
+    poly_then_move 200 0
     set ::CIW {}
     set r [xschem give_up_under_way]
     ukey
@@ -636,12 +643,13 @@ group R {
             begin_case
             edit
             set s1 [sheet]
-            g_move
+            clickat 200 0
             eval $keys ; hover 300 300 ; clickat 300 300 ; hover 400 300
+            move_by_script ; hover 430 330 ; hover 440 340
             set was [list [bit 32] [bit $b]]
             set ::ANSWER {} ; set ::CIW {}
             eval $d
-            check "R-$k-$dn-1 an edit, a move under way, then a $k begun, $dn, Cancel: one box; neither is in hand, the $k command is off, the sheet is the one with the edit, one sentence names both" \
+            check "R-$k-$dn-1 an edit, R1 clicked, a $k begun, then the move begun by a script (a move under way), $dn, Cancel: one box; neither is in hand, the $k command is off, the sheet is the one with the edit, one sentence names both" \
                 [list $was $::ASKED [at] [under_way] [bit $b] [xschem get last_command] [expr {[sheet] eq $s1}] [line] [told]] \
                 [list {1 1} 1 {0 tb.sch} 0 0 0 1 "Move and $k given up, as Escape does" 1]
             hover 500 300 ; clickat 500 300 ; hover 600 300 ; clickat 600 300 ; hover 620 320

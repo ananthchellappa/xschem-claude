@@ -233,13 +233,17 @@ group B {
         into_block
         xschem wire 2000 2000 2100 2000
         set d0 [drawn] ; set r0 [at_of R1]
-        clickat 100 0 ; key 109 ; hover 120 10 ; hover 140 30
+        # issue 2259: `w` with a move under way gives the move up and `m` with a wire begun
+        # gives the wire up, so no key makes this state; a script does: the wire is begun
+        # first and the move is begun by `xschem move_objects start` (proc `move_by_script`)
+        clickat 100 0
         wkey ; hover 300 300 ; clickat 300 300 ; hover 400 300
+        move_by_script ; hover 420 310 ; hover 440 330
         set was [list [bit 32] [bit 1]]
         set ::ANSWER $ans ; set ::CIW {}
         d_up
         set a [expr {$ans eq {} ? {Cancel} : {No}}]
-        check "B-$a-1 in the block an edit, R1 on the pointer by `m`, then `w` and a click (a move and a wire under way), the way up, $a: one box; neither is in hand, the wire command is off, R1 is where it was" \
+        check "B-$a-1 in the block an edit, R1 clicked, `w` and a click, then the move begun by a script (a move and a wire under way), the way up, $a: one box; neither is in hand, the wire command is off, R1 is where it was" \
             [list $was $::ASKED [bit 32] [bit 1] [xschem get last_command] [expr {$ans eq {} ? [list [at] [at_of R1] [expr {[drawn] eq $d0}]] : [list [at] [expr {[drawn] eq $tb0}]]}]] \
             [list {1 1} 1 0 0 0 [expr {$ans eq {} ? [list {1 blk.sch} $r0 1] : [list {0 tb.sch} 1]}]]
         check "B-$a-2 one sentence names both, once" [list [line] [told]] [list {Move and wire given up, as Escape does} 1]
