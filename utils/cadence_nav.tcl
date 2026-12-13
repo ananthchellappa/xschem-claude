@@ -351,7 +351,9 @@ proc cadence::descend_instnames {names} {
     ciw_echo "cannot return to top to begin descent" error ; return 0
   }
   foreach name $names {
-    xschem unselect_all
+    # issue 2278: `own`, a deselect xschem makes for the way down (the file of the session
+    # log gets the line, the Command window is not told)
+    xschem unselect_all own
     if {[xschem select instance $name] == 0} {
       ciw_echo "instance '$name' not found while descending to $names" error ; return 0
     }

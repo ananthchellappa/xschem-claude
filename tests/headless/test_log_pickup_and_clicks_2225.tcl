@@ -374,8 +374,8 @@ if {[logfile] eq {}} {
         set r [session_replay {set ::draw_crosshair 1 ; clickat 185 24 ; set ::draw_crosshair 0}]
         set ::draw_crosshair 0
         lassign $r lines sess rep
-        check "RB2225-C4 with the crosshair standing for the pointer, a click with the arrow on the label l4 takes what the crosshair is on (R1, at the snap point), not the label under the arrow, and its line is the snap point's, `xschem select_at 190 20`, as it has always been; the log's lines given again end with the session's selection" \
-            [list [same $r] [dict get $sess sel] [hasline $lines {xschem select_at 190 20}]] {1 {{inst R1}} 1}
+        check "RB2225-C4 with the crosshair standing for the pointer, a click with the arrow on the label l4 takes what the crosshair is on (R1, at the snap point), not the label under the arrow, and its line is the snap point's, `xschem select_at 190 20`, as it has always been, with the pick distance of the view behind it (issue 2250); the log's lines given again end with the session's selection" \
+            [list [same $r] [dict get $sess sel] [hasline $lines {xschem select_at 190 20 -pick *}]] {1 {{inst R1}} 1}
         if {![same $r]} { puts "      [why $r]" }
     }
     rename obj_at {}

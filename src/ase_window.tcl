@@ -13726,7 +13726,7 @@ proc ase::ui::var_find_walk {names} {
     if {[lindex $r 0] ne {ok}} { return $r }
     set idx [ase::ui::var_find_index $nm]
     if {$idx < 0} { return [list err "no instance '$nm'" [join [wviewer::hier_now] .]] }
-    catch {xschem unselect_all}
+    catch {xschem unselect_all own}
     catch {xschem select instance $idx}
     set before [llength [wviewer::hier_now]]
     set ok 0
@@ -13854,7 +13854,7 @@ proc ase::ui::var_find_goto {use} {
   }
   set idx [ase::ui::var_find_index $nm]
   if {$idx < 0} { return [list err "$nm is not on [file tail $here] any more" pass] }
-  catch {xschem unselect_all}
+  catch {xschem unselect_all own}
   catch {xschem select instance $idx}
   set got {}
   catch {set got [xschem selected_set]}

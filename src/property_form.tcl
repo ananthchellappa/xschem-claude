@@ -1874,7 +1874,7 @@ proc slickprop::adopt_selection {newids} {
 # writes nothing there, as before the lines existed. Never a part of the set.
 proc slickprop::restore_selection {oldids} {
   if {[lsort [slickprop::selected_inst_ids]] eq [lsort $oldids]} { slickprop::update_highlight ; return }
-  xschem unselect_all
+  xschem unselect_all own
   set lines {} ; set lost {} ; set n 0
   foreach id $oldids {
     set ix [xschem instance_index $id]

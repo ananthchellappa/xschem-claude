@@ -1498,6 +1498,54 @@ void drag_sel_restore_now(void)
   drag_sel_free();
 }
 
+/* ISSUE 2251 -- THE SELECTION AS ONE ROW OF MARKS. The line a selection rectangle writes into
+ * the session log is proved against what the session ended with before it is written
+ * (rect_line_end(), callback.c): the marks are saved, the command the line names is carried
+ * out on the marks as they stood before the rectangle, and the two rows are compared. One
+ * walk in one order serves all: what == 0 counts the places, 1 saves every mark into m,
+ * 2 puts m back (and makes the list of what is selected anew), 3 calls `differs` for every
+ * object whose mark in m is not the one in `other` (a polygon's points ride in the row and are
+ * compared with it; a polygon whose points alone differ is reported once, with its mark; the
+ * points are not reported one by one), 4 counts the objects that carry a mark
+ * and touches nothing (a writer of the log asks whether something is selected without making
+ * the list anew: that would mend the state the next key meets). Pin selections are not in
+ * the row (xctx->pin_sel_active is asked beside it). Returns the number of places; for
+ * what == 4 the number of marked objects. */
+int sel_marks_walk(int what, unsigned short *m, const unsigned short *other,
+                   void (*differs)(int type, int col, int n, unsigned short was, unsigned short is))
+{
+  int c, i, k, j = 0, marked = 0;
+#define SEL_MARK(field, T, C, N) do { \
+    if(what == 1) m[j] = (unsigned short)(field); \
+    else if(what == 2) (field) = m[j]; \
+    else if(what == 3 && m[j] != other[j] && differs) differs((T), (C), (N), m[j], other[j]); \
+    else if(what == 4 && (field)) marked++; \
+    j++; } while(0)
+  for(i = 0; i < xctx->wires; ++i)     SEL_MARK(xctx->wire[i].sel, WIRE, 0, i);
+  for(i = 0; i < xctx->instances; ++i) SEL_MARK(xctx->inst[i].sel, ELEMENT, 0, i);
+  for(i = 0; i < xctx->texts; ++i)     SEL_MARK(xctx->text[i].sel, xTEXT, 0, i);
+  for(c = 0; c < cadlayers; ++c) {
+    for(i = 0; i < xctx->rects[c]; ++i) SEL_MARK(xctx->rect[c][i].sel, xRECT, c, i);
+    for(i = 0; i < xctx->lines[c]; ++i) SEL_MARK(xctx->line[c][i].sel, LINE, c, i);
+    for(i = 0; i < xctx->arcs[c]; ++i)  SEL_MARK(xctx->arc[c][i].sel, ARC, c, i);
+    for(i = 0; i < xctx->polygons[c]; ++i) {
+      int j0 = j, pd = 0;
+      SEL_MARK(xctx->poly[c][i].sel, POLYGON, c, i);
+      for(k = 0; k < xctx->poly[c][i].points; ++k) {
+        if(what == 1) m[j] = xctx->poly[c][i].selected_point[k];
+        else if(what == 2) xctx->poly[c][i].selected_point[k] = m[j];
+        else if(what == 3 && m[j] != other[j]) pd = 1;
+        j++;
+      }
+      /* issue 2251: the same mark and other POINTS is a difference too */
+      if(what == 3 && pd && m[j0] == other[j0] && differs) differs(POLYGON, c, i, m[j0], other[j0]);
+    }
+  }
+#undef SEL_MARK
+  if(what == 2) { xctx->need_reb_sel_arr = 1; rebuild_selected_array(); }
+  return what == 4 ? marked : j;
+}
+
 void unselect_all(int dr)
 {
  int i,c;
@@ -2178,7 +2226,12 @@ Selected select_object(double mx,double my, unsigned short select_mode,
      /* Stash (not write): a following outcome command (descend) may absorb this
       * click into one stable line; else the next action flushes it verbatim.
       * doc/claude/specs/action_log_absorb.md */
-     log_action_stash_select_at(mx, my, select_at_add, sel.type == ELEMENT ? sel.n : -1, 1);
+     /* issue 2250: with the pick distance of this view, which is what the look above read.
+      * Whatever was found: a device is found by its box, but WHICH object is the closest
+      * depends on what else the distance reaches (a place in a device's box, 7 from the end
+      * of a wire: the device in a view zoomed in, the wire in the view of the whole sheet). */
+     log_action_stash_select_at(mx, my, select_at_add, sel.type == ELEMENT ? sel.n : -1, 1,
+                                view_pick_dist());
    }
 
    return sel;

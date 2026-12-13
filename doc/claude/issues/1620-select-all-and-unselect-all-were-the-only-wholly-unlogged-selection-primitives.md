@@ -1,6 +1,6 @@
 # 1620 — `select_all` and `unselect_all` were the only wholly unlogged selection primitives
 
-**STAMP:** `v1 claim=fixed tree=8ead6bb8 stamped=2026-09-29 fix=taken open=4`
+**STAMP:** `v1 claim=fixed tree=764c0bf5d stamped=2026-12-13 fix=taken open=3`
 
 Status: **FIXED**, 2026-09-29, with a self-log at `select_all()`'s core and a verb-boundary log for
 `unselect_all`. Measured on this tree at `8ead6bb8` · Branch: `fluid-editing`
@@ -114,7 +114,7 @@ new `RESULT:` lines are published — do not check it arithmetically.
 `-std=c89 -pedantic -Wall -Wdeclaration-after-statement` over the three touched C files: 37
 diagnostics, **zero on a touched line**, verified by filtering to the diff's own line ranges.
 
-## Still open (open=4)
+## Still open (open=3; point 2 was answered on 12 December 2026)
 
 1. **There is no Edit ▸ Unselect all entry and no default chord**, so the newly logged verb has no
    interactive door — only the CIW, a script, or a user's own rc binding. Not a regression (the verb
@@ -124,6 +124,13 @@ diagnostics, **zero on a touched line**, verified by filtering to the diff's own
    faithful and replayable, and it makes the CIW **noisier during hierarchy navigation**. It is the
    one user-visible consequence of this change and it is on the user's queue as **`rule/1620`**,
    because the tradeoff (replay fidelity against CIW noise) is theirs, not the implementation's.
+   **ANSWERED by the user on 12 December 2026** (the option taken on the page of decisions,
+   word for word): "Keep every such line in the log's file, so that a replay selects what
+   the session did, and do not show the ones xschem made for you in the Command window. A
+   line from your own click, press or typed command is shown as now." Built on 13 December
+   2026 as issue **2278** (`doc/claude/issues/2278-*.md`): xschem's own callers give the
+   command the word `own` and their line goes to the file alone; every other call is shown
+   as before; the callers are named there. Points 1, 3 and 4 are as they were.
 3. **`test_selflog_grep_guard` in `hcases` gates its STATIC scans only.** T1 passes no `--logdir`, so
    its `S5` runtime canary takes a *"skipped: no --logdir"* arm written as a **passing check** rather
    than a `skip:` line. Pre-existing, named in the registration comment, deliberately not refactored

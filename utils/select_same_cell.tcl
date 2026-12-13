@@ -140,7 +140,9 @@ proc select_same_cell {} {
   lassign [selsame::match $mode $target $idents] matched other
 
   # replace the current selection with the matches
-  xschem unselect_all
+  # issue 2278: a deselect xschem makes for another command says `own`: the file of the
+  # session log gets the line, the Command window is not told
+  xschem unselect_all own
   foreach i $matched { xschem select instance $i }
   xschem redraw
 

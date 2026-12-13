@@ -10570,6 +10570,13 @@ static int xschem_cmds_l(Tcl_Interp *interp, int argc, const char *argv[], int *
        * itself (menu_action_logged, menu_invoke_logged in action_registry.tcl) add no line:
        * the Save as form given up at File > Save on a never-saved sheet. */
       else if(argc > 2 && !strcmp(argv[2], "-nothing")) actionlog_cmd_logged = 1;
+      /* -selection: THE SELECTION A REFUSED WAY DOWN OF THE DESCEND FORM LEAVES IS A LINE OF THE
+       * LOG (issue 2278; the same for `open_sub_schematic` refused). The form let the selection go and took
+       * the block before the refusal was known; what is selected after it is written as the
+       * refused walk of a hand writes it (descend_stay_log_selection(), actions.c: `xschem
+       * unselect_all` and `xschem select instance {<name>}`, where exactly one device is
+       * selected), so that a replay ends with the block selected as the session did. */
+      else if(argc > 2 && !strcmp(argv[2], "-selection")) descend_stay_log_selection();
       /* (issue 0207) A value-taking flag with its VALUE MISSING must NOT fall through to the
        * bare-line arm below. Every flag arm above is gated on argc > 3, so
        * `xschem log_action -result` with no text used to write the literal line `-result`
@@ -15745,18 +15752,22 @@ static int xschem_cmds_s(Tcl_Interp *interp, int argc, const char *argv[], int *
       drawtempline(xctx->gc[SELLAYER], END, 0.0, 0.0, 0.0, 0.0);
     }
 
-    /* select_at <x> <y> [add] [nodraw]
+    /* select_at <x> <y> [add] [nodraw] [-pick <d>]
      *   Select the closest object at SCHEMATIC coordinate (x,y) -- the replayable
      *   form of a mouse click (doc/claude/specs/select_at.md). Default replaces the
      *   current selection (plain click); `add` augments it (shift-click); `nodraw`
-     *   skips the redraw. Returns the hit object as one `{type index col id}` row
+     *   skips the redraw. `-pick <d>` (issue 2250): look within the distance <d> of the
+     *   place, in the sheet's units, where the view's own pick distance (a stretch of the
+     *   screen, so it follows the zoom) is read without it; the session log writes it on
+     *   the line of a click, so that the line finds the same object at any zoom. A <d>
+     *   that is no number above 0 is refused. Returns the hit object as one `{type index col id}` row
      *   (== an `xschem selection` row), or "" on a miss. Logs `xschem select_at
      *   x y [add]` via the holding area (like the interactive click): deferred one
      *   action, and a following `descend` absorbs it into a single coordinate-free
      *   line. doc/claude/specs/action_log_absorb.md */
     else if(!strcmp(argv[1], "select_at"))
     {
-      double x, y;
+      double x, y, pick = 0.0;
       int add = 0, draw = 1, i;
       Selected s;
       if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
@@ -15769,10 +15780,23 @@ static int xschem_cmds_s(Tcl_Interp *interp, int argc, const char *argv[], int *
       for(i = 4; i < argc; i++) {
         if(!strcmp(argv[i], "add")) add = 1;
         else if(!strcmp(argv[i], "nodraw")) draw = 0;
+        else if(!strcmp(argv[i], "-pick")) {
+          /* issue 2250: the pick distance the line carries. Refused BEFORE anything is let go:
+           * a word that is no distance leaves the selection as it was. */
+          char *end = NULL;
+          if(i + 1 < argc) pick = strtod(argv[i + 1], &end);
+          if(i + 1 >= argc || end == argv[i + 1] || *end || !(pick > 0.0) || pick > 1e30) {
+            Tcl_SetResult(interp, "xschem select_at: -pick needs a distance above 0.", TCL_STATIC);
+            return TCL_ERROR;
+          }
+          i++;
+        }
       }
       if(!add) unselect_all(1);
       select_at_suppress_log = 1;        /* the command logs its own line (with `add`) below */
+      set_pick_dist(pick);               /* issue 2250: 0 = the view's own distance */
       s = select_object(x, y, SELECTED, 0, NULL);
+      set_pick_dist(0.0);
       select_at_suppress_log = 0;
       rebuild_selected_array();
       if(draw && has_x) draw_selection(xctx->gc[SELLAYER], 0);
@@ -15805,7 +15829,7 @@ static int xschem_cmds_s(Tcl_Interp *interp, int argc, const char *argv[], int *
         /* Stash (not write): identical to the interactive funnel, so a following
          * `descend` absorbs this into one stable line; else the next action flushes
          * it verbatim. Deferred by one action. doc/claude/specs/action_log_absorb.md */
-        log_action_stash_select_at(x, y, add, s.type == ELEMENT ? s.n : -1, 0); /* 0: the place as given */
+        log_action_stash_select_at(x, y, add, s.type == ELEMENT ? s.n : -1, 0, pick); /* 0: the place as given; pick: the distance as given, 0 for none (issue 2250) */
         /* one object -> a BARE `type index col id` row (mirrors `xschem object`'s
          * bare single vs `xschem objects`'/`selection`'s brace-wrapped list rows) */
         my_snprintf(row, S(row), "%s %d %d %d", tname, n, c, id);
@@ -15874,12 +15898,23 @@ static int xschem_cmds_s(Tcl_Interp *interp, int argc, const char *argv[], int *
       Tcl_ResetResult(interp);
     }
 
-    /* select_inside x1 y1 x2 y2 [sel]
+    /* select_inside x1 y1 x2 y2 [sel] [replace] [touch] [stretch|nostretch]
      *   Select all objects inside the indicated area
-         if [sel] is set to '0' do an unselect operation */
+         if [sel] is set to '0' do an unselect operation ('0' counts only as the FIRST
+         word behind the four figures: `touch 0` and `replace 0` select)
+     *   Issue 2251, the words of the line a selection rectangle writes into the session log
+     *   (rect_line_end(), callback.c); without them the command is what it always was (it
+     *   adds to the selection, the setting `enable_stretch` decides the stretch):
+     *   replace    let the selection go first: what the area takes is selected in its place
+     *   touch      take what the area touches (a rectangle dragged to the left with
+     *              `select_touch` on), not only what it holds
+     *   stretch | nostretch   take the ends of wires and shapes that lie inside the area for
+     *              a stretch, or do not, whatever `enable_stretch` says
+     *   Any other word is ignored, as it always was: the words are read as written here,
+     *   so `REPLACE` and `-replace` are no words of the command (it then adds). */
     else if(!strcmp(argv[1], "select_inside"))
     {
-      int sel = SELECTED;
+      int sel = SELECTED, replace = 0, touch = 0, stretch, i;
       double x1, y1, x2, y2;
       if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
       /* issue 0075: guard argc BEFORE the atof(argv[2..5]) reads. Without this a short
@@ -15887,7 +15922,8 @@ static int xschem_cmds_s(Tcl_Interp *interp, int argc, const char *argv[], int *
        * atof(argv[3]) == atof(NULL) -> SIGSEGV -> emergency-save -> whole editor dies. */
       if(argc < 6) {
         Tcl_SetResult(interp,
-          "xschem select_inside: usage: select_inside x1 y1 x2 y2 [0]", TCL_STATIC);
+          "xschem select_inside: usage: select_inside x1 y1 x2 y2 [0] [replace] [touch] [stretch|nostretch]",
+          TCL_STATIC);
         return TCL_ERROR;
       }
       if(argc > 6 && argv[6][0] == '0') sel = 0;
@@ -15895,7 +15931,20 @@ static int xschem_cmds_s(Tcl_Interp *interp, int argc, const char *argv[], int *
       y1 = atof(argv[3]);
       x2 = atof(argv[4]);
       y2 = atof(argv[5]);
-      select_inside(tclgetboolvar("enable_stretch"), x1, y1, x2, y2, sel);
+      stretch = tclgetboolvar("enable_stretch");
+      for(i = 6; i < argc; i++) {
+        if(!strcmp(argv[i], "replace")) replace = 1;
+        else if(!strcmp(argv[i], "touch")) touch = 1;
+        else if(!strcmp(argv[i], "stretch")) stretch = 1;
+        else if(!strcmp(argv[i], "nostretch")) stretch = 0;
+      }
+      if(replace) unselect_all(1);
+      if(touch) select_touch(x1, y1, x2, y2, sel);
+      else select_inside(stretch, x1, y1, x2, y2, sel);
+      /* issue 2251: with a word behind the area the list of what is selected is made anew
+       * here, as the release of a rectangle makes it (the next line of a log reads it); the
+       * four figures alone leave it to the next reader, as before */
+      if(argc > 6) rebuild_selected_array();
       Tcl_ResetResult(interp);
     }
 
@@ -18384,8 +18433,10 @@ static int xschem_cmds_u(Tcl_Interp *interp, int argc, const char *argv[], int *
       Tcl_ResetResult(interp);
     }
 
-    /* unselect_all [draw]
-     *   Unselect everything. If draw is given and set to '0' no drawing is done */
+    /* unselect_all [draw] [own]
+     *   Unselect everything. If draw is given and set to '0' no drawing is done.
+     *   With the word 'own' (xschem's own callers give it) the line of the session log
+     *   is written to the log's file alone and not shown in the Command window. */
     /* THE LOG LIVES HERE, IN THE BRANCH, AND DELIBERATELY NOT IN THE CORE (issue
      * 1620, doc/claude/specs/action_logging.md §2b). unselect_all() (select.c) has ~87
      * C call sites -- save_schematic(), the netlister, paste, the font change,
@@ -18406,7 +18457,7 @@ static int xschem_cmds_u(Tcl_Interp *interp, int argc, const char *argv[], int *
      * clears outside that gate. Rows W3/W4. */
     else if(!strcmp(argv[1], "unselect_all"))
     {
-      int had_sel;
+      int had_sel, own = 0, a, dr = 1, have_dr = 0;
       if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
       had_sel = ((xctx->ui_state & SELECTION) || xctx->lastsel || xctx->pin_sel_active) ? 1 : 0;
       /* issue 2285: the COMMAND gives a stretch move that only waits up before it deselects, as
@@ -18416,13 +18467,29 @@ static int xschem_cmds_u(Tcl_Interp *interp, int argc, const char *argv[], int *
        * on its own roads. After had_sel: the line this arm writes is the one it wrote. Rows T
        * and L4 of tests/headless/test_stretch_wait_given_up_2285.tcl. */
       stretch_wait_given_up(0);
-      if(argc > 2) {
-        int dr = atoi(argv[2]);
+      /* ISSUE 2278 -- THE LINE OF A DESELECT XSCHEM MADE FOR ANOTHER COMMAND IS KEPT IN THE
+       * LOG'S FILE AND NOT SHOWN IN THE COMMAND WINDOW (the user's answer of 12 December 2026
+       * on the question issue 1620 left open). The line is written for every caller, as
+       * before, with the same bytes: a replay lets go what the session let go. What decides
+       * whether it is shown is told AT THE CALL: xschem's own callers (the Descend form, the
+       * way down, the property form, Check and Save, a pin's type: another command that needs
+       * the selection gone) give the word `own`, and their line goes to the file alone,
+       * without that word. Every call without the word is shown as it was: the command typed
+       * in the Command window or in Tools > `Execute TCL command`, a key or a menu entry
+       * bound to it or to a proc of the user's that calls it, an `after` script, a file
+       * given by `source`. (Whether the call came from inside a Tcl proc is NOT asked: that
+       * hid the line of a key the user had bound through a proc of their own.) Rows of
+       * tests/headless/test_own_deselect_line_2278.tcl. */
+      for(a = 2; a < argc; ++a) {
+        if(!strcmp(argv[a], "own")) own = 1;
+        else if(!have_dr) { dr = atoi(argv[a]); have_dr = 1; }
+      }
+      if(have_dr) {
         unselect_all(dr);
-        if(had_sel) log_action("xschem unselect_all %d", dr);
+        if(had_sel) { if(own) log_action_noecho("xschem unselect_all %d", dr); else log_action("xschem unselect_all %d", dr); }
       } else {
         unselect_all(1);
-        if(had_sel) log_action("xschem unselect_all");
+        if(had_sel) { if(own) log_action_noecho("xschem unselect_all"); else log_action("xschem unselect_all"); }
       }
       Tcl_ResetResult(interp);
     }

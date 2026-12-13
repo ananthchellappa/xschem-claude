@@ -43,7 +43,10 @@ enumerate, and convert between an object's array index and its stable id.
 
 | Command | Purpose |
 |---|---|
-| `select_at <x> <y> [add] [nodraw]` | Select the closest object at a schematic coordinate — the replayable form of a mouse click (`add` = shift-click augment). |
+| `select_at <x> <y> [add] [nodraw] [-pick <d>]` | Select the closest object at a schematic coordinate — the replayable form of a mouse click (`add` = shift-click augment; `-pick <d>` = look within that distance of the place, in the sheet's units, instead of the view's own pick distance). |
+| `select_inside <x1> <y1> <x2> <y2> [0] [replace] [touch] [stretch\|nostretch]` | Select what an area of the sheet holds (it adds; `0` unselects). Issue 2251, the words of the line a selection rectangle writes into the session log: `replace` = let the selection go first; `touch` = take what the area touches; `stretch` / `nostretch` = take the ends of wires and shapes inside it for a stretch or not, whatever `enable_stretch` says. `0` unselects only as the FIRST word behind the four figures (`touch 0` and `replace 0` select). The words are read as written: `REPLACE` and `-replace` are no words of the command and are passed over like any other unknown word (the command then adds). A call with too few figures is refused with the usage sentence, which names these words. |
+| `unselect_all [draw] [own]` | Unselect everything (`draw` 0: no drawing). Issue 2278: with the word `own`, which xschem's own Tcl callers give (the Descend form, the way down, the property form, the helpers of `utils/` and the others the issue names), the line `xschem unselect_all` of the session log is written into the log's file alone, without the word, and is not shown in the Command window. Every call without the word is shown as before. |
+| `log_action -selection` | Issue 2278: write what is selected after a refused way down of the Descend form, or after `open_sub_schematic` refused, as lines of the session log (`xschem unselect_all`, `xschem select instance {<name>}`), where exactly one device is selected (with more than one it writes nothing); the lines a refused walk of a hand writes. For those procs. |
 | `hover` | Return the descriptor dict of the object currently under the cursor. |
 | `deselect_mode` | Toggle a persistent click-to-deselect-one interaction mode. |
 

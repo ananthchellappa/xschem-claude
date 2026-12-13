@@ -354,7 +354,9 @@ proc find_helper::apply_selection {indices} {
   } elseif {$::find_helper::sub} {
     foreach i $indices { xschem select instance $i clear nodraw }
   } else {
-    xschem unselect_all
+    # issue 2278: `own`, a deselect xschem makes for the form (the file of the session log
+    # gets the line, the Command window is not told)
+    xschem unselect_all own
     foreach i $indices { xschem select instance $i nodraw }
   }
 }

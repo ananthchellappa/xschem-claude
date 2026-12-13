@@ -458,8 +458,9 @@ void log_action_flush_pending(void)
  * if the hit was not a single instance (only instance targets are absorbable).
  * A prior held line (a click with no follow-up) is flushed first, so at most
  * one select_at is ever pending. */
-void log_action_stash_select_at(double x, double y, int add, int inst, int click)
+void log_action_stash_select_at(double x, double y, int add, int inst, int click, double pick)
 {
+  char pickword[40];
   if(!actionlog_fp || actionlog_suppress) return;
   log_action_flush_pending();
   /* THE LINE NAMES THE PLACE THE CLICK READ (issue 2225, the repair pass). Where the crosshair
@@ -477,11 +478,28 @@ void log_action_stash_select_at(double x, double y, int add, int inst, int click
    * place off the grid named another place than the command read, and the log given again
    * took another object (a log of the stock settings given again under the crosshair by a
    * typed `source` wrote such lines). A place on the grid gives the line it always gave. */
+  /* THE LINE CARRIES THE PICK DISTANCE OF THE SESSION'S VIEW (issue 2250). A place beside a
+   * wire, a line, an arc or a rectangle's border finds it only within a distance that follows
+   * the zoom (findnet.c), and the view is not in the log: the arrow's own place, given again in
+   * a view zoomed further in, found nothing, and a place in a device's box near a wire's end,
+   * given again in a view zoomed further out, found the wire. `pick` is that distance in the
+   * sheet's units, 0 for
+   * none: the funnel hands the view's in (select_object()), the command the one it was given
+   * (`xschem select_at x y -pick <d>`, which then looks with it), so a log given again by a
+   * typed `source` writes a second log with the same words. It is written on EVERY click's
+   * line, also where the click read the snap point (the crosshair stands for the pointer): a
+   * snap point one step beside a wire took the wire in the session and found nothing when the
+   * line was given again in a view zoomed in three steps or more, the same fault at another
+   * place. That line names the snap point as it always did and ends with the word. A line
+   * without the word, of an older log or typed, is read with the view's own distance, as
+   * before. */
+  pickword[0] = '\0';
   if(click && action_follows_crosshair()) { x = snap_to_grid(x); y = snap_to_grid(y); }
+  if(pick > 0.0) my_snprintf(pickword, S(pickword), " -pick %.10g", pick);
   if(x == 0.0) x = 0.0; /* never "-0" in the log */
   if(y == 0.0) y = 0.0;
   my_snprintf(actionlog_pending, S(actionlog_pending),
-              "xschem select_at %.10g %.10g%s", x, y, add ? " add" : "");
+              "xschem select_at %.10g %.10g%s%s", x, y, add ? " add" : "", pickword);
   actionlog_pending_inst = inst;
 }
 
@@ -592,6 +610,13 @@ void log_action(const char *fmt, ...)
   va_end(args);
   log_action_echo(buf);
   my_free(_ALLOC_ID_, &buf);
+}
+
+/* issue 2251: is a line written now (the log is open and no scope keeps lines out)? Asked by a
+ * writer whose line costs work to make, so that the work is not done for nothing. */
+int log_action_on(void)
+{
+  return (actionlog_fp && !actionlog_suppress) ? 1 : 0;
 }
 
 /* log_action without the CIW mirror: used for commands typed INTO the CIW

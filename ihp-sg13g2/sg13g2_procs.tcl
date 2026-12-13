@@ -365,7 +365,9 @@ proc sg13g2_sch_expand {{only_subckts 1} {all_hierarchy 1} {pattern {.*}}} {
   set kept {}
   catch {set kept [quiet_walk_keep]}
   set save_level [xschem get currsch]
-  xschem unselect_all
+  # issue 2278: a deselect xschem makes for another command says `own`: the file of the
+  # session log gets the line, the Command window is not told
+  xschem unselect_all own
   xschem set no_draw 1 ;# disable screen update
   xschem set no_undo 1 ;# disable undo
 

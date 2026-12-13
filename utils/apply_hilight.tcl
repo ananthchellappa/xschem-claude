@@ -114,7 +114,9 @@ proc aphl::try_apply {} {
   # as every selection/config-dependent verb.) Trailing unselect_all/redraw are UI cleanup, not
   # logged (issue 0065 §4).
   xschem log_action [list net_hilight_apply $style]
-  xschem unselect_all
+  # issue 2278: a deselect xschem makes for another command says `own`: the file of the
+  # session log gets the line, the Command window is not told
+  xschem unselect_all own
   xschem redraw
   ciw_echo "highlight style applied"
 }

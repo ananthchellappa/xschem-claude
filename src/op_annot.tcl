@@ -3228,7 +3228,7 @@ proc op_annot::_descend_to {i n view} {
   ## came from selected — so unselect first or the next descend refuses with
   ## `no-selection` / picks the wrong target. `fast nodraw` is
   ## src/xschem.tcl:3717's cheaper form: no status traffic, no selection draw.
-  catch {xschem unselect_all}
+  catch {xschem unselect_all own}
   catch {xschem select instance $i fast nodraw}
   if {[string trim $view] ne {}} { catch {set ::hi_descend_view_path $view} }
   set rc [catch {xschem descend $n 2} res opts]
@@ -3656,7 +3656,7 @@ proc op_annot::save_cards {} {
     ## so this is a real precondition. With the user's selection parked it finds
     ## nothing of theirs; it still clears what is selected when nothing was
     ## parked because a gesture is under way (then all is as before issue 1923).
-    xschem unselect_all
+    xschem unselect_all own
     xschem set no_draw 1
     xschem set no_undo 1
     ::op_annot::_walk $root $idx {}

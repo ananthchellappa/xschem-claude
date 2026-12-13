@@ -182,6 +182,13 @@ proc why {r} {
     return $o
 }
 proc nlines {lines pat} { llength [lsearch -all -glob $lines $pat] }
+# issue 2250: every click's line ends with the pick distance of
+# its view, the crosshair's too. A row that reads the rest of the lines takes the word off, and
+# says that every click's line had it.
+# 1 when a line ends with `-pick <d>`, <d> a number above 0 (a token that is no number is no distance)
+proc pickword {l} { expr {[regexp { -pick (\S+)$} $l -> d] && [string is double -strict $d] && $d > 0} }
+proc nopick {lines} { set o {} ; foreach l $lines { if {[pickword $l]} { regsub { -pick \S+$} $l {} l } ; lappend o $l } ; return $o }
+proc allpick {lines} { foreach l $lines { if {[string match {xschem select_at *} $l] && ![pickword $l]} { return 0 } } ; return 1 }
 proc place {st nm} { lindex [lsearch -inline -index 0 [dict get $st devs] $nm] 1 }
 proc at {nm} { lrange [xschem instance_coord [idx $nm]] 2 5 }
 
@@ -262,8 +269,8 @@ if {[logfile] eq {}} {
         set r [session_replay {clickat 0 0 ; b3 200 -60 1}]
         lassign $r lines sess
         check "RD2241-R1 V1 clicked, Shift + right button on the wire above R1: V1, that wire and the nets on them are selected (more than two objects); the lines are the click's with `add` and `xschem connected_nets`; the log's lines given again end with the session's selection" \
-            [list [same $r] [expr {[llength [dict get $sess sel]] > 2}] [nlines $lines {xschem select_at * add}] [lindex $lines end]] \
-            {1 1 1 {xschem connected_nets}}
+            [list [same $r] [expr {[llength [dict get $sess sel]] > 2}] [nlines $lines {xschem select_at * add -pick *}] [lindex $lines end]] \
+            {1 1 1 {xschem connected_nets}}   ;# issue 2250: with no crosshair the line of a click goes on with the pick distance of the view, after `add`
         if {![same $r]} { puts "      [why $r]" }
         set r [session_replay {clickat 0 0 ; b3 200 -60 1 ; key 65535}]
         check "RD2241-R2 the same, then the Delete key: the session deleted V1, the labels and the wires on it and the wire above R1; the log's lines given again delete the same" \
@@ -272,7 +279,7 @@ if {[logfile] eq {}} {
         set r [session_replay {clickat 0 0 ; b3 200 0 4}]
         lassign $r lines sess
         check "RD2241-R3 V1 clicked, Ctrl + right button on R1: both devices and their nets are selected; the last line is `xschem connected_nets 1`; the log's lines given again end with the session's selection" \
-            [list [same $r] [expr {[llength [dict get $sess sel]] > 2}] [nlines $lines {xschem select_at * add}] [lindex $lines end]] \
+            [list [same $r] [expr {[llength [dict get $sess sel]] > 2}] [nlines $lines {xschem select_at * add -pick *}] [lindex $lines end]] \
             {1 1 1 {xschem connected_nets 1}}
         if {![same $r]} { puts "      [why $r]" }
         set r [session_replay {b3 0 -60 1 ; key 65535}]
@@ -484,8 +491,8 @@ if {[logfile] eq {}} {
         set r [session_replay {set ::draw_crosshair 1 ; set ::escape_deselects 0 ; clickat 0 0 ; clickat 900 900 ; esc ; key 65535 ; set ::draw_crosshair 0}]
         set ::draw_crosshair 0 ; set ::escape_deselects $ed
         lassign $r lines sess rep
-        check "RD2242-C10 the user's settings (the crosshair stands for the pointer, `escape_deselects` 0): V1 clicked, a click on the empty sheet, Escape, the Delete key: the lines are `xschem select_at 0 0` and `xschem unselect_all`, nothing else; nothing is deleted in the session or in the replay" \
-            [list [same $r] $lines [place $rep V1]] {1 {{xschem select_at 0 0} {xschem unselect_all}} {0 0 0 0}}
+        check "RD2242-C10 the user's settings (the crosshair stands for the pointer, `escape_deselects` 0): V1 clicked, a click on the empty sheet, Escape, the Delete key: the lines are `xschem select_at 0 0` (with the pick distance of the view behind it, issue 2250) and `xschem unselect_all`, nothing else; nothing is deleted in the session or in the replay" \
+            [list [same $r] [nopick $lines] [allpick $lines] [place $rep V1]] {1 {{xschem select_at 0 0} {xschem unselect_all}} 1 {0 0 0 0}}
         if {![same $r]} { puts "      [why $r]" }
         # a second tab on the same file: the boxes it raises are answered at once
         foreach b {tk_messageBox alert_ ask_save} { if {[llength [info commands ::$b]]} { rename ::$b ::${b}_2241 } }
@@ -641,29 +648,29 @@ if {[logfile] eq {}} {
         set r [session_replay "$on clickat 0 0 ; shiftclick 200 0 ; dragto 0 0 -100 0 ; xschem unselect_all
                                hover 350 0 ; key 109 ; twoclicks 350 0 350 300 ; set ::draw_crosshair 0"]
         lassign $r lines sess
-        check "RD-X1 with the crosshair: a click, a Shift click, a drag of the selection, `xschem unselect_all`, a pick-up after `m`: the lines are what they were before these issues, byte for byte, and the replay ends as the session" \
-            [list [same $r] $lines] \
-            {1 {{xschem select_at 0 0} {xschem select_at 200 0 add} {xschem move_objects -100 0 kissing stretch} {xschem unselect_all} {xschem select_at 350 0} {xschem move_objects 0 300 kissing stretch}}}
+        check "RD-X1 with the crosshair: a click, a Shift click, a drag of the selection, `xschem unselect_all`, a pick-up after `m`: the lines are what they were before these issues, each click's with the pick distance of its view behind it (issue 2250), and the replay ends as the session" \
+            [list [same $r] [nopick $lines] [allpick $lines]] \
+            {1 {{xschem select_at 0 0} {xschem select_at 200 0 add} {xschem move_objects -100 0 kissing stretch} {xschem unselect_all} {xschem select_at 350 0} {xschem move_objects 0 300 kissing stretch}} 1}
         if {![same $r]} { puts "      [why $r]" }
         set ::draw_crosshair 0
         set r [session_replay "$on clickat 200 0 ; dragto 0 0 -100 0 ; set ::draw_crosshair 0"]
         lassign $r lines sess
         check "RD-X2 with the crosshair: R1 selected, V1 dragged: the three lines that were written before, the third with the word `deselect`, then `xschem select instance <n of R1>`, and no other line; the replay ends with R1 selected" \
-            [list [same $r] $lines] \
-            [list 1 [list {xschem select_at 200 0} {xschem select_at 0 0} {xschem move_objects -100 0 kissing stretch deselect} "xschem select instance [idx R1]"]]
+            [list [same $r] [nopick $lines] [allpick $lines]] \
+            [list 1 [list {xschem select_at 200 0} {xschem select_at 0 0} {xschem move_objects -100 0 kissing stretch deselect} "xschem select instance [idx R1]"] 1]
         if {![same $r]} { puts "      [why $r]" }
         set ::draw_crosshair 0
         set r [session_replay "$on dragto 0 0 -100 0 ; set ::draw_crosshair 0 ; key 65535"]
         lassign $r lines sess rep
         check "RD-X4 with the crosshair: nothing selected, V1 dragged (the commonest drag), the Delete key: the two lines that were written before and the one word, nothing after; nothing is selected, so the Delete key deletes nothing, in the session and in the replay" \
-            [list [same $r] $lines [place $sess V1] [place $rep V1]] \
-            {1 {{xschem select_at 0 0} {xschem move_objects -100 0 kissing stretch deselect}} {-100 0 0 0} {-100 0 0 0}}
+            [list [same $r] [nopick $lines] [allpick $lines] [place $sess V1] [place $rep V1]] \
+            {1 {{xschem select_at 0 0} {xschem move_objects -100 0 kissing stretch deselect}} 1 {-100 0 0 0} {-100 0 0 0}}
         if {![same $r]} { puts "      [why $r]" }
         set ::draw_crosshair 0
         set r [session_replay "$on clickat 0 0 ; b3 200 -60 1 ; set ::draw_crosshair 0"]
         lassign $r lines sess
         check "RD-X3 with the crosshair: V1 clicked, Shift + right button on the wire above R1: `xschem select_at 0 0`, `xschem select_at 200 -60 add`, `xschem connected_nets`" \
-            [list [same $r] $lines] {1 {{xschem select_at 0 0} {xschem select_at 200 -60 add} {xschem connected_nets}}}
+            [list [same $r] [nopick $lines] [allpick $lines]] {1 {{xschem select_at 0 0} {xschem select_at 200 -60 add} {xschem connected_nets}} 1}
         set ::draw_crosshair 0
     }
 

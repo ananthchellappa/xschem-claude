@@ -621,7 +621,7 @@ static void log_one_deselected(const Selected *sel)
  * (add_wire_from_wire()); and at a plain press on the EMPTY sheet (a click there, or the
  * press that begins a selection rectangle; the user's ruling of 12 December 2026, issue 2242).
  * A gesture that leaves the selection as the user had it never writes that line: not a drag
- * of an object, and the rectangle itself has no line.
+ * of an object. The rectangle's own line is rect_line_end()'s (issue 2251).
  * log_selection_given_back(): NO `xschem unselect_all`. The drag's own line carries the word
  * `deselect` (end_move_copy_logged(); in the one-shot form of `xschem move_objects`,
  * scheduler.c, the word lets everything go after the move, by unselect_all(), which writes
@@ -651,6 +651,341 @@ static void log_selection_given_back(void)
       default: break;
     }
   }
+}
+
+/* ISSUE 2251 -- A SELECTION RECTANGLE OF THE USER'S HAND WRITES ITS LINE. A rectangle dragged
+ * over the sheet wrote nothing into the session log, so the log given again ended with other
+ * objects selected than the session, and the next key acted on them (measured: after the
+ * rectangle and the Delete key the replay deleted one device where the session deleted five
+ * other objects). The line is the command a script has for an area, with the words that say
+ * what the hand's rectangle did:
+ *   xschem select_inside x1 y1 x2 y2 [replace] [touch | stretch | nostretch]   it selected
+ *   xschem select_inside x1 y1 x2 y2 0 [touch]                                 it unselected
+ * `replace`: in place of the selection (the plain rectangle lets the selection go first);
+ * without it the rectangle adds (Shift held, or a rectangle too small to have let anything
+ * go). `touch`: what the rectangle touches (dragged to the left with `select_touch` on), else
+ * what it holds, with the ends of wires and shapes inside it taken for a stretch (`stretch`:
+ * Ctrl held turns the setting `enable_stretch` round) or not (`nostretch`). The objects are
+ * found by the sheet's coordinates, so the view of the replay does not matter for a wire, a
+ * device or a shape. A TEXT's box is measured with the view's font, and its edge moves a little
+ * with the zoom: a rectangle whose edge lies that near a text's edge can take the text at one
+ * zoom and not at another (a Limit of issue 2251).
+ * THE LINE IS PROVED BEFORE IT IS WRITTEN. What a rectangle ends with is not only what its
+ * last shape holds: with `incremental_select` on it keeps what it held on the way (dragged
+ * out and back), a Shift rectangle takes the object under its press off again, a rectangle
+ * of a few pixels lets nothing go. So the marks of the selection are noted when the
+ * rectangle begins (rect_line_begin(), before it changes anything) and at its end the command
+ * of the line is carried out on those marks, with the figures as the line prints them, and
+ * compared with what the session has (sel_marks_walk(), select.c); the session's marks are
+ * put back after it. Where the command alone gives the session's end, the line stands alone
+ * (the last shape or the largest shape of the way, with the stretch of the end or the other
+ * one: rect_line_solve()); where none does, the line that leaves the fewest objects to name
+ * is followed by one `xschem select <kind> <n> [clear]` for every object that differs
+ * (rect_line_say()), all in the log's file alone, and the Command window shows one line. A
+ * wire, a shape or a polygon that keeps one END or some points taken for a stretch which none
+ * of those lines takes has no line (no command names an end or a point): a comment says so.
+ * Written only when the rectangle took or let go something, for the rectangle of a drag on
+ * the sheet alone: the band of a pick mode (`xschem pick_band`) and a typed `xschem
+ * select_inside` never come here. A rectangle given up by Escape before its release writes
+ * what it changed until then (rect_line_given_up()).
+ * Rows of tests/headless/test_rectangle_line_2251.tcl. */
+static unsigned short *rect_base = NULL;   /* the marks before the rectangle changed anything */
+static int rect_base_n = 0;                /* how many marks */
+static int rect_base_pins = 0;             /* a pin was selected then */
+static Xschem_ctx *rect_base_ctx = NULL;   /* the window of the rectangle */
+static int rect_line_unsaid = 0;           /* objects whose mark no line can say */
+static int rect_line_said = 0;             /* lines written for single objects */
+/* THE WAY OF THE RECTANGLE (issue 2251). What a
+ * rectangle ends with is what its steps took, and a step is given its own shape and its own
+ * stretch (Ctrl at that moment). So before every step its shape and its stretch are noted
+ * (rect_line_way()), and at the end the line is looked for among: the shape at the end and the
+ * LARGEST shape the way reached (that one first where the steps took what they held), each
+ * with the stretch of the end and, where the steps were given both, with the other one. The
+ * first line that gives the session's end is written, alone and shown. A rectangle dragged out and back, with `incremental_select` on, wrote one line per
+ * object into the Command window (thousands on a large sheet, and the release stalled); it now
+ * writes the one line of its largest shape. Ctrl let go before the button wrote `nostretch`
+ * and the replay lost the wire's end; it now writes `stretch`. */
+static double rect_way_box[4];             /* the largest shape its steps reached */
+static double rect_way_last[4];            /* the shape of its last step */
+static int rect_way_any = 0;               /* a step was noted */
+static int rect_way_words = 0;             /* the stretch its steps were given: 1 without, 2 with */
+static int rect_way_stretch = 0;           /* the last step's */
+/* the writer of the lines that say single objects: log_action(), or the file alone */
+static void (*rect_log)(const char *fmt, ...) = log_action;
+
+static void rect_line_drop(void)
+{
+  my_free(_ALLOC_ID_, &rect_base);
+  rect_base_n = 0;
+  rect_base_pins = 0;
+  rect_base_ctx = NULL;
+  rect_way_any = 0;
+  rect_way_words = 0;
+  rect_way_stretch = 0;
+}
+
+static void rect_line_begin(void)
+{
+  rect_line_drop();
+  if(!log_action_on()) return;
+  rect_base_n = sel_marks_walk(0, NULL, NULL, NULL);
+  rect_base = my_malloc(_ALLOC_ID_, ((size_t)rect_base_n + 1) * sizeof(unsigned short));
+  sel_marks_walk(1, rect_base, NULL, NULL);
+  rect_base_pins = xctx->pin_sel_active ? 1 : 0;
+  rect_base_ctx = xctx;
+}
+
+/* before every step of the rectangle (select_rect() with RUBBER works on the shape as it stands
+ * BEFORE the pointer's new place is taken): that shape and the stretch the step is given */
+static void rect_line_way(int stretch)
+{
+  double x1, y1, x2, y2;
+  if(!rect_base || rect_base_ctx != xctx) return;
+  x1 = xctx->nl_xr; y1 = xctx->nl_yr; x2 = xctx->nl_xr2; y2 = xctx->nl_yr2;
+  RECTORDER(x1, y1, x2, y2);
+  rect_way_last[0] = x1; rect_way_last[1] = y1; rect_way_last[2] = x2; rect_way_last[3] = y2;
+  if(!rect_way_any) {
+    memcpy(rect_way_box, rect_way_last, sizeof(rect_way_box));
+    rect_way_any = 1;
+  } else {
+    if(x1 < rect_way_box[0]) rect_way_box[0] = x1;
+    if(y1 < rect_way_box[1]) rect_way_box[1] = y1;
+    if(x2 > rect_way_box[2]) rect_way_box[2] = x2;
+    if(y2 > rect_way_box[3]) rect_way_box[3] = y2;
+  }
+  rect_way_words |= stretch ? 2 : 1;
+  rect_way_stretch = stretch ? 1 : 0;
+}
+
+/* one object whose mark the area's line does not give: its own line, by kind and number (the
+ * words of log_one_deselected() and of the forms' lines), or no line where the mark is an end
+ * or some points */
+static void rect_line_differs(int type, int col, int n, unsigned short was, unsigned short is)
+{
+  const char *clear;
+  (void)was;
+  if(is != SELECTED && is != 0) { rect_line_unsaid++; return; }
+  clear = is ? "" : " clear";
+  rect_line_said++;
+  switch(type) {
+    case WIRE:    rect_log("xschem select wire %d%s", n, clear); break;
+    case xTEXT:   rect_log("xschem select text %d%s", n, clear); break;
+    case ELEMENT: rect_log("xschem select instance %d%s", n, clear); break;
+    case xRECT:   rect_log("xschem select rect %d %d%s", col, n, clear); break;
+    case LINE:    rect_log("xschem select line %d %d%s", col, n, clear); break;
+    case POLYGON: rect_log("xschem select poly %d %d%s", col, n, clear); break;
+    case ARC:     rect_log("xschem select arc %d %d%s", col, n, clear); break;
+    default:      rect_line_said--; break;
+  }
+}
+
+/* the lines that take the selection from the marks `from` to the marks `fin`; answers how many
+ * lines it wrote and leaves in rect_line_unsaid the objects no line can say */
+static int rect_line_say(unsigned short *from, const unsigned short *fin, int n,
+                         int pins_from, int pins_now)
+{
+  int i, any_from = 0, any_fin = 0, lines = 0;
+  for(i = 0; i < n; ++i) { if(from[i]) any_from = 1; if(fin[i]) any_fin = 1; }
+  if((pins_from && !pins_now) || (any_from && !any_fin)) {
+    rect_log("xschem unselect_all");     /* everything was let go, the pins with it */
+    memset(from, 0, (size_t)n * sizeof(unsigned short));
+    lines++;
+  }
+  rect_line_unsaid = 0;
+  rect_line_said = 0;
+  sel_marks_walk(3, from, fin, rect_line_differs);
+  lines += rect_line_said;
+  if(rect_line_unsaid) {
+    rect_log("# %d object(s) of the selection rectangle keep one end or some points taken for a "
+             "stretch where the line(s) above take the whole object, another end or nothing: "
+             "no line of the log names an end or a point", rect_line_unsaid);
+    lines++;
+  }
+  return lines;
+}
+
+/* one trial: the command of a line carried out on the marks `from`; `out` gets the marks after
+ * it and the answer is in how many places they are not the session's (`fin`) */
+static int rect_line_try(unsigned short *from, const unsigned short *fin, unsigned short *out,
+                         int n, int stretch, int touch, int sel, const double *b)
+{
+  int i, d = 0;
+  sel_marks_walk(2, from, NULL, NULL);
+  if(touch) select_touch(b[0], b[1], b[2], b[3], sel);
+  else select_inside(stretch, b[0], b[1], b[2], b[3], sel);
+  sel_marks_walk(1, out, NULL, NULL);
+  for(i = 0; i < n; ++i) if(out[i] != fin[i]) d++;
+  return d;
+}
+
+/* The line of a rectangle of the hand. `ended` 1: after its END, `stretch` is what that END was
+ * given. `ended` 0: given up before its release (Escape); what it changed until then.
+ * One line where one line gives the session's end. Where none does (a way that is no one
+ * shape; an end or a point that only a step took): the line that leaves the fewest objects to
+ * name, then one `xschem select <kind> <n> [clear]` for each of those, ALL TO THE FILE ALONE,
+ * and the Command window shows ONE line that says how many objects are selected after the
+ * rectangle (no flood there, and the release is not held up by the pane). */
+static void rect_line_solve(int ended, int stretch)
+{
+  unsigned short *fin = NULL, *zero = NULL, *cand = NULL, *cand2 = NULL, *best = NULL;
+  int n, pins, sel, touch, i, a, w, base_any = 0, fin_any = 0, seen;
+  int best_d = -1, best_mode = 0, best_w = 0, best_a = 0; /* mode: 1 in place, 2 added, 3 unselected */
+  int dirty = 0, tried = 0, nareas = 0, nwords = 1, word[2];
+  int st_ui = 0, st_last = 0, st_reb = 0;
+  double area[2][4];
+  char box[160];
+  Selected first;
+  size_t row, bytes;
+
+  if(!rect_base || rect_base_ctx != xctx || !log_action_on()) { rect_line_drop(); return; }
+  if(ended) rebuild_selected_array();
+  n = sel_marks_walk(0, NULL, NULL, NULL);
+  if(n != rect_base_n) { rect_line_drop(); return; }
+  row = (size_t)n * sizeof(unsigned short);
+  bytes = row + sizeof(unsigned short);
+  fin = my_malloc(_ALLOC_ID_, bytes);
+  sel_marks_walk(1, fin, NULL, NULL);
+  pins = xctx->pin_sel_active ? 1 : 0;
+  if(pins == rect_base_pins && !memcmp(fin, rect_base, row)) {
+    my_free(_ALLOC_ID_, &fin);            /* it took nothing and let nothing go: no line */
+    rect_line_drop();
+    return;
+  }
+  for(i = 0; i < n; ++i) { if(rect_base[i]) base_any = 1; if(fin[i]) fin_any = 1; }
+  if(!ended && !fin_any && !pins) {       /* given up, and everything was let go with it */
+    log_action("xschem unselect_all");
+    my_free(_ALLOC_ID_, &fin);
+    rect_line_drop();
+    return;
+  }
+  sel = xctx->nl_sel ? 1 : 0;
+  touch = (tclgetboolvar("select_touch") && xctx->nl_dir == 1) ? 1 : 0;
+  /* the areas: the last shape, then the largest shape the way reached */
+  if(ended) {
+    area[0][0] = xctx->nl_xr; area[0][1] = xctx->nl_yr; area[0][2] = xctx->nl_xr2; area[0][3] = xctx->nl_yr2;
+    nareas = 1;
+    if(rect_way_any) {
+      memcpy(area[1], area[0], sizeof(area[1]));
+      if(rect_way_box[0] < area[1][0]) area[1][0] = rect_way_box[0];
+      if(rect_way_box[1] < area[1][1]) area[1][1] = rect_way_box[1];
+      if(rect_way_box[2] > area[1][2]) area[1][2] = rect_way_box[2];
+      if(rect_way_box[3] > area[1][3]) area[1][3] = rect_way_box[3];
+      nareas = 2;
+    }
+  } else if(rect_way_any) {
+    memcpy(area[0], rect_way_last, sizeof(area[0]));
+    memcpy(area[1], rect_way_box, sizeof(area[1]));
+    nareas = 2;
+  }
+  /* the figures as the line prints them: the command will read these, so the proof does too */
+  for(a = 0; a < nareas; ++a) {
+    my_snprintf(box, S(box), "%.10g %.10g %.10g %.10g", area[a][0], area[a][1], area[a][2], area[a][3]);
+    area[a][0] = area[a][1] = area[a][2] = area[a][3] = 0.0;
+    sscanf(box, "%lf %lf %lf %lf", &area[a][0], &area[a][1], &area[a][2], &area[a][3]);
+  }
+  if(nareas == 2 && !memcmp(area[0], area[1], sizeof(area[0]))) nareas = 1;
+  /* where the steps of the way took what they held (an unselecting rectangle; `incremental_select`
+   * on and the rectangle to the right, or to the left with `select_touch`), the largest shape
+   * is asked first: after an overshoot it is the one that gives the end, and the release then
+   * costs one trial as the plain rectangle's does */
+  if(nareas == 2 && (!sel || (tclgetboolvar("incremental_select") && (xctx->nl_dir == 0 || touch)))) {
+    double t[4];
+    memcpy(t, area[0], sizeof(t));
+    memcpy(area[0], area[1], sizeof(t));
+    memcpy(area[1], t, sizeof(t));
+  }
+  /* the stretch: the end's (given up: the last step's), then the other where the way had both */
+  seen = rect_way_words;
+  if(ended) { word[0] = stretch ? 1 : 0; seen |= stretch ? 2 : 1; }
+  else word[0] = rect_way_stretch;
+  if(!touch && sel && seen == 3) { word[1] = !word[0]; nwords = 2; }
+
+  zero = my_malloc(_ALLOC_ID_, bytes);
+  memset(zero, 0, bytes);
+  cand = my_malloc(_ALLOC_ID_, bytes);
+  cand2 = my_malloc(_ALLOC_ID_, bytes);
+  best = my_malloc(_ALLOC_ID_, bytes);
+  first = xctx->first_sel;
+  if(!ended) { st_ui = xctx->ui_state; st_last = xctx->lastsel; st_reb = xctx->need_reb_sel_arr; }
+  for(a = 0; a < nareas && best_d != 0; ++a) {
+    for(w = 0; w < nwords && best_d != 0; ++w) {
+      int d = -1, mode = 0;
+      if(sel && !pins) {                  /* in place of the selection */
+        d = rect_line_try(zero, fin, cand, n, word[w], touch, 1, area[a]);
+        mode = 1; tried++;
+        if(d) dirty = 1;
+      }
+      /* added to, or taken off, the selection as it stood: where both forms leave objects to
+       * name, the one that leaves fewer stands, and with as many the adding form */
+      if(d != 0 && pins == rect_base_pins && (base_any || !mode)) {
+        int d2 = rect_line_try(rect_base, fin, cand2, n, word[w], touch, sel, area[a]);
+        tried++;
+        if(d2) dirty = 1;
+        if(!mode || d2 <= d) { d = d2; mode = sel ? 2 : 3; memcpy(cand, cand2, row); }
+      }
+      if(mode && (best_d < 0 || d < best_d)) {
+        best_d = d; best_mode = mode; best_w = word[w]; best_a = a;
+        memcpy(best, cand, row);
+      }
+    }
+  }
+  if(tried) {
+    /* the session's own end again, as the rectangle left it; given up: and what Escape left of
+     * the selection's state is not mended here (the list is made anew by the walk) */
+    sel_marks_walk(2, fin, NULL, NULL);
+    xctx->first_sel = first;
+    if(!ended) { xctx->ui_state = st_ui; xctx->lastsel = st_last; xctx->need_reb_sel_arr = st_reb; }
+  }
+  {
+    void (*wr)(const char *fmt, ...) = best_d == 0 ? log_action : log_action_noecho;
+    int lines = 0;
+    if(best_mode) {
+      const char *how = touch ? " touch" : (best_w ? " stretch" : " nostretch");
+      my_snprintf(box, S(box), "%.10g %.10g %.10g %.10g",
+                  area[best_a][0], area[best_a][1], area[best_a][2], area[best_a][3]);
+      if(best_mode == 1)      wr("xschem select_inside %s replace%s", box, how);
+      else if(best_mode == 2) wr("xschem select_inside %s%s", box, how);
+      else                    wr("xschem select_inside %s 0%s", box, touch ? " touch" : "");
+      lines = 1;
+    }
+    if(best_d != 0) {
+      int now = sel_marks_walk(4, NULL, NULL, NULL);
+      if(!best_mode) memcpy(best, rect_base, row);
+      rect_log = log_action_noecho;
+      lines += rect_line_say(best, fin, n, best_mode == 1 ? 0 : rect_base_pins, pins);
+      rect_log = log_action;
+      if(rect_line_unsaid)
+        log_action("# a selection rectangle: %d object(s) selected after it; %d line(s) in the file "
+                   "of the session log say which, and %d of them keep an end or points no line names",
+                   now, lines, rect_line_unsaid);
+      else
+        log_action("# a selection rectangle: %d object(s) selected after it; %d line(s) in the file "
+                   "of the session log say which", now, lines);
+    }
+  }
+  if(tried) {
+    if(sel_style_eff() != SEL_STYLE_CLASSIC) sel_overlay_flush();
+    else if(dirty) draw();                /* classic paints each mark as it is set: paint anew */
+    else draw_selection(xctx->gc[SELLAYER], 0);
+  }
+  my_free(_ALLOC_ID_, &best);
+  my_free(_ALLOC_ID_, &cand2);
+  my_free(_ALLOC_ID_, &cand);
+  my_free(_ALLOC_ID_, &zero);
+  my_free(_ALLOC_ID_, &fin);
+  rect_line_drop();
+}
+
+/* called after the END of a rectangle of the hand; `stretch` is what that END was given */
+static void rect_line_end(int stretch)
+{
+  rect_line_solve(1, stretch);
+}
+
+/* a rectangle given up before its release (Escape): the line of what it changed until then */
+static void rect_line_given_up(void)
+{
+  rect_line_solve(0, 0);
 }
 
 /* One click in interactive net-(un)highlight mode: act on the net/label/pin under the
@@ -832,8 +1167,30 @@ void escape_terminal(void)
 {
   int hand = STARTMERGE | START_SYMPIN | PLACE_SYMBOL | PLACE_TEXT;
   int in_log = xctx && (xctx->ui_state & hand) && hand_start_in_log();
-  escape_do(1, tclgetboolvar("escape_deselects"));
+  /* ISSUES 2251, 2278 -- ESCAPE THAT LETS THE SELECTION GO WRITES THE LINE OF THAT. With
+   * `escape_deselects` on, Escape with nothing under way lets the selection go, and wrote
+   * nothing: the log given again kept it, and the next key acted on it. The line is the
+   * command the setting's own note names, `xschem unselect_all`, written AFTER the abort and
+   * only when something was selected before and nothing is now, on the same window; not where
+   * a thing in hand or a move or a copy was given up (their own lines, above and in the
+   * gates). A selection rectangle given up by Escape before its release writes what it had
+   * changed until then (rect_line_given_up()). What Escape does is unchanged.
+   * Rows E of tests/headless/test_rectangle_line_2251.tcl. */
+  int deselect = tclgetboolvar("escape_deselects");
+  Xschem_ctx *own = xctx;
+  int rect = xctx && (xctx->ui_state & STARTSELECT) && rect_base && rect_base_ctx == xctx;
+  int had = 0;
+  if(xctx && log_action_on() && !(xctx->ui_state & (hand | STARTMOVE | STARTCOPY)))
+    had = (sel_marks_walk(4, NULL, NULL, NULL) || xctx->pin_sel_active) ? 1 : 0;
+  escape_do(1, deselect);
   if(in_log && xctx && !(xctx->ui_state & hand)) log_action("xschem abort_operation 1");
+  if(!xctx || xctx != own) return;
+  if(rect) {
+    if(!(xctx->ui_state & STARTSELECT)) rect_line_given_up();
+  } else if(had && deselect) {
+    /* the marks are read, the list is not made anew: nothing here mends what the next key meets */
+    if(!sel_marks_walk(4, NULL, NULL, NULL) && !xctx->pin_sel_active) log_action("xschem unselect_all");
+  }
 }
 void escape_gesture(void) { escape_do(0, tclgetboolvar("escape_deselects")); }
 /* the same for the `u` key, which never dropped a selection: whatever escape_deselects says */
@@ -8743,11 +9100,13 @@ static void handle_motion_notify(int event, KeySym key, int state, int rstate, i
       if( ((state & Button1Mask)  && SET_MODMASK) || (xctx->ui_state & DESEL_AREA)) {
         if(mx >= xctx->mx_save) xctx->nl_dir = 0;
         else  xctx->nl_dir = 1;
+        rect_line_way(stretch); /* issue 2251: the shape and the stretch of this step */
         select_rect(stretch, RUBBER,0);
       /* select by area : determine direction */
       } else if(state & Button1Mask) {
         if(mx >= xctx->mx_save) xctx->nl_dir = 0;
         else  xctx->nl_dir = 1;
+        rect_line_way(stretch); /* issue 2251: as above */
         select_rect(stretch, RUBBER,1);
       }
     }
@@ -8780,6 +9139,7 @@ static void handle_motion_notify(int event, KeySym key, int state, int rstate, i
         if(!xctx->drag_elements) {
           int stretch = (state & ControlMask) ? !enable_stretch : enable_stretch;
           if( !(xctx->ui_state & STARTSELECT)) {
+            rect_line_begin(); /* issue 2251: the selection before the rectangle changes it */
             select_rect(stretch, START,1);
             xctx->onetime=1;
           }
@@ -8802,6 +9162,7 @@ static void handle_motion_notify(int event, KeySym key, int state, int rstate, i
        !(xctx->ui_state & STARTSELECT) &&
        !(xctx->ui_state & (PLACE_SYMBOL | PLACE_TEXT))) { /* unselect area */
       int stretch = (state & ControlMask) ? !enable_stretch : enable_stretch;
+      rect_line_begin(); /* issue 2251 */
       select_rect(stretch, START,0);
     }
     /* Select by area. Shift pressed */
@@ -8811,6 +9172,7 @@ static void handle_motion_notify(int event, KeySym key, int state, int rstate, i
       if(mx != xctx->mx_save || my != xctx->my_save) {
         if( !(xctx->ui_state & STARTSELECT)) {
           int stretch = (state & ControlMask) ? !enable_stretch : enable_stretch;
+          rect_line_begin(); /* issue 2251 */
           select_rect(stretch, START,1);
         }
         if(abs(mx-xctx->mx_save) > 8 ||
@@ -11011,6 +11373,7 @@ static void handle_button_press(int event, int state, int rstate, KeySym key, in
 
        xctx->shape_point_selected = 0;
        drag_sel_free();   /* cadence deferred-selection: wipe any leaked pre-press snapshot */
+       rect_line_drop();  /* issue 2251: and the marks of a rectangle that never came to its end */
        xctx->mx_save = mx; xctx->my_save = my;
        xctx->mx_double_save=xctx->mousex;
        xctx->my_double_save=xctx->mousey;
@@ -11172,9 +11535,21 @@ static void handle_button_press(int event, int state, int rstate, KeySym key, in
        /* select the object under the mouse and rebuild the selected array.
         * Shift held = augment (unselect_all above was skipped) -> tell the
         * select_at funnel to log the ` add` marker so replay augments too
-        * (doc/claude/specs/select_at.md). One-shot: reset right after. */
+        * (doc/claude/specs/select_at.md). One-shot: reset right after.
+        * Issue 2249: Ctrl held augments as well (the same two tests above skip the
+        * unselect for it), and its line said nothing of it: R1 clicked, then V1 dragged
+        * with Ctrl held moved both in the session, and the log given again moved V1 alone.
+        * The word is written for what the press DID, and only where it did it: with Shift
+        * or Ctrl held AND something selected at the press (an object or a pin; nothing is
+        * let go before this point with either key held). With nothing selected the press
+        * took the one object and its line is the plain one, which lets go in the replay
+        * whatever a gesture without a line had let go in the session: with the word there
+        * the replay kept it, and the drag and the Delete key that followed took it too. */
        if(!already_selected) {
-         select_at_add = (state & ShiftMask) ? 1 : 0;
+         int had_sel = 0;
+         if(!no_shift_no_ctrl) /* the marks are read; the list is made anew below, as it was */
+           had_sel = (sel_marks_walk(4, NULL, NULL, NULL) || xctx->pin_sel_active) ? 1 : 0;
+         select_at_add = had_sel;
          select_object(ax, ay, SELECTED, 0, &sel);
          select_at_add = 0;
        }
@@ -11282,6 +11657,32 @@ static void launcher_off_at_press(Xschem_ctx *own)
   if(xctx->lastsel != 1) return;
   action_pos_of(X_TO_XSCHEM(xctx->mx_save), Y_TO_XSCHEM(xctx->my_save), &ax, &ay);
   select_object(ax, ay, 0, 0, NULL);
+}
+
+/* ISSUE 2249 -- CTRL AND A CLICK: THE LINE OF THE OBJECT THE CLICK LETS GO AGAIN. A click with
+ * Ctrl held and no drag runs the launcher of the one object it leaves selected, and launcher()
+ * (actions.c) takes that object off the selection when it is done, launcher or not; the log had
+ * the click's `xschem select_at` and nothing for the object let go, so the log given again ended
+ * with the object selected where the session had nothing selected, and the next key acted on it.
+ * The line is the one every click that takes one object off the selection writes
+ * (log_one_deselected(): by kind and number), written AFTER the launcher ran and only when the
+ * one object is no longer selected and nothing else is, on the window of the click. What the
+ * launcher's own command does is not written here (a command that writes its own line has it
+ * before this one). Rows of tests/headless/test_ctrl_press_line_2249.tcl. */
+static void launcher_logged(Xschem_ctx *own)
+{
+  Selected one;
+  int had_one;
+
+  one.type = 0; one.n = 0; one.col = 0;
+  rebuild_selected_array();
+  had_one = (xctx->lastsel == 1);
+  if(had_one) one = xctx->sel_array[0];
+  launcher(); /* works only if lastsel == 1 */
+  launcher_off_at_press(own);
+  if(!had_one || xctx != own) return;
+  rebuild_selected_array();
+  if(xctx->lastsel == 0) log_one_deselected(&one);
 }
 
 static void handle_button_release(int event, KeySym key, int state, int button, int mx, int my,
@@ -11441,8 +11842,7 @@ static void handle_button_release(int event, KeySym key, int state, int button, 
      Xschem_ctx *own = xctx; /* issue 2078: the count goes back on the window it was taken off */
      int savesem = own->semaphore;
      xctx->semaphore = 0;
-     launcher(); /* works only if lastsel == 1 */
-     launcher_off_at_press(own);
+     launcher_logged(own); /* launcher(), launcher_off_at_press(), and the line of issue 2249 */
      window_mark_put(own, savesem);
    }
 
@@ -11466,8 +11866,7 @@ static void handle_button_release(int event, KeySym key, int state, int button, 
      }
      rebuild_selected_array();
      xctx->semaphore = 0;
-     launcher(); /* works only if lastsel == 1 */
-     launcher_off_at_press(own);
+     launcher_logged(own); /* launcher(), launcher_off_at_press(), and the line of issue 2249 */
      window_mark_put(own, savesem);
    }
 
@@ -11551,16 +11950,22 @@ static void handle_button_release(int event, KeySym key, int state, int button, 
    dbg(1, "callback(): ButtonRelease  ui_state=%d state=%d\n",xctx->ui_state,state);
    if(xctx->semaphore >= 2) return;
    if(xctx->ui_state & STARTSELECT) {
+     int probe = xctx->nl_probe;   /* a pick mode's band: it selects nothing and has no line */
+     int ended = 0, ended_stretch = 0;
      if(state & ControlMask) {
        select_rect(!enable_stretch, END,-1);
+       ended = 1; ended_stretch = !enable_stretch;
      } else {
        /* Button1 release: end of rectangle select */
        if(!(state & (Button4Mask|Button5Mask) ) ) {
          select_rect(enable_stretch, END,-1);
+         ended = 1; ended_stretch = enable_stretch;
        }
      }
      xctx->ui_state &= ~DESEL_AREA;
      rebuild_selected_array();
+     /* issue 2251: the rectangle's line, when it took or let go something */
+     if(ended && !probe) rect_line_end(ended_stretch);
      my_snprintf(str, S(str), "mouse = %.16g %.16g - selected: %d path: %s",
        xctx->mousex_snap, xctx->mousey_snap, xctx->lastsel, xctx->sch_path[xctx->currsch] );
      statusmsg(str,1);   /* held messages survive this -- the hold lives in statusmsg() (0248) */

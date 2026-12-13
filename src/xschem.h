@@ -3743,6 +3743,9 @@ extern int select_placement_riders(void);  /* issue 1977: what rode along, selec
 extern void drag_sel_free(void);          /* cadence deferred-selection: reset the pre-press snapshot */
 extern void drag_sel_snapshot(void);      /* snapshot pre-press selection ids before a transient drag-select */
 extern void drag_sel_restore_now(void);   /* restore the pre-press selection after a moved drag */
+/* issue 2251: the selection as one row of marks (count, save, put back, report what differs) */
+extern int sel_marks_walk(int what, unsigned short *m, const unsigned short *other,
+                          void (*differs)(int type, int col, int n, unsigned short was, unsigned short is));
 extern void select_attached_nets(void);
 extern void select_inside(int stretch, double x1,double y1, double x2, double y2, int sel);
 extern void select_touch(double x1,double y1, double x2, double y2, int sel);
@@ -3852,6 +3855,8 @@ extern int action_cmd_unbind(int argc, const char **argv);
 extern int action_cmd_bindings(int argc, const char **argv);
 extern void resetwin(int create_pixmap, int clear_pixmap, int force, int w, int h);
 extern Selected find_closest_obj(double mx,double my, int override_lock);
+extern double view_pick_dist(void);   /* issue 2250, findnet.c */
+extern void set_pick_dist(double d);   /* issue 2250, findnet.c */
 /* instance-only, read-only point query: index of the instance under (mx,my), or -1.
  * Selects nothing. See doc/claude/issues/0200-descend-has-no-verb-noun-pick.md */
 extern int find_closest_instance(double mx, double my, int override_lock);

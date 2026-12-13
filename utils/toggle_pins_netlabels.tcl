@@ -147,7 +147,8 @@ proc toggle_pins_netlabels {} {
   set newidx {}
   set failed [catch {
     # delete the originals: select exactly them (nothing else), then one delete
-    xschem unselect_all
+    # (issue 2278: `own`, as every deselect xschem makes for another command)
+    xschem unselect_all own
     foreach j $jobs {
       xschem select instance [lindex $j 0] nodraw
     }
@@ -169,7 +170,9 @@ proc toggle_pins_netlabels {} {
   }
 
   # ---- keep the transformed set selected -----------------------------------
-  xschem unselect_all
+  # issue 2278: a deselect xschem makes for another command says `own`: the file of the
+  # session log gets the line, the Command window is not told
+  xschem unselect_all own
   foreach i $newidx { xschem select instance $i nodraw }
 
   xschem set_modify 1

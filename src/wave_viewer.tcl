@@ -23858,7 +23858,7 @@ proc wviewer::hier_no_sheet {} {
 proc wviewer::hier_stay {tgt dev} {
   set here [wviewer::hier_now]
   if {![wviewer::hier_same $here [lrange $tgt 0 end-1]]} { return {} }
-  catch {xschem unselect_all}
+  catch {xschem unselect_all own}
   set names {}
   foreach d $dev { lappend names [lindex $d 1] }
   set selected 0

@@ -136,8 +136,9 @@ on the code before (the receipt, "The card's own measure").
   in a view zoomed in 7 steps or more the line finds nothing and Delete deletes nothing,
   where the snapped line found the wire; it holds up to 6 steps in, 5 steps out and at
   another window size. The same for a highlight click there (no net highlighted). A click
-  on a device is found by its box at any zoom. Not built; an open card of the receipt ("a
-  click's line carries its pick distance").
+  on a device is found by its box at any zoom. Built since by issue 2250: with no crosshair
+  the click's line ends with `-pick <d>`, the pick distance of the view it was made in, and
+  the command looks within it at any zoom (the crosshair's line is what it was).
 - **The third line of a highlight click is not in a SECOND log.** It is the command `xschem
   select <kind> <n> clear`, the scripts' own way to take one object off the selection; the
   `select` arm of the `xschem` command writes no line (with or without `clear`), and only a

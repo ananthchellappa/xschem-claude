@@ -5807,7 +5807,7 @@ proc traversal_body {only_subckts all_hierarchy} {
   set traversal(cnt) 0
   set save_keep $keep_symbols
   set keep_symbols 1
-  xschem unselect_all
+  xschem unselect_all own
   xschem set no_draw 1 ;# disable screen update
   xschem set no_undo 1 ;# disable undo
 
@@ -6100,7 +6100,7 @@ proc descend_hierarchy {path {redraw 1}} {
   while { [xschem get currsch] } { xschem go_back }
   # recursively descend into sub-schematics
   while { [regexp {\.} $path] } {
-    xschem unselect_all
+    xschem unselect_all own
     set inst $path
     regsub {\..*} $inst {} inst    ;# take 1st path component: xlev1[3].xlev2.m3 -> xlev1[3]
     regsub {[^.]+\.} $path {} path ;# take remaining path: xlev1[3].xlev2.m3 -> xlev2.m3
@@ -6227,7 +6227,7 @@ proc reroute_net {old new} {
   if {[probe_net $old] eq {}} {
     xschem set no_undo 0
     ## what the walk selected is let go (a call on the sheet in view selected nothing)
-    if {!$flat} { xschem unselect_all }
+    if {!$flat} { xschem unselect_all own }
     return
   }
   if {$flat} { xschem push_undo }
@@ -9132,7 +9132,7 @@ proc open_sub_schematic {{inst {}} {inst_number 0} {own {}}} {
     ## issue 2075: nor where the tab would be refused for the bench's autosave file: that
     ## refusal is said first (newwin_refused_first), and nothing is asked, written or unselected
     if {![descend_sure_refusal $inst] && ([newwin_refused_first {} {Open in new window}] || ![already_open_beside_ask])} { return 0 }   ;# issue 1961: Cancel opens nothing
-    xschem unselect_all
+    xschem unselect_all own
   } else {
     set instlist {}
     # get list of instances (instance names only)
@@ -9187,7 +9187,13 @@ proc open_sub_schematic {{inst {}} {inst_number 0} {own {}}} {
     # before newwin_defer_fullzoom, so no `after` is scheduled against a window path
     # that is about to disappear
     # issue 2171: the teardown's own line stays out of the session log (newwin_door_taken_down)
-    return [newwin_door_taken_down [list open_sub_schematic $inst] $current_win_path $new_window_path]
+    # issue 2278: the refusal leaves a device selected that no line of the log names (the
+    # last line written is this proc's own deselect), so the log says what is selected
+    # after it, as the Descend form's refusals do; the two lines are shown
+    set rc [catch {newwin_door_taken_down [list open_sub_schematic $inst] $current_win_path $new_window_path} r o]
+    catch { xschem log_action -selection }
+    if {$rc == 1} { return -options $o $r }
+    return $r
   }
   # In window mode the just-created window has not settled to its real size, so the
   # descend's zoom_full used a transient geometry (blank / off-screen until F). A new tab
@@ -9740,11 +9746,36 @@ proc descend_refusal_said {why} {
 # Descend in the CURRENT window into the chosen view.
 proc hi_descend_current {instname row iter mode} {
   lassign $row vname vtype vpath
-  xschem unselect_all
-  if {[catch {xschem select instance $instname fast}]} {
-    ciw_echo "hi_descend: cannot select $instname" error; return 0
+  ## issue 2278: IN A BUSY WINDOW THE WAY DOWN GOES NOWHERE, SO NOTHING IS LET GO FOR IT. While
+  ## another command waits in this window the engine refuses the way down before it looks at
+  ## the selection (`xschem descend`: its busy answer and its one sentence, issues 2103 and
+  ## 2172). The selection was let go and the block taken again all the same, at every press of
+  ## `OK`: what was selected beside the block was gone, and the session log gained `xschem
+  ## unselect_all` each time. There the two lines below are left out: the refusal and its
+  ## sentence are the engine's, unchanged.
+  set busy 0
+  catch {set busy [expr {[xschem get semaphore] != 0}]}
+  set lvl0 {}
+  if {!$busy} {
+    catch {set lvl0 [xschem get currsch]}
+    xschem unselect_all own
+    if {[catch {xschem select instance $instname fast}]} {
+      ciw_echo "hi_descend: cannot select $instname" error; return 0
+    }
   }
-  return [hi_descend_finish $instname $vtype $vpath $iter $mode]
+  set ok [hi_descend_finish $instname $vtype $vpath $iter $mode]
+  ## issue 2278: A WAY DOWN REFUSED FOR ANOTHER REASON THAN THE BUSY
+  ## WINDOW (unsaved edits that cannot be carried, a schematic file that is not there, a device
+  ## that is not a block) is known only after the selection was let go and the block taken:
+  ## the engine says the refusal. The log's file then held `xschem unselect_all` and no line
+  ## that takes the block, so a replay ended with nothing selected where the session had the
+  ## block, and the next Delete took the block in the session alone. What is selected after
+  ## the refusal is now a line of the log, as a refused walk of a hand writes it
+  ## (`xschem log_action -selection`: descend_stay_log_selection(), src/actions.c).
+  if {!$busy && $lvl0 ne {} && [string is false -strict $ok]} {
+    catch { if {[xschem get currsch] == $lvl0} { xschem log_action -selection } }
+  }
+  return $ok
 }
 
 # Descend into the chosen view in a NEW window ($dest==window) or NEW tab
@@ -9768,6 +9799,12 @@ proc hi_descend_newwin {instname row dest iter mode {own {}}} {
   ## issue 2075: nor where the tab would be refused for the bench's autosave file: that refusal
   ## is said first (newwin_refused_first), and nothing is asked, written or opened
   set doorverb [expr {$vtype eq {symbol} ? {Descend symbol} : {Descend}}]
+  ## issue 2278: IN A BUSY WINDOW THE DOOR IS REFUSED FIRST ALSO
+  ## WHERE THE WAY DOWN IS SURE TO BE REFUSED. The busy refusal was asked only on the road of
+  ## the box below; with the block's schematic not there the door went on in a busy window:
+  ## the selection was let go, a tab made and taken down again. Now the busy sentence, and
+  ## nothing is let go, written or opened.
+  if {$sure && [newwin_busy_refusal $doorverb]} { return 0 }
   if {!$sure && ([newwin_refused_first "hi_descend: cannot descend into $instname" $doorverb] || ![already_open_beside_ask])} { return 0 }   ;# issue 1961: Cancel opens nothing
   # carry the source window's unsaved edits across (issue 0037) -- capture BEFORE unselect_all
   # / opening the new window, while the source is still the active context
@@ -9782,7 +9819,7 @@ proc hi_descend_newwin {instname row dest iter mode {own {}}} {
   # read-only not applied). Unselecting first (as open_sub_schematic does) makes
   # schematic_in_new_window open the parent, so the descend below is a real descend that
   # preserves the hierarchy path. The target instance is re-selected after the switch.
-  xschem unselect_all
+  xschem unselect_all own
 
   # preserve an annotated raw waveform across the new window (as open_sub_schematic does)
   set rawfile {}
@@ -9854,6 +9891,10 @@ proc hi_descend_newwin {instname row dest iter mode {own {}}} {
     }
     catch { xschem new_schematic switch $current_win_path }
     catch { xschem select instance $instname fast }
+    ## issue 2278: the selection was let go above, before the
+    ## refusal was known; what is selected now is a line of the log (the comment in
+    ## hi_descend_current), so that a replay ends with the block selected as the session does
+    catch { xschem log_action -selection }
     set b [descend_refusal_brief $instname $why]
     if {$b ne {}} { catch {descend_refused_field_say $b $why} }   ;# issue 2174
     return 0
@@ -16392,8 +16433,17 @@ proc addpin::cycle_type {} {
   # left where it lands (click-acts-on-object), so a miss on empty canvas deselects.
   if {[catch {xschem set_pin_type -cycle} n] || $n == 0} {
     catch {
-      xschem unselect_all
-      xschem select_at [xschem get mousex_snap] [xschem get mousey_snap]
+      # issue 2278: over the empty sheet letting the selection go is the press's only
+      # effect, the user's own press, and its line is shown; over an object the deselect
+      # is one xschem made for the press (the file of the session log alone) and the
+      # click's own line is the one shown. `xschem object_at` reads what `select_at` takes.
+      set px [xschem get mousex_snap] ; set py [xschem get mousey_snap]
+      if {[xschem object_at $px $py] eq {}} {
+        xschem unselect_all
+      } else {
+        xschem unselect_all own
+      }
+      xschem select_at $px $py
       xschem set_pin_type -cycle
     }
   }
@@ -17737,7 +17787,7 @@ proc chksave::summary {findings saved} {
 
 # Select, and zoom to, what finding $d points at.
 proc chksave::show {d} {
-  xschem unselect_all
+  xschem unselect_all own
   set any 0
   if {[dict exists $d inst]} {
     foreach i [dict get $d inst] {

@@ -447,6 +447,35 @@ the window's, and a sheet "cut in two by Netlist and Run" is this and no pass of
   themselves (the way up has lines of its own for a move, a copy, a wire, a line and a
   shape: issues 2113 and 2114 above); the way down into an embedded symbol reaches it through `save()` when its
   `save file?` is answered `Yes`. Rows: `tests/headless/test_in_hand_given_up_when_sheet_replaced_1996.tcl`.
+- **The lines of a press with a modifier, and what a click's line carries (issues 2249, 2250).**
+  `handle_button_press()` skips its unselect for Shift AND for Ctrl, so the press's line carries
+  `add` for both (`select_at_add`, read by `select_object()`) WHEN SOMETHING WAS SELECTED AT THE
+  PRESS (an object or a pin); with nothing selected the line is the plain one, which lets go in
+  a replay whatever the session let go without a line: a Ctrl drag of an object that was
+  not selected moves it WITH the selection, and a replay must too. A Ctrl click with no drag
+  goes to the launcher's road of `handle_button_release()` (ABORT of the armed move,
+  `unselect_all`, the object selected alone, `launcher()`, which takes it off again): the two
+  places there call `launcher_logged()`, which writes `xschem select <kind> <n> clear` when the
+  one object is gone from the selection. The number is read AFTER the ABORT and before
+  `launcher()`, with no END in between (landmine 20 does not reach it). And every click's line
+  (at the arrow's place, or at the snap point where the crosshair stands for the pointer) ends
+  with `-pick <d>`, the view's pick distance
+  (`view_pick_dist()`, findnet.c), which the command gives to `find_closest_obj()` for its one
+  look (`set_pick_dist()`): a new door that calls `find_closest_obj()` between the command's
+  two `set_pick_dist()` calls would read the given distance. Nothing of the wire passes is
+  touched. Rows: `tests/headless/test_ctrl_press_line_2249.tcl`,
+  `tests/headless/test_click_line_pick_distance_2250.tcl`.
+- **A selection rectangle's line is proved on the live marks (issue 2251).** The three places
+  of `handle_motion_notify()` that begin a rectangle note the selection first
+  (`rect_line_begin()`), and the release (`handle_button_release()`, after `select_rect(END)`)
+  calls `rect_line_end()`: it saves the marks of every object (`sel_marks_walk()`, select.c),
+  carries the command of the line out on the marks as they stood before the rectangle
+  (`select_inside()` or `select_touch()`, with the figures as the line prints them), compares,
+  and PUTS THE SESSION'S MARKS BACK, with `xctx->first_sel`. Between the save and the put-back
+  the `.sel` fields are not the session's: nothing there may read them for an edit, and a new
+  field that rides with a selected object (as `selected_point[]` of a polygon does) must be
+  taken into the walk. The band of a pick mode (`xctx->nl_probe`) has no line. Rows:
+  `tests/headless/test_rectangle_line_2251.tcl`.
 - Tip/edge grabs (`grab_free_wire_vertex`, `try_grab_shape_point`) bypass
   `select_attached_nets` → **no** `stretch_select`, no fluid pipeline.
 - Mid-drag transforms: ALT-R = `ROTATE|ROTATELOCAL` (callback.c:5100), Shift-R = `ROTATE`,

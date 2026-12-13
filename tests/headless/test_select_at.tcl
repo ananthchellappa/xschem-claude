@@ -157,7 +157,9 @@ check "SA8a shift-click augments selection (2 selected)" \
 # touching the selection.
 xschem set cadsnap $cadsnap
 check "SA8b shift-click logs 'select_at ... add'" \
-  [expr {[lsearch -glob [newlines $n0] {xschem select_at * add}] >= 0}] "(new=[newlines $n0])"
+  [expr {[lsearch -glob [newlines $n0] {xschem select_at * add -pick *}] >= 0}] "(new=[newlines $n0])"
+# issue 2250: with no crosshair standing for the pointer the line of a click goes on with the pick
+# distance of the view, after `add`
 
 # issue 2239: the gate's own banner (a whole line `OVERALL: ok (<n> checks)`), then `RESULT:` last.
 if {$::fails} {

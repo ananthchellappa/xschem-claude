@@ -8963,6 +8963,79 @@ startup_quiz::add descend-line-names-view-and-copy {
          && [P_has src/scheduler.c {if(view && view[0]) tclsetvar("hi_descend_view_path", view);}]
          && [P_has src/save.c {descend_log_line("descend_symbol", n, instname_log, 0, NULL);}]}
 }
+# issue 2249: a press with Ctrl held is written as what it did.
+startup_quiz::add ctrl-press-line-takes-beside {
+  type tf  kind myth  topic {What the session log holds}
+  q   {With the Cadence keys you click R1, then drag V1 with Ctrl held: both move. The
+       session log writes the Ctrl press as a plain click, so a replay moves V1 alone.}
+  ok  false
+  why {A press with Ctrl or Shift held, with something selected, lets nothing go, and its
+       line says so with the word add: xschem select_at x y add. Replayed, both devices move
+       and stay selected. With nothing selected the line is the plain one. With the stock
+       mouse that drag is a selection rectangle, which writes its own line (issues 2249,
+       2251).}
+  proof {[P_has src/callback.c {select_at_add = had_sel;}]
+         && [P_has src/callback.c {if(xctx->lastsel == 0) log_one_deselected(&one);}]}
+}
+# issue 2250: the line of a click carries the pick distance of the view.
+startup_quiz::add click-line-carries-pick-distance {
+  type tf  kind shipped  topic {What the session log holds}
+  q   {The session log's line of a click ends with -pick and a distance, and a replay finds
+       a wire that was clicked beside it at any zoom.}
+  ok  true
+  why {A wire is picked within a few pixels of the place, so on the sheet that distance
+       follows the zoom. The line names the place the click read (the arrow's, or the snap
+       point where the crosshair stands for the pointer) and the distance of its view:
+       xschem select_at 10 -60 -pick 15.61082104, and the command looks within it at any
+       zoom (issue 2250).}
+  proof {[P_has src/util.c {my_snprintf(pickword, S(pickword), " -pick %.10g", pick);}]
+         && [P_has src/findnet.c {if(pick_given > 0.0) return pick_given * pick_given;}]
+         && [P_has src/scheduler.c {set_pick_dist(pick);               /* issue 2250: 0 = the view's own distance */}]}
+}
+# issue 2251: a selection rectangle writes its line.
+startup_quiz::add rectangle-writes-its-line {
+  type tf  kind shipped  topic {Session log: selections}
+  q   {A selection rectangle dragged over the sheet writes a line into the session log, so
+       a replay of the log selects what the rectangle selected.}
+  ok  true
+  why {The line is xschem select_inside with the rectangle's four figures and what it did:
+       replace (in place of the selection; without it the rectangle added, Shift held),
+       touch (dragged to the left), stretch or nostretch, or 0 for the Alt rectangle that
+       unselects. It is written also when the rectangle takes nothing and lets the
+       selection go; dragged out and back, its line is the largest shape (issue 2251).}
+  proof {[P_has src/callback.c {wr("xschem select_inside %s replace%s", box, how);}]
+         && [P_has src/callback.c {static double rect_way_box[4];}]
+         && [P_has src/scheduler.c {if(!strcmp(argv[i], "replace")) replace = 1;}]}
+}
+# issue 2251: Escape that lets the selection go writes its line.
+startup_quiz::add escape-deselect-writes-its-line {
+  type tf  kind shipped  topic {Session log: selections}
+  q   {With the setting escape_deselects switched on, Escape that lets your selection go
+       writes xschem unselect_all into the session log.}
+  ok  true
+  why {The setting is off unless you switch it on; with it on, Escape with nothing under way
+       lets the selection go. That had no line, so a replay kept the selection and the next
+       key acted on it. Now the line is written after the Escape, when something was
+       selected before and nothing is after (issue 2251).}
+  proof {[P_has src/callback.c {&& !xctx->pin_sel_active) log_action("xschem unselect_all");}]
+         && [P_default escape_deselects 0]}
+}
+# issue 2278: the line of a deselect xschem made for another command goes to the file alone.
+startup_quiz::add own-deselect-line-file-only {
+  type tf  kind myth  topic {Session log: selections}
+  q   {When the Descend form's OK takes you down into a block, the line xschem
+       unselect_all it wrote for the selection it let go shows in the Command window.}
+  ok  false
+  why {That line is one xschem made for another command: it is kept in the session log's
+       file, so that a replay selects what the session did, and is not shown. Where the
+       way down is refused, two shown lines say what stays selected. A line of your own
+       click or press, a command you typed, and a key or a menu entry you bound to a proc
+       of your own are shown as before (issue 2278).}
+  proof {[P_has src/scheduler.c {if(own) log_action_noecho("xschem unselect_all"); else log_action("xschem unselect_all");}]
+         && [P_has src/scheduler.c {if(!strcmp(argv[a], "own")) own = 1;}]
+         && [P_body hi_descend_current {xschem unselect_all own}]
+         && [P_body hi_descend_current {xschem log_action -selection}]}
+}
 startup_quiz::add drag-of-unselected-keeps-selection-in-log {
   type tf  kind myth  topic {Session log: moves, clicks}
   q   {You select R1, drag V1 (which was not selected) to another place and press Delete:

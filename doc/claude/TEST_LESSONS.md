@@ -697,6 +697,55 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   that file tell where it is (proc `shapetext` there), but it renames the sheet: read it
   last in a staging and load the bench again after it.
 
+- **A click held from the row before is one of the next row's lines, unless the row flushes
+  first; and a zoom row is a proof only where the code before is red at that zoom** (issues
+  2249, 2250). The line of a click waits for the next line of the log
+  (`log_action_stash_select_at()`), so a row that reads "the lines the log gained" after
+  `set n0 [logsize]` also gets the click the group before it ended with: the first row of
+  `test_ctrl_press_line_2249` counted four lines for three on the code before, and three on
+  the code after only because the cure made that last click write a line at once. Write a
+  comment line BEFORE the size is read (`xschem log_action {# end of the steps}`, as proc
+  `session` of `tests/headless/press_lines_2249.tcl` does), not only after the steps. And a
+  row that gives a click's line again "in a zoomed view" names its number of steps from a run
+  on the code before: at another window size the view of the whole sheet has another zoom,
+  and the row that zoomed in 8 steps was green without the repair (the wire was still within
+  the view's distance); 12 steps is red there. Run the row once with `XSCHEM=<the build
+  before> tests/headless/run_suites.sh --logdir <suite>` before it counts as a proof.
+- **Four things the rows of a selection's line taught** (issues 2250, 2251, 2278).
+  (1) `xschem zoom_in` zooms about the pointer's last place: a row that zooms in the session
+  after rows that left the pointer elsewhere puts the pointer on its object first (`pl_hover`),
+  or its click lands off the window and the row reads "no lines" (row B2250-C5 did, once a
+  sweep of clicks stood before it). (2) `tests/headless/run_suites.sh` hands on only the lines
+  of a suite that begin `FAIL`, `FATAL` or `skip:`: a failing row's reason printed with blanks
+  in front is lost, so the suites of this item print it as `FAIL-why: ...`; and a row whose
+  expected value was guessed is corrected from that line, never from a second guess. (3) After
+  Escape with `escape_deselects` off the objects stay marked and listed (`xschem selection`,
+  `xschem get lastsel`) and the window's selection bit is off (`xschem get ui_state` is 0), so
+  the Delete key does nothing: a row that presses a key after such an Escape reads the bit, a
+  row that reads the list does not, and the two disagree (row B2251-L13 presses no key there).
+  (4) A text's box is not the same in every view: a row that gives a click's line again at
+  many views counts the clicks on a text's edge apart (row B2250-C11), or it pins a figure
+  that follows the font.
+- **Three more from the same item** (issues 2251, 2278). (1) A row that
+  asks a proc's body for a call (`regexp ... [info body ::p]`) reads the proc's COMMENTS too:
+  a comment that names the command made row B2278-T1 red; take the lines that begin with `#`
+  out of the body first. (2) A gesture whose rectangle ends exactly ON an object's coordinate
+  takes it at one zoom and not at another (the pixel the pointer stands on is a little beside
+  the figure): another bench took a wire's end at x = 200 where the suite's
+  bench, with another view of the whole sheet, did not, and the row measured nothing. Give
+  the edge ten units of margin. (3) **What a row of the stock profile sees depends on
+  which profile the PROCESS ran first, not on the display.** In the stock profile a move
+  of a stretched end gives ONE slanted wire where the stock profile was the first one of the
+  process, and TWO right-angled wires where it was set after the Cadence profile in the same
+  process (the Cadence profile leaves settings behind that the stock settings line does not
+  put back). Measured with and without a display, before the issue and after it: the same
+  on all four. A session that ran the Cadence rows first and a fresh xschem that did not
+  therefore differ in the move's wires; the first write-up of this blamed the display, which
+  the measurement did not bear out. A row of that profile compares the ENDS of the selection
+  across the two and asks only that the wire went along in both (row B2251-L23s). When a row
+  differs between a session and a fresh xschem, vary the ORDER of the profiles before the
+  display.
+
 ## 2. Text scans, names and Tcl parse traps
 
 - **An `expr` ternary hands a text that reads as a number back as that number.**

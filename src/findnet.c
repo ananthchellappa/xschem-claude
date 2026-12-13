@@ -25,6 +25,39 @@
 static double distance; /* safe to keep even with multiple schematics */
 static Selected sel; /* safe to keep even with multiple schematics */
 
+/* ISSUE 2250 -- THE PICK DISTANCE OF A CLICK IS THE VIEW'S, AND A COMMAND CAN BE GIVEN ONE.
+ * A wire, a line, a polygon, an arc and the border of a rectangle are found within a distance
+ * of the place asked that is a fixed stretch of the SCREEN (CADWIREMINDIST pixels), so on the
+ * sheet it follows the zoom. The session log's line of a click names a place on the sheet; given
+ * again in a view zoomed further in, a place beside a wire lay outside the smaller distance and
+ * the line found nothing (with the stock settings, where the line names the arrow's own place:
+ * a click 3 beside a wire, then Delete, deleted nothing in the replay). So the line of such a
+ * click carries the distance of the session's view (log_action_stash_select_at(), util.c) and
+ * `xschem select_at x y -pick <d>` (scheduler.c) looks with THAT distance, whatever the view.
+ * view_pick_dist()   the distance of the view as it is now, in the sheet's units
+ * set_pick_dist(d)   d > 0: find_closest_obj() looks with d until set_pick_dist(0) is called;
+ *                    the command sets it around its ONE look and takes it down again, so no
+ *                    click, key or other command ever reads a given distance.
+ * A device and a text are found by their box and read no distance themselves, but the closest
+ * object of all kinds is the one taken, so what the distance reaches decides between a device
+ * and a wire beside it too. A pin's own pick (pins_in_pick_radius()) is not asked by
+ * `select_at` and stays the view's. */
+static double pick_given = 0.0;
+double view_pick_dist(void)
+{
+  return CADWIREMINDIST * xctx->zoom * tk_scaling;
+}
+void set_pick_dist(double d)
+{
+  pick_given = d > 0.0 ? d : 0.0;
+}
+/* the distance, squared (the form the wire, line, polygon and arc finders compare with) */
+static double pick_dist2(void)
+{
+  if(pick_given > 0.0) return pick_given * pick_given;
+  return CADWIREMINDIST * CADWIREMINDIST * xctx->zoom * xctx->zoom * tk_scaling * tk_scaling;
+}
+
 static void find_closest_wire(double mx, double my, int override_lock)
 /* returns the net that is closest to the mouse pointer */
 /* if there are nets and distance < CADWIREMINDIST */
@@ -33,7 +66,7 @@ static void find_closest_wire(double mx, double my, int override_lock)
  int i, w=-1;
  double threshold;
  double d = distance;
- threshold = CADWIREMINDIST * CADWIREMINDIST * xctx->zoom * xctx->zoom * tk_scaling * tk_scaling;
+ threshold = pick_dist2(); /* issue 2250: the view's, or the one a command was given */
 
  dbg(1, "threshold=%g\n", threshold);
  for(i=0;i<xctx->wires; ++i)
@@ -141,7 +174,7 @@ static void find_closest_polygon(double mx, double my, int override_lock)
  double x1, y1, x2, y2;
  double threshold;
  double d = distance;
- threshold = CADWIREMINDIST * CADWIREMINDIST * xctx->zoom * xctx->zoom * tk_scaling * tk_scaling;
+ threshold = pick_dist2(); /* issue 2250: the view's, or the one a command was given */
  for(c=0;c<cadlayers; ++c)
  {
   if(!xctx->enable_layer[c]) continue;
@@ -186,7 +219,7 @@ static void find_closest_line(double mx, double my, int override_lock)
  int i, c, l = -1, col = 0;
  double threshold;
  double d = distance;
- threshold = CADWIREMINDIST * CADWIREMINDIST * xctx->zoom * xctx->zoom * tk_scaling * tk_scaling;
+ threshold = pick_dist2(); /* issue 2250: the view's, or the one a command was given */
  for(c=0;c<cadlayers; ++c)
  {
   if(!xctx->enable_layer[c]) continue;
@@ -353,7 +386,7 @@ static void find_closest_arc(double mx, double my, int override_lock)
  int match;
  double threshold;
  double d = distance;
- threshold = CADWIREMINDIST * CADWIREMINDIST * xctx->zoom * xctx->zoom * tk_scaling * tk_scaling;
+ threshold = pick_dist2(); /* issue 2250: the view's, or the one a command was given */
 
  for(c=0;c<cadlayers; ++c)
  {
@@ -411,7 +444,7 @@ static void find_closest_arc(double mx, double my, int override_lock)
 static void find_closest_box(double mx ,double my, int override_lock)
 {
  double tmp;
- double threshold = CADWIREMINDIST * xctx->zoom * tk_scaling;
+ double threshold = pick_given > 0.0 ? pick_given : CADWIREMINDIST * xctx->zoom * tk_scaling; /* issue 2250 */
  int i, c, r=-1, col = 0;
  double d = distance;
 

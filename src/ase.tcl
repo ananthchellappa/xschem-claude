@@ -25054,7 +25054,7 @@ proc ase::hier_redescend {names target {passed {}} {ask 0} {sheets {}}} {
       if {$road eq {view}} { set ::hi_descend_view_path $s }
       set rc [catch {
         catch {xschem log_action -suppress push}
-        catch {xschem unselect_all}
+        catch {xschem unselect_all own}
         catch {xschem log_action -suppress pop}
         xschem select instance $iname fast
         xschem descend [expr {$own ? {-own} : {-fallback}}] $copy $form
