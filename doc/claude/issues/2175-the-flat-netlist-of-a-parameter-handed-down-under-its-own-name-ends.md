@@ -1,6 +1,6 @@
 # 2175 — The flat netlist of a parameter handed down under its own name ends
 
-**STAMP:** `v1 claim=fixed tree=5482231da stamped=2026-12-11 fix=taken open=4`
+**STAMP:** `v1 claim=fixed tree=c81bc62c2 stamped=2026-12-12 fix=taken open=3`
 
 Item F of the twelfth round of the batch `doc/claude/left_1915_batch/`: one card of the batch's
 decision page (`the-flat-netlist-of-a-library-example-never-ends`, option `scan`), answered by
@@ -52,8 +52,7 @@ search goes on BEHIND the value that was put in, never through it.
   'VTH+0.1' 0 )`), as in the hierarchical netlist, for a level above to give. The second flat
   netlist is the first, byte for byte.
 - `W='W*2'` ends too: the source inside reads `V=''W*2'*3'`, the value put in once. That is
-  the line as it is written, not a line a simulator takes; see "What the flat netlist says"
-  below.
+  the line as it is written, not a line a simulator takes (Limits).
 - Every other flat netlist of the library is the file it was. The list: the 182 sheets that
   `git ls-files xschem_library` names with `.sch` (the text of 44 of them holds an instance
   line with a parameter).
@@ -72,7 +71,7 @@ inside the value that was just put in (the characters on both sides of it are ke
 neither is a letter, a digit or `_`), and a value that holds its own name is exactly the case
 that never ended.
 
-## What the flat netlist says (the repair pass, rulings R1 and R2)
+## What the flat netlist says
 
 **An EXPRESSION of the parameter's own name** (`W={W*2}`, `W='W*2'`) froze the window before;
 now the step ends, and what it writes is not always right: below the first level the flat
@@ -82,35 +81,35 @@ simulators, hierarchical against flat): `W={W*2}` at two levels with `.param W=1
 4 by hand and hierarchical, **2 flat**; `W={W*2}` at the middle level only, whose `W` is 1k,
 with another `.param W=5k` at the top: 2 hierarchical, **10 flat**; directly under the top: 2
 and 2, right; the same shapes in quotes: a line no simulator takes (`R=''W*2''`, a fatal error
-in both). A freeze was loud and a wrong value is not, so the step says it, ONLY where the old
-search never left (the value that was put in holds the parameter's name again and is not the
-bare name):
+in both). A freeze was loud and a wrong value is not, so the step says it.
 
-- a comment line in the flat netlist, right ahead of the device's line:
-  `** flat netlist: instance R1_X1_X2: parameter W is handed down as an expression of its own
-  name. Below the first level a flat netlist reads the names of such an expression at the top
-  level, so the value can differ from the hierarchical netlist: make the hierarchical netlist,
-  or hand the parameter down as a plain name or a number.` (the netlist's line breaker folds
-  it with `*+`);
-- the same sentence ONCE for a netlist where the step's messages go: `subst_param()` notes the
-  name, `own_name_say()` and `flat_say()` write it on the step's error output, and proc
-  `netlist` hands it to `flat_netlist_say`: into the Command window's pane (the window that is
-  open at the start: seen there off screen at 1366x768, by the tree's own start line and by
-  the workarea's), and on the terminal xschem was started from when that pane cannot be seen
-  or there is no display. It is kept in the Tcl variable `flat_netlist_said`. Before this, any
-  word on the step's error output made proc `netlist` raise ("evaluation of script ...
-  failed" on the terminal) though the file was written; a line of the step is no failure now,
-  and everything else on the error output raises as before.
-- The cure the sentence names is not "another name at each level": an expression of ANOTHER
-  name at a middle level is read at the top level too (Limits). A plain name or a number is
-  handed down right at every level.
+**What it says is issue 2247's now.** This issue at first said a sentence of its own
+(`own_name_say()`: "parameter W is handed down as an expression of its own name ... make the
+hierarchical netlist, or hand the parameter down as a plain name or a number") only where the
+old search never left. The look of the second batch (`/home/analog/gbs15/driver/look13_LA.md`)
+measured that sentence said directly under the top level, where the netlist is right, and its
+second cure failing for a plain name that ends a field; and that the fault is far wider than an
+own name (one block and one expression are enough). That sentence and its function are gone.
+In their place (`flat_held()` and its callers in `src/flatten.awk`; issue 2247 has the whole):
 
-Every flat netlist that ended before the round is the same bytes: the condition is the old
-search's own (it never ended exactly there). Proved again after this pass: the 182 library
-sheets by xschem itself against the first pass (182 the same) and against the code before the
-round (181 the same; the 182nd is `sr_flop`), and the twenty sheets of `sky130A/xschem_libs`
-with the most block instances, by the workarea's own start (20 and 20 the same); none of the
-202 holds a line of the step.
+- a comment line in the flat netlist ahead of every line that still holds a parameter of its
+  block as a name; for the shapes above it stands at the head of the instance that hands the
+  expression down: `** flat netlist: instance X1_X2: the value of W holds W, a parameter of its
+  block MID. A flat netlist reads such a name at the top level. Cure: untick Options > Netlist
+  format / Symbol mode > Flat netlist and make the netlist again.`
+  (the netlist's line breaker folds it with `*+`);
+- ONE sentence for a netlist where the step's messages go: proc `netlist` hands it to
+  `flat_netlist_say`: into the Command window's pane (the window that is open at the start), and
+  on the terminal xschem was started from when that pane cannot be seen or there is no display.
+  It is kept in the Tcl variable `flat_netlist_said`. Before this issue, any word on the step's
+  error output made proc `netlist` raise ("evaluation of script ... failed" on the terminal)
+  though the file was written; a line of the step is no failure now, and everything else on the
+  error output raises as before.
+
+Every flat netlist that ended before the round is the same bytes once the comment lines of
+issue 2247 are taken out (measured again with that issue, under `gawk` and under `mawk`: the
+182 library sheets, the twenty sheets of `sky130A/xschem_libs` with the most block instances,
+the look's 16 sheets and three decks, the 51 decks of that issue's second reader).
 
 **A subcircuit that places ITSELF** never ended either, and worse: measured by the second
 reader on the step alone, 2.7 GB written in 7 to 12 seconds, with no limit inside xschem, into
@@ -140,16 +139,19 @@ kB, with `gawk` and `mawk` alike.
 - The value of a parameter that names itself is put in ONCE, as a text. In quotes that is a
   line no simulator takes (`V=''W*2'*3'`, `R=''W*2''`: a fatal error in both simulators, the
   second reader's decks); in braces it is right directly under the top and can be another
-  value below (2 for 4, 10 for 2: the section above, where the netlist says so now).
-- **OLDER, not built, the same on the code before the round: an expression of ANOTHER name
-  handed down at a middle level, and a subcircuit's default that is not handed down, are read
-  at the top level too** (the second reader: `W={WM*2}` at the middle level with `.param
-  WM=5k` at the top: 2 hierarchical, 10 flat; a default with `.param W=1k` at the top: 3
-  against 1; two names crossed (`W=WL WL=W`): the flat text differs by the awk). Nothing is
-  said there: those netlists ended before the round and stay the same bytes. Open 3.
+  value below (2 for 4, 10 for 2: the section above; the netlist says so, issue 2247).
+- **OLDER, the same on the code before the round: an expression of ANOTHER name handed down
+  at a middle level, and a subcircuit's default that is not handed down, are read at the top
+  level too** (the second reader: `W={WM*2}` at the middle level with `.param WM=5k` at the
+  top: 2 hierarchical, 10 flat; a default with `.param W=1k` at the top: 3 against 1). Those
+  netlists stay the same bytes and are wrong as before; since issue 2247 each such line has
+  its comment line and the netlist its sentence. Two parameters of one block, one given the
+  other's name by the place (`X=2k Y=X`, and crossed `W=WL WL=W`): the flat text differs by the
+  awk and the names; since issue 2247 a line such a text is put into has a comment line where
+  the line this awk wrote keeps the other field's name (issue 2247, Limits).
 - **OLDER, not built: a `.lib` line that begins with a blank gets its PATH in capitals** in the
   flat netlist (the step's test for `.lib` starts at the first column; seen on two sheets of
-  `sky130A` by the second reader). Open 4.
+  `sky130A` by the second reader). Open 4; issue 2248.
 - A name that is given a value from above is replaced as before; a name nothing gives a value
   stays a name in the flat netlist, and the simulator will ask for it.
 - A subcircuit that places itself stops at the depth limit with a sentence (above). It was
@@ -167,8 +169,9 @@ kB, with `gawk` and `mawk` alike.
   the two decks that could grow also under a 2 MB cut of their output.
 - A sentence of the step holds no quote and no brace (the line breaker turns a switch at each
   for the rest of the file), so it names the instance and the parameter and not the value.
-- The sentence is said once for a netlist and names the first place; every place has its own
-  comment line in the file.
+- A sentence of the step is said once for a netlist and names the first place (issue 2247's
+  begins with how many there are and ends with the cure by its menu entry); every place has its
+  own comment line in the file.
 
 ## Open
 
@@ -177,12 +180,11 @@ kB, with `gawk` and `mawk` alike.
 2. **The wrong nodes on the controlled sources of the same example** (Limits, first line):
    file it, or cure it in the flatten step (the `E`/`G` sources with a `pwl(n)`, `and(n)`,
    `nor(n)`, `or(n)` or `vcr` word have no fixed number of nodes).
-3. **An expression handed down below the first level is read at the top level** (Limits: the
-   older half; wrong before the round too, with nothing said). The cure is to put the caller's
-   values into an instance line's expressions and to give a subcircuit's defaults to them: it
-   is upstream's file and wider than a card. Recommendation: look into first.
+3. ~~An expression handed down below the first level is read at the top level~~ Looked into
+   (`/home/analog/gbs15/driver/look13_LA.md`) and built as issue 2247: the netlist says it. The
+   cure that puts the caller's values into the expressions (`carry`) is Open 1 of that issue.
 4. **A `.lib` line that begins with a blank has its path in capitals in the flat netlist.**
-   Recommendation: build, in a second batch.
+   Issue 2248 (the second part of the item that built issue 2247).
 
 ## Checks
 
@@ -192,15 +194,18 @@ END`), not a hang of the suite: an awk that spins is a blocking `exec`, which th
 watchdog cannot end. Rows A: four decks (`VTH=VTH`, `W='W*2'`, a plain value, two parameters),
 with `awk` and with `mawk`. Rows R: what the step says: three decks hand a
 parameter down as an expression of its own name (braces at two levels, braces at the middle
-level, quotes): one comment line right ahead of the device's line, naming instance and
-parameter, and that sentence once on the error output; the plain own name: no line; a
+level, quotes): one comment line of issue 2247 at the head of the instance that hands it
+down, naming instance, field, parameter and block, and its sentence once on the error output
+(rows `A2247-*`, in the same group, are that issue's own); the plain own name: no line; a
 subcircuit that places itself, once and twice: the step ends within 2 s under 2 MB with its
 comment lines and one sentence; the limit against `CADMAXHIER`. Rows P: proc `netlist` itself
-on two of those decks comes back without an error with the sentence kept, and a step that
-fails raises as before. Rows D: the designer's road on `sr_flop`: the text xschem hands to
+on two decks comes back without an error with the sentence kept and handed on once, the cure
+it names is followed, and a step that fails raises as before; row `A2247-N1` is the same road on
+a sheet made in the scratch folder, by `xschem netlist`. Rows D: the designer's road on `sr_flop`: the text xschem hands to
 the step is kept, the three steps are run on it by hand under the limit, and only then is
 xschem's own Netlist asked; its file is what the steps gave, the second is the first, and with
 `Flat netlist` off the netlist is the hierarchical one. Rows E (no display only): every sheet
-of the library against a control copy of the step that holds the old search; where the control
-ends the text is the same, the control stands on `sr_flop`, and no sheet of the library has a
-line of the step.
+of the library against a control copy of the step that holds the old search and writes no
+line of issue 2247; where the control ends the text is the same once those comment lines are
+taken out, the control stands on `sr_flop`, and the sheets that have the sentence of issue 2247
+are read line by line (row E4).

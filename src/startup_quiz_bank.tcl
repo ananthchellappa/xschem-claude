@@ -8101,18 +8101,18 @@ startup_quiz::add flat-netlist-own-name-parameter-ends {
          && [P_has src/xschem.tcl {add checkbutton -label "Flat netlist" -variable flat_netlist}]}
 }
 
-startup_quiz::add flat-netlist-own-name-expression-said {
+startup_quiz::add flat-netlist-block-value-said {
   type tf  kind myth  topic {Flat netlist}
-  q   {A block hands a parameter down as an expression of its own name (W={W*2}) at two
-       levels. With Flat netlist on, the netlist always simulates to the same value as the
-       hierarchical one.}
+  q   {A block is placed with W=3k, and a resistor inside it has the value {W*2}. With Flat
+       netlist on, the netlist always simulates to the same value as the hierarchical one.}
   ok  false
-  why {Below the first level a flat netlist reads the names of such an expression at the top
-       level, so the value can differ. The netlist now says so: a comment line ahead of the
-       device's line, and one sentence in the Command window (or on the terminal). Make the
-       hierarchical netlist, or hand the parameter down as a plain name or a number.}
-  proof {[P_has src/flatten.awk {if(hit && pa[p] != p && match(" " pa[p] " ", pat)) own_names = own_names " " p}]
-         && [P_has src/flatten.awk {own_name_say(line, num, nn + 2, paramarray2, line[1] pathname)}]
+  why {A flat netlist has no blocks left. The block's value is put in where a field is the
+       parameter's name alone and inside some value fields; an expression given as the bare
+       value keeps the name, and the simulator reads it at the top level: another value, or a
+       refused file. The netlist says so: a comment line ahead of each such line and one
+       sentence in the Command window (or on the terminal). Cure: untick Flat netlist.}
+  proof {[P_has src/flatten.awk {flat_held_end() # issue 2247}]
+         && [P_has src/flatten.awk {" of its block " blk "."}]
          && [P_has src/xschem.tcl {flat_netlist_say $flat_said}]}
 }
 

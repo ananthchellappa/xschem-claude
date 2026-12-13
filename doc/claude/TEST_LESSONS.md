@@ -1420,6 +1420,13 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   green on the code before). Copy the title and the pattern from the caller (`ask_new_file()`,
   `merge_file()`, `saveas()`, `print_image()`).
 
+- **`event generate -time` takes a 32-bit time: `[clock milliseconds]` raises there, and a probe
+  that raises inside `--command "source <probe>"` leaves xschem OPEN until its `timeout`**
+  (issue 2247's look steps: two runs stood 200 s each; the unmasked time raises `integer value
+  too large to represent`). Mask the time (`[expr {[clock milliseconds] & 0x3fffffff}]`), and put the whole
+  body of such a probe inside one `catch` that writes the error into the probe's own record and
+  then exits.
+
 ## 4. `xschem` command and data traps
 
 - **Whether the ENGINE refused a postfix text cannot be read from a figure, and not from
@@ -2036,6 +2043,29 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   turns a switch at each `'`, `{` and `}` for the rest of the file. And what such a step writes
   on its error output makes Tcl's `exec` raise though the file is written: proc `netlist`
   takes the lines that begin with `flat netlist: ` for the designer and raises for the rest.
+- **The error output of a step, merged into its text (`2>@1`, `2>&1`), lands in the middle of
+  a line once the text is longer than the step's output buffer** (issue 2247, measured on the
+  flat netlist of the tree's bench `tb_bandgap`, the three awk steps by hand with `2>&1` on the
+  flatten step: the sentence of the step stood inside a line, behind its first words
+  `*--------BEGI`, under `gawk` and `mawk` alike; with the step's first words of that issue it
+  stood inside a device's line, behind `AD='INT((1`. Where it lands moves with every byte the
+  step writes ahead of it; a short deck's text is written whole after it). A row that reads a
+  long output line by line, or compares it with a control, takes the error output apart
+  (`2> file`: `f_run_sep` of `test_flat_netlist_param_scan_2175`, rows E3 and E4).
+- **A row that pins a sentence as SAID is a claim that the product is wrong there: measure the
+  place on the simulator when the row is written** (issue 2247: row `A2247-H3` pinned a comment
+  line on `XM1 A B PDKFET W=W AD={W*2}`, a line that stays in the flat netlist; both simulators
+  read `W` in `AD` as that line's own field, so the flat netlist was right and the row held a
+  false alarm in place until a second reader simulated it). A row for a sentence has a twin
+  that reads the place where the sentence must NOT be said, and both are judged by a figure, not
+  by the text.
+- **A deck handed to ONE step of a pipe is not the text the product hands that step**
+  (issue 2247: `src/spice.awk`, the step ahead of the flatten step, takes ` m=<number>` off a
+  `.subckt` line and `m=1` off the end of any line; a deck with `.subckt blk A B RV=1k M=1`
+  went into the flatten step alone with a parameter `M` and through the product's pipe without
+  one, and the two said different things). Measure a claim about a block's parameters through
+  all the steps (`awk -f spice.awk -- deck | awk -f flatten.awk`), and say in the row which
+  road it takes.
 - **A cost of a millisecond or two is counted, not timed, on this machine**: the wall clock of
   one netlist moved by 40 % between two runs of the same build (another session's load). Wrap
   the Tcl proc the code asks (`abs_sym_path`) and compare the COUNT of its calls on the two
