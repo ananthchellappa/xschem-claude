@@ -1479,6 +1479,54 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   lock file" was measured with `*`: the real Open came up there (row D1c is that control,
   green on the code before). Copy the title and the pattern from the caller (`ask_new_file()`,
   `merge_file()`, `saveas()`, `print_image()`).
+- **A window tied before it is first shown is PLACED by another rule** (issue 2272). openbox
+  puts an untied form on a free place beside the windows that are up and a tied one
+  (`wm transient`) centred over the window it is tied to; a row that reads where a form
+  came up moves with the tie. Tk refuses `wm iconify` on a tied window, and never shows one
+  whose window is minimized: tie only while that window's `wm state` is `normal` and it is
+  mapped (`wviewer::form_tie`). "Above its window" needs a real click to be seen red: an
+  untied form on its free place is covered by nothing, so drag it over the window first
+  (rows `H2272-V2`, `V3` of `test_form_stays_above_2272`). A place of your own is asked
+  for before the first map: `wm withdraw`, `update idletasks` (the form's requested size
+  is known only then), `wm geometry +x+y`, `wm deiconify` (`wviewer::form_place`); openbox
+  takes it. `wm geometry` of a mapped toplevel gives the FRAME's corner and `winfo rootx`
+  the inside's: their difference is the frame, and a row about "whole on the screen" or
+  "beside its window" counts it (`hf_outer` there).
+- **A tied window goes off the screen with its window, and the keyboard goes elsewhere**
+  (issue 2272, found by a second reader with real keys). `wm withdraw` of a toplevel takes
+  every window tied to it off the screen too (Tk does it: one `<Unmap>` on the tied
+  window), and `wm deiconify` brings both back; `raise_toplevel` does exactly that to
+  raise a window, at every plot. While the tied form is off the screen the window manager
+  gives the keyboard to the window that had it before, and does not always give it back:
+  at 1366x768 under openbox the next real key went to the schematic, at 1920x1080 on the
+  same fixture it did not. So: (1) the row that is red at every size counts `<Unmap>` on
+  the tied window across the action (`bind $form <Unmap> "+if {{%W} eq {$form}} {incr
+  ::n}"`); (2) where the keyboard is must be asked of the WINDOW MANAGER as well as of
+  Tk (`xprop -root _NET_ACTIVE_WINDOW`, then that window's `WM_NAME` against `wm title`),
+  and proved with a REAL key (`tests/headless/real_keys.py`) whose arrival is recorded by
+  a bindtag put first on every widget it could reach (`bind T_Land <KeyPress> {lappend
+  ::LANDED [list %W %K]}`): a key that Tk generates goes where Tk believes the keyboard
+  is; (3) before the keyboard is read after a plot, wait until the timers a plot leaves
+  are gone: `_remap_verify` (the raise's own second look, 150 and 250 ms) and
+  `ase::ui::kbd_back` (the watch that hands the keyboard back after a run's plot, up to
+  1.5 s) in `after info`; both can still move a window or the keyboard; (4) drive the
+  same road for EVERY window tied to that window, not only the ones the change made: the
+  Waveforms window's notice box (`wviewer::notice`, tied long before) lost the keyboard
+  the same way and was found only by a probe of the state "the box alone" (rows
+  `H2272-K4` of `test_form_stays_above_2272`).
+- **Where the pointer rests decides a keyboard row about the Waveforms window.** A plot
+  under the pointer takes the keyboard when the pointer comes into it. A window raised
+  under a pointer that rests over its plot's place gets an `<Enter>` and the keyboard
+  with it, whatever the code under test did: park the pointer on a widget that takes no
+  keyboard (`event generate $form <Motion> -warp 1 -x 4 -y 4`) before a row that reads
+  the keyboard after a raise (row `H2272-R2` was red for that reason alone at first).
+- **`xschem set modified 0` does not take the sheet's mark off; `xschem set_modify 0`
+  does.** A row whose premise is "the sheet is unmodified" reads `xschem get modified`
+  after it (rows `H2272-K*a` read `{wires selected modified}` before the road starts).
+- **A list of expected values typed by hand can hold one brace too many and still be
+  `info complete`**: the script then fails at its END with `invalid command name "}"`,
+  after every row printed `ok:`, and the launcher says `NORESULT ... exit 0`. Run a new
+  group once through `gated_xschem.sh` and read the last line of its output.
 
 - **`event generate -time` takes a 32-bit time: `[clock milliseconds]` raises there, and a probe
   that raises inside `--command "source <probe>"` leaves xschem OPEN until its `timeout`**

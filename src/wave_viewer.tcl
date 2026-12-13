@@ -999,11 +999,35 @@ proc wviewer::echo {msg {tag {}}} {
 # The viewer title (D6): `Waveforms <design cell> (<state view>)`. Cell from
 # the session state's design dict, falling back to the token's cell segment
 # (ase_window precedent); view = the token's 3rd segment.
+#
+# ISSUE 2272, the last pass (L1): THE TITLE FOLLOWS THE SESSION, as the ASE-L
+# window does. A session made by Tools > `Launch ASE-L` keeps the view
+# `ase::untitled_view` in its key for good (ase::session_adopt does not re-home
+# the key), and that name holds its own brackets: the title read
+# `Waveforms <cell> ((unsaved))`, before a Save State and after it. Now:
+#   * while the session has no state name (its `untitled` mark, the one
+#     ase::ui::refresh_title reads) the title says that view's name as it is,
+#     with no second pair of brackets;
+#   * else the view is the one the ASE-L window's record holds
+#     (`ase::ui::meta`, what its status bar shows as `State: <view>`; Save
+#     State under a name writes it), when that window is there;
+#   * else the token's third part, as before.
+# The open window is retitled at the save by ase::ui::do_save_state_as.
 proc wviewer::title_for {token} {
   set cell {}
   catch {set cell [dict get [ase::session_state $token] design cell]}
   if {$cell eq {}} { set cell [lindex [split $token /] 1] }
   set view [lindex [split $token /] 2]
+  set untitled 0
+  catch {set untitled [ase::session_getattr $token untitled 0]}
+  if {$untitled eq {1} && [info exists ::ase::untitled_view]} {
+    return "Waveforms $cell $::ase::untitled_view"
+  }
+  catch {
+    if {[dict exists $::ase::ui::meta $token]} {
+      set view [lindex [dict get $::ase::ui::meta $token] 2]
+    }
+  }
   return "Waveforms $cell ($view)"
 }
 
@@ -1559,6 +1583,14 @@ proc wviewer::open {token} {
   if {[dict exists $windows $token]} {
     set top [dict get $windows $token top]
     if {[winfo exists $top]} {
+      # (issue 2272: with a form of this window on the screen, tied to it, the
+      # window is raised where it stands and the keyboard is left where it
+      # is, wviewer::forms_raise: taken off the screen and back, the form went
+      # with it and a key typed for the form landed in another window)
+      if {[wviewer::forms_raise $top]} {
+        wviewer::diag "open-REUSE      token=$token top=$top (a tied form or the notice box is up: raised in place)"
+        return 1
+      }
       raise_activate_toplevel $top
       catch {focus $top}
       wviewer::diag "open-REUSE      token=$token top=$top"
@@ -2143,6 +2175,9 @@ proc wviewer::set_graphs {token gs} {
   # (doc/claude/specs/waveform_viewer_subwindows.md §3). Index-preserving for
   # every list a creation site builds by the documented insert rule.
   set gs [wviewer::sw_props_spread [wviewer::sw_normalize $gs]]
+  # (issues 2270 and 2271: a strip that holds a waveform holds no note of the
+  # X a delete left it with, wviewer::emptied_note_tidy)
+  set gs [wviewer::emptied_note_tidy $gs]
   # PER-SUBWINDOW SETTINGS (SW24): a tab back at ONE subwindow carries no
   # setting key; the survivor's values become the window's own, so closing the
   # other subwindows keeps what the user set in the one that stays. With two or
@@ -11513,10 +11548,12 @@ proc wviewer::snapshot {token prev} {
     # for the {} a window with no sidebar returns.
     set bs [wviewer::browser_state $token]
     if {![wviewer::browser_state_is_default $bs]} { dict set d browser $bs }
-    return $d
+    # (issue 2271: no state file holds the note of the X a delete left a
+    # strip with, wviewer::state_note_off; the window's own model keeps it)
+    return [wviewer::state_note_off $d]
   }
   if {$prev eq {}} { return {} }
-  return [dict replace $prev open 0]
+  return [wviewer::state_note_off [dict replace $prev open 0]]
 }
 
 # PURE: the window's own grid flag saved in a state `viewer` dict (0/1), or {}
@@ -11558,6 +11595,9 @@ proc wviewer::restore {token vdict rawfile sim_type {dbs {}}} {
   variable sharedx
   variable mode; variable target
   if {![wviewer::open $token]} { return 0 }
+  # (issue 2271: a state file written with the note of the X a delete left a
+  # strip with is read without it, wviewer::state_note_off)
+  set vdict [wviewer::state_note_off $vdict]
   set sx [wviewer::dget $vdict sharedx 0]
   # subwindows: a state saved before them has no `sw` tags and normalises to
   # ONE subwindow, the exact old picture (spec §3 back-compat)
@@ -16512,6 +16552,11 @@ proc wviewer::state_apply {token snap {view {}}} {
   set gsn [wviewer::shared_graphs $lay]
   set keep [wviewer::step_keep \
     [wviewer::view_keep $token $view [wviewer::pinned_axes $gsn]] $own [llength $gsn]]
+  # (issue 2270: a strip the step brings back emptied, which neither the
+  # screen nor the step's own view gives an X, shows the X it had when the
+  # delete emptied it, wviewer::emptied_back_x: after `u` of a later plot into
+  # it the strip stood on the window of an empty strip beside the others)
+  set keep [wviewer::emptied_back_x $gsn $keep]
   # SHARED X: the strips of a subwindow show ONE X window, the first strip's
   # as shown. The step's own view (wviewer::step_view) and the view on screen
   # name an X only for a strip whose X the engine moved; a window that Shared
@@ -17598,7 +17643,7 @@ proc wviewer::seen_of {gs view} {
   set i -1
   foreach G $gs {
     incr i
-    if {![catch {dict size $G}]} { set G [dict remove $G x1 x2 y1 y2 xkindby ytyped] }
+    if {![catch {dict size $G}]} { set G [dict remove $G x1 x2 y1 y2 xkindby ytyped xemptied] }
     set cur {}
     set r [lindex $view $i]
     if {![catch {dict size $r}]} { set cur [wviewer::dget $r cur {}] }
@@ -26088,6 +26133,170 @@ proc wviewer::emptied_carry_x {token keep view emp} {
   return $keep
 }
 
+# --- THE X A STRIP HAD WHEN A DELETE EMPTIED IT, KEPT BESIDE THE STRIP -------
+# (issues 2270 and 2271). The X of an emptied strip is carried on screen and
+# stored nowhere (wviewer::emptied_carry_x), so two things lost it:
+#   * `u` of a later plot into the strip (a run's plot, a Direct Plot, Add
+#     Trace): the step holds the strip with no waveform and no X, the screen
+#     holds a strip with a waveform, which hands an empty strip nothing, and
+#     the strip came back on the window of an empty strip (X 0 to 10u) beside
+#     strips on the data's range. Before issue 2221 the delete had stored the
+#     X, and the step held it.
+#   * the doors that carry nothing (wviewer::emptied_x_held) had only the X ON
+#     SCREEN to write, so a zoom made after the delete was written and held
+#     there, where every other strip drops its zoom.
+# The delete now notes the X the strip showed in the strip itself, under the
+# key `xemptied` (`{x1 x2}`), beside the Y it holds there. The note is NOT a
+# window of the strip: nothing draws from it, wviewer::shared_graphs hands it
+# to no strip, and a strip is as automatic with it as without. Two readers:
+# wviewer::state_apply (wviewer::emptied_back_x) and wviewer::emptied_x_held.
+# It goes when a waveform is in the strip (wviewer::emptied_note_tidy, at
+# every write of the model), and when a door writes it into the strip's X.
+# What the strip shows WHILE IT IS EMPTY is as it was: the X carried on
+# screen, a zoom made after the delete included.
+
+# PURE: the strips `out` with, in each strip of `emp` (wviewer::emptied_by_delete)
+# whose X the model does not say as it will be drawn (`sharedx`: the layout's
+# flag, wviewer::shared_graphs), the X window its rect showed noted under
+# `xemptied` (`view`: the wviewer::view_take answer from before the delete),
+# with a third word 1 where the strip is on Log X (the numbers are logs then).
+# The strips wviewer::emptied_carry_x carries an X for, and the same numbers.
+proc wviewer::emptied_note_x {out view emp sharedx} {
+  if {![llength $emp]} { return $out }
+  set gs [wviewer::shared_graphs [dict create sharedx $sharedx graphs $out]]
+  foreach {i j} $emp {
+    set G [lindex $out $j]
+    set D [lindex $gs $j]
+    set rec [lindex $view $i]
+    if {[catch {dict size $G}] || [catch {dict size $D}] || [catch {dict size $rec}]} { continue }
+    if {[wviewer::dget $D x1 {}] ne {} || [wviewer::dget $D x2 {}] ne {}} { continue }
+    set cur [wviewer::dget $rec cur {}]
+    if {[catch {dict size $cur}]} { continue }
+    set x1 [wviewer::dget $cur x1 {}]
+    set x2 [wviewer::dget $cur x2 {}]
+    if {![string is double -strict $x1] || ![string is double -strict $x2]} { continue }
+    set note [list $x1 $x2]
+    if {[string is true -strict [wviewer::dget $G logx 0]]} { lappend note 1 }
+    lset out $j [dict replace $G xemptied $note]
+  }
+  return $out
+}
+# PURE: the X strip `G` had when a delete emptied it, `{x1 x2}`, or {} when
+# the strip holds a waveform, names an X end itself, or holds no such note
+# (two numbers, and a third word 1 where the strip was on Log X then). The
+# numbers are in the axis kind the strip had at the delete: a strip whose X
+# was turned to Log or back since holds a note that says nothing.
+proc wviewer::emptied_x_of {G} {
+  if {[catch {dict size $G}] || ![dict exists $G xemptied]} { return {} }
+  if {[llength [wviewer::dget $G traces {}]]} { return {} }
+  if {[wviewer::dget $G x1 {}] ne {} || [wviewer::dget $G x2 {}] ne {}} { return {} }
+  set m [dict get $G xemptied]
+  if {[llength $m] < 2 || [llength $m] > 3} { return {} }
+  lassign $m x1 x2 lx
+  if {![string is double -strict $x1] || ![string is double -strict $x2]} { return {} }
+  if {[string is true -strict $lx] != [string is true -strict [wviewer::dget $G logx 0]]} { return {} }
+  return [list $x1 $x2]
+}
+# PURE: the strips `gs` with the note taken off every strip that holds a
+# waveform: such a strip is not an emptied one, and a note left on it would
+# speak for another delete once the strip is empty again. Handed back as it
+# is, byte for byte, when no strip holds both.
+proc wviewer::emptied_note_tidy {gs} {
+  set i -1
+  foreach G $gs {
+    incr i
+    if {[catch {dict size $G}] || ![dict exists $G xemptied]} { continue }
+    if {![llength [wviewer::dget $G traces {}]]} { continue }
+    lset gs $i [dict remove $G xemptied]
+  }
+  return $gs
+}
+# PURE (issue 2271): NO STATE FILE HOLDS THE NOTE. `vdict` is a state's viewer
+# dict (wviewer::snapshot writes it, wviewer::restore reads it): the same
+# dict with the key `xemptied` taken off every strip of its `graphs` and of
+# each record of its `tabs`. The note belongs to the session that made the
+# delete: a strip that names an X of its own at the door (an X typed in Graph
+# > `Axes...`, Log X ticked, an X stored by a pan with an arrow key or by a
+# strip moved) is passed by wviewer::emptied_x_held and kept its note, which
+# went into the file and decided, in another session, what the strip showed
+# after `u` of a later plot. Asked where the dict leaves the viewer and where
+# it comes in, so a file written with the key is read without it. Handed back
+# as it is, byte for byte, when no strip holds the key and for anything that
+# is no dict.
+proc wviewer::state_note_off {vdict} {
+  if {[catch {dict size $vdict}]} { return $vdict }
+  set out $vdict
+  if {[dict exists $vdict graphs]} {
+    set gs [dict get $vdict graphs]
+    set new [wviewer::emptied_notes_off $gs]
+    if {$new ne $gs} { dict set out graphs $new }
+  }
+  if {[dict exists $vdict tabs]} {
+    set tabs [dict get $vdict tabs]
+    set any 0
+    set i -1
+    foreach t $tabs {
+      incr i
+      if {[catch {dict size $t}] || ![dict exists $t layout]} { continue }
+      set lay [dict get $t layout]
+      if {[catch {dict size $lay}] || ![dict exists $lay graphs]} { continue }
+      set gs [dict get $lay graphs]
+      set new [wviewer::emptied_notes_off $gs]
+      if {$new eq $gs} { continue }
+      lset tabs $i [dict replace $t layout [dict replace $lay graphs $new]]
+      set any 1
+    }
+    if {$any} { dict set out tabs $tabs }
+  }
+  return $out
+}
+# PURE: the strips `gs` with the note taken off every strip, as it is when
+# none holds one or when `gs` is no list of strips.
+proc wviewer::emptied_notes_off {gs} {
+  if {[catch {llength $gs}]} { return $gs }
+  set out $gs
+  set i -1
+  foreach G $gs {
+    incr i
+    if {[catch {dict size $G}] || ![dict exists $G xemptied]} { continue }
+    lset out $i [dict remove $G xemptied]
+  }
+  return $out
+}
+# PURE (issue 2270): A STRIP THAT A STEP OF THE HISTORY BRINGS BACK EMPTIED
+# SHOWS THE X IT HAD WHEN THE DELETE EMPTIED IT. `gs` are the strips of the
+# step as they will be drawn (wviewer::shared_graphs), `keep` the rebuild's
+# entries for them (wviewer::state_apply). A strip with a note
+# (wviewer::emptied_x_of) whose entry names no X gets the note as its X, in
+# the shape wviewer::emptied_carry_x gives: known as moved, so the next
+# rebuild carries it again. A strip the screen or the step's own view gave an
+# X (the strip was empty on screen already) keeps that one: `u` of anything
+# else leaves an emptied strip on what it shows. `keep` as it is when no strip
+# takes its note; a `keep` that is not one entry a strip counts as blank ones.
+proc wviewer::emptied_back_x {gs keep} {
+  set n [llength $gs]
+  set out $keep
+  if {[llength $out] != $n} { set out [lrepeat $n {}] }
+  set any 0
+  set i -1
+  foreach G $gs {
+    incr i
+    set m [wviewer::emptied_x_of $G]
+    if {![llength $m]} { continue }
+    set e [lindex $out $i]
+    if {[catch {dict size $e}]} { set e {} }
+    if {[dict exists $e x1] || [dict exists $e x2]} { continue }
+    set lft {}
+    if {[dict exists $e left] && ![catch {dict size [dict get $e left]}]} { set lft [dict get $e left] }
+    dict set lft x1 {}
+    dict set lft x2 {}
+    lset out $i [dict replace $e x1 [lindex $m 0] x2 [lindex $m 1] left $lft]
+    set any 1
+  }
+  if {!$any} { return $keep }
+  return $out
+}
+
 # PURE (issue 2221, the second repair pass): THE DOORS THAT CARRY NOTHING.
 # The X of a strip a delete emptied lives on screen and in the carried view
 # (wviewer::emptied_carry_x), nowhere in the model. A result shown from the
@@ -26111,10 +26320,15 @@ proc wviewer::emptied_carry_x {token keep view emp} {
 #     (wviewer::view_align aligns only a strip that holds one), so its
 #     record's `left` holds the numbers the rebuild read back. Stored, a
 #     first one under Shared X would hand the window of an empty strip to all.
-# THE X WRITTEN IS THE ONE ON SCREEN AT THE DOOR, not the one the delete
-# carried: the record keeps no copy of that (its `left` X is blank on
-# purpose, so that the X is carried again), so a zoom made between the
-# delete and the door is written with it (issue 2221, Limits).
+# THE X WRITTEN IS THE ONE THE STRIP HAD WHEN THE DELETE EMPTIED IT (issue
+# 2271), the note the delete left in the strip (wviewer::emptied_x_of): a
+# zoom made between the delete and the door is dropped at the door, in this
+# strip as in every strip that holds a waveform. Until that issue it was the
+# X on screen at the door, the zoom included, and the strip was held on the
+# zoom (under Shared X every strip of the subwindow). The note's work is done
+# once the X is the strip's own, so it goes from what is handed on. A strip
+# with no note (none is known: every delete that carries an X leaves one) is
+# written with the X on screen, as before.
 # Under Shared X a strip that is not the first of its subwindow is drawn on
 # the FIRST strip's X (wviewer::shared_graphs), so the X goes there too when
 # that strip holds none: the strips of the subwindow are then held on it, as
@@ -26142,7 +26356,10 @@ proc wviewer::emptied_x_held {gs sharedx view} {
     set x1 [wviewer::dget $cur x1 {}]
     set x2 [wviewer::dget $cur x2 {}]
     if {![string is double -strict $x1] || ![string is double -strict $x2]} { continue }
-    lset gs $i [dict replace $G x1 $x1 x2 $x2]
+    # (issue 2271: the X of the delete, where the strip holds its note)
+    set note2271 [wviewer::emptied_x_of $G]
+    if {[llength $note2271]} { lassign $note2271 x1 x2 }
+    lset gs $i [dict replace [dict remove $G xemptied] x1 $x1 x2 $x2]
     set f [lindex $first $i]
     if {![string is true -strict $sharedx] || $f eq {} || $f == $i} { continue }
     set F [lindex $gs $f]
@@ -26430,6 +26647,10 @@ proc wviewer::delete_items {graphs pairs {markers {}} {token {}}} {
   if {[llength $view] == [llength $gs]} {
     set emp [wviewer::emptied_by_delete $gs $out $delg]
     set out [wviewer::emptied_hold_y $out $view $emp]
+    # (issues 2270 and 2271: and the X it showed is noted in the strip, for
+    # `u` of a later plot and for the doors that carry nothing)
+    set out [wviewer::emptied_note_x $out $view $emp \
+               [wviewer::dget [wviewer::layout_for $token] sharedx 0]]
   }
   # ONE sweep does both jobs: markers_drop_number REMOVES the record whose
   # number is in `gone` (that is the marker arm) and zeroes every surviving
@@ -31087,6 +31308,7 @@ proc wviewer::add_trace_dialog {token} {
   # start from the name-only rule they have always used. `FD68`.
   set top [dict get $windows $token top]
   set w [ase::ui::dialog_frame $top.wvadd {Add Trace}]
+  catch {wviewer::form_tie $w}   ;# issue 2272: the form stays above its window
   set gcount [llength [dict get [wviewer::layout_for $token] graphs]]
   # item 7's PIXEL deliverable: the plot-DESTINATION dropdown, at row 0, ABOVE
   # `Graph:` — every existing row shifted by +1.
@@ -31173,6 +31395,7 @@ proc wviewer::add_trace_dialog {token} {
   ase::ui::apply_theme $w
   $w.err configure -foreground [ase::theme accent]
   if {$rawnote ne {}} { $w.err configure -text $rawnote }
+  catch {wviewer::form_place $w}   ;# issue 2272: beside its window where the screen has room
   focus $ee
   return $w
 }
@@ -31472,6 +31695,169 @@ proc wviewer::atok_report {w msg} {
   return echo
 }
 
+# ISSUE 2272: A FORM OF THE WAVEFORMS WINDOW STAYS ABOVE THAT WINDOW. Graph >
+# `Axes...`, `Add Trace...` and `Delete...` were plain windows with no tie to
+# the window they belong to: a click in the plot brought the Waveforms window
+# over the form's `OK` and `Cancel`, and the way back was the form's title
+# bar. The form `w` is tied to the window it is a child of (`wm transient`,
+# as wviewer::notice ties its box): the window manager keeps it above that
+# window, takes it off the screen with it when that is minimized and brings
+# it back with it. It is not modal: no grab, the plot takes clicks and keys
+# as before.
+# NOT TIED, and so as before: a form made while its window is minimized or
+# not on the screen. A form tied to such a window is not shown until the
+# window is back, and a form must come up where the designer can answer it.
+# 1 when the form was tied, else 0. Never raises.
+# `formtied` (form -> the window it was tied to) is the tie's note for
+# wviewer::forms_up; an entry whose form is gone is dropped when it is read.
+namespace eval wviewer { variable formtied ; array set formtied {} }
+proc wviewer::form_tie {w} {
+  variable formtied
+  unset -nocomplain formtied($w)
+  if {![llength [info commands winfo]] || ![winfo exists $w]} { return 0 }
+  set p [winfo parent $w]
+  if {$p eq {}} { return 0 }
+  set over [winfo toplevel $p]
+  if {$over eq $w || ![winfo exists $over]} { return 0 }
+  if {[catch {wm state $over} st] || $st ne {normal} || ![winfo ismapped $over]} { return 0 }
+  if {[catch {wm transient $w $over}]} { return 0 }
+  set formtied($w) $over   ;# the note wviewer::forms_up reads
+  return 1
+}
+# ISSUE 2272: A TIED FORM COMES UP BESIDE ITS WINDOW WHERE THE SCREEN HAS ROOM.
+# A window manager places a window tied to another by a rule of its own:
+# openbox centres it over that window, so the three forms came up over the
+# plot they are about (`Add Trace...` over 60 per cent of it at 1366x768).
+# ONE RULE for the three forms (wviewer::form_place_xy, PURE): the form's top
+# edge level with the window's top edge; its left edge at the window's right
+# edge when the whole form is then on the screen; else its right edge at the
+# window's left edge when the whole form is then on the screen; else flush
+# with the screen's edge on the side where the window leaves more room (the
+# form then lies over a part of the window). Always whole on the screen: a
+# form taller than the room under the window's top edge is moved up.
+# `win` is the window's outer rectangle `{x y width height}` (its frame
+# counted), `fw fh` the form's outer size, `sw sh` the screen's. `{x y}` of
+# the form's outer corner.
+proc wviewer::form_place_xy {win fw fh sw sh} {
+  lassign $win wx wy ww wh
+  set right [expr {$wx + $ww}]
+  if {$right + $fw <= $sw} {
+    set x $right
+  } elseif {$wx - $fw >= 0} {
+    set x [expr {$wx - $fw}]
+  } elseif {$sw - $right >= $wx} {
+    set x [expr {$sw - $fw}]
+  } else {
+    set x 0
+  }
+  if {$x < 0} { set x 0 }
+  set y $wy
+  if {$y + $fh > $sh} { set y [expr {$sh - $fh}] }
+  if {$y < 0} { set y 0 }
+  return [list $x $y]
+}
+# wviewer::form_place: the tied form `w`, made and not yet shown, is given
+# that place and shown. Asked by the three forms once their rows are made.
+# The form is measured while it is not on the screen (`wm withdraw`, the
+# geometry worked out, `wm deiconify`), so it is shown once, where it
+# belongs: the place is asked for ONCE, before the form is first shown, and a
+# window manager that puts it elsewhere is not argued with. The frame the
+# window manager draws round a window is read off the Waveforms window (where
+# its inside starts against where its frame starts) and counted for the form
+# too. A form that is not tied (made while its window was minimized) is left
+# to the window manager, as before. Answers the place asked for, {} when
+# nothing was placed. Never raises; a form is never left unshown.
+proc wviewer::form_place {w} {
+  variable formtied
+  if {![llength [info commands winfo]] || ![winfo exists $w] || ![info exists formtied($w)]} { return {} }
+  set top $formtied($w)
+  if {![winfo exists $top] || ![winfo ismapped $top]} { return {} }
+  set xy {}
+  catch {
+    wm withdraw $w
+    update idletasks
+    set tx [winfo rootx $top]
+    set ty [winfo rooty $top]
+    set bl 0
+    set bt 0
+    if {[regexp {^[0-9]+x[0-9]+\+(-?[0-9]+)\+(-?[0-9]+)$} [wm geometry $top] -> gx gy]} {
+      set bl [expr {$tx - $gx}]
+      set bt [expr {$ty - $gy}]
+      if {$bl < 0 || $bl > 40 || $bt < 0 || $bt > 80} { set bl 0 ; set bt 0 }
+    }
+    set win [list [expr {$tx - $bl}] [expr {$ty - $bt}] \
+               [expr {[winfo width $top] + 2 * $bl}] [expr {[winfo height $top] + $bt + $bl}]]
+    set xy [wviewer::form_place_xy $win \
+              [expr {[winfo reqwidth $w] + 2 * $bl}] [expr {[winfo reqheight $w] + $bt + $bl}] \
+              [winfo screenwidth $top] [winfo screenheight $top]]
+    wm geometry $w +[lindex $xy 0]+[lindex $xy 1]
+  }
+  catch {wm deiconify $w}
+  return $xy
+}
+# ISSUE 2272: A WAVEFORMS WINDOW WITH A TIED FORM ON THE SCREEN IS RAISED WHERE
+# IT STANDS. A window that is opened again (wviewer::open: every plot, a state
+# loaded, the window's entries of the ASE-L window) is taken off the screen
+# and put back (raise_activate_toplevel: the one raise that works on every X
+# server, issue 0054). A tied form goes off the screen with its window, and
+# while it is off the window manager gives the keyboard to another window:
+# with the keyboard in a field of Graph > `Add Trace...`, a run that ended
+# and plotted left the keyboard in the schematic window, and the next key
+# typed for the form acted on the sheet (measured with real keys under
+# openbox at 1366x768: Delete deleted there).
+# wviewer::forms_up: the forms wviewer::form_tie tied to window `top` that
+# are on the screen now with `top` (its note, asked again of the window
+# itself: still there, still tied to `top`, mapped), lowest first. {} without
+# a display, for a window that is not on the screen, and for one whose forms
+# are closed or were made untied.
+proc wviewer::forms_up {top} {
+  variable formtied
+  set o {}
+  if {![llength [info commands winfo]] || ![winfo exists $top] || ![winfo ismapped $top]} { return $o }
+  foreach w [array names formtied] {
+    if {![winfo exists $w]} { unset -nocomplain formtied($w) ; continue }
+    if {$formtied($w) ne $top || ![winfo ismapped $w]} { continue }
+    if {[catch {wm transient $w} over] || $over ne $top} { continue }
+    lappend o $w
+  }
+  if {[llength $o] > 1} {
+    set order {}
+    catch {set order [wm stackorder $top]}
+    set o [lsort -command [list apply {{order a b} {
+      expr {[lsearch -exact $order $a] - [lsearch -exact $order $b]}
+    }} $order] $o]
+  }
+  return $o
+}
+# wviewer::forms_raise: 1 when window `top` has such a form up, or its notice
+# box (wviewer::notice: tied to the window too, and the keys typed for it
+# went to the sheet the same way), and then the window is raised and above
+# it, in the order they stand in, every window tied to it that is on the
+# screen (its forms, and its notice box, which stays above them), without
+# any of them leaving the screen; the keyboard is not moved (no activation,
+# no focus): it stays in the widget that holds it, in the form or anywhere
+# else. 0, and nothing done, when neither is on the screen: the caller then
+# raises as it always did.
+# On an X server where a plain raise of a window on the screen does nothing
+# (issue 0054) the window is then not brought forward by a plot while a form
+# or the notice box of it is up.
+proc wviewer::forms_raise {top} {
+  set fs [wviewer::forms_up $top]
+  set nb $top.wvnotice
+  if {[llength [info commands winfo]] && [winfo exists $top] && [winfo ismapped $top]
+      && [winfo exists $nb] && [winfo ismapped $nb]
+      && ![catch {wm transient $nb} over] && $over eq $top} { lappend fs $nb }
+  if {![llength $fs]} { return 0 }
+  set order {}
+  catch {set order [wm stackorder $top]}
+  catch {raise $top}
+  foreach w $order {
+    if {$w ne $top && ![catch {wm transient $w} over] && $over eq $top} { catch {raise $w} }
+  }
+  foreach w $fs { if {$w ni $order} { catch {raise $w} } }
+  return 1
+}
+
 # Graph > Delete… (D3): ONE listbox with a row per graph ("graph N") and
 # per trace ("graph N: name (expr)"), extended selection; OK deletes the
 # selected traces and/or whole graphs from the model + regenerate.
@@ -31489,6 +31875,7 @@ proc wviewer::delete_dialog {token} {
   if {![dict exists $windows $token]} { return {} }
   set top [dict get $windows $token top]
   set w [ase::ui::dialog_frame $top.wvdel {Delete Traces / Graphs}]
+  catch {wviewer::form_tie $w}   ;# issue 2272: the form stays above its window
   label $w.litems -text {Select traces or graphs to delete:} \
     -font AseLabelFont -anchor w
   listbox $w.items -height 10 -selectmode extended -font AseEntryFont \
@@ -31518,6 +31905,7 @@ proc wviewer::delete_dialog {token} {
   ase::ui::dialog_buttons $w 2 [list wviewer::delete_ok $token] \
     [list wviewer::delete_cancel $token]
   ase::ui::apply_theme $w
+  catch {wviewer::form_place $w}   ;# issue 2272: beside its window where the screen has room
   focus $w.items
   return $w
 }
@@ -31591,6 +31979,7 @@ proc wviewer::axes_dialog {token} {
   # this form's: a form closed by its corner left it (issue 2207)
   catch {unset axl($token,left)}
   set w [ase::ui::dialog_frame $top.wvaxes {Axes}]
+  catch {wviewer::form_tie $w}   ;# issue 2272: the form stays above its window
   set gcount [llength [dict get [wviewer::layout_for $token] graphs]]
   set vals {}
   for {set i 0} {$i < $gcount} {incr i} { lappend vals $i }
@@ -31631,6 +32020,7 @@ proc wviewer::axes_dialog {token} {
   ase::ui::apply_theme $w
   $w.err configure -foreground [ase::theme accent]
   wviewer::axes_load $token
+  catch {wviewer::form_place $w}   ;# issue 2272: beside its window where the screen has room
   focus $w.x1
   return $w
 }

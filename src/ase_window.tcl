@@ -24963,6 +24963,10 @@ proc ase::ui::do_save_state_as {key l c v} {
   if {$own eq {}} {
     if {[dict exists $meta $key]} { dict set meta $key [list $l $c $v] }
     ase::session_adopt $key $target
+    ## issue 2272, the last pass (L1): and the session's open Waveforms window
+    ## is retitled now (wviewer::title_for reads the two things changed just
+    ## above), not at its next FocusIn. Nothing when no such window is open.
+    catch {wviewer::retitle $key}
   }
   catch {libmgr::refresh_after $l $c $v}
   catch {::ase::echo "ase: state saved to $l/$c/$v"}

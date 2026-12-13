@@ -111,8 +111,10 @@ Only` do (`wviewer::view_take`, `wviewer::view_keep`; the step holds its own vie
   taken as any other emptied strip, a tab that is not in view when the state is saved is
   written with the X its emptied strip showed when the tab was left, and a file the
   results bar refuses writes nothing.
-- **With an emptied strip in the sub-window, a zoom made AFTER the delete survives these
-  doors and is held.** What is written at the door is the X on screen at the door, not
+- **(Cured by issue 2271: the doors now write the X the strip had when the delete emptied
+  it, kept beside the strip, and the zoom is dropped. What follows is how it stood until
+  then.) With an emptied strip in the sub-window, a zoom made AFTER the delete survives
+  these doors and is held.** What is written at the door is the X on screen at the door, not
   the X the delete left: the viewer keeps no copy of that one (the carried view records
   the emptied strip's X as blank on purpose, so that it is carried again at the next
   rebuild). So: a waveform deleted, a right-button box drawn, then the results bar or a

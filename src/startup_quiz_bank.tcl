@@ -2868,6 +2868,40 @@ startup_quiz::add wv-delete-keeps-windows {
          && [P_body ::wviewer::delete_items {wviewer::capture_live_view_state $token}]
          && ![P_body ::wviewer::delete_items {wviewer::capture_live_graph_state $token}]}
 }
+# issue 2270: the strip a delete emptied, after u of a later plot into it.
+startup_quiz::add wv-emptied-strip-after-undo-of-a-plot {
+  type mc  kind howto  topic {Waveform viewer empty strip}
+  q   {In the Waveform Viewer you delete the one waveform of a strip, a later run plots into
+       that strip again, and you press u. What does the strip show?}
+  a   {{It is empty again, on the X range it showed when you emptied it}
+       {It is empty again, on X 0 to 10u beside strips on the run's range}
+       {It keeps the waveform of the later run}
+       {It is taken out of the window}}
+  ok  0
+  why {u takes the plot back, so the strip is empty again, and it goes on showing the X it
+       showed when the delete emptied it. Until issue 2270 it came back on 0 to 10u, the
+       range of a strip that never held a waveform. A second u gives the deleted waveform
+       back. The delete notes that X in the strip; no range is stored, so the other strips
+       still show a later, longer run whole.}
+  proof {[P_body ::wviewer::state_apply {wviewer::emptied_back_x $gsn $keep}]
+         && [P_body ::wviewer::delete_items {wviewer::emptied_note_x $out $view $emp}]
+         && [dict get [lindex [wviewer::emptied_back_x [list [dict create traces {} x1 {} x2 {} xemptied {0 2e-4}]] [list {}]] 0] x2] eq {2e-4}}
+}
+# issue 2271: a zoom made after the delete does not outlive another result or a saved state.
+startup_quiz::add wv-emptied-strip-zoom-dropped-at-a-reload {
+  type tf  kind myth  topic {Waveform viewer empty strip}
+  q   {In the Waveform Viewer, a zoom made after a delete emptied a strip is held in that
+       strip when you then show another result from the results bar, or save the state
+       and load it.}
+  ok  false
+  why {It was so until issue 2271. Those doors rebuild the window from what is stored, and
+       a strip that holds a waveform drops a zoom made with the mouse there. The emptied
+       strip now drops it too: it comes back on the X it showed when you emptied it, and
+       under Shared X the other strips no longer stay on the zoom with it.}
+  proof {[P_body ::wviewer::emptied_x_held {set note2271 [wviewer::emptied_x_of $G]}]
+         && [wviewer::emptied_x_of [dict create traces {} x1 {} x2 {} xemptied {0 2e-4}]] eq {0 2e-4}
+         && [wviewer::emptied_x_of [dict create traces {t} x1 {} x2 {} xemptied {0 2e-4}]] eq {}}
+}
 startup_quiz::add wv-phase-row-gets-its-own-strip {
   type mc  kind howto  topic {Waveform viewer strips}
   q   {An AC bench plots two voltages and a phase row, ph(out), with the Waveform Viewer
@@ -3131,6 +3165,42 @@ startup_quiz::add wv-axes-form-smallest-size {
   proof {[P_proc ::wviewer::axes_minsize] && [P_proc ::wviewer::axes_fit]
          && [P_body ::wviewer::axes_dialog {bind $w <Map> [list wviewer::axes_minsize $w %W]}]
          && [P_body ::wviewer::axes_minsize {wm minsize $w [winfo reqwidth $w] [winfo reqheight $w]}]}
+}
+# issue 2272: a form stays above the window it belongs to.
+startup_quiz::add wv-form-stays-above-its-window {
+  type tf  kind shipped  topic {Waveform viewer forms}
+  q   {With Graph > Axes... up in the Waveform Viewer, a click in the plot leaves the form
+       above the window: its OK and Cancel stay in view.}
+  ok  true
+  why {Since issue 2272 Graph > Axes..., Add Trace... and Delete... are tied to the
+       Waveforms window: the window manager keeps the form above it and takes it off the
+       screen and back with it. The form is not modal: the plot still takes clicks and
+       keys. A run that ends and plots while you type into the form leaves the keyboard
+       in the form. Before, a click in the plot could bring the window over the form's
+       buttons.}
+  proof {[P_body ::wviewer::axes_dialog {catch {wviewer::form_tie $w}}]
+         && [P_body ::wviewer::form_tie {wm transient $w $over}]
+         && ![P_bodyre ::wviewer::form_tie {\mgrab\M}]
+         && [P_body ::wviewer::open {if {[wviewer::forms_raise $top]}}]}
+}
+# issue 2272: where a form of the Waveforms window comes up.
+startup_quiz::add wv-form-comes-up-beside-its-window {
+  type mc  kind howto  topic {Waveform viewer forms}
+  q   {You pick Graph > Add Trace... in the Waveform Viewer. Where does the form come up?}
+  a   {{Beside the Waveforms window, level with its top edge, where the screen has room}
+       {Centred over the plot}
+       {At the upper left corner of the screen}
+       {Where it stood when it was last closed}}
+  ok  0
+  why {Graph > Axes..., Add Trace... and Delete... come up at the right edge of the
+       Waveforms window, level with its top edge, so the plot stays in view. With no
+       room at the right the form comes up at the window's left edge; with room at
+       neither side it lies flush with the edge of the screen on the side with more
+       room, over a part of the window. It is always whole on the screen.}
+  proof {[P_body ::wviewer::add_trace_dialog {catch {wviewer::form_place $w}}]
+         && [wviewer::form_place_xy {61 90 687 680} 300 260 1366 768] eq {748 90}
+         && [wviewer::form_place_xy {679 90 687 680} 300 260 1366 768] eq {379 90}
+         && [wviewer::form_place_xy {61 90 687 680} 952 424 1366 768] eq {414 90}}
 }
 startup_quiz::add wv-axes-form-strip-deleted {
   type mc  kind howto  topic {Waveform viewer forms}
