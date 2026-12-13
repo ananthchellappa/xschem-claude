@@ -2015,3 +2015,19 @@ the end checks at 15:46:53; six more suites of the helpers 15:48 to 15:49; this 
 written by 15:52. About 45 minutes of my own work of the 70. The guard made no start wait (0 s).
 
 
+
+## The row where this item meets item E (by the driver, 13 December)
+
+The second reader of item E's second part found that in E's copy alone, which writes no line for a
+selection rectangle, "a rectangle, Escape with the button still held, the Delete key" deleted in the
+session and nothing in the replay (E makes the Delete key act on what Escape leaves shown selected).
+With both items joined the rectangle's one line makes the replay select what the session had selected.
+Row `B2251-L13d` of `tests/headless/test_rectangle_line_2251.tcl` holds these steps: the session loses
+V1 and its two labels and the replay of its log ends as the session did. Seen red on this item's own
+build without item E (`XSCHEM=<this item's copy>/src/xschem`, the `--logdir` arm): `{1 0 0 0}` where
+`{1 1 1 1}` is expected, because there the Delete key after Escape does nothing. Green on the joined
+build on the three arms.
+
+In the arm of the command `unselect_all` (`src/scheduler.c`) item E's call `stretch_wait_given_up(0)`
+stands in front of this item's loop over the words, so a waiting stretch move is given up for both
+spellings of the command, with and without `own`.

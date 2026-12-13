@@ -270,6 +270,25 @@ if {[logfile] eq {}} {
             [list 1 $VCOL $VW 0 1]
         if {![same $r]} { puts "FAIL-why: [why $r]" }
 
+        # the same rectangle given up by Escape with the button still held, and then the Delete key
+        # (where issues 2251 and 2285 meet: after Escape what is shown selected is selected for
+        # the Delete key too, and the rectangle's one line makes a replay select what the session
+        # had selected): the session loses V1's column and the replay of its log loses the same
+        set r [session $PL_USER {
+            pl_click 200 0
+            pl_hover -60 -130 ; lassign [pl_scr -60 -130] sx sy ; xschem callback .drw 4 $sx $sy 0 1 0 0
+            foreach f {0.25 0.5 0.75 1.0} { lassign [pl_scr [expr {-60 + 120 * $f}] [expr {-130 + 260 * $f}]] px py ; set ::PL_LAST [list $px $py] ; xschem callback .drw 6 $px $py 0 0 0 256 }
+            lassign [pl_scr 62 132] px py ; set ::PL_LAST [list $px $py] ; xschem callback .drw 6 $px $py 0 0 0 256
+            pl_key 65307 256
+            pl_key 65535 256
+            xschem callback .drw 5 $px $py 0 1 0 256 ; update idletasks
+        }]
+        lassign [parts $r] lines sess
+        check "B2251-L13d the same rectangle given up by Escape with the button still held, then the Delete key: the session loses V1 and its two labels, and the replay of its log ends as the session did (issues 2251 and 2285 together)" \
+            [list [same $r] [gone $sess V1] [gone $sess l1] [gone $sess l2]] \
+            [list 1 1 1 1]
+        if {![same $r]} { puts "FAIL-why: [why $r]" }
+
         # a read-only sheet: no drag of an object is armed, a drag is a rectangle
         set r [session "$PL_USER ; xschem set readonly 1" {pl_click 200 0 ; pl_drag -60 -130 60 130}]
         lassign [parts $r] lines sess
