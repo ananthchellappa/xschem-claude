@@ -203,6 +203,13 @@ typedef int Tcl_Size;
 #define TEDAX_SHORT 32768
 #define SPECTRE_SHORT 65536
 #define SPECTRE_IGNORE 131072
+/* issue 2284: the instance's text holds the word pin_scale (set_inst_flags()), so it may
+ * carry the attribute. Whether it does, is a pin, and what the factor is: inst_pin_scale()
+ * (src/draw.c), which reads the attribute itself. */
+#define PIN_SCALED 262144
+#define PIN_SCALE_MIN 0.5
+#define PIN_SCALE_MAX 8.0
+#define PIN_SCALE_STEP 1.1
 #define LVS_IGNORE (LVS_IGNORE_SHORT | LVS_IGNORE_OPEN)
 #define CADMAXGRIDPOINTS 512
 #define CADMAXHIER 40
@@ -791,6 +798,18 @@ typedef int Tcl_Size;
   else              {rx = (x0) + (y) - (y0); ry = (y0) - xxtmp + (x0);} \
 }
 
+/* issue 2284: ROTATION() about the symbol's origin, then the instance's pin_scale `ps`
+ * (inst_pin_scale(): exactly 1.0 for everything but a pin that carries the attribute, and a
+ * product by 1.0 leaves a double as it is). The origin is the pin's connection point on
+ * ipin.sym, opin.sym and iopin.sym, and it is NOT scaled: only what is drawn, measured for
+ * the box and exported goes through here. What the netlister and the wiring code read
+ * (get_inst_pin_coord(), the symbol's own rect[PINLAYER]) never does. */
+#define ROTATION_PS(ps, rot, flip, x, y, rx, ry) \
+{ \
+  ROTATION(rot, flip, 0.0, 0.0, x, y, rx, ry); \
+  rx *= (ps); ry *= (ps); \
+}
+
 #define ORDER(x1,y1,x2,y2) {\
   double xxtmp; \
   if(x2 < x1) {xxtmp=x1;x1=x2;x2=xxtmp;xxtmp=y1;y1=y2;y2=xxtmp;} \
@@ -1166,6 +1185,14 @@ typedef struct
   double yy1;
   double xx2;
   double yy2;
+  double wx1; /* issue 2284: the two boxes above as they are at the STOCK size, written by */
+  double wy1; /* symbol_bbox() at every call, for every instance, in the same call as the */
+  double wx2; /* drawn ones: wx1..wy2 with the texts, wxx1..wyy2 without. For a pin that */
+  double wy2; /* carries a size (inst_pin_scale() != 1) they are what the wiring code reads */
+  double wxx1;/* (inst_wire_box(), src/select.c); for any other instance, the drawn boxes. */
+  double wyy1;
+  double wxx2;
+  double wyy2;
   short rot;
   short flip;
   short sel;
@@ -3917,6 +3944,8 @@ extern void graph_snap_clear(void);
 extern void draw_string(int layer,int what, const char *str, short rot, short flip, int hcenter, int vcenter,
        double x1, double y1, double xscale, double yscale);
 extern void get_sym_text_size(int inst, int text_n, double *xscale, double *yscale);
+extern double inst_pin_scale(int inst); /* issue 2284 */
+extern void inst_wire_box(int i, int notext, double *x1, double *y1, double *x2, double *y2); /* issue 2284 */
 extern void get_sym_text_layer(int inst, int text_n, int *layer);
 /* issue 1623: the stacked-bus-label display transform -- see sym_text_vstack() in draw.c.
  * Called at the SIX sites that render or measure a symbol text, and nowhere on a netlist path. */

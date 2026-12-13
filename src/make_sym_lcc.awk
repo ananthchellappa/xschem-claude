@@ -154,6 +154,13 @@ function rest_of_props()
 {
   sub(/^C \{[^}]+\}.*\{/,"")
   sub(/\}[ \t]*$/, "")
+  # issue 2284: the size the sheet's pins are drawn at (pin_scale=<factor> on the pin instance)
+  # is not a property of the symbol's pin: the same symbol file whatever that size is. Taken
+  # out first, with the blank before it, so that what is left is the pin's text without it.
+  if(match($0, /(^|[ \t])pin_scale[ \t]*=[ \t]*[^ \t]+/)) {
+    if(substr($0, RSTART, 1) ~ /[ \t]/) $0 = substr($0, 1, RSTART - 1) substr($0, RSTART + RLENGTH)
+    else { ps_rest = substr($0, RSTART + RLENGTH); sub(/^[ \t]/, "", ps_rest); $0 = ps_rest }
+  }
   sub(/verilog_type[ \t]*=[ \t]*[^ \t]+[ \t]?/, "")
   sub(/sig_type[ \t]*=[ \t]*[^ \t]+[ \t]?/, "")
   sub(/lab[ \t]*=[ \t]*[^ \t]+[ \t]?/, "")

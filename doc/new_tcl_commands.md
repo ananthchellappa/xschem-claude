@@ -88,7 +88,7 @@ enumerate, and convert between an object's array index and its stable id.
 | `cellview_path` | Resolve the datafile path for a `lib/cell/view`. |
 | `get_inst_lcv` | Get the library/cell/view of an instance. |
 
-## F. Pins, wire-stubs & pin-name text (8)
+## F. Pins, wire-stubs & pin-name text (9)
 
 | Command | Purpose |
 |---|---|
@@ -99,6 +99,7 @@ enumerate, and convert between an object's array index and its stable id.
 | `pin_stub_sizing` | Query/set stub sizing. |
 | `pin_names` | List a symbol's pin names. |
 | `check_pin_names` | Validate pin names. |
+| `pins_size bigger\|smaller\|<factor>` | Make every pin of the sheet (ipin, opin, iopin) bigger or smaller, body and texts, about its connection point; the factor (0.5 to 8; 1 is the stock size) is kept on each pin as `pin_scale=<factor>`. A typed factor within a thousandth of a step of a whole number of 1.1 steps is written as that step (`7.4` as `7.40025`), any other as typed, to six figures; the answer is the size written (issue 2284). |
 | `inst_name_text` | Manage the instance-name text view. |
 
 ## G. Windows & tabs (2)

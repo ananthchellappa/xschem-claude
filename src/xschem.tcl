@@ -16563,6 +16563,17 @@ proc schpin::edit_form {} {
   grid [ttk::combobox .dialog.f.cd -textvariable schpin::dir -state readonly \
         -values {input output inout} -width 10] -row 1 -column 1 -sticky w -padx 4
   bind .dialog.f.cd <Key> {combo_letter_cycle %W %A}
+  # issue 2284: the size `xschem pins_size` wrote on this pin (the attribute pin_scale), as a
+  # line to read. The form writes the name and the direction only, so the size is kept as it
+  # is. A pin at the stock size has no such line: its form is what it was.
+  # The value is read as the drawing reads it (inst_pin_scale(): the number the text begins
+  # with), so the line names the size the pin is drawn at.
+  set ps [xschem get_tok $::tctx::retval pin_scale 2]
+  set psv {}
+  if {[scan $ps %f psv] == 1 && $psv >= 0.5 && $psv <= 8 && $psv != 1} {
+    grid [label .dialog.f.ls -text {Size:} -anchor w] -row 2 -column 0 -sticky w -padx 4 -pady 4
+    grid [label .dialog.f.vs -text "[format %.6g $psv] times the stock size" -anchor w] -row 2 -column 1 -sticky w -padx 4
+  }
   grid columnconfigure .dialog.f 1 -weight 1
   pack .dialog.f -side top -fill x
   frame .dialog.b

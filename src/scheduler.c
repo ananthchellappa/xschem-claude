@@ -490,6 +490,40 @@ static int scheduler_readonly_reject(Tcl_Interp *interp, const char *subcmd)
   return 1;
 }
 
+/* issue 2284 -- WRITE OR TAKE OFF THE SIZE OF PIN i (`xschem pins_size`). The attribute goes
+ * at the END of the pin's attributes as ` pin_scale=<val>` (one space before it), and is
+ * taken off by cutting exactly that end again, so that a sheet brought back to the stock
+ * size (val NULL) has the bytes it had: subst_token() would put a line break before a new
+ * attribute and leave it there when the attribute goes. An attribute that stands anywhere
+ * else (typed or moved by hand in the property form) is changed or removed where it stands,
+ * by subst_token(). */
+static void pin_scale_write(int i, const char *val)
+{
+  char *np = NULL;
+  char tail[60];
+  size_t len, tlen;
+  const char *old = get_tok_value(xctx->inst[i].prop_ptr, "pin_scale", 0);
+  if(xctx->tok_size) {
+    my_snprintf(tail, S(tail), " pin_scale=%s", old);
+    len = strlen(xctx->inst[i].prop_ptr);
+    tlen = strlen(tail);
+    if(len >= tlen && !strcmp(xctx->inst[i].prop_ptr + len - tlen, tail)) {
+      my_strdup2(_ALLOC_ID_, &np, xctx->inst[i].prop_ptr);
+      np[len - tlen] = '\0';                     /* the end this function wrote */
+    } else if(!strcmp(xctx->inst[i].prop_ptr, tail + 1)) {
+      my_strdup2(_ALLOC_ID_, &np, "");           /* the pin had no other attribute */
+    } else {
+      my_strdup2(_ALLOC_ID_, &xctx->inst[i].prop_ptr, subst_token(xctx->inst[i].prop_ptr, "pin_scale", val));
+      return;
+    }
+  } else {
+    my_strdup2(_ALLOC_ID_, &np, xctx->inst[i].prop_ptr ? xctx->inst[i].prop_ptr : "");
+  }
+  if(val) my_mstrcat(_ALLOC_ID_, &np, np[0] ? " pin_scale=" : "pin_scale=", val, NULL);
+  my_strdup2(_ALLOC_ID_, &xctx->inst[i].prop_ptr, np);
+  my_free(_ALLOC_ID_, &np);
+}
+
 /* issue 2228 -- IS DEVICE j THE DEVICE A REPLAYED FORM LINE MEANS? Asked of a device that has
  * the name the caller looks for. The line says what its device was when the form was applied:
  * the cell (`-of`), the text (the old text, word for word) and the place (`-at x y`, the
@@ -12909,6 +12943,123 @@ static int xschem_cmds_p(Tcl_Interp *interp, int argc, const char *argv[], int *
       }
     }
 
+    /* pins_size bigger|smaller|<factor>
+     *   Make every pin of the sheet in view bigger or smaller: the instances whose
+     *   symbol's type is ipin, opin or iopin, body and texts together, about the pin's
+     *   connection point, which does not move (the netlist does not change).
+     *     bigger    the largest factor among the sheet's pins times 1.1
+     *     smaller   the largest factor among the sheet's pins divided by 1.1
+     *     <factor>  that factor; 1 is the stock size. A factor within a thousandth of a step
+     *               of a whole number of 1.1 steps is written as that power (7.4 as 7.40025),
+     *               so that the keys walk back from it to exactly the stock size
+     *   The factor (0.5 to 8) is written to EVERY pin as the attribute
+     *   pin_scale=<factor>, so all pins come out equal; at factor 1 the attribute is
+     *   taken off. One undo step. A factor beyond the bounds, a sheet with no pin, a
+     *   read-only sheet and something in hand (a wire, a move, a placement) are
+     *   refused with one sentence and change nothing.
+     *   Returns the factor now written.
+     *   Named actions for `xschem bind`: edit.pins_bigger, edit.pins_smaller
+     *   (src/cadence_style_rc binds them to Ctrl+Up and Ctrl+Down). Issue 2284. */
+    else if(!strcmp(argv[1], "pins_size"))
+    {
+      int i, pins = 0, changed = 0;
+      double fmax = 0.0, f, k;
+      char val[40], msg[256];
+      const char *type;
+      char *end = NULL;
+      if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
+      if(argc != 3 || !argv[2][0]) {
+        Tcl_SetResult(interp, "xschem pins_size bigger|smaller|<factor>", TCL_STATIC);
+        return TCL_ERROR;
+      }
+      if(scheduler_readonly_reject(interp, "pins_size")) return TCL_ERROR;
+      msg[0] = '\0';
+      for(i = 0; i < xctx->instances; ++i) {
+        if(xctx->inst[i].ptr < 0) continue;
+        type = xctx->sym[xctx->inst[i].ptr].type;
+        if(!type || !IS_PIN(type)) continue;
+        f = inst_pin_scale(i);
+        if(!pins || f > fmax) fmax = f;
+        pins++;
+      }
+      if(!strcmp(argv[2], "bigger")) f = fmax * PIN_SCALE_STEP;
+      else if(!strcmp(argv[2], "smaller")) f = fmax / PIN_SCALE_STEP;
+      else {
+        f = strtod(argv[2], &end);
+        if(end == argv[2] || *end != '\0') {
+          Tcl_SetResult(interp, "xschem pins_size bigger|smaller|<factor>", TCL_STATIC);
+          return TCL_ERROR;
+        }
+      }
+      if(xctx->ui_state & (STARTWIRE | STARTRECT | STARTLINE | STARTMOVE | STARTCOPY | STARTMERGE |
+                           PLACE_TEXT | STARTPOLYGON | STARTARC | PLACE_SYMBOL | START_SYMPIN)) {
+        my_snprintf(msg, S(msg), "Pin size: finish or give up (Escape) what is in hand first; nothing changed");
+      } else if(!pins) {
+        my_snprintf(msg, S(msg), "Pin size: this sheet has no input, output or inout pin; nothing changed");
+      } else {
+        /* a factor that is a whole number of 1.1 steps from the stock size is that power
+         * itself, so that as many presses back as forth end at exactly 1 (no attribute) */
+        if(f > 0.0) {
+          k = log(f) / log(PIN_SCALE_STEP);
+          if(fabs(k - floor(k + 0.5)) < 1e-3) f = pow(PIN_SCALE_STEP, floor(k + 0.5));
+        }
+        if(!(f >= PIN_SCALE_MIN && f <= PIN_SCALE_MAX)) {
+          if(!strcmp(argv[2], "bigger")) my_snprintf(msg, S(msg),
+            "Pin size: the pins are at %.6g times the stock size and %g is the largest; nothing changed",
+            fmax, PIN_SCALE_MAX);
+          else if(!strcmp(argv[2], "smaller")) my_snprintf(msg, S(msg),
+            "Pin size: the pins are at %.6g times the stock size and %g is the smallest; nothing changed",
+            fmax, PIN_SCALE_MIN);
+          else my_snprintf(msg, S(msg),
+            "Pin size: a factor from %g to %g is taken (1 is the stock size); nothing changed",
+            PIN_SCALE_MIN, PIN_SCALE_MAX);
+        }
+      }
+      if(msg[0]) {
+        /* refused: the sentence in the status line (held, as a gate's line is), in the
+         * Command window, and as the error (so a script's catch sees it and a key's line in
+         * the session log becomes a comment). The Command window first: tclvareval() takes
+         * the interpreter's result (see scheduler_readonly_reject()). */
+        statusmsg_hold(msg, 1);
+        if(has_x) tclvareval("if {[info procs ciw_echo] ne {}} {ciw_echo {", msg, "}}", NULL);
+        Tcl_ResetResult(interp);
+        Tcl_AppendResult(interp, msg, NULL);
+        return TCL_ERROR;
+      }
+      my_snprintf(val, S(val), "%.6g", f);
+      for(i = 0; i < xctx->instances; ++i) {
+        const char *now;
+        if(xctx->inst[i].ptr < 0) continue;
+        type = xctx->sym[xctx->inst[i].ptr].type;
+        if(!type || !IS_PIN(type)) continue;
+        now = get_tok_value(xctx->inst[i].prop_ptr, "pin_scale", 0);
+        /* what is written is the text of the factor; "1" is written as no attribute */
+        if(!strcmp(val, "1") ? !xctx->tok_size : !strcmp(now, val)) continue;
+        if(!changed) xctx->push_undo(); /* one step for the whole press */
+        changed++;
+        pin_scale_write(i, !strcmp(val, "1") ? NULL : val);
+        set_inst_flags(&xctx->inst[i]);
+      }
+      if(changed) {
+        /* the boxes after the flags of every pin: symbol_bbox() may ask for the nets */
+        for(i = 0; i < xctx->instances; ++i) {
+          if(xctx->inst[i].ptr < 0) continue;
+          type = xctx->sym[xctx->inst[i].ptr].type;
+          if(!type || !IS_PIN(type)) continue;
+          symbol_bbox(i, &xctx->inst[i].x1, &xctx->inst[i].y1, &xctx->inst[i].x2, &xctx->inst[i].y2);
+        }
+        xctx->prep_hash_inst = 0; /* the instances' boxes are others now */
+        set_modify(1);
+        draw();
+      }
+      /* what the press did, in the status line, held as a gate's line is (an ordinary line is
+       * gone at the key's release, under the pointer's read-out). It says what was SET, not
+       * what is: an undo while it stands does not make it untrue. */
+      my_snprintf(msg, S(msg), "Pin size: %d pin%s set to %s times the stock size", pins, pins == 1 ? "" : "s", val);
+      statusmsg_hold(msg, 1);
+      Tcl_SetResult(interp, val, TCL_VOLATILE);
+    }
+
     /* place_symbol [sym_name] [prop]
      *   Start a GUI placement operation of specified 'sym_name' symbol.
      *   If 'sym_name' not given prompt user
@@ -16534,6 +16685,11 @@ static int xschem_cmds_s(Tcl_Interp *interp, int argc, const char *argv[], int *
            * dir_pin_sym() returns one of three compile-time literals (paste.c). Converted
            * so the FN07 source scan can cover the spelling uniformly. */
           tcl_call("xschem replace_symbol", num, dir_pin_sym(tgt), "fast");
+          /* the pin is another symbol now and replace_symbol leaves the box to its caller:
+           * measure it here, or a click, the hover and the selection take the box of the old
+           * direction until something else measures it (so at the stock size too; a sized pin's
+           * old box is as many times longer) */
+          symbol_bbox(i, &xctx->inst[i].x1, &xctx->inst[i].y1, &xctx->inst[i].x2, &xctx->inst[i].y2);
           ++changed;
         }
       } else {

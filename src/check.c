@@ -591,6 +591,7 @@ void break_wires_at_pins(int remove)
   int k, i, j, r, rects, sqx, sqy;
   Wireentry *wptr;
   double x0, y0;
+  double kx1, ky1, kx2, ky2; /* issue 2284: the body of instance k (inst_wire_box(): a sized pin's stock one) */
   int changed=0;
   int deleted_wire = 0;
   hash_wires();
@@ -599,6 +600,7 @@ void break_wires_at_pins(int remove)
   /* break wires that touch selected instance pins */
   for(j=0;j<xctx->lastsel; ++j) if(xctx->sel_array[j].type==ELEMENT) {
     k = xctx->sel_array[j].n;
+    inst_wire_box(k, 1, &kx1, &ky1, &kx2, &ky2);
     if( (rects = (xctx->inst[k].ptr+ xctx->sym)->rects[PINLAYER]) > 0 )
     {
       for(r=0;r<rects;r++) {
@@ -615,7 +617,7 @@ void break_wires_at_pins(int remove)
                   i, xctx->wire[i].x1, xctx->wire[i].y1, xctx->wire[i].x2, xctx->wire[i].y2);
               if(!changed) { xctx->push_undo(); changed=1;}
               if(!remove || !RECT_INSIDE(xctx->wire[i].x1, xctx->wire[i].y1, x0, y0,
-                             xctx->inst[k].xx1, xctx->inst[k].yy1, xctx->inst[k].xx2, xctx->inst[k].yy2)
+                             kx1, ky1, kx2, ky2)
                              || (!touches_inst_pin(xctx->wire[i].x1, xctx->wire[i].y1, k) && xctx->wire[i].end1 > 0)
                 ) {
                 wire_store_split(i, x0, y0, xctx->wire[i].sel);
@@ -627,7 +629,7 @@ void break_wires_at_pins(int remove)
               xctx->wire[i].y1 = y0;
               xctx->wire[i].end1 = 1;
               if(remove && RECT_INSIDE(xctx->wire[i].x1, xctx->wire[i].y1, xctx->wire[i].x2, xctx->wire[i].y2,
-                  xctx->inst[k].xx1, xctx->inst[k].yy1, xctx->inst[k].xx2, xctx->inst[k].yy2)) {
+                  kx1, ky1, kx2, ky2)) {
 
                 if(touches_inst_pin(xctx->wire[i].x2, xctx->wire[i].y2, k) || xctx->wire[i].end2 == 0) {
                   dbg(1, "break_wires_at_pins(): wire %d needs to be deleted: %g %g %g %g\n",
@@ -645,7 +647,7 @@ void break_wires_at_pins(int remove)
               int e1 = xctx->wire[i].end1;
               int e2 = xctx->wire[i].end2;
               int inside = RECT_INSIDE(xctx->wire[i].x1, xctx->wire[i].y1, xctx->wire[i].x2, xctx->wire[i].y2,
-                           xctx->inst[k].xx1, xctx->inst[k].yy1, xctx->inst[k].xx2, xctx->inst[k].yy2);
+                           kx1, ky1, kx2, ky2);
               dbg(1, "i=%d, t1=%d, t2=%d, e1=%d, e2=%d\n", i, t1, t2, e1, e2);
               if(inside && ( (t1 && t2) || (t1 && e2 == 0) || (t2 && e1 == 0) )) {
                 xctx->wire[i].sel = SELECTED4;

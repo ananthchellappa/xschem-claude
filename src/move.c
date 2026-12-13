@@ -4106,8 +4106,7 @@ void get_pin_escape_normal(int i, int r, double *nx, double *ny)
    * and (0,0)/ambiguous leads fall through to the proxy unchanged. */
   if(tclgetboolvar("fluid_editing") && get_pin_lead_normal(i, r, nx, ny)) return;
   get_inst_pin_coord(i, r, &px, &py);          /* pin world coord */
-  x1 = xctx->inst[i].x1; y1 = xctx->inst[i].y1;    /* instance world bbox */
-  x2 = xctx->inst[i].x2; y2 = xctx->inst[i].y2;
+  inst_wire_box(i, 0, &x1, &y1, &x2, &y2);         /* instance world bbox (issue 2284: a sized pin's stock one) */
   if(x1 > x2) { t = x1; x1 = x2; x2 = t; }
   if(y1 > y2) { t = y1; y1 = y2; y2 = t; }
   dl = fabs(px - x1); dr = fabs(px - x2);
@@ -4597,8 +4596,7 @@ static int fluid_seg_crosses_body(double x1, double y1, double x2, double y2, in
      * not copper); the min-copper escape reclaim must not decline a stub that merely grazes that text
      * (before_41 R1's 1-grid escape at y=60 sits above R1's real body but inside its text bbox). Existing
      * callers pass notext=0 and are byte-identical. */
-    if(notext) { bx1 = xctx->inst[i].xx1; by1 = xctx->inst[i].yy1; bx2 = xctx->inst[i].xx2; by2 = xctx->inst[i].yy2; }
-    else       { bx1 = xctx->inst[i].x1;  by1 = xctx->inst[i].y1;  bx2 = xctx->inst[i].x2;  by2 = xctx->inst[i].y2; }
+    inst_wire_box(i, notext, &bx1, &by1, &bx2, &by2); /* issue 2284: a sized pin's body is its stock one */
     if(bx1 > bx2) { t = bx1; bx1 = bx2; bx2 = t; }
     if(by1 > by2) { t = by1; by1 = by2; by2 = t; }
     if(x1 == x2) {                                                    /* vertical segment at x1 */
@@ -8705,10 +8703,11 @@ static void fluid_perp_extent(int horiz, double *plo, double *phi)
     if(b < lo) lo = b; if(b > hi) hi = b;
   }
   for(i = 0; i < xctx->instances; ++i) {
-    double a, b;
+    double a, b, wx1, wy1, wx2, wy2;
     if(xctx->inst[i].ptr < 0) continue;
-    a = horiz ? xctx->inst[i].y1 : xctx->inst[i].x1;
-    b = horiz ? xctx->inst[i].y2 : xctx->inst[i].x2;
+    inst_wire_box(i, 0, &wx1, &wy1, &wx2, &wy2); /* issue 2284: a sized pin's body is its stock one */
+    a = horiz ? wy1 : wx1;
+    b = horiz ? wy2 : wx2;
     if(!seen) { lo = hi = a; seen = 1; }
     if(a < lo) lo = a; if(a > hi) hi = a;
     if(b < lo) lo = b; if(b > hi) hi = b;
@@ -9393,7 +9392,7 @@ static void fluid_reroute_around_obstacles(int orthogonal_wiring)
       dir = (a_same > a_m) ? 1.0 : -1.0;             /* M -> same-net pin (= anchor) direction */
 
       /* device world bbox (valid for stationary D after update_symbol_bboxes) */
-      bx1 = xctx->inst[D].x1; by1 = xctx->inst[D].y1; bx2 = xctx->inst[D].x2; by2 = xctx->inst[D].y2;
+      inst_wire_box(D, 0, &bx1, &by1, &bx2, &by2); /* issue 2284: a sized pin's body is its stock one */
       if(bx1 > bx2) { t = bx1; bx1 = bx2; bx2 = t; }
       if(by1 > by2) { t = by1; by1 = by2; by2 = t; }
       body_p_lo = horiz ? by1 : bx1; body_p_hi = horiz ? by2 : bx2;
@@ -9642,7 +9641,7 @@ static void fluid_offset_foreign_pin_landing(int orthogonal_wiring)
     type = xctx->sym[xctx->inst[D].ptr].type;
     if(type && !strcmp(type, "label")) continue;        /* labels have no body (§2) */
     /* device world bbox (the text/pin-inflated symbol_bbox the P5 body test also uses) */
-    bx1 = xctx->inst[D].x1; by1 = xctx->inst[D].y1; bx2 = xctx->inst[D].x2; by2 = xctx->inst[D].y2;
+    inst_wire_box(D, 0, &bx1, &by1, &bx2, &by2); /* issue 2284: a sized pin's body is its stock one */
     if(bx1 > bx2) { t = bx1; bx1 = bx2; bx2 = t; }
     if(by1 > by2) { t = by1; by1 = by2; by2 = t; }
     xc = (bx1 + bx2) / 2.0;

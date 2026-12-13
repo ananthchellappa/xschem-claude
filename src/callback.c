@@ -7286,6 +7286,13 @@ static ActionDef action_registry[] = {
     "Grow displayed text size of selected notes / pin-label names", 1 },
   { "edit.text_shrink", NULL, "textsize_apply shrink",
     "Shrink displayed text size of selected notes / pin-label names", 1 },
+  /* issue 2284: every pin of the sheet (ipin, opin, iopin) 10 per cent bigger or smaller,
+   * body and texts, about its connection point. Tcl-backed (`xschem pins_size`,
+   * src/scheduler.c). Ship UNBOUND; cadence_style_rc binds Ctrl+Up / Ctrl+Down. */
+  { "edit.pins_bigger",  NULL, "xschem pins_size bigger",
+    "Make every pin of the sheet 10 per cent bigger (body and texts)", 1 },
+  { "edit.pins_smaller", NULL, "xschem pins_size smaller",
+    "Make every pin of the sheet 10 per cent smaller (body and texts)", 1 },
   /* deselect-one-at-a-time mode (doc/claude/specs/deselect_one_mode.md): default key 'd'.
    * C-backed; the csv command `xschem deselect_mode` is behavior-equivalent but nolog'd
    * (mode entry is a UI affordance; its effect, each deselect click, writes its own line

@@ -885,7 +885,12 @@ int select_dangling_nets(void)
  * annot_show_sync_cache()): that backstop can CLEAR the mask, and a function that
  * computes a bounding box must not be able to disarm the annotation as a side effect.
  * Rows A49..A56 of tests/headless/test_annot_declutter_1244.tcl drive all of it. */
-void symbol_bbox(int i, double *x1,double *y1, double *x2, double *y2)
+/* issue 2284: the measuring itself, at the factor `ps`. With `stock` NULL it is the box the
+ * instance is drawn in and the box without texts goes into inst[i].xx1..yy2, as always; with
+ * `stock` given nothing of the instance is written and the box without texts goes there.
+ * The pull and the sync of the 1244 note above are NOT here: symbol_bbox() below does them in
+ * its own prologue, once a call, before it measures (a sized pin is measured twice). */
+static void symbol_bbox_at(int i, double ps, double *stock, double *x1,double *y1, double *x2, double *y2)
 {
    int j, tmp;
    xText text;
@@ -898,31 +903,33 @@ void symbol_bbox(int i, double *x1,double *y1, double *x2, double *y2)
    #if HAS_CAIRO==1
    int customfont;
    #endif
-   annot_show_pull_cache();
-   if(xctx->annot_show & ANNOT_SHOW_NOPARAM) annot_overlay_sync();
    /* symbol bbox */
    flip = xctx->inst[i].flip;
    rot = xctx->inst[i].rot;
    x0=xctx->inst[i].x0;
    y0=xctx->inst[i].y0;
-   ROTATION(rot, flip, 0.0,0.0,(xctx->inst[i].ptr+ xctx->sym)->minx,
+   ROTATION_PS(ps, rot, flip, (xctx->inst[i].ptr+ xctx->sym)->minx,
                     (xctx->inst[i].ptr+ xctx->sym)->miny,*x1,*y1);
-   ROTATION(rot, flip, 0.0,0.0,(xctx->inst[i].ptr+ xctx->sym)->maxx,
+   ROTATION_PS(ps, rot, flip, (xctx->inst[i].ptr+ xctx->sym)->maxx,
                     (xctx->inst[i].ptr+ xctx->sym)->maxy,*x2,*y2);
    RECTORDER(*x1,*y1,*x2,*y2);
    *x1+=x0;*y1+=y0;
    *x2+=x0;*y2+=y0;
+   if(stock) {
+     stock[0] = *x1; stock[1] = *y1; stock[2] = *x2; stock[3] = *y2;
+   } else {
    xctx->inst[i].xx1 = *x1;               /* 20070314 added bbox without text */
    xctx->inst[i].yy1 = *y1;               /* for easier select */
    xctx->inst[i].xx2 = *x2;
    xctx->inst[i].yy2 = *y2;
+   }
    dbg(2, "symbol_bbox(): instance=%s %.16g %.16g %.16g %.16g\n",xctx->inst[i].instname,*x1, *y1, *x2, *y2);
    /* strings bbox */
    for(j=0;j< (xctx->inst[i].ptr+ xctx->sym)->texts; ++j)
    {
      double xscale, yscale;
      char *estr = NULL;
-     get_sym_text_size(i, j, &xscale, &yscale);
+     get_sym_text_size(i, j, &xscale, &yscale); xscale *= ps; yscale *= ps; /* issue 2284 */
 
      text = (xctx->inst[i].ptr+ xctx->sym)->text[j];
      if(text_hidden_inst(text.flags, i)) continue;
@@ -936,7 +943,7 @@ void symbol_bbox(int i, double *x1,double *y1, double *x2, double *y2)
      tmp_txt = sym_text_vstack(i, text.txt_ptr, tmp_txt);
      dbg(1, "symbol_bbox(): translated text: %s\n", tmp_txt);
      if(tmp_txt && !strncmp(tmp_txt, "@spice", 6)) continue; /* annotator texts not used in bbox */
-     ROTATION(rot, flip, 0.0,0.0,text.x0, text.y0,text_x0,text_y0);
+     ROTATION_PS(ps, rot, flip, text.x0, text.y0,text_x0,text_y0);
      #if HAS_CAIRO==1
      customfont=set_text_custom_font(&text);
      #endif
@@ -959,6 +966,51 @@ void symbol_bbox(int i, double *x1,double *y1, double *x2, double *y2)
      if(yy2>*y2) *y2=yy2;
    }
    dbg(1, "symbol_bbox(): instance=%s %.16g %.16g %.16g %.16g\n", xctx->inst[i].instname, *x1, *y1, *x2, *y2);
+}
+
+void symbol_bbox(int i, double *x1,double *y1, double *x2, double *y2)
+{
+  double ps; /* issue 2284: 1.0 unless a pin instance carries pin_scale */
+  double nt[4];
+  xInstance *p;
+  annot_show_pull_cache();
+  if(xctx->annot_show & ANNOT_SHOW_NOPARAM) annot_overlay_sync();
+  ps = inst_pin_scale(i);
+  symbol_bbox_at(i, ps, NULL, x1, y1, x2, y2);
+  /* The two boxes of the instance at the STOCK size, for the wiring code (inst_wire_box()),
+   * are written at EVERY call, for every instance: a pin that has a size is measured a
+   * second time, at 1; any other instance has the two boxes just measured. So an instance
+   * that is given a size with no measurement (`xschem setprop -fast`, `xschem replace_symbol
+   * ... fast`: the caller owns the box) is read by the wiring with the stock box of its own
+   * last measurement, never with what another instance left in this slot of the array. */
+  p = &xctx->inst[i];
+  if(ps != 1.0) {
+    symbol_bbox_at(i, 1.0, nt, &p->wx1, &p->wy1, &p->wx2, &p->wy2);
+    p->wxx1 = nt[0]; p->wyy1 = nt[1]; p->wxx2 = nt[2]; p->wyy2 = nt[3];
+  } else {
+    p->wx1 = *x1; p->wy1 = *y1; p->wx2 = *x2; p->wy2 = *y2;
+    p->wxx1 = p->xx1; p->wyy1 = p->yy1; p->wxx2 = p->xx2; p->wyy2 = p->yy2;
+  }
+}
+
+/* issue 2284 -- THE BOX OF INSTANCE i AS THE WIRING CODE READS IT (`notext`: the box without
+ * the instance's texts). It is the box symbol_bbox() left in inst[i], and for a pin that has
+ * a size (inst_pin_scale() != 1) the box that pin has at the STOCK size: where a wire may go
+ * does not follow the size a pin is drawn at. The drawn box (inst[i].x1..y2, xx1..yy2) stays
+ * what the click, the hover, the selection, the redraw and `Zoom full` read. Asked by the
+ * fluid passes and the exit stub's side (src/move.c: get_pin_escape_normal(),
+ * fluid_seg_crosses_body(), fluid_perp_extent(), fluid_reroute_around_obstacles(),
+ * fluid_offset_foreign_pin_landing()) and by break_wires_at_pins() (src/check.c). */
+void inst_wire_box(int i, int notext, double *x1, double *y1, double *x2, double *y2)
+{
+  const xInstance *p = &xctx->inst[i];
+  if((p->flags & PIN_SCALED) && inst_pin_scale(i) != 1.0) {
+    if(notext) { *x1 = p->wxx1; *y1 = p->wyy1; *x2 = p->wxx2; *y2 = p->wyy2; }
+    else       { *x1 = p->wx1;  *y1 = p->wy1;  *x2 = p->wx2;  *y2 = p->wy2; }
+  } else {
+    if(notext) { *x1 = p->xx1; *y1 = p->yy1; *x2 = p->xx2; *y2 = p->yy2; }
+    else       { *x1 = p->x1;  *y1 = p->y1;  *x2 = p->x2;  *y2 = p->y2; }
+  }
 }
 
 

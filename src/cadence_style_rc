@@ -845,6 +845,21 @@ xschem bind key 65451 ctrl canvas edit.text_grow      ;# Ctrl+KP_Add  (keypad +)
 xschem bind key 45    ctrl canvas edit.text_shrink    ;# Ctrl+-       (main-row -)
 xschem bind key 65453 ctrl canvas edit.text_shrink    ;# Ctrl+KP_Subtract (keypad -)
 
+# CTRL+Up / CTRL+Down : make EVERY pin of the sheet (input, output, input-output) 10 per
+# cent bigger / smaller, body and texts together, about the pin's connection point: the
+# wires stay on the pins and the netlist does not change. Helpful on a large sheet. One
+# press is one undo step and makes all pins equal (the largest pin's size, one step on).
+# The size is kept on each pin as the attribute pin_scale=<factor>; `xschem pins_size 1`
+# gives the stock size back and takes the attribute off. In the stock settings these two
+# chords pan the sheet as the plain arrows do; the plain arrows still pan here. With the
+# pointer over a graph the chords stay the graph's (the two `graph` lines; without them a
+# chord bound on the sheet is taken over a graph too). Up=65362 Down=65364. Rebind freely.
+# Issue 2284.
+xschem bind key 65362 ctrl canvas edit.pins_bigger  idle  ;# Ctrl+Up   : pins 10% bigger
+xschem bind key 65364 ctrl canvas edit.pins_smaller idle  ;# Ctrl+Down : pins 10% smaller
+xschem bind key 65362 ctrl graph  graph.forward           ;# Ctrl+Up   over a graph: the graph's
+xschem bind key 65364 ctrl graph  graph.forward           ;# Ctrl+Down over a graph: the graph's
+
 # Optional -- uncomment to give the others a key again:
 # (snap half/double now live on Alt+Down / Alt+Up above; these are the ORIGINAL
 #  stock chords, kept here as an additional/alternative mapping)

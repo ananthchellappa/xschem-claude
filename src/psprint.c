@@ -1685,6 +1685,7 @@ static void ps_draw_symbol(int c, int n,int layer, int what, short tmp_flip, sho
         double xoffset, double yoffset)
                             /* draws current layer only, should be called within  */
 {                           /* a "for(i=0;i<cadlayers; ++i)" loop */
+  double ps = inst_pin_scale(n); /* issue 2284: 1.0 unless a pin instance carries pin_scale */
   int j, hide = 0, disabled = 0;
   double x0,y0,x1,y1,x2,y2;
   short flip;
@@ -1822,8 +1823,8 @@ static void ps_draw_symbol(int c, int n,int layer, int what, short tmp_flip, sho
      int dash;
      line =  &(symptr->line[layer])[j];
      dash = (disabled == 1) ? 3 : line->dash;
-     ROTATION(rot, flip, 0.0,0.0,line->x1,line->y1,x1,y1);
-     ROTATION(rot, flip, 0.0,0.0,line->x2,line->y2,x2,y2);
+     ROTATION_PS(ps, rot, flip, line->x1,line->y1,x1,y1);
+     ROTATION_PS(ps, rot, flip, line->x2,line->y2,x2,y2);
      ORDER(x1,y1,x2,y2);
      ps_drawline(c, x0+x1, y0+y1, x0+x2, y0+y2, dash, line->bus);
     }
@@ -1839,7 +1840,7 @@ static void ps_draw_symbol(int c, int n,int layer, int what, short tmp_flip, sho
         double *x = my_malloc(_ALLOC_ID_, sizeof(double) * polygon->points);
         double *y = my_malloc(_ALLOC_ID_, sizeof(double) * polygon->points);
         for(k=0;k<polygon->points; ++k) {
-          ROTATION(rot, flip, 0.0,0.0,polygon->x[k],polygon->y[k],x[k],y[k]);
+          ROTATION_PS(ps, rot, flip, polygon->x[k],polygon->y[k],x[k],y[k]);
           x[k]+= x0;
           y[k] += y0;
         }
@@ -1862,8 +1863,8 @@ static void ps_draw_symbol(int c, int n,int layer, int what, short tmp_flip, sho
       }
       angle = fmod(angle, 360.);
       if(angle<0.) angle+=360.;
-      ROTATION(rot, flip, 0.0,0.0,arc->x,arc->y,x1,y1);
-      ps_drawarc(c, arc->fill, x0+x1, y0+y1, arc->r, angle, arc->b, arc->bus, dash);
+      ROTATION_PS(ps, rot, flip, arc->x,arc->y,x1,y1);
+      ps_drawarc(c, arc->fill, x0+x1, y0+y1, arc->r * ps, angle, arc->b, arc->bus, dash);
     }
   } /* if(!hide) */
 
@@ -1879,8 +1880,8 @@ static void ps_draw_symbol(int c, int n,int layer, int what, short tmp_flip, sho
        int dash;
        rect = &(symptr->rect[layer])[j];
        dash = (disabled == 1) ? 3 : rect->dash;
-       ROTATION(rot, flip, 0.0,0.0,rect->x1,rect->y1,x1,y1);
-       ROTATION(rot, flip, 0.0,0.0,rect->x2,rect->y2,x2,y2);
+       ROTATION_PS(ps, rot, flip, rect->x1,rect->y1,x1,y1);
+       ROTATION_PS(ps, rot, flip, rect->x2,rect->y2,x2,y2);
        RECTORDER(x1,y1,x2,y2);
        if (layer == GRIDLAYER && rect->flags & 1024) /* image */
        {
@@ -1919,7 +1920,7 @@ static void ps_draw_symbol(int c, int n,int layer, int what, short tmp_flip, sho
     {
       double xscale, yscale;
 
-      get_sym_text_size(n, j, &xscale, &yscale);
+      get_sym_text_size(n, j, &xscale, &yscale); xscale *= ps; yscale *= ps; /* issue 2284 */
       text = symptr->text[j];
       /* if(xscale*FONTWIDTH* xctx->mooz<1) continue; */
       if(text_hidden_inst(text.flags, n)) continue;
@@ -1931,7 +1932,7 @@ static void ps_draw_symbol(int c, int n,int layer, int what, short tmp_flip, sho
       /* issue 1623 -- see sym_text_vstack() (src/draw.c), and the 0615 note below on THIS
        * back end being the one a partial fix leaves out. */
       txtptr= sym_text_vstack(n, text.txt_ptr, txtptr);
-      ROTATION(rot, flip, 0.0,0.0,text.x0,text.y0,x1,y1);
+      ROTATION_PS(ps, rot, flip, text.x0,text.y0,x1,y1);
       textlayer = c_for_text;
       /* do not allow custom text color on hilighted instances */
       if(disabled == 1) textlayer = GRIDLAYER;
@@ -2034,17 +2035,17 @@ static void ps_draw_symbol(int c, int n,int layer, int what, short tmp_flip, sho
         pcx = (pin->x1 + pin->x2) / 2.0;
         pcy = (pin->y1 + pin->y2) / 2.0;
         tx = pcx + lay.dx; ty = pcy + lay.dy;
-        ROTATION(rot, flip, 0.0, 0.0, tx, ty, x1, y1);
+        ROTATION_PS(ps, rot, flip, tx, ty, x1, y1);
         my_snprintf(ps_font_family, S(ps_font_family), "%s", ps_font_token(pfont)); /* 1351 */
         my_snprintf(ps_font_name,   S(ps_font_name),   "%s", ps_font_token(pfont));
         if(text_ps)
           ps_draw_string(plw, pnm,
             ((short)lay.rot + ((flip && ((short)lay.rot & 1)) ? rot+2 : rot)) & 0x3,
-            flip ^ (short)lay.flip, 0, 0, x0+x1, y0+y1, lay.size, lay.size);
+            flip ^ (short)lay.flip, 0, 0, x0+x1, y0+y1, lay.size * ps, lay.size * ps);
         else
           old_ps_draw_string(plw, pnm,
             ((short)lay.rot + ((flip && ((short)lay.rot & 1)) ? rot+2 : rot)) & 0x3,
-            flip ^ (short)lay.flip, 0, 0, x0+x1, y0+y1, lay.size, lay.size);
+            flip ^ (short)lay.flip, 0, 0, x0+x1, y0+y1, lay.size * ps, lay.size * ps);
       }
       if(plw != c_for_text) set_ps_colors(c_for_text);   /* 0619, see the symbol-text pop above */
       my_free(_ALLOC_ID_, &pnm);

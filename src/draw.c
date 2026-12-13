@@ -951,6 +951,32 @@ void get_sym_text_size(int inst, int text_n, double *xscale, double *yscale)
   }
 }
 
+/* issue 2284 -- THE SIZE OF ONE PIN OF THE SHEET. An instance whose symbol's type is ipin,
+ * opin or iopin and whose attributes carry pin_scale=<factor> is drawn, measured (symbol_bbox(),
+ * inst_text_bbox()) and exported (svg_draw_symbol(), ps_draw_symbol()) with its body AND its
+ * texts multiplied by the factor about the symbol's origin, which on the three pin symbols is
+ * the connection point. Answers exactly 1.0 for every other instance: no attribute (the flag
+ * PIN_SCALED, set_inst_flags()), another type (a label, a device: the attribute is kept and
+ * ignored there, as an xschem without this code keeps and ignores it everywhere), an unbound
+ * instance, or a value typed by hand that is no number or lies outside
+ * PIN_SCALE_MIN..PIN_SCALE_MAX (the pin is then drawn at the stock size: fail safe).
+ * It reads only the instance's own attribute string: nothing of the symbol is changed, so
+ * the pin's rect[PINLAYER], which get_inst_pin_coord() gives the netlister and the wiring
+ * passes, stays where it is. `xschem pins_size` (src/scheduler.c) is what writes the
+ * attribute. */
+double inst_pin_scale(int inst)
+{
+  double s;
+  const char *type;
+  if(!(xctx->inst[inst].flags & PIN_SCALED)) return 1.0;
+  if(xctx->inst[inst].ptr < 0) return 1.0;
+  type = xctx->sym[xctx->inst[inst].ptr].type;
+  if(!type || !IS_PIN(type)) return 1.0;
+  s = atof(get_tok_value(xctx->inst[inst].prop_ptr, "pin_scale", 0));
+  if(!(s >= PIN_SCALE_MIN && s <= PIN_SCALE_MAX)) return 1.0;
+  return s;
+}
+
 /* issue 1623 -- "Vertically justified" (doc/claude/specs/add_wire_label.md): a wire label
  * whose name is a comma-separated bus token list DRAWS one token per line, single-spaced,
  * while its stored lab= stays the canonical comma list. Returns `s` itself when there is
@@ -1155,6 +1181,7 @@ void draw_symbol(int what,int c, int n,int layer,short tmp_flip, short rot,
         double xoffset, double yoffset)
                             /* draws current layer only, should be called within  */
 {                           /* a "for(i=0;i<cadlayers; ++i)" loop */
+  double ps = inst_pin_scale(n); /* issue 2284: 1.0 unless a pin instance carries pin_scale */
   int k, j, textlayer, hide = 0, disabled = 0;
   double x0,y0,x1,y1,x2,y2;
   double *x, *y; /* polygon point arrays */
@@ -1260,8 +1287,8 @@ void draw_symbol(int what,int c, int n,int layer,short tmp_flip, short rot,
       int dash;
       line = &(symptr->line[layer])[j];
       dash = (disabled == 1) ? 3 : line->dash;
-      ROTATION(rot, flip, 0.0, 0.0,line->x1,line->y1,x1,y1);
-      ROTATION(rot, flip, 0.0, 0.0,line->x2,line->y2,x2,y2);
+      ROTATION_PS(ps, rot, flip, line->x1,line->y1,x1,y1);
+      ROTATION_PS(ps, rot, flip, line->x2,line->y2,x2,y2);
       ORDER(x1,y1,x2,y2);
       if(line->bus == -1.0)
         drawline(c,THICK, x0+x1, y0+y1, x0+x2, y0+y2, line->bus, dash, NULL);
@@ -1278,7 +1305,7 @@ void draw_symbol(int what,int c, int n,int layer,short tmp_flip, short rot,
       x = my_malloc(_ALLOC_ID_, sizeof(double) * polygon->points);
       y = my_malloc(_ALLOC_ID_, sizeof(double) * polygon->points);
       for(k=0;k<polygon->points; ++k) {
-        ROTATION(rot, flip, 0.0, 0.0,polygon->x[k],polygon->y[k],x[k],y[k]);
+        ROTATION_PS(ps, rot, flip, polygon->x[k],polygon->y[k],x[k],y[k]);
         x[k]+= x0;
         y[k] += y0;
       }
@@ -1299,8 +1326,8 @@ void draw_symbol(int what,int c, int n,int layer,short tmp_flip, short rot,
       }
       angle = fmod(angle, 360.);
       if(angle<0.) angle+=360.;
-      ROTATION(rot, flip, 0.0, 0.0,arc->x,arc->y,x1,y1);
-      drawarc(c,what, x0+x1, y0+y1, arc->r, angle, arc->b, arc->fill, arc->bus, dash);
+      ROTATION_PS(ps, rot, flip, arc->x,arc->y,x1,y1);
+      drawarc(c,what, x0+x1, y0+y1, arc->r * ps, angle, arc->b, arc->fill, arc->bus, dash);
     }
   } /* if(!hide) */
 
@@ -1311,8 +1338,8 @@ void draw_symbol(int what,int c, int n,int layer,short tmp_flip, short rot,
       int dash;
       rect = &(symptr->rect[layer])[j];
       dash = (disabled == 1) ? 3 : rect->dash;
-      ROTATION(rot, flip, 0.0, 0.0,rect->x1,rect->y1,x1,y1);
-      ROTATION(rot, flip, 0.0, 0.0,rect->x2,rect->y2,x2,y2);
+      ROTATION_PS(ps, rot, flip, rect->x1,rect->y1,x1,y1);
+      ROTATION_PS(ps, rot, flip, rect->x2,rect->y2,x2,y2);
       #if HAS_CAIRO == 1
       if(layer == GRIDLAYER && rect->flags & 1024) {
         double xx1 = x0 + x1;
@@ -1358,13 +1385,13 @@ void draw_symbol(int what,int c, int n,int layer,short tmp_flip, short rot,
     for(j=0;j< symptr->texts; ++j)
     {
       double xscale, yscale;
-      get_sym_text_size(n, j, &xscale, &yscale);
+      get_sym_text_size(n, j, &xscale, &yscale); xscale *= ps; yscale *= ps; /* issue 2284 */
       text = symptr->text[j];
       if(!text.txt_ptr || !text.txt_ptr[0] || xscale*FONTWIDTH*xctx->mooz<1) continue;
       if(sel_own_glyph_only && !sel_text_band_for(xscale)) continue; /* see sel_glyph_own_filter() */
       /* hidden, a hidden symbol's text other than its name, the layer gates */
       if((textlayer = sym_text_draw_layer(n, j, c_for_text, disabled, hide)) < 0) continue;
-      ROTATION(rot, flip, 0.0, 0.0,text.x0,text.y0,x1,y1);
+      ROTATION_PS(ps, rot, flip, text.x0,text.y0,x1,y1);
       {
         char *txtptr = NULL;
         #if HAS_CAIRO==1
@@ -1462,7 +1489,7 @@ void draw_symbol(int what,int c, int n,int layer,short tmp_flip, short rot,
         pcx = (pin->x1 + pin->x2) / 2.0;
         pcy = (pin->y1 + pin->y2) / 2.0;
         tx = pcx + lay.dx; ty = pcy + lay.dy;
-        ROTATION(rot, flip, 0.0, 0.0, tx, ty, x1, y1);
+        ROTATION_PS(ps, rot, flip, tx, ty, x1, y1);
         #if HAS_CAIRO==1
         if(pfont && pfont[0]) {
           xctx->cairo_font = cairo_toy_font_face_create(pfont,
@@ -1475,7 +1502,7 @@ void draw_symbol(int what,int c, int n,int layer,short tmp_flip, short rot,
         #endif
         draw_string(plw, what, pnm,
           ((short)lay.rot + ((flip && ((short)lay.rot & 1)) ? rot + 2 : rot)) & 0x3,
-          flip ^ (short)lay.flip, 0, 0, x0 + x1, y0 + y1, lay.size, lay.size);
+          flip ^ (short)lay.flip, 0, 0, x0 + x1, y0 + y1, lay.size * ps, lay.size * ps);
         #if HAS_CAIRO!=1
         drawrect(plw, END, 0.0, 0.0, 0.0, 0.0, 0.0, 0, -1, -1);
         drawline(plw, END, 0.0, 0.0, 0.0, 0.0, 0.0, 0, NULL);
@@ -1510,6 +1537,7 @@ void draw_temp_symbol(int what, GC gc, int n,int layer,short tmp_flip, short rot
 void draw_temp_symbol_parts(int what, GC gc, int n,int layer,short tmp_flip, short rot,
         double xoffset, double yoffset, int parts, int text_c)
 {
+  double ps = inst_pin_scale(n); /* issue 2284: 1.0 unless a pin instance carries pin_scale */
  int j, hide = 0, tdisabled = -1, tc = text_c, c_for_text = 0;
  double x0,y0,x1,y1,x2,y2;
  short flip;
@@ -1599,8 +1627,8 @@ void draw_temp_symbol_parts(int what, GC gc, int n,int layer,short tmp_flip, sho
    for(j=0;j< symptr->lines[layer]; ++j)
    {
     line = &(symptr->line[layer])[j];
-    ROTATION(rot, flip, 0.0, 0.0,line->x1,line->y1,x1,y1);
-    ROTATION(rot, flip, 0.0, 0.0,line->x2,line->y2,x2,y2);
+    ROTATION_PS(ps, rot, flip, line->x1,line->y1,x1,y1);
+    ROTATION_PS(ps, rot, flip, line->x2,line->y2,x2,y2);
     ORDER(x1,y1,x2,y2);
     if(line->bus == -1.0)
       drawtempline(gc,THICK, x0+x1, y0+y1, x0+x2, y0+y2);
@@ -1617,7 +1645,7 @@ void draw_temp_symbol_parts(int what, GC gc, int n,int layer,short tmp_flip, sho
        double *x = my_malloc(_ALLOC_ID_, sizeof(double) * polygon->points);
        double *y = my_malloc(_ALLOC_ID_, sizeof(double) * polygon->points);
        for(k=0;k<polygon->points; ++k) {
-         ROTATION(rot, flip, 0.0, 0.0,polygon->x[k],polygon->y[k],x[k],y[k]);
+         ROTATION_PS(ps, rot, flip, polygon->x[k],polygon->y[k],x[k],y[k]);
          x[k] += x0;
          y[k] += y0;
        }
@@ -1630,8 +1658,8 @@ void draw_temp_symbol_parts(int what, GC gc, int n,int layer,short tmp_flip, sho
    for(j=0;j< symptr->rects[layer]; ++j)
    {
     rect = &(symptr->rect[layer])[j];
-    ROTATION(rot, flip, 0.0, 0.0,rect->x1,rect->y1,x1,y1);
-    ROTATION(rot, flip, 0.0, 0.0,rect->x2,rect->y2,x2,y2);
+    ROTATION_PS(ps, rot, flip, rect->x1,rect->y1,x1,y1);
+    ROTATION_PS(ps, rot, flip, rect->x2,rect->y2,x2,y2);
     RECTORDER(x1,y1,x2,y2);
     drawtemprect(gc,what, x0+x1, y0+y1, x0+x2, y0+y2);
    }
@@ -1646,8 +1674,8 @@ void draw_temp_symbol_parts(int what, GC gc, int n,int layer,short tmp_flip, sho
      }
      angle = fmod(angle, 360.);
      if(angle<0.) angle+=360.;
-     ROTATION(rot, flip, 0.0, 0.0,arc->x,arc->y,x1,y1);
-     drawtemparc(gc, what, x0+x1, y0+y1, arc->r, angle, arc->b);
+     ROTATION_PS(ps, rot, flip, arc->x,arc->y,x1,y1);
+     drawtemparc(gc, what, x0+x1, y0+y1, arc->r * ps, angle, arc->b);
    }
    } /* if(parts & SELP_STROKE) */
 
@@ -1660,7 +1688,7 @@ void draw_temp_symbol_parts(int what, GC gc, int n,int layer,short tmp_flip, sho
      double xscale, yscale;
      int tparts;
 
-     get_sym_text_size(n, j, &xscale, &yscale);
+     get_sym_text_size(n, j, &xscale, &yscale); xscale *= ps; yscale *= ps; /* issue 2284 */
      text = symptr->text[j];
      if(!text.txt_ptr || !text.txt_ptr[0] || xscale*FONTWIDTH*xctx->mooz<1) continue;
      if(text_hidden_inst(text.flags, n)) continue;
@@ -1675,7 +1703,7 @@ void draw_temp_symbol_parts(int what, GC gc, int n,int layer,short tmp_flip, sho
      }
      /* nothing asked for applies to this text (sel_text_parts()): skip it before translating */
      if(!sel_text_parts(tparts, xscale)) continue;
-     ROTATION(rot, flip, 0.0, 0.0,text.x0,text.y0,x1,y1);
+     ROTATION_PS(ps, rot, flip, text.x0,text.y0,x1,y1);
      #if HAS_CAIRO==1
      customfont = set_text_custom_font(&text);
      #endif
@@ -12325,6 +12353,7 @@ void draw_pin_markers(void)
 static int inst_text_bbox(int n, short rot_add, short flip_xor,
                           double *x1, double *y1, double *x2, double *y2)
 {
+  double ps = inst_pin_scale(n); /* issue 2284: 1.0 unless a pin instance carries pin_scale */
   xSymbol *symptr = xctx->inst[n].ptr + xctx->sym;
   short flip = xctx->inst[n].flip ^ flip_xor, rot = (xctx->inst[n].rot + rot_add) & 0x3;
   double x0 = xctx->inst[n].x0, y0 = xctx->inst[n].y0;
@@ -12339,14 +12368,14 @@ static int inst_text_bbox(int n, short rot_add, short flip_xor,
     int customfont;
     #endif
     if(text_hidden_inst(text.flags, n)) continue;
-    get_sym_text_size(n, j, &xscale, &yscale);
+    get_sym_text_size(n, j, &xscale, &yscale); xscale *= ps; yscale *= ps; /* issue 2284 */
     tmp_txt = translate(n, text.txt_ptr);
     /* issue 1623: the measured box must count the same lines the draw paints, or the click
      * target and the redraw box disagree with the stack (rows V12/V15) */
     tmp_txt = sym_text_vstack(n, text.txt_ptr, tmp_txt);
     if(!tmp_txt || !tmp_txt[0]) continue;
     if(!strncmp(tmp_txt, "@spice", 6)) continue; /* annotator texts not part of the visible name */
-    ROTATION(rot, flip, 0.0, 0.0, text.x0, text.y0, text_x0, text_y0);
+    ROTATION_PS(ps, rot, flip, text.x0, text.y0, text_x0, text_y0);
     #if HAS_CAIRO==1
     customfont = set_text_custom_font(&text);
     #endif

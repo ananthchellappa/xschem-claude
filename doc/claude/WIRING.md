@@ -126,6 +126,29 @@ a stale table silently serves garbage, check.c:679-684). Fluid predicates bypass
 entirely and do O(W) scans; if you need the pin table, `prepare_netlist_structs` must run
 first (it's built only there).
 
+### 1.5 An instance's body, as the wiring reads it (`inst_wire_box`, select.c)
+Every place of the wiring that asks where an instance's body lies (may a wire run here, which
+way does a wire leave this pin, what does a wire cross) reads the box through
+`inst_wire_box(i, notext, ...)`, never `inst[i].x1..y2` or `xx1..yy2` directly. For every
+instance but one kind the helper answers those very fields (the same doubles as before issue
+2284). The one kind is a pin of the sheet that is drawn at a size of its own (`pin_scale`,
+`inst_pin_scale(i) != 1`): its drawn box grows and shrinks with the size, and the wiring must
+not follow it, so the helper answers the box the pin has at the stock size, which
+`symbol_bbox()` measures in the same call as the drawn one and keeps beside it in the instance.
+`symbol_bbox()` writes those kept boxes at EVERY call, for every instance (for an instance with
+no size: the two boxes it has just measured), so for an instance that was measured once the
+helper never answers a box nothing wrote: a pin given its size with no measurement
+(`xschem setprop -fast`, `xschem replace_symbol ... fast`) is read with the stock box of its
+own last measurement (rows M7 to M10).
+With no pin sized the wiring is what it was; with pins sized, a drag lays the wires it lays
+with the pins at the stock size (rows M1 to M6 of `test_pins_size_keys_2284`). The readers:
+`get_pin_escape_normal`, `fluid_seg_crosses_body`, `fluid_perp_extent`,
+`fluid_reroute_around_obstacles`, `fluid_offset_foreign_pin_landing` (move.c) and
+`break_wires_at_pins` (check.c). A new reader of an instance's box in a pass takes the helper
+too. The drawn box stays what a click, the hover, a selection rectangle, the selection's
+footprint (`sel_entry_fp`) and Zoom full read; a captured case (`fluid_case_begin`) records the
+drawn box and its replay measures the pin anew.
+
 ---
 
 ## 2. Gesture lifecycle

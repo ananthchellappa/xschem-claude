@@ -1859,6 +1859,12 @@ int set_inst_flags(xInstance *inst)
     }
   }
 
+  /* issue 2284: the WORD is in the text, so the attribute may be there: a first test that costs
+   * no token read for the instances without it (this runs at load_inst() before the symbol is
+   * bound). Whether the attribute itself is there, on a pin, with a usable value, is asked by
+   * inst_pin_scale() with the token reader. */
+  if(inst->prop_ptr && strstr(inst->prop_ptr, "pin_scale")) inst->flags |= PIN_SCALED;
+
   if(!strboolcmp(get_tok_value(inst->prop_ptr,"hide",0), "true"))
     inst->flags |= HIDE_INST;
   if(!strboolcmp(get_tok_value(inst->prop_ptr,"hide_texts",0), "true"))
@@ -4943,6 +4949,40 @@ int editing_symbol_view(void)
 /*  first_call: set to 1 on first invocation for a given set of symbols (same prefix) */
 /*  set to 0 on next calls, this speeds up searching for unique names in prop string */
 /*  returns 1 if symbol successfully placed, 0 otherwise */
+/* issue 2284: a pin put on a sheet whose pins all carry one and the same size takes that
+ * size: instance n, just given its attributes and its symbol, gets pin_scale=<factor> when it
+ * is a pin (ipin, opin, iopin), names no size of its own, and every OTHER pin of the sheet is
+ * drawn at one factor that is not the stock size. A sheet with no other pin, with pins of two
+ * sizes or with stock pins leaves the new pin as it is. */
+static void new_pin_takes_sheet_size(int n)
+{
+  int i, pins = 0;
+  double s = 1.0, f;
+  const char *type;
+  char val[40];
+  if(xctx->inst[n].ptr < 0) return;
+  type = xctx->sym[xctx->inst[n].ptr].type;
+  if(!type || !IS_PIN(type)) return;
+  /* the pin names a size of its own: asked of the attribute (the token reader), not of the
+   * word standing somewhere in the text (a pin called my_pin_scale has none) */
+  get_tok_value(xctx->inst[n].prop_ptr, "pin_scale", 0);
+  if(xctx->tok_size) return;
+  for(i = 0; i < xctx->instances; ++i) {
+    if(i == n || xctx->inst[i].ptr < 0) continue;
+    type = xctx->sym[xctx->inst[i].ptr].type;
+    if(!type || !IS_PIN(type)) continue;
+    f = inst_pin_scale(i);
+    if(pins && f != s) return;
+    s = f;
+    pins++;
+  }
+  if(!pins || s == 1.0) return;
+  my_snprintf(val, S(val), "%.6g", s);
+  /* at the end, one space before it: where `xschem pins_size` writes it and cuts it off */
+  my_mstrcat(_ALLOC_ID_, &xctx->inst[n].prop_ptr,
+    (xctx->inst[n].prop_ptr && xctx->inst[n].prop_ptr[0]) ? " pin_scale=" : "pin_scale=", val, NULL);
+}
+
 int place_symbol(int pos, const char *symbol_name, double x, double y, short rot, short flip,
                    const char *inst_props, int draw_sym, int first_call, int to_push_undo)
 /*  if symbol_name is a valid string load specified cell and */
@@ -5079,6 +5119,7 @@ int place_symbol(int pos, const char *symbol_name, double x, double y, short rot
     i = match_symbol(name);
   }
   xctx->inst[n].ptr = i;
+  new_pin_takes_sheet_size(n); /* issue 2284 */
   set_inst_flags(&xctx->inst[n]);
   hash_names(n, XINSERT);
   if(first_call && (draw_sym & 3) ) bbox(START, 0.0 , 0.0 , 0.0 , 0.0);

@@ -586,6 +586,7 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
                  "headless/test_execute_tcl_dialog_one_press_at_a_time_2267" \
                  "headless/test_tall_question_box_scrolls_2269" \
                  "headless/test_ase_global_options_2283" \
+                 "headless/test_pins_size_keys_2284" \
                  "headless/test_no_untitled_litter"]
 ## `headless/test_rdw_seam_1245` IS IN BOTH LISTS (issue 2217). The check of the simulator
 ## seam of the Results Display Window (issue 1245) had been in no list since it was written:
@@ -2427,6 +2428,7 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                  "headless/test_execute_tcl_dialog_one_press_at_a_time_2267" \
                  "headless/test_tall_question_box_scrolls_2269" \
                  "headless/test_ase_global_options_2283" \
+                 "headless/test_pins_size_keys_2284" \
                  "headless/test_no_untitled_litter"]
 ## `headless/test_execute_tcl_dialog_one_press_at_a_time_2267` AND
 ## `headless/test_tall_question_box_scrolls_2269` ARE ALSO IN `hcases` (issues 2267 and 2269,

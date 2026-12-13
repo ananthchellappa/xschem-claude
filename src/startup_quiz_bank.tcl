@@ -699,6 +699,26 @@ startup_quiz::add hover-outline-on-pin {
          && [P_has src/xschem.tcl {-label "Enable pin selection (click a pin to select it)"}]
          && [P_has src/cadence_style_rc {set en_pin_select 1}]}
 }
+startup_quiz::add pins-size-keys {
+  type mc  kind howto  topic {Labels and pins}
+  q   {On a large sheet the input, output and inout pins are too small to read. How do you
+       make every pin of the sheet 10 per cent bigger, body and name together?}
+  a   {{Ctrl+Up in the Cadence-style settings, or the command xschem pins_size bigger}
+       {Ctrl+Plus with nothing selected}
+       {Alt+Up}
+       {Zoom in: a pin has one size}}
+  ok  0
+  why {Ctrl+Up makes every pin of the sheet 10 per cent bigger and Ctrl+Down smaller, about
+       the pin's connection point: the wires stay on the pins and the netlist is the same.
+       The size is kept on each pin as pin_scale=<factor>; xschem pins_size 1 gives the
+       stock size back. In the stock settings the two chords pan the sheet. Ctrl+Plus
+       grows the text of what is selected; Alt+Up doubles the snap.}
+  proof {[P_sub pins_size] && [P_has src/callback.c {"edit.pins_bigger",  NULL, "xschem pins_size bigger"}]
+         && [P_has src/cadence_style_rc {xschem bind key 65362 ctrl canvas edit.pins_bigger}]
+         && [P_has src/cadence_style_rc {xschem bind key 65364 ctrl canvas edit.pins_smaller}]
+         && [P_has src/cadence_style_rc {xschem bind key 43    ctrl canvas edit.text_grow}]
+         && [P_has src/cadence_style_rc {xschem bind key 65362 alt canvas view.snap_double}]}
+}
 
 # ---------------------------------------------------------------------- Hierarchy
 startup_quiz::add view-toggle {
