@@ -181,7 +181,7 @@ if {!$have} {
     [list [[ent vgs] cget -state] [[ent id] cget -state] [expr {[txt id] ne {}}]] {normal readonly 1}
   set tv $::opaw::W(.opa,tv)
   check {L4 the top rows are the summary list in its order, a name of another PDK as this device's own, then the computed rows} \
-    [list $pinned [lrange [$tv children {}] 0 8]] {0 {id gm vth gds vds vdsat headcalc vgst vdsm}}
+    [list $pinned [lrange [$tv children {}] 0 8]] {0 {id gm vth gds vds vdsat headcalc dvgs_sigma vgst}}
   check {L5 every top row has a value, and the reference equals it at the start} \
     [lmap r {id gm gds vth} {expr {[lindex [$tv item $r -values] 0] ne {} && [lindex [$tv item $r -values] 0] eq [lindex [$tv item $r -values] 1]}}] \
     {1 1 1 1}
@@ -302,7 +302,7 @@ if {!$have} {
   check {L15 Add brings a computed row to the top rows and Up moves it one place} \
     [lrange [$tv children {}] 4 7] {vds gm_id vdsat headcalc}
   .opa.tb.del invoke; update
-  check {L15b Delete sends it back under the computed rows} [lrange [$tv children {}] 5 7] {vdsat headcalc vgst}
+  check {L15b Delete sends it back under the computed rows} [lrange [$tv children {}] 5 8] {vdsat headcalc dvgs_sigma vgst}
   $tv selection set headcalc
   .opa.tb.up invoke
   check {L15c a heading is not a row to move} $::opaw::W(.opa,status) {select a row of the operating point first}
@@ -385,9 +385,10 @@ if {!$have} {
   ## the lists of the Design row
   .opa.dz.knob current [lsearch -exact [.opa.dz.knob cget -values] VGS]
   event generate .opa.dz.knob <<ComboboxSelected>>; settle
+  ## (issue 2282: W*L, the width and the length together, stands after the sizes)
   check {Z10 the knob chosen from the list: VGS is offered while VGS is the one given, and its field becomes a found one} \
     [list [.opa.dz.knob cget -values] [dz knob] [[ent vgs] cget -state] [[ent L] cget -state]] \
-    {{W L nf mult VGS VDS} vgs readonly normal}
+    {{W L nf mult W*L VGS VDS} vgs readonly normal}
   .opa.env.ri invoke; settle
   check {Z11 while VGS is the knob, choosing ID as the given one is refused, and the selector goes back} \
     [list $::opaw::W(.opa,drive) [dict get [opa::inputs $id] drive] $::opaw::W(.opa,status)] \

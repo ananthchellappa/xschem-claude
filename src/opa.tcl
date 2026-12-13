@@ -62,6 +62,7 @@ namespace eval opa {
   }
   ## Figures the window computes itself: name, label.
   variable derived {
+    dvgs_sigma sigma(dVGS)
     vgst   vgs-vth
     vdsm   vds-vdsat
     gm_id  gm/id
@@ -420,6 +421,12 @@ proc opa::new {ctx} {
     }
   }
   set A($id,seen) $seen
+  ## tie: {} or {W L}, the width and the length the knob W*L keeps the ratio of
+  ## (opa::design_on): while design mode is on with that knob, L follows W.
+  set A($id,tie) {}
+  ## mm: the second ngspice, which works out the row of the matched pair
+  ## (opa::_mm_connect), and why the row has no figure when it has none.
+  set A($id,mm) [dict create state none srv {} gen 0 sent [dict create] plan {} park {} short {} why {}]
   return $id
 }
 
@@ -434,10 +441,15 @@ proc opa::destroy {id} {
   set srv $A($id,srv)
   set dir {}
   catch {set dir [dict get $A($id,ctx) dir]}
+  set mmsrv {}
+  catch {set mmsrv [dict get $A($id,mm) srv]}
+  ## (a solve that waits for the twins' load has a timer: opa::_mm_ask)
+  catch {after cancel [dict get $A($id,mm) parktimer]}
   ## Forget the analyzer first: stopping the server answers what was under way,
   ## and that answer must find nobody.
   foreach k [array names A $id,*] { unset A($k) }
   if {$srv ne {}} { catch {opserver::stop $srv} }
+  if {$mmsrv ne {}} { catch {opserver::stop $mmsrv} }
   if {$dir ne {} && [file isdir $dir] && [file exists [file join $dir .opa-scratch]]} {
     catch {file delete -force $dir}
   }
@@ -506,6 +518,8 @@ proc opa::connect {id} {
   set old $A($id,srv)
   set A($id,srv) {}
   if {$old ne {}} { catch {opserver::stop $old} }
+  ## (the second ngspice, of the row of the matched pair, goes with it)
+  opa::_mm_drop $id
   set A($id,state) loading
   set A($id,busy) 1
   set A($id,dirty) 0
@@ -524,6 +538,11 @@ proc opa::connect {id} {
     return
   }
   set A($id,srv) $srv
+  ## The twins for the row of the matched pair load beside the device. Whatever
+  ## happens there is a word in that row and nothing else.
+  if {[catch {opa::_mm_connect $id} err]} {
+    catch {opa::_mm_off $id "not worked out" "the mismatch row ran into an error of its own: $err"}
+  }
   opa::_load $id
 }
 
@@ -880,6 +899,8 @@ proc opa::is_given {id name} {
   variable A
   set in $A($id,in)
   if {[dict get $A($id,dz) on] && [dict get $A($id,dz) knob] eq $name} { return 0 }
+  ## (with the knob W*L the length is found too: it follows the width)
+  if {$name eq {L} && [opa::design_knob $id] eq {W*L}} { return 0 }
   switch -- $name {
     vgs { return [expr {[dict get $in drive] eq {v}}] }
     id  { return [expr {[dict get $in drive] eq {i}}] }
@@ -1556,6 +1577,34 @@ proc opa::_solved {id in sent senttemp changed what answer} {
       }
     }
   }
+  ## The row of the matched pair is worked out for the point this solve found,
+  ## by the second ngspice (opa::_mm_ask), and the solve is not over until that
+  ## has answered: the answer comes back here with `mm` in it. A trial of the
+  ## search asks only when that row is the target.
+  if {$why eq {} && (!$trial || [dict get $A($id,dz) target] eq {dvgs_sigma})} {
+    if {![dict exists $answer mm]} {
+      set pt $in
+      if {[dict get $in drive] eq {v}} {
+        dict set pt id [dict get $out id]
+        if {[dict get $in diode]} { dict set pt vds [dict get $in vgs] }
+      } else {
+        dict set pt vgs $vg
+        if {[dict get $in diode]} { dict set pt vds $vd }
+      }
+      set cont [list $A($id,gen) $in $sent $senttemp $changed $what $answer]
+      if {[catch {opa::_mm_ask $id $pt $cont} took]} {
+        catch {opa::_mm_off $id "not worked out" "the mismatch row ran into an error of its own: $took"}
+        set took 0
+      }
+      if {$took} {
+        ## (as while the solve itself was under way)
+        set A($id,busy) 1
+        if {$wantref} { set A($id,refpending) 1 }
+        return
+      }
+    }
+    set out [opa::_mm_into $id $out $answer $trial]
+  }
   if {$trial} {
     ## What the target's row holds at this value of the knob; nothing where the
     ## device has no operating point.
@@ -1761,9 +1810,36 @@ proc opa::design_knobs {id} {
   variable A
   set out {}
   foreach kn [dict get $A($id,ctx) knobs] { lappend out [lindex $kn 0] }
+  ## The area: W and L together at the ratio they have, which leaves the current
+  ## density and the bias of the device where they are (issue 2282).
+  if {[opa::input_kind $id W] eq {len} && [opa::input_kind $id L] eq {len}} { lappend out W*L }
   lappend out [expr {[dict get $A($id,in) drive] eq {v} ? {vgs} : {id}}]
   if {![dict get $A($id,in) diode]} { lappend out vds }
   return $out
+}
+
+## The knob as the Design row names it: `W*L` while the length follows the
+## width, else the engine's knob.
+proc opa::design_knob {id} {
+  variable A
+  ## (a range can be asked of inputs alone, with no design mode about them)
+  if {![info exists A($id,dz)]} { return {} }
+  if {[dict get $A($id,dz) on] && [info exists A($id,tie)] && $A($id,tie) ne {}} { return W*L }
+  return [dict get $A($id,dz) knob]
+}
+
+## The length that goes with a width while the knob is W*L: the ratio the two
+## had when the knob was chosen, on the size grid; {} when the knob is another.
+## At the width it was chosen at, the length is the one it was chosen at.
+proc opa::_tied {id w} {
+  variable A
+  if {[opa::design_knob $id] ne {W*L}} { return {} }
+  lassign $A($id,tie) w0 l0
+  if {$w == $w0 || $w0 <= 0} { return $l0 }
+  set l [expr {$w * $l0 / double($w0)}]
+  set grid [dict get $A($id,ctx) grid]
+  if {$grid > 0} { set l [expr {round($l / $grid) * $grid}] }
+  return [format %.12g $l]
 }
 
 ## Between which values the knob is searched, for the inputs as given: {lowest highest}.
@@ -1851,6 +1927,24 @@ proc opa::knob_range {id name in} {
       if {$lo > $hi} { set lo $hi }
     }
   }
+  ## With the knob W*L the width stays where the length that follows it is
+  ## inside the length's own limits.
+  if {$name eq {W} && [opa::design_knob $id] eq {W*L}} {
+    lassign $A($id,tie) w0 l0
+    set llo {}
+    set lhi {}
+    if {[dict exists $ctx limits L]} { lassign [opa::size_bounds [dict get $ctx limits L] $in] llo lhi }
+    if {[string is double -strict $llo] && $llo > 0 && $l0 > 0} {
+      set v [expr {$llo * $w0 / double($l0)}]
+      if {$grid > 0} { set v [expr {ceil($v / $grid - 1e-9) * $grid}] }
+      if {$v > $lo} { set lo $v }
+    }
+    if {[string is double -strict $lhi] && $l0 > 0} {
+      set v [expr {$lhi * $w0 / double($l0)}]
+      if {$grid > 0} { set v [expr {floor($v / $grid + 1e-9) * $grid}] }
+      if {$v < $hi} { set hi $v }
+    }
+  }
   if {$hi < $lo} { set hi $lo }
   return [list [format %.12g $lo] [format %.12g $hi]]
 }
@@ -1863,6 +1957,9 @@ proc opa::design_on {id target knob {value {}}} {
   set names {}
   foreach r [opa::rows $id] { lappend names [lindex $r 0] }
   if {$target ni $names} { return -code error "opa: the operating point has no row named $target" }
+  ## The knob W*L is the knob W with the length following it (opa::_tied).
+  set kname $knob
+  if {$knob eq {W*L} && {W*L} in [opa::design_knobs $id]} { set knob W }
   if {$knob ni [opa::design_knobs $id]} {
     if {![dict exists $A($id,in) $knob] || $knob in {drive diode vbs temp}} {
       return -code error "opa: $knob cannot be a knob"
@@ -1874,7 +1971,7 @@ proc opa::design_on {id target knob {value {}}} {
     ## The row's value belongs to the inputs as they are; while the models load
     ## or a solve is under way it is not there yet (opa::_run_deferred).
     if {$A($id,state) eq {loading} || ($A($id,state) eq {ready} && ($A($id,busy) || $A($id,dirty)))} {
-      lappend A($id,deferred) [list opa::design_on $id $target $knob]
+      lappend A($id,deferred) [list opa::design_on $id $target $kname]
       return
     }
     if {![dict exists $A($id,out) $target] || ![opa::_finite [dict get $A($id,out) $target]]} {
@@ -1883,6 +1980,13 @@ proc opa::design_on {id target knob {value {}}} {
     set value [dict get $A($id,out) $target]
   } elseif {![opa::_finite $value]} {
     return -code error "opa: the target needs a number"
+  }
+  ## The ratio W*L keeps is the one the sizes have when that knob is chosen; it
+  ## stays while the knob stays, whatever the target.
+  if {$kname ne {W*L}} {
+    set A($id,tie) {}
+  } elseif {![dict get $A($id,dz) on] || $A($id,tie) eq {}} {
+    set A($id,tie) [list [dict get $A($id,in) W] [dict get $A($id,in) L]]
   }
   set dz $A($id,dz)
   dict set dz on 1
@@ -1924,6 +2028,7 @@ proc opa::design_off {id} {
   dict set A($id,dz) on 0
   dict set A($id,dz) how off
   dict set A($id,dz) msg {}
+  set A($id,tie) {}
   set A($id,stale) 0
   set A($id,seek) {}
   ## Switching the mode is a change of the user's like any other: a sentence
@@ -2160,8 +2265,13 @@ proc opa::_seek_sig {id in} {
   set knob [dict get $dz knob]
   set L [list [dict get $dz target] $knob [dict get $A($id,ctx) corner]]
   set found [expr {[dict get $in drive] eq {v} ? {id} : {vgs}}]
+  ## (with the knob W*L the length is no input of the search: it follows the
+  ## width; the ratio it keeps is one)
+  set tied [expr {[opa::design_knob $id] eq {W*L}}]
+  if {$tied} { lappend L W*L $A($id,tie) }
   dict for {k v} $in {
     if {$k eq $knob || $k eq $found} { continue }
+    if {$tied && $k eq {L}} { continue }
     if {$k eq {vds} && [dict get $in diode]} { continue }
     lappend L $k [expr {[string is double -strict $v] ? [format %.12g $v] : $v}]
   }
@@ -2664,6 +2774,8 @@ proc opa::_seek_turn {id} {
       dict set A($id,seek) n [expr {$n + 1}]
       set in $A($id,in)
       dict set in $knob $x
+      set tl [opa::_tied $id $x]
+      if {$tl ne {}} { dict set in L $tl }
       return $in
     }
     ## Out of trials (or a value that is known already, which must not be asked
@@ -2719,10 +2831,19 @@ proc opa::_seek_end {id verdict} {
     if {$knob eq {vgs} && [dict get $A($id,in) diode]} { dict set A($id,in) vds $x }
     opa::_tell $id inputs
   }
+  ## (the knob W*L: the length that goes with the width found)
+  set tl [expr {$x ne {} ? [opa::_tied $id $x] : {}}]
+  if {$tl ne {} && [dict get $A($id,in) L] != $tl} {
+    dict set A($id,in) L $tl
+    opa::_tell $id inputs
+  }
   dict set dz how $how
   dict set dz reached $y
   dict set dz trials [dict get $sk n]
   dict set dz msg [opa::_seek_msg $id $dz $x $how $info [dict get $sk n] [expr {[clock milliseconds] - [dict get $sk t0]}]]
+  if {$tl ne {} && [dict get $dz msg] ne {}} {
+    dict set dz msg "[dict get $dz msg]; L = [opa::input_text $id L $tl] (W/L kept)"
+  }
   set A($id,dz) $dz
   opa::_tell $id design
 }
@@ -2954,6 +3075,579 @@ proc opa::wait {id {timeout 200000}} {
   }
   unset -nocomplain waitflag($id)
   return $r
+}
+
+## ---------------------------------------------- mismatch of a matched pair
+##
+## The row sigma(dVGS) (issue 2282; section 3.8 of the spec): the standard
+## deviation of the DIFFERENCE of the gate voltages of two transistors of this
+## size, each carrying this drain current at this drain and bulk voltage. It
+## comes from the model, not from a Monte Carlo run: the model's sub-circuit is
+## copied under a name of its own with every random draw it makes written as a
+## parameter (opa::mm_scan), a second ngspice loads twins of the device made
+## from that copy (opa::mm_deck), and for every solve it is asked how far each
+## draw, taken alone, moves a twin's drain current at the voltages the solve
+## found. That change over the transconductance is the gate voltage the draw is
+## worth at the same drain current, for one standard deviation of it; the row
+## is the root of the sum of the squares over the draws, times the root of two
+## for the pair (opa::_mm_figure). The device's own ngspice and its deck are
+## not touched by any of this; where the second one cannot give the figure the
+## row says so in words and the rest of the window is as it was.
+
+namespace eval opa {
+  ## 0: no second ngspice is started and the row says that it is switched off.
+  variable mm_on 1
+  ## The most random draws of one model that are stepped, one twin each.
+  variable mm_max 12
+  ## How far a twin's draw is stepped, in standard deviations, and how far a
+  ## twin's gate, in volts (opa::mm_deck).
+  variable mm_eps 0.1
+  variable mm_dv 1e-3
+  ## The least change of a twin's drain current, in amperes, between the gate a
+  ## step up and a step down, for which the row gives a figure
+  ## (opa::_mm_figure). Below it the change is of the size the simulator's own
+  ## rounding makes where the gate moves nothing (a drain at 0 V; a channel
+  ## current far under the junctions' leak): the row then says so in words.
+  variable mm_floor 1e-15
+  ## The same floor for a wide device, as a part of the most current its width
+  ## carries (the fixture's imax_per_w times the total width): the rounding of
+  ## a twin's current grows with the width. The larger of the two holds.
+  variable mm_floor_w 5e-13
+  ## How long a solve of the device waits for the second ngspice to load the
+  ## twins, in milliseconds, counted from the moment the solve has its own
+  ## answer (opa::_mm_ask). Far below the wait for the device's own load
+  ## (opa::connect): a second ngspice that does not answer costs the row its
+  ## figure, not the window its minutes. It is no bound on the load itself: a
+  ## slow simulator loads the device's deck and the twins' side by side, and
+  ## the solve comes when the first is done.
+  variable mm_load_ms 15000
+  ## What stands to the right of the figure.
+  variable mm_words "2 FETs eq size"
+  ## What opa::mm_scan found, by the model and the state of its files.
+  variable mm_scans [dict create]
+}
+
+## The model files the fixture reads: the ones the head names and the ones those
+## read in turn, in that order (the walk of opa::_cmd_signature).
+proc opa::_mm_files {ctx} {
+  set todo {}
+  if {[dict exists $ctx head]} {
+    foreach h [dict get $ctx head] {
+      if {![regexp -nocase {^\s*\.(include|inc|lib)\M\s*(.*)$} $h -> word rest]} { continue }
+      set rest [string trim $rest]
+      set path {}
+      set sec {}
+      if {![regexp {^"([^"]+)"\s*(\S*)} $rest -> path sec] && ![regexp {^'([^']+)'\s*(\S*)} $rest -> path sec]} {
+        regexp {^(\S+)\s*(\S*)} $rest -> path sec
+      }
+      if {[string tolower $word] ne {lib}} { set sec {} }
+      set pair [list $path [string tolower [string trim $sec "\"'"]]]
+      if {$path ne {} && [file isfile $path] && $pair ni $todo} { lappend todo $pair }
+    }
+  }
+  set files {}
+  for {set i 0} {$i < [llength $todo] && $i < 400} {incr i} {
+    lassign [lindex $todo $i] f sec
+    if {$f ni $files} { lappend files $f }
+    foreach inc [opa::_cmd_includes $f $sec] { if {$inc ni $todo} { lappend todo $inc } }
+  }
+  return $files
+}
+
+## The mismatch terms of the device's model. Returns a dict: `n`, how many
+## random draws the model's sub-circuit makes, `name` and `text`, that
+## sub-circuit under another name with draw number k written as the parameter
+## opamm_k (0: no draw; 1: one standard deviation); or `why`, the sentence, and
+## `short`, the words for the row, when there is nothing to step.
+proc opa::mm_scan {ctx} {
+  variable mm_scans
+  set model [dict get $ctx model]
+  set files [opa::_mm_files $ctx]
+  set key [list $model]
+  foreach f $files { lappend key $f [file mtime $f] [file size $f] }
+  if {[dict exists $mm_scans $key]} { return [dict get $mm_scans $key] }
+  set r [opa::_mm_scan $model $files]
+  ## (one entry per model: an older state of the files is dropped)
+  dict for {k v} $mm_scans { if {[lindex $k 0] eq $model} { dict unset mm_scans $k } }
+  dict set mm_scans $key $r
+  return $r
+}
+
+## A line of model text and its end-of-line comment: {code comment}. What
+## stands after `;`, after `//`, or after a `$` at the line's start or behind a
+## blank or a comma, is a comment: a draw named there is none.
+proc opa::_mm_code {line} {
+  set at [string first \; $line]
+  set dollar [lindex [regexp -inline -indices {(?:^|[ \t,])\$} $line] 0 1]
+  if {$dollar ne {} && ($at < 0 || $dollar < $at)} { set at $dollar }
+  set slashes [string first // $line]
+  if {$slashes >= 0 && ($at < 0 || $slashes < $at)} { set at $slashes }
+  if {$at < 0} { return [list $line {}] }
+  return [list [string range $line 0 [expr {$at - 1}]] [string range $line $at end]]
+}
+
+proc opa::_mm_scan {model files} {
+  variable mm_max
+  set want [string tolower $model]
+  set body {}
+  foreach f $files {
+    if {[catch {set fh [open $f r]; set text [read $fh]; close $fh}]} { catch {close $fh}; continue }
+    if {[string first $want [string tolower $text]] < 0} { continue }
+    set inside 0
+    foreach line [split $text \n] {
+      if {!$inside} {
+        if {[regexp -nocase {^\s*\.subckt\s+(\S+)} $line -> nm] && [string tolower $nm] eq $want} {
+          set inside 1
+          lappend body $line
+        }
+        continue
+      }
+      lappend body $line
+      if {[regexp -nocase {^\s*\.ends\M} $line]} { break }
+    }
+    if {[llength $body]} { break }
+  }
+  if {![llength $body]} {
+    return [dict create n 0 short "mismatch model not read" \
+      why "the model libraries hold no sub-circuit named $model: its mismatch terms cannot be read"]
+  }
+  set n 0
+  set other {}
+  set nested 0
+  set onhead 0
+  set bins 0
+  ## (which lines are a .model card's, how many draws stand inside the cards,
+  ## and how many cards hold one)
+  set incard 0
+  set cardhas 0
+  set ncard 0
+  set drawn 0
+  set out {}
+  set header 1
+  set i 0
+  foreach line $body {
+    incr i
+    if {$i == 1} {
+      ## A draw written as a default on the first physical line of .subckt is
+      ## not stepped: the row gets words. (One on a `+` line that continues it
+      ## is counted and stepped like any other.)
+      set first [lindex [opa::_mm_code $line] 0]
+      if {[regexp -nocase {\m(agauss|gauss|aunif|unif|limit)\s*\(} $first]} { set onhead 1 }
+      regsub -nocase {^(\s*\.subckt\s+)\S+} $line "\\1opamm_$model" line
+      lappend out $line
+      continue
+    }
+    if {$header && ![regexp {^\s*\+} $line]} {
+      ## The parameters of the draws go in after the sub-circuit's own head, as
+      ## one line the count is written into below.
+      set header 0
+      lappend out @opamm@
+    }
+    if {[regexp {^\s*(\*|$)} $line]} { lappend out $line; continue }
+    if {[regexp -nocase {^\s*\.ends\M} $line]} { lappend out .ends; continue }
+    lassign [opa::_mm_code $line] line tail
+    if {[regexp -nocase {^\s*x} $line]} { set nested 1 }
+    if {[regexp -nocase {^\s*\.model\M} $line]} {
+      incr bins
+      set incard 1
+      set cardhas 0
+    } elseif {[string trim $line] ne {} && ![regexp {^\s*\+} $line]} {
+      ## (a line that is all comment ends no card)
+      set incard 0
+    }
+    while {[regexp -nocase -indices {\magauss\s*\(([^()]*)\)} $line all args]} {
+      set a [split [string range $line {*}$args] ,]
+      if {[llength $a] != 3} { set other agauss; break }
+      incr n
+      if {$incard} {
+        incr ncard
+        if {!$cardhas} { set cardhas 1; incr drawn }
+      }
+      lassign $a nom avar sig
+      set line [string replace $line {*}$all \
+        "(([string trim $nom])+([string trim $avar])/([string trim $sig])*opamm_$n)"]
+    }
+    if {[regexp -nocase {\m(agauss|gauss|aunif|unif|limit)\s*\(} $line -> fn]} { set other [string tolower $fn] }
+    ## sky130's switch for its mismatch terms: on in the copy, whatever the
+    ## corner sets, so that the row is there in every corner.
+    regsub -all -nocase {\mMC_MM_SWITCH\M} $line 1 line
+    lappend out $line$tail
+  }
+  if {$other ne {}} {
+    return [dict create n 0 short "mismatch model not read" \
+      why "the model $model writes a random term with ${other}() in a form the OP Analyzer does not step: no figure"]
+  }
+  if {$nested} {
+    return [dict create n 0 short "mismatch model not read" \
+      why "the model $model is built from other sub-circuits, whose mismatch terms the OP Analyzer does not read: no figure"]
+  }
+  if {$onhead} {
+    return [dict create n 0 short "mismatch model not read" \
+      why "the model $model writes a random term on its .subckt line, where the OP Analyzer does not step it: no figure"]
+  }
+  if {$n == 0} {
+    return [dict create n 0 short "no mismatch model" \
+      why "the model $model applies no mismatch term: there is no figure to give"]
+  }
+  if {$n > $mm_max && $bins > 1 && $ncard == $n && $drawn == $bins} {
+    ## A binned library (the open PDK's sky130.lib.spice is one) writes the
+    ## draws once in every size bin's .model card; a device uses one bin's.
+    ## Said only of that: every draw inside a .model card, and every card
+    ## with one. More draws than are stepped that stand elsewhere (in .param
+    ## lines) get the plain sentence below.
+    return [dict create n 0 short "mismatch model not read" \
+      why "the model $model is binned: it writes its random draws once for each of its $bins size bins ($n draws in all, where the OP Analyzer steps $mm_max at most), and which bin a device uses is not followed: no figure with a binned library"]
+  }
+  if {$n > $mm_max} {
+    return [dict create n 0 short "mismatch model not read" \
+      why "the model $model makes $n random draws, more than the OP Analyzer steps ($mm_max): no figure"]
+  }
+  set pl .param
+  for {set k 1} {$k <= $n} {incr k} { append pl " opamm_$k=0" }
+  set at [lsearch -exact $out @opamm@]
+  set out [lreplace $out $at $at $pl]
+  return [dict create n $n name opamm_$model text [join $out \n]]
+}
+
+## The deck of the twins. Every twin is the device at the gate, drain and bulk
+## voltage the solve found, all three held by voltage sources as in the
+## fixture with VGS given, so that an operating point is found wherever the
+## device's own solve found one; its drain current is read in the source that
+## holds its drain. Twins 1 and 2 have the gate a step (opa::mm_dv) above and
+## below: their currents give the transconductance. Twins 2k+1 and 2k+2 have
+## draw number k at a tenth of a standard deviation above and below
+## (opa::mm_eps): their currents, by that transconductance, give the gate
+## voltage that draw is worth at the same drain current. A step both ways and a
+## small one, so that the current is a straight line over it: one whole
+## standard deviation moves the current of a small device in weak inversion by
+## more than half. The last two twins have the drain a step above and below:
+## their currents give the drain conductance, which the figure of two
+## diode-connected transistors needs (opa::_mm_figure).
+proc opa::mm_deck {ctx in plan} {
+  variable mm_eps
+  variable mm_dv
+  set L {}
+  lappend L "* OP analyzer, mismatch of a matched pair: [dict get $ctx inst] ([dict get $ctx cell])"
+  foreach h [dict get $ctx head] { lappend L $h }
+  lappend L [dict get $plan text]
+  set nodes "d g 0 b"
+  if {[dict exists $ctx nodes]} { set nodes [dict get $ctx nodes] }
+  set tail {}
+  foreach {k kind v} [opa::token_values $ctx [opa::_geom $ctx $in]] {
+    if {$kind eq {num}} {
+      lappend L ".param p_[string tolower $k]=$v"
+      append tail " $k={p_[string tolower $k]}"
+      continue
+    }
+    if {[dict exists $ctx literal $k]} { set v [dict get $ctx literal $k] }
+    if {[regexp {^[A-Za-z0-9_.+-]+$} $v]} { append tail " $k=$v" }
+  }
+  set n [dict get $plan n]
+  for {set j 1} {$j <= 2 * $n + 2} {incr j} {
+    set gate [expr {$j == 1 ? {gp} : $j == 2 ? {gn} : {gx}}]
+    set nk {}
+    foreach nd $nodes { lappend nk [expr {$nd eq {d} ? "d$j" : $nd eq {g} ? $gate : $nd}] }
+    set xl "XM$j [join $nk] [dict get $plan name]$tail"
+    if {$j > 2} {
+      append xl " opamm_[expr {($j - 1) / 2}]=[expr {$j % 2 ? $mm_eps : -$mm_eps}]"
+    }
+    lappend L $xl "VD$j d$j dref 0"
+  }
+  foreach {j dv} [list [expr {2 * $n + 3}] $mm_dv [expr {2 * $n + 4}] -$mm_dv] {
+    set nk {}
+    foreach nd $nodes { lappend nk [expr {$nd eq {d} ? "d$j" : $nd eq {g} ? {gx} : $nd}] }
+    lappend L "XM$j [join $nk] [dict get $plan name]$tail" "VD$j d$j dref $dv"
+  }
+  lappend L "VBS b 0 0" "VREF dref 0 0" "VGS gx 0 0" "VGP gp gx $mm_dv" "VGN gn gx -$mm_dv"
+  lappend L ".temp [dict get $ctx temp]" ".end"
+  return [join $L \n]\n
+}
+
+## What the row says: {words sentence}. The words stand to the right of the
+## figure, or in its place when there is none; the sentence says why not.
+proc opa::mm_note {id} {
+  variable A
+  variable mm_words
+  if {![info exists A($id,mm)]} { return [list {} {}] }
+  if {[dict exists $A($id,out) dvgs_sigma]} { return [list $mm_words {}] }
+  if {$A($id,state) ne {ready} || ![dict size $A($id,out)]} { return [list {} {}] }
+  return [list [dict get $A($id,mm) short] [dict get $A($id,mm) why]]
+}
+
+## What a row carries beside its three figures; {} for every row but the one of
+## the matched pair.
+proc opa::row_note {id name} {
+  if {$name ne {dvgs_sigma}} { return {} }
+  return [lindex [opa::mm_note $id] 0]
+}
+
+## Stop the second ngspice, if there is one, and forget what it was asked.
+proc opa::_mm_drop {id} {
+  variable A
+  set old {}
+  if {[info exists A($id,mm)]} { set old [dict get $A($id,mm) srv] }
+  set gen 0
+  if {[info exists A($id,mm)]} { set gen [dict get $A($id,mm) gen] }
+  if {[info exists A($id,mm)] && [dict exists $A($id,mm) parktimer]} { after cancel [dict get $A($id,mm) parktimer] }
+  set A($id,mm) [dict create state none srv {} gen [expr {$gen + 1}] sent [dict create] plan {} park {} \
+                   parktimer {} short {} why {}]
+  if {$old ne {}} { catch {opserver::stop $old} }
+}
+
+## The row has no figure, and this is why.
+proc opa::_mm_off {id short why} {
+  variable A
+  set old [dict get $A($id,mm) srv]
+  dict set A($id,mm) state off
+  dict set A($id,mm) srv {}
+  dict set A($id,mm) short $short
+  dict set A($id,mm) why $why
+  if {$old ne {}} { catch {opserver::stop $old} }
+}
+
+## Start the second ngspice on the twins. Called with every start of the
+## device's own (opa::connect), so it follows the corner and the head as that
+## one does. Nothing here can fail the analyzer.
+proc opa::_mm_connect {id} {
+  variable A
+  variable mm_on
+  opa::_mm_drop $id
+  if {!$mm_on} {
+    opa::_mm_off $id "switched off" "the mismatch row is switched off (opa::mm_on)"
+    return
+  }
+  set ctx $A($id,ctx)
+  if {[catch {opa::mm_scan $ctx} plan]} {
+    opa::_mm_off $id "mismatch model not read" "the model's mismatch terms could not be read: $plan"
+    return
+  }
+  if {[dict exists $plan why]} {
+    opa::_mm_off $id [dict get $plan short] [dict get $plan why]
+    return
+  }
+  set base [opa::_load_base $id]
+  set dir [file join [dict get $ctx dir] mm]
+  if {[catch {
+    file mkdir $dir
+    if {[dict exists $ctx initfile] && [dict get $ctx initfile] ne {}} {
+      file copy -force [dict get $ctx initfile] [file join $dir .spiceinit]
+    }
+    set f [open [file join $dir twins.spice] w]
+    puts -nonewline $f [opa::mm_deck $ctx $base $plan]
+    close $f
+    set srv [opserver::start -exe [dict get $ctx exe] -args [dict get $ctx args] -dir $dir]
+  } err]} {
+    opa::_mm_off $id "not worked out" "the second ngspice, for the mismatch row, could not be started: $err"
+    return
+  }
+  set sent [dict create]
+  foreach {k kind v} [opa::token_values $ctx [opa::_geom $ctx $base]] {
+    if {$kind eq {num}} { dict set sent $k $v }
+  }
+  dict set A($id,mm) state loading
+  dict set A($id,mm) srv $srv
+  dict set A($id,mm) plan $plan
+  dict set A($id,mm) sent $sent
+  set pre [dict get $ctx pre]
+  if {[llength $pre]} { opserver::request $srv [join $pre \n] -timeout 180000 }
+  opserver::request $srv "source twins.spice" -timeout 180000 \
+      -command [list opa::_mm_cb $id [dict get $A($id,mm) gen] _mm_loaded]
+}
+
+## Every answer of the second ngspice comes through here; one for an analyzer
+## that is gone, or for a second ngspice that has been replaced, is dropped.
+proc opa::_mm_cb {id gen handler args} {
+  variable A
+  if {![info exists A($id,mm)] || [dict get $A($id,mm) gen] != $gen} { return }
+  if {[catch {opa::$handler $id {*}$args} err]} {
+    if {![info exists A($id,mm)]} { return }
+    opa::_mm_off $id "not worked out" "the mismatch row ran into an error of its own: $err"
+  }
+}
+
+proc opa::_mm_loaded {id answer} {
+  variable A
+  ## (the answer of a load that was given up, or of a server stopped since)
+  if {[dict get $A($id,mm) state] ne {loading}} { return }
+  after cancel [dict get $A($id,mm) parktimer]
+  dict set A($id,mm) parktimer {}
+  if {![dict get $answer ok]} {
+    set g [opa::_gist $answer]
+    opa::_mm_off $id "not worked out" "the models could not be loaded for the mismatch row: [dict get $answer why][expr {$g ne {} ? ": $g" : {}}]"
+  } else {
+    dict set A($id,mm) state ready
+  }
+  ## A solve that came while the twins were loading has waited for them.
+  set park [dict get $A($id,mm) park]
+  dict set A($id,mm) park {}
+  if {![llength $park]} { return }
+  lassign $park point cont
+  if {[catch {opa::_mm_ask $id $point $cont} took]} {
+    opa::_mm_off $id "not worked out" "the mismatch row ran into an error of its own: $took"
+    set took 0
+  }
+  if {!$took} { opa::_mm_back $id {*}$cont [list why {}] }
+}
+
+## The twins were not loaded opa::mm_load_ms after a solve began to wait for
+## them: the second ngspice is given up, the row says so, and the solve goes on
+## without the figure.
+proc opa::_mm_late {id} {
+  variable A
+  variable mm_load_ms
+  dict set A($id,mm) parktimer {}
+  if {[dict get $A($id,mm) state] ne {loading}} { return }
+  set park [dict get $A($id,mm) park]
+  dict set A($id,mm) park {}
+  opa::_mm_off $id "not worked out" "the second ngspice had not loaded the models for the mismatch row $mm_load_ms ms after the device's own had answered: given up. Choosing another corner, or opening the OP Analyzer again, starts the second ngspice once more"
+  if {[llength $park]} { opa::_mm_back $id {*}[lindex $park 1] [list why {}] }
+}
+
+## Ask for the figure at one solved point: the sizes and the temperature of the
+## inputs, and the gate, drain and bulk voltage the solve found.
+## `cont` is what opa::_mm_back hands on to opa::_solved. Returns 1 when the
+## answer will come, 0 when there is none to wait for.
+proc opa::_mm_ask {id point cont} {
+  variable A
+  if {![info exists A($id,mm)]} { return 0 }
+  switch -- [dict get $A($id,mm) state] {
+    loading {
+      dict set A($id,mm) park [list $point $cont]
+      ## The solve does not wait for the twins' load for ever (opa::_mm_late).
+      variable mm_load_ms
+      after cancel [dict get $A($id,mm) parktimer]
+      dict set A($id,mm) parktimer [after $mm_load_ms [list opa::_mm_cb $id [dict get $A($id,mm) gen] _mm_late]]
+      return 1
+    }
+    ready {}
+    default { return 0 }
+  }
+  set ctx $A($id,ctx)
+  set sgn [dict get $ctx sgn]
+  ## (twelve figures: the row is made of differences of currents that agree in
+  ## their first three or four)
+  set L [list "set numdgt=12"]
+  set sent [dict get $A($id,mm) sent]
+  set changed 0
+  foreach {k kind v} [opa::token_values $ctx [opa::_geom $ctx $point]] {
+    if {$kind ne {num}} { continue }
+    if {![dict exists $sent $k] || [dict get $sent $k] != $v} {
+      lappend L "alterparam p_[string tolower $k] = $v"
+      dict set sent $k $v
+      set changed 1
+    }
+  }
+  if {$changed} { lappend L reset }
+  lappend L "alter vref = [expr {$sgn * [dict get $point vds]}]" \
+            "alter vgs = [expr {$sgn * [dict get $point vgs]}]" \
+            "alter vbs = [expr {$sgn * [dict get $point vbs]}]" \
+            "set temp = [dict get $point temp]" "destroy all" op
+  set n [dict get $A($id,mm) plan n]
+  set pr print
+  for {set j 1} {$j <= 2 * $n + 4} {incr j} { append pr " i(vd$j)" }
+  lappend L $pr
+  dict set A($id,mm) sent $sent
+  opserver::request [dict get $A($id,mm) srv] [join $L \n] -timeout $A($id,solve_timeout) \
+      -command [list opa::_mm_cb $id [dict get $A($id,mm) gen] _mm_answer $point $cont]
+  return 1
+}
+
+proc opa::_mm_answer {id point cont answer} {
+  if {[catch {opa::_mm_figure $id $point $answer} r]} {
+    opa::_mm_off $id "not worked out" "the mismatch row ran into an error of its own: $r"
+    set r [list why {}]
+  }
+  opa::_mm_back $id {*}$cont $r
+}
+
+## The figure from the twins' answer: {value <volts>} or {why <sentence> short
+## <words>}.
+proc opa::_mm_figure {id point answer} {
+  variable A
+  if {![dict get $answer ok]} {
+    ## (the server has stopped itself; the row has no figure until the device's
+    ## own ngspice is started again)
+    opa::_mm_off $id "not worked out" "the second ngspice, for the mismatch row, did not answer ([dict get $answer why])"
+    return [list why [dict get $A($id,mm) why] short [dict get $A($id,mm) short]]
+  }
+  set none [list short "not worked out" why "the mismatch of a pair could not be worked out at this point: [opa::_gist $answer]"]
+  if {[dict get $answer errors] ni {{} 0}} {
+    ## A command failed, and it may have been one that sets a size: the next
+    ## request sends them all again.
+    dict set A($id,mm) sent [dict create]
+    return $none
+  }
+  variable mm_eps
+  variable mm_dv
+  variable mm_floor
+  set d [opserver::parse_print [dict get $answer reply]]
+  set n [dict get $A($id,mm) plan n]
+  set I {}
+  for {set j 1} {$j <= 2 * $n + 4} {incr j} {
+    set v {}
+    foreach key [list i(vd$j) vd$j#branch] { if {[dict exists $d $key]} { set v [dict get $d $key] } }
+    if {![opa::_finite $v]} { return $none }
+    lappend I $v
+  }
+  set nogate [list short "not worked out" why "the mismatch of a pair could not be worked out at this point: the gate does not move the drain current there"]
+  ## A figure only where the gate's step moves a twin's current by more than
+  ## the simulator's rounding does (opa::mm_floor, opa::mm_floor_w): with the
+  ## drain at 0 V both currents are rounding noise, and their difference is no
+  ## transconductance.
+  variable mm_floor_w
+  set floor $mm_floor
+  catch {
+    set wt [opa::total_width $id $point]
+    if {$wt ne {} && [dict exists $A($id,ctx) imax_per_w]} {
+      set fw [expr {$mm_floor_w * [dict get $A($id,ctx) imax_per_w] * $wt}]
+      if {$fw > $floor} { set floor $fw }
+    }
+  }
+  set dig [expr {[lindex $I 0] - [lindex $I 1]}]
+  if {abs($dig) <= $floor} { return $nogate }
+  set gm [expr {abs($dig) / (2.0 * $mm_dv)}]
+  if {[dict exists $point diode] && [dict get $point diode]} {
+    ## Gate tied to drain: the row is for two diode-connected transistors, each
+    ## with its own gate on its own drain and this current forced. Such a
+    ## device moves its drain with its gate, so a draw's current is taken up by
+    ## the transconductance and the drain conductance together.
+    set did [expr {[lindex $I [expr {2 * $n + 2}]] - [lindex $I [expr {2 * $n + 3}]]}]
+    set gm [expr {abs($dig + $did) / (2.0 * $mm_dv)}]
+    if {$gm <= 0} { return $nogate }
+  }
+  set sum 0.0
+  for {set k 1} {$k <= $n} {incr k} {
+    set s [expr {([lindex $I [expr {2 * $k}]] - [lindex $I [expr {2 * $k + 1}]]) / (2.0 * $mm_eps) / $gm}]
+    set sum [expr {$sum + $s * $s}]
+  }
+  set v [expr {sqrt(2.0 * $sum)}]
+  if {![opa::_finite $v]} { return $none }
+  if {$v <= 0} {
+    return [list short "no mismatch here" why "the mismatch terms of the model move nothing at this point: there is no figure to give"]
+  }
+  return [list value $v]
+}
+
+## Put what the twins answered into the values of a solve. The words of a row
+## without a figure are kept for the window, unless the solve was a trial of
+## the search, whose values are not shown.
+proc opa::_mm_into {id out answer trial} {
+  variable A
+  set r {}
+  if {[dict exists $answer mm]} { set r [dict get $answer mm] }
+  if {[dict exists $r value]} {
+    dict set out dvgs_sigma [dict get $r value]
+  } elseif {!$trial && [dict exists $r short] && [dict get $r why] ne {}} {
+    dict set A($id,mm) short [dict get $r short]
+    dict set A($id,mm) why [dict get $r why]
+  }
+  return $out
+}
+
+## Hand the figure on to the solve that waited for it.
+proc opa::_mm_back {id gen in sent senttemp changed what answer result} {
+  dict set answer mm $result
+  opa::_cb $id $gen _solved $in $sent $senttemp $changed $what $answer
 }
 
 ## ------------------------------------------- the context, from the schematic

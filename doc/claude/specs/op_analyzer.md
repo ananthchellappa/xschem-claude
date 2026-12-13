@@ -10,7 +10,8 @@ reads the operating point), design mode (the user sets a target, and the tool
 finds the knob), Apply to sheet, and the two commands that do the same without
 the window (`op_analyze`, `op_design`); and what was decided for what comes after. Code: `src/opserver.tcl` (a resident ngspice), `src/opa.tcl`
 (the engine, no Tk), `src/opa_window.tcl` (the window). Suites:
-`tests/headless/test_opa_engine.tcl`, `tests/headless/test_opa_window.tcl`.
+`tests/headless/test_opa_engine.tcl`, `tests/headless/test_opa_window.tcl`,
+`tests/headless/test_opa_mismatch_sigma_2282.tcl` (the row of section 3.8).
 
 ## 1. What the user sees
 
@@ -31,6 +32,12 @@ the window (`op_analyze`, `op_design`); and what was decided for what comes afte
   heading everything else ngspice reports for the device. Up and Down move the
   selected top row, Add brings a row up, Delete sends it back. The list lives for
   the session; it is not saved yet.
+* **sigma(dVGS)**, the first of the computed rows: the standard deviation of the
+  difference of the gate voltages of two transistors of this size, each at this
+  drain current, from the model's own mismatch terms. To the right of the row's
+  figures, in a column of its own, stand the words `2 FETs eq size`; where the
+  model has no mismatch term, or the figure cannot be worked out, words stand
+  there and the row has no number. Section 3.8.
 * **now / ref / change**: `ref` starts as the first solve, which is the simulation's
   operating point when one is loaded. Mark copies the live values into it. Reset to
   sim puts every input, the corner and the reference back.
@@ -41,7 +48,8 @@ the window (`op_analyze`, `op_design`); and what was decided for what comes afte
   current given. A PMOS reads VSG, VSD, VSB, all positive when the device is on.
 * **Design**: a box that switches design mode on, the target (a list of the rows
   of the operating point, the computed ones too) with the value wanted there, and
-  the knob (a list: the sizes and counts, the one of VGS and ID that is given, and
+  the knob (a list: the sizes and counts, `W*L` (the width and the length together,
+  at the W/L they have; section 3.5), the one of VGS and ID that is given, and
   VDS unless the gate is tied to the drain). While the box is ticked the knob's
   field is a found one, like ID when VGS is given, and every change of the target
   or of another input finds the knob again. Ticking the box starts the target at
@@ -327,8 +335,21 @@ for and how the last search ended (`how`: `met`, `grid`, `near`, `flat`, `none`,
 the target's row at the knob found). `opa::design_stop` stops the search under
 way and `opa::design_again` searches again (see "Stopping a search" below).
 
-**The knob** is one input the user would otherwise set (`opa::design_knobs`). While
-design mode is on, `opa::is_given` says no for it. The one of VGS and ID that is
+**The knob** is one input the user would otherwise set (`opa::design_knobs`), or
+`W*L`: the width and the length together (issue 2282). `W*L` is the knob W with
+the length following it at the ratio the two had when the knob was chosen
+(`opa::design_on` notes it, `opa::_tied` gives the length for a width, on the size
+grid; `opa::design_knob` is the name the Design row shows). Every trial of the
+search and its end set both sizes; the length is no input of the search
+(`opa::_seek_sig`); the width's range is the part of its own in which that length
+is inside the length's limits (`opa::knob_range`); and the sentence of the search
+ends with the length found (`; L = 0.32 (W/L kept)`). It leaves gm/id where it
+was; the drain current at a given VGS moves with the length (measured: up to a
+third at twice the sizes in weak inversion). The commands take one input as the
+knob: `knob=W*L` is refused in one sentence. Rows K1 to K4, S11 to S14 and W6 of
+`tests/headless/test_opa_mismatch_sigma_2282.tcl`. While
+design mode is on, `opa::is_given` says no for the knob, and with `W*L` for the
+length too. The one of VGS and ID that is
 the knob cannot stop being the given one, and VDS as the knob cannot be tied to
 the gate: `opa::set_drive` and `opa::set_diode` refuse with a sentence (rows
 DZ10, DZ10b).
@@ -660,6 +681,102 @@ Code: `opa::cmd_words` (pure), `opa::cmd_input`, `opa::cmd_name`, `opa::cmd_row`
 `opa::command`. Rows CW1 to CW4b, CW8 and CW10 to CW12 and band CR of the engine
 suite, X4c of its schematic band, CM1 to CM8 of the window suite.
 
+### 3.8 The mismatch of a matched pair (issue 2282)
+
+The row `sigma(dVGS)` (`dvgs_sigma`, the first entry of `opa::derived`) is the
+standard deviation of the difference of the gate voltages of two transistors of
+this size, each carrying this drain current. It comes from the model and never
+from a Monte Carlo run. Which two transistors: without the tick `gate tied to
+drain` both are held at this drain and bulk voltage; with the tick the row is
+for two diode-connected transistors, each with its own gate on its own drain
+and this current forced. The tip of the operating point says which
+(`opaw::rows_tip`).
+
+* **Reading the model** (`opa::mm_scan`, `opa::_mm_scan`). The model files are the
+  ones the fixture's head names and the ones those read in turn
+  (`opa::_mm_files`, the walk of `opa::_cmd_signature`). The first sub-circuit of
+  the model's name is taken; every `agauss(a, b, c)` with three plain values on a
+  line of it that is no comment is one random draw of one device (what stands
+  after `;`, after `//`, or after a `$` at the line's start or behind a blank
+  or a comma, is a comment: `opa::_mm_code`). The
+  sub-circuit is copied under the name `opamm_<model>` with draw number k written
+  as `((a)+(b)/(c)*opamm_k)`, `opamm_k` a parameter of the copy that is 0, and
+  with sky130's switch `MC_MM_SWITCH` written as 1, so that the row is there in
+  every corner. Nothing is written into the PDK. No figure, and words for the
+  row, when the libraries hold no such sub-circuit, when a draw is written with
+  another function or with a value that has parentheses of its own, when the
+  sub-circuit calls another one (its draws would not be seen), when a draw
+  stands on the first physical line of `.subckt` (one on a `+` line that
+  continues it is stepped like any other), when it makes no draw (`no mismatch
+  model`), and when it makes more than `opa::mm_max`. A binned library, whose
+  sub-circuit holds one `.model` card per size bin with its own draws (the open
+  PDK's binned sky130 library), is of the last kind for every FET: the sentence
+  then says that the model is binned and that which bin a device uses is not
+  followed. It says so only when every draw stands inside a `.model` card and
+  every card holds one; more draws than `opa::mm_max` that stand elsewhere get
+  the plain sentence with their count.
+* **The twins** (`opa::mm_deck`). A second ngspice (`opa::_mm_connect`, started
+  with every start of the device's own, in the folder `mm` of the analyzer's own)
+  loads the copy as twins of the device, all at one gate, drain and bulk voltage
+  held by voltage sources, each drain on a source of its own that reads its
+  current. Two twins have the gate `opa::mm_dv` above and below; two per draw
+  have that draw `opa::mm_eps` of a standard deviation above and below; the
+  last two have the drain `opa::mm_dv` above and below.
+* **The figure** (`opa::_mm_ask`, `opa::_mm_figure`). After every solve of the
+  device that found an operating point the twins are given the sizes, the
+  temperature and the three voltages of that solve and solved once. The first
+  pair's currents give the transconductance; each other pair's currents, over
+  it and scaled to one standard deviation, give the gate voltage that draw is
+  worth at the same drain current. The row is the root of the sum of the
+  squares, times the root of two. With the gate tied to the drain a
+  diode-connected device moves its drain with its gate: each draw's current is
+  then divided by the transconductance and the drain conductance together (the
+  last pair's currents give the second). No figure where the first pair's
+  currents differ by `opa::mm_floor` or less (for a wide device, by
+  `opa::mm_floor_w` of the most current its width carries or less: the
+  rounding grows with the width): there the gate does not move the
+  drain current by more than the simulator's rounding does (the drain at 0 V; a
+  channel current lost under the junctions' leak), and the row says so in
+  words. Steps both ways and small ones, because one
+  whole standard deviation moves the current of a small device in weak inversion
+  by more than half, which is no straight line; a twin with its current forced
+  and a servo on its gate (the fixture's way for a given current) found no
+  operating point for a PMOS.
+* **One solve.** The solve of the device is not over until the twins have
+  answered (`opa::_solved` hands the point to `opa::_mm_ask` and comes back
+  through `opa::_mm_back` with `mm` in the answer): the row arrives with the
+  other rows, in `ref` as well, and `opa::wait` waits for it. A trial of the
+  search asks the twins only when the row is the target. While the twins load,
+  a solve waits for them, `opa::mm_load_ms` at most from the moment it has its
+  own answer (`opa::_mm_late`): a second ngspice that does not answer costs the
+  row its figure (`not worked out`), and the window that wait once for each
+  load of the models; the sentence then ends with what starts the second
+  ngspice once more (another corner, the OP Analyzer opened again). The load
+  itself has the bound of the device's own: a slow simulator loads both side
+  by side, and the solve comes when the first is done.
+* **When the twins fail.** Nothing of it reaches the device's own ngspice or its
+  deck. The row has no number and `opa::mm_note` gives the words (`not worked
+  out`, `mismatch model not read`, `no mismatch model`, `no mismatch here`,
+  `switched off`) and the sentence, which the tip of the operating point shows
+  (`opaw::rows_tip`). A second ngspice that did not answer is not started again
+  until the device's own is (`opa::connect`: another corner, or the window
+  opened again; `Reset to sim` starts neither). `opa::mm_on 0` starts none.
+* **Checked** against Monte Carlo runs of the PDK's own model in its mismatch
+  corner and of a two-draw model made for it, on both simulators: the table is
+  in `doc/claude/left_1915_batch/receipts/R14-N1-fix.md`, the scripts in the
+  receipt's folder list. The value worked out by hand from the PDK's
+  coefficient over the root of the area is the row only for a long and wide
+  device at a low current (rows S1, S5 and S10 of the suite).
+
+* **The column of the words** (`opaw::fit_note`) takes what the table has
+  beyond the names' own width and the three columns of figures, up to the
+  width of its words: in a window dragged narrow it gives way before the names
+  of the rows do.
+
+Rows: `tests/headless/test_opa_mismatch_sigma_2282.tcl` (M: the row and the model
+text; R: the floor and the tied gate, on currents written by hand; K: the knob
+`W*L`; S: on each simulator; W: the window).
+
 ## 4. The resident ngspice (`src/opserver.tcl`)
 
 One ngspice process per analyzer answers requests: control-language text in, what
@@ -772,6 +889,9 @@ count of the load is about the load alone.
 * Apply to sheet for a size the sheet writes as a name; the commands for a
   device at a bias other than the simulation's that is not given in the
   command's own words (they open as the window does).
+* The knob `W*L` in the commands (`op_design ... knob=` takes one input); a
+  figure of the matched pair for a model whose draws are written in another
+  form than `agauss(a, b, c)` (issue 2282, Limits).
 * In design mode: more than one target at a time; VBS and the temperature as
   knobs. A target that the row crosses twice between two steps of the walk
   outward is seen only next to the row's nearest point. With points of an

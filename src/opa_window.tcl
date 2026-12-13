@@ -221,7 +221,7 @@ proc opaw::build {w} {
   opaw::tip $pic "The device, with the voltages and the current it is solved at."
 
   set op [frame $body.op -background $panel]
-  ttk::treeview $op.tv -columns {now ref change} -show {tree headings} -style Opa.Treeview \
+  ttk::treeview $op.tv -columns {now ref change note} -show {tree headings} -style Opa.Treeview \
       -selectmode browse -height 16 -yscrollcommand [list $op.sb set]
   $op.tv heading #0 -text {Operating point} -anchor w
   $op.tv heading now -text now -anchor e
@@ -229,6 +229,12 @@ proc opaw::build {w} {
   $op.tv heading change -text change -anchor e
   $op.tv column #0 -width 130 -stretch 1
   foreach c {now ref change} { $op.tv column $c -width 78 -anchor e -stretch 0 }
+  ## What a row says beside its figures: the row of the matched pair alone has
+  ## words there (opa::row_note); the column is as wide as they are, and it is
+  ## the first to give way when the window is dragged narrow (opaw::fit_note).
+  $op.tv heading note -text {} -anchor w
+  $op.tv column note -width [opaw::note_width] -minwidth 0 -anchor w -stretch 0
+  bind $op.tv <Configure> [list opaw::fit_note $w %w]
   $op.tv tag configure head -foreground [opaw::color muted]
   ## the target of the Design row, and the same when it is not met
   $op.tv tag configure target -background [opaw::color hot] -font OpaBold
@@ -239,7 +245,7 @@ proc opaw::build {w} {
   pack $op.tv -side left -fill both -expand 1
   set W($w,tv) $op.tv
   set W($w,roworder) {}
-  opaw::tip $op.tv "The operating point: now, the ref column, and the change from ref.\nRight-click a row to make it the target of the Design row."
+  opaw::tip $op.tv {} [list opaw::rows_tip $w]
 
   grid $dev -row 0 -column 0 -sticky nsew -padx {6 3} -pady 3
   grid $pic -row 0 -column 1 -sticky n -padx 3 -pady 3
@@ -619,6 +625,9 @@ proc opaw::field_tip {w name} {
     return "The value the target row would start from. Tick Target to set it."
   }
   set d [opa::design $id]
+  if {[dict get $d on] && $name eq {L} && [opa::design_knob $id] eq {W*L}} {
+    return "$lab follows W: the knob of the Design row is W*L, so the tool finds both, at the W/L they had.\nUntick Target, or choose another knob, to set it yourself."
+  }
   if {[dict get $d on] && [dict get $d knob] eq $name} {
     return "$lab is the knob of the Design row: the tool finds it.\nUntick Target to set it yourself."
   }
@@ -1013,10 +1022,82 @@ proc opaw::refresh_rows {w} {
   set tags [expr {[lindex [opaw::design_verdict $id] 1] ? {target miss} : {target}}]
   foreach r $rows {
     set name [lindex $r 0]
-    $tv item $name -values [list [opa::cell $id $name now] [opa::cell $id $name ref] [opa::cell $id $name change]] \
+    $tv item $name -values [list [opa::cell $id $name now] [opa::cell $id $name ref] [opa::cell $id $name change] \
+                                 [opa::row_note $id $name]] \
         -tags [expr {$name eq $tgt ? $tags : {}}]
   }
+  ## (the words of the matched pair's row stay whole: when the text size changes,
+  ## and when they say why there is no figure)
+  opaw::fit_note $w
   opaw::refresh_picture $w
+}
+
+## How wide the column of a row's words is: the words that stand beside the
+## figure of the matched pair, or the ones that stand there now when they are
+## longer, in the table's font.
+proc opaw::note_width {{words {}}} {
+  set a [font measure OpaMono $::opa::mm_words]
+  set b [font measure OpaMono $words]
+  return [expr {($a > $b ? $a : $b) + 16}]
+}
+
+## The column of a row's words takes what the table has beyond the names' own
+## width and the three columns of figures, up to the width of its words: in a
+## window dragged narrow it gives way before the names of the rows do. (The
+## names' column takes the rest, as it did without this column.) Called with
+## the table's new width when the window changes it, and with none when the
+## words may have changed. Only a table clearly narrower than it asks to be
+## counts as short (a few pixels of border are no shortage: a window at its own
+## size must never be taken for a narrow one, or it would shrink at every
+## turn); and words that change in a table that was not short get their whole
+## width, so that a window at its own size grows with them as it did.
+proc opaw::fit_note {w {width {}}} {
+  variable W
+  if {![info exists W($w,tv)] || ![winfo exists $W($w,tv)]} { return }
+  set tv $W($w,tv)
+  set words {}
+  if {[info exists W($w,id)]} { catch {set words [opa::row_note $W($w,id) dvgs_sigma]} }
+  set nw [opaw::note_width $words]
+  set turn [expr {$width eq {}}]
+  if {$turn} { set width [winfo width $tv] }
+  set short 0
+  set room 0
+  if {[winfo ismapped $tv] && $width > 1} {
+    ## (the names' own width, and the table's border on both sides)
+    set room [expr {$width - 130 - 4}]
+    foreach c {now ref change} { set room [expr {$room - [$tv column $c -width]}] }
+    if {$room < $nw - 8} { set short 1 }
+  }
+  if {$turn && ![info exists W($w,note_short)]} { set short 0 }
+  if {$short} {
+    set nw [expr {$room < 0 ? 0 : $room}]
+    set W($w,note_short) 1
+  } elseif {!$turn} {
+    unset -nocomplain W($w,note_short)
+  }
+  if {[$tv column note -width] != $nw} { $tv column note -width $nw }
+}
+
+## The tip of the operating point. While the row of the matched pair has no
+## figure, the tip says why not, in a whole sentence: the row has room for a
+## few words only.
+proc opaw::rows_tip {w} {
+  variable W
+  set t "The operating point: now, the ref column, and the change from ref.\nRight-click a row to make it the target of the Design row."
+  append t "\n[opa::label dvgs_sigma]: the standard deviation of the difference of the gate voltages of two transistors of this size, each at this drain current, from the model's mismatch terms."
+  ## Which two: with the gate tied to the drain the figure is another one.
+  set tied 0
+  if {[info exists W($w,id)]} { catch {set tied [dict get [opa::inputs $W($w,id)] diode]} }
+  if {$tied} {
+    append t "\nGate tied to drain: it is for two diode-connected transistors, each with its own gate on its own drain."
+  } else {
+    append t "\nBoth drains are held at this drain voltage; with `gate tied to drain` ticked it is for two diode-connected transistors."
+  }
+  if {[info exists W($w,id)]} {
+    set why [lindex [opa::mm_note $W($w,id)] 1]
+    if {$why ne {}} { append t "\nNo figure there now: $why." }
+  }
+  return $t
 }
 
 ## ------------------------------------------------------------- the Design row
@@ -1053,7 +1134,7 @@ proc opaw::build_design {w} {
   opaw::tip $dz.on "Design mode: the tool changes the knob until the target row has the value beside it."
   opaw::tip $dz.target "The row of the operating point to bring to a value."
   opaw::tip $dz.value {} [list opaw::field_tip $w @target]
-  opaw::tip $dz.knob "The input the tool may change to meet the target."
+  opaw::tip $dz.knob "The input the tool may change to meet the target.\nW*L changes the width and the length together, at the W/L they have: the area."
   opaw::tip $dz.stop {} [list opaw::stop_tip $w]
   ## (the button is drawn again when the pointer comes onto it: the moment in
   ## which Search cannot be pressed ends on a timer, and a timer can be late)
@@ -1163,7 +1244,7 @@ proc opaw::refresh_design {w} {
     lassign $pend W($w,dz_target) W($w,dz_knob)
   } elseif {$on} {
     set W($w,dz_target) [dict get $d target]
-    set W($w,dz_knob) [dict get $d knob]
+    set W($w,dz_knob) [opa::design_knob $id]
   }
   if {$W($w,dz_target) ni $tnames} {
     set W($w,dz_target) [lindex $tnames 0]
@@ -1233,7 +1314,7 @@ proc opaw::use_as_knob {w name} {
   if {[llength $pend]} {
     opa::design_drop_pending $id
     if {[catch {opa::design_on $id [lindex $pend 0] $name} e]} { opaw::status_text $w $e }
-  } elseif {[dict get $d on] && [dict get $d knob] ne $name} {
+  } elseif {[dict get $d on] && [opa::design_knob $id] ne $name} {
     ## (the knob that is the knob already asks for nothing: the list sends its
     ## event also for the item that was chosen before, and a search the user
     ## stopped must not start over that)

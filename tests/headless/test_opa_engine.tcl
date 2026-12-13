@@ -280,15 +280,16 @@ check {W0 before the device has said which values it has, the rows are the list 
   {{id gm gds vgs vth vds vdss} 0 0}
 set ::opa::A($id,params) {id gm gds vth vdsat vgs vds cgg}
 check {W1 the top rows are the list the context brought; a name of another PDK finds its own} \
-  [lmap r [lrange [opa::rows $id] 0 7] {lindex $r 0}] {id gm gds vgs vth vds vdsat vgst}
+  [lmap r [lrange [opa::rows $id] 0 7] {lindex $r 0}] {id gm gds vgs vth vds vdsat dvgs_sigma}
+## (issue 2282: the row of the matched pair, sigma(dVGS), is the first computed row)
 check {W2 the computed rows and the rest follow, each once} \
-  [lmap r [lrange [opa::rows $id] 7 end] {join $r :}] {vgst:calc vdsm:calc gm_id:calc gm_gds:calc id_w:calc ft:calc cgg:rest}
+  [lmap r [lrange [opa::rows $id] 7 end] {join $r :}] {dvgs_sigma:calc vgst:calc vdsm:calc gm_id:calc gm_gds:calc id_w:calc ft:calc cgg:rest}
 check {W3 Up moves a top row and stops at the first place} \
   [list [opa::row_move $id gm -1] [opa::row_move $id gm -1] [lindex [opa::rows $id] 0 0]] {1 0 gm}
 check {W4 Add brings a computed row up; Delete sends it back} \
   [list [opa::row_add $id gm_id] [lindex [opa::rows $id] 7] [opa::row_add $id gm_id] \
         [opa::row_delete $id gm_id] [opa::row_delete $id gm_id] [lindex [opa::rows $id] 7]] \
-  {1 {gm_id top} 0 1 0 {vgst calc}}
+  {1 {gm_id top} 0 1 0 {dvgs_sigma calc}}
 set ::opa::A($id,out) [dict create id 38.6e-6 vth 0.7703644 gm_gds 30.2]
 set ::opa::A($id,ref) [dict create id 46.1e-6 vth 0.7703644 gm_gds 22.9]
 check {W5 the cells: now, ref and the change in percent} \
@@ -1141,8 +1142,10 @@ if {!$have_models} {
   slow_off $id
   opa::set_corner $id ss
   set st [opa::wait $id]
-  check {G1 a corner chosen during a solve: one ngspice, the new corner, and the input the user set} \
-    [list $st [servers_up] [dict get [opa::ctx $id] corner] [inp $id vgs] [expr {[out $id id] > 0}]] {ready 1 ss 0.8 1}
+  ## (two: the device's own and, since issue 2282, the second one that works out
+  ## the row of the matched pair; the corner before left neither of its two)
+  check {G1 a corner chosen during a solve: one ngspice and its second one for the matched pair's row, the new corner, and the input the user set} \
+    [list $st [servers_up] [dict get [opa::ctx $id] corner] [inp $id vgs] [expr {[out $id id] > 0}]] {ready 2 ss 0.8 1}
   opa::reset $id
   check {G1b Reset goes back to the opening corner as well, and takes the reference there} \
     [list [opa::wait $id] [dict get [opa::ctx $id] corner] [inp $id vgs] \
@@ -1189,9 +1192,10 @@ if {!$have_models} {
   opa::set_input $id2 vgs 0.75
   opa::destroy $id2
   pause 400
-  check {G5 closing during a solve ends that ngspice, starts no other and leaves nothing of it behind} \
+  ## (minus two: the second ngspice, of the matched pair's row, ends with it; issue 2282)
+  check {G5 closing during a solve ends that ngspice and its second one, starts no other and leaves nothing of it behind} \
     [list [opa::exists $id2] [expr {[servers_up] - $up}] [gone $g2] [expr {$::opserver::seq - $seq0}] \
-          [llength [array names ::opserver::S $srv2,*]]] {0 -1 1 0 0}
+          [llength [array names ::opserver::S $srv2,*]]] {0 -2 1 0 0}
 
   slow_next $id
   opa::set_input $id vgs 0.75
@@ -1383,8 +1387,9 @@ if {!$have_models} {
   opa::listen $id3 [list apply {{id what} { if {$what eq {outputs}} { opa::destroy $id } }}]
   opa::set_input $id3 vgs 0.6
   pause 600
-  check {G10 an analyzer closed by a listener in the middle of an answer is gone, with its ngspice} \
-    [list [opa::exists $id3] [expr {[servers_up] - $up}] [catch {opa::destroy $id3}]] {0 -1 0}
+  ## (minus two: its second ngspice, of the matched pair's row, goes with it; issue 2282)
+  check {G10 an analyzer closed by a listener in the middle of an answer is gone, with its ngspice and the second one} \
+    [list [opa::exists $id3] [expr {[servers_up] - $up}] [catch {opa::destroy $id3}]] {0 -2 0}
 
   set g $::opserver::S($::opa::A($id,srv),pid)
   pause 200
@@ -2491,9 +2496,15 @@ if {!$have_saved} {
   set ::asked {}
   rename ::opserver::request ::opserver::request_as_is
   set ::asked_with {}
+  ## (what is asked of the device's own ngspice: the second one, which works out
+  ## the row of the matched pair, issue 2282, has its own suite)
   proc ::opserver::request {h cmds args} {
-    lappend ::asked $cmds
-    lappend ::asked_with "$cmds | $args"
+    set own 0
+    foreach {k v} [array get ::opa::A *,srv] { if {$v eq $h} { set own 1 } }
+    if {$own} {
+      lappend ::asked $cmds
+      lappend ::asked_with "$cmds | $args"
+    }
     return [::opserver::request_as_is $h $cmds {*}$args]
   }
   proc asked {pattern} {

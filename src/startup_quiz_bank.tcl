@@ -3805,6 +3805,29 @@ startup_quiz::add opa-commands {
          && [regexp {is not an input of this device} [info body ::opa::_cmd_body]]
          && [regexp {rdw::_selected_instance} [info body ::opa::command]]}
 }
+startup_quiz::add opa-pair-mismatch {
+  type mc  kind howto  topic {OP Analyzer, matching}
+  q   {In the OP Analyzer, how do you find how wide a transistor must be for two of
+       them to match within a mismatch you can live with?}
+  a   {{Make the row sigma(dVGS) the target of the Design row, with W as the knob, and
+        type the mismatch you want}
+       {Run a Monte Carlo simulation for every width and read the spread of vth}
+       {Read the row gm/id: the mismatch is the same at every size}
+       {Tools > Mismatch Analyzer, with the two transistors selected}}
+  ok  0
+  why {The row sigma(dVGS), first under the computed rows, is the standard deviation
+       of the difference of the gate voltages of two transistors of this size, each
+       at this drain current (beside it: 2 FETs eq size). It comes from the model's
+       own mismatch terms, with no Monte Carlo run. As a target it finds the size
+       for the value you type. A model without a mismatch term gets words there,
+       not a number.}
+  proof {[P_proc ::opa::mm_scan] && [P_proc ::opa::mm_deck]
+         && [lindex [set ::opa::derived] 0] eq {dvgs_sigma}
+         && [opa::label dvgs_sigma] eq {sigma(dVGS)}
+         && [set ::opa::mm_words] eq {2 FETs eq size}
+         && [P_body ::opaw::refresh_rows {opa::row_note $id $name}]
+         && [P_body ::opa::_mm_scan {applies no mismatch term}]}
+}
 startup_quiz::add cad-find {
   type tf  kind shipped  topic {Cadence profile}
   q   {In the Cadence profile, Ctrl+Shift+G opens a Find Navigator that finds ports,
