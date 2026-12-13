@@ -4229,6 +4229,12 @@ static int xschem_cmds_c(Tcl_Interp *interp, int argc, const char *argv[], int *
         Tcl_AppendResult(interp, "xschem copy_objects: \"deselect\" must be the last word of the line", NULL);
         return TCL_ERROR;
       }
+      /* issue 2259: a wire, a line or a shape begun is given up first. Only the form that takes
+       * no distance (the menu's entries and the toolbar: the copy then waits for its click).
+       * issue 2285: BEFORE the two lines below. The gate also gives up a stretch move or copy
+       * that still waits for its click, with everything its door raised (leave_draw_for_move(),
+       * callback.c): after them it would take down what this very line raises. */
+      if(!(argc > 3 + nparam)) leave_draw_for_move("Copy");
       if(kissing) xctx->connect_by_kissing = 2;
       if(stretch) select_attached_nets();
       if(argc > 3 + nparam) {
@@ -4264,8 +4270,8 @@ static int xschem_cmds_c(Tcl_Interp *interp, int argc, const char *argv[], int *
       } else {
         /* The MENU "Duplicate objects" arms a DEFERRED copy: the mouse is over the menu, not
          * the canvas, so the next canvas click starts it (check_menu_start_commands). The C
-         * KEY is made immediate (Cadence noun-verb) separately in callback.c case 'c'. */
-        leave_draw_for_move("Copy");   /* issue 2259: a wire, a line or a shape begun is given up first */
+         * KEY is made immediate (Cadence noun-verb) separately in callback.c case 'c'.
+         * Its gate (leave_draw_for_move(), issue 2259) is above, before the marks are raised. */
         xctx->ui_state |= MENUSTART;
         xctx->ui_state2 = MENUSTARTCOPY;
       }
@@ -10932,6 +10938,15 @@ static int xschem_cmds_m(Tcl_Interp *interp, int argc, const char *argv[], int *
           Tcl_AppendResult(interp, "xschem move_objects: \"deselect\" must be the last word of the line", NULL);
           return TCL_ERROR;
         }
+        /* issue 2259: a wire, a line or a shape begun is given up first. Only the form that
+         * takes no distance (the menu's entries and the toolbar: the move then waits for its
+         * click). issue 2285: BEFORE the two lines below. The gate also gives up a stretch move
+         * that still waits for its click, with everything its door raised (the entry picked a
+         * second time, or another entry picked while the first waits: leave_draw_for_move(),
+         * callback.c); after them it would take down what this very line raises. The form with
+         * a distance is the line of a replay and of a script, and it is the waiting move's own
+         * carrying out (issue 2245): it is not gated and gives nothing up. */
+        if(!(argc > 3 + nparam)) leave_draw_for_move("Move");
         /* arm kissing BEFORE select_attached_nets so the latter can see it and skip
          * grabbing a through-run tap arm (a stub will replace it). See wire_through_tap_arm(). */
         if(kissing) xctx->connect_by_kissing = 2;
@@ -10977,8 +10992,8 @@ static int xschem_cmds_m(Tcl_Interp *interp, int argc, const char *argv[], int *
         }
         else {
           /* MENU "Move objects" arms a DEFERRED move (mouse over the menu); the canvas click
-           * starts it. The M KEY is made immediate separately in callback.c case 'm'. */
-          leave_draw_for_move("Move");   /* issue 2259: a wire, a line or a shape begun is given up first */
+           * starts it. The M KEY is made immediate separately in callback.c case 'm'.
+           * Its gate (leave_draw_for_move(), issue 2259) is above, before the marks are raised. */
           xctx->ui_state |= MENUSTART;
           xctx->ui_state2 = MENUSTARTMOVE;
           /* issue 2245: `stretch` took the wires on the pins of the selection just above and the
@@ -18394,6 +18409,13 @@ static int xschem_cmds_u(Tcl_Interp *interp, int argc, const char *argv[], int *
       int had_sel;
       if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
       had_sel = ((xctx->ui_state & SELECTION) || xctx->lastsel || xctx->pin_sel_active) ? 1 : 0;
+      /* issue 2285: the COMMAND gives a stretch move that only waits up before it deselects, as
+       * every other give-up does, so that a move or a copy typed right after it, with no event
+       * of the drawing area between, does not read the marks of the door that waited. In this
+       * arm, for every spelling of the command, not in unselect_all(), which the engine calls
+       * on its own roads. After had_sel: the line this arm writes is the one it wrote. Rows T
+       * and L4 of tests/headless/test_stretch_wait_given_up_2285.tcl. */
+      stretch_wait_given_up(0);
       if(argc > 2) {
         int dr = atoi(argv[2]);
         unselect_all(dr);

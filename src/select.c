@@ -2255,10 +2255,17 @@ void select_attached_nets(void)
    * intermediate X-moved geometry -- stroking it would bake a ghost segment at the leg-A
    * position that the final redraw does not clear (issue 0117). Suppress the draw there. */
   int fast = xctx->select_attached_nodraw ? 3 : 1;
+  short *was = NULL; /* issue 2285: every wire's selection before the grab, see the end */
+  int nwas = 0;
 
   if(fluid_trace_on() && !xctx->select_attached_nodraw) fluid_case_begin(); /* issue 1817 */
   hash_wires();
   rebuild_selected_array();
+  if(!xctx->select_attached_nodraw && xctx->wires > 0) {
+    nwas = xctx->wires;
+    was = my_malloc(_ALLOC_ID_, nwas * sizeof(short));
+    for(i = 0; i < nwas; i++) was[i] = xctx->wire[i].sel;
+  }
   /* mark this move as a stretch move so move_objects(END) runs the Phase-5
    * release-time cleanup even when autotrim_wires is off (wire-editing Phase 5). */
   xctx->stretch_select = 1;
@@ -2360,6 +2367,30 @@ void select_attached_nets(void)
       }
       xctx->stretch_grabbed_n = k / 2;   /* number of (x,y) points */
     }
+  }
+  /* issue 2285: which wires this grab changed, with the state each had and the state it has now,
+   * by id. It is the record of what a door TOOK, for the door that then only waits for its click:
+   * if that wait is given up, stretch_wait_given_up() gives exactly these wires the state they
+   * had. A move that begins never reads it (its END and its ABORT have their own rules). Not
+   * taken by the regrab between the two legs of a move (select_attached_nodraw), which is no
+   * door. */
+  if(!xctx->select_attached_nodraw) {
+    int cnt = 0, k = 0;
+    for(i = 0; i < nwas && i < xctx->wires; i++) if(xctx->wire[i].sel != was[i]) cnt++;
+    xctx->stretch_wait_n = 0;
+    if(cnt) {
+      my_realloc(_ALLOC_ID_, &xctx->stretch_wait_id, cnt * sizeof(unsigned int));
+      my_realloc(_ALLOC_ID_, &xctx->stretch_wait_was, cnt * sizeof(short));
+      my_realloc(_ALLOC_ID_, &xctx->stretch_wait_now, cnt * sizeof(short));
+      for(i = 0; i < nwas && i < xctx->wires; i++) if(xctx->wire[i].sel != was[i]) {
+        xctx->stretch_wait_id[k] = xctx->wire[i].id;
+        xctx->stretch_wait_was[k] = was[i];
+        xctx->stretch_wait_now[k] = xctx->wire[i].sel;
+        k++;
+      }
+      xctx->stretch_wait_n = k;
+    }
+    my_free(_ALLOC_ID_, &was);
   }
 }
 
@@ -3177,17 +3208,83 @@ void clear_placement_preview(void)
  * ONLY FOR A THING TAKEN IN HAND (this entry). A creator that a script calls with a place
  * (`xschem instance ...`, `xschem add_symbol_pin x y ...`) takes nothing in hand and calls
  * placement_creates_placed(): the marks stay as they are, so that a stretch door that still
- * waits finds its next move what it was. The marks of a wait that is given up and is followed
- * by a plain MOVE are not touched here either (issue 2245, Limits; issue 2262, Open 1).
+ * waits finds its next move what it was.
+ * Since issue 2285 the take-down is stretch_wait_given_up(), below: the wire ends the door
+ * took go out of the selection with the two marks, and it is called at every place where a
+ * wait is given up, not only here.
  * Rows of tests/headless/test_text_after_stretch_key_twice_2262.tcl. */
 void placement_creates(void)
 {
   if(!xctx) return;
-  if(!(xctx->ui_state & (STARTMOVE | STARTCOPY))) {
-    xctx->stretch_select = 0;
-    xctx->connect_by_kissing = 0;
-  }
+  stretch_wait_given_up(1); /* issue 2285: the marks AND the wire ends the door took; not while
+                             * a move or a copy is under way (tested there) */
   placement_creates_placed();
+}
+
+/* ISSUE 2285 -- WHERE A STRETCH MOVE THAT WAITS FOR ITS CLICK IS GIVEN UP, EVERYTHING ITS DOOR
+ * RAISED GOES DOWN. A stretch door that waits (Ctrl-m and Ctrl-Shift-M with `infix_interface`
+ * off, Alt-m, Alt-c, Shift-M with the stock keys, Edit > `Move objects stretching attached
+ * wires` and `Move objects adding wires to connected pins`) does at its KEY what a move does
+ * when it begins: select_attached_nets() takes the wires on the pins of the selection by an
+ * end and raises the engine's mark of a move with wires (xctx->stretch_select), and the doors
+ * of the move that inserts wires raise xctx->connect_by_kissing. Only the END and the ABORT of
+ * a move that BEGAN took any of it down. A wait that was given up (Escape, `u`, another
+ * command) left all three: the wire ends selected (drawn, counted, and taken by the next
+ * move), the stretch mark (the next move ran as a stretch move) and the twin (the next move
+ * or copy that began with a pin of what moves on a pin of what stays drew a wire between
+ * them: a copy begun by its key was put down wired to its source). See
+ * doc/claude/issues/2285-*.md and doc/claude/WIRING.md, landmine 21.
+ * THE ONE FUNCTION OF THE RULE. What it does, when no move and no copy is under way and one
+ * of the two marks is up:
+ *   - the wires whose selection the door's grab changed get the state they had before it,
+ *     by the record select_attached_nets() keeps (id, before, after): a wire the user had
+ *     not selected goes out, a wire the user held by one end is held by that end again, and
+ *     a wire whose state is no longer the one the grab left (the user selected it since) is
+ *     not touched. What the USER selected is never taken out. The record is read only while
+ *     the stretch mark it was taken with is still up;
+ *   - both marks go down, and the snapshots taken with the stretch mark are freed, as the
+ *     ABORT of move_objects() frees them.
+ * Called where a wait is given up: abort_operation() (Escape, `u`, and every door that runs
+ * it), leave_draw_for_move() (the door of a move or a copy: the same door again, or another),
+ * leave_move_copy_for() (the door of a drawing command or of a paste, which takes the wait
+ * off), placement_creates() above (a thing taken in hand), and for every other way a wait
+ * ends the entry of callback() (stretch_wait_watch(), callback.c: a mark that stands with no
+ * move under way and no wait standing is a leftover).
+ * NOT while a move or a copy is under way: its own END and ABORT read the marks.
+ * dr != 0: the window is drawn again when a wire's selection changed (a caller that draws
+ * anyway passes 0). Answers 1 when a wire's selection changed.
+ * Rows of tests/headless/test_stretch_wait_given_up_2285.tcl. */
+int stretch_wait_given_up(int dr)
+{
+  int k, w, changed = 0;
+
+  if(!xctx) return 0;
+  if(xctx->ui_state & (STARTMOVE | STARTCOPY)) return 0;
+  if(!xctx->stretch_select && xctx->connect_by_kissing != 2) return 0;
+  if(xctx->stretch_select) {
+    for(k = 0; k < xctx->stretch_wait_n; ++k) {
+      w = wire_index_from_id(xctx->stretch_wait_id[k]);
+      if(w < 0 || xctx->wire[w].sel != xctx->stretch_wait_now[k]) continue;
+      xctx->wire[w].sel = xctx->stretch_wait_was[k];
+      changed = 1;
+    }
+  }
+  xctx->stretch_wait_n = 0;
+  my_free(_ALLOC_ID_, &xctx->stretch_wait_id);
+  my_free(_ALLOC_ID_, &xctx->stretch_wait_was);
+  my_free(_ALLOC_ID_, &xctx->stretch_wait_now);
+  xctx->stretch_select = 0;
+  xctx->stretch_grabbed_n = 0;
+  my_free(_ALLOC_ID_, &xctx->stretch_grabbed_xy);
+  xctx->fluid_startsel_nid = 0;
+  my_free(_ALLOC_ID_, &xctx->fluid_startsel_id);
+  if(xctx->connect_by_kissing == 2) xctx->connect_by_kissing = 0;
+  if(changed) {
+    xctx->need_reb_sel_arr = 1;
+    rebuild_selected_array();
+    if(dr) draw();
+  }
+  return changed;
 }
 
 /* the creator's note alone (issue 1956), for a creator called with a place by a script: see

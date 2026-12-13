@@ -2595,6 +2595,15 @@ typedef struct {
    * intact. Allocated in select_attached_nets, freed with the move (mirrors stretch_grabbed_xy). */
   unsigned int *fluid_startsel_id;
   int fluid_startsel_nid;
+  /* issue 2285: the wires whose selection the last select_attached_nets() changed, each with the
+   * state it had before and the state it was left in, by id. Read only while the mark raised
+   * with it (stretch_select) is up and no move or copy is under way, i.e. for a stretch door
+   * that waits for its click: stretch_wait_given_up() (select.c) gives those wires the state
+   * they had. Freed there and with the context. */
+  unsigned int *stretch_wait_id;
+  short *stretch_wait_was;
+  short *stretch_wait_now;
+  int stretch_wait_n;
   /* doc/claude/specs/wire_label_ride.md §5.3 (S1): the per-gesture net-label rider set. Captured
    * at move START (label_ride_capture, move.c) BEFORE fluid_gesture_arm, consumed at the real
    * move END (label_ride_apply) and freed at END / ABORT / clear (label_ride_free) -- the
@@ -3726,6 +3735,7 @@ extern void unselect_all(int dr);
 extern void stamp_placement_preview(void);
 extern void placement_creates(void); /* issue 1956: a creator notes the ids of before it creates */
 extern void placement_creates_placed(void); /* issue 2262: the same for a creator a script calls with a place */
+extern int stretch_wait_given_up(int dr); /* issue 2285: what a stretch door that waited had raised goes down */
 extern void clear_placement_preview(void);
 extern int select_placement_preview(void);
 extern int select_placement_created(void); /* issue 1977: only what the placement made */

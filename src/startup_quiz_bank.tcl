@@ -7451,6 +7451,59 @@ startup_quiz::add delete-gives-up-a-placement {
   proof {[P_has src/callback.c {unsigned int hand = STARTMERGE | PLACE_SYMBOL | PLACE_TEXT;}]
          && [P_has src/callback.c {if(paste_in_hand_given_up()) break; /* issues 2005, 2260}]}
 }
+startup_quiz::add paste-gives-up-a-move {
+  type mc  kind howto  topic {Something in hand}
+  q   {A device hangs on the pointer after m. You press Ctrl+V to paste what you copied
+       before. What happens to the device?}
+  a   {{The move is given up: the device is back at its place with its wires, and the copy
+        comes on the pointer}
+       {It is put down where the pointer is, and the copy comes on the pointer}
+       {It stays on the pointer together with the copy}
+       {Nothing: Ctrl+V is refused until you press Escape}}
+  ok  0
+  why {The status line and the Command window say Paste: move given up, as Escape does.
+       Edit > Paste and the right-button menu do the same; a merged file does too, and its
+       sentence begins Merge:. A copy under way (c) is given up as well. Before, the device
+       stayed where the pointer had it, neither put down nor given up, and no u gave the
+       sheet back (issue 2286).}
+  proof {[P_has src/paste.c {leave_move_copy_for(selection_load == 2 ? "Paste" : "Merge");}]}
+}
+
+# Issue 2285 (a topic of its own: Selection and Editing are at their cap).
+startup_quiz::add stretch-wait-given-up {
+  type mc  kind howto  topic {Escape and the selection}
+  q   {You click a device and pick Edit > Move objects stretching attached wires: the move
+       waits for your click, with the wire ends on the device's pins selected too. You press
+       Escape (escape_deselects off, as shipped). What is selected now?}
+  a   {{The device alone: the wire ends the command took are let go}
+       {The device and the wire ends, as while the move waited}
+       {The wires on its pins, whole, and not the device}
+       {The device and every wire of its nets}}
+  ok  0
+  why {Where a stretch move that waits is given up (Escape, u, another command), everything
+       its command raised goes down: the wire ends leave the selection, and the next move or
+       copy is the one you ask for. Before, the wire ends stayed selected, the next plain
+       move took them, and a copy by c after Move objects adding wires to connected pins and
+       Escape was put down wired to its source (issue 2285).}
+  proof {[P_has src/select.c {int stretch_wait_given_up(int dr)}]
+         && [P_has src/callback.c {stretch_wait_given_up(0);}]
+         && [P_has src/xschem.tcl {-label "Move objects stretching attached wires"}]}
+}
+startup_quiz::add escape-keeps-selection-live {
+  type tf  kind shipped  topic {Escape and the selection}
+  q   {With escape_deselects off (as shipped) you click a device, press Escape and then the
+       Delete key. The device is deleted.}
+  ok  true
+  why {Escape leaves the selection, and what is shown selected is live. Three things ask
+       that: the Delete key, the right-button menu's Delete selection, and Ctrl+Shift+F,
+       which zooms to the selection. Before, those three did nothing after Escape until the
+       next click; every other key acted already (issue 2285). With escape_deselects on,
+       Escape lets the selection go and Delete then finds nothing.}
+  proof {[P_has src/callback.c {static void selection_stays_live(void)}]
+         && [P_order src/callback.c {/* full zoom selection */} {if(xctx->ui_state == SELECTION)}]
+         && [P_has src/xschem.tcl {-text {Delete selection}}]
+         && [P_default escape_deselects 0]}
+}
 
 # Issues 2091, 2092 and 2093 (a topic of their own: Netlist is near its cap).
 startup_quiz::add netlist-block-definition-left-out {

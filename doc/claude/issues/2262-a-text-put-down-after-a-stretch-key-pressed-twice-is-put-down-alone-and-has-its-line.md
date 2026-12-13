@@ -1,6 +1,6 @@
 # 2262 — A text put down after a stretch key was pressed twice is put down alone and has its line in the session log
 
-**STAMP:** `v1 claim=fixed tree=764c0bf5d stamped=2026-12-13 fix=taken open=1`
+**STAMP:** `v1 claim=fixed tree=764c0bf5d stamped=2026-12-13 fix=taken open=0`
 
 Item E of the third batch of the twelfth round of the batch `doc/claude/left_1915_batch/`:
 the card
@@ -83,11 +83,12 @@ before, also right after a text was placed (row N2).
   selected, the replay has nothing selected (issue 2244, Limits and Open 1; older, for every
   text and symbol put down). So a text put down and then the Delete key: the session has no
   text, the replay keeps it.
-- **A plain MOVE after a stretch wait that was given up** is as before (issue 2245, Limits):
-  the mark is still up and the wire ends the door took are still selected, so that move
-  takes the wires. And after the door pressed twice, the stretch move that follows leaves
-  the two wires selected whole when it ends (pressed once: the device alone). Measured by a
-  probe, no row. Open 1.
+- **A plain MOVE after a stretch wait that was given up** was as before in this issue
+  (issue 2245, Limits): the mark still up and the wire ends the door took still selected,
+  so that move took the wires; and after the door pressed twice, the stretch move that
+  followed left the two wires selected whole when it ended (pressed once: the device
+  alone). **Cured by issue 2285** (Open 1 below, built): the give-up of the wait takes the
+  wire ends out and both marks down, and a door pressed twice gives the first wait up.
 - **A block that was CUT from this sheet and is pasted** does not come through
   `placement_creates()` (`merge_file()` takes no creator's note for a cut, issue 2005), so
   the two marks are not taken down for it: after a door of the move that inserts wires
@@ -99,8 +100,8 @@ before, also right after a text was placed (row N2).
   wires more run from the labels that sat on RD's pins to the pasted RD. With the other
   profile's keys and `infix_interface` off: 5 where 3 after Ctrl-Shift-M, Alt-m, Shift-M
   and the menu's entry. A COPY pasted after the same doors has its 3 wires (rows K). Not
-  cured by this issue: the cure of Open 1 (both marks go down where the wait is given
-  up), the second part of item E, cures it.
+  cured by this issue. **Cured by issue 2285** (rows C of its suite): both marks go down
+  where the wait is given up, and the paste's own door takes a wait off with them.
 - **Symbol > `Make schematic and symbol from selected components`** places its new symbol
   through the arm of `place_symbol()` that takes a thing in hand, without the pointer: the
   marks go down there too. Not measured.
@@ -109,17 +110,20 @@ before, also right after a text was placed (row N2).
   paste takes the window's state down before its note (`merge_file()`, by its
   `unselect_all(1)`), so both marks go down there and the copy is put down plain, as with
   nothing under way; with the Cadence keys the twin mark of the move begun by `m` used to
-  wire that copy. What the paste leaves of the move itself is older and not this issue's:
-  the device stays where the pointer had it, neither put down nor given up. Measured by a
-  probe, no row.
+  wire that copy. What the paste left of the move itself was older and not this issue's:
+  the device stayed where the pointer had it, neither put down nor given up. **Cured by
+  issue 2286**: the paste gives the move up first.
 - `xschem get ui_state2` still reads 65792 after the wait is given up (issue 2245, Limits):
   the bit of the waiting door, not this mark.
 
-## Open (the user's to decide)
+## Open (none: the one point is built by issue 2285)
 
-1. **The root: a stretch wait that is given up leaves three things behind.** Built here:
-   only that a thing taken in hand does not inherit the two marks. Not built: the root.
-   What the wait leaves, with the steps of each:
+1. **The root: a stretch wait that is given up leaves three things behind.** BUILT, by
+   **issue 2285** (the second part of item E, on the driver's ruling): where the wait is
+   given up, the wire ends the door took go out of the selection, both marks go down, and
+   Escape leaves the selection live. Nothing is open here any more; what follows is the
+   record of what was measured before it. Built in THIS issue: only that a thing taken in
+   hand does not inherit the two marks. What the wait left, with the steps of each:
    - **The wire ends the door took, still selected.** V1 clicked, Ctrl-m (it waits),
      Escape: V1 and the two wire ends on its pins are selected (three things; the status
      line counts them, `xschem objects -selected` lists V1 alone). A plain move that follows
@@ -162,8 +166,8 @@ before, also right after a text was placed (row N2).
    marks go down, as the give-up of a move that BEGAN does since issue 1741 (the ABORT of
    `move_objects()`), and the selection bit is kept while things are selected. A designer
    then sees V1 alone selected after Ctrl-m and Escape, the Delete key deletes it, and the
-   limit of issue 2245 goes. It changes what is selected after an Escape, so it is not
-   built.
+   limit of issue 2245 goes. It changes what is selected after an Escape, so it was not
+   built in this issue; issue 2285 builds it.
 
 ## Suite
 

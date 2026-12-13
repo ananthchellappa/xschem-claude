@@ -792,6 +792,11 @@ static void free_xschem_data()
    * worth folding into a shared gesture-teardown helper next time this is touched. */
   my_free(_ALLOC_ID_, &xctx->label_ride);
   xctx->label_ride_n = 0;
+  /* issue 2285: the record of what a stretch door took (select_attached_nets(), select.c) */
+  my_free(_ALLOC_ID_, &xctx->stretch_wait_id);
+  my_free(_ALLOC_ID_, &xctx->stretch_wait_was);
+  my_free(_ALLOC_ID_, &xctx->stretch_wait_now);
+  xctx->stretch_wait_n = 0;
   my_free(_ALLOC_ID_, &xctx);
 }
 

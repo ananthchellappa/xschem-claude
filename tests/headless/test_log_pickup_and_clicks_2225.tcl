@@ -257,8 +257,9 @@ if {[logfile] eq {}} {
         if {[sheet_of [lindex $r 1]] ne [sheet_of [lindex $r 2]]} { puts "      [why $r]" }
         set ::cadence_compat 1 ; set ::enable_stretch 0 ; set ::infix_interface 0
         # THE WORD IS NOT WRITTEN WHERE THE WIRES WERE NOT TAKEN FOR THIS MOVE. A stretch move that
-        # waits for its click (Ctrl-m, `infix_interface` off) and is given up with Escape leaves the
-        # engine's mark up; the next move, one that leaves the wires, is not written with the word
+        # waits for its click (Ctrl-m, `infix_interface` off) and is given up with Escape left the
+        # engine's mark up (until issue 2285, which takes it down at the give-up); the next move,
+        # one that leaves the wires, is not written with the word
         set r [session_replay {set ::cadence_compat 0 ; clickat 0 0 ; key 109 4 ; esc ; esc ; set ::cadence_compat 1 ; xschem unselect_all ; mpick 200 0 200 -40 77 1}]
         check "RB2225-P16 Ctrl-m on V1 (the move waits for its click), Escape; then Shift-M, a click on R1, a click 40 up: R1 went without its wire, and its line is `xschem move_objects 0 -40`, no `stretch`" \
             [list [hasline [lindex $r 0] {xschem move_objects 0 -40}] [hasline [lindex $r 0] {*stretch*}]] {1 0}

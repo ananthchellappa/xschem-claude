@@ -320,6 +320,22 @@ static int descend_pick_arm_live(void)
   return (xctx->ui_state2 & MENUSTARTDESCEND) ? 1 : 0;
 }
 
+/* ISSUE 2285 -- AFTER ESCAPE WHAT IS SHOWN SELECTED IS LIVE. abort_operation() ends with
+ * `ui_state = 0`, which takes the window's selection bit (SELECTION) down with the gesture
+ * bits, and with `escape_deselects` off (the setting as shipped) it leaves the selection
+ * itself: the objects stayed drawn selected, counted and listed, and the Delete key, which
+ * asks the bit, did nothing until the next click. A device clicked, Escape, Delete: nothing;
+ * the same after Escape in the middle of a selection rectangle and after the Escape of a
+ * stretch move that waited. Called right after each `ui_state = 0` of abort_operation(): the
+ * bit is what the selection says. With `escape_deselects` on the unselect that follows takes
+ * both, as before. Rows B of tests/headless/test_stretch_wait_given_up_2285.tcl. */
+static void selection_stays_live(void)
+{
+  xctx->need_reb_sel_arr = 1;
+  rebuild_selected_array();
+  if(xctx->lastsel) xctx->ui_state |= SELECTION;
+}
+
 /* resets UI state and aborts any pending operation. deselect!=0 also clears the
  * selection when nothing was pending (the legacy ESC behavior); deselect==0 keeps the
  * current selection and just redraws. ESC drives this via the `escape_deselects` var
@@ -456,6 +472,7 @@ void abort_operation(int deselect)
        * this path did before F3 too (the conjunct kept it out of this block entirely). */
       if(xctx->last_command) {
         xctx->ui_state = 0;
+        selection_stays_live(); /* issue 2285: what was selected while the wire was drawn */
         return;
       }
     }
@@ -526,7 +543,13 @@ void abort_operation(int deselect)
    * at the top of this function has already committed it, which is the ratified ESC behaviour. */
   abort_shape_draw();
   abort_pending_merge();
+  /* ISSUE 2285 -- A STRETCH MOVE THAT WAITED FOR ITS CLICK IS GIVEN UP HERE (Escape, `u`, every
+   * door that runs this road with no move under way): what its door raised goes down with it,
+   * the wire ends it took out of the selection first. See stretch_wait_given_up() (select.c).
+   * This path draws below. */
+  stretch_wait_given_up(0);
   xctx->ui_state = 0;
+  selection_stays_live();
   if(deselect) unselect_all(1);
   draw();
 }
@@ -1679,6 +1702,28 @@ void door_gave_up_say(int gave, const char *how)
   tclvareval("if {[info procs ciw_echo] ne {}} {ciw_echo {", msg, "}}", NULL);
 }
 
+/* ISSUE 2285 -- EVERY OTHER WAY A STRETCH MOVE THAT WAITED CAN END. The wait is
+ * `MENUSTART` with the move's or the copy's bit in ui_state2; it ends at its click (the move
+ * begins and owns the marks), at Escape, `u`, a door of a move, a copy, a drawing or a paste
+ * and a thing taken in hand (each calls stretch_wait_given_up() itself, because the same
+ * step goes on to read the marks or to draw), and by anything else that takes the bit down
+ * or assigns ui_state2: a deselect (`xschem unselect_all`), the zoom box, a wire cut, the
+ * click on the empty sheet that cancels a wait with nothing selected, a release that came
+ * with no press. No list of those doors is kept. The state says it: one of the two marks up
+ * with no move and no copy under way and no wait standing is a leftover, and it goes down
+ * here, at the entry of callback() for an event that is not nested in another one, before
+ * the event is carried out. So no key and no click of a hand finds a mark that no move
+ * owns. Not at the entry of xschem(): a script's line with a distance is the replay's, and
+ * a verb's own arm raises a mark and begins its move in one call. */
+static void stretch_wait_watch(void)
+{
+  if(!xctx) return;
+  if(!xctx->stretch_select && xctx->connect_by_kissing != 2) return;
+  if(xctx->ui_state & (STARTMOVE | STARTCOPY)) return;
+  if((xctx->ui_state & MENUSTART) && (xctx->ui_state2 & (MENUSTARTMOVE | MENUSTARTCOPY))) return;
+  stretch_wait_given_up(1);
+}
+
 /* ISSUE 2259 -- A DRAWING COMMAND GIVES A MOVE OR A COPY UNDER WAY UP FIRST, AS THE KEY `t` DOES
  * SINCE ISSUE 2006 AND AS EVERY OTHER PAIR OF COMMANDS GIVES EACH OTHER UP (the gates above).
  * With a block on the pointer by `m`, the key `r` and two clicks drew a rectangle that was
@@ -1729,6 +1774,10 @@ int leave_move_copy_for(const char *what)
        (xctx->ui_state2 & (MENUSTARTMOVE | MENUSTARTCOPY))) {
       xctx->ui_state &= ~MENUSTART;
       xctx->ui_state2 &= ~(MENUSTARTMOVE | MENUSTARTCOPY | MENUSTARTSTRETCH | MENUSTARTNETS);
+      /* issue 2285: this is a place where a stretch move that waited is given up: the wire
+       * ends its door took and the two marks go down with the wait (they stood on, and the
+       * next move or copy by its key was wired to its source) */
+      stretch_wait_given_up(1);
     }
     return 0;
   }
@@ -1781,6 +1830,20 @@ int leave_draw_for_move(const char *what)
   /* with a move or a copy under way no door begins another: the keys test it themselves, and
    * the menu's arm is left as it was */
   if(xctx->ui_state & (STARTMOVE | STARTCOPY)) return 0;
+  /* issue 2285: a move or a copy that still WAITS for its click (the same door pressed again,
+   * or another door of a move or a copy) is given up before this door does its own work,
+   * with no word (nothing was in progress), as the block at the head of leave_move_copy_for()
+   * gives it up at a drawing command's door. The wait goes: left up, a door that BEGINS its
+   * move at once (`m`, `c` or Shift-M with a selection and the Cadence keys) had the wait's
+   * click begin that move a second time where it should put it down. And what a stretch
+   * door raised goes with it: the wire ends it took go out and its two marks go down, so
+   * that this door's move or copy is the one that was asked for (stretch_wait_given_up(),
+   * select.c). The arm that called then raises its own wait and its own marks. */
+  if((xctx->ui_state & MENUSTART) && (xctx->ui_state2 & (MENUSTARTMOVE | MENUSTARTCOPY))) {
+    xctx->ui_state &= ~MENUSTART;
+    xctx->ui_state2 &= ~(MENUSTARTMOVE | MENUSTARTCOPY | MENUSTARTSTRETCH | MENUSTARTNETS);
+  }
+  stretch_wait_given_up(1);
   /* read FIRST: the teardowns take the bits */
   had = (xctx->ui_state & STARTWIRE) ? 5 : (xctx->ui_state & STARTLINE) ? 6 :
         (xctx->ui_state & STARTRECT) ? 7 : (xctx->ui_state & STARTPOLYGON) ? 8 :
@@ -4521,10 +4584,10 @@ static void end_move_copy_logged(int is_copy)
    * the next press or key that finds no move under way (callback()). And the engine's mark
    * (xctx->stretch_select), which select_attached_nets() raises and the END below takes down:
    * the passes of the END read it, so the line says what the END did. The mark ALONE is not
-   * asked: it stays up after a move that waited for its click and was given up, and it is
-   * raised with nothing selected by the `m` of the other profile with `enable_stretch` on,
-   * whose click then picks the object up WITHOUT its wires; the word on those moves' lines
-   * made a replay take wires the session had left. An older log has no such word and replays
+   * asked: it is raised with nothing selected by the `m` of the other profile with
+   * `enable_stretch` on, whose click then picks the object up WITHOUT its wires (and until
+   * issue 2285 it stayed up after a move that waited for its click and was given up); the
+   * word on those moves' lines made a replay take wires the session had left. An older log has no such word and replays
    * as it did. Rows P of tests/headless/test_log_pickup_and_clicks_2225.tcl. */
   int stretch = !is_copy && xctx->move_took_wires && xctx->stretch_select;
   /* paste/merge drop (issue 0069): reset/overwritten by move_objects(END) below, capture
@@ -12120,6 +12183,9 @@ int callback(const char *win_path, int event, int mx, int my, KeySym key, int bu
   /* issue 2005: a copy that a deselect left on the sheet is declared, at the first event that is
    * not nested in another one and after the window the event belongs to is the current one */
   if(xctx->semaphore == 1) declare_paste_left_in_place();
+  /* issue 2285: the marks of a stretch move that waited and is no longer waiting go down
+   * before this event is carried out */
+  if(xctx->semaphore == 1) stretch_wait_watch();
 
 
   /* file exists and modification time on disk has changed since file loaded ... */

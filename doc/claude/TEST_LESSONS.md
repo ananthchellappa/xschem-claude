@@ -1603,6 +1603,36 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   line; the Command window is told by `ciw_echo`, which does nothing under `--nogui`. The
   stand-in of `door_in_hand_lib_2113.tcl` records it (`told`, `::CIW`) on every arm; a row
   that reads only `xschem get statusmsg` passes when the Command window was never told.
+- **A row of a door that takes something down reads what the door itself raised (issue
+  2285).** The gate that gives a waiting stretch move up stands in `leave_draw_for_move()`,
+  which the two no-distance arms of scheduler.c called AFTER they had raised their own
+  marks: the gate would have taken down what the same line had just raised (found by
+  reading, before any run). The rows of `test_stretch_wait_given_up_2285` read the wait at
+  its door (`{1 V1 3}`: it waits, V1, three things) before they give it up; a row that
+  reads only the state after the give-up passes on a door that never raised anything.
+- **A click on a device takes the twin mark down by itself.** A click is a move that begins
+  and ends with no distance, and the move's END takes `connect_by_kissing` down. A row that
+  wants the mark to live from a given-up wait to the next key must not click a device
+  between (row W-unselect selects by `xschem select instance`), and a row that clicks
+  proves nothing about the mark.
+- **What a small selection rectangle takes differs between the arms.** A rectangle 48
+  units wide and 76 high around RD took RD and its two labels on a display and NOTHING
+  under `--nogui` (measured; why was not looked into). Do not pin what a rectangle took;
+  compare with the same steps run in the same arm (row W-empty), and draw it wide.
+- **`run_suites.sh` shows the failing rows only.** To list the rows that are green on the
+  code before (the controls) run the suite once as the lane starts it, which prints every
+  row, and subtract the red names of the run on the older binary.
+- **A script's own lines are not in the session log; a row that replays typed lines types
+  them** (issue 2285, the last pass). `xschem select instance R1` and `xschem move_objects
+  40 40` given by the suite's script wrote no line, so the replay of that session moved
+  nothing and the row was red for the wrong reason. Type each line as the Command window
+  does (the proc `typed` of `test_log_ends_as_session_2241`, copied into row L4 of
+  `test_stretch_wait_given_up_2285`): its own entry and `ciw_exec` on a display,
+  `ciw_exec`'s sequence without one.
+- **"No event between the lines" is a state a row must keep on purpose.** The watch that
+  takes a leftover mark down runs at the entry of `callback()`: one `hover` between two
+  typed lines hides a fault that a script meets (rows T of the same suite give the lines
+  with nothing between; row W-unselect has the event).
 
 ## 4. `xschem` command and data traps
 

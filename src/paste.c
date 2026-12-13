@@ -605,6 +605,18 @@ void merge_file(int selection_load, const char ext[])
       * It is also what makes the ISSUE 0244 latch below honest -- the teardown restores the flag
       * the PREVIOUS paste started from, and that restored value is what this merge starts from. */
      leave_merge_for(selection_load == 2 ? "Paste" : "Merge");
+     /* ISSUE 2286 -- A PASTE TAKEN WHILE A MOVE OR A COPY IS UNDER WAY GIVES IT UP FIRST, as the
+      * drawing commands do since issue 2259 (leave_move_copy_for(), callback.c: the move's own
+      * give-up, the block back in its place, no step, and one held sentence, `Paste: move given
+      * up, as Escape does`). Before, the unselect_all(1) below took the move's bit with neither
+      * its END nor its ABORT run (WIRING.md, section 3: a move is ended only by END or ABORT):
+      * the device stayed where the pointer had it, with a stretch move its wires stayed bent,
+      * and no `u` gave the sheet back. After the two teardowns above (a placement and a paste
+      * in hand ride the move's bit and are theirs), before the paste's own undo step, and
+      * before the line below, for the reason it gives. A stretch move that only WAITS for its
+      * click goes off there too, with what its door raised (issue 2285): a block cut from this
+      * sheet, which takes no creator's note below, was put down wired where it was cut. */
+     leave_move_copy_for(selection_load == 2 ? "Paste" : "Merge");
      /* Both teardowns above run move_objects(ABORT) when a gesture is live, and that clears
       * xctx->paste_from (move.c) -- which this function already set, above, for the merge it is
       * about to arm. Put it back. The window it protects is small but real: paste_from == 1 (the

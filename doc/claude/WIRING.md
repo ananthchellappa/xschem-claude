@@ -424,10 +424,11 @@ the window's, and a sheet "cut in two by Netlist and Run" is this and no pass of
   move_objects` runs `select_attached_nets()` for that word before its START. Before, the
   line was `move_objects dx dy kissing` and its replay moved the selection without its
   follow-set: wires went, the labels on their far ends stayed. **The mark alone is not the
-  record of "this move took its wires"**: nothing takes it down when a stretch move that
-  waited for its click is given up, and the other profile's `m` with `enable_stretch` raises
-  it with nothing selected and then picks the object up without a follow-set; the END of the
-  NEXT move still reads it (older; not changed here). The note is taken down at the END and
+  record of "this move took its wires"**: the other profile's `m` with `enable_stretch` raises
+  it with nothing selected and then picks the object up without a follow-set (older; not
+  changed here). Until issue 2285 nothing took it down when a stretch move that waited for
+  its click was given up, and the END of the NEXT move still read it; now the give-up takes
+  it down (landmine 21). The note is taken down at the END and
   at the next press or key that finds no move under way (`callback()`). A NEW door that
   begins a move right after `select_attached_nets()` sets the note, or its line is a rigid
   move's. Rows P of `tests/headless/test_log_pickup_and_clicks_2225.tcl`, by replay, under
@@ -531,7 +532,9 @@ pipeline (its checks, its refusal, its declaration) never runs for it. A door th
 selection to place something alone therefore gives the gesture up FIRST: `placed_alone()`
 (callback.c; the `t` key, the context menu's `Insert text`, the screen grab) calls
 `abort_operation(0)` while `STARTMOVE|STARTCOPY` is set, then unselects (issue 2006; rows E, F, D
-of `tests/headless/test_text_placed_alone_2006.tcl`). With the button still held, the release
+of `tests/headless/test_text_placed_alone_2006.tcl`). `merge_file()` unselects too, for the
+copy it brings: since issue 2286 it calls `leave_move_copy_for()` first (landmine 22). With
+the button still held, the release
 that follows finds no move and does nothing, as after `u` in mid-drag.
 (A grabbed END or POINT is the exception: `shape_point_selected` stays up through the ABORT, so
 the release still reaches `end_shape_point_edit()`. Every arm then only marks its object
@@ -738,7 +741,9 @@ move.c:3671-3672). Don't "unify" them without preserving the domains.
    `fluid_is_chord` :2600 **lack the degenerate-wire skip** their siblings carry;
    cadsnap fallback 10.0 (:3779) vs 1.0 (:3228).
 8. `stretch_select`/`stretch_grabbed_xy`/`fluid_startsel_*` freed exactly once at real
-   END/ABORT — folding into the per-step commit = UAF on step 2.
+   END/ABORT — folding into the per-step commit = UAF on step 2. (And, with NO move under
+   way, where a stretch door that only waited is given up: `stretch_wait_given_up()`,
+   landmine 21. It returns at once while `STARTMOVE|STARTCOPY` is up.)
 9. File-scope statics as hidden parameters with validity windows: `fluid_stretch_premove_*`
    (one place_moved_wire call), `fluid_leg_future_dx/dy` (one leg), `fluid_slide_pushthrough_on`
    (one attempt), doom watermarks. An early return inside the attempt loop can leak them.
@@ -944,11 +949,45 @@ move.c:3671-3672). Don't "unify" them without preserving the domains.
     that a script calls with a place takes nothing in hand and leaves them
     (`placement_creates_placed()`: `place_symbol()` without its in-hand bit, `create_pin()`
     with no selection asked): taking the stretch mark down there, with the door's wire ends
-    still selected, turned the next plain move into a drag of two wire ends. **Still open**:
-    a plain move after such a wait runs with both marks up and with the door's wire ends
-    selected (issue 2245, Limits; issue 2262, Open 1). If you add a door that calls
+    still selected, turned the next plain move into a drag of two wire ends.
+    **Since issue 2285 the wait's give-up takes everything its door raised down, in one
+    function**, `stretch_wait_given_up()` (select.c): the wires whose selection the door's
+    grab CHANGED get the state they had (the record `xctx->stretch_wait_id/_was/_now`, kept
+    by `select_attached_nets()` at every call that is not the regrab between two legs; a wire
+    the user selected since is not touched, and what the user had selected is never taken
+    out), the stretch mark goes down with its snapshots as the ABORT of `move_objects()`
+    frees them, and the twin goes down. It does nothing while a move or a copy is under way:
+    their END and ABORT own the marks. It is called where the same step goes on to read the
+    marks or to draw: the bottom of `abort_operation()` (Escape, `u`, every door that runs
+    that road with no move under way), `leave_draw_for_move()` (a door of a move or a copy:
+    the same door again, or another; the wait's own bits go down there too, for a plain
+    wait as for a stretch one, because a door that BEGINS its move at once, `m`, `c` or
+    Shift-M with a selection and the Cadence keys, otherwise has the wait's click begin
+    that move a second time where it should put it down; the arm then raises its own, so in
+    the two no-distance arms of scheduler.c the gate now stands BEFORE
+    `connect_by_kissing = 2` and `select_attached_nets()`), the head block of `leave_move_copy_for()` (a drawing command's
+    door and, since issue 2286, a paste's), `placement_creates()`, and the arm of the COMMAND
+    `xschem unselect_all` in `xschem()` (not the C function `unselect_all()`: a move typed
+    with a distance right after the command, with no event between, read the twin mark of
+    the door that waited). Every other way a wait
+    ends (the zoom box, a wire cut, the click on the empty sheet with
+    nothing selected) is caught by the state itself at the entry of `callback()`
+    (`stretch_wait_watch()`: a mark up with no move, no copy and no wait standing is a
+    leftover), before the event is carried out. NOT at the entry of `xschem()`: the form
+    with a distance (`xschem move_objects dx dy`) is the waiting move's own carrying out
+    (issue 2245) and reads the marks. So a plain move, a copy or a cut-and-paste after a wait
+    that was given up is what it is with no wait before it. If you add a door that calls
     `select_attached_nets()` or raises `connect_by_kissing` without starting the move in the
-    same step, it owes the marks' take-down at every way out of its wait.
+    same step, call `leave_draw_for_move()` BEFORE it raises anything, and make its wait the
+    one `stretch_wait_watch()` knows (`MENUSTART` with `MENUSTARTMOVE` or `MENUSTARTCOPY`):
+    a wait of another shape is taken for a leftover at the next event. Rows of
+    `tests/headless/test_stretch_wait_given_up_2285.tcl`.
+    **And Escape leaves the selection LIVE (issue 2285).** `abort_operation()` ends with
+    `ui_state = 0`, which took the window's selection bit (`SELECTION`) down beside the
+    gesture bits while the objects stayed selected (`escape_deselects` off, as shipped): the
+    Delete key and the context menu's `Delete` ask the bit and did nothing.
+    `selection_stays_live()` (callback.c) follows each `ui_state = 0` of that function and
+    raises the bit when something is selected. A new `ui_state = 0` owes the same.
 22. **A move and a drawing give each other up at their doors, in both orders (issue 2259).**
     `leave_move_copy_for()` (callback.c) stands at every arm of the rectangle, the polygon,
     the arc, the circle, the wire, the line and the snap wire (their keys, the verbs of the
@@ -974,6 +1013,16 @@ move.c:3671-3672). Don't "unify" them without preserving the domains.
     or a drawing, it owes the other side's gate. And since issue 2261 `new_polygon()` stores
     nothing below three distinct places at any of its ends, with no `push_undo()` and no
     `set_modify()`.
+    **A paste is a door of the same rule (issue 2286).** `merge_file()` (paste.c), the one
+    funnel of every paste and merge (Ctrl-v, Edit > `Paste`, the toolbar, the context menu's
+    `Paste`, `xschem merge <file>`, the selection sent from another window, the replay's
+    `xschem paste dx dy`), calls `leave_move_copy_for()` after its three other teardowns and
+    before its `push_undo()`: a move or a copy under way is given up by its own give-up
+    (`Paste: move given up, as Escape does`). Before, its `unselect_all(1)` took the move's
+    bit with neither END nor ABORT run (section 3): the device stayed where the pointer had
+    it, a stretch move's wires stayed bent, and the paste's undo step held that sheet. It
+    must stay BEFORE the line that puts `xctx->paste_from` back (the ABORT clears it).
+    Rows of `tests/headless/test_paste_gives_up_a_move_2286.tcl`.
 
 ## 8. Root-cause classes from issues 0079–0111 (name the class before fixing)
 

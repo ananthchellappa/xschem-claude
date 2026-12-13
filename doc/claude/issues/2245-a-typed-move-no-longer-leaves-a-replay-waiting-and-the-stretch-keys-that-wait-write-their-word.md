@@ -75,8 +75,10 @@ comes); `enable_stretch` on (row M8); a wait that was given up before another mo
   takes the wires; its line has no word and the replay leaves them (measured: the other
   profile, V1 clicked, Ctrl-m, Escape, `xschem move_objects` typed, two clicks). Not built: the
   fault is the session's move. Since issue 2262 (2026-12-13) a thing being PLACED after such a
-  wait (a text, a symbol, a copy pasted) no longer inherits the mark; the plain move of this
-  bullet is as it was (issue 2262, Open 1).
+  wait (a text, a symbol, a copy pasted) no longer inherits the mark. **Since issue 2285
+  (2026-12-13) the give-up of the wait takes the mark down and the wire ends the door took
+  out of the selection**, so the plain move of this bullet leaves the wires, in the session
+  and in the replay alike.
 - **Ctrl-m, then the move TYPED instead of the click** (`xschem move_objects <dx> <dy>` while
   the key's move waits): the key took the wires, the typed command moves them, and the typed
   line has no word: the replay leaves the wires behind (older, the same before this item; the
