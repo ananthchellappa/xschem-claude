@@ -90,7 +90,12 @@ the window (`op_analyze`, `op_design`); and what was decided for what comes afte
   the status line (row T1 walks the window for them). The tip is a small window
   in the window's own font, so it grows with aA; it stands under the control, or
   above it where the screen has no room below, never over the control
-  (`opaw::tip_place`). It goes by itself after `opaw::tip_linger`, so the tip of
+  (`opaw::tip_place`). A tip taller than the room before the control that stands
+  under its own (`opaw::tip_under`: the Design row's first control, for the
+  operating point) goes beside the window instead, level with the control's
+  top, right of the window or else left of it, so that it lies over nothing of
+  the window; with room on neither side it goes under the control (issue
+  2282). It goes by itself after `opaw::tip_linger`, so the tip of
   the operating point does not lie over the row under it while the numbers are
   read. It also goes when the pointer leaves, on a click, on a key and
   on a turn of the wheel: its bind tag is the control's first, so the wheel and

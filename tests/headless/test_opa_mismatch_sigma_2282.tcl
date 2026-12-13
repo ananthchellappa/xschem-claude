@@ -616,7 +616,7 @@ if {!$have_srv || ![llength $exes]} {
 }
 
 ## ----------------------------------------------------- W: the window's row
-set W_ROWS {W1 W2 W3 W4 W7 W8 W5 W6}
+set W_ROWS {W1 W2 W3 W4 W9 W10 W11 W7 W8 W5 W6}
 if {[catch {winfo exists .}] || [info commands ::opaw::key] eq {}} {
   foreach r $W_ROWS { skip $r "needs a display (the window's row): run on the display arm" }
 } elseif {!$have_srv || ![llength $exes]} {
@@ -670,6 +670,54 @@ if {[catch {winfo exists .}] || [info commands ::opaw::key] eq {}} {
           [expr {[winfo width $tv] >= 130 + 3 * 78 + [$tv column note -width] - 2}]] {1 1}
   check {W4 the tip of the operating point says what the row is} \
     [regexp {sigma\(dVGS\): the standard deviation of the difference of the gate voltages of two transistors of this size} [opaw::tip_text $tv]] 1
+  ## The tip grew with those sentences and lay over the Design row, where the
+  ## answer of `Set sigma(dVGS) as target` is read with the pointer still on the
+  ## table (found when the look card was typed). A tip taller than the room
+  ## before the Design row's first control goes beside the window.
+  ## The tip's box as opaw::tip_show placed it. No event is served while the tip
+  ## is up: a tip that comes up under the real pointer makes the control there
+  ## lose the pointer, and that control's own tip binding takes the tip down
+  ## (the pointer of this display is wherever a suite before left it).
+  proc tipbox {tv} {
+    opaw::tip_show $tv
+    update idletasks
+    set t $::opaw::tip_win
+    if {![winfo exists $t]} { return none }
+    scan [wm geometry $t] {%dx%d+%d+%d} gw gh gx gy
+    set r [list $gx $gy [expr {$gx + [winfo reqwidth $t.l] + 2}] [expr {$gy + [winfo reqheight $t.l] + 2}]]
+    opaw::tip_off $tv
+    update idletasks
+    return $r
+  }
+  proc meets {a b} {
+    lassign $a ax0 ay0 ax1 ay1
+    lassign $b bx0 by0 bx1 by1
+    return [expr {$ax0 < $bx1 && $bx0 < $ax1 && $ay0 < $by1 && $by0 < $ay1}]
+  }
+  proc rootbox {wd} { return [list [winfo rootx $wd] [winfo rooty $wd] [expr {[winfo rootx $wd] + [winfo width $wd]}] [expr {[winfo rooty $wd] + [winfo height $wd]}]] }
+  wm geometry .opa +200+60
+  update
+  set dzb [rootbox .opa.dz]
+  set wb [rootbox .opa]
+  set tb [tipbox $tv]
+  check {W9 the tip of the operating point lies over no part of the Design row and over no part of the window: it stands beside the window, level with the table's top} \
+    [list [meets $tb $dzb] [meets $tb $wb] [expr {[lindex $tb 1] == [winfo rooty $tv]}]] {0 0 1}
+  ## the control: with nothing named under the table the same tip goes under the
+  ## table, as every tip does, and lies over the Design row (the fault)
+  set under $::opaw::W(tipunder,$tv)
+  unset ::opaw::W(tipunder,$tv)
+  set tb0 [tipbox $tv]
+  opaw::tip_under $tv $under
+  check {W10 its control: with nothing named under the table the tip goes under the table and lies over the Design row} \
+    [list [meets $tb0 $dzb] [expr {[lindex $tb0 1] > [winfo rooty $tv] + [winfo height $tv]}]] {1 1}
+  check {W11 where a tip goes: one that fits in the room under its control goes under it as before; a taller one right of the window, else left of it, else where it always went; the old form of the call is unchanged} \
+    [list [opaw::tip_place 100 100 400 300 422 59 1366 768 82 90 560] \
+          [opaw::tip_place 100 100 400 300 422 144 1366 768 82 90 560] \
+          [opaw::tip_place 700 100 400 300 422 144 1366 768 82 600 560] \
+          [opaw::tip_place 100 100 400 300 422 144 1000 768 82 90 560] \
+          [opaw::tip_place 100 700 400 30 422 144 1366 768 10 90 560] \
+          [opaw::tip_place 100 100 400 300 422 144 1366 768]] \
+    {{100 403 below} {653 100 right} {175 100 left} {100 403 below} {653 624 right} {100 403 below}}
   ## the tick `gate tied to drain`: the row is then for two diode-connected
   ## transistors and the tip says which of the two it is. The bench's device
   ## (nfet_01v8_lvt 10/0.15) at VGS = VDS = 0.9 V; the figure it is held

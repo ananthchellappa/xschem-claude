@@ -493,6 +493,15 @@ proc opaw::tip {wdg text {cmd {}}} {
   }
 }
 
+## Name the control that stands under `wdg` in its window: the first thing a
+## tip of `wdg` must not lie over. A tip that fits in the room before it goes
+## under `wdg` as every tip does; a taller one goes beside the window
+## (opaw::tip_place).
+proc opaw::tip_under {wdg under} {
+  variable W
+  set W(tipunder,$wdg) $under
+}
+
 ## Does this control have a tip?
 proc opaw::has_tip {wdg} {
   variable W
@@ -533,8 +542,21 @@ proc opaw::tip_arm {wdg} {
 ## sw x sh: {x y side}. Under the control; above it where the screen has no room
 ## below; moved left where it would run off the right edge. Never over the
 ## control, so its own text stays readable. Pure.
-proc opaw::tip_place {x y w h tw th sw sh} {
+## `free` is the room under the control before the next control begins (-1:
+## not known) and (bx, bw) the window's left edge and width: a tip taller than
+## that room goes BESIDE the window, level with the control's top, right of it
+## or else left of it, so that it lies over nothing of the window (issue 2282:
+## the operating point's tip grew and lay over the Design row). With room on
+## neither side it goes where it always went.
+proc opaw::tip_place {x y w h tw th sw sh {free -1} {bx 0} {bw 0}} {
   set gap 3
+  if {$free >= 0 && $th + $gap > $free} {
+    set ty $y
+    if {$ty + $th > $sh} { set ty [expr {$sh - $th}] }
+    if {$ty < 0} { set ty 0 }
+    if {$bx + $bw + $gap + $tw <= $sw} { return [list [expr {$bx + $bw + $gap}] $ty right] }
+    if {$bx - $gap - $tw >= 0} { return [list [expr {$bx - $gap - $tw}] $ty left] }
+  }
   set side below
   set ty [expr {$y + $h + $gap}]
   if {$ty + $th > $sh && $y - $gap - $th >= 0} {
@@ -567,8 +589,19 @@ proc opaw::tip_show {wdg} {
   ## (the label knows its size as soon as it is made; the border is 1 each side)
   set tw [expr {[winfo reqwidth $tip_win.l] + 2}]
   set th [expr {[winfo reqheight $tip_win.l] + 2}]
+  ## the room under the control, where opaw::tip_under named what stands there
+  set free -1
+  set bx 0
+  set bw 0
+  if {[info exists W(tipunder,$wdg)] && [winfo exists $W(tipunder,$wdg)] && [winfo viewable $W(tipunder,$wdg)]} {
+    set free [expr {[winfo rooty $W(tipunder,$wdg)] - [winfo rooty $wdg] - [winfo height $wdg]}]
+    if {$free < 0} { set free 0 }
+    set top [winfo toplevel $wdg]
+    set bx [winfo rootx $top]
+    set bw [winfo width $top]
+  }
   lassign [opaw::tip_place [winfo rootx $wdg] [winfo rooty $wdg] [winfo width $wdg] [winfo height $wdg] \
-             $tw $th [winfo screenwidth $wdg] [winfo screenheight $wdg]] x y
+             $tw $th [winfo screenwidth $wdg] [winfo screenheight $wdg] $free $bx $bw] x y
   wm geometry $tip_win +$x+$y
   set tip_for $wdg
   set W(tiphide) [after $tip_linger [list opaw::tip_off $wdg]]
@@ -601,7 +634,7 @@ proc opaw::tip_off {wdg} {
 proc opaw::tip_forget {wdg} {
   variable W
   opaw::tip_off $wdg
-  unset -nocomplain W(tip,$wdg) W(tipcmd,$wdg)
+  unset -nocomplain W(tip,$wdg) W(tipcmd,$wdg) W(tipunder,$wdg)
 }
 
 ## What a field's tip says: how to set it while it is the user's, and why it
@@ -1113,6 +1146,10 @@ proc opaw::build_design {w} {
   set W($w,dzon) 0
   checkbutton $dz.on -text Target -font OpaFont -background $panel \
       -variable ::opaw::W($w,dzon) -command [list opaw::do $w design]
+  ## The operating point's tip is tall where the row of the matched pair is
+  ## explained: it must not lie over this row, where the answer of `Set ... as
+  ## target` is read right after the menu, with the pointer still on the table.
+  if {[info exists W($w,tv)]} { opaw::tip_under $W($w,tv) $dz.on }
   ttk::combobox $dz.target -width 9 -state readonly -font OpaFont
   bind $dz.target <<ComboboxSelected>> [list opaw::do $w target]
   label $dz.eq -text = -font OpaFont -background $panel

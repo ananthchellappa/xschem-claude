@@ -1493,3 +1493,31 @@ last pass changed and is not changed.
   `out_hz_*.txt`, `e/` (the made-up models and the analyzers' folders), `nl/`, and
   `home.fork/`, `home.stock/` (copies of the closing reader's copy of the settings files:
   they hold names of the user's designs and must not go into a tree). No raw file.
+
+## Found at the rehearsal of the look card and repaired (by the driver, 13 December 2026)
+
+**The finding** (the rehearser of the first half's look cards, MEDIUM, this item's own
+work): the tip of the operating point grew by the sentences about `sigma(dVGS)` from 422x59
+to 422x144 and, standing under the table, lay over the Design row (the right part of the
+`Knob` list, `Stop`, the words that answer a target) and the middle of the foot line while
+the pointer rests on the table: the place the pointer is at right after right-click >
+`Set sigma(dVGS) as target`. The code before the batch does not do it (its tip ends above
+the Design row's controls). Nothing is lost; a move of the pointer takes the tip away.
+
+**The repair**: `opaw::tip_place` takes three more arguments (the room under the control
+before the next control begins, and the window's left edge and width): a tip taller than
+that room goes beside the window, level with the control's top, right of it or else left
+of it; with room on neither side, and for every call in the old form, it goes where it
+always went. `opaw::tip_under` names what stands under a control; `opaw::build_design`
+names the Design row's first control for the table. A tip that fits (the tip as it was
+before the item) still goes under the table. Rows W9 (the tip lies over no part of the
+Design row and of the window), W10 (its control: with nothing named the tip lies over the
+Design row) and W11 (the rule of `opaw::tip_place`, six calls) in
+`tests/headless/test_opa_mismatch_sigma_2282.tcl`; row T2 of `tests/headless/test_opa_window.tcl`
+(every tip under or above its control) is turned for the operating point, whose tip now
+stands beside the window; the spec's paragraph on tips and the issue file say it. W10 is
+the red: with nothing named under the table the tip lies over the Design row.
+
+**Not done here**: the look card's steps were typed before the repair; its step that says
+to move the pointer off the table is taken out and the card typed again by the rehearser.
+

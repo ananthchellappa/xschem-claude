@@ -1067,12 +1067,16 @@ if {!$have} {
     set st [tip_state $wdg]
     park
     set after [tip_state $wdg]
-    if {$early ne {none} || [lrange $st 0 1] ne {1 1} || [lindex $st 2] ni {below above} || [lindex $st 3] != 1
+    ## the operating point's tip is taller than the room above the Design row
+    ## (opaw::tip_under names what stands there): it stands beside the window
+    set sides {below above}
+    if {[info exists ::opaw::W(tipunder,$wdg)]} { set sides {beside} }
+    if {$early ne {none} || [lrange $st 0 1] ne {1 1} || [lindex $st 2] ni $sides || [lindex $st 3] != 1
         || $after ne {none} || [winfo exists $::opaw::tip_win]} {
       lappend bad "$wdg: at once {$early}, rested {$st}, after leaving {$after}"
     }
   }
-  check {T2 by the pointer itself, on every one of them: nothing at once, the tip after the pointer has rested, on the screen, under or above its control and wholly outside the control's own rectangle, and gone when the pointer leaves} \
+  check {T2 by the pointer itself, on every one of them: nothing at once, the tip after the pointer has rested, on the screen, under or above its control (beside the window for the operating point, whose tip is taller than the room above the Design row) and wholly outside the control's own rectangle, and gone when the pointer leaves} \
     $bad {}
   set gone {}
   foreach {what script} {

@@ -67,6 +67,17 @@ bench, or work it out by hand from the PDK's coefficient.
   solves, 3142 ms); L = 0.32 (W/L kept)`. While it is the knob, the field of L is a found one
   like the knob's own, and its tip says so. It works for every target, not this row alone.
 
+**Where the tip of the operating point stands.** With the sentences about the row the tip
+is taller than the room between the table and the Design row, and under the table it lay
+over the `Knob` list, `Stop` and the words that answer a target: right where the answer of
+`Set sigma(dVGS) as target` is read, with the pointer still on the table after the menu
+(found when the look card was typed, 13 December; nothing was lost, and a move of the
+pointer took the tip away). A tip taller than the room before the Design row's first
+control now stands beside the window, level with the table's top: right of the window,
+or left of it where the screen has no room on the right; with room on neither side it goes
+under the table as before. A tip that fits in that room goes under its control as every
+tip does (`opaw::tip_place`, `opaw::tip_under`; rows W9 to W11).
+
 ## How the figure was checked
 
 Against Monte Carlo runs of 300 pairs of the PDK's own model in its mismatch corner, at
