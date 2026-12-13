@@ -2881,6 +2881,19 @@ static int gfx_total(int *per_layer)
  * population is unchanged (the disk restore_undo_ids side channel bailed on a per-type
  * shape mismatch and left fresh ids — save.c:4035), fall back to the pre-0095
  * array-position re-select. Backend-agnostic: wraps the xctx->pop_undo function pointer.
+ *
+ * Issue 2237: THE FALLBACK TAKES ONLY AN OBJECT WHOSE ID THIS RESTORE MINTED. "Nothing
+ * resolves by id" has a second cause, and by place it selected ANOTHER object: the selected
+ * object was made AFTER the step that is taken back, so its record is not in the restored
+ * sheet at all. A wire's end dragged along the wire is stored as a new record with a new id
+ * (place_moved_wire(), move.c); `u` after it left the number of wires as it was, and the wire
+ * that stood at the new record's place was selected: the Delete key right after the `u`
+ * deleted a wire nobody had touched. What tells the two causes apart is the id of the object
+ * that stands at the noted place NOW: above the counters as they stood before the restore, it
+ * was minted by this very restore (the side channel bailed; the id says nothing, and the
+ * place is all there is: issue 0095's case); at or below them, it was given back by the
+ * restore and is not the noted one, so the object at that place is ANOTHER object and is not
+ * taken. The memory backend gives every id back, so there the fallback takes nothing.
  * Plan: doc/claude/code_analysis/undo_keep_selection_decision.md,
  * doc/claude/issues/0095-undo-after-move-drops-selection.md. */
 void pop_undo_keep_selection(int redo, int set_modify)
@@ -2889,6 +2902,7 @@ void pop_undo_keep_selection(int redo, int set_modify)
   int *sty = NULL, *scl = NULL, *sn = NULL;   /* snapshot: type, layer(col), index (fallback) */
   unsigned int *sid = NULL;                   /* snapshot: session-stable id (primary key) */
   int b_inst, b_wire, b_text, b_rect, b_line, b_poly, b_arc; /* population, before (fallback guard) */
+  unsigned int c_inst, c_wire, c_text, c_gfx; /* id counters, before: an id above was minted by the restore */
 
   rebuild_selected_array();
   nsel = xctx->lastsel;
@@ -2916,6 +2930,8 @@ void pop_undo_keep_selection(int redo, int set_modify)
   b_inst = xctx->instances; b_wire = xctx->wires; b_text = xctx->texts;
   b_rect = gfx_total(xctx->rects); b_line = gfx_total(xctx->lines);
   b_poly = gfx_total(xctx->polygons); b_arc = gfx_total(xctx->arcs);
+  c_inst = xctx->inst_id_counter; c_wire = xctx->wire_id_counter;
+  c_text = xctx->text_id_counter; c_gfx = xctx->gfx_id_counter;
 
   /* the actual restore (clears the selection + reloads the object model) */
   xctx->pop_undo(redo, set_modify);
@@ -2953,7 +2969,9 @@ void pop_undo_keep_selection(int redo, int set_modify)
     }
     /* FALLBACK (rare): nothing resolved by id AND the population is unchanged -- the disk
      * restore_undo_ids side channel bailed on a shape mismatch and left fresh ids. Re-select
-     * by array position under the strict count guard (the pre-0095 behaviour). */
+     * by array position under the strict count guard (the pre-0095 behaviour), and only an
+     * object whose id this restore minted (issue 2237, above): one whose id was given back
+     * is not the noted object. */
     if(reselected == 0 &&
        b_inst == xctx->instances && b_wire == xctx->wires && b_text == xctx->texts &&
        b_rect == gfx_total(xctx->rects) && b_line == gfx_total(xctx->lines) &&
@@ -2961,13 +2979,21 @@ void pop_undo_keep_selection(int redo, int set_modify)
       for(i = 0; i < nsel; ++i) {
         int c = scl[i], n = sn[i];
         switch(sty[i]) {
-          case ELEMENT: if(n < xctx->instances)                       select_element(n, SELECTED, 3, 1); break;
-          case WIRE:    if(n < xctx->wires)                           select_wire(n, SELECTED, 3, 1);    break;
-          case xTEXT:   if(n < xctx->texts)                           select_text(n, SELECTED, 3, 1);    break;
-          case xRECT:   if(c < cadlayers && n < xctx->rects[c])       select_box(c, n, SELECTED, 3, 1);  break;
-          case LINE:    if(c < cadlayers && n < xctx->lines[c])       select_line(c, n, SELECTED, 3, 1); break;
-          case POLYGON: if(c < cadlayers && n < xctx->polygons[c])    select_polygon(c, n, SELECTED, 3, 1); break;
-          case ARC:     if(c < cadlayers && n < xctx->arcs[c])        select_arc(c, n, SELECTED, 3, 1);  break;
+          case ELEMENT: if(n < xctx->instances && xctx->inst[n].id > c_inst) select_element(n, SELECTED, 3, 1); break;
+          case WIRE:    if(n < xctx->wires && xctx->wire[n].id > c_wire)     select_wire(n, SELECTED, 3, 1);    break;
+          case xTEXT:   if(n < xctx->texts && xctx->text[n].id > c_text)     select_text(n, SELECTED, 3, 1);    break;
+          case xRECT:   if(c < cadlayers && n < xctx->rects[c] && xctx->rect[c][n].id > c_gfx)
+                          select_box(c, n, SELECTED, 3, 1);
+                        break;
+          case LINE:    if(c < cadlayers && n < xctx->lines[c] && xctx->line[c][n].id > c_gfx)
+                          select_line(c, n, SELECTED, 3, 1);
+                        break;
+          case POLYGON: if(c < cadlayers && n < xctx->polygons[c] && xctx->poly[c][n].id > c_gfx)
+                          select_polygon(c, n, SELECTED, 3, 1);
+                        break;
+          case ARC:     if(c < cadlayers && n < xctx->arcs[c] && xctx->arc[c][n].id > c_gfx)
+                          select_arc(c, n, SELECTED, 3, 1);
+                        break;
           default: break;
         }
       }

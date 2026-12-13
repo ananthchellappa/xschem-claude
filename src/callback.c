@@ -8141,10 +8141,73 @@ static int handle_mouse_wheel(int event, int mx, int my, KeySym key, int button,
    return (ctx == ACTX_OVER_GRAPH);
 }
 
+/* issue 2237: the wire whose end was grabbed, found again AFTER move_objects(END), or -1.
+ * A number read before the END does not name the same wire after it: place_moved_wire()
+ * (move.c) writes an end that stays on the wire's own line (a click with no motion, a drag
+ * that lengthens or shortens) as a zero-length leg in the old record plus a NEW record for
+ * the wire itself, check_collapsing_objects() then removes the old record, and every wire
+ * behind it moves one number down; a trim renumbers too. The old record's id goes with it,
+ * so the id alone does not find the wire either. So, in this order:
+ *   the record with the id, if it is still there and holds the point the end was released on;
+ *   a wire that holds that point and still carries the mark of a grabbed end: where the END's
+ *   trim broke the wire it hands that mark to the piece that keeps the end (trim_wires());
+ *   the wire that runs from that point to the end that stayed (the wire stored anew);
+ *   a wire that holds that point and runs from it toward the end that stayed (the wire it
+ *   was merged into, or the piece a break left at the released end).
+ * Nothing when no such wire is left (the wire dragged to no length), and only the id when the
+ * move was turned (the released point is then not start + delta).
+ * (px,py): where the grabbed end was released; (fx,fy): the end that stayed. */
+static int wire_after_end_edit(unsigned int id, int have_point, double px, double py, double fx, double fy)
+{
+  int i, k = wire_index_from_id(id);
+  xWire *w = xctx->wire;
+
+  if(!have_point) return k;
+  if(k >= 0 && touch(w[k].x1, w[k].y1, w[k].x2, w[k].y2, px, py)) return k;
+  for(i = 0; i < xctx->wires; i++) {
+    if((w[i].sel == SELECTED1 || w[i].sel == SELECTED2) &&
+       touch(w[i].x1, w[i].y1, w[i].x2, w[i].y2, px, py)) return i;
+  }
+  for(i = 0; i < xctx->wires; i++) {
+    if((w[i].x1 == px && w[i].y1 == py && w[i].x2 == fx && w[i].y2 == fy) ||
+       (w[i].x2 == px && w[i].y2 == py && w[i].x1 == fx && w[i].y1 == fy)) return i;
+  }
+  for(i = 0; i < xctx->wires; i++) {
+    int e;
+    if(!touch(w[i].x1, w[i].y1, w[i].x2, w[i].y2, px, py)) continue;
+    for(e = 0; e < 2; e++) {
+      double ex = (e ? w[i].x2 : w[i].x1) - px, ey = (e ? w[i].y2 : w[i].y1) - py;
+      /* this end lies on the line from the released point through the end that stayed,
+       * on that side of the released point */
+      if(ex * (fy - py) == ey * (fx - px) && ex * (fx - px) + ey * (fy - py) > 0.0) return i;
+    }
+  }
+  return -1;
+}
+
+/* issue 2237: the release of a grabbed point of a line, a rectangle, a polygon or an arc.
+ * With nothing moved and the grab not turned or flipped it is NO EDIT, as on a wire's end
+ * (the WIRE arm of end_shape_point_edit() says why): the move is given up as Escape gives it
+ * up and no END runs, so no undo step is made and nothing declares the sheet changed. Before,
+ * the END pushed an empty step at every such click, and `u` after an edit and the click took
+ * the click back and kept the edit, where the session log given again (the click's line is
+ * `xschem select_at`, which makes no step) took the edit back. After an Escape with the
+ * button held the move is given up already (no STARTMOVE). Answers 1 when no END was run. */
+static int shape_point_end_or_give_up(int moved)
+{
+  if(!moved && !xctx->move_rot && !xctx->move_flip) {
+    if(xctx->ui_state & STARTMOVE) move_objects(ABORT,0,0,0);
+    return 1;
+  }
+  move_objects(END,0,0,0);
+  return 0;
+}
+
 static void end_shape_point_edit(void)
 {
      int save = xctx->modified;
      int edited = 0;
+     int no_end = 0; /* issue 2237: a point released where it was pressed: no END was run */
      /* Did the gesture actually move anything? move_objects(END) commits the accumulated
       * xctx->deltax/deltay (set by the last RUBBER) and zeroes them, so capture the net
       * move HERE, before any END below. This replaces an older "release cell == press cell"
@@ -8158,8 +8221,8 @@ static void end_shape_point_edit(void)
         int k;
         int n = xctx->sel_array[0].n;
         int c = xctx->sel_array[0].col;
-        move_objects(END,0,0,0);
-        edited = 1;
+        no_end = shape_point_end_or_give_up(moved);
+        edited = !no_end;
         xctx->constr_mv=0;
         tcleval("set constr_mv 0" );
         xctx->poly[c][n].sel = SELECTED;
@@ -8172,40 +8235,97 @@ static void end_shape_point_edit(void)
      else if(xctx->lastsel == 1 && xctx->sel_array[0].type==xRECT) {
         int n = xctx->sel_array[0].n;
         int c = xctx->sel_array[0].col;
-        move_objects(END,0,0,0);
-        edited = 1;
+        /* issue 2237: a rectangle dragged to no width or no height is removed by the END
+         * (check_collapsing_objects(), move.c) and the rectangles behind it move one number
+         * down: it is found again by its id, and nothing is selected when it is gone */
+        unsigned int gid = xctx->rect[c][n].id;
+        no_end = shape_point_end_or_give_up(moved);
+        edited = !no_end;
         xctx->constr_mv=0;
         tcleval("set constr_mv 0" );
-        xctx->rect[c][n].sel = SELECTED;
+        n = gfx_index_from_id(xRECT, gid, &c);
+        if(n >= 0) xctx->rect[c][n].sel = SELECTED;
         xctx->shape_point_selected = 0;
         xctx->need_reb_sel_arr=1;
      }
      else if(xctx->lastsel == 1 && xctx->sel_array[0].type==LINE) {
         int n = xctx->sel_array[0].n;
         int c = xctx->sel_array[0].col;
-        move_objects(END,0,0,0);
-        edited = 1;
+        /* issue 2237: as the rectangle above, for a line dragged to no length */
+        unsigned int gid = xctx->line[c][n].id;
+        no_end = shape_point_end_or_give_up(moved);
+        edited = !no_end;
         xctx->constr_mv=0;
         tcleval("set constr_mv 0" );
-        xctx->line[c][n].sel = SELECTED;
+        n = gfx_index_from_id(LINE, gid, &c);
+        if(n >= 0) xctx->line[c][n].sel = SELECTED;
         xctx->shape_point_selected = 0;
         xctx->need_reb_sel_arr=1;
      }
      else if(xctx->lastsel == 1 && xctx->sel_array[0].type==WIRE) {
         int n = xctx->sel_array[0].n;
-        move_objects(END,0,0,0);
-        edited = 1;
+        /* issue 2237: what finds the wire again after the END (wire_after_end_edit()): its id,
+         * the point its grabbed end is released on and the end that stays, all read BEFORE
+         * the END, which may store the wire anew and renumber the list */
+        xWire *w = &xctx->wire[n];
+        unsigned int wid = w->id;
+        int end1 = (w->sel == SELECTED1);
+        int have_point = (end1 || w->sel == SELECTED2) && !xctx->move_rot && !xctx->move_flip;
+        double px = (end1 ? w->x1 : w->x2) + xctx->deltax, py = (end1 ? w->y1 : w->y2) + xctx->deltay;
+        double fx = end1 ? w->x2 : w->x1, fy = end1 ? w->y2 : w->y1;
+        int i, unmarked = 0;
+        if(!moved && !xctx->move_rot && !xctx->move_flip) {
+          /* issue 2237: A PRESS AND A RELEASE ON THE END WITH NOTHING MOVED IS NO EDIT. The END
+           * would push an undo step (the step is the END's, not the press's) and lay the wire
+           * anew with no change: a new record at the end of the list with a new id. So `u`
+           * after an edit and such a click took the click back and kept the edit, where the
+           * session log given again (its line for the click is `xschem select_at`, which makes
+           * no step) took the edit back; a property written by the wire's number afterwards
+           * went onto another wire in that replay; and the names of unnamed nets, which follow
+           * the list, moved. The move is given up instead, as Escape gives it up: no step, the
+           * wire keeps its record, its place in the list and its id, and is the one selected.
+           * After an Escape with the button held the move is already given up (no STARTMOVE)
+           * and the release only marks the wire. A grab that was turned or flipped is an edit
+           * also with no motion and goes through the END. */
+          if(xctx->ui_state & STARTMOVE) move_objects(ABORT,0,0,0);
+          no_end = 1;
+        } else {
+          move_objects(END,0,0,0);
+          edited = 1;
+          n = wire_after_end_edit(wid, have_point, px, py, fx, fy);
+        }
         xctx->constr_mv=0;
         tcleval("set constr_mv 0" );
-        xctx->wire[n].sel = SELECTED;
+        /* each piece is selected whole or not at all, and the piece found is the selected one:
+         * where the END split the new piece at a pin, break_wires_at_attach_points() handed the
+         * mark of the grabbed end to BOTH halves, and the half toward the corner stayed partly
+         * marked beside the one that holds the released end. Only this wire's end was selected
+         * when the grab began, so every such mark comes from it. */
+        for(i = 0; i < xctx->wires; ++i) {
+          if(i != n && (xctx->wire[i].sel == SELECTED1 || xctx->wire[i].sel == SELECTED2)) {
+            xctx->wire[i].sel = 0;
+            unmarked = 1;
+          }
+        }
+        /* marked whole, and the list is made anew and drawn here, as drag_sel_restore_now()
+         * (select.c) does for a move: when the END removed the old record nothing was selected
+         * for that moment and the rebuild in check_collapsing_objects() took the SELECTION bit
+         * down, so the wire was marked and not shown, the Delete key (which asks the bit) did
+         * nothing, and the mark came alive at the next command that reads the selection */
+        if(n >= 0) select_wire(n, SELECTED, 3, 1);
         xctx->shape_point_selected = 0;
         xctx->need_reb_sel_arr=1;
+        rebuild_selected_array();
+        if(has_x) {
+          if(unmarked) draw(); /* a piece that lost its mark was drawn selected by the END */
+          else if(n >= 0) draw_selection(xctx->gc[SELLAYER], 0);
+        }
      }
      else if(xctx->lastsel == 1 && xctx->sel_array[0].type==ARC) {
         int n = xctx->sel_array[0].n;
         int c = xctx->sel_array[0].col;
-        move_objects(END,0,0,0);
-        edited = 1;
+        no_end = shape_point_end_or_give_up(moved);
+        edited = !no_end;
         xctx->constr_mv=0;
         tcleval("set constr_mv 0" );
         xctx->arc[c][n].sel = SELECTED;
@@ -8214,8 +8334,10 @@ static void end_shape_point_edit(void)
      }
      if(!moved) {
        /* no net move: restore the pre-gesture modified flag so a click that did not drag
-        * (or dragged back to the start) does not leave the buffer spuriously dirty. */
-       set_modify(save);
+        * (or dragged back to the start) does not leave the buffer spuriously dirty. A point
+        * that was only clicked ran no END (issue 2237, above): nothing declared the sheet
+        * changed, so there is nothing to restore. */
+       if(!no_end) set_modify(save);
      }
      /* action-log Layer C: a control-point drag has no replayable form yet
       * (needs a stable object referent, issue 0005) -> '#' marker, skipped

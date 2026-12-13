@@ -486,6 +486,10 @@ selection to place something alone therefore gives the gesture up FIRST: `placed
 `abort_operation(0)` while `STARTMOVE|STARTCOPY` is set, then unselects (issue 2006; rows E, F, D
 of `tests/headless/test_text_placed_alone_2006.tcl`). With the button still held, the release
 that follows finds no move and does nothing, as after `u` in mid-drag.
+(A grabbed END or POINT is the exception: `shape_point_selected` stays up through the ABORT, so
+the release still reaches `end_shape_point_edit()`. Every arm then only marks its object
+again and runs no END, issue 2237: `shape_point_end_or_give_up()` and the wire arm find no
+`STARTMOVE` and zero deltas. Landmine 20.)
 
 Outer scaffold: `for(attempt=0..2)` × `for(leg=0..nlegs-1)`.
 - `leg_snap` P2 safety net armed on **four** branches (all fluid+stretch+ortho):
@@ -814,6 +818,63 @@ move.c:3671-3672). Don't "unify" them without preserving the domains.
     code had left standing — and `set_modify(save)` then reported the document clean, which is the
     very lie 0241 existed to fix. Caught by the adversarial review of the fix, not by any test.
     **Filter on the `sel` VALUE, not on membership in `sel_array`.**
+20. **A wire's number does not survive `move_objects(END)`, and its id may not either.** Where
+    the END lays a wire whose one end moved by the manhattan rule (`place_moved_wire()`), an end
+    that stays on the wire's own line (a click with no motion included) leaves the OLD record
+    as a leg of no length and stores the wire itself as a NEW record at the end of the list,
+    with a fresh id and the old record's `prop_ptr`; `check_collapsing_objects()` then removes
+    the old record and every wire behind it moves one number down. A trim after it renumbers
+    again. So code that reads `sel_array[0].n`, calls the END and then writes `wire[n]` writes
+    the NEXT wire of the list (issue 2237: `end_shape_point_edit()` marked it selected; the
+    last wire of the list was right by accident). Two more things travel with it:
+    `check_collapsing_objects()` makes the selection list anew when it removed anything, at a
+    moment when the worked wire's old record is gone and its new one carries no mark, so it
+    finds nothing and takes `SELECTION` down in `ui_state`; a `.sel` written after that with
+    only `need_reb_sel_arr = 1` is a mark nothing draws and the Delete key does not see (the
+    key asks the bit), until the next command that calls `rebuild_selected_array()`. And the
+    same pass removes a LINE of no length and a RECTANGLE of no width or height and moves the
+    ones behind them down: an index into `line[c]` or `rect[c]` read before the END is as
+    stale. **Read the identity BEFORE the END and find the object AFTER it**: for a wire the
+    id AND the geometry (`wire_after_end_edit()` in callback.c: the id's record if it holds
+    the released point, else the piece that carries the grabbed end's mark, else the wire from
+    the released point to the end that stayed, else the wire through the released point
+    toward that end, else nothing); for a line or a rectangle `gfx_index_from_id()`. Then
+    mark, call `rebuild_selected_array()` and draw (`draw_selection()`), as
+    `drag_sel_restore_now()` does. Fenced by `test_wire_end_click_selects_its_wire_2237`,
+    whose rows press the Delete key with nothing between the gesture and the key (a readout of
+    `xschem selection` in between makes the list anew and hides the dead key).
+    **Four more things the new record misleads, and what holds each now.**
+    (a) *A click that moves nothing ran the whole END*: a new record, a new id, an undo step
+    that changed nothing (the step is pushed by the END, not by the press: `move_objects(START)`
+    pushes nothing for a grab). The wire arm of `end_shape_point_edit()` now gives the move up
+    with `move_objects(ABORT)` when the deltas are zero and the grab was not turned or flipped
+    (the same test the zero-delta early-out of landmine 12 lacks), and marks the wire by the
+    number it had at the press, which nothing renumbered. The line, rectangle, polygon and arc
+    arms do the same through `shape_point_end_or_give_up()` (their END stored nothing anew,
+    but pushed an empty undo step that a replay of the session log does not make). They
+    need no drawing of their own after the give-up: measured, the window and the selection
+    are what the END left (the shape was marked and drawn at the press, and it keeps its
+    record). A grab that was turned or flipped still goes through the END with nothing
+    moved, and a move by `m` put down where it was taken still makes its empty step (the
+    issue file's Limits).
+    (b) *`pop_undo_keep_selection()` (select.c) re-selected by PLACE* when no noted id resolved
+    and the counts were the same: after `u` of a drag along the wire that was the wire standing
+    where the new record had stood, and the Delete key took it. The fallback now takes only an
+    object whose id the restore itself minted (an id above the counters read before the pop:
+    the disk side channel bailed, issue 0095's case); an id that was given back belongs to
+    another object. The id counters must stay monotonic across `pop_undo` for that test.
+    (c) *A line that names a wire by number* (`xschem setprop wire <n> ...`, written by the
+    property form) after a DRAG of an end names another wire in a replay of the session log:
+    the drag is a comment there (issue 0005) and the list keeps its order. Not cured; cured for
+    the click by (a).
+    (d) *`drag_sel_restore_now()` restores by ids noted at the press*: a selected wire that
+    followed a dragged device along its own line has a new id after the END and is not found
+    (nothing is selected; older, not cured).
+    And at a PIN the END's split hands the grabbed end's partial mark to BOTH halves
+    (`break_wires_at_attach_points()`), where `trim_wires()` hands it to one: after the finder
+    the wire arm takes every other `SELECTED1`/`SELECTED2` off and redraws (only that wire's
+    end was selected when the grab began). All four have one root, which is not built: the wire
+    would have to keep its record through `place_moved_wire()` when its end stays on its line.
 
 ## 8. Root-cause classes from issues 0079–0111 (name the class before fixing)
 

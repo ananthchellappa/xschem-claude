@@ -622,6 +622,81 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   and let one row prove the helper on a stand-in (row C0 of
   `test_start_line_three_things_2238`, issue 2238).
 
+- **A readout between the gesture and the key repairs the state the key meets.** `xschem
+  selection`, like everything that calls `rebuild_selected_array()`, makes the list of
+  selected objects anew and sets or clears `SELECTION` in `ui_state` from the marks it
+  finds. A row that makes a gesture, reads `xschem selection` and THEN presses the Delete
+  key tests the key on a state the readout made. On the code before issue 2237 a click on
+  the free end of a wire left a mark with the bit down: the Delete key right after the click
+  did nothing, and the rows of the first cut (the readout, then the key) showed the key
+  deleting a wire. Press the key with nothing between the gesture and it, and give the
+  readout a staging of its own (procs `wcase` and `scase` of
+  `test_wire_end_click_selects_its_wire_2237`; its rows G2 and G3, which press the key inside
+  a logged session, are the ones that found it).
+
+- **The same press can be another gesture without a display, and a switch written `0 && A ||
+  B` switches off only A.** Two things row S4 of `test_wire_end_click_selects_its_wire_2237`
+  taught. Without a display the press on a wire's end that lies under a second wire did not
+  grab the end: it moved the second wire, on the cure and on the code before alike, so the
+  row was red for a gesture that never happened. Read, in the row's own values, that the
+  gesture took place (the wires after it) before reading what it selected, and where an arm
+  cannot make the gesture print a `skip:` that says so. And when a step of a function is
+  switched off to see which rows need it, wrap the WHOLE condition: `if(0 && (a) || (b))`
+  leaves `(b)` alive, and the run then "proves" that no row needs the step.
+
+- **"A selection that names an object that exists" is satisfied by the WRONG object.** The
+  first cut's `u` rows of `test_wire_end_click_selects_its_wire_2237` read only that no entry
+  of the selection after `u` named an object that is not there. After a drag of a wire's end
+  and `u`, another wire was selected (the one standing where the dragged wire's new record
+  had stood), the Delete key right after deleted it, and every such row was green over it. A
+  row about a selection reads WHAT is selected (the object by something a designer sees: its
+  coordinates, its name), and presses the key that acts on it in a staging of its OWN, with
+  nothing between the `u` and the key, reading what the key took from what is left (the
+  third and fourth stagings of `wcase` there, and rows Y1 to Y24). The rows as first written
+  read the selection between the `u` and the key: the trap of the entry above, one step
+  later, and "the Delete key right after the `u`" in their names was not what they did.
+
+- **`xschem getprop wire <n> lab` reads the net's name, not a mark of yours.** A probe that
+  gave every wire `lab=<name>` to tell the wires apart read `#net1`, `#net2` after the first
+  move: the netlister writes the net's name there. Mark a wire with a token of your own
+  (`tag=...`) or tell wires apart by coordinates that no two share. The same for a row that
+  proves a property landed on the right wire: write and read a token the product does not
+  own (row V3 there writes `tag=XQ` through the form of the key `q`).
+
+- **Measure WHERE a step is pushed before you build "give the step back".** The papers of
+  issue 2237 said the grab of a wire's end pushes its undo step at the press; the undo
+  position read after the press and after the release (`lindex [xschem get edit_marks] 0 2
+  3`) showed the push at the RELEASE, inside `move_objects(END)`. The cure was then not to
+  give a step back but not to run the END. The same readout is a cheap row: the position,
+  every wire's id (`xschem wire_id <n>`) and the order of the list before and after a gesture
+  that must change nothing (row U3 there).
+
+- **A replay "in two processes" needs the second process.** `replay_action_log` in the
+  session's own xschem runs on ids, counters and settings the session left; rows V1 to V5
+  there write the lines the log gained to a file and start a fresh xschem on the bench as
+  saved (`exec ... [info nameofexecutable] --nolog --rcfile <rc> --script <probe> <bench>`,
+  as `fresh_replay` of `test_given_up_doors_leave_comment_2192` does), with the helper procs
+  handed over by `info args` and `info body`, and compare the two ends as one value, the
+  ORDER of the wire list included.
+
+- **A line added "to be safe" gets the same proof as a cure: switch it off and see a row go
+  red, or take it out.** When the release of a shape's point was turned from
+  `move_objects(END)` to `move_objects(ABORT)` (issue 2237: a click with nothing moved), a
+  call was added that made the selection list anew and drew it, on the thought that the END
+  had drawn the shape and giving the move up would not. The pixel row written to fence it
+  (row P4 there: the window after the click against a fresh redraw) stayed green with the
+  call switched off, and so did every line of the probe (the picture, `ui_state`, what is
+  selected, after a click, a drag out and back, an Escape with the button held): the shape
+  is marked and drawn at the press. The call was taken out. Measure on the code BEFORE the
+  change what the window shows, and measure again with the new line off, before the line
+  stays.
+
+- **A shape has no readout of its place; its saved text is one, as the LAST readout.** There
+  is `xschem wire_coord` for a wire and nothing like it for a line, a rectangle, a polygon or
+  an arc. `xschem saveas <a file of the scratch folder> schematic` and the shape's line in
+  that file tell where it is (proc `shapetext` there), but it renames the sheet: read it
+  last in a staging and load the bench again after it.
+
 ## 2. Text scans, names and Tcl parse traps
 
 - **An `expr` ternary hands a text that reads as a number back as that number.**

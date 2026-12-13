@@ -273,7 +273,12 @@ by `tests/headless/test_replay_door_1619.tcl`:
   layer`. `tcl_braceable()` refuses embedded `{}\` so the file always stays
   source-able. `#` markers (deferred): polygon close (no coordinate
   subcommand yet — Phase 3 mint), paste/merge drop, symbol-pin drop,
-  rotate/flip-during-move, shape control-point drag (issue 0005). Known
+  rotate/flip-during-move, shape control-point drag (issue 0005). A limit
+  that follows from the last one (issue 2237, Limits): the drag of a wire's
+  end stores the wire anew at the end of the list in the session and is not
+  replayed, so a line written AFTER such a drag that names a wire by its
+  number (`xschem setprop wire <n> ...`, the property form's line) names
+  another wire in the replay. Known
   accepted deltas: replay undo granularity differs (per-segment pushes),
   line/rect replay layer = rectcolor at replay time (layer switches are not
   yet logged). **Gesture-START commands (`xschem wire`, `xschem line gui`,
