@@ -115,8 +115,9 @@ typed line under way and a second Return meanwhile; `W2` the same where the firs
 in an error; `W3` the road itself (`y` and Return typed while the box stands, then `No`);
 `W4` the road with the session's log on.
 
-**Not built here.** The box still does not take the keyboard from the line (Limits), and the
-Execute TCL dialog keeps its own older fault with a box (Limits, Open 4).
+**Not built here.** The box still does not take the keyboard from the line (Limits). The
+Execute TCL dialog's own older fault with a box was not cured here; it is cured since by
+issue 2267 (the door is still not asked in that dialog: Limits, Open 4).
 
 ## Limits
 
@@ -152,8 +153,10 @@ Execute TCL dialog keeps its own older fault with a box (Limits, Open 4).
   question, as before this issue (row X1). A box raised from that dialog's own evaluation
   would stand over the dialog with the keyboard still in its text, where the dialog has an
   older fault of its own with any box (a second Shift+Return while the box stands loses
-  `puts` for the session; Escape closes the dialog under the box). That fault is not this
-  issue's to cure (Open 4).
+  `puts` for the session; Escape closes the dialog under the box). That fault was not this
+  issue's to cure (Open 4). It is cured since by issue 2267: the dialog evaluates one text
+  at a time, stays up while a box waits, and `puts` is whole afterwards. The door is still
+  not asked there.
 - A hand's door that gives the door's own command with a file (a designer's own menu entry
   whose command is `replay_action_log_run <file>`, or a proc that calls it) is not asked:
   only the entry `Replay action log...` itself is, at the menu and in the palette.
@@ -185,12 +188,15 @@ Execute TCL dialog keeps its own older fault with a box (Limits, Open 4).
    comment `# declined: ...`; a typed line becomes its comment whole. Recommended: as built.
 4. OPEN. Two doors of a person's hand are NOT asked. (a) The Execute TCL dialog: the three
    commands of the door given there run the file with no question, because a box raised
-   from that dialog's evaluation meets the dialog's own older fault (Limits). (b) A key that
+   from that dialog's evaluation met the dialog's own older fault (Limits). (b) A key that
    a user binds to the action: the engine's key table refuses the id, and a Tk binding runs
    the file with no box (Limits). The command palette's entry IS asked, as the menu's entry.
    Options: `leave` (as built); `ask-there-too` (for the dialog after its own fault is
    cured; for a key it needs a mark that tells a key's press from a script, which was not
    built).
+   For (a) the condition of `ask-there-too` is met since issue 2267 (the dialog's fault is
+   cured); (a) stays open here and is given by the driver to the item that owns the replay
+   door (item C, part 2, of the third batch of the twelfth round).
 
 ## Look card (for the user's eyes)
 

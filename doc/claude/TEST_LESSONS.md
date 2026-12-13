@@ -705,6 +705,9 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   wrote a typed range back in another spelling, the last stopped a row that counted
   refused spellings with `lmap ... {expr {... ? $v : [continue]}}`). Where the text
   matters, use `if`; in an `lmap` body use `if {...} { continue } ; set v`.
+  A window's id is one of those texts: `[expr {$there ? [winfo id $w] : {gone}}]` hands
+  `0x1a00023` back in decimal, and an `eq` with the id read before is false for the same
+  window (issue 2267's suite, row D6, red once on the cured code for that reason alone).
   Issue 1930 met it three more times in one afternoon: a spelling helper that built
   `1.5e3` with `[expr {$frac eq {} ? {} : ".$frac"}]` got `10.5e3` (the `.5` came back as
   `0.5`), a row that formatted a number inside a ternary compared `1e-5` against `1e-05`,
@@ -1329,6 +1332,63 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   hold on a smaller screen than the run's stands in for the product's one proc of the room
   (`screen_room`) for its own length only (rows A2096-B4x, B5q; issue 2155's suite does the
   same).
+- **A suite about a fault that takes `puts` away writes its rows with the command
+  `scratch.tcl` keeps** (issue 2267). On the code before the cure the Execute TCL dialog's
+  second press deleted `puts` for the session; a suite that printed its rows with `puts`
+  would have died at the first one, with no verdict and no red row. The suite's own writer
+  is `::__wd_real_puts stdout ...`, a row reads `puts` as it stands (`info commands ::puts`,
+  `::tcl::puts`, the body of `::puts`), and a helper puts the command back before the next
+  row. **Its green banner still goes out through `puts` itself**: row `RB2` of
+  `test_registered_banner_1626` reads a registered suite's text for a `puts` of the banner,
+  and was red for the suite whose every line went through the kept command. And a result
+  pane that is not emptied between two rows counts the row before's sentences: empty it
+  where the row types its text (the dialog's own `Clear Results`).
+- **A step that makes the product wait cannot be followed by code of the same script: the
+  next step is a timer's** (issue 2267's rows of the command port and of a text that waits by
+  itself). A line written to the port, a key that starts an evaluation, a click that raises
+  a box: each is carried out inside the test's own wait loop, and when it waits (a box, a
+  `vwait`) that loop does not come back until the product does. A row that then "waits for
+  the box and presses the next key" from the same script stands for ever. Send what must
+  happen meanwhile from an `after` handler that first polls, with a bound, for a mark the
+  waiting text set itself (`set ::T_in 1 ; vwait ...`), and let the waiting text go as that
+  handler's last act. The same shape cured a row that read at a fixed 4200 ms after three
+  real keys sent at fixed gaps (K1 of that suite): the first key is sent, the box it raises
+  gets the next keys as its steps, and each step waits with a bound for what its key does.
+- **A row about how a window comes onto the screen compares with the same window made
+  without the code under test, not with numbers** (issue 2269, rows G). Where a box is
+  placed depends on the fonts and the window manager; what must hold is that it takes the
+  same road as before. The row notes every `<Configure>` and `<Map>` of the box (a binding
+  on its class), reads the place and size it had when it was put on the screen (the last
+  Configure before the first Map), what followed and where it ended, once with the new proc
+  stood in for by one that does nothing and once as it is, and asks for the two to be equal;
+  it counts the reference roads that have one Map and a place, so that two empty roads are
+  not a pass. `run_suites.sh` cuts a `FAIL:` line short: the values of a red row are read
+  from a start through `gated_xschem.sh` with the whole output kept.
+- **A window whose size changes after its first `update idletasks`, while it is still off the
+  screen, can lose its place under openbox: ask the row WHERE the window stands, not only
+  whether it is inside the screen** (issue 2269, rows H). A box that got a field in place of
+  its label, with no `wm deiconify` in between, was placed by `place_inside_screen` and came
+  up at the upper left corner of the screen: inside the screen, its buttons in view, every
+  row green, and nowhere near the pointer. The rehearsal of the look card showed it; the
+  suite did not, until its row noted at which side of the room the box stands with the
+  pointer by the lower right corner and again by the upper left. The cure in the product is
+  to bring the layout up to date once more after the size changed and to tell the window its
+  place again (`box_text_scrolls`); the lesson for a row is that "inside the screen" is true
+  of the wrong place too.
+- **A box is "up" for a key only when it has passed its own wait: `winfo ismapped` says 1
+  before that, and a key typed BEFORE the box came is the first thing its wait reads**
+  (issue 2267, rows K2, K3, W1, W2). `ask_save` shows its box and waits in `tkwait
+  visibility`; a key that was already in the queue when the box was asked is handled inside
+  that wait, with the box mapped for Tk. A handler that answers the box then destroys it
+  under its wait, and whatever the proc does after the wait is skipped (the window's busy
+  count stayed up, and the sheet took no Delete: `xschem get semaphore` reads it). Three
+  things for a row: (1) a step that types a key "at the box" waits, with a bound, for what
+  the box does AFTER its wait (`grab current` is the box: `box_past`), not for `ismapped`;
+  (2) a row about a key typed right behind another FORCES the order: the text works without
+  the event loop until the key sender has left a mark (`k_hold`), or the keys are sent by a
+  synchronous `exec` while the script holds xschem's loop, so that they all wait in the
+  queue; (3) the row ends with the user's next action on the sheet (a device selected, the
+  key Delete), which a count left up turns red.
 - **A row that reads where the keyboard is after a window came up rests the POINTER first.** A
   sheet's canvas takes the keyboard whenever the pointer comes into it (its `<Enter>` binding
   in `src/xschem.tcl`, `autofocus_mainwindow`, and `callback.c` on an `EnterNotify` that
@@ -2337,6 +2397,23 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
     after the box had gone; the suite alone passed 8 times of 8 and the whole T1, run
     again at the same commit, was green). The row asks `focus -displayof .` at once after
     the box closes, with no wait for the window manager; row `K7` has the same shape.
+    Since the third batch of that round both rows wait for the keyboard's place with a
+    bound (`kbd_back` in that suite: a loop on `update` with a deadline), and **the wait
+    lets only the EMPTY reading pass** (no widget of this xschem has the keyboard: the moment
+    the flake showed). The first widget of xschem that has the keyboard is the row's answer:
+    a keyboard that goes to the sheet and comes back later is red and named, because a key
+    typed meanwhile lands on the sheet. A wait that answers as soon as the EXPECTED widget
+    has the keyboard passes that detour, which the old reading saw. **On this display the
+    rows' last element cannot be seen red by taking the product's give-back out**
+    (`ask_save_kbd_back` made an empty proc): the window manager hands the keyboard back to
+    the Library Manager's list by itself within a few milliseconds (measured by the second
+    reader of that batch's item G). What the rows prove there is where the keyboard is, not
+    which code put it there. The suite carries its own controls, each an environment switch:
+    `T_2227_KBD_NOWHERE=<ms>` (the reading is the empty one for that long: the rows wait
+    through it, and are red when it outlasts the bound; the READING is stood in for, the
+    display cannot make it), `T_2227_KBD_LATE=<ms>` (the keyboard goes to the sheet and comes
+    back that much later: red, naming the sheet) and `T_2227_READ_AT_ONCE=1` (reads at once
+    as the rows did).
 - **Dated T1 figures (none is a baseline).** 2026-11-20, issue 1724's tree on
   `d36cb429e`, clone `~/g1724`, `T1_DISPLAY=private`: `cases=225 blocks=224
   counted_failures=0 skips=13`, `wc -l` 679 (3 `tcases` + 148 `hcases` + 73 `dcases` +

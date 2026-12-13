@@ -1663,6 +1663,20 @@ startup_quiz::add reload-question-closed-is-no {
          && [P_body ::alert_ {[focus] eq {.alert.b2}}]
          && [P_body ::action_reload {Are you sure you want to reload?}]}
 }
+# Issue 2269.
+startup_quiz::add question-box-taller-than-screen-scrolls {
+  type tf  kind shipped  topic {Questions}
+  q   {A question box whose text has more lines than the screen is high shows the text in a
+       field that scrolls, and its buttons stay in view.}
+  ok  true
+  why {Such a box is as tall as the screen allows: the wheel, the scrollbar, Page Up and
+       Page Down move the text, and Return and Escape answer as always. It used to grow past
+       the lower edge of the screen with its buttons out of sight (issue 2269). A box that
+       fits the screen looks as it did.}
+  proof {[P_proc box_text_scrolls]
+         && [P_body ::alert_ {catch {box_text_scrolls .alert .alert.l1}}]
+         && [P_body ::box_text_lines {if {$boxh + $drawn + $top <= $roomh} { return 0 }}]}
+}
 # Issue 1996.
 startup_quiz::add wire-begun-is-given-up-at-file-open {
   type tf  kind shipped  topic {Wires}
@@ -8777,6 +8791,22 @@ startup_quiz::add typed-load-new-window-of-an-unreadable-file {
        command is answered as before.}
   proof {[P_has src/scheduler.c {typed_load_asks() && load_refused_there(f))}]
          && [P_proc load_refused_say]}
+}
+# Issue 2267.
+startup_quiz::add execute-tcl-dialog-second-press-under-a-box {
+  type tf  kind myth  topic {Typed commands}
+  q   {In Tools > Execute TCL command, a text that brought up a question (save file?) is
+       still waiting for its answer. Shift+Return pressed once more evaluates the text a
+       second time.}
+  ok  false
+  why {The dialog evaluates one text at a time: the second press evaluates nothing and says
+       so in the dialog's lower pane, and the text stays as typed. While the question is up,
+       Close and the window's corner leave the dialog up, and Escape answers the question
+       (Cancel at save file?). Before issue 2267 the second press took Tcl's puts away for
+       the rest of the session.}
+  proof {[P_proc tclcmd_under_way]
+         && [P_body ::tclcmd_ok_button {if {[tclcmd_under_way]} { tclcmd_say {Nothing was evaluated.} ; return }}]
+         && [P_body ::tclcmd_close {if {[tclcmd_held]} { tclcmd_say {The dialog stays open.} ; return }}]}
 }
 
 # Issues 2192 and 2231, under a topic of their own ({Replaying the session log} and {CIW and

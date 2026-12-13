@@ -214,19 +214,69 @@ check "K5 HOW THE BOX TAKES THE KEYBOARD, at File > `Quit Xschem` by hand and at
 
 # EVERY BOX (the repair pass, ruling 4): the keyboard in the Library Manager's list, as it is
 # after every start in the user's form, and a door of the hand asks its box
+# WHERE THE KEYBOARD IS ONCE A BOX HAS GONE IS WAITED FOR WITH A BOUND, never read at once
+# (rows K7 and K9): the window manager hands the keyboard back in its own time, and for a
+# moment it is in NO window of this xschem (row K9 read that moment once, in a whole
+# regression on a busy machine). A loop on `update` with a deadline, and ONLY THAT EMPTY
+# READING IS WAITED THROUGH: the first widget of this xschem that holds the keyboard is the
+# row's answer, the expected one or another (a keyboard that goes to the sheet first and
+# comes back later is a detour a typed key would fall into: the row is red and names the
+# widget). When the deadline is over with the keyboard still nowhere the row is red and
+# says so.
+proc kbd_now {} { return [focus -displayof .] }
+proc kbd_back {row w {ms 3000}} {
+  if {[info exists ::env(T_2227_READ_AT_ONCE)]} { return [kbd_now] }
+  set t0 [clock milliseconds]
+  while {1} {
+    update
+    set f [kbd_now]
+    if {$f ne {}} { break }
+    if {[clock milliseconds] - $t0 >= $ms} { break }
+    after 50
+  }
+  if {$f ne $w} { puts "say: $row: after [expr {[clock milliseconds] - $t0}] ms the keyboard was in {$f}, not in {$w}" }
+  return $f
+}
+## (the ways to see what the wait of rows K7 and K9 does, each an environment switch, off by
+## default. T_2227_KBD_NOWHERE=<ms>: for <ms> after a row begins to look, the READING is the
+## empty one (the moment the flake showed; it cannot be made on this display, so the row's
+## own reading is stood in for): the rows wait through it, and are red when it outlasts the
+## bound. T_2227_KBD_LATE=<ms>: the box does not give the keyboard back as it goes; the
+## keyboard goes to the sheet and comes to where it was <ms> later: the rows are red and name
+## the sheet. T_2227_READ_AT_ONCE=1 reads at once, as the rows did.)
+if {[info exists ::env(T_2227_KBD_NOWHERE)]} {
+  proc kbd_now {} {
+    if {![info exists ::t_nowhere]} { set ::t_nowhere [clock milliseconds] }
+    if {[clock milliseconds] - $::t_nowhere < $::env(T_2227_KBD_NOWHERE)} { return {} }
+    return [focus -displayof .]
+  }
+  puts "say: T_2227_KBD_NOWHERE is set: rows K7 and K9 read the keyboard as nowhere for $::env(T_2227_KBD_NOWHERE) ms"
+}
+if {[info exists ::env(T_2227_KBD_LATE)]} {
+  rename ::ask_save_kbd_back ::t_real_kbd_back
+  proc ::ask_save_kbd_back {w was} {
+    if {$w ne {.dialog}} { return }
+    catch {focus -force .drw}
+    set ::t_late [after $::env(T_2227_KBD_LATE) [list catch [list focus -force $was]]]
+  }
+  puts "say: T_2227_KBD_LATE is set: for rows K7 and K9 the keyboard comes back $::env(T_2227_KBD_LATE) ms after the box has gone[expr {[info exists ::env(T_2227_READ_AT_ONCE)] ? {; T_2227_READ_AT_ONCE is set: the rows read at once} : {}}]"
+}
 fresh ; del R2
 catch {xschem library_manager} ; update
 catch {focus -force $LB} ; update
 set was [focus -displayof .]
 set r [press {Escape} {quit_xschem}]
 check "K7 EVERY BOX: File > `Quit Xschem` by hand with the keyboard in the Library Manager's list (nothing clicked since the start): the box has the keyboard, Escape answers Cancel, nothing ends, and when the box has gone the keyboard is back where it was, in the Library Manager's list (the widget with the keyboard before; the boxes; ends; the widget with the keyboard after)" \
-  [list $was [lindex $r 1] [lindex $r 2] [focus -displayof .]] [list $LB {{{Ask Save} .dialog Escape}} 0 $LB]
+  [list $was [lindex $r 1] [lindex $r 2] [kbd_back K7 $LB]] [list $LB {{{Ask Save} .dialog Escape}} 0 $LB]
+unset -nocomplain ::t_nowhere
+if {[info exists ::env(T_2227_KBD_LATE)]} { catch {after cancel $::t_late} }
 
 catch {focus -force $LB} ; update
 set r [press {Escape} {xschem clear schematic}]
 set txt [lindex [lindex [lindex $r 1] 0] 0]
 check "K9 EVERY BOX, another caller: File > `Clear Schematic` (`xschem clear schematic`) over the unsaved edit, the keyboard in the Library Manager's list: its box has the keyboard, Escape answers Cancel: the sheet keeps its edit and its mark, and the keyboard is back in the Library Manager's list (the boxes; R2 on the sheet; modified; the widget with the keyboard after)" \
-  [list [lindex $r 1] [has R2] [xschem get modified] [focus -displayof .]] [list {{{Ask Save} .dialog Escape}} 0 1 $LB]
+  [list [lindex $r 1] [has R2] [xschem get modified] [kbd_back K9 $LB]] [list {{{Ask Save} .dialog Escape}} 0 1 $LB]
+if {[info exists ::env(T_2227_KBD_LATE)]} { catch {after cancel $::t_late} ; rename ::ask_save_kbd_back {} ; rename ::t_real_kbd_back ::ask_save_kbd_back ; catch {focus -force $LB} ; update }
 
 # ---- REAL KEYS (the last pass: ruling 1, rows R1 to R6; ruling 4, row K10) ----------------
 # Keys made by the X server (real_keys.py, XTEST): they go where a hand's keys go. A key that

@@ -583,6 +583,8 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
                  "headless/test_sel_away_short_form_2236" \
                  "headless/test_log_ends_as_session_2241" \
                  "headless/test_wire_end_click_selects_its_wire_2237" \
+                 "headless/test_execute_tcl_dialog_one_press_at_a_time_2267" \
+                 "headless/test_tall_question_box_scrolls_2269" \
                  "headless/test_no_untitled_litter"]
 ## `headless/test_rdw_seam_1245` IS IN BOTH LISTS (issue 2217). The check of the simulator
 ## seam of the Results Display Window (issue 1245) had been in no list since it was written:
@@ -2421,7 +2423,14 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                  "headless/test_sel_away_short_form_2236" \
                  "headless/test_log_ends_as_session_2241" \
                  "headless/test_wire_end_click_selects_its_wire_2237" \
+                 "headless/test_execute_tcl_dialog_one_press_at_a_time_2267" \
+                 "headless/test_tall_question_box_scrolls_2269" \
                  "headless/test_no_untitled_litter"]
+## `headless/test_execute_tcl_dialog_one_press_at_a_time_2267` AND
+## `headless/test_tall_question_box_scrolls_2269` ARE ALSO IN `hcases` (issues 2267 and 2269,
+## registered in the change that creates them): under --nogui the first runs its row of the
+## command port alone (two lines, no box) and the second its row of the arithmetic, and each
+## prints a `skip:` line that names the rows of the dialog and of the boxes.
 ## `headless/test_replayed_quit_box_takes_keyboard_2227` IS IN THIS LIST ALONE (issue 2227,
 ## registered in the change that creates it): every row reads where the keyboard is when the
 ## real box of a replayed quit line is up. Under --nogui it prints a `skip:` line and runs no

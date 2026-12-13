@@ -6019,8 +6019,7 @@ proc xschem_getdata {sock} {
   script_text_in   ;# issue 1954: a line on the port is script text (already_open_by_hand)
   set tcp_rc [uplevel #0 [list catch $xschem_server_getdata(line,$sock) tclcmd_puts]]
   script_text_out
-  rename puts {}
-  rename ::tcl::puts puts
+  set tcp_answer [redef_puts_back]   ;# issue 2267: `puts` goes back by the one rule (redef_puts); this line's answer
   # action-log (issue 0003): record the TCP-driven command AFTER evaluation, the
   # ciw_exec pattern -- raw on success, '# failed:' comment on error so the log
   # stays source-able; dedup-gated so a self-logging `xschem <verb>` is written
@@ -6038,8 +6037,8 @@ proc xschem_getdata {sock} {
       xschem log_action $tcp_cmd
     }
   }
-  if {$debug_var<=-1} {puts "tcp--> $tclcmd_puts"}
-  set xschem_server_getdata(res,$sock) "$tclcmd_puts"
+  if {$debug_var<=-1} {puts "tcp--> $tcp_answer"}
+  set xschem_server_getdata(res,$sock) "$tcp_answer"
   puts -nonewline $sock "$xschem_server_getdata(res,$sock)"
   flush $sock
   close $sock ;# server closes
@@ -13358,6 +13357,88 @@ proc dialog_minsize_floor {w} {
   }
 }
 
+## ISSUE 2269 -- A QUESTION WHOSE TEXT IS TALLER THAN THE SCREEN SCROLLS, AND ITS BUTTONS STAY
+## IN VIEW. The boxes of alert_ (every alert and every Yes/No question it asks) and of
+## ask_save (`Ask Save` and the boxes made from it) show their text in a label, and the
+## window follows the label: with a text of more lines than the screen is high the window was
+## taller than the screen and its buttons, at its foot, were under the screen's lower edge
+## (Return and Escape still answered). Such a box now shows its text in a field that scrolls
+## and is as tall as the screen allows: the room less what the rule of issue 1955 keeps free
+## round a window that has to move (`screen_frame`: the frame, a task bar below). A box that
+## fits is not touched.
+## `box_text_lines`: how many lines that field gets; 0 for a box that fits. $boxh is the
+## height the box asks for, $drawn what is drawn round it and $top what is kept free above it
+## (`screen_frame_drawn`, `screen_frame`), $roomh the room's height, $most the tallest the box
+## may be, $rest what the box holds beside its text, $line the height of a line. Never less
+## than three lines.
+proc box_text_lines {boxh drawn top roomh most rest line} {
+  if {$boxh + $drawn + $top <= $roomh} { return 0 }
+  set n [expr {$line > 0 ? ($most - $rest) / $line : 0}]
+  return [expr {$n < 3 ? 3 : $n}]
+}
+## `box_text_scrolls`: called by the box once its widgets are packed and it has its place,
+## before it is placed inside the screen and shown. Where the box would be taller than the
+## screen, the label $label is taken out of the packing (it stays, unseen: its text is still
+## the box's text for whoever reads it) and a field `<box>.tall` with the same text, font and
+## colours and a scrollbar takes its place in the packing order. The wheel and the scrollbar
+## move the text, and so do Page Up, Page Down, Up and Down where the box has the keyboard,
+## in its text field too (one press, one step); Return, Escape and the box's letters answer
+## as they did. Answers the lines the field got, 0 for a box left as it is.
+## A BOX THAT IS NOT ON THE SCREEN YET STAYS OFF IT HERE: it is withdrawn while its size is
+## worked out (`update idletasks` would show it) and it is place_inside_screen, called next
+## by the box, that shows it, once, with its size and its place (issue 1955's rule). So a
+## box that fits takes the road to the screen it always took, to the same pixel. A box that
+## gets the field has its new size worked out here too, and is told again the place it was
+## given: measured under openbox, a size that changes after the first `update idletasks`
+## and is worked out only behind place_inside_screen's own `wm withdraw` loses the place
+## (the box came up in the screen's upper left corner, wherever the pointer was).
+proc box_text_scrolls {top label} {
+  if {![winfo exists $top] || ![winfo exists $label] || [winfo manager $label] ne {pack}} { return 0 }
+  set place {} ; regexp {\+(-?[0-9]+)\+(-?[0-9]+)$} [wm geometry $top] place
+  set hidden [expr {![winfo ismapped $top]}]
+  if {$hidden} { wm withdraw $top }
+  update idletasks
+  set n 0 ; set pad 4
+  if {![catch {screen_room $top} room] && ![catch {screen_frame $top} f] && [llength $f] == 4
+      && ![catch {screen_frame_drawn $top} d] && [llength $d] == 2} {
+    lassign $room x0 y0 x1 y1 ; lassign $f fw fh above below
+    set font [$label cget -font]
+    set n [box_text_lines [winfo reqheight $top] [lindex $d 1] $above [expr {$y1 - $y0}] \
+             [expr {$y1 - $y0 - $above - $fh - $below}] \
+             [expr {[winfo reqheight $top] - [winfo reqheight $label] + 2 * $pad}] [font metrics $font -linespace]]
+  }
+  if {$n > 0} {
+    set w $top.tall
+    set cw [font measure $font 0] ; if {$cw < 1} { set cw 1 }
+    set padx 0 ; catch {set padx [winfo pixels $label [$label cget -padx]]}
+    frame $w
+    text $w.t -wrap word -font $font -height $n -width [expr {([winfo reqwidth $label] - 2 * $padx + $cw - 1) / $cw}] \
+      -padx $padx -pady $pad -borderwidth 0 -highlightthickness 0 -relief flat -takefocus 0 \
+      -background [$label cget -background] -foreground [$label cget -foreground] \
+      -yscrollcommand [list $w.sb set]
+    scrollbar $w.sb -command [list $w.t yview]
+    $w.t insert 1.0 [$label cget -text]
+    $w.t configure -state disabled
+    pack $w.sb -side right -fill y
+    pack $w.t -side left -fill both -expand yes
+    array set at [pack info $label]
+    pack $w -before $label -side $at(-side) -fill both -expand yes
+    pack forget $label
+    ## the field and the scrollbar move the text by their own bindings for these keys (one
+    ## step for one press); in the field Up and Down would only move a cursor nobody sees
+    foreach {key by what} {Next 1 pages Prior -1 pages Down 1 units Up -1 units} {
+      bind $top <$key> "if {{%W} ne {$w.t} && {%W} ne {$w.sb}} {$w.t yview scroll $by $what}"
+    }
+    bind $w.t <Down> "$w.t yview scroll 1 units ; break"
+    bind $w.t <Up> "$w.t yview scroll -1 units ; break"
+    if {$hidden} {
+      update idletasks
+      if {$place ne {}} { wm geometry $top $place }
+    }
+  }
+  return $n
+}
+
 # ---------------------------------------------------------------------------
 # Slick enter_text: the text-appearance attributes (font, bold, italic, centering,
 # colour/layer, hidden, floater) are discoverable widgets instead of a raw token
@@ -13704,8 +13785,30 @@ proc enter_text_legacy {textlabel {preserve_disabled disabled}} {
 }
 
 # will redefine puts to output into tclcmd_puts
+## ISSUE 2267 -- ONE RULE FOR `puts` PUT ASIDE, KEPT HERE: WHO PUT IT ASIDE GIVES IT BACK, AND
+## NOBODY ELSE. Two doors put the real `puts` aside for the time they evaluate a text: the
+## Execute TCL dialog (tclcmd_ok_button) and the command port (xschem_getdata). A text of one
+## can wait (at a box it raised, in a `vwait`) while the other door, or the port again, is
+## entered and ends. Each door then ran its own two `rename` lines at its end: the door that
+## ended first gave the real `puts` back, and the one that had put it aside then DELETED it,
+## for the rest of the session (a script that writes a file left it at 0 bytes; the port's
+## line that had waited was never answered and its socket never closed).
+##   - `redef_puts` is called by a door before it evaluates: it notes the door (the text
+##     gathered so far for the door outside it goes on ::redef_puts_doors), starts this door's
+##     text empty and puts `puts` aside if no door has yet.
+##   - `redef_puts_back` is called by the same door when its text has come back: it answers
+##     the text gathered for THAT door; with a door outside still under way it hands that
+##     door its own gathered text back and leaves `puts` aside; the last door to leave (the
+##     one that put `puts` aside: the doors end in the reverse of the order they began in)
+##     gives the real `puts` back, and only where the command kept aside is still there.
+## The Command window's own pair (::ciw_saved_puts in ciw_exec) is balanced and is not part
+## of this: a line typed there between two of these doors takes and gives back whatever
+## `puts` is at that moment.
 proc redef_puts {} {
   global tclcmd_puts
+  ## (with `puts` not aside no door is under way, whatever an earlier one left on the list)
+  if {![llength [info command ::tcl::puts]]} { set ::redef_puts_doors {} }
+  lappend ::redef_puts_doors [expr {[info exists tclcmd_puts] ? $tclcmd_puts : {}}]
   set tclcmd_puts {}
   if ![llength [info command ::tcl::puts]] {
     rename puts ::tcl::puts
@@ -13738,6 +13841,23 @@ proc redef_puts {} {
     };# puts
   }
   return {}
+}
+proc redef_puts_back {} {
+  global tclcmd_puts
+  set mine {} ; if {[info exists tclcmd_puts]} { set mine $tclcmd_puts }
+  set outer {} ; set left 0
+  if {[info exists ::redef_puts_doors] && [llength $::redef_puts_doors]} {
+    set outer [lindex $::redef_puts_doors end]
+    set ::redef_puts_doors [lrange $::redef_puts_doors 0 end-1]
+    set left [llength $::redef_puts_doors]
+  }
+  if {$left} {
+    set tclcmd_puts $outer
+  } elseif {[llength [info commands ::tcl::puts]]} {
+    rename puts {}
+    rename ::tcl::puts puts
+  }
+  return $mine
 }
 
 # return key release, used to remove last entered character
@@ -13774,17 +13894,100 @@ proc typed_by_hand {} {
   return [expr {[info exists ::typed_by_hand_in] && $::typed_by_hand_in eq [info script] ? 1 : 0}]
 }
 
-proc tclcmd_ok_button {} {
-  global tclcmd_txt tclcmd_puts
+## ISSUE 2267 -- THE EXECUTE TCL DIALOG EVALUATES ONE TEXT AT A TIME, AND STAYS UP WHILE A BOX
+## WAITS FOR ITS ANSWER. A text evaluated there can raise a box that waits for its answer
+## (`xschem clear schematic` over unsaved work: `save file?`); by issue 2227's rule the box
+## leaves the keyboard in the dialog's text. A second Shift+Return then entered
+## tclcmd_ok_button again, and when the first call came back the real `puts` was DELETED, for
+## the rest of the session (the rule that cures that for every door is redef_puts'). Escape
+## there closed the dialog under the box, and the first call ended in Tk's error box on the
+## pane that was gone. The rule is the dialog's own (the Command window has its own flag,
+## ciw_exec), kept in ::tclcmd_eval_under_way for exactly the time of the evaluation:
+##   - a second press of `Evaluate` (the button, Shift+Return) evaluates nothing, changes
+##     nothing (not `puts`, not the text) and says one sentence in the dialog's result pane,
+##     also in a dialog opened anew while the first text is still running; the refused
+##     text is kept for the next opening, as `Close` keeps the field;
+##   - WHILE A BOX IS UP (tclcmd_box_up: a box `Ask Save`, a question or an alert of alert_,
+##     a box that holds the pointer, as Tk's own do) `Close` and the window's corner leave
+##     the dialog up and say one sentence there; Escape is handed to a box `Ask Save` that
+##     holds the pointer (tclcmd_escape; the box's own Escape binding: Cancel at `save
+##     file?`) and to no other window: another form that
+##     is open under the name `.dialog` (Search, a property form) keeps what was typed in
+##     it; with another box up Escape is as `Close`;
+##   - with NO box up (a text that waits by itself, or does not come back) `Close`, the
+##     corner and Escape close the dialog as they always did; the text goes on, and its end
+##     writes into the pane only where a dialog is up (tclcmd_ok_button);
+##   - Tools > `Execute TCL command` picked again while a text is under way brings the SAME
+##     dialog into view, and then the box that waits above it, so that neither is left
+##     under the main window and the box is never under the dialog; with no box up the
+##     dialog is given the keyboard.
+## With no evaluation under way every door is as it was.
+proc tclcmd_under_way {} {
+  return [expr {[info exists ::tclcmd_eval_under_way] && $::tclcmd_eval_under_way ? 1 : 0}]
+}
+## the box that is up, {} for none. A box `Ask Save` is told by its label, .dialog.l1, which
+## no other window named `.dialog` has. A box that is made and not on the screen yet counts
+## (a key typed right behind Shift+Return is read while the box is still on its way).
+proc tclcmd_box_up {} {
+  if {[winfo exists .dialog.l1]} { return .dialog }
+  if {[winfo exists .alert]} { return .alert }
+  set g {} ; catch {set g [grab current .]}
+  if {$g ne {} && [winfo exists $g] && [winfo toplevel $g] ne {.tclcmd}} { return [winfo toplevel $g] }
+  return {}
+}
+proc tclcmd_say {what} {
+  if {![winfo exists .tclcmd.r.r]} { return }
+  set at [.tclcmd.r.r index {end - 1 chars}]
+  if {[.tclcmd.r.r compare $at != "$at linestart"]} { .tclcmd.r.r insert end \n }
+  if {[tclcmd_box_up] ne {}} {
+    .tclcmd.r.r insert end "A command of this dialog is still under way (a box may be waiting for its answer): answer it first. $what\n"
+  } else {
+    .tclcmd.r.r insert end "A command of this dialog is still running: it has to end before the next one is evaluated. $what\n"
+  }
+  .tclcmd.r.r yview moveto 1
+}
+## 1 while a text is under way AND a box is up: the dialog stays up then
+proc tclcmd_held {} {
+  return [expr {[tclcmd_under_way] && [tclcmd_box_up] ne {} ? 1 : 0}]
+}
+proc tclcmd_close {} {
+  global tclcmd_txt
+  if {[tclcmd_held]} { tclcmd_say {The dialog stays open.} ; return }
+  set tclcmd_txt [.tclcmd.t.t get 1.0 {end - 1 chars}]
+  destroy .tclcmd
+}
+proc tclcmd_escape {key time} {
+  ## Escape is handed only to a box `Ask Save` that is past its own wait: its label is there
+  ## (no other window named `.dialog` has that label) and it holds the pointer, which
+  ## ask_save takes in the line after that wait. A box still on its way is on the screen
+  ## for Tk before it has passed the wait, and an Escape typed before it came is the first
+  ## thing the wait reads: that box is not answered and not destroyed; Escape is then as
+  ## `Close` (with the box made: the sentence, and both stay).
+  if {[tclcmd_under_way] && [winfo exists .dialog.l1] && [grab current .dialog] eq {.dialog}} {
+    set s [string map [list %K $key %t $time] [bind .dialog <Escape>]]
+    if {$s ne {} && [string first % $s] < 0} { uplevel #0 $s ; return }
+  }
+  tclcmd_close
+}
 
+proc tclcmd_ok_button {} {
+  ## issue 2267: tclcmd_puts is this call's own text here (what redef_puts_back answers): the
+  ## global of that name is the text of the door under way, which can be another one by now
+  global tclcmd_txt
+
+  ## a text that is refused is kept as tclcmd_close keeps the field: the window's corner,
+  ## which keeps no text itself, does not lose it
+  if {[tclcmd_under_way] && [winfo exists .tclcmd.t.t]} { set tclcmd_txt [.tclcmd.t.t get 1.0 {end - 1 chars}] }
+  if {[tclcmd_under_way]} { tclcmd_say {Nothing was evaluated.} ; return }   ;# issue 2267
   set tclcmd_txt [.tclcmd.t.t get 1.0 end]
   regsub -all -line {^ *= *} $tclcmd_txt {= } tclcmd_txt
   redef_puts
   set typed_ [typed_mark_on]
-  catch {uplevel #0 $tclcmd_txt} tclcmd_cmd
+  set ::tclcmd_eval_under_way 1   ;# issue 2267: down again on every way out of the evaluation, an error included
+  set code_ [catch {uplevel #0 $tclcmd_txt} tclcmd_cmd]
+  set ::tclcmd_eval_under_way 0
   typed_mark_off $typed_
-  rename puts {}
-  rename ::tcl::puts puts
+  set tclcmd_puts [redef_puts_back]   ;# issue 2267: `puts` goes back by the one rule (redef_puts)
   if {$tclcmd_cmd ne {}} {
     if {$tclcmd_puts ne {}} {
       if {[string index $tclcmd_puts end] != "\n"} {
@@ -13799,6 +14002,13 @@ proc tclcmd_ok_button {} {
   if {$tclcmd_puts != {} && [string index $tclcmd_puts end] != "\n"} {
     append tclcmd_puts "\n"
   }
+  ## issue 2267: the dialog can have been closed while the text was under way (no box up).
+  ## What the text printed and its result are dropped then; an ERROR it ended with is said
+  ## in one line of the Command window (ciw_echo: no pane, no line).
+  if {![winfo exists .tclcmd.r.r]} {
+    if {$code_ == 1} { catch {ciw_echo "A text of Tools > Execute TCL command ended with an error after its dialog was closed: [lindex [split $tclcmd_cmd \n] 0]" note} }
+    return
+  }
   .tclcmd.r.r insert end $tclcmd_puts
   .tclcmd.r.r yview moveto 1
 }
@@ -13808,6 +14018,16 @@ proc tclcmd {} {
   global tclcmd_txt tclcmd_default_geometry
   set_ne tclcmd_default_geometry {}
   if {[winfo exists .tclcmd]} {
+    if {[tclcmd_under_way]} {   ;# issue 2267: the same dialog, in view; the box that waits above it
+      set box_ [tclcmd_box_up]
+      if {$box_ ne {}} { tclcmd_say {The dialog stays open.} }
+      catch {wm deiconify .tclcmd} ; catch {raise .tclcmd}
+      ## with no box up the dialog is given the keyboard, as the dialog made anew is by every
+      ## other pick of the entry: the key typed next is not the sheet's. Nothing is taken
+      ## from a box.
+      if {$box_ ne {}} { catch {raise $box_} } else { catch {focus .tclcmd} }
+      return
+    }
     destroy .tclcmd
   }
   toplevel .tclcmd -class dialog
@@ -13836,17 +14056,16 @@ proc tclcmd {} {
   button .tclcmd.b.clear -text {Clear Results} -command {
     .tclcmd.r.r delete 1.0 end
   }
-  button .tclcmd.b.close -text Close -command {
-    set tclcmd_txt [.tclcmd.t.t get 1.0 {end - 1 chars}]
-    destroy .tclcmd
-  }
+  button .tclcmd.b.close -text Close -command {tclcmd_close}
+  ## issue 2267: the corner too leaves the dialog up while a box waits; else as it was
+  wm protocol .tclcmd WM_DELETE_WINDOW {if {[tclcmd_held]} { tclcmd_say {The dialog stays open.} } else { destroy .tclcmd }}
   button .tclcmd.b.ok -text Evaluate -command {tclcmd_ok_button}
   # bind .tclcmd.t <Shift-KeyPress-Return> { .tclcmd.b.ok invoke }
   bind .tclcmd.t.t <Shift-KeyRelease-Return> {return_release %W; .tclcmd.b.ok invoke }
   bind .tclcmd.t.t <Shift-Delete> {
     .tclcmd.r.r delete 1.0 end
   }
-  bind .tclcmd <Escape> {.tclcmd.b.close invoke}
+  bind .tclcmd <Escape> {tclcmd_escape %K %t}
   pack .tclcmd.txtlab -side top -fill x
   pack .tclcmd.b -side bottom -fill x
   pack .tclcmd.p -side top -fill  both -expand yes
@@ -14889,7 +15108,11 @@ proc ask_save { {ask {save file?}} {cancel 1}} {
 
   set X [expr {[winfo pointerx .dialog] - 60}]
   set Y [expr {[winfo pointery .dialog] - 35}]
-  if { $wm_fix } { tkwait visibility .dialog }
+  ## issue 2267: A BOX DESTROYED UNDER ITS OWN WAIT (a key that was typed before the box came
+  ## is read by that wait) is answered as Cancel is: nothing saved, nothing cleared. The busy
+  ## count comes down on that way out too; it stayed up, and the sheet took no Delete after.
+  if { $wm_fix } { catch {tkwait visibility .dialog} }
+  if {![winfo exists .dialog]} { xschem wait_unmark $busy_mark_ ; return [set tctx::rcode {}] }
 
   wm geometry .dialog "+$X+$Y"
   wm minsize .dialog 360 110
@@ -14944,8 +15167,10 @@ proc ask_save { {ask {save file?}} {cancel 1}} {
     .dialog.f1.b1 configure -default normal
   }
   # needed, otherwise problems when descending with double clixk 23012004
+  catch {box_text_scrolls .dialog .dialog.l1} ;# issue 2269: a text taller than the screen scrolls
   catch {place_inside_screen .dialog} ;# issue 1955: a form by the pointer near an edge
-  tkwait visibility .dialog
+  catch {tkwait visibility .dialog}
+  if {![winfo exists .dialog]} { xschem wait_unmark $busy_mark_ ; return [set tctx::rcode {}] } ;# issue 2267, above
   raise .dialog
   grab set .dialog
   ## issue 2227: THE BOX TAKES THE KEYBOARD ITSELF. The window manager gives a new box the
@@ -17117,6 +17342,7 @@ proc alert_ {txtlabel {position +200+300} {nowait {0}} {yesno 0}} {
   pack .alert.l1 -side top -fill both -expand yes
   pack .alert.b1 -side left -fill x -expand yes
   if {$yesno} {pack .alert.b2 -side left -fill x -expand yes}
+  catch {box_text_scrolls .alert .alert.l1} ;# issue 2269: a text taller than the screen scrolls
   catch {place_inside_screen .alert} ;# issue 1955: a form by the pointer near an edge
   catch {dialog_minsize_floor .alert} ;# issue 2203: dragged short, the box stops with its buttons whole
   tkwait visibility .alert
