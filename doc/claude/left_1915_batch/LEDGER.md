@@ -6694,3 +6694,57 @@ hand-over; then the second half.
 
 This entry, the two before it and the numbers in `doc/claude/issues/NUMBERING.md` are a commit of their
 own on top of the gated one, text only.
+
+## The first half after its landing: the look cards typed, one fault of the half's own work found and repaired, its two runs at the gate
+
+13 December 2026, by the driver; the source is the log `/home/analog/gbs15/R14/DRIVER.md`.
+
+**The look cards.** The half's seven look cards were written from the builders' look sections by a
+writer that started nothing, and then TYPED by a rehearser in the user's form (the user's start line, a
+copy of the user's settings, the Library Manager raised) on a private display, at 1366x768 and at
+1920x1080, beside the landing: eight of eight ran (the seven, and the card of issue 2214 whose step for
+Simulation > `Options…` changed with issue 2283); the seven were shortened and corrected, each `SEE` kept
+was seen at its step.
+
+**The fault it found** (MEDIUM, this half's own work, issue 2282): the tip of the OP Analyzer's table
+grew by the sentences about `sigma(dVGS)` from 422x59 to 422x144 and, standing under the table, lay over
+the Design row (the `Knob` list, `Stop`, the words that answer a target) while the pointer rests on the
+table, the place it is at right after right-click > `Set sigma(dVGS) as target`. The code before the
+batch does not do it. Nothing is lost; a move of the pointer takes the tip away.
+
+**The repair** (commit `12d3dfffa`, by the driver, in the item's copy moved to the landed head):
+`opaw::tip_place` takes the room under the control and the window's left edge and width; a tip taller
+than that room stands beside the window, level with the control's top, right of it or else left of it;
+with room on neither side, and for a call in the old form, it goes where it always went.
+`opaw::tip_under` names what stands under a control and `opaw::build_design` names the Design row's
+first control for the table. Rows W9 (the cure), W10 (its control: with nothing named the tip lies over
+the Design row) and W11 (the rule) in `test_opa_mismatch_sigma_2282`; row T2 of `test_opa_window`
+(every tip under or above its control) turned for the operating point. Before the gate: the three OP
+Analyzer suites, the tip-of-the-day suite and the stamp suite on three arms; the two changed suites as
+the regression's lanes start them. Two things of my own on the way: my control row first read the tip's
+box after serving events and the tip went down under the real pointer (the row reads the box without
+serving events now), and row T2 had to be turned.
+
+**The third whole regression of the half** (pid 885351, 10:16:11 to 11:10:57 at `12d3dfffa`):
+`cases=1046 blocks=1045 counted_failures=2 skips=862 elapsed=3286s`. The two counted lines are ONE case:
+`headless/test_file_doors_ask_1959` on the display lane, row T3 (got `{{1 1} box-never-seen 1 1 1}`,
+expected `{{1 1} {0 1 1} 0 1 1}`): the row's bounded wait for the question box ended before the box
+came. By case: the suite is about the doors of File > `Open` and the Tip of the day, the commit under
+test changes `src/opa_window.tcl` and two OP Analyzer suites (both green in that run); the same suite was
+green in the second run; started alone three times as the lane starts it, at the same commit and with the
+load at 9 to 10, it passed its 64 checks three times. During the run the load stood at 12 to 13 from
+other sessions' jobs. A red that does not come again at one commit: nothing was changed and the whole
+regression was run again at the same commit (D8).
+
+**The fourth whole regression** (pid 1994922, started 11:13:55 at `12d3dfffa`) ended at 12:12:46:
+`cases=1046 blocks=1045 counted_failures=0 skips=862 elapsed=3531s`, a throwaway home, two lanes, the
+merge copy's own binary, no notice of another run in its output; `test_file_doors_ask_1959` passed its 16
+and its 64 checks, `test_opa_window` 128, the item's suite 73. The load stood at 10 to 14 from other
+sessions' jobs for most of it, and the run took eight minutes longer than the second.
+
+**The landing of the repair.** The user's tree was read first (branch `fluid-editing` at `0d1be2ac5`, no tracked
+change) and moved by `git merge --ff-only` to `12d3dfffa` at 12:13:08. The repair is Tcl only: the binary
+is current and no rebuild was needed. The rehearser was given the item's look card to type once more
+against the repaired tree, and the port's agent was given the commit for its cut.
+
+This entry and the line in the test lessons are a commit of their own on top of the gated one, text only.

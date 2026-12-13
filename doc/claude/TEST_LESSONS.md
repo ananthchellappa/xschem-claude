@@ -2454,6 +2454,12 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   missing raw prints `NORAW rc={…} wall={…}ms raw={…}`, so read the rc), and one-off
   fixture-display reds in `test_home_isolation` (`H1a`/`H1b`, `H2b`: a failed Xvfb or
   `openbox` spawn).
+  - 2026-12-13, one observation: `test_file_doors_ask_1959`, display lane, row `T3`,
+    inside a full T1 only, with the machine's load at 12 to 13 from other sessions' jobs
+    (got `box-never-seen`: the row's bounded wait for the question box ended before the
+    box came). The commit under test changed the OP Analyzer's window alone; the suite
+    alone, started as the lane starts it, passed 3 times of 3 at the same commit, and the
+    whole T1, run again at the same commit, was green. Nothing was changed.
   - 2026-12-12, one observation: `test_replayed_quit_box_takes_keyboard_2227`, display
     arm, row `K9`, inside a full T1 only (the widget with the keyboard read as none right
     after the box had gone; the suite alone passed 8 times of 8 and the whole T1, run
