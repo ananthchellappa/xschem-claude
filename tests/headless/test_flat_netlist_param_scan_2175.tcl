@@ -23,13 +23,20 @@
 # each such line, and one sentence for the netlist on its error output, which proc netlist hands
 # to the designer (flat_netlist_say). The sentence issue 2175 itself said ("handed down as an expression
 # of its own name") is gone: it was said directly under the top level, where the netlist is right,
-# and it named a cure that fails for a name that ends a field.
+# and it named a cure that failed for a name that ended a field (the step left such a name then).
 # Said the same way (rows A2247-S, M, D, T): a text that names another field of its own instance
 # line, at each line it is put into; a multiplier on the line of an instance that is expanded; a
 # default of a block that is an expression of another of its parameters; a `.param` line of a block
 # whose name another cell sets to another text and some line reads (row T2). Rows S9: a text that
 # names a parameter the placed block has by default and the line does not give. Row S4: two crossed
-# parameters are said exactly where the line this awk wrote keeps the name. NOT said (rows A2247-U):
+# parameters are said exactly where the line this awk wrote keeps the name. Rows H8 and L: a plain
+# name that ENDS the text of a field (`R=RV`, a MOSFET's last `L=LL`) is put in like a name with a
+# character behind it (the search is asked of the text with a blank behind it); row E6 reads that on
+# the library's own sheets, against the control, which has no such rule. Rows W: a value that is
+# MORE than one number or one name (`{G*2}`, `'G*2'`, `1k+2k`) is put in so that the simulator
+# reads it as one value (round brackets inside an expression; braces at a point of a pwl list and
+# as a word of its own); rows WF run each of those decks by ngspice, hierarchical and flat (a
+# `skip:` line where no ngspice is on the PATH). NOT said (rows A2247-U):
 # a name the top level hands down under itself in braces or quotes, a field of a line that stays
 # which names another field of that line, and anything inside a control block. The ONE sentence
 # gives the count of the places, the first of them, how the comment lines are found and the cure by
@@ -137,8 +144,8 @@ foreach a $awks {
     check "F2175-A1$t ($a) a parameter handed down under its own name (`VTH=VTH`): the step ends within $LIMIT s, and the source keeps the name for the level above to give" \
         [list $how [f_line $nl B1_X1]] [list ended "B1_X1 A B V='VTH-0.1'"]
     lassign [f_run $LIMIT [file join $tmp grow.$a.out] $a -f $FLATTEN $d_grow] how nl
-    check "F2175-A2$t ($a) a parameter set to twice itself (`W='W*2'`): the step ends and puts the text in once (the line as it is written, not a line a simulator takes: rows R say what the netlist says of it)" \
-        [list $how [f_line $nl B1_X1]] [list ended "B1_X1 A B V=''W*2'*3'"]
+    check "F2175-A2$t ($a) a parameter set to twice itself (`W='W*2'`): the step ends and puts the text in once, in round brackets with its own quotes taken off (rows W; rows R say what the netlist says of such a text)" \
+        [list $how [f_line $nl B1_X1]] [list ended "B1_X1 A B V='(W*2)*3'"]
     lassign [f_run $LIMIT [file join $tmp plain.$a.out] $a -f $FLATTEN $d_plain] how nl
     check "F2175-A3$t ($a) a plain value (`W=2`): every place of the name takes it, two places with one character between them too; a longer word that holds the name is left" \
         [list $how [f_line $nl B1_X1]] [list ended "B1_X1 A B V='2*2+WW+W1+_W+(2)'"]
@@ -215,6 +222,26 @@ proc f_one {a top subs inst} {
     lassign [f_run $LIMIT [file join $tmp one.$a.out] $a -f $FLATTEN $d] how nl
     return [list $how {*}[f_said $nl $inst] $nl]
 }
+## the figure of one deck by a simulator, as it is written and as the flat netlist of the awk `a`
+## (through break.awk, as the product's pipe): {<v(n) hierarchical> <v(n) flat>}, each to four
+## figures. A text that was run already is not run again.
+set NG [lindex [auto_execok ngspice] 0]
+proc f_fig {a top subs} {
+    global tmp FLATTEN BRK NG LIMIT f_figs
+    set ctl ".control\nop\nprint v(n)\n.endc\n.end"
+    set body "**.subckt tt\nI1 0 N 1m\n$top\n**.ends\n$subs"
+    lassign [f_run $LIMIT [file join $tmp fig.$a.out] $a -f $FLATTEN [f_put fig.txt "$body\n.end"] | $a -f $BRK] how nl
+    if {$how ne "ended"} { return [list $how $how] }
+    set out {}
+    foreach text [list "$body\n$ctl" "[regsub -line {^\.end\s*$} [string trimright $nl] {}]\n$ctl"] {
+        if {![info exists f_figs($text)]} {
+            lassign [f_run 60 [file join $tmp fig.log] $NG -b [f_put fig.cir $text]] show slog
+            set f_figs($text) [expr {[regexp -line -nocase {^v\(n\) = (\S+)} $slog -> x] ? [format %.4g $x] : "NO VALUE ($show)"}]
+        }
+        lappend out $f_figs($text)
+    }
+    return $out
+}
 set d_e03  [f_put e03.txt  "**.subckt e03\nI1 0 N 1m\nx1 N 0 mid W={W*2}\n.param W=1k\n**.ends\n.subckt mid A B W=9k\nx2 A B leaf W={W*2}\n.ends\n.subckt leaf A B W=3k\nR1 A B R={W}\n.ends\n.end"]
 set d_e14  [f_put e14.txt  "**.subckt e14\nI1 0 N 1m\nx1 N 0 mid W=1k\n.param W=5k\n**.ends\n.subckt mid A B W=9k\nx2 A B leaf W={W*2}\n.ends\n.subckt leaf A B W=3k\nR1 A B R={W}\n.ends\n.end"]
 set d_quo  [f_put quo.txt  "**.subckt quo\nI1 0 N 1m\nx1 N 0 mid W=1k\n**.ends\n.subckt mid A B W=9k\nx2 A B leaf W='W*2'\n.ends\n.subckt leaf A B W=3k\nR1 A B R='W'\n.ends\n.end"]
@@ -232,12 +259,12 @@ check "A2247-H0 held: the control copy of the step was made (the tree's file wit
 foreach a $awks {
     set t [expr {$a eq "awk" ? "" : "m"}]
     foreach {row deck what line} [list \
-        R1 $d_e03 "`W={W*2}` at two levels"                  {R1_X1_X2 N 0 R={{W*2}}} \
-        R2 $d_e14 "`W={W*2}` at the middle level only"       {R1_X1_X2 N 0 R={{W*2}}} \
-        R3 $d_quo "`W='W*2'` in quotes at the middle level"  {R1_X1_X2 N 0 R=''W*2''}] {
+        R1 $d_e03 "`W={W*2}` at two levels"                  {R1_X1_X2 N 0 R={(W*2)}} \
+        R2 $d_e14 "`W={W*2}` at the middle level only"       {R1_X1_X2 N 0 R={(W*2)}} \
+        R3 $d_quo "`W='W*2'` in quotes at the middle level"  {R1_X1_X2 N 0 R='(W*2)'}] {
         lassign [f_run $LIMIT [file join $tmp r.$a.out] $a -f $FLATTEN $deck] how nl
         set where {instance X1_X2: the value of W holds W, a parameter of its block MID.}
-        check "F2175-$row$t ($a) $what: the step ends; the text the block MID hands down holds the block's own parameter, so ONE comment line (issue 2247) stands at the head of that instance, right after its BEGIN line, and names the instance, the field, the parameter and the block; the error output has the sentence once; the device's line inside is as it was written" \
+        check "F2175-$row$t ($a) $what: the step ends; the text the block MID hands down holds the block's own parameter, so ONE comment line (issue 2247) stands at the head of that instance, right after its BEGIN line, and names the instance, the field, the parameter and the block; the error output has the sentence once; the device's line inside has the text in round brackets (rows W)" \
             [list $how [lrange [f_said $nl R1_X1_X2] 0 1] [lindex [f_said $nl R1_X1_X2] 4] [f_line $nl R1_X1_X2] \
                   [expr {[string first "*--------BEGIN_X1_X2->LEAF\n[f_c $where]\n" $nl] >= 0}]] \
             [list ended {1 1} [f_s $where] $line 1]
@@ -293,20 +320,167 @@ foreach a $awks {
     check "A2247-H7$t ($a) NO FLOOD: the block with its `.param` line placed twice: each place has its own comment line, and the error output has ONE line, which names the first place and says how many there are. THE CURE STANDS ON THE FIRST COMMENT LINE ONLY (and in the sentence): the second comment line ends with what differs there" \
         [list $how [lrange [f_said $nl .PARAM] 0 1] [expr {[string first "$c1\n.PARAM RR={W*2}" $nl] >= 0}] [expr {[string first "$c2\n.PARAM RR={W*2}" $nl] >= 0}] [lindex [f_said $nl .PARAM] 4] [f_cures $nl]] \
         [list ended {2 1} 1 1 [f_s {the line .PARAM inside instance X1: the value of RR holds W, a parameter of its block BLK.} 2] 1]
+    # ---- issue 2247: a plain name that ENDS the text of a field the step works on is put in (the
+    # search wants a character behind the name, so it is asked of the text with a blank behind it)
     set d_fe [f_put fe.txt "**.subckt fe\nI1 0 N 1m\nx1 N 0 blk RV=3k\n.param RV=1k\n**.ends\n.subckt blk A B RV=1k\nR1 A B R=RV\n.ends\n.end"]
     lassign [f_run $LIMIT [file join $tmp h.$a.out] $a -f $FLATTEN $d_fe] how nl
     lassign [f_said $nl R1_X1] nc ne ahead got first
-    set fe_left  [expr {$got eq {R1_X1 N 0 R=RV} && $nc == 1 && $ne == 1 && $ahead eq [f_c {instance R1_X1: the value of R holds RV, a parameter of its block BLK.}]}]
-    set fe_putin [expr {$got eq {R1_X1 N 0 R=3K} && $nc == 0 && $ne == 0}]
-    check "A2247-H8$t ($a) a PLAIN name that ends an `R=` field (`R=RV`, the block placed with `RV=3k`): never a name left with no word: either the name is left and the comment line and the sentence name it, or the value is put in and nothing is said (now: [expr {$fe_left ? {left and said} : $fe_putin ? {put in} : "NEITHER: $got / $nc comment lines / $ne on the error output"}])" \
-        [list $how [expr {$fe_left || $fe_putin}]] {ended 1}
+    check "A2247-H8$t ($a) a PLAIN name that ends an `R=` field (`R=RV`, the block placed with `RV=3k`, the top level with a `.param RV=1k` of its own): the block's value is put in, as it is for a name with a character behind it, and nothing is said (no comment line, nothing on the error output)" \
+        [list $how $got $nc $ne] {ended {R1_X1 N 0 R=3K} 0 0}
+    foreach {row what top subs inst line} [list \
+        L1 "a MOSFET's last field (`W=7 L=LL`, the block placed with `LL=4k`)" \
+           "x1 N 0 blk LL=4k\n.param LL=1u" ".subckt blk A B LL=1k\nM1 A A B B NM W=7 L=LL\n.ends" \
+           M1_X1 {M1_X1 N N 0 0 NM W=7 L=4K} \
+        L2 "two names in one field, the second ends it (`R=RV+RW`)" \
+           "x1 N 0 blk RV=3k RW=2k\n.param RV=1k RW=1k" ".subckt blk A B RV=1k RW=1k\nR1 A B R=RV+RW\n.ends" \
+           R1_X1 {R1_X1 N 0 R=3K+2K} \
+        L3 "the value handed down is an expression of a top-level name (`RV={G*2}`)" \
+           "x1 N 0 blk RV={G*2}\n.param G=1k RV=1k" ".subckt blk A B RV=1k\nR1 A B R=RV\n.ends" \
+           R1_X1 {R1_X1 N 0 R={G*2}} \
+        L4 "the last word of a B source's expression (`I=V(A,B)/RV`)" \
+           "x1 N 0 blk RV=3k\n.param RV=1k" ".subckt blk A B RV=1k\nB1 A B I=V(A,B)/RV\n.ends" \
+           B1_X1 {B1_X1 N 0 I=V(N,0)/3K} \
+        L5 "one level further down, handed on under another name (`Q=RV`, the resistor `R=Q`)" \
+           "x1 N 0 mid RV=3k\n.param RV=1k Q=7k" ".subckt mid A B RV=1k\nx2 A B leaf Q=RV\n.ends\n.subckt leaf A B Q=1k\nR1 A B R=Q\n.ends" \
+           R1_X1_X2 {R1_X1_X2 N 0 R=3K} \
+        L6 "HELD: a longer word that ends with the name (`R=XRV`) is another word and stays" \
+           "x1 N 0 blk RV=3k\n.param RV=1k XRV=5k" ".subckt blk A B RV=1k\nR1 A B R=XRV\n.ends" \
+           R1_X1 {R1_X1 N 0 R=XRV} \
+        L7 "HELD: the name handed down under itself (`RV=RV`): the step ends and the name stays for the top level to give" \
+           "x1 N 0 blk RV=RV\n.param RV=3k" ".subckt blk A B RV=1k\nR1 A B R=RV\n.ends" \
+           R1_X1 {R1_X1 N 0 R=RV}] {
+        lassign [f_one $a $top $subs $inst] how nc ne ahead got first
+        check "A2247-$row$t ($a) A PLAIN NAME THAT ENDS A FIELD, $what: the line is right and nothing is said (no comment line, nothing on the error output)" \
+            [list $how $got $nc $ne] [list ended $line 0 0]
+    }
+    # the value put in at the end is the name of another field of the instance's line: the awk's own
+    # order decides whether that name gets the line's value after it (as for row S4): said exactly
+    # where this awk's line keeps the name, and never the block's own name left with nothing said
+    lassign [f_one $a "x1 N 0 blk RA=3k RB=RA\n.param RA=1k RB=1k" ".subckt blk A B RA=1k RB=1k\nR1 A B R=RB\n.ends" R1_X1] how nc ne ahead got first
+    set where {instance R1_X1: the value of R takes RB, whose text was given on the instance line of X1 and names RA, another field of that line.}
+    set l8 [expr {$got eq {R1_X1 N 0 R=3K} ? [expr {$nc == 0 && $ne == 0 ? "put in" : "put in AND SAID"}] : \
+                  $got eq {R1_X1 N 0 R=RA} ? [expr {$nc == 1 && $ne == 1 && $ahead eq [f_k "$where The simulator reads such a name on that line in the hierarchical netlist; a flat netlist has no such line."] ? "kept and said" : "kept, NOT SAID SO: $nc / $ne / $ahead"}] : "NEITHER: $got"}]
+    check "A2247-L8$t ($a) A PLAIN NAME THAT ENDS A FIELD, its value the name of ANOTHER FIELD of the instance's line (`RA=3k RB=RA`, the resistor `R=RB`): the text is put in; where this awk then gives that name the line's own 3K nothing is said, where its line keeps `RA` the comment line and the sentence say so (now: $l8)" \
+        [list $how [expr {$l8 in {{put in} {kept and said}}}]] {ended 1}
+    lassign [f_one $a "x1 N 0 blk W=3k\n.param RV=7k" ".subckt blk A B W=1k RV=9k\nR1 A B R=RV\n.ends" R1_X1] how nc ne ahead got first
+    check "A2247-L9$t ($a) HELD, NOT PUT IN: a DEFAULT of the block that the place does not give, as the last word of the field (`R=RV`, the block placed with `W=3k` only): the step has no value for it; the name stays and is said as before (one comment line, the sentence once)" \
+        [list $how $got $nc $ne $ahead] [list ended {R1_X1 N 0 R=RV} 1 1 [f_c {instance R1_X1: the value of R holds RV, a parameter of its block BLK.}]]
+    # ---- issue 2247: a value that is MORE than one number or one name is put in so that the
+    # simulator reads it as ONE value. Both simulators read braces and quotes inside an expression
+    # as no brackets at all (`V(A,B)/{G*2}` is `V(A,B)/G*2`), so the value gets round brackets
+    # there; one point of a pwl list and a word of its own get braces. Each deck's figure by a
+    # simulator, flat against hierarchical, is in rows WF.
+    set wdecks [list \
+        W1 "at the END of a source's expression, the value in braces (`I=V(A,B)/RV`, the block placed with `RV={G*2}`)" \
+           "x1 N 0 blk RV={G*2}\n.param RV=1k G=1.5k" ".subckt blk A B RV=1k\nB1 A B I=V(A,B)/RV\n.ends" \
+           B1_X1 {B1_X1 N 0 I=V(N,0)/(G*2)} 3 \
+        W2 "at the end, the value in quotes (`RV='G*2'`)" \
+           "x1 N 0 blk RV='G*2'\n.param RV=1k G=1.5k" ".subckt blk A B RV=1k\nB1 A B I=V(A,B)/RV\n.ends" \
+           B1_X1 {B1_X1 N 0 I=V(N,0)/(G*2)} 3 \
+        W3 "at the end, a sum with nothing around it (`RV=1k+2k`)" \
+           "x1 N 0 blk RV=1k+2k\n.param RV=1k" ".subckt blk A B RV=1k\nB1 A B I=V(A,B)/RV\n.ends" \
+           B1_X1 {B1_X1 N 0 I=V(N,0)/(1K+2K)} 3 \
+        W4 "at the end, a sum in braces (`RV={1k+2k}`)" \
+           "x1 N 0 blk RV={1k+2k}\n.param RV=1k" ".subckt blk A B RV=1k\nB1 A B I=V(A,B)/RV\n.ends" \
+           B1_X1 {B1_X1 N 0 I=V(N,0)/(1K+2K)} 3 \
+        W5 "in the MIDDLE of the expression (`I=V(A,B)/RV+0`)" \
+           "x1 N 0 blk RV={G*2}\n.param RV=1k G=1.5k" ".subckt blk A B RV=1k\nB1 A B I=V(A,B)/RV+0\n.ends" \
+           B1_X1 {B1_X1 N 0 I=V(N,0)/(G*2)+0} 3 \
+        W6 "inside a quoted expression (`I='V(A,B)/RV'`)" \
+           "x1 N 0 blk RV={G*2}\n.param RV=1k G=1.5k" ".subckt blk A B RV=1k\nB1 A B I='V(A,B)/RV'\n.ends" \
+           B1_X1 {B1_X1 N 0 I='V(N,0)/(G*2)'} 3 \
+        W7 "behind a minus sign (`I=1m*5-1m*VO`, `VO={G-1}`)" \
+           "x1 N 0 blk VO={G-1}\n.param VO=1 G=3" ".subckt blk A B VO=1\nR1 A B 1k\nB1 A B I=1m*5-1m*VO\n.ends" \
+           B1_X1 {B1_X1 N 0 I=1M*5-1M*(G-1)} -2 \
+        W8 "one level further down, handed on under another name (`Q=RV`, the source `I=V(A,B)/Q`)" \
+           "x1 N 0 mid RV={G*2}\n.param RV=1k G=1.5k" ".subckt mid A B RV=1k\nx2 A B leaf Q=RV\n.ends\n.subckt leaf A B Q=1k\nB1 A B I=V(A,B)/Q\n.ends" \
+           B1_X1_X2 {B1_X1_X2 N 0 I=V(N,0)/(G*2)} 3 \
+        W9 "a G source with `CUR=`" \
+           "x1 N 0 blk RV={G*2}\n.param RV=1k G=1.5k" ".subckt blk A B RV=1k\nG1 A B CUR=V(A,B)/RV\n.ends" \
+           G1_X1 {G1_X1 N 0 CUR=V(N,0)/(G*2)} 3 \
+        W10 "a G source with `VALUE=`" \
+           "x1 N 0 blk RV={G*2}\n.param RV=1k G=1.5k" ".subckt blk A B RV=1k\nG1 A B VALUE=V(A,B)/RV\n.ends" \
+           G1_X1 {G1_X1 N 0 VALUE=V(N,0)/(G*2)} 3 \
+        W11 "an E source with `VOL=` (`VOL=V(C,B)*9/RV`, the value a sum in quotes)" \
+           "x1 N 0 blk RV='1+2'\n.param RV=1" ".subckt blk A B RV=1\nI2 B C 1m\nR2 C B 1k\nE1 A B VOL=V(C,B)*9/RV\n.ends" \
+           E1_X1 {E1_X1 N 0 VOL=V(X1_C,0)*9/(1+2)} 3 \
+        W12 "inside QUOTES on a device's line, the value in quotes too (`R='9meg/RV'`, `RV='G*2'`: quotes inside quotes are refused by both simulators)" \
+           "x1 N 0 blk RV='G*2'\n.param RV=1k G=1.5k" ".subckt blk A B RV=1k\nR1 A B R='9meg/RV'\n.ends" \
+           R1_X1 {R1_X1 N 0 R='9MEG/(G*2)'} 3 \
+        W13 "inside BRACES on a device's line (`R={9meg/RV}`, `RV=1k+2k`)" \
+           "x1 N 0 blk RV=1k+2k\n.param RV=1k" ".subckt blk A B RV=1k\nR1 A B R={9meg/RV}\n.ends" \
+           R1_X1 {R1_X1 N 0 R={9MEG/(1K+2K)}} 3 \
+        W14 "a MOSFET's width (`L=1u W='WN*2'`, `WN='WA+WA'`)" \
+           "x1 N 0 blk WN='WA+WA'\n.param WN=1u WA=2u" ".subckt blk A B WN=1u\nM1 A A B B NM L=1u W='WN*2'\n.ends" \
+           M1_X1 {M1_X1 N N 0 0 NM L=1U W='(WA+WA)*2'} {} \
+        W15 "a NEGATIVE NUMBER behind a sign (`I=2m-RV*1u`, `RV=-3k`)" \
+           "x1 N 0 blk RV=-3k\n.param RV=1k" ".subckt blk A B RV=1k\nR1 A B 1k\nB1 A B I=2m-RV*1u\n.ends" \
+           B1_X1 {B1_X1 N 0 I=2M-(-3K)*1U} -4 \
+        W16 "ONE POINT OF A pwl LIST (`pwl(V(C,B), 0,0, 2,RV)`, `RV=1k+2k`): both simulators refuse round brackets there and take braces" \
+           "x1 N 0 blk RV=1k+2k\n.param RV=1k" ".subckt blk A B RV=1k\nI2 B C 1m\nR2 C B 1k\nB1 A B V=pwl(V(C,B), 0,0, 2,RV)\n.ends" \
+           B1_X1 {B1_X1 N 0 V=PWL(V(X1_C,0), 0,0, 2,{1K+2K})} 1500 \
+        W17 "the WHOLE value of a field, a sum with nothing around it (`R=RV`, `RV=1k+2k`: as it is written the simulators read it in pieces, 2 V for 3 V)" \
+           "x1 N 0 blk RV=1k+2k\n.param RV=1k" ".subckt blk A B RV=1k\nR1 A B R=RV\n.ends" \
+           R1_X1 {R1_X1 N 0 R=(1K+2K)} 3 \
+        W18 "a WORD OF ITS OWN, a sum with nothing around it (`R1 A B RV`, `RV=1k+2k`: braces, round brackets are not read there)" \
+           "x1 N 0 blk RV=1k+2k\n.param RV=1k" ".subckt blk A B RV=1k\nR1 A B RV\n.ends" \
+           R1_X1 {R1_X1 N 0 {1K+2K}} 3 \
+        W19 "a word of its own written in braces, the value a sum in round brackets (`R1 A B {RV}`, `RV=(1k+2k)`)" \
+           "x1 N 0 blk RV=(1k+2k)\n.param RV=1k" ".subckt blk A B RV=1k\nR1 A B {RV}\n.ends" \
+           R1_X1 {R1_X1 N 0 {(1K+2K)}} 3 \
+        W20 "THE SCAN STILL ENDS (issue 2175): a parameter set to an expression of its own name, the name at the end (`W='W*2'`, `I=V(A,B)/W`)" \
+           "x1 N 0 blk W='W*2'\n.param W=1.5k" ".subckt blk A B W=1k\nB1 A B I=V(A,B)/W\n.ends" \
+           B1_X1 {B1_X1 N 0 I=V(N,0)/(W*2)} 3 \
+        W23 "A POINT OF A COMMA LIST in a field (`IC=AV,AV,0` on a MOSFET's line, `AV={MG*3}`): the value in its braces (both simulators refuse round brackets there)" \
+           "x1 N 0 blk AV={MG*3}\n.param MG=1" ".subckt blk A B AV=1\nR1 A B 1k\nM1 A A B B NM L=1u W=20u IC=AV,AV,0\n.ends" \
+           M1_X1 {M1_X1 N N 0 0 NM L=1U W=20U IC={MG*3},{MG*3},0} {} \
+        W24 "a point of a comma list, the value a product with nothing around it (`AV=MG*3`): braces" \
+           "x1 N 0 blk AV=MG*3\n.param MG=1" ".subckt blk A B AV=1\nR1 A B 1k\nM1 A A B B NM L=1u W=20u IC=AV,AV,0\n.ends" \
+           M1_X1 {M1_X1 N N 0 0 NM L=1U W=20U IC={MG*3},{MG*3},0} {} \
+        W25 "HELD: an argument of a function is no such point (`I=V(A,B)/max(RV,1)`): round brackets, as inside any expression" \
+           "x1 N 0 blk RV={G*2}\n.param RV=1k G=1.5k" ".subckt blk A B RV=1k\nB1 A B I=V(A,B)/max(RV,1)\n.ends" \
+           B1_X1 {B1_X1 N 0 I=V(N,0)/MAX((G*2),1)} 3]
+    foreach {row what top subs inst line fig} $wdecks {
+        lassign [f_one $a $top $subs $inst] how nc ne ahead got first
+        check "A2247-$row$t ($a) A VALUE THAT IS MORE THAN ONE NUMBER OR ONE NAME is put in so that it is read as one value, $what: the line, and nothing is said (no comment line, nothing on the error output)" \
+            [list $how $got $nc $ne] [list ended $line 0 0]
+    }
+    # as it is written, byte for byte: the whole value of a field in braces, in quotes or in round
+    # brackets, a number, one name, a number with a sign as a whole value; inside an expression a
+    # number, one name, a value already in round brackets
+    set got {}
+    foreach {val body} [list {{G*2}} "R1 A B R=RV" {'G*2'} "R1 A B R=RV" {(1k+2k)} "R1 A B R=RV" -3k "R1 A B R=RV" \
+                             {{G*2}} "R1 A B R=RV TC1=0" 3k "B1 A B I=V(A,B)/RV" G3 "B1 A B I=V(A,B)/RV+0" 1e-6 "B1 A B I=V(A,B)/RV" \
+                             {(1k+2k)} "B1 A B I=V(A,B)/RV"] {
+        lassign [f_one $a "x1 N 0 blk RV=$val\n.param RV=1k G=1.5k G3=3k" ".subckt blk A B RV=1k\n$body\n.ends" [lindex $body 0]_X1] how nc ne ahead got1
+        lappend got [list $how $nc $ne [lrange $got1 3 end]]
+    }
+    check "A2247-W21$t ($a) AS IT IS WRITTEN: the whole value of a field in braces, in quotes, in round brackets, a number with a sign, a field with another field behind it; inside an expression a number, one name, a number with an exponent and a value already in round brackets (no second pair)" \
+        $got [list {ended 0 0 R={G*2}} {ended 0 0 R='G*2'} {ended 0 0 R=(1K+2K)} {ended 0 0 R=-3K} {ended 0 0 {R={G*2} TC1=0}} \
+                   {ended 0 0 I=V(N,0)/3K} {ended 0 0 I=V(N,0)/G3+0} {ended 0 0 I=V(N,0)/1E-6} {ended 0 0 I=V(N,0)/(1K+2K)}]
+    # a `.param` line inside a block is not worked on: the name is LEFT and the comment line says it
+    lassign [f_one $a "x1 N 0 blk RV={G*2}\n.param RV=1k G=1.5k" ".subckt blk A B RV=1k\n.param RR={9meg/RV}\nR1 A B {RR}\n.ends" .PARAM] how nc ne ahead got first
+    check "A2247-W22$t ($a) LEFT AND SAID: a `.param` line inside the block that reads the parameter (`.param RR={9meg/RV}`, the block placed with `RV={G*2}`): the line keeps the name, ONE comment line stands ahead of it and the sentence is on the error output once" \
+        [list $how $got $nc $ne $ahead] [list ended {.PARAM RR={9MEG/RV}} 1 1 [f_c {the line .PARAM inside instance X1: the value of RR holds RV, a parameter of its block BLK.}]]
+    # the figures: each deck by a simulator, hierarchical and flat
+    if {$NG eq {}} {
+        if {$a eq "awk"} { puts "skip: A2247-WF every figure of rows W by a simulator, flat against hierarchical (no ngspice on this machine's PATH)" }
+    } else {
+        set got {} ; set exp {} ; set names {}
+        foreach {row what top subs inst line fig} $wdecks {
+            if {$fig eq {}} { continue }
+            lappend names $row ; lappend got [f_fig $a $top $subs] ; lappend exp [list $fig $fig]
+        }
+        check "A2247-WF$t ($a) THE FLAT NETLIST GIVES THE HIERARCHICAL NETLIST'S FIGURE, each deck of rows W run by ngspice as it is written and as the flat netlist ($names): the voltage on the node, hierarchical then flat" \
+            $got $exp
+    }
     # nothing is said where the flat netlist is right, or where a word only LOOKS like the name
     set d_ok [f_put ok.txt "**.subckt ok\nI1 0 N 1m\nx1 N 0 blk W={W*2} LL=4k VT=VT\nR9 N 0 {W*2}\n.param W=1k G=2k VT=3k\n**.ends\n.subckt blk A B W=9k LL=1k VT=5k\nR1 A B R={W}\nR2 A B R={W*2}\nR3 A B {W}\nR4 A B {G*2}\nR5 A B {VT*2}\nM1 A B A B NM L=LL W=7\n* W is the width of this block\n.include /models/W/all.inc\n.ends\n.end"]
     lassign [f_run $LIMIT [file join $tmp h.$a.out] $a -f $FLATTEN $d_ok] how nl
     set got {} ; foreach i {R9 R1_X1 R2_X1 R3_X1 R4_X1 R5_X1 M1_X1} { lappend got [lindex [f_said $nl $i] 3] }
     check "A2247-H9$t ($a) NOTHING IS SAID WHERE THE NETLIST IS RIGHT: an expression handed down directly under the top level and put into `R=` fields (issue 2175's own sentence was said here), the exact name in braces, an expression of a top-level name, an expression of a name the top level handed down under itself (`VT=VT`), an expression at the top level itself, a FIELD's name that is a parameter's name (`W=7`), a comment and an `.include` path that hold the name: no comment line, nothing on the error output, each line as the step always wrote it" \
         [list $how [lrange [f_said $nl R1_X1] 0 1] $got [regexp -all -line {^\.include /models/W/all\.inc\s*$} $nl]] \
-        [list ended {0 0} [list {R9 N 0 {W*2}} {R1_X1 N 0 R={{W*2}}} {R2_X1 N 0 R={{W*2}*2}} {R3_X1 N 0 {W*2}} {R4_X1 N 0 {G*2}} {R5_X1 N 0 {VT*2}} {M1_X1 N 0 N 0 NM L=4K W=7}] 1]
+        [list ended {0 0} [list {R9 N 0 {W*2}} {R1_X1 N 0 R={(W*2)}} {R2_X1 N 0 R={(W*2)*2}} {R3_X1 N 0 {W*2}} {R4_X1 N 0 {G*2}} {R5_X1 N 0 {VT*2}} {M1_X1 N 0 N 0 NM L=4K W=7}] 1]
 
     # ---- issue 2247: a text that names ANOTHER field of its own instance line. The simulator reads
     # that field on the line; a flat netlist has no such line. Said at each line the text is put into.
@@ -649,12 +823,13 @@ set ::flat_netlist $flat0
 
 # ---------------------------------------------------------------------------
 # E: every sheet of the library. A control copy of the step holds the search from the beginning
-# (the code before issue 2175); where the control ends, the tree's step gives the same text.
+# (the code before issue 2175) and puts a value in in the tree's own form (flat_put_in(), issue
+# 2247); where the control ends, the tree's step gives the same text.
 # ---------------------------------------------------------------------------
 if {$have_x} {
-    puts "skip: F2175-E1 E2 E3 E4 A2247-E5 every sheet of the library against the control copy (this arm has a display: the library's sheets are loaded one after another only without one)"
+    puts "skip: F2175-E1 E2 E3 E4 A2247-E5 E6 every sheet of the library against the control copy (this arm has a display: the library's sheets are loaded one after another only without one)"
 } else {
-    set OLDF "function subst_param(s, pa,     p, i, ss)\n{\n  for(p in pa) {\n    while(1) {\n      i = match(s, \"\[^a-zA-Z0-9_\]\" p \"\[^=a-zA-Z0-9_\]\")\n      ss = \"\"\n      if(i) {\n        ss = ss substr(s, 1, RSTART)\n        ss = ss pa\[p\]\n        ss = ss substr(s, RSTART + RLENGTH - 1)\n        s = ss\n      }\n      if(!i) {\n        break\n      }\n    }\n  }\n  return s\n}\n\n"
+    set OLDF "function subst_param(s, pa,     p, i, ss)\n{\n  for(p in pa) {\n    while(1) {\n      i = match(s, \"\[^a-zA-Z0-9_\]\" p \"\[^=a-zA-Z0-9_\]\")\n      ss = \"\"\n      if(i) {\n        ss = ss substr(s, 1, RSTART)\n        ss = ss flat_put_in(ss, pa\[p\], substr(s, RSTART + RLENGTH - 1))\n        ss = ss substr(s, RSTART + RLENGTH - 1)\n        s = ss\n      }\n      if(!i) {\n        break\n      }\n    }\n  }\n  return s\n}\n\n"
     set txt [f_slurp $FLATTEN]
     set i0 [string first "function subst_param(" $txt]
     set i1 [expr {$i0 < 0 ? -1 : [string first "\nfunction " $txt [expr {$i0 + 1}]]}]
@@ -663,14 +838,14 @@ if {$have_x} {
         set CONTROL [f_put flatten_control.awk [string map [list $f_mark $f_nosay] "[string range $txt 0 [expr {$i0 - 1}]]$OLDF[string range $txt [expr {$i1 + 1}] end]"]]
         set made 1
     }
-    check "F2175-E0 held: the control copy of the step was made (the tree's file with subst_param() as it was, and with the comment line and the sentence of issue 2247 taken out)" $made 1
+    check "F2175-E0 held: the control copy of the step was made (the tree's file with the search of subst_param() as it was, and with the comment line and the sentence of issue 2247 taken out)" $made 1
     if {$made} {
         lassign [f_run 5 [file join $tmp own.control.out] awk -f $CONTROL $d_own] how nl
         check "F2175-E1 the control is the old search: on the deck with `VTH=VTH` it does not end (cut at 5 s)" $how {DOES NOT END}
         set sheets {}
         foreach f [lsort [glob -nocomplain -directory [file join $repo xschem_library] -types f *.sch */*.sch */*/*.sch */*/*/*.sch]] { lappend sheets $f }
         set n 0 ; set same 0 ; set differ {} ; set stands {} ; set cstands {} ; set nosrc {} ; set says {} ; set deep {}
-        set untrue {} ; set nread 0 ; set nhead 0 ; set twice {}
+        set untrue {} ; set nread 0 ; set nhead 0 ; set twice {} ; set ends {} ; set nends 0
         set ::flat_netlist 1 ; set ::f2175_run 0
         foreach s $sheets {
             incr n
@@ -721,20 +896,36 @@ if {$have_x} {
             }
             lassign [f_run 5 [file join $tmp lib.old] awk -f $CONTROL [file join $tmp lib.mid]] how old
             if {$how ne "ended"} { lappend cstands $rel ; continue }
-            if {[f_strip $new] eq $old} { incr same } else { lappend differ $rel }
+            if {[f_strip $new] eq $old} { incr same ; continue }
+            ## the control has no rule for a name that ENDS a text (issue 2247): a sheet whose lines
+            ## differ only there (the same head, up to the plain name the control's line ends with)
+            set la [split [f_strip $new] \n] ; set lb [split $old \n] ; set k 0
+            set only [expr {[llength $la] == [llength $lb]}]
+            if {$only} {
+                foreach x $la y $lb {
+                    if {$x eq $y} { continue }
+                    set y [string trimright $y]
+                    if {![regexp {^(.*[^A-Za-z0-9_])[A-Za-z_][A-Za-z0-9_]*$} $y -> head] || [string first $head $x] != 0 || [string trimright $x] eq $y} { set only 0 ; break }
+                    incr k
+                }
+            }
+            if {$only && $k} { lappend ends [file rootname [file tail $rel]] ; incr nends $k } else { lappend differ $rel }
         }
         set ::f2175_run 1 ; set ::flat_netlist $flat0
         puts "note: F2175-E the library's sheets: $n; the same text from both: $same; the control did not end within 5 s on: $cstands"
         check "F2175-E2 every sheet of the library (more than a hundred are found): the tree's flatten step ends on each, and each handed its text to the step" \
             [list [expr {$n > 100}] $stands $nosrc] {1 {} {}}
         puts "note: F2175-E4 the sheets of the library whose flat netlist has the sentence of issue 2247 ([llength $says]): [lmap x $says {file rootname [file tail $x]}]; comment lines read against their line: $nread; at the head of an expanded instance: $nhead"
-        check "F2175-E3 where the control ends, the tree's step writes the same text, byte for byte, once the comment lines of issue 2247 are taken out; and the control stands on `sr_flop`" \
+        check "F2175-E3 where the control ends, the tree's step writes the same text, byte for byte, once the comment lines of issue 2247 are taken out, but for the end of a line where the control left a plain name (row E6); and the control stands on `sr_flop`" \
             [list $differ [expr {[lsearch -exact $cstands xschem_library/examples/sr_flop.sch] >= 0}]] {{} 1}
         set named [lmap x $says {file rootname [file tail $x]}]
         check "F2175-E4 the library's sheets whose flat netlist reads a block's parameter at the top level say so (issue 2247): among them the two whose flat netlist both simulators refuse (`test_backannotated_subckt`, `solar_panel`), each has its comment lines (the first, and only it, ends with the cure) and ONE sentence whose count is the count of those lines, every comment line that stands ahead of its line names only words that line holds (some are read), and no sheet is as deep as the limit" \
             [list [expr {"test_backannotated_subckt" in $named}] [expr {"solar_panel" in $named}] $untrue [expr {$nread > 0}] $deep] {1 1 {} 1 {}}
         check "A2247-E5 A `.param` NAME SET TWICE, on the library's own sheets, is said only where a line reads the name: `0_examples_top` for `FREQU` and `VCC` and not for `DEL` (its `.param` lines set `DEL` to different texts and no line reads it); `tb_test_evaluated_param`, whose two blocks set `DEL` to 5 and to 2 while the sheet works the values out itself, has no such comment line" \
             [list [expr {[dict exists $twice 0_examples_top] ? [dict get $twice 0_examples_top] : "NOT SAID"}] [dict exists $twice tb_test_evaluated_param]] {{FREQU VCC} 0}
+        puts "note: A2247-E6 the sheets of the library where a plain name that ends a line is put in ([llength $ends]): $ends; lines: $nends"
+        check "A2247-E6 A PLAIN NAME THAT ENDS A FIELD IS PUT IN, on the library's own sheets: some sheets differ from the control only at the end of a line where the control left a plain name; among them `bus_keeper` and `LCC_instances` (the inverter `cmos_inv`, whose lines end with `L=LLP` and `L=LLN`), and neither has the sentence of issue 2247 any more" \
+            [list [expr {$nends > 0}] [expr {"bus_keeper" in $ends}] [expr {"LCC_instances" in $ends}] [expr {"bus_keeper" in $named}] [expr {"LCC_instances" in $named}]] {1 1 1 0 0}
     }
 }
 rename netlist {} ; rename f2175_netlist_orig netlist

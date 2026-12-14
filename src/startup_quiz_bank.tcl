@@ -8354,6 +8354,34 @@ startup_quiz::add flat-netlist-block-value-said {
          && [P_has src/xschem.tcl {flat_netlist_say $flat_said}]}
 }
 
+startup_quiz::add flat-netlist-last-word-gets-value {
+  type tf  kind shipped  topic {Flat netlist}
+  q   {A block is placed with LL=0.5u, and a transistor inside it ends its line with L=LL.
+       With Flat netlist on, that transistor's line in the netlist has L=0.5u.}
+  ok  true
+  why {The step that makes the flat netlist puts the block's value in where the parameter's
+       name stands as a word of a value field it works on. It once left a name that was the
+       last word of the line, and the simulator read that name at the top level: another
+       length, or a refused file. Now the last word gets the value like any other.}
+  proof {[P_has src/flatten.awk {while(match(s " ", pat))}]
+         && [P_has src/flatten.awk {pat = "[^a-zA-Z0-9_]" p "[^=a-zA-Z0-9_]"}]}
+}
+
+# Issue 2248.
+startup_quiz::add flat-netlist-lib-line-keeps-path {
+  type tf  kind myth  topic {Flat netlist}
+  q   {A code block has a .lib line with a blank ahead of it (the usual models block of a
+       sky130 bench has one). With Flat netlist on, the netlist has that line's path in
+       capitals, and the simulator does not find the file.}
+  ok  false
+  why {It was so, and for every .inc line too: the flat netlist is put in capitals, and a
+       line that names a file was known only where .lib or .include was the first character
+       of the line. Now a .lib, .include or .inc line keeps its path as typed, with blanks
+       or tabs ahead of it too, as the hierarchical netlist always did.}
+  proof {[P_has src/flatten.awk {!~/^[ \t]*(\.INC|\.LIB|\.WRITE|WRITE)/}]
+         && [P_has src/xschem.tcl {add checkbutton -label "Flat netlist" -variable flat_netlist}]}
+}
+
 startup_quiz::add flat-netlist-self-placing-subcircuit-stops {
   type tf  kind myth  topic {Flat netlist}
   q   {With Flat netlist on, a subcircuit that places itself makes Netlist write its file

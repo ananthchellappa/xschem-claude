@@ -1,6 +1,6 @@
 # 2175 — The flat netlist of a parameter handed down under its own name ends
 
-**STAMP:** `v1 claim=fixed tree=c81bc62c2 stamped=2026-12-12 fix=taken open=3`
+**STAMP:** `v1 claim=fixed tree=65bafd674 stamped=2026-12-13 fix=taken open=2`
 
 Item F of the twelfth round of the batch `doc/claude/left_1915_batch/`: one card of the batch's
 decision page (`the-flat-netlist-of-a-library-example-never-ends`, option `scan`), answered by
@@ -51,8 +51,9 @@ search goes on BEHIND the value that was put in, never through it.
   parameters keep their names in it (`B5_X1 X1_NET1 VSS V=PWL(V(R,VSS), 'VTH-0.1' VHI
   'VTH+0.1' 0 )`), as in the hierarchical netlist, for a level above to give. The second flat
   netlist is the first, byte for byte.
-- `W='W*2'` ends too: the source inside reads `V=''W*2'*3'`, the value put in once. That is
-  the line as it is written, not a line a simulator takes (Limits).
+- `W='W*2'` ends too: the source inside reads `V='(W*2)*3'`, the value put in once, in round
+  brackets with its own quotes taken off (issue 2247; before that it was `V=''W*2'*3'`, a
+  line no simulator takes).
 - Every other flat netlist of the library is the file it was. The list: the 182 sheets that
   `git ls-files xschem_library` names with `.sch` (the text of 44 of them holds an instance
   line with a parameter).
@@ -81,7 +82,9 @@ simulators, hierarchical against flat): `W={W*2}` at two levels with `.param W=1
 4 by hand and hierarchical, **2 flat**; `W={W*2}` at the middle level only, whose `W` is 1k,
 with another `.param W=5k` at the top: 2 hierarchical, **10 flat**; directly under the top: 2
 and 2, right; the same shapes in quotes: a line no simulator takes (`R=''W*2''`, a fatal error
-in both). A freeze was loud and a wrong value is not, so the step says it.
+in both; since issue 2247 the text is put in round brackets with its own quotes taken off,
+`R='(W*2)'`, and is read as the braces are). A freeze was loud and a wrong value is not, so
+the step says it.
 
 **What it says is issue 2247's now.** This issue at first said a sentence of its own
 (`own_name_say()`: "parameter W is handed down as an expression of its own name ... make the
@@ -109,7 +112,14 @@ In their place (`flat_held()` and its callers in `src/flatten.awk`; issue 2247 h
 Every flat netlist that ended before the round is the same bytes once the comment lines of
 issue 2247 are taken out (measured again with that issue, under `gawk` and under `mawk`: the
 182 library sheets, the twenty sheets of `sky130A/xschem_libs` with the most block instances,
-the look's 16 sheets and three decks, the 51 decks of that issue's second reader).
+the look's 16 sheets and three decks, the 51 decks of that issue's second reader). Three kinds
+of line changed after that, each by its own issue: the last word of a device's line that is a
+plain name of a parameter of its block now gets its value (issue 2247); a value that is more
+than one number or one name is put in so that it is read as one value (issue 2247: among the
+library's sheets the lines of `sar_adc`, `tb_sar_adc` and `0_examples_top` where a name in
+quotes has a value in quotes, `C=''1P/2''` before and `C='(1P/2)'` now); and a line that names a
+file keeps its path where it begins with a blank or a tab or its first word only begins `.inc`
+(issue 2248).
 
 **A subcircuit that places ITSELF** never ended either, and worse: measured by the second
 reader on the step alone, 2.7 GB written in 7 to 12 seconds, with no limit inside xschem, into
@@ -136,10 +146,12 @@ kB, with `gawk` and `mawk` alike.
   (Open 2). ngspice (the stock one and the user's build) takes this sheet neither hierarchical
   nor flat: both stop at the top level's `e2 ... and(2) ...` line (the second reader's run), so
   these lines are not what it stops at.
-- The value of a parameter that names itself is put in ONCE, as a text. In quotes that is a
+- The value of a parameter that names itself is put in ONCE, as a text. In quotes that was a
   line no simulator takes (`V=''W*2'*3'`, `R=''W*2''`: a fatal error in both simulators, the
-  second reader's decks); in braces it is right directly under the top and can be another
-  value below (2 for 4, 10 for 2: the section above; the netlist says so, issue 2247).
+  second reader's decks) until issue 2247 put such a text in round brackets with its own
+  quotes taken off (`V='(W*2)*3'`, `R='(W*2)'`). In braces or in quotes it is right directly
+  under the top and can be another value below (2 for 4, 10 for 2: the section above; the
+  netlist says so, issue 2247).
 - **OLDER, the same on the code before the round: an expression of ANOTHER name handed down
   at a middle level, and a subcircuit's default that is not handed down, are read at the top
   level too** (the second reader: `W={WM*2}` at the middle level with `.param WM=5k` at the
@@ -149,9 +161,9 @@ kB, with `gawk` and `mawk` alike.
   other's name by the place (`X=2k Y=X`, and crossed `W=WL WL=W`): the flat text differs by the
   awk and the names; since issue 2247 a line such a text is put into has a comment line where
   the line this awk wrote keeps the other field's name (issue 2247, Limits).
-- **OLDER, not built: a `.lib` line that begins with a blank gets its PATH in capitals** in the
-  flat netlist (the step's test for `.lib` starts at the first column; seen on two sheets of
-  `sky130A` by the second reader). Open 4; issue 2248.
+- ~~OLDER, not built: a `.lib` line that begins with a blank gets its PATH in capitals~~ in the
+  flat netlist (the step's test for `.lib` started at the first column; seen on two sheets of
+  `sky130A` by the second reader). Built as issue 2248.
 - A name that is given a value from above is replaced as before; a name nothing gives a value
   stays a name in the flat netlist, and the simulator will ask for it.
 - A subcircuit that places itself stops at the depth limit with a sentence (above). It was
@@ -183,8 +195,8 @@ kB, with `gawk` and `mawk` alike.
 3. ~~An expression handed down below the first level is read at the top level~~ Looked into
    (`/home/analog/gbs15/driver/look13_LA.md`) and built as issue 2247: the netlist says it. The
    cure that puts the caller's values into the expressions (`carry`) is Open 1 of that issue.
-4. **A `.lib` line that begins with a blank has its path in capitals in the flat netlist.**
-   Issue 2248 (the second part of the item that built issue 2247).
+4. ~~A `.lib` line that begins with a blank has its path in capitals in the flat netlist.~~
+   Built as issue 2248.
 
 ## Checks
 
@@ -207,5 +219,6 @@ xschem's own Netlist asked; its file is what the steps gave, the second is the f
 `Flat netlist` off the netlist is the hierarchical one. Rows E (no display only): every sheet
 of the library against a control copy of the step that holds the old search and writes no
 line of issue 2247; where the control ends the text is the same once those comment lines are
-taken out, the control stands on `sr_flop`, and the sheets that have the sentence of issue 2247
+taken out, but for the end of a line where the control left a plain name (issue 2247's row
+`A2247-E6`), the control stands on `sr_flop`, and the sheets that have the sentence of issue 2247
 are read line by line (row E4).

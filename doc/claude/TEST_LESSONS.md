@@ -2322,6 +2322,24 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   one, and the two said different things). Measure a claim about a block's parameters through
   all the steps (`awk -f spice.awk -- deck | awk -f flatten.awk`), and say in the row which
   road it takes.
+- **A row written to hold on both sides of a coming change proves nothing about the change**
+  (issue 2247: row `A2247-H8` took "the name is left and said" OR "the value is put in", so that
+  the first half of the work could land alone; it was green before and after the line that puts
+  the value in). Make such a row strict in the very change it waited for, and see it red on the
+  code before.
+- **A control copy of the old code compares "the same bytes" only until the tree means to change
+  a line** (issue 2247: every sheet of the library against a copy of the step that holds the old
+  search; the new rule for the last word of a line makes some sheets differ on purpose). Do not
+  loosen the comparison to "differs somewhere": say WHICH difference is meant (the same head, the
+  control's last word a plain name, the tree's another text), count those sheets in a row of
+  their own with two named ones, and keep every other difference red.
+- **A text that LOOKS bracketed is not one the simulator reads as bracketed: a row for a value
+  put into a netlist is judged by the figure, flat against hierarchical** (issue 2247: the
+  rows for a name that ends a field handed down a number and read the text; with `{G*2}` the
+  step wrote `I=V(N,0)/{G*2}`, and both simulators read braces and quotes inside an expression
+  as nothing, `V(N,0)/G*2`: 0.75 V for 3 V; a second reader simulated it). Give each form of value (a number, a name, braces, quotes, a sum with nothing around
+  it, a sign) to each place (the end, the middle, in quotes, in braces, a list of points) and
+  run both netlists; a text row beside the figure says WHICH text is meant.
 - **A cost of a millisecond or two is counted, not timed, on this machine**: the wall clock of
   one netlist moved by 40 % between two runs of the same build (another session's load). Wrap
   the Tcl proc the code asks (`abs_sym_path`) and compare the COUNT of its calls on the two

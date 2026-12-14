@@ -53,7 +53,10 @@ BEGIN{
 }
 {
  if(toupper($0) ~ /^[ \t]*\.CONTROL/) controlblock = 1
- if(controlblock == 0 && toupper($0) !~/^(\.INCLUDE|\.LIB|\.WRITE| *WRITE)/) $0=toupper($0)
+ # issue 2248: a line that names a file keeps its case (a path in capitals is another file), also
+ # where it begins with blanks or tabs. The simulators take every first word that begins .inc as
+ # an include line and every one that begins .lib as a lib line, so the test goes by the beginning
+ if(controlblock == 0 && toupper($0) !~/^[ \t]*(\.INC|\.LIB|\.WRITE|WRITE)/) $0=toupper($0)
  if(toupper($0) ~ /^[ \t]*\.ENDC/) controlblock = 0
  # allow to specify *.nodes[W]=2 or *.nodes["W"] = 2 metadata in the netlist for additional
  # custom devices nodes specification.
@@ -240,17 +243,17 @@ function expand(name, path, param,ports,   		# func. params
      else if(line[k] ~/=/) {
       split(line[k],parameter,"=")
       if(parameter[2] in paramarray2)
-       printf "%s ", parameter[1] "=" paramarray2[parameter[2]]
+       printf "%s ", parameter[1] "=" flat_as_value(paramarray2[parameter[2]])
       else if(name SUBSEP "param" SUBSEP parameter[2] in subckt)
-       printf "%s ",parameter[1] "=" subckt[name,"param",parameter[2]]
+       printf "%s ",parameter[1] "=" flat_as_value(subckt[name,"param",parameter[2]])
       else printf "%s ",line[k]
      }
-     else { # if parameter get actual value
-       if(line[k] in paramarray2) line[k] = paramarray2[line[k]]
+     else { # if parameter get actual value (an expression with nothing around it: in braces, issue 2247)
+       if(line[k] in paramarray2) line[k] = flat_as_word(paramarray2[line[k]])
        else { # try to see if parameter inside quotes or braces
          m = line[k]
          gsub(/[{}']/, "", m)
-         if(m in paramarray2) line[k] = paramarray2[m]
+         if(m in paramarray2) line[k] = flat_as_word(paramarray2[m])
        }
        printf "%s ", line[k]
      }
@@ -273,18 +276,95 @@ function expand(name, path, param,ports,   		# func. params
 # Each place of a parameter name is replaced once, scanning forward: the value that was put in is
 # never searched again, so a parameter handed down under its own name (VTH=VTH, W='W*2') ends
 # (issue 2175; before, the search started again from the beginning of the text and never ended).
+# The pattern wants a character behind the name, so it is asked of the text with a blank behind
+# it: a name that ends the text (R=RV, L=LLP on a MOSFET's line) is put in too (issue 2247).
+# A value is put in so that the simulator reads it as ONE value (flat_put_in(), issue 2247).
 function subst_param(s, pa,     p, ss, pat)
 {
   for(p in pa) {
     ss = ""
     pat = "[^a-zA-Z0-9_]" p "[^=a-zA-Z0-9_]"
-    while(match(s, pat)) {
-      ss = ss substr(s, 1, RSTART) pa[p]
+    while(match(s " ", pat)) {
+      ss = ss substr(s, 1, RSTART)
+      ss = ss flat_put_in(ss, pa[p], substr(s, RSTART + RLENGTH - 1))
       s = substr(s, RSTART + RLENGTH - 1)
     }
     s = ss s
   }
   return s
+}
+
+# issue 2247: the text that stands for the value v at one place of a parameter's name. t is the
+# text ahead of the name, r the text behind it. Both simulators read braces and quotes INSIDE an
+# expression as no brackets at all (V(A,B)/{G*2} is V(A,B)/G*2), so a value that is more than
+# one number or one name is put in round brackets there, its own braces or quotes taken off
+# (quotes inside quotes are refused). These places differ:
+# - the whole value of a field (the name right behind the = of a field's name, the end of the
+#   text or another field behind it): the value as it is written;
+# - one point of a pwl( ... ) list, or of a comma list of a field (IC=AV,AV,0): the simulators
+#   take a number or braces there, no brackets;
+# - a value that is already one number or one name: as it is, everywhere.
+function flat_put_in(t, v, r,     n)
+{
+  if(flat_one_word(v)) return v
+  n = length(t)
+  if(substr(t, n, 1) == "=" && substr(t, n - 1, 1) ~ /[A-Za-z0-9_]/ && \
+     (r ~ /^[ \t]*$/ || r ~ /^[ \t]+[A-Za-z_][A-Za-z0-9_]*=/)) return flat_as_value(v)
+  if(flat_pwl_point(t, r)) return flat_as_word(v)
+  if(v ~ /^[(][^()]*[)]$/) return v
+  if(v ~ /^[{][^{}]*[}]$/ || v ~ /^'[^']*'$/) v = substr(v, 2, length(v) - 2)
+  return "(" v ")"
+}
+
+# one number (3K, 1e-6, 10U) or one name, or nothing
+function flat_one_word(v)
+{
+  return (v ~ /^[ \t]*$/ || v ~ /^[A-Za-z_][A-Za-z0-9_]*$/ || \
+          v ~ /^([0-9]+[.]?[0-9]*|[.][0-9]+)([Ee][+-]?[0-9]+)?[A-Za-z]*$/)
+}
+
+# an expression with nothing around it that keeps it together (1K+2K, G*2, and (1K+2K) where it
+# stands as a word): names, numbers, signs and round brackets only; a number with a sign is none
+function flat_bare_expr(v)
+{
+  if(flat_one_word(v) || (v ~ /^[+-]/ && flat_one_word(substr(v, 2)))) return 0
+  return (v ~ /^[-+A-Za-z0-9_.(][-+*\/^A-Za-z0-9_.()]*$/ && v ~ /[-+*\/^(]/)
+}
+
+# the value as the whole value of a field (R=..., W=...): an expression with nothing around it
+# is read in pieces there (R=1K+2K is not 3K), so it gets round brackets
+function flat_as_value(v)
+{
+  if(flat_bare_expr(v) && v !~ /^[(][^()]*[)]$/) return "(" v ")"
+  return v
+}
+
+# the value as a word of its own (R1 A B 1K+2K, one point of a pwl list): round brackets are
+# not read there, braces are
+function flat_as_word(v)
+{
+  if(flat_bare_expr(v)) return "{" v "}"
+  return v
+}
+
+# is the place one point of a list: of a pwl( ... ) list (the bracket that is open there is
+# pwl's, and the name stands alone between commas, blanks or the brackets), or of a comma list
+# of a field outside every round bracket (IC=AV,AV,0: the name stands alone, a comma right
+# ahead of it or right behind it)
+function flat_pwl_point(t, r,     i, c, n, d, at)
+{
+  if(t !~ /[=,( \t]$/ || (r != "" && r !~ /^[,) \t]/)) return 0
+  n = length(t) ; d = 0
+  for(i = 1; i <= n; i++) {
+    c = substr(t, i, 1)
+    if(c == "(") {
+      d++
+      at[d] = (i > 3 && toupper(substr(t, i - 3, 3)) == "PWL" && substr(t, i - 4, 1) !~ /[A-Za-z0-9_]/)
+    }
+    else if(c == ")" && d > 0) d--
+  }
+  if(d > 0) return (at[d] && t !~ /=$/)
+  return (t ~ /,$/ || r ~ /^,/)
 }
 
 # One sentence of this step: a comment line in the flat netlist where it applies, and once for each
@@ -509,7 +589,7 @@ function flat_held_other(s, line, num, blk, pa, path, ask,     tw, none)
 {
   tw = (blk != topcell && line[1] == ".PARAM")
   if(!ask && !tw) return
-  if(s ~ /^[ \t]*\*/ || toupper(line[1]) ~ /^\.(INCLUDE|INC|LIB)$/) return
+  if(s ~ /^[ \t]*\*/ || toupper(line[1]) ~ /^\.(INC|LIB)/) return
   split("", none)
   if(ask) flat_held(blk, pa, substr(s, index(s, line[1]) + length(line[1])), "", none)
   if(tw) flat_twice(line, num)
@@ -544,7 +624,7 @@ function flat_twice_read(     j, s, w, pat)
   if(pat == "") return
   for(j = 0; j < lines; j++) {
     s = toupper(a[j])
-    if(s !~ pat || s ~ /^[ \t]*\*/ || s ~ /^[ \t]*\.(INCLUDE|INC|LIB)[ \t]/) continue
+    if(s !~ pat || s ~ /^[ \t]*\*/ || s ~ /^[ \t]*\.(INC|LIB)/) continue
     while(match(s, /[A-Za-z0-9_]+/)) {
       w = substr(s, RSTART, RLENGTH) ; s = substr(s, RSTART + RLENGTH)
       if(!(w in flat_pclash) || (w in flat_pread)) continue
