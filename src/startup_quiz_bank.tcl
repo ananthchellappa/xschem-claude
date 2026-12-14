@@ -1087,6 +1087,37 @@ startup_quiz::add autosave {
          && [P_has src/xschem.tcl {-title {Recover unsaved changes?}}] && [P_sub backup]}
 }
 # Issue 1951.
+startup_quiz::add earlier-work-question-not-given-up {
+  type tf  kind myth  topic {Earlier unsaved work}
+  q   {XSCHEM starts on a sheet that has unsaved work of an earlier session beside it, and its
+       window stays minimized for a minute. The question 'Recover unsaved changes?' is then
+       given up for this start.}
+  ok  false
+  why {False since issue 2290. While such a file is there the question is not given up: it
+       comes as soon as the window is on screen, no other dialog is up and nothing is in
+       hand (a selection alone does not hold it off). The tip of the day waits for it. Before,
+       it was tried for ten seconds and then dropped with no word.}
+  proof {[P_proc ::backup_offer_launch_left]
+         && [P_body ::backup_offer_launch_show {after 1000 [list backup_offer_launch_show $n]}]
+         && [P_body ::backup_offer_launch_show {& ~8}]}
+}
+startup_quiz::add earlier-work-kept-aside {
+  type mc  kind howto  topic {Earlier unsaved work}
+  q   {An earlier session left unsaved work beside tb.sch (the file tb~.sch) and you were never
+       asked about it (a script opened the sheet). Your first edit writes this session's sheet
+       into tb~.sch. Where is the earlier work?}
+  a   {{In a file tb_unsaved_<date>_<time>.sch beside the sheet; File > Open shows it}
+       {Gone: the first edit replaces it}
+       {In the undo list: press u}
+       {In /tmp, in the emergency-save folder}}
+  ok  0
+  why {Since issue 2291 the earlier file is copied first, beside the cell, under the cell's name
+       with _unsaved_ and that file's own date and time, and the status line says so. Open it
+       with File > Open; nothing removes it but you. After you answered the question (Cancel
+       says so in its box) the first edit replaces the file, as before.}
+  proof {[P_has src/save.c {"_unsaved_%s%s"}] && [P_proc ::autosave_aside_say] && [P_sub backup]
+         && [P_body ::xschem_recover_backup {xschem backup answered}]}
+}
 startup_quiz::add descend-refused-autosave-off {
   type tf  kind shipped  topic {Files}
   q   {With the autosave backup switched off (set autosave_backup 0), Ctrl-x or e on a sheet

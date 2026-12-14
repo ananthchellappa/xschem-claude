@@ -3696,6 +3696,11 @@ static int xschem_cmds_b(Tcl_Interp *interp, int argc, const char *argv[], int *
        * wrote it once (backup_disown_unheld(), save.c). */
       else if(!strcmp(argv[2], "mine")) Tcl_SetResult(interp, backup_is_this_sessions() ? "1" : "0", TCL_STATIC);
       else if(!strcmp(argv[2], "disown")) backup_disown_unheld();
+      /* issue 2291: answered -> the question `Recover unsaved changes?` was answered in this
+       * window about the autosave file beside the current cell, as that file is now: the first
+       * edit here does not keep it aside (backup_answer_note(), write_backup(), save.c). Removes
+       * and writes nothing. */
+      else if(!strcmp(argv[2], "answered")) { backup_answer_note(); Tcl_ResetResult(interp); }
       else if(!strcmp(argv[2], "name")) {
         char bak[PATH_MAX];
         if(xctx->sch[xctx->currsch] && backup_file_name(bak, S(bak), xctx->sch[xctx->currsch]))

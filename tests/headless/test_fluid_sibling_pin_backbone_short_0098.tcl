@@ -45,6 +45,11 @@ set ::autotrim_wires 1
 set ::enable_stretch 0
 
 set ::HERE [file dirname [file normalize [info script]]]
+# issue 2291: the fixture is edited where it lies in the tree, so the autosave the product
+# writes beside an edited sheet is switched off for this suite before its first load: it left
+# `fixture_0098_pre~.sch` beside the fixture, and a second run would now keep that file aside
+# under a name git shows.
+set ::autosave_backup 0
 xschem load [file join $::HERE fixture_0098_pre.sch]
 xschem zoom_full; update idletasks
 

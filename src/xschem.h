@@ -2905,6 +2905,10 @@ typedef struct {
                        * clear. Read by drop_owned_backup() alone. */
   char backup_said_path[PATH_MAX]; /* save.c, issue 1992: the autosave file and the cause that the */
   char backup_said_why[16];        /* sentence was last said for in this window (backup_failed_once()) */
+  int backup_answered_known;        /* save.c, issue 2291: 1 when the question `Recover unsaved changes?` was */
+  struct stat backup_answered_st;   /* answered in this window (backup_answer_note()), and what the autosave */
+  long backup_answered_nsec;        /* file it asked about was at the answer: write_backup() does not keep
+                                     * that file aside, the user has had the word about it */
   int backup_shared;  /* save.c, issue 2040: 1 while the sheet shown was taken from an autosave file
                        * that another window or tab of this xschem relies on (a door's new tab; the
                        * way up of a level marked 3 in sch_backup_tab[]) and no edit of its own was
@@ -4193,6 +4197,7 @@ extern int level_holds_edits(Xschem_ctx *c, int level); /* issue 1999: a level a
 extern int hierarchy_modified(void);
 extern int backup_is_this_sessions(void); /* issue 1959: `xschem backup mine` (save.c) */
 extern void backup_disown_unheld(void);   /* issue 1959: `xschem backup disown` (save.c) */
+extern void backup_answer_note(void);     /* issue 2291: `xschem backup answered` (save.c) */
 extern int ask_drop_unsaved(void); /* the UNSAVED question of every close; OK drops the "~" files too (save.c) */
 extern void copy_symbol(xSymbol *dest_sym, xSymbol *src_sym);
 extern void push_undo(void);

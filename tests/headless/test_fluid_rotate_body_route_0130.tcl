@@ -40,6 +40,11 @@ set cadence_compat 1
 set fluid_editing 1
 set orthogonal_wiring 1
 
+# issue 2291: the fixture is edited where it lies in the tree, so the autosave the product
+# writes beside an edited sheet is switched off for this suite before its first load (as
+# test_fluid_rotate_second_drag_0132 does since issue 1919): it left a `~` file beside the
+# fixture, and a second run would now keep that file aside under a name git shows.
+set ::autosave_backup 0
 xschem load [file join $repo xschem_libs_newsym/SANDBOX/test_hier_descend_etc/schematic/test_hier_descend_etc.sch]
 xschem set readonly 0
 

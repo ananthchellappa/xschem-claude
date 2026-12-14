@@ -11164,15 +11164,26 @@ proc xschem_recover_backup {cellfile} {
   set was [backup_offer_read $bak]
   # the box in view: above the window that asked and above a form of ours that stands over it
   # (the Library Manager), and inside the screen (backup_offer_box_front)
+  set ::backup_offer_kbd_was {}
   if {$top ne {}} { set ::backup_offer_front_id [after 60 [list backup_offer_box_front $top 0]] }
   set ans [eval $cmd]
   catch {after cancel $::backup_offer_front_id}
+  # issue 2290: the keyboard goes back to the window the box took it from
+  # (backup_offer_box_keyboard), if that window is still there
+  catch {
+    if {$::backup_offer_kbd_was ne {} && [winfo exists $::backup_offer_kbd_was]} { focus -force $::backup_offer_kbd_was }
+  }
+  set ::backup_offer_kbd_was {}
   # the box waits: an answer about a sheet that is no longer the one in front (a script closed
   # it or switched away meanwhile) loads and removes nothing
   set now {} ; set name {}
   catch {set now [xschem get current_win_path]}
   catch {set name [xschem get schname]}
   if {$now ne $win || $name ne $cellfile} { return 0 }
+  # issue 2291: an answer about the file as it was offered is the user's word about that file:
+  # noted for this window, so that its first edit does not keep the file aside as one that was
+  # never asked about (write_backup(), save.c). A file that changed under the box is not noted.
+  if {[backup_offer_read $bak] eq $was} { catch {xschem backup answered} }
   if {$ans ne {yes} && $ans ne {no}} { return 0 }
   # ...nor when the sheet was edited or the file changed while the box stood: the file then
   # holds other edits than the ones offered. Said, and nothing loaded or removed.
@@ -11234,9 +11245,32 @@ proc backup_offer_box_front {top n} {
   if {$w ne {} && [winfo viewable $w]} {
     catch {raise $w}
     catch {place_inside_screen $w}
+    catch {backup_offer_box_keyboard $w}
     return
   }
   if {$n < 60} { set ::backup_offer_front_id [after 50 [list backup_offer_box_front $top [expr {$n + 1}]]] }
+}
+# ISSUE 2290: THE BOX TAKES THE KEYBOARD WHEN IT IS PUT UP. Tk
+# asks for the keyboard for the box's default button before the box is on the screen and
+# gives it at the box's first sight; a window of xschem that asks for the keyboard in between
+# drops that request (the Library Manager of the user's start line asks again at idle:
+# libmgr::raise_to_front), and the box then stood on the screen with the keyboard in that
+# window's list: a key typed at the box went to the list. Now, when the box is on the screen and
+# the keyboard is in ANOTHER window of xschem, it is given to the box's default button (plain
+# `focus`: where another program has the keyboard nothing is taken from it), and the window
+# that had it is noted (::backup_offer_kbd_was) so that xschem_recover_backup gives it back
+# when the box goes. Where the box has the keyboard already this does nothing. The box's
+# words and buttons are untouched.
+proc backup_offer_box_keyboard {w} {
+  set f {}
+  catch {set f [focus -displayof $w]}
+  if {$f eq {} || [winfo toplevel $f] eq $w} return
+  set to $w
+  foreach c [winfo children $w] {
+    if {![catch {$c cget -default} d] && $d eq {active}} { set to $c ; break }
+  }
+  set ::backup_offer_kbd_was $f
+  catch {focus $to}
 }
 # The sheet of the start line (issue 1959). Called once by Tcl_AppInit when every file of the
 # launch is open (after the rc, the --script file and --command), in a session that has a
@@ -11290,20 +11324,61 @@ proc backup_offer_launch_note {} {
   }
   return $::backup_offer_launch_sheets
 }
+# ISSUE 2290: WHILE A FILE IS DUE THE QUESTION IS NOT GIVEN UP. The tries were counted (ten
+# seconds), and a start whose main window was not on screen for that long (minimized, on another
+# desktop, mapped late), or that had another dialog up or something selected, ended its offer
+# with nothing asked and nothing said; the first edit then wrote over the earlier session's
+# file. Now, while a file is due (backup_offer_launch_pending): the first tries come as before,
+# then one a second, with no count, until the window is on screen, no dialog holds a grab and
+# nothing is in hand; and the trying ends, unasked, only when nothing is left to ask about
+# (backup_offer_launch_left: the sheet was replaced, left by the way down, edited, or its file
+# is gone; an edit has then kept the file aside, issue 2291). A selection alone is nothing in
+# hand (the bit SELECTION of ui_state, xschem.h): a Yes reads the sheet again as any load does.
+# With no file due the tries are counted as before.
 proc backup_offer_launch_show {n} {
   if {[info commands winfo] eq {}} return
   set busy 0
   catch { if {![winfo viewable .] || [grab current] ne {}} { set busy 1 } }
   # something in hand already (a wire being drawn, a symbol being placed, a move): not now. A
   # Yes reads the sheet again, and must not do that under an operation.
-  catch { if {[xschem get ui_state] ne {0}} { set busy 1 } }
+  catch { if {([xschem get ui_state] & ~8) != 0} { set busy 1 } }
   if {$busy} {
-    # given up after the last try: nothing is asked and the file stays where it is
+    if {[backup_offer_launch_pending]} {
+      if {![backup_offer_launch_left]} { set ::backup_offer_launch_done 1 ; return }
+      if {$n < 40} { after 250 [list backup_offer_launch_show [expr {$n + 1}]] } else { after 1000 [list backup_offer_launch_show $n] }
+      return
+    }
+    # no file due: given up after the last try, nothing is asked
     if {$n < 40} { after 250 [list backup_offer_launch_show [expr {$n + 1}]] } else { set ::backup_offer_launch_done 1 }
     return
   }
   catch { backup_offer_launch_now }
   set ::backup_offer_launch_done 1
+}
+# issue 2290: 1 while a window or tab still shows the sheet the start line put in it
+# (backup_offer_launch_note), at the top level and unedited, with a file beside it that can
+# count (looked for by name, as backup_offer_launch_now looks for the other windows). Reads only.
+proc backup_offer_launch_left {} {
+  if {![info exists ::backup_offer_launch_sheets]} { return 0 }
+  array set shows {} ; array set edited {}
+  if {[catch {
+    foreach w [xschem windows] { set shows([lindex $w 0]) [list [lindex $w 4] [llength [lindex $w 6]]] }
+    if {[xschem get modified] ne {0}} { set edited([xschem get current_win_path]) 1 }
+    foreach e [xschem get unsaved_elsewhere] {
+      lassign $e p f l
+      if {[info exists shows($p)] && $f eq [lindex $shows($p) 0]} { set edited($p) 1 }
+    }
+  }]} { return 0 }
+  foreach e $::backup_offer_launch_sheets {
+    lassign $e p f
+    if {$f eq {} || ![info exists shows($p)] || [info exists edited($p)]} continue
+    if {[lindex $shows($p) 0] ne $f || [lindex $shows($p) 1] != 1} continue
+    set b "[file rootname $f]~[file extension $f]"
+    if {![file exists $b]} continue
+    if {[file exists $f] && [file mtime $f] >= [file mtime $b]} continue
+    return 1
+  }
+  return 0
 }
 # The question itself, for every window or tab that STILL SHOWS THE SHEET THE START LINE PUT IN
 # IT (backup_offer_launch_note), at the top level and unedited: a sheet loaded since, by a hand
@@ -20490,6 +20565,41 @@ proc autosave_failed_words {f {why {}} {sys {}} {tab 0}} {
     set bak "[file rootname [file tail $f]]~[file extension $f]"
   }
   set in [expr {$dir eq {} ? {} : " in $dir"}]
+  ## ISSUE 2291: the autosave file holds an earlier session's unsaved work that this window was
+  ## never asked about, and NO COPY OF IT COULD BE MADE (write_backup(), backup_aside_refused(),
+  ## save.c: the causes keep-*). That file is left as it is and this edit's autosave write is
+  ## refused: the file, the cause, what it means, then the cure that keeps that work FIRST and
+  ## what File > Save does to the file (the save removes it: remove_backup(), save.c). In a
+  ## folder that takes no new file only what can be done there is named: nothing is moved away
+  ## or removed there, so the file stays through the save and the next edit writes over it.
+  if {[string match keep-* $why]} {
+    set wanted {} ; catch {set wanted $::autosave_aside_wanted}
+    switch -- $why {
+      keep-folder { set cause "the folder [expr {$dir eq {} ? {of the sheet} : $dir}] takes no new file (it is read-only)" }
+      keep-taken  { set cause "the name [file tail $wanted] and its numbered ones (_2 to _99) are all taken by other files" }
+      keep-unread {
+        set cause "that file cannot be read"
+        if {$sys ne {}} { append cause " (the system says: $sys)" }
+      }
+      keep-long   { set cause "the copy's name would be too long" }
+      keep-full   { set cause "the disk is full, or a quota stops the write" }
+      default {
+        set cause "the copy could not be written"
+        if {$sys ne {}} { append cause " (the system says: $sys)" }
+      }
+    }
+    set cure "To keep that work, move $bak away first (its work is then kept, and the next edit\
+ is autosaved again). File > Save ends this too, but the save removes $bak and the work in it."
+    if {$why eq {keep-folder}} {
+      set cure "To keep that work, copy $bak into another folder first (it cannot be moved away\
+ from this one). File > Save writes the sheet in place and $bak stays through the save; the next\
+ edit after the save writes over it."
+    }
+    return "$name: the autosave file $bak$in holds unsaved work this window was never asked about\
+ (an earlier session's, or another session's that has this sheet open) and no copy of it could\
+ be made beside it ($cause), so it is left as it is and this edit and the later ones are not\
+ autosaved. $cure"
+  }
   switch -- $why {
     file {
       set cause ": $bak$in is read-only"
@@ -20535,6 +20645,14 @@ proc autosave_failed_words {f {why {}} {sys {}} {tab 0}} {
  ones after it are in the window only, and a crash would lose them. To keep them: $way."
 }
 proc autosave_failed_short {{why {}} {tab 0}} {
+  ## issue 2291: the earlier session's file that could not be copied is left, nothing written;
+  ## the cure that keeps its work first, as in the whole sentence (autosave_failed_words)
+  if {$why eq {keep-folder}} {
+    return {Autosave file not written: it holds earlier unsaved work. Copy it elsewhere to keep that, then File > Save.}
+  }
+  if {[string match keep-* $why]} {
+    return {Autosave file not written: it holds earlier unsaved work. Move it away to keep that; File > Save removes it.}
+  }
   ## issue 2099: beside another tab's edits, the way down's short form after the cause
   if {$tab && $why ni {full link dir}} {
     set way {save in the other tab and Reload here, or close it and Save here.}
@@ -20568,6 +20686,35 @@ proc autosave_failed_say {f} {
   ## issue 2174: the line is a refusal's whose cause ends (`autosave`): it comes down at the
   ## next write of the autosave file that works and at a save, if it still stands then
   catch {xschem statusmsg -hold -refusal autosave [autosave_failed_short $why $tab]}
+  return $msg
+}
+# ISSUE 2291: THE ONE SENTENCE OF AN EARLIER SESSION'S FILE KEPT ASIDE. Said by write_backup()
+# (save.c) after an edit has written this session's sheet into an autosave file that an earlier
+# session had left and that the question `Recover unsaved changes?` was never asked about:
+# where that file's bytes were kept first ($aside). $f is the cell. The status line of the
+# window, and the Command window (the terminal with no display), where the sentences of the
+# autosave file go. The words are kept in ::autosave_aside_said. Never raises, never waits,
+# asks nothing. Where no copy can be made nothing is replaced and this is not said: the write
+# is refused with its own sentence (autosave_failed_words, the causes keep-*).
+proc autosave_aside_words {f aside} {
+  set cell [file tail $f]
+  set bak "[file rootname $cell]~[file extension $cell]"
+  set whose "unsaved work this window was never asked about (an earlier session's, or another\
+ session's that has this sheet open)"
+  return "'$cell': this edit replaced the autosave file $bak, which held $whose. That work was\
+ kept first, as $aside: File > Open that file to see it. Nothing removes it but you."
+}
+proc autosave_aside_short {f aside} {
+  return "Earlier unsaved work kept as [file tail $aside] (File > Open)"
+}
+proc autosave_aside_say {f aside} {
+  set msg [autosave_aside_words $f $aside]
+  set ::autosave_aside_said $msg
+  catch {
+    if {[info procs ciw_echo] ne {}} { ciw_echo $msg note }
+  }
+  save_say_terminal $msg
+  catch {xschem statusmsg -hold [autosave_aside_short $f $aside]}
   return $msg
 }
 # issue 1975: the alert of three writes that are not a Save of the sheet and cannot open
