@@ -1545,6 +1545,40 @@ startup_quiz::add ctrl-w-asks-while-the-bench-runs {
          && [P_body ::ase::ui::runquit_follow {ase::ui::runquit_answer finish}]
          && [P_body ::ase::ui::lbl_runquit_ended {No simulation is running any more, so the question of}]}
 }
+# Issue 2265.
+startup_quiz::add close-quit-say-form-up {
+  type tf  kind myth  topic {Closing a tab}
+  q   {The form Edit Properties is up and the tab holds an unsaved edit. Ctrl+W asks whether
+       to save, over the form.}
+  ok  false
+  why {The question and the form are one window, so the question cannot come while a
+       property form is up. Since issue 2265 Ctrl+W and File > Quit Xschem say so in one line
+       that names the form, and close nothing: the tab, the form and what you typed stay.
+       Close the form and press again: the question comes as ever. Before, both did nothing
+       and said nothing.}
+  proof {[P_proc ::form_holds_question]
+         && [P_body ::close_schematic_window {[form_holds_question close]}]
+         && [P_body ::quit_xschem {[form_holds_question quit $door]}]
+         && [P_body ::form_holds_question {first: nothing was closed ($verb)}]
+         && [P_body ::property_form_up {{Edit Pin}}]}
+}
+# Issue 2265, its second reading (the driver's ruling R3 of 13 December 2026).
+startup_quiz::add form-typed-not-lost-at-close {
+  type tf  kind myth  topic {Closing a tab}
+  q   {The form Edit Properties holds a value you typed and did not apply, and the sheet has
+       no unsaved edit. Ctrl+W on the sheet closes it, and the typed value is gone.}
+  ok  false
+  why {While the form holds a change that was not applied, Ctrl+W, File > Quit Xschem and
+       the main window's close button where it ends xschem close nothing. One line names
+       the form and the cure: OK or Cancel there, then the key again. It stands in the form
+       itself, in the status line and in the Command window. With nothing typed the doors
+       close as before. Before, the value was gone without a word.}
+  proof {[P_proc ::slickprop::holds_typed]
+         && [P_body ::form_holds_question {slickprop::holds_typed}]
+         && [P_body ::form_holds_question {schpin::holds_typed}]
+         && [P_body ::close_schematic_window {[form_holds_question close {} typed]}]
+         && [P_body ::form_line_say {slickprop::limits_line $short}]}
+}
 startup_quiz::add two-spellings-silent-close {
   type tf  kind myth  topic {Two tabs, one autosave file}
   q   {A bench is open in one tab by its own path, with an edit. A tab that shows one of its
@@ -6554,9 +6588,37 @@ startup_quiz::add text-form-second-door {
        status line and the Command window say: Close the form that is open first. What you
        typed stays, and OK writes it. Before, the size field went back to the stored size.}
   proof {[P_proc ::form_up_say]
-         && [P_has src/editprop.c {"form_up_say view" : x == 1 ? "form_up_say editor" : "form_up_say edit")[0] == '1') return;}]
+         && [P_has src/editprop.c {"form_up_say view" : x == 1 ? "form_up_say editor" : "form_up_say edit")[0] == '1') return 1;}]
          && [P_body ::form_up_say {set line {Close the form that is open first}}]
          && [P_body ::form_up_say {[wm title .dialog] ne {Enter text}}]}
+}
+# Issue 2263.
+startup_quiz::add other-form-door-says-line {
+  type tf  kind myth  topic {Property form doors}
+  q   {The form Edit Properties of a device is up. You select a text and press q. The form
+       of the text opens beside it.}
+  ok  false
+  why {The two forms are one window, so the form of a text, a wire or a shape cannot come
+       while Edit Properties is up. Since issue 2263 the form's own line, the status line
+       and the Command window say: Close the form that is open first. Before, nothing came
+       and nothing was said. Press OK or Cancel in the form, then q.}
+  proof {[P_has src/editprop.c {return tcleval("form_up_say edit 1")[0] == '1';}]
+         && [P_body ::form_up_say {!$other && [info exists ::slickprop_form_open] && $::slickprop_form_open}]
+         && [P_body ::form_up_say {if {$other} { catch {slickprop::limits_line $line} }}]}
+}
+# Issue 2264.
+startup_quiz::add edit-prop-scope-asks-door-first {
+  type tf  kind myth  topic {Property form doors}
+  q   {The form Enter text of a text is up and you type xschem edit_prop selected in the
+       Command window. The next Edit Properties form of a device comes up with Apply to on
+       All Selected.}
+  ok  false
+  why {Since issue 2264 the command asks the door first: while a form is up it does nothing,
+       says Close the form that is open first, and leaves Apply to as it was. Before, the
+       setting changed although the door did nothing, and the next form wrote into every
+       selected device. With the device's own form up the command still sets its Apply to.}
+  proof {[P_has src/scheduler.c {if(edit_property_refused(0)) { Tcl_ResetResult(interp); return TCL_OK; }}]
+         && [P_order src/scheduler.c {if(edit_property_refused(0))} {tclsetvar("slickprop_apply_scope", argv[2]);}]}
 }
 # Issue 2165, the form of a pin placed on the sheet.
 startup_quiz::add pin-form-ok-other-tab {
@@ -7330,6 +7392,22 @@ startup_quiz::add propform-all-selected-says-unwritten {
          && [P_body ::slickprop::unwritten_say {set short "Nothing was written: }]
          && [P_body ::slickprop::left_out_say {selected devices $were not written}]
          && [P_body ::slickprop::ok {catch {slickprop::limits_line $left}}]}
+}
+# Issue 2266.
+startup_quiz::add propform-empty-count-says {
+  type tf  kind myth  topic {Apply to}
+  q   {Five sky130 resistors are selected, Apply to is on All Selected, you empty the ns field
+       and press OK. The form closes without a word.}
+  ok  false
+  why {An emptied field takes the attribute off, and All Selected takes it off every selected
+       device of the cell. Since issue 2266 one sentence says so, in the Command window and
+       in the status line (at Apply also in the form's own line), with the number of devices
+       that lost the attribute and the first names. The same for any field left empty:
+       mult, nf, m. One u puts it back. What is written is as it was.}
+  only  {[llength [info commands ::sky130_fet_drc]] > 0}
+  proof {[P_body ::slickprop::do_apply {slickprop::count_emptied_say $lost}]
+         && [P_body ::slickprop::count_emptied_say {was taken off $n $dev}]
+         && [P_body ::slickprop::count_emptied {xschem list_tokens $old 0}]}
 }
 startup_quiz::add limits-size-said-status-line {
   type tf  kind myth  topic {Typed commands}

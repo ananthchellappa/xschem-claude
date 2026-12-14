@@ -26,7 +26,8 @@
 ## instance's floating form left set), rows C the line in the Command window, rows W, R and
 ## G the forms of a wire, a rectangle and the sheet's own property, rows E the form `Edit
 ## Pin`, rows SR the form `Search`, rows I the instance's form (it floats and follows the
-## selection: left as it was), rows N the doors with no form up (they open what they
+## selection: left as it was; row I4, the door of a text under it, says the line since issue
+## 2263), rows N the doors with no form up (they open what they
 ## opened). Every form is answered from the event loop, as a hand does; every wait is a
 ## poll with a bound.
 
@@ -433,13 +434,16 @@ if {!$GUI} {
 
   set D_text_edit {xschem unselect_all ; xschem select text 0 ; t_menu prop Edit}
   set r [t_case {xschem select instance x1} $Q {t_type .dialog NOTE_A NOTE_TYPED} {t_fields .dialog} $D_text_edit OK]
+  ## (issue 2263: this door said nothing; the form of the text is the window the instance's
+  ## form holds and could not come. Now the line says why; the rest of the row is as it was.
+  ## The door's own suite is test_other_form_door_says_2263.)
   check "I4-2166 the form of x1 is up with the typed note, a text is selected by a command and\
- Properties > Edit is pressed for it: as before, no form of the text comes, nothing is said,\
- the typed note stays, and OK writes it into x1 ({typed is in the form; and after the door;\
- the old note is not}; {how the form was left; {the status line; windows that came; raised;\
- editor starts}}; the note of x1; the text)" \
-    [list [t_typed_in $r NOTE_A NOTE_TYPED] [t_rest $r] [lindex $r end 4] [lindex $r end 0]] \
-    [list {1 1 1} [list left [list {the line of the row} {} {} 0]] NOTE_TYPED {ALPHA 0.4 {}}]
+ Properties > Edit is pressed for it: no form of the text comes and the line says why (issue\
+ 2263), the typed note stays, and OK writes it into x1 ({typed is in the form; and after the\
+ door; the old note is not}; {how the form was left; {the status line; windows that came;\
+ raised; editor starts}}; the note of x1; the text; the line in the Command window)" \
+    [list [t_typed_in $r NOTE_A NOTE_TYPED] [t_rest $r] [lindex $r end 4] [lindex $r end 0] $::t_ciw] \
+    [list {1 1 1} [list left [list $SAY {} {} 0]] NOTE_TYPED {ALPHA 0.4 {}} [list $SAY]]
 
   ## ── E: THE FORM `Edit Pin` OF A PIN PLACED ON THE SHEET: IT DOES NOT WAIT, AND IT DOES NOT ──
   ## FOLLOW THE SELECTION EITHER: NO OTHER FORM COULD COME WHILE IT WAS UP, AND NOW THE LINE SAYS IT

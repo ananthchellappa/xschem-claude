@@ -1242,6 +1242,7 @@ proc slickprop::do_apply {} {
   variable identity_pending
   variable unwritten 0   ;# issue 2226: 1 while this press could write nothing under `All Selected`
   variable leftsaid {}   ;# issue 2226: the short sentence of what this press left unwritten
+  variable emptysaid {}  ;# issue 2266: the short sentence of the fields this press left empty on other devices
   variable switching     ;# issue 2226: 1 for the one call the question's Yes makes (slickprop::maybe_apply_then)
   set atyes [expr {[info exists switching] && $switching}]
   set switching 0
@@ -1340,6 +1341,10 @@ proc slickprop::do_apply {} {
     # the call and in the line, and the command does not read the box's variable.
     set newprop $::tctx::retval
     if {[info exists ::no_change_attrs] && [string is true -strict $::no_change_attrs]} { set newprop $oldprop }
+    # issue 2266: the devices that are about to lose a count the form left empty (read
+    # before the write: after it none has one)
+    set lost {}
+    if {$::slickprop_apply_scope in {selected all}} { catch {set lost [slickprop::count_emptied $oldprop $newprop]} }
     set did [xschem apply_properties $::slickprop_apply_scope $nav(disp_id) \
                $newprop $oldprop 1 $symbol]
     if {$did == -1} {
@@ -1368,6 +1373,8 @@ proc slickprop::do_apply {} {
       if {[llength $leftout] == 2 && [lindex $leftout 1] > [lindex $leftout 0]} {
         slickprop::left_out_say [expr {[lindex $leftout 1] - [lindex $leftout 0]}] [lindex $leftout 1]
       }
+      # issue 2266: a count left empty went off other devices than the one shown: said once
+      if {[llength $lost]} { catch {slickprop::count_emptied_say $lost} }
     }
   }
   set copy_cell 0
@@ -1435,6 +1442,96 @@ proc slickprop::left_out_say {n total} {
   catch {::ciw_echo "Edit properties: $n of the $total selected devices $were not written: `All Selected` writes the selected devices of the cell the form shows, and [expr {$n == 1 ? {this one is} : {these are}}] of another cell. Show one of them in the form with Prev or Next and press OK or Apply there." note}
   set leftsaid "$n of the $total selected devices $were not written (another cell): show one of them with Prev or Next and apply there"
   catch {xschem::field_say $leftsaid}
+}
+# issue 2266: A FIELD LEFT EMPTY UNDER `All Selected` SAYS ONE SENTENCE. An emptied field
+# takes its attribute off the device, and with `Apply to` on `All Selected` off every
+# selected device of the shown cell: a count of 5000 or 7 (or a `mult`) on a device nobody
+# looked at was gone (the symbol's own then holds), the form closed, and nothing was said.
+# What is written is as it was; the sentence is new. `All (same symbol)` makes the same
+# write over every device of the symbol on the sheet, and says the same sentence with its
+# own name. The driver's ruling R4 of 13 December 2026 (the second reading): EVERY field
+# left empty says it, no list of count attributes decides it.
+# slickprop::count_emptied <old> <new>: asked by slickprop::do_apply BEFORE the write, for
+# the edit <old> -> <new> of the shown device under one of those two settings. Answers {}
+# or {attributes names}: the attributes the shown device had and the edit leaves empty
+# that a device OTHER than the shown one, among those the write reaches, has set; and the
+# names of the devices that have one of them (the shown one too). The devices are the
+# engine's own list, the one the outline shows (`xschem highlight_scope`, asked once: it
+# draws that outline again). Nothing where no device but the shown one has such an
+# attribute: the hand that emptied the field saw that device. It writes nothing.
+# slickprop::count_emptied_say: the sentence after the write, whole in the Command window
+# and its short form in the status line of the schematic window; the count of devices, the
+# first three by name; one field by its name, several in one sentence (the first three,
+# then how many more). Said at OK and at Apply, which make the same write; the short form
+# is kept (slickprop::emptysaid) for the form's own line where the form stays up
+# (slickprop::press_line, ruling R1).
+proc slickprop::count_emptied {old new} {
+  variable nav
+  set toks {}
+  foreach tok [xschem list_tokens $old 0] {
+    if {[string trim [xschem get_tok $old $tok]] eq {} || [string trim [xschem get_tok $new $tok]] ne {}} continue
+    if {[lsearch -exact $toks $tok] < 0} { lappend toks $tok }
+  }
+  if {![llength $toks]} { return {} }
+  set went {} ; set rows {}
+  foreach id [xschem highlight_scope $::slickprop_apply_scope $nav(disp_id)] {
+    set ix [xschem instance_index $id]
+    if {$ix < 0} continue
+    set has {}
+    foreach tok $toks { if {[string trim [xschem getprop instance $ix $tok]] ne {}} { lappend has $tok } }
+    if {![llength $has]} continue
+    lappend rows [list [xschem getprop instance $ix name] $has]
+    if {$id != $nav(disp_id)} { foreach tok $has { if {[lsearch -exact $went $tok] < 0} { lappend went $tok } } }
+  }
+  if {![llength $went]} { return {} }
+  set out {} ; foreach tok $toks { if {[lsearch -exact $went $tok] >= 0} { lappend out $tok } }
+  set names {}
+  foreach r $rows { foreach tok [lindex $r 1] { if {[lsearch -exact $out $tok] >= 0} { lappend names [lindex $r 0] ; break } } }
+  return [list $out $names]
+}
+proc slickprop::count_emptied_say {lost} {
+  variable emptysaid
+  lassign $lost toks names
+  set scope [slickprop::scope_label $::slickprop_apply_scope]
+  set n [llength $names]
+  set dev [expr {$n == 1 ? {device} : {devices}}]
+  set who [join [lrange $names 0 2] {, }]
+  if {$n > 3} { append who " and [expr {$n - 3}] more" }
+  set k [llength $toks]
+  if {$k == 1} {
+    set what [lindex $toks 0]
+    set long "Edit properties: $what was left empty with `Apply to` on `$scope`, so $what was taken off $n $dev ($who). Undo (u) puts it back."
+    set short "$what taken off $n $dev: the field was empty and `Apply to` is on `$scope` (u undoes it)"
+  } else {
+    if {$k <= 3} { set what "[join [lrange $toks 0 end-1] {, }] and [lindex $toks end]" } else { set what "[join [lrange $toks 0 2] {, }] and [expr {$k - 3}] more" }
+    set long "Edit properties: $what were left empty with `Apply to` on `$scope`, so they were taken off $n $dev ($who). Undo (u) puts them back."
+    set short "$what taken off $n $dev: the fields were empty and `Apply to` is on `$scope` (u undoes it)"
+  }
+  catch {::ciw_echo $long note}
+  catch {xschem::field_say $short}
+  set emptysaid $short
+}
+# issues 2226 and 2266 (ruling R1): what this press said of the devices it wrote stands in
+# the form's own line while the form stays up (Apply; the OK that issue 2226 keeps up):
+# issue 2226's short sentence first, then issue 2266's. Answers how many it wrote there.
+proc slickprop::press_line {{left {}} {empty {}}} {
+  set t {}
+  foreach v [list $left $empty] { if {$v ne {}} { lappend t $v } }
+  if {[llength $t]} { catch {slickprop::limits_line [join $t {. }]} }
+  return [llength $t]
+}
+# issue 2265 (ruling R3): 1 while the instance's form is up FOR WRITING (not the viewer of a
+# read-only sheet, whose fields can be tried and never written) and holds a change that was
+# not applied. `here` 1: only when the form is of the window in front (the one Ctrl-w
+# would close). Reads only.
+proc slickprop::holds_typed {{here 0}} {
+  variable nav
+  if {![info exists ::slickprop_form_open] || !$::slickprop_form_open} { return 0 }
+  if {![llength [info commands winfo]] || ![winfo exists .dialog.fnav]} { return 0 }
+  if {[wm title .dialog] ne {Edit Properties}} { return 0 }
+  if {$here && [info exists nav(home)] && [lindex $nav(home) 0] ne {} && [lindex $nav(home) 0] ne [xschem get window_number]} { return 0 }
+  set d 0 ; catch {set d [slickprop::is_dirty]}
+  return [expr {$d ? 1 : 0}]
 }
 
 # Append one replayable apply command to the action log (Xschem.log) and mirror
@@ -1527,7 +1624,11 @@ proc slickprop::after_apply {did press} {
   if {[llength $press]} {
     set shown {}
     catch {set shown [lindex [slickprop::limits_inputs [slickprop::result]] 0]}
-    slickprop::limits_line [lindex [devlim::press_say $press $shown] 0]
+    set line [lindex [devlim::press_say $press $shown] 0]
+    ## issue 2266 (ruling L2 of the last pass): the fields this press left empty on other
+    ## devices, as a line of its own under the corrections' lines (their cap is as it was)
+    if {[info exists ::slickprop::emptysaid] && $::slickprop::emptysaid ne {}} { append line \n $::slickprop::emptysaid }
+    slickprop::limits_line $line
   }
 }
 
@@ -1540,9 +1641,8 @@ proc slickprop::apply_now {} {
   # issue 2167: what this Apply corrected stands in the form, which stays up
   slickprop::after_apply $did $press
   # issue 2226: so does what this Apply left unwritten, where the limits said nothing
-  if {![llength $press] && [info exists ::slickprop::leftsaid] && $::slickprop::leftsaid ne {}} {
-    catch {slickprop::limits_line $::slickprop::leftsaid}
-  }
+  ## issue 2266 (ruling R1): and the fields this Apply left empty on other devices
+  if {![llength $press]} { catch {slickprop::press_line $::slickprop::leftsaid $::slickprop::emptysaid} }
 }
 
 # The OK action: apply the current change set to the scope, then close.
@@ -1560,8 +1660,10 @@ proc slickprop::ok {} {
   # nothing. An OK that left nothing out closes at once, as ever.
   if {[info exists ::slickprop::leftsaid] && $::slickprop::leftsaid ne {} && [winfo exists .dialog]} {
     set left $::slickprop::leftsaid
+    set empty {} ; catch {set empty $::slickprop::emptysaid}   ;# issue 2266, ruling R1
     slickprop::after_apply $did $press
     catch {slickprop::limits_line $left}
+    if {$empty ne {}} { catch {slickprop::press_line $left $empty} }   ;# issue 2266: both sentences
     return
   }
   set ::tctx::rcode {ok}

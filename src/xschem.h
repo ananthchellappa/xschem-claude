@@ -4423,6 +4423,7 @@ extern void pop_undo_keep_selection(int redo, int set_modify); /* undo/redo, kee
 
 extern int get_instance(const char *s);
 extern void edit_property(int x);
+extern int edit_property_refused(int x); /* issues 2263, 2264: a door that does nothing while a form is up */
 extern void devlim_clamp(int i, const char *new_prop, const char *old_prop);
 extern int devlim_not_taken(int i, const char *tok, const char *val, char **why);
 extern int apply_instance_properties(const char *scope, unsigned int displayed_id,

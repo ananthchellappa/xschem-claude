@@ -1,6 +1,6 @@
 # 2166 — A second door into the properties does nothing while a form is up
 
-**STAMP:** `v1 claim=fixed tree=5482231da stamped=2026-12-11 fix=taken open=4`
+**STAMP:** `v1 claim=fixed tree=5482231da stamped=2026-12-11 fix=taken open=2`
 
 Item B, part 1, of the twelfth round of the batch `doc/claude/left_1915_batch/`: one card of
 the batch's decision page (`with-a-texts-form-up-two-doors-put-the-typed-size-back-and-select-all-then-ok-writes-the-typed-text-into-every-text`,
@@ -67,7 +67,7 @@ only the text's form lost something at a second door.
   what they did (the typed value stays in the form, View opens `View data` beside it, a key
   bound to `xschem edit_prop selected` sets the form's `Apply to`), and nothing is said.
   Pressed for a text, a wire or a shape with that form up, `q` and Properties > `Edit` open
-  nothing and say nothing, as before.
+  nothing; since 13 December 2026 they say the same line there (issue 2263).
 - **`Select all` then `OK` is as it was** (the user left that option): with the text's form
   up, Edit > `Select all` or Ctrl-a, then `OK`, writes the typed text into every text of the
   sheet. One `u` gives it back.
@@ -79,8 +79,9 @@ only the text's form lost something at a second door.
   next line is written there (issue 2078's sentence does the same). Open 4.
 - `Edit with editor` with another form than a text's up was not driven: it is not stopped
   (the answer of `form_up_say` for it is 0), so it does what it did before.
-- A typed `xschem edit_prop selected` while a form is up still sets the instance form's
-  `Apply to` before the door is asked (older; it is the command's own branch). Open 3.
+- A typed `xschem edit_prop selected` while a form is up set the instance form's `Apply
+  to` before the door was asked (older; it is the command's own branch). Since 13 December
+  2026 the command asks the door first (issue 2264).
 - Without a display no form comes up and the doors answer nothing, as before.
 - A script that calls `xschem edit_prop` while a form is up gets no error: the command does
   nothing and answers nothing, as the key does.
@@ -91,14 +92,13 @@ only the text's form lost something at a second door.
 
 ## Open
 
-1. With the INSTANCE's form up, `q` or Properties > `Edit` for a text, a wire or a shape
-   opens nothing and says nothing (older; the form of that object cannot come while `Edit
-   Properties` is up). Options: `say` the same line there; `leave` (as it is).
+1. BUILT on 13 December 2026 (issue 2263, the option `say`): with the INSTANCE's form up,
+   `q` or Properties > `Edit` for a text, a wire or a shape opened nothing and said nothing
+   (the form of that object cannot come while `Edit Properties` is up).
 2. `Select all` with a text's form up, then `OK` (the option `selection` of the card, not
    chosen): a form writes only into what was selected when it opened. Left to the user.
-3. A typed `xschem edit_prop selected` (or `all`) while a form is up sets the instance form's
-   sticky `Apply to` although the door then does nothing (older). Options: `build` the
-   command asks the door first (recommended; it is in the command's branch, a later batch);
-   `leave`.
+3. BUILT on 13 December 2026 (issue 2264, the option `build`): a typed `xschem edit_prop
+   selected` (or `all`) while a form is up set the instance form's sticky `Apply to`
+   although the door then did nothing (older). The command now asks the door first.
 4. The line stands in the status line after the form is closed, as issue 2078's does.
    Options: `leave` (recommended); `clear` it when the form closes.

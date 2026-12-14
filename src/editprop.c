@@ -1957,6 +1957,33 @@ static void log_prop_edit_replayable(int type, char **elem_names)
   }
 }
 
+/* THE ONE QUESTION OF THE DOORS INTO THE PROPERTIES: 1 when the door `x` (0 the form, 1 the
+ * editor, 2 the view) does nothing because a form is up; the line is then said (form_up_say,
+ * xschem.tcl) and the caller touches nothing. Asked by edit_property() first thing, and by
+ * the command `xschem edit_prop <scope>` before it sets the `Apply to` (issue 2264).
+ * issue 2166: a second door does nothing while a form is up. Asked before anything is
+ * set: the variables edit_property() writes (tctx::retval, props, tctx::hsize, tctx::vsize)
+ * are the ones the form that is up is bound to. With the instance's own form up, which
+ * floats, the answer is 0. The door is named: the text's form stops all three, any other
+ * form only the door `edit` (the view doors and the editor are as they were there).
+ * issue 2263: the instance's form floats and follows its devices, so with it up the door
+ * `edit` is the form's own only while a device is among what is selected. For a text, a
+ * wire, a shape or the sheet's own property (nothing selected) the door would ask for
+ * another form, which is the same window and cannot come: nothing came, nothing was said,
+ * and the terminal got the line of a script that failed. Now the same line is said there
+ * (the second word of form_up_say) and no form is asked for. A pin of a device opens a
+ * viewer in a window of its own: not stopped. Reads the selection; changes nothing. */
+int edit_property_refused(int x)
+{
+ if(!has_x) return 0;
+ if(tcleval(x == 2 ? "form_up_say view" : x == 1 ? "form_up_say editor" : "form_up_say edit")[0] == '1') return 1;
+ if(x != 0) return 0;
+ rebuild_selected_array();
+ if(xctx->lastsel == 1 && xctx->sel_array[0].type == INST_PIN) return 0;
+ if(xctx->lastsel > 0 && xctx->sel_array[set_first_sel(0, -2, 0)].type == ELEMENT) return 0;
+ return tcleval("form_up_say edit 1")[0] == '1';
+}
+
 /* x=0 use tcl text widget  x=1 use vim editor  x=2 only view data */
 void edit_property(int x)
 {
@@ -1965,13 +1992,9 @@ void edit_property(int x)
  int presel_n = 0;           /* count captured (lastsel may change in the x==0 slick loop) */
 
  if(!has_x) return;
- /* issue 2166: a second door does nothing while a form is up. Asked before anything is
-  * set: the variables written below (tctx::retval, props, tctx::hsize, tctx::vsize) are the
-  * ones the form that is up is bound to. One line says it (form_up_say, xschem.tcl); with
-  * the instance's own form up, which floats, the answer is 0. The door is named: the text's
-  * form stops all three, any other form only the door `edit` (the view doors and the editor
-  * are as they were there). */
- if(tcleval(x == 2 ? "form_up_say view" : x == 1 ? "form_up_say editor" : "form_up_say edit")[0] == '1') return;
+ /* issues 2166 and 2263: a door that would do nothing, or fail, while a form is up says
+  * its line and touches nothing (edit_property_refused(), above) */
+ if(edit_property_refused(x)) return;
  /* x==1 hands the text to an external editor and commits whatever comes back, with no
   * viewer mode; on a read-only sheet refuse it here, so every door (Q, the context
   * menu, `xschem edit_vi_prop`) is covered. x==0 opens the form as a viewer. */

@@ -4910,6 +4910,13 @@ static int xschem_cmds_e(Tcl_Interp *interp, int argc, const char *argv[], int *
           Tcl_SetResult(interp, "xschem edit_prop: scope must be current|selected|all", TCL_STATIC);
           return TCL_ERROR;
         }
+        /* issue 2264: THE DOOR IS ASKED FIRST. The `Apply to` was set before the door was
+         * asked whether it may open: with a form up the door did nothing (issue 2166) and the
+         * sticky setting had changed all the same, so the NEXT form of a device came up on
+         * `All Selected`. A refused door changes nothing: its line is said once, here
+         * (edit_property_refused(), editprop.c), and the command answers nothing, as the
+         * door does. Without a display there is no door to refuse: the setting is set. */
+        if(edit_property_refused(0)) { Tcl_ResetResult(interp); return TCL_OK; }
         tclsetvar("slickprop_apply_scope", argv[2]);
       }
       edit_property(0);

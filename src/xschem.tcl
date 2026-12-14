@@ -9120,17 +9120,144 @@ proc form_other_tab_say {what {cure {}}} {
 # `View data` beside the form and `Edit with editor` does what it did, as before.
 # The line goes to the Command window and to the status line (the status line of a window
 # taller than the screen is under its edge).
-proc form_up_say {{door edit}} {
+# issue 2263: `other` is 1 where the door is about to ask for ANOTHER form than the
+# instance's: `q` or Properties > `Edit` for a text, a wire, a shape or the sheet's own
+# property (edit_property_refused(), src/editprop.c). That form is this same window, so
+# with the instance's form up it could not come: nothing came and nothing was said (the
+# terminal got the raw line of a script that failed). There the instance's form is no
+# excuse: the same line is said and the door asks for no form.
+proc form_up_say {{door edit} {other 0}} {
   if {![llength [info commands winfo]] || ![winfo exists .dialog]} { return 0 }
-  if {[info exists ::slickprop_form_open] && $::slickprop_form_open && [winfo exists .dialog.fnav]} { return 0 }
+  if {!$other && [info exists ::slickprop_form_open] && $::slickprop_form_open && [winfo exists .dialog.fnav]} { return 0 }
   if {$door ne {edit} && [wm title .dialog] ne {Enter text}} { return 0 }
   set line {Close the form that is open first}
   catch {::ciw_echo $line error}
   catch {xschem::field_say $line}
+  ## issue 2263 (the driver's ruling R1 on its second reading): the instance's form is up and
+  ## in view, the status line can be under the screen's edge and the Command window under the
+  ## main window: the line also stands in that form's own line
+  if {$other} { catch {slickprop::limits_line $line} }
   ## issue 2192: the door did nothing, and the wrapper of its press is told so: the menu's
   ## entry leaves `# declined: xschem edit_prop` (`view_prop`, `edit_vi_prop`) in the session
   ## log where it left the live line, which a replay ran as a form that waits
   catch {door_press_declined [list xschem [dict get {edit edit_prop editor edit_vi_prop view view_prop} $door]]}
+  return 1
+}
+
+# issue 2265: WITH A PROPERTY FORM UP, Ctrl-w ON AN EDITED TAB AND File > `Quit Xschem` WITH
+# AN UNSAVED EDIT SAY ONE LINE THAT NAMES THE FORM. The question those doors ask (`Ask Save`,
+# proc ask_save) is the window `.dialog`, and so is every property form: with a form up the
+# question could not be made, its proc returned at once, and the door took that for a
+# Cancel: no question, nothing closed, not a word. The instance's `Edit Properties` floats,
+# so the key and the menu are reached under it; the forms that wait leave the menu free.
+# Asked by the two doors right before their questions (close_schematic_window at the key,
+# quit_xschem at File > `Quit Xschem` and its key): 1 when a property form is up AND the
+# door has a question to ask that cannot come; the sentence is said, whole in the Command
+# window and its short form, the way out first, in the status line, and the door then asks
+# nothing, closes nothing and switches to no other tab. Nothing is lost: the tab, the form
+# and what was typed in it stay; with the form closed the door asks as ever. (The other
+# way, the question raised over the form, would save or drop the sheet without the text
+# the form still holds.)
+# property_form_up: the title of the property form that is up, {} when none is: the
+# instance's `Edit Properties`, `Enter text` of a text, `Edit <kind> properties` of a wire,
+# a shape or a symbol's pin, `Edit Pin` of a pin placed on a sheet (schpin::edit_form, which
+# does not wait: ruling L1 of the last pass; row E1 of the issue's suite holds the title in
+# this list), `Text input` (the sheet's own property), and the
+# two viewers of a read-only sheet, `Properties (read-only)` and `Pin (read-only)` (ruling
+# R2: the way down opens a block read-only, and `q` there gives the viewer). A box that
+# asks (`Ask Save` itself) and the forms that are no property form are not told here: the
+# doors are as they were under them.
+# form_holds_question: `action` is close or quit, as hierarchy_ask is told; `door` is the
+# word quit_xschem got (`close` at the main window's close button). What the door would ask
+# about is read as its questions read it: the sheets of this window with unsaved edits
+# (hierarchy_unsaved_sheets, less the ones a close only carries), and at a Quit the unsaved
+# sheets of every other tab or window. Without a display no form is up: 0.
+# RULING R3 (the second reading, finding F5, older than this issue): WHAT IS TYPED INTO THE
+# FORM IS NOT LOST AT A CLOSE. With nothing unsaved the doors went on: Ctrl-w closed the
+# sheet under the form, File > `Quit Xschem` and the main window's close button ended
+# xschem, and a value typed into the form and not applied was gone without a word. Now,
+# while the instance's form holds a change that was not applied (slickprop::holds_typed),
+# those doors close nothing and say one line that names the form and its cure: OK or
+# Cancel there, then the door again. At Ctrl-w only when the form is of the window the key
+# would close (a tab beside it closes as before: nothing typed is lost). `part` is `typed`
+# where close_schematic_window asks for that rule alone, before anything is released.
+# With a form up that holds nothing typed and nothing unsaved the answer is 0 and the door
+# goes on as before. The form of a pin placed on a sheet is under the same rule (ruling L1:
+# schpin::holds_typed, a name or a direction that Apply would write).
+# form_line_gone (ruling L3 of the last pass): where a door of this issue then goes through
+# with the form still up, a line `... nothing was closed (...)` of this issue that stands in
+# the form's own line or in the status line is taken down: it is no longer true. Only this
+# issue's two lines, told by their words; any other sentence stays where it is.
+# form_line_say: the three places of a sentence said while a form is up (ruling R1): whole
+# in the Command window, its short form in the status line and in the form's own line when
+# the form has one (the instance's form and its read-only viewer: slickprop::limits_line;
+# the forms that wait have none). The status line's copy comes down when the form is closed
+# (form_line_down, ruling R7), if the window still reads it.
+# form_holds_ask_say (ruling R5): asked by ask_save where it cannot make its box because a
+# property form is in its place: File > `Open`, File > `Clear Schematic`, the way up from
+# an edited block. The door then does nothing, as before; now one line says why.
+proc property_form_up {} {
+  if {![llength [info commands winfo]] || ![winfo exists .dialog]} { return {} }
+  set t {} ; catch {set t [string trim [wm title .dialog]]}
+  foreach p {{Edit Properties} {Enter text} {Edit * properties} {Edit Pin} {Text input} {Properties (read-only)} {Pin (read-only)}} {
+    if {[string match $p $t]} { return $t }
+  }
+  return {}
+}
+proc form_line_down {w short} {
+  if {$w ne {.dialog}} { return }
+  catch { if {[xschem get statusmsg] eq $short} { xschem statusmsg {} } }
+}
+proc form_line_gone {} {
+  foreach p {{Close the form `*` first: nothing was closed (*)} {Press OK or Cancel in the form `*` first: nothing was closed (*)}} {
+    catch { if {[string match $p [lindex $::slickprop::limline 0]]} { slickprop::limits_line {} } }
+    catch { if {[string match $p [xschem get statusmsg]]} { xschem statusmsg {} } }
+  }
+}
+proc form_line_say {long short} {
+  catch {::ciw_echo $long error}
+  catch {xschem::field_say $short}
+  catch {slickprop::limits_line $short}
+  catch {bind .dialog <Destroy> +[list form_line_down %W $short]}
+}
+proc form_holds_question {action {door {}} {part all}} {
+  set form [property_form_up]
+  if {$form eq {}} { return 0 }
+  set n 0
+  catch {
+    set cur [xschem get currsch]
+    foreach lv [hierarchy_unsaved_sheets] {
+      if {[lindex $lv 0] != $cur && [hierarchy_level_carried $action [lindex $lv 0]]} { continue }
+      incr n
+    }
+    if {$action eq {quit}} {
+      set me [xschem get current_win_path]
+      foreach e [xschem get unsaved_elsewhere] { if {[lindex $e 0] ne $me} { incr n } }
+    }
+  }
+  set typed 0
+  if {!$n} { catch {set typed [slickprop::holds_typed [expr {$action eq {close}}]]} }
+  if {!$n && !$typed} { catch {set typed [schpin::holds_typed [expr {$action eq {close}}]]} }
+  if {$part eq {typed} ? !$typed : (!$n && !$typed)} { if {$part ne {typed}} { form_line_gone } ; return 0 }
+  set verb [lindex [hierarchy_door_words $action] 1]
+  set again [expr {$action ne {quit} ? {press Ctrl-w again} : $door eq {close} ? {close the window again} : {quit again}}]
+  if {$n} {
+    form_line_say "$verb: nothing was closed, because the question about the unsaved changes cannot be asked while the form `$form` is open. Close that form first, then $again." \
+      "Close the form `$form` first: nothing was closed ($verb)"
+  } else {
+    form_line_say "$verb: nothing was closed, because the form `$form` holds a change that was not applied. Press OK or Cancel in that form first, then $again." \
+      "Press OK or Cancel in the form `$form` first: nothing was closed ($verb)"
+  }
+  return 1
+}
+proc form_holds_ask_say {ask} {
+  set form [property_form_up]
+  if {$form eq {}} { return 0 }
+  ## the main window's close button where it closes the tab in front (issue 2050's road) is
+  ## as it was: it stands beside a question that is open there
+  for {set k [info level]} {$k > 0} {incr k -1} { if {[lrange [info level $k] 0 1] eq {close_schematic_window button}} { return 0 } }
+  form_line_say "The question `[string trim [lindex [split $ask \n] 0]]` cannot be asked while the form `$form` is open, so nothing was done. Close that form first, then do it again." \
+    "Close the form `$form` first: a question could not be asked, nothing was done"
   return 1
 }
 
@@ -15408,7 +15535,8 @@ proc ask_save_kbd_in_text {w} {
 proc ask_save { {ask {save file?}} {cancel 1}} {
   global wm_fix
   set tctx::rcode {}
-  if { [winfo exists .dialog] } return
+  ## issue 2265, ruling R5: a property form is in the box's place: one line says so
+  if { [winfo exists .dialog] } { catch {form_holds_ask_say $ask} ; return }
   array unset ::ask_save_up                    ;# issue 2035: the releases this box has seen
   set kbd_was_ {} ; catch {set kbd_was_ [focus]} ;# issue 2227: where the keyboard is when the box is asked
   set busy_mark_ [xschem wait_mark] ;# issue 2078: the mark comes off the window that got it
@@ -16855,6 +16983,17 @@ proc schpin::apply {} {
     set ::tctx::applied 1
     catch {xschem redraw}
   }
+}
+
+# issue 2265 (ruling L1 of the last pass): 1 while this form is up FOR WRITING (title `Edit
+# Pin`; not the viewer of a read-only sheet) and holds a name or a direction that Apply would
+# write (schpin::apply's own two tests). `here` 1: only when the form is of the window in
+# front, the one Ctrl-w would close (as slickprop::holds_typed). Reads only.
+proc schpin::holds_typed {{here 0}} {
+  variable name; variable dir; variable name0; variable dir0; variable home
+  if {![llength [info commands winfo]] || ![winfo exists .dialog.f.cd] || [wm title .dialog] ne {Edit Pin}} { return 0 }
+  if {$here && [lindex $home 0] ne {} && [lindex $home 0] ne [xschem get window_number]} { return 0 }
+  return [expr {($name ne $name0 && [string trim $name] ne {}) || $dir ne $dir0}]
 }
 
 proc schpin::edit_form {} {
@@ -22607,7 +22746,12 @@ proc tab_run_close_again {win top} {
 proc close_schematic_window {{door key}} {
   if {[quit_second_press]} return   ;# issue 2105: a Quit is under way, its form comes to the front
   if {$door eq {key} && ![tab_run_close_ask]} return   ;# issue 2200: this bench's run is under way
+  ## issue 2265, ruling R3: at the key, the form of this window holds a change that was not
+  ## applied and the sheet has nothing unsaved: one line, and nothing is released or closed
+  if {$door eq {key} && [form_holds_question close {} typed]} { catch {door_press_declined close_schematic_window} ; return }
   if {[close_without_a_word]} { xschem exit force ; return }   ;# issue 2077
+  ## issue 2265: at the key, a property form is up and the question cannot come: one line
+  if {$door eq {key} && [form_holds_question close]} { catch {door_press_declined close_schematic_window} ; return }
   if {![hierarchy_close close]} return
   xschem exit force   ;# prompts already handled above -> force skips the generic one
 }
@@ -23087,6 +23231,13 @@ proc quit_xschem { {force {}} {door {}}} {
 
   # Issue 1979: a simulation of ASE-L is under way: ask before anything is asked or closed
   if {$force eq {} && ![run_close_ask $again]} { catch {door_press_declined quit_xschem} ; return }
+
+  # Issue 2265: a property form is up and the questions below cannot come: one line that
+  # names the form, and nothing is asked, switched or closed (form_holds_question). At File >
+  # `Quit Xschem`, its key, and (ruling R3) the main window's close button where it ends
+  # xschem (`door` is close); also when nothing is unsaved and the form holds a change that
+  # was not applied.
+  if {$force eq {} && [form_holds_question quit $door]} { catch {door_press_declined quit_xschem} ; return }
 
   # Issue 1978: ALL THE QUESTIONS FIRST, THEN THE CLOSING. Quit used to ask and close in one
   # pass: the window it was pressed in, then each unsaved ASE-L session (closed at once at Yes
