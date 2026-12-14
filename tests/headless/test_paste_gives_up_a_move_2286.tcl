@@ -17,6 +17,8 @@
 #   B*  one level down;  C*  the undo in memory
 #   Q*  a move that only waits for its click; nothing under way; a paste already in hand
 #   K*  one key further: the Delete key, `u` and `U`
+#   H*  a drag with the button still held, Ctrl-v, the release (pinned, never red): the
+#       copy is put down at the release, with no click, and one `u` takes it back
 #   L*  the session log (with --logdir): the session's lines given again leave its sheet
 #
 # Seen red on the code before the cure: see the receipt
@@ -272,6 +274,80 @@ group K {
     Ukey
     check "K2 the steps of P1, the copy put down, `u` (the sheet as loaded), then `U`: the copy RD1 is on the sheet again and R1 and the wires are as loaded (the sheet as after the put-down)" \
         [list $back [expr {[sheet] eq $s1}] [has RD1] [at_of R1]] [list 1 1 1 [lindex $s0 2]]
+    tidy
+}
+
+group H {
+    # A DRAG WITH THE BUTTON STILL HELD, THEN Ctrl-v. PINNED, NEVER SEEN RED: what the door of
+    # this issue does there, written down so that a change of it is seen. The door gives the
+    # drag up as it gives up a move begun by a key. The copy that comes in hand is a move of
+    # its own and the drag's flag still stands, so the button's release ends it as it ends a
+    # drag (handle_button_release(), src/callback.c): the copy is put down where the pointer
+    # is, with no click. Nothing is lost and one `u` takes the copy back. The issue's file,
+    # Limits, says why the copy is not made to wait for a click.
+    foreach {tag moved text} {
+        H1 0 {the release where the pointer is}
+        H2 1 {the pointer moved on with the button held, the release}
+    } {
+        begin_case
+        set s0 [sheet]
+        copy_rd
+        lassign [scr 200 0] sx sy
+        xschem callback .drw 6 $sx $sy 0 0 0 0 ; xschem callback .drw 4 $sx $sy 0 1 0 0
+        lassign [scr 230 20] dx dy ; xschem callback .drw 6 $dx $dy 0 0 0 256
+        lassign [scr 260 40] dx dy ; set ::LAST [list $dx $dy] ; xschem callback .drw 6 $dx $dy 0 0 0 256
+        set was [list [bit 32] [at_of R1]]
+        set ::CIW {}
+        key 118 4
+        set at_door [list [bit 256] [at_of R1] [expr {[wl] eq [lindex $s0 1]}] [selnames] [line] [told] [xschem get modified]]
+        if {$moved} {
+            foreach {x y} {300 100 320 120} {
+                lassign [scr $x $y] dx dy ; set ::LAST [list $dx $dy] ; xschem callback .drw 6 $dx $dy 0 0 0 256
+            }
+        }
+        xschem callback .drw 5 $dx $dy 0 1 0 256 ; update idletasks
+        set rel [list [under_way] [bit 256] [xschem get instances] [has RD1] [at_of R1] [expr {[wl] eq [lindex $s0 1]}] [selnames]]
+        hover 400 160 ; esc
+        ukey
+        check "$tag RD copied, R1 dragged with the button held, Ctrl-v, $text: at the key the drag is given up (R1 at its place, the wires as loaded, the sentence once, the title clean) and the copy RD1 is in hand; at the release the copy is put down (nothing in hand, 13 devices, RD1 alone selected, R1 and the wires as loaded); one `u` gives the sheet as loaded" \
+            [list $was $at_door $rel [expr {[sheet] eq $s0}]] \
+            [list {1 {260 40}} [list 1 [lindex $s0 2] 1 RD1 {Paste: move given up, as Escape does} 1 0] [list 0 0 13 1 [lindex $s0 2] 1 RD1] 1]
+        tidy
+    }
+    # the END of a wire dragged, one wire in the clipboard: the same, and the wire that was
+    # dragged is as it was
+    begin_case
+    xschem wire 600 -200 700 -200 ; xschem wire 600 -300 700 -300 ; xschem set_modify 0 ; xschem unselect_all
+    set s0 [sheet]
+    proc four {} {
+        set o {} ; set n [xschem get wires]
+        for {set i 0} {$i < $n} {incr i} { lappend o [lrange [xschem wire_coord $i] 0 3] }
+        return $o
+    }
+    set w0 [four]
+    clickat 650 -300 ; key 99 4 ; clickat 620 300
+    hover 700 -200 ; lassign [scr 700 -200] sx sy ; xschem callback .drw 4 $sx $sy 0 1 0 0
+    lassign [scr 730 -200] dx dy ; xschem callback .drw 6 $dx $dy 0 0 0 256
+    lassign [scr 760 -200] dx dy ; set ::LAST [list $dx $dy] ; xschem callback .drw 6 $dx $dy 0 0 0 256
+    set was [list [bit 32] [nsel]]
+    set ::CIW {}
+    key 118 4
+    set at_door [list [bit 256] [line] [told] [xschem get modified]]
+    xschem callback .drw 5 $dx $dy 0 1 0 256 ; update idletasks
+    set new {} ; set kept 0
+    foreach w [four] { if {[lsearch -exact $w0 $w] >= 0} { incr kept } else { lappend new $w } }
+    set whole 0
+    if {[llength $new] == 1} {
+        lassign [lindex $new 0] x1 y1 x2 y2
+        set whole [expr {$y1 == $y2 && abs($x2 - $x1) == 100}]
+    }
+    set rel [list [under_way] [bit 256] [xschem get wires] $kept [llength $new] $whole]
+    hover 400 160 ; esc
+    ukey
+    check "H3 two wires added, the second copied, the END of the first dragged 60 right with the button held, Ctrl-v, the release: at the key the drag is given up with the sentence, once, and the title is clean; at the release nothing is in hand, the five wires of before are as they were (the dragged one too) and there is one more, a whole wire 100 long; one `u` gives the sheet as before the drag" \
+        [list $was $at_door $rel [expr {[sheet] eq $s0}]] \
+        [list {1 1} [list 1 {Paste: move given up, as Escape does} 1 0] [list 0 0 6 5 1 1] 1]
+    rename four {}
     tidy
 }
 

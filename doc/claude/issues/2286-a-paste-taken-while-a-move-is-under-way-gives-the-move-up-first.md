@@ -103,12 +103,25 @@ other set of keys; the stock settings with `infix_interface` off and on; `fluid_
 off), Y (a copy under way), D (Edit > `Paste`, the right-button menu's `Paste`, a file merged, the replay's
 line), B (one level down, in a block whose device has a wire on each pin), C (the undo in
 memory), Q (controls: a move that only waits, nothing under way, a paste already in hand),
-K (one key further: the Delete key after the put-down; `u` then `U`), L (under `--logdir`:
+K (one key further: the Delete key after the put-down; `u` then `U`), H (a drag with the
+button still held, Ctrl-v, the release: pinned, never red; Limits), L (under `--logdir`:
 the session's lines given again). Which rows are red on the code before, and how each was
 seen so, is in the receipt.
 
 ## Limits
 
+- **A paste taken during a DRAG with the button still held is put down at the button's
+  release, with no click.** The door gives the drag up as it gives up a move begun by a key
+  (the device is back, the sentence is said). The copy that comes in hand is a move of its
+  own, and `handle_button_release()` (`src/callback.c`) ends it as it ends a drag, because
+  the drag's flag (`drag_elements`) still stands: the copy is put down where the pointer is.
+  Measured on the landed code, off screen, on 14 December: a device dragged and Ctrl-v with
+  the pointer still and with the pointer moved on; the end of a wire dragged with one wire
+  in the clipboard. In each the thing that was dragged is back as it was, the copy is whole,
+  and one `u` takes it back. Rows H pin it. Not built: the copy waiting for a click. That
+  needs the flag cleared at the door AND a guard in `handle_motion_notify()`, whose
+  selection-box arm starts on a motion with the button held and no drag flagged (read, not
+  measured: the box's start would take the selection off the copy in hand).
 - **A form with a distance given while a move is under way is not gated**, except the
   paste's (`xschem paste dx dy` goes through the same function as Ctrl-v and is gated with
   it): `xschem rect x1 y1 x2 y2` or `xschem instance ...` given by a script while a block
