@@ -2454,8 +2454,11 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   gesture path crashes under `--nogui` keeps an `hcases` entry as a crash guard and so
   gets two blocks in the verdict (`test_fluid_editing`: `RESULT: SKIP (no X)` in one, its
   checks in the other).
-- `test_rdw_window_1245` is not registered (checked 2026-11-21) and has an unfixed tooltip
-  flake (`HT9`/`HT12`/`HT15`).
+- `test_rdw_window_1245` is registered in both lists since issue 2275 (2026-12-13). Until
+  then three of its rows stood wrong unseen (two counted the suite's own clean-up command,
+  one pinned a rule issue 1970 had replaced). Its tooltip rows (`FZ11`, `FZ17`, `FZ18`,
+  `HT9`, `HT12`, `HT15`) were red on a screen 1366 by 768 (the suite put its windows where
+  a larger screen has room) and hold on both sizes since the repair pass of issue 2275.
 - T1's `hcases` arm strips `DISPLAY` (`env -u DISPLAY` on `hccmd` and `xtcmd`, fenced by
   rows `X1`–`X4` of `test_home_isolation`); `run_suites.sh --nogui` attaches `:99`, so a
   suite's check count can differ between the two.
@@ -2648,6 +2651,31 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
     box came). The commit under test changed the OP Analyzer's window alone; the suite
     alone, started as the lane starts it, passed 3 times of 3 at the same commit, and the
     whole T1, run again at the same commit, was green. Nothing was changed.
+    Since issue 2275 rows `T2` to `T5` wait on the box's own event (its `<Map>`, taken by
+    a binding on the class `Dialog`) and a miss says which thing happened:
+    `offer-ended-without-a-box`, `box-came-late`, `box-not-in-view-at-the-look`,
+    `box-never-came` or `a-second-box-came`, with what the offer's own conditions read
+    (the things it calls busy, what its two procs answered, the file's conditions).
+    `T_1959_BOX_BOUND=<ms>`, `T_1959_BOX_HIDE=1`, `T_1959_OFFER_BUSY=1` and
+    `T_1959_ASK_NOTHING=1` force them. THE SUITE IS REGISTERED: left in the shell that
+    starts the regression, a small `T_1959_BOX_BOUND` and `T_1959_OFFER_BUSY=1` redden rows
+    `T2` to `T4`, `T_1959_BOX_HIDE=1` and `T_1959_ASK_NOTHING=1` rows `T2` to `T5` (the red
+    row's word then carries `switches=`); a `T_1959_BOX_BOUND` above the suite's own bound
+    reddens nothing and lets a late box pass. Whenever any `T_1959_*` is set the suite
+    prints one `note:` line that names them, on a pass too: read it before the verdict.
+  - 2026-12-13, a third observation, the first that named itself: row `T2`, the suite
+    alone on a display, load 14 to 17 from other sessions: no box in 20 s, and the start
+    line's offer had written its end mark (the main window in view, no grab, no gesture at
+    the bound). The offer ended and had not asked: the PRODUCT's side, not a late box and
+    not a box out of view. The suite passed in the runs before and after it. Why the offer
+    asks nothing there is open (issue 2275, Open 5); the row reads the offer's conditions
+    at the moment it ends since then.
+    EXPLAINED the same evening, by a forced race and not by a caught red (issue 2275,
+    the hunt for row `T7`): the suite's own fixture. `earlier` stamped the bench's file again from the clock after the window had
+    loaded it; when the second turned between `fresh` and `earlier` the editor marked the
+    sheet as changed at its next event and the offer asked nothing. Forced, cured (the
+    bench's file keeps the time `fresh` gave it). The two older `box-never-seen` are the
+    same shape; not proved.
   - 2026-12-12, one observation: `test_replayed_quit_box_takes_keyboard_2227`, display
     arm, row `K9`, inside a full T1 only (the widget with the keyboard read as none right
     after the box had gone; the suite alone passed 8 times of 8 and the whole T1, run
@@ -3079,6 +3107,69 @@ the full regression. When a row is added that calls `ase::sim_register`, put
 - **A log line is a Tcl command: match its words, not its braces** (issue 2239). The
   session log writes `xschem instance lab_pin.sym ...`; `test_action_replay.sh` asked for
   `{lab_pin.sym}` and was red on a line that replays.
+- **A row that counts what the Command window was told takes its count before the row's
+  own clean-up** (issue 2275). With the session log on, a command of the SUITE that is
+  logged (`xschem unselect_all` over a selection) is mirrored into the Command window
+  through `ciw_echo`; rows `K7` and `K8` of `test_rdw_window_1245` emptied their recorder,
+  ran that command and then counted, and were red on the display lane only. Empty the
+  recorder after the clean-up, count before it, and end a stand-in for `ciw_echo` with
+  `return`.
+- **A wait for a box is a binding on the box, not a timer that looks for it** (issue 2275).
+  A poll that never met its box went on polling through the rows behind its own and could
+  answer THEIR box; and one word (`box-never-seen`) stood for a box that came late and for
+  a box that was gone at the second look. Bind the box's `<Map>` on its class, look
+  `hold` ms after that, give every way of missing its own word, answer a box that stands
+  at every miss, and end the wait in the row that began it. A box can still come AFTER the
+  row has its word (the bound is over; the offer's end mark was written by a chain of an
+  earlier start), or after the row's own box was answered (a product that asks twice), or
+  between two rows: give EVERY state of the wait an arm that answers it, and a row that
+  names it. Left standing, it held the suite until its time limit. And DRIVE the case in a
+  row that is bounded by a timer of its own (row `T7`: the product made to ask twice), so
+  that a wait that loses the arm again gives a red row and not a stall.
+- **The suite's watchdog makes `::puts` a Tcl proc** (`tests/headless/scratch.tcl`). A row
+  that asks "is `puts` Tcl's own command again" is red in every suite that sources it. Ask
+  it of the command UNDER the wrapper: `[catch {info body ::__wd_real_puts}]` is 1 for
+  Tcl's own command and 0 for somebody's proc. "The same as before the action" alone is
+  the weaker claim: a capture that stood before the row's first read passes it (row `PC6`
+  of `test_ciw_puts_capture` was turned that way once and holds both legs since). And
+  "under the wrapper" alone passes a capture that stands OVER the wrapper: ask at the
+  row's first read that `::puts` itself is the wrapper (its body calls `::__wd_real_puts`).
+- **A fixture's places are the screen's** (issue 2275). The six tooltip rows of
+  `test_rdw_window_1245` put a window at `+1000+500` and the main window at 761 pixels of
+  height; on a screen 1366 by 768 the widget the pointer is sent to is past the screen's
+  edge, the pointer stops at the edge and `balloon_show` shows no tip for a pointer that
+  is not over the widget. A red on a smaller screen is first asked of the fixture. The
+  cure: the place the row asks for AND what the screen allows (`fz_x`, `fz_y`, `ht_main`).
+  And an expectation that is one of two rules of the product (a tip 20 px right of the
+  pointer where it fits, mirrored to its left where it does not) is worked out from the
+  measured pointer, tip and screen, and the row says which rule it asserted: row `FZ18`
+  said "20 px right" on every screen and could not hold on 1366 columns.
+- **A row that waits for a window the product shows after a delay waits ON the window,
+  with a bound** (issue 2275, the repair pass). Rows `HT12` and `HT15` waited a fixed count
+  for the 1000 ms tooltip and passed with 0.7 s to spare on a busy machine. `ht_wait_tip`
+  ends when the tip is there, or when no show is queued any more and the old wait is over
+  (the leg "no tip comes"), or at 8 s, and prints what it saw where a tip was owed.
+  A WAIT ON A WINDOW MUST NOT BE WEAKER THAN THE COUNT IT REPLACED: the first cut read the
+  tip the moment it came, and a tip taken away 300 ms later passed, where the fixed count
+  had read it later and was red. The tip counts when it has stood `HT_SETTLE` ms.
+- **A fixture never stamps a file again that a window has loaded** (issue 2275, the hunt
+  for row `T7`). `file mtime $f [expr {[clock seconds] - 100}]` before the load and the
+  same line after it give two different times whenever the second turns between them, and
+  the editor reads "the file's time is not the one I loaded" as an edit at its next event
+  (`callback()`): the sheet is marked, the autosave writes, a question about an unedited
+  sheet is not asked. The red comes once in some dozens of runs and in no traced run until
+  the turn is forced: to force it, wait between the two calls until `clock seconds`
+  changes, serving no event. Stamp once, and derive every other time from that file's own.
+- **Two Tk message boxes of one parent have one path** (issue 2275, the last pass): Tk
+  destroys `.__tk__messagebox` before it makes the next. A net that tells "the row's own
+  box" by its path takes a box that replaced it for the same one, and a timer kept for a
+  path presses whatever box has it when it fires. Keep `winfo id` beside the path
+  (`box_id` of `test_file_doors_ask_1959`), and the title before the row's own box came.
+- **The order of two calls that leaves no trace gets no row; say so** (issue 2275). The
+  campaign's launch puts the selection back on the last run and then writes the status
+  word. With the two turned in memory the short form of issue 2236 was gone at both
+  moments a row can read (while the first point runs, after the campaign): a repaint asks
+  the mark again. The row that holds is the one that is red with the reset taken OUT.
 
 ## 6. Measuring
 

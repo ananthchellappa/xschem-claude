@@ -3,8 +3,7 @@
 # logs a %.10g view delta -- which the argv-path perform_action unit tests do NOT
 # cover, and asserts the logged coords carry no >10-sig-fig float noise and replay.
 # Needs the action log open; run via full_audit.sh (a logdir_test) or:
-#   ./src/xschem --pipe -q --logdir $(mktemp -d) \
-#     --script tests/headless/test_coordlog_precision.tcl   # from repo root
+#   tests/headless/run_suites.sh --logdir test_coordlog_precision
 set PASS 1
 proc check {name ok {info {}}} {
   global PASS
@@ -19,8 +18,20 @@ proc newlines {n0} { lrange [loglines] $n0 end }
 proc noisy {tok} { expr {[string match {*.*} $tok] && [regexp -all {[0-9]} $tok] > 11} }
 
 check "action log open" [expr {[xschem get actionlog_filename] ne {}}]
-xschem load xschem_library/examples/nand2.sch
+# The rotate below edits a cell OF THE TREE in memory and the check ends with the
+# edit unsaved. With the autosave on, that first edit wrote `nand2~.sch` beside the
+# cell (git does not show it), and an xschem opened on the cell by hand was then
+# offered it as unsaved work. So the autosave is off before the load (issue 2275;
+# rows X2217-Q1 and X2217-Q3 of test_no_untitled_litter hold it), and the cell is
+# found from this file's own place, so that the check edits what it means to from
+# whatever folder it is started in.
+set ::autosave_backup 0
+set cp_here [file dirname [file normalize [info script]]]
+xschem load [file join $cp_here .. .. xschem_library examples nand2.sch]
 update idletasks
+check "the sheet under test is loaded and holds a device to rotate" \
+  [expr {[file tail [xschem get schname]] eq {nand2.sch} && [xschem get instances] > 0}] \
+  "(sheet=[xschem get schname] devices=[xschem get instances])"
 
 # --- pivot mouse path: select an instance, then `xschem rotate` (no args) reads
 #     mousex_snap (the effective/snapped cursor). Position cursor via motion. ---

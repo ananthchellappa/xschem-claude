@@ -84,6 +84,8 @@ set xschem [info nameofexecutable]
 # startup directory of the display cases. THE LAST TWO (issue 2239) are of that kind
 # and are run again here as children: each needs a display (the first the session
 # log too, which a child has), so without one the child says so and edits nothing.
+# test_undo_move_keep_selection (issue 2275) left the file on both arms; it needs no
+# display and is run again here as a child.
 set guarded {
   test_undo_selection        1
   test_delete_cut_selflog    1
@@ -126,6 +128,7 @@ set guarded {
   test_perform_action_undo       0
   test_select_at                 1
   test_wire_vertex_grab          1
+  test_undo_move_keep_selection  1
 }
 
 set missing {}
@@ -374,7 +377,10 @@ foreach nm {test_fluid_loop_0088 test_drag_keeps_selection
 #       draws a wire in xschem_library/examples/dlatch.sch (started without a
 #       display, where it has no second window to draw it in, it left
 #       dlatch~.sch), and that folder cannot define the population: many suites
-#       load its cells without editing them. What a row over text does not see:
+#       load its cells without editing them. A second one is added by name
+#       (issue 2275): test_coordlog_precision rotates a device of
+#       xschem_library/examples/nand2.sch (run with the session log on, which is
+#       the only way its rows run, it left nand2~.sch). What a row over text does not see:
 #       a guard that is switched on again before the load; the cell reached by
 #       another spelling (the folder in one variable, the name in another);
 #       another cell of the library. Those are held by the two rows below,
@@ -386,21 +392,24 @@ foreach nm {test_fluid_loop_0088 test_drag_keeps_selection
 #       holds or lost unsaved work on that cell. The row names each file and
 #       removes nothing; the children below are then not started (a file found
 #       after a child could not be told from these).
-#   X2217-Q3  each of the four re-run as a child: it reports its verdict, and
+#   X2217-Q3  each of them re-run as a child: it reports its verdict, and
 #       the library holds no autosave file after it that was not there before
 #       it. A red row says why: the child's exit status and its FAIL: lines,
 #       `timed out after 60 s`, `no verdict line`, or that the script is not
-#       there. The one file these four can write, examples/Q1~.sch, is removed
+#       there. The one file the first four can write, examples/Q1~.sch, is removed
 #       again when a child wrote it (the row runs only where none stood before,
 #       so the file is that child's); any other file is named and left. The
 #       child that drives keys needs a display: without one a `skip:` line
-#       names it.
+#       names it. A fifth child since issue 2275: test_coordlog_precision, whose
+#       one file is examples/nand2~.sch (removed again in the same way). It
+#       needs the session log, which every child here is started with, and no
+#       display.
 set q_pop {} ; set q_bad {}
 foreach f [lsort [glob -nocomplain -directory $here test_*.tcl]] {
   set nm [file rootname [file tail $f]]
   if {$nm eq {test_no_untitled_litter}} continue
   set guard 0 ; set late 0 ; set loaded 0
-  set hit [expr {$nm eq {test_load_window_routing}}]
+  set hit [expr {$nm eq {test_load_window_routing} || $nm eq {test_coordlog_precision}}]
   foreach line [f_code $f] {
     if {[regexp {examples[/ ]+Q1\.sch} $line]} { set hit 1 }
     if {[regexp {set\s+(::)?autosave_backup\s+0} $line]} { set guard 1 }
@@ -410,13 +419,13 @@ foreach f [lsort [glob -nocomplain -directory $here test_*.tcl]] {
   lappend q_pop $nm
   if {!$guard || $late} { lappend q_bad $nm }
 }
-check "X2217-Q1 by their text: every suite that names examples/Q1.sch on one line, and test_load_window_routing, sets the guard before its first load" \
+check "X2217-Q1 by their text: every suite that names examples/Q1.sch on one line, test_load_window_routing and test_coordlog_precision, sets the guard before its first load" \
   [expr {[llength $q_pop] > 0 && $q_bad eq {}}] \
   "([llength $q_pop] suites: $q_pop; without the guard before the load: $q_bad)"
 
 check "X2217-Q2 no autosave file stood in the tree's library (xschem_library, every level) when this suite began" \
   [expr {$::q_stood eq {}}] \
-  "([expr {[llength $::q_stood] ? "[llength $::q_stood] THERE: [join [lrange $::q_stood 0 9] {, }] -- a case that ran before this one or an earlier run of a check left it, or an xschem holds or lost unsaved work on that cell. Look at each, then remove it by hand; nothing is removed here, and the four checks of row X2217-Q3 were not started" : {none there}}])"
+  "([expr {[llength $::q_stood] ? "[llength $::q_stood] THERE: [join [lrange $::q_stood 0 9] {, }] -- a case that ran before this one or an earlier run of a check left it, or an xschem holds or lost unsaved work on that cell. Look at each, then remove it by hand; nothing is removed here, and the checks of row X2217-Q3 were not started" : {none there}}])"
 
 # why a child of row X2217-Q3 gave no passing verdict, in one line
 proc q_why {script body} {
@@ -442,6 +451,7 @@ set q_children {
   test_apply_properties_readonly {RESULT: ALL PASS*}        0
   test_edit_vi_prop_readonly     {RESULT: ALL PASS*}        0
   test_readonly_action_dispatch  ACTION_READONLY_TEST_PASS  1
+  test_coordlog_precision        {RESULT: ALL PASS*}        0
 }
 set q_has_display [expr {[info commands winfo] ne {}}]
 foreach {nm verdict needs_display} $q_children {
@@ -461,9 +471,21 @@ foreach {nm verdict needs_display} $q_children {
   check "X2217-Q3 $nm ran, passed, and left no autosave file in the tree's library" \
     [expr {$said ne {} && $gained eq {}}] \
     "(left={$gained} child said: [expr {$said ne {} ? $said : [q_why $q_script $body]}])"
-  # only the one file these four can write, and only because none stood before them
-  if {[lsearch -exact $gained xschem_library/examples/Q1~.sch] >= 0} {
-    catch {file delete [file join $repo xschem_library examples Q1~.sch]}
+  # only the one file each of these can write, and only because none stood before them
+  foreach q_cell {Q1 nand2} {
+    if {[lsearch -exact $gained xschem_library/examples/$q_cell~.sch] >= 0} {
+      ## removed by its own name only: the tree's root not empty, the file exactly that name
+      ## in the tree's examples folder, a plain file (never a folder, never a pattern).
+      ## LIMIT (issue 2275, the last pass; read, not driven): the removal knows the file by
+      ## its name and by "it did not stand before the child", never by its MAKER. An xschem
+      ## of the other lane, or a person who edits examples/Q1.sch or nand2.sch in this tree
+      ## with autosave on in the same seconds, loses that autosave file here.
+      set q_file [file join $repo xschem_library examples $q_cell~.sch]
+      if {$repo ne {} && [file pathtype $repo] eq {absolute} && [file isfile $q_file]
+          && [file normalize $q_file] eq [file join [file normalize $repo] xschem_library examples $q_cell~.sch]} {
+        catch {file delete $q_file}
+      }
+    }
   }
 }
 

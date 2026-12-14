@@ -2108,9 +2108,15 @@ catch {xschem update_all_sym_bboxes}
 ## test_sod_pick_no_select_0204.tcl:139).
 set ::K_CIW {}
 if {[llength [info commands ciw_echo]]} { rename ciw_echo k_ciw_echo_real }
-proc ciw_echo {msg args} { lappend ::K_CIW $msg }
+## The stand-in ends with `return`: with the session log on, the mirror of a
+## logged command calls it, and a value handed back would be the command's.
+proc ciw_echo {msg args} { lappend ::K_CIW $msg ; return }
 
-proc k_reset {} { set ::rdw::blocks {} ; set ::K_CIW {} ; catch {xschem unselect_all} }
+## The recorder is emptied AFTER the clean-up command (issue 2275): with the
+## session log on, `xschem unselect_all` over a selection is logged and the log's
+## mirror tells it to the Command window through `ciw_echo`, so a recorder
+## emptied first would hold the suite's own command (row K8's last leg).
+proc k_reset {} { catch {xschem unselect_all} ; set ::rdw::blocks {} ; set ::K_CIW {} }
 proc k_nblocks {} {
   if {![info exists ::rdw::blocks]} { return -1 }
   return [llength $::rdw::blocks]
@@ -2247,10 +2253,12 @@ set K7_SEL0 [xschem selection]
 set ::K_CIW {}
 rw_ans ::rdw::key annotation
 set K7_SEL1 [xschem selection]
+## Counted BEFORE the row's own clean-up, for the reason at `k_reset` (issue 2275).
+set K7_NCIW [llength $::K_CIW]
 xschem unselect_all
 check {K7 a key-level refusal pushes NO block and leaves xschem selection BYTE-IDENTICAL - the refusal path may touch neither the store nor the user's selection} \
   [list [expr {$K7_SEL0 ne {} ? 1 : 0}] [k_nblocks] \
-        [expr {$K7_SEL1 eq $K7_SEL0 ? 1 : 0}] [llength $::K_CIW]] \
+        [expr {$K7_SEL1 eq $K7_SEL0 ? 1 : 0}] $K7_NCIW] \
   {1 0 1 1}
 
 k_reset
@@ -8592,8 +8600,26 @@ if {$live_tk} {
     catch {destroy $w.balloon}
     return [list $fits $moved]
   }
+  ## THE PLACES ARE WORKED OUT FROM THE SCREEN (issue 2275, the repair pass).  The rows
+  ## below put the window at fixed places (+1000+500, +600) that a 1920x1080 display has
+  ## room for.  On 1366x768 the aA button then stood PAST the screen's edges, the pointer
+  ## sent to it stopped at the edge over another widget, `balloon_show` (rightly) showed
+  ## nothing, and six rows were red with nothing wrong in the product.  The window goes as
+  ## far right and as far down as the place asks AND the screen allows: on a wide screen
+  ## the old place, on a narrow one flush with the right-hand edge -- where the button is
+  ## still close enough to the edge for its tip not to fit, which is what the rows need.
+  proc fz_x {want} {
+    set room [expr {[winfo screenwidth .] - [winfo width .rdw] - 12}]
+    if {$room < 0} { set room 0 }
+    return [expr {$want < $room ? $want : $room}]
+  }
+  proc fz_y {want} {
+    set room [expr {[winfo screenheight .] - [winfo height .rdw] - 60}]
+    if {$room < 0} { set room 0 }
+    return [expr {$want < $room ? $want : $room}]
+  }
   ## Far right: the tip cannot fit at the widget's own x and must slide left.
-  rw_w wm geometry .rdw +1000+500
+  rw_w wm geometry .rdw +[fz_x 1000]+[fz_y 500]
   rw_w update idletasks ; rw_w update
   set FZ11_R [fz_tip_geom]
   ## Top left: it fits where it always did, so nothing may move.
@@ -8787,12 +8813,12 @@ if {$live_tk} {
   proc fz_park_bottom {} {
     set w .rdw.b.fontsize
     set y [expr {[winfo screenheight .] - [rw_w winfo height .rdw]}]
-    rw_w wm geometry .rdw +600+$y
+    rw_w wm geometry .rdw +[fz_x 600]+$y
     rw_w update idletasks ; rw_w update
     if {![winfo exists $w]} { return $y }
     set err [expr {[winfo screenheight .]
                    - ([rw_w winfo rooty $w] + [rw_w winfo height $w])}]
-    rw_w wm geometry .rdw +600+[expr {$y + $err}]
+    rw_w wm geometry .rdw +[fz_x 600]+[expr {$y + $err}]
     rw_w update idletasks ; rw_w update
     return [expr {$y + $err}]
   }
@@ -8826,7 +8852,7 @@ if {$live_tk} {
   ##
   ## ⚠ NO-BALLOON IS THE DEFECT'S OWN SIGNATURE, not a broken row: a tip that
   ## maps under the pointer is gone by the next `update`.
-  rw_w wm geometry .rdw +1000+500
+  rw_w wm geometry .rdw +[fz_x 1000]+[fz_y 500]
   rw_w update idletasks ; rw_w update
   set FZ18_R0 [fz_tip $FZ_TIP 0]
   set FZ18_R1 [fz_tip $FZ_TIP 1]
@@ -8835,13 +8861,30 @@ if {$live_tk} {
   set FZ18_L0 [fz_tip $FZ_TIP 0]
   fz_park_bottom
   set FZ18_B0 [fz_tip $FZ_TIP 0]
-  ## A tip that fits is anchored 20 px right of the pointer exactly as it
-  ## always was — asserted against the MEASURED pointer, not against a number.
-  set FZ18_KEPT [expr {[llength $FZ18_L0] == 8
-                       && [lindex $FZ18_L0 2] == [lindex $FZ18_L0 4] + 20 ? 1 : 0}]
-  check {FZ18 A POINTER-ANCHORED TIP IS PULLED BACK ON TO THE SCREEN WITHOUT LANDING ON THE POINTER: at the right-hand edge, at the foot of the screen and where it already fits, a `pos 0` tip is on the display and the pointer is OUTSIDE it - so balloon's own <Leave> cannot fire, which is what stopped the file browser's two directory tooltips from ever appearing when the pointer sat in the rightmost 564 px.  A tip that fits is still anchored 20 px right of the pointer, unmoved} \
-    [list [fz_tipv $FZ18_R0] [fz_tipv $FZ18_R1] [fz_tipv $FZ18_L0] [fz_tipv $FZ18_B0] $FZ18_KEPT] \
-    [list {1 1} {1 1} {1 1} {1 1} 1]
+  ## A tip that fits to the right of the pointer is anchored 20 px right of it
+  ## exactly as it always was.  One that does NOT fit there is MIRRORED to the
+  ## pointer's other side, its right-hand edge 20 px left of the pointer and never
+  ## left of the screen's own edge: `balloon_show`'s rule for a pointer-anchored
+  ## tip.  WHICH of the two the row asserts is worked out from the MEASURED
+  ## pointer, the MEASURED tip and the screen's width, not from a number: beside a
+  ## window at +0+0 this tip fits on 1920 columns and cannot on 1366 (issue 2275:
+  ## the leg said "20 px right" on every screen and was red there for the screen).
+  set FZ18_CASE NO-TIP ; set FZ18_KEPT 0
+  if {[llength $FZ18_L0] == 8} {
+    if {[lindex $FZ18_L0 4] + 20 + [lindex $FZ18_L0 0] <= [winfo screenwidth .]} {
+      set FZ18_CASE fits-right-of-the-pointer
+      set FZ18_KEPT [expr {[lindex $FZ18_L0 2] == [lindex $FZ18_L0 4] + 20 ? 1 : 0}]
+    } else {
+      set FZ18_CASE mirrored-left-of-the-pointer
+      set FZ18_MX [expr {[lindex $FZ18_L0 4] - 20 - [lindex $FZ18_L0 0]}]
+      if {$FZ18_MX < 0} { set FZ18_MX 0 }
+      set FZ18_KEPT [expr {[lindex $FZ18_L0 2] == $FZ18_MX ? 1 : 0}]
+    }
+  }
+  puts "note: FZ18 the last leg asserts `$FZ18_CASE` on this screen ([winfo screenwidth .] columns)"
+  check {FZ18 A POINTER-ANCHORED TIP IS PULLED BACK ON TO THE SCREEN WITHOUT LANDING ON THE POINTER: at the right-hand edge, at the foot of the screen and where it already fits, a `pos 0` tip is on the display and the pointer is OUTSIDE it - so balloon's own <Leave> cannot fire, which is what stopped the file browser's two directory tooltips from ever appearing when the pointer sat in the rightmost 564 px.  A tip that fits to the right of the pointer is still anchored 20 px right of it, unmoved; one that does not fit there is mirrored, its right-hand edge 20 px left of the pointer (which of the two this screen gives is the first word of the last leg)} \
+    [list [fz_tipv $FZ18_R0] [fz_tipv $FZ18_R1] [fz_tipv $FZ18_L0] [fz_tipv $FZ18_B0] [list $FZ18_CASE $FZ18_KEPT]] \
+    [list {1 1} {1 1} {1 1} {1 1} [list $FZ18_CASE 1]]
 
   rw_ans ::rdw::close
   catch {update idletasks}
@@ -9653,7 +9696,7 @@ if {$live_tk} {
   ## is exactly how a row can be green while the tip is unreachable.  Then a
   ## real warp on to the label, then the REAL <Enter> Tk generates from the
   ## motion, then the REAL `balloon` delay -- no `balloon_show` call of our own.
-  proc ht_hover_tip {} {
+  proc ht_hover_tip {{expect 1}} {
     global HT_SLOT
     catch {destroy $HT_SLOT.balloon}
     for {set i 0} {$i < 25} {incr i} {
@@ -9667,8 +9710,55 @@ if {$live_tk} {
     catch {update}
     ## `balloon`'s own delay is 1000 ms (xschem.tcl) and is NOT shortened here:
     ## the row's subject is the tip the user actually gets.
-    for {set i 0} {$i < 55} {incr i} { catch {update} ; after 30 }
-    return [ht_balloon]
+    return [ht_wait_tip $expect]
+  }
+  ## THE WAIT IS ON THE TIP, WITH A BOUND (issue 2275, the repair pass and the last pass).
+  ## The rows waited a fixed count for the product's real delay and passed while the tip
+  ## came inside it, with little to spare on a busy machine (doc/claude/issues/2275-*.md).
+  ## Now the wait ends when the tip's toplevel is there AND HAS STOOD `HT_SETTLE` ms
+  ## without a break: the old wait read the tip that long after the product's delay, so
+  ## a tip that comes and is taken away at once was red on it, and it is red here too
+  ## (the first cut of this wait read the tip the moment it came and passed it). A tip
+  ## that went is no tip: the wait goes on for the next one, inside the same bound.
+  ## It also ends, with NO tip, when no tip stands, no show is queued any more and the
+  ## old wait is over (that is the leg "the mode ended: the same gesture gives no tip"),
+  ## and at the bound. Where a tip was expected and none stands it says what it saw.
+  set HT_SETTLE 650
+  proc ht_wait_tip {{expect 1}} {
+    global HT_SLOT HT_SETTLE
+    set t0 [clock milliseconds]
+    set came -1 ; set went 0
+    while 1 {
+      catch {update}
+      set el [expr {[clock milliseconds] - $t0}]
+      if {[winfo exists $HT_SLOT.balloon]} {
+        if {$came < 0} { set came $el }
+        if {$el - $came >= $HT_SETTLE} break
+      } elseif {$came >= 0} {
+        set came -1 ; incr went
+      }
+      if {$el >= 8000} break
+      if {$came < 0 && $el >= 1650 && [ht_pending] == 0} break
+      after 30
+    }
+    set b 0
+    if {$came >= 0 && $el - $came >= $HT_SETTLE} { set b [ht_balloon] }
+    if {$expect && $b eq {0}} {
+      set over ? ; catch {set over [eval winfo containing [winfo pointerxy .]]}
+      puts "note: HT no tooltip stands on $HT_SLOT after $el ms (a tip came and was gone again before it had stood $HT_SETTLE ms: $went time(s); a show still queued: [ht_pending]; the pointer is over <$over>; the field stands at [winfo rootx $HT_SLOT],[winfo rooty $HT_SLOT] on a screen [winfo screenwidth .]x[winfo screenheight .])"
+    }
+    return $b
+  }
+  ## THE MAIN WINDOW'S PLACE IS WORKED OUT FROM THE SCREEN TOO (issue 2275, the repair
+  ## pass).  The rows asked for a window 761 pixels high wherever the window manager
+  ## had put it; on 768 lines the status bar then stood below the screen and no
+  ## pointer could reach it.  The height is the old one where the screen has room
+  ## for it and the screen's less the frame and a panel where it has not, and the
+  ## window stands at the screen's top-left corner.
+  proc ht_main {w} {
+    set h [expr {[winfo screenheight .] - 80}]
+    if {$h > 761} { set h 761 }
+    rw_w wm geometry . ${w}x${h}+0+0
   }
   proc ht_park {} {
     catch {rw_w event generate . <Motion> -warp 1 \
@@ -9684,13 +9774,19 @@ if {$live_tk} {
   }
 
   ## -------------------------------------------------------------------------
-  ## HT5 — THE HINT ARRIVES, IN THE MODE SLOT, AND THE WIDE FIELD IS UNTOUCHED.
+  ## HT5 — THE HINT ARRIVES, IN THE MODE SLOT, AND THE WIDE FIELD SAYS THE WAY OUT.
   ## `-state active` is what turns the label green, and it is what C sets for
   ## every one of its own mode prompts (callback.c:4575, :9902).  The
-  ## `.statusbar.1` leg is the fence on HT2's argument from the live side: if
-  ## the hint had gone in the wide field this row would see it move.
+  ## `.statusbar.1` leg read, until issue 2275, that the wide field was NOT
+  ## written.  Issue 1970 replaced that rule: the Results window's key says a
+  ## short form, the way out first, in the status line of the window the key
+  ## was pressed in (`rdw::pick_start` hands it to `rdw::_ciw`, which calls
+  ## `xschem::field_say`), and the Command window keeps the whole sentence.
+  ## The leg now reads which sentence the wide field holds (the short form, so
+  ## not the mode slot's long hint: HT2's argument stands), and that it is no
+  ## longer what the field held before the key.
   ht_reset
-  rw_w wm geometry . 1200x761
+  ht_main 1200
   ht_settle 6
   set HT5_PRE  [list [ht_txt] [ht_st] [ht_tip] [ht_pumping] [ht_recorded]]
   set HT5_SB1  [rw_w .statusbar.1 cget -text]
@@ -9698,10 +9794,11 @@ if {$live_tk} {
   ht_settle 6
   set HT5_POST [list [ht_txt] [ht_st] [ht_pumping] [ht_recorded]]
   set HT5_SB1B [rw_w .statusbar.1 cget -text]
-  check {HT5 A KEY PRESSED WITH NOTHING SELECTED PUTS THE USER'S SENTENCE ON THE SHEET'S OWN MODE SLOT: .statusbar.10 goes from a blank normal label to the annotation sentence with -state active - the green C itself uses for DRAW WIRE! and HIGHLIGHT NET! - the hint records which slot it wrote so it can blank that one and no other, the re-assert timer is armed, and the WIDE status field beside it is not written at all, which is HT2's argument measured from the live side} \
-    [list $HT5_PRE $HT5_POST [expr {$HT5_SB1 eq $HT5_SB1B ? 1 : 0}] \
+  check {HT5 A KEY PRESSED WITH NOTHING SELECTED PUTS THE USER'S SENTENCE ON THE SHEET'S OWN MODE SLOT: .statusbar.10 goes from a blank normal label to the annotation sentence with -state active - the green C itself uses for DRAW WIRE! and HIGHLIGHT NET! - the hint records which slot it wrote so it can blank that one and no other, the re-assert timer is armed, and the WIDE status field beside it carries issue 1970's short form with the way out first, not the mode slot's long sentence and not what it read before the key} \
+    [list $HT5_PRE $HT5_POST $HT5_SB1B [expr {$HT5_SB1 ne $HT5_SB1B ? 1 : 0}] \
           [rw_ans ::rdw::pick_running]] \
-    [list [list { } normal 0 0 NO-SLOT] [list $HT_ANN active 1 $HT_SLOT] 1 1]
+    [list [list { } normal 0 0 NO-SLOT] [list $HT_ANN active 1 $HT_SLOT] \
+          {Click a device; ESC ends (Results window)} 1 1]
 
   ## -------------------------------------------------------------------------
   ## HT6 — THE SYNCHRONOUS RE-ASSERT, DRIVEN AS AN A/B IN ONE PROCESS.
@@ -9820,7 +9917,7 @@ if {$live_tk} {
   ## fits (see ht_tipok), and a precondition that is only just true is a row
   ## that will go red for the environment.  Leg 1 asserts the clip rather than
   ## assuming it.
-  rw_w wm geometry . 600x761
+  ht_main 600
   ht_settle 6
   rw_ans ::rdw::key annotation
   ht_settle 6
@@ -9921,7 +10018,7 @@ if {$live_tk} {
   ## explain a sentence that is no longer on the label, on a widget that is
   ## C's `DRAW WIRE!` slot the rest of the time.  Asserting the UP state with
   ## the tip at 0 would have fenced only half the clear.
-  rw_w wm geometry . 600x761
+  ht_main 600
   ht_settle 6
   ht_reset
   rw_ans ::rdw::key annotation ; ht_settle 6
@@ -10026,7 +10123,7 @@ if {$live_tk} {
   ## remove the collapse -- which is the mechanism the defect needed, so the row
   ## would pass against the code it exists to catch.
   ht_reset
-  rw_w wm geometry . 600x761
+  ht_main 600
   ht_settle 6
   rw_ans ::rdw::key annotation ; ht_settle 6
   set HT12_CLIP [rw_ans ::label_clipped $HT_SLOT $HT_ANN]
@@ -10036,7 +10133,7 @@ if {$live_tk} {
   set HT12_LIVE [rw_ans ::rdw::pick_running]
   rw_ans ::rdw::pick_end
   ht_settle 4
-  set HT12_AFTER [list [ht_hover_tip] [ht_tip] [ht_pending]]
+  set HT12_AFTER [list [ht_hover_tip 0] [ht_tip] [ht_pending]]
   ht_park
   ht_reset
   check {HT12 THE USER'S OWN GESTURE PRODUCES THE USER'S OWN TOOLTIP, AND THE MODE ENDING TAKES IT AWAY: with the pick live at a width where the sentence is measurably cut off, twenty-five real canvas motions followed by a real warp on to the status bar and the real 1000 ms balloon delay - no synthetic <Enter>, no direct balloon_show, no shortened timer - put a real toplevel on screen carrying the WHOLE sentence, and the pick is still running afterwards because a hover is not an exit; after ESC the identical gesture on the identical label produces no balloon, no <Enter> binding and no pending show.  The canvas sweep is the load-bearing half: the status bar can only be reached FROM the canvas, and the trip past it is what used to collapse the label to 8 px and cancel the show the arrival had queued} \
@@ -10064,7 +10161,7 @@ if {$live_tk} {
   ## compositor.  Two requested widths far below the sentence keep the verdict
   ## at 1 on any server and in any font, which is exactly the case under test.
   ht_reset
-  rw_w wm geometry . 600x761
+  ht_main 600
   ht_settle 6
   rw_ans ::rdw::key annotation ; ht_settle 6
   catch {destroy $HT_SLOT.balloon}
@@ -10084,9 +10181,8 @@ if {$live_tk} {
   set HT15_B [list [rw_w winfo width $HT_SLOT] \
                    [rw_ans ::label_clipped $HT_SLOT $HT_ANN] [ht_pending]]
   set HT15_MOVED [expr {[lindex $HT15_A 0] != [lindex $HT15_B 0] ? 1 : 0}]
-  ## and the tip the pointer was waiting for still arrives
-  for {set _i 0} {$_i < 45} {incr _i} { catch {update} ; after 30 }
-  set HT15_SHOWN [ht_balloon]
+  ## and the tip the pointer was waiting for still arrives (waited for ON the tip)
+  set HT15_SHOWN [ht_wait_tip]
   catch {destroy $HT_SLOT.balloon}
   rw_w $HT_SLOT configure -width 0
   ht_park
@@ -10520,5 +10616,7 @@ $RW_FLOOR — rows were SKIPPED, and a skipped row is not a passing one : FAIL"
   incr fail
 }
 
-if {$fail == 0} { puts "RESULT: ALL PASS ($npass checks)"; exit 0 } \
+## The regression passes a case only on a whole-line `OVERALL: ok (<n> checks)`
+## (`banner_complete` of tests/banner_rule.tcl); `RESULT:` stays the last line.
+if {$fail == 0} { puts "OVERALL: ok ($npass checks)"; puts "RESULT: ALL PASS ($npass checks)"; exit 0 } \
 else { puts "RESULT: $fail FAILED ($npass passed)"; exit 1 }

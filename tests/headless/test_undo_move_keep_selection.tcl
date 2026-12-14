@@ -21,8 +21,22 @@
 #                U2 memory move -> after undo selection has an EXTRA follow-wire.
 # GREEN: after undo the selection == the moved instance(s), exactly.
 #
-#   src/xschem --nogui --pipe -q --nolog --script tests/headless/test_undo_move_keep_selection.tcl
+#   tests/headless/run_suites.sh [--nogui|--logdir] test_undo_move_keep_selection
+#
+# REGISTERED IN `hcases` AND `dcases` (issue 2275). Until then the suite was in no list and
+# could not be: it printed no completion line the regression reads, and its edits of the
+# untitled sheet left `untitled~.sch` in the folder it was started in.
+source [file join [file dirname [info script]] scratch.tcl]
 source [file join [file dirname [info script]] wireedit fixtures.tcl]
+## every row edits the untitled sheet (or a symbol of the scratch folder) and none saves:
+## no autosave file is written (row S1 of test_no_untitled_litter holds this line)
+set ::autosave_backup 0
+## The completion line (`banner_complete` of tests/banner_rule.tcl) wants the count of the
+## checks. The fixture's `check` and its verdict proc are the whole wire-edit family's and
+## count failures only, so the count is kept here.
+set ::um_checks 0
+rename check um_check_fixture
+proc check {name ok} { incr ::um_checks ; um_check_fixture $name $ok }
 
 # id-keyed selection set: sorted list of "type:id" (index-order independent)
 proc selset {} {
@@ -146,4 +160,80 @@ xschem undo
 xschem select instance 0     ;# forces need_reb_sel_arr + rebuild, surfacing any leaked bits
 check "U6(memory) undo with empty selection leaves NO ghost follow-wire selected" [expr {[n_sel_wires] == 0}]
 
+# ---------------------------------------------------------------------------
+# U7 (issue 2275): THE CASE THE FALL-BACK BY POSITION IN THE LIST IS KEPT FOR, by a road of the product.
+#   A symbol being edited whose pins show their names: the name of a pin is a text the
+#   editor makes anew, with a fresh id, at every restore from the DISK (synth_pin_views()
+#   after pop_undo()). Such a text selected, moved, then `xschem undo`: no id noted before
+#   the undo names it, so only the fall-back of pop_undo_keep_selection() (select.c), which
+#   takes the object at the same POSITION in its list, can select it again, and since issue
+#   2237 only because its id is above the
+#   counter read before the restore. With the undo in MEMORY the id is given back and the
+#   id path selects it: the control.
+#   Read after the undo: exactly one object is selected, a text, and it is the SAME pin's
+#   name (its string); on the disk its id is another one than before the undo, which is
+#   the row's proof that no id selected it; in memory the id is the same.
+proc um_sel {} {
+  set out {}
+  foreach e [xschem selection] {
+    lassign $e type n col id
+    if {$type eq {text}} { lappend out [list text [xschem text_string $n] $id] } else { lappend out [list $type $n $id] }
+  }
+  return $out
+}
+set um_sym [file join [test_scratch undo_move_keep_selection] um_pins.sym]
+set um_fd [open $um_sym w]
+puts $um_fd {v {xschem version=3.4.8RC file_version=1.3}
+G {}
+K {type=subcircuit format="@name @pinlist @symname" template="name=x1"}
+V {}
+S {}
+E {}
+L 4 -40 0 40 0 {}
+B 5 -42.5 -2.5 -37.5 2.5 {name=A dir=in show_pinname=true}
+B 5 37.5 -2.5 42.5 2.5 {name=B dir=out show_pinname=true}
+T {@symname} -20 -40 0 0 0.2 0.2 {}}
+close $um_fd
+foreach um_backend {disk memory} {
+  xschem clear force
+  xschem load $um_sym
+  xschem unselect_all
+  uplevel #0 {set fluid_editing 1 ; set enable_stretch 0 ; set orthogonal_wiring 1 ; set cadsnap 10}
+  xschem undo_type $um_backend
+  set um_strings {} ; set um_n -1
+  for {set i 0} {$i < [xschem get texts]} {incr i} {
+    lappend um_strings [xschem text_string $i]
+    if {[xschem text_string $i] eq {A}} { set um_n $i }
+  }
+  check "U7($um_backend) pre: the symbol sheet shows its pins' names as texts, the name of pin A among them (texts: $um_strings)" [expr {$um_n >= 0}]
+  if {$um_n < 0} continue
+  xschem select text $um_n
+  set um_before [um_sel]
+  xschem move_objects 0 40
+  set um_moved [um_sel]
+  xschem undo
+  set um_after [um_sel]
+  set um_same_name [expr {[llength $um_after] == 1 && [lrange [lindex $um_after 0] 0 1] eq {text A}}]
+  set um_id0 [lindex [lindex $um_before 0] 2] ; set um_id1 [lindex [lindex $um_after 0] 2]
+  check "U7($um_backend) pre: exactly the name of pin A is selected, and it stays the selection through the move (before {$um_before} moved {$um_moved})" \
+    [expr {[llength $um_before] == 1 && [lrange [lindex $um_before 0] 0 1] eq {text A} && [llength $um_moved] == 1 && [lrange [lindex $um_moved 0] 0 1] eq {text A}}]
+  check "U7($um_backend) after undo the name of pin A is STILL the one selected object (after {$um_after})" $um_same_name
+  ## one key further on: the redo, and the undo once more
+  xschem redo
+  set um_redone [um_sel]
+  xschem undo
+  set um_again [um_sel]
+  check "U7($um_backend) ...and after the redo, and after the undo once more, it is still the one selected object (redo {$um_redone} undo {$um_again})" \
+    [expr {[llength $um_redone] == 1 && [lrange [lindex $um_redone 0] 0 1] eq {text A} && [llength $um_again] == 1 && [lrange [lindex $um_again 0] 0 1] eq {text A}}]
+  if {$um_backend eq {disk}} {
+    check "U7(disk) ...and its id is ANOTHER ONE than before the undo (the restore made the text anew: no id of before names it: it is selected again by its position in the list of texts; before $um_id0 after $um_id1)" \
+      [expr {$um_same_name && $um_id0 ne $um_id1}]
+  } else {
+    check "U7(memory) ...and its id is the SAME as before the undo (the control: here the id selects it; before $um_id0 after $um_id1)" \
+      [expr {$um_same_name && $um_id0 eq $um_id1}]
+  }
+}
+xschem clear force
+
+if {$::fails == 0} { puts "OVERALL: ok ($::um_checks checks)" }
 we_result

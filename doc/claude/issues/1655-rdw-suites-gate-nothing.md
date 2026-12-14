@@ -93,3 +93,8 @@ The stamp line above is left as it was. What changed, for the record:
 - `test_rdw_window_1245`'s tooltip rows (`HT9`, `HT12`, `HT15`) are still not stable,
   which is why that suite stays out of the lists; its row `HT14` was restated the same day
   (issue 1387: the mode arms in a tab).
+  **2026-12-13 (issue 2275): no longer so.** The suite is in both lists. The three rows
+  waited a fixed count for the product's 1000 ms tooltip and passed while the tip came
+  inside it; they wait on the tip itself now, with a bound, and say what they saw when
+  none comes. Their places (and those of `FZ11`, `FZ17`, `FZ18`) are worked out from the
+  screen, so the rows hold at 1366x768 and at 1920x1080.

@@ -43,6 +43,8 @@ set callers {
   test_cadence_drag             {display}
   test_wire_vertex_grab         {display}
   test_load_window_routing      {display}
+  test_ciw                      {display log}
+  test_ciw_puts_capture         {display log}
 }
 
 # ---- U: the proc, every branch, with stand-ins --------------------------------

@@ -615,7 +615,27 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
                  "headless/test_edit_prop_scope_asks_door_2264" \
                  "headless/test_close_quit_say_form_up_2265" \
                  "headless/test_empty_count_all_selected_says_2266" \
+                 "headless/test_rdw_window_1245" \
+                 "headless/test_undo_move_keep_selection" \
                  "headless/test_no_untitled_litter"]
+## `headless/test_undo_move_keep_selection` IS IN BOTH LISTS (issue 2275; the check is of
+## issue 0095: an undo after a move keeps the selection). It had been in no list and could
+## not be: it printed no completion line this driver reads, and its edits of the untitled
+## sheet left `untitled~.sch` in the startup folder. It carries the guard now (row S1 of
+## test_no_untitled_litter) and one more case: the name of a pin in a symbol sheet, a text
+## the editor makes anew at every restore from the disk, which only the fall-back of
+## pop_undo_keep_selection() (the object at the same position in its list) selects again. Every row runs on both arms; no `skip:` line.
+## `headless/test_rdw_window_1245` IS IN BOTH LISTS (issue 2275). The check of the Results
+## Display Window's own rows (issue 1245) had been in no list since it was written, so three
+## of its rows stood wrong unseen: K7 and K8 counted the check's own `xschem unselect_all`,
+## which the session log tells the Command window (red with the log on, which is how the
+## display lane runs), and HT5 pinned a rule that issue 1970 replaced (red on any display).
+## It prints the completion line this driver reads. This arm runs the rows that need no
+## window; the rows inside its `live_tk` branches run on the display arm only, and it prints
+## no lowercase `skip:` line for them (its floor RWFLOOR fails a run that ran too few rows).
+## Its tooltip rows (FZ11, FZ17, FZ18, HT9, HT12, HT15) work their places out from the
+## screen and wait on the tip itself (issue 2275, the repair pass): they hold on a screen of
+## 1366 by 768 as on the one this driver gives its cases.
 ## `headless/test_rdw_seam_1245` IS IN BOTH LISTS (issue 2217). The check of the simulator
 ## seam of the Results Display Window (issue 1245) had been in no list since it was written:
 ## its row G3b counted a kind of comparison over the whole of src/save.c, went red when
@@ -2485,7 +2505,25 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                  "headless/test_edit_prop_scope_asks_door_2264" \
                  "headless/test_close_quit_say_form_up_2265" \
                  "headless/test_empty_count_all_selected_says_2266" \
+                 "headless/test_rdw_window_1245" \
+                 "headless/test_short_form_at_rerun_point_and_campaign_2275" \
+                 "headless/test_undo_move_keep_selection" \
+                 "headless/test_ciw" \
+                 "headless/test_ciw_puts_capture" \
                  "headless/test_no_untitled_litter"]
+## `headless/test_undo_move_keep_selection` IS ALSO IN `hcases` (issue 2275; see the note
+## there): every row runs on both arms.
+## `headless/test_ciw` AND `headless/test_ciw_puts_capture` ARE IN THIS LIST ALONE (issue
+## 2275): the Command window's own checks need a display AND the session log, which is how
+## this lane starts its cases. Each had been in no list: neither printed a completion line
+## this driver reads, and started without a display or without the log each died with no
+## verdict. Each now says which arm it needs (`arm_need`; its name is in the list of
+## test_arm_need_2239) and prints a `skip:` line and `RESULT: SKIP` where it cannot run.
+## `headless/test_short_form_at_rerun_point_and_campaign_2275` IS IN THIS LIST ALONE (issue
+## 2275, registered in the change that creates it): the short form about a selected result
+## out of reach (issue 2236) driven at `Re-run Point` and at `Run Campaign`, with the
+## session window, Campaign Results and the Campaign form up and a stand-in simulator.
+## Without a display it prints one lowercase `skip:` line and runs its two end rows.
 ## `headless/test_execute_tcl_dialog_one_press_at_a_time_2267` AND
 ## `headless/test_tall_question_box_scrolls_2269` ARE ALSO IN `hcases` (issues 2267 and 2269,
 ## registered in the change that creates them): under --nogui the first runs its row of the
@@ -2497,8 +2535,8 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
 ## check. The suites of issues 2195, 2196, 2229, 2230 and 2233 ARE ALSO IN `hcases`: there
 ## they run the rows that need no window and print a `skip:` line for the others.
 ## `headless/test_rdw_seam_1245` IS ALSO IN `hcases` (see the note there): every row runs
-## on both arms. Its sibling test_rdw_window_1245 stays in no list (the note on
-## `headless/test_rdw_keys_1245` below says why).
+## on both arms. Its sibling `headless/test_rdw_window_1245` IS ALSO IN `hcases` (issue 2275;
+## see the note there): this entry runs every row, the ones of its `live_tk` branches too.
 ## `headless/test_descend_doors_1228` AND `headless/test_shape_draw_gate` ARE ALSO IN
 ## `hcases`; these entries are their display arms (issue 2217). Until then the first
 ## refused itself on a display and the second stood at the form `Enter text` until its time
@@ -2770,8 +2808,8 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
 ## Display Window and its pick mode on a real canvas with real events, with
 ## src/cadence_style_rc sourced. It leaves at its first line when there is no
 ## window, before the completion line, and prints no lower-case `skip:` line. Its
-## sibling test_rdw_window_1245 is in no list (issue 1655: its tooltip rows are
-## not stable).
+## sibling test_rdw_window_1245 is in both lists since issue 2275 (issue 1655 had left
+## it out for its tooltip rows; the note under `hcases` says what they need).
 ## `headless/test_ase_plot_difference_1727` IS ALSO IN `hcases` (see the note there):
 ## this entry is its display arm, with src/cadence_style_rc sourced. The key is
 ## pressed as a real key event on the design canvas and the nets are clicked as

@@ -1,15 +1,22 @@
 # Integration smoke for the CIW (Command Interpreter Window, src/ciw.tcl) and
 # the log_action CIW mirror / `xschem log_action` plumbing.
-# Run under X with --pipe; pass --logdir so the log file lands in a temp dir:
-#   ./src/xschem --pipe -q --logdir $(mktemp -d) \
-#       --script tests/headless/test_ciw.tcl
+# Needs a display and the session log:
+#   tests/headless/run_suites.sh --logdir test_ciw
+# REGISTERED IN `dcases` ALONE (issue 2275). Until then the check was in no list: on a
+# start without a display or without the session log it died at its first lines and
+# the launcher read no verdict, and with both it printed no completion line the
+# regression reads. It now says which arm it needs (arm_need) and counts its checks.
+source [file join [file dirname [info script]] scratch.tcl]
+source [file join [file dirname [info script]] arm_need.tcl]
+arm_need test_ciw {display log}
 update idletasks
 
 proc check {name ok} {
   puts "[expr {$ok ? {ok:  } : {FAIL:}}] $name"
-  if {!$ok} {incr ::fails}
+  if {!$ok} {incr ::fails} else {incr ::npass}
 }
 set ::fails 0
+set ::npass 0
 
 # 1) the CIW auto-opened at startup: panedwindow, read-only log pane, entry
 check "CIW toplevel exists"      [winfo exists .ciw]
@@ -179,8 +186,11 @@ check "restoring the original size works" [expr {[font actual CiwFont -size] == 
 # through the setter. A bare `set ciw_font_size N` in the rc would be read by nothing,
 # because the font already exists by then -- the failure mode is silent.
 proc _slurp {f} { set fd [open $f r] ; set d [read $fd] ; close $fd ; return $d }
-set _rc [_slurp [file join [pwd] src cadence_style_rc]]
-set _xt [_slurp [file join [pwd] src xschem.tcl]]
+## the two files of the tree are found from this file's own place: the regression starts
+## a case from tests/, the launchers from the tree's root
+set _src [file normalize [file join [file dirname [info script]] .. .. src]]
+set _rc [_slurp [file join $_src cadence_style_rc]]
+set _xt [_slurp [file join $_src xschem.tcl]]
 set _dflt {} ; regexp {set_ne ciw_font_size ([0-9]+)} $_xt -> _dflt
 set _bump {} ; regexp {ciw_set_font_size ([0-9]+)} $_rc -> _bump
 check "xschem.tcl declares a default CIW font size" [expr {$_dflt ne {}}]
@@ -192,6 +202,8 @@ check "the rc uses the SETTER, not a bare variable set (ciw_create has already r
 destroy .ciw
 update
 
-puts [expr {$::fails == 0 ? "RESULT: ALL PASS" : "RESULT: $::fails FAILED"}]
+## the completion line the regression reads (`banner_complete`, tests/banner_rule.tcl)
+if {$::fails == 0} { puts "OVERALL: ok ($::npass checks)" }
+puts [expr {$::fails == 0 ? "RESULT: ALL PASS ($::npass checks)" : "RESULT: $::fails FAILED ($::npass passed)"}]
 flush stdout
 exit [expr {$::fails != 0}]
