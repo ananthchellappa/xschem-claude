@@ -540,6 +540,54 @@ static int log_text_is_comment(const char *s)
   return seen;
 }
 
+/* ISSUE 2254 -- THE LOG IS WRITTEN IN THE ENCODING IT IS READ IN. A line of the log is text
+ * that Tcl handed over, and Tcl holds text as UTF-8 whatever the system's encoding is. The
+ * writers below put those bytes into the file as they were. A replay reads the file with
+ * `source`, which reads in the SYSTEM's encoding. Where that is UTF-8 the two agree, and a
+ * name with a letter outside ASCII comes back as it was written. Where it is not (an xschem
+ * started with LC_ALL=C or LANG=C, and every xschem that another xschem starts: xschem.tcl
+ * sets env(LC_ALL) to C for its children) they do not: a file `wir<e acute>.log` whose name
+ * is two bytes on disk is two letters to that xschem, each was written as two bytes more,
+ * and the name read back was four letters: the logged line could not be given again
+ * (`# replay: cannot read action log`). Now, where the system's encoding is not UTF-8, a
+ * line is written in the system's encoding, so that `source` reads back the text that was
+ * written, and the file holds the name as the disk has it. A text that the system's
+ * encoding cannot hold (a letter typed through Tk that has no place in it) does not come
+ * back from the conversion as it went in: it is written as before, byte for byte.
+ * Where the system's encoding is UTF-8 nothing is converted and nothing is asked: every
+ * byte of the file is as it was. The reader is not changed, so a log written before is read
+ * as before. log_external() answers 1 where a line must be converted; log_put() writes one
+ * text, converted or as it is. The length of a formatted line is taken from a write to
+ * /dev/null, as log_action() takes it from its write to the file. */
+static FILE *log_null_fp = NULL;
+static int log_external(void)
+{
+  const char *e;
+  if(!interp) return 0;
+  e = Tcl_GetEncodingName(NULL);
+  if(!e || !strcmp(e, "utf-8")) return 0;
+  /* the null device, to measure a line's length (vfprintf); where it cannot be opened the
+   * writer takes the road it took before issue 2254 */
+#ifdef __unix__
+  if(!log_null_fp) log_null_fp = fopen("/dev/null", "w");
+#else
+  if(!log_null_fp) log_null_fp = fopen("NUL", "w");
+#endif
+  return log_null_fp ? 1 : 0;
+}
+
+static void log_put(const char *s)
+{
+  Tcl_DString ext, back;
+  Tcl_UtfToExternalDString(NULL, s, -1, &ext);
+  Tcl_ExternalToUtfDString(NULL, Tcl_DStringValue(&ext), Tcl_DStringLength(&ext), &back);
+  if(!strcmp(Tcl_DStringValue(&back), s))
+    fwrite(Tcl_DStringValue(&ext), 1, (size_t)Tcl_DStringLength(&ext), actionlog_fp);
+  else fputs(s, actionlog_fp);
+  Tcl_DStringFree(&ext);
+  Tcl_DStringFree(&back);
+}
+
 /* Append one action to the log as a single line and mirror it to the CIW
  * log pane. No-op when logging is disabled. Each call is one line; the
  * trailing newline is added here. */
@@ -587,9 +635,22 @@ void log_action(const char *fmt, ...)
   /* commit any provisional select_at first, so it precedes this line in order.
    * flush clears the buffer BEFORE re-entering here, so no recursion. */
   log_action_flush_pending();
-  va_start(args, fmt);
-  n = vfprintf(actionlog_fp, fmt, args);
-  va_end(args);
+  if(log_external()) { /* issue 2254: in the system's encoding, so that `source` reads it back */
+    va_start(args, fmt);
+    n = vfprintf(log_null_fp, fmt, args);
+    va_end(args);
+    if(n >= 0 && (buf = my_malloc(_ALLOC_ID_, (size_t)n + 1))) {
+      va_start(args, fmt);
+      vsprintf(buf, fmt, args);
+      va_end(args);
+      log_put(buf);
+      my_free(_ALLOC_ID_, &buf);
+    }
+  } else {
+    va_start(args, fmt);
+    n = vfprintf(actionlog_fp, fmt, args);
+    va_end(args);
+  }
   fputc('\n', actionlog_fp);
   /* issue 2117: a text right after a thing came in hand is the line of its start; a text that is
    * a comment as a whole (a report a timer writes, a `# failed:` line) never is */
@@ -642,9 +703,24 @@ void log_action_noecho(const char *fmt, ...)
     va_end(args);
   }
   log_action_flush_pending();
-  va_start(args, fmt);
-  vfprintf(actionlog_fp, fmt, args);
-  va_end(args);
+  if(log_external()) { /* issue 2254: as in log_action() */
+    int n;
+    char *buf;
+    va_start(args, fmt);
+    n = vfprintf(log_null_fp, fmt, args);
+    va_end(args);
+    if(n >= 0 && (buf = my_malloc(_ALLOC_ID_, (size_t)n + 1))) {
+      va_start(args, fmt);
+      vsprintf(buf, fmt, args);
+      va_end(args);
+      log_put(buf);
+      my_free(_ALLOC_ID_, &buf);
+    }
+  } else {
+    va_start(args, fmt);
+    vfprintf(actionlog_fp, fmt, args);
+    va_end(args);
+  }
   fputc('\n', actionlog_fp);
   { /* issue 2117: as in log_action() */
     const char *s = fmt;
@@ -665,8 +741,26 @@ void log_output(int iserr, const char *text)
 {
   const char *pfx = iserr ? "#! " : "#= ";
   const char *p = text;
+  const char *q;
   if(!actionlog_fp || actionlog_suppress || !text) return;
   fputs(pfx, actionlog_fp);
+  if(log_external()) { /* issue 2254: each physical line in the system's encoding (log_put()) */
+    char *line = NULL;
+    while(*p) {
+      for(q = p; *q && *q != '\n'; ++q) ;
+      my_strndup(_ALLOC_ID_, &line, p, (size_t)(q - p));
+      if(line) log_put(line);
+      p = q;
+      if(*p == '\n') {
+        fputc('\n', actionlog_fp);
+        ++p;
+        if(*p) fputs(pfx, actionlog_fp);
+      }
+    }
+    my_free(_ALLOC_ID_, &line);
+    if(p == text || p[-1] != '\n') fputc('\n', actionlog_fp);
+    return;
+  }
   for(; *p; ++p) {
     fputc(*p, actionlog_fp);
     if(*p == '\n' && p[1]) fputs(pfx, actionlog_fp);  /* prefix each further line */

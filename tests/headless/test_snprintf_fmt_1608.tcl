@@ -1155,6 +1155,12 @@ void hand_start_line(void){ }
 /* issue 2225, the repair pass: log_action_stash_select_at() asks callback.c whether the
  * crosshair stands for the pointer before it snaps a click's place */
 int action_follows_crosshair(void){ return 0; }
+/* issue 2254: util.c's writers of the session log ask Tcl for the system's encoding and convert
+ * a line into it (log_external(), log_put()); with no interpreter here they are never called */
+const char *Tcl_GetEncodingName(void *e){ (void)e; return "utf-8"; }
+char *Tcl_UtfToExternalDString(void *e, const char *s, int n, void *d){ (void)e; (void)s; (void)n; (void)d; return (char *)""; }
+char *Tcl_ExternalToUtfDString(void *e, const char *s, int n, void *d){ (void)e; (void)s; (void)n; (void)d; return (char *)""; }
+void Tcl_DStringFree(void *d){ (void)d; }
 }
 spew [file join $cdir drv.c] {/* issue 1608: one fork per case; prints id|rc|sig|ret|canary|len|out */
 #include <stdio.h>

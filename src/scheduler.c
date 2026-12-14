@@ -2570,22 +2570,29 @@ static int xschem_cmds_a(Tcl_Interp *interp, int argc, const char *argv[], int *
           }
           if(stop) {
             Tcl_ResetResult(interp);
-            Tcl_AppendResult(interp, "xschem apply_properties: the instance of this line (",
-              was[0] ? was : "no name", ", number ", argv[3], NULL);
-            if(stop == 1) {
-              Tcl_AppendResult(interp,
-                ") is not on this sheet under that number; the line changed nothing", NULL);
-            } else if(stop == 2) {
-              char n[30];
-              my_snprintf(n, S(n), "%u", xctx->inst[elsewhere].id);
-              Tcl_AppendResult(interp, ") stands under number ", n, " in this sheet, and the device"
-                " under number ", argv[3], cur[0] ? " is named " : " has no name", cur,
-                "; the line changed nothing and the replay stopped here", NULL);
+            /* issue 2255: the third sentence was the long one. It says the same four things in
+             * fewer words and does not begin as the other two do: the number, the name it has
+             * here, the name the line has, and that the replay cannot tell. The names are not
+             * cut, so a long name still makes a long sentence. */
+            if(stop == 3) {
+              Tcl_AppendResult(interp, "xschem apply_properties: instance ", argv[3],
+                cur[0] ? " is named " : " has no name", cur,
+                cur[0] ? " here and " : " here and is named ", was, " in this line, and the replay"
+                " cannot tell if it is the same device; the line changed nothing and the replay"
+                " stopped here", NULL);
             } else {
-              Tcl_AppendResult(interp, "): the device this sheet has under that number ",
-                cur[0] ? "is named " : "has no name", cur, ", and the replay cannot tell whether"
-                " it is the same device; the line changed nothing and the replay stopped here",
-                NULL);
+              Tcl_AppendResult(interp, "xschem apply_properties: the instance of this line (",
+                was[0] ? was : "no name", ", number ", argv[3], NULL);
+              if(stop == 1) {
+                Tcl_AppendResult(interp,
+                  ") is not on this sheet under that number; the line changed nothing", NULL);
+              } else {
+                char n[30];
+                my_snprintf(n, S(n), "%u", xctx->inst[elsewhere].id);
+                Tcl_AppendResult(interp, ") stands under number ", n, " in this sheet, and the device"
+                  " under number ", argv[3], cur[0] ? " is named " : " has no name", cur,
+                  "; the line changed nothing and the replay stopped here", NULL);
+              }
             }
             Tcl_AppendResult(interp, ". The numbers are those of the session that wrote"
               " the log: replay it in an xschem started the same way", NULL);
@@ -4464,6 +4471,7 @@ static int xschem_cmds_d(Tcl_Interp *interp, int argc, const char *argv[], int *
       int ret=0;
       int set_title = 1;
       int fallback = 0;
+      int lvl0 = 0; /* issue 2253: the level the window stood at before `-inst` went down */
       int a = 2; /* first argument after the subcommand, past the optional flag */
       if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
       if(argc > a && !strcmp(argv[a], "-fallback")) {
@@ -4562,6 +4570,7 @@ static int xschem_cmds_d(Tcl_Interp *interp, int argc, const char *argv[], int *
           if(mode && strcmp(mode, "edit") && strcmp(mode, "read")) mode = NULL;
           if(view && view[0]) tclsetvar("hi_descend_view_path", view);
           if(mode) tclsetvar("hi_descend_mode", mode); /* the line this way down writes says it again */
+          lvl0 = xctx->currsch; /* issue 2253, the repair pass: the level is asked, not the answer */
           ret = descend_schematic(copy, fallback, fallback, set_title);
           if(view && view[0]) tclsetvar("hi_descend_view_path", ""); /* a way down refused before it was read */
           if(mode) tclsetvar("hi_descend_mode", "");
@@ -4569,6 +4578,42 @@ static int xschem_cmds_d(Tcl_Interp *interp, int argc, const char *argv[], int *
             xctx->readonly = strcmp(mode, "edit") ? 1 : 0; /* as `xschem set readonly` */
             set_modify(-1);
             if(xctx->readonly) set_modify(0); /* the form's Read only: nothing of the load is an edit */
+          }
+          /* ISSUE 2253 -- AT A REPLAY OF THE SESSION LOG A WAY DOWN THAT DOES NOT GO DOWN STOPS THE
+           * REPLAY. `xschem descend -inst <name>` is the line a way down writes, and it is written
+           * only where the session went down (descend_schematic(), actions.c). Given again where
+           * the instance of that name is no block, or its schematic is not there, it answered 0
+           * and the replay went on: the lines meant for the sheet below were carried out on the
+           * sheet above (a form's line of the block's R1 wrote the bench's R1). While Tools >
+           * `Replay action log...` runs a file (replay_quit(live), xschem.tcl) such a line of the
+           * file raises with one sentence that carries the way down's own reason (`xschem get
+           * descend_error`): the replay stops there. A line of the file is called at the top
+           * (`info level` 0); the command typed by hand, called by a proc or by a script, and a
+           * file given to `source`, answer 0 as ever. Not asked where the window is busy with
+           * another command (the arm below).
+           * THE SESSION'S OWN LINE: a way down typed by name in the Command window that did not go
+           * down was written as a live line, which would now stop the replay of that session's
+           * own log where the session went on. Where the typed line is that one command it is
+           * written as its comment (descend_inst_no_go, xschem.tcl). */
+          /* THE REPAIR PASS (rulings W2, W5 of rulings14_C1.md). The way down answers 0 also after
+           * the level has changed: a block whose file cannot be read leaves the window one level
+           * down on an empty sheet of the block's name. So what happened is asked of the LEVEL:
+           * the session's typed line is its comment only where the window stands at the level it
+           * stood at; and the stop's sentence (replay_stop_down, xschem.tcl) says in words which
+           * of the two it found. */
+          if(!ret) {
+            const char *live = Tcl_GetVar(interp, "replay_quit(live)", TCL_GLOBAL_ONLY);
+            int moved = (xctx->currsch != lvl0);
+            if(live && atoi(live) && Tcl_EvalEx(interp, "info level", -1, 0) == TCL_OK &&
+               !atoi(Tcl_GetStringResult(interp))) {
+              char why[sizeof(xctx->descend_err) + 1];
+              my_strncpy(why, xctx->descend_err, S(why));
+              Tcl_ResetResult(interp);
+              tcl_call("replay_stop_down", argv[a + 1], why, moved ? "1" : "0");
+              return TCL_ERROR;
+            }
+            Tcl_ResetResult(interp);
+            if(!moved) tcleval("catch {descend_inst_no_go}");
           }
         } else {
           if(argc > a + 1) {
@@ -9676,6 +9721,71 @@ static int is_pristine_untitled(void)
   }
 }
 
+/* ISSUE 2252 -- AT A REPLAY OF THE SESSION LOG A LINE THAT SHOULD MAKE A TAB AND MAKES NONE STOPS
+ * THE REPLAY. `xschem new_schematic create {} <file>`, `xschem load_new_window <file>` and, on a
+ * display, `xschem load -gui <file>` in a window that holds a sheet each open the file in a new
+ * tab or window. Where the file is already open (`Already open` answered Cancel; no display:
+ * not opened a second time), where every place is taken, or where the file cannot be opened,
+ * no tab came of the line, it answered as ever and the replay went on: the lines after it ran
+ * in a session with fewer tabs than the one that wrote the log (a close's line then cleared
+ * the sheet in front). While Tools > `Replay action log...` runs a file (replay_quit(live),
+ * xschem.tcl) such a line of the file raises with one sentence, and the replay stops there.
+ * A line of the file is called at the top (`info level` 0); the command typed by hand, called
+ * by a proc or a script, and a file given to `source` are answered as ever.
+ * THE SESSION'S OWN LINE. A press of the session itself that made no tab (its own `Already
+ * open` answered Cancel, a full house) left the wrapper's live line, which asked the box again
+ * at a replay and would now stop it where the session went on. Its wrapper is told that the
+ * door did nothing (door_press_declined, xschem.tcl: the comment `# declined:`), and where
+ * the press brought another tab in front (`create` goes to the tab that shows the file)
+ * that tab's own line is written first (tab_line_log): tab_made_none, xschem.tcl.
+ * replay_tab_stop(): 1 when the replay is stopped (the result is the sentence; the caller
+ * returns TCL_ERROR); else it tells the wrapper and answers 0. `line` is the line's first
+ * words, `f` the file, `why` what was found. */
+/* THE REPAIR PASS (rulings14_C1.md). The sentence is made by replay_stop_sentence (xschem.tcl):
+ * which line, what it did not make and why, that no later line was carried out, and that this
+ * xschem is not in the state the session was in; no cure is named. `files` is the count of
+ * the command's files: 1 for a command of one file; more where each file can be given again
+ * as its own line (the wrapper then gets one line per file, each by its own fate:
+ * tab_made_none here, tab_door_made() below); 0 for a command of several files that cannot
+ * be given again file by file (its line stays live as typed). replay_tab_moved: 1 where the
+ * press brought another tab in front (`create` goes to the tab that shows the file). */
+static int replay_tab_moved = 1;
+static int replay_tab_stop(Tcl_Interp *interp, const char *line, const char *f, const char *why, int files)
+{
+  const char *live = Tcl_GetVar(interp, "replay_quit(live)", TCL_GLOBAL_ONLY);
+  char tail[200];
+  if(live && atoi(live) && Tcl_EvalEx(interp, "info level", -1, 0) == TCL_OK &&
+     !atoi(Tcl_GetStringResult(interp))) {
+    my_snprintf(tail, S(tail), "{made no tab or window} {%s}", why);
+    Tcl_ResetResult(interp);
+    tcl_call("replay_stop_sentence", line, f ? f : "", tail);
+    return 1;
+  }
+  Tcl_ResetResult(interp);
+  my_snprintf(tail, S(tail), "%d %d", files, replay_tab_moved);
+  tcl_call("tab_made_none", line, f ? f : "", tail);
+  Tcl_ResetResult(interp);
+  return 0;
+}
+
+/* the file of a command of several files that made its tab or window: its own live line
+ * where the command is the one command of a typed line (tab_made_one, xschem.tcl) */
+static void tab_door_made(const char *line, const char *f, int files)
+{
+  if(files < 2) return;
+  tcl_call("tab_made_one", line, f ? f : "", NULL);
+  Tcl_ResetResult(interp);
+}
+
+/* what was found where a line made no tab: asked after the fact, of the state as it stands */
+static const char *replay_tab_why(const char *f)
+{
+  char wp[WINDOW_PATH_SIZE];
+  if(no_place_left(0)) return "every place is taken";
+  if(f && f[0] && check_loaded(f, wp)) return "the sheet is already open";
+  return "the file was not opened";
+}
+
 /* `xschem l...` commands, moved verbatim from the xschem() dispatcher
  * (dispatcher decomposition batch 3). Sets *cmd_found = 0 when argv[1]
  * matches no command in this group; early returns propagate unchanged. */
@@ -9975,6 +10085,8 @@ static int xschem_cmds_l(Tcl_Interp *interp, int argc, const char *argv[], int *
                          keep_symbols || !undo_reset;
       int route_newwin = 0;
       int target_done = 0;
+      char ldl[512];  /* issue 2252: the line as the log names it, `xschem load` and its flags */
+      int lfiles = 1; /* issue 2252: its count of files (replay_tab_stop()) */
       int target_said_no = 0; /* issue 1980: `No` at the -window target's `save file?` */
       /* issue 1994: a plain `xschem load` that a person typed is asked `save file?` first, as
        * at File > Open (typed_load_asks(), actions.c); a script's is not, as ever */
@@ -10019,6 +10131,19 @@ static int xschem_cmds_l(Tcl_Interp *interp, int argc, const char *argv[], int *
         if(route_newwin) first_loaded = 1;
       }
 
+      { /* issue 2252, the repair pass: several files are given again one by one only where each
+         * makes its tab (route_newwin); a plain load puts its first file into the window */
+        int k, nf = argc - first;
+        my_strncpy(ldl, "xschem load", S(ldl));
+        for(k = 2; k < first && k < argc; k++) {
+          size_t l = strlen(ldl);
+          if(l + strlen(argv[k]) + 2 < S(ldl)) {
+            ldl[l] = ' ';
+            my_strncpy(ldl + l + 1, argv[k], S(ldl) - l - 1);
+          }
+        }
+        lfiles = nf <= 1 ? 1 : (route_newwin ? nf : 0);
+      }
       for(i = first; i < argc || lastclosed || lastopened; i++) {
         char f[PATH_MAX + 100];
         int asked_save; /* issue 1980: `save file?` is put to the user below */
@@ -10144,6 +10269,8 @@ static int xschem_cmds_l(Tcl_Interp *interp, int argc, const char *argv[], int *
               if(has_x) tcl_call("load_refused_say", "load", f, NULL);
               else dbg(0, "xschem load -gui: unable to open file: %s\n", f);
               skip = 1;
+              /* issue 2252: a load that makes a tab (first_loaded) and made none (replay_tab_stop()) */
+              if(first_loaded && replay_tab_stop(interp, ldl, f, "the file could not be opened", lfiles)) return TCL_ERROR;
             }
           }
           /* issue 2075: a load that needs a new tab (first_loaded) asks nothing when every
@@ -10154,7 +10281,11 @@ static int xschem_cmds_l(Tcl_Interp *interp, int argc, const char *argv[], int *
           else if(!force && !skip && f[0] && check_loaded(f, win_path) &&
               xctx->current_win_path && strcmp(win_path, xctx->current_win_path)) {
             if(has_x) {
-              if(!already_open_box(f)) skip = 1; /* issue 1954: asked as before, with the one text */
+              if(!already_open_box(f)) { /* issue 1954: asked as before, with the one text */
+                skip = 1;
+                /* issue 2252: a load that makes a tab (first_loaded) and made none (replay_tab_stop()) */
+                if(first_loaded && replay_tab_stop(interp, ldl, f, replay_tab_why(f), lfiles)) return TCL_ERROR;
+              }
             }
             else dbg(0, "xschem load: %s already open: %s\n", f, win_path);
           }
@@ -10168,7 +10299,11 @@ static int xschem_cmds_l(Tcl_Interp *interp, int argc, const char *argv[], int *
             if(reopen_door) tcleval("hand_mark_push");
             go = already_open_ask(f, route_newwin);
             if(reopen_door) tcleval("hand_mark_pop");
-            if(!go) skip = 1;
+            if(!go) {
+              skip = 1;
+              /* issue 2252: a load that makes a tab (first_loaded) and made none (replay_tab_stop()) */
+              if(first_loaded && replay_tab_stop(interp, ldl, f, replay_tab_why(f), lfiles)) return TCL_ERROR;
+            }
           }
           if(!skip) {
             int ret;
@@ -10226,11 +10361,16 @@ static int xschem_cmds_l(Tcl_Interp *interp, int argc, const char *argv[], int *
                          (reopen_door || !strcmp(tcleval("already_open_by_hand"), "1"));
               Xschem_ctx *asked_in = xctx;
               ret = new_schematic("create", "noconfirm", f, dr);
+              /* issue 2252: no tab came of this line (replay_tab_stop()) */
+              if(xctx == asked_in && replay_tab_stop(interp, ldl, f, replay_tab_why(f), lfiles)) return TCL_ERROR;
               /* issue 2000: not when no tab was made (every place taken, the sentence was
                * said): the tab in front is then the one the door was pressed in, and a reopen
                * shortcut (-lastclosed, -lastopened, -readonly) must not make IT read-only and
                * announce it as opened (the `load_new_window` arm has the same guard) */
-              if(xctx != asked_in) loaded_any = 1;
+              if(xctx != asked_in) {
+                loaded_any = 1;
+                tab_door_made(ldl, f, lfiles); /* issue 2252: this file's own line, of several */
+              }
               if(undo_reset) {
                 tcl_call("update_recent_file", f, NULL, NULL);
               }
@@ -10336,10 +10476,19 @@ static int xschem_cmds_l(Tcl_Interp *interp, int argc, const char *argv[], int *
       int cancel = 0;
       int reopen = 0; /* -lastopened/-lastclosed: a reopen shortcut, open the new window read-only */
       int force_window = 0; /* -window: open a real top-level even in tabbed mode */
+      int box_none = 0; /* issue 2252: 1 when `Already open` was given up for the file in `f` */
+      int lnw_files = 0; /* issue 2252: the command's count of files (replay_tab_stop()) */
+#define LNW_LINE (force_window ? "xschem load_new_window -window" : "xschem load_new_window")
       if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
       if(argc > 2) {
         int i;
+        for(i = 2; i < argc; i++) if(argv[i][0] != '-') lnw_files++;
+        if(lnw_files < 1) lnw_files = 1;
         for(i = 2; i < argc; i++) {
+          if(box_none) { /* issue 2252: the file of the turn before made no tab */
+            box_none = 0;
+            if(replay_tab_stop(interp, LNW_LINE, f, replay_tab_why(f), lnw_files)) return TCL_ERROR;
+          }
 
           if(!strcmp(argv[i], "-window")) {
             force_window = 1;
@@ -10404,7 +10553,12 @@ static int xschem_cmds_l(Tcl_Interp *interp, int argc, const char *argv[], int *
            if(full) { /* nothing is asked */ }
            else if(check_loaded(f, win_path) && xctx->current_win_path && strcmp(win_path, xctx->current_win_path)) {
              /* issue 2109: not when File > Open asked this box at this press and was answered OK */
+             /* issue 2252: the mark stays up where the question below leaves by its `continue`: no
+              * tab came of this line, and that is asked at the head of the loop's next turn and
+              * behind the loop (replay_tab_stop()) */
+             box_none = 1;
              if(!already_open_answered(f) && !already_open_box(f)) continue; /* issue 1954: asked as before, with the one text */
+             box_none = 0;
            }
            /* issue 1954, the two new cases, at a door a hand uses only; the case above is as it was */
            else {
@@ -10413,7 +10567,10 @@ static int xschem_cmds_l(Tcl_Interp *interp, int argc, const char *argv[], int *
              if(reopen) tcleval("hand_mark_push");
              go = already_open_ask(f, 1);
              if(reopen) tcleval("hand_mark_pop");
-             if(!go) continue;
+             if(!go) { /* issue 2252: no tab came of this line (replay_tab_stop()) */
+               if(replay_tab_stop(interp, LNW_LINE, f, replay_tab_why(f), lnw_files)) return TCL_ERROR;
+               continue;
+             }
            }
            /* reuse a pristine untitled scratch buffer rather than leaving it
             * orphaned beside the file being opened (editor behavior). Only when the
@@ -10428,6 +10585,8 @@ static int xschem_cmds_l(Tcl_Interp *interp, int argc, const char *argv[], int *
                Xschem_ctx *asked_in = xctx;
                new_schematic(force_window ? "create_window" : "create", "noconfirm", f, 1);
                no_tab = (xctx == asked_in); /* issue 2000: refused (every place taken) */
+               /* issue 2252: no tab came of this line (replay_tab_stop()) */
+               if(no_tab && replay_tab_stop(interp, LNW_LINE, f, replay_tab_why(f), lnw_files)) return TCL_ERROR;
              }
              /* issue 1959: the offer of an earlier session's autosave file, at a door a hand uses */
              if(hand && xctx && xctx->sch[xctx->currsch] && !strcmp(xctx->sch[xctx->currsch], f)) {
@@ -10435,6 +10594,7 @@ static int xschem_cmds_l(Tcl_Interp *interp, int argc, const char *argv[], int *
              }
            }
            tcl_call("update_recent_file", f, NULL, NULL);
+           if(!no_tab) tab_door_made(LNW_LINE, f, lnw_files); /* issue 2252: this file's own line, of several */
            /* a reopen-shortcut new-window open is read mode by default, like the in-window reopen.
             * issue 2000: not when no tab was made: the tab in front is then the one the door was
             * pressed in, and it stays as it was */
@@ -10443,6 +10603,8 @@ static int xschem_cmds_l(Tcl_Interp *interp, int argc, const char *argv[], int *
             new_schematic(force_window ? "create_window" : "create", NULL, NULL, 1);
           }
         }
+        if(box_none && replay_tab_stop(interp, LNW_LINE, f, replay_tab_why(f), lnw_files)) return TCL_ERROR; /* issue 2252 */
+#undef LNW_LINE
       } else {
         tcleval("load_file_dialog {Load file} *.\\{sch,sym,tcl\\} INITIALLOADDIR");
         if(tclresult()[0]) {
@@ -10476,11 +10638,22 @@ static int xschem_cmds_l(Tcl_Interp *interp, int argc, const char *argv[], int *
            dbg(1, "f=%s\n", f);
            /* reuse a pristine untitled scratch buffer (editor behavior); brace-wrap
             * only when safe, else fall through to new_schematic (issue 0022) */
-           if(is_pristine_untitled() && tcl_braceable(f)) tclvareval("xschem load {", f, "}", NULL);
-           else new_schematic("create", "noconfirm", f, 1);
-           /* action-log (file-menu plan): dialog-resolved new-window open;
-            * the with-filename arm above is the replay form and stays silent */
-           if(tcl_braceable(f)) log_action("xschem load_new_window {%s}", f);
+           { /* issue 2252: the line by what came of the press (tab_door_made, xschem.tcl): a full
+              * house makes no tab, and the line is then the comment */
+             char st0[PATH_MAX + 200];
+             my_strncpy(st0, tcleval("tab_door_state"), S(st0));
+             if(is_pristine_untitled() && tcl_braceable(f)) tclvareval("xschem load {", f, "}", NULL);
+             else new_schematic("create", "noconfirm", f, 1);
+             /* action-log (file-menu plan): dialog-resolved new-window open;
+              * the with-filename arm above is the replay form and stays silent */
+             if(tcl_braceable(f)) {
+               if(!strcmp(tcl_call("tab_door_made", st0, NULL, NULL), "0")) {
+                 log_action("# declined: xschem load_new_window {%s}", f);
+               } else {
+                 log_action("xschem load_new_window {%s}", f);
+               }
+             }
+           }
            tcl_call("update_recent_file", f, NULL, NULL);
            /* issue 1959: the file dialog's button is a door a hand uses: the offer of an earlier
             * session's autosave file, when the sheet asked for is the one in front now */
@@ -12010,6 +12183,10 @@ static int xschem_cmds_n(Tcl_Interp *interp, int argc, const char *argv[], int *
         }
       }
       if(argc > 2) {
+        int tabs_before = get_window_count(); /* issue 2252: did a tab or window come of `create` */
+        Xschem_ctx *ctx_before = xctx;        /* issue 2252: did the press bring another tab in front */
+        char made_f[PATH_MAX + 100];
+        made_f[0] = '\0';
 
         if(argc >= 6 ) dr = atoi(argv[5]);
         if(argc == 3) r = new_schematic(argv[2], NULL, NULL, 1);
@@ -12028,7 +12205,20 @@ static int xschem_cmds_n(Tcl_Interp *interp, int argc, const char *argv[], int *
            * splice inside abs_sym_path() itself is issue 0825, not this line. */
           expand_tilde(argv[4], t, (int)S(t));
           my_strncpy(f, abs_sym_path(t, ""), S(f));
+          my_strncpy(made_f, f, S(made_f));
           r = new_schematic(argv[2], argv[3], f, dr);
+        }
+        /* issue 2252: `create` (and `create_window`) that made no tab or window: at a replay the
+         * line stops it; a press of the session tells its wrapper (replay_tab_stop()) */
+        if((!strcmp(argv[2], "create") || !strcmp(argv[2], "create_window")) &&
+           get_window_count() == tabs_before) {
+          char ln[64];
+          int stopped;
+          my_snprintf(ln, S(ln), "xschem new_schematic %s", argv[2]);
+          replay_tab_moved = (xctx != ctx_before);
+          stopped = replay_tab_stop(interp, ln, made_f, replay_tab_why(made_f), 1);
+          replay_tab_moved = 1;
+          if(stopped) return TCL_ERROR;
         }
         my_snprintf(s, S(s), "%d", r);
         Tcl_SetResult(interp, s, TCL_VOLATILE);

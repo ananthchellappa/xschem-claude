@@ -528,6 +528,7 @@ proc libmgr::open_view {args} {
   # editor window was touched).
   set handler [libmgr::view_handler $view $f]
   if {$handler ne {editor}} { return [$handler $lib $cell $view] }
+  set made_ 1   ;# issue 2252: 0 where the door was given up or refused (nothing was opened)
   # action-log: record the replayable open, DEDUP-GATED (reset + -emitted, the
   # menu_action_logged pattern). The C side already logs some arms itself -- the
   # `load -gui` pristine-window arm records `xschem load {f}` at the scheduler's
@@ -538,19 +539,25 @@ proc libmgr::open_view {args} {
     # -window forces a real top-level OS window (draggable to another monitor),
     # not just a tab, even when the tabbed interface is on
     # (doc/claude/specs/multi_window_detach.md).
+    ## issue 2252: the line by what came of the press (tab_door_log, xschem.tcl): `Already
+    ## open` answered Cancel, or a full house, made nothing and is the comment; this proc
+    ## then answers 0, so that `Open (read-only)` (libmgr::open_view_ro) does not make the
+    ## sheet that stayed in front read-only and write that into the log
     xschem log_action -reset
+    set st_ [tab_door_state]
     by_hand {xschem load_new_window -window $f}
     if {![xschem log_action -emitted]} {
-      xschem log_action "xschem load_new_window -window {$f}"
+      set made_ [tab_door_log "xschem load_new_window -window {$f}" $st_]
     }
   } else {
     # -gui: interactive open. Reuse THIS window only if it is a pristine empty
     # untitled scratch; if it already holds a cellview (or has objects), open a
     # new window instead of clobbering it (doc/claude/specs/load_window_routing.md).
     xschem log_action -reset
+    set st_ [tab_door_state]   ;# issue 2252, as above
     by_hand {xschem load -gui $f}
     if {![xschem log_action -emitted]} {
-      xschem log_action "xschem load -gui {$f}"
+      set made_ [tab_door_log "xschem load -gui {$f}" $st_]
     }
   }
   # WSLg leaves the target window blank (and its renamed tab stale) when a load is
@@ -558,7 +565,7 @@ proc libmgr::open_view {args} {
   # would flush the paint. Force a deferred repaint of it. No-op on a normal X server
   # / when the window already painted (issue 0052).
   after 120 [list force_window_repaint [xschem get current_win_path] 0]
-  return 1
+  return $made_
 }
 
 proc libmgr::place_symbol {} {

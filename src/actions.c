@@ -1407,6 +1407,7 @@ void ask_new_file(int in_new_window, char *filename)
     int said_no = 0; /* issue 1980: `No` at `save file?` below */
     int above = 0;   /* issue 1994: answers about the edited sheets above are held */
     int asked_ok = 0; /* issue 2109: `Already open` was asked here and answered OK */
+    char tab_st0[PATH_MAX + 200]; /* issue 2252: what stands before the door into a new tab opens */
 
     if(!has_x) return;
     /* issue 0172: NEVER load in place over a waveform-viewer window. This is the fourth
@@ -1581,12 +1582,22 @@ void ask_new_file(int in_new_window, char *filename)
           if(!filename && has_x) tcleval("hand_mark_push");
           /* issue 2109: the box is not asked a second time (the name as the command spells it) */
           if(asked_ok) my_strncpy(already_open_answered_for, abs_sym_path(f, ""), S(already_open_answered_for));
+          /* issue 2252: what stands before the door opens (tab_door_state, xschem.tcl) */
+          my_strncpy(tab_st0, tcleval("tab_door_state"), S(tab_st0));
           tcl_call("xschem load_new_window", f, NULL, NULL);
           already_open_answered_for[0] = '\0';
           if(!filename && has_x) tcleval("hand_mark_pop");
           /* the with-filename arm of load_new_window does not log (it is the
-           * replay form); record this dialog-resolved new-window open here */
-          if(!filename && tcl_braceable(f)) log_action("xschem load_new_window {%s}", f);
+           * replay form); record this dialog-resolved new-window open here.
+           * issue 2252: by what came of the press: `Already open` given up, or a full house,
+           * made no tab, and the line is then the comment (tab_door_made, xschem.tcl) */
+          if(!filename && tcl_braceable(f)) {
+            if(!strcmp(tcl_call("tab_door_made", tab_st0, NULL, NULL), "0")) {
+              log_action("# declined: xschem load_new_window {%s}", f);
+            } else {
+              log_action("xschem load_new_window {%s}", f);
+            }
+          }
         }
       }
     }

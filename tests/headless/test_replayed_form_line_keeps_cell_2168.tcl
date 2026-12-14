@@ -248,7 +248,7 @@ group I {
     check "I7b ...and each sentence says what is so: the first names no name and says the number is not on the sheet; the second states the two names and that the replay cannot tell whether they are one device" \
       [list [lindex [lindex $r 1] 0] [lindex [lindex $r2 1] 0]] \
       [list "# replay STOPPED in {$LINES}: xschem apply_properties: the instance of this line (no name, number 999999) is not on this sheet under that number; the line changed nothing. $TAIL" \
-            "# replay STOPPED in {$LINES}: xschem apply_properties: the instance of this line (R7, number [id R2]): the device this sheet has under that number is named R2, and the replay cannot tell whether it is the same device; the line changed nothing and the replay stopped here. $TAIL"]
+            "# replay STOPPED in {$LINES}: xschem apply_properties: instance [id R2] is named R2 here and R7 in this line, and the replay cannot tell if it is the same device; the line changed nothing and the replay stopped here. $TAIL"]
   } else {
     puts "skip: I7b the two sentences in the Command window (no display)"
   }
@@ -272,7 +272,7 @@ group I {
   if {$GUI} {
     check "I8b ...and the sentence states the name the line was written for, the name the sheet's device under that number has, that the replay cannot tell, that the line changed nothing and that the replay stopped there; no word says the device is another one" \
       [lindex [lindex $r2 1] 0] \
-      "# replay STOPPED in {$LINES}: xschem apply_properties: the instance of this line (R1, number $n1): the device this sheet has under that number is named R9, and the replay cannot tell whether it is the same device; the line changed nothing and the replay stopped here. $TAIL"
+      "# replay STOPPED in {$LINES}: xschem apply_properties: instance $n1 is named R9 here and R1 in this line, and the replay cannot tell if it is the same device; the line changed nothing and the replay stopped here. $TAIL"
   } else {
     puts "skip: I8b the sentence in the Command window (no display)"
   }

@@ -8667,6 +8667,212 @@ proc door_press_declined {line {how declined}} {
     }
   }
 }
+## Issue 2253: A WAY DOWN TYPED BY NAME THAT DID NOT GO DOWN IS NO LIVE LINE. `xschem descend
+## -inst <name>` typed in the Command window on a device that is no block answers 0, and the
+## Command window wrote the typed line live. At a replay such a line now stops the replay
+## (the `descend` branch of the dispatcher), which is right for a line of a way down the
+## session MADE and wrong for this one: the session stayed where it was and went on. So where
+## the typed line is that one command, it is written as its comment (typed_line_declined), the
+## form the tree has for a typed line that did nothing. A line of several commands, a proc, a
+## script and a menu's entry are left as they were. Called by the dispatcher's `descend` branch
+## where its `-inst` form answers 0.
+proc descend_inst_no_go {} {
+  lassign [door_press_wrapper] w own
+  if {$w eq {ciw_exec} && [door_line_is $own {xschem descend}]} { catch {typed_line_declined} }
+  return
+}
+## Issue 2252: A PRESS OF THE SESSION THAT SHOULD MAKE A TAB AND MADE NONE IS NO LIVE LINE. A line
+## typed in the Command window (`xschem new_schematic create {} <file>`, `xschem
+## load_new_window <file>`, `xschem load -gui <file>`) or a menu's entry whose file is already
+## open and whose `Already open` was answered Cancel, or that met a full house or a file that
+## cannot be opened, made no tab; the wrapper wrote the live line all the same, and a replay
+## of the log asked the box again and, at OK, made a tab the session never had. At a replay
+## such a line now stops the replay (replay_tab_stop(), src/scheduler.c), which is right for
+## a line whose tab the session MADE and wrong for this one. So the wrapper is told that the
+## door did nothing (door_press_declined: `# declined: <the line>`; a line of several
+## commands by that proc's one rule). `xschem new_schematic create` goes to the tab that
+## shows the file when it makes none: the tab that is in front after the press is written
+## as that tab's own line (tab_line_log), so that the lines after it are replayed on the
+## sheet the session had in front; it is written where the wrapper was told, and nowhere
+## else (a wrapper whose own command is not this door keeps its live line, which does the
+## same again). `line` is the door's first words. Called by replay_tab_stop() where no
+## replay runs; a press that no wrapper writes (a key, a script) writes nothing, as before.
+proc tab_made_none {line {f {}} {files 1} {moved 1}} {
+  lassign [door_press_wrapper] w own
+  if {$w eq {}} { return }
+  set door [lrange $line 0 [expr {[lindex $line 1] eq {new_schematic} ? 2 : 1}]]
+  ## THE REPAIR PASS (ruling W1 of rulings14_C1.md): EACH FILE BY ITS OWN FATE. One command of
+  ## several files (`xschem load_new_window A B`, `xschem load -gui A B`) with A given up and B
+  ## opened was written whole as its comment, and a replay of the log had one tab fewer. Such
+  ## a command, typed as the one command of its line, is written one line per file: the file
+  ## given up here as its comment, the file that made its tab as its live line
+  ## (tab_made_one). `files` is the count of the command's files; 0 says the command cannot
+  ## be given again file by file (a plain `xschem load A B` puts A into the window): its line
+  ## stays live as typed, as before issue 2252.
+  if {$files != 1} {
+    if {$files > 1 && $w eq {ciw_exec}} {
+      if {[door_line_is $own $door]} {
+        catch {xschem log_action -noecho "# declined: [concat $line [list $f]]"}
+      } else { tab_door_files $line $f 0 }
+    }
+    return
+  }
+  ## a typed line of several commands is taken apart at the door, or left live (tab_door_in_typed_line)
+  if {$w eq {ciw_exec} && [llength [door_line_commands $own]] > 1} { tab_door_in_typed_line $door ; return }
+  ## File > `Open recent`: the entry's command is `by_hand {xschem load -gui -readonly {<file>}}`
+  if {$w ne {ciw_exec} && ![catch {llength $own} n_] && $n_ == 2 && [string trimleft [lindex $own 0] :] eq {by_hand}
+      && [door_line_is [lindex $own 1] $door]} {
+    catch {xschem log_action "# declined: [string trim $own]"}
+    return
+  }
+  set told [expr {[door_is_whole_line $own [list [lindex $door 0]]] && [door_line_is $own $door]}]
+  door_press_declined $door
+  ## the tab's own line only where the press brought another tab in front (`moved`): at a full
+  ## house the tab in front is the one it was, and no line is written for it
+  if {$told && $moved && [lindex $door 1] eq {new_schematic}} { catch {tab_line_log} }
+  return
+}
+## The file of a command of several files that DID make its tab or window (ruling W1): its own
+## live line, where the command is the one command of a typed line. Called by the dispatcher's
+## `load_new_window` and `load` branches (tab_door_made(), src/scheduler.c) for such commands only.
+proc tab_made_one {line f} {
+  lassign [door_press_wrapper] w own
+  if {$w eq {ciw_exec}} {
+    if {[door_line_is $own [lrange $line 0 1]]} {
+      catch {xschem log_action -noecho [concat $line [list $f]]}
+    } else { tab_door_files $line $f 1 }
+  }
+  return
+}
+## THE LAST PASS (ruling N1 of rulings14_C3.md): A DOOR OF SEVERAL FILES INSIDE A TYPED LINE OF
+## SEVERAL COMMANDS. `xschem load_new_window A C ; xschem wire ...` with A given up stayed live
+## as typed, and its own log given again asked the box and stopped at the session's own
+## answer. The line is taken apart at the door's FIRST file by the one rule (door_typed_first:
+## the door's place certain, nothing written for the press so far): the commands before the
+## door live, then one line per file by its own fate, then the commands typed after the door
+## each as its own line (::door_typed_rest, ciw_log_outcome). The mark that says "this line's
+## door is written file by file" goes with ::door_typed_rest, which the Command window lets
+## go at the line's end. Where the place is not certain nothing is written and the line stays
+## live as typed. `made`: 1 the file made its tab, 0 it was given up. 1 where a line was written.
+proc tab_door_files {line f made} {
+  if {![info exists ::door_typed_rest]} {
+    unset -nocomplain ::tab_door_files_on
+    if {![door_typed_first [lrange $line 0 1] 1]} { return 0 }
+    set ::door_typed_cmd {} ; set ::tab_door_files_on 1
+    trace add variable ::door_typed_rest unset {apply {args {unset -nocomplain ::tab_door_files_on}}}
+  } elseif {![info exists ::tab_door_files_on]} { return 0 }
+  set l [concat $line [list $f]]
+  catch {xschem log_action -noecho [expr {$made ? $l : "# declined: $l"}]}
+  if {[llength $::door_typed_rest]} { catch {xschem log_action -reset} }
+  return 1
+}
+## A door given up inside a typed line of several commands (ruling W1): the line is taken apart
+## where the door's place in it is certain (door_typed_first, the rule of issue 2232): the
+## commands before the door are written live, the door is its comment, and the commands typed
+## after it are written each as its own line when the line has run (::door_typed_rest,
+## ciw_log_outcome), so that a second door of the line that makes its tab is a live line. A
+## later door of a line already taken apart is the first of the commands left. Where the
+## place is not certain (a door named twice, a door inside `if` or a proc) nothing is written
+## and the line stays live as typed, as before issue 2252. 1 where the comment was written.
+proc tab_door_in_typed_line {door} {
+  if {[door_typed_first $door 1]} {
+    catch {xschem log_action -noecho "# declined: $::door_typed_cmd"}
+    set ::door_typed_cmd {}
+    if {[info exists ::door_typed_rest] && [llength $::door_typed_rest]} { catch {xschem log_action -reset} }
+    return 1
+  }
+  if {[info exists ::door_typed_rest] && [llength $::door_typed_rest]
+      && [door_line_is [lindex $::door_typed_rest 0] $door]
+      && ![catch {xschem log_action -emitted} e_] && !$e_} {
+    catch {xschem log_action -noecho "# declined: [lindex $::door_typed_rest 0]"}
+    set ::door_typed_rest [lrange $::door_typed_rest 1 end]
+    if {[llength $::door_typed_rest]} { catch {xschem log_action -reset} }
+    return 1
+  }
+  return 0
+}
+## THE REPAIR PASS, ruling W4: A DOOR THAT WRITES ITS OWN LINE ASKS THE WINDOWS FIRST. The
+## Library Manager's Open, the file chooser's two loads and the two roads through the Load
+## form into a new tab (ask_new_file(), src/actions.c; the `load_new_window` branch of the
+## dispatcher) wrote their live line whatever came of the press: `Already open` answered
+## Cancel, or a full house, left `xschem load_new_window {<file>}` in the log, and the replay
+## of that session's own log now stops at it. tab_door_state is what the door notes before it
+## opens: the count of windows and tabs, the window in front, its sheet and its level.
+## tab_door_log writes `line` where any of them changed, and the comment `# declined: <line>`
+## where none did (tab_door_made is the question alone, for the engine's two roads, which
+## write the line themselves). Answers 1 where the live line was written.
+proc tab_door_state {} {
+  set s {}
+  catch {lappend s [llength [xschem windows]] [xschem get current_win_path] [xschem get schname] [xschem get currsch]}
+  return $s
+}
+proc tab_door_made {before} { return [expr {[tab_door_state] ne $before ? 1 : 0}] }
+proc tab_door_log {line before} {
+  set made [tab_door_made $before]
+  catch {xschem log_action [expr {$made ? $line : "# declined: $line"}]}
+  return $made
+}
+## THE REPAIR PASS, ruling W5: THE ONE SENTENCE OF A REPLAY STOPPED AT A LINE THAT DID NOT MAKE
+## WHAT IT MADE IN THE SESSION. It says which line, what it did not make and why, that no line
+## after it was carried out, and that this xschem is not in the state the session was in at
+## that line; it names no cure (the user's open rule 1619). `f` is the line's file, by its
+## whole path: the replay door shortens it where its line would not stand whole in the
+## Command window (replay_stop_line). The sentence's last words are the mark the door knows
+## it by.
+proc replay_stop_sentence {line f what why {end {this xschem is not as the session was.}}} {
+  return "$line[expr {$f eq {} ? {} : " {$f}"}]: $what[expr {$why eq {} ? {} : " ($why)"}]. No later line was carried out: $end"
+}
+## the way down's reason (`xschem get descend_error`) in words
+proc replay_stop_why {token} {
+  switch -glob -- $token {
+    not-descendable* { return {it is no block here} }
+    schematic-file-missing - view-missing - primitive-no-schematic - no-schematic { return {the block's schematic is not there} }
+    schematic-file-unreadable - load-failed { return {the block's file could not be read} }
+    not-a-schematic { return {the block's file is no schematic} }
+    missing-symbol* { return {the block's symbol was not found} }
+    unsaved-not-carried - autosave-write-failed - foreign-autosave-file - save-cancelled - save-failed { return {the sheet's unsaved edits could not be taken down} }
+    busy { return {another command waits in the window} }
+    default { return {the way down was refused} }
+  }
+}
+## the stop of `xschem descend -inst <name>` (the dispatcher's `descend` branch). `moved` is 1
+## where the window IS one level down though the way down answered 0: the block's file is not
+## there or could not be read (the line of a log carries no `-fallback`), and the window
+## stands on an empty sheet that carries the block's name.
+proc replay_stop_down {inst token moved} {
+  if {$moved} {
+    ## the last pass (ruling N2): the session may have stood on that empty sheet too (its own
+    ## way down into a file that could not be read), so "not as the session was" is not said here
+    return [replay_stop_sentence "xschem descend -inst $inst" {} {the window is one level down on an empty sheet} \
+      [expr {$token eq {load-failed} ? {the block's sheet could not be loaded} : [replay_stop_why $token]}] \
+      {nothing is drawn on a sheet that could not be loaded.}]
+  }
+  return [replay_stop_sentence "xschem descend -inst $inst" {} {the window did not go one level down} [replay_stop_why $token]]
+}
+## The door's line for such a stop holds four lines of the Command window's pane at 1366x768
+## with the user's settings (replay_stop_room characters; the pane wraps by character). The
+## log and the line's file are named by their whole path where the line then fits; else,
+## in turn, the log by its last two path parts, the file by its last two, the log by its
+## name, the file by its name. Every other stop's line is as it was.
+proc replay_stop_room {} { return 240 }
+proc replay_stop_short {p} {
+  set parts [file split $p]
+  if {[llength $parts] <= 3} { return $p }   ;# `/tmp/Xschem.log`: nothing to cut
+  return [file join {*}[lrange $parts end-1 end]]
+}
+proc replay_stop_line {path res} {
+  set line "# replay STOPPED in {$path}: $res"
+  if {![string match {*. No later line was carried out: *} $res]} { return $line }
+  set head {} ; set f {} ; set rest {}
+  set has [regexp {^([^{}]*) \{(/[^{}]*)\}(: .*)$} $res -> head f rest]
+  set l2 [replay_stop_short $path]
+  set f2 [expr {$has ? [replay_stop_short $f] : {}}]
+  foreach {l n} [list $path $f $l2 $f $l2 $f2 [file tail $path] $f2 [file tail $path] [file tail $f]] {
+    set line "# replay STOPPED in {$l}: [expr {$has ? "$head {$n}$rest" : $res}]"
+    if {[string length $line] <= [replay_stop_room]} { break }
+  }
+  return $line
+}
 ## Issue 2192: MAY A DOOR WRITE A LINE OF ITS OWN FOR WORK IT DID BEFORE ITS FORM (the save of
 ## a `Yes` at `save file?` of File > Open: ask_new_file(), src/actions.c). A wrapper writes its
 ## own command only where nothing else was written, so a line the engine writes takes the
@@ -8964,6 +9170,7 @@ proc newwin_open_ok {res nwin_before} {
 # Tear it down and report the reason the C side recorded. issue 0251.
 proc newwin_descend_failed {src_win new_win} {
   set why [xschem get descend_error]
+  set ::tab_door_token $why   ;# issue 2252: the reason is the new tab's own and goes with it (tab_door_run)
   # must be IN the tab to close it (destroy_tab refuses otherwise); and the doomed
   # context carries the source's restored edits, so drop its modified flag first or the
   # close prompts about data that still lives in the source window. set_modify 0 does
@@ -9072,6 +9279,67 @@ proc newwin_door_taken_down {line src_win new_win} {
   return -options $o $r
 }
 
+## Issue 2252: THE DOOR'S OWN LINE AT A REPLAY, AND IN THE SESSION (ruling W3 of the repair
+## pass). `open_sub_schematic <name> ...` and `hi_descend_newwin <name> ...` are the lines the
+## doors into a new tab or window write (issue 2171). Given again where the name is no block,
+## its schematic is gone or cannot be read, every place is taken, or no instance of that name
+## is on the sheet, the door said its refusal, answered 0, and the replay went on with one tab
+## fewer than the session had: the next lines were carried out on the bench. WHAT HAPPENED IS
+## ASKED OF THE WINDOWS, ON EVERY WAY OUT OF THE DOOR: the door, called by a line at the top
+## level (a line of a replayed file, a typed line, a menu's entry, a key), runs once more
+## through tab_door_run, which counts the windows and tabs before and after.
+##  - While Tools > `Replay action log...` runs a file and no window or tab came of the line,
+##    it raises with the one sentence (replay_stop_sentence): the replay stops there.
+##  - In the session a door that made none is no live line: the wrapper of the press is told
+##    (door_press_declined) where nothing was written for the press yet, and where the press
+##    brought another tab in front that tab's own line is written (tab_line_log).
+## The door called by a proc or a script (the Descend form's OK) answers as ever.
+proc tab_door_wraps {} {
+  if {[info exists ::tab_door_inside] && $::tab_door_inside} { return 0 }
+  return [expr {[info level] == 2}]
+}
+proc tab_door_why {call} {
+  if {[hi_descend_house_full]} { return {every place is taken} }
+  set inst [lindex $call 1]
+  if {$inst ne {}} {
+    set l {} ; catch {foreach {i s t} [xschem instance_list] {lappend l $i}}
+    if {[lsearch -exact $l $inst] < 0} { return {no instance of that name is on this sheet} }
+  }
+  return {}
+}
+proc tab_door_run {call} {
+  global replay_quit
+  set n0 [llength [xschem windows]]
+  set w0 {} ; catch {set w0 [xschem get current_win_path]}
+  set why0 [tab_door_why $call]
+  set ::tab_door_token {}
+  set ::tab_door_inside 1
+  set rc [catch {uplevel #0 $call} r o]
+  set ::tab_door_inside 0
+  if {$rc} { return -options $o $r }
+  if {[llength [xschem windows]] > $n0} { return $r }
+  if {[info exists replay_quit(live)] && $replay_quit(live)} {
+    ## the reason in words: what stood before the door (a full house, a name that is not
+    ## there), else the reason of this door's own way down (the door notes it before it takes
+    ## its tab down: the reason is that tab's own), else the door's own sentence, which
+    ## stands in the line above
+    set why $why0
+    if {$why eq {}} {
+      set why [expr {$::tab_door_token ne {} ? [replay_stop_why $::tab_door_token] : {the door was refused: its own line says why}}]
+    }
+    return -code error [replay_stop_sentence [lrange $call 0 1] {} {made no tab or window} $why]
+  }
+  lassign [door_press_wrapper] w own
+  set door [lindex $call 0]
+  ## (only where the wrapper's own command IS the door: a typed line that did work beside the
+  ## door is never turned into a comment, ruling R1 of issue 2171)
+  set told [expr {$w ne {} && [door_is_whole_line $own [list $door]]}]
+  if {$told && ![catch {xschem log_action -emitted} e_] && !$e_} { catch {door_press_declined $door} }
+  set w1 {} ; catch {set w1 [xschem get current_win_path]}
+  if {$told && $w1 ne $w0} { catch {tab_line_log} }
+  return $r
+}
+
 # opens indicated instance (or selected one) into a separate tab/window
 # keeping the hierarchy path, as it was descended into (as with 'e' key).
 #
@@ -9088,6 +9356,7 @@ proc newwin_door_taken_down {line src_win new_win} {
 # the tail `return 1` was unconditional.
 proc open_sub_schematic {{inst {}} {inst_number 0} {own {}}} {
   global search_schematic
+  if {[tab_door_wraps]} { return [tab_door_run [info level 0]] }   ;# issue 2252: asked of the windows on every way out
   set rawfile {}
   set n_sel [xschem get lastsel]
   set current_win_path [xschem get current_win_path] ;# .drw or .x1.drw or .x2.drw ...
@@ -9782,6 +10051,7 @@ proc hi_descend_current {instname row iter mode} {
 # ($dest==tab), keeping the hierarchy path and copying highlights -- generalizes
 # open_sub_schematic to honor the view + iteration + window/tab + edit mode.
 proc hi_descend_newwin {instname row dest iter mode {own {}}} {
+  if {[tab_door_wraps]} { return [tab_door_run [info level 0]] }   ;# issue 2252: asked of the windows on every way out
   lassign $row vname vtype vpath
   set current_win_path [xschem get current_win_path]
   ## issue 1988: with every place for a window or a tab taken the editor opens nothing and
@@ -9881,6 +10151,7 @@ proc hi_descend_newwin {instname row dest iter mode {own {}}} {
   # (descend_refusal_brief: the refusals of issues 1951 and 1956 too).
   if {!$ok && [xschem get currsch] == $lvl0} {
     set why [xschem get descend_error]
+    set ::tab_door_token $why   ;# issue 2252: the reason is the new tab's own and goes with it (tab_door_run)
     if {$made_here} {
       catch {xschem log_action -suppress push}   ;# issue 2171: no line of the log made this tab
       catch { xschem new_schematic switch $new_window_path }
@@ -12108,16 +12379,18 @@ proc file_chooser_place {action} {
           xschem place_symbol $f
         } elseif {$action eq {load}} {
           if {$open_in_new_window} {
+            set st_ [tab_door_state]   ;# issue 2252: the line by what came of the press
             by_hand {xschem load_new_window $f}
-            xschem log_action "xschem load_new_window {$f}"
+            tab_door_log "xschem load_new_window {$f}" $st_
           } else {
             by_hand {
               xschem load -gui $f
             }
           }
         } elseif {$action eq {load_new_win}} {
+         set st_ [tab_door_state]   ;# issue 2252: the line by what came of the press
          by_hand {xschem load_new_window $f}
-         xschem log_action "xschem load_new_window {$f}"
+         tab_door_log "xschem load_new_window {$f}" $st_
         }
       }
     }
@@ -25906,6 +26179,17 @@ proc replay_action_log {file} {
 # pushes its OWN undo slot, so a replay is N undo units rather than one, and
 # merging them needs a C-side undo barrier that issue 1619 does not ship (row R2
 # of the fence pins the N so a future barrier shows up as that row moving).
+## Issue 2252, the repair pass (ruling W5): AT A STOP THE COMMAND WINDOW COMES FORWARD. The stop
+## is said only there, and by the menu's door the Command window lies under the schematic
+## window, so nothing on the screen said that the replay had stopped. It is brought forward
+## by the tree's own way for a sentence said there (ase::ui::ciw_front, src/ase_window.tcl,
+## issue 2068): the keyboard stays where it is, nothing is done while a box holds the pointer,
+## and nothing without a display or without a Command window.
+proc replay_stop_front {} {
+  if {![llength [info commands ::ase::ui::ciw_front]]} { return 0 }
+  set r 0 ; catch {set r [::ase::ui::ciw_front]}
+  return $r
+}
 proc replay_action_log_run {path} {
   if {$path eq {}} { return 0 }                   ;# chooser cancelled -- not a failure
   if {[file isdirectory $path] || ![file readable $path]} {
@@ -25926,8 +26210,9 @@ proc replay_action_log_run {path} {
       if {$stopped == 1} { catch { ciw_echo "# replay stopped at the quit line of {$path}: $res" error } }
       return 0
     }
-    catch { ciw_echo "# replay STOPPED in {$path}: $res" }
+    catch { ciw_echo [replay_stop_line $path $res] }
     catch { ciw_echo "# (lines before the failing one have already been applied; undo is per line)" }
+    catch { replay_stop_front }   ;# issue 2252: the stop is said where the designer looks
     return 0
   }
   catch { ciw_echo "# replayed action log {$path}" }

@@ -9119,6 +9119,50 @@ startup_quiz::add descend-line-names-view-and-copy {
          && [P_has src/scheduler.c {if(view && view[0]) tclsetvar("hi_descend_view_path", view);}]
          && [P_has src/save.c {descend_log_line("descend_symbol", n, instname_log, 0, NULL);}]}
 }
+# issues 2252, 2253, 2254: where a replay of the session log stops, and the name of a file.
+startup_quiz::add replay-stops-way-down-that-stays {
+  type tf  kind myth  topic {Where a replay stops}
+  q   {A session went down into the block x1 and drew a wire there. You give its log again
+       on a bench where x1 is a resistor. The way down answers 0 and the replay draws the
+       wire on the bench.}
+  ok  false
+  why {A way down that does not go down stops the replay: the Command window comes forward
+       and says replay STOPPED with the line, that the window did not go one level down
+       and why, and that no later line was carried out. Typed by hand or called by a
+       script the command answers 0 as before (issue 2253).}
+  proof {[P_has src/scheduler.c {tcl_call("replay_stop_down", argv[a + 1], why, moved ? "1" : "0");}]
+         && [P_body ::replay_stop_down {the window did not go one level down}]
+         && [P_body ::replay_action_log_run replay_stop_front]
+         && [P_body ::descend_inst_no_go typed_line_declined]}
+}
+startup_quiz::add replay-stops-tab-line-that-makes-none {
+  type tf  kind shipped  topic {Where a replay stops}
+  q   {A session log holds the line of a tab the session made. You give it again in an
+       xschem that already shows that file in a tab and answer Cancel at Already open.
+       The replay stops at that line.}
+  ok  true
+  why {No tab came of the line, so this xschem is not as the session was: the replay
+       stops there and says so. The lines of the Descend form's New tab and of Open in
+       new window stop it the same way. Your own Cancel at Already open is not such a
+       line: the session log holds it as a comment, or as the line of the tab that came
+       in front, so that log replays without the box (issue 2252).}
+  proof {[P_has src/scheduler.c {static int replay_tab_stop(Tcl_Interp *interp, const char *line, const char *f, const char *why, int files)}]
+         && [P_body ::tab_made_none tab_line_log]
+         && [P_body ::open_sub_schematic tab_door_wraps]
+         && [P_body ::hi_descend_newwin tab_door_wraps]
+         && [P_body ::libmgr::open_view tab_door_log]}
+}
+startup_quiz::add log-writes-file-name-once {
+  type tf  kind myth  topic {Where a replay stops}
+  q   {xschem was started with LC_ALL=C, or by another xschem. A file name with an accented
+       letter goes into its session log with each byte of the letter encoded once more.}
+  ok  false
+  why {Such an xschem writes the log in the encoding it reads it in: the name is in the
+       file as the disk has it, once. An xschem started in a UTF-8 locale wrote the name
+       once before and writes the same bytes now (issue 2254).}
+  proof {[P_has src/util.c {static int log_external(void)}]
+         && [P_has src/util.c {if(!e || !strcmp(e, "utf-8")) return 0;}]}
+}
 # issue 2249: a press with Ctrl held is written as what it did.
 startup_quiz::add ctrl-press-line-takes-beside {
   type tf  kind myth  topic {What the session log holds}

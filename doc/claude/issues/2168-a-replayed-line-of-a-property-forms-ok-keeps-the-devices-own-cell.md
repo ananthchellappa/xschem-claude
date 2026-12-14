@@ -86,7 +86,8 @@ from a last word of its own:
   3. the device under the number has a THIRD name (neither the old text's nor the new text's)
      and no device of the old name is on the sheet. It may be the line's own device under a
      later name; the replay cannot tell, and says only that:
-     `... the instance of this line (R1, number 5): the device this sheet has under that number is named R9, and the replay cannot tell whether it is the same device; the line changed nothing and the replay stopped here. The numbers ...`
+     `# replay STOPPED in {<file>}: xschem apply_properties: instance 5 is named R9 here and R1 in this line, and the replay cannot tell if it is the same device; the line changed nothing and the replay stopped here. The numbers ...`
+     (shortened by issue 2255; it began as the other two and was the long one)
   The door's second line: `# (lines before the failing one have already been applied; undo is
   per line)`. The way out the sentences name was followed: the same log given to a fresh
   xschem started as the session was replays whole (row P1, a second xschem).
