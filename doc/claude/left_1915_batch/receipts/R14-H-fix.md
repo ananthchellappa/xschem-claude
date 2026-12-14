@@ -313,6 +313,20 @@ All of it is in `src/wave_viewer.tcl`, but for ONE statement of the last pass in
 
 | `wviewer::title_for` (the last pass) | not in the table | the proc's body after `set view [lindex [split $token /] 2]`, and its header | `catch {set untitled [ase::session_getattr $token untitled 0]}`, the `if` that returns `"Waveforms $cell $::ase::untitled_view"`, the `catch` block that reads `$::ase::ui::meta`, then the old `return "Waveforms $cell ($view)"` |
 | **`ase::ui::do_save_state_as`** in `src/ase_window.tcl` (the last pass) | **not in the table** (D's are `ase::ui::save_state_modal` and the dialogs, K's `ase::ui::refresh_title`) | one statement | inside `if {$own eq {}} {`, right after `ase::session_adopt $key $target`: `catch {wviewer::retitle $key}` |
+| `wviewer::delete_items` (PART 2, issue 2279) | H | one more statement | AFTER the block `if {[llength $view] == [llength $gs]} { ... }` that holds the Y and notes the X, BEFORE `wviewer::set_graphs $token [wviewer::markers_sweep_numbers $out $gone]`: `set out [wviewer::emptied_mark_y $out [wviewer::emptied_by_delete $gs $out $delg]]` |
+| **`wviewer::add_trace`** (PART 2) | **not in the table; every plot door of items K and I passes it** | one statement | right BEFORE `wviewer::set_graphs $token [lreplace $gs $gi $gi $G]`, after the `if {$rawok} { ... }` block: `if {$fresh} { set G [wviewer::emptied_fit_y $G] }` |
+| **`wviewer::display_raw`** (PART 2) | **not in the table** | one statement | right after `set trs [dict get $G traces]`, BEFORE the `lappend trs [dict create expr $node ...]`: `if {![llength $trs]} { set G [wviewer::emptied_fit_y $G] }` |
+| `wviewer::emptied_note_tidy` (PART 2) | H | its test and its `dict remove` | `!([dict exists $G xemptied] || [dict exists $G yemptied])` and `dict remove $G xemptied yemptied` |
+| `wviewer::seen_of` (PART 2) | H (the undo procs) | one more word in the `dict remove` | `xkindby ytyped xemptied yemptied` |
+| the two new procs of PART 2 | H | whole | `wviewer::emptied_mark_y` and `wviewer::emptied_fit_y`, with their block comment `THE STRIP A DELETE EMPTIED IS FITTED IN Y BY THE PLOT THAT FILLS IT`, sit between the end of `wviewer::emptied_x_held` and the header of `wviewer::delete_in_graphs` |
+| `wviewer::emptied_fit_y` (the REPAIR PASS of part 2, ruling Y1) | H | its `wviewer::ytyped_is` line is out; the `dict remove` takes the typed word too | `set G [dict remove $G yemptied ytyped]`, then the blank-ends test and the `dict replace $G y1 {} y2 {}` as they were |
+| **`wviewer::regenerate`** (the repair pass of part 2, ruling Y2) | **not in the table; every item's rebuild passes it** | one statement | inside the `wviewer::with_edit` block, AFTER the `if {[xschem raw loaded] >= 0} { ... }` block that fits the blank ranges and right BEFORE `set lefts_ [wviewer::rect_axes [llength $gs]]`: `catch {wviewer::emptied_shared_x $lay}` |
+| **`wviewer::fit`** (the repair pass of part 2, ruling Y2) | **not in the table (item I zooms; Fit is nobody's there)** | three places | `set shx2279 {}` right after `set rawok 0`; inside `if {$rawok} {`, AFTER the `foreach G_ $gs` loop that sets `fullxzoom` and `fullyzoom`: `catch {set shx2279 [wviewer::emptied_shared_x [wviewer::layout_for $token] [list $fswf_ $fswl_]]}`; in the loop that blanks the model's ends, an `elseif {[lsearch -exact $shx2279 $gi] >= 0}` arm that blanks `x1` and `x2` of that strip |
+| the new proc of the repair pass of part 2 | H | whole | `wviewer::emptied_shared_x`, with its block comment `UNDER SHARED X A STRIP A DELETE EMPTIED READS THE X OF ITS SUBWINDOW`, sits between the end of `wviewer::emptied_x_held` and the block comment `THE STRIP A DELETE EMPTIED IS FITTED IN Y BY THE PLOT THAT FILLS IT` |
+| **`wviewer::move_trace_in_graphs`** (the repair pass of part 2, ruling Y6) | **not in the table; pure, and every move and split of the viewer passes it** | one statement and its comment | right AFTER `set S [wviewer::strip_emptied $S]` and before the comment block `a destination that was EMPTY gets its Y range blanked`: `if {![llength [wviewer::dget $S traces {}]]} { set S [dict replace $S yemptied 1] }` |
+| **`wviewer::sharedx_toggle`** (the LAST pass of part 2, ruling L1) | **not in the table** | its last statement split in two and one statement between | `set kept [wviewer::empty_keeps_x ... [wviewer::sharedx_keep ...]]`, then `if {$was && !$now} { catch {wviewer::emptied_untick_x $token} }`, then `wviewer::regenerate $token $kept`: the write stands AFTER `kept` is computed and BEFORE the rebuild |
+| the new proc of the last pass of part 2 | H | whole | `wviewer::emptied_untick_x`, with its block comment `AT THE UNTICK OF SHARED X A STRIP A DELETE OR A MOVE EMPTIED KEEPS THE X IT READ WITH THE OTHERS`, sits between the end of `wviewer::emptied_shared_x` and the block comment `THE STRIP A DELETE EMPTIED IS FITTED IN Y BY THE PLOT THAT FILLS IT` |
+| **`tests/headless/wave_xy_lib.tcl`** (the last pass, ruling L6; the SHARED test library) | **every item whose suite sources it** | `ms_session`: one line changed; a new proc before it | `set d [ms_session_dir $sub]` in place of `set d [file join $::scratch $sub]`; `ms_session_dir` refuses by an error that begins `ms_session: refused` when `::scratch` is unset or empty, when `sub` is empty or the folder is not inside the scratch folder, or when it exists and is no folder |
 
 - **For the last pass's two procs** (the title). After the merge
   `/usr/bin/grep -c 'catch {wviewer::retitle $key}' src/ase_window.tcl` must answer 1 and
@@ -353,7 +367,79 @@ All of it is in `src/wave_viewer.tcl`, but for ONE statement of the last pass in
   rule, and rows `H2272-K4b` to `K4e` then go red.
 - **For item D**: the lines of ASE-L's own dialogs are not touched;
   `ase::ui::dialog_frame` is as it was.
-- **For the join JV**: the three new suites are registered before
+- **For PART 2 (issue 2279), what a merged tree must keep.** After the merge
+  `/usr/bin/grep -c 'wviewer::emptied_fit_y \$G' src/wave_viewer.tcl` must answer 2 for
+  the lines that are no comment (one in `wviewer::add_trace`, one in
+  `wviewer::display_raw`), each BEFORE that proc's `wviewer::set_graphs`: the tidy in
+  `wviewer::set_graphs` takes the mark off a strip that holds a waveform, so a call
+  placed after the write finds no mark and fits nothing (row `H2279-A6` reads the order
+  in the source and lists the procs that ask the rule; rows `H2279-D1` to `D8` go red).
+  **For item K** (`wviewer::reload`, `wviewer::overlay_latest`, the plot doors of
+  `src/ase_window.tcl`): none is touched; `ase::ui::auto_plot`, `ase::ui::dp_finish` and
+  `ase::ui::pd_finish` reach the rule through `wviewer::add_trace`. A plot door that
+  put a waveform on a strip by another road than `wviewer::add_trace` would not fit an
+  emptied strip. **For item I** (`wviewer::wheel`, `wviewer::wheel_zoom`,
+  `wviewer::pan_x`): `wviewer::empty_keeps_x` is not changed by part 2 either; an
+  emptied strip now also holds the key `yemptied` (the value 1) in its dict, which a
+  proc that copies a strip whole carries and which nothing draws from. **A neighbour
+  that empties a strip by `wviewer::delete_in_graphs` directly** (`wviewer::owned_drop`,
+  `wviewer::traces_drop` and `wviewer::ovl_tidy` do; a plot's Replace goes by
+  `wviewer::clear_graph_traces`) writes no mark, on purpose: only the user's delete
+  (`wviewer::delete_items`) does.
+  **Papers a neighbour may quote**: issue 2221's Limits and issue 1945's Limits and Open
+  5 no longer say that a strip without a unit keeps the old Y window at a plot; a look
+  card that plots onto an emptied strip and reads its Y must say the fitted range.
+- **For the REPAIR PASS of part 2 (rulings Y1 and Y2), what a merged tree must keep.**
+  `wviewer::emptied_shared_x` is asked in exactly two procs, `wviewer::regenerate` and
+  `wviewer::fit` (row `H2279-A7` lists the procs that ask it and reads the order in the
+  source). In `wviewer::regenerate` the call stands AFTER the strips that hold a
+  waveform were fitted (it reads their rects) and BEFORE the read-back
+  `set lefts_ [wviewer::rect_axes ...]`; it writes rects only: it must not touch `$keep`
+  or the model, or `wviewer::emptied_x_held` stops holding the strips at the results bar
+  (issue 2221's Limit, rows `H2279-S5`, `H2271-D1`). In `wviewer::fit` the call stands
+  after Fit's own `fullxzoom` loop, inside the same write bracket. **For item I**
+  (`wviewer::wheel`, `wviewer::wheel_zoom`, `wviewer::pan_x`): none is touched; a zoom
+  or a pan on another strip took the emptied strip with it before and does now. **For
+  item K** (`wviewer::reload`, `wviewer::overlay_latest`, the results bar): none is
+  touched; each ends in `wviewer::regenerate`, where the emptied strip is given the X of
+  the first strip of its sub-window that holds a waveform. A rebuild that does not end
+  in `wviewer::regenerate` would leave the emptied strip behind. `wviewer::emptied_fit_y`
+  no longer asks `wviewer::ytyped_is`: a merged copy that keeps that line turns rows
+  `H2279-A3`, `E3` and `T1` to `T8` red.
+- **For ruling Y6 of the repair pass (a strip a MOVE emptied), what a merged tree must
+  keep.** The mark is written in two procs and no other (row `H2279-A9` lists them):
+  `wviewer::emptied_mark_y` for the delete and `wviewer::move_trace_in_graphs` for
+  every move. The statement stands after `wviewer::strip_emptied` (the source strip as
+  the move leaves it) and writes the SOURCE strip only; an item that adds a road by
+  which a strip loses its last waveform to another strip without passing
+  `wviewer::move_trace_in_graphs` leaves that strip unmarked (rows `H2279-M1` to `M8`
+  drive the two commands a drop gives). `wviewer::delete_in_graphs` (the roads of
+  `wviewer::owned_drop`, `wviewer::traces_drop`, `wviewer::ovl_tidy`) and
+  `wviewer::clear_graph_traces` write no mark, as before. A suite that compares the
+  whole strip a move emptied to a literal now meets the key `yemptied` in it.
+- **For the LAST pass (rulings L1 and L6), what a merged tree must keep.** In
+  `wviewer::sharedx_toggle` the call of `wviewer::emptied_untick_x` stands after `kept`
+  is computed: `wviewer::sharedx_keep` compares each strip's stored X with the first
+  strip's, and judged after the write an emptied FIRST strip that now stores an X would
+  make the strips that hold a waveform lose the window they show at the untick. It
+  stands before `wviewer::regenerate`, which then gives the emptied strip its stored X.
+  Only the untick (`$was && !$now`). An item that changes what `wviewer::fit` stores for
+  the strips `wviewer::emptied_shared_x` wrote (it blanks their `x1`, `x2`) need not
+  touch the untick: rows `H2279-U1` to `U5` hold the outcome. `ms_session` of
+  `tests/headless/wave_xy_lib.tcl` now errors where it deleted outside the scratch
+  folder: a suite of another item that sets `::scratch` empty, or hands `ms_session` an
+  absolute name or one with `..`, fails at that call with the reason in the error (the
+  suites that source the library ran on the display arm after the change: `## Last
+  pass`).
+- **For the join JV**: part 2's suite `headless/test_wave_emptied_fit_y_2279` is
+  registered in both lists right before `headless/test_no_untitled_litter`; the rows
+  that cross H and K are `H2279-D5` to `D7` (a Direct Plot and a run's plot onto the
+  emptied strip) and `H2279-K2` (`f`, Ctrl-R, the next run); the rows that cross H and
+  I are `H2279-S1` to `S15` (the doors under Shared X with an emptied strip, as the
+  repair pass of part 2 leaves them: `S2`, `S3`, `S4`, `S7`, `S8`, `S12` and `S15` are
+  what ruling Y2 built, the others what had to stay; an item that changes one turns the
+  row with its reason).
+- **For the join JV** (part 1): the three new suites are registered before
   `headless/test_no_untitled_litter` in both lists; the row that crosses H and I is
   `H2270-K3`/`H2271-K1` (`f` after the cure) and, for K, `H2270-K4`, `H2270-K5` and
   `H2271-K1` (a longer run read with Ctrl-R, a new run).
@@ -1584,3 +1670,1369 @@ plot back). With the repair the forced run with the pointer off the window is gr
 (`test_wave_overlay_latest_1780`, `test_notice_in_log_and_status_field_1970`,
 `test_ase_plot_outputs`); none has been red; they are to be read for the same gap in
 the second half.
+
+## Part 2
+
+Issue 2279: the user's answer of 12 December 2026 on the question they had kept (issue
+1945, Open 5; `/home/analog/gbs15/R14/rulings14_kept.md`, K2; the words in
+`/home/analog/gbs15/R14/H/EXTRA.txt`). Builder's receipt of part 2. Copy
+`/home/analog/g14h`, a linked worktree at the landed head `fb0fa086e` (part 1 is in it);
+nothing committed. The code before part 2, built: `/home/analog/g14wb` (the same commit).
+Probes, logs and the roads in the user's form: `/home/analog/gbs15/R14/H/p2/`.
+
+**Verdict: done in part.** Of the three things `EXTRA.txt` names:
+
+1. **Built.** A strip a delete emptied is fitted in Y by the plot that fills it, with a
+   unit or without, at every door that plots.
+2. **Nothing to build, and held by rows.** While the strip is empty it goes on showing
+   the X and the Y it showed.
+3. **NOT built: stopped by its own stop rule.** Under Shared X today's other doors do
+   not agree on what an emptied strip shows (a zoom and a pan put it on the X the other
+   strips show; `f` leaves it where it was), so nothing was chosen. The measurement and
+   the answers a cure could give are card U1 below and issue 2279, Open 1.
+
+### Procs changed or added by part 2 (full names; all in `src/wave_viewer.tcl`; no C)
+
+| proc | what |
+|---|---|
+| `wviewer::emptied_mark_y` | NEW, pure: the strips a delete emptied get the mark (the key `yemptied`) |
+| `wviewer::emptied_fit_y` | NEW, pure: a marked strip gives up the Y window it holds, unless that range was typed (`wviewer::ytyped_is`); the mark goes either way |
+| `wviewer::delete_items` | one statement added, after the block that holds the Y and notes the X |
+| `wviewer::add_trace` | one statement added, before its `wviewer::set_graphs` |
+| `wviewer::display_raw` | one statement added, before the waveform is appended to the first strip |
+| `wviewer::emptied_note_tidy` | the mark goes from a strip that holds a waveform, with the note of the X (its test and its `dict remove`) |
+| `wviewer::seen_of` | one word in the `dict remove`: nobody sees the mark |
+
+Read and not changed: `wviewer::axis_apply` (it blanks the Y of a strip that takes
+another unit: why `dB` and `deg` were fitted already), `wviewer::emptied_hold_y`,
+`wviewer::emptied_by_delete`, `wviewer::ytyped_is`, `wviewer::state_note_off` (the mark
+passes it), `wviewer::plot_signals`, `wviewer::plot_sites`, `wviewer::add_trace_ok`,
+`ase::ui::auto_plot`, `ase::ui::dp_finish`, `ase::ui::pd_finish`, `calc::plot_rpn`,
+`calc::wave_show`, and every proc of items I and K. One comment was made true (the block
+`THE STRIP A DELETE EMPTIES`, its sentence on the Y).
+
+Other files: `src/startup_quiz_bank.tcl` (one question),
+`tests/run_regression.tcl` (one entry in both lists),
+`tests/headless/test_wave_emptied_fit_y_2279.tcl` (new),
+`doc/claude/issues/2279-...md` (new, stamped `tree=fb0fa086e`, an ancestor of
+`fluid-editing` in the user's tree by `git merge-base --is-ancestor`), and one passage
+each in issues 1945 (Open 5 answered, its Limits bullet), 2221 (the Limits sentence about
+what waited) and 2271 (Open 1 points at the new measurement).
+
+### Cards (part 2)
+
+| card | asked | built | the other option | how to undo |
+|---|---|---|---|---|
+| K2 `rule-1945-emptied-strip-given-a-waveform-again`, the user's answer `fit` | "Every such strip is fitted in Y to the new waveform." | the delete marks the strip; the plot that fills it blanks the held Y window, with a unit or without, at every door | `leave` (fitted with a unit, kept without), `keep-old` | take the statement out of `wviewer::add_trace` and `wviewer::display_raw`; the mark then does nothing |
+| the same, its last sentence | "While the strip is empty it goes on showing what it showed, as today." | nothing changed; rows `H2279-E1`, `K1` hold it | - | - |
+| the driver's reading of K2 for Shared X (`rulings14_kept.md`; `EXTRA.txt`, thing 3) | never 0 to 10u; answer what the other doors answer; stop if they disagree | NOT built in part 2 as first handed back: the doors disagreed (U1). BUILT in the repair pass: the next row | - | - |
+| **Shared X, a choice DELEGATED to the driver** (ruling Y2 of `rulings14_H6.md`; the untick: ruling L1 of `rulings14_H7.md`) | with Shared X on, a strip a delete emptied reads the X the other strips of its sub-window read, at every door; never 0 to 10u; with Shared X off nothing changes; when Shared X is unticked the strip reads the X it read with the others the moment before | `wviewer::emptied_shared_x`, asked by `wviewer::regenerate` and `wviewer::fit`, gives the strip's rect the X of the first strip of its sub-window that holds a waveform; `wviewer::emptied_untick_x`, asked by `wviewer::sharedx_toggle`, stores that X in the strip at the untick | the strip goes on showing what it showed at every door (as `f` and Ctrl-R did before); or it follows a zoom and a pan only (as before) and the results bar is cured alone | make `wviewer::emptied_shared_x` answer `{}` at its first line and take the one statement out of `wviewer::sharedx_toggle`; rows `H2279-S2`, `S3`, `S4`, `S7`, `S8`, `S12`, `S14`, `S15`, `M13`, `U1` to `U5` then turn |
+| **One rule for the plot, a choice DELEGATED to the driver** (ruling Y1, from the user's words "Every such strip is fitted") | the plot that fills a strip a delete emptied fits Y whatever stood on the strip: a Y typed before the delete, one typed on the empty strip, a box drawn in the empty strip; with a unit or without | `wviewer::emptied_fit_y` gives up the mark, the Y the strip holds and the word that it was typed | a typed range stays under a plot without a unit and goes under one in `dB` or `deg` (as part 2 first had it); or a typed range stays at every plot | in `wviewer::emptied_fit_y` make the `dict remove` take `yemptied` alone and put the line `if {[wviewer::ytyped_is $G]} { return $G }` back after it (the proc as the driver's `snap_H6` holds it); rows `H2279-A3`, `E3`, `T1` to `T8` then turn |
+| **A strip a MOVE emptied: THE USER'S OWN ANSWER** of 13 December 2026 (K1 of `rulings14_user_1213.md`, card `strip-emptied-by-moving-its-waveform-away`; ruling Y6) | the text the `ok` accepts: "My recommendation: the same as for a delete, the plot that fills it fits Y." | `wviewer::move_trace_in_graphs` marks the strip a move leaves with no waveform, as the delete marks the strip it empties | it keeps its old Y window, as before the batch (the card's `Today`) | take the one statement out of `wviewer::move_trace_in_graphs`; rows `H2279-A8`, `A9`, `M1` to `M10`, `M13`, `U2` then turn |
+
+### What was measured first (today, on the code as it stood: `p2/m1.tcl`, `p2/m1_after.txt` written before any change)
+
+**The doors that plot onto a strip a delete emptied** (a strip emptied at Y 0 to 1, a
+waveform five times as high): the command `wviewer::add_trace`: Y 0 to 1, stored 0 to 1;
+Graph > `Add Trace...`: the same; ASE-L's plot of a finished run in multi-plot mode: the
+filled strip 0 to 1 beside a first strip on 0 to 5; a strip in `dB`: fitted, nothing
+stored; a Y range typed in Graph > `Axes...` before the delete: kept. So the card's
+`Today` holds: fitted with a unit, the old window without one.
+
+**Under Shared X** (four strips, the third emptied; `m1_after.txt`, `T3a` to `T3c`):
+
+| door, on another strip of the sub-window | the three strips that hold a waveform | the emptied strip |
+|---|---|---|
+| a right-button box in the first strip | on the box (2.498e-09 to 4.054e-09) | on the box, with them |
+| `f` after it | 0 to 1e-08 | STAYS on the box |
+| the key Right in the first strip | 5e-10 to 1.05e-08 | 5e-10 to 1.05e-08, with them: it leaves the box, and its own stored X (the box panned) is not drawn |
+| `f` after it | 0 to 1e-08 | STAYS on 5e-10 to 1.05e-08 |
+| Ctrl-R, the first strip holding an X | as they were | as it was |
+| the results bar (the same file), the first strip automatic, the emptied strip holding an X of its own | 0 to 1e-08 | **0 to 1e-05** (the fault; `f`, the results bar again and Ctrl-R leave it there; a box in the first strip brings it back) |
+
+The second reader's road (`T3b`: Shared X off, the key Right, `f`, Shared X on, a box in
+the first strip, the results bar) gives the same 0 to 1e-05. The fault needs no `f`
+where the emptied strip holds an X of its own (the reader's F7), and the builder's road
+of part 1 (a door, `f`, a door) is the same state reached another way.
+
+### What is built
+
+The delete (`wviewer::delete_items`: the Delete key, Graph > `Delete...`, a waveform's
+`Delete Trace`, a line given again from a log) marks every strip it leaves with no
+waveform: the key `yemptied` in the strip's own dict, beside the Y window the delete
+holds there and the note of the X. The mark is written with or without a view to hold
+a window from.
+
+`wviewer::add_trace` gives a strip its waveform at every plot door (read: ASE-L's plot
+of a finished run and the plot button, `ase::ui::auto_plot`; a Direct Plot,
+`ase::ui::dp_finish` through `wviewer::plot_signals`; a Plot Difference,
+`ase::ui::pd_finish` through `calc::plot_rpn`; the Calculator, `calc::plot_rpn` and
+`calc::wave_show`; the signal browser, `wviewer::browser_plot_ids` and
+`wviewer::browser_sea_plot_idx`; Graph > `Add Trace...`, `wviewer::add_trace_ok`; a line
+typed by hand or given again). For a strip that held no waveform it now asks
+`wviewer::emptied_fit_y`: a marked strip gives up the Y window it holds and the engine
+fits it; a range the user typed stays (`wviewer::ytyped_is`). `wviewer::display_raw`,
+which appends to the first strip without `wviewer::add_trace` and which no menu calls,
+asks the same.
+
+The mark goes when a waveform is in the strip, by any road
+(`wviewer::emptied_note_tidy` in `wviewer::set_graphs`), so a waveform moved, split,
+dragged or pasted onto the strip takes it off without being fitted by this rule. It
+stays in a saved state (the note of the X does not: `wviewer::state_note_off`).
+
+### Rows, and how each was seen red
+
+`tests/headless/test_wave_emptied_fit_y_2279.tcl`, in `hcases` and `dcases` before
+`headless/test_no_untitled_litter`. Red was seen by running the suite through
+`run_suites.sh` with `XSCHEM=/home/analog/g14wb/src/xschem` (that binary reads its own
+tree's Tcl; the suite is my copy's), last at 16:25 on the suite as handed back: display
+arm 19 red of 34, `--logdir` 20 red of 37
+(`p2/logs/test_wave_emptied_fit_y_2279.{display,logdir}.before.log`). On my copy the
+same suite: 34 of 34 and 37 of 37.
+
+| rows | what | red on the code before |
+|---|---|---|
+| `H2279-A1` to `A5` | the mark, the rule, the typed range, the tidy, nobody sees it, a state keeps it (pure) | yes: no such proc, no such key |
+| `H2279-A6` | where the code asks them, and that only `add_trace` and `display_raw` do | yes (the list of procs that ask the rule is empty; its source-reading parts read my copy's file on both) |
+| `H2279-D1` to `D3` | the command, Graph > `Add Trace...`, `wviewer::plot_signals`: 0 to 5, nothing stored | yes: `{0 1} {0 1}` |
+| `H2279-D4`, `D5` | the Calculator's plot, a Direct Plot after a run five times as high | yes: `{0 1} {0 1}` |
+| `H2279-D6`, `D7` | ASE-L's plot of a finished run, multi-plot and single-plot mode | yes: 0 to 1 beside a first strip on 0 to 5 |
+| `H2279-D8` | `wviewer::display_raw` | yes |
+| `H2279-E1` | while empty: X and Y as before the delete; the mark | yes, by the mark alone (the windows are green on both) |
+| `H2279-E2` | a zoomed Y is given up too, the X stays on the box | yes: the box's Y stored |
+| `H2279-E6` | a saved state, the window closed, loaded, then the plot | yes |
+| `H2279-K1`, `K3` | `u`, `U`; a second delete and plot | yes |
+| `H2279-L2` (`--logdir`) | the delete's lines and a typed plot given again: fitted, as the session | yes: the session and its replay both on 0 to 1 |
+| `H2279-E3`, `E4`, `E5`, `E7`, `K2`, `L1`, `S1` to `S3`, the "other strips" rows of `D1` to `D3`, the "no background error" rows | CONTROLS, green on both codes: a typed range stays; a waveform moved onto the strip; a strip in `dB`; a state of before this issue; `f`, Ctrl-R and the next run; the delete's lines; the three doors under Shared X | no, and they say so |
+
+`H2279-K2` is green before because `f` fitted the strip then too: before the issue the
+designer had to press `f` to see the curve.
+
+### The user's form
+
+`p2/reh/sc/roadF.tcl`, started with the user's start line in a scratch workarea (a copy
+of ONE bench folder; `p2/reh/typed/roadF_*.run.sh` hold the line) with a copy of the
+user's settings, at 1366x768 under openbox, on the code before
+(`p2/reh/logs/roadF_before_1366.txt`) and after (`roadF_after_1366.txt`): Tools >
+`Launch ASE-L`, Session > `Load State`, `ngspice_state1`, Simulation > `Netlist and Run`
+(a real run, 2 threads), a right-button
+box in the second strip (`Icc`), a click on its waveform, the Delete key, `Netlist and
+Run` again, `u`, `U`, `f`, Ctrl-R; then the box and the delete again and Graph > `Add
+Trace...` with `TEMPERAT`.
+
+| step | before | after |
+|---|---|---|
+| the strip while empty | X and Y of the box | the same |
+| after the second run's plot | Y 3.528e-05 to 0.0001034 (the box; the curve cut) | Y 1.7e-05 to 0.00014 (the curve whole over the X shown) |
+| `u` | empty, X as shown, Y 0 to 2 | the same |
+| `U` | Y of the box again | Y 1.7e-05 to 0.00014 |
+| `f`, Ctrl-R | every strip whole | the same |
+| `Add Trace...` of `TEMPERAT` (27 to 28) onto the strip emptied again | Y 3.528e-05 to 0.0001034: no curve in sight | Y 27 to 28 |
+
+The two logs differ in nothing else (compared field by field: the mark, the Y of the
+filled strip, its stored Y). The tree's status is the same before and after each road,
+and no autosave file was left in the workarea (the road's own last line).
+
+A second road, `p2/reh/sc/roadG.tcl` (after only, 1366x768): the steps of the look
+card drafted in `p2/H2_look.md`, with no box: the waveform of `Icc` clicked, the Delete
+key, the temperature entry set to 50, `Netlist and Run`, a click on an empty place,
+`u`, Shift-`u`. The strip of `Icc`: Y -7.9e-08 to 0.00014 while empty; -5.7e-19 to
+0.00015 after the run at 50 degrees, nothing stored; 0 to 2 after `u`; -5.7e-19 to
+0.00015 after Shift-`u` (`p2/reh/logs/roadG_after_1366.txt`).
+
+### Neighbouring states tried (`p2/m2.tcl`, `p2/m3.tcl`, `p2/m4.tcl` on both codes, where they differ only by the mark and the fit; `p2/m5.tcl` on the code after)
+
+- Two tabs: the strip emptied in tab 1, Graph > `New Tab`, back, then the plot: fitted.
+  A state saved while that tab is NOT in view holds the mark once and no note of the X.
+- A second sub-window (Graph > `New SubWin`), its strip emptied and plotted again: fitted.
+- A Y range typed in Graph > `Axes...` AFTER the delete, on the empty strip: kept by the
+  plot, as before.
+- The plot under Replace (`wviewer::plot_signals ... replace`): the sub-window is emptied
+  to one new strip, as before; fitted on both codes.
+- Shared X on, a box in the first strip, the third strip emptied, the plot: the strip is
+  fitted over the X window the strips show (1.2 to 2 for the waveform's part in the box).
+- `u` of the delete (the waveform back, no mark), `U` (emptied, marked), the plot: fitted.
+- A strip of two waveforms: one deleted (no mark: the strip is not empty), the other
+  (marked), the plot: fitted.
+- Graph > `Delete Empty Strips` after the delete: the strip goes, as before.
+- A strip emptied by MOVING its last waveform away, then a plot: 0 to 1 on both codes
+  (the move stores every strip's window): card U3.
+- A strip Graph > `Add Graph` made and never filled; a strip whose waveforms a plot's own
+  Replace took out (`wviewer::clear_graph_traces`): fitted on both codes, no mark.
+- A right-button box drawn in the EMPTY strip after the delete, then the plot
+  (`p2/m4.tcl`, `Z1`): choice C6.
+- A state that holds the mark, read by the code before (`Z3`): the Gaps.
+- The session log in TWO processes (`p2/m5.tcl`, started with `--logdir` on a folder
+  of mine, then a fresh xschem): the session's live lines are
+  `wviewer::delete_items`, `wviewer::set_target_strip` and the plot typed into the
+  Command window (`wviewer::plot_signals`); the word `yemptied` is not in the log;
+  given again in the fresh process, the picture is the session's to the letter, the
+  filled strip on 0 to 5 (`p2/m5_record_after.txt`, `p2/m5_replay_after.txt`).
+- No display: `wviewer::delete_items` needs a viewer window; the pure rows run there.
+- Not driven: a digital strip, a strip with Log Y, a second ASE-L session window (the
+  mark lives in the strip of one viewer), a run under way.
+
+### What changed that nobody asked for (before against after, measured)
+
+1. An emptied strip's dict holds one more key (`yemptied`), also in a saved state and in
+   the steps of the history; nothing is drawn from it and `u`'s "shows nothing" word does
+   not see it.
+2. `wviewer::display_raw` fits a first strip a delete emptied (C2).
+3. A session log written before, given again now, ends with the strip fitted where the
+   session had shown the old window (the issue's Limits).
+4. A box drawn in the strip while it is empty: the plot showed the Y of the delete
+   before and fits the strip now (C6).
+5. One row of another item's suite turned (PF3).
+Nothing else: the roads and probes above differ in no other field.
+
+### What was run on the three arms
+
+45 suites, each through `tests/headless/run_suites.sh` behind the guard, one at a time, on a private Xvfb with openbox at 1920x1080 and my temp folder; the figure is the suite's count of checks, `(n skip)` the `skip:` lines it printed (rows that did not run on that arm). PASS: without a display 44 of 45, display 45 of 45, `--logdir` 45 of 45. Skips itself whole (run_suites.sh's `SKIP`, nothing ran): test_calc_plot on nogui. Not PASS at its last run: none.
+
+| suite | without a display | display | `--logdir` |
+|---|---|---|---|
+| `test_wave_emptied_fit_y_2279` | 6 (2 skip) | 34 (1 skip) [run 2] | 37 |
+| `test_wave_emptied_undo_plot_2270` | 8 (2 skip) | 38 (1 skip) [run 2] | 43 |
+| `test_wave_emptied_zoom_door_2271` | 5 (1 skip) | 40 [run 2] | 40 |
+| `test_form_stays_above_2272` | 9 (2 skip) | 47 (4 skip) [run 2] | 51 |
+| `test_wave_delete_keeps_windows_2221` | 4 (2 skip) | 76 (1 skip) [run 2; before: FAIL 1 FAILED (75 passed)] | 78 |
+| `test_wave_clear_all_undo_2222` | 5 (2 skip) | 29 (1 skip) [run 2] | 31 |
+| `test_wave_keep_selected_2161` | 7 (2 skip) | 84 (1 skip) [run 2] | 90 |
+| `test_wave_axes_form_strip_2142` | 3 (2 skip) | 64 (1 skip) [run 2] | 67 |
+| `test_wave_zoom_other_scale_2141` | 10 (3 skip) | 72 (1 skip) [run 2] | 75 |
+| `test_wave_wheel_two_scales_2187` | 12 (1 skip) | 165 (1 skip) [run 2] | 167 |
+| `test_wave_empty_strip_and_undo_1945` | 29 (1 skip) | 70 [run 2] | 70 |
+| `test_wave_axis_undo_and_follow_1971` | 30 (1 skip) | 68 [run 2] | 68 |
+| `test_wave_log_strip_own_x_2073` | 5 (1 skip) | 14 [run 2] | 14 |
+| `test_wave_y_zoom_at_follow_2084` | 4 (1 skip) | 18 [run 2] | 18 |
+| `test_wave_undo_view_1781` | 8 (1 skip) | 50 [run 2] | 50 |
+| `test_wave_undo_row_rule_2086` | 4 (1 skip) | 51 [run 2] | 51 |
+| `test_wave_fit_zoom_undo_1922` | 40 (1 skip) | 161 (1 skip) [run 2] | 164 |
+| `test_wave_follow_at_reload_1987` | 5 (1 skip) | 36 [run 2] | 36 |
+| `test_wave_add_graph_undo` | 22 | 32 [run 2] | 32 |
+| `test_wave_expr_reattach_1734` | 35 (9 skip) | 76 [run 2] | 76 |
+| `test_ase_plot_difference_1727` | 53 (27 skip) | 209 (1 skip) [run 2] | 211 |
+| `test_wave_subwindows` | 302 | 610 | 610 |
+| `test_wave_tabs` | 56 | 174 | 176 |
+| `test_wave_empty_strips` | 28 | 98 | 98 |
+| `test_wave_modes` | 212 | 489 | 489 |
+| `test_wave_trace_menu` | 71 | 407 | 407 |
+| `test_wave_pan_line_axes_form_2207` | 4 (1 skip) | 39 (1 skip) | 49 |
+| `test_wave_made_strip_x_2027` | 9 (1 skip) | 22 | 22 |
+| `test_wave_overlay_latest_1780` | 167 (1 skip) | 801 | 801 |
+| `test_wave_split_keeps_axis_kind_1942` | 26 (1 skip) | 79 | 79 |
+| `test_ase_replace_keeps_1765` | 78 (1 skip) | 274 | 274 |
+| `test_wave_viewer` | 59 | 535 | 538 |
+| `test_calc_plot` | skips itself (no X: Plot needs a real waveform viewer window) | 133 | 133 |
+| `test_calc_wave_dest` | 125 | 125 | 125 |
+| `test_wave_sigbrowser` | 154 | 373 | 373 |
+| `test_wave_undo_follows_view_2085` | 10 (1 skip) | 33 | 33 |
+| `test_wave_typed_x_kept_2083` | 5 (1 skip) | 27 | 27 |
+| `test_wave_sharedx_user_strip_2082` | 9 (1 skip) | 34 | 34 |
+| `test_wave_grid` | 525 | 782 | 782 |
+| `test_issue_stamp` | 102 | 102 | 102 |
+| `test_home_isolation` | 123 | 123 | 123 |
+| `test_startup_quiz` | 745 | 830 | 830 |
+| `test_ase_saved_results_1705` | 85 | 98 | 98 |
+| `test_registered_banner_1626` | 10 | 10 | 10 |
+| `test_no_untitled_litter` | 28 (2 skip) | 29 (1 skip) | 29 (1 skip) |
+
+`[run 2]` marks a suite run twice on that arm; the figure is the last run's. Why: the
+display arm ran first (15:44 to 15:55), and during it I corrected two block comments
+of `src/wave_viewer.tcl` (15:50:13; no statement of code) and turned row `NA2221-D4`.
+The 21 suites that had run before that minute were run again on the display arm
+afterwards (`p2/logs/fam_d2.txt`, `fam_d3.txt`); the arms without a display and with
+`--logdir` ran whole after it. One line a run: `p2/logs/fam_*.txt`.
+`tclsh tests/headless/issue_stamp.tcl`: `ISSUE-STAMP: ok (0 problems)`.
+`tclsh /home/analog/gbs15/R14/check_lists.tcl /home/analog/g14h`: terminators 2 of 2; `hcases` 532 entries and `dcases` 512, both ending in `headless/test_no_untitled_litter`, no entry twice, none outside the lists; the quiz bank complete, 548 questions, no id twice.
+
+### Choices built that the user's words do not spell out (confirm cards; each can be turned)
+
+- **C1. What "such a strip" is.** Asked: "a strip whose last waveform was deleted, then
+  filled by a plot". Built: a strip that `wviewer::delete_items` left with no waveform
+  (the Delete key, Graph > `Delete...`, `Delete Trace`), told by a mark the delete
+  writes. The other option: every strip that holds no waveform and a stored Y window,
+  however it was emptied (U3). Undo: none needed; it is the narrow reading.
+- **C2. `wviewer::display_raw` asks the rule too.** Asked: every door that plots. Built:
+  the one command that puts a waveform on a strip without `wviewer::add_trace` (no menu
+  of the product calls it; scripts and suites do). The other option: leave it. Undo:
+  take its one statement out; row `H2279-D8` and the last word of row `A6` go with it.
+- **C3. The mark is a key of the strip** (`yemptied`, as `ytyped`, `xkindby`,
+  `xemptied`), so it travels with the history's steps and a tab not in view, and it is
+  taken off at every write of the model once a waveform is in the strip. The other
+  option: a record beside the model, to be kept in step by hand. Undo: -.
+- **C4. The mark is written whether or not the delete had a view to hold a window
+  from.** The other option: only where the delete held a Y. Undo: move the statement
+  into the `if` block above it in `wviewer::delete_items`.
+- **C5. The mark is kept in a saved state** (issue 2279, Open 3). Asked: every such
+  strip. Built: the state file holds the mark of an emptied strip, so the first plot
+  after `Load State` fits it (row `H2279-E6` reads the file on disk and opens the
+  session again from it). The other option: taken off as the note of the X is (the
+  driver's ruling R3 of part 1 was about that note): the strip then keeps the old
+  window at the first plot after a load, as before this issue. Undo (READ, not
+  tried): `wviewer::emptied_notes_off`, which `wviewer::state_note_off` runs over a
+  state on its way to the file, takes the key `yemptied` off too (its test and its
+  `dict remove`, as `wviewer::emptied_note_tidy` has them now); row `H2279-E6` and the
+  last word of `A5` turn.
+- **C6. A zoom made in the empty strip AFTER the delete is given up by the plot too.**
+  Asked: "fitted in Y to the new waveform". Built: the plot blanks whatever Y window the strip holds, and a right-button box drawn in the EMPTY strip after the delete does not stand against it. Measured (`p2/m4_after.txt`, `p2/m4_before.txt`, `Z1`): such a box is shown while the strip is empty (Y 0.2443 to 0.3347) and is not stored in the strip; before this issue the plot dropped it too and drew the waveform in the Y of the delete (0 to 1); now the strip is fitted (1.2 to 2, the waveform over the X shown). The other option: a zoom made on the empty strip is kept by the plot (no code before or after did that). Undo: -.
+
+### Decisions that are the user's (open cards; none is built)
+
+- **U1. Under Shared X, what an emptied strip that is not the first of its sub-window
+  shows after another result is shown, the first strip automatic** (`EXTRA.txt`, thing
+  3; issue 2279, Open 1; issue 2271, Open 1). Today: X 0 to 10u. STOPPED: a zoom and a
+  pan on another strip put the emptied strip on the X the other strips show; `f` leaves
+  it on the window it showed (the table above; rows `H2279-S1` to `S3` hold the three
+  doors, so a change of any of them is seen). The answers a cure could give, on the
+  second reader's road (a box in the first strip, then the results bar; the other strips
+  come back on the whole run): (a) as a zoom and a pan: the X the other strips show, the
+  whole run; (b) as `f`: the window it showed before the door, the box, which the other
+  strips drop at that door; (c) as the same door does today when the emptied strip
+  holds NO X of its own (issue 2271, row `H2271-D1`): the X of the delete, written
+  into the first strip too, so that every strip of the sub-window is held on it
+  (`p2/m4_after.txt`, `Z2`, the same on the code before: after the door the first
+  strip and the emptied strip both store 0 to 1e-08 and all four show it; in that
+  probe the X of the delete is the whole run).
+  The search of point 76: `rule 2221` (what an emptied strip shows) is open in the owed
+  queue and the user's; K2's last sentence ("it goes on showing what it showed") reads
+  on (b), part 1's finding F1 named (a) as "the cure", and the same door answers (c)
+  one state away. Where a cure would sit
+  (READ, not tried): (c) is one branch in `wviewer::emptied_x_held`, which passes by a
+  strip that names an X end although under Shared X that X is not drawn; (a) and (b)
+  need a step AFTER the rebuild that gives the emptied strip's rect the X to show, at
+  the doors or in `wviewer::regenerate`'s keep (the results bar and `wviewer::reload`
+  are item K's ground). The mark of part 2 tells a strip a delete emptied from one that
+  never held a waveform, which any of the three needs.
+- **U2. A Y range typed in Graph > `Axes...` on a strip that is emptied and filled by a
+  plot** (issue 2279, Open 2). Built: as before this issue, kept by a plot without a
+  unit, given up by a plot in `dB` or `deg`. The other options: given up at every such
+  plot; kept at every such plot.
+- **U3. A strip emptied by moving or dragging its last waveform away, then filled by a
+  plot** (issue 2279, Open 4): drawn in the window the move stored, 0 to 1 for a
+  waveform five times as high, on both codes (`p2/m3_after.txt`, `M1`). The same thing a
+  designer sees, by the cause issue 2221's Open 1 names (a move stores every strip's
+  window), which the user kept by name (`rule-first`). Not built.
+
+### Quiz (part 2)
+
+One question, `wv-emptied-strip-fitted-by-the-next-plot` (topic `Waveform viewer empty
+strip`, after `wv-emptied-strip-zoom-dropped-at-a-reload`): what Y a strip shows when
+the one waveform of it was deleted and the next run plots one five times as high. Its
+proof asks `wviewer::add_trace` and `wviewer::delete_items` for the two statements and
+evaluates `wviewer::emptied_fit_y` on a marked and on an unmarked strip.
+`test_startup_quiz` ran with it on the three arms (the table above).
+
+### Gaps I know of (part 2)
+
+- **Thing 3 is not built** (U1).
+- The signal browser's two doors and Plot Difference are read, not driven: they hand
+  their waveform to `wviewer::plot_signals` or `calc::plot_rpn`, which rows `D3` and `D4`
+  drive.
+- A state saved now and read by a build before this issue: that build carries the key as it carries any key it does not know and draws nothing from it; the plot keeps the old window there, as it did (`p2/m4_before.txt`, `Z3`: 0 to 1 for a waveform five times as high). The key stays in that strip in the older build, also once it holds a waveform. Read back by this build, a mark on a strip that holds a waveform is taken off at the first write of the model and fits nothing (READ, not driven: `wviewer::emptied_fit_y` is asked only for a strip with no waveform).
+- The look is not paid. A card for the driver's page is drafted in `p2/H2_look.md`
+  (the road of the second batch's card on the delete, with its step 5 said anew); its
+  steps were rehearsed off screen by `p2/reh/sc/roadG.tcl` (events generated on a
+  private display at 1366x768, NOT typed by a hand; `p2/reh/logs/roadG_after_1366.txt`: real runs at 27 and at 50 degrees, exit 0, no probe error, the tree's status the same before and after, no autosave file left; the strip of `Icc` read Y -7.9e-08 to 0.00014 while empty, -5.7e-19 to 0.00015 after the run at 50 degrees with nothing stored, 0 to 2 after `u`, -5.7e-19 to 0.00015 again after Shift-`u`). The user's own screen
+  has not seen it, and no `look` was filed in the owed ledger (a builder files none).
+- The real Delete key is in the user's form road only; the rows call
+  `wviewer::delete_items`, the worker of the key, the dialog and the menu entry.
+- A digital strip and a strip with Log Y are not driven.
+- `doc/claude/TEST_LESSONS.md`: one bullet added at the end of its section 2 (a row that searches `info body` for a call also finds a comment that names the proc).
+
+### Findings (part 2)
+
+### PF1 (no defect, explained; kept so that the next reader of the roads does not chase it): in the user's form, strips 6 and 7 hold a stored Y
+
+`roadF_{before,after}_1366.txt`, `roadG_after_1366.txt`: the strips `v(x1.net3)` and
+`v(x1.x1.net6)`, and no other, hold a stored Y window after the delete
+(`{-0.0013 0.9} {-2.9e-16 1.5}`), keep it at the next run and give it up at `f`. It is
+not the delete's: the state the road loads (`ngspice_state1`, read in the scratch
+workarea) holds exactly these two ranges for these two strips. Same on both codes.
+
+### PF2 (LOW, a note for rows): a row that looks for a call in `info body` finds a comment that names the proc
+
+Row `H2279-A6` first counted `wviewer::delete_items` among the procs that ask
+`wviewer::emptied_fit_y`: its comment names it. The row reads bodies without their
+comment lines now (`hf_nocomment`).
+
+### PF3 (a row of another item TURNED, with its reason): `NA2221-D4` pinned the rule the user replaced
+
+`tests/headless/test_wave_delete_keeps_windows_2221.tcl`, row `NA2221-D4`, asked that a
+waveform plotted into the emptied strip "KEEPS THE Y WINDOW OF THE WAVEFORM THAT LEFT"
+(Y 0 to 1): the rule of before the answer. It went red on the display arm at its first run after the change
+(got 0 to 3; `p2/logs/fam_d1.txt`), which is the change asked for. The row now asks
+the fit (`[list {} {0 3} {0 1e-08}]`) and its comment says why. No other row of the
+family moved (the table above).
+
+### PF4 (a look card of the second batch made untrue in one step)
+
+The card `look-after-one-waveform-is-deleted-a-later-run-is-drawn-whole-in-the-strips-that-stay`
+(`/home/analog/gbs15/R13/cards/try_cards14.final.json`, read only) says in its step 5
+that the strip the delete emptied "keeps the Y it showed, so the tops of the new `Icc`
+end at its upper edge". After this part that strip is fitted. The step's old and new
+wording, whole, are at the end of `p2/H2_look.md`; the page is the driver's.
+
+### What the driver must decide (part 2)
+
+- **U1 (MEDIUM, older, not built by the stop rule).** Which of (a), (b), (c). (c) is
+  one branch in H's own proc; (a) and (b) need a step after the rebuild (K's ground).
+- **U2, U3**: cards for the live page (U2 is built the narrow way). **C5** (the mark in
+  a saved state) is the one confirm card a designer can notice.
+- **C2**: `wviewer::display_raw` in or out.
+- **PF4**: the older look card's step 5 on the live page, and the new card of
+  `p2/H2_look.md`.
+
+The `## Join` above (before `## Part 2`) is whole for both parts: its table holds the
+seven procs of part 2 and its last two points say what a merged tree must keep.
+
+### About my own runs (part 2)
+
+- Start of part 2: 15:19:35 MST, 13 December 2026 (`date`). These lines written at 16:38:24 MST, 13 December 2026. My own work as I count it: about 68 minutes of the 130 (81 minutes on the clock from 15:19:35 to the hand-back, less the 13 minutes the guard held my starts).
+- The guard `ok_to_run.sh` stood before every start (`p2/pr.sh`, `p2/rs.sh`, `p2/reh/run.sh`): 6 wait(s) printed by the guard, 780 s in all.
+- ONE process tree at a time; no `make` (no C changed, the copy was built). No `kill`, `pkill` or `killall`.
+  Starts of mine that ended at their `timeout`: suites 0, probes 0.
+- One refusal by the harness: a foreground `sleep` chained before a read of a log. After it I used no `sleep`:
+  the family ran as background starts (three in all: the three arms, the road `roadG`, the 19 display re-runs,
+  never two at once) and I waited for each with `timeout <n> tail --pid=<its pid> -f /dev/null`, at most 115 s
+  a time (one wait of 540 s was moved to the background by the harness after 180 s and ended at its own
+  `timeout`). The driver may weigh whether that wait is within the refusal; it starts nothing and reads nothing.
+- Nothing started on the user's screen: every start had `env -u DISPLAY AUDIT_DISPLAY=private` and
+  `TMPDIR=/home/analog/t14/h`. No schematic of the tree was saved; the roads in the user's form ran in a scratch
+  workarea under `p2/reh/` (a copy of ONE bench folder, `src` a link to the tree under test) with a copy of the
+  user's settings (`/home/analog/gbs15/R9/C/reh/home0`, read only), 2 threads.
+- `/tmp/Xschem.log*`: not written, moved or deleted by me. Newest before my first start: 13 December 13:31:45
+  (`/tmp/Xschem.log.2`; `/tmp/Xschem.log` 08:49:50). Now: the newest of the 10 files is `/tmp/Xschem.log.2`, 13 December 13:31:45: none is newer than before my first start
+- Autosave files (`*~.sch`, `*~.sym`): 0 in the copy at the start; now 0 in `/home/analog/g14h`, 0 in
+  `/home/analog/g14wb`.
+- My temp folder `/home/analog/t14/h`: 0 entries now (the three files my roads left there, `Xschem.log`, `Xschem.log.1` and
+  `Xschem.log.2`, were removed by their full paths).
+- No commit. No number minted (2279 was reserved). `doc/claude/issues/NUMBERING.md` not touched.
+  `git status --short | wc -l` of the copy: 11.
+- Left in `/home/analog/gbs15/R14/H/p2/`: the probes `m1.tcl` to `m5.tcl` with their outputs, `logs/` (one
+  log a suite and arm, before and after; `fam_*.txt`, one line a run), `reh/` (the roads, the two scratch
+  workareas `waA` and `waB`, the copies of the settings `home.*`), `H2_look.md`, `work/` (probe scratch),
+  the scripts that ran them. Nothing of part 1 in `/home/analog/gbs15/R14/H/` was changed.
+
+### Files (part 2; `git status --short` of the copy)
+
+```
+ M doc/claude/TEST_LESSONS.md
+ M doc/claude/issues/1945-waveform-viewer-a-trace-onto-an-empty-strip-an-emptied-strip-and-two-older-defects-of-undo.md
+ M doc/claude/issues/2221-waveform-viewer-a-delete-leaves-the-windows-of-the-strips-that-stay.md
+ M doc/claude/issues/2271-waveform-viewer-a-zoom-on-an-emptied-strip-is-dropped-at-another-result-and-in-a-saved-state.md
+ M doc/claude/left_1915_batch/receipts/R14-H-fix.md
+ M src/startup_quiz_bank.tcl
+ M src/wave_viewer.tcl
+ M tests/headless/test_wave_delete_keeps_windows_2221.tcl
+ M tests/run_regression.tcl
+?? doc/claude/issues/2279-waveform-viewer-a-strip-a-delete-emptied-is-fitted-in-y-by-the-plot-that-fills-it.md
+?? tests/headless/test_wave_emptied_fit_y_2279.tcl
+```
+
+## Repair pass (part 2)
+
+The driver's rulings Y1 to Y5 (`/home/analog/gbs15/R14/rulings14_H6.md`, the driver's, not
+the user's, but where they quote the user) and Y6 (given at 17:57 from the user's answer
+of 17:44 on the page of decisions, `/home/analog/gbs15/R14/rulings14_user_1213.md`, K1)
+on the second reading of part 2
+(`/home/analog/gbs15/driver/verify14_H6.md`, findings F1 to F9; its probes in
+`/home/analog/gbs15/R14/Hv/r2/`, read only). Builder's receipt. Copy `/home/analog/g14h`,
+nothing committed. Probes, logs and the road of this pass: `/home/analog/gbs15/R14/H/p2/rp/`,
+`p2/logs/`, `p2/reh/`. Start 17:21:59 MST, 13 December 2026 (`date`).
+
+**Verdict: done.** Y1 built. Y2 built and NOT taken out: the rows that must stay held at
+the first run after the cure, ten minutes into Y2; the stop rule was not used. Y3: the
+look card says step 5 on `TEMPERAT` and was typed once more at 1366x768. Y4: the papers.
+Y5 not built, as ruled. Y6 built: one arm in the one proc every move passes; the two
+doors by which a move takes a strip's last waveform both pass it, and no door is left.
+
+### Procs changed or added by the repair pass (full names; all in `src/wave_viewer.tcl`; no C)
+
+| proc | what |
+|---|---|
+| `wviewer::emptied_fit_y` | Y1: its `wviewer::ytyped_is` line is out; the typed word (`ytyped`) goes with the mark |
+| `wviewer::emptied_shared_x` | Y2, NEW: in the viewer's context, for each sub-window under Shared X, every strip with the mark and no waveform takes ON ITS RECT the X window that the first strip of its sub-window that holds a waveform shows; answers the strips written |
+| `wviewer::regenerate` | Y2: one statement, after the strips were fitted and before what each axis shows is read back |
+| `wviewer::fit` | Y2: the same call for Fit's target sub-window after its own fit; the strips it answers store no X afterwards (`x1`, `x2` blanked; the Y the delete held stays) |
+| `wviewer::move_trace_in_graphs` | Y6: one statement after `wviewer::strip_emptied`: the strip the move leaves with no waveform gets the delete's mark (`yemptied`) |
+
+Read and not changed: `wviewer::shared_graphs`, `wviewer::emptied_x_held`,
+`wviewer::emptied_carry_x`, `wviewer::emptied_back_x`, `wviewer::empty_keeps_x`,
+`wviewer::emptied_note_x`, `wviewer::reload`, `wviewer::rawbar_load`,
+`wviewer::sharedx_toggle`, `wviewer::axis_apply`, `wviewer::ytyped_mark`,
+`wviewer::ytyped_is`. Two block comments were made true (the one over the two procs of
+the Y rule, and a new one over `wviewer::emptied_shared_x`).
+
+Other files: `tests/headless/test_wave_emptied_fit_y_2279.tcl` (rows `A3`, `E3`, `S2`, `S3`
+turned; rows `A7` to `A9`, `T1` to `T13`, `S4` to `S15`, `M1` to `M13` new; its header made
+true; one delete taken out, point 117), `src/startup_quiz_bank.tcl` (the tip's sentence
+turned, its question and proof made to cover the move; one new question for Shared X),
+issues 2279, 2271, 2221, 1945 (the sentences the rulings turn), this receipt (its
+`## Join`: five rows and one point), `p2/H2_look.md` (the look card).
+
+### Y1: one rule for the plot that fills a strip a delete emptied
+
+Read first, as ruled: `wviewer::emptied_fit_y` returned the strip untouched where
+`wviewer::ytyped_is` said the Y range it holds is the typed one. That one line made the
+three answers of F1. It is out: a marked strip gives up whatever Y window it holds, and
+the key `ytyped` goes with the mark, so the strip is no longer "a strip with a typed
+range" for the rules of issues 1971 and 2084. Nothing else changed: the rule is still
+asked only for a strip with the mark at `wviewer::add_trace` (a strip that held no
+waveform) and `wviewer::display_raw`.
+
+Rows red first on the copy as it stood (17:25:16, display arm,
+`p2/rp/y1_red_display.log`: 10 FAILED, 38 passed): `H2279-A3`, `E3`, `T1` to `T8`.
+After the cure (17:25:42): 48 of 48.
+
+| rows | what | on the copy before the cure |
+|---|---|---|
+| `H2279-A3` (turned, pure) | a marked strip gives up a typed range and the typed word; a strip with no mark keeps its typed range to the letter | red |
+| `H2279-E3` (turned) | 0 to 0.5 typed BEFORE the delete; while empty the strip shows 0 to 0.5; the plot: 0 to 5, nothing stored, no typed word | red: 0 to 0.5 |
+| `H2279-T1`, `T3` | typed BEFORE the delete, a plot without a unit, by `wviewer::add_trace` and by Graph > `Add Trace...` | red: 0 to 0.5 |
+| `H2279-T5`, `T7` | typed on the EMPTY strip (shown while empty), the same two doors | red: 0 to 0.5 |
+| `H2279-T2`, `T4`, `T6`, `T8` | the same four with a waveform in `dB` (the AC result, every strip in `dB`) | red by the typed word alone: the fit was there, the key `ytyped` stayed in the strip |
+| `H2279-T9`, `T11` | a box drawn in the EMPTY strip, a plot without a unit, two doors; THE FIT UNDER A ZOOMED X: the X stays on the box and the Y window frames the waveform's part over it to within 0.2 (the engine's fit of the samples inside; F7 is not cured) | green (fitted since part 2; red on the code before part 2) |
+| `H2279-T10`, `T12` | the box and a waveform in `dB`, two doors | green (as above) |
+| `H2279-T13` (control) | a strip NO delete emptied keeps a typed range: a strip Graph > `Add Graph` made and never filled, and a strip that holds a waveform | green on every code |
+
+While the strip is empty it goes on showing what it was given (rows `T1` to `T12` read it
+before the plot: the typed range, or the box). The mark's rules C1 to C6 are as they
+were (rows `A1`, `A2`, `A4` to `A6`, `D1` to `D8`, `E1`, `E2`, `E4` to `E7`, `K1` to `K3`).
+
+### Y2: under Shared X a strip a delete emptied reads the X the other strips of its sub-window read
+
+**Measured first on my copy, before the cure** (17:27, with Y1 in): the second reader's
+three probes, copied to `p2/rp/q2.tcl`, `q5.tcl`, `q7.tcl` with only the output folder
+changed, at 1366x768: `p2/rp/q2_y1.txt`, `q5_y1.txt`, `q7_y1.txt`. They read what the
+reader's table says, row for row.
+
+**The cure, one rule in one proc.** Under Shared X a strip that holds a waveform gets
+its X from the first strip's stored window or, where that is automatic, from the
+engine's fit of its own data. A strip with no waveform cannot be fitted, so it stood
+apart at every door that fits. `wviewer::emptied_shared_x` gives each marked, empty
+strip, on its rect only, the X that the first strip of its sub-window that holds a
+waveform has just been given. It is asked where the rects are given their X: at the end
+of the rebuild (`wviewer::regenerate`: every door but Fit ends there: the results bar,
+Ctrl-R, a saved state, the results dialog, `u` and `U`, the tick of Shared X) and in
+`wviewer::fit` after its own fit. Nothing is written to the model and no carried view is
+changed, which is why the doors that had to stay did: `wviewer::emptied_x_held` still
+finds the emptied strip's X carried, and the results bar still holds the strips of the
+sub-window on the X of the delete where the emptied strip stores none. `f` also blanks
+an X the emptied strip stored (the reader's "stores nothing").
+
+**After the cure** (17:29, the same three probes: `q2_y2.txt`, `q5_y2.txt`, `q7_y2.txt`):
+12 of the 191 lines of `q2` differ, 4 of `q5`, 7 of `q7`, and every one is a row that had
+to change (`p2/rp/q2.diff`; no line of the Shared X off rows `E1` to `E8` or of the
+saved-state rows `V1` to `V3` moved).
+
+**The table of doors as it reads now** (four strips, the third emptied, Shared X on, a
+run of 10 ns; "with them" = the X of the three strips that hold a waveform):
+
+| door | the three strips | the emptied strip before the pass | now | probe rows; suite row |
+|---|---|---|---|---|
+| a right-button box in the first strip | the box | the box | the box, STAYS | `SA1`; `S1` |
+| the key Right in the first strip | 0.5 to 10.5 ns | with them | with them, STAYS | `SA2`; `S3` |
+| `f` after the box | 0 to 10 ns | stayed on the box | **0 to 10 ns, with them; stores no X** | `SA3`, `SA13`, `SC1`; `S2` |
+| `f` after the pan | 0 to 10 ns | stayed on 0.5 to 10.5 ns, the only strip storing an X | **0 to 10 ns, with them; no strip stores an X** | `SA4`; `S3` |
+| the results bar, the emptied strip storing no X | held on the X of the delete (written into the first and the emptied strip) | the X of the delete | the same, STAYS (issue 2221's Limit) | `SA5`, `SA6`, `SA11`, `SA12`, `SC3`, `SC5`; `S5` |
+| the results bar, the emptied strip ALONE storing an X | 0 to 10 ns | **0 to 10u** | **0 to 10 ns, with them** | `SB12`, `P2`, `m6` `R1`, `R2`; `S7` |
+| a saved state loaded, the emptied strip alone storing an X | 0 to 10 ns | **0 to 10u** | **0 to 10 ns, with them** | `L3`; `S8` |
+| a saved state loaded otherwise | the X of the delete | the X of the delete | the same, STAYS | `L1`, `L2`, `L4` |
+| Ctrl-R on a longer run (20 ns) | 0 to 20 ns | stayed on 0 to 10 ns (after a box and `f`: on the box) | **0 to 20 ns, with them** | `SA9`, `SA14`, `m6` `R3`; `S4` |
+| a box, then Ctrl-R on the longer run | the box | the box | the box, STAYS | `SA10`; `S4` |
+| the results dialog: the AC analysis and back, after a box | the box | the box | the box, STAYS | `SA16`; `S6` |
+| a plot onto the emptied strip | 0 to 10 ns | joined them, Y fitted 0 to 5 | the same, STAYS | `P1`, `P2`; `S9` |
+| `u` after the `f`, then `U` | the box; 0 to 10 ns | the box; stayed on the box | the box; **0 to 10 ns, with them** | `m7` `U1`, `U2`; `S14` |
+| Shared X ticked while the emptied strip stands apart AND IS NOT THE FIRST STRIP (corrected in the last pass: with the emptied strip first the strips that hold a waveform go to its old box at the tick, on both codes, older: the closing reader's F2, a Limit of issue 2279) | as they were | stayed apart; 0 to 10u where it alone stored an X | **with them**; unticked again it stays there (untrue after a pan and `f` until the last pass built it: F1) | `m6` `R1`, `m7` `X4`; `S15`, `S7` |
+| Shared X OFF: `f`, Ctrl-R | 0 to 10 ns, 0 to 20 ns | goes on showing what it showed | the same, NOTHING CHANGES | `E1` to `E8`, `m6` `O1`, `O2`; `S10` |
+| every strip of the sub-window emptied | - | a box holds the four, `f` moves none, the results bar holds them on the X of the delete | the same, AS IT WAS | `m6` `A1`; `S11` |
+| the emptied strip the FIRST of its sub-window (below) | | | | `m6` `F1` to `F3`; `S12` |
+| a strip Graph > `Add Graph` made, never filled (no mark) | 0 to 10 ns | 0 to 10u | the same: not asked | `S13` |
+| a strip a MOVE emptied (ruling Y6): a box, `f`, Ctrl-R on a longer run | the box; 0 to 10 ns; 0 to 20 ns | no mark: `f` left it on the box, Ctrl-R on 0 to 10u | **with them at every door**, as a strip a delete emptied | `m9` `V8`; `M13` |
+
+**The emptied strip the FIRST of its sub-window, measured** (`p2/rp/m6.tcl`, both codes;
+`m6_before.txt` is the code before part 2). Before: a box in the second strip took the
+four onto the box; `f` left the emptied first strip on the box beside three strips on
+the whole run; a pan then stored the box, panned, in the first strip, and from then on
+the three others were drawn on it at every rebuild: the results bar took all four onto
+that stale window. No door showed 0 to 10u, but the empty first strip did take the
+others to a window nobody asked for. Now: at each of the eight doors of the row the
+four strips show one X and it is never 0 to 10u: the box, the whole run after `f` (the
+first strip stores nothing), the pan, the whole run, the X of the delete at the results
+bar (written into the first strip: issue 2221's Limit) and still that X after a longer
+run read with Ctrl-R (the same Limit; `f` then shows the longer run, `m6` `F3`).
+
+**Rows.** `H2279-S1` to `S15` (the old `S1` to `S3` rewritten) and the pure row `A7`
+(the proc answers nothing with Shared X off; where the rebuild and Fit ask it, by
+reading the source; no other proc asks it). Seen red on the code before part 2, whose
+code for Shared X is the copy's of before this pass to the letter (17:35:42, display
+arm, `XSCHEM=/home/analog/g14wb/src/xschem`,
+`p2/logs/test_wave_emptied_fit_y_2279.display.before.log`: 39 FAILED, 19 passed, of the
+58 rows the suite then had): `S2`, `S3`, `S4`, `S7`, `S8`, `S9` (by the Y of the plot
+alone), `S12`; green there and here, as controls: `S1`, `S5`, `S6`, `S10`, `S11`, `S13`.
+`S14` and `S15` were added after that run; `m7_before.txt` holds their roads on that
+code (`U1`: `U` leaves the emptied strip on the box; `X4`: it stays on the box when
+Shared X is ticked). The suite's `S` rows were NOT run on my copy before the cure: they
+were written after it; on my copy before the cure the red is in the probes above.
+
+**`H2271-D1` did not turn**, though the ruling expected it to: the row holds the results
+bar where the emptied strip stores no X (the strips held on the X of the delete), which
+the ruling lists among the rows that must stay, and the cure writes rects only.
+`test_wave_emptied_zoom_door_2271` is green with all its rows as they were.
+
+**The stop rule was not used.** Y2 began at 17:25:42; the cure was in and the probes
+showed only the rows that had to change at 17:29:40; the suite's rows were green at
+17:35:21.
+
+### Y3: the look card
+
+`p2/H2_look.md`, rewritten. Step 3 empties the FIRST strip, `TEMPERAT`; step 5 SEE:
+Y 50 to 51 with the waveform in view (before issue 2279: 27 to 28 and no curve in the
+box). The older card's `today` text: the two sentences part 2 makes untrue, old and new,
+and its step 5, old and new, are at the end of that file. Typed once more at 1366x768 on
+a private display under openbox, with the user's start line in the scratch workarea and
+a copy of the user's settings, by `p2/reh/sc/roadH.tcl` (events generated, NOT typed by
+a hand):
+
+| step | the code before part 2 (`p2/reh/logs/roadH_before_1366.txt`, 18:50:21) | the copy now (`roadH_after_1366.txt`, 18:51:02) |
+|---|---|---|
+| 2, the first run at 27 degrees | seven strips, the first `TEMPERAT` on Y 27 to 28 | the same |
+| 3, a click on the waveform of `TEMPERAT`, the Delete key | the strip empty, Y 27 to 28 held in it, no mark | the strip empty, Y 27 to 28 held in it, marked |
+| 5, SEE after the run at 50 degrees | `TEMPERAT` back in the strip, **Y 27 to 28, 0 of 133 columns of its plot box hold a pixel of the waveform** | **Y 50 to 51, nothing stored, 133 of 133 columns hold one** |
+| 6, a click on an empty place of the first strip (at 215,41), `u` | the strip empty, Y 0 to 2 | the strip empty, Y 0 to 2, marked |
+| 6, Shift-`u` | Y 27 to 28, no curve | Y 50 to 51, the curve |
+| leaving | exit 0, no probe error, no autosave or untitled file in the workarea, the tree's status as before | the same |
+
+Both at 1366x768, the main window 1307x1040+51+0, the Tip of the day closed with its
+`Close`, Shared X off, the plot box of the first strip 536 by 20 pixels. A first try
+of the road on the copy (18:18:47, `p2/rp/roadH_first_try_1366.txt`) clicked for step
+6 on the strip of `Icc`, found no empty place there and gave `u` to the ASE-L window;
+steps 1 to 5 read the same as in the second try (finding RF6).
+
+### Y4: the papers
+
+- The tip `wv-emptied-strip-fitted-by-the-next-plot`: its sentence on a typed Y now says
+  the one rule; its proof gained two clauses (a typed and marked strip is blanked, a
+  typed strip with no mark is not). A second question,
+  `wv-emptied-strip-shared-x-goes-with-the-others`, for what Y2 built.
+- Issue 2279: the fitted window is said as a reading of the axis, not of the waveform's
+  ends (F5), with a Limit for the fit under a zoomed X (F7, not cured); the bullet on a
+  typed Y and Open 2 turned (Y1); a bullet, the "How" and Open 1 with the table of doors
+  as it reads now (Y2); "after `u` ... its X is the one the strip had at the DELETE"
+  (F5); one sentence for F8 (a state the older code saves again can carry the mark on a
+  strip that holds a waveform; the load drops it); Limits for every strip of a
+  sub-window empty, a strip Graph > `Add Graph` made, the results bar's hold, the untick.
+  The stamp is `tree=fb0fa086e`, a commit of the user's tree (point 116), `open=4`
+  unchanged: Open 1 and Open 2 stay in the list as choices BUILT under the driver's
+  rulings, with the other answers, for the page.
+- Issue 2271, Open 1: the sentence "no `f` is needed" is corrected (the condition is that
+  the emptied strip is the ONLY strip that stores an X; it was `f` after a pan that left
+  it so), and it says the fault is built away by issue 2279's repair pass.
+- Issue 2221: four places where Y2 turns a sentence, each by a parenthesis that says so
+  (a longer run read with Ctrl-R; `f` at the doors that carry nothing; the emptied strip
+  after a longer run, twice). Its Limit "The doors that carry nothing" is as written.
+
+### Y6: a strip a MOVE emptied is fitted by the plot that fills it
+
+The user's answer (K1 of `/home/analog/gbs15/R14/rulings14_user_1213.md`: an `ok` at 17:44
+on 13 December 2026 to the card whose text reads "My recommendation: the same as for a
+delete, the plot that fills it fits Y"). The driver's ruling Y6 reached me at 17:57.
+
+**The doors, found by reading** (every caller of the pure `wviewer::move_trace_in_graphs`,
+of `wviewer::move_traces_in_graphs` and of `wviewer::split_graph_in_graphs`, and every
+place that takes a waveform out of a strip's list):
+
+| door a designer uses | the command | can it take a strip's LAST waveform? | built |
+|---|---|---|---|
+| ONE waveform dragged onto another strip and dropped | `wviewer::move_trace` (the drop gives it with the word `kind2`) | yes | **yes**: the strip is marked |
+| SEVERAL waveforms dragged and dropped | `wviewer::move_traces` (through `wviewer::move_traces_in_graphs`) | yes | **yes** |
+| either line typed in the Command window or given again from a session log | the same two commands | yes | **yes** (the same procs; not driven from a log) |
+| a waveform's menu, `Move to Separate Strip` | `wviewer::move_trace_to_new_strip` | **no**: it refuses a strip that holds one drawn waveform ("has nothing to separate") | nothing to build |
+| a strip's menu and Graph > `Split Strip` | `wviewer::split_strip` (`wviewer::split_target_strip`, `wviewer::split_graph_in_graphs`) | **no**: the split moves the second waveform and up; the strip it splits keeps its first (row `H2279-A8`) | nothing to build |
+| a key | none moves a waveform | - | - |
+| a drop into ANOTHER sub-window | the same two commands, then `wviewer::drop_emptied_sources` | the emptied strip is REMOVED, as before (unless it is its sub-window's last strip: it stays, marked) | read, not driven |
+
+So the doors share one place: both commands that can empty a strip pass
+`wviewer::move_trace_in_graphs`, and the arm is one statement there, after
+`wviewer::strip_emptied`. No door is left unbuilt. Not doors of a move, and not marked,
+as in part 2: `wviewer::delete_in_graphs` (the roads of `wviewer::owned_drop`,
+`wviewer::traces_drop`, `wviewer::ovl_tidy`) and `wviewer::clear_graph_traces` (ASE-L's
+Replace).
+
+**Measured first on the copy as it stood** (Y1 and Y2 in, no Y6; `p2/rp/m9.tcl`, output
+`rp/m9_y5.txt`, 18:01:54, four strips over a 10 ns run 1 V high):
+
+- the third strip's one waveform moved away, by either command, then a waveform five
+  times as high plotted onto the strip: Y 0 to 1, stored, no mark (the sliver);
+- `Move to Separate Strip` of a strip's one waveform: refused, the four strips as they
+  were; `Split Strip` of the strip that holds two: five strips, one waveform each;
+- under Shared X, the move, a box in the first strip, `f`: the emptied strip stays on
+  the box beside three on the whole run; a longer run read with Ctrl-R: the emptied
+  strip on 0 to 10u;
+- **what a waveform MOVED ONTO an emptied strip shows (not changed by Y6; the same on
+  the copy now)**: with a box in the first strip (X 2.51 to 5.30 ns), the third strip
+  emptied by a delete, or by a move, and the fourth strip's waveform moved onto it: the
+  strip reads the X of its sub-window (the box, which the move then stores in every
+  strip) and its Y is FITTED to the part of the waveform over that X (0.27 to 0.53 on
+  the fixture), with no Y stored and no mark. That is the older rule of
+  `wviewer::move_trace_in_graphs` for an empty destination ("gets its Y range
+  blanked"). Row `H2279-M12` holds it on both codes.
+
+**Rows, red first on the copy as it stood** (18:14:20, display arm, behind a guard wait
+of 360 s; `p2/rp/y6_red_display.log`): 13 FAILED, 64 passed. Red: `A8`, `A9`, `M1` to
+`M10`, `M13`. Green there, the controls: `M11` (a strip that still holds a waveform
+after a move keeps its window, issue 2221), `M12` (above). How each was red:
+
+| row | on the copy as it stood | now |
+|---|---|---|
+| `A8` (pure) | no strip marked by `wviewer::move_trace_in_graphs` or `wviewer::move_traces_in_graphs` | the strip that lost its last waveform is marked; one that still holds a waveform is not; a split marks none |
+| `A9` (source) | one proc writes the mark, `emptied_mark_y` | two: `emptied_mark_y`, `move_trace_in_graphs` |
+| `M1`, `M3` (one dropped waveform; `wviewer::add_trace`, Graph > `Add Trace...`; no unit) | no mark while empty; after the plot Y 0 to 1, stored | marked while empty; after the plot X 0 to 10 ns, Y 0 to 5, nothing stored, mark gone |
+| `M5`, `M7` (several dropped; the same two plot doors; no unit) | the same | the same |
+| `M2`, `M4`, `M6`, `M8` (the same four with a waveform in `dB`, on the AC result) | red BY THE MARK ALONE: a waveform with a unit was fitted already (the older rule, as for the delete before part 2) | marked while empty; the strip reads in `dB`, nothing stored |
+| `M9` (`u`) | no mark after the move or after `U` | the move marks; `u`: the waveform back, the strip as it stood (automatic, nothing stored), no mark anywhere; `U`: emptied and marked again |
+| `M10` (`u` after the plot) | see below | a Direct Plot fits the strip, 0 to 5; `u`: empty again on 0 to 1, marked; `U`: fitted again |
+| `M13` (Shared X) | after `f` two X windows in sight (the emptied strip on the box); after Ctrl-R two (0 to 10u) | one X after every door; the plot then joins with Y 0 to 5 |
+
+`M10` was written first with the command `wviewer::add_trace` as its plot and was red on
+the copy as it stood, but for a second cause too: that command takes no step of `u`, so
+`u` took the MOVE back. I rewrote it with a Direct Plot (`ase::ui::dp_finish`, which
+takes a step) after the cure; in that form it was seen red only on the code before part
+2 (18:16:32, `rp/y6_before_part2_display.log`: the strip on 0 to 1, stored, no mark at
+any of the three readings), not on the copy as it stood at 18:14.
+
+**The cure** (18:14:31): in `wviewer::move_trace_in_graphs`, right after
+`set S [wviewer::strip_emptied $S]`:
+`if {![llength [wviewer::dget $S traces {}]]} { set S [dict replace $S yemptied 1] }`.
+The rest is what part 2 and this pass built for the mark: `wviewer::add_trace` and
+`wviewer::display_raw` ask `wviewer::emptied_fit_y` (Y1's one rule: a typed Y and a box
+go too), `wviewer::emptied_shared_x` reads the mark under Shared X (Y2),
+`wviewer::emptied_note_tidy` takes it off a strip that holds a waveform,
+`wviewer::seen_of` keeps it out of what `u` compares, a saved state keeps it (C5: the
+same key; a build before part 2 carries it and draws nothing from it, measured for the
+delete in part 2 and not again for a move).
+
+**After the cure**: the suite on the display arm 77 checks, ALL PASS (18:15:57); on the
+code before part 2 (the binary of `/home/analog/g14wb`) 55 FAILED, 22 passed (18:16:32).
+The probe again on the cured copy (`rp/m9_y6.txt`, 18:21:18): the strip a move emptied
+is marked and shows 0 to 1 while empty; the plot: 0 to 5, nothing stored; `u`, `U` as
+the rows say; under Shared X one X at every door (the box, the whole run after `f`,
+the longer run after Ctrl-R); `Move to Separate Strip` and `Split Strip` mark nothing;
+the strip that still holds a waveform keeps the box; a waveform moved onto the emptied
+strip reads as before (and the strip THAT move left empty is marked in its turn).
+
+**The rows give the move as the drop gives it.** After the first green run I read the
+drop's own lines (`catch {set r [wviewer::move_trace $from $ti $to $token kind2]}` and
+the same for `wviewer::move_traces`) and gave rows `M1` to `M8` the word `kind2`, as
+the mouse gives it; rows `M9` to `M13` give the command without the word, as a typed
+line or an older log does. With the word the command runs `wviewer::units_settle` on
+the two strips after the pure move: it passes a strip that holds no waveform, so the
+mark stays (read, and held by the rows). The rows in that last form were green at
+18:41:29 (the `--logdir` arm, 80 checks) and 18:49:22 (the display arm, 77) and red on the code before part 2 at 18:49:41 (`rp/y6_kind2_before_part2_display.log`: 55 FAILED, 22 passed); they were NOT seen red
+in that form on the copy as it stood before the cure (the run of 18:14:20 gave the
+commands without the word).
+
+**What must not change, and how it is held.** A strip that still holds a waveform after
+a move keeps its rule: `M11`, and the pure `A8` (no mark on it). `u` after the move
+gives the strip back as it stood and the mark with it: `M9`. A saved state: the key is
+the delete's (rows `E6`, `E7`, `A5`). What a waveform moved ONTO an emptied strip
+shows: `M12`, `E4`. Suites that drive a move and are not of this item ran too
+(`test_wave_hilight`, `test_wave_split_strip`, beside the family): the table below.
+
+**Papers.** Issue 1945, under Open 5: the answer with its date and the card's two texts
+word for word. Issue 2279: Open 4 is ANSWERED and BUILT (the stamp reads `open=3`), its
+Limit names the doors, the Limit on a waveform moved onto the strip says what is
+measured. Issue 2221, Open 1: one part of it is built (the strip a move leaves empty);
+the table of what a move stores reads as it did. The tip
+`wv-emptied-strip-fitted-by-the-next-plot`: its question names the drag beside the
+delete, its last sentence reads "neither a delete nor a move", its proof gained two
+clauses (the statement in `wviewer::move_trace_in_graphs`, and the pure proc marking a
+strip). The suite's header and row `A2`'s words were made true. `## Join`: one row and
+one point.
+
+### Point 117 (no delete by a computed path): what I found in my own files
+
+The rule came at 17:55, while my chain of suites ran. Before my next start I read every
+script and probe I had written, and the suite:
+
+- **My probes** (`p2/m1.tcl` to `m5.tcl`, `p2/rp/m6.tcl` to `m9.tcl`, `q2`, `q4`, `q5`,
+  `q7`): each removed its own scratch files by `file delete -force` on a path it had
+  built from my folder's name. Every such line now goes through one helper,
+  `own_delete`, which refuses an empty path and any path that does not begin with
+  `/home/analog/gbs15/R14/H/p2/`. None cleaned a folder whose name came from the
+  product.
+- **My scripts** (`p2/reh/run.sh`, `p2/reh/mkwa.sh`): each `rm` now stands inside a
+  `case` on the written-out prefix of my folder, in the same command; a name that is
+  empty or holds `/`, `..` or a space is refused first.
+- **The suite** `tests/headless/test_wave_emptied_fit_y_2279.tcl`: its helper
+  `replay_lines` deleted the log it had just written, by `[file join $::scratch
+  replay_2279.log]` (the suite's own scratch folder, made by `scratch.tcl`). The line is
+  out: the file stays for `scratch.tcl`'s own clean-up. The suite holds no delete now.
+- **My copy after the event of 17:48** (a reader's probe emptied a builder's copy):
+  `/home/analog/g14h` was whole (`git status --short`: 11 lines, my edits and their
+  times as I left them); `/home/analog/g14wb`: 0 lines. I restored nothing and had
+  nothing to restore.
+- **Not mine, not changed, for the driver** (finding RF4): the landed library
+  `tests/headless/wave_xy_lib.tcl`, proc `ms_session`, deletes `$d`, built as `[file join
+  $::scratch $sub]`, with no check in the command that the path is non-empty and lies
+  in the suite's scratch folder. Every suite that sources the library passes it.
+
+### What was run after the last change of code (code 18:14:31, ruling Y6; the suite's text 18:23; the tip's question 18:52:52)
+
+47 suites (the new suite, part 1's three and the seven fences on the three arms; the 34 suites of the family on the display arm; two more suites that drive a move, `test_wave_hilight` and `test_wave_split_strip`, on the display arm and without a display; `-` where an arm was not asked), each through `tests/headless/run_suites.sh` behind the guard, one at a time, on a private Xvfb with openbox at 1920x1080 and my temp folder; the figure is the suite's count of checks, `(n skip)` the `skip:` lines it printed (rows that did not run on that arm). PASS: without a display 13 of 13, display 47 of 47, `--logdir` 11 of 11. Skips itself whole (run_suites.sh's `SKIP`, nothing ran): none. Not PASS at its last run: none.
+
+| suite | without a display | display | `--logdir` |
+|---|---|---|---|
+| `test_wave_emptied_fit_y_2279` | 9 (2 skip) | 77 (1 skip) [run 2] | 80 |
+| `test_wave_emptied_undo_plot_2270` | 8 (2 skip) | 38 (1 skip) | 43 |
+| `test_wave_emptied_zoom_door_2271` | 5 (1 skip) | 40 | 40 |
+| `test_form_stays_above_2272` | 9 (2 skip) | 47 (4 skip) | 51 |
+| `test_wave_delete_keeps_windows_2221` | - | 76 (1 skip) | - |
+| `test_wave_clear_all_undo_2222` | - | 29 (1 skip) | - |
+| `test_wave_keep_selected_2161` | - | 84 (1 skip) | - |
+| `test_wave_axes_form_strip_2142` | - | 64 (1 skip) | - |
+| `test_wave_zoom_other_scale_2141` | - | 72 (1 skip) | - |
+| `test_wave_wheel_two_scales_2187` | - | 165 (1 skip) | - |
+| `test_wave_empty_strip_and_undo_1945` | - | 70 | - |
+| `test_wave_axis_undo_and_follow_1971` | - | 68 | - |
+| `test_wave_log_strip_own_x_2073` | - | 14 | - |
+| `test_wave_y_zoom_at_follow_2084` | - | 18 | - |
+| `test_wave_undo_view_1781` | - | 50 | - |
+| `test_wave_undo_row_rule_2086` | - | 51 | - |
+| `test_wave_fit_zoom_undo_1922` | - | 161 (1 skip) | - |
+| `test_wave_follow_at_reload_1987` | - | 36 | - |
+| `test_wave_add_graph_undo` | - | 32 | - |
+| `test_wave_expr_reattach_1734` | - | 76 | - |
+| `test_ase_plot_difference_1727` | - | 209 (1 skip) | - |
+| `test_wave_subwindows` | - | 610 | - |
+| `test_wave_tabs` | - | 174 | - |
+| `test_wave_empty_strips` | - | 98 | - |
+| `test_wave_modes` | - | 489 | - |
+| `test_wave_trace_menu` | - | 407 | - |
+| `test_wave_pan_line_axes_form_2207` | - | 39 (1 skip) | - |
+| `test_wave_made_strip_x_2027` | - | 22 | - |
+| `test_wave_overlay_latest_1780` | - | 801 | - |
+| `test_wave_split_keeps_axis_kind_1942` | - | 79 | - |
+| `test_ase_replace_keeps_1765` | - | 274 | - |
+| `test_wave_viewer` | - | 535 | - |
+| `test_calc_plot` | - | 133 | - |
+| `test_calc_wave_dest` | - | 125 | - |
+| `test_wave_sigbrowser` | - | 373 | - |
+| `test_wave_undo_follows_view_2085` | - | 33 | - |
+| `test_wave_typed_x_kept_2083` | - | 27 | - |
+| `test_wave_sharedx_user_strip_2082` | - | 34 | - |
+| `test_wave_hilight` | 139 | 196 | - |
+| `test_wave_split_strip` | 80 | 223 | - |
+| `test_wave_grid` | 525 | 782 | 782 |
+| `test_issue_stamp` | 102 | 102 | 102 |
+| `test_home_isolation` | 123 | 123 | 123 |
+| `test_startup_quiz` | 746 [run 2] | 831 [run 2] | 831 [run 2] |
+| `test_ase_saved_results_1705` | 85 | 98 | 98 |
+| `test_registered_banner_1626` | 10 | 10 | 10 |
+| `test_no_untitled_litter` | 28 (2 skip) | 29 (1 skip) | 29 (1 skip) |
+
+The chain ran from 18:21 to 18:48:54 on the code as it stands now. The new suite's
+display run in the table is its second (18:49:22), on its last text; its first
+(18:21:42, 77 checks, ALL PASS) gave rows `M1` to `M8` the move without the word
+`kind2`. A chain of the same suites less the two that drive a move ran before ruling
+Y6 (17:38 to 18:01:17, `p2/logs/fam_pre6_r*.txt`): all PASS but `test_startup_quiz` on
+the display arm (finding RF5). No suite ended at its timeout in either chain.
+`test_startup_quiz` ran once more on the three arms (18:53:34, 18:53:48, 18:54:32) after
+the tip's question was reworded at 18:52:52 ("a plot" where it said "the next run"):
+the table holds those runs.
+
+After the chain: `tclsh tests/headless/issue_stamp.tcl`: `ISSUE-STAMP: ok (0 problems)`
+(18:51); `tclsh /home/analog/gbs15/R14/check_lists.tcl /home/analog/g14h`: hcases 532
+entries, dcases 512, no duplicate, no stray entry, the bank complete with 549
+questions; `info complete` of the four Tcl files I changed: 1.
+
+### Choices I made that the rulings do not spell out (each a DECIDE line of the hand-back)
+
+- **R1. Y2 is asked only for a strip with the delete's mark.** Ruled: "a strip a delete
+  emptied". A strip Graph > `Add Graph` made and never filled still reads X 0 to 10u
+  under Shared X while the first strip is automatic (row `S13`), as before. The other
+  option: every strip with no waveform. Undo: the `dict exists $G yemptied` test of
+  `wviewer::emptied_shared_x`.
+- **R2. "The X the other strips read" is the X on the rect of the FIRST strip of the
+  sub-window that holds a waveform**, after the fit. Under Shared X the strips that hold
+  a waveform read one X in every state I drove; where they could differ (results of
+  different length in one sub-window, not driven) it is the first one's.
+- **R3. `f` under Shared X blanks an X the emptied strip stored** (the reader's "stores
+  nothing"), in Fit's target sub-window. So after a pan and `f` the emptied strip is no
+  longer the only strip that stores an X, and the results bar then holds the strips on
+  the X of the delete as issue 2221's Limit says (`SB12`, `P2`: stored in the first and
+  the emptied strip). The other option: leave what it stored (it would not be drawn
+  under Shared X either way, and would come back when Shared X is unticked).
+- **R4. Ticking Shared X is such a door** (row `S15`): the emptied strip joins the
+  others at the tick; unticked again it stays on the X it read with them. (CORRECTED in
+  the last pass, after the closing read: the first half holds for an emptied strip that
+  is NOT the first of its sub-window; with it first, the strips that hold a waveform go
+  to its old box at the tick, on both codes, older (F2). The second half was untrue
+  after a pan and `f` (F1, made by R3) until the last pass built it: `## Last pass`.) Before, the
+  tick left it apart, and it was a third road to 0 to 10u (`m6_before.txt`, `R1`).
+- **R5. Rects only.** The cure writes neither the model nor the carried view, so the
+  results bar where the emptied strip stores no X stays as issue 2221's Limit, and
+  `H2271-D1` did not turn. The other option, to drop the carried X of the emptied strip
+  under Shared X, would make that door show the result whole and turn the Limit, which
+  the ruling says stays.
+- **R6. Y1 takes the typed word (`ytyped`) off with the range.** Left in, a `dB` plot
+  had fitted the strip and kept the word (rows `T2`, `T4`, `T6`, `T8` were red by it).
+- **R7. A second tip of the day** for Shared X (CLAUDE.md: a user-facing feature ships
+  with one). Undo: take the question out.
+- **R8. The rule of issue 2082 is mirrored** (a first strip whose X kind the user set
+  hands its window to no strip whose kind the user did not set): read, not driven.
+- **R9 (Y6). The move writes the mark of the Y and not the note of the X** (`xemptied`,
+  part 1's "the X of the delete"). The card and the ruling name the Y; under Shared X
+  the mark alone gives the strip the X of its sub-window (Y2). With Shared X off a
+  strip a move emptied keeps the X the move stored in it, as before, and part 1's doors
+  for the X of an emptied strip (the plot after `u`, the zoom door) are not asked for
+  it. The other option: the move writes the note of the X too.
+- **R10 (Y6). The statement stands in the pure proc every move passes**, not in the two
+  commands: a road added later that moves a strip's last waveform through
+  `wviewer::move_trace_in_graphs` is marked without a second edit, and the split and
+  `Move to Separate Strip` would be too if they ever took a last waveform. The other
+  option: one statement in each of `wviewer::move_trace` and `wviewer::move_traces`.
+- **R11 (Y6). The tip's question was widened** ("or drag it onto another strip") in
+  place of a third question. Undo: the three sentences and two proof clauses.
+- **R12 (Y6). Issue 2279's stamp reads `open=3`**: Open 4 is answered by the user and
+  built. Open 1 and Open 2 stay counted (built under the driver's rulings, for the page).
+- **R13 (Y6). No look step for the move.** The card stays on the delete (ruling Y3); a
+  drag by the mouse was not driven off screen, so I wrote no step I had not typed.
+
+### Gaps I know of (the repair pass)
+
+- Not driven under Shared X: two sub-windows (the proc walks `wviewer::sw_runs`, and
+  Fit keeps to its target sub-window by `only`); a strip with Log X beside linear ones
+  (`wviewer::x_unit`); the case of R8; a second tab; a second ASE-L window.
+- The `S` rows were not seen red on my copy before the cure (above).
+- The 33 family suites ran on the display arm only, as ruled.
+- `test_wave_markers` (in neither list, known to time out, issue 1488) was not run.
+- The older look card's step 6 with its Ctrl-R was not typed again (the reader's F4).
+- F7 and F9 are not built (Y5). What a waveform MOVED ONTO an emptied strip shows is
+  measured and not changed (Y6).
+- Y6, not driven: the mouse's own drag (the rows give the two commands the drop gives);
+  a move that empties the LAST strip of a sub-window into another sub-window (read: the
+  strip stays and is marked); a move given again from a log (the delete's replay row
+  `H2279-L2` is the model; the move's line is the command the rows give).
+
+### Findings (the repair pass)
+
+### RF1 (older, cured by Y2 as a consequence): with the emptied strip the FIRST of its sub-window, a pan after `f` stored a stale window in it and the results bar took the others onto it
+
+`p2/rp/m6_before.txt`, `F1`: Shared X on, the first strip emptied, a box in the second,
+`f` (the emptied first strip stays on the box), the key Right (the first strip now
+STORES the box, panned), `f`, the results bar: all four strips on 2.65 to 5.44 ns of a
+10 ns run. On the copy now: the whole run (row `H2279-S12`).
+
+### RF2 (older, cured by Y2): ticking Shared X was a third road to X 0 to 10u
+
+`m6_before.txt`, `R1`: Shared X off, the third strip emptied, the results bar (the door
+stores the strip's X in it), Shared X ticked: the emptied strip on 0 to 10u at once.
+
+### RF3 (LOW, a note for whoever edits a suite): a Tcl error at the top level of a suite reads as NORESULT with no line
+
+A stray `}` left by my own edit ended the suite with "invalid command name" under
+`--pipe`, exit 0: `run_suites.sh` printed `NORESULT ... binary never reported` and
+nothing else. Running the suite's file as a probe (`gated_xschem.sh --script`) showed the
+error and its line. `info complete` had answered 1.
+
+### RF4 (for the driver, point 117): the landed test library deletes by a computed path with no check
+
+`tests/headless/wave_xy_lib.tcl`, proc `ms_session`: `set d [file join $::scratch $sub]`,
+then `file delete -force $d`. `$::scratch` is the suite's scratch folder made by
+`scratch.tcl`, and the callers give a literal `sub`, so today the path lies there; the
+command itself does not check that it is non-empty and under that folder, which is
+what point 117 asks. The library is landed and not mine; I did not change it.
+
+### RF5 (my own, repaired in this pass): the tip's sentence went over the bank's budget
+
+After Y1's sentence the `why` of `wv-emptied-strip-fitted-by-the-next-plot` was 458
+characters; row `A9` of `test_startup_quiz` holds 420, and the chain before ruling Y6
+had `test_startup_quiz` red on the display arm for it (17:51:25: 1 FAILED, 830 passed).
+I cut the sentence at about 17:54; the run with `--logdir` at 17:57:58 read the cut text
+and passed (831 checks); the run without a display passed at 17:54:00 (746 checks) and I
+cannot say which text it read. The sentence now measures 383 of 420 and the question 224 of
+240; the last runs are in the table.
+
+### RF6 (older, a note for the page): at 1366x768 a strip's plot box is about 20 pixels high
+
+With seven strips in the Waveforms window as it comes up on that screen, the plot box
+of a strip measures 20 pixels in height (the road's reading: `108 38 644 58`). The
+card's step 6 says "click an empty place of a plot": on the strip of `Icc` my road
+found none within 6 pixels of a waveform at nine places; on `TEMPERAT` (a constant, on
+the lower edge of its box) the upper part is free. `u` typed with the keyboard in the
+ASE-L window took the viewer's step all the same in the first try
+(`p2/rp/roadH_first_try_1366.txt`).
+
+### What the driver must decide (the repair pass)
+
+- R1 (a never-filled strip under Shared X), R3 (`f` blanks the emptied strip's stored
+  X), R4 (the tick of Shared X) are the three a designer can notice.
+- Whether `H2271-D1` staying as it was is what the ruling meant (R5).
+- The page: the new look card and the older card's corrected texts (`p2/H2_look.md`).
+- Y6: R9 (the note of the X at a move) is the one a designer can notice, with Shared X
+  off; R13 (no look step for the move).
+- RF4: whether the landed library's delete gets the check of point 117, and by whom.
+
+### About my own runs (the repair pass)
+
+- Start of the pass: 17:21:59 MST, 13 December 2026 (`date`). These lines written at 18:54:53 MST, 13 December 2026. My own work as I
+  count it: about 74 minutes of the 135 (17:21:59 to 18:54:53 by the clock, less the 18 minutes the guard held my starts).
+- The guard `ok_to_run.sh` stood before every start (`p2/pr.sh`, `p2/rs.sh`, `p2/fam.sh`, `p2/reh/run.sh`); it
+  held my starts 1080 s in all this pass.
+- ONE process tree at a time; no `make` (no C changed). No `kill`, `pkill` or `killall`. Suites of mine that ended
+  at their `timeout`: 0. Background starts, each after the one before had ended: the chain of suites
+  before ruling Y6; the suite's red run for Y6 (the harness moved it to the background while the guard held it);
+  the probe `m8` and the look road; the probe `m9` and the last chain; the look road once more. I waited
+  for each with `timeout <n> tail --pid=<its pid> -f /dev/null`, no `sleep`. No tool call was refused in
+  this pass.
+- Nothing started on the user's screen: every start had `env -u DISPLAY AUDIT_DISPLAY=private` and
+  `TMPDIR=/home/analog/t14/h`. No schematic of the tree was saved; the look road ran in the scratch workarea
+  `p2/reh/waA` with a copy of the user's settings, 2 threads.
+- The second reader's folder `/home/analog/gbs15/R14/Hv/r2/` was read only: its probes `q2`, `q4`, `q5`, `q7`
+  were copied to `p2/rp/` with the output folder changed, and run from there.
+- `/tmp/Xschem.log*`: not written, moved or deleted by me. The newest is `/tmp/Xschem.log.3`, 13 December 18:00:07:
+  by its header a start of another xschem of the user's own at that time, in another folder, not a start of
+  mine (mine carry `TMPDIR=/home/analog/t14/h`; the session logs my look roads wrote went there). Before it
+  the newest was `/tmp/Xschem.log.2` of 13:31:45, as at my first start of the day.
+- Autosave files (`*~.sch`, `*~.sym`): 0 in `/home/analog/g14h`, 0 in `/home/analog/g14wb`
+  (`git status --short | wc -l` there: 0).
+- My temp folder `/home/analog/t14/h`: 0 entries now (the three session logs the look roads wrote there
+  were removed, each by its full path written out).
+- No commit, no `git add`. No number minted. `doc/claude/issues/NUMBERING.md` not touched.
+  `git status --short | wc -l` of the copy: 11.
+- Left in `/home/analog/gbs15/R14/H/p2/` by this pass: `rp/` (the probes `q2`, `q5`, `q7`, `m6`, `m7`, `m8` with
+  their outputs before and after the cure, `m9` with `m9_y5.txt` (before ruling Y6) and `m9_y6.txt`
+  (after), `y1_red_display.log`, `y6_red_display.log`, `y6_before_part2_display.log`, `y6_apply.py`,
+  `roadH_first_try_1366.txt`, the scripts that made this section), `chain_y6.sh`, `logs/fam_r*.txt`
+  (the last runs), `logs/fam_pre6_r*.txt` (the chain before ruling Y6) and one log a suite and arm,
+  `reh/sc/roadH.tcl` with its log, `H2_look.md`, `receipt_rp.md`.
+
+### Files (`git status --short` of the copy)
+
+```
+ M doc/claude/TEST_LESSONS.md
+ M doc/claude/issues/1945-waveform-viewer-a-trace-onto-an-empty-strip-an-emptied-strip-and-two-older-defects-of-undo.md
+ M doc/claude/issues/2221-waveform-viewer-a-delete-leaves-the-windows-of-the-strips-that-stay.md
+ M doc/claude/issues/2271-waveform-viewer-a-zoom-on-an-emptied-strip-is-dropped-at-another-result-and-in-a-saved-state.md
+ M doc/claude/left_1915_batch/receipts/R14-H-fix.md
+ M src/startup_quiz_bank.tcl
+ M src/wave_viewer.tcl
+ M tests/headless/test_wave_delete_keeps_windows_2221.tcl
+ M tests/run_regression.tcl
+?? doc/claude/issues/2279-waveform-viewer-a-strip-a-delete-emptied-is-fitted-in-y-by-the-plot-that-fills-it.md
+?? tests/headless/test_wave_emptied_fit_y_2279.tcl
+```
+
+## Last pass (part 2)
+
+The driver's rulings L1 to L7 (`/home/analog/gbs15/R14/rulings14_H7.md`, the driver's, not
+the user's) on the closing read of part 2's repair pass
+(`/home/analog/gbs15/driver/verify14_H7.md`, findings F1 to F6; its probes in
+`/home/analog/gbs15/R14/Hv/c2/`, read only; what I needed of them is copied to
+`/home/analog/gbs15/R14/H/p2/lp/` with the folder changed). Builder's receipt. Copy
+`/home/analog/g14h`, nothing committed. Start 19:49:28 MST, 13 December 2026 (`date`).
+
+**Verdict: done.** L1 repaired at one place, the untick, in 16 lines of product code
+beside comments (the new proc is 14 with its head and its closing brace;
+`wviewer::sharedx_toggle` gained 2): at the ruling's "about 15", said here so that the
+driver can weigh it.
+L6 repaired. L5: rows and comments. L2 and L3 not built, as ruled: Limits. L4 and L7:
+papers and the card, the move's steps typed once more with a real drag.
+
+### What is built, by proc
+
+| proc or file | what |
+|---|---|
+| `wviewer::emptied_untick_x` (NEW, `src/wave_viewer.tcl`) | L1: for each strip with the mark and no waveform, the X its rect shows is stored in the strip (`x1`, `x2`), through `wviewer::set_graphs`; answers how many strips it wrote |
+| `wviewer::sharedx_toggle` | L1: its last statement is split (`set kept ...`, then `wviewer::regenerate $token $kept`) and between the two stands `if {$was && !$now} { catch {wviewer::emptied_untick_x $token} }` |
+| `ms_session_dir` (NEW, `tests/headless/wave_xy_lib.tcl`) and `ms_session` | L6: `ms_session` takes its folder from `ms_session_dir`, which answers an error beginning `ms_session: refused` when `::scratch` is unset or empty, when `sub` is empty or the folder is not inside the scratch folder (an absolute name, a name with `..`), or when it exists and is no folder |
+
+Not changed: `wviewer::fit`, `wviewer::regenerate`, `wviewer::emptied_shared_x`,
+`wviewer::emptied_fit_y`, `wviewer::move_trace_in_graphs`, `wviewer::sharedx_keep`,
+`wviewer::empty_keeps_x`, `wviewer::shared_graphs`. No C.
+
+Other files: `tests/headless/test_wave_emptied_fit_y_2279.tcl` (rows `A10`, `U1` to `U7`
+new; comments that name `T9` to `T12` and `K2` controls; its header), `src/startup_quiz_bank.tcl`
+(one sentence of the tip), issue 2279 (three Limits new or turned, two sentences, one
+table row split in two and one added, "How it is checked"), this receipt (`### Cards
+(part 2)` turned, `## Join`: three rows and one point, R4 and one table row of `## Repair
+pass (part 2)` corrected in place), `p2/H2_look.md` (steps 6 and 6a to 6c).
+
+### L1: at the untick of Shared X the emptied strip keeps the X it read with the others
+
+**The cause, read.** After a pan every strip stores the panned X. `f` under Shared X
+then blanks what the emptied strip stored (choice R3 of the repair pass) and
+`wviewer::drawn_refresh` records its rect as drawn, so the next rebuild carries nothing
+for it. Under Shared X `wviewer::emptied_shared_x` writes its rect at every rebuild.
+With Shared X off nobody does: the strip has no stored X, nothing carried and no
+waveform to be fitted to, and comes up on the window of an empty strip.
+
+**The place.** The ruling names two; I took the untick. `wviewer::sharedx_toggle`, when
+the tick goes from on to off, stores in each strip with the mark and no waveform the X
+its rect shows. The other place, `wviewer::fit` storing the X it gave the strip in
+place of blanking it, would turn the "stores no X" of rows `S2` and `S3`, and it does
+not give the ruled outcome after a later door: `f`, then Ctrl-R on a longer run (the
+strip reads 0 to 20 ns off its rect while it stores 0 to 10 ns), then the untick, would
+put the strip on 0 to 10 ns beside strips on 0 to 20 ns. At the untick the X the strip
+reads the moment before is on its rect, whatever door put it there.
+
+**After `kept`.** The write stands after `wviewer::sharedx_keep` and
+`wviewer::empty_keeps_x` have decided what each strip carries. `wviewer::sharedx_keep`
+compares each strip's stored X with the FIRST strip's; judged after the write, an
+emptied first strip that now stores an X would make the strips that hold a waveform
+lose the window they show. Rows `U3` (the first strip emptied) and `U6` hold it.
+
+**Rows, RED FIRST on the copy as it stood** (19:55:00, display arm,
+`p2/lp/l1_red_display.log`): 7 FAILED, 79 passed.
+
+| row | on the copy as it stood | with the cure |
+|---|---|---|
+| `U1` (the middle strip emptied by a delete), `U2` (by a MOVE, as a drop gives it), `U3` (the FIRST strip), `U4` (the LAST) | after the untick two X in sight, 0 to 1e-05 beside 0 to 1e-08; after the key Right the strip reads 5e-07 to 1.05e-05; after the plot the curve is in none of the columns probed and the top of Y is not above 1 | one X after the untick, the whole run; after the key Right 0.5 to 10.5 ns; the curve in more than half of the columns of the plot box, Y fitted, nothing stored |
+| `U5` (it stays there) | 0 to 1e-05 after the untick, after `f`, after the results bar and after Save State, close, open | 0 to 1e-08 at each; the mark is still on the strip after the load |
+| `A10` (L6) | each of the three states: an error, but not the refusal: the proc REACHED `file delete` | each: the refusal, no delete, no mkdir, no rename reached |
+| `U7` (a control) | red by MY literal, not by the code: I had guessed the never-filled strip would stay on the panned window at the untick; it reads 5e-07 to 1.05e-05. Pinned to what was measured | green; see below |
+
+Green in that run, the controls: `U6` (the untick with a box in place of the first pan;
+with no `f`; with `f` then `u`; with no strip emptied).
+
+After the cure in `src/wave_viewer.tcl` (19:55:46): 1 FAILED, 85 passed (`A10`, waiting
+for L6), at 19:56:13. After the guard (19:56:25): 86 checks, ALL PASS, at 19:56:55.
+
+**A strip that never held a waveform** (Graph > `Add Graph`, no mark; row `U7`): under
+Shared X it reads the panned window with the others and `f` leaves it there (choice R1);
+at the untick it gets back the window it stores, the window of an empty strip panned by
+the same key, 0.5u to 10.5u. Measured on the copy before the cure (the run of 19:55:00)
+and after it: the same. On the code before the item (the binary of `/home/analog/g14wb`, 20:17:09, `p2/lp/suite_before_item_display.log`): row `U7` is green there too, so the strip reads the same three windows on the three codes.
+
+**The reader's probes on the copy as it stands** (copied to `p2/lp/`, the folder
+changed; outputs `p2/lp/pz_l1.txt`, `p2/lp/pb0_l1.txt`, `pb2_l1.txt`, `pb3_l1.txt`):
+
+- **`pz` (the untick; 20:15:39), every scenario of the reader, no error line.** `Z1` to
+  `Z4` (a delete and a move; the emptied strip in the middle, first, last): at the untick
+  the emptied strip stays on 0 to 10 ns and stores it; after the key Right and the plot
+  87 of 89 columns of its plot box hold the curve and Y reads 0.25 to 5 (the reader on
+  the copy before the cure: 0 of 89, Y 0 to 0.01; with the repair pass taken out: 82 of
+  89). `Z5` (a plot at once after the untick): 89 of 89. `Z6`: the strip stays on 0 to
+  10 ns at `f` and at the results bar, and after Save State, close and load (the reader:
+  0 to 10u at each); a box in another strip then takes it along and `f` leaves it on the
+  box, as with Shared X off before. `Z7`, `Z8` (the controls): as the reader has them.
+- **`pb` (the doors under Shared X; the emptied strip first, in the middle, last;
+  20:15:59 to 20:16:45), 209 lines each: NO line differs** from the reader's
+  `pb0_after.txt`, `pb2_after.txt`, `pb3_after.txt` (the copy before the last pass), the
+  tag in the first line aside. So the 14 lines the repair pass cured read as they did,
+  and so do the roads of that probe that untick and tick again (`shoff shon`,
+  `box shoff f shon`, `shoff f shon`: the sequence of F2 among them, unchanged).
+- Rows `H2279-S2`, `S3`, `S4` and the Y of the delete (`E1`, `K1`, `U5`'s mark) are
+  green in the runs below.
+
+**What the cure changes beside the road of F1** (a DECIDE line): an emptied strip that
+STORED another X than it showed under Shared X (it alone storing an X: the state of
+rows `S7` and `S8`) was given its own stored window back at the untick; now it keeps
+the X it read with the others, as ruled ("reads the X it read with the others the
+moment before").
+
+### L6: the test library's delete is guarded
+
+`ms_session_dir` (above). Row `H2279-A10`, on both arms, calls `ms_session` itself in
+three refused states, each with a name that exists nowhere (`hf2279_no_such_<pid>`):
+`::scratch` empty; an absolute name; a name that climbs out by `..`. While the row runs,
+`file delete`, `file mkdir` and `file rename` are answered by an error that says the
+proc REACHED them, so a guard that fails removes and makes nothing, and the row's red
+names the call it reached (the red above). The row puts `::scratch` and `file` back and
+checks that the three names do not exist. An empty `sub` and `.` are refused too (they
+name the scratch folder itself); the row does not call them, because that folder
+exists. The suites that source the library ran after the change: the table below.
+
+### L5: the rows
+
+- The rows of L1: above.
+- `T9` to `T12` (a box drawn in the empty strip) and `K2` are named CONTROLS in the
+  suite's comments, with what each guards. `T9` to `T12` were green on the copy before
+  ruling Y1 was built (the plot onto a marked strip gave a box up already); their one
+  red is on the code before the item. `K2` is green on the code before the item too
+  (`f` fits a strip whatever it stored); it guards that the plot's fit and the keys
+  after it store nothing. I showed none of the five red by a fault made from the
+  test's side.
+- No row for L2 and L3, as ruled.
+
+### L2, L3, L4, L7: the papers and the card
+
+- **L2 (not built).** Issue 2279 has a Limit for the tick with the emptied strip FIRST
+  and apart (the sequence, what the strips do, `f` brings the whole run back, older).
+  The table row of Open 1 and, in `## Repair pass (part 2)`, the table row and R4 say
+  "not the first strip".
+- **L3 (not built).** Issue 2279's Limit says what the closing reader measured with the
+  first strip on a Log X the user ticked: the emptied linear strip is skipped at `f` and
+  at Ctrl-R and stays on its box.
+- **L4.** "A strip that neither a delete nor a move emptied keeps a range you typed" now
+  says the true thing in issue 2279 and in the tip: under a plot without a unit it
+  does; a waveform in `dB` or `deg` fits a strip that never held one (both codes, the
+  older unit rule). The three sentences F1 made untrue: R4 is corrected in place and
+  true again for the untick; issue 2279's Limit on the untick is true again and says
+  what the last pass built; "It never comes up on 0 to 10u" is true again. `### Cards
+  (part 2)`: the row that said "NOT built" is turned, and three rows are added: Shared X
+  (Y2 and L1, delegated: asked, chosen, the other options, how to undo), the one rule
+  (Y1, delegated), the move (the user's own answer of 13 December, K1).
+- **L7.** `p2/H2_look.md`: steps 6a to 6c are the closing reader's step for the move,
+  word for word; step 6 names the upper half of the first strip or the last strip.
+  Typed once more as written at 1366x768 by the reader's own road with its real pointer
+  (XTEST on the private display), copied to `p2/reh/sc/roadL.tcl` and
+  `p2/lp/xmouse.py`:
+
+| step | read off the road (`p2/reh/logs/roadL_after_1366.txt`, 20:18:07; REAL click, key and drag by XTEST) |
+|---|---|
+| 3 | a real click on the waveform of `TEMPERAT` and the real Delete key: the first strip empty, Y 27 to 28, marked |
+| 5 | after the run at 50 degrees: `TEMPERAT` back, Y 50 to 51; its plot box 536 by 20 pixels, the upper 10 of 19 rows free of the waveform; the second strip has no free row, the last strip is all free |
+| 6 | a real click at 376,42 (the upper half of the first strip), `u`: the first strip empty, Y 0 to 2; Shift-`u`: Y 50 to 51 |
+| 6a | a real drag from 376,135 (the waveform of `Icc`) to 376,227 (the third strip): the second strip empty, Y -5.7e-19 to 0.00015 as it showed, marked; the third strip holds two waveforms |
+| 6b | Graph > `Add Trace...`: the strip field reads `1`; `TEMPERAT` typed, `OK`: the second strip holds `TEMPERAT` and reads Y 50 to 51, nothing stored, the mark gone |
+| 6c | a real click at 376,42, `u`: `Icc` back in the second strip on Y -5.7e-19 to 0.00015, the third strip one waveform; Shift-`u`: the move and the plot back, the second strip on Y 50 to 51 |
+| leaving | exit 0, no probe error, no autosave or untitled file in the workarea, the tree's status as before |
+
+At 1366x768, the user's start line in the scratch workarea, a copy of the user's
+settings, openbox, on the copy as it stands after the last pass. The reader's sentence
+"Before: it keeps Y -5.7e-19 to 0.00015 and the curve is out of sight" is the reader's
+measurement on the code before the item; I did not type the road on that code again.
+
+### What was run after the last change (code 19:55:46, the test library 19:56:25, the tip and the suite's comments by 19:59; the chain 19:59 to 20:15:27)
+
+45 suites: the item's suite, suites 2221, 2270, 2271 and `test_startup_quiz` on the three arms; the three fences `test_issue_stamp`, `test_home_isolation`, `test_registered_banner_1626` without a display; the family on the display arm (every suite that sources `tests/headless/wave_xy_lib.tcl` is among them; `-` where an arm was not asked), each through `tests/headless/run_suites.sh` behind the guard, one at a time, on a private Xvfb with openbox at 1920x1080 and my temp folder; the figure is the suite's count of checks, `(n skip)` the `skip:` lines it printed (rows that did not run on that arm). PASS: without a display 8 of 8, display 42 of 42, `--logdir` 5 of 5. Skips itself whole (run_suites.sh's `SKIP`, nothing ran): none. Not PASS at its last run: none.
+
+| suite | without a display | display | `--logdir` |
+|---|---|---|---|
+| `test_wave_emptied_fit_y_2279` | 10 (2 skip) | 86 (1 skip) | 89 |
+| `test_wave_delete_keeps_windows_2221` | 4 (2 skip) | 76 (1 skip) | 78 |
+| `test_wave_emptied_undo_plot_2270` | 8 (2 skip) | 38 (1 skip) | 43 |
+| `test_wave_emptied_zoom_door_2271` | 5 (1 skip) | 40 | 40 |
+| `test_startup_quiz` | 746 | 831 | 831 |
+| `test_wave_clear_all_undo_2222` | - | 29 (1 skip) | - |
+| `test_wave_keep_selected_2161` | - | 84 (1 skip) | - |
+| `test_wave_axes_form_strip_2142` | - | 64 (1 skip) | - |
+| `test_wave_zoom_other_scale_2141` | - | 72 (1 skip) | - |
+| `test_wave_wheel_two_scales_2187` | - | 165 (1 skip) | - |
+| `test_wave_empty_strip_and_undo_1945` | - | 70 | - |
+| `test_wave_axis_undo_and_follow_1971` | - | 68 | - |
+| `test_wave_log_strip_own_x_2073` | - | 14 | - |
+| `test_wave_y_zoom_at_follow_2084` | - | 18 | - |
+| `test_wave_undo_view_1781` | - | 50 | - |
+| `test_wave_undo_row_rule_2086` | - | 51 | - |
+| `test_wave_fit_zoom_undo_1922` | - | 161 (1 skip) | - |
+| `test_wave_follow_at_reload_1987` | - | 36 | - |
+| `test_wave_add_graph_undo` | - | 32 | - |
+| `test_wave_expr_reattach_1734` | - | 76 | - |
+| `test_ase_plot_difference_1727` | - | 209 (1 skip) | - |
+| `test_wave_subwindows` | - | 610 | - |
+| `test_wave_tabs` | - | 174 | - |
+| `test_wave_empty_strips` | - | 98 | - |
+| `test_wave_modes` | - | 489 | - |
+| `test_wave_trace_menu` | - | 407 | - |
+| `test_wave_pan_line_axes_form_2207` | - | 39 (1 skip) | - |
+| `test_wave_made_strip_x_2027` | - | 22 | - |
+| `test_wave_overlay_latest_1780` | - | 801 | - |
+| `test_wave_split_keeps_axis_kind_1942` | - | 79 | - |
+| `test_ase_replace_keeps_1765` | - | 274 | - |
+| `test_wave_viewer` | - | 535 | - |
+| `test_calc_plot` | - | 133 | - |
+| `test_calc_wave_dest` | - | 125 | - |
+| `test_wave_sigbrowser` | - | 373 | - |
+| `test_wave_undo_follows_view_2085` | - | 33 | - |
+| `test_wave_typed_x_kept_2083` | - | 27 | - |
+| `test_wave_sharedx_user_strip_2082` | - | 34 | - |
+| `test_form_stays_above_2272` | - | 47 (4 skip) | - |
+| `test_wave_hilight` | - | 196 | - |
+| `test_wave_split_strip` | - | 223 | - |
+| `test_results_select_is_logged_2120` | - | 8 (1 skip) | - |
+| `test_issue_stamp` | 102 | - | - |
+| `test_home_isolation` | 123 | - | - |
+| `test_registered_banner_1626` | 10 | - | - |
+
+No suite ended at its timeout. After the chain: `tclsh tests/headless/issue_stamp.tcl`:
+`ISSUE-STAMP: ok (0 problems)`; `tclsh /home/analog/gbs15/R14/check_lists.tcl
+/home/analog/g14h`: hcases 532 entries, dcases 512, no duplicate, no stray entry, the
+bank complete with 549 questions; `info complete` of the five Tcl files I changed: 1
+(20:18). The item's suite on the code before the item (the binary of
+`/home/analog/g14wb`, display arm, 20:17:09): 61 FAILED, 25 passed; of the last pass's
+rows `U1` to `U6` and `A10`'s neighbours `A1` to `A9` are red there, `U7` and `A10`
+green (`A10` tests the library of my copy, which that binary sources too).
+
+### Choices the rulings do not spell out (each a DECIDE line of the hand-back)
+
+- **LD1. The place of L1 is the untick**, not `wviewer::fit` (the reasons above). The
+  other option: `wviewer::fit` stores the X it gave the strip.
+- **LD2. The untick stores the X the strip SHOWS in every emptied strip**, also one
+  that stored another X (what the cure changes beside F1, above). The other option:
+  only a strip that stores no X.
+- **LD3. The cure writes the model** (`x1`, `x2` of the strip), so that the X holds at
+  the results bar and in a saved state, as ruled. A carried view alone would not
+  outlast the next rebuild.
+- **LD4. `ms_session_dir` also refuses an empty `sub`, `.`, and a target that exists and
+  is no folder.** The ruling names `::scratch` empty and "not a folder inside it".
+- **LD5. `T9` to `T12` and `K2` are named controls**; none was shown red from the
+  test's side (the ruling allows either).
+- **LD6. Row `A10` stops `file delete`, `file mkdir` and `file rename` while it runs**
+  (a wrapper around `file`, put back after), beyond "a name that exists nowhere": on
+  the unguarded library the call would otherwise have gone on to make the folder.
+- **LD7. The section is named `## Last pass (part 2)`**: the receipt already holds part
+  1's `## The last pass`.
+
+### Gaps I know of (the last pass)
+
+- The untick was driven by `wviewer::sharedx_toggle` with the variable set
+  (`ms_shared`), not by a real click on the menu entry.
+- Not driven at the untick: two sub-windows; a strip on Log X; a second tab.
+- `ms_session_dir` refusing a target that is a file: read, no row (the row calls only
+  names that exist nowhere).
+- F2 and F3 are not built (L2, L3). The mouse's own drag is driven in the look road,
+  not in a suite row.
+- `test_wave_markers` (in neither list, issue 1488) was not run.
+
+### About my own runs (the last pass)
+
+- Start of the pass: 19:49:28 MST, 13 December 2026 (`date`). These lines written at 20:19:06 MST, 13 December 2026. My own work as I
+  count it: about 27 minutes of the 60 (19:49:28 to 20:19:06 by the clock, less the 2 minutes the guard held my starts).
+- The guard `ok_to_run.sh` stood before every start (`p2/pr.sh`, `p2/rs.sh`, `p2/fam.sh`, `p2/reh/run.sh`); it
+  held my starts 120 s in all this pass.
+- ONE process tree at a time; no `make` (no C changed). No `kill`, `pkill` or `killall`. Suites of mine that ended
+  at their `timeout`: 0. Two background starts, the second after the first had ended: the chain of suites;
+  then the reader's probes, my suite on the code before the item and the look road. I waited for each with
+  `timeout <n> tail --pid=<its pid> -f /dev/null`, no `sleep`. No tool call was refused in this pass.
+- Nothing started on the user's screen: every start had `env -u DISPLAY AUDIT_DISPLAY=private` and
+  `TMPDIR=/home/analog/t14/h`. The look road's real pointer (`p2/lp/xmouse.py`, the reader's) refuses any display
+  that is not a private one numbered 100 or more. No schematic of the tree was saved; the road ran in the scratch
+  workarea `p2/reh/waA` with a copy of the user's settings.
+- The closing reader's folder `/home/analog/gbs15/R14/Hv/c2/` was read only: `lib.tcl`, `pz.tcl`, `pb.tcl`,
+  `cmp.py`, `xmouse.py` and `reh/sc/roadC.tcl` were copied to `p2/lp/` and `p2/reh/sc/roadL.tcl` with the
+  folder changed, and run from there.
+- COMMON point 117: no probe, row or script of this pass deletes or renames by a path it computed. The reader's
+  probes make each scratch folder new under `p2/lp/work/` and leave it; row `A10` stops every delete while it
+  runs; the session log the look road wrote into my temp folder was removed by its full path written out.
+- `/tmp/Xschem.log*`: not written, moved or deleted by me. The newest is `/tmp/Xschem.log.3`, 13 December 19:49:04.
+- Autosave files (`*~.sch`, `*~.sym`): 0 in `/home/analog/g14h`, 0 in `/home/analog/g14wb`
+  (`git status --short | wc -l` there: 0).
+- My temp folder `/home/analog/t14/h`: 0 entries now.
+- No commit, no `git add`. No number minted. `doc/claude/issues/NUMBERING.md` not touched.
+  `git status --short | wc -l` of the copy: 12 (one more than after the repair pass: the test library).
+- Left in `/home/analog/gbs15/R14/H/p2/` by this pass: `lp/` (the reader's probes as copied, their outputs
+  `pz_l1.txt`, `pb0_l1.txt`, `pb2_l1.txt`, `pb3_l1.txt` and scratch folders under `lp/work/`,
+  `l1_red_display.log`, `suite_before_item_display.log`, the scripts that made this section), `chain_last.sh`,
+  `logs/fam_l*.txt` and one log a suite and arm, `reh/sc/roadL.tcl` with its log, `H2_look.md`,
+  `receipt_lp.md`.
+
+### Files (`git status --short` of the copy)
+
+```
+ M doc/claude/TEST_LESSONS.md
+ M doc/claude/issues/1945-waveform-viewer-a-trace-onto-an-empty-strip-an-emptied-strip-and-two-older-defects-of-undo.md
+ M doc/claude/issues/2221-waveform-viewer-a-delete-leaves-the-windows-of-the-strips-that-stay.md
+ M doc/claude/issues/2271-waveform-viewer-a-zoom-on-an-emptied-strip-is-dropped-at-another-result-and-in-a-saved-state.md
+ M doc/claude/left_1915_batch/receipts/R14-H-fix.md
+ M src/startup_quiz_bank.tcl
+ M src/wave_viewer.tcl
+ M tests/headless/test_wave_delete_keeps_windows_2221.tcl
+ M tests/headless/wave_xy_lib.tcl
+ M tests/run_regression.tcl
+?? doc/claude/issues/2279-waveform-viewer-a-strip-a-delete-emptied-is-fitted-in-y-by-the-plot-that-fills-it.md
+?? tests/headless/test_wave_emptied_fit_y_2279.tcl
+```

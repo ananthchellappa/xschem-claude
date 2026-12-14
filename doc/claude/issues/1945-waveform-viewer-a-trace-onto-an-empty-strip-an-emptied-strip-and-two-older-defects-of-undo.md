@@ -274,7 +274,9 @@ tick).
   as before; the strip is not emptied and keeps its unit. Read in the code, not driven.
 - **A strip in `dB` or `deg` emptied by a delete and then filled by a plot** is fitted in Y,
   where before it kept the Y window of the traces that had left (the unit it had kept was
-  the same as the new trace's). A strip without a unit keeps that window, as before. Open 5.
+  the same as the new trace's). A strip without a unit kept that window until issue 2279
+  (2026-12-13): since then the plot fits it too, by the user's answer on Open 5, and so
+  it does a strip a move emptied (the answer of 2026-12-13, under Open 5).
 - **Markers.** The undo point of a marker placed or moved goes the new way too; it is read
   in the code and not driven: the markers' suite times out before and after this issue
   (issue 1488).
@@ -316,6 +318,23 @@ of 2026-12-07, `empty-strip-nobody-set-takes-the-kind` and `split-takes-y-unit-n
    the sentence quoted above.
 5. **A strip in `dB` or `deg` emptied and filled again by a plot is fitted in Y.** The
    alternative: it keeps the Y window of the traces that left.
+   **ANSWERED by the user on 2026-12-12** (the page of decisions, card
+   `rule-1945-emptied-strip-given-a-waveform-again`), the option taken, word for word:
+   "Every such strip is fitted in Y to the new waveform. The old window belonged to curves
+   that are gone, and a new curve outside it would not be seen. While the strip is empty it
+   goes on showing what it showed, as today." Built as issue 2279 (2026-12-13): a strip a
+   delete emptied is fitted by the plot that fills it, with a unit or without; what that
+   issue leaves open is in its own Open list.
+   **The same for a strip a MOVE emptied, ANSWERED by the user on 2026-12-13** (the page
+   of decisions, card `strip-emptied-by-moving-its-waveform-away`). The card's question,
+   word for word: "A strip that lost its last waveform because you MOVED the waveform to
+   another strip, and then gets a waveform by a plot: it keeps its old Y window, before
+   the batch and now. Your answer of 12 December names a delete." The text the `ok`
+   accepts, word for word: "Not built: moving and splitting waveforms onto or off an
+   emptied strip is a question you kept. My recommendation: the same as for a delete, the
+   plot that fills it fits Y." Built in issue 2279's repair pass (2026-12-13): the move
+   marks the strip it empties, as the delete does. What a waveform moved ONTO an emptied
+   strip shows is not on the card and is not changed.
 6. **A strip in another subwindow** takes the kind of a trace dragged onto it. The
    alternative: only a strip of the same subwindow does.
 7. **A paste takes no X window** from the strip the trace was copied from (a move within a

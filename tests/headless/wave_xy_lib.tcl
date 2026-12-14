@@ -58,9 +58,30 @@ proc ms_both {path amp} {
 set ::ms_an_both {{type op enabled 1} {type dc enabled 0} {type ac enabled 1 points 10 start 1 stop 1e6} {type tran enabled 1 stop 10n step 100p}}
 set ::ms_an_ac {{type op enabled 1} {type dc enabled 0} {type ac enabled 1 points 10 start 1 stop 1e6} {type tran enabled 0 stop 10n step 100p}}
 set ::ms_an_tran {{type op enabled 1} {type dc enabled 0} {type ac enabled 0 points 10 start 1 stop 1e6} {type tran enabled 1 stop 10n step 100p}}
+## (COMMON point 117; issue 2279's last pass) THE ONE FOLDER ms_session MAY EMPTY is
+## `sub` as a folder INSIDE the suite's own scratch folder. With ::scratch empty
+## `file join` answers `sub` alone, a folder of the working directory (the tree's
+## root under run_suites.sh); an absolute `sub`, or one that climbs out by `..`,
+## names a folder outside the scratch. Each is refused here by an error that
+## names the reason, before the delete. Answers the folder.
+proc ms_session_dir {sub} {
+    if {![info exists ::scratch] || $::scratch eq {}} {
+        error "ms_session: refused: ::scratch is empty, so '$sub' would name a folder of the working directory"
+    }
+    set root [file normalize $::scratch]
+    set d [file join $::scratch $sub]
+    set n [file normalize $d]
+    if {$sub eq {} || $n eq $root || [string first $root/ $n] != 0} {
+        error "ms_session: refused: '$sub' does not name a folder inside the scratch folder $root"
+    }
+    if {[file exists $n] && ![file isdirectory $n]} {
+        error "ms_session: refused: '$sub' in the scratch folder $root is not a folder"
+    }
+    return $d
+}
 proc ms_session {sub cell {outs {}}} {
     set an $::ms_an_both
-    set d [file join $::scratch $sub]
+    set d [ms_session_dir $sub]
     file delete -force $d
     file mkdir $d
     set ::ms_raw [file join $d ${cell}_ase.raw]

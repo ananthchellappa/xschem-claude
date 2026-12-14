@@ -10924,6 +10924,10 @@ proc wviewer::regenerate {token {keep {}}} {
         incr gi_
       }
     }
+    # issue 2279: under Shared X a strip a delete emptied reads the X the
+    # strips of its subwindow that hold a waveform have just been given
+    # (wviewer::emptied_shared_x; caught: a rebuild is never stopped by it)
+    catch {wviewer::emptied_shared_x $lay}
     # what each axis was fitted or set to, read back while the context is still
     # the viewer's (wviewer::drawn_records)
     set lefts_ [wviewer::rect_axes [llength $gs]]
@@ -10994,6 +10998,9 @@ proc wviewer::display_raw {token rawfile sim_type node {color 4}} {
   if {![llength $gs]} { set gs [list [wviewer::empty_graph]] }
   set G [lindex $gs 0]
   set trs [dict get $G traces]
+  # issue 2279: the first strip, emptied by a delete, is fitted in Y by this
+  # plot too (wviewer::emptied_fit_y)
+  if {![llength $trs]} { set G [wviewer::emptied_fit_y $G] }
   lappend trs [dict create expr $node name {} vec $node color $color]
   set G [dict replace $G traces $trs]
   wviewer::set_graphs $token [lreplace $gs 0 0 $G]
@@ -11997,6 +12004,9 @@ cannot be carried in a graph node= token (it contains whitespace or one of % \" 
     # not the data in view takes the range of its own result's X
     if {$fresh && $trdb ne {}} { catch {set G [wviewer::made_strip_own_x $G $trdb]} }
   }
+  # issue 2279: a strip a delete emptied is fitted in Y by the plot that
+  # gives it a waveform again, with a unit or without (wviewer::emptied_fit_y)
+  if {$fresh} { set G [wviewer::emptied_fit_y $G] }
   wviewer::set_graphs $token [lreplace $gs $gi $gi $G]
   wviewer::regenerate $token [wviewer::view_keep $token $view]
   return {}
@@ -15344,6 +15354,18 @@ proc wviewer::move_trace_in_graphs {graphs from_gi from_ti to_gi {born 0}} {
   # leaves drops it
   set s_yunit [wviewer::dget $S yunit {}]
   set S [wviewer::strip_emptied $S]
+  # (issue 2279, the repair pass; the user's answer of 2026-12-13: "the same as
+  # for a delete, the plot that fills it fits Y") THE STRIP THE MOVE LEAVES
+  # WITH NO WAVEFORM IS MARKED as the delete marks the strip it empties
+  # (wviewer::emptied_mark_y): the plot that fills it then gives up the Y
+  # window this strip holds (wviewer::emptied_fit_y), and under Shared X it
+  # reads the X of its subwindow (wviewer::emptied_shared_x). Here, because
+  # every move of the viewer passes this proc: the drop of one dragged
+  # waveform (wviewer::move_trace) and of several (wviewer::move_traces). Move
+  # to Separate Strip refuses a strip with one waveform and a split leaves the
+  # strip it splits its first, so neither reaches this line with an empty S.
+  # The mark goes when a waveform is in the strip (wviewer::emptied_note_tidy).
+  if {![llength [wviewer::dget $S traces {}]]} { set S [dict replace $S yemptied 1] }
   # a destination that was EMPTY gets its Y range blanked, i.e. put back to
   # `auto`: an empty strip's stored x1/x2/y1/y2 are whatever the last fit left
   # (capture_live_graph_state freezes the live rect, so they are never blank by
@@ -17643,7 +17665,7 @@ proc wviewer::seen_of {gs view} {
   set i -1
   foreach G $gs {
     incr i
-    if {![catch {dict size $G}]} { set G [dict remove $G x1 x2 y1 y2 xkindby ytyped xemptied] }
+    if {![catch {dict size $G}]} { set G [dict remove $G x1 x2 y1 y2 xkindby ytyped xemptied yemptied] }
     set cur {}
     set r [lindex $view $i]
     if {![catch {dict size $r}]} { set cur [wviewer::dget $r cur {}] }
@@ -26063,11 +26085,12 @@ proc wviewer::delete_empty_strips_at {W} {
 #   fresh strip: the two ends as shown and blank ends in `left`, so the X
 #   counts as moved at every later rebuild and is carried again, with the Y
 #   (wviewer::view_entries: a strip drawn with the traces it has, X moved).
-#   Y IS STORED IN THAT ONE STRIP (wviewer::emptied_hold_y), as it was before:
-#   a waveform plotted into the strip later keeps that Y window when the strip
-#   has no unit (issue 1945, Limits and Open 5: the user's question, not
-#   answered here), and a carried Y cannot reach that plot (a strip that
-#   receives its first waveform takes nothing from the screen).
+#   Y IS STORED IN THAT ONE STRIP (wviewer::emptied_hold_y), as it was before.
+#   Until issue 2279 a waveform plotted into the strip later kept that Y
+#   window when the strip had no unit; the plot that fills the strip now
+#   gives the window up and the strip is fitted (wviewer::emptied_fit_y; the
+#   user's answer on issue 1945, Open 5). A waveform moved, split or pasted
+#   onto the strip is not asked that rule and lands as it did.
 # Only a strip that held a waveform before the delete and holds none after
 # it; a strip that was empty already, and a strip whose model holds the end
 # in question, are left alone.
@@ -26205,9 +26228,10 @@ proc wviewer::emptied_note_tidy {gs} {
   set i -1
   foreach G $gs {
     incr i
-    if {[catch {dict size $G}] || ![dict exists $G xemptied]} { continue }
+    # (issue 2279: the mark of a strip a delete emptied goes the same way)
+    if {[catch {dict size $G}] || !([dict exists $G xemptied] || [dict exists $G yemptied])} { continue }
     if {![llength [wviewer::dget $G traces {}]]} { continue }
-    lset gs $i [dict remove $G xemptied]
+    lset gs $i [dict remove $G xemptied yemptied]
   }
   return $gs
 }
@@ -26370,6 +26394,152 @@ proc wviewer::emptied_x_held {gs sharedx view} {
     lset gs $f [dict replace $F x1 [wviewer::x_unit $x1 $li $lf] x2 [wviewer::x_unit $x2 $li $lf]]
   }
   return $gs
+}
+
+# --- UNDER SHARED X A STRIP A DELETE EMPTIED READS THE X OF ITS SUBWINDOW ----
+# (issue 2279, the repair pass; the driver's ruling Y2 on the second reading.)
+# Under Shared X the strips of a subwindow read one X. A strip that holds a
+# waveform gets it from the first strip's stored window or, where that is
+# automatic, from the engine's fit of its own data (wviewer::regenerate,
+# wviewer::fit). A strip with no waveform cannot be fitted, so the strip a
+# delete emptied stood apart at every door that fits: `f` left it on the
+# window it showed beside strips on the whole run, a longer run read with
+# Ctrl-R left it on the shorter one, and where it alone stored an X the
+# results bar and a saved state read back drew it on the window of a strip
+# that never held a waveform, 0 to 10u.
+# THE ONE PLACE: called where the rects have just been given their X (the
+# rebuild, and Fit's own fit), in the viewer's context inside a write
+# bracket. For every subwindow of `lay` (Shared X on), each strip a delete
+# emptied (the mark `yemptied`, wviewer::emptied_mark_y) that holds no
+# waveform takes, ON ITS RECT, the X window that the first strip of its
+# subwindow that holds a waveform shows, in its own unit (wviewer::x_unit).
+# Nothing is written to the model and no carried view is changed, so every
+# door that reads them (wviewer::emptied_x_held, wviewer::emptied_back_x,
+# wviewer::empty_keeps_x) answers as it did; the strip's Y is not touched.
+# Not asked: Shared X off; a subwindow whose strips are all empty; a strip
+# with no mark (one Graph > Add Graph made and never filled reads as before);
+# a first strip whose X kind the user set and a strip whose kind the user did
+# not set (issue 2082: such a strip is not handed that window).
+# `only`: a `{first last}` pair, to keep to one subwindow (Fit's target).
+# Answers the indices of the strips written.
+proc wviewer::emptied_shared_x {lay {only {}}} {
+  set done {}
+  if {![string is true -strict [wviewer::dget $lay sharedx 0]]} { return $done }
+  set gs [wviewer::dget $lay graphs {}]
+  foreach r [wviewer::sw_runs $gs] {
+    lassign $r f l
+    if {[llength $only] == 2 && ($f != [lindex $only 0] || $l != [lindex $only 1])} { continue }
+    set src -1
+    for {set i $f} {$i <= $l} {incr i} {
+      set G [lindex $gs $i]
+      if {![catch {dict size $G}] && [llength [wviewer::dget $G traces {}]]} { set src $i ; break }
+    }
+    if {$src < 0} { continue }
+    set S [lindex $gs $src]
+    set x1 {} ; set x2 {}
+    catch {set x1 [xschem getprop rect 2 $src x1]}
+    catch {set x2 [xschem getprop rect 2 $src x2]}
+    if {![string is double -strict $x1] || ![string is double -strict $x2]} { continue }
+    set ls [wviewer::dget $S logx 0]
+    set us [expr {[wviewer::dget $S xkindby {}] eq {user}}]
+    for {set i $f} {$i <= $l} {incr i} {
+      set G [lindex $gs $i]
+      if {[catch {dict size $G}] || ![dict exists $G yemptied]} { continue }
+      if {[llength [wviewer::dget $G traces {}]]} { continue }
+      if {$us && [wviewer::dget $G xkindby {}] ne {user}} { continue }
+      set li [wviewer::dget $G logx 0]
+      set a [wviewer::x_unit $x1 $ls $li]
+      set b [wviewer::x_unit $x2 $ls $li]
+      if {$a eq {} || $b eq {}} { continue }
+      xschem setprop -fast rect 2 $i x1 $a
+      xschem setprop -fast rect 2 $i x2 $b
+      lappend done $i
+    }
+  }
+  return $done
+}
+
+# AT THE UNTICK OF SHARED X A STRIP A DELETE OR A MOVE EMPTIED KEEPS THE X IT
+# READ WITH THE OTHERS (issue 2279, the last pass; the closing reader's F1).
+# Under Shared X such a strip reads the X of its subwindow off its rect
+# (wviewer::emptied_shared_x) and Fit leaves no X stored in it. With Shared X
+# off nothing then gave it a window: it fell to the window of an empty strip,
+# a pan stored that, and the plot that filled the strip showed no curve.
+# Asked by wviewer::sharedx_toggle at the untick, in the viewer's context:
+# the X each such strip SHOWS is stored in it. Stored, it stays at Fit, at the
+# results bar and in a saved state, and a pan goes on from it. Only a strip
+# with the mark and no waveform: a strip that never held one is not asked.
+# Returns how many strips were written.
+proc wviewer::emptied_untick_x {token} {
+  if {![wviewer::switch_ctx $token]} { return 0 }
+  set gs [dict get [wviewer::layout_for $token] graphs]
+  set n 0 ; set i -1
+  foreach G $gs {
+    incr i
+    if {[catch {dict size $G}] || ![dict exists $G yemptied] || [llength [wviewer::dget $G traces {}]]} { continue }
+    if {[catch {set a [xschem getprop rect 2 $i x1] ; set b [xschem getprop rect 2 $i x2]}]} { continue }
+    if {![string is double -strict $a] || ![string is double -strict $b] || $a == $b} { continue }
+    lset gs $i [dict replace $G x1 $a x2 $b] ; incr n
+  }
+  if {$n} { wviewer::set_graphs $token $gs }
+  return $n
+}
+
+# --- THE STRIP A DELETE EMPTIED IS FITTED IN Y BY THE PLOT THAT FILLS IT -----
+# (issue 2279; the user's answer of 2026-12-12 on issue 1945, Open 5: "Every
+# such strip is fitted in Y to the new waveform. The old window belonged to
+# curves that are gone, and a new curve outside it would not be seen. While
+# the strip is empty it goes on showing what it showed, as today.")
+# The delete holds the Y window the strip showed in the strip's model
+# (wviewer::emptied_hold_y), so the empty strip goes on showing it. A plot
+# into the strip read that window as the strip's own: a waveform in `dB` or
+# `deg` was fitted all the same (the plot blanks the Y of a strip that takes
+# another unit, wviewer::axis_apply, and an emptied strip has none), a
+# waveform without a unit was drawn in the window of the curves that had
+# left, and where it lay outside that window nothing of it was seen.
+# The delete now MARKS the strip it empties (the key `yemptied`), and the
+# plot that gives a marked strip its first waveform (wviewer::add_trace, the
+# one door of ASE-L's plots, Graph > Add Trace..., the Calculator, the signal
+# browser and a line given again from a log; wviewer::display_raw) blanks the
+# Y window the strip holds, so the engine fits it: with a unit or without.
+#   * ONE RULE, WHATEVER STOOD ON THE STRIP: a Y range the user typed in
+#     Graph > Axes... (before the delete, or on the empty strip) and a box
+#     drawn in the empty strip are given up like the window the delete held.
+#     A typed range is kept by a plot only on a strip no delete emptied (the
+#     rule of issues 1971 and 2084 stands there).
+#   * The mark is not a window: nothing is drawn from it and nobody sees it
+#     (wviewer::seen_of). It goes when a waveform is in the strip, by any road
+#     (wviewer::emptied_note_tidy at every write of the model): a waveform
+#     MOVED, SPLIT, dragged or pasted onto the strip is not a plot, is not
+#     asked this rule and lands as it landed before.
+#   * A MOVE that takes a strip's last waveform writes the same mark (the
+#     repair pass, the user's answer of 2026-12-13): wviewer::move_trace_in_graphs.
+#   * Unlike the note of the X, the mark stays in a saved state: a strip that
+#     was emptied before Session > Save State is fitted by the first plot
+#     after Load State too.
+# While the strip is empty nothing changes: it shows the X and the Y it showed.
+
+# PURE: the strips `out` with every strip of `emp` (wviewer::emptied_by_delete:
+# the strips this delete left with no waveform) marked as one a delete
+# emptied. `out` as it is when `emp` names none.
+proc wviewer::emptied_mark_y {out emp} {
+  foreach {i j} $emp {
+    set G [lindex $out $j]
+    if {[catch {dict size $G}] || [llength [wviewer::dget $G traces {}]]} { continue }
+    lset out $j [dict replace $G yemptied 1]
+  }
+  return $out
+}
+# PURE: strip `G` as the plot that gives it its first waveform takes it. A
+# strip a delete emptied (the mark) gives up the Y window it holds, whatever
+# that window is: the one the delete held, a range the user typed (the word
+# that it was typed, wviewer::ytyped_mark, goes with it). The mark goes too.
+# A strip without the mark, and anything that is no strip, as it is.
+proc wviewer::emptied_fit_y {G} {
+  if {[catch {dict size $G}] || ![dict exists $G yemptied]} { return $G }
+  set G [dict remove $G yemptied ytyped]
+  if {[wviewer::dget $G y1 {}] eq {} && [wviewer::dget $G y2 {}] eq {}} { return $G }
+  return [dict replace $G y1 {} y2 {}]
 }
 
 # PURE: the graph list after removing the WHOLE graphs whose indices are in
@@ -26652,6 +26822,9 @@ proc wviewer::delete_items {graphs pairs {markers {}} {token {}}} {
     set out [wviewer::emptied_note_x $out $view $emp \
                [wviewer::dget [wviewer::layout_for $token] sharedx 0]]
   }
+  # (issue 2279: and the strip is marked, so that the plot that fills it fits
+  # its Y, wviewer::emptied_fit_y; with or without a view to hold a window from)
+  set out [wviewer::emptied_mark_y $out [wviewer::emptied_by_delete $gs $out $delg]]
   # ONE sweep does both jobs: markers_drop_number REMOVES the record whose
   # number is in `gone` (that is the marker arm) and zeroes every surviving
   # `prev` that pointed at one (that is the window-wide dangling-link sweep the
@@ -28032,8 +28205,13 @@ proc wviewer::sharedx_toggle {token} {
   dict set layouts $token $lay
   # the view is kept (user ruling 2026-11-16) except the X windows the toggle
   # itself is about: wviewer::sharedx_keep
-  wviewer::regenerate $token [wviewer::empty_keeps_x [dict get $lay graphs] $keep \
+  set kept [wviewer::empty_keeps_x [dict get $lay graphs] $keep \
     [wviewer::sharedx_keep [dict get $lay graphs] $keep $was $now]]
+  # (issue 2279, the last pass) at the UNTICK a strip a delete or a move
+  # emptied stores the X it shows: wviewer::emptied_untick_x. After `kept`, so
+  # that no strip that holds a waveform is judged by what is written there.
+  if {$was && !$now} { catch {wviewer::emptied_untick_x $token} }
+  wviewer::regenerate $token $kept
 }
 
 # PURE (issue 2221, the repair pass): `kept` (wviewer::sharedx_keep's answer
@@ -28549,6 +28727,7 @@ proc wviewer::fit {token} {
   }
   set gs [dict get [wviewer::layout_for $token] graphs]
   set rawok 0
+  set shx2279 {}
   # SUBWINDOWS (SW13): Fit acts on the TARGET subwindow; another subwindow's
   # axes are never touched (with one subwindow: every strip, as before)
   lassign [wviewer::sw_range $gs [wviewer::target_index $token]] fswf_ fswl_
@@ -28567,6 +28746,9 @@ proc wviewer::fit {token} {
           }
           incr gi_
         }
+        # issue 2279: under Shared X the strips a delete emptied go with the
+        # strips just fitted (wviewer::emptied_shared_x), in X only
+        catch {set shx2279 [wviewer::emptied_shared_x [wviewer::layout_for $token] [list $fswf_ $fswl_]]}
       }
     }
   } ferr fopts]} {
@@ -28589,6 +28771,13 @@ proc wviewer::fit {token} {
           dict set G $t {}
         }
         lappend fitted $gi
+      } elseif {[lsearch -exact $shx2279 $gi] >= 0} {
+        # issue 2279: the strip a delete emptied that went with them under
+        # Shared X stores no X either (its Y, the one the delete held, stays)
+        foreach t {x1 x2} {
+          if {[wviewer::dget $G $t {}] ne {}} { set freed 1 }
+          dict set G $t {}
+        }
       }
       lappend out $G
       incr gi

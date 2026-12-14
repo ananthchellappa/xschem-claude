@@ -45,10 +45,13 @@ A delete leaves the windows of the strips that stay as they were:
   the box inside the data's range; under Shared X, with the emptied strip the first of its
   sub-window, a marker, a waveform moved between two other strips or a strip moved leave
   every strip on the data's range. A longer run read with Ctrl-R leaves the emptied strip
-  on its window, and the strips that hold a waveform show the run whole. A waveform
-  plotted into the emptied strip later keeps the Y window of the waveform that left when
-  the strip has no unit, as before (issue 1945, Limits and Open 5: the user's question,
-  not answered by this issue).
+  on its window, and the strips that hold a waveform show the run whole (with Shared X
+  off; with Shared X on the emptied strip reads the longer run with them since issue
+  2279's repair pass, 2026-12-13). A waveform
+  plotted into the emptied strip later kept the Y window of the waveform that left when
+  the strip had no unit, as before (issue 1945, Limits and Open 5: the user's question,
+  not answered by this issue; answered since, and built as issue 2279 on 2026-12-13: the
+  plot that fills the strip fits it).
   How: its X is carried on screen from one rebuild to the next and not stored until a
   door that carries nothing is taken (Limits, "The doors that carry nothing"; stored
   in the first strip of a sub-window, Shared X would hand it to every strip and hold them
@@ -124,11 +127,13 @@ Only` do (`wviewer::view_take`, `wviewer::view_keep`; the step holds its own vie
   holds it. Before this issue the strips came back on the window they showed at the
   delete, and with no emptied strip in the sub-window the zoom is dropped at these doors
   on every code. `f` frees the strips that hold a waveform and not the emptied one,
-  which stays on the box, held. Nothing is off the data. Not built in the last pass: it needs the delete's X kept in the
+  which stays on the box, held (with Shared X off; under Shared X `f` frees the emptied
+  strip with the others since issue 2279's repair pass). Nothing is off the data. Not built in the last pass: it needs the delete's X kept in the
   carried view (`wviewer::emptied_carry_x`, `wviewer::drawn_records`).
 - **A door taken after a longer run puts the strips back on the earlier run's range.**
   Shared X on, a strip emptied, a longer run read (the strips that hold a waveform show
-  it whole, the emptied one shows what it showed), then one of these doors: every strip
+  it whole; the emptied one showed what it showed and, since issue 2279's repair pass,
+  shows the longer run with them), then one of these doors: every strip
   of the sub-window is put on the emptied strip's X and held there, as they all were
   before this issue. A state saved and loaded at once does not give back the picture
   that was saved. `f` brings the run back into view.
@@ -153,10 +158,12 @@ Only` do (`wviewer::view_take`, `wviewer::view_keep`; the step holds its own vie
   `Load State`. Before this issue a marker placed, the key `e` or a delete stored every
   window on screen by a side effect, and a zoom made before one of the three survived;
   with none of the three it never did. Open 2.
-- **A waveform plotted into the emptied strip keeps that strip's Y window when it has no
+- **A waveform plotted into the emptied strip kept that strip's Y window when it had no
   unit** (the Y is held in that one strip, as before this issue), so a later, higher run
-  is cut in Y in that one strip, as before; `f` fits it. Issue 1945, Limits and Open 5:
-  the user's question, not answered here.
+  was cut in Y in that one strip; `f` fitted it. Issue 1945, Limits and Open 5: the
+  user's question, not answered here. (Answered by the user on 2026-12-12 and built as
+  issue 2279, 2026-12-13: the plot that fills the strip now fits it. While the strip is
+  empty it still shows the Y the delete held.)
 - **A right-button box drawn in a strip that never held a waveform** (one Graph > `Add
   Graph` made) is read through the window of an empty strip (X 0 to 10u) and sent to every
   strip of the window: they land far outside the data. Older than this issue. One half is
@@ -166,7 +173,9 @@ Only` do (`wviewer::view_take`, `wviewer::view_keep`; the step holds its own vie
   back; `f` fits. Open 3.
 - **Under Shared X the emptied strip keeps the earlier run's X beside the others** after a
   longer run is read: the strips that hold a waveform show the run whole and the emptied
-  one shows what it showed. A box drawn in it is read by its own labels.
+  one shows what it showed. A box drawn in it is read by its own labels. (TURNED by
+  issue 2279's repair pass, 2026-12-13: under Shared X a strip a delete emptied reads
+  the X the other strips of its sub-window read, the longer run here.)
 
 ## Open
 
@@ -186,6 +195,11 @@ Only` do (`wviewer::view_take`, `wviewer::view_keep`; the step holds its own vie
    Options: leave; or give them the delete's way. Not built: issue 1945's Limits name a
    move and a split on purpose ("these commands write the view into the strips"), and the
    questions of that issue are open with the user (`rule 1945`): the user's by name.
+   ONE PART OF IT IS BUILT since issue 2279's repair pass (the user's answer of
+   2026-12-13 on the page of decisions): the strip a move leaves with no waveform is
+   marked like one a delete emptied, so the plot that fills it fits its Y and gives the
+   stored window up. The move still stores the window of every strip, the strips that
+   keep a waveform included: the table above reads as it did.
 
 2. A window set by hand and a saved state (the closing read, F9). `Save State` writes what
    is stored, and a zoom made with the mouse is not stored; before this issue a marker

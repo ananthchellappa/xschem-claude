@@ -320,8 +320,13 @@ group NA2221-D {
     update
     set e [pcall wviewer::add_trace $key 2 {v(a) 3 *} tall]
     update
-    check "NA2221-D4 A WAVEFORM PLOTTED INTO THE EMPTIED STRIP KEEPS THE Y WINDOW OF THE WAVEFORM THAT LEFT, as before this issue (issue 1945, Limits and Open 5: the user's question, not answered by this issue; handed back the strip was fitted: 0 to 3): {added; Y; X}" \
-        [list $e [ms_y $key 2] [ms_x $key 2]] [list {} {0 1} {0 1e-08}]
+    # TURNED BY ISSUE 2279 (2026-12-13): until then this row held "the strip
+    # keeps the Y window of the waveform that left" (0 to 1), which issue 1945,
+    # Open 5 had left with the user. The user answered on 2026-12-12 that every
+    # such strip is fitted, and the plot that fills the strip now gives the
+    # held window up (wviewer::emptied_fit_y). The X is as it was.
+    check "NA2221-D4 A WAVEFORM PLOTTED INTO THE EMPTIED STRIP IS FITTED IN Y (issue 2279, the user's answer on issue 1945, Open 5; until then the strip kept the Y window of the waveform that left, 0 to 1), and its X is the one the strip showed: {added; Y; X}" \
+        [list $e [ms_y $key 2] [ms_x $key 2]] [list {} {0 3} {0 1e-08}]
     ms_done $key
     set key [dk_base d5]
     pcall wviewer::delete_items {} {{2 0}} {} $key

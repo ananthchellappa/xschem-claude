@@ -2942,6 +2942,52 @@ startup_quiz::add wv-emptied-strip-zoom-dropped-at-a-reload {
          && [wviewer::emptied_x_of [dict create traces {} x1 {} x2 {} xemptied {0 2e-4}]] eq {0 2e-4}
          && [wviewer::emptied_x_of [dict create traces {t} x1 {} x2 {} xemptied {0 2e-4}]] eq {}}
 }
+# issue 2279: the plot that fills a strip a delete or a move emptied fits its Y, with a unit or without.
+startup_quiz::add wv-emptied-strip-fitted-by-the-next-plot {
+  type mc  kind howto  topic {Waveform viewer empty strip}
+  q   {In the Waveform Viewer you delete the one waveform of a strip, or drag it onto another
+       strip. Then a plot (the next run, Add Trace) puts a waveform five times as high onto
+       the strip it left. What Y range does the strip show?}
+  a   {{The whole of the new waveform: the strip is fitted to it}
+       {The range of the waveform that left, so most of the new one is out of sight}
+       {0 to 2, the range of a strip that never held a waveform}
+       {It is fitted only if the new waveform reads in dB or deg}}
+  ok  0
+  why {While the strip is empty it goes on showing what it showed. The plot that fills it
+       gives that old window up: it belonged to a curve that is gone. A Y range you typed
+       for that strip in Graph > Axes..., or a box drawn in it while empty, is given up
+       too. A strip that neither a delete nor a move emptied keeps a range you typed,
+       except that a waveform in dB or deg fits a strip that never held one.}
+  proof {[P_body ::wviewer::add_trace {set G [wviewer::emptied_fit_y $G]}]
+         && [P_body ::wviewer::delete_items {wviewer::emptied_mark_y $out}]
+         && [P_body ::wviewer::move_trace_in_graphs {set S [dict replace $S yemptied 1]}]
+         && [dict exists [lindex [wviewer::move_trace_in_graphs [list [dict create traces [list [dict create expr a name a vec a color 4]] logx 0 logy 0 x1 0 x2 1 y1 0 y2 1] [dict create traces {} logx 0 logy 0 x1 {} x2 {} y1 {} y2 {}]] 0 0 1] 0] yemptied]
+         && [wviewer::dget [wviewer::emptied_fit_y [dict create traces {} y1 0 y2 1 yemptied 1]] y2 -] eq {}
+         && [wviewer::dget [wviewer::emptied_fit_y [wviewer::ytyped_mark [dict create traces {} y1 0 y2 1 yemptied 1]]] y2 -] eq {}
+         && [wviewer::dget [wviewer::emptied_fit_y [wviewer::ytyped_mark [dict create traces {} y1 0 y2 1]]] y2 -] eq {1}
+         && [wviewer::dget [wviewer::emptied_fit_y [dict create traces {} y1 0 y2 1]] y2 -] eq {1}}
+}
+# issue 2279, the repair pass: under Shared X the strip a delete emptied reads the X of the others.
+startup_quiz::add wv-emptied-strip-shared-x-goes-with-the-others {
+  type mc  kind howto  topic {Waveform viewer empty strip}
+  q   {In the Waveform Viewer Shared X Axis is ticked. You delete the one waveform of the
+       third strip, zoom in with a box in the first strip, and press f. What X does the
+       emptied strip show?}
+  a   {{The whole run, like the other strips of its sub-window}
+       {The box: f moves only strips that hold a waveform}
+       {0 to 10u, the window of a strip that never held a waveform}
+       {Nothing: a strip without a waveform has no X axis}}
+  ok  0
+  why {Under Shared X the strips of a sub-window read one X. A strip a delete emptied has
+       no waveform to fit, so it takes the X of the first strip of its sub-window that holds
+       one: after f, after a longer run read with Ctrl-R, after another result is shown and
+       after a saved state is loaded. Until issue 2279 f and Ctrl-R left it behind, and it
+       could come up on 0 to 10u. With Shared X off it goes on showing what it showed.}
+  proof {[P_proc ::wviewer::emptied_shared_x]
+         && [P_body ::wviewer::regenerate {wviewer::emptied_shared_x $lay}]
+         && [P_body ::wviewer::fit {wviewer::emptied_shared_x [wviewer::layout_for $token]}]
+         && [wviewer::emptied_shared_x [dict create sharedx 0 graphs {}]] eq {}}
+}
 startup_quiz::add wv-phase-row-gets-its-own-strip {
   type mc  kind howto  topic {Waveform viewer strips}
   q   {An AC bench plots two voltages and a phase row, ph(out), with the Waveform Viewer

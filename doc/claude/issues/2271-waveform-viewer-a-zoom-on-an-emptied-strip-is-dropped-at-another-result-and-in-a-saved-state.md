@@ -117,6 +117,14 @@ plot); now the file holds it in none of them, and the window's own strip keeps i
    X while the first strip of its sub-window is automatic (today the window of a strip
    that never held a waveform; the other answer is the first strip's X): that is the
    open question of what an emptied strip shows (issue 1945), and it is the user's.
+   (Measured again for issue 2279, 2026-12-13. The condition is that the emptied strip
+   is the ONLY strip that stores an X: a pan stores its X in every strip, and it was `f`
+   after it that freed the others and left the emptied strip alone with one; the results
+   bar, a saved state loaded or the tick of Shared X then drew it on 0 to 10u.
+   BUILT in issue 2279's repair pass, 2026-12-13, as the driver's choice under the
+   user's delegation: under Shared X a strip a delete emptied reads the X the other
+   strips of its sub-window read, at every door, and `f` frees an X it stored. It no
+   longer comes up on 0 to 10u; the table of doors is issue 2279, Open 1.)
 
 ## How it is checked
 

@@ -985,6 +985,15 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   arguments of `ase::ui::plot_unknown_words`. Say which kind of red a row had; where the claim
   is "it answered X and now answers Y", drive the bench (a save, a select, a plot) and read X
   in the red run's output (group `T2147-SD`: `{noise saved noise}` against `{dc saved dc}`).
+- **A row that looks for a call in `info body` also finds a comment that names the proc.** Row
+  `H2279-A6` (issue 2279) lists the procs of the viewer that ask `wviewer::emptied_fit_y`; its first
+  cut listed `wviewer::delete_items` too, whose body only names that proc in a comment. Take the
+  comment lines out of a body before searching it (`hf_nocomment` in that suite; `hu_code` does the
+  same for a file's text), or the row follows the wording of comments.
+- **A row for `u` after a plot needs a plot that takes a step.** The command `wviewer::add_trace`
+  takes no step of `u`; a row that plots with it and presses `u` takes back the edit BEFORE the plot
+  (row `H2279-M10` first read a move taken back as a fault). A Direct Plot (`ase::ui::dp_finish`) and a
+  run's plot take one (`wviewer::plot_undo_open`): use those for "one key further on".
 
 ## 3. Tk and event traps
 
