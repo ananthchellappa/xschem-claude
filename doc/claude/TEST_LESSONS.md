@@ -3286,6 +3286,88 @@ the full regression. When a row is added that calls `ase::sim_register`, put
   reason alone), and give `XSCHEM=` that copy. The rows of the second part are then seen red
   on the first part's code, not only on the code before the round.
 
+- **A row's evidence goes into the row's value, not into a line the suite prints beside it**
+  (issue 2257, the repair pass). `run_suites.sh` hands on a suite's `FAIL:` and `skip:` lines
+  and its verdict; a `puts "say: ..."` of the suite is not shown. A row that compared two
+  decks byte for byte was red with nothing to read; with the first lines that differ put
+  into the compared list (expected: empty) the next run named the cause in its `FAIL:` line.
+- **Two xschems of one suite work on two copies of the bench.** The fresh xschem of a replay
+  row makes its own copy of the fixture's bench in a scratch folder of its own, and a
+  netlist names its sheet in a comment (`** sch_path: <file>`): a deck written by the replay
+  is not byte for byte the session's deck there. Compare line for line with that one
+  comment left out, and say so in the row; the byte-for-byte figure is measured where one
+  workarea is used twice (the rehearsal in the user's form: `md5sum` of the deck before and
+  after the replay).
+- **A suite that gives the replay door by hand while an ASE-L session of its own reads as
+  changed waits at the door's box** (issue 2257, the repair pass: the door's one question
+  of issue 2240 counts such sessions too). The menu's entry, the palette and the door's
+  command typed in the Command window ask (`replay_door_by_hand`); a script's own call of
+  `replay_action_log` or `replay_action_log_run` does not. Row S8 of `test_replay_says_refused_run_lines_2195` stood at the box until the
+  launcher's bound and was scored `TIMEOUT`, with no `FAIL:` line to read. Where a row
+  gives the door by hand, answer the question by a stand-in for `ask_save` around the one
+  call, count how often it was asked, and compare the count with what
+  `ase::ui::close_ask_pending` and `replay_unsaved_windows` say is due.
+- **A state view made for one row stays in the fixture's library for every row after it**
+  (issue 2257, the repair pass). A view `ngspice_state66` made for a display row stood in
+  the way of a later row that saves a session onto that name with the session log on:
+  the save met the overwrite question, the kept state's line was not written, and two
+  rows of ANOTHER arm went red while the arm of the new row stayed green. Give a view a
+  name no other row of the suite uses (grep the suite for the name first), and run a
+  suite on all its arms after adding a row to one of them.
+- **A row that is green on the code before the change claims nothing: put the "before" into
+  the row** (issue 2257, the second repair pass). Four rows asserted only that a run line
+  was the comment AFTER a change; on the code before, every run of that session was the
+  comment, so they were green there. Each now reads the line BEFORE the change in the same
+  row and wants it live first: the pair is red on the old code. The same for a count
+  compared with a count: `asked == due` passes at 0 == 0; hold `due > 0` beside it.
+- **`ase::launch_for_current` raises a session that is already on the design** and makes
+  none (issue 2257, the second repair pass). A replay row with TWO sessions of one bench
+  cannot open the second one first: the log's own launch line then makes no launched
+  session, and the row measures one session where it says two. Let a LINE of the log open
+  the second session (`ase::open_state <lib> <cell> <view>`), after the launch's line.
+- **A replay row in a second xschem that depends on a file's time must set that time**
+  (issue 2257, part 2). The save's line names the results file by its time; the suite's own
+  later runs write the same bytes into that file again, so by the time the second xschem
+  starts the time is another one and the line (rightly) saves nothing. The second xschem
+  gives the file the time the line names before each step, and one step gives it another
+  on purpose.
+- **A replay row whose second xschem calls a NEW proc reads nothing on the unrepaired
+  tree, and that red is for the wrong reason** (issue 2257, the second repair pass). The
+  child of the T2 rows read the option values through the proc the repair adds; on the
+  product before it the child raised at that call and wrote no answer at all, so every
+  replay row said `NO-ANSWER` where the thing to see was `starts 1` and files changed.
+  Catch such a call in the child (`if {[catch {newproc} v]} { set v "RAISED:$v" }`) and
+  take the red run again: the row must fail on what the replay DID.
+- **A row turned from "the replay runs" to "the replay starts nothing" must lose its wait
+  for the run** (issue 2257, the third repair pass). The rows waited for a run under way
+  or for a deck with a bound of 30 s (`t_until {t_running} 30000`); turned to expect no
+  run and left as they were, each would have waited its whole bound and passed. Replace
+  the wait by a short settle and READ the thing (`t_running`, decks handed, the sentence
+  in the Command window), so that the row is red when a run does start.
+- **A suite deleted with the machinery it fenced takes rows of lasting behaviour with it**
+  (the same pass). Of the 37 rows of the suite of the session's note, four held something
+  the pass keeps (a line given no session, a pick that writes no line, the editor's window
+  given back, the door's one question). List a deleted suite's rows one by one against
+  "is what it holds still built?" and carry those into a suite that stays, under their
+  names.
+- **A spy on `xschem log_action` sees a menu pick's line twice where the session log is
+  off** (the same pass). A door that writes its own live line is followed by the wrapper
+  of the menu's pick, which asks the LOG whether a line was written (`log_action
+  -emitted`); with the log off the answer is no, and the wrapper hands the entry's own
+  command over too. A row turned from "the door writes a comment and tells the wrapper"
+  to "the door writes its live line" was green with the log on and red on the display
+  arm without it. Say the arm in the row's expected value, and run a turned row on every
+  arm before the end runs.
+- **A spy that picks lines by the door's name is blind to a line written under a new
+  name** (issue 2257, the last pass). The run of a session named `(unsaved)` went from
+  `ase::ui::do_run <session>` to `ase::ui::unsaved_session_did do_run <session>`; the
+  spy of issue 2194's suite kept lines that match `ase::ui::do_*`, and its row read
+  "nothing was written" where the product had written the line. When a row turns red
+  with an EMPTY got, read the row's own filter before the product.
+- **A row that compares two answers of the product with each other cannot fail on a
+  product that is wrong both times the same way** (the same pass, row X1R9: a replay that
+  stopped at one unknown line in both cases passed it). Spell the expected value out.
+
 ## 7. Scope
 
 - **Before narrowing a unit, ask what the narrowed tree does, not only what it can

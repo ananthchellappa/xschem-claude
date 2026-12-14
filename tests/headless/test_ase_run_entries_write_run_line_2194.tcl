@@ -36,7 +36,10 @@
 #   WA2194-L9  the box at Ctrl+w during a run, `Stop it and close`: the stop's line, once
 #   The repair pass (after the second reading; issue 2194, "The repair pass"):
 #   WA2194-U3  a door given a session that is not open: one true sentence, nothing started
-#   WA2194-U4, L10  a session named `(unsaved)`: `# not replayed: ...`, never a live line
+#   WA2194-U4, L10  a session named `(unsaved)`: its run and its stop are the live lines of
+#              every session (issue 2257, the third repair pass: a replay starts no
+#              simulation, each such line says a sentence); Netlist > Recreate stays the
+#              comment `# not replayed: ...`
 #   WA2194-L11 Netlist > Recreate: the entry's own live line, not the netlist's
 #   WA2194-L5c Simulation > Stop with nothing running: the comment of a refused press
 #   WA2194-LK  the run key's line names its session
@@ -100,7 +103,7 @@ proc t_spy_off {} { rename ::xschem {} ; rename ::t_real_xschem ::xschem }
 proc t_spied {} {
   set o {}
   foreach a $::T_LA {
-    if {[llength $a] == 1 && [string match {ase::ui::do_*} [lindex $a 0]]} { lappend o live:[lindex $a 0] }
+    if {[llength $a] == 1 && ([string match {ase::ui::do_*} [lindex $a 0]] || [string match {ase::ui::unsaved_session_did *} [lindex $a 0]])} { lappend o live:[lindex $a 0] }
     if {[llength $a] == 2 && [lindex $a 0] eq {-noecho} && [string match {# refused: ase::ui::do_*} [lindex $a 1]]} { lappend o comment:[lindex $a 1] }
     if {[llength $a] == 2 && [lindex $a 0] eq {-noecho} && [string match {# not replayed: ase::ui::do_*} [lindex $a 1]]} { lappend o comment:[lindex $a 1] }
     if {$a eq {-nothing}} { lappend o nothing }
@@ -208,8 +211,10 @@ check "WA2194-U3 the doors of Netlist and Run, of Run, of Stop and of Netlist > 
 
 ## ── WA2194-U4 (the repair pass): a session whose setup is not in the log ──────────────
 ## Tools > `Launch ASE-L` makes a session named `<library>/<cell>/(unsaved)`
-## (ase::new_session); the state loaded into it is no line of the log. Every run entry of
-## such a session that does its work writes `# not replayed: ...`, never a live line.
+## (ase::new_session); the state loaded into it is no line of the log. Netlist > Recreate
+## of such a session that does its work writes `# not replayed: ...`, never a live line.
+## Its run and its stop write the live line of every session (issue 2257, the third repair
+## pass: given again they start and stop nothing and say one sentence each).
 ## With a display the entries are pressed in that session's own window (the menu's
 ## `Netlist and Run` and `Stop`, the strip's `>`); without one the doors are called.
 set ukey [ase::new_session glib bench schematic]
@@ -243,7 +248,10 @@ proc t_upress {door} {
     do_netlist_recreate { return [t_ans $utop.mb.sim.netlist invoke [$utop.mb.sim.netlist index [ase::ui::lbl_netlist_recreate]]] }
   }
 }
-proc t_notrep {door} { return "# not replayed: [list ase::ui::$door $::ukey]: this session's setup is not in the log" }
+proc t_notrep {door} { return "# not replayed: [list ase::ui::$door $::ukey]: a log writes no netlist of a session named (unsaved)" }
+## the line of a run or of a stop of the session named `(unsaved)` (issue 2257, the last
+## pass): a name of its own, which starts and stops nothing by any road
+proc t_udid {door {key {}}} { if {$key eq {}} { set key $::ukey } ; return [list ase::ui::unsaved_session_did $door $key] }
 set u4l0 0 ; if {$LOGOK} { set u4l0 [string length [t_rd $LOGFN]] }
 t_hold
 t_spy_on
@@ -269,14 +277,24 @@ set r [t_upress do_netlist_recreate] ; t_settle 300
 lappend u4 [string match RAISED:* $r] [file exists $unl] [t_spied]
 t_spy_off
 set T10 {} ; if {$LOGOK} { set T10 [string range [t_rd $LOGFN] $u4l0 end] }
-check "WA2194-U4 a session named `(unsaved)` (the one Tools > Launch ASE-L makes; its setup\
- is not in the log): Netlist and Run that starts the run, Stop that stops it, Run that\
- starts one and Netlist > Recreate that writes the netlist each write the comment `# not replayed: ...: this session's setup is not in\
- the log` to the file alone and the word that keeps a wrapper from adding a line; no live\
- line (per entry: it raised; the run started, was stopped, started, the netlist is there;\
- what was written)" $u4 \
-  [list 0 1 [list "comment:[t_notrep do_run]" nothing] 0 1 [list "comment:[t_notrep do_stop]" nothing] \
-        0 1 [list "comment:[t_notrep do_run_existing]" nothing] \
+set u4n [expr {($HAVEX && !$LOGOK) ? 2 : 1}]
+set ukey10 $ukey ; set NOTREP10 [t_notrep do_netlist_recreate]
+set U4RUN [list "live:[t_udid do_run]"] ; set U4STOP [list "live:[t_udid do_stop]"]
+if {$u4n == 2} { lappend U4RUN "live:[list ase::ui::do_run $ukey]" ; lappend U4STOP "live:[list ase::ui::do_stop $ukey]" }
+check "WA2194-U4 a session named `(unsaved)` (the one Tools > Launch ASE-L makes): Netlist and\
+ Run that starts the run, Stop that stops it and Run that starts one each write a LIVE\
+ line under a name of its own, `ase::ui::unsaved_session_did <entry> <session>`, which\
+ starts and stops nothing by any road (issue 2257, the last pass; in the third repair\
+ pass the door's own name, which an older xschem and a `source` carried out; until that\
+ pass the comment `# not replayed: ...`); Netlist > Recreate that writes the netlist\
+ writes the comment `# not replayed: ...: a log writes no netlist of a session named\
+ (unsaved)` to the file alone and the word that keeps a wrapper from adding a line (per\
+ entry: it raised; the run started, was stopped, started, the netlist is there; what was\
+ written. With a display and the session log OFF, the wrapper of a menu's pick has no log\
+ to ask whether the door wrote its line and hands the entry's own command over as well:\
+ a second line at this row's spy for the two menu entries, and nothing written anywhere)" $u4 \
+  [list 0 1 $U4RUN 0 1 $U4STOP \
+        0 1 [list "live:[t_udid do_run_existing]"] \
         0 1 [list "comment:[t_notrep do_netlist_recreate]" nothing]]
 ## ── the last pass (C1): a pick of that session's own Netlist and Run made INSIDE the run
 ## key's work (a stand-in for ase::ui::temp_take picks it once, as row L9 of
@@ -350,16 +368,21 @@ t_done
 
 ## ── WA2194-L10 (the repair pass): the part of the log the entries of U4 wrote ─────────
 check "WA2194-L10 the session log's part of those four entries of the session named\
- `(unsaved)`: four comments `# not replayed: ...`, no live line and no netlist's line (the\
- part of the log)" [t_part $T10] \
-  [list [t_notrep do_run] [t_notrep do_stop] [t_notrep do_run_existing] [t_notrep do_netlist_recreate]]
+ `(unsaved)`: the three live lines of the run, the stop and the Run, each under the name\
+ that starts and stops nothing (`ase::ui::unsaved_session_did <entry> <session>`: issue\
+ 2257, the last pass; until the third repair pass three comments `# not replayed: ...`),\
+ the comment `# not replayed: ...` of Netlist > Recreate, and no netlist's line (the part\
+ of the log)" [t_part $T10] \
+  [list [t_udid do_run $ukey10] [t_udid do_stop $ukey10] [t_udid do_run_existing $ukey10] $NOTREP10]
 
 ## ── WA2194-L12 (the last pass, C1): the pick inside the key's work, `(unsaved)` ───────
 check "WA2194-L12 in the session named `(unsaved)`, a pick of its Netlist and Run that lands\
- inside the run key's work: the run starts, and the session log holds the comment `# not\
- replayed: ...` for the pick and the comment of the key's refused press; no live line (the\
- run started; the part of the log)" [list $c1live [t_part $TC1]] \
-  [list 1 [list [t_notrep do_run] "# refused: ase::ui::run_for_current"]]
+ inside the run key's work: the run starts, and the session log holds the pick's live\
+ line under the name that starts nothing (`ase::ui::unsaved_session_did do_run\
+ <session>`, written by the door: issue 2257, the last pass; until the third repair pass\
+ the comment `# not replayed: ...`), and the comment of the key's refused press (the run\
+ started; the part of the log)" [list $c1live [t_part $TC1]] \
+  [list 1 [list [t_udid do_run $ukey10] "# refused: ase::ui::run_for_current"]]
 
 ## ── WA2194-L11 (the repair pass): Netlist > Recreate, the session of a state view ─────
 t_mark
@@ -623,12 +646,18 @@ set t0 [t_tally]
 t_mark
 set r [t_ans replay_action_log_run $F0]
 update
-t_until {expr {[lindex [t_tally] 1] - [lindex $::t0 1] >= 1}} 30000
+t_settle 1500
+set l0run [t_running]
 t_done
-check "WA2194-L0 a session log of before this issue (the bare live line of the entry)\
- replays as before: the run starts and ends, and the replayed press writes no line of its\
- own into this session's log (the replay's answer; decks the simulator was handed; the\
- part of the log)" [list $r [expr {[lindex [t_tally] 1] - [lindex $t0 1]}] [t_part [t_tail]]] {1 1 {}}
+check "WA2194-L0 a session log of before this issue (the bare live line of the entry) given\
+ again: NO run is started (issue 2257, the third repair pass: a replay starts no\
+ simulation; until it the run started and ended), the line says its sentence in the\
+ Command window, and the replayed line writes no line of its own into this session's log\
+ (the replay's answer; a run under way; decks the simulator was handed; the sentence is\
+ in the Command window; the part of the log)" \
+  [list $r $l0run [expr {[lindex [t_tally] 1] - [lindex $t0 1]}] \
+        [expr {[string first "ase: the simulation of $gkey was not run again: a replay starts no simulation. Press Simulation > Netlist and Run to run it." [.ciw.l.t get 1.0 end]] >= 0}] \
+        [t_part [t_tail]]] {1 0 0 1 {}}
 
 ## ── WA2194-T1, T2: the door typed in the Command window during a run ──────────────────
 ## Typed alone and refused, the typed line is the comment, as the menu's pick is. A typed
@@ -750,6 +779,7 @@ if {[catch {
   }
   catch {rename ::ciw_echo ::ciw_echo_f}
   proc ::ciw_echo {line {tag {}}} { lappend ::f_said $line ; return }
+  t_said_on
   ## how often a netlist is written and how often a run reaches its start, by the commands
   set ::f_netl 0 ; set ::f_starts 0
   proc ::f_tr_x {cmd op} { if {[lindex $cmd 1] eq {netlist}} { incr ::f_netl } }
@@ -785,7 +815,7 @@ if {[catch {
       if {$HAVEX} { catch {xschem new_schematic switch $cv} ; update }
     }
     if {$hold} { t_hold }
-    set t0 [t_tally] ; set n0 [llength $::f_said] ; set nl0 $::f_netl ; set st0 $::f_starts
+    set t0 [t_tally] ; set n0 [llength $::f_said] ; set nl0 $::f_netl ; set st0 $::f_starts ; set ::T_SAID {}
     set ans {} ; set rc [catch {set ans [replay_action_log_run $seg]} e]
     catch {update} ; t_settle 700
     ## with the simulator held a run the replay started ends only when a line stops it
@@ -809,6 +839,10 @@ if {[catch {
     ## (a run that plotted leaves the editor on the Waveforms window: the sheet is read in
     ## the schematic window)
     if {$HAVEX} { catch {xschem new_schematic switch $cv} ; update }
+    ## the sentences of the lines a replay does not carry out (issue 2257, the third repair
+    ## pass): `held` of a run's line, `stopheld` of a stop's line
+    lappend extra held [t_said_n {ase: * was not run again: a replay starts no simulation. Press Simulation > *}] \
+      stopheld [t_said_n {ase: Stop was not carried out for *: a replay stops no simulation. Press Simulation > Stop to stop a run that is under way.}]
     lappend out $name [concat [list answer $ans raised $rc \
       stopped [llength [lsearch -all -glob [lrange $::f_said $n0 end] {*STOPPED*}]] \
       starts [expr {$::f_starts - $st0}] netl [expr {$::f_netl - $nl0}] ended $ended \
@@ -856,52 +890,69 @@ check "WA2194-R1 the part of the session log with the four refused presses (the 
  entries, the strip's two buttons), given again in a fresh xschem: no run is started; the\
  replay ends on the bench, with no `replay STOPPED`" [t_fr refused] \
   {answer 1 raised 0 stopped 0 starts 0 netl 0 ended 1 sheet bench.sch}
-check "WA2194-R2 a session opened on a state view replays its run: the part with the\
- strip's `N&>` taken (the entry's live line alone), given again there: one run is started\
- and ends, its netlist written ONCE; on the bench, no `replay STOPPED`" [t_fr taken] \
-  {answer 1 raised 0 stopped 0 starts 1 netl 1 ended 1 sheet bench.sch}
-check "WA2194-R3 the part with the strip's `>` taken, given again there: one run on the\
- netlist that is there is started and ends, and no netlist is written" [t_fr again] \
-  {answer 1 raised 0 stopped 0 starts 1 netl 0 ended 1 sheet bench.sch}
+set KR {answer raised stopped starts netl ended sheet held stopheld}
+check "WA2194-R2 a session opened on a state view, the part with the strip's `N&>` taken (the\
+ entry's live line alone), given again there: NO run is started and no netlist is written\
+ (issue 2257, the third repair pass: a replay starts no simulation, for a session opened\
+ on a state view as for every other; until it one run was started and ended, its netlist\
+ written once); the line says its sentence; on the bench, no `replay STOPPED`" [t_fr taken $KR] \
+  {answer 1 raised 0 stopped 0 starts 0 netl 0 ended 1 sheet bench.sch held 1 stopheld 0}
+check "WA2194-R3 the part with the strip's `>` taken, given again there: NO run is started on\
+ the netlist that is there (the third repair pass of issue 2257; until it one run was\
+ started and ended), no netlist is written, and the line says its sentence" [t_fr again $KR] \
+  {answer 1 raised 0 stopped 0 starts 0 netl 0 ended 1 sheet bench.sch held 1 stopheld 0}
 check "WA2194-R4 the part of the box's `Stop it and close` (the run's line and the\
- stop's line), given again there with the simulator held: the run the replay started is\
- not under way at the replay's end, as the session's was not; the same part without the\
- stop's line (the control) leaves it under way (the control; the part)" \
-  [list [t_fr control {answer raised stopped starts ended sheet}] [t_fr stop {answer raised stopped starts ended sheet}]] \
-  [list {answer 1 raised 0 stopped 0 starts 1 ended 0 sheet bench.sch} \
-        {answer 1 raised 0 stopped 0 starts 1 ended 1 sheet bench.sch}]
+ stop's line), given again there with the simulator held: NO run is started and nothing\
+ is under way at the replay's end; the run's line says its sentence, and the stop's line\
+ stops nothing and says its own (the third repair pass of issue 2257; until it the replay\
+ started the run and its stop's line stopped it). The same part without the stop's line\
+ (the control): no run, the run's sentence alone (the control; the part)" \
+  [list [t_fr control {answer raised stopped starts ended sheet held stopheld}] [t_fr stop {answer raised stopped starts ended sheet held stopheld}]] \
+  [list {answer 1 raised 0 stopped 0 starts 0 ended 1 sheet bench.sch held 1 stopheld 0} \
+        {answer 1 raised 0 stopped 0 starts 0 ended 1 sheet bench.sch held 1 stopheld 1}]
 check "WA2194-R5 (the repair pass) the part of the session named `(unsaved)` (Netlist and\
- Run, Stop, Run: row L10), given again in a fresh xschem where such a session stands with\
- the default setup, as Tools > Launch ASE-L leaves it at a replay: NO run is started and\
- NO file is written in that session's run directory; no `replay STOPPED`" \
-  [t_fr launch {answer raised stopped runs files}] {answer 1 raised 0 stopped 0 runs 0 files 0}
+ Run, Stop, Run, Netlist > Recreate: row L10), given again in a fresh xschem where such a\
+ session stands with the default setup, as Tools > Launch ASE-L leaves it at a replay: NO\
+ run is started and NO file is written in that session's run directory; no `replay\
+ STOPPED`. (Issue 2257, the last pass: the two run lines and the stop's line are live\
+ lines of the name that starts and stops nothing, and each says its sentence; until the\
+ third repair pass they were comments that said nothing. The line of Netlist > Recreate\
+ is the comment still: no netlist is written.)" \
+  [t_fr launch {answer raised stopped runs files held stopheld}] {answer 1 raised 0 stopped 0 runs 0 files 0 held 2 stopheld 1}
 check "WA2194-R6 (the repair pass) the part of Simulation > Netlist and Run (row L1) given\
- again in a fresh xschem with ANOTHER sheet's tab in front: the run is the bench's, the\
- netlist is written once and holds the bench's own source, and the netlist file of THIS\
- xschem's session is as it was (the fresh xschem: the sheet in front, runs started,\
- netlists written, its netlist holds the bench's source; this session's file unchanged)" \
-  [list [t_fr front {answer raised infront starts netl own}] [expr {[t_rd $NLF] eq $NL0 && $NL0 ne {}}]] \
-  [list {answer 1 raised 0 infront other.sch starts 1 netl 1 own 1} 1]
+ again in a fresh xschem with ANOTHER sheet's tab in front: NO run is started and NO\
+ netlist is written, of the bench or of the sheet in front (issue 2257, the third repair\
+ pass; until it the bench's run was started and its netlist written once); the line says\
+ its sentence, and the netlist file of THIS xschem's session is as it was (the fresh\
+ xschem: the sheet in front, runs started, netlists written, a netlist of the bench in its\
+ run directory, the sentence; this session's file unchanged)" \
+  [list [t_fr front {answer raised infront starts netl own held}] [expr {[t_rd $NLF] eq $NL0 && $NL0 ne {}}]] \
+  [list {answer 1 raised 0 infront other.sch starts 0 netl 0 own 0 held 1} 1]
 check "WA2194-R7 (the repair pass) the part of a run that ENDED and a Simulation > Stop\
- picked after it (rows L6 and L5c), given again there with the simulator held: the run the\
- replay started is still under way after the replay: no line stopped it, as none did in\
- the session" [t_fr donestop {answer raised stopped starts ended}] \
-  {answer 1 raised 0 stopped 0 starts 1 ended 0}
+ picked after it (rows L6 and L5c: the run's live line, the comment of the refused stop),\
+ given again there with the simulator held: NO run is started (issue 2257, the third\
+ repair pass; until it the run the replay started was still under way after it), the\
+ run's line says its sentence, and the comment says nothing" [t_fr donestop {answer raised stopped starts ended held stopheld}] \
+  {answer 1 raised 0 stopped 0 starts 0 ended 1 held 1 stopheld 0}
 check "WA2194-R8 (the repair pass) the part of the run KEY and a Stop (row LK), given again\
- there with the simulator held: the run is started and the stop's line stops it, as in the\
- session, on the bench's sheet and with another sheet's tab in front alike (the bench in\
- front; another sheet in front)" \
-  [list [t_fr keystop {answer raised stopped starts ended}] [t_fr keyfront {answer raised stopped infront starts ended}]] \
-  [list {answer 1 raised 0 stopped 0 starts 1 ended 1} {answer 1 raised 0 stopped 0 infront other.sch starts 1 ended 1}]
+ there with the simulator held: NO run is started and the stop's line stops nothing\
+ (issue 2257, the third repair pass; until it the run was started and the stop's line\
+ stopped it); each of the two lines says its sentence, on the bench's sheet and with\
+ another sheet's tab in front alike (the bench in front; another sheet in front)" \
+  [list [t_fr keystop {answer raised stopped starts ended held stopheld}] [t_fr keyfront {answer raised stopped infront starts ended held stopheld}]] \
+  [list {answer 1 raised 0 stopped 0 starts 0 ended 1 held 1 stopheld 1} {answer 1 raised 0 stopped 0 infront other.sch starts 0 ended 1 held 1 stopheld 1}]
 check "WA2194-R9 (the last pass, C1) the part of row L12 (the `(unsaved)` session, the pick\
  inside the key's work), given again in a fresh xschem where such a session stands with\
  the default setup: NO run is started and NO file is written in that session's run\
  directory" [t_fr inner {answer raised stopped runs files}] {answer 1 raised 0 stopped 0 runs 0 files 0}
 check "WA2194-R10 (the last pass, C2) the part of row L13 (the netlist written, the run\
- refused, then Run), given again in a fresh xschem in a run directory with NO netlist: the\
- netlist is written once from the session's own design and the run is made, as the\
- session's was" [t_fr prefused {answer raised stopped starts netl ended nl}] \
-  {answer 1 raised 0 stopped 0 starts 1 netl 1 ended 1 nl 1}
+ refused, then Run), given again in a fresh xschem in a run directory with NO netlist: NO\
+ netlist is written (issue 2257, the last pass, on the user's answer of 13 December 2026:\
+ a replay holds Netlist > Recreate too; until it the line of Netlist > Recreate wrote the\
+ netlist once) and NO run is made (the third repair pass; until it the run was made);\
+ the line of Run says its sentence" \
+  [t_fr prefused {answer raised stopped starts netl ended nl held}] \
+  {answer 1 raised 0 stopped 0 starts 0 netl 0 ended 1 nl 0 held 1}
 check "WA2194-R11 (the last pass) the part of row L14 (a refused Netlist > Recreate), given\
  again in a fresh xschem: no netlist is written where the session wrote none" \
   [t_fr recrefused {answer raised stopped starts netl}] {answer 1 raised 0 stopped 0 starts 0 netl 0}

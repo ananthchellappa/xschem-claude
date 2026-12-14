@@ -67,6 +67,20 @@ writes it once (rows L5 and L5b).
 one writer of a live line, of `# refused:` and of `# not replayed:`), which the run key
 (`ase::ui::run_for_window`) and the box (`ase::ui::runquit_answer`) use too.
 
+**13 December 2026 (issue 2257, the third repair pass and the last pass).** The run and
+the stop of a session named `(unsaved)` are live lines now, written under a name of their
+own: `ase::ui::unsaved_session_did <entry> <session>` (`<entry>`: `do_run`,
+`do_run_existing`, `do_stop`). That line starts nothing and stops nothing by any road (a
+replay, a `source`, typed by hand) and says one sentence where the comment `# not
+replayed: ...` said nothing; an xschem of before does not know the name and stops its
+replay there. Every other session keeps `ase::ui::do_run <session>` and its like, which
+a replay holds at the door (it starts no simulation and stops none). A replay holds
+Netlist > `Recreate` too (the user's answer of 13 December 2026): its live line given
+again writes no netlist and says a sentence. Netlist > `Recreate` of a session named
+`(unsaved)` is the comment still, its reason now `a log writes no netlist of a session
+named (unsaved)` (rows U4, L10, L12, L0, R2 to R8 and R10 of the suite were turned: U4,
+L10 and L12 hold the new name, R10 holds that no netlist is written).
+
 ## The repair pass (after the second reading)
 
 The rule over it, ruled at the plan: a replayed log must never start, stop or overwrite a run

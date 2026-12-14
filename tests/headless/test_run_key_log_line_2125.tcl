@@ -20,7 +20,8 @@
 #   L3   the menu entry during the run: the comment with the entry's own command
 #   L4   the key on a busy editor: the comment; five presses at once: no line more
 #   L5   the replay of the part of the log that holds the refused presses: no run
-#   L6   the replay of a log of before (the bare live line): the run starts, as before
+#   L6   the replay of a log of before (the bare live line): no run starts (issue 2257,
+#        the third repair pass: a replay starts no simulation), the line says so
 #   R1 to R5  the join of the eleventh round, one road where the items meet at the run key
 #        (issues 2121 to 2125 with 2126, 2113 to 2115 and 2117): the sentence of a netlist
 #        of one level, the key refused on a busy editor, the netlist made whole; a line
@@ -159,24 +160,31 @@ check "L5 the replay of the part of the session log that holds the three refused
   [list $r5 $n5 [t_running]] {1 0 0}
 
 ## ── L6: a log of before ───────────────────────────────────────────────────────────
-## Before this issue every press wrote the bare live line. Such a log replays as it did:
-## the line presses the key's command, and the run starts.
+## Before this issue every press wrote the bare live line. Given again, such a line starts
+## no run (issue 2257, the third repair pass: a replay starts no simulation) and says one
+## sentence (ase::ui::run_for_current).
 t_settle 2200
 set F6 [file join $scratch older.log]
 t_wr $F6 "ase::ui::run_for_current\n"
 catch {xschem new_schematic switch $cv}
 set t0 [t_tally]
 t_mark
+set c6 [.ciw.l.t index end-1c]
 set r6 [t_ans replay_action_log_run $F6]
 update
-t_until {expr {[lindex [t_tally] 1] - [lindex $::t0 1] >= 1}} 30000
+t_settle 1500
+set run6 [t_running]
 t_until {expr {![t_running]}} 60000
 t_settle 2200
-check "L6 a session log of before this issue (the bare live line of a press) replays as\
- before: the run starts and ends, and the replayed press writes no line of its own into\
- this session's log (a replay writes none); no background error (the replay's answer;\
- decks the simulator was handed; background errors; {live lines; comments} written)" \
-  [list $r6 [expr {[lindex [t_tally] 1] - [lindex $t0 1]}] [llength $::BG] [t_lines [t_tail]]] {1 1 0 {0 0}}
+check "L6 a session log of before this issue (the bare live line of a press) given again: NO\
+ run is started (issue 2257, the third repair pass: a replay starts no simulation; until\
+ it the run started and ended), the line says its sentence in the Command window, and the\
+ replayed press writes no line of its own into this session's log (a replay writes none);\
+ no background error (the replay's answer; a run under way; decks the simulator was\
+ handed; the sentence, how often; background errors; {live lines; comments} written)" \
+  [list $r6 $run6 [expr {[lindex [t_tally] 1] - [lindex $t0 1]}] \
+        [regexp -all {was not run again: a replay starts no simulation\. Press Simulation > Netlist and Run to run it\.} [.ciw.l.t get $c6 end]] \
+        [llength $::BG] [t_lines [t_tail]]] {1 0 0 1 0 {0 0}}
 
 ## ── L7, L8, L9: the verdict is "THIS press's work started the simulator" ────────────
 ## An error raised AFTER the start still gives the live line (the run ran); work that
@@ -456,7 +464,8 @@ check "R3 the run key on the sheet with the netlist whole: the run starts, the l
 ## From the first refused press (after the failed run of R1, whose own line starts a run)
 ## to the line of the press that started the run: on the bench as it is on disk the replay
 ## ends on the session's sheet (the wire; nothing in hand), the two refused presses start
-## nothing and the one taken press starts one run.
+## nothing, and the one taken press's line starts none either (issue 2257, the third repair
+## pass: a replay starts no simulation): it says its sentence.
 set ROADT [string range [t_rd $LOGFN] $ROAD0 [expr {$ROAD1 - 1}]]
 set F4 [file join $scratch road.log]
 t_wr $F4 $ROADT
@@ -466,22 +475,26 @@ xschem set_modify 0
 t_ans xschem reload ; update
 set base [list [xschem get instances] [xschem get wires]]
 set t0 [t_tally] ; set ::BG {} ; set m4 [t_len]
+set c4 [.ciw.l.t index end-1c]
 set a4 [t_ans replay_action_log_run $F4]
 update
-t_until {expr {[t_decks] >= 1}} 30000
+t_settle 1500
 t_until {expr {![t_running]}} 60000 ; t_settle 2200
 catch {xschem new_schematic switch $cv} ; update
 puts "say: R4 the replayed part holds [llength [split [string trim $ROADT] \n]] lines; live: {[t_live $ROADT]}"
 check "R4 the session log of the road, from the first refused press to the line of the press\
  that started the run, given to Tools > Replay action log... 's own proc on the bench as it is\
  on disk: the replay ends on the session's sheet (the wire is there again, nothing in hand),\
- the refused presses start nothing and the taken press starts one run; no background error\
- (the replay's answer; decks; the sheet is the session's; it differed before the replay;\
- something in hand; background errors; {live lines; comments} of the key in the part; refusals\
- of a run under way said during the replay)" \
+ the refused presses start nothing, and the taken press's line starts NO run either and\
+ says its sentence (issue 2257, the third repair pass: a replay starts no simulation;\
+ until it that line started one run); no background error (the replay's answer; decks; the\
+ sheet is the session's; it differed before the replay; something in hand; background\
+ errors; {live lines; comments} of the key in the part; refusals of a run under way said\
+ during the replay; the sentence of a run line not run again, how often)" \
   [list $a4 [t_decks] [expr {[list [xschem get instances] [xschem get wires]] eq $sess}] [expr {$base ne $sess}] \
         [t_bit $INHAND] [llength $::BG] [t_lines $ROADT] \
-        [regexp -all {a simulation is already running} [t_from $m4]]] [list 1 1 1 1 0 0 {1 2} 0]
+        [regexp -all {a simulation is already running} [t_from $m4]] \
+        [regexp -all {was not run again: a replay starts no simulation} [.ciw.l.t get $c4 end]]] [list 1 0 1 1 0 0 {1 2} 0 1]
 
 ## ── R5 (G and F, where D's finding F5 lies): the run key typed inside the wait of a pick ──
 ## Tools > `Insert text` waits at its form. The run key typed meanwhile is answered there

@@ -46,6 +46,14 @@ A second replay begun while the count of the first is still open closes the firs
 first: the work that the first file's run lines left is done there and then, and the first
 count is said with the first file's name, before the second file's first line (row C1).
 
+**13 December 2026 (issue 2257, the third repair pass).** A replay no longer starts the
+simulations of a log, those of a session opened on a state view included: such a run line
+holds nothing of what its netlist was made under, and a reader gave such a log again in
+an xschem with one entry of Simulation > LVS changed and got a run on another netlist
+over the session's results; each run line given again now says one sentence
+(`ase::ui::replay_run_held`) and is counted here with the refusals (rows S1 to S4, S7, S8
+and C1 of the suite were turned: no run starts, every run line is counted).
+
 (`replay_run_refused`, `replay_runs_begin`, `replay_runs_door_ended`, `replay_runs_end`,
 `replay_runs_say`, `replay_runs_work_left` in `src/xschem.tcl`; one call in
 `ase::run_refuse`, `src/ase.tcl`.)

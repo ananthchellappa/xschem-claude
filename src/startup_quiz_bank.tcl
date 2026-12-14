@@ -6695,13 +6695,93 @@ startup_quiz::add ase-run-entries-log-line {
   why {Since issue 2194 the run entries of the ASE-L window (Netlist and Run, Run, the
        strip's N&> and >) write their line by the run key's rule: a live line that names
        the session when the simulator was started, a comment when the press was refused.
-       In a session started by Tools > Launch ASE-L the line is a comment too: its setup
-       is not in the log, and a replay starts no run of it.}
+       Given again, the live line starts nothing either (issue 2257): it says one
+       sentence, and the run is yours to press.}
   proof {[P_proc ::ase::ui::run_entry_logged]
          && [P_body ::ase::ui::do_run {ase::ui::run_entry_logged 1 do_run $key}]
          && [P_body ::ase::ui::do_run_existing {ase::ui::run_entry_logged 1 do_run_existing $key}]
          && [P_body ::ase::ui::run_entry_logged {ase::ui::run_line_logged $took $line $key}]
-         && [P_body ::ase::ui::run_line_logged {this session's setup is not in the log}]}
+         && [P_body ::ase::ui::do_run {ase::ui::replay_run_held $key {Netlist and Run}}]}
+}
+# Issues 2257 and 2258.
+startup_quiz::add ase-load-state-line-in-session-log {
+  type mc  kind howto  topic {ASE-L in the session log}
+  q   {In the ASE-L window you pick Session > Load State, choose a state and press OK.
+       What does the session log hold for it?}
+  a   {{One line, written at OK: `ase::ui::load_state_replay <session> <state file>`}
+       {The line of the pick, `ase::ui::load_state_dialog <session>`: a replay opens the
+        browser and leaves it open}
+       {Two lines, the pick's and the load's}
+       {Nothing: a replay never loads a state}}
+  ok  0
+  why {Since issue 2257 the pick of Session > Load State and of Setup > Run Directory...
+       writes no line; what you answered does: the state's file at OK (also at the OK of
+       'Discard unsaved edits ...?'), the folder at OK on another folder. Cancel writes
+       nothing. Given again with Tools > Replay action log..., the line loads that state
+       with no dialog; where the file is not there the replay stops at that line and says
+       so.}
+  proof {[P_proc ::ase::ui::load_state_replay]
+         && [P_body ::ase::ui::load_state_answered {ase::ui::answer_logged [list ase::ui::load_state_replay $key [file normalize $path]]}]
+         && [P_body ::ase::ui::load_state_dialog {ase::ui::menu_opening_unlogged [list ase::ui::load_state_dialog $key]}]
+         && [P_body ::ase::ui::rundir_dialog {ase::ui::menu_opening_unlogged [list ase::ui::rundir_dialog $key]}]
+         && [P_body ::ase::ui::load_state_replay {Put it back and give the log again in a fresh xschem.}]}
+}
+startup_quiz::add ase-launched-session-kept-state-replays {
+  type tf  kind myth  topic {ASE-L in the session log}
+  q   {You start ASE-L with Tools > Launch ASE-L, set the bench up and keep it with
+       Session > Save State. Given again from the session log, the session is left named
+       (unsaved), with none of that setup.}
+  ok  false
+  why {Not since issue 2258. The first Save State of such a session writes a line that
+       names its state file, `ase::ui::state_kept_replay ...`. A replay reads that file
+       into the session (it writes no state file), and the session carries the state's
+       name. The session's runs are not started again (issue 2257).}
+  proof {[P_proc ::ase::ui::state_kept_replay]
+         && [P_body ::ase::ui::do_save_state_as {ase::ui::answer_logged [list ase::ui::state_kept_replay $key [file normalize $target] $l $c $v]}]
+         && [P_body ::ase::ui::state_kept_replay {ase::session_adopt $key $path}]}
+}
+# Issue 2257, the third repair pass and the last pass: a replayed log starts no simulation
+# of an ASE-L session and writes no netlist for one.
+startup_quiz::add ase-replay-starts-no-simulation {
+  type tf  kind myth  topic {ASE-L in the session log}
+  q   {A session log holds Load State and two runs of an ASE-L session. Given again with
+       Tools > Replay action log... in a fresh xschem, both simulations are started
+       again, one after the other.}
+  ok  false
+  why {A replayed log starts no simulation of an ASE-L session, stops none and writes
+       no netlist for one (issue 2257): the log does not hold all a run was made of, and
+       a run of the replay would write over your results. Each such line says one
+       sentence in the ASE-L window's status bar and the Command window. The state is
+       loaded and the run directory set. Press Simulation > Netlist and Run to run.}
+  proof {[P_proc ::ase::ui::replay_run_held]
+         && [P_body ::ase::ui::do_run {ase::ui::replay_run_held $key {Netlist and Run}}]
+         && [P_body ::ase::ui::do_run_existing {ase::ui::replay_run_held $key {Run}}]
+         && [P_body ::ase::ui::replay_run_held {a replay starts no simulation}]
+         && [P_body ::ase::ui::do_stop {a replay stops no simulation}]
+         && [P_body ::ase::ui::do_netlist_recreate {a replay writes no netlist}]
+         && [P_proc ::ase::ui::unsaved_session_did]
+         && [P_body ::ase::ui::replay_setup_held {a replay changes no setup under a run}]}
+}
+startup_quiz::add ase-results-save-line-in-session-log {
+  type mc  kind howto  topic {ASE-L in the session log}
+  q   {In the ASE-L window you pick Results > Save..., type a name and press OK. The
+       session's log is given again later, with the saved result of that name still on
+       the disk. What does the replay do at that line?}
+  a   {{It writes nothing: one sentence says a saved result of that name is there}
+       {It writes the results in view over the saved result}
+       {It opens the Save dialog and leaves it open}
+       {It stops with an error}}
+  ok  0
+  why {Since issue 2257 the pick of Results > Save... and of Results > Select... writes
+       no line; the save that was done does, with its name, Directory, comment and the
+       results file it copied. Given again, the line saves only the same results under
+       a name that is free; it never writes over a saved result. The line holds the
+       Directory as a whole path.}
+  proof {[P_proc ::ase::ui::rsave_replay]
+         && [P_body ::ase::ui::rsave_ok {ase::ui::answer_logged [list ase::ui::rsave_replay $key $name $ldir $src [split $comment \n]]}]
+         && [P_body ::ase::ui::rsave_dialog {ase::ui::menu_opening_unlogged [list ase::ui::rsave_dialog $key]}]
+         && [P_body ::ase::ui::rsel_dialog {ase::ui::menu_opening_unlogged [list ase::ui::rsel_dialog $key]}]
+         && [P_body ::ase::ui::rsave_replay {a replay writes over none}]}
 }
 startup_quiz::add ase-recreate-export-windows-stay {
   type tf  kind myth  topic {A run from the ASE-L window}
@@ -6991,7 +7071,7 @@ startup_quiz::add state-boxes-over-their-window {
        State dialog the same way. Both are kept whole inside the screen, as the box of
        Results > Delete... is, and come up in front of the other windows.}
   proof {[P_body ::ase::ui::load_state_ok {set over [dict get $wins $key]}]
-         && [P_body ::ase::ui::load_state_ok {[list ase::ui::do_load_state_from $key $path] $over}]
+         && [P_body ::ase::ui::load_state_ok {[list ase::ui::load_state_answered $key $path] $over}]
          && [P_body ::ase::ui::confirm_over {catch {raise $w}}]
          && [P_body ::ase::ui::save_state_ok {[ase::ui::lbl_overwrite_state $l $c $v] $go $w]}]
          && [P_body ::ase::ui::save_state_ok {[ase::ui::lbl_overwrite_readonly $l $c $v] $go $w]}]}
@@ -7901,15 +7981,17 @@ startup_quiz::add replay-quit-line-asks {
 # and so are {CIW and action log}, {The way down} and {The box Ask Save}.
 startup_quiz::add replay-says-refused-run-lines {
   type tf  kind shipped  topic {The replay door}
-  q   {You give Tools > Replay action log... the log of a session that ran the bench four
-       times. The lines run back to back, so only the first run starts; afterwards the
-       Command window says how many requests to run were refused meanwhile.}
+  q   {You give Tools > Replay action log... the log of an ASE-L session that ran the
+       bench four times. No simulation is started; each run line says one sentence, and
+       afterwards the Command window says how many requests were not carried out.}
   ok  true
-  why {A replay does not wait for a run: a run line that meets a run still under way is
-       refused, as the run key is. The door counts those refusals and says one sentence
-       after its own 'replayed' line, for example '3 requests were refused while it was
-       carried out'. Give them again by hand when that run has ended.}
+  why {Since issue 2257 a replay starts no simulation of an ASE-L session: each of its
+       run lines says so in one sentence. The door counts those, and the refusals of a
+       run that is under way, and says one sentence after its own 'replayed' line, for
+       example '4 requests were refused while it was carried out'. Press Simulation >
+       Netlist and Run to run by hand.}
   proof {[P_proc ::replay_run_refused] && [P_body ::ase::run_refuse {::replay_run_refused}]
+         && [P_body ::ase::ui::replay_held_said {::replay_run_refused}]
          && [P_body ::replay_runs_say {requests were refused while it was carried out, because a simulation was already running}]}
 }
 startup_quiz::add replay-chooser-lists-session-logs {

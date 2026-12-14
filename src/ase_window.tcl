@@ -12108,6 +12108,8 @@ proc ase::ui::rsel_close {key} {
 proc ase::ui::rsel_dialog {key} {
   variable wins
   if {![dict exists $wins $key]} { return {} }
+  ## issue 2257: the entry's pick is no line of the session log; the pick of a result is (ase::ui::rsel_commit)
+  ase::ui::menu_opening_unlogged [list ase::ui::rsel_dialog $key]
   if {![info exists ::has_x] || [info commands winfo] eq {}} { return {} }
   set w [dict get $wins $key].rsel
   if {[winfo exists $w]} {
@@ -12621,6 +12623,8 @@ proc ase::ui::rsave_refresh {key} {
 proc ase::ui::rsave_dialog {key} {
   variable wins
   if {![dict exists $wins $key]} { return {} }
+  ## issue 2257: the entry's pick is no line of the session log; the save done at `OK` is (ase::ui::rsave_ok)
+  ase::ui::menu_opening_unlogged [list ase::ui::rsave_dialog $key]
   if {[info commands winfo] eq {}} { return {} }
   set w [ase::ui::rsave_win $key]
   if {$w ne {}} {
@@ -12686,6 +12690,83 @@ proc ase::ui::rsave_close {key} {
   return 1
 }
 
+# ISSUE 2257, PART 2 -- Results > `Save…` AND Results > `Select…` WRITE WHAT THEY WERE ANSWERED
+# WITH INTO THE SESSION LOG, AND NOTHING WHEN THEY ONLY OPEN OR ARE GIVEN UP.
+# Each entry returned when its dialog was up, and the wrapper of the menu's pick wrote the
+# entry's own command: the OPENING (`ase::ui::rsave_dialog <session>`, `ase::ui::rsel_dialog
+# <session>`). The log given again left both dialogs open; the pick of a result was a line
+# already (issue 2120), the save was none.
+#  * THE OPENING IS NO LINE (ase::ui::menu_opening_unlogged, called by the two doors), as
+#    for Session > `Load State`. A log of before this issue replays as it did.
+#  * THE SAVE IS THE LINE `ase::ui::rsave_replay <session> <name> <Directory> <source>
+#    <the Comment's lines>`, written when the save was DONE: from the dialog's `OK`, or from
+#    the `OK` of `<name> exists. Overwrite?`. A save refused, a dialog closed and a
+#    question given up write nothing. `<source>` is what was copied: the results file in
+#    view and its time (ase::ui::rsave_source_mark, asked before the copy).
+#  * THE LINE GIVEN AGAIN (ase::ui::rsave_replay) saves again ONLY what can be the session's
+#    save: the results in view are that file with that time, and no saved result of that
+#    name is there. It never writes over a saved result (the session's own save is the
+#    usual one in the way) and never copies other results under the session's name: one
+#    sentence says which, and the replay goes on. The Directory is taken as the dialog's
+#    `OK` took it (ase::ui::rsave_dir_taken) whether or not the copy is made, so that the
+#    session stands as the designer's did for the lines after it.
+#  * A REPLAY STARTS NO SIMULATION (the third repair pass: ase::ui::replay_run_held), so
+#    neither line has a run of the replay to wait for: each is carried out or says why,
+#    and neither is counted by the replay's end sentence.
+#  * THE DIRECTORY IS WRITTEN AS A WHOLE PATH (the third repair pass): a folder typed
+#    without its root was written as typed, and the log given again from another working
+#    folder saved the result in another place.
+# The results file in view and its time in seconds; two empty words where there is none.
+proc ase::ui::rsave_source_mark {key} {
+  set raw {} ; set t {}
+  catch {set raw [dict get [ase::saved_artifacts [ase::result_state $key]] raw]}
+  if {$raw ne {}} { catch {set t [file mtime $raw]} }
+  return [list $raw $t]
+}
+# R901 (moved here whole from ase::ui::rsave_ok): a Directory other than the current one
+# becomes the session's `results_dir` (session state: it dirties, Save State writes it);
+# the default spelled out is stored as {}. `ddef` is the default as it stood before the
+# save. 1 when the session was written.
+proc ase::ui::rsave_dir_taken {key dir ddef} {
+  set st [ase::session_state $key]
+  set cur [string trim [ase::state_get $st results_dir]]
+  set want $dir
+  if {$dir eq {} || [ase::rundir_same_path $dir $ddef]} { set want {} }
+  if {$want ne {} && ![catch {file normalize [ase::expand_path $want]} n]} { set want $n }
+  if {!(($want eq {} && $cur eq {}) || ($want ne {} && [ase::rundir_same_path $want $cur]))} {
+    dict set st results_dir $want
+    ase::session_update $key $st
+    return 1
+  }
+  return 0
+}
+# The save's line given again. 1 when the result was saved again, else 0. Never raises.
+proc ase::ui::rsave_replay {key name dir src lines} {
+  if {[ase::ui::no_session_said {} $key]} { return 0 }
+  set ddef {}
+  catch {set ddef [ase::saved_default_base [ase::session_state $key]]}
+  set why {} ; set r {}
+  if {[ase::ui::rsave_source_mark $key] ne $src} {
+    set why "the results in view are not the ones the session saved"
+  } else {
+    set r [ase::saved_save $key $name [join $lines \n] $dir 0]
+    if {[ase::state_get $r how refused] eq {needconfirm}} {
+      set why "a saved result of that name is there, and a replay writes over none"
+    } elseif {![ase::state_get $r ok 0]} {
+      set why [string trimright [ase::state_get $r msg] { .}]
+    }
+  }
+  catch {ase::ui::rsave_dir_taken $key $dir $ddef}
+  if {$why ne {}} {
+    catch {::ase::echo "ase: the replay did not save the results as '$name' again ($why); it goes on, and Results > Save saves them by hand." error}
+    return 0
+  }
+  catch {::ase::echo "ase: [ase::state_get $r msg]"}
+  catch {ase::ui::rsel_fill $key}
+  catch {ase::ui::rdel_fill $key}
+  return 1
+}
+
 # OK (and the confirm's OK, with CONFIRMED 1). One path for both.
 # ISSUE 2069: THE BOX'S `OK` WRITES OVER THE RESULT THE BOX NAMED, AND NO OTHER.
 # The box `<name> exists. Overwrite?` holds neither the pointer nor the keys,
@@ -12696,6 +12777,8 @@ proc ase::ui::rsave_close {key} {
 # anything else in the dialog, this falls back to the unconfirmed road (it
 # asks about the new name if that exists and saves if it is new, as `OK` in
 # the dialog itself does).
+# ISSUE 2257: the save that was done is a line of the session log
+# (ase::ui::rsave_replay, above).
 proc ase::ui::rsave_ok {key {confirmed 0} {asked {}} {askdir {}}} {
   set w [ase::ui::rsave_win $key]
   if {$w eq {}} { return {} }
@@ -12705,6 +12788,7 @@ proc ase::ui::rsave_ok {key {confirmed 0} {asked {}} {askdir {}}} {
   set dir [string trim [$w.dir get]]
   if {$confirmed && ($name ne $asked || $dir ne $askdir)} { set confirmed 0 }
   set ddef [ase::saved_default_base [ase::session_state $key]]
+  set src [ase::ui::rsave_source_mark $key]   ;# issue 2257: what is copied, asked before the copy
   set r [ase::saved_save $key $name $comment $dir $confirmed]
   set how [ase::state_get $r how refused]
   if {$how eq {needconfirm}} {
@@ -12720,17 +12804,13 @@ proc ase::ui::rsave_ok {key {confirmed 0} {asked {}} {askdir {}}} {
     return $r
   }
   # R901: a Directory other than the current one becomes the session's
-  # `results_dir` (session state: it dirties, Save State writes it); the
-  # default spelled out is stored as {}.
-  set st [ase::session_state $key]
-  set cur [string trim [ase::state_get $st results_dir]]
-  set want $dir
-  if {$dir eq {} || [ase::rundir_same_path $dir $ddef]} { set want {} }
-  if {$want ne {} && ![catch {file normalize [ase::expand_path $want]} n]} { set want $n }
-  if {!(($want eq {} && $cur eq {}) || ($want ne {} && [ase::rundir_same_path $want $cur]))} {
-    dict set st results_dir $want
-    ase::session_update $key $st
-  }
+  # `results_dir` (ase::ui::rsave_dir_taken)
+  ase::ui::rsave_dir_taken $key $dir $ddef
+  ## issue 2257: the save is a line of the session log. The Directory in it is the whole
+  ## path of the folder that was written (the third repair pass), not the field's text
+  set ldir $dir
+  if {$dir ne {} && ![catch {file normalize [ase::expand_path $dir]} n]} { set ldir $n }
+  ase::ui::answer_logged [list ase::ui::rsave_replay $key $name $ldir $src [split $comment \n]]
   set note [ase::state_get $r note]
   catch {::ase::echo "ase: [ase::state_get $r msg]"}
   if {$note ne {}} { catch {::ase::echo "ase: $note"} }
@@ -19703,6 +19783,8 @@ proc ase::ui::design_cancel {key} {
 proc ase::ui::rundir_dialog {key} {
   variable wins
   if {![dict exists $wins $key]} { return }
+  ## issue 2257: the entry's pick is no line of the session log; the folder set at `OK` is (ase::ui::set_rundir)
+  ase::ui::menu_opening_unlogged [list ase::ui::rundir_dialog $key]
   set w [ase::ui::rundir_win $key]
   if {$w ne {}} {
     catch {wm deiconify $w}
@@ -19838,11 +19920,17 @@ proc ase::ui::rundir_cancel {key} {
 # order (results, then populate; issue 1498: the Value column reads the run
 # directory). Nothing is deleted or moved: a fresh directory shows no results,
 # which is true, and waves already plotted stay attached, because the viewer
-# holds absolute paths. Returns the stored value, or {} for an unknown session.
+# holds absolute paths. Returns the stored value; for a session that is not open
+# it says the one sentence of the run doors and returns 0 (issue 2257).
 proc ase::ui::set_rundir {key path} {
-  if {[catch {ase::session_exists $key} ok] || !$ok} { return {} }
+  ## issue 2257: the one sentence of the run doors (ase::ui::no_session_said), so that a
+  ## log given again where that session is not open says why the folder was not set
+  if {[ase::ui::no_session_said {} $key]} { return 0 }
   set st [ase::session_state $key]
   if {[ase::state_get $st rundir] eq $path} { return $path }
+  ## the third repair pass: a line of a replay moves no folder while a run is under way in
+  ## the session's run directory (ase::ui::replay_setup_held): the folder stays
+  if {[ase::ui::replay_setup_held $key "the run directory of $key was not moved to $path" "Set it by hand when the run has ended."]} { return [ase::state_get $st rundir] }
   set pin {}
   catch {set pin [ase::rundir_set_pins $st $path]}
   ase::session_update $key [ase::rundir_set $st $path]
@@ -23920,6 +24008,8 @@ proc ase::ui::state_views {lib cell} {
 proc ase::ui::load_state_dialog {key} {
   variable wins
   if {![dict exists $wins $key]} { return }
+  ## issue 2257: the entry's pick is no line of the session log; the load is (ase::ui::load_state_answered)
+  ase::ui::menu_opening_unlogged [list ase::ui::load_state_dialog $key]
   ## issue 1947: not while a campaign of THIS session is under way: the session
   ## window says why, before anything is picked (ase::ui::camp_busy; another
   ## session's campaign does not stand in the way: ase::campaign_blocking)
@@ -24072,14 +24162,128 @@ proc ase::ui::load_state_ok {key} {
     set over [dict get $wins $key]
     set cw [ase::ui::confirm $key {Load State} \
       "Discard unsaved edits of this session\nand load $lib/$cell/$view?" \
-      [list ase::ui::do_load_state_from $key $path] $over]
+      [list ase::ui::load_state_answered $key $path] $over]
     ## issue 2186: the keyboard starts on `Cancel`, as in the other boxes whose `OK`
     ## loses work: one Return right after the browser's `OK` dropped the session's
     ## unsaved edits
     ase::ui::confirm_safe_default $cw
   } else {
-    ase::ui::do_load_state_from $key $path
+    ase::ui::load_state_answered $key $path
   }
+}
+
+# ISSUE 2257 -- Session > `Load State` AND Setup > `Run Directory…` WRITE WHAT THEY WERE ANSWERED
+# WITH INTO THE SESSION LOG, AND NOTHING WHEN THEY ONLY OPEN OR ARE GIVEN UP.
+# The wrapper of every menu's pick writes the entry's own command where nothing else was
+# written (menu_invoke_logged, src/action_registry.tcl), and these two entries return when
+# their dialog is up: the log held the OPENING (`ase::ui::load_state_dialog <session>`,
+# `ase::ui::rundir_dialog <session>`), and the log given again (Tools > `Replay action
+# log...`) left both dialogs standing open and loaded no state.
+#  * THE OPENING IS NO LINE (ase::ui::menu_opening_unlogged, called by the two doors): the
+#    wrapper of the menu's pick is told that this pick's record is written, where the pick
+#    is that entry's own command. A door's name typed in the Command window is written as
+#    typed, as before, and a log of before this issue replays as it did: its opening line
+#    opens the dialog.
+#  * THE LOAD IS THE LINE `ase::ui::load_state_replay <session> <state file>`, written when
+#    the load was done: straight from the browser's `OK`, or from the `OK` of the question
+#    `Discard unsaved edits of this session and load ...?` (ase::ui::load_state_answered,
+#    the one call of both roads). A browser closed by `Cancel`, a question given up and a
+#    load that failed write nothing. The run directory's line is the one it had
+#    (ase::ui::set_rundir, written at `OK` on another folder).
+#  * A LINE IS WRITTEN ONLY WHERE NO WRAPPER WRITES THE PRESS (ase::ui::answer_logged):
+#    the dialog's own buttons. A proc of these doors called by a typed line, a `source` or
+#    a script keeps the line its wrapper writes, as before (a typed line that did work
+#    first is never taken out of the log: issue 2171). Inside a replay the log writes
+#    nothing, here as anywhere.
+#  * THE LINE GIVEN AGAIN (ase::ui::load_state_replay) loads that file into the session
+#    with no dialog and no question (the session had answered it), and gives the editor
+#    back the window it stood in: a load that opens the Waveforms window leaves THAT window
+#    current, and the next line of the log (a wire, a run of the design) went there.
+#    A session that is not open: the one sentence of the run doors (issue 2194), and the
+#    replay goes on (no line of that session can do anything). A state file that is not
+#    there, or that does not load: the line RAISES with one sentence, so a log that is
+#    being given again stops there: the lines after it were written for another setup
+#    than the one the session then stands on.
+#  * UNDER A RUN (the third repair pass): while a simulation is under way in the session's
+#    run directory, a line of a replay puts no state in and moves no folder
+#    (ase::ui::replay_setup_held): one sentence, counted by the replay's door. By hand
+#    both are done as before.
+# 1 when the menu's wrapper was told.
+proc ase::ui::menu_opening_unlogged {line} {
+  set w {} ; set own {}
+  catch {lassign [::door_press_wrapper] w own}
+  if {$w ne {menu_invoke_logged} || [string trim $own] ne $line} { return 0 }
+  catch {xschem log_action -nothing}
+  return 1
+}
+# ISSUE 2257 (WITH ISSUE 2240) -- THE ONE QUESTION OF THE REPLAY'S DOOR COUNTS THE ASE-L
+# SESSIONS THAT READ AS CHANGED. The load's line and the kept state's line replace the
+# whole setup of an open session of that name, with no question inside the replay; the
+# door's question before its first line (replay_unsaved_ask, src/xschem.tcl) counted
+# unsaved sheets alone. Asked by replay_unsaved_windows and replay_unsaved_names there:
+# one {window name} pair for every session window whose session `Save State?` would ask
+# about (ase::ui::close_ask_pending); none where no display is.
+proc ase::ui::replay_unsaved_sessions {} {
+  variable wins
+  set out {}
+  foreach key [ase::ui::close_ask_pending] {
+    if {![dict exists $wins $key]} { continue }
+    lappend out [list [dict get $wins $key] "ASE-L setup of [ase::ui::design_cell_name $key]"]
+  }
+  return $out
+}
+# The line of what a dialog was answered with, written by the dialog's own press: only
+# where no wrapper writes that press (door_press_wrapper, src/xschem.tcl) and the log is
+# not held back (a replay under way). 1 when it was written.
+# THE PRESS CAN COME INSIDE THE WAIT OF ANOTHER COMMAND (the form of Save State that a
+# `Save State?` answered `Yes` puts up waits inside Session > `Close` and inside a Quit).
+# The log's "already written" mark is one for the session, and the wrapper of the command
+# that waits writes its own line only where the mark is down when the command ends: this
+# line would take that command's line out of the log (the close of the session, so that
+# the log given again left the session open). The mark is left as it stood before the
+# line.
+proc ase::ui::answer_logged {line} {
+  set quiet 1
+  catch {set quiet [xschem get actionlog_suppress]}
+  set w ?
+  catch {set w [lindex [::door_press_wrapper] 0]}
+  if {$quiet ne {0} || $w ne {}} { return 0 }
+  set was 1
+  catch {set was [xschem log_action -emitted]}
+  ase::ui::log_action $line
+  if {$was eq {0}} { catch {xschem log_action -reset} }
+  return 1
+}
+# The load of the browser's `OK` and of the question's `OK`: the worker, and its line.
+proc ase::ui::load_state_answered {key path} {
+  set ok [ase::ui::do_load_state_from $key $path]
+  if {$ok eq {1}} {
+    ase::ui::answer_logged [list ase::ui::load_state_replay $key [file normalize $path]]
+  }
+  return $ok
+}
+proc ase::ui::load_state_replay {key path} {
+  if {[ase::ui::no_session_said {} $key]} { return 0 }
+  ## the third repair pass: a line of a replay puts no setup in while a run is under way
+  ## in the session's run directory (ase::ui::replay_setup_held)
+  if {[ase::ui::replay_setup_held $key "the state $path was not put into $key" "Load it by hand when the run has ended."]} { return 0 }
+  if {![file isfile $path]} {
+    return -code error "ase: the state file $path is not there; nothing was loaded. Put it back and give the log again in a fresh xschem."
+  }
+  set win {}
+  catch {set win [xschem get current_win_path]}
+  set ok 0
+  set rc [catch {set ok [ase::ui::do_load_state_from $key $path]} err opts]
+  if {$win ne {}} {
+    set now $win
+    catch {set now [xschem get current_win_path]}
+    if {$now ne $win} { catch {xschem new_schematic switch $win} }
+  }
+  if {$rc} { return -options $opts $err }
+  if {$ok ne {1}} {
+    return -code error "ase: the state $path was not loaded."
+  }
+  return 1
 }
 
 # D10 worker (headless-testable): Load State is a CONTENT IMPORT into THIS
@@ -24186,6 +24390,9 @@ proc ase::ui::load_state_commit {key st} {
 proc ase::ui::save_state_dialog {key} {
   variable wins; variable meta; variable dlg
   if {![dict exists $wins $key]} { return }
+  ## issue 2258: the entry's pick is no line of the session log (a log given again left the
+  ## form standing open); the first save of a launched session is (ase::ui::do_save_state_as)
+  ase::ui::menu_opening_unlogged [list ase::ui::save_state_dialog $key]
   set w [ase::ui::dialog_frame [dict get $wins $key].saveas {Save State}]
   lassign [dict get $meta $key] mlib mcell mview
   set dlg($key,salib) [lsort [libmgr::lib_names]]
@@ -24967,6 +25174,8 @@ proc ase::ui::do_save_state_as {key l c v} {
     ## is retitled now (wviewer::title_for reads the two things changed just
     ## above), not at its next FocusIn. Nothing when no such window is open.
     catch {wviewer::retitle $key}
+    ## issue 2258: the session log names the state file the session is now kept in
+    ase::ui::answer_logged [list ase::ui::state_kept_replay $key [file normalize $target] $l $c $v]
   }
   catch {libmgr::refresh_after $l $c $v}
   catch {::ase::echo "ase: state saved to $l/$c/$v"}
@@ -24976,6 +25185,32 @@ proc ase::ui::do_save_state_as {key l c v} {
   if {[info exists dlg($key,saveas_result)]} { set dlg($key,saveas_result) 1 }
   if {[dict exists $wins $key]} {
     catch {destroy [dict get $wins $key].saveas}
+  }
+  return 1
+}
+
+# ISSUE 2258 -- A SESSION MADE BY Tools > `Launch ASE-L` AND THEN KEPT BY Session > `Save
+# State` IS NAMED IN THE SESSION LOG BY ITS STATE FILE. Such a session keeps its name
+# `<library>/<cell>/(unsaved)` in this xschem (ase::session_adopt does not rename it), and
+# the log held no line of the save: given again it left the session `(unsaved)` where the
+# designer's had a state's name.
+# The first save of such a session (the adopt arm of ase::ui::do_save_state_as, pressed in
+# the form or in its `Overwrite?` question) writes the line
+#   ase::ui::state_kept_replay <session> <state file> <library> <cell> <view>
+# THE LINE GIVEN AGAIN WRITES NO FILE (a replay never writes a state): it READS the state
+# file the session wrote into the session of that name (ase::ui::load_state_replay: no
+# dialog, the editor's window given back; one sentence and no load for a session that is
+# not open, or while a run is under way in its run directory; a file that is not there
+# raises, and the log stops there), and a session that has no state file of its own takes
+# that file as its own, as the save did: the title loses `(unsaved)` and the status bar
+# names the view.
+# 1 when the state was read.
+proc ase::ui::state_kept_replay {key path lib cell view} {
+  variable meta
+  if {[ase::ui::load_state_replay $key $path] ne {1}} { return 0 }
+  if {[ase::session_path $key] eq {}} {
+    if {[dict exists $meta $key]} { dict set meta $key [list $lib $cell $view] }
+    ase::session_adopt $key $path
   }
   return 1
 }
@@ -26835,6 +27070,17 @@ proc ase::ui::do_netlist_recreate {key} {
   ## so the status word is left as it is found (`Running`) and the run's end
   ## takes the line down. Nothing is reached, written or deleted.
   if {[ase::ui::no_session_said do_netlist_recreate $key]} { return {} }   ;# issue 2194, the last pass: no such session is open
+  ## ISSUE 2257, THE LAST PASS: A REPLAY HOLDS Netlist > Recreate TOO (the user's answer of
+  ## 13 December 2026). Given again, this line wrote the netlist anew under the replaying
+  ## xschem's own settings, said only that it was written and was not counted; Simulation
+  ## > `Run` by hand then ran that deck. Asked here, before anything is reached or
+  ## written, so that it also holds the Recreate line that a refused Netlist and Run and
+  ## the run key write. One sentence with the cure, counted with the held lines
+  ## (ase::ui::replay_held_said). By hand, typed and from a script it works as before.
+  if {[ase::ui::replay_under_way]} {
+    ase::ui::replay_held_said $key "ase: the netlist of $key was not written again: a replay writes no netlist. Press Simulation > Netlist > Recreate to write it."
+    return {}
+  }
   set busy [ase::ui::run_busy $key]
   if {$busy ne {}} {
     ## THE SECOND PASS: a sentence of another entry that stands over the run
@@ -30399,6 +30645,9 @@ namespace eval ase::ui { variable runfrom window }
 proc ase::ui::do_run {key} {
   variable runfrom
   if {[ase::ui::no_session_said do_run $key]} { return }   ;# issue 2194, the repair pass: no such session is open
+  ## issue 2257, the third repair pass: a replay starts no simulation and writes no netlist
+  ## (ase::ui::replay_run_held): the one sentence, before anything is asked or touched
+  if {[ase::ui::replay_run_held $key {Netlist and Run}]} { return }
   ## 1389: FIRST STATEMENT, above the design-window routing. A refused launch
   ## must not withdraw+deiconify the schematic window on its way to saying no
   ## (issue 0616's cost), and must not re-netlist.
@@ -30520,6 +30769,25 @@ proc ase::ui::last_used {keys} {
 # and RK2 of tests/headless/test_ase_run_key_1764.tcl press the real key.
 proc ase::ui::run_for_current {{win {}}} {
   variable runlines
+  ## issue 2257, the third repair pass: a replay starts no simulation. A log of before issue
+  ## 2194's repair pass holds the key's run under this name; its work was left for the
+  ## editor's next idle moment, after the replay. Said here, and nothing is left to do.
+  if {[ase::ui::replay_under_way]} {
+    variable wins
+    set key {} ; set ks {}
+    catch {
+      foreach k [lrange [ase::sessions_for_current] 4 end] { if {[dict exists $wins $k]} { lappend ks $k } }
+      if {[llength $ks]} { set key [ase::ui::last_used $ks] }
+    }
+    ## (the last pass: with NO session window for this design there is no entry to press;
+    ## the sentence names the cure the key by hand names, ase::no_session_notice)
+    if {$key eq {}} {
+      ase::ui::replay_held_said {} "ase: the simulation asked for by the run key's line was not run again: a replay starts no simulation. No ASE-L session is open for this design: use Tools > Launch ASE-L (or open its ngspice_state view), then press Simulation > Netlist and Run."
+      return {}
+    }
+    ase::ui::replay_held_said $key "ase: the simulation asked for by the run key's line was not run again: a replay starts no simulation. Press Simulation > Netlist and Run to run it."
+    return {}
+  }
   set line ase::ui::run_for_current
   if {$win eq {}} {
     catch {set win [xschem get current_win_path]}
@@ -30620,14 +30888,15 @@ proc ase::ui::run_key_logged {took line} {
 # THE LAST PASS (issue 2194, "The last pass"):
 #  * INSIDE THE RUN KEY'S WORK (`runfrom` is `sheet`) a pick of the session window's own
 #    entry can land (a menu's pick has a wrapper that writes it; the key's own call has
-#    none). For a session on a state view the wrapper's live line is the record, as
-#    before. For a session whose setup is not in the log that line ran the default setup
-#    at a replay: there the pick is written here, as at the other entries (the comment,
-#    and the wrapper is told that the record is written).
+#    none). For a session on a state view the wrapper's live line is the record. For a
+#    session named `(unsaved)` (issue 2257, the last pass) that live line is the door's own
+#    name, which an older xschem and a `source` carry out: there the pick is written
+#    here, under the name that starts nothing (ase::ui::run_line_logged), and the wrapper
+#    finds its record written.
 #  * `as` (a door's name): the press did THAT door's work and was then refused: Netlist
 #    and Run wrote its netlist and the run could not start. What was done is the record:
-#    the live line `ase::ui::<as> <session>` (a comment for a session that is not in the
-#    log), in the file alone, so that the refusal's sentence stays the Command window's
+#    the live line `ase::ui::<as> <session>`, in the file alone, so that the refusal's
+#    sentence stays the Command window's
 #    last line; then the comment of the refused press. A replayed `Run` after it finds
 #    the netlist the session's `Run` found.
 proc ase::ui::run_entry_logged {took door key {as {}}} {
@@ -30651,29 +30920,49 @@ proc ase::ui::run_entry_logged {took door key {as {}}} {
   if {!$took} { catch {xschem log_action -nothing} }
   return $line
 }
-# ISSUE 2194, THE REPAIR PASS: A REPLAYED LOG MUST NOT START, STOP OR OVERWRITE A RUN THE
-# SESSION DID NOT (ruled at the plan, after the second reading).
-#  * A SESSION WHOSE SETUP IS NOT IN THE LOG. A session made by Tools > `Launch ASE-L` is
-#    named `<library>/<cell>/(unsaved)` (ase::new_session), and the state loaded into it
-#    is no line of the log: a replayed `ase::ui::do_run <that>` ran the DEFAULT state in
-#    the default folder, over what stood there. Every line of a run entry of such a
-#    session that did its work (a run started, a run stopped, a netlist recreated) is the
-#    comment `# not replayed: <line>: this session's setup is not in the log`, in the file
-#    alone; a wrapper is told that the pick's record is written. A press that was refused
-#    is `# refused: <line>` as for every session. A session opened on a state view keeps
-#    its live line: its name is the state's.
-#  * `ase::ui::run_line_logged` is the one writer of the three shapes (live, refused, not
-#    replayed) for the entries (ase::ui::run_entry_logged), the run key
-#    (ase::ui::run_for_window) and the box of a close (ase::ui::runquit_answer).
+# ISSUE 2194, THE REPAIR PASS, AND ISSUE 2257, THE THIRD REPAIR PASS AND THE LAST PASS: THE
+# LINE OF A RUN ENTRY.
+#  * A LIVE LINE FOR EVERY SESSION, FOR A RUN AND FOR A STOP. A run that started is the
+#    line `ase::ui::do_run <session>` (`ase::ui::do_run_existing <session>` for Simulation
+#    > `Run`), a stop that stopped a run `ase::ui::do_stop <session>`. A press that was
+#    refused is the comment `# refused: <line>`.
+#  * WHAT A REPLAYED LINE OF A RUN OR OF A STOP DOES is decided at its door
+#    (ase::ui::replay_run_held, ase::ui::do_stop), not by what the log holds: it starts
+#    nothing, stops nothing and says one sentence. Until the third repair pass a launched
+#    session's run and stop were a comment that no replay carried out and that said
+#    nothing, and a note on the session decided from which line on they were live: the
+#    note is taken out.
+#  * A SESSION NAMED `(unsaved)` (ase::ui::session_not_in_log: the one Tools > `Launch
+#    ASE-L` makes; it keeps that name in this xschem after Save State too) HAS A NAME OF
+#    ITS OWN FOR THESE THREE LINES (the last pass, on the user's answer of 13 December
+#    2026 that a replayed log starts no simulation and stops none):
+#    `ase::ui::unsaved_session_did <door> <session>`. The door's own name is carried out
+#    wherever no replay is under way: an xschem of before this rule ran the DEFAULT setup
+#    at `ase::ui::do_run <that>` and stopped a run by hand at the stop's line, and this
+#    xschem did when the log was handed to `source`. The new name starts and stops nothing
+#    by any road (ase::ui::unsaved_session_did), and an xschem of before does not know it:
+#    its replay stops at that line, as it does at the load's line.
+#  * NETLIST > RECREATE is the live line `ase::ui::do_netlist_recreate <session>`, which
+#    a replay holds at the door (the last pass: ase::ui::do_netlist_recreate), except for
+#    a session named `(unsaved)`, where it stays the comment `# not replayed: ...` that
+#    issue 2194 gave it: no xschem, by no road, writes a netlist of that session from a
+#    log.
+#  * `ase::ui::run_line_logged` is the one writer of these shapes for the entries
+#    (ase::ui::run_entry_logged), the run key (ase::ui::run_for_window) and the box of a
+#    close (ase::ui::runquit_answer). `key` is the session.
 proc ase::ui::session_not_in_log {key} {
   return [expr {[lindex [split $key /] end] eq $::ase::untitled_view}]
 }
 proc ase::ui::run_line_logged {took line key {fileonly 0}} {
   if {$line eq {}} { return {} }
   if {$took && [ase::ui::session_not_in_log $key]} {
-    catch {xschem log_action -noecho "# not replayed: $line: this session's setup is not in the log"}
-    catch {xschem log_action -nothing}
-    return $line
+    set door [namespace tail [lindex $line 0]]
+    if {$door eq {do_netlist_recreate}} {
+      catch {xschem log_action -noecho "# not replayed: $line: a log writes no netlist of a session named $::ase::untitled_view"}
+      catch {xschem log_action -nothing}
+      return $line
+    }
+    if {$door in {do_run do_run_existing do_stop}} { set line [list ase::ui::unsaved_session_did $door $key] }
   }
   ## (the last pass: `fileonly`, a live line that is not echoed in the Command window)
   if {$took && $fileonly} {
@@ -30689,11 +30978,96 @@ proc ase::ui::run_line_logged {took line key {fileonly 0}} {
 # never opened, a name typed wrong) said that the schematic could not be found in the
 # libraries, or nothing. 1 when the session is not open: the sentence is said, nothing
 # is started, and the door's own press is a comment in the log.
+## (issue 2257: THE ONE PLACE OF THAT SENTENCE. The load's line and the folder's line
+## call it too, with no door: they have no run entry's comment.)
 proc ase::ui::no_session_said {door key} {
-  if {[ase::session_exists $key]} { return 0 }
+  if {![catch {ase::session_exists $key} ok] && $ok} { return 0 }
   catch {::ase::echo "ase: no ASE-L session named $key is open in this xschem; the line was not carried out." error}
-  catch {ase::ui::run_entry_logged 0 $door $key}
+  if {$door ne {}} { catch {ase::ui::run_entry_logged 0 $door $key} }
   return 1
+}
+# ISSUES 2257 AND 2258, THE THIRD REPAIR PASS -- A REPLAY STARTS NO SIMULATION, STOPS NONE,
+# AND CHANGES NO SETUP UNDER A RUN.
+# A replay does not wait for a run (issue 2195), and a log is not a whole record of what a
+# run is made of. Three rules that let a replayed run line start its run each left a road
+# to an end with one setup's name over another setup's results, or to a run on another
+# netlist than the session's: a second run under the first, an entry of the editor's
+# menus that stood otherwise, a session closed and launched again on the same folder, a
+# session opened on a state view. So:
+#  * A REPLAYED RUN LINE STARTS NOTHING (ase::ui::replay_run_held, asked first by
+#    ase::ui::do_run, ase::ui::do_run_existing and ase::ui::run_for_current): no netlist,
+#    no deck, no simulator, for every kind of session and for a line of an older log. It
+#    says one sentence with the cure, where the run door says its own refusals: over the
+#    session window's status bar and in the Command window.
+#  * A REPLAYED STOP LINE STOPS NOTHING (ase::ui::do_stop): a run that is under way then is
+#    one made by hand. One sentence.
+#  * UNDER A RUN (ase::rundir_busy: a run by hand, another session's into the same folder,
+#    a campaign) THE LOAD'S LINE, THE KEPT STATE'S LINE AND THE FOLDER'S LINE OF A REPLAY ARE
+#    NOT CARRIED OUT (ase::ui::replay_setup_held): one sentence each. With no run under way
+#    they are carried out.
+#  * EACH OF THESE SENTENCES IS COUNTED by the replay door's end sentence
+#    (replay_run_refused, src/xschem.tcl).
+#  * TIED TO A REPLAY UNDER WAY (ase::ui::replay_under_way): the same command by hand, from
+#    a script or typed in the Command window runs, stops and loads as before.
+#  * THE LAST PASS: a replay holds Netlist > `Recreate` too (ase::ui::do_netlist_recreate),
+#    and the run and the stop of a session named `(unsaved)` are written under a name that
+#    starts and stops nothing by any road (ase::ui::unsaved_session_did, below).
+# 1 while a log is being given again: a call of `replay_action_log` (src/xschem.tcl: the
+# menu's door, the command typed, a script's own call) is under way above this one.
+proc ase::ui::replay_under_way {} {
+  for {set i [expr {[info frame] - 1}]} {$i >= 1} {incr i -1} {
+    if {[catch {info frame $i} fr] || ![dict exists $fr proc]} { continue }
+    if {[string trimleft [dict get $fr proc] :] eq {replay_action_log}} { return 1 }
+  }
+  return 0
+}
+# The one sentence of a line of a replay that was not carried out: in the Command window,
+# over the status bar of the session's window (`key` {}: no session is known), the status
+# word left as it is, and counted by the replay's door.
+proc ase::ui::replay_held_said {key msg} {
+  catch {::ase::echo $msg note}
+  catch {::replay_run_refused}
+  if {$key ne {}} { catch {ase::ui::door_refused $key $msg 0 1} }
+  return $msg
+}
+# 1 when a log is being given again: the run of `key` is not started and says so.
+# `entry` is the menu entry that runs it by hand.
+proc ase::ui::replay_run_held {key entry} {
+  if {![ase::ui::replay_under_way]} { return 0 }
+  ase::ui::replay_held_said $key "ase: the simulation of $key was not run again: a replay starts no simulation. Press Simulation > $entry to run it."
+  return 1
+}
+# 1 when a log is being given again while a run is under way in the run directory of
+# `key`: `what` (what the line would have done) is said as not done, with `cure`.
+proc ase::ui::replay_setup_held {key what cure} {
+  if {![ase::ui::replay_under_way]} { return 0 }
+  set busy {}
+  catch {set busy [ase::rundir_busy $key]}
+  if {$busy eq {}} { return 0 }
+  ase::ui::replay_held_said $key "ase: $what: a simulation is running in its run directory, and a replay changes no setup under a run. $cure"
+  return 1
+}
+# ISSUE 2257, THE LAST PASS: THE LINE OF A RUN OR OF A STOP OF A SESSION NAMED `(unsaved)`.
+# It is a RECORD of what the session did (`door`: do_run for Netlist and Run,
+# do_run_existing for Run, do_stop for Stop), written by ase::ui::run_line_logged, and it
+# STARTS NOTHING AND STOPS NOTHING BY ANY ROAD: given again by a replay, handed to
+# `source`, typed in the Command window. (The rule of the third repair pass is tied to a
+# replay under way, and a `source` is none: the product's own log of such a session, given
+# by `source`, started its simulation and its Stop line stopped it.) It says the rule's
+# sentence, the one the door says at a replay, in the Command window and over the
+# session's bar, and inside the replay door it is counted as the held lines are. A session
+# that is not open: the one sentence of the run doors. The entries of the session window
+# and the run key go on calling the doors themselves.
+proc ase::ui::unsaved_session_did {door key} {
+  switch -- $door {
+    do_run          { set msg "ase: the simulation of $key was not run again: a replay starts no simulation. Press Simulation > Netlist and Run to run it." }
+    do_run_existing { set msg "ase: the simulation of $key was not run again: a replay starts no simulation. Press Simulation > Run to run it." }
+    do_stop         { set msg "ase: Stop was not carried out for $key: a replay stops no simulation. Press Simulation > Stop to stop a run that is under way." }
+    default         { error "ase::ui::unsaved_session_did: \"$door\" is no run entry (do_run, do_run_existing, do_stop)" }
+  }
+  if {[ase::ui::no_session_said {} $key]} { return {} }
+  ase::ui::replay_held_said $key $msg
+  return {}
 }
 
 # The work of `ase::ui::run_for_current`, for the schematic window whose
@@ -30775,7 +31149,7 @@ proc ase::ui::run_for_window {win} {
   ## name holds no session and its work is done later: given again with another bench's
   ## tab in front it ran THAT bench, and a stop's line after it found nothing to stop.
   ## A refused press stays the comment of the key's own name; a log of before replays as
-  ## it did. A session whose setup is not in the log: ase::ui::run_line_logged.
+  ## it did.
   set took [expr {$ase_run_started || (!$rc && $r eq {1})}]
   if {$took && $mine ne {}} { set mine [list ase::ui::do_run $key] }
   ## (the last pass: a press that wrote the netlist and was then refused leaves the line
@@ -30943,6 +31317,8 @@ proc ase::ui::do_run_existing {key} {
   ## below -- that arm calls `set_status $key fail`, which would recolour a
   ## session whose earlier run is still perfectly healthy.
   if {[ase::ui::no_session_said do_run_existing $key]} { return }   ;# issue 2194, the repair pass: no such session is open
+  ## issue 2257, the third repair pass: a replay starts no simulation (ase::ui::replay_run_held)
+  if {[ase::ui::replay_run_held $key {Run}]} { return }
   set busy [ase::ui::run_busy $key]
   if {$busy ne {}} { ase::ui::busy_said $key $busy ; ase::ui::run_entry_logged 0 do_run_existing $key ; return }   ;# issue 1948: over the bar too; issue 2194: the entry's line, a comment
   ## 1939: nor under a campaign (ase::ui::camp_busy)
@@ -31025,6 +31401,13 @@ proc ase::ui::do_stop {key} {
   global OS
   variable stopby
   if {[ase::ui::no_session_said do_stop $key]} { return }   ;# issue 2194, the repair pass: no such session is open
+  ## issue 2257, the third repair pass: a replay stops no simulation (a run that is under
+  ## way while a log is given again was made by hand). The box of a close (`stopby`) is
+  ## not this door.
+  if {$stopby eq {stop} && [ase::ui::replay_under_way]} {
+    ase::ui::replay_held_said $key "ase: Stop was not carried out for $key: a replay stops no simulation. Press Simulation > Stop to stop a run that is under way."
+    return
+  }
   ## ISSUE 1965: WHAT RUNS FOR THIS SESSION MAY BE ITS CAMPAIGN, OR A POINT OF IT
   ## THAT IS BEING RUN AGAIN (the user's ruling of 7 December 2026: "Simulation >
   ## Stop stops the session's campaign, as the form's Stop does. Also a point

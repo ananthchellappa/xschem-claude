@@ -26185,6 +26185,7 @@ proc replay_unsaved_windows {} {
     if {[xschem get hierarchy_modified]} { lappend u [xschem get current_win_path] }
     foreach e [xschem get unsaved_elsewhere] { lappend u [lindex $e 0] }
   }
+  catch {foreach e [ase::ui::replay_unsaved_sessions] { lappend u [lindex $e 0] }}   ;# issue 2257: and the ASE-L sessions that read as changed
   return $u
 }
 proc replay_quit_line_force {{level 0}} {
@@ -26271,6 +26272,7 @@ proc replay_unsaved_names {} {
       lappend seen $f ; lappend names [file tail $f]
     }
   }
+  catch {foreach e [ase::ui::replay_unsaved_sessions] { lappend names [lindex $e 1] }}   ;# issue 2257: and the ASE-L sessions that read as changed
   return $names
 }
 proc replay_unsaved_words {names} {

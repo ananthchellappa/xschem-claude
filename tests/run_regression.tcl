@@ -602,6 +602,10 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
                  "headless/test_rectangle_line_2251" \
                  "headless/test_own_deselect_line_2278" \
                  "headless/test_flat_netlist_lib_line_keeps_path_2248" \
+                 "headless/test_ase_load_and_rundir_write_answer_2257" \
+                 "headless/test_ase_kept_state_named_in_log_2258" \
+                 "headless/test_ase_replay_starts_no_simulation_2257" \
+                 "headless/test_ase_results_save_select_write_answer_2257" \
                  "headless/test_no_untitled_litter"]
 ## `headless/test_rdw_seam_1245` IS IN BOTH LISTS (issue 2217). The check of the simulator
 ## seam of the Results Display Window (issue 1245) had been in no list since it was written:
@@ -2459,6 +2463,10 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                  "headless/test_rectangle_line_2251" \
                  "headless/test_own_deselect_line_2278" \
                  "headless/test_flat_netlist_lib_line_keeps_path_2248" \
+                 "headless/test_ase_load_and_rundir_write_answer_2257" \
+                 "headless/test_ase_kept_state_named_in_log_2258" \
+                 "headless/test_ase_replay_starts_no_simulation_2257" \
+                 "headless/test_ase_results_save_select_write_answer_2257" \
                  "headless/test_no_untitled_litter"]
 ## `headless/test_execute_tcl_dialog_one_press_at_a_time_2267` AND
 ## `headless/test_tall_question_box_scrolls_2269` ARE ALSO IN `hcases` (issues 2267 and 2269,
