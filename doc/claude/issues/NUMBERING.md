@@ -5321,7 +5321,12 @@ to a checkout this branch cannot see. Do not "reclaim" them.
 - **2248** to **2255**, **2257** to **2262**, **2278**, **2279**, **2285** and **2286**, taken on 2026-12-13 and 2026-12-14 by the driver of the batch `doc/claude/left_1915_batch/` for the FIRST LANDING of the SECOND HALF of its twelfth round's third batch (the half lands in two landings, a card of the live page the user accepted); each has an issue file whose first line says what it is. All but two of them are numbers the line above held; **2285** and **2286** were minted during the half for two faults its readers found beside one item (the editor with a move, a copy or a paste in hand).
 - **2256**, **2263** to **2266**, **2273** to **2277**, **2280** and **2281**, held by the line above, and **2287** to **2291**, minted during the half, are HELD for that half's SECOND LANDING (the numbers it does not use are freed at its landing). Do not mint from them. Each one, so that a search for a single number finds this line: 2256 2263 2264 2265 2266 2273 2274 2275 2276 2277 2280 2281 2287 2288 2289 2290 2291. **2268** stays as the line above says: it names nothing.
 
-**The next free number is 2292.**
+~~**The next free number is 2292.**~~
+
+- **2263** to **2266**, **2275** to **2277**, **2280**, **2281** and **2287** to **2291**, taken on 2026-12-13 and 2026-12-14 by the driver of the batch `doc/claude/left_1915_batch/` for the SECOND LANDING of the SECOND HALF of its twelfth round's third batch (the half lands in three landings: a third was ruled on 14 December for the two items that were not ready, a card of the live page); each has an issue file whose first line says what it is. Each one, so that a search for a single number finds this line: 2263 2264 2265 2266 2275 2276 2277 2280 2281 2287 2288 2289 2290 2291.
+- **2256**, **2273**, **2274** and **2292** to **2299** are HELD for that half's THIRD LANDING (2273 and 2274 for the Waveforms window's box and pan, 2292 to 2299 for the second part of the replay door; 2256 names nothing yet; the numbers it does not use are freed at its landing). Do not mint from them. Each one, so that a search for a single number finds this line: 2256 2273 2274 2292 2293 2294 2295 2296 2297 2298 2299.
+
+**The next free number is 2300.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**
 It used to carry a trailing clause naming the number just taken, and the recipe's `tail -n1` then

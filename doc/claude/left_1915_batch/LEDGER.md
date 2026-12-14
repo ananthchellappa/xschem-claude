@@ -6862,3 +6862,109 @@ the second landing.
 
 This entry, the two before it and the numbers in `doc/claude/issues/NUMBERING.md` are a commit of their
 own on top of the gated one, text only.
+
+## The twelfth round's third batch, second half, second landing: a third landing ruled, six parts in the merge copy
+
+The second landing was to hold everything left of the half. On the morning of 14 December five items
+were in their readings and three were not started, and the driver ruled, under the user's standing
+delegation (page card `second-landing-takes-what-is-in-its-readings-a-third-follows`), that the five
+land as the second landing with a patch for the private tree behind it, and the three others (the
+replay door's second part, the Waveforms window's box and pan, three looks) as a third.
+
+**What the second landing holds** (seven commits on the user's head `971122bfe`, in the merge copy
+`/home/analog/g14m`, each part built in a linked copy of its own by a builder, read by a second reader,
+repaired, read again, and passed a last time under the driver's own reading of the diff):
+
+- **The property form's doors, part 1** (`23bc592d4`; issues 2263 to 2266): with a property form up, the
+  doors that would close the tab or quit say one line that names the form and what is typed is not lost;
+  another object's door says its line; a scope typed into the field asks the door first; an emptied
+  field under `All Selected` says its sentence.
+- **The tree's own checks** (`70f550424`; issue 2275): three wrong rows of the Waveforms window's check,
+  the file doors' waits, a check that left a file behind, and rows nobody drove. With part 1 beside it:
+  the copy rebuilt, 14 suites on three arms, 42 runs, 38 pass; two self-skip without a display by
+  design, and one unregistered suite made for the session-log arm alone gives no result on the two
+  other arms and passes on its own.
+- **Three rows for the paste door** (`9cfbf57b2`; issue 2286), by the driver: the private tree's own
+  session asked what a paste does when it is taken during a drag with the button held. Ten cases were
+  measured on the landed code: the drag is given up with one sentence, the release puts the copy down
+  where the pointer is, the dragged thing is back where it was, one undo gives the sheet as loaded.
+  Nothing is lost, so no code changed; three rows pin what was measured.
+- **ASE-L's plot doors** (`b3b65d4f5`; issues 2276, 2277): with the saved result's own file out of reach,
+  every door reads the last run and says so; a Direct Plot refused before the read says so where the
+  user looks. After its pick: 17 suites on three arms, 51 runs, 50 pass and one designed skip.
+- **The autosave offer** (`800f6fc11`; issues 2290, 2291): the start line's question about an earlier
+  session's unsaved work is not given up, and a first edit keeps that work aside before it writes over
+  it. C changed (`src/save.c`, `src/scheduler.c`, `src/xschem.h`), so the copy was rebuilt; 29 suites on
+  three arms, 87 runs, 84 pass and three designed skips. Two older points its closing read measured
+  (a save removes an earlier session's autosave file whoever wrote it; after a quiet walk the window
+  holds no time of the cell's file) are written limits and cards on the page, not built here.
+- **The property form, part 2** (`2ee8ae122`; issues 2280, 2281): `Yes` at the question before switching
+  writes the device the question names, and the question says what its `Yes` will write; a word typed
+  as a count is kept as a word after Tab. 34 suites on three arms, 102 runs, 100 pass and two designed
+  skips.
+- **The flat netlist, third part** (`93a61d990`; issues 2287 to 2289): what stands outside the cells is
+  kept; a model or a function of one name in two blocks is said; an `.ic` line of a block names the
+  flat node. Awk and Tcl only, no rebuild. My check after the pick: lists and stamps clean, `src/flatten.awk` parses under gawk and mawk, its family of 34 suites on three arms: 102 runs, 102 pass.
+
+After every pick the two registration lists and the tip-of-the-day bank were joined and checked
+(`check_lists.tcl`: no stray entry), the stamps were checked, and the merge copy was rebuilt where C had
+changed.
+
+**One slip of the driver's.** The property form's part 2 was picked while a first run of the fence was
+still going in the merge copy. That run's lines from the pick on are not evidence and were not used as
+any; the fence was run whole again with all six parts in. Its result (ended 08:30 on 14 December, the copy at `93a61d990`): 37 runs, none failed: the 12 headless and 15 display suites registered since `971122bfe`, each started as the regression starts it, and five standing fences on both arms.
+
+## The second landing at the gate: two runs; two rows red in the first, one a small fault of the landing's own work and one a fault of a check, both repaired; the second green
+
+**The first whole regression** (pid 2195176, 08:34 to 09:36 on 14 December at `93a61d990`; it waited 180 s
+for the machine's load, which was other sessions' jobs): `cases=1113 blocks=1112 counted_failures=4
+skips=953 elapsed=3707s`, no live-peer line, the copy clean. The four counted lines are two rows, both on
+the display arm, both in suites this landing registers, and both had passed in the fence:
+
+- `headless/test_close_quit_say_form_up_2265`, row `C7-2265` (got `left 1 {0 1}`, expected `left 1 {0 0}`):
+  after a refused Ctrl-w the form is left by Cancel and the status line still read the line. By case: a
+  small fault of the landing's own work. `form_line_down` and `form_line_gone` took the line down with an
+  EMPTY text, and an empty text to `xschem statusmsg` releases the line's hold and leaves its words (it
+  returns at the top of `statusmsg()`, `src/scheduler.c`). The row passed whenever another writer of the
+  status line came next; 8 runs of 8 alone passed, so the cause was read and probed, not reproduced.
+  Repaired: both procs write one blank, and row `D1-2265` holds the clear itself on every arm (red on the
+  code before, by a probe).
+- `headless/test_rdw_window_1245`, row `K13b` (got `{M1 M1} 1 1 1 ...`, expected `{M1 R1} 1 1 1 ...`): only
+  the row's control was red. By case: a fault of the check. `xschem instance_at 180 -200` on the shipped
+  `cmos_inv.sch` answers `R1` or `M1` with the zoom at which the symbols' boxes were last measured (probed
+  at nine views: `R1` at five, `M1` at four; the first control point answered `M1` at all nine). The
+  control keeps its first answer and reads the second without asserting it; the row's own pair is found
+  at run time and passed.
+
+The repair is `09b2e4e16` (13 files). Before it was committed: the nine touched suites on three arms (27
+runs, 26 pass and one designed skip), stamps and lists clean, and the whole fence again (37 runs, none
+failed). In the same commit the driver took its own labels (which ruling, which pass) out of 71 comment and
+row-name lines this landing had added: 39 by rule, 32 by hand; the only source lines changed beside
+comments are the two clears.
+
+**The second whole regression** (pid 433719, 09:59 to 11:02 on 14 December at `09b2e4e16`):
+`cases=1113 blocks=1112 counted_failures=0 skips=953 elapsed=3797s`, no live-peer line, the copy clean,
+nothing left behind. The figures of cases, blocks and skips are the first run's own; the landing's
+twelve headless and fifteen display registrations are in both.
+
+## The twelfth round's third batch, second half, second landing, lands
+
+14 December 2026, by the driver. The user's tree was read first: branch `fluid-editing` at `971122bfe`,
+no tracked change. At 11:03 it was moved by `git merge --ff-only` to `09b2e4e16`: the six parts, the
+three rows for the paste door and the repair, eight commits (issues 2263 to 2266, 2275 to 2277, 2280,
+2281, 2286 to 2291). Three C files and a header moved (`src/editprop.c`, `src/save.c`, `src/scheduler.c`,
+`src/xschem.h`), `src/Makefile.in` did not and no source file is new, so the tree needs a `make` and no
+`configure`; the rebuild was started at once, serial and niced, and the user is told "restart any open
+xschem" when it has ended.
+
+Beside the gate, nothing of it in the tree: the third landing's items went on in their own copies (the
+replay door's second part handed back by its builder and went to its second reader; the Waveforms
+window's box and pan with its builder; the three looks handed back, nothing built by them). Every start
+of theirs waited while a run stood at the gate.
+
+What follows is recorded in the next entry: the debts filed in the owed ledger, the look cards on the
+page, the port's cut on this head and that tree's whole regression over it, the hand-over; then the
+third landing.
+
+This entry, the two before it and the numbers in `doc/claude/issues/NUMBERING.md` are a commit of their
+own on top of the gated one, text only.

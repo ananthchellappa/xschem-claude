@@ -2478,6 +2478,19 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   band NA2222-C). With Shift and Caps Lock both in the state a generated press delivers
   the SMALL letter: bind `-Key-d`, and print `%K` before believing a sequence.
 
+- **An empty text to `xschem statusmsg` clears nothing** (2026-12-14, issue 2265). `xschem statusmsg {}` releases
+  the line's hold and returns at the top of `statusmsg()` (`src/scheduler.c`): the record and the label keep their
+  words. To clear the line write one blank (`xschem statusmsg { }`) or give no text. A row that reads "the status
+  line no longer reads the line" after such a clear passes whenever another writer comes next (a readout, a
+  selection's line) and is red when none does: row `C7-2265` was, once, in the display lane of a whole run, and
+  passed 8 times of 8 alone. Assert the clear itself with nothing between (row `D1-2265`).
+- **`xschem instance_at` at a fixed sheet point is a figure of one view** (2026-12-14, issue 2275). Its answer
+  follows the zoom at which the symbols' boxes were last measured (`xschem update_all_sym_bboxes`): on the shipped
+  `cmos_inv.sch` the point `180 -200` answered `R1` at five zooms and `M1` at four, the point `175.175 -199.612`
+  `M1` at all nine. Row `K13b` of `test_rdw_window_1245` asserted `R1` and was red in the display lane of a whole
+  run (its view there was not read; alone, at the window's starting size, it passed). Find the point at run
+  time (the row's own pair is), or read a fixed point without asserting it.
+
 ## 5. Registration, gates and flakes
 
 - **An issue number can be taken between the mint check and the commit.** The checks of
@@ -2844,6 +2857,10 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   started.
 - **A probe that lists "every file newer than the case's start" lists your own edits.**
   Edit nothing in the tree while such a run goes, or read only the names with a `~`.
+- **A suite newly registered meets the display lane for the first time in the whole run** (2026-12-14). Both rows
+  above passed in the fence, which starts each newly registered suite as the regression starts it but ALONE, and
+  one of them 8 times more alone. A row that needs one view, or another writer to follow, can pass every run
+  alone and be red beside the other lane. A red there is read by case before it is called a flake.
 
 ### A stand-in that stops a close is bypassed when the road changes (issue 1978)
 
