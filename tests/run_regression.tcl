@@ -640,7 +640,7 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
 ## window; the rows inside its `live_tk` branches run on the display arm only, and it prints
 ## no lowercase `skip:` line for them (its floor RWFLOOR fails a run that ran too few rows).
 ## Its tooltip rows (FZ11, FZ17, FZ18, HT9, HT12, HT15) work their places out from the
-## screen and wait on the tip itself (issue 2275, the repair pass): they hold on a screen of
+## screen and wait on the tip itself (issue 2275): they hold on a screen of
 ## 1366 by 768 as on the one this driver gives its cases.
 ## `headless/test_rdw_seam_1245` IS IN BOTH LISTS (issue 2217). The check of the simulator
 ## seam of the Results Display Window (issue 1245) had been in no list since it was written:

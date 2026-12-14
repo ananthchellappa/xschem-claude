@@ -84,6 +84,10 @@ line under its fields where issues 2167 and 2226 speak). The other forms (`Enter
 `Edit <kind> properties`, `Edit Pin`, `Text input`, `Pin (read-only)`) have no line of
 their own: under them the status line and the Command window carry it. The status line's
 copy comes down when the form is closed, if that window still reads it.
+It is taken down by writing one blank there: an empty text to `xschem statusmsg` only releases
+the line's hold and leaves its words standing (row D1 holds the clear itself, row C7 the same
+after a real Cancel). The landing's first whole regression showed it: row C7 had passed only
+where something else wrote the status line next.
 
 **The line goes when its door goes through.** After a refusal the typed value is taken back
 in the field and the same door is pressed again: it closes the sheet under the form, as it

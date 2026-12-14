@@ -2415,6 +2415,9 @@ check {K13 STRUCTURAL (issues 1303, 2162) rdw::pick_click defaults its coordinat
 ##   a crosshair that stands for the pointer       -> the device at the crosshair's point
 ##                                                    (the outline itself is not read here)
 ##   a small crosshair an action does not follow   -> the device under the arrow
+## The control reads issue 1303's own two points. The first answers M1 in every view; the
+## second answers R1 or M1 with the zoom the symbols' boxes were last measured at, so it is
+## read and not asserted: the row's own pair is found at run time.
 ## `rdw::show` is stood in for the length of the row: the row is about WHICH
 ## device the pick hands on, not about what the window prints for it.
 set K13B_KEEP {}
@@ -2464,9 +2467,10 @@ catch {xschem unselect_all} ; catch {xschem set modified 0}
 catch {xschem load $K_SCH} ; catch {xschem update_all_sym_bboxes}
 k_reset
 check {K13b BEHAVIOUR (issues 1303, 2162) on the shipped cmos_inv.sch, at a pixel found at run time whose own point is on one device and whose grid point is on another: with no crosshair the default pick takes the device under the arrow; with a crosshair that stands for the pointer it takes the device at the crosshair's point (the row reads the pick's answer and the getter, not the hover outline); with a small crosshair that an action does not follow, the device under the arrow again} \
-  [list $K13B_CTL $K13B_FOUND [expr {$K13B_UNS ne $K13B_SNAP ? 1 : 0}] \
+  [list [list [lindex $K13B_CTL 0] [expr {[lindex $K13B_CTL 1] in {M1 R1} ? 1 : [lindex $K13B_CTL 1]}]] \
+        $K13B_FOUND [expr {$K13B_UNS ne $K13B_SNAP ? 1 : 0}] \
         [expr {$K13B_GOT eq [list $K13B_UNS $K13B_SNAP $K13B_UNS] ? 1 : $K13B_GOT}] $K13B_AP] \
-  {{M1 R1} 1 1 1 {pointer crosshair pointer}}
+  {{M1 1} 1 1 1 {pointer crosshair pointer}}
 
 # --- K14  STRUCTURAL, ISSUE 1304: THE SEIZE AND THE HAND-BACK AGREE ----------
 ## The seize was copied from ase::ui::select_on_design, which then took the press,
@@ -8600,7 +8604,7 @@ if {$live_tk} {
     catch {destroy $w.balloon}
     return [list $fits $moved]
   }
-  ## THE PLACES ARE WORKED OUT FROM THE SCREEN (issue 2275, the repair pass).  The rows
+  ## THE PLACES ARE WORKED OUT FROM THE SCREEN (issue 2275).  The rows
   ## below put the window at fixed places (+1000+500, +600) that a 1920x1080 display has
   ## room for.  On 1366x768 the aA button then stood PAST the screen's edges, the pointer
   ## sent to it stopped at the edge over another widget, `balloon_show` (rightly) showed
@@ -9712,7 +9716,7 @@ if {$live_tk} {
     ## the row's subject is the tip the user actually gets.
     return [ht_wait_tip $expect]
   }
-  ## THE WAIT IS ON THE TIP, WITH A BOUND (issue 2275, the repair pass and the last pass).
+  ## THE WAIT IS ON THE TIP, WITH A BOUND (issue 2275).
   ## The rows waited a fixed count for the product's real delay and passed while the tip
   ## came inside it, with little to spare on a busy machine (doc/claude/issues/2275-*.md).
   ## Now the wait ends when the tip's toplevel is there AND HAS STOOD `HT_SETTLE` ms
@@ -9749,8 +9753,8 @@ if {$live_tk} {
     }
     return $b
   }
-  ## THE MAIN WINDOW'S PLACE IS WORKED OUT FROM THE SCREEN TOO (issue 2275, the repair
-  ## pass).  The rows asked for a window 761 pixels high wherever the window manager
+  ## THE MAIN WINDOW'S PLACE IS WORKED OUT FROM THE SCREEN TOO (issue 2275).
+  ## The rows asked for a window 761 pixels high wherever the window manager
   ## had put it; on 768 lines the status bar then stood below the screen and no
   ## pointer could reach it.  The height is the old one where the screen has room
   ## for it and the screen's less the frame and a panel where it has not, and the

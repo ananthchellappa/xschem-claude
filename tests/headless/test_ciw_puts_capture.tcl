@@ -34,7 +34,7 @@ set pc_puts0 [pc_puts_is]
 ## watchdog's wrapper (`::__wd_real_puts`, tests/headless/scratch.tcl) has no Tcl body, 0 when
 ## it is somebody's proc. Without the wrapper the same is asked of `::puts` itself. A capture
 ## that stood BEFORE this suite's first line is under the wrapper and reads 0 here, where a
-## comparison of before and after reads "the same" (issue 2275, the repair pass).
+## comparison of before and after reads "the same" (issue 2275).
 proc pc_puts_bottom_is_tcls {} {
   if {[llength [info commands ::__wd_real_puts]]} { return [catch {info body ::__wd_real_puts}] }
   return [catch {info body ::puts}]
@@ -43,7 +43,7 @@ set pc_bottom0 [pc_puts_bottom_is_tcls]
 ## ...and whether `::puts` ITSELF was, at this first read, the watchdog's own wrapper (its body
 ## calls `::__wd_real_puts`) or, without the wrapper, Tcl's own command. A capture that stood
 ## OVER the wrapper before this line is "the command of before" for the second leg and leaves
-## the bottom Tcl's own for the third: only this reads it (issue 2275, the last pass).
+## the bottom Tcl's own for the third: only this reads it (issue 2275).
 set pc_top0 [expr {[llength [info commands ::__wd_real_puts]] ? [string first ::__wd_real_puts $pc_puts0] >= 0 : $pc_puts0 eq {c}}]
 
 # run a command exactly as if typed + Enter

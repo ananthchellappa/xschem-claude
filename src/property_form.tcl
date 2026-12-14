@@ -1560,7 +1560,7 @@ proc slickprop::left_out_say {n total} {
 # looked at was gone (the symbol's own then holds), the form closed, and nothing was said.
 # What is written is as it was; the sentence is new. `All (same symbol)` makes the same
 # write over every device of the symbol on the sheet, and says the same sentence with its
-# own name. The driver's ruling R4 of 13 December 2026 (the second reading): EVERY field
+# own name. EVERY field
 # left empty says it, no list of count attributes decides it.
 # slickprop::count_emptied <old> <new>: asked by slickprop::do_apply BEFORE the write, for
 # the edit <old> -> <new> of the shown device under one of those two settings. Answers {}
@@ -1575,7 +1575,7 @@ proc slickprop::left_out_say {n total} {
 # first three by name; one field by its name, several in one sentence (the first three,
 # then how many more). Said at OK and at Apply, which make the same write; the short form
 # is kept (slickprop::emptysaid) for the form's own line where the form stays up
-# (slickprop::press_line, ruling R1).
+# (slickprop::press_line).
 proc slickprop::count_emptied {old new} {
   variable nav
   set toks {}
@@ -1622,7 +1622,7 @@ proc slickprop::count_emptied_say {lost} {
   catch {xschem::field_say $short}
   set emptysaid $short
 }
-# issues 2226 and 2266 (ruling R1): what this press said of the devices it wrote stands in
+# issues 2226 and 2266: what this press said of the devices it wrote stands in
 # the form's own line while the form stays up (Apply; the OK that issue 2226 keeps up):
 # issue 2226's short sentence first, then issue 2266's. Answers how many it wrote there.
 proc slickprop::press_line {{left {}} {empty {}}} {
@@ -1631,7 +1631,7 @@ proc slickprop::press_line {{left {}} {empty {}}} {
   if {[llength $t]} { catch {slickprop::limits_line [join $t {. }]} }
   return [llength $t]
 }
-# issue 2265 (ruling R3): 1 while the instance's form is up FOR WRITING (not the viewer of a
+# issue 2265: 1 while the instance's form is up FOR WRITING (not the viewer of a
 # read-only sheet, whose fields can be tried and never written) and holds a change that was
 # not applied. `here` 1: only when the form is of the window in front (the one Ctrl-w
 # would close). Reads only.
@@ -1736,7 +1736,7 @@ proc slickprop::after_apply {did press} {
     set shown {}
     catch {set shown [lindex [slickprop::limits_inputs [slickprop::result]] 0]}
     set line [lindex [devlim::press_say $press $shown] 0]
-    ## issue 2266 (ruling L2 of the last pass): the fields this press left empty on other
+    ## issue 2266: the fields this press left empty on other
     ## devices, as a line of its own under the corrections' lines (their cap is as it was)
     if {[info exists ::slickprop::emptysaid] && $::slickprop::emptysaid ne {}} { append line \n $::slickprop::emptysaid }
     slickprop::limits_line $line
@@ -1752,7 +1752,7 @@ proc slickprop::apply_now {} {
   # issue 2167: what this Apply corrected stands in the form, which stays up
   slickprop::after_apply $did $press
   # issue 2226: so does what this Apply left unwritten, where the limits said nothing
-  ## issue 2266 (ruling R1): and the fields this Apply left empty on other devices
+  ## issue 2266: and the fields this Apply left empty on other devices
   if {![llength $press]} { catch {slickprop::press_line $::slickprop::leftsaid $::slickprop::emptysaid} }
 }
 
@@ -1771,7 +1771,7 @@ proc slickprop::ok {} {
   # nothing. An OK that left nothing out closes at once, as ever.
   if {[info exists ::slickprop::leftsaid] && $::slickprop::leftsaid ne {} && [winfo exists .dialog]} {
     set left $::slickprop::leftsaid
-    set empty {} ; catch {set empty $::slickprop::emptysaid}   ;# issue 2266, ruling R1
+    set empty {} ; catch {set empty $::slickprop::emptysaid}   ;# issue 2266
     slickprop::after_apply $did $press
     catch {slickprop::limits_line $left}
     if {$empty ne {}} { catch {slickprop::press_line $left $empty} }   ;# issue 2266: both sentences

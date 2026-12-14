@@ -5,7 +5,7 @@
 #   selected device of the shown cell (a device that had 5000 or 7 then takes the symbol's
 #   own), the form closes, and nothing was said. Now one sentence says it, with the number
 #   of devices, in the Command window and in the status line of the schematic window.
-#   WHAT IS WRITTEN IS AS IT WAS (the driver's ruling 4 of 12 December 2026: the sentence only).
+#   WHAT IS WRITTEN IS AS IT WAS (the sentence only).
 #
 #   Z*  both arms: the command the form's OK gives (`xschem apply_properties selected ...`):
 #       what it writes is as it was, and it says nothing (the sentence is the form's)
@@ -77,7 +77,7 @@ proc counts {} { set r {} ; foreach i {RA RB RC RD RE RF} { lappend r [ns $i] } 
 # the two sentences, as the product says them
 proc SW {n who {scope {All Selected}} {tok ns}} { return "Edit properties: $tok was left empty with `Apply to` on `$scope`, so $tok was taken off $n devices ($who). Undo (u) puts it back." }
 proc SL {n {scope {All Selected}} {tok ns}} { return "$tok taken off $n devices: the field was empty and `Apply to` is on `$scope` (u undoes it)" }
-## ruling R4: several fields left empty in one press, named in one sentence
+## several fields left empty in one press, named in one sentence
 proc SW2 {n who toks {scope {All Selected}}} { return "Edit properties: $toks were left empty with `Apply to` on `$scope`, so they were taken off $n devices ($who). Undo (u) puts them back." }
 proc SL2 {n toks {scope {All Selected}}} { return "$toks taken off $n devices: the fields were empty and `Apply to` is on `$scope` (u undoes it)" }
 proc mults {} { set r {} ; foreach i {RA RB RC RD RE RF} { lappend r [pcall xschem getprop instance $i mult] } ; return $r }
@@ -292,7 +292,7 @@ if {$GUI} {
         set ::slickprop_apply_scope [expr {$scope0 ne {} ? $scope0 : {current}}]
         xschem unselect_all
 
-        ## ── M: EVERY FIELD LEFT EMPTY, NOT THE COUNTS ALONE (ruling R4) ──────────────────────
+        ## ── M: EVERY FIELD LEFT EMPTY, NOT THE COUNTS ALONE ──────────────────────
         proc formline {} {
             set w .dialog.flim
             if {![winfo exists $w]} { return {} }
@@ -313,7 +313,7 @@ if {$GUI} {
         set a [list [mults] [counts] [winfo exists .dialog] [said] [sline]]
         close_form
         xschem callback .drw 2 300 300 117 0 0 0 ; settle
-        check "T2266-M1 (ruling R4) three resistors selected, `Apply to` on All Selected, the mult field\
+        check "T2266-M1 three resistors selected, `Apply to` on All Selected, the mult field\
  emptied and OK: as before mult is taken off the three (the counts stay) and the form closes;\
  now the sentence names mult and the three devices, in the Command window and in the status\
  line; one `u` gives all back ({mult of the six; ns of the six; a form is up; the Command\
@@ -330,7 +330,7 @@ if {$GUI} {
         set a [list [mults] [counts] [winfo exists .dialog] [said] [sline]]
         close_form
         pcall xschem undo
-        check "T2266-M2 (ruling R4) the same with mult AND ns emptied in one press: both go off the\
+        check "T2266-M2 the same with mult AND ns emptied in one press: both go off the\
  three, and ONE sentence names both fields" \
             [list $a [mults] [counts]] [list [list {{} {} {} 1 1 1} {{} {} {} 7 1000 {}} 0 [list [SW2 3 {RA, RB, RC} {mult and ns}]] [SL2 3 {mult and ns}]] $m0 $START]
 
@@ -344,12 +344,12 @@ if {$GUI} {
         close_form
         pcall xschem undo
         set ::slickprop_apply_scope [expr {$scope0 ne {} ? $scope0 : {current}}]
-        check "T2266-M3 (ruling R1) the same with Apply: the form stays, and the short sentence stands\
+        check "T2266-M3 the same with Apply: the form stays, and the short sentence stands\
  in the form's own line, drawn, inside the form and on the screen ({mult of the six; a form\
  is up; the Command window; the form's own line}; mult after the undo)" \
             [list $a [mults]] [list [list {{} {} {} 1 1 1} 1 [list [SW 3 {RA, RB, RC} {All Selected} mult]] [SL 3 {All Selected} mult]] $m0]
 
-        ## ── ruling L2 of the last pass: THE PRESS ALSO CORRECTS A NUMBER (issue 2167's lines) ──
+        ## ── THE PRESS ALSO CORRECTS A NUMBER (issue 2167's lines) ──
         ## mult and ns emptied and L typed below its minimum on three resistors: three
         ## corrections (the form's line holds two and the closing one), and this issue's sentence
         ## as a line of its own under them. L is typed last: the press corrects it, not the
@@ -380,7 +380,7 @@ if {$GUI} {
         }
         set want [list {0.5 0.5 0.5} 1 [list [SW2 3 {RA, RB, RC} {mult and ns}]] 4 1 {and 1 more: see the Command window} [SL2 3 {mult and ns}] 1]
         set a [m_press apply]
-        check "T2266-M4 (ruling L2) three resistors, `All Selected`, mult and ns emptied AND L typed below\
+        check "T2266-M4 three resistors, `All Selected`, mult and ns emptied AND L typed below\
  its minimum, Apply: the limits correct L on the three and the form's own line holds their\
  lines as before (two and the closing one); this issue's sentence stands under them as a line\
  of its own, and the form's buttons are in view ({L of the three; a form is up; the Command\
@@ -390,7 +390,7 @@ if {$GUI} {
             [list $a [counts] [Ls]] [list $want $START {1 1 1}]
         set a [m_press ok]
         set ::slickprop_apply_scope [expr {$scope0 ne {} ? $scope0 : {current}}]
-        check "T2266-M5 (ruling L2) the same at OK, which issue 2167 keeps up for the corrections: the\
+        check "T2266-M5 the same at OK, which issue 2167 keeps up for the corrections: the\
  same lines in the form's own line" \
             [list $a [counts] [Ls]] [list $want $START {1 1 1}]
         xschem unselect_all

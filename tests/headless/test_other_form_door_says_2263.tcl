@@ -189,7 +189,7 @@ if {!$GUI} {
   ## with the status line and the windows that came, `after` is run (one key further on), and
   ## the form is left by `how` (a button's text). The record's place is taken when the poll
   ## starts.
-  ## the form's own line as the eye has it (ruling R1): its text when the line is drawn, lies
+  ## the form's own line as the eye has it: its text when the line is drawn, lies
   ## inside the form and on the screen; {} when the form has no line; a word when it has one
   ## that is not in view
   proc t_formline {} {
@@ -318,12 +318,12 @@ if {!$GUI} {
  windows that came; raised; the form's title}; the sheet} of each)" \
     $r8 [list [list 1 left $said $sheet0] [list 1 left $said $sheet0] [list 1 left $said $sheet0]]
 
-  ## where the eye is (ruling R1): the status line can be under the screen's edge and the
+  ## where the eye is: the status line can be under the screen's edge and the
   ## Command window under the main window; the form that is up is in view
   set r [t_case {xschem select instance x1} $E_inst {xschem unselect_all ; xschem select text 0 ; t_key 113 0} Cancel]
   set fv1 $::t_flim
   set r2 [t_case {xschem select instance x1} $E_inst {t_key 113 0} Cancel]
-  check "V1-2263 (ruling R1) the form of x1 is up and q is pressed for the text ALPHA: the line also\
+  check "V1-2263 the form of x1 is up and q is pressed for the text ALPHA: the line also\
  stands in the form's own line, drawn, inside the form and on the screen; q pressed on x1\
  itself (the form's own door) writes nothing there ({how the form was left; the form's own\
  line} of each)" \

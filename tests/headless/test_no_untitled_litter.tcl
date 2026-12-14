@@ -476,7 +476,7 @@ foreach {nm verdict needs_display} $q_children {
     if {[lsearch -exact $gained xschem_library/examples/$q_cell~.sch] >= 0} {
       ## removed by its own name only: the tree's root not empty, the file exactly that name
       ## in the tree's examples folder, a plain file (never a folder, never a pattern).
-      ## LIMIT (issue 2275, the last pass; read, not driven): the removal knows the file by
+      ## LIMIT (issue 2275; read, not driven): the removal knows the file by
       ## its name and by "it did not stand before the child", never by its MAKER. An xschem
       ## of the other lane, or a person who edits examples/Q1.sch or nand2.sch in this tree
       ## with autosave on in the same seconds, loses that autosave file here.

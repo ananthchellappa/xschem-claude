@@ -1593,7 +1593,7 @@ startup_quiz::add close-quit-say-form-up {
          && [P_body ::form_holds_question {first: nothing was closed ($verb)}]
          && [P_body ::property_form_up {{Edit Pin}}]}
 }
-# Issue 2265, its second reading (the driver's ruling R3 of 13 December 2026).
+# Issue 2265.
 startup_quiz::add form-typed-not-lost-at-close {
   type tf  kind myth  topic {Closing a tab}
   q   {The form Edit Properties holds a value you typed and did not apply, and the sheet has

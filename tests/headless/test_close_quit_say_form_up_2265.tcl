@@ -56,10 +56,10 @@ proc t_rd {path} { set f [::open $path r] ; set d [read $f] ; ::close $f ; retur
 ## the two sentences, as the product says them
 proc SAYW {verb form again} { return "$verb: nothing was closed, because the question about the unsaved changes cannot be asked while the form `$form` is open. Close that form first, then $again." }
 proc SAYS {verb form} { return "Close the form `$form` first: nothing was closed ($verb)" }
-## ruling R3: the form holds a change that was not applied (the sheet has nothing unsaved)
+## the form holds a change that was not applied (the sheet has nothing unsaved)
 proc SAYTW {verb form again} { return "$verb: nothing was closed, because the form `$form` holds a change that was not applied. Press OK or Cancel in that form first, then $again." }
 proc SAYT {verb form} { return "Press OK or Cancel in the form `$form` first: nothing was closed ($verb)" }
-## ruling R5: a question that could not be asked at another door (`ask` is its first line)
+## a question that could not be asked at another door (`ask` is its first line)
 proc SAYAW {ask form} { return "The question `$ask` cannot be asked while the form `$form` is open, so nothing was done. Close that form first, then do it again." }
 proc SAYA {form} { return "Close the form `$form` first: a question could not be asked, nothing was done" }
 
@@ -78,6 +78,22 @@ t_wr [file join $LIB sub.sch] "$head\nN 0 0 100 0 {lab=A}\nC {[file join $LIB le
 set FA [t_wr [file join $scratch fa.sch] "$head\nT {ALPHA} -200 -100 0 0 0.4 0.4 {}\nC {[file join $LIB sub.sym]} 0 0 0 0 {name=xa1 note=NOTE_A}\n"]
 set FB [t_wr [file join $scratch fb.sch] "$head\nT {BETA} -200 -100 0 0 0.4 0.4 {}\nN -200 100 -100 100 {lab=WIRE_B}\nC {[file join $LIB sub.sym]} 0 0 0 0 {name=xb1 note=NOTE_B}\n"]
 set md5 [list [t_rd $FA] [t_rd $FB]]
+
+## The two procs that take the line off the status line WRITE A BLANK there. An empty text
+## only releases the line's hold and leaves its words standing until something else is said
+## (statusmsg(), src/scheduler.c): the form would be gone and the line still read. Row C7
+## below reads the same after a real Cancel; this row does not wait for another writer.
+set dn {}
+foreach d [list [list form_line_down .dialog [SAYS Close {Edit Properties}]] form_line_gone] {
+  catch {xschem statusmsg -hold [SAYS Close {Edit Properties}]}
+  set was [expr {[xschem get statusmsg] eq [SAYS Close {Edit Properties}]}]
+  catch {uplevel #0 $d}
+  lappend dn [list $was [string trim [xschem get statusmsg]] [xschem get statusmsg_hold]]
+}
+check "D1-2265 the line is taken off the status line, not only released: with the line held\
+ there, form_line_down (the form is closed) and form_line_gone (the door went through) each\
+ leave a blank and no hold ({the line was there; what the status line reads, trimmed; held}\
+ of each)" $dn {{1 {} 0} {1 {} 0}}
 
 if {!$GUI} {
   xschem load $FA
@@ -177,7 +193,7 @@ if {!$GUI} {
     ::t_ciw_real $line $tag
     return
   }
-  ## the form's own line as the eye has it (ruling R1): its text when the line is drawn, lies
+  ## the form's own line as the eye has it: its text when the line is drawn, lies
   ## inside the form and on the screen; {} when the form has no line; a word when it has one
   ## that is not in view
   proc t_formline {} {
@@ -307,7 +323,7 @@ if {!$GUI} {
     [t_noform B t_ctrlw {}] [list 1 $row {} [list $headB] {}]
   set r [t_case none {xschem select instance xb1} t_q $E_inst t_ctrlw]
   set fC3 $::t_flim
-  check "C3-2265 (ruling R3) the second tab is NOT edited, the form of xb1 is up with a note typed\
+  check "C3-2265 the second tab is NOT edited, the form of xb1 is up with a note typed\
  and not applied, Ctrl-w with the keyboard on the sheet: nothing closes and no question is\
  tried, the form keeps the note, and one line names the form and its cure: `[SAYT Close $EP]`\
  in the status line and in the form's own line, the whole sentence once in the Command window\
@@ -396,17 +412,17 @@ if {!$GUI} {
  ever, and answered Cancel nothing closes and nothing is said" \
     [t_noform B {menu_pick File {Quit Xschem}} {}] [list 1 $row {} [list $headB] {}]
   set r [t_case B {xschem select instance xb1} t_q $E_inst {quit_xschem {} close}]
-  check "K3-2265 (ruling R3, the open point 1) the main window's close button where it ends xschem\
+  check "K3-2265 (the issue's open point 1) the main window's close button where it ends xschem\
  (`quit_xschem {} close`) with the form up and the tab edited says the Quit's line with its own\
  cure (`close the window again`): no question is tried, nothing closes, the form keeps the\
  note" \
     $r [list left [list 1 1 $EP 1 [SAYS Quit $EP] [list [SAYW Quit $EP {close the window again}]] {} {}] {} 1]
 
-  ## ── P: THE READ-ONLY VIEWER IN THE QUESTION'S PLACE (ruling R2) ─────────────────────────
+  ## ── P: THE READ-ONLY VIEWER IN THE QUESTION'S PLACE ─────────────────────────
   set RO {Properties (read-only)}
   set r [t_case A {xschem set readonly 1 ; xschem select instance xb1} t_q {} {menu_pick File {Quit Xschem}}]
   set fP1 $::t_flim
-  check "P1-2265 (ruling R2) the unsaved edit is in the first tab; the second tab's sheet is\
+  check "P1-2265 the unsaved edit is in the first tab; the second tab's sheet is\
  read-only and q on its block gives the viewer `$RO`; File > Quit Xschem: the line names the\
  viewer, in the status line, in the Command window and in the viewer's own line; nothing\
  closes ({how the case ended; {tabs beside the first; the second tab is in front; the form's\
@@ -414,23 +430,23 @@ if {!$GUI} {
     [list [lindex $r 0] [lrange [lindex $r 1] 0 2] [lrange [lindex $r 1] 4 7] $fP1] \
     [list left [list 1 1 $RO] [list [SAYS Quit $RO] [list [SAYW Quit $RO {quit again}]] {} {}] [SAYS Quit $RO]]
   set r [t_case B {xschem set readonly 1 ; xschem select instance xb1} t_q {} t_ctrlw]
-  check "P2-2265 (ruling R2) the second tab is edited and then made read-only, the viewer `$RO` is\
+  check "P2-2265 the second tab is edited and then made read-only, the viewer `$RO` is\
  up, Ctrl-w: the line names the viewer and nothing closes" \
     [list [lindex $r 0] [lrange [lindex $r 1] 0 2] [lrange [lindex $r 1] 4 7]] \
     [list left [list 1 1 $RO] [list [SAYS Close $RO] [list [SAYW Close $RO {press Ctrl-w again}]] {} {}]]
 
-  ## ── O: THE OTHER DOORS THAT MUST ASK (ruling R5) ────────────────────────────────────────
+  ## ── O: THE OTHER DOORS THAT MUST ASK ────────────────────────────────────────
   set saveq {save file?}
   set oline [list 1 1 $EP 1 [SAYA $EP] [list [SAYAW $saveq $EP]] [list $saveq] {}]
   set r [t_case B {xschem select instance xb1} t_q $E_inst {set ::t_pick [menu_pick File Open]}]
   set fO1 $::t_flim
-  check "O1-2265 (ruling R5) the second tab is edited, the form of xb1 is up with a note typed, File >\
+  check "O1-2265 the second tab is edited, the form of xb1 is up with a note typed, File >\
  Open: its question `$saveq` cannot come: one line says so and names the form, in the status\
  line, in the Command window and in the form's own line; nothing is opened, nothing closes\
  ({the entry was found; how the case ended; the state; -; the files}; the form's own line)" \
     [list $::t_pick $r $fO1] [list picked [list left $oline {} 1] [SAYA $EP]]
   set r [t_case B {xschem select instance xb1} t_q $E_inst {set ::t_pick [menu_pick File {Clear Schematic}]}]
-  check "O2-2265 (ruling R5) the same at File > Clear Schematic: the sheet is not cleared" \
+  check "O2-2265 the same at File > Clear Schematic: the sheet is not cleared" \
     [list $::t_pick $r] [list picked [list left $oline {} 1]]
 
   ## the way up from an edited block: the block of xb1 is entered, a wire is drawn in it, the
@@ -438,7 +454,7 @@ if {!$GUI} {
   set r [t_case none {xschem select instance xb1 ; xschem descend ; catch {update} ; xschem wire 700 700 800 700 ; xschem unselect_all ; xschem select instance l1} \
     t_q {t_type .dialog NOTE_L NOTE_TYPED} {xschem go_back ; catch {update}} {xschem get currsch}]
   set q3 [lindex [lindex $r 1] 6]
-  check "O3-2265 (ruling R5) the same at the way up from an edited block (the block of xb1 entered,\
+  check "O3-2265 the same at the way up from an edited block (the block of xb1 entered,\
  a wire drawn in it, the form of its device up with a note typed): the question cannot come,\
  the line says so, and the window stays one level down ({how the case ended; one question was\
  tried; {tabs beside the first; the second tab is in front; the form's title; the typed note\
@@ -458,16 +474,16 @@ if {!$GUI} {
     [list [lindex $r 0] {*}[lrange [lindex $r 1] 0 0] {*}[lrange [lindex $r 1] 2 6]] \
     [list left 1 $EP 1 $row {} [list $headB]]
 
-  ## the status line's copy comes down with the form (ruling R7): Cancel in the form after
+  ## the status line's copy comes down with the form: Cancel in the form after
   ## the refused Ctrl-w
   set r [t_case B {xschem select instance xb1} t_q $E_inst t_ctrlw \
     {t_btn .dialog Cancel ; catch {update} ; list [winfo exists .dialog] [expr {[xschem get statusmsg] eq [SAYS Close {Edit Properties}]}]}]
-  check "C7-2265 (ruling R7) after the refused Ctrl-w the form is left by Cancel: the status line no\
+  check "C7-2265 after the refused Ctrl-w the form is left by Cancel: the status line no\
  longer reads the line ({how the case ended; the line was in the status line; {a form is up;\
  the status line still reads the line}})" \
     [list [lindex $r 0] [expr {[lindex [lindex $r 1] 4] eq [SAYS Close $EP]}] [lindex $r 2]] [list left 1 {0 0}]
 
-  ## ── E: THE FORM OF A PIN PLACED ON THE SHEET, `Edit Pin` (ruling L1 of the last pass) ────
+  ## ── E: THE FORM OF A PIN PLACED ON THE SHEET, `Edit Pin` ────
   ## The second sheet is a COPY of fb.sch with one pin added to the copy's file; `q` on the
   ## pin gives schpin::edit_form, whose title is `Edit Pin`. It does not wait.
   set PF {Edit Pin}
@@ -476,18 +492,18 @@ if {!$GUI} {
   set FB0 $FB ; set md50 $md5
   set FB $FP ; set md5 [list [t_rd $FA] [t_rd $FP]]
   set r [t_case B {xschem select instance p1} t_q $E_pin t_ctrlw]
-  check "E1-2265 (ruling L1) the second tab is edited, q on its pin p1 gives the form `$PF`, a name\
+  check "E1-2265 the second tab is edited, q on its pin p1 gives the form `$PF`, a name\
  is typed, Ctrl-w: no question is tried, nothing closes, the form keeps the name, and the line\
  names that form, in the status line and once in the Command window ({how the case ended;\
  {tabs beside the first; the second tab is in front; the form's title; the typed name is in\
  it; the status line; the Command window; questions tried; raised}; -; the files})" \
     $r [list left [list 1 1 $PF 1 [SAYS Close $PF] [list [SAYW Close $PF {press Ctrl-w again}]] {} {}] {} 1]
   set r [t_case B {xschem select instance p1} t_q $E_pin {menu_pick File {Quit Xschem}}]
-  check "E2-2265 (ruling L1) the same at File > Quit Xschem: the Quit's line names `$PF`, nothing\
+  check "E2-2265 the same at File > Quit Xschem: the Quit's line names `$PF`, nothing\
  closes" \
     $r [list left [list 1 1 $PF 1 [SAYS Quit $PF] [list [SAYW Quit $PF {quit again}]] {} {}] {} 1]
   set r [t_case none {xschem select instance p1} t_q $E_pin t_ctrlw]
-  check "E3-2265 (ruling L1, the sibling of R3) the second tab is NOT edited, the form `$PF` of its\
+  check "E3-2265 (the sibling of row C3) the second tab is NOT edited, the form `$PF` of its\
  pin is up with a name typed and not applied, Ctrl-w: the sheet does not close under the form\
  and the name is kept; one line names the form and its cure" \
     $r [list left [list 1 1 $PF 1 [SAYT Close $PF] [list [SAYTW Close $PF {press Ctrl-w again}]] {} {}] {} 1]
@@ -499,13 +515,13 @@ if {!$GUI} {
     [list left 0 0 {}]
   set FB $FB0 ; set md5 $md50
 
-  ## ── G: THE LINE GOES WHEN ITS DOOR GOES THROUGH (ruling L3 of the last pass) ─────────────
+  ## ── G: THE LINE GOES WHEN ITS DOOR GOES THROUGH ─────────────
   ## Ctrl-w refused for a typed note (row C3's state); the note is taken back in the field;
   ## Ctrl-w again closes the sheet under the form, as it does with nothing typed
   set r [t_case none {xschem select instance xb1} t_q $E_inst t_ctrlw \
     {t_type .dialog NOTE_TYPED NOTE_B ; catch {update} ; t_ctrlw
      list [xschem get ntabs] [winfo exists .dialog] [t_formline] [expr {[xschem get statusmsg] eq [SAYT Close {Edit Properties}]}]}]
-  check "G1-2265 (ruling L3) Ctrl-w refused for a typed note, the note taken back in the field,\
+  check "G1-2265 Ctrl-w refused for a typed note, the note taken back in the field,\
  Ctrl-w again: the tab closes under the form, and the line `nothing was closed` stands no\
  longer in the form's own line nor in the status line ({how the case ended; the line was in\
  the status line after the refusal; {tabs beside the first; the form is up; the form's own\
@@ -524,8 +540,8 @@ if {!$GUI} {
     [list $::t_kb [lindex $r 0] [lindex [lindex $r 1] 0] [lindex [lindex $r 1] 2] [lindex [lindex $r 1] 3] [llength [lsearch -all -glob [lindex [lindex $r 1] 5] {Close: nothing was closed*}]] [lindex [lindex $r 1] 6]] \
     [list .drw left 0 $EP 1 0 {}]
 
-  ## ── V: WHERE THE EYE IS (ruling R1) ─────────────────────────────────────────────────────
-  check "V1-2265 (ruling R1) while the instance's form is up each sentence also stands in the form's\
+  ## ── V: WHERE THE EYE IS ─────────────────────────────────────────────────────
+  check "V1-2265 while the instance's form is up each sentence also stands in the form's\
  own line, drawn, inside the form and on the screen (after Ctrl-w of row C1; after File > Quit\
  Xschem of row Q1); the form `Enter text` has no line of its own (row Q4: the status line and\
  the Command window carry it)" \
@@ -612,7 +628,7 @@ if {!$GUI} {
     $rw2 [list left [list 1 0 $EP 1 [SAYS Quit $EP] [list [SAYW Quit $EP {quit again}]] {} {}] 1]
 
   ## ── Q6, Q7: NOTHING UNSAVED AND A FORM THAT HOLDS A CHANGE, AT THE DOORS THAT END XSCHEM ──
-  ## (ruling R3). The code before ended xschem here with no word. For these rows the two
+  ##. The code before ended xschem here with no word. For these rows the two
   ## commands of the Quit's last step are held back and counted, so that a red row is a row
   ## and not the suite's end.
   set ::t_exits {}
@@ -630,16 +646,16 @@ if {!$GUI} {
   set e8 $::t_exits ; set ::t_exits {}
   set FB $FB0 ; set md5 $md50
   rename ::xschem {} ; rename ::t_real_xschem ::xschem
-  check "Q6-2265 (ruling R3) no sheet has an unsaved edit, the form of xb1 is up with a note typed and\
+  check "Q6-2265 no sheet has an unsaved edit, the form of xb1 is up with a note typed and\
  not applied, File > Quit Xschem: xschem does not end and nothing closes; one line names the\
  form and its cure, in the status line, once in the Command window and in the form's own\
  line; the form keeps the note ({steps of the end that were taken; the case; the form's own\
  line})" \
     [list $e6 $r6 $f6] [list {} [list left [list 1 1 $EP 1 [SAYT Quit $EP] [list [SAYTW Quit $EP {quit again}]] {} {}] {} 1] [SAYT Quit $EP]]
-  check "Q7-2265 (ruling R3) the same at the main window's close button where it ends xschem\
+  check "Q7-2265 the same at the main window's close button where it ends xschem\
  (`quit_xschem {} close`): the cure reads `close the window again`" \
     [list $e7 $r7] [list {} [list left [list 1 1 $EP 1 [SAYT Quit $EP] [list [SAYTW Quit $EP {close the window again}]] {} {}] {} 1]]
-  check "E5-2265 (ruling L1, the sibling of R3) no sheet has an unsaved edit, the form `$PF` of the\
+  check "E5-2265 (the sibling of row Q6) no sheet has an unsaved edit, the form `$PF` of the\
  pin is up with a name typed and not applied, File > Quit Xschem: xschem does not end, the\
  name is kept, the Quit's line names the form and its cure ({steps of the end that were taken;\
  the case})" \

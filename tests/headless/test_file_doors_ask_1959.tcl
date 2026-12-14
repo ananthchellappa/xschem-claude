@@ -56,7 +56,7 @@ source [file join [file dirname [info script]] scratch.tcl]
 
 # the bound of group T's wait for a box, in ms (T_1959_BOX_BOUND replaces it for a run)
 set ::BOX_BOUND0 20000
-# the ONE line (issue 2275, the last pass): every `T_1959_*` of the environment, and what it does
+# the ONE line (issue 2275): every `T_1959_*` of the environment, and what it does
 proc t1959_note {} {
     set b0 $::BOX_BOUND0
     set s {}
@@ -746,7 +746,7 @@ group T {
         #                               it had been answered; the row is red with it
         #   the-rows-own-box-was-replaced  the box that came while the row's own stood has its path:
         #                               the row's own is gone unlooked-at
-        # EVERY STATE OF THE WAIT ANSWERS A BOX THAT STANDS (the repair pass of issue 2275): the
+        # EVERY STATE OF THE WAIT ANSWERS A BOX THAT STANDS (issue 2275): the
         # row's own box by its look, a box after the bound or after the end mark by a timer, and
         # a box nobody waits for (a second one in a row, one between two rows) by a timer with
         # Cancel, which changes nothing; row T6 names every such box, and row T7 drives the case
@@ -796,7 +796,7 @@ group T {
             foreach c [winfo children .] { if {[string match *__tk__messagebox $c]} { set w $c } }
             return $w
         }
-        # WHICH BOX A WINDOW IS (issue 2275, the last pass): every box of one parent has the same
+        # WHICH BOX A WINDOW IS (issue 2275): every box of one parent has the same
         # Tk path (Tk destroys a box of that name before it makes the next), so the path alone
         # does not tell the row's own box from one that took its place. The X window id is new
         # with every creation: the pair is what the wait compares and what an answer by a timer
@@ -935,7 +935,7 @@ group T {
                 default {
                     # answered, late-answered, off: the row's box has had its answer, or no row
                     # waits, and one more box came (a product that asks twice; a chain of an
-                    # earlier start). It stood until the suite's time limit before the repair pass
+                    # earlier start). Left alone it stands until the suite's time limit
                     box_stray $w
                 }
             }
@@ -1100,11 +1100,11 @@ group T {
         check "T6 NO BOX CAME THAT NO ROW WAITED FOR, in rows T1 to T5 (a second box inside a row, a box between two\
                rows: each is answered with Cancel and named here)" $::BOX_STRAY {}
 
-        # THE WAIT ITSELF, DRIVEN: A PRODUCT THAT ASKS TWICE IN ONE START (the second reader's probe
-        # made a row; the repair pass of issue 2275). For this one start the question's own proc asks
+        # THE WAIT ITSELF, DRIVEN: A PRODUCT THAT ASKS TWICE IN ONE START (issue 2275).
+        # For this one start the question's own proc asks
         # again after an answer that left the file. The row's own box is answered by its look; the
-        # second box is nobody's: the wait answers it and the row has the word. Before the repair
-        # pass it stood until the suite's time limit. THE ROW IS BOUNDED BY A TIMER OF ITS OWN: a
+        # second box is nobody's: the wait answers it and the row has the word. Left alone
+        # it stands until the suite's time limit. THE ROW IS BOUNDED BY A TIMER OF ITS OWN: a
         # box that still stands 9 s after the arm is answered by the row itself, and the row is red
         # for it. The four switches are off for this row (it brings its own fault).
         fresh ; earlier
@@ -1113,8 +1113,8 @@ group T {
         set ::T7_ASKS 0 ; set ::T7_BOUND 0 ; set ::BOX_STRAY {}
         rename ::xschem_recover_backup ::fd_t7_recover
         # (the second question follows a call that SHOWED its box: a call that asked nothing
-        # before the row's own is not the one that is doubled; before the last pass of issue
-        # 2275 such a call used the row's one doubling up: forced, never seen. The red that
+        # before the row's own is not the one that is doubled: counted,
+        # such a call would use the row's one doubling up: forced, never seen. The red that
         # WAS seen, a second question that showed no box, came from the fixture: see `earlier`)
         proc ::xschem_recover_backup {args} {
             set n0 $::BOX_CALLS

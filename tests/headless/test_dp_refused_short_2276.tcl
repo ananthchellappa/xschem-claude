@@ -34,8 +34,8 @@
 #   K2276-6  where issue 2236's short form stands (`Selected result not
 #            read`), it stays at a Direct Plot refused before the read
 #   K2276-7  the third place: the status line of the
-#            schematic window that holds the design; it is polite (the last
-#            pass): a line that window still holds is left standing
+#            schematic window that holds the design; it is polite:
+#            a line that window still holds is left standing
 #
 # REGISTERED IN `hcases` AND `dcases`.
 #
