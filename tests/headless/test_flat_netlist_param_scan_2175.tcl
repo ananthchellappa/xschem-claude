@@ -331,9 +331,9 @@ foreach a $awks {
         L1 "a MOSFET's last field (`W=7 L=LL`, the block placed with `LL=4k`)" \
            "x1 N 0 blk LL=4k\n.param LL=1u" ".subckt blk A B LL=1k\nM1 A A B B NM W=7 L=LL\n.ends" \
            M1_X1 {M1_X1 N N 0 0 NM W=7 L=4K} \
-        L2 "two names in one field, the second ends it (`R=RV+RW`)" \
+        L2 "two names in one field, the second ends it (`R=RV+RW`; the first number in round brackets since issue 2289: both simulators read `R=3K+2K` as 2K, 2 V for the hierarchical netlist's 5 V)" \
            "x1 N 0 blk RV=3k RW=2k\n.param RV=1k RW=1k" ".subckt blk A B RV=1k RW=1k\nR1 A B R=RV+RW\n.ends" \
-           R1_X1 {R1_X1 N 0 R=3K+2K} \
+           R1_X1 {R1_X1 N 0 R=(3K)+2K} \
         L3 "the value handed down is an expression of a top-level name (`RV={G*2}`)" \
            "x1 N 0 blk RV={G*2}\n.param G=1k RV=1k" ".subckt blk A B RV=1k\nR1 A B R=RV\n.ends" \
            R1_X1 {R1_X1 N 0 R={G*2}} \

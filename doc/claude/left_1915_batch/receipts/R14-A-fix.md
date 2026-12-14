@@ -247,10 +247,13 @@ as it was written; each of its points is answered there.)
 
 ## Join
 
-Whole for both parts and for the repair pass of part 2. Part 1 is in the copy as `2e4c983e9`
-(in the user's tree as `65bafd674`); the lines marked PART 2 are what the uncommitted work on top
-of it adds, the lines marked REPAIR what the repair pass of part 2 adds on top of that (the list
-of the files: `## Repair pass (part 2)`, "Files changed"; the same ten paths as part 2).
+Whole for the three parts. Part 1 is in the user's tree as `65bafd674`; parts 1 and 2 with
+their passes are in the merge copy and in this copy as `5594a2e29` (not landed when part 3 was
+built). The lines marked PART 2 are what part 2 added, the lines marked REPAIR and LAST what
+its two passes added; **the lines marked PART 3 are the uncommitted work of part 3 on top of
+`5594a2e29`** (its files: `## Part 3`, "Files changed"), and the lines marked PART 3 REPAIR
+what its repair pass added on top of that, uncommitted too (`## Part 3, repair pass`); the
+lines marked PART 3 LAST what its last small pass added (`## Part 3, the last small pass`).
 
 - `src/flatten.awk`: nobody else of the batch changes it. For the port the file goes as it is
   (the flat arm of proc `netlist` and proc `flat_netlist_say` went with issue 2175). PART 2: two
@@ -262,8 +265,34 @@ of the files: `## Repair pass (part 2)`, "Files changed"; the same ten paths as 
   `.inclu`, `.includ`. LAST: those three tests go by the beginning of the first word (`\.INC`,
   `\.LIB`: one pattern); `flat_pwl_point()` also answers for a point of a comma list of a
   field (its last two lines and its first test).
-- `src/xschem.tcl`: NOT changed by either part (the plan gives `flat_netlist_say` to item A: it is
-  as it was).
+  PART 3: the main rule's test for the top cell (the variable `first_subckt` is gone); the END
+  block's scan (the list of open pairs, the call `flat_outside(j, flat_level) # issue 2287`,
+  the calls of `flat_twice_scan()` and `flat_model_scan()`, `flat_model_read()` behind
+  `flat_twice_read()`); in `expand()` the loop's bounds `lo` and `hi`, the POLY arm, the
+  expression arm, the word arm, the arm of the `.save`, `.print` and `.probe` lines, the arm
+  of every other line; `getnode()` and `flat_held_other()` ask the PATH, not the cell's name,
+  for the top level; one condition in `flat_put_in()`; new functions (`flat_outside`,
+  `flat_model_scan`, `flat_model_key`, `flat_model_read`, `flat_model_twice`,
+  `flat_model_again`, `flat_as_field`, `flat_isrc`). The lines the
+  tips' proofs quote are byte for byte as they were (`flat_held_end() # issue 2247`,
+  `" of its block " blk "."`, the `while` line and the pattern line of `subst_param()`, the
+  main rule's test for a line that names a file). For the port the file goes whole.
+  PART 3 REPAIR: the END block notes each `.MODEL` and `.FUNC` line and scans them behind
+  `flat_twice_read()` and the new `flat_placed_all()` (with `flat_cells` and `flat_dev` filled
+  by the scan); in `expand()` the two calls of `flat_isrc()` hand it the cell's name, and the
+  arm of every other line counts `.IF` and `.ENDIF` and hands `flat_model_again()` the path;
+  ONE condition in `subst_param()`, between the line that takes the text up to the name and
+  the line that sets `s` (the `while` line and the pattern line are byte for byte as the
+  tips' proofs quote them); `flat_isrc()` written again; `flat_model_again()` keeps the path
+  of the first writing; one condition in `flat_model_read()`; new functions
+  (`flat_placed_all`, `flat_placed`). PART 3 LAST: one expression in `flat_placed()` (the
+  end of a cell handed to itself as `subckt[nm, "last"] + 0`).
+- `src/xschem.tcl`: NOT changed by any part (the plan gives `flat_netlist_say` to item A: it is
+  as it was). PART 3: a comment in proc `netlist_unworked_more_words` says the flattener keeps
+  nothing of what stands between the definitions. The code there rests on the COMMENT lines
+  between the definitions, and those are still not written; the sentence is too wide now for
+  a line that is no comment (a `.GLOBAL` line, a symbol's `.include`). Not changed: the file is
+  not this item's.
 - `src/startup_quiz_bank.tcl`: part 1 replaced one entry in place
   (`flat-netlist-own-name-expression-said` is gone, `flat-netlist-block-value-said` stands where
   it stood). Its proof quotes `flat_held_end() # issue 2247` and `" of its block " blk "."` of
@@ -277,10 +306,23 @@ of the files: `## Repair pass (part 2)`, "Files changed"; the same ten paths as 
   quotes the main rule's test as it is now (`\.INC(L|LU|LUD)?[ \t]` in it); the `while` line
   and the pattern line of `subst_param()` are byte for byte as the other proof quotes them.
   LAST: that proof quotes the test with the one pattern, `!~/^[ \t]*(\.INC|\.LIB|\.WRITE|WRITE)/`.
+  PART 3: one entry added right behind `flat-netlist-lib-line-keeps-path`, under a comment line
+  `# Issue 2287.`: `flat-netlist-holds-text-outside-cells`; topic `Flat netlist` holds SIX, the
+  cap: the next question on the flat netlist needs another topic. Its proof quotes
+  `flat_outside(j, flat_level) # issue 2287` of `src/flatten.awk` and the menu line of
+  `Flat netlist`. PART 3 REPAIR: no entry added or changed; the lines the proofs quote are
+  as they were.
 - `tests/run_regression.tcl`: part 1 changed nothing (the suite of issue 2175 is in both lists
   already). PART 2: one entry, `"headless/test_flat_netlist_lib_line_keeps_path_2248"`, in
   `hcases` and in `dcases`, each time right ahead of `"headless/test_no_untitled_litter"`, which
-  stays last.
+  stays last. PART 3: one entry more, `"headless/test_flat_netlist_outside_cells_2287"`, in
+  both lists, between that entry and `"headless/test_no_untitled_litter"`.
+- `tests/headless/test_flat_netlist_outside_cells_2287.tcl`: PART 3, new; the rows of issues
+  2287, 2288 and 2289 (`A2287-...`, `A2288-...`, `A2289-...`). It runs ngspice from the PATH
+  for its rows S (`skip:` lines where none is) and loads four sheets of `xschem_library`
+  (never saved). PART 3 REPAIR: rows `A2288-M7` to `M11`, `A2289-V6`, `A2289-V7` (each under
+  `awk` and `mawk`), `A2288-S2`, `A2289-S3`; 79 checks. PART 3 LAST: rows `A2288-M12` to `M15` (each under `awk`
+  and `mawk`), three lines of the header, one comment reworded; 87 checks.
 - `tests/headless/test_flat_netlist_lib_line_keeps_path_2248.tcl`: PART 2, new. REPAIR: rows
   `A2248-K15` to `K18` and `A2248-S2`. LAST: rows `A2248-K19` to `K25` new, row `A2248-K12`
   turned (its control is a first word shorter than `.inc` or `.lib`).
@@ -290,13 +332,20 @@ of the files: `## Repair pass (part 2)`, "Files changed"; the same ten paths as 
   ngspice on the PATH; a `skip:` line where none is); rows `F2175-A2`, `F2175-R1` to `R3` and
   `A2247-H9` turned (their texts hold the round brackets); the control copy of rows E calls
   `flat_put_in()`. LAST: rows `A2247-W23` to `W25` (a point of a comma list of a field).
+  PART 3: ONE row turned, `A2247-L2` (its expected line is `R1_X1 N 0 R=(3K)+2K`, and its
+  words name why: the line it held was read as 2 V for 5 V; finding F8 of part 3).
 - `doc/claude/TEST_LESSONS.md`: SIX bullets of item A in section 4, one after another, behind
   the two of issue 2175: part 1's three ("The error output of a step, merged ...", "A row that
   pins a sentence as SAID ...", "A deck handed to ONE step of a pipe ..."), PART 2's two ("A
   row written to hold on both sides of a coming change ...", "A control copy of the old code
   compares \"the same bytes\" only until ..."), REPAIR's one ("A text that LOOKS bracketed is
   not one the simulator reads as bracketed ..."). The plan does not list item A among that
-  file's writers: a join by hand.
+  file's writers: a join by hand. PART 3: three bullets more right behind those six ("A deck run
+  by a simulator \"as it is written\" has a title line ...", "A rule about \"the top cell\"
+  ... is run over every kept netlist text ...", "A row that says a netlist line \"is right\"
+  is asked of a simulator ..."). PART 3 REPAIR: two bullets more right behind those ("A row
+  for \"this line is left out because the text stands there already\" ...", "A sentence of
+  the kind \"two cells set one name\" is asked of a cell the sheet does not place ...").
 - `doc/claude/issues/2247-*.md` (part 1's, new then) and `doc/claude/issues/2175-*.md` (changed
   by part 1: its section on what the step says, two Limits lines, the rows' paragraph). PART 2:
   issue 2247 turned for the name that ends a field (its stamp says two open, as before); issue
@@ -309,11 +358,27 @@ of the files: `## Repair pass (part 2)`, "Files changed"; the same ten paths as 
   Open 2 is struck as built and its stamp says one open again; issue 2247: the `pwl` Limits
   line made exact, two Limits lines new (a comma list, a model's name with a sign); issue
   2175: "Three kinds of line changed after that". `NUMBERING.md` is not
-  touched by this item (the driver's).
+  touched by this item (the driver's). PART 3: three issue files new,
+  `doc/claude/issues/2287-*.md`, `2288-*.md`, `2289-*.md`, each stamped `tree=fb0fa086e` (the
+  landed head; three, two and two open); issue 2175: one sentence in its Open 2 (the POLY
+  form is read since issue 2287). The numbers 2287 to 2289 are not in this copy's
+  `NUMBERING.md` (the driver's). PART 3 REPAIR: issue 2288 says what "written once" means, that
+  a cell the sheet does not place says nothing, that only `0_examples_top` of the library has
+  a real clash, and has the Limit of a file's model with its figure (Open 3, the user's card;
+  its stamp says three open now); issue 2287's Limits name a `.subckt` pair in a code block
+  of a block and the POLY node pairs in round brackets; issue 2289 has the `V( )` form as
+  built, `I( )` for a device of the cell only, and its Limits (two open, as before).
+  PART 3 LAST: Limits only: issue 2287 (a placed cell with no `.ends`; a pair in a block's
+  code block that holds a `.model` line), issue 2288 (a `.param` of a cell the sheet does
+  not place), issue 2289 (a pin's name handed down into `V( )`, with a table; the mark at a
+  right place; `I( V1 )` with blanks). No stamp changed.
 - The look card: `/home/analog/gbs15/R14/cards/A1_look.md` (not in the tree). The last pass
   changed its steps 5 and 10 and two lines of "What must be seen" (below, "The last pass").
   PART 2's look card is `/home/analog/gbs15/R14/A/p2/A2_look.md` (not in the tree); REPAIR:
-  its look 2 starts from the workarea's start line.
+  its look 2 starts from the workarea's start line. PART 3's look card is
+  `/home/analog/gbs15/R14/A/p3/A3_look.md` (not in the tree); PART 3 REPAIR: its step 1 ends
+  with a click on the main window's title bar (the Library Manager lies over `File` and
+  `Options`).
 - The sentence's words changed with the repair pass: `/usr/bin/grep -rn` over `tests/` and
   `src/*.tcl` for the old words (`such a name at the top level: make`, `first of`, `field 4
   holds`) finds only this item's suite; the tip's proof quotes `flat_held_end() # issue 2247`
@@ -2324,3 +2389,1291 @@ the 403 inputs at 17:30, the end run 17:31 to 17:35, this section at 17:35.
      M tests/run_regression.tcl
     ?? doc/claude/issues/2248-a-line-that-names-a-file-keeps-its-path-in-a-flat-netlist.md
     ?? tests/headless/test_flat_netlist_lib_line_keeps_path_2248.tcl
+
+## Part 3
+
+Builder of part 3 (the flat netlist's older family: issues 2287, 2288, 2289). The brief:
+`/home/analog/gbs15/R14/A/p3/BRIEF3.md` (five things, the driver's under the user's standing
+delegation; none is the user's own ruling). Found by the closing reader of part 2
+(`/home/analog/gbs15/driver/verify14_A5.md`, findings F1, F8, F2, F3, F6). Built in the same
+copy `/home/analog/g14a`, uncommitted on `5594a2e29`; NOT committed. Begun 21:39:34 on 13
+December 2026 (`date`). Probes, decks and logs: `/home/analog/gbs15/R14/A/p3/`.
+
+**Verdict: done, but one of thing 5's five forms (a node called like a parameter inside
+`V( )`), which is left and written as a Limit.** (That form is built since the repair pass:
+`## Part 3, repair pass`, which also corrects findings F3 and F4 below.) Things 1 to 4 are
+built whole. The flat
+netlists of the four library sheets the brief names give the figures of their hierarchical
+netlists on both simulators. Four cures are built that the brief does not name, each in the
+path of a thing it does name, each measured on both simulators and each with its undo: a cell
+called like the top sheet (F1), the POLY form (F2), `I( )` on a `.save` line of a block (F6),
+and with thing 5's bracket a number handed into a sum, a difference or a later field (F8).
+One row of part 1's suite has another expected text (F8). The driver decides on each.
+
+### Functions changed or added (all in `src/flatten.awk`; no Tcl proc and no C function changed)
+
+Changed:
+
+- the main rule: the top cell is the `.subckt` line with two stars ahead of it and ends at the
+  `.ends` line with two stars ahead of it (variables `flat_star`, `flat_top_first`,
+  `flat_top_last`); where no such line is, the first `.subckt` at the first character of a
+  line (`flat_plain`, `flat_plain_name`, `flat_plain_first`). The variable `first_subckt` is
+  gone.
+- the END block's scan of the lines: the pairs are followed with a list of the open ones
+  (`flat_open`, `flat_nopen`, `flat_isopen`), so a pair inside a pair has its own first and
+  last line; the top sheet's pins are not entered as ports; each line is handed to
+  `flat_outside()`; a `.param`, `.model` or `.func` line outside every cell counts as the top
+  level's (the top level's name in `flat_twice_scan()` is a blank now, not the cell's name).
+- `expand()`: for the top level (told by its EMPTY PATH, no more by the cell's name) it walks
+  every line of the netlist and leaves out the ones in `flat_skip`; the POLY arm of a device
+  line; the model's word of a diode or MOSFET; the two word arms call `flat_as_field()`; the
+  expression arm and the arm of the `.save`, `.print` and `.probe` lines give `I( )` the flat
+  name (`flat_isrc()`); the arm of every other line writes a `.model` or `.func` line once and
+  hands an `.ic` or `.nodeset` line of a block to `general_sub()`.
+- `getnode()`: the top level is told by its empty path.
+- `flat_held_other()`: the top level by its empty path; a `.model` or `.func` line of a block
+  is looked at (`flat_model_twice()`).
+- `flat_put_in()`: a number right behind the `=` of a field (a B source's `V=` and `I=`
+  apart) with more of the expression behind it gets round brackets.
+
+Added: `flat_outside()`, `flat_model_scan()`, `flat_model_key()`, `flat_model_read()`,
+`flat_model_twice()`, `flat_model_again()`, `flat_as_field()`, `flat_isrc()`.
+
+Other files: `src/startup_quiz_bank.tcl` (one entry added), `tests/run_regression.tcl` (one
+line in each list), `tests/headless/test_flat_netlist_outside_cells_2287.tcl` (new), three
+issue files (new), `doc/claude/TEST_LESSONS.md` (three bullets),
+`tests/headless/test_flat_netlist_param_scan_2175.tcl` (one row of part 1 turned: finding F8),
+`doc/claude/issues/2175-*.md` (one parenthesis), this receipt.
+
+### What is built, thing by thing
+
+**Thing 1 (issue 2287): a flat netlist holds what stands outside the cells.** The top level of
+a flat netlist is every line that stands outside every `.subckt` ... `.ends` pair, once, in
+its order, on the side of the top cell where it stood. `flat_outside()` notes the lines that
+are NOT written (`flat_skip`); `expand()` walks all the others for the top level, so each is
+treated as a line of the top cell always was (an instance expanded, a device written as a
+device, a `.control` block and a line that names a file in their case). The C netlister is not
+touched; `src/spice.awk` and `src/break.awk` are not touched; the hierarchical netlist is the
+same bytes (measured on the four sheets: below).
+
+Measured first, kind by kind (decks `p3/d1/`, `p3/d2/`; every figure flat against hierarchical
+on the stock ngspice and on the copy of the user's build, `gawk` and `mawk` the same bytes):
+
+| kind of text outside the cells | what I do | why |
+|---|---|---|
+| a `.GLOBAL` line | written as it is | an instance of a block that a FILE holds stays an instance, and that block can use the global node: hierarchical 3 V, a flat netlist without the line 4 V on both simulators with nothing said, with the line 3 V (`g_global_inc`). With every block expanded the line changes nothing (`g_global_cell`: 3 and 3) |
+| xschem's own comment lines of a cell and the blank lines between the cells | not written | they announce a cell the flat netlist does not hold, and every flat netlist of a sheet with blocks would grow by them: a sheet with nothing else outside its cells keeps its bytes |
+| the two marker lines, the comment lines and blank lines of a code block behind the cells | written | so the block reads as the same block inside the top cell always did |
+| a comment line of a code block placed at the head | not written | `src/spice.awk` takes the marker lines of such a block off ahead of this step, so its comments cannot be told from xschem's own |
+| a `.subckt` ... `.ends` pair written in a code block (at the head, in the top cell, at the end) | NOT carried; its instances are expanded | as before for a block at the end. Nothing left in a flat netlist can place it: an instance in a code block is expanded too. One that nothing places is not in the flat netlist (a Limit; `e_pair_unplaced`: 3 and 3) |
+| an instance (an `X` line) in a code block outside the cells | expanded | a flat netlist holds no cell it could name (`x_end_x`: 1.5 and 1.5; `x_end_x_mac`) |
+| a line a symbol carries for its block between the cells (`.include <file>`) | written, the path in its case | the instance of such a block stays an instance and needs the file (`s_symdef_inc`: refused before, 3 now) |
+| xschem's own `.end` | not written (the step writes the last line) | as before |
+| an `.end` typed inside a code block behind the cells | written where it was typed | the line behind it is behind it in both netlists; both simulators took the `.param` BEHIND such an `.end` from both netlists (`e_end_inside`: 3 and 3) |
+| a `.param` behind the cells whose name the top cell also sets | written in its order | the simulator takes the later one, and the order is the hierarchical netlist's (9 and 9; before 9 and 3) |
+| a `.temp`, `.options`, `.ic`, a device, a model behind the cells | written | the reader's seven decks: all seven the hierarchical figure now |
+
+**Thing 2 (issue 2287): the top cell is the one xschem writes as the top.** xschem marks it
+with two stars ahead of its `.subckt` and `.ends` lines (`global_spice_netlist()`); the step
+took EVERY `.subckt` line up to the first `.ends` as the top cell's name. Now: the starred
+pair; a `.subckt` of a code block is a cell wherever the block is placed (in the top cell: the
+reader's deck and `hpf_xschem`; at the head: `h_head_macro`; at the end: as before).
+
+Two more faults of the same cause, met on the way and cured with it:
+
+- **A cell of the design called like the top sheet took the sheet's place** (OLDER, HIGH by the
+  item's own measure, nothing said): the step found the top cell's lines by the NAME in its
+  table of cells, and a later cell of that name wrote over the entry. Four of the 403 kept
+  netlist texts have it (the workarea's `sky130_tests_ase/top` and the copy of it, each of
+  which places `mips_cpu/top`): their flat netlist was the block's lines and nothing of the
+  sheet. Now the top level is told by its empty path (`expand()`, `getnode()`,
+  `flat_held_other()`), the top sheet's pins are not entered as ports of a cell, and the
+  instance of that cell is expanded with its own inner nodes (row `A2287-T5`).
+- **The POLY form of a controlled source in a block** (OLDER, loud): the word `POLY(1)` was
+  taken for a node and the nodes behind it were left; both simulators refused the line. The
+  macro-model of `hpf_xschem` holds two such sources, so the brief's row for that sheet cannot
+  hold without it. Built as one arm of the device branch: the word must be `POLY(n)` in one
+  piece; `E`, `G`: 2n controlling nodes renamed; `F`, `H`: n controlling sources renamed. At
+  the top level the bytes are as before.
+
+**Thing 3 (issue 2288): a `.model` or `.func` of one name in two blocks.** The same text
+(blanks apart): written once, nothing said (measured: one copy at the top level gives the
+hierarchical figure on both simulators, two blocks and one block placed twice: `m_same_two`,
+`m_same_twice`, `m_same_blank`, `f_same_two`, `f_same_twice`). Another text: as part 1 does for
+a `.param` line: `flat_model_scan()` notes the names two cells set with another text (the top
+level and the text outside the cells count as one cell), `flat_model_read()` asks whether a
+line reads the name, `flat_model_twice()` puts the words on the comment line of each such line
+of a block, and the netlist has the sentence of issue 2247 (`flat_held_end()`). Nothing is
+renamed.
+
+**Thing 4 (issue 2289): an `.ic` or `.nodeset` line inside a block.** ONE arm, as the brief
+asks: such a line of a block goes through `general_sub()`, the function that renames the nodes
+inside `V( )` for the devices' expressions and for `.save` lines. The top level's own line is
+not handed to it (its bytes are as written). The reader's decks: 2.998 and 2.998, 3 and 3,
+2.9975 and 2.9975 (before: 1, 1, 0.5).
+
+**Thing 5 (issue 2289), in its time box of 25 minutes**: 22:05 to 22:08 by `date` for the
+four conditions and their decks; at the end, between the holds, some fifteen minutes more for
+the `.save` line of a block (23:19) and the later fields of a line (01:35), with their rows
+and measurements. Each is one condition in an arm that was there:
+
+| form | cure | where |
+|---|---|---|
+| `R=RV*2` handed a number (`R=3K*2` refused). Met with it: `R=RV+RW` and `R=RV-RW` handed numbers were READ, and wrong (finding F8) | the number in round brackets, `R=(3K)*2`, `R=(3K)+2K`, right behind the `=` of a field (`R=`, `C=`, `L=`, `VOL=`, `CUR=`, `VALUE=`, and a later field of the line: `W=(10U)*2`, `M=(1)+1`); a B source's `V=` and `I=` apart | one condition in `flat_put_in()` |
+| a name with a sign as a word (`R1 A B RV`, `RV=-G`) | braces, `{-G}` | `flat_as_field()`, called by the two word arms of `expand()` only |
+| a parameter called like the block's diode or MOSFET model | the model's word is kept where a `.model` line of the netlist sets that name | one condition in the word arm of `expand()` |
+| a block's `I(V1)` inside an expression, and on a `.save`, `.print` or `.probe` line of the block | `I(V1_X1)` | `flat_isrc()`, one `gsub`, called by the expression arm and by the arm of those lines of `expand()` |
+| a node called like a parameter inside `V( )` | NOT built: a Limit of issue 2289 | it is more than one condition: `subst_param()` puts a value in at every place of the name, also inside `V( )` (by the code, that is how a net's name can be handed down as a parameter, which only a flat netlist can do), so the cure must know the block's own nodes; and `flat_held_device()` asks `subst_param()` what is left of a name, so a node left inside `V( )` would be said as a parameter the netlist keeps |
+
+Measured (`p3/d5/results_fin.txt`, `p3/d6/results_fin.txt`, `p3/d7/results_fin.txt`; both
+simulators, both awks the same bytes): every deck of these four forms that was refused by both
+simulators gives the hierarchical figure now, an inductor's `L=RV*2` among them (0.66938 and
+0.66938); one deck has other bytes and the figure it had (it holds the same `.model` line in
+the block and at the top level: thing 3 writes it once); every other deck of `d5/` is the same
+bytes, the three decks of the form that is left among them (still refused, loud). The decks
+of part 2's table that were refused for `I(V1)` all give the hierarchical figure now. The
+decks of `d7/` (written at the end): a sum, a difference, a quotient and a power behind a
+number that is handed down, and four decks of a `.save` line in a block (findings F8 and F6).
+
+### Cards (asked, built, the other option, how to undo)
+
+- **Thing 1: BUILT.** Asked: every line outside every pair, once, in its order, on its side of
+  the top cell, with today's rules for case; measure first, kind by kind. Built: the table
+  above. The other option (the reader's): say it in one sentence and write nothing more. To
+  undo: in `expand()` the two lines that set `lo` and `hi` and the test of `flat_skip` back to
+  the loop over the top cell's own lines, and the call of `flat_outside()` out of the END
+  block.
+- **Thing 2: BUILT.** Asked: the top cell is the one xschem writes as the top, never a
+  `.subckt` of a code block, wherever placed; the row for `hpf_xschem`. Built: the starred
+  pair; and with it the two faults of the same cause above (a cell called like the top sheet,
+  the POLY form), each named as a choice below. To undo: the main rule's tests back to
+  `^\**\.SUBCKT` and `^\**\.ENDS` under `first_subckt`.
+- **Thing 3: BUILT.** Asked: the same text once, nothing said; another text said as a `.param`
+  of that kind is, nothing renamed. Built so. To undo: the call of `flat_model_again()` out
+  (once), `tm` out of `flat_held_other()` (said).
+- **Thing 4: BUILT, as ONE arm.** To undo: the line that hands an `.ic` or `.nodeset` line to
+  `general_sub()` back to `printf "%s ", a[j]`.
+- **Thing 5: FOUR OF FIVE BUILT, one left as a Limit** (the table above). To undo, one by
+  one: the condition in `flat_put_in()`; `flat_as_field()` back to `flat_as_word()` in the two
+  word arms; the first `if` of the word arm; the two calls of `flat_isrc()`.
+
+### Every choice I built that the brief does not spell out (COMMON.md, point 115)
+
+1. **A `.GLOBAL` line is written, always.** The other option: only where an instance stays
+   an instance. It adds a line to every flat netlist of a design with a global node (90 lines
+   in the 403 kept texts); it changes no figure where every block is expanded.
+2. **xschem's own comment lines and blank lines between the cells are not written; the
+   comment lines and blank lines of a code block behind the cells are; a comment line of a
+   code block at the head is not** (it cannot be told from xschem's own). The other option:
+   write every comment line.
+3. **No `.subckt` pair is carried**, also not one written in a code block of the top cell; one
+   that nothing places is not in the flat netlist (a Limit of issue 2287, Open 2 there). The
+   other option: carry the pairs of code blocks.
+4. **An instance in a code block outside the cells is expanded** (the brief names a device).
+5. **An `.end` typed in a code block stays where it was typed**; xschem's own is replaced by
+   the step's last line as before.
+6. **Where the netlist has no starred top** (Simulation > `LVS` > `Top level is a .subckt`)
+   the top is the first `.subckt` at the first character of a line, and its end is found by
+   counting the pairs inside it. A `.subckt` in a code block at the head would be taken for
+   the top there: a Limit, not built.
+7. **A cell of the design called like the top sheet no longer stands for the sheet** (not
+   named by the brief; the same cause as thing 2, and wrong with nothing said). The other
+   option: leave it and card it. It changes the flat netlist of four kept texts wholly.
+8. **The POLY arm** (not named by the brief; its row for `hpf_xschem` needs it). It touches
+   Open 2 of issue 2175 (the controlled sources with no fixed number of nodes): only the word
+   `POLY(n)` is read; `pwl(n)`, `and(n)`, `nor(n)`, `or(n)`, `vcr` are as before and stay open
+   there. The lines it changes were refused by both simulators before (`p_poly_*`).
+9. **A `.param` line outside the cells counts as the top level's** for issue 2247's sentence
+   on a name two cells set: an end block's `.param` against a block's own is said now (row
+   `A2287-O7`); before, the end block's line was not in the flat netlist at all.
+10. **Thing 3's "same text" is the line with its blanks taken out.** It is said at EACH place
+    such a line of a block is written (the brief's words; part 1 says a `.param` name once);
+    a line something is said about is never left out; the top level's own line gets no
+    comment line; "read" is asked as for `.param`; "once" holds at every level, the top
+    level's own two equal lines too.
+11. **Thing 5's reach**: the bracket for a number right behind the `=` of ANY field of the
+    text the step puts values into, a B source's `V=` and `I=` apart (they are read as they
+    are and not touched). The first cut knew six fields; it was widened at 01:35 on 14
+    December after the decks `d7/w_*`: a number handed into a later field of the line
+    (`W=10U*2`, `W=10U+10U`, `M=1+1`, `TC1=0*2`) was refused by both simulators, and gives the
+    hierarchical figure now. The wider cut gives the same bytes as the six-field cut for all
+    403 kept texts and for the decks of `d5/`; braces for a name with a sign in the two word
+    arms only (not at a point of a list inside an expression, which I did not measure); the
+    model's word for a diode and a MOSFET only, and only where a `.model` line of the netlist
+    sets the name (a model's name handed down as a parameter still goes in); `I( )` in the
+    expression fields and, a sibling of the same cause that the brief does not name, on a
+    `.save`, `.print` or `.probe` line of a block (met at the end while reading my own deck:
+    from the hierarchical netlist the analysis ran, from the flat one the simulator saved
+    nothing and did not run it; built at 23:19 as the same one function, row `A2289-V5`).
+12. **One suite for the three issues**, named for the first; its simulator rows use the
+    ngspice on the PATH and print a `skip:` line where none is.
+13. **The tip of the day** is a `myth` entry under `Flat netlist`, which now holds six (the
+    cap).
+14. The three stamps read `tree=fb0fa086e` (the landed head; point 116).
+
+### Decisions that are the user's
+
+None was built. Open, in the issue files: repairing at all against saying it (2287 Open 1,
+2289 Open 1); carrying a `.subckt` pair of a code block (2287 Open 2); renaming a block's
+model so that the flat netlist gives the hierarchical figure (2288 Open 1; the brief forbids
+it in this part); whether upstream is told (all three).
+
+### Point 76: what I searched before building
+
+`/usr/bin/grep -rlni 'flat netlist\|flat_netlist\|flatten\.awk' doc/claude/issues`: none of
+the files it names, and no file with the marks `THE RULING IS STILL THE USER'S` or `leave` ..
+`for me`, is about the text outside the cells, the top cell, a model in two blocks or an `.ic`
+line. The open issues on this file: 2175 (Open 1 upstream; Open 2 the nodes of controlled
+sources: choice 8 above), 2247 and 2248 (their Open lists are about saying against carrying,
+`.write`, upstream). `tests/headless/owed.sh show` (read only): no entry on the flat netlist.
+
+### One key further on, neighbouring states (COMMON.md 10, 32, 79, 110)
+
+No gesture, box or sentence is new; the sentence of issue 2247 is said by the same road
+(`flat_netlist_say`, not changed). Tried: both awks in every row of the step; the product's
+proc `netlist` with a kept text (rows P); xschem's own road on four library sheets, flat and
+hierarchical, with no display, on a display and with the session log on (rows N: nothing
+said, no sheet marked changed); the top written as a `.subckt` (rows T3, T4); a netlist of one
+level (its note line stands ahead of the top cell and is a comment: still not written; the
+suite of issue 2094 in the family); the workarea's start line (the look). Not tried: Xyce,
+split files, the LVS netlist, Windows.
+
+### The rows, and how each was seen red
+
+One new suite, `tests/headless/test_flat_netlist_outside_cells_2287.tcl`, registered in
+`hcases` and `dcases`. Groups: O (what stands outside the cells), T (the top cell), Y (the
+POLY form), M (issue 2288), I and V (issue 2289), each under `awk` and `mawk`; S (ngspice from
+the PATH reads both netlists of a deck, and of the library's `hpf_xschem`); P (proc
+`netlist`); N (xschem's own road on four sheets of the library, loaded and never saved).
+
+Seen red on the copy as it stood, `--nogui`, before any line of the cure was in the tree
+(`p3/logs/red_nogui_*.log`): **41 FAILED, 9 passed**. Red under both awks: `A2287-O1` to `O5`,
+`O7`, `T1` to `T3`, `Y1`, `A2288-M1` to `M4`, `A2289-I1`, `I2`; red: `A2287-S1`, `A2289-S1`,
+`A2287-P1`, `A2288-P1`, `A2287-N1` to `N4`, `A2287-S2`. Green then and now, each a row that
+holds what must not change: `A2287-O6` (a netlist with nothing outside its cells: the flat
+netlist line for line as before), `T4` (the top written as a `.subckt`, one cell), `A2288-M5`
+(two blocks set a model nobody reads: nothing said), `M6` (a `.model` line with a parameter of
+its block is written at each place), and `A2288-S1` (one copy of a `.model` line is right:
+the figure is the hierarchical one with two copies and with one).
+
+The rows of thing 5 (group V, `A2289-S2`) and the sharper row `A2287-T5` (the top sheet has a
+pin `M`, the cell called like it an inner node `M`) were written after that. Seen red on the
+copy with things 1 to 4 in it and thing 5 not, `--nogui` (`p3/logs/red5_nogui_*.log`, 23:08):
+**11 FAILED, 50 passed**: `A2287-T5`, `A2289-V1` to `V4`, each under both awks, and
+`A2289-S2`. Then the last script went into the tree: **ALL PASS (61 checks)**
+(`p3/logs/g5_nogui_*.log`).
+
+Two rows changed their expected text after that first red run, and were seen red again in the
+last red run: `A2287-O4` (the instance line of a block read from a file has two blanks ahead
+of the block's name, as the step always wrote it) and `A2287-S1` (the deck for a line ahead of
+the top cell needs xschem's own first line, or the HIERARCHICAL side loses the line as the
+title: a lesson in `TEST_LESSONS.md`; two decks added).
+
+Rows written after that, each seen red on the copy as it stood before its cure went in
+(`--nogui`):
+
+- `A2289-V5` (a `.save` and a `.print` line of a block), 00:13 on 14 December
+  (`p3/logs/redv5_nogui_*.log`): **2 FAILED, 61 passed**, the row under both awks.
+- `A2289-V1` and `A2289-S2`, more decks in each: a number handed into a sum and a difference
+  (these two were red against the first cut's expected text only where the old script is in:
+  see the last red run), and into a later field of the line (`L=1u W=RV*2`, `R=3k M=RV+1`),
+  01:35 (`p3/logs/redw_nogui_*.log`, the six-field cut in the tree): **3 FAILED, 60 passed**:
+  `A2289-V1` under both awks and `A2289-S2`.
+- Part 1's row `A2247-L2` with its old expected text went red by itself in the end run (the
+  three arms, 00:15 to 00:25: `2 FAILED`, the row under both awks); with its new text it is
+  red wherever thing 5's bracket is not in (the run of 22:04 on the script with things 1 to 4
+  passed it with the OLD text: 182 checks).
+
+The last red run, with the repair taken out of the finished copy (`src/flatten.awk` as at
+`5594a2e29` for ONE run of the suite, `--nogui`; the guard asked first, the repair back right
+behind the run, its `md5sum` the prototype's; `p3/red_once.sh`,
+`p3/logs/redlast3_nogui_*.log`, 01:39 on 14 December): **54 FAILED, 9 passed**. Red: every
+row but the nine that hold what must not change (`A2287-O6`, `T4`, `A2288-M5`, `M6`, each
+under both awks, and `A2288-S1`). An earlier such run (23:11 on 13 December, the suite two
+rows shorter): 52 FAILED, 9 passed.
+
+### Measured at the end
+
+All by `p3/final.sh`, run five times: at 23:09 on 13 December with thing 5's four forms in
+the tree and the `.save` line of a block not yet (`p3/logs/final.out`); at 00:13 on 14
+December with that line (`final2.out`); and behind each of the three small changes after it
+(`final3.out` to `final5.out`; the last at 03:34 with `src/flatten.awk` as it is handed back,
+`md5sum` begins `a45890de96a2`). The figures below are those of the second run and of every
+run after it (they are line for line the same); the first run differs in one deck and in the
+`.save` lines of the kept texts only, and that is said where it is. Each
+simulation behind the guard, `HOME=p3/simhome` (`set num_threads=2`), the stock ngspice and
+the copy of the user's build; `gawk` and `mawk` gave the same bytes for every deck.
+
+**The four sheets of the library** (xschem's own road with no display, `p3/run_lib.sh`: each
+sheet loaded, netlisted hierarchical and flat into the probe folder, never saved; each ends
+`modified=0` with nothing said). The hierarchical netlist of each is the same bytes as before
+part 3 (`cmp` against `p3/lib/before/`). The sheet's own commands are replaced by the same
+measuring commands in both netlists (`p3/sim_lib.py`):
+
+| sheet | hierarchical | flat before | flat now | flat lines before, now |
+|---|---|---|---|---|
+| `logic/test_ngspice` | 1.05487, 0.284776, 1.05487 on both | refused: `can't find model 'adc_buff'` | the same three on both | 10, 31 |
+| `ngspice/boost` | stock 1.41887, 7.4413, 1.58675, 9.02979; user 1.41885, 7.43973, 1.58663, 8.98559 | refused: `Undefined parameter [vcc]` | the same four on each | 70, 100 |
+| `ngspice/hpf_xschem` | 0.000444139, 1.24966, 1.57075 on both | not the sheet (`** LM741 flat netlist`): no analysis to measure | the same three on both | 81, 135 |
+| `ngspice_verilog_cosim/sar_adc` | stock 7.00796e-15, then it stops at the co-simulation library this machine lacks; the user's build stops there | refused: `can't find model 'comparator'` | as the hierarchical one on each | 102, 112 |
+
+**The decks** (`results_fin.txt` in each folder; a row is one deck, hierarchical against flat):
+
+- `d1/` (the reader's seven and their kin): 13 of 13 the hierarchical figure.
+- `d2/` (mine, one for each kind of text outside the cells, the top cell, the POLY form): 20 of
+  21 the hierarchical figure; the one left is `t_plain_macro`, a deck with no starred top whose
+  HIERARCHICAL text both simulators refuse (the flat one gives 3 V).
+- `d3/` (models, functions, `.ic`): 15 of 21 the hierarchical figure; the other 6 are the
+  clashes thing 3 says and does not cure, each with its comment lines and one sentence
+  (`d_model_noparam2` 3 and 2, `d_func_two` 3 and 4, `m_three` 4 and 3, `m_top_blk` 3 and 2,
+  `d_param_two_same` 3 and 2 as before, `d_model_two`).
+- `d5/`, `d6/` (thing 5): above. `d5/k_isrc_save` (a block whose only saved thing is
+  `.save I(V1)`): one data row from the flat netlist now, as from the hierarchical one; in the
+  first run `no data saved ... analysis not run`.
+- `d7/` (thing 5, written at the end): `n_plus` (`R=RV+RW`, 3k and 2k) hierarchical 5, flat
+  before 2, now 5; `n_plusnum` (`R=RV+2k`) 5, 2, 5; `n_minus` (`R=RV-RW`, 3k and 1k) 2, -1, 2;
+  `n_plus3` 6, refused, 6; `n_pow` (`R=RV^2`) 2.5, refused, 2.5; `n_div` 3, refused, 3;
+  `n_numplus` (`R=2k+RV`): the hierarchical netlist is refused, the flat one the same bytes as
+  before. The four `s_*` decks: the node's voltage is the same from all three netlists, and
+  the vectors the simulators list are: from the hierarchical netlist the block's current
+  (`v.x1.v1#branch`), from the flat netlist before NONE of the block's currents, now each
+  (`v1_x1#branch`; `v1_x2[5]#branch` for an instance with a bus name; two levels down; beside
+  a source `V1` of the top level, which was the only one saved before). The `w_*` decks, a
+  number handed into a later field of the line: `w_mos_mul` (`L=LL W=WN*2`) 1.5, refused,
+  1.5; `w_mos_plus` 1.5, refused, 1.5; `w_res_m` (`R=RV M=MM+1`) 1.5, refused, 1.5;
+  `w_res_tc` 3, refused, 3; `w_mos_lmul` and `w_cap_plain` refused before and right since
+  the first cut; `w_mos_wfirst` (`W=WN*2 L=LL`) keeps the name and is said, as before.
+- A flat netlist of `g_global_inc` with its `.GLOBAL` line taken out by hand: 4 V on both
+  simulators (hierarchical, and flat with the line: 3 V).
+
+**The 403 kept netlist texts of parts 1 and 2**, through the step as at `5594a2e29` and as it
+is now (`p3/bytes3.sh`, `p3/cmp3.py`; lists `p3/differs_b0_t7_gawk.txt`, `_mawk.txt`): **275
+the same bytes, 128 differ**, under `gawk` and under `mawk`, and the same split behind
+`break.awk`; no run ended with another code. In the first run, with everything but the
+`.save` line's sibling: 313 and 90, the same lists with and without thing 5's four forms.
+Every changed line, by kind:
+
+| kind | lines | inputs | what and why |
+|---|---|---|---|
+| a line from outside the cells that is written now | 527 | 83 | thing 1: 137 blank lines, 59 marker lines and 61 comment lines of code blocks, 90 `.GLOBAL`, 69 `.MODEL`, 23 `.include`, 11 `.control` and 11 `.endc` lines, 7 `.PARAM`, 9 `.OPTION`, 4 `.TRAN`, 4 `.IC`, 2 `.SAVE`, one typed `.END`, 39 others (the commands inside the `.control` blocks, devices) |
+| a `.model` line written once | 175 | 5 | thing 3: the same text in a block placed many times (`examples/0_examples_top` in its three copies, `examples/classD_amp` in two) |
+| a comment line of thing 3 | 28 | 5 | `examples/0_examples_top` (`nmos`, `pmos`, `cmosn`, `cmosp`: 18 lines in its three copies, a real clash) and `ngspice/buck_boost` (the models `MM`, `MD`, `MD1`, `MD2`, `MD3`: 10 lines in its two copies); each has the sentence too. Corrected in the repair pass: `buck_boost`'s were a false alarm (the other text stands in a cell the sheet does not place) and are gone since ruling U2 |
+| the first line names the sheet | 7 | 7 | thing 2: `ngspice/hpf_xschem` (was `** LM741`), `pcb/pcb_voltage_protection_embed` in two copies (was `** LM358`); the cell called like the top sheet: the workarea's `sky130_tests_ase/top` and `sky130_tests/top`, each in two copies. The whole text of these seven is another: the sheet's own |
+| a `.save I( )` line of a block names the source by its flat name | 15286 | 59 | thing 5's sibling (finding F6): the library's ammeter writes such a line; 38 of the 59 inputs have no other change. The user's own bench `sky130_tests_ase/tb_bandgap` is one: 38 lines (it had `.SAVE I(VMEAS)` fifteen times; now `.SAVE I(VMEAS_X1_X10)` and so on), nothing else of it moved |
+| other | 28 | 1 | `examples/test_ac_xyce`: a `.control` with no `.endc`; its flat netlist was empty and now holds the sheet's lines (a Limit of issue 2287) |
+
+The error output moved in 9 inputs: the sentence of thing 3 in the five above, and the four
+inputs whose top is the sheet now. The comment lines of the step in all 403: 856 before, 1732
+now (`gawk`). The split by `cmp3.py` puts the `.save` lines under "other"; the count above is
+from the lists' own header lines (`OTHER=`), halved, the one input of the last row apart.
+
+**The 350 decks of part 2's table**, both awks (700 runs): 620 the same bytes, 80 differ, all
+of them the forty decks with `I(V1)` in an expression of a block (`p3/d6/`).
+
+### What I ran at the end, by arm
+
+One suite at a time, each start behind the guard, `nice -n 15 ionice -c 3`,
+`env -u DISPLAY AUDIT_DISPLAY=private AUDIT_SCREEN=1920x1080x24 tests/headless/run_suites.sh
+[--nogui|--logdir] <suite>` from the copy's root, `TMPDIR=/home/analog/t14/a`
+(`p3/family3.sh`, `p3/suite.sh`; logs `p3/fam/`, `p3/logs/`; verdict lists
+`p3/fam1_<arm>.txt` for the first run and `p3/fam_<arm>.txt` for the last).
+
+**The family and the fences, 34 suites on each arm, the first run** (00:15 to 00:31 on 14
+December, the cut of 00:13): the 22
+registered suites whose name holds `flat` or `netlist` (mine among them), four suites that
+load sheets and netlist (`test_ase_terminal_pick_1724`, `test_calc_selector_names`,
+`test_op_annot`, `test_pin_marker_1724`), and eight fences (`test_issue_stamp`,
+`test_home_isolation`, `test_startup_quiz`, `test_ase_saved_results_1705`,
+`test_registered_banner_1626`, `test_ase_simchoice_1395`, `test_fluid_capture_1817`,
+`test_no_untitled_litter`).
+
+| arm | PASS | not PASS in that run |
+|---|---|---|
+| `--nogui` | 32 of 34 | `test_flat_netlist_param_scan_2175` (2 FAILED, 180 passed: part 1's row `A2247-L2` under both awks, finding F8); `test_startup_quiz` (1 FAILED, 757 passed: row `A9`, my tip's explanation was 428 characters for a budget of 420) |
+| display | 33 of 34 | `test_flat_netlist_param_scan_2175` (the same two rows; 173 passed) |
+| `--logdir` | 33 of 34 | `test_flat_netlist_param_scan_2175` (the same two rows; 174 passed) |
+
+Both reds were mine to cure and are cured: the tip's explanation is 412 characters now (the
+display and `--logdir` runs of `test_startup_quiz`, after that edit: PASS, 843 checks each),
+and row `A2247-L2` has the text the simulators read right (finding F8).
+
+**The same 34 suites on each arm once more** (02:56 to 03:33 on 14 December; `src/flatten.awk`
+with `md5sum` `1af455f76e01`: everything, but for the early exit of `flat_model_read()`, which
+came after it and writes the same bytes): **`--nogui` 34 of 34 PASS, display 34 of 34,
+`--logdir` 34 of 34.** My suite 63 checks on each arm; `test_flat_netlist_param_scan_2175`
+182, 175, 176; `test_flat_netlist_lib_line_keeps_path_2248` 56 on each; `test_startup_quiz`
+758, 843, 843. `skip:` lines 51, 6 and 4, the same as in the first run.
+
+**The three suites of the flat netlist and the tips' suite by themselves on the three arms**,
+between the two family runs (`p3/logs/e5_*.log`, `p3/logs/e6_*.log`):
+
+```
+--nogui   PASS | test_flat_netlist_outside_cells_2287 run 1/1  RESULT: ALL PASS (63 checks)
+--nogui   PASS | test_flat_netlist_param_scan_2175 run 1/1  RESULT: ALL PASS (182 checks)
+--nogui   PASS | test_flat_netlist_lib_line_keeps_path_2248 run 1/1  RESULT: ALL PASS (56 checks)
+--nogui   PASS | test_startup_quiz run 1/1  RESULT: ALL PASS (758 checks)
+display   PASS | test_flat_netlist_outside_cells_2287 run 1/1  RESULT: ALL PASS (63 checks)
+display   PASS | test_flat_netlist_param_scan_2175 run 1/1  RESULT: ALL PASS (175 checks)
+display   PASS | test_flat_netlist_lib_line_keeps_path_2248 run 1/1  RESULT: ALL PASS (56 checks)
+display   PASS | test_startup_quiz run 1/1  RESULT: ALL PASS (843 checks)
+--logdir  PASS | test_flat_netlist_outside_cells_2287 run 1/1  RESULT: ALL PASS (63 checks)
+--logdir  PASS | test_flat_netlist_param_scan_2175 run 1/1  RESULT: ALL PASS (176 checks)
+--logdir  PASS | test_flat_netlist_lib_line_keeps_path_2248 run 1/1  RESULT: ALL PASS (56 checks)
+--logdir  PASS | test_startup_quiz run 1/1  RESULT: ALL PASS (843 checks)
+```
+
+(02:43 to 02:56 on 14 December, `src/flatten.awk` with `md5sum` `1af455f76e01`; the first two
+`--nogui` lines are their second run, `e6`, on that file; their first run, `e5`, was on the
+cut one step earlier and gave the same counts.)
+
+**Behind the early exit of `flat_model_read()`** (the script as handed back, `md5sum`
+`a45890de96a2`; 03:34 to 03:37 on 14 December; `p3/end8.sh`, `p3/logs/e8_*.log`): every
+measurement of `p3/final.sh` once more, each figure and count as in the run before it
+(`p3/logs/final5.out` against `final4.out`); the 403 kept texts the same bytes as with the cut
+before it, under both awks (`cmp3.py t9 t7`); and the three suites of the flat netlist:
+
+```
+--nogui   PASS | test_flat_netlist_outside_cells_2287 run 1/1  RESULT: ALL PASS (63 checks)
+--nogui   PASS | test_flat_netlist_param_scan_2175 run 1/1  RESULT: ALL PASS (182 checks)
+--nogui   PASS | test_flat_netlist_lib_line_keeps_path_2248 run 1/1  RESULT: ALL PASS (56 checks)
+display   PASS | test_flat_netlist_outside_cells_2287 run 1/1  RESULT: ALL PASS (63 checks)
+display   PASS | test_flat_netlist_param_scan_2175 run 1/1  RESULT: ALL PASS (175 checks)
+display   PASS | test_flat_netlist_lib_line_keeps_path_2248 run 1/1  RESULT: ALL PASS (56 checks)
+--logdir  PASS | test_flat_netlist_outside_cells_2287 run 1/1  RESULT: ALL PASS (63 checks)
+--logdir  PASS | test_flat_netlist_param_scan_2175 run 1/1  RESULT: ALL PASS (176 checks)
+--logdir  PASS | test_flat_netlist_lib_line_keeps_path_2248 run 1/1  RESULT: ALL PASS (56 checks)
+```
+
+`skip:` lines (named, none of them a row of mine; my suite printed none on any arm):
+`--nogui` 51 (rows that need a window, in 22 suites: the largest `test_netlist_holds_window_1924`
+10, `test_netlist_keeps_selection_1923` 6, `test_op_annot` 5); display 6 (`A2247-P1c`,
+`F2175-E1 E2 E3 E4 A2247-E5 E6`, `K10-K12`, `PK11 fixture`, `W23`, `G1`); `--logdir` 4. The
+lists with their words: `/usr/bin/grep 'skip:' p3/fam_<arm>.txt`.
+
+Other instruments at the end: `tclsh tests/headless/issue_stamp.tcl`: `ISSUE-STAMP: ok (0
+problems)`; `tclsh /home/analog/gbs15/R14/check_lists.tcl /home/analog/g14a`: `hcases` 543
+entries, `dcases` 523, the last of each `headless/test_no_untitled_litter`, no entry twice, no
+stray entry; the tips' file complete, 561 questions.
+
+### The user's form: the look (COMMON.md, points 1, 3, 9, 80)
+
+Card: `/home/analog/gbs15/R14/A/p3/A3_look.md` (look A3), on a sheet of the workarea,
+`sky130_tests/test_ff`, from the workarea's start line
+`./sky130A/run.sh sky130A/xschem_libs/sky130_tests/test_ff/schematic/test_ff.sch --norecent`.
+Typed off screen once at 1366x768 on a private display under openbox, through
+`tests/headless/gated_xschem.sh` with a fresh copy of the settings as its home
+(`p3/run_look3.sh`, `p3/lk3.tcl`, record `p3/look_ff_1366x768.txt`, 00:12 on 14 December):
+73 instances, no symbol missing; the menu entries of steps 2, 3 and 4 found by their labels
+and pressed; the text window in front, `Dismiss` at y 557 to 586 of 768; the flat netlist 431
+lines, ending `.GLOBAL GND`, `.GLOBAL VDD`, the code block with `.SAVE ALL`,
+`.OPTIONS SAVECURRENTS`, `.TRAN 0.2N 100N`, `.end`; the hierarchical one 103 lines with the
+same lines behind its cells; the sheet not marked changed, xschem ended with no question.
+
+- The look was typed with the cut of 22:08 in the copy. The later cuts write the same bytes
+  for this sheet: its kept text (`sky_10` of the 403) differs from before part 3 by the same
+  eleven lines under the script as handed back.
+- The Command window says issue 2247's sentence there (`at 46 places`: the blocks of that
+  sheet have parameters of their own); it did before this part. The card says so.
+- **A first choice of sheet was dropped.** The workarea's copy of the library's
+  `test_ngspice` (`xschem_libs_newsym/logic/test_ngspice`) comes up from the start line with
+  three symbols missing (`logic/nd2` twice, `logic/nr2`; `p3/look_fin_1366x768.txt`,
+  `p3/miss_m1_1366x768.txt`). That is the state of that copy of the library, older than this
+  part and not looked into; a card on a sheet with red boxes is no card.
+- Not typed at 1920x1080. The pictures were not taken (the record is text).
+
+### Time and memory (COMMON.md, point 72)
+
+The flatten step alone (`gawk -f src/flatten.awk` on the output of `spice.awk`), the script
+at `5594a2e29` against the copy's, on three of the kept texts, `/usr/bin/time`, each start
+behind the guard (`p3/time3.sh`; `p3/logs/time3.out`, `time3b.out`, `time3c.out`). The
+machine carried other sessions' load (the load average stood between 8 and 20), so one
+figure is no measure; three runs each:
+
+| kept text | lines in | before: seconds, largest memory | now |
+|---|---|---|---|
+| `examples/0_examples_top` (the largest: `biglib_1`) | 14987 | 0.65, 1.03, 0.99 s; 10.6 to 10.8 MB | 1.03, 1.23, 1.27 s; 11.4 to 11.6 MB (the cuts before the last) |
+| `sky130_tests/top` (`sky_6`) | 6242 | 0.03, 0.06, 0.04 s; 165 lines out | 0.17, 0.29, 0.23 s; 24011 lines out |
+| `bigsky_1` | 441 | 0.01 s; 7.9 to 8.1 MB | 0.01 s; 8.0 to 8.1 MB |
+
+- On the cuts before the last the largest text took about 0.2 to 0.4 s more in each pair of
+  runs. Counted, not timed (`gawk --profile`, `p3/time/prof_before.txt`, `prof_after.txt`,
+  `prof_last.txt`): 3,838,559 statements before part 3; 5,611,604 with the cut of 02:56, of
+  which the word loop of `flat_model_read()` ran 248,693 times (this text has models that
+  clash, and their names stand on most of its lines, so the prefilter of part 1's kind let
+  nearly every line through). The pass now ends when every clashing name is known to be read:
+  the loop runs 352 times, **4,292,894 statements, 12 % more than before part 3**, and the
+  same bytes. One pair of runs on that last script: 0.91 s before, 0.94 s now; 10.8 and 11.3
+  MB (`p3/logs/time3e.out`).
+- `sky130_tests/top` is not the same work before and now: before, the flat netlist was the
+  cell called like the sheet (165 lines); now it is the sheet (24011 lines).
+
+### What changed that nobody asked for (COMMON.md, point 2)
+
+- Choices 7, 8 and 9 above (a cell called like the top sheet, the POLY arm, a `.param`
+  outside the cells in issue 2247's sentence): each is in the path of a thing the brief asks
+  for; each has its row, its measurement and its undo.
+- `I( )` on a `.save`, `.print` or `.probe` line of a block (finding F6).
+- `tests/headless/test_flat_netlist_param_scan_2175.tcl` (part 1's suite): the expected text
+  and the words of ONE row, `A2247-L2` (finding F8). Nothing else of that suite.
+- `doc/claude/issues/2175-*.md`: one parenthesis in Open 2 (the POLY form is read since issue
+  2287; the other forms as before).
+- `doc/claude/TEST_LESSONS.md`: three bullets (a deck run "as it is written" needs xschem's
+  first line; a rule about "the top cell" is run over every kept netlist text; a row that
+  says a line "is right" is asked of a simulator).
+- Nothing else: no Tcl proc, no C function, no other awk file, no menu, no sentence new but
+  the words of thing 3's comment line.
+
+### Gaps I know of (part 3)
+
+- Not tried: Xyce, split files, the LVS netlist with a real design, Windows. The top written
+  as a `.subckt` is tried by rows `A2287-T3`, `T4` and two decks only.
+- `sar_adc` cannot be simulated to its end here (the co-simulation library is not on this
+  machine): what is shown is that both netlists get as far and stop at the same place. Its
+  `.model dut` line has a text in quotes that the flat netlist puts in capitals
+  (`SIMULATION="IVLNG"`); the stock simulator names the library in small letters from both.
+- The simulator rows of the suite (S) run ONE simulator, the ngspice on the PATH; both
+  simulators and both awks were run on the same decks by `p3/run_decks.py`.
+- A node written with blanks inside `V( )` on an `.ic` line of a block (`V( M )`) goes through
+  `general_sub()` as it does on a device line; not measured.
+- An `.ic` line of a block that names a node of ANOTHER block by its path was not tried.
+- `.nodeset` in a block: the decks give 1 V from both netlists (the measure cannot tell a
+  nodeset that is read from one that is not); the line's text is fenced by row `A2289-I1`.
+- The comment line of issue 2247 on a `.model` line whose model is called like a parameter of
+  its block is still written (a Limit of issue 2289): the device keeps the model's name now,
+  the line says the name is kept as a parameter.
+- Thing 5's bracket was measured for `R=`, `C=`, `L=`, `VOL=`, `CUR=`, `VALUE=` with `*`
+  behind the name; `+`, `-`, `/`, `^` behind it for `R=` only (`d7/n_*`); a later field for a
+  MOSFET's `W=` and a resistor's `M=` and `TC1=` (`d7/w_*`). A field AHEAD of the first field
+  the step works on (`M1 ... W=WN*2 L=LL`) keeps the name and is said, as before.
+- A `.save` line of a block was measured for `I( )` of a source. A device's own figure on
+  such a line (`@M1[ID]`) is not touched and was not measured; `.probe` was not measured.
+- The look was typed at 1366x768 only.
+- The family's last run on the three arms was one small change ahead of the script as handed
+  back (the early exit of `flat_model_read()`); behind that change ran the three suites of the
+  flat netlist on the three arms and every measurement, and the 403 kept texts are the same
+  bytes as with the cut before it.
+
+### Findings (part 3)
+
+#### F1, HIGH, older, nothing said: a cell of the design called like the top sheet took the sheet's place
+
+The step found the top cell's lines by the cell's NAME; a later cell of that name wrote over
+the entry. The flat netlist of the workarea's `sky130_tests_ase/top` and `sky130_tests/top`
+(each places the block `mips_cpu/top`) was that block's lines and nothing of the sheet. CURED
+in this part (choice 7; rows `A2287-T5`, `A2287-S1`). Not asked for by the brief.
+
+#### F2, MEDIUM, older, loud: the POLY form of a controlled source in a block
+
+Both simulators refused the line. CURED (choice 8; row `A2287-Y1`, `A2287-S1`, `A2287-N1`).
+It touches Open 2 of issue 2175.
+
+#### F3, MEDIUM, older, was silent: ONE sheet of the library has a real clash of models
+
+(Corrected in the repair pass, ruling U2: the first cut named two sheets here.)
+`examples/0_examples_top`: two blocks the sheet places set a model of one name (`nmos`,
+`pmos`, `cmosn`, `cmosp`) with another text, and devices read it. Its flat netlist gave one
+of the two models to both blocks with nothing said (the first text wins, on both simulators:
+the second reader's deck `m_two_top`); since thing 3 it has the comment lines and the
+sentence. `ngspice/buck_boost` is NOT such a sheet: the other text of its models (`MM`, `MD`,
+`MD1`, `MD2`, `MD3`) stands in a cell the sheet does not place, and a flat netlist does not
+hold that cell. The first cut said a clash there at every flat netlist: a false alarm made
+by the item, gone with the repair pass. Nothing of mine to cure in the sheet; whether
+upstream is told about `0_examples_top` is not mine to say.
+
+#### F4, HIGH, older, SILENT for one value: a node called like a parameter of its block inside `V( )`
+
+(Corrected in the repair pass, ruling U4: the first cut ranked it LOW and called it loud.)
+The one form of thing 5 the first cut left. Loud only while the value handed down is no
+node's name: three decks, each refused by both simulators from the flat netlist, read from
+the hierarchical one. Handed 0, the name became the ground: 2 V for 1.3333 V with nothing
+said (the second reader's deck `v5_leftzero`). Built in the repair pass.
+
+#### F5, LOW, older: a `.control` with no `.endc` (`examples/test_ac_xyce`)
+
+The flat netlist was empty; now it holds the sheet's lines, and behind the commands the rest
+of the text as written with xschem's own `.end` ahead of the step's. A Limit of issue 2287.
+
+#### F6, MEDIUM, older, nothing said: the currents of ammeters inside blocks were not saved from a flat netlist
+
+A `.save I(V1)` line of a block (the library's ammeter writes one) kept the block's own
+source name; the source is `V1_X1` in the flat netlist. Both simulators leave such a line out
+with nothing said (`p3/d7/s_*`: the list of saved vectors); where nothing else is saved,
+`no data saved ... analysis not run` (`p3/d5/k_isrc_save`). 59 of the 403 kept texts hold such
+lines, the user's own bench `tb_bandgap` among them. CURED with thing 5's `I(V1)` as the same
+one function (choice 11; row `A2289-V5`, seen red at 00:13 on 14 December on the copy with
+everything else in it: **2 FAILED, 61 passed**, the row under both awks). NOT named by the
+brief; it moves 15286 lines of the kept texts (the table above). To take it out: the call of
+`flat_isrc()` in the arm of the `.save`, `.print` and `.probe` lines of `expand()` back to
+`general_sub(a[j],name,pathnode,portarray)`, and row `A2289-V5` out.
+
+#### F7, NOTE: a comment of `netlist_unworked_more_words` in `src/xschem.tcl` is behind
+
+It says the flatten step keeps nothing between two definitions. That is no longer so for the
+text outside the cells. Not changed (the brief: all in `src/flatten.awk`); the Join names it.
+
+#### F8, HIGH, older, nothing said: a number handed into a sum or a difference gave another figure
+
+`R=RV+RW` in a block handed 3k and 2k: the flat netlist had `R=3K+2K`, and both simulators
+read 2K: 2 V for the hierarchical netlist's 5 V. `R=RV-RW` handed 3k and 1k: -1 V for 2 V.
+Nothing was said by xschem or by a simulator (`p3/d7/n_plus`, `n_plusnum`, `n_minus`). CURED
+by thing 5's bracket (`R=(3K)+2K`: the condition holds for every sign behind the number).
+**Part 1's row `A2247-L2` fenced the wrong line** (`R1_X1 N 0 R=3K+2K`, "the line is right"):
+it went red on all three arms in the end run, and its expected text is now `R=(3K)+2K` with
+the measurement in its words. The same in my rows `A2289-V1` and `A2289-S2` (5 and 5).
+
+### What the driver must decide (part 3)
+
+1. **F1 / choice 7**: the cure for a cell called like the top sheet is built though the brief
+   does not name it (the flat netlist of four kept texts is wholly another, the sheet's own).
+   Keep, or take out and card it.
+2. **F2 / choice 8**: the POLY arm (the brief's row for `hpf_xschem` cannot hold without it;
+   Open 2 of issue 2175 otherwise stays as it is). Keep, or card.
+3. **Choices 1 and 3**: a `.GLOBAL` line is always written (90 lines in the kept texts, no
+   figure changed where every block is expanded); no `.subckt` pair is carried (Open 2 of
+   issue 2287).
+4. **F6**: `I( )` on a `.save` line of a block is built past the brief's letter and moves
+   15286 lines in 59 of the kept texts (the user's `tb_bandgap` among them); measured right on
+   both simulators. Keep, or take out (one call, one row).
+5. **F8**: part 1's row `A2247-L2` has another expected text now (the line it fenced was read
+   as 2 V for 5 V). Said because the brief asks that parts 1 and 2's suites do not change.
+6. **F4**: the form of thing 5 that is left (a node called like a parameter inside `V( )`):
+   an issue of its own, or the Limit as written. (RULED, U4: built in the repair pass.)
+7. **F3**: two sheets of the library now say a clash of models at every flat netlist. That
+   is what thing 3 asks; said here because the user will meet it on `buck_boost`. (RULED, U2:
+   only `0_examples_top` says it since the repair pass; `buck_boost` says nothing.)
+
+### About my own runs (part 3)
+
+- Every start of a suite, a simulation, an xschem and of the awk runs over the kept texts
+  stood behind `sh /home/analog/gbs15/R14/ok_to_run.sh` at `nice -n 15 ionice -c 3`, with
+  `TMPDIR=/home/analog/t14/a`, the guard inside my scripts ahead of each start
+  (`p3/suite.sh`, `p3/family3.sh`, `p3/run_decks.py`, `p3/bytes3.sh`, `p3/run_look3.sh`,
+  `p3/time3.sh`). One process tree at a time: a later script of mine waits, bounded by
+  `timeout`, for the last line of the one ahead.
+- **Four holds of the driver's gate fell into this part**: 22:08:26 to 23:07 on 13 December,
+  23:12:10 to 00:12, 00:32:05 to 01:31 and 01:39:37 to 02:41 on 14 December, about four hours
+  in all (`p3/guard.txt`: the guard's own lines). During them I read and wrote, and a queued
+  run of mine slept in the guard.
+- NOT behind the guard, each said: syntax checks of the awk prototype on an empty input
+  (`gawk -f after.awk < /dev/null`, `mawk` the same: milliseconds, some while a hold stood);
+  text tools that start no xschem (`tclsh tests/headless/issue_stamp.tcl`,
+  `/home/analog/gbs15/R14/check_lists.tcl`, `tests/headless/owed.sh show`, `info complete` of
+  three files in a bare `tclsh`); copies of my prototype over `src/flatten.awk`.
+- **The copy stood without the repair twice, for one run of the new suite each (the last red
+  runs), and once longer than that**: at 00:32:43 the red run's guard began to wait for a
+  hold with the old script in the copy; I put the repair back by hand at 00:33:55, and that
+  queued run later passed on the repaired script (its log `redlast2` is no red run). The red
+  run was done again by `p3/red_once.sh`, which asks the guard FIRST and puts the repair back
+  right behind the run.
+- A queued script (`p3/end4.sh`) was made to step aside by a marker file of mine
+  (`p3/SKIP`, read by `p3/suite.sh`), not stopped. Editing `suite.sh` while a sleeping shell
+  had it open cost that shell one `echo` (`Syntax error`); its run had ended right.
+- No `kill`, `pkill`, `killall`, nothing stopped; every run ended by itself. No xschem on the
+  screen in `$DISPLAY`: three starts through `tests/headless/gated_xschem.sh` on a private
+  display (two looks, one probe of the missing symbols), the suites through
+  `tests/headless/run_suites.sh` with `env -u DISPLAY AUDIT_DISPLAY=private`, the library
+  sheets of `p3/run_lib.sh` with no display.
+- The simulators were run, not changed: `/usr/bin/ngspice` and
+  `/home/analog/gbs15/R9/simbin/ngspice`, `HOME=/home/analog/gbs15/R14/A/p3/simhome`
+  (`set num_threads=2`), one at a time.
+- Written: `/home/analog/g14a` and `/home/analog/gbs15/R14/A/p3/` only, and my own files in
+  `/home/analog/t14/a` (empty again: `Xschem.log`, `Xschem.log.1`, `Xschem.log.2` of the two
+  looks and the probe, removed by their whole paths). The user's tree, every other copy,
+  `~/.xschem`, the ngspice trees and `/tmp/Xschem.log*` were not written (the listing of
+  `/tmp/Xschem.log*` is line for line the one saved at the start,
+  `p3/logs/tmp_listing_start.txt`; the newest is still `13 19:49:04 /tmp/Xschem.log.3`).
+  `/tmp/xschem_emergencysave_*`: none from this night, none touched. `*~.sch` and `*~.sym`
+  in the copy: 0 at the start, 0 at the end. No commit, no stash, no reset.
+- `p3/` holds 624 MB, nearly all of it the 403 kept texts through each cut under two awks
+  (`p3/out/`). Not removed; mine to name, the driver's to keep or drop.
+- The harness refused nothing. It moved several of my foreground commands to the background
+  on its own after their time (each a guard wait during a hold); each ended there.
+- Time by `date`: begun 21:39:34 on 13 December; things 1 to 4 in the copy and green
+  `--nogui` at 22:04 (25 minutes: inside the stop rule's 90); thing 5's four forms at 22:08,
+  as the first hold began; the measurements, the look and the family from 23:08 on, between
+  the holds; the last run ended 03:37 on 14 December. On the clock 5 hours 58 minutes; the
+  guard's waits (`p3/guard.txt`: 17 lines) 16260 s, of them 14640 s the four holds and 1620 s
+  the load; so about 87 minutes of work to that point, and some ten more for these pages.
+
+### Files changed (`git status --short`; nothing is committed, HEAD is `5594a2e29`)
+
+```
+ M doc/claude/TEST_LESSONS.md
+ M doc/claude/issues/2175-the-flat-netlist-of-a-parameter-handed-down-under-its-own-name-ends.md
+ M doc/claude/left_1915_batch/receipts/R14-A-fix.md
+ M src/flatten.awk
+ M src/startup_quiz_bank.tcl
+ M tests/headless/test_flat_netlist_param_scan_2175.tcl
+ M tests/run_regression.tcl
+?? doc/claude/issues/2287-a-flat-netlist-holds-what-stands-outside-the-cells-and-its-top-cell-is-the-sheets-own.md
+?? doc/claude/issues/2288-a-model-or-func-of-one-name-in-two-blocks-is-said-in-a-flat-netlist.md
+?? doc/claude/issues/2289-an-ic-line-of-a-block-names-the-flat-node-and-four-refused-forms-are-read.md
+?? tests/headless/test_flat_netlist_outside_cells_2287.tcl
+```
+
+`src/flatten.awk` in the copy is `/home/analog/gbs15/R14/A/p3/after.awk` byte for byte
+(`md5sum` begins `a45890de96a2`; that is the first cut, kept as `after_first.awk`; since the
+repair pass both begin `16d5580bf423`). Cuts kept beside it: `after_t12.awk`, `after_t1234.awk`
+(things 1 to 4), `after_t5.awk` (thing 5's four forms), `after_six.awk` (with the `.save`
+line of a block), `after_wide.awk` (the bracket for every field), `after_pre.awk` (the
+prefilter of `flat_model_read()`); `before.awk` is the file at `5594a2e29`.
+
+## Part 3, repair pass
+
+Given: the driver's rulings `/home/analog/gbs15/R14/rulings14_A8.md` (U1 to U9) on the second
+reader's report `/home/analog/gbs15/driver/verify14_A8.md` (its decks under
+`/home/analog/gbs15/R14/Av3/k/`; read, nothing written there: my copies of 26 of them are in
+`/home/analog/gbs15/R14/A/p3/d8/`). Same copy (`/home/analog/g14a` on `5594a2e29`,
+uncommitted; nothing committed by this pass). Begun 04:58:39 on 14 December by `date`.
+
+### What each ruling became
+
+| ruling | became | where |
+|---|---|---|
+| U1 (HIGH) "written once" | **BUILT AS RULED** | `flat_model_again(line, s, path)`: a `.model` or `.func` text is left out only where ANOTHER INSTANCE wrote it (the path of the first writing is kept with the text). Never left out: a line of the top level's own text (the path is empty), a second equal line of the same cell in the same instance, and any line inside an `.if` section (`flat_if`, counted in `expand()`'s arm of every other line; the condition may stand right behind the word, `.if(a==1)`: "A defect of my own repair" below), which never counts as written either |
+| U2 (MEDIUM) a cell the sheet does not place | **BUILT AS RULED** | new `flat_placed_all()` and `flat_placed()`: the cells the sheet places, found as `expand()` finds them. The END block notes the `.model` and `.func` lines and scans them behind that, leaving out the lines of a cell nothing places (`flat_dead`); `flat_model_read()` does not count a name read only there |
+| U3 (MEDIUM) `I( )` of a source that is not the block's own | **BUILT AS RULED**, F5 in the same line | `flat_isrc(s, pathname, name)`: the flat name only where the word behind `I(` is a device OF THE CELL (`flat_dev`, filled by the END block's scan); both callers, the expression arm and the arm of `.save`, `.print` and `.probe` lines. The pattern takes square brackets as part of a name, so `I(VM[1])` becomes `I(VM[1]_X1)`, the device's flat name |
+| U4 (HIGH, older) a node called like a parameter inside `V( )` | **BUILT, one condition**; one thing left, said below | `subst_param()`: a name that stands inside `V( )` is kept as it is, and the step's node arm gives it the flat node's name. The figure is the hierarchical one. The place is still MARKED (issue 2247's comment line and the sentence): see "U4: what is left" |
+| U5 (older) a block's own `.model` against a file's | **NOT BUILT: more than one condition.** The Limit with the reader's figure is in issue 2288; the card is below | see "U5: why it is more than one condition" |
+| U6 | nothing to build: F6, the cell called like the top sheet, the POLY arm and row `A2247-L2` stay; the POLY Limit of issue 2287 gained "node pairs in round brackets are not read" | issue 2287, Limits |
+| U7 (F7, F9) | papers: issue 2287's Limit on a `.subckt` pair in a code block of a BLOCK (copied at each instance; the older loss of the block's lines, 0.001 V for 3.5 V and 7 V, is cured on the way and was not named in my first receipt); the rows U1 to U5 name. No row for such a pair, and the rows S still run one simulator: "Gaps" | issue 2287; the suite |
+| U8 the look card | **DONE**: step 1 ends with the click on the main window's title bar; typed at 1366x768 and 1920x1080 | `/home/analog/gbs15/R14/A/p3/A3_look.md`; "The look" below |
+| U9 the kept texts | **DONE**: the counts below; the hierarchical netlists of the four library sheets the same bytes | "The 403 kept texts" below |
+
+**U4: what is left.** The line is right (`B1_X1 N 0 I=V(X1_VOFS)/2K`; handed 0 it was
+`I=V(0)/2K`, 2 V for 1.3333 V with nothing said) and the place is never silent. But it is
+MARKED though nothing differs there any more: `flat_held_device()` asks `subst_param()` what
+is left of the names, the name inside `V( )` is left now, and `flat_held()` notes it, so the
+netlist has `** flat netlist: instance B1_X1: the value of I holds VOFS, a parameter of its
+block BLK. A flat netlist reads such a name at the top level.` and the Command window its
+sentence. That is one comment line and one sentence too many for a line that is read right.
+Taking it out is a SECOND condition (in `flat_held()`: a word inside `V( )` is not noted), so
+I did not build it: the ruling asks for one. The cut with both is ready beside the tree's,
+`/home/analog/gbs15/R14/A/p3/after_u4_quiet.awk` (measured on the decks of `p3/d9/`, finding F2 below; not run through the suites). Row `A2289-V7` holds what is
+built: the line AND that it is said; with the quiet cut its three expected said-counts become
+`{0 {}}`. The ruling's words "in the word arm": the condition stands in `subst_param()`, which
+the word arms hand their text to; that is where a word gets a parameter's value, and one
+place serves the device lines, the expression fields and the lines written as they are.
+
+**U5: why it is more than one condition.** Where thing 3's sentence is made
+(`flat_model_twice()`), saying it needs (1) the fact that the netlist reads a file, which the
+step does not keep (a flag from the scan); (2) a comment line with other words than thing 3's
+("another .model line of the netlist" is not what happens); (3) a rule against U1: a line
+something is said about is written at each place, so in every netlist that reads a file each
+block's own `.model` would be written, and marked, at EVERY instance. Measured reach in the
+403 kept texts: 7 inputs (`lib_101`, `lib_103`, `lib_8`, `biglib_1`, `sh_1`, `sh_5`, `sh_6`:
+the library's `boost`, `buck_boost` and `0_examples_top` in their copies), 82 such `.model`
+lines before the instances are counted. The step cannot tell whether the file sets a model
+of that name, so most of those would be said where nothing differs. Left as the Limit of
+issue 2288 with the figure (the reader's `m3_inc`, measured again here on both simulators:
+**6.5 V hierarchical, 5 V flat**, nothing said, the same bytes as before part 3).
+
+### Card for the user's page (U5)
+
+- **Asked:** a block has its own `.model` line, and a file the netlist reads (`.include`,
+  `.lib`) sets a model of the same name. In the hierarchical netlist the block reads its own
+  and the rest reads the file's; in a flat netlist the block's line stands at the top level,
+  and the simulator takes one of the two for all. Measured: 6.5 V hierarchical, 5 V flat,
+  nothing said (older than this round).
+- **Option 1, as it stands:** a Limit of issue 2288, nothing said.
+- **Option 2:** every block's own `.model` line of a flat netlist that reads a file gets a
+  comment line, the Command window the sentence once. It cannot tell whether the file sets
+  that name: 7 of the 403 kept texts would say it at every flat netlist (the library's
+  `boost`, `buck_boost`, `0_examples_top`), mostly where nothing differs, and "written once"
+  is lost in those.
+- **Option 3:** read the files the netlist names for `.model` names (the step reads no file
+  today; paths, `.lib` sections and the PDK's size make it a piece of work of its own).
+- **To undo** option 2 or 3 if built: the condition out of `flat_model_twice()`.
+
+### Functions changed or added (all in `src/flatten.awk`)
+
+- the END block: `flat_cells` at each `.SUBCKT`; a `.MODEL` or `.FUNC` line is noted
+  (`flat_mline`, `flat_mlcell`) and scanned behind `flat_twice_read()` and
+  `flat_placed_all()`; each cell's devices (`flat_dev`)
+- `expand()`: the two calls of `flat_isrc()` hand it the cell's name; the arm of every other
+  line counts `.IF` and `.ENDIF` (`flat_if`) and hands `flat_model_again()` the path
+- `subst_param()`: one condition (the `while` line, the pattern line and the line that sets
+  `s` are byte for byte as the tips' proofs quote them)
+- `flat_isrc()`: written again as a loop over the places, with the cell's name
+- `flat_model_again()`: the path kept with the text; the two cases that are never left out
+- `flat_model_read()`: one condition (a line of a cell nothing places is not read)
+- new: `flat_placed_all()`, `flat_placed()`
+
+`src/flatten.awk` in the copy is `/home/analog/gbs15/R14/A/p3/after.awk` byte for byte
+(`md5sum` begins `16d5580bf423`; the first cut, `a45890de96a2`, is kept as
+`p3/after_first.awk`, the pass's cut before its own repair as `p3/after_r1.awk`). No other source file of the tree changed in this pass. The suite
+gained rows; issues 2287, 2288 and 2289 were edited; `TEST_LESSONS.md` gained two lessons
+(corrected in the last small pass: this sentence had it unchanged);
+`test_flat_netlist_param_scan_2175.tcl`, the quiz bank and `tests/run_regression.tcl` are as
+the first cut left them.
+
+### The rows, and how each was seen red
+
+All in `tests/headless/test_flat_netlist_outside_cells_2287.tcl` (79 checks now, 63 before
+the pass; 77 until row `A2288-M11` came), written first and run on the first cut's script
+(`p3/logs/rp_red_nogui_test_flat_netlist_outside_cells_2287.log`, 05:03):
+**`RESULT: 14 FAILED, 63 passed`**, the 14 being the new rows and nothing else:
+
+| row | holds | red as (first cut) |
+|---|---|---|
+| `A2288-M7` (awk, mawk) | the reader's `m3_ifdef`: the same `.model` line under two `.if` sections at the top level and a default line behind them; every line where it stands | the second section had lost its line |
+| `A2288-M8` (awk, mawk) | the reader's `m3_ifblk`: two `.if` sections inside a block placed twice; each instance has both sections whole (4 `.MODEL` lines, 4 `.IF`) | one `.MODEL` line; an empty section |
+| `A2288-M11` (awk, mawk) | M8's deck with the condition right behind the word (`.if(SEL==1)`) | the second instance's two `.MODEL` lines left out, its sections empty (the pass's cut before its own repair) |
+| `A2288-M9` (awk, mawk) | "once" is "not again for another instance": two equal lines of one cell both in its first instance, none in the second, the top level's own two equal lines both written (the whole text) | the second equal line of the same instance and of the top level left out |
+| `A2288-M10` (awk, mawk) | a cell the sheet does not place: one `.model` line, no comment line, no sentence | said `one place` |
+| `A2289-V6` (awk, mawk) | the reader's `s6_bexpr_top`, `s6_save_top`, `s6_busname`: `I(VTOP)` kept in an expression and on a `.save` line, the block's own `I(V1_X1)`, `.SAVE I(VM[1]_X1)` | `I(VTOP_X1)`, `.SAVE I(VM_X1[1])` |
+| `A2289-V7` (awk, mawk) | the reader's `v5_leftzero` and three more decks: the node's flat name inside `V( )`, the value outside it in the same expression, a controlled source's `VOL=`; the place is said; an expression with no such node says nothing | `I=V(0)/2K`, `V(X1_2K,0)` |
+| `A2288-S2` (ngspice) | M7's and M8's decks: hierarchical and flat give `{5 5} {5 5}` | `{5 1}`; the flat netlist of M8 refused |
+| `A2289-S3` (ngspice) | V7's first deck `{1.333 1.333}`; V6's deck from the flat netlist: -2 V | `{1.333 2}`; the flat netlist refused (`vtop_x1`) |
+
+Green on the repaired script: `--nogui` 05:05:41, `RESULT: ALL PASS (77 checks)`
+(`p3/logs/rp_g2_...log`); two expectations of mine were wrong at the first green run and were
+corrected, not the script (M8's pattern did not allow the blank the step writes at a line's
+end; V7 did not expect the comment line that is still written, "U4: what is left").
+Rows `A2288-M1` to `M6` and `A2288-S1` are as they were and green.
+A last run on the script of before part 3 (`p3/red_once.sh redlast_rp`, 06:47:16):
+`RESULT: 61 FAILED, 18 passed`: the 54 of the first cut's last such run and `A2288-M9`,
+`A2289-V6`, `A2289-V7` (each under both awks) and `A2289-S3`. Green there, as they must be:
+the first cut's nine, and `A2288-M7`, `M8`, `M10`, `M11` (both awks) and `A2288-S2`, which
+fence what the first cut broke and hold the bytes of before part 3. The tree's script was
+put back right behind the run.
+
+### A defect of my own repair, found by reading it before the last runs
+
+U1's count of open `.if` sections took only a first word that IS `.IF`. ngspice also takes
+the condition right behind the word (`.if(a==1)`; its manual writes `.elseif(...)` so), and
+such a line opened no section for the step: in a block placed twice the second instance
+lost its `.model` lines again, the fault U1 cures. The count now takes a first word that
+begins `.IF(` too (`expand()`, one pattern). Row `A2288-M11`, red on the cut before
+(`p3/after_r1.awk`, `md5sum` begins `12c813eda1aa`): `RESULT: 2 FAILED, 77 passed`, the two
+being that row under `awk` and `mawk` (`p3/red_with.sh after_r1.awk red_r1`, 06:47:18). On
+that cut the deck's figure was still the hierarchical one (10 V on both simulators,
+`p3/d9/m_ifnb2`: the first instance's sections set the model) and its bytes were not; two
+CELLS that hold the line under different conditions would have lost a model, a shape I did
+not measure. The tree's script since:
+`16d5580bf423`. Everything under "What I ran, by arm" is on that script unless it says
+otherwise; the tables of decks and kept texts above were measured on the cut before and
+measured again on it: the 403 kept texts under both awks are byte for
+byte the same on the two cuts (1612 output files by `md5sum`, 0 differ: no kept text holds an
+`.if`), the reader's decks give the same results file, and `final.sh` prints the same lines
+but the script's sum (`p3/logs/final_r2.out` against `final_r1.out`).
+
+### The reader's decks on the repaired script, both simulators
+
+`p3/run_decks.py` over my copies (`p3/d8/`, results `p3/d8/results_rp.txt`): each deck as it
+is written and through the step, stock ngspice then the user's fork build, `gawk` and `mawk`
+(the same bytes for all 26).
+
+| deck | hierarchical | flat now | flat after the first cut (the reader's figures) |
+|---|---|---|---|
+| `m3_ifdef`, `m3_if`, `m3_ifblk` (U1) | 5 V | 5 V; the bytes of before part 3 | 1 V, refused, refused |
+| `m_unplaced` (U2) | 2.5 V | 2.5 V, no comment line; the bytes of before part 3 | the same figure, said |
+| `m3_differ` (a true clash, kept) | 13 V | 20 V, 2 comment lines, the sentence | the same |
+| `s6_bexpr_top` (U3) | refused by both (`unknown controlling source v.x1.vtop`) | -2 V; the bytes of before part 3 | refused (`vtop_x1`) |
+| `s6_save_top` (U3) | 3 V | 3 V, `.SAVE I(VTOP)`; the bytes of before part 3 | 3 V, `.SAVE I(VTOP_X1)`: no such source |
+| `s6_busname` (F5) | 3 V | 3 V, `.SAVE I(VM[1]_X1)`; the saved vector is `vm[1]_x1#branch` | 3 V, `.SAVE I(VM_X1[1])`: no such device |
+| `v5_leftzero` (U4) | 1.3333 V | 1.3333 V, one comment line, the sentence | 2 V, nothing said |
+| `v5_left` (U4) | 1.3333 V | 1.3333 V, one comment line, the sentence | refused |
+| `m3_inc` (U5, not built) | 6.5 V | 5 V, nothing said | the same |
+| `t_nested`, `t_nested2` (F7) | 3.5 V, 7 V | 3.5 V, 7 V | the same (0.001 V before part 3) |
+| `p_unplaced` | 2.5 V | 2.5 V, one comment line, the sentence | the same: "Gaps" |
+
+`f8_new` and `m_two_top` are decks the reader handed to the simulators as written; through
+my pipe they are not a netlist of xschem's shape and mean nothing there.
+
+### The 403 kept texts (U9)
+
+`p3/bytes3.sh t7` and `p3/cmp3.py`, `gawk` and `mawk`, 403 runs each, no run with another
+return code (`p3/logs/final_r1.out`, 05:07; again on the tree's script at 06:48,
+`p3/logs/final_r2.out`: the same bytes and the same counts).
+
+**Against the first cut's last run: 396 the same bytes, 7 differ** (every changed line is in
+`p3/differs_t9_t7_gawk.txt`; `mawk` the same):
+
+| ruling | kind | lines | inputs |
+|---|---|---|---|
+| U2 | a comment line of thing 3 that is gone (the models `MM`, `MD`, `MD1`, `MD2`, `MD3` of the library's `ngspice/buck_boost`: the other text stands in a cell the sheet does not place), and with it the sentence | 10 | 2 (`lib_103`, `sh_6`) |
+| U3 | a `.PROBE TRAN ... I(R3)` line of a block: `R3` is no device of that cell and keeps its name (the first cut wrote `I(R3_X1)`, `I(R3_X5)`); the rest of the line is as the first cut wrote it | 4 | 4 (`lib_78`, `lib_8`, `biglib_1`, `sh_1`) |
+| U4 | part 2's reader's deck `rd_d26_node_named`: `I=V(X1_3K,0)/1K+0` is `I=V(X1_RV,0)/1K+0` now, with the comment line of issue 2247 and the sentence | 2 | 1 |
+| U1 | none: no kept text holds an equal `.model` line under two conditions, twice in one instance or twice at the top level | 0 | 0 |
+| U5 | not built | 0 | 0 |
+
+**Against before part 3: 274 the same bytes, 129 differ** (275 and 128 after the first cut:
+`rd_d26_node_named` is the one more). By the receipt's kinds: a line from outside the cells
+527 in 83 inputs and a `.model` line written once 175 in 5, both as they were; the first line
+names the sheet 7 in 7, as it was; a comment line of thing 3 now 18 in 3 (the three copies of
+`examples/0_examples_top`: `nmos`, `pmos`, `cmosn`, `cmosp`; it was 28 in 5 with
+`buck_boost`'s); the `I( )` lines as they were but for the four `.PROBE` lines above; one new
+kind, U4's line and its comment line in one input. The error output moved in 8 inputs (9
+after the first cut: `buck_boost`'s two copies say nothing now, `rd_d26_node_named` says its
+sentence). Comment lines of the step in all 403: 856 before part 3, 1732 after the first cut,
+1723 now (`gawk`; `mawk` 855, 1731, 1722: the one line of difference is older).
+
+**The hierarchical netlists**: the four library sheets netlisted from xschem with the
+repaired script (`p3/run_lib.sh fin`): `hpf_xschem`, `boost`, `test_ngspice`, `sar_adc`, each
+"hierarchical netlist against the one before part 3: same", no sheet marked changed, nothing
+said; their flat netlists give the hierarchical figures on both simulators as after the
+first cut (`hpf_xschem` 0.000444139, 1.24966, 1.57075; `boost` 1.41887, 7.4413, 1.58675,
+9.02979 stock; `test_ngspice` 1.05487, 0.284776, 1.05487; `sar_adc` 7.00796e-15 stock, the
+user's build cannot load its digital library here, as before).
+
+My own decks of the first cut on the repaired script: `d1` 13 SAME; `d2` 20 SAME, 1
+DIFF-SILENT; `d3` 15 SAME, 6 DIFF-SAID; `d6` 40 SAME; `d7` 16 SAME, 1 DIFF-SAID, 1
+DIFF-SILENT: all as before the pass. `d5` 53 SAME, 4 DIFF-SILENT, 2 REFUSED (it was 50, 4,
+5: the three decks of the `V( )` form are read now, U4). The 350 decks of the earlier parts
+under two awks: 620 the same, 80 differ, as before the pass.
+
+### What I ran, by arm
+
+On the tree's script (`16d5580bf423`) unless it says otherwise; one process tree at a time,
+each start behind the guard with its own `timeout`, `env -u DISPLAY AUDIT_DISPLAY=private`,
+`TMPDIR=/home/analog/t14/a`.
+
+| what | arm | when | verdict |
+|---|---|---|---|
+| the new suite on the first cut (red first) | `--nogui` | 05:03 | `RESULT: 14 FAILED, 63 passed` |
+| the new suite on the pass's first cut | `--nogui` | 05:05:41 | `RESULT: ALL PASS (77 checks)` |
+| the three flat suites (2287, 2175, 2248) | `--nogui` | 06:44 | `ALL PASS`: 79, 182, 56 checks |
+| | display (private Xvfb, openbox) | 06:33 | `ALL PASS`: 79, 175, 56 checks |
+| | `--logdir` | 06:38 | `ALL PASS`: 79, 176, 56 checks |
+| the family and the fences, 34 suites (`p3/family3.sh`: the 22 registered suites whose name holds `flat` or `netlist`, 4 that read a netlist, 8 fences) | `--nogui` | 06:44:28 to 06:47:14 | 34 PASS of 34, 51 `skip:` lines, no FAIL line (`p3/fam_nogui.txt`) |
+| | display | 06:33:08 to 06:38:18 | 34 PASS of 34, 6 `skip:` lines (`p3/fam_display.txt`) |
+| | `--logdir` | 06:38:20 to 06:44:26 | 34 PASS of 34, 4 `skip:` lines (`p3/fam_logdir.txt`, from two starts: below) |
+| of them `test_issue_stamp`, `test_home_isolation`, `test_startup_quiz` | the three arms | | 102; 123; 758, 843, 843 checks |
+| the new suite on the script of before part 3 | `--nogui` | 06:47:16 | `61 FAILED, 18 passed` |
+| the new suite on the pass's cut before its own repair | `--nogui` | 06:47:18 | `2 FAILED, 77 passed` |
+| the look card as typed | display, 1366x768 and 1920x1080 | 05:11 | above; on the pass's cut before its own repair (that sheet's netlist holds no `.if`) |
+| decks (`d1` to `d3`, `d5` to `d9`), the 403 kept texts, the 350 decks, the four library sheets, time | the two awks, the two simulators, xschem `--nogui` | 06:47 to 06:49 | above |
+
+The `skip:` counts by arm are the first cut's (51, 6, 4). The check counts of the suite of
+issue 2175 differ by arm as they did (rows that need a pane, or no display).
+
+The `--nogui` arm ran first at 05:12, on the pass's cut before its own repair: 28 suites, all
+PASS (`p3/fam_nogui_r1.txt`); then the guard held the run for 78 minutes. Its last six suites
+and the other two arms ran on the tree's script, and the `--nogui` arm was run whole again
+on it. The run's own time limit (`timeout 5400`) ended it at 06:42:04 inside the `--logdir`
+arm, 28 of 34 done; the six left were started again (`p3/logs/fam_logdir_rest.out`).
+
+### The look (U8)
+
+The card's step 1 now ends: "Then click the main window's title bar (at its right half,
+where no other window lies) to bring it in front". Typed once at each size from the
+workarea's start line with a fresh copy of the settings, a private display under openbox
+(`p3/run_look3.sh r1 ...`, records `p3/look_r1_1366x768.txt`, `p3/look_r1_1920x1080.txt`;
+05:11:41 and 05:11:52). The click is a real pointer click (`p3/click.py`, XTest; it refuses
+every display but a private one), at 1228,40 and at 1782,40.
+
+| | 1366x768 | 1920x1080 |
+|---|---|---|
+| before the click, in front | the Library Manager, keyboard in its list | the same |
+| before the click, under the Library Manager | `File`, `Options`, `Simulation` | `File`, `Options` |
+| after the click | the main window in front, keyboard in the drawing; `File`, `Options`, `Simulation`, `Netlist` all in view | the same |
+| the text window | in front, `Dismiss` at y 557 to 586 | in front, `Dismiss` at y 1038 to 1067 |
+| flat, hierarchical | 431 lines (the card's lines at 419 to 431), 103 lines | the same |
+| the sentence, the sheet, the end | `flat netlist: at 46 places`; not marked changed; no question | the same |
+
+Steps 2 to 7 were pressed by the entries' labels, not by the pointer. The look is the
+user's: the suites do not see pixels.
+
+### What changed that nobody asked for (COMMON.md, point 2)
+
+- **A name read only in a cell nothing places no longer counts as read** (`flat_model_read()`,
+  with U2's `flat_dead`): by the code, two placed blocks with another text of a model that
+  only an unplaced cell reads say nothing now (no line of the flat netlist reads it). No row
+  and no kept text holds that shape.
+- **Every word behind `I(` that is no device of the cell keeps its text now**, not only a
+  source of the top level (the first cut gave every such word the path): by the pattern;
+  measured only by the rows, the reader's decks and the four `.PROBE` lines of the kept texts.
+- **Part 2's reader's deck `rd_d26_node_named`** reads another line (above): U4, in a deck
+  nobody named.
+- **`flat_if` counts `.IF` and `.ENDIF` only as lines `expand()` writes as they are**: an
+  `.if` with no `.endif` in a block leaves every `.model` line behind it written at each
+  place (the safe side).
+- The scan of `.model` and `.func` lines moved behind the scan of the cells: no kept text
+  changed for it but the ones named.
+- Time and memory (`p3/time3.sh`, once, at a load of about 4; `p3/logs/time_r2.out`): the
+  largest kept text (`biglib_1`, 14987 lines) 0.78 s and 14.2 MB; the script of before part 3
+  in the same run 0.69 s and 10.7 MB; the first cut measured 11.4 to 11.6 MB. The pass adds
+  about 2.6 MB there (each cell's devices, the list of `.model` lines, the lines of cells
+  nothing places) and no time I can tell from the noise. `sky_6` 0.19 s, 10.1 MB;
+  `bigsky_1` 0.01 s.
+
+### Every choice I built that the rulings do not spell out (COMMON.md, point 115)
+
+1. U4's condition stands in `subst_param()`, not in an arm of `expand()` (above).
+2. U4: the place stays marked; the quiet cut is beside the tree, not in it (above).
+3. U2: "placed" is found from the top cell's lines and the lines outside every pair, through
+   every placed cell, by the last word of an `X` line that is no field, control blocks left
+   out: as `expand()` reads them. A cell placed only inside an `.if` section counts as placed.
+4. U2: the top cell's own pair is never "not placed".
+5. U3: a "device of the cell" is the first word of any line of the cell that begins with a
+   letter, in the capitals the step writes; an `X` line's name counts.
+6. U1: "the same instance" is the instance's whole path; "inside an `.if` section" is by the
+   count of `.IF` and `.ENDIF` lines met while a block's lines are written.
+7. Row `A2289-V7` asserts the comment line that is still written (so a later quiet cut turns
+   three expected counts, and the row says which).
+8. The look's click is made by a small XTest program of mine; the reader's method
+   (`winfo containing` at each entry) is the measure before and after it.
+
+### Gaps I know of (repair pass)
+
+- **U5 is not built** (above); its card is written here, not on the user's page.
+- **U4's marked place** (above): right figure, one comment line and one sentence too many.
+- **The `.param` sibling of U2** (the reader's `p_unplaced`): a `.param` of a cell the sheet
+  does not place is still said by issue 2247's check (one comment line, the sentence; the
+  figure is right, 2.5 V). Not ruled, not built. With `flat_dead` it is one condition in
+  `flat_twice_scan()` and the same move of its scan behind `flat_placed_all()`.
+- **No row for a `.subckt` pair in a code block of a block** (F7): the ruling asks the rows
+  U1 to U5 name. Measured by the decks `t_nested`, `t_nested2` only.
+- **The rows S run one simulator**, the `ngspice` on the PATH (here the user's link); the
+  stock one is run by `p3/run_decks.py` over the same decks, not by a row (F9).
+- **The `.probe` line**: `.PROBE TRAN I(R1_X1)` in a flat netlist makes a probe the
+  hierarchical netlist does not make for a block's line (a Limit of issue 2289).
+- U1's cases were found in no kept text: they rest on the rows and the reader's three decks.
+- Not run: the whole regression (the driver's), the display arm on Xwayland, the user's screen.
+
+### About my own runs (repair pass)
+
+- One process tree at a time. Every suite, simulation and xschem start stood behind the
+  guard with its own `timeout`; the simulators were the stock `/usr/bin/ngspice` and the copy
+  of the user's build, two threads, run folders in `p3/`. No start on the user's screen.
+- The guard waited once, 4680 s (`p3/guard.txt`, line 18): the hold of 05:13 to 06:31.
+- NOT behind the guard: text tools (`python3` edits, `grep`, `sed`, `diff`, `md5sum`, `find`,
+  `tclsh tests/headless/issue_stamp.tcl`, `info complete`); the syntax check of a script on
+  empty input (`gawk -f ... < /dev/null`, `mawk`), after each edit of a cut; one `gawk` run of the script
+  over two small decks (`p3/v7probe.txt`, 05:04); `python3 click.py :0 1 1`, the refusal
+  test, which opens no display.
+- At 05:23, under the hold, I put the last pattern into the copy (a `cp`; my family run was
+  asleep in the guard and nothing of mine ran a suite). So that run's first 28 `--nogui`
+  suites are on the cut before and everything behind them on the tree's script.
+- My run's own time limit cut the `--logdir` arm at 06:42:04. The suite running then
+  (`test_startup_quiz`, in a process group of its own) went on for half a minute and ended
+  by itself; I waited for it before the next start. No `kill`, `pkill` or `killall`.
+- The copy stood on an older cut twice, each for one run of the new suite (06:47:14 to
+  06:47:18), the guard asked first, the tree's script put back by a literal `cp` each time.
+- Written: `/home/analog/g14a` and `/home/analog/gbs15/R14/A/p3/` only. Nothing in
+  `/home/analog/gbs15/R14/Av3/`. The user's tree, the other copies, `~/.xschem`, the ngspice
+  trees: not written. `/tmp/Xschem.log*`: the listing is line for line the one saved at the
+  start (`p3/logs/tmp_listing_rp_end.txt`), the newest still `13 19:49:04 /tmp/Xschem.log.3`.
+  `/tmp/xschem_emergencysave_*`: none touched; the 159 made this night (04:58 to 06:31) are
+  all named for sheets `tb` and `blk` (corrected in the last small pass: "which no run of
+  mine opens" stood here and is withdrawn; the closing reader takes such folders to be left
+  by registered suites of the family: `## Part 3, the last small pass`, "Papers"). `*~.sch` and `*~.sym` in
+  the copy: 0. `/home/analog/t14/a` is empty again (two logs of the looks and the log folder
+  and `Xauthority` folder the cut-off suite left, removed by their whole paths). No commit,
+  no stash, no reset; `git status --short` has the same 11 lines.
+- Renamed, by whole literal paths, lists of my own: the first cut's `fam_<arm>.txt` to
+  `fam2_<arm>.txt`, the `--nogui` list of 05:12 to `fam_nogui_r1.txt`. `p3/out/t7_*` was
+  written over twice by this pass; no second copy was made.
+- New in `p3/`: `after_r1.awk`, `after_u4_quiet.awk`, `click.py`, `red_with.sh`, `end_r1.sh`,
+  `end_r2.sh`, `end_r4.sh` (`end_r3.sh` was written and never run), `d8/`, `d9/`,
+  `look_r1_*.txt`, the looks' homes `home.r1.1366x768` and `home.r1.1920x1080`, this
+  section's draft `rp_section.md`.
+- Time by `date`: begun 04:58:39. The build, the rows, the decks, the first measurements, the
+  look and the first half of these pages to 05:28 (30 minutes); then the hold (to 06:31, not
+  counted); the runs and the rest of these pages from 06:31 to 06:54 (about 25 minutes); some 55 minutes of work in all, of the 110.
+
+### Findings (repair pass)
+
+#### F1, MEDIUM, made by this pass and repaired in it: a condition written right behind `.if` opened no section
+
+"A defect of my own repair" above. Row `A2288-M11`.
+
+#### F2, LOW, made by U4's one condition: the place is marked though the line is read right
+
+"U4: what is left" above. Measured on `p3/d9/`, both simulators, both awks the same bytes:
+with the tree's script `v5_leftzero` and `v5_left` give 1.3333 V and have one comment line
+and the sentence; with the quiet cut the same figures and nothing said.
+
+**And U4 ends an only-flat use.** The deck `v_handed_pin`: a block's parameter `SEL` is
+handed the name of a pin and read as `I=V(SEL)/2k`; the block has no node `SEL` (a net's
+name handed down as a parameter, which only a flat netlist could do: both simulators refuse
+the hierarchical netlist, `Undefined parameter [a]`). The flat netlist of before part 3 and
+of the first cut ran (`I=V(N)/2K`, 1 V). Now the line is `I=V(X1_SEL)/2K` and both
+simulators refuse it, each in its own words (the stock one `singular matrix:  check node
+x1_sel`, the user's build `no node named 'x1_sel'`; corrected in the last small pass: this
+line gave the second for both); the tree's script marks it (the comment line, and the
+sentence, whose words "or a name it does not find" are true there and whose cure does not
+help there: the hierarchical netlist is refused too), the quiet
+cut does not. That is what the ruling asks (a word inside `V( )` is never a parameter's
+value), and it is loud. No kept text holds a parameter's name inside `V( )`: U4 changed one
+reader's deck of the 403. Keeping that use needs the block's own nodes (a table by cell, as
+`flat_dev` is for devices, with the nodes told by the device's kind): more than one
+condition, not built.
+
+#### F3, LOW, older, said where nothing differs: a `.param` of a cell the sheet does not place
+
+The sibling of U2 in issue 2247's check (the reader's `p_unplaced`: one comment line, the
+sentence, the figure right). Not ruled, not built.
+
+#### F4, HIGH by the rule, older, nothing said: a block's own `.model` against a file's (U5)
+
+Not built; the Limit of issue 2288 has the figure (6.5 V hierarchical, 5 V flat). The card
+is above.
+
+### What the driver must decide (repair pass)
+
+1. **U5**: the card above (leave the Limit, say it at every block's own `.model` of a netlist
+   that reads a file, or read the files).
+2. **U4** (F2): it ends the only-flat use of a net's name handed down into `V( )` (1 V
+   before, refused now; no kept text uses it): keep as ruled, or ask for the cut that knows
+   the block's nodes. And its mark: keep it (as built: never silent, one line too many where
+   the name is a node of the block) or take the quiet cut `p3/after_u4_quiet.awk` (one condition more; row
+   `A2289-V7` then expects `{0 {}}` three times). The mark is what tells a user of the only-flat use of F2 where the netlist changed.
+3. **F3**: the `.param` sibling of U2, one condition and the scan moved as for the models:
+   build it or leave it.
+4. **Rows**: a row for a `.subckt` pair in a code block of a block (F7 of the reader), and the
+   stock simulator in the rows S (F9): asked for or not.
+
+## Part 3, the last small pass
+
+Given: the driver's rulings `/home/analog/gbs15/R14/rulings14_A9.md` (L1 to L9) on the closing
+reader's report `/home/analog/gbs15/driver/verify14_A9.md` (its decks and probes under
+`/home/analog/gbs15/R14/Av3/c2/`: read, nothing written there). Same copy, uncommitted on
+`5594a2e29`; nothing committed. Begun 07:31:36 on 14 December by `date`.
+
+### What each ruling became
+
+| ruling | became |
+|---|---|
+| L1 | **REPAIRED AS RULED.** In `flat_placed()` the argument is `subckt[nm, "last"] + 0`: one expression, and `src/flatten.awk` is byte for byte the reader's trial script `Av3/c2/try_plus0.awk` (`md5sum` begins `b5fbfda7077c`). Row `A2288-M12` under `awk` and `mawk`, red first (below). O1 is NOT built: a Limit of issue 2287 with the reader's figures |
+| L2 | U4 is kept as built. The use it ended is a Limit of issue 2289 with the reader's table and each simulator's own words; its card is below |
+| L3 | The quiet cut is not installed and no narrower one is built. The mark at a place where the line is right is a Limit of issue 2289 (`v5_leftzero`: 1.3333 V, one comment line, the sentence). Row `A2289-V7` is as it was. `p3/after_u4_quiet.awk` stays in my folder as measured (it is the cut without L1's expression) |
+| L4 | "What `flat_dead` also changes" below |
+| L5 | "Papers" below |
+| L6 | Three pin rows, `A2288-M13` (an `.else`), `A2288-M14` (an `.elseif`), `A2288-M15` (a section inside a section), each under both awks, each green when it was written and named a PIN. The suite's header says that an `.if` section left open and the stock simulator are not rows |
+| L7 | U5 stays not built; the Limit of issue 2288 as it stood (6.5 V hierarchical, 5 V flat) |
+| L8 | Three Limits, nothing built: the `.param` sibling of U2 in issue 2288, `I( V1 )` with blanks in issue 2289, `spice.awk`'s `vol=` below |
+| L9 | One comment of the suite named the pass and its rulings; it says what the rows hold now. In the lines the item added to `src/flatten.awk`, to the quiz bank and to the suite of issue 2175 I found no such label (`git diff 5594a2e29`, the added lines, searched for the words pass, ruling, reader, cut, repair, builder, brief, driver, batch, "thing n", "part n" and the letters of rulings and findings). One comment of `flat_model_read()` says "the pass ends" of its own loop over the lines: not a label, left |
+
+### Card: a pin's name handed down as a parameter into `V( )` (L2)
+
+- **Asked** (ruling U4): inside `V( )` a word is a node; it gets the flat node's name and
+  never a parameter's value.
+- **Chosen** (ruling L2): kept. A node called like a parameter of its block now gives the
+  hierarchical figure (1.3333 V; it gave 2 V with nothing said when the parameter was handed
+  0). The price: a block that reads `V(SEL)` with `SEL` handed the NAME of one of its pins, and
+  no node `SEL` of its own, ran from the flat netlist before (1 V) and is refused by both
+  simulators now (the stock one: `singular matrix:  check node x1_sel`; the user's build: `no
+  node named 'x1_sel'`). The place is marked and the sentence is said, but the cure it names
+  (untick `Flat netlist`) does not help: the hierarchical netlist of such a sheet is refused
+  too (`Undefined parameter [a]`). No kept netlist text holds that use; the user's own
+  designs were not searched.
+- **The other option**: the cut that knows each block's own nodes (a table by cell, filled
+  from the device lines by the device's kind, as `flat_dev` is for devices): a word inside
+  `V( )` that is a node of the block is the node, any other word gets the value as before.
+  Both uses would then run. More than one condition; not built.
+- **How to undo**: in `subst_param()` the condition `if(ss ~ /(^|[^A-Za-z0-9_])V\([^()]*$/)
+  ss = ss p` and its `else` go; row `A2289-V7` and row `A2289-S3`'s first figure go with it.
+  The flat netlist is then the one of before: 1 V for the handed pin, and 2 V for 1.3333 V
+  with nothing said for the node.
+
+### What `flat_dead` also changes (L4)
+
+The repair pass named `flat_dead` (the lines of a cell nothing places) only for what is
+SAID. It also changes a line that is WRITTEN: the model word of a D or M line stays the
+model's name only where a `.model` line of the netlist sets that name, and a `.model` line of
+a cell nothing places no longer counts. The closing reader's deck `d2/mc_dead` (a block's
+`D1 A B DM`, `DM` a parameter of the block handed `DX`, the only `.model DM` in a cell
+nothing places): the first cut wrote `D1_X1 N 0 DM` (refused), the repair pass and this one
+write `D1_X1 N 0 DX`, the bytes of before part 3 (0.536 V; both simulators refuse the
+hierarchical netlist, `can't find model 'dm'`). No figure moves against a hierarchical one.
+
+### Papers (L5)
+
+- The repair pass's "Functions changed or added" said `TEST_LESSONS.md` was as the first cut
+  left it. Not so: that pass added two lessons (11 lines). Corrected there, in place.
+- "Refused by both simulators (`no node named 'x1_sel'`)" gave the user's build's words for
+  both. Issue 2289's Limit and the repair pass's F2 now give each simulator's own.
+- Issue 2287's Limit on a `.subckt` pair in a code block of a block said "the figure is the
+  hierarchical one". Not where the pair holds a `.model` line and stands ahead of its
+  instance (the reader's `nest_model`): refused by both simulators (`can't find model 'rm'`),
+  hierarchical 5 V, before part 3 0.001 V with nothing said. The Limit says so now.
+- The `/tmp/xschem_emergencysave_*` folders: the repair pass said the 159 of that
+  night were "named for sheets `tb` and `blk`, which no run of mine opens". The closing reader
+  found 53 more of that kind (52 `tb`, 1 `blk`) dated 07:13:10 to 07:14:19, inside its runs of
+  `test_registered_banner_1626` and of the family on `--nogui`, and takes them, and so my 159,
+  to be left by registered suites of the family. My sentence is withdrawn: I cannot say that
+  no run of mine made them. What I count by the minute (`find -newermt`, nothing removed):
+  none is dated between 06:05 and 07:13, where my family ran on all three arms (06:31 to
+  06:47), and none after 07:33:41, where the family ran on the display arm (07:35:10 to
+  07:40:16, `test_registered_banner_1626` at 07:39); 53 are dated 05:03 and 05:04 and 140 are
+  dated 07:32 to 07:33:41, where of mine only the new suite ran (and at 07:32 no xschem of
+  mine at all). So which run leaves them is not settled by either count. Corrected in place
+  in the repair pass's "About my own runs".
+
+### One Limit that belongs to no issue of this item (L8, the reader's O3)
+
+`src/spice.awk` under gawk writes `vol=` for `VALUE=` on an E line; under mawk it leaves
+`VALUE=`. It is the step ahead of the flat one and not this script's. Not built, not
+measured by me.
+
+### The rows
+
+| row | holds | how it was seen |
+|---|---|---|
+| `A2288-M12` (awk, mawk) | the reader's `c1`: a placed cell with no `.ends`; the step ends with status 0 and the whole text is there, the commands and `.end` | **red first under `awk`** (gawk 5.3.2 here), 07:33:30, on the script before the expression: `RESULT: 1 FAILED, 86 passed`, the one being `A2288-M12 (awk)` with `RAISED child process exited abnormally`; green under `mawk` there, as the ruling expects (mawk's bytes stay; gawk writes the same now) |
+| `A2288-M13`, `M14`, `M15` (awk, mawk) | the reader's `if_else`, `if_elseif`, `if_nest`: the same `.model` line in a block placed twice with an `.else`, an `.elseif`, a section inside a section; each instance has its section whole, nothing said | pins: green when written (the same run). On the first cut the reader measured `if_else` and `if_elseif` refused |
+
+Green: `--nogui` 07:33:40, `RESULT: ALL PASS (87 checks)` (79 before this pass).
+
+### What I ran
+
+On the tree's script (`b5fbfda7077c`) unless it says otherwise; one process tree at a time,
+each start behind the guard with its own `timeout`, `env -u DISPLAY AUDIT_DISPLAY=private`,
+`TMPDIR=/home/analog/t14/a`.
+
+| what | arm | when | verdict |
+|---|---|---|---|
+| the new suite on the script before the expression (red first) | `--nogui` | 07:33:30 | `RESULT: 1 FAILED, 86 passed` (`p3/logs/l_red_...log`) |
+| the new suite | `--nogui` | 07:33:40 | `RESULT: ALL PASS (87 checks)` |
+| the three flat suites (2287, 2175, 2248) | `--nogui` | 07:34:00 to 07:34:22 | `ALL PASS`: 87, 182, 56 checks |
+| | `--logdir` | 07:34:24 to 07:34:27 | `ALL PASS`: 87, 176, 56 checks |
+| | display (private Xvfb, openbox) | 07:35 | `ALL PASS`: 87, 175, 56 checks (the family's first three) |
+| the family and the fences, 34 suites, once | display | 07:35:10 to 07:40:16 | 34 PASS of 34, 6 `skip:` lines, no FAIL line (`p3/fam_display.txt`); `test_startup_quiz` 843 checks |
+| the 403 kept texts | `gawk`, `mawk` | 07:34:41, 07:34:48 | 403 runs each, every return code 0; against the run before this pass 1612 output files by `md5sum`, **0 differ**; against the first cut 396 the same, 7 differ; against before part 3 274 and 129 (the repair pass's counts) |
+| the reader's deck `c1`, the step alone | `mawk`, `gawk` | 07:32:57 | before the expression: mawk status 0 and ten lines; gawk status 2, the text cut behind `*--------BEGIN_X1->BLK` (`p3/d10/`) |
+| `tests/headless/issue_stamp.tcl`; `/home/analog/gbs15/R14/check_lists.tcl` | | 07:40 | `ISSUE-STAMP: ok (0 problems)`; `dcases: 523 entries ... dups=0`, `stray entries outside the lists: 0` |
+
+`git status --short`: the same 11 lines (7 changed, 4 new); HEAD `5594a2e29`.
+
+### What changed that nobody asked for
+
+Nothing I know of. This pass's diff: one expression in `src/flatten.awk`; in the suite four
+rows (eight checks), three lines of its header and one comment; Limits in issues 2287, 2288
+and 2289; three sentences corrected in place in the repair pass's section; this section and
+the Join.
+
+### Gaps I know of (the last small pass)
+
+- Not built, as ruled: O1 (a placed cell with no `.ends` is left out with nothing said), the
+  cut that knows a block's nodes, any quiet cut, U5, the `.param` sibling of U2, `I( V1 )`
+  with blanks, `spice.awk`'s `vol=`.
+- Not rows, as ruled: an `.if` section left open at the end of a cell; the stock simulator.
+- The look was not typed again (no line of that sheet's netlist can change by one expression
+  that is read only for a cell with no `.ends`; the 403 kept texts are byte for byte the same).
+- Not run: the whole regression, the `--nogui` and `--logdir` arms of the family, Xwayland,
+  the user's screen.
+
+### About my own runs (the last small pass)
+
+- One process tree at a time; every awk run over a deck, every suite and the run over the
+  kept texts stood behind the guard with a `timeout`. The guard never made me wait in this
+  pass (`p3/guard.txt` still has 18 lines). No simulator and no look were started. No `kill`.
+- NOT behind the guard: text tools (`python3` edits, `grep`, `sed`, `diff`, `cmp`, `md5sum`,
+  `find`, `issue_stamp.tcl`, `check_lists.tcl`, `info complete`).
+- The copy stood on the script before the expression for the red run only (the row was
+  written first; the expression went in behind it).
+- Written: `/home/analog/g14a` and `/home/analog/gbs15/R14/A/p3/` only; nothing in
+  `/home/analog/gbs15/R14/Av3/`. `/tmp/Xschem.log*`: the listing of the repair pass's end,
+  line for line. `*~.sch` and `*~.sym` in the copy: 0. `/home/analog/t14/a`: empty. No commit.
+- Renamed by its whole path, a list of my own: `p3/fam_display.txt` of the repair pass to
+  `fam_display_rp.txt`. `p3/out/t7_*` was written over once more. New in `p3/`:
+  `after_r2.awk` (the script before the expression), `d10/`, `end_l.sh`, `lp_section.md`.
+- Time by `date`: begun 07:31:36, the last run ended 07:40:16, these pages to 07:41.
+
+### What the driver must decide (the last small pass)
+
+Nothing new. The two cards are written: U5's in `## Part 3, repair pass` (for the user's
+page, the driver's to put there) and the handed-down pin's above. The emergency-save folders
+(Papers, last point) are not attributed by either count.

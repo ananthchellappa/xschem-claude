@@ -2373,6 +2373,36 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   as nothing, `V(N,0)/G*2`: 0.75 V for 3 V; a second reader simulated it). Give each form of value (a number, a name, braces, quotes, a sum with nothing around
   it, a sign) to each place (the end, the middle, in quotes, in braces, a list of points) and
   run both netlists; a text row beside the figure says WHICH text is meant.
+- **A deck run by a simulator "as it is written" has a title line, and a helper that picks the
+  lines that HOLD a word picks the step's comment lines about that word too** (issue 2287).
+  The first line of a netlist is its title, whatever it holds: a row for text ahead of the
+  top cell that began its deck with `.param RK=3k` made the HIERARCHICAL side lose the line
+  (red for a reason that was not the product's); xschem writes `** sch_path:` first, and so
+  does the deck. And a row that read "the lines with `.MODEL`" counted the comment line
+  `** flat netlist: the line .MODEL inside ...`: such rows read the lines that BEGIN with
+  the word.
+- **A rule about "the top cell" or "what stands outside the cells" is run over every kept
+  netlist text, and every changed line is put in a kind by a script** (issue 2287: 403 texts).
+  No deck of mine had a cell called like the top sheet; four kept texts did, and their flat
+  netlist had been another cell's all along. The kind nobody expected is the one to read by
+  hand: the first sorting script called tens of thousands of lines "other", and nearly all were the top
+  cell that changed and a comparison that did not join `+` lines as the step does.
+- **A row that says a netlist line "is right" is asked of a simulator, not of the text**
+  (issue 2289): a row of this suite's family held `R1_X1 N 0 R=3K+2K` as the right line for
+  `R=RV+RW` handed 3k and 2k. Both simulators read that line as 2K (2 V for the hierarchical
+  netlist's 5 V) and said nothing. Give such a row a twin that runs the deck both ways and
+  compares the figure (`s_fig` in `test_flat_netlist_outside_cells_2287.tcl`).
+- **A row for "this line is left out because the text stands there already" needs the shapes
+  where the same text is two lines** (issue 2288): the row held one block placed twice and
+  was green while the same `.model` line under two `.if` sections lost its second copy (1 V
+  for 5 V, nothing said). Give it the twins: the text under two conditions, twice in one cell,
+  twice at the top level, and say in the row WHO wrote it first (another instance). A row
+  about a keyword also takes the spelling with nothing behind the word (`.if(a==1)`): a test
+  of the first word alone misses it.
+- **A sentence of the kind "two cells set one name" is asked of a cell the sheet does not
+  place** (issue 2288): a netlist text can hold a cell that no line places (the library's
+  `ngspice/buck_boost` does), and that sheet said a clash at every flat netlist for a cell
+  its flat netlist never holds. Count what the output will hold, not what the input holds.
 - **A cost of a millisecond or two is counted, not timed, on this machine**: the wall clock of
   one netlist moved by 40 % between two runs of the same build (another session's load). Wrap
   the Tcl proc the code asks (`abs_sym_path`) and compare the COUNT of its calls on the two

@@ -8654,6 +8654,21 @@ startup_quiz::add flat-netlist-lib-line-keeps-path {
          && [P_has src/xschem.tcl {add checkbutton -label "Flat netlist" -variable flat_netlist}]}
 }
 
+# Issue 2287.
+startup_quiz::add flat-netlist-holds-text-outside-cells {
+  type tf  kind myth  topic {Flat netlist}
+  q   {With Flat netlist on, the netlist leaves out the code blocks placed at the end (the
+       commands of a bench, a .temp or .ic line) and the models your symbols carry.}
+  ok  false
+  why {It was so: the flat netlist held the sheet and the blocks it places and nothing of what
+       xschem writes outside them, so the simulator stopped on a missing model or ran another
+       circuit with nothing said. Now it holds every line that stands outside the blocks, in
+       its order: a code block placed at the head ahead of the sheet's lines; behind them the
+       .GLOBAL lines, the code blocks placed at the end and the models.}
+  proof {[P_has src/flatten.awk {flat_outside(j, flat_level) # issue 2287}]
+         && [P_has src/xschem.tcl {add checkbutton -label "Flat netlist" -variable flat_netlist}]}
+}
+
 startup_quiz::add flat-netlist-self-placing-subcircuit-stops {
   type tf  kind myth  topic {Flat netlist}
   q   {With Flat netlist on, a subcircuit that places itself makes Netlist write its file

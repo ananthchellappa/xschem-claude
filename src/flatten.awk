@@ -38,7 +38,6 @@
 BEGIN{
  # topcell=toupper(ARGV[2])
  # ARGC=2
- first_subckt = 1
  global["0"] = 1 # 0 is always a global reference node
  pathsep="_"
  # issue 2175: the deepest an instance is expanded. xschem itself does not go further down than
@@ -68,13 +67,21 @@ BEGIN{
    sub(/^.*\["?/, "", n_initial)
    nodes[n_initial] = n_nodes
  }
- if($0 ~ /^\**\.SUBCKT/ && first_subckt) {
+ # issue 2287: the top cell is the one xschem writes as the top, two stars ahead of its .subckt
+ # line and of its .ends line (global_spice_netlist(), src/spice_netlist.c); never a .subckt that
+ # a code block of the sheet holds, wherever that block is placed. A netlist with no such line
+ # (the top written as a .subckt) has the first .subckt of the file as its top: flat_plain.
+ if($0 ~ /^\*\*\.SUBCKT/ && !flat_star) {
    topcell=$2
+   flat_star = 1 ; flat_top_first = lines + 0
    sub(/^\*\*/,"",$0)
  }
- if($0 ~ /^\**\.ENDS/ && first_subckt) {
-   first_subckt = 0
+ else if($0 ~ /^\*\*\.ENDS/ && flat_star == 1) {
+   flat_star = 2 ; flat_top_last = lines + 0
    sub(/^\*\*/,"",$0)
+ }
+ else if($0 ~ /^\.SUBCKT/ && !flat_plain) {
+   flat_plain = 1 ; flat_plain_name = $2 ; flat_plain_first = lines + 0
  }
  if($0 ~/^\+/) 				# join folded lines
  {
@@ -93,23 +100,33 @@ END{
    devpattern = devpattern j
  }
  devpattern = devpattern "]"
+ # issue 2287: the top cell and its two lines (see the main rule)
+ if(!flat_star) { topcell = flat_plain_name ; flat_top_first = flat_plain ? flat_plain_first : -1 ; flat_top_last = "" }
+ else if(flat_star == 1) flat_top_last = lines
  for(j=0;j<lines;j++)
  {
   $0=a[j]
 
   if($1 ~ /\.GLOBAL/)			# get global nodes
    for(i=2;i<=NF;i++) global[$i]=i;
+  flat_level = flat_nopen
   if($1 ~ /^\.SUBCKT/)			# parse subckts
   {					# subckt["name","first"]= first line
     subname=$2				# subckt["name","last"]=  last line
+    flat_open[++flat_nopen] = subname	# issue 2287: a pair can stand inside another
+    flat_cells[subname] = 1
+    flat_level = flat_nopen
+    if(j == flat_top_first) flat_isopen = flat_nopen	# the top cell's own pair
     subckt[subname,"first"]=j		# subckt["name", "ports"] = # of ports
     for(k=3;k<=NF;k++)			# subckt["name", "port","node"]=
 					# port number (1,2,...)
     {
      if($k ~ /=/) break
-     subckt[subname,"port",$k]=k-2
+     # the pins of the top sheet are no ports of a cell (a cell of the design can be called
+     # like the top sheet and have an inner node called like one of them: issue 2287)
+     if(!(flat_star && j == flat_top_first)) subckt[subname,"port",$k]=k-2
     }
-    subckt[subname,"ports"]=k-3
+    if(!(flat_star && j == flat_top_first)) subckt[subname,"ports"]=k-3
     for(;k<=NF;k++)			# subckt["name", "param", "parname"]=
      if($k ~ /=/)			# default value
      {
@@ -119,14 +136,37 @@ END{
      }
   }
   if($1 ~ /^\.ENDS/) {
+    # issue 2287: the pair that ends is the one opened last (a .subckt written inside the top cell)
+    if(flat_nopen > 0) {
+      if(flat_nopen == flat_isopen) flat_isopen = 0
+      subname = flat_open[flat_nopen--]
+    }
     subckt[subname,"last"]=j
+    if(!flat_star && flat_top_first >= 0 && flat_top_last == "" && j > flat_top_first && flat_nopen == 0) flat_top_last = j
   }
-  # issue 2247: the names the .param lines set, cell by cell (see flat_twice())
-  if($1 ~ /^\.SUBCKT/) flat_cell = $2
-  else if($1 ~ /^\.ENDS/) flat_cell = ""
-  else if($1 == ".PARAM" && flat_cell != "") flat_twice_scan()
+  flat_outside(j, flat_level) # issue 2287
+  # issue 2247: the names the .param lines set, cell by cell (see flat_twice()); a .param line
+  # outside every cell is the top level's (issue 2287)
+  # (the top level has a name of its own here, a blank: a cell can be called like the top sheet)
+  flat_cell = (flat_nopen > 0 && flat_nopen != flat_isopen) ? flat_open[flat_nopen] : " "
+  if(flat_nopen > 0 || !(j in flat_skip)) {
+    if($1 == ".PARAM") flat_twice_scan()
+    # issue 2288: looked at behind this loop, when the cells the sheet places are known
+    else if($1 == ".MODEL" || $1 == ".FUNC") { flat_mline[++flat_mlines] = j ; flat_mlcell[flat_mlines] = flat_cell }
+  }
+  # issue 2289: the devices of each cell, by their names (see flat_isrc())
+  if(flat_cell != " " && $1 ~ /^[A-Za-z]/) flat_dev[flat_cell, $1] = 1
  }
  flat_twice_read() # issue 2247
+ # issue 2288: a .model or .func line counts where the flat netlist will hold it: at the top level
+ # and in a cell the sheet places
+ flat_placed_all()
+ for(i = 1; i <= flat_mlines; i++) {
+   if(flat_mline[i] in flat_dead) continue
+   $0 = a[flat_mline[i]] ; flat_cell = flat_mlcell[i]
+   flat_model_scan()
+ }
+ flat_model_read() # issue 2288
  print "** " topcell " flat netlist"
  expand(topcell,"","","")
  flat_held_end() # issue 2247
@@ -146,7 +186,8 @@ function expand(name, path, param,ports,   		# func. params
          portlist,portarray,paramlist,j,k,subname,	# local vars
          paramarray,paramarray2,pathname,pathnode, 	# local vars
          instname,parameter,num,line,subname_pos,	# local vars
-         parammark,held_ask,held_ctl,samepar,same_ask)	# local vars (issue 2247)
+         parammark,held_ask,held_ctl,samepar,same_ask,	# local vars (issue 2247)
+         lo,hi,poly,kf,hc)				# local vars (issues 2287, 2288)
 {
  if(path != "")
  {
@@ -164,15 +205,22 @@ function expand(name, path, param,ports,   		# func. params
  # the top level: a name there IS the top level's.
  held_ask = ((name SUBSEP "haspar") in subckt)
  for(k in paramarray2) { held_ask = 1; break }
- if(name == topcell) held_ask = 0
+ # the top level is told by its empty path, not by the cell's name: a cell of the design can be
+ # called like the top sheet (issue 2287)
+ if(path == "") held_ask = 0
  # issue 2247: the parameters whose text the instance line gave as one that names another field
  # of that same line (flat_held_inst() left them for this call)
  split("", samepar)
  same_ask = flat_same_take(samepar)
  split(ports,portarray)
  controlblock = 0
- for(j=subckt[name , "first"]+1;j<subckt[name , "last"];j++)
+ # issue 2287: the top level is every line of the netlist that flat_outside() left: what stands
+ # ahead of the top cell, the top cell's own lines, what stands behind the cells
+ lo = subckt[name , "first"]+1 ; hi = subckt[name , "last"]
+ if(path == "" && flat_top_first >= 0) { lo = 0 ; hi = lines }
+ for(j=lo;j<hi;j++)
  {
+  if(path == "" && (j in flat_skip)) continue
   if(a[j] ~ /^[ \t]*\.control/) controlblock = 1
   # issue 2247: nothing is said inside a control block, in capitals or small letters
   if(a[j] ~ /^[ \t]*\.[Cc]/ && toupper(a[j]) ~ /^[ \t]*\.CONTROL/) held_ctl = 1
@@ -225,19 +273,35 @@ function expand(name, path, param,ports,   		# func. params
    {
     nn = nodes[substr(line[1],1,1)]
     if(a[j] ~ /^[GE].*(VALUE|CUR|VOL)=/) nn = 2 # behavioral VCVS/VCCS have 2 nodes only
-    if(held_ask && !held_ctl) flat_held_device(line, num, nn + 2, name, paramarray2, parammark) # issue 2247
-    if(same_ask && !held_ctl) flat_same_device(line, num, nn + 2, samepar, paramarray2)
+    # issue 2287: the POLY form of a controlled source (E1 A B POLY(2) C D E F 0 1 1): two nodes,
+    # the word POLY(n), then 2n controlling nodes (E, G) or n controlling sources (F, H). kf is
+    # the first field behind all of them.
+    poly = 0 ; kf = nn + 2
+    if(line[1] ~ /^[EGFH]/ && line[4] ~ /^POLY\([0-9]+\)$/) {
+      poly = substr(line[4], 6) + 0 ; nn = 2
+      kf = 5 + ((line[1] ~ /^[EG]/) ? 2 * poly : poly)
+    }
+    if(held_ask && !held_ctl) flat_held_device(line, num, kf, name, paramarray2, parammark) # issue 2247
+    if(same_ask && !held_ctl) flat_same_device(line, num, kf, samepar, paramarray2)
     flat_held_say("instance " line[1] pathname, name)
     printf "%s ",line[1] pathname
     for(k = 2; k <= nn + 1; k++)
      printf "%s ", getnode(name,pathnode,portarray,line[k])
+    if(poly) {
+      printf "%s ", line[4]
+      for(k = 5; k < kf && k <= num; k++)
+       printf "%s ", (line[1] ~ /^[EG]/) ? getnode(name,pathnode,portarray,line[k]) : line[k] pathname
+    }
     for(; k<=num;k++)
     {
      if(line[1] ~ /^[FH]/ && k==4)  printf "%s ", line[k] pathname
      else if(line[k] ~ /^(VALUE|VOL|CUR|R|C|L|V|I)=/) {
        # expressions contain spaces, but usually end the line. Concatenate all fields into line[k]
        for(m = k + 1; m <= num; m++) line[k] = line[k] " " line[m]
-       printf "%s ",general_sub(subst_param(line[k], paramarray2),name,pathnode,portarray)
+       # issue 2289: a source of the block read as I(V1) inside the expression gets the name the
+       # source itself gets in the flat netlist (V1_X1), as the controlling source of an F line does
+       line[k] = flat_isrc(general_sub(subst_param(line[k], paramarray2),name,pathnode,portarray), pathname, name)
+       printf "%s ", line[k]
        break
      }
      else if(line[k] ~/=/) {
@@ -249,28 +313,75 @@ function expand(name, path, param,ports,   		# func. params
       else printf "%s ",line[k]
      }
      else { # if parameter get actual value (an expression with nothing around it: in braces, issue 2247)
-       if(line[k] in paramarray2) line[k] = flat_as_word(paramarray2[line[k]])
+       # issue 2289: the model word of a diode or a MOSFET whose name a .model line of the netlist
+       # sets is the model, also where the block has a parameter of that name (as both simulators
+       # read the hierarchical netlist)
+       if(k == nn + 2 && line[1] ~ /^[DM]/ && ((".MODEL" SUBSEP line[k]) in flat_mcell)) ;
+       else if(line[k] in paramarray2) line[k] = flat_as_field(paramarray2[line[k]])
        else { # try to see if parameter inside quotes or braces
          m = line[k]
          gsub(/[{}']/, "", m)
-         if(m in paramarray2) line[k] = flat_as_word(paramarray2[m])
+         if(m in paramarray2) line[k] = flat_as_field(paramarray2[m])
        }
        printf "%s ", line[k]
      }
     }
    }
    else if(line[1] ~/^\.(SAVE|PRINT|PROBE)/) {
-     printf "%s ", general_sub(a[j],name,pathnode,portarray)
+     # issue 2289: I(V1) on such a line of a block is the block's source too
+     printf "%s ", flat_isrc(general_sub(a[j],name,pathnode,portarray), pathname, name)
    }
    else {
+     hc = held_count
      if(!held_ctl) flat_held_other(a[j], line, num, name, paramarray2, path, held_ask) # issue 2247
-     printf "%s ", a[j]
+     # issue 2288: a .model or .func line whose very text ANOTHER INSTANCE wrote into the flat
+     # netlist already (two blocks with the same line, one block placed twice) is written once; a
+     # line something was said about is written at each place. flat_if: how many .if sections are
+     # open where the line stands (a line inside one is its section's and is always written); the
+     # condition can stand right behind the word (.if(a==1)).
+     if(line[1] ~ /^\.IF(\(|$)/) flat_if++
+     else if(line[1] ~ /^\.ENDIF/ && flat_if > 0) flat_if--
+     if(!held_ctl && held_count == hc && flat_model_again(line, a[j], path)) continue
+     # issue 2289: a node inside V( ) of an .ic or .nodeset line of a block gets the name the
+     # block's devices get for it (the net a port is tied to, the flat name of an inner node)
+     if(path != "" && line[1] ~ /^\.(IC|NODESET)$/) printf "%s ", general_sub(a[j],name,pathnode,portarray)
+     else printf "%s ", a[j]
    }
    printf "\n"
   }
   if(a[j] ~ /^[ \t]*\.endc/) controlblock = 0
   if(held_ctl && toupper(a[j]) ~ /^[ \t]*\.ENDC/) held_ctl = 0
  }
+}
+
+# Issue 2287. xschem writes text outside every cell: ahead of the top cell what a code block
+# placed at the head holds, and behind the cells the .GLOBAL lines, every code block placed at the
+# end and every model a symbol carries (global_spice_netlist(), src/spice_netlist.c). A flat
+# netlist held the top cell and the cells it places and nothing else. Now the top level of a flat
+# netlist is every line that stands outside every .subckt ... .ends pair, in its order, with the
+# top cell's own lines where the top cell stood: expand() walks them all for the top cell and
+# leaves out the lines noted here in flat_skip (j: the line, level: how many pairs are open at it,
+# its own .subckt or .ends line counted):
+# - the top cell's own .subckt and .ends line, and every other pair with all its lines: a cell of
+#   the design, or a .subckt written in a code block. The instances are expanded; no pair is
+#   carried;
+# - outside the code blocks (the two marker lines xschem writes around them): comment lines and
+#   blank lines (xschem's own, ahead of each cell) and the .end line (the last line is written by
+#   this step). A .GLOBAL line and any other line there is kept;
+# - inside a code block behind the cells everything is kept as the top cell's own code block is,
+#   the two marker lines too.
+function flat_outside(j, level)
+{
+  if(j == flat_top_first || j == flat_top_last) { flat_skip[j] = 1 ; return }
+  if(flat_top_first >= 0 && j > flat_top_first && (flat_top_last == "" || j < flat_top_last)) {
+    if(level > 1) flat_skip[j] = 1
+    return
+  }
+  if(level > 0) { flat_skip[j] = 1 ; return }
+  if(a[j] ~ /^\*\*\*\* BEGIN USER ARCHITECTURE CODE/) { flat_code = 1 ; return }
+  if(a[j] ~ /^\*\*\*\* END USER ARCHITECTURE CODE/) { flat_code = 0 ; return }
+  if(flat_code) return
+  if(a[j] ~ /^[ \t]*(\*|$)/ || a[j] ~ /^[ \t]*\.END[ \t]*$/) flat_skip[j] = 1
 }
 
 # Each place of a parameter name is replaced once, scanning forward: the value that was put in is
@@ -286,7 +397,10 @@ function subst_param(s, pa,     p, ss, pat)
     pat = "[^a-zA-Z0-9_]" p "[^=a-zA-Z0-9_]"
     while(match(s " ", pat)) {
       ss = ss substr(s, 1, RSTART)
-      ss = ss flat_put_in(ss, pa[p], substr(s, RSTART + RLENGTH - 1))
+      # issue 2289: inside V( ) the word is a node of the block and never a parameter's value
+      # (general_sub() gives it the flat node's name)
+      if(ss ~ /(^|[^A-Za-z0-9_])V\([^()]*$/) ss = ss p
+      else ss = ss flat_put_in(ss, pa[p], substr(s, RSTART + RLENGTH - 1))
       s = substr(s, RSTART + RLENGTH - 1)
     }
     s = ss s
@@ -306,7 +420,14 @@ function subst_param(s, pa,     p, ss, pat)
 # - a value that is already one number or one name: as it is, everywhere.
 function flat_put_in(t, v, r,     n)
 {
-  if(flat_one_word(v)) return v
+  if(flat_one_word(v)) {
+    # issue 2289: a number put right behind the = of a field with more of the expression behind it
+    # (R=RV*2 handed 3K, R=3K*2): both simulators read a value that begins with a number as that
+    # number, and refuse the rest or take a piece of it (R=3K+2K is read as 2K); in round brackets
+    # it is read whole. A B source's V= and I= are read as they are and stay as they are.
+    if(v ~ /^[0-9.]/ && r ~ /^[-+*\/^]/ && t ~ /(^|[ \t])[A-Za-z_][A-Za-z0-9_]*=$/ && t !~ /(^|[ \t])[VI]=$/) return "(" v ")"
+    return v
+  }
   n = length(t)
   if(substr(t, n, 1) == "=" && substr(t, n - 1, 1) ~ /[A-Za-z0-9_]/ && \
      (r ~ /^[ \t]*$/ || r ~ /^[ \t]+[A-Za-z_][A-Za-z0-9_]*=/)) return flat_as_value(v)
@@ -345,6 +466,31 @@ function flat_as_word(v)
 {
   if(flat_bare_expr(v)) return "{" v "}"
   return v
+}
+
+# the value where the parameter's name is a word of a device line (R1 A B RV, DC RV, a point of
+# a PULSE or PWL list of a V or I line): as flat_as_word(), and a name with a sign (-G) gets
+# braces too: bare it is refused by both simulators (issue 2289). A number with a sign is a number.
+function flat_as_field(v)
+{
+  if(v ~ /^[-+][A-Za-z_][A-Za-z0-9_]*$/) return "{" v "}"
+  return flat_as_word(v)
+}
+
+# issue 2289: I(V1) in a text of a block names a source of that block; in the flat netlist the
+# source is V1_X1 (pathname: what the block's devices get behind their names; none at the top
+# level). Only a device OF THE CELL (name: the cell; flat_dev: its devices) gets the flat name: a
+# source of the top level that a block reads keeps its own. A device's name can hold brackets.
+function flat_isrc(s, pathname, name,     out, dev)
+{
+  if(pathname == "") return s
+  while(match(s, /(^|[^A-Za-z0-9_])I\([A-Za-z][][A-Za-z0-9_]*/)) {
+    dev = substr(s, RSTART, RLENGTH) ; sub(/^.*I\(/, "", dev)
+    out = out substr(s, 1, RSTART + RLENGTH - 1)
+    if((name SUBSEP dev) in flat_dev) out = out pathname
+    s = substr(s, RSTART + RLENGTH)
+  }
+  return out s
 }
 
 # is the place one point of a list: of a pwl( ... ) list (the bracket that is open there is
@@ -585,14 +731,16 @@ function flat_held_device(line, num, k, blk, pa, pm,     m, s, parameter, none)
 # Any other line of a block (.param, .model, a device the step does not know), written as it is.
 # Not a comment, and not a line that names a file: its words are a path. A .param line of a block
 # is looked at whatever the block (flat_twice()).
-function flat_held_other(s, line, num, blk, pa, path, ask,     tw, none)
+function flat_held_other(s, line, num, blk, pa, path, ask,     tw, tm, none)
 {
-  tw = (blk != topcell && line[1] == ".PARAM")
-  if(!ask && !tw) return
+  tw = (path != "" && line[1] == ".PARAM")
+  tm = (path != "" && (line[1] == ".MODEL" || line[1] == ".FUNC")) # issue 2288
+  if(!ask && !tw && !tm) return
   if(s ~ /^[ \t]*\*/ || toupper(line[1]) ~ /^\.(INC|LIB)/) return
   split("", none)
   if(ask) flat_held(blk, pa, substr(s, index(s, line[1]) + length(line[1])), "", none)
   if(tw) flat_twice(line, num)
+  if(tm) flat_model_twice(line)
   flat_held_say("the line " line[1] " inside instance " path, blk)
 }
 
@@ -647,6 +795,115 @@ function flat_twice(line, num,     k, e, nm)
     held_more[++held_more_n] = "it sets " nm ", and another .param line of the netlist, at the top level or" \
       " in another block, sets " nm " to another text. In a flat netlist both lines stand at the top level," \
       " and the simulator takes one of the two values for both."
+  }
+}
+
+# Issue 2288. A .model or a .func line of a block stands at the top level of a flat netlist, as a
+# .param line does. Read once ahead of expand() ($0 is such a line of the cell flat_cell; a line
+# outside every cell is the top level's): a name that two cells set with different texts is noted
+# in flat_mclash, by the kind of line and the name. The text is compared with its blanks taken out.
+function flat_model_scan(     k, t)
+{
+  k = flat_model_key($1, $2)
+  if(k == "") return
+  t = $0 ; gsub(/[ \t]+/, "", t)
+  if(!(k in flat_mcell)) { flat_mcell[k] = flat_cell ; flat_mtext[k] = t }
+  else if(flat_mcell[k] != flat_cell && flat_mtext[k] != t) flat_mclash[k] = 1
+}
+
+# The kind of line and the name it sets: the second word of a .model line; of a .func line the
+# second word up to its bracket (.FUNC F(X) {X*2} sets F).
+function flat_model_key(w1, w2,     i)
+{
+  if(w1 == ".FUNC" && (i = index(w2, "(")) > 1) w2 = substr(w2, 1, i - 1)
+  if(w2 !~ /^[A-Za-z0-9_.]+$/) return ""
+  return w1 SUBSEP w2
+}
+
+# Is a name of flat_mclash read by any line: a word of a line that is no comment and names no
+# file, the second word of a .model or .func line apart (that is where the name is set); a
+# function's name is read where a bracket stands right behind it. As flat_twice_read() for .param.
+function flat_model_read(     j, s, w, k, n, tmp, pat, left)
+{
+  # only a line that holds one of the names is looked at word by word (as flat_twice_read() does),
+  # and the pass ends when every name is known to be read (left: the names not yet seen read)
+  for(k in flat_mclash) { pat = pat (pat == "" ? "" : "|") substr(k, index(k, SUBSEP) + 1) ; left++ }
+  if(pat == "") return
+  for(j = 0; j < lines && left > 0; j++) {
+    if(j in flat_dead) continue
+    s = toupper(a[j])
+    if(s !~ pat || s ~ /^[ \t]*\*/ || s ~ /^[ \t]*\.(INC|LIB)/) continue
+    n = split(s, tmp)
+    if(tmp[1] == ".MODEL" || tmp[1] == ".FUNC") { sub(/^[ \t]*[^ \t]+[ \t]+[^ \t(]+/, "", s) }
+    while(left > 0 && match(s, /[A-Za-z0-9_.]+/)) {
+      w = substr(s, RSTART, RLENGTH) ; s = substr(s, RSTART + RLENGTH)
+      k = ".MODEL" SUBSEP w
+      if((k in flat_mclash) && !(k in flat_mread)) { flat_mread[k] = 1 ; left-- }
+      k = ".FUNC" SUBSEP w
+      if(substr(s, 1, 1) == "(" && (k in flat_mclash) && !(k in flat_mread)) { flat_mread[k] = 1 ; left-- }
+    }
+  }
+}
+
+# A .model or .func line of a block, as expand() writes it: its name is one of flat_mclash that
+# some line reads. Said at each place such a line is written.
+function flat_model_twice(line,     k, nm, what)
+{
+  k = flat_model_key(line[1], line[2])
+  if(k == "" || !(k in flat_mclash) || !(k in flat_mread)) return
+  nm = substr(k, index(k, SUBSEP) + 1)
+  what = (line[1] == ".MODEL") ? "model" : "function"
+  held_more[++held_more_n] = "it sets the " what " " nm ", and another " tolower(line[1]) " line of the netlist, at the" \
+    " top level or in another block, sets " nm " with another text. In the hierarchical netlist each block reads" \
+    " its own; in a flat netlist both lines stand at the top level, and the simulator takes one of the two for both."
+}
+
+# Did ANOTHER INSTANCE write this .model or .func line already, with this very text (its blanks
+# taken out)? Then it is not written again. Never left out: a line of the top level's own text
+# (path is empty), a second equal line of the same cell in the same instance, and a line inside
+# an .if section (flat_if), which never counts as written either: the same line under two
+# conditions is two lines.
+function flat_model_again(line, s, path)
+{
+  if(line[1] != ".MODEL" && line[1] != ".FUNC") return 0
+  if(path == "" || flat_if > 0) return 0
+  gsub(/[ \t]+/, "", s)
+  if(s in flat_mwrote) return (flat_mwrote[s] != path)
+  flat_mwrote[s] = path
+  return 0
+}
+
+# issue 2288: the cells the sheet places (flat_place), found as expand() finds them: the X lines
+# of the top level and of every cell that is placed, the last word of the line that is no field.
+# The lines of a cell that nothing places are not written into the flat netlist (flat_dead): a
+# .model or .func line there sets nothing and reads nothing.
+function flat_placed_all(     nm, j)
+{
+  if(flat_top_first < 0) return
+  flat_placed(0, lines, 1)
+  for(nm in flat_cells) {
+    if((nm in flat_place) || subckt[nm, "first"] == flat_top_first) continue
+    for(j = subckt[nm, "first"]; j <= subckt[nm, "last"]; j++) flat_dead[j] = 1
+  }
+}
+
+function flat_placed(lo, hi, top,     j, k, n, tmp, nm, ctl)
+{
+  for(j = lo; j < hi; j++) {
+    if(top && (j in flat_skip)) continue
+    if(a[j] ~ /^[ \t]*\.control/) ctl = 1
+    if(!ctl) {
+      n = split(a[j], tmp)
+      if(tmp[1] ~ /^X/) {
+        nm = ""
+        for(k = n; k >= 2; k--) if(tmp[k] !~ /=/) { nm = tmp[k] ; break }
+        if(nm != "" && ((nm, "first") in subckt) && !(nm in flat_place)) {
+          flat_place[nm] = 1
+          flat_placed(subckt[nm, "first"] + 1, subckt[nm, "last"] + 0, 0)
+        }
+      }
+    }
+    if(a[j] ~ /^[ \t]*\.endc/) ctl = 0
   }
 }
 
@@ -722,7 +979,7 @@ function getnode(name, path, portarray, node)
 {
  sub(/ *$/, "", node)
  sub(/^ */, "", node)
- if(name!=topcell)  		# if we are in top cell, nothing to do
+ if(path != "")  		# at the top level (no path: issue 2287) nothing to do
  {
   if(name SUBSEP "port" SUBSEP node in subckt)
     return portarray[subckt[name,"port",node]] 	# <node> is a port,

@@ -192,6 +192,8 @@ kB, with `gawk` and `mawk` alike.
 2. **The wrong nodes on the controlled sources of the same example** (Limits, first line):
    file it, or cure it in the flatten step (the `E`/`G` sources with a `pwl(n)`, `and(n)`,
    `nor(n)`, `or(n)` or `vcr` word have no fixed number of nodes).
+   (The `POLY(n)` form of an `E`, `G`, `F` or `H` source is read since issue 2287: the
+   library's `hpf_xschem` needed it. The forms named here are as before.)
 3. ~~An expression handed down below the first level is read at the top level~~ Looked into
    (`/home/analog/gbs15/driver/look13_LA.md`) and built as issue 2247: the netlist says it. The
    cure that puts the caller's values into the expressions (`carry`) is Open 1 of that issue.
