@@ -5316,7 +5316,12 @@ to a checkout this branch cannot see. Do not "reclaim" them.
 - **2247**, **2267**, **2269**, **2270** to **2272** and **2282** to **2284**, taken on 2026-12-12 and 2026-12-13 by the driver of the batch `doc/claude/left_1915_batch/` for the FIRST HALF of its twelfth round's THIRD BATCH; each has an issue file, and with **2237** (the line above) they are the half's ten issues. 2282, 2283 and 2284 are the three items the user added on 13 December (the OP Analyzer's row `sigma(dVGS)`; the `Global` tab of ASE-L's Simulation > `Options…`; Ctrl-Up and Ctrl-Down size every pin of the sheet).
 - **2248** to **2266**, **2268** and **2273** to **2281** are HELD for that batch's SECOND HALF (one number per card of its plan, and 2278 to 2281 for the user's four answers of 12 December; the numbers it does not use are freed at its landing). Do not mint from them. 2268 was held for a card the first half ruled not to be built (a box that takes the keyboard from the Command window's line); it names nothing.
 
-**The next free number is 2285.**
+~~**The next free number is 2285.**~~
+
+- **2248** to **2255**, **2257** to **2262**, **2278**, **2279**, **2285** and **2286**, taken on 2026-12-13 and 2026-12-14 by the driver of the batch `doc/claude/left_1915_batch/` for the FIRST LANDING of the SECOND HALF of its twelfth round's third batch (the half lands in two landings, a card of the live page the user accepted); each has an issue file whose first line says what it is. All but two of them are numbers the line above held; **2285** and **2286** were minted during the half for two faults its readers found beside one item (the editor with a move, a copy or a paste in hand).
+- **2256**, **2263** to **2266**, **2273** to **2277**, **2280** and **2281**, held by the line above, and **2287** to **2291**, minted during the half, are HELD for that half's SECOND LANDING (the numbers it does not use are freed at its landing). Do not mint from them. Each one, so that a search for a single number finds this line: 2256 2263 2264 2265 2266 2273 2274 2275 2276 2277 2280 2281 2287 2288 2289 2290 2291. **2268** stays as the line above says: it names nothing.
+
+**The next free number is 2292.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**
 It used to carry a trailing clause naming the number just taken, and the recipe's `tail -n1` then

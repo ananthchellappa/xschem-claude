@@ -6748,3 +6748,117 @@ is current and no rebuild was needed. The rehearser was given the item's look ca
 against the repaired tree, and the port's agent was given the commit for its cut.
 
 This entry and the line in the test lessons are a commit of their own on top of the gated one, text only.
+
+## The twelfth round's third batch, second half, first landing: two landings ruled, six items in eight parts in the merge copy
+
+The half was to land once. On the evening of 13 December it had grown by items found beside it and by
+long chains still ahead, and the driver ruled, under the user's standing delegation (page card
+`second-half-lands-in-two-landings`, answered OK by the user), that it lands twice: what was through its
+last pass that evening first, with a patch for the private tree behind it, the rest the day after.
+
+**What the first landing holds** (nine commits on the user's head `fb0fa086e`, in the merge copy
+`/home/analog/g14trunk`, each item built in a linked copy of its own by a builder, read by a second
+reader, repaired, read again, and passed a last time under the driver's own reading of the diff):
+
+- **The editor with a thing in hand, two parts** (`6ba584033`, `4da009b5f`; issues 2259 to 2262, 2285,
+  2286): a drawing key gives a move or a copy under way up first, and a move's key gives a begun shape
+  up; Delete gives a placement up; a polygon of fewer than three points is not stored; a stretch move
+  that waited and is given up leaves nothing behind; Escape keeps the selection live; a paste gives a move
+  under way up first. The driver's own check in the merge copy: 19 suites on three arms, 57 runs, all pass.
+- **The session log's lines of the mouse** (`8bcb8ee48`; issues 2249 to 2251, 2278): a press with Ctrl, a
+  click at any zoom and a selection rectangle write the line of what they did; a deselect that xschem
+  made for another command stays in the file and is not shown. One conflict at the pick, in the arm of
+  `unselect_all` in `src/scheduler.c`, resolved by the driver: the editor item's call stands in front of
+  both spellings. With the editor item beside it: 25 suites on three arms, 74 pass and one designed skip.
+- **The row of the join** (`f50f009e9`; issues 2251, 2285): a rectangle given up by Escape with the button
+  held, then Delete, replays as the session did it. The second reading of the editor item asked for it;
+  it is red on the session-log item's build alone and green on the joined build on three arms.
+- **The flat netlist, second part** (`5594a2e29`; issues 2247, 2248): a value put inside a larger text
+  keeps its meaning, and a line that names a file keeps its path. Its own check: 12 runs, all pass.
+- **The ASE-L session log** (`4cafdd1a5`; issues 2257, 2258): `Load State` and `Run Directory` write what
+  they were answered with; a replayed log starts no simulation, stops none and writes no netlist. One
+  conflict at the pick in `src/ase_window.tcl`, two lines of two issues side by side. 13 suites on three
+  arms, 39 runs, all pass.
+- **The Waveform Viewer's strip fit** (`34ad182f8`; issue 2279): the plot that fills a strip a delete or a
+  move emptied fits its Y; under Shared X such a strip goes with the others. 6 suites on three arms.
+- **The replay door, first part** (`7ab4de4aa`; issues 2252 to 2255): a replay stops at a line that should
+  make a tab or go one level down and does not; a door given up is a comment.
+
+After every pick the two registration lists and the tip-of-the-day bank were joined by hand and checked
+(`check_lists.tcl`: no stray entry), the stamps were checked, and the merge copy was rebuilt where C had
+changed. The fence before the gate (51 runs with the session log on, and 34 runs of the 17 suites that
+share a fixture on the two other arms) was green at `7ab4de4aa`.
+
+## The first landing at the gate: four runs; one red repaired in its row, two reds of one display check each that did not come again, the fourth green
+
+**The first whole regression** (pid 3997313, 22:08 to 23:07 on 13 December at `7ab4de4aa`):
+`cases=1086 blocks=1085 counted_failures=2 skips=885 elapsed=3541s`. The two counted lines are ONE row
+on both arms: `headless/test_waves_gate`, row `SEL429-WB` (got `1 1 2`, expected `1 1 1`). By case: the
+row counts the lines of `src/ase_window.tcl` that name the Select Results dialog with its key and wants
+one, the entry of the Results menu; the ASE-L session log's commit added a second such line inside the
+dialog's own proc (it tells the action log that the opening of a menu is not a line of the log). The
+new line is right. **Repaired in the row** (`ccf25d3e2`, a test file alone): it counts the menu entry's
+own line. Shown with a control (the entry's line spoiled: the row is red) and green on three arms.
+
+**The second whole regression** (pid 968534, 23:12 on 13 December to 00:12 on 14 December at
+`ccf25d3e2`): `cases=1086 blocks=1085 counted_failures=2 skips=885 elapsed=3596s`. `test_waves_gate` is
+green on both arms. The two counted lines are ONE other case: `headless/test_form_after_prev_next_2202`
+on the display lane, row `T2202-P7` (a property form put half past the room's right edge, then Prev or
+Next onto a device with two more rows: got `{1100 1100 40}`, expected `{1100 1100 0}`: the form's foot
+stood 40 lower than before the press). By case: the suite is from an earlier round and untouched; the
+landing changes one line of `src/property_form.tcl` (which deselect `slickprop::restore_selection`
+asks for) and no placement code; the same row was green in the first run, on the same product code;
+started alone 25 times as the lane starts it, at the same commit with four agents working beside (load
+6 to 9), the suite passed its 12 checks 25 times. What the code says: `slickprop::fit_again` reads the
+form's height once after `update idletasks` and leaves the form where it is when it has not grown by
+then; the form then grows downwards by the rows. That fits the 40; it was not measured that this is
+what happened. A red that does not come again at one commit: nothing was changed and the whole
+regression was run again at the same commit (D8).
+
+**The third whole regression** (pid 2525683, 00:32 to 01:31 on 14 December at `ccf25d3e2`, nothing
+changed): `cases=1086 blocks=1085 counted_failures=3 skips=885 elapsed=3547s`. The second run's red case
+passed its 12 checks. The three counted lines are ONE other case again:
+`headless/test_ciw_names_waveforms_window_2123` on the display lane, rows `V1` and `V2` (the Waveforms
+window is given the keyboard, then the sheet: the Command window said no line of an activation in the
+6 s each row waits; got `{{} 0}` and `0`). By case: the suite is from an earlier round and untouched; it
+passed its 5 checks on the display lane in the first and in the second run; started alone 15 times as
+the lane starts it, 15 passes; started 4 times right after the case that precedes it in the lane, on one
+shared private display, 4 passes. While it ran in the lane (about 01:08) the other lane wrote no log:
+no case of the run stood beside it. The set of red rows moved between two runs at one commit, the tell
+of a flake; nothing was changed and the whole regression was run a fourth time at the same commit (D8).
+
+**The fourth whole regression** (pid 3769881, 01:39 to 02:41 on 14 December at `ccf25d3e2`, nothing
+changed): `cases=1086 blocks=1085 counted_failures=0 skips=885 elapsed=3720s`, header `home=throwaway
+lanes=2 planned_cases=1086`, the binary the merge copy's, no line of a peer run in its output: it ran
+alone among the driver's jobs under the hold file. Both cases that were red in the second and in the
+third run passed. `skips=885` is the figure of all four runs.
+
+The two reds that did not come again are recorded in `doc/claude/TEST_LESSONS.md` §5 as one observation
+each. With the two of 12 and 13 December they are four reds of one kind in three days: one check of the
+display lane, inside a whole run only, at a wait on the window manager. The cause is not found. A card
+of the live page holds the options; an item of the next batch is noted that records the display's
+state (who has the keyboard, the grabs, the window list, the pointer) when a display-lane case goes
+red. Counting only a second red is the user's question and is not built.
+
+## The twelfth round's third batch, second half, first landing, lands
+
+14 December 2026, by the driver. The user's tree was read first: branch `fluid-editing` at `fb0fa086e`,
+no tracked change, no untracked file in the way of a file the landing adds. At 02:42 it was moved by
+`git merge --ff-only` to `ccf25d3e2`: the six items in eight parts and the repair of the row, nine
+commits (issues 2247 to 2255, 2257 to 2262, 2278, 2279, 2285, 2286). C files and two headers moved,
+`src/Makefile.in` did not and no source file is new, so the tree needs a `make` and no `configure`; the
+rebuild was started at once, serial and niced, and the user is told "restart any open xschem" when it
+has ended.
+
+Beside the gate, nothing of it in the tree: the second landing's items went on in their own copies
+(the property form's doors, part 1, through its last pass and joined onto this landing's commit in its
+own copy; its part 2 started; ASE-L's plot doors in its repair pass; the flat netlist's third part and
+the autosave offer with their builders). Every start of theirs waited while a run stood at the gate.
+
+What follows is recorded in the next entry: the debts filed in the owed ledger, the look cards on the
+page, the one-time removal of the emergency-save folders named `tb` and `blk` (the user's OK of 13
+December), the port's cut on this head and that tree's whole regression over it, the hand-over; then
+the second landing.
+
+This entry, the two before it and the numbers in `doc/claude/issues/NUMBERING.md` are a commit of their
+own on top of the gated one, text only.

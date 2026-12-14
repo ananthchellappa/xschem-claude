@@ -2610,11 +2610,38 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   the resolved command as an entry, take per-binary expectations from a measurement of
   that binary (`tests/headless/sim_kind.tcl`), and print `skip:` for an entry that does
   not run; a row (EE10) counts what a skipped entry scored.
+- **A row that counts the lines of a product file that name a thing goes red at the next
+  RIGHT line that names it** (`test_waves_gate`, row `SEL429-WB`, 13 December 2026, issue
+  2257: the row wanted one line of `src/ase_window.tcl` naming the Select Results dialog
+  with its key, the Results menu's entry; a second, right line inside the dialog's own
+  proc made it two and a whole T1 red). Count the line the row is about (there: the menu
+  entry's own line) and show the row red with a control that spoils that line.
 - **Known flakes, as CLAUDE.md pointed at them until 2026-11-28**: `test_ase_optier_0963`
   (rows `X1`/`X2`/`X7`, intermittent inside a full T1 only, on a quiet machine too; a
   missing raw prints `NORAW rc={…} wall={…}ms raw={…}`, so read the rc), and one-off
   fixture-display reds in `test_home_isolation` (`H1a`/`H1b`, `H2b`: a failed Xvfb or
   `openbox` spawn).
+  - **Four of one kind from 12 to 14 December 2026** (the two of 14 December and the two
+    below them): one check of the display lane, inside a whole T1 only, at a wait on the
+    window manager, each green alone and in the next whole T1 at the same commit. The cause
+    is not found; no observation was changed for.
+  - 2026-12-14, one observation: `test_ciw_names_waveforms_window_2123`, display lane,
+    rows `V1` and `V2`, inside a full T1 only (the Waveforms window is given the keyboard,
+    then the sheet: the Command window said no line of an activation in the 6 s each row
+    waits). The suite is of an earlier round and the commit under test did not touch it;
+    alone, started as the lane starts it, it passed 15 times of 15, and 4 times of 4 right
+    after the case that precedes it in the lane on one shared private display. While it
+    ran in the lane the other lane wrote no log. The whole T1, run again at the same
+    commit, was green. Nothing was changed.
+  - 2026-12-14, one observation: `test_form_after_prev_next_2202`, display lane, row
+    `T2202-P7`, inside a full T1 only (a property form half past the room's right edge,
+    then Prev or Next onto a device with two more rows: the form's foot stood 40 lower
+    than before the press). The suite alone, started as the lane starts it with four
+    agents working beside, passed 25 times of 25 at the same commit, and the row was green
+    in the whole T1 before and in the two after. `slickprop::fit_again` reads the form's
+    height once after `update idletasks` and leaves the form where it is when it has not
+    grown by then; that fits the figure, and it was not measured that this is what
+    happened. Nothing was changed.
   - 2026-12-13, one observation: `test_file_doors_ask_1959`, display lane, row `T3`,
     inside a full T1 only, with the machine's load at 12 to 13 from other sessions' jobs
     (got `box-never-seen`: the row's bounded wait for the question box ended before the
