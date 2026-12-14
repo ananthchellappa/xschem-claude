@@ -333,7 +333,10 @@ foreach l $wg_asecode {
   # (the Results menu's labels are built once, `ase::ui::results_menu_labels`).
   if {[string first {add command -label "Select} $l] >= 0 ||
       [string first {add command -label [ase::ui::lbl_rsel_menu]} $l] >= 0} { incr wg_door_label }
-  if {[string first {ase::ui::rsel_dialog $key} $l] >= 0} { incr wg_door_cmd }
+  # THE ENTRY'S OWN LINE, not any line that names the proc: since issue 2257 the dialog's own
+  # proc names itself with its key too (it tells the action log that the opening of a menu is
+  # not a line of the log), and a count of every such line counted that call beside the entry.
+  if {[string first {-command [list ase::ui::rsel_dialog $key]} $l] >= 0} { incr wg_door_cmd }
 }
 # ...AND IT IS FOLLOWABLE FROM WHERE THE USER IS STANDING. `Results > Select...`
 # lives ONLY on an ASE-L session window's menubar (ase_window.tcl, "ASE-L ONLY",
