@@ -1,6 +1,6 @@
 # 2226 — `Apply to` on `All Selected` says what it did not write, and keeps a typed value
 
-**STAMP:** `v1 claim=fixed tree=e167d3484 stamped=2026-12-12 fix=taken open=1`
+**STAMP:** `v1 claim=fixed tree=e167d3484 stamped=2026-12-12 fix=taken open=0`
 
 Item T of the second batch of the twelfth round of `doc/claude/left_1915_batch/`: the card
 `older-apply-to-on-all-selected-over-devices-of-two-cells-only-the-shown-cells-are-written-after-a-click-on-the-empty`,
@@ -44,7 +44,13 @@ doors of that one rule said nothing:
    Followed as it is written: `Apply to` set to `Only Current`, `OK`: the device the form
    shows has the value and the form closes. The press that writes takes the held status
    line down where it still reads that sentence (`slickprop::unwritten_down`).
-3. **The question `Apply your changes to ... before switching?` answered `Yes` with nothing
+3. (SINCE 14 December 2026, issue 2281, a `Yes` asked at a press on a device or on the
+   empty sheet writes the device the question names, so it always has something to write
+   to: this point is met only where the question is asked at Prev or Next after the
+   selection was emptied behind the form, and its second ending not at all: that ending,
+   which no door reached any more, was taken out of `slickprop::unkept_say` in issue 2281's
+   repair pass, so the second sentence quoted below is no longer in the code.)
+   **The question `Apply your changes to ... before switching?` answered `Yes` with nothing
    to write to says so** (`slickprop::maybe_apply_then`, `slickprop::unkept_say`,
    `slickprop::unkept_line`). That `Yes` does what it always did: after a press on a device
    the form goes over to it and that device is what is selected; after a press on the empty
@@ -93,10 +99,13 @@ through `xschem highlight_scope`), the one the outline is drawn by.
   object being edited no longer exists`, as issue 2165 left it.
 - After the form stayed (point 2), a press on a device asks `Apply your changes to ...
   before switching?`, as the form always did with something typed, at EACH press (a press,
-  then a Shift-press, ask twice). `Yes` there writes into the ONE device just pressed, not
-  into the device the question names: Open 1. `Cancel` keeps the form and the typed value.
-- After a press on the EMPTY sheet answered `Yes` (point 3) the form keeps its device and
-  the typed value still stands in its field, as it always did there; the sentence says so.
+  then a Shift-press, ask twice). `Yes` there wrote into the ONE device just pressed, not
+  into the device the question names; since 14 December 2026 it writes the device the
+  question names (issue 2281). `Cancel` keeps the form and the typed value.
+- After a press on the EMPTY sheet answered `Yes` the form keeps its device, as it always
+  did there. Until 14 December 2026 nothing was written and the typed value still stood in
+  its field (the sentence of point 3 said so); since then that `Yes` writes the device the
+  question names and the field shows the value as the device's own (issue 2281).
 - The line of the press that asked the question is written into the session log at the
   session's NEXT logged command, not at the press (older, the same before the item): it is
   missing only from a log that ends there, and a replay of such a log ends with the
@@ -120,7 +129,10 @@ through `xschem highlight_scope`), the one the outline is drawn by.
 
 ## Open (the user's to decide)
 
-1. **`Yes` at `Apply your changes to <name> before switching?` writes into the device just
+1. ANSWERED by the user on the live page on 12 December 2026, in their words: "Yes writes
+   into the device the question names (RA)." BUILT on 14 December 2026 as issue 2281. The
+   question as it stood:
+   **`Yes` at `Apply your changes to <name> before switching?` writes into the device just
    pressed, not into the device the question names** (older, the same before the item; the
    ground of issue 2166's Open 2: "a form writes only into what was selected when it
    opened. Left to the user"). Measured at the second reading: the form on RA of two,

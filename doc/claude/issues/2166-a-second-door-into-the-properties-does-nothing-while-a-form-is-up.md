@@ -97,6 +97,10 @@ only the text's form lost something at a second door.
    (the form of that object cannot come while `Edit Properties` is up).
 2. `Select all` with a text's form up, then `OK` (the option `selection` of the card, not
    chosen): a form writes only into what was selected when it opened. Left to the user.
+   ONE box of the instance's form was answered by the user on the live page on 12 December
+   2026, in their words: "Yes writes into the device the question names (RA)." (the `Yes`
+   at `Apply your changes to <name> before switching?`: built on 14 December 2026 as issue
+   2281); the question in general stays open.
 3. BUILT on 13 December 2026 (issue 2264, the option `build`): a typed `xschem edit_prop
    selected` (or `all`) while a form is up set the instance form's sticky `Apply to`
    although the door then did nothing (older). The command now asks the door first.

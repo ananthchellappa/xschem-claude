@@ -1607,6 +1607,30 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   body of such a probe inside one `catch` that writes the error into the probe's own record and
   then exits.
 
+- **A stand-in for `tk_messageBox` does not take the keyboard; the real box does** (issues
+  2280 and 2281). The property form checks its fields against the limits when a field loses
+  the keyboard (`slickprop::limits_check`, bound to `<FocusOut>`), and the real box `Apply
+  your changes to ... before switching?` takes the keyboard: with a word typed and the
+  keyboard still in the field, the field is corrected WHILE the box is up, before the answer.
+  A row that answers the box through a stand-in never sees that correction, so it proves the
+  road only for a field that was left first: leave the field with Tab before the press that
+  asks, and drive the real box once in a rehearsal (it is the toplevel
+  `<parent>.__tk__messagebox`: read `.msg`, `invoke` its `.yes` from an `after` set before
+  the press that raises it).
+- **A row about the question's `Yes` says which door asked.** `slickprop::maybe_apply_then`
+  is called by a change of the selection (`slickprop::on_selection_changed`) and by Prev and
+  Next (`slickprop::nav`), and since issue 2281 the two write differently under `All
+  Selected`. A row that calls `slickprop::on_selection_changed` after `xschem select
+  instance` is the first door; one that empties the selection WITHOUT telling the form and
+  presses Next is the second, and is where issue 2226's sentence for a `Yes` with nothing to
+  write to is still met (row `T2226-B3b`).
+- **A row that counts the boxes does not read them.** Row `F2280-F6` asked for one box at
+  Next and passed while the box named one device and its `Yes` wrote five (issue 2281's
+  second reading). Where a box says what its answer will do, the row reads the box's own
+  words (`dict get <the stand-in's arguments> -message`) beside what was written, and one
+  row drives a state in which the two could differ: a device selected behind the form by a
+  typed command, a selected device of another cell (rows `F2281-Y15`, `F2281-Y16`).
+
 ### Keys with a thing in hand: what the rows of issues 2259 to 2262 ran into
 
 - **The right button raises the context menu with a thing in hand too.** The press starts a

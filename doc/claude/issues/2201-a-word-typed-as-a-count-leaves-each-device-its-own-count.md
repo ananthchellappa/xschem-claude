@@ -1,6 +1,6 @@
 # 2201 — A word typed as a count leaves each device its own count
 
-**STAMP:** `v1 claim=fixed tree=e167d3484 stamped=2026-12-12 fix=taken open=1`
+**STAMP:** `v1 claim=fixed tree=e167d3484 stamped=2026-12-12 fix=taken open=0`
 
 Item T of the second batch of the twelfth round of `doc/claude/left_1915_batch/`: the card
 `a-word-typed-as-a-count-over-several-devices-gives-each-the-shown-devices-count`, option
@@ -51,8 +51,10 @@ makes each 3, 5000 makes each 1000).
   with the count it had (so it was for one device before: measured on the code before this
   change, `abc` typed for one resistor, `OK`: the count is 3 again, the sheet is marked
   changed and the `u` shows nothing).
-- The field LEFT with Tab (or by a click into another field) before `OK` is as it was, and
-  it is NOT "each device its own count". The form's check at the loss of focus puts a
+- CURED on 14 December 2026 (issue 2280): after the field is left and `OK` pressed each
+  device keeps its own count too. What follows is how it was until then. The field LEFT
+  with Tab (or by a click into another field) before `OK` was as before this issue, and
+  it was NOT "each device its own count". The form's check at the loss of focus puts a
   number into the field: the count of the device the form shows, held to the range. With
   that device in range the field then holds what the device has, and `OK` writes nothing.
   With that device ABOVE the ceiling (the 5000 above) the field then holds 1000, which is
@@ -78,7 +80,10 @@ makes each 3, 5000 makes each 1000).
 
 ## Open (the user's to decide)
 
-1. **The field left before `OK`, the shown device above the ceiling, `All Selected`** (the
+1. ANSWERED by the user on the live page on 12 December 2026, in their words: "Each device
+   keeps its own count there too, as this batch builds it for OK without Tab." BUILT on 14
+   December 2026 as issue 2280. The question as it stood:
+   **The field left before `OK`, the shown device above the ceiling, `All Selected`** (the
    third Limit; on the ground of the owed ruling `device_limit_focus_scope`, nothing of
    which is changed). Five resistors with 2, 3, 5000, 7 and 1000 strips selected, the form
    on the one with 5000, `abc` typed into `ns`, Tab, `OK`: all five have 1000 and nobody

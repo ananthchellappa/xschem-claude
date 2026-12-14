@@ -10,7 +10,8 @@
 #       (`xschem apply_properties selected ...`), which needs no display
 #   F*  the form (a display): the card's case with OK and with Apply, the keyboard still
 #       in the field; the field left with Tab is as it was (the check at a loss of focus
-#       reads the shown device only: not this issue's question)
+#       reads the shown device only: not this issue's question; what OK writes after the
+#       Tab is issue 2280's, test_count_word_after_tab_2280)
 #   L*  the session log (with --logdir): the OK's line given again ends where the
 #       session ended
 #

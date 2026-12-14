@@ -3,8 +3,9 @@
 Item F, part 1, of the third batch of the twelfth round, built in `/home/analog/g14f` on the
 landed head `fb0fa086e` (the brief was written against `c81bc62c2`). C and Tcl; `make -C src`
 run once, serial (a header changed, so every file was compiled). Nothing committed. Part 2
-(issues 2280 and 2281, `/home/analog/gbs15/R14/F/EXTRA.txt`) is NOT built: it was read, and
-nothing here has to be taken back for it.
+(issues 2280 and 2281, `/home/analog/gbs15/R14/F/EXTRA.txt`) is built since 14 December
+2026 on top of part 1 as committed (`8c219b909`): the section `## Part 2` below, with its own
+list of procs; nothing of part 1 was taken back for it.
 
 **Procs and C functions changed or added, by full name**
 
@@ -41,7 +42,8 @@ nothing here has to be taken back for it.
   `::tclcmd_ok_button`, `ciw_exec` (item G); `::tab_ctx_cmd`, `::tab_line_log`,
   `::door_press_declined` and the other door-line procs (item C: called, not changed);
   `::hierarchy_ask`, `::hierarchy_close`, `::quit_ask_all`, `slickprop::limits_check`,
-  `slickprop::maybe_apply_then`, `devlim::corrections`.
+  `slickprop::maybe_apply_then`, `devlim::corrections` (by part 1; part 2 changes the first
+  two of these three: `## Part 2`).
 
 (`::ask_save` itself has one changed line since the repair pass, see above.)
 
@@ -50,6 +52,779 @@ What the first half changed under the brief's names: nothing I build on. `form_u
 `slickprop::do_apply` read at `fb0fa086e` as the brief describes them; `ask_save` has gained
 issue 2267's two early returns and issue 2269's call, which do not touch its first line (`if
 {[winfo exists .dialog]} return`), the cause of issue 2265.
+
+## Part 2
+
+Item F, part 2: issues 2280 and 2281 (`/home/analog/gbs15/R14/F/EXTRA.txt`), the two
+questions the user kept by name in this form and answered on the live page on 12 December
+2026 (`/home/analog/gbs15/R14/rulings14_kept.md`, K3 and K4). Built in `/home/analog/g14f`
+on `8c219b909` (the merge copy's head `ccf25d3e2` plus part 1). Tcl only: no C changed, so
+the one build was the prompt's first start. Nothing committed. Probes, logs, the staged
+files and the chains of runs: `/home/analog/gbs15/R14/F/p2/`. The headings HANDBACK.md asks
+for are in this section with `(part 2)` behind them; `## Join` further down is whole for
+both parts. A repair pass on the second reading followed (the driver's rulings X1 to X7):
+`## Repair pass (part 2)`, right after this section, and after it a last small pass (the
+rulings Z1 to Z7): `## Last pass (part 2)`. The later section is the last state where they
+differ (the box's words at Prev/Next and under `All (same symbol)`, one sentence after the
+selection's `Yes`, the keyboard after the reload; the open card D1 is closed there).
+
+**Procs changed or added in part 2, by full name** (all in `src/property_form.tcl`)
+
+- added `slickprop::word_note`, `slickprop::result_typed` (issue 2280);
+- changed `slickprop::limits_check` (two lines: it reads what the field held before it sets
+  it, and notes a word; what it reads of the device, what it puts into the field and what
+  it says are as they were), `slickprop::update_dirty` (one line: the note goes when the
+  field is typed in again), `slickprop::do_apply` (a local `scope` in the place of the four
+  reads of `::slickprop_apply_scope`; one line for issue 2280 before the write; two for
+  issue 2281 at its head), `slickprop::maybe_apply_then` (three lines at its head; its
+  `Yes` arm), `slickprop::on_selection_changed` (one line before its call).
+- NOT changed: `devlim::corrections`, `devlim::not_taken` (called, as `xschem setprop
+  instance` calls it), `devlim::clamp_edit`, `slickprop::after_apply` (called from one more
+  place), `slickprop::unkept_say`, `slickprop::adopt_selection`, `slickprop::nav`,
+  `scope_targets()` and `apply_symbol_prop()` in `src/editprop.c`, the branch
+  `apply_properties` of `xschem()`.
+
+### What is built (part 2)
+
+**Issue 2280** (the user: "Each device keeps its own count there too, as this batch builds
+it for OK without Tab."). The case was measured first on the copy as it stood (row F2 red:
+all five had 1000): five resistors with 2, 3, 5000, 7, 1000, the form on the one with
+5000, `All Selected`, `abc` typed, Tab, `OK`. The check at the loss of focus
+(`slickprop::limits_check`) is NOT changed in what it reads (the shown device only), what
+it puts into the field (1000) or what it says: it now also notes, for the field it has
+just set, that the number stands in place of a typed WORD (`slickprop::word_note`; "a
+word" is `devlim::not_taken`'s own test). At the write, where `Apply to` reaches more than
+the shown device (`All Selected`, `All (same symbol)`), `slickprop::do_apply` hands the
+engine the word in that field's place (`slickprop::result_typed`): exactly the string an
+`OK` with the keyboard still in the field hands over. The engine's rule of issue 2201 then
+puts each device back to its own count and says issue 2201's sentence per device; the form
+stays up as issue 2167 rules it for an `OK` the limits corrected. The open ruling
+`device_limit_focus_scope` (read in the ledger, read only: its two points are WHEN the
+check runs and WHAT it reads) is not touched; no stop was needed.
+
+**Issue 2281** (the user: "Yes writes into the device the question names (RA)."). The
+case was measured first (row Y1 red: RD had the value, RA had not). The box has ONE
+wording (`slickprop::maybe_apply_then`: `Apply your changes to [slickprop::disp_name]
+before switching?`), with `this instance` for a device with no name; it names the shown
+device whatever is selected. Asked because the selection changed
+(`slickprop::on_selection_changed` marks its one call), with `Apply to` on `All Selected`,
+that `Yes` now makes `slickprop::do_apply` write with the reach of `Only Current`: the
+named device and no other, in the command and in the line of the session log. Then the
+form goes over as before. Where that `Yes` wrote and the form kept its device (a press on
+the empty sheet) the fields are shown anew (`slickprop::after_apply`), so that a later `OK`
+does not find the same edit again. `No` and `Cancel` are untouched.
+
+### Cards (part 2)
+
+| card | the user's answer (verbatim, the option taken on the live page, 12 December 2026) | verdict | where |
+|---|---|---|---|
+| K3 `count-corrected-at-loss-of-focus-goes-into-every-device` | "Each device keeps its own count there too, as this batch builds it for OK without Tab." | **built** | issue 2280 |
+| K4 `yes-at-apply-before-switching-writes-the-device-clicked` | "Yes writes into the device the question names (RA)." | **built**, at the question raised by a change of the selection under `All Selected` (the case); at Prev/Next and under `All (same symbol)` the write is as it was and the box says what it will write (the card D1, closed as `words` in the repair pass) | issue 2281 |
+
+**The choices made while building** (COMMON point 115: what was asked; what was chosen; the
+other option; how to undo). P1 to P5 are issue 2280's, P6 to P10 issue 2281's.
+
+- **P1 (2280).** Asked: "after that Tab and OK every device keeps its own count, as issue
+  2201 built it for OK without Tab ... the same sentence". Chosen: the write hands the engine
+  the typed word, so the end is the `OK` without Tab in every respect: the device that held
+  5000 ends at the ceiling (issue 2201's ruled Limit), each device is told once, the form
+  stays up for a second `OK` (issue 2167). Other: write nothing for that field (the 5000
+  would stay, nothing would be said, the form would close). Undo: the one line in
+  `slickprop::do_apply`.
+- **P2 (2280).** Asked: `All Selected`. Chosen: also `All (same symbol)`, which makes the
+  same write (row F7, red first: all five had 1000). Other: `All Selected` alone. Undo: the
+  word `all` out of that line's test.
+- **P3 (2280).** Asked: nothing (the check is not to be changed). Chosen: after the Tab the
+  field still shows the shown device's count held to the range (1000) and the Tab's sentence
+  is the old one, about the shown device; the per-device sentences come at `OK`. Other: a
+  word under `All Selected` is left in the field at the Tab (that is the open ruling
+  `device_limit_focus_scope`: not touched).
+- **P4 (2280).** Asked: nothing. Chosen: the note lives until the field is typed in again
+  (the first key that leaves another value) or the fields are shown anew; a number typed
+  there after the Tab goes to every device as a typed number does (row F9). Other: the
+  note lives until the form closes. A field replaced in ONE step by the very number the
+  check had put there is not told apart from an untouched one (issue 2280, Limits).
+- **P5 (2280).** Asked: nothing. Chosen: with the shown device INSIDE the limit the Tab
+  leaves the field as the device has it and `OK` writes nothing, as before (the card's own
+  "which is right", row F8); a device above the ceiling among the others then stays above
+  it, where the `OK` without Tab brings it to the ceiling. Other: hand the word over there
+  too (an undo step and five sentences where nothing was written before).
+- **P6 (2281).** Asked: "`Yes` writes exactly into what the question names, no more and no
+  less ... this answers this box only". Chosen: where the question was raised BY A CHANGE OF
+  THE SELECTION under `All Selected` (the measured case and its neighbours: a press on a
+  device, a Shift-press, a device of another cell, the empty sheet). Asked at Prev or Next
+  (the selection is the one the form took) and under `All (same symbol)` the `Yes` writes as
+  `Apply` does, as before: there the write goes where `Apply to` says and the outline
+  shows, and the other way would take devices out of an everyday press with no word. That
+  was issue 2281's Open 1 and line D1 below, closed since as `words`: the write stays and
+  the box says what it will write. Other: the named device alone at every door of the box.
+  Undo or widen: the one test `$atyes && $switching == 2 && $scope eq {selected}` in
+  `slickprop::do_apply` (rows Y9, Y10, Y14, Y15 and Y17 pin the write and the box's words
+  there and turn with it).
+- **P7 (2281).** Asked: "(one device, several)". Chosen: with several devices selected
+  before the press the named device ALONE is written (the driver's reading of K4: "exactly
+  what the question names, no more"): RB and RC, selected when the value was typed, are not
+  (rows Y3, Y4). Since the repair pass one sentence says how many of them were left as
+  they were (rows Y3, Y4, Y6, Y12, R2). Other: the devices that were selected before the
+  press. Undo: the same test in `slickprop::do_apply` as P6's.
+- **P8 (2281).** Asked: nothing (found on the road). Chosen: after a `Yes` that wrote and
+  left the form on its device (a press on the empty sheet) the form shows its fields anew.
+  Needed for the case: the field went on holding the value as "typed", and the next `OK`
+  would have said issue 2226's `Nothing was written`, untrue after the write. The same line
+  cures the same state under `Only Current`, where it is older (finding P2-F1, row Y11 red
+  first). Other: under `All Selected` only. Undo: the `elseif` arm in
+  `slickprop::maybe_apply_then`.
+- **P9 (2281).** Asked: nothing. Chosen: issue 2226's sentence for a `Yes` with nothing to
+  write to is left in the code: it is still met at Prev or Next after the selection was
+  emptied behind the form (row T2226-B3b, new, green before and after); its second ending
+  (`was not written; it is still in the form`) is not met any more; it was left where it
+  was in `slickprop::unkept_say` at first and TAKEN OUT in the repair pass (the other
+  option then; the proc has one ending and one argument). Undo: the proc as `8c219b909`
+  has it.
+- **P10 (papers).** Issue 2201's and issue 2226's `Open 1` are marked answered and built and
+  their stamps go from `open=1` to `open=0`; issue 2166's Open 2 stays open, with one
+  sentence. Rows B3, L3, B5, B6 and L4 of `test_all_selected_says_2226` are turned (they
+  pinned the `Yes` this issue replaces; the reason stands in each), row B3b is new, and the
+  two sentence helpers `UNW` and `UNWS` went with the ending no row meets.
+
+### Rows, each red first (part 2)
+
+Red on the copy as it stood (the product's file with md5 `993fe3a5...`, the rows already in
+the copy: `p2/chain2.sh`, `p2/chain2.out`, logs `p2/logs/red_*`), green after
+(`p2/chain3.out`, logs `p2/logs/green_*`).
+
+`tests/headless/test_count_word_after_tab_2280.tcl` (new; 13 checks with a display, 15
+with the session log, 3 without a display):
+
+| row | what it drives | before (red) | after |
+|---|---|---|---|
+| Z1 | the string the write hands over, with and without the note (both arms) | no such proc | `abc` once noted |
+| Z2 | the note goes when the field is typed in again; none for a corrected NUMBER (both arms) | no such proc | 999, 1000, no note |
+| Z3 | the engine given the word, the form's device the one with 5000 (both arms) | green: issue 2201's part | the same |
+| F1 | the Tab: field 1000, one sentence, nothing on the sheet | green: not changed | the same |
+| F2 | the user's case, `OK` after the Tab | `1000 1000 1000 1000 1000`, nothing said, the form closed | `2 3 1000 7 1000`, five sentences, the form stays |
+| F3 | one key further: second `OK`, `u`, the redo, `u` | follows F2 | closes; all five back; own counts again; back |
+| F4 | `Apply` after the Tab | all 1000 | own counts |
+| F5 | the field left by a click into another field, Return there | all 1000 | own counts |
+| F6 | Next after the Tab, `Yes` at the question | all 1000 | own counts, the form on the next device |
+| F7 | `All (same symbol)`, the form on the 5000 alone selected | all 1000 | own counts |
+| F8 | the form on a device inside the limit: Tab, `OK` | green: nothing written | the same |
+| F9 | a NUMBER typed and corrected; a number typed after a word and Tab | green: every device has it | the same |
+| F10 | `Only Current` | green: the one device at 1000 | the same |
+| L1 | the `OK`'s line of the session log, given again (`--logdir`) | `ns=1000` in the line; all 1000 again | the word in the line; own counts again |
+| L2 | TWO XSCHEM: the whole road by real presses (press, four Shift-presses, the form's own list, `abc`, Tab, `OK` twice), its log given to a fresh xschem (`--logdir`) | all 1000 in the session and in the replay | own counts in both; the door answers 1 |
+
+Row L2 was written after the first green run, so it has a red run of its own
+(`p2/chain5.sh`, `p2/chain5.out`, log `p2/logs/L2red_logdir_*`): the product's file put back
+as the copy had it (the same md5), the suite on `--logdir`: 10 FAILED (5 passed), L2 among
+them with `{1000 1000 1000 1000 1000}` twice; then the staged file again (`cmp`: the same).
+
+`tests/headless/test_yes_writes_named_device_2281.tcl` (new; 14 checks with a display, 17
+with the session log, 2 without a display):
+
+| row | what it drives | before (red) | after |
+|---|---|---|---|
+| Z1 | the mark of a selection change is taken by its one call (both arms) | the mark stays | taken |
+| Z2 | the command that `Yes` now gives, three selected (both arms) | green: the engine's part | the same |
+| Y1 | THE USER'S CASE (empty sheet, a value, a press on RD, `Yes`) | RD has it, RA has not | RA has it, RD has not |
+| Y2 | one key further: `OK` in the form on RD, `u`, the redo, `u` | follows Y1 | closes; RA back; RA again; back |
+| Y3 | RA, RB, RC selected, a press on RD | RD alone | RA alone |
+| Y4 | RA, RB, RC selected, a Shift-press adds RD; `OK` after | all four | RA alone; `OK` closes, writes nothing |
+| Y5 | a press on a capacitor (another cell) | nothing, issue 2226's `was not kept` | RA; nothing said |
+| Y6 | a press on the empty sheet with something typed; `OK` after | nothing, `still in the form`; `OK` said `Nothing was written` | RA; the form clean; `OK` closes |
+| Y7 | the other wording (`this instance`: a device with no name) | RD | that device |
+| Y8 | `No`, `Cancel` | green | the same |
+| Y9 | asked at Next, three selected | green: all three (not changed) | the same |
+| Y10 | `All (same symbol)` and `Only Current` at a press | green: every device of the symbol; RA alone | the same |
+| Y11 | `Only Current`, empty sheet, `Yes`, then `OK` | the form still "typed"; TWO undo steps | clean; one step |
+| R1 | the user's case by a hand's presses on the sheet (press, Shift-press, the form's own list, press, press) | RD has it | RA has it |
+| L1 | the `Yes` writes one line, `xschem apply_properties current <RA's number> ...` (`--logdir`) | `selected` | `current` |
+| L2 | the `OK` after Y11's `Yes` writes no line (`--logdir`) | a second line of the same edit | none |
+| L3 | TWO XSCHEM: R1's log given to a fresh xschem (`--logdir`) | the replay wrote RD, as the session | RA alone, as the session |
+
+`tests/headless/test_all_selected_says_2226.tcl` (turned; 11 checks with a display, 22
+with the session log): B3, B5, B6, L3, L4 red before, green after; B3b new (green both).
+
+### The three arms (part 2)
+
+Every start behind the guard at `nice -n 15 ionice -c 3`, `TMPDIR=/home/analog/t14/f`,
+`env -u DISPLAY AUDIT_DISPLAY=private`, through `tests/headless/run_suites.sh`
+(`p2/run.sh`), one at a time.
+
+- **The build** (the prompt's first start): `make` rc 0, `src/xschem` 2122448 bytes (the
+  binary of before the join was 2100528 bytes, of 13 December 19:32:51); log `p2/make.log`.
+- **The join's proof** (the second start, before anything was changed; `p2/chain1.out`):
+  part 1's five suites, all PASS on all three arms. With a display: 2263 13 checks, 2264
+  9, 2265 34, 2266 15, 2166 33. `--logdir`: 14, 9, 36, 16, 33. `--nogui`: 1 each.
+- **Red first** (`p2/chain2.out`): with a display 2280 8 FAILED (5 passed), 2281 10 FAILED
+  (4 passed), 2226 3 FAILED (8 passed); `--nogui` 2 FAILED (1) and 1 FAILED (1);
+  `--logdir` 9 FAILED (5), 13 FAILED (4), 5 FAILED (17).
+- **Green** (`p2/chain3.out`): with a display 2280 ALL PASS (13 checks), 2281 ALL PASS (14),
+  2226 ALL PASS (11); `--nogui` ALL PASS (3) and (2); `--logdir` ALL PASS (14), (17), (22).
+- **With row L2** (`p2/chain5.out`): 2280 ALL PASS with a display (13 checks), `--nogui`
+  (3), `--logdir` (15). `test_count_word_own_count_2201`, whose header got one comment line
+  (a pointer to issue 2280) after the family's first two arms had run, again: ALL PASS with
+  a display (10) and on `--logdir` (11).
+- **The skip lines**: on `--nogui` each new suite names its display rows in one line (`the
+  property form needs a display`); with a display and no log each names its `L` rows (`the
+  session log is off on this arm`); on `--logdir` nothing is skipped.
+- **The family** (`p2/family.txt`, 32 suites: the two new ones, the turned one, issue
+  2201's, part 1's five, and the suites of the form, of the limits and of the session
+  log's form lines; `p2/chain4.out`, logs `p2/logs/fam_*`), run on the copy with everything
+  of part 2 in it: with a display 32 PASS; `--logdir` 32 PASS; `--nogui` 30 PASS and 2
+  that skip themselves whole where there is no display (`test_prop_form_readonly`,
+  `test_cadence_q_scope`: `RESULT: SKIP`, both PASS on the other two arms). No FAIL, no
+  TIMEOUT and no NORESULT line in the run.
+- **The fences** (`p2/fences.txt`, 10 suites) on `--nogui`: all PASS (`test_issue_stamp`
+  102 checks, `test_home_isolation` 123, `test_startup_quiz` 773, `test_ase_saved_results_1705`
+  85, `test_registered_banner_1626` 10, `test_selflog_grep_guard` 392,
+  `test_ase_simchoice_1395` 31, `test_fluid_capture_1817`, `test_suite_watchdog_1403` 40,
+  `test_no_untitled_litter` 28). With a display: `test_startup_quiz` 858, `test_issue_stamp`
+  102, `test_home_isolation` 123, `test_registered_banner_1626` 10, `test_no_untitled_litter`
+  29, all PASS. After row L2 went into the suite the five fences that read the suites' text
+  ran again on `--nogui` (`p2/chain6.out`): `test_home_isolation`, `test_selflog_grep_guard`,
+  `test_registered_banner_1626`, `test_suite_watchdog_1403`, `test_no_untitled_litter`, all
+  PASS with the same counts.
+- **The regression's own start line** for the two new suites (the `hcases` arm: `--nogui
+  --pipe -q --nolog --script`; the `dcases` arm with a display and `--logdir`; both through
+  `tests/headless/gated_xschem.sh`): exit 0, one whole line `OVERALL: ok (N checks)`,
+  `RESULT:` after it, no death marker, on each arm for each suite; issue 2280's again after
+  row L2 (`p2/chain6.out`).
+- **Lists and stamps** (`/home/analog/gbs15/R14/check_lists.tcl`, `tests/headless/issue_stamp.tcl`):
+  two terminators, `hcases` 557 entries, `dcases` 537, no entry twice, none outside the
+  lists, the quiz bank complete with no key twice; `ISSUE-STAMP: ok (0 problems)`.
+- **Not run by me**: the whole regression (the driver's, once, at the gate).
+
+### One key further on, the session log, the user's form (part 2)
+
+- **`u`, the redo, the form's `OK` after** (points 110 and 6): rows F3 (2280) and Y2, Y4,
+  Y6, Y11 (2281). Each `Yes` and each `OK` of the two issues is ONE undo step; the redo
+  writes the same devices again. The Delete key was not pressed: the selection after a
+  `Yes` is what the press left, as before.
+- **The session log given again** (point 61): the `OK`'s line of issue 2280 in the same
+  xschem with the five selected (row L1) and the whole road of issue 2280 by real presses
+  in a fresh xschem (row L2); the road of issue 2281 by real presses in a fresh xschem
+  (rows L3 here and T2226-L4). All end where the session ended. A log written
+  before the change replays as it did (the engine is not changed): said in both issues'
+  Limits, not driven.
+- **The user's form** (point 1; `p2/reh/start.sh`, `p2/reh/reh2.tcl`; records
+  `p2/reh/a768.txt` and `p2/reh/a1080.txt`, identical but for the size): their start line's
+  rc and a copy of their settings on a COPY of the bandgap bench in my folder (five
+  resistors of the block's copy given 2, 3, 5000, 7 and 1000 in that copy's file), the REAL
+  box answered by its own buttons. Issue 2281: the box `Apply your changes to V1 before
+  switching?` has its three buttons on the screen at 1366x768 and 1920x1080; `Yes`: V1 0.77,
+  V3 as it was, the form on V3; `No`: nothing written; `Cancel`: the form stays with what
+  was typed and both selected again; `Yes` after a press on the empty sheet: V1 written, the
+  form clean, `OK` closes, `u` gives it back. Issue 2280: the Tab key, then `OK`: `2 3 1000
+  7 1000`, the form stays with its line and `OK`, `Apply`, `Cancel` on the screen. And one
+  thing the suite cannot show: with `abc` typed and the keyboard still in the field, Next
+  brings the real box, which takes the keyboard, so the check runs WHILE THE BOX IS UP (the
+  field held 1000 when the box was answered: the open ruling's point 1, as it was); `Yes`
+  then gave `2 3 1000 7 1000`.
+- **A typed second door** (point 112): no box and no door is new.
+
+### States beside, and what each did (part 2)
+
+- Without a display: no form comes up; rows Z1 to Z3 and Z1, Z2.
+- Another tab in front, one level down, a read-only sheet: `slickprop::stays_elsewhere` and
+  the read-only test stand BEFORE the box, unchanged; the suites of issues 2165, 2078, 2170
+  and `test_prop_form_readonly` are in the family run.
+- Devices of two cells selected, a device made anew under the form, `No change properties`
+  ticked, a second ASE-L session: read, not driven. The `Yes` hands the same strings to
+  the same command as before with one word changed (`current`).
+
+### What changed that nobody asked for (part 2)
+
+1. Under `Only Current`, after a `Yes` at a press on the empty sheet, the form shows its
+   fields anew: the value is the device's own, not "typed", and the next `OK` writes
+   nothing (it made a second undo step and a second line of the session log): P8, P2-F1.
+2. Issue 2226's sentence at a `Yes` (`was not kept`) is no longer said at a press on a
+   device of another cell or on the empty sheet: that `Yes` now writes (P9).
+3. After a word, a Tab and `OK` under `All Selected` the form STAYS UP with five sentences,
+   as at the `OK` without Tab; before, it closed at once with nothing said at the `OK`.
+4. The line of that `Yes` in the session log says `current` where it said `selected`.
+5. Papers nobody named: two lessons at the end of section 3 of `doc/claude/TEST_LESSONS.md`
+   (a stand-in for the box does not take the keyboard; a row about the box's `Yes` says
+   which door asked), and one comment line in the header of
+   `tests/headless/test_count_word_own_count_2201.tcl` (a pointer to issue 2280; no row
+   changed; the suite ran again on the arms that had run before the line).
+
+### Decisions that are the user's (part 2)
+
+- **D1 (CLOSED as `words` by the driver's ruling X2 on the second reading; it was an open
+  card: issue 2281, Open 1).** The box named one device. Asked at Prev or Next under `All
+  Selected`, and under `All (same symbol)` at every door, `Yes` writes every device of the
+  setting (the write is not changed; rows Y9, Y10). The options were: `leave` (the box asks
+  about the edit, `Apply to` says where it goes); `named` (that `Yes` writes the named
+  device alone there too); `words` (the box says how many devices it will write), which is
+  built: `## Repair pass (part 2)`.
+- **D2 (confirm cards).** P1 to P10 above, each with its other option.
+
+### Findings (part 2)
+
+### P2-F1 (medium, older, on the item's road, cured): under `Only Current` a `Yes` after a press on the empty sheet left the form holding the written value as "typed"
+
+Before: the form on RA, a value typed, a press on the empty sheet, `Yes`: RA is written,
+the form keeps RA and still counts the value as typed; `OK` then writes the same edit
+again: a second undo step (two `u` to get RA back) and a second identical line in the
+session log (row Y11: `dirty 1`, 2 steps; row L2). Cured by the reload of P8, which the
+user's case needs under `All Selected` anyway.
+
+### P2-F2 (low, left): one ending of issue 2226's sentence is no longer met
+
+`slickprop::unkept_say`'s ending `was not written; it is still in the form` was said only
+after a `Yes` at a press on the empty sheet under `All Selected`, which now writes. The
+text stands in the proc (P9); the suite's two helpers for it are gone.
+
+### What the driver must decide (part 2)
+
+1. D1: Prev/Next and `All (same symbol)`: DECIDED `words` (ruling X2) and built in the
+   repair pass; it stood here as `leave` as built, or `named` / `words`.
+2. P8 / P2-F1: the reload also under `Only Current` (built): CONFIRMED (ruling X3).
+3. P2: issue 2280's cure also under `All (same symbol)` (built): CONFIRMED (ruling X3).
+
+### Gaps I know of (part 2)
+
+- `doc/claude/TEST_LESSONS.md` was not read whole: its heads and the bullet heads of
+  section 3 were; two lessons were added at the end of section 3's list.
+- No look card was written for part 2 (none was asked); `p2/reh/reh2.tcl` holds the steps
+  in the user's form, typed by script with the real box.
+- Not driven: a session log of before the change given again; the legacy form (the vi
+  road), which has no check at a loss of focus; two cells' devices selected at the `Yes`;
+  `No change properties` ticked at the `Yes`; a field left EMPTY at the selection's `Yes`
+  under `All Selected` (the named device alone loses it and issue 2266's sentence is not
+  said, as under `Only Current`: read in `slickprop::do_apply`, `## Join`).
+- The whole regression was not run by me; the family, the fences and the regression's own
+  start line for the two new suites were.
+- The rehearsal's B6 (the real box at Next with the keyboard in the field) was measured
+  after the change only; its "before" is row F6's (the same write after a Tab).
+
+### About my own runs (part 2)
+
+- **Every start behind the guard** (`sh /home/analog/gbs15/R14/ok_to_run.sh && nice -n 15
+  ionice -c 3 ...`), with `TMPDIR=/home/analog/t14/f` and `env -u DISPLAY
+  AUDIT_DISPLAY=private`, one process tree at a time: the serial `make`, the suites through
+  `tests/headless/run_suites.sh` (`p2/run.sh`), the two start-line checks and the rehearsal
+  through `tests/headless/gated_xschem.sh`. No bare `./src/xschem`; nothing on the user's
+  screen. No `kill`, `pkill` or `killall`; no run was stuck.
+- **Times, by `date`** (14 December 2026, MST): started 01:45:01; the guard let the build go
+  after 3480 s (the hold of the other copy's whole regression), `make` rc 0 at 02:44:28;
+  the join's proof 02:44:41 to 02:48:28; red first 02:48:38 to 02:50:25; green 02:50:52 to
+  02:56:42; the rehearsal 02:57:06 and 02:57:31; family and fences 02:57:38 to 03:32:17;
+  row L2 03:34:30 to 03:35:24; the fences again 03:36:02 to 03:38:34. The guard waited
+  3480 s at the build and 1500 s in eleven waits for the load before suite runs: 83
+  minutes in all, spent reading the code and writing the rows and the papers.
+- **Waits**: every wait of mine was a bounded command of under 180 s; the chains of runs
+  ran as background tasks of the session, each ending by itself (`p2/chain1.out` to
+  `p2/chain6.out`, each with its `done` line).
+- **Autosave files in the copy** (`*~.sch`, `*~.sym` outside the suites' scratch): 0 at the
+  start, 0 at the end of the family run and of each run after it. `tests/headless/.scratch` empty at the end.
+  `/home/analog/t14/f` empty at the start and at the end.
+- **`/tmp/Xschem.log*`** (read by a listing only, never written): the newest was
+  `/tmp/Xschem.log.3` of 13 December 19:49:04 at the start and is the same file with the
+  same time at the end.
+- **`/tmp/xschem_emergencysave_*`**: 21460 folders at 02:32, 1762 at 03:38. I removed none
+  and no script of mine names them; the count fell while other sessions' runs were ending
+  (the whole regression sweeps them), which I did not look into further.
+- **Left in my folder** `/home/analog/gbs15/R14/F/p2/` (2.5 MB): the staged files, the
+  chains and their outputs, `logs/`, the start-line outputs (`bannerd/`, `bannerd2/`), the
+  rehearsal's copy of the bench and its two throwaway homes (`reh/`). Nothing of mine is
+  left in the copy besides the changed and new files of `git status`; nothing in any other
+  tree.
+- **At the end**: `git status --short` 14 lines (10 changed, this receipt among them; 4
+  new: the two suites and the two issue files), head `8c219b909`, nothing committed;
+  `tests/headless/issue_stamp.tcl` once more after the last paper: `ok (0 problems)`.
+- **Searched before building** (point 76): `owed.sh show` and the ledger's entry
+  `device_limit_focus_scope` (read only; nothing added or cleared); the open issues for
+  the box's wording and for the check at the loss of focus; the older look cards for a
+  `Yes` at the box under `All Selected` (one card of issue 2165 names the box; none presses
+  its `Yes` under `All Selected`); `tests/` and the quiz bank for a quote of the old end
+  (the rows of `test_all_selected_says_2226` that were turned, no tip).
+
+## Repair pass (part 2)
+
+The repair pass on the second reading of part 2 (`/home/analog/gbs15/driver/verify14_F4.md`:
+0 HIGH, 2 MEDIUM, 6 LOW), built on the driver's rulings X1 to X7
+(`/home/analog/gbs15/R14/rulings14_F4.md`, 14 December 2026), in the same copy
+(`/home/analog/g14f` on `8c219b909`, part 2 uncommitted, nothing committed). Tcl only: no C
+changed, no build. Probes, the staged files, the chains of runs and the look card's script:
+`/home/analog/gbs15/R14/F/p2/r2/`. Where this section and `## Part 2` differ, this section
+is the last state.
+
+### What each ruling became (repair pass, part 2)
+
+| ruling | what it asked | verdict | where |
+|---|---|---|---|
+| X1 (F1) | one sentence where the selection's `Yes` under `All Selected` leaves devices unwritten that were selected when the edit was typed; nothing where none was | **built as ruled** | `slickprop::held_besides`, `slickprop::alone_say`, the `Yes` arm of `slickprop::maybe_apply_then`; rows Y3, Y4, Y6, Y12, R2 (said), Y1, Y5, Y7, Y13 (silent) |
+| X2 (F2, card D1) | `words`: where the `Yes` writes more than one device the box says how many and by which setting; the write stays; one device is named as now; question form, three buttons | **built as ruled** | `slickprop::switch_question`; rows Y9, Y10, Y14, Y15, Y17, F2280-F6 (the new words), Y16 and the one-device rows (named) |
+| X3 | P8, P2, P1, P3, P4, P5 confirmed; F4: the keyboard back in its field after the reload, if it is one call | **built** (one proc of five lines and one `focus` call) | `slickprop::kbd_tok`, the reload's arm of `slickprop::maybe_apply_then`; rows Y6k (red first), Y11k (control); with the REAL box the look script's line K1, at both sizes |
+| X4 (F3) | the one-step paste of the check's own number: a Limit | **as ruled** (nothing built) | issue 2280, Limits (the measured detail added) |
+| X5 (F5, F6) | the rows X1 and X2 need; the ending with no door taken out if nothing else reads it | **built as ruled** | rows above; `slickprop::unkept_say` has one ending (no other reader: grep of `src/` and `tests/`) |
+| X6 (F7, F8) | F7 not this item's; F8: issue 2281's Limits say what the outline shows; build nothing | **as ruled** | issue 2281, Limits |
+| X7 | the look card corrected where X1 and X2 change a step, typed once at both sizes | **built otherwise, said here**: no step of the reader's nine shows a box or a state that X1 or X2 changes (step 4's box is the one-device one, with nothing else selected), so the nine stand as written and THREE steps were added that show the new box and the new sentence; all twelve typed at 1366x768 and at 1920x1080 | `/home/analog/gbs15/R14/F/p2/F2_look.md`; records `p2/r2/look/k768.txt`, `k1080.txt` (and `m768.txt`, `m1080.txt`: the same twelve once more, with the keyboard probe K1 after them) |
+
+Not touched: the owed entry `device_limit_focus_scope` (`slickprop::limits_check` is not in
+this pass's diff) and the general question of issue 2166's Open 2.
+
+### Procs changed or added, by full name (repair pass, part 2)
+
+All in `src/property_form.tcl`:
+
+- added `slickprop::held_besides` (X1: the count, before the write), `slickprop::alone_say`
+  (X1: the sentence), `slickprop::switch_question` (X2: the box's words), all three right
+  after `slickprop::unkept_say`; added `slickprop::kbd_tok` (X3) right before
+  `slickprop::maybe_apply_then`;
+- changed `slickprop::maybe_apply_then` (the box's `-message` is `[slickprop::switch_question
+  $atsel]`; in the `Yes` arm the count before the write, the sentence after it, and the
+  keyboard put back after the reload), `slickprop::unkept_say` (one argument, one ending);
+- NOT changed in this pass: `slickprop::do_apply`, `slickprop::limits_check`,
+  `slickprop::word_note`, `slickprop::result_typed`, `slickprop::update_dirty`,
+  `slickprop::on_selection_changed`, `slickprop::after_apply`, `slickprop::adopt_selection`,
+  `slickprop::nav`, `slickprop::unkept_line`, the engine.
+
+### The box's new words, and the sentence (repair pass, part 2)
+
+The box, where its `Yes` writes more than one device (the count is the engine's own at the
+moment of the box, `xschem highlight_scope <setting> <the shown device>`: what an `OK`
+writes):
+
+- `Apply your changes to 3 selected devices (Apply to: All Selected) before switching?`
+  (Prev and Next under `All Selected`)
+- `Apply your changes to all 5 devices of this symbol (Apply to: All (same symbol)) before switching?`
+  (every door under `All (same symbol)`)
+
+Where it writes one device, as before: `Apply your changes to RA before switching?` (`this
+instance` for a device with no name). `-type yesnocancel` and the title are as they were.
+
+The sentence (X1), in the Command window and in the form's line:
+
+- `Edit properties: the changes were written to RA alone, the device the question named: 2 other devices that were selected were left as they were.`
+- `Written to RA alone, the device the question named: 2 other devices that were selected were left as they were`
+  (for one: `1 other device that was selected was left as it was`)
+
+### The choices made in this pass (COMMON point 115)
+
+- **Q1 (X2, the words).** Asked: "how many devices, and by which setting (the selected
+  devices; the devices of that symbol)". Chosen: a count and the setting's own name as the
+  form's list shows it, and NO device name in the multi-device box (a name beside a count
+  reads as "this one and ..." and is untrue where the shown device is not among the written
+  ones). Other: `Apply your changes to RA and 2 other selected devices ...`. Undo: the two
+  strings in `slickprop::switch_question`.
+- **Q2 (X2, the count).** Asked: "the box says what it will write: how many devices".
+  Chosen: the engine's own count at the moment the box comes up (`xschem highlight_scope`),
+  so a device selected behind the form by a typed command is counted (row Y15: 4) and a
+  selected device of another cell is not (row Y15: 2); a selection changed by a script
+  while the box waits is not in the number (issue 2281 says so; no hand reaches it). Where
+  the count is one the box names the device that is written (the shown one; since the last
+  pass also where it is not the shown one, row Y18); where it is none, the shown one.
+  Other: count the form's own list (untrue where the selection was changed behind the
+  form). Undo: the `if` that asks the engine in `slickprop::switch_question`.
+- **Q3 (X1, who is counted).** Asked: "other devices that were selected when the edit was
+  typed". Chosen: the devices of the form's own list (the selection as the form last took
+  it) that are of the shown device's cell, the shown one not counted: the devices an `OK`
+  before the press would have written. A device of another cell is not counted (row Y13);
+  the press's own device is counted where it was one of them (row Y12); a device deselected
+  behind the form is still counted and one selected behind it is not (measured at the
+  closing read). Other: every device of the list. Undo: the test of the cell in
+  `slickprop::held_besides`.
+- **Q4 (X1, where it is said).** Asked: "the form's line says so". Chosen: the form's line
+  and the Command window (as issue 2226's sentences), not the status line. It is also said
+  at a press on the empty sheet with others selected (row Y6: `1 other device`), which the
+  ruling's list of doors does not name and its rule covers (confirmed, ruling Z7). Other:
+  the form's line alone; or not at the empty sheet. Undo: the `::ciw_echo` line of
+  `slickprop::alone_say` for the first; for the second a test of `$id1 ne $id0` on the line
+  that calls it.
+- **Q5 (X3, the keyboard).** Asked: "after the reload the keyboard is where it was, the
+  same field of the same device", if it is one call. Chosen: put back only where it WAS in
+  a field of the form at that `Yes` (row Y11k: on a button it stays on the button; with a
+  hand's press the keyboard may be in the sheet and is left there); one proc of five lines
+  and one `focus` call, a little more than one call. Other: a Limit (the keyboard left in
+  the form's window, in no field). Undo: the two lines around `slickprop::after_apply` in
+  the reload's arm, and `slickprop::kbd_tok`.
+- **Q6 (X7).** Said in the table above: three steps added, none of the nine changed.
+- **Q7 (the tip).** No new tip (the topic `Apply to` would be at its cap): the tip
+  `propform-yes-writes-named` got one sentence for X1, one for X2 and two proof quotes.
+  Its explanation has a budget of 420 characters (row A9 of `test_startup_quiz`, which went
+  red on my first wording): to fit, the sentences about `No` and `Cancel` were cut to `No
+  writes nothing; Cancel stays on RA`, and the box's new words are described, not quoted.
+
+### Rows, each red first (repair pass, part 2)
+
+Red on the copy as part 2 left it (the product's file with md5 `1ddc7e9e...`, the new and
+turned rows already in the suites: `p2/r2/chainR1.sh`, `p2/r2/chainR1.out`, logs
+`p2/logs/r2red_*`), then the staged repair went in (the script copies it only where the
+tree's two files are still the ones the stage was made from) and the same runs were green
+(logs `p2/logs/r2green_*`). The reader's rows `S-shift`, `S-dev-in`, `S-rect`, `C2`,
+`S-next`, `G5-prev-mid`, `S-typedsel-next`, `A-*`, `G6` of `Fv2/reh/fv2.tcl` were the shapes;
+nothing was changed there.
+
+`tests/headless/test_yes_writes_named_device_2281.tcl` (23 checks with a display, 26 with the session log, 2 without a display; it had 14, 17 and 2):
+
+| row | ruling | what it drives | before the pass (red) | after |
+|---|---|---|---|---|
+| Y3 (turned) | X1 | RA, RB, RC selected, a press on RD, `Yes` | nothing said | the sentence, 2 others, Command window and form's line |
+| Y4 (turned) | X1 | a Shift-press that adds RD | nothing said | the sentence, 2 others (RD not counted) |
+| Y6 (turned) | X1 | RA, RB selected, a press on the empty sheet | nothing said | the sentence, `1 other device` |
+| Y12 (new) | X1 | a press on RB, which was selected | nothing said | the sentence, 2 others |
+| R2 (new) | X1 | a rectangle over RB and RC by the editor's own press, drag and release | nothing said | the sentence, 2 others; one box |
+| Y13 (new) | X1 | the silent cases: RA and a capacitor selected; `No` | green: nothing said | the same |
+| Y9 (turned) | X2 | Next, three selected | the box named RA | `... 3 selected devices (Apply to: All Selected) ...`, three buttons |
+| Y14 (new) | X2 | Prev from the middle one of three | the box named RB | 3 selected devices |
+| Y15 (new) | X2 | Next with a device selected behind the form; with a device of another cell selected | the box named RA, twice | 4 selected devices; 2 selected devices |
+| Y10 (turned) | X2 | a press on RD under `All (same symbol)`; under `Only Current` | the box named RA | `... all 5 devices of this symbol ...`; RA named |
+| Y17 (new) | X2 | Next and Prev under `All (same symbol)`; `No` and `Cancel` at a multi-device box | the boxes named one device | all 5 devices; No and Cancel write nothing |
+| Y16 (new) | X2 | Next where one device is written (RA and a capacitor selected) | green: RA named | the same |
+| Y6k (new) | X3 | the keyboard after the `Yes` at a press on the empty sheet | in the form's window, in no field | in the field `value` |
+| Y11k (new) | X3 | the same with the keyboard on the `OK` button | green: on the button | the same |
+
+`tests/headless/test_count_word_after_tab_2280.tcl` (13, 15 and 3 checks, as before): row F6 (turned: it counted
+the boxes, now it reads the box) red before with `Apply your changes to RC before
+switching?`, green after with `Apply your changes to 5 selected devices (Apply to: All
+Selected) before switching?`.
+
+Rows Y1, Y2, Y5, Y7, Y8, Y11, R1, L1 to L3 and the Z rows are as part 2 left them (the
+one-device box, the silent cases, No and Cancel).
+
+The red runs: with a display 2281 11 FAILED (12 passed: the rows above marked green and the
+rows of part 2), 2280 1 FAILED (12 passed); `--logdir` 11 FAILED (15 passed) and 1 FAILED
+(14 passed). In every red row the only difference from the expected list was the ruled one
+(the sentence missing, the box's old words, the keyboard not in the field): what was
+written, the form's device, the selection and the undo steps were already as expected; in
+row R2 the rectangle by the editor's own events selected RB and RC and raised one box.
+
+### What I ran, by arm (repair pass, part 2)
+
+Every start behind the guard at `nice -n 15 ionice -c 3`, `TMPDIR=/home/analog/t14/f`,
+`env -u DISPLAY AUDIT_DISPLAY=private`, through `tests/headless/run_suites.sh` (`p2/run.sh`)
+or `tests/headless/gated_xschem.sh`, one at a time. No build (Tcl only).
+
+- **Red first** (`p2/r2/chainR1.out`): above.
+- **Green, the two new suites** (the same chain, after the repair went in): 2281 ALL PASS
+  with a display (23 checks), `--logdir` (26), `--nogui` (2); 2280 ALL PASS (13), (15), (3).
+- **The turned suite of issue 2226** (`p2/r2/chainR2.out`, `chainR2b.out`): its row B5 (a
+  press on the empty sheet with two resistors selected, `Yes`) expected "nothing is said"
+  and went RED on the repaired copy with the ruled sentence (`1 other device that was
+  selected was left as it was`): 1 FAILED (10 passed) with a display, 1 FAILED (21 passed)
+  on `--logdir`. I had not foreseen it; the run found it. The row was turned to the
+  sentence (its reason stands in it), and the suite is ALL PASS: (11), `--logdir` (22),
+  `--nogui` (1).
+- **Issue 2201's suite and part 1's five** (`p2/r2/chainR2.out`), all PASS. With a display:
+  2201 10 checks, 2263 13, 2264 9, 2265 34, 2266 15, 2166 33. `--logdir`: 11, 14, 9, 36,
+  16, 33. `--nogui`: 7, 1, 1, 1, 1, 1. The same counts as before the pass.
+- **The rest of the family** (`p2/family.txt` less the nine suites above: 23 suites;
+  `p2/r2/chainR2b.out`, logs `p2/logs/r2fam_*`), on the repaired copy: with a display 23
+  PASS; `--logdir` 23 PASS; `--nogui` 21 PASS and the 2 that skip themselves whole without
+  a display (`test_prop_form_readonly`, `test_cadence_q_scope`; both PASS on the other two
+  arms). No TIMEOUT, no NORESULT.
+- **The fences** (`p2/fences.txt`, 10): `--nogui`: 9 PASS (`test_issue_stamp` 102 checks,
+  `test_home_isolation` 123, `test_ase_saved_results_1705` 85, `test_registered_banner_1626`
+  10, `test_selflog_grep_guard` 392, `test_ase_simchoice_1395` 31, `test_fluid_capture_1817`,
+  `test_suite_watchdog_1403` 40, `test_no_untitled_litter` 28) and ONE RED that the pass had
+  made: `test_startup_quiz` row A9 (`propform-yes-writes-named.why=526`: the tip's
+  explanation, with the two sentences added, was over its budget of 420 characters), red
+  on both arms (1 FAILED of 773; of 858 with a display). The explanation was cut to 411
+  characters (the proof quotes as they were) and the fence ran again on both arms
+  (`p2/r2/chainR4.out`): ALL PASS (773 checks) and (858). With a display also
+  `test_issue_stamp` 102, `test_home_isolation` 123, `test_registered_banner_1626` 10,
+  `test_no_untitled_litter` 29: PASS.
+- **The regression's own start line** for the two new suites (`hcases` arm: `--nogui --pipe
+  -q --nolog --script`; `dcases` arm: a display and `--logdir`), after the pass: exit 0, one
+  whole line `OVERALL: ok (N checks)`, one `RESULT: ALL PASS` line, no death marker, on each
+  arm for each suite.
+- **The form's own checks that are in no list** (`tests/property_form/wrap.tcl`, as the
+  reader ran it): exit 0, 288 PASS, 0 FAIL.
+- **Lists and stamps**, after the last paper: two terminators, `hcases` 557 entries,
+  `dcases` 537, none twice, none outside the lists, the bank complete with no key twice;
+  `ISSUE-STAMP: ok (0 problems)`.
+- **Not run by me**: the whole regression.
+- **The look card** (X7; `p2/r2/look/startlook3.sh`, `look3.tcl`; records `k768.txt` and
+  `k1080.txt`): the twelve steps in the user's form (their start line's rc and a copy of
+  their settings on my copy of the bandgap bench), at 1366x768 and at 1920x1080, each start
+  exit 0. Steps 1 to 9 show what the reader's card says. Step 10: the REAL box reads `Apply
+  your changes to 5 selected devices (Apply to: All Selected) before switching?`, three
+  buttons on the screen; `Cancel`: nothing written, the form on R1 with 2 in `mult`. Step
+  11: a press on R2: the box `Apply your changes to R1 before switching?`; `Yes`: `mult` 2
+  in R1 alone, the form on R2, R2 alone selected, the form's line `Written to R1 alone, the
+  device the question named: 4 other devices that were selected were left as they were` in
+  view with `OK`, `Apply`, `Cancel` in view; the Command window holds the long form. Step
+  12: `Cancel`, `u`: all five as they were. The two records differ in the screen's size and
+  places only. No autosave file in my bench copy. Typed a second time at both sizes after
+  the tip's cut (`m768.txt`, `m1080.txt`: steps 10 to 12 word for word the same), with one
+  probe line beside the card, K1 (ruling X3 with the REAL box): the keyboard is in the
+  field after the `Yes` at a press on the empty sheet.
+
+### What changed that nobody asked for (repair pass, part 2)
+
+1. The box at Prev/Next under `All Selected` and at every door under `All (same symbol)` no
+   longer shows the name of the shown device where more than one device is written (Q1).
+2. Asking the engine for the count sets the white outline to what the `Yes` will write and
+   redraws the sheet once before the box. At Prev and Next and under `All (same symbol)`
+   that is the outline that was already there.
+3. `slickprop::unkept_say` takes one argument (it had an optional second); no caller in
+   `src/` or `tests/` passed it besides the one changed here.
+4. Row F2280-F6 now reads the box's words (it counted the boxes); rows Y9 and Y10 of the
+   2281 suite are turned to the new words, rows Y3, Y4 and Y6 to the sentence; row T2226-B5
+   (a press on the empty sheet with two resistors selected) is turned from "nothing is said"
+   to the sentence: the run found it, I had not listed it.
+5. Older cards (COMMON point 90): the box is quoted in the page's sources under
+   `/home/analog/opx_spike/rulings_1915/` (`cards.json` and its group files `open11` to
+   `open14`, `confirm13`), read only: every quote there is of a state BEFORE a build (issue
+   2165's tab cases, issue 2226's card, this item's own card) or of the one-device box; no
+   card's step shows the box at Prev or Next under `All Selected` or under `All (same
+   symbol)`, so no older step becomes untrue. In the tree: issue 2280 quoted the old box at
+   Next (turned), issues 2165, 2263, 1789 quote the one-device box or a state of before
+   (left).
+
+### Decisions that are the user's (repair pass, part 2)
+
+- **D1 is closed by the driver's ruling X2 as `words`**; a confirm card for the page. What
+  was asked: the box named one device where its `Yes` wrote every device of the setting.
+  What is built: "At Prev/Next under `All Selected` and under `All (same symbol)` the box
+  now says how many devices its `Yes` writes; the write is unchanged", with the two quoted
+  boxes. The other options: `leave` (the box as it was), `named` (that `Yes` writes the
+  named device alone there too: one test in `slickprop::do_apply`), and Q1's other wording
+  (`RA and 2 other selected devices`). Undo: the two `return` lines with a count in
+  `slickprop::switch_question` (the box then names the shown device again).
+- **X1's sentence** is the driver's ruling on the reader's F1; a confirm card. What was
+  asked: under `All Selected` the selection's `Yes` writes the named device alone, and the
+  devices selected with it stayed unwritten with no word. What is built: the sentence as
+  quoted, in the form's line and the Command window (Q3, Q4). The other option: say
+  nothing (as part 2 first had it). Undo: the line `if {$others > 0} { slickprop::alone_say
+  $nm $others }` in `slickprop::maybe_apply_then`.
+
+### Findings (repair pass, part 2)
+
+None new in the product. Two reds were made by the pass itself and are repaired in it: row
+T2226-B5 expected silence where the ruled sentence is now said (the row was turned), and
+the tip's explanation went over its budget (row A9 of `test_startup_quiz`; cut). One older
+Limit met on the way and left in this pass: where the write under `All Selected` at Prev
+or Next reaches ONE device and that device is not the shown one (the selection changed
+behind the form by a typed command), the box named the shown device. Cured in the last
+pass (`## Last pass (part 2)`): the box names the device that is written.
+
+### What the driver must decide (repair pass, part 2)
+
+1. Q1: the multi-device box carries a count and the setting and NO device name (built); or
+   `Apply your changes to RA and 2 other selected devices ...`.
+2. X7: three steps were ADDED to the look card and none of the nine changed (none shows what
+   X1 or X2 change): take the twelve, or keep the nine.
+3. Q4: the sentence is also said at a press on the empty sheet where another device was
+   selected (the rule covers it; the ruling's list of doors does not name it; row T2226-B5
+   turned for it).
+
+### Gaps I know of (repair pass, part 2)
+
+- No row by the editor's own events for the Ctrl-press (the selection ends empty) and for
+  the button release after a typed select (the reader's `S-ctrl`, `S-typedsel-press`): at
+  the form's hook they are the roads of rows Y6 and Y4. The rectangle has its own row (R2),
+  by the editor's own press, drag and release.
+- The rows' box is a stand-in: it cannot show the buttons and does not take the keyboard.
+  The REAL box with the new words and the sentence after it were driven in the user's form
+  at both sizes (the look card's steps 10 and 11), under `All Selected` only: the real box
+  under `All (same symbol)` was not raised (rows Y10 and Y17 read its words from the
+  stand-in).
+- The keyboard after the reload (X3): row Y6k is with the stand-in; with the real box it is
+  the probe line K1 of the look script (beside the card: `Only Current`, 3 typed into
+  `mult`, a press on the empty sheet, `Yes`: the keyboard is in the field `mult` as it
+  stands after the reload, at both sizes). A hand's press on the sheet, which may take the
+  keyboard into the sheet, was not driven (no XTEST tool here).
+- Where the count is ONE and that one device is not the shown one (the selection changed
+  behind the form by a typed command), the box still named the shown device (older): read
+  in the code in this pass, measured at the closing read, cured in the last pass (row Y18).
+- The white outline at the box (F8): said in issue 2281's Limits, not measured in this
+  pass; measured at the closing read, and the Limit corrected to it in the last pass.
+- Not driven in this pass either: a session log of before the change given again; the
+  legacy form; `No change properties` ticked at the `Yes`; a device made anew under the form.
+- The whole regression was not run by me. `tests/property_form/wrap.tcl` (in no list) was.
+
+### About my own runs (repair pass, part 2)
+
+- **Times, by `date`** (14 December 2026, MST): the pass started 05:15:07. The hold of
+  another tree's whole regression stood until about 06:31; the guard made my first start
+  wait 4080 s (the red chain was started at 05:23:58 and ran from 06:31:58), and that time
+  went into the reading, the rows, the staged repair and the papers. Red first 06:31:58 to
+  06:33:25; the repair in at 06:33:25; green 06:33:25 to 06:34:52; the turned suite, issue
+  2201's, part 1's five and the look card 06:34:57 to 06:36:38; row T2226-B5 turned and its
+  suite again 06:37:38 to 06:38:19; the rest of the family, the fences, the start lines and
+  the lists 06:38:19 to 06:49:49; the quiz fence again and the look script with the keyboard
+  probe 06:50:06 to 06:51:20. No other guard wait in this pass.
+- **Every start behind the guard**, `nice -n 15 ionice -c 3`, `TMPDIR=/home/analog/t14/f`,
+  `env -u DISPLAY AUDIT_DISPLAY=private`, one process tree at a time (the chains
+  `p2/r2/chainR1.sh` to `chainR4.sh` as background tasks of the session, each ending by
+  itself with its `done` line; my waits on them were bounded commands of under 180 s). No
+  `kill`, `pkill` or `killall`; no run was stuck or timed out. Nothing on the user's screen.
+- **The order of the changes in the tree**: the new and turned rows first (the product as
+  part 2 left it), the red run, then the staged product and bank (copied by the chain only
+  after it had checked the tree's two files against the md5 the stage was made from); row
+  T2226-B5 and the tip's explanation after their reds. `/home/analog/g14fb` (the code
+  before part 2) and `/home/analog/gbs15/R14/Fv2/` were read, never written.
+- **Autosave files in the copy** (`*~.sch`, `*~.sym` outside the suites' scratch): 0 at the
+  start and at the end; `tests/headless/.scratch` empty at the end; `/home/analog/t14/f`
+  empty at the start and at the end; no autosave file in my bench copy.
+- **`/tmp/Xschem.log*`** (read by a listing only): the newest is `/tmp/Xschem.log.3` of 13
+  December 19:49:04, at the start and at the end.
+- **`/tmp/xschem_emergencysave_*`**: 2053 folders at 05:27, 2150 at 06:51. I removed none.
+  My family run holds the two suites the reader names as leaving such folders
+  (`test_door_refuses_while_form_holds_typed_2170`, `test_own_deselect_line_2278`: the
+  reader's F7, ruled X6 as not this item's), on three arms each; other sessions were
+  running too, and I did not tell their folders from mine.
+- **Left in my folder** `/home/analog/gbs15/R14/F/p2/r2/`: the staged product and bank
+  (`src/`), the suites as they were before the pass (`*.before_repair.tcl`), the chains and
+  their outputs, the receipt's parts, `look/` (the look script, its copy of the reader's
+  helpers, the reader's card as it was, four records, four throwaway homes, the session
+  logs of the four starts), `bannerd/`, `pf/`. The corrected card is
+  `/home/analog/gbs15/R14/F/p2/F2_look.md`. Nothing of mine is left in the copy besides
+  the files of `git status` (14 lines: 10 changed, 4 new; head `8c219b909`; nothing
+  committed), and nothing in any other tree.
+
+## Last pass (part 2)
+
+The last small pass on the closing read of the repair pass
+(`/home/analog/gbs15/driver/verify14_F5.md`: HOLDS, 7 LOW), built on the driver's rulings
+Z1 to Z7 (`/home/analog/gbs15/R14/rulings14_F5.md`, 14 December 2026) in the same copy
+(`/home/analog/g14f` on `8c219b909`, nothing committed). Staged files, the suites and the
+card as they were before it, the chain and its output: `/home/analog/gbs15/R14/F/p2/r3/`.
+The product's diff of this pass alone: `p2/r3/last_pass_code.diff` (one line of code and
+six comments in `src/property_form.tcl`).
+
+| ruling | verdict | what was done |
+|---|---|---|
+| Z1 | **built as ruled** (the one line and its row) | in `slickprop::switch_question`, before its last `return`: where the engine's list holds ONE device and it is not the shown one, the box names that device (`xschem getprop instance <its number> name`); the write is not changed. Row F2281-Y18, red first. The Limit of issue 2281 that held the case is gone; what is left of it: a written device with NO name (the box then names the shown one), and none selected (the shown name and issue 2226's sentence, the row's second half). |
+| Z2 | as ruled (papers) | issue 2281's Limit about the white outline says what the closing read measured |
+| Z3 | as ruled | the comment at the head of the `yes` arm of `slickprop::maybe_apply_then`; `### Cards (part 2)` (K4, P6, P7, P9), `### Decisions that are the user's (part 2)` D1 and `### What the driver must decide (part 2)`; the choices Q2 to Q5 and the two confirm cards of the repair pass each with what was asked, the other option and the undo; issue 2281's clause about a device deselected behind the form |
+| Z4 | as ruled (one clause, nothing built) | issue 2281: the number is the count when the box comes up |
+| Z5 | as ruled | row F2281-Y6k reads `type_into`'s answer: where the keyboard never reached the field it prints a `skip:` line that says so and is not scored against the form |
+| Z6 | as ruled, NOT typed | `/home/analog/gbs15/R14/F/p2/F2_look.md`: the start line makes a fresh folder each time (`mktemp -d`), copies the tree's own block `sky130A/xschem_libs/sky130_tests_ase/bandgap` into it and gives R1 to R5 of the copy their counts; a step 13 leaves without saving. The copy-and-set part of the line was run once in my folder (no xschem start): its sheet is byte for byte the one the twelve steps were driven on. Step 13's box is read in the code (`ask_save`), not driven. |
+| Z7 | nothing to do | the three choices stand |
+| labels | as ruled | no pass, ruling or role label is left in the lines this part added to `src/property_form.tcl` (five places) or in the three suites (the 2281 suite's header, three comments and fourteen row texts; one comment and one row text of the 2226 suite; one row text of the 2280 suite); the rows' checks are unchanged by it |
+
+**The box's words at Z1's door**: `Apply your changes to RD before switching?` (RA, RB, RC
+selected, the form on RA, the selection changed behind the form to RD alone, Next; it read
+`Apply your changes to RA before switching?` while RD was written).
+
+**Row red first** (`p2/r3/red.out`, log `p2/logs/r3red_gui_*`): the 2281 suite with row Y18
+on the product as the repair pass left it, with a display: 1 FAILED (23 passed), Y18 alone,
+and in it the box's words alone (RD written, the form on RB and one undo step were as
+expected; its second half, none selected, as expected).
+
+**Runs after the line went in** (`p2/r3/chainZ.out`, logs `p2/logs/r3_*`; every start behind
+the guard, which did not wait, one at a time): ALL PASS, display / `--nogui` / `--logdir`:
+2281 24 / 2 / 27 checks; 2280 13 / 3 / 15; 2226 11 / 1 / 22; 2201 10 / 7 / 11. Part 1's five
+with a display: 13, 9, 34, 15, 33. `test_startup_quiz`: `--nogui` 773, with a display 858.
+`check_lists.tcl`: two terminators, 557 and 537 entries, none twice, none outside the
+lists, the bank complete. `issue_stamp.tcl`: `ok (0 problems)`.
+
+**Not done, not run**: the rest of the family, the other fences, the regression's own start
+lines and `tests/property_form/wrap.tcl` were not run again after this pass (the rulings
+name the runs above); the whole regression; the look card was not typed (ruled); no row for
+a written device with no name; the stale figure in `## Join` that the closing read names
+(`check_lists.tcl`: 535 and 515 entries, of part 1's time) is left as it stands.
+
+**About my own runs**: started 07:26:03 by `date`; the red run 07:29; the line in at
+07:30:11; the chain ended 07:33:38. No `kill`; no run timed out; nothing on the user's
+screen. At the end: `git status --short` 14 lines, 0 autosave files, the suites' scratch
+and `/home/analog/t14/f` empty. Left in my folder besides the files named above:
+`p2/r3/look_try.iBqCEP` (the copy of the block made by the card's line, 36 K).
 
 ## Last pass (part 1)
 
@@ -881,11 +1656,80 @@ Every changed place, file by file (the state after the repair pass).
   (ruling R6's stop rule; issue 2265, Open 4).
 - **With item G**: `ask_save`, above; `alert_`, `tclcmd`, `tclcmd_ok_button`, `ciw_exec`
   are untouched.
-- **Part 2 of this item** (2280, 2281) changes `slickprop::maybe_apply_then` and the write
-  at its `Yes`, which calls `do_apply`: issue 2266's sentence can be said from that box
-  too, and `slickprop::count_emptied` reads `nav(disp_id)` and the scope at the time of
-  the write. `slickprop::holds_typed` reads `slickprop::is_dirty` and the form's home
-  (`nav(home)`); part 2 changes neither.
+- **Part 2 (issues 2280 and 2281), all in `src/property_form.tcl`** (a neighbour that
+  changes one of these procs keeps each place and its order):
+  - `slickprop::update_dirty`: ONE line at its head, before the test of `cur(ind,$tok)`.
+  - `slickprop::limits_check`, inside `foreach fix $fixes`: the line `set typed {} ; catch
+    {set typed [slickprop::field_value $tok]}` stands BEFORE `if {[slickprop::set_field
+    $tok $value] && $msg ne {}}` (it reads what the field held), and `catch
+    {slickprop::word_note $tok $typed $value [devlim::not_taken ...]}` is the FIRST line
+    inside that `if`, before `devlim::say` (the tip `propform-word-count-after-tab` quotes
+    `slickprop::word_note $tok $typed $value`). The two older tips' quotes (`set short "In
+    the form: $short"`, `slickprop::limits_line $line $about`) stand.
+  - right after `slickprop::limits_check`, before issue 2167's comment block: issue 2280's
+    comment block and the two procs `slickprop::word_note`, `slickprop::result_typed`.
+  - `slickprop::do_apply`: (1) at its head, AFTER `set atyes ...` and BEFORE `set switching
+    0` (the mark is read before it is reset): `set scope {} ; catch {set scope
+    $::slickprop_apply_scope}` and `if {$atyes && $switching == 2 && $scope eq {selected}}
+    { set scope current }`; (2) issue 2226's block opens `if {$scope eq {selected}} {`;
+    (3) AFTER `set newprop $::tctx::retval`, BEFORE the `no_change_attrs` line (the box `No
+    change properties` wins) and before issue 2266's `count_emptied` read (which gets the
+    string that is written): `if {$scope in {selected all} && [llength [array names cur
+    word,*]]} { catch {set newprop [slickprop::result_typed]} }`; (4) issue 2266's read, the
+    call `xschem apply_properties $scope ...` and the logged line take `$scope`. The proc
+    reads `::slickprop_apply_scope` once, at its head. Part 1's two places (issue 2266) are
+    kept in their order. One thing follows for part 1: at the `Yes` raised by a change of
+    the selection under `All Selected` the write is `current`, so issue 2266's read is not
+    asked and its sentence is not said there (one device is written, as under `Only
+    Current`); at `OK`, `Apply` and the `Yes` at Prev or Next it is as part 1 built it.
+    Read in the code, not driven by a row. `slickprop::holds_typed`, `slickprop::is_dirty`
+    and `slickprop::count_emptied` are not changed.
+  - `slickprop::maybe_apply_then`: three lines at its head (`variable selmoved`, `set atsel
+    ...`, `set selmoved 0`), before `set ::slickprop::unkept {}`; the box's `-message` is
+    `[slickprop::switch_question $atsel]` (the repair pass); in the `yes` arm, in this
+    order: `set others 0` and `if {$atsel} { catch {set others [slickprop::held_besides]} }`
+    (the repair pass: counted BEFORE the write and before `uplevel #0 $action` gives the
+    form the new selection), `set ::slickprop::switching [expr {$atsel ? 2 : 1}]`, `set did
+    [slickprop::do_apply]`, the line `set id1 ...` outside `if {$lost}`, then `if {$lost} {
+    slickprop::unkept_say $nm } elseif {$did == 1} { ... }` whose body says the sentence
+    (`if {$others > 0} { slickprop::alone_say $nm $others }`, quoted by the tip) and, where
+    the form kept its device with nothing selected, reads `slickprop::kbd_tok`, calls
+    `slickprop::after_apply $did {}` and puts the keyboard back into that field.
+  - the repair pass's procs: `slickprop::unkept_say` takes ONE argument and has one ending;
+    right after it stand `slickprop::held_besides`, `slickprop::alone_say` and
+    `slickprop::switch_question` (the tip quotes `$n selected devices (Apply to: All
+    Selected) before switching?` in the last); `slickprop::kbd_tok` stands right before the
+    comment block of `slickprop::maybe_apply_then`. A neighbour that changes the box's
+    words changes `slickprop::switch_question`, not the call; that proc has three `return`
+    lines with the box's words and, before the last of them, the line of the last pass for
+    ONE written device that is not the shown one (it reads the engine's list `ids`, which
+    exists only where the engine was asked).
+  - `slickprop::on_selection_changed`: `set ::slickprop::selmoved 1` on the line before its
+    `slickprop::maybe_apply_then` (the tip `propform-yes-writes-named` quotes it).
+- **`tests/run_regression.tcl`** (part 2): two more lines in `hcases` and in `dcases`, after
+  `test_empty_count_all_selected_says_2266` and before `test_no_untitled_litter`.
+- **`src/startup_quiz_bank.tcl`** (part 2): two tips right after `propform-empty-count-says`:
+  `propform-word-count-after-tab` and `propform-yes-writes-named` (topic `Apply to`, now 5).
+  The repair pass rewrote the second tip's `why` inside its budget of 420 characters (one
+  sentence each for X1 and X2) and added two proof quotes (five in all); no tip is new.
+- **`tests/headless/test_all_selected_says_2226.tcl`** (part 2): rows B3, L3, B5, B6, L4
+  turned, B3b new, the helpers `UNW` and `UNWS` out. **Issue files**: 2280 and 2281 new
+  (`tree=fb0fa086e`, an ancestor of the user's branch); 2201 and 2226 (`Open 1` answered
+  and built, `open=0`); 2166 (one sentence under its Open 2, which stays open).
+- **`doc/claude/TEST_LESSONS.md`** (part 2): two bullets at the end of section 3's list,
+  and a third in the repair pass (a row that counts the boxes does not read them).
+  **`tests/headless/test_count_word_own_count_2201.tcl`** (part 2): one comment line in its
+  header (a pointer to issue 2280); no row changed.
+- **The repair pass's rows and papers**: `tests/headless/test_yes_writes_named_device_2281.tcl`
+  (rows Y3, Y4, Y6, Y9, Y10 turned; Y6k, Y11k, Y12 to Y17 and R2 new; helpers `QS`, `QA`,
+  `LEFT`, `ALONE`, `ALONE_CIW`, `asked_types`, `kbd_in`); `test_count_word_after_tab_2280.tcl`
+  (row F6 reads the box's words); issue 2281 (the table, the sentence, the box's words, the
+  Limits, `open=0`), issue 2280 (two Limits), issue 2226 (one sentence at its point 3). No
+  list changed.
+- **The open ruling `device_limit_focus_scope`** (the other tree's ledger entry: when the
+  check at a loss of focus runs, and what it reads with several devices in `Apply to`):
+  neither is changed. A port carries issue 2280 as a note beside that check, not as a
+  change of it.
 
 ## Gaps I know of
 

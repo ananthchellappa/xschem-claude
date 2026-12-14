@@ -452,6 +452,9 @@ proc slickprop::accent {} {
 # to the entry's edit events so it tracks live as the user types.
 proc slickprop::update_dirty {tok} {
   variable cur
+  # issue 2280: a field typed in again no longer holds the number the check at a loss of
+  # focus put there in place of a word (slickprop::word_note)
+  if {[info exists cur(word,$tok)] && [slickprop::field_value $tok] ne [lindex $cur(word,$tok) 1]} { unset cur(word,$tok) }
   if {![info exists cur(ind,$tok)] || ![winfo exists $cur(ind,$tok)]} return
   if {[slickprop::field_value $tok] ne $cur(loaded,$tok)} {
     $cur(ind,$tok) configure -text "●"
@@ -1063,7 +1066,9 @@ proc slickprop::limits_check {} {
     # issue 2154: the status line's short form of a corrected count. It is the form's field
     # that is set here; nothing is on the sheet until OK or Apply, and the line says so
     if {$short ne {}} { set short "In the form: $short" }
+    set typed {} ; catch {set typed [slickprop::field_value $tok]}   ;# issue 2280: what the field held
     if {[slickprop::set_field $tok $value] && $msg ne {}} {
+      catch {slickprop::word_note $tok $typed $value [devlim::not_taken $inst $cell $model $loaded_prop $new $tok]}
       devlim::say $msg $short
       if {$short ne {}} {
         lappend press [list $inst [devlim::typed $loaded_prop $new $tok] $short [list $tok $value]]
@@ -1081,6 +1086,43 @@ proc slickprop::limits_check {} {
   } else {
     slickprop::limits_line_check
   }
+}
+
+# ---------------------------------------------------------------------------
+# issue 2280: A WORD TYPED AS A COUNT, THE FIELD LEFT, THEN OK: EACH DEVICE KEEPS ITS OWN
+# COUNT. The check above reads the device the form shows and puts ITS count, held to the
+# range, into the field in place of a word (`abc` typed over a count of 5000: the field
+# then holds 1000). That number is not what was typed, and OK or Apply with `Apply to` on
+# `All Selected` or `All (same symbol)` wrote it into every device of the scope (counts
+# of 2, 3 and 7 became 1000). Pressed with the keyboard still in the field the same OK
+# hands the word to the engine, which puts each device back to its own count (issue 2201).
+# Now both roads end there. What the check reads, what it puts into the field and what it
+# says are as they were; it only notes what it did:
+#   slickprop::word_note <tok> <typed> <value> <word>   called by the check for a field it
+#       has just set: <typed> is what the field held, <value> what it holds now, <word> is
+#       not empty when what was typed is no number where the limits keep a count
+#       (devlim::not_taken's test, the one `xschem setprop instance` refuses by). The note
+#       is cur(word,<tok>) = {typed value}; it goes with the fields (slickprop::build_fields
+#       empties the array) and when the field is typed in again (slickprop::update_dirty).
+#   slickprop::result_typed   the new property string as slickprop::result gives it, with
+#       the typed word in the place of the number of every noted field that still holds
+#       that number. slickprop::do_apply hands it to the engine where the write reaches
+#       more than the shown device; under `Only Current` the field's number is written as
+#       before (it is that device's own count by the same rule).
+# ---------------------------------------------------------------------------
+proc slickprop::word_note {tok typed value word} {
+  variable cur
+  unset -nocomplain cur(word,$tok)
+  if {$word ne {} && $typed ne $value} { set cur(word,$tok) [list $typed $value] }
+}
+proc slickprop::result_typed {} {
+  variable cur
+  set changes {}
+  foreach {tok v} [slickprop::collect_changes] {
+    if {[info exists cur(word,$tok)] && [lindex $cur(word,$tok) 1] eq $v} { set v [lindex $cur(word,$tok) 0] }
+    lappend changes $tok $v
+  }
+  return [slickprop::apply $cur(orig) $changes]
 }
 
 # ---------------------------------------------------------------------------
@@ -1245,6 +1287,16 @@ proc slickprop::do_apply {} {
   variable emptysaid {}  ;# issue 2266: the short sentence of the fields this press left empty on other devices
   variable switching     ;# issue 2226: 1 for the one call the question's Yes makes (slickprop::maybe_apply_then)
   set atyes [expr {[info exists switching] && $switching}]
+  ## issue 2281: `Yes` AT `Apply your changes to <name> before switching?` WRITES INTO THE
+  ## DEVICE THE QUESTION NAMES. Asked because the selection changed (a press on another
+  ## device, on the empty sheet), with `Apply to` on `All Selected`, that Yes wrote the
+  ## selection AS THE PRESS LEFT IT: the device just pressed had the typed value and the
+  ## device the question named had not. For that one call (switching is 2:
+  ## slickprop::maybe_apply_then) the write is the shown device's alone, as under `Only
+  ## Current`, in the command and in the line of the session log. Asked at Prev or Next
+  ## (the selection is what the form took) the Yes writes as Apply does, as before.
+  set scope {} ; catch {set scope $::slickprop_apply_scope}
+  if {$atyes && $switching == 2 && $scope eq {selected}} { set scope current }
   set switching 0
   global symbol prev_symbol copy_cell user_wants_copy_cell
   ## issue 2078: THE FORM SHOWS AN INSTANCE OF ONE WINDOW. It does not wait, so a click on
@@ -1284,7 +1336,7 @@ proc slickprop::do_apply {} {
   ## -1, the shape of an OK the limits corrected: issue 2167). Devices of another cell among
   ## the selected ones: they are not written, and after the write one sentence says how many.
   set leftout {}
-  if {[info exists ::slickprop_apply_scope] && $::slickprop_apply_scope eq {selected}} {
+  if {$scope eq {selected}} {
     set leftout [slickprop::scope_written]
     if {[lindex $leftout 0] eq {0} && [slickprop::is_dirty]} {
       set unwritten 1
@@ -1340,12 +1392,16 @@ proc slickprop::do_apply {} {
     # as the new one (nothing differs, so no attribute is written; a new cell still is), in
     # the call and in the line, and the command does not read the box's variable.
     set newprop $::tctx::retval
+    # issue 2280: a count the check at a loss of focus put in place of a typed word goes to
+    # the engine as that word where the write reaches more than the shown device: each
+    # device then keeps its own count (issue 2201)
+    if {$scope in {selected all} && [llength [array names cur word,*]]} { catch {set newprop [slickprop::result_typed]} }
     if {[info exists ::no_change_attrs] && [string is true -strict $::no_change_attrs]} { set newprop $oldprop }
     # issue 2266: the devices that are about to lose a count the form left empty (read
     # before the write: after it none has one)
     set lost {}
-    if {$::slickprop_apply_scope in {selected all}} { catch {set lost [slickprop::count_emptied $oldprop $newprop]} }
-    set did [xschem apply_properties $::slickprop_apply_scope $nav(disp_id) \
+    if {$scope in {selected all}} { catch {set lost [slickprop::count_emptied $oldprop $newprop]} }
+    set did [xschem apply_properties $scope $nav(disp_id) \
                $newprop $oldprop 1 $symbol]
     if {$did == -1} {
       # The edited instance was regenerated/deleted (intervening undo, symbol reload,
@@ -1365,7 +1421,7 @@ proc slickprop::do_apply {} {
       # CIW-typed commands reuse and would double-log (see
       # doc/claude/code_analysis/apply_properties_logging_decision.md).
       set line [list xschem apply_properties \
-        $::slickprop_apply_scope $nav(disp_id) $newprop $oldprop 1]
+        $scope $nav(disp_id) $newprop $oldprop 1]
       if {$cellnamed} { lappend line $symbol }   ;# issue 2168: another cell is named
       slickprop::log_apply $line
       slickprop::unwritten_down   ;# issue 2226: this press wrote: a held `Nothing was written` comes down
@@ -1421,14 +1477,69 @@ proc slickprop::unwritten_down {} {
 # nothing to write to (`All Selected`, no device of the shown cell selected). The form goes
 # over as it ever did and nothing is put back; one sentence says so, in the Command window
 # (slickprop::unkept_say) and in the form's own line once the form has found its place
-# (slickprop::unkept_line, from the two callers). Its end is `was not kept` where the form
-# went over to another device, and `was not written; it is still in the form` where it kept
-# its device (a press on the empty sheet: the typed value stands in its field).
-proc slickprop::unkept_say {nm {went 1}} {
+# (slickprop::unkept_line, from the two callers). Since issue 2281 it is met at Prev and Next
+# only (the selection emptied behind the form), where the form always goes on: the sentence
+# ends `was not kept`. Its other ending, for a form that kept its device at a press on the
+# empty sheet, went with issue 2281: that Yes writes, and no door met it.
+proc slickprop::unkept_say {nm} {
   variable unkept
-  set end [expr {$went ? {was not kept} : {was not written; it is still in the form}}]
-  set unkept "Nothing was written: `Apply to` is on `All Selected` and no device of that cell was selected, so what you typed for $nm $end"
-  catch {::ciw_echo "Edit properties: nothing was written: `Apply to` is on `All Selected` and no device of that cell was selected, so what you typed for $nm $end." error}
+  set unkept "Nothing was written: `Apply to` is on `All Selected` and no device of that cell was selected, so what you typed for $nm was not kept"
+  catch {::ciw_echo "Edit properties: nothing was written: `Apply to` is on `All Selected` and no device of that cell was selected, so what you typed for $nm was not kept." error}
+}
+# issue 2281: THE YES THAT WRITES THE NAMED DEVICE ALONE SAYS WHAT IT LEFT.
+# Under `All Selected` the Yes of the question raised by a change of the selection writes the
+# device the question names and no other. Where other devices of its cell were selected with
+# it when the edit was typed (a Shift-press that adds one, a press on one of them or on
+# another device, a rectangle), an OK would have written them too and this Yes does not: one
+# sentence names the written device and says how many were left as they were, in the Command
+# window and in the form's line (slickprop::unkept_line shows it once the form has found its
+# place). slickprop::held_besides counts them BEFORE the write and before the form takes the
+# new selection: the devices of the form's list (the selection as the form took it) of the
+# shown device's cell, the shown one not counted. 0 under the other two settings, and where
+# the form's list was empty (the user's case: the sheet was pressed first): nothing is said.
+proc slickprop::held_besides {} {
+  variable nav
+  set scope {} ; catch {set scope $::slickprop_apply_scope}
+  if {$scope ne {selected} || ![info exists nav(ids)] || ![info exists nav(disp_id)] || $nav(disp_id) eq {}} { return 0 }
+  set ix [xschem instance_index $nav(disp_id)]
+  if {$ix < 0} { return 0 }
+  set master [xschem getprop instance $ix cell::name]
+  set n 0
+  foreach id $nav(ids) {
+    if {$id eq $nav(disp_id)} continue
+    set i [xschem instance_index $id]
+    if {$i >= 0 && [xschem getprop instance $i cell::name] eq $master} { incr n }
+  }
+  return $n
+}
+proc slickprop::alone_say {nm n} {
+  variable unkept
+  set left [expr {$n == 1 ? {1 other device that was selected was left as it was} : "$n other devices that were selected were left as they were"}]
+  set unkept "Written to $nm alone, the device the question named: $left"
+  catch {::ciw_echo "Edit properties: the changes were written to $nm alone, the device the question named: $left." note}
+}
+# issue 2281: THE QUESTION SAYS WHAT ITS YES WILL WRITE. Where the Yes writes one device the
+# box names that device: the shown one, as ever, or (at Prev or Next under `All Selected`,
+# the selection changed behind the form with no press) the one selected device of its cell,
+# which is the one written. With none to write it names the shown one, and issue 2226's
+# sentence follows the Yes. Where it writes more (asked at Prev or Next
+# under `All Selected`; at every door under `All (same symbol)`) the box said one name and
+# the Yes wrote the others too: there it now says how many devices and by which setting.
+# The count is the engine's own (`xschem highlight_scope`: the devices an OK writes, which
+# the outline shows), asked at the moment of the box. <atsel> is 1 for the question a change
+# of the selection raised, whose Yes under `All Selected` writes the named device alone.
+proc slickprop::switch_question {atsel} {
+  variable nav
+  set scope {} ; catch {set scope $::slickprop_apply_scope}
+  set n 1
+  if {$scope eq {all} || ($scope eq {selected} && !$atsel)} {
+    if {[info exists nav(disp_id)] && $nav(disp_id) ne {}
+        && ![catch {xschem highlight_scope $scope $nav(disp_id)} ids]} { set n [llength $ids] }
+  }
+  if {$n > 1 && $scope eq {all}} { return "Apply your changes to all $n devices of this symbol (Apply to: All (same symbol)) before switching?" }
+  if {$n > 1} { return "Apply your changes to $n selected devices (Apply to: All Selected) before switching?" }
+  if {$n == 1 && [info exists ids] && [lindex $ids 0] ne $nav(disp_id) && ![catch {xschem getprop instance [xschem instance_index [lindex $ids 0]] name} nm] && $nm ne {}} { return "Apply your changes to $nm before switching?" }
+  return "Apply your changes to [slickprop::disp_name] before switching?"
 }
 proc slickprop::unkept_line {} {
   variable unkept
@@ -1895,11 +2006,25 @@ proc slickprop::closed_say {what nm} {
   catch {xschem::field_say "The tab of $nm was closed: the changes typed for it were not applied ($what)"}
 }
 
+# The field of the form that has the keyboard, by its token; {} where the keyboard is
+# elsewhere (a button, the sheet, another window).
+proc slickprop::kbd_tok {} {
+  variable cur
+  set w [focus]
+  if {$w eq {} || ![info exists cur(tokens)]} { return {} }
+  foreach tok $cur(tokens) { if {[info exists cur(entry,$tok)] && $cur(entry,$tok) eq $w} { return $tok } }
+  return {}
+}
+
 # If the form is dirty, ask whether to apply pending edits before leaving the
 # current instance, then run <action> (Apply: do_apply first; Discard: just
 # <action>) or <cancelaction> (Cancel: stay put / restore). Not dirty -> just
 # <action>. Next/Prev and selection changes both route through here.
 proc slickprop::maybe_apply_then {action cancelaction} {
+  # issue 2281: 1 for the one call a change of the selection makes (slickprop::on_selection_changed)
+  variable selmoved
+  set atsel [expr {[info exists selmoved] && $selmoved}]
+  set selmoved 0
   # issue 2165: something typed and the form's own sheet not in front: the form stays, nothing
   # is asked (1); its tab was closed: the changes were given up, the form follows (2)
   set ::slickprop::unkept {}   ;# issue 2226: a sentence of an earlier question is not this one's
@@ -1912,22 +2037,39 @@ proc slickprop::maybe_apply_then {action cancelaction} {
   if {![slickprop::is_dirty]} { uplevel #0 $action; return }
   set ans [tk_messageBox -parent .dialog -icon question -type yesnocancel \
     -title "Edit Properties" \
-    -message "Apply your changes to [slickprop::disp_name] before switching?"]
+    -message [slickprop::switch_question $atsel]]
   switch -- $ans {
     yes     {
       # issue 2226: this Yes does what it always did (the form goes over, nothing is put
-      # back); where it had nothing to write to, one sentence says so (slickprop::unkept_say),
-      # with the end that is true: the form went over to another device, or (a press on the
-      # empty sheet) it kept its device and what was typed
+      # back); where it had nothing to write to (asked at Prev or Next with the selection
+      # emptied behind the form), one sentence says so (slickprop::unkept_say)
       set nm [slickprop::disp_name]
       set id0 {} ; catch {set id0 $::slickprop::nav(disp_id)}
-      set ::slickprop::switching 1
-      slickprop::do_apply
+      # issue 2281: asked because the selection changed, this Yes writes into the device the
+      # question names and no other (2: slickprop::do_apply); asked at Prev or Next, as before
+      # (the devices this Yes will leave as they were are counted before the
+      # write and before the form takes the new selection: slickprop::held_besides)
+      set others 0
+      if {$atsel} { catch {set others [slickprop::held_besides]} }
+      set ::slickprop::switching [expr {$atsel ? 2 : 1}]
+      set did [slickprop::do_apply]
       set lost [expr {[info exists ::slickprop::unwritten] && $::slickprop::unwritten}]
       uplevel #0 $action
+      set id1 {} ; catch {set id1 $::slickprop::nav(disp_id)}
       if {$lost} {
-        set id1 {} ; catch {set id1 $::slickprop::nav(disp_id)}
-        slickprop::unkept_say $nm [expr {$id1 ne $id0}]
+        slickprop::unkept_say $nm
+      } elseif {$did == 1} {
+        if {$others > 0} { slickprop::alone_say $nm $others }
+        if {$id1 eq $id0 && [info exists ::slickprop::nav(ids)] && ![llength $::slickprop::nav(ids)]} {
+          # issue 2281: the Yes wrote and the form kept its device (a press on the empty sheet
+          # leaves nothing selected): its fields are shown anew, so that what was written is
+          # the form's baseline and a later OK does not find the same edit again. The field
+          # that had the keyboard is made anew with the others: the keyboard goes back into
+          # it, where it was in a field of the form
+          set ktok {} ; catch {set ktok [slickprop::kbd_tok]}
+          catch {slickprop::after_apply $did {}}
+          if {$ktok ne {}} { catch {focus $::slickprop::cur(entry,$ktok)} }
+        }
       }
     }
     no      { uplevel #0 $action }
@@ -2016,6 +2158,7 @@ proc slickprop::on_selection_changed {} {
   if {[info exists nav(ids)]} { set oldids $nav(ids) }
   if {[lsort $newids] eq [lsort $oldids]} return   ;# unchanged -> no prompt/reload
   set h0 [slickprop::fit_height]   ;# issue 2202: a press on a device with more rows, as Prev and Next
+  set ::slickprop::selmoved 1      ;# issue 2281: this question's Yes writes the device it names
   slickprop::maybe_apply_then \
     [list slickprop::adopt_selection $newids] \
     [list slickprop::restore_selection $oldids]

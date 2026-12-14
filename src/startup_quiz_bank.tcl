@@ -7440,6 +7440,41 @@ startup_quiz::add propform-empty-count-says {
          && [P_body ::slickprop::count_emptied_say {was taken off $n $dev}]
          && [P_body ::slickprop::count_emptied {xschem list_tokens $old 0}]}
 }
+# Issue 2280.
+startup_quiz::add propform-word-count-after-tab {
+  type tf  kind myth  topic {Apply to}
+  q   {Five sky130 resistors are selected, the form shows one whose ns is above the limit,
+       and Apply to is on All Selected. You type abc into ns, press Tab and then OK. All
+       five now have the largest count allowed.}
+  ok  false
+  why {The Tab puts the limit into the field, because the resistor the form shows held more.
+       That number was not typed: OK hands the word on, as it does with the keyboard still
+       in the field, and each resistor keeps its own count (the one above the limit comes
+       down to it). Each is told in the Command window and the form stays up with the
+       sentence. A number you type yourself still goes to every selected resistor.}
+  only  {[llength [info commands ::sky130_fet_drc]] > 0}
+  proof {[P_body ::slickprop::limits_check {slickprop::word_note $tok $typed $value}]
+         && [P_body ::slickprop::do_apply {set newprop [slickprop::result_typed]}]
+         && [P_body ::slickprop::result_typed {set v [lindex $cur(word,$tok) 0]}]}
+}
+# Issue 2281.
+startup_quiz::add propform-yes-writes-named {
+  type tf  kind myth  topic {Apply to}
+  q   {Edit Properties is up on RA with Apply to on All Selected. You type a value and click
+       another device, RD. At Apply your changes to RA before switching? you answer Yes.
+       The value is written into RD.}
+  ok  false
+  why {Yes writes the device the question names: RA has the value, RD keeps its own,
+       then the form goes to RD. It was the other way round, because the click had already
+       changed what is selected. Devices that were selected with RA are left as they were,
+       and the form's line says how many. No writes nothing; Cancel stays on RA. At Prev
+       or Next, Yes writes as Apply does, and the box says how many devices it will write.}
+  proof {[P_body ::slickprop::on_selection_changed {set ::slickprop::selmoved 1}]
+         && [P_body ::slickprop::maybe_apply_then {set ::slickprop::switching [expr {$atsel ? 2 : 1}]}]
+         && [P_body ::slickprop::do_apply {$switching == 2 && $scope eq {selected}}]
+         && [P_body ::slickprop::maybe_apply_then {slickprop::alone_say $nm $others}]
+         && [P_body ::slickprop::switch_question {$n selected devices (Apply to: All Selected) before switching?}]}
+}
 startup_quiz::add limits-size-said-status-line {
   type tf  kind myth  topic {Typed commands}
   q   {You type xschem setprop instance R1 L 0.1 for a sky130 poly resistor whose length may

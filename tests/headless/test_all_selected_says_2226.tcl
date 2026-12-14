@@ -102,9 +102,9 @@ proc NOTS {n total} { return "$n of the $total selected devices [expr {$n == 1 ?
 proc NIL {nm} { return "Edit properties: nothing was written, because `Apply to` is on `All Selected` and no device of the form's cell is selected. What you typed is still in the form: set `Apply to` to `Only Current` and press OK to write it to $nm." }
 set NILS {Nothing was written: `Apply to` is on `All Selected` and no device of this cell is selected. Set `Apply to` to `Only Current` and press OK}
 # the question's Yes with nothing to write to: what the Command window and the form's line have
+# (the ending `was not written; it is still in the form`, for a form that kept its device, is not
+# met any more: since issue 2281 the Yes after a press on the empty sheet writes the named device)
 proc UNK {nm} { return "Edit properties: nothing was written: `Apply to` is on `All Selected` and no device of that cell was selected, so what you typed for $nm was not kept." }
-proc UNW {nm} { return "Edit properties: nothing was written: `Apply to` is on `All Selected` and no device of that cell was selected, so what you typed for $nm was not written; it is still in the form." }
-proc UNWS {nm} { return "Nothing was written: `Apply to` is on `All Selected` and no device of that cell was selected, so what you typed for $nm was not written; it is still in the form" }
 proc UNKS {nm} { return "Nothing was written: `Apply to` is on `All Selected` and no device of that cell was selected, so what you typed for $nm was not kept" }
 proc selnames {} {
     set r {}
@@ -321,8 +321,8 @@ if {$GUI} {
 
         ## after the stay a press on a device asks, as the form always did with something typed.
         ## The presses of a hand, one by one, each answered Cancel: the form stays and keeps the
-        ## typed value. (What a Yes there writes is the open question of issue 2166 and of issue
-        ## 2226's Open: no row here says which device it should be.)
+        ## typed value. (What a Yes there writes: issue 2281, the user's answer of 12 December
+        ## 2026, and its suite test_yes_writes_named_device_2281.)
         form_on R1 R2 ; f_stable
         set on [shown]
         set ::slickprop_apply_scope selected
@@ -340,8 +340,10 @@ if {$GUI} {
         check "T2226-B2 after the Apply that wrote nothing (the sentence said, the form up, the typed value in its field), a press on one resistor and then on the other, each answered Cancel at the question the form always asked with something typed: each press asks once, the form stays, the typed value is kept and nothing is written" \
             [list $a $b $c] [list [list [list [NIL $on]] 1 9k] [list 1 1 9k $START] [list 2 1 9k $START]]
 
-        ## the question's Yes with nothing to write to: a press on a device of ANOTHER cell. The
-        ## form goes over as it always did, nothing is put back, one sentence says what was not kept
+        ## the question's Yes after a press on a device of ANOTHER cell. TURNED on 14 December
+        ## 2026 (issue 2281, the user's answer "Yes writes into the device the question names"):
+        ## that Yes had nothing to write to and said what was not kept; now it writes the device
+        ## the question names. The form goes over as it always did and nothing is put back
         form_on R1 ; f_stable
         set ::slickprop_apply_scope selected
         type_into value 9k
@@ -353,39 +355,71 @@ if {$GUI} {
         set a [list [llength $::boxes] [vals] [winfo exists .dialog] [expr {[winfo exists .dialog] ? [shown] : {}}] [said] [fline] [selnames]]
         set lY {} ; if {$haslog} { set lY [lines_since $nY] }
         close_form
-        check "T2226-B3 the form on a resistor with a value typed, `Apply to` on All Selected, a press on a capacitor, Yes at `Apply your changes ... before switching?`: nothing can be written; the form goes over to the capacitor as it always did, the capacitor alone is selected (nothing is put back), and ONE sentence says that what was typed for the resistor was not kept, in the Command window and in the form's own line" \
-            $a [list 1 $START 1 C1 [list [UNK R1]] [UNKS R1] C1]
+        pcall xschem undo
+        check "T2226-B3 the form on a resistor with a value typed, `Apply to` on All Selected, a press on a capacitor, Yes at `Apply your changes ... before switching?`: the resistor, which the question names, has the value (issue 2281; before it nothing could be written and one sentence said what was not kept); the form goes over to the capacitor as it always did, the capacitor alone is selected (nothing is put back), nothing is said, and one `u` gives the resistor back" \
+            [list $a [vals]] [list [list 1 {9k 2k 3k 1p 2p} 1 C1 {} {} C1] $START]
         if {!$haslog} {
             puts "skip: T2226-L3 the session log is off on this arm (run with --logdir)"
         } else {
-            check "T2226-L3 that Yes wrote no line into the session log (no `xschem unselect_all`: nothing is put back)" $lY {}
+            check "T2226-L3 that Yes wrote ONE line into the session log, the write of the device the question names (`xschem apply_properties current ...`: issue 2281; before it wrote none), and no `xschem unselect_all`: nothing is put back" \
+                [list [llength $lY] [string match {xschem apply_properties current *} [lindex $lY 0]]] {1 1}
         }
 
-        ## the same Yes after a press on the EMPTY sheet with something typed: as it always was
-        ## (nothing selected, nothing written, the form keeps its device and the typed value),
-        ## plus the sentence
+        ## the question's Yes with nothing to write to, where it is still met: asked at Next
+        ## (which writes as Apply does) after a typed command emptied the selection behind the
+        ## form. The form goes on to the next device and one sentence says what was not kept
         form_on R1 R2 ; f_stable
-        set on [shown]
+        show R1
+        set ::slickprop_apply_scope selected
+        type_into value 9k
+        set ::boxes {} ; set ::box_answer yes
+        clear_line
+        xschem unselect_all ; xschem get lastsel
+        slickprop::nav 1 ; settle ; f_stable
+        set a [list [llength $::boxes] [vals] [winfo exists .dialog] [expr {[winfo exists .dialog] ? [shown] : {}}] [said] [fline]]
+        close_form
+        check "T2226-B3b the question's Yes with nothing to write to, at the door where it is still met: the form on a resistor of two with a value typed, `Apply to` on All Selected, the selection emptied by a typed command (the form is not told), Next, Yes: nothing can be written; the form goes on to the next resistor, and ONE sentence says that what was typed for the first was not kept, in the Command window and in the form's own line" \
+            $a [list 1 $START 1 R2 [list [UNK R1]] [UNKS R1]]
+
+        ## the same Yes after a press on the EMPTY sheet with something typed. TURNED on 14
+        ## December 2026 (issue 2281): it wrote nothing and said so; now it writes the device
+        ## the question names. Nothing is selected and the form keeps its device, as it always did.
+        ## TURNED again with that issue's sentence for the devices left as they were: the other resistor was selected
+        ## with the named one when the value was typed and is left as it was, and one sentence
+        ## says so, in the Command window and in the form's line
+        form_on R1 R2 ; f_stable
+        set on [show R1]
         set ::slickprop_apply_scope selected
         type_into value 9k
         set ::boxes {} ; set ::box_answer yes
         clear_line
         click_empty ; f_stable
-        set a [list [llength $::boxes] [selnames] [vals] [winfo exists .dialog] [expr {[winfo exists .dialog] ? [shown] : {}}] [fld value] [said] [fline]]
-        check "T2226-B5 the form on a resistor of two with a value typed, `Apply to` on All Selected, a press on the EMPTY sheet, Yes: nothing is selected (the press is not undone), nothing is written, the form keeps its device and the typed value, and the one sentence, in the Command window and in the form's own line, ends `was not written; it is still in the form` (the form did not go over: `was not kept`, the end of row B3, would be untrue here)" \
-            $a [list 1 {} $START 1 $on 9k [list [UNW $on]] [UNWS $on]]
-        ## from there: OK says the sentence of the empty selection, which is true now; the cure
-        ## it names writes the one device, and the held status line comes down at that press
+        set a [list [llength $::boxes] [selnames] [vals] [winfo exists .dialog] [expr {[winfo exists .dialog] ? [shown] : {}}] [fld value] [pcall slickprop::is_dirty] [said] [fline]]
+        check "T2226-B5 the form on a resistor of two with a value typed, `Apply to` on All Selected, a press on the EMPTY sheet, Yes: the resistor the question names has the value and the other has not (issue 2281; before it nothing was written and one sentence said `was not written; it is still in the form`); nothing is selected (the press is not undone), the form keeps its device, its field shows the value as the device's own (nothing typed is left), and ONE SENTENCE says that the named resistor alone was written and the other, which was selected with it when the value was typed, was left as it was (issue 2281's sentence; at first nothing was said)" \
+            $a [list 1 {} {9k 2k 3k 1p 2p} 1 $on 9k 0 [list "Edit properties: the changes were written to $on alone, the device the question named: 1 other device that was selected was left as it was."] "Written to $on alone, the device the question named: 1 other device that was selected was left as it was"]
+        ## from there OK: nothing is left to write, the form closes and says nothing
+        set ::told {}
+        catch {.dialog.fb.ok invoke} ; settle
+        set b [list [vals] [winfo exists .dialog] [said]]
+        close_form
+        pcall xschem undo
+        ## the sentence of the empty selection and its cure (row B1's road): the held status line
+        ## comes down at the press that writes
+        form_on R1 R2 ; f_stable
+        set on [shown]
+        set ::slickprop_apply_scope selected
+        click_empty
+        type_into value 9k
         set ::told {}
         catch {.dialog.fb.ok invoke} ; settle ; f_stable
-        set b [list [vals] [winfo exists .dialog] [said] [sline]]
+        set c0 [list [vals] [winfo exists .dialog] [said] [sline]]
         set ::slickprop_apply_scope current ; settle
         set ::told {}
         catch {.dialog.fb.ok invoke} ; settle
         set c [list [val $on] [winfo exists .dialog] [said] [expr {[sline] eq $NILS}]]
         pcall xschem undo
-        check "T2226-B6 from there OK: nothing is written, the form stays and says the sentence of the empty selection (nothing IS selected). The cure it names (`Apply to` on Only Current, OK) writes the value to the device the form shows and closes the form, AND THE STATUS LINE NO LONGER READS `Nothing was written`: the press that wrote took the held line down" \
-            [list $b $c [vals]] [list [list $START 1 [list [NIL $on]] $NILS] [list 9k 0 {} 0] $START]
+        check "T2226-B6 from the Yes of row B5, OK: the form closes, nothing more is written and nothing is said (the value is the device's own now). And after a press on the empty sheet, a value typed and OK (nothing is written, the form stays and says the sentence of the empty selection), the cure it names (`Apply to` on Only Current, OK) writes the value to the device the form shows and closes the form, AND THE STATUS LINE NO LONGER READS `Nothing was written`: the press that wrote took the held line down" \
+            [list $b $c0 $c [vals]] [list [list {9k 2k 3k 1p 2p} 0 {}] [list $START 1 [list [NIL $on]] $NILS] [list 9k 0 {} 0] $START]
 
         ## what is as it was
         form_on R1 R2 ; f_stable
@@ -471,8 +505,8 @@ exit 0
             return [list $s0 $on $asked $ses $st $rep]
             }
             set y [road yes]
-            check "T2226-L4 TWO XSCHEM: a session presses a resistor and Shift-presses a second, opens the form, sets `Apply to` to All Selected, types a value, presses a capacitor, answers Yes at the question and presses OK; its log's lines are given to a fresh xschem on the same sheet: the door answers 1 and the sheet there is the session's (nothing written; the session ends with the capacitor selected). Before the repair the session wrote the two resistors and the replay none. (What is selected after the replay is not asserted: the press the question answered writes no line, as before the item)" \
-                [lreplace $y 5 5 [lrange [lindex $y 5] 0 1]] [list {R1 R2} R1 1 [list $START C1] 0 [list 1 $START]]
+            check "T2226-L4 TWO XSCHEM: a session presses a resistor and Shift-presses a second, opens the form, sets `Apply to` to All Selected, types a value, presses a capacitor, answers Yes at the question and presses OK; its log's lines are given to a fresh xschem on the same sheet: the door answers 1 and the sheet there is the session's: the resistor the question named has the value and no other (issue 2281; before it that Yes wrote nothing; before issue 2226 the session wrote the two resistors and the replay none); the session ends with the capacitor selected. (What is selected after the replay is not asserted: the press the question answered writes no line, as before the item)" \
+                [lreplace $y 5 5 [lrange [lindex $y 5] 0 1]] [list {R1 R2} R1 1 [list {6k 2k 3k 1p 2p} C1] 0 [list 1 {6k 2k 3k 1p 2p}]]
             set c [road cancel]
             check "T2226-L5 TWO XSCHEM, the same road answered CANCEL: the form stays on the resistor with the typed value, the two resistors selected again, and OK writes both. The fresh xschem given the log's lines ends with both written and both selected, as the session did: the devices the Cancel put back are in the log, each by its name (they were not, and the replay wrote none)" \
                 $c [list {R1 R2} R1 1 [list {6k 6k 3k 1p 2p} {R1 R2}] 0 [list 1 {6k 6k 3k 1p 2p} {R1 R2}]]
@@ -569,7 +603,7 @@ exit 0
     set ::slickprop_apply_scope [expr {$scope0 ne {} ? $scope0 : {current}}]
     xschem unselect_all
 } else {
-    puts "skip: T2226-A1 T2226-A2 T2226-A3 T2226-B1 T2226-B2 T2226-B3 T2226-B4 T2226-B5 T2226-B6 T2226-L1 T2226-L2 T2226-L3 T2226-L4 T2226-L5 T2226-L6 T2226-L7 T2226-L8 T2226-L9 T2226-L10 T2226-L11 the property form needs a display"
+    puts "skip: T2226-A1 T2226-A2 T2226-A3 T2226-B1 T2226-B2 T2226-B3 T2226-B3b T2226-B4 T2226-B5 T2226-B6 T2226-L1 T2226-L2 T2226-L3 T2226-L4 T2226-L5 T2226-L6 T2226-L7 T2226-L8 T2226-L9 T2226-L10 T2226-L11 the property form needs a display"
 }
 
 if {$fail == 0} {
