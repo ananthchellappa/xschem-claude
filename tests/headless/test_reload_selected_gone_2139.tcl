@@ -134,8 +134,10 @@ group G2139-1 {
     }
     ## the file alone removed: the folder stands and is still the view
     file delete -force $f
-    check "G2139-1 THE SAVED RESULT'S FILE ALONE REMOVED: the folder is still the session's view, and the reload is told nothing here (issue 2064's line names the file)" \
-        [list [expr {[ase::result_view $key] eq $dir}] [pcall ase::ui::reload_sel_gone $key] [expr {[sg_sel $key] eq $f}]] {1 {} 1}
+    ## (issue 2277 turned this row: the question answers for the file too; before
+    ## it nothing was told here and issue 2064's line named the file)
+    check "G2139-1 THE SAVED RESULT'S FILE ALONE REMOVED: the folder is still the session's view, and the reload is told that the result's own file is gone, by the file's name (issue 2277)" \
+        [list [expr {[ase::result_view $key] eq $dir}] [pcall ase::ui::reload_sel_gone $key] [expr {[sg_sel $key] eq $f}]] [list 1 [list tranres [file tail $f] $dir filegone] 1]
     catch {ase::session_close $key}
     ## a file picked by path
     set key [rw_session g1b [list $R_LP] $::RW_TR]
@@ -228,9 +230,11 @@ if {$GUI} {
         file delete -force $f
         rw_hush
         rw_key $key <Control-Key-r>
-        check "G2139-5 THE SAVED RESULT'S FILE ALONE REMOVED, its folder standing: issue 2064's line as before, nothing read, the title and the selection as they were" \
+        ## (issue 2277 turned this row: before it issue 2064's line `nothing to
+        ## reload` was said, nothing was read and the title went on naming the result)
+        check "G2139-5 THE SAVED RESULT'S FILE ALONE REMOVED, its folder standing: the last run is read and Ctrl-R's line says so with the file's name; the title follows what is in view and the selection stays (issue 2277)" \
             [list [rw_said {wviewer: nothing to reload*}] [rw_said {wviewer: the selected result*}] [string match {*tranres*} [sg_title $key]] [expr {[sg_sel $key] eq $f}]] \
-            [list [list "wviewer: nothing to reload: tbrw_ase.raw is no longer in [file dirname $f]; the viewer shows what it showed"] {} 1 1]
+            [list {} [list [sg_gone_line tranres [file tail $f] [file dirname $f] {tbrw_ase.raw (tran)}]] 0 1]
         ws_close $key
     }
     group G2139-6 {

@@ -233,8 +233,11 @@ check "JA-T5 CONTROL, the same copy, the folder moved away, `Run Campaign`: the 
 check "JA-T5 CONTROL: the folder standing, the two copies read alike (the question changes nothing there)" \
   [expr {[t_scene plain standing 0 0] eq [t_scene plain standing 1 0] && [t_scene camp standing 0 0] eq [t_scene camp standing 1 0]}] 1
 
-## A RUN THAT FAILS, AS IT STANDS (issue 2188's Open 6, not built): the launch went well,
-## so the view is taken back as at every launch. A build of that card turns this row.
+## A RUN THAT FAILS, WHERE NO WAVEFORMS WINDOW HOLDS THE SAVED RESULT'S CURVES: the launch
+## went well, so the view is taken back as at every launch. Issue 2188's Open 6 is built by
+## issue 2277: after a failed run the bars name the saved result again WHILE ITS CURVES ARE
+## WHAT THE WAVEFORMS WINDOW HOLDS (tests/headless/test_sel_file_away_2277.tcl, rows K2277-F).
+## This scene has a Measurements row alone and draws nothing, so the row holds as it stood.
 t_wr [file join $BIN failsim] "#!/bin/sh\nexit 3\n" 0755
 catch {ase::sim_register join2188fail [file join $BIN failsim]}
 proc t_sim {name} { global gkey ; set st [ase::session_state $gkey] ; dict set st sim_entry [list name $name] ; ase::session_update $gkey $st }
@@ -254,7 +257,7 @@ foreach folder {standing moved} {
   if {[file exists $away]} { file rename $away $sdir }
 }
 t_sim meas2179
-check "JA-T6 AS IT STANDS (issue 2188's Open 6, not built): `keepres` selected, its folder standing and then moved away, Simulation > `Netlist and Run` of a simulator that FAILS: after it NEITHER bar names `keepres` in either state, the status reads Error, the view is the last run and `results: last run` was said once" \
+check "JA-T6 NO WAVEFORMS WINDOW (issue 2277 names the saved result again only while the viewer holds its curves): `keepres` selected, its folder standing and then moved away, Simulation > `Netlist and Run` of a simulator that FAILS: after it NEITHER bar names `keepres` in either state, the status reads Error, the view is the last run and `results: last run` was said once" \
   $f6 [list {{1 1} {0 0} {Status: Error} {} 1} {{1 1} {0 0} {Status: Error} {} 1}]
 
 ## ── S: THE SENTENCES OVER THE STATUS BAR ─────────────────────────────────────────

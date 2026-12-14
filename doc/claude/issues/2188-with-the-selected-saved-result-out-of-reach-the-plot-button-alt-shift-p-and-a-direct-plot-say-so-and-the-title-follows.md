@@ -1,6 +1,6 @@
 # 2188 — With the selected saved result out of reach, the plot button, Alt-Shift-P, a Direct Plot and a Plot Difference say what Ctrl-R says, and the title follows what is in view
 
-**STAMP:** `v1 claim=fixed tree=5482231da stamped=2026-12-12 fix=taken open=5`
+**STAMP:** `v1 claim=fixed tree=5482231da stamped=2026-12-12 fix=taken open=3`
 
 Item K of the twelfth round of the batch `doc/claude/left_1915_batch/`: one card of the batch's
 decision page, answered by the user on 2026-12-10 with its recommendation
@@ -80,15 +80,20 @@ Issue 2139's Open 1 is answered here.
   folder standing: the title loses `tranres`, the viewer still holds the saved result's file,
   and the plot button afterwards reads the last run). With the folder moved away the title
   used to go on naming it (true there, by accident); since point 6 it reads as with the folder
-  standing. Open 6.
+  standing. Open 6. (Since issue 2277 the bars name the saved result again after the failed
+  run, the folder standing.)
 - **With the saved result's own FILE gone, a link to nowhere, or unreadable (the folder
   standing)** the doors do not say this sentence: nothing is read, the curves and both bars stay
   the saved result's, and each door says another line of its own, two of them untrue while a
   last run and a selection exist (`ase: no results; run a simulation first`, `... run again
   ...`). Older, the same before and after (the second reader's `p6.tcl`, `p7.tcl`); the question
-  `ase::ui::reload_sel_gone` answers for a FOLDER gone or unreadable only. Open 5.
+  `ase::ui::reload_sel_gone` answers for a FOLDER gone or unreadable only. Open 5. (Since
+  issue 2277 it answers for the file too, and the four doors read the last run and say the
+  sentence with the file's name.)
 - **Ctrl-click on the plot button** fills the Values and plots nothing: nothing is read, nothing
-  is said of this.
+  is said of this. (Since the last pass of issue 2277 the click fills nothing while both bars
+  still name the result that is out of reach, and the last run's figures once a door has read the
+  last run in its place.)
 - **Without a display** there is no viewer to read, so nothing is read in the selection's place
   and nothing is said; the doors raise nothing (row `P2188-A`).
 - **The line is in the Command window, as Ctrl-R's is**; the status bars carry no short form of
@@ -97,6 +102,11 @@ Issue 2139's Open 1 is answered here.
   same sentence); the door pressed again reads the saved result as well.
 - The Outputs pane is filled by the plot button as it always was, from the result the session
   has in view (the last run while the saved result is out of reach). Nothing of that is changed.
+  (Since the repair pass of issue 2277 the Value column follows what the bars name at every
+  door: a press that reads nothing fills nothing and says in one line that the selected result
+  was not read, with or without a display; with the folder back, the door that reads the saved
+  result again puts its figures back; and Results > `Select…` says in its line that the
+  selected result was not read while the last run is in view in its place.)
 - A second ASE-L session window on the same bench keeps its own title until its own read, as in
   issue 2139.
 - **The line is said at every press that reads**, not once: a Direct Plot and a Plot Difference
@@ -119,6 +129,8 @@ Issue 2139's Open 1 is answered here.
   `JA-T6`, as it stands; Open 6 is as written).
   The sentence of these doors and a sentence over the status bar are two things: the bars lose
   the name while a refusal's line and its `Status: Error` stay (row `JA-S3`).
+  Since issue 2277 row `JA-T6` says why it still holds: its scene has no Waveforms window, and
+  the bars name the saved result again after a failed run only while the viewer holds its curves.
 
 ## Open
 
@@ -149,6 +161,8 @@ Issue 2139's Open 1 is answered here.
    Difference `... the session's results file is gone; run again ...`). Options: (a) as it is;
    (b) `ase::ui::reload_sel_gone` answers for the file too, and each door reads the last run and
    says Ctrl-R's sentence with the file's name. Recommended: (b).
+   BUILT in issue 2277, at Ctrl-R, the plot button, a Direct Plot and Alt-Shift-P; a Plot
+   Difference is as it was (Open 1 there).
 6. **OPEN, not built (recommendation `build`, second batch): after a run that FAILS the title
    names what is in view.** Measured by the closing reader (`/home/analog/gbs15/R12/Kv/c1/q7.tcl`):
    a run that ends with exit code 1 while a saved result is selected and drawn takes the
@@ -157,4 +171,7 @@ Issue 2139's Open 1 is answered here.
    Older, in both folder states. Options: (a) as it is; (b) the title and the status bar go on
    naming the saved result while its curves are what the viewer holds, and lose the name at
    the read that replaces them. Recommended: (b).
+   BUILT in issue 2277 for a run that fails with the saved result's folder standing and its
+   file in reach at the launch: the launch takes the name off as before, the failed run's end
+   puts it back. With the folder moved away, as before.
 

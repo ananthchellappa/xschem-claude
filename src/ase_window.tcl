@@ -844,6 +844,14 @@ proc ase::ui::close {key} {
   catch {dict unset viewname $key}
   variable viewaway
   catch {dict unset viewaway $key}
+  ## issue 2277: the name kept after a failed run, and a lift left by nothing
+  variable heldview
+  catch {dict unset heldview $key}
+  catch {unset ::ase::viewlift($key)}
+  ## (the Value column's hold and its refill at idle)
+  variable valhold
+  catch {unset valhold($key)}
+  catch {after cancel [list ase::ui::valfill_now $key]}
   ## issues 2127 and 2129: the mark of the whole way-home sentence, the rows said
   variable homewas; variable bussaid
   catch {unset homewas($key,whole)}
@@ -3766,6 +3774,14 @@ proc ase::ui::results_from_disk {key} {
 # attr is written even when the answer is empty -- clearing is the whole point
 # on the Load State path.
 proc ase::ui::results_refill {key} {
+  ## issue 2277: THE VALUE COLUMN FOLLOWS WHAT THE BARS NAME.
+  ## A press that has shown nothing yet fills nothing (ase::ui::valfill_held),
+  ## and while a door has read the last run in the selected result's place the
+  ## column is read from the last run (ase::ui::valfill_lift)
+  if {![catch {ase::ui::valfill_held $key} held2277] && $held2277 eq {1}} {
+    return [ase::session_getattr $key results]
+  }
+  catch {ase::ui::valfill_lift $key}
   set res [ase::ui::results_from_disk $key]
   ase::session_setattr $key results $res
   ase::ui::refresh_output_values $key
@@ -9475,6 +9491,9 @@ proc ase::ui::dedupe_plot_queue {exprs {colors {}}} {
 # colours of the picks on the schematic for the first and puts the highlights
 # it set aside back for the second (issue 1906, sod_end).
 proc ase::ui::dp_finish {key queue {qcolors {}}} {
+  ## issue 2277: with the selected saved result's own FILE out of reach this
+  ## press reads the last run, as with its folder gone (ase::ui::sel_file_lift)
+  catch {ase::ui::sel_file_lift $key}
   set st [ase::session_state $key]
   ## issue 2147: the analysis the session's own plot shows (the one rule)
   catch {set st [ase::plot_state_shown $st [ase::last_rawfile $key]]}
@@ -9519,6 +9538,11 @@ proc ase::ui::dp_finish {key queue {qcolors {}}} {
   }
   if {$sim_t eq {op}} {
     catch {::ase::echo "ase: op results have no sweep — nothing to plot"}
+    ## issue 2277: ...and a selected result that is out of
+    ## reach was not read (the operating point alone is the last run's)
+    catch {ase::ui::sel_away_unread_say $key [ase::ui::reload_sel_gone $key]}
+    ## issue 2276: said where the designer looks too (ase::ui::dp_refused_short)
+    catch {ase::ui::dp_refused_short $key}
     return 0
   }
   ## issue 1908: whether this call is the one that opens the viewer
@@ -9555,6 +9579,8 @@ proc ase::ui::dp_finish {key queue {qcolors {}}} {
       if {![ase::ui::viewaway_short_is $key]} { catch {ase::ui::plot_why $key} }
       foreach l2210 $pre2210 { catch {::ase::echo $l2210 error} }
       ase::ui::dp_opened_close $key $opened   ;# issue 1908: a viewer this call opened goes again
+      ## issue 2276: said where the designer looks too (ase::ui::dp_refused_short)
+      catch {ase::ui::dp_refused_short $key}
       return 0
     }
     # issue 1780 (the ruling above): the waveforms kept on what they show; a
@@ -9574,6 +9600,9 @@ proc ase::ui::dp_finish {key queue {qcolors {}}} {
     ## issue 2188: ...and something else was read in its place: Ctrl-R's
     ## sentence, and the title follows what is in view (ase::ui::sel_away_say)
     if {$read} { catch {ase::ui::sel_away_say $key $gone2188 $rf $sim_t} }
+    ## (issue 2277: ...or the viewer already held it:
+    ## ase::ui::sel_away_inview)
+    if {!$read} { catch {ase::ui::sel_away_inview $key $gone2188} }
     # the waveforms an earlier plot left on a run of another analysis followed
     # this read: one line says so (ase::ui::plot_follow_say)
     catch {ase::ui::plot_follow_say $key {Direct Plot} $read}
@@ -9621,6 +9650,9 @@ proc ase::ui::dp_finish {key queue {qcolors {}}} {
   } else {
     catch {::ase::echo "ase: no simulation results yet — run first (queued\
  traces are recorded and resolve after the run)"}
+    ## issue 2277: ...and a selected result that is out of
+    ## reach was not read (the last run failed, or there is none)
+    catch {ase::ui::sel_away_unread_say $key $gone2188}
   }
   if {![llength $queue]} { return 0 }
   # casemode item 12: the databases are attached now, so a constructed current
@@ -9681,6 +9713,14 @@ proc ase::ui::dp_finish {key queue {qcolors {}}} {
       catch {set nz2148 [ase::ui::dp_noise_words $key $pf $err $look2148]}
     }
     catch {::ase::echo "ase: cannot plot '$ex': $err$nz2148$from" error}
+    ## issue 2276: an unknown name over a result noted `noise` whose file holds
+    ## no spectrum: the cause is said once, below (ase::ui::dp_nospectrum_words)
+    if {![info exists tok2276] && [ase::ui::plot_unknown_token $err] ne {}} { set tok2276 1 }
+  }
+  if {[info exists tok2276] && $pf eq {} && [info exists read] && !$read} {
+    set ns2276 {}
+    catch {set ns2276 [ase::ui::dp_nospectrum_words $key $rf]}
+    if {$ns2276 ne {}} { catch {::ase::echo $ns2276 error} }
   }
   # issue 1906: a plot of which the viewer refused every trace drew nothing.
   # issue 1908: ...and leaves nothing behind: the strips made for its nets go
@@ -9828,6 +9868,74 @@ proc ase::ui::dp_noise_look {key pf raw} {
   return $look
 }
 
+
+## issue 2276: A DIRECT PLOT THAT IS REFUSED BEFORE THE READ SAYS SO WHERE THE
+## DESIGNER LOOKS. Its line is said in the Command window, which the schematic
+## the designer has just clicked in covers at that moment; nothing in view
+## changed (the refusal leaves the viewer as it was: issue 2210), so the press
+## read as a click that did nothing. The short form goes over the session's
+## status bar and on the Waveforms window's status row by the one way a short
+## form goes up (ase::ui::plot_why, which ends it `; see the Command window`),
+## and goes by that way's one rule: at the next run's start, at the next plot,
+## and at a Direct Plot that draws. Not over issue 2236's short form while its
+## mark stands (`Selected result not read`: nothing was read, and it is still
+## so). The two refusals before the read: nets over a noise result
+## (ase::ui::dp_noise_unread) and a session that shows the operating point
+## alone. A refusal after the read (a result of another analysis, an
+## expression of two words) is as it was.
+proc ase::ui::dp_refused_short_words {} { return {Direct Plot: nothing plotted} }
+proc ase::ui::dp_refused_short {key} {
+  catch {ase::ui::dp_refused_field $key}
+  if {[ase::ui::viewaway_short_is $key]} { return {} }
+  catch {ase::ui::plot_why $key}
+  return [ase::ui::plot_why $key [ase::ui::dp_refused_short_words]]
+}
+## issue 2276: A THIRD PLACE, THE
+## STATUS LINE OF THE SCHEMATIC WINDOW. The Direct Plot brings the schematic
+## window forward for the pick, and a refused press raises nothing back: on a
+## small screen that window covers both other places (measured in the user's
+## window places at 1366x768). So the short form also goes into the status
+## line of the window that holds the session's design, where the pick was
+## made (ase::ui::annot_design_win; `xschem statusmsg -hold -win`, the way
+## issue 2011 says a line there whichever window the editor is on). It is the
+## editor's own line and goes by the editor's own rule (issue 0248): held a
+## few seconds against the pointer's readout, then the next move of the
+## pointer in the sheet, the next click or the next thing the editor says
+## takes it. Said whatever stands in the two other places. A design that no
+## window holds has no status line. -> 1 when the line was written.
+## POLITE, as the one other line ASE-L
+## writes there (issue 2011, ase::ui::lacks_field_again): a line of other
+## words that window still holds in its reading time is left standing, and
+## nothing is written while something is in hand in that window; the answer
+## is then 0 and the two other places carry the words.
+proc ase::ui::dp_refused_field {key} {
+  set win {}
+  catch {set win [ase::ui::annot_design_win $key]}
+  if {$win eq {}} { return 0 }
+  set r 0
+  catch {set r [xschem statusmsg -hold -polite -win $win "[ase::ui::dp_refused_short_words]; see the Command window"]}
+  return $r
+}
+## issue 2276: A SAVED RESULT NOTED `noise` WHOSE FILE HOLDS NO SPECTRUM SAYS ITS
+## CAUSE AT A DIRECT PLOT. Such a result (the totals alone: saved before noise
+## had its place, or from a run with one point) is not read as noise
+## (ase::ui::noted_noise_held), the read finds nothing, and the signal is
+## looked for in what the viewer showed: the line was the bare `unknown token`
+## under a title that names the result. One sentence, once for the Direct
+## Plot, after its lines; the cure is the one the plot button names in that
+## state (ase::ui::lbl_plot_picked_unread), in a Direct Plot's words. `rf` is
+## the file the Direct Plot tried (the caller's). {} where the selection is
+## not a saved result noted `noise`, or its file holds a spectrum.
+proc ase::ui::dp_nospectrum_words {key rf} {
+  lassign [ase::ui::rsel_noted $key] np nt nk
+  if {$np eq {} || $nt ne {noise} || $nk ne {saved} || $rf eq {}} { return {} }
+  if {[file normalize $np] ne [file normalize $rf]} { return {} }
+  if {[catch {ase::noise_plot_vars $rf} have] || [llength $have]} { return {} }
+  set name {}
+  catch {set name [ase::state_get [ase::saved_meta [file dirname [file normalize $np]]] name]}
+  if {$name eq {}} { set name [file tail $np] }
+  return "ase: Direct Plot — nothing was read from the selected result '$name': it is noted noise and its file holds no noise spectrum, so the signals were looked for in what the Waveform Viewer showed. Pick a result that holds them in Results > Select, then make the Direct Plot again"
+}
 
 # PURE: what the mode says when it ends with nothing picked (issue 1908).
 proc ase::ui::dp_nothing_words {} {
@@ -10352,6 +10460,11 @@ proc ase::ui::pd_shown {key rf an vcds} {
 # Every refusal names the two nets, says what stopped the plot and what to do,
 # and plots nothing.
 proc ase::ui::pd_finish {key an first second} {
+  ## issue 2277: a Plot Difference is
+  ## the fifth door: with the selected saved result's own FILE out of reach it
+  ## reads the last run, as with its folder gone (ase::ui::sel_file_lift), and
+  ## says Ctrl-R's sentence below (ase::ui::sel_away_say)
+  catch {ase::ui::sel_file_lift $key}
   set h "ase: Plot Difference ([ase::diff_word $an])"
   set what "[ase::diff_net $second] minus [ase::diff_net $first]"
   if {[ase::ui::viewer_refused $key 0]} { return 0 }   ;# issue 1947: a campaign's point is waited for (a notice)
@@ -10425,6 +10538,9 @@ proc ase::ui::pd_finish {key an first second} {
   ## result, which is out of reach: Ctrl-R's sentence, as a Direct Plot says
   ## it (ase::ui::sel_away_say)
   if {$pread} { catch {ase::ui::sel_away_say $key $gone2188 $rf $an} }
+  ## (issue 2277: ...or the viewer already held it:
+  ## ase::ui::sel_away_inview)
+  if {!$pread} { catch {ase::ui::sel_away_inview $key $gone2188} }
   # ...the waveforms left on a run of another analysis followed the read
   catch {ase::ui::plot_follow_say $key {Plot Difference} $pread}
   # ...a waveform kept on a copy of the very result just read is let go first
@@ -10512,6 +10628,10 @@ proc ase::ui::plot_difference {key {word tran}} {
   # read is the one asked here, and that is a file picked by path in Results >
   # Select while one is in force (ase::ui::pd_finish, ase::ui::plot_picked_as).
   # A session that never ran arms on the picked file and is not told to run.
+  ## issue 2277: with the selected saved result's own FILE out
+  ## of reach the mode is armed on the last run, which its end will read
+  ## (ase::ui::pd_finish): the analysis and the names a click is asked against
+  catch {ase::ui::sel_file_lift $key}
   set rf [ase::last_rawfile $key]
   set pf [ase::ui::plot_picked $key]
   if {$pf ne {}} { set rf $pf }
@@ -11550,6 +11670,14 @@ proc ase::ui::rsel_preview {key} {
   if {[string trim $p] eq {}} {
     return [ase::ui::rsel_status $key "Pick a result, or type the path of one."]
   }
+  ## issue 2277: while a door has
+  ## read the last run in the place of a selected result that is out of reach,
+  ## the line says that, for the file in view and for the result's own file
+  ## (ase::ui::rsel_away_words); the resolver's `Using <file>.` named the last
+  ## run's file, which has the saved result's file name
+  set aw2277 {}
+  catch {set aw2277 [ase::ui::rsel_away_words $key $p]}
+  if {$aw2277 ne {}} { return [ase::ui::rsel_status $key $aw2277] }
   if {[catch {results::resolve [ase::ui::rsel_resolve_input $key $p]} res]} {
     return [ase::ui::rsel_status $key "Could not resolve [file tail $p]."]
   }
@@ -11575,6 +11703,43 @@ proc ase::ui::rsel_preview {key} {
     return [ase::ui::rsel_status $key "No such result file '[file tail $p]'."]
   }
   return [ase::ui::rsel_status $key [ase::state_get $res msg]]
+}
+
+## issue 2277: THE SELECT FORM'S LINE WHILE THE MARK IS
+## ON. A door read the last run in the place of the selected saved result
+## (ase::ui::viewaway_is); the form marks that result in its Saved list, the
+## current row of its Loaded list is the last run's file, and the line read
+## `Using <that file>.`: the same file name as the saved result's own, so the
+## form read as "the result, using its file". One sentence instead, for the
+## candidate `p` when it is the file in view or the selected result's own
+## file: the result was not read, why (the three kinds of a file out of
+## reach, the folder's two), and what is in view. {} for any other candidate
+## (the resolver speaks of it) and while the mark is off. Asks the disk only
+## while the mark is on.
+proc ase::ui::rsel_away_words {key p} {
+  if {![ase::ui::viewaway_is $key]} { return {} }
+  set g [ase::ui::reload_sel_gone $key]
+  if {[llength $g] != 4} { return {} }
+  lassign $g name what dir why
+  set abs {}
+  catch {set abs [file normalize [ase::ui::rsel_abs $key $p]]}
+  set inview {}
+  catch {if {[wviewer::window_for $key] ne {}} { set inview [file normalize [dict get [wviewer::attach_record $key] path]] }}
+  set own {}
+  catch {set own [ase::ui::view_file $key]}
+  if {$abs eq {} || ($abs ne $inview && $abs ne $own)} { return {} }
+  switch -- $why {
+    filegone   { set c "its file $what is no longer in its folder" }
+    filelink   { set c "its file $what is a link to a file that is not there" }
+    fileunread { set c "its file $what cannot be read" }
+    unread     { set c "the folder $dir cannot be read" }
+    default    { set c "$what is no longer in $dir" }
+  }
+  set live 0
+  catch {set live [expr {$inview ne {} && $inview eq [file normalize [::ase::live_rawpath $key]]}]}
+  if {$live} { return "The selected result '$name' was not read ($c): the last run is in view." }
+  if {$inview ne {}} { return "The selected result '$name' was not read ($c): [file tail $inview] is in view." }
+  return "The selected result '$name' was not read ($c)."
 }
 
 # ...and the same preview, DEBOUNCED, for the one caller that fires per
@@ -12233,10 +12398,118 @@ proc ase::ui::result_view_suffix {key} {
   if {[ase::ui::viewaway_is $key]} { return {} }
   set v {}
   catch {set v [ase::result_view $key]}
+  ## issue 2277: after a run that failed, the saved result whose curves the
+  ## viewer still holds (ase::ui::heldview_is)
+  if {$v eq {}} { catch {set v [ase::ui::heldview_is $key]} }
   if {$v eq {}} { return {} }
   set m [ase::saved_meta $v]
   if {$m eq {}} { return {} }
   return " — [ase::state_get $m name]"
+}
+## issue 2277: AFTER A RUN THAT FAILS THE TITLE GOES ON NAMING THE SAVED RESULT
+## WHILE ITS CURVES ARE WHAT THE VIEWER HOLDS. A launch takes the view back to
+## the last run (ase::result_view_reset in ase::ui::run_started, and once more
+## in ase::ui::run_finished for a result selected while it ran), and the title
+## bar and the status bar stop naming the saved result. A run that ends well
+## draws its own curves under them. A run that FAILED left nothing to read: the
+## saved result's curves stayed in the viewer under two bars that named no
+## saved result. Now the bars name it again from the failed run's end, by the
+## rule that after a run the title names what is in view (issue 2188), until a
+## read puts other curves there (ase::ui::heldview_read), a result is selected
+## (ase::ui::heldview_sel, whatever is selected: the bars follow the selection
+## again) or the next run starts; a run that fails again names it again.
+##   ase::ui::heldview_before  before each of the two resets: the saved result
+##                             the bars name now, when its own results file is
+##                             in reach (one out of reach is said by its own
+##                             doors and is not followed here), or the one
+##                             they name since a run that failed; `fresh` 1 at
+##                             a launch, where an older record goes first. The
+##                             bars lose the name for the run, as at every
+##                             launch
+##   ase::ui::heldview_failed  the run failed (not one that Stop ended): where
+##                             the file the viewer read last is that result's,
+##                             the record stands and both bars are painted
+##   ase::ui::heldview_is      the saved folder to name, {} when the record
+##                             does not stand or the viewer holds another file
+##   ase::ui::heldview_read    a read succeeded (ase::ui::viewaway_read, the
+##                             load every door shares): another file's curves
+##                             take the record down, and the bars follow
+##   ase::ui::heldview_sel     a result was selected or the selection was
+##                             forgotten (ase::result_sel_note,
+##                             ase::result_sel_forget): a record that stands
+##                             goes, and the bars are painted
+##   ase::ui::heldview_drop    the record goes; `paint` 1 repaints both bars
+##                             where it stood
+## The selection is not changed: it is the last run, as after every launch.
+namespace eval ase::ui {
+  variable heldview
+  if {![info exists heldview]} { set heldview [dict create] }
+}
+proc ase::ui::heldview_before {key {fresh 0}} {
+  variable heldview
+  set was {}
+  catch {set was [ase::ui::heldview_is $key]}
+  if {$fresh || $was ne {}} { catch {ase::ui::heldview_drop $key 1} }
+  if {$was ne {}} {
+    dict set heldview $key [list $was 0]
+    return $was
+  }
+  set v {}
+  catch {set v [ase::result_view $key]}
+  if {$v eq {} || [ase::ui::result_view_suffix $key] eq {}} { return {} }
+  set f {}
+  catch {set f [ase::ui::view_file $key]}
+  if {$f eq {} || [file dirname $f] ne $v || ![file isfile $f] || ![file readable $f]} { return {} }
+  dict set heldview $key [list $v 0]
+  return $v
+}
+proc ase::ui::heldview_failed {key} {
+  variable heldview
+  if {![dict exists $heldview $key]} { return 0 }
+  set v [lindex [dict get $heldview $key] 0]
+  set p {}
+  catch {if {[wviewer::window_for $key] ne {}} { set p [dict get [wviewer::attach_record $key] path] }}
+  if {$p eq {} || [file dirname [file normalize $p]] ne $v} {
+    dict unset heldview $key
+    return 0
+  }
+  dict set heldview $key [list $v 1]
+  catch {ase::ui::refresh_title $key}
+  catch {ase::ui::refresh_status $key}
+  return 1
+}
+proc ase::ui::heldview_is {key} {
+  variable heldview
+  if {![dict exists $heldview $key]} { return {} }
+  lassign [dict get $heldview $key] v on
+  if {$on ne {1}} { return {} }
+  set p {}
+  catch {if {[wviewer::window_for $key] ne {}} { set p [dict get [wviewer::attach_record $key] path] }}
+  if {$p eq {} || [file dirname [file normalize $p]] ne $v} { return {} }
+  return $v
+}
+proc ase::ui::heldview_read {key path} {
+  variable heldview
+  if {![dict exists $heldview $key] || $path eq {}} { return 0 }
+  if {[file dirname [file normalize $path]] eq [lindex [dict get $heldview $key] 0]} { return 0 }
+  ase::ui::heldview_drop $key 1
+  return 1
+}
+proc ase::ui::heldview_sel {key} {
+  variable heldview
+  if {![dict exists $heldview $key] || [lindex [dict get $heldview $key] 1] ne {1}} { return 0 }
+  return [ase::ui::heldview_drop $key 1]
+}
+proc ase::ui::heldview_drop {key {paint 0}} {
+  variable heldview
+  if {![dict exists $heldview $key]} { return 0 }
+  set on [lindex [dict get $heldview $key] 1]
+  dict unset heldview $key
+  if {$paint && $on eq {1}} {
+    catch {ase::ui::refresh_title $key}
+    catch {ase::ui::refresh_status $key}
+  }
+  return 1
 }
 
 # R913a/R914 -- the view changed: repaint every reader quietly, then say once
@@ -12281,9 +12554,11 @@ proc ase::ui::result_view_changed {key} {
 # Ctrl-R read that and said `reloaded` of it alone, under a window title that
 # went on naming the saved result.
 # -> {} when the session's selection is the last run, is still on the disk, or
-# is a saved result whose folder stands (its FILE alone gone is said by
-# wviewer::reload_gone, issue 2064); else `{name what dir why}`: the name the
-# result was shown under and
+# is a saved result whose folder stands and whose FILE alone is out of reach
+# where ase::ui::sel_file_away does not answer for it (issue 2277: where it
+# does, its answer is given: why `filegone`, `filelink`, `fileunread`; the rest
+# is said by wviewer::reload_gone, issue 2064); else `{name what dir why}`: the
+# name the result was shown under and
 #   why `gone`:   the first part of its path that is no longer there, `what`,
 #                 with the folder it was in, `dir`;
 #   why `unread`: a folder on its path, `dir`, that IS there and cannot be
@@ -12308,7 +12583,9 @@ proc ase::ui::result_view_changed {key} {
 # result (ase::ui::result_view_suffix). The mark goes where a read of the
 # selection itself succeeds, whoever asked for it (ase::ui::viewaway_read), and
 # at any change of the selection (ase::ui::result_view_changed). The Outputs
-# pane is not repainted here.
+# pane's Value column follows the mark (issue 2277:
+# ase::ui::valfill_soon): the last run's figures while it is on, the named
+# result's when it comes off.
 namespace eval ase::ui {
   variable viewname
   if {![info exists viewname]} { set viewname [dict create] }
@@ -12342,8 +12619,201 @@ proc ase::ui::viewname_note {key v} {
     catch {dict unset viewname $key}
     return {}
   }
-  dict set viewname $key [list $v [ase::state_get [ase::saved_meta $v] name]]
+  ## issue 2277: ...and whether the view's own results file was a file that
+  ## could be read when the window showed the view (a saved result of a run
+  ## that failed has none, and is no result whose file went away); once seen
+  ## there it stays so while the window shows that folder
+  set had2277 0
+  catch {
+    set f2277 [ase::ui::view_file $key]
+    if {$f2277 ne {} && [file dirname $f2277] eq $v && [file isfile $f2277] && [file readable $f2277]} { set had2277 1 }
+    if {!$had2277 && [dict exists $viewname $key] && [lindex [dict get $viewname $key] 0] eq $v
+        && [lindex [dict get $viewname $key] 2] eq {1}} { set had2277 1 }
+  }
+  dict set viewname $key [list $v [ase::state_get [ase::saved_meta $v] name] $had2277]
   return {}
+}
+## issue 2277: THE SELECTED SAVED RESULT'S OWN RESULTS FILE IS OUT OF REACH, THE
+## FOLDER STANDING. Its folder gone or without rights is ase::ui::reload_sel_gone's
+## older answer; with the folder there and the file gone, a link to nowhere or
+## without rights, four doors said four other sentences and read nothing (two
+## of them untrue while a last run exists: `ase: no results; run a simulation
+## first`, `ase: no simulation results yet`). -> {} or `{name what dir why}` as
+## ase::ui::reload_sel_gone answers, `what` the file's name, `dir` its folder:
+##   why `filegone`:   the file is no longer there;
+##   why `filelink`:   a link is there and leads to no file;
+##   why `fileunread`: the file is there and cannot be read.
+## WHICH SAVED RESULT HAD A RESULTS FILE: the one whose own record says so. `result.meta` lists the files that
+## were saved with the result (`files`, ase::saved_save); a result whose record
+## names its results file while that file is out of reach is answered for FROM
+## THE MOMENT IT IS SELECTED, whether or not this window ever showed it with
+## the file there (the results file removed first and the result selected
+## later, a session opened later: the four older sentences stood there, two
+## of them untrue). A result whose record names no results file (one saved
+## from a run that failed) is not called gone, and neither is a folder whose
+## record cannot be read. The window having shown the view WITH its file there
+## (ase::ui::viewname_note) counts as before. Only for a folder that is still
+## that saved result, and only for the results file a run of this session
+## writes (the name of ase::live_rawpath): a file of another name selected
+## inside the folder is answered as before. Asks the disk and changes nothing;
+## it does not ask ase::result_view, which a door's own press lifts
+## (ase::ui::sel_file_lift).
+proc ase::ui::sel_file_away {key} {
+  variable viewname
+  set what [ase::ui::view_file $key]
+  if {$what eq {}} { return {} }
+  set vdir [file dirname $what]
+  if {![file isdirectory $vdir] || ![file readable $vdir] || ![file executable $vdir]} { return {} }
+  set m [ase::saved_meta $vdir]
+  if {$m eq {} || ![ase::saved_meta_matches $m [ase::session_state $key]]} { return {} }
+  if {[file tail $what] ne [file tail [ase::live_rawpath $key]]} { return {} }
+  set vname [ase::state_get $m name]
+  set had 0
+  if {[dict exists $viewname $key]} {
+    lassign [dict get $viewname $key] rdir rname rhad
+    if {$rdir eq $vdir && $rhad eq {1}} { set had 1 ; set vname $rname }
+  }
+  if {!$had && [lsearch -exact [ase::state_get $m files] [file tail $what]] >= 0} { set had 1 }
+  if {!$had} { return {} }
+  if {[catch {file type $what} ty]} { return [list $vname [file tail $what] $vdir filegone] }
+  if {![file exists $what]} {
+    return [list $vname [file tail $what] $vdir [expr {$ty eq {link} ? {filelink} : {filegone}}]]
+  }
+  if {[file isfile $what] && ![file readable $what]} { return [list $vname [file tail $what] $vdir fileunread] }
+  return {}
+}
+## issue 2277: ...AND THE DOOR READS THE LAST RUN IN ITS PLACE, as it does when
+## the folder is gone. Called first thing by each of the four doors
+## (wviewer::reload, ase::ui::plot_outputs, ase::ui::dp_finish,
+## wviewer::overlay_latest): where ase::ui::sel_file_away answers, the session's
+## view is the last run (ase::result_view) UNTIL THAT DOOR'S PROC RETURNS, by
+## whatever way it returns: the lift is taken off by the unset of a variable of
+## the door's own frame, so no way out of the door can leave it standing.
+## Everything the door asks while it works (the file, the digital results
+## beside it, the Values the plot button fills) is then the last run's, and
+## the door says Ctrl-R's sentence with the file's name once it has read
+## (ase::ui::sel_away_say, wviewer::reload). Nothing else is changed: the
+## selection stays, and outside these four presses the view is the saved
+## result's folder as before. A door inside a door counts. -> 1 when it lifted.
+proc ase::ui::sel_file_lift {key} {
+  if {[llength [ase::ui::sel_file_away $key]] != 4} { return 0 }
+  if {![info exists ::ase::viewlift($key)]} { set ::ase::viewlift($key) 0 }
+  incr ::ase::viewlift($key)
+  uplevel 1 [list set lift2277_ 1]
+  uplevel 1 [list trace add variable lift2277_ unset [list ::ase::ui::sel_file_unlift $key]]
+  return 1
+}
+proc ase::ui::sel_file_unlift {key args} {
+  catch {
+    if {[incr ::ase::viewlift($key) -1] <= 0} { unset ::ase::viewlift($key) }
+  }
+  return {}
+}
+## issue 2277: THE VALUE
+## COLUMN FOLLOWS WHAT THE BARS NAME. While the title bar and the status bar
+## name a saved result the Outputs pane's Value column holds that result's
+## figures; while they name none because a door read the last run in its place
+## (the mark of ase::ui::viewaway_note is on) it holds the last run's. Never
+## one result's figures under another's name. Before: the plot button filled
+## the column from the last run BEFORE it knew whether it would read (so a
+## press that read nothing left the last run's figures under the saved
+## result's name), nothing refilled it when the mark came off (the file or the
+## folder back and Ctrl-R: the last run's figures under the name again), and
+## Ctrl-R, Alt-Shift-P and a Direct Plot that read the last run left the saved
+## result's figures beside the last run's curves. The folder's case of issues
+## 2139 and 2188 was the same and is repaired by the same four procs.
+##   ase::ui::valhold_on    asked by the plot button where the selected result
+##                          is out of reach (its file or its folder): until its
+##                          proc returns, by whatever way, the column is not
+##                          refilled while the mark is off: nothing is filled
+##                          from a run the press has not shown
+##   ase::ui::valfill_held  1 while that holds (ase::ui::results_refill asks)
+##   ase::ui::valfill_lift  ase::ui::results_refill's own lift: WHILE THE MARK
+##                          STANDS the refill reads the last run, whoever
+##                          asked for it, also once the file or the folder is
+##                          back (the mark goes, and
+##                          the name comes back, only with a read of the
+##                          selection; until then the bars name no result, and
+##                          a refill that read the saved folder again put that
+##                          result's figures under them)
+##   ase::ui::valfill_soon  at idle, once, the column read again: asked where
+##                          the mark goes on and where it comes off with the
+##                          name back on the bars (ase::ui::viewaway_note)
+namespace eval ase::ui { variable valhold ; array set valhold {} }
+proc ase::ui::valhold_on {key} {
+  variable valhold
+  if {![info exists valhold($key)]} { set valhold($key) 0 }
+  incr valhold($key)
+  uplevel 1 [list set valhold2277_ 1]
+  uplevel 1 [list trace add variable valhold2277_ unset [list ::ase::ui::valhold_off $key]]
+  return 1
+}
+proc ase::ui::valhold_off {key args} {
+  variable valhold
+  catch {
+    if {[incr valhold($key) -1] <= 0} { unset valhold($key) }
+  }
+  return {}
+}
+proc ase::ui::valfill_held {key} {
+  variable valhold
+  return [expr {[info exists valhold($key)] && ![ase::ui::viewaway_is $key]}]
+}
+proc ase::ui::valfill_lift {key} {
+  if {![ase::ui::viewaway_is $key]} { return 0 }
+  if {![info exists ::ase::viewlift($key)]} { set ::ase::viewlift($key) 0 }
+  incr ::ase::viewlift($key)
+  uplevel 1 [list set lift2277v_ 1]
+  uplevel 1 [list trace add variable lift2277v_ unset [list ::ase::ui::sel_file_unlift $key]]
+  return 1
+}
+proc ase::ui::valfill_soon {key} {
+  catch {after cancel [list ase::ui::valfill_now $key]}
+  catch {after idle [list ase::ui::valfill_now $key]}
+  return {}
+}
+proc ase::ui::valfill_now {key} {
+  if {[catch {ase::session_exists $key} ok] || !$ok} { return 0 }
+  catch {ase::quiet [list ase::ui::results_refill $key]}
+  return 1
+}
+## issue 2277: A PRESS THAT READ
+## NOTHING IN THE PLACE OF A SELECTED RESULT THAT IS OUT OF REACH SAYS SO. The
+## last run held nothing for the door (the operating point alone, a run that
+## failed, no run at all): its own sentence was true and silent about the
+## result the bars go on naming. One line after it, the words of
+## ase::ui::lbl_reload_sel_away with what became of the press. `gone` is
+## ase::ui::reload_sel_gone's answer. Not while the mark is on (the bars then
+## name no result and the short form says it). -> 1 when it said the line.
+## ...AND A PRESS THAT HAD NOTHING TO READ BECAUSE THE VIEWER ALREADY HOLDS WHAT
+## IT WOULD HAVE READ IN THE RESULT'S PLACE (a
+## result selected after its file went is selected over the last run's
+## curves; the plot button, a Direct Plot, a Plot Difference and Alt-Shift-P
+## then find the last run in view and read nothing again): the sentence and
+## the mark all the same, by ase::ui::sel_away_say with the file the viewer
+## holds, so the bars stop naming a result whose curves are not in view.
+## Nothing where the viewer holds the selected result's own file, or none.
+## -> 1 when it said the line.
+proc ase::ui::sel_away_inview {key gone} {
+  if {[llength $gone] != 4 || [ase::ui::viewaway_is $key]} { return 0 }
+  set p {} ; set t {}
+  catch {
+    if {[wviewer::window_for $key] ne {}} {
+      set rec [wviewer::attach_record $key]
+      set p [dict get $rec path]
+      set t [wviewer::dget $rec sim_type {}]
+    }
+  }
+  if {$p eq {}} { return 0 }
+  return [ase::ui::sel_away_say $key $gone $p $t]
+}
+proc ase::ui::sel_away_unread_say {key gone} {
+  if {[llength $gone] != 4 || [ase::ui::viewaway_is $key]} { return 0 }
+  set say {}
+  catch {set say [ase::ui::lbl_reload_sel_away $key {*}$gone]}
+  if {$say eq {}} { return 0 }
+  catch {::ase::echo "ase: $say; nothing was read in its place, the Waveform Viewer shows what it showed" error}
+  return 1
 }
 # the mark: `on` 1 after a reload that read something else than the selection,
 # 0 once the selection itself was read; `paint` 0 where the caller repaints
@@ -12363,6 +12833,11 @@ proc ase::ui::viewaway_note {key on {paint 1}} {
     catch {ase::ui::refresh_title $key}
     catch {ase::ui::refresh_status $key}
   }
+  ## issue 2277: the Value column follows what the bars name.
+  ## The mark went on (a door read the last run in the result's place): the
+  ## last run's figures. It came off and the name is back on the bars: that
+  ## result's figures. (`paint` 0: ase::ui::result_view_changed refills itself)
+  if {$on || ($was && $paint)} { catch {ase::ui::valfill_soon $key} }
   return {}
 }
 # issue 2236: THE SHORT FORM OF THE LINE ABOUT A RESULT OUT OF REACH, WHERE THE
@@ -12439,6 +12914,8 @@ proc ase::ui::viewaway_is {key} {
 # -> 1 when the mark came off.
 proc ase::ui::viewaway_read {key path} {
   variable viewaway
+  ## issue 2277: other curves than the ones kept named after a failed run
+  catch {ase::ui::heldview_read $key $path}
   if {![dict exists $viewaway $key] || $path eq {}} { return 0 }
   ## issue 2236: a read while the selection is another one than the mark was
   ## set on: the short form about the selection before goes (viewaway_is)
@@ -12452,6 +12929,10 @@ proc ase::ui::viewaway_read {key path} {
 proc ase::ui::reload_sel_gone {key} {
   variable viewname
   if {[catch {ase::session_exists $key} ok] || !$ok} { return {} }
+  ## issue 2277: the folder stands and the result's own file is out of reach
+  set fa2277 {}
+  catch {set fa2277 [ase::ui::sel_file_away $key]}
+  if {[llength $fa2277] == 4} { return $fa2277 }
   if {[ase::result_view $key] ne {}} { return {} }
   lassign [ase::result_sel_get $key] has
   set what [ase::ui::view_file $key]
@@ -12484,6 +12965,14 @@ proc ase::ui::reload_sel_gone {key} {
 # instead (wviewer::reload adds both). `unread`: issue 2070's words for the
 # folder of the saved results where it is that folder, with the cure.
 proc ase::ui::lbl_reload_sel_away {key name what dir why} {
+  ## issue 2277: the result's own file (ase::ui::sel_file_away); `filegone`
+  ## takes the words below, with the file's name
+  if {$why eq {filelink}} {
+    return "the selected result '$name' is gone: $what in $dir is a link to a file that is not there"
+  }
+  if {$why eq {fileunread}} {
+    return "the file $what in $dir cannot be read, so the selected result '$name' was not read: check that file's rights, then press Ctrl-R again"
+  }
   if {$why ne {unread}} {
     return "the selected result '$name' is gone: $what is no longer in $dir"
   }
@@ -28679,6 +29168,18 @@ proc ase::ui::an_article {word} {
 # destination says. -> 1 when it evaluated, 0 otherwise. No Tk.
 proc ase::ui::evaluate_outputs {key} {
   if {[catch {ase::session_exists $key} ok] || !$ok} { return 0 }
+  ## issue 2277: THE SIXTH DOOR. With
+  ## the selected saved result's own FILE out of reach this click answers for
+  ## the last run, as the five doors do (ase::ui::sel_file_lift): it said `ase:
+  ## no results; run a simulation first` while a last run stood. The click
+  ## reads nothing into the viewer, so while the bars still name the result
+  ## that is out of reach (its file or its folder) it fills nothing, as the
+  ## plot button where it reads nothing (ase::ui::valhold_on); once a door has
+  ## read the last run in the result's place it fills the last run's figures
+  catch {ase::ui::sel_file_lift $key}
+  catch {
+    if {[ase::ui::plot_picked_gone $key] eq {} && [llength [ase::ui::reload_sel_gone $key]] == 4} { ase::ui::valhold_on $key }
+  }
   set failed [ase::run_failed $key]
   if {$failed ne {}} {
     catch {::ase::echo [ase::ui::lbl_run_failed $failed] error}
@@ -28733,17 +29234,29 @@ proc ase::ui::evaluate_outputs {key} {
 # nothing to evaluate against.
 proc ase::ui::plot_outputs {key} {
   if {[catch {ase::session_exists $key} ok] || !$ok} { return 0 }
+  ## issue 2277: with the selected saved result's own FILE out of reach this
+  ## press reads the last run, as with its folder gone (ase::ui::sel_file_lift)
+  catch {ase::ui::sel_file_lift $key}
   ## issue 2188: is the selected result out of reach? Asked before the read
   ## (ase::ui::sel_away_say says it below, once something else was read)
   set gone2188 {}
   catch {set gone2188 [ase::ui::reload_sel_gone $key]}
+  ## issue 2277: ...and while it is, the Values are not filled
+  ## from the last run before this press has shown the last run: a press that
+  ## reads nothing leaves the column as it was (ase::ui::valhold_on); one that
+  ## reads fills it when the mark goes on (ase::ui::viewaway_note)
+  ## (a SAVED result, as below: a file picked by path that is gone has its own
+  ## line, and the Values are then the session's own run's as always)
   set gone [ase::ui::plot_picked_gone $key]
+  if {$gone eq {} && [llength $gone2188] == 4} { catch {ase::ui::valhold_on $key} }
   set pf [ase::ui::plot_picked $key]
   if {$pf eq {}} {
     if {![ase::ui::evaluate_outputs $key]} {
       # the last run is not plotted either (it failed, or there is none, and
       # the sentence that says so has just been said)
       if {$gone ne {}} { catch {::ase::echo [ase::ui::lbl_plot_picked_gone $gone 0] error} }
+      ## issue 2277: ...and the selected result was not read
+      if {$gone eq {}} { catch {ase::ui::sel_away_unread_say $key $gone2188} }
       return 0
     }
   } else {
@@ -28798,6 +29311,13 @@ proc ase::ui::plot_outputs {key} {
   ## (a file picked by path that is gone has the line above, its own)
   if {$gone eq {} && $read ne {}} {
     catch {ase::ui::sel_away_say $key $gone2188 $read [wviewer::dget [wviewer::attach_record $key] sim_type {}]}
+  }
+  ## issue 2277: nothing was read in its place (the last run
+  ## holds nothing this press can plot): said beside the last run's own line
+  ## (...unless the viewer already holds the last run: then that is said, and
+  ## the title follows what is in view: ase::ui::sel_away_inview)
+  if {$gone eq {} && $read eq {}} {
+    catch {if {![ase::ui::sel_away_inview $key $gone2188]} { ase::ui::sel_away_unread_say $key $gone2188 }}
   }
   if {$pf ne {}} {
     set ptype [lindex [ase::ui::plot_picked_as $key $sim_t] 1]
@@ -29638,6 +30158,8 @@ proc ase::ui::run_finished {key} {
   # ISSUE 1705 (R911a): the finished run is what the user is waiting for. A
   # saved result selected WHILE it ran must not hide it from the Outputs, the
   # auto-plot and the annotation below (SVR27f).
+  ## (issue 2277: as at the launch, for a result selected while the run went)
+  catch {ase::ui::heldview_before $key}
   catch {ase::result_view_reset $key}
   if {[info exists loglen($key)]} {
     set data {}
@@ -29760,6 +30282,11 @@ proc ase::ui::run_finished {key} {
     catch {set _fn [ase::run_finish_note_take]}
     if {[ase::session_getattr $key stopped 0] eq {1}} {
       if {$_fn ne {}} { catch {::ase::echo $_fn} }
+      ## issue 2277: a run that
+      ## Simulation > Stop ended left no new result either: the bars go on
+      ## naming the saved result whose curves the viewer holds, as after a run
+      ## that failed
+      catch {ase::ui::heldview_failed $key}
     } else {
       set _rf [ase::run_failed $key]
       if {$_rf eq {}} {
@@ -29775,8 +30302,13 @@ proc ase::ui::run_finished {key} {
         if {$_ol ne {}} { ::ase::echo $_ol note }
       }
       catch {ase::ui::results_refill $key}
+      ## issue 2277: the failed run left nothing to read: the bars go on naming
+      ## the saved result whose curves the viewer holds
+      catch {ase::ui::heldview_failed $key}
     }
   }
+  ## issue 2277: no other end of a run keeps a saved result's name
+  catch {if {[ase::ui::heldview_is $key] eq {}} { ase::ui::heldview_drop $key }}
   # ── STAGE 10a / issue 1460: THE FAILED OPERATING POINT HAS A NODE LIST, AND
   # UNTIL NOW NOTHING READ IT. ─────────────────────────────────────────────────
   #
@@ -29843,6 +30375,9 @@ proc ase::ui::lbl_run_stopped_log {{how stop}} {
 proc ase::ui::run_started {key id} {
   ## ISSUE 1705 (R911a): a launch that SUCCEEDED returns the view to the live
   ## run; both Run doors reach here only after `ase::run*` returned an id.
+  ## (issue 2277: the saved result the bars name now is noted first, for a run
+  ## that fails: ase::ui::heldview_before)
+  catch {ase::ui::heldview_before $key 1}
   catch {ase::result_view_reset $key}
   ## issue 1723: a run that started was not refused, so an offer is stale --
   ## and so is a confirmation of it still open (item 6), whose Cancel is a no-op

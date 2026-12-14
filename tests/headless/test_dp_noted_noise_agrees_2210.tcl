@@ -236,12 +236,18 @@ if {$GUI} {
         check "W2210-3 a net picked twice is one line, as it is after a read" [list $dp3 [rw_said {ase: cannot plot*}]] [list 0 [list [lindex $s1 0]]]
         ## repair pass, ruling 4: a short form an earlier door left in the two
         ## status places goes at a Direct Plot refused before the read
+        ## (issue 2276 turned this row: the Direct Plot's own short form takes
+        ## its place in both; before it both places were left clear. The
+        ## earlier door's form is put up as the product's doors do, the one
+        ## before taken down first)
+        pcall ase::ui::plot_why $key
         pcall ase::ui::plot_why $key {Nothing plotted: tick a spectrum row}
         set b0 [np_both $key]
         rw_hush
         set dp4 [np_dp $key [list v(out)]]
-        check "W2210-3 A SHORT FORM AN EARLIER DOOR LEFT (`Nothing plotted: ...` over the session's status bar and on the Waveforms window's row) GOES AT A DIRECT PLOT REFUSED BEFORE THE READ: both places are clear and the refusal is said (it stood on in both and read as the answer to the press)" \
-            [list $b0 $dp4 [llength [rw_said {ase: cannot plot 'v(out)'*}]] [np_both $key]] [list [list $WHY_NS $WHY_NS] 0 1 {{} {}}]
+        set dps "[pcall ase::ui::dp_refused_short_words]; see the Command window"
+        check "W2210-3 A SHORT FORM AN EARLIER DOOR LEFT (`Nothing plotted: ...` over the session's status bar and on the Waveforms window's row) GOES AT A DIRECT PLOT REFUSED BEFORE THE READ: the refusal is said and the Direct Plot's own short form stands in both places (issue 2276; the earlier one stood on in both and read as the answer to the press)" \
+            [list $b0 $dp4 [llength [rw_said {ase: cannot plot 'v(out)'*}]] [np_both $key]] [list [list $WHY_NS $WHY_NS] 0 1 [list $dps $dps]]
         check "W2210-3 no background error" $::rw_bg {}
         np_close $key
     }

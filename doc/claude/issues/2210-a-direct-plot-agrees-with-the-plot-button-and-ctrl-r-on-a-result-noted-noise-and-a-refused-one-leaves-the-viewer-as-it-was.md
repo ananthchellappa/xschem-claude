@@ -1,6 +1,6 @@
 # 2210 — A Direct Plot agrees with the plot button and Ctrl-R on a result noted `noise`, and a Direct Plot of nets that a noise result refuses leaves the Waveform Viewer as it was
 
-**STAMP:** `v1 claim=fixed tree=da2c31c76 stamped=2026-12-12 fix=taken open=6`
+**STAMP:** `v1 claim=fixed tree=da2c31c76 stamped=2026-12-12 fix=taken open=5`
 
 Item W of the second batch of the twelfth round of the batch `doc/claude/left_1915_batch/`: one card
 of the batch's decision page, answered by the user on 2026-12-10 with its recommendation
@@ -95,8 +95,9 @@ of `W2210-6`.
 - **Nothing in view changes at a refusal before the read** but this: a short form that an
   earlier door left over the ASE-L status bar and on the Waveforms window's row (`Nothing
   plotted: …`) goes from both (the repair pass; issue 2236's stays while its result is still
-  not read). The refusal itself is said in the Command window alone, which other windows may
-  cover; a short form for it is nobody's answer yet (Open 6).
+  not read). The refusal itself was said in the Command window alone, which other windows may
+  cover (Open 6). Since issue 2276 the Direct Plot's own short form, `Direct Plot: nothing
+  plotted; see the Command window`, stands in both places, in the earlier one's place.
 - **Where another database in the viewer answers the net** (a file loaded by hand in the
   viewer, a digital database of the run) the plot goes on as before: the read is made and the
   net is drawn from that database.
@@ -150,3 +151,6 @@ of `W2210-6`.
    (the Command window is often covered by the sheet just clicked in); before this issue the
    press at least moved the viewer or brought its window forward. A short form over the two
    status places for it (through `ase::ui::plot_why`) is a choice nobody has made.
+   BUILT in issue 2276: `Direct Plot: nothing plotted; see the Command window` in both places
+   (the last row of `W2210-3` is turned with it: the earlier door's short form goes, and the
+   Direct Plot's own stands).

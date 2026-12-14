@@ -1315,6 +1315,9 @@ proc wviewer::forget {token} {
   # issue 2137: the Waveforms window is gone: the mark of a plot that found no
   # row and left it empty goes with it, and the Value cells are filled again
   if {[info commands ::ase::ui::nowave_seen] ne {}} { catch {::ase::ui::nowave_seen $token} }
+  # issue 2277: ...and so does the saved result's name that the session's bars
+  # kept after a run that failed: nothing holds its curves now
+  if {[info commands ::ase::ui::heldview_drop] ne {}} { catch {::ase::ui::heldview_drop $token 1} }
   return {}
 }
 
@@ -7381,6 +7384,9 @@ proc wviewer::reload {{token {}}} {
     wviewer::echo "wviewer: a simulation of this session is running; reload when it has finished" error
     return 0
   }
+  # issue 2277: with the selected saved result's own FILE out of reach this
+  # press reads the last run, as with its folder gone (ase::ui::sel_file_lift)
+  if {[info commands ::ase::ui::sel_file_lift] ne {}} { catch {::ase::ui::sel_file_lift $token} }
   # issue 2139: a result chosen in Results > Select that is out of reach (its
   # folder moved, deleted or without rights) is said below, once something
   # else is read
@@ -10021,6 +10027,9 @@ proc wviewer::overlay_latest {{token {}}} {
     wviewer::echo "wviewer: a simulation of this session is running; overlay its result when it has finished" error
     return 0
   }
+  # issue 2277: with the selected saved result's own FILE out of reach this
+  # press reads the last run, as with its folder gone (ase::ui::sel_file_lift)
+  if {[info commands ::ase::ui::sel_file_lift] ne {}} { catch {::ase::ui::sel_file_lift $token} }
   # issue 2188: is the result selected in ASE-L out of reach? Asked before the
   # read, as wviewer::reload asks
   set gone2188 {}
@@ -10094,6 +10103,12 @@ proc wviewer::overlay_latest {{token {}}} {
     if {[llength $gone2188] == 4 && [info commands ::ase::ui::sel_away_say] ne {}} {
       catch {::ase::ui::sel_away_say $token $gone2188 $rf $type}
     }
+  } elseif {[llength $gone2188] == 4 && [info commands ::ase::ui::sel_away_inview] ne {}} {
+    # issue 2277: the window already shows what this press
+    # would have read in the selected result's place (a result selected after
+    # its file went, over the last run's curves): said the same, and the
+    # session's title follows what is in view (ase::ui::sel_away_inview)
+    catch {::ase::ui::sel_away_inview $token $gone2188}
   }
   # what the versions are decided on, read in the viewer's context
   set ticket [wviewer::enter_ctx $token]

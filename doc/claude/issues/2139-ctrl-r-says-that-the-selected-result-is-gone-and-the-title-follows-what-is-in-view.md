@@ -35,7 +35,9 @@ off screen at 1366x768, on the tree of before the round and on this one (the rec
    of the saved results moved it reads `… is gone: saved is no longer in <the run directory>; …`.
 2. **The title follows what is in view**: while the selected result is out of reach and something
    else was read, the title and the status bar do not name `tranres`. The Outputs pane is left as
-   it was (it is not repainted for another result).
+   it was (it is not repainted for another result). (Since the repair pass of issue 2277 the
+   pane's Value column follows what the bars name: the last run's figures while a door has read
+   the last run in the result's place, the result's own again once it is read again.)
 3. **The selection stays.** Nothing is deselected: the pick, and the analysis chosen for it in
    Results > `Select…`, are as they were. So:
    - **every Ctrl-R that read something else says the line again** (as a file picked by path
@@ -99,7 +101,7 @@ window's.
   their read.)
 - **While the result is out of reach the Outputs pane is not repainted**: its Value cells are the
   ones the window filled last, and they follow the session's view at their next fill, as before
-  this issue.
+  this issue. (No longer so since the repair pass of issue 2277: see point 2.)
 - **What was read instead is called the last run only when it is** the session's own results
   file; where the viewer read another file it still had attached, the line ends `…; <file>
   (<analysis>) was read instead`.

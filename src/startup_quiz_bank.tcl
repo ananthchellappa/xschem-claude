@@ -9509,6 +9509,80 @@ startup_quiz::add selected-result-not-read-short-form {
          && [P_body ::ase::ui::set_status {if {$what eq {running}} { catch {if {[ase::ui::viewaway_is $key]} { ase::ui::viewaway_short $key 1 }} }}]
          && [P_body ::ase::ui::campres_rerun {catch {if {[ase::ui::viewaway_is $key]} { ase::ui::viewaway_short $key 1 }}}]}
 }
+startup_quiz::add direct-plot-refused-short-form {
+  type mc  kind howto  topic {Status rows}
+  q   {The Waveforms window shows a noise result. With Direct Plot you click a net on
+       the sheet and press ESC. A noise result holds no nets, so nothing is plotted.
+       Where do you see that?}
+  a   {{A short form 'Direct Plot: nothing plotted ...' in the Waveforms, ASE-L and schematic windows}
+       {Only in the Command window, which the schematic window covers at that moment}
+       {In a box that must be answered}
+       {Nowhere: the click is dropped}}
+  ok  0
+  why {The whole line (which net, why, the cure) is in the Command window. A short
+       form stands where you look: on the status row of the Waveforms window, over
+       the ASE-L status bar, and in the status line of the schematic window you
+       clicked in. The curves stay as they were. The first two go at a Direct Plot
+       that draws, at the next plot and run; the third at your next click there.
+       The operating point alone says it too.}
+  proof {[P_body ::ase::ui::dp_refused_short_words {Direct Plot: nothing plotted}]
+         && [P_body ::ase::ui::dp_finish {catch {ase::ui::dp_refused_short $key}}]
+         && [P_body ::ase::ui::dp_refused_short {ase::ui::plot_why $key [ase::ui::dp_refused_short_words]}]
+         && [P_body ::ase::ui::dp_refused_short {catch {ase::ui::dp_refused_field $key}}]
+         && [P_body ::ase::ui::dp_refused_field {xschem statusmsg -hold -polite -win $win}]}
+}
+startup_quiz::add direct-plot-noise-result-no-spectrum-cause {
+  type tf  kind myth  topic {ASE-L plot refusals}
+  q   {A saved result that Results > Select lists as noise, and whose file holds the
+       noise totals and no spectrum, is selected. A Direct Plot of a net then says
+       'unknown token' and nothing more.}
+  ok  false
+  why {After the line for the net, one sentence says the cause (issue 2276): nothing
+       was read from the selected result, because it is noted noise and its file holds
+       no noise spectrum, so the net was looked for in what the Waveform Viewer showed.
+       Pick a result that holds the net in Results > Select, then make the Direct Plot
+       again.}
+  proof {[P_body ::ase::ui::dp_nospectrum_words {it is noted noise and its file holds no noise spectrum}]
+         && [P_body ::ase::ui::dp_finish {set ns2276 [ase::ui::dp_nospectrum_words $key $rf]}]}
+}
+startup_quiz::add selected-result-file-gone-doors-read-last-run {
+  type mc  kind howto  topic {ASE-L plot refusals}
+  q   {A saved result is selected in Results > Select. In a terminal its results file
+       is deleted; its folder stays. You press the plot button (~). What happens?}
+  a   {{The last run is plotted, and one line names the selected result, the file that is gone and what was read}
+       {Nothing is plotted: 'ase: no results; run a simulation first'}
+       {The saved result is plotted from memory}
+       {The selection is put back on the last run}}
+  ok  0
+  why {Ctrl-R, the plot button, a Direct Plot, a Plot Difference and Alt-Shift-P read
+       the last run and say one sentence (issue 2277), also when the file went before
+       you selected the result: the saved folder's own record names it. The title
+       stops naming the saved result and the Value column holds the last run's
+       figures. With the file back, Ctrl-R reads the saved result again, and the
+       column follows.}
+  proof {[P_proc ::ase::ui::sel_file_away]
+         && [P_body ::ase::ui::plot_outputs {catch {ase::ui::sel_file_lift $key}}]
+         && [P_body ::ase::ui::pd_finish {catch {ase::ui::sel_file_lift $key}}]
+         && [P_body ::ase::ui::sel_file_away {[lsearch -exact [ase::state_get $m files] [file tail $what]] >= 0}]
+         && [P_body ::ase::ui::viewaway_note {catch {ase::ui::valfill_soon $key}}]
+         && [P_body ::ase::ui::lbl_reload_sel_away {is a link to a file that is not there}]
+         && [P_body ::ase::result_view {if {[info exists viewlift($key)]} { return {} }}]}
+}
+startup_quiz::add failed-run-title-names-saved-result-in-view {
+  type tf  kind shipped  topic {Status rows}
+  q   {A saved result is selected and drawn in the Waveforms window. You start a run
+       and it fails. The ASE-L title bar and status bar then name the saved result
+       again, because its curves are still what the Waveforms window holds.}
+  ok  true
+  why {A launch takes the view back to the last run, so the name leaves both bars
+       while the run goes. A run that ends well draws its own curves. A run that
+       fails, or that Simulation > Stop ends, leaves no new result, so the saved
+       result's curves stay, and both bars name it again (issue 2277) until other
+       curves are read, you select a result, or the next run starts.}
+  proof {[P_body ::ase::ui::run_finished {catch {ase::ui::heldview_failed $key}}]
+         && [P_body ::ase::ui::result_view_suffix {catch {set v [ase::ui::heldview_is $key]}}]
+         && [P_body ::ase::ui::run_started {catch {ase::ui::heldview_before $key 1}}]}
+}
 
 # ------------------------------------------------------------- ASE-L simulator options
 startup_quiz::add ase-global-options-grey-default {

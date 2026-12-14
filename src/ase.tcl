@@ -28971,6 +28971,9 @@ proc ase::saved_default_name {key {now {}}} {
 proc ase::result_sel_note {key path} {
   variable resultsel
   if {![ase::session_exists $key]} { return 0 }
+  ## issue 2277: a saved result's name kept on the bars since a run that failed
+  ## goes when something is selected (ase::ui::heldview_sel)
+  if {[info commands ::ase::ui::heldview_sel] ne {}} { catch {ase::ui::heldview_sel $key} }
   if {[string trim $path] eq {}} {
     dict set resultsel $key {}
     return 1
@@ -28984,6 +28987,8 @@ proc ase::result_sel_note {key path} {
 # the derivation goes back to the state's own `viewer.rawfile`.
 proc ase::result_sel_forget {key} {
   variable resultsel
+  ## issue 2277: as in ase::result_sel_note
+  if {[info commands ::ase::ui::heldview_sel] ne {}} { catch {ase::ui::heldview_sel $key} }
   if {[dict exists $resultsel $key]} { dict unset resultsel $key }
   # issue 1780: and what the dialog chose (the file and the analysis of its row)
   if {[info commands ::ase::ui::rsel_forget] ne {}} { catch {ase::ui::rsel_forget $key} }
@@ -29002,6 +29007,12 @@ proc ase::result_sel_get {key} {
 # `viewer.rawfile`, names a raw whose folder passes the R904 predicate with this
 # session's cell and design. Creates nothing; never throws.
 proc ase::result_view {key} {
+  ## issue 2277: while a door that makes the viewer read works with the selected
+  ## saved result's own results file out of reach (ase::ui::sel_file_lift: Ctrl-R,
+  ## the plot button, a Direct Plot, Alt-Shift-P), the view is the last run for
+  ## that press, as it is when the result's folder is gone
+  variable viewlift
+  if {[info exists viewlift($key)]} { return {} }
   set st [ase::session_state $key]
   if {$st eq {}} { return {} }
   lassign [ase::result_sel_get $key] has path
