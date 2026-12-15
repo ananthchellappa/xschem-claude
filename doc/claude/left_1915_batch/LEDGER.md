@@ -7063,3 +7063,36 @@ hand-over.
 
 This entry, the two before it and the numbers in `doc/claude/issues/NUMBERING.md` are a commit of their
 own on top of the gated one, text only.
+
+## A patch handed over from the private tree lands with a guard of the driver's on top (issue 2302)
+
+On 14 December 2026 the user asked for a patch from the private tree with high priority (`fix(raw): a raw
+file's variable index is checked before anything is stored at it`: `src/save.c`, `src/rawtovcd.c`, a suite
+of its own). It was taken unchanged, as one commit, in a copy of its own on top of the third landing
+(`c4bfd38c0`; the patch file's checksum was the one its note gives, and none of its added lines holds a
+name the private tree lists as private).
+
+It was reviewed here although it came tested. One reviewer read 231 real result files (13 of the tree,
+218 made with the stock ngspice and with the fork build, binary and ascii) with the build before and the
+build after: 1697 reads, every answer the same. It ran the patch's suite on three arms (16 checks each;
+12 red on the binary before) and the converter to VCD over 52 transient files (identical output; valgrind
+errors before, none after). It found one fault OLDER than the patch, in the family the patch names: a
+header that says complex after its count of variables, or a second dataset that says complex over a real
+first one, has its data block stored by the complex rule over a table sized by the real one (signal 11).
+No simulator writes such a header.
+
+The driver's ruling: the patch lands unchanged and the cure is a commit of its own on top (`8d65e3ef3`,
+issue 2302): `read_raw_data_block()` answers 0 for a complex block over a table whose count of columns is
+no multiple of four, which both callers treat as a malformed block. Its suite
+`test_raw_complex_block_2302` is red in six of its rows without the guard and green on three arms with
+it; the reviewer's 1697 real reads answer the same with the guard. Three of the four edges the review
+found without a row are rows of that suite; the converter's edge was left.
+
+**The whole regression** of the two commits (pid 1824644, 00:44 to 01:43 on 15 December at `8d65e3ef3`,
+alone): `planned_cases=1133 cases=1133 blocks=1132 counted_failures=0 skips=960 elapsed=3540s`, no live-peer line, no block with a failure, no start that failed, the copy clean. At 01:43 the user's tree was moved by
+`git merge --ff-only` to `8d65e3ef3` and rebuilt (two C files moved, `src/Makefile.in` did not).
+
+The guard goes to the private tree with the next port; the patch itself is that tree's own and is not
+ported back. Seen on the way and not this tree's: the fork build of ngspice the user's link points to
+ends with an abort on a batch deck that holds a noise analysis among others under `option klu`; the
+ngspice session was told and answered that its newer build has the cure.
