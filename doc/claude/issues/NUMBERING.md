@@ -5331,7 +5331,11 @@ to a checkout this branch cannot see. Do not "reclaim" them.
 - **2273**, **2274** and **2292** to **2301**, taken on 2026-12-14 by the driver of the batch `doc/claude/left_1915_batch/` for the THIRD LANDING of the SECOND HALF of its twelfth round's third batch; each has an issue file whose first line says what it is. All but two of them are numbers the line above held; **2300** and **2301** were minted during the landing for the autosave follow-up (a session does not remove or write over an autosave file it did not write; a window notes its sheet's file time at every load). Each one, so that a search for a single number finds this line: 2273 2274 2292 2293 2294 2295 2296 2297 2298 2299 2300 2301.
 - **2256**, held by the lines above, was not used: no issue file has that number and it names nothing. It is free again, like any number below the pointer that was never taken: mint it only by the two checks at the head of this file.
 
-**The next free number is 2302.**
+~~**The next free number is 2302.**~~
+
+- **2302**, taken on 2026-12-15 by the driver of the batch `doc/claude/left_1915_batch/` for a guard beside a patch handed over from the private tree: a complex data block of a raw file over a table that was not sized for it refuses the read. It has an issue file.
+
+**The next free number is 2303.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**
 It used to carry a trailing clause naming the number just taken, and the recipe's `tail -n1` then

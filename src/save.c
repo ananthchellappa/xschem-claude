@@ -677,6 +677,18 @@ static int read_raw_data_block(int binary, FILE *fd, Raw *raw, int ac)
 
   /* we store 4 variables (mag, phase, real and imag) but raw file has only real and imag */
   if(ac) rawvars >>= 1;
+  /* issue 2302: a complex block is stored four columns a variable: the walk below steps
+   * by four over raw->values and reads two values a step from the read buffer. That holds
+   * only for a table sized by the complex rule, which read_dataset() applies where it reads
+   * the count. A header that says complex AFTER its count, or a later dataset that says
+   * complex over the table of the first one, arrives here with a count that is no multiple
+   * of four; the walk then leaves both arrays. Such a block is malformed: both callers
+   * drop it (a first dataset is freed, earlier datasets are kept). */
+  if(ac && (raw->nvars & 3)) {
+    dbg(0, "read_raw_data_block(): complex data block over a table of %d columns, malformed raw file\n",
+        raw->nvars);
+    return 0;
+  }
   if(rawvars <= 0) {
     dbg(0, "read_raw_data_block(): no variables in data block\n");
     return 0;
