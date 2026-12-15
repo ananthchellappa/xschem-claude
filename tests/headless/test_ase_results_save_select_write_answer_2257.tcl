@@ -411,7 +411,7 @@ if {[catch {
       } elseif {[string match {ase: * was not * again*} $l]} { lappend kinds other-held }
     }
     set endsaid {}
-    foreach l [lrange $::f_said $n0 end] { if {[regexp {^# replay of \{[^\}]*\}: (\d+) requests? w} $l -> n]} { lappend endsaid $n } }
+    foreach l [lrange $::f_said $n0 end] { if {[regexp {^# replay of \{[^\}]*\}: ([^.]*)\.} $l -> parts_]} { set n 0 ; foreach {m_ k_} [regexp -all -inline {(?:^|; )(\d+) } $parts_] { incr n $k_ } ; lappend endsaid $n } }
     set saved {}
     foreach nm {p2first p2dir p2after} {
       set row [ase::saved_find $ukey $nm [expr {$nm eq {p2dir} ? {@ELSE@} : [file join {@RDL@} saved]}]]
