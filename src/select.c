@@ -3304,6 +3304,9 @@ void placement_creates(void)
  * ends the entry of callback() (stretch_wait_watch(), callback.c: a mark that stands with no
  * move under way and no wait standing is a leftover).
  * NOT while a move or a copy is under way: its own END and ABORT read the marks.
+ * One END calls it itself, once its bit is down: the END of a drag that ends where it began
+ * (move_objects(), move.c, issue 2304), which is a start that came to nothing like a wait
+ * given up, and gives the wire ends of its press back by the same record.
  * dr != 0: the window is drawn again when a wire's selection changed (a caller that draws
  * anyway passes 0). Answers 1 when a wire's selection changed.
  * Rows of tests/headless/test_stretch_wait_given_up_2285.tcl. */

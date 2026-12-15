@@ -11936,6 +11936,19 @@ void move_objects(int what, int merge, double dx, double dy)
    /* button released after clicking elements, without moving... do nothing */
    if(xctx->drag_elements && xctx->deltax==0 && xctx->deltay == 0) {
       xctx->ui_state &= ~STARTMOVE;
+      /* issue 2304: a drag that ends where it began gives the wire ends back. The press of a
+       * drag that takes the wires on the pins (select_attached_nets(): the Cadence drag, the
+       * other keys' stretch drag) marks them by an end; the END's tail and the ABORT take
+       * them out again, and this return left them selected: drawn, counted, and at the next
+       * move counted as the USER's own wires, which that move's END then left selected
+       * whole (the Delete key took the wires with the device). Every wire the press's grab
+       * changed gets the state it had before it, by the record the grab keeps (issue 2285,
+       * stretch_wait_given_up(), select.c: a wire the user held by one end is held by that
+       * end again, what the user had selected is never taken out). The live steps were
+       * rolled back above, so the marks are the ones the grab left. It answers 0 for a drag
+       * that took no wires (Ctrl, the settings the binary starts with). The moving set's
+       * count follows the list it made anew. */
+      if(stretch_wait_given_up(0)) { xctx->movelastsel = xctx->lastsel; end_was_dirty = 1; }
       /* Clear the stretch scope, like the normal END tail (2321-2323) and ABORT do: this early
        * return skips those, so otherwise stretch_select / stretch_grabbed_xy bleed into the NEXT
        * gesture -- a plain move would then run the stretch cleanup with stale grabbed coords, and

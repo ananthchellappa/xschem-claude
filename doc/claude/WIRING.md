@@ -211,6 +211,9 @@ the window's, and a sheet "cut in two by Netlist and Run" is this and no pass of
   of the list the user's undo first saves "the sheet as it is now", stubs included, as a redo
   step. A move that is MADE keeps the push as its one undo step (`move_objects(END)` uses the
   note up). Rows: `tests/headless/test_click_leaves_nothing_1976.tcl`.
+  The third of them, the drag out and back, also gives back the wire ends its press took
+  (issue 2304, landmine 12): after it the selection is what it was before the press, plus
+  the thing pressed on, as after a click.
 - **`u` and `U` end a gesture the way Escape does (issues 1976, 1977, second pass).** The `undo`
   and `redo` arms of `run_core()` (scheduler.c) call `undo_gives_up_gesture()` before the undo
   list moves: a placement in hand goes through `leave_placement_for()`, a paste through
@@ -772,7 +775,9 @@ move.c:3671-3672). Don't "unify" them without preserving the domains.
 8. `stretch_select`/`stretch_grabbed_xy`/`fluid_startsel_*` freed exactly once at real
    END/ABORT — folding into the per-step commit = UAF on step 2. (And, with NO move under
    way, where a stretch door that only waited is given up: `stretch_wait_given_up()`,
-   landmine 21. It returns at once while `STARTMOVE|STARTCOPY` is up.)
+   landmine 21. It returns at once while `STARTMOVE|STARTCOPY` is up. The zero-delta return
+   of END calls it too, after its bit is down, and then frees what it already freed: the
+   frees below the call are no-ops on NULL, keep them; landmine 12, issue 2304.)
 9. File-scope statics as hidden parameters with validity windows: `fluid_stretch_premove_*`
    (one place_moved_wire call), `fluid_leg_future_dx/dy` (one leg), `fluid_slide_pushthrough_on`
    (one attempt), doom watermarks. An early return inside the attempt loop can leak them.
@@ -785,7 +790,32 @@ move.c:3671-3672). Don't "unify" them without preserving the domains.
 11. All fluid helpers fail-safe to no-op when `fluid_snap_pinnet==NULL` — a gesture that
     skipped the snapshot silently degrades to naive routing (log-only backstop only).
 12. Zero-delta early-out (move.c:6187) tests deltas only — currently transform-blind
-    (risk §11.8) and skips kissing cleanup.
+    (risk §11.8) and skips kissing cleanup. (The kissing cleanup is done there since issue
+    1976: `kiss_take_back()`, section 2.1. The transform-blindness stands.)
+    **Since issue 2304 it gives back the wire ends the press took.** The press of a drag
+    that takes wires (the two arms of `handle_button_press()`, callback.c, that call
+    `select_attached_nets()`: the Cadence drag, the other keys' drag with `enable_stretch`)
+    marks the wires on the pins by an end. The END's tail and the ABORT take them out again;
+    this return skipped both and left them selected: drawn, counted in the status line, and
+    at the NEXT move counted as the user's own wires (`fluid_startsel_wires`), which that
+    move's END then left selected whole, so that the Delete key took the wires with the
+    device. The return now calls `stretch_wait_given_up(0)` (select.c, landmine 21) right
+    after it takes `STARTMOVE` down (the function answers 0 while the bit is up): every wire
+    the press's grab changed gets the state it had before the press, by the record
+    `select_attached_nets()` keeps. That is the rule of a wait given up, not the ABORT's and
+    not the END tail's: a wire the user held by ONE end is held by that end again (the END
+    tail would make it whole), and it holds with fluid editing off too (the fluid ABORT's
+    rule is behind `fluid_editing`). When a wire's state changed the return sets
+    `xctx->movelastsel = xctx->lastsel` (the function makes the selection list anew) and
+    draws the window again: without the redraw the wire ends stay drawn selected until the
+    next redraw (rows P2 and P3 of the suite below were red on a build without it).
+    The live fluid steps are rolled back above the return (`fluid_reroute_restore()`), so
+    the wires are the ones the record names. A drag that took no wires (Ctrl, Shift, the
+    settings the binary starts with) records nothing and the call does nothing. NOT changed:
+    the test itself (still deltas only, still only for a drag: a move by `m` put down where
+    it was taken runs the whole END, landmine 20 (a)), and the pass that removes wires after a
+    move and its sentence, which a zero-distance END never reaches. Rows of
+    `tests/headless/test_drag_out_and_back_gives_wire_ends_back_2304.tcl`.
 13. **The label rider set (`xctx->label_ride`, `wire_label_ride.md` S1) has TWO site constraints,
     both silent when broken.** (a) `label_ride_apply()` must sit between the last geometry mutation
     and the `move_rot=move_flip=0; x1=y1=deltax=deltay=0.;` pair — it is the first statement after
@@ -1518,6 +1548,9 @@ declaring any wiring feature done, convert to xfail tests when touching the area
    outward search) — direct 0098→0105→0106 series continuation.
 8. **Zero-delta early-out transform-blind** (:6187): in-place ALT-R/flip during a fluid
    hold is silently discarded; return-to-origin leaks kiss stubs + consumed undo slot.
+   (Of the return-to-origin leaks: the kiss stubs and the undo slot are cured, issue 1976;
+   the wire ends the press took are given back, issue 2304, landmine 12. The discarded
+   turn stands: measured again for issue 2304, its Limits.)
 9. **Rotation lacks the Layer-2/3 + exit-stub machinery** (gates :6788, :6933): rotated
    drops near a straddle save diagonals or shorted ortho where the translated twin routes
    clean; straighten can land arrivals ON a rotated pin (0111 reschedule is rot-gated off).

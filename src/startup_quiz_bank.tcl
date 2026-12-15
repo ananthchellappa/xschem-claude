@@ -7840,6 +7840,26 @@ startup_quiz::add escape-keeps-selection-live {
          && [P_default escape_deselects 0]}
 }
 
+# Issue 2304 (a topic of its own: Selection is at its cap, Wires has one place left).
+startup_quiz::add drag-out-and-back-gives-wire-ends-back {
+  type mc  kind howto  topic {Wires on a dragged device}
+  q   {With a drag that takes the wires on a device's pins along (the Cadence profile's
+       drag), you drag a device away, change your mind and let it go exactly where it
+       began. What is selected now?}
+  a   {{The device alone, as after a click on it}
+       {The device and the wire ends on its pins}
+       {The device and the wires on its pins, whole}
+       {Nothing}}
+  ok  0
+  why {A drag that ends where it began gives back the wire ends its press took: the
+       device stays selected, and a wire you had selected before the press is selected as
+       it was. Before, the wire ends stayed selected; the next move then left those wires
+       selected whole, and the Delete key took them with the device (issue 2304).}
+  proof {[P_has src/move.c {if(stretch_wait_given_up(0)) { xctx->movelastsel = xctx->lastsel; end_was_dirty = 1; }}]
+         && [P_has src/select.c {int stretch_wait_given_up(int dr)}]
+         && [P_has src/cadence_style_rc {set cadence_compat 1}]}
+}
+
 # Issues 2091, 2092 and 2093 (a topic of their own: Netlist is near its cap).
 startup_quiz::add netlist-block-definition-left-out {
   type mc  kind howto  topic {Netlist names and notes}
