@@ -22,8 +22,9 @@
 #   T9  the typed line's result with a file that has no quit line: what `source` answered
 #   T10 a file whose line FAILS, typed: the command raises as before (the Command window's
 #       red line), and the door's sentence is not said
-#   L1  with the session log on: after Cancel the typed line is a LIVE line of the log (not
-#       `# failed:`), and that part of the log, given again, asks again
+#   L1  with the session log on: after Cancel the log holds a LIVE line for the typed one (not
+#       `# failed:`), the door's own command with the file and its record (issue 2294), and
+#       that part of the log, given again, asks again
 #
 # `Ask Save` and `exit` are stand-ins that record, as in the suite of issue 2169.
 source [file join [file dirname [info script]] scratch.tcl]
@@ -287,6 +288,20 @@ if {!$GUI} {
   check "T6 typed, a log that ends with a typed `exit`, Cancel: asked once, xschem is not ended, the sentence said" \
     [list [lindex $r 1] [lindex $r 2] [said]] [list {{replay here} {save tb.sch}} 0 [list [format $SENT $LOGE]]]
 
+  # issue 2294: the same command given in Tools > `Execute TCL command` (the dialog's own
+  # evaluation of its text) asks at the quit line too
+  proc t_tclcmd {line} {
+    if {[catch {tclcmd} r] || ![winfo exists .tclcmd.t.t]} { return no-dialog }
+    .tclcmd.t.t delete 1.0 end ; .tclcmd.t.t insert 1.0 $line
+    set rc [catch {tclcmd_ok_button} r]
+    catch {destroy .tclcmd}
+    return $rc
+  }
+  fresh ; del R2
+  set r [press {cancel} [list t_tclcmd "replay_action_log $LOGQ"]]
+  check "T7 THE SAME COMMAND GIVEN IN Tools > `Execute TCL command`, an unsaved edit, Cancel at the quit line: behind the door's own question the quit line asks once about the sheet, xschem is not ended, the edit stays and the door's sentence is said (the quit line ended xschem there with no question) (the catch code of the dialog's button, what was asked, the ends; R2 is there; modified; the sentences)" \
+    [list $r [has R2] [xschem get modified] [said]] [list [list 0 {{replay here} {save tb.sch}} 0] 0 1 [list [format $SENT $LOGQ]]]
+
   # NOT BUILT, and as before: `source <file>` typed; a proc that calls the command
   fresh ; del R2
   set r [typed {cancel} "source $LOGQ"]
@@ -322,9 +337,9 @@ if {!$GUI} {
     set PART [file join $scratch part_of_session.log]
     wfile $PART $tail
     set r2 [press {cancel} [list replay_action_log_run $PART]]
-    check "L1 WITH THE SESSION LOG ON, typed, Cancel: the session's log holds the typed line as a LIVE line (not `# failed:`: the lines before the quit line were applied); that part of the log given again through the door runs the file again and asks its Quit again, once, and ends nothing (the lines written; the replay's answer; asked; ends; the sentences)" \
+    check "L1 WITH THE SESSION LOG ON, typed, Cancel: the session's log holds a LIVE line for the typed one (not `# failed:`: the lines before the quit line were applied), and that line is the door's own command with the file and the record of its bytes (issue 2294: the typed line named the file alone); that part of the log given again through the door runs the file again and asks its Quit again, once, and ends nothing (the lines written; the replay's answer; asked; ends; the sentences)" \
       [list $lines [lindex $r2 0] [lindex $r2 1] [lindex $r2 2] [said]] \
-      [list [list "replay_action_log $LOGA"] 1 {{save tb.sch}} 0 [list [format $SENT $LOGA] "# replayed action log {$PART}"]]
+      [list [list [concat [list replay_action_log_run $LOGA] [list [string length [rbin $LOGA]] [replay_log_sum [rbin $LOGA]]]]] 1 {{save tb.sch}} 0 [list [format $SENT $LOGA] "# replayed action log {$PART}"]]
   }
 }
 

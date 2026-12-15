@@ -453,9 +453,11 @@ group C {
             upd
             set seg [logslice $z0] ; set cseg [logslice $zc]
             set end0 [endstate]
-            check "R2232-$row THE BLOCK'S TAB CLOSED BY $name WITH THE BENCH EDITED IN THE OTHER TAB closes without a word, and its lines given again in a fresh xschem ASK NOTHING and end where the session ended: on the bench with its edit, one tab (steps that raised; the block's tab: level and sheet; raised; boxes and questions of the session; tabs closed; the line that lets the tab let go stands before the way up and the destroy line; given again: the replay's answer, raised, stops, boxes and forms, the end is the session's)" \
+            # (issue 2292: the close writes the line of the tab it closes, the place alone below the tab's top
+            # level, BEFORE the lines of its way up: given again, those lines are carried out in that tab)
+            check "R2232-$row THE BLOCK'S TAB CLOSED BY $name WITH THE BENCH EDITED IN THE OTHER TAB closes without a word, and its lines given again in a fresh xschem ASK NOTHING and end where the session ended: on the bench with its edit, one tab (steps that raised; the block's tab: level and sheet; raised; boxes and questions of the session; tabs closed; the tab's own line stands first, then the line that lets the tab let go, the way up and the destroy line; given again: the replay's answer, raised, stops, boxes and forms, the end is the session's)" \
                 [list $::l_raised $lvl $rc [list $::boxn [llength $::asked_cells]] [expr {$n1 - [xschem get ntabs]}] [live $cseg] [given_again R2232-$row $seg $end0]] \
-                [list 0 {1 blk.sch} 0 {0 0} 1 [list {xschem backup carried_release above} {xschem go_back 0} "xschem new_schematic destroy $w1"] {1 0 0 0 1}]
+                [list 0 {1 blk.sch} 0 {0 0} 1 [list "xschem new_schematic switch $w1" {xschem backup carried_release above} {xschem go_back 0} "xschem new_schematic destroy $w1"] {1 0 0 0 1}]
         }
         tidy .drw
     }
@@ -862,9 +864,10 @@ group S {
             set seg [logslice $z0] ; set cseg [logslice $zc] ; set end0 [endstate]
             set sess [list $::l_raised $rc $::boxn [llength $::asked_cells] [expr {$n1 - [xschem get ntabs]}] [file tail [xschem get schname]]]
             set ga [given_again R2232-$row $seg $end0]
-            check "R2232-$row THE FIRST OF TWO TABS, $name: the tab is closed, the other sheet is in the main window, and the line is the command that was given (`$line`), not the name of the place that went; that log given again closes the bench's tab and ends on the other sheet, as the session did[expr {$edited ? {, but for the autosave file of the dropped edits, which stays beside the cell (the Limit)} : {}}] (steps that raised; raised; boxes; questions; tabs closed; the sheet in front; live lines of the press; lines that name a place; given again: the replay's answer, raised, stops, boxes and forms; the end is the session's but for what stands beside the cells; what the session left beside them; what the replay left)" \
+            # (issue 2292: the close writes the line of the tab it closes before its own line, with tabs too)
+            check "R2232-$row THE FIRST OF TWO TABS, $name: the tab is closed, the other sheet is in the main window, and the line is the command that was given (`$line`), behind the line of the tab that is closed, not the name of the place that went; that log given again closes the bench's tab and ends on the other sheet, as the session did[expr {$edited ? {, but for the autosave file of the dropped edits, which stays beside the cell (the Limit)} : {}}] (steps that raised; raised; boxes; questions; tabs closed; the sheet in front; live lines of the press; lines that name a place; given again: the replay's answer, raised, stops, boxes and forms; the end is the session's but for what stands beside the cells; what the session left beside them; what the replay left)" \
                 [list {*}$sess [live $cseg] [llength [lsearch -all -glob [live $cseg] {xschem new_schematic destroy *}]] [lrange $ga 0 3] $::ga_but_beside [dict get $end0 beside] $::ga_beside] \
-                [list 0 0 [expr {$edited && $how eq {menu}}] [expr {$edited && $how eq {key}}] 1 oth.sch [expr {$TABS2232 ? [list $line] : [list "xschem new_schematic switch [list $w0 $TB]" $line]}] 0 {1 0 0 0} 1 {} [expr {$edited ? {tb~.sch} : {}}]]
+                [list 0 0 [expr {$edited && $how eq {menu}}] [expr {$edited && $how eq {key}}] 1 oth.sch [list "xschem new_schematic switch [list $w0 $TB]" $line] 0 {1 0 0 0} 1 {} [expr {$edited ? {tb~.sch} : {}}]]
         }
         tidy .drw
     }

@@ -10351,7 +10351,8 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
            * (the branch rejects read-only before its log; mirror that here).
            * Issue 2096: a save answered No is a comment, as at that branch.
            * Issue 2232: so is a save whose write failed, as at that branch */
-          if(save_schematic_declined(1)) { if(!xctx->readonly) log_action("# not saved, answered No: xschem save"); }
+          /* Issue 2293: and a save answered No at `Save an empty sheet?`, as at that branch */
+          if(save_schematic_declined(1) || (wrote_ != 1 && save_schematic_failed() == 2)) { if(!xctx->readonly) log_action("# not saved, answered No: xschem save"); }
           else if(wrote_ != 1 && save_schematic_failed() == 1) { if(!xctx->readonly) log_action("# failed: xschem save"); }
           else
           if(!xctx->readonly) log_action("xschem save");

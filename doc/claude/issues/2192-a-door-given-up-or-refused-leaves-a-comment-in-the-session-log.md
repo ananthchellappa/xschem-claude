@@ -1,6 +1,6 @@
 # 2192 — A door that was given up or refused leaves a comment in the session log, not a live line
 
-**STAMP:** `v1 claim=partial tree=4b5eb1d9e stamped=2026-12-12 fix=taken open=3`
+**STAMP:** `v1 claim=partial tree=971122bfe stamped=2026-12-14 fix=taken open=2`
 
 Item R, part 1, of the second batch of the twelfth round of the batch
 `doc/claude/left_1915_batch/`: the card
@@ -215,7 +215,7 @@ is in the Limits.
    up?"; answered "Yes: as the other doors of issue 2192"
    (`/home/analog/gbs15/R13/rulings13_USER_0729.md`). They leave the comment; nothing else
    of them was changed ("What it does now", its last part; rows `R2232-A1` to `R2232-A15`).
-2. **File > `Open in new window` (Alt+O) left at the Load form** still leaves the live
+2. **Built in issue 2293** (2026-12-14). It was: **File > `Open in new window` (Alt+O) left at the Load form** still leaves the live
    `xschem load_new_window` (measured; the same before). `repair`: the same comment, one more
    line in the `load_new_window` branch of `src/scheduler.c`. `leave`.
 3. **Properties > `Edit` whose own form is given up** (or confirmed) leaves the live `xschem

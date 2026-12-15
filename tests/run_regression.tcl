@@ -611,6 +611,8 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
                  "headless/test_way_down_that_stays_stops_replay_2253" \
                  "headless/test_log_writes_name_once_2254" \
                  "headless/test_stopped_form_line_sentence_2255" \
+                 "headless/test_replay_holds_editor_simulate_and_netlist_2298" \
+                 "headless/test_replay_end_sentence_names_each_kind_2299" \
                  "headless/test_other_form_door_says_2263" \
                  "headless/test_edit_prop_scope_asks_door_2264" \
                  "headless/test_close_quit_say_form_up_2265" \
@@ -2511,6 +2513,14 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                  "headless/test_way_down_that_stays_stops_replay_2253" \
                  "headless/test_log_writes_name_once_2254" \
                  "headless/test_stopped_form_line_sentence_2255" \
+                 "headless/test_tab_bar_doors_write_their_lines_2292" \
+                 "headless/test_three_door_lines_replay_as_the_session_2293" \
+                 "headless/test_replay_door_writes_its_file_2294" \
+                 "headless/test_typed_load_of_two_files_logs_both_2295" \
+                 "headless/test_typed_line_keeps_commands_after_a_door_2296" \
+                 "headless/test_replayed_second_view_asks_2297" \
+                 "headless/test_replay_holds_editor_simulate_and_netlist_2298" \
+                 "headless/test_replay_end_sentence_names_each_kind_2299" \
                  "headless/test_other_form_door_says_2263" \
                  "headless/test_edit_prop_scope_asks_door_2264" \
                  "headless/test_close_quit_say_form_up_2265" \

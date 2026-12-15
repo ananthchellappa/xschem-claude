@@ -2776,7 +2776,20 @@ int already_open_ask(const char *f, int new_view)
   if(!has_x) return 1;
   if(!sheet_open_where(f, wp, &level, &shown, &same, &sh)) return 1;
   if(same && !new_view) return 1;
-  if(strcmp(tcleval("already_open_by_hand"), "1")) return 1;
+  /* issue 2297: a line of a file that Tools > `Replay action log...` is running (replay_quit(live),
+   * xschem.tcl; the line is called at the top, `info level` 0) is asked as a hand is. It was
+   * not, and where the window in front shows `f` it made a second view of the sheet with no
+   * word: the later lines were carried out in the new view. The case where ANOTHER window
+   * shows the file was always asked of a replay too, by each road's own code; at Cancel the
+   * road stops the replay (replay_tab_stop(), scheduler.c). */
+  if(strcmp(tcleval("already_open_by_hand"), "1")) {
+    const char *live = Tcl_GetVar(interp, "replay_quit(live)", TCL_GLOBAL_ONLY);
+    int line_of_replay = 0;
+    if(live && atoi(live) && Tcl_EvalEx(interp, "info level", -1, 0) == TCL_OK)
+      line_of_replay = !atoi(Tcl_GetStringResult(interp));
+    Tcl_ResetResult(interp);
+    if(!line_of_replay) return 1;
+  }
   return already_open_box(f);
 }
 
@@ -3704,6 +3717,16 @@ static void destroy_tab(int *window_count, const char *win_path)
       my_strncpy(new_path, tcleval("tab_queue PREVIOUS"), S(new_path));
       tcleval("tab_queue REMOVE"); /* clear current tab from queue */
       if(n >= 1 && n < MAX_NEW_WINDOWS) {
+        /* issue 2292: THE TAB'S OWN LINE STANDS BEFORE THE CLOSE'S, WHICHEVER DOOR CLOSES. The
+         * close's line closes the tab of its name only where that tab is in front, and a tab
+         * comes in front by roads that write no line (the product's own switch, a script's):
+         * the log held the close's line alone and, given again, closed nothing. The line of
+         * the tab that is closed, with its sheet, is written here, the one place every close
+         * of a tab but the main window's passes (tab_line_log, xschem.tcl; the main window's
+         * own sheet: the `exit` branch of the dispatcher, scheduler.c). Below the tab's top
+         * level the line names the place alone. Where the close wrote a way up, the tab's
+         * line stands before it and none is written here (tab_line_way_up, xschem.tcl). */
+        tcleval(xctx->currsch > 0 ? "catch {tab_line_log 1}" : "catch {tab_line_log}");
         /* record the close in the action log / CIW (replays the tab close) */
         log_action("xschem new_schematic destroy %s", win_path);
         tclvareval("delete_ctx ", win_path, NULL);

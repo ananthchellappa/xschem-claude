@@ -390,9 +390,10 @@ group Q {
         fresh ; quiet ; set z0 [logsize]
         set rc2 [q_press {} cancel {menu_pick File {Close schematic}}]
         set seg2 [logslice $z0]
-        check "D2171-Q6 (guards) ANSWERED OK the second tab closes and the log holds the line that closes it, as before; ON A SHEET WITH NOTHING UNSAVED the entry asks nothing and writes its line as before (OK: raised, the tab closed, the live lines, comments; nothing unsaved: raised, asked, the live lines, comments)" \
+        # (issue 2292: the close writes the line of the tab it closes before its own line)
+        check "D2171-Q6 (guards) ANSWERED OK the second tab closes and the log holds the tab's own line and the line that closes it; ON A SHEET WITH NOTHING UNSAVED the entry asks nothing and writes its line as before (OK: raised, the tab closed, the live lines, comments; nothing unsaved: raised, asked, the live lines, comments)" \
             [list $rc $closed [live $seg] [comments $seg {# declined: *}] $rc2 $::q_asked [live $seg2] [comments $seg2 {# declined: *}]] \
-            [list 0 1 [list "xschem new_schematic destroy $w1"] {} 0 0 {{xschem exit}} {}]
+            [list 0 1 [list "xschem new_schematic switch [list $w1 $OTH]" "xschem new_schematic destroy $w1"] {} 0 0 {{xschem exit}} {}]
         xschem set_modify 0
     }
 }
@@ -500,6 +501,8 @@ group R {
             set rc [r_quit [list ciw_type $line]]
             set seg [logslice $z0]
             set want [list $line] ; if {[llength [door_line_commands $line]] > 1} { set want [list {xschem wire 600 -300 700 -300}] }
+            # (issue 2294: the door typed alone writes its own line with the record of its file's bytes)
+            if {[lindex $line 0] eq {replay_action_log_run}} { set want [list [replay_door_line $qf [replay_log_record $qf]]] }
             lappend got [list $rc [expr {$::r_asked > 0}] [expr {[xschem get wires] - $n0}] [expr {[live $seg] eq $want}] [comments $seg {# declined: *}]]
             if {[live $seg] ne $want} { puts "note: typed {$line}: the log holds {[live $seg]} {[comments $seg {#*}]}" }
             xschem set_modify 0

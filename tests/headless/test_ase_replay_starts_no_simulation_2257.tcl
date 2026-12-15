@@ -659,7 +659,8 @@ if {[catch {
     set kinds {}
     foreach l $::T_SAID { set k [f_kind $l] ; if {$k ne {}} { lappend kinds $k } }
     set endsaid {}
-    foreach l [lrange $::f_said $n0 end] { if {[regexp {^# replay of \{[^\}]*\}: (\d+) requests? w} $l -> n]} { lappend endsaid $n } }
+    # the door's end sentence names each kind with its count (issue 2299): the counts, added up
+    foreach l [lrange $::f_said $n0 end] { if {[regexp {^# replay of \{[^\}]*\}: ([^.]*)\.} $l -> parts_]} { set n 0 ; foreach {m_ k_} [regexp -all -inline {(?:^|; )(\d+) } $parts_] { incr n $k_ } ; lappend endsaid $n } }
     set why {} ; catch {set why [f_kind [ase::ui::status_why_up $ukey]]}
     set bwhy {} ; catch {set bwhy [f_kind [ase::ui::status_why_up $bkey]]}
     set word {} ; catch {set word [$utop.status.stat cget -text]}

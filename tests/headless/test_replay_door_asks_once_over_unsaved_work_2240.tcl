@@ -23,8 +23,8 @@
 #   T1 T2     the door's command TYPED in the Command window asks; No (and its dialog typed)
 #   A7 A8     the older command typed asks too (No; Yes)
 #   P1 P2     the command palette's entry asks as the menu's entry does (No; Yes)
-#   X1        the Execute TCL dialog: the door's command, the older command and the door's
-#             dialog given there are NOT asked; the file runs as written, as before
+#   X1 X2     the Execute TCL dialog: the door's command, the older command and the door's
+#             dialog given there ask as the menu's entry does (No; Yes) (issue 2294)
 #   A9 A10    a file given to the door by a line of a file is not asked about again
 #   A11       nothing unsaved: no box
 #   A12       a file that cannot be read: no box, the door's own sentence
@@ -108,7 +108,9 @@ wfile $LOGW "# xschem action log\nxschem wire 100 100 200 100\nset ::T_AFTER 1"
 set LOGL [file join $scratch load.log]
 wfile $LOGL "# xschem action log\nxschem load {$S(other)}\nset ::T_AFTER 1"
 set LOGO [file join $scratch outer_door.log]
-wfile $LOGO "# xschem action log\nxschem wire 300 300 400 300\nreplay_action_log_run {$LOGW}\nset ::T_OUTER 1"
+# (issue 2294: a door's line inside a file that is being replayed names the log the session
+# replayed with the record of its bytes; a line without the record stops the replay)
+wfile $LOGO "# xschem action log\nxschem wire 300 300 400 300\n[replay_door_line $LOGW [replay_log_record $LOGW]]\nset ::T_OUTER 1"
 set LOGO2 [file join $scratch outer_older.log]
 wfile $LOGO2 "# xschem action log\nxschem wire 300 300 400 300\nreplay_action_log {$LOGW}\nset ::T_OUTER 1"
 set LOGX [file join $scratch exit_force.log]
@@ -290,6 +292,8 @@ proc xdoor {answers line} { return [press $answers [list t_tclcmd $line]] }
 # the boxes without the widget that holds the keyboard (where a row's own dialog decides it)
 proc nofocus {boxes} { set o {} ; foreach b $boxes { lappend o [lreplace $b 4 4] } ; return $o }
 proc box1nf {names ans} { return [list [list {Replay action log} [words $names] {Yes No} No $ans]] }
+# the door's box raised from the Execute TCL dialog: the box holds the keyboard while it is up, as at the menu's door
+proc box1x {names ans} { return [list [list {Replay action log} [words $names] {Yes No} No .dialog $ans]] }
 # a line typed in the Command window (the line put into its entry, then its Return's command)
 proc typed {answers line} {
   return [press $answers [list t_typed $line]]
@@ -499,7 +503,7 @@ set r [typed {click:Yes} "replay_action_log $LOGW"]
 check "A8 the same typed line, Yes: the file runs as before (the boxes; the sheet ...; the sentences: the older command says none)" \
   [list [lindex $r 1] [st] [said]] [list [box1 tb.sch click:Yes] {tb.sch 1 1 0 1 0} {}]
 
-# ---- the command palette's entry asks; the Execute TCL dialog does not --------------------
+# ---- the command palette's entry asks, and so does the Execute TCL dialog ------------------
 fresh ; del R2 ; kbd_at .drw
 set c0 $::CHOOSERS
 set r [pdoor {click:No} $LOGW]
@@ -516,8 +520,18 @@ foreach line [list "replay_action_log_run $LOGW" "replay_action_log $LOGW" "repl
   set r [xdoor {click:No} $line]
   lappend x_got [list [lindex $line 0] [lindex $r 0] [lindex $r 1] $::ASKS [st]]
 }
-check "X1 THE EXECUTE TCL DIALOG: the door's command, the older command and the door's dialog given there over an unsaved edit are NOT ASKED: the file runs as written, as before the issue (for each: the command; the catch code of the dialog's button; the boxes that came up; calls of ask_save; the sheet, modified, wires, R2, the last line ran, -)" \
-  $x_got [list [list replay_action_log_run 0 {} 0 {tb.sch 1 1 0 1 0}] [list replay_action_log 0 {} 0 {tb.sch 1 1 0 1 0}] [list replay_action_log_dialog 0 {} 0 {tb.sch 1 1 0 1 0}]]
+check "X1 THE EXECUTE TCL DIALOG (issue 2240, Open 4 (a); issue 2294): the door's command, the older command and the door's dialog given there over an unsaved edit ASK THE DOOR'S ONE QUESTION as the menu's entry does; No: nothing of the file is carried out (they ran the file with no question) (for each: the command; the catch code of the dialog's button; the boxes: title, words, buttons, ring, where the keyboard is while the box stands (the dialog's text), the answer; calls of ask_save; the sheet, modified, wires, R2, the last line ran, -)" \
+  $x_got [list [list replay_action_log_run 0 [box1x tb.sch click:No] 1 {tb.sch 1 0 0 0 0}] [list replay_action_log 0 [box1x tb.sch click:No] 1 {tb.sch 1 0 0 0 0}] [list replay_action_log_dialog 0 [box1x tb.sch click:No] 1 {tb.sch 1 0 0 0 0}]]
+fresh ; del R2 ; kbd_at .drw
+set r [xdoor {click:Yes} "replay_action_log_run $LOGW"]
+check "X2 the Execute TCL dialog, Yes: the replay runs as before (the catch code of the dialog's button; the boxes, with the keyboard's place; calls of ask_save; the sheet ...)" \
+  [list [lindex $r 0] [lindex $r 1] $::ASKS [st]] [list 0 [box1x tb.sch click:Yes] 1 {tb.sch 1 1 0 1 0}]
+fresh ; del R2 ; kbd_at .drw
+set XSENT "# replay of {%s} stopped at its line 3, `xschem exit force`: the line was not carried out, because {%s} held unsaved work before the replay began and the line would discard it with no question; nothing is closed, the lines before it have been applied"
+set nm_x [xschem get schname]
+set r [xdoor {click:Yes} "replay_action_log $LOGX"]
+check "X3 THE OLDER COMMAND GIVEN IN THE EXECUTE TCL DIALOG, Yes, meets `xschem exit force` over the work that was unsaved before the replay: REFUSED as at the menu's door: the sheet keeps its edit, the file's next line is not carried out, the one sentence of that refusal (the line dropped the sheet and its autosave file there) (the catch code of the dialog's button; the boxes; the sheet ...; the sentences)" \
+  [list [lindex $r 0] [lindex $r 1] [st] [said]] [list 0 [box1x tb.sch click:Yes] {tb.sch 1 0 0 0 0} [list [format $XSENT $LOGX $nm_x]]]
 
 # ---- a file given to the door by a line of a file: not asked about again -----------------
 fresh ; del R2 ; kbd_at .drw

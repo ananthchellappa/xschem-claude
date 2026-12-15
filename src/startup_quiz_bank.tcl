@@ -8241,13 +8241,15 @@ startup_quiz::add replay-says-refused-run-lines {
        afterwards the Command window says how many requests were not carried out.}
   ok  true
   why {Since issue 2257 a replay starts no simulation of an ASE-L session: each of its
-       run lines says so in one sentence. The door counts those, and the refusals of a
-       run that is under way, and says one sentence after its own 'replayed' line, for
-       example '4 requests were refused while it was carried out'. Press Simulation >
-       Netlist and Run to run by hand.}
+       run lines says so in one sentence. The door counts what it did not carry out by
+       kind and says one sentence after its own 'replayed' line, for example '4
+       simulations of ASE-L were not started (their lines above say what to press)',
+       and that the results in the run directory are those of earlier runs (issue
+       2299).}
   proof {[P_proc ::replay_run_refused] && [P_body ::ase::run_refuse {::replay_run_refused}]
          && [P_body ::ase::ui::replay_held_said {::replay_run_refused}]
-         && [P_body ::replay_runs_say {requests were refused while it was carried out, because a simulation was already running}]}
+         && [P_body ::replay_runs_say {simulations of ASE-L were not started (their lines above say what to press)}]
+         && [P_body ::replay_runs_say {The results in the run directory are those of earlier runs, not of this replay.}]}
 }
 startup_quiz::add replay-chooser-lists-session-logs {
   type tf  kind myth  topic {The replay door}
@@ -8313,7 +8315,7 @@ startup_quiz::add typed-replay-asks-at-quit-line {
   why {Typed by hand it asks as Tools > Replay action log... does: every question of File
        > Quit Xschem, once; Cancel stops the replay there. A script that calls
        replay_action_log, and a file given to source, still end xschem as the line says.}
-  proof {[P_proc ::replay_action_log_asks] && [P_body ::replay_action_log {replay_quit_arm $file}]}
+  proof {[P_proc ::replay_action_log_asks] && [P_body ::replay_action_log {replay_quit_arm $src}]}
 }
 startup_quiz::add session-ending-in-replay-keeps-line {
   type tf  kind shipped  topic {The replay door}
@@ -8322,11 +8324,11 @@ startup_quiz::add session-ending-in-replay-keeps-line {
        the file again and asks its Quit again.}
   ok  true
   why {Where the Quit of a replayed quit line is about to end xschem, the line under way is
-       written into the session's log first, as a typed exit is. For Tools > Replay action
-       log... it is written as replay_action_log_run with the file you chose. Before, the
-       log held no line of the replay.}
+       written into the session's log first, as a typed exit is. It is written as
+       replay_action_log_run with the file and the record of its bytes, for the menu's
+       entry too. Before, the log held no line of the replay.}
   proof {[P_proc ::replay_quit_write_first] && [P_body ::replay_quit_line {replay_quit_write_first}]
-         && [P_body ::replay_quit_line_under_way {list replay_action_log_run $::replay_dialog_file}]}
+         && [P_body ::replay_quit_line_under_way {replay_door_line $::replay_dialog_file $::replay_dialog_rec}]}
 }
 startup_quiz::add own-schematic-box-title {
   type tf  kind myth  topic {Titles of boxes}
@@ -9375,6 +9377,137 @@ startup_quiz::add replay-stops-tab-line-that-makes-none {
          && [P_body ::open_sub_schematic tab_door_wraps]
          && [P_body ::hi_descend_newwin tab_door_wraps]
          && [P_body ::libmgr::open_view tab_door_log]}
+}
+# Issues 2292 to 2298: the session log's door lines, and what a replay holds. The topics
+# {The replay door} and {Replaying the session log} are full.
+startup_quiz::add tab-bar-plus-is-a-log-line {
+  type tf  kind shipped  topic {What the session log holds}
+  q   {You make a tab with the + of the tab bar, click back to the first tab and draw a
+       wire. That session's log, given again in a fresh xschem, makes the tab and draws
+       the wire on the first sheet.}
+  ok  true
+  why {The + writes its line (xschem new_schematic create) since issue 2292. Before, the
+       log held the click on a tab that no line had made, and a replay stopped there.
+       Every close of a tab writes that tab's own line before the close's line,
+       whichever door closes, and Close tab on the one tab writes xschem exit.}
+  proof {[P_body ::tab_add_by_hand {tab_door_log {xschem new_schematic create} $st}]
+         && [P_body ::tab_ctx_cmd {tab_close_line $was}]
+         && [P_has src/xinit.c {"catch {tab_line_log 1}" : "catch {tab_line_log}");}]}
+}
+startup_quiz::add ctrl-w-on-the-one-tab-is-a-log-line {
+  type tf  kind myth  topic {Closing a tab}
+  q   {With one tab open you press Ctrl-w, the sheet is cleared, and you draw on the
+       empty sheet. The session's log holds nothing of the clear, so given again it
+       draws on the sheet you had closed.}
+  ok  false
+  why {Since issue 2292 the key writes the line File > Close schematic writes there,
+       xschem exit, after the tab's own line and the way up where the tab stood in a
+       block. A close that saves at its question writes the tab's line before the
+       save's line, so a replay saves the sheet the session saved.}
+  proof {[P_body ::close_schematic_window {close_one_tab $door}]
+         && [P_body ::close_one_tab {xschem log_action [tab_close_line $was]}]
+         && [P_body ::hierarchy_ask {tab_line_way_up save}]}
+}
+startup_quiz::add save-answered-no-is-a-comment {
+  type tf  kind myth  topic {Session log: doors given up}
+  q   {You delete everything on a saved sheet, press Save and answer No at Save an empty
+       sheet?. Later you give that session's log again on the same file. The replay
+       writes the empty sheet over your design.}
+  ok  false
+  why {A save that was answered No is a comment in the log (# not saved, answered No:
+       xschem save), so a replay saves nothing there. Until issue 2293 the line was live
+       and the replay did write the empty sheet. File > Open in new window left at its
+       form is a comment too.}
+  proof {[P_has src/scheduler.c {(!saved && save_schematic_failed() == 2)}]
+         && [P_has src/callback.c {(wrote_ != 1 && save_schematic_failed() == 2)}]
+         && [P_has src/scheduler.c {log_action("# declined: xschem load_new_window");}]}
+}
+startup_quiz::add replay-entry-writes-its-file {
+  type tf  kind myth  topic {The replay door's own line}
+  q   {In one session you replay a log with Tools > Replay action log.... That session's
+       own log, given again later, opens the file chooser and waits for you.}
+  ok  false
+  why {The entry writes the door's command with the file you chose, the count of its
+       bytes and their checksum, so the log replays what that file held with no chooser.
+       If another file stands under that name by then, the replay stops at the line and
+       says so. A chooser you left is a comment (issue 2294).}
+  proof {[P_body ::replay_dialog_line {replay_door_line $path $rec}]
+         && [P_body ::replay_action_log_dialog {replay_dialog_line $press_}]
+         && [P_body ::replay_action_log_run {that file is not the log the session replayed}]}
+}
+startup_quiz::add typed-replay-command-writes-door-line {
+  type tf  kind myth  topic {The replay door's own line}
+  q   {You type replay_action_log <file> in the Command window. The session's log holds
+       the line as you typed it, with the name of the file alone.}
+  ok  false
+  why {The log holds the door's command with the file, the count of its bytes and their
+       checksum, as the menu's entry writes it. Given again when another file stands
+       under that name, the replay stops at the line and carries out nothing of that
+       file (issue 2294).}
+  proof {[P_body ::replay_action_log {replay_door_typed_line 1 $file $rec_ replay_action_log}]
+         && [P_body ::replay_door_typed_line {door_is_whole_line $own [list $cmd]}]}
+}
+startup_quiz::add execute-tcl-replay-asks-over-unsaved-work {
+  type tf  kind shipped  topic {Replay over unsaved work}
+  q   {You have unsaved edits and evaluate replay_action_log_run <file> in Tools >
+       Execute TCL command. The door asks its one question first, as the menu's entry
+       does.}
+  ok  true
+  why {Since issue 2294 the replay door's three commands ask there too: Replay here
+       anyway? Yes replays, No carries out nothing. A script, a proc and a timer that
+       call the door are not asked.}
+  proof {[P_body ::replay_door_by_hand {replay_door_tclcmd $level}]
+         && [P_body ::replay_door_tclcmd tclcmd_under_way]}
+}
+startup_quiz::add typed-load-two-files-logs-both {
+  type tf  kind shipped  topic {Typed commands}
+  q   {In a new, untouched window you type xschem load a.sch b.sch. a.sch fills the
+       window and b.sch gets a tab. The session log holds a line for each of the two
+       files.}
+  ok  true
+  why {Until issue 2295 it held the first file alone, and a replay then drew on the
+       wrong sheet. Each further file that made its tab has its own line now (xschem
+       load -gui {file}).}
+  proof {[P_has src/scheduler.c {if(own_first && tcl_braceable(f)) log_action("%s {%s}", ldl, f);}]}
+}
+startup_quiz::add typed-line-keeps-commands-after-a-door {
+  type tf  kind shipped  topic {Typed commands}
+  q   {You type xschem load ; xschem wire 0 0 100 0 in the Command window and leave the
+       Load form. The wire is drawn. The session log holds the wire.}
+  ok  true
+  why {The door you gave up is a comment, and every other command of the line that ran
+       is a line of its own, before and after the door. Until issue 2296 the commands
+       typed after the door were in no line, and a replay ended short of the session.}
+  proof {[P_body ::door_press_declined {door_typed_given_up $line}]
+         && [P_has src/actions.c {set ::door_given_up_ [door_typed_given_up}]}
+}
+startup_quiz::add replayed-second-view-asks {
+  type tf  kind myth  topic {Where a replay stops}
+  q   {A log opens bench.sch in a new tab. You give it again in an xschem whose window
+       already shows bench.sch. The replay makes a second view of the sheet without a
+       word.}
+  ok  false
+  why {A replayed line that would open the sheet in front a second time asks Already
+       open first, as a hand is asked. OK makes the second view and goes on; Cancel
+       stops the replay at that line (issue 2297).}
+  proof {[P_has src/xinit.c {if(!line_of_replay) return 1;}]}
+}
+startup_quiz::add replay-presses-no-simulate {
+  type tf  kind myth  topic {Simulate button}
+  q   {A session log holds the menu bar's Netlist and Simulate. You give it again with
+       Tools > Replay action log.... The netlist is written again and the simulator is
+       started.}
+  ok  false
+  why {While the replay runs no netlist is written, no simulation is started and none
+       is stopped, whether a line of the log asks or a proc or a timer the log set
+       going: each says one sentence with the entry to press, and the door counts them
+       at its end. Tools > OP Analyzer is not opened either. What a timer of the log
+       does after the replay has ended is not held (issue 2298).}
+  proof {[P_body ::simulate_from_button {replay_editor_held}]
+         && [P_body ::simulate {replay_editor_held sim}]
+         && [P_body ::replay_editor_held {![replay_under_way]}]
+         && [P_has src/scheduler.c {if(replay_line_held("netlist", own)) return TCL_OK;}]
+         && [P_has src/opa_window.tcl {::replay_editor_held opa]}]}
 }
 startup_quiz::add log-writes-file-name-once {
   type tf  kind myth  topic {Where a replay stops}

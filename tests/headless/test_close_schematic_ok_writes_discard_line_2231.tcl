@@ -220,8 +220,9 @@ group S {
         set got [list $rc $::boxn [expr {$n1 - [xschem get ntabs]}] [file tail [xschem get schname]] [live $seg] [comments $seg {# declined: *}]]
         foreach {w name} [xschem tab_list] { catch {xschem new_schematic switch $w ; xschem set_modify 0} }
         tabs_gone [cur]
-        check "R2231-S9 THE FIRST OF TWO TABS, EDITED, answered OK: the tab is closed and the other sheet is in front; the log holds the line of a discard that was answered here too, and no line that names the place that went (raised; the box asked; tabs closed; the sheet in front; live lines; comments)" \
-            $got [list 0 1 1 oth.sch [list {xschem exit force}] {}]
+        # (issue 2292: the close writes the line of the tab it closes before its own line)
+        check "R2231-S9 THE FIRST OF TWO TABS, EDITED, answered OK: the tab is closed and the other sheet is in front; the log holds the line of the tab that is closed and the line of a discard that was answered here too, and no line that names the place that went (raised; the box asked; tabs closed; the sheet in front; live lines; comments)" \
+            $got [list 0 1 1 oth.sch [list "xschem new_schematic switch [list $w0 $TB]" {xschem exit force}] {}]
         # one level down, the bench above edited: the box names the bench; the line is as it was
         fresh ; del RD ; quiet ; down x1 ; upd ; set lvl [at] ; set z0 [logsize]
         set rc [press ok {menu_pick File {Close schematic}}]

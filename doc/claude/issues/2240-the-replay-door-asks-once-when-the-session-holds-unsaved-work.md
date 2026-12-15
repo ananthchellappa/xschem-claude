@@ -1,6 +1,6 @@
 # 2240 — The replay door asks once when the session holds unsaved work
 
-**STAMP:** `v1 claim=fixed tree=4b2a52311 stamped=2026-12-12 fix=taken open=4`
+**STAMP:** `v1 claim=fixed tree=971122bfe stamped=2026-12-14 fix=taken open=4`
 
 Item RQ of the second batch of the twelfth round of the batch `doc/claude/left_1915_batch/`.
 THE USER'S RULING of 12 December 2026 (read from the decisions page at 07:31; the record is
@@ -197,6 +197,8 @@ issue 2267 (the door is still not asked in that dialog: Limits, Open 4).
    For (a) the condition of `ask-there-too` is met since issue 2267 (the dialog's fault is
    cured); (a) stays open here and is given by the driver to the item that owns the replay
    door (item C, part 2, of the third batch of the twelfth round).
+   (a) is BUILT in issue 2294 (2026-12-14): the dialog's own evaluation of the door's three
+   commands asks the question (`replay_door_tclcmd`; rows `X1`, `X2`). (b) stays open.
 
 ## Look card (for the user's eyes)
 

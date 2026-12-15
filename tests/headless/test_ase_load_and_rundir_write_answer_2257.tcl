@@ -360,7 +360,8 @@ if {[catch {
     set held 0
     foreach l $::T_SAID { if {[string match {ase: the simulation of * was not run again: a replay starts no simulation. Press Simulation > Netlist and Run to run it.} $l]} { incr held } }
     set endsaid {}
-    foreach l [lrange $::f_said $n0 end] { if {[regexp {^# replay of \{[^\}]*\}: (\d+) requests? w} $l -> n]} { lappend endsaid $n } }
+    # the door's end sentence names each kind with its count (issue 2299): the counts, added up
+    foreach l [lrange $::f_said $n0 end] { if {[regexp {^# replay of \{[^\}]*\}: ([^.]*)\.} $l -> parts_]} { set n 0 ; foreach {m_ k_} [regexp -all -inline {(?:^|; )(\d+) } $parts_] { incr n $k_ } ; lappend endsaid $n } }
     catch {xschem new_schematic switch $cv} ; update
     lappend out $name [list answer $ans raised $rc \
       stopped [llength [lsearch -all -glob [lrange $::f_said $n0 end] {*STOPPED*}]] \

@@ -45,6 +45,9 @@ proc opaw::color {role} {
 
 ## Key 7 and Tools > OP Analyzer: open on the selected transistor.
 proc opaw::key {} {
+  ## issue 2298: while a log is being given again the analyzer is not opened (it starts a
+  ## simulator of its own): one sentence, counted by the replay door
+  if {[llength [info procs ::replay_editor_held]] && [::replay_editor_held opa]} { return {} }
   set what none
   set name {}
   catch {lassign [rdw::_selected_instance] what name}

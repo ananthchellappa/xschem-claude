@@ -1213,10 +1213,31 @@ static void door_stop_log(const char *line)
    * door, the commands typed before it are written first, live, one line each
    * (door_typed_first, xschem.tcl: they have run); the comment then stands for the door,
    * and nothing of the line is live from the door onward. Every other press is as it was. */
-  tclvareval("catch {door_typed_first {", line, "}}", NULL);
-  if(save_schematic_declined(1)) log_action("# not saved, answered No: %s", line);
-  else if(save_schematic_failed() == 1) log_action("# failed: %s", line);
-  else log_action("# declined: %s", line);
+  /* ISSUE 2296 -- AND THE COMMANDS TYPED AFTER THE DOOR HAVE RUN TOO: `xschem wire ... ; xschem
+   * load ; xschem wire ...` answered Cancel left the second wire in no line. The typed line is
+   * taken apart at the door (door_typed_given_up, xschem.tcl): the commands before it live,
+   * this comment where the door stood, and the commands after it kept for the Command window,
+   * which writes each as its own line when the line has run. Where the door's place in the
+   * line is not certain the comment is written alone, as before. */
+  const char *kind = save_schematic_declined(1) ? "# not saved, answered No:" :
+                     save_schematic_failed() == 1 ? "# failed:" : "# declined:";
+  tclvareval("set ::door_given_up_ 0 ; catch {set ::door_given_up_ [door_typed_given_up {", line, "} {", kind, " ",
+             line, "}]}", NULL);
+  if(tclgetvar("door_given_up_") && tclgetvar("door_given_up_")[0] == '1') return;
+  log_action("%s %s", kind, line);
+}
+
+/* ISSUE 2296 -- `Already open` ANSWERED CANCEL AT THE LOAD FORM, INSIDE A TYPED LINE OF SEVERAL
+ * COMMANDS. The comment was written alone: the command typed before the door was on the
+ * sheet and in no line, nor were the commands typed after it. The typed line is taken apart
+ * at the door as door_stop_log() above takes it apart (door_typed_given_up, xschem.tcl); every
+ * other press leaves the comment alone, as before. */
+static void door_cancel_log(const char *line)
+{
+  tclvareval("set ::door_given_up_ 0 ; catch {set ::door_given_up_ [door_typed_given_up {", line,
+             "} {# declined: ", line, "}]}", NULL);
+  if(tclgetvar("door_given_up_") && tclgetvar("door_given_up_")[0] == '1') return;
+  log_action("# declined: %s", line);
 }
 
 /* ISSUE 1994 -- IS THIS `xschem load` A LINE A PERSON TYPED. The plain `xschem load <file>`
@@ -1513,7 +1534,7 @@ void ask_new_file(int in_new_window, char *filename)
         /* issue 1954: asked as before, with the one text. Issue 2109: a Cancel here is a comment
          * in the session log, door_stop_log()'s form: the live `xschem load` that the menu's
          * wrapper wrote for it waited at the Load form when the log was replayed */
-        if(!already_open_box(f)) { skip = 1; log_action("# declined: xschem load"); }
+        if(!already_open_box(f)) { skip = 1; door_cancel_log("xschem load"); }
         else asked_ok = 1; /* issue 2109 */
       }
       /* issue 1954, the new case at the open OVER this window: another window went down from the
@@ -1524,7 +1545,7 @@ void ask_new_file(int in_new_window, char *filename)
         tcleval("hand_mark_push");
         go = already_open_ask(f, 0);
         tcleval("hand_mark_pop");
-        if(!go) { skip = 1; log_action("# declined: xschem load"); } /* issue 2109: as above */
+        if(!go) { skip = 1; door_cancel_log("xschem load"); } /* issue 2109: as above */
       }
       if(!skip) {
         if(!(in_new_window || tclgetboolvar("open_in_new_window"))) {

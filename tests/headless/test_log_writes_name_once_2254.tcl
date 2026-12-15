@@ -122,7 +122,7 @@ set AGAIN "set r \[replay_action_log_run \$from\]\nrep \"door \$r\"\nrep \"sheet
 # what a session writes: the line of a load that names the file, the line of a wire, a line of
 # the Command window's writer, a result's comment line, and a line with a letter (a capital
 # omega) that ISO 8859-1 does not hold
-set SESSION "xschem log_action \"xschem load \[list \[file join \$fx \$nm\]\]\"\nxschem log_action {xschem wire 100 100 200 100}\nxschem log_action \"replay_action_log_run \[list \[file join \$fx \$lg\]\]\"\nxschem log_action -noecho \"set ::t2254_b \[list \$nm\]\"\nxschem log_action -result \"t2254_c \$nm\"\nxschem log_action \"# t2254_d \\u03a9 \$nm\"\nexit 0"
+set SESSION "xschem log_action \"xschem load \[list \[file join \$fx \$nm\]\]\"\nxschem log_action {xschem wire 100 100 200 100}\nxschem log_action \[replay_door_line \[file join \$fx \$lg\] \[replay_log_record \[file join \$fx \$lg\]\]\]\nxschem log_action -noecho \"set ::t2254_b \[list \$nm\]\"\nxschem log_action -result \"t2254_c \$nm\"\nxschem log_action \"# t2254_d \\u03a9 \$nm\"\nexit 0"
 
 if {[catch {
 
@@ -141,8 +141,8 @@ if {[lindex $r 0] != 0 || $encC eq {enc utf-8} || $encC eq {}} {
   set r [child again_c C 0 $AGAIN $LOGC]
   check "N3 THAT LOG GIVEN AGAIN in a fresh xschem (LC_ALL=C) through the door: the door answers 1; the line that gives the second log `wir<e acute>.log` to the door FINDS that file and its wire is drawn beside the log's own wire (two wires; it said `cannot read action log` and drew one); the load's line names the file (the sheet has that name; its device is not loaded: N8) (status; the report)" \
     $r [list 0 [list $encC {door 1} {sheet is the file: 1 devices 0 wires 2}]]
-  check "N1b the line that gives the second log to the door holds that file's name with the disk's bytes, once (the line, as hex)" \
-    [hex [lindex [loglines s_c replay_action_log_run] 0]] [hex "replay_action_log_run $FXB/$LOGB"]
+  check "N1b the line that gives the second log to the door holds that file's name with the disk's bytes, once (the line, as hex, without the record of the log's bytes that stands behind the name: issue 2294)" \
+    [regsub {20(3[0-9])+20([0-9a-f]{2}){8}$} [hex [lindex [loglines s_c replay_action_log_run] 0]] {}] [hex "replay_action_log_run $FXB/$LOGB"]
   check "N8 a guard, older: in an xschem whose encoding is not UTF-8 `xschem load` of the file given by a script itself, with no log in play, loads no device: the engine hands Tcl's text to the C library as it is (this issue's Limits; a row to turn when that is cured) (the second xschem's second report line)" \
     [lindex [lindex [child s_c2 C 0 "xschem load \[file join \$fx \$nm\]\nrep \"direct load: devices \[xschem get instances\]\"\nxschem set_modify 0\nexit 0"] 1] 1] {direct load: devices 0}
   if {$PARENT_UTF8} {

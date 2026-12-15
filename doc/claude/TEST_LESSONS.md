@@ -3605,6 +3605,23 @@ the full regression. When a row is added that calls `ase::sim_register`, put
 - **A row that compares two answers of the product with each other cannot fail on a
   product that is wrong both times the same way** (the same pass, row X1R9: a replay that
   stopped at one unknown line in both cases passed it). Spell the expected value out.
+- **A menu pick made by a child's own script is script text, and the questions asked of a
+  hand alone are not asked** (issue 2293, rows `S3`, `S4`: `Save an empty sheet?` did not
+  come, also from an `after idle` step, because `info script` is still the child's file).
+  Wrap the pick in the mark the Command window sets for a typed line (`typed_mark_on`,
+  `typed_mark_off`), or type the command in the Command window's line.
+- **`info frame`'s `proc` key names the proc whose call frame is current, not the proc that
+  holds the command**: a timer's script run inside a proc's `vwait` carries that proc's name
+  (issue 2294: the test for "the Execute TCL dialog's own evaluation" took a timer's call
+  for it; row `S11` of the 2240 suite caught it). Test the frame's `cmd` as well, and stop
+  the walk at the first `vwait` or `tkwait`.
+- **The editor's `simulate` stands at a box where the simulator's command needs a terminal
+  that is not installed**, and a child whose boxes are stood in for returns before the
+  start: the row then reads "0 starts" for the wrong reason (issue 2298). Give the child a
+  command with no terminal (`set sim(spice,$def,cmd) {true}`) and stand in `execute`.
+- **A mark that "holds while this is still the file being read" does not hold inside a
+  file that the marked door reads** (issue 2294: the palette's mark is gone inside the
+  replayed log). What a door must know there is noted by the door for the length of its run.
 
 ## 7. Scope
 

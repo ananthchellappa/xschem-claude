@@ -14,7 +14,8 @@
 #   W1  a display: the typed `replay_action_log_run <file>`, the box answered No: the new
 #       log's last live line is the typed line; the Quit's own line is not in it
 #   W2  the same by Tools > `Replay action log...`: the menu entry's command
-#   W3  the older typed command `replay_action_log <file>` (issue 2229): the typed line
+#   W3  the older typed command `replay_action_log <file>` (issue 2229): the door's own
+#       command with the file and its record (issue 2294)
 #   W4  nothing unsaved (no box): the typed line
 #   W5  Cancel: the line is written by its wrapper as before, once, with its answer
 #   W6  A REPLAY OF W1's LOG IN A FRESH XSCHEM ends as that session ended: the file's wire
@@ -148,6 +149,11 @@ if {$LOGFN ne {} && [file exists $LOGFN]} {
 }
 
 # N1: without a display
+# (issue 2294: the door's line carries the record of the log it read: the count of its bytes and
+# their checksum, as the product works them out)
+proc doorrec {text} { return [list [string length $text] [replay_log_sum $text]] }
+set RW [doorrec "# xschem action log\nxschem wire 100 100 200 100\nxschem exit closewindow force\n"]
+set RQ [doorrec "# xschem action log\nxschem unselect_all\nxschem exit closewindow force\n"]
 set r [child n1 {} "xschem wire 300 300 400 300\nset r \[replay_action_log_run \[file join \$d quit.log\]\] ; rep \"after the door: \$r\"\nexit 9"]
 check "N1 WITHOUT A DISPLAY (a second xschem, the door called by its script, an unsaved wire): the quit line runs as written, xschem ends at it with status 0, and its log holds no line of the replay (no wrapper writes there; as before this issue) (status; the report; the log's lines of the door or of a Quit)" \
   [list [lindex $r 0] [lindex $r 1] [lsearch -all -inline -regexp [loglines n1] {replay_action_log|exit}]] [list 0 {} {}]
@@ -167,15 +173,15 @@ if {!$GUI} {
     lappend got [list [lindex $r 0] [lindex $r 1] [loglines $tag]]
   }
   check "W1 THE TYPED LINE, the Quit goes through (the box answered No): the process ends inside the line with status 0, and the new session's log holds the typed line as its last live line; the Quit's own line is not in it (status; the report; the log's lines)" \
-    [lindex $got 0] [list 0 {{box Ask Save wires 1}} {{replay_action_log_run wire.log}}]
+    [lindex $got 0] [list 0 {{box Ask Save wires 1}} [list [concat {replay_action_log_run wire.log} $RW]]]
   check "W2 Tools > `Replay action log...`, the chooser answered with the file, No: status 0, and the log holds the door's own command WITH THE FILE THE CHOOSER GAVE (not the menu entry's command, which names no file)" \
-    [lindex $got 1] [list 0 {{box Ask Save wires 1}} {{replay_action_log_run wire.log}}]
-  check "W3 the older typed command `replay_action_log <file>` (issue 2229), No: status 0, and the log holds the typed line" \
-    [lindex $got 2] [list 0 {{box Ask Save wires 1}} {{replay_action_log wire.log}}]
+    [lindex $got 1] [list 0 {{box Ask Save wires 1}} [list [concat {replay_action_log_run wire.log} $RW]]]
+  check "W3 the older typed command `replay_action_log <file>` (issue 2229), No: status 0, and the log holds the door's own command with the file and its record in the place of the typed line (issue 2294: the typed line named the file alone)" \
+    [lindex $got 2] [list 0 {{box Ask Save wires 1}} [list [concat {replay_action_log_run wire.log} $RW]]]
   check "W4 the typed line with NOTHING UNSAVED (no box): xschem ends at the quit line with status 0, and the log holds the typed line" \
-    [lindex $got 3] [list 0 {} {{replay_action_log_run quit.log}}]
+    [lindex $got 3] [list 0 {} [list [concat {replay_action_log_run quit.log} $RQ]]]
   check "W5 CANCEL: xschem stays with the wire, and the line is written by its wrapper as before, ONCE, with its answer (status of the script's own end; the report; the log's lines)" \
-    [lindex $got 4] [list 7 {{box Ask Save wires 1} {after the door: wires 1 modified 1}} {{replay_action_log_run wire.log} {#= 0}}]
+    [lindex $got 4] [list 7 {{box Ask Save wires 1} {after the door: wires 1 modified 1}} [list [concat {replay_action_log_run wire.log} $RW] {#= 0}]]
 
   # W6: THE LOG OF W1's SESSION, GIVEN AGAIN IN A FRESH XSCHEM (on the files that session
   # started from). The session ended so: the wire drawn, one box `Ask Save`, No, xschem
@@ -200,10 +206,10 @@ if {!$GUI} {
   set road {file copy -force [file join $d wire.log] [file join $d {wi re$.log}] ; proc ::tk_getOpenFile {args} { return [file join $::d {wi re$.log}] } ; menu_pick Tools {Replay action log...}}
   set r [child w8_menu_name {gui} "set w0 \[xschem get wires\]\nafter 100 \[list poll b3 \[clock milliseconds\]\]\n$road\nupdate\nrep \"after the door: wires \[expr {\[xschem get wires\] - \$w0}\] modified \[xschem get modified\]\"\nxschem set_modify 0\nexit 7"]
   set l8 [loglines w8_menu_name]
-  set word {not one line of two words}
-  if {[llength $l8] == 1 && ![catch {llength [lindex $l8 0]} n8] && $n8 == 2} { set word [lindex [lindex $l8 0] 1] }
-  check "W8 A FILE NAME WITH A BLANK AND A `\$` (`wi re\$.log`), Tools > `Replay action log...`, No: status 0, and the line written first is ONE Tcl command of two words whose second word is the file's name, letter for letter (status; the report; the log's lines; the second word of the line)" \
-    [list [lindex $r 0] [lindex $r 1] $l8 $word] [list 0 {{box Ask Save wires 1}} {{replay_action_log_run {wi re$.log}}} {wi re$.log}]
+  set word {not one line of four words}
+  if {[llength $l8] == 1 && ![catch {llength [lindex $l8 0]} n8] && $n8 == 4} { set word [lindex [lindex $l8 0] 1] }
+  check "W8 A FILE NAME WITH A BLANK AND A `\$` (`wi re\$.log`), Tools > `Replay action log...`, No: status 0, and the line written first is ONE Tcl command of four words (the command, the file's name, the count of its bytes and their checksum: issue 2294) whose second word is the file's name, letter for letter (status; the report; the log's lines; the second word of the line)" \
+    [list [lindex $r 0] [lindex $r 1] $l8 $word] [list 0 {{box Ask Save wires 1}} [list [concat [list replay_action_log_run {wi re$.log}] $RW]] {wi re$.log}]
   set LOG8 [logfile w8_menu_name]
   set r [child w9_replay_name {gui} "set ::t_ch 0\nproc ::tk_getOpenFile {args} { incr ::t_ch ; return {} }\nafter 100 \[list poll b3 \[clock milliseconds\]\]\nset r \[replay_action_log_run \$from\] ; rep \"after the door: \$r wires \[xschem get wires\] choosers \$::t_ch\"\nxschem set_modify 0\nexit 7" $LOG8]
   check "W9 THAT LOG GIVEN AGAIN in a fresh xschem: no chooser, the file with the blank and the `\$` in its name runs again (its wire is drawn, the box sees it), the Quit asks once, No ends xschem with status 0 (the log has lines; status; the report; the saved bench holds the wire)" \

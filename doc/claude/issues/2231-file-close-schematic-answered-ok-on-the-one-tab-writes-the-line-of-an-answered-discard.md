@@ -1,6 +1,6 @@
 # 2231 — File > `Close schematic` answered `OK` on the one tab writes the line of a discard that was answered
 
-**STAMP:** `v1 claim=fixed tree=4b5eb1d9e stamped=2026-12-12 fix=taken open=3`
+**STAMP:** `v1 claim=fixed tree=971122bfe stamped=2026-12-14 fix=taken open=2`
 
 Item R, part 1, of the second batch of the twelfth round of the batch
 `doc/claude/left_1915_batch/`: the card
@@ -77,7 +77,7 @@ The same holds with the tabs off, in the one window (measured by hand).
 1. **One level down, the sheet above edited, answered `OK`**: the log still holds the bare
    `xschem exit` (the Limit above). `build`: a word of its own for the command that drops
    the files of the sheets the box named, without asking. `leave`.
-2. **The tab menu's `Close tab` on the one tab, answered `OK`, writes no line at all**
+2. **Built in issue 2292** (2026-12-14). It was: **The tab menu's `Close tab` on the one tab, answered `OK`, writes no line at all**
    (measured; the same before): the sheet is cleared and the log holds nothing of it. A
    replay keeps the sheet and its edits. `build`: the entry's line as File > `Close schematic`
    writes it. `leave`.

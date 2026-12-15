@@ -1,6 +1,6 @@
 # 2233 — A session that ends inside a replay writes the line under way into its log first
 
-**STAMP:** `v1 claim=fixed tree=da2c31c76 stamped=2026-12-11 fix=taken open=2`
+**STAMP:** `v1 claim=fixed tree=971122bfe stamped=2026-12-14 fix=taken open=0`
 
 Item RA of the second batch of the twelfth round of the batch `doc/claude/left_1915_batch/`:
 the card `older-a-session-that-ends-inside-a-replay-leaves-nothing-of-the-replay-in-its-own-log`,
@@ -72,10 +72,10 @@ for the menu entry's command the file that `replay_action_log_dialog` noted.)
 
 ## Open (the user's to decide)
 
-1. OPEN (item R's ground, part 2). The line Tools > `Replay action log...` writes when its
+1. **Built in issue 2294** (2026-12-14). It was: OPEN (item R's ground, part 2). The line Tools > `Replay action log...` writes when its
    replay CAME BACK is the entry's command, with no file: a replay of such a log opens the
    chooser and waits for a file. Options: `name-the-file` there too, `leave`. The line
    written FIRST names the file since the repair pass (ruling 1 of `rulings13_RA.md`).
-2. OPEN, low. The door reached by the command palette writes no line when its replay ends
+2. **Built in issue 2294** (2026-12-14). It was: OPEN, low. The door reached by the command palette writes no line when its replay ends
    the session (Limits). Options: `name-the-file` there too (the palette's run would go
    through a wrapper that `door_press_wrapper` knows), `leave`.

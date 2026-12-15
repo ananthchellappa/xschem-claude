@@ -1,6 +1,6 @@
 # 2232 — Lines of the session log that did not replay as the session went: a Quit's save names its tab, a tab's line stops a replay where its tab is not open, a close writes what the session closed, a typed line keeps its first commands
 
-**STAMP:** `v1 claim=fixed tree=4b5eb1d9e stamped=2026-12-12 fix=taken open=7`
+**STAMP:** `v1 claim=fixed tree=971122bfe stamped=2026-12-14 fix=taken open=5`
 
 Item R, part 2, of the second batch of the twelfth round of the batch
 `doc/claude/left_1915_batch/`: the card
@@ -252,7 +252,19 @@ the log: the lines above where the older ones stood.
   again (measured by both readers: one box). Open 3.
 - With separate windows a click into another window writes no line (issue 2171's Limit):
   an EDIT typed after such a click lands, at a replay, in the window the replay has in
-  front. Only the close of the main window's sheet names its window (point 5).
+  front. Only the close of the main window's sheet names its window (point 5). The same
+  holds after a close: which window is in front after it is in no line, so the lines after
+  the close land, at a replay, in the window the replay has in front then, and an `xschem
+  save` there writes THAT window's file (measured on 2026-12-14 with three windows
+  `tb.sch`, `t2.sch`, `t3.sch`, the middle one closed, then a wire and a save: the session
+  wrote `tb.sch`; the replay wrote `t3.sch`, 140 bytes for 119, and left `tb.sch`).
+  A WAY UP is such a line too: a window one level down that is closed with Ctrl-w writes
+  `xschem go_back 0` with no line of its window before it, and given again the way up
+  itself is carried out in the window the replay has in front (measured on 2026-12-14, two
+  windows, each one level down, the first closed with Ctrl-w, then a wire and a save: the
+  way up went up in the OTHER window and the save wrote that window's bench, 179 bytes for
+  158, where the session wrote the main window's sheet, 140). With tabs the tab's own line
+  stands before the way up and before the save of the close's question (issue 2292).
 - The tab's line stops only a replay of the door (Tools > `Replay action log...`, and
   `replay_action_log <file>` typed by hand). A log given to `source`, or to
   `replay_action_log` by a script, runs as it did. A stop inside a file that a line of
@@ -311,7 +323,7 @@ the log: the lines above where the older ones stood.
 4. **Built** (it was: a typed line of several commands ending in `xschem clear schematic`
    or `xschem load -inplace {<file>}`, answered `Yes`, has no line of the save): point 7,
    rows `R2232-Y6` to `Y8`.
-5. **A save answered `No` before an empty sheet goes over a design** writes the live
+5. **Built in issue 2293** (2026-12-14). It was: **A save answered `No` before an empty sheet goes over a design** writes the live
    `xschem save`. `build`: a comment, as for the save's other two questions. `leave`.
    Recommended: `build`, after it is measured.
 6. (confirm) A save whose write failed is the COMMENT `# failed: xschem save` (the card
@@ -322,7 +334,7 @@ the log: the lines above where the older ones stood.
    live line** (older; the Limit above): the replay asks again. `build`: the line of an
    answered discard, as issue 2231 built for File > `Close schematic`. `leave`: a box is
    the safe side. Recommended: `leave`.
-8. **A line that makes a tab and makes none does not stop a replay** (the Limit above, with
+8. **Built in issue 2252** (2026-12-14). It was: **A line that makes a tab and makes none does not stop a replay** (the Limit above, with
    what each line does): the lines after it then run in a session with fewer tabs, and a
    close's line clears the sheet in front. `build`: each of those lines stops the replay
    with one sentence where no tab came of it (three branches of the dispatcher and the

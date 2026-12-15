@@ -249,7 +249,9 @@ group Q {
   fresh ; del R2
   set LOGIN [file join $scratch session_inner.log] ; set LOGOUT [file join $scratch session_outer.log]
   wfile $LOGIN "# xschem action log\nxschem exit closewindow force"
-  wfile $LOGOUT "# xschem action log\nset ::T_INNER \[replay_action_log_run [list $LOGIN]\]\nexit"
+  # (issue 2294: the door's line inside a file that is being replayed carries the record of the
+  # log's bytes; a line without it stops the replay)
+  wfile $LOGOUT "# xschem action log\nset ::T_INNER \[[replay_door_line $LOGIN [replay_log_record $LOGIN]]\]\nexit"
   set ::T_INNER {}
   set r [press {cancel cancel} [list replay_action_log_run $LOGOUT]]
   check "Q15 a file whose line gives another file to the door: the inner file's quit line asks (Cancel: the inner door answers 0) and the outer file's `exit` line asks (Cancel: the outer door answers 0): two questions, two sentences, xschem is not ended; after it `exit` is the command it found and no file is listed as running" \
@@ -447,12 +449,15 @@ set w0 [xschem get wires]
     set r [child $tag {gui log} "$typer\nafter 100 \[list poll $button \[clock milliseconds\]\]\n$road\nupdate\nrep \"after the door: wires \[expr {\[xschem get wires\] - \$w0}\] modified \[xschem get modified\]\"\nxschem set_modify 0\nexit 7"]
     lappend got [list [lindex $r 0] [lindex $r 1] [joinlog $tag]]
   }
-  check "X6 (the join with issue 2171) A FILE WHOSE LINES DRAW A WIRE AND THEN MEET THE QUIT LINE, by the two real roads, each in a second xschem that writes its own session log. CANCEL at `Ask Save`: xschem stays with the wire, and the line that did the work is LIVE in the new log (typed: the line and its answer `#= 0`; the menu: its entry's command), not a `# failed:` or `# declined:` comment. THE QUIT GOES THROUGH (No): the process ends inside that line with status 0, and the new log holds that line, written first (issue 2233), and not the Quit's own (for each of Cancel typed, Cancel by the menu, No typed, No by the menu: the status; the report's lines; the new log's live lines, answers and comments of a line that did not run)" \
+  # (issue 2294: the door's line carries the record of the log it read)
+  set t_w "# xschem action log\nxschem wire 100 100 200 100\nxschem exit closewindow force\n"
+  set RW [list [string length $t_w] [replay_log_sum $t_w]]
+  check "X6 (the join with issue 2171) A FILE WHOSE LINES DRAW A WIRE AND THEN MEET THE QUIT LINE, by the two real roads, each in a second xschem that writes its own session log. CANCEL at `Ask Save`: xschem stays with the wire, and the line that did the work is LIVE in the new log (typed: the line and its answer `#= 0`; the menu: the door's command with the file the chooser gave, issue 2294), not a `# failed:` or `# declined:` comment. THE QUIT GOES THROUGH (No): the process ends inside that line with status 0, and the new log holds that line, written first (issue 2233), and not the Quit's own (for each of Cancel typed, Cancel by the menu, No typed, No by the menu: the status; the report's lines; the new log's live lines, answers and comments of a line that did not run)" \
     $got \
-    [list [list 7 {{box Ask Save} {after the door: wires 1 modified 1}} {{replay_action_log_run wire.log} {#= 0}}] \
-          [list 7 {{box Ask Save} {after the door: wires 1 modified 1}} {replay_action_log_dialog}] \
-          [list 0 {{box Ask Save}} {{replay_action_log_run wire.log}}] \
-          [list 0 {{box Ask Save}} {{replay_action_log_run wire.log}}]]
+    [list [list 7 {{box Ask Save} {after the door: wires 1 modified 1}} [list [concat {replay_action_log_run wire.log} $RW] {#= 0}]] \
+          [list 7 {{box Ask Save} {after the door: wires 1 modified 1}} [list [concat {replay_action_log_run wire.log} $RW]]] \
+          [list 0 {{box Ask Save}} [list [concat {replay_action_log_run wire.log} $RW]]] \
+          [list 0 {{box Ask Save}} [list [concat {replay_action_log_run wire.log} $RW]]]]
 }
 }
 

@@ -9897,7 +9897,12 @@ int carried_levels_release(void)
    * written first is the command a close that asks runs before its own walk (hierarchy_close,
    * xschem.tcl: `xschem backup carried_release above`, carried_levels_let_go()): the tab of
    * the replay gives up its record of the sheets it only carries, no file is touched, the way
-   * up shows the bench as its file has it and the destroy line finds nothing to ask about. */
+   * up shows the bench as its file has it and the destroy line finds nothing to ask about.
+   * ISSUE 2292: THE TAB'S OWN LINE STANDS BEFORE THEM. These lines name no tab; given again,
+   * they were carried out in whatever tab was in front there. The line of the tab that is
+   * closed is written first, the place alone, and the close writes no second one
+   * (tab_line_way_up, xschem.tcl). */
+  tcleval("catch {tab_line_way_up}");
   log_action("xschem backup carried_release above");
   for(i = 0; i < xctx->currsch && i < CADMAXHIER; ++i) log_action("xschem go_back 0");
   return 1;
@@ -9987,7 +9992,9 @@ int carried_levels_release_wide(void)
   if(!any) return 0;
   carried_levels_let_go();
   /* the log line only, one for each level the tab is down: see carried_levels_release(); and
-   * before them the line that lets a replay's tab let go (issue 2232, there) */
+   * before them the line that lets a replay's tab let go (issue 2232, there), and before
+   * that one the tab's own line (issue 2292, there) */
+  tcleval("catch {tab_line_way_up}");
   log_action("xschem backup carried_release above");
   for(i = 0; i < xctx->currsch && i < CADMAXHIER; ++i) log_action("xschem go_back 0");
   return 1;

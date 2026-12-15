@@ -39,8 +39,12 @@ catch {test_sim_registry_isolate}
 set ::T_SCRATCH replayrefused2195
 source [file join $here run_doors_fixture_2122.tcl]
 
-set ONE "# replay of {%s}: 1 request was refused while it was carried out, because a simulation was already running (a replay does not wait for a run to end). Give it again by hand when that simulation has ended."
-set MANY "# replay of {%s}: %d requests were refused while it was carried out, because a simulation was already running (a replay does not wait for a run to end). Give them again by hand when that simulation has ended."
+# the door's end sentence names each kind it counted with its own words (issue 2299): run lines
+# that a replay did not start, and requests refused because a simulation was already running
+set TAIL { A replay starts no simulation, stops none and writes no netlist. The results in the run directory are those of earlier runs, not of this replay.}
+set ONE "# replay of {%s}: 1 simulation of ASE-L was not started (its line above says what to press).$TAIL"
+set MANY "# replay of {%s}: %d simulations of ASE-L were not started (their lines above say what to press).$TAIL"
+set MIXED "# replay of {%s}: 1 simulation of ASE-L was not started (its line above says what to press); 2 requests were refused because a simulation was already running (give them again by hand when that simulation has ended).$TAIL"
 
 ## the timers of the door's count that are waiting now
 proc t_door_timers {} {
@@ -60,13 +64,14 @@ lappend u [t_ans replay_action_log_run $F0] [t_ans set ::replay_runs(counting)] 
 ## a door inside a door, and a refusal counted while the outer one runs its file
 set FIN [file join $scratch inner.log] ; set FOUT [file join $scratch outer.log]
 t_wr $FIN "# xschem action log\nreplay_run_refused\n"
-t_wr $FOUT "# xschem action log\nset ::T_INNER \[replay_action_log_run [list $FIN]\]\nset ::T_MID \[list \$::replay_runs(counting) \$::replay_runs(refused) \$::replay_runs(depth)\]\n"
+## (issue 2294: the door's line inside a replayed file carries the record of the log's bytes)
+t_wr $FOUT "# xschem action log\nset ::T_INNER \[[replay_door_line $FIN [replay_log_record $FIN]]\]\nset ::T_MID \[list \$::replay_runs(counting) \$::replay_runs(refused) \$::replay_runs(depth)\]\n"
 set ::T_INNER {} ; set ::T_MID {}
 lappend u [t_ans replay_action_log_run $FOUT] $::T_INNER $::T_MID [t_ans set ::replay_runs(depth)]
 set said1 [t_ans replay_runs_say]
 lappend u $said1 [t_ans set ::replay_runs(counting)] [t_ans replay_runs_say]
-check "U1 a refusal outside a replay is not counted (the count is closed); a door over a file with no run line counts nothing, leaves no timer and is closed at its end; a refusal made by a line of a file that a line of the door's file gave to the door is counted by the OUTER door, whose count is still open inside its file and is said once (answers: the hook outside a door; refused; counting; the plain door; counting after it; timers it left; doors under way; the outer door; the inner door; {counting refused depth} after the inner one; doors under way at the end; the count said; counting after it; said a second time)" \
-  $u [list {} 0 0 1 0 0 0 1 1 {1 1 1} 0 1 0 0]
+check "U1 a refusal outside a replay is not counted (the count is closed); a door over a file with no run line counts nothing, leaves no timer and is closed at its end; a refusal made by a line of a file that a line of the door's file gave to the door is counted by the OUTER door, whose count is still open inside its file and is said once: with a display by the call made here after the door, with no display when the door comes back, so that the call here finds the count closed (issue 2298) (answers: the hook outside a door; refused; counting; the plain door; counting after it; timers it left; doors under way; the outer door; the inner door; {counting refused depth} after the inner one; doors under way at the end; the count said; counting after it; said a second time)" \
+  $u [list {} 0 0 1 0 0 0 1 1 {1 1 1} 0 [expr {[info exists ::has_x] && $::has_x ? 1 : 0}] 0 0]
 foreach id [after info] { if {![catch {after info $id} i] && [string match {*replay_runs_end*} [lindex $i 0]]} { after cancel $id } }
 
 ## ── U2: the bound of the count's wait is what the code counts (both arms) ────────────
@@ -184,8 +189,8 @@ t_callkey $cv ; t_callkey $cv
 update
 set closed [t_until {t_count_closed} 30000]
 t_settle 400
-check "S7 WHOEVER PRESSED: a log of one run line, which a replay does not run again (issue 2257, the third repair pass; until it the line was refused by the run under way), and the run key pressed TWICE BY HAND before the next idle moment, each press refused by the hand's run that is under way: three requests were not carried out while the replay was, and the sentence says 3 requests, not 3 of the file's lines (the door's answer; the lines; the count closed)" \
-  [list $r7 [t_ciw_new] $closed] [list 1 [list HELD "# replayed action log {$FS}" REFUSED REFUSED [format $MANY $FS 3]] 1]
+check "S7 WHOEVER PRESSED: a log of one run line, which a replay does not run again (issue 2257; until it the line was refused by the run under way), and the run key pressed TWICE BY HAND before the next idle moment, each press refused by the hand's run that is under way: three requests were not carried out while the replay was, and the sentence names each by its kind (issue 2299): 1 simulation not started and 2 requests refused, whoever asked (the door's answer; the lines; the count closed)" \
+  [list $r7 [t_ciw_new] $closed] [list 1 [list HELD "# replayed action log {$FS}" REFUSED REFUSED [format $MIXED $FS]] 1]
 
 ## ── S8: the older command typed in the Command window counts as the door does ────────
 t_ciw_mark
