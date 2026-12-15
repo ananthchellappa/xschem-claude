@@ -23,7 +23,7 @@ the table below it):
 | `src/move.c` | `remove_move_orphan_wires()` | part 2: leaves a wire whose free end is one of those; says nothing any more and ANSWERS the number of wires it removed (`static int`, was `static void`) |
 | `src/move.c` | `move_objects()` | part 2: counts what the pass removed over the legs of the attempt that is kept (`orph`, `orph_j`, `orph_alt`) and says the sentence once, in the END's accept arm |
 | `src/xschem.h` | `Xschem_ctx.stretch_grabbed_nfree` | part 2: the one new field |
-| `src/startup_quiz_bank.tcl` | `free-end-stays-when-its-device-is-dragged` | part 2: one new question, topic `Wires` (its sixth and last place) |
+| `src/startup_quiz_bank.tcl` | `free-end-stays-when-its-device-is-dragged` | part 2: one new question, topic `Wires on a dragged device` since the join (see the last section) |
 | `src/startup_quiz_bank.tcl` | `drag-out-and-back-gives-wire-ends-back` | the small pass: its `why` reworded (ruling 1), then shortened to its budget; text only |
 | `tests/headless/test_free_end_stays_when_its_device_is_dragged_2326.tcl` | | part 2: NEW suite, registered in both lists of `tests/run_regression.tcl` right before `test_no_untitled_litter` |
 | `tests/headless/wireedit/test_wireedit_09_orphan_stub.tcl` | | part 2: its rows turned, with the reason in its head (in no list of the regression) |
@@ -1085,3 +1085,13 @@ Autosave files in the copy outside the harness's scratch: 0, and no `untitled*` 
 paragraph names another item's copy and folder for my writes (`/home/analog/g15e`,
 `R15/E/r2/`); its first line and the caller name `/home/analog/g15b` and `R15/B/r2/`, and I
 wrote in those two only.
+
+## The join of the tips (by the driver, 15 December)
+
+In its own copy part 2's question `free-end-stays-when-its-device-is-dragged` took the last
+place of the topic `Wires`. The hover item of the same half (issue 2330) put its question
+`hover-box-on-a-wire-corner` in that topic too, so the merged bank held one question too many
+there and row A8 of `test_startup_quiz` was red in the merged copy on all three arms. In the
+merged copy the question of part 2 moved to the topic of part 1's question, `Wires on a
+dragged device`. Its text, its answers and its proof are unchanged.
+

@@ -8018,9 +8018,9 @@ startup_quiz::add drag-out-and-back-gives-wire-ends-back {
          && [P_has src/cadence_style_rc {set cadence_compat 1}]}
 }
 
-# Issue 2326 (the last place of Wires).
+# Issue 2326.
 startup_quiz::add free-end-stays-when-its-device-is-dragged {
-  type mc  kind howto  topic {Wires}
+  type mc  kind howto  topic {Wires on a dragged device}
   q   {A resistor has a net label on a pin and one wire you drew from that pin to
        nowhere: its far end is free. You drag the resistor two grid steps along that wire,
        with the drag that takes the wires on its pins along. What happens to the wire?}
