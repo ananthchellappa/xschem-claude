@@ -133,7 +133,9 @@ clears a pin under the cursor.
   crosshair's place instead** (`action_pos()`, `src/callback.c`), as its object pick does:
   the pin must lie within the pick radius of a snap point. A pin off the grid by more than
   that radius is then reached by a finer snap or a wider view
-  (`doc/claude/issues/2162-*.md`, Limits).
+  (`doc/claude/issues/2162-*.md`, Limits); a wider view helps only up to the
+  radius's bound of one snap step, a step counting as ten units at least
+  (issue 2305, Limits).
 
 ### 4.2 Selecting a pin (mouse)
 - With the toggle ON, a left-click whose cursor is within the tight snap radius
@@ -152,6 +154,24 @@ clears a pin under the cursor.
   the symbol's pin-layer rectangle carried through the instance's rotation,
   flip and origin. At an ordinary zoom, where the radius covers the square,
   nothing changes.
+- **The radius is never more than one snap step of the sheet, a step counting
+  as ten units at least** (issue 2305, 2026-12-15; `PIN_REACH_MAX` and the
+  window's `cadsnap` in `pins_in_pick_radius()`, `src/findnet.c`). A distance
+  on the screen does not shrink when the drawing does: on a sheet seen from
+  far away it reached from a small device's pin to the device's middle, and a
+  click on the middle took a pin. The rule is the smaller of the screen's
+  distance and the larger of ten units and the snap step of the window asked,
+  edge included, for every caller of the one walk (the hover outline, the
+  press, Shift and a click, the deselect mode, `xschem select_same_net <x>
+  <y>`, `xschem pin_at`). A snap finer than ten units does not shrink the
+  radius; a snap coarser than ten units widens it to one step, so that a pin
+  off that snap's grid is still within reach of a snap point in a view whose
+  screen distance reaches that far. With a crosshair
+  that stands for the pointer and a snap of ten units, in a view whose screen
+  distance is ten units or more, the snap points that take a pin lying on the
+  ten-unit grid are the pin's own and its four neighbours, less each
+  neighbour to which another pin is nearer (or as near, and earlier in the
+  sheet's order); zoomed in further it is the pin's own alone.
 - Rubber-band / area selection picking up pins is **optional for v1** (may ship
   click-only first); if implemented it mirrors the polygon-vertex area rule.
 

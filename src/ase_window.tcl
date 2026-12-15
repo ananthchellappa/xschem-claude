@@ -7456,11 +7456,16 @@ proc ase::ui::sod_term_edge_on {n px py} {
 # IN RANGE. A pin counts when the pin-select click would reach it AND it is
 # within 10 schematic units. The first is `xschem pin_at -all`'s own test: the
 # point is within 12 screen pixels of the pin (a radius that grows with the
-# zoom value), or inside the pin's drawn rectangle, which keeps the whole of
-# that square the pin when the sheet is zoomed in until the radius is smaller
-# than it. The second bound is what keeps the body of a source pickable on a
-# sheet seen from far away, where the pixel radius alone reaches from a
-# source's pin to the middle of its body.
+# zoom value, and since issue 2305 never past one snap step of the sheet, a
+# step counting as ten units at least), or inside the pin's drawn rectangle,
+# which keeps the whole of that square the pin when the sheet is zoomed in
+# until the radius is smaller than it. The second bound is this proc's own and
+# does not follow the snap. It decides where the probe reaches further than
+# ten units: on a sheet seen from far away under a snap coarser than ten
+# units, where the probe lists a pin from as far as one snap step and the body
+# of a source 30 units from its pins would be its pin again under a snap of
+# 40; and inside a pin square wider than ten units. Under a snap of ten units
+# or less the probe's own bound is the same ten units.
 #
 # WHICH PIN. `pin_at -all` answers nearest first (then instance, then pin
 # index). A pin of something that is not a device (sod_inst_is_device: a net

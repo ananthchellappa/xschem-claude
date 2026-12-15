@@ -31,6 +31,19 @@
 # the window.  pa_radius reads it at the moment of use; where a row needs a
 # particular radius it SETS the zoom (pa_set_radius) and reads the radius back.
 #
+# AND IT IS NEVER MORE THAN ONE SNAP STEP OF THE SHEET (issue 2305): the smaller
+# of that product and the larger of ten units and the sheet's snap.  These rows
+# run under the snap of ten units (row PA2f reads it), where the bound is ten
+# units; the snap's part of the rule is held by rows R7, D5 and K of
+# tests/headless/test_pin_reach_one_grid_step_2305.tcl.  Until that issue the product alone was the
+# radius, and the rows that needed many pins in range at once set it to 30.5,
+# 50.5 or "wider than the sheet".  No zoom gives such a radius now, so those rows
+# were turned: the ties and the order are read on a sheet whose two pins are
+# eight units apart (the tie fixture), "every pin of the sheet" is asked pin by
+# pin, the sweeps run at a radius under ten units, and rows PA2f and PA4f hold
+# the bound itself.  tests/headless/test_pin_reach_one_grid_step_2305.tcl has
+# the clicks and the outline.
+#
 # Runs on both arms; nothing here needs a display.  From the repo ROOT:
 #   tests/headless/run_suites.sh --nogui test_pin_at_1724
 #   AUDIT_DISPLAY=private tests/headless/run_suites.sh test_pin_at_1724
@@ -64,12 +77,16 @@ set scratch [test_scratch pin_at_1724]
 # ---------------------------------------------------------------------------
 proc wfile {path body} { set f [open $path w]; puts $f $body; close $f }
 
-# find_closest_pin()'s radius in schematic units, read NOW
+# find_closest_pin()'s radius in schematic units, read NOW: the screen's
+# distance (pa_screen: 12 * zoom * scaling), and never more than ten units
+# under the snap of ten units these rows run at
 proc pa_scale {} { return [expr {[info commands tk] ne {} ? [tk scaling] : 1.0}] }
-proc pa_radius {} {
+proc pa_screen {} {
     return [expr {12*[xschem get zoom]*([info commands tk] ne {} ? [tk scaling] : 1.0)}]
 }
-# set the zoom so the radius is (to rounding) r; answers the radius read back
+proc pa_radius {} { set s [pa_screen] ; return [expr {$s > 10.0 ? 10.0 : $s}] }
+# set the zoom so the screen's distance is (to rounding) r; answers the radius
+# read back, which is r while r is under ten units
 proc pa_set_radius {r} {
     xschem origin - - [expr {$r / (12.0 * [pa_scale])}]
     return [pa_radius]
@@ -273,6 +290,36 @@ C {[file join $scratch pa_blk.sym]} 400 0 0 0 {name=x17\[1:0\]}
 C {res.sym} 600 0 0 0 {name=R9 value=1k}
 C {res.sym} 800.123456789 0 0 0 {name=R8 value=1k}"
 
+# The tie fixture: ONE instance whose two pins are eight units apart, the pin
+# with the LOWER index on the right: `first` (pin 0) at (4,0), `second` (pin 1)
+# at (-4,0).  Two pins of one instance within one radius of a point: what the
+# rows about a tie inside an instance and about "nearest first" need since the
+# radius is never more than ten units under the snap of ten these rows run at.
+wfile [file join $scratch pa_two.sym] {v {xschem version=3.4.8RC file_version=1.3}
+G {}
+K {type=subcircuit
+format="@name @pinlist @symname"
+template="name=x1"}
+V {}
+S {}
+F {}
+E {}
+L 4 -20 -20 20 -20 {}
+L 4 -20 20 20 20 {}
+L 4 -20 -20 -20 20 {}
+L 4 20 -20 20 20 {}
+B 5 1.5 -2.5 6.5 2.5 {name=first dir=in}
+B 5 -6.5 -2.5 -1.5 2.5 {name=second dir=in}}
+set pa_tie_sch [file join $scratch pa_tie.sch]
+wfile $pa_tie_sch "v {xschem version=3.4.8RC file_version=1.3}
+G {}
+K {}
+V {}
+S {}
+F {}
+E {}
+C {[file join $scratch pa_two.sym]} 0 0 0 0 {name=xt}"
+
 # The PA8 fixture: a symbol whose SECOND pin rectangle is not a number, beside one
 # good pin, and a sheet holding one instance of it at (300,0) with a resistor far
 # away as the control.  The body lines keep the instance's box finite: IN is at
@@ -452,23 +499,32 @@ group PA2 {
         [list [pcall xschem pin_at $px $yhit] [pcall xschem pin_at $px $ymiss] [pcall xschem pin_at $px $ymiss -all]] \
         [list $r9p {} {}]
     set hit [pcall xschem pin_at $px $yhit]
-    check "PA2b those two points straddle the radius: measured from the point the hit row reports, one distance is below 12*zoom*scaling and the other above" \
+    check "PA2b those two points straddle the radius: measured from the point the hit row reports, one distance is below the radius (the smaller of 12*zoom*scaling and ten units) and the other above" \
         [list [pa_less [pa_dist_row $px $yhit $hit] $r0] [pa_less $r0 [pa_dist_row $px $ymiss $hit]] \
               [pa_less 0 $r0]] \
         {1 1 1}
-    xschem origin - - [expr {4.0 * $z0}]
-    check "PA2c the radius FOLLOWS the zoom: at four times the zoom the same far point is inside (it is now half a radius away)" \
-        [list [pa_near [pa_radius] [expr {4.0 * $r0}]] [pcall xschem pin_at $px $ymiss]] [list 1 $r9p]
-    xschem origin - - [expr {$z0 / 4.0}]
+    # the radius follows the zoom while it is under ten units: from a zoom SET
+    # so that it is 6 units (at the zoom a sheet opens with it can be at its
+    # bound).  The near point is 3 units from the pin's point, outside the pin's
+    # own square, so the square does not answer for it.
+    set rs [pa_set_radius 6.0]
+    set zs [xschem get zoom]
+    set yhit2  [expr {$py - 0.5 * $rs}]
+    set ymiss2 [expr {$py - 1.5 * $rs}]
+    set at2 [list [pcall xschem pin_at $px $yhit2] [pcall xschem pin_at $px $ymiss2]]
+    xschem origin - - [expr {1.6 * $zs}]
+    check "PA2c the radius FOLLOWS the zoom while it is under ten units: set to 6, a point half a radius away answers and one a radius and a half away does not; at 1.6 times the zoom the radius is 9.6 and the same far point is inside" \
+        [list [pa_near $rs 6.0] $at2 [pa_near [pa_radius] [expr {1.6 * $rs}]] [pcall xschem pin_at $px $ymiss2]] [list 1 [list $r9p {}] 1 $r9p]
+    xschem origin - - [expr {$zs / 4.0}]
     check "PA2d ...and at a quarter of the zoom the same near point is outside (it is now two radii away)" \
-        [list [pa_near [pa_radius] [expr {$r0 / 4.0}]] [pcall xschem pin_at $px $yhit] [pcall xschem pin_at $px $yhit -all]] \
+        [list [pa_near [pa_radius] [expr {$rs / 4.0}]] [pcall xschem pin_at $px $yhit2] [pcall xschem pin_at $px $yhit2 -all]] \
         {1 {} {}}
     # the edge itself.  It needs a radius the arithmetic hits EXACTLY, so the zoom
-    # is searched for one that makes 12*zoom*scaling an integer k; the probe point
-    # k units above the pin is then exactly one radius away.  The product is
-    # formed from the zoom that is SET, in find_closest_pin()'s own order.
+    # is searched for one that makes 12*zoom*scaling an integer k under ten; the
+    # probe point k units above the pin is then exactly one radius away.  The
+    # product is formed from the zoom that is SET, in find_closest_pin()'s own order.
     set edge {}
-    for {set k 40} {$k <= 80} {incr k} {
+    for {set k 3} {$k <= 9} {incr k} {
         set z [expr {$k / (12.0 * [pa_scale])}]
         if {12*$z*[pa_scale] == $k} { set edge [list $k $z]; break }
     }
@@ -480,16 +536,22 @@ group PA2 {
                   [pcall xschem pin_at $px [expr {$py - $k - 1}]]] \
             [list $r9p [list $r9p] {}]
     } else {
-        puts "skip: PA2e -- no zoom makes 12*zoom*scaling an exact integer between 40 and 80 at tk scaling [pa_scale], so the exact-edge leg did not run"
+        puts "skip: PA2e -- no zoom makes 12*zoom*scaling an exact integer between 3 and 9 at tk scaling [pa_scale], so the exact-edge leg did not run"
     }
+    # the bound (issue 2305): however far the sheet is seen from, ten units under a snap of ten
+    set rb [pa_set_radius 40]
+    check "PA2f UNDER THE SNAP OF TEN UNITS THE RADIUS IS NEVER MORE THAN TEN UNITS: with 12*zoom*scaling at 40 the radius reads ten; a point exactly ten units from the pin answers it, in both forms; a point eleven units away, well inside 40, answers nothing in either form" \
+        [list [expr {double($::cadsnap)}] [pa_near [pa_screen] 40] $rb [pcall xschem pin_at $px [expr {$py - 10}]] [pcall xschem pin_at $px [expr {$py - 10}] -all] \
+              [pcall xschem pin_at $px [expr {$py - 11}]] [pcall xschem pin_at $px [expr {$py - 11}] -all]] \
+        [list 10.0 1 10.0 $r9p [list $r9p] {} {}]
 }
 
 # ===========================================================================
 # PA3 — ties: lowest instance index, then lowest pin index
 # ===========================================================================
 group PA3 {
-    set r [pa_set_radius 30.5]
-    check "PA3 fixture: the radius was set to 30.5 and reads back as that" [pa_near $r 30.5] 1
+    set r [pa_set_radius 9.5]
+    check "PA3 fixture: the radius was set to 9.5 and reads back as that" [pa_near $r 9.5] 1
     set l0 [pa_row $TABLE l0 p];  set l3 [pa_row $TABLE l3 p]
     set r1p [pa_row $TABLE R1 P]; set r1m [pa_row $TABLE R1 M]; set r2p [pa_row $TABLE R2 P]
     check "PA3a three pins on ONE point (0,30): the plain form answers the lowest instance index -- here the LABEL l0, so the rule is the index and not the kind of symbol -- and -all lists all three in index order" \
@@ -498,25 +560,43 @@ group PA3 {
     check "PA3b two pins on one point (0,-30) with the device first: the plain form answers R1.P and -all lists the label after it" \
         [list [pcall xschem pin_at 0 -30] [pcall xschem pin_at 0 -30 -all]] \
         [list $r1p [list $r1p $l3]]
-    check "PA3c a point equidistant from FIVE pins, (5,0): within one instance the lower pin index comes first (R1's P before its M), and the plain form is the first row" \
-        [list [pcall xschem pin_at 5 0 -all] [pcall xschem pin_at 5 0]] \
-        [list [list $l0 $r1p $r1m $r2p $l3] $l0]
+    # a tie INSIDE one instance, on the tie fixture (its two pins are eight units
+    # apart; the pins of the sheet above are too far apart to share a radius)
+    set tie_loaded [expr {[pcall xschem load $pa_tie_sch] ne {} ? 1 : 0}]
+    set r [pa_set_radius 9.5]
+    set t1 {0 0 xt first 4 0} ; set t2 {0 1 xt second -4 0}
+    check "PA3c a point equidistant from the TWO pins of one instance, (0,3) on the tie fixture: the lower pin index comes first (`first`, pin 0, although it is the one on the right), and the plain form is the first row (the sheet loaded; the radius; -all; the plain form)" \
+        [list $tie_loaded [pa_near $r 9.5] [pcall xschem pin_at 0 3 -all] [pcall xschem pin_at 0 3]] \
+        [list 1 1 [list $t1 $t2] $t1]
+    check "PA3d back on the sheet of the fixture: it loads again and reads back its eight instances in file order" \
+        [list [expr {[pcall xschem load $pa_sch] ne {} ? 1 : 0}] [lmap i {0 1 2 3 4 5 6 7} { pcall xschem getprop instance $i name }]] \
+        [list 1 {l0 R1 R2 l3 R3 {x17[1:0]} R9 R8}]
 }
 
 # ===========================================================================
 # PA4 — `-all`: membership and order, against the rule re-derived in Tcl
 # ===========================================================================
 group PA4 {
-    set r [pa_set_radius 50.5]
-    set l0 [pa_row $TABLE l0 p];  set l3 [pa_row $TABLE l3 p]
-    set r1p [pa_row $TABLE R1 P]; set r1m [pa_row $TABLE R1 M]; set r2p [pa_row $TABLE R2 P]
-    check "PA4a nearest first beats index order: from (0,10) the three pins at (0,30) come before the two at (0,-30), so R1's M (pin 1) precedes R1's P (pin 0)" \
-        [list [pa_near $r 50.5] [pcall xschem pin_at 0 10 -all]] \
-        [list 1 [list $l0 $r1m $r2p $r1p $l3]]
+    # nearest first, on the tie fixture (two pins of one instance in one radius)
+    set tie_loaded [expr {[pcall xschem load $pa_tie_sch] ne {} ? 1 : 0}]
+    set r [pa_set_radius 9.5]
+    set t1 {0 0 xt first 4 0} ; set t2 {0 1 xt second -4 0}
+    check "PA4a nearest first beats index order: from (-2,0) on the tie fixture the pin `second` (pin 1, two units away) comes before `first` (pin 0, six units away), and the plain form is the nearer (the sheet loaded; the radius; -all; the plain form; then the fixture's sheet loaded again)" \
+        [list $tie_loaded [pa_near $r 9.5] [pcall xschem pin_at -2 0 -all] [pcall xschem pin_at -2 0] \
+              [expr {[pcall xschem load $pa_sch] ne {} ? 1 : 0}] [pcall xschem get instances]] \
+        [list 1 1 [list $t2 $t1] $t2 1 8]
 
-    # every pin the walk can answer, in one call: a radius far wider than the sheet
-    pa_set_radius 4000
-    set ALL [pcall xschem pin_at 400 0 -all]
+    # every pin the walk can answer.  No radius reaches the whole sheet (under
+    # this snap of ten it is never more than ten units), so the walk is asked at each pin's own point in
+    # turn, the locked ones too, at the widest radius there is; the rows are
+    # gathered once each.
+    set rwide [pa_set_radius 4000]
+    set ALL {}
+    foreach t $TABLE {
+        foreach a [pcall xschem pin_at [lindex $t 4] [lindex $t 5] -all] {
+            if {[lsearch -exact $ALL $a] < 0} { lappend ALL $a }
+        }
+    }
     set want {}
     foreach t $TABLE { if {![lindex $t 6]} { lappend want [lrange $t 0 5] } }
     set wellformed 1
@@ -530,15 +610,15 @@ group PA4 {
             }
         }
     }
-    check "PA4b at a radius wider than the sheet, -all is EXACTLY the pin table's unlocked pins -- every pin but R3's two -- each a well-formed row with indexes and names equal and coordinates within the table's %g rounding (well formed, rows answered, rows wanted, locked rows left out, the pairs that differ)" \
-        [list $wellformed [llength $ALL] [llength $want] [expr {[llength $TABLE] - [llength $want]}] $bad] \
-        {1 13 13 2 {}}
+    check "PA4b with 12*zoom*scaling at 4000 the radius is ten units, and -all asked at each pin's own point in turn answers EXACTLY the pin table's unlocked pins -- every pin but R3's two -- each a well-formed row with indexes and names equal and coordinates within the table's %g rounding (the radius; well formed, rows answered, rows wanted, locked rows left out, the pairs that differ)" \
+        [list $rwide $wellformed [llength $ALL] [llength $want] [expr {[llength $TABLE] - [llength $want]}] $bad] \
+        {10.0 1 13 13 2 {}}
 
     # the sweep: at every point of a grid over the sheet, -all must be the pins
     # of ALL within the radius, nearest first then instance then pin, and the
-    # plain form must be its first row.  The radius is 50.5 so that no integer
-    # squared distance can sit on it; pa_ambiguous counts any pair that does.
-    set r [pa_set_radius 50.5]
+    # plain form must be its first row.  The radius is 7.5 so that no squared
+    # distance of the grid can sit on it; pa_ambiguous counts any pair that does.
+    set r [pa_set_radius 7.5]
     set ::pa_ambiguous 0
     set npts 0; set nhit 0; set nmulti 0; set nmiss 0
     set bad_all {}; set bad_plain {}
@@ -565,13 +645,42 @@ group PA4 {
         [lrange $bad_all 0 9] {}
     check "PA4e over that grid, the plain form equals the first row of -all at EVERY point, and the empty string where -all is empty (the points that differ)" \
         [lrange $bad_plain 0 9] {}
+
+    # the same sweep seen from far away: 12*zoom*scaling is 50.5 and the radius
+    # is ten units, edge included.  The grid's distances are whole numbers here
+    # (R8's pins apart, which sit on no edge), so a pair exactly ten units apart
+    # is called the same way on both sides; pa_ambiguous counts those pairs and
+    # the row wants some.
+    set rfar [pa_set_radius 50.5]
+    set ::pa_ambiguous 0
+    set npts 0; set nhit 0; set nmulti 0; set nmiss 0
+    set bad_all {}; set bad_plain {}
+    if {!$wellformed} {
+        set bad_all [list ALL-IS-MALFORMED]; set bad_plain [list ALL-IS-MALFORMED]
+    } else {
+        for {set x -60} {$x <= 860} {incr x 5} {
+            for {set y -70} {$y <= 130} {incr y 5} {
+                incr npts
+                set exp [pa_expect $ALL $x $y 10.0]
+                set got [pcall xschem pin_at $x $y -all]
+                set one [pcall xschem pin_at $x $y]
+                if {$got ne $exp} { lappend bad_all [list $x $y] }
+                if {$one ne [lindex $exp 0]} { lappend bad_plain [list $x $y] }
+                switch [llength $exp] { 0 { incr nmiss } 1 { incr nhit } default { incr nmulti } }
+            }
+        }
+    }
+    check "PA4f SEEN FROM FAR AWAY THE RADIUS IS TEN UNITS, EDGE INCLUDED: with 12*zoom*scaling at 50.5, over the same grid, -all equals the pins within TEN units sorted by (distance, instance, pin) and the plain form its first row at EVERY point (the screen's distance; the radius; every grid point visited; some with no pin, one pin, several; some pairs exactly on the edge; the points that differ in -all; in the plain form)" \
+        [list [pa_near [pa_screen] 50.5] $rfar $npts [expr {$nmiss > 0}] [expr {$nhit > 0}] [expr {$nmulti > 0}] [expr {$::pa_ambiguous > 0}] \
+              [lrange $bad_all 0 9] [lrange $bad_plain 0 9]] \
+        {1 10.0 7585 1 1 1 1 {} {}}
 }
 
 # ===========================================================================
 # PA5 — lock, the pin layer, and independence from en_pin_select
 # ===========================================================================
 group PA5 {
-    pa_set_radius 30.5
+    pa_set_radius 9.5
     lassign [lrange [pa_row $TABLE R3 P] 4 5] lx ly
     set r9p [pa_row $TABLE R9 P]
     check "PA5a a lock=true instance's pins do not answer at their own coordinates, in either form, while the same symbol unlocked (R9) does" \
@@ -598,12 +707,12 @@ group PA6 {
         [list $pa_prep_cold $pa_prep_after $pa_prep_control] \
         [list {prep_net_structs=0 prep_hi_structs=0} {prep_net_structs=0 prep_hi_structs=0} \
               {prep_net_structs=0 prep_hi_structs=1}]
-    pa_set_radius 30.5
+    pa_set_radius 9.5
     set before [list [pcall xschem selection] [pcall xschem get lastsel] [pcall xschem get modified] \
                      [pcall xschem get ui_state]]
     set dump0 [pcall xschem globals]
     set n 0
-    foreach {x y} {0 30 0 -30 5 0 360 0 400 20 600 -30 200 -30 12345 12345} {
+    foreach {x y} {0 30 0 -30 5 30 360 0 400 20 600 -30 200 -30 12345 12345} {
         if {[pcall xschem pin_at $x $y] ne {}} { incr n }
         pcall xschem pin_at $x $y -all
     }
@@ -637,12 +746,12 @@ group PA6 {
 # ===========================================================================
 group PA7 {
     set fc [pa_ccode [file join $repo src findnet.c]]
-    set rule {get_inst_pin_coord CADWIREMINDIST {"lock"} {enable_layer[PINLAYER]} point_in_inst_pin_rect(}
-    check "PA7a (text) pins_in_pick_radius() holds the hit rule -- the pin coordinate, the radius, the lock test, the pin-layer test and the pin-rectangle test -- and the bodies of find_closest_pin() and find_pins_at() call it and spell none of the five themselves" \
+    set rule {get_inst_pin_coord CADWIREMINDIST PIN_REACH_MAX tclgetcadsnap( {"lock"} {enable_layer[PINLAYER]} point_in_inst_pin_rect(}
+    check "PA7a (text) pins_in_pick_radius() holds the hit rule -- the pin coordinate, the radius, its bound (ten units and the snap step it reads), the lock test, the pin-layer test and the pin-rectangle test -- and the bodies of find_closest_pin() and find_pins_at() call it and spell none of them themselves" \
         [list [pa_has [pa_cbody $fc {static int pins_in_pick_radius(}] $rule] \
               [pa_has [pa_cbody $fc {int find_closest_pin(}] [linsert $rule 0 pins_in_pick_radius(]] \
               [pa_has [pa_cbody $fc {int find_pins_at(}] [linsert $rule 0 pins_in_pick_radius(]]] \
-        {{1 1 1 1 1} {1 0 0 0 0 0} {1 0 0 0 0 0}}
+        {{1 1 1 1 1 1 1} {1 0 0 0 0 0 0 0} {1 0 0 0 0 0 0 0}}
     set sc [pa_ccode [file join $repo src scheduler.c]]
     set i [string first {else if(!strcmp(argv[1], "pin_at"))} $sc]
     set branch [expr {$i < 0 ? {NOBRANCH} : [pa_cbody [string range $sc $i end] {else if(}]}]
@@ -668,7 +777,7 @@ group PA8 {
               [lmap c [lrange [pcall xschem instance_pin_coord xn name OUT] 1 2] { string map {- {}} [string tolower $c] }] \
               [lrange [pcall xschem instance_pin_coord xn name IN] 1 2]] \
         {1 2 {nan nan} {260 0}}
-    set r [pa_set_radius 12]
+    set r [pa_set_radius 9]
     set box [lrange [lindex [split [pcall xschem instance_bbox xn] "\n"] 0] 1 4]
     set inbox 0
     if {[llength $box] == 4} {
@@ -676,7 +785,7 @@ group PA8 {
         set inbox [expr {$bx1 < 300 && 300 < $bx2 && $by1 < 10 && 10 < $by2 ? 1 : 0}]
     }
     check "PA8 fixture: the probe point (300,10) is INSIDE the instance's box -- so the walk does reach this instance's pins -- and farther than the radius from its one real pin" \
-        [list [pa_near $r 12] $inbox [pa_less $r [pa_dist 300 10 260 0]]] {1 1 1}
+        [list [pa_near $r 9] $inbox [pa_less $r [pa_dist 300 10 260 0]]] {1 1 1}
     set in [list 0 0 xn IN 260 0]
     check "PA8a inside that instance's box, away from the good pin, the plain form is the EMPTY STRING and -all the empty list (catch code first: a build that counts the NaN pin answers a row for instance -1 here, or dies)" \
         [list [catch {xschem pin_at 300 10} a] $a [catch {xschem pin_at 300 10 -all} b] $b] {0 {} 0 {}}
@@ -687,10 +796,11 @@ group PA8 {
                   list [catch {xschem pin_at {*}$w} a] $a [catch {xschem pin_at {*}$w -all} b] $b }]] \
               [pcall xschem pin_at 260 0]] \
         [list [list {0 {} 0 {}}] $in]
-    pa_set_radius 4000
-    check "PA8c at a radius wider than the sheet, -all from inside the box lists the sheet's three real pins, nearest first, and no fourth (the instance name and pin name of each row)" \
-        [lmap row [pcall xschem pin_at 300 10 -all] { expr {[pa_isrow $row] ? [lrange $row 2 3] : "MALFORMED:$row"} }] \
-        {{xn IN} {R1 P} {R1 M}}
+    set rwide [pa_set_radius 4000]
+    check "PA8c at the widest radius there is (12*zoom*scaling at 4000: ten units), -all from a point inside the box seven units from the good pin lists that pin and no second row, and from (300,10) nothing: the NaN pin is in no answer (the radius; the instance name and pin name of each row at (265,5); the answer at (300,10))" \
+        [list $rwide [lmap row [pcall xschem pin_at 265 5 -all] { expr {[pa_isrow $row] ? [lrange $row 2 3] : "MALFORMED:$row"} }] \
+              [pcall xschem pin_at 300 10 -all]] \
+        {10.0 {{xn IN}} {}}
 }
 
 # ===========================================================================
@@ -810,7 +920,7 @@ group PA9 {
     # AN ORDINARY ZOOM: once the radius is wider than every rectangle, the
     # rectangle adds nothing and the answers are the radius rule's alone -- the
     # prediction band PA4 uses, which knows no rectangle
-    set r2 [pa_set_radius 12.3]
+    set r2 [pa_set_radius 9.3]
     set widest 0.0
     foreach p $PINS { set widest [expr {max($widest, hypot([lindex $p 6], [lindex $p 7]))}] }
     set ::pa_ambiguous 0
@@ -823,8 +933,8 @@ group PA9 {
         if {[pcall xschem pin_at $x $y] ne [lindex $exp 0]} { lappend bad_plain $xy }
         if {[llength $exp]} { incr nhit } else { incr nmiss }
     }
-    check "PA9k AT AN ORDINARY ZOOM THE ANSWERS ARE THE RADIUS RULE'S, UNCHANGED: with the radius at 12.3 units -- wider than the farthest corner of every pin rectangle on the sheet -- the same grid answers, at every point and in both forms, exactly the pins within the radius, by the prediction that knows no rectangle (the radius read back; it exceeds the farthest corner; some points hit and some miss; no pair on the edge; the points that differ in -all; in the plain form)" \
-        [list [pa_near $r2 12.3] [pa_less $widest $r2] [expr {$widest > 0}] [expr {$nhit > 0}] [expr {$nmiss > 0}] \
+    check "PA9k AT AN ORDINARY ZOOM THE ANSWERS ARE THE RADIUS RULE'S, UNCHANGED: with the radius at 9.3 units -- wider than the farthest corner of every pin rectangle on the sheet -- the same grid answers, at every point and in both forms, exactly the pins within the radius, by the prediction that knows no rectangle (the radius read back; it exceeds the farthest corner; some points hit and some miss; no pair on the edge; the points that differ in -all; in the plain form)" \
+        [list [pa_near $r2 9.3] [pa_less $widest $r2] [expr {$widest > 0}] [expr {$nhit > 0}] [expr {$nmiss > 0}] \
               $::pa_ambiguous [lrange $bad_all 0 9] [lrange $bad_plain 0 9]] \
         {1 1 1 1 1 0 {} {}}
 }

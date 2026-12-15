@@ -640,6 +640,23 @@ static int point_in_inst_pin_rect(int i, int j, double mx, double my)
  * (CADWIREMINDIST), scaled by zoom so it stays a fixed on-screen tolerance, and it
  * is inclusive.
  *
+ * The radius is never more than one snap step of the sheet (issue 2305): the larger
+ * of PIN_REACH_MAX units (the step of the default snap) and the snap step of the
+ * window asked. That step is the Tcl variable `cadsnap`, which every tab and window
+ * keeps for itself and which is the asked window's own while that window is the
+ * current one; it is read through tclgetcadsnap(). A distance on the screen does not
+ * shrink when the drawing does: seen from far away it reached from a small device's
+ * pin to the device's middle, so a click on the middle took a pin. Where the
+ * screen's distance is the smaller of the two it is the rule, as before.
+ * Why the snap step is in the bound: a crosshair that stands for the pointer acts at
+ * snap points only, and under a snap coarser than PIN_REACH_MAX a pin that is off
+ * that snap's grid can lie further than PIN_REACH_MAX from every snap point, while
+ * no place of the sheet lies as far as one snap step from the nearest snap point. A
+ * snap finer than PIN_REACH_MAX does not shrink the reach, and a snap that is not a
+ * number above PIN_REACH_MAX counts as PIN_REACH_MAX. Every caller gets the same
+ * reach, so the hover outline, the press, the deselect click, the same-net pick and
+ * `xschem pin_at` cannot disagree.
+ *
  * A point inside a pin's own drawn rectangle reaches that pin as well, whatever
  * the zoom (issue 1724). The radius is a distance on the screen, so zoomed far
  * in it is smaller than the pin's square, and a click on the square's corner
@@ -654,6 +671,7 @@ static int point_in_inst_pin_rect(int i, int j, double mx, double my)
  * grows and the caller frees it. `all` NULL allocates nothing, which is what the
  * click gestures calling find_closest_pin() need.
  * Returns the number of pins in range. */
+#define PIN_REACH_MAX 10.0
 static int pins_in_pick_radius(double mx, double my, Pin_near *best, Pin_near **all, int *nall)
 {
   double t, threshold, d, xx, yy;
@@ -665,6 +683,7 @@ static int pins_in_pick_radius(double mx, double my, Pin_near *best, Pin_near **
    * (like find_closest_box/find_closest_arc) do not hit-test invisible pins */
   if(!xctx->enable_layer[PINLAYER]) return 0;
   t = CADWIREMINDIST * xctx->zoom * tk_scaling;  /* linear tolerance (user units) */
+  t = MINOR(t, MAJOR(tclgetcadsnap(), PIN_REACH_MAX)); /* never further than one snap step (issue 2305) */
   threshold = t * t;                             /* squared, to compare with d     */
   for(i = 0; i < xctx->instances; ++i) {
     if(xctx->inst[i].ptr < 0) continue;

@@ -138,6 +138,9 @@ old code moved a block under no outline, the block is now outlined before the pr
   is wider than the pick distance (the figures are in the receipt).
   A selection rectangle still takes such an object. A finer snap (Alt+Down in the
   Cadence-style keys) or a wider view reaches it with a click.
+  (Note of 2026-12-15: since issue 2305 a PIN's pick distance is the smaller of the screen's
+  and one snap step, a step counting as ten units at least; a wider view therefore widens a
+  pin's reach only up to one snap step, which still covers a pin between snap points.)
 - **Where the arrow is inside an object's box and the crosshair just outside it** (a label
   that lies along a wire, its box a few units tall), every action takes what is under the
   crosshair: the wire, when it is within the pick distance, or nothing. Before, the click

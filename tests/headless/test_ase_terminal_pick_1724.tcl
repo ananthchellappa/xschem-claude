@@ -154,7 +154,9 @@ check "ISO1377 the suite runs against an empty simulator registry, not the one i
 # ---------------------------------------------------------------------------
 proc wfile {path body} { set f [open $path w]; puts $f $body; close $f }
 proc tp_scale {} { return [expr {[info commands tk] ne {} ? [tk scaling] : 1.0}] }
-# find_closest_pin()'s radius in schematic units, read NOW
+# the screen's pick distance in schematic units, read NOW: find_closest_pin()'s radius
+# while it is under one snap step of the sheet (ten units under the snap of ten these rows
+# run at), which that radius never exceeds (issue 2305)
 proc tp_radius {} { return [expr {12.0 * [xschem get zoom] * [tp_scale]}] }
 # set the zoom so that radius is r (to rounding); answers the radius read back
 proc tp_set_radius {r} {
@@ -1148,13 +1150,13 @@ group TPC {
 # ===========================================================================
 group TPR {
     tp_home ; tp_switches_reset
-    # the zoom is pinned with a zoom box wide enough that the pin radius is
-    # far past the 10-unit bound: here the bound is what decides
+    # the zoom is pinned with a zoom box wide enough that the screen's pick
+    # distance is far past the 10-unit bound: here the bound is what decides
     xschem zoom_box -200 -1700 10600 1700
     set r [tp_radius]
     lassign [tp_pin R3 P] dx dy
     lassign [tp_pin lnr p] lx ly
-    check "TPR0 fixture: the zoom box pinned a zoom above 2, where the pin radius is past 40 units, and the label's pin stands 4 units from R3's" \
+    check "TPR0 fixture: the zoom box pinned a zoom above 2, where the screen's pick distance is past 40 units, and the label's pin stands 4 units from R3's" \
         [list [tp_less 2 [xschem get zoom]] [tp_less 40 $r] [tp_dist $dx $dy $lx $ly]] {1 1 4.0}
     check "TPR1 a net label's pin STRICTLY NEARER than every device pin makes the click a voltage pick: on the label's own pin (0 from it, 4 from the device) the net is queued and no terminal" \
         [list [tp_click k $lx $ly] [pcall ase::ui::sod_terminal_at k $lx $ly]] {v(near) {}}
@@ -1180,11 +1182,27 @@ group TPR {
         {6.0 i(rn1:n1) {} {} i(rn2:n1) {}}
     lassign [tp_pin V1 p] vx vy
     set body [tp_click k $vx [expr {$vy + 30}]]
-    check "TPR5 THE 10-UNIT BOUND: V1's body centre is 30 units from both of its pins and both are inside the pin radius here (the probe lists them), yet the click is still the source's branch current" \
-        [list [tp_listed $vx [expr {$vy + 30}] V1 p] [tp_listed $vx [expr {$vy + 30}] V1 m] $body] {1 1 i(v1)}
+    # (until issue 2305 the pin probe listed both pins here, the pin radius being a distance on
+    # the screen alone, and the pick's own bound kept them out; the probe's reach is now never
+    # more than one snap step of the sheet, ten units under the snap of ten these rows run at,
+    # so it lists neither and the two bounds agree)
+    check "TPR5 THE 10-UNIT BOUND: V1's body centre is 30 units from both of its pins; the pin probe lists neither of them there (under a snap of ten units a pin's reach is never more than ten units), and the click is the source's branch current" \
+        [list $::cadsnap [tp_listed $vx [expr {$vy + 30}] V1 p] [tp_listed $vx [expr {$vy + 30}] V1 m] $body] {10 0 0 i(v1)}
     lassign [tp_pin D1 p] px py
-    check "TPR6 ...and a wire point 15 units from D1's anode pin, inside the pin radius too, still queues the wire's voltage" \
-        [list [tp_listed $px [expr {$py - 15}] D1 p] [tp_click k $px [expr {$py - 15}]]] {1 v(nd)}
+    check "TPR6 ...and a wire point 15 units from D1's anode pin, which the probe does not list either, queues the wire's voltage" \
+        [list [tp_listed $px [expr {$py - 15}] D1 p] [tp_click k $px [expr {$py - 15}]]] {0 v(nd)}
+    # under a snap coarser than ten units the probe's reach is one snap step, so seen from this
+    # far away it lists those pins again, and the pick's own bound of ten units is what keeps
+    # the body and the wire point what they were
+    xschem set cadsnap 40
+    set body40 [tp_click k $vx [expr {$vy + 30}]]
+    set listed40 [list [tp_listed $vx [expr {$vy + 30}] V1 p] [tp_listed $vx [expr {$vy + 30}] V1 m]]
+    set wire40 [list [tp_listed $px [expr {$py - 15}] D1 p] [tp_click k $px [expr {$py - 15}]]]
+    xschem set cadsnap 10
+    check "TPR5b under a snap of 40 units the pin probe lists both of V1's pins from its body centre, 30 units from them, and the click there is still the source's branch current: the pick's own bound of ten units decides" \
+        [list {*}$listed40 $body40] {1 1 i(v1)}
+    check "TPR6b ...and the wire point 15 units from D1's anode pin, which the probe lists under that snap, still queues the wire's voltage" \
+        $wire40 {1 v(nd)}
     lassign [tp_pin R9 P] qx qy
     check "TPR7 the bound is 10 units: 9 units down the body from R9's upper pin is the terminal, 11 units down is not (the body of a resistor queues nothing and says so)" \
         [list [tp_click k $qx [expr {$qy + 9}]] [tp_click k $qx [expr {$qy + 11}]] $::notices] \

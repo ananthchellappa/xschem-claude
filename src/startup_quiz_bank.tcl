@@ -739,6 +739,26 @@ startup_quiz::add hover-outline-on-pin {
          && [P_has src/xschem.tcl {-label "Enable pin selection (click a pin to select it)"}]
          && [P_has src/cadence_style_rc {set en_pin_select 1}]}
 }
+
+# Issue 2305: a pin answers no further than one grid step from itself (ten units, or the
+# sheet's snap step where that is larger).
+startup_quiz::add pin-reach-one-grid-step {
+  type tf  kind myth  topic {Pin selection}
+  q   {With pin selection on and the sheet zoomed far out, a click on the middle of a small
+       device (a resistor, a pass gate) selects one of its pins, because a pin answers a
+       click anywhere within a fixed distance on the screen.}
+  ok  false
+  why {A pin answers a click within about 12 pixels of its point (times the display's
+       scaling), but never from further than one snap step of the sheet: ten units, or
+       your snap where that is coarser. A click inside the pin's own square always takes
+       the pin. So at the default snap a click on the middle of a resistor takes the
+       resistor, however far out you zoom. The dashed hover outline shows which a click
+       will take.}
+  proof {[P_has src/findnet.c {#define PIN_REACH_MAX 10.0}]
+         && [P_has src/findnet.c {t = MINOR(t, MAJOR(tclgetcadsnap(), PIN_REACH_MAX));}]
+         && [P_has src/xschem.h {#define CADWIREMINDIST 12.0}]
+         && [P_has src/xschem.tcl {-label "Enable pin selection (click a pin to select it)"}]}
+}
 startup_quiz::add pins-size-keys {
   type mc  kind howto  topic {Labels and pins}
   q   {On a large sheet the input, output and inout pins are too small to read. How do you
