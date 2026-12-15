@@ -840,6 +840,10 @@ namespace eval wviewer {
   # press the filter refused can never leak a canvas pan mid-gesture.
   variable mmb;         array set mmb {}
   variable mmbview;     array set mmbview {}
+  # per viewer token: the pixels added to every Y of the middle-button drag
+  # that is under way, where it is given to the engine as a drag in another
+  # strip (wviewer::x_pan_through); unset for a drag that is the strip's own
+  variable mmbthru;     array set mmbthru {}
   # issue 2208: the curves with no value above zero an add put on a
   # logarithmic strip (zeropend: of the add under way, by strip), the ones a
   # strip holds (zeroset) and the ones its sentence was last said for
@@ -864,6 +868,14 @@ namespace eval wviewer {
   # ... and the modifier state of that press (issue 1917): its release goes to
   # the engine without Shift and Alt only when the press could be a graph's
   variable b3s0;        array set b3s0 {}
+  # ... and the strip of that press, by its place in the list, with the
+  # number of strips there were (issue 2273: the box keeps its strip)
+  variable b3gi0;       array set b3gi0 {}
+  variable b3n0;        array set b3n0 {}
+  # ... and whether that press came while a middle-button drag was under way
+  # as a drag in another strip (issue 2273: such a press and its own release
+  # are not the engine's)
+  variable b3under;     array set b3under {}
   # ... and whether a MARKER drag was armed when that press landed, which only
   # the press can see (the release's forward to C aborts the arm).
   variable b3mk;        array set b3mk {}
@@ -1223,6 +1235,9 @@ proc wviewer::forget {token} {
     catch {unset b3y0($wp_)}
     catch {unset b3mk($wp_)}
     catch {unset b3s0($wp_)}
+    catch {unset ::wviewer::b3gi0($wp_)}
+    catch {unset ::wviewer::b3n0($wp_)}
+    catch {unset ::wviewer::b3under($wp_)}
     # a destroyed strip must not leave a selected-marker number pointing at
     # nothing (doc/claude/specs/graph_markers.md). graph_marker_sel lives in
     # xctx, i.e. PER WINDOW, and this runs during teardown where the current
@@ -1246,6 +1261,11 @@ proc wviewer::forget {token} {
   catch {unset cvr($token)}
   catch {unset sharedx($token)}
   catch {unset gridshow($token)}
+  # (a gesture that was open when the window went: issues 2273, 2274)
+  catch {unset ::wviewer::xgest($token)}
+  catch {unset ::wviewer::xgest_done($token)}
+  catch {unset ::wviewer::xgcov($token)}
+  catch {unset ::wviewer::xlostnote($token)}
   # CASEMODE ITEM 5: the Case Mode cache and its radio mirror. Same rule as
   # `gridshow` above — an undeclared `variable` makes an `unset` address a LOCAL
   # array and leaks one entry per closed window forever — obeyed by CALLING the
@@ -1296,6 +1316,7 @@ proc wviewer::forget {token} {
   }
   catch {unset mmb($token)}
   catch {unset ::wviewer::mmbview($token)}
+  catch {unset ::wviewer::mmbthru($token)}
   catch {unset ::wviewer::zeropend($token)}
   catch {array unset ::wviewer::zeroset $token,*}
   catch {array unset ::wviewer::zerosaid $token,*}
@@ -15000,6 +15021,26 @@ proc wviewer::strip_drag_release {W px py state} {
   # no step.
   set zview {}
   if {[wviewer::axis_grabbed $W]} { catch {set zview [wviewer::view_take $token]} }
+  # issue 2273: a drag over the X numbers of a strip that never held a
+  # waveform is read on the strip it acts through (wviewer::x_gesture_begin
+  # makes the strip its twin for the commit); the strip is the one the press
+  # went down in, which wviewer::strip_drag_press made the target strip
+  set xg2273 0
+  set eng2273 0
+  set cov2273 {}
+  if {[llength $zview]} {
+    catch {set cov2273 [wviewer::x_covered $token]}
+    catch {
+      if {[xschem get graph_axis_drag] eq {x}} {
+        set g2273 [wviewer::target_index $token]
+        set gs2273 [dict get [wviewer::layout_for $token] graphs]
+        if {[wviewer::x_acting $gs2273 $g2273 [wviewer::x_wins_if $token $gs2273 $g2273]] != $g2273} {
+          wviewer::x_gesture_begin $token $g2273
+          set xg2273 1
+        }
+      }
+    }
+  }
   set mk 0
   catch {set mk [xschem get graph_marker_drag]}
   if {[string is integer -strict $mk] && $mk > 0} {
@@ -15018,11 +15059,25 @@ proc wviewer::strip_drag_release {W px py state} {
     # find the windows there already and take none either. The engine is
     # handed the release inside wviewer::unlogged, so the session's log holds
     # one line for one step.
-    wviewer::unlogged {xschem callback $W 5 $px $py 0 1 0 $state}
+    # (an error out of the engine's call is held until the strip that was
+    # made a twin for this one call has its own scale back and the gesture
+    # is closed, and is passed on then)
+    set eng2273 [catch {wviewer::unlogged {xschem callback $W 5 $px $py 0 1 0 $state}} engm2273 engo2273]
   } else {
     xschem callback $W 5 $px $py 0 1 0 $state
   }
-  if {[llength $zview]} { catch {wviewer::zoom_note $token $zview} }
+  if {[llength $zview]} {
+    if {$xg2273} { catch {wviewer::x_gesture_end $token $zview} }
+    catch {wviewer::zoom_note $token $zview}
+    if {$xg2273} {
+      catch {wviewer::x_gesture_marks $token}
+    } else {
+      # (a drag over the X numbers of a strip that holds a waveform hands its
+      # window to the strips that never held one: they go on being such)
+      catch {wviewer::x_acted_keep $token $cov2273}
+    }
+  }
+  if {$eng2273} { return -options $engo2273 $engm2273 }
   # the trace drop reads (and clears) its own state; it is a no-op unless this
   # press armed a trace drag that passed the threshold
   wviewer::trace_drag_drop $W
@@ -18208,6 +18263,36 @@ proc wviewer::trace_drag_drop {W} {
   return $r
 }
 
+# Issue 2273: A MIDDLE-BUTTON DRAG WHOSE RELEASE NEVER REACHED THE WINDOW (a
+# box that came up under the pointer took it) IS LET GO AT THE NEXT PRESS
+# that shows the button is up: a press of the middle button itself, and a
+# press of the right button whose state does not hold the middle button
+# (`state`, 0 for the first). The engine keeps a drag open until it is handed
+# a release, with the strip of the drag for its master and the place of its
+# last motion for the start of whatever comes next: the next drag began where
+# the lost one stood, and a box was read from there, for that strip. It is
+# handed the release here, where the new press is (a release moves nothing),
+# and the gesture is closed as a release closes it, but with no line of the
+# session log: such a drag had none before (a pan is no step of the history).
+# 1 when a drag was let go.
+proc wviewer::mmb_lost {W px py state} {
+  variable mmb
+  variable mmbview
+  variable mmbthru
+  set token [wviewer::token_for_canvas $W]
+  if {$token eq {} || ![info exists mmb($token)] || !$mmb($token) || ($state & 0x200)} { return 0 }
+  set mmb($token) 0
+  catch {xschem callback $W 5 $px $py 0 2 0 [expr {($state | 0x200) & ~0x400}]}
+  catch {unset mmbthru($token)}
+  if {[info exists mmbview($token)]} {
+    set v_ $mmbview($token)
+    unset mmbview($token)
+    catch {wviewer::x_gesture_end $token $v_}
+    catch {wviewer::x_gesture_marks $token}
+  }
+  return 1
+}
+
 # Plain MIDDLE-button press / drag / release: the GRAPH pan.
 #
 # MMB used to be swallowed outright in this window (issue 0149) because it was
@@ -18226,11 +18311,16 @@ proc wviewer::trace_drag_drop {W} {
 proc wviewer::btn2_filter {W T px py state} {
   variable mmb
   variable mmbview
+  variable mmbthru
   set token [wviewer::token_for_canvas $W]
   if {$token eq {}} { return }
   if {$T == 4} {
+    # (a drag whose release never reached the window is let go first:
+    # wviewer::mmb_lost)
+    catch {wviewer::mmb_lost $W $px $py 0}
     set mmb($token) 0
     catch {unset mmbview($token)}
+    catch {unset mmbthru($token)}
     if {$state & 12} { return }                       ;# Control | Mod1
     set s [wviewer::strip_at_pixel_inset $W $px $py [wviewer::pan_inset_px]]
     if {$s < 0} { return }
@@ -18240,9 +18330,28 @@ proc wviewer::btn2_filter {W T px py state} {
     # release writes (wviewer::pan_note). The engine moves the windows at
     # every motion, so the view is taken at the press.
     catch {set mmbview($token) [wviewer::view_take $token]}
+    # issue 2273: a drag in a strip that never held a waveform reaches the
+    # engine as a drag in the strip it acts through (wviewer::x_pan_through):
+    # every Y of it is moved by `mmbthru` pixels, the press's first. Issue
+    # 2274: the gesture is opened for the engine's question, in the strip the
+    # engine takes for its master.
+    set gm_ $s
+    set thru_ [wviewer::x_pan_through $token $W $s $px $py]
+    if {[llength $thru_] == 2} {
+      set gm_ [lindex $thru_ 0]
+      set mmbthru($token) [lindex $thru_ 1]
+    }
+    catch {wviewer::x_gesture_begin $token $gm_ 2}
     catch {focus $W}
   }
   if {![info exists mmb($token)] || !$mmb($token)} { return }
+  set py0_ $py
+  if {[info exists mmbthru($token)]} {
+    set py [expr {$py + $mmbthru($token)}]
+    # (...and a right button that was pressed under this drag is not the
+    # engine's for the length of it: wviewer::btn3_filter)
+    if {[info exists ::wviewer::b3under($W)]} { set state [expr {$state & ~0x400}] }
+  }
   if {$T == 6} {
     xschem callback $W $T $px $py 0 0 0 $state        ;# Motion: no button arg
   } else {
@@ -18250,10 +18359,18 @@ proc wviewer::btn2_filter {W T px py state} {
   }
   if {$T == 5} {
     set mmb($token) 0
+    if {[info exists mmbthru($token)]} {
+      unset mmbthru($token)
+      # (the engine's pointer goes back to where the pointer is, before the
+      # readout below is asked for)
+      catch {xschem callback $W 6 $px $py0_ 0 0 0 [expr {$state & ~0x1f00}]}
+    }
     if {[info exists mmbview($token)]} {
       set v_ $mmbview($token)
       unset mmbview($token)
+      catch {wviewer::x_gesture_end $token $v_}
       catch {wviewer::pan_note $token $v_}
+      catch {wviewer::x_gesture_marks $token}
     }
     catch {wviewer::readout_refresh $token}
   }
@@ -28723,6 +28840,7 @@ proc wviewer::fit {token} {
   variable undo_hist; variable redo_hist
   variable zoomstep
   if {![dict exists $windows $token]} { return 0 }
+  set cov2273 [wviewer::x_covered $token]
   # the point, before anything moves (wviewer::zoom_step's, word for word)
   set was {}
   set before {}
@@ -28813,6 +28931,11 @@ proc wviewer::fit {token} {
   } elseif {[llength $was] == 2} {
     lassign $was undo_hist($token) redo_hist($token)
   }
+  # issue 2273: a strip that never held a waveform goes on being one on the
+  # window the Fit left it on; issue 2274: a strip left behind is with the
+  # others again after a Fit
+  wviewer::x_acted_keep $token $cov2273
+  catch {wviewer::x_marks_tidy $token}
   return 1
 }
 
@@ -29685,6 +29808,18 @@ proc wviewer::strip_results {G} {
   return [lsort -unique $o]
 }
 
+# PURE: the linear window `w` (`{lo hi}`, values) with a lower end that lies
+# within wviewer::x_with_tol of its width from zero put on zero: the rounding
+# a pan out and back leaves where zero stood (each motion writes eight
+# figures of a number that is not zero). `w` as it is in every other case.
+proc wviewer::x_dust_off {w} {
+  if {[catch {llength $w} n] || $n != 2} { return $w }
+  lassign $w lo hi
+  if {![wviewer::finite_num $lo] || ![wviewer::finite_num $hi]} { return $w }
+  if {$lo != 0 && abs($lo) <= [wviewer::x_with_tol] * abs($hi - $lo)} { return [list 0.0 $hi] }
+  return $w
+}
+
 # PURE: 1 when strip `t` of `gs` is WITH strip `gi`: `wg` and `wt` are the X
 # windows the two show (each as its strip stores it), `lowg` and `lowt` the
 # lowest positive X of each one's result (wviewer::x_low). Never when the two
@@ -29697,6 +29832,11 @@ proc wviewer::x_with {gs gi t wg wt {lowg {}} {lowt {}}} {
   set lgG [expr {[string is true -strict [wviewer::dget [lindex $gs $gi] logx 0]] ? 1 : 0}]
   set lgT [expr {[string is true -strict [wviewer::dget [lindex $gs $t] logx 0]] ? 1 : 0}]
   set cross [expr {$lgG != $lgT}]
+  # issue 2274: between two scales, a linear window's lower end that a pan
+  # out and back left a hair off zero is zero (wviewer::x_dust_off), so that
+  # strips that came back together are together for the next gesture
+  if {$cross && !$lgG} { set wg [wviewer::x_dust_off $wg] }
+  if {$cross && !$lgT} { set wt [wviewer::x_dust_off $wt] }
   set h [wviewer::x_handed $gs $gi $t $wg $lowt]
   if {[wviewer::x_one_window $h $wt $lgT $cross]} { return 1 }
   return [wviewer::x_one_window [wviewer::x_handed $gs $t $gi $wt $lowg] $wg $lgG $cross]
@@ -29778,9 +29918,819 @@ proc wviewer::x_withs {token gs gi f l} {
     set wt [lrange [wviewer::graph_range $token $t] 0 1]
     if {[lindex $wt 0] eq {} || [lindex $wt 1] eq {}} { continue }
     set lowt [wviewer::x_low $token [lindex $gs $t]]
-    if {[wviewer::x_with $gs $gi $t $wg $wt $lowg $lowt]} { dict set o $t $lowt }
+    # (issue 2274: ...or it is a Log X strip that was with strip `gi` when
+    # the window left its data, marked then: wviewer::x_lost_with)
+    if {[wviewer::x_with $gs $gi $t $wg $wt $lowg $lowt]
+        || [wviewer::x_lost_with $gs $gi $t $wg $wt $lowt]} { dict set o $t $lowt }
   }
   return $o
+}
+
+# --- ISSUE 2274: A LOG X STRIP THAT LOST ITS PLACE IS MARKED ------------------
+# A Log X strip that is WITH the pointed linear strip is handed that strip's
+# window while the window has a place on it; where the window begins at zero
+# or below it begins at its result's lowest point (wviewer::x_handed). A
+# window that ENDS at or below that point has no place at all: the strip is
+# left on the window it shows, and by the windows alone it is not with the
+# pointed strip from there, nor can it be told from a Log X strip the
+# designer typed apart. So the step that first hands it nothing MARKS it: the
+# key `xlost` of its model strip holds the window it was left on, as its rect
+# stores it. While the strip still stands on that window and the pointed
+# strip's window has no place on it, the strip counts as with the pointed
+# strip (wviewer::x_lost_with, asked by wviewer::x_withs), so the step that
+# brings the window back onto the data hands it over and the strip is with
+# the others again. The mark goes when the strip is handed a window; a window
+# the strip is given by any other door (Graph > Axes..., a box drawn in it,
+# `f`) makes the mark say nothing, because the strip is then not on the
+# window the mark holds. One sentence says it when the mark is set
+# (wviewer::x_lost_say). The same for the wheel and the keys
+# (wviewer::wheel_zoom, wviewer::pan_x) and for the engine's box and pan
+# (wviewer::x_gesture_end).
+
+# PURE: 1 when strip `t` of `gs` carries the mark of a strip that lost its
+# place and counts as WITH strip `gi`: `t` is on Log X and still on the window
+# the mark holds (`wt`, as its rect stores it), `gi` is linear and its window
+# `wg` has no place at all on `t` (its lower end has no place on a
+# logarithmic scale and it ends at or below `lowt`, the lowest positive X of
+# `t`'s result), and the two do not show curves of different results.
+proc wviewer::x_lost_with {gs gi t wg wt lowt} {
+  set T [lindex $gs $t]
+  if {[catch {dict size $T}] || ![dict exists $T xlost]} { return 0 }
+  if {![string is true -strict [wviewer::dget $T logx 0]]} { return 0 }
+  if {[string is true -strict [wviewer::dget [lindex $gs $gi] logx 0]]} { return 0 }
+  if {![wviewer::x_one_window [dict get $T xlost] $wt 1]} { return 0 }
+  set rg [wviewer::strip_results [lindex $gs $gi]]
+  set rt [wviewer::strip_results $T]
+  if {[llength $rg] && [llength $rt] && $rg ne $rt} { return 0 }
+  if {![wviewer::finite_num $lowt] || $lowt <= 0} { return 0 }
+  if {![wviewer::x_no_log_place $wg]} { return 0 }
+  return [expr {[lindex $wg 1] <= $lowt ? 1 : 0}]
+}
+
+# PURE: strip `t` of `gs` after a step of strip `gi` that it was WITH:
+# `handw` is the window `gi` stepped to, `h` what `t` was handed for it
+# (wviewer::x_handed; {} when it has no place), `wt` the window `t` shows, as
+# its rect stores it. `{<strip> <newly>}`: the strip with the mark taken off
+# when it was handed a window; with the mark set to `wt` when `gi` is linear,
+# `t` is on Log X and the window that has no place on it is one whose lower
+# end has no place on a logarithmic scale (`newly` 1 unless the strip
+# carried that mark already); as it is in every other case.
+proc wviewer::x_lost_step {gs gi t handw h wt} {
+  set T [lindex $gs $t]
+  if {[catch {dict size $T}]} { return [list $T 0] }
+  if {[llength $h] == 2} {
+    if {[dict exists $T xlost]} { set T [dict remove $T xlost] }
+    return [list $T 0]
+  }
+  if {![string is true -strict [wviewer::dget $T logx 0]]} { return [list $T 0] }
+  if {[string is true -strict [wviewer::dget [lindex $gs $gi] logx 0]]} { return [list $T 0] }
+  if {[catch {llength $handw} n] || $n != 2 || ![wviewer::x_no_log_place $handw]} { return [list $T 0] }
+  if {[catch {llength $wt} n] || $n != 2} { return [list $T 0] }
+  foreach v $wt { if {![wviewer::finite_num $v]} { return [list $T 0] } }
+  if {[dict exists $T xlost] && [wviewer::x_one_window [dict get $T xlost] $wt 1]} { return [list $T 0] }
+  return [list [dict replace $T xlost [list [lindex $wt 0] [lindex $wt 1]]] 1]
+}
+
+# The one sentence for the strips `strips` (numbers, as the session log names
+# them) that were just marked (wviewer::x_lost_step). Nothing for none.
+proc wviewer::x_lost_say {strips} {
+  if {![llength $strips]} { return }
+  set strips [lsort -integer -unique $strips]
+  set who [expr {[llength $strips] == 1 ? "strip [lindex $strips 0] is on Log X and" : "strips [join $strips {, }] are on Log X and"}]
+  set it [expr {[llength $strips] == 1 ? {it} : {each}}]
+  wviewer::echo "wviewer: $who has no place for a window left of its first point: $it stays on the window it shows and goes with the other strips again when their window is back on the data; f shows all."
+}
+
+# --- ISSUE 2273: A BOX, A WHEEL STEP OR A PAN IN A STRIP THAT NEVER HELD A
+# WAVEFORM ACTS THROUGH THE FIRST STRIP OF ITS SUBWINDOW THAT HOLDS ONE --------
+# A strip Graph > Add Graph made shows the window of an empty strip (X 0 to
+# 10 us) beside strips that show a run. A gesture made in it was read on that
+# window: a right-button box sent every strip to microseconds, a middle-button
+# pan put every strip on the empty strip's window, a Ctrl-wheel notch zoomed
+# the others about a time read on it. The gesture is now made through the
+# first strip of the subwindow that holds a waveform, and the strip the
+# pointer is in is put on that strip's span.
+#
+# PURE: 1 when `w` (`{x1 x2}`) is the X window a new strip comes up on: 0 to
+# 10 us on a linear X.
+proc wviewer::x_new_window {w lg} {
+  if {[string is true -strict $lg]} { return 0 }
+  if {[catch {llength $w} n] || $n != 2} { return 0 }
+  lassign $w a b
+  if {![wviewer::finite_num $a] || ![wviewer::finite_num $b]} { return 0 }
+  return [expr {$a == 0 && abs($b - 1e-5) <= 1e-12 ? 1 : 0}]
+}
+
+# The X window each strip of `gs` shows on `token`'s canvas, as its rect
+# stores it: `{x1 x2}` a strip.
+proc wviewer::x_wins {token gs} {
+  set o {}
+  for {set t 0} {$t < [llength $gs]} {incr t} { lappend o [lrange [wviewer::graph_range $token $t] 0 1] }
+  return $o
+}
+
+# ...the same, for telling a strip that never held a waveform
+# (wviewer::x_acting). WHILE A GESTURE OF THE ENGINE IS OPEN on `token` (the
+# middle button is down, or it was let go where the window did not see it) a
+# strip that was such a strip at the opening is one still, whatever window
+# the drag has handed it since: the note of the window the gesture leaves it
+# on is written at the gesture's end (wviewer::x_acted_keep), so until then
+# the strip is told by what it was told by at the opening, its note or a new
+# strip's window. A notch, a key or f made while the button is down then
+# reads the strip as the same thing made before the press does.
+proc wviewer::x_wins_told {token gs} {
+  variable xgest
+  variable xgcov
+  set o [wviewer::x_wins $token $gs]
+  if {[info exists xgest($token)] && [info exists xgcov($token)]
+      && ![catch {dict get $xgest($token) gs} g0_] && [llength $g0_] == [llength $gs]} {
+    foreach t $xgcov($token) {
+      if {![string is integer -strict $t] || $t < 0 || $t >= [llength $o]} { continue }
+      set G [lindex $gs $t]
+      if {[catch {dict size $G}]} { continue }
+      if {[dict exists $G xacted]} {
+        set o [lreplace $o $t $t [dict get $G xacted]]
+      } else {
+        set o [lreplace $o $t $t {0 1e-5}]
+      }
+    }
+  }
+  return $o
+}
+
+# ...only where the subwindow of strip `gi` holds a strip the model takes for
+# one that never held a waveform ({} else: nothing is read, and
+# wviewer::x_acting answers every strip with itself there).
+proc wviewer::x_wins_if {token gs gi} {
+  if {![string is integer -strict $gi] || $gi < 0 || $gi >= [llength $gs]} { return {} }
+  lassign [wviewer::sw_range $gs $gi] f l
+  for {set t $f} {$t <= $l} {incr t} {
+    if {[wviewer::x_acting $gs $t] != $t} { return [wviewer::x_wins_told $token $gs] }
+  }
+  return {}
+}
+
+# PURE: strip model `G` with the note of the X window `w` a gesture left it
+# on (`given` 1: `xacted`), or, for a window it takes by any other road, with
+# that note taken off.
+proc wviewer::x_acted_note {G w given} {
+  if {[catch {dict size $G}]} { return $G }
+  if {$given && [llength $w] == 2} { return [dict replace $G xacted [list [lindex $w 0] [lindex $w 1]]] }
+  if {[dict exists $G xacted]} { return [dict remove $G xacted] }
+  return $G
+}
+
+# The strips of `token` that never held a waveform and act through another
+# strip as they stand (wviewer::x_acting with the windows the strips show).
+# Taken BEFORE a gesture, a step, a Fit or a replayed line, for
+# wviewer::x_acted_keep after it. {} for a viewer with no such strip.
+proc wviewer::x_covered {token} {
+  variable windows
+  set o {}
+  if {![dict exists $windows $token]} { return $o }
+  if {[catch {
+    set gs [dict get [wviewer::layout_for $token] graphs]
+    set wins {}
+    for {set t 0} {$t < [llength $gs]} {incr t} {
+      if {[wviewer::x_acting $gs $t] == $t} { continue }
+      if {![llength $wins]} { set wins [wviewer::x_wins_told $token $gs] }
+      if {[wviewer::x_acting $gs $t $wins] != $t} { lappend o $t }
+    }
+  }]} { return {} }
+  return $o
+}
+
+# After it: each strip of `cov` (wviewer::x_covered's answer from before)
+# that still holds no waveform gets the note of the X window it shows now
+# (`xacted`), so that it goes on being a strip that never held a waveform
+# whatever the gesture left it on: the window the strip it acts through
+# landed on, the window a gesture on another strip handed it, a step of its
+# own at a notch made elsewhere. A window that is a new strip's own needs no
+# note. Written with no step of the history. Never throws.
+proc wviewer::x_acted_keep {token cov} {
+  variable windows
+  if {![llength $cov] || ![dict exists $windows $token]} { return }
+  catch {
+    set gs [dict get [wviewer::layout_for $token] graphs]
+    set changed 0
+    foreach t $cov {
+      if {![string is integer -strict $t] || $t < 0 || $t >= [llength $gs]} { continue }
+      set G [lindex $gs $t]
+      if {[catch {dict size $G}] || ![wviewer::graph_is_empty $G]} { continue }
+      if {[dict exists $G yemptied] || [dict exists $G xemptied]} { continue }
+      set w [lrange [wviewer::graph_range $token $t] 0 1]
+      if {[lindex $w 0] eq {} || [lindex $w 1] eq {}} { continue }
+      set lg [expr {[string is true -strict [wviewer::dget $G logx 0]] ? 1 : 0}]
+      if {[dict exists $G xacted] && [wviewer::x_one_window [dict get $G xacted] $w $lg]} { continue }
+      set N [wviewer::x_acted_note $G $w [expr {![wviewer::x_new_window $w $lg]}]]
+      if {$N ne $G} { set gs [lreplace $gs $t $t $N] ; set changed 1 }
+    }
+    if {$changed} { wviewer::set_graphs $token $gs }
+  }
+}
+
+# PURE: the strip a gesture on X made in strip `gi` of `gs` acts through:
+# `gi` itself when it holds a trace, when a delete or a move emptied it (the
+# marks `yemptied` and `xemptied`: such a strip goes on showing what it
+# showed and is read by its own labels, as before this issue), or when no
+# other strip of its subwindow holds a waveform; else the first strip of its
+# subwindow that holds a trace with a vector. `gi` as it is when it names no
+# strip.
+#
+# `wins`, where it is given, is the X window each strip shows, as its rect
+# stores it (wviewer::x_wins). A strip with no waveform is then one that
+# never held one only while that window is a new strip's own (0 to 10 us,
+# wviewer::x_new_window) or the one a gesture, a step, a Fit or a replayed
+# line left it on last (the note `xacted` of its model strip,
+# wviewer::x_acted_keep). A window typed in Graph > Axes..., a window a
+# state file brought with no such note (a strip emptied before the mark of
+# an emptied strip existed has no mark): such a strip is read by its own
+# labels, as before this issue. So nothing is chosen for a strip a delete
+# emptied, marked or not.
+proc wviewer::x_acting {gs gi {wins {}}} {
+  if {![string is integer -strict $gi] || $gi < 0 || $gi >= [llength $gs]} { return $gi }
+  set G [lindex $gs $gi]
+  if {![wviewer::graph_is_empty $G]} { return $gi }
+  if {[dict exists $G yemptied] || [dict exists $G xemptied]} { return $gi }
+  if {[llength $wins]} {
+    set w [lindex $wins $gi]
+    set lg [expr {[string is true -strict [wviewer::dget $G logx 0]] ? 1 : 0}]
+    if {![wviewer::x_new_window $w $lg]
+        && !([dict exists $G xacted] && [wviewer::x_one_window [dict get $G xacted] $w $lg])} { return $gi }
+  }
+  lassign [wviewer::sw_range $gs $gi] f l
+  for {set t $f} {$t <= $l} {incr t} {
+    if {$t == $gi} { continue }
+    if {[llength [wviewer::strip_results [lindex $gs $t]]]} { return $t }
+  }
+  return $gi
+}
+
+# PURE: the strips of the subwindow `f`..`l` of `gs` that take the window of
+# the strip that steps (`stepper`) at a wheel notch or an arrow key, in the
+# place of a step of their own, because they never held a waveform
+# (wviewer::x_acting, with the strips' windows `wins`, names another strip
+# for them): the strip the step is made for (`gi`: the pointed strip, the
+# target strip for a step that names none), and the FIRST strip of the
+# subwindow. The first strip's window is the one Shared X Axis hands to
+# every strip (wviewer::shared_graphs), at once where it is ticked and at
+# the tick where it is not: a step of its own, made on the window of an
+# empty strip, sent every waveform of the subwindow off the data. {} where
+# the strip that steps is not in the subwindow or holds no waveform itself.
+proc wviewer::x_bares {gs gi f l stepper {wins {}}} {
+  set o {}
+  if {![string is integer -strict $stepper] || $stepper < $f || $stepper > $l} { return $o }
+  if {[wviewer::graph_is_empty [lindex $gs $stepper]]} { return $o }
+  if {[string is integer -strict $gi] && $gi >= $f && $gi <= $l && $gi != $stepper
+      && [wviewer::x_acting $gs $gi $wins] != $gi} { lappend o $gi }
+  if {$f != $stepper && $f ni $o && [wviewer::x_acting $gs $f $wins] != $f} { lappend o $f }
+  return $o
+}
+
+# --- ISSUES 2273 AND 2274: THE ENGINE'S BOX AND PAN -------------------------
+# The right-button box and the middle-button pan are made by the engine
+# (waves_callback() in src/callback.c), which works the new window out for
+# the strip under the pointer and hands it to the strips that share its X.
+# The viewer's button filters open the gesture before the engine works it
+# out (wviewer::x_gesture_begin: wviewer::btn2_filter at the press of a pan,
+# wviewer::btn3_filter right before the release that commits a box), the
+# engine asks wviewer::engine_hand for each strip it would hand the window
+# to, and the filters close the gesture (wviewer::x_gesture_end,
+# wviewer::x_gesture_marks). A gesture that comes by no filter (a typed
+# `xschem callback`) is open for nobody and is made as before.
+namespace eval wviewer {
+  # per viewer token: the gesture that is open, a dict
+  #   master  the strip under the pointer
+  #   act     the strip the gesture acts through and the question is asked
+  #           for: the master, or for a master that never held a waveform
+  #           the first strip of its subwindow that holds one
+  #   gs      the strips of the model at the opening, the master in the
+  #           scale its rect carries during the gesture (`act`'s)
+  #   withs   the strips WITH `act` then, each with the lowest positive X of
+  #           its result (wviewer::x_withs, and the strips of its scale on
+  #           its window)
+  #   asis    the strips handed as before: those that hold no waveform, and
+  #           under Shared X Axis those the rebuild gives the first strip's
+  #           window (wviewer::x_shared_in)
+  #   lined   `{<x window> <logx>}`: what the master's rect showed before it
+  #           was made the twin of the strip it acts through (issue 2273);
+  #           {} when it was not
+  #   ans     per strip, the answer of wviewer::engine_hand worked out at the
+  #           opening: `as`, `no`, or `ask` (it depends on the window)
+  variable xgest
+  if {![info exists xgest]} { array set xgest {} }
+  # per viewer token: the gesture that was just closed, for the marks
+  variable xgest_done
+  if {![info exists xgest_done]} { array set xgest_done {} }
+  # per viewer token: the strips that never held a waveform at the opening
+  # of the gesture (wviewer::x_covered), for wviewer::x_acted_keep at its end
+  variable xgcov
+  if {![info exists xgcov]} { array set xgcov {} }
+}
+
+# Issue 2273: THE MIDDLE-BUTTON DRAG IN A STRIP THAT NEVER HELD A WAVEFORM IS
+# GIVEN TO THE ENGINE AS A DRAG IN THE STRIP IT ACTS THROUGH. The engine takes
+# the strip under the pointer of the PRESS for its master, keeps it for the
+# whole drag, and reads every motion on that strip's own rect: its window and
+# its scale. So the press, the motions and the release of such a drag reach
+# the engine with their Y moved into the acting strip (the X is the pointer's
+# own: the strips of a subwindow have one width), and the drag is the acting
+# strip's own from the press on, in that strip's scale. NO RECT EVER CARRIES
+# ANOTHER STRIP'S FIGURES for it: whatever takes a view, stores a step, saves
+# a state, writes a line or rebuilds the strips while the button is down (a
+# notch of the wheel that is being held, a key, a reload at a run's end) finds
+# every strip on its own window. The strip the pointer is in is handed the
+# window at every motion, as every strip that holds no waveform is for a drag
+# on the acting strip, and nothing is left to put back when a release never
+# comes.
+#
+# The answer for a press at canvas pixel (px, py) in strip `s` of the canvas
+# `W`: `{<acting strip> <pixels to add to every Y of the drag>}`, or {} where
+# the drag is the strip's own: a strip that holds a waveform or acts through
+# itself (wviewer::x_acting with the strips' windows), and a press LEFT of the
+# plot, over the strip's Y axis, where the drag moves that strip's own Y. The
+# Y lands in the same part of the acting strip: inside its plot for a press
+# inside the plot, as far above or below it for a press above or below (the
+# engine reads a press under the plot, over the X numbers, as another drag).
+proc wviewer::x_pan_through {token W s px py} {
+  variable windows
+  set r {}
+  if {![dict exists $windows $token]} { return $r }
+  catch {
+    set gs [dict get [wviewer::layout_for $token] graphs]
+    set act $s
+    if {[string is integer -strict $s] && $s >= 0 && $s < [llength $gs]} {
+      set act [wviewer::x_acting $gs $s [wviewer::x_wins_if $token $gs $s]]
+    }
+    if {$act != $s} {
+      set bands [wviewer::strip_bands_px $W]
+      lassign [lindex $bands $s] ax1 ay1 ax2 ay2
+      lassign [lindex $bands $act] bx1 by1 bx2 by2
+      # (the engine works a drag only on a strip that is in view: one that is
+      # not, which the viewer's tiled strips never are, keeps the drag the
+      # pointed strip's own)
+      set vh_ 0
+      catch {set vh_ [winfo height $W]}
+      if {$ay2 ne {} && $by2 ne {} && $ay2 > $ay1 && $by2 > $by1 && $by2 > 0 && ($vh_ <= 1 || $by1 < $vh_)} {
+        set xm [expr {($ax1 + $ax2) / 2.0}]
+        set ym [expr {($ay1 + $ay2) / 2.0}]
+        # (left of the plot: the strip's own Y axis, the strip's own drag)
+        if {!($px < $xm && ![xschem get graph_plotbox_at $s $px $ym])} {
+          if {[xschem get graph_plotbox_at $s $xm $py]} {
+            set y [expr {$by1 + ($py - $ay1) * ($by2 - $by1) / double($ay2 - $ay1)}]
+            if {![xschem get graph_plotbox_at $act $xm $y]} { set y [expr {($by1 + $by2) / 2.0}] }
+          } elseif {$py > $ym} {
+            set y [expr {$by2 - ($ay2 - $py)}]
+          } else {
+            set y [expr {$by1 + ($py - $ay1)}]
+          }
+          # (never in the border of the acting strip, where the engine takes a
+          # press for the canvas and not for the graph: wviewer::pan_inset_px)
+          set in_ [wviewer::pan_inset_px]
+          if {$y < $by1 + $in_} { set y [expr {$by1 + $in_}] }
+          if {$y > $by2 - $in_} { set y [expr {$by2 - $in_}] }
+          if {$by2 - $by1 > 2 * $in_} { set r [list $act [expr {int(round($y)) - $py}]] }
+        }
+      }
+    }
+  }
+  return $r
+}
+
+# PURE: 1 when, with Shared X Axis ticked, the rebuild gives strip `t` of `gs`
+# the window of `f`, the first strip of its sub-window (the condition of
+# wviewer::shared_graphs): the first strip itself, and every other strip
+# unless the first strip's X kind is the user's and the strip's is not (issue
+# 2082).
+proc wviewer::x_shared_in {gs f t} {
+  if {$t == $f} { return 1 }
+  if {[wviewer::dget [lindex $gs $f] xkindby {}] ne {user}} { return 1 }
+  return [expr {[wviewer::dget [lindex $gs $t] xkindby {}] eq {user} ? 1 : 0}]
+}
+
+# Open the engine's X gesture in strip `gi` of `token`. Issue 2273: for the
+# right-button box and the drag over the X numbers, which the engine works
+# out in ONE call at the release, a strip that never held a waveform
+# (wviewer::x_acting, with the strips' windows) is made the TWIN of the strip
+# it acts through for that one call: its rect takes that strip's X window as
+# the rect stores it AND its scale (`logx`), so that the engine works the box
+# out in the acting strip's own scale (a share of the decades on a Log X
+# strip, as the wheel steps it), and the box's Y stays the pointed strip's
+# own; wviewer::x_gesture_end gives the strip its own scale back before
+# anything else runs: the callers open the gesture right before that call
+# and close it right after, so no view, step, state, line or rebuild can
+# fall between. The middle-button drag, which lasts from a press to a
+# release, makes no twin (`button` 2, the one test below): it is opened in
+# the acting strip itself (wviewer::x_pan_through), or for nobody. Issue 2274: the
+# strips that are WITH the acting strip now are noted for the engine's
+# question.
+proc wviewer::x_gesture_begin {token gi {button 3}} {
+  variable windows
+  variable xgest
+  variable xgcov
+  # (a twin that could not be put back at the end of its gesture, the
+  # viewer's window refusing the write: wviewer::x_gesture_end kept the
+  # record, and the strip takes back what it showed here)
+  if {[info exists xgest($token)]} {
+    catch {
+      set lined_ [dict get $xgest($token) lined]
+      if {[llength $lined_] == 2 && [dict exists $windows $token]} {
+        set m_ [dict get $xgest($token) master]
+        wviewer::with_edit $token {
+          xschem setprop -fast rect 2 $m_ x1 [lindex $lined_ 0 0]
+          xschem setprop -fast rect 2 $m_ x2 [lindex $lined_ 0 1]
+          xschem setprop -fast rect 2 $m_ logx [lindex $lined_ 1]
+        }
+      }
+    }
+  }
+  # (a gesture whose release never came is closed here: the strips that never
+  # held a waveform at its opening get the note of the window it left them
+  # on, as its release would have written it)
+  if {[info exists xgest($token)] && [info exists xgcov($token)] && [dict exists $windows $token]} {
+    catch {
+      if {[llength [dict get $xgest($token) gs]] == [llength [dict get [wviewer::layout_for $token] graphs]]} {
+        wviewer::x_acted_keep $token $xgcov($token)
+      }
+    }
+  }
+  catch {unset xgest($token)}
+  catch {unset xgcov($token)}
+  if {![dict exists $windows $token]} { return }
+  set xgcov($token) [wviewer::x_covered $token]
+  set gs [dict get [wviewer::layout_for $token] graphs]
+  if {![string is integer -strict $gi] || $gi < 0 || $gi >= [llength $gs]} { return }
+  set lined {}
+  set act [wviewer::x_acting $gs $gi [wviewer::x_wins_if $token $gs $gi]]
+  # a gesture in a strip with no waveform that acts through itself (a strip a
+  # delete or a move emptied; one whose window was typed or came from a state
+  # file; a strip with no strip to act through) is opened for nobody: it is
+  # read by that strip's own labels and handed to every strip, as before
+  # these issues
+  if {$act == $gi && [wviewer::graph_is_empty [lindex $gs $gi]]} { return }
+  # THE MIDDLE BUTTON MAKES NO TWIN (`button` 2): its drag lasts from a press
+  # to a release, and a rect that carried another strip's figures for that
+  # long is read by whatever runs between them. A drag in a strip that never
+  # held a waveform is given to the engine in the acting strip, and is opened
+  # there (wviewer::x_pan_through); a drag that is not (a press left of the
+  # plot, an acting strip out of view) is the pointed strip's own, read by
+  # that strip's own labels and handed to every strip, as before these
+  # issues: it is opened for nobody
+  if {$act != $gi && $button == 2} { return }
+  set gsq $gs
+  if {$act != $gi} {
+    set w0 [lrange [wviewer::graph_range $token $gi] 0 1]
+    set wa [lrange [wviewer::graph_range $token $act] 0 1]
+    if {[lindex $w0 0] eq {} || [lindex $w0 1] eq {} || [lindex $wa 0] eq {} || [lindex $wa 1] eq {}} { return }
+    set lg0 [expr {[string is true -strict [wviewer::dget [lindex $gs $gi] logx 0]] ? 1 : 0}]
+    set lgA [expr {[string is true -strict [wviewer::dget [lindex $gs $act] logx 0]] ? 1 : 0}]
+    set lined [list $w0 $lg0]
+    set gsq [lreplace $gs $gi $gi [dict replace [lindex $gs $gi] logx $lgA]]
+  }
+  lassign [wviewer::sw_range $gs $gi] f l
+  set withs [wviewer::x_withs $token $gs $act $f $l]
+  if {$act != $gi} {
+    catch {dict unset withs $gi}
+    dict set withs $act [wviewer::x_low $token [lindex $gs $act]]
+  }
+  # ...and beside the strips the wheel's question names:
+  #  - a strip that holds no waveform is handed the window as the engine
+  #    hands it, as before (`asis`): what such a strip shows is not this
+  #    issue's;
+  #  - a strip of the acting strip's own scale that shows its window is
+  #    with it whatever result its curves are of (two transients on two
+  #    strips move together, as two strips of one scale do at a wheel notch);
+  #  - under Shared X Axis a strip the rebuild gives the first strip's
+  #    window (wviewer::x_shared_in), the acting strip being such a strip
+  #    too, is handed the window as the engine hands it, as before (`asis`):
+  #    Shared X is one window for every strip of the sub-window, whatever
+  #    result its curves are of, and a strip left behind by a box would stand
+  #    apart with Shared X ticked.
+  set asis {}
+  set wg [lrange [wviewer::graph_range $token $act] 0 1]
+  set lgG [expr {[string is true -strict [wviewer::dget [lindex $gs $act] logx 0]] ? 1 : 0}]
+  set shx [expr {[string is true -strict [wviewer::dget [wviewer::layout_for $token] sharedx 0]]
+                 && [wviewer::x_shared_in $gs $f $act]}]
+  for {set t $f} {$t <= $l} {incr t} {
+    if {$t == $gi || $t == $act} { continue }
+    set T [lindex $gs $t]
+    if {[wviewer::graph_is_empty $T]} { lappend asis $t ; continue }
+    if {[dict exists $withs $t] || [catch {dict size $T}]} { continue }
+    if {([string is true -strict [wviewer::dget $T logx 0]] ? 1 : 0) == $lgG
+        && [wviewer::x_one_window $wg [lrange [wviewer::graph_range $token $t] 0 1] $lgG]} {
+      dict set withs $t [wviewer::x_low $token $T]
+      continue
+    }
+    if {$shx && [wviewer::x_shared_in $gs $f $t]} { lappend asis $t }
+  }
+  # the twin is written LAST, when nothing above can fail any more: a rect
+  # that could not be written whole goes back to what it showed, and the
+  # gesture is then open for nobody
+  if {$act != $gi} {
+    if {[catch {
+      wviewer::with_edit $token {
+        xschem setprop -fast rect 2 $gi x1 [lindex $wa 0]
+        xschem setprop -fast rect 2 $gi x2 [lindex $wa 1]
+        xschem setprop -fast rect 2 $gi logx $lgA
+      }
+    }]} {
+      catch {
+        wviewer::with_edit $token {
+          xschem setprop -fast rect 2 $gi x1 [lindex $w0 0]
+          xschem setprop -fast rect 2 $gi x2 [lindex $w0 1]
+          xschem setprop -fast rect 2 $gi logx $lg0
+        }
+      }
+      return
+    }
+  }
+  # the answer of wviewer::engine_hand for each strip, worked out once here
+  # (the engine asks at every motion of a pan): `as`, `no`, or `ask` for a
+  # Log X strip under a linear master, whose answer depends on the window
+  set ans {}
+  set lgM [expr {[string is true -strict [wviewer::dget [lindex $gsq $gi] logx 0]] ? 1 : 0}]
+  for {set t 0} {$t < [llength $gsq]} {incr t} {
+    if {$t == $gi} { continue }
+    if {$t in $asis} {
+      dict set ans $t as
+    } elseif {![dict exists $withs $t]} {
+      dict set ans $t no
+    } elseif {!$lgM && [string is true -strict [wviewer::dget [lindex $gsq $t] logx 0]]} {
+      dict set ans $t ask
+    } else {
+      dict set ans $t as
+    }
+  }
+  set xgest($token) [dict create master $gi act $act gs $gsq lined $lined withs $withs asis $asis ans $ans]
+}
+
+# Asked by the engine for the gesture that is open on the viewer canvas `wp`
+# (waves_hand_x() in src/callback.c): the master strip `master` moved to the
+# window `x1`..`x2`, what is strip `i` handed? `hand:no`: nothing, it stays
+# on its window (it holds a waveform and was not with the master, or the
+# window has no place on it). `hand: <x1> <x2>`: these numbers, for a Log X strip under a linear
+# window that begins at zero or below (its result's lowest point to the
+# window's upper end, wviewer::x_handed). `hand:as`: the window as the
+# engine hands it (in the strip's own scale, graph_x_hand()), and for every
+# gesture that is not open here.
+proc wviewer::engine_hand {wp master i x1 x2} {
+  variable xgest
+  set r hand:as
+  catch {
+    set token [wviewer::token_for_canvas $wp]
+    if {$token ne {} && [info exists xgest($token)] && [dict get $xgest($token) master] == $master && $i != $master} {
+      set a [dict get $xgest($token) ans $i]
+      if {$a eq {no}} {
+        set r hand:no
+      } elseif {$a eq {ask}} {
+        # (a lower end a hair off zero is zero: wviewer::x_dust_off)
+        set w [wviewer::x_dust_off [list $x1 $x2]]
+        if {[wviewer::x_no_log_place $w]} {
+          set rec $xgest($token)
+          set h [wviewer::x_handed [dict get $rec gs] $master $i $w [dict get $rec withs $i]]
+          set r [expr {[llength $h] == 2 ? "hand: [lindex $h 0] [lindex $h 1]" : {hand:no}}]
+        }
+      }
+    }
+  }
+  return $r
+}
+
+# Close the engine's X gesture of `token`; `before` is the wviewer::view_take
+# answer from before it. A strip that was made the twin of another strip at
+# the opening (issue 2273) takes its own scale back: with the span the acting
+# strip landed on, as it stores that span, where the gesture moved the X of
+# another strip; with the window it showed where it moved none (a press let
+# go where it was, a drag over the Y numbers, a box in Y alone). Called BEFORE
+# the gesture is noted (wviewer::zoom_note, wviewer::pan_note), so that a
+# gesture that moved nothing is no step and no line.
+proc wviewer::x_gesture_end {token before} {
+  variable xgest
+  variable xgest_done
+  catch {unset xgest_done($token)}
+  if {![info exists xgest($token)]} { return }
+  set rec $xgest($token)
+  unset xgest($token)
+  set gi [dict get $rec master]
+  set moved 0
+  catch {
+    foreach {t e} [wviewer::zoom_moved $before [wviewer::view_take $token]] {
+      if {$t != $gi && [dict exists $e x1]} { set moved 1 }
+    }
+  }
+  set lined [dict get $rec lined]
+  if {[llength $lined] == 2} {
+    lassign $lined w lg0
+    if {$moved} {
+      catch {
+        set gs [dict get [wviewer::layout_for $token] graphs]
+        set act [dict get $rec act]
+        set h [wviewer::x_handed $gs $act $gi [lrange [wviewer::graph_range $token $act] 0 1] \
+                 [wviewer::x_low $token [lindex $gs $gi]]]
+        if {[llength $h] == 2} { set w $h ; dict set rec gave $h }
+      }
+    }
+    if {[catch {
+      wviewer::with_edit $token {
+        xschem setprop -fast rect 2 $gi x1 [lindex $w 0]
+        xschem setprop -fast rect 2 $gi x2 [lindex $w 1]
+        xschem setprop -fast rect 2 $gi logx $lg0
+      }
+    }]} {
+      # (the window could not be written just now: the record stays, and the
+      # next opening puts the strip back on what it showed)
+      set xgest($token) $rec
+    }
+    catch {wviewer::in_ctx $token {xschem redraw}}
+  }
+  set xgest_done($token) $rec
+}
+
+# After the gesture is noted: the marks of the strips that lost their place
+# in it, or were handed a window again (issue 2274, wviewer::x_lost_step),
+# and the note of the window each strip that never held a waveform shows
+# after it (issue 2273, wviewer::x_acted_keep), written into the model with
+# no step of the history; the one sentence; and the marks that are over taken
+# off
+# (wviewer::x_marks_tidy).
+proc wviewer::x_gesture_marks {token} {
+  variable windows
+  variable xgest_done
+  set rec {}
+  if {[info exists xgest_done($token)]} {
+    set rec $xgest_done($token)
+    unset xgest_done($token)
+  }
+  if {![dict exists $windows $token]} { return }
+  set gs [dict get [wviewer::layout_for $token] graphs]
+  set lost {}
+  set changed 0
+  # (the model is the one the gesture was opened on: the engine writes no
+  # word of it, and the notes above take a point without changing a strip)
+  if {[llength $rec] && [llength $gs] == [llength [dict get $rec gs]]} {
+    set gi [dict get $rec act]
+    set wm [lrange [wviewer::graph_range $token $gi] 0 1]
+    if {[lindex $wm 0] ne {} && [lindex $wm 1] ne {}} {
+      dict for {t lowt} [dict get $rec withs] {
+        if {$t == $gi} { continue }
+        set wt [lrange [wviewer::graph_range $token $t] 0 1]
+        if {[lindex $wt 0] eq {} || [lindex $wt 1] eq {}} { continue }
+        set h [wviewer::x_handed $gs $gi $t [wviewer::x_dust_off $wm] $lowt]
+        lassign [wviewer::x_lost_step $gs $gi $t $wm $h $wt] T newly
+        if {$T ne [lindex $gs $t]} {
+          set gs [lreplace $gs $t $t $T]
+          set changed 1
+        }
+        if {$newly} { lappend lost $t }
+      }
+    }
+  }
+  if {$changed} { wviewer::set_graphs $token $gs }
+  variable xgcov
+  if {[info exists xgcov($token)]} {
+    wviewer::x_acted_keep $token $xgcov($token)
+    unset xgcov($token)
+  }
+  wviewer::x_lost_say $lost
+  wviewer::x_marks_tidy $token
+}
+
+# A MARK GOES WHEN WHAT IT SAYS IS OVER (issue 2274). The mark of a Log X
+# strip that lost its place (`xlost`) is taken off the model when the strip no
+# longer stands on the window the mark names, or when no linear strip of its
+# subwindow is left of the data any more for it to wait for
+# (wviewer::x_lost_with): after a box on the strip itself, after f, when
+# Shared X has the strips together again. The note of the window a gesture
+# left a strip that never held a waveform on (`xacted`, issue 2273) is taken
+# off a strip that no longer shows that window or that holds a waveform now. Asked at the end of every gesture, notch and key, of f and of a
+# replayed line; written with no step of the history. And the status line of
+# the Waveforms window says which strips are left behind while a mark stands
+# (wviewer::x_lost_status). Never throws.
+proc wviewer::x_marks_tidy {token} {
+  variable windows
+  if {![dict exists $windows $token]} { return }
+  catch {
+    set gs [dict get [wviewer::layout_for $token] graphs]
+    set any 0
+    foreach G $gs {
+      if {![catch {dict size $G}] && ([dict exists $G xlost] || [dict exists $G xacted])} { set any 1 ; break }
+    }
+    set left {}
+    if {$any} {
+      set wins [wviewer::x_wins $token $gs]
+      set out {}
+      set changed 0
+      set t -1
+      foreach G $gs {
+        incr t
+        if {[catch {dict size $G}]} { lappend out $G ; continue }
+        set w [lindex $wins $t]
+        set ok [expr {[lindex $w 0] ne {} && [lindex $w 1] ne {}}]
+        set lg [expr {[string is true -strict [wviewer::dget $G logx 0]] ? 1 : 0}]
+        if {[dict exists $G xacted]
+            && (![wviewer::graph_is_empty $G] || ($ok && ![wviewer::x_one_window [dict get $G xacted] $w $lg]))} {
+          set G [dict remove $G xacted]
+          set changed 1
+        }
+        if {$ok && [dict exists $G xlost]} {
+          set waits 0
+          set lowt [wviewer::x_low $token $G]
+          lassign [wviewer::sw_range $gs $t] f l
+          for {set g $f} {$g <= $l} {incr g} {
+            if {$g == $t} { continue }
+            if {[wviewer::x_lost_with $gs $g $t [lindex $wins $g] $w $lowt]} { set waits 1 ; break }
+          }
+          if {$waits} { lappend left $t } else { set G [dict remove $G xlost] ; set changed 1 }
+        }
+        lappend out $G
+      }
+      if {$changed} { wviewer::set_graphs $token $out }
+    }
+    wviewer::x_lost_status $token $left
+  }
+  return
+}
+
+# The short form on the status line of `token`'s Waveforms window while Log X
+# strips are left behind (`left`: their numbers, as the sentences of the
+# viewer count them): set with the mark and at every later gesture while it
+# stands, taken off when no strip is left behind and the line still holds
+# it. The status line holds one such word (wviewer::status_note): an undo
+# point taken by another edit takes it off until the next gesture.
+namespace eval wviewer {
+  variable xlostnote
+  if {![info exists xlostnote]} { array set xlostnote {} }
+}
+proc wviewer::x_lost_status {token left} {
+  variable stnote
+  variable xlostnote
+  if {[llength $left]} {
+    set txt "Log X strip [join [lsort -integer -unique $left] {, }] left behind: f shows all"
+    set xlostnote($token) $txt
+    catch {wviewer::status_note $token $txt}
+    return
+  }
+  if {[info exists xlostnote($token)]} {
+    if {[info exists stnote($token)] && $stnote($token) eq $xlostnote($token)} { catch {wviewer::status_note $token} }
+    unset xlostnote($token)
+  }
+  return
+}
+
+# After a line of a box or a pan was carried out (wviewer::zoom_to: a replay
+# of the session log, or the line typed): what the end of the gesture itself
+# does (wviewer::x_gesture_marks). `before` is the view before the line,
+# `wins` the windows it named. A Log X strip the line does not name, that
+# was WITH a linear strip the line names before it, and that has no place on
+# that strip's new window, takes the mark, so that a drag back made by hand
+# after a replay brings it back as in the session. Never throws.
+proc wviewer::x_line_marks {token before wins} {
+  variable windows
+  if {![dict exists $windows $token]} { return }
+  catch {
+    set gs [dict get [wviewer::layout_for $token] graphs]
+    set named {}
+    foreach {g e} $wins {
+      if {![catch {dict size $e}] && [dict exists $e x1] && [dict exists $e x2]} { dict set named $g 1 }
+    }
+    set lost {}
+    set changed 0
+    if {[llength $gs] == [llength $before]} {
+      dict for {g -} $named {
+        if {![string is integer -strict $g] || $g < 0 || $g >= [llength $gs]} { continue }
+        set G [lindex $gs $g]
+        if {[wviewer::graph_is_empty $G] || [string is true -strict [wviewer::dget $G logx 0]]} { continue }
+        set cb [wviewer::dget [lindex $before $g] cur {}]
+        if {[catch {dict size $cb}]} { continue }
+        set wgb [list [wviewer::dget $cb x1 {}] [wviewer::dget $cb x2 {}]]
+        set wm [lrange [wviewer::graph_range $token $g] 0 1]
+        if {[lindex $wm 0] eq {} || [lindex $wm 1] eq {}} { continue }
+        set lowg [wviewer::x_low $token $G]
+        lassign [wviewer::sw_range $gs $g] f l
+        for {set t $f} {$t <= $l} {incr t} {
+          if {$t == $g || [dict exists $named $t]} { continue }
+          set T [lindex $gs $t]
+          if {[catch {dict size $T}] || ![string is true -strict [wviewer::dget $T logx 0]]} { continue }
+          set wt [lrange [wviewer::graph_range $token $t] 0 1]
+          if {[lindex $wt 0] eq {} || [lindex $wt 1] eq {}} { continue }
+          set lowt [wviewer::x_low $token $T]
+          if {![wviewer::x_with $gs $g $t $wgb $wt $lowg $lowt] && ![wviewer::x_lost_with $gs $g $t $wgb $wt $lowt]} { continue }
+          set h [wviewer::x_handed $gs $g $t [wviewer::x_dust_off $wm] $lowt]
+          if {[llength $h] == 2} { continue }
+          lassign [wviewer::x_lost_step $gs $g $t $wm $h $wt] T2 newly
+          if {$T2 ne $T} {
+            set gs [lreplace $gs $t $t $T2]
+            set changed 1
+          }
+          if {$newly} { lappend lost $t }
+        }
+      }
+    }
+    if {$changed} { wviewer::set_graphs $token $gs }
+    wviewer::x_lost_say $lost
+  }
+  wviewer::x_marks_tidy $token
+  return
 }
 
 # ONE CTRL+wheel click's new window for strip `gi`'s `axis` (x|y), anchored at
@@ -29866,9 +30816,33 @@ proc wviewer::wheel_zoom {token dir gi {px {}} {py {}} {axis {}}} {
   # Anything unavailable (no pixel given — e.g. the View menu — bad index, refused
   # ctx switch, non-numeric) falls back to that axis's CENTRE.
   set anx {} ; set any {}
+  # issue 2273: a strip that never held a waveform acts through the first
+  # strip of its subwindow that holds one (wviewer::x_acting, with the
+  # windows the strips show): `gp` is the strip the step is made for (the
+  # pointed strip; the target strip for a step that names none), `bare` is
+  # that strip where it is such a one and `xact` the strip that steps in its
+  # place; the time under the pointer is read on that strip. {} and `gp`
+  # for every other strip, and for a step on Y alone.
+  set gi_ok [expr {[string is integer -strict $gi] && $gi >= 0 && $gi < $n}]
+  set bare {}
+  set xact $gi
+  set wins2273 {}
+  set cov2273 [wviewer::x_covered $token]
+  set gp [expr {$gi_ok ? $gi : [wviewer::target_index $token]}]
+  set gp_ok [expr {[string is integer -strict $gp] && $gp >= 0 && $gp < $n}]
+  if {$gp_ok && $axis ne {y}} {
+    set wins2273 [wviewer::x_wins_if $token $gs $gp]
+    set xact [wviewer::x_acting $gs $gp $wins2273]
+    if {$xact != $gp} { set bare $gp }
+  }
   if {$px ne {} && $py ne {} && [wviewer::switch_ctx $token]} {
     set a {}
     catch {set a [xschem graph_coord $gi $px $py]}
+    if {$bare ne {} && [llength $a] == 2} {
+      set ax_ {}
+      catch {set ax_ [xschem graph_coord $xact $px $py]}
+      if {[llength $ax_] == 2} { set a [list [lindex $ax_ 0] [lindex $a 1]] }
+    }
     if {[llength $a] == 2} {
       lassign $a a0 a1
       # finite only: `string is double` ACCEPTS Inf/NaN, and a non-finite anchor
@@ -29884,7 +30858,6 @@ proc wviewer::wheel_zoom {token dir gi {px {}} {py {}} {axis {}}} {
   set changed 0
   # SUBWINDOWS (SW13): the X of OTHER subwindows is never touched -- the loop
   # runs over the pointed strip's subwindow only (the whole tab with one)
-  set gi_ok [expr {[string is integer -strict $gi] && $gi >= 0 && $gi < $n}]
   lassign [wviewer::sw_range $gs [expr {$gi_ok ? $gi : [wviewer::target_index $token]}]] swf swl
   set mine {}
   # the strips whose X this step writes and whose Y it leaves as shown
@@ -29895,19 +30868,36 @@ proc wviewer::wheel_zoom {token dir gi {px {}} {py {}} {axis {}}} {
   # (wviewer::x_handed) in the place of a step of its own; a strip that is not
   # steps by itself. `stepper` is the pointed strip (the target strip for a
   # caller that names none, as wviewer::sw_range above)
-  set stepper [expr {$gi_ok ? $gi : [wviewer::target_index $token]}]
+  set stepper [expr {$gp_ok && $axis ne {y} ? $xact : $gp}]
   set hands [expr {$axis ne {y} && [string is integer -strict $stepper] && $stepper >= $swf && $stepper <= $swl
                    && [wviewer::x_step_hands $gs $swf $swl [wviewer::dget [wviewer::layout_for $token] sharedx 0]]}]
   set handw {}
   # the strips that are WITH the pointed one before the step: those alone are
   # handed its window, every other strip steps by itself (wviewer::x_withs)
   set withs [expr {$hands ? [wviewer::x_withs $token $gs $stepper $swf $swl] : {}}]
+  # issue 2273: a strip that never held a waveform is handed the window of
+  # the strip that steps, whatever the scales of the subwindow: the pointed
+  # strip, and under Shared X the first strip of the subwindow (`bares`,
+  # wviewer::x_bares)
+  set bares {}
+  if {$axis ne {y}} {
+    set bares [wviewer::x_bares $gs $gp $swf $swl $stepper $wins2273]
+  }
+  foreach b_ $bares {
+    if {![dict exists $withs $b_]} { dict set withs $b_ [wviewer::x_low $token [lindex $gs $b_]] }
+  }
+  # issue 2274: the Log X strips this step marks (wviewer::x_lost_step)
+  set lost {}
   set order {}
-  if {$hands} { lappend order $stepper }
+  if {$hands || [llength $bares]} { lappend order $stepper }
   for {set t $swf} {$t <= $swl} {incr t} {
-    if {!$hands || $t != $stepper} { lappend order $t }
+    if {!($hands || [llength $bares]) || $t != $stepper} { lappend order $t }
   }
   foreach t $order {
+    # this strip takes the stepping strip's window in the place of a step of
+    # its own: it was WITH it (issue 2187), or it is a strip that never held
+    # a waveform (issue 2273)
+    set taken [expr {$t != $stepper && [dict exists $withs $t] && ($hands || $t in $bares)}]
     if {$axis eq {y}} {
       # issue 1917: A Y STEP IS ONE STRIP'S, AND ONE AXIS OF IT. The freeze
       # below (D7) used to run here too, on every strip of the subwindow: it
@@ -29945,17 +30935,22 @@ proc wviewer::wheel_zoom {token dir gi {px {}} {py {}} {axis {}}} {
       # issue 0191: X only, on every strip, anchored at $px. Per STRIP, so each
       # is anchored in its OWN window at the same pointer pixel — the same answer
       # when the windows agree and the right one when they do not (D-33).
-      if {$hands && $t != $stepper && [dict exists $withs $t]} {
+      if {$taken} {
         # (a strip the engine reads no window back for is left as it is, as
         # the engine's own answer of nothing leaves it)
         set w [expr {$ax1 ne {} && $ax2 ne {} ? [wviewer::x_handed $gs $stepper $t $handw [dict get $withs $t]] : {}}]
+        if {$ax1 ne {} && $ax2 ne {}} {
+          lassign [wviewer::x_lost_step [lreplace $gs $t $t $G] $stepper $t $handw $w [list $ax1 $ax2]] G newly
+          if {$newly} { lappend lost $t }
+        }
       } else {
         set w [wviewer::axis_wheel_window $token $t x $px $wdir]
-        if {$hands && $t == $stepper} { set handw $w }
+        if {$t == $stepper} { set handw $w }
       }
       if {[llength $w] == 2} {
         dict set G x1 [lindex $w 0]
         dict set G x2 [lindex $w 1]
+        set G [wviewer::x_acted_note $G $w [expr {$t in $cov2273}]]
         set changed 1
       }
     } else {
@@ -29963,15 +30958,18 @@ proc wviewer::wheel_zoom {token dir gi {px {}} {py {}} {axis {}}} {
       # that axis of the strip is left as it is, as the one-axis arms above
       # leave a strip the engine answers nothing for
       if {$ax1 ne {} && $ax2 ne {}} {
-        if {$hands && $t != $stepper && [dict exists $withs $t]} {
+        if {$taken} {
           set w [wviewer::x_handed $gs $stepper $t $handw [dict get $withs $t]]
+          lassign [wviewer::x_lost_step [lreplace $gs $t $t $G] $stepper $t $handw $w [list $ax1 $ax2]] G newly
+          if {$newly} { lappend lost $t }
         } else {
           set w [wviewer::step_ends [list wviewer::zoom_about $ax1 $ax2 $anx $f]]
-          if {$hands && $t == $stepper} { set handw $w }
+          if {$t == $stepper} { set handw $w }
         }
         if {[llength $w] == 2} {
           dict set G x1 [lindex $w 0]
           dict set G x2 [lindex $w 1]
+          set G [wviewer::x_acted_note $G $w [expr {$t in $cov2273}]]
           set changed 1
         }
       }
@@ -29989,12 +30987,15 @@ proc wviewer::wheel_zoom {token dir gi {px {}} {py {}} {axis {}}} {
     dict set mine $t xy
     if {!$ymine} { lappend yshown $t }
   }
-  if {$hands} { set yshown [lsort -integer $yshown] }
+  if {$hands || [llength $bares]} { set yshown [lsort -integer $yshown] }
   if {$changed} {
     wviewer::set_graphs $token $gs
     wviewer::regenerate $token [wviewer::view_x_step \
       [wviewer::view_keep $token $view $mine] $view \
       [wviewer::shared_graphs [wviewer::layout_for $token]] $yshown]
+    wviewer::x_lost_say $lost
+    wviewer::x_acted_keep $token $cov2273
+    wviewer::x_marks_tidy $token
   }
   return $changed
 }
@@ -30492,6 +31493,7 @@ proc wviewer::zoom_wins_shown {wins view} {
 # and NO point of the history is taken: a pan is no step of the undo.
 proc wviewer::zoom_to {token wins {how zoom}} {
   variable windows
+  set cov2273 [wviewer::x_covered $token]
   if {$how ni {zoom pan}} {
     wviewer::echo "wviewer::zoom_to: '$how' is neither zoom nor pan; leave the word out for a zoom, or write pan for the windows a pan ended on (no step of the undo). Nothing was changed." error
     return 0
@@ -30552,6 +31554,11 @@ proc wviewer::zoom_to {token wins {how zoom}} {
   } else {
     set r [wviewer::zoom_note $token $before]
   }
+  # issue 2273: a strip that never held a waveform goes on being one on the
+  # window the line gave it, as after the gesture that wrote the line; issue
+  # 2274: the marks the end of the gesture itself sets
+  wviewer::x_acted_keep $token $cov2273
+  catch {wviewer::x_line_marks $token $before $wins}
   catch {wviewer::readout_refresh $token}
   return [expr {[llength $r] ? 1 : 0}]
 }
@@ -30620,17 +31627,34 @@ proc wviewer::pan_x {token dir {gi {}}} {
   # strip that is not moves by its own twentieth
   set hands [wviewer::x_step_hands $gs $swf $swl [wviewer::dget [wviewer::layout_for $token] sharedx 0]]
   set handw {}
+  # issue 2273: a strip that never held a waveform acts through the first
+  # strip of its subwindow that holds one (wviewer::x_acting): that strip
+  # `stepper` moves in its place, and the pointed strip is handed its
+  # window. The line of the session log names the pointed strip, as before.
+  set wins2273 [wviewer::x_wins_if $token $gs $gi]
+  set cov2273 [wviewer::x_covered $token]
+  set stepper [wviewer::x_acting $gs $gi $wins2273]
+  # `bares`: the strips that never held a waveform and take the window of
+  # the strip that steps (wviewer::x_bares): the pointed strip, and the
+  # first strip of the subwindow
+  set bares [wviewer::x_bares $gs $gi $swf $swl $stepper $wins2273]
   # the strips that are WITH the pointed one before the step: those alone are
   # handed its window, every other strip steps by itself (wviewer::x_withs)
-  set withs [expr {$hands ? [wviewer::x_withs $token $gs $gi $swf $swl] : {}}]
+  set withs [expr {$hands ? [wviewer::x_withs $token $gs $stepper $swf $swl] : {}}]
+  foreach b_ $bares {
+    if {![dict exists $withs $b_]} { dict set withs $b_ [wviewer::x_low $token [lindex $gs $b_]] }
+  }
+  # issue 2274: the Log X strips this step marks (wviewer::x_lost_step)
+  set lost {}
   set order {}
-  if {$hands} { lappend order $gi }
+  if {$hands || [llength $bares]} { lappend order $stepper }
   for {set t $swf} {$t <= $swl} {incr t} {
-    if {!$hands || $t != $gi} { lappend order $t }
+    if {!($hands || [llength $bares]) || $t != $stepper} { lappend order $t }
   }
   foreach t $order {
     lassign [wviewer::graph_range $token $t] ax1 ax2 ay1 ay2
     set G [lindex $gs $t]
+    set taken [expr {$t != $stepper && [dict exists $withs $t] && ($hands || $t in $bares)}]
     # issue 1917: X alone goes into the model. Y stays as each strip shows it
     # and is not made a fixed range (wviewer::view_x_step)
     foreach {k v} [list x1 $ax1 x2 $ax2] {
@@ -30640,16 +31664,19 @@ proc wviewer::pan_x {token dir {gi {}}} {
       # a notch that would pass the end of the number line moves this strip
       # nowhere (wviewer::step_ends): with an infinite end on its rect the
       # engine's redraw never came back
-      if {$hands && $t != $gi && [dict exists $withs $t]} {
-        set w [wviewer::x_handed $gs $gi $t $handw [dict get $withs $t]]
+      if {$taken} {
+        set w [wviewer::x_handed $gs $stepper $t $handw [dict get $withs $t]]
+        lassign [wviewer::x_lost_step [lreplace $gs $t $t $G] $stepper $t $handw $w [list $ax1 $ax2]] G newly
+        if {$newly} { lappend lost $t }
       } else {
         set w [wviewer::step_ends [list wviewer::pan_about $ax1 $ax2 \
                  [expr {$dir eq {down} || $dir eq {left} ? -0.05 : 0.05}]]]
-        if {$hands && $t == $gi} { set handw $w }
+        if {$t == $stepper} { set handw $w }
       }
       if {[llength $w] == 2} {
         dict set G x1 [lindex $w 0]
         dict set G x2 [lindex $w 1]
+        set G [wviewer::x_acted_note $G $w [expr {$t in $cov2273}]]
         set changed 1
       }
     }
@@ -30657,12 +31684,15 @@ proc wviewer::pan_x {token dir {gi {}}} {
     dict set mine $t xy
     lappend yshown $t
   }
-  if {$hands} { set yshown [lsort -integer $yshown] }
+  if {$hands || [llength $bares]} { set yshown [lsort -integer $yshown] }
   if {$changed} {
     wviewer::set_graphs $token $gs
     wviewer::regenerate $token [wviewer::view_x_step \
       [wviewer::view_keep $token $view $mine] $view \
       [wviewer::shared_graphs [wviewer::layout_for $token]] $yshown]
+    wviewer::x_lost_say $lost
+    wviewer::x_acted_keep $token $cov2273
+    wviewer::x_marks_tidy $token
     # issue 2207: A PAN IS A LINE OF THE SESSION LOG, as a zoom notch is
     # (wviewer::zoom_step): this command with the strip it resolved to, one
     # line per step that moved a window, so that a log given again ends on
@@ -30705,6 +31735,19 @@ proc wviewer::wheel {token wp dir mods {px {}} {py {}}} {
   set ws $gi
   if {$px ne {} && $py ne {}} { set ws [wviewer::strip_at_pixel $wp $px $py] }
   if {$ws >= 0} { wviewer::strip_worked $token $ws }
+  # issue 2273: A NOTCH NAMES ITS STRIP BY ITS OWN PIXEL where that lies in a
+  # strip, on every arm (the one-axis chords did already, issue 1910). The
+  # mouse mirror wviewer::graph_at_pointer reads is the place the engine was
+  # last told, and it is told one by every event, also by those that carry
+  # no pointer place: a FocusIn of any window of the program reaches it
+  # with pixel 0,0, which lies in the first strip (an Expose brings a pixel
+  # of the top row). With such an
+  # event after the pointer's last Motion (the focus coming back as a form
+  # closes, the pointer at rest) the notch acted for the first strip: its Y
+  # moved, and a strip that never held a waveform, pointed at, was not
+  # handed the acting strip's window. The mirror stays the answer for a
+  # notch with no pixel (the arrow keys) and for a pixel in no strip.
+  if {$px ne {} && $py ne {} && $ws >= 0} { set gi $ws }
   if {$mods eq {ctrlshift} || $mods eq {altshift}} {
     # issue 1910: the one-axis chords take the strip from the EVENT's own pixel
     # (wviewer::strip_at_pixel) when it lies in one. The mouse mirror
@@ -34472,6 +35515,29 @@ proc wviewer::ctx_menu_post {W px py {rx -1} {ry -1}} {
 
 proc wviewer::btn3_filter {W T x y b s {rx -1} {ry -1}} {
   variable b3x0; variable b3y0; variable b3mk; variable b3s0
+  variable b3gi0; variable b3n0
+  variable mmbthru; variable b3under
+  if {$T == 4} {
+    # (issue 2273: a middle-button drag whose release never reached the
+    # window, this press saying that button is up, is let go first)
+    catch {wviewer::mmb_lost $W $x $y $s}
+  }
+  # issue 2273: WHILE A MIDDLE-BUTTON DRAG IS UNDER WAY AS A DRAG IN ANOTHER
+  # STRIP (wviewer::x_pan_through) the engine knows the pointer in that strip.
+  # A press of the right button that COMES under the held middle one, and
+  # the release of that press, would be worked out there with the pointer's
+  # own Y (the acting strip's Y was zoomed by a click). They are taken here:
+  # nothing moves, no step is stored and no menu comes up, and the drag goes
+  # on. A BOX THAT WAS UNDER WAY BEFORE THE MIDDLE BUTTON WENT DOWN is the
+  # engine's to its end: its press was the engine's, so its release is too.
+  set tk3_ [wviewer::token_for_canvas $W]
+  if {$T == 4} {
+    unset -nocomplain b3under($W)
+    if {$tk3_ ne {} && [info exists mmbthru($tk3_)]} { set b3under($W) 1 ; return }
+  } elseif {[info exists b3under($W)]} {
+    if {$T == 5} { unset -nocomplain b3under($W) b3x0($W) b3y0($W) b3mk($W) b3s0($W) b3gi0($W) b3n0($W) }
+    return
+  }
   if {$T == 4} {                                      ;# ButtonPress focuses
     catch {focus $W}
     set b3x0($W) $x
@@ -34482,10 +35548,17 @@ proc wviewer::btn3_filter {W T x y b s {rx -1} {ry -1}} {
     # the strip pressed is the strip worked on last (wviewer::form_strip): a
     # box zoom or a context menu moves no target strip, and Graph > Axes...
     # opened after one means that strip
+    # issue 2273: THE BOX KEEPS THE STRIP OF ITS PRESS, by its place in the
+    # list of strips, as the engine keeps it: the release does not look the
+    # strip up again under the press's pixel, where another strip may stand
+    # after a strip arrived or the window was resized in between
+    unset -nocomplain b3gi0($W) b3n0($W)
     set b3tok [wviewer::token_for_canvas $W]
     if {$b3tok ne {}} {
       set b3gi [wviewer::strip_at_pixel $W $x $y]
       if {$b3gi >= 0} { wviewer::strip_worked $b3tok $b3gi }
+      set b3gi0($W) $b3gi
+      catch {set b3n0($W) [llength [dict get [wviewer::layout_for $b3tok] graphs]]}
     }
   }
   # C FIRST — this is what makes the menu safe (see the block comment above): by
@@ -34568,10 +35641,47 @@ proc wviewer::btn3_filter {W T x y b s {rx -1} {ry -1}} {
   if {$T == 5} {
     set ztok [wviewer::token_for_canvas $W]
     if {$ztok ne {}} { catch {set zview [wviewer::view_take $ztok]} }
+    # issues 2273 and 2274: the gesture is opened for the engine's question,
+    # in the strip the button went down in (the engine's master for the whole
+    # drag), after the view is taken
+    if {[llength $zview] && [info exists b3x0($W)] && [info exists b3gi0($W)] && [info exists b3n0($W)]} {
+      # (the strip of the press: wviewer::x_gesture_begin answers nothing for
+      # a number that names no strip)
+      set n3_ -1
+      catch {set n3_ [llength [dict get [wviewer::layout_for $ztok] graphs]]}
+      if {$n3_ < $b3n0($W)} {
+        # A STRIP WENT between the press and the release: the strip of the
+        # press may be gone or stand in another place, and the engine's own
+        # note of it is a number. The box is given up: the engine is handed
+        # a release that is not the right button's, which ends its drag and
+        # works no box out; nothing is opened, no step, no menu.
+        catch {xschem callback $W 5 $x $y 0 2 0 $es}
+        catch {wviewer::in_ctx $ztok {xschem redraw}}
+        unset -nocomplain b3x0($W) b3y0($W) b3mk($W) b3s0($W) b3gi0($W) b3n0($W)
+        return
+      }
+      catch {wviewer::x_gesture_begin $ztok $b3gi0($W)}
+    }
   }
-  if {!$b3own} { xschem callback $W $T $x $y 0 $b 0 $es }
-  if {$T != 5} { return }
-  if {[llength $zview]} { catch {wviewer::zoom_note $ztok $zview} }
+  # (an error out of the engine's call is held until the strip that was made
+  # a twin for this one call has its own scale back and the gesture is
+  # closed, and is passed on then)
+  set eng3_ [catch {
+    if {!$b3own} { xschem callback $W $T $x $y 0 $b 0 $es }
+  } engm3_ engo3_]
+  if {$T != 5} {
+    if {$eng3_} { return -options $engo3_ $engm3_ }
+    return
+  }
+  if {[llength $zview]} {
+    catch {wviewer::x_gesture_end $ztok $zview}
+    catch {wviewer::zoom_note $ztok $zview}
+    catch {wviewer::x_gesture_marks $ztok}
+  }
+  if {$eng3_} {
+    unset -nocomplain b3x0($W) b3y0($W) b3mk($W) b3s0($W) b3gi0($W) b3n0($W)
+    return -options $engo3_ $engm3_
+  }
   set had [info exists b3x0($W)]
   set x0 0; set y0 0
   if {$had} { set x0 $b3x0($W); set y0 $b3y0($W) }
@@ -34579,7 +35689,7 @@ proc wviewer::btn3_filter {W T x y b s {rx -1} {ry -1}} {
   # the record is dropped HERE, on the release, whatever happens next: a second
   # release with no press of its own (a replayed lone event, or a press that
   # went down on another widget) must not read as a click
-  unset -nocomplain b3x0($W) b3y0($W) b3mk($W) b3s0($W)
+  unset -nocomplain b3x0($W) b3y0($W) b3mk($W) b3s0($W) b3gi0($W) b3n0($W)
   if {!$had || $armed} { return }
   # `s` on a ButtonRelease reports the state BEFORE the release, so Button3Mask
   # is set here; 13 = Shift|Control|Mod1 only, the same modifier refusal the
@@ -34603,6 +35713,15 @@ proc wviewer::btn3_filter {W T x y b s {rx -1} {ry -1}} {
 # came. The forward is the canvas's own generic <Motion> bind, word for word.
 proc wviewer::btn3_motion {W T x y s} {
   variable b3s0
+  variable mmbthru; variable b3under
+  # (issue 2273: the motion of a right button that was pressed under a
+  # middle-button drag under way as a drag in another strip is that drag's:
+  # wviewer::btn3_filter)
+  set tk3_ [wviewer::token_for_canvas $W]
+  if {$tk3_ ne {} && [info exists mmbthru($tk3_)] && [info exists b3under($W)]} {
+    wviewer::btn2_filter $W 6 $x $y $s
+    return
+  }
   if {[info exists b3s0($W)] && !($b3s0($W) & 72)} { set s [expr {$s & ~72}] }
   xschem callback $W $T $x $y 0 0 0 $s
 }

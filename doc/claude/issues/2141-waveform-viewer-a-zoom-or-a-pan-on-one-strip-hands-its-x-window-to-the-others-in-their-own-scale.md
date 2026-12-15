@@ -90,7 +90,10 @@ scales are answered here.
 
 ## Open
 
-1. **CONFIRM: a logarithmic strip handed a span that reaches zero stands still on its last
+1. **CONFIRM (TURNED FOR THE BOX AND THE PAN BY ISSUE 2274: in the Waveforms window the strip
+   begins at its result's lowest point and ends where the window ends, as at a wheel notch;
+   the drags over and under the X axis and a sheet's graphs are as this says): a logarithmic
+   strip handed a span that reaches zero stands still on its last
    window, upper end and all, and nothing is said.** A pan or a zoom out on a linear strip that
    crosses time zero hands the logarithmic strip beside it each motion's window while that
    window's lower end is above zero, and from the first motion that reaches zero nothing: the

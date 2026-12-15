@@ -26,8 +26,9 @@
 #   R2141-3  Graph > Shared X Axis on: both directions, and the window dragged
 #            larger after each
 #   R2141-4  one `u` puts every strip back, `U` gives the zoom again
-#   R2141-5  a box whose lower end is below zero: the logarithmic strip keeps
-#            its window, nothing is said
+#   R2141-5  a box whose lower end is below zero: the logarithmic strip begins
+#            at the run's lowest time and ends where the box ends (turned by
+#            issue 2274: it kept its window), nothing is said
 #   R2141-6  the drag over the X numbers' apply on the viewer's strips
 #   R2141-7  the user's own Log X strip FIRST under Shared X (issue 2082's
 #            state): a box on a plain strip, and the window dragged larger
@@ -37,7 +38,8 @@
 #            of a transient from time zero is an older defect, the issue's
 #            Open 4, and has no row here)
 #   R2141-10 a pan on a linear strip across time zero: the logarithmic strip
-#            stands on a window it had before
+#            begins at the run's lowest time and ends where the linear strips
+#            end (turned by issue 2274: it stood on a window it had before)
 #   R2141-11 the mirror state: an AC result whose FIRST strip the user put on
 #            Linear X, Shared X on
 #   R2141-N  the join of the eleventh round with issue 2146: a NOISE result,
@@ -423,19 +425,28 @@ if {$GUI} {
         ms_done $key
     }
     group R2141-5 {
+        ## TURNED BY ISSUE 2274 (the engine's box asks the wheel's question):
+        ## the window is typed on BOTH linear strips, so that the second is on
+        ## the first strip's span before the box (a strip on another span is
+        ## not handed a box any more), and the logarithmic strip, which was
+        ## left on its window, now begins at the run's lowest time and ends
+        ## where the box ends, as at a wheel notch (wviewer::x_handed)
         set key [ms_three r5]
-        set t [ms_axes $key 0 {x1 -2e-9 x2 8e-9}]
-        set logw [r_raw $key 2]
+        set t [list [ms_axes $key 0 {x1 -2e-9 x2 8e-9}] [ms_axes $key 1 {x1 -2e-9 x2 8e-9}]]
+        set t2 [ms_axes $key 2 {x1 0.25e-9 x2 8e-9}]
+        pcall wviewer::clear_history $key
+        set logw [r_span [r_raw $key 2] 1]
         set lin1 [r_raw $key 1]
-        check "R2141-5 fixture: X -2n .. 8n typed on the first strip (Shared X off: that strip alone)" \
-            [list $t [ms_x $key 0] [expr {$lin1 eq [r_raw $key 1]}]] {ok {-2e-09 8e-09} 1}
+        check "R2141-5 fixture: X -2n .. 8n typed on the two linear strips and 0.25n .. 8n (the run's lowest time to the same end) on the logarithmic one, Shared X off" \
+            [list $t $t2 [ms_x $key 0] [r_same $logw {0.25e-9 8e-9}]] {{ok ok} ok {-2e-09 8e-09} 1}
         set said [r_said {set b [r_box $key 0 0.05 0.6]}]
         set sp [r_spans $key]
-        check "R2141-5 a box on that strip that begins BELOW ZERO: the other linear strip takes it, the logarithmic strip has no place for a time of zero or less and KEEPS ITS WINDOW, and nothing is said" \
-            [list $b [expr {[lindex $sp 0 0] < 0}] [r_same [lindex $sp 1] [lindex $sp 0]] [expr {[r_raw $key 2] eq $logw}] $said] {ok 1 1 1 {}}
+        check "R2141-5 a box on the first strip that begins BELOW ZERO: the other linear strip takes it; the logarithmic strip has no place for a time of zero or less, so it begins at the run's lowest time and ENDS WHERE THE BOX ENDS (issue 2274; it kept its window), and nothing is said" \
+            [list $b [expr {[lindex $sp 0 0] < 0}] [r_same [lindex $sp 1] [lindex $sp 0]] \
+                  [expr {abs([lindex $sp 2 0] - 0.25e-9) < 1e-14}] [expr {abs([lindex $sp 2 1] - [lindex $sp 0 1]) < 1e-5 * [lindex $sp 0 1]}] $said] {ok 1 1 1 1 {}}
         set k [ms_keyu $key]
-        check "R2141-5 ...and `u` puts the two strips that moved back" \
-            [list $k [ms_x $key 0] [expr {[r_raw $key 1] eq $lin1}] [expr {[r_raw $key 2] eq $logw}]] {ok {-2e-09 8e-09} 1 1}
+        check "R2141-5 ...and `u` puts the three strips back" \
+            [list $k [ms_x $key 0] [expr {[r_raw $key 1] eq $lin1}] [r_same [r_span [r_raw $key 2] 1] $logw]] {ok {-2e-09 8e-09} 1 1}
         check "R2141-5 no background error" $::ms_bg {}
         ms_done $key
     }
@@ -507,12 +518,15 @@ if {$GUI} {
         set lw [r_raw $key 2]
         check "R2141-10 fixture: a box inside the first, linear strip (about 2 ns to 6 ns); every strip on that span" \
             [list [r_agree $sp0 [lindex $sp0 0]] [r_inside [lindex $sp0 0] 1e-9 7e-9]] {{1 1 1} 1}
-        check "R2141-10 A PAN ACROSS TIME ZERO (a middle-button drag on that strip, far towards earlier times): the linear strips go below zero together; the logarithmic strip has no place for a time of zero or less and STANDS ON A WINDOW IT HAD BEFORE: two finite powers (no nan, no inf), a real span above zero and not past the upper end it had, another span than its neighbours' now, and nothing is said" \
+        ## TURNED BY ISSUE 2274: the logarithmic strip stood on the window of
+        ## the last motion it had a place for; it now begins at the run's
+        ## lowest time and ends where the linear strips end
+        check "R2141-10 A PAN ACROSS TIME ZERO (a middle-button drag on that strip, far towards earlier times): the linear strips go below zero together; the logarithmic strip has no place for a time of zero or less: two finite powers (no nan, no inf), a real span above zero that begins at the run's lowest time and ENDS WHERE THE LINEAR STRIPS END (issue 2274; it stood on a window it had before), and nothing is said" \
             [list $b [expr {[lindex $sp 0 0] < 0}] [r_same [lindex $sp 1] [lindex $sp 0]] \
                   [expr {[llength $lw] == 2 && ![regexp -nocase {nan|inf} $lw]}] \
                   [r_inside [lindex $sp 2] 1e-13 [expr {[lindex $sp0 2 1] * 1.00001}]] \
                   [expr {[lindex $sp 2 1] - [lindex $sp 2 0] > 1e-11}] \
-                  [r_same [lindex $sp 2] [lindex $sp 0]] $said] {ok 1 1 1 1 1 0 {}}
+                  [expr {abs([lindex $sp 2 0] - 0.25e-9) < 1e-14}] [expr {abs([lindex $sp 2 1] - [lindex $sp 0 1]) < 1e-5 * [lindex $sp 0 1]}] $said] {ok 1 1 1 1 1 1 1 {}}
         check "R2141-10 no background error" $::ms_bg {}
         ms_done $key
     }

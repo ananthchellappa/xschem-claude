@@ -3073,6 +3073,31 @@ startup_quiz::add wv-emptied-strip-shared-x-goes-with-the-others {
          && [P_body ::wviewer::fit {wviewer::emptied_shared_x [wviewer::layout_for $token]}]
          && [wviewer::emptied_shared_x [dict create sharedx 0 graphs {}]] eq {}}
 }
+# issue 2273: a box, a wheel step or a pan in a strip that never held a waveform.
+startup_quiz::add wv-box-in-strip-that-never-held-a-waveform {
+  type mc  kind howto  topic {Waveform viewer empty strip}
+  q   {The Waveform Viewer shows a 10 ns transient on two strips and a third strip that
+       Graph > Add Graph made, still empty, its X axis on 0 to 10u. You drag a zoom box
+       with the right button inside the empty strip. Where do the two waveforms land?}
+  a   {{On the box as if it were drawn in the first strip that holds a waveform; the empty strip shows that span too}
+       {On the microseconds the empty strip's axis shows under the box, far off the run}
+       {Nowhere: a box in an empty strip is ignored}
+       {They stay; the empty strip alone zooms}}
+  ok  0
+  why {A box, a pan, a wheel notch and the arrow keys in a strip that never held a
+       waveform act through the first strip of its sub-window that holds one: the
+       pointer's place is read on that strip's span and scale (decades on Log X), and
+       the empty strip is put on it. One u gives every strip back. A strip a delete
+       emptied, or one whose X was typed in Graph > Axes..., is read by its own labels.}
+  proof {[P_proc ::wviewer::x_acting]
+         && [wviewer::x_acting [list [dict create traces [list [dict create vec a]]] [dict create traces {}]] 1] == 0
+         && [wviewer::x_acting [list [dict create traces [list [dict create vec a]]] [dict create traces {} yemptied 1]] 1] == 1
+         && [wviewer::x_acting [list [dict create traces [list [dict create vec a]]] [dict create traces {}]] 1 {{0 1e-8} {0 1e-5}}] == 0
+         && [wviewer::x_acting [list [dict create traces [list [dict create vec a]]] [dict create traces {}]] 1 {{0 1e-8} {1e-9 2e-9}}] == 1
+         && [P_body ::wviewer::x_gesture_begin {set act [wviewer::x_acting $gs $gi [wviewer::x_wins_if $token $gs $gi]]}]
+         && [P_body ::wviewer::x_gesture_begin {xschem setprop -fast rect 2 $gi logx $lgA}]
+         && [P_body ::wviewer::pan_x {set stepper [wviewer::x_acting $gs $gi $wins2273]}]}
+}
 startup_quiz::add wv-phase-row-gets-its-own-strip {
   type mc  kind howto  topic {Waveform viewer strips}
   q   {An AC bench plots two voltages and a phase row, ph(out), with the Waveform Viewer
@@ -3291,12 +3316,12 @@ startup_quiz::add wv-zoom-on-log-strip-other-strips {
        strip on Log X leaves the linear strips beside it on the box's powers of
        ten, so they read seconds below zero and come up empty.}
   ok  false
-  why {A box, a middle-button pan and a drag over the X numbers hand every strip
-       that shares the X axis the same span in its own scale: the values on a
-       linear X, their powers of ten on Log X. The wheel and the arrow keys do
-       too, for the strips on the pointed strip's span. Log X has no place for
-       a time of zero or less: a box that reaches it leaves that strip on its
-       window; a wheel notch starts it at its lowest time.}
+  why {A box and a middle-button pan hand the strips on the pointed strip's
+       span the same span in their own scale: the values on a linear X, their
+       powers of ten on Log X. So do the wheel and the arrow keys. Log X has no
+       place for a time of zero or less: a box, a pan or a wheel notch that
+       reaches it starts that strip at its lowest time; a drag over the X
+       numbers leaves it on its window.}
   proof {[P_has src/draw.c {int graph_x_hand(int from, int to, double *x1, double *x2)}]
          && [P_has src/callback.c {if(waves_put_x(i, xx1, xx2)) need_redraw = 1;}]
          && [P_has src/draw.c {if(!graph_x_hand(ilog, graph_rect_logx(k), &klo, &khi)) continue;}]
@@ -3320,8 +3345,28 @@ startup_quiz::add wv-wheel-on-two-scales-steps-pointed-strip {
        A Ctrl-wheel notch is still one undo step. Strips of one scale step as before.}
   proof {[P_proc ::wviewer::x_step_hands]
          && [P_proc ::wviewer::x_with]
-         && [P_body ::wviewer::pan_x {set w [wviewer::x_handed $gs $gi $t $handw [dict get $withs $t]]}]
+         && [P_body ::wviewer::pan_x {set w [wviewer::x_handed $gs $stepper $t $handw [dict get $withs $t]]}]
          && [P_body ::wviewer::wheel_zoom {set w [wviewer::x_handed $gs $stepper $t $handw [dict get $withs $t]]}]}
+}
+# issue 2274: the engine's box and pan ask the wheel's question; a Log X strip that lost its place.
+startup_quiz::add wv-box-on-time-strip-leaves-noise-strip {
+  type tf  kind myth  topic {Waveform viewer Log X}
+  q   {In the Waveform Viewer with Shared X Axis off, a zoom box dragged with the right
+       button on a time strip also writes the box's times onto a noise spectrum that
+       stands on a strip of its own beside it.}
+  ok  false
+  why {The box and the middle-button pan hand their window to the strips that showed
+       the pointed strip's span before the gesture, as the wheel does: a strip of
+       another result and a strip typed apart in Graph > Axes... stay (Shared X
+       ticked: every strip takes it). A Log X strip left behind when the window goes
+       left of its first point is marked, the status line says so, and it comes back
+       with the others. f shows all.}
+  proof {[P_proc ::wviewer::engine_hand]
+         && [P_proc ::wviewer::x_lost_status]
+         && [P_proc ::wviewer::x_shared_in]
+         && [P_has src/callback.c {if(waves_hand_x(i, xx1, xx2)) need_redraw = 1;}]
+         && [P_body ::wviewer::x_withs {[wviewer::x_lost_with $gs $gi $t $wg $wt $lowt]}]
+         && [wviewer::engine_hand .no.viewer 0 1 0 1] eq {hand:as}}
 }
 # issue 2207: four small things of Graph > Axes..., the drag under the X axis and the pans.
 startup_quiz::add wv-axes-form-smallest-size {

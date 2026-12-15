@@ -1,6 +1,6 @@
 # 2187 — Waveform Viewer: a wheel notch or an arrow key where a logarithmic strip stands beside linear ones steps the pointed strip and hands its X window to the others
 
-**STAMP:** `v1 claim=fixed tree=5482231da stamped=2026-12-11 fix=taken open=6`
+**STAMP:** `v1 claim=fixed tree=5482231da stamped=2026-12-11 fix=taken open=4`
 
 Item K of the twelfth round of the batch `doc/claude/left_1915_batch/`: one card of the batch's
 decision page, answered by the user on 2026-12-10 with its recommendation
@@ -85,7 +85,8 @@ out, the strips that were on one span are on one span.
   this issue, and a notch on it hands the time strips nothing (rows `K2187-11`).
 - **The pointer over a strip that shows nothing** (Graph > `Add Graph`, no trace yet, its X the
   default `0 .. 10 us`): the strips with curves step by themselves as before this issue and stay
-  on the run (rows `K2187-13`).
+  on the run (rows `K2187-13`). (Since issue 2273 the step is made through the first strip
+  that holds a waveform, and the empty strip is put on its span.)
 - **From the full view of a transient** (the linear strips from time zero, the `Log X` strip
   from the run's lowest positive time) the strips count as with each other. A window of a
   linear strip that begins at zero, below it, or at the dust a round trip leaves above it
@@ -124,7 +125,9 @@ Issue 2141's Open 3 is answered here.
   place the engine begins a logarithmic full view at); nothing is said. A window with such a
   lower end that ENDS at or below the lowest time has no place at all: the logarithmic strip
   is left on its window and from there is NOT with the pointed strip; it steps by itself.
-  **So a `Log X` strip that WAS with the pointed one is left behind when the whole window goes
+  **(Cured by issue 2274: the strip is marked where it loses its place and goes with the
+  others again when their window is back on the data. What follows is how it stood until
+  then.) So a `Log X` strip that WAS with the pointed one is left behind when the whole window goes
   left of the data, and does not rejoin by itself** (thirty keys Left past the first time step
   and thirty Right: the linear strips are back on their window, the `Log X` strip is not; row
   `K2187-18`); `f` shows all. Nothing remembers which strip was with the pointed one, and by
@@ -145,7 +148,8 @@ Issue 2141's Open 3 is answered here.
   count as on one span, and a step puts one on the other's window: the engine's own eight
   figures cannot tell them apart. Two strips of ONE scale are told apart to a millionth of the
   window there too (rows `K2187-22`).
-- **A middle-button drag that takes the linear strips below zero leaves the `Log X` strip
+- **(Cured by issue 2274: the engine's pan starts the `Log X` strip at its lowest point.
+  How it stood:) A middle-button drag that takes the linear strips below zero leaves the `Log X` strip
   where it was** (the engine writes no window that begins below zero on a log scale; older,
   the same before the round): the strips are then not on one span and the next notch steps
   each by itself. Open 5 and Open 7.
@@ -162,7 +166,7 @@ Issue 2141's Open 3 is answered here.
   linear strips begin at that time (0.25 ns of 10 ns in the suite's run, 1 ps of 100 ns on the
   bench `test_ac`), and the `Log X` strip is on its start. Fit (`f`) puts every strip on its own
   start and gives zero back; a round trip on a linear strip afterwards does not.
-- **The engine's right-button box and middle-button pan still hand a time window to a strip of
+- **(Cured by issue 2274. How it stood:) The engine's right-button box and middle-button pan still hand a time window to a strip of
   another result** (issue 2141, older; measured on both trees by the second reader's `p13.tcl`):
   Open 5. Fit does not give such a strip its own sweep back (older, both trees).
 - A strip that holds traces of two results is with no strip of one result: it steps by itself.
@@ -218,7 +222,7 @@ Issue 2141's Open 3 is answered here.
    first built: every strip of the sub-window is put on the pointed strip's span. It wrote a
    time window onto a strip of frequency, replaced a typed window with no `u` after a pan, and
    threw the curves out of view from an empty strip (the second reading's F1, F4, F5).
-5. **OPEN, not built (recommendation `build`, second batch): the engine's box and pan hand a
+5. **BUILT BY ISSUE 2274 (was: open, not built, recommendation `build`): the engine's box and pan hand a
    time window to a strip of another result.** Measured by the second reader on both trees
    (`/home/analog/gbs15/R12/Kv/p13.tcl`, `box-on-time`): a right-button box on a time strip
    writes the box's times onto the noise strip beside it. The hand-over of a box and a pan is
@@ -237,7 +241,7 @@ Issue 2141's Open 3 is answered here.
    key write a line in the session log**, as a zoom notch does, so that a session with pans is
    given again onto its own windows (the second reader's `p4.tcl`: 0.015 % away after nine
    gestures). The pan's line is another item's (issue 2141, Open 5).
-7. **OPEN, not built (recommendation `build`, second batch, together with Open 5): the `Log X`
+7. **BUILT BY ISSUE 2274 (was: open, not built, recommendation `build`, together with Open 5): the `Log X`
    strip when the other strips go left of the data.** Two roads to one state: the keys' and
    the wheel's steps here (a `Log X` strip that was with the pointed strip is left behind when
    the whole window goes left of the lowest time, and does not rejoin by itself: the first

@@ -48,7 +48,8 @@
 #   K2187-12 a window typed in Graph > Axes... for one strip is carried along
 #            by its own step, on either scale; `u` after a Ctrl-wheel notch
 #   K2187-13 the pointer over a strip with no trace: the strips with curves
-#            step by themselves and stay on the run
+#            stay on the run (since issue 2273 the step is made through the
+#            first strip that holds a waveform)
 #   K2187-14 round trips from the FULL VIEW of a transient end with the Log X
 #            strip on its start; the start of a plot counts as `with`
 #   K2187-15 the lowest positive time that is kept is the loaded data's, also
@@ -59,7 +60,8 @@
 #   K2187-17 a lower end above zero is handed as it is (a noise result, keys
 #            Left to 500 Hz under a sweep from 1 kHz)
 #   K2187-18 thirty keys Left past the first time step and thirty Right: the
-#            linear strips come back, the Log X strip is left behind (a Limit)
+#            linear strips come back, and the Log X strip with them (turned
+#            by issue 2274: it was left behind)
 #   K2187-19 the lowest positive X from the front equals the walk's
 #   K2187-20 `u` after a notch that handed its window; a key is no undo step
 #   K2187-21 a Log X strip typed apart is back on its window after a pan past
@@ -815,7 +817,7 @@ if {$GUI} {
             set r0 [k_raws $key]
             set r [k_g $key 3 $g 0.5]
             set s [k_spans $key]
-            check "K2187-13 THE POINTER OVER AN EMPTY STRIP (a fourth strip with no trace yet, its X the default 0 to 10 us), `$g`: the strips with curves are NOT thrown onto the empty strip's window: each steps by itself as before issue 2187, and the run of 10 ns stays in view in all three" \
+            check "K2187-13 THE POINTER OVER AN EMPTY STRIP (a fourth strip with no trace yet, its X the default 0 to 10 us), `$g`: the strips with curves are NOT thrown onto the empty strip's window, and the run of 10 ns stays in view in all three (since issue 2273 the step is made through the first strip that holds a waveform; each stepped by itself here)" \
                 [list $r [llength $r0] [expr {[lindex $s 0 1] < 2e-8 && [lindex $s 1 1] < 2e-8 && [lindex $s 2 1] < 2e-8}]] {ok 4 1}
             ms_done $key
         }
@@ -928,11 +930,13 @@ if {$GUI} {
         set s1 [k_spans $key]
         set back {}
         foreach a $s1 b $s0 { foreach x $a y $b { lappend back [expr {abs($x - $y) <= 1e-7 * abs($y)}] } }
-        ## rulings12_Kc2, M1: the Log X strip that has no place for the window
-        ## is NOT with the pointed strip (ruling L3 is taken out), so it steps
-        ## by itself from there and is left behind: issue 2187's Limit, card O6
-        check "K2187-18 THIRTY KEYS LEFT ON A LINEAR STRIP PAST THE FIRST TIME STEP AND THIRTY RIGHT (every strip on 0.3 to 0.5 ns, the run's lowest time 0.25 ns): at the far end the linear strips begin at zero and the Log X strip, which has no place there, is on a window above zero; back again the two LINEAR strips are on 0.3 to 0.5 ns to the eight figures; the Log X strip stepped by itself from the far end and is LEFT BEHIND (a Limit: nothing remembers that it was with them; `f` shows all)" \
-            [list [k_agree $s0 [lindex $s0 0]] [expr {[lindex $sm 0 0] < 1e-12}] [expr {[lindex $sm 2 0] > 0}] [lrange $back 0 3] [expr {[lindex $back 4] && [lindex $back 5]}]] {{1 1 1} 1 1 {1 1 1 1} 0}
+        ## TURNED BY ISSUE 2274 (the card of issue 2187's Open 7): the Log X
+        ## strip that has no place for the window is marked at the key that
+        ## first hands it nothing (wviewer::x_lost_step) and counts as with the
+        ## pointed strip while it stands on that window (wviewer::x_lost_with),
+        ## so the keys Right bring it back. It was left behind here.
+        check "K2187-18 THIRTY KEYS LEFT ON A LINEAR STRIP PAST THE FIRST TIME STEP AND THIRTY RIGHT (every strip on 0.3 to 0.5 ns, the run's lowest time 0.25 ns): at the far end the linear strips begin at zero and the Log X strip, which has no place there, is on a window above zero; back again the two LINEAR strips are on 0.3 to 0.5 ns to the eight figures, and the Log X strip is back on 0.3 to 0.5 ns WITH them (issue 2274: it is marked where it lost its place; it was left behind)" \
+            [list [k_agree $s0 [lindex $s0 0]] [expr {[lindex $sm 0 0] < 1e-12}] [expr {[lindex $sm 2 0] > 0}] [lrange $back 0 3] [expr {[lindex $back 4] && [lindex $back 5]}]] {{1 1 1} 1 1 {1 1 1 1} 1}
         check "K2187-18 no error in the background" $::ms_bg {}
         ms_done $key
     }

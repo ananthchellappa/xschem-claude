@@ -625,6 +625,8 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
                  "headless/test_flat_netlist_outside_cells_2287" \
                  "headless/test_autosave_file_not_this_windows_2300" \
                  "headless/test_quiet_load_notes_file_time_2301" \
+                 "headless/test_wave_bare_strip_gesture_2273" \
+                 "headless/test_wave_engine_box_pan_with_2274" \
                  "headless/test_no_untitled_litter"]
 ## `headless/test_undo_move_keep_selection` IS IN BOTH LISTS (issue 2275; the check is of
 ## issue 0095: an undo after a move keeps the selection). It had been in no list and could
@@ -2526,6 +2528,8 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                  "headless/test_flat_netlist_outside_cells_2287" \
                  "headless/test_autosave_file_not_this_windows_2300" \
                  "headless/test_quiet_load_notes_file_time_2301" \
+                 "headless/test_wave_bare_strip_gesture_2273" \
+                 "headless/test_wave_engine_box_pan_with_2274" \
                  "headless/test_no_untitled_litter"]
 ## `headless/test_undo_move_keep_selection` IS ALSO IN `hcases` (issue 2275; see the note
 ## there): every row runs on both arms.

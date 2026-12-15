@@ -120,14 +120,22 @@ check "WAP3 no pixel given: the pointer mirror's strip, and no anchor" \
 # says it is the pan (the repairs after the review of issue 1922): the window
 # the strip shows, moved, is handed on as it comes, where two ends typed or
 # scripted are put in order
-check "WAP4 control, plain wheel: a Y pan of the pointed strip by 5% (apply_range, as the pan), no zoom" \
+# issue 2273: the three older notches take the strip of the EVENT's pixel too
+# (the pointer mirror is told a place by every event, also by a FocusIn or an
+# Expose, which carry none: a notch after one acted for the first strip)
+check "WAP4 control, plain wheel: a Y pan by 5% (apply_range, as the pan) of the strip of the EVENT's pixel, no zoom" \
   [list [wa_wheel up 0 40 50] [wa_wheel down 0 40 50]] \
-  {{{range 1 {} {} 5.0 105.0 pan}} {{range 1 {} {} -5.0 95.0 pan}}}
-check "WAP4 control, shift: pan_x on the pointed strip's subwindow, no zoom" \
-  [list [wa_wheel up shift 40 50] [wa_wheel down shift 40 50]] {{{panx up 1}} {{panx down 1}}}
-check "WAP4 control, ctrl: wheel_zoom with NO axis on a window that answers no margin" \
+  {{{range 3 {} {} 5.0 105.0 pan}} {{range 3 {} {} -5.0 95.0 pan}}}
+check "WAP4 control, shift: pan_x on the subwindow of the strip of the EVENT's pixel, no zoom" \
+  [list [wa_wheel up shift 40 50] [wa_wheel down shift 40 50]] {{{panx up 3}} {{panx down 3}}}
+check "WAP4 control, ctrl: wheel_zoom with NO axis on a window that answers no margin, the strip of the EVENT's pixel" \
   [list [wa_wheel up ctrl 40 50] [wa_wheel down ctrl 40 50]] \
-  {{{zoom up 1 40 50 {}}} {{zoom down 1 40 50 {}}}}
+  {{{zoom up 3 40 50 {}}} {{zoom down 3 40 50 {}}}}
+set ::wa_strip -1
+check "WAP4 control, a pixel in no strip: the three older notches take the strip the pointer mirror names" \
+  [list [wa_wheel up 0 40 50] [wa_wheel up shift 40 50] [wa_wheel up ctrl 40 50]] \
+  {{{range 1 {} {} 5.0 105.0 pan}} {{panx up 1}} {{zoom up 1 40 50 {}}}}
+set ::wa_strip 3
 check "WAP5 an unknown window: nothing is called, no error" \
   [list [pcall {set ::wa_calls {}; wviewer::wheel __nosuch .x up ctrlshift 4 5}] \
         [pcall {wviewer::wheel __nosuch .x up altshift 4 5}] $::wa_calls] {{} {} {}}

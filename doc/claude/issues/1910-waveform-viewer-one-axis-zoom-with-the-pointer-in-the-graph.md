@@ -155,6 +155,12 @@ equality is not owed; a wrong anchor is off by a share of the window.
 1. **The two chords take the strip under the event's own pixel**, while Ctrl-wheel keeps
    reading the pointer mirror. Whether the three older wheel gestures should follow was not
    put to the user.
+   **Since issue 2273 the three older gestures follow** (the plain, the Shift and the Ctrl
+   notch take the strip under the event's own pixel where it lies in a strip): the pointer
+   mirror is told a place by every event, also by a FocusIn or an Expose, which carry none,
+   and a notch after one acted for the first strip (measured; issue 2273's receipt). Built
+   under a delegation; not put to the user either. Way back: one line in `wviewer::wheel`
+   and the rows `WAP4` of `tests/headless/test_wave_wheel_axis_1910.tcl`.
 
 ## The user's rulings of 2026-12-05
 

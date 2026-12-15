@@ -1,6 +1,6 @@
 # 2221 — Waveform Viewer: a delete leaves the X and Y windows of the strips that stay as they were
 
-**STAMP:** `v1 claim=fixed tree=da2c31c76 stamped=2026-12-11 fix=taken open=3`
+**STAMP:** `v1 claim=fixed tree=da2c31c76 stamped=2026-12-11 fix=taken open=2`
 
 Item NA of the second batch of the twelfth round of the batch `doc/claude/left_1915_batch/`:
 one card of the round's decision page, taken by the user on 10 December 2026 with its
@@ -164,7 +164,8 @@ Only` do (`wviewer::view_take`, `wviewer::view_keep`; the step holds its own vie
   user's question, not answered here. (Answered by the user on 2026-12-12 and built as
   issue 2279, 2026-12-13: the plot that fills the strip now fits it. While the strip is
   empty it still shows the Y the delete held.)
-- **A right-button box drawn in a strip that never held a waveform** (one Graph > `Add
+- **(Cured by issue 2273: the box acts through the first strip that holds a waveform. How
+  it stood:) A right-button box drawn in a strip that never held a waveform** (one Graph > `Add
   Graph` made) is read through the window of an empty strip (X 0 to 10u) and sent to every
   strip of the window: they land far outside the data. Older than this issue. One half is
   new: under Shared X, once something was deleted, a box drawn in such a strip does this
@@ -207,9 +208,10 @@ Only` do (`wviewer::view_take`, `wviewer::view_keep`; the step holds its own vie
    recommendation: a saved state does not hold a view zoomed by hand, with or without a
    marker); or `Save State` holds the windows on screen always. Not built: two sensible
    behaviours.
-3. A box, a wheel step or a pan in a strip that holds no waveform (the closing read, F4).
+3. BUILT BY ISSUE 2273 (was: open): a box, a wheel step or a pan in a strip that holds no waveform (the closing read, F4).
    Options: leave; or it acts through the first strip of its sub-window that holds one
-   (the driver's recommendation, for the third batch). Not built here.
+   (the driver's recommendation, for the third batch). Built for the strip that NEVER held a
+   waveform; a strip a delete emptied is as it was.
 
 ## How it is checked
 

@@ -3217,6 +3217,46 @@ static int waves_put_x(int i, double x1, double x2)
   return 1;
 }
 
+/* ISSUE 2274: IN THE WAVEFORMS WINDOW THE RIGHT-BUTTON BOX AND THE MIDDLE-BUTTON
+ * PAN ASK THE WHEEL'S QUESTION BEFORE THEY HAND THE MASTER'S WINDOW TO GRAPH i.
+ * graph_shares_x() names every strip of a subwindow of the viewer (its strips
+ * carry no `sim_type` token), so a box on a time strip wrote its times onto a
+ * noise strip beside it, and a strip typed apart was put on the box. The
+ * viewer's wheel hands a window only to the strips that showed the pointed
+ * strip's span before the step (wviewer::x_withs in src/wave_viewer.tcl), and
+ * starts a logarithmic strip at its result's lowest point where the window
+ * begins at zero or below (wviewer::x_handed). wviewer::engine_hand answers
+ * the same for the gesture the viewer's button filters opened
+ * (wviewer::x_gesture_begin):
+ *   `hand:no`          graph i is left on its window;
+ *   `hand: <x1> <x2>`  these two numbers are written, as graph i stores them;
+ *   anything else      the window is written as before this issue
+ *                      (waves_put_x()): a gesture no filter opened, a Tcl
+ *                      error, a context that is no viewer.
+ * A graph embedded in a schematic never comes here: `wave_viewer` is 0 there
+ * and the X-link rule alone decides, as before. The master is never asked. */
+static int waves_hand_x(int i, double x1, double x2)
+{
+  char cmd[PATH_MAX + 200];
+  const char *res;
+  double a, b;
+  xRect *r;
+
+  if(!xctx->wave_viewer || i == xctx->graph_master) return waves_put_x(i, x1, x2);
+  if(i < 0 || i >= xctx->rects[GRIDLAYER]) return 0;
+  my_snprintf(cmd, S(cmd), "wviewer::engine_hand {%s} %d %d %.16g %.16g",
+              xctx->current_win_path, xctx->graph_master, i, x1, x2);
+  res = tcleval(cmd);
+  if(!strcmp(res, "hand:no")) return 0;
+  if(!strncmp(res, "hand: ", 6) && sscanf(res + 6, "%lf %lf", &a, &b) == 2 && a != b) {
+    r = &xctx->rect[GRIDLAYER][i];
+    my_strdup(_ALLOC_ID_, &r->prop_ptr, subst_token(r->prop_ptr, "x1", dtoa(a)));
+    my_strdup(_ALLOC_ID_, &r->prop_ptr, subst_token(r->prop_ptr, "x2", dtoa(b)));
+    return 1;
+  }
+  return waves_put_x(i, x1, x2);
+}
+
 static int waves_callback(int event, int mx, int my, KeySym key, int button, int aux, int state)
 {
   Graph_ctx *gr;
@@ -4402,7 +4442,9 @@ static int waves_callback(int event, int mx, int my, KeySym key, int button, int
           if(fabs(xctx->mx_double_save - xctx->mousex_snap) > fabs(gr->cx * delta) * delta_threshold) {
             xx1 = gr->gx1 + (xctx->mx_double_save - xctx->mousex_snap) / gr->cx;
             xx2 = gr->gx2 + (xctx->mx_double_save - xctx->mousex_snap) / gr->cx;
-            if(waves_put_x(i, xx1, xx2)) need_redraw = 1;
+            /* issue 2274: in the Waveforms window only the strips on the
+             * master's span follow the pan (waves_hand_x()) */
+            if(waves_hand_x(i, xx1, xx2)) need_redraw = 1;
           }
         }
       }
@@ -4729,8 +4771,10 @@ static int waves_callback(int event, int mx, int my, KeySym key, int button, int
         /* X: selected or locked or master */
         if(xmoved && (xlink)) {
           clear_graphpan_at_end = 1;
-          /* xx1 and xx2 calculated for master graph above */
-          if(waves_put_x(i, xx1, xx2)) need_redraw = 1;
+          /* xx1 and xx2 calculated for master graph above; issue 2274: in
+           * the Waveforms window only the strips on the master's span take
+           * the box (waves_hand_x()) */
+          if(waves_hand_x(i, xx1, xx2)) need_redraw = 1;
         }
         /* Y: master graph only */
         if(ymoved && i == xctx->graph_master) {
