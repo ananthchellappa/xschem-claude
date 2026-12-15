@@ -259,6 +259,44 @@ group K {
             [list $rc $::FORMS [sel3]] {0 edit_prop {V1 1 {{} 0}}}
         tidy
     }
+    # a second gesture of ANOTHER kind on ANOTHER device: R1, which is not selected, dragged
+    # away. That drag gives back, when it ends, what was selected before its press; the
+    # reference is the same drag after a plain click on V1.
+    begin_case
+    clickat 0 0
+    drag_away 200 0
+    set ref [list [at_of R1] [sel3] [wl]]
+    delkey
+    set refd [list [has V1] [has R1] [wl]]
+    tidy
+    begin_case
+    out_and_back V1 0 0
+    drag_away 200 0
+    set got [list [at_of R1] [sel3] [wl]]
+    check "B2304-K9 V1 dragged out and back, then ANOTHER device, R1 (not selected), dragged 40 right and 20 down: R1 went there, and what that drag gives back when it ends is V1 ALONE, the sheet and the selection being those of the same drag after a plain click on V1 (before, V1 and its two wires, whole, were left selected)" \
+        [list [at_of R1] [sel3] [expr {$got eq $ref}]] {{240 20} {V1 1 {{} 0}} 1}
+    delkey
+    check "B2304-K10 ...the Delete key then: V1 is deleted, R1 and every wire are there, as after the same steps begun by a plain click (before, the key took V1's two wires too)" \
+        [list [has V1] [has R1] [expr {[list [has V1] [has R1] [wl]] eq $refd}]] {0 1 1}
+    tidy
+}
+
+# ---------------------------------------------------------------- T: a transistor
+# the bench has none: one is placed in memory with a wire on its gate, its drain and its
+# source (the body pin has none)
+group T {
+    begin_case
+    xschem instance devices/nmos4 800 300 0 0 {name=M1 model=nmos w=1 l=1}
+    xschem wire 700 300 780 300 ; xschem wire 820 200 820 270 ; xschem wire 820 330 820 400
+    xschem unselect_all ; xschem zoom_full ; update idletasks
+    set w0 [wl]
+    out_and_back M1 800 300
+    check "B2304-T1 a transistor (devices/nmos4, M1) placed with a wire on its gate, its drain and its source (six wires on the sheet), dragged out and back: in the middle a move is under way; after the release M1 ALONE is selected (one thing; before, M1 and three wire ends), where it was, the six wires as before the drag" \
+        [list [llength $w0] [lindex $::MID 0] [selnames] [nsel] [selw] [at_of M1] [expr {[wl] eq $w0}]] {6 1 M1 1 {{} 0} {800 300} 1}
+    delkey
+    check "B2304-T2 ...the Delete key then: M1 is deleted and the six wires are all there" \
+        [list [has M1] [expr {[wl] eq $w0}]] {0 1}
+    tidy
 }
 
 # ---------------------------------------------------------------- U: what the user had selected

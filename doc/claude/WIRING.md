@@ -212,8 +212,10 @@ the window's, and a sheet "cut in two by Netlist and Run" is this and no pass of
   step. A move that is MADE keeps the push as its one undo step (`move_objects(END)` uses the
   note up). Rows: `tests/headless/test_click_leaves_nothing_1976.tcl`.
   The third of them, the drag out and back, also gives back the wire ends its press took
-  (issue 2304, landmine 12): after it the selection is what it was before the press, plus
-  the thing pressed on, as after a click.
+  (issue 2304, landmine 12). What is selected after it, as measured: where the device pressed
+  was part of the selection (Shift and a click, a rectangle), the selection is the one before
+  the press; where it was not, the device pressed ALONE is selected, as after a click (the
+  press replaces the selection, not the END).
 - **`u` and `U` end a gesture the way Escape does (issues 1976, 1977, second pass).** The `undo`
   and `redo` arms of `run_core()` (scheduler.c) call `undo_gives_up_gesture()` before the undo
   list moves: a placement in hand goes through `leave_placement_for()`, a paste through
@@ -512,6 +514,23 @@ snapshots grabbed endpoint coords into `stretch_grabbed_xy` (consumed by
 for pristine-anchor reasoning, move.c:2904-2907; use `fluid_start_endpoint_at`/
 `fluid_start_deg_at` instead).
 
+**The free ends of before the move (issue 2326).** Behind those points, in the same list,
+`select_attached_nets()` notes the ones that hang FREE at the press: an end on no pin of any
+instance and on no other wire (`touch()` over every other wire, `endpoint_near` at cadsnap/2
+over every pin: the two tests `remove_move_orphan_wires()` makes after the move).
+`stretch_grabbed_nfree` counts them; they are the points `[stretch_grabbed_n,
+stretch_grabbed_n + stretch_grabbed_nfree)` of `stretch_grabbed_xy`, so they are freed with
+it and no free site knows of them. Unlike the grabbed points this note IS pristine: it is
+taken at the press only, and the regrab between the two legs (`select_attached_nodraw`)
+carries it over as it is (also when that regrab grabs no wire). Each read of it stands
+behind a test that the list is there: `remove_move_orphan_wires()` behind a hit of
+`coord_was_grabbed()` (an empty list has no hit), and that regrab's own arm of
+`select_attached_nets()` behind its test of the pointer (every free sets it NULL). A new
+reader must keep that order: the count is not reset where the list is freed (issue 2326,
+Limits). Two edges of the note, both in that issue's Limits: a wire that only the regrab
+takes (the first leg put a pin on its end) has no entry in it, so its free end is not
+protected; and the note guards this pass only (risk §11.19).
+
 **What a wire-driven grab means downstream (issue 1740).** The WIRE arm above grabs every
 endpoint coincident with an end of a whole-selected wire, with no through-run skip (that skip
 is the ELEMENT arm's). Until 1740 those followers were laid by `place_moved_wire()`'s generic
@@ -635,6 +654,11 @@ Ordered passes per leg (gates in brackets):
  6. check_collapsing_objects
  7. maintain_wire_segments | trim_wires                 [autotrim | stretch]
  8. remove_move_orphan_wires                            [stretch]
+    (it answers a count and says nothing, issue 2326: the END says the sentence once, in
+    its accept arm, with the count of the attempt that is kept: `orph`, put aside with
+    `j_snap`/`alt_snap` as `orph_j`/`orph_alt`. It leaves a wire whose free end was free
+    at the press: section 2.2. The count is this pass's alone: what step 13 takes after an
+    accepted relay is not in it, risk §11.19)
  9. END cleanup cluster [!commit_now, fluid+stretch+leg_ortho+final leg;
     rotfree = rot==0&&flip==0] — as of Track D (D3) driven by the pass table
     `fluid_end_passes[]` (move.c, after manhattanize): array order = execution order;
@@ -830,9 +854,14 @@ move.c:3671-3672). Don't "unify" them without preserving the domains.
     the wires are the ones the record names. A drag that took no wires (Ctrl, Shift, the
     settings the binary starts with) records nothing and the call does nothing. NOT changed:
     the test itself (still deltas only, still only for a drag: a move by `m` put down where
-    it was taken runs the whole END, landmine 20 (a)), and the pass that removes wires after a
-    move and its sentence, which a zero-distance END never reaches. Rows of
-    `tests/headless/test_drag_out_and_back_gives_wire_ends_back_2304.tcl`.
+    it was taken runs the whole END, landmine 20 (a)). The pass that removes wires after a
+    move is never reached by a zero-distance END; until issue 2326 it had said its sentence
+    at the live steps on the way out all the same, for a wire the roll-back above then
+    brought back. Since issue 2326 the pass says nothing (the END's accept arm does, once),
+    so a drag out and back says nothing, and a wire drawn from the pin to a free end is not
+    removed by the pass on the way either (section 2.2). Rows of
+    `tests/headless/test_drag_out_and_back_gives_wire_ends_back_2304.tcl` and
+    `tests/headless/test_free_end_stays_when_its_device_is_dragged_2326.tcl`.
 13. **The label rider set (`xctx->label_ride`, `wire_label_ride.md` S1) has TWO site constraints,
     both silent when broken.** (a) `label_ride_apply()` must sit between the last geometry mutation
     and the `move_rot=move_flip=0; x1=y1=deltax=deltay=0.;` pair — it is the first statement after
@@ -1871,6 +1900,21 @@ declaring any wiring feature done, convert to xfail tests when touching the area
     same shape reached from a path that DOES iterate (a fluid RUBBER step, a live re-derivation)
     is the UAF §11.10 predicts. The general fix is the one §11.10 wants anyway — a gesture that
     owns its object set and is closed when that set dies, not a bit that outlives it.
+
+19. **After an accepted rigid relay a wire the user drew to a free end can go, unsaid** (issue
+    2326, its first Limit; older than that issue, the same sheets before and after it). A
+    device whose pins stand one grid pitch apart with a wire on each, moved by one pitch
+    along the row of its pins: attempts 0 and 1 change the partition and are rolled back,
+    attempt 2 is accepted with the drawn wire still there, and after
+    `fluid_manhattanize_relay_diagonals()` (step 13) no run leads to the free end: a loose
+    piece is left at the free end and a small loop at the pin, or the wire is gone whole
+    when it was drawn along the move. `remove_move_orphan_wires()` removes nothing in the
+    attempt that is kept, so the note of section 2.2 is never asked and the END's one
+    sentence (which counts that pass only) is not said. The step that drops the run is not
+    named yet: the trace has no line for it. Measure before a cure; the least a cure owes is
+    the sentence, once, with its count. The suite of issue 2326 has the shape in memory
+    (group R: `devices/conn_3x1`, a wire on each pin), moved both ways at once, where the
+    run is kept.
 
 Below-cut (quality, keep on radar): elbow legs through pin-less stationary bodies (no
 body class in `fluid_ml_hazards`); two moved devices sharing a channel (NULL node treated

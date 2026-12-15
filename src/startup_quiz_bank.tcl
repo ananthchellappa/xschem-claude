@@ -8008,12 +8008,35 @@ startup_quiz::add drag-out-and-back-gives-wire-ends-back {
        {Nothing}}
   ok  0
   why {A drag that ends where it began gives back the wire ends its press took: the
-       device stays selected, and a wire you had selected before the press is selected as
-       it was. Before, the wire ends stayed selected; the next move then left those wires
-       selected whole, and the Delete key took them with the device (issue 2304).}
+       device stays selected, and what you had selected WITH the device (Shift and a
+       click, a rectangle) is selected as it was; a press on a device that was not
+       selected leaves that device alone selected, as a click does. Before, the wire
+       ends stayed selected; the next move selected those wires whole, and the Delete
+       key took them too (issue 2304).}
   proof {[P_has src/move.c {if(stretch_wait_given_up(0)) { xctx->movelastsel = xctx->lastsel; end_was_dirty = 1; }}]
          && [P_has src/select.c {int stretch_wait_given_up(int dr)}]
          && [P_has src/cadence_style_rc {set cadence_compat 1}]}
+}
+
+# Issue 2326 (the last place of Wires).
+startup_quiz::add free-end-stays-when-its-device-is-dragged {
+  type mc  kind howto  topic {Wires}
+  q   {A resistor has a net label on a pin and one wire you drew from that pin to
+       nowhere: its far end is free. You drag the resistor two grid steps along that wire,
+       with the drag that takes the wires on its pins along. What happens to the wire?}
+  a   {{It stays: copper still joins the pin to the free end}
+       {The part beyond the pin's new place is removed as redundant}
+       {It is removed whole, and the Command window says so at every step of the drag}
+       {It is left where it was, no longer on the pin}}
+  ok  0
+  why {An end that was free before the drag is your drawing: the press notes which wire
+       ends it takes hang free, and the cleanup after a move leaves a wire whose free end
+       is one of those. A stub the move itself leaves is still removed, and the Command
+       window says so once. A limit: a block whose pins stand two grid steps apart, a wire
+       on each, moved that far along their row, can still lose the wire, unsaid (issue 2326).}
+  proof {[P_has src/move.c {if(was_free) continue;}]
+         && [P_has src/select.c {xctx->stretch_grabbed_nfree++;}]
+         && [P_has src/move.c {if(orph && has_x) }]}
 }
 
 # Issues 2091, 2092 and 2093 (a topic of their own: Netlist is near its cap).

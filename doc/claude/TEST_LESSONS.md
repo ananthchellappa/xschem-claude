@@ -3324,6 +3324,43 @@ the full regression. When a row is added that calls `ase::sim_register`, put
   (`xschem window_snapshot diff`) places the thing INSIDE the view first: the fixture's
   usual free place lies above the window at the view of the whole sheet, and both builds
   answered "nothing changed".
+- **A suite in a subfolder is run by its PATH, and the folder's own runner is not a
+  stand-in for it** (issue 2326). `tests/headless/run_suites.sh` takes a bare name of
+  `tests/headless/` or a path with a slash (`tests/headless/wireedit/test_wireedit_09_orphan_stub.tcl`);
+  the name `wireedit/test_...` without `.tcl` answers `FATAL: no such test file`.
+  `tests/headless/wireedit/run_wireedit.sh` starts every suite of the folder in the tree's
+  ROOT on an untitled sheet with the autosave on: each start keeps the autosave file of the
+  one before it under a name `untitled_unsaved_<date>_<n>.sch`, and a run leaves those and
+  `untitled~.sch` in the root. Look into the root after it (`ls untitled*`), and remove
+  what your own run made.
+- **A row for "this stub is still removed" needs a stub the gesture MADE, and a wire drawn
+  before the gesture is not one** (issue 2326). The older row of the pass that removes
+  wires after a move drew its stub and then moved the device in place: it held the pass's
+  fault as its feature. A wire is a stub of the move when its free end stood on something
+  before the move that the move took away: draw that something (a second wire the user
+  selects with the device; autotrim off, or the first wire's end cuts it), and read the
+  wire gone on the code before the cure and after it.
+- **A row can hold a pass's old behaviour without naming the pass or its sentence: a grep
+  of `tests/` does not find it, the run does** (issue 2326). Rows K4 and K10 of
+  `test_move_rail_tail_1825` (registered) said that a loose wire on the pin of a dragged
+  device goes; no word of them names `remove_move_orphan_wires()` or what it says. Before
+  changing what a clean-up pass removes, RUN every registered suite that makes a move with
+  wires taken along (`/usr/bin/grep -lE 'stretch|cadence_compat|fluid_edit'
+  tests/headless/test_*.tcl`, joined with the registration lists), not only the suites
+  that a grep of the pass's name finds.
+- **A row about the END's later attempts needs a move the END makes more than once, and
+  says in its answer which attempts were made** (issue 2326). A count that is reset per
+  attempt and a note carried over the regrab between two legs were each green in every
+  row with the line taken out, because no row's move went past the first attempt. A
+  fixture in memory that does: `devices/conn_3x1` (three pins one grid pitch apart), a
+  wire on each pin, dragged by one pitch both ways at once, so that its pins land on the
+  rows of their neighbours' wires. The row turns the trace on for its own steps (`xschem fluid_trace
+  start <file of the scratch folder>`, `xschem fluid_trace stop`), reads the lines of the
+  LAST END only (every live step of the drag writes its own attempts before it) and puts
+  the attempts into the answer it compares: a fixture that no longer reaches the third
+  attempt then turns the row red and says so, where a comment would go on saying it does.
+  What the sentence counts is told to the Command window with a display only: such a row
+  prints its `skip:` with no display and is seen red where it runs.
 
 ## 6. Measuring
 

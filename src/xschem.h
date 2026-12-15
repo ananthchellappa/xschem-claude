@@ -2584,6 +2584,15 @@ typedef struct {
    * 2*stretch_grabbed_n doubles (n points). */
   double *stretch_grabbed_xy;
   int stretch_grabbed_n;
+  /* issue 2326: how many of those endpoints were FREE when the press grabbed them (on no pin and
+   * on no other wire: the end of a wire the user drew to nowhere). Their coordinates stand in
+   * stretch_grabbed_xy right behind the stretch_grabbed_n points, so they live and are freed with
+   * that list. Taken by select_attached_nets() at the press only (the regrab between the two legs
+   * of a move carries them over); remove_move_orphan_wires() leaves a wire whose free end is one
+   * of them. Each read stands behind a test that the list is there (that pass behind a hit in
+   * the first list, the regrab behind its test of the pointer), so it needs no reset of its
+   * own where the list is freed (issue 2326, Limits). */
+  int stretch_grabbed_nfree;
   /* incremental_wire_reroute.md Phase I (ownership decoupling): number of wires the USER had
    * selected (ANY selection state -- full SELECTED or partial SELECTED1/2 from a stretch box-select),
    * captured at the TOP of select_attached_nets() BEFORE it grabs any follow-wire. Consumed at move

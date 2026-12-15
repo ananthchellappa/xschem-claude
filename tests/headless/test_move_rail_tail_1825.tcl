@@ -14,7 +14,9 @@
 #   O  the pass that clears up after a short is undone leaves the dragged wire
 #   P  a dragged wire that a trim merges with another is still the user's
 #   T  a device and the loose wire on its pin, or the pillar from its pin to a bar, dragged together
-#   K  as before: what the drag left over goes, a wire the device drag leaves behind, a real short
+#   K  as before: what the drag left over goes, a real short. K4 and K10 are TURNED by issue 2326: the loose
+#      wire on the dragged device's pin was drawn BEFORE the move, so its free end was free then and it stays
+#      (they said it goes; doc/claude/issues/2326-*.md)
 #   S  a sweep of rails over stubs, with and without a tap, along both axes
 #   U  one undo step, the selection, the next drag
 #   G  (display arm) a real drag with pointer events
@@ -407,9 +409,10 @@ group K {
     row "K3 an end that was a corner, turned with its wire: the wire that meets it is moved out to it" \
         b_turned {sel_w {100 -160 100 -130}} {0 -80 1 0 -anchor 30 40} \
         [sorted {100 -130 230 -130} {140 -160 140 30} {140 30 230 30} {230 -130 230 30}]
-    row "K4 a loose wire on the pin of a dragged device, not selected itself, goes" b_loose {sel_i R1} {0 0} [sorted {0 0 100 0}]
+    row "K4 a loose wire on the pin of a dragged device, not selected itself, stays: its free end was free before the move (issue 2326)" \
+        b_loose {sel_i R1} {0 0} [sorted {0 -60 0 0} {0 0 100 0}]
     row "K10 the same when another wire is dragged with the device" {b_loose; w {200 0 300 0}} {sel_i R1; also_w {200 0 300 0}} {0 0} \
-        [sorted {0 0 100 0} {200 0 300 0}]
+        [sorted {0 -60 0 0} {0 0 100 0} {200 0 300 0}]
     row "K5 a rail on the net A dragged onto a stub of another net: refused" {b_one {20 0 40 0}; lab 20 0 A l2} $one {-20 0} \
         [concat [sorted {20 0 40 0} {60 -100 60 100}] {l1 {60 -100} l2 {20 0}}]
     check "K6 its nets are as they were" [net R1 P] A

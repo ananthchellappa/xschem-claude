@@ -51,7 +51,8 @@ Fence: `tests/headless/test_move_rail_tail_1825.tcl`.
 - An end that met another wire when the drag started, and is past the place where they meet now, is cut
   there, or the other wire is moved out to it (0092).
 - What the pass that undoes a short leaves over goes, and so does a loose wire on the pin of a dragged device
-  that is not selected itself.
+  that is not selected itself. **No longer, since issue 2326 (2026-12-15):** a loose wire that was drawn before
+  the move has a free end that was free before it, and stays; rows K4 and K10 of the fence are turned.
 - The junction placement (1740, 1741) shortens, lengthens or holds a dragged wire at an end that meets
   another one, and leaves nothing of a pillar whose device is dragged until its pin is on the bar: the pin is
   then on the copper the pillar led to; the pass that undoes a short still slides or bends a dragged wire; a move that shorts two

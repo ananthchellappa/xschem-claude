@@ -2406,12 +2406,26 @@ void select_attached_nets(void)
   /* snapshot the endpoint coords of all wires this stretch grabbed, while sel is still
    * valid and before the commit re-creates the wires; the Phase-5 move-orphan removal
    * (move.c) uses it to stay scoped to stubs descending from a dragged wire. */
+  /* issue 2326: behind those points, in the same list, the ones that are FREE now, before anything
+   * moves: an end on no pin of any instance and on no other wire (the two tests the removal makes
+   * after the move, with the grab's own tolerance), i.e. the end of a wire the user drew to
+   * nowhere. The removal leaves a wire whose free end is one of them: a wire that hung free before
+   * the drag is the user's drawing, not a stub the move made. The note is the PRESS's: the regrab
+   * between the two legs of a move (select_attached_nodraw) sees a half-moved sheet, so it takes
+   * the endpoints anew and carries the press's note over as it is. */
   {
-    int cnt = 0, k = 0;
+    int cnt = 0, k = 0, nf = 0;
+    double *fr = NULL;
+    if(xctx->select_attached_nodraw && xctx->stretch_grabbed_xy && xctx->stretch_grabbed_nfree > 0) {
+      nf = xctx->stretch_grabbed_nfree;
+      fr = my_malloc(_ALLOC_ID_, nf * 2 * sizeof(double));
+      memcpy(fr, xctx->stretch_grabbed_xy + 2 * xctx->stretch_grabbed_n, nf * 2 * sizeof(double));
+    }
     for(i = 0; i < xctx->wires; i++) if(xctx->wire[i].sel) cnt++;
     xctx->stretch_grabbed_n = 0;
-    if(cnt) {
-      my_realloc(_ALLOC_ID_, &xctx->stretch_grabbed_xy, cnt * 4 * sizeof(double));
+    xctx->stretch_grabbed_nfree = 0;
+    if(cnt || nf) {
+      my_realloc(_ALLOC_ID_, &xctx->stretch_grabbed_xy, (cnt * 8 + nf * 2) * sizeof(double));
       for(i = 0; i < xctx->wires; i++) if(xctx->wire[i].sel) {
         xctx->stretch_grabbed_xy[k++] = xctx->wire[i].x1;
         xctx->stretch_grabbed_xy[k++] = xctx->wire[i].y1;
@@ -2419,7 +2433,39 @@ void select_attached_nets(void)
         xctx->stretch_grabbed_xy[k++] = xctx->wire[i].y2;
       }
       xctx->stretch_grabbed_n = k / 2;   /* number of (x,y) points */
+      if(fr) {
+        memcpy(xctx->stretch_grabbed_xy + k, fr, nf * 2 * sizeof(double));
+        xctx->stretch_grabbed_nfree = nf;
+      } else if(!xctx->select_attached_nodraw) {
+        for(i = 0; i < xctx->wires; i++) if(xctx->wire[i].sel) {
+          int e;
+          for(e = 0; e < 2; e++) {
+            double ex = e ? xctx->wire[i].x2 : xctx->wire[i].x1;
+            double ey = e ? xctx->wire[i].y2 : xctx->wire[i].y1;
+            double px, py;
+            int m, in, pr, npr, isfree = 1;
+            for(m = 0; isfree && m < xctx->wires; m++) {
+              if(m != i && touch(xctx->wire[m].x1, xctx->wire[m].y1,
+                                 xctx->wire[m].x2, xctx->wire[m].y2, ex, ey)) isfree = 0;
+            }
+            for(in = 0; isfree && in < xctx->instances; in++) {
+              if(xctx->inst[in].ptr < 0) continue;
+              npr = (xctx->inst[in].ptr + xctx->sym)->rects[PINLAYER];
+              for(pr = 0; isfree && pr < npr; pr++) {
+                get_inst_pin_coord(in, pr, &px, &py);
+                if(endpoint_near(px, py, ex, ey, tol)) isfree = 0;
+              }
+            }
+            if(isfree) {
+              xctx->stretch_grabbed_xy[k++] = ex;
+              xctx->stretch_grabbed_xy[k++] = ey;
+              xctx->stretch_grabbed_nfree++;
+            }
+          }
+        }
+      }
     }
+    my_free(_ALLOC_ID_, &fr);
   }
   /* issue 2285: which wires this grab changed, with the state each had and the state it has now,
    * by id. It is the record of what a door TOOK, for the door that then only waits for its click:

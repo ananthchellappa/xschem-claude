@@ -3740,14 +3740,26 @@ static int coord_was_grabbed(double x, double y)
  *     at the moved pin are candidates (stubs on fixed pins are untouched);
  *   - that pin must ALSO be touched by another wire, so removal never disconnects a
  *     pin the stub alone reached (R16 no accidental break);
- *   - a wire with both ends free, or both ends connected, is left alone.
+ *   - a wire with both ends free, or both ends connected, is left alone;
+ *   - issue 2326: the FREE endpoint must not have been free BEFORE the move. A wire the user
+ *     drew from the pin to nowhere has every mark above once a label or a second wire stands
+ *     at that pin (its free end is an end of a wire the move grabbed, its other end follows
+ *     the moved pin, the other wire serves the pin), and it was removed: drawn work, though
+ *     it carries no connection. The grab notes which of the ends it takes are on no pin and
+ *     on no other wire at that moment (select_attached_nets(): they stand in
+ *     stretch_grabbed_xy behind the grabbed points, stretch_grabbed_nfree of them); a wire
+ *     whose free end is one of those is the user's and stays. A stub whose free end stood on
+ *     a pin or on other copper before the move, and was left free by it, is removed as before.
  * Gated on stretch_select and run after trim_wires() so it sees merged/deduped
- * geometry (else an overlapping colinear pair would look like a stub-on-a-wire). */
-static void remove_move_orphan_wires(void)
+ * geometry (else an overlapping colinear pair would look like a stub-on-a-wire).
+ * It answers how many wires it removed and says nothing itself (issue 2326): it runs at every
+ * live step of a fluid drag too, where what it removes is rolled back at the next step; the END
+ * of move_objects() says the sentence once, for the move that was made. */
+static int remove_move_orphan_wires(void)
 {
   int i, removed = 0;
   unsigned short *doomed = NULL;
-  if(xctx->wires == 0) return;
+  if(xctx->wires == 0) return 0;
   my_realloc(_ALLOC_ID_, &doomed, xctx->wires * sizeof(unsigned short));
   memset(doomed, 0, xctx->wires * sizeof(unsigned short));
   for(i = 0; i < xctx->wires; i++) {
@@ -3763,6 +3775,15 @@ static void remove_move_orphan_wires(void)
     /* the free end must descend from a wire THIS move grabbed -- so a pre-existing
      * wire the moved pin merely landed on (TC11) is never deleted */
     if(!coord_was_grabbed(fx, fy)) continue;
+    /* issue 2326: an end that was free before the move is the user's own (see above); the hit
+     * in the grabbed list above says the list and its note are this move's */
+    {
+      int k, n0 = xctx->stretch_grabbed_n, was_free = 0;
+      for(k = n0; k < n0 + xctx->stretch_grabbed_nfree; k++) {
+        if(xctx->stretch_grabbed_xy[2*k] == fx && xctx->stretch_grabbed_xy[2*k+1] == fy) { was_free = 1; break; }
+      }
+      if(was_free) continue;
+    }
     if(fluid_users_part(kx, ky, fx, fy, 0, &ux, &uy)) continue; /* issue 1825: a wire the user dragged too */
     if(fluid_landed_on(fx, fy)) continue;          /* issue 1825: a moved pin only landed on it */
     /* kept end must be on a MOVED pin (this move produced/dragged the stub there) ... */
@@ -3795,16 +3816,9 @@ static void remove_move_orphan_wires(void)
     xctx->prep_hi_structs = 0;
     xctx->need_reb_sel_arr = 1;
     set_modify(1);
-    /* the trim is otherwise invisible -- tell the user a redundant wire was auto-removed
-     * so a post-move connectivity change is never silent (issue 0040) */
-    if(has_x) {
-      char msg[80];
-      my_snprintf(msg, S(msg), "auto-removed %d redundant wire%s after move",
-                  removed, removed == 1 ? "" : "s");
-      tclvareval("if {[info procs ciw_echo] ne {}} {ciw_echo {", msg, "}}", NULL);
-    }
   }
   my_free(_ALLOC_ID_, &doomed);
+  return removed;
 }
 
 /* Exit-stub preservation (wire-editing Phase 6, Issue E -> R13, TC10; nice_drag_rerouting
@@ -11931,6 +11945,10 @@ void move_objects(int what, int merge, double dx, double dy)
    int enf_short_base = 0;   /* issue 0123: absolute label-short count at gesture START (pristine) */
    unsigned int enf_wid = 0, enf_iid = 0, enf_gid = 0, enf_tid = 0;
    int mod_held = 0;         /* issue 1716: this block holds xctx->modify_hold (see below) */
+   /* issue 2326: how many wires remove_move_orphan_wires() took out of the result that is kept
+    * (orph: the attempt under way, over its legs; orph_j, orph_alt: the results put aside with
+    * j_snap and alt_snap), for the one sentence of the END */
+   int orph = 0, orph_j = 0, orph_alt = 0;
 
    /* --- END-only pre-commit finalizers; a live fluid RUBBER step (commit_now) skips them and
     * jumps straight to the shared geometry commit below. --- */
@@ -12172,6 +12190,7 @@ void move_objects(int what, int merge, double dx, double dy)
    fluid_g.junc_wrote = 0;
    fluid_g.junc_frozen = 0;
    fluid_g.land_n = fluid_g.land_held = 0;
+   orph = 0;                                          /* issue 2326: each attempt starts from the sheet of before */
    if(fluid_trace_on()) my_free(_ALLOC_ID_, &fcase_held);
    for(leg = 0; leg < nlegs; ++leg) {
    /* issue 0085: attempt 2 runs the shared region with orthogonal relaying OFF (rigid diagonal
@@ -12702,7 +12721,7 @@ void move_objects(int what, int merge, double dx, double dy)
     * (D2 -- default users get no auto-split). See doc/claude/specs/wire_segment_splitting.md. */
    if(tclgetboolvar("autotrim_wires")) maintain_wire_segments();
    else if(xctx->stretch_select) trim_wires();
-   if(xctx->stretch_select) remove_move_orphan_wires();
+   if(xctx->stretch_select) orph += remove_move_orphan_wires();
    /* ---- END cleanup cluster (WIRING §3 step 9), driven by the Track-D (D3) pass table
     * fluid_end_passes[] above: array order = execution order; each entry carries its issue
     * history, gates, verify direction and mutation class. END-only (!commit_now): deleting or
@@ -12888,6 +12907,7 @@ void move_objects(int what, int merge, double dx, double dy)
      j_wid = xctx->wire_id_counter; j_iid = xctx->inst_id_counter;
      j_gid = xctx->gfx_id_counter;  j_tid = xctx->text_id_counter;
      j_part = fluid_partition_now(&j_npart);
+     orph_j = orph;                                   /* issue 2326 */
    }
    if(attempt == 2) {
      /* the rigid relay STILL changed the partition: either an intentional landing (a pin dropped
@@ -12910,6 +12930,7 @@ void move_objects(int what, int merge, double dx, double dy)
        xctx->text_id_counter = alt_tid;
        xctx->need_reb_sel_arr = 1; rebuild_selected_array();
        xctx->movelastsel = xctx->lastsel;
+       orph = orph_alt;                               /* issue 2326: the result put back, and its count */
        fltrace("FLTRACE move: rigid relay not clean (%d, attempt-1 had %d): kept ortho attempt-1 result\n",
                pchg, alt_pchg);
      }
@@ -12934,6 +12955,7 @@ void move_objects(int what, int merge, double dx, double dy)
          alt_snap = j_snap; j_snapped = 0;             /* the slot changes owner: freed as alt_snap */
          alt_snapped = 1;
          alt_wid = j_wid; alt_iid = j_iid; alt_gid = j_gid; alt_tid = j_tid;
+         orph_alt = orph_j;                           /* issue 2326 */
          fltrace("FLTRACE move: attempt 1 changes the partition as the junction placement did: "
                  "the junction result is the one kept if the relay is not clean\n");
        } else {
@@ -12943,6 +12965,7 @@ void move_objects(int what, int merge, double dx, double dy)
      alt_iid = xctx->inst_id_counter;
      alt_gid = xctx->gfx_id_counter;
      alt_tid = xctx->text_id_counter;
+     orph_alt = orph;                                 /* issue 2326 */
        }
      }
      alt_pchg = pchg;
@@ -13185,6 +13208,22 @@ void move_objects(int what, int merge, double dx, double dy)
          if(junc_frozen_end) said = 3;                 /* held, but something else did move */
          if(said && fcase_ctx == xctx) fcase_sheet(1, "attempted");   /* issue 1817 */
          set_modify(1); /* must be before draw() if floaters present, to force cached-value update */
+         /* What remove_move_orphan_wires() takes out is otherwise invisible: the user is told
+          * that a redundant wire was auto-removed, and how many (issue 0040). Issue 2326: told
+          * HERE, once, where the move is made, with the count of the result that is kept; not
+          * by the pass at each live step of the drag, whose removals are rolled back (a drag
+          * out and back, a move that is refused and a drag that removed nothing in the end say
+          * nothing).
+          * LIMIT: the count is that one pass's. A wire that another step of this END takes is
+          * not in it, and nothing is said for it: after an accepted rigid relay the reroute of
+          * the relay's wires has been seen to leave no run to a free end the user drew (issue
+          * 2326, Limits; doc/claude/WIRING.md, section 11, risk 19). */
+         if(orph && has_x) {
+           char msg[80];
+           my_snprintf(msg, S(msg), "auto-removed %d redundant wire%s after move",
+                       orph, orph == 1 ? "" : "s");
+           tclvareval("if {[info procs ciw_echo] ne {}} {ciw_echo {", msg, "}}", NULL);
+         }
        }
        if(said) fluid_move_said(said);
        if(fcase_ctx || fluid_trace_on()) fcase_end();

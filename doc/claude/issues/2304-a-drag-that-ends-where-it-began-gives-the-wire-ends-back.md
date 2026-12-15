@@ -19,8 +19,8 @@ device, the device is dragged away, taken back to where it was and let go there.
 on the code before this issue (the bench of the suite: V1 with a wire on each pin):
 
 1. **The wire ends stayed selected.** Three things selected (V1 and the two wire ends on
-   its pins), drawn selected and counted in the status line, where a click on V1 leaves
-   one. The same with fluid editing off, and the same when the hand was only not quite
+   its pins), drawn selected, where a click on V1 leaves one (the selection's own count;
+   the status line is not written at the release and keeps the last motion's words). The same with fluid editing off, and the same when the hand was only not quite
    still: zoomed in, the pointer moved 4 right and 3 down with the button held, never
    leaving the press's grid point, and back.
 2. **The next move left the two wires selected, whole.** `m` and a click away, or a second
@@ -56,8 +56,13 @@ function of issue 2285 for a stretch move that waited and was given up), by the 
 - the device alone is selected, as after a click on it; the status line counts one thing,
   and the window shows no wire end selected (it is drawn again when a wire's state
   changed: with a display, the picture is that of the device selected by a click);
-- a wire the user had selected whole before the press is still selected whole; a wire the
-  user held by one end is held by that end again; a second device stays selected;
+- where the device pressed was part of the selection (Shift and a click on it, or a
+  rectangle), the selection after the gesture is the selection before the press: a wire
+  selected whole WITH the device is still selected whole, a wire held by one end with it
+  (in the user's settings: Ctrl held while the rectangle is drawn) is held by that end
+  again, a second device selected with it stays selected. Where the device pressed was NOT
+  part of the selection, the device pressed alone is selected, as after a click on it (the
+  press replaces what was selected, as every press does; the END does not);
 - the next move, by its key or by a drag, is the move it is after a plain click: the device
   alone is selected after it, and the Delete key takes the device and no wire;
 - nothing else changed: the wires are as before the drag, the sheet is not marked changed,
@@ -102,10 +107,17 @@ receipt names each.
   P run on the display arm; rows L run with `--logdir`.
 - The forms the key `q` asks were stood in for and left with nothing changed; a form
   answered OK with a change after a drag out and back was not driven.
-- The gesture was driven by the suite through the window's events (`xschem callback`) on
-  the suite's bench, and by probe through the window's own bindings, on that bench and on
-  a copy of one bench of the sky130 workarea with the workarea's rc (every device of it:
-  the receipt). It was not driven with a real pointer, and not on the user's screen.
+- How the gesture was driven: by the suite through the window's events (`xschem callback`)
+  on the suite's bench (one row of it on a transistor, one with a second device dragged
+  after the gesture); by a probe through the window's own bindings; and with a REAL pointer
+  (the X server's own presses, motions and keys on a private display, at 1920x1080 and at
+  1366x768), the user's start line and a copy of the user's settings, on every device of
+  copies of sheets of the sky130 workarea (`tb_bandgap`, `bandgap_opamp`,
+  `test_comparator`, and `test_inv` with its buses): no device of them keeps a wire end
+  selected after a drag out and back, where most did before (the measurements are in
+  `/home/analog/gbs15/driver/verify15_B1.md`). Not driven: the user's own screen, Xwayland,
+  a hand. The suite has no row by a real pointer (no suite of this family has a helper for
+  one).
 
 ## Open
 
