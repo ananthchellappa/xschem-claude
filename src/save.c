@@ -1401,6 +1401,8 @@ static int read_dataset(FILE *fd, Raw **rawptr, const char *type, int no_warning
     }
     if(sim_type && !done_header && variables) {
       char *ptr;
+      /* a complex (AC) table keeps four columns per variable of the file */
+      int ac_cols = ac || (sim_type && !strcmp(sim_type, "ac"));
       /* get the list of lines with index and node name */
       if(!raw->names) raw->names = my_calloc(_ALLOC_ID_, raw->nvars, sizeof(char *));
       if(!raw->cursor_b_val) raw->cursor_b_val = my_calloc(_ALLOC_ID_, raw->nvars, sizeof(double));
@@ -1413,6 +1415,26 @@ static int read_dataset(FILE *fd, Raw **rawptr, const char *type, int no_warning
         dbg(0, "read_dataset(): WARNING (Variables): malformed raw file, aborting, line:\n%s\n", line);
         extra_rawfile(3, NULL, NULL, -1.0, -1.0);
         /* free_rawfile(rawptr, 0, 0); */
+        exit_status = 0;
+        goto read_dataset_done;
+      }
+      /* THE INDEX COMES FROM THE FILE, SO IT IS CHECKED BEFORE ANYTHING IS STORED
+       * AT IT. names[], cursor_b_val[] and dims0[] hold raw->nvars entries, and
+       * a complex table stores four columns per variable of the file (i << 2 to
+       * (i << 2) + 3). A record whose index lies outside that range used to be
+       * stored all the same: a negative index or one past the end wrote a heap
+       * pointer (my_strcat) and a byte (dims0) outside those arrays, at an offset
+       * the file chose -- the defect upstream's advisory PT-2026-146927 names in
+       * rawtovcd.c, here in the reader the program itself uses. The same check
+       * covers a plot read as "ac" whose header was not that of an AC analysis
+       * (a plot whose whole name is `ac`): its table was sized for one column
+       * per variable and written with four. Such a record refuses the file as a
+       * record that cannot be read does (above).
+       * Fenced by tests/headless/test_raw_variable_index.tcl. */
+      if(i < 0 || i >= (ac_cols ? raw->nvars >> 2 : raw->nvars) || !raw->names) {
+        dbg(0, "read_dataset(): WARNING (Variables): variable index %d out of range, "
+               "malformed raw file, aborting, line:\n%s\n", i, line);
+        extra_rawfile(3, NULL, NULL, -1.0, -1.0);
         exit_status = 0;
         goto read_dataset_done;
       }
@@ -1456,7 +1478,7 @@ static int read_dataset(FILE *fd, Raw **rawptr, const char *type, int no_warning
         if(*ptr == ':') *ptr = '.';
         ++ptr;
       }
-      if(ac || (sim_type && !strcmp(sim_type, "ac")) ) { /* AC */
+      if(ac_cols) { /* AC */
         /* THE `v(` PREFIX TEST IS CASE-INSENSITIVE, and it has to be now that the
          * fold above is gone. It used to be spelled `strstr(varname, "v(") ==
          * varname`, which only ever matched because strtolower() had just

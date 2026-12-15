@@ -26,6 +26,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
+#include <limits.h>
 #define BUFSIZE 4095
 int binary_waves=0;
 double voltage = 3;
@@ -39,6 +40,19 @@ char **names = NULL, **vcd_ids = NULL;
 double timescale=1e11; /* spice times will be multiplied by this number to get an integer */
 double rel_timestep_precision = 5e-3;
 double abs_timestep_precision = 1e-10;
+
+/* every array here is indexed straight after it is made, and its size comes
+ * from the file: a failed allocation ends the program rather than handing back
+ * a NULL to be written through */
+static void *xcalloc(size_t n, size_t size)
+{
+  void *ptr = calloc(n ? n : 1, size);
+  if(!ptr) {
+    fprintf(stderr, "rawtovcd: out of memory\n");
+    exit(EXIT_FAILURE);
+  }
+  return ptr;
+}
 
 void replace_bracket(char *s)
 {
@@ -77,9 +91,9 @@ void read_binary_block()
   int p;
 
   /* allocate storage for binary block */
-  values = calloc(npoints, sizeof(double *));
+  values = xcalloc(npoints, sizeof(double *));
   for(p = 0 ; p < npoints; p++) {
-    values[p] = calloc(nvars, sizeof(double));
+    values[p] = xcalloc(nvars, sizeof(double));
   }
   /* read binary block */
   for(p = 0; p < npoints; p++) {
@@ -131,17 +145,21 @@ int read_dataset(void)
           fprintf(stderr, "rawtovcd: bad variable record, index out of range: %s", line);
           continue;
         }
-        names[i] = malloc(strlen(varname) + 1);
+        names[i] = xcalloc(strlen(varname) + 1, 1);
         strcpy(names[i], varname);
         replace_bracket(names[i]);
         id = get_vcd_id(i);
-        vcd_ids[i] = malloc(strlen(id) + 1) ;
+        vcd_ids[i] = xcalloc(strlen(id) + 1, 1);
         strcpy(vcd_ids[i], id);
       }
       if(!strncmp(line, "Variables:", 10)) {
+        if(nvars < 0) { /* a count that lies would size these arrays as huge */
+          fprintf(stderr, "rawtovcd: bad header, No. Variables: %d\n", nvars);
+          return -2;
+        }
         variables = 1;
-        names = calloc(nvars, sizeof(char *));
-        vcd_ids = calloc(nvars, sizeof(char *));
+        names = xcalloc(nvars, sizeof(char *));
+        vcd_ids = xcalloc(nvars, sizeof(char *));
       }
     }
     if(!strncmp(line, "No. of Data Rows :", 18)) {
@@ -163,11 +181,19 @@ int read_dataset(void)
     variables = -1; /* EOF */
   }
   if(debug) fprintf(stderr, "npoints=%d, nvars=%d\n", npoints, nvars);
+  /* the counts come from the file. A negative one, or more values than the
+   * arithmetic below can hold, used to size the data block as huge or to seek
+   * BACKWARDS over a plot that is skipped, reading the same header for ever. */
+  if(variables != -1 &&
+     (nvars < 0 || npoints < 0 || (double)nvars * (double)npoints > (double)INT_MAX)) {
+    fprintf(stderr, "rawtovcd: bad header, No. Variables: %d, No. Points: %d\n", nvars, npoints);
+    return -2;
+  }
   if(variables == 1) {
     read_binary_block();
   } else if(variables == 0) {
     if(debug) fprintf(stderr, "seeking past binary block\n");
-    fseek(fd, nvars * npoints * sizeof(double), SEEK_CUR); /* skip binary block */
+    fseek(fd, (long)nvars * npoints * (long)sizeof(double), SEEK_CUR); /* skip binary block */
   }
   return variables;
 }
@@ -204,6 +230,7 @@ void write_vcd_header()
   printf("   %s\n", t);
   printf("$end\n");
   for(v = 1; v < nvars; v++) {
+    if(!names[v] || !vcd_ids[v]) continue; /* a variable whose record was refused */
     if(binary_waves) printf("$var reg 1 %s %s $end\n", vcd_ids[v], names[v]);
     else             printf("$var real 1 %s %s $end\n", vcd_ids[v], names[v]);
   }
@@ -215,12 +242,14 @@ void dump_vcd_waves()
   int p, v;
   double *lastvalue, val;
 
-  lastvalue = malloc(nvars * sizeof(double));
+  lastvalue = xcalloc(nvars, sizeof(double));
   for(p = 0; p < npoints; p++) {
     if(p == 0) {
       printf("#0\n");
       printf("$dumpvars\n");
-      for(v = 1 ; val = values[p][v], v < nvars; v++) {
+      for(v = 1 ; v < nvars; v++) {
+        if(!vcd_ids[v]) continue;
+        val = values[p][v];
         if(binary_waves) printf("%c%s\n", tobin(val), vcd_ids[v]);
         else             printf("r%.3g %s\n", val, vcd_ids[v]);
         if(binary_waves) lastvalue[v] = tobin(val);
@@ -229,7 +258,9 @@ void dump_vcd_waves()
       printf("$end\n");
     } else {
       printf("#%d\n", (int) (values[p][0] * timescale));
-      for(v = 1 ; val = values[p][v], v < nvars; v++) {
+      for(v = 1 ; v < nvars; v++) {
+        if(!vcd_ids[v]) continue;
+        val = values[p][v];
         if(binary_waves) {
           if( tobin(val) != lastvalue[v] ) {
             printf("%c%s\n", tobin(val), vcd_ids[v]);
@@ -302,6 +333,8 @@ int main(int argc, char *argv[])
       break;
     } else if(res == -1) {  /* EOF */
       fprintf(stderr, "rawtovcd: dataset not found in raw file\n");
+      return EXIT_FAILURE;
+    } else if(res == -2) {  /* a header count that cannot be used */
       return EXIT_FAILURE;
     }
   } else {

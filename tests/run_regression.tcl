@@ -182,6 +182,7 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
                  "headless/test_sky130_multiplier_shown_1943" \
                  "headless/test_unworked_text_said_1972" \
                  "headless/test_upstream_memsafety_port" \
+                 "headless/test_raw_variable_index" \
                  "headless/test_calc_engine" \
                  "headless/test_calc_phase_unwrapped" \
                  "headless/test_calc_scratch_reuse" \
