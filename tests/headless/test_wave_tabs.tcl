@@ -682,6 +682,28 @@ if {[info exists ::has_x] && [info commands winfo] ne {}} {
   set ::wt_ciw {}
   pcall {wviewer::close_window_at $vdrw}
   update
+  # the tabs hold waveforms added by hand, so Ctrl-Q's handler asks once before the
+  # window goes (issue 2306); `Close window` is what closes it
+  check_true "TG18 Ctrl-Q's handler asks before a window whose tabs hold hand work goes" \
+    [winfo exists $vtop.wvclosewin]
+  check_true "TG18 ...and the window is still there while the box waits" [winfo exists $vtop]
+  # `Cancel` first: the box goes, the window and its tabs stay, and the session log
+  # gets no line (its file, where the run has one, and the viewer's own log call);
+  # then the handler again, and `Close window`
+  set wt_t0 [wviewer::tab_count $tok]
+  set wt_l0 [llength [lsearch -all -inline -not -glob [loglines] {#*}]]
+  set wt_w0 [llength $::wt_log]
+  if {[winfo exists $vtop.wvclosewin]} { pcall {$vtop.wvclosewin.btns.cancel invoke} }
+  update
+  check "TG18 `Cancel` in that box closes nothing and writes nothing: {the box is gone; the window\
+ is there; its tabs are as many; lines the session log's file gained; log calls of the viewer since}" \
+    [list [expr {![winfo exists $vtop.wvclosewin]}] [winfo exists $vtop] [expr {[wviewer::tab_count $tok] == $wt_t0}] \
+          [expr {[llength [lsearch -all -inline -not -glob [loglines] {#*}]] - $wt_l0}] [expr {[llength $::wt_log] - $wt_w0}]] \
+    {1 1 1 0 0}
+  pcall {wviewer::close_window_at $vdrw}
+  update
+  if {[winfo exists $vtop.wvclosewin]} { pcall {$vtop.wvclosewin.btns.close invoke} }
+  update
   check_true "TG18 Ctrl-Q's handler closed the window" [expr {![winfo exists $vtop]}]
   check "TG18 the registry is clean" [wviewer::window_for $tok] {}
   foreach wt_a {tabstash curtab tabseq layouts mode target sharedx gridshow
@@ -807,9 +829,9 @@ set wt_haslog [expr {[pcall {xschem get actionlog_filename}] ne {}}]
 if {$::arm eq {nogui}} {
   set wt_expect 56
 } elseif {$wt_haslog} {
-  set wt_expect 176
+  set wt_expect 179
 } else {
-  set wt_expect 174
+  set wt_expect 177
 }
 if {$fail == 0 && $npass != $wt_expect} {
   puts "FAIL: TZ1 expected $wt_expect checks on the $::arm arm\

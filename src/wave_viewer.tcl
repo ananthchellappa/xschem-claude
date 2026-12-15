@@ -1873,6 +1873,12 @@ proc wviewer::open {token} {
   # WM-close (or any external destroy) must also clean the registry; every
   # descendant's <Destroy> carries the toplevel bindtag, hence the %W guard
   bind $top <Destroy> "+if {{%W} eq {$top}} {[list wviewer::forget $token]}"
+  # issue 2306: the window's own corner asks as Ctrl-q does; the script it ran
+  # is kept in the door's argument and is what closes (wviewer::close_window_go)
+  catch {
+    wm protocol $top WM_DELETE_WINDOW \
+      [list wviewer::close_window_door $token [list corner [wm protocol $top WM_DELETE_WINDOW]]]
+  }
   # item 17 (dp-open-race): finish the FRESH open the SAME WSLg-reliable way
   # the RE-OPEN arm above does — a viewer that just opened must come to the
   # FRONT. Pre-fix this arm relied on load_new_window's natural first map, but
@@ -33003,6 +33009,70 @@ proc wviewer::form_place_xy {win fw fh sw sh} {
   if {$y < 0} { set y 0 }
   return [list $x $y]
 }
+# ISSUE 2307: A SECOND FORM OF ONE WAVEFORMS WINDOW STEPS DOWN AND RIGHT. The
+# three forms are given the same corner beside their window, so with Graph >
+# `Axes...` up, `Delete...` came up on top of it, corner on corner, and
+# covered its title bar and its `OK`.
+# wviewer::form_step_xy (PURE): the place `xy` of a form of outer size `fw fh`
+# is moved by `step` (a title bar's height) to the right and down for as long
+# as it would stand on the corner of a form of the same window that is up
+# (`taken`: their outer corners `{x y}`, each with the form's outer width as
+# a third element where the right corner is to be asked too), or within a
+# step up and left of one (the new form comes up on top and would lie over
+# that form's title bar). So the forms stand as a stair, each a step from the
+# one before; where the steps go DOWN every title bar stays in view.
+# THE RIGHT CORNER. Where issue 2272's rule stands the forms by their RIGHT
+# edge (at the window's left, when the window is in the right part of the
+# screen; flush with the screen's right edge, when the window leaves no room
+# at either side) their upper left corners differ by their widths and their
+# upper RIGHT corners are one, and the second form came up level with the
+# first, over its title bar. A form whose upper right corner would stand on
+# that of a form that is up (one given with its width), or within a step up
+# and right of it, is moved a step to the LEFT and down for as long as it
+# would: the earlier form's title bar is free above the new form and its
+# right edge stands a step out. The left corner is asked first and answers
+# as it did before the right one was asked.
+# Where the screen `sw sh` has no room for a step to the right the steps go
+# left (the right corner's: none to the left, right); where it has none down
+# they go UP, and the new form then lies over the title bar of the form it
+# stepped away from. The place is kept inside the screen: the form stays
+# whole on it. With no other form up, or none near either corner, the place
+# is the one given.
+# NOT STEPPED: two forms that issue 2272's rule puts more than a step apart
+# (a window low on the screen, where the taller form is lifted to stay whole).
+proc wviewer::form_step_xy {xy taken fw fh sw sh step} {
+  lassign $xy x y
+  if {$step < 1 || ![llength $taken]} { return [list $x $y] }
+  set dx [expr {$x + $step + $fw <= $sw ? $step : -$step}]
+  set dy [expr {$y + $step + $fh <= $sh ? $step : -$step}]
+  set rx [expr {$x - $step >= 0 ? -$step : $step}]
+  for {set i 0} {$i < 2 * [llength $taken] + 2} {incr i} {
+    set hit 0
+    foreach t $taken {
+      lassign $t tx ty
+      set ex [expr {$dx > 0 ? $x - $tx : $tx - $x}]
+      set ey [expr {$dy > 0 ? $y - $ty : $ty - $y}]
+      if {$ex >= -$step && $ex < $step && $ey >= -$step && $ey < $step} { set hit $dx ; break }
+    }
+    if {!$hit} {
+      foreach t $taken {
+        lassign $t tx ty tw
+        if {$tw eq {}} { continue }
+        set ex [expr {$rx < 0 ? $tx + $tw - $x - $fw : $x + $fw - $tx - $tw}]
+        set ey [expr {$dy > 0 ? $y - $ty : $ty - $y}]
+        if {$ex >= -$step && $ex < $step && $ey >= -$step && $ey < $step} { set hit $rx ; break }
+      }
+    }
+    if {!$hit} { break }
+    set x [expr {max(0, min($x + $hit, $sw - $fw))}]
+    set y [expr {max(0, min($y + $dy, $sh - $fh))}]
+  }
+  return [list $x $y]
+}
+# `formplaced` (form -> 1): the forms wviewer::form_place gave a place. The
+# question boxes of issue 2306 are tied to the window too but stand over it,
+# not on the forms' corner: they are not in it, and no form steps for one.
+namespace eval wviewer { variable formplaced ; array set formplaced {} }
 # wviewer::form_place: the tied form `w`, made and not yet shown, is given
 # that place and shown. Asked by the three forms once their rows are made.
 # The form is measured while it is not on the screen (`wm withdraw`, the
@@ -33016,6 +33086,7 @@ proc wviewer::form_place_xy {win fw fh sw sh} {
 # nothing was placed. Never raises; a form is never left unshown.
 proc wviewer::form_place {w} {
   variable formtied
+  variable formplaced
   if {![llength [info commands winfo]] || ![winfo exists $w] || ![info exists formtied($w)]} { return {} }
   set top $formtied($w)
   if {![winfo exists $top] || ![winfo ismapped $top]} { return {} }
@@ -33037,6 +33108,25 @@ proc wviewer::form_place {w} {
     set xy [wviewer::form_place_xy $win \
               [expr {[winfo reqwidth $w] + 2 * $bl}] [expr {[winfo reqheight $w] + $bt + $bl}] \
               [winfo screenwidth $top] [winfo screenheight $top]]
+    # issue 2307: the forms of this window that are up and were placed here,
+    # each with its outer width (the right corner is asked with it); the step
+    # is the title bar's height, read off such a form's own frame
+    set taken {}
+    set step $bt
+    foreach f [wviewer::forms_up $top] {
+      if {$f eq $w || ![info exists formplaced($f)]} { continue }
+      if {![regexp {^[0-9]+x[0-9]+\+(-?[0-9]+)\+(-?[0-9]+)$} [wm geometry $f] -> fx fy]} { continue }
+      lappend taken [list $fx $fy [expr {[winfo width $f] + 2 * $bl}]]
+      set ft [expr {[winfo rooty $f] - $fy}]
+      if {$ft > 0 && $ft <= 80} { set step $ft }
+    }
+    if {[llength $taken]} {
+      if {$step < 1} { set step 24 }
+      set xy [wviewer::form_step_xy $xy $taken \
+                [expr {[winfo reqwidth $w] + 2 * $bl}] [expr {[winfo reqheight $w] + $bt + $bl}] \
+                [winfo screenwidth $top] [winfo screenheight $top] $step]
+    }
+    set formplaced($w) 1
     wm geometry $w +[lindex $xy 0]+[lindex $xy 1]
   }
   catch {wm deiconify $w}
@@ -36567,8 +36657,11 @@ proc wviewer::close_tab {{id {}} {token {}}} {
 # own, a marker. A tab that holds only what ASE-L's plot made, or nothing,
 # closes as before; a zoom, a pan, an empty strip, the cursors and the undo
 # list alone do not ask. With one tab the key says its refusal as before.
+# File > `Close Tab` is the same command as the key and comes through the same
+# door (wviewer::close_tab_menu).
 # NOT ASKED, and so as before: wviewer::close_tab itself (a session log given
-# again, a script, File > `Close Tab`), Ctrl-q and wviewer::close.
+# again, a script, a typed line). The window's close has its own question,
+# below (wviewer::close_window_door).
 #
 # THE BOX (wviewer::close_tab_ask) is one per Waveforms window, tied to it
 # (wviewer::form_tie: above it, and raised with it by wviewer::forms_raise),
@@ -36579,7 +36672,8 @@ proc wviewer::close_tab {{id {}} {token {}}} {
 # loses the tab (it is drawn as the default button). Return answers what the
 # button with the keyboard says, Escape and the box's corner answer `Cancel`.
 # The buttons are packed before the sentence, so a box dragged short keeps
-# them and cuts the sentence.
+# them and cuts the sentence; dragged narrow it stops at the two buttons' width
+# (wviewer::ask_box).
 # THE ANSWER (wviewer::close_tab_answer) carries the tab's id, the widget that
 # held the keyboard and what the box said. `Cancel` changes nothing and writes
 # no line. `Close tab` closes THAT tab by its id (wviewer::close_tab, whose
@@ -36626,24 +36720,136 @@ proc wviewer::tab_graphs {token id} {
 }
 proc wviewer::lbl_close_tab_title {} { return {Close Tab?} }
 proc wviewer::lbl_close_tab_yes {} { return {Close tab} }
-# PURE: the box's words for tab `name` that holds `work` (wviewer::tab_work).
-proc wviewer::close_tab_words {name work} {
+proc wviewer::lbl_close_window_title {} { return {Close Window?} }
+proc wviewer::lbl_close_window_yes {} { return {Close window} }
+# PURE: `work` (wviewer::tab_work) in words, `2 waveforms, 1 expression and
+# 3 markers`; {} for none.
+proc wviewer::work_words {work} {
   set parts {}
   foreach n $work {one many} {waveform waveforms expression expressions marker markers} {
     if {[string is integer -strict $n] && $n > 0} { lappend parts "$n [expr {$n == 1 ? $one : $many}]" }
   }
   if {[llength $parts] > 1} {
-    set what "[join [lrange $parts 0 end-1] {, }] and [lindex $parts end]"
-  } else {
-    set what [lindex $parts 0]
+    return "[join [lrange $parts 0 end-1] {, }] and [lindex $parts end]"
   }
-  return "Close tab '$name'?\n\nIt holds $what that a plot at a run's end does not make again. A closed tab cannot be brought back (u does not undo a close)."
+  return [lindex $parts 0]
+}
+# PURE: the box's words for tab `name` that holds `work` (wviewer::tab_work).
+proc wviewer::close_tab_words {name work} {
+  return "Close tab '$name'?\n\nIt holds [wviewer::work_words $work] that a plot at a run's end does not make again. A closed tab cannot be brought back (u does not undo a close); only what a saved state holds comes back with Session > Load State."
 }
 # The path of `token`'s box ({} for no such window).
 proc wviewer::close_tab_box {token} {
   variable windows
   if {$token eq {} || ![dict exists $windows $token top]} { return {} }
   return [dict get $windows $token top].wvclosetab
+}
+# ONE QUESTION BOX OF A WINDOW AT A TIME. The widget that holds the keyboard
+# now, for a question about to come up over window `top`. Every question box
+# of `top` that is up (the tab's, the window's) is taken down unanswered
+# first; when one of them held the keyboard the answer is the widget IT had
+# noted, so the keyboard goes back where it was before the first question.
+proc wviewer::ask_box_kbd {top} {
+  set kbd {}
+  catch {set kbd [focus -displayof $top]}
+  foreach b [list $top.wvclosetab $top.wvclosewin] {
+    if {![winfo exists $b]} { continue }
+    if {$kbd ne {} && ![catch {winfo toplevel $kbd} kt] && $kt eq $b} {
+      set kbd {}
+      catch {set kbd [lindex [$b.btns.cancel cget -command] 3]}
+    }
+    destroy $b
+  }
+  return $kbd
+}
+# The question box `b` over window `top`, made and shown: its title, its
+# sentence, the button that closes (`yeslabel`, command `yes`) and `Cancel`
+# (command `no`, also Escape's and the corner's; index 3 of it is the widget
+# the keyboard goes back to, wviewer::ask_box_kbd). Tied to `top`, over it, a
+# third of the way down, whole on the screen; `Cancel` holds the keyboard and
+# is the default button. BOTH BUTTONS STAY WHOLE at every size the box can be
+# dragged to: the box's least size is the two buttons' row, and `Cancel` is
+# packed first, so where a row is narrower than its buttons the other one
+# gives way.
+proc wviewer::ask_box {top b title msg yeslabel yes no} {
+  toplevel $b
+  wm title $b $title
+  catch {wviewer::form_tie $b}
+  wm protocol $b WM_DELETE_WINDOW $no
+  frame $b.btns
+  button $b.btns.close -text $yeslabel -width [expr {max(10, [string length $yeslabel] + 1)}] -command $yes
+  button $b.btns.cancel -text Cancel -width 10 -default active -command $no
+  pack $b.btns.cancel $b.btns.close -side right -padx 8 -pady 8
+  pack $b.btns -side bottom
+  label $b.msg -text $msg -justify left -anchor nw -wraplength 440
+  pack $b.msg -side top -fill both -expand 1 -padx 14 -pady {12 4}
+  foreach k {close cancel} {
+    foreach seq {<Key-Return> <Key-KP_Enter>} { bind $b.btns.$k $seq "[list $b.btns.$k invoke] ; break" }
+  }
+  # (a binding's text is read for %-fields: the two keys press the button, whose
+  # command holds the names)
+  bind $b <Key-Return> "[list $b.btns.cancel invoke] ; break"
+  bind $b <Key-Escape> "[list $b.btns.cancel invoke] ; break"
+  catch {
+    $b.msg configure -font AseLabelFont
+    ase::ui::apply_theme $b
+  }
+  # its place is asked for before it is first shown: over its window, a third
+  # of the way down, whole on the screen
+  catch {
+    wm withdraw $b
+    update idletasks
+    wm minsize $b [winfo reqwidth $b.btns] [winfo reqheight $b.btns]
+    set bw [winfo reqwidth $b]
+    set bh [winfo reqheight $b]
+    set x [expr {[winfo rootx $top] + ([winfo width $top] - $bw) / 2}]
+    set y [expr {[winfo rooty $top] + ([winfo height $top] - $bh) / 3}]
+    set x [expr {max(0, min($x, [winfo screenwidth $top] - $bw - 10))}]
+    set y [expr {max(0, min($y, [winfo screenheight $top] - $bh - 50))}]
+    wm geometry $b +$x+$y
+  }
+  catch {wm deiconify $b}
+  catch {raise $b}
+  catch {focus $b.btns.cancel}
+  return $b
+}
+# A BOX THAT ASKS AGAIN (its closing button was pressed when the tab, or the
+# window's tabs, were no longer what it said) came up where the first one
+# stood: the button that was just pressed was under the pointer again, and a
+# second click by habit answered the new sentence unread. The box `b`, made
+# and not yet drawn, is moved down so that the pointer stands over its
+# sentence, above its row of buttons; where the screen has no room down, the
+# whole box is put above the pointer. Only when the pointer is over where
+# that row would be (the frame a window manager adds counted). Never raises.
+proc wviewer::ask_box_aside {b} {
+  catch {
+    lassign [winfo pointerxy $b] px py
+    if {![regexp {\+(-?[0-9]+)\+(-?[0-9]+)$} [wm geometry $b] -> x y]} { return }
+    set bh [winfo reqheight $b]
+    set band [expr {$bh - [winfo reqheight $b.btns] - 14}]
+    if {$px < $x - 10 || $px > $x + [winfo reqwidth $b] + 10 || $py < $y + $band || $py > $y + $bh + 60} { return }
+    set y [expr {$py - $band}]
+    if {$y > [winfo screenheight $b] - $bh - 50} { set y [expr {max(0, $py - $bh - 70)}] }
+    wm geometry $b +$x+$y
+  }
+  return
+}
+# The question box `b` of `token` is answered: when it holds the keyboard the
+# keyboard goes back to `kbd` (the plot when that widget is gone), and the
+# box is taken down.
+proc wviewer::ask_box_down {token b kbd} {
+  variable windows
+  if {$b eq {} || [info commands winfo] eq {} || ![winfo exists $b]} { return }
+  set f {}
+  catch {set f [focus -displayof $b]}
+  if {$f ne {} && ![catch {winfo toplevel $f} ft] && $ft eq $b} {
+    if {$kbd eq {} || ![winfo exists $kbd]} {
+      set kbd {}
+      catch {set kbd [dict get $windows $token win_path]}
+    }
+    if {$kbd ne {} && [winfo exists $kbd]} { catch {focus $kbd} }
+  }
+  catch {destroy $b}
 }
 # Ctrl-w's question for tab `id` of `token` ({}: the tab in front). 1: the box
 # is up and nothing is closed until it is answered. 0: there is nothing to ask
@@ -36666,59 +36872,13 @@ proc wviewer::close_tab_ask {token {id {}}} {
   }
   set top [dict get $windows $token top]
   if {![winfo exists $top]} { return 0 }
-  set b [wviewer::close_tab_box $token]
-  set kbd {}
-  catch {set kbd [focus -displayof $top]}
-  # a second press while the box is up: one box, in the words of now, and the
+  # a second press while a box is up: one box, in the words of now, and the
   # keyboard goes back where it was before the first
-  if {[winfo exists $b]} {
-    if {$kbd ne {} && ![catch {winfo toplevel $kbd} kt] && $kt eq $b} {
-      set kbd {}
-      catch {set kbd [lindex [$b.btns.cancel cget -command] 3]}
-    }
-    destroy $b
-  }
-  toplevel $b
-  wm title $b [wviewer::lbl_close_tab_title]
-  catch {wviewer::form_tie $b}
+  set kbd [wviewer::ask_box_kbd $top]
   set said [list $name $work]
-  set no  [list wviewer::close_tab_answer $token $id $kbd $said cancel]
-  set yes [list wviewer::close_tab_answer $token $id $kbd $said close]
-  wm protocol $b WM_DELETE_WINDOW $no
-  frame $b.btns
-  button $b.btns.close -text [wviewer::lbl_close_tab_yes] -width 10 -command $yes
-  button $b.btns.cancel -text Cancel -width 10 -default active -command $no
-  pack $b.btns.close $b.btns.cancel -side left -padx 8 -pady 8
-  pack $b.btns -side bottom
-  label $b.msg -text $msg -justify left -anchor nw -wraplength 440
-  pack $b.msg -side top -fill both -expand 1 -padx 14 -pady {12 4}
-  foreach k {close cancel} {
-    foreach seq {<Key-Return> <Key-KP_Enter>} { bind $b.btns.$k $seq "[list $b.btns.$k invoke] ; break" }
-  }
-  # (a binding's text is read for %-fields: the two keys press the button, whose
-  # command holds the names)
-  bind $b <Key-Return> "[list $b.btns.cancel invoke] ; break"
-  bind $b <Key-Escape> "[list $b.btns.cancel invoke] ; break"
-  catch {
-    $b.msg configure -font AseLabelFont
-    ase::ui::apply_theme $b
-  }
-  # its place is asked for before it is first shown: over its window, a third
-  # of the way down, whole on the screen
-  catch {
-    wm withdraw $b
-    update idletasks
-    set bw [winfo reqwidth $b]
-    set bh [winfo reqheight $b]
-    set x [expr {[winfo rootx $top] + ([winfo width $top] - $bw) / 2}]
-    set y [expr {[winfo rooty $top] + ([winfo height $top] - $bh) / 3}]
-    set x [expr {max(0, min($x, [winfo screenwidth $top] - $bw - 10))}]
-    set y [expr {max(0, min($y, [winfo screenheight $top] - $bh - 50))}]
-    wm geometry $b +$x+$y
-  }
-  catch {wm deiconify $b}
-  catch {raise $b}
-  catch {focus $b.btns.cancel}
+  wviewer::ask_box $top [wviewer::close_tab_box $token] [wviewer::lbl_close_tab_title] $msg [wviewer::lbl_close_tab_yes] \
+    [list wviewer::close_tab_answer $token $id $kbd $said close] \
+    [list wviewer::close_tab_answer $token $id $kbd $said cancel]
   return 1
 }
 # The box's answer (`how`: `close`, anything else is Cancel) for tab `id` of
@@ -36726,19 +36886,7 @@ proc wviewer::close_tab_ask {token {id {}}} {
 # `said` the name and the counts the box named. 1 when a tab was closed.
 proc wviewer::close_tab_answer {token id kbd said how} {
   variable windows
-  set b [wviewer::close_tab_box $token]
-  if {$b ne {} && [info commands winfo] ne {} && [winfo exists $b]} {
-    set f {}
-    catch {set f [focus -displayof $b]}
-    if {$f ne {} && ![catch {winfo toplevel $f} ft] && $ft eq $b} {
-      if {$kbd eq {} || ![winfo exists $kbd]} {
-        set kbd {}
-        catch {set kbd [dict get $windows $token win_path]}
-      }
-      if {$kbd ne {} && [winfo exists $kbd]} { catch {focus $kbd} }
-    }
-    catch {destroy $b}
-  }
+  wviewer::ask_box_down $token [wviewer::close_tab_box $token] $kbd
   if {$how ne {close}} { return 0 }
   if {![dict exists $windows $token]} { return 0 }
   if {[wviewer::tab_index_of_id [wviewer::tab_records $token] $id] < 0} {
@@ -36753,9 +36901,166 @@ proc wviewer::close_tab_answer {token id kbd said how} {
       wviewer::echo "wviewer: close tab refused: $up" error
       return 0
     }
-    if {$up} { return 0 }
+    if {$up} { wviewer::ask_box_aside [wviewer::close_tab_box $token] ; return 0 }
   }
   return [wviewer::close_tab $id $token]
+}
+# File > `Close Tab`: the key's door (one command, one behaviour). A menu
+# pick that wrote no line of its own is written to the session log as the
+# entry's command (menu_invoke_logged), and this command given again from a
+# log would ask: the pick is noted as recorded with no line
+# (wviewer::menu_door_no_line). The line of a close is wviewer::close_tab's
+# own, as it was.
+proc wviewer::close_tab_menu {token} {
+  variable windows
+  if {![dict exists $windows $token win_path]} { return {} }
+  set r [wviewer::close_tab_at [dict get $windows $token win_path]]
+  wviewer::menu_door_no_line
+  return $r
+}
+# A door that may ask, picked from a menu, is not a line of the session log:
+# what it closed wrote its own line, a question and a Cancel write none.
+proc wviewer::menu_door_no_line {} {
+  catch {if {![xschem log_action -emitted]} { xschem log_action -nothing }}
+  return
+}
+
+# ISSUE 2306, THE WINDOW: Ctrl-q, File > `Close Window` AND THE WAVEFORMS
+# WINDOW'S OWN CORNER ASK THE SAME QUESTION BY THE SAME RULE. Each of the three
+# closed the window with every tab and no question. They are one close of one
+# window and come through ONE door now, wviewer::close_window_door, which asks
+# once when ANY tab of the window holds one of the three things
+# (wviewer::tab_work, tab by tab) and names how many tabs hold what. A window
+# whose tabs hold only what ASE-L's plot made, or nothing, closes as before,
+# each door with the lines it always wrote (wviewer::close_window_go).
+# NOT ASKED, and so as before: wviewer::close itself and `xschem
+# new_schematic destroy` (a session log given again, a script, a typed
+# line), the ASE-L session window's close (the Waveforms window goes with its
+# session), xschem's Quit, and a state loaded over a tab.
+# The box is `<window>.wvclosewin`, made by wviewer::ask_box as the tab's is;
+# a window has one question box at a time (wviewer::ask_box_kbd).
+
+# PURE: what each tab of a window holds, in the window's words. `per` is one
+# `{waveforms expressions markers}` a tab.
+proc wviewer::close_window_words {per} {
+  set n [llength $per]
+  set k 0
+  set tot {0 0 0}
+  foreach w $per {
+    if {$w eq {0 0 0}} { continue }
+    incr k
+    set t {}
+    foreach a $tot b $w { lappend t [expr {$a + $b}] }
+    set tot $t
+  }
+  if {$n == 1} {
+    set who {Its one tab holds}
+  } elseif {$k == 1} {
+    set who "1 of its $n tabs holds"
+  } else {
+    set who "$k of its $n tabs hold"
+  }
+  return "Close the Waveforms window?\n\n$who [wviewer::work_words $tot] that a plot at a run's end does not make again. The tabs go with the window and cannot be brought back; only what a saved state holds comes back with Session > Load State."
+}
+# What each tab of `token`'s window holds (wviewer::tab_work), in the tabs'
+# order.
+proc wviewer::window_work {token} {
+  set per {}
+  foreach r [wviewer::tab_records $token] {
+    lappend per [wviewer::tab_work [wviewer::tab_graphs $token [wviewer::dget $r id {}]]]
+  }
+  return $per
+}
+# The path of `token`'s window box ({} for no such window).
+proc wviewer::close_window_box {token} {
+  variable windows
+  if {$token eq {} || ![dict exists $windows $token top]} { return {} }
+  return [dict get $windows $token top].wvclosewin
+}
+# The window's question for `token`, asked for door `via` (wviewer::
+# close_window_go). 1: the box is up and nothing is closed until it is
+# answered. 0: nothing to ask, the caller closes as before. Without Tk no box
+# can ask: the window stays and one sentence says so (1).
+proc wviewer::close_window_ask {token {via key}} {
+  variable windows
+  if {$token eq {} || ![dict exists $windows $token]} { return 0 }
+  set per [wviewer::window_work $token]
+  set k 0
+  foreach w $per { if {$w ne {0 0 0}} { incr k } }
+  if {!$k} { return 0 }
+  set msg [wviewer::close_window_words $per]
+  if {[info commands toplevel] eq {} || [info commands winfo] eq {}} {
+    wviewer::echo "wviewer: the Waveforms window was not closed: no window can ask here. [lindex [split $msg "\n"] end] wviewer::close closes it with no question." error
+    return 1
+  }
+  set top [dict get $windows $token top]
+  if {![winfo exists $top]} { return 0 }
+  set kbd [wviewer::ask_box_kbd $top]
+  wviewer::ask_box $top [wviewer::close_window_box $token] [wviewer::lbl_close_window_title] $msg [wviewer::lbl_close_window_yes] \
+    [list wviewer::close_window_answer $token $via $kbd $msg close] \
+    [list wviewer::close_window_answer $token $via $kbd $msg cancel]
+  return 1
+}
+# The window box's answer (`how`: `close`, anything else is Cancel); `via`
+# the door that asked, `kbd` the widget that held the keyboard when the box
+# came up, `said` the box's words. `Cancel` changes nothing and writes no
+# line. `Close window`: a window whose tabs are no longer what the box said
+# is asked about again in the words that are true now; else the window goes
+# as its door closed it before. 1 when the window was closed.
+proc wviewer::close_window_answer {token via kbd said how} {
+  variable windows
+  wviewer::ask_box_down $token [wviewer::close_window_box $token] $kbd
+  if {$how ne {close}} { return 0 }
+  if {![dict exists $windows $token]} { return 0 }
+  if {[wviewer::close_window_words [wviewer::window_work $token]] ne $said} {
+    if {[catch {wviewer::close_window_ask $token $via} up]} {
+      wviewer::echo "wviewer: close refused: $up" error
+      return 0
+    }
+    if {$up} { wviewer::ask_box_aside [wviewer::close_window_box $token] ; return 0 }
+  }
+  wviewer::close_window_go $token $via
+  return 1
+}
+# The close itself, as each door did it before the question: `via` is `key`
+# (Ctrl-q: the sentence and the session log's line), `menu` (File > `Close
+# Window`), or `{corner <script>}` (the window's corner: the script the
+# corner ran before, kept when wviewer::open put the door in its place).
+proc wviewer::close_window_go {token via} {
+  switch -- [lindex $via 0] {
+    key {
+      set n [wviewer::tab_count $token]
+      if {[catch {wviewer::close $token} e]} {
+        wviewer::echo "wviewer: close refused: $e" error
+        return {}
+      }
+      wviewer::echo "wviewer: closed the waveform viewer ($n tab(s))"
+      wviewer::log_action [list wviewer::close $token]
+    }
+    corner {
+      if {[string trim [lindex $via 1]] eq {}} { wviewer::close $token } else { uplevel #0 [lindex $via 1] }
+    }
+    default {
+      wviewer::close $token
+    }
+  }
+  return {}
+}
+# THE ONE DOOR of the three: asks (wviewer::close_window_ask), and closes
+# when there is nothing to ask. A question that could not be put closes
+# nothing.
+proc wviewer::close_window_door {token {via menu}} {
+  if {[catch {wviewer::close_window_ask $token $via} up]} {
+    wviewer::echo "wviewer: close refused: $up" error
+    return {}
+  }
+  if {$up} {
+    if {[lindex $via 0] eq {menu}} { wviewer::menu_door_no_line }
+    return {}
+  }
+  set r [wviewer::close_window_go $token $via]
+  if {[lindex $via 0] eq {menu}} { wviewer::menu_door_no_line }
+  return $r
 }
 
 # --- copy / paste of TRACES (D12-D17) ----------------------------------------
@@ -37238,14 +37543,9 @@ proc wviewer::paste_traces_at {W} {
 proc wviewer::close_window_at {W} {
   set tok [wviewer::token_for_canvas $W]
   if {$tok eq {}} { return {} }
-  set n [wviewer::tab_count $tok]
-  if {[catch {wviewer::close $tok} e]} {
-    wviewer::echo "wviewer: close refused: $e" error
-    return {}
-  }
-  wviewer::echo "wviewer: closed the waveform viewer ($n tab(s))"
-  wviewer::log_action [list wviewer::close $tok]
-  return {}
+  # issue 2306: the key asks first where a tab holds work a plot does not make
+  # again; the close itself is wviewer::close_window_go's `key` arm
+  return [wviewer::close_window_door $tok key]
 }
 
 # --- menubar (D7) ------------------------------------------------------------
@@ -37281,9 +37581,9 @@ proc wviewer::build_menubar {token top} {
   # -state is refreshed by tabbar_refresh, the ONE owner of "the tab count
   # changed", so the bar, the buttons and this entry cannot disagree.
   $mb.file add command -label {Close Tab} -accelerator Ctrl+W -state disabled \
-    -command [list wviewer::close_tab {} $token]
+    -command [list wviewer::close_tab_menu $token]
   $mb.file add command -label {Close Window} -accelerator Ctrl+Q \
-    -command [list wviewer::close $token]
+    -command [list wviewer::close_window_door $token menu]
   # issue 1766: read the result again and bring every trace to it
   $mb.file add command -label {Reload} -accelerator Ctrl+R \
     -command [list wviewer::reload $token]

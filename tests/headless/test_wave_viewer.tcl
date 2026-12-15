@@ -1307,11 +1307,40 @@ if {[info exists ::has_x] && [info commands winfo] ne {}} {
     check "G9b Ctrl-W closed the TAB" $d4b 1
     check_true "G9b ...and the window survived" [expr {[winfo exists $vtop]}]
     # G9c: Ctrl-Q is what closes the window — the old G9 properties, moved.
+    # The tab holds waveforms added by hand here, so the key asks once first
+    # (issue 2306: the viewer's own box, no tk_messageBox) and `Close window`
+    # is what closes.
     set mbh_before $::mb_hits
-    set d4 [send_key $vdrw <Control-Key-q> {![winfo exists $vtop]}]
+    set d4q [send_key $vdrw <Control-Key-q> \
+               {[winfo exists $vtop.wvclosewin] || ![winfo exists $vtop]}]
+    check "G9 Ctrl-Q asks before a window whose tabs hold hand work goes:\
+ {the key landed; the box is up; the window is still there}" \
+      [list $d4q [winfo exists $vtop.wvclosewin] [winfo exists $vtop]] {1 1 1}
+    # `Cancel` first: the box goes, the window stays, and the session log gets no
+    # line (read where the run has a log file); then the key again
+    proc g9_loglines {} {
+      set fn {}
+      catch {set fn [xschem get actionlog_filename]}
+      if {$fn eq {} || ![file isfile $fn]} { return 0 }
+      set fd [open $fn r] ; set b [read $fd] ; close $fd
+      return [llength [lsearch -all -inline -not -glob [split [string trimright $b \n] \n] {#*}]]
+    }
+    set g9_l0 [g9_loglines]
+    if {[winfo exists $vtop.wvclosewin]} { $vtop.wvclosewin.btns.cancel invoke }
+    update
+    check "G9 `Cancel` in that box closes nothing and writes nothing: {the box is gone;\
+ the window is there; lines the session log's file gained}" \
+      [list [expr {![winfo exists $vtop.wvclosewin]}] [winfo exists $vtop] [expr {[g9_loglines] - $g9_l0}]] {1 1 0}
+    set d4q2 [send_key $vdrw <Control-Key-q> \
+                {[winfo exists $vtop.wvclosewin] || ![winfo exists $vtop]}]
+    check "G9 Ctrl-Q after that `Cancel` asks again: {the key landed; the box is up}" \
+      [list $d4q2 [winfo exists $vtop.wvclosewin]] {1 1}
+    if {[winfo exists $vtop.wvclosewin]} { $vtop.wvclosewin.btns.close invoke }
+    update
+    set d4 [expr {![winfo exists $vtop]}]
     check "G9 Ctrl-Q closed the viewer" $d4 1
     check_true "G9 toplevel destroyed" [expr {![winfo exists $vtop]}]
-    check "G9 close popped no dialog/prompt" \
+    check "G9 close popped no tk_messageBox" \
       [expr {$::mb_hits - $mbh_before}] 0
     check "G9 registry cleaned" [wviewer::window_for $tok] {}
     check "G9 reopen after close returns 1" [wviewer::open $tok] 1

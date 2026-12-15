@@ -577,7 +577,8 @@ so in the CIW and leaves the window alone. It does not close the window; that is
 <kbd>Ctrl-Q</kbd>. <b>The key asks first</b> (a box <i>Close Tab?</i>, with
 <i>Cancel</i> holding the keyboard) when the tab holds a waveform or an expression
 that ASE-L's own plot did not make, or a marker: a closed tab cannot be brought
-back, and <kbd>u</kbd> does not undo a close. The menu entry asks nothing.</td>
+back, and <kbd>u</kbd> does not undo a close (only what a saved state holds comes
+back, with Session &gt; Load State). The menu entry asks the same question.</td>
 <td class="where">whole window</td>
 <td><span class="menu">File &gt; Close Tab</span></td></tr>
 <tr data-seq="Control-Key-N" data-menu="New SubWin" data-accel="Ctrl+Shift+N">
@@ -599,7 +600,11 @@ back.</td>
 <tr data-seq="Control-Key-q" data-menu="Close Window" data-accel="Ctrl+Q">
 <td><kbd>Ctrl-Q</kbd></td>
 <td>Close the viewer window. The session and its data are untouched; the
-<code>~</code> button brings the window back.</td>
+<code>~</code> button brings the window back. <b>The key asks first</b> (one box
+<i>Close Window?</i> that says how many tabs hold what, with <i>Cancel</i> holding
+the keyboard) when any tab holds a waveform or an expression that ASE-L's own plot
+did not make, or a marker: the tabs go with the window. The menu entry and the
+window's own close button ask the same question.</td>
 <td class="where">whole window</td>
 <td><span class="menu">File &gt; Close Window</span></td></tr>
 <tr data-seq="Control-Key-r" data-menu="Reload" data-accel="Ctrl+R">

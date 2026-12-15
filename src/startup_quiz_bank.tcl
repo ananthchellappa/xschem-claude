@@ -3056,15 +3056,39 @@ startup_quiz::add wv-ctrl-w-asks-before-a-tab-with-hand-work-goes {
        {The whole Waveforms window closes}}
   ok  0
   why {The key asks one question when the tab in front holds a waveform or an expression
-       that ASE-L's own plot did not make, or a marker: a closed tab cannot be brought back,
-       and u does not undo a close. Cancel has the keyboard, so Return answers Cancel. A tab
-       with only what a run's end plotted, or with nothing, closes at once, and with one tab
-       the key closes nothing. File > Close Tab asks nothing.}
+       that ASE-L's own plot did not make, or a marker: u does not undo a close; only a
+       saved state brings a tab's waveforms back. Cancel has the keyboard, so Return
+       answers Cancel. A tab with only what a run's end plotted, or with nothing, closes at
+       once, and with one tab the key closes nothing. File > Close Tab asks the same
+       question.}
   proof {[P_proc ::wviewer::close_tab_ask]
          && [P_body ::wviewer::close_tab_at {wviewer::close_tab_ask $tok}]
          && [P_body ::wviewer::close_tab_words {u does not undo a close}]
          && [P_body ::wviewer::lbl_close_tab_title {Close Tab?}]
+         && [P_body ::wviewer::close_tab_menu {wviewer::close_tab_at}]
          && ![P_body ::wviewer::close_tab {close_tab_ask}]}
+}
+# issue 2306: Ctrl+Q, File > Close Window and the window's close button ask before a
+# Waveforms window whose tabs hold hand work goes.
+startup_quiz::add wv-close-window-asks-when-a-tab-holds-hand-work {
+  type mc  kind howto  topic {Waveform viewer tabs}
+  q   {The Waveforms window has three tabs; two hold waveforms you added with Graph > Add
+       Trace. You press Ctrl+Q there, or click the window's close button. What happens?}
+  a   {{One box Close Window? says how many tabs hold what; the window stays until you press Close window}
+       {The window closes at once with all three tabs}
+       {Three boxes come up, one for each tab}
+       {Only the tab in front is closed}}
+  ok  0
+  why {Ctrl+Q, File > Close Window and the window's own close button ask one question when
+       any tab holds a waveform or an expression that ASE-L's own plot did not make, or a
+       marker: the tabs go with the window. Cancel has the keyboard. A window whose tabs
+       hold only what a run's end plotted, or nothing, closes at once. Closing the ASE-L
+       session window asks nothing about the tabs.}
+  proof {[P_proc ::wviewer::close_window_ask]
+         && [P_body ::wviewer::close_window_at {wviewer::close_window_door $tok key}]
+         && [P_body ::wviewer::build_menubar {[list wviewer::close_window_door $token menu]}]
+         && [P_body ::wviewer::lbl_close_window_title {Close Window?}]
+         && ![P_body ::wviewer::close {close_window_ask}]}
 }
 # issue 2139: Ctrl-R with the selected saved result's folder gone.
 startup_quiz::add wv-reload-says-the-selected-result-is-gone {
@@ -3528,6 +3552,27 @@ startup_quiz::add wv-form-comes-up-beside-its-window {
          && [wviewer::form_place_xy {61 90 687 680} 300 260 1366 768] eq {748 90}
          && [wviewer::form_place_xy {679 90 687 680} 300 260 1366 768] eq {379 90}
          && [wviewer::form_place_xy {61 90 687 680} 952 424 1366 768] eq {414 90}}
+}
+# issue 2307: a second form of one Waveforms window steps down and right.
+startup_quiz::add wv-second-form-steps-down-and-right {
+  type mc  kind howto  topic {Waveform viewer forms}
+  q   {Graph > Axes... is up at the right of the Waveforms window. You pick Graph > Delete...
+       Where does the Delete form come up?}
+  a   {{One title bar's height to the right and down of Axes, so the title bar of Axes stays in view}
+       {On the same corner as Axes, over its title bar}
+       {Centred over the plot}
+       {It does not come up until Axes is closed}}
+  ok  0
+  why {The forms of a Waveforms window are given one corner beside it. A form that would
+       come up on the corner of one that is up steps a title bar's height to the right and
+       down, whole on the screen; forms that stand by their right edge (at the window's
+       left) step to the left and down. It still lies over most of the first form: a
+       click on that form's title bar brings it forward. A first form keeps its corner.}
+  proof {[P_proc ::wviewer::form_step_xy]
+         && [P_body ::wviewer::form_place {wviewer::form_step_xy $xy $taken}]
+         && [wviewer::form_step_xy {745 60} {{745 60}} 324 311 1366 768 20] eq {765 80}
+         && [wviewer::form_step_xy {745 60} {} 324 311 1366 768 20] eq {745 60}
+         && [wviewer::form_step_xy {330 0} {{160 0 494}} 324 311 1366 768 20] eq {310 20}}
 }
 startup_quiz::add wv-axes-form-strip-deleted {
   type mc  kind howto  topic {Waveform viewer forms}
