@@ -216,20 +216,35 @@ if {!$HAVEX} {
   # everywhere: the outline is on the object under the place the press reads
   foreach {mode on ucs} {crosshair 1 1 pointer 0 0} {
     xhair $on $ucs 2
-    set n 0 ; set bad 0 ; set first {}
+    set n 0 ; set bad 0 ; set first {} ; set endplaces {}
     for {set y -8.0} {$y < 144} {set y [expr {$y + 2.3}]} {
       for {set x 12.0} {$x < 210} {set x [expr {$x + 2.3}]} {
         motion $x $y ; incr n
         if {$on} { set want [at [xschem get mousex_snap] [xschem get mousey_snap]] } else { set want [at [xschem get mousex] [xschem get mousey]] }
-        if {[hov] ne $want} { incr bad ; if {$first eq {}} { set first "at ($x,$y): outline '[hov]', the press reads '$want'" } }
+        set h [hov]
+        # the outline on an END of the wire the press reads (issue 2330): the press begins a wire there
+        if {[regexp {^wire_end#([0-9]+)/[12]$} $h -> wn] && $want eq "wire#$wn"} { lappend endplaces [list $x $y] ; continue }
+        if {$h ne $want} { incr bad ; if {$first eq {}} { set first "at ($x,$y): outline '$h', the press reads '$want'" } }
       }
     }
-    set M($mode) "$bad of $n places differ $first"
-    set B($mode) $bad
+    set nend [llength $endplaces] ; set began 0 ; set w0 [xschem get wires]
+    foreach pl $endplaces {
+      # the PRESS is read (in the stock interface the release at the same place gives the wire up again)
+      lassign $pl x y ; motion $x $y ; press $x $y
+      if {([xschem get ui_state] & 1) && [llength [xschem selection]] == 0} { incr began }
+      release $x $y
+      for {set i 0} {$i < 3} {incr i} { catch {xschem abort_operation} }
+      quiet
+    }
+    set M($mode) "$bad of $n places differ $first; the outline on a wire's end at $nend, a real press there began a wire\
+ and selected nothing at $began, wires [xschem get wires] of $w0"
+    set B($mode) [expr {$bad != 0 || $began != $nend || [xschem get wires] != $w0}]
+    set E($mode) $nend
   }
   check "N2162-H7 over the whole fixture the outline is on the object the press reads: under the crosshair\
- when it stands for the pointer, under the raw pointer when there is none" \
-    [expr {$B(crosshair) == 0 && $B(pointer) == 0}] "(crosshair: $M(crosshair) ; pointer: $M(pointer))"
+ when it stands for the pointer, under the raw pointer when there is none; where the outline is on a wire's END\
+ the press reads that wire, such places are met, and a press done for real at each begins a wire and selects nothing" \
+    [expr {$B(crosshair) == 0 && $B(pointer) == 0 && ($E(crosshair) + $E(pointer)) >= 1}] "(crosshair: $M(crosshair) ; pointer: $M(pointer))"
 
   # ── F: the fly-line star ───────────────────────────────────────────────────────────
   set ::flylines 1

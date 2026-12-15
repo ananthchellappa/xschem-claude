@@ -202,6 +202,13 @@ clears a pin under the cursor.
   the dashed hover outline is on that pin: the marker's box, dashed, without the cross.
   `draw_hover()` asks `hover_press_pin()` (`src/callback.c`), which repeats the press's own
   test; the press itself is not routed through it.
+- **Where that press finds no pin and would begin a wire from a wire's end** (the snap point on
+  the end of a wire that is not selected, where another wire or a pin that does not answer
+  meets it, or on a free end with fluid editing off; issue 2330), the outline is the same box
+  about that END's point, not on the wire. `draw_hover()` asks `hover_press_wire_end()`, which
+  asks `press_wire_end()`, the function `handle_button_press()` itself calls for its two wire
+  arms (the free end grabbed, the wire begun): here the press IS routed through the one test.
+  With pin selection off a wire's end on a device's pin begins a wire too, and carries the box.
 
 ### 4.5 Interaction with edit operations (D1)
 - With one or more pins selected and **no** whole object selected, Delete, Move,

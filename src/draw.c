@@ -12444,6 +12444,17 @@ void draw_hover_shape(GC g, int type, int n, int c)
         drawtemprect(g, ADD, px - h, py - h, px + h, py + h);
       }
       break;
+    case WIRE_END:
+      /* the wire's end a plain press would begin a wire from (issue 2330; draw_hover()
+       * decides): the box a pin's outline is, about the end's point. n is the wire, c its
+       * end (1 or 2). */
+      if(n >= 0 && n < xctx->wires && (c == 1 || c == 2)) {
+        double h = PIN_SEL_HANDLE_H;
+        double px = (c == 1) ? xctx->wire[n].x1 : xctx->wire[n].x2;
+        double py = (c == 1) ? xctx->wire[n].y1 : xctx->wire[n].y2;
+        drawtemprect(g, ADD, px - h, py - h, px + h, py + h);
+      }
+      break;
     case WIRE:
       if(n >= 0 && n < xctx->wires)
         drawtempline(g, ADD, xctx->wire[n].x1, xctx->wire[n].y1,

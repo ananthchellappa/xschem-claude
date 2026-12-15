@@ -61,10 +61,13 @@ places only).
   skipped under Ctrl) and the box stays on the pin (row K1). With Alt held the click takes
   nothing (it takes an object off the selection, never a pin) and the box is on the pin (row
   K2). The outline says what the press with no key held would take (Open 5).
-- **A press that begins a wire where no pin is taken has no mark of its own.** At a junction
-  of wires, at a wire's end that is connected, and (with pin selection OFF, in the intuitive
-  interface) at a device's pin exactly under the snapped pointer, a press begins a wire and
-  the outline is on the wire or on the device, as before (Open 1).
+- **A press that begins a wire where no pin is taken had no mark of its own in this issue;
+  at a wire's end it has one since issue 2330.** At a junction of wires, at a wire's end
+  that is connected and (with pin selection OFF) at a wire's end on a pin, a press begins a
+  wire and the outline is a dashed box on that end (issue 2330). Still as before: with pin
+  selection OFF, in the intuitive interface, at a device's pin with no wire on it exactly
+  under the snapped pointer a press begins a wire and the outline is on the device (Open 1;
+  issue 2330, Open 3).
 - **While the net highlight or unhighlight mode waits for its click** the outline stays on the
   object: that click takes the net of the object, never a pin.
 - **While the persistent wire or line tool rests armed** (`persistent_command` on, as the
@@ -109,11 +112,14 @@ places only).
 
 ## Open (the user's to decide)
 
-1. **A mark where a press begins a wire and takes no pin** (a junction of wires, a connected
-   wire end; with pin selection off, a device's pin; and anywhere on the sheet while the
-   persistent wire tool rests armed, after a wire ended by a double click in the Cadence
-   profile, where the outline is on an object the press does not take). Not built: the card names the pin. The cures offered: the same dashed
-   box at the point the wire would start from; for the resting tool, no outline while it rests.
+1. **A mark where a press begins a wire and takes no pin.** Built since issue 2330 at a
+   wire's end (a junction of wires, a connected wire end and, with pin selection off, a
+   wire's end on a pin): the outline there is the same dashed box on the end's point. Not
+   built: with pin selection off, a device's pin with no wire on it (issue 2330, Open 3);
+   and anywhere on the sheet while the persistent wire tool rests armed, after a wire ended
+   by a double click in the Cadence profile, where the outline is on an object the press
+   does not take. The cures offered: the same dashed box at the point the wire would start
+   from; for the resting tool, no outline while it rests.
 2. **The other half of the card: the pin rule of the save and plot prompt and of the
    Calculator's current pick follows the outline.** Not built (the driver's ruling 2 on the
    plan of the batch): it reverses the built choice of issue 2162, Open 8, "a pin at the

@@ -261,26 +261,39 @@ band H {
   foreach {mode on} {crosshair 1 pointer 0} {
     xhair $on $on 2
     quiet
-    set n 0 ; set bad 0 ; set npin 0 ; set first {} ; set pinplaces {}
+    set n 0 ; set bad 0 ; set npin 0 ; set first {} ; set pinplaces {} ; set endplaces {}
     for {set y -12.0} {$y < 112} {set y [expr {$y + 1.7}]} {
       for {set x 12.0} {$x < 290} {set x [expr {$x + 1.7}]} {
         motion $x $y ; incr n
         lassign [xschem get action_pos] ax ay
         set want [pinkey $ax $ay]
         if {$want ne {}} { incr npin ; lappend pinplaces [list $x $y $want] } else { set want [at $ax $ay] }
-        if {[hov] ne $want} { incr bad ; if {$first eq {}} { set first "at ($x,$y): outline '[hov]', the press takes '$want'" } }
+        set h [hov]
+        # the outline on an END of the wire the press reads (issue 2330): the press begins a wire there
+        if {[regexp {^wire_end#([0-9]+)/[12]$} $h -> wn] && $want eq "wire#$wn"} { lappend endplaces [list $x $y] ; continue }
+        if {$h ne $want} { incr bad ; if {$first eq {}} { set first "at ($x,$y): outline '$h', the press takes '$want'" } }
       }
     }
     set nclick 0 ; set took 0 ; set i 0
     foreach pl $pinplaces { if {([incr i] % 5) != 0} continue
       lassign $pl x y want ; click $x $y ; incr nclick ; if {[selkeys] eq [list $want]} { incr took } ; quiet }
-    set M($mode) "$bad of $n places differ $first; a pin at $npin of them; a real click at $nclick of those selected the pin at $took"
-    set B($mode) [expr {$bad == 0 && $npin >= 8 && $nclick >= 2 && $took == $nclick}]
+    set nend [llength $endplaces] ; set began 0 ; set w0 [xschem get wires]
+    foreach pl $endplaces {
+      lassign $pl x y ; click $x $y
+      if {([xschem get ui_state] & 1) && [selkeys] eq {}} { incr began }
+      for {set i 0} {$i < 3} {incr i} { catch {xschem abort_operation} }
+      quiet
+    }
+    set E($mode) $nend
+    set M($mode) "$bad of $n places differ $first; a pin at $npin of them; a real click at $nclick of those selected the pin at $took;\
+ the outline on a wire's end at $nend, a real click there began a wire and selected nothing at $began, wires [xschem get wires] of $w0"
+    set B($mode) [expr {$bad == 0 && $npin >= 8 && $nclick >= 2 && $took == $nclick && $began == $nend && [xschem get wires] == $w0}]
   }
   check "NB2223-H8 over the whole fixture, nothing selected: the outline is on the pin where the press's search finds\
  one and on the object under the action position elsewhere, with a crosshair that stands for the pointer and\
- without one; the clicks done for real at the pin places select the pin" \
-    [expr {$B(crosshair) && $B(pointer)}] "(crosshair: $M(crosshair) // pointer: $M(pointer))"
+ without one; the clicks done for real at the pin places select the pin; where the outline is on a wire's END the\
+ press reads that wire, such places are met, and a click done for real at each begins a wire and selects nothing" \
+    [expr {$B(crosshair) && $B(pointer) && ($E(crosshair) + $E(pointer)) >= 1}] "(crosshair: $M(crosshair) // pointer: $M(pointer))"
   xhair 1 1 2
   quiet
   motion 261.5 78.5

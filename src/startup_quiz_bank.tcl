@@ -759,6 +759,25 @@ startup_quiz::add pin-reach-one-grid-step {
          && [P_has src/xschem.h {#define CADWIREMINDIST 12.0}]
          && [P_has src/xschem.tcl {-label "Enable pin selection (click a pin to select it)"}]}
 }
+
+# Issue 2330: where a plain press would begin a wire from a wire's end, the dashed hover
+# outline is a box on that end.
+startup_quiz::add hover-box-on-a-wire-corner {
+  type tf  kind shipped  topic {Wires}
+  q   {On a sheet you can edit, where two or more wires meet with no pin within reach, none of
+       them selected and no wire tool resting armed, the dashed hover outline is a box on that
+       point, not on a wire: a plain press there begins a new wire.}
+  ok  true
+  why {A plain press there begins a wire: a drag draws it; a click leaves it in hand in the
+       Cadence-style settings (Escape gives it up) and takes nothing in the stock ones. No
+       box where the press does something else: a pin within reach (the pin's box), a
+       selected wire, the tool at rest after a double click, a read-only sheet, a free end
+       with fluid editing on. To select a wire at a corner, click its middle.}
+  proof {[P_has src/callback.c {static int hover_press_wire_end(const Selected *obj, Selected *esel)}]
+         && [P_has src/callback.c {press_wire_end(&sel, state, intuitive, NULL)}]
+         && [P_has src/draw.c {case WIRE_END:}]
+         && [P_has src/xschem.h {#define WIRE_END 256}]}
+}
 startup_quiz::add pins-size-keys {
   type mc  kind howto  topic {Labels and pins}
   q   {On a large sheet the input, output and inout pins are too small to read. How do you

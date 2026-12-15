@@ -341,6 +341,9 @@ typedef int Tcl_Size;
                       * xInstance.sel and never participates in edits; only the
                       * per-instance pin_sel[] array (below) and this sel_array entry
                       * carry it. See doc/claude/specs/pin_selection.md */
+#define WIRE_END 256 /* the hover outline's pseudo-type alone (xctx->hover_type; issue 2330): the
+                      * end of a wire that a plain press would begin a wire from. n is the wire,
+                      * col its end (1 or 2). Never selected, never in sel_array. */
 /* half-size (user units) of the selected-pin marker; ~constant on screen because it
  * scales with zoom. Used by select_pin/draw_selection/unselect_all so the draw and
  * erase always agree. Needs xctx + tk_scaling in scope. */

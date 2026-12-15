@@ -722,3 +722,704 @@ What the next builder must know of `pins_in_pick_radius()`:
   of outline, click and drag under a snap of 20 (the snap phase asks `xschem pin_at`; the
   gesture under a snap of 20 is row `C2305-D5` on the fixture).
 - The whole regression (the driver's).
+
+# Part 2 (issue 2330): where a press would begin a wire from a wire's end, the dashed outline is on that end
+
+Builder's receipt of the second part; nothing is committed. The copy's head is the checkpoint
+`c6f3e4865` (part 1 as built, read and repaired), so `git diff` shows this part alone. The
+binary of the checkpoint is kept as a file: `/home/analog/gbs15/R15/C/p2/xschem_checkpoint`.
+Probes, logs, scratch builds: `/home/analog/gbs15/R15/C/p2/`. **Who chose this part:** the
+driver, on 15 December 2026, under the user's standing delegation; it is open for the user
+on the decisions page (the card `a-click-on-a-wire-corner-leaves-a-wire-in-hand`). The user's
+own rule that it serves is of 10 December (the dashed outline shows what the click takes).
+The stamp of the new issue file names `tree=ee873322f` (an ancestor of `fluid-editing` in the
+user's tree, checked read only; the checkpoint is not).
+
+**Procs and functions changed or added (full names), all C:**
+
+- added, `src/callback.c`: `press_wire_end()` (the one test), `hover_press_wire_end()` (the
+  outline's caller of it), `wire_end_on()` (the snap point exactly on an end of a wire),
+  `wire_handle_at()` (the grab's handle about an end); the four `#define PRESS_END_NONE`,
+  `PRESS_END_GRAB`, `PRESS_END_TRY`, `PRESS_END_WIRE`.
+- changed, `src/callback.c`: `handle_button_press()` (its two wire arms stand under one
+  `switch` on `press_wire_end()`; the arms' calls are the lines they were), `draw_hover()` (one
+  `else if`), `add_wire_from_wire()` and `grab_free_wire_vertex()` (their end test is
+  `wire_end_on()`), `edit_wire_point()` (its handle test is `wire_handle_at()`).
+- changed, `src/draw.c`: `draw_hover_shape()` (a `case WIRE_END`: the box of `case INST_PIN`
+  about the end's point). `src/scheduler.c`: `object_descriptor()` (`wire_end` for `xschem
+  hover`) and the comment of the `hover` arm of `xschem()`. `src/xschem.h`: `#define WIRE_END
+  256`, the hover outline's pseudo-type alone.
+- not changed: `pins_in_pick_radius()`, `find_closest_pin()`, `hover_press_pin()`,
+  `find_closest_obj()`, `find_closest_wire()`, `add_wire_from_inst()`,
+  `wire_endpoint_is_free()`, `start_wire()`, everything of `src/move.c`, `src/select.c`,
+  `src/findnet.c`, every Tcl proc.
+- added: the quiz question `hover-box-on-a-wire-corner` (`src/startup_quiz_bank.tcl`), topic
+  `Wires` (it held five of its six).
+- new suite: `tests/headless/test_hover_wire_end_2330.tcl`, registered in `hcases` and
+  `dcases` before `test_no_untitled_litter`.
+- two older rows turned (they compared the outline with the object under the press's place
+  and went red on an end's box): `N2162-H7` of `tests/headless/test_action_pos_2162.tcl` and
+  `NB2223-H8` of `tests/headless/test_hover_pin_release_2223.tcl` (card 14).
+- papers: `doc/claude/issues/2330-where-a-press-would-begin-a-wire-from-a-wires-end-the-outline-is-on-that-end.md`
+  (new), `doc/claude/WIRING.md` (one bullet in 2.1), `doc/claude/specs/pin_selection.md` (one
+  bullet in 4.4), `doc/claude/TEST_LESSONS.md` (one bullet in section 4).
+  `doc/claude/issues/NUMBERING.md` is not edited.
+
+## What is built
+
+### What a designer saw
+
+The Cadence-style settings, the crosshair on the corner where two wires meet (or a T of
+three, a cross of four) with no pin on that point: the dashed outline on one of the wires; a
+plain click: nothing selected, a new wire in hand from that point, the wire tool armed; a
+press and a drag: that wire drawn. Cause, by name: `handle_button_press()` begins a wire at a
+wire's end (`add_wire_from_wire()`) before it selects; `draw_hover()` knew of the pin's
+precedence only (`hover_press_pin()`).
+
+Now the outline there is a dashed box on the END's point, the box a pin's outline is. The
+press, the click and the drag are what they were.
+
+### Measured first, on the checkpoint (before anything was built)
+
+The user's form: the start line `./sky130A/run.sh <sheet> --norecent` from the copy's root, a
+copy of the user's settings in a throwaway HOME (`p2/home`), a private display of 1920x1080
+under openbox, display scaling 1.388; the settings as the start leaves them (`cadence_compat=1
+en_pin_select=1 draw_crosshair=1 snap_cursor=1 use_cursor_for_selection=1 crosshair_size=2
+persistent_command=1 fluid_editing=1 hover_highlight=1 autotrim_wires=1 cadsnap=10`). Events
+are generated (`xschem callback` for motion, press, release, each with the pointer's place).
+The probe `p2/probes/ends.tcl` walks EVERY wire end and every wire's middle snap point of the
+sheet (bandgap 134 places, passgate 38, charge_pump 259, at the zoom the start leaves: 1.81,
+0.93 and 2.09 units a pixel) and of a fixture in memory on the untitled sheet of the start
+line (61 places: a corner, a T, a cross, a bus corner, free ends, ends on a device's pin, on a
+net label's pin, on an input pin, under a device's body, one step from a pin, a crossing). At
+each place: the outline (`xschem hover`), a plain click (what is selected, whether a wire is
+in hand), a press and a drag of 30 units (what is in hand in mid drag; then given up). The
+kind of each place is worked out from the wire list and the pins' points. Twelve variants:
+the user's settings (U), fluid editing off (F0), pin selection off (P0), no crosshair with
+the arrow on the place (X0) and 4 units off it on both axes (X0o), `persistent_command` off
+(PC0), a snap of 20 (S20), a read-only window (RO), the first wire of the place selected
+before (WS), a device selected before (OS), two zoom steps in (IN2) and out (OUT2). Nothing
+was edited (`modified-and-undone 0` in every line `EZ`). Logs: `p2/logs/{fx,bg,pg,cp}_ckpt.txt`
+(the checkpoint's binary), `..._fin.txt` (the last build); `p2/an_sum.py` makes the tables.
+
+Places where outline and click differ (`agree 0`), of 492 places a variant (431 for OUT2:
+the walk of charge_pump two steps out ended at its time budget on both builds):
+
+| variant | checkpoint | now | lines whose click or drag changed |
+|---|---|---|---|
+| U, the user's settings | 85 | 0 | 0 |
+| F0, fluid editing off | 117 | 0 | 0 |
+| P0, pin selection off | 246 | 0 | 0 |
+| X0, no crosshair | 90 | 0 | 0 |
+| X0o, no crosshair, the arrow 4 units off | 94 | 0 | 0 |
+| PC0, `persistent_command` off | 85 | 0 | 0 |
+| S20, a snap of 20 | 20 | 0 | 0 |
+| RO, read-only | 0 | 0 | 0 |
+| WS, the wire selected | 0 | 0 | 0 |
+| OS, a device selected | 85 | 0 | 0 |
+| IN2 / OUT2 | 85 / 80 | 0 / 0 | 0 |
+| CC0, the Cadence-style settings off (bandgap alone, 134 places) | 22 | 0 | 0 |
+| CC0PC0, the same and `persistent_command` off (bandgap alone) | 22 | 22 (card 13) | 0 |
+
+Every one of the differing places is a wire's end where the press begins a wire
+(`click -+WIREINHAND`, `drag WIRE`); no place differs for another reason in these walks.
+
+**The one variant where outline and CLICK still differ** (CC0PC0; found late, walked on
+bandgap alone, `p2/logs/bgcc_ckpt.txt`, `bgcc_fin.txt`): with the Cadence-style settings off
+AND `persistent_command` off a plain click on a corner or a T takes NOTHING on either binary
+(`click - ui=0`: the press begins the wire, the release at the same place gives it up), and a
+press and a drag draws a wire. Before, the outline there was on a wire; now it is the box on
+the end. The box is true of the press and of the drag; no outline can agree with a click
+that takes nothing. It is the driver's to say whether the box belongs there (card 13).
+
+### The table: every kind of wire end (the user's settings unless said)
+
+Counts are places of the four walks. "E" is the new outline on the end.
+
+| kind of place | outline before | now | a plain click (both) | a press and a drag of 30 units (both) | places |
+|---|---|---|---|---|---|
+| a corner of two wires, no pin answering | wire | E | nothing selected, a wire in hand | a wire is drawn | 27 |
+| the same under a device's body | wire | E | the same | the same | 4 |
+| a bus corner | wire | E | the same | the same | 1 |
+| a T of three (also under a body) | wire | E | the same | the same | 51 + 1 |
+| a cross of four | wire | E | the same | the same | 1 |
+| a corner or a T with a pin within its reach | pin | pin | the pin | a wire from the pin | 6 + 2 + 1 |
+| a FREE end (also a bus's, also under a body) | wire | wire | the wire | the END moves | 29 + 2 + 1 |
+| a free end one step from a pin | pin | pin | the pin | a wire from the pin | 1 |
+| an end ON a device's pin (one wire, or two) | pin | pin | the pin | a wire from the pin | 117 + 4 |
+| an end on a net label's or a port's pin | pin | pin | the pin | a wire from the pin | 27 + 4 |
+| a wire's middle (also a bus's, under a body) | wire | wire | the wire | the wire moves | 159 + 2 + 20 |
+| a wire's middle with a pin in reach | pin | pin | the pin | a wire from the pin | 22 + 7 |
+| a wire's middle where a polygon is nearer | polygon | polygon | the polygon | the polygon moves | 2 |
+| a crossing with no end | wire | wire | the wire | the wire moves | 1 |
+| fluid editing OFF: a free end | wire | E | a wire in hand | a wire is drawn | 32 |
+| pin selection OFF: an end on a pin (device, label) | wire | E | a wire in hand | a wire is drawn | 152 |
+| pin selection OFF: a corner or a T near a pin | wire | E | a wire in hand | a wire is drawn | 9 |
+| the wire of the place SELECTED: every end | wire | wire | keeps the wire | the wire moves | 492 of 492 agree |
+| a device selected before: as with nothing selected | | | the device is let go | | 85 -> 0 differ |
+| a READ-ONLY window: every end | wire or pin | the same | selects it | a selection rectangle | 492 of 492 agree |
+| no crosshair, the arrow on the place | as U, with 5 places more where the pin no longer answers at the arrow | E there | a wire in hand | a wire is drawn | 90 -> 0 differ |
+| Shift or Ctrl held, a corner (`p2/probes/mods.tcl`, a fixture) | wire | E | the press begins a wire | | 1 |
+| Shift or Ctrl held, a FREE end | wire | wire | the press begins a wire (the outline is of a plain press: card 7) | | 1 |
+| the Cadence-style settings OFF, the intuitive interface on, `persistent_command` off: a corner | wire | E | the press begins a wire, the release at the same place gives it up: nothing selected, nothing in hand | a wire is drawn | 1 (card 13) |
+| the same with `persistent_command` on: a corner | wire | E | nothing selected, a wire in hand | a wire is drawn | 1 |
+| the same, a free end (fluid editing on / off) | wire / wire | wire / E | the wire / as the corner | the end moves / a wire is drawn | 1 |
+| pin selection OFF, a device's pin with NO wire | device | device | nothing selected, a wire in hand | a wire from the pin | 1 (finding F1) |
+
+The same walk of bandgap on a screen of 1366x768, started with a home that has no geometry
+file (`p2/home_ng`; with `p2/home` the start hands the 1920 window's size on, a canvas of
+1307x972, which is no 1366 run): canvas 1110x645, 2.15 units a pixel. Outline and click differ
+at 22 (U), 22 (F0) and 76 (P0) of 134 places on the checkpoint and at none now; 0 of 402 lines
+differ in the click's and the drag's columns; the two session logs are the same (912 lines
+that are no comment). Logs: `p2/logs/bgng_ckpt.txt`, `bgng_fin.txt`, `session_bgng_*.log`.
+
+### What changed
+
+`press_wire_end()` answers, for the object under the action position and the pointer's snap
+point, which of the press's two wire arms takes the press: none (no wire, not on an end, the
+wire already selected, a read-only window, not the intuitive interface), the grab of a free
+end (fluid editing, no Shift and no Ctrl, the end under the grab's handle), the grab TRIED
+and handed on (the same end with the arrow outside the handle: the old road, in which
+`grab_free_wire_vertex()` selects the wire, `edit_wire_point()` says no, and
+`add_wire_from_wire()` begins the wire), or the wire begun. `handle_button_press()` switches
+on it and calls the two arms in the order they had; `hover_press_wire_end()` asks it with no
+key held, after `hover_press_pin()` found no pin, and where the answer is "a wire is begun"
+(or "tried and handed on") the outline's object becomes `WIRE_END` (the wire, which end).
+`draw_hover_shape()` draws the pin's box about that end's point. As for the pin's box: none
+while a net highlight mode waits for its click, while the persistent wire or line tool rests
+armed, and while a pick written in Tcl holds the canvas's press.
+
+**The press is the same, measured three ways.** (1) The walks above on the checkpoint's
+binary and on the last build, compared line by line with the outline's column taken out: 0
+of 5843 lines differ (`fx` 671, `bg` 1608, `pg` 456, `cp` 3108). (2) The session logs those
+walks wrote (in my temp folder; copied to `p2/logs/session_*_ckpt.log`, `..._after.log`,
+`..._fin.log`): every line that is no comment is the same (2280, 4322, 1153 and 8562 lines;
+the comment lines that differ are the header's two). (3) Rows `C2330-N1` to `N5` and `L1`
+hold the click and the drag at every kind of end and are green on the checkpoint's binary.
+
+### Cost (the hover runs at every pointer motion)
+
+The probe `p2/probes/speed2.tcl`, the user's form, 1920x1080, the outline on, three starts
+of each binary taken in turn, two repeats a start; microseconds a motion (`xschem callback`
+with a motion event and nothing else between two reads of the clock):
+
+| sheet | walk | checkpoint | now |
+|---|---|---|---|
+| `gates_sky130.sch` (the tree's largest: 826 devices, no wire) | a lattice of 4000 motions over the window | 219 to 267 | 186 to 258 |
+| `charge_pump.sch` (60 devices, 118 wires) | the same lattice | 188 to 228 | 135 to 185 |
+| `charge_pump.sch` | 944 motions from wire end to wire end (the new question is asked at each) | 191 to 289 | 169 to 277 |
+
+No cost that these runs can tell from their own spread (the machine was shared and the
+figures of one binary differ more between two starts than the two binaries do). What is
+added to a motion: nothing where the object under the place is no wire (one comparison);
+over a wire, one read of two Tcl variables and the end test; where the answer is an end, one
+`expr` in Tcl (the pick's question, as for a pin's box). On the walk from end to end the
+outline was on an end at 135 of the 236 ends, on a pin at 97 and on the wire at 4 (free ends).
+Logs: `p2/logs/spdg_*.txt`, `p2/logs/spdc_*.txt`.
+
+### Rows, and how each was seen red
+
+The suite: `tests/headless/test_hover_wire_end_2330.tcl`; a fixture in memory (eighteen wires,
+three resistors, a net label), the view SET to a screen's distance of 18 units (6 for one
+leg), the window's size taken first, places in sheet units. Row lines go to the file named in
+`C2330_OUT`.
+
+Seen red (point 122): the suite was run on the copy's binary BEFORE `make` on three arms
+(`p2/logs/old_*.rows`), and its LAST form again on the checkpoint's binary kept as a file
+(`XSCHEM=p2/xs_ckpt.sh`; `p2/logs/ckptbin3_{nogui,display,logdir}.rows`): 17 rows red and 11
+green with a display, 17 and 12 with the session log, 9 green with no display (the outline
+needs a window). Red there: `K1 K3 V1 V2 V3 V4 V6 V7 V8 W1 W2 X1 X2 X3 X4 X5 X6`; green: the
+controls and `T1`.
+
+| rows | what they hold | on the checkpoint's binary |
+|---|---|---|
+| `C2330-K1` | the outline is on the END at a corner, a T, a cross, a bus corner; the click leaves a wire in hand, the drag draws a wire | RED (the outline on a wire) |
+| `C2330-K3` | `xschem hover` names the end: `type wire_end index <wire> layer <1 or 2> id <the wire's id>` | RED (`type wire`) |
+| `C2330-V1` | fluid editing off: a free end carries the box, the click leaves a wire in hand; on again: the wire | RED |
+| `C2330-V2` | pin selection off: an end on a device's pin, on a label's pin, one step from a pin carries the box | RED |
+| `C2330-V3` | no crosshair: the arrow on the corner; zoomed in, the arrow beside a free end inside and outside the grab's handle (both met) | RED |
+| `C2330-V4` | the wire selected: the outline on the wire; another thing selected: on the end | RED (the second leg) |
+| `C2330-V6` | no box in the net highlight mode, with the wire tool at rest, while a pick written in Tcl holds the press; back after the pick | RED (the last leg) |
+| `C2330-V7` | a snap of 20: the T on that grid carries the box; a corner between two snap points: outline and click agree | RED (the first leg) |
+| `C2330-W1` | the walk over every wire end and middle of the fixture, fluid editing and pin selection each on and off: outline and click agree at every place; ends, pins and wires are met | RED |
+| `C2330-W2` | the walk over a sheet of the tree (`xschem_library/examples/cmos_example.sch`): outline and click agree at every place; the row asks and holds no figure; the sheet is not edited | RED |
+| `C2330-X1`, `X2` | the pixels, classic and styled look: a dashed box in the hover colour about the end's point, as wide as a pin's; gone with the arrow; the window is what a fresh redraw shows | RED |
+| `C2330-X3` to `X5` | after a press (the first motion takes it away), a zoom, a pan, a redraw, a second tab: nothing of the box stays; back on the corner the box is back | RED (their first leg: the box is not there) |
+| `C2330-X6` | a focus change of the window, a key at the pointer's place, a redraw with the arrow resting there: the outline is on the end after each | RED (the box is not there). Its first form asked for the box after a focus change AND a redraw with no key between: that is false on both binaries for every kind of outline (finding F3), so the row was reshaped |
+| `C2330-V8` | the Cadence-style settings off, the intuitive interface on: the outline at the corner is on the END, the press there begins a wire; a free end and a middle: the wire | RED (the outline on a wire) |
+| `N2162-H7`, `NB2223-H8` (older suites, turned) | their walks of a whole fixture: where the outline is on a wire's END, the object the press reads is that wire, such places are MET, and a press (2162; the stock interface) or a click (2223; the Cadence-style settings) done for real at each begins a wire and selects nothing | RED on the checkpoint's binary (no such place is met: `p2/logs/ckpt_2162_display.out`, `ckpt_2223_display.out`); before the turn RED on the last build (13 and 50 places "differ": `p2/logs/fam_fin_display_test_action_pos_2162.out`, `..._test_hover_pin_release_2223.out`) |
+| `C2330-T1` | the source: `hover_press_wire_end()` asks `press_wire_end()` and holds no end test of its own; `handle_button_press()` asks it once before its two arms; `draw_hover()` asks `hover_press_wire_end()` | reads the tree's source, not the binary: on the checkpoint's `src/callback.c` neither function exists (`git show c6f3e4865:src/callback.c` holds neither name), so its first leg is false |
+| `C2330-P1`, `P9`, `N1` to `N6`, `K2`, `V5`, `L1` | CONTROLS, named in the suite's head: the fixture; the click and the drag at every kind of end, with fluid editing off, pin selection off, the wire selected, another thing selected, read-only, with the Cadence-style settings off (`N6`); the outline where the press does NOT begin a wire; a read-only window and the interface that is not the intuitive one; the session log's lines | green on both, by design |
+
+**The control that goes red when the outline's test and the press's test are made to
+differ** (two scratch binaries, `p2/build/build_variant.sh`: one changed line of a copy of
+`src/callback.c` each, linked against the copy's other objects, which are read and not
+written), on the suite's last form (`p2/logs/var2_*.out`): the OUTLINE asks with Shift
+(`xschem_hov`): red `K2 V1 V3 V8 W1`, 23 green. The PRESS asks with Shift (`xschem_prs`):
+red `N1 N3 N6 K2 V3 W1` with a display, `N1 N3 N6` with none. So the walks (`W1`) and the
+kinds (`K2`) hold the pair from both sides, and the controls `N` hold the press alone.
+
+### The suite on its arms (the last build)
+
+`tests/headless/run_suites.sh`, off the user's screen (`AUDIT_DISPLAY=private`), the last
+build (`src/xschem`, md5 `dd6c9cbb06d2`, `make -q` 0), the suite's last form:
+
+| arm | verdict | log |
+|---|---|---|
+| `--nogui` | ALL PASS (9 checks); skips: the rows `K`, `V`, `W`, `X` (they need a window), `L1` (the session log) | `p2/logs/last_nogui.out` |
+| a private display, 1920x1080, openbox | ALL PASS (28 checks); skip: `L1` | `p2/logs/last_display.out` |
+| `--logdir` | ALL PASS (29 checks) | `p2/logs/last_logdir.out` |
+| a private display, 1366x768 | ALL PASS (28 checks); skip: `L1` | `p2/logs/fin2_1366.out` |
+| as the display lane starts it (`gated_xschem.sh --pipe -q --logdir`, a startup folder of its own) | ALL PASS, the startup folder empty after; run on the form of 26 rows, before `X6`, `N6` and `V8` were added | `p2/logs/lane.out` |
+
+**The family** (every registered suite that hovers or presses on a wire or a pin, the
+receipt's grep run again: 73 suites, `p2/logs/fam_reg.txt`; part 1's suite, the two suites
+part 1 turned and the five fences are among them), each on the three arms on the last build
+(`p2/logs/chain2.out`, one file a run `p2/logs/fam_fin_<arm>_<suite>.out`):
+
+| arm | PASS | self-skip | not green |
+|---|---|---|---|
+| display | 69 | 1 (`test_placement_wire_gate`: needs `--nogui`) | 3 FAIL, all this part's, all mended (below) |
+| `--logdir` | 71 | 1 (the same) | 1 FAIL: `N2162-H7` in the first form of its turn (it read the click; it reads the press) |
+| `--nogui` | 65 | 7 (they need a display: `test_close_other_window_1720`, `test_cmdmode_descend_0201`, `test_fluid_editing`, `test_select_same_net_by_label`, `test_selection_look_pixels`, `test_snap_bindkeys`, `test_wire_vertex_grab`) | 1 NORESULT: `test_hover_highlight`, registered for the display arm alone; the same on the checkpoint's binary (`p2/logs/ckpt_hh.out`): not this part's |
+
+The three reds of the display arm: `N2162-H7` (13 places) and `NB2223-H8` (50 places) said
+"outline `wire_end#0/1`, the press reads `wire#0`": the two rows are turned (card 14) and the
+two suites run again on the three arms: `test_action_pos_2162` 97, 99 and 86 checks ALL PASS,
+`test_hover_pin_release_2223` 41, 43 and 13 (`p2/logs/t2162_*.out`, `t2223_*.out`). The third
+was row `X6` of the new suite in its first form (card 15). No TIMEOUT. After the three suite
+files were mended the family was run AGAIN on the display arm (`p2/logs/chain5.out`, the
+lines `fin2`): 72 PASS, 1 self-skip (`test_placement_wire_gate`), no FAIL. On `--logdir` and
+`--nogui` the family was run once, before the mends; after it the three mended suites, the
+fences and the new suite were run again on those arms (no source file changed after the
+family's first run: the binary's md5 is the same).
+
+The fences and part 1's suites on display / `--logdir` / `--nogui` (checks, ALL PASS):
+`test_issue_stamp` 102 / 102 / 102, `test_home_isolation` 123 / 123 / 123,
+`test_startup_quiz` 880 / 880 / 795, `test_registered_banner_1626` 10 / 10 / 10,
+`test_no_untitled_litter` 31 / 31 / 30, `test_pin_reach_one_grid_step_2305` 41 / 43 / 40,
+`test_pin_at_1724` 100 / 100 / 100, `test_ase_terminal_pick_1724` 274 / 274 / 274. The five fences once more on
+`--nogui` after an edit of the issue file: ALL PASS, the same counts (`p2/logs/chain4.out`).
+After the LAST edits (the tip's wording: "a plain press", and a click leaves the wire in hand
+"in the Cadence-style settings"; one sentence of the issue file): `test_startup_quiz` 795 /
+880 / 880 on `--nogui` / display / `--logdir`, `test_issue_stamp` 102 on `--nogui`, the new
+suite 9 / 28 / 29, ALL PASS (`p2/logs/chain6.out`).
+
+The family's suites that are NOT registered (15; they gate nothing): 14 run once on the
+display arm (`test_wave_markers` left out: its known timeout, issue 1488): 12 PASS; NORESULT
+`test_phase3_mints` and FAIL `test_rotate_stretch_short_0104` (row `rot180-ip (-30,70)`),
+each the same on the checkpoint's binary (`p2/logs/ckpt_p3m.out`, `ckpt_rss.out`): older,
+not this part's.
+
+`tclsh /home/analog/gbs15/R15/check_lists.tcl /home/analog/g15c`: `hcases` 573, `dcases` 560,
+both end in `test_no_untitled_litter`, no duplicate, the quiz bank complete, no stray entry.
+`tclsh tests/headless/issue_stamp.tcl`: `ISSUE-STAMP: ok (0 problems)`; `ee873322f` is an
+ancestor of `fluid-editing` in the user's tree (`git merge-base --is-ancestor`, read only).
+
+## What changed that nobody asked for (against the checkpoint)
+
+1. `xschem hover` can answer a new type, `wire_end`. A script or a suite that expected
+   `type wire` at a corner reads the end now (a bullet in `doc/claude/TEST_LESSONS.md`).
+2. With fluid editing off every FREE end carries the box, and with pin selection off every
+   wire's end on a pin: they are places where the press begins a wire from a wire's end, so
+   the one function answers them (confirm card 4).
+3. Two rows of older suites are turned (card 14): they said "the outline is on the object
+   under the press's place" and an end's box is on an END of that object.
+4. Nothing else a designer can notice: the click, the drag and the session log are line for
+   line what they were.
+
+## Cards (choices the brief does not spell out; one line each, each a confirm card)
+
+1. **The mark** is the pin's dashed box about the end's point, without a cross. Other: a
+   mark of its own (Open 2 of the issue file).
+2. **`xschem hover` names the end** `type wire_end index <wire> layer <1 or 2> id <the wire's
+   id>`. Other: `type wire` with the point.
+3. **Which wire names the end** where several end at the point: the one the pick finds
+   there, which is the one the press is handed. The box is the same whichever it is.
+4. **A free end with fluid editing off and a wire's end on a pin with pin selection off
+   carry the box**: the press begins a wire there. Other: only where two or more wires meet.
+5. **No crosshair, zoomed in, the arrow beside a free end and outside the grab's handle**:
+   the box is on the end (the press begins a wire there, as before). Follows from the one
+   function.
+6. **No box** while a net highlight mode waits, while the wire or line tool rests armed, and
+   while a pick written in Tcl holds the press: as the pin's box (issue 2223).
+7. **The outline is of a plain press**: Shift and Ctrl are not read (a limit, as at a pin).
+   Other: read the keys at every key event.
+8. **The one function covers the two WIRE arms.** The pin arm stays `hover_press_pin()`'s
+   own repetition of the press's test (issue 2223), not folded in. Other: one function for
+   every arm of the press, a wider change of `handle_button_press()`.
+9. **The helpers**: `wire_end_on()` and `wire_handle_at()` replace the same test written
+   out in `add_wire_from_wire()`, `grab_free_wire_vertex()` and `edit_wire_point()`. Other:
+   leave those three as they were and repeat the test in the new function.
+10. **The tip's topic** is `Wires` (now six of six); a true statement.
+11. **The sheet of row `W2`** is `xschem_library/examples/cmos_example.sch`. Other: a sheet
+    of the sky130 workarea (measured by the probe, not in a row: it needs the workarea).
+12. **One early return** in `hover_press_wire_end()` for an object that is no wire, before
+    its other questions: it spares every other motion two reads of a Tcl variable.
+13. **With the Cadence-style settings off and `persistent_command` off** the box is on a
+    corner too, though a plain CLICK there takes nothing (the press begins the wire, the
+    release at the same place gives it up, as before): the box says what a press and a drag
+    does; outline and click differ there as they did (22 places of bandgap). Other: no box
+    where both are off, the outline on the wire as before.
+14. **Two older rows turned**, `N2162-H7` and `NB2223-H8`: an outline on a wire's END counts
+    as on the wire the press reads, such places must be met, and a real press (click) at
+    each must begin a wire. Other: leave their model and take the end's places out of the walk.
+15. **Row `C2330-X6` holds the key and the redraw, not "a focus change and then a redraw"**:
+    that sequence loses every kind of outline on both binaries (finding F3), not built here.
+
+## What I searched before building (point 76)
+
+`/usr/bin/grep -rln` under `doc/claude/issues` for `add_wire_from_wire`, `wire in hand`,
+`begins a wire from a wire`, `click on a wire corner`, `hover outline`: fifteen issue files
+(0011, 0017, 0173, 0200, 1724, 1769, 1961, 1976, 2007, 2011, 2162, 2223, 2242, 2284, 2305),
+none with a mark of a question kept (`THE RULING IS STILL THE USER'S`, `for me`).
+`tests/headless/owed.sh show` (read only), filtered for hover, wire end, outline, corner,
+2223, 2162, 2330: nothing about this. The card's other option ("a click selects the wire")
+is not built: it is Open 1 of the issue file.
+
+## WIRING.md, the landmines met
+
+- 2.1, "where a press is read" (issue 2162): the END is asked at the pointer's snap point
+  and the grab's handle at `action_pos()`. Both are kept as they were: `press_wire_end()`
+  reads the snap point through `wire_end_on()` and the handle through `wire_handle_at()`.
+- Landmine 17 (the `sel` VALUE): "already selected" is any non-zero `wire[].sel`, a held
+  end included, as the press's own switch has it.
+- Landmines 10 and 20 (indices and aliases go stale): the outline keeps a wire's index and
+  its end between two motions, as it keeps a wire's index today; `draw_hover_shape()` checks
+  the index against the list at every stroke, and every full redraw forgets the outline and
+  reads it again. No alias of `xctx->wire` is kept across a call.
+- 2.1, the tip grabs bypass `select_attached_nets()`: untouched. Class D (an early return in
+  a teardown): no teardown is touched. Nothing of `move.c`, the follow set or a pass.
+- The road "grab tried, wire selected, handed on" keeps its select and its unselect (the
+  session log's lines of it are the same): that is why `PRESS_END_TRY` exists.
+
+## Neighbouring states tried
+
+- fluid editing on and off, pin selection on and off, the crosshair on and off (the arrow on
+  and beside the place), `persistent_command` on and off, snaps of 10 and 20, three zooms: the
+  walks, and rows `V1` to `V3`, `V7`, `W1`.
+- the wire of the place selected, another thing selected: the walks, rows `N4`, `V4`.
+- a read-only window (`xschem set readonly 1`), the stock interface: the walks, rows `N5`, `V5`.
+- the net highlight mode, the tool at rest, a pick written in Tcl: row `V6`.
+- a second tab, a zoom, a pan, a redraw, a press, a focus change: rows `X3` to `X6`.
+- the session log on: row `L1`, and the walks' own logs.
+- no display: rows `P`, `N`, `T` (nothing is outlined there).
+- Shift and Ctrl held at a free end and at a corner; pin selection off at a device's pin
+  with no wire; the Escape key with a wire in hand (in the user's settings it leaves the tool
+  at once, and the box is back on the corner); the Cadence-style settings off with
+  `persistent_command` off and on and fluid editing off; a focus change and a redraw at four
+  kinds of outline: `p2/probes/mods.tcl` in the user's form on both binaries
+  (`p2/logs/mods_ckpt.txt`, `mods_fin.txt`): with the outline's column taken out no line
+  differs between the two.
+
+## Join
+
+- `src/callback.c`: `handle_button_press()` is the one shared function of this part. The
+  hunk replaces the two `if` blocks of the wire arms (from the comment "Issue 0017 (cadence
+  fluid editing)" to "Clicking and drag on a wire end") by one `switch`. After a merge the
+  order must read: the pin arm (`find_closest_pin(ax, ay, &psel)`), the Shift pin arm,
+  `add_wire_from_inst(&sel`, then `switch(press_wire_end(&sel, state, intuitive, NULL))`
+  with `grab_free_wire_vertex(&sel` and `add_wire_from_wire(&sel` inside it, each once, then
+  "In intuitive interface a button1 press with no modifiers will unselect everything". Row
+  `C2330-T1` reads exactly that. Item A's lines in `src/callback.c` are not touched by this
+  hunk.
+- `draw_hover()`: one `else if` after the line of `hover_press_pin(`.
+- `src/callback.c`, the other hunks, each in the function named or right after it: the four
+  `#define PRESS_END_*`, the declaration of `press_wire_end()` and the new
+  `hover_press_wire_end()` right after `hover_press_pin()`; the new `wire_end_on()` right
+  after `add_wire_from_inst()`; `add_wire_from_wire()` (its own end test is gone, it calls
+  `wire_end_on()`); the new `wire_handle_at()` right after `edit_line_point()`;
+  `edit_wire_point()` (its own handle test is gone, it calls `wire_handle_at()`);
+  `grab_free_wire_vertex()` (its own end test is gone, it calls `wire_end_on()`), and the new
+  `press_wire_end()` right after it. If another item changed the end test or the handle test
+  inside one of those three functions, its change goes into the helper and the function
+  keeps the call: `press_wire_end()` asks the same two helpers, and a test left written out
+  in one of the three would let the outline and the press part again.
+- `src/draw.c` `draw_hover_shape()`: one new `case` between `INST_PIN` and `WIRE`.
+- `src/scheduler.c` `object_descriptor()`: one new `case`, and two comments: the `hover`
+  arm's (it stands in `xschem_cmds_h()`) and the one above `object_descriptor()` (git heads
+  that hunk with `object_type_from_name()`, the function before it).
+- `src/xschem.h`: `WIRE_END 256` after `INST_PIN 128` (a type of `Selected.type`, an
+  unsigned short; no other type has that value).
+- `tests/headless/test_action_pos_2162.tcl` (row `N2162-H7`) and
+  `tests/headless/test_hover_pin_release_2223.tcl` (row `NB2223-H8`): the loop of each walk
+  gained the end's rule and a leg of real presses. If another item touched those rows, keep
+  both hunks: the rule is the lines about `wire_end#` inside the loop and the loop over
+  `endplaces` after it.
+- `tests/run_regression.tcl` and `src/startup_quiz_bank.tcl`: one entry in each list, one
+  question (`keepboth.py`, then `check_lists.tcl`). The quiz proof quotes
+  `static int hover_press_wire_end(const Selected *obj, Selected *esel)`,
+  `press_wire_end(&sel, state, intuitive, NULL)`, `case WIRE_END:` and `#define WIRE_END 256`:
+  a respelling at the join or the port reddens `test_startup_quiz` and row `C2330-T1`.
+- Papers, each an added bullet (keep both sides): `doc/claude/WIRING.md` (in 2.1),
+  `doc/claude/specs/pin_selection.md` (in 4.4), `doc/claude/TEST_LESSONS.md` (in section 4).
+  The issue file `doc/claude/issues/2330-...md` is new. Since the paper pass (the last
+  section of this receipt) two older issue files are in the item's list too:
+  `doc/claude/issues/2162-...md` (one sentence in Limits) and `doc/claude/issues/2223-...md`
+  (one Limits bullet and Open 1); neither stamp line is touched, and `open=` of 2223 stays 5
+  (Open 1 is built in part). `doc/claude/issues/NUMBERING.md` is not edited: it holds neither
+  2305 nor 2330.
+- For the port: the product change is C alone (four files); a suite of that tree that
+  compares `xschem hover` with the object under the press's place at a wire's end needs the
+  turn of `N2162-H7`; the suite reads
+  `src/callback.c` as text (row `T1`) and `xschem_library/examples/cmos_example.sch`.
+- The decisions page (searched read only: every `*.json` of
+  `/home/analog/opx_spike/rulings_1915/` for a sentence with `outline` and `wire` or
+  `corner`): no look card's step reads an outline on a wire's corner. ONE card's text is made
+  false by this part: `small-things-left-as-they-are-each-with-leave-recommended` (in
+  `cards.json` and `open14.json`) says "The hover outline: no mark where a press begins a
+  wire and takes no pin (at a junction, a connected wire end, a pin with pin selection
+  off)". Now there is a mark at a junction and at a connected wire's end; none still at a
+  device's pin with no wire and pin selection off (finding F1).
+
+## About my own runs (part 2)
+
+- **Time**: begun 08:08:24 by `date`, the last `date` before the hand-back 09:12:26 (64 minutes). The guard
+  (`ok_to_run.sh`) never held a start back: every guard file of my starts is empty (0 s
+  waited).
+- **Every start of xschem** went through `tests/headless/run_suites.sh` or
+  `tests/headless/gated_xschem.sh`, behind the guard, niced, with `env -u DISPLAY
+  AUDIT_DISPLAY=private` and `TMPDIR=/home/analog/t15/c`; one process tree at a time (six
+  chains, `p2/chain1.sh` to `chain6.sh`, each start after the one before; their outputs
+  `p2/logs/chain*.out`). No real pointer, no real key.
+- **Builds**: two serial `make -C src` in my copy behind the guard (the second compiled one
+  file); two scratch binaries in `p2/build/` for the control. No `make -j`. The full
+  regression was not run.
+- **No `kill`, `pkill`, `killall`.** No run ended at its `timeout`. No permission check
+  refused anything. Two refusals of the tools themselves: an edit of a file not read first
+  (read, then edited), and a `sleep` before a command (the wait became a bounded loop on the
+  chain's end line, as the refusal's text says).
+- **`/tmp/Xschem.log*`**: the newest is `14 15:29:00 /tmp/Xschem.log.5`, as at my start; none
+  written, none deleted by me. My starts' session logs were written in my temp folder,
+  copied to `p2/logs/session_*.log` and removed there by their full paths.
+- **`/tmp/xschem_emergencysave_*`**: 4812 at my start, 4814 at the end. The two new ones
+  are `/tmp/xschem_emergencysave_bench_9PvQs4m2pi` (08:21:37, when nothing of mine ran) and
+  `/tmp/xschem_emergencysave_bench_b6xX7qdrAs` (08:25:08, while my suite ran on the display
+  arm), each holding `undo0`; no start of mine opens a sheet named `bench`, and every start
+  of mine ended by itself. Whose they are I cannot tell. None removed.
+- **Autosave files** (`*~.sch`, `*~.sym`): none in `/home/analog/g15c`, none in
+  `/home/analog/g15base`, at my start and at the end. No probe saved a sheet.
+- **My temp folder** `/home/analog/t15/c` is empty at the end.
+- **My copy**: nothing committed (head `c6f3e4865`), nothing stashed, reset or checked out.
+  I wrote only there, in `/home/analog/gbs15/R15/C/p2/` and in my temp folder.
+
+## Gaps I know of
+
+- **No real pointer and no real key.** Every event was generated (`xschem callback`), on a
+  private display under openbox; not the user's X server. How the box LOOKS on the user's own
+  screen is a look debt, not recorded by me (the ledger is not in my folders).
+- **Not read whole:** `doc/claude/TEST_LESSONS.md` (its headings and the bullets on hover,
+  walks, banners, registration) and `doc/claude/specs/pin_selection.md` (its hover lines).
+  `doc/claude/WIRING.md` was read whole.
+- **Not driven in the user's form, door by door:** a sheet one level down; a second window (a
+  second tab only, in the suite, on a fixture); a wire's end inside a graph's box; a bus on a
+  real sheet (a fixture's only); the keys one step further on after a click on an end (`u`,
+  Delete, `q`); the persistent tool AT REST in the user's form (the Escape key leaves it at
+  once there; the rest was reached in the suite through `xschem abort_operation`); a real
+  focus change (Alt-Tab, a form closed): generated focus events only (finding F3).
+- **The interface with the Cadence-style settings off** was found late (the older row
+  `N2162-H7` runs in it): measured on a fixture (`mods.tcl`, rows `N6`, `V8`) and by one walk
+  of bandgap (CC0, CC0PC0), not on the other sheets, not at the other variants (fluid editing
+  off, pin selection off, no crosshair) and not at 1366x768.
+- **The family on `--logdir` and `--nogui` was run whole once**, before three suite files
+  were mended (on the display arm again after); on those two arms the three mended suites
+  and the fences were run again, the other suites were not. The full regression was not run
+  (it is the driver's).
+- **The walk two zoom steps out** ended at its time budget on charge_pump on both binaries
+  (431 of 492 places). **At 1366x768** only bandgap, three variants.
+- **The cost** is told from the time of a generated motion, with a spread between starts
+  larger than any difference; no frame rate of an X server was read.
+- The unregistered suites of the family were run on the display arm alone.
+
+## Findings
+
+### F1 (medium; older; not built): pin selection off, a device's pin with NO wire on it
+
+The press begins a wire from the pin (`add_wire_from_inst()`) and the outline is on the
+device; a click leaves a wire in hand. Measured on both binaries (`mods.tcl`: `outline
+instance#0/0 ; after the press: ui=1 ... sel=-`). The same family as this part, another arm
+of the press; Open 3 of the issue file. Its sibling, stated since issue 2223: the persistent
+tool at rest begins a wire at any place with the outline on the object.
+
+### F2 (medium): a card of the decisions page says a thing this part makes false
+
+`small-things-left-as-they-are-each-with-leave-recommended` (`cards.json`, `open14.json` of
+`/home/analog/opx_spike/rulings_1915/`, read only): "The hover outline: no mark where a press
+begins a wire and takes no pin (at a junction, a connected wire end, a pin with pin selection
+off)". Now there is a mark at a junction and at a connected wire's end; none still at a pin
+with no wire and pin selection off (F1). I wrote nothing there.
+
+### F3 (low; older; every kind of outline): after a focus change, a redraw shows no outline until the pointer moves or a key is pressed
+
+`callback()` stores the place of EVERY event as the pointer's, and `draw()` reads the outline
+again at the stored place; a focus event carries no place (pixel 0,0). Measured on both
+binaries with generated FocusOut and FocusIn at a wire, a corner, a pin and a device
+(`mods.tcl`, the `FOCUS` lines: `after a redraw -`). What a REAL focus change hands
+`callback()` (the binding goes through `switch_window`) was not read. Not built; row `X6`
+was reshaped round it (card 15).
+
+### F4 (low; older): three suites of the family are not green for reasons older than this part
+
+`test_hover_highlight` on `--nogui` (NORESULT; it is registered for the display arm alone),
+and the unregistered `test_phase3_mints` (NORESULT) and `test_rotate_stretch_short_0104` (1
+FAIL, `rot180-ip (-30,70)`): each the same on the checkpoint's binary.
+
+### F5 (low; older; measured, not followed): the Cadence-style settings off, `persistent_command` off
+
+After a plain click on a corner nothing is in hand and nothing selected, and `last_command`
+stays 1 (`mods.tcl`, both binaries: `after the release: ui=0 last_command=1`). Whether
+switching `persistent_command` on afterwards finds the tool at rest was not tried.
+
+## What the driver must decide
+
+1. **Cards 1 to 15** above: confirm or turn. The ones a designer would feel: 4 (the box at a
+   free end with fluid editing off and at a pin with pin selection off), 7 (Shift and Ctrl
+   are not read), 13 (the box where a click leaves nothing, the Cadence-style settings off),
+   14 (two older rows turned).
+2. **F2**: correct the sentence of the card
+   `small-things-left-as-they-are-each-with-leave-recommended` on the decisions page.
+3. **F1 / Open 1 to 3 of the issue file**: they stay the user's; Open 3 (the pin's box at a
+   device's pin with no wire, pin selection off) is the next arm of the same fault.
+4. **The look**: a look debt for the box on the user's own screen (and whether it should
+   differ from a pin's box: Open 2).
+5. **F3**: an issue of its own, or left (older, every kind of outline).
+6. **The join and the port**: the product change is C in four files; three suites changed
+   (one new, two rows turned); the Join section names the order `handle_button_press()` must
+   keep.
+
+## Paper pass after the second reading of part 2 (rulings 2 to 6 of `rulings15_C2.md`)
+
+Papers, the tip's text and one suite's head comment; no line of C (`git diff --stat -- src/`
+reads as before for the four C files; `make -q -C src` rc 0, nothing built). Nothing is
+committed (head `c6f3e4865`; 16 status lines: the 14 of part 2 and the two older issue
+files). Probes, logs and pictures of this pass: `/home/analog/gbs15/R15/C/p3/`.
+
+**What was changed**
+
+- `doc/claude/issues/2330-...md`, Limits: the bullet on the settings with the Cadence-style
+  settings and `persistent_command` off says now that in the stock settings the box stands
+  wherever a plain click takes nothing (pin selection is off there too: every corner and T
+  and every wire's end on a device's pin), that it is true of a press and a drag there,
+  before and now, and that outline and click differ at as many places as they did (ruling
+  2; no figure). The bullet on the box that stays is whole (after a press, a click, the
+  tool's key, a focus change, until the pointer moves; what takes it away at once; F9). A
+  new bullet: `xschem hover` asked before any redraw after a change can name the end of a
+  wire that is gone, as it named the wire (F8). Open 3 carries the second reader's counts
+  of 15 December 2026 with the sheets they were measured on, and says that no row re-checks
+  them (ruling 3). The stamp line is untouched, `open=3`.
+- `doc/claude/issues/2162-...md`, Limits: "...the outline is on one of the wires, before the
+  round and after (still so: issue 2223, Open 1)" reads "was on one of the wires ... Since
+  issue 2330 the outline there is a dashed box on the wires' end".
+- `doc/claude/issues/2223-...md`: Open 1 says what is built since issue 2330 (a wire's end)
+  and what is not (a device's pin with no wire, pin selection off; the resting tool). One
+  more sentence of that file said the same untrue thing and is made true with it: the Limits
+  bullet "A press that begins a wire where no pin is taken has no mark of its own". Both
+  stamp lines untouched (`tclsh tests/headless/issue_stamp.tcl`: `ok (0 problems)`).
+- The tip `hover-box-on-a-wire-corner` (`src/startup_quiz_bank.tcl`): the question's
+  condition is "on a sheet you can edit, ... no pin within reach, none of them selected and
+  no wire tool resting armed"; the explanation says where no box is drawn (a pin within
+  reach, a selected wire, the tool at rest after a double click, a read-only sheet, a free
+  end with fluid editing on) and that a click takes nothing in the stock settings. As the
+  bank stores them the question is 236 characters of 240 and the explanation 402 of 420
+  (`p3/len.tcl`; row `A9` of `test_startup_quiz` holds the budget). The proof is untouched.
+- `tests/headless/test_hover_wire_end_2330.tcl`, head comment: only the arms with a window
+  tell a binary built before the change from this one (F6).
+- This receipt: `## Join` of part 2 is whole (F7: the three functions that call the two
+  helpers, where each new function stands, the two comments of `src/scheduler.c`, the three
+  papers, the two older issue files), and the look card below (F5).
+
+**The old words looked for (point 118)**, `/usr/bin/grep -rln` over `src`, `tests`,
+`doc/claude` for `still so: issue 2223`, `no mark of its own`, `mark where a press begins a
+wire and takes no pin`, `gives up the wire the press began`, `box stays until the pointer
+first moves`, `with no pin on the point`, `from the wires' end instead`: no suite holds any
+of them. Papers that still hold the older words and are left as the records they are: the
+receipts `R12-NB-fix.md`, `R12-N2-fix.md` and `R10-JOIN-JT.md` of this batch (what was true
+when they were written). The card of the decisions page named in F2 of part 2 is not mine
+to write.
+
+### Look card (typed as the user types it)
+
+**LOOK C-2: the dashed box on a wire's corner** (issue 2330). The look debt is not filed by
+me. The start lines, typed at the root of the tree:
+
+```
+rm -rf ~/look2330 && mkdir -p ~/look2330 && cp sky130A/xschem_libs/sky130_tests_ase/bandgap/schematic/bandgap.sch ~/look2330/
+./sky130A/run.sh ~/look2330/bandgap.sch --norecent
+```
+
+1. Type the two lines. Close the Tip of the day (its button `Close`), then the Library
+   Manager (its button `Close`): they lie over the sheet, the Tip of the day over the place
+   of step 2. Click an empty place of the sheet (the keyboard is in the Library Manager's
+   list after the start) and press `f`.
+2. Move the pointer onto the corner of two wires just left of the inverter `x10`, the first
+   of the lower row of inverters, below the label `CLK`, until the status line reads `mouse
+   = 1020 -680`. SEE: a small dashed box about the corner's point, the box a pin's outline
+   is, and no dashes along either wire (before: the dashes ran along one of the two wires).
+3. Move the pointer up along the vertical wire to `mouse = 1020 -730`. SEE: the dashes
+   along that wire, no box. Further up, at `mouse = 1020 -780`, where the wire of the label
+   `CLK` meets it: the box again.
+4. Back on the corner (`mouse = 1020 -680`), click. SEE: nothing selected, a new wire in
+   hand from the corner that follows the pointer, `DRAW WIRE!` in the status line (the click
+   is what it was: the box said so). Press Escape: the wire in hand is gone, and with the
+   pointer on the corner the box is back.
+5. Click the vertical wire's middle (`mouse = 1020 -730`): that wire is selected. Move the
+   pointer onto the corner. SEE: the dashes along the selected wire, no box (a press there
+   picks the selected wire up).
+6. File > `Quit Xschem`: xschem ends with no question (nothing was changed). In the
+   terminal: `rm -rf ~/look2330`.
+
+To judge: whether the box reads as "a press here begins a wire", and whether it should look
+different from a pin's box (Open 2 of the issue file).
+
+### The card typed off screen (what I saw)
+
+`p3/look.sh` runs the card's two lines verbatim from the copy's root (`p3/typed/*.run.sh`)
+on the copy's binary, in a throwaway HOME that is a copy of the user's settings with no
+geometry file and the Tip of the day not switched off, on a private screen with openbox;
+`p3/look.tcl` does the steps with Tk's own events on the sheet (a warped pointer, button and
+key events through the window's bindings; no real pointer, no real key). Logs
+`p3/logs/l768.txt`, `l1080.txt`; pictures `p3/shots/`.
+
+| | 1366x768 | 1920x1080 |
+|---|---|---|
+| after the start | the main window 1110x713+0+0; the Tip of the day 611x405+250+152 over the sheet and over the corner; the Library Manager 760x460+604+251 over the sheet's right half; the keyboard in the Library Manager's list; no missing symbol (101 instances, 58 wires) | the main window 1110x761+808+0; the Tip of the day 608x405+1060+168 over the corner; the Library Manager 760x460+0+563 beside the main window; the keyboard in the Library Manager's list; no missing symbol |
+| step 1 | both go with `Close`; a click at the sheet's top left takes nothing and the keyboard is on the sheet | the same |
+| step 2 | after `f` the corner is at 519,412 of the screen, inside the sheet's window; `mouse = 1020 -680`; `xschem hover` names `wire_end`, wire 26, end 2; the picture: a dashed yellow box about the corner, no dashes on a wire (`l768_b_box_crop.png`) | at 1327,459; the same answer and the same picture (`l1080_b_box_crop.png`) |
+| step 3 | the wire's middle: `wire`, dashes along the wire; the meeting point at 1020,-780: `wire_end`, the box (`l768_three.png`) | the same answers (pictures not looked at) |
+| step 4 | the click: nothing selected, `DRAW WIRE!`, something in hand (read from the log; the picture not looked at); Escape: nothing in hand, 58 wires as before, the outline names the end again | the same answers; the picture: a wire in hand from the corner, right and then down to the pointer (`l1080_e_inhand_x4.png`) |
+| step 5 | the wire selected; on the corner the outline is the wire, no box | the same (`l1080_two.png`) |
+| step 6 | `Quit Xschem` ends xschem at once, the sheet not modified, no question | the same |
+
+One thing the typing turned: Escape with a wire selected leaves it selected in the user's
+settings, so the card ends at the selected wire and does not ask for the box a third time.
+Left in the throwaway HOME after each run: `look2330/bandgap.sch` alone, no autosave file.
+
+### Suites after the pass (the copy's binary, `tests/headless/run_suites.sh`, off the user's screen)
+
+| suite | `--nogui` | a private display, 1920x1080, openbox | `--logdir` |
+|---|---|---|---|
+| `test_startup_quiz` | ALL PASS (795 checks) | ALL PASS (880) | ALL PASS (880) |
+| `test_hover_wire_end_2330` | ALL PASS (9); skips: the rows `K`, `V`, `W`, `X` (a window), `L1` (the session log) | ALL PASS (28); skip: `L1` | ALL PASS (29) |
+| `test_issue_stamp` | ALL PASS (102) | not run | not run |
+
+Logs `p3/logs/fin_nogui.out`, `fin_display.out`, `fin_logdir.out`; `test_issue_stamp` once
+more on `--nogui` after the last reflow of the issue file (`fin_stamp2.out`, the same
+verdict). No other suite was run:
+no old word of a reworded sentence stands in one.
+
+### About my own runs (the paper pass)
+
+- Seven chains, one process tree at a time, each behind `ok_to_run.sh` (it never waited),
+  niced, `env -u DISPLAY AUDIT_DISPLAY=private`, `TMPDIR=/home/analog/t15/c`: three starts of
+  the look card (`gated_xschem.sh` under `timeout 150`; the first ended at a slip of my probe
+  after the Tip of the day was closed and was run again) and four calls of `run_suites.sh`
+  (eight suite runs). No run ended at its `timeout`. No `kill`. No permission check
+  refused anything. I ran no agent.
+- `/tmp/Xschem.log*`: the newest is `14 15:29:00 /tmp/Xschem.log.5`, none written, moved or
+  deleted by me; the three session logs of the look runs were written in my temp folder
+  and moved to `p3/logs/session_*`. My temp folder is empty at the end.
+- `/tmp/xschem_emergencysave_*`: 15 folders are newer than my start (13:14:26), all of
+  13:22:11 to 13:22:20, when no start of mine ran, named `blk` (12) and `tb` (3), which no
+  start of mine opens; none removed. Autosave files in the copy: none.
+- Not done by me: the look debt in the ledger, the card of the decisions page, the full
+  regression, the family's other suites.

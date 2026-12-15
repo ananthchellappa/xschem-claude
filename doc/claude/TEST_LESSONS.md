@@ -2456,6 +2456,25 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   `test_hover_pin_release_2223`). A drag row there gives the gesture up
   (`xschem abort_operation`) BEFORE its release: a drag from a pin leaves a wire otherwise,
   and "undo if modified" takes a fixture step back when the flag was never cleared.
+- **`xschem hover` can answer a wire's END** (issue 2330): where a plain press would begin a
+  wire from a wire's end (the snap point on an end of a wire that is not selected, no pin
+  answering there, the intuitive interface, a window that can be edited; with fluid editing
+  on not a FREE end under the grab's handle) the outline is `type wire_end index <wire> layer
+  <1|2>`, not the wire. A row that expects `wire#<n>` from `xschem hover` at a corner, a T or
+  a wire's end on a pin with pin selection off reads the end now; a wire's middle and a free
+  end are as before. A click there selects nothing and leaves a wire in hand: a row that
+  walks clicks gives the wire up (`xschem abort_operation`, twice where
+  `persistent_command` is on) before it reads the next place. **With `cadence_compat` and
+  `persistent_command` both off the RELEASE at the press's place gives that wire up**, so a
+  row there reads `ui_state` after the PRESS, not after the click (rows `N2162-H7`,
+  `C2330-N6`). And **`xschem wire` tidies as
+  it stores while `autotrim_wires` is on, and `set ::cadence_compat 1` switches that on**:
+  two wires in one line stored one after the other are merged, the third wire of a T splits
+  them again, and the list comes out in another ORDER (measured: `{300 0 400 0} {400 0 500 0}
+  {400 0 400 100}` with it off, `{400 0 500 0} {400 0 400 100} {300 0 400 0}` with it on). A
+  fixture built before the suite's settings and built AGAIN after them has two orders:
+  compare wire lists sorted, and name a wire by its place, never by its index, after a
+  rebuild (row P9 of `test_hover_wire_end_2330`).
 - **In the Waveform Viewer a right-button box in one strip moves the X of EVERY strip of
   its sub-window** (the strips of a sub-window show one X; only the Y is the strip's own).
   A row that zooms one strip and then expects "the untouched strip" on the whole run reads

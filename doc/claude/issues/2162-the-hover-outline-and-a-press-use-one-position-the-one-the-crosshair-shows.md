@@ -171,8 +171,9 @@ old code moved a block under no outline, the block is now outlined before the pr
   wire or a label (84). Over all 48830 places of a sheet at every fifth pixel, no outline is
   on and the press's pin test finds a pin: bench 24 (44 before the round), its block 248
   (287 before). The same class at a junction of wires: with nothing selected a click with
-  the crosshair on the junction begins a wire and selects nothing while the outline is on
-  one of the wires, before the round and after (still so: issue 2223, Open 1).
+  the crosshair on the junction begins a wire and selects nothing while the outline was on
+  one of the wires, before the round and after it. Since issue 2330 the outline there is a
+  dashed box on the wires' end, the point the wire begins from; the click is as it was.
 - **The release in the Cadence profile that keeps only the clicked object of a larger
   selection** asks this position too since issue 2224 (`handle_button_release()`); until
   then it read the snapped pointer whether or not a crosshair is drawn.

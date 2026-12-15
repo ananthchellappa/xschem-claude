@@ -5865,6 +5865,42 @@ static int hover_press_pin(double ax, double ay, const Selected *obj, Selected *
   return 1;
 }
 
+/* WHAT A PRESS DOES ON A WIRE'S END BEFORE IT SELECTS (issue 2330): the answers of
+ * press_wire_end(), the one test of handle_button_press() and of the dashed outline. */
+#define PRESS_END_NONE 0  /* nothing: the press goes on to select */
+#define PRESS_END_GRAB 1  /* fluid editing: the FREE end is grabbed, a drag moves it (issue 0017) */
+#define PRESS_END_TRY  2  /* the free end is not under the grab's handle: the grab is tried,
+                           * selects the wire, hands the press on, and a wire is begun */
+#define PRESS_END_WIRE 3  /* a wire is begun at the end (the stock gesture) */
+static int press_wire_end(const Selected *sel, int state, int intuitive, int *which);
+
+/* THE WIRE'S END A PLAIN PRESS WOULD BEGIN A WIRE FROM (issue 2330), asked by draw_hover() alone,
+ * where hover_press_pin() found no pin for the press. On the point where wires meet with no pin
+ * on it a plain press begins a wire (a click leaves it in hand, a drag draws it) before anything
+ * is selected, and the dashed outline was on one of the wires, which that press does not take.
+ * 1 and *esel (type WIRE_END, n the wire, col its end, 1 or 2) when the press would begin a
+ * wire there, else 0. The question is press_wire_end()'s, the function the press itself calls
+ * for its two wire arms: no copy of its test is kept here. What is kept here, as in
+ * hover_press_pin(), is what the press settles BEFORE it comes to those arms (a click of the
+ * net highlight modes, the persistent wire or line tool at rest, which begins a wire at ANY
+ * place) and the picks written in Tcl that hold the canvas's press. */
+static int hover_press_wire_end(const Selected *obj, Selected *esel)
+{
+  int which = 0, arm;
+  if(obj->type != WIRE) return 0;   /* spares every other motion the questions below */
+  if(xctx->ui_state & (NET_HILIGHT | NET_UNHILIGHT)) return 0;
+  if(xctx->last_command && !xctx->readonly && tclgetboolvar("persistent_command")) return 0;
+  arm = press_wire_end(obj, 0, xctx->intuitive_interface || tclgetboolvar("cadence_compat"), &which);
+  if(arm != PRESS_END_WIRE && arm != PRESS_END_TRY) return 0;
+  tclvareval("expr {[llength [info commands ::cmdmode::holds]] && [cmdmode::holds {", xctx->top_path,
+             ".drw} <ButtonPress-1>]}", NULL);
+  if(tclresult()[0] == '1') return 0;
+  esel->type = WIRE_END;
+  esel->n = obj->n;
+  esel->col = (unsigned int)which;
+  return 1;
+}
+
 void draw_hover(int force)
 {
   int sdw = xctx->draw_window, sdp = xctx->draw_pixmap;
@@ -5883,12 +5919,14 @@ void draw_hover(int force)
     /* A selected object is outlined too: the cue answers the pointer whatever the object's
      * state, and the selection outline shows through the dash gaps (decision doc §4).
      * The outline is on the object a press would take: both look at action_pos() (issue 2162).
-     * Where that press would take a PIN first, the outline is on the pin (issue 2223). */
+     * Where that press would take a PIN first, the outline is on the pin (issue 2223).
+     * Where it would begin a wire from a wire's END, the outline is on that end (issue 2330). */
     double ax, ay;
     Selected psel;
     action_pos(&ax, &ay);
     newsel = find_closest_obj(ax, ay, 0);
     if(hover_press_pin(ax, ay, &newsel, &psel)) newsel = psel;
+    else if(hover_press_wire_end(&newsel, &psel)) newsel = psel;
   } else {
     newsel.type = 0; newsel.n = 0; newsel.col = 0;
   }
@@ -6576,28 +6614,33 @@ static int add_wire_from_inst(Selected *sel, double mx, double my)
   return res;
 }
 
+/* WHICH END OF THE WIRE `sel` A PLACE IS EXACTLY ON: 1 (x1, y1), 2 (x2, y2), 0 when it is on
+ * neither or `sel` is no wire. The one spelling of that test for add_wire_from_wire(),
+ * grab_free_wire_vertex() and press_wire_end() (issue 2330). */
+static int wire_end_on(const Selected *sel, double mx, double my)
+{
+  int n;
+  if(sel->type != WIRE) return 0;
+  n = sel->n;
+  if(mx == xctx->wire[n].x1 && my == xctx->wire[n].y1) return 1;
+  if(mx == xctx->wire[n].x2 && my == xctx->wire[n].y2) return 2;
+  return 0;
+}
+
 static int add_wire_from_wire(Selected *sel, double mx, double my)
 {
   int res = 0;
   int prev_state = xctx->ui_state;
-  int type = sel->type;
-  if(type == WIRE) {
-    int n = sel->n;
-    double x1 = xctx->wire[n].x1;
-    double y1 = xctx->wire[n].y1;
-    double x2 = xctx->wire[n].x2;
-    double y2 = xctx->wire[n].y2;
+  if(wire_end_on(sel, mx, my)) {
     dbg(1, "add_wire_from_wire\n");
-    if( (mx == x1 && my == y1) || (mx == x2 && my == y2) ) {
-      log_selection_let_go();          /* issue 2242: this press drops what was selected */
-      unselect_all(1);
-      start_wire(xctx->mousex_snap, xctx->mousey_snap);
-      if(prev_state == STARTWIRE) {
-        tcleval("set constr_mv 0" );
-        xctx->constr_mv=0;
-      }
-      res = 1;
+    log_selection_let_go();          /* issue 2242: this press drops what was selected */
+    unselect_all(1);
+    start_wire(xctx->mousex_snap, xctx->mousey_snap);
+    if(prev_state == STARTWIRE) {
+      tcleval("set constr_mv 0" );
+      xctx->constr_mv=0;
     }
+    res = 1;
   }
   return res;
 }
@@ -6642,6 +6685,18 @@ static int edit_line_point(int state)
   return 0;
 }
 
+/* WHICH END OF WIRE n A PLACE IS ON BY THE GRAB'S HANDLE (a square about each end that keeps
+ * its size on the screen): 1, 2, or 0. End 1 is asked first, as edit_wire_point() always asked.
+ * The one spelling of that test for edit_wire_point() and press_wire_end() (issue 2330). */
+static int wire_handle_at(int n, double ax, double ay)
+{
+  double ds = xctx->cadhalfdotsize * 2 * xctx->zoom;
+  xWire *p = &xctx->wire[n];
+  if(POINTINSIDE(ax, ay, p->x1 - ds, p->y1 - ds, p->x1 + ds, p->y1 + ds)) return 1;
+  if(POINTINSIDE(ax, ay, p->x2 - ds, p->y2 - ds, p->x2 + ds, p->y2 + ds)) return 2;
+  return 0;
+}
+
 /* sets xctx->shape_point_selected */
 static int edit_wire_point(int state)
 {
@@ -6653,7 +6708,6 @@ static int edit_wire_point(int state)
    wire_n = xctx->sel_array[0].n;
   /* wire point: Check is user is clicking a control point of a wire */
   if(wire_n >= 0) {
-    double ds = xctx->cadhalfdotsize * 2 * xctx->zoom;
     xWire *p = &xctx->wire[wire_n];
     double ax, ay;  /* the end under the one position of the press: with the crosshair ON a
                      * free end the end is grabbed wherever the arrow is in the grid cell
@@ -6664,14 +6718,11 @@ static int edit_wire_point(int state)
     /* C4: tolerance zone around each endpoint (was exact snap-match). Free/connected wire
      * endpoints are still consumed earlier by grab_free_wire_vertex / add_wire_from_wire;
      * this forgiving zone applies when the wire reaches edit_wire_point (already selected,
-     * or a near-endpoint click that missed those paths). */
-    if(POINTINSIDE(ax, ay, p->x1 - ds, p->y1 - ds, p->x1 + ds, p->y1 + ds)) {
-      xctx->shape_point_selected = 1;
-      p->sel = SELECTED1;
-    }
-    else if(POINTINSIDE(ax, ay, p->x2 - ds, p->y2 - ds, p->x2 + ds, p->y2 + ds)) {
-      xctx->shape_point_selected = 1;
-      p->sel = SELECTED2;
+     * or a near-endpoint click that missed those paths). The zone is wire_handle_at()'s. */
+    switch(wire_handle_at(wire_n, ax, ay)) {
+      case 1: xctx->shape_point_selected = 1; p->sel = SELECTED1; break;
+      case 2: xctx->shape_point_selected = 1; p->sel = SELECTED2; break;
+      default: break;
     }
     if(xctx->shape_point_selected) {
       /* move one wire selected point (undo push owned by move_objects START) */
@@ -6717,17 +6768,51 @@ static int wire_endpoint_is_free(int n, int which)
  * case. */
 static int grab_free_wire_vertex(Selected *sel, double mx, double my, int state)
 {
-  int n, which = 0;
-  if(sel->type != WIRE) return 0;
-  n = sel->n;
-  if(mx == xctx->wire[n].x1 && my == xctx->wire[n].y1) which = 1;
-  else if(mx == xctx->wire[n].x2 && my == xctx->wire[n].y2) which = 2;
+  int n, which = wire_end_on(sel, mx, my);
   if(!which) return 0;                               /* press not on an endpoint */
+  n = sel->n;
   if(!wire_endpoint_is_free(n, which)) return 0;     /* free/dangling ends only */
   unselect_all(1);
   select_object(xctx->mousex, xctx->mousey, SELECTED, 0, sel);
   rebuild_selected_array();
   return edit_wire_point(state); /* sets shape_point_selected + move_objects(START); commit-on-release */
+}
+
+/* WHAT A PRESS DOES ON A WIRE'S END BEFORE IT SELECTS (issue 2330). ONE test, asked by
+ * handle_button_press() for its two wire arms and by the dashed outline (draw_hover(), through
+ * hover_press_wire_end()), so that the outline cannot say another thing than the press does:
+ * before this, on the point where wires meet the outline was on a wire while a plain click
+ * selected nothing and left a new wire in hand.
+ * `sel` is the object under the action position (find_closest_obj()), `state` the modifiers of
+ * the press (0 for the outline: a plain press), `intuitive` the interface (the Cadence-style
+ * settings force it). The place asked is the pointer's snap point, where the press has always
+ * looked for the end. Answers PRESS_END_NONE when `sel` is no wire, the snap point is on
+ * neither of its ends, the wire is already selected (the press picks it up), the window is
+ * read-only or the interface is not the intuitive one; else *which is the end (1 or 2) and the
+ * answer is, in the press's own order:
+ *   PRESS_END_GRAB  with fluid editing and no Shift and no Ctrl, on a FREE end (no pin and no
+ *                   other wire on it) that is under the grab's handle: the end is grabbed
+ *   PRESS_END_TRY   the same end, but not under the handle (the arrow is further from the end
+ *                   than the handle is wide, with no crosshair standing for it): the grab is
+ *                   tried, selects the wire, and hands the press on, which begins a wire
+ *   PRESS_END_WIRE  every other end: a wire is begun there
+ * Nothing is changed here; the press then calls grab_free_wire_vertex() and
+ * add_wire_from_wire(), which do the work and ask the same helpers. */
+static int press_wire_end(const Selected *sel, int state, int intuitive, int *which)
+{
+  int w;
+  if(xctx->readonly || !intuitive) return PRESS_END_NONE;
+  w = wire_end_on(sel, xctx->mousex_snap, xctx->mousey_snap);
+  if(!w) return PRESS_END_NONE;
+  if(xctx->wire[sel->n].sel) return PRESS_END_NONE;
+  if(which) *which = w;
+  if(!(state & (ControlMask | ShiftMask)) && tclgetboolvar("fluid_editing") &&
+     wire_endpoint_is_free(sel->n, w)) {
+    double ax, ay;
+    action_pos(&ax, &ay);
+    return wire_handle_at(sel->n, ax, ay) ? PRESS_END_GRAB : PRESS_END_TRY;
+  }
+  return PRESS_END_WIRE;
 }
 
 /* `fluid` = fluid_editing (C4). Corners grab whenever this editor is reached (the caller
@@ -11563,15 +11648,22 @@ static void handle_button_press(int event, int state, int rstate, KeySym key, in
         * wire-draw mode). Plain drag only; connected ends fall through to
         * add_wire_from_wire() below (draw a new branch wire). Gated on fluid_editing (C4:
         * this is first-click tip grab of a wire end) so it toggles with the rest of fluid
-        * editing; stock behavior is unchanged. Must run BEFORE add_wire_from_wire. */
-       if(!xctx->readonly && fluid_editing && intuitive && !already_selected &&
-          !(state & (ControlMask | ShiftMask))) {
-         if(grab_free_wire_vertex(&sel, xctx->mousex_snap, xctx->mousey_snap, state)) return;
-       }
-
-       /* Clicking and drag on a wire end -> drag a new wire */
-       if(!xctx->readonly && intuitive && !already_selected) {
-         if(add_wire_from_wire(&sel, xctx->mousex_snap, xctx->mousey_snap)) return;
+        * editing; stock behavior is unchanged. Must run BEFORE add_wire_from_wire.
+        * Which of the two arms takes the press is press_wire_end()'s answer (issue 2330):
+        * the dashed outline asks the same function, so it is on the END where a wire is
+        * begun. The arms themselves are what they were, in the order they were. */
+       switch(press_wire_end(&sel, state, intuitive, NULL)) {
+         case PRESS_END_GRAB:
+         case PRESS_END_TRY:
+           if(grab_free_wire_vertex(&sel, xctx->mousex_snap, xctx->mousey_snap, state)) return;
+           /* the grab's handle said no: the press goes on to the stock gesture */
+           /* FALLTHROUGH */
+         case PRESS_END_WIRE:
+           /* Clicking and drag on a wire end -> drag a new wire */
+           if(add_wire_from_wire(&sel, xctx->mousex_snap, xctx->mousey_snap)) return;
+           break;
+         default:
+           break;
        }
 
        /* In intuitive interface a button1 press with no modifiers will

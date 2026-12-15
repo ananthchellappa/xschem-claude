@@ -479,6 +479,23 @@ the window's, and a sheet "cut in two by Netlist and Run" is this and no pass of
   field that rides with a selected object (as `selected_point[]` of a polygon does) must be
   taken into the walk. The band of a pick mode (`xctx->nl_probe`) has no line. Rows:
   `tests/headless/test_rectangle_line_2251.tcl`.
+- **Which of the press's two wire arms takes a wire's end is ONE function's answer (issue
+  2330): `press_wire_end()` (callback.c).** `handle_button_press()` asks it once and then calls
+  `grab_free_wire_vertex()` (fluid editing, no Shift and no Ctrl, a FREE end) and
+  `add_wire_from_wire()` (every other end of a wire that is not selected: the stock gesture;
+  a click leaves the wire in hand with `cadence_compat` or `persistent_command` on, and with
+  both off the release gives it up) in the order they always had; the dashed hover outline asks
+  the same function (`hover_press_wire_end()`), so it is a box on the END where a wire would
+  be begun and stays on the wire where the end is grabbed. The geometry has one spelling each:
+  `wire_end_on()` (the snap point exactly on an end) and `wire_handle_at()` (the grab's handle
+  about an end, read at `action_pos()`; `edit_wire_point()` asks it too). A free end whose
+  handle the arrow is outside of (no crosshair standing for the pointer, zoomed in) is still
+  TRIED by the grab, which selects the wire and hands the press on to the stock gesture: the
+  answer `PRESS_END_TRY` keeps that road as it was, select and unselect included. A new arm
+  between the pin test and these two, or a new condition in either, goes INTO
+  `press_wire_end()`, or the outline lies again. Nothing of move.c, of the follow set or of a
+  pass is touched. Rows: `tests/headless/test_hover_wire_end_2330.tcl` (band N holds the
+  press as it was, band W walks outline against click, row T1 holds the one call).
 - Tip/edge grabs (`grab_free_wire_vertex`, `try_grab_shape_point`) bypass
   `select_attached_nets` → **no** `stretch_select`, no fluid pipeline.
 - Mid-drag transforms: ALT-R = `ROTATE|ROTATELOCAL` (callback.c:5100), Shift-R = `ROTATE`,

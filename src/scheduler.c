@@ -8642,7 +8642,10 @@ static int xschem_cmds_h(Tcl_Interp *interp, int argc, const char *argv[], int *
      *   Where a plain press would take a PIN of an instance (pin selection on, issue
      *   2223) the outline is on the pin and the dict is {type pin index <instance>
      *   layer <pin> id <the instance's id> name {<the instance's name>}}, the row
-     *   `xschem selection` gives a selected pin. */
+     *   `xschem selection` gives a selected pin.
+     *   Where a plain press would begin a wire from a wire's END (issue 2330) the
+     *   outline is on that end and the dict is {type wire_end index <wire> layer
+     *   <1 or 2: which end> id <the wire's id> name {}}. */
     else if(!strcmp(argv[1], "hover"))
     {
       if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
@@ -12428,7 +12431,8 @@ static int object_type_from_name(const char *s)
  * (no outer braces — the single-object `object` command returns this verbatim;
  * the `objects` list enumerator wraps each in {...} to make a list element.)
  * 'type' is one of WIRE/ELEMENT/xRECT/LINE/POLYGON/ARC/xTEXT (and, from `hover`
- * alone, INST_PIN: i the instance, c the pin, id and name the instance's); i is the array
+ * alone, INST_PIN: i the instance, c the pin, id and name the instance's; and WIRE_END:
+ * i the wire, c its end, 1 or 2, id the wire's); i is the array
  * index; c is the layer (the real per-layer layer for graphical types, the
  * fixed display layer otherwise, or the text's own .layer). id is the stable
  * id (-1 for text, which has none yet); name is the instance name (empty for
@@ -12449,6 +12453,7 @@ static void object_descriptor(char *buf, int bufsz, int type, int i, int c)
     case xTEXT:   tname = "text";     id = (int)xctx->text[i].id; break;
     case INST_PIN: tname = "pin";     id = (int)xctx->inst[i].id; /* `hover` alone: i=inst, c=pin */
                   name = xctx->inst[i].instname ? xctx->inst[i].instname : ""; break;
+    case WIRE_END: tname = "wire_end"; id = (int)xctx->wire[i].id; break; /* `hover` alone: i=wire, c=end */
     default:      tname = "unknown";  break;
   }
   my_snprintf(buf, bufsz, "type %s index %d layer %d id %d name {%s}",
