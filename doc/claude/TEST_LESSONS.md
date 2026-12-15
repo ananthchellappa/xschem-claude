@@ -1715,6 +1715,16 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   takes a leftover mark down runs at the entry of `callback()`: one `hover` between two
   typed lines hides a fault that a script meets (rows T of the same suite give the lines
   with nothing between; row W-unselect has the event).
+- **The engine's pointer place is written by events that carry no pointer** (2026-12-14, issues 2273, 1910). Every
+  event that reaches `callback()` writes the place, and a FocusIn brings pixel 0,0 (an Expose a pixel of the top
+  row). In the Waveforms window a plain, a Shift and a Ctrl wheel notch took their strip from that place, so a
+  notch sent right after a form closed or a window was raised acted for the FIRST strip: the suite
+  `test_wave_bare_strip_gesture_2273` was red in 2 of 27 display runs for it, and the fault was the product's and
+  older than the suite (in the user's form, with a real pointer: 9 notches of 9 acted for the first strip). The
+  notch now takes the strip under its own pixel (`wviewer::wheel`, `wviewer::strip_at_pixel`). For a row: an
+  intermittent red after a focus change is read by case before it is called a flake; a row that needs the
+  engine's place repeats its Motion until the place is the one it sent (the suites' `i_point` and `j_point`,
+  bounded, with a red of their own when the place never arrives), and never sleeps instead.
 
 ## 4. `xschem` command and data traps
 
@@ -2490,6 +2500,14 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   `M1` at all nine. Row `K13b` of `test_rdw_window_1245` asserted `R1` and was red in the display lane of a whole
   run (its view there was not read; alone, at the window's starting size, it passed). Find the point at run
   time (the row's own pair is), or read a fixed point without asserting it.
+- **"This is the only tab" is not a count of places** (2026-12-14, issue 2292). With a Waveform Viewer window
+  beside the one tab the engine counts two places, so a test by the count took Ctrl-w and the tab menu's
+  `Close tab` down the road of a tab among others, and the key wrote no line to the session log. Ask the engine
+  what the close would do (`xschem get close_ends`) and tell a viewer's place by `window_is_viewer`
+  (`one_tab_stands`, `src/xschem.tcl`). A Waveform Viewer window beside the sheet is the user's common state:
+  drive every row about tabs, closes and the session log with one open too. Row `WA2194-R4` of
+  `test_ase_run_entries_write_run_line_2194` had been green only because the door wrote nothing: a row that
+  reads "the log ends with X" after a door also asserts that the door's own line is there.
 
 ## 5. Registration, gates and flakes
 
@@ -2861,6 +2879,15 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   above passed in the fence, which starts each newly registered suite as the regression starts it but ALONE, and
   one of them 8 times more alone. A row that needs one view, or another writer to follow, can pass every run
   alone and be red beside the other lane. A red there is read by case before it is called a flake.
+- **A reworded sentence is grepped for in EVERY suite before the gate** (2026-12-14, issue 2299). The replay
+  door's end sentence went from one count ("<n> requests were refused ...") to one count per kind. Three suites
+  that count it were turned with the change; a fourth, `test_ase_results_save_select_write_answer_2257`, kept the
+  old pattern, matched nothing, and its rows `D2257-P2R6` and `D2257-P2R7` were red in the display lane of the
+  whole run (`endsaid {}` where 1 was expected). Nothing before the gate ran it where those rows run: they need
+  the session log, so the plain display arm and `--nogui` each pass with 2 checks and `--logdir` runs 15. When a
+  change rewords a sentence or changes a sub-command's answer, grep `tests/` for the OLD words and for the
+  pattern a suite would use to read them, and run every suite the grep names on the arm where its rows run
+  (`run_suites.sh --logdir` for rows about the session log), not only the suites the change's author ran.
 
 ### A stand-in that stops a close is bypassed when the road changes (issue 1978)
 
@@ -3468,6 +3495,11 @@ the full regression. When a row is added that calls `ase::sim_register`, put
   file. The reader drove it in four minutes. Where a door can be driven (this one can, on a
   display, with the pointer warped), drive it before writing what it does; where it cannot,
   write "not known", not what the code seems to say.
+- **A reader's own list of what it did not drive is the next brief** (2026-12-14, the replay door's second
+  part). The closing read handed back "holds" with a list of roads it had not driven. Sent back to the same
+  reader as an addendum, that list found the one fault that mattered (a Waveform Viewer window beside the one
+  tab: no line written), which three passes and two reads had not met. A list of roads not driven is never
+  filed as a limit before someone has driven the ones a user meets daily.
 - **A copy of `src/` kept as "the code before" needs the tree's other folders beside it.**
   The binary finds its libraries from where it stands. A suite whose fixture names its own
   libraries ran true on a bare copy; `test_cadence_drag`, which loads a sheet of the tree, read

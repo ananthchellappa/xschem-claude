@@ -5326,7 +5326,12 @@ to a checkout this branch cannot see. Do not "reclaim" them.
 - **2263** to **2266**, **2275** to **2277**, **2280**, **2281** and **2287** to **2291**, taken on 2026-12-13 and 2026-12-14 by the driver of the batch `doc/claude/left_1915_batch/` for the SECOND LANDING of the SECOND HALF of its twelfth round's third batch (the half lands in three landings: a third was ruled on 14 December for the two items that were not ready, a card of the live page); each has an issue file whose first line says what it is. Each one, so that a search for a single number finds this line: 2263 2264 2265 2266 2275 2276 2277 2280 2281 2287 2288 2289 2290 2291.
 - **2256**, **2273**, **2274** and **2292** to **2299** are HELD for that half's THIRD LANDING (2273 and 2274 for the Waveforms window's box and pan, 2292 to 2299 for the second part of the replay door; 2256 names nothing yet; the numbers it does not use are freed at its landing). Do not mint from them. Each one, so that a search for a single number finds this line: 2256 2273 2274 2292 2293 2294 2295 2296 2297 2298 2299.
 
-**The next free number is 2300.**
+~~**The next free number is 2300.**~~
+
+- **2273**, **2274** and **2292** to **2301**, taken on 2026-12-14 by the driver of the batch `doc/claude/left_1915_batch/` for the THIRD LANDING of the SECOND HALF of its twelfth round's third batch; each has an issue file whose first line says what it is. All but two of them are numbers the line above held; **2300** and **2301** were minted during the landing for the autosave follow-up (a session does not remove or write over an autosave file it did not write; a window notes its sheet's file time at every load). Each one, so that a search for a single number finds this line: 2273 2274 2292 2293 2294 2295 2296 2297 2298 2299 2300 2301.
+- **2256**, held by the lines above, was not used: no issue file has that number and it names nothing. It is free again, like any number below the pointer that was never taken: mint it only by the two checks at the head of this file.
+
+**The next free number is 2302.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**
 It used to carry a trailing clause naming the number just taken, and the recipe's `tail -n1` then

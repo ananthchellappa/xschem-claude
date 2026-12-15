@@ -6968,3 +6968,98 @@ third landing.
 
 This entry, the two before it and the numbers in `doc/claude/issues/NUMBERING.md` are a commit of their
 own on top of the gated one, text only.
+
+## The twelfth round's third batch, second half, third landing: the replay door's second part, the Waveforms window's box and pan, the autosave follow-up
+
+The third landing holds the three items the second left: four commits on the user's head `330153c7f` (the
+replay door's second part is two), in
+the merge copy `/home/analog/g14t3`, each built in a linked copy of its own by a builder, read by a second
+reader, repaired, read again, and passed a last time under the driver's own reading of the diff. All three
+went through more passes than planned, because each closing read found something the pass before it had
+made or had left in its path.
+
+- **The autosave follow-up** (`a5cc16db5`; issues 2300, 2301): a session does not remove or write over an
+  autosave file it did not write. A save, a first edit and a close keep another session's file aside where
+  it can be copied and leave it with one sentence where it cannot; a file a save left gets the save's time,
+  so every later tab and session treats it as earlier work it was not asked about; a window notes its
+  sheet's file time at every load, a quiet one too. The closing read drove 21 roads on two arms and four
+  close-button roads (8 of the 21 lose the other session's bytes on the code before). Its re-read of the
+  last pass measured one older fault on the road the pass had opened (`Yes` at `Recover unsaved changes?`
+  about a file that cannot be read left an empty sheet under the cell's name, and a save wrote it over the
+  cell); it was cured in one place. C changed (`src/save.c`, `src/xschem.h`, `src/font.c`).
+- **The Waveforms window's box and pan** (`9eae981b0`; issues 2273, 2274): a right-button box, a wheel step
+  and a middle-button pan made in a strip that never held a waveform act through the first strip that
+  holds one; the box and the pan ask the wheel's question before the master's window is handed to another
+  strip (`waves_hand_x()`, `src/callback.c`). Three closing reads each found a HIGH made on the way (a
+  first strip on `Log X`; a wheel notch during a drag; a middle drag begun left of the plot that opened a
+  twin); the cure that stood is by construction: a middle drag is handed to the acting strip and never
+  makes a twin. Then the item's own suite was red about one display run in ten. The cause was the
+  product's and older: a plain, a Shift and a Ctrl notch took their strip from the engine's pointer, which
+  a FocusIn also writes (pixel 0,0, in the first strip). One line of `wviewer::wheel` makes the notch take
+  the strip under its own pixel, as the one-axis chords do since issue 1910. Measured in the user's form
+  with a real pointer: before, each notch after a form closed acted for the first strip (9 of 9); after,
+  for the pointed one (9 of 9). This decides issue 1910's Open 1 under the delegation (page card
+  `i-chase-a-wheel-notch-takes-the-strip-under-its-own-position`). The keys and the cause in C are left.
+- **The replay door, second part** (`8175022f0` and `c218725d6`; issues 2292 to 2299): the tab bar's `+` and `Close tab`
+  write their lines; a tab's line stands before the lines of its way up and before the save of a close
+  answered `Yes`; Ctrl-w on the one tab writes the line of the clear; the door's own line names its file
+  with its size and checksum and a copy is what is replayed; a typed open of several files writes every
+  file's line; a typed line keeps the commands after a door; a replayed line that would open the sheet in
+  front again asks; a replayed log starts no simulator of the editor and writes no netlist; the end
+  sentence names each kind of line held back. C changed. The closing reader's list of roads it had not
+  driven was sent back to it as an addendum, and that found the one that mattered: with a Waveform Viewer
+  window beside the one tab (the user's common state) the engine counts two places, the old road ran and
+  the key wrote no line. A fourth, small pass (`c218725d6`) tells the one tab as the close itself does
+  (`xschem get close_ends`, and every other place a viewer's window), for the key and for the tab menu's
+  `Close tab`; one row of issue 2194's suite, green only because no line was written, was turned. Left with cards: separate windows (the way up is
+  carried out in the window the replay has in front), a replayed way up that keeps a block's autosave
+  file.
+
+## The third landing at the gate: two runs; one suite red in the first, a suite of the tree that still read a sentence the landing reworded, turned; the second green
+
+Before the gate, in the merge copy with the three items and the fourth pass (`c218725d6`): the fence (28
+runs, none failed, no file left in a startup folder), the items' 37 suites on the arm with the session
+log (37 pass), 17 suites on the display arm and with the session log after the fourth pass (34 runs, none
+failed), and the two suites that pass changed, started as the regression starts them on both arms.
+
+**The first whole regression** (pid 288071, 22:25 to 23:21 on 14 December at `c218725d6`, alone):
+`cases=1131 blocks=1130 counted_failures=3 skips=960 elapsed=3400s`, no live-peer line, the copy clean.
+The three counted lines are ONE suite on the display arm, a suite of the tree this landing does not
+register and had not changed: `headless/test_ase_results_save_select_write_answer_2257`, rows `D2257-P2R6`
+and `D2257-P2R7`, and its harness line. Both rows differ from their expectation in one word (`endsaid {}`
+where `endsaid 1` was expected). By case: a fault of the landing's own work, in a test. The replay door's
+end sentence now names each kind of line held back with its own count (`replay_runs_say`, issue 2299);
+the suite counted the sentence by its older words, matched nothing, and so read no sentence. Three
+suites that count the same sentence had been turned with the change; this fourth was missed, and nothing
+before the gate ran it where those rows run (they need the session log: 2 checks on the plain display
+arm and without a display, 15 with the log).
+
+The repair is `93852b8ee` (one test file, one line: the count is the sum of the kinds, as in the three
+siblings; no product text). A grep of `tests/` found no other reader of the older words. Before it was
+committed: the suite on three arms (2, 15 and 2 checks, all pass) and as the regression starts it on
+both arms (pass).
+
+**The second whole regression** (pid 787193, 23:26 on 14 December to 00:25 on 15 December at `93852b8ee`, alone):
+`planned_cases=1131 cases=1131 blocks=1130 counted_failures=0 skips=960 elapsed=3575s`, no live-peer line, no block with a failure, no start that failed, the copy clean, nothing left behind. The turned suite is green in it on both arms (2 checks without a display, 15 on the display arm, where rows `D2257-P2R6` and `D2257-P2R7` run). The figures of cases and skips are those of the first run: the repair registers nothing.
+
+## The twelfth round's third batch, second half, third landing, lands
+
+15 December 2026, by the driver. The user's tree was read first: branch `fluid-editing` at `330153c7f`, no tracked
+change. At 00:26 it was moved by `git merge --ff-only` to `93852b8ee`: the autosave follow-up, the
+Waveforms window's box and pan, the replay door's second part with its fourth pass, and the turned
+suite, five commits (issues 2273, 2274, 2292 to 2301). Six C files and a header moved (`src/actions.c`,
+`src/callback.c`, `src/font.c`, `src/save.c`, `src/scheduler.c`, `src/xinit.c`, `src/xschem.h`),
+`src/Makefile.in` did not and no source file is new, so the tree needs a `make` and no `configure`; the
+rebuild was started at once, serial and niced, and the user is told "restart any open xschem" when it
+has ended.
+
+With this landing the second half of the twelfth round's third batch is in the tree whole. Beside
+the second run one reviewer was at work, on a patch handed over from the private tree; each of its
+starts goes through the guard, which sleeps while the hold file stands.
+
+What follows is recorded in the next entry: the debts filed in the owed ledger, the look cards on the
+page, the port's cut on the head the tree has by then and that tree's whole regression over it, the
+hand-over.
+
+This entry, the two before it and the numbers in `doc/claude/issues/NUMBERING.md` are a commit of their
+own on top of the gated one, text only.
