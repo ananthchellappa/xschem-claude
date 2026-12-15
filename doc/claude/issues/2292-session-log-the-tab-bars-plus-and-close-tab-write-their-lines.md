@@ -84,6 +84,22 @@ arm, red before the change).
   question was answered `No` to. A close answered `Cancel` writes no line of the key.
   Given again, such a log ends on the cleared sheet as the session did, and a save after
   it writes no file the session did not write. Rows `K1` to `K9`.
+- A WAVEFORM VIEWER'S WINDOW BESIDE IT DOES NOT MAKE THE ONE TAB TWO. The engine keeps a place
+  for a viewer's window, which holds no schematic, and counts it (`xschem get ntabs`); the
+  key and the tab menu's `Close tab` told the one tab by that count. Measured on
+  2026-12-14: the bench in the one tab, a Waveform Viewer's window open (an ASE-L session
+  brings one), Ctrl-w, a wire: the sheet was cleared, the viewer's window stayed, and the
+  log held the wire alone; given again, the wire was drawn on the bench the session had
+  dropped. `Close tab` did the same; File > `Close schematic` wrote `xschem exit` there.
+  Now both ask `one_tab_stands`: the main window's sheet is in front, the engine has no
+  other schematic to bring into it (`xschem get close_ends`, the test of the `exit`
+  branch's own arms), and every other place it keeps is a viewer's window
+  (`window_is_viewer`). The close itself is as it was, and so is the viewer's window after
+  it; only the line is new. With a viewer's window and a second tab nothing differs.
+  Rows `V1` to `V10`. Row `WA2194-R4` of `test_ase_run_entries_write_run_line_2194` was
+  turned by it: the part of a session's log after the box's `Stop it and close` ends with
+  the key's `xschem exit` now, and given again it ends on the cleared sheet, as the session
+  did (it ended on the bench the session had dropped).
 - `xschem new_schematic destroy <tab>` THAT CLOSES NOTHING, AS A LINE OF A LOG GIVEN AGAIN,
   STOPS THE REPLAY (`replay_close_stop()`, the dispatcher's `new_schematic` branch): one
   sentence in the Command window says which line, that it closed no tab or window, and why
@@ -133,7 +149,9 @@ saves at its question: the tab's line before the save's; the files a replay writ
 the session's, byte for byte; `Yes` then `Cancel`), `E1`, `E2` (a close whose walk raises an
 error holds nothing back), `K1` to `K9` (Ctrl-w on the one tab: the line of the clear at the
 top level, one level down, answered `No`, `Cancel`, `Yes`; given again, with a save after
-it), `G1`, `Z`. Rows
+it), `V1` to `V10` (a Waveform Viewer's window beside the one tab: Ctrl-w with nothing
+unsaved, answered `No`, `Cancel`, one level down; given again; a guard with a second tab;
+the tab menu's `Close tab`), `G1`, `Z`. Rows
 `C5` and `G1` read the lines word for word and were turned: the tab's line is the
 close's to write. The rows that save put the fixture's files back as they were after each
 second xschem. Tip `ctrl-w-on-the-one-tab-is-a-log-line`.

@@ -1968,3 +1968,147 @@ running, nothing under /tmp was removed. No tool call was refused.
 ### Time (third repair pass)
 
 Start 19:38:35 by `date`; this section written at 20:28:21. Guard waits 1 s.
+
+## Fourth, small pass
+
+Asked by `/home/analog/gbs15/R14/prompts/Cr5.md` on the addendum to the closing read
+(`/home/analog/gbs15/driver/verify14_C8.md`, its V1) and the ruling
+`/home/analog/gbs15/R14/rulings14_C9.md` (one point to build, papers). On top of
+`251645469`, nothing committed. Work folder `/home/analog/gbs15/R14/C/r5/`.
+
+### What is built, where, and the case red without it
+
+**Ctrl-w on the one tab writes its line also where a Waveform Viewer's window stands beside
+it.** `one_tab_stands` (new, `src/xschem.tcl`): 1 where the main window's sheet is in
+front, the engine has no other schematic to bring into it (`xschem get close_ends`), and
+every other place of `xschem windows` is a viewer's window (`window_is_viewer`).
+`close_one_tab` asks it in place of the count of tabs; the close's steps and the line are
+as they were. No C moved.
+
+Red on the text as it stood (`logs/red_rV.out`, my probe `rV.tcl`: the suite's kind of
+second xschem, a saved state of the bench's cell made in the fixture's library, its
+session, `wviewer::open`): the state reads `1 .drw tb.sch 0 0 0`; Ctrl-w (`v1`) clears the
+sheet, the viewer's window stays, the log holds the later wire alone. Green
+(`logs/g_rV.out`): the log holds `xschem exit`, then the wire.
+
+### Siblings of the one cause, each measured
+
+- **The tab menu's `Close tab` on the one tab: the same hole, cured the same way.** Red
+  (`red_rV.out`, `v2`): the sheet cleared, no line. `tab_ctx_cmd`, arm `close`, tested
+  `.drw` and the count of tabs; it asks `one_tab_stands` before its `xschem exit` now and
+  keeps its test of what the engine wrote. Green (`g_rV.out`, `v2`): `xschem exit`.
+- **File > `Close schematic`: no hole** (`v3`, red and green alike: `xschem exit`). Its
+  rule asks only whether the engine wrote a line.
+- **No other test of "the one tab" by the count in this part.** The other readers of
+  `xschem get ntabs` in `src/xschem.tcl` are not such tests: `hi_descend_house_full` (issue
+  1988: the places taken, where a viewer's window is a place), the answer of
+  `close_schematic_entry`, and the comparison of the count before and after a close in
+  `tab_ctx_cmd` (whether to bring the old tab in front again). `tab_line_way_up`,
+  `tab_line_log` and `tab_close_line` read no count.
+
+### Rows: red before, green now
+
+Suite `test_tab_bar_doors_write_their_lines_2292`, new rows `R2292-V1` to `V10`: `V1`, `V2`
+(nothing unsaved; given again), `V3`, `V4` (answered No: `xschem exit force`; given again),
+`V5` (Cancel: no line), `V6`, `V7` (one level down: the tab's line, the way up, the clear's
+line; given again), `V8` (a guard: a viewer's window and a second tab), `V9`, `V10` (the tab
+menu's `Close tab`, nothing unsaved and answered OK). The session rows read the viewer's
+window after the close against before it (it exists, it is a viewer's, its title).
+With `src/xschem.tcl` as at the start of this pass (`runs/s2292_red.txt`): `V1`, `V2`, `V3`,
+`V4`, `V6`, `V7`, `V9`, `V10` FAIL; `V5`, `V8` and every older row pass. With this pass
+(`runs/s2292_c.txt`): ALL PASS.
+(`runs/s2292_a.txt` and `s2292_b.txt` are the rows' first two runs: the product read as
+wanted in both, and my expected text was wrong about the list of sheets, which holds the
+viewer's place in this suite's second xschem.)
+
+### Row turned: the old claim against the new one
+
+`WA2194-R4` of `test_ase_run_entries_write_run_line_2194` (with the session log only; it
+went red in this pass's first run of the part's suites, `runs/c_mine_logdir.txt`).
+The row gives again, in a fresh xschem, the part of the suite's own log that row `L9`
+made: the bench in the main window, its run under way, Ctrl-w, the box's `Stop it and
+close`.
+- Old claim: the part is the run's line and the stop's line, and both replays (the part,
+  and the part without the stop's line) end on `bench.sch`. True only because the key
+  wrote no line of its clear there: another place stood beside the one tab, and every
+  such place was a viewer's window (the proc stood aside before this pass and takes the
+  close now, so by its two tests it is so).
+- New claim: the part's third line is `xschem exit`, and both replays end on the cleared
+  sheet (`untitled.sch`), as the session did. The whole output with the part's lines:
+  `logs/red_test_ase_run_entries_write_run_line_2194.out` (`say: WA2194-L9 ...`); after
+  the turn `runs/c_2194_logdir.txt`: ALL PASS. Without the session log the row prints its
+  `skip:` line, as before.
+
+### Cards (fourth pass): what the ruling does not spell out
+
+1. **The test asks the engine too.** The ruling names the walk of the other places with
+   `window_is_viewer`; `one_tab_stands` asks that AND `xschem get close_ends`, the very
+   condition of the arm of the `exit` branch that clears and writes no line (the engine's
+   own mark of a viewer's place). Why: the Tcl side's record of viewers can hold a window
+   that is gone; a place taken for a viewer's that is none would make the key write a
+   second `xschem exit` after the engine's own. Where the two differ the proc stands
+   aside, as before this pass. Other: the walk alone. Way back: the first line of
+   `one_tab_stands`.
+2. **One proc for both doors**, and `tab_ctx_cmd` keeps its test of what the engine wrote
+   (`xschem log_action -emitted`). Other: the test written out in each.
+3. **The rows' viewer is the product's own** (`library_new_view`, `ase::session_open`,
+   `wviewer::open` in the suite's second xschem), not a stand-in; it leaves a folder `tb`
+   in the suite's fixture, which is scratch. "With what it showed" is read as: the window
+   exists, is a viewer's, and has the title it had; no pixel is read.
+4. **A replay holds no viewer's window** (these rows open it by script, which writes no
+   line), so the rows that give the log again compare the end with the viewer's place
+   taken out of the session's.
+5. **The tip and the Limit of the third pass are not changed**: no sentence of the tip
+   `ctrl-w-on-the-one-tab-is-a-log-line` is untrue in this state (the quiz's proofs hold,
+   run below), and the Limit about the key over an empty unnamed sheet stands as it is.
+
+### Join (fourth pass)
+
+`src/xschem.tcl` (`one_tab_stands`, the first test of `close_one_tab`, two lines of
+`tab_ctx_cmd`'s arm `close`), `tests/headless/test_tab_bar_doors_write_their_lines_2292.tcl`
+(generated from `/home/analog/gbs15/R14/C/p2/rows/`; its `skip:` line names `P1` to `V10`),
+`tests/headless/test_ase_run_entries_write_run_line_2194.tcl` (row `R4` turned), issue 2292
+(one paragraph, the rows), this receipt. No C, no new file, no list.
+
+### Runs (fourth pass)
+
+All through `/home/analog/gbs15/R14/C/r5/run.sh` (the guard, `nice -n 15 ionice -c 3`,
+`TMPDIR=/home/analog/t14/c5`, `env -u DISPLAY AUDIT_DISPLAY=private`,
+`tests/headless/run_suites.sh`), one after another; verdict lines in
+`/home/analog/gbs15/R14/C/r5/runs/<name>.txt`, one line a run in `runs/runs.log`.
+
+| list | the display | `--logdir` | `--nogui` |
+|---|---|---|---|
+| suite 2292 | ALL PASS, 49 checks (`s2292_c`, 21:40:09; in the 16 again at 21:42:12) | PASS (`c_2292_logdir`, 21:48:20) | PASS (`c_2292_quiz_nogui`, 21:48:32) |
+| the part's 16 | 16 PASS (`c_mine_gui`, 21:42:12) | 15 PASS, 1 FAIL (`c_mine_logdir`, 21:47:05): row `WA2194-R4`, turned above; that suite again after the turn: ALL PASS, 39 checks (`c_2194_logdir`, 21:53:03) | not asked |
+| the family of 12 | 12 PASS (21:42:32) | 12 PASS (21:48:08) | not asked |
+| `test_startup_quiz` | not asked | not asked | PASS (21:48:32) |
+| the 38 that hold a close's or a way up's line (not asked; run because a row outside suite 2292 had moved) | not run | 37 PASS, 1 FAIL (`c_close_logdir`, 21:58:18): `test_rdw_window_1245` row `K13b`, the base's, as before | not run |
+
+The part's 16 were not run a second time as a whole with the session log after the turn
+of `WA2194-R4`: the other fifteen passed in `c_mine_logdir` and nothing they read moved
+after it (the turn is one row's text in suite 2194).
+
+The bound: first change 21:37:35; suite 2292, the part's 16 and the family green on the
+display at 21:42:32; with the session log the family at 21:48:08 and the last of the 16 at
+21:53:03, inside the half hour from this pass's start (21:34:58). Kept in.
+
+After the runs: `tclsh /home/analog/gbs15/R14/check_lists.tcl /home/analog/g14c`:
+terminators 2, no duplicate in `hcases` or `dcases`, the quiz complete, stray entries 0;
+`tclsh tests/headless/issue_stamp.tcl`: `ISSUE-STAMP: ok (0 problems)`; `git diff --check`
+clean; `make -q -C src` answers 0 (no C moved).
+
+### About my own runs (fourth pass)
+
+The guard waited 0 s at every start (`/home/analog/gbs15/R14/C/r5/guard_waits.txt`; no
+run's file holds a sentence of the guard); no HOLD stood. One process tree at a time. For
+the red of the new rows `src/xschem.tcl` was put back to its state at the start of this
+pass for one run of suite 2292 (11 s, nothing else running) and restored (`cmp` against
+the kept copy: equal). Suite 2194 was run once by itself through `gated_xschem.sh` with a
+session log under `/home/analog/t14/c5/l2194a` to keep its whole output (`runl.sh`).
+Nothing was killed, nothing is left running, nothing under /tmp was removed. No tool call
+was refused.
+
+### Time (fourth pass)
+
+Start 21:34:58 by `date`; this section written at 21:58:52. Guard waits 0 s.

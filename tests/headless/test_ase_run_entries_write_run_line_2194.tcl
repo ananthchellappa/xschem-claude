@@ -906,10 +906,13 @@ check "WA2194-R4 the part of the box's `Stop it and close` (the run's line and t
  is under way at the replay's end; the run's line says its sentence, and the stop's line\
  stops nothing and says its own (the third repair pass of issue 2257; until it the replay\
  started the run and its stop's line stopped it). The same part without the stop's line\
- (the control): no run, the run's sentence alone (the control; the part)" \
-  [list [t_fr control {answer raised stopped starts ended sheet held stopheld}] [t_fr stop {answer raised stopped starts ended sheet held stopheld}]] \
-  [list {answer 1 raised 0 stopped 0 starts 0 ended 1 sheet bench.sch held 1 stopheld 0} \
-        {answer 1 raised 0 stopped 0 starts 0 ended 1 sheet bench.sch held 1 stopheld 1}]
+ (the control): no run, the run's sentence alone. THE PART ENDS WITH THE LINE OF THE KEY'S\
+ CLEAR, `xschem exit` (issue 2292: the session's close cleared the sheet of the one tab, a\
+ Waveform Viewer's window beside it, and wrote no line of that), so both replays end on\
+ the cleared sheet, as the session did (the control; the part; the part's third line)" \
+  [list [t_fr control {answer raised stopped starts ended sheet held stopheld}] [t_fr stop {answer raised stopped starts ended sheet held stopheld}] [lindex $p9 2]] \
+  [list {answer 1 raised 0 stopped 0 starts 0 ended 1 sheet untitled.sch held 1 stopheld 0} \
+        {answer 1 raised 0 stopped 0 starts 0 ended 1 sheet untitled.sch held 1 stopheld 1} {xschem exit}]
 check "WA2194-R5 (the repair pass) the part of the session named `(unsaved)` (Netlist and\
  Run, Stop, Run, Netlist > Recreate: row L10), given again in a fresh xschem where such a\
  session stands with the default setup, as Tools > Launch ASE-L leaves it at a replay: NO\

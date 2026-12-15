@@ -27,6 +27,9 @@
 #   K1-K6  Ctrl-w on the one tab (top level; one level down; edited, answered No): the line of the clear; given again, a save after it
 #   K7     the one tab, edited, answered Cancel: no line of the key
 #   K8 K9  the one tab, edited, answered Yes: the tab's line, the save's, the clear's; given again
+#   V1-V7  a Waveform Viewer's window beside the one tab, Ctrl-w (nothing unsaved; answered No; Cancel; one level down): the line of the clear; given again
+#   V8     a guard: a viewer's window and a second tab: the key closes as it always did
+#   V9 V10 the same state, the tab menu's `Close tab`: the entry's line
 source [file join [file dirname [info script]] scratch.tcl]
 
 set fail 0; set npass 0
@@ -181,7 +184,7 @@ proc replay_end {r} { return [string map {{door 1 } {}} [lindex [lindex $r 1] en
 
 if {[catch {
 if {!$GUI} {
-  puts "skip: R2292-P1 to R2292-K9 the tab bar's `+` and the tab menu's `Close tab` in a second xschem on the display (no display)"
+  puts "skip: R2292-P1 to R2292-V10 the tab bar's `+` and the tab menu's `Close tab` in a second xschem on the display (no display)"
 } else {
   # an untitled sheet's file is named by its tail
   proc untitled {lines} { set o {} ; foreach l $lines { regsub -all {\S*/(untitled[^ /]*\.sch)} $l {\1} l ; lappend o $l } ; return $o }
@@ -356,6 +359,50 @@ if {!$GUI} {
   set fx2 [fxget] ; fxput $fx0
   check "R2292-K9 THAT LOG GIVEN AGAIN in a fresh xschem, on the fixture as it was before the session, asks no box, ends as the session ended and writes the files the session wrote, byte for byte (status; the door's answer and its end against the session's, the box's count apart; is the saved file the session's; the files that differ from the session's)" \
     [list [lindex $r2 0] [string map {{boxes 0/0/0} {boxes 0/0/1}} [lindex [lindex $r2 1] end]] [expr {$a1 ne {no file} && [after_read k8] eq $a1}] [fxdiff $fx1 $fx2]] [list 0 "door 1 [session_end $r]" 1 {}]
+  # ── a Waveform Viewer's window beside the one tab: the close is the one tab's, and its line is written ──
+  # the viewer's window of a saved state of the bench's cell, made in the fixture's library; the main window's sheet in front again
+  set VIEW "catch {library_new_view colib tb ngspice_state1 ngspice_state1}\nset vk \[ase::session_key colib tb ngspice_state1\]\nase::session_open \$vk \[file normalize \[xschem cellview_path colib/tb ngspice_state1\]\]\nwviewer::open \$vk\nupdate\nset vwin \[dict get \$::wviewer::windows \$vk win_path\]\nset vtop \[dict get \$::wviewer::windows \$vk top\]\nproc vshows {} { return \"\[winfo exists \$::vtop\] \[window_is_viewer \$::vwin\] \[wm title \$::vtop\]\" }\nxschem new_schematic switch .drw\nupdate\nset v0 \[vshows\]\n"
+  set VREP "rep \"after the close: \[ends\] viewer \[expr {\$v0 eq \[vshows\]}\] \[lrange \[vshows\] 0 1\]\"\n"
+  # a replay's end against its session's: the replay holds no viewer's window (the place the tab bar lists
+  # last, an empty sheet), and its own empty sheet is the first of that name
+  proc vend {s} { regsub { untitled\.sch:0:0\}} $s "\}" s ; return [string map {{places 2} {places 1} untitled-1.sch untitled.sch} $s] }
+  foreach {n n2 what steps boxes lines} [list \
+    V1 V2 "nothing unsaved" {} 0/0/0 [list {xschem exit} {xschem wire 100 100 200 100}] \
+    V3 V4 "the sheet edited, the close's question answered No" "ciw_type {xschem wire 0 0 50 0}\nset ::sanswer no\n" 0/0/1 [list {xschem wire 0 0 50 0} {xschem exit force} {xschem wire 100 100 200 100}] \
+  ] {
+    set tag [string tolower $n] ; set tag2 [string tolower $n2]
+    set r [child $tag 1 "$VIEW${steps}set ::boxes 0\nas_hand {close_schematic_window}\nupdate\n$VREP$SESS"]
+    check "R2292-$n THE SESSION, A WAVEFORM VIEWER'S WINDOW OPEN BESIDE THE ONE TAB, Ctrl-w with $what, a wire: the sheet is cleared, the viewer's window stays with what it showed, and the log holds THE LINE OF THE CLEAR (the engine counts the viewer's window as a place: the key took the sheet for one of two and wrote nothing) (status; the report after the close; the log's lines)" \
+      [list [lindex $r 0] [lindex [lindex $r 1] end-1] [loglines $tag]] \
+      [list 0 "after the close: places 2 level 0 front .drw untitled-1.sch sheets {untitled-1.sch:0:0 untitled.sch:0:0} boxes $boxes viewer 1 1 1" $lines]
+    set r2 [child $tag2 0 $AGAIN [logfile $tag]]
+    check "R2292-$n2 THAT LOG GIVEN AGAIN in a fresh xschem asks no box and ends as the session ended: the cleared sheet with the later wire (status; the door's answer and its end against the session's, the viewer's place and the box's count apart)" \
+      [list [lindex $r2 0] [string map [list {boxes 0/0/0} "boxes $boxes"] [lindex [lindex $r2 1] end]]] [list 0 "door 1 [vend [session_end $r]]"]
+  }
+  set r [child v5 1 "${VIEW}ciw_type {xschem wire 0 0 50 0}\nset ::sanswer {}\nset ::boxes 0\nas_hand {close_schematic_window}\nupdate\n$SESS"]
+  check "R2292-V5 THE SESSION, the same, the sheet edited, the close's question answered CANCEL: the sheet stays with its edit and the log holds no line of the key (status; where the session ends; the log's lines)" \
+    [list [lindex $r 0] [session_end $r] [loglines v5]] \
+    [list 0 "places 2 level 0 front .drw tb.sch sheets {tb.sch:2:1 untitled.sch:0:0} boxes 0/0/1" [list {xschem wire 0 0 50 0} {xschem wire 100 100 200 100}]]
+  set r [child v6 1 "ciw_type \"xschem new_schematic create {} \$tbb\"\nxschem new_schematic switch .drw\nupdate\nas_hand {close_schematic_window}\nupdate\n$VIEW$DOWN\nset ::boxes 0\nas_hand {close_schematic_window}\nupdate\n$VREP$SESS"]
+  check "R2292-V6 THE SESSION, the same ONE LEVEL DOWN in a block (the tab walks up first), nothing unsaved: the log holds the tab's line, the way up, THE LINE OF THE CLEAR, the wire (status; the report after the close; the log's last four lines)" \
+    [list [lindex $r 0] [lindex [lindex $r 1] end-1] [lrange [loglines v6] end-3 end]] \
+    [list 0 "after the close: places 2 level 0 front .drw untitled-1.sch sheets {untitled-1.sch:0:0 untitled.sch:0:0} boxes 0/0/0 viewer 1 1 1" [list {xschem new_schematic switch .drw} {xschem go_back 0} {xschem exit} {xschem wire 100 100 200 100}]]
+  set r2 [child v7 0 $AGAIN [logfile v6]]
+  check "R2292-V7 THAT LOG GIVEN AGAIN in a fresh xschem ends as the session ended: the cleared sheet with the later wire (status; the door's answer and its end against the session's, the viewer's place apart)" \
+    [list [lindex $r2 0] [lindex [lindex $r2 1] end]] [list 0 "door 1 [vend [session_end $r]]"]
+  set r [child v8 1 "ciw_type \"xschem new_schematic create {} \$t2\"\n${VIEW}rep \"the one tab's close: \[close_one_tab key\]\"\nset ::boxes 0\nas_hand {close_schematic_window}\nupdate\n$SESS"]
+  check "R2292-V8 A GUARD, a viewer's window AND a second tab: the one tab's close stands aside, and the key closes the main window's sheet as it always did, with the lines it always wrote (status; the report's first line; the places left; the log's lines)" \
+    [list [lindex $r 0] [lindex [lindex $r 1] 0] [lrange [session_end $r] 0 1] [loglines v8]] \
+    [list 0 "the one tab's close: 0" {places 2} [list {xschem new_schematic create {} t2.sch} {xschem new_schematic switch .drw tb.sch} {xschem exit} {xschem wire 100 100 200 100}]]
+  # the tab menu's `Close tab` in the same state
+  set r [child v9 1 "${VIEW}set ::boxes 0\ntab_ctx_cmd .tabs.x0 close\nupdate\n$VREP$SESS"]
+  check "R2292-V9 THE SESSION, a viewer's window beside the one tab, the tab menu's `Close tab`, nothing unsaved: the sheet is cleared and the log holds the entry's line (it held none there) (status; the report after the close; the log's lines)" \
+    [list [lindex $r 0] [lindex [lindex $r 1] end-1] [loglines v9]] \
+    [list 0 "after the close: places 2 level 0 front .drw untitled-1.sch sheets {untitled-1.sch:0:0 untitled.sch:0:0} boxes 0/0/0 viewer 1 1 1" [list {xschem exit} {xschem wire 100 100 200 100}]]
+  set r [child v10 1 "${VIEW}ciw_type {xschem wire 0 0 50 0}\nset ::boxes 0\ntab_ctx_cmd .tabs.x0 close\nupdate\n$VREP$SESS"]
+  check "R2292-V10 THE SESSION, the same, the sheet edited, the close's box answered OK: the log holds the line of an answered discard (status; the report after the close; the log's lines)" \
+    [list [lindex $r 0] [lindex [lindex $r 1] end-1] [loglines v10]] \
+    [list 0 "after the close: places 2 level 0 front .drw untitled-1.sch sheets {untitled-1.sch:0:0 untitled.sch:0:0} boxes 0/1/0 viewer 1 1 1" [list {xschem wire 0 0 50 0} {xschem exit force} {xschem wire 100 100 200 100}]]
 }
 } e]} { puts "FAIL: suite ABORTED -> $e : FAIL" ; puts $::errorInfo ; incr fail }
 

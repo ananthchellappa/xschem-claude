@@ -19858,10 +19858,12 @@ proc tab_ctx_cmd {tab_but what} {
       # or run by a script keeps the rule of issue 1716
       catch {xschem give_up_under_way door}
       set was [close_schematic_entry_state]
+      set one_ 0 ; catch {set one_ [one_tab_stands]}
       catch {xschem log_action -reset}
       set remaining_tabs [xschem exit]
       # issue 2292: on the one tab the engine writes no line of the close: the entry's own
-      catch { if {![xschem log_action -emitted] && [lindex $was 1] eq {.drw} && $ntabs == 0} { xschem log_action [tab_close_line $was] } }
+      # (the one tab also where a Waveform Viewer's window stands beside it: one_tab_stands)
+      catch { if {![xschem log_action -emitted] && $one_} { xschem log_action [tab_close_line $was] } }
       if { $old != $win_path || $remaining_tabs == $ntabs} {
         # don't switch if we were on the tab that has been closed.
         xschem new_schematic switch $old {} 1 ;# draw
@@ -23150,9 +23152,24 @@ proc tab_run_close_again {win top} {
 ## by a walk, a sheet that was empty and unnamed already) no line is written.
 ## Answers 1 where this was the one tab: the close is done or was given up. 0 else, and
 ## nothing was done.
+## A WAVEFORM VIEWER'S WINDOW BESIDE IT DOES NOT MAKE THE ONE TAB TWO. The engine keeps a place
+## for a viewer's window, which holds no schematic, and counts it (`xschem get ntabs`): told
+## by that count, the one tab with a viewer's window open was not the one tab, and the key
+## and the tab menu's `Close tab` cleared the sheet there with no line. one_tab_stands tells
+## it as the close itself does: the main window's sheet is in front, the engine has no other
+## schematic to bring into it (`xschem get close_ends`, the test of the `exit` branch's own
+## arms), and every other place it keeps is a viewer's window (window_is_viewer).
+proc one_tab_stands {} {
+  if {[catch {xschem get close_ends} ce_] || $ce_ ne {1}} { return 0 }
+  if {[catch {xschem windows} ws_]} { return 0 }
+  foreach e_ $ws_ {
+    set p_ [lindex $e_ 0]
+    if {$p_ ne {.drw} && ![window_is_viewer $p_]} { return 0 }
+  }
+  return 1
+}
 proc close_one_tab {door} {
-  if {[catch {close_schematic_entry_state} was]} { return 0 }
-  if {[lindex $was 0] ne {0} || [lindex $was 1] ne {.drw}} { return 0 }
+  if {![one_tab_stands]} { return 0 }
   if {![close_without_a_word]} {
     if {$door eq {key} && [form_holds_question close]} { catch {door_press_declined close_schematic_window} ; return 1 }
     if {![hierarchy_close close]} { return 1 }
