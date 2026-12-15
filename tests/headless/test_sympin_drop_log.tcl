@@ -8,8 +8,10 @@
 # armed through `... -place` + the sympin_preview move machinery):
 #   (a) SYMBOL pin  -- add_symbol_pin -place -> a PINLAYER rect (+ owned name
 #       view). The drop now logs the direct replay form
-#         xschem add_symbol_pin <x> <y> <name> <dir> 0 1
-#       (draw off; `1` = NO stub leg line, since the -place drop stores only the
+#         xschem add_symbol_pin <x> <y> <name> <dir> 0 1 selected
+#       (the last word since issue 2303: given again, the pin and its name are the
+#       selection, as after the drop;
+#       draw off; `1` = NO stub leg line, since the -place drop stores only the
 #       rect + name view -- the raw add_symbol_pin form also stores a 20-unit
 #       leg. The no-line form also reproduces the move-time name_* writeback so
 #       the replay saves byte-identically to the drop.)
@@ -98,8 +100,8 @@ proc sym_drop {tag name dir x y} {
   check "$tag one PINLAYER pin rect placed" [expr {[xschem get rects 5] == 1}]
   set sline [lindex $lines [lsearch -glob $lines {xschem add_symbol_pin *}]]
   if {$sline eq {}} { check "$tag replay (skipped: no line)" 0; return }
-  check "$tag replay line is the no-line form (draw 0 noline 1)" \
-    [expr {[llength $sline] == 8 && [lindex $sline 6] == 0 && [lindex $sline 7] == 1}] \
+  check "$tag replay line is the no-line form (draw 0 noline 1), then the word `selected` (issue 2303)" \
+    [expr {[llength $sline] == 9 && [lindex $sline 6] == 0 && [lindex $sline 7] == 1 && [lindex $sline 8] eq {selected}}] \
     "line={$sline}"
   xschem saveas [file join $::work g.sym] symbol
   set golden [readfile [file join $::work g.sym]]

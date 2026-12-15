@@ -3268,6 +3268,18 @@ the full regression. When a row is added that calls `ase::sim_register`, put
   word. With the two turned in memory the short form of issue 2236 was gone at both
   moments a row can read (while the first point runs, after the campaign): a repaint asks
   the mark again. The row that holds is the one that is red with the reset taken OUT.
+- **A cure turns the row that PINNED the fault, and that row is in nobody's family by name**
+  (issue 2303). Row RD2244-T5 of `test_log_ends_as_session_2241` held "the replay has the
+  text NOT selected (older, pinned as it is)", and rows T1 to T3 beside it compared
+  everything but the selection for that reason; rows T1 to T3 of `test_sympin_drop_log` held
+  the number of words of the pin's line. A line of the log that gains a word: list the
+  registered suites that read the log AND place something (`actionlog_filename`, `loggained`,
+  `logsize` crossed with `place_`, `-place`, a placing key), run each on `--logdir`, and turn
+  the pinning row with its reason in the same change, with the note in the older issue's
+  Limits. And a probe that asks the window's pixels whether a thing was painted
+  (`xschem window_snapshot diff`) places the thing INSIDE the view first: the fixture's
+  usual free place lies above the window at the view of the whole sheet, and both builds
+  answered "nothing changed".
 
 ## 6. Measuring
 

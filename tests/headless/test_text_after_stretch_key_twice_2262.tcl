@@ -264,8 +264,8 @@ group L {
             set rc [again $lines]
             set rep [list [xschem get texts] [wl]]
             esc ; esc
-            check "L-$door V1 clicked, the stretch door `$door` twice, Escape, a click on empty sheet, a text put down: the log holds the text's line `xschem text 300 300 0 0 hello {} 0.4 1` and NO comment `# place text`; in the session the text is alone selected; the lines given again through the replay door end on the session's sheet: the text is there, the wires as they were (what is selected after a put-down's line is issue 2244's Limit) (all the lines: $all)" \
-                [list [llength [lsearch -all -exact $all {xschem text 300 300 0 0 hello {} 0.4 1}]] [llength [lsearch -all -glob $all {# place text*}]] $rc $sess_sel $sess $rep] [list 1 0 1 text: [list 1 $::W0] [list 1 $::W0]]
+            check "L-$door V1 clicked, the stretch door `$door` twice, Escape, a click on empty sheet, a text put down: the log holds the text's line `xschem text 300 300 0 0 hello {} 0.4 1 selected` and NO comment `# place text`; in the session the text is alone selected; the lines given again through the replay door end on the session's sheet: the text is there, the wires as they were (what is selected after a put-down's line is issue 2244's Limit) (all the lines: $all)" \
+                [list [llength [lsearch -all -exact $all {xschem text 300 300 0 0 hello {} 0.4 1 selected}]] [llength [lsearch -all -glob $all {# place text*}]] $rc $sess_sel $sess $rep] [list 1 0 1 text: [list 1 $::W0] [list 1 $::W0]]
             xschem unselect_all ; xschem set_modify 0
         }
         rename again {} ; rename gained_all {}

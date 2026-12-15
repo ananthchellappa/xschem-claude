@@ -4232,6 +4232,11 @@ extern void hand_start_note(void);
 extern void hand_start_event(void);
 extern void hand_start_line(void);
 extern int hand_start_in_log(void);
+/* issue 2303: the last word of a put-down's line in the session log (`xschem instance`,
+ * `xschem text`, `xschem add_symbol_pin` with coordinates): what the line makes is the selection
+ * when it is done. Written by end_move_copy_logged() (callback.c), read by those three arms of
+ * xschem() (scheduler.c). It reads as the number 0 where an older xschem takes a number. */
+#define PUT_DOWN_SELECTS "selected"
 /* issue 2118: the undo list of the sheet ASE-L's trip to the bench leaves from (save.c) */
 extern int undo_trip_park(void);
 extern int undo_trip_back(void);

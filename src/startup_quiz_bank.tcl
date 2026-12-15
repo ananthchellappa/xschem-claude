@@ -9593,6 +9593,22 @@ startup_quiz::add own-deselect-line-file-only {
          && [P_body hi_descend_current {xschem unselect_all own}]
          && [P_body hi_descend_current {xschem log_action -selection}]}
 }
+# issue 2303: the line of a put-down ends with the word `selected`.
+startup_quiz::add put-down-line-selects-what-it-made {
+  type tf  kind myth  topic {Session log: selections}
+  q   {You click V1, press t, type a text, put it down and press Delete: the text is
+       deleted and V1 stays. Tools > Replay action log... on that session's log deletes V1
+       and keeps the text.}
+  ok  false
+  why {The line of a put-down ends in the word selected: given again it lets go what was
+       selected and selects what it made, as the line of a paste always did, so the replay
+       deletes the text as the session did. The same holds for a symbol, a net label and a
+       pin that were put down. A log written before the word replays as it did (issue
+       2303).}
+  proof {[P_has src/xschem.h {#define PUT_DOWN_SELECTS "selected"}]
+         && [P_has src/callback.c {av[10] = PUT_DOWN_SELECTS;}]
+         && [P_has src/scheduler.c {put_down_selects(argv[10])}]}
+}
 startup_quiz::add drag-of-unselected-keeps-selection-in-log {
   type tf  kind myth  topic {Session log: moves, clicks}
   q   {You select R1, drag V1 (which was not selected) to another place and press Delete:

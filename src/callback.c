@@ -4908,13 +4908,23 @@ void log_action_argv(int argc, const char *const *argv)
  * PLACE_SYMBOL drop and the schematic Add-Pin drop -- add_sch_pin -place places
  * an ipin/opin/iopin INSTANCE, so its drop replays exactly like a normal symbol
  * placement (issue 0069 sympin atom 11). The coordinate form bypasses this
- * funnel on replay, so a replayed line never re-logs. */
+ * funnel on replay, so a replayed line never re-logs.
+ * ISSUE 2303 -- THE LINE OF A PUT-DOWN ENDS WITH ONE WORD: WHAT IT MADE IS THE SELECTION.
+ * The session ends a put-down with the thing placed selected and nothing else (the line is
+ * written only then: one ELEMENT selected here, one text or the pin at the two writers in
+ * end_move_copy_logged()). The line given again made the thing and touched no selection: after
+ * V1 clicked, `t` and a text put down, the Delete key deleted the text in the session and V1
+ * in the replay, and `m` moved the other one. A placement begun by its key lets the selection
+ * go with no line, so the put-down's line says both, as the paste's line does: the word
+ * PUT_DOWN_SELECTS (xschem.h), read by the arms `instance`, `text` and `add_symbol_pin` of
+ * xschem() (put_down_selects(), scheduler.c). A log of before has no such word and replays as
+ * it did. Rows W and S of tests/headless/test_put_down_selects_2303.tcl. */
 static int log_placed_instance(void)
 {
   int n = (xctx->lastsel == 1 && xctx->sel_array[0].type == ELEMENT) ? xctx->sel_array[0].n : -1;
   const char *name, *prop;
   char xb[64], yb[64], rb[16], fb[16];
-  const char *av[8];
+  const char *av[9];
   if(n < 0 || n >= xctx->instances) return 0;
   name = xctx->inst[n].name ? xctx->inst[n].name : "";
   prop = xctx->inst[n].prop_ptr ? xctx->inst[n].prop_ptr : "";
@@ -4924,7 +4934,8 @@ static int log_placed_instance(void)
   my_snprintf(fb, S(fb), "%d", (int)xctx->inst[n].flip);
   av[0] = "xschem"; av[1] = "instance"; av[2] = name; av[3] = xb;
   av[4] = yb; av[5] = rb; av[6] = fb; av[7] = prop;
-  log_action_argv(8, av);
+  av[8] = PUT_DOWN_SELECTS; /* issue 2303 */
+  log_action_argv(9, av);
   return 1;
 }
 
@@ -5107,7 +5118,7 @@ static void end_move_copy_logged(int is_copy)
       xRect *p = &xctx->rect[PINLAYER][pr];
       char *nm = NULL, *dr = NULL;
       char xb[64], yb[64];
-      const char *av[8];
+      const char *av[9];
       /* get_tok_value() shares one volatile static buffer -> copy each token out
        * before the next call (cf. create_pin, actions.c) */
       my_strdup(_ALLOC_ID_, &nm, get_tok_value(p->prop_ptr, "name", 0));
@@ -5116,7 +5127,8 @@ static void end_move_copy_logged(int is_copy)
       my_snprintf(yb, S(yb), "%.16g", (p->y1 + p->y2) / 2.0);
       av[0] = "xschem"; av[1] = "add_symbol_pin"; av[2] = xb; av[3] = yb;
       av[4] = nm ? nm : ""; av[5] = dr ? dr : ""; av[6] = "0"; av[7] = "1";
-      log_action_argv(8, av);
+      av[8] = PUT_DOWN_SELECTS; /* issue 2303: see log_placed_instance() */
+      log_action_argv(9, av);
       my_free(_ALLOC_ID_, &nm);
       my_free(_ALLOC_ID_, &dr);
       return;
@@ -5134,7 +5146,7 @@ static void end_move_copy_logged(int is_copy)
       const char *txt = xctx->text[n].txt_ptr ? xctx->text[n].txt_ptr : "";
       const char *prop = xctx->text[n].prop_ptr ? xctx->text[n].prop_ptr : "";
       char xb[64], yb[64], rb[16], fb[16], sb[64];
-      const char *av[10];
+      const char *av[11];
       my_snprintf(xb, S(xb), "%.16g", xctx->text[n].x0);
       my_snprintf(yb, S(yb), "%.16g", xctx->text[n].y0);
       my_snprintf(rb, S(rb), "%d", (int)xctx->text[n].rot);
@@ -5142,7 +5154,8 @@ static void end_move_copy_logged(int is_copy)
       my_snprintf(sb, S(sb), "%.16g", xctx->text[n].xscale);
       av[0] = "xschem"; av[1] = "text"; av[2] = xb; av[3] = yb; av[4] = rb;
       av[5] = fb; av[6] = txt; av[7] = prop; av[8] = sb; av[9] = "1";
-      log_action_argv(10, av);
+      av[10] = PUT_DOWN_SELECTS; /* issue 2303: see log_placed_instance() */
+      log_action_argv(11, av);
       return;
     }
     log_action("# place text (text not cleanly recordable)");

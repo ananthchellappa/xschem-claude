@@ -519,29 +519,30 @@ if {[logfile] eq {}} {
     }
 
     # ── issue 2244: a thing asked in the Command window and put down ─────────────────
-    # The selection is not compared in rows T1 to T3: the line of a put-down leaves nothing
-    # selected where the session has the thing it placed selected, for a thing taken by its
-    # key too (older; issue 2244, Limits; row T5 pins it).
+    # The selection is compared too since issue 2303: the line of a put-down ends with the
+    # word `selected`, and given again it selects what it made, as the session's put-down
+    # does (before it the replay had nothing selected there, for a thing taken by its key
+    # too; row T5 pinned that and now holds the other way).
     group T {
         set r [session_replay {typed {xschem place_text} ; hover 620 -280 ; clickat 620 -280}]
         lassign $r lines sess rep
         check "RD2244-T1 `xschem place_text` typed, the text put down with a click: one text in the session; the lines are the start, `xschem abort_operation 1`, the text's; the log's lines given again end with ONE text and nothing on the pointer (two texts, one on the pointer)" \
-            [list [same_but_sel $r] [dict get $sess texts] [dict get $rep texts] [dict get $rep inhand] \
+            [list [same $r] [dict get $sess texts] [dict get $rep texts] [dict get $rep inhand] \
                   [lrange $lines 0 1] [string match {xschem text 620 -280 *} [lindex $lines 2]]] \
             {1 1 1 0 {{xschem place_text} {xschem abort_operation 1}} 1}
-        if {![same_but_sel $r]} { puts "      [why $r]" }
+        if {![same $r]} { puts "      [why $r]" }
         set r [session_replay {typed {xschem place_symbol colib/blk.sym} ; hover 620 -280 ; clickat 620 -280}]
         lassign $r lines sess rep
         check "RD2244-T2 `xschem place_symbol colib/blk.sym` typed and put down: one block more in the session and in the replay (two more, one on the pointer)" \
-            [list [same_but_sel $r] [expr {[llength [dict get $rep devs]] - [llength [dict get $sess devs]]}] \
+            [list [same $r] [expr {[llength [dict get $rep devs]] - [llength [dict get $sess devs]]}] \
                   [dict get $rep inhand] [nlines $lines {xschem abort_operation 1}]] {1 0 0 1}
-        if {![same_but_sel $r]} { puts "      [why $r]" }
+        if {![same $r]} { puts "      [why $r]" }
         set r [session_replay {typed {xschem add_sch_pin -place} ; hover 620 -280 ; clickat 620 -280}]
         lassign $r lines sess rep
         check "RD2244-T3 `xschem add_sch_pin -place` typed and put down: one pin more in the session and in the replay" \
-            [list [same_but_sel $r] [expr {[llength [dict get $rep devs]] - [llength [dict get $sess devs]]}] \
+            [list [same $r] [expr {[llength [dict get $rep devs]] - [llength [dict get $sess devs]]}] \
                   [dict get $rep inhand] [nlines $lines {xschem abort_operation 1}]] {1 0 0 1}
-        if {![same_but_sel $r]} { puts "      [why $r]" }
+        if {![same $r]} { puts "      [why $r]" }
         set r [session_replay {clickat 350 0 ; key 99 4 ; typed {xschem paste} ; hover 380 60 ; hover 700 300 ; clickat 700 300}]
         lassign $r lines sess rep
         check "RD2244-T4 a control: RD copied, `xschem paste` typed and put down: its lines are what they were (`xschem paste`, `xschem paste <dx> <dy>`, no line between), and given again they end as the session, with one copy" \
@@ -550,9 +551,9 @@ if {[logfile] eq {}} {
         if {![same $r]} { puts "      [why $r]" }
         set r [session_replay {xschem place_text ; hover 620 -280 ; clickat 620 -280}]
         lassign $r lines sess rep
-        check "RD2244-T5 a control and a limit: a text taken with no line for its start (as its key takes it) and put down writes the text's line alone; the replay has the one text, NOT selected, where the session has it selected (older, pinned as it is)" \
-            [list [same_but_sel $r] [llength $lines] [string match {xschem text *} [lindex $lines 0]] \
-                  [llength [dict get $sess sel]] [llength [dict get $rep sel]]] {1 1 1 1 0}
+        check "RD2244-T5 a control: a text taken with no line for its start (as its key takes it) and put down writes the text's line alone; the replay has the one text and it is selected, as in the session (issue 2303: the line ends with the word `selected`; before it the replay had the text NOT selected, and this row pinned that)" \
+            [list [same $r] [llength $lines] [string match {xschem text * selected} [lindex $lines 0]] \
+                  [llength [dict get $sess sel]] [llength [dict get $rep sel]]] {1 1 1 1 1}
     }
 
     # ── issue 2245: a move from the menu or typed; the stretch keys that wait ─────────

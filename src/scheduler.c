@@ -490,6 +490,38 @@ static int scheduler_readonly_reject(Tcl_Interp *interp, const char *subcmd)
   return 1;
 }
 
+/* ISSUE 2303 -- A PUT-DOWN'S LINE OF THE SESSION LOG, GIVEN AGAIN, ENDS WITH WHAT IT MADE
+ * SELECTED. The lines a put-down writes (`xschem instance ...`, `xschem text ...`, `xschem
+ * add_symbol_pin x y name dir 0 1`; end_move_copy_logged(), callback.c) end with the word
+ * PUT_DOWN_SELECTS (xschem.h). Their arms make the thing as they always did and then ask
+ * put_down_selects(word): 1 = the selection of before is let go; the arm selects what it
+ * made and calls put_down_selected(). The thing is made FIRST: a scope symbol reads the
+ * selection while it is placed, and place_symbol()'s own way of selecting (draw_sym & 4,
+ * actions.c) also means "taken in hand" since issue 2262 (placement_creates(), select.c).
+ * NOT WHILE SOMETHING IS IN HAND OR BEING DRAWN (a bit of ui_state beside SELECTION, the test
+ * of `xschem pick_band start`): unselect_all() takes every bit down, and the thing in hand
+ * would stay on the sheet where it hangs, with no put-down. The thing is then made and the
+ * selection is left as it is, which is all the line did before it had the word. A log given
+ * again has nothing in hand at such a line: a start that is a line of the log is given up by
+ * the line before the put-down's (`xschem abort_operation 1`, issue 2244), and a start by a
+ * key has no line. */
+static int put_down_selects(const char *word)
+{
+  if(!word || strcmp(word, PUT_DOWN_SELECTS)) return 0;
+  if(xctx->ui_state & ~SELECTION) return 0;
+  unselect_all(1);
+  return 1;
+}
+
+static void put_down_selected(void)
+{
+  drawtemparc(xctx->gc[SELLAYER], END, 0.0, 0.0, 0.0, 0.0, 0.0);
+  drawtemprect(xctx->gc[SELLAYER], END, 0.0, 0.0, 0.0, 0.0);
+  drawtempline(xctx->gc[SELLAYER], END, 0.0, 0.0, 0.0, 0.0);
+  xctx->need_reb_sel_arr = 1;
+  rebuild_selected_array(); /* sets SELECTION in ui_state */
+}
+
 /* issue 2284 -- WRITE OR TAKE OFF THE SIZE OF PIN i (`xschem pins_size`). The attribute goes
  * at the END of the pin's attributes as ` pin_scale=<val>` (one space before it), and is
  * taken off by cutting exactly that end again, so that a sheet brought back to the stock
@@ -2633,7 +2665,7 @@ static int xschem_cmds_a(Tcl_Interp *interp, int argc, const char *argv[], int *
     else if(!strcmp(argv[1], "apply_pin_prop"))
       return perform_action("apply_pin_prop", argc, argv);
 
-    /* add_symbol_pin [x y name dir [draw [noline]]]
+    /* add_symbol_pin [x y name dir [draw [noline [selected]]]]
      *   place a symbol pin.
      *   x,y : pin coordinates
      *   name = pin name
@@ -2643,6 +2675,10 @@ static int xschem_cmds_a(Tcl_Interp *interp, int argc, const char *argv[], int *
      *     The interactive `-place` drop stores only the rect + owned name view (no
      *     leg); this arg lets the action-log replay form (`end_move_copy_logged`,
      *     issue 0069 sympin atom 11) reproduce that exact geometry.
+     *   selected: the word `selected` after noline (issue 2303): the pin and its name
+     *     are the selection when the command is done, and what was selected before is
+     *     let go (the form the session log writes for a pin that was put down).
+     *     With something in hand or being drawn the selection is left as it is.
      *   if no parameters given start a GUI placement of a symbol pin */
     else if(!strcmp(argv[1], "add_symbol_pin"))
     {
@@ -2716,6 +2752,13 @@ static int xschem_cmds_a(Tcl_Interp *interp, int argc, const char *argv[], int *
         /* issue 2046: the pin is an edit as any other. The sheet was left unmarked: no `*`, no
          * autosave file, and a close asked nothing and the pin was gone. */
         set_modify(1);
+        /* issue 2303: the line of a pin that was put down (put_down_selects()) */
+        if(argc > 8 && ri >= 0 && put_down_selects(argv[8])) {
+          int vi = pin_name_view_of(xctx->rect[PINLAYER][ri].id);
+          select_box(PINLAYER, ri, SELECTED, 1, 1);
+          if(vi >= 0) select_text(vi, SELECTED, 1, 1);
+          put_down_selected();
+        }
       } else if(argc == 3 && !strcmp(argv[2], "-place")) {
         /* Interactive, MODELESS placement driven by the Add-Pin dialog (addpin:: in
          * xschem.tcl): the dialog re-issues this command on every Name/Direction change so
@@ -9175,17 +9218,23 @@ static int xschem_cmds_i(Tcl_Interp *interp, int argc, const char *argv[], int *
       return perform_action("image", argc, argv);
     }
     #endif
-    /* instance sym_name x y rot flip [prop] [n]
+    /* instance sym_name x y rot flip [prop] [n | selected]
      *   Place a new instance of symbol 'sym_name' at position x,y,
      *   rotation and flip  set to 'rot', 'flip'
      *   if 'prop' is given it is the new instance attribute
      *   string (default: symbol template string)
      *   if 'n' is given it must be 0 on first call
      *   and non zero on following calls
-     *   It is used only for efficiency reasons if placing multiple instances */
+     *   It is used only for efficiency reasons if placing multiple instances
+     *   the word `selected` in the place of 'n' (issue 2303): the instance is placed
+     *   as with 'prop' alone and is the selection when the command is done; what was
+     *   selected before is let go (the form the session log writes for a symbol that
+     *   was put down). With something in hand or being drawn the selection is left
+     *   as it is. */
     else if(!strcmp(argv[1], "instance"))
     {
       int placed = 0; /* issue 0125: rc of place_symbol, 1-placed / 0-refused */
+      int made = 0;   /* issue 2303: the line of a symbol that was put down (put_down_selects()) */
       if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
       if(scheduler_readonly_reject(interp, "instance")) return TCL_ERROR;
       if(argc==7) {
@@ -9193,9 +9242,10 @@ static int xschem_cmds_i(Tcl_Interp *interp, int argc, const char *argv[], int *
         placed = place_symbol(-1, argv[2], atof(argv[3]), atof(argv[4]), (short)atoi(argv[5]),
                /* flip              prop draw first to_push_undo */
                (short)atoi(argv[6]),NULL,  3,   1,      1);
-      } else if(argc==8) {
+      } else if(argc==8 || (argc==9 && !strcmp(argv[8], PUT_DOWN_SELECTS))) {
         placed = place_symbol(-1, argv[2], atof(argv[3]), atof(argv[4]), (short)atoi(argv[5]),
                (short)atoi(argv[6]), argv[7], 3, 1, 1);
+        made = placed && argc==9;
       } else if(argc==9) {
         int x = !(atoi(argv[8]));
         placed = place_symbol(-1, argv[2], atof(argv[3]), atof(argv[4]), (short)atoi(argv[5]),
@@ -9209,6 +9259,10 @@ static int xschem_cmds_i(Tcl_Interp *interp, int argc, const char *argv[], int *
        * wire nothing changes. Gated on autotrim_wires; place_symbol already pushed undo, so
        * this rides the same transaction. See doc/claude/specs/wire_segment_splitting.md (W3). */
       if(placed && tclgetboolvar("autotrim_wires")) maintain_wire_segments();
+      if(made && put_down_selects(argv[8])) { /* issue 2303: place_symbol() appended it */
+        select_element(xctx->instances - 1, SELECTED, 1, 1);
+        put_down_selected();
+      }
       Tcl_SetResult(interp, placed ? "1" : "0", TCL_STATIC); /* issue 0125: 1-placed / 0-refused */
     }
 
@@ -18387,6 +18441,12 @@ static int xschem_cmds_t(Tcl_Interp *interp, int argc, const char *argv[], int *
       create_text(atoi(argv[9]), atof(argv[2]), atof(argv[3]), atoi(argv[4]), atoi(argv[5]),
                     argv[6], argv[7], atof(argv[8]), atof(argv[8]));
       set_modify(1); /* issue 0127 residual: mark modified like the rect/line/arc coord arms */
+      /* issue 2303: the line of a text that was put down ends with the word `selected`: the
+       * text is the selection when the command is done (put_down_selects()) */
+      if(argc > 10 && put_down_selects(argv[10])) {
+        select_text(xctx->texts - 1, SELECTED, 1, 1);
+        put_down_selected();
+      }
       Tcl_ResetResult(interp);
     }
 
