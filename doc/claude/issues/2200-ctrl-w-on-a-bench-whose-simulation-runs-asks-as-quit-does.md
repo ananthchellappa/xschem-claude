@@ -36,6 +36,12 @@ box Quit shows while a simulation runs, before anything is given up, asked or cl
   PRESSED IN closes as Ctrl+W closes it at any other time, whatever tab is in front by
   then (the box holds no grab): with an unsaved edit on the sheet, made before or while
   the box was up, `Ask Save` asks first, and Cancel there leaves the tab with its edit.
+- A PROPERTY FORM UP AT THE KEY (since issue 2308): a close that the form refuses is
+  refused first, in the form's own line of issue 2265 (`Press OK or Cancel in the form ...
+  first` for a value typed in it, `Close the form ... first` for an unsaved sheet behind
+  it), and the box does not come: nothing is stopped for a close that cannot happen.
+  Before, the box came first, `Stop it and close` stopped the run, and the close was then
+  refused in that line. With no form up the order is as it was (the box, then `Ask Save`).
 - WHICH RUN: a run of an ASE-L session whose bench this tab or window holds, on screen or
   on a level above (a bench opened through a linked folder is the same bench), WHERE NO
   OTHER TAB OR WINDOW HOLDS THAT BENCH: the close would take the bench out of the editor.
@@ -81,9 +87,9 @@ box Quit shows while a simulation runs, before anything is given up, asked or cl
 - **Only the key.** The main window's close button on a tab, the tab menu's `Close tab`
   and File > `Close schematic` close a bench's tab during its run as before, with no box
   about the run (the close button that ENDS xschem asks, as before: issue 1979).
-- **Only a run of an ASE-L session window.** A run of the editor's own Simulate button, a
-  campaign and a run that no session window answers for are not asked about at Ctrl+W;
-  File > `Quit Xschem` asks about each.
+- **A run of an ASE-L session window, and since issue 2308 a run of the Simulate button of
+  the tab the key is pressed in.** A campaign and a run that no session window answers for
+  are not asked about at Ctrl+W; File > `Quit Xschem` asks about each.
 - **A tab one level down in the bench** is told by the same list of the tab's sheets; it
   was not driven (the fixture's bench has no block).
 - **With no display** there is no box: the door closes as before.
@@ -121,8 +127,9 @@ box Quit shows while a simulation runs, before anything is given up, asked or cl
    `Close tab`, File > `Close schematic`): the same box there, or leave them. They stand
    beside the owed ruling 2050 (what those doors ask about unsaved sheets), so nothing of
    them was built.
-2. A run of the Simulate button in this tab, and a campaign of this bench: ask at Ctrl+W
-   as Quit does, or leave them.
+2. A campaign of this bench: ask at Ctrl+W as Quit does, or leave it. (A run of the
+   Simulate button in this tab is asked about since issue 2308: the card of the live page,
+   answered OK on 14 December 2026.)
 3. Confirm the words at this door: `Then the schematic closes as it does at any other
    time.` in the box (the close button's box says `the window closes`), and `at Ctrl+W` in
    the Simulation Log's last line.

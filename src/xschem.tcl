@@ -6543,6 +6543,9 @@ proc simulate {{callback {}}} {
 
     if {[info exists has_x] && $id >= 0 } {
       set tctx::[xschem get current_win_path]_simulate_id $id
+      ## issue 2308: and beside it the sheet this window shows at its top level at the press
+      ## (simulate_run_here: a tab that takes this tab's place later has not this run)
+      catch {set tctx::[xschem get current_win_path]_simulate_sheet [window_top_sheet [xschem get current_win_path]]}
       set button_path [xschem get top_path].menubar
       catch {$button_path entryconfigure Simulate -background orange}
       set tctx::[xschem get current_win_path]_simulate orange
@@ -9212,7 +9215,10 @@ proc form_up_say {{door edit} {other 0}} {
 # those doors close nothing and say one line that names the form and its cure: OK or
 # Cancel there, then the door again. At Ctrl-w only when the form is of the window the key
 # would close (a tab beside it closes as before: nothing typed is lost). `part` is `typed`
-# where close_schematic_window asks for that rule alone, before anything is released.
+# where close_schematic_window asks for that rule alone, before anything is released; `first`
+# where it asks both rules before the box of a run under way (issue 2308): the answer and
+# the line are those of `all`, and where the answer is 0 no line is taken down (the close
+# has not gone through).
 # With a form up that holds nothing typed and nothing unsaved the answer is 0 and the door
 # goes on as before. The form of a pin placed on a sheet is under the same rule
 # (schpin::holds_typed, a name or a direction that Apply would write).
@@ -9248,6 +9254,27 @@ proc form_line_gone {} {
     catch { if {[string match $p [xschem get statusmsg]]} { xschem statusmsg { } } }
   }
 }
+## issue 2309: THE LINE OF A CHANGE THAT WAS NOT APPLIED GOES AT `Apply` TOO. With nothing
+## unsaved and a value typed in the form, a close is refused with `Press OK or Cancel in the
+## form ... first: nothing was closed (...)` (form_holds_question). After `Apply` nothing
+## typed was left in the form, and the status line still said to press OK or Cancel first:
+## the line went only with the form (form_line_down) or at the next door (form_line_gone).
+## Asked by the Apply of the instance's form (slickprop::apply_now) and of the form `Edit
+## Pin` (schpin::edit_form) after the press: while a form still holds a change that was not
+## applied (an Apply that was refused) nothing is done; else that ONE line, told by its
+## words, is taken down from the form's own line and from the status line of the window in
+## front, where it still stands. The line of a question that cannot be asked (`Close the
+## form ... first`) stays: its cure still holds. One blank, as form_line_down writes.
+## Suite tests/headless/test_refused_close_line_goes_at_apply_2309.tcl.
+proc form_line_applied {} {
+  set typed 0
+  catch {set typed [slickprop::holds_typed]}
+  if {!$typed} { catch {set typed [schpin::holds_typed]} }
+  if {$typed} { return }
+  set p {Press OK or Cancel in the form `*` first: nothing was closed (*)}
+  catch { if {[string match $p [lindex $::slickprop::limline 0]]} { slickprop::limits_line {} } }
+  catch { if {[string match $p [xschem get statusmsg]]} { xschem statusmsg { } } }
+}
 proc form_line_say {long short} {
   catch {::ciw_echo $long error}
   catch {xschem::field_say $short}
@@ -9272,7 +9299,7 @@ proc form_holds_question {action {door {}} {part all}} {
   set typed 0
   if {!$n} { catch {set typed [slickprop::holds_typed [expr {$action eq {close}}]]} }
   if {!$n && !$typed} { catch {set typed [schpin::holds_typed [expr {$action eq {close}}]]} }
-  if {$part eq {typed} ? !$typed : (!$n && !$typed)} { if {$part ne {typed}} { form_line_gone } ; return 0 }
+  if {$part eq {typed} ? !$typed : (!$n && !$typed)} { if {$part eq {all}} { form_line_gone } ; return 0 }
   set verb [lindex [hierarchy_door_words $action] 1]
   set again [expr {$action ne {quit} ? {press Ctrl-w again} : $door eq {close} ? {close the window again} : {quit again}}]
   if {$n} {
@@ -17185,7 +17212,7 @@ proc schpin::edit_form {} {
   pack .dialog.f -side top -fill x
   frame .dialog.b
   button .dialog.b.ok     -text OK     -command {if {[schpin::apply] ne {-1}} { destroy .dialog }}
-  button .dialog.b.apply  -text Apply  -command {schpin::apply}
+  button .dialog.b.apply  -text Apply  -command {schpin::apply ; catch {form_line_applied}}   ;# issue 2309
   button .dialog.b.cancel -text Cancel -command {destroy .dialog}
   pack .dialog.b.ok .dialog.b.apply .dialog.b.cancel -side left -expand 1 -fill x
   pack .dialog.b -side bottom -fill x -pady 3
@@ -23075,10 +23102,31 @@ proc close_schematic_entry {} {
 # take the bench out of the editor. While another tab holds it too (the bench in two tabs, a
 # block's tab opened beside the bench's) the key closes this one as before: the bench stays.
 # Ctrl-w on any other tab closes as before, whatever runs.
-# Not asked for: a run of the editor's own Simulate button, a campaign, a run no session
-# window answers for (they are asked about at Quit), and with no display (no box can be
-# shown; the close goes on, as before).
-# The box names the runs of this tab's bench alone, and they alone are stopped
+# Not asked for: a campaign, a run no session window answers for (they are asked about at
+# Quit), and with no display (no box can be shown; the close goes on, as before).
+# Issue 2308: A RUN OF THE EDITOR'S OWN Simulate BUTTON IS ASKED ABOUT IN THE TAB THAT STARTED
+# IT. Such a run is kept by its window (tctx::<window>_simulate_id, simulate_runs_under_way):
+# the window's Simulate button is orange while it goes on and a second press there stops it.
+# The key closed that tab with no question; the run went on with its button gone, and where
+# the main window then took another tab's sheet, Quit's box and the Simulate mark named that
+# sheet. Now the entry `button` of ase::ui::runs_under_way whose window is the one the key
+# is pressed in is this tab's run too: the same box, in its words for such a run (`started
+# with the Simulate button`, stopped `as a second press of the Simulate button stops it`).
+# It is told by the window alone, not by the bench: the button is that window's, whatever
+# other tab shows the same sheet. A Simulate run of another tab or window is not asked about.
+# ONLY WHILE THAT WINDOW STILL SHOWS THE SHEET OF THE PRESS (simulate_run_here): the path of a
+# window is given again. The first tab closed, the main window takes another tab's sheet, and
+# a new tab gets that tab's path with the run's id still under it: that tab was asked about
+# a run of a sheet it does not show, under its own sheet's name, and its `Stop it and close`
+# ended that run. Now it is asked nothing and its close stops nothing.
+# A CLOSE THAT A PROPERTY FORM REFUSES IS REFUSED BEFORE THE BOX (tab_run_form_refuses): with
+# the form up and a value typed in it, or an unsaved sheet behind it, `Stop it and close`
+# stopped the run and the close was then refused in one line (issue 2265): the run was lost
+# for a close that could not happen. Now the form's line comes first and no box; this holds
+# for a run of an ASE-L session and for a run of the Simulate button alike. With no form up
+# the order is as it was: the box, then the questions of the close.
+# Suite tests/headless/test_ctrl_w_asks_while_simulate_runs_2308.tcl.
+# The box names the runs of this tab alone, and they alone are stopped
 # (ase::ui::runquit_runs): a run of another bench goes on, unasked.
 # `Let it finish` closes nothing. `Stop it and close` stops the runs the box names, as at
 # Quit, and then closes THE TAB THE KEY WAS PRESSED IN (tab_run_close_again: the box holds
@@ -23097,10 +23145,13 @@ proc tab_runs_under_way {} {
       if {[lindex $e 0] eq $me} { lappend held [file normalize $s] } else { lappend others [file normalize $s] }
     }
   }
-  if {![llength $held]} { return $out }
   foreach r [ase::ui::runs_under_way] {
     set key [lindex $r 0]
-    if {$key eq {} || [lindex $r 2] eq {button}} { continue }
+    ## issue 2308: a run of the Simulate button is this tab's when this window started it
+    ## and still shows the sheet it showed at the press (simulate_run_here)
+    if {[lindex $r 2] eq {button} && ![simulate_run_here [lindex $r 3]]} { continue }
+    if {[lindex $r 2] eq {button}} { if {[lindex $r 3] eq $me} { lappend out $r } ; continue }
+    if {$key eq {} || ![llength $held]} { continue }
     set d {}
     catch {set d [ase::ui::design_path $key]}
     if {$d eq {}} { continue }
@@ -23111,6 +23162,36 @@ proc tab_runs_under_way {} {
     if {$mine && !$also} { lappend out $r }
   }
   return $out
+}
+## the sheet a window shows at its top level ({} for a window that is not there)
+proc window_top_sheet {win} {
+  set top {}
+  catch { foreach e [xschem windows] { if {[lindex $e 0] eq $win} { set top [lindex [lindex $e 6] 0] } } }
+  return $top
+}
+## issue 2308: is the run of `win`'s Simulate button a run of the sheet that window shows.
+## `simulate` notes, beside the run's id, the sheet its window shows at its top level at the
+## press (tctx::<window>_simulate_sheet). 1 while `win` still shows that sheet at its top
+## level (one level down in it too), and where no sheet was noted (a run told by its id
+## alone); 0 where the window shows another sheet or is gone. A File > Save as that worked
+## gives the note the sheet's new name (save_schematic(), src/save.c). Asked here of the
+## window of a run that is listed (simulate_runs_under_way); simulate_run_here()
+## (src/actions.c) asks the same of the window in front for the Simulate mark, and asks
+## there first whether that window's run is listed at all (a simulator in a terminal window
+## is not: its mark goes off at an edit, as it always did).
+proc simulate_run_here {win} {
+  set v ::tctx::${win}_simulate_sheet
+  if {![info exists $v]} { return 1 }
+  return [expr {[window_top_sheet $win] eq [set $v]}]
+}
+## issue 2308: at the key, with a run of this tab under way and a property form up: does the
+## form refuse the close (form_holds_question, both of its lines; nothing is taken down where
+## it does not). Asked before the box of the run: nothing is stopped for a close that cannot
+## happen. 0 with no form up or no run of this tab: the order is then as it always was.
+proc tab_run_form_refuses {} {
+  if {[property_form_up] eq {}} { return 0 }
+  if {[catch {tab_runs_under_way} runs] || ![llength $runs]} { return 0 }
+  return [form_holds_question close {} first]
 }
 proc tab_run_close_ask {} {
   if {[catch {tab_runs_under_way} runs] || ![llength $runs]} { return 1 }
@@ -23183,10 +23264,14 @@ proc close_one_tab {door} {
 # Ctrl-W: close the current schematic window/tab, walking up the hierarchy first.
 proc close_schematic_window {{door key}} {
   if {[quit_second_press]} return   ;# issue 2105: a Quit is under way, its form comes to the front
-  if {$door eq {key} && ![tab_run_close_ask]} return   ;# issue 2200: this bench's run is under way
   ## issue 2265: at the key, the form of this window holds a change that was not
   ## applied and the sheet has nothing unsaved: one line, and nothing is released or closed
+  ## (issue 2308: asked before the box of a run under way, as the line below is)
   if {$door eq {key} && [form_holds_question close {} typed]} { catch {door_press_declined close_schematic_window} ; return }
+  ## issue 2308: a run of this tab is under way and the form refuses the close for an unsaved
+  ## sheet behind it: that line first, no box, nothing stopped (tab_run_form_refuses)
+  if {$door eq {key} && [tab_run_form_refuses]} { catch {door_press_declined close_schematic_window} ; return }
+  if {$door eq {key} && ![tab_run_close_ask]} return   ;# issue 2200: this bench's run is under way
   if {[close_one_tab $door]} return   ;# issue 2292: the one tab: the same close, and its line
   if {[close_without_a_word]} { xschem exit force ; return }   ;# issue 2077
   ## issue 2265: at the key, a property form is up and the question cannot come: one line

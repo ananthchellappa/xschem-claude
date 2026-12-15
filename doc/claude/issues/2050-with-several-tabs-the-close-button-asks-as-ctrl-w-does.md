@@ -94,8 +94,8 @@ is the first tab's to ask about. Rows G5n and G5y of
 - A second press of the button while this `Ask Save` is up comes back at once with nothing
   changed, one box on the screen (measured); the guard of issue 2051 is Quit's.
 - The box `A campaign is running` is asked first at this button, as before. A run of the
-  Simulate button in the tab that closes is not asked about (as at Ctrl-w): the tab closes and
-  the run goes on.
+  Simulate button in the tab that closes is not asked about at this button (the key Ctrl-w
+  asks about it since issue 2308): the tab closes and the run goes on.
 - Something in hand (a symbol being placed) at a `Yes`: the save writes it as put down, as
   the `Yes` of every door that saves does (issue 1997, Limits; item A of this round, issue
   2028, is about that).

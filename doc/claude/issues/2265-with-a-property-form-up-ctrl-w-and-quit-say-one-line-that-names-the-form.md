@@ -83,7 +83,12 @@ that is up is the instance's form or its read-only viewer, in that form's own li
 line under its fields where issues 2167 and 2226 speak). The other forms (`Enter text`,
 `Edit <kind> properties`, `Edit Pin`, `Text input`, `Pin (read-only)`) have no line of
 their own: under them the status line and the Command window carry it. The status line's
-copy comes down when the form is closed, if that window still reads it.
+copy comes down when the form is closed, if that window still reads it. Since issue 2309
+the line of a change that was not applied (`Press OK or Cancel in the form ... first:
+nothing was closed (...)`) also comes down at `Apply`, in the instance's form and in the
+form `Edit Pin`, when nothing typed is left in the form: from the status line and from the
+form's own line. The line of a question that cannot be asked (`Close the form ... first`)
+stays at `Apply`.
 It is taken down by writing one blank there: an empty text to `xschem statusmsg` only releases
 the line's hold and leaves its words standing (row D1 holds the clear itself, row C7 the same
 after a real Cancel). The landing's first whole regression showed it: row C7 had passed only
@@ -154,8 +159,9 @@ closed the tab and the Quit took its last steps.
   not told: under it the doors are silent, as before. Not driven. Open 2.
 - The form has ONE line: a sentence of this issue takes the place of the one that stood
   there (a count the limits corrected, issue 2167; what a press left unwritten, issue
-  2226), and stays until the form says something else, its door goes through, or the form
-  is closed. What the user then no longer sees: after the `OK` that issue 2226 keeps up,
+  2226), and stays until the form says something else, its door goes through, the form
+  is closed, or, for the line of a change that was not applied, `Apply` leaves nothing
+  typed in the form (issue 2309). What the user then no longer sees: after the `OK` that issue 2226 keeps up,
   one refused Ctrl-w puts this issue's line in the form's line AND in the status line, and
   issue 2226's instruction (show one of the unwritten devices with Prev or Next and apply
   there) is left in the Command window alone (the second reader's measurement, variant M

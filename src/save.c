@@ -10695,6 +10695,7 @@ int save_schematic(const char *schname, int fast) /* 20171020 added return value
   int over = 0;          /* issue 2096: the question about another tab's save was answered Yes:
                           * one note is said after the write (save_over_other_tab_say) */
   Save_backup_look bklook; /* issue 2300: the autosave file beside the cell, before the write */
+  int run_here = 0;      /* issue 2308: simulate_run_here() before this save changed the name */
 
   save_did_fail = 0;
   if(!schname || !strcmp(schname, "")) return 0;
@@ -10709,6 +10710,7 @@ int save_schematic(const char *schname, int fast) /* 20171020 added return value
   else if(strcmp(schname, xctx->sch[xctx->currsch])) { /* user asks to save to a different filename */
     /* issue 1975: the name is needed by the write (write_xschem_file() reads it), the title
      * waits for the file; `oldname` comes back on every failure below */
+    run_here = simulate_run_here(); /* issue 2308: asked while the window has the name of the press */
     my_strdup2(_ALLOC_ID_, &oldname, xctx->sch[xctx->currsch]);
     my_strdup2(_ALLOC_ID_, &xctx->sch[xctx->currsch], schname);
     renamed = 1;
@@ -10849,6 +10851,23 @@ int save_schematic(const char *schname, int fast) /* 20171020 added return value
     if(!strstr(oldname, ".xschem_embedded_") && backup_file_name(oldbak, S(oldbak), oldname))
       remove_backup_file_if_owned(oldbak);
     my_free(_ALLOC_ID_, &oldname);
+    /* issue 2308: A Save as THAT WORKED KEEPS THE RUN OF THIS WINDOW'S Simulate BUTTON. The note
+     * of the press (tctx::<window>_simulate_sheet) named the sheet the window showed at its top
+     * level, and this save has given that sheet another name: simulate_run_here() answered 0
+     * from here on, the lines at the end of this function took the mark off and forgot the
+     * id, Ctrl-w and Quit asked nothing about the run, and the next press of Simulate started
+     * a second simulator beside the live one. Where the run was this window's before the name
+     * changed (run_here: the same test, so a simulator in a terminal window and a window that
+     * showed another sheet than at the press are as they were) the note follows the name. A
+     * Save as that failed does not come here: the window has its old name again and the note
+     * still names it, so everything is as it was. Row S2308-M7 of
+     * tests/headless/test_ctrl_w_asks_while_simulate_runs_2308.tcl. */
+    if(run_here) {
+      char note[256];
+      my_snprintf(note, S(note), "tctx::%s_simulate_sheet", xctx->current_win_path);
+      if(Tcl_GetVar(interp, note, TCL_GLOBAL_ONLY))
+        Tcl_SetVar(interp, note, xctx->sch[0] ? xctx->sch[0] : "", TCL_GLOBAL_ONLY);
+    }
     set_modify(-1); /* set title to new filename */
   }
   /* update time stamp */
@@ -10897,9 +10916,22 @@ int save_schematic(const char *schname, int fast) /* 20171020 added return value
      * now in the file: nothing is left for fluid_reroute_orphan_check() (move.c) to declare */
     if(xctx->fluid_reroute_active && !(xctx->ui_state & STARTMOVE)) xctx->fluid_reroute_settled = 1;
   }
-  tclvareval("catch {", xctx->top_path, ".menubar entryconfigure Simulate -background $simulate_bg}", NULL);
-  tclvareval("set tctx::", xctx->current_win_path, "_simulate $simulate_bg", NULL);
-  tclvareval("catch {unset tctx::", xctx->current_win_path, "_simulate_id}", NULL);
+  /* A save takes the mark of the window's last simulation off: what it showed was simulated
+   * before this save. Issue 2308: NOT WHILE A RUN OF THIS WINDOW'S Simulate BUTTON IS UNDER WAY
+   * IN THE BACKGROUND (simulate_run_here(), actions.c: a run the doors ask about). The three
+   * lines below made the button plain and forgot
+   * the run's id: the next press of Simulate started a second simulator, and the first,
+   * still at work, was no window's run any more, so Ctrl-w and Quit asked nothing about it
+   * (simulate_runs_under_way, xschem.tcl). The mark, the variable and the id of a run under
+   * way are left as they are; the run's end takes them. For a simulator in a terminal window
+   * the three lines run as they always did: the next press opens a new terminal. Rows
+   * S2308-M4, S2308-M5 and S2308-M7 of
+   * tests/headless/test_ctrl_w_asks_while_simulate_runs_2308.tcl. */
+  if(!simulate_run_here()) {
+    tclvareval("catch {", xctx->top_path, ".menubar entryconfigure Simulate -background $simulate_bg}", NULL);
+    tclvareval("set tctx::", xctx->current_win_path, "_simulate $simulate_bg", NULL);
+    tclvareval("catch {unset tctx::", xctx->current_win_path, "_simulate_id}", NULL);
+  }
   /* set local simulation directory if local_netlist_dir is set*/
   set_netlist_dir(2, NULL);
   return 1;

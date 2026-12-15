@@ -1635,6 +1635,40 @@ startup_quiz::add ctrl-w-asks-while-the-bench-runs {
          && [P_body ::ase::ui::runquit_follow {ase::ui::runquit_answer finish}]
          && [P_body ::ase::ui::lbl_runquit_ended {No simulation is running any more, so the question of}]}
 }
+# Issue 2308.
+startup_quiz::add ctrl-w-asks-while-simulate-runs {
+  type tf  kind myth  topic {Closing a tab}
+  q   {Ctrl+W on a tab closes it at once, also while a simulator that this tab's Simulate
+       button started in the background is still running.}
+  ok  false
+  why {Since issue 2308 the key asks first in the tab that started a run in the background,
+       with the box File > Quit Xschem shows while a simulation runs. Let it finish closes
+       nothing; Stop it and close ends the simulator, then closes that tab. A simulator in
+       a terminal window (the entry Ngspice interactive) is not asked about: its tab
+       closes at once and the terminal goes on.}
+  proof {[P_body ::tab_runs_under_way {if {[lindex $r 3] eq $me} { lappend out $r }}]
+         && [P_body ::ase::ui::lbl_runquit_text {started with the Simulate button}]
+         && [P_body ::ase::ui::lbl_runquit_text {Then the schematic closes as it does at any other time.}]}
+}
+# Issue 2308.
+startup_quiz::add simulate-mark-stays-while-sheet-is-edited {
+  type tf  kind shipped  topic {Stopping a run}
+  q   {While a simulator that the Simulate button started in the background is under way,
+       the button stays orange also after the sheet is edited or saved (File > Save or
+       Save as), and one more press of it stops that simulation.}
+  ok  true
+  why {Since issue 2308 the mark is kept until the run ends. Before, a delete, a move, a
+       click on a device or a save made the button plain: the next press started a second
+       simulator beside the first, which no press stopped any more. A sheet with no run
+       under way is as it was: an edit takes the mark off. So is a simulator in a
+       terminal window: there the next press opens a new terminal.}
+  proof {[P_has src/actions.c {if(!simulate_run_here())}]
+         && [P_has src/actions.c {if(!simulate_run_listed(v)) return 0;}]
+         && [P_has src/save.c {if(!simulate_run_here())}]
+         && [P_has src/save.c {run_here = simulate_run_here();}]
+         && [P_body ::simulate {_simulate_sheet}]
+         && [P_body ::simulate_from_button {[set $simvar] eq {orange}}]}
+}
 # Issue 2265.
 startup_quiz::add close-quit-say-form-up {
   type tf  kind myth  topic {Closing a tab}
@@ -1719,6 +1753,23 @@ startup_quiz::add refusal-line-comes-down-when-cause-gone {
          && [P_body ::autosave_failed_say {xschem statusmsg -hold -refusal autosave}]
          && [P_has src/actions.c {statusmsg_refusal_down(STATUSMSG_REFUSAL_AUTOSAVE | STATUSMSG_REFUSAL_DOWN);}]
          && [P_body ::ase::campaign_live_end {xschem statusmsg -down busy}]}
+}
+# Issue 2309.
+startup_quiz::add refused-quit-line-goes-at-apply {
+  type tf  kind shipped  topic {Refusals in the status line}
+  q   {A Quit was refused because the form Edit Properties holds a change that was not
+       applied, and the status line says to press OK or Cancel in the form first. Pressing
+       Apply in the form takes that line off the status line.}
+  ok  true
+  why {Since issue 2309 Apply takes the line down when nothing typed is left in the form:
+       the change is written, so there is nothing left to press OK or Cancel for. The same
+       in the form Edit Pin. Before, the line stayed until the form was closed or the next
+       door was pressed. The other line, Close the form first, stays at Apply: a sheet is
+       unsaved and its question still needs the form closed.}
+  proof {[P_proc ::form_line_applied]
+         && [P_body ::slickprop::apply_now {catch {form_line_applied}}]
+         && [P_body ::schpin::edit_form {catch {form_line_applied}}]
+         && [P_body ::form_line_applied {Press OK or Cancel in the form}]}
 }
 # Issue 1994. The topic {Files} is full.
 startup_quiz::add typed-load-asks-save-file {

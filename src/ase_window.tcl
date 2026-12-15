@@ -35065,7 +35065,8 @@ proc ase::ui::runquit_door_is_key {door} { return [regexp {^tab_run_close_again(
 namespace eval ase::ui { variable runquit ; array set runquit {agreed 0 door {} stopped {} button {} only {} kbd {} n 0} }
 ## issue 2200: THE RUNS THE BOX IS ABOUT. At File > Quit Xschem and at the close button that
 ## ends xschem: every run under way, as before (runquit(only) is empty). At Ctrl-w, which
-## closes one tab: the runs of the bench that tab holds, by their ids (runquit(only), set by
+## closes one tab: the runs of the bench that tab holds and, issue 2308, the run that tab's
+## own Simulate button started, by their ids (runquit(only), set by
 ## ase::ui::runquit_ask from tab_runs_under_way, xschem.tcl): the box names them alone and
 ## `Stop it and close` stops them alone; a run of another bench goes on, unasked.
 proc ase::ui::runquit_runs {} {

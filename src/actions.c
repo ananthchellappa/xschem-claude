@@ -161,6 +161,63 @@ int begin_edit(const char *op)
   return 1;
 }
 
+
+/* issue 2308: IS THE RUN `id` LISTED AS A RUN UNDER WAY, by simulate_runs_under_way's own test
+ * (xschem.tcl, issue 1998), read here from the variables that proc reads: the id is a whole
+ * number, its pipe is open (execute(pipe,<id>)), and the first word of its command
+ * (execute(cmd,<id>)) is not the first word of the `terminal` setting. A simulator in a
+ * terminal window is listed nowhere and no door asks about it. A few variable reads and no
+ * script, and only for a window that holds an id: set_modify() comes here at every edit. */
+static int simulate_run_listed(const char *id)
+{
+  char key[64];
+  const char *cmd, *term;
+  const char **cv = NULL, **tv = NULL;
+  Tcl_Size cn = 0, tn = 0; /* Tcl_Size, not int: see parse_net_hilight_styles(), hilight.c */
+  int n, listed = 1;
+
+  if(strlen(id) > 40 || Tcl_GetInt(NULL, id, &n) != TCL_OK) return 0;
+  my_snprintf(key, S(key), "pipe,%s", id);
+  if(!Tcl_GetVar2(interp, "execute", key, TCL_GLOBAL_ONLY)) return 0;
+  my_snprintf(key, S(key), "cmd,%s", id);
+  cmd = Tcl_GetVar2(interp, "execute", key, TCL_GLOBAL_ONLY);
+  term = Tcl_GetVar(interp, "terminal", TCL_GLOBAL_ONLY);
+  if(cmd && term && Tcl_SplitList(NULL, term, &tn, &tv) == TCL_OK && tn > 0 && tv[0][0] &&
+     Tcl_SplitList(NULL, cmd, &cn, &cv) == TCL_OK && cn > 0 && !strcmp(cv[0], tv[0])) listed = 0;
+  if(cv) Tcl_Free((char *)cv);
+  if(tv) Tcl_Free((char *)tv);
+  return listed;
+}
+
+/* issue 2308: IS A RUN OF THIS WINDOW'S Simulate BUTTON UNDER WAY THAT THE DOORS ASK ABOUT
+ * (Ctrl-w by tab_runs_under_way, Quit by simulate_runs_under_way, xschem.tcl). Three things:
+ * - the window holds the id `simulate` gave the run (tctx::<window>_simulate_id; the run's
+ *   end takes it away);
+ * - the run is listed as a run under way (simulate_run_listed() above): a simulator in the
+ *   background. For an entry that opens a TERMINAL the answer is 0: an edit takes the mark
+ *   off and a save forgets the id, as they always did, so the next press of Simulate opens a
+ *   new terminal and the open one, with the session in it, stays;
+ * - the window still shows, at its top level, the sheet it showed at the press
+ *   (tctx::<window>_simulate_sheet, noted beside the id; a window that holds an id and no
+ *   such note is told by the id alone). This is for a place that was given again: a tab or
+ *   window that took a closed one's place finds that one's id under its own path, and is a
+ *   window with no run (simulate_run_here, xschem.tcl, asks the same of a listed run's
+ *   window by its path).
+ * The note is written at every press and stays after the run's end and after its window was
+ * closed: it is read only beside an id, and the id is what the run's end takes away. */
+int simulate_run_here(void)
+{
+  char s[256];
+  const char *v;
+
+  my_snprintf(s, S(s), "tctx::%s_simulate_id", xctx->current_win_path);
+  if(!(v = tclgetvar(s))) return 0;
+  if(!simulate_run_listed(v)) return 0;
+  my_snprintf(s, S(s), "tctx::%s_simulate_sheet", xctx->current_win_path);
+  v = Tcl_GetVar(interp, s, TCL_GLOBAL_ONLY);
+  return !v || !strcmp(v, xctx->sch[0] ? xctx->sch[0] : "");
+}
+
 /* mod:
  *   0 : clear modified flag, update title and tab names, upd. simulation button colors.
  *   1 : set modified flag, update title and tab names, upd. simulation button colors, rst floater caches.
@@ -257,14 +314,22 @@ int set_modify(int mod)
   if(!held && (mod == 1 || (mod == 0  && xctx->prev_set_modify) || mod == -2)) {
     /*                Do not configure buttons if displaying in preview window */
     if(has_x && (xctx->top_path[0] == '\0' || strstr(xctx->top_path, ".x") == xctx->top_path)) {
-      char s[256];
       tclvareval("catch {", xctx->top_path, ".menubar entryconfigure Netlist -background $simulate_bg}", NULL);
       tclvareval("set tctx::", xctx->current_win_path, "_netlist $simulate_bg", NULL);
-      my_snprintf(s, S(s), "tctx::%s_simulate_id", xctx->current_win_path);
-      if(tclgetvar(s)) {
-        tclvareval("catch {", xctx->top_path, ".menubar entryconfigure Simulate -background ", tclresult(), "}", NULL);
-        tclvareval("set tctx::", xctx->current_win_path, "_simulate ", tclresult(), NULL);
-      } else {
+      /* issue 2308: WHILE A RUN OF THIS WINDOW'S Simulate BUTTON IS UNDER WAY IN THE BACKGROUND
+       * (simulate_run_here(): a run the doors ask about; not a simulator in a terminal window,
+       * for which the two lines run as they always did) THE BUTTON'S MARK AND
+       * tctx::<window>_simulate KEEP SAYING SO, whatever is edited
+       * meanwhile. The two lines that stood here for such a window took their value from the
+       * interpreter's last result: for the mark the colour of the plain button (what the `set`
+       * of the Netlist variable above had answered), for the variable the 0 of the `catch`
+       * round the first. A second press of Simulate stops a run only where that variable
+       * reads `orange` (simulate_from_button, xschem.tcl): after a delete, a move or a click
+       * that selects a device the next press started a SECOND simulator, and the first was
+       * then stopped by no press. A window with no run under way is as it was: the mark of
+       * its last run is taken off. Rows S2308-M* of
+       * tests/headless/test_ctrl_w_asks_while_simulate_runs_2308.tcl. */
+      if(!simulate_run_here()) {
         tclvareval("catch {", xctx->top_path, ".menubar entryconfigure Simulate -background $simulate_bg}", NULL);
         tclvareval("set tctx::", xctx->current_win_path, "_simulate $simulate_bg", NULL);
       }

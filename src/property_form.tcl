@@ -1754,6 +1754,9 @@ proc slickprop::apply_now {} {
   # issue 2226: so does what this Apply left unwritten, where the limits said nothing
   ## issue 2266: and the fields this Apply left empty on other devices
   if {![llength $press]} { catch {slickprop::press_line $::slickprop::leftsaid $::slickprop::emptysaid} }
+  # issue 2309: the line of a close refused for a change that was not applied goes when
+  # nothing typed is left in the form (form_line_applied, xschem.tcl)
+  catch {form_line_applied}
 }
 
 # The OK action: apply the current change set to the scope, then close.
@@ -2075,6 +2078,11 @@ proc slickprop::maybe_apply_then {action cancelaction} {
     no      { uplevel #0 $action }
     default { uplevel #0 $cancelaction }
   }
+  # issue 2309: asked at Prev or Next and answered Yes or No, nothing typed is left in the
+  # form (written, or given up): the line of a close refused for a change that was not
+  # applied goes, as at Apply (form_line_applied, xschem.tcl, which leaves it where a form
+  # still holds something typed)
+  if {!$atsel && $ans in {yes no}} { catch {form_line_applied} }
 }
 
 # Make <newids> the nav set and display the right instance (D4): keep the shown
