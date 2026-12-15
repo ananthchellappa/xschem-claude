@@ -26164,9 +26164,12 @@ proc build_widgets { {topwin {} } } {
       xschem unselect_all
       xschem redraw } \
    -variable compare_sch
+  ## issue 2327: the command gives the engine the tick's value (Tk has set the variable when
+  ## the command runs). The bare `xschem only_probes` switches the view; the session log's
+  ## line of a pick, given again where the view was already on, switched it off.
   $topwin.menubar.hilight add checkbutton -label "View only Probes" -variable only_probes \
          -selectcolor $selectcolor -accelerator {5} \
-         -command { xschem only_probes }
+         -command {xschem only_probes $::only_probes}
   $topwin.menubar.hilight add command \
    -label {Highlight net-pin mismatches on sel. instances} \
    -command "xschem net_pin_mismatch" \

@@ -338,8 +338,12 @@ if {[logfile] eq {} || !$GUI} {
             set was $::compare_sch
             set a [door [list $m invoke $idx]]
             set ::compare_sch $was ; xschem redraw
-            check "B2278-C5 the menu entry Highlight > `Compare schematics` (its command is a script at the top level): R1 is let go, the file gains `xschem unselect_all`, and the Command window shows it, as before (the issue's Limits)" \
-                [list [lindex $a 0] [lindex $a 1] [lindex $a 2]] {{{xschem unselect_all}} 1 {}}
+            # The entry is a ticked one of the window's menu bar: since issue 2327 the pick's
+            # wrapper also writes what the tick holds after the pick (`set ::compare_sch <value>`).
+            # The deselect's line is written by the command itself, during the pick, so it comes
+            # first; the setting's line is read and written once the pick has ended.
+            check "B2278-C5 the menu entry Highlight > `Compare schematics` (its command is a script at the top level): R1 is let go, the file gains `xschem unselect_all` and the Command window shows it, as before (the issue's Limits); behind it the file gains the line of the entry's tick with the value a pick gives it, the other one than before (issue 2327), and no third line" \
+                [list [lindex $a 0] [lindex $a 1] [lindex $a 2]] [list [list {xschem unselect_all} [list set ::compare_sch [expr {$was ? 0 : 1}]]] 1 {}]
         }
     }
 

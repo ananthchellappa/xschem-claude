@@ -12643,12 +12643,17 @@ static int xschem_cmds_o(Tcl_Interp *interp, int argc, const char *argv[], int *
       #undef OBJ_EMIT
     }
 
-    /* only_probes
-     * dim schematic to better show highlights */
+    /* only_probes [0|1]
+     * dim schematic to better show highlights
+     * With no value the view is switched to the other state (as the key '5' does).
+     * 0 or 1: the view is set to that state, whatever it was (the menu entry
+     * Highlight > View only Probes gives its tick, so a session log given again
+     * ends as the tick says; issue 2327). Any other word: the switch, as before. */
     else if(!strcmp(argv[1], "only_probes"))
     {
       if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
-      xctx->only_probes = !xctx->only_probes;
+      if(argc > 2 && (!strcmp(argv[2], "0") || !strcmp(argv[2], "1"))) xctx->only_probes = (argv[2][0] == '1');
+      else xctx->only_probes = !xctx->only_probes;
       tclsetboolvar("only_probes", xctx->only_probes);
       toggle_only_probes();
       Tcl_ResetResult(interp);

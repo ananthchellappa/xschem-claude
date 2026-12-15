@@ -9651,6 +9651,37 @@ startup_quiz::add log-writes-file-name-once {
   proof {[P_has src/util.c {static int log_external(void)}]
          && [P_has src/util.c {if(!e || !strcmp(e, "utf-8")) return 0;}]}
 }
+# issue 2327: the setting of a ticked or radio entry of a menu bar is a line of the log; a
+# pick in a menu of Tk's own file chooser is none.
+startup_quiz::add log-menu-tick-holds-value {
+  type tf  kind myth  topic {Session log: menu picks}
+  q   {You tick Options > Netlist format / Symbol mode > Flat netlist and press Netlist. The
+       session log, given again in a fresh xschem, leaves Flat netlist unticked, so Netlist
+       then writes the hierarchical netlist.}
+  ok  false
+  why {A pick of a ticked or radio entry of a window's menu bar writes the setting's own
+       line too: here set ::flat_netlist 1, and then the entry's line. Given again, the log
+       ends with those entries ticked as in the session, and Netlist writes the session's
+       netlist. A log written before this change holds no such line and replays as it did
+       (issue 2327).}
+  proof {[P_body ::menu_invoke_logged {xschem log_action [list set $var $val]}]
+         && [P_proc ::menu_pick_setting]
+         && [P_has src/xschem.tcl {add checkbutton -label "Flat netlist" -variable flat_netlist}]}
+}
+startup_quiz::add log-holds-no-line-of-tks-chooser {
+  type tf  kind shipped  topic {Session log: menu picks}
+  q   {In the file chooser of Tools > Replay action log... you pick another entry of Files
+       of type, or a folder from the Directory menu. That pick writes no line into the
+       session log.}
+  ok  true
+  why {The chooser's two menus are Tk's own, and a pick there only changes what the chooser
+       shows; what the door did is in the door's own line. Before, each such pick wrote a
+       line of Tk's, and one of them stopped that log when it was given again. A log
+       written before still holds such lines (issue 2327).}
+  proof {[P_body ::menu_invoke_logged {[::menu_pick_is_tks $w $cmd]}]
+         && [P_body ::menu_pick_is_tks {.__tk_}]
+         && [P_has src/xschem.tcl {-label "Replay action log..." -command {replay_action_log_dialog}}]}
+}
 # issue 2249: a press with Ctrl held is written as what it did.
 startup_quiz::add ctrl-press-line-takes-beside {
   type tf  kind myth  topic {What the session log holds}

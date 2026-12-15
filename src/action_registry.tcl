@@ -1026,10 +1026,10 @@ proc menu_action_logged {cmd} {
 # read on this machine) -- so mouse picks, keyboard traversal and a test's
 # `$m invoke N` all arrive at the same place.
 #
-# ⚠ WHAT IT DOES NOT CATCH, stated rather than discovered later: a Tk menubar
-# CLONE is created by Tk's C `CloneMenu`, not by the `menu` command, so it is
-# unwrapped. On this Tk the menubar posts the original widget path, so picks are
-# caught; a platform that clones would lose the line, not the action.
+# THE COPY OF A MENU BAR THAT TK SHOWS IS WRAPPED TOO (measured for issue 2327): on X11
+# Tk shows a copy of the menu a window carries (`.#menubar.#menubar#option`), made by
+# `::tk::MenuDup` (tearoff.tcl) with the `menu` command, so the copy goes through the
+# wrapper below, and a hand's pick arrives in the copy, under the copy's own path.
 #
 # Dedup is `menu_action_logged`'s: reset the emitted flag, run the pick, and
 # write the command only if nothing underneath already self-logged it. That is
@@ -1050,6 +1050,86 @@ proc ::menu_pick_begins_gesture {cmd} {
   return [regexp {^\s*xschem\s+(wire|snap_wire|line(\s+gui)?|rect|polygon|arc|circle|zoom_box|(move|copy)_objects(\s+(stretch|kissing))*)\s*$} $cmd]
 }
 
+# issue 2327: A LINE OF TK'S OWN DIALOGS IS NO LINE OF THE LOG. Every menu that is made goes
+# through the wrapper below, the two menus of Tk's file and folder choosers included (`Files
+# of type:`, whose entries call `::tk::dialog::file::SetFilter <window> <type>`, and
+# `Directory:`, whose entries are `set ::tk::dialog::file::<name>(selectPath) <folder>`). Such
+# a pick only changes what the chooser shows; what the door did is in the door's own line.
+# Given again, the first of the two stopped a replay typed in the Command window (`bad window
+# path name ".__tk_filedialog"`). 1 for a menu that lives in one of Tk's own dialogs and for
+# a command of Tk's own namespace.
+proc ::menu_pick_is_tks {w cmd} {
+  return [expr {[string match {*.__tk_*} $w] || [regexp {^\s*(::tk::|tk::|set\s+::tk::)} $cmd]}]
+}
+
+# issue 2327: THE SETTING OF A TICKED OR RADIO ENTRY IS A LINE OF THE LOG. Tk itself sets the
+# entry's variable inside `invoke`, and no line held it: the log wrote the entry's command
+# alone (`if { $flat_netlist==1 } {xschem set flat_netlist 1} else { xschem set flat_netlist
+# 0}`, `xschem redraw`), or nothing where the entry has no command, so a log given again
+# ended with other settings than the session, and the netlist written next was another one.
+# The name of the entry's variable as a global (`::flat_netlist`), or {}: for an entry that
+# is not ticked or radio, for one with no variable, and for a menu that is not under a
+# window's menu bar (a form's option menu, a context menu: not changed, issue 2327's
+# Limits). A menu bar is the menu its window carries (`. configure -menu`), or the copy of
+# it that Tk shows and a hand picks in (its `-type` is `menubar`).
+proc ::menu_pick_setting {w real idx} {
+  if {![llength [info commands winfo]]} { return {} }
+  set var {}
+  if {[catch {
+    if {[$real type $idx] in {checkbutton radiobutton}} { set var [$real entrycget $idx -variable] }
+    set top $w
+    while {[winfo exists [winfo parent $top]] && [winfo class [winfo parent $top]] eq {Menu}} {
+      set top [winfo parent $top]
+    }
+    set bar [expr {[$top cget -type] eq {menubar}}]
+    set p [winfo parent $top]
+    if {!$bar && [winfo toplevel $p] eq $p} { set bar [expr {[$p cget -menu] eq $top}] }
+  }] || $var eq {} || !$bar} { return {} }
+  return ::[string trimleft $var :]
+}
+
+# issue 2327: where the session log ends now (0 with no log), and whether a line the pick
+# itself wrote since then is the engine's `xschem set <the setting> <its value>` (Options >
+# `Enable stretch`, `Enable orthogonal wiring`, View > `Dim unselected objects` write it):
+# the value is in the log then, and the setting gets no second line.
+proc ::menu_pick_log_size {} {
+  set n 0
+  catch {set n [file size [xschem get actionlog_filename]]}
+  return $n
+}
+proc ::menu_pick_logged_setting {log0 var val} {
+  set new {}
+  if {[catch {open [xschem get actionlog_filename] r} f]} { return 0 }
+  catch {seek $f $log0 ; set new [read $f]}
+  close $f
+  return [expr {[lsearch -exact [split $new \n] "xschem set [string trimleft $var :] $val"] >= 0}]
+}
+
+# issue 2327: A PICK MADE WHILE ANOTHER PICK'S FORM STILL WAITS. "A line was written" is ONE
+# flag for the session (`xschem log_action -reset`, `-emitted`). A pick made in the menu bar
+# while the form of another entry waits with no grab (Tools > `Search` up, a tick made in
+# Options) runs INSIDE that entry's pick: it cleared the flag and raised it again with its
+# own line, and the entry that waited, finding a line written, wrote no line of its own when
+# its form ended. So a pick that begins inside another notes what the flag said for the pick
+# around it (menu_pick_inside_begin, before its own `-reset`) and puts that back at its own
+# end (menu_pick_inside_end): 1 where the pick around it had its line already, so that no
+# second one is written, else 0. `::menu_pick_depth` counts the picks that are under way, one
+# inside the other. {} for a pick that is inside no other: nothing is noted or put back.
+# Not told apart (issue 2327's Limits): a line that the WAITING entry's own form writes from
+# one of its buttons while a second entry's form waits inside it counts for the second entry.
+set_ne ::menu_pick_depth 0
+proc ::menu_pick_inside_begin {} {
+  if {$::menu_pick_depth < 1} { return {} }
+  set outer 0
+  catch {set outer [xschem log_action -emitted]}
+  return $outer
+}
+proc ::menu_pick_inside_end {outer} {
+  if {$outer eq {}} return
+  if {$outer} { catch {xschem log_action -nothing} } else { catch {xschem log_action -reset} }
+  return
+}
+
 # The intercepted `invoke`. `$real` is the renamed widget command; everything
 # that is not an `invoke` is passed straight through untouched.
 proc ::menu_invoke_logged {w real args} {
@@ -1060,22 +1140,42 @@ proc ::menu_invoke_logged {w real args} {
   set idx [lindex $args 1]
   set cmd {}
   catch {set cmd [$real entrycget $idx -command]}
+  ## issue 2327: a pick in a menu of one of Tk's own dialogs (the file and folder choosers'
+  ## `Files of type:` and `Directory:` menus) is no line of the log (menu_pick_is_tks).
+  if {[::menu_pick_is_tks $w $cmd]} { return [uplevel 1 [list $real {*}$args]] }
+  ## issue 2327: the setting a ticked or radio entry of a window's menu bar holds (its
+  ## variable; {} for every other entry), read before the pick as the command is.
+  set var [::menu_pick_setting $w $real $idx]
   ## A cascade or a separator has no command; nothing to record, and the pick
   ## is navigation rather than an action.
-  if {$cmd eq {}} { return [uplevel 1 [list $real {*}$args]] }
+  if {$cmd eq {} && $var eq {}} { return [uplevel 1 [list $real {*}$args]] }
+  ## issue 2327: what the flag says for the pick this one is made inside, if any
+  set outer [::menu_pick_inside_begin]
   catch {xschem log_action -reset}
+  set log0 [::menu_pick_log_size]
+  incr ::menu_pick_depth
   set rc [catch {uplevel 1 [list $real {*}$args]} res]
+  incr ::menu_pick_depth -1
   ## After evaluation, exactly like menu_action_logged and the CIW: a pick that
   ## FAILED becomes a `#` comment so the log file stays source-able.
   set emitted 0
   catch {set emitted [xschem log_action -emitted]}
-  if {!$emitted} {
+  ## issue 2327: the setting's own line, with the value the pick LEFT (a pick can put the
+  ## value back: switch_undo answered No), before the entry's line; not where the pick
+  ## itself wrote the setting with that value (menu_pick_logged_setting).
+  if {$var ne {} && ![catch {set val [set $var]}]
+      && !($emitted && [::menu_pick_logged_setting $log0 $var $val])} {
+    catch {xschem log_action [list set $var $val]}
+  }
+  if {!$emitted && $cmd ne {}} {
     if {$rc} {
       catch {xschem log_action "# failed: $cmd"}
     } elseif {![::menu_pick_begins_gesture $cmd]} {
       catch {xschem log_action $cmd}
     }
   }
+  ## issue 2327: the pick this one was made inside keeps what it had
+  ::menu_pick_inside_end $outer
   if {$rc} { return -code error $res }
   return $res
 }

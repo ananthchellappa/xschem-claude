@@ -1254,8 +1254,12 @@ C {verilog_timescale.sym} 1050 -100 0 0 {name=s1 timestep="1ns" precision="1ns" 
               if win_path set to "previous" switch to previous schematic.
    Main window/tab has win_path set to .drw,
    Additional windows/tabs have win_path set to .x1.drw, .x2.drw and so on...</pre>
-   <li><kbd>       only_probes</kbd></li><pre>
-       dim schematic to better show highlights </pre>
+   <li><kbd>       only_probes [0|1]</kbd></li><pre>
+       dim schematic to better show highlights
+       With no value the view is switched to the other state (as the key '5' does).
+       0 or 1: the view is set to that state, whatever it was (the menu entry
+       Highlight > View only Probes gives its tick, so a session log given again
+       ends as the tick says; issue 2327). Any other word: the switch, as before. </pre>
    <li><kbd>       origin x y [zoom]</kbd></li><pre>
    Move origin to 'x, y', optionally changing zoom level to 'zoom'
    A dash ('-') given for x or y will keep existing value </pre>

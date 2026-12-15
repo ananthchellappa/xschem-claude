@@ -1518,6 +1518,31 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   command has run a question's loop** (issue 2171, row R10): a suite's pick by number
   (`$m invoke <n>`) cannot see a helper that reads the entry back through that index. A row
   about the second press of an entry whose question is up presses it as Tk does.
+- **A hand picks in Tk's COPY of a window's menu bar, and three things about asking "is this
+  menu under a menu bar"** (issue 2327). On X11 Tk shows a copy of the menu a window carries
+  (`.#menubar.#menubar#option`, `-type menubar`); the copy is made through `::tk::MenuDup`,
+  so it goes through the `menu` wrapper of `src/action_registry.tcl` like any menu, and a
+  real pick arrives there, not in the menu a suite's `$m invoke <n>` names. A row about what
+  a pick writes picks in the copy too (row S2327-S8 finds it among the window's children).
+  `winfo toplevel` of a menu answers the menu itself; a menubutton has a `-menu` of its own
+  (`tk_optionMenu`), so "its parent's `-menu` is this menu" is true of an option menu: ask
+  that the parent is its own toplevel. And the session log holds a menu entry's `-command`
+  with the script's own line ends and blanks: a row trims each line before it compares.
+- **A row about a pick made while another entry's form waits picks the first entry itself
+  and does the rest from a timer; and a helper named `entry` hides Tk's** (issue 2327). The
+  session log's "a line was written" flag is one for the session, so a pick made inside
+  another pick's wait is a row of its own kind: the script picks the first entry and then
+  stands in the form's wait; the tick, the second entry and each form's `Cancel` are steps
+  of a timer, each waiting with a bound for the forms it names, and a step that picks an
+  entry which waits itself hands the next step to a timer first (`steps_run` and `inside`
+  of `test_menu_tick_value_in_log_2327`). The timers carry a token that the caller changes
+  when the first pick is back, or a step that never met its form acts in the next row's
+  form. The first cut of that child script had a helper `proc entry {path}`: every form of
+  the product that makes a field with Tk's `entry` then raised `wrong # args`, the pick came
+  back at once with the form half built, and the rows were red for the fixture's reason
+  (the pick's own error text, kept in the row's record, said so). And a value of the engine
+  that no `xschem get` answers can still be read where a bare command switches it and
+  writes a Tcl variable: two bare calls read it and put it back (`probes_engine` there).
 - **A child xschem that a suite starts for a replay stands in for EVERY box the replayed
   lines can ask** (issue 2171, proc `fresh_replay`; issue 2169, proc `child`):
   `already_open_question`, `alert_`, `tk_messageBox`, `ask_save`, `input_line`, and

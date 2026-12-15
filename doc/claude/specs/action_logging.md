@@ -57,6 +57,10 @@ The plan doc holds the codebase analysis and implementation phasing.
   the file sourceable. A typed command that **errored** is written as a
   `# failed: <cmd>` comment instead of raw (replaying it would abort the
   `source`); recording therefore happens after evaluation.
+- A pick of a **ticked or radio entry under a window's menu bar** writes the
+  setting's value, `set ::<the entry's variable> <its value after the pick>`,
+  beside the entry's own line (issue 2327; `menu_invoke_logged`,
+  `src/action_registry.tcl`).
 
 ### Action sources (the three layers)
 
