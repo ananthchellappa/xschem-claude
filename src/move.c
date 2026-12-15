@@ -167,7 +167,23 @@ void check_collapsing_objects()
   int found=0;
 
   j = wire_delete_compact(wire_doomed_degenerate, NULL);
-  if(j) found=1;
+  if(j) {
+    found=1;
+    /* ISSUE 2331: A DROPPED WIRE LEAVES THE WIRE TABLE STALE, AND THIS FUNCTION SAYS SO ITSELF.
+     * wire_spatial_table holds the wires by their place in xctx->wire[]; the drop moves every
+     * wire behind it one place down and makes the array shorter, so a table built before the
+     * drop names a place past the array's end and wires that are others now. hash_wires()
+     * builds the table anew only when prep_hash_wires is 0. A caller that had the table built
+     * between its own mark and this call was left with the old one: load_schematic() (save.c),
+     * where link_symbols_to_instances() measures the symbols, a symbol's shown text that names
+     * a pin's net (@#0:net_name, @#0:resolved_net) asks prepare_netlist_structs(), and that
+     * builds the table with the file's wire of zero length still in the array. The next
+     * update_conn_cues() then read and wrote the wire iterator's flags past their block, and
+     * counted a wire's ends against a wire that is gone: a dot at a plain corner, none at a
+     * junction. The lines and the rectangles dropped below are in no table of their own.
+     * doc/claude/issues/2331-*.md */
+    xctx->prep_hash_wires = 0;
+  }
 
  /* option: remove degenerated lines  */
    for(c=0;c<cadlayers; ++c)
@@ -6167,6 +6183,9 @@ static int fluid_retract_orphan_tail(int kw, double ex, double ey, int *base, in
     if(keep) {
       fltrace("FLTRACE straighten: deleted orphan stub wire=%d [%g %g %g %g]\n", kw, sx1, sy1, sx2, sy2);
       wire_delete_compact(wire_doomed_flag, doomed);
+      /* issue 2331: the wire table holds places in xctx->wire[], which this drop has moved; of
+       * the callers fluid_prune_novel_orphan_stub() makes no mark of its own after it */
+      xctx->prep_hash_wires = 0;
     }
     my_free(_ALLOC_ID_, &doomed);
     return keep;

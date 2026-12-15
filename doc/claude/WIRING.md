@@ -1099,6 +1099,7 @@ move.c:3671-3672). Don't "unify" them without preserving the domains.
     it, a stretch move's wires stayed bent, and the paste's undo step held that sheet. It
     must stay BEFORE the line that puts `xctx->paste_from` back (the ABORT clears it).
     Rows of `tests/headless/test_paste_gives_up_a_move_2286.tcl`.
+23. **A drop of a wire marks the wire table stale AT THE DROP, never "at the caller's next mark" (issue 2331).** `hash_wires()` builds anew only when `prep_hash_wires` is 0, and anything between a caller's own mark and the drop can have built the table again: `load_schematic()` marked at its head, `link_symbols_to_instances()` measured a symbol whose SHOWN text names a pin's net (`@#0:net_name`, `@#0:resolved_net`: `prepare_netlist_structs()` builds the table), and `check_collapsing_objects()` then dropped a file's wire of zero length under a table that named a place past the array's end (dots counted against a dead wire, `wire_iterator_next()` two bytes past its flags). `check_collapsing_objects()` marks by itself now, and so does the delete arm of `fluid_retract_orphan_tail()`; a new caller of `wire_delete_compact()` writes `xctx->prep_hash_wires = 0` in the same statement block as the call. Rows of `tests/headless/test_zero_length_wire_in_file_2331.tcl`.
 
 ## 8. Root-cause classes from issues 0079–0111 (name the class before fixing)
 

@@ -3710,6 +3710,26 @@ the full regression. When a row is added that calls `ase::sim_register`, put
 - **A mark that "holds while this is still the file being read" does not hold inside a
   file that the marked door reads** (issue 2294: the palette's mark is gone inside the
   replayed log). What a door must know there is noted by the door for the length of its run.
+- **A fault that only valgrind names can still have a picture: ask what the stale data
+  DRAWS** (issue 2331). A table of wires by their number, left stale by a drop, read two
+  bytes past a block and no plain run ended for it; the same table also counts the
+  connection dots, so a junction lost its dot and a plain corner got one, and the SVG export
+  draws them from the same counts on both arms (`<circle class="l1"`). The row compares
+  the dots with those of the same sheet without the fault's cause, and one row counts the
+  dots of that sheet, so the comparison is not of two empty lists. Two more things from the
+  same hunt. A probe of a redraw fault puts the VIEW on the place: at a full view the cell of
+  an object that lies outside the drawing is never walked, and the run is clean for the wrong
+  reason. And a fixture for "the table was built too early" needs what builds it: a device
+  whose symbol has a SHOWN text that names a pin's net (`@#0:net_name` of the library's
+  `lab_show.sym`, `@#0:resolved_net` of a block of the examples). The library's resistor does
+  not: its net-name texts are `hide=instance`, a hidden text is not measured, and a sheet of
+  wires and resistors is right on the code before too (found by a probe that placed each
+  symbol of the reader's sheet alone; the first guess, from a grep, was the resistor). A
+  scratch copy of a sheet whose symbols are named by a folder (`xschem_lib/nm.sym`) comes
+  up with every symbol missing unless that folder's parent is on the library path, and then
+  measures nothing of them: print one instance's `cell::type` before a clean run is believed.
+  A place read from an SVG is turned back into the sheet's units (`cx * zoom - xorigin`):
+  two full zooms of one sheet differ when a text's width moves with a net's name.
 
 ## 7. Scope
 
