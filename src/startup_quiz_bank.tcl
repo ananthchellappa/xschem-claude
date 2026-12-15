@@ -2994,6 +2994,27 @@ startup_quiz::add wv-tab-back-takes-rows-of-another-analysis-out {
          && [P_body ::wviewer::close_tab {catch {wviewer::tab_rows $token}}]
          && [P_body ::wviewer::tab_rows {wviewer::door_undrawn $token {} {} 1 1}]}
 }
+# issue 2306: Ctrl+W in the Waveforms window asks before it closes a tab that holds hand work.
+startup_quiz::add wv-ctrl-w-asks-before-a-tab-with-hand-work-goes {
+  type mc  kind howto  topic {Waveform viewer tabs}
+  q   {The Waveforms window has two tabs. The one in front holds a waveform you added with
+       Graph > Add Trace. You press Ctrl+W there. What happens?}
+  a   {{A box Close Tab? names the tab and what it holds; the tab stays until you press Close tab}
+       {The tab closes at once, and u brings it back}
+       {The tab closes at once and cannot be brought back}
+       {The whole Waveforms window closes}}
+  ok  0
+  why {The key asks one question when the tab in front holds a waveform or an expression
+       that ASE-L's own plot did not make, or a marker: a closed tab cannot be brought back,
+       and u does not undo a close. Cancel has the keyboard, so Return answers Cancel. A tab
+       with only what a run's end plotted, or with nothing, closes at once, and with one tab
+       the key closes nothing. File > Close Tab asks nothing.}
+  proof {[P_proc ::wviewer::close_tab_ask]
+         && [P_body ::wviewer::close_tab_at {wviewer::close_tab_ask $tok}]
+         && [P_body ::wviewer::close_tab_words {u does not undo a close}]
+         && [P_body ::wviewer::lbl_close_tab_title {Close Tab?}]
+         && ![P_body ::wviewer::close_tab {close_tab_ask}]}
+}
 # issue 2139: Ctrl-R with the selected saved result's folder gone.
 startup_quiz::add wv-reload-says-the-selected-result-is-gone {
   type mc  kind howto  topic {Waveform viewer reload}

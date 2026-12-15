@@ -574,7 +574,10 @@ The tab bar appears as soon as there are two.</td>
 <td><kbd>Ctrl-W</kbd></td>
 <td>Close the current tab. <b>With only one tab this does nothing</b> — it says
 so in the CIW and leaves the window alone. It does not close the window; that is
-<kbd>Ctrl-Q</kbd>.</td>
+<kbd>Ctrl-Q</kbd>. <b>The key asks first</b> (a box <i>Close Tab?</i>, with
+<i>Cancel</i> holding the keyboard) when the tab holds a waveform or an expression
+that ASE-L's own plot did not make, or a marker: a closed tab cannot be brought
+back, and <kbd>u</kbd> does not undo a close. The menu entry asks nothing.</td>
 <td class="where">whole window</td>
 <td><span class="menu">File &gt; Close Tab</span></td></tr>
 <tr data-seq="Control-Key-N" data-menu="New SubWin" data-accel="Ctrl+Shift+N">

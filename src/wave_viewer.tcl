@@ -36555,6 +36555,209 @@ proc wviewer::close_tab {{id {}} {token {}}} {
   return 1
 }
 
+# ISSUE 2306: CTRL-W ASKS ONCE BEFORE IT CLOSES A TAB THAT HOLDS WORK A PLOT AT
+# A RUN'S END DOES NOT MAKE AGAIN. The key closed the tab in front with no
+# question, typed in the Waveforms window or in a schematic window with the
+# pointer over the plot (wviewer::key_door): the tab's strips, waveforms,
+# markers and undo list went with it, and `u` brings none of it back. The
+# key's door (wviewer::close_tab_at, which both roads come through) now asks
+# first, with one box, and ONLY when the tab in front holds one of three
+# things (wviewer::tab_work): a waveform that is not ASE-L's own
+# (wviewer::owned_indices says which are), an expression that is not ASE-L's
+# own, a marker. A tab that holds only what ASE-L's plot made, or nothing,
+# closes as before; a zoom, a pan, an empty strip, the cursors and the undo
+# list alone do not ask. With one tab the key says its refusal as before.
+# NOT ASKED, and so as before: wviewer::close_tab itself (a session log given
+# again, a script, File > `Close Tab`), Ctrl-q and wviewer::close.
+#
+# THE BOX (wviewer::close_tab_ask) is one per Waveforms window, tied to it
+# (wviewer::form_tie: above it, and raised with it by wviewer::forms_raise),
+# over it and whole on the screen. It is not modal: no grab and no wait, the
+# key's binding returns at once and the answer is the button's own command.
+# `Cancel` HOLDS THE KEYBOARD WHEN IT COMES UP: the box answers a key, and the
+# key typed next by habit (Return, the space bar) must not be the one that
+# loses the tab (it is drawn as the default button). Return answers what the
+# button with the keyboard says, Escape and the box's corner answer `Cancel`.
+# The buttons are packed before the sentence, so a box dragged short keeps
+# them and cuts the sentence.
+# THE ANSWER (wviewer::close_tab_answer) carries the tab's id, the widget that
+# held the keyboard and what the box said. `Cancel` changes nothing and writes
+# no line. `Close tab` closes THAT tab by its id (wviewer::close_tab, whose
+# line in the session log is the one it always wrote), in front or not; a tab
+# that is gone by then closes nothing and says so; a tab whose name or counts
+# are no longer what the box said is asked about again in the words that are
+# true now. When the box holds the keyboard at its answer, the keyboard goes
+# back to the widget that held it when the box came up.
+
+# PURE: what the strips `gs` hold that a plot at a run's end does not make
+# again, `{waveforms expressions markers}`: the traces that are not ASE-L's
+# own, one of more than one word counted as an expression, and every marker,
+# whose-ever waveform it stands on.
+proc wviewer::tab_work {gs} {
+  set nw 0
+  set ne 0
+  set nm 0
+  foreach G $gs {
+    if {[catch {dict size $G}]} { continue }
+    set own [wviewer::owned_indices $G]
+    set ti -1
+    foreach tr [wviewer::dget $G traces {}] {
+      incr ti
+      if {[lsearch -exact $own $ti] >= 0} { continue }
+      set ex {}
+      catch {set ex [wviewer::dget $tr expr {}]}
+      if {[llength [regexp -all -inline {\S+} $ex]] > 1} { incr ne } else { incr nw }
+    }
+    incr nm [llength [wviewer::markers_decode [wviewer::dget $G markers {}]]]
+  }
+  return [list $nw $ne $nm]
+}
+# The strips of tab `id` of `token`: the window's model for the tab in front
+# (a tab's record is brought up to date when the tab is left), the tab's
+# record for any other. {} for a tab that is not there.
+proc wviewer::tab_graphs {token id} {
+  set recs [wviewer::tab_records $token]
+  set i [wviewer::tab_index_of_id $recs $id]
+  if {$i < 0} { return {} }
+  if {$i == [wviewer::tab_index $token]} {
+    return [wviewer::dget [wviewer::layout_for $token] graphs {}]
+  }
+  return [wviewer::dget [wviewer::dget [lindex $recs $i] layout {}] graphs {}]
+}
+proc wviewer::lbl_close_tab_title {} { return {Close Tab?} }
+proc wviewer::lbl_close_tab_yes {} { return {Close tab} }
+# PURE: the box's words for tab `name` that holds `work` (wviewer::tab_work).
+proc wviewer::close_tab_words {name work} {
+  set parts {}
+  foreach n $work {one many} {waveform waveforms expression expressions marker markers} {
+    if {[string is integer -strict $n] && $n > 0} { lappend parts "$n [expr {$n == 1 ? $one : $many}]" }
+  }
+  if {[llength $parts] > 1} {
+    set what "[join [lrange $parts 0 end-1] {, }] and [lindex $parts end]"
+  } else {
+    set what [lindex $parts 0]
+  }
+  return "Close tab '$name'?\n\nIt holds $what that a plot at a run's end does not make again. A closed tab cannot be brought back (u does not undo a close)."
+}
+# The path of `token`'s box ({} for no such window).
+proc wviewer::close_tab_box {token} {
+  variable windows
+  if {$token eq {} || ![dict exists $windows $token top]} { return {} }
+  return [dict get $windows $token top].wvclosetab
+}
+# Ctrl-w's question for tab `id` of `token` ({}: the tab in front). 1: the box
+# is up and nothing is closed until it is answered. 0: there is nothing to ask
+# (one tab, no such tab, a tab with none of the three things) and the caller
+# closes as before. Without Tk no box can ask: the tab stays and one sentence
+# says so (1).
+proc wviewer::close_tab_ask {token {id {}}} {
+  variable windows
+  if {$token eq {} || ![dict exists $windows $token]} { return 0 }
+  if {[wviewer::tab_count $token] <= 1} { return 0 }
+  if {$id eq {}} { set id [wviewer::tab_id $token] }
+  if {$id eq {} || [wviewer::tab_index_of_id [wviewer::tab_records $token] $id] < 0} { return 0 }
+  set work [wviewer::tab_work [wviewer::tab_graphs $token $id]]
+  if {$work eq {0 0 0}} { return 0 }
+  set name [wviewer::tab_name $id $token]
+  set msg [wviewer::close_tab_words $name $work]
+  if {[info commands toplevel] eq {} || [info commands winfo] eq {}} {
+    wviewer::echo "wviewer: tab '$name' was not closed: no window can ask here. [lindex [split $msg "\n"] end] wviewer::close_tab closes it with no question." error
+    return 1
+  }
+  set top [dict get $windows $token top]
+  if {![winfo exists $top]} { return 0 }
+  set b [wviewer::close_tab_box $token]
+  set kbd {}
+  catch {set kbd [focus -displayof $top]}
+  # a second press while the box is up: one box, in the words of now, and the
+  # keyboard goes back where it was before the first
+  if {[winfo exists $b]} {
+    if {$kbd ne {} && ![catch {winfo toplevel $kbd} kt] && $kt eq $b} {
+      set kbd {}
+      catch {set kbd [lindex [$b.btns.cancel cget -command] 3]}
+    }
+    destroy $b
+  }
+  toplevel $b
+  wm title $b [wviewer::lbl_close_tab_title]
+  catch {wviewer::form_tie $b}
+  set said [list $name $work]
+  set no  [list wviewer::close_tab_answer $token $id $kbd $said cancel]
+  set yes [list wviewer::close_tab_answer $token $id $kbd $said close]
+  wm protocol $b WM_DELETE_WINDOW $no
+  frame $b.btns
+  button $b.btns.close -text [wviewer::lbl_close_tab_yes] -width 10 -command $yes
+  button $b.btns.cancel -text Cancel -width 10 -default active -command $no
+  pack $b.btns.close $b.btns.cancel -side left -padx 8 -pady 8
+  pack $b.btns -side bottom
+  label $b.msg -text $msg -justify left -anchor nw -wraplength 440
+  pack $b.msg -side top -fill both -expand 1 -padx 14 -pady {12 4}
+  foreach k {close cancel} {
+    foreach seq {<Key-Return> <Key-KP_Enter>} { bind $b.btns.$k $seq "[list $b.btns.$k invoke] ; break" }
+  }
+  # (a binding's text is read for %-fields: the two keys press the button, whose
+  # command holds the names)
+  bind $b <Key-Return> "[list $b.btns.cancel invoke] ; break"
+  bind $b <Key-Escape> "[list $b.btns.cancel invoke] ; break"
+  catch {
+    $b.msg configure -font AseLabelFont
+    ase::ui::apply_theme $b
+  }
+  # its place is asked for before it is first shown: over its window, a third
+  # of the way down, whole on the screen
+  catch {
+    wm withdraw $b
+    update idletasks
+    set bw [winfo reqwidth $b]
+    set bh [winfo reqheight $b]
+    set x [expr {[winfo rootx $top] + ([winfo width $top] - $bw) / 2}]
+    set y [expr {[winfo rooty $top] + ([winfo height $top] - $bh) / 3}]
+    set x [expr {max(0, min($x, [winfo screenwidth $top] - $bw - 10))}]
+    set y [expr {max(0, min($y, [winfo screenheight $top] - $bh - 50))}]
+    wm geometry $b +$x+$y
+  }
+  catch {wm deiconify $b}
+  catch {raise $b}
+  catch {focus $b.btns.cancel}
+  return 1
+}
+# The box's answer (`how`: `close`, anything else is Cancel) for tab `id` of
+# `token`; `kbd` the widget that held the keyboard when the box came up,
+# `said` the name and the counts the box named. 1 when a tab was closed.
+proc wviewer::close_tab_answer {token id kbd said how} {
+  variable windows
+  set b [wviewer::close_tab_box $token]
+  if {$b ne {} && [info commands winfo] ne {} && [winfo exists $b]} {
+    set f {}
+    catch {set f [focus -displayof $b]}
+    if {$f ne {} && ![catch {winfo toplevel $f} ft] && $ft eq $b} {
+      if {$kbd eq {} || ![winfo exists $kbd]} {
+        set kbd {}
+        catch {set kbd [dict get $windows $token win_path]}
+      }
+      if {$kbd ne {} && [winfo exists $kbd]} { catch {focus $kbd} }
+    }
+    catch {destroy $b}
+  }
+  if {$how ne {close}} { return 0 }
+  if {![dict exists $windows $token]} { return 0 }
+  if {[wviewer::tab_index_of_id [wviewer::tab_records $token] $id] < 0} {
+    wviewer::echo "wviewer: tab '[lindex $said 0]' is not there any more: nothing was closed"
+    return 0
+  }
+  set work [wviewer::tab_work [wviewer::tab_graphs $token $id]]
+  if {$work ne {0 0 0} && [list [wviewer::tab_name $id $token] $work] ne $said} {
+    # the tab is not what the box said any more: asked again in the words of
+    # now; with nothing to ask (one tab left) wviewer::close_tab says its own
+    if {[catch {wviewer::close_tab_ask $token $id} up]} {
+      wviewer::echo "wviewer: close tab refused: $up" error
+      return 0
+    }
+    if {$up} { return 0 }
+  }
+  return [wviewer::close_tab $id $token]
+}
+
 # --- copy / paste of TRACES (D12-D17) ----------------------------------------
 #
 # Copy is a TRACE-level operation, never a strip-level one. It copies the four
@@ -37000,6 +37203,14 @@ proc wviewer::new_tab_at {W} {
 proc wviewer::close_tab_at {W} {
   set tok [wviewer::token_for_canvas $W]
   if {$tok eq {}} { return {} }
+  # issue 2306: the key asks first where the tab holds work a plot does not
+  # make again (wviewer::close_tab_ask); a question that could not be put
+  # closes nothing
+  if {[catch {wviewer::close_tab_ask $tok} up]} {
+    wviewer::echo "wviewer: close tab refused: $up" error
+    return {}
+  }
+  if {$up} { return {} }
   if {[catch {wviewer::close_tab {} $tok} e]} {
     wviewer::echo "wviewer: close tab refused: $e" error
   }
