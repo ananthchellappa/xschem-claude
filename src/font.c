@@ -60,6 +60,9 @@ void compile_font(void)
  clear_drawing();
  unselect_all(1);
  xctx->currsch = 0;
+ /* issue 2301: every load notes the time of the file it read (load_schematic(), save.c). The
+  * font's sheet is not the window's sheet: the window holds no time until it reads one */
+ xctx->time_last_modify = 0;
  my_free(_ALLOC_ID_, &xctx->sch[xctx->currsch]);
 }
 

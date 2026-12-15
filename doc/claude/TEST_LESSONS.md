@@ -3421,6 +3421,46 @@ the full regression. When a row is added that calls `ase::sim_register`, put
   polls with `after` until `::backup_offer_launch_done` exists, answers the box `Cancel`, writes
   what it saw to a file and exits (proc `second_start`, rows B5 and B7 of the same suite: B7 is
   the control that the box IS seen when there is a file to ask about).
+- **A second xschem that LIVES through several turns is a child on a pipe, without `-q`**
+  (issue 2300: two sessions that edit one sheet in turns). `set ch [open "|timeout <n> [info
+  nameofexecutable] --nogui --pipe --nolog --rcfile <rc> 2> <file>" r+]`, a line of Tcl per
+  turn, and after it `puts "DONE"; flush stdout` in the child and a counted `gets` loop for
+  that word here. With `-q` the child ends at once (it has no script to run and nothing to
+  wait for), and the first `flush` raises `broken pipe`. A child started anew for every turn
+  reads the sheet from the disk each time and is another session every time: it does not show
+  what two living sessions do to each other's files.
+- **A row about "the file another session wrote" writes it IN PLACE and gives it another
+  size or another time** (the same issue). The product knows its own autosave file by
+  device, inode, size and time of writing, and looks at the BYTES only when that note
+  differs: bytes of the same length written into the same file with the time below the second
+  kept too are that file to it. Rows `U2300-T1` (another size), `T3` (the same length, three
+  seconds later) and `T15` (the same length, the time put back to the same second) of
+  `test_autosave_file_not_this_windows_2300` are the shapes; `T11` to `T14` are the other side
+  (this window's own bytes with another time or another inode: not kept).
+- **What a session in the user's form prints on its terminal is read in a terminal.** An
+  xschem that is not in the foreground of its terminal lets go of it at the start (`main()`,
+  `cli_opt_detach`: the standard error then leads nowhere), and every launcher that sends
+  the output to a file is that case: the record is empty whatever the product prints. Start
+  the session in a pseudo-terminal, in its foreground, with a keyboard that stays open:
+  `sleep <n> | script -q -e -c "exec timeout --foreground <n> tests/headless/gated_xschem.sh"
+  <record>` (plain `timeout` puts the command in a group of its own, which is the
+  background; an end of input on that terminal ends an xschem that reads it). A child
+  started with `--pipe` keeps its standard error and needs none of this (row `U2300-S23`).
+- **A row that takes away every kept name of ONE time stands on that time.** The name of a
+  kept copy of an autosave file is made of the file's own time (`backup_keep_aside()`), so
+  rows that fill those names to reach the cause "every kept name taken" (`U2300-S8`,
+  `S2291-A22b`) lose their cause the moment the product gives the file another time: the copy
+  is made, the rows go red, and the sentences they pin are untrue. A change that moves a
+  file's time is read against every row and sentence that names the file by its time before
+  it is built (issue 2300: that cause keeps the file's time for this reason). And a row that
+  matches the words of a way up or of a door accepts `window` or `tab`: the short forms say
+  `tab` where the window shows tabs (issue 2102), which only the display arm does.
+- **A row whose red is a load that fails records `alert_`, or the display arm waits on it.**
+  With no display `alert_` returns at once; on a display it puts up a window and, unless its
+  caller asks otherwise, waits for it to close. A row seen red on the copy as it stands meets
+  that alert there (it was not let through to see which): replace `::alert_` for the group
+  by a proc that appends to the list of boxes, and put the product's own back at the group's
+  end (group "S, Yes at the question about a file that cannot be read" of suite 2300).
 - **"Read from the code, not driven" is still a claim, and it was wrong.** A gap of item U's
   second pass said a screen grab asked for with a thing in hand "behaves as before": the gate
   that gives the thing up ran AFTER the grab's store and dropped the picture's selection, and

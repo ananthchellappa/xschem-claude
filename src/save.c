@@ -33,6 +33,7 @@
 #ifdef __unix__
 #include <dirent.h>   /* issue 1958: backup_part_sweep() */
 #include <errno.h>
+#include <utime.h>    /* issue 2300: backup_left_gets_save_time() */
 #endif
 #ifdef __unix__
 #include <sys/wait.h>  /* waitpid */
@@ -7318,20 +7319,67 @@ static int level_backup_same_bytes(Xschem_ctx *c, int level, const char *bak, co
   return same;
 }
 
+/* ISSUE 2300: A SUM OF A FILE'S BYTES, for "are these the bytes this session wrote". The whole
+ * file `file` (sb: what it is) is read once; two sums of 32 bits over its words, each step a
+ * one-to-one map of the sum so far, so two files that differ in one word never have the same
+ * first sum. 1: sum[] is of exactly sb->st_size bytes. 0: the file could not be read whole, or
+ * is not the size sb says (it changed meanwhile): no sum. Reads only. */
+static int backup_file_sum(const char *file, const struct stat *sb, unsigned int sum[2])
+{
+  FILE *fd;
+  unsigned char *buf;
+  size_t n = (size_t)sb->st_size, i;
+  unsigned int a = 2166136261u, b = 2654435769u, w;
+
+  if(!S_ISREG(sb->st_mode) || !(fd = fopen(file, "rb"))) return 0;
+  buf = my_malloc(_ALLOC_ID_, n + 1);
+  if(fread(buf, 1, n, fd) != n || fgetc(fd) != EOF) {
+    fclose(fd);
+    my_free(_ALLOC_ID_, &buf);
+    return 0;
+  }
+  fclose(fd);
+  for(i = 0; i + 4 <= n; i += 4) {
+    w = (unsigned int)buf[i] | ((unsigned int)buf[i + 1] << 8) |
+        ((unsigned int)buf[i + 2] << 16) | ((unsigned int)buf[i + 3] << 24);
+    a = (a ^ w) * 16777619u;
+    b = (b + w) * 2246822519u;
+    b ^= b >> 13;
+  }
+  for(; i < n; ++i) {
+    a = (a ^ (unsigned int)buf[i]) * 16777619u;
+    b = (b + (unsigned int)buf[i] + 1u) * 2246822519u;
+    b ^= b >> 13;
+  }
+  my_free(_ALLOC_ID_, &buf);
+  sum[0] = a & 0xffffffffu;
+  sum[1] = b & 0xffffffffu;
+  return 1;
+}
+
 static void backup_note_identity(const char *bak)
 {
   Xschem_ctx **ctxs = get_save_xctx();
   Xschem_ctx *c;
   struct stat sb;
   int ok = !stat(bak, &sb), w;
+  unsigned int sum[2];
+  int summed = ok && backup_file_sum(bak, &sb, sum); /* issue 2300: and what its bytes are */
 
+  if(!summed) { sum[0] = 0; sum[1] = 0; }
   xctx->backup_owned_known = ok;
   if(ok) { xctx->backup_owned_st = sb; xctx->backup_owned_nsec = backup_stat_nsec(&sb); }
+  xctx->backup_owned_summed = summed;
+  xctx->backup_owned_sum[0] = sum[0];
+  xctx->backup_owned_sum[1] = sum[1];
   for(w = 0; w < MAX_NEW_WINDOWS; ++w) {
     c = ctxs[w];
     if(!c || c == xctx || !backup_same_file(bak, c->backup_owned)) continue;
     c->backup_owned_known = ok;
     if(ok) { c->backup_owned_st = sb; c->backup_owned_nsec = backup_stat_nsec(&sb); }
+    c->backup_owned_summed = summed;
+    c->backup_owned_sum[0] = sum[0];
+    c->backup_owned_sum[1] = sum[1];
   }
   /* issue 1999: and the record of every level above that is carried in this file
    * (level_backup_note()): the note says what the file is now.
@@ -7375,6 +7423,34 @@ static int backup_is_as_noted(const char *bak)
          backup_stat_nsec(&sb) == xctx->backup_owned_nsec;
 }
 
+/* ISSUE 2300: THE BYTES DECIDE. 1 when the file `bak` (sb: what it is now), which is no longer
+ * the file noted (another time, another inode), holds the very bytes this session wrote last
+ * under that name: something gave the file another time or put the same bytes there again (a
+ * touch, a restore, a tool that copies a folder), and nobody else's work is in it. The note
+ * is then renewed for this window and for every window of this session that holds the name,
+ * so the next look is the cheap one. A file of another size, or one whose sum was never taken,
+ * answers 0. The file is read only when the note differs. */
+static int backup_holds_noted_bytes(const char *bak, const struct stat *sb)
+{
+  Xschem_ctx **ctxs = get_save_xctx();
+  Xschem_ctx *c;
+  unsigned int sum[2];
+  int w;
+
+  if(!xctx->backup_owned_known || !xctx->backup_owned_summed) return 0;
+  if(sb->st_size != xctx->backup_owned_st.st_size) return 0;
+  if(!backup_file_sum(bak, sb, sum)) return 0;
+  if(sum[0] != xctx->backup_owned_sum[0] || sum[1] != xctx->backup_owned_sum[1]) return 0;
+  for(w = -1; w < MAX_NEW_WINDOWS; ++w) {
+    c = (w < 0) ? xctx : ctxs[w];
+    if(!c || (w >= 0 && c == xctx) || !c->backup_owned_known) continue;
+    if(c != xctx && !backup_same_file(bak, c->backup_owned)) continue;
+    c->backup_owned_st = *sb;
+    c->backup_owned_nsec = backup_stat_nsec(sb);
+  }
+  return 1;
+}
+
 /* ISSUE 1999 -- THE SAME QUESTION FOR A LEVEL ABOVE THE SHEET ON SCREEN. A window knew the
  * autosave file of a level it had gone down from by a mark alone (xctx->sch_backup_mine[]). With
  * another xschem on the same bench, which writes the same path, the way back up read that
@@ -7398,14 +7474,29 @@ void level_backup_forget(Xschem_ctx *c, int level)
   if(c->sch_backup_held_for[level]) my_free(_ALLOC_ID_, &c->sch_backup_held_for[level]);
 }
 
-/* 1 when `bak` is on the disk and is the file noted for that level of context c */
+/* 1 when `bak` is on the disk and is the file noted for that level of context c.
+ * ISSUE 2300: THE BYTES DECIDE HERE AS FOR THE SHEET ON SCREEN (backup_holds_noted_bytes()). A
+ * file that is no longer the one noted (another time, another inode) and holds, byte for byte,
+ * the sheet this window kept of that level at its way down (level_backup_note()) is that
+ * level's own file: something gave it another time or put the same bytes there again (a
+ * touch, a restore, a tool that copies a folder), and nobody else's work is in it. The way up
+ * said that the file was not this window's, and the next edit kept a copy of the window's
+ * own sheet aside as another session's work. The level's note is renewed instead, so the way
+ * up takes the file as its own (level_backup_replaced()), a discard from inside the block
+ * removes it (ask_drop_unsaved()), and the next edit keeps nothing aside. A file with other
+ * bytes, and a level whose bytes were not kept, answer 0 as before. The file is read only
+ * when the note differs. */
 static int level_backup_as_noted(Xschem_ctx *c, int level, const char *bak)
 {
   struct stat sb;
   if(level < 0 || level >= CADMAXHIER || !c->sch_backup_known[level] || stat(bak, &sb)) return 0;
-  return sb.st_dev == c->sch_backup_st[level].st_dev && sb.st_ino == c->sch_backup_st[level].st_ino &&
-         sb.st_size == c->sch_backup_st[level].st_size && sb.st_mtime == c->sch_backup_st[level].st_mtime &&
-         backup_stat_nsec(&sb) == c->sch_backup_nsec[level];
+  if(sb.st_dev == c->sch_backup_st[level].st_dev && sb.st_ino == c->sch_backup_st[level].st_ino &&
+     sb.st_size == c->sch_backup_st[level].st_size && sb.st_mtime == c->sch_backup_st[level].st_mtime &&
+     backup_stat_nsec(&sb) == c->sch_backup_nsec[level]) return 1;
+  if(!level_backup_same_bytes(c, level, bak, &sb)) return 0;
+  c->sch_backup_st[level] = sb;
+  c->sch_backup_nsec[level] = backup_stat_nsec(&sb);
+  return 1;
 }
 
 /* The record of the level being left, right after its mark was set (descend_schematic(),
@@ -7983,7 +8074,8 @@ static int part_bytes_in_place(const char *part, const char *name, int nofollow,
  * copied first, beside the cell, under a name of its own, and one sentence says where it is
  * (autosave_aside_say, xschem.tcl).
  * WHICH FILE (backup_aside_due()): a plain file that holds something, that is not this window's
- * own (xctx->backup_owned) nor held by a window or tab of this session (`xschem backup mine`:
+ * own (xctx->backup_owned, while the file still is the one this window wrote: issue 2300) nor
+ * held by a window or tab of this session (`xschem backup mine`:
  * backup_held_by_a_window()), that is newer than the cell's file or stands beside a cell with no
  * file (what the offer asks about: xschem_recover_backup, xschem.tcl), and about which the
  * question was not answered in this window (backup_answer_note()): an answer is the user's
@@ -8002,12 +8094,16 @@ static int part_bytes_in_place(const char *part, const char *name, int nofollow,
  * a folder that takes no new file: the earlier file is left as it is, this edit's autosave
  * write is refused (backup_aside_refused()), and one sentence says so with the cause and the
  * cure (autosave_failed_words, xschem.tcl; said once for the file and the cause, as every
- * refused autosave write is). No EDIT destroys that work. A real save still removes the file
- * and the work in it (remove_backup() in save_schematic(), whoever wrote the file), so the
- * sentence names moving the file away first and says what the save does; in a folder that
- * takes no new file the file stays through the save and the next edit writes over it. (The
- * folder that takes no new file used to be written in place, with a sentence that the work was
- * gone.)
+ * refused autosave write is). No EDIT destroys that work, and no SAVE: a real save tries the
+ * copy again and, where it still cannot be made, leaves the file and says so (issue 2300:
+ * save_backup_done()). The save has then made the cell newer than that file; the window notes
+ * which file it left (xctx->backup_left_st), and while the file under the name is still that
+ * one it stays what it was before the save: the next edit's autosave write is refused in the
+ * same way and the next save leaves it again (backup_aside_due()). Nothing of this window
+ * touches the file until it is moved away or removed; the next edit after that is autosaved
+ * as ever. So the sentence names moving the file away and says what the save does. (The
+ * folder that takes no new file used to be written in place, with a sentence that the work
+ * was gone; a save used to remove the file by its name, whoever wrote it.)
  * NEWER THAN THE CELL'S FILE is asked of the cell's time AS THIS WINDOW READ IT: see
  * backup_aside_due().
  * THE FILE THAT WAS ANSWERED ABOUT is known by its device, inode, size, time of writing and
@@ -8036,15 +8132,46 @@ void backup_answer_note(void)
 }
 
 /* 1 when the file under `bak` (sb: what it is now) is to be kept aside before this window writes
- * its sheet into it; cellfile: the cell it stands beside. Reads only. */
-static int backup_aside_due(const char *bak, const char *cellfile, const struct stat *sb)
+ * its sheet into it, or before a save of this window removes it; cellfile: the cell it stands
+ * beside. Reads only.
+ * ISSUE 2300: "THIS WINDOW'S OWN" IS WHAT THE FILE IS, NOT ITS NAME. A file under the name this
+ * window wrote last (xctx->backup_owned) was this window's whatever stood there: with a second
+ * xschem on the same sheet, which writes the same name, that session's unsaved work was
+ * written over at this window's next edit, nothing kept, nothing said. The file is this
+ * window's only while it still is the one noted after this session's last write of it
+ * (backup_is_as_noted(): device, inode, size, time of writing); one that is not was written by
+ * somebody else since, and is kept aside like any file this window was never asked about,
+ * whatever a window of this session says of the name and whatever its time is (it was written
+ * after this window's own). A name whose file this window could not vouch for at its last
+ * write (a write in place that failed: backup_owned_known is 0) is as before: this window's.
+ * THE BYTES DECIDE: a file under the name that is no longer the one noted and holds the very
+ * bytes this session wrote last (backup_holds_noted_bytes(): a touch, a restore, a tool that
+ * writes the same bytes again) is this window's own: nothing is kept, nothing is said, and
+ * the note is renewed. Only then is the file read; the look of every other edit is one stat().
+ * A FILE THAT A SAVE OF THIS WINDOW LEFT because no copy of it could be made
+ * (xctx->backup_left_st, save_backup_done()) is due while it still is that file, though the
+ * save has made the cell newer than it: the copy is tried again at every edit and every save,
+ * and while it cannot be made the file is not written into and not removed.
+ * `disk` (a Save as: the file under the new name is not the one this window read): "newer than
+ * the cell's file" is asked of that file's time on the disk.
+ * Reads only, but for the note it renews. */
+static int backup_aside_due(const char *bak, const char *cellfile, const struct stat *sb, int disk)
 {
   struct stat cb;
+  int replaced = 0; /* issue 2300: under this window's name, and no longer the file it wrote */
+  int left;         /* issue 2300: the file a save of this window left, as it was left */
 
   if(backup_being_taken) return 0;
   if(!S_ISREG(sb->st_mode) || sb->st_size <= 0) return 0;
-  if(backup_same_file(bak, xctx->backup_owned)) return 0;
-  if(backup_held_by_a_window(bak)) return 0;
+  if(backup_same_file(bak, xctx->backup_owned)) {
+    if(!xctx->backup_owned_known || backup_is_as_noted(bak)) return 0;
+    if(backup_holds_noted_bytes(bak, sb)) return 0;
+    replaced = 1;
+  }
+  if(!replaced && backup_held_by_a_window(bak)) return 0;
+  left = xctx->backup_left_known && sb->st_dev == xctx->backup_left_st.st_dev &&
+         sb->st_ino == xctx->backup_left_st.st_ino && sb->st_size == xctx->backup_left_st.st_size &&
+         sb->st_mtime == xctx->backup_left_st.st_mtime && backup_stat_nsec(sb) == xctx->backup_left_nsec;
   /* ISSUE 2291: "newer than the cell's file" is asked of the cell's time AS THIS WINDOW
    * READ IT (xctx->time_last_modify, the figure callback() compares the file's time with), where
    * the window has one. A file that gets the time of NOW under the open sheet (a touch, a
@@ -8052,12 +8179,14 @@ static int backup_aside_due(const char *bak, const char *cellfile, const struct 
    * marks the sheet changed at the next event, and the write that follows used to read "the
    * cell is newer" here and kept nothing: the earlier work was written over with no edit made.
    * cellfile is the sheet of this window (write_backup()'s name), whose time that field holds.
-   * Where the window has no time of it (0: after a quiet walk, go_back(2), and after `xschem
-   * load -noundoreset`, which read the sheet and note no time; a sheet that had no file when it
-   * was read) the file's time on the disk is asked, as before. A hand's way down and up notes
-   * the time. A file that was older than the cell when the sheet was read is still not kept. */
-  if(!stat(cellfile, &cb)) {
-    time_t t = xctx->time_last_modify ? xctx->time_last_modify : cb.st_mtime;
+   * Where the window has no time of it (0: a sheet that had no file when it was read) the
+   * file's time on the disk is asked, as before. Issue 2301: every load notes the time, a
+   * quiet one too (load_schematic(): a quiet walk, go_back(2), and `xschem load -noundoreset`
+   * used to leave 0 here, and a file that got the time of NOW before the first edit made the
+   * earlier work "older"). A file that was older than the cell when the sheet was read is
+   * still not kept. */
+  if(!replaced && !left && !stat(cellfile, &cb)) {
+    time_t t = (!disk && xctx->time_last_modify) ? xctx->time_last_modify : cb.st_mtime;
     if(t >= sb->st_mtime) return 0;
   }
   if(xctx->backup_answered_known && sb->st_dev == xctx->backup_answered_st.st_dev &&
@@ -8177,12 +8306,15 @@ static int backup_keep_aside(const char *bak)
 }
 
 /* the one sentence, after the write that replaced the file: where the earlier work is now. The
- * answer of the command under way is kept. */
-static void backup_aside_say(const char *cellfile)
+ * answer of the command under way is kept. Issue 2300: `how` is what took the file's place:
+ * "edit" (write_backup()) or "save" (save_backup_done()); the words follow it
+ * (::autosave_aside_how, autosave_aside_words, xschem.tcl). */
+static void backup_aside_say(const char *cellfile, const char *how)
 {
   Tcl_Obj *saved = Tcl_GetObjResult(interp);
 
   Tcl_IncrRefCount(saved);
+  tclsetvar("autosave_aside_how", how);
   tclsetvar("autosave_aside_cell", cellfile ? cellfile : "");
   tclsetvar("autosave_aside_file", backup_aside_name);
   tcleval("if {[info procs autosave_aside_say] ne {}} "
@@ -8350,15 +8482,17 @@ int write_backup(void)
 #endif
   /* issue 2291: a file an earlier session left, never asked about (backup_aside_due()): its
    * bytes are kept aside before this window's sheet goes into it, below */
-  aside = exists && backup_aside_due(bak, name, &sb);
+  aside = exists && backup_aside_due(bak, name, &sb, 0);
   /* beside: the sheet goes to a part file, where the name fits. Renamed over the autosave file
    * when there is none yet or it is this window's own. ISSUE 1974: a file that is
    * there and is NOT this window's (keep) used to be written in place at once, which emptied
    * it first: on a full disk another session's autosave file was cut. It takes the part file
    * too now, and the bytes of the whole part file are put into it (never renamed over: issue
    * 1958's rule stands) */
+  /* issue 2300: a file under this window's name that another session wrote since (aside) is
+   * not this window's either: its bytes are kept first and it stays the file it is */
   beside = backup_part_name(part, S(part), bak);
-  keep = beside && exists && strcmp(bak, xctx->backup_owned);
+  keep = beside && exists && (strcmp(bak, xctx->backup_owned) || aside);
   if(beside && exists && !file_writable(bak)) {
     int e = errno;
     dbg(0, "write_backup(): cannot open %s for write\n", bak);
@@ -8491,7 +8625,7 @@ int write_backup(void)
   my_strncpy(xctx->backup_owned, bak, S(xctx->backup_owned));
   if(ok) backup_note_identity(bak);
   dbg(1, "write_backup(): wrote %s\n", bak);
-  if(aside) backup_aside_say(name); /* issue 2291: the file was written into: where its bytes are now */
+  if(aside) backup_aside_say(name, "edit"); /* issue 2291: the file was written into: where its bytes are now */
   return ok;
 }
 
@@ -8520,8 +8654,10 @@ int write_backup_leaving(void)
 
 /* Remove the current cell's "~" backup file (after a real save, or when the
  * buffer returns to a clean state). No-op if it does not exist.
- * UNCONDITIONAL on purpose: a real save commits the content, and `xschem backup
- * remove` is an explicit instruction. The ownership-checked variants below are for
+ * UNCONDITIONAL on purpose: `xschem backup remove` is an explicit instruction, and a real
+ * save commits the content. Issue 2300: the save comes here through save_backup_done()
+ * (below), which first keeps aside a file this window did not write and was never asked
+ * about, and leaves it where no copy can be made. The ownership-checked variants below are for
  * the DISCARD paths, where deleting a "~" we did not write is data loss (1486). */
 void remove_backup(void)
 {
@@ -8536,6 +8672,195 @@ void remove_backup(void)
    * (an ancestor level, or the untitled buffer we edited before opening this one)
    * is still ours and must stay tracked. */
   if(!strcmp(bak, xctx->backup_owned)) xctx->backup_owned[0] = '\0';
+}
+
+/* ISSUE 2300: A REAL SAVE DOES NOT REMOVE UNSEEN AN AUTOSAVE FILE THIS WINDOW DID NOT WRITE AND
+ * WAS NEVER ASKED ABOUT. save_schematic() removed the autosave file beside the saved cell by
+ * its NAME (remove_backup()), whoever wrote it: with the autosave switched off an earlier
+ * session's newer file went at the next File > Save with nothing kept and nothing said (with
+ * the autosave on the first edit has kept it aside by then, issue 2291), and so did the file a
+ * second xschem on the same sheet wrote after this window's last edit.
+ * save_backup_look(): BEFORE the save writes the cell (the cell's time as this window read it
+ * is still the one to compare with), the question the first edit asks (backup_aside_due()).
+ * `disk`: a Save as, where the file under the new name is not the one this window read. A link
+ * under the name is not looked at: the save removes the link, what it leads to stays.
+ * save_backup_done(): after the write that worked, in the place of remove_backup(). The file
+ * is looked at again; one that came or was written again while the cell was written is
+ * another session's too. A file that is due is kept aside first, as the first edit keeps it
+ * (backup_keep_aside(): the same name, never written over), then removed, and the sentence of
+ * a kept file says so (backup_aside_say(), "save"). A file that holds the very bytes this save
+ * has just written into the cell is never kept: that work is in the cell. WHERE NO COPY CAN BE
+ * MADE THE FILE IS LEFT: nothing is removed, this window gives up the name and notes which
+ * file it left (xctx->backup_left_st), and one sentence says so with the cause
+ * (autosave_left_say, xschem.tcl), once for that file and that cause. While the file under
+ * the name is still that one, the next save leaves it again and no edit of this window writes
+ * into it (backup_aside_due()): the edit's autosave write is refused as issue 2291 refuses it
+ * where no copy can be made, until the file is moved away or removed. Every other file goes at
+ * the save as before: this window's own, one the question was answered about, one a tab of
+ * this session holds, one that is older than the cell or empty.
+ * THE SAVE'S TWO SENTENCES STAY WHEN THE SESSION ENDS AT THAT SAVE (a Quit, a close, each
+ * answered Yes): they go to the terminal too, with a display as without one
+ * (autosave_save_terminal, xschem.tcl), and into the session log as a comment
+ * (save_backup_log()), where the Command window and the status line go with the window.
+ * doc/claude/issues/2300-*.md */
+typedef struct {
+  int due;        /* the file is to be kept aside before it goes */
+  int there;      /* a file stood under the name before the cell was written, and what it was: */
+  struct stat st;
+  long nsec;
+} Save_backup_look;
+
+static void save_backup_look(const char *schname, int disk, Save_backup_look *lk)
+{
+  char bak[PATH_MAX];
+
+  lk->due = 0;
+  lk->there = 0;
+  if(!schname || !backup_file_name(bak, S(bak), schname)) return;
+#ifdef __unix__
+  if(name_is_link(bak)) return;
+#endif
+  if(stat(bak, &lk->st)) return;
+  lk->there = 1;
+  lk->nsec = backup_stat_nsec(&lk->st);
+  lk->due = backup_aside_due(bak, schname, &lk->st, disk);
+}
+
+/* 1 when the file `bak` (sb: what it is) holds, byte for byte, what stands in `cellfile` */
+static int backup_bytes_are_the_cells(const char *bak, const struct stat *sb, const char *cellfile)
+{
+  struct stat cb;
+  FILE *fa, *fb;
+  char *ba, *bb;
+  size_t n = (size_t)sb->st_size;
+  int same;
+
+  if(stat(cellfile, &cb) || !S_ISREG(cb.st_mode) || cb.st_size != sb->st_size) return 0;
+  if(!(fa = fopen(bak, "rb"))) return 0;
+  if(!(fb = fopen(cellfile, "rb"))) { fclose(fa); return 0; }
+  ba = my_malloc(_ALLOC_ID_, n + 1);
+  bb = my_malloc(_ALLOC_ID_, n + 1);
+  same = (fread(ba, 1, n, fa) == n && fread(bb, 1, n, fb) == n &&
+          fgetc(fa) == EOF && fgetc(fb) == EOF && !memcmp(ba, bb, n));
+  fclose(fa);
+  fclose(fb);
+  my_free(_ALLOC_ID_, &ba);
+  my_free(_ALLOC_ID_, &bb);
+  return same;
+}
+
+/* the sentence a save has just said (the Tcl variable `var`), into the session log as a comment.
+ * Written without its mirror in the Command window, which holds the sentence already, and
+ * without telling the door's wrapper that the door has logged itself (the save's own line is
+ * still to come), as the note of a save over another tab's save is (issue 2096). */
+static void save_backup_log(const char *var)
+{
+  int logged = actionlog_cmd_logged;
+  const char *said = tclgetvar(var);
+
+  if(said && said[0]) log_action_noecho("# %s", said);
+  actionlog_cmd_logged = logged;
+}
+
+/* ISSUE 2300: THE FILE A SAVE LEFT STAYS WORK NOT YET ASKED ABOUT, FOR EVERY WINDOW AND SESSION.
+ * The save has just written the cell, so the file it left was OLDER than the cell from then
+ * on, and "older than the cell" is how every other window and every later session tells a
+ * file that is done with (backup_aside_due(); the question at a start and at an open,
+ * xschem_recover_backup, xschem.tcl). Only the window that left the file knew better: a second
+ * tab's first edit wrote over the file with no word, and so did the next session, which was
+ * not asked about it either. The file left therefore gets a time one second after the saved
+ * cell's: both places compare whole seconds and take only a file that is NEWER for work to
+ * ask about. Its bytes are not touched and its time of reading is kept. `sb` is read again
+ * for the caller's note of the file (xctx->backup_left_st), so this window still knows the
+ * file it left. The rules that exist do the rest: a start or an open asks; a first edit
+ * tries the copy and, where it still cannot be made, is refused with its sentence.
+ * Returns 1 when the file is newer than the cell on return; 0 when its time could not be set
+ * (not this user's file, a file system that refuses): nothing else is done then, and the
+ * file is safe from the window that left it only, as it was. So is the file left because
+ * every kept name of its time is taken: the caller does not ask for it (save_backup_done()). */
+static int backup_left_gets_save_time(const char *bak, const char *cellfile, struct stat *sb)
+{
+#ifdef __unix__
+  struct stat cb, nb;
+  struct utimbuf ut;
+
+  if(stat(cellfile, &cb)) return 0;
+  if(sb->st_mtime > cb.st_mtime) return 1;
+  ut.actime = sb->st_atime;
+  ut.modtime = cb.st_mtime + 1;
+  if(utime(bak, &ut)) return 0;
+  if(stat(bak, &nb)) return 0;
+  *sb = nb;
+  return nb.st_mtime > cb.st_mtime;
+#else
+  (void)bak; (void)cellfile; (void)sb;
+  return 0;
+#endif
+}
+
+static void save_backup_done(const Save_backup_look *lk)
+{
+  char bak[PATH_MAX];
+  const char *name = xctx->sch[xctx->currsch];
+  struct stat sb;
+  int due = lk->due, e, again, timed;
+
+  if(!name || !name[0] || !backup_file_name(bak, S(bak), name)) return;
+#ifdef __unix__
+  if(name_is_link(bak)) { xctx->backup_left_known = 0; remove_backup(); return; }
+#endif
+  if(stat(bak, &sb)) { xctx->backup_left_known = 0; remove_backup(); return; }
+  /* looked at again, right before it goes: a file that is not the one looked at before the
+   * cell was written is not this window's (nothing of this window writes one meanwhile) */
+  if(!due && S_ISREG(sb.st_mode) && sb.st_size > 0 &&
+     !(lk->there && sb.st_dev == lk->st.st_dev && sb.st_ino == lk->st.st_ino &&
+       sb.st_size == lk->st.st_size && sb.st_mtime == lk->st.st_mtime &&
+       backup_stat_nsec(&sb) == lk->nsec)) due = 1;
+  /* the very bytes this save has written into the cell: that work is in the cell */
+  if(due && backup_bytes_are_the_cells(bak, &sb, name)) due = 0;
+  if(!due) { xctx->backup_left_known = 0; remove_backup(); return; }
+  if(backup_keep_aside(bak)) {
+    xctx->backup_left_known = 0;
+    remove_backup();
+    tclsetvar("autosave_aside_said", "");
+    backup_aside_say(name, "save");
+    save_backup_log("autosave_aside_said");
+    return;
+  }
+  e = errno;
+  /* no copy: the file is left where it is, its bytes untouched, and it is not this window's.
+   * Which file was left is noted: while it stands as it is, no edit and no save of this window
+   * touches it (backup_aside_due()). Said once for that file and that cause. It gets the time
+   * of this save first (backup_left_gets_save_time()), and the note is of the file as it is
+   * after that. */
+  if(!strcmp(bak, xctx->backup_owned)) xctx->backup_owned[0] = '\0';
+  again = xctx->backup_left_known && sb.st_dev == xctx->backup_left_st.st_dev &&
+          sb.st_ino == xctx->backup_left_st.st_ino && sb.st_size == xctx->backup_left_st.st_size &&
+          sb.st_mtime == xctx->backup_left_st.st_mtime && backup_stat_nsec(&sb) == xctx->backup_left_nsec &&
+          !strcmp(xctx->backup_left_why, backup_aside_why);
+  /* ...but not where every kept name of the file's time is taken (keep-taken): a kept copy's
+   * name is made of the file's time, another time would free a name, the next edit would make
+   * the copy, and what this save and the refused edit say of that file would not hold. That
+   * file keeps its time. */
+  timed = strcmp(backup_aside_why, "keep-taken") ? backup_left_gets_save_time(bak, name, &sb) : 0;
+  xctx->backup_left_known = 1;
+  xctx->backup_left_st = sb;
+  xctx->backup_left_nsec = backup_stat_nsec(&sb);
+  my_strncpy(xctx->backup_left_why, backup_aside_why, S(xctx->backup_left_why));
+  if(!again) {
+    Tcl_Obj *saved = Tcl_GetObjResult(interp);
+    Tcl_IncrRefCount(saved);
+    tclsetvar("autosave_aside_cell", name);
+    tclsetvar("autosave_aside_wanted", backup_aside_wanted);
+    tclsetvar("autosave_left_why", backup_aside_why);
+    tclsetvar("autosave_left_sys", e ? strerror(e) : "");
+    tclsetvar("autosave_left_timed", timed ? "1" : "0");
+    tclsetvar("autosave_left_said", "");
+    tcleval("if {[info procs autosave_left_say] ne {}} {catch {autosave_left_say $autosave_aside_cell}}");
+    save_backup_log("autosave_left_said");
+    Tcl_SetObjResult(interp, saved);
+    Tcl_DecrRefCount(saved);
+  }
 }
 
 /* Discard the current cell's "~" backup ONLY IF THIS SESSION WROTE IT.
@@ -10328,6 +10653,7 @@ int save_schematic(const char *schname, int fast) /* 20171020 added return value
   int swapped = 0;       /* issue 2036: the name is not the file that was written */
   int over = 0;          /* issue 2096: the question about another tab's save was answered Yes:
                           * one note is said after the write (save_over_other_tab_say) */
+  Save_backup_look bklook; /* issue 2300: the autosave file beside the cell, before the write */
 
   save_did_fail = 0;
   if(!schname || !strcmp(schname, "")) return 0;
@@ -10413,6 +10739,9 @@ int save_schematic(const char *schname, int fast) /* 20171020 added return value
       return 0;
     }
   }
+  /* issue 2300: whose autosave file stands beside the cell, asked before the cell is written
+   * (save_backup_look(), above); acted on after the write that worked (save_backup_done()) */
+  save_backup_look(schname, renamed, &bklook);
   if(!(fd = beside_open(schname, &bw)))
   {
     fprintf(errfp, "save_schematic(): problems opening file %s \n",schname);
@@ -10520,7 +10849,9 @@ int save_schematic(const char *schname, int fast) /* 20171020 added return value
   if(!strstr(xctx->sch[xctx->currsch], ".xschem_embedded_")) {
     if(fast) set_modify(2); /* only clear modified flag, no title/tab/sim buttons update */
     else     set_modify(0);
-    remove_backup(); /* a real save committed the edits: drop the cellName~.sch */
+    /* a real save committed the edits: drop the cellName~.sch. Issue 2300: not unseen a file
+     * this window did not write and was never asked about (save_backup_done()) */
+    save_backup_done(&bklook);
     /* issue 1716: the unselect_all() above orphans a live fluid drag, and its committed geometry is
      * now in the file: nothing is left for fluid_reroute_orphan_check() (move.c) to declare */
     if(xctx->fluid_reroute_active && !(xctx->ui_state & STARTMOVE)) xctx->fluid_reroute_settled = 1;
@@ -11105,14 +11436,21 @@ int load_schematic(int load_symbols, const char *fname, int reset_undo, int aler
       xctx->no_autosave = save_no_autosave;
       return 0; /* empty filename */
     }
-    if(reset_undo) {
-      if(!stat(name, &buf)) { /* file exists */
-        xctx->time_last_modify =  buf.st_mtime;
-      } else {
-        /* xctx->time_last_modify = time(NULL); */ /* file does not exist, set mtime to current time */
-        xctx->time_last_modify = 0; /* file does not exist, set mtime to 0 (undefined)*/
-      }
-    } else {xctx->time_last_modify = 0;} /* undefined */
+    /* ISSUE 2301: THE WINDOW NOTES THE TIME OF ITS SHEET'S FILE AT EVERY LOAD, A QUIET ONE TOO.
+     * A load that keeps the undo list (reset_undo 0: a quiet walk's way down and up,
+     * `xschem go_back 2`, and `xschem load -noundoreset`) left the window with no time of its
+     * cell (0), where a hand's load notes it. What reads the time then fell back or fell
+     * silent: an earlier session's unsaved work was "older" than a sheet's file that had got
+     * a new time on the disk, and the first edit wrote over it with nothing kept
+     * (backup_aside_due()). The walks that read other sheets through this window and come
+     * back (the netlisters) put the window's own time back themselves (issue 1913).
+     * doc/claude/issues/2301-*.md */
+    if(!stat(name, &buf)) { /* file exists */
+      xctx->time_last_modify =  buf.st_mtime;
+    } else {
+      /* xctx->time_last_modify = time(NULL); */ /* file does not exist, set mtime to current time */
+      xctx->time_last_modify = 0; /* file does not exist, set mtime to 0 (undefined)*/
+    }
     /* issue 2096: the sheet of this level is read now; what another tab saved before is in it.
      * The walks that load other sheets do so one level further down (the netlisters) */
     if(xctx->currsch >= 0 && xctx->currsch < CADMAXHIER) xctx->sch_saved_elsewhere[xctx->currsch] = 0;

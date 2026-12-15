@@ -2893,9 +2893,27 @@ typedef struct {
   struct stat backup_owned_st; /* save.c, issue 1980: what the file `backup_owned` was (device, inode,
                        * size, time) when this session last wrote it or took it over
                        * (backup_note_identity()). remove_backup_file_if_owned() leaves a file
-                       * that is no longer that: something else has replaced it since. */
+                       * that is no longer that: something else has replaced it since.
+                       * Issue 2300: nor is such a file written over or removed by a save
+                       * as this window's own: its bytes are kept aside first
+                       * (backup_aside_due(), write_backup(), save_backup_done()). */
   long backup_owned_nsec;      /* the same file's time below the second, where the system gives it */
   int backup_owned_known;      /* 1 while backup_owned_st is of the file named by backup_owned */
+  unsigned int backup_owned_sum[2]; /* save.c, issue 2300: a sum of the BYTES of that file as this session
+                       * wrote it or took it over (backup_file_sum(), backup_note_identity()). A file
+                       * under the name whose time or inode moved and whose bytes are still these
+                       * (a touch, a restore, a tool that writes the same bytes again) is this
+                       * window's own: nothing is kept aside (backup_aside_due()). */
+  int backup_owned_summed;     /* 1 while backup_owned_sum is of the file noted in backup_owned_st */
+  struct stat backup_left_st;  /* save.c, issue 2300: the autosave file that a save of this window LEFT
+                       * because no copy of it could be made (save_backup_done()): what it was. While
+                       * the file under the name still is that file, this window writes no autosave
+                       * file of the sheet and no save removes it, whatever the cell's time is by
+                       * then (backup_aside_due()): the state of the edit whose copy could not be
+                       * made (issue 2291), kept across saves. */
+  long backup_left_nsec;       /* the same file's time below the second */
+  int backup_left_known;       /* 1 while backup_left_st is of a file a save left */
+  char backup_left_why[16];    /* the cause that was said for it (keep-*): said once for a file and a cause */
   char backup_line_of[PATH_MAX]; /* save.c, issue 2100: the autosave file whose sheet this window TOOK
                        * as its own (a door's new tab, `xschem load_backup`, the way up of a level
                        * that shares one line of edits with another tab: backup_line_note()), or "".
@@ -3010,7 +3028,9 @@ typedef struct {
   int change_lw; /* cached valiue of TCL change_lw */
   int do_copy_area;
   double cadhalfdotsize;
-  time_t time_last_modify;
+  time_t time_last_modify; /* the time of the sheet's file as this window read or wrote it; 0: no
+                            * file then. Issue 2301: noted at every load, a quiet one too
+                            * (load_schematic(), save.c) */
   int undo_type; /* 0: on disk, 1: in memory */
   void (*push_undo)(void);
   void (*pop_undo)(int, int);

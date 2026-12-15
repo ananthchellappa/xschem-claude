@@ -11182,6 +11182,16 @@ proc xschem_recover_backup {cellfile} {
   catch {set now [xschem get current_win_path]}
   catch {set name [xschem get schname]}
   if {$now ne $win || $name ne $cellfile} { return 0 }
+  # issue 2300: Yes about a file that is there and cannot be read takes nothing. A load of it
+  # put up `Unable to open file` and left an EMPTY sheet under the cell's name, marked unsaved,
+  # which the next save wrote over the cell, removing the file as well. Now nothing is loaded
+  # (the sheet is as it was), the answer is not noted for this window (the file stays one it
+  # was never asked about, so no edit and no save of this window writes over it or removes
+  # it), and one line says so (backup_offer_unread_say). No and Cancel are as for any file.
+  if {$ans eq {yes} && [file exists $bak] && ![backup_offer_can_read $bak]} {
+    backup_offer_unread_say $cellfile $bak
+    return 0
+  }
   # issue 2291: an answer about the file as it was offered is the user's word about that file:
   # noted for this window, so that its first edit does not keep the file aside as one that was
   # never asked about (write_backup(), save.c). A file that changed under the box is not noted.
@@ -11214,6 +11224,26 @@ proc backup_offer_read {bak} {
     close $fd
   }
   return $t
+}
+# 1 when the autosave file can be opened for reading (an empty file can; a file of a mode that
+# refuses this user cannot)
+proc backup_offer_can_read {bak} {
+  if {[catch {set fd [open $bak r]}]} { return 0 }
+  catch {close $fd}
+  return 1
+}
+# Said when Yes was the answer about an autosave file that cannot be read (issue 2300): the
+# Command window and the status line of the window. Never raises, never waits.
+proc backup_offer_unread_say {cellfile bak} {
+  set cell [file tail $cellfile]
+  set msg "'$cell': the autosave file [file tail $bak] in [file dirname $bak] cannot be read, so the\
+ edits in it were not taken: nothing was loaded, the sheet is as it was, and that file is left as it\
+ is. Make it readable and open the sheet again (File > Open) to be asked about it again."
+  set short "Nothing loaded: the autosave file cannot be read and is left as it is ('$cell')"
+  set ::backup_offer_unread_said $msg
+  catch { if {[info procs ciw_echo] ne {}} { ciw_echo $msg error } }
+  catch {xschem statusmsg -hold $short}
+  return $msg
 }
 # Said when the answer came after the sheet was edited ($edited 1) or after the file changed
 # under an unedited sheet (another session wrote it): the Command window and the status line of
@@ -20558,6 +20588,28 @@ proc autosave_failed_tab_way {{tab 1}} {
  Save here. A save here while the other tab is open removes that autosave file, and the\
  other tab's edits are then in its window only."
 }
+# issues 2291, 2300: why no copy of an earlier session's autosave file could be made beside it
+# (the causes keep-* of backup_keep_aside(), save.c), in words; $dir the cell's folder, $sys
+# what the system said. For the edit whose autosave write is refused (autosave_failed_words)
+# and for the save that leaves the file (autosave_left_words).
+proc autosave_keep_cause {why dir sys} {
+  set wanted {} ; catch {set wanted $::autosave_aside_wanted}
+  switch -- $why {
+    keep-folder { set cause "the folder [expr {$dir eq {} ? {of the sheet} : $dir}] takes no new file (it is read-only)" }
+    keep-taken  { set cause "the name [file tail $wanted] and its numbered ones (_2 to _99) are all taken by other files" }
+    keep-unread {
+      set cause "that file cannot be read"
+      if {$sys ne {}} { append cause " (the system says: $sys)" }
+    }
+    keep-long   { set cause "the copy's name would be too long" }
+    keep-full   { set cause "the disk is full, or a quota stops the write" }
+    default {
+      set cause "the copy could not be written"
+      if {$sys ne {}} { append cause " (the system says: $sys)" }
+    }
+  }
+  return $cause
+}
 proc autosave_failed_words {f {why {}} {sys {}} {tab 0}} {
   set name {This sheet}
   if {$f ne {}} { set name "'[file tail $f]'" }
@@ -20570,32 +20622,22 @@ proc autosave_failed_words {f {why {}} {sys {}} {tab 0}} {
   ## ISSUE 2291: the autosave file holds an earlier session's unsaved work that this window was
   ## never asked about, and NO COPY OF IT COULD BE MADE (write_backup(), backup_aside_refused(),
   ## save.c: the causes keep-*). That file is left as it is and this edit's autosave write is
-  ## refused: the file, the cause, what it means, then the cure that keeps that work FIRST and
-  ## what File > Save does to the file (the save removes it: remove_backup(), save.c). In a
-  ## folder that takes no new file only what can be done there is named: nothing is moved away
-  ## or removed there, so the file stays through the save and the next edit writes over it.
+  ## refused: the file, the cause, what it means, then the cure that keeps that work and what
+  ## File > Save does to the file. Issue 2300: the save no longer removes it: it tries the copy
+  ## again and, where it still cannot be made, leaves the file (save_backup_done(), save.c;
+  ## autosave_left_say), and the edits after the save are refused as this one is: nothing of
+  ## this window touches the file until it is moved away or removed. In a folder that takes no
+  ## new file only what can be done there is named: a copy into another folder.
   if {[string match keep-* $why]} {
-    set wanted {} ; catch {set wanted $::autosave_aside_wanted}
-    switch -- $why {
-      keep-folder { set cause "the folder [expr {$dir eq {} ? {of the sheet} : $dir}] takes no new file (it is read-only)" }
-      keep-taken  { set cause "the name [file tail $wanted] and its numbered ones (_2 to _99) are all taken by other files" }
-      keep-unread {
-        set cause "that file cannot be read"
-        if {$sys ne {}} { append cause " (the system says: $sys)" }
-      }
-      keep-long   { set cause "the copy's name would be too long" }
-      keep-full   { set cause "the disk is full, or a quota stops the write" }
-      default {
-        set cause "the copy could not be written"
-        if {$sys ne {}} { append cause " (the system says: $sys)" }
-      }
-    }
-    set cure "To keep that work, move $bak away first (its work is then kept, and the next edit\
- is autosaved again). File > Save ends this too, but the save removes $bak and the work in it."
+    set cause [autosave_keep_cause $why $dir $sys]
+    set cure "To keep that work, move $bak away (its work is then kept, and the next edit is\
+ autosaved again). File > Save saves the sheet and does not end this: the save tries the copy\
+ again and, where it still cannot be made, leaves $bak as it is, and the edits after it are\
+ not autosaved either."
     if {$why eq {keep-folder}} {
-      set cure "To keep that work, copy $bak into another folder first (it cannot be moved away\
- from this one). File > Save writes the sheet in place and $bak stays through the save; the next\
- edit after the save writes over it."
+      set cure "To keep that work, copy $bak into another folder (it cannot be moved away from\
+ this one). File > Save writes the sheet in place and does not end this: $bak stays through\
+ the save, and the edits after it are not autosaved either."
     }
     return "$name: the autosave file $bak$in holds unsaved work this window was never asked about\
  (an earlier session's, or another session's that has this sheet open) and no copy of it could\
@@ -20650,10 +20692,10 @@ proc autosave_failed_short {{why {}} {tab 0}} {
   ## issue 2291: the earlier session's file that could not be copied is left, nothing written;
   ## the cure that keeps its work first, as in the whole sentence (autosave_failed_words)
   if {$why eq {keep-folder}} {
-    return {Autosave file not written: it holds earlier unsaved work. Copy it elsewhere to keep that, then File > Save.}
+    return {Autosave file not written: it holds earlier unsaved work. Copy it elsewhere to keep that.}
   }
   if {[string match keep-* $why]} {
-    return {Autosave file not written: it holds earlier unsaved work. Move it away to keep that; File > Save removes it.}
+    return {Autosave file not written: it holds earlier unsaved work. Move it away to keep that.}
   }
   ## issue 2099: beside another tab's edits, the way down's short form after the cause
   if {$tab && $why ni {full link dir}} {
@@ -20703,11 +20745,28 @@ proc autosave_aside_words {f aside} {
   set bak "[file rootname $cell]~[file extension $cell]"
   set whose "unsaved work this window was never asked about (an earlier session's, or another\
  session's that has this sheet open)"
-  return "'$cell': this edit replaced the autosave file $bak, which held $whose. That work was\
- kept first, as $aside: File > Open that file to see it. Nothing removes it but you."
+  ## issue 2300: a save removes such a file too, after the same copy (save_backup_done(),
+  ## save.c: ::autosave_aside_how is `save` there, `edit` at an edit)
+  set did {this edit replaced}
+  if {[info exists ::autosave_aside_how] && $::autosave_aside_how eq {save}} { set did {this save removed} }
+  ## the way to see the kept file is File > Open in new window: on a sheet that has an edit
+  ## (every edit that says this) File > Open asks `save file?` first, and its Yes writes this
+  ## window's sheet over the cell; Open in new window asks nothing and opens the file beside
+  ## the sheet, the edit and this window's autosave file as they were
+  return "'$cell': $did the autosave file $bak, which held $whose. That work was\
+ kept first, as $aside: to see it, File > Open in new window and choose that file (it opens\
+ beside this sheet). Nothing removes it but you."
 }
 proc autosave_aside_short {f aside} {
-  return "Earlier unsaved work kept as [file tail $aside] (File > Open)"
+  return "Earlier unsaved work kept as [file tail $aside] (File > Open in new window)"
+}
+# issue 2300: a sentence of a SAVE about the autosave file (the kept file's with `this save
+# removed`, the left file's) goes to the terminal too, on one line, with a display as without
+# one: the save can be the one a Quit or a close makes (its question answered Yes), and the
+# Command window and the status line then go with the window. Nothing else of a session is
+# printed there for this. Never raises.
+proc autosave_save_terminal {msg} {
+  catch { puts stderr [string map [list "\n\n" { } "\n" { }] $msg] }
 }
 proc autosave_aside_say {f aside} {
   set msg [autosave_aside_words $f $aside]
@@ -20715,8 +20774,66 @@ proc autosave_aside_say {f aside} {
   catch {
     if {[info procs ciw_echo] ne {}} { ciw_echo $msg note }
   }
-  save_say_terminal $msg
+  if {[info exists ::autosave_aside_how] && $::autosave_aside_how eq {save}} {
+    autosave_save_terminal $msg
+  } else {
+    save_say_terminal $msg
+  }
   catch {xschem statusmsg -hold [autosave_aside_short $f $aside]}
+  return $msg
+}
+# ISSUE 2300: THE ONE SENTENCE OF A SAVE THAT LEFT AN AUTOSAVE FILE IT DID NOT WRITE. A save
+# removes the autosave file beside the saved cell; one that this window did not write and was
+# never asked about is kept aside first (autosave_aside_say, `this save removed`). Where no
+# copy can be made the file is LEFT (save_backup_done(), save.c) and this says so: the file,
+# whose work it holds, the cause, and what holds from here on: this window keeps no autosave
+# file of the sheet until that file is moved away or removed (the next save leaves it again,
+# and an edit's autosave write is refused as where no copy can be made at a first edit). Said
+# once for a file and a cause. $f is the cell;
+# ::autosave_left_why and ::autosave_left_sys are the cause as backup_keep_aside() measured it.
+# The status line of the window, the Command window, and the terminal (autosave_save_terminal).
+# The words are kept in ::autosave_left_said. Never raises, never waits, asks nothing.
+proc autosave_left_words {f {why {}} {sys {}} {timed 0}} {
+  set cell [file tail $f]
+  set dir [file dirname $f]
+  set bak "[file rootname $cell]~[file extension $cell]"
+  set cause [autosave_keep_cause $why $dir $sys]
+  set cure "To keep that work, move $bak away (the next edit is then autosaved again)."
+  if {$why eq {keep-folder}} {
+    set cure "To keep that work, copy $bak into another folder (it cannot be moved away from\
+ this one)."
+  }
+  # the file's time was set to this save's (save_backup_done(), save.c): its bytes are as they
+  # were, and the sentence says what was done to it
+  set stamp {}
+  if {[string is true -strict $timed]} {
+    set stamp " The file's time is now this save's, so that another window or a later session\
+ does not take it for an older file and write over it."
+  }
+  return "'$cell': the autosave file $bak in $dir holds unsaved work this window was never asked\
+ about (an earlier session's, or another session's that has this sheet open) and no copy of it\
+ could be made beside it ($cause), so this save left it as it is, and this window keeps no\
+ autosave file of this sheet until that file is moved away or removed. $cure$stamp"
+}
+proc autosave_left_short {{why {}}} {
+  if {$why eq {keep-folder}} {
+    return {Save left the autosave file: it holds earlier unsaved work. Copy it elsewhere to keep that.}
+  }
+  return {Save left the autosave file: it holds earlier unsaved work. Move it away to keep that.}
+}
+proc autosave_left_say {f} {
+  set why {} ; set sys {}
+  if {[info exists ::autosave_left_why]} { set why $::autosave_left_why }
+  if {[info exists ::autosave_left_sys]} { set sys $::autosave_left_sys }
+  set timed 0
+  if {[info exists ::autosave_left_timed]} { set timed $::autosave_left_timed }
+  set msg [autosave_left_words $f $why $sys $timed]
+  set ::autosave_left_said $msg
+  catch {
+    if {[info procs ciw_echo] ne {}} { ciw_echo $msg note }
+  }
+  autosave_save_terminal $msg
+  catch {xschem statusmsg -hold [autosave_left_short $why]}
   return $msg
 }
 # issue 1975: the alert of three writes that are not a Save of the sheet and cannot open

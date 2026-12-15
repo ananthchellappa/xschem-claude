@@ -180,13 +180,19 @@ group A {
         [list [has V1] [has R1] [bakhas V1] [bakhas R1] [kept] \
               [expr {[llength [kept]] == 1 && [rbin [file join $::D [lindex [kept] 0]]] eq $::EARLIER}]] \
         [list 1 0 1 0 [list $want] 1]
-    check "S2291-A2 one sentence was said, and it names the kept file by its whole path and the way to see it" \
-        [list [expr {[string first [file join $::D $want] [said]] >= 0}] [regexp {File > Open that file} [said]] \
-              [regexp {never asked about} [said]]] {1 1 1}
+    # TURNED BY ISSUE 2300 (rows A2, A3). The old claim: the sentence says `File > Open that file to
+    # see it` and the status line ends `(File > Open)`. On the edited sheet these are said on,
+    # File > Open asks `save file?` first; the door that asks nothing and opens the file beside
+    # the sheet is File > Open in new window, and both name it now.
+    check "S2291-A2 one sentence was said, and it names the kept file by its whole path and the way to see it\
+           (File > Open in new window, never File > Open that file)" \
+        [list [expr {[string first [file join $::D $want] [said]] >= 0}] \
+              [regexp {File > Open in new window and choose that file} [said]] [regexp {File > Open that file} [said]] \
+              [regexp {never asked about} [said]]] {1 1 0 1}
     puts "note: the sentence as the product says it: [said]"
     if {$GUI} {
         check "S2291-A3 the status line of the window holds its short form, with the kept file's name" \
-            [status_line] "Earlier unsaved work kept as $want (File > Open)"
+            [status_line] "Earlier unsaved work kept as $want (File > Open in new window)"
     } else {
         puts "skip: S2291-A3 the status line (no display on this arm; S2291-A16 reads the terminal)"
     }
@@ -340,11 +346,16 @@ group {A, what is not kept} {
     unset -nocomplain ::autosave_failed_said
     xschem save
     set ::autosave_backup 1
-    check "S2291-A15b A PIN of what the code does today, NOT a rule that was chosen (the open card of issue 2291: a\
-           session that removes or writes over an autosave file it did not write): the autosave off, Delete R1\
-           (the earlier file as it was), then File > Save: the save removes the earlier session's file, keeps\
-           nothing aside and says nothing" \
-        [list $stays [file exists $::TBB] [kept] [said] [failed]] {1 0 {} {} {}}
+    # TURNED BY ISSUE 2300. The old claim, a pin of what the code did and not a rule that was chosen:
+    # "the save removes the earlier session's file, keeps nothing aside and says nothing"
+    # ({1 0 {} {} {}}). The new one: the save keeps that file aside first, as the first edit does
+    # with the autosave on, and says so (save_backup_done(), src/save.c).
+    check "S2291-A15b the autosave off, Delete R1 (the earlier file as it was), then File > Save: the save keeps\
+           the earlier session's file aside first (one file, its bytes), then removes it, and says so\
+           (issue 2300)" \
+        [list $stays [file exists $::TBB] [llength [kept]] \
+              [expr {[llength [kept]] == 1 && [rbin [file join $::D [lindex [kept] 0]]] eq $::EARLIER}] \
+              [regexp {this save removed the autosave file tb~\.sch} [said]] [failed]] {1 0 1 1 1 {}}
 
 }
 group {A, no display} {
@@ -427,13 +438,20 @@ group {A, a folder that takes no new file} {
             [list $left [regexp {no copy of it could be made} $s] [regexp {takes no new file} $s] \
                   [regexp {tb~\.sch} $s] [regexp {File > Save} $s] [regexp {not autosaved} $s]] {{0 1 {} {}} 1 1 1 1 1}
         puts "note: the sentence as the product says it: $s"
+        # TURNED BY ISSUE 2300. The old claim: "the file read BETWEEN the save and the next edit is
+        # as it was; that edit writes over it, as said" (after the edit {1 0 0}; the sentence ended
+        # `stays through the save; the next edit after the save writes over it`). The new one:
+        # nothing of this window touches the file until it is moved away or removed: the edit
+        # after the save is refused too, and the sentence says so.
         check "S2291-A17b THE SENTENCE OF THAT FOLDER NAMES WHAT CAN BE DONE THERE: a copy of the file into another\
-               folder keeps its work (it cannot be moved away), and File > Save writes the sheet in place. The\
-               file read BETWEEN the save and the next edit is as it was; that edit writes over it, as said" \
-            [list $rcs $between $after [regexp {copy tb~\.sch into another folder first} $s] \
+               folder keeps its work (it cannot be moved away), and File > Save writes the sheet in place and\
+               does not end this. The file read BETWEEN the save and the next edit is as it was, and it still\
+               is after that edit (the earlier bytes: no V1 gone, R1 there)" \
+            [list $rcs $between $after [regexp {copy tb~\.sch into another folder \(it cannot be moved away} $s] \
                   [regexp {cannot be moved away} $s] [regexp {move tb~\.sch away} $s] \
-                  [regexp {stays through the save; the next edit after the save writes over it} $s]] \
-            {0 1 {1 0 0} 1 1 0 1}
+                  [regexp {stays through the save, and the edits after it are not autosaved either} $s] \
+                  [regexp {writes over it} $s]] \
+            {0 1 {0 1 1} 1 1 0 1 0}
     } else {
         file attributes $::D -permissions 0755
         puts "skip: S2291-A17 a folder that takes no new file (this user can write into a folder of mode 555)"
@@ -466,16 +484,27 @@ group {A, no copy can be made} {
     xschem save
     set between [file exists $::TBB]
     del l3
-    check "S2291-A22b the cure the sentence names, File > Save, then an edit: the autosave file is this window's\
-           sheet again (V1, no R1); no file more is kept" \
-        [list [bakhas V1] [bakhas R1] [llength [kept]] [file exists [file join $::D ${base}_100.sch]]] {1 0 99 0}
-    set i_move [string first {move tb~.sch away first} $s]
+    # TURNED BY ISSUE 2300 (rows A22b, A22c). The old claims: A22b "File > Save, then an edit: the
+    # autosave file is this window's sheet again (V1, no R1)" ({1 0 99 0}); A22c "says of File >
+    # Save that the save removes the file and the work in it; the file read BETWEEN the save and
+    # the next edit is gone" ({0 1 1 0}), then "the save leaves the file and the next edit after
+    # the save writes over it". The new ones: the save tries the copy again and, where it still
+    # cannot be made, LEAVES the file, and nothing of this window touches it until it is moved
+    # away or removed: the edit after the save is refused as the first one was, and the sentence
+    # says so. The save says its own sentence (rows U2300-S7, S8, S13 of issue 2300's suite).
+    check "S2291-A22b File > Save, then an edit: the autosave file still holds the EARLIER session's bytes (no V1,\
+           R1 there): the save left it and the edit after it is not autosaved either; no file more is kept" \
+        [list [bakhas V1] [bakhas R1] [expr {[rbin $::TBB] eq $::EARLIER}] [llength [kept]] \
+              [file exists [file join $::D ${base}_100.sch]]] {0 1 1 99 0}
+    set i_move [string first {move tb~.sch away (its work is then kept} $s]
     check "S2291-A22c THE SENTENCE TELLS WHAT THE SAVE DOES: it names first the cure that keeps the earlier work\
-           (move the file away) and says of File > Save that the save removes the file and the work in it. The\
-           file read BETWEEN the save and the next edit is gone" \
+           (move the file away) and says of File > Save that it does not end this: the save leaves the file and\
+           the edits after it are not autosaved either. The file read BETWEEN the save and the next edit is\
+           still there (issue 2300)" \
         [list $between [expr {$i_move >= 0 && $i_move < [string first {File > Save} $s]}] \
-              [regexp {the save removes tb~\.sch and the work in it} $s] [regexp {next edit then writes over} $s]] \
-        {0 1 1 0}
+              [regexp {leaves tb~\.sch as it is, and the edits after it are not autosaved either} $s] \
+              [regexp {the save removes|writes over it} $s]] \
+        {1 1 1 0}
     xschem set_modify 0
 
     # ---- an earlier file that cannot be read ----

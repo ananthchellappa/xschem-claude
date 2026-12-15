@@ -1106,17 +1106,37 @@ startup_quiz::add earlier-work-kept-aside {
   q   {An earlier session left unsaved work beside tb.sch (the file tb~.sch) and you were never
        asked about it (a script opened the sheet). Your first edit writes this session's sheet
        into tb~.sch. Where is the earlier work?}
-  a   {{In a file tb_unsaved_<date>_<time>.sch beside the sheet; File > Open shows it}
+  a   {{In a file tb_unsaved_<date>_<time>.sch beside the sheet; File > Open in new window shows it}
        {Gone: the first edit replaces it}
        {In the undo list: press u}
        {In /tmp, in the emergency-save folder}}
   ok  0
   why {Since issue 2291 the earlier file is copied first, beside the cell, under the cell's name
        with _unsaved_ and that file's own date and time, and the status line says so. Open it
-       with File > Open; nothing removes it but you. After you answered the question (Cancel
-       says so in its box) the first edit replaces the file, as before.}
+       with File > Open in new window: it opens beside your sheet and asks nothing. Nothing
+       removes it but you. After you answered the question (Cancel says so in its box) the
+       first edit replaces the file, as before.}
   proof {[P_has src/save.c {"_unsaved_%s%s"}] && [P_proc ::autosave_aside_say] && [P_sub backup]
-         && [P_body ::xschem_recover_backup {xschem backup answered}]}
+         && [P_body ::xschem_recover_backup {xschem backup answered}]
+         && [P_body ::autosave_aside_short {(File > Open in new window)}]}
+}
+startup_quiz::add save-keeps-earlier-work-aside {
+  type mc  kind howto  topic {Earlier unsaved work}
+  q   {The autosave is switched off. An earlier session left unsaved work beside tb.sch (the
+       file tb~.sch, newer than the sheet's file) and you were never asked about it. You edit
+       the sheet and press File > Save. What happens to the earlier work?}
+  a   {{It is kept first as tb_unsaved_<date>_<time>.sch beside the sheet, and the save says so}
+       {It is gone: a save removes the autosave file}
+       {The save is refused until you move tb~.sch away}
+       {It stays in tb~.sch for good}}
+  ok  0
+  why {Since issue 2300 a save does not remove, unseen, an autosave file newer than the sheet's
+       file that this window did not write and was never asked about: it keeps that work
+       aside first, as the first edit does with the autosave on, and one sentence says where.
+       The same holds for the file of a second xschem that has the sheet open: each keeps
+       the other's work aside every time it finds it, at an edit and at a save.}
+  proof {[P_has src/save.c {save_backup_done(&bklook);}] && [P_proc ::autosave_left_say]
+         && [P_body ::autosave_aside_words {this save removed}]}
 }
 startup_quiz::add descend-refused-autosave-off {
   type tf  kind shipped  topic {Files}

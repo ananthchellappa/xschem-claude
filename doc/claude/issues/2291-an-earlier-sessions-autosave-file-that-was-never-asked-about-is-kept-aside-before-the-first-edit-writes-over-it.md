@@ -1,6 +1,6 @@
 # 2291 — An earlier session's autosave file that was never asked about is kept aside before the first edit writes over it
 
-**STAMP:** `v1 claim=fixed tree=fb0fa086e stamped=2026-12-14 fix=taken open=7`
+**STAMP:** `v1 claim=fixed tree=fb0fa086e stamped=2026-12-14 fix=taken open=5`
 
 Item S of the third batch of the twelfth round of the batch `doc/claude/left_1915_batch/`. The
 second half of the card `autosave-offer-lost-at-start-when-is-it-repaired` of the round's
@@ -38,12 +38,23 @@ Before this session's sheet goes into such a file, the file's bytes are copied i
 beside the cell, and one sentence says where they are:
 
 - in the status line of the window: `Earlier unsaved work kept as tb_unsaved_20261213_184210.sch
-  (File > Open)`;
+  (File > Open in new window)`;
 - in the Command window (on the terminal in a session with no display): `'tb.sch': this edit
   replaced the autosave file tb~.sch, which held unsaved work this window was never asked about
   (an earlier session's, or another session's that has this sheet open). That work was kept
-  first, as /the/folder/tb_unsaved_20261213_184210.sch: File > Open that file to see it. Nothing
-  removes it but you.`
+  first, as /the/folder/tb_unsaved_20261213_184210.sch: to see it, File > Open in new window
+  and choose that file (it opens beside this sheet). Nothing removes it but you.`
+
+**14 December 2026, reworded with issue 2300.** These two lines said `File > Open that file to
+see it` and `(File > Open)`. They are said on a sheet that has just been edited, and File >
+Open there asks `save file?` first (its `Yes` writes this window's sheet over the cell).
+File > Open in new window asks nothing and opens the kept file in a second tab; the first
+tab keeps its edit, its `*` and its autosave file (driven on a display in the user's form:
+issue 2300's file). Rows `S2291-A2` and `A3` were turned. The other sentence of this family
+that names File > Open, `Open the sheet again (File > Open) to be asked about the file as it
+is now` (`backup_offer_changed_say`), is said on a sheet with no edit and stays. The words of
+the refusal about File > Save and the two status lines below were reworded the same day, for
+what a save does since that issue.
 
 **Which file is kept** (`backup_aside_due()`, `src/save.c`): a plain file that holds something;
 that is not the file this window wrote or took last, nor one a window or tab of this session
@@ -51,8 +62,8 @@ holds (`xschem backup mine`); that is newer than the sheet's file AS THIS WINDOW
 stands beside a sheet with no file; and about which the question was not answered in this
 window. "As this window read it": the time is the one the window noted when it read the sheet
 (`xctx->time_last_modify`, the figure `callback()` compares the file's time with); where the
-window holds none (after a quiet walk and after `xschem load -noundoreset`: see the Limits) it
-is the file's time on the disk. So a sheet's file that gets the time of NOW under the open
+window holds none (a sheet that had no file when it was read) it is the file's time on the
+disk. Since issue 2301 every load notes that time, a quiet one too. So a sheet's file that gets the time of NOW under the open
 sheet does not make the earlier work "older". **An answer is the user's word**: after Cancel
 the first edit replaces the file, as the box says; after No the file is removed; after Yes the
 sheet is that file. A file that another session writes after the answer is another file, and
@@ -87,8 +98,9 @@ sheet left on the way up with its edits in it, the file a tab of this session ho
 `S2291-A21` walks it (an edit at the top, the way down, two edits in the block, the way up,
 an edit at the top again: nothing kept, nothing said). **Another xschem that is alive on the
 same sheet counts as an earlier session**: its file is kept aside at this window's first edit
-over it (seen in issue 1999's suite, before its row U7), once; from then on the file is this
-window's by its name.
+over it (seen in issue 1999's suite, before its row U7), and since issue 2300 at every later
+edit that finds a file this window did not write: the file is this window's while it still is
+the one it wrote, not by its name.
 
 The functions: `write_backup()`, `backup_aside_due()`, `backup_keep_aside()`,
 `backup_aside_write()`, `backup_aside_same()`, `backup_aside_say()`, `backup_aside_refused()`,
@@ -110,21 +122,26 @@ in `src/xschem.tcl`.
   the autosave file tb~.sch in <folder> holds unsaved work this window was never asked about
   (an earlier session's, or another session's that has this sheet open) and no copy of it
   could be made beside it (<the cause>), so it is left as it is and this edit and the later
-  ones are not autosaved. To keep that work, move tb~.sch away first (its work is then kept,
-  and the next edit is autosaved again). File > Save ends this too, but the save removes
-  tb~.sch and the work in it.` Status line: `Autosave file not written: it holds earlier
-  unsaved work. Move it away to keep that; File > Save removes it.` **This session has no
-  autosave file until then. No EDIT destroys the earlier work; a real save does**: File > Save
-  removes the autosave file by its name, whoever wrote it (`remove_backup()` in
-  `save_schematic()`, older than this item and not changed by it; Open 6). Row `A22c` reads
-  the file BETWEEN the save and the next edit (gone), row `A22b` after that edit.
+  ones are not autosaved. To keep that work, move tb~.sch away (its work is then kept, and
+  the next edit is autosaved again). File > Save saves the sheet and does not end this: the
+  save tries the copy again and, where it still cannot be made, leaves tb~.sch as it is, and
+  the edits after it are not autosaved either.` Status line: `Autosave file not written: it
+  holds earlier unsaved work. Move it away to keep that.` **This session has no autosave file
+  until then. No EDIT destroys the earlier work, and since issue 2300 no save removes it**:
+  the save keeps it aside where a copy can be made by then, and leaves it and says so where
+  none can; nothing of this window touches the file until it is moved away or removed
+  (`save_backup_done()`, `backup_aside_due()`; the words of this sentence about the save
+  were changed by that issue: they said `but the save removes tb~.sch and the work in it`,
+  and the status line `File > Save removes it`). Row `A22c` reads the file BETWEEN the save
+  and the next edit (still there; before issue 2300: gone), row `A22b` after that edit (still
+  the earlier bytes: that edit is refused as the first one was).
 - **In a folder that takes no new file nothing is moved away or removed either**, so the
   sentence names what can be done there: `... are not autosaved. To keep that work, copy
-  tb~.sch into another folder first (it cannot be moved away from this one). File > Save writes
-  the sheet in place and tb~.sch stays through the save; the next edit after the save writes
-  over it.` Status line: `Autosave file not written: it holds earlier unsaved work. Copy it
-  elsewhere to keep that, then File > Save.` Row `A17b` reads the file between the save and
-  the next edit (as it was) and after that edit (written over). The move refused there was
+  tb~.sch into another folder (it cannot be moved away from this one). File > Save writes the
+  sheet in place and does not end this: tb~.sch stays through the save, and the edits after
+  it are not autosaved either.` Status line: `Autosave file not written: it holds earlier
+  unsaved work. Copy it elsewhere to keep that.` Row `A17b` reads the file between the save
+  and the next edit (as it was) and after that edit (as it was: issue 2300). The move refused there was
   measured by the review's probe `/home/analog/gbs15/R14/Sv/c2/t4.tcl`, row `folder/move`.
 - **Where the sentence of a kept file is seen, and the refusal's**: the status line of the
   window (held), the Command window, the terminal with no display. The refusal's sentence goes
@@ -134,23 +151,22 @@ in `src/xschem.tcl`.
   stands behind the main window (measured in the user's form; accepted as it is): either line
   is read after a click on the sheet and Alt+F5. A screen that holds the window whole shows the
   status line.
-- **With the autosave switched off nothing is written and nothing is kept, and the earlier
-  file stays until the next real save, which removes it with nothing said** (`remove_backup()`,
-  as above). Row `S2291-A15b` PINS that as what the code does today, not as a rule that was
-  chosen (Open 6); measured first by the review's probe `Sv/c2/wd.tcl`, row
-  `save-with-the-autosave-off`.
+- **With the autosave switched off nothing is written and nothing is kept at an edit, and
+  the earlier file stays until the next real save.** That save removed it with nothing said
+  (measured first by the review's probe `Sv/c2/wd.tcl`, row `save-with-the-autosave-off`);
+  since issue 2300 the save keeps it aside first and says so (row `S2291-A15b`, turned by
+  that issue).
 - **The file that was answered about is known by its device, inode, size, time of writing and
   time of change.** A file written again with other bytes of the same length in the same second
   is another file and is kept (rows `A27`, `A28`). The change time also moves with a chmod, a
   rename and a link made or removed: the file answered about with Cancel is then kept aside
   once more at the first edit (a copy too many, never one too few).
-- **After a quiet walk the window holds no time of its cell**, and "newer than the sheet's
-  file" is then asked of the file's time on the disk. A quiet walk is `xschem go_back 2` (the
+- **After a quiet walk the window held no time of its cell**, and "newer than the sheet's
+  file" was then asked of the file's time on the disk. A quiet walk is `xschem go_back 2` (the
   hierarchy walks, the operating point's walk, the cell view dialog); `xschem load
-  -noundoreset` leaves the same state. There a sheet's file that gets the time of NOW before
-  the first edit makes the earlier work "older", and it is written over with nothing kept (the
-  review's probe `Sv/c2/t1.tcl`, rows Q). A hand's way down and up notes the time. Not built
-  (Open 7).
+  -noundoreset` left the same state. There a sheet's file that got the time of NOW before
+  the first edit made the earlier work "older", and it was written over with nothing kept (the
+  review's probe `Sv/c2/t1.tcl`, rows Q). Cured by issue 2301: every load notes the time.
 - **The way down after the refusal is refused in the words of another case.** With the earlier
   file left and this sheet's edits not autosaved, the way down from the sheet says `Not going
   down: save the other session and Reload here, or close it and Save here.`, the refusal for
@@ -173,16 +189,19 @@ in `src/xschem.tcl`.
   window keeps it.
 - A Yes with something selected reads the sheet again as any load does (issue 2290).
 
-- **Two xschem on one sheet at the same time: the second session's unsaved work is written
-  over at the first session's next edit, nothing kept, nothing said** (not built; Open 6). "This window's own" is decided by the file's NAME: a file the other
-  session wrote over the file this window wrote is this window's by its name. Measured in the
+- **Two xschem on one sheet at the same time: the second session's unsaved work was written
+  over at the first session's next edit, nothing kept, nothing said** (cured by issue 2300:
+  each keeps the other's file aside every time it finds one). "This window's own" was decided
+  by the file's NAME: a file the other
+  session wrote over the file this window wrote was this window's by its name. Measured in the
   batch's review with a real second xschem (`/home/analog/gbs15/R14/Sv/probes/hunt.tcl`, logs
   `Sv/logs/hunt_after.txt`, `hunt_before.txt`): row H1c: this window deletes R1; a second
   xschem on the same `tb.sch` deletes `l1` and ends unsaved (it kept THIS window's file aside
   first, since this item); then this window's next edit: `tb~.sch` holds this window's sheet
   and the second session's work is in no file of the folder; row H1a: the same with the other
-  session's bytes put into the file in place: lost. Both on the code before and after. So of
-  two sessions each keeps the other's file aside once, at its first edit, and never again.
+  session's bytes put into the file in place: lost. Both on the code before this item and
+  after it. So of two sessions each kept the other's file aside once, at its first edit, and
+  never again, until issue 2300.
 
 Read in the code, not forced by a row of this item:
 
@@ -209,13 +228,7 @@ Read in the code, not forced by a row of this item:
    other way: write over it and say that the earlier work is gone.
 5. **Kept files are never removed by xschem.** The other way: remove a kept file at the save
    that follows, or offer it at the next start.
-6. **A session that removes or writes over an autosave file it did not write.** Today a real
-   save removes the autosave file by its name, whoever wrote it (with the autosave off an
-   earlier session's file goes at that save with nothing said; after a refused autosave write
-   the sentence says it first), and of two xschem on one sheet each keeps the other's file
-   aside once and never again (Limits). The other ways: a save leaves, or keeps aside, a file
-   this window did not write; "this window's own" is decided by what the file is, not by its
-   name.
-7. **A sheet read by a quiet walk** holds no time of its file (Limits), and the earlier work is
-   compared with the file's time on the disk there. The other way: a quiet walk notes the time
-   as a hand's way down does.
+Two more points stood here and were built on the driver's recommendation, with the choice
+still the user's in the issue that built each: a session that removes or writes over an
+autosave file it did not write (issue 2300), and a sheet read by a quiet walk, which held no
+time of its file (issue 2301).
