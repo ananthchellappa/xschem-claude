@@ -7096,3 +7096,77 @@ The guard goes to the private tree with the next port; the patch itself is that 
 ported back. Seen on the way and not this tree's: the fork build of ngspice the user's link points to
 ends with an abort on a batch deck that holds a noise analysis among others under `option klu`; the
 ngspice session was told and answered that its newer build has the cure.
+
+## The twelfth round's fourth batch, first half: the session log's keyed placements and the replay door, wires at a drag's end, a pin's reach, the Waveforms window's close and second form, Ctrl+w during a run, a ticked menu entry's value
+
+The first half of the fourth batch holds 15 commits on the user's head `ee873322f`, in the merge copy
+`/home/analog/g15trunk`: six build items in ten builder parts, two looks that measured before anything was built, one
+repair where two items met, and one older fault that the round's own early run brought out. Each part was built in a
+linked copy of its own by a builder, read by a second reader, repaired, read again, and where a pass was small read a last
+time by the driver. The user answered OK on the plan's card (card 548 of the live page of decisions) on 15 December; every
+choice made on the way is a card of that page.
+
+- **The session log: a placement begun by a key** (`2200615ea`, `d61c6566a`, `55d942541`; issue 2303, in three parts).
+  A put-down's line carries the word `selected`; a start that has no line of its own and lets a live selection go marks
+  its window, and a marked window writes ONE line to the log's file alone (`xschem unselect_all 1 start`); the replay door
+  Tools > `Replay action log...` starts from a quiet window: given by a person, or read as a door's line of a log that is
+  being given again, it gives up every tool or command that only waits for a click, repeated until none waits, with the
+  selection kept; given by a person while something is on the pointer or a shape is begun it does not start, says one
+  sentence and brings the Command window forward. Part 2 went through two repair passes (the first pass's rule for two
+  separate windows made a replay worse than the checkpoint and was replaced by a smaller one). Part 3's second reader
+  measured an OLDER fault on the door's own road (a move in hand was frozen with no undo step when the log's first line
+  was a click): the door's refusal is its cure there; the engine's `unselect_all()` is left (a note for the next batch).
+  The closing read of part 3's repair tried about fifty quiet states and found no false refusal, and one medium fault of
+  the repair's own (a click mode beside a wire ended alone), cured by repeating the give-up. C changed (`src/save.c`,
+  `src/scheduler.c`).
+- **Wires at a drag's end** (`c07abc9ab`, `141679ea7`; issues 2304, 2326): a drag that ends where it began gives the
+  wire ends back; a wire drawn from a pin to a free end stays when its device is dragged. The look that came first (LA)
+  sized both on the bandgap bench. C changed (`src/move.c`).
+- **A pin's reach and the hover outline** (`16908a32e`, `79156be2c`, `8a9f25b2e`; issues 2305, 2330, 2331): a pin
+  answers no further than one snap step from itself, ten units at least; where a press would begin a wire from a wire's
+  end the outline is on that end (the user's rule of 10 December: the snap cursor is the position that actions use, and
+  the outline shows what the click takes); a sheet file with a wire of zero length draws its dots from the wires that are
+  there.
+- **The Waveforms window** (`41dc664ea`, `748321a4b`; issues 2306, 2307): Ctrl-w asks before it closes a tab that holds
+  hand work; a second form of one Waveforms window steps away from the first, by the right corner too; a box that asks
+  again comes up with the pointer over its sentence.
+- **Ctrl+w during a run** (`ff486d6f4`; issues 2308, 2309): Ctrl+w on a tab whose Simulate run is under way asks as Quit
+  does; the mark of a run in the background stays through an edit and a save; the line of a refused quit goes from the
+  status line at Apply.
+- **The session log holds the value of a ticked or radio menu entry** (`08152a975`; issue 2327): the second look (LB)
+  found that 61 of the main window's 86 ticked or radio entries left their value out of the log; a wrapper round every
+  menu pick writes the setting's own line before the entry's.
+- **Where two items met** (`dd263f070`; issues 2327 and 2303): a tick made while another entry's form waits ended "a
+  door's command" for the start's line too, so a start made next lost its line (3 of 3 with a real pointer at 1366x768).
+  A pick inside a pick now ends without saying that a door's command begins. Found by a join reader, cured by the driver,
+  measured again by the same reader; a second join reader drove eight roads after part 3 was picked in: 35 of 35 road
+  runs end as their session.
+- **The keyboard after a run that ends at once** (`951c1c84a`; issue 2336): older than the batch. The round's
+  early run of every registered suite on a quiet machine (load about 1) turned `test_ase_viewer_keys_2220` red 7 of 7 on
+  the display arm, on the code before the batch too; the same command had passed five times under a load of 14 to 24. A
+  diagnoser traced three parties racing within 1 to 12 ms (the run's end, the making of the Waveforms window, a watch
+  that looks every 50 ms): after a run shorter than the first look the keyboard was left on the Simulation Log window.
+  A real run of a one-source deck takes 20 to 27 ms, so it was on a designer's road. The cure joins the watch before the
+  plot is made (`ase::ui::auto_plot_idle`); its suite forces the order instead of standing on the clock. A second
+  reader found the first cure too narrow twice over: a second order of the same race, and a person's own click on
+  another window taken back by the join. The repair decides the join in three arms before the plot is made (a watch that
+  still stands; a window of the same session that the keyboard did not go to by a person's press; nothing else) and has a
+  forced row for each. The closing read ran on a machine at rest (load 0.2 to 1.6), where the fault had shown: the
+  viewer-keys suite 10 of 10 on the display arm, 3 of 3 red on the code before the item. One more row (a press on the
+  log window inside the making stays) was added by a last small pass and read by the driver.
+
+**Checks before the gate.** After the last pick: the join of the last pick (issue 2336) in the merged copy: its core suites 21 of 21 on three arms, the keyboard's family 44 of 44 on two arms, and `test_ase_viewer_keys_2220` five more times on the display arm (loads 9.2 to 11.8), 5 of 5; then the 25 suites the half added or changed and the 9 fences on two arms: 68 runs, 67 passed and one skipped itself by design (`test_sympin_drop_log` without a display), and the 25 with the session log on: 25 of 25. Stamps ok; nothing to compile..
+
+**The gate.** It started at 14:24:36 on 16 December on the merged copy at `951c1c84a`, alone among the round's test jobs: `planned_cases=1157 cases=1157 blocks=1156 counted_failures=0 skips=1000 elapsed=3683s`, no live-peer line, no block with a failure, no start that failed, the copy clean, nothing left behind. The skips are the last landing's 960 and 40 in the twelve suites this half registered (each on both arms: 1157 = 1133 + 24). One run.
+
+**The landing.** At 15:27 on 16 December the user's tree was moved by `git merge --ff-only` from `ee873322f` to `951c1c84a` (15 commits) and rebuilt (40 files compiled, the binary the size of the gated copy's).
+
+**Two things that happened beside the half.** The machine restarted at 03:15 on 16 December (a Wednesday, as on 9
+December); two agents were cut in mid-task and resumed from what they had on disk, with every run that had no verdict
+line run again. At 10:34 on the same day the link behind a bare `ngspice` moved from the ver_54 build to the ver_55
+build, so this gate is the first with ver_55 behind every suite that starts `ngspice` by name: the 67 suites that reach a real simulator were first run on the code before the batch with ver_55 behind the link (134 runs on two arms: 131 passed, 2 skipped themselves by design, 1 timed out on an arm the regression does not run, `test_ase_optier_0963` on a display, which times out with the ver_54 build too). The gate then ran with the link as it was. The ngspice session installed new builds of ver_55 at 13:24 and at 14:43, the second one nineteen minutes into the gate; the gate's record holds the checksum at its start and at its end.
+
+**Not in this landing, built beside it:** issue 2332 (ASE-L asks an ngspice executable what it has, by `ngspice
+--features`) is built, read twice and checkpointed in its own copy; issue 2333 (the accuracy preset) is built, read a second
+time and in its repair pass; issue 2334 (the temperature schedule of a transient) follows. They are the user's request of 15
+December and land after this half.

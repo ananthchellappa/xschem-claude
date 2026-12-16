@@ -3481,6 +3481,23 @@ the full regression. When a row is added that calls `ase::sim_register`, put
   person's hand in between: a press made after the decision and before the code acts on it
   (rows J2336-P1 to P3).
 
+- **The simulator behind a bare `ngspice` can change under a round** (2026-12-16). In the middle of a batch the
+  link on the search path moved from one build of the fork to the next, and the newer build was installed again
+  three times that day, once nineteen minutes into the gate. Every gate before had run with the older build behind
+  every suite that starts `ngspice` by name. What was done, in this order: the suites that reach a real simulator
+  were run on the code BEFORE the batch with the new build behind the link, so that a red would have had an owner
+  (none came on an arm the regression runs); the gate's record notes the link's target and its checksum at the
+  start and at the end; a red of a suite that reaches the simulator while the build moved is run again before it
+  is believed. For a row: assert the simulator's word (the first words of a `Note:` line, two runs of one build
+  that differ or agree), never a figure the simulator computed, and never expect the program on the search path
+  to LACK a feature: ask the candidate what it has, or name a build by its path.
+
+- **A timeout on an arm where the suite is not registered is not the gate's** (2026-12-16). In that measurement
+  `test_ase_optier_0963` did not end within 400 s on the display arm, three times, with the older build and with
+  the newer one; it is in the list of the arm without a display only, where it passes in seconds. Read the two
+  registration lists before a red of a hand-run arm is laid at a change's door, and run the suspect once with
+  the thing that changed taken away.
+
 ## 6. Measuring
 
 - **This machine's memory (as CLAUDE.md held it until 2026-11-28)**: 15.35 GiB RAM + 4 GiB
