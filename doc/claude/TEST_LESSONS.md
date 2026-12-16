@@ -3961,6 +3961,71 @@ the full regression. When a row is added that calls `ase::sim_register`, put
     only; the row on the road takes the reason away and asks again (rows R10 to R12, S2 and
     U8 of `test_ase_features_switch_2332`).
 
+- **A row about one option's line in a deck (issue 2333: the transient's accuracy).** What
+  held, each found by a row that was red for a reason that was not the code's:
+  - *Count the line, not the word.* "The deck does not name the option" matched the fixture
+    netlist's own title and would match the scratch folder's name in a path. The rows count
+    lines of the option's own shape (`acc_lines` in `test_ase_accuracy_preset_2333`) and the
+    fixture's title holds none of the words under test.
+  - *"An older state is untouched" is not "load, serialize, compare with the file".* For many
+    states of the corpus the serialized text of a loaded state is not the file's bytes, with no
+    change of mine in the tree. What a row can hold on every run is narrower: a save gains no
+    key of the new field and reading starts no program. The byte comparison is a measurement
+    with the commit before as the other side: one probe run on both share folders
+    (`XSCHEM_SHAREDIR`), the two outputs compared with `cmp`.
+  - *A deck over a corpus state needs the paths its includes name.* Most decks raised on a
+    model path variable that was not set; a probe that renders decks of the corpus sets those
+    variables to dummy paths first, and reports how many decks it rendered.
+  - *"The option does nothing here" is measured on the other program, in the suite.* The
+    reason for refusing (a simulator without the option takes the line in silence and gives
+    the result of a run without it) is a claim about the stock simulator: one row runs it with
+    and without the line and compares the time points (row N11), so the claim has an
+    instrument.
+  - *What a line leaves behind is tested with a second analysis after it.* Every row with one
+    transient was green while the option was put back to the default, also beside a line of
+    the schematic that says another word. The defect showed only with two transients in one
+    run, the second left alone (rows D10 and P7: on the real executable one note where two
+    were due). A line that sets something for one analysis gets a row with a neighbour behind
+    it that sets nothing.
+  - *A field at its default that writes nothing needs the executable's default, not the
+    declared one.* Rows with a stand-in that states another default (S4, D7, D8, U14, U15)
+    are what tell "the default is not stored" from "the word `moderate` is not stored".
+  - *"Asked once" needs an answer that is NOT kept.* Every row that counted starts of the
+    executable used a stand-in whose answer is believed, and a believed answer is kept by the
+    file's path, date and size: a form that asked at every read was green on all of them. The
+    row that tells the two apart uses a stand-in whose answer is not kept (it answers nothing
+    readable) and counts its starts over the opening and over everything after it (row U26).
+  - *A refusal at one door says nothing about the writer.* Each door was tested through the
+    door; the place that writes the line had no check of its own and no row. One row calls the
+    writer past every door (N12) and one takes the deck's own check away and sees the writer's
+    raise be the refusal (N13). A check that another check on the same road makes true every
+    time has no row that can be red: take it out rather than keep it for show.
+  - *"Not offered" has more reasons than the stand-in without the switch.* No simulator found,
+    the editor chosen, no program to bound the question, an answer late this time: each is its
+    own state of the machine and each got its own row (N16, N18, N19, N20), with the run folder
+    listed before and after where "nothing was written" is the claim.
+  - *A proc that words the LAST refusal is read right after the refusal it is about.* A row
+    added between the refusal and the reading made a second refusal, and the older row read
+    that one's sentence (N3).
+  - *A row over a window asks `winfo exists` first.* A row that calls a widget of a form that
+    the code under test did not leave open raises, and the raise takes the rest of the section
+    with it as one red line; the row should fail by itself (U17, U23, U28).
+  - *A campaign's refusals need a campaign on the bench.* `ase::campaign_refusals` is silent
+    for a bench with no enabled sweep, so a row that expected a sentence got an empty list on
+    both sides of the change (N1d).
+  - *A value of another program is compared as text.* A level is digits (`^[0-9]+$`, leading
+    noughts off); `expr` on `08` raises, and on a long run of digits it makes a float. The
+    rows give it `08`, `00`, a sign, a fraction, letters and three hundred nines (row C3b of
+    `test_ase_features_switch_2332`).
+  - *"Is not read" is counted.* That a deck's text is not read on one road is held by an
+    execution trace on the proc that reads it: no call on that road, and a call on the other
+    road in the same row, so the count cannot be nought for a reason of the row's own (D16).
+  - *A row over the real program compares two runs of the same build with each other, never
+    with a figure*, and first shows that the two things it will call equal can differ: the
+    netlist's word acts on a transient left alone, the form's word acted on the first one, and
+    only then "the transient behind it is, byte for byte, that of the bench with no word"
+    (P8 to P10).
+
 ## 7. Scope
 
 - **Before narrowing a unit, ask what the narrowed tree does, not only what it can

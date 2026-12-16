@@ -57,7 +57,10 @@ its meaning. A value is kept as the text it is; it is never evaluated.
 
 **One reader, one gate, one sentence.** `ase::feature_get <answer> <key>` says what is known
 about one line (`measured 1 value <v>`, or `measured 0` with the reason);
-`ase::feature_is <answer> <key>` is true only for a line that was measured and is exactly `1`;
+`ase::feature_is <answer> <key>` is true only for a line that was measured and is a level of 1
+or more (a capability's value is a number that goes up when what a program relies on changes:
+`2` offers what `1` offers; `ase::feature_level <answer> <key>` gives the number, 0 where the
+gate is false; the value is read as digits and never handed to an evaluator; issue 2333);
 `ase::feature_why_not <answer> <key>` is the one sentence for a designer where the gate is
 false. The answer for the simulator in force is `ase::sim_features <simulator>`. A form asks
 once and reads every key from that one answer, for example `capability.accuracy` or
@@ -73,9 +76,11 @@ there is one:
   Simulators…, or press Detect in its entry there to ask this file again.`
   (`Detect` lets a kept "gave no answer" go and asks the file once more; an answer of
   `format=0` reads as no answer too.)
-- it answers and does not list the capability, or numbers it other than 1:
-  `<file> says what it has and does not state capability.accuracy=1 (it states no such line),
-  so this is not offered with it. Choose a build that states it in Setup > Simulators….`
+- it answers and does not list the capability, or states it as no level of 1 or more (`0`, an
+  empty value, a sign, a fraction, letters):
+  `<file> says what it has and does not state capability.accuracy as a level of 1 or more (it
+  states no such line), so this is not offered with it. Choose a build that states it in Setup >
+  Simulators….`
 - a later format:
   `<file> says what it has in a format this xschem does not know (format 3), so this is not
   offered with it. Use a newer xschem with this build, or choose another build in Setup >
@@ -91,7 +96,8 @@ there is one:
   `<file> cannot be asked what it has on this machine yet: there is no timeout program to end
   a question that gets no answer, so this is not offered for now. Install timeout (GNU
   coreutils), then open this form again to ask it.`
-- the entry points at xschem itself:
+- the entry points at xschem itself (also when that entry is the one CHOSEN as the simulator:
+  `ase::sim_features` then answers this reason and not "no program was found"; issue 2333):
   `<file> is xschem itself, not a simulator, so it was not asked what it has and this is not
   offered with it. Point the entry at a simulator program in Setup > Simulators….`
 - a simulator the adapter has no way to ask:

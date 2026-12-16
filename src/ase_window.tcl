@@ -2882,7 +2882,10 @@ proc ase::ui::arg_summary {row {sim {}}} {
       ## are not the analysis line, and a transient that runs with noise must not
       ## read exactly like one that runs without. Only entries that reach the
       ## deck are counted.
-      return "$line$vb[ase::ui::nz_summary $sim $row]"
+      ## issue 2333: AND A WORD THAT IS NOT THE DEFAULT (a transient's
+      ## accuracy), for the same reason: its line in the deck is not the
+      ## analysis line (ase::ui::preset_summary).
+      return "$line$vb[ase::ui::nz_summary $sim $row][ase::ui::preset_summary $sim $row]"
     }
     ## ⚠ NO DECK LINE: SAY WHY, DO NOT DUMP THE KEYS. Issue 1420, and it is the
     ## OTHER half of this batch's acceptance criterion. The fallback below lists
@@ -15307,6 +15310,16 @@ proc ase::ui::choose_analyses {key {type {}} {idx {}}} {
   ase::ui::chana_bench_mark $key
   set sim [ase::ui::chana_sim $key]
   set offered [ase::analysis_offered $sim]
+  ## issue 2333: WHAT THE EXECUTABLE SAYS IT HAS, ASKED ONCE PER OPENING and
+  ## only for a simulator one of whose analyses has a field that an executable
+  ## must offer (ase::preset_any: a transient's accuracy). One start at most,
+  ## none when the answer is kept (ase::sim_features). Every build of a form
+  ## in this opening, its tool-tips and its commit read this one answer
+  ## (ase::ui::chana_features); none of them asks.
+  set dlg($key,anfeat) [dict create known 0 why notasked]
+  if {[ase::preset_any $sim]} {
+    catch {set dlg($key,anfeat) [ase::preset_answer_for [ase::session_state $key] 1]}
+  }
   # ⚠ THE CACHE IS **PEEKED AT**, NEVER MEASURED. The free peek answers `{}` for a
   # cold cache; a cold PROBE would make opening this dialog take up to 31.2 s with
   # Tk frozen, which is the measured worst case for a binary that exists, is
@@ -15603,6 +15616,12 @@ proc ase::ui::chana_field_row {key parent type field r row} {
       grid $parent.l$field -row $r -column 0 -sticky w -padx {8 6} -pady 2
       grid $parent.$field  -row $r -column 1 -sticky w -padx {0 8} -pady 2
     }
+    choice {
+      ## ONE WORD OF A FEW THAT AN EXECUTABLE MUST OFFER (issue 2333: a
+      ## transient's accuracy), as radio buttons in a row:
+      ## ase::ui::chana_choice_row.
+      ase::ui::chana_choice_row $key $parent $type $field $r $row
+    }
     picker {
       label $parent.l$field -text $lbl -font AseLabelFont -anchor w
       ttk::combobox $parent.$field -values $cands -width 24 -font AseEntryFont
@@ -15667,6 +15686,205 @@ proc ase::ui::chana_field_row {key parent type field r row} {
     $parent.$field configure \
       -command [list ase::ui::chana_mode_changed $key $type $field]
   }
+}
+
+# ---------------------------------------------------------------------------
+# A FIELD OF `kind choice` IN THE FORM. Issue 2333: the accuracy of a transient
+# (`conservative`, `moderate`, `liberal`; what Spectre calls errpreset), which
+# only an executable that says it has the option can run. The schema side is
+# the header above ase::preset_fields in src/ase.tcl.
+#
+# WHAT THE EXECUTABLE SAID AT THIS OPENING OF THE FORM (ase::ui::choose_analyses
+# asked, once). ⚠ NOTHING HERE ASKS: a form is built again at every click on an
+# analysis and on `Advanced`, and a tool-tip at every move of the pointer.
+proc ase::ui::chana_features {key} {
+  variable dlg
+  if {[info exists dlg($key,anfeat)]} { return $dlg($key,anfeat) }
+  return [dict create known 0 why notasked]
+}
+
+# THE ROW: a label and one radio button per word, exactly one chosen, the way
+# the DC form asks what to sweep and Cadence's transient form asks for its
+# `Accuracy Defaults`. The buttons share `dlg($key,fld,$field)`, which
+# `ase::ui::form_get` reads back (its arm for a frame).
+#
+#   * The words and the default are the executable's where it states them
+#     (ase::preset_facts); a row that stores no word shows the default.
+#   * A word of the row that is none of them (a state written by hand) is shown
+#     as one more button, so the form shows what is stored. A stored word in
+#     other letters than the executable's keeps its own spelling as the value:
+#     `OK` on an untouched form writes the bytes that were there.
+#   * NOT OFFERED (the executable does not say it has the option): every button
+#     is greyed, and the row under it says why (ase::ui::chana_field_under).
+#     One exception: while the row holds another word than the default, the
+#     DEFAULT's button can be pressed -- it is the cure the run's door names,
+#     and what any executable runs. The stored word's own button stays greyed
+#     and chosen; `Cancel` goes back to it.
+proc ase::ui::chana_choice_row {key parent type field r row} {
+  variable dlg
+  set sim [ase::ui::chana_sim $key]
+  set fd  [ase::field_descriptor $sim $type $field]
+  set facts [ase::preset_facts $fd [ase::ui::chana_features $key]]
+  set dflt [dict get $facts default]
+  set cur [string trim [ase::state_get $row $field]]
+  if {$cur eq {}} { set cur $dflt }
+  set words {}
+  set hit 0
+  foreach w [dict get $facts words] {
+    if {!$hit && [string equal -nocase $w $cur]} {
+      lappend words [list $w $cur] ; set hit 1
+    } else {
+      lappend words [list $w $w]
+    }
+  }
+  if {!$hit} { lappend words [list $cur $cur] }
+  label $parent.l$field -text [ase::ui::form_label $sim $type $field] \
+    -font AseLabelFont -anchor w
+  frame $parent.$field
+  set dlg($key,fld,$field) $cur
+  set stored_other [expr {![string equal -nocase $cur $dflt]}]
+  set i 0
+  foreach wv $words {
+    lassign $wv w v
+    set st normal
+    if {![dict get $facts offered] \
+        && !($stored_other && [string equal -nocase $w $dflt])} { set st disabled }
+    ## the button's own name is the word where that is a name Tk takes
+    set nm w$i
+    if {[regexp {^[a-z][a-z0-9_]*$} $w] && ![winfo exists $parent.$field.$w]} { set nm $w }
+    radiobutton $parent.$field.$nm -text $w -value $v -anchor w -state $st \
+      -variable ::ase::ui::dlg($key,fld,$field)
+    pack $parent.$field.$nm -side left -padx {0 10}
+    ase::ui::chana_choice_tip_attach $parent.$field.$nm $key $type $field
+    incr i
+  }
+  ase::ui::chana_choice_tip_attach $parent.l$field $key $type $field
+  grid $parent.l$field -row $r -column 0 -sticky w -padx {8 6} -pady 2
+  grid $parent.$field  -row $r -column 1 -sticky w -padx {0 8} -pady 2
+}
+
+# THE LINE UNDER A ROW THAT IS NOT OFFERED: why, in the one sentence of
+# ase::feature_why_not as it comes, behind the row's own name. It wraps at the
+# width the form's other sentences wrap at. Answers 1 when it put a line on
+# grid row `r` (the caller then counts the row), 0 for every other field.
+proc ase::ui::chana_field_under {key parent type field r} {
+  set sim [ase::ui::chana_sim $key]
+  set fd [ase::field_descriptor $sim $type $field]
+  if {![dict exists $fd kind] || [dict get $fd kind] ne {choice}} { return 0 }
+  set facts [ase::preset_facts $fd [ase::ui::chana_features $key]]
+  if {[dict get $facts offered] || [dict get $facts why] eq {}} { return 0 }
+  label $parent.why$field -anchor w -justify left -wraplength 600 \
+    -text "[ase::field_caption $sim $type $field]: [dict get $facts why]"
+  grid $parent.why$field -row $r -column 0 -columnspan 2 -sticky w \
+    -padx {8 8} -pady {0 2}
+  return 1
+}
+
+# THE TOOL-TIP OF THE ROW, from what the executable said at this opening:
+#   * what the row is, in the simulator's word and in Spectre's, its words and
+#     its default as the executable states them;
+#   * what a word does, in the executable's OWN sentences: the `rule` lines of
+#     the options the field names (`rules`) and of the field's own option, as
+#     they are printed and where they are stated;
+#   * where the word goes in the deck and what holds for an analysis left at
+#     the default, by what the executable can do (ase::preset_lines): with one
+#     that can be asked for the word in force, the netlist's own word wherever
+#     it was given; with an earlier one, a `.option` line among the netlist's
+#     own cards and no more than that (a line in an included file or in a
+#     command block of the schematic is not read: issue 2333's Limits).
+#     MEASURED on the staged build of ngspice ver_55 (16 December 2026): the
+#     `option` command above a `tran` holds over an `.option` card of the
+#     deck for that transient.
+# Where the row is not offered: what it is, and the sentence of the line under
+# it. Nothing here is a figure of ASE-L's own.
+proc ase::ui::chana_choice_tip_text {key type field} {
+  set sim [ase::ui::chana_sim $key]
+  set fd [ase::field_descriptor $sim $type $field]
+  if {$fd eq {}} { return {} }
+  set f [ase::ui::chana_features $key]
+  set facts [ase::preset_facts $fd $f]
+  set cap [ase::field_caption $sim $type $field]
+  set opt $field
+  if {[dict exists $fd option]} { set opt [dict get $fd option] }
+  set also {}
+  if {[dict exists $fd aka]} { set also " ([dict get $fd aka])" }
+  if {![dict get $facts offered]} {
+    return "$cap$also: one word that stands for a set of the simulator's options\
+ for this analysis.\n$cap: [dict get $facts why]"
+  }
+  set dflt [dict get $facts default]
+  set exe {}
+  catch {set exe [dict get $f exe]}
+  set t "$cap$also: one of [join [dict get $facts words] {, }] for this analysis.\
+ $dflt is the simulator without the option, and nothing is written for it."
+  if {[dict exists $fd rules]} {
+    foreach n [dict get $fd rules] {
+      set g [ase::feature_get $f option.$n.rule]
+      if {[dict get $g measured] && [string trim [dict get $g value]] ne {}} {
+        append t "\n$exe states for $n: [string trimright [string trim [dict get $g value]] .]."
+      }
+    }
+  }
+  ## the option's own sentence where the executable states one (what a word
+  ## does to something that is no option of its own)
+  if {![dict exists $fd rules] || [lsearch -exact [dict get $fd rules] $opt] < 0} {
+    set g [ase::feature_get $f option.$opt.rule]
+    if {[dict get $g measured] && [string trim [dict get $g value]] ne {}} {
+      append t "\n$exe states for $opt: [string trimright [string trim [dict get $g value]] .]."
+    }
+  }
+  set lvl 1
+  if {[dict exists $fd feature]} { set lvl [ase::feature_level $f [dict get $fd feature]] }
+  if {[lsearch -exact {0 1} $lvl] < 0} {
+    append t "\nAnother word is given in the simulation deck above this analysis\
+ (option $opt=<word>), and the word that was in force is put back after it. With\
+ $dflt chosen here the netlist's own word holds, wherever the netlist gives it."
+  } else {
+    append t "\nAnother word is given in the simulation deck above this analysis\
+ (option $opt=<word>) and taken back after it. It holds for this analysis\
+ over a .option $opt=\u2026 line among the netlist's own cards; with $dflt chosen here such a line holds.\
+ A line in an included file or in a command block is not read for that."
+  }
+  return $t
+}
+proc ase::ui::chana_choice_tip_motion {W key type field} {
+  variable tip
+  set txt [ase::ui::chana_choice_tip_text $key $type $field]
+  if {[info exists tip($W,txt)] && $tip($W,txt) eq $txt} { return $txt }
+  ase::ui::tip_cancel $W
+  set tip($W,txt) $txt
+  if {$txt eq {}} { return {} }
+  set tip($W,id) [after 700 [list ase::ui::tip_show $W $txt]]
+  return $txt
+}
+proc ase::ui::chana_choice_tip_attach {W key type field} {
+  bind $W <Motion>  [list ase::ui::chana_choice_tip_motion %W $key $type $field]
+  bind $W <Leave>   [list ase::ui::tip_cancel %W]
+  bind $W <Destroy> [list ase::ui::tip_cancel %W]
+  return $W
+}
+
+# WHAT THE ANALYSES LIST SHOWS BEHIND A ROW'S LINE FOR SUCH A WORD (issue 2333,
+# as Cadence's Analyses pane shows the errpreset of a transient): `  +
+# accuracy=conservative`, the count of a verbatim hatch's and a noise table's
+# style. Nothing for a row that holds the default or no word, so every other
+# row reads as it did. With what is kept about the executable; a pane that is
+# filled starts no program.
+proc ase::ui::preset_summary {sim row} {
+  set out {}
+  if {[catch {
+    set t [ase::state_get $row type]
+    foreach fd [ase::preset_fields $sim $t] {
+      set n [dict get $fd name]
+      if {![dict exists $row $n]} { continue }
+      set w [string trim [dict get $row $n]]
+      if {$w eq {} || [string equal -nocase $w [ase::preset_default $sim $t $n]]} { continue }
+      set opt $n
+      if {[dict exists $fd option]} { set opt [dict get $fd option] }
+      append out "  + $opt=$w"
+    }
+  }]} { return {} }
+  return $out
 }
 
 # ---------------------------------------------------------------------------
@@ -15900,6 +16118,15 @@ proc ase::ui::form_is_absent {sim type field v} {
   if {$kind eq {sweepkind}} {
     if {[string tolower [string trim $v]] eq {variable}} { return 0 }
     return 1
+  }
+  ## issue 2333: A WORD OF A `kind choice` FIELD IS ABSENT WHEN IT IS THE
+  ## DEFAULT IN FORCE -- the executable's where it states one, else the
+  ## declared one (ase::preset_default, from what is kept: no start). The
+  ## default is the simulator without the option, so no key is written for it
+  ## and a row stored before the field existed is written back as it was.
+  if {$kind eq {choice}} {
+    return [expr {[string equal -nocase [string trim $v] \
+                     [ase::preset_default $sim $type $field]] ? 1 : 0}]
   }
   if {[dict exists $fd default] && $v eq [dict get $fd default]} { return 1 }
   return 0
@@ -16514,6 +16741,8 @@ proc ase::ui::chana_show {key} {
   foreach f $_basic {
     ase::ui::chana_field_row $key $w.form $type $f $r $row
     incr r
+    ## a row's own line under it (issue 2333: why a row is greyed)
+    if {[ase::ui::chana_field_under $key $w.form $type $f $r]} { incr r }
   }
   if {[llength $_advf]} {
     # ⚠ A GLYPH AND A WORD, not a glyph alone: the triangle says which way it
@@ -16532,6 +16761,7 @@ proc ase::ui::chana_show {key} {
       foreach f $_advf {
         ase::ui::chana_field_row $key $w.form $type $f $r $row
         incr r
+        if {[ase::ui::chana_field_under $key $w.form $type $f $r]} { incr r }
         lappend _shown $f
       }
     }
@@ -21143,6 +21373,12 @@ proc ase::ui::gopt_ask {key} {
   set st {}
   catch {set st [ase::session_state $key]}
   set gopt($key,asked) [ase::opt_defaults_asked [ase::ui::chana_sim $key] $st]
+  ## issue 2333: and what the executable says it has, ONLY for a bench one of
+  ## whose enabled analyses holds a word of a `kind choice` field (a
+  ## transient's accuracy): the fields' tool-tips then quote its own sentence
+  ## about that word (ase::ui::gopt_tip_text reads what is kept). Any other
+  ## bench starts nothing here.
+  catch {ase::preset_answer_run [ase::ui::chana_sim $key] $st 0}   ;# a form's opening asks once
   foreach name [ase::ui::gopt_names $key] {
     if {[info exists gopt($key,$name,typed)] && !$gopt($key,$name,typed)} {
       ase::ui::gopt_suggest $key $name
@@ -21489,6 +21725,16 @@ proc ase::ui::gopt_tip_text {key name} {
     }
   }
   if {[dict get $d rule] ne {}} { append t "\n[dict get $d rule]" }
+  ## issue 2333: WHAT A WORD CHOSEN FOR AN ENABLED ANALYSIS OF THIS BENCH (a
+  ## transient's accuracy) DOES TO THIS OPTION, in the executable's own
+  ## sentence (ase::preset_rule_says), only while the bench holds such a word.
+  ## From what is kept about the executable: the tip starts nothing
+  ## (ase::ui::gopt_ask asked when the tab came in front).
+  catch {
+    set _st [ase::session_state $key]
+    set _pr [ase::preset_rule_says $sim $_st $name [ase::preset_answer_for $_st 0]]
+    if {$_pr ne {}} { append t "\n$_pr" }
+  }
   ## a command line of the netlist that names the option: quoted, no figure
   if {[llength $ctl]} {
     append t "\nA .control block of the netlist [dict get $d sheetfile] names $name:"

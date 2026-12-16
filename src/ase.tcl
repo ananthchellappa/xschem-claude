@@ -1409,7 +1409,7 @@ proc ase::sim_why {kind name path {extra {}}} {
           set k [lindex $extra 0]
           set stated {it states no such line}
           if {[llength $extra] > 1} { set stated "it states $k=[lindex $extra 1]" }
-          return "$who says what it has and does not state $k=1 ($stated), so this is not offered with it. Choose a build that states it in Setup > Simulators…."
+          return "$who says what it has and does not state $k as a level of 1 or more ($stated), so this is not offered with it. Choose a build that states it in Setup > Simulators…."
         }
         feature_format {
           return "$who says what it has in a format this xschem does not know (format $extra), so this is not offered with it. Use a newer xschem with this build, or choose another build in Setup > Simulators…."
@@ -3759,10 +3759,11 @@ proc ase::caps_is {caps key want} {
 # THE READERS, for every caller:
 #   ase::feature_get       what is known about ONE key, measured or not
 #   ase::feature_is        "may I offer this?": true only for a key that was
-#                          measured and is exactly 1
+#                          measured and is a level of 1 or more
+#   ase::feature_level     that level, as its digits (0 where the gate is false)
 #   ase::feature_why_not   the one sentence for a designer where the gate is
 #                          false
-# All three take the ANSWER, never the simulator: a form asks once
+# All of them take the ANSWER, never the simulator: a form asks once
 # (ase::sim_features) and reads every key from that one answer.
 #
 # WHAT THE PROGRAM SAID IS KEPT; WHAT THE MOMENT DID IS NOT.
@@ -4001,7 +4002,13 @@ proc ase::sim_features_kept {backend resolved eargs} {
 # was refused is not asked (the first guard of ase::sim_capabilities).
 proc ase::sim_features {backend} {
   if {[catch {ase::sim_status $backend} s]} { return [dict create known 0 why noexe] }
-  if {[dict get $s ok] == 0} { return [dict create known 0 why noexe] }
+  if {[dict get $s ok] == 0} {
+    # the file chosen is xschem itself: that reason has a sentence of its own
+    if {![catch {dict get $s exe} p] && $p ne {} && [ase::sim_is_editor $p]} {
+      return [dict create known 0 why iseditor exe $p]
+    }
+    return [dict create known 0 why noexe]
+  }
   return [ase::sim_features_at $backend [dict get $s resolved] [dict get $s args]]
 }
 
@@ -4041,15 +4048,30 @@ proc ase::feature_get {f key} {
 }
 
 # THE GATE-UP PREDICATE OF THE EXECUTABLE'S OWN ANSWER, for "may I offer
-# this?": true ONLY when the key was measured and its value is exactly `1`.
-# Unmeasured is false, a missing line is false, and so is any other number:
-# the executable raises a capability's number when what a program relies on
-# has changed, and what it then means is not known here.
+# this?": true ONLY when the key was measured and its value is a level of 1
+# or more (ase::feature_level). Unmeasured is false, a missing line is false,
+# and so is `0` and anything that is not a whole number.
 # ⚠ NEVER under a `!`, for the reason ase::caps_is gives.
 proc ase::feature_is {f key} {
+  return [expr {[ase::feature_level $f $key] ne {0} ? 1 : 0}]
+}
+
+# THE LEVEL THE EXECUTABLE STATES FOR `key`: the whole number of its line, or
+# `0` where ase::feature_is is false. A capability's value is a level: the
+# simulator's paper says it goes up when what a program relies on changes, so
+# `2` offers what `1` offers and may offer more. Digits only: an empty value,
+# a sign, a fraction, letters and a line of noughts are 0.
+# ⚠ READ AS TEXT, never as a number of Tcl's: `08` would be a bad octal to
+# `expr`, and a long run of digits needs no arithmetic to be 1 or more. The
+# answer is the digits without their leading noughts.
+proc ase::feature_level {f key} {
   set g [ase::feature_get $f $key]
   if {![dict get $g measured]} { return 0 }
-  return [expr {[dict get $g value] eq {1} ? 1 : 0}]
+  set v [dict get $g value]
+  if {![regexp {^[0-9]+$} $v]} { return 0 }
+  set v [string trimleft $v 0]
+  if {$v eq {}} { return 0 }
+  return $v
 }
 
 # THE ONE SENTENCE FOR A DESIGNER WHERE THE GATE IS FALSE: why the capability
@@ -4059,7 +4081,8 @@ proc ase::feature_is {f key} {
 #
 #   feature_noanswer   the program gives no answer of the grammar when asked
 #                      (it has no such switch, or printed something else)
-#   feature_absent     it answers and does not state `key=1`
+#   feature_absent     it answers and does not state `key` as a level of 1
+#                      or more
 #   feature_format     it answers in a format the adapter does not know
 #   feature_moment     it did not answer this time (ase::features_moment),
 #                      no folder could be made to ask it in, or what is
@@ -6617,7 +6640,10 @@ proc ase::analysis_door_offences {sim row {state {}} {ai {}}} {
   set offs {}
   catch {set offs [ase::analysis_emit_check $sim $row $state $ai]}
   foreach off $offs {
-    if {[lindex $off 0] in {notabove notbelow notbefore}} { lappend out $off }
+    ## `preset` (issue 2333): a word the executable in force does not say it
+    ## can run. A simulator without the option takes the line and says nothing,
+    ## so the run is stopped here as for a card it would end on.
+    if {[lindex $off 0] in {notabove notbelow notbefore preset}} { lappend out $off }
   }
   return $out
 }
@@ -6637,6 +6663,555 @@ proc ase::door_refusal_clauses {state} {
     }
   }
   return $out
+}
+
+# ─── ONE WORD THAT STANDS FOR A SET OF THE SIMULATOR'S OPTIONS (issue 2333) ──
+#
+# A field of `kind choice` is one word of a few, exactly one chosen, that only
+# an executable which says it has the thing can run: ngspice's `accuracy` of the
+# transient analysis (`conservative`, `moderate`, `liberal`; Spectre's
+# errpreset). Its descriptor names
+#   feature   the line of the executable's own answer that offers it
+#             (ase::feature_is), e.g. `capability.accuracy`;
+#   option    the simulator's option the word is given to. The answer's lines
+#             `option.<name>.words` and `option.<name>.default` state the words
+#             and the default;
+#   rules     the options the word acts on: the answer's `option.<n>.rule`
+#             lines are the sentences shown for them;
+#   aka       a few words for the tool-tip: what another simulator calls it;
+#   values, default   the words and the default where the executable states
+#             none (it gave no answer, or does not offer the thing);
+#   spentby   the adapter's hook that spells the lines around the analysis.
+#
+# THE DEFAULT WRITES NOTHING: no key in the stored row
+# (ase::ui::form_is_absent), no line in the deck (ase::preset_lines). A row
+# without the key runs as the simulator runs without the option, so every row
+# stored before the field existed means what it meant.
+#
+# ANOTHER WORD IS REFUSED AT EVERY DOOR THAT WRITES OR SHOWS A DECK, BEFORE
+# ANYTHING IS WRITTEN, WHEREVER NO BELIEVED ANSWER OF THE EXECUTABLE STATES THE
+# OPTION AND THE WORD (ase::preset_row_offences; the writer itself raises for
+# such a word, ase::preset_lines). An ngspice without it
+# takes the line and says nothing (measured on the stock ngspice and on an
+# earlier build of the fork: a card and an `option` command, exit 0, not one
+# word, the same time points; row N11 of
+# tests/headless/test_ase_accuracy_preset_2333.tcl runs the stock one), so the
+# result would be one of another accuracy than the bench says.
+#
+# ⚠ THE EXECUTABLE IS ASKED BY THE CALLER AND THE ANSWER IS HANDED IN. Every
+# proc below takes the answer `f` (the shape of ase::sim_features) or reads
+# what is KEPT (ase::preset_answer_kept, which starts nothing), so a pane that
+# is filled, a form that is built again, a tool-tip or a commit door starts no
+# program. The places that ask are the opening of a form
+# (ase::ui::choose_analyses, ase::ui::gopt_ask) and a run's door
+# (ase::preset_answer_run), and a run's door asks only for a bench that holds
+# such a word.
+#
+# ⚠ A WORD OF THE ANSWER IS TEXT: split at its commas and compared as a string,
+# never evaluated. A word that goes into a deck is letters, digits, `_` and `-`
+# (ase::preset_word_ok): a stored row is a text file a person can edit.
+proc ase::preset_word_ok {w} {
+  return [regexp {^[A-Za-z][A-Za-z0-9_-]*$} $w]
+}
+
+# The fields of `kind choice` of a type: their descriptors, in order.
+proc ase::preset_fields {sim type} {
+  set out {}
+  set e [ase::analysis_entry $sim $type]
+  if {$e eq {} || ![dict exists $e fields]} { return {} }
+  foreach fd [dict get $e fields] {
+    if {[dict exists $fd kind] && [dict get $fd kind] eq {choice} \
+        && [dict exists $fd name]} { lappend out $fd }
+  }
+  return $out
+}
+
+# 1 when some analysis of this simulator has such a field: a form asks the
+# executable only then.
+proc ase::preset_any {sim} {
+  set d {}
+  catch {set d [ase::analysis_types $sim]}
+  if {[catch {dict keys $d} types]} { return 0 }
+  foreach t $types {
+    if {[llength [ase::preset_fields $sim $t]]} { return 1 }
+  }
+  return 0
+}
+
+# PURE: WHAT THE FIELD `fd` OFFERS UNDER THE EXECUTABLE'S ANSWER `f`:
+#   offered  1 when the answer states the field's `feature` line at a level
+#            of 1 or more (ase::feature_is)
+#   words    the words to choose from: the executable's where it states them
+#   default  the word that writes nothing: the executable's where it states one
+#            of its words
+#   why      the sentence of ase::feature_why_not where it is not offered
+#   token    the reason's token (`notasked`, `noexe`, ...) where nothing of the
+#            answer was believed
+proc ase::preset_facts {fd f} {
+  set words {} ; set dflt {} ; set feat {} ; set opt {}
+  if {[dict exists $fd values]}  { set words [dict get $fd values] }
+  if {[dict exists $fd default]} { set dflt [dict get $fd default] }
+  if {[dict exists $fd feature]} { set feat [dict get $fd feature] }
+  if {[dict exists $fd option]}  { set opt [dict get $fd option] }
+  set offered 1 ; set why {} ; set token {}
+  if {$feat ne {}} {
+    set offered [ase::feature_is $f $feat]
+    if {!$offered} {
+      set why [ase::feature_why_not $f $feat]
+      set g [ase::feature_get $f $feat]
+      if {![dict get $g measured] && [dict exists $g why]} { set token [dict get $g why] }
+    }
+  }
+  if {$offered && $opt ne {}} {
+    set g [ase::feature_get $f option.$opt.words]
+    if {[dict get $g measured]} {
+      set got {}
+      foreach w [split [dict get $g value] ,] {
+        set w [string trim $w]
+        if {[ase::preset_word_ok $w] && [lsearch -exact $got $w] < 0} { lappend got $w }
+      }
+      if {[llength $got]} { set words $got }
+    }
+    set g [ase::feature_get $f option.$opt.default]
+    if {[dict get $g measured]} {
+      set d [string trim [dict get $g value]]
+      if {[lsearch -exact $words $d] >= 0} { set dflt $d }
+    }
+  }
+  return [dict create offered $offered words $words default $dflt why $why token $token]
+}
+
+# WHAT IS KEPT ABOUT THE PROGRAM A RUN OF `sim` WOULD START, WITHOUT A START
+# (ase::sim_features_kept), in the shape of ase::sim_features.
+proc ase::preset_answer_kept {sim} {
+  if {[catch {ase::sim_status $sim} s]} { return [dict create known 0 why noexe] }
+  if {[catch {dict get $s ok} ok] || $ok == 0} {
+    ## the file chosen is xschem itself (as ase::sim_features answers it)
+    if {![catch {dict get $s exe} p] && $p ne {} && [ase::sim_is_editor $p]} {
+      return [dict create known 0 why iseditor exe $p]
+    }
+    return [dict create known 0 why noexe]
+  }
+  ## nothing was found to start: no file to keep an answer about
+  if {[catch {dict get $s resolved} r] || $r eq {}} { return [dict create known 0 why noexe] }
+  if {[catch {ase::sim_features_kept $sim $r [dict get $s args]} f]} {
+    return [dict create known 0 why notasked]
+  }
+  ## no program to bound the question with: asked, the answer would be that,
+  ## and it is never kept (ase::sim_features_at), so it is said from here
+  if {![catch {dict get $f why} w] && $w eq {notasked} \
+      && ![llength [ase::cap_timeout_again]]} {
+    return [dict create known 0 why nocap exe $r]
+  }
+  return $f
+}
+
+# THE ANSWER ABOUT THE PROGRAM A RUN OF THE SESSION STATE `st` WOULD START:
+# read with the session's own choice of a simulator in force and the choice
+# that was in force put back (as ase::sim_session_view does: a choice goes in
+# force for the whole process only at a run or a pick). `ask` 1 asks the
+# executable (ase::sim_features: one start at most, none when its answer is
+# kept); `ask` 0 reads what is kept and starts nothing.
+proc ase::preset_answer_for {st {ask 0}} {
+  variable sim_use
+  set sim [ase::state_get $st simulator [ase::default_simulator]]
+  set keep $sim_use
+  set f [dict create known 0 why notasked]
+  catch {
+    ase::sim_apply_choice $st 0
+    if {$ask} { set f [ase::sim_features $sim] } else { set f [ase::preset_answer_kept $sim] }
+  }
+  set sim_use $keep
+  return $f
+}
+
+# THE ANSWER FOR A RUN'S DOOR: the executable is asked ONLY when an enabled
+# analysis of the bench holds a word for such a field. Every other bench starts
+# nothing here and gets `{known 0 why notasked}`. With `again` (every door
+# that writes or shows a deck) a first answer that is a reason of the moment
+# is followed by ONE more ask; the opening of a form asks once (`again` 0).
+proc ase::preset_answer_run {sim state {again 1}} {
+  if {![llength [ase::preset_rows $sim $state]]} { return [dict create known 0 why notasked] }
+  set f [ase::preset_answer_for $state 1]
+  if {$again && [ase::preset_moment $f]} {
+    ## the first start of a program after a rest is the slow one: what the
+    ## moment did is let go (ase::sim_features_moment_over) and the program
+    ## is asked once more
+    catch {ase::sim_features_moment_over}
+    set f [ase::preset_answer_for $state 1]
+  }
+  return $f
+}
+
+# 1 when the answer `f` is no answer for a reason of the moment (no answer in
+# time, it could not be started, ...): asking again may give another.
+proc ase::preset_moment {f} {
+  if {![catch {dict get $f known} kn] && $kn eq {1}} { return 0 }
+  if {[catch {dict get $f why} w]} { return 0 }
+  return [expr {[lsearch -exact [ase::features_moment] $w] >= 0 ? 1 : 0}]
+}
+
+# A stored word, or a list of words, as a sentence quotes it: a word at 40
+# characters and an ellipsis, a list at its first eight words and an ellipsis.
+# The checks use the whole word; only what is SAID is clipped (a state is a
+# text file, and a word in it can be any length).
+proc ase::preset_clip {w} {
+  ## a line end of a stored text becomes a blank: a refusal stays one line
+  regsub -all {[\r\n]+} $w { } w
+  if {[string length $w] > 40} { return "[string range $w 0 39]\u2026" }
+  return $w
+}
+proc ase::preset_clip_list {words} {
+  set out {}
+  foreach w [lrange $words 0 7] { lappend out [ase::preset_clip $w] }
+  set t [join $out {, }]
+  if {[llength $words] > 8} { append t ", \u2026" }
+  return $t
+}
+
+# THE ENABLED ANALYSES OF THE BENCH THAT HOLD A WORD FOR SUCH A FIELD, each
+# `{ai <its index> type <t> fd <the descriptor> word <w>}`.
+proc ase::preset_rows {sim state} {
+  set out {}
+  set ai -1
+  foreach row [ase::state_get $state analyses] {
+    incr ai
+    if {[ase::state_get $row enabled 0] ne {1}} { continue }
+    set t [ase::state_get $row type]
+    foreach fd [ase::preset_fields $sim $t] {
+      set n [dict get $fd name]
+      if {![dict exists $row $n]} { continue }
+      set w [string trim [dict get $row $n]]
+      if {$w eq {}} { continue }
+      lappend out [dict create ai $ai type $t fd $fd word $w]
+    }
+  }
+  return $out
+}
+
+# Those of them whose word is not the default under the answer `f`: the ones a
+# deck writes a line for. The simulator takes the word in small or capital
+# letters, so the default is told in either.
+proc ase::preset_chosen {sim state f} {
+  set out {}
+  foreach r [ase::preset_rows $sim $state] {
+    set d [dict get [ase::preset_facts [dict get $r fd] $f] default]
+    if {![string equal -nocase [dict get $r word] $d]} { lappend out $r }
+  }
+  return $out
+}
+
+# The default in force for one field with what is KEPT about the executable
+# (no start): the word a form does not store and a pane does not show.
+proc ase::preset_default {sim type field} {
+  set fd [ase::field_descriptor $sim $type $field]
+  if {$fd eq {}} { return {} }
+  return [dict get [ase::preset_facts $fd [ase::preset_answer_kept $sim]] default]
+}
+
+# THE OFFENCES OF ONE ROW'S WORDS, as `{preset <field> <clause>}` tuples in the
+# shape of ase::analysis_emit_check (the clause follows `the <type> analysis`):
+#   * a word that is no word a deck can carry;
+#   * a word other than the default wherever no believed answer of the
+#     executable offers the option, FOR EVERY REASON BUT ONE: it has no such
+#     switch, it states no such line, no program was found, the file is the
+#     editor, there is no program to bound the question. The sentence is the
+#     reason's own (ase::feature_why_not, which names the cure for it) and a
+#     second cure, the default. ⚠ NOT where nothing was asked (`notasked`):
+#     that is no knowledge. Every door that writes or shows a deck asks first,
+#     and the place that writes the line raises (ase::preset_lines);
+#   * the same where the program gave no answer THIS TIME (after the door's
+#     second ask, ase::preset_answer_run): the moment's own words and one
+#     cure, to do it again (`door`: `run` says "press Run again", any other
+#     "do it again"). It does not advise giving the word up: the program may
+#     well have the option;
+#   * a word the executable does not state for the option;
+#   * the same option asked for with ANOTHER word by a line of the row's own
+#     verbatim block, or by a row of the bench's options (a state written by
+#     hand: the form of Simulation > Options… does not list the option).
+#     ASE-L would write both, and which one a transient runs with would
+#     follow their places in the deck.
+# A word and a list of words are quoted clipped (ase::preset_clip).
+# `ai` is the row's index in the bench where it has one: the row is then named
+# by its handle, as the form's list of analyses shows it.
+proc ase::preset_row_offences {sim row state ai f {door run}} {
+  set out {}
+  set t [ase::state_get $row type]
+  foreach fd [ase::preset_fields $sim $t] {
+    set n [dict get $fd name]
+    if {![dict exists $row $n]} { continue }
+    set w [string trim [dict get $row $n]]
+    if {$w eq {}} { continue }
+    set facts [ase::preset_facts $fd $f]
+    set dflt [dict get $facts default]
+    if {[string equal -nocase $w $dflt]} { continue }
+    set opt $n
+    if {[dict exists $fd option]} { set opt [dict get $fd option] }
+    set cap [ase::field_caption $sim $t $n]
+    set who {}
+    if {$state ne {} && [string is integer -strict $ai] && $ai >= 0} {
+      set h {}
+      catch {set h [ase::analysis_handle $state $ai]}
+      if {$h ne {}} { set who "($h) " }
+    }
+    set said [ase::preset_clip $w]
+    if {![ase::preset_word_ok $w]} {
+      lappend out [list preset $n "${who}holds '$said' for $cap, which is no word\
+ the simulator can be given: choose a word for $cap"]
+      continue
+    }
+    if {![dict get $facts offered]} {
+      set tok [dict get $facts token]
+      if {$tok eq {notasked}} { continue }
+      ## the reason in the one wording there is for it (ase::feature_why_not),
+      ## its last full stop off so that the sentence can go on
+      set why [string trim [dict get $facts why]]
+      if {[string index $why end] eq {.}} { set why [string range $why 0 end-1] }
+      if {[lsearch -exact [ase::features_moment] $tok] >= 0 || $tok eq {noplace}} {
+        ## what the moment did: the door has asked a second time already
+        ## (ase::preset_answer_run). The program may well have the option, so
+        ## the one cure is to do it again
+        set cut [string first {, so this is not offered} $why]
+        if {$cut > 0} { set why [string range $why 0 [expr {$cut - 1}]] }
+        if {$why ne {}} { set why "[string tolower [string index $why 0]][string range $why 1 end]" }
+        set cure [expr {$door eq {run} ? {press Run again} : {do it again}}]
+        lappend out [list preset $n "${who}asks for $opt=$said, and $why: $cure"]
+        continue
+      }
+      lappend out [list preset $n "${who}asks for $opt=$said: $why, or choose\
+ $dflt for $cap"]
+      continue
+    }
+    if {[lsearch -exact -nocase [dict get $facts words] $w] < 0} {
+      set exe {}
+      catch {set exe [dict get $f exe]}
+      lappend out [list preset $n "${who}asks for $opt=$said, and $exe states only\
+ [ase::preset_clip_list [dict get $facts words]] for that option: choose one of them for $cap"]
+      continue
+    }
+    ## the same option given a second time for this analysis by a line of its
+    ## own verbatim block (the row's `x`): the line stands nearer the analysis
+    ## and would win over the form's word
+    set two {}
+    foreach vl [ase::analysis_verbatim $row] {
+      set vw [ase::preset_line_word $sim $opt $vl]
+      if {$vw ne {} && ![string equal -nocase $vw $w]} { set two $vw ; break }
+    }
+    if {$two ne {}} {
+      lappend out [list preset $n "${who}asks for $opt=$said with its $cap, and a line of\
+ its own verbatim block asks for $opt=[ase::preset_clip $two]: take one of the two away"]
+      continue
+    }
+    if {$state eq {}} { continue }
+    foreach o [ase::state_get $state options] {
+      if {![dict exists $o name]} { continue }
+      if {![string equal -nocase [string trim [dict get $o name]] $opt]} { continue }
+      set an [ase::opt_row_analysis $o]
+      if {$an ne {} && ![string equal -nocase $an $t]} { continue }
+      set ov 1
+      if {[dict exists $o value]} { set ov [string trim [dict get $o value]] }
+      if {[string equal -nocase $ov $w]} { continue }
+      lappend out [list preset $n "${who}asks for $opt=$said with its $cap, and the\
+ options of this bench ask for $opt=[ase::preset_clip $ov] (Simulation > Options\u2026): take one of the\
+ two away"]
+      break
+    }
+  }
+  return $out
+}
+
+# THE DOOR A REFUSAL OF THE MOMENT IS WORDED FOR. The clause of such a refusal
+# ends with its one cure, and the cure is the door's own: Run says "press Run
+# again", every other door "do it again" (ase::preset_row_offences). The check
+# that makes the clause (ase::analysis_emit_check) is reached through procs
+# that take no door, so the door is said here: `script` runs in the caller's
+# frame with `door` in force, and what was in force is put back whatever the
+# script does.
+namespace eval ase { variable preset_door run }
+proc ase::preset_at_door {door script} {
+  variable preset_door
+  set keep $preset_door
+  set preset_door $door
+  set rc [catch {uplevel 1 $script} r o]
+  set preset_door $keep
+  return -options $o $r
+}
+
+# The word a command line of a control block gives the option `option`
+# (`option accuracy=liberal`, in any letters, blanks round the sign), {} for
+# every other line: the adapter's optional hook `preset_line_word`.
+proc ase::preset_line_word {sim option line} {
+  set w {}
+  catch {
+    set h [ase::backend_hook $sim preset_line_word]
+    if {$h ne {}} { set w [string trim [$h $option $line]] }
+  }
+  return $w
+}
+
+# The sentences of every enabled analysis's offences under the answer `f`,
+# each `the <type> analysis <clause>`: the deck's own last check
+# (ase::backend::ngspice::render_deck), for a caller that reaches it past the
+# run's door.
+proc ase::preset_refusals {sim state f {door deck}} {
+  set out {}
+  set rows [ase::state_get $state analyses]
+  foreach r [ase::preset_rows $sim $state] {
+    set ai [dict get $r ai]
+    foreach off [ase::preset_row_offences $sim [lindex $rows $ai] $state $ai $f $door] {
+      set s "the [dict get $r type] analysis [lindex $off 2]"
+      if {[lsearch -exact $out $s] < 0} { lappend out $s }
+    }
+  }
+  return $out
+}
+
+# The door's sentences of a bench that are about such a word (the kept
+# offences of token `preset`), each `the <type> analysis <clause>` as
+# ase::door_refusal_clauses says it: for the two places that word such a
+# refusal otherwise than a bound of the form (ase::preflight_kept,
+# ase::campaign_refusals).
+proc ase::preset_door_clauses {state} {
+  set sim [ase::state_get $state simulator [ase::default_simulator]]
+  set out {}
+  set ai -1
+  foreach arow [ase::state_get $state analyses] {
+    incr ai
+    if {[ase::state_get $arow enabled 0] ne {1}} { continue }
+    foreach off [ase::analysis_door_offences $sim $arow $state $ai] {
+      if {[lindex $off 0] ne {preset}} { continue }
+      lappend out "the [ase::state_get $arow type] analysis [lindex $off 2]"
+    }
+  }
+  return $out
+}
+
+# 1 when the door's sentence `c` is the moment's refusal (the program gave no
+# answer this time): its one cure is to do the thing again, so the window's
+# sentence does not send the reader to a form.
+proc ase::preset_clause_moment {c} {
+  return [expr {[string match {*: press Run again} $c] || [string match {*: do it again} $c] ? 1 : 0}]
+}
+
+# WHAT THE DECK'S OWN LINES GIVE THE OPTION `option`, where they give it a
+# word: the adapter's optional hook `preset_card_word` over the deck's text
+# (a line of the schematic, a row of the bench's options that became a card).
+# {} where they say nothing, where the text is empty, and for a value that is
+# no word (ase::preset_word_ok): nothing of a deck's text goes into a line
+# unchecked.
+proc ase::preset_card_word {sim option decktext} {
+  if {$decktext eq {}} { return {} }
+  set w {}
+  catch {
+    set h [ase::backend_hook $sim preset_card_word]
+    if {$h ne {}} { set w [string trim [$h $option $decktext]] }
+  }
+  if {![ase::preset_word_ok $w]} { return {} }
+  return $w
+}
+
+# THE LINES A DECK WRITES AROUND ONE ANALYSIS FOR ITS WORDS: `{pre {..} post
+# {..}}`, both empty for a row whose words are the default. `pre` gives the
+# word above the analysis's own lines, `post` puts the option back after the row's
+# block, so the next analysis of the same kind in the run does not inherit the
+# word and two rows with two words each run with their own. The spelling is
+# the adapter's (the field's `spentby` hook, called with the option's name,
+# the word and what to put back).
+#
+# ⚠ WHAT IS PUT BACK. A transient left at the default writes nothing and runs
+# as the netlist says, and it must do so too when it stands behind a
+# transient that had a word of its own. Two ways, by what the executable
+# states for the field's `feature`:
+#   * AT A LEVEL OF 2 OR MORE the simulator can be asked for the word in
+#     force: the adapter's lines keep it, give this row's word, and put the
+#     kept word back (the hook's fourth argument). Whatever gave the option
+#     its word holds again, wherever it was given, and THE DECK'S TEXT IS NOT
+#     READ.
+#   * AT LEVEL 1 it is what the deck's own cards say (`decktext`, the deck as
+#     far as it is written: ase::preset_card_word), where they give the
+#     option a word the executable states; the default otherwise. A word the
+#     executable does not state is not put back: the simulator refuses such a
+#     word and leaves the option as it was, which would be the word of the
+#     analysis before. (Which forms of a line that reading misses: the
+#     issue's Limits.)
+proc ase::preset_lines {sim state row f {decktext {}}} {
+  set pre {} ; set post {}
+  set t [ase::state_get $row type]
+  foreach fd [ase::preset_fields $sim $t] {
+    set n [dict get $fd name]
+    if {![dict exists $row $n]} { continue }
+    set w [string trim [dict get $row $n]]
+    if {$w eq {}} { continue }
+    set facts [ase::preset_facts $fd $f]
+    set dflt [dict get $facts default]
+    if {[string equal -nocase $w $dflt]} { continue }
+    set opt $n
+    if {[dict exists $fd option]} { set opt [dict get $fd option] }
+    ## ⚠ THE PLACE WHERE THE LINE IS WRITTEN CHECKS THE WORD ITSELF. A word
+    ## goes into a deck only where a believed answer of the executable offers
+    ## the option and the word is one of the words the facts hold for it
+    ## (each of those is a word a deck can carry: ase::preset_facts takes no
+    ## other from the answer). The doors refuse such a bench first, in a
+    ## sentence with a cure; a caller that comes past them gets this raise,
+    ## never a deck without the line.
+    set h {}
+    if {[dict exists $fd spentby]} {
+      catch {set h [ase::backend_hook $sim [dict get $fd spentby]]}
+    }
+    if {![dict get $facts offered] \
+        || [lsearch -exact -nocase [dict get $facts words] $w] < 0 || $h eq {}} {
+      return -code error "ase: the $t analysis holds '[ase::preset_clip $w]' for\
+ [ase::field_caption $sim $t $n], and no answer of the simulator states that word for\
+ $opt, so no line can be written for it"
+    }
+    ## the level, as digits (ase::feature_level): 2 or more is every level
+    ## that is neither none nor the first
+    set lvl 1
+    if {[dict exists $fd feature]} { set lvl [ase::feature_level $f [dict get $fd feature]] }
+    if {[lsearch -exact {0 1} $lvl] < 0} {
+      ## the simulator's own way: nothing of the deck is read
+      set l [$h $opt $w $dflt 1]
+    } else {
+      set back $dflt
+      set cw [ase::preset_card_word $sim $opt $decktext]
+      if {$cw ne {}} {
+        set ci [lsearch -exact -nocase [dict get $facts words] $cw]
+        if {$ci >= 0} { set back [lindex [dict get $facts words] $ci] }
+      }
+      set l [$h $opt $w $back]
+    }
+    if {[dict exists $l pre]}  { foreach x [dict get $l pre]  { lappend pre $x } }
+    if {[dict exists $l post]} { set post [concat [dict get $l post] $post] }
+  }
+  return [dict create pre $pre post $post]
+}
+
+# WHAT THE EXECUTABLE STATES THAT A CHOSEN WORD DOES TO THE OPTION `name`, for
+# the place that shows that option (the tab `Global` of Simulation >
+# Options…): one sentence per enabled analysis of the bench whose word is not
+# the default and whose field names `name` among its `rules`, with the
+# executable's own `option.<name>.rule` line as it is printed. {} for a bench
+# with no such word, and where the executable states no such line.
+proc ase::preset_rule_says {sim state name f} {
+  set g [ase::feature_get $f option.$name.rule]
+  if {![dict get $g measured]} { return {} }
+  set rule [string trimright [string trim [dict get $g value]] .]
+  if {$rule eq {}} { return {} }
+  set exe {}
+  catch {set exe [dict get $f exe]}
+  set out {}
+  foreach r [ase::preset_chosen $sim $state $f] {
+    set fd [dict get $r fd]
+    if {![dict exists $fd rules] || [lsearch -exact [dict get $fd rules] $name] < 0} { continue }
+    if {![dict get [ase::preset_facts $fd $f] offered]} { continue }
+    set opt [dict get $fd name]
+    if {[dict exists $fd option]} { set opt [dict get $fd option] }
+    set h {}
+    catch {set h [ase::analysis_handle $state [dict get $r ai]]}
+    lappend out "The [dict get $r type] analysis $h of this bench runs with\
+ $opt=[dict get $r word] (Analyses > Choose…). $exe states for $name: $rule."
+  }
+  return [join $out "\n"]
 }
 
 # THE KEYS AN ANALYSIS ROW CARRIES THAT ARE NOT SETTINGS -- the ONE answer, so
@@ -7073,6 +7648,22 @@ proc ase::analysis_emit_check {sim row {state {}} {ai {}}} {
         if {$_dv ne {}} {
           foreach _o [dict get $_dv offences] { lappend out $_o }
         }
+      }
+    }
+    ## --- 2333: A WORD OF A `kind choice` FIELD THE RUN CANNOT HONOUR --------
+    ## With what is KEPT about the executable: this proc is asked by a commit
+    ## door and a pane, which start no program. A run's door asks the
+    ## executable first (ase::preset_answer_run), so what is kept is then its
+    ## answer; where nobody asked yet nothing is held against the row. Only a
+    ## row that holds a word for such a field is looked at: every other row
+    ## reads nothing about the executable here.
+    catch {
+      foreach _pfd [ase::preset_fields $sim $type] {
+        set _pn [dict get $_pfd name]
+        if {![dict exists $row $_pn] || [string trim [dict get $row $_pn]] eq {}} { continue }
+        foreach _o [ase::preset_row_offences $sim $row $state $ai \
+                      [ase::preset_answer_for $state 0] $::ase::preset_door] { lappend out $_o }
+        break
       }
     }
   }
@@ -21904,8 +22495,16 @@ proc ase::preflight_kept {state g} {
   set lines {}
   foreach c [ase::door_refusal_clauses $state] { lappend lines "ase: $c" }
   if {![llength $lines]} { return $g }
-  lappend lines [ase::preflight_refusal "it is enabled on this bench, so the run\
+  ## the older second line is about an analysis the simulator would stop on.
+  ## A word the executable cannot run (issue 2333) is another case, and its
+  ## own sentence names the reason and the cure, so the line is said only
+  ## where some other offence is kept.
+  set _pc {}
+  catch {set _pc [ase::preset_door_clauses $state]}
+  if {[llength $lines] > [llength $_pc]} {
+    lappend lines [ase::preflight_refusal "it is enabled on this bench, so the run\
  would have started and produced nothing for it."]
+  }
   set kept_raised [join $lines "\n"]
   return -code error $kept_raised
 }
@@ -21933,19 +22532,22 @@ proc ase::preflight_kept_why {err {door run} {had 1}} {
 # again from what REMAINS when one of two offences is cured in the form
 # (ase::ui::kept_lift).
 proc ase::preflight_kept_text {cl {door run} {had 1}} {
+  # a refusal that is the moment's alone (the program gave no answer this
+  # time, issue 2333) has ONE cure, and it is in the clause: no form to go to
+  set fix " Correct it in Analyses > Choose\u2026"
+  set nm 0
+  foreach c $cl { if {[ase::preset_clause_moment $c]} { incr nm } }
+  if {[llength $cl] && $nm == [llength $cl]} { set fix {} }
   # WORDS TRUE AT EACH DOOR (third pass): the export's door did not "run", and
   # a bench that was never run has no "last run" whose values are on screen.
   if {$door eq {export}} {
-    return "Not exported: [join $cl {; }]. Nothing was written. Correct it in\
- Analyses > Choose\u2026"
+    return "Not exported: [join $cl {; }]. Nothing was written.$fix"
   }
   if {!$had} {
-    return "Not run: [join $cl {; }]. Nothing was written or started. Correct\
- it in Analyses > Choose\u2026"
+    return "Not run: [join $cl {; }]. Nothing was written or started.$fix"
   }
   return "Not run: [join $cl {; }]. Nothing was written or started, so the\
- log, the plots and the values shown are still those of the last run. Correct\
- it in Analyses > Choose\u2026"
+ log, the plots and the values shown are still those of the last run.$fix"
 }
 
 proc ase::preflight_gate {state netlist_text {netlistpath {}}} {
@@ -21967,7 +22569,14 @@ proc ase::preflight_gate {state netlist_text {netlistpath {}}} {
   # once, here. That is issue 1404's split, and it is what stops an adapter
   # composing a whole sentence in ASE-L's voice.
   set simname [ase::state_get $state simulator [ase::default_simulator]]
+  ## issue 2333: A BENCH WHOSE ENABLED ANALYSIS HOLDS A WORD FOR A `kind choice`
+  ## FIELD HAS ITS EXECUTABLE ASKED HERE (ase::preset_answer_run: no start
+  ## when its answer is kept, one more ask where the first gave none for a
+  ## reason of the moment, and no other bench starts anything), so that the
+  ## check below holds the word against what the program says it has.
+  catch {ase::preset_answer_run $simname $state}
   set emitbad {}
+  set _eother 0
   set _eai -1
   foreach arow [ase::state_get $state analyses] {
     incr _eai
@@ -21985,15 +22594,21 @@ proc ase::preflight_gate {state netlist_text {netlistpath {}}} {
       # because the dialog wants one reader for every reason a row cannot run.
       if {[lindex $off 0] eq {unrenderable}} { continue }
       lappend emitbad [list [ase::state_get $arow type] [lindex $off 2]]
+      if {[lindex $off 0] ne {preset}} { incr _eother }
     }
   }
   if {[llength $emitbad]} {
     foreach eb $emitbad {
       ::ase::echo "ase: the [lindex $eb 0] analysis [lindex $eb 1]" error
     }
-    set l [ase::preflight_refusal "it is enabled on this bench, so the run would\
+    ## the second line is about an analysis the simulator would stop on: said
+    ## only where some other offence than a word the executable cannot run
+    ## (issue 2333) is there, as ase::preflight_kept says it in its raise
+    if {$_eother > 0} {
+      set l [ase::preflight_refusal "it is enabled on this bench, so the run would\
  have started and produced nothing for it."]
-    ::ase::echo $l error
+      ::ase::echo $l error
+    }
     return [list emit_incomplete $emitbad]
   }
   # --- 1401: AN ENABLED ANALYSIS THIS BACKEND CANNOT RENDER IS A REFUSAL -----
@@ -34654,7 +35269,19 @@ proc ase::campaign_refusals {sim state} {
   ## sentences a point. The token is `noanalysis`, the bench-wide check's own:
   ## it is a statement about the bench's analyses, not about an axis, and the
   ## axis editor leaves that token out of its note for exactly that reason.
-  foreach _dc [ase::door_refusal_clauses $state] {
+  ## A clause about a word the executable cannot run (issue 2333) ends with
+  ## its own cure, so the conclusion goes in front of it and no second cure
+  ## behind it.
+  set _pcl {} ; set _dcl {}
+  ase::preset_at_door campaign {
+    catch {set _pcl [ase::preset_door_clauses $state]}
+    set _dcl [ase::door_refusal_clauses $state]
+  }
+  foreach _dc $_dcl {
+    if {[lsearch -exact $_pcl $_dc] >= 0} {
+      lappend out [list noanalysis refuse "no point would run: $_dc" {}]
+      continue
+    }
     lappend out [list noanalysis refuse "$_dc, so no point would run" \
       "correct it in Analyses > Choose\u2026"]
   }
@@ -36355,6 +36982,9 @@ proc ase::campaign_run {sim state netlist_text {onstep {}} {session {}}} {
   ## test_ase_simreg_0931 asserts there is exactly ONE such call in this file and
   ## that it sits between the in-flight refusal and the first resolver; a second
   ## call here satisfied the requirement and broke the invariant that states it.
+  ## issue 2333: the executable is asked before the refusals where an analysis
+  ## holds a word it must have the option for (ase::preset_answer_run)
+  catch {ase::preset_answer_run $sim $state}
   set ref [ase::campaign_refusals $sim $state]
   if {[llength $ref]} {
     return [dict create status refused rows {} notes {} refusals $ref ran 0 of 0]
@@ -37034,8 +37664,11 @@ proc ase::optexport_compose {state netlist_text sentinel} {
   }
   set notes [ase::preflight_notes $sstate $netlist_text]
   # (issue 1941: ase::preflight_kept, so that a row refused for a bound the
-  # simulator itself stops on ends the export as it ends a run)
-  ase::preflight_kept $sstate [ase::preflight_gate $sstate $netlist_text]
+  # simulator itself stops on ends the export as it ends a run; issue 2333:
+  # worded for this door, which is not Run)
+  ase::preset_at_door export {
+    ase::preflight_kept $sstate [ase::preflight_gate $sstate $netlist_text]
+  }
   if {[llength [ase::cosim_map $sstate $netlist_text]]} {
     return -code error "Export for Optimizer does not carry co-simulation\
  (d_cosim) models"
@@ -37813,6 +38446,7 @@ proc ase::campaign_rerun {sim state netlist_text idx {session {}}} {
   ## issue 1932: one point re-run is a point of the same campaign, so it is
   ## judged as ase::campaign_run judges the whole (ase::campaign_ticked)
   set state [ase::campaign_ticked $state]
+  catch {ase::preset_answer_run $sim $state}   ;# issue 2333, as ase::campaign_run
   set ref [ase::campaign_refusals $sim $state]
   if {[llength $ref]} {
     return [dict create status refused idx $idx exit -1 refusals $ref]
@@ -38834,6 +39468,25 @@ namespace eval ase::backend::ngspice {
     if {[llength $rcref]} {
       return -code error "ase: [lindex [lindex $rcref 0] 2]; nothing was rendered"
     }
+    ## --- 2333: AND A WORD THE EXECUTABLE DOES NOT SAY IT CAN RUN ------------
+    ## The same tier once more, for a caller that reaches this proc past the
+    ## run's door: an enabled analysis that asks for an accuracy other than the
+    ## default on an executable without the option would get its line written
+    ## and run as the default with no word. The executable is asked here only
+    ## for a bench that holds such a word (ase::preset_answer_run), and the
+    ## answer is the one the analysis loop below writes the lines from. Every
+    ## reason for which no answer is believed refuses here (no program found,
+    ## the editor chosen, no answer in time after a second ask, ...): the
+    ## export and the deck's display come through this proc and no other door.
+    set rdpreset [dict create known 0 why notasked]
+    catch {
+      set rdpsim [ase::state_get $state simulator [ase::default_simulator]]
+      set rdpreset [ase::preset_answer_run $rdpsim $state]
+      set rdpref [ase::preset_refusals $rdpsim $state $rdpreset]
+    }
+    if {[info exists rdpref] && [llength $rdpref]} {
+      return -code error "ase: [lindex $rdpref 0]; nothing was rendered"
+    }
     ## --- 1465 (Stage 12): AND A CIRCUIT THE SIMULATOR REFUSES OUTRIGHT -----
     ## The same tier a fourth time, and for its own sharper reason: this is the
     ## tier ase::run_deck reaches AFTER it has taken the inventory, so it is the
@@ -39610,6 +40263,33 @@ namespace eval ase::backend::ngspice {
       }
       foreach _ol $scopepre  { lappend lines $_ol }
       foreach _ol $supprepre { lappend lines $_ol }
+      ## --- 2333: THIS ANALYSIS'S OWN WORD OF A `kind choice` FIELD ----------
+      ## (a transient's accuracy) with the option lines, for their reason: the
+      ## verbatim hatch stays immediately above its analysis line. It is given
+      ## LAST of the option lines and taken back FIRST. It stands above the
+      ## analysis's OWN lines, not directly above its card: the row's noise
+      ## lines, its checkpoint lines and its verbatim block come between.
+      ## Empty for every row that holds no such word or holds the default, so
+      ## no deck of such a bench moves by a byte.
+      ## ⚠ NOT UNDER A `catch`: the writer raises for a word no answer of
+      ## the executable states (ase::preset_lines), and that raise is this
+      ## deck's refusal. A deck without the line would run as the default with
+      ## no word.
+      set presetpre {} ; set presetpost {}
+      set _prn [namespace tail [namespace current]]
+      if {[catch {
+        set _prl [ase::preset_lines $_prn $state $a $rdpreset]
+        if {[llength [dict get $_prl pre]]} {
+          ## a row with a word: the deck as far as it is written says what is
+          ## put back after it (read only then, so no other deck pays for it)
+          set _prl [ase::preset_lines $_prn $state $a $rdpreset [join $lines "\n"]]
+        }
+        set presetpre  [dict get $_prl pre]
+        set presetpost [dict get $_prl post]
+      } _prerr]} {
+        return -code error "[lindex [split $_prerr "\n"] 0]; nothing was rendered"
+      }
+      foreach _ol $presetpre { lappend lines $_ol }
       ## --- 1452 (Stage 9): THIS ANALYSIS'S OWN SETUP LINES ------------------
       ## ⚠ THE `sp` PORTS LAND HERE, AND "IMMEDIATELY ABOVE THE CARD" IS NOT
       ## WHAT THAT MEANS. Issue 1419's rows VB1/VB2 assert that the VERBATIM
@@ -39934,6 +40614,7 @@ namespace eval ase::backend::ngspice {
       ##
       ## ⚠ THE SUPPRESSION IS UNDONE FIRST, so the user's own value is back in
       ## force before this row's per-analysis settings are taken off.
+      foreach _ol $presetpost { lappend lines $_ol }   ;# issue 2333: the word is taken back
       foreach _ol $supprepost { lappend lines $_ol }
       foreach _ol $scopepost  { lappend lines $_ol }
       ## --- 1465 (Stage 12): THIS TRANSIENT'S DIGITAL HALF ---------------------
@@ -43133,6 +43814,45 @@ $_leg
   # ⚠ NO `default`, ON PURPOSE. A row without the key means what its name
   # means, which no constant can say, and `ase::ui::form_is_absent` would
   # otherwise compare against the constant. Only `variable` is ever written.
+  #
+  # ─── `tran`'s ACCURACY (issue 2333) ────────────────────────────────────────
+  #
+  # ONE WORD FOR A SET OF THE NUMERICAL OPTIONS OF THE TRANSIENT, after
+  # Spectre's errpreset: the option `accuracy` of an ngspice that states
+  # `capability.accuracy` at a level of 1 or more when asked what it has (the fork's ver_55; its
+  # paper is doc/claude/specs/accuracy.md of that tree). `accuracy` is a field
+  # of `kind choice` (the header above ase::preset_fields says what such a
+  # field is): three words, `moderate` the default, which is the simulator
+  # without the option and writes nothing.
+  #
+  # NO TEMPLATE SPENDS IT: the word is an OPTION of the circuit, not a word of
+  # the `tran` line. The deck gives it with the `option` command above this
+  # row's own lines (its noise lines, its checkpoint lines and its verbatim
+  # block stand between the command and the `tran` line) and takes it back
+  # after the row's block, to what
+  # the deck's own lines say or else to the default (`spentby preset_lines`;
+  # ase::preset_lines). MEASURED on the staged build of ver_55, 16
+  # December 2026, a diode between two RC sections, three transients in ONE
+  # `.control` block: `option accuracy=conservative` above the first `tran`
+  # gives the simulator's line `Note: accuracy=conservative: reltol=0.0001
+  # method=gear ...` and more time points than the second, which stands under
+  # `option accuracy=moderate` and prints no such line; `option
+  # accuracy=liberal` above the third gives `Note: accuracy=liberal:
+  # reltol=0.01 ...` and fewer; an `op` and an `ac` before and after print the
+  # same figures as with no option at all. The command holds over a card of
+  # the deck (`.option accuracy=liberal`, then `option accuracy=conservative`:
+  # the conservative run). The same lines on the stock ngspice and on an
+  # earlier build of the fork: exit 0, not one word, one count of points for
+  # all three -- which
+  # is why a word other than the default is refused at the run's door for an
+  # executable that does not say it has the option
+  # (ase::preset_row_offences). Sections P and N of
+  # tests/headless/test_ase_accuracy_preset_2333.tcl measure both again.
+  #
+  # ⚠ LAST IN THE FIELD LIST AND NOT `advanced`. The list is also the order of
+  # the `tran` line's words; a field no template spends changes none of them
+  # behind the others. Not `advanced`: Cadence's transient form has its
+  # `Accuracy Defaults (errpreset)` row under the stop time, in view.
     return [dict create \
       op [dict create \
         label op  baseline 1  registered 1  seed_enabled 1  emitorder 0  viewrank 10 \
@@ -43192,7 +43912,13 @@ $_leg
                              label {Start time} unit s} \
                 {name tmax   kind time advanced 1 notbelow 0 label {Maximum time step} unit s} \
                 {name uic    kind bool advanced 1 when_true uic \
-                             label {Use initial conditions}}} \
+                             label {Use initial conditions}} \
+                {name accuracy kind choice default moderate \
+                             values {conservative moderate liberal} \
+                             feature capability.accuracy option accuracy \
+                             rules {reltol method} \
+                             aka {what Spectre calls errpreset} \
+                             label {Accuracy} spentby preset_lines}} \
         emit   {{role analysis tmpl {tran @step @stop @tstart? @tmax? @uic!}}} \
         results {viewer {kind sweep}} \
         salvage {points ::ase::backend::ngspice::tran_points vector time} \
@@ -46063,6 +46789,94 @@ $_leg
       return {}
     }
     return {klu}
+  }
+
+  # THE LINES AROUND ONE ANALYSIS FOR A WORD OF A `kind choice` FIELD (issue
+  # 2333; core's ase::preset_lines calls this for a word that is not the
+  # default): the `option` command inside `.control`, the word above the
+  # analysis and `back` (what holds without the row: the word of the deck's
+  # own lines, else the default) after its block. The command and not a card: a
+  # card holds for every transient of the deck, the command for the ones
+  # behind it, and it holds over a card (the measurement is in the `tran`
+  # entry's comment in analysis_types).
+  #
+  # `exact` 1 (an executable that can be asked for the word in force: its
+  # read-only variable `cur<option>`, the simulator's paper on the option,
+  # section 6): the word in force is kept in a variable of ASE-L's own,
+  # this word is given, and after the block the kept word is put back and the
+  # variable let go. `back` is not used then.
+  proc preset_lines {option word back {exact 0}} {
+    if {$exact} {
+      set v ase_kept_$option
+      return [dict create pre  [list "set $v = \$cur$option" "option $option=$word"] \
+                          post [list "option $option=\$$v" "unset $v"]]
+    }
+    return [dict create pre  [list "option $option=$word"] \
+                        post [list "option $option=$back"]]
+  }
+
+  # THE WORD A COMMAND LINE GIVES ONE OPTION (core's ase::preset_line_word):
+  # `option accuracy=liberal` or `options ... accuracy = liberal`, in any
+  # letters; {} for every other line. For a line of an analysis's own verbatim
+  # block, which stands inside `.control`.
+  proc preset_line_word {option line} {
+    set name [string tolower $option]
+    set low [string tolower [string trim $line]]
+    if {![regexp {^options?\s+(.*)$} $low -> rest]} { return {} }
+    regsub -all {\s*=\s*} $rest {=} rest
+    foreach tok [split $rest] {
+      if {[regexp {^([a-z_0-9]+)=(\S+)$} $tok -> n v] && $n eq $name} { return $v }
+    }
+    return {}
+  }
+
+  # WHAT THE DECK'S OWN CARDS GIVE ONE OPTION (core's ase::preset_card_word):
+  # the value, in lower case, of the last `.option` / `.options` line that
+  # names it outside a `.subckt` and outside a `.control` block; {} where no
+  # line does. It is what `preset_lines` puts back after an analysis, so the
+  # analysis behind it runs as the deck's lines say. The reading is
+  # netlist_options's (any letters, blanks round the sign, a continuation
+  # line, the later of two lines), for a name that is no row of the table
+  # above. Of two values on ONE line the first is taken, and the last where
+  # the line holds a brace: that is what the simulator's own paper on the
+  # option states (doc/claude/specs/accuracy.md of its tree, section 4). A
+  # file the deck includes is not read.
+  proc preset_card_word {option text} {
+    set name [string tolower $option]
+    set logical {}
+    foreach l [split $text "\n"] {
+      set tl [string trim $l]
+      if {[string index $tl 0] eq {+}} {
+        if {[llength $logical]} {
+          lset logical end "[lindex $logical end] [string trim [string range $tl 1 end]]"
+        }
+        continue
+      }
+      lappend logical $tl
+    }
+    set out {}
+    set depth 0 ; set inctl 0
+    foreach tl $logical {
+      set low [string tolower $tl]
+      if {$low eq {.control}} { set inctl 1 ; continue }
+      if {$low eq {.endc}} { set inctl 0 ; continue }
+      if {$inctl} { continue }
+      if {[regexp {^\.subckt(\s|$)} $low]} { incr depth ; continue }
+      if {[regexp {^\.ends(\s|$)} $low]} { if {$depth > 0} { incr depth -1 } ; continue }
+      if {$depth > 0} { continue }
+      if {![regexp {^\.options?\s+(.*)$} $low -> rest]} { continue }
+      regsub {\s[$;].*$} $rest {} rest
+      regsub -all {\s*=\s*} $rest {=} rest
+      set last [expr {[string first "\{" $rest] >= 0}]
+      set got {}
+      foreach tok [split $rest] {
+        if {![regexp {^([a-z_0-9]+)=(\S+)$} $tok -> n v]} { continue }
+        if {$n ne $name} { continue }
+        if {$got eq {} || $last} { set got $v }
+      }
+      if {$got ne {}} { set out $got }
+    }
+    return $out
   }
 
   # ⚠ §7f's TWO LINES, AND THEY GO THROUGH TWO DIFFERENT DOORS BECAUSE ONLY ONE
@@ -49083,6 +49897,9 @@ echo [::ase::effective_marker end]
     netlist_options     ::ase::backend::ngspice::netlist_options \
     netlist_option_notes ::ase::backend::ngspice::netlist_option_notes \
     analysis_suppress   ::ase::backend::ngspice::analysis_suppress \
+    preset_lines        ::ase::backend::ngspice::preset_lines \
+    preset_card_word    ::ase::backend::ngspice::preset_card_word \
+    preset_line_word    ::ase::backend::ngspice::preset_line_word \
     meas_kinds          ::ase::backend::ngspice::meas_kinds \
     meas_analyses       ::ase::backend::ngspice::meas_analyses \
     meas_rule           ::ase::backend::ngspice::meas_rule \

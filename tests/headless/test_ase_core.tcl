@@ -6683,9 +6683,17 @@ foreach grt [dict keys [ase::analysis_types ngspice]] {
 ## `default`-keyed absence rule, both of which are wrong for a value that a row
 ## without the key states by its name. test_ase_dc_param_sweep band K pins the
 ## field itself.
+## ⚠ `choice` JOINED THE SAME WAY (issue 2333) AND IS NOT A NUMBER. tran's
+## `accuracy` is one word out of the few the simulator states for an option of
+## its own -- ase::preset_facts -- shown as buttons side by side. It is not
+## `mode`: what it offers and what its default is come from what the executable
+## answered, the row is greyed where the executable has no such option, and its
+## word is written as a line of its own above the analysis rather than spent by
+## the analysis's template. It is not `sweepkind` either: a row at the default
+## holds no key. tests/headless/test_ase_accuracy_preset_2333.tcl pins the field.
 check "GR8 every kind this registry declares has been classified as a number or\
  not a number, and the four numeric ones are the only ones parsed" \
-  [lsort $GRK] {bool filter freq int mode node outvar real source sweepkind time}
+  [lsort $GRK] {bool choice filter freq int mode node outvar real source sweepkind time}
 
 # --- TF: THE DC SMALL-SIGNAL TRANSFER FUNCTION (Stage 5, issue 1426) --------
 ## `tf` was a `role probe` card and nothing else: registered so the four-state

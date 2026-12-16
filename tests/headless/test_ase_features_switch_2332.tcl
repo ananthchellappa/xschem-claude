@@ -423,7 +423,7 @@ check {C2 a later format: the format is read, every other key is unmeasured} \
   [list [s_ans ase::feature_get $L format] [s_ans ase::feature_get $L capability.accuracy] \
         [s_ans ase::feature_is $L capability.accuracy]] \
   {{measured 1 value 3} {measured 0 why format} 0}
-check {C3 the gate is true only for a key that was measured and is exactly 1} \
+check {C3 the gate is true only for a key that was measured and is a level of 1 or more: 2 is, 0 is not, a line that is not there is not, and a fraction, a blank in front and a word are not} \
   [list [s_ans ase::feature_is $A capability.accuracy] [s_ans ase::feature_is $A capability.tran-temp] \
         [s_ans ase::feature_is $A capability.stb] [s_ans ase::feature_is $A capability.probe] \
         [s_ans ase::feature_is $A capability.nosuch] [s_ans ase::feature_is $A option.cshunt.default] \
@@ -431,7 +431,17 @@ check {C3 the gate is true only for a key that was measured and is exactly 1} \
         [s_ans ase::feature_is {known 1 format 1 later 0 lines {k 1.0 j { 1} i true}} k] \
         [s_ans ase::feature_is {known 1 format 1 later 0 lines {k 1.0 j { 1} i true}} j] \
         [s_ans ase::feature_is {known 1 format 1 later 0 lines {k 1.0 j { 1} i true}} i]] \
-  {1 1 0 0 0 0 0 0 0 0 0}
+  {1 1 1 0 0 0 0 0 0 0 0}
+# issue 2333: a capability's value is a LEVEL (the simulator's paper: a number
+# that goes up when what a program relies on changes)
+proc lvl {v} {
+  set a [dict create known 1 format 1 later 0 lines [dict create k $v]]
+  return [list [s_ans ase::feature_is $a k] [s_ans ase::feature_level $a k]]
+}
+check {C3b the values 1, 2 and 10 are levels and the level is the number; 0, an empty value, a sign, a fraction and letters are none; 08 is eight and 00 is none, read as digits and never as a number of Tcl's; a run of 300 digits is itself; where nothing is believed or the line is not there the level is 0} \
+  [list [lvl 1] [lvl 2] [lvl 10] [lvl 0] [lvl {}] [lvl -1] [lvl 1.5] [lvl 1x] [lvl 08] [lvl 00] [lvl [string repeat 9 300]] \
+        [s_ans ase::feature_level {known 0 why noswitch} k] [s_ans ase::feature_level $A capability.nosuch] [s_ans ase::feature_level {} k]] \
+  [list {1 1} {1 2} {1 10} {0 0} {0 0} {0 0} {0 0} {0 0} {1 8} {0 0} [list 1 [string repeat 9 300]] 0 0 0]
 check {C4 STRUCTURAL the readers hand no text to an evaluator, and the core procs spell no simulator's word} \
   [s_ans apply {{} {
      set bad {}
@@ -748,6 +758,7 @@ set K capability.accuracy
 set RA [dict replace [s_ans ::ase::backend::ngspice::features_parse $BASETXT] exe $X]
 set RL [dict replace [s_ans ::ase::backend::ngspice::features_parse "format=3\ncapability.accuracy=1\n"] exe $X]
 set R2 [dict replace [s_ans ::ase::backend::ngspice::features_parse "format=1\ncapability.accuracy=2\n"] exe $X]
+set R0 [dict replace [s_ans ::ase::backend::ngspice::features_parse "format=1\ncapability.accuracy=0\n"] exe $X]
 proc r_why {why} { return [s_ans ase::feature_why_not [dict create known 0 why $why exe $::X] $::K] }
 check {R1 a capability that is offered has no reason; one the gate refuses always has one} \
   [list [s_ans ase::feature_why_not $RA $K] [s_ans ase::feature_is $RA $K] \
@@ -755,10 +766,12 @@ check {R1 a capability that is offered has no reason; one the gate refuses alway
 set S1 "$X gives no readable answer when asked what it has (an older build has no switch for that), so this is not offered with it. Choose a newer build of the simulator in Setup > Simulators…, or press Detect in its entry there to ask this file again."
 check {R2 an executable without the switch, whatever it did with the question: one sentence that names the file, where to choose another, and the press that asks this file again} \
   [list [r_why status] [r_why noswitch] [r_why empty] [r_why cut] [r_why line] [r_why twice]] [list $S1 $S1 $S1 $S1 $S1 $S1]
-check {R3 an executable that says what it has and does not list the capability, or numbers it other than 1} \
-  [list [s_ans ase::feature_why_not $RA capability.nosuch] [s_ans ase::feature_why_not $R2 $K]] \
-  [list "$X says what it has and does not state capability.nosuch=1 (it states no such line), so this is not offered with it. Choose a build that states it in Setup > Simulators…." \
-        "$X says what it has and does not state capability.accuracy=1 (it states capability.accuracy=2), so this is not offered with it. Choose a build that states it in Setup > Simulators…."]
+check {R3 an executable that says what it has and does not list the capability, or states it as no level of 1 or more: the sentence says what it states; one that states level 2 is offered and has no reason} \
+  [list [s_ans ase::feature_why_not $RA capability.nosuch] [s_ans ase::feature_why_not $R0 $K] \
+        [s_ans ase::feature_why_not $R2 $K] [s_ans ase::feature_is $R2 $K]] \
+  [list "$X says what it has and does not state capability.nosuch as a level of 1 or more (it states no such line), so this is not offered with it. Choose a build that states it in Setup > Simulators…." \
+        "$X says what it has and does not state capability.accuracy as a level of 1 or more (it states capability.accuracy=0), so this is not offered with it. Choose a build that states it in Setup > Simulators…." \
+        {} 1]
 check {R4 an executable that answers in a format this xschem does not know} \
   [s_ans ase::feature_why_not $RL $K] \
   "$X says what it has in a format this xschem does not know (format 3), so this is not offered with it. Use a newer xschem with this build, or choose another build in Setup > Simulators…."
@@ -840,6 +853,16 @@ set a8 [s_ans ase::sim_features_at nosuch2332 $ri {}]
 check {R15 a simulator there is no way to ask: one plain sentence, and nothing was started} \
   [list [bare $a8] [s_ans ase::feature_why_not $a8 $K] [starts $ri]] \
   [list {known 0 why nohook} [string map [list $X $ri] $SHOOK] 0]
+# issue 2333: the editor CHOSEN as the simulator (a resolution the registry refuses)
+catch {ase::sim_clear}
+ase::sim_register ed2332 [info nameofexecutable] -nospiceinit 1
+ase::sim_select ed2332
+set ae [s_ans ase::sim_features $SIM]
+set aexe [expr {[catch {dict get $ae exe} _e] ? {} : $_e}]
+catch {ase::sim_clear}
+check {R16 the editor chosen as the simulator: the answer about the program a run would start gives that reason and the file, so the sentence is the editor's own and not that no program was found; nothing was started} \
+  [list [bare $ae] [file tail $aexe] [s_ans ase::feature_why_not $ae $K]] \
+  [list {known 0 why iseditor} [file tail [info nameofexecutable]] "$aexe is xschem itself, not a simulator, so it was not asked what it has and this is not offered with it. Point the entry at a simulator program in Setup > Simulators…."]
 } rerr]} { check {R0 section R ran to the end} "RAISED:$rerr" {} }
 catch {if {[llength [info commands ::ase::cap_timeout_cmd_2332]]} { rename ::ase::cap_timeout_cmd {} ; rename ::ase::cap_timeout_cmd_2332 ::ase::cap_timeout_cmd }}
 catch {if {[llength [info commands ::ase::opt_defaults_workdir_2332]]} { rename ::ase::opt_defaults_workdir {} ; rename ::ase::opt_defaults_workdir_2332 ::ase::opt_defaults_workdir }}

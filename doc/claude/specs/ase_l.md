@@ -585,7 +585,11 @@ folder under the temporary folder (`ase::opt_defaults_workdir`), with a deadline
 is `ase::caps_get`'s shape for one line: `{measured 1 value <v>}`, or `{measured 0}` with a
 `why` (the token above, `format` for a later format, `absent` for a line the executable does
 not state). `ase::feature_is <answer> <key>` is the gate for "may I offer this?": true only
-for a line that was measured and is exactly `1`. `ase::feature_why_not <answer> <key>` is the
+for a line that was measured and is a level of 1 or more: a capability's value is a number
+that goes up when what a program relies on changes, so `2` offers what `1` offers.
+`ase::feature_level <answer> <key>` gives the number (0 where the gate is false). The value is
+read as digits (`0`, an empty value, a sign, a fraction and letters are no level; `08` is
+eight) and is never handed to an evaluator. `ase::feature_why_not <answer> <key>` is the
 one sentence for a designer where the gate is false (the words are `ase::sim_why`'s kinds
 `feature_noanswer`, `feature_absent`, `feature_format`, `feature_moment`, `feature_nocap`,
 `feature_iseditor`, `feature_nohook`, `feature_noexe`: each with its cause and, where a person
@@ -619,7 +623,115 @@ measurement that has no folder for its decks asks nothing (a form's own ask stil
 **The tab `Global`** (issue 2283) is not fed from this answer: its figure is what a run uses,
 found by the deck that is started as a run is (an installation's `spinit` and the user's
 `.spiceinit` are in it; the switch reads neither). What the executable states as defaults,
-words and rules is readable through `ase::feature_get` and shown nowhere yet.
+words and rules is readable through `ase::feature_get`; the first reader is the transient's
+`Accuracy` (the next section), which adds one line to the tool tips of `reltol` and `method`
+and moves no figure of the tab.
+
+### One word that stands for a set of the simulator's options (issue 2333)
+
+A field of an analysis may be of **`kind choice`**: a word out of a few, of which exactly one
+holds. The transient's `accuracy` is the first (`ase::backend::ngspice::analysis_types`). Its
+descriptor carries, beside `name`, `label`, `default` and `values`:
+
+| key | meaning |
+|---|---|
+| `feature` | the line of the executable's answer that says the option is there (`ase::feature_is`) |
+| `option` | the option's name in that answer (`option.<name>.words`, `option.<name>.default`) and in the deck |
+| `rules` | the options whose `option.<name>.rule` sentence tells what a word does |
+| `aka` | what another tool calls it, for the tool tip |
+| `spentby` | the adapter's hook that gives the deck lines |
+
+**The facts** come from one proc, `ase::preset_facts <descriptor> <answer>`: `offered`, the
+`words`, the `default`, and where not offered the sentence of `ase::feature_why_not` and its
+token. The words and the default are the executable's where it states them (a words line is
+split at its commas and only what `ase::preset_word_ok` takes is a word; the default counts
+only if it is among the words) and the descriptor's otherwise. No value of the answer is
+evaluated.
+
+**Which answer.** `ase::preset_answer_for <state> ?ask?` reads what is kept for the executable
+the SESSION runs (its own choice of simulator is applied for the question and put back, as
+`ase::sim_session_view` does), and with `ask` true puts the question. It is put in three
+places: the opening of the Choose form (`ase::ui::choose_analyses`, once, kept for the form's
+life), the opening of the options form for a bench with a word (`ase::ui::gopt_ask`, once), and
+every door that writes or shows a deck (`ase::preset_answer_run`, only for a bench that has an
+enabled row holding a word). A door asks a SECOND time, once, when the first answer was a
+reason of the moment (`ase::preset_moment`; what the moment did is let go with
+`ase::sim_features_moment_over` first). Everything else reads what is kept
+(`ase::preset_answer_kept`) and starts nothing: the form built again, the Analyses list, the
+options form's tips, `ase::analysis_emit_check`. The kept reader states three reasons by
+itself, because no start is needed to know them and none of them is ever kept: no program was
+found (`noexe`), the file chosen is the editor (`iseditor`), the machine has no program to
+bound the question (`nocap`).
+
+**Stored.** The word is a key of the analysis's own row. The default is not stored:
+`ase::ui::form_is_absent` treats a `choice` at its default (`ase::preset_default`, the
+executable's where it is kept) as absent, so the row of a transient left alone is the row of
+before, key for key.
+
+**Written.** `ase::preset_lines` asks the adapter's hook (`preset_lines`: `pre`, `post`) and
+`render_deck` puts `pre` above the analysis's own lines (after the per-analysis option lines of
+issue 2283, `ase::opt_scope_lines`; the row's noise lines, its checkpoint lines and its
+verbatim block stand between `pre` and the analysis's card) and `post` after its block. What
+is put back goes by the level the executable states for the field's `feature`
+(`ase::feature_level`). **At a level of 2 or more** the simulator can be asked for the word in
+force (its read-only variable `cur<option>`), and the adapter's lines are its own sequence:
+`set ase_kept_<name> = $cur<name>`, `option <name>=<word>`, and after the block `option
+<name>=$ase_kept_<name>`, `unset ase_kept_<name>` (the hook's fourth argument); the deck's text
+is not read. **At level 1** that is `option <name>=<word>` and, after the block, `option
+<name>=<what holds without the row>`: the word the deck's own lines give the option
+(`ase::preset_card_word`, the adapter's hook of that name: the last `.option` line outside a
+subcircuit and a command block, so a line of the schematic and a row of the bench's options
+both count) where the executable states that word, the default otherwise. A row at the
+default, a row that is switched off and
+a type with no such field add no line, and the deck's text is read only for a row that writes
+one. **The writer checks the word itself:** it writes a word only where the answer offers the
+option and the word is one of the words the facts hold (capitals aside; written in the stored
+letters), and RAISES for any other, naming it. `render_deck` hands that raise on as its own
+refusal; a deck without the line never comes back.
+
+**Refused.** `ase::preset_row_offences` returns kept offences with the token `preset`
+(`ase::analysis_door_offences` keeps that token), so they ride the door every kept offence
+rides: `ase::analysis_emit_check` (the form's `OK`, with the bench), `ase::preflight_gate`,
+`ase::campaign_run`, `ase::campaign_rerun`, and `render_deck` itself (`ase::preset_refusals`),
+which is the door of the export and of the deck's display. The rule: a row that holds a word
+other than the default is refused wherever the answer is not a believed answer that offers the
+option and states that word. The cases, each one sentence:
+
+- a stored text that is no word;
+- no believed answer, for any reason but the moment's and `notasked`: the sentence of
+  `ase::feature_why_not` for the reason (which names the reason's cure) and a second cure, the
+  default (`…, or choose moderate for Accuracy`);
+- a reason of the moment after the door's second ask: the first part of that sentence and ONE
+  cure: `press Run again` at Run, `do it again` at every other door (`render_deck`, and
+  through `ase::preset_at_door` Export for Optimizer and a campaign's start);
+- a word the executable does not state;
+- another word for the same option on a line of the row's own verbatim block
+  (`ase::preset_line_word`, the adapter's hook) or among the bench's options.
+
+`notasked` holds nothing against a row: it is no knowledge, every door asks first, and the
+writer raises. A stored word is quoted at 40 characters and a list of stated words at its
+first eight (`ase::preset_clip`, `ase::preset_clip_list`); the checks use the whole word.
+A quoted text has its line ends turned into blanks.
+`ase::preflight_kept` does not add its older second line ("the run would have started and
+produced nothing") where every kept offence is of this token, and `ase::preflight_gate` does
+not echo it then either; `ase::preflight_kept_text` leaves
+out "Correct it in Analyses > Choose…" for the moment's refusal, and `ase::campaign_refusals`
+says the conclusion first (`no point would run: <clause>`), the clause ending with its cure
+(`ase::preset_door_clauses` tells the three which clauses are of this kind).
+
+**Shown.** `ase::ui::chana_choice_row` builds the buttons (named by word), greyed where not
+offered, with the default's button left live while the row holds another word;
+`ase::ui::chana_field_under` puts the reason on a wrapped line of its own under the row (a
+field that has something to say under itself gets a grid row there: `ase::ui::chana_show`
+counts it); `ase::ui::chana_choice_tip_text` is the tool tip (the `rule` sentences of the
+options the field names and of the field's own option, each only where the answer states it,
+as printed; its last sentence says what holds for an analysis left at the default, by the
+level); `ase::ui::preset_summary` is the
+`  + <option>=<word>` of the Analyses list (`ase::ui::arg_summary`); `ase::preset_rule_says`
+is the line in the tips of the tab `Global` (`ase::ui::gopt_tip_text`).
+
+A second field of this kind (another preset of another analysis) is a descriptor and, if its
+lines differ, a hook: none of the procs above names `accuracy` or `tran`.
 
 ## The analyses subsystem (batch Stages 1–6, 2026-09)
 

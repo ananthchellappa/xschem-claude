@@ -10183,6 +10183,29 @@ startup_quiz::add ase-simulator-asked-not-version {
          && [P_body ::ase::backend::ngspice::features_parse {why noswitch}]}
 }
 
+startup_quiz::add ase-tran-accuracy-word {
+  type mc  kind howto  topic {ASE-L simulator options}
+  q   {One transient of an ASE-L bench is to run tighter than usual, with what Spectre
+       calls errpreset. How is that asked for?}
+  a   {{In Analyses > Choose..., tran, the row Accuracy: conservative}
+       {By typing a smaller reltol into every analysis of the bench}
+       {By renaming the transient's handle to conservative}
+       {It cannot be asked for from ASE-L}}
+  ok  0
+  why {The form of tran has the row Accuracy: conservative, moderate, liberal. moderate
+       writes nothing. Another word is written as an option above that transient and
+       taken back after it, so the other analyses keep their figures; the Analyses list
+       shows it. The row is live when the ngspice chosen says it has the option; else it
+       is greyed and says why, and a run that asks for the word is refused.}
+  proof {[P_proc ::ase::ui::chana_choice_row] && [P_proc ::ase::preset_refusals]
+         && [P_has src/ase.tcl {feature capability.accuracy option accuracy}]
+         && [P_body ::ase::backend::ngspice::preset_lines {option $option=$word}]
+         && [P_body ::ase::backend::ngspice::preset_lines {option $option=$back}]
+         && [P_body ::ase::preset_row_offences {choose $dflt for $cap}]
+         && [P_body ::ase::ui::form_is_absent {ase::preset_default $sim $type $field}]
+         && [P_body ::ase::ui::arg_summary {ase::ui::preset_summary $sim $row}]}
+}
+
 # ---------------------------------------------------------------------- This quiz
 startup_quiz::add quiz-switch {
   type mc  kind howto  topic {This quiz}

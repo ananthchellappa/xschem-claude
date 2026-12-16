@@ -205,7 +205,8 @@ proc q_probe {mode script} {
   set ::QMODE $mode
   ase::register_backend zzq [dict create render_deck x run_cmd x log_file x \
     result_probe x raw_file x analysis_types q_hook \
-    si_suffixes ::ase::backend::ngspice::si_suffixes]
+    si_suffixes ::ase::backend::ngspice::si_suffixes \
+    preset_lines ::ase::backend::ngspice::preset_lines]
   ase::analysis_cache_clear zzq
   set r [uplevel 1 $script]
   set ::ase::backends $save
