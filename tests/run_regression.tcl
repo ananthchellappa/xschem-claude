@@ -558,6 +558,7 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
                  "headless/test_wave_delete_keeps_windows_2221" \
                  "headless/test_wave_clear_all_undo_2222" \
                  "headless/test_ase_viewer_keys_2220" \
+                 "headless/test_plot_join_keeps_keyboard_2336" \
                  "headless/test_replayed_form_line_finds_by_name_2228" \
                  "headless/test_descend_line_names_view_and_copy_2234" \
                  "headless/test_rdw_seam_1245" \
@@ -2457,6 +2458,7 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                  "headless/test_wave_delete_keeps_windows_2221" \
                  "headless/test_wave_clear_all_undo_2222" \
                  "headless/test_ase_viewer_keys_2220" \
+                 "headless/test_plot_join_keeps_keyboard_2336" \
                  "headless/test_replayed_form_line_finds_by_name_2228" \
                  "headless/test_descend_line_names_view_and_copy_2234" \
                  "headless/test_rdw_seam_1245" \

@@ -3445,6 +3445,41 @@ the full regression. When a row is added that calls `ase::sim_register`, put
   pointer's place, the count of replays begun) and the sentence; on the build of before it
   is red in every one of them. A row that asked only "is the thing still in hand" was
   green on that build for a log of put-downs alone.
+- **A row that stands on a race is green on a busy machine and red on one at rest; set the
+  order from the row** (issue 2336). Rows K2 to K6 of `test_ase_viewer_keys_2220` read where
+  the keyboard is after a first run. Three parties decide that: the run-start watch that looks
+  at short intervals (`ase::ui::kbd_back`), the window manager that gives a new window the
+  keyboard, and the stand-in simulator's end, which starts the plot. The stand-in ends almost
+  as it starts, so the plot began before the watch's first look, and whether that look was
+  served before or after the Waveforms window had the keyboard was a matter of a few
+  milliseconds: green in every whole regression on a loaded machine, red every time the
+  machine was at rest, with nothing changed in the code. The row waited long enough; no wait
+  would have helped, because the product itself came out two ways. What to do with such a
+  row: trace one red run and one green one with the times of the map and focus events and of
+  the product's own calls (an execution trace on each proc, a `bind all` line for `FocusIn`
+  and `Map`), name the parties, and write a fence that SETS their order. For a party that
+  works by `after`, a command `after` of the suite's own in the product's namespace keeps
+  that party's request and serves it when the row says (it hides `after` for the whole
+  namespace, so it hands every other request to Tcl's own; it answers the `cancel` of its
+  own tokens); for a party that is a call, a wrapper around the call waits (bounded) for the
+  state the fault needs and then serves the kept request. What the row found at each forced
+  moment goes into the row's value, so an order that did not come about is a red row and
+  never a green one: rows J2336-F1 to F3 of `test_plot_join_keeps_keyboard_2336`. Such a fence
+  is red on the fault on a busy machine too, where the plain row was green. And a stand-in
+  simulator that ends at once is not a designer's run: say in the issue file how long a real
+  one takes.
+  **One order set is one order fenced.** The first cut of that fence set the order the
+  diagnosis had traced (the plot begins with the keyboard on the log window) and was green on
+  a cure that the plain rows still showed red, less often, on a machine at rest: there the
+  run's end was served before the log window was on the screen at all, a second order of the
+  same three parties, which the cure did not ask about. Before the fence is called done, list
+  for each party whether it can come before or after each other one, and set every order that
+  can happen (row J2336-L1 takes the window off the screen as the product makes it and shows
+  it when the plot is made). Then run the plain rows on a machine at rest, with the load
+  written beside each result: a claim about a machine at rest is not measured on a busy one.
+  And a cure that decides ONCE, earlier than the code it stands in for, is tried with the
+  person's hand in between: a press made after the decision and before the code acts on it
+  (rows J2336-P1 to P3).
 
 ## 6. Measuring
 

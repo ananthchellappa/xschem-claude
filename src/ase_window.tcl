@@ -30125,15 +30125,76 @@ proc ase::ui::auto_plot {key {why user}} {
 # ase::ui::auto_plot where it asks for the window): a run with no row to
 # plot, an operating point alone, a plot that waits for a campaign's point
 # move no window, and no watch is started for them.
+#
+# ISSUE 2336: A WATCH THAT IS STILL GOING ON IS JOINED WHEN THE PLOT BEGINS, NOT
+# AFTER THE PLOT. A run that ends very soon after its start meets the watch its
+# start began (ase::ui::run_started) still going on. The making of the Waveforms
+# window runs the event loop; a look of that watch served in there finds the
+# keyboard on the new window, takes it for a window the user went to, and ends.
+# ase::ui::kbd_back, called after the plot, then had no watch to join, and two
+# orders left the keyboard on the Simulation Log window for good:
+#  * the plot began with the keyboard on the log window (the window manager had
+#    just put it there and the watch had not looked yet): the widget noted here
+#    was the log window, and the keyboard was given "back" to it;
+#  * the plot began before the log window was on the screen, the keyboard still
+#    on the watch's own widget: the watch begun after the plot did not know the
+#    log window, which was shown and given the keyboard a moment later.
+# So what kbd_back's join asks when it is called is asked here, when the plot
+# begins, for each place the keyboard can be while a watch is going on:
+#  * on one of that watch's windows: joined, unless the user went to that
+#    window since the watch began (ase::ui::kbd_went_there, asked as the watch's
+#    own look asks it: a button pressed in it, the pointer taken into it); then
+#    the widget noted stays that window's, as before;
+#  * on the watch's own widget: joined;
+#  * on no window of xschem (the user is in another program): joined. The
+#    Waveforms window takes the keyboard as it comes forward, as before this
+#    issue; what it took is then put on the watch's widget whether or not a
+#    look of the watch fell inside the making. Before this issue it went
+#    there only when no look fell inside; with one it stayed on the
+#    Waveforms window.
+# Joined means: the widget to give back to is that watch's, and when a look has
+# ended that watch while the Waveforms window was being made, it is put back as
+# the watch that is going on, so that kbd_back joins it. Its windows are then
+# watched on beside the Waveforms window, and its beginning stays the time from
+# which a button pressed in one of them counts: a press on the log window while
+# the Waveforms window is being made keeps the keyboard there. With the keyboard
+# on any other window, and with no watch going on, nothing is different.
+# LIMIT: a click on the Simulation Log window between two looks of the watch,
+# with a plot that is made before the next look: kbd_back's own join does not
+# ask whether the user went there, and the keyboard goes to the watch's widget,
+# as before this issue.
 namespace eval ase::ui { variable plotfront 0 }
 proc ase::ui::auto_plot_idle {key} {
   variable plotfront
+  variable kbdwatch
   if {![ase::ui::plot_after_sim $key]} { return }
   set plotfront 0
   set kw2121 {}
   catch {set kw2121 [focus]}
+  set join2336 {}
+  catch {
+    lassign $kbdwatch okw ofrom
+    if {$okw ne {} && [winfo exists $okw]} {
+      if {$kw2121 eq {} || $kw2121 eq $okw} {
+        set join2336 [list $okw $ofrom]
+      } elseif {[winfo exists $kw2121]} {
+        set top [winfo toplevel $kw2121]
+        if {$top in $ofrom && ($ofrom eq {.ciw} || ![ase::ui::kbd_went_there $top])} {
+          set join2336 [list $okw $ofrom]
+        }
+      }
+    }
+  }
   catch {ase::ui::auto_plot $key run}
-  if {$plotfront} { catch {ase::ui::kbd_back $kw2121 {} 0 0 [list [wviewer::window_for $key]]} }
+  if {$plotfront} {
+    catch {
+      if {[llength $join2336]} {
+        set kw2121 [lindex $join2336 0]
+        if {![llength $kbdwatch]} { set kbdwatch [linsert $join2336 end {}] }
+      }
+      ase::ui::kbd_back $kw2121 {} 0 0 [list [wviewer::window_for $key]]
+    }
+  }
   set plotfront 0
 }
 
