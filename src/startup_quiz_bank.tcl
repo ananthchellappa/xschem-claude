@@ -9854,6 +9854,24 @@ startup_quiz::add start-given-up-line-file-only {
          && [P_has src/callback.c {start_let_go_note(); /* issue 2303: with no put-down after it}]
          && [P_has src/util.c {fputs(START_LET_GO_LINE "\n", actionlog_fp);}]}
 }
+# issue 2303: the replay door gives up a tool that only waits for a click, and does not
+# start with a thing on the pointer.
+startup_quiz::add replay-door-gives-up-armed-tool {
+  type tf  kind shipped  topic {Session log: selections}
+  q   {You draw a wire, and the wire tool stays armed for the next one. Then you pick
+       Tools > Replay action log... on a log in which a symbol was put down. The replay
+       ends with that symbol selected, as the session that wrote the log did.}
+  ok  true
+  why {Before its first line the door gives up a tool that only waits for a click, as
+       the Escape key does: a wire, a line, or any command that waits for its first
+       click. What you have selected stays. With a move or a copy under way, a thing on
+       the pointer or a shape begun, the door does not start: the Command window says to
+       put it down or press Escape, then replay again (issue 2303).}
+  proof {[P_sub escape_armed_tool] && [P_proc ::replay_door_tool_given_up]
+         && [P_body replay_action_log_run {replay_door_tool_given_up}]
+         && [P_sub in_hand_or_begun] && [P_proc ::replay_door_in_hand]
+         && [P_body replay_action_log_run {replay_door_in_hand}]}
+}
 startup_quiz::add drag-of-unselected-keeps-selection-in-log {
   type tf  kind myth  topic {Session log: moves, clicks}
   q   {You select R1, drag V1 (which was not selected) to another place and press Delete:

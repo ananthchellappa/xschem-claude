@@ -175,6 +175,38 @@ back. Until issue 1619 nothing reached it but typing the proc name into the CIW.
   `place_symbol` and `place_text` are nolog.
 - **It replays into the CURRENT session**, which is what the seam does. Whether a
   user would rather replay into a fresh one is a separate product question.
+- **A tool that only waits for a click is given up first** (issue 2303). Before
+  the log's first line the door gives up a wire or a line that waits for its next
+  click (`persistent_command` leaves the wire tool armed after every wire) and
+  every command that only waits for its first click (a wire, a line, a move, a
+  copy, a shape, a zoom box, a wire cut, an area of deselecting, a rotate, a flip
+  or a descend that waits for the object) and a click mode (net highlight, net
+  unhighlight, deselect one at a time), as the Escape key gives it up there
+  (with a click mode beside another of them one press of Escape ends the mode
+  alone: the door gives up until none of them waits),
+  and keeps the selection (`xschem escape_armed_tool`). A put-down's line read
+  while a tool is armed selects nothing, so without this such a replay ended with
+  another selection than the session. Done where a person gives the log (the
+  menu's entry, the door typed in the CIW) and where the door's own line is read
+  inside a replay and its file runs; not at a script's call of the runner, not
+  by the older command `replay_action_log <file>`, not by `source`: there
+  nothing is given up and nothing says so.
+- **With a thing on the pointer or a shape begun a person's door does not
+  start** (issue 2303). A move or a copy under way, a paste, a symbol, a text or
+  a pin in hand, a rectangle, a polygon or an arc begun, a selection rectangle,
+  a zoom box, a pan (`xschem in_hand_or_begun` answers 1): the log
+  is not given, nothing is touched, the question over unsaved work is not asked,
+  and the CIW is told `# replay: {<file>} was not replayed: ...` with the cure
+  (put it down or press Escape, then replay again); the CIW then comes in front
+  of the schematic window as at a replay's stop (`replay_stop_front`), with the
+  keyboard left where it is and the thing still in hand. These are refused, not given
+  up: the Escape key would store a polygon begun, and a click's line of the log
+  read while something is selected takes every bit of the window down
+  (`unselect_all()`): measured before this, a move was frozen where it hung with
+  no undo step, a copy was lost, a paste stayed on its source, a symbol or a
+  text was left where it hung. That still happens where the log is given by a
+  script's call of the runner, by the older command, by `source`, or as a door's
+  line inside a replay (the issue's Limits).
 - **Outcome goes to the CIW** (`ciw_echo` — [[ciw-feedback-channels]]), never to
   a `tk_messageBox`: a modal box here would make the door's own failure paths
   undrivable on every arm that has a display. A caller gets 1/0 as the return

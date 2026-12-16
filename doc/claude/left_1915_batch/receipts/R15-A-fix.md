@@ -1801,3 +1801,968 @@ user's screen (a private Xvfb with openbox), with `TMPDIR=/home/analog/t15/a`: `
 - **Permission checks**: none refused anything.
 - I wrote only in `/home/analog/g15a`, in `/home/analog/gbs15/R15/A/r3/` and in my temp
   folder. No commit, no copy of a tree, no build outside the copy.
+
+# Part 3: the roads the look read and did not drive, each measured first
+
+Builder's receipt, written 15 December 2026 (begun 17:31:30 by `date`). On top of the
+checkpoint `40b6aceac` (parts 1 and 2 with both repair passes, committed in the copy), so
+`git diff` in the copy is this part alone; nothing is committed. Built on the brief's line
+"Part 3", the prompt's points (a) to (h) and ruling 2 of `/home/analog/gbs15/R15/rulings15_A1.md`
+(the driver's, under the user's standing delegation, open for the user on the decisions
+page). The card is the one of part 1: the user answered OK on the page's card on 14
+December. Folder of this part: `/home/analog/gbs15/R15/A/p3/` (`logs/`, `user3/`, the chains
+`c1.sh`, `c2.sh`, `c3.sh`, `c5.sh`, `c6b.sh`, `c8.sh`, the plans `plan_*.txt`).
+
+**C functions and Tcl procs changed or added:**
+
+| name | file | what changed |
+|---|---|---|
+| `armed_tool_given_up()` | `src/scheduler.c` | NEW, static, after `undo_gives_up_wire_or_waiting()`: gives up a wire or a line that waits for its next click, and a wire, a line, a move or a copy command that waits for its first, as Escape does and with the selection kept (`escape_gesture_keeping_selection()`); nothing where any other bit of `ui_state` than the tool's own is up; answers 1 when it gave something up |
+| `xschem()`, arm `escape_armed_tool` (`xschem_cmds_e()`) | `src/scheduler.c` | NEW arm, between `escape` and `escape_chars`: calls it and answers 1 or 0 |
+| the comment over `put_down_selects()` | `src/scheduler.c` | six lines reworded (the door now gives an armed tool up; what still has something in hand); no code |
+| `replay_door_tool_given_up` | `src/xschem.tcl` | NEW proc, before `replay_action_log_run`: `xschem escape_armed_tool` under a `catch`, answers what it answered |
+| `replay_action_log_run` | `src/xschem.tcl` | ONE line, right after `incr ::replay_door_began`: `if {!$inside_ && [replay_door_by_hand [info level]]} { replay_door_tool_given_up }` |
+
+**Other files:** `tests/headless/test_put_down_selects_2303.tcl` (twelve roads G: the right
+button's menu, the Insert key, the two `-place` commands given bare; the row
+G-ctx-menu-came; rows R; row K1; the helpers `ctx2303`, `door2303`, `keyed2303`,
+`wire2303`; the head comment), `src/startup_quiz_bank.tcl` (one question,
+`replay-door-gives-up-armed-tool`), the issue file (`doc/claude/issues/2303-*.md`: the
+stamp `claim=fixed fix=taken open=15`, the head, the Limit on a replay with something in
+hand, the section "The roads that were read and not driven", open points 13 to 15, the
+suite's section), `doc/claude/specs/action_logging.md` (one bullet in section 3b),
+`doc/claude/TEST_LESSONS.md` (one bullet at the end of section 5), this receipt. Not
+changed: `src/callback.c`, `src/save.c`, `src/util.c`, `src/xinit.c`, `src/actions.c`,
+`src/paste.c`, `src/xschem.h`, `tests/run_regression.tcl` (the suite was registered by part
+1), `NUMBERING.md`, `CLAUDE.md`, `test_snprintf_fmt_1608.tcl` (the new C function is in
+`src/scheduler.c`, which that suite does not link).
+
+## What is built
+
+| what the brief and the prompt name | measured first | built | rows |
+|---|---|---|---|
+| the context menu's entries (`Insert text`, `Insert symbol`, `Paste`) | on the build of before the batch: the fault of the card on each (the replay ends with V1 selected, the Delete key takes V1). On the checkpoint: already cured, each start comes through `placed_alone()`, `start_place_symbol()` -> `place_symbol()`, `merge_file()` | nothing (no code) | G-ctx-text-sel-formcancel, -esc, -put; G-ctx-symbol-sel-esc, -put; G-ctx-paste-sel-esc, -put; G-ctx-menu-came |
+| the Insert key | the same on both builds | nothing | G-insert-sel-esc, -put, -dialogcancel |
+| `xschem add_symbol_pin -place` | through the Add Pin form: part 2's rows sympin-*; given bare here: the same fault before, cured on the checkpoint | nothing | G-sympin-cmd-sel-esc |
+| `xschem add_wire_label -place` | through the form Add Wire Label: the first repair pass's rows lform-*; given bare here: the same | nothing | G-label-cmd-sel-esc |
+| ruling 2 of `rulings15_A1.md`: the replay door with a tool armed | on the checkpoint (this copy's binary before `make`): the fault holds at seven roads (below) | the door gives the tool up before the log's first line | R-wire-rest, R-w-alone, R-wire-begun, R-wire-menu, R-line-begun, R-m-waiting, R-wire-rest-typed; controls R-left-*, R-no; R-cmd-wire, R-cmd-hand (the command by hand, every arm) |
+| the look's session of fifty gestures | on the build of before, on the checkpoint and on this build | nothing; the figure is a row | K1 |
+
+One tip-of-the-day question (`replay-door-gives-up-armed-tool`, a true statement, topic
+`{Session log: selections}`: the sixth of at most six; counted in the bank before it was
+added: five). Issue 2303 says the state after this part.
+
+NOT built, and why: the older command `replay_action_log <file>` typed by hand gives no
+tool up (the ruling names the door; read, not driven: a Limits line); a rectangle, a
+polygon or an arc begun is not given up (a polygon begun is STORED by Escape: an edit
+nobody asked for; open point 14); a tool armed in another tab or window than the one in
+front (read, not driven: a Limits line). Where a replay runs (issue 1619, Open 5) is not
+touched, and nothing here answers it. The forms `Create Instance` left open and `Add Wire
+Label` after the key `l` (the second half's item O) were not measured. The two limits of
+the repair passes (no line of a start with a second separate schematic window open; Tools >
+`Insert text` writes two lines when the pointer crosses the sheet while its form waits)
+stand as they were: no road of this part meets either (the new roads run in one window, and
+the context menu's `Insert text` has no door's line).
+
+## "Today", measured first (point 24)
+
+**The roads read and not driven**, on the build of before the batch
+(`XSCHEM=/home/analog/g15base/src/xschem`, the suite with the session log:
+`p3/logs/base-logdir.out`, 248 FAILED, 76 passed): red there, with the replay in a fresh
+xschem ending with V1 selected (on the symbol sheet: pin A) where the session has nothing
+or the thing put down, and the Delete key taking V1 in the replay alone: the twenty rows
+G-ctx-text-sel-formcancel, G-ctx-text-sel-esc, G-ctx-text-sel-put, G-ctx-symbol-sel-esc,
+G-ctx-symbol-sel-put, G-ctx-paste-sel-esc, G-insert-sel-esc, G-insert-sel-put,
+G-sympin-cmd-sel-esc, G-label-cmd-sel-esc, each with `persistent_command` on and off (the
+lines of each are in that file's `FAIL-why:` lines). Green there: G-ctx-paste-sel-put (a
+paste's own line was right all along), G-insert-sel-dialogcancel (nothing is let go),
+G-ctx-menu-came. On the checkpoint (this copy's binary before `make`,
+`p3/logs/old-logdir.out`) all of them are green: the fault is the same one and part 2
+cured it at the functions these starts come through. So nothing was built for them.
+
+**The replay door with a tool armed** (ruling 2: "measured first and built only if the
+measure holds"), on this copy's binary before `make` (the checkpoint's code; the Tcl of the
+door already called the new command, which that binary does not have, under its `catch`:
+nothing was given up). A log of three lines (`xschem select_at 0 0`, a text's line and a
+symbol's line with the word), given by Tools > `Replay action log...` in an xschem that
+had just done what the row says; the file chooser and the door's question answered by
+stand-ins:
+
+| before the door (the user's settings) | the tool's bits | the door asked | the replay ended with | the Delete key took |
+|---|---|---|---|---|
+| `w`, a wire drawn, `persistent_command` 1 | 1 | once (the wire is unsaved) | V1 selected | V1 |
+| `w` alone | 65536 | not (nothing unsaved) | V1 | V1 |
+| `w` and one click (a wire begun), `persistent_command` 0 | 1 | not | V1 | V1 |
+| Tools > `Insert wire`, a wire drawn | 1 | once | V1 | V1 |
+| Shift-L and one click (a line begun) | 4 | not | V1 | V1 |
+| `m` with nothing selected | 65536 | not | V1 | V1 |
+| `w`, a wire drawn; the door typed in the Command window | 1 | once | V1 | V1 |
+
+The measure holds (the reader's F2, wider: a line begun and a waiting move too), so the
+door was built. After `make` each of the seven ends with R77 alone selected, the tool's bits
+0, and the Delete key takes R77 and keeps V1 and the text.
+
+**In the user's form** (below): on the build of before, `w`, then the menu's entry: the
+replay ends with V1 selected and the Delete key takes V1.
+
+**The session of fifty gestures** (the look's `p3b_fifty.tcl`, its fifty steps copied into
+the suite; the bench with a free wire and a text beside it, as the look's):
+
+| build | the log's file gained | the Command window was told | lines with the word | `xschem unselect_all 1 start` | the lines in a fresh xschem |
+|---|---|---|---|---|---|
+| before the batch (`base-logdir.out`) | 51 | 51 | 0 | 0 | end as the session, the Delete key too |
+| part 1's checkpoint (the first reader's build of it, `ck-logdir.out`) | 51 | 51 | 13 | 0 | end as the session, the Delete key too |
+| part 2's checkpoint and this build (`old-logdir.out`, `own2.txt`) | 52 | 51 | 13 | 1, in the file alone | end as the session, the Delete key too |
+
+The figures are the card's (52 in the file, 51 shown; thirteen lines one word longer). The
+first two runs of the row read 50 for the Command window: my row read what the window had
+been told right after the last click, whose line is held until the next line of the log;
+the row now writes the mark of the steps' end before it reads (the look read after that
+mark). The replay of this session ended as the session on the build of before too: it ends
+with a click, whose line says what is selected.
+
+## What changed
+
+`armed_tool_given_up()` (`src/scheduler.c`) asks two things: is a tool's own bit up
+(`STARTWIRE`, `STARTLINE`, `MENUSTART`) and no other bit beside `SELECTION`; and is it a
+wire or a line (begun, resting, or its command waiting for the first click:
+`MENUSTARTWIRE`, `MENUSTARTSNAPWIRE`, `MENUSTARTLINE`) or a move or a copy that waits for
+its click (`MENUSTARTMOVE`, `MENUSTARTCOPY`). That is the test `u` has had since issue 2007
+(`undo_gives_up_wire_or_waiting()`), with "and nothing else is up" in front. Then
+`escape_gesture_keeping_selection()`: what Escape gives up and no more, the selection kept
+whatever `escape_deselects` says, no simulation stopped. Nothing is written to the session
+log.
+
+`replay_action_log_run` (`src/xschem.tcl`) calls it through `replay_door_tool_given_up`
+where the file's lines begin to run (right after `incr ::replay_door_began`): after the
+file was found readable and not under way, after the door's question was answered Yes or
+was not due, and only when the door is not a line of a log that is being given again
+(`!$inside_`) and a person gave it (`replay_door_by_hand`).
+
+## Every choice built that the brief, the prompt and the ruling do not spell out (point 115); each is a confirm card
+
+| what was asked | what I built | the other option |
+|---|---|---|
+| "an armed tool that holds NO object" | the tools `u` gives up without taking an edit back (issue 2007): a wire or a line that waits for its next click, a wire, a line, a move or a copy command that waits for its first. Each was measured red first (rows R) | every state Escape ends that holds no object: a rectangle, a polygon or an arc begun, a zoom box, a selection rectangle. Not measured, and Escape STORES a polygon that was begun: the door would make an edit. Issue 2303's open point 14 |
+| "the door Tools > `Replay action log...`" | wherever a person gives the log through the door's runner (`replay_door_by_hand`: the menu's entry, the door typed in the Command window; by that proc also the palette's entry and Tools > `Execute TCL command`, which I did not drive). Not for a script's call of the runner (row R-left-wire-rest-script), not for the older command `replay_action_log <file>` typed by hand | at every call of the runner; and in the older command too. Open point 15 |
+| "after its own question is answered Yes" | also where the question is not due (`w` alone leaves nothing unsaved: row R-w-alone); and not before the file is known to be read (a file that cannot be read, the question answered No: nothing is given up, row R-no) | only after a Yes: a replay right after `w`, or after a wire and Ctrl-s, would keep the fault |
+| "as the Escape key does" | `escape_gesture_keeping_selection()`: the tool is given up as Escape gives it up, the selection stays whatever `escape_deselects` says, no simulation is stopped, no line is written | the whole Escape (`xschem escape`): it stops a running simulation and, with `escape_deselects` on, can let the selection go |
+| the door's way to the C function | a command of its own, `xschem escape_armed_tool`, answering 1 or 0 (an xschem without it raises, under the door's `catch`: nothing is given up) | a word of `xschem abort_operation`: an xschem without it would read the word as 0 and abort everything with a deselect |
+| the roads read and not driven | rows, no code; each with something selected before, given up AND put down; the right button's menu answered by a stand-in that gives the entry's number | a real pointer on a real menu in a suite |
+| "the figure the build gives is the row" | K1 pins the gestures (50), how many of them are placements begun by a key (14) and how many of those are given up (1), the file's lines (52), the Command window's (51), the one line the window is not told, the lines with the word (13), and that the lines given again in a fresh xschem end as the session and after the Delete key | the two counts alone |
+| the tip of the day | one question on the door (a true statement) | none: the rows G of this part change nothing a designer sees beyond what parts 1 and 2 say |
+
+## Rows, and how each was seen red (point 122)
+
+The suite with this part's rows on the binary that was still the checkpoint's, after
+`src/scheduler.c` and `src/xschem.tcl` were edited and before `make`
+(`p3/logs/old-logdir.out`, with the session log): **10 FAILED (314 passed)**:
+
+| rows | on the binary before `make` | what they are |
+|---|---|---|
+| R-wire-rest, R-w-alone, R-wire-begun, R-wire-menu, R-line-begun, R-m-waiting, R-wire-rest-typed | RED: `{<bits> <the same bits> <asks> {{inst V1}} 1 0 word2303}`: the tool stays, V1 selected, the Delete key takes V1 | the cure's rows |
+| R-left-copy-in-hand, R-left-text-in-hand | RED by the row's own fault: the log began with `xschem select_at 0 0`, and a click's line read with a copy or a text on the pointer puts that thing down (older; on this binary no door gave anything up). Turned: the controls' log holds the two put-downs' lines alone; green on both builds since | controls |
+| K1 | RED by my first expected value (51 shown; the row read 50: above) | the count |
+| the 24 new rows G and G-ctx-menu-came | green: nothing is built for them | the roads, measured |
+| R-left-none, R-left-rect-begun, R-left-wire-rest-script, R-no | green | controls |
+
+After `make` (`p3/logs/n1-logdir.out`): 1 FAILED (323 passed), K1 by its expected value
+alone; with the row's read moved and the measured figures pinned: ALL PASS. On the build of
+before the batch (`p3/logs/base-logdir.out`): of this part's rows red there: the twenty G
+rows named above, the seven R rows, R-left-none (that build has no word: R77 is not
+selected), K1 (its counts); green there: G-ctx-paste-sel-put, G-insert-sel-dialogcancel
+(each with `persistent_command` on and off), G-ctx-menu-came, R-left-copy-in-hand,
+R-left-text-in-hand, R-left-rect-begun, R-left-wire-rest-script, R-no.
+
+Added AFTER `make` and so not run on this copy's binary of before it: R-cmd-wire, R-cmd-hand
+(the command by hand on every arm) and R-relog. Seen red on the first reader's build of
+part 1's checkpoint instead (`p3/logs/ck-logdir.out`, 120 FAILED, 207 passed: that build has
+neither part 2 nor this part): R-cmd-wire and R-cmd-hand by `xschem escape_armed_tool:
+invalid command.`; R-relog by `{1 2 1 {{inst V1}} 1 1 0 0}` (the session ends with V1
+selected and the tool armed, its own log given again ends with R77); the seven rows of the
+cure as on this copy's binary before `make`; K1 by `{50 14 1 {} 51 51 {} 0 13 1 1 1}` (no
+start line there: 51 in the file).
+
+## In the user's form
+
+The start line `./sky130A/run.sh <a scratch copy of the bench sheet> --norecent` from the
+copy's root (`user3/start_a.sh`; for the build of before `user3/start_base.sh`, from
+`/home/analog/g15base`, read only), a copy of the user's settings in a throwaway home of my
+folder (the Cadence keys, `persistent_command` 1, tabs, the Tip of the day and the Library
+Manager up), a private Xvfb under openbox, REAL keys and a real pointer by XTEST
+(`user3/xt.py`, the closing reader's), `TMPDIR=/home/analog/t15/a`. Script
+`user3/u3_armed.tcl` (mine): the real key `w` and real clicks on the sheet; the entry Tools
+> `Replay action log...` invoked (as a click on it does; the file chooser alone answered by
+a stand-in) on a log of two lines (`xschem select_at 240 -290`, a text's line with the
+word); the door's box answered by a REAL click on its `Yes`; the real pointer on V1, the
+real Delete key, the real `u`. Records: `user3/logs/s-walone-*.txt`, `s-armed-*.txt`.
+
+| road | the build | what happened |
+|---|---|---|
+| `w` alone at 1920x1080 (the two clicks of my first script fell on the Tip of the day, which lies over that place: the wire tool waits for its first click, nothing is unsaved); `s-walone-a-1920.txt` | this copy | the door asks nothing and answers 1; right after the pick nothing is armed; the replay ends with the text alone selected; the Delete key with the pointer on V1 takes the text and V1 stays (26 devices); `u` brings the text back |
+| the same; `s-walone-base-1920.txt` | the build of before the batch | after the pick the tool is still armed; the replay ends with V1 selected; the Delete key takes V1 (25 devices) and the text stays; `u` then only gives the armed tool up |
+| `w` and two real clicks at 1366x768 (a wire drawn, the tool waits for the next one: `in hand 1`; the Library Manager and the Tip of the day minimized by the script); `s-wire-small-a-1366.txt` | this copy | the box `Replay action log` comes up in view (at 928,397, 431x140; its `Yes` at 928,490) and is answered by a real click on `Yes`; the door answers 1; the replay ends with the text alone selected and nothing armed; the Delete key takes the text; `u` brings it back; the wire stays (12 wires) |
+| `w` and two real clicks on a place of the drawing area that no window covers (the script's second cut finds one), at 1366x768; `s-armed-a-1366.txt` | this copy | a wire drawn (12 wires), the tool waits for the next one (`in hand 1`); the box `Replay action log` in view (at 177,570, 431x140; its `Yes` at 177,663), answered by a real click on `Yes`; the door answers 1; the replay ends with the text alone selected and nothing armed; the Delete key with the pointer on V1 takes the text (26 devices); `u` brings it back; the wire stays |
+| the same at 1920x1080, the Library Manager and the Tip of the day up; `s-armed-a-1920.txt` | this copy | the same (the box at 888,882, its `Yes` at 888,975) |
+| the same at 1920x1080; `s-armed-base-1920.txt` | the build of before the batch | the box answered the same way; the replay ends with V1 selected and the wire tool still armed; the Delete key takes V1 (25 devices) and the text stays; `u` then only gives the armed tool up, V1 stays gone |
+
+No record of these runs holds a raised error, a background error, a deadline or a failed
+real key; each start ended with the sheet unmodified on disk and its folder holding the
+sheet alone.
+
+**The two door roads of the second repair pass at 1366x768** (`l_put_wire`, `tb_esc`: the
+closing reader's scripts, copied into `user3/`; a session and its replay through Tools >
+`Replay action log...` each; `sh door_sum.sh l_put_wire-a-1366 tb_esc-a-1366`):
+
+- **First run** (the main window at its default size, the drawing area 600x372: finding
+  F2). `l_put_wire`: the file holds `xschem select pin 4 0`, `xschem add_wire_label` and
+  the label's put-down line with `selected`; the session and the replay both end with the
+  label alone selected, the Delete key takes the label in both and `u` brings it back in
+  both; the replay ends with the form Add Wire Label open and the keyboard in its name
+  field (the older Limit). `tb_esc`: the file holds `xschem select pin 4 0` and `xschem
+  unselect_all 1 start`; the session and the replay both end with nothing selected, the
+  Delete key takes nothing and `u` changes nothing. The Replay door answered 1 in both;
+  no run raised and none left a file beside the sheet.
+- **Second run** (`l_put_wire-a-1366g`, `tb_esc-a-1366g`: the main window at the place the
+  user's settings keep for it, the drawing area 1307x972 at 52,97, as in the closing
+  reader's records). `l_put_wire`: the file holds `xschem select_at 240 -290`, `xschem
+  add_wire_label` and the label's put-down line with `selected`; the session and the replay
+  both end with the label alone selected, the Delete key with the pointer on V1 takes the
+  label in both and `u` brings it back in both; the replay ends with the form Add Wire
+  Label open and the keyboard in its name field (the older Limit). `tb_esc`: the file holds
+  `xschem select_at 240 -290` and `xschem unselect_all 1 start`; the session and the replay
+  both end with nothing selected, the Delete key takes nothing and `u` changes nothing. The
+  Replay door answered 1 in both; no run raised and none left a file beside the sheet.
+
+## The states beside the item, tried (points 10, 32, 63, 83, 110)
+
+- **One key further on** (point 110): after the door's replay the Delete key (every row R,
+  and in the user's form), `u` (the user's form: it brings the deleted text back and the
+  wire stays), the session's OWN log given again in a fresh xschem (row R-relog: the wire's
+  line and the door's line; it ends as the session, the Delete key too). The redo and the
+  form of the key `q` after the door: NOT driven.
+- **Something in hand at the door**: a copy on the pointer, a text on the pointer, a
+  rectangle begun: the door gives nothing up (rows R-left-*; the bits are the same after
+  it) and the put-downs' lines select nothing, as before. A paste on the pointer: the
+  command by hand answers 0 and leaves it (row R-cmd-hand, every arm).
+- **Something selected at the door**: the command by hand with RD selected and `w` armed
+  gives the tool up and keeps RD (row R-cmd-wire). Through the door the log's first line is
+  a click, which says what is selected.
+- **The door's question**: Yes (rows R-wire-rest, R-wire-menu, R-wire-rest-typed: asked
+  once), not due (R-w-alone, R-wire-begun, R-line-begun, R-m-waiting: asked not at all, the
+  tool given up all the same), No (R-no: asked once, nothing replayed, the tool still
+  armed). The box closed by its corner, Escape or Return in it: NOT driven (the door reads
+  them as No since issue 2240; nothing of this part is on that road).
+- **No display** (`--nogui`): the command by hand (rows R-cmd-*: green there). The door by
+  hand cannot be given there (no menu, no Command window); a script's call gives nothing up.
+- **With the session log on and off**: rows R run on the display arm (`--nolog`) and with
+  the log; the door writes no line of its own for the give-up (read: `armed_tool_given_up()`
+  calls no writer; the session's own log of row R-relog holds the wire's line and the
+  door's line and nothing between).
+- **`persistent_command` 0**: row R-wire-begun (a wire begun is the one state a tool stays
+  in there).
+- NOT tried: a second tab or a second window with the tool armed in the one that is not in
+  front (read: the door asks the window in front; a Limits line); a Waveforms window in
+  front; one level down; a read-only sheet (the wire tool cannot be armed there: read);
+  the stock keys and mouse (every row R is in the user's settings).
+
+## What changed that nobody asked for (point 2)
+
+Measured against the checkpoint with the same rows:
+
+- After Tools > `Replay action log...` (or the door typed) the wire tool is no longer
+  armed where it was armed before: the designer presses `w` again for the next wire. This
+  is the cure's own effect, at the doors named above and nowhere else (rows R-left-*,
+  R-no). The selection the designer had is kept by the give-up itself; the log's own
+  lines then do with it what they do.
+- A wire that was BEGUN (one click made) is given up by the door: the half-drawn piece is
+  gone, as after Escape. Nothing stored is lost (row R-wire-begun: the devices and wires
+  are the bench's and what the log made).
+- A new command, `xschem escape_armed_tool`. Nothing else calls it.
+- Nothing else: the lines of the log, their count (row K1 and every row G and W as before),
+  what the door asks and says, the undo steps of a replay.
+
+## Gaps I know of
+
+- **The older command `replay_action_log <file>` typed by hand** gives no tool up: read,
+  not driven, not built (a Limits line; open point 15).
+- **The palette's entry and Tools > `Execute TCL command`** come through
+  `replay_door_by_hand` too and were NOT driven: by reading they give the tool up as the
+  menu's entry does.
+- **A tool armed in another tab or window than the one in front**: read, not driven.
+- **`doc/claude/TEST_LESSONS.md` was not read whole** (its outline, the bullets of section 5
+  on the session log, the replay and this issue), then the lesson of this part added.
+- **Rows added after `make`** (R-cmd-wire, R-cmd-hand, R-relog) were not run on this copy's
+  binary before `make` (part 2's checkpoint); they were run on the first reader's build of
+  part 1's checkpoint
+  (`/home/analog/gbs15/R15/Av/r2/bld/xschem.ck`, `p3/logs/ck-logdir.out`): RED there, `{1 2 1 {{inst V1}} 1 1 0 0}`: the
+  session wrote the same two lines and ended with V1 selected and the wire tool armed, and
+  its own log given again in a fresh xschem ended with R77 selected: the fault, in the
+  session's own log. The two rows of the command are red there by `invalid command`.
+- `doc/xschem_man/developer_info.html` does not list the new command (the page is not kept
+  in step with the command comments: part 1's note).
+
+## Findings
+
+### F1 (low, older, beside the item): a click's line read with a thing on the pointer puts that thing down
+
+Seen in my first cut of the controls R-left-copy-in-hand and R-left-text-in-hand, on the
+checkpoint's binary (`p3/logs/old-logdir.out`): RD copied by `c` (a copy on the pointer),
+or `t` and a text typed (a text on the pointer), then a log whose first line is `xschem
+select_at 0 0`: after it nothing is in hand, and the text typed is on the sheet (`texts
+{hello2303 word2303}`). A click's line given again acts as a click, and a click with a
+thing on the pointer is its put-down. So Tools > `Replay action log...` picked with a copy
+or a text on the pointer puts that thing down at the first click's line of the log. Older,
+the same on the build of before (the rows were red there in the same way before they were
+turned). It is the kind ruling 4 of part 1 left (a line read in the middle of a gesture);
+issue 2303's Limit "A log given again while something is in hand" says it. Not cured.
+
+### F2 (low, a probe's state, not the product's): at 1366x768 my two door roads began with a pin, not with the device
+
+The closing reader's records of these two roads at 1366x768 begin with `xschem select_at
+240 -290` (V1 clicked); mine began with `xschem select pin 4 0`: the real click on V1's
+place took V1's pin. The cause is my copy of the probe folder: the copy of the user's
+settings keeps the main window's place by the sheet's path, my scratch sheet has another
+path (`p3/` where the reader's has `c2/` and the pass's `r3/`), so the window opened at its
+default size (the drawing area 600x372 where the reader's was 1307x972), and at that zoom
+the click on the device's place is nearer its pin. The road still holds what it is for (a
+selection, a pin of V1, let go by the start; the replay ends as the session).
+Repaired in my folder (the `geometry` file of the settings copy now keeps the window's place
+under my sheet's path), and both roads run again (`-1366g`): they begin with `xschem
+select_at 240 -290`, as the reader's. Both runs are kept in `user3/logs/`.
+
+### F3 (low, a figure of mine corrected; nothing to decide): the issue's suite with the session log takes about 110 s
+
+`tests/headless/run_suites.sh --logdir test_put_down_selects_2303` took 89 s before this
+part (the second repair pass's figure) and takes 97 to 115 s with this part's rows (five
+runs, three on this copy's builds and one on each older build, read from the guard's file
+and the output's own time, the load between 12 and 16):
+well under the 200 s at which `run_suites.sh` ends a suite. My first figure for it (231 s)
+held the guard's wait of 120 s, and on that figure my runs set `SUITE_TIMEOUT=500`, which
+they did not need. Nothing is cut and nothing is to split.
+
+## Decisions that are the user's
+
+Searched before building (point 76): `doc/claude/issues` for the marks `THE RULING IS STILL
+THE USER'S` and `leave` .. `for me` together with "armed", "Escape", "replay door", "Replay
+action log", "context menu", "Insert key" (five files: 0679, 0872, 0688, 0632, 0636, on a
+printed remedy's key, an annotation repaint, the annotation mask, an autosave walk and a
+nudge; none on this question); issue 1619's open point 5 (its `rule` entry: the menu's
+wording and whether a replay runs into the current session or a fresh one) is the user's
+and is not touched: the door still replays where it is picked. `tests/headless/owed.sh
+show` (read only) printed two lines in this copy and named nothing of the replay door.
+
+No open card of this part: nothing was left unbuilt for a choice between two behaviours a
+card offers. Confirm cards (each a row of "Every choice built" above and an open point of
+issue 2303, built on the driver's recommendation, under the user's standing delegation,
+open for the user on the decisions page):
+
+13. **Tools > `Replay action log...` gives up a tool that only waits for its next click,
+    before the log's first line.** To undo: one line of `replay_action_log_run`.
+14. **Which tools**: a wire, a line, a waiting move or copy; not a shape begun.
+15. **Only when a person gives the log through the door**; not a script's call, not the
+    older typed command.
+
+## What the driver must decide
+
+1. **Open point 14** (a shape begun is not given up) and **15** (the older typed command
+   and a script's call are left): confirm, or rule the wider reading.
+2. **F1**: a card (leave), or a Limits line alone (it is in the issue as one).
+3. **The quiz topic** `{Session log: selections}` is full with this question (six of six).
+
+## Join
+
+- **`src/scheduler.c`**: one new static function after `undo_gives_up_wire_or_waiting()`,
+  one new arm in `xschem_cmds_e()` between `escape` and `escape_chars`, six comment lines
+  over `put_down_selects()`. Nobody else changes the file in this half.
+- **`src/xschem.tcl`**: `replay_action_log_run` has ONE line more, right after `incr
+  ::replay_door_began`; the new proc `replay_door_tool_given_up` stands before the comment
+  "The door raises in ONE case". Item P (second half) changes `replay_action_log_run`: the
+  landmark to keep is the order `incr ::replay_door_began`, then the line with
+  `replay_door_tool_given_up`, then `set alone_`; `/usr/bin/grep -n
+  'replay_door_tool_given_up' src/xschem.tcl` must show the proc and the one call. `replay_action_log` (the seam) and `replay_action_log_dialog`
+  are not touched.
+- **The meeting with issue 2327** (`::menu_pick_inside_begin`, `::menu_pick_inside_end`,
+  the two duties of `start_let_go_scope()`): not touched. The rows R press Tools > `Replay
+  action log...` and Tools > `Insert wire` through the menu's wrapper as it is in this copy
+  (`replay_door_by_hand` reads the wrapper's name from the call stack:
+  `menu_invoke_logged`, `menu_action_logged`): if the merged wrapper has another name on
+  the stack, rows R-wire-rest, R-w-alone, R-wire-begun, R-wire-menu, R-line-begun and
+  R-m-waiting turn red (the door would not see a person). Run rows R in the merged copy.
+- **Item B** (the END of a drag): row K1 holds three drags followed by `u` and one drag out
+  and back; its counts (52, 51) and its end are run in the merged copy.
+- **`src/startup_quiz_bank.tcl`**: one question, id `replay-door-gives-up-armed-tool`,
+  after `start-given-up-line-file-only`; its proof is `[P_sub escape_armed_tool]`,
+  `[P_proc ::replay_door_tool_given_up]` and `[P_body replay_action_log_run
+  {replay_door_tool_given_up}]`, all this item's alone. The topic is at its cap.
+- **`tests/run_regression.tcl`**: not changed.
+- **For the other tree** (point 91): the rule is one function and one call:
+  `armed_tool_given_up()` behind `xschem escape_armed_tool`, and the one line in that
+  tree's door where the file's lines begin to run. Where that tree's door has another test
+  for "a person gave it", that test stands in the line.
+
+## Not driven (point 121)
+
+- **The right button's menu with a real pointer**: the rows give the press and release of
+  the right button by `xschem callback` and answer the menu by a stand-in for `context_menu`
+  (the entry's number); the real menu was not posted and no entry was clicked.
+- **The Insert key with a real key**: by `xschem callback` (the key's code) in the rows.
+- **The two `-place` commands**: given bare by the rows; through their forms by the rows of
+  part 2 and of the first repair pass, and the form Add Wire Label with real keys at both
+  screen sizes (the road `l_put_wire`).
+- **The replay door with a tool armed, in the user's form**: driven with a real `w`, real
+  clicks and a real click on the box's `Yes` (above); the menu's entry was INVOKED, not
+  clicked, and the file chooser answered by a stand-in. The door typed in the Command
+  window: by the suite's row (the entry filled by the script, `ciw_exec`), not with real
+  keys. A line begun, `m` waiting, Tools > `Insert wire`: by the suite's rows only.
+- **The fifty gestures**: by `xschem callback` in the user's settings (the look's method),
+  not with a real pointer; the text form and the file dialog answered by stand-ins.
+- **The palette's entry, Tools > `Execute TCL command`, a key bound to the door**: not
+  driven.
+- **The door's box at 1366x768**: read where it stood in the two runs there (in view; its
+  `Yes` clicked); it is the box of issue 2240, not changed by this part.
+
+## What I ran
+
+Every start behind the one guard as the left side of the start's own `&&`, niced, off the
+user's screen (a private Xvfb with openbox), with `TMPDIR=/home/analog/t15/a`: `run.sh`,
+`user3/run_user3.sh` and the chains `c1.sh`, `c2.sh`, `c5.sh` (which runs `c3.sh`),
+`c6b.sh`, `c8.sh` and one last loop of five runs (each one script, one start after the
+other; `fam.sh` runs a plan file's suites). Logs: `p3/logs/`, `p3/user3/logs/`.
+The full regression was not run (not a builder's).
+
+**Builds.** `make -C src` twice, serial, each behind the guard: at 17:49:17 (rc 0, no
+warning: the C and the Tcl of the cure) and at 20:09:57 (rc 0, no warning: `scheduler.c`
+alone recompiled, after edits to its comments; `make -q -C src` answers 0 after it). The
+issue's suite was run again on all three arms on the second build.
+
+**The issue's suite** `test_put_down_selects_2303` (my runs set `SUITE_TIMEOUT=500`, which they did not need: F3):
+
+| binary | arm | verdict | file in `p3/logs/` |
+|---|---|---|---|
+| this copy before `make` (part 2's checkpoint's code) | `--logdir` | 10 FAILED (314 passed) | `old-logdir.out` |
+| the build of before the batch | `--logdir` | 248 FAILED (76 passed) | `base-logdir.out` |
+| this copy after the first `make` | `--logdir` | 1 FAILED (323 passed): K1 by my expected value | `n1-logdir.out` |
+| the same, the row K1 turned | `--logdir`, the display, `--nogui` | ALL PASS (324 checks), ALL PASS (36), ALL PASS (24) | `own.txt` |
+| the first reader's build of part 1's checkpoint | `--logdir` | 120 FAILED (207 passed) | `ck-logdir.out` |
+| this copy after the last `make`, with the rows R-cmd-wire, R-cmd-hand, R-relog and K1's two counts more | `--logdir`, the display, `--nogui` | ALL PASS (327 checks), ALL PASS (38), ALL PASS (26) | `own2.txt` |
+| the same, after one sentence more in the suite's head comment: the suite as it stands | `--logdir`, the display, `--nogui` | ALL PASS (327 checks), ALL PASS (38), ALL PASS (26) | `own3.txt`, `own4.txt` |
+
+The `skip:` lines of the last runs (none with `--logdir`): on the display (`--nolog`): rows
+W, L6 to L12, G, X, R-wire-rest-typed (no Command window there), R-relog, K1; with
+`--nogui`: rows W, L6 to L12, G, X, the rows R of the door (no menu bar), K1. Each names
+the arm it runs on.
+
+**Fences**, each ALL PASS: with `--nogui` `test_issue_stamp` (102 checks),
+`test_home_isolation` (123), `test_startup_quiz` (796), `test_selflog_grep_guard` (392),
+`test_registered_banner_1626` (10), `test_no_untitled_litter` (30), each of these six run
+twice (before and after my last edits of the source files: `fences.txt`, `last.txt`), and
+once `test_ase_saved_results_1705` (85), `test_snprintf_fmt_1608` (48),
+`test_ase_simchoice_1395` (31), `test_fluid_capture_1817`; on the display
+`test_startup_quiz` (881); with `--logdir` `test_startup_quiz` (881),
+`test_selflog_grep_guard` (396, twice), `test_no_untitled_litter` (31). After the last two
+edits (a sentence in the issue file, one in the suite's head comment) once more, with
+`--nogui`: `test_issue_stamp` (102), `test_selflog_grep_guard` (392),
+`test_registered_banner_1626` (10): `own4.txt`. `tclsh
+tests/headless/issue_stamp.tcl`: `ISSUE-STAMP: ok (0 problems)`. `tclsh
+/home/analog/gbs15/R15/check_lists.tcl /home/analog/g15a`: no stray entry, the bank
+complete. `info complete` is 1 for the suite, the bank and `src/xschem.tcl`.
+
+**The three suites the prompt names, with `--logdir`** (`three.txt`):
+`test_xschem_save_answers_1993`: ALL PASS (17 checks). `test_altf5_ciw`: FAIL, `un-bound
+Alt-F5 no longer raises CIW`; `test_action_log_libmgr`: NORESULT (exit 1). The two stand as
+the prompt says they were before this part (the same verdict and the same sentence);
+neither is registered in `tests/run_regression.tcl`, and neither names anything this part
+changes. Each was run once more on the build of before the batch
+(`/home/analog/g15base`, the user's tree at `ee873322f`; `base-altf5.out`,
+`base-libmgr.out`): the same FAIL with the same sentence and the same NORESULT (exit 1):
+they are red at `ee873322f`, before the batch.
+
+**The suites of the replay door, with `--logdir`** (the 38 registered suites whose text
+names the door or the Escape of a tool: `plan_door_logdir.txt`; `door.txt`, `door2.txt`):
+38 runs, 38 PASS, no FAIL, no TIMEOUT, no NORESULT. One `skip:` line
+(`test_save_asks_after_another_tabs_save_2096`, its row L5: measured and not asserted,
+older by its own words).
+
+**The runs the second repair pass did not make** (the prompt's point (g): 63 with
+`--nogui`, 63 on the display, `test_xschem_save_answers_1993` with `--logdir`; the list is
+`plan_notrun.txt`), ALL made: with `--nogui` (`fam_nogui.txt`) 63 runs: 57 PASS, no FAIL,
+no TIMEOUT, no NORESULT, and 6 that skip themselves whole there by their own first line
+(they need a display or Tk: `test_drag_keeps_selection`, `test_gesture_end_log`,
+`test_paste_at_log`, `test_rdw_keys_1245`, `test_rotmove_drop_log`,
+`test_sympin_drop_log`); on the display (`fam_gui.txt`) 63 runs: 62 PASS, no FAIL, no
+TIMEOUT, no NORESULT, and 1 that skips itself whole there (`test_placement_wire_gate`:
+"needs --nogui", issue 0355); `test_xschem_save_answers_1993` with `--logdir`: PASS (above).
+The `skip:` lines of rows (79 in the `--nogui` runs, 34 in the display runs) are in those
+two files, each with its reason (the session log is off on both arms). `sh notmade.sh`
+compares the plans with the verdict lines: no run of a plan is without a verdict.
+
+**In the user's form** (each start one xschem under a private Xvfb with openbox, 16 to 21 s;
+`user3/logs/`): the two door roads at 1366x768, a session and its replay each, twice (eight
+starts); the armed-tool script: its first cut three times (this copy at 1920x1080 and at
+1366x768, the build of before at 1920x1080) and its second cut three times (the same
+three). Every start ended with rc 0 and the sheet's folder holding the sheet alone.
+
+Not run: the full regression; the suites outside the plans named here.
+
+## About my own runs
+
+- **Time**, by `date`: begun 17:31:30. The last edit of the product's C and Tcl: 17:54:43
+  (`src/scheduler.c`, a comment) and 18:06:38 (`src/xschem.tcl`, a comment); of the suite's
+  rows: 18:26:15. After that: the closing runs, this receipt, one sentence in the issue file
+  and one in the suite's head comment (20:32). The building took under an hour of the clock,
+  inside the 110 minutes. The last start ended at 21:43:18; this receipt was closed at 21:45:10.
+- **The guard**: every start behind it, as the left side of the start's own `&&`. It held
+  my starts for 11523 s in all (the lines `ok_to_run: waited` of `logs/*.guard` and
+  `user3/logs/*.guard`, and `logs/guard_notes.txt` for one whose file a later run of the same
+  name wrote over). The longest: ONE start, held from 18:01:26 to 20:05:34 (7442 s) while
+  the load stood between 15 and 30 with other sessions' work (layout and simulator runs,
+  none of mine). After it the load stayed near the guard's bound, and a start waited between
+  nothing and fifteen minutes.
+- **One thing at a time**: each chain is one script that makes one start after the other;
+  a chain was started only after the one before had ended (`c1.sh`, `c2.sh`, `c5.sh`,
+  `c6b.sh`, `c8.sh`, the last loop). A chain was ended by my own switch file `STOP_FAM`, which a loop reads
+  before its NEXT start: no process was stopped, and no `kill`, `pkill` or `killall` was
+  run. The waits between were bounded polls of a log file.
+- **The plan changed, and how**: the closing runs were planned as one chain (the issue's
+  suite, the fences, 38 suites of the replay door with `--logdir`, then the 129 runs the
+  prompt's point (g) names). With a start waiting minutes at the guard that chain would
+  have run for many hours, so I reordered it three times, most telling first: the last
+  build and the issue's suite on three arms; the user's-form roads; the text fences; the
+  three suites the prompt names with `--logdir`; the door suites, those first that give the
+  door by hand in a sheet where a tool was armed; then the family's `--nogui` runs, then
+  its display runs. In the end the
+  load fell (near 21:00) and EVERY run of the plan was made: none is left out.
+- **Nothing left behind**: the newest `/tmp/Xschem.log*` is still `/tmp/Xschem.log.5` of 14
+  December 15:29:00 (read before my first start and after my last): no start of mine wrote
+  there. My starts in the user's form wrote their logs in my own `TMPDIR`
+  (`/home/analog/t15/a/Xschem.log*`), removed at the end by their whole paths. No folder
+  `/tmp/xschem_emergencysave_*` was touched. No autosave file and no untitled sheet in
+  `/home/analog/g15a` or `/home/analog/g15base`; `git -C /home/analog/g15base status
+  --short` is empty; `git status --short` in the copy shows the seven changed files, this receipt and
+  nothing untracked; `p3/user3/sheet/` holds the scratch sheet alone. `df -h /mnt/c`: 108G
+  free at the end (109G at the start).
+- **The binary's md5 moved at the second build** although only comments of `scheduler.c`
+  had changed since the first: that file holds the date and the time of its own compile
+  (`__DATE__`, `__TIME__`), so every rebuild of it moves the md5. Every arm of the issue's
+  suite was run again on the second build all the same.
+- **A row of the suite's own fault, twice** (both said above): the two controls with a
+  thing in hand (F1) and K1's first expected value.
+- **A probe's state of my own making** (F2): the window's place in my copy of the settings.
+- **Point 120** (a first paint): the give-up erases the rubber line of a wire begun at the
+  pointer's last place of the drawing area, as Escape does, and the door redraws the sheet
+  at its end; nothing of this part paints a window for the first time.
+- No permission check refused a command. Nothing is committed. Nothing was written outside
+  the copy, `/home/analog/gbs15/R15/A/p3/` and `/home/analog/t15/a`.
+
+# Part 3, the repair pass
+
+Builder's receipt, written 15 December 2026 (begun 22:53:28 by `date`). On top of the
+checkpoint `40b6aceac` with part 3 uncommitted; nothing is committed. Built to the driver's
+rulings on the second reading of part 3 (`/home/analog/gbs15/R15/rulings15_A3.md`, rulings 1
+to 9; ruling 10 names what is not touched). Folder of this pass:
+`/home/analog/gbs15/R15/A/r4/` (`logs/`, `user/`, the probes `m1.tcl`, `m5.tcl`, `p2.tcl`,
+`p4.tcl`, the runners `go.sh`, `chain.sh`, `chainf.sh`, `user/run_user.sh`).
+
+**C functions and Tcl procs changed or added:**
+
+| name | file | what changed |
+|---|---|---|
+| `in_hand_or_begun()` | `src/scheduler.c` | NEW, static, before `armed_tool_given_up()`: 1 when a bit of `ui_state` is up beside `SELECTION` and the one mask of what only waits, `ARMED_TOOL_WAITS` (`STARTWIRE`, `STARTLINE`, `MENUSTART` and, since ruling 12, `NET_HILIGHT`, `NET_UNHILIGHT`, `DESEL_MODE`); changes nothing |
+| `armed_tool_given_up()` | `src/scheduler.c` | the test is ONE: a bit of the mask `ARMED_TOOL_WAITS` is up and `in_hand_or_begun()` answers 0; the second test (which word of `ui_state2`) is gone, so every command that only waits is given up. Since ruling 14 the one call is repeated while a bit of the mask is up, once for each bit of the mask at most (the last section) |
+| `xschem()`, arm `in_hand_or_begun` (`xschem_cmds_i()`) | `src/scheduler.c` | NEW arm after `incr_hilight_color`: answers 1 or 0 |
+| the comments over `put_down_selects()` and of the arm `escape_armed_tool` | `src/scheduler.c` | reworded; no code |
+| `replay_door_in_hand` | `src/xschem.tcl` | NEW proc after `replay_door_tool_given_up`: `xschem in_hand_or_begun` under a `catch` |
+| `replay_action_log_run` | `src/xschem.tcl` | (1) NEW, after `replay_of_itself` and before the question over unsaved work: `if {!$inside_ && [replay_door_by_hand [info level]] && [replay_door_in_hand]}`: the sentence, the typed door's own line (`replay_door_typed_line 0`), `return 0`; (2) the give-up's condition is `$inside_ || [replay_door_by_hand [info level]]` (it was `!$inside_ && ...`) |
+| the comment over `replay_door_tool_given_up` | `src/xschem.tcl` | reworded; no code |
+
+**Other files:** the suite (`tests/headless/test_put_down_selects_2303.tcl`: the rows
+R-wait-*, R-held-*, R-quiet-*, R-inside-*, R-tab-not-in-front, R-relog-typed-wire*,
+R-held-relog, R-held-lines, R-cmd-asked, G-ctx-text-nosel-put, G-ctx-paste-nosel-put; the
+three controls R-left-copy-in-hand, R-left-text-in-hand and R-left-rect-begun are gone, their
+states are rows R-held-* now; the head comment and the comments of the roads of the right
+button's menu), the tip (`src/startup_quiz_bank.tcl`: the same question, its `why` and its
+proof), the issue file (stamp `open=18`, the head, five Limits, the door's paragraphs, the
+table's three rows, open points 13 to 18, the suite's section), the spec (two bullets of
+section 3b), `doc/claude/TEST_LESSONS.md` (one bullet reworded, two new), this receipt. Not
+changed: `src/select.c` (`unselect_all()`), `src/callback.c`, `src/xschem.h`,
+`tests/run_regression.tcl` (no new suite: ruling 9 below), the door's question and its
+words, `::menu_invoke_logged`, `move_objects()`.
+
+## What is built, by ruling
+
+| ruling | built | rows |
+|---|---|---|
+| 1 (every command that only waits is given up) | `armed_tool_given_up()`: one test | R-wait-<command>-alone, -put, -click-put for the key `r`, Shift-P, Shift-C, Ctrl-Shift-C, View > `Zoom box`, the two wire cuts of Tools, Shift-D, Shift-R and Shift-F with nothing selected, Edit > `Push schematic` with nothing selected, the toolbar's rectangle, polygon, arc and circle |
+| 2 (a person's door does not start with a thing in hand or a shape begun) | `in_hand_or_begun()`, `xschem in_hand_or_begun`, `replay_door_in_hand`, the test in `replay_action_log_run` | R-held-* (one row a state of the suite's list `HELD`; the three click modes left it with ruling 12), R-held-move-unsaved, R-held-move-then-click-u, R-held-move-typed, R-held-relog, R-held-lines; not refused: R-held-not-script, R-held-not-inside; a quiet window: R-quiet-selection, -hilight, -down, -wire-rest, -crosshair, -readonly, -waveforms |
+| 3 (the door's line inside a replay gives the tool up) | the one condition | R-inside-record, R-inside-chooser, R-relog-typed-wire, R-relog-typed-wire-begun; controls R-inside-record-quiet, R-inside-norecord, R-inside-otherfile |
+| 4 | one Limits sentence (issue 2303) | none |
+| 5 | the comments, the names' explanation and the issue's table say that a person reaches the three entries with nothing selected only; `Paste clipboard` everywhere | G-ctx-text-nosel-put, G-ctx-paste-nosel-put (each with `persistent_command` on and off) |
+| 6 (a) to (e) | the issue, the spec, the lesson, the tip's `why`, the comments, open points 13 to 15 rewritten | R-tab-not-in-front for (c) |
+| 7 | the Limit "A start made by a toolbar button while a menu entry's form waits" reworded | none |
+| 8 | the tip reworded, no new question | `test_startup_quiz` on three arms |
+| 9 | measured: the suite stays one suite | below |
+
+NOT built, and why: nothing of rulings 1 to 9 is left out. `unselect_all()` is not changed
+(ruling 2). At a script's call of the runner, the older typed command and `source` nothing
+is refused and nothing is given up (rulings 2 and 3): Limits.
+
+## Every bit of `ui_state` at a person's door
+
+| bit | what it is | the door | why |
+|---|---|---|---|
+| `STARTWIRE` 1 | a wire begun, or the wire tool resting | gives it up | part 3; Escape stores nothing |
+| `STARTRECT` 2 | a rectangle begun | refuses | a shape begun (ruling 2) |
+| `STARTLINE` 4 | a line begun or resting | gives it up | part 3 |
+| `SELECTION` 8 | something is selected | runs with it up | no gesture: rows R-quiet-selection, R-wait-*-put |
+| `STARTSELECT` 16 | a selection rectangle being dragged | refuses | ruling 2 |
+| `STARTMOVE` 32 | a move under way (also up with a paste, a symbol, a text, a pin) | refuses | ruling 2 |
+| `STARTCOPY` 64 | a copy on the pointer | refuses | ruling 2 |
+| `STARTZOOM` 128 | a zoom box begun | refuses | ruling 2 |
+| `STARTMERGE` 256 | a paste on the pointer | refuses | ruling 2 |
+| `STARTPAN` 512 | a pan under way | refuses | ruling 2 |
+| `PLACE_TEXT` 1024 | a text on the pointer | refuses | ruling 2 |
+| `STARTPOLYGON` 2048 | a polygon begun | refuses | ruling 2; Escape stores one of three points |
+| `STARTARC` 4096 | an arc or a circle begun | refuses | ruling 2 |
+| `PLACE_SYMBOL` 8192 | a symbol on the pointer | refuses | ruling 2 |
+| `START_SYMPIN` 16384 | a pin on the pointer | refuses | ruling 2 |
+| `GRAPHPAN` 32768 | a drag inside a graph | refuses | the letter of ruling 2; NOT driven (it needs a button held) |
+| `MENUSTART` 65536 | a command waits for its first click | gives it up, whatever `ui_state2` says | ruling 1 |
+| `GRABSCREEN` 131072 | Tools > `Grab screen area` waits | refuses | the letter of ruling 2. Measured by a probe (the entry invoked by the script): refused. The Escape key does NOT end this state (measured through the engine's key entry: the bit stays), so the sentence's cure is untrue there; the entry and the key `Print` take a global grab on the drawing area (read), so a person cannot reach the door with it up: NOT driven with a real pointer |
+| bit 18 | free | - | - |
+| `DESEL_AREA` 524288 | an area of deselecting being dragged (with `STARTSELECT`) | refuses | NOT driven |
+| `NET_HILIGHT` 1048576, `NET_UNHILIGHT` 2097152 | the click modes of the net highlight | gives it up | ruling 12 (ruled by the driver; card 2 below). First built as "refuses" |
+| `DESEL_MODE` 4194304 | the click mode that deselects one at a time | gives it up | ruling 12 (ruled by the driver; card 2 below). First built as "refuses" |
+
+A pending descend whose `MENUSTART` a release already took down (`MENUSTARTDESCEND` in
+`ui_state2` alone) is neither given up nor refused: no bit of `ui_state` says it. Read, not
+driven. (Driven since, for ruling 13: the last section of this receipt. A person reaches it
+with a click mode's bit beside it, and there the door gives both up.)
+
+## Ruling 1: each waiting command, the Escape key there, and the give-up
+
+On the copy as it stood (`r4/logs/red1-L3.txt`, `red1-L2.txt`; `python3 sum1.py <file>`
+prints one line a state): in each of the fifteen states of the table above the door left
+the command armed (`65536/<word>`), the replay ended with V1 (or the click's RD) selected,
+and the Delete key took V1 (RD). The Escape key in the same state: `ui_state` goes to 0, the
+selection stays, no shape, wire or text is stored. After the build (`aft1-L3.txt`,
+`aft1-L2.txt`, and the rows): the door gives the command up, the replay ends with R77 alone
+selected, the Delete key takes R77 and `u` brings it back. The rows R-wait-*-alone press the
+Escape key and pick the door in the same state and read the same four things after each
+(the bits 0, the selection kept, nothing stored, the sheet not marked modified), the same
+`ui_state2` after both, and no prompt in the status line after the door that the key takes
+away. No command's give-up stores, deletes or changes anything on the sheet: none is left
+out. The pending descend and the pending rotate or flip: `ui_state2` and the status line
+read the same after the door as after the key (the descend's prompt is blanked by both; the
+rotate's hold is the key's own business, the same after both). The highlight on the sheet
+was NOT compared in pixels.
+
+## Ruling 2: what the refusal leaves, and what a person sees
+
+Rows R-held-* read, before the door and after it: both words of the window's state, the
+sheet with each device's place, the wires, the texts, the pins, the shapes, the selection,
+the modified mark, the pointer's last place, the resting command; and the sentences the
+Command window was handed, how often the door asked, how many replays began. All the same,
+one sentence, no question, no replay. The undo stack's depth has no reader: it is measured
+by what `u` does (row R-held-move-then-click-u: after the refusal a click puts V1 down at
+60,60, one `u` brings the whole bench back, a second `u` changes nothing).
+
+The sentence: `# replay: {<file>} was not replayed: the schematic window it would run in has
+something on the pointer or a shape begun; put it down or press Escape, then replay
+again.` (first built with ", a shape begun or a click mode on": the click modes are given
+up since ruling 12, so the words went). It is handed to the Command window (`ciw_echo`, tag
+`error`), as the door's other refusals, and the Command window then comes in front (ruling
+11). The session's log gains what those write: `# declined:
+replay_action_log_dialog` at the menu's entry, `# declined: replay_action_log_run <file>`
+at the typed door (`r4/logs/p4.txt`).
+
+- **With a Command window open** (`--logdir`; the user's form): the window holds the line.
+  In the user's form it lay UNDER the schematic window as first built (measured: `above the
+  schematic window: 0`, at 1366x768 the drawing area on top at its middle, at 1920x1080 the
+  Tip of the day). Since ruling 11 the Command window comes in front after the sentence: a
+  person sees the sentence in red over the sheet, the thing still hangs and the keyboard
+  is still in the drawing area (the last section; picture
+  `r4/user/pics/u3f-1366-refused.png`).
+- **With none** (the display arm, `--nolog`): `ciw_echo` returns at once; nothing is said
+  anywhere. The status line is not written.
+
+## With real keys and a real pointer (the user's form)
+
+`user/run_user.sh`: the start line `./sky130A/run.sh <a scratch copy of tb_bandgap.sch>
+--norecent` from the copy's root, a copy of the user's settings in my folder
+(`XSCHEM_TEST_HOME`), a private Xvfb under openbox, XTEST (`user/xt.py`), the real menu bar,
+the real file chooser. Records: `user/logs/`.
+
+1. **A click on V1, the key `r`, Tools > `Replay action log...`, the put-down log**
+   (`u1.tcl` with `U_TOOL=r`; `u1-r-1366.txt`, `u1-r-1920.txt`): after `r` the command waits
+   (`in hand 65536`, `ui_state2` 4); after the chooser nothing is armed and the text alone is
+   selected; the Delete key with the pointer on V1 takes the text (26 devices stay); `u`
+   brings it back. The same at 1366x768 and 1920x1080. (At 1366x768 the script set the main
+   window to 1340x690 and minimized the Library Manager and the Tip of the day.)
+2. **V1 clicked, `m`, the pointer moved, then Tools > `Replay action log...` with the
+   pointer** (`u2m.tcl`; `u2m-1366.txt`, `u2m-1366b.txt`, `u2m-1920.txt`): V1 hangs at 330
+   -230 (`in hand 32`). `Tools` clicked on the real menu bar: the menu opens while V1 hangs,
+   and V1 stays at 330 -230 (the move does not end on the way and does not follow the
+   pointer over the menu). The entry clicked: the real chooser opens; the log's name typed,
+   Return. Then: no box, V1 still at 330 -230 and in hand, V1 selected, nothing of the log
+   on the sheet, the sheet not marked modified; the Command window holds the sentence and
+   lay under the schematic window in these three starts (before ruling 11; in front since:
+   `u3f-1366.txt`, the last section). The pointer back on the sheet and a real click: V1 is
+   put down at 330 -230 (16 wires). `u`: V1 is back at 240 -290 (11 wires); a second `u`
+   changes nothing. The session's log: the click, `# declined: replay_action_log_dialog`,
+   `xschem move_objects 90 60 kissing stretch`, `xschem undo`, `xschem undo`. The same at
+   both sizes. So the refusal IS reached with a real pointer.
+
+## Rows, and how each was seen red
+
+**On the copy as it stood, before a line of `src/` was changed** (the suite with this
+pass's rows, `--logdir`: `r4/logs/red-suite-logdir.out`): **71 FAILED (339 passed)**. Red:
+the 45 rows R-wait-* (the command stays armed, V1 or RD selected at the end); the 16 rows
+R-held-<state> and R-held-move-unsaved, R-held-move-then-click-u, R-held-move-typed,
+R-held-relog, R-held-lines (the door ran: `# replayed action log`); R-inside-record and
+R-inside-chooser (the wire command stays armed, V1 selected); R-relog-typed-wire and
+R-relog-typed-wire-begun (the fresh xschem ends with V1 selected and the wire command armed
+where the session has R77 and nothing armed); and R-quiet-readonly by the row's own fault
+(below). Green there, as controls: R-quiet-selection, -hilight, -down, -wire-rest,
+-crosshair, R-inside-record-quiet, R-inside-norecord, R-inside-otherfile, R-held-not-script,
+R-held-not-inside, R-tab-not-in-front, the four rows G-ctx-*-nosel-put, K1 and every older
+row. The probes' red records: `red1-L2.txt`, `red1-L3.txt` (ruling 1), `red2.txt` (ruling
+2: the reader's five states and a pin in hand, a rectangle begun, a polygon begun of two
+and of three points, an arc begun, a selection rectangle, a zoom box, a pan, two click
+modes), `red3.txt` (ruling 3: `typed-xschem-wire` and the wire begun: `END DIFFERENT`).
+
+**Rows of my own fault, turned:** R-quiet-readonly expected the put-down in a read-only
+window (the window refuses that line, as before: the row now says the door starts and the
+replay stops at the line); the ten rows R-wait-*-alone of the keys and the toolbar read the
+pointer's place in the status line as a prompt (`g1-logdir.out`: 10 FAILED), then a list
+built wrong (`g2-logdir.out`: 15 FAILED); the quiz's `why` was 459 characters where its
+budget is 420 (`test_startup_quiz` 1 FAILED on each arm, row A9; shortened). R-cmd-asked
+and R-quiet-waveforms were added after `make` and were not run on the copy as it stood.
+
+Row K1 and every count it pins are unchanged, and no older row changed its expected value.
+
+## Ruling 9: the suite's time
+
+`run_suites.sh --logdir test_put_down_selects_2303`, this pass's runs: 89 s (the red run),
+86, 78, 81, 85, 57 and 64 s, the load between 4.9 and 9.9. Before the pass's rows I did not run
+it myself: the second reader measured 104, 79 and 83 s, part 3's builder 97 to 115 s. Under
+150 s: the rows stay in the issue's suite and no suite is registered.
+
+## Every choice built that the rulings do not spell out; each is a confirm card
+
+1. **The engine's answer is a command of its own, `xschem in_hand_or_begun`** (1 or 0; it
+   changes nothing; you can type it). The other option: a word of `xschem
+   escape_armed_tool`; an xschem that does not know the word would give the tool up where
+   it was only asked. To undo: the arm in `xschem_cmds_i()` and `replay_door_in_hand`.
+2. **A click mode (net highlight, net unhighlight, deselect one at a time) is given up,
+   not refused** (ruled by the driver: these are commands that only wait and hold no
+   object). Measured: the Escape key ends each of the three and stores nothing, and the
+   door now leaves the window as the key does (rows R-wait-hilight-mode-*,
+   R-wait-unhilight-mode-*, R-wait-deselect-mode-*). First built as a refusal. To change
+   it: the one mask `ARMED_TOOL_WAITS` that both tests read.
+3. **The sentence's words** (above; "or a click mode on" went with ruling 12). It says "the schematic window it would run in"
+   because the window asked is the current one, which need not be the one whose menu you
+   picked. To change them: the one `ciw_echo` line in `replay_action_log_run` and the
+   pattern `::REFUSED2303` of the suite.
+4. **After the sentence the Command window comes in front of the schematic window** (ruled
+   by the driver: a refusal nobody sees names no cure), by the tree's own way at a replay's
+   stop (`replay_stop_front`). Measured with a real pointer at 1366x768, V1 on the pointer:
+   V1 still hangs at its place, the keyboard is still in the drawing area, a click puts V1
+   down and `u` brings it back, the Escape key ends the move. First built with the sentence
+   in the Command window alone, under the schematic window. To undo: the one call after the
+   sentence; row R-held-front turns.
+5. **You answer the file chooser first and are refused then.** The sentence names the
+   file, as the door's other refusals do. The other option: refuse before the chooser
+   opens (in `replay_action_log_dialog`), with a sentence that names no file. To change
+   it: the same test with `replay_door_in_hand` at the head of `replay_action_log_dialog`,
+   and the typed door keeps the one in `replay_action_log_run`.
+6. **The refusal stands after the door's checks of the file** (a file that cannot be read
+   says its own sentence first) and before the question over unsaved work. The other
+   option: before the checks of the file (a file that cannot be read is then not named
+   while a thing is in hand). To change it: move the block of the refusal up in
+   `replay_action_log_run`, above the checks of the file.
+7. **The door is refused wherever `replay_door_by_hand` says a person gave it**: the
+   menu's entry and the typed door (driven by rows), Tools > `Execute TCL command`
+   (driven by the closing read's probe: it holds; no row), and by that proc the palette's
+   entry (read, driven by nobody). To change it: the test of `replay_door_by_hand`.
+8. **Three controls of part 3 became refusal rows**: R-left-copy-in-hand,
+   R-left-text-in-hand, R-left-rect-begun are R-held-copy-in-hand, R-held-text-in-hand,
+   R-held-rect-begun.
+9. **The tip keeps its question; its `why` and its proof are new** (the proof also asks
+   for the new command, the new proc and its call).
+
+## Limits (each is in issue 2303's Limits)
+
+The log given with a thing in hand by a script's call, the older typed command, `source`
+or a door's line inside a replay (the measured ends); the tool given up where no line then
+runs; nothing told at a script's call, the older command and `source`; a log of a session
+of an earlier build of this issue; which window; the toolbar button while a form waits.
+
+## Not driven
+
+- With a real pointer: the refusal with a copy, a paste, a symbol, a text, a pin or a shape
+  begun (the move alone); the waiting commands other than `r`; the typed door with real
+  keys; the door's box (not on these roads).
+- The palette's entry, Tools > `Execute TCL command`, a key bound to the door, with a thing
+  in hand.
+- `GRAPHPAN`, `DESEL_AREA`, the screen grab at a person's door, a pending descend whose
+  `MENUSTART` is already down with no bit of `ui_state` up (with a click mode's bit beside
+  it: driven, the last section), two separate windows (the second reader's probe stands).
+- The highlight of a pending descend or rotate in pixels.
+- The redo and the form of the key `q` after the door.
+- A netlist of the states of the Limit.
+- `doc/claude/TEST_LESSONS.md` sections 3 and 5 were read by their bullets' first lines and
+  the bullets on the session log and the replay, not whole.
+- The full regression (not a builder's).
+
+## What I ran
+
+Every start behind the guard as the left side of the start's own `&&`, niced, off the
+user's screen (a private Xvfb with openbox), `TMPDIR=/home/analog/t15/a`, one after the
+other (`r4/logs/RUNS.txt`). The guard held no start (no file `*.guard` holds a wait).
+
+**The build**: `make -C src` once, serial (`r4/logs/make1.out`): rc 0, no warning, as
+before the pass; `make -q -C src` rc 0 at the end.
+
+**The issue's suite at the end of the repair pass**: ALL PASS on `--logdir`, the display
+and `--nogui` (`r4/logs/end-*.out`). Its counts moved with rulings 11 to 14; the last runs
+are named in the last section, with the files that hold them.
+
+**`test_log_ends_as_session_2241`**: ALL PASS on `--logdir` (73), the display (10),
+`--nogui` (10). **`test_startup_quiz`**: ALL PASS 881, 881, 796.
+
+**The door's family, with `--logdir`**: the 54 other suites of the tree whose text names
+`replay_action_log_run`, `replay_door_by_hand`, `escape_gesture_keeping_selection` or
+`undo_gives_up_wire_or_waiting`, and four more of the door's and of `u` (58 runs:
+`logs/fam-*.out`, `logs/famld.verdicts`): 58 PASS, no FAIL, no TIMEOUT, no NORESULT. On the
+display and with `--nogui` (`logs/door7.verdicts`): `test_replay_door_1619`,
+`..._asks_once_over_unsaved_work_2240`, `..._writes_its_file_2294`,
+`test_typed_replay_asks_at_quit_line_2229`, `test_u_gives_up_a_line_or_a_shape_2045`,
+`test_u_steps_a_wire_run_2007`, `test_selflog_grep_guard`: 14 PASS. The other 51 suites of
+the family were run on the `--logdir` arm alone.
+
+**Fences**: `--nogui` ALL PASS: `test_issue_stamp` (102), `test_home_isolation` (123),
+`test_registered_banner_1626` (10), `test_snprintf_fmt_1608` (48),
+`test_own_deselect_line_2278` (9), `test_selflog_grep_guard` (392); `--logdir`:
+`test_own_deselect_line_2278` (38), `test_selflog_grep_guard` (396);
+`tests/headless/test_action_replay.sh`: `RESULT: ALL PASS` (rc 0). `tclsh
+/home/analog/gbs15/R15/check_lists.tcl /home/analog/g15a`: no stray entry, no duplicate,
+the bank complete. `tclsh tests/headless/issue_stamp.tcl`: `ISSUE-STAMP: ok (0 problems)`.
+`info complete` 1 for the suite, the bank and `src/xschem.tcl`.
+
+**The two older reds, once each with `--logdir`**: `test_altf5_ciw` FAIL, `un-bound Alt-F5
+no longer raises CIW` (the same row and sentence as in the second reader's run of before
+this pass); `test_action_log_libmgr` NORESULT, exit 1 (the same).
+
+**Probes** (each one start of 1 to 8 s): `m1.tcl` four times, `p2.tcl` twice, `m5.tcl`
+twice, `p4.tcl` once; in the user's form five starts of 25 to 29 s.
+
+## About my own runs
+
+- **Time** by `date`: begun 22:53:28; the red runs until 23:09; `make` at 23:10; the rows
+  green on three arms at 23:16; the user's form 23:18 to 23:21; the papers and the closing
+  runs until 23:52. The guard's waits: none.
+- **One chain was moved to the background by the harness** when it passed 180 s (the
+  issue's suite and the quiz on three arms, six starts one after the other); I started
+  nothing else until it had ended, and kept every later call under that time.
+- **Nothing left behind**: the newest `/tmp/Xschem.log*` is `/tmp/Xschem.log.5` of 14
+  December 15:29:00 at the end (not read before my first start: the second reader's record
+  of 22:48 names the same file). The session logs of my five starts in the user's form
+  were written into my `TMPDIR` and moved to `r4/user/sessionlogs/` by their whole paths;
+  my `TMPDIR` is empty. No folder `/tmp/xschem_emergencysave_*` was touched (their count
+  was not read before my first start). `git status --porcelain` in the copy: the eight
+  modified files of part 3, nothing untracked; `/home/analog/g15base` and
+  `/home/analog/g15trunk`: clean. No autosave file and no untitled sheet in the copy.
+- No permission check refused a command. No `kill`, `pkill` or `killall`. Nothing written
+  outside the copy, `/home/analog/gbs15/R15/A/r4/` and `/home/analog/t15/a`.
+
+## Join
+
+- **`src/scheduler.c`**: the mask `ARMED_TOOL_WAITS`, `in_hand_or_begun()` and
+  `armed_tool_given_up()` (the one call repeated for each bit of the mask at most) after
+  `undo_gives_up_wire_or_waiting()`; one arm in `xschem_cmds_i()`.
+- **`src/xschem.tcl`**: `replay_action_log_run` has the refusal's block right after
+  `replay_of_itself` and before the line of issue 2240's question; the give-up's line still
+  stands right after `incr ::replay_door_began`, with the condition `$inside_ ||
+  [replay_door_by_hand [info level]]`. `/usr/bin/grep -n
+  'replay_door_in_hand\|replay_door_tool_given_up' src/xschem.tcl` shows two procs and two
+  calls.
+- **The menu wrapper of issue 2327**: read, not changed. The rows R-wait-*, R-held-* and
+  R-quiet-* press menu entries through the wrapper of this copy; in the merged copy run
+  rows R, K1 and G on `--logdir` and the display arm (the driver's list).
+- **For the other tree**: two functions and two calls: where that tree's door has another
+  test for "a person gave it", that test stands in both lines.
+
+# Part 3, three rulings on the repair pass's choices (11, 12, 13)
+
+Built on top of the repair pass, uncommitted, in the same copy. Cards 2 and 4 above are
+rewritten to the rulings; cards 1, 3 and 5 to 9 stand (card 3's sentence lost five words).
+
+| ruling | built | measured | rows |
+|---|---|---|---|
+| 11: the Command window comes forward after the refusal | one line, `catch { replay_stop_front }`, after the sentence in `replay_action_log_run` | FIRST, with a real pointer at 1366x768 in the user's form (`r4/user/logs/u3f-1366.txt`, `u3f-1366-esc.txt`): V1 clicked, `m`, the pointer moved, Tools and its entry on the real menu bar, the name typed in the real chooser. After the refusal: `in hand 32`, V1 at 330 -230 where it hung, the keyboard in `.drw`, no grab, the Command window above the schematic window with the sentence in red (`r4/user/pics/u3f-1366-refused.png`). Then a real click on the sheet: V1 is down, nothing in hand; `u`: V1 back at 240 -290, the wires as before. In the second start the real Escape key instead: the move ends, V1 at 240 -290, the sheet not marked modified | R-held-front: red with the line taken out (1 FAILED, 421 passed, `r4/logs/red11.verdicts`), green with it |
+| 12: the click modes are given up | one mask, `ARMED_TOOL_WAITS`, read by `in_hand_or_begun()` and `armed_tool_given_up()` | the Escape key in each first (`r4/logs/red1-L3.txt`: each bit down, nothing stored, V1 kept in the deselect mode); after the build the door against the key (`r4/logs/p5c.txt`, lines MODE): the same end, nothing stored, the sheet not marked modified. None stays refused | R-wait-hilight-mode-*, R-wait-unhilight-mode-*, R-wait-deselect-mode-* (three each); R-held-hilight-mode, R-held-unhilight-mode and R-held-deselect-mode are gone |
+| 13: the descend that waits whose start is already down | no code beside ruling 12's mask | a person reaches it: Edit > `Push schematic` with nothing selected, the key `9` of the Cadence key set (`xschem hilight_net_interactive`), a click on the empty sheet: `ui_state` 1048576, `ui_state2` 32768 (`r4/logs/p5c.txt`). The Escape key there: both down, command mode back, nothing stored. The door there: the same, and the log's put-down is selected. Before ruling 12 the door refused there (the click mode's bit). The same descend with NO bit of `ui_state` up: reached by none of the roads driven (a click on the empty sheet, a drag, a middle-button pan, the key `w`, the menu's wire, the two net click modes, a resting wire command before the descend); a Limits sentence, read and not driven | R-wait-descend-burned-alone, -put, -click-put |
+
+`GRABSCREEN`: no code; one Limits clause in the issue (the pointer is held for the whole
+screen, so a person cannot reach a door there).
+
+**No row of issue 2252's suite reads where the Command window lies at a stop** (no row of
+`test_tab_line_that_makes_none_stops_replay_2252.tcl` asks the stacking, and no suite
+names `replay_stop_front`). Row R-held-front reads it the way issue 2013's row W5 does
+(`tests/headless/test_ase_run_key_minimized_ciw_2013.tcl`: `wm stackorder`, each answer
+waited for with an end).
+
+**Two starts of a probe stood** (`p5`, `p5b`): a road of mine opened a form that waits (the
+descend's click on a device; `Push schematic` with V1 selected). Each ended at its own
+`timeout 400`; nothing was signalled, and nothing else was started meanwhile. The third
+(`p5c`) has a deadline of its own and no such road.
+
+Seen beside the rulings, not changed: with the descend waiting, the key `w` or Tools >
+`Insert wire` and a click leave a wire begun with command mode still suspended (`p5c.txt`,
+roads armed-then-wire-clicks and armed-then-menu-wire-click). Older; not of this issue.
+
+The tip `replay-door-gives-up-armed-tool` is unchanged: its `why` is still true (a click
+mode is a tool that only waits for a click; the Command window says the cure).
+
+Papers: issue 2303 (the Limit of a thing in hand, two new Limits, the door's paragraphs,
+open points 14, 16 and 17), `doc/claude/specs/action_logging.md` (the two bullets of
+section 3b), the comments over the two C tests, over `replay_door_tool_given_up` and
+`replay_door_in_hand`, the suite's head.
+
+## Ruling 14: a click mode beside a tool that waits (the closing read's F1)
+
+Made by ruling 12's build: with the deselect mode (the key `d`) beside a wire or a line, or
+the highlight mode beside the deselect mode, ONE call of the give-up ended the mode alone
+(`abort_operation()` has an arm of its own for the deselect mode and returns there), a tool
+was still armed when the log's first line ran, and the replay ended with the session's
+selection: the fault of the issue itself, one key further on.
+
+**Built**: in `armed_tool_given_up()` the one call is repeated while a bit of
+`ARMED_TOOL_WAITS` is up and `in_hand_or_begun()` answers 0. The bound is the mask's own
+count: the loop starts with `left = ARMED_TOOL_WAITS` and takes one bit off `left` at each
+turn (`left &= left - 1`), so it turns once for each bit of the mask at most and no figure
+is written anywhere. It returns 1 when something was given up, also where a bit should
+still wait after the last turn. Not a refusal. Kept: a mode alone ends at the first call,
+as one press of Escape ends it (rows R-wait-*-mode-alone, unchanged and green); a further
+call stores nothing (the rows read `stored 0`); a thing in hand beside the mode is still
+refused and untouched (row R-held-move-beside-deselect-mode, which reads both bits).
+
+**Rows, RED first on the copy as it stood** (`r4/logs/red14-logdir-*.out`: 6 FAILED, 424
+passed; each failing row with its `FAIL-why` line): R-beside-wire-rest-d,
+R-beside-wire-begun-d, R-beside-line-begun-d, R-beside-hilight-d (after the door the wire's
+bit, the line's bit or the highlight mode's bit still up, V1 selected, the Delete key took
+V1), R-beside-relog-wire-rest-d and R-beside-relog-wire-begun-d (the session ended with V1
+selected and a tool in hand, the fresh xschem with R77). The two controls
+R-beside-relog-wire-rest-no-d and R-beside-relog-d-alone were green in that run and are
+green after. **After the build** all eight are green, and nothing waits after the door in
+any state driven (the rows read the bits after the door: none).
+
+## The last runs (after rulings 11 to 14)
+
+`test_put_down_selects_2303`: `--logdir` ALL PASS (431 checks), the display ALL PASS (127),
+`--nogui` ALL PASS (27): `r4/logs/fin14.verdicts` and `r4/logs/fin14-*.out`, which also hold
+each arm's `skip:` lines (none with `--logdir`). `test_log_ends_as_session_2241`
+`--logdir` ALL PASS (73): `r4/logs/fin14l.verdicts`. The door's seven suites and
+`test_selflog_grep_guard` on the display arm: all PASS (`r4/logs/fin14d.verdicts`). These figures are a record of those
+runs, not a baseline: a row added moves them.

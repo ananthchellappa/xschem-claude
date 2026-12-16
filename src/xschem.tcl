@@ -27062,6 +27062,55 @@ proc replay_door_typed_line {began path rec {cmd replay_action_log_run}} {
   if {[door_is_whole_line $own [list $cmd]]} { xschem log_action -noecho $line }
   return
 }
+## Issue 2303: THE DOOR GIVES UP A TOOL THAT ONLY WAITS FOR A CLICK, BEFORE THE LOG'S FIRST
+## LINE. With `persistent_command` the wire tool stays armed after every wire, and a put-down's
+## line read while a tool is armed selects nothing (put_down_selects(), scheduler.c: such a
+## line never touches what the window has in hand): a log given again right after a wire was
+## drawn ended with the selection of before its put-downs, and the Delete key then took
+## another device than in the session. Where the file's lines begin to run, after the door's
+## own question was answered Yes or was not due, the door gives up what `xschem
+## escape_armed_tool` gives up (armed_tool_given_up(), scheduler.c): a wire or a line that
+## waits for its next click, and every command that only waits for its first one (a wire, a
+## line, a move, a copy, a shape, a zoom box, a wire cut, an area of deselecting, a rotate, a
+## flip or a descend that waits for the object), and a click mode (the net highlight pick,
+## the unhighlight pick, deselect one at a time). Escape stores nothing in any of them. With
+## a click mode beside another of them one press of Escape ends the mode alone; the engine
+## gives up until none of them waits (armed_tool_given_up(), scheduler.c). The
+## selection stays, no simulation is stopped and no line is written. Done where a person
+## gives the log (replay_door_by_hand: the menu's entry, the door typed in the Command
+## window), and where the door's own line is read while a log is being given again and its
+## file runs: that line is the record of a person's door, which gave the tool up, and a start
+## that is itself a line of the log (`xschem wire` typed) arms the tool again in the replay.
+## Not done for a file that is not given again (the question answered No, a file that cannot
+## be read, a line without the record of its log inside a replay), not at a script's call of
+## this runner, and not by the older command `replay_action_log <file>` typed by hand.
+## Where a replay runs is not decided here (issue 1619, Open 5). Answers 1 when a tool was
+## given up.
+proc replay_door_tool_given_up {} {
+  set r 0 ; catch {set r [xschem escape_armed_tool]}
+  return $r
+}
+## Issue 2303: A PERSON'S DOOR DOES NOT START WHILE THE WINDOW HOLDS A THING OR A SHAPE IS
+## BEGUN. A click's line of a log read while something is selected takes every bit of the
+## window down (unselect_all(), select.c) with no end of what was under way: with a move in
+## hand the move was frozen where it hung with no undo step, a copy was lost, a paste stayed on
+## its source, and nothing said so. Where a person gives the log (replay_door_by_hand) and it
+## is not a line of a log that is being given again, the door asks the window its lines would
+## act in (`xschem in_hand_or_begun`, scheduler.c: a move or a copy under way, a paste, a
+## symbol, a text or a pin in hand, a rectangle, a polygon or an arc begun, a selection
+## rectangle, a zoom box, a pan). There the log is not given: nothing is touched, no tool is
+## given up, the question over unsaved work is not asked, and one sentence in the Command
+## window names the cure, in the form of the door's other refusals. The Command window is
+## brought forward for it, as at a stop (replay_stop_front, issue 2252: the keyboard stays
+## where it is): by the menu's door it lies under the schematic window, and a refusal nobody
+## sees names no cure. NOT asked at a
+## script's call of the runner, by the older command `replay_action_log <file>`, by `source`,
+## nor for a door's line read inside a replay: there the log runs as before (the issue's
+## Limits). Answers 1 when the window holds such a thing.
+proc replay_door_in_hand {} {
+  set r 0 ; catch {set r [xschem in_hand_or_begun]}
+  return $r
+}
 ## The door raises in ONE case, and never for a menu entry: as a line of a log that is being
 ## given again whose file is not the log the session replayed (the record, issue 2294). The
 ## replay around it stops there and its door says the sentence.
@@ -27095,6 +27144,13 @@ proc replay_action_log_run {path {bytes {}} {sum {}}} {
     return 0
   }
   if {[replay_of_itself $path $bytes]} { return 0 }      ;# issue 2294: the file is being replayed already
+  ## issue 2303: given by a person while the window holds a thing or a shape is begun: not started
+  if {!$inside_ && [replay_door_by_hand [info level]] && [replay_door_in_hand]} {
+    catch { ciw_echo "# replay: {$path} was not replayed: the schematic window it would run in has something on the pointer or a shape begun; put it down or press Escape, then replay again." error }
+    catch { replay_stop_front }   ;# the sentence is said where the designer looks, as at a stop (issue 2252)
+    if {$typed_} { catch {replay_door_typed_line 0 $path {}} }
+    return 0
+  }
   ## issue 2240: given by a person, asked once over unsaved work; No: not started
   if {[replay_door_by_hand [info level]] && ![replay_unsaved_ask $path]} { return 0 }
   ## issue 2294: what the file is as its lines begin to run: the record the door's line
@@ -27114,6 +27170,7 @@ proc replay_action_log_run {path {bytes {}} {sum {}}} {
     set bytes [lindex $rec_ 0]
   }
   incr ::replay_door_began                        ;# issue 2294: from here the file's lines run
+  if {$inside_ || [replay_door_by_hand [info level]]} { replay_door_tool_given_up }   ;# issue 2303
   ## issue 2233: the line a session that ends inside this replay writes first names the file
   ## with its record (replay_quit_line_under_way): the record of the door a hand gave, and
   ## the file where the door was typed alone (the dialog notes its own)

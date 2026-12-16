@@ -3414,6 +3414,37 @@ the full regression. When a row is added that calls `ase::sim_register`, put
   -reset` with no question and no line after it, then the key (row L12). The first cut of
   that row wrote a line after the `-reset`; the line raised the flag "this command logged
   itself", the later question was answered yes, and the row was green on the fault.
+- **A click's line read with a thing on the pointer takes the window's bits down, and the
+  last click's line is not in the Command window yet** (issue 2303, its third part). A
+  control for "the replay door leaves a copy or a text in hand" was given the same log as
+  its rows, beginning with `xschem select_at`: read while something is selected that line
+  takes every bit of the window down (`unselect_all()`) with no end of what was under way,
+  and the control read "nothing in hand" on the build of before too. That is no put-down:
+  measured, a move is frozen where it hangs with no undo step, a copy is lost, a paste
+  stays on its source, a symbol or a text is left where it hung. A person's door now does
+  not start there (rows R-held of `test_put_down_selects_2303`); a row about a thing in
+  hand at any OTHER door gives a log that holds no click's line. And a count of what the
+  Command window was told, read right after a session's last click, is one short: a
+  click's line is held until the next line of the log, in the window as in the file. Write
+  a line that brings it out (the mark of the steps' end) before the count is read (row K1
+  read 50 for 51). `run_suites.sh` prints a suite's failing rows and its `skip:` lines
+  only: a row that is to show its measure prints it in the `FAIL-why:` line of a red, so
+  pin a first guess and read the red.
+- **The first part of the status line shows where the pointer is** (issue 2303, the rows
+  R-wait-*-alone). A row that asked "does a prompt stand in the status line after the door
+  that the Escape key takes away" read `.statusbar.1` and `.statusbar.10` and compared the
+  two texts: ten rows were red by `mouse = 900 -100 - selected: 1 ...` against another
+  place. `.statusbar.1` is a command's prompt only until the next pointer event writes the
+  pointer's place over it; read it, drop a text that begins `mouse = `, and compare what is
+  left. And "what the key takes away" is measured by pressing the key in the same state in
+  the same row, not by a text pinned in the row: the key leaves `DRAW POLYGON!` in
+  `.statusbar.10` (older), and a pinned empty text would call that a fault of the door.
+- **A refusal is seen red as "the door ran"** (issue 2303, rows R-held). A row for "the
+  door does not start" asserts the whole state before and after (both words of the
+  window's state, each device's place, the shapes, the selection, the modified mark, the
+  pointer's place, the count of replays begun) and the sentence; on the build of before it
+  is red in every one of them. A row that asked only "is the thing still in hand" was
+  green on that build for a log of put-downs alone.
 
 ## 6. Measuring
 

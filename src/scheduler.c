@@ -504,12 +504,14 @@ static int scheduler_readonly_reject(Tcl_Interp *interp, const char *subcmd)
  * selection is left as it is, which is all the line did before it had the word. A log given
  * again in a fresh xschem has nothing in hand at such a line: a start that is a line of the
  * log is given up by the line before the put-down's (`xschem abort_operation 1`, issue 2244),
- * and a start by a key has no line. Two places have something: Tools > `Replay action
- * log...` picked in an xschem where a tool still waits for its next click (the wire tool,
- * which `persistent_command` leaves armed after every wire), and a log whose own `xschem
- * create_instance` opened the instance form on a cell that form remembers, in the xschem
- * that wrote the log (the form takes that symbol in hand). There the line selects nothing,
- * as before the word (the issue's Limits).
+ * and a start by a key has no line. A tool that only waits for a click is given up by
+ * Tools > `Replay action log...` before the log's first line, and with a thing in hand or a
+ * shape begun that door does not start (armed_tool_given_up(), in_hand_or_begun(), below).
+ * Two places have something: a log given with a thing in hand by a script's call of the
+ * runner, by the older command `replay_action_log`, by `source` or as a door's line inside
+ * a replay, and a log whose own `xschem create_instance` opened the instance form on a cell
+ * that form remembers, in the xschem that wrote the log (the form takes that symbol in
+ * hand). There the line selects nothing, as before the word (the issue's Limits).
  * The line of a start that ended in no put-down asks the same test (the `unselect_all` arm,
  * START_LET_GO). */
 static int put_down_selects(const char *word)
@@ -878,6 +880,65 @@ static int undo_gives_up_wire_or_waiting(void)
   if(line) statusmsg_hold(word, 1);
   undo_only_gave_up = 1; /* the session log: this press was no undo */
   return 1;
+}
+
+/* ISSUE 2303 -- WHAT THE REPLAY DOOR ASKS OF THE WINDOW BEFORE A LOG IS GIVEN AGAIN.
+ * A put-down's line selects nothing while a bit of ui_state beside SELECTION is up
+ * (put_down_selects(): it never touches what a window has in hand or is drawing), and a
+ * click's line read while something is selected takes EVERY bit down (unselect_all(),
+ * select.c) with no end and no abort of what was under way. So a log given again by Tools >
+ * `Replay action log...` with a tool armed ended with the selection of before its put-downs;
+ * with a move in hand the move was frozen where it hung with no undo step, a copy was lost
+ * and a paste stayed on its source. The door (replay_action_log_run, xschem.tcl) asks the
+ * current window, the one its lines would act in:
+ *
+ * in_hand_or_begun(): 1 when a bit of ui_state is up beside SELECTION and the bits of a tool
+ * that only waits (ARMED_TOOL_WAITS, below). That is a move or a copy under way, a paste, a
+ * symbol, a text or a pin in hand, a rectangle, a polygon or an arc begun, a selection
+ * rectangle or an area of deselecting being dragged, a zoom box, a pan of the sheet or of a
+ * graph, a screen grab. Given by a person, the door does not start there and says so
+ * (`xschem in_hand_or_begun`); nothing is touched.
+ *
+ * armed_tool_given_up(): where none of that is up and a tool only waits, the tool is given up
+ * as Escape gives it up, with the selection kept (escape_gesture_keeping_selection(), the
+ * rule `u` has had since issue 2007): a wire or a line that waits for its next click, EVERY
+ * command that waits for its first one (MENUSTART, whatever ui_state2 says: a wire, a line,
+ * a move, a copy, a rectangle, a polygon, an arc, a circle, a zoom box, a wire cut, an area
+ * of deselecting, a rotate or a flip of the object clicked next, the descend into the
+ * instance clicked next), and the click modes, which hold no object either (net highlight,
+ * net unhighlight, deselect one at a time). Escape stores nothing in any of them. With a
+ * click mode beside another of these it is given up until none of them waits (below). No
+ * line is written to the session log and no simulation is stopped. Returns 1 when a tool
+ * was given up (`xschem escape_armed_tool`).
+ * Rows R of tests/headless/test_put_down_selects_2303.tcl. */
+#define ARMED_TOOL_WAITS (STARTWIRE | STARTLINE | MENUSTART | NET_HILIGHT | NET_UNHILIGHT | DESEL_MODE)
+
+static int in_hand_or_begun(void)
+{
+  if(!xctx) return 0;
+  return (xctx->ui_state & ~(SELECTION | ARMED_TOOL_WAITS)) ? 1 : 0;
+}
+
+/* One call ends what ONE press of Escape ends, and with a click mode up that is the mode
+ * alone: abort_operation() (callback.c) has an arm of its own for the deselect mode and
+ * returns there, and with the two modes together the highlight mode is what is left. A
+ * wire, a line or the other mode would still wait when the log's first line runs, and the
+ * put-downs would select nothing. So the call is repeated while a bit of the mask is up and
+ * nothing is in hand: once for each bit of the mask at most (each turn takes one bit off
+ * `left`). A further call stores nothing either. A mode alone ends at the first call, as
+ * one press of Escape ends it. Returns 1 when something was given up, also where a bit
+ * should still wait after the last turn. */
+static int armed_tool_given_up(void)
+{
+  unsigned int left;
+  int done = 0;
+  if(!xctx) return 0;
+  for(left = ARMED_TOOL_WAITS; left; left &= left - 1) {
+    if(!(xctx->ui_state & ARMED_TOOL_WAITS) || in_hand_or_begun()) break;
+    escape_gesture_keeping_selection();
+    done = 1;
+  }
+  return done;
 }
 
 static int run_core(const char *verb, int argc, const char *argv[])
@@ -5042,6 +5103,23 @@ static int xschem_cmds_e(Tcl_Interp *interp, int argc, const char *argv[], int *
       Tcl_ResetResult(interp);
     }
 
+    /* escape_armed_tool
+     *   Gives up a tool that is armed and holds no object, as the Escape key does, and keeps
+     *   the selection: a wire or a line that waits for its next click (after `w`, and after
+     *   every wire with `persistent_command`), and every command that waits for its first
+     *   click (a wire, a line, a move, a copy, a rectangle, a polygon, an arc, a circle, a
+     *   zoom box, a wire cut, an area of deselecting, a rotate, a flip or a descend that
+     *   waits for the object), and a click mode (net highlight, net unhighlight, deselect
+     *   one at a time). Nothing is done where `xschem in_hand_or_begun` answers 1.
+     *   No simulation is stopped and no line is written to the session log. Returns 1 when
+     *   a tool was given up, else 0. Tools > `Replay action log...` calls it before the
+     *   log's first line (issue 2303). */
+    else if(!strcmp(argv[1], "escape_armed_tool"))
+    {
+      if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
+      Tcl_SetResult(interp, armed_tool_given_up() ? "1" : "0", TCL_STATIC);
+    }
+
     /* escape_chars source [charset]
      *   escape tcl special characters with backslash
      *   if charset is given escape characters in charset */
@@ -9128,6 +9206,18 @@ static int xschem_cmds_i(Tcl_Interp *interp, int argc, const char *argv[], int *
       incr_hilight_color();
       my_snprintf(res, S(res), "%d", xctx->hilight_color);
       Tcl_SetResult(interp, res, TCL_VOLATILE);
+    }
+    /* in_hand_or_begun
+     *   1 when the current window is in the middle of something that `xschem
+     *   escape_armed_tool` does not give up: a move or a copy under way, a paste, a symbol,
+     *   a text or a pin in hand, a rectangle, a polygon or an arc begun, a selection
+     *   rectangle, a zoom box, a pan or a screen grab; else 0. READ-ONLY: it changes
+     *   nothing, draws nothing and logs nothing. Tools > `Replay action log...` asks it
+     *   before it starts (issue 2303). */
+    else if(!strcmp(argv[1], "in_hand_or_begun"))
+    {
+      if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
+      Tcl_SetResult(interp, in_hand_or_begun() ? "1" : "0", TCL_STATIC);
     }
     /* instname_hilighted inst
      *   1 if instance 'inst' (a name or a number) is highlighted, else 0 (issue

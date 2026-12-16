@@ -1,6 +1,6 @@
 # 2303 — A placement begun by a key replays with the session's selection: the put-down's line of the session log ends with the word `selected`, and a start that ends in no put-down has one line in the log's file
 
-**STAMP:** `v1 claim=partial tree=ee873322f stamped=2026-12-15 fix=partial open=12`
+**STAMP:** `v1 claim=fixed tree=ee873322f stamped=2026-12-15 fix=taken open=18`
 
 Item A of the fourth batch of the twelfth round of the batch `doc/claude/left_1915_batch/`.
 A look into five things about a press (14 December 2026) measured it; the user answered OK on
@@ -10,9 +10,12 @@ the page's card on 14 December. The option taken, word for word:
 > given again it lets the selection go and selects what it made, as the paste's line already
 > does; a keyed placement that is given up writes one line to the log's file only.
 
-The item is built in three parts. **This file says what is built so far: the word at the
-put-down, and the one line of a start that lets the selection go and ends in no put-down.**
-The roads the look read and did not drive are under "Not built yet".
+The item was built in three parts, and this file says what stands after the third: the word
+at the put-down; the one line of a start that lets the selection go and ends in no put-down;
+and the roads the look had read and not driven, each measured first (the section "The roads
+that were read and not driven"), with what was built there: Tools > `Replay action
+log...` gives up a tool that only waits for a click before the log's first line, and does
+not start while the window holds a thing on the pointer or a shape is begun.
 
 ## What a user did and saw
 
@@ -177,13 +180,71 @@ windows" says what a replay of a session with two windows keeps.
   there.
 - **Between a start by a key and its put-down** the replay still holds the selection of
   before; nothing between the two is a line of the log, so nothing reads it.
-- **Tools > `Replay action log...` picked in an xschem where a tool still waits for its next
-  click** (the wire tool, which `persistent_command` leaves armed after every wire; `w`
-  pressed and no wire begun): the put-down's line makes its thing and selects nothing, and
-  the line of a start lets nothing go, as with anything else in hand. The replay then ends
-  with the selection it had before those lines, as before this issue. Press Escape before
-  the replay and it ends as the session. (Whether the replay door should give an armed tool
-  up itself is the third part's to measure.)
+- **A log given again while something is in hand or a shape is begun** (a move or a copy
+  under way, a paste, a symbol, a text or a pin on the pointer, a rectangle, a polygon or an
+  arc begun, a selection rectangle, a zoom box, a pan). Where a PERSON gives the log through the door
+  (Tools > `Replay action log...`, the door typed in the Command window, the palette's entry,
+  Tools > `Execute TCL command`) the door does not start: nothing is touched, the question
+  over unsaved work is not asked, and the Command window is told `# replay: {<file>} was not
+  replayed: the schematic window it would run in has something on the pointer or a shape
+  begun; put it down or press Escape, then replay again.` (rows R-held-*). After the sentence
+  the Command window comes in front of the schematic window, as it does when a replay stops
+  at a line (issue 2252): the keyboard stays where it is and the thing still hangs (row
+  R-held-front; open point 17). A Command window that was closed or minimized is opened
+  again by the refusal, the tree's way at a stop (measured by a probe and with a real
+  pointer, not a row). In a session with no Command window (`--nolog`) nothing is said
+  anywhere at a refusal, as at the door's other refusals: the status line is not written,
+  the thing still hangs, and a click and `u` work as ever (measured with a real pointer).
+  With the deselect mode (the key `d`) beside the thing in hand, one press of the Escape
+  key ends the mode alone and the thing still hangs: the door refuses again until the thing
+  is put down or a second press of Escape ends it (measured by a probe; the door's refusal
+  there: row R-held-move-beside-deselect-mode). NOT refused, and as before this issue: the same log
+  given by a script's call of the runner (`replay_action_log_run <file>` in a script's own
+  code), by the older command `replay_action_log <file>` typed by hand, by `source <file>`,
+  or where a door's line is read inside a replay. Measured there, with a log whose first
+  line is a click's line (`xschem select_at`) and something selected: a move under way is
+  frozen where it hangs with NO undo step (`u` does not bring the device back), a copy on the
+  pointer is lost, a paste stays on the place it was copied from, exactly on its source, and
+  a symbol or a text is left on the sheet where it hung. A click's line read while something
+  is selected takes every bit of the window down (`unselect_all()`, `src/select.c`), with no
+  end and no abort of what was under way; that function is not changed here. With a log of
+  put-downs alone the thing stays in hand, the put-downs' lines make their things and select
+  nothing, and the line of a start lets nothing go. The cure there is Escape or a put-down
+  before the log is given.
+- **A tool that only waits is given up where the file's lines begin to run, also when no
+  line of it then runs** (an empty file, comments alone, a first line that fails). Nothing is
+  lost: the tool is armed again by its key.
+- **At a script's call of the runner, at the older command `replay_action_log <file>` typed
+  by hand and at `source <file>` no tool is given up, and nothing tells the person so**: with
+  a tool armed the put-downs' lines select nothing, the replay ends with the selection of
+  before them, and the Delete key takes what was selected before (the first: row
+  R-left-wire-rest-script; the other two measured by a probe, with V1 selected: the Delete
+  key takes V1, no word).
+- **A log written by a session of an earlier build of this issue, whose door ran with a tool
+  armed** (the door then gave nothing up, or gave up a wire tool alone), now replays with its
+  put-downs selected where that session ended with the selection of before them: the door's
+  line read inside a replay gives the tool up, as the door of this build does.
+- **Which window.** The tool given up, the window asked whether it holds something, and the
+  window the log's lines act in are the same one: the CURRENT window, the one whose drawing
+  area the pointer was in last, whichever window's menu is picked. With two tabs it is the
+  tab in front: a tool armed in the other tab stays armed there (row R-tab-not-in-front).
+  With two separate windows: measured by a probe (not a row).
+- **A person's door picked while a replay waits at a form** is treated as a line of that
+  replay: the door tells "a replay is under way" from "a person gave it" by the replay being
+  under way, so nothing is refused there and the tool is given up as for a door's line (read
+  in `replay_action_log_run`; not driven: no road of a person to it was found).
+- **While a part of the screen is being grabbed for a picture** the pointer is held for the
+  whole screen until the grab ends, and the Escape key does not end it: a person cannot
+  reach a door there, and nothing is built for it.
+- **A descend that waits, whose start a click has taken down.** A person reaches it: Edit >
+  `Push schematic` with nothing selected, then the key `9` of the Cadence key set (the click
+  mode that highlights nets), then a click on the empty sheet. The mode takes the click, the
+  click's release takes the menu's start down, and the descend still waits beside the mode.
+  The Escape key ends both there and stores nothing, and the door gives both up the same way
+  (rows R-wait-descend-burned-*). The same descend with the click mode gone and nothing else
+  up was reached by no road that was driven (a click on the empty sheet, a drag, a pan, the
+  key `w`, the menu's wire, the two click modes of the net highlight); the door has nothing
+  to give up there by its test and refuses nothing (read, not driven).
 - **A log that holds the line of the instance form (`xschem create_instance`, the key `i`)**
   ends, given again in a fresh xschem with a display, with the form `Create Instance` open,
   its fields empty and the keyboard in it; the sheet and the selection are the session's.
@@ -273,11 +334,17 @@ windows" says what a replay of a session with two windows keeps.
   `xschem place_text` alone). Harmless when the log is given again: the door's own line
   lets go what the start's line let go (rows G-menu-text-sel-moved-formcancel).
 - **A start made by a toolbar button while a menu entry's form waits** (a start that is no
-  event of the drawing area, made while another door's command still runs): read, not
-  driven (the forms that wait with no grab are one window, so a second cannot be opened
-  beside the first). That start would be taken for the waiting entry's own, and the entry's
-  line, written when its form ends, would take the mark off with no line of a start: a
-  replay would keep that selection.
+  event of the drawing area, made while another door's command still runs). It can be
+  driven: the chooser of File > `Merge` is a window of its own and the text form opens
+  beside it, and with the form of Tools > `Search` up the toolbar's `Insert Text` button
+  still lets the selection go (the form alone does not open). With NO tick of a menu's
+  checkbox meanwhile and a pointer that does not cross the sheet between the entry and the
+  button (generated events, or a way over the menu bar and the toolbar alone) the start has
+  no line: the session ends with nothing selected and the replay keeps the selection, as
+  before this batch. With a real pointer whose way from the entry to the button crosses the
+  sheet the file holds the start's line and the replay ends as the session. With a tick made
+  meanwhile the merged code writes the start's line (the menu wrapper of issue 2327, which
+  is not in this item's copy).
 - **A report line (`#=`, `#!`) does not bring the line out**, as it does not bring out a
   click's held line: both wait for the next line that is a command or a comment of the log.
 - **Not followed**: `xschem add_graph` and `xschem add_image`. Each has one door, its menu
@@ -300,12 +367,119 @@ windows" says what a replay of a session with two windows keeps.
   enable editing)`; the sheet and the selection are as they were. The key `t` there puts up
   the box `Read-only view` and lets nothing go; no line is written.
 
-## Not built yet (the third part of this issue)
+## The roads that were read and not driven (the third part)
 
-**The roads the look read and did not drive**: the context menu's entries, the Insert key
-and `xschem add_symbol_pin -place` through its form have no rows of their own; a
-tool that is armed in the xschem a log is given again in (the Limit above); and the look's
-session of fifty gestures given again in a fresh xschem, with the count of its lines.
+The look had read these roads in the code and not driven them. Each was driven on the build
+of before this issue first, with V1 (on the symbol sheet: pin A) clicked before, the
+session's lines given again in a fresh xschem and the Delete key pressed in both. They were
+driven by the suite's rows (generated presses and keys in the user's settings, with
+`persistent_command` on and off; the right button's menu answered by a stand-in that gives
+the entry picked, the text form and the file dialog answered by stand-ins), not with a real
+pointer. The real menu of the right button offers `Insert text`, `Insert symbol` and `Paste
+clipboard` only when NOTHING is selected (`context_menu`): a person reaches these three
+entries with nothing selected only. The rows of the menu's three entries below give the
+entry's number with V1 selected, which that menu does not offer: they pin the code beneath
+the menu. The road a person walks (nothing selected, `Insert text` put down, `Paste
+clipboard` put down) is two rows more, G-ctx-text-nosel-put and G-ctx-paste-nosel-put: the
+session and the replay in a fresh xschem agree at the end and after the Delete key.
+
+| road | before this issue, the replay in a fresh xschem | now |
+|---|---|---|
+| the number of the right button's `Insert text` given with V1 selected: the form closed with nothing typed; a text typed, Escape | ends with V1 selected where the session has nothing selected; the Delete key takes V1 | as the session; the file has the one line `xschem unselect_all 1 start` |
+| the same, the text put down | V1 selected, not the text; the Delete key takes V1 | the text alone selected; the Delete key takes the text. No line of a start: the put-down's line says it |
+| the number of the right button's `Insert symbol` given with V1 selected: Escape | V1 selected; the Delete key takes V1 | as the session |
+| the same, the symbol put down | V1 selected, not the symbol | the symbol alone selected |
+| the number of the right button's `Paste clipboard` given with V1 selected (RD copied before): Escape | V1 selected; the Delete key takes V1 | as the session |
+| the same, the copy put down | as the session (the paste's own line) | the same, and no line more |
+| the Insert key: Escape | V1 selected; the Delete key takes V1 | as the session |
+| the Insert key: the symbol put down | V1 selected, not the symbol | the symbol alone selected |
+| the Insert key: the file dialog cancelled | as the session (nothing is let go, V1 stays selected) | the same, and no line |
+| `xschem add_symbol_pin -place` given bare on a symbol sheet (pin A clicked before), Escape | pin A selected where the session has nothing selected | as the session |
+| `xschem add_wire_label -place` given bare with a name set, Escape | V1 selected; the Delete key takes V1 | as the session |
+
+(The two `-place` commands through their forms, the Add Pin form and the form Add Wire
+Label, are the roads of the section above.)
+
+Nothing had to be built for them: each of these starts comes through a function or a
+command the second part already follows (`placed_alone()`, `place_symbol()`, `merge_file()`,
+the two `-place` commands), and the right button's menu writes no line at the pick, so its
+three entries are starts as a key's. They are rows now (G-ctx-*, G-insert-*,
+G-sympin-cmd-sel-esc, G-label-cmd-sel-esc, each with `persistent_command` on and off).
+
+**Tools > `Replay action log...` with a tool armed** was the one road with a fault left.
+With `persistent_command` (the user's setting) the wire tool stays armed after every wire.
+A log given again in that state by the menu's entry replayed as before this issue: a
+put-down's line never touches what a window has in hand or is drawing, the armed tool read
+as that, and the line selected nothing. Measured before the cure, with a log of three lines
+(a click on V1, a text and a symbol put down): after `w` and a wire drawn, after `w` alone,
+with a wire begun, after Tools > `Insert wire` and a wire, with a line begun (Shift-L), with
+`m` pressed and nothing selected, and with the door typed in the Command window
+(`replay_action_log_run <file>`) after a wire, the replay ended with V1 selected, and the
+Delete key took V1 and kept the symbol (rows R, red there).
+
+**Now the door gives up a tool that only waits, before the log's first line**, as the
+Escape key gives it up there, and keeps what is selected: a wire or a line that waits for
+its next click, and EVERY command that only waits for its first click, whichever door armed
+it (a wire, a line, a move, a copy; the key `r`, Shift-P, Shift-C, Ctrl-Shift-C and the
+toolbar's rectangle, polygon, arc and circle; View > `Zoom box`; the two wire cuts of Tools;
+Shift-D; Shift-R and Shift-F with nothing selected; Edit > `Push schematic` with nothing
+selected), and the click modes, which hold no object either: the net highlight pick, the
+unhighlight pick, and the mode that deselects one at a time. In each of them the Escape key stores nothing, deletes nothing and leaves the
+selection (rows R-wait-*-alone read the same after the door and after the key; the status
+line holds no prompt after the door that the key takes away). With a click mode beside
+another of these (the key `d`, the deselect mode, with the wire tool resting, a wire begun
+or a line begun; the highlight mode with the deselect mode) one press of the Escape key
+ends the mode alone and the tool still waits; the door gives up until none of them waits,
+so the replay ends with what the log put down selected there too, and the session's own
+log given again in a fresh xschem ends the same (rows R-beside-*; before this the door
+ended the mode alone, V1 stayed selected and the Delete key took V1). It does so when a person
+gives the log (the menu's entry, the door typed in the Command window), after the door's
+own question about unsaved work was answered Yes, and also where that question is not due
+(`w` alone leaves nothing unsaved). The replays above now end with the symbol alone
+selected, and the Delete key takes the symbol and keeps V1 and the text (rows R-wire-*,
+R-w-alone, R-line-begun, R-m-waiting, R-wait-*). The question answered No gives nothing
+again and gives nothing up: the wire tool is still armed (row R-no). No line is written for
+it and no simulation is stopped: the log of a session that drew a wire and then gave a log
+again holds the wire's line and the door's own line, and given again in a fresh xschem it
+ends as that session did (row R-relog).
+
+**The door's own line read while a log is being given again gives the tool up too**, where
+its file runs (the line passed the check of its record, or its chooser was answered by a
+person): that line is the record of a person's door, which gave the tool up. It matters
+where the start is itself a line of the log: V1 clicked, `xschem wire` typed in the Command
+window, the door. The session ends with the symbol selected and nothing armed; before this,
+its own log given again in a fresh xschem ended with V1 selected and the wire command armed,
+and the Delete key took V1 there (rows R-relog-typed-wire, R-relog-typed-wire-begun,
+R-inside-record, R-inside-chooser). Nothing is refused inside a replay, a line without the
+record of its log still stops the replay there, and no line is written for the give-up.
+
+**With a thing on the pointer or a shape begun a person's door does not start** (the Limit
+"A log given again while something is in hand or a shape is begun"): everything is as it
+was, the next click puts the thing down as ever, and `u` takes that put-down back whole
+(rows R-held-*). With a real pointer in the user's form (1366x768 and 1920x1080): V1 clicked,
+`m`, the pointer moved; Tools and its entry clicked on the real menu bar (the menu opens
+while V1 hangs, and V1 stays where it hung); the log's name typed in the real chooser: V1
+still hangs at the same place, no box comes, and the Command window, which lay under the
+schematic window, is in front of it with the sentence in red; the keyboard is still in the
+drawing area. The pointer back on the sheet and a click put V1 down, and `u` brings it back
+to its first place; the Escape key there instead ends the move with V1 at its first place
+(at 1366x768 with the window in front; the two sizes before that, with the sentence still
+under the schematic window). After a refusal by the menu's entry the Command window is
+above the schematic window, the keyboard where it was and the thing still in hand (row
+R-held-front, red with the one line taken out).
+
+**The session of fifty gestures** the look counted (the user's settings: clicks, fourteen
+placements begun by their keys of which one is given up, wires, drags, a copy, a paste, a
+rectangle, deletes, `u`, a zoom) is row K1. The log's file gains 52 lines and the Command
+window is told 51: the one line the window is not told is `xschem unselect_all 1 start`, for
+the one symbol that is given up (Shift-I with something selected, then Escape). Thirteen
+put-downs' lines end with the word `selected`, and no put-down has a line more. On the
+build of before this issue the same session wrote 51 lines and showed 51, none with the
+word. The 52 lines given again in a fresh xschem end as the session did (the same device
+selected, the same devices, wires and texts), and the Delete key after them takes the same
+device in both. This session ends with a click, whose own line says what is selected, so
+its replay ended as the session before this issue too; what the issue changes in it is the
+selection between its lines, which the rows W and G read.
 
 ## Open (the user's to decide)
 
@@ -378,7 +552,68 @@ standing delegation, open for the user on the decisions page:
    (the Limit "A door that begins and never asks"). To undo: take the `else` branch out of
    `start_let_go_scope()` (`src/save.c`); row L12 turns.
 
-Not touched: issue 1620's open points 1, 3 and 4. No menu entry and no chord is added, and
+13. **Tools > `Replay action log...` gives up a tool that only waits for a click**, before
+   the log's first line, as the Escape key gives it up there, with the selection kept. Built
+   (rows R). The other option: leave it, with the sentence "press Escape before the replay"
+   (a replay right after a wire then ends with another selection than the session, in the
+   user's own settings). To undo: take the one call of `replay_door_tool_given_up` out of
+   `replay_action_log_run` (`src/xschem.tcl`); the rows R-wire-*, R-w-alone, R-line-begun,
+   R-m-waiting, R-wait-* and R-inside-* turn.
+14. **Which tools the door gives up**: a wire or a line that waits for its next click,
+   every command that only waits for its first click, and the click modes (net highlight,
+   net unhighlight, deselect one at a time: point 16) (ruled by the driver: the card's words
+   are "an armed tool that holds no object is given up, as the
+   Escape key does"; the Escape key stores nothing in any of them). NOT given up: a thing on
+   the pointer and a shape begun (the Escape key closes and stores a polygon begun of three
+   points: an edit nobody asked for); there the door does not start (point 16). The other
+   option: the narrower set of before (a wire, a line, a waiting move or copy: the fault of
+   this issue then stands at every other command that waits). To change it: the test of
+   `armed_tool_given_up()` (`src/scheduler.c`). With a click mode beside another of them
+   the give-up is repeated until none waits (ruled by the driver; one press of Escape ends
+   the mode alone there, and a tool left armed is the fault of this issue again): the one
+   call is made once for each bit of the mask at most. The other option there: refuse. To
+   undo: the loop in `armed_tool_given_up()`; rows R-beside-* turn.
+15. **Where the tool is given up**: when a person gives the log (the menu's entry, the door
+   typed in the Command window, the palette's entry, Tools > `Execute TCL command`), and
+   where the door's own line is read inside a replay and its file runs (ruled by the driver:
+   that line is the record of a person's door). Not when a script calls the door's runner
+   and not for the older command `replay_action_log <file>` typed by hand or `source`: there
+   nothing is given up and nothing tells the person so (the Limit above). The other option:
+   at every call of the runner, a script's too (a script that arms a tool and then gives a
+   log would have the tool taken from it). To change it: the test before the call in
+   `replay_action_log_run`.
+16. **With a thing on the pointer or a shape begun, a person's door does not start** and
+   says one sentence (ruled by the driver: the card's words end "A move, a copy or a thing
+   in hand is not given up by it", and before this the log's first click line froze a move
+   with no undo step, lost a copy and left a paste on its source). Built (rows R-held-*).
+   The click modes (net highlight, net unhighlight, deselect one at a time) hold no object
+   and only wait for a click: ruled by the driver, they are given up with the tools that
+   wait, where the Escape key gives them up; it ends each of them and stores nothing
+   (measured; rows R-wait-hilight-mode-*, R-wait-unhilight-mode-* and
+   R-wait-deselect-mode-*). The other option for them: refused with the things in hand. To
+   change that: the one mask `ARMED_TOOL_WAITS` that both tests read (`src/scheduler.c`);
+   those rows turn. To undo the refusal whole: take the test with `replay_door_in_hand` out
+   of `replay_action_log_run`.
+17. **After the refusal's sentence the Command window comes in front** (ruled by the driver:
+   a refusal nobody sees is not a refusal that names its cure). The sentence is said in the
+   Command window, in the form of the door's other refusals (`# replay: {<file>} was not
+   replayed: ...`), and in the user's form that window lies under the schematic window. It
+   is brought forward by the tree's own way at a replay's stop (`replay_stop_front`, issue
+   2252). Measured with a real pointer at 1366x768, V1 moved with the key `m` and hanging,
+   the menu's entry and the real file chooser: V1 still hangs at its place, the keyboard is
+   still in the drawing area, a click on the sheet puts V1 down and `u` brings it back
+   whole, and the Escape key ends the move instead. Built (row R-held-front). With no
+   Command window nothing is said at all. The other option: the sentence in the Command
+   window alone, which nothing on the screen then shows. To undo: take the one call of
+   `replay_stop_front` after the sentence out of `replay_action_log_run`; row R-held-front
+   turns.
+18. **The door asks the engine by a command of its own, `xschem in_hand_or_begun`** (1 or 0;
+   it changes nothing). A person can type it. The other option: a word of `xschem
+   escape_armed_tool`; an xschem without the word would then give the tool up where it was
+   only asked. To undo: the arm in `xschem_cmds_i()` and `replay_door_in_hand`.
+
+Not touched: issue 1619's open point 5 (whether a replay runs into the current session or a
+fresh one) and its menu wording. Not touched: issue 1620's open points 1, 3 and 4. No menu entry and no chord is added, and
 the line of a start is no line of a deselect the user made: it goes to the file alone, as
 issue 2278 built it for xschem's own deselects.
 
@@ -391,8 +626,12 @@ own lines and their replay), L (the line of a start: by hand and in a fresh xsch
 arm; where and when it is written, with the session log), G (the roads of a start that
 lets the selection go with no put-down after it), X (a second tab, a second window, two
 separate windows and the end of xschem with two, a Waveforms window beside the sheet, `u`
-right after a replayed put-down). Rows
-W, G, X and L6 to L12 need the session log:
+right after a replayed put-down), R (the command the door calls, by hand, on every arm;
+Tools > `Replay action log...` picked or typed with a tool armed or a command that waits,
+with a thing on the pointer or a shape begun (the door does not start), from a quiet window
+(it starts), and the door's own line read inside a replay: these need a display with the
+menu bar), K (the session of fifty gestures and the count of its lines). Rows
+W, G, K, X and L6 to L12 need the session log:
 `tests/headless/run_suites.sh --logdir`, and the display lane of the full regression. Row L
 of `tests/headless/test_text_after_stretch_key_twice_2262.tcl` quotes the text's line and
 was turned with it.
