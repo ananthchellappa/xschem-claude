@@ -1858,17 +1858,37 @@ check {J10 STRUCTURAL each fixed phrase of the did-not-answer sentence, and each
 ## second run anyway -- the exact shape the 20.0 second freeze had -- and the
 ## wait merely doubles, which row J6's band was too wide to notice. A start is
 ## a whole number and doubling it is unmissable.
+## A stand-in notes every start under its mark. The question an executable can be asked
+## about itself (issue 2332: the switch is its last word) is noted under `<mark>q` instead,
+## so that a row counts the question and the decks apart: "one question and one deck" is
+## not "two decks".
+proc a_note_question {path mark} {
+  global COUNT
+  set body [a_slurp $path]
+  set old "echo $mark >> $COUNT"
+  if {[string first $old $body] < 0} { error "no start note of $mark in $path" }
+  set new "q=; for w in \"\$@\"; do q=\$w; done\nif \[ \"\$q\" = \"--features\" \]; then echo ${mark}q >> $COUNT; else echo $mark >> $COUNT; fi"
+  a_wr $path [string map [list $old $new] $body] 0755
+}
 set S_J11 [file join $BIN sim_j11]
 a_wr $S_J11 "#!/bin/sh\necho j11 >> $COUNT\nexec sleep 30\n" 0755
+a_note_question $S_J11 j11
 a_budget_set 1000
 a_resetall
 a_use ngcap-j11 $S_J11
 set J11N0 [a_runs j11]
+set J11Q0 [a_runs j11q]
 set J11ANS [a_cap ngspice]
 set J11N [expr {[a_runs j11] - $J11N0}]
-check {J11 a measurement whose first run was cut off starts the program once and never asks it again} \
-  [list $J11N [a_dictf $J11ANS known] [a_dictf $J11ANS unmeasured]] \
-  [list 1 0 timeout]
+set J11Q [expr {[a_runs j11q] - $J11Q0}]
+## (issue 2332: the program is also started ONCE, before the first deck, to be asked what
+## it has; that question waits inside the same budget and a program that does not answer
+## it is still tried with the first deck. The two kinds of start are counted apart: one
+## deck as before, one question, and a second deck is what this row forbids. Row J6 holds
+## the time.)
+check {J11 a measurement whose first deck was cut off starts the program for no second deck: one deck, one question of what it has, and never again} \
+  [list $J11N $J11Q [a_dictf $J11ANS known] [a_dictf $J11ANS unmeasured]] \
+  [list 1 1 0 timeout]
 
 ## AND THE BUDGET IS ONE BUDGET, NOT ONE PER RUN -- the behavioural half of
 ## the same guard, and the half a start count cannot see. This stand-in
@@ -1879,15 +1899,22 @@ check {J11 a measurement whose first run was cut off starts the program once and
 ## measurement would come back `known 1` -- which is what makes this row the
 ## one that tells the two shapes apart.
 set S_J12 [a_stub [file join $BIN sim_j12] j12 $RAW_BOTH $RAW_BCONST 0 {sleep 2}]
+a_note_question $S_J12 j12
 a_budget_set 3000
 a_resetall
 a_use ngcap-j12 $S_J12
 set J12N0 [a_runs j12]
+set J12Q0 [a_runs j12q]
 set J12ANS [a_cap ngspice]
 set J12N [expr {[a_runs j12] - $J12N0}]
-check {J12 one budget covers every run of a measurement, so a first run that eats most of it leaves the second run only what is left} \
-  [list $J12N [a_dictf $J12ANS known] [a_dictf $J12ANS unmeasured]] \
-  [list 2 0 timeout]
+set J12Q [expr {[a_runs j12q] - $J12Q0}]
+## (issue 2332: the program is also started ONCE, before the first deck, to be asked what
+## it has. This stand-in ends that start at once, having no deck to wait over, so the two
+## decks have the budget as before. Counted apart: two decks, one question; a third deck
+## is what a budget handed out afresh would give.)
+check {J12 one budget covers every run of a measurement, so a first deck that eats most of it leaves the second deck only what is left: two decks and one question of what the program has} \
+  [list $J12N $J12Q [a_dictf $J12ANS known] [a_dictf $J12ANS unmeasured]] \
+  [list 2 1 0 timeout]
 
 ## ⚠ THE NUMBER OF SECONDS THE USER IS TOLD THEY WAITED IS A MEASUREMENT, NOT
 ## A CONSTANT -- ruling D5-1, on a number that goes in front of the user. A

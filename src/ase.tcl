@@ -1384,6 +1384,59 @@ proc ase::sim_why {kind name path {extra {}}} {
     variant_complete {
       return "$path can do everything ASE-L offers."
     }
+    features_read {
+      ## ISSUE 2332: the one plain line about a program that states what it has
+      ## (ase::features_sentence). `extra` is the version it states, shown and
+      ## never compared; {} when it states none. It says what happened and no
+      ## more: which form uses a line of the answer is that form's to say.
+      if {$extra eq {}} {
+        return "It was asked what it has and answered itself."
+      }
+      return "It was asked what it has and answered itself (it states version $extra)."
+    }
+    feature_noanswer - feature_absent - feature_format - feature_moment - feature_nocap - feature_iseditor - feature_nohook {
+      ## ISSUE 2332: why a feature is not offered with the program at `path`
+      ## (ase::feature_why_not). Each names the file, the cause, and what a
+      ## designer can do where there is something to do. `extra`: {key ?value?}
+      ## for feature_absent, the format number for feature_format, the reason's
+      ## token for feature_moment (ase::features_moment_words).
+      set who [expr {$path eq {} ? {The simulator} : $path}]
+      switch -- $kind {
+        feature_noanswer {
+          return "$who gives no readable answer when asked what it has (an older build has no switch for that), so this is not offered with it. Choose a newer build of the simulator in Setup > Simulators…, or press Detect in its entry there to ask this file again."
+        }
+        feature_absent {
+          set k [lindex $extra 0]
+          set stated {it states no such line}
+          if {[llength $extra] > 1} { set stated "it states $k=[lindex $extra 1]" }
+          return "$who says what it has and does not state $k=1 ($stated), so this is not offered with it. Choose a build that states it in Setup > Simulators…."
+        }
+        feature_format {
+          return "$who says what it has in a format this xschem does not know (format $extra), so this is not offered with it. Use a newer xschem with this build, or choose another build in Setup > Simulators…."
+        }
+        feature_moment {
+          return "$who did not say what it has this time ([ase::features_moment_words $extra]), so this is not offered for now. Open this form again to ask it once more."
+        }
+        feature_nocap {
+          return "$who cannot be asked what it has on this machine yet: there is no timeout program to end a question that gets no answer, so this is not offered for now. Install timeout (GNU coreutils), then open this form again to ask it."
+        }
+        feature_iseditor {
+          return "$who is xschem itself, not a simulator, so it was not asked what it has and this is not offered with it. Point the entry at a simulator program in Setup > Simulators…."
+        }
+      }
+      return "$who cannot be asked what it has: ASE-L has no way to ask this kind of simulator, so this is not offered with it."
+    }
+    feature_noexe {
+      return "No simulator program was found, so this is not offered. Choose one in Setup > Simulators…."
+    }
+    features_notnow {
+      ## The row editor's line after a Detect whose question got no answer for
+      ## a reason of the moment (ase::features_sentence). `extra`: the token.
+      return "It did not say what it has this time ([ase::features_moment_words $extra]); press Detect to ask it once more."
+    }
+    features_later {
+      return "It can be asked what it has, but answers in a format this version of ASE-L does not know (format $extra), so nothing was read from that answer."
+    }
     variant_missing {
       set miss {} ; set aside {}
       foreach n $extra {
@@ -2711,7 +2764,12 @@ proc ase::sim_caps_clear {} {
   variable cap_noplace_said
   variable variant_said
   variable probe_cure_seen
+  variable sim_features
   set sim_caps [dict create]
+  # and what each program answered about itself (issue 2332), kept or held
+  set sim_features [dict create]
+  variable sim_features_now
+  set sim_features_now [dict create]
   # AND WHAT ase::probe_cure_entries KEPT BESIDE THE STORE (issue 1724): its
   # verdicts are measurements too, and "did not answer" is one a user who has
   # just repaired a program wants forgotten.  The two registry writers put
@@ -3107,6 +3165,17 @@ proc ase::cap_timeout_cmd {} {
     }
   }
   return $cap_timeout_prefix
+}
+
+# The same, looked for once more where the session found none: a machine that
+# gained the program since is believed at the next question (issue 2332).
+proc ase::cap_timeout_again {} {
+  variable cap_timeout_prefix
+  set cap [ase::cap_timeout_cmd]
+  if {[llength $cap]} { return $cap }
+  set cap_timeout_prefix ZZUNKNOWN
+  unset -nocomplain ::auto_execs(timeout)
+  return [ase::cap_timeout_cmd]
 }
 
 # Every plot in a results file, as a list of {name npoints {varname ...}}.
@@ -3659,6 +3728,403 @@ proc ase::caps_is {caps key want} {
   return [ase::caps_measured_as $caps $key $want]
 }
 
+# ─── THE EXECUTABLE'S OWN ANSWER: A SWITCH THAT LISTS WHAT IT HAS (issue 2332) ─
+#
+# A simulator can have a switch that prints what the executable has, with no
+# deck: one start, `key=value` lines on the standard output, nothing read and
+# nothing written. Where the adapter declares the optional hook `features`,
+# the executable is asked THAT WAY FIRST, and what a form offers is decided by
+# ONE line of the answer. No file beside the installation is read and no
+# version number is compared, here or anywhere.
+#
+# THE ANSWER (ase::sim_features for the program in force, ase::sim_features_at
+# for a named one):
+#
+#   {known 1 format <n> later 0 lines {key value ...}}
+#        it answered in a format the adapter knows; `lines` holds every line
+#        under its own key, spelled as the executable spells it
+#   {known 1 format <n> later 1 lines {}}
+#        it has the switch, in a format the adapter does not know: the format
+#        number is all that was read, every other key is unmeasured
+#   {known 0 why <token>}
+#        nothing is believed and the token says why. The adapter's reader
+#        names its own tokens; core's are `nohook`, `noexe`, `iseditor`,
+#        `noplace`, `nocap`, `nocd`, `norun`, `deadline`, `big`, `raised`, and
+#        `notasked` from the reader that starts nothing.
+#        The probe decks then decide as they did before there was a switch.
+#
+# Every answer of ase::sim_features_at also holds `exe`, the file it is about,
+# so that a sentence about it can name the file (ase::feature_why_not).
+#
+# THE READERS, for every caller:
+#   ase::feature_get       what is known about ONE key, measured or not
+#   ase::feature_is        "may I offer this?": true only for a key that was
+#                          measured and is exactly 1
+#   ase::feature_why_not   the one sentence for a designer where the gate is
+#                          false
+# All three take the ANSWER, never the simulator: a form asks once
+# (ase::sim_features) and reads every key from that one answer.
+#
+# WHAT THE PROGRAM SAID IS KEPT; WHAT THE MOMENT DID IS NOT.
+#   * Kept, under ase::cap_key (the program and the words it is started with)
+#     against ase::cap_stamp (path, time, size), stale by ase::cap_stale,
+#     forgotten by ase::sim_caps_clear and ase::sim_caps_forget: an answer that
+#     was believed, and a refusal that is the program's own doing (a status, a
+#     first line that is not the format's, a line that is not of the grammar).
+#     "Has no such switch" is found out once per program in a session, not at
+#     every opening of a form.
+#   * NOT kept: a reason of the moment (ase::features_moment: the program did
+#     not answer in time, printed past the bound, could not be started, the
+#     reader raised). The program is asked again the next time the answer is
+#     needed: a program that was slow once is believed then.
+#   * ONE WAIT PER MOMENT. A reason of the moment is held until the event loop
+#     turns again, so whatever asks twice inside one callback (a Detect that
+#     measures and then writes its line, a form that reads two capabilities)
+#     waits for a slow program once. The next press of a button asks again.
+#   * `noplace` is neither kept nor held: it is a fact about the temporary
+#     folder, costs no wait, and may be mended at any time.
+# The store is its own because a form may ask where the decks must not start:
+# they need the simulation folder, this needs a scratch folder and one start.
+#
+# ⚠ WHAT COMES BACK IS ANOTHER PROGRAM'S TEXT. A value is stored and compared
+# as a string and is never handed to `eval`, `subst` or `expr`; a key is used
+# only when the adapter's reader took it for one of its grammar.
+namespace eval ase {
+  # {<ase::cap_key> {stamp <ase::cap_stamp> answer <the answer>}}
+  variable sim_features [dict create]
+  # the same shape, for the answers that hold a reason of the moment; emptied
+  # when the event loop turns (ase::sim_features_moment_over)
+  variable sim_features_now [dict create]
+  variable sim_features_now_armed 0
+  # how many programs were started for an answer in this session (rows count)
+  variable sim_features_starts 0
+}
+
+# How long one program may take to answer, in whole seconds, and how much of
+# its standard output is read at most. The answer of a program that has the
+# switch is a few hundred short lines and comes in a few hundredths of a second.
+proc ase::features_secs {} { return 2 }
+proc ase::features_max_bytes {} { return 4194304 }
+
+# ONE START OF `exe` WITH THE WORDS `argv`, IN THE FOLDER `workdir`, FOR AN
+# ANSWER ON ITS STANDARD OUTPUT: `{ran 0|1 status <n> out <text> why <token>}`.
+#
+#   * the standard input is the null device: a program that does not know the
+#     words may go on and read it, and in `--pipe` mode xschem's own standard
+#     input is the channel of its commands;
+#   * the standard error goes to the null device: the answer is the standard
+#     output alone, so a complaint cannot be read as a line of it;
+#   * the box's wall-clock cap stands in front (ase::cap_timeout_cmd). On a
+#     box that has none the program is NOT started (`why nocap`): an ask with
+#     no deadline is not made;
+#   * no more than ase::features_max_bytes are read. A program that prints
+#     without end is left there (`why big`); it ends on its closed output or
+#     at the cap;
+#   * `status` is the program's own exit status, {} when a signal ended it;
+#     `why` is `deadline` when the cap ended it.
+#
+# The text comes back as it was printed, its last newline included: whether
+# an answer is whole is the reader's question, not this proc's.
+proc ase::features_run {exe argv workdir secs} {
+  variable sim_features_starts
+  set r [dict create ran 0 status {} out {} why {} ms 0]
+  set cap [ase::cap_timeout_again]
+  if {![llength $cap]} { return [dict replace $r why nocap] }
+  set nul [expr {$::tcl_platform(platform) eq {windows} ? {NUL} : {/dev/null}}]
+  set prog $exe
+  if {[file pathtype $prog] eq {relative} && [string first / $prog] >= 0} {
+    set prog [file normalize $prog]
+  }
+  set cmd [concat $cap [list $secs $prog] $argv]
+  set save [pwd]
+  if {[catch {cd $workdir}]} { return [dict replace $r why nocd] }
+  set t0 [clock milliseconds]
+  set rc [catch {open [list | {*}$cmd < $nul 2> $nul] r} ch]
+  catch {cd $save}
+  if {$rc} { return [dict replace $r why norun] }
+  incr sim_features_starts
+  dict set r ran 1
+  catch {fconfigure $ch -translation lf -encoding iso8859-1}
+  set out {}
+  set max [ase::features_max_bytes]
+  while {1} {
+    if {[catch {read $ch 65536} chunk]} { break }
+    append out $chunk
+    if {[string length $out] > $max} { dict set r why big ; break }
+    if {[eof $ch]} { break }
+  }
+  set crc [catch {close $ch} cmsg copts]
+  set ms [expr {[clock milliseconds] - $t0}]
+  dict set r ms $ms
+  if {!$crc} {
+    dict set r status 0
+  } else {
+    set ec {}
+    catch {set ec [dict get $copts -errorcode]}
+    if {[lindex $ec 0] eq {CHILDSTATUS}} { dict set r status [lindex $ec 2] }
+  }
+  if {[dict get $r why] eq {} && [dict get $r status] in {124 137} \
+      && $ms >= ($secs * 1000) - 250} {
+    dict set r why deadline
+  }
+  if {[dict get $r why] eq {}} { dict set r out $out }
+  return $r
+}
+
+# WHAT THE PROGRAM AT `resolved`, STARTED WITH THE WORDS `eargs`, ANSWERS
+# ABOUT ITSELF: the answer of the header above. Lazy and kept; one start at
+# most, in a scratch folder of its own that is given back when the answer is
+# in (ase::opt_defaults_workdir: under the temporary folder, never the
+# simulation folder and never a run folder).
+#
+# `secs`: the most the caller can wait, in whole seconds, where that is less
+# than ase::features_secs (the probe decks' one budget, in
+# ase::sim_capabilities_at).
+#
+# NEVER RAISES: its callers are a form being opened and a run being started.
+# A reader that raised is a defect of the reader; it is said in the Command
+# window and reads as "nothing is believed".
+proc ase::sim_features_at {backend resolved eargs {secs {}}} {
+  variable sim_features
+  variable sim_features_now
+  variable sim_features_now_armed
+  variable backends
+  if {$resolved eq {}} { return [dict create known 0 why noexe] }
+  if {![dict exists $backends $backend] || \
+      ![dict exists [dict get $backends $backend] features]} {
+    return [dict create known 0 why nohook exe $resolved]
+  }
+  if {[ase::sim_is_editor $resolved]} {
+    return [dict create known 0 why iseditor exe $resolved]
+  }
+  set had [ase::sim_features_kept $backend $resolved $eargs]
+  if {![dict exists $had why] || [dict get $had why] ne {notasked}} { return $had }
+  set ckey [ase::cap_key $resolved $eargs]
+  set live [ase::cap_stamp $resolved]
+  set wd [ase::opt_defaults_workdir]
+  if {$wd eq {}} { return [dict create known 0 why noplace exe $resolved] }
+  set wait [ase::features_secs]
+  if {[string is integer -strict $secs] && $secs >= 1 && $secs < $wait} { set wait $secs }
+  set rc [catch {[ase::backend_hook $backend features] $resolved $eargs $wd \
+                   $wait} ans]
+  catch {file delete -force -- $wd}
+  if {$rc} {
+    catch {ase::echo "ase: asking $resolved what it has raised: [lindex [split $ans "\n"] 0]" error}
+    set ans [dict create known 0 why raised]
+  } elseif {[catch {dict get $ans known}]} {
+    set ans [dict create known 0 why raised]
+  }
+  dict set ans exe $resolved
+  set w {}
+  catch {set w [dict get $ans why]}
+  # no `timeout` program: a fact of the machine at this moment, and no start
+  # was made, so it is neither kept nor held (the next ask looks again)
+  if {$w eq {nocap}} { return $ans }
+  if {[lsearch -exact [ase::features_moment] $w] >= 0} {
+    # what the moment did: held until the event loop turns, never kept
+    dict set sim_features_now $ckey [list stamp $live answer $ans]
+    if {!$sim_features_now_armed} {
+      set sim_features_now_armed 1
+      after 0 ase::sim_features_moment_over
+    }
+    return $ans
+  }
+  dict set sim_features $ckey [list stamp $live answer $ans]
+  return $ans
+}
+
+# The reasons that are the moment's and not the program's.
+proc ase::features_moment {} { return {deadline big norun nocd raised} }
+
+# What the moment did, in a few words, by its reason: one wording for the
+# sentence of a form's gate and for the row editor's line (ase::sim_why).
+proc ase::features_moment_words {w} {
+  switch -- $w {
+    deadline { return {no answer in time} }
+    big      { return {an answer too long} }
+    raised   { return {its answer could not be read} }
+    noplace  { return {no temporary folder could be made to ask it in} }
+    notasked { return {it has not been asked yet} }
+  }
+  return {it could not be started}
+}
+
+# `Detect` IS THE PRESS THAT ASKS A FILE AGAIN: a kept "it gave no answer"
+# about the program at `path` (as typed in the row editor) is let go, so the
+# next ask starts it once more. An answer that was believed stays: the file's
+# date and size say when that one is stale. Returns 1 where something was let
+# go. Starts nothing itself.
+proc ase::sim_features_ask_again {backend path eargs} {
+  variable sim_features
+  if {$path eq {}} { return 0 }
+  set p $path
+  if {![catch {ase::expand_path $p} out]} { set p $out }
+  set ckey [ase::cap_key [file normalize $p] $eargs]
+  if {![dict exists $sim_features $ckey]} { return 0 }
+  set kn {}
+  catch {set kn [dict get [dict get $sim_features $ckey] answer known]}
+  if {$kn eq {1}} { return 0 }
+  dict unset sim_features $ckey
+  return 1
+}
+
+# The event loop has turned: what was held for the moment is let go.
+proc ase::sim_features_moment_over {} {
+  variable sim_features_now
+  variable sim_features_now_armed
+  set sim_features_now [dict create]
+  set sim_features_now_armed 0
+  return {}
+}
+
+# WHAT IS KEPT OR HELD ABOUT THAT PROGRAM, WITHOUT A START: the answer, or
+# `{known 0 why notasked exe <file>}` when nothing is there or what is there
+# is stale. For a place that must measure nothing (the row editor's line when
+# a field is left).
+proc ase::sim_features_kept {backend resolved eargs} {
+  variable sim_features
+  variable sim_features_now
+  set none [dict create known 0 why notasked exe $resolved]
+  if {$resolved eq {}} { return $none }
+  set ckey [ase::cap_key $resolved $eargs]
+  set live [ase::cap_stamp $resolved]
+  foreach store [list $sim_features $sim_features_now] {
+    if {![dict exists $store $ckey]} { continue }
+    set stored [dict get $store $ckey]
+    if {[ase::cap_stale [dict get $stored stamp] $live]} { continue }
+    return [dict get $stored answer]
+  }
+  return $none
+}
+
+# The same for the program a run of `backend` would start. A resolution that
+# was refused is not asked (the first guard of ase::sim_capabilities).
+proc ase::sim_features {backend} {
+  if {[catch {ase::sim_status $backend} s]} { return [dict create known 0 why noexe] }
+  if {[dict get $s ok] == 0} { return [dict create known 0 why noexe] }
+  return [ase::sim_features_at $backend [dict get $s resolved] [dict get $s args]]
+}
+
+# WHAT IS KNOWN ABOUT ONE KEY OF THE EXECUTABLE'S OWN ANSWER `f`, in the shape
+# of ase::caps_get: `{measured 1 value <v>}`, or `{measured 0}` with a `why`
+# where one is known. `key` is spelled as the executable spells it.
+#
+#   * nothing believed (`known` is not 1): `{measured 0 why <the token>}`;
+#   * `format` is answered whenever the executable has the switch;
+#   * a format the adapter does not know: every other key is
+#     `{measured 0 why format}`. Its lines may mean something else now, so
+#     none is read;
+#   * a key the answer does not hold: `{measured 0 why absent}`. The
+#     executable was asked and states no such line.
+#
+# ⚠ `value` IS ABSENT WHEN NOTHING WAS MEASURED, as in ase::caps_get: a caller
+# that reads it without reading `measured` first raises, in a row, instead of
+# offering something on a value nobody stated.
+proc ase::feature_get {f key} {
+  if {[catch {dict get $f known} kn] || $kn ne {1}} {
+    if {![catch {dict get $f why} w] && $w ne {}} {
+      return [dict create measured 0 why $w]
+    }
+    return [dict create measured 0]
+  }
+  if {$key eq {format}} {
+    if {[catch {dict get $f format} n]} { return [dict create measured 0] }
+    return [dict create measured 1 value $n]
+  }
+  if {[catch {dict get $f later} later] || $later ne {0}} {
+    return [dict create measured 0 why format]
+  }
+  if {![catch {dict get $f lines} lines] && [dict exists $lines $key]} {
+    return [dict create measured 1 value [dict get $lines $key]]
+  }
+  return [dict create measured 0 why absent]
+}
+
+# THE GATE-UP PREDICATE OF THE EXECUTABLE'S OWN ANSWER, for "may I offer
+# this?": true ONLY when the key was measured and its value is exactly `1`.
+# Unmeasured is false, a missing line is false, and so is any other number:
+# the executable raises a capability's number when what a program relies on
+# has changed, and what it then means is not known here.
+# ⚠ NEVER under a `!`, for the reason ase::caps_is gives.
+proc ase::feature_is {f key} {
+  set g [ase::feature_get $f $key]
+  if {![dict get $g measured]} { return 0 }
+  return [expr {[dict get $g value] eq {1} ? 1 : 0}]
+}
+
+# THE ONE SENTENCE FOR A DESIGNER WHERE THE GATE IS FALSE: why the capability
+# `key` is not offered with the program the answer `f` is about, or `{}` where
+# ase::feature_is is true. One wording for every form that offers a feature
+# by a line of the answer (ase::sim_why holds the words):
+#
+#   feature_noanswer   the program gives no answer of the grammar when asked
+#                      (it has no such switch, or printed something else)
+#   feature_absent     it answers and does not state `key=1`
+#   feature_format     it answers in a format the adapter does not know
+#   feature_moment     it did not answer this time (ase::features_moment),
+#                      no folder could be made to ask it in, or what is
+#                      kept was read before anybody asked
+#   feature_nocap      the machine has no `timeout` program to bound the
+#                      question with
+#   feature_iseditor   the file is xschem itself
+#   feature_nohook     a simulator the adapter has no way to ask
+#   feature_noexe      no program was found
+#
+# The sentence starts with the file's name where the answer holds one.
+proc ase::feature_why_not {f key} {
+  if {[ase::feature_is $f $key]} { return {} }
+  set exe {}
+  catch {set exe [dict get $f exe]}
+  set g [ase::feature_get $f $key]
+  if {[dict get $g measured]} {
+    return [ase::sim_why feature_absent {} $exe [list $key [dict get $g value]]]
+  }
+  set w {}
+  catch {set w [dict get $g why]}
+  if {$w eq {absent}} { return [ase::sim_why feature_absent {} $exe [list $key]] }
+  if {$w eq {format}} {
+    set n {}
+    catch {set n [dict get $f format]}
+    return [ase::sim_why feature_format {} $exe $n]
+  }
+  if {[lsearch -exact [ase::features_moment] $w] >= 0 || $w in {noplace notasked}} {
+    return [ase::sim_why feature_moment {} $exe $w]
+  }
+  switch -- $w {
+    nocap    { return [ase::sim_why feature_nocap {} $exe] }
+    iseditor { return [ase::sim_why feature_iseditor {} $exe] }
+    nohook   { return [ase::sim_why feature_nohook {} $exe] }
+    noexe    { return [ase::sim_why feature_noexe {} {}] }
+  }
+  if {$exe eq {}} { return [ase::sim_why feature_noexe {} {}] }
+  return [ase::sim_why feature_noanswer {} $exe]
+}
+
+# THE ONE PLAIN LINE ABOUT A PROGRAM THAT WAS ASKED ITSELF, for the place that
+# shows what was learned about a simulator (ase::variant_sentence), from its
+# answer `f`, or `{}` where nothing was believed. The version is shown and
+# nothing else is done with it; a long one is shown cut.
+proc ase::features_sentence {sim path f} {
+  set g [ase::feature_get $f format]
+  if {![dict get $g measured]} {
+    if {[dict exists $g why] && \
+        [lsearch -exact [ase::features_moment] [dict get $g why]] >= 0} {
+      return [ase::sim_why features_notnow $sim $path [dict get $g why]]
+    }
+    return {}
+  }
+  set v [ase::feature_get $f version]
+  if {[dict get $v measured]} {
+    set ver [dict get $v value]
+    if {[string length $ver] > 40} { set ver "[string range $ver 0 39]..." }
+    return [ase::sim_why features_read $sim $path $ver]
+  }
+  if {[dict exists $v why] && [dict get $v why] eq {format}} {
+    return [ase::sim_why features_later $sim $path [dict get $g value]]
+  }
+  return [ase::sim_why features_read $sim $path {}]
+}
+
 # WHAT THE PROGRAM THAT WILL ACTUALLY START CAN DO -- the front door, lazy and
 # cached. Returns a dict:
 #
@@ -3765,6 +4231,23 @@ proc ase::sim_capabilities_at {backend resolved eargs} {
       return [dict get $stored caps]
     }
   }
+  # THE EXECUTABLE IS ASKED ITSELF BEFORE THE DECKS RUN (issue 2332), once the
+  # decks' folder is known (below), where the adapter has a
+  # way to (ase::sim_features_at: kept, one start at most). The decks below
+  # run all the same, on a program with the switch too: they measure what a
+  # run does, and a switch states none of that. The decks' answer is what it
+  # was, key for key, on every program: what the program answered about
+  # itself lives in ONE place (ase::sim_features_at's store) and is read
+  # there, so the line of the Simulators window and a form's gate cannot
+  # differ.
+  #
+  # ONE BUDGET STILL COVERS THE WHOLE MEASUREMENT (issue 0953): the question
+  # waits no longer than the budget less the one second a deck needs at least,
+  # and what it took is taken off what the decks get. A program that did not
+  # answer it in time has no switch as far as anybody knows, and the decks are
+  # still tried, in the time that is left. The seconds a did-not-answer
+  # sentence names are the decks' and the question's together.
+  variable cap_budget_ms
   # NO PLACE TO WORK IS A FACT ABOUT THE FOLDER, NOT ABOUT THE PROGRAM (issues
   # 0949 and 0950). What a reader would otherwise assume is that a probe which
   # could not run says something about the simulator. It does not: a simulation
@@ -3782,13 +4265,28 @@ proc ase::sim_capabilities_at {backend resolved eargs} {
     variable cap_noplace
     return [dict merge [dict create known 0 unmeasured noplace] $cap_noplace]
   }
+  # The question, now that there is a place for the decks: where there is none
+  # the measurement asks nothing (a form's own door still asks).
+  set fms 0
+  if {[dict exists [dict get $backends $backend] features]} {
+    set f0 [clock milliseconds]
+    ase::sim_features_at $backend $resolved $eargs \
+      [expr {max(1, [ase::cap_left $f0] - 1)}]
+    set fms [expr {[clock milliseconds] - $f0}]
+  }
   # THE PLACE IS GIVEN BACK ON EVERY PATH, INCLUDING THE ONE WHERE THE PROBE
   # BLEW UP -- and the failure is then RE-RAISED, so a defect in a probe stays
   # as loud as it was. Tidying up must not swallow it.
+  set full $cap_budget_ms
+  set cap_budget_ms [expr {max(0, $full - $fms)}]
   set rc [catch {[ase::backend_hook $backend capabilities] $resolved \
                    $eargs $wd} caps]
   set einfo $::errorInfo
   set ecode $::errorCode
+  set cap_budget_ms $full
+  if {!$rc && ![catch {dict get $caps secs} hs] && [string is integer -strict $hs]} {
+    dict set caps secs [expr {$hs + int(($fms + 500) / 1000)}]
+  }
   ase::cap_workdir_done $wd
   if {$rc} { return -code error -errorinfo $einfo -errorcode $ecode $caps }
   # ⚠ AN ANSWER NOBODY WORKED OUT IS NEVER REMEMBERED (issue 0950). What a
@@ -4342,12 +4840,19 @@ proc ase::variant_frame {sim caps} {
 }
 
 # THE SENTENCE for one program, or {} when the backend describes nothing.
-proc ase::variant_sentence {sim path caps} {
+proc ase::variant_sentence {sim path caps {f {}}} {
   set fr [ase::variant_frame $sim $caps]
   if {$fr eq {}} { return {} }
   set notes {}
   catch {set notes [ase::variant_notes $sim $caps]}
-  return [ase::sim_why variant_$fr $sim $path $notes]
+  set s [ase::sim_why variant_$fr $sim $path $notes]
+  ## and, for a program that was asked itself, the one line that says so
+  ## (issue 2332), from its answer `f` as the caller read it in the one place
+  ## it is kept; nothing for a program without the switch
+  set own {}
+  catch {set own [ase::features_sentence $sim $path $f]}
+  if {$own ne {}} { append s " " $own }
+  return $s
 }
 
 namespace eval ase {
@@ -4435,7 +4940,8 @@ proc ase::variant_status {backend path {eargs {}}} {
   if {[ase::sim_caps_have_path $backend $path $eargs]} {
     set caps [ase::sim_capabilities_path $backend $path $eargs]
   }
-  return [ase::variant_sentence $backend $p $caps]
+  return [ase::variant_sentence $backend $p $caps \
+            [ase::sim_features_kept $backend [file normalize $p] $eargs]]
 }
 
 # After Detect, about the answer Detect just got. ⚠ NOT THE PEEK: an answer
@@ -4443,12 +4949,19 @@ proc ase::variant_status {backend path {eargs {}}} {
 # and tell the user to press the button they have just pressed -- issue 1371's
 # refuted sentence. A `known` that is not 1 gives no sentence here; the status
 # line has already said why.
-proc ase::variant_detected {backend path caps} {
+#
+# `eargs`: the entry's own words, as Detect measured with them. What the
+# program says about itself is ASKED here (ase::sim_features_at): Detect is
+# the press that asks, so a program that was slow at an earlier press is asked
+# again; inside one press nothing waits twice (the answer of the measurement
+# just made is kept, or held for the moment).
+proc ase::variant_detected {backend path caps {eargs {}}} {
   if {$path eq {}} { return {} }
   if {[ase::caps_measured_as $caps known 1] != 1} { return {} }
   set p $path
   if {![catch {ase::expand_path $p} out]} { set p $out }
-  return [ase::variant_sentence $backend $p $caps]
+  return [ase::variant_sentence $backend $p $caps \
+            [ase::sim_features_at $backend [file normalize $p] $eargs]]
 }
 
 # ─── ISSUE 1724: A TERMINAL CURRENT BELOW THE TOP LEVEL -- WHO CAN SAVE IT ────
@@ -4800,6 +5313,11 @@ proc ase::sim_caps_forget {name} {
   set f [ase::sim_entry_file $e]
   if {$f eq {}} { return 0 }
   set ckey [ase::cap_key $f [ase::state_get $e args {}]]
+  # what the program answered about itself goes with it (issue 2332)
+  variable sim_features
+  variable sim_features_now
+  if {[dict exists $sim_features $ckey]} { dict unset sim_features $ckey }
+  if {[dict exists $sim_features_now $ckey]} { dict unset sim_features_now $ckey }
   if {![dict exists $sim_caps $ckey]} { return 0 }
   dict unset sim_caps $ckey
   return 1
@@ -41264,6 +41782,103 @@ version -d >> probe_d.txt
     return [expr {[string first {can't find the initialization file spinit} $runout] < 0}]
   }
 
+  # ─── ASKING THE EXECUTABLE ITSELF: THE SWITCH `--features` (issue 2332) ────
+  # An ngspice that has the switch prints what it has as `key=value` lines and
+  # reads no deck (its paper: doc/claude/specs/features-switch.md of that
+  # tree). ASE-L asks it first (ase::sim_features_at); the three probe decks
+  # run as before, on such an executable too.
+  #
+  # HOW IT IS ASKED, AND WHY THAT WAY. Measured on the stock ngspice 45.2, on
+  # the build that has the switch and on an earlier build of the fork, each
+  # with no display and with a private display, the standard input the null
+  # device, in an empty folder: the bare switch, the switch behind `-b` and
+  # behind `-n -b` all end in a few hundredths of a second, open no window and
+  # write no file. An executable without the switch names it as an option it
+  # does not know, prints nothing on its standard output and ends with status
+  # 1; one with the switch prints the same bytes in all three forms, status 0.
+  # The words used are the ones the other probes use (sim_probe_argv):
+  #
+  #   -b              batch mode, said outright: an executable without the
+  #                   switch goes on as if the word were not there, and an
+  #                   interactive ngspice that meets no display or the end of
+  #                   its input is the case the comment over sim_probe_deck
+  #                   records (a core file; a process that does not end)
+  #   <the entry's own words>, without the ones that direct output or are
+  #                   redirections (sim_probe_safe_args)
+  #   -n              no start-up file of the user is read by an executable
+  #                   that goes on: nothing of theirs is run for a question
+  #   --features      last; an executable that has it acts on no other word
+  #
+  # The folder is the scratch folder the caller made, never a run folder.
+  proc features_argv {exeargs} {
+    return [concat [sim_probe_argv $exeargs {} 1] [list --features]]
+  }
+
+  # The format numbers whose keys this adapter knows.
+  proc features_formats {} { return {1} }
+
+  # THE HOOK `features`: one start, and the answer of ase::sim_features_at's
+  # header. NOTHING IS BELIEVED unless the program ended by itself with status
+  # 0 inside the deadline and its whole output is the grammar (features_parse):
+  # everything else is `known 0` with the token that says why, and reads as
+  # "no switch".
+  proc features {exe exeargs workdir secs} {
+    set r [::ase::features_run $exe [features_argv $exeargs] $workdir $secs]
+    if {[dict get $r why] ne {}} { return [dict create known 0 why [dict get $r why]] }
+    if {[dict get $r status] ne {0}} { return [dict create known 0 why status] }
+    return [features_parse [dict get $r out]]
+  }
+
+  # THE GRAMMAR OF THE ANSWER, as that paper gives it: every line is
+  # `key=value`; the key holds letters, digits, `.`, `_` and `-`; the value is
+  # what follows the FIRST `=` and may be empty and may hold `=`, blanks,
+  # brackets, dollar signs and braces; plain printable ASCII; no key twice; the
+  # first line is `format=<n>`, the number without a sign or a leading zero;
+  # a value never ends in a blank; the text ends with a newline.
+  #
+  #   why empty      nothing was printed
+  #   why cut        the last line has no newline: the answer is not whole
+  #   why noswitch   the first line is not `format=<n>`
+  #   why line       a line that is not of the grammar
+  #   why twice      a key stands twice: which value holds would be a guess
+  #
+  # A LATER FORMAT NUMBER: that paper raises the number when a key changes its
+  # meaning or goes away, and does not say how an older reader is to read a
+  # newer answer. So the number is all that is read (`later 1`, no line).
+  #
+  # ⚠ THE TEXT IS ANOTHER PROGRAM'S. It is split at newlines and matched by
+  # regexp; a value goes into a dict as a string and nowhere else. It is never
+  # handed to a list command, `eval`, `subst` or `expr`.
+  proc features_parse {text} {
+    if {$text eq {}} { return [dict create known 0 why empty] }
+    ## a carriage return and a line feed together end a line (a build that
+    ## writes its lines that way); a carriage return alone ends nothing and is
+    ## no character of a key or a value, so the line that holds one is refused
+    set text [string map [list "\r\n" "\n"] $text]
+    if {[string index $text end] ne "\n"} { return [dict create known 0 why cut] }
+    set body [string range $text 0 end-1]
+    set first $body
+    set nl [string first "\n" $body]
+    if {$nl >= 0} { set first [string range $body 0 [expr {$nl - 1}]] }
+    if {![regexp {^format=([1-9][0-9]{0,8})$} $first -> digits]} {
+      return [dict create known 0 why noswitch]
+    }
+    set n 0
+    scan $digits %d n
+    if {[lsearch -exact [features_formats] $n] < 0} {
+      return [dict create known 1 format $n later 1 lines {}]
+    }
+    set lines [dict create]
+    foreach l [split $body "\n"] {
+      if {![regexp {^([A-Za-z0-9._-]+)=(|[\x20-\x7e]*[\x21-\x7e])$} $l -> k v]} {
+        return [dict create known 0 why line]
+      }
+      if {[dict exists $lines $k]} { return [dict create known 0 why twice] }
+      dict set lines $k $v
+    }
+    return [dict create known 1 format $n later 0 lines $lines]
+  }
+
   proc capabilities {exe exeargs workdir} {
     set ckt "* ase capability probe (issue 0948): PDK-free, level-1 MOS,\
  two hierarchy levels deep
@@ -48451,6 +49066,7 @@ echo [::ase::effective_marker end]
     result_answers ::ase::backend::ngspice::result_answers \
     raw_file     ::ase::backend::ngspice::raw_file \
     capabilities ::ase::backend::ngspice::capabilities \
+    features     ::ase::backend::ngspice::features \
     op_param_set        ::ase::backend::ngspice::op_param_set \
     op_param_enumerable ::ase::backend::ngspice::op_param_enumerable \
     analysis_types      ::ase::backend::ngspice::analysis_types \

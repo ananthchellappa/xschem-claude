@@ -22780,11 +22780,13 @@ proc ase::ui::simdlg_detect {key} {
   ase::ui::simdlg_variant_paint $key {}
   update idletasks
   set caps [dict create known 0]
+  # Detect asks the file again where it gave no answer when asked what it has
+  catch {ase::sim_features_ask_again $backend $path $eargs}
   catch {set caps [ase::sim_capabilities_path $backend $path $eargs]}
   if {![winfo exists $w]} { return }
   ase::ui::simdlg_case_show $key $name $mode
   $w.status configure -text [ase::casemode_report $backend $path $caps]
-  ase::ui::simdlg_variant_paint $key [ase::variant_detected $backend $path $caps]
+  ase::ui::simdlg_variant_paint $key [ase::variant_detected $backend $path $caps $eargs]
 }
 
 # The four-field row editor. An empty `name` is the Add flavor; anything else

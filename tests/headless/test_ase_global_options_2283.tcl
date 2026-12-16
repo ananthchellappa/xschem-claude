@@ -1652,22 +1652,26 @@ if {![llength [ase::cap_timeout_cmd]]} {
   catch {ase::sim_register ngspice $vslow}
   catch {ase::opt_defaults_forget}
   set ::vstarts 0
+  ## the decks are counted here; the question an executable can be asked about itself (issue
+  ## 2332) is counted apart, by the product's own counter where it has one: this form asks none
+  proc vquestions {} { expr {[info exists ::ase::sim_features_starts] ? $::ase::sim_features_starts : 0} }
+  set ::vq0 [vquestions]
   rename ::ase::cap_run ::ase::cap_run_2283v
   proc ::ase::cap_run {args} { incr ::vstarts ; return [uplevel 1 [linsert $args 0 ::ase::cap_run_2283v]] }
-  rcheck {VC1 opened from an analysis form (the list in front) the form starts no simulator; the tab Global coming in front asks it, once} {
+  rcheck {VC1 opened from an analysis form (the list in front) the form starts no simulator; the tab Global coming in front asks it, once, by its deck and by no other question} {
     ase::ui::sim_options_dialog $::ukey tran ; settle
     set a $::vstarts
     $::W.tabs.g invoke ; settle
     set b $::vstarts
     $::W.tabs.a invoke ; settle ; $::W.tabs.g invoke ; settle
-    list $a $b $::vstarts [winfo ismapped $::W.gl]
-  } {0 1 1 1}
-  rcheck {VC2 a simulator that did not answer is not asked again at the next opening, and the tip says that it could not be asked} {
+    list $a $b $::vstarts [winfo ismapped $::W.gl] [expr {[vquestions] - $::vq0}]
+  } {0 1 1 1 0}
+  rcheck {VC2 a simulator that did not answer is not asked again at the next opening, by a deck or by any other question, and the tip says that it could not be asked} {
     catch {destroy $::W}
     open_form
-    list $::vstarts [look abstol] \
+    list $::vstarts [expr {[vquestions] - $::vq0}] [look abstol] \
       [string map [list $::vslow SIM] [lindex [split [ase::ui::gopt_tip_text $::ukey abstol] "\n"] 0]]
-  } {1 {1e-12 grey italic readonly {}} {This is the default of abstol: 1e-12, ngspice's documented default (SIM could not be asked).}}
+  } {1 0 {1e-12 grey italic readonly {}} {This is the default of abstol: 1e-12, ngspice's documented default (SIM could not be asked).}}
   catch {destroy $W}
   rename ::ase::cap_run {}
   rename ::ase::cap_run_2283v ::ase::cap_run

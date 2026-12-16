@@ -10166,6 +10166,23 @@ startup_quiz::add ase-global-options-grey-default {
          && [P_body ::ase::ui::gopt_tip_text {An included file was not read}]}
 }
 
+startup_quiz::add ase-simulator-asked-not-version {
+  type tf  kind myth  topic {ASE-L simulator options}
+  q   {ASE-L finds out what a newer ngspice can do by comparing its version number with
+       a list of versions.}
+  ok  false
+  why {No version number is compared anywhere. ASE-L asks the executable itself: an
+       ngspice that has the switch --features lists what it has, and after Detect its
+       entry in Setup > Simulators... says that it answered. An executable without the
+       switch is measured with small probe decks, as before. What the program said is
+       kept by the file's path, date and size, so a rebuilt simulator is asked again.}
+  proof {[P_proc ::ase::feature_is] && [P_proc ::ase::sim_features_at]
+         && [P_proc ::ase::feature_why_not]
+         && [P_body ::ase::backend::ngspice::features_argv {[list --features]}]
+         && [P_body ::ase::sim_features_kept {ase::cap_stale [dict get $stored stamp] $live}]
+         && [P_body ::ase::backend::ngspice::features_parse {why noswitch}]}
+}
+
 # ---------------------------------------------------------------------- This quiz
 startup_quiz::add quiz-switch {
   type mc  kind howto  topic {This quiz}

@@ -178,12 +178,29 @@ proc hook_install {} {
     if {$::HOOK_BODY ne {}} { return [uplevel #0 $::HOOK_BODY] }
     return [::ase::backend::ngspice::zz_w1471_caps $exe $exeargs $workdir]
   }
+  ## (issue 2332) A SECOND DOOR STARTS A PROGRAM: before the decks the program is asked
+  ## what it has, and the line after Detect asks it where nothing is kept of its answer.
+  ## This suite is about the line the DECKS' answer gives, and its rows read "nothing was
+  ## started": so that question is stood in for the whole suite, with the answer of a
+  ## program that has no such switch. The door itself has its rows in
+  ## tests/headless/test_ase_features_switch_2332.tcl.
+  if {[llength [info commands ::ase::backend::ngspice::features]] &&
+      ![llength [info commands ::ase::backend::ngspice::zz_w1471_feat]]} {
+    rename ::ase::backend::ngspice::features ::ase::backend::ngspice::zz_w1471_feat
+    proc ::ase::backend::ngspice::features {exe exeargs workdir secs} {
+      return [dict create known 0 why noswitch]
+    }
+  }
   return OK
 }
 proc hook_remove {} {
   if {![llength [info commands ::ase::backend::ngspice::zz_w1471_caps]]} { return NOTINSTALLED }
   rename ::ase::backend::ngspice::capabilities {}
   rename ::ase::backend::ngspice::zz_w1471_caps ::ase::backend::ngspice::capabilities
+  if {[llength [info commands ::ase::backend::ngspice::zz_w1471_feat]]} {
+    rename ::ase::backend::ngspice::features {}
+    rename ::ase::backend::ngspice::zz_w1471_feat ::ase::backend::ngspice::features
+  }
   return OK
 }
 set HOOKINST [hook_install]
@@ -307,7 +324,7 @@ set WS5 [list \
   [v_ans ase::variant_detected ngspice $STUB_D $D_PART] \
   [expr {[v_ans ase::variant_status ngspice $STUB_D {}] eq [s_unmeas $STUB_D]}] \
   $::HOOKN [file exists $MARK]]
-check {WS5 after Detect the line describes the answer Detect got: nothing for a probe that did not answer, found nowhere to work or met a program that is not a simulator (the status line says which), the sentence for one that did -- never "press Detect" read back through the peek} \
+check {WS5 after Detect the line describes the answer the probe decks gave: nothing for a probe that did not answer, found nowhere to work or met a program that is not a simulator (the status line says which), the sentence for one that did -- never "press Detect" read back through the peek. The question to the program itself is stood in for in this suite (hook_install): what Detect does with it is rows D10, D12, S2 and U8 of test_ase_features_switch_2332} \
   $WS5 [list {} {} {} {} {} [s_fork $STUB_D] [s_apt $STUB_D] [s_part $STUB_D] 1 0 0]
 
 ## ⚠ THE WINDOW MUST NOT SILENCE THE RUN LOG. ase::variant_say records what it

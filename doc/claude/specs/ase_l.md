@@ -557,6 +557,70 @@ was in a position to know (issue 0960).
     Giving that its own sentence belongs with deck emission, which is what would
     have to do something different about it.
 
+### What the executable says about itself (issue 2332)
+
+Where the adapter declares the optional hook **`features`**, the program is asked what it has
+BEFORE the probe decks run, and the decks run all the same. For ngspice the question is the
+switch `--features` of the simulator's own paper (`doc/claude/specs/features-switch.md` of the
+ngspice tree): `<program> -b <the entry's words, without the output-directing ones> -n
+--features`, the null device as the standard input, the standard error dropped, in a scratch
+folder under the temporary folder (`ase::opt_defaults_workdir`), with a deadline
+(`ase::features_secs`) and a bound on what is read (`ase::features_max_bytes`).
+
+`ase::sim_features <backend>` (the program in force) and `ase::sim_features_at <backend>
+<file> <words>` answer, each answer also holding `exe`, the file it is about:
+
+* `{known 1 format <n> later 0 lines {key value ...}}`: it answered in a format the adapter
+  knows; every line is kept under its own key, as text;
+* `{known 1 format <n> later 1 lines {}}`: it has the switch, in a format the adapter does not
+  know. The number is all that is read;
+* `{known 0 why <token>}`: nothing is believed. The adapter's reader names `empty`, `cut` (no
+  final newline), `noswitch` (the first line is not `format=<n>`, the number 1 or more,
+  without a sign or a leading zero), `line` (not of the grammar: a carriage return alone, a value that ends in a
+  blank), `twice` and `status`; core names `nohook`, `noexe`, `iseditor`, `noplace`, `nocap`,
+  `nocd`, `norun`, `deadline`, `big`, `raised`, and `notasked` from the reader that starts
+  nothing (`ase::sim_features_kept`). The decks decide as they did before there was a switch.
+
+**Three readers, for every caller, each taking the ANSWER.** `ase::feature_get <answer> <key>`
+is `ase::caps_get`'s shape for one line: `{measured 1 value <v>}`, or `{measured 0}` with a
+`why` (the token above, `format` for a later format, `absent` for a line the executable does
+not state). `ase::feature_is <answer> <key>` is the gate for "may I offer this?": true only
+for a line that was measured and is exactly `1`. `ase::feature_why_not <answer> <key>` is the
+one sentence for a designer where the gate is false (the words are `ase::sim_why`'s kinds
+`feature_noanswer`, `feature_absent`, `feature_format`, `feature_moment`, `feature_nocap`,
+`feature_iseditor`, `feature_nohook`, `feature_noexe`: each with its cause and, where a person
+can do something, the cure); it names the file where there is one. The few words for what the
+moment did are `ase::features_moment_words`, for that sentence and for the row editor's line. No version number is compared, and there is no manifest file: a feature of
+a form is offered by one line, and a form asks once and reads every key from that one answer.
+
+**What the program said is kept; what the moment did is not.** Kept under `ase::cap_key`,
+against `ase::cap_stamp`, stale by `ase::cap_stale`, forgotten by `ase::sim_caps_clear` and
+`ase::sim_caps_forget`: a believed answer, and a refusal that is the program's own (`status`,
+`noswitch`, `empty`, `cut`, `line`, `twice`). NOT kept: a reason of the moment
+(`ase::features_moment`: `deadline`, `big`, `norun`, `nocd`, `raised`); the program is asked
+again the next time the answer is needed. Such a reason is HELD until the event loop turns
+again, so one press of a button waits for a slow program once. `noplace` and `nocap` are
+neither kept nor held: no start was made, and a machine that gained a `timeout` program is
+believed at the next question (`ase::cap_timeout_again`). `Detect` is the press that asks a
+file again that is kept as one that gave no answer: `ase::sim_features_ask_again` lets that
+go before the measurement (a believed answer stays). The decks keep no refusal at all (issue
+0950).
+
+**One place.** The answer lives in `ase::sim_features_at`'s store and nowhere else: the decks'
+answer has no key for it (`ase::caps_keys` names none), on any program. The line of the
+Simulators window reads the store (`ase::variant_status`, without a start) or asks
+(`ase::variant_detected`, the press of `Detect`), so that line and a form's gate cannot
+differ. After a `Detect` whose question got no answer for a reason of the moment the line
+says so and to press `Detect` once more (`ase::sim_why features_notnow`). The question shares
+the decks' one budget (issue 0953): it waits at most the budget less one second, and what it
+took is taken off what the decks get. It is put once the decks' folder is known: a
+measurement that has no folder for its decks asks nothing (a form's own ask still does).
+
+**The tab `Global`** (issue 2283) is not fed from this answer: its figure is what a run uses,
+found by the deck that is started as a run is (an installation's `spinit` and the user's
+`.spiceinit` are in it; the switch reads neither). What the executable states as defaults,
+words and rules is readable through `ase::feature_get` and shown nowhere yet.
+
 ## The analyses subsystem (batch Stages 1–6, 2026-09)
 
 `doc/claude/ase_analyses_batch/` is the plan; this section is what has actually

@@ -3904,6 +3904,63 @@ the full regression. When a row is added that calls `ase::sim_register`, put
   A place read from an SVG is turned back into the sheet's units (`cx * zoom - xorigin`):
   two full zooms of one sheet differ when a text's width moves with a net's name.
 
+- **Asking another program for its facts (issue 2332: `ngspice --features`).** What held:
+  - *Measure how it is asked before a line is written, on every executable the tree supports,
+    with no display and with one.* The comment over `sim_probe_deck` records what an
+    interactive ngspice does with no display (a core file) and at the end of its input (it
+    spins); behind `-b` and with the null device as the standard input the executable without
+    the switch names the word it does not know and ends with status 1, having printed nothing
+    on its standard output.
+  - *The answer is the standard output alone.* `exec` and a command pipeline fold the standard
+    error into the result unless it is redirected, and `exec` drops the last newline, which is
+    the one sign that an answer is whole: read a pipeline, keep the newline, send the standard
+    error to the null device.
+  - *A reader that reads everything can be made to hold everything.* A stand-in that prints
+    without end fills the memory in the seconds before the deadline: read in pieces against a
+    bound and leave.
+  - *One more start moves every row that counts starts or seconds.* Rows J11 and J12 of
+    `test_ase_simcaps_0948` count the starts of a stand-in, J6 the wait, J14 the seconds a
+    sentence names: the new question had to wait inside the same budget and be counted from
+    its own start. Grep the suites for the stand-ins' counters before the first run.
+  - *A stand-in's notes do not go into the folder under test.* The row "no file is written in
+    the folder" is only true when the stand-in writes its start count, its words and its
+    folder beside itself.
+  - *A row over "the form's defaults" names the start-up state itself.* What a field shows
+    depends on whether a run reads a start-up file, and the HOME of a run by hand has one:
+    hand the start-up answer to the proc (`skip 1`) instead of leaving it to the HOME.
+  - *A pure reader is red on the code before only because it is not there.* Rows over the
+    grammar passed with the adapter's hook taken away; they were seen red on the unchanged
+    file. Say which rows are of which kind, and which are controls that are green on both.
+  - *A suite finds its real program itself, not through the code under test.* The first cut
+    looked for "an ngspice that has the switch" with `ase::sim_features_at`; on the unchanged
+    code that search found none and the rows about the real executable printed `skip:`, where
+    they should have been red. The suite now starts each candidate itself
+    (`exe_states_format`), so a reader that stops believing a real executable fails those rows.
+  - *A row about another suite's stand-in may need the new door stood in too.* The fixture of
+    `test_ase_simwin_variant_1471` replaces the `capabilities` hook to say what Detect found;
+    the new question went round it to the stand-in program, and two rows changed for a reason
+    that was not theirs.
+  - *A stand-in that fails is not enough: have one that fails ONCE.* The first cut kept "did
+    not answer in time" for the session, and every stand-in either answered or never did, so
+    no row saw a program that was slow at its first start and well afterwards. What a store
+    keeps must be asked of a stand-in that changes its mind (`sw_once`, `d_slow`).
+  - *A figure a run uses is asked as a run is started.* The switch reads no start-up file; a
+    run reads the installation's and the user's. A stand-in installation is one wrapper that
+    sets the start-up folder and one two-line file (`e_site`): without it "the figures are the
+    same before and after" was true only of the files on this machine.
+  - *Bound a row by what was started and what is no more, not by milliseconds.* The deadline
+    rows read the stand-in's start note and whether its process still exists (`pid_gone`);
+    a wall-clock bound is a verdict on the machine's pace.
+  - *Count two kinds of start apart.* A sum cannot tell "one question and one deck" from "two
+    decks": the stand-in notes the question under its own mark (`a_note_question` in
+    `test_ase_simcaps_0948`), or the row reads the two counters separately.
+  - *A sentence that names a cure is a claim about the code: give the cure a row on its road.*
+    "Open this form again" was written for a reason the store kept for the session, and
+    "install `timeout`" for a lookup that two places remember as "none" (`cap_timeout_prefix`
+    and Tcl's own `auto_execs`). A row that hands the wording proc a token pins the words
+    only; the row on the road takes the reason away and asks again (rows R10 to R12, S2 and
+    U8 of `test_ase_features_switch_2332`).
+
 ## 7. Scope
 
 - **Before narrowing a unit, ask what the narrowed tree does, not only what it can
