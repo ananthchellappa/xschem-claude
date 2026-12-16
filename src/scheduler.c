@@ -10911,9 +10911,16 @@ static int xschem_cmds_l(Tcl_Interp *interp, int argc, const char *argv[], int *
       /* issue 2117: `-reset` is where a typed line of the Command window and a menu's pick BEGIN
        * (ciw_exec, menu_invoke_logged, menu_action_logged), before their command runs: a line
        * they write is theirs, not the line of the start of a thing that was already in hand */
+      /* `-reset inside` is where a pick made INSIDE another pick ENDS and puts the cleared flag
+       * back for the pick around it (menu_pick_inside_end, action_registry.tcl; issue 2327). No
+       * door's command begins there: said as a beginning, a start made next by a road that is no
+       * event of the drawing area (a toolbar's button, while the first entry's form still waits)
+       * was taken for a start of the entry that waits, and that entry's line took the start's
+       * line off unwritten. So the scope is left as an event of the drawing area leaves it. */
       else if(argc > 2 && !strcmp(argv[2], "-reset")) {
         actionlog_cmd_logged = 0; hand_start_event();
-        start_let_go_scope(1); /* issue 2303: a start inside this command has the wrapper's line (save.c) */
+        if(argc > 3 && !strcmp(argv[3], "inside")) start_let_go_scope(0);
+        else start_let_go_scope(1); /* issue 2303: a start inside this command has the wrapper's line (save.c) */
       }
       /* -nothing: THIS PICK'S WHOLE RECORD IS NO LINE (issue 2032). The dedup flag is raised
        * with nothing written, so that the wrappers which log a pick only when nothing logged

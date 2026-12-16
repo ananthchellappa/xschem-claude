@@ -24735,7 +24735,8 @@ proc ase::ui::replay_unsaved_sessions {} {
 # that waits writes its own line only where the mark is down when the command ends: this
 # line would take that command's line out of the log (the close of the session, so that
 # the log given again left the session open). The mark is left as it stood before the
-# line.
+# line: put back by `xschem log_action -reset inside`, which begins no door's command (the
+# `-reset` a command begins with says that one does; issue 2327, the pick inside a pick).
 proc ase::ui::answer_logged {line} {
   set quiet 1
   catch {set quiet [xschem get actionlog_suppress]}
@@ -24745,7 +24746,7 @@ proc ase::ui::answer_logged {line} {
   set was 1
   catch {set was [xschem log_action -emitted]}
   ase::ui::log_action $line
-  if {$was eq {0}} { catch {xschem log_action -reset} }
+  if {$was eq {0}} { catch {xschem log_action -reset inside} }
   return 1
 }
 # The load of the browser's `OK` and of the question's `OK`: the worker, and its line.

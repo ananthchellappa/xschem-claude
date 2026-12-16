@@ -813,3 +813,63 @@ reading's F8 (ruling 6: noted for the next batch).
   `typed`, `work`, `ld1`, `gatepwd` (empty), `gatelog`, and the stand-in share folders `share_noset`, `share_noback`, `share_bare`,
   `share_runner`, `share_nons`, `share_oldentry` (links into my copy's `src` and one changed file each). Nothing in
   `/home/analog/gbs15/R15/Sv`, `/home/analog/gbs15/R15/S` outside `r1`, or any other tree was changed.
+
+## The join with issue 2303 (by the driver, 15 December)
+
+A read of this item together with item A (issue 2303) in a copy of the merged code
+(`/home/analog/gbs15/driver/verify15_J.md`; rulings `/home/analog/gbs15/R15/rulings15_J.md`)
+found one fault that neither item has alone, and it is repaired here.
+
+- **The fault.** `::menu_pick_inside_end` put a cleared flag back with `xschem log_action
+  -reset`. Item A hung a second duty on that call: a door's command begins, and a start made
+  inside it writes no line of its own. So after a tick made while an entry's form waited, a
+  start made by the toolbar's `Insert Text` button (no event of the drawing area) counted as
+  a start of the entry that waited, and that entry's line took the start's line off
+  unwritten. With a real pointer at 1366x768 (three of three runs of the reader): V1 clicked,
+  File > `Merge`, Options > `Transparent SVG background`, the toolbar's `Insert Text`, both
+  forms left by `Cancel`: the file had no `xschem unselect_all 1 start`, and given again it
+  kept V1 selected. At 1920x1080 the pointer's way crosses the sheet and the file was right.
+- **The cure.** `xschem log_action -reset inside` (the `log_action` arm of `src/scheduler.c`):
+  the flag is cleared as by `-reset`, and the scope is left as an event of the drawing area
+  leaves it (`start_let_go_scope(0)`). `::menu_pick_inside_end` gives it
+  (`src/action_registry.tcl`). The same word in `ase::ui::answer_logged`
+  (`src/ase_window.tcl`), which puts the flag back in the same way after the line of a
+  dialog's answer written inside another command's wait: the same call with the same second
+  duty; read, not driven.
+- **Rows.** S2327-I7 (the road with generated events in the session of rows L and I: the
+  file's last three lines are the tick's, the start's, the entry's): seen red on the code
+  before the cure (`{1 0 {} 0 {{set ::transparent_svg 0} {xschem merge}}}`: the start's line
+  missing; `/home/analog/gbs15/R15/J/red_first_display.out`). S2327-U5 now reads the word
+  the pick inside ends with (red on the code before the cure for that reason).
+- **Accepted with it.** After such a tick, File > `Merge` with a file chosen writes one line
+  of a start more than it needs; given again it changes nothing.
+- **Left, each a card of the decisions page.** A start made by the toolbar's button while an
+  entry's form waits with NO tick and no crossing of the sheet (older; issue 2303's Limit).
+  The toolbar's `Insert Text` with the Search form open lets the selection go and opens
+  nothing (older). A tick in the Waveforms window's menu bar while a form of the sheet waits
+  (the Limit of issue 2327 above).
+
+
+### The repaired build, measured again by the join's reader (15 December)
+
+On the working files of this repair, with the reader's own probe (a copy of its first one with six
+roads added) and no suite run by it:
+
+- The road that showed the fault (a device clicked, File > `Merge`, Options > `Transparent SVG
+  background` ticked while the chooser waits, the toolbar's `Insert Text` button, both forms
+  cancelled) with the real pointer at 1366x768, three starts: each file holds `xschem unselect_all 1
+  start` once, before `xschem merge`, and each replay in a fresh xschem ends as the session did. At
+  1920x1080, one start: the same one line.
+- The same road with generated events through File > `Merge` and through Tools > `Search`: the
+  start's line is there and the replay ends as the session; the control with the inner bracket
+  switched off is line for line what it was before the repair.
+- A door's command picked after the pick inside has ended (Tools > `Insert text` in the menu bar by
+  generated events and by the real pointer at both sizes, Edit > `Paste`, `xschem place_symbol`
+  typed) or while the first entry's chooser still waits keeps its own line and gets no line of a
+  start. The key `t` and the toolbar's button after it write the start's line as before.
+- One road gained a line and none lost one: File > `Merge` with a tick made while its chooser
+  waits and a file then chosen now writes `xschem unselect_all 1 start` before `xschem merge`; the
+  replay ends as the session.
+
+Not driven by the reader: `ase::ui::answer_logged` by any road (four suites stand on it), a ticked
+entry with a command of its own inside a waiting entry, three picks deep.

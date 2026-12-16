@@ -28,7 +28,8 @@
 #             a log of before the change given again
 #   S2327-I*  that session: a pick made while another entry's form waits (a tick, a second
 #             entry's form left before and after the first's, a pick inside a pick inside a
-#             pick): each entry's line is in the log once
+#             pick): each entry's line is in the log once; and a start made by a toolbar
+#             button after such a tick has its line before the line of the entry that waits
 #   S2327-W*  a display and the session log (--logdir): a ticked entry of the ASE-L window's
 #             menu bar and one of the Waveforms window's, picked, picked back, their lines
 #             given again; the Waveforms window's axis menu, which is under no bar
@@ -140,7 +141,7 @@ group U {
         set ::spy {} ; set ::spy_on 1
         set rc [catch {::menu_invoke_logged .m ::real2327 invoke 0} e]
         set ::spy_on 0 ; set ::spy_emitted 0
-        set o {} ; foreach a $::spy { lappend o [lindex $a 0] }
+        set o {} ; foreach a $::spy { lappend o [expr {[lindex $a 0] eq {-reset} && [llength $a] > 1 ? $a : [lindex $a 0]}] }
         set d $::menu_pick_depth ; set ::menu_pick_depth $was
         return [list $rc $o $d]
     }
@@ -148,13 +149,13 @@ group U {
     set a [flags_of 0 0] ; set b [flags_of 1 0] ; set c [flags_of 1 1] ; set d [flags_of 2 0]
     set ::r_cmd {error {no such thing}}
     set e [flags_of 1 0]
-    check "S2327-U5 A PICK INSIDE ANOTHER PICK PUTS THE FLAG BACK: a pick inside no other clears the flag, asks it after the pick and writes its line, as before; a pick inside another first asks what the flag says for the pick around it and at its end puts that back: cleared again where that pick had no line yet (so it still writes its own), raised with no line written where it had one (so no second one follows); the same two picks deep; and a pick that raises puts it back too. The count of picks under way is what it was after each (for each: raised, what the log was asked and handed in order, the count after)" \
+    check "S2327-U5 A PICK INSIDE ANOTHER PICK PUTS THE FLAG BACK: a pick inside no other clears the flag, asks it after the pick and writes its line, as before; a pick inside another first asks what the flag says for the pick around it and at its end puts that back: cleared again where that pick had no line yet (so it still writes its own; by `-reset inside`, which does not say that a door's command begins), raised with no line written where it had one (so no second one follows); the same two picks deep; and a pick that raises puts it back too. The count of picks under way is what it was after each (for each: raised, what the log was asked and handed in order, the count after)" \
         [list $a $b $c $d $e] \
         [list {0 {-reset -emitted {incr ::t2327_u}} 0} \
-              {0 {-emitted -reset -emitted {incr ::t2327_u} -reset} 1} \
+              {0 {-emitted -reset -emitted {incr ::t2327_u} {-reset inside}} 1} \
               {0 {-emitted -reset -emitted -nothing} 1} \
-              {0 {-emitted -reset -emitted {incr ::t2327_u} -reset} 2} \
-              {1 {-emitted -reset -emitted {# failed: error {no such thing}} -reset} 1}]
+              {0 {-emitted -reset -emitted {incr ::t2327_u} {-reset inside}} 2} \
+              {1 {-emitted -reset -emitted {# failed: error {no such thing}} {-reset inside}} 1}]
 }
 
 group U {
@@ -441,6 +442,9 @@ proc chooser_picks {{n 0}} {
 # step waits, with a bound, until the forms it names are on the screen, and a step that picks
 # an entry which waits itself leaves the next step to a timer first. A form is left by its
 # `Cancel`. `tick` is Options > `Transparent SVG background`, a ticked entry with no command.
+# `tool` is the toolbar's `Insert Text` button (it gives `xschem place_text` bare: no door
+# writes a line for it; its form `Enter text` waits as an entry's does); its note says
+# whether the button is there and how many things were selected when it was pressed.
 proc form_up {w} { expr {[winfo exists $w] && [winfo ismapped $w]} }
 proc form_leave {w} {
     set q [list $w]
@@ -465,17 +469,19 @@ proc steps_run {tok steps n} {
         tick  { lassign [menu_entry {Options {Transparent SVG background}}] m i ; set b $::transparent_svg ; catch {$m invoke $i} ; lappend ::stepnote [list tick [expr {$b ne $::transparent_svg}] grab [grab current]] }
         pick  { lassign [menu_entry $arg] m i ; lappend ::stepnote [list pick [lindex $arg end]] ; catch {$m invoke $i} }
         leave { lappend ::stepnote [list leave $arg [form_leave $arg]] }
+        tool  { set b .toolbar.bToolInsertText ; lappend ::stepnote [list tool [winfo exists $b] [llength [xschem selection]]] ; if {[winfo exists $b]} { catch {$b invoke} } }
     }
 }
-proc inside {name path steps} {
+proc inside {name path steps {before {}}} {
     xschem log_action "# pick: $name"
+    if {$before ne {}} { uplevel #0 $before ; update idletasks }
     set ::stepnote {} ; set tok [incr ::steptok]
     after 200 [list steps_run $tok $steps 0]
     lassign [menu_entry $path] m i
     set rc [catch {$m invoke $i} e] ; update
     incr ::steptok
     set left {} ; foreach f {.dialog .load} { if {[winfo exists $f]} { lappend left $f ; form_leave $f } }
-    lappend ::picks $name [list raised $rc steps $::stepnote still-up $left svg $::transparent_svg err [string range $e 0 300]]
+    lappend ::picks $name [list raised $rc steps $::stepnote still-up $left svg $::transparent_svg sel [llength [xschem selection]] err [string range $e 0 300]]
 }
 proc go {} {
     set ::picks {} ; set ::tkmenus {} ; set ::tkcmds {} ; set ::steptok 0
@@ -502,6 +508,7 @@ proc go {} {
     inside F4 {Tools Search} {{.dialog pick {File Merge}} {{.dialog .load} leave .load} {.dialog leave .dialog}}
     inside F5 {Tools Search} {{.dialog pick {File Merge}} {{.dialog .load} leave .dialog} {.load leave .load}}
     inside F6 {Tools Search} {{.dialog pick {File Merge}} {{.dialog .load} tick} {{.dialog .load} leave .load} {.dialog leave .dialog}}
+    inside F7 {File Merge} {{.load tick} {.load tool} {{.load .dialog} leave .dialog} {.load leave .load}} {xschem unselect_all ; xschem select instance 0}
     xschem log_action "# pick: Z"
     report [list ended log [xschem get actionlog_filename] picks $::picks netlist $net tkmenus $::tkmenus tkcmds $::tkcmds end $end]
 }
@@ -550,7 +557,7 @@ proc seg {lines name} {
 
 group L {
     if {!$GUI} {
-        puts "skip: S2327-L1 S2327-L2 S2327-L3 S2327-L4 S2327-L5 S2327-L6 S2327-L7 S2327-L8 S2327-L9 S2327-L10 S2327-L11 S2327-L11b S2327-L12 S2327-L13 S2327-L14 S2327-I1 S2327-I2 S2327-I3 S2327-I4 S2327-I5 S2327-I6 there is no display: no menu is built (they run on the display arm and with --logdir)"
+        puts "skip: S2327-L1 S2327-L2 S2327-L3 S2327-L4 S2327-L5 S2327-L6 S2327-L7 S2327-L8 S2327-L9 S2327-L10 S2327-L11 S2327-L11b S2327-L12 S2327-L13 S2327-L14 S2327-I1 S2327-I2 S2327-I3 S2327-I4 S2327-I5 S2327-I6 S2327-I7 there is no display: no menu is built (they run on the display arm and with --logdir)"
     } else {
         set SS [file join $scratch session.spice] ; set RS [file join $scratch replay.spice]
         file delete -force $SS $RS
@@ -677,6 +684,15 @@ group L {
         set lines [seg $log F6]
         check "S2327-I6 A PICK INSIDE A PICK INSIDE A PICK (Search up, Merge picked, the tick made while both wait, Merge's form left, then Search's): the tick's line, Merge's line, Search's line, each once (nothing was still up; the first line is the tick's; the others)" \
             [list [pk F6 still-up] [string match {set ::transparent_svg ?} [lindex $lines 0]] [lrange $lines 1 end]] [list {} 1 {{xschem merge} property_search}]
+        # a start made by a toolbar button after a pick inside the pick that waits
+        set lines [seg $log F7] ; set tool {} ; foreach st [steps_of F7] { if {[lindex $st 0] eq {tool}} { set tool $st } }
+        if {[lindex $tool 1] ne {1}} {
+            puts "skip: S2327-I7 a start made by the toolbar's `Insert Text` button after a tick, while an entry's form waits -- no such button in this session's window (steps: [steps_of F7])"
+        } else {
+            check "S2327-I7 A START MADE BY A TOOLBAR BUTTON AFTER A TICK, WHILE AN ENTRY'S FORM WAITS (a device selected; File > `Merge` picked, its chooser up with no grab; Options > `Transparent SVG background` picked meanwhile; then the toolbar's `Insert Text` button, which lets the device go and opens the form `Enter text`; both forms left by `Cancel`): the file holds the tick's line, then the line of the start, then the line of the entry that waited, each once. The pick inside ends without saying that a door's command begins, so the start is not taken for a start of the entry that waits, whose own line lets nothing go (one thing was selected at the button; nothing is selected at the end; nothing was still up; the last three lines)" \
+                [list [lindex $tool 2] [pk F7 sel] [pk F7 still-up] [string match {set ::transparent_svg ?} [lindex $lines end-2]] [lrange $lines end-1 end]] \
+                [list 1 0 {} 1 {{xschem unselect_all 1 start} {xschem merge}}]
+        }
     }
 }
 

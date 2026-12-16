@@ -1115,6 +1115,9 @@ proc ::menu_pick_logged_setting {log0 var val} {
 # end (menu_pick_inside_end): 1 where the pick around it had its line already, so that no
 # second one is written, else 0. `::menu_pick_depth` counts the picks that are under way, one
 # inside the other. {} for a pick that is inside no other: nothing is noted or put back.
+# The flag is put back at 0 by `xschem log_action -reset inside`, not by the `-reset` a pick
+# BEGINS with: that one also tells the engine that a door's command begins (issue 2303: a
+# start made inside it has the door's own line), and the end of a pick begins none.
 # Not told apart (issue 2327's Limits): a line that the WAITING entry's own form writes from
 # one of its buttons while a second entry's form waits inside it counts for the second entry.
 set_ne ::menu_pick_depth 0
@@ -1126,7 +1129,7 @@ proc ::menu_pick_inside_begin {} {
 }
 proc ::menu_pick_inside_end {outer} {
   if {$outer eq {}} return
-  if {$outer} { catch {xschem log_action -nothing} } else { catch {xschem log_action -reset} }
+  if {$outer} { catch {xschem log_action -nothing} } else { catch {xschem log_action -reset inside} }
   return
 }
 

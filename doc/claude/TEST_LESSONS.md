@@ -1528,6 +1528,18 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   (`tk_optionMenu`), so "its parent's `-menu` is this menu" is true of an option menu: ask
   that the parent is its own toplevel. And the session log holds a menu entry's `-command`
   with the script's own line ends and blanks: a row trims each line before it compares.
+- **A second duty hung on a shared call runs for every caller of that call, the old ones
+  and the ones a neighbour adds the same week** (issues 2303 and 2327, found only when the
+  two were read together). `xschem log_action -reset` cleared one flag; issue 2303 made it
+  also mean "a door's command begins"; issue 2327 called it where a pick ENDS, to put the
+  flag back, and an older proc (`ase::ui::answer_logged`) already did the same. Each item's
+  rows were green alone. Before a call gets a second meaning, grep every caller
+  (`/usr/bin/grep -rn 'log_action -reset' src/*.tcl`) and ask of each whether the new
+  meaning is true there; where it is not, give that caller a word of its own (`-reset
+  inside`). And when two items of one batch touch one call, a read of the two TOGETHER in a
+  copy of the merged code is a stage of its own: the fault needed a real pointer at
+  1366x768, where its way from one form's button to the other's did not cross the sheet
+  (row S2327-I7 holds the road with generated events).
 - **A row about a pick made while another entry's form waits picks the first entry itself
   and does the rest from a timer; and a helper named `entry` hides Tk's** (issue 2327). The
   session log's "a line was written" flag is one for the session, so a pick made inside

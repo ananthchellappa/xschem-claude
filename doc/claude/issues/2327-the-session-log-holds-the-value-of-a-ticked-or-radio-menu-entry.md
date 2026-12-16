@@ -198,6 +198,24 @@ Tip-of-the-day questions: `log-menu-tick-holds-value`, `log-holds-no-line-of-tks
   the flag, as a pick of an entry with a command did before, and the key's own line is then
   not written (read, not driven). An entry's command that itself picks another entry with
   `<menu> invoke` (none in `src/*.tcl`) would get both entries' lines.
+- **A start made after a pick inside a pick** (found where this issue meets issue 2303, by a
+  read of the two together; row S2327-I7). The pick inside put the cleared flag back with
+  `xschem log_action -reset`, which also tells the engine that a door's command begins
+  (issue 2303: a start made inside a door's command has the door's own line and writes none).
+  A start made next by a road that is no event of the drawing area (a device selected, File >
+  `Merge` and its chooser up, the tick, then the toolbar's `Insert Text` button) was so taken
+  for a start of the entry that waits, and that entry's line took the start's line off
+  unwritten: the log given again kept the device selected. The flag is now put back with
+  `xschem log_action -reset inside`, which begins no door's command (`menu_pick_inside_end`,
+  and the same word in `ase::ui::answer_logged`, which puts the flag back in the same way
+  after a dialog's answer: read, not driven there). What it costs: after such a tick, File >
+  `Merge` with a file chosen writes one line of a start before its own line where it needed
+  none; given again that line changes nothing.
+- **A tick in the Waveforms window's menu bar while a form of the sheet waits** (Tools >
+  `Insert text` up, Graph > `Shared X Axis` picked): the entry's command is refused (`context
+  busy`, older than this issue), and the log holds the setting's line and then `# failed:`
+  with the command, so the tick stands where nothing was applied. The log given again holds
+  the same two facts and ends as the session (the sheet measured; the strips not read). Left.
 - Tk's colour dialog and message box make no menu (the look read them); Tk's Motif-style
   chooser was not driven.
 
