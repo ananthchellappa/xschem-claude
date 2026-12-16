@@ -9818,7 +9818,7 @@ startup_quiz::add own-deselect-line-file-only {
        way down is refused, two shown lines say what stays selected. A line of your own
        click or press, a command you typed, and a key or a menu entry you bound to a proc
        of your own are shown as before (issue 2278).}
-  proof {[P_has src/scheduler.c {if(own) log_action_noecho("xschem unselect_all"); else log_action("xschem unselect_all");}]
+  proof {[P_has src/scheduler.c {else if(own) log_action_noecho("xschem unselect_all");}]
          && [P_has src/scheduler.c {if(!strcmp(argv[a], "own")) own = 1;}]
          && [P_body hi_descend_current {xschem unselect_all own}]
          && [P_body hi_descend_current {xschem log_action -selection}]}
@@ -9838,6 +9838,21 @@ startup_quiz::add put-down-line-selects-what-it-made {
   proof {[P_has src/xschem.h {#define PUT_DOWN_SELECTS "selected"}]
          && [P_has src/callback.c {av[10] = PUT_DOWN_SELECTS;}]
          && [P_has src/scheduler.c {put_down_selects(argv[10])}]}
+}
+# issue 2303: a start that lets the selection go and ends in no put-down has one line in the
+# log's file.
+startup_quiz::add start-given-up-line-file-only {
+  type tf  kind myth  topic {Session log: selections}
+  q   {You click V1, press t and then Escape: nothing is selected any more. Tools > Replay
+       action log... on that session's log, in a fresh xschem, ends with V1 selected.}
+  ok  false
+  why {The key let V1 go. With no put-down after it the log's file gets one line for that,
+       xschem unselect_all 1 start, written before the next line of the log or when xschem
+       ends; the Command window does not show it. Given again it lets the selection go, so
+       the replay ends with nothing selected, as the session did (issue 2303).}
+  proof {[P_has src/xschem.h {#define START_LET_GO "start"}]
+         && [P_has src/callback.c {start_let_go_note(); /* issue 2303: with no put-down after it}]
+         && [P_has src/util.c {fputs(START_LET_GO_LINE "\n", actionlog_fp);}]}
 }
 startup_quiz::add drag-of-unselected-keeps-selection-in-log {
   type tf  kind myth  topic {Session log: moves, clicks}

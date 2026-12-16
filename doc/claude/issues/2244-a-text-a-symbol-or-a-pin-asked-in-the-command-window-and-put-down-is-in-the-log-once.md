@@ -1,6 +1,6 @@
 # 2244 — A text, a symbol or a pin asked in the Command window and put down is in the session log once
 
-**STAMP:** `v1 claim=fixed tree=285294a47 stamped=2026-12-12 fix=taken open=0`
+**STAMP:** `v1 claim=fixed tree=285294a47 stamped=2026-12-15 fix=taken open=0`
 
 Item RD of the second batch of the twelfth round of the batch `doc/claude/left_1915_batch/`
 (the card Open RB-8 of item RB's receipt and Open 3 of issue 2193 as it stood; an older
@@ -55,10 +55,15 @@ then `xschem paste <dx> <dy>`: given again they end with one copy, as before; ro
   `placed_alone()` (`src/callback.c`: the key `t`, the context menu's entry) or in the
   `place_text` arm of `src/scheduler.c` (the verb), a symbol in `place_symbol()`
   (`src/actions.c`), a pin or a label of a form in three arms of `src/scheduler.c`. A card of
-  the receipt. **The put-down's half is cured by issue 2303** (2026-12-15): after V1 clicked,
-  `t`, the text put down and the Delete key, the replay deletes the text and keeps V1, as
-  the session. A placement begun by its key and GIVEN UP still has no line (issue 2303, "Not
-  built yet").
+  the receipt. **Cured by issue 2303** (2026-12-15), in two halves. The put-down: after V1
+  clicked, `t`, the text put down and the Delete key, the replay deletes the text and keeps
+  V1, as the session. A start that ends in no put-down (given up by Escape, `u`, the Delete
+  key, another tool's key or a form's Close; or `t` with its form closed and nothing typed):
+  the log's file gets one line, `xschem unselect_all 1 start`, before the next line of the
+  log or when xschem ends, and the replay lets go what the session let go. It is written at
+  the starts measured there (`placed_alone()`, `place_symbol()`, the two pin arms,
+  `merge_file()`); the `place_text` arm and the net label form's arm are not followed (issue
+  2303, Limits).
 - **What was put down is selected in the session and not in the replay.** The line of a
   put-down (`xschem text ...`, `xschem instance ...`) leaves nothing selected; that is so
   for a thing taken by its key too, and older (measured: a text put down and the Delete key
@@ -66,7 +71,10 @@ then `xschem paste <dx> <dy>`: given again they end with one copy, as before; ro
   pins it). Before this issue the replay had the SECOND text selected, on the pointer. Open 1.
   **Cured by issue 2303** (2026-12-15): the put-down's line ends with the word `selected`,
   and given again it lets the selection go and selects what it made; rows T1 to T3 now
-  compare the selection too, and row T5 holds that the replay has the text selected.
+  compare the selection too, and row T5 holds that the replay has the text selected. Two
+  places where the line still selects nothing, both in an xschem that is not fresh: one
+  where a tool waits for its next click when the log is given again, and the xschem that
+  wrote a log holding `xschem create_instance` (issue 2303, Limits).
 - **A put-down whose own line is a comment** (`# place symbol (instance not cleanly
   recordable)`, the pin's, the text's): the line `xschem abort_operation 1` is written before
   it all the same, so that replay ends with nothing in hand and nothing placed, where before

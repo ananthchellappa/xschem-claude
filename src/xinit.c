@@ -1439,6 +1439,9 @@ static void xwin_exit(void)
   * click first; an end with no line of its own (Tcl's `exit`) lost the click. Written here,
   * once: nothing is held after it. */
  log_action_flush_pending();
+ /* issue 2303: and the line of a start that let the selection go and ended in no put-down
+  * (start_let_go_note(), save.c), after the click's: the last of the log */
+ if(start_let_go_at_end()) start_let_go_write();
  exit_kill_set(""); /* nothing is left for a signal that arrives while xschem ends */
  if(has_x) tcleval("store_geom . [xschem get current_name]");
 

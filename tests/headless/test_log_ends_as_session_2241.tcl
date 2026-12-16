@@ -169,11 +169,6 @@ proc session_replay {steps} {
     list $lines $sess [lindex $rep 0] [lindex $rep 1]
 }
 proc same {r} { lassign $r lines sess rep rc ; expr {!$rc && $sess eq $rep} }
-# the same, without the selection (rows T: see the comment there)
-proc same_but_sel {r} {
-    lassign $r lines sess rep rc
-    expr {!$rc && [dict remove $sess sel] eq [dict remove $rep sel]}
-}
 proc why {r} {
     lassign $r lines sess rep rc
     set o "lines {$lines}"

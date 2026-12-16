@@ -502,9 +502,16 @@ static int scheduler_readonly_reject(Tcl_Interp *interp, const char *subcmd)
  * of `xschem pick_band start`): unselect_all() takes every bit down, and the thing in hand
  * would stay on the sheet where it hangs, with no put-down. The thing is then made and the
  * selection is left as it is, which is all the line did before it had the word. A log given
- * again has nothing in hand at such a line: a start that is a line of the log is given up by
- * the line before the put-down's (`xschem abort_operation 1`, issue 2244), and a start by a
- * key has no line. */
+ * again in a fresh xschem has nothing in hand at such a line: a start that is a line of the
+ * log is given up by the line before the put-down's (`xschem abort_operation 1`, issue 2244),
+ * and a start by a key has no line. Two places have something: Tools > `Replay action
+ * log...` picked in an xschem where a tool still waits for its next click (the wire tool,
+ * which `persistent_command` leaves armed after every wire), and a log whose own `xschem
+ * create_instance` opened the instance form on a cell that form remembers, in the xschem
+ * that wrote the log (the form takes that symbol in hand). There the line selects nothing,
+ * as before the word (the issue's Limits).
+ * The line of a start that ended in no put-down asks the same test (the `unselect_all` arm,
+ * START_LET_GO). */
 static int put_down_selects(const char *word)
 {
   if(!word || strcmp(word, PUT_DOWN_SELECTS)) return 0;
@@ -2838,6 +2845,7 @@ static int xschem_cmds_a(Tcl_Interp *interp, int argc, const char *argv[], int *
           undo_gesture_note(GEST_UNDO_PLACE); /* issue 1977: a pin given up takes this step back */
           xctx->push_undo();        /* one undo baseline (no preview pin) per gesture */
         }
+        start_let_go_note(); /* issue 2303: the Add Pin form's start lets the selection go (save.c) */
         unselect_all(1);
         create_pin(x, y, nm, dr, SELECTED);
         xctx->need_reb_sel_arr=1;
@@ -2911,6 +2919,7 @@ static int xschem_cmds_a(Tcl_Interp *interp, int argc, const char *argv[], int *
           undo_gesture_note(GEST_UNDO_PLACE); /* issue 1977: given up, this step is taken back */
           xctx->push_undo();        /* one undo baseline per gesture */
         }
+        start_let_go_note(); /* issue 2303: see the add_symbol_pin arm above */
         unselect_all(1);
         if(place_sch_pin(nm, dr)) { /* selects the new instance (place_symbol draw&4) */
           xctx->need_reb_sel_arr = 1;
@@ -3006,6 +3015,7 @@ static int xschem_cmds_a(Tcl_Interp *interp, int argc, const char *argv[], int *
           xctx->push_undo();        /* one undo baseline per gesture */
         }
         xctx->wirelabel_preview = 1;  /* mark this preview as a constrained net-label */
+        start_let_go_note(); /* issue 2303: the Add Wire Label form's start (the key `l`) lets the selection go (save.c) */
         unselect_all(1);
         if(place_wire_label(nm, vj && !strboolcmp(vj, "true"))) {
           xctx->need_reb_sel_arr = 1;
@@ -10871,6 +10881,7 @@ static int xschem_cmds_l(Tcl_Interp *interp, int argc, const char *argv[], int *
       /* -emitted: report whether the core self-logged the just-run command, so a
        * Tcl wrapper can skip its own duplicate line (self-log-at-core dedup). */
       if(argc > 2 && !strcmp(argv[2], "-emitted")) {
+        start_let_go_scope(2); /* issue 2303: the wrapper's own line, if it writes one, comes now (save.c) */
         Tcl_SetResult(interp, actionlog_cmd_logged ? "1" : "0", TCL_STATIC);
         return TCL_OK;
       }
@@ -10900,7 +10911,10 @@ static int xschem_cmds_l(Tcl_Interp *interp, int argc, const char *argv[], int *
       /* issue 2117: `-reset` is where a typed line of the Command window and a menu's pick BEGIN
        * (ciw_exec, menu_invoke_logged, menu_action_logged), before their command runs: a line
        * they write is theirs, not the line of the start of a thing that was already in hand */
-      else if(argc > 2 && !strcmp(argv[2], "-reset")) { actionlog_cmd_logged = 0; hand_start_event(); }
+      else if(argc > 2 && !strcmp(argv[2], "-reset")) {
+        actionlog_cmd_logged = 0; hand_start_event();
+        start_let_go_scope(1); /* issue 2303: a start inside this command has the wrapper's line (save.c) */
+      }
       /* -nothing: THIS PICK'S WHOLE RECORD IS NO LINE (issue 2032). The dedup flag is raised
        * with nothing written, so that the wrappers which log a pick only when nothing logged
        * itself (menu_action_logged, menu_invoke_logged in action_registry.tcl) add no line:
@@ -13559,6 +13573,9 @@ static int xschem_cmds_p(Tcl_Interp *interp, int argc, const char *argv[], int *
       own = xctx;
       own->semaphore++;
       xctx->last_command = 0;
+      /* issue 2303: the toolbar's Insert Text button gives this command bare, with no line; a
+       * door that writes the command's line (typed, Tools > Insert text) takes the mark off */
+      start_let_go_note();
       unselect_all(1);
       xctx->mx_double_save = xctx->mousex_snap;
       xctx->my_double_save = xctx->mousey_snap;
@@ -18408,7 +18425,9 @@ static int xschem_cmds_t(Tcl_Interp *interp, int argc, const char *argv[], int *
      *     text is the text string
      *     props is the attribute string
      *     size sets the size
-     *     draw is a flag. If set to 1 will draw the created text */
+     *     draw is a flag. If set to 1 will draw the created text
+     *   A last word `selected` (the session log's line of a text that was put down):
+     *   what was selected is let go and the new text is the selection. */
     /* text_id index
      *   return the session-stable id of text[index], or -1 if out of range.
      *   text is a flat array, so this mirrors `xschem wire_id`. Ids are stamped
@@ -18828,10 +18847,13 @@ static int xschem_cmds_u(Tcl_Interp *interp, int argc, const char *argv[], int *
       Tcl_ResetResult(interp);
     }
 
-    /* unselect_all [draw] [own]
+    /* unselect_all [draw] [own] [start]
      *   Unselect everything. If draw is given and set to '0' no drawing is done.
      *   With the word 'own' (xschem's own callers give it) the line of the session log
-     *   is written to the log's file alone and not shown in the Command window. */
+     *   is written to the log's file alone and not shown in the Command window.
+     *   With the word 'start' (the session log's line of a placement that was begun by
+     *   its key and not put down) nothing is done while something is in hand or being
+     *   drawn; the line is written to the log's file alone. */
     /* THE LOG LIVES HERE, IN THE BRANCH, AND DELIBERATELY NOT IN THE CORE (issue
      * 1620, doc/claude/specs/action_logging.md §2b). unselect_all() (select.c) has ~87
      * C call sites -- save_schematic(), the netlister, paste, the font change,
@@ -18852,8 +18874,26 @@ static int xschem_cmds_u(Tcl_Interp *interp, int argc, const char *argv[], int *
      * clears outside that gate. Rows W3/W4. */
     else if(!strcmp(argv[1], "unselect_all"))
     {
-      int had_sel, own = 0, a, dr = 1, have_dr = 0;
+      int had_sel, own = 0, a, dr = 1, have_dr = 0, start = 0;
       if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
+      for(a = 2; a < argc; ++a) {
+        if(!strcmp(argv[a], "own")) own = 1;
+        else if(!strcmp(argv[a], START_LET_GO)) start = 1;
+        else if(!have_dr) { dr = atoi(argv[a]); have_dr = 1; }
+      }
+      /* ISSUE 2303 -- THE LINE OF A START THAT LET THE SELECTION GO AND ENDED IN NO PUT-DOWN
+       * (START_LET_GO_LINE; start_let_go_note(), save.c). Given again it lets the whole
+       * selection go, as that start did, and its own line goes to the file alone, with the
+       * word. WITH SOMETHING IN HAND OR BEING DRAWN IT DOES NOTHING (a bit of ui_state beside
+       * SELECTION, the test of put_down_selects()): the session had nothing in hand when the
+       * line was written, and a deselect over a thing in hand takes its bits down and leaves
+       * it on the sheet with no put-down. That state is met where the log is given again in an
+       * xschem that has a tool armed or a form's symbol in hand; the selection then stays as
+       * it is. Nothing is given up by this line. */
+      if(start && (xctx->ui_state & ~SELECTION)) {
+        Tcl_ResetResult(interp);
+        return TCL_OK;
+      }
       had_sel = ((xctx->ui_state & SELECTION) || xctx->lastsel || xctx->pin_sel_active) ? 1 : 0;
       /* issue 2285: the COMMAND gives a stretch move that only waits up before it deselects, as
        * every other give-up does, so that a move or a copy typed right after it, with no event
@@ -18875,16 +18915,20 @@ static int xschem_cmds_u(Tcl_Interp *interp, int argc, const char *argv[], int *
        * given by `source`. (Whether the call came from inside a Tcl proc is NOT asked: that
        * hid the line of a key the user had bound through a proc of their own.) Rows of
        * tests/headless/test_own_deselect_line_2278.tcl. */
-      for(a = 2; a < argc; ++a) {
-        if(!strcmp(argv[a], "own")) own = 1;
-        else if(!have_dr) { dr = atoi(argv[a]); have_dr = 1; }
-      }
       if(have_dr) {
         unselect_all(dr);
-        if(had_sel) { if(own) log_action_noecho("xschem unselect_all %d", dr); else log_action("xschem unselect_all %d", dr); }
+        if(had_sel) {
+          if(start) log_action_noecho("xschem unselect_all %d " START_LET_GO, dr);
+          else if(own) log_action_noecho("xschem unselect_all %d", dr);
+          else log_action("xschem unselect_all %d", dr);
+        }
       } else {
         unselect_all(1);
-        if(had_sel) { if(own) log_action_noecho("xschem unselect_all"); else log_action("xschem unselect_all"); }
+        if(had_sel) {
+          if(start) log_action_noecho("xschem unselect_all " START_LET_GO);
+          else if(own) log_action_noecho("xschem unselect_all");
+          else log_action("xschem unselect_all");
+        }
       }
       Tcl_ResetResult(interp);
     }

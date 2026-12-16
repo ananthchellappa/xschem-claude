@@ -3361,6 +3361,47 @@ the full regression. When a row is added that calls `ase::sim_register`, put
   attempt then turns the row red and says so, where a comment would go on saying it does.
   What the sentence counts is told to the Command window with a display only: such a row
   prints its `skip:` with no display and is seen red where it runs.
+- **"A line before the next event of the user" is not "the line of that command", and a
+  probe's own next line shows it** (issue 2303). A mark made at a key press was to be taken
+  off by the line a door writes for a start of its own, and the first cut told that line by
+  "a live line with no event of the drawing area since". A tab's button, a form's button
+  and a script all write a line with no such event between: the key `t` with its form
+  closed, then a tab closed, took the tab's own line for the start's and the mark was lost
+  (seen only because the probe closed the tab by a call right after the key). The doors
+  that write a command's line say so themselves: `xschem log_action -reset` before the
+  command, `-emitted` after it, then the line at once; tell the line by those two calls.
+  A command that writes its own line BEFORE its start (`xschem create_instance` on a cell)
+  leaves the door silent after the question: the next live line is then nobody's start
+  either (row L11; found by reading, after every road of the tables was green).
+  A row for it writes a live line straight after the key, with NO hover between (row L10
+  of `test_put_down_selects_2303`): the fixtures' habit of a hover after every key hides
+  it. And a line written LATE (held until the next line of the log) is read by a row only
+  after a line that brings it out: `session` of `press_lines_2249.tcl` writes `# end of the
+  steps` for the held click's line, which brings this one out too; a row that reads the
+  log's file straight after the gesture reads neither.
+- **A line that names no window is read where the replay stands, and the pointer's crossing
+  between two separate windows writes no line** (issue 2303, its second part repaired). The
+  one line of a start was brought out by the next line of ANY window; with a tab taken out by
+  `Detach to window` it then let the OTHER window's selection go, and the replay kept a text
+  the session had deleted. A rule that told the two windows apart by which of them WROTE a
+  line had the same fault one line further on: where a replay stands is decided by the lines
+  that move it, not by who wrote, and the rows had only a click, a put-down or nothing
+  between the crossing and the start. A scenario for such a rule needs a line of the
+  crossing window that SELECTS NOTHING there (a setting's key, a typed setting): a click's
+  line, read in the wrong window, repairs the selection by itself and hides the fault. The
+  rule now writes no such line while a second separate schematic window is open. Rows for
+  two windows give the crossing as the window's Enter event (`xschem callback <window> 7 0
+  0 0 0 0 0`), read each window's end by its own path (the whole of such a replay is not the
+  session's, before the cure too: the older limit), and come in pairs: the row where no line
+  may be written (a second window open) and its control (the second window closed: the line
+  is written again); rows X5 to X14 of `test_put_down_selects_2303`. A rule that never
+  writes the line again after a second window was once open reddens the controls. A
+  Waveforms window is a context too and is no schematic window: a rule that counts "the
+  windows that are open" gets a row with one open (rows X12, X13). And a flag
+  that says "a door's command runs" is shown stale by LEAVING it stale: `xschem log_action
+  -reset` with no question and no line after it, then the key (row L12). The first cut of
+  that row wrote a line after the `-reset`; the line raised the flag "this command logged
+  itself", the later question was answered yes, and the row was green on the fault.
 
 ## 6. Measuring
 

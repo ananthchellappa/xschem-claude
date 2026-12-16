@@ -647,6 +647,7 @@ void merge_file(int selection_load, const char ext[])
      is_cut = (selection_load == 2) && clipboard_holds_this_cut();
      undo_gesture_note(GEST_UNDO_PASTE); /* issue 1977: a paste given up takes this step back */
      xctx->push_undo();
+     start_let_go_note(); /* issue 2303: a paste given up after this has a line in the log's file (save.c) */
      unselect_all(1);
      /* issue 2005: what is loaded below is the paste's own and is IN HAND until it is put down.
       * The creator's note (issue 1956) says so to the stamp taken below, so that a write that

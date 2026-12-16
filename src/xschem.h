@@ -2217,6 +2217,11 @@ typedef struct {
    * fresh: it came in hand and no event of the user came since; logged: a line was written to
    * the log while it was fresh (hand_start_note() and its three neighbours, save.c) */
   int hand_start_fresh, hand_start_logged;
+  /* issue 2303: a start let a live selection go in THIS window, and nothing in the log's file
+   * says so yet. fresh: it was made inside a command that a wrapper of the log runs, so the
+   * line that wrapper writes for the command is that start's own (start_let_go_note() and
+   * its neighbours, save.c) */
+  int start_let_go, start_let_go_fresh;
   int gest_undo_gave;    /* set by undo_gesture_drop() when it put the list back: lets the `u` and
                        * `U` keys know that giving the thing up was the whole undo (scheduler.c) */
   /* ISSUE 2007: THE RUN OF A WIRE THAT IS BEING DRAWN, SO THAT `u` CAN STEP IT BACK ONE POINT.
@@ -4250,6 +4255,17 @@ extern int hand_start_in_log(void);
  * when it is done. Written by end_move_copy_logged() (callback.c), read by those three arms of
  * xschem() (scheduler.c). It reads as the number 0 where an older xschem takes a number. */
 #define PUT_DOWN_SELECTS "selected"
+/* issue 2303: a start with no line of its own that let a live selection go, and the one line
+ * of the log's file that says so when no put-down followed (save.c; written by the log's
+ * writers in util.c, read by the `unselect_all` arm of xschem(), scheduler.c) */
+#define START_LET_GO "start"
+#define START_LET_GO_LINE "xschem unselect_all 1 " START_LET_GO
+extern void start_let_go_note(void);
+extern void start_let_go_scope(int what);
+extern void start_let_go_put_down(void);
+extern int start_let_go_due(int live_line);
+extern int start_let_go_at_end(void);
+extern void start_let_go_write(void);
 /* issue 2118: the undo list of the sheet ASE-L's trip to the bench leaves from (save.c) */
 extern int undo_trip_park(void);
 extern int undo_trip_back(void);

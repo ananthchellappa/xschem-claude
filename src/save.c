@@ -12300,6 +12300,158 @@ int hand_start_in_log(void)
   return xctx && xctx->hand_start_logged;
 }
 
+/* ISSUE 2303 -- A START THAT LETS THE SELECTION GO AND ENDS IN NO PUT-DOWN HAS ONE LINE IN THE
+ * LOG'S FILE. A placement begun by its key, by a form of ours or by a script's call lets the
+ * selection go when it starts and writes no line; its put-down's line says so for it (the word
+ * PUT_DOWN_SELECTS; a paste's `xschem paste dx dy`). Where no put-down follows, nothing said it:
+ * V1 clicked, `t` and Escape ended with nothing selected in the session and with V1 in the log
+ * given again, and the Delete key then took V1 there alone; with the word on the put-down's
+ * line, a thing put down and then a second start given up (the instance form, which takes the
+ * next symbol in hand after every put-down) ended with the thing put down selected in the
+ * replay alone. Not written where a thing in hand is given up: the key `t` whose form is
+ * closed with nothing typed lets the selection go and takes nothing in hand, and Escape, `u`,
+ * the Delete key, a form's Close and another tool's key each give up by a road of their own.
+ * So the place is where the selection is LET GO, and the line is written late:
+ * - start_let_go_note(), called by a start right before its unselect_all(): with a selection
+ *   to let go (the test of the `unselect_all` arm of xschem()) and the log on, the window is
+ *   marked. The mark is the window's, as the note of a thing in hand is (hand_start_note()).
+ * - A start that HAS a line of its own (typed in the Command window, picked in a menu) lets
+ *   the selection go again when that line is given again, and gets no second line. Its line
+ *   is the one the door's wrapper writes right after the command: the wrappers (ciw_exec,
+ *   menu_invoke_logged, menu_action_logged and their kin) begin with `xschem log_action
+ *   -reset`, ask `xschem log_action -emitted` when the command is back and then write the
+ *   command's line at once. start_let_go_scope() follows those two calls; a mark made between
+ *   them is `fresh`, and a live line written right after the question takes a fresh mark off
+ *   (start_let_go_due(1) answers 0). An event of the drawing area ends the wait and ends the
+ *   door's command too (a door that begins with `-reset` and never asks, ase::ui::run_key_logged
+ *   or a command that raised, left the next key's start looking like a start inside it), and
+ *   so does the question itself where the command has written a line of its own by then: the wrapper
+ *   writes none after it, so the next live line is somebody else's (`xschem create_instance`
+ *   writes the form's line and THEN takes the form's symbol in hand; that line given again in
+ *   a fresh xschem opens the form empty and lets nothing go). NOT the
+ *   looser rule of hand_start_line() ("a line before the next event of the user"): the key
+ *   `t` with its form closed, then a tab's button, writes that tab's line with no event of
+ *   the drawing area between, and the mark was taken for a start with a line. Where this
+ *   rule errs it errs to one line more in the file, which given again lets go what the
+ *   start's own line lets go anyway.
+ * - start_let_go_put_down(): the put-down's line that selects what it made takes the mark off
+ *   and nothing more is written.
+ * - Before the next line of the log, a comment's too, and when xschem ends (xwin_exit()), a
+ *   marked window first writes START_LET_GO_LINE to the file alone (the rule of issue 2278: a
+ *   deselect xschem made is not shown in the Command window), and the mark is off
+ *   (start_let_go_due(), start_let_go_at_end(), start_let_go_write(): the writers of util.c).
+ *   A click's held line is older than the mark and is written before it.
+ * - WHERE A MARK HAS ITS LINE. The line names no window: given again it acts in the window
+ *   the replay stands in when it reads it. The tabs of the one window (the contexts with an
+ *   empty top_path: they share the main window) each write a line that moves a replay when
+ *   the tab in front changes, and that line is written when the new tab IS in front: so the
+ *   marks of ALL the tabs are asked before every line, and the line of the tab that was left
+ *   stands before the line that leaves it (asked of the tab in front alone, a start given up
+ *   in one tab and then the `+` of the tab bar left that tab's selection standing in the
+ *   replay). The pointer's crossing between two SEPARATE schematic windows (a tab taken out
+ *   by `Detach to window`, a window of the window interface, a window a script made) writes
+ *   no line, so a log cannot say which of the two a replay stands in when it reads the line
+ *   of a start: read in the other window the line let THAT window's selection go, and the
+ *   replay kept a text the session had deleted. So the line is written only while NO open
+ *   context is a separate schematic window: a context with a non-empty top_path that is no
+ *   Waveforms window (start_let_go_own()). While one is open every mark that is asked is
+ *   taken off unwritten, before a line and at xschem's end (start_let_go_at_end()) alike,
+ *   and the log is for that start what it was before this issue. Once that window is closed
+ *   (its `xschem new_schematic destroy` line moves a replay back) a start given up after it
+ *   has its line again. A Waveforms window (wave_viewer) is no schematic window: it does not
+ *   turn the line off, and a line written while it is the current context brings the marks
+ *   out as a line of the sheet does. A context is counted as a schematic window from its
+ *   making until `xschem set wave_viewer 1` makes it a Waveforms window: a mark asked in
+ *   between has no line.
+ * Given again the line lets the whole selection go when nothing is in hand or being drawn and
+ * does nothing when something is (the `unselect_all` arm, scheduler.c): no step, no `*`.
+ * A window that is closed takes its mark with it (the mark is a field of its context).
+ * Rows L, G and X of tests/headless/test_put_down_selects_2303.tcl. */
+/* 1: a wrapper's command runs; 2: it asked whether the command logged itself and was told no */
+static int start_let_go_wrap = 0;
+
+/* what: 1 a wrapper begins (`xschem log_action -reset`), 2 it asks (`-emitted`), 0 an event of
+ * the drawing area (callback()) */
+void start_let_go_scope(int what)
+{
+  if(what == 1) start_let_go_wrap = 1;
+  else if(what == 2) {
+    if(start_let_go_wrap != 1) return;
+    if(!actionlog_cmd_logged) { start_let_go_wrap = 2; return; } /* the wrapper's line comes now */
+    start_let_go_wrap = 0; /* the command wrote its own line: the wrapper writes none */
+  }
+  else start_let_go_wrap = 0; /* no door's command and no question outlasts an event of the drawing area */
+  if(xctx) xctx->start_let_go_fresh = 0;
+}
+
+void start_let_go_note(void)
+{
+  if(!xctx || !log_action_on()) return;
+  if(!((xctx->ui_state & SELECTION) || xctx->lastsel || xctx->pin_sel_active)) return;
+  xctx->start_let_go = 1;
+  xctx->start_let_go_fresh = (start_let_go_wrap == 1);
+}
+
+void start_let_go_put_down(void)
+{
+  if(xctx) xctx->start_let_go = xctx->start_let_go_fresh = 0;
+}
+
+static int start_let_go_tab(const Xschem_ctx *c)
+{
+  return !(c->top_path && c->top_path[0]);
+}
+
+/* 1: a start's line may be written now: no open context is a separate schematic window. See
+ * WHERE A MARK HAS ITS LINE above. */
+static int start_let_go_own(void)
+{
+  int i;
+  Xschem_ctx **ctx = get_save_xctx();
+  if(xctx && !start_let_go_tab(xctx) && !xctx->wave_viewer) return 0;
+  for(i = 0; i < MAX_NEW_WINDOWS; ++i) {
+    if(ctx[i] && !start_let_go_tab(ctx[i]) && !ctx[i]->wave_viewer) return 0;
+  }
+  return 1;
+}
+
+/* asked by a writer of the log right before its line (live_line: the text is no comment and no
+ * click's held line): 1 = the line of a marked window is due first. The marks are off either way. */
+int start_let_go_due(int live_line)
+{
+  int i, due = 0, own = start_let_go_own();
+  Xschem_ctx **ctx = get_save_xctx();
+  if(xctx && xctx->start_let_go) {
+    if(!(live_line && xctx->start_let_go_fresh && start_let_go_wrap == 2) && own) due = 1;
+    xctx->start_let_go = xctx->start_let_go_fresh = 0;
+  }
+  if(start_let_go_wrap == 2) start_let_go_wrap = 0; /* the wrapper's line, or another's: its wait is over */
+  for(i = 0; i < MAX_NEW_WINDOWS; ++i) {
+    if(!ctx[i] || ctx[i] == xctx || !ctx[i]->start_let_go) continue;
+    if(own) due = 1;
+    ctx[i]->start_let_go = ctx[i]->start_let_go_fresh = 0;
+  }
+  return due;
+}
+
+/* xschem ends (xwin_exit()): 1 = a start's line is the last of the log. The same test as
+ * before a line, with nobody writing after it. */
+int start_let_go_at_end(void)
+{
+  int i, due = 0, own = start_let_go_own();
+  Xschem_ctx **ctx = get_save_xctx();
+  if(xctx && xctx->start_let_go) {
+    if(own) due = 1;
+    xctx->start_let_go = xctx->start_let_go_fresh = 0;
+  }
+  for(i = 0; i < MAX_NEW_WINDOWS; ++i) {
+    if(!ctx[i] || ctx[i] == xctx || !ctx[i]->start_let_go) continue;
+    if(own) due = 1;
+    ctx[i]->start_let_go = ctx[i]->start_let_go_fresh = 0;
+  }
+  return due;
+}
+
 /* ISSUES 1976, 1977 -- see xctx->gest_undo_kind (xschem.h). The three counters are the whole
  * state of the undo list for both engines (disk here, memory in in_memory_undo.c), so these work
  * for either. Called just BEFORE the push a gesture makes when it starts. */

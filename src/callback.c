@@ -1609,6 +1609,7 @@ void placed_alone(void)
    * move_objects() (its fluid checks, its refusal, its declaration) never ran for it. A drag
    * with the button still held: the release that follows finds no move and does nothing. */
   if(xctx->ui_state & (STARTMOVE | STARTCOPY)) abort_operation(0);
+  start_let_go_note(); /* issue 2303: with no put-down after it, this start has a line in the log's file */
   unselect_all(1);
 }
 
@@ -4935,6 +4936,7 @@ static int log_placed_instance(void)
   av[0] = "xschem"; av[1] = "instance"; av[2] = name; av[3] = xb;
   av[4] = yb; av[5] = rb; av[6] = fb; av[7] = prop;
   av[8] = PUT_DOWN_SELECTS; /* issue 2303 */
+  start_let_go_put_down(); /* the word says it: no line for the start that let the selection go */
   log_action_argv(9, av);
   return 1;
 }
@@ -5091,6 +5093,9 @@ static void end_move_copy_logged(int is_copy)
     if(strcmp(xctx->merge_source, clip_file) && xctx->merge_source[0]) {
       av[ac++] = "-file"; av[ac++] = xctx->merge_source;
     }
+    /* issue 2303: given again this line lets the selection go and selects the copy, so the
+     * start that let it go (Ctrl-v) needs no line of its own (start_let_go_note(), save.c) */
+    start_let_go_put_down();
     log_action_argv(ac, av);
   }
   else if(ui & START_SYMPIN) {
@@ -5128,6 +5133,7 @@ static void end_move_copy_logged(int is_copy)
       av[0] = "xschem"; av[1] = "add_symbol_pin"; av[2] = xb; av[3] = yb;
       av[4] = nm ? nm : ""; av[5] = dr ? dr : ""; av[6] = "0"; av[7] = "1";
       av[8] = PUT_DOWN_SELECTS; /* issue 2303: see log_placed_instance() */
+      start_let_go_put_down();
       log_action_argv(9, av);
       my_free(_ALLOC_ID_, &nm);
       my_free(_ALLOC_ID_, &dr);
@@ -5155,6 +5161,7 @@ static void end_move_copy_logged(int is_copy)
       av[0] = "xschem"; av[1] = "text"; av[2] = xb; av[3] = yb; av[4] = rb;
       av[5] = fb; av[6] = txt; av[7] = prop; av[8] = sb; av[9] = "1";
       av[10] = PUT_DOWN_SELECTS; /* issue 2303: see log_placed_instance() */
+      start_let_go_put_down();
       log_action_argv(11, av);
       return;
     }
@@ -12665,8 +12672,10 @@ int callback(const char *win_path, int event, int mx, int my, KeySym key, int bu
   check_placement_preview_invariant("callback()");
   /* issue 2117: a line written to the session log from now on is not the line of the start of
    * what is in hand (hand_start_note(), save.c) */
-  if(event == KeyPress || event == ButtonPress || event == ButtonRelease || event == MotionNotify)
+  if(event == KeyPress || event == ButtonPress || event == ButtonRelease || event == MotionNotify) {
     hand_start_event();
+    start_let_go_scope(0); /* issue 2303: a wrapper's line that did not come at once does not come (save.c) */
+  }
   /* issue 2225: a press or a key that finds no move under way starts with a clean note of
    * "this move took the wires on its pins": a move given up leaves the note of its start
    * (xctx->move_took_wires; end_move_copy_logged()) */

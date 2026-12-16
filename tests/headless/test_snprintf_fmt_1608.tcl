@@ -1152,6 +1152,8 @@ void *Tcl_GetVar2Ex(void *a, const char *b, const char *c, int d)
 { (void)a; (void)b; (void)c; (void)d; return 0; }
 /* issue 2117: util.c's two writers of the session log tell save.c that a live line was written */
 void hand_start_line(void){ }
+/* issue 2303: the same writers ask save.c whether a start that let the selection go is due its line */
+int start_let_go_due(int live_line){ (void)live_line; return 0; }
 /* issue 2225, the repair pass: log_action_stash_select_at() asks callback.c whether the
  * crosshair stands for the pointer before it snaps a click's place */
 int action_follows_crosshair(void){ return 0; }

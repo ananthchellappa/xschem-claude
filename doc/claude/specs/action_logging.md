@@ -268,9 +268,19 @@ by `tests/headless/test_replay_door_1619.tcl`:
   that took the wires on its pins; issue 2225) via
   `end_move_copy_logged()` wrapping BOTH callback completion paths (state
   captured before the END resets it; selection-dependent, issue 0005 bound);
-  symbol-placement drop → `xschem instance {sym} x y rot flip {prop}` and text
-  drop → `xschem text …` (placed object read back post-END — closes the
-  Layer B place-symbol/text deferrals); wire/line/rect placements logged at
+  symbol-placement drop → `xschem instance {sym} x y rot flip {prop} selected` and text
+  drop → `xschem text … selected` (placed object read back post-END — closes the
+  Layer B place-symbol/text deferrals; since issue 2303 these lines and the symbol
+  pin's `xschem add_symbol_pin x y name dir 0 1 selected` end with the word
+  `selected`: given again the line lets the selection go and selects what it
+  made, as the session's put-down does. A placement begun by its key lets the
+  selection go with no line; where no put-down follows, the log's FILE gets one
+  line `xschem unselect_all 1 start` for it, late: before the next line of the
+  log (with tabs, before the line a change of tab writes) or when xschem ends.
+  While a second separate schematic window is open (a detached tab, a window of
+  the window interface; not a Waveforms window) it is not written at all: the
+  pointer's crossing between two windows writes no line, so a replay could read
+  it in the wrong window. It is not shown in the Command window); wire/line/rect placements logged at
   the `storeobject` sites in `new_wire/new_line/new_rect` (the one point all
   gesture paths funnel through; one line per manhattan segment; scheduler
   replay bypasses `new_*` so replays never double-log); arc → `xschem arc …

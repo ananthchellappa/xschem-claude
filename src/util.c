@@ -435,6 +435,16 @@ static void log_action_echo(const char *str)
  * `descend` is the only consumer today; delete/copy/move can be wired the same
  * way later (add a log_action_<verb>() that absorbs then logs its own line). */
 
+/* issue 2303: the one line of a start that let the selection go and ended in no put-down
+ * (start_let_go_note(), save.c), into the log's file alone: not mirrored to the Command window
+ * (the rule of issue 2278), not the line of a thing's start (hand_start_line()), and no word
+ * to a wrapper that its command has logged itself (actionlog_cmd_logged). */
+void start_let_go_write(void)
+{
+  if(!actionlog_fp || actionlog_suppress) return;
+  fputs(START_LET_GO_LINE "\n", actionlog_fp);
+}
+
 /* Commit any held select_at line to the log + CIW, then clear the slot.
  * Called at the top of log_action() so a held click always precedes the next
  * action; a no-op when nothing is held. */
@@ -463,6 +473,7 @@ void log_action_stash_select_at(double x, double y, int add, int inst, int click
   char pickword[40];
   if(!actionlog_fp || actionlog_suppress) return;
   log_action_flush_pending();
+  if(start_let_go_due(0)) start_let_go_write(); /* issue 2303: before this click's line, after an older one's */
   /* THE LINE NAMES THE PLACE THE CLICK READ (issue 2225, the repair pass). Where the crosshair
    * stands for the pointer (action_follows_crosshair(): the Cadence settings) a click reads
    * the grid-snapped place, and that is what is written: the interactive funnel hands the raw
@@ -635,6 +646,13 @@ void log_action(const char *fmt, ...)
   /* commit any provisional select_at first, so it precedes this line in order.
    * flush clears the buffer BEFORE re-entering here, so no recursion. */
   log_action_flush_pending();
+  /* issue 2303: a start that let the selection go and has no line yet gets its line first
+   * (start_let_go_note(), save.c); a click's held line is older than that start and is not asked */
+  if(!actionlog_flushing) {
+    const char *s = fmt;
+    if(fmt[0] == '%' && fmt[1] == 's') { va_start(args, fmt); s = va_arg(args, const char *); va_end(args); }
+    if(start_let_go_due(!log_text_is_comment(s))) start_let_go_write();
+  }
   if(log_external()) { /* issue 2254: in the system's encoding, so that `source` reads it back */
     va_start(args, fmt);
     n = vfprintf(log_null_fp, fmt, args);
@@ -703,6 +721,11 @@ void log_action_noecho(const char *fmt, ...)
     va_end(args);
   }
   log_action_flush_pending();
+  { /* issue 2303: as in log_action() */
+    const char *s = fmt;
+    if(fmt[0] == '%' && fmt[1] == 's') { va_start(args, fmt); s = va_arg(args, const char *); va_end(args); }
+    if(start_let_go_due(!log_text_is_comment(s))) start_let_go_write();
+  }
   if(log_external()) { /* issue 2254: as in log_action() */
     int n;
     char *buf;
