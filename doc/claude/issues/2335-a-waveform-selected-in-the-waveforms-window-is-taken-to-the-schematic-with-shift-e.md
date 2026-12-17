@@ -100,6 +100,7 @@ pointer's read-out gives way to it), and with the pointer at rest the sentence s
 | a Waveforms window whose session has no design that is found, or that is no session's | `this window has no design window to go to` |
 | a design window opened on an ancestor of the session's design | `open the design at its own top: an ancestor is open` |
 | a design window that cannot be made the current one | `try again: the design window could not be reached` |
+| a fault of the program on the way (a Tcl error) | `the program met a fault: nothing moved` |
 | the key, the View entry or the right-click entry while the viewer cannot be read (another command is under way in the window that is current) | `try again when the other command has ended` |
 | neither a waveform nor a row of the Signal Browser selected | `select a waveform or a row of the Signal Browser` |
 
@@ -111,14 +112,33 @@ put back, and a design window that was minimized is minimized again and stays so
 Waveforms window stays in front with the keyboard. A design tab the press itself opened stays
 open, out of view.
 
-**The session log** gets ONE line for a press that was done, `wviewer::waves_to_schematic
-<session> <waveforms>` with the waveforms by their strip and place, and the line given again
-does the whole press from whatever window is current, also in a fresh start of xschem once the
-session and its Waveforms window are up (band X2335-L gives it
-again in the same start; the receipt has the probe of the fresh start). The door's and the walk's
-own lines (`xschem load`, `xschem descend`, `xschem go_back`) are not written. A refused press
-writes no line, only its sentence as a remark. The Signal Browser's row writes one line too,
-`wviewer::browser_descend_path <session> <path>`.
+**The session log** gets ONE line for a press that was done, and the line names what the
+waveforms name, not where they are drawn: `wviewer::signals_to_schematic <session> <level>
+<nets> <devices> <others>` (for example `wviewer::signals_to_schematic
+wvsel2335/wsel_top/schematic x1 vb_n {} {}`: the level and the names as the results file writes
+them, the top level as `{}`; `<others>` are the waveforms that have a level and nothing to
+mark; a sixth word names the results files where the sentence names them). The line given
+again reads no waveform: it opens the session's design window, walks to the level and marks
+the same nets and devices, whatever the Waveforms window holds, also in a fresh start of
+xschem that started no simulation (band X2335-L gives the lines again in the same start with
+another waveform selected and with none; the receipt has the probe of the fresh start). Where
+the line cannot do what the session did it is refused with the command's own sentence and no
+error, so a replay goes on: a session that is not there (`this window has no design window to
+go to`), a level the design does not have (`select a waveform of this design: no 'x9'`). The
+door's and the walk's own lines (`xschem load`, `xschem descend`, `xschem go_back`) are not
+written. A refused press writes no line, only its sentence as a remark. The Signal Browser's
+row writes one line too, `wviewer::browser_descend_path <session> <path>`.
+
+**The first press of a start** is taken like any other, also on a waveform of the level
+already shown (a net of the top sheet).
+
+**The keyboard** is on the design window's sheet after a press that was done, and after the
+Signal Browser's row: the next key (`f`, Ctrl-e, a key of the user's key set) is the
+schematic's, with no click.
+
+**A fault of the program** on the way (a Tcl error, not a refusal of the walk) is said as one:
+`the program met a fault: nothing moved`, with the fault's own words behind it in the Command
+window; the level and the view are put back first.
 
 ## Measured before it was built
 
@@ -174,8 +194,10 @@ writes no line, only its sentence as a remark. The Signal Browser's row writes o
   (a results file writes a block's name in lower case): no step is made and nothing is asked.
   With two blocks on one sheet whose names differ only in capitals (`X1` and `x1`), the one
   shown is kept, and the sentence names it in the sheet's own spelling (`at X1`).
-- The session log's line names the waveforms by their strip and place; a replay over other
-  strips takes other waveforms, as the log's other lines of the Waveforms window do.
+- The session log's line names the level, the nets and the devices, so a replay shows them
+  whatever its Waveforms window holds (a replay starts no simulation). It names no waveform:
+  given again it selects none in the Waveforms window, and the other lines of that window in
+  the log (a strip added, `Add Trace...`) are as they were.
 
 ## Open
 

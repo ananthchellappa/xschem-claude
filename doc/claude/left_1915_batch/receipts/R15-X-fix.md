@@ -236,7 +236,8 @@ Not driven: see the gaps.
 ## LOOK CARD
 
 Card 608, issue 2335. (The card as the closing read corrected it, `/home/analog/gbs15/driver/verify15_X2.md`,
-with step 8 added by the last pass.) At the root of the tree, in a terminal:
+with step 8 added by the last pass; the repair pass after the join read put a net of the top sheet FIRST and
+a key right after a press, steps 3 to 5.) At the root of the tree, in a terminal:
 
 ```
 ./sky130A/run.sh sky130A/xschem_libs/sky130_tests_ase/tb_bandgap/schematic/tb_bandgap.sch --norecent
@@ -245,22 +246,27 @@ with step 8 added by the last pass.) At the root of the tree, in a terminal:
 1. `Close` the Tip of the day. In the schematic window: Tools > `Launch ASE-L`.
 2. In the ASE-L window: Session > `Load State`, click `ngspice_state1`, `OK`. The Waveforms window comes up.
    Then Simulation > `Netlist and Run`; wait for `Status: Ready` (about 7 s).
-3. In the Waveforms window: Graph > `Add Trace...`. In `Expression:` type `v(x1.x1.g1)` and press Enter. SEE:
-   the form goes; the last strip holds a second waveform, `v(x1.x1.g1)`, a net two blocks down.
-4. Click that waveform's curve with the left button. SEE: it is drawn bold (selected).
-5. With the pointer still over the strips press Shift-E. SEE: the schematic window comes to the front and shows
-   `bandgap_opamp.sch` (the block X1 inside the block X1), with the net `G1` highlighted and no wire selected;
-   the Command window holds `wviewer: Show in Schematic: net G1 highlighted at x1.x1`; the status line of the
-   Waveforms window reads `Schematic: net G1 highlighted at x1.x1`.
-6. Bring the Waveforms window back to the front (its title bar; at 1366x768 the schematic window lies over all
-   of it: Alt+Tab or the task bar). Right-click the curve of `v(x1.net3)` (the strip above). SEE: a menu headed
-   `v(x1.net3)` with `Move to Separate Strip`, `Show in Schematic` (no key beside it: this waveform is not the
-   selected one) and `Delete Trace`. Pick `Show in Schematic`. SEE: the schematic window comes to the front one
-   level up, on `bandgap.sch`, with the net `#net3` highlighted; the status line of the Waveforms window reads
-   `Schematic: net #net3 highlighted at x1`.
-7. Bring the Waveforms window back, click the curve of `VBG` (a waveform under a bare net name) and press
-   Shift-E. SEE: the schematic window on `tb_bandgap.sch` with the net `VBG` highlighted; the status line of the
-   Waveforms window reads `Schematic: net VBG highlighted at the top level`.
+3. The FIRST press, on a net of the top sheet: in the Waveforms window click the curve of the first strip's
+   waveform with the left button (SEE: it is drawn bold) and, with the pointer still over the strips, press
+   Shift-E. SEE: the schematic window comes to the front on `tb_bandgap.sch` with that net highlighted and no
+   wire selected; the status line of the Waveforms window reads `Schematic: net <its name> highlighted at the
+   top level`.
+4. Bring the Waveforms window back to the front (its title bar; at 1366x768 the schematic window lies over all
+   of it: Alt+Tab or the task bar). Click the curve of `v(x1.net3)` and press Shift-E. SEE: the schematic
+   window comes to the front on `bandgap.sch` (inside the block X1) with the net `#net3` highlighted; the
+   Command window holds `wviewer: Show in Schematic: net #net3 highlighted at x1`; the status line of the
+   Waveforms window reads `Schematic: net #net3 highlighted at x1`.
+5. A key right after the press, with NO click on the schematic: press `f`. SEE: the sheet is fitted in the
+   window. Press Ctrl-e. SEE: the schematic goes back up to `tb_bandgap.sch`.
+6. Bring the Waveforms window back: Graph > `Add Trace...`. In `Expression:` type `v(x1.x1.g1)` and press
+   Enter. SEE: the form goes; the last strip holds a second waveform, `v(x1.x1.g1)`, a net two blocks down.
+   Click that waveform's curve and press Shift-E. SEE: the schematic window in front on `bandgap_opamp.sch`
+   (the block X1 inside the block X1) with the net `G1` highlighted; the status line of the Waveforms window
+   reads `Schematic: net G1 highlighted at x1.x1`.
+7. Bring the Waveforms window back. Right-click the curve of `v(x1.net3)`. SEE: a menu headed `v(x1.net3)`
+   with `Move to Separate Strip`, `Show in Schematic` (no key beside it: this waveform is not the selected
+   one) and `Delete Trace`. Pick `Show in Schematic`. SEE: the schematic window comes to the front one level
+   up, on `bandgap.sch`, with the net `#net3` highlighted.
 8. Also try, if you wish: bring the Waveforms window back; Graph > `Add Trace...`, type `i(x1.xq1:b)` (the base
    current of a transistor, as this bench's results write it) and press Enter; click that waveform's curve and
    press Shift-E. SEE: the schematic window on `bandgap.sch` with the transistor `Q1` selected; the status line
@@ -269,10 +275,13 @@ with step 8 added by the last pass.) At the root of the tree, in a terminal:
    nothing goes to the schematic (it is Graph > `Delete Empty Strips`).
 10. File > `Quit Xschem` in the schematic window. No question is asked.
 
-Steps 1 to 5 and 7 are as the closing read's rehearsals pressed them at 1366x768 and 1920x1080 (step 5 after
-other presses, not as the first). Step 6's menu, step 8 (the name `Q1` is read off that read's finding, the
-press is not rehearsed on the bench) and steps 9 and 10 after the last pass are read, not rehearsed: the
-look-card pass rehearses the card. The pictures are off screen; the look on the user's own screen is the user's.
+Steps 1 to 5 are as the repair pass after the join read pressed them at 1920x1080 with the X server's own
+pointer and keys (`reh/sc/x3.tcl`, the records named in that pass's section below: the first press on the first
+strip's waveform, the press on `v(x1.net3)`, then `f` and Ctrl-e with no click). Steps 6 and 7 are the earlier
+card's steps 3 to 6 in another order (pressed by the closing read's rehearsals at 1366x768 and 1920x1080);
+step 8 (the name `Q1` is read off that read's finding) and steps 9 and 10 are read, not rehearsed in this
+order: the look-card pass rehearses the card. The pictures are off screen; the look on the user's own screen
+is the user's.
 
 ## Decisions that are the user's
 
@@ -1066,3 +1075,294 @@ elsewhere in the file; no registration list and no question of the quiz bank (`t
 - Autosave files (`*~.sch`, `*~.sym`) in my copy, `tests/headless/.scratch` left out: 0 at the end.
 - `/tmp/xschem_emergencysave_*`: neither listed nor removed. HEAD is `951c1c84a`, `git status --short` has the
   sixteen lines of "Files changed" above; nothing is committed.
+
+## Repair pass after the join read (17 December)
+
+The join read is `/home/analog/gbs15/driver/verify15_J3.md` (F1 HIGH, F2 and F3 MEDIUM, all this item's own);
+the rulings are 23 to 28 of `/home/analog/gbs15/R15/rulings15_X.md`. The copy stood clean at `99e3e13d3`; this
+pass is uncommitted on top of it. Files of the pass (the sources as they stood, the probes, the runner, the
+outputs): `/home/analog/gbs15/R15/X/r3/`, and the rehearsal's `/home/analog/gbs15/R15/X/reh/` (`sc/x3.tcl`, its
+records under `logs/`).
+
+## What is built
+
+| ruling | built | where |
+|---|---|---|
+| 23 | The walk writes its note (`::wviewer::hier_refused`) on every way out, also where nothing is walked (`ok already`) and where it ends on a device; the one reader of it in this item asks through a `catch`. The first press of a start on a waveform of the level shown is taken. | `wviewer::hier_walk`, `wviewer::wave_sch_mark` |
+| 24 | A Tcl error on the way is said as a fault: `Schematic: the program met a fault: nothing moved`, with the fault's own words behind it in the Command window. So that "nothing moved" is true, the level and the view are put back first: the walk and the marks run behind one `catch` that calls the way back. | `wviewer::wave_sch_go` (the door, the way back, the catch), `wviewer::wave_sch_mark` (the walk and the marks, the former body), `wviewer::wave_sch_msg` |
+| 25 | The log's ONE line is `wviewer::signals_to_schematic <session> <level> <nets> <devices> <others>` (a sixth word, the results files' names, only where the sentence names them). Given again it reads no waveform: the door, the walk and the marks by those names. `wviewer::waves_to_schematic` reads the waveforms and calls it; no line by place is written any more. A line that cannot do what the session did is refused with the command's sentence, answers 0 and raises no error. | `wviewer::signals_to_schematic` (new), `wviewer::waves_to_schematic` |
+| 26 | After a press that was done the keyboard is on the design window's sheet (the canvas of its toplevel; the tabs of the main window share one), not on its frame. The Signal Browser's row had the same line and has the same cure. | `wviewer::wave_sch_sheet` (new), `wviewer::signals_to_schematic`, `wviewer::browser_descend_path` |
+| 27 | The issue file (the log's line, the first press, the keyboard, the fault sentence, the Limits), the look card (a net of the top sheet first, a key right after a press: steps 3 to 5), this section. The tip of the day and the guide name nothing that changed (read: the tip's sentences and its proof, the guide's sentence "A press that was done is one line of the session log"). | issue file, this receipt |
+| 28 | The runs below. | `/home/analog/gbs15/R15/X/r3/` |
+
+**Every bare read of a variable that only a walk writes, in the procs of this item** (looked for with
+`/usr/bin/grep` over the item's block of `src/wave_viewer.tcl` for `$::` and `variable`): one,
+`::wviewer::hier_refused` in the former `wviewer::wave_sch_go`. The other state those procs read is the
+namespace's own table `windows`, set when the file is read. The older reader of the walk's note,
+`ase::ui::var_find_try` in `src/ase_window.tcl`, reads it through a `catch` and is not touched.
+
+**What the line looks like, and what a refused line says.** A net one level down:
+`wviewer::signals_to_schematic wvsel2335/wsel_top/schematic x1 vb_n {} {}`; a device's current:
+`... x1 {} xr5 {}`; a net of the top sheet: `... {} vin {} {}`. Refused, a session that is not there:
+`wviewer: Show in Schematic: this window has no design window to go to: its session's design is not found, or
+the window is no session's`; a level the design does not have: `wviewer: Show in Schematic: select a waveform
+of this design: no 'x9': no instance 'x9'; the sheet stays at the top level`. Both answer 0 with no Tcl
+error, so a replay goes on to its next line, as it does today for any line that answers without an error.
+
+### Cards to confirm (each: asked, chosen, the other option, how to undo)
+
+- **J1 (ruling 25).** Asked: the name and the words of the log's line. Chosen: a new command,
+  `wviewer::signals_to_schematic <session> <level> <nets> <devices> <others> [<files>]`, positional, the names
+  as the results file writes them. Other option: keep the name `wviewer::waves_to_schematic` with names in
+  place of places (one name with two meanings of its second word). Undo: rename the proc and the line.
+- **J2 (ruling 25).** Asked: what a line says whose session is not there. Chosen: the command's own sentence
+  for a window with no design (`this window has no design window to go to`), answer 0, no error. Other option:
+  a sentence of its own for a replay (`no ASE-L session for <design>`). Undo: a kind more in
+  `wviewer::wave_sch_msg`.
+- **J3 (ruling 24).** Asked: the fault's sentence. Chosen: `the program met a fault: nothing moved` on the
+  status line, the fault's words behind it in the Command window, and the level and the view put back before
+  it is said. Other option: the words only, the sheet left where the fault found it. Undo: the `catch` in
+  `wviewer::wave_sch_go`.
+- **J4 (ruling 26).** Asked: where the keyboard goes when the design window's canvas is not found. Chosen: to
+  the window's frame, as before. Other option: left where it was.
+- **J5 (ruling 23).** Asked: the walk writes, or the reader asks. Chosen: both (the walk writes on every way
+  out; the reader's read is behind a `catch`), so that a stand-in for the walk in a suite cannot bring the
+  fault back.
+
+## The rows of this pass, and each seen red
+
+All in `tests/headless/test_wave_selected_to_schematic_2335.tcl`. The helpers of the viewer's rows moved above
+the plain bands N and M (their text unchanged), so that a band can press before any band has walked:
+
+- X2335-Q (new, the first band that touches a sheet) `THE FIRST PRESS OF A START, on a waveform of the level
+  shown` and `...and a second press on it is taken too`: a session of its own on the fixture's cell `wsel_mid`,
+  the design in no window, nothing walked yet in this xschem.
+- X2335-K `...and the keyboard is on that window's sheet, not on its frame`; X2335-T `...and the keyboard is on
+  the design window's sheet after it` (the Signal Browser's row); X2335-X `THE NEXT REAL KEY, WITH NO CLICK, IS
+  THE SCHEMATIC'S` (the X server's own Ctrl and e right after the real Shift-E).
+- X2335-G `A FAULT OF THE PROGRAM ON THE WAY is not said as a thing to try again` (a stand-in for the proc that
+  reads a net off the sheet throws after the walk has gone a level up).
+- X2335-L `A PRESS ... WRITES ONE LINE, a command that names the level and the net`, `THE LINE GIVEN AGAIN ...
+  another waveform selected there`, `a device's current writes the level and the device, a net of the top sheet
+  the top level and the net`, `each given again with no waveform selected shows the same`, `a line whose
+  session is not there is refused with one sentence and no error`.
+
+Red first: the suite as it stands, run on the viewer as committed at `99e3e13d3` (a share folder whose
+`wave_viewer.tcl` is that file, `r3/pre_share`; the record is `r3/pre1.out`): `RESULT: 9 FAILED (138 passed)`.
+
+| row | got on the committed viewer |
+|---|---|
+| X2335-Q the first press of a start | `Schematic: try again: the design window could not be reached`, VB_N not highlighted |
+| X2335-Q a second press | the same sentence |
+| X2335-K the keyboard after a press that was done | `.` (the frame), not `.drw` |
+| X2335-T the keyboard after the Signal Browser's row | `.` |
+| X2335-X the next real key with no click | the keyboard in `.`, the sheet still at `X1.` after the real Ctrl-e |
+| X2335-G a fault on the way | `Schematic: try again: the design window could not be reached`, and the sheet left at `X1.`, one level up from where it was |
+| X2335-L the line of a press | `wviewer::waves_to_schematic wvsel2335/wsel_top/schematic {{1 0}}` |
+| X2335-L a device's current, a net of the top sheet | `... {{18 0}}`, `... {{4 0}}` |
+| X2335-L a line whose session is not there | `invalid command name "wviewer::signals_to_schematic"` |
+
+As built (`r3/now1.out`, every row printed, the session log on): `RESULT: ALL PASS (147 checks)`.
+
+## Ten in a row, and the Signal Browser's row measured Before
+
+In the user's form (`reh/run.sh`, the rehearsal runner of the first pass): the card's start line typed in a
+throwaway HOME that holds a copy of the user's settings (the user's key set; never the real `~/.xschem`), the
+tree's `gated_xschem.sh` on a private Xvfb with openbox at 1920x1080, tabs on (`tabbed_interface=1`), every
+click and key the X server's own (XTEST). The probe `reh/sc/x3.tcl`: Launch ASE-L, Load State, Netlist and
+Run; the FIRST press of the session on the first strip's waveform (`TEMPERAT`, a net of the top sheet); then
+presses in a row, each one: the Waveforms window forward by its title bar, a real click on the curve of
+`v(x1.net3)` (the selection read back: `{5 0}`), the real Shift-E, and at once, with NO click, the real Ctrl-e;
+a press counts when the sheet stood one level down after Shift-E and at the top after Ctrl-e. Then `f` and
+Alt-Shift-D right after a press, and the Signal Browser's row three times (a real click on the row `x1`, the
+real Shift-E in the tree, the real Ctrl-e). "Before" is the same run with the four procs this pass changed put
+back as committed (`r3/before_procs.tcl`, cut out of the committed file). Records: `r3/reh2/x3b.txt` (Before),
+`r3/reh2/x3a.txt` (After), `r3/reh2/x3w.txt` (After, with a second schematic window).
+
+| | Before (as committed) | After | After, a second schematic window |
+|---|---|---|---|
+| the first press of the session, on `TEMPERAT` | `Schematic: try again: the design window could not be reached` | `Schematic: net TEMPERAT highlighted at the top level` | the same as After |
+| presses in a row followed by Ctrl-e with no click | **0 of 10** (the keyboard in `.`, the frame; the sheet stays at `x1`) | **10 of 10** (the keyboard in `.drw`; the sheet goes up) | **3 of 3** |
+| `f` right after a press | lost (the zoom unchanged) | taken (`xschem zoom_full`) | taken |
+| Alt-Shift-D right after it | nothing | `ase: Plot Difference (transient) — click the first net, ...` | the same as After |
+| the Signal Browser's row, then Ctrl-e with no click | **0 of 3** (the keyboard in `.`) | **3 of 3** | **3 of 3** |
+
+So a key is lost after the Signal Browser's row too, for the same cause (the keyboard handed to the window's
+frame): it has the same cure and its row (X2335-T). The second schematic window was made by the probe's
+command on an existing sheet of the bench's library (`bandgap_opamp.sch`, `.x2.drw`; not a blank sheet): the
+design's own window `.` took the press and the key each time.
+
+The first batch of these three starts (`r3/reh1/`) measured the first press and the Signal Browser's row with
+the same results as above, but not the ten: my probe's click fell on the first row of the curve
+and selected nothing, so every press stayed on the top-level net and Ctrl-e had nothing to go up from. The
+probe then clicked in the middle of the rows where the curve answers and read the selection back; the table
+is the second batch. In that first batch the second window was a blank sheet whose path lay in the tree's
+root: nothing was written there (`git status` and a listing of the root, before and after), and the second
+batch opens an existing sheet instead.
+
+## The three sessions and their replays in a fresh xschem
+
+Probe `r3/pa.tcl` on the suite's fixture (`r3/pa_record.out`, `r3/pa_replay.out`). One xschem is the session:
+twelve strips, a real waveform selected and Shift-E sent to the plot three times; the three lines its log
+gained are kept (`r3/pa_lines.txt`). A second xschem, started anew, is the replay that started no simulation:
+the same session, the design in no window, and a Waveforms window that holds ONE other waveform (`v(x1.a)`),
+nothing selected; it is given the three lines.
+
+| | the line | the session ends | the replay in a fresh xschem ends |
+|---|---|---|---|
+| a net one level down, `v(x1.vb_n)` | `wviewer::signals_to_schematic wvsel2335/wsel_top/schematic x1 vb_n {} {}` | sheet `wsel_mid.sch`, level `X1.`, highlighted `X1.VB_N`, nothing selected; `Schematic: net VB_N highlighted at X1` | the same sheet, level, highlight and sentence; answer 1, no error |
+| a device's current, `i(x1.xr5:r1)` | `... x1 {} xr5 {}` | `wsel_mid.sch`, `X1.`, `XR5` selected; `Schematic: device XR5 selected at X1` | the same; answer 1, no error |
+| a net of the top sheet, `v(vin)` | `... {} vin {} {}` | `wsel_top.sch`, the top level, `Vin` highlighted; `Schematic: net Vin highlighted at the top level` | the same; answer 1, no error |
+
+Refused lines in the replay: a session that is not there answers 0 with `wviewer: Show in Schematic: this
+window has no design window to go to: its session's design is not found, or the window is no session's`; a
+level the design does not have answers 0 with `... select a waveform of this design: no 'x9': no instance
+'x9'; the sheet stays at the top level`, the sheet at the top level, nothing marked. No Tcl error either time.
+The same three lines are rows of band X2335-L (given again in the same start with another waveform selected
+and with none).
+
+**In the user's form, one pair** (`reh/sc/x4.tcl`; records `r3/reh2/x4s.txt`, `r3/reh2/x4r.txt`; the session's
+log kept as `r3/x4_session.log`). The session: the card's start line, Launch ASE-L, Load State, Netlist and
+Run, a real click on the curve of `v(x1.net3)` (strip 6 of seven, `{5 0}`) and the real Shift-E. Its log's
+line: `wviewer::signals_to_schematic sky130_tests_ase/tb_bandgap/(unsaved) x1 net3 {} {}`. Then a FRESH xschem
+from the same start line was given that log whole by the command the Tools entry calls
+(`replay_action_log <file>`, called by the probe; the menu and its file chooser were not driven).
+
+| | sheet and level | marked | the Waveforms window | its status line |
+|---|---|---|---|---|
+| the session ends | `bandgap.sch` at `x1.`, read-only | `x1.net3` highlighted, nothing selected | seven strips, `v(x1.net3)` in strip 6 | `Schematic: net #net3 highlighted at x1` |
+| the replay ends | `bandgap.sch` at `x1.`, read-only | `x1.net3` highlighted, nothing selected | the state's two strips (`v(x1.net3)` in strip 1, `v(x1.x1.net6)`): `ase: ... a replay starts no simulation` | `Schematic: net #net3 highlighted at x1` |
+
+The replay ends where the session ended, with the waveform at another place of a Waveforms window that holds
+two strips in the place of seven. (In that session my click before it, on the first strip's waveform, selected
+nothing: that press said `select a waveform or a row of the Signal Browser` and wrote no line. A device's
+current and a net of the top sheet are not driven in the user's form; they are the fixture's pairs above.)
+
+## What ran, on the copy as it stands at the end
+
+Every start went through ONE runner, `r3/q.sh`, one at a time: each behind the guard at
+`nice -n 15 ionice -c 3` with a `timeout`, `TMPDIR=/home/analog/t15/x`, `env -u DISPLAY AUDIT_DISPLAY=private`,
+through `tests/headless/run_suites.sh [--nogui|--logdir]` (suites), `tests/headless/gated_xschem.sh` (the two
+runs with every row printed, the fixture's probe) and `reh/run.sh` (the rehearsals); the text checkers (the
+parse of the files, the stamp, the lists) went behind the guard too. Verdict lines `r3/summary.txt`, outputs
+`r3/runs/`. The last edit of a source is of 10:22:19 (one comment's wording); the item's suite on its three
+arms and the two runs of `test_wave_sigbrowser` that had run before it were run again after it, so every
+figure below is of the copy as it stands. Checks passed, by arm; no row failed anywhere:
+
+| suite | no display | display | session log |
+|---|---|---|---|
+| `test_wave_selected_to_schematic_2335` | 62 (skip lines 1) | 139 (skip lines 1) | 147 |
+| `test_wave_sigbrowser` | 154 | 373 | 373 |
+| `test_wave_sigbrowser_i11` | 50 | 74 | 74 |
+| `test_wave_sigbrowser_0312` | 20 | 69 | 69 |
+| `test_wave_sigbrowser_i1315` | 89 | 192 | 192 |
+| `test_wave_sigbrowser_0315` | 16 | 28 | 28 |
+| `test_wave_sigbrowser_0318` | 5 | 17 | 17 |
+| `test_wave_sigbrowser_0319` | 24 | 35 | 35 |
+| `test_wave_sigbrowser_2pane` | 108 | 108 | 108 |
+| `test_wave_sigbrowser_digital` | 26 | 82 | 82 |
+| `test_wave_sigbrowser_i12` | 40 | 126 | 126 |
+| `test_wave_sigbrowser_i14` | 56 | 109 | 109 |
+| `test_wave_sigbrowser_keys` | 25 | 49 | 49 |
+| `test_wave_sigbrowser_panes` | 33 | 115 | 115 |
+| `test_wave_sigbrowser_sea` | 6 | 79 | 79 |
+| `test_walks_stay_on_the_sheet_2039` | 47 (skip lines 4) | 55 (skip lines 1) | 59 |
+| `test_log_lines_replay_as_the_session_went_2232` | 9 (skip lines 8) | 8 (skip lines 9) | 62 (skip lines 1) |
+| `test_put_down_selects_2303` | 27 (skip lines 7) | 127 (skip lines 11) | 431 |
+| `test_startup_quiz` | 809 | 894 | 894 |
+| `test_home_isolation` | 123 | 123 | 123 |
+| `test_no_untitled_litter` | 30 (skip lines 2) | 31 (skip lines 1) | 31 (skip lines 1) |
+| `test_own_deselect_line_2278` (beside the list: the rule on the procs that let a selection go) | - | - | 38 |
+
+The suites of `tests/` that name `waves_to_schematic`, `browser_descend_path` or `hier_refused`
+(`/usr/bin/grep -l`): the item's own suite alone. The `skip:` lines name rows of another arm (a display, the
+session log, a Command window), the replay without a display (`R2232-U4`, run on the arm without one) and one
+row of `test_no_untitled_litter` that asks for a start by `tests/run_regression.tcl` (`G1`).
+
+- `tclsh tests/headless/issue_stamp.tcl`: `ISSUE-STAMP: ok (0 problems)`.
+- `tclsh /home/analog/gbs15/R15/check_lists.tcl /home/analog/g15x`: `quiz: complete=1 questions=612`, no
+  duplicate, `stray entries outside the lists: 0` (no list was touched).
+- The parse of the files (`r3/chk.tcl`, `info complete`): all complete, before the first run and after the
+  last edit.
+- The simulator: a bare `ngspice` has sha256 `61cbb11735aecd26...` before my first run and after my last
+  (`r3/ngspice_before.txt`, `r3/ngspice_after.txt`, the same file); only the rehearsals ran it, through ASE-L.
+
+## Files touched
+
+- `src/wave_viewer.tcl`
+- `tests/headless/test_wave_selected_to_schematic_2335.tcl`
+- `doc/claude/issues/2335-a-waveform-selected-in-the-waveforms-window-is-taken-to-the-schematic-with-shift-e.md`
+- `doc/claude/left_1915_batch/receipts/R15-X-fix.md`
+
+No other file of the tree; no C file; no list; the key file, the quiz bank and the guide are as committed.
+
+## Gaps I know of
+
+- Ten in a row is measured at 1920x1080 only, tabs on. With a second schematic window: three presses, not ten,
+  and the window was made by the probe's command on an existing sheet, not by Ctrl-n (whose blank sheet would
+  have its path in the tree's root). Tabs off: not measured.
+- `f` and Alt-Shift-D right after a press: once in each run.
+- The replay in the user's form is ONE pair (a net one level down), the log given by `replay_action_log <file>`
+  called from the probe, not through Tools > `Replay action log...` and its file chooser. A device's current
+  and a net of the top sheet are pairs on the suite's fixture, their lines given in a fresh xschem by the
+  probe.
+- X2335-Q (the first press) and the keyboard rows run on the display arms only; the row of the real next key
+  needs real keys and a window manager, as the band it is in.
+- The fault row makes its fault with a stand-in for one proc; no real fault of the program is known to me.
+- A line given again writes its own line into the log of the replaying session, as the former line did.
+- A line given where the session is up and its Waveforms window is not: the sentence is in the Command window
+  only (there is no status line to hold it).
+- The look card's steps 3 to 5 are pressed at 1920x1080 (the first press, the press on `v(x1.net3)`, `f`,
+  Ctrl-e), not at 1366x768; steps 6 to 10 are not pressed in the new order.
+
+## Findings
+
+### F1 LOW  A click where the Waveforms window's hit test answers a waveform can select none (older, beside)
+
+My rehearsal clicked the first row of the curve of `v(x1.net3)` where `wviewer::trace_at` answers that
+waveform: the selection did not move to it (the press that followed took the waveform selected before, ten
+times of ten, `r3/reh1/x3a_first.txt`; the selection itself was not read in that batch); and once a click in
+the middle of the rows where the first strip's curve answers selected nothing (`r3/reh2/x4s.txt`, `S1`, the
+selection read back empty). A click in the middle rows of `v(x1.net3)` selected it every time it was read
+back (27 of 27, the records of `r3/reh2/`). The join read names the same thing
+beside its roads. It is the viewer's click, older than this item; not repaired, not looked into further.
+
+### F2 LOW  A blank second window of a start made at the tree's root has its path in the root (my own run)
+
+The first of my three-start batches made the second schematic window blank, as Ctrl-n does: its sheet is
+`/home/analog/g15x/untitled-1.sch` by name. Nothing was written (`git status --short`: my four files; no
+`untitled*` in the root; `test_no_untitled_litter` green after it). Said here because the brief forbids the
+start; the second batch does not do it.
+
+## What the driver must decide
+
+1. Card J1: the log's line is a new command, `wviewer::signals_to_schematic <session> <level> <nets> <devices>
+   <others> [<files>]`; `wviewer::waves_to_schematic` stays the command of the key and writes no line.
+2. Card J2: a line whose session is not there is refused with the sentence for a window with no design, not
+   with a sentence of its own for a replay.
+3. Card J3: the fault's sentence (`the program met a fault: nothing moved`) and the level put back before it.
+4. Whether three presses with a second schematic window (made by a command, on an existing sheet) stand for
+   "once with a second schematic window", or a run with Ctrl-n in a scratch workarea is wanted.
+5. Whether the replay through the Tools menu's own chooser must be driven before the landing (one pair was
+   given by the command that entry calls).
+
+## About my own runs (the pass after the join read)
+
+- Started 09:26:31. Written first: the cures, the rows, the probes, the papers (until 09:38); the one runner
+  started at 09:37 and its first start was let through at 09:47:53. The guard held my starts 10 times, 1981 s
+  in all, and 180 s more inside the rehearsals (the machine's load; no HOLD file); I wrote during the first
+  wait and only waited through the others. The last run ended 10:42:14; the runner ended by its stop file.
+- Starts: 2 runs of my suite with every row printed, 2 of the fixture's probe, 11 rehearsals (3 ended in 4 s
+  on a doubled `source` line of my probe before they did anything; 3 measured all but the ten; 5 are the
+  records of `r3/reh2/`), the suites of the table, 5 text checks. None stood until its `timeout`.
+- No `kill`, no build, no commit, no agent of mine, no start outside the guard, never two starts at once.
+  Real keys and clicks (XTEST) only on the private Xvfb of a run. Nothing on the user's screen; the user's
+  `~/.xschem` and `~/.spiceinit` not written (the rehearsal's HOME is `reh/home`, a throwaway with a copy).
+- `/tmp/Xschem.log*` (read only, `r3/tmplogs_end.txt`): the ten names and times of last night's listing
+  (`r2/tmplogs_after.txt`), none newer: every start of mine had `TMPDIR=/home/analog/t15/x`.
+- My session logs in `/home/analog/t15/x`: ten files (`Xschem.log`, `Xschem.log.1` to `.9`), removed at the
+  end by their names; the folder is empty.
+- Autosave files (`*~.sch`, `*~.sym`) in my copy, `tests/headless/.scratch` left out: 0; no `untitled*` in the
+  root. `/tmp/xschem_emergencysave_*`: neither listed nor removed.
+- HEAD is `99e3e13d3`; `git status --short` has the four files of "Files touched"; nothing is committed; no
+  process that names my folder is left.

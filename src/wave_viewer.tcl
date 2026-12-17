@@ -24125,6 +24125,10 @@ proc wviewer::hier_device_msg {seg where names selected} {
 proc wviewer::hier_walk {target {rollback 1} {leaf 0} {exact 0}} {
   set tgt   [wviewer::hier_split $target]
   set start [wviewer::hier_now]
+  # written on every way out of the walk, also where nothing is walked: the
+  # caller that reads it right after the call finds this walk's note, never
+  # an older one and never none
+  set ::wviewer::hier_refused {}
   if {$exact ? ([join $start .] eq [join $tgt .]) : [wviewer::hier_same $start $tgt]} {
     return [list ok already [join $start .]]
   }
@@ -24426,9 +24430,11 @@ proc wviewer::browser_descend_path {token path} {
   # still raises the window, and says so"). raise_activate_toplevel is the WSLg
   # idiom — a bare deiconify/raise is a no-op there (issue 0054) — and it
   # no-ops entirely without ::has_x, which is why every raise assertion is
-  # X-arm only.
+  # X-arm only. The keyboard goes to the window's sheet, so that the next key
+  # is the schematic's.
   catch {raise_activate_toplevel $wtop}
-  catch {focus $wtop}
+  set sheet [wviewer::wave_sch_sheet $wtop]
+  catch {focus [expr {$sheet ne {} ? $sheet : $wtop}]}
 
   # 7. say what happened, both surfaces, never silently
   if {[lindex $res 0] eq {device}} {
@@ -24583,6 +24589,7 @@ proc wviewer::wave_sch_msg {kind {a {}} {b {}} {c {}}} {
     nets      { return "$a nets highlighted at $b" }
     device    { return "device $a selected at $b" }
     inside    { return "in device $a, selected at $b" }
+    fault     { return "the program met a fault: nothing moved" }
     level     { return "at $a: '$b' is no net's voltage" }
     several   { return "select a net's waveform: '$a' has several" }
     computed  { return "select a net's waveform: '$a' is computed" }
@@ -24612,7 +24619,7 @@ proc wviewer::wave_sch_msg {kind {a {}} {b {}} {c {}}} {
 proc wviewer::wave_sch_kinds {} {
   return {net nets device inside level several computed nonet notone levels
           none either busy nodesign unreached ancestor noblock edits nosheet
-          vector astray missing twocase nodevice manydev unselect unlit}
+          vector astray missing twocase nodevice manydev unselect unlit fault}
 }
 
 # PURE. The words of a sentence that the status line has no room for: the
@@ -24784,7 +24791,7 @@ proc wviewer::wave_sch_device {leaf} {
 # the results file can be read from:
 #     {ok <its toplevel>}   or   {err <kind>}   (wviewer::wave_sch_msg's)
 # Opened when it is not open. A window that is on the screen is not raised here
-# (`stay`): wviewer::waves_to_schematic raises it once something was shown.
+# (`stay`): wviewer::signals_to_schematic raises it once something was shown.
 # The switch is read back: the window that is current must hold the session's
 # design, on the sheet shown or above it. The refusal for a window opened on
 # an ancestor of the design is wviewer::hier_origin_ok's.
@@ -24917,7 +24924,7 @@ proc wviewer::wave_sch_selected {token} {
   return $pairs
 }
 
-# The windows and the walk of one press, for wviewer::waves_to_schematic,
+# The windows and the walk of one press, for wviewer::signals_to_schematic,
 # which runs this with the session log's lines kept out. `path` is the level,
 # `nets` the nets' names as the results file writes them, `devs` the leaves of
 # the currents whose device is on that level's sheet, `others` the labels of
@@ -24933,10 +24940,6 @@ proc wviewer::wave_sch_go {token path nets devs others} {
   set start [wviewer::hier_now]
   set view {}
   catch {set view [list [xschem get xorigin] [xschem get yorigin] [xschem get zoom]]}
-  # the walk, as the Signal Browser's row walks: a path that ends in a device
-  # stays on the device's sheet with the device selected
-  set res [wviewer::hier_walk $path 1 1]
-  set pre $::wviewer::hier_refused
   set back [list apply {{start view} {
     if {[join [wviewer::hier_now] .] ne [join $start .]} {
       wviewer::hier_walk [join $start .] 0 0 1
@@ -24949,6 +24952,24 @@ proc wviewer::wave_sch_go {token path nets devs others} {
     }
     return [wviewer::wave_sch_at [join [wviewer::hier_now] .]]
   }} $start $view]
+  # a fault of the program on the way is no refusal of the walk: the level
+  # and the view are put back and it is said as a fault
+  if {[catch {wviewer::wave_sch_mark $path $nets $devs $others $back $wtop} ans]} {
+    catch {{*}$back}
+    return [list no fault {} {} {} ": $ans"]
+  }
+  return $ans
+}
+
+# The walk to the level `path` and the marks there, for wviewer::wave_sch_go
+# (its arguments, with `back`, the command that puts the level and the view
+# back, and `wtop`, the design window's toplevel). Answers as that proc.
+proc wviewer::wave_sch_mark {path nets devs others back wtop} {
+  # the walk, as the Signal Browser's row walks: a path that ends in a device
+  # stays on the device's sheet with the device selected
+  set res [wviewer::hier_walk $path 1 1]
+  set pre {}
+  catch {set pre $::wviewer::hier_refused}
   if {[lindex $res 0] eq {err}} {
     set why [lindex $res 1]
     set at [{*}$back]
@@ -25119,12 +25140,35 @@ proc wviewer::waves_to_schematic {token pairs} {
     wviewer::wave_sch_tell $token none {} {} {} {} error
     return 0
   }
-  # 2. the windows and the walk; the door's and the walk's own lines are no
+  # 2. the walk and the marks, by what the waveforms name
+  return [wviewer::signals_to_schematic $token $path $nets $devs $others $from]
+}
+
+# The canvas that shows the sheet of the schematic toplevel `wtop` (the tabs
+# of the main window share one), or {} where there is none.
+proc wviewer::wave_sch_sheet {wtop} {
+  set w [expr {$wtop eq {.} ? {.drw} : "$wtop.drw"}]
+  set there 0
+  catch {set there [winfo exists $w]}
+  return [expr {$there ? $w : {}}]
+}
+
+# THE LINE OF THE SESSION LOG. What a press of wviewer::waves_to_schematic
+# shows, by name: in the design window of the session `token` the sheet goes
+# to the level `path` (as the results file writes it, {} the top level), the
+# nets `nets` (their names at that level, as the file writes them) are
+# highlighted and the devices `devs` (as the file names them) selected;
+# `others` are the labels of what has a level and nothing to mark, `from` the
+# results files the sentence names. It reads no waveform: given again, it does
+# the same with whatever the Waveforms window holds, or with none. 1 when
+# something was shown, 0 with one sentence when not. Never throws.
+proc wviewer::signals_to_schematic {token path nets {devs {}} {others {}} {from {}}} {
+  # the windows and the walk; the door's and the walk's own lines are no
   # lines of the session log
   set b [wviewer::wave_sch_before]
   set r {}
   if {[catch {wviewer::unlogged [list wviewer::wave_sch_go $token $path $nets $devs $others]} r]} {
-    set r [list no unreached {} {} {} ": $r"]
+    set r [list no fault {} {} {} ": $r"]
   }
   lassign $r verdict kind a1 a2 a3 tail wtop
   if {$verdict ne {ok}} {
@@ -25132,12 +25176,16 @@ proc wviewer::waves_to_schematic {token pairs} {
     wviewer::wave_sch_tell $token $kind $a1 $a2 $a3 $tail error
     return 0
   }
-  # 3. the window to the front, what was done, and its one line of the log
+  # the window to the front with the keyboard on its sheet, so that the next
+  # key is the schematic's; what was done; and its one line of the log
   catch {raise_activate_toplevel $wtop}
-  catch {focus $wtop}
+  set sheet [wviewer::wave_sch_sheet $wtop]
+  catch {focus [expr {$sheet ne {} ? $sheet : $wtop}]}
   if {[llength $from]} { append tail " (from [join $from {, }])" }
   wviewer::wave_sch_tell $token $kind $a1 $a2 $a3 $tail
-  wviewer::log_action [list wviewer::waves_to_schematic $token $pairs]
+  set line [list wviewer::signals_to_schematic $token $path $nets $devs $others]
+  if {[llength $from]} { lappend line $from }
+  wviewer::log_action $line
   return 1
 }
 

@@ -199,83 +199,6 @@ group X2335-P {
               [pcall wviewer::trace_sch_is_key {{2 0}} 1 0] [pcall wviewer::trace_sch_is_key busy 1 0]] {1 1 0 0}
 }
 
-# ---------------------------------------------------------------- X2335-N ---
-proc x_sim {} { set p ? ; catch {set p [xschem get sim_sch_path]} ; return $p }
-group X2335-N {
-    set l [pcall xschem load -readonly [file join $::x_fix wsel_top.sch]]
-    check "X2335-N (the fixture) the design loads and block X1 can be entered" \
-        [list [file tail $l] [pcall wviewer::hier_walk x1] [x_sim]] {wsel_top.sch {ok X1} X1.}
-    foreach {leaf want} {
-        vb_n   {ok VB_N}
-        VB_N   {ok VB_N}
-        net1   {ok #net1}
-        {d[3]} {ok {D[3]}}
-        {d[0]} {ok {D[0]}}
-        {d[4]} none
-        a      {ok A}
-        Sig    {ok Sig}
-        SIG    {ok SIG}
-        sig    {many {Sig SIG}}
-        nosuch none
-    } {
-        check "X2335-N in block X1 the sheet's spelling of the net '$leaf' is: $want" \
-            [pcall wviewer::wave_sch_net $leaf] $want
-    }
-    check "X2335-N (why the sheet's spelling is looked for) the highlight by name takes only that spelling: vb_n, net1 and d\[3\] light nothing; VB_N, #net1 and D\[3\] do" \
-        [lmap n {vb_n net1 {d[3]} VB_N #net1 {D[3]}} {pcall xschem hilight_netname $n}] {0 0 0 1 1 1}
-    check "X2335-N ...and a bit highlighted by its name is that bit alone: D\[3\] is, D\[0\] is not" \
-        [list [pcall xschem netname_hilighted {D[3]}] [pcall xschem netname_hilighted {D[0]}]] {1 0}
-    catch {xschem unhilight_all}
-    check "X2335-N in block X1 the device a current names is found by its name in the file's case, and one the sheet does not hold is not" \
-        [list [lindex [pcall wviewer::wave_sch_device r1] 0] [lindex [pcall wviewer::wave_sch_device r1] 2] \
-              [pcall wviewer::wave_sch_device nodev]] {ok R1 none}
-    check "X2335-N in block X1 the device of a terminal's current (the name it netlists as, in the file's case) is found" \
-        [lrange [pcall wviewer::wave_sch_device xr5] 0 0] ok
-    check "X2335-N THE LEVEL SHOWN, NAMED IN ANOTHER CASE, IS THE LEVEL SHOWN: from X1 the walk to 'x1' touches nothing and answers with the sheet's spelling" \
-        [list [pcall wviewer::hier_walk x1] [x_sim]] {{ok already X1} X1.}
-    pcall wviewer::hier_walk {}
-    check "X2335-N (the fixture) the block named in lower case is entered by its own name, and the block in capitals by a name in lower case" \
-        [list [pcall wviewer::hier_walk x3] [pcall wviewer::hier_walk x1.x2]] {{ok x3} {ok X1.X2}}
-    pcall wviewer::hier_walk {}
-    check "X2335-N at the top level 'vin' is the sheet's Vin, and the source of a current is the device V1" \
-        [list [x_sim] [pcall wviewer::wave_sch_net vin] [lindex [pcall wviewer::wave_sch_device v1] 2]] {{} {ok Vin} V1}
-    check "X2335-N a level is named in a sentence: the top level by those words" \
-        [list [pcall wviewer::wave_sch_at {}] [pcall wviewer::wave_sch_at X1.X2]] {{the top level} X1.X2}
-}
-
-# ---------------------------------------------------------------- X2335-M ---
-group X2335-M {
-    set wsrc [x_slurp [file join $repo src wave_viewer.tcl]]
-    set rc [x_slurp [file join $repo src cadence_style_rc]]
-    set guide [x_slurp [file join $repo doc waveform_viewer_guide.html]]
-    check "X2335-M the View menu writes the key of Descend to here as Shift+E, its command is the strips' own, and no entry of the file writes a bare E as a key" \
-        [list [regexp -all -line {^\s*\$mb\.view add command -label \{Descend to here\} -accelerator Shift\+E \\\n\s*-command \[list wviewer::strips_to_schematic \$token\]$} $wsrc] \
-              [regexp -all -line {\-accelerator E(\s|$)} $wsrc]] {1 0}
-    check "X2335-M the waveform's right-click menu has the entry with the key, and once more without it (for a waveform that is not one of the selected)" \
-        [list [regexp -all -line {^\s*\$m add command -label \{Show in Schematic\} -accelerator Shift\+E \\$} $wsrc] \
-              [regexp -all -line {^\s*\$m add command -label \{Show in Schematic\} \\$} $wsrc]] {1 1}
-    check "X2335-M the guide writes the key with its Shift in its three places, and never as the lone letter" \
-        [list [regexp -all {<kbd>Shift</kbd>\+<kbd>E</kbd>} $guide] [regexp -all {[^+]<kbd>E</kbd>} $guide] \
-              [regexp -all {data-menu="Descend to here" data-accel="Shift\+E"} $guide]] {3 0 1}
-    check "X2335-M the Cadence key file lists Shift-E inside the waveform viewer with the lines that move it, for the strips and for the Signal Browser's tree side by side, and says that both pairs are needed" \
-        [list [regexp -all -line {^# Shift-E INSIDE the waveform viewer : } $rc] \
-              [regexp -all -line {^# bind WaveViewer <Key-E> \{break\}$} $rc] \
-              [regexp -all -line {^# bind WaveViewer <Key-[A-Z]> \{wviewer::browser_descend_at %W; break\}$} $rc] \
-              [regexp -all -line {^# bind WaveBrowserTree <Key-E> \{break\}$} $rc] \
-              [regexp -all -line {^# bind WaveBrowserTree <Key-[A-Z]> \{wviewer::browser_descend_at %W; break\}$} $rc] \
-              [regexp -all {to move it, give both pairs of\n# lines\.} $rc]] {1 1 1 1 1 1}
-    check "X2335-M the plain key e is listed there as before: Delete Empty Strips, and nothing else" \
-        [list [regexp -all -line {^# `e` INSIDE the waveform viewer : Delete Empty Strips} $rc] \
-              [regexp -all -line {^# bind WaveViewer <Key-y> \{wviewer::delete_empty_strips_at %W; break\}$} $rc]] {1 1}
-    check "X2335-M the tag the key file binds for the tree is the one the viewer puts on the tree" \
-        [pcall wviewer::browser_tree_tag] WaveBrowserTree
-}
-
-if {!$GUI} {
-    puts "skip: X2335-K, X2335-S, X2335-C, X2335-U, X2335-V, X2335-D, X2335-R, X2335-E, X2335-B, X2335-W, X2335-A, X2335-F, X2335-T, X2335-G, X2335-O and X2335-X need a display (the viewer, a click, the key)"
-    ms_end
-}
-
 # ------------------------------------------------------ the viewer's rows ---
 ## the width of the Waveforms window's status line as the user's geometry file
 ## makes that window on a laptop screen, in pixels
@@ -427,6 +350,126 @@ proc x_front {key} {
     return [expr {[lindex [wm stackorder .] end] eq $top}]
 }
 
+proc x_sim {} { set p ? ; catch {set p [xschem get sim_sch_path]} ; return $p }
+## where the keyboard is once it has come to the design window `top` (asked with a bound)
+proc x_kb {top} {
+    set f {}
+    for {set i 0} {$i < 100} {incr i} {
+        update
+        set f [focus -displayof .]
+        if {$f ne {} && [winfo toplevel $f] eq $top} { break }
+        after 20
+    }
+    return $f
+}
+
+# ---------------------------------------------------------------- X2335-Q ---
+## the first press of this start: no band above has walked the hierarchy, the
+## design is in no window, and the waveform's level is the one the design opens at
+if {$GUI} {
+group X2335-Q {
+    pcall xschem clear force
+    set ::x_main [pcall xschem get current_win_path]
+    set ::x_dwin $::x_main
+    set k0 [x_session s0 wvsel2335 wsel_mid]
+    x_raw $::x_rawf($k0) {v(vb_n) v(x2.net5)}
+    set bad [x_viewer $k0 {v(vb_n) v(x2.net5)}]
+    set sel [x_click $k0 0]
+    set r [x_shiftE $k0]
+    foreach e [pcall xschem windows] {
+        if {[string match *wsel_mid.sch [lindex $e 4]]} { set ::x_dwin [lindex $e 0] }
+    }
+    check "X2335-Q THE FIRST PRESS OF A START, on a waveform of the level shown (v(vb_n), a net of the design's top sheet): it is taken; the design is opened at its top level with VB_N highlighted" \
+        [list $bad $sel $r [x_word $k0] [x_design] [file tail [pcall xschem get schname 0]] [x_level] [x_lit VB_N]] \
+        [list {} {{0 0}} ok {Schematic: net VB_N highlighted at the top level} 1 wsel_mid.sch {} 1]
+    x_front $k0
+    set r [x_shiftE $k0]
+    check "X2335-Q ...and a second press on it is taken too" \
+        [list $r [x_word $k0] [x_level] [x_lit VB_N]] \
+        [list ok {Schematic: net VB_N highlighted at the top level} {} 1]
+    ms_done $k0
+    catch {ase::session_close $k0}
+    x_design
+    pcall xschem clear force
+}
+}
+
+# ---------------------------------------------------------------- X2335-N ---
+group X2335-N {
+    set l [pcall xschem load -readonly [file join $::x_fix wsel_top.sch]]
+    check "X2335-N (the fixture) the design loads and block X1 can be entered" \
+        [list [file tail $l] [pcall wviewer::hier_walk x1] [x_sim]] {wsel_top.sch {ok X1} X1.}
+    foreach {leaf want} {
+        vb_n   {ok VB_N}
+        VB_N   {ok VB_N}
+        net1   {ok #net1}
+        {d[3]} {ok {D[3]}}
+        {d[0]} {ok {D[0]}}
+        {d[4]} none
+        a      {ok A}
+        Sig    {ok Sig}
+        SIG    {ok SIG}
+        sig    {many {Sig SIG}}
+        nosuch none
+    } {
+        check "X2335-N in block X1 the sheet's spelling of the net '$leaf' is: $want" \
+            [pcall wviewer::wave_sch_net $leaf] $want
+    }
+    check "X2335-N (why the sheet's spelling is looked for) the highlight by name takes only that spelling: vb_n, net1 and d\[3\] light nothing; VB_N, #net1 and D\[3\] do" \
+        [lmap n {vb_n net1 {d[3]} VB_N #net1 {D[3]}} {pcall xschem hilight_netname $n}] {0 0 0 1 1 1}
+    check "X2335-N ...and a bit highlighted by its name is that bit alone: D\[3\] is, D\[0\] is not" \
+        [list [pcall xschem netname_hilighted {D[3]}] [pcall xschem netname_hilighted {D[0]}]] {1 0}
+    catch {xschem unhilight_all}
+    check "X2335-N in block X1 the device a current names is found by its name in the file's case, and one the sheet does not hold is not" \
+        [list [lindex [pcall wviewer::wave_sch_device r1] 0] [lindex [pcall wviewer::wave_sch_device r1] 2] \
+              [pcall wviewer::wave_sch_device nodev]] {ok R1 none}
+    check "X2335-N in block X1 the device of a terminal's current (the name it netlists as, in the file's case) is found" \
+        [lrange [pcall wviewer::wave_sch_device xr5] 0 0] ok
+    check "X2335-N THE LEVEL SHOWN, NAMED IN ANOTHER CASE, IS THE LEVEL SHOWN: from X1 the walk to 'x1' touches nothing and answers with the sheet's spelling" \
+        [list [pcall wviewer::hier_walk x1] [x_sim]] {{ok already X1} X1.}
+    pcall wviewer::hier_walk {}
+    check "X2335-N (the fixture) the block named in lower case is entered by its own name, and the block in capitals by a name in lower case" \
+        [list [pcall wviewer::hier_walk x3] [pcall wviewer::hier_walk x1.x2]] {{ok x3} {ok X1.X2}}
+    pcall wviewer::hier_walk {}
+    check "X2335-N at the top level 'vin' is the sheet's Vin, and the source of a current is the device V1" \
+        [list [x_sim] [pcall wviewer::wave_sch_net vin] [lindex [pcall wviewer::wave_sch_device v1] 2]] {{} {ok Vin} V1}
+    check "X2335-N a level is named in a sentence: the top level by those words" \
+        [list [pcall wviewer::wave_sch_at {}] [pcall wviewer::wave_sch_at X1.X2]] {{the top level} X1.X2}
+}
+
+# ---------------------------------------------------------------- X2335-M ---
+group X2335-M {
+    set wsrc [x_slurp [file join $repo src wave_viewer.tcl]]
+    set rc [x_slurp [file join $repo src cadence_style_rc]]
+    set guide [x_slurp [file join $repo doc waveform_viewer_guide.html]]
+    check "X2335-M the View menu writes the key of Descend to here as Shift+E, its command is the strips' own, and no entry of the file writes a bare E as a key" \
+        [list [regexp -all -line {^\s*\$mb\.view add command -label \{Descend to here\} -accelerator Shift\+E \\\n\s*-command \[list wviewer::strips_to_schematic \$token\]$} $wsrc] \
+              [regexp -all -line {\-accelerator E(\s|$)} $wsrc]] {1 0}
+    check "X2335-M the waveform's right-click menu has the entry with the key, and once more without it (for a waveform that is not one of the selected)" \
+        [list [regexp -all -line {^\s*\$m add command -label \{Show in Schematic\} -accelerator Shift\+E \\$} $wsrc] \
+              [regexp -all -line {^\s*\$m add command -label \{Show in Schematic\} \\$} $wsrc]] {1 1}
+    check "X2335-M the guide writes the key with its Shift in its three places, and never as the lone letter" \
+        [list [regexp -all {<kbd>Shift</kbd>\+<kbd>E</kbd>} $guide] [regexp -all {[^+]<kbd>E</kbd>} $guide] \
+              [regexp -all {data-menu="Descend to here" data-accel="Shift\+E"} $guide]] {3 0 1}
+    check "X2335-M the Cadence key file lists Shift-E inside the waveform viewer with the lines that move it, for the strips and for the Signal Browser's tree side by side, and says that both pairs are needed" \
+        [list [regexp -all -line {^# Shift-E INSIDE the waveform viewer : } $rc] \
+              [regexp -all -line {^# bind WaveViewer <Key-E> \{break\}$} $rc] \
+              [regexp -all -line {^# bind WaveViewer <Key-[A-Z]> \{wviewer::browser_descend_at %W; break\}$} $rc] \
+              [regexp -all -line {^# bind WaveBrowserTree <Key-E> \{break\}$} $rc] \
+              [regexp -all -line {^# bind WaveBrowserTree <Key-[A-Z]> \{wviewer::browser_descend_at %W; break\}$} $rc] \
+              [regexp -all {to move it, give both pairs of\n# lines\.} $rc]] {1 1 1 1 1 1}
+    check "X2335-M the plain key e is listed there as before: Delete Empty Strips, and nothing else" \
+        [list [regexp -all -line {^# `e` INSIDE the waveform viewer : Delete Empty Strips} $rc] \
+              [regexp -all -line {^# bind WaveViewer <Key-y> \{wviewer::delete_empty_strips_at %W; break\}$} $rc]] {1 1}
+    check "X2335-M the tag the key file binds for the tree is the one the viewer puts on the tree" \
+        [pcall wviewer::browser_tree_tag] WaveBrowserTree
+}
+
+if {!$GUI} {
+    puts "skip: X2335-Q, X2335-K, X2335-S, X2335-C, X2335-U, X2335-V, X2335-D, X2335-R, X2335-E, X2335-B, X2335-W, X2335-A, X2335-F, X2335-T, X2335-G, X2335-O and X2335-X need a display (the viewer, a click, the key)"
+    ms_end
+}
+
 group X2335-K {
     ## a fresh start: the design is in no window (the rows above left it in the
     ## main window, so it is taken out again: a new empty sheet there)
@@ -478,6 +521,8 @@ group X2335-K {
         {1 {Schematic: net net5 highlighted at X1.X2}}
     check "X2335-K ...the design window is the window in front and on the screen" \
         [list [x_mapped $::x_dtop] [expr {[lindex [wm stackorder .] end] eq $::x_dtop}]] {1 1}
+    check "X2335-K ...and the keyboard is on that window's sheet, not on its frame: the next key is the schematic's" \
+        [x_kb $::x_dtop] [expr {$::x_dtop eq {.} ? {.drw} : "$::x_dtop.drw"}]
     check "X2335-K ...the waveform is still selected, and the viewer took no undo step for it" \
         [list [x_select_now $key] [expr {[pcall wviewer::history_depth $key] eq $hist0}]] {{{0 0}} 1}
     ## back at the level the door opened: the mode ASE-L opens a design in
@@ -1002,6 +1047,8 @@ group X2335-T {
     x_select $key {}
     set k [x_treekey E 1]
     check "X2335-T Shift-E typed in the tree descends to the row selected there, as before" [list $k [x_level]] {1 X1.}
+    check "X2335-T ...and the keyboard is on the design window's sheet after it, not on its frame" \
+        [x_kb $::x_dtop] [expr {$::x_dtop eq {.} ? {.drw} : "$::x_dtop.drw"}]
     ## the lines of the key file's block, given as the block writes them
     set rc [x_slurp [file join $repo src cadence_style_rc]]
     set lines [regexp -all -inline -line {^# (bind Wave(?:Viewer|BrowserTree) <Key-[EG]> \{[^\n]*\})$} $rc]
@@ -1059,6 +1106,18 @@ group X2335-G {
     check "X2335-G WHILE THE VIEWER CANNOT BE READ Shift-E over the strips takes nothing, not the Signal Browser's row either: one sentence says to try again, the sheet stays at the top level" \
         [list $r $lvl $wrd $desc $told] \
         {ok {} {Schematic: try again when the other command has ended} 0 1}
+    ## a fault of the program on the way: the proc that reads a net off the
+    ## sheet is a stand-in that throws, after the walk has gone one level up
+    rename ::wviewer::wave_sch_net ::wviewer::x_net_real
+    proc ::wviewer::wave_sch_net {leaf} { error {a fault made for this row} }
+    x_put x1.x2
+    x_select $key 1
+    set r [x_shiftE $key]
+    rename ::wviewer::wave_sch_net {}
+    rename ::wviewer::x_net_real ::wviewer::wave_sch_net
+    check "X2335-G A FAULT OF THE PROGRAM ON THE WAY is not said as a thing to try again: the sentence says that the program met a fault and that nothing moved, the fault's own words are in the Command window, and the sheet is two levels down as it was" \
+        [list $r [x_word $key] [x_told {wviewer: Show in Schematic: the program met a fault: nothing moved: a fault made for this row}] [x_level]] \
+        {ok {Schematic: the program met a fault: nothing moved} 1 X1.X2.}
 }
 
 # ---------------------------------------------------------------- X2335-O ---
@@ -1147,6 +1206,13 @@ if {!$::x_real} {
             [list $sel $kb [x_told {wviewer: Show in Schematic: net VB_N highlighted at X1}] [x_level] [x_lit VB_N] \
                   [expr {[lindex [wm stackorder .] end] eq $::x_dtop}]] \
             {{{1 0}} 1 1 X1. 1 1}
+        ## the next key of a hand, with no click between: the schematic's own
+        ## way up (Ctrl-e), the X server's key again
+        set kbd [x_kb $::x_dtop]
+        catch {exec python3 $::x_rk $::env(DISPLAY) key Control_L+e}
+        for {set i 0} {$i < 120 && [x_sim] ne {}} {incr i} { update ; after 25 }
+        check "X2335-X THE NEXT REAL KEY, WITH NO CLICK, IS THE SCHEMATIC'S: the keyboard is on the sheet, and the X server's own Ctrl and e take the sheet one level up, to the top" \
+            [list $kbd [x_level]] [list [expr {$::x_dtop eq {.} ? {.drw} : "$::x_dtop.drw"}] {}]
     }
 }
 check "X2335-E no error was raised in the background by any row" $::ms_bg {}
@@ -1175,15 +1241,45 @@ if {$::x_logf eq {} || ![file exists $::x_logf]} {
         set at [file size $::x_logf]
         x_shiftE $key
         set lines [x_logged $at]
-        check "X2335-L (the session log) A PRESS THAT TOOK A WAVEFORM TO THE SCHEMATIC WRITES ONE LINE, the command with its waveforms, and no line of the walk it made (two levels down to one)" \
-            $lines [list [list wviewer::waves_to_schematic $key {{1 0}}]]
-        ## the line given again where the Waveforms window is the current one
+        check "X2335-L (the session log) A PRESS THAT TOOK A WAVEFORM TO THE SCHEMATIC WRITES ONE LINE, a command that names the level and the net (no place of a waveform), and no line of the walk it made (two levels down to one)" \
+            $lines [list [list wviewer::signals_to_schematic $key x1 vb_n {} {}]]
+        ## the line given again where the Waveforms window is the current one,
+        ## with ANOTHER waveform selected there: the line reads no waveform
         x_put {}
+        x_select $key 0
         ms_ctx $key
         set cur [expr {[pcall xschem get current_win_path] eq [ms_drw $key]}]
         set e [catch {uplevel #0 [lindex $lines 0]} rr]
-        check "X2335-L ...THE LINE GIVEN AGAIN with the Waveforms window current and the sheet at the top level does the press: the sheet at X1, VB_N highlighted" \
+        check "X2335-L ...THE LINE GIVEN AGAIN with the Waveforms window current, another waveform selected there and the sheet at the top level, shows what the press showed: the sheet at X1, VB_N highlighted" \
             [list $cur $e $rr [x_level] [x_lit VB_N]] {1 0 1 X1. 1}
+        ## a device's current and a net of the top sheet: their lines
+        x_put x1.x2
+        x_select $key $::x_gi(term)
+        set at [file size $::x_logf]
+        x_shiftE $key
+        set l2 [x_logged $at]
+        x_put x1.x2
+        x_select $key 4
+        set at [file size $::x_logf]
+        x_shiftE $key
+        set l3 [x_logged $at]
+        check "X2335-L ...a device's current writes the level and the device, a net of the top sheet the top level and the net" \
+            [list $l2 $l3] [list [list [list wviewer::signals_to_schematic $key x1 {} xr5 {}]] \
+                                 [list [list wviewer::signals_to_schematic $key {} vin {} {}]]]
+        x_put x1.x2
+        x_select $key {}
+        set e2 [catch {uplevel #0 [lindex $l2 0]} r2]
+        x_design
+        set got2 [list [x_sim] [lindex [pcall xschem selected_set] 0]]
+        x_put x1.x2
+        set e3 [catch {uplevel #0 [lindex $l3 0]} r3]
+        check "X2335-L ...and each given again with no waveform selected shows the same: the device XR5 selected at X1; the net Vin highlighted at the top level" \
+            [list $e2 $r2 $got2 $e3 $r3 [x_level] [x_lit Vin]] {0 1 {X1. XR5} 0 1 {} 1}
+        ## a line for a session that is not there is refused with one sentence
+        set ::x_ciw {}
+        set e4 [catch {uplevel #0 [list wviewer::signals_to_schematic nolib2335/gone/schematic x1 vb_n {} {}]} r4]
+        check "X2335-L ...a line whose session is not there is refused with one sentence and no error: the replay goes on" \
+            [list $e4 $r4 [x_told {wviewer: Show in Schematic: this window has no design window to go to*}]] {0 0 1}
         x_put x1.x2
         x_select $key 5
         set at [file size $::x_logf]
