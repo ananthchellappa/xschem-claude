@@ -1463,6 +1463,12 @@ suite itself (a file name written as `{...}.<name>`); corrected, and the red abo
 
 ## The look (ruling 8): two cards, tried as a designer types them
 
+**Note of 17 December, after the cards were typed off screen on the joined code:** as written
+below, cards 1 and 2 quit and then give the session's own log again. That log's last line is
+the quit's, which ends the fresh xschem at once (issue 2169's rule). The look cards handed to
+the user copy the log BEFORE the quit and say why in one clause; the steps below are kept as
+they were tried.
+
 In the user's form, off screen: the start line typed from a scratch workarea of my folder, a throwaway HOME with a
 fresh copy of the kept copy of the settings (the Cadence key set, the tabs on), a private Xvfb with openbox at
 1920x1080 and at 1366x768, REAL keys and REAL clicks only (`r1/look.tcl`; records `out/r1_look<card>_<size>_<step>.txt`).

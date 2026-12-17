@@ -261,6 +261,13 @@ on too (rows `Q`, `QF`, `MK`).
   replay by its own; they agreed in every pair driven. A session whose windows were raised
   in another order than they were made was not driven: there the work right after a close
   may be carried out in another window when the log is given again.
+- **A close of a second window that was answered `No`** (Ctrl-w on a window that holds an
+  unsaved edit, the box `Ask Save`) writes the window's line and `xschem new_schematic
+  destroy <window>`, and nothing that says the answer (older, beside this issue). The log
+  given again stops at that line with the engine's own box, `<sheet>: UNSAVED data: want to
+  exit?` (`OK`, `Cancel`); answered `OK`, the replay ends as the session did. Driven with a
+  real pointer in the user's form (the tabs on, the second window made by Ctrl-n); `Cancel`
+  was not pressed.
 - **Inside a command that waits.** Driven with the product's own foreground wait of
   Simulate (`xschem simulate` with the `Fg` box ticked: `execute_wait`; a command that
   takes its time stood in for the simulator): while it waits, the hand's clicks and keys

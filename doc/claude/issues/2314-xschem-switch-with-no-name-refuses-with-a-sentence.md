@@ -53,7 +53,10 @@ description there and in `doc/xschem_man/developer_info.html` says it.
   `xschem new_schematic switch ...`), so a replay does not meet this refusal.
 - The sentence is said where the command was given: typed in the Command window it is shown
   there as an error, under the echo of the typed line (row `O2314-6`); in a script it is the
-  error of that line. Nothing is put in the status line.
+  error of that line. Nothing is put in the status line. Run where nothing catches it (a
+  binding a user gives a key, an `after` script), it is shown by Tk's own box `Application
+  Error`, cut short there (the whole sentence under `Details >>`): the product has no
+  handler of its own for such an error.
 - **A name that belongs to no tab or window still answers `1` and says nothing** (row
   `O2314-4`). This issue is about no name; a caller may ask for a window that may not be
   there and read the answer. A script writer who reads the new sentence for the empty name
