@@ -89,6 +89,13 @@ extern void init_action_log(void);
 extern void log_action(const char *fmt, ...);
 extern void log_action_noecho(const char *fmt, ...);
 extern int log_action_on(void); /* issue 2251: 1 when a line would be written now */
+extern void log_front_command_begin(int event, int outermost); /* issue 2313: a command begins */
+extern void log_front_unit(void);        /* issue 2313: a typed line or a menu's pick begins */
+extern void log_front_stretch(int begins);      /* issue 2313: a stretch that writes no line begins, is over */
+extern void log_front_given_line(int on);       /* issue 2313: the line that follows is given by Tcl */
+extern void log_front_command_end(void); /* issue 2313: the outermost command is done */
+extern void log_front_loan(Xschem_ctx *lender); /* issue 2313: the window in front lends its context */
+extern void log_front_forget(Xschem_ctx *ctx);  /* issue 2313: a tab's or window's context is freed */
 /* Outcome-level logging (action_log_absorb.md): stash a provisional select_at,
  * flush the held line, or let `descend` absorb it into one stable line. */
 extern void log_action_stash_select_at(double x, double y, int add, int inst, int click, double pick);

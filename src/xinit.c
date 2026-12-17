@@ -715,6 +715,7 @@ static void free_xschem_data()
 {
   int i;
   window_wait_forget(xctx); /* issue 1963: a wait that ends later writes nothing into it */
+  log_front_forget(xctx);   /* issue 2313: the session log's writer holds its address no more (util.c) */
   xctx->delete_undo();
   for(i = 0; i < CADMAXHIER; ++i) level_backup_forget(xctx, i); /* issue 1999 */
   free_simdata();
@@ -3612,7 +3613,13 @@ static void destroy_window(int *window_count, const char *win_path, int dr)
       if(close && tkwin && n >= 1 && n < MAX_NEW_WINDOWS) {
         char *toplevel = NULL;
         /* record the close in the action log / CIW (replays the window close) */
+        /* issue 2313: where the window that is closed is not the one in front, this line is
+         * written with the context lent to it (above); the session log is told which window
+         * is in front, so that its window's line, where one is due, names that one and not
+         * the window that goes (log_front_loan(), util.c) */
+        log_front_loan(other ? savectx : NULL);
         log_action("xschem new_schematic destroy %s", win_path);
+        log_front_loan(NULL);
         /* delete Tcl context of deleted schematic window */
         tclvareval("delete_ctx ", win_path, NULL);
         xctx = save_xctx[n];

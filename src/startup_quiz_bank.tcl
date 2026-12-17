@@ -9606,6 +9606,35 @@ startup_quiz::add tab-click-in-session-log {
          && [P_has src/xinit.c {tab_by_hand new_schematic switch .x}]
          && [P_has src/callback.c {tcleval("tab_by_hand new_schematic switch previous");}]}
 }
+# Issue 2313, under a topic of its own ({Replaying the session log}, {Windows and tabs} and
+# {What the session log holds} are full); issue 2314 under {Scripts}.
+startup_quiz::add window-in-front-in-session-log {
+  type tf  kind shipped  topic {Separate windows}
+  q   {With separate windows (the tabs off), moving the pointer into another schematic
+       window and editing there writes that window's own line into the session log before
+       the edit.}
+  ok  true
+  why {The window in front follows the pointer, the keyboard focus, a key or a posted menu,
+       and none of them writes a line. Before the next line of work in a window the log does
+       not have in front, xschem new_schematic switch with the window and its sheet is
+       written, as a click on a tab writes it: a replay edits and saves in the same window
+       as the session. A window only crossed gets no line (issue 2313).}
+  proof {[P_has src/util.c {if(!log_text_is_comment(s)) log_front_due(s);}]
+         && [P_has src/util.c {static const char sw[] = "xschem new_schematic switch ";}]
+         && [P_has src/scheduler.c {if(xschem_depth == 1) log_front_command_end();}]}
+}
+startup_quiz::add switch-with-no-name-refuses {
+  type tf  kind myth  topic {Scripts}
+  q   {xschem switch with no window name does nothing and answers 1, so a script cannot
+       tell a slip from a window that is not there.}
+  ok  false
+  why {xschem switch with no name, or with an empty one (what a script hands over when its
+       variable is empty), raises an error with one sentence and changes nothing, as
+       xschem new_schematic switch does. A name that belongs to no tab or window still
+       answers 1 and raises nothing; xschem tab_list shows the names (issue 2314).}
+  proof {[P_sub switch]
+         && [P_has src/scheduler.c {"xschem switch: the name of a tab or window is "}]}
+}
 # Issues 2225 and 2193, under a topic of their own ({Replaying the session log}, {CIW and
 # action log} and {Selection} are full).
 startup_quiz::add replay-move-takes-its-wires {

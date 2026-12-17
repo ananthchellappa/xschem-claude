@@ -445,6 +445,8 @@ void start_let_go_write(void)
   fputs(START_LET_GO_LINE "\n", actionlog_fp);
 }
 
+static void log_front_due(const char *line); /* issue 2313: the window's line, with the writers below */
+
 /* Commit any held select_at line to the log + CIW, then clear the slot.
  * Called at the top of log_action() so a held click always precedes the next
  * action; a no-op when nothing is held. */
@@ -474,6 +476,9 @@ void log_action_stash_select_at(double x, double y, int add, int inst, int click
   if(!actionlog_fp || actionlog_suppress) return;
   log_action_flush_pending();
   if(start_let_go_due(0)) start_let_go_write(); /* issue 2303: before this click's line, after an older one's */
+  /* issue 2313: the click is work in the window it was made in, and its held line may be
+   * written when another window is in front: that window's line is written now */
+  log_front_due("xschem select_at");
   /* THE LINE NAMES THE PLACE THE CLICK READ (issue 2225, the repair pass). Where the crosshair
    * stands for the pointer (action_follows_crosshair(): the Cadence settings) a click reads
    * the grid-snapped place, and that is what is written: the interactive funnel hands the raw
@@ -599,6 +604,265 @@ static void log_put(const char *s)
   Tcl_DStringFree(&back);
 }
 
+/* ISSUE 2313 -- WORK IN ANOTHER WINDOW THAN THE ONE THE LOG HAS IN FRONT IS PRECEDED BY THAT
+ * WINDOW'S OWN LINE. With a separate schematic window open (the tabs off; with the tabs on a
+ * window made by Ctrl-n, by the Library Manager's `New window` or by `xschem load_new_window
+ * ... -window`; a tab detached to a window) the window in front follows the pointer, the
+ * keyboard focus, a key, a posted menu, a script's switch and the product's own switches,
+ * and none of them writes a line. The lines of the work that followed named no window, and
+ * the log given again carried them out in the window the replay had in front: the wire and
+ * the save of one window landed in another one's sheet and that file was written.
+ * The writers below (log_action(), log_action_noecho(), and the click that
+ * log_action_stash_select_at() holds) now ask, before a line that is no comment, which
+ * window the LOG has in front, and where the schematic window in front is another one they
+ * first write the line a click on a tab writes, `xschem new_schematic switch <window>
+ * <file>`. A window that only came in front and saw no work gets no line.
+ * - log_front_ctx is the window the log has in front: the one in front when the last live
+ *   line was written; the one a window's line names; a window made since the last live line
+ *   (the door that opens a window leaves it in front, at a replay too, whether its line is
+ *   written before the window is made or after); after a close, the window the close left
+ *   in front (log_front_command_end()). NULL where that is not known: the next live line
+ *   then gets its window's line.
+ * - Only while the session holds a separate schematic window (log_front_separate()). With
+ *   tabs alone nothing is asked and no byte of the log moves: the tabs' own doors write the
+ *   tab's line (tab_by_hand, xschem.tcl).
+ * - A Waveforms window holds no sheet: no line names its place, and a line written while it
+ *   is in front gets none.
+ * - A LINE BELONGS TO THE WINDOW ITS COMMAND BEGAN IN. A line written in the middle of its
+ *   command is written in that window, and the window in front as it is written is the
+ *   one. Two kinds of line are written after their command left ANOTHER window in front,
+ *   and there the window the command began in is asked instead:
+ *   the line of a door that made a window (the window in front as it is written was made
+ *   since the last live line): the window in front as the command began (log_front_begin())
+ *   gets its line first, where the log has another one in front, so that a door which
+ *   reads its own window (`xschem schematic_in_new_window`: the block selected there) is
+ *   carried out at a replay where it was used;
+ *   the own line of a stretch that wrote no line (`xschem log_action -suppress push` ...
+ *   `pop`: a replay run inside the session, a command made of several) which left another
+ *   window in front, given by Tcl right after it: the window in front as the stretch began
+ *   (log_front_stretch()), never the one it arrived in.
+ *   After either the log's window is the one in front as the line is written.
+ * - Until the first live line of the session the windows that the start opened are known
+ *   (log_front_start(): the list taken where a typed line or a menu's pick begins, at a key
+ *   or a button of a drawing area and at an outermost Enter of one), and with a separate
+ *   schematic window among them the log's window is not known: the first line of work gets
+ *   its window's line.
+ * - The line names the sheet the window showed when the command began (log_front_begin():
+ *   an event of a drawing area, a typed line or a menu's pick as they begin, the end of a
+ *   command that wrote a line, or that left another window in front which the log knows; a
+ *   key or a button of a drawing area also where it is carried out inside another command),
+ *   because a command that changes the sheet may write its line after it did. Where the
+ *   window came in front after that moment the line names the place alone.
+ * - The close of a window that is not in front is carried out with that window's context
+ *   lent to it; the window in front is the one that lent it (log_front_loan(), from
+ *   destroy_window(), xinit.c): the close's line closes the window of its name from the
+ *   window in front, which stays in front, in the session and at a replay.
+ * - It is no command's own line: the word to a wrapper (actionlog_cmd_logged) and the note
+ *   of a thing that just came in hand (hand_start_line(), save.c) are left as they were. It
+ *   is mirrored to the Command window as a tab's line is. */
+static Xschem_ctx *log_front_ctx = NULL;
+static Xschem_ctx *log_front_seen[MAX_NEW_WINDOWS]; /* the tabs and windows at the last live line */
+static Xschem_ctx *log_front_begin_ctx = NULL;      /* the window in front when the command began */
+static char log_front_begin_sheet[PATH_MAX];        /* ... and the sheet it showed */
+static int log_front_wrote = 0;                     /* a live line was written since the command began */
+static Xschem_ctx *log_front_entry_ctx = NULL;      /* the window in front when the outermost command began */
+static Xschem_ctx *log_front_lender = NULL;         /* the window in front while its context is lent (below) */
+static int log_front_went = 0;                      /* the window the log had in front was closed */
+static int log_front_live = 0;                      /* a live line was written in this session */
+static int log_front_given = 0;                     /* the line is given by Tcl (xschem log_action <line>) */
+static int log_front_dark = 0;                      /* a stretch that writes no line: 1 it runs, 2 its own line may follow */
+static Xschem_ctx *log_front_dark_ctx = NULL;       /* the window in front when that stretch began */
+static char log_front_dark_sheet[PATH_MAX];         /* ... and the sheet it showed */
+
+static int log_front_separate(void)
+{
+  int i;
+  Xschem_ctx **sx = get_save_xctx();
+  for(i = 1; i < MAX_NEW_WINDOWS; ++i) {
+    if(sx[i] && !sx[i]->wave_viewer && sx[i]->top_path && sx[i]->top_path[0]) return 1;
+  }
+  return 0;
+}
+
+static void log_front_begin(void)
+{
+  log_front_begin_ctx = xctx;
+  log_front_begin_sheet[0] = '\0';
+  if(xctx && xctx->sch[xctx->currsch]) my_strncpy(log_front_begin_sheet, xctx->sch[xctx->currsch], S(log_front_begin_sheet));
+}
+
+/* was the window there at the last live line (or, before the first one, at the start) */
+static int log_front_known(Xschem_ctx *ctx)
+{
+  int i;
+  for(i = 0; ctx && i < MAX_NEW_WINDOWS; ++i) if(log_front_seen[i] == ctx) return 1;
+  return 0;
+}
+
+/* until the first live line: the windows that are there, and the log's window, which is the
+ * one in front only while no separate schematic window is open */
+static void log_front_start(void)
+{
+  int i;
+  Xschem_ctx **sx;
+  if(log_front_live) return;
+  sx = get_save_xctx();
+  for(i = 0; i < MAX_NEW_WINDOWS; ++i) log_front_seen[i] = sx[i];
+  log_front_ctx = (!log_front_separate() && xctx && !xctx->wave_viewer) ? xctx : NULL;
+}
+
+/* a typed line or a menu's pick begins (xschem log_action -reset, scheduler.c) */
+void log_front_unit(void)
+{
+  log_front_begin();
+  if(log_front_dark == 2) log_front_dark = 0;
+  log_front_start();
+}
+
+/* a command begins (xschem(), scheduler.c); `event`: the kind of the event of a drawing area
+ * it is, 0 where it is none; `outermost`: no other command is being carried out. A command
+ * inside another one counts where it is a key or a button of a drawing area, which then
+ * notes the window that event finds in front (a guard: a foreground wait of the product was
+ * not seen to let one through). The windows of the start are noted at a key or a button, and
+ * at an outermost Enter too: the pointer's way into a window is then enough, for a first
+ * line that comes by no key, button, typed line or menu (the status bar's snap entry) */
+void log_front_command_begin(int event, int outermost)
+{
+  if(outermost) log_front_entry_ctx = xctx;
+  else if(event != KeyPress && event != ButtonPress) return;
+  if(event) {
+    log_front_begin();
+    if(log_front_dark == 2) log_front_dark = 0;
+    if(event == KeyPress || event == ButtonPress || (outermost && event == EnterNotify)) log_front_start();
+  }
+}
+
+/* a stretch that writes no line begins (1) or is over (0): xschem log_action -suppress push
+ * and pop, scheduler.c. Where it left another window in front, the line that Tcl gives right
+ * after it is its own */
+void log_front_stretch(int begins)
+{
+  if(begins) {
+    log_front_dark = 1;
+    log_front_dark_ctx = xctx;
+    log_front_dark_sheet[0] = '\0';
+    if(xctx && xctx->sch[xctx->currsch]) my_strncpy(log_front_dark_sheet, xctx->sch[xctx->currsch], S(log_front_dark_sheet));
+  } else if(log_front_dark == 1) {
+    log_front_dark = (log_front_dark_ctx && xctx != log_front_dark_ctx) ? 2 : 0;
+  }
+}
+
+/* the line that follows is given by Tcl (1), until it is written (0): xschem log_action
+ * <line>, scheduler.c */
+void log_front_given_line(int on)
+{
+  log_front_given = on;
+}
+
+/* the context of the window in front is lent to another window for the line that follows
+ * (`lender`: the window in front), until it is given back (NULL) */
+void log_front_loan(Xschem_ctx *lender)
+{
+  log_front_lender = lender;
+}
+
+/* a tab's or window's context is freed (free_xschem_data(), xinit.c): its address is held
+ * nowhere here any more. The next window made may be given the same address, and it is a
+ * window made since the last live line, not the one that went. */
+void log_front_forget(Xschem_ctx *ctx)
+{
+  int i;
+  for(i = 0; i < MAX_NEW_WINDOWS; ++i) if(log_front_seen[i] == ctx) log_front_seen[i] = NULL;
+  if(log_front_ctx == ctx) { log_front_ctx = NULL; log_front_went = 1; }
+  if(log_front_begin_ctx == ctx) log_front_begin_ctx = NULL;
+  if(log_front_entry_ctx == ctx) log_front_entry_ctx = NULL;
+  if(log_front_lender == ctx) log_front_lender = NULL;
+  if(log_front_dark_ctx == ctx) log_front_dark_ctx = NULL;
+}
+
+/* the outermost command is done (xschem(), scheduler.c). Where it wrote a live line: the
+ * window the log had in front may be gone (the line was a close), and then the one the close
+ * left in front is the one a replay has in front after that line; and what is in front now,
+ * with the sheet it shows, is what the next line's command begins with. Where it wrote none
+ * and left another window in front (a pointer's crossing, a script's switch): that window,
+ * with the sheet it shows as it comes in front. Not where that window was made since the last
+ * live line: its door's line is still to come, and it is a line of the window the door began
+ * in. */
+void log_front_command_end(void)
+{
+  int went = log_front_went;
+  log_front_went = 0;
+  if(!log_front_wrote) {
+    if(xctx != log_front_entry_ctx && log_front_known(xctx)) log_front_begin();
+    return;
+  }
+  log_front_wrote = 0;
+  if(went) log_front_ctx = (xctx && !xctx->wave_viewer) ? xctx : NULL;
+  log_front_begin();
+}
+
+/* before a live line `line` (its text, or the head of its format) is written */
+static void log_front_due(const char *line)
+{
+  static const char sw[] = "xschem new_schematic switch ";
+  int i;
+  Xschem_ctx **sx;
+  Xschem_ctx *f = log_front_lender ? log_front_lender : xctx; /* the window in front */
+  if(!f) return;
+  sx = get_save_xctx();
+  log_front_wrote = 1;
+  if(f->wave_viewer) {
+    /* a Waveforms window in front: its own line, no window's line, the log's window stays */
+  } else if(!log_front_separate()) {
+    log_front_ctx = f;
+  } else if(line && !strncmp(line, sw, sizeof(sw) - 1)) {
+    /* a window's line itself (a click on a tab, a typed switch): the window it names */
+    size_t n = strcspn(line + sizeof(sw) - 1, " ");
+    const char *w = f->current_win_path;
+    log_front_ctx = (w && strlen(w) == n && !strncmp(line + sizeof(sw) - 1, w, n)) ? f : NULL;
+  } else {
+    Xschem_ctx *w = f;        /* the window the line belongs to */
+    const char *sheet = NULL; /* the sheet it showed as the command began, where that is known */
+    if(log_front_given && log_front_dark == 2 && log_front_known(log_front_dark_ctx) &&
+       !log_front_dark_ctx->wave_viewer) {
+      /* the own line of a stretch that wrote none: the window that stretch began in */
+      w = log_front_dark_ctx;
+      sheet = log_front_dark_sheet;
+    } else if(!log_front_known(f)) {
+      /* the window in front was made since the last live line: this is the line of the door
+       * that made it, a line of the window in front as that door's command began */
+      w = log_front_begin_ctx;
+      if(!w || w == f || w->wave_viewer || !log_front_known(w)) w = NULL;
+      else sheet = log_front_begin_sheet;
+    } else if(log_front_begin_ctx == f) {
+      sheet = log_front_begin_sheet;
+    }
+    if(w && log_front_ctx != w && w->current_win_path) {
+      const char *argv[2];
+      char *m, *buf;
+      int argc = 1;
+      argv[0] = w->current_win_path;
+      if(sheet && sheet[0]) { argv[1] = sheet; argc = 2; }
+      m = Tcl_Merge(argc, argv);
+      buf = my_malloc(_ALLOC_ID_, strlen(m) + sizeof(sw));
+      if(buf) {
+        strcpy(buf, sw);
+        strcat(buf, m);
+        if(log_external()) log_put(buf);
+        else fputs(buf, actionlog_fp);
+        fputc('\n', actionlog_fp);
+        log_action_echo(buf);
+        my_free(_ALLOC_ID_, &buf);
+      }
+      Tcl_Free(m);
+    }
+    log_front_ctx = f;
+  }
+  if(log_front_dark == 2) log_front_dark = 0;
+  log_front_live = 1;
+  for(i = 0; i < MAX_NEW_WINDOWS; ++i) log_front_seen[i] = sx[i];
+}
+
 /* Append one action to the log as a single line and mirror it to the CIW
  * log pane. No-op when logging is disabled. Each call is one line; the
  * trailing newline is added here. */
@@ -652,6 +916,7 @@ void log_action(const char *fmt, ...)
     const char *s = fmt;
     if(fmt[0] == '%' && fmt[1] == 's') { va_start(args, fmt); s = va_arg(args, const char *); va_end(args); }
     if(start_let_go_due(!log_text_is_comment(s))) start_let_go_write();
+    if(!log_text_is_comment(s)) log_front_due(s); /* issue 2313: the window's line first (above) */
   }
   if(log_external()) { /* issue 2254: in the system's encoding, so that `source` reads it back */
     va_start(args, fmt);
@@ -725,6 +990,7 @@ void log_action_noecho(const char *fmt, ...)
     const char *s = fmt;
     if(fmt[0] == '%' && fmt[1] == 's') { va_start(args, fmt); s = va_arg(args, const char *); va_end(args); }
     if(start_let_go_due(!log_text_is_comment(s))) start_let_go_write();
+    if(!log_text_is_comment(s)) log_front_due(s); /* issue 2313: as in log_action() */
   }
   if(log_external()) { /* issue 2254: as in log_action() */
     int n;

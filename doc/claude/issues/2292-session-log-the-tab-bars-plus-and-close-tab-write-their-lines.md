@@ -122,8 +122,11 @@ arm, red before the change).
 - Where another door wrote the tab's line right before the close (a click on the tab, then
   its close), the line stands twice in a row: the close's writer cannot know the last line
   the log holds (the engine keeps none). Harmless at a replay.
-- With separate windows the way up of a close is written as before, with no line of the
-  window before it, and so is the save of the close's own question: given again, the way
+- (CURED BY ISSUE 2313 on 2026-12-17: with separate windows too the window's line stands
+  before the way up of a close and before the save of the close's own question, where the
+  log has another window in front. The text below is what was measured before.) With separate windows the way up of a close is
+  written as before, with no line of the window before it, and so is the save of the
+  close's own question: given again, the way
   up itself is carried out in the window the replay has in front, which can be another
   window than the session's (measured on 2026-12-14, two windows, each one level down, the
   first closed with Ctrl-w, then a wire and a save: `xschem go_back 0` went up in the

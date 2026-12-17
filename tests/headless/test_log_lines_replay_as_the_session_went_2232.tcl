@@ -265,7 +265,8 @@ proc u5go {} {
     }
     set rc [catch {xschem new_schematic switch {} {}} e]
     puts $f [list switch-empty-file $rc [string match "xschem new_schematic switch: the name of a tab or window is needed after it*" $e]] ; flush $f
-    puts $f [list twin [catch {xschem switch {}} e] $e] ; flush $f
+    # issue 2314: the short form refuses as the long one does (it answered 1 and said nothing)
+    puts $f [list twin [catch {xschem switch {}} e] [string match "xschem switch: the name of a tab or window is needed after it*Nothing was changed." $e]] ; flush $f
     puts $f [list bare [catch {xschem new_schematic} e]] ; flush $f
     puts $f [list control [catch {xschem new_schematic switch .drw} e] [xschem get current_win_path]] ; flush $f
     close $f
@@ -276,7 +277,7 @@ proc u5go {} {
 if {[info exists ::has_x] && $::has_x && [llength [info commands winfo]]} { after 300 u5go } else { u5go }
 } $TB [expr {!$GUI}]]
     check "R2232-U5 A SUB-WORD OF `xschem new_schematic` THAT NEEDS A WINDOW'S NAME AND IS GIVEN NONE ANSWERS AN ERROR WITH ONE SENTENCE, AND XSCHEM LIVES: a second xschem with a second tab runs `switch`, `switch_no_tcl_ctx`, `destroy` and `detach` bare, then `switch .drw` (each: the word, raised, the sentence; the control: raised, the tab in front)" \
-        [split $r \n] [list {switch 1 1} {switch_no_tcl_ctx 1 1} {destroy 1 1} {detach 1 1} {switch-empty 1 1} {switch_no_tcl_ctx-empty 1 1} {destroy-empty 1 1} {detach-empty 1 1} {switch-empty-file 1 1} {twin 0 1} {bare 0} {control 0 .drw}]
+        [split $r \n] [list {switch 1 1} {switch_no_tcl_ctx 1 1} {destroy 1 1} {detach 1 1} {switch-empty 1 1} {switch_no_tcl_ctx-empty 1 1} {destroy-empty 1 1} {detach-empty 1 1} {switch-empty-file 1 1} {twin 1 1} {bare 0} {control 0 .drw}]
 
     # U6: a second xschem with NO display, separate windows, the session log on: a second
     # window, the main window's sheet edited, `xschem exit`. No box can come up there, so no

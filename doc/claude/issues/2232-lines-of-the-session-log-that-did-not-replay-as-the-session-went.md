@@ -250,9 +250,12 @@ the log: the lines above where the older ones stood.
   edited, closed with File > `Close schematic` answered `OK`, still writes `xschem
   new_schematic destroy <window>`, and that line asks its box again when the log is given
   again (measured by both readers: one box). Open 3.
-- With separate windows a click into another window writes no line (issue 2171's Limit):
-  an EDIT typed after such a click lands, at a replay, in the window the replay has in
-  front. Only the close of the main window's sheet names its window (point 5). The same
+- (CURED BY ISSUE 2313 on 2026-12-17: the line of work that follows a change of the window
+  in front, whoever made the change, is preceded by that window's line; the close of a
+  window and a way up of a close are such lines. What is left is in issue 2313's Limits.
+  The text below is what was measured before.) With separate windows a click into another window writes no
+  line (issue 2171's Limit): an EDIT typed after such a click lands, at a replay, in the
+  window the replay has in front. Only the close of the main window's sheet names its window (point 5). The same
   holds after a close: which window is in front after it is in no line, so the lines after
   the close land, at a replay, in the window the replay has in front then, and an `xschem
   save` there writes THAT window's file (measured on 2026-12-14 with three windows

@@ -144,7 +144,10 @@ the comment, as `Cancel` does.
   the replay, in the tab the line's door opened there. Open 10.
 - `after idle {open_sub_schematic x1}` typed writes the door twice: the typed line, and the
   door's own line when it runs later; a replay opens two tabs.
-- Separate windows (`tabbed_interface 0`), measured, nothing built: a click into another
+- (CURED BY ISSUE 2313 on 2026-12-17: work in another window than the one the log has in
+  front is preceded by that window's line. The text below is what was measured before.)
+  Separate windows (`tabbed_interface 0`),
+  measured, nothing built: a click into another
   window brings that window in front and writes NOTHING into the log (probe `p7c`,
   `logs/p7c.out`), so an edit typed after it lands, at a replay, in the window the replay
   has in front. The parent-window hop of Ctrl-e writes its line (older,

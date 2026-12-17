@@ -10975,7 +10975,10 @@ static int xschem_cmds_l(Tcl_Interp *interp, int argc, const char *argv[], int *
         Tcl_SetResult(interp, actionlog_cmd_logged ? "1" : "0", TCL_STATIC);
         return TCL_OK;
       }
-      if(argc > 3 && !strcmp(argv[2], "-noecho")) log_action_noecho("%s", argv[3]);
+      /* issue 2313: a line that Tcl gives is said to be one (log_front_given_line(), util.c) */
+      if(argc > 3 && !strcmp(argv[2], "-noecho")) {
+        log_front_given_line(1); log_action_noecho("%s", argv[3]); log_front_given_line(0);
+      }
       /* -result/-error TEXT: record command OUTPUT as source-able comment lines
        * (D1, issue 0070); the pane echo is done by the Tcl caller. */
       else if(argc > 3 && !strcmp(argv[2], "-result")) log_output(0, argv[3]);
@@ -10993,8 +10996,10 @@ static int xschem_cmds_l(Tcl_Interp *interp, int argc, const char *argv[], int *
        * every log_action is a no-op anyway. Distinct from -suppressecho (which
        * still writes the file). */
       else if(argc > 3 && !strcmp(argv[2], "-suppress")) {
-        if(!strcmp(argv[3], "push"))      actionlog_suppress_push();
-        else if(!strcmp(argv[3], "pop"))  actionlog_suppress_pop();
+        /* issue 2313: where the outermost scope opens and closes, the session log's writer is told
+         * (the window in front as a stretch that writes no line begins: util.c) */
+        if(!strcmp(argv[3], "push"))      { actionlog_suppress_push(); if(actionlog_suppress == 1) log_front_stretch(1); }
+        else if(!strcmp(argv[3], "pop"))  { actionlog_suppress_pop(); if(!actionlog_suppress) log_front_stretch(0); }
         else actionlog_suppress = atoi(argv[3]);   /* -suppress 0|1 absolute */
       }
       /* -reset: clear the dedup flag before a wrapper evaluates a command. */
@@ -11010,7 +11015,10 @@ static int xschem_cmds_l(Tcl_Interp *interp, int argc, const char *argv[], int *
       else if(argc > 2 && !strcmp(argv[2], "-reset")) {
         actionlog_cmd_logged = 0; hand_start_event();
         if(argc > 3 && !strcmp(argv[3], "inside")) start_let_go_scope(0);
-        else start_let_go_scope(1); /* issue 2303: a start inside this command has the wrapper's line (save.c) */
+        else {
+          start_let_go_scope(1); /* issue 2303: a start inside this command has the wrapper's line (save.c) */
+          log_front_unit();      /* issue 2313: the window in front and its sheet as the command begins (util.c) */
+        }
       }
       /* -nothing: THIS PICK'S WHOLE RECORD IS NO LINE (issue 2032). The dedup flag is raised
        * with nothing written, so that the wrappers which log a pick only when nothing logged
@@ -11036,7 +11044,7 @@ static int xschem_cmds_l(Tcl_Interp *interp, int argc, const char *argv[], int *
       else if(argc > 2 && (!strcmp(argv[2], "-noecho")       || !strcmp(argv[2], "-result") ||
                            !strcmp(argv[2], "-error")        || !strcmp(argv[2], "-suppressecho") ||
                            !strcmp(argv[2], "-suppress"))) { /* flag without a value: no-op */ }
-      else if(argc > 2) log_action("%s", argv[2]);
+      else if(argc > 2) { log_front_given_line(1); log_action("%s", argv[2]); log_front_given_line(0); }
       Tcl_ResetResult(interp);
     }
 
@@ -18187,14 +18195,25 @@ static int xschem_cmds_s(Tcl_Interp *interp, int argc, const char *argv[], int *
      *   (only for tabbed interface)
      *   (no tabs/windows present or no matching win_path / schematic name
      *   found).
+     *   With no name, or an empty one, an error is raised and nothing changes.
      */
     else if(!strcmp(argv[1], "switch"))
     {
       int r = 1; /* error: no switch was done */
       if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
       /* issue 2232: an empty name is no name (it ended xschem with signal 11, as `xschem
-       * new_schematic switch {}` did): answered 1, "no switch was done" */
-      if(argc > 2 && argv[2][0]) r = new_schematic("switch", argv[2], NULL, 1);
+       * new_schematic switch {}` did).
+       * issue 2314: and it is refused with the sentence `xschem new_schematic switch` has for
+       * it, here too: this short form answered 1 and said nothing, so the one rule had two
+       * answers. No name at all is the same. A name that is no window's is answered 1 and
+       * nothing is raised, as before. */
+      if(argc < 3 || !argv[2][0]) {
+        Tcl_ResetResult(interp);
+        Tcl_AppendResult(interp, "xschem switch: the name of a tab or window is "
+          "needed after it (xschem tab_list shows the names). Nothing was changed.", NULL);
+        return TCL_ERROR;
+      }
+      r = new_schematic("switch", argv[2], NULL, 1);
       Tcl_SetResult(interp, my_itoa(r), TCL_VOLATILE);
     }
 
@@ -20006,6 +20025,14 @@ int xschem(ClientData clientdata, Tcl_Interp *interp, int argc, const char * arg
    return TCL_ERROR;
  }
  ++xschem_depth;
+ /* issue 2313: a command begins. The outermost one, and a key or a button of a drawing area
+  * carried out inside another command (a guard), note the window in front and its sheet, for
+  * the window's line of the session log (util.c); an event of a drawing area says its kind */
+ {
+   int ev = 0;
+   if(!strcmp(argv[1], "callback")) { ev = argc > 3 ? atoi(argv[3]) : 0; if(ev <= 0) ev = -1; }
+   log_front_command_begin(ev, xschem_depth == 1);
+ }
  if(debug_var>=2) {
    int i;
    fprintf(errfp, "xschem():");
@@ -20099,6 +20126,7 @@ int xschem(ClientData clientdata, Tcl_Interp *interp, int argc, const char * arg
    * match. Three tests and out while the feature is not in use (sel_dim_sync(), xinit.c).
    * BEFORE the depth goes to 0: the repaint evaluates Tcl (a symbol's tcleval() text), that Tcl
    * runs xschem commands, and each of them must come back to a depth of 1 and not to this line. */
+  if(xschem_depth == 1) log_front_command_end(); /* issue 2313 (util.c) */
   if(xschem_depth == 1) sel_dim_sync();
   if(--xschem_depth == 0) fluid_reroute_orphan_check();
   cadsnap_cache_ok = 0; /* invalidation 4 of tclgetcadsnap(), above: on the way out as well */

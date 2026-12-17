@@ -1163,6 +1163,12 @@ const char *Tcl_GetEncodingName(void *e){ (void)e; return "utf-8"; }
 char *Tcl_UtfToExternalDString(void *e, const char *s, int n, void *d){ (void)e; (void)s; (void)n; (void)d; return (char *)""; }
 char *Tcl_ExternalToUtfDString(void *e, const char *s, int n, void *d){ (void)e; (void)s; (void)n; (void)d; return (char *)""; }
 void Tcl_DStringFree(void *d){ (void)d; }
+/* issue 2313: before a live line the same writers ask xinit.c for the windows' contexts and Tcl
+ * for the quoting of a window's line (log_front_due()); with no log open here they are never
+ * called */
+void **get_save_xctx(void){ static void *none[1]; return none; }
+char *Tcl_Merge(int argc, const char *const *argv){ (void)argc; (void)argv; return (char *)""; }
+void Tcl_Free(char *p){ (void)p; }
 }
 spew [file join $cdir drv.c] {/* issue 1608: one fork per case; prints id|rc|sig|ret|canary|len|out */
 #include <stdio.h>
