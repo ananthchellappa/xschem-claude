@@ -7220,3 +7220,52 @@ temperature schedule of a transient (issue 2334), was still with its builder at 
   behind the link had the same checksum at the gate's start and end.
 - **The landing.** At 20:24 on 16 December the user's tree was moved by `git merge --ff-only` from `fa0ac9044` to
   `fb0f54a20` (2 commits; no C file changed).
+
+## The twelfth round's fourth batch, second half, first landing: the run log's lines, Shift-E from the Waveforms window, the temperature schedule of a transient, two tips of the OP Analyzer, three session-log and cleanup items
+
+Eight commits on the head `87d1c663c`, made in the merge copy `/home/analog/g15trunk`, each item built in a linked
+copy of its own by a builder, read by a second reader, repaired, read once more, and closed by a last small pass that
+the driver read line by line. Every choice is a card of the live page of decisions, built on the driver's
+recommendation under the user's standing instruction of 11 December, for the user to overrule.
+
+- **A line of the simulator's run log is never quoted as the reason of a failure** (`31d7fae8e`; issue 2325). The
+  second reader found no high fault and 1 medium (a deck's own echo of a line that begins with the run log's word was
+  shown as the reason); the closing read found it sound.
+- **A sentence of issue 2332's file put right** (`b0238dca5`; text only): its Limit about a capability's number says
+  what the code does.
+- **A waveform selected in the Waveforms window is taken to the schematic with Shift-E** (`c96749316`, `51aa9263f`,
+  `3f6c1901d`; issue 2335). The key is the user's ruling of 15 December (one key, one function; `E` already removes
+  empty strips). The second reader found 1 high fault and 6 medium; 28 rulings over its passes. A read of the joined code found three
+  more of the item's own (the first press of a session was not taken; the keyboard stayed in the Waveforms window; the
+  log's line named no signal), repaired in `51aa9263f`: ten first presses in a row were refused before it and taken
+  after it. A short read of that repair found no high and no medium fault; its two low points are the guard
+  `3f6c1901d`, whose row was seen red first.
+- **The temperature can change during a transient** (`941fe1bf4`; issue 2334): the box Dynamic Parameter of the
+  transient form, offered where the executable states the capability (issue 2332's road), on the user's request of
+  15 December. Second reading: no high fault, 2 medium; 17 rulings; the closing read found none high or medium.
+- **Two tips of the OP Analyzer** (`0f6a11679`; issues 2315, 2316): the tall tip stays on a narrow screen and no tip
+  follows a closed menu; in a mismatch corner the tip says that the devices' own rows are one random draw. Second
+  reading: no high fault of the item's making, 4 medium; the closing read found one narrow high case (a section's own
+  parameter line after the line that reads the PDK's section), repaired in the last pass.
+- **The session log and the cleanup utility** (`1cdfb8885`; issues 2310, 2311, 2312): a text with its edge on a
+  selection rectangle's edge is named by itself; the same-cell key writes one line for each device it selects; the
+  cleanup utility names a finger count above the range and changes nothing of that device. Second reading: 1 high
+  fault inside the item's own stated limit (a text just inside the edge was not named, so a replay at another window
+  size ended one object short), repaired; the closing read found it closed, with 1 medium.
+
+- **The joins.** After each pick the regression's lists were checked (no stray entry) and the stamp check run. The
+  early pre-gate at `1cdfb8885`: 38 suites with no display and on a private display, 76 of 76 green, and 30 with the
+  session log on, 30 of 30 green (08:17 on 17 December); three suites whose first runs fell across an install of the
+  simulator were run again, 6 of 6 green. After the Shift-E repair, twenty suites on three arms: 60 of 60 green.
+- **The gate.** It started at 11:14:23 on 17 December on the merge copy at `3f6c1901d`, alone among the round's test
+  jobs: `planned_cases=1175 cases=1175 blocks=1174 counted_failures=0 skips=1016 elapsed=4010s`, no live-peer line,
+  no block with a failure, the copy clean after it. The case count is the last landing's 1161 and the seven new
+  suites, each in both lists. The skips are the last landing's 1002 and fourteen, found by comparing the two verdicts'
+  skip lines by name: rows of the new suites that need a display or the session log, on the arm without one. The
+  simulator behind the user's link had the same checksum at the gate's start and end. This run is also the whole
+  regression of the patch handed over from the private tree on 16 December (`87d1c663c`, issue 1846), which had
+  landed on its own suites and their neighbours at the user's word.
+- **The landing.** At 12:22 on 17 December the user's tree was moved by `git merge --ff-only` from `87d1c663c` to
+  `3f6c1901d` (8 commits; one C file, `src/callback.c`) and rebuilt.
+- **Still with their builders at this landing:** the session log's window lines (issues 2313, 2314), the short
+  status line (issue 2321), a setting's key and the palette, and an OP Analyzer item (issues 2337, 2338).
