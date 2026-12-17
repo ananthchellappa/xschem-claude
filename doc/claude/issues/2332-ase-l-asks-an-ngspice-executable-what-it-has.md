@@ -175,8 +175,10 @@ stored options and the deck are the same bytes (the name of the run's folder apa
 - Behind a wrapper script the stamp (path, date, size) is the wrapper's: an executable rebuilt
   behind it is not asked again until Setup > `Simulators…` is used or the session ends. Through
   a symbolic link the date and size are the target's. The decks' store has the same trait.
-- A capability whose number is not `1` is not offered. The simulator raises a number when what
-  a program relies on has changed; what the new number means is not known here.
+- A capability's number is a level: `2` or more is offered as `1` is (above). The simulator
+  raises a number when what a program relies on has changed; what MORE a higher number means
+  is known here only where an item reads it (issue 2333 reads level 2 of
+  `capability.accuracy`).
 - A value is printable ASCII or the whole answer is not believed; so is an answer in which a
   key stands twice.
 - Two entries of one executable with different words are asked once each, as the decks are.
