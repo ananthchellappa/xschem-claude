@@ -5730,6 +5730,23 @@ startup_quiz::add ase-notice-in-simulation-log {
          && [P_proc ::ase::ui::log_notice_again]
          && [P_has src/ase_window.tcl {wm title $lw "Simulation Log}]}
 }
+# Issue 2325: a line of the simulator's run log is never quoted as the reason of a failure.
+startup_quiz::add run-log-line-is-never-the-reason {
+  type tf  kind myth  topic {Simulation Log}
+  q   {An ngspice build that keeps a run log prints lines that begin "Run: " before a
+       deck and round each analysis. When a run fails, the line xschem quotes as the
+       simulator's first error can be one of them.}
+  ok  false
+  why {They are passed over: such a line is never the first error line in the Command
+       window and never the OP Analyzer's reason. An error line that ends in a colon is
+       joined to the next line that is not passed over, and a log line that names a folder
+       such as error_amp is not taken for an error. Such a build prints the log in batch
+       mode by itself, and on its pipe server where the start-up file turns the log on.}
+  proof {[ase::run_first_error ngspice "Error: x:\nRun: end tran\nthe line it means\n" 1]
+         eq {Error: x: the line it means}
+         && [P_body ::ase::backend::ngspice::run_error_line {[regexp {^Run: } [lindex $lines $j]]}]
+         && [P_body ::opa::_gist {-not -regexp [split $t \n] {^Run: }}]}
+}
 startup_quiz::add opa-no-selection-says-it-in-status-line {
   type mc  kind howto  topic {Status line}
   q   {You press 7 (Tools > OP Analyzer) with no transistor selected. Where does the

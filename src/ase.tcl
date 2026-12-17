@@ -41246,7 +41246,11 @@ namespace eval ase::backend::ngspice {
   #      printed row was then shown as the error (the second reader's find):
   #      a line is quoted only when it is one of the shapes named here;
   #   3. a line that ends in a colon is joined to the next line that is not
-  #      empty (`Error on line 3 or its substitute:` and the line it means).
+  #      empty (`Error on line 3 or its substitute:` and the line it means),
+  #      and is not a line of the simulator's run log (it begins `Run: `; the
+  #      newer builds of the fork print one when an analysis has returned,
+  #      right after the analysis' error text): the line said is the one said
+  #      with the log off (issue 2325).
   #
   # A missing include answers `Error: Could not find include file par.cir`, a
   # missing library file `Error: Could not find library file …`, a missing
@@ -41285,7 +41289,7 @@ namespace eval ase::backend::ngspice {
     if {[string index $t end] eq {:}} {
       for {set j [expr {$hit + 1}]} {$j < $n} {incr j} {
         set u [string trim [lindex $lines $j]]
-        if {$u ne {}} { append t " $u" ; break }
+        if {$u ne {} && ![regexp {^Run: } [lindex $lines $j]]} { append t " $u" ; break }
       }
     }
     return $t

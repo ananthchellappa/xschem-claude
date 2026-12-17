@@ -421,6 +421,19 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   stand-in writes everything it has to say BEFORE the mark the row waits for, and nothing
   while it is held. The same for the process id a row reads: written before the count the
   row polls, or the row reads the previous run's id (a process that is long gone).
+- **A wrapper in front of a real simulator takes the simulator's place as a process** (issue
+  2325): the guard of the operating point server (`src/opserver.tcl`) signals the process it
+  started. Measured with a stand-in for the simulator, a `sleep` that ends by itself, with
+  the server started the fifo way (the guard's shell is the same in the other way: read,
+  not measured): a wrapper that starts it as a child and waits is gone after
+  `opserver::stop` and the child is still there; a wrapper that `exec`s it leaves nothing. So the wrapper prints what it
+  has to say and then `exec`s the real program; a filter over the program's standard output
+  is a process substitution of that `exec` (`exec "$real" "$@" > >(...)`, bash), and the
+  exit status is the program's own (rows C1 and C2 of that issue's suite read the status;
+  the filter is shown by the two lines of an analysis' begin and end, which only the wrapper
+  prints: a build that keeps a log prints the line of the run's end by itself). Rows behind such a wrapper ask for what holds with any
+  simulator behind it (a count that is at least what the wrapper prints, an answer that
+  equals the answer without the wrapper's lines), never for a simulator that lacks a feature.
 
 - **A wait that keeps a sentence fresh must look for the event BEFORE it says the sentence
   again.** `while {...} { say ; if {ended} break ; after 20 ; update }` serves the end inside

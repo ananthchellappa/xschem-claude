@@ -847,8 +847,17 @@ proc opa::_probed {id answer} {
   opa::schedule $id
 }
 
+## One line of what ngspice answered, as the reason of a failure: the first line
+## that looks like an error, else the first line. A line of the simulator's run
+## log (it begins `Run: `; a build that keeps such a log prints its lines before
+## a deck and round each analysis, in batch mode by itself and on the pipe server
+## where the start-up file turns the log on) says how a run went and never why
+## an answer is missing, and some name the working folder and the command line,
+## where any word can stand. A line that begins so is passed over, whoever
+## printed it, so the reason is what it is with the log off (issue 2325).
 proc opa::_gist {answer} {
-  set t [string trim "[dict get $answer stderr]\n[dict get $answer reply]"]
+  set t "[dict get $answer stderr]\n[dict get $answer reply]"
+  set t [string trim [join [lsearch -all -inline -not -regexp [split $t \n] {^Run: }] \n]]
   foreach line [split $t \n] {
     set line [string trim $line]
     if {[regexp -nocase {error|fail|no such|unknown|could not} $line]} {
