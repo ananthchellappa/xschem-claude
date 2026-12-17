@@ -5342,6 +5342,10 @@ to a checkout this branch cannot see. Do not "reclaim" them.
 
 - **2332** and **2333** were TAKEN on 2026-12-16 at the landing of the first two of those four items (ASE-L asks an ngspice executable what it has; the accuracy word of a transient); each has an issue file. **2334** and **2335** stay held.
 
+- **1846**: `1846-plot-difference-alt-shift-d-plots-the-first-net-minus-the-second.md`, done: Plot
+  Difference (Alt-Shift-D) plots the first net minus the second (the user, 2026-12-16). Out of
+  order: the number is the private tree's (1790 to 1899, above) and came with its patch.
+
 **The next free number is 2337.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**

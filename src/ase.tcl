@@ -32999,7 +32999,11 @@ proc ase::direct_plot_for_current {} {
 # The user, 2026-11-23: "In Cadence, I had set up Alt-Shift-D to plot a
 # difference. It would ask me to click on one, then another (status bar prompt
 # message) and then, when it had two, it would plot the difference of 2nd minus
-# 1st."  And: "It will work in the schematic, so, what the Waveform Viewer is
+# 1st."  The user, 2026-12-16, reversing that order (issue 1846): "it's
+# plotting the second one chosen (2nd click) minus the first chosen - which is
+# counter intuitive. ... I want it to plot difference between first chosen and
+# second chosen". So the difference is FIRST MINUS SECOND.
+# And, 2026-11-23: "It will work in the schematic, so, what the Waveform Viewer is
 # currently showing is irrelevant. ... If there is ONLY ONE analysis in ASE-L,
 # for which a difference of signals makes sense, then, yes, we can support
 # that analysis. However, if TRAN is ONE of the analyses that was run in the
@@ -33108,11 +33112,12 @@ proc ase::diff_net {ex} {
   return $ex
 }
 
-# THE TEXT THAT IS PLOTTED: the difference SECOND MINUS FIRST of two picked
+# THE TEXT THAT IS PLOTTED: the difference FIRST MINUS SECOND of two picked
 # voltages (`v(<net>)`, as Direct Plot spells a pick), for the Calculator to
-# translate.  PURE.
+# translate (the user's ruling of 2026-12-16, issue 1846; it was second minus
+# first before).  PURE.
 #
-# The transient and the DC sweep: `<fn>(second) - <fn>(first)` with the
+# The transient and the DC sweep: `<fn>(first) - <fn>(second)` with the
 # analysis's own voltage function (vt, vs).
 #
 # AC IS NOT THAT TEXT, and the reason is measured (issue 1727, C8).  An AC
@@ -33133,30 +33138,31 @@ proc ase::diff_text {an first second} {
   set fn [dict get [ase::diff_functions] $an]
   set a [calc::aq_qualify $fn $first]
   set b [calc::aq_qualify $fn $second]
-  if {$an ne {ac}} { return "$b - $a" }
+  if {$an ne {ac}} { return "$a - $b" }
   set pa "ph([ase::diff_net $first])"
   set pb "ph([ase::diff_net $second])"
-  return "$b $pb re() $a $pa re() - dup() * $b $pb im() $a $pa im() - dup() * + sqrt()"
+  return "$a $pa re() $b $pb re() - dup() * $a $pa im() $b $pb im() - dup() * + sqrt()"
 }
 
 # THE LABEL A DIFFERENCE IS SHOWN UNDER (the user, 2026-11-23: "the waveform
 # name needs to be v(x1.PLUS)-v(x1.MINUS) and not expr1. expr1 is meaningless
-# to the user"). PURE. The second pick, a minus sign, the first pick, with no
-# space: each pick is `v(<net>)` exactly as Direct Plot spells that net (the
-# hierarchy path and the session's letter case), so the label reads as the two
-# traces a Direct Plot of the same nets would show. The transient and the DC
+# to the user"). PURE. The first pick, a minus sign, the second pick, with no
+# space (first minus second, as ase::diff_text): each pick is `v(<net>)`
+# exactly as Direct Plot spells that net (the hierarchy path and the session's
+# letter case), so the label reads as the two traces a Direct Plot of the same
+# nets would show. The transient and the DC
 # sweep take that form. AC, whose trace is the magnitude of the complex
 # difference (ase::diff_text), wraps it in mag(). The label is display text:
 # the vector the trace is computed into keeps the viewer's own legal name
 # (wviewer::add_trace).
 proc ase::diff_label {an first second} {
-  set d "$second-$first"
+  set d "$first-$second"
   if {$an eq {ac}} { return "mag($d)" }
   return $d
 }
 
 # Alt-Shift-D in the Cadence profile (src/cadence_style_rc): plot the
-# difference of two nets picked on the schematic, second minus first, for the
+# difference of two nets picked on the schematic, first minus second, for the
 # session Ctrl-4's Direct Plot would use (ase::session_for_current: this
 # schematic's, or once descended its nearest ancestor's).  `analysis` is the
 # analysis to read, one of ase::diff_functions' words; with none it is the

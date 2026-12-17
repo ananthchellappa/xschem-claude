@@ -4217,8 +4217,8 @@ startup_quiz::add plot-difference {
        then another. What is plotted in the waveform viewer?}
   a   {{The second net's voltage minus the first's} {The first net's voltage minus the second's}
        {The two nets, as two traces} {The sum of the two voltages}}
-  ok  0
-  why {Second minus first, as one trace, read from the transient analysis of the result;
+  ok  1
+  why {First minus second, as one trace, read from the transient analysis of the result;
        Esc before the second click cancels. For an AC or a DC sweep result, copy the
        Alt-Key-D bind line of cadence_style_rc to a key of your own and change the word
        tran to ac or dc. Ctrl+4 is Direct Plot, which plots each net you click.}
@@ -4227,8 +4227,8 @@ startup_quiz::add plot-difference {
          && [P_hasre src/cadence_style_rc {# bind \.drw <Alt-Key-A>\s+\{ase::plot_difference_for_current ac;\s+break\}}]
          && [P_hasre src/cadence_style_rc {# bind \.drw <Alt-Key-S>\s+\{ase::plot_difference_for_current dc;\s+break\}}]
          && [P_proc ::ase::plot_difference_for_current]
-         && [P_body ::ase::diff_text {return "$b - $a"}]
-         && [P_body ::ase::ui::pd_msg {click second net (second minus first)}]
+         && [P_body ::ase::diff_text {return "$a - $b"}]
+         && [P_body ::ase::ui::pd_msg {click second net (first minus second)}]
          && [P_hasre src/cadence_style_rc {bind \.drw <Control-Key-4>\s+\{ase::direct_plot_for_current;\s+break\}}]}
 }
 # Issue 1737. A topic of its own: the topic ASE-L holds as many questions as a

@@ -1733,7 +1733,8 @@ recompile (decision: pure-Tcl `.drw` bind, defer device-pin terminal currents).
 
 A second key that sends a plot from the design window, beside Ctrl-4:
 `ase::plot_difference_for_current ?analysis?` asks for two nets on the schematic and plots
-the second minus the first as one expression trace. Its rules are in
+the first minus the second as one expression trace (the user's ruling of 2026-12-16, issue
+1846; the second minus the first until then). Its rules are in
 [`ase_l.md`](ase_l.md), "Plot the difference of two nets" (R-PD1 to R-PD11). What this
 window is asked to do for it:
 
@@ -1748,7 +1749,7 @@ window is asked to do for it:
   `wviewer::plot_signals`), with Direct Plot's destination: appended to the target
   subwindow, per its plot mode.
 - **The trace is shown under a label of the gesture's own**, the difference written out
-  with its two nets (`ase::diff_label`: `v(<second>)-v(<first>)`, inside `mag()` for AC;
+  with its two nets (`ase::diff_label`: `v(<first>)-v(<second>)`, inside `mag()` for AC;
   ase_l.md R-PD6). An expression's vector needs a legal vector name, so the label cannot
   be the vector's: it is armed for this window before the plot (`wviewer::expr_label_arm`),
   taken by the next `wviewer::add_trace` on its first line, and taken back by the armer

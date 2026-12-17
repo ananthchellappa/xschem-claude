@@ -163,6 +163,23 @@ set no_recent_files 1
 set here [file normalize [file dirname [info script]]]
 set repo [file normalize [file join $here .. ..]]
 set scratch [test_scratch ase_replace_keeps_1765]
+
+# THE DIFFERENCE `minuend` MINUS `subtrahend` by Plot Difference's own finish
+# (ase::ui::pd_finish): the two picks, in the order the product turns into that
+# difference, asked of its own label (ase::diff_label). The rows here use a
+# difference to have one, and are not about which way round two picks are
+# taken: test_ase_plot_difference_1727 fences that alone (the user's ruling of
+# 2026-12-16, issue 1846, turned it to first minus second). A label of neither
+# shape is no order at all, and raises.
+proc pd_picks {an minuend subtrahend} {
+    set l [ase::diff_label $an v(p) v(q)]
+    foreach {as picks} [list v(p)-v(q) [list $minuend $subtrahend] mag(v(p)-v(q)) [list $minuend $subtrahend] \
+                             v(q)-v(p) [list $subtrahend $minuend] mag(v(q)-v(p)) [list $subtrahend $minuend]] {
+        if {$l eq $as} { return $picks }
+    }
+    error "pd_picks: ase::diff_label answered '$l', which is neither order"
+}
+
 set GUI [expr {[info commands toplevel] ne {} && [info commands winfo] ne {}}]
 
 ## every ase::echo and every viewer sentence is recorded
@@ -2437,7 +2454,7 @@ group RK28 {
         if {$plot eq {direct}} {
             pcall ase::ui::dp_finish $key {v(c)}
         } else {
-            pcall ase::ui::pd_finish $key ac v(a) v(b)
+            pcall ase::ui::pd_finish $key ac {*}[pd_picks ac v(b) v(a)]
         }
         update
         set new [expr {$plot eq {direct} ? {v(c)} : {expr1}}]
@@ -2642,7 +2659,7 @@ group RK31 {
         update
         set dp [lsearch -all -inline -glob $::rk_echoes {ase: cannot plot*}]
         set ::rk_echoes {}
-        set rd [pcall ase::ui::pd_finish $key tran v(a) v(c)]
+        set rd [pcall ase::ui::pd_finish $key tran {*}[pd_picks tran v(c) v(a)]]
         update
         set pd [lsearch -all -inline -glob $::rk_echoes {ase: Plot Difference*not plotted*}]
         ## what the user does next: Last run in the dialog, the row as the

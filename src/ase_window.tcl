@@ -10170,7 +10170,8 @@ proc ase::ui::direct_plot {key {do_raise 1}} {
 # The Cadence profile's Alt-Shift-D, `ase::plot_difference_for_current ?word?`
 # (src/ase.tcl). The Select-On-Design mode in a third flavour, `diff`: the
 # first click takes one net, the second another, and at the second the trace
-# SECOND MINUS FIRST is plotted in the session's waveform viewer and the mode
+# FIRST MINUS SECOND (the user's ruling of 2026-12-16, issue 1846; second minus
+# first before it) is plotted in the session's waveform viewer and the mode
 # ends, with no ESC (the Calculator's selectors end the same way, calculator.md
 # R208b). ESC before that cancels. Spec: doc/claude/specs/ase_l.md, "Plot the
 # difference of two nets"; rows: tests/headless/test_ase_plot_difference_1727.tcl.
@@ -10213,7 +10214,7 @@ proc ase::ui::direct_plot {key {do_raise 1}} {
 # src/ciw.tcl), the first prompt fits and the longer sentences do not. So what
 # the user must be able to read comes straight after the head, and what may be
 # lost to the cut comes last: the second prompt asks for the second net and
-# says the plot is the second minus the first BEFORE it names the first net,
+# says the plot is the first minus the second BEFORE it names the first net,
 # whose name has no bound; a refusal says what to click instead BEFORE it says
 # what was clicked. The CIW gets every sentence whole. Band GQ of
 # tests/headless/test_ase_plot_difference_1727.tcl reads those opening words
@@ -10223,7 +10224,7 @@ proc ase::ui::pd_msg {kind an {which {}} {a {}} {b {}}} {
   set h "Plot Difference ([ase::diff_word $an])"
   switch -exact -- $kind {
     first { return "$h: click the first net; ESC cancels" }
-    second { return "$h: click second net (second minus first); first net $a; ESC cancels" }
+    second { return "$h: click second net (first minus second); first net $a; ESC cancels" }
     nothing { return "$h: click a wire or a net label for the $which net (nothing under that click)" }
     terminal { return "$h: click a wire or a net label for the $which net (that was a device pin with no wire or net label on it)" }
     body { return "$h: click a wire or a net label for the $which net ($a is not a net)" }
@@ -10254,7 +10255,7 @@ proc ase::ui::pd_entry_notice {key} {
   set an {}
   if {[info exists sod($key,diffan)]} { set an $sod($key,diffan) }
   return "ase: Plot Difference ([ase::diff_word $an]) — click the first net, then the second\
- (wires or net labels); the second minus the first is plotted; ESC cancels"
+ (wires or net labels); the first minus the second is plotted; ESC cancels"
 }
 
 # `text` as the prompt slot of canvas `cv` has room for it: itself, or as much
@@ -10438,7 +10439,7 @@ proc ase::ui::pd_shown {key rf an vcds} {
             [wviewer::attach_stamp $rf $an $vcds] $cur]
 }
 
-# Plot the difference `second` minus `first` (two picks, `v(<net>)`) read from
+# Plot the difference `first` minus `second` (two picks, `v(<net>)`) read from
 # analysis `an` of session `key`'s results. 1 when a trace was plotted.
 #   1. the viewer is raised or opened, as Direct Plot's finish does;
 #   2. the results file is asked again what it holds. The analysis was chosen
@@ -10474,7 +10475,7 @@ proc ase::ui::pd_finish {key an first second} {
   ## says Ctrl-R's sentence below (ase::ui::sel_away_say)
   catch {ase::ui::sel_file_lift $key}
   set h "ase: Plot Difference ([ase::diff_word $an])"
-  set what "[ase::diff_net $second] minus [ase::diff_net $first]"
+  set what "[ase::diff_net $first] minus [ase::diff_net $second]"
   if {[ase::ui::viewer_refused $key 0]} { return 0 }   ;# issue 1947: a campaign's point is waited for (a notice)
   if {![wviewer::open $key]} {
     catch {::ase::echo "$h — $what not plotted: cannot open the waveform viewer for $key;\

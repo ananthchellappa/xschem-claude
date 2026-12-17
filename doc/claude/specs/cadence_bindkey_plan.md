@@ -395,7 +395,7 @@ The three OP-annotation chords are specified in
 
 | Chord | Does | Bound in | Displaces |
 |-------|------|----------|-----------|
-| `Alt-Shift-D` | `ase::plot_difference_for_current tran`: pick two nets on the schematic, plot the second minus the first | `src/cadence_style_rc`, beside the `Ctrl-4` line | nothing: without the profile the chord is bound on no binding tag of the canvas and has no action, and nothing else in `src/` runs the command (rows GN1 and PR4 of `tests/headless/test_ase_plot_difference_1727.tcl`) |
+| `Alt-Shift-D` | `ase::plot_difference_for_current tran`: pick two nets on the schematic, plot the first minus the second (since 2026-12-16, issue 1846) | `src/cadence_style_rc`, beside the `Ctrl-4` line | nothing: without the profile the chord is bound on no binding tag of the canvas and has no action, and nothing else in `src/` runs the command (rows GN1 and PR4 of `tests/headless/test_ase_plot_difference_1727.tcl`) |
 
 The same mechanism as `Ctrl-4`: a `.drw` bind whose body ends in `break`, copied to every
 canvas made later, invisible to `xschem bindings dump` and to `keybindings.csv`. Two things

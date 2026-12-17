@@ -4509,9 +4509,18 @@ loaded result, then Alt-Shift-D should default to that."* And: *"The catch - the
 looking at how this is realized in the bind command in the cadence_style_rc, should be
 easily able to make a custom shortcut for DC or AC analysis."*
 
+**The order, ruled again on 2026-12-16** (issue 1846). The user: *"You know that
+Alt-Shift-D in schematic (that is linked to ASE-L) is to plot difference of two voltages?
+Problem - it's plotting the second one chosen (2nd click) minus the first chosen - which
+is counter intuitive. ... I want it to plot difference between first chosen and second
+chosen"*. So since that day the difference is **the first net minus the second**; from
+2026-11-23 until then it was the second minus the first, as the first quote above has it,
+and that quote stays here as the record of the first ruling.
+
 Those words rule four things: one command started from the schematic by Alt-Shift-D that
-asks for two nets with a status-bar prompt and plots second minus first; the viewer plays
-no part in which analysis is read; the transient is read when the loaded result has one,
+asks for two nets with a status-bar prompt and plots the first minus the second (the
+second minus the first until 2026-12-16); the viewer plays no part in which analysis is
+read; the transient is read when the loaded result has one,
 and otherwise the one analysis that has a wave when there is exactly one; and the bind
 line is what a user reads to make a shortcut for AC or the DC sweep. **Everything else in
 the rules below was chosen by the driver of the build and has not been ruled by the
@@ -4556,8 +4565,8 @@ its rows.
 - **R-PD3 — the mode.** Select On Design in a third flavour, `diff`, entered by
   `ase::ui::select_on_design` like the other two: the same seize of the canvas, the same
   status-bar slot and timer, the same release. The first prompt asks for the first net;
-  once a net is taken the prompt asks for the second, says the plot is the second minus
-  the first, and then names the first net; both name the analysis read. The pointer
+  once a net is taken the prompt asks for the second, says the plot is the first minus
+  the second, and then names the first net; both name the analysis read. The pointer
   resting on a device pin adds nothing to either: Direct Plot's prompt names the pin a
   click would take there, and this flavour takes no pin (`ase::ui::sod_prompt_text`; row
   GH1). The second net ends the mode and
@@ -4590,8 +4599,10 @@ its rows.
   `src/cmdmode.tcl`), with the first net kept. Rows PC5, GD1 to GD8.
 - **R-PD6 — the trace.** The text `ase::diff_text` writes goes through the Calculator's
   translator (`calc::ix_route`) and the Calculator's plot (`calc::plot_in_token`): for the
-  transient and the DC sweep it is the second net's voltage function minus the first's
-  (`vt`, `vs`). So the trace is an expression trace like any the Calculator plots: kept
+  transient and the DC sweep it is the first net's voltage function minus the second's
+  (`vt`, `vs`; the second's minus the first's until the user's ruling of 2026-12-16,
+  issue 1846: row GK6 is the real two clicks plotting first minus second and not second
+  minus first). So the trace is an expression trace like any the Calculator plots: kept
   in a saved session, and evaluated again as those are. Exactly one trace is
   added, at Direct Plot's destination (`ase::ui::dp_dest`: appended, whatever the session's
   or the Calculator's destination setting says). Before the plot the viewer is opened or
@@ -4619,10 +4630,10 @@ its rows.
   **The label** (the user, 2026-11-23: *"the waveform name needs to be
   v(x1.PLUS)-v(x1.MINUS) and not expr1. expr1 is meaningless to the user"*). The trace is
   shown under the difference written out with its two nets, `ase::diff_label`:
-  `v(<second>)-v(<first>)`, each net spelled exactly as Direct Plot names that net in that
+  `v(<first>)-v(<second>)`, each net spelled exactly as Direct Plot names that net in that
   result (the hierarchy path, and the session's letter case: `v(x1.MINUS)`), with no
   space. The DC sweep takes the same form; AC, whose trace is the magnitude of the complex
-  difference (R-PD7), is `mag(v(<second>)-v(<first>))`. It is what the viewer's model
+  difference (R-PD7), is `mag(v(<first>)-v(<second>))`. It is what the viewer's model
   holds as the trace's name, what the strip's legend, the readout bar, the trace menu, the
   delete dialog and the signal browser's lower pane show, and what the CIW line *plotted
   … as trace '…'* says. The vector the trace is computed into keeps the viewer's own legal
@@ -4630,7 +4641,7 @@ its rows.
   mechanism). The same difference plotted twice is two traces under one label.
   **After a load of results** (waveform_viewer.md, "Expression traces and Calculator waves
   across a load of results", issue 1734) a difference keeps drawing: a Direct Plot, a
-  second difference and a re-run each leave it reading second minus first on the data the
+  second difference and a re-run each leave it reading first minus second on the data the
   viewer then shows, the new run's numbers after a run. When the new result lacks one of
   its two nets the trace stays in its strip, empty, and one sentence names the trace, the
   net and what to do; it draws again when the net is back. While the viewer shows another
@@ -4684,7 +4695,7 @@ its rows.
   The other flavours' prompts are written as before. Because the slot may show the head
   of a sentence only, every sentence but the first prompt opens, straight after its head,
   with the request (`ase::ui::pd_msg`; row PM2): the second prompt with the request for
-  the second net and the words that the plot is the second minus the first, before the
+  the second net and the words that the plot is the first minus the second, before the
   first net's name, which has no bound; a refusal with what to click instead, before what
   was clicked. In a design window nobody sized, with the red field beside the slot
   holding the short form of a notice (it does whenever the CIW is not in front of the
@@ -4694,8 +4705,11 @@ its rows.
 - **R-PD10 — the log.** Every sentence goes through `ase::echo`, so it reaches the CIW and
   the action log as a comment line, a refusal as an error. Neither the key nor a click
   writes a command line of its own, as Direct Plot's picks do not (issue 0208): every line
-  the gesture adds to the log is a comment. The two rows need an action log; the display
-  arm of the full regression runs the suite with one, and so does `full_audit.sh`, which
+  the gesture adds to the log is a comment, so a replayed log runs nothing for it, and a
+  log written before the order was turned (2026-12-16) replays as it did: its comment
+  lines name the first net picked and say which difference was plotted, in the words of
+  that day. The two rows need an action log; the display arm of the full regression runs
+  the suite with one, and so does `full_audit.sh`, which
   has the suite on its list of suites that need one (row PX2). Rows GL1, GL2, PX2.
 - **R-PD11 — what stops the plot after the second click.** Each is said in one sentence
   that names the two nets, what stopped the plot and what to do; nothing is plotted and

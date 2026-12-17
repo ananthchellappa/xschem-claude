@@ -637,12 +637,24 @@ proc armed {} {
     if {[info exists ::ase::ui::sod($::key,mode)]} { return $::ase::ui::sod($::key,mode) }
     return {}
 }
-# THE DIFFERENCE, by the profile's real chord and two real clicks
-proc diff {first second} {
+# THE DIFFERENCE `minuend` MINUS `subtrahend` (two points of the sheet, each
+# on the net of its name), by the profile's real chord and two real clicks.
+# The clicks go in the order Plot Difference turns into that difference, asked
+# of the product's own label (ase::diff_label): this suite is about what a
+# difference does across a load of results, not about which way round two
+# clicks are taken, which test_ase_plot_difference_1727 fences alone (the
+# user's ruling of 2026-12-16, issue 1846, turned it to first minus second).
+# A label of neither shape is no order at all, and raises.
+proc diff {minuend subtrahend} {
+    set l [ase::diff_label tran v(p) v(q)]
+    switch -exact -- $l {
+        v(p)-v(q) { set picks [list $minuend $subtrahend] }
+        v(q)-v(p) { set picks [list $subtrahend $minuend] }
+        default   { error "diff: ase::diff_label answered '$l', which is neither order" }
+    }
     key D [expr {$::SHIFT | $::ALT}]
     set m [armed]
-    click $first
-    click $second
+    foreach w $picks { click $w }
     return $m
 }
 # A REAL DIRECT PLOT: the profile's Ctrl-4 on the design canvas, a real click
@@ -830,14 +842,14 @@ group FS {
 group RA {
     to_design
     set before [traces]
-    set m [diff div ramp]
+    set m [diff ramp div]
     set vec [lindex [lindex [newtraces $before] 0] 0]
     set lab [label_of $vec]
     set T [times]
     set want [at_ks {expr {[smp v(ramp) $k] - [smp v(div) $k]}}]
     set far 1
     foreach w $want { if {abs($w) < 0.01} { set far 0 } }
-    check "RA0 fixture: the real chord and two real clicks plot one difference; at the samples the rows read, the file's own two columns differ by far more than the bar's rounding, so second minus first is neither zero nor first minus second there" \
+    check "RA0 fixture: the real chord and two real clicks plot one difference, ramp minus div; at the samples the rows read, the file's own two columns differ by far more than the bar's rounding, so ramp minus div is neither zero nor div minus ramp there" \
         [list $m [llength [newtraces $before]] $far [llength $T]] {diff 1 1 3}
     check "RA1 before any Direct Plot the readout bar, its cursor put at three sample times of the file, reads the difference as ramp minus div computed here from the file's two columns" \
         [near [rd_at $lab $T] $want 2e-3] ok
@@ -848,7 +860,7 @@ group RA {
         [list $m [lmap t [newtraces $mid] {lindex $t 0}] [expr {$::NATT - $n0}]] {plot v(lp) 1}
     check "RA3 after it the difference still reads ramp minus div at the same three times, beside the net just plotted" \
         [list [near [rd_at $lab $T] $want 2e-3] [near [rd_at v(lp) $T] [at_ks {smp v(lp) $k}] 2e-3]] {ok ok}
-    check "RA4 ...under the label of a difference: v(<second>)-v(<first>)" $lab {v(ramp)-v(div)}
+    check "RA4 ...under the label of a difference: v(<minuend>)-v(<subtrahend>)" $lab {v(ramp)-v(div)}
 }
 
 # ---------------------------------------------------------------------------
@@ -1163,13 +1175,13 @@ group RU {
     clean_viewer
     dplot dcmid
     set before [traces]
-    diff div ramp
+    diff ramp div
     set v1 [lindex [lindex [newtraces $before] 0] 0]
     set nd [pcall wviewer::delete_items {} [list [where_is $v1]] {} $::key]
     update
     set m [dplot sq]
     set before [traces]
-    diff div lp
+    diff lp div
     set v2 [lindex [lindex [newtraces $before] 0] 0]
     set w1 [at_ks {expr {[smp v(ramp) $k] - [smp v(div) $k]}}]
     set w2 [at_ks {expr {[smp v(lp) $k] - [smp v(div) $k]}}]

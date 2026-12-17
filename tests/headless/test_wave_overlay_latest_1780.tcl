@@ -288,6 +288,23 @@ set no_recent_files 1
 set here [file normalize [file dirname [info script]]]
 set repo [file normalize [file join $here .. ..]]
 set scratch [test_scratch wave_overlay_1780]
+
+# THE DIFFERENCE `minuend` MINUS `subtrahend` by Plot Difference's own finish
+# (ase::ui::pd_finish): the two picks, in the order the product turns into that
+# difference, asked of its own label (ase::diff_label). The rows here use a
+# difference to have one, and are not about which way round two picks are
+# taken: test_ase_plot_difference_1727 fences that alone (the user's ruling of
+# 2026-12-16, issue 1846, turned it to first minus second). A label of neither
+# shape is no order at all, and raises.
+proc pd_picks {an minuend subtrahend} {
+    set l [ase::diff_label $an v(p) v(q)]
+    foreach {as picks} [list v(p)-v(q) [list $minuend $subtrahend] mag(v(p)-v(q)) [list $minuend $subtrahend] \
+                             v(q)-v(p) [list $subtrahend $minuend] mag(v(q)-v(p)) [list $subtrahend $minuend]] {
+        if {$l eq $as} { return $picks }
+    }
+    error "pd_picks: ase::diff_label answered '$l', which is neither order"
+}
+
 set GUI [expr {[info commands toplevel] ne {} && [info commands winfo] ne {}}]
 
 ## every sentence the viewer and ASE-L say, and every viewer log line
@@ -3892,7 +3909,7 @@ group OV30 {
     pcall ase::ui::auto_plot_idle $key
     update
     set h0 [lindex [wviewer::history_depth $key] 0]
-    set r [pcall ase::ui::pd_finish $key tran v(out) v(vb)]
+    set r [pcall ase::ui::pd_finish $key tran {*}[pd_picks tran v(vb) v(out)]]
     update
     set by [ov_runs_by $key v(vb)]
     set dv [lsearch -all -inline -not -regexp [dict keys $by] {^v\((out|in)\)$}]
@@ -4039,7 +4056,7 @@ group OV32 {
     after 5
     ov_oiv_rerun 4.0 0
     ov_finished $key
-    set r [pcall ase::ui::pd_finish $key tran v(out) v(vb)]
+    set r [pcall ase::ui::pd_finish $key tran {*}[pd_picks tran v(vb) v(out)]]
     update
     set by [ov_runs_by $key v(vb)]
     set dv [lsearch -all -inline -not -regexp [dict keys $by] {^v\((out|in|vb)\)$}]
@@ -4407,7 +4424,7 @@ group OV33 {
     ## (e) two differences that take one vector name: D1 = VB-IN (0.5 x the run's
     ## amplitude at the last point), deleted; D2 = VB-OUT (-1 x) takes the name
     set key [ov33_open ov33e tbov33e]
-    set r1 [pcall ase::ui::pd_finish $key tran v(in) v(vb)]
+    set r1 [pcall ase::ui::pd_finish $key tran {*}[pd_picks tran v(vb) v(in)]]
     update
     ov_oiv_rerun 2.0 7
     ov_finished $key
@@ -4419,7 +4436,7 @@ group OV33 {
     pcall wviewer::delete_items {} [list [list $gd 0]] {} $key
     update
     ov_key $key <Control-Key-r>
-    set r2 [pcall ase::ui::pd_finish $key tran v(out) v(vb)]
+    set r2 [pcall ase::ui::pd_finish $key tran {*}[pd_picks tran v(vb) v(out)]]
     update
     set e2 [ov33_exprs $key]
     ov_oiv_rerun 3.0 7
@@ -4690,7 +4707,7 @@ group OV34 {
 
     ## (e) the same corner by the difference of two nets
     set key [ov34_all_kept ov34e tbov34e]
-    set r [pcall ase::ui::pd_finish $key tran v(out) v(in)]
+    set r [pcall ase::ui::pd_finish $key tran {*}[pd_picks tran v(in) v(out)]]
     update
     set p [list $r [pcall wviewer::held_traces $key] [ov_ndbs $key]]
     set n [ov34_u_until $key v(vb)]
@@ -4895,7 +4912,7 @@ group OV34 {
     set key [ov33_open ov34m tbov34m]
     pcall ase::saved_save $key gold {} {} 0
     set sraw [ov_saved_raw $key gold]
-    pcall ase::ui::pd_finish $key tran v(out) v(in)
+    pcall ase::ui::pd_finish $key tran {*}[pd_picks tran v(in) v(out)]
     update
     pcall wviewer::add_graph $key
     update
@@ -6525,7 +6542,7 @@ group OV38 {
         pcall ase::ui::set_plot_after_sim $key 0
         ov_finished $key
         set ::ov_said {}
-        if {$plot eq {direct}} { pcall ase::ui::dp_finish $key {v(c)} } else { pcall ase::ui::pd_finish $key tran v(a) v(c) }
+        if {$plot eq {direct}} { pcall ase::ui::dp_finish $key {v(c)} } else { pcall ase::ui::pd_finish $key tran {*}[pd_picks tran v(c) v(a)] }
         update
         set said [ov38_said "$what:*"]
         pcall wviewer::delete_dialog $key
@@ -6852,7 +6869,7 @@ group OV37 {
     ov_key $key <Key-u>
     check "OV37 a Direct Plot of two nets, then one with nothing picked: one real u takes both nets of the batch out and leaves VB (the plot with nothing picked is no step)" \
         [list $p [ov_names $key]] {{v(vb) v(in) v(out)} v(vb)}
-    set r [pcall ase::ui::pd_finish $key tran v(out) v(vb)]
+    set r [pcall ase::ui::pd_finish $key tran {*}[pd_picks tran v(vb) v(out)]]
     update
     set p [ov_names $key]
     ov_key $key <Key-u>
@@ -6864,7 +6881,7 @@ group OV37 {
     ## a click is bold on its strip only, until something folds the strips
     pcall wviewer::with_edit $key [list xschem setprop -fast rect 2 0 hilight_wave 0]
     set m0 [wviewer::dget [lindex [ov_gs $key] 0] hilight_wave {}]
-    set r [pcall ase::ui::pd_finish $key tran v(in) v(vb)]
+    set r [pcall ase::ui::pd_finish $key tran {*}[pd_picks tran v(vb) v(in)]]
     update
     set p [ov_names $key]
     ov_key $key <Key-u>
@@ -6878,7 +6895,7 @@ group OV37 {
     ## a difference the result cannot give is refused after its undo point
     ## was taken, and gives the point back
     set ::ov_said {}
-    set r [pcall ase::ui::pd_finish $key tran v(out) v(nonesuch)]
+    set r [pcall ase::ui::pd_finish $key tran {*}[pd_picks tran v(nonesuch) v(out)]]
     update
     set said [ov37_said {*not plotted*}]
     ov_key $key <Key-U>
@@ -6991,7 +7008,7 @@ group OV37 {
     ov_oiv_rerun 2.0 7
     ov_finished $key
     set ::ov_said {}
-    set r [pcall ase::ui::pd_finish $key tran v(out) v(vb)]
+    set r [pcall ase::ui::pd_finish $key tran {*}[pd_picks tran v(vb) v(out)]]
     update
     check "OV37 the difference of two nets after a run that plotted nothing: the same line, opening `Plot Difference:`, then the line that says what was plotted" \
         [list $r [ov37_said *] [ov37_seen $key]] \
@@ -7068,7 +7085,7 @@ group OV37 {
     check "OV37 the CIW names the net and the key that fits, once, after the line about the waveforms that stay" \
         [ov37_said *] [list $::ov37_stay2 $::ov37_nodata]
     set ::ov_said {}
-    set r [pcall ase::ui::pd_finish $key tran v(out) v(vb)]
+    set r [pcall ase::ui::pd_finish $key tran {*}[pd_picks tran v(vb) v(out)]]
     update
     check "OV37 the difference of two nets into that window: its strip shows 6n..8n too, and the CIW names the difference as the legend does, after the line that says what was plotted" \
         [list $r [ov_x $key 0] [ov_legend $key 0] [ov37_said *]] \
@@ -7459,7 +7476,7 @@ group OV36 {
         [list $n1 [ov_shows $key] [ov_cur $key]] \
         [list [list 1 {Every waveform in this window already shows the result in view (ov36_pick.raw (tran)).}] {v(b):5 v(a):5} {ov36_pick.raw tran}]
     set ::ov_said {}
-    set r [pcall ase::ui::pd_finish $key tran v(a) v(b)]
+    set r [pcall ase::ui::pd_finish $key tran {*}[pd_picks tran v(b) v(a)]]
     update
     check "OV36 ...the difference of two nets is read from the picked file too (it read the session's own run): nothing is kept, and no line about waveforms that stay" \
         [list $r [ov_shows $key] [ov_cur $key] [pcall wviewer::held_traces $key] [ov37_said {Plot Difference:*}]] \
@@ -7520,7 +7537,7 @@ group OV36 {
         }
         switch -- $plot {
             direct     { pcall ase::ui::dp_finish $key {v(b)} }
-            difference { pcall ase::ui::pd_finish $key tran v(a) v(b) }
+            difference { pcall ase::ui::pd_finish $key tran {*}[pd_picks tran v(b) v(a)] }
             none       { pcall ase::ui::dp_finish $key {} }
         }
         update
@@ -7588,7 +7605,7 @@ group OV36 {
     set dp [list [ov_shows $key] [llength [ov36_said {*run first*}]]]
     set armed [pcall ase::ui::plot_difference $key tran]
     catch {ase::ui::sod_end $key}
-    set r [pcall ase::ui::pd_finish $key tran v(a) v(b)]
+    set r [pcall ase::ui::pd_finish $key tran {*}[pd_picks tran v(b) v(a)]]
     update
     check "OV36 a session that never ran, a file picked by path, the plot button: a Direct Plot of v(b) draws the net from the picked file and does not say to run first (it said so while it drew the net); the key of Plot Difference arms (it said to run first), and the difference is plotted from the picked file (it was refused: the session's results file is gone; run again)" \
         [list $dp $armed $r [ov_shows $key] [ov_cur $key] [llength [ov36_said {*run first*}]] [llength [ov36_said {*run again*}]] \
@@ -7605,7 +7622,7 @@ group OV36 {
     update
     set dp [ov36_said {ase: cannot plot*}]
     set ::ov_said {}
-    set r [pcall ase::ui::pd_finish $key tran v(a) v(c)]
+    set r [pcall ase::ui::pd_finish $key tran {*}[pd_picks tran v(c) v(a)]]
     update
     check "OV36 ...a Direct Plot of a net the picked file lacks, and a difference with it, in that session that never ran: each refusal names the picked file and stops there (it went on to say select Last run in Results > Select, which such a session has not)" \
         [list $dp $r [ov36_said {ase: Plot Difference*not plotted*}]] \
@@ -7709,7 +7726,7 @@ group OV36 {
         [list [ov_shows $key] [ov_noday [ov_names $key]] [ov36_said {wviewer: could not reload*}]] \
         [list v(a):1 A@01:02 [list {wviewer: could not reload ov36_chg.raw: nothing was read as its tran analysis; the viewer shows what it showed}]]
     set ::ov_said {}
-    set r [pcall ase::ui::pd_finish $key tran v(a) v(b)]
+    set r [pcall ase::ui::pd_finish $key tran {*}[pd_picks tran v(b) v(a)]]
     update
     check "OV36 ...and the difference of two nets is refused with the picked file named as what no longer holds the transient (it spoke of the session's results)" \
         [list $r [ov36_said {ase: Plot Difference*}]] \
@@ -7748,7 +7765,7 @@ group OV36 {
               [list {ase: plotted from ov36_pick.raw, the file picked in Results > Select; the Values are the last run's. The run's digital waveforms are not drawn from a picked file: select Last run in Results > Select and plot again to see them}]]
     ## the dialog's select once more, so the difference makes a load of its own
     ov_select $key $f1 tran path
-    set r [pcall ase::ui::pd_finish $key tran v(a) v(b)]
+    set r [pcall ase::ui::pd_finish $key tran {*}[pd_picks tran v(b) v(a)]]
     update
     set dbs1 [ov36_dbs $key]
     pcall ase::ui::dp_finish $key {v(b)}
@@ -7804,7 +7821,7 @@ group OV36 {
         ov_notice_close $key
         set was [list [ov_shows $key] [ov_noday [ov_names $key]] [ov36_copies $key]]
         set ::ov_said {}
-        if {$plot eq {direct}} { pcall ase::ui::dp_finish $key {v(b)} } else { pcall ase::ui::pd_finish $key tran v(a) v(b) }
+        if {$plot eq {direct}} { pcall ase::ui::dp_finish $key {v(b)} } else { pcall ase::ui::pd_finish $key tran {*}[pd_picks tran v(b) v(a)] }
         update
         check "OV36 ($plot) a file picked by path, Alt-Shift-P, then the plot: the version of row A that shows the picked file in view keeps its plain name (it was renamed A@ov36_pick, kept on a second copy of the file beside the net just drawn from it), one kept copy is loaded, the session's run, and nothing is said of waveforms that stay, nor of digital waveforms (the run left none)" \
             [list $was [lindex [ov_shows $key] end] [lrange [ov_noday [ov_names $key]] end-1 end] [ov36_copies $key] [llength [ov36_dbs $key]] \
@@ -7831,7 +7848,7 @@ group OV36 {
     ## the run), and by the dialog (the last run selected again)
     foreach door {plot dialog} {
         set key [ov36_own ov36j$door tbov36j$door]
-        pcall ase::ui::pd_finish $key tran v(a) v(b)
+        pcall ase::ui::pd_finish $key tran {*}[pd_picks tran v(b) v(a)]
         update
         ov_tran $f2 10e-9 5.0
         ov_select $key $f2 tran path
@@ -7882,13 +7899,13 @@ group OV36 {
     set dp [list [lmap d [ov36_dbs $key] {regsub {@held[0-9]+$} $d {@held}}] [ov36_said {*digital waveforms*}]]
     ## the viewer shows the picked file now: the difference makes no load
     set ::ov_said {}
-    pcall ase::ui::pd_finish $key tran v(a) v(b)
+    pcall ase::ui::pd_finish $key tran {*}[pd_picks tran v(b) v(a)]
     update
     set noload [ov36_said {*digital waveforms*}]
     ## the dialog's select once more, so the difference makes a load of its own
     ov_select $key $f1 tran path
     set ::ov_said {}
-    pcall ase::ui::pd_finish $key tran v(b) v(a)
+    pcall ase::ui::pd_finish $key tran {*}[pd_picks tran v(a) v(b)]
     update
     set digital {The run's digital waveforms are not drawn from a picked file: select Last run in Results > Select and plot again to see them}
     check "OV36 a session whose run left a digital database, a file picked by path, then a Direct Plot: the run's digital database goes, and the CIW says once that the run's digital waveforms are not drawn from a picked file and how to see them again (it said nothing); a difference that makes no load says nothing; one that reads the picked file says it once" \
@@ -7899,7 +7916,7 @@ group OV36 {
     ## the cure the sentence names (the select makes the difference read)
     ov_select $key $::ov_raw tran lastrun
     set ::ov_said {}
-    pcall ase::ui::pd_finish $key tran v(a) v(b)
+    pcall ase::ui::pd_finish $key tran {*}[pd_picks tran v(b) v(a)]
     update
     pcall ase::ui::dp_finish $key {v(a)}
     update
@@ -7953,7 +7970,7 @@ group OV36 {
     update
     set dp [ov36_said {ase: cannot plot*}]
     set ::ov_said {}
-    set r [pcall ase::ui::pd_finish $key tran v(a) v(c)]
+    set r [pcall ase::ui::pd_finish $key tran {*}[pd_picks tran v(c) v(a)]]
     update
     check "OV36 a file picked by path that lacks a net the session's run holds: a Direct Plot of that net and a difference with it are refused in a sentence that names the picked file and the cure (they said 'unknown token' and nothing of the picked file)" \
         [list $dp $r [ov36_said {ase: Plot Difference*not plotted*}]] \
@@ -7964,7 +7981,7 @@ group OV36 {
     set ::ov_said {}
     pcall ase::ui::dp_finish $key {v(c)}
     pcall ase::ui::dp_finish $key {v(zz)}
-    pcall ase::ui::pd_finish $key tran v(a) v(zz)
+    pcall ase::ui::pd_finish $key tran {*}[pd_picks tran v(zz) v(a)]
     update
     check "OV36 ...with Last run selected again the same Direct Plot draws the net from the run; and a net no result holds is refused there, by a Direct Plot and by a difference, in the sentence as it was, with no word of a picked file" \
         [list [expr {[lsearch -exact [join [ov_shows $key]] v(c):1] >= 0}] [ov36_said {ase: cannot plot*}] [ov36_said {ase: Plot Difference*not plotted*}]] \

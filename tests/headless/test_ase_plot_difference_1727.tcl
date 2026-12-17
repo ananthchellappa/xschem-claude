@@ -5,7 +5,21 @@
 # In the Cadence profile Alt-Shift-D runs `ase::plot_difference_for_current
 # tran`: a click mode on the design canvas that asks for a first net and then a
 # second, each with a prompt on the bottom status line, and at the second net
-# plots SECOND MINUS FIRST in the session's waveform viewer and ends.
+# plots FIRST MINUS SECOND in the session's waveform viewer and ends.
+#
+# THE ORDER (issue 1846). The user, 2026-12-16: "it's plotting the second one
+# chosen (2nd click) minus the first chosen - which is counter intuitive. ... I
+# want it to plot difference between first chosen and second chosen". Until
+# then it was second minus first, as the user's words of 2026-11-23 had it.
+# This file is the fence of the order: every row that says which way round a
+# difference is taken writes the expected order out literally, and none asks
+# ase::diff_text or ase::diff_label for it (a comparand drawn from the product
+# would agree with either order). Row GK6 is the real two-click run plotting
+# first minus second and not second minus first, on numbers that tell them
+# apart (FX3). The bands that plot a difference only to have one to work on
+# (GS, GA, GB, GJ, GY, GV, GM, GZ, GG, GYA, and the transient difference GU
+# starts from) click the net they subtract from first: `click b ; click a`
+# plots b minus a, labelled v(b)-v(a).
 #
 # THE FIXTURE NEEDS NO SIMULATOR. The sheets are written here (a top sheet with
 # named nets, a bus, an unlabelled wire, a wire the netlist skips, a resistor
@@ -34,7 +48,7 @@
 #       sign; a net label clicked on its text, a wire clicked where it meets a pin
 #   GQ  in a window nobody sized, with the red field beside the slot holding a
 #       line, the slot itself shows what to click and that the plot is the
-#       second minus the first
+#       first minus the second
 #   GH  the pointer resting on a device pin adds nothing to the prompt
 #   GO  one shot: the mode ends on the second net's release, with no ESC
 #   GX  ESC cancels and plots nothing
@@ -44,14 +58,14 @@
 #       new numbers and leaves the two before it on the run they show, kept
 #       (issue 1780's ruling of 2026-11-26); the plot is appended
 #   GA  a real Direct Plot (Ctrl-4, a click, ESC) after a difference: the
-#       difference still reads second minus first on the readout bar, in the
+#       difference still reads first minus second on the readout bar, in the
 #       tab shown and in a tab that is not
 #   GB  the same difference plotted twice: two traces, one label
 #   GJ  the bench run again: a Direct Plot leaves the differences on the run
 #       they show, Ctrl-R and a finished run's plot bring them the new
 #       numbers; a net the new result lacks leaves its trace in the strip,
 #       empty, with one sentence, and the trace draws again when the net is back
-#   GI  the label: v(<second>)-v(<first>) in the viewer's model, on the strip's
+#   GI  the label: v(<first>)-v(<second>) in the viewer's model, on the strip's
 #       node token, on the readout bar and in the CIW, for the transient, the
 #       DC sweep and AC (mag(...)), on a net inside a block spelled with capitals
 #   GY  a viewer state with a difference in each of two tabs, saved and
@@ -207,7 +221,7 @@ set ::NETS {a b e x1.mid x1.plus}
 # comes straight after the head. Row PM2 holds the sentences to that order and
 # band GQ reads the words off the slot of a window nobody sized.
 set ::NEED {
-    second   {click second net (second minus first)}
+    second   {click second net (first minus second)}
     nothing  {click a wire or a net label}
     terminal {click a wire or a net label}
     body     {click a wire or a net label}
@@ -507,10 +521,10 @@ group FX {
         [list [lindex [pcall ase::session_for_current] 0] [pcall ase::last_rawfile $::key] \
               [file isfile [pd_raw $::rawpath {tran ac dc op}]] [pcall ase::last_rawfile $::key]] \
         [list $::key {} 1 $::rawpath]
-    check "FX3 fixture: the numbers chosen tell second-minus-first from first-minus-second and from zero at every point, and the AC pair tells the complex difference from the difference of the magnitudes" \
-        [list [expr {[apart [pd_sub $::T(b) $::T(a)] [pd_sub $::T(a) $::T(b)]] > 0.5}] \
-              [expr {[apart [pd_sub $::S(b) $::S(a)] [pd_sub $::S(a) $::S(b)]] > 0.4}] \
-              [expr {[apart [pd_cmag $::F(b) $::F(a)] [pd_sub [pd_mags $::F(b)] [pd_mags $::F(a)]]] > 0.1}]] {1 1 1}
+    check "FX3 fixture: the numbers chosen tell first-minus-second from second-minus-first and from zero at every point, and the AC pair tells the complex difference from the difference of the magnitudes" \
+        [list [expr {[apart [pd_sub $::T(a) $::T(b)] [pd_sub $::T(b) $::T(a)]] > 0.5}] \
+              [expr {[apart [pd_sub $::S(a) $::S(b)] [pd_sub $::S(b) $::S(a)]] > 0.4}] \
+              [expr {[apart [pd_cmag $::F(a) $::F(b)] [pd_sub [pd_mags $::F(a)] [pd_mags $::F(b)]]] > 0.1}]] {1 1 1}
     check "FX4 fixture: the second run's transient differs from the first's: each difference the rows take is apart from the same difference of the first run at every point" \
         [list [expr {[apart [pd_sub $::T2(b) $::T2(a)] [pd_sub $::T(b) $::T(a)]] > 0.5}] \
               [expr {[apart [pd_sub $::T2(e) $::T2(a)] [pd_sub $::T(e) $::T(a)]] > 0.1}] \
@@ -592,20 +606,20 @@ group PA {
 # PT -- the text, its translation, and the engine's numbers for it
 # ===========================================================================
 group PT {
-    check "PT1 the text of a transient and of a DC sweep difference is the second net's function minus the first's, in the Calculator's own spelling" \
+    check "PT1 the text of a transient and of a DC sweep difference is the first net's function minus the second's, in the Calculator's own spelling" \
         [list [pcall ase::diff_text tran v(a) v(b)] [pcall ase::diff_text dc v(x1.mid) v(a)]] \
-        {{vt(b) - vt(a)} {vs(a) - vs(x1.mid)}}
+        {{vt(a) - vt(b)} {vs(x1.mid) - vs(a)}}
     set act [pcall ase::diff_text ac v(a) v(b)]
-    check "PT2 the AC text is postfix over vf() and the phase columns: the magnitude of the complex difference" \
-        $act {vf(b) ph(b) re() vf(a) ph(a) re() - dup() * vf(b) ph(b) im() vf(a) ph(a) im() - dup() * + sqrt()}
+    check "PT2 the AC text is postfix over vf() and the phase columns: the magnitude of the complex difference, the first net's parts minus the second's" \
+        $act {vf(a) ph(a) re() vf(b) ph(b) re() - dup() * vf(a) ph(a) im() vf(b) ph(b) im() - dup() * + sqrt()}
     set routed {}
     foreach an {tran dc ac} {
         set r [pcall calc::ix_route [pcall ase::diff_text $an v(a) v(b)]]
         lappend routed [list [dg $r mode] [pcall calc::aq_strip [dg $r rpn]]]
     }
     check "PT3 each text goes through the Calculator's translator and comes out as the engine's postfix" \
-        $routed [list {infix {v(b) v(a) -}} {infix {v(b) v(a) -}} \
-                      {rpn {v(b) ph(b) re() v(a) ph(a) re() - dup() * v(b) ph(b) im() v(a) ph(a) im() - dup() * + sqrt()}}]
+        $routed [list {infix {v(a) v(b) -}} {infix {v(a) v(b) -}} \
+                      {rpn {v(a) ph(a) re() v(b) ph(b) re() - dup() * v(a) ph(a) im() v(b) ph(b) im() - dup() * + sqrt()}}]
     # the engine, on the raw written here, with no viewer: read each analysis,
     # add the translated text as a vector, read it back
     set got {}
@@ -615,27 +629,27 @@ group PT {
         set v ERR
         if {![catch {xschem raw read $::rawpath $an} rd] && $rd eq {1}} {
             catch {xschem raw add pdt_$an $rpn ; set v [string trim [xschem raw values pdt_$an]]}
-            if {$an eq {ac}} { set ::PT_NAIVE [pcall xschem raw add pdt_naive {v(b) v(a) -}] ; set ::PT_NAIVEV [string trim [pcall xschem raw values pdt_naive]] }
+            if {$an eq {ac}} { set ::PT_NAIVE [pcall xschem raw add pdt_naive {v(a) v(b) -}] ; set ::PT_NAIVEV [string trim [pcall xschem raw values pdt_naive]] }
         }
         catch {xschem raw clear}
         lappend got $v
     }
-    check "PT4 the engine's answer for the transient and DC sweep texts is b minus a, from the numbers this file chose" \
-        [list [near [lindex $got 0] [pd_sub $::T(b) $::T(a)]] [near [lindex $got 1] [pd_sub $::S(b) $::S(a)]]] {ok ok}
+    check "PT4 the engine's answer for the transient and DC sweep texts is a minus b, the first net minus the second, from the numbers this file chose" \
+        [list [near [lindex $got 0] [pd_sub $::T(a) $::T(b)]] [near [lindex $got 1] [pd_sub $::S(a) $::S(b)]]] {ok ok}
     check "PT5 the engine's answer for the AC text is the magnitude of the complex difference" \
-        [near [lindex $got 2] [pd_cmag $::F(b) $::F(a)]] ok
-    check "PT5 ...which the plain difference of the two AC columns is not: that one answers the difference of the magnitudes, which is why the AC text is not `vf(b) - vf(a)`" \
-        [list [near $::PT_NAIVEV [pd_sub [pd_mags $::F(b)] [pd_mags $::F(a)]]] \
-              [expr {[near $::PT_NAIVEV [pd_cmag $::F(b) $::F(a)]] eq {ok} ? {SAME} : {differs}}]] {ok differs}
-    check "PT6 the label a difference is shown under is the second pick, a minus sign and the first pick, each as it was picked and with no space; the transient and the DC sweep take that form, and AC wraps it in mag()" \
+        [near [lindex $got 2] [pd_cmag $::F(a) $::F(b)]] ok
+    check "PT5 ...which the plain difference of the two AC columns is not: that one answers the difference of the magnitudes, which is why the AC text is not `vf(a) - vf(b)`" \
+        [list [near $::PT_NAIVEV [pd_sub [pd_mags $::F(a)] [pd_mags $::F(b)]]] \
+              [expr {[near $::PT_NAIVEV [pd_cmag $::F(a) $::F(b)]] eq {ok} ? {SAME} : {differs}}]] {ok differs}
+    check "PT6 the label a difference is shown under is the first pick, a minus sign and the second pick, each as it was picked and with no space; the transient and the DC sweep take that form, and AC wraps it in mag()" \
         [list [pcall ase::diff_label tran v(a) v(x1.PLUS)] [pcall ase::diff_label dc v(x1.mid) v(a)] \
               [pcall ase::diff_label ac v(a) v(b)]] \
-        {v(x1.PLUS)-v(a) v(a)-v(x1.mid) mag(v(b)-v(a))}
+        {v(a)-v(x1.PLUS) v(x1.mid)-v(a) mag(v(a)-v(b))}
     set labs {}
     catch { foreach an [dict keys [ase::diff_functions]] { lappend labs [pcall ase::diff_label $an v(a) v(b)] } }
     check "PT6 ...every analysis a difference is plotted from has a label, each names both picks, and none holds a space or a character the strip's node token cannot carry" \
         [list [expr {[llength $labs] >= 3}] \
-              [lmap l $labs {expr {[string first {v(b)-v(a)} $l] >= 0 && ![regexp {[\s";\\]} $l]}}]] \
+              [lmap l $labs {expr {[string first {v(a)-v(b)} $l] >= 0 && ![regexp {[\s";\\]} $l]}}]] \
         [list 1 [lmap l $labs {expr 1}]]
 }
 
@@ -723,10 +737,10 @@ group PC {
 # ===========================================================================
 group PM {
     set h {Plot Difference (transient)}
-    check "PM1 the two prompts name the analysis and the step; the second says that the plot is the second minus the first before it names the first net, whose name has no bound" \
+    check "PM1 the two prompts name the analysis and the step; the second says that the plot is the first minus the second before it names the first net, whose name has no bound" \
         [list [pcall ase::ui::pd_msg first tran] [pcall ase::ui::pd_msg second ac {} out]] \
         [list "$h: click the first net; ESC cancels" \
-              "Plot Difference (AC): click second net (second minus first); first net out; ESC cancels"]
+              "Plot Difference (AC): click second net (first minus second); first net out; ESC cancels"]
     check "PM2 each refusal says what to click instead, for the step the mode is on, and then what was clicked" \
         [list [pcall ase::ui::pd_msg nothing tran first] [pcall ase::ui::pd_msg terminal tran second] \
               [pcall ase::ui::pd_msg body tran first R1] [pcall ase::ui::pd_msg unnamed tran first] \
@@ -1083,7 +1097,7 @@ set H {Plot Difference (transient)}
 set P1 "$H: click the first net; ESC cancels"
 proc p2 {name {h {}}} {
     if {$h eq {}} { set h $::H }
-    return "$h: click second net (second minus first); first net $name; ESC cancels"
+    return "$h: click second net (first minus second); first net $name; ESC cancels"
 }
 # THE SLOT WITH THE LEAST ROOM IT HAS IN A GIVEN WINDOW. The red field beside
 # the prompt slot takes the short form of every notice whenever the CIW is not
@@ -1310,23 +1324,24 @@ group GK {
     check "GK2 the first prompt is on the status line Direct Plot's prompt uses, lit, and names the analysis" \
         [list [prompt_is $::P1] [.statusbar.10 cget -state]] {1 active}
     check "GK2 ...and the CIW is told what the mode takes" \
-        [said "ase: $::H — click the first net, then the second (wires or net labels); the second minus the first is plotted; ESC cancels"] 1
+        [said "ase: $::H \u2014 click the first net, then the second (wires or net labels); the first minus the second is plotted; ESC cancels"] 1
     click a
-    check "GK3 a real click on net a makes it the first net: nothing is plotted, the mode is on its second step, and the prompt names the first net, asks for the second and says the plot is the second minus the first" \
+    check "GK3 a real click on net a makes it the first net: nothing is plotted, the mode is on its second step, and the prompt names the first net, asks for the second and says the plot is the first minus the second" \
         [list [step] [newtraces $before] [prompt_is [p2 a]]] [list {diff tran v(a)} {} 1]
     click b
     set new [newtraces $before]
-    check "GK4 a real click on net b plots at once: exactly one new trace in the session's viewer, the Calculator's translation of second minus first, and the mode is over" \
-        [list [llength $new] [lindex [lindex $new 0] 1] [armed]] {1 {v(b) v(a) -} {}}
+    check "GK4 a real click on net b plots at once: exactly one new trace in the session's viewer, the Calculator's translation of first minus second, a minus b, and the mode is over" \
+        [list [llength $new] [lindex [lindex $new 0] 1] [armed]] {1 {v(a) v(b) -} {}}
     set vec [lindex [lindex $new 0] 0]
     check "GK5 the two raw vectors the viewer holds are the numbers this file wrote" \
         [list [near [vvals v(a)] $::T(a)] [near [vvals v(b)] $::T(b)]] {ok ok}
-    check "GK5 ...and the new trace's values are the second net's minus the first's, computed here from those numbers" \
-        [near [vvals $vec] [pd_sub $::T(b) $::T(a)]] ok
-    check "GK6 the sign: the trace is b minus a and is not a minus b" \
-        [list [expr {[near [vvals $vec] [pd_sub $::T(a) $::T(b)]] eq {ok} ? {REVERSED} : {b-a}}]] {b-a}
-    check "GK7 the CIW says what was plotted, second minus first, and the label the trace is shown under" \
-        [said_just "ase: $::H — plotted b minus a as trace 'v(b)-v(a)'"] 1
+    check "GK5 ...and the new trace's values are the first net's minus the second's, computed here from those numbers" \
+        [near [vvals $vec] [pd_sub $::T(a) $::T(b)]] ok
+    check "GK6 THE ORDER, the user's ruling of 2026-12-16: net a clicked first and net b second, the trace is a minus b, the first net minus the second, and it is NOT b minus a, the second minus the first, which it was before the ruling (FX3: the numbers tell the two apart at every point)" \
+        [list [near [vvals $vec] [pd_sub $::T(a) $::T(b)]] \
+              [expr {[near [vvals $vec] [pd_sub $::T(b) $::T(a)]] eq {ok} ? {SECOND-MINUS-FIRST} : {not}}]] {ok not}
+    check "GK7 the CIW says what was plotted, first minus second, and the label the trace is shown under" \
+        [said_just "ase: $::H \u2014 plotted a minus b as trace 'v(a)-v(b)'"] 1
     check "GK8 the canvas is the editor's again, slot for slot, and the prompt is gone" \
         [list [expr {[slots] eq $::FREE}] [string trim [prompt]] [.statusbar.10 cget -state]] {1 {} normal}
     check "GK9 the viewer shows the analysis that was read" [vtype] tran
@@ -1336,8 +1351,8 @@ group GK {
     click b
     click a
     set new [newtraces $before]
-    check "GK10 picked the other way round, the new trace is a minus b" \
-        [list [llength $new] [near [vvals [lindex [lindex $new 0] 0]] [pd_sub $::T(a) $::T(b)]]] {1 ok}
+    check "GK10 picked the other way round, b first, the new trace is b minus a" \
+        [list [llength $new] [near [vvals [lindex [lindex $new 0] 0]] [pd_sub $::T(b) $::T(a)]]] {1 ok}
     # the clicks that are not the middle of a wire: a net label's own text, and
     # the end of a wire on a device's pin
     set before [traces]
@@ -1346,17 +1361,17 @@ group GK {
     set s1 [step]
     click blockpin
     set new [newtraces $before]
-    check "GK12 a real click on the text of a net label takes the label's net, and one on the end of a wire where it meets a block's pin takes the wire's net: the trace is e minus a" \
-        [list $s1 [llength $new] [lindex [lindex $new 0] 1] [near [vvals [lindex [lindex $new 0] 0]] [pd_sub $::T(e) $::T(a)]] [armed]] \
-        {{diff tran v(a)} 1 {v(e) v(a) -} ok {}}
+    check "GK12 a real click on the text of a net label takes the label's net, and one on the end of a wire where it meets a block's pin takes the wire's net: the trace is a minus e" \
+        [list $s1 [llength $new] [lindex [lindex $new 0] 1] [near [vvals [lindex [lindex $new 0] 0]] [pd_sub $::T(a) $::T(e)]] [armed]] \
+        {{diff tran v(a)} 1 {v(a) v(e) -} ok {}}
     set before [traces]
     chord_d
     click b
     click srcpin
     set new [newtraces $before]
-    check "GK13 a real click on the pin of a voltage source where a wire ends takes the wire's net, not the pin's current: the trace is a minus b" \
-        [list [llength $new] [lindex [lindex $new 0] 1] [near [vvals [lindex [lindex $new 0] 0]] [pd_sub $::T(a) $::T(b)]] [armed]] \
-        {1 {v(a) v(b) -} ok {}}
+    check "GK13 a real click on the pin of a voltage source where a wire ends takes the wire's net, not the pin's current: the trace is b minus a" \
+        [list [llength $new] [lindex [lindex $new 0] 1] [near [vvals [lindex [lindex $new 0] 0]] [pd_sub $::T(b) $::T(a)]] [armed]] \
+        {1 {v(b) v(a) -} ok {}}
     check "GK11 no click of this band landed off the point it was sent to" $::MISSED {}
 }
 
@@ -1381,7 +1396,7 @@ group GQ {
         [list $t1 [expr {[string trim [.statusbar.12 cget -text]] ne {}}]] [list $::P1 1]
     click a
     set t2 [slot_tight]
-    check "GQ2 the second prompt does not fit that slot, and what the slot shows of it names the analysis, asks for the second net and says the plot is the second minus the first" \
+    check "GQ2 the second prompt does not fit that slot, and what the slot shows of it names the analysis, asks for the second net and says the plot is the first minus the second" \
         [list [shows $t2 [p2 a]] [slot_has $t2 $::H [dict get $::NEED second]]] {cut 1}
     # every refusal, on the second step: what was clicked, the sentence's kind,
     # and what the slot must still show
@@ -1464,7 +1479,7 @@ group GO {
     set new [newtraces $before]
     check "GO2 the release ends the mode and plots the one trace, with no ESC: the canvas is the editor's again and the drift selected nothing" \
         [list [llength $new] [armed] [expr {[slots] eq $::FREE}] [xschem get lastsel]] {1 {} 1 0}
-    check "GO3 ...a minus e" [near [vvals [lindex [lindex $new 0] 0]] [pd_sub $::T(a) $::T(e)]] ok
+    check "GO3 ...e minus a, the first net minus the second" [near [vvals [lindex [lindex $new 0] 0]] [pd_sub $::T(e) $::T(a)]] ok
     set before [traces]
     to_design
     click a
@@ -1528,8 +1543,8 @@ group GR {
     check "GR2 on the second step, the first net again -- on its wire, and on the text of another label of the same net -- empty space, a source's body and a net the result does not hold are refused at their click: the first net is kept, nothing is plotted, the mode stays on the second step" \
         $rows [lmap w {a label empty srcbody c} {list $w 1 1 {diff tran v(a)} 0}]
     click b
-    check "GR3 and after all of them the next good click still plots the one trace, b minus a" \
-        [list [llength [newtraces $before]] [near [vvals [lindex [lindex [newtraces $before] 0] 0]] [pd_sub $::T(b) $::T(a)]] [armed]] {1 ok {}}
+    check "GR3 and after all of them the next good click still plots the one trace, a minus b" \
+        [list [llength [newtraces $before]] [near [vvals [lindex [lindex [newtraces $before] 0] 0]] [pd_sub $::T(a) $::T(b)]] [armed]] {1 ok {}}
     check "GR4 no click of this band landed off the point it was sent to" $::MISSED {}
 }
 
@@ -1540,11 +1555,11 @@ group GS {
     set ::calc_plot_dest replace
     check "GS0 fixture: the session's plot destination is its default, Replace" [pcall ase::ui::plot_dest $::key] replace
     set before [traces]
-    chord_d ; click a ; click b
+    chord_d ; click b ; click a
     set first [lindex [lindex [newtraces $before] 0] 0]
     set v1 [vvals $first]
     set mid [traces]
-    chord_d ; click a ; click e
+    chord_d ; click e ; click a
     set second [lindex [lindex [newtraces $mid] 0] 0]
     check "GS1 a second difference is appended, as Direct Plot appends: every trace that was there is still there" \
         [list [llength [newtraces $mid]] [expr {[llength [traces]] == [llength $mid] + 1}]] {1 1}
@@ -1555,12 +1570,12 @@ group GS {
     set ::RUNSEL 2
     pd_raw $::rawpath {tran ac dc op}
     set mid [traces]
-    chord_d ; click b ; click e
+    chord_d ; click e ; click b
     set third [lindex [lindex [newtraces $mid] 0] 0]
     set kept {}
     foreach v [list $first $second] { lappend kept [expr {[lsearch -exact [lmap t [traces] {lindex $t 0}] $v] >= 0}] }
     set l1 [label_of $first] ; set l2 [label_of $second]
-    check "GS3 after the bench was run again, the next difference loads the new result and reads the second run's numbers; the two plotted before it stay in their strips on the first run, kept there: the bar reads the first run's second minus first under their labels, with the cue of a kept trace (issue 1780's ruling of 2026-11-26, which a difference follows as a Direct Plot does; before it the two were evaluated again on the second run)" \
+    check "GS3 after the bench was run again, the next difference loads the new result and reads the second run's numbers; the two plotted before it stay in their strips on the first run, kept there: the bar reads the first run's first minus second under their labels, with the cue of a kept trace (issue 1780's ruling of 2026-11-26, which a difference follows as a Direct Plot does; before it the two were evaluated again on the second run)" \
         [list [near [vvals $third] [pd_sub $::T2(e) $::T2(b)]] [near [rd_at $l1 $::RT] [at_rt [pd_sub $::T(b) $::T(a)]] 2e-3] \
               [near [rd_at $l2 $::RT] [at_rt [pd_sub $::T(e) $::T(a)]] 2e-3] $kept \
               [expr {[lsearch -exact [cued_labels 1e-9] $l1] >= 0 && [lsearch -exact [cued_labels 1e-9] $l2] >= 0}]] {ok ok ok {1 1} 1}
@@ -1587,7 +1602,7 @@ group GA {
     check "GA0 fixture: the session is set to run the operating point and the transient, so a Direct Plot shows its viewer the transient" \
         [run_only {op tran}] tran
     set before [traces]
-    chord_d ; click a ; click b
+    chord_d ; click b ; click a
     set dvec [lindex [lindex [newtraces $before] 0] 0]
     set dlab [label_of $dvec]
     set want [at_rt [pd_sub $::T(b) $::T(a)]]
@@ -1638,8 +1653,8 @@ group GB {
     clean_viewer
     pd_raw $::rawpath {tran ac dc op}
     set before [traces]
-    chord_d ; click a ; click b
-    chord_d ; click a ; click b
+    chord_d ; click b ; click a
+    chord_d ; click b ; click a
     set vecs [lmap t [newtraces $before] {lindex $t 0}]
     check "GB1 the same difference plotted twice is two traces, each computed into a vector of its own, and both are shown under the one label" \
         [list [llength $vecs] [llength [lsort -unique $vecs]] [lmap v $vecs {label_of $v}]] {2 2 {v(b)-v(a) v(b)-v(a)}}
@@ -1668,8 +1683,8 @@ group GJ {
     set st0 [pcall ase::session_state $::key]
     set shown [run_only {op tran}]
     set before [traces]
-    chord_d ; click a ; click b
-    chord_d ; click a ; click e
+    chord_d ; click b ; click a
+    chord_d ; click e ; click a
     lassign [lmap t [newtraces $before] {lindex $t 0}] d1 d2
     set l1 [label_of $d1] ; set l2 [label_of $d2]
     check "GJ0 fixture: two differences read the first run, b minus a and e minus a, and the second run's two differences are apart from the first run's by far more than the bar's rounding at each of the three times" \
@@ -1680,11 +1695,11 @@ group GJ {
     set ::RUNSEL 2
     pd_raw $::rawpath {tran ac dc op}
     set m [dplot e]
-    check "GJ1 the bench run again -- the results file written again with a second run's numbers -- and a real Direct Plot after it: both differences stay on the first run (issue 1780's ruling of 2026-11-26), the bar reading the first run's second minus first under their labels, each with the cue of a kept trace" \
+    check "GJ1 the bench run again -- the results file written again with a second run's numbers -- and a real Direct Plot after it: both differences stay on the first run (issue 1780's ruling of 2026-11-26), the bar reading the first run's first minus second under their labels, each with the cue of a kept trace" \
         [list $m [near [rd_at $l1 $::RT] [at_rt [pd_sub $::T(b) $::T(a)]] 2e-3] [near [rd_at $l2 $::RT] [at_rt [pd_sub $::T(e) $::T(a)]] 2e-3] \
               [cued_labels 1e-9]] [list plot ok ok [lsort [list $l1 $l2]]]
     set r [vreload]
-    check "GJ1 ...and a real Ctrl-R in the viewer then brings every trace to the new result, each difference evaluated again on it: the bar and every point of its vector read the second run's second minus first" \
+    check "GJ1 ...and a real Ctrl-R in the viewer then brings every trace to the new result, each difference evaluated again on it: the bar and every point of its vector read the second run's first minus second" \
         [list $r [near [rd_at $l1 $::RT] [at_rt [pd_sub $::T2(b) $::T2(a)]] 2e-3] [near [vvals $d1] [pd_sub $::T2(b) $::T2(a)]] \
               [near [rd_at $l2 $::RT] [at_rt [pd_sub $::T2(e) $::T2(a)]] 2e-3] [near [vvals $d2] [pd_sub $::T2(e) $::T2(a)]] [cued_labels 1e-9]] {{} ok ok ok ok {}}
     # ...and the plot a finished run makes itself: the session's Outputs hold
@@ -1722,7 +1737,7 @@ group GJ {
     set idB [pcall wviewer::new_tab $::key]
     update
     set bt [traces]
-    chord_d ; click a ; click e
+    chord_d ; click e ; click a
     set nv [lindex [lindex [newtraces $bt] 0] 0]
     pcall wviewer::select_tab $idA $::key
     update
@@ -1745,7 +1760,8 @@ group GJ {
 # ---------------------------------------------------------------------------
 # GI -- THE LABEL (the user, 2026-11-23: "the waveform name needs to be
 # v(x1.PLUS)-v(x1.MINUS) and not expr1. expr1 is meaningless to the user").
-# The second pick, a minus sign, the first pick; each net spelled as Direct
+# The first pick, a minus sign, the second pick (first minus second, the
+# user's ruling of 2026-12-16); each net spelled as Direct
 # Plot names that net in that result. Read where the viewer keeps it (the
 # model), where the legend is drawn from (the strip's node token), where a
 # value is read (the readout bar) and in the CIW. The net is inside a block
@@ -1766,7 +1782,7 @@ group GI {
     set held [pcall ase::diff_names $::rawpath tran]
     check "GI0 fixture: the session writes a picked net in the sheet's own letter case, and the results file spells the block's inner net with small letters only" \
         [list $shown [pcall ase::ui::sod_case_mode $::key] [expr {[lsearch -exact $held v(x1.plus)] >= 0}] [expr {[lsearch -exact $held v(x1.PLUS)] >= 0}]] {tran preserve 1 0}
-    set L {v(x1.PLUS)-v(a)}
+    set L {v(a)-v(x1.PLUS)}
     # the transient, by the real chord: first net a on the top sheet, second
     # the net PLUS inside the block
     set before [traces]
@@ -1777,14 +1793,14 @@ group GI {
     set new [newtraces $before]
     set vec [lindex [lindex $new 0] 0]
     at_top
-    check "GI1 the transient difference of a net inside a block minus a net of the top sheet is one trace, and its label in the viewer's model is v(<second>)-v(<first>): the block's path, the sheet's capitals, no space" \
+    check "GI1 the transient difference of a net of the top sheet minus a net inside a block is one trace, and its label in the viewer's model is v(<first>)-v(<second>): the block's path, the sheet's capitals, no space" \
         [list $lvl [llength $new] [label_of $vec]] [list 1 1 $L]
     check "GI2 the strip's node token, which the legend is drawn from, carries that label in front of the vector; the vector behind it has a legal vector name and is in the viewer's data" \
         [list [legend_of $vec] [regexp {^[A-Za-z_][A-Za-z0-9_]*$} $vec] [expr {[vidx $vec] >= 0}]] [list $L 1 1]
-    check "GI3 the readout bar names the trace by that label and reads x1.plus minus a under it" \
-        [near [rd_at $L $::RT] [at_rt [pd_sub $::T(x1.plus) $::T(a)]] 2e-3] ok
-    check "GI4 the CIW says what was plotted, second minus first, as the trace of that label" \
-        [said_just "ase: $::H — plotted x1.PLUS minus a as trace '$L'"] 1
+    check "GI3 the readout bar names the trace by that label and reads a minus x1.plus under it" \
+        [near [rd_at $L $::RT] [at_rt [pd_sub $::T(a) $::T(x1.plus)]] 2e-3] ok
+    check "GI4 the CIW says what was plotted, first minus second, as the trace of that label" \
+        [said_just "ase: $::H \u2014 plotted a minus x1.PLUS as trace '$L'"] 1
     # the signal browser, whose lower pane lists the vectors of the result by
     # name: opened, read again, and its pairs of {label, vector} looked through
     # for the difference's vector
@@ -1812,11 +1828,14 @@ group GI {
     at_top
     set dpl {}
     foreach t [newtraces $mid] { lappend dpl [label_of [lindex $t 0]] }
-    check "GI5 a real Direct Plot of the same net, from inside the block, names its trace v(x1.PLUS), and the difference's label opens with that very name and a minus sign: the net is spelled as Direct Plot spells it in this result" \
-        [list $m $dpl [expr {[llength $dpl] == 1 && [string first "[lindex $dpl 0]-" [label_of $vec]] == 0}]] {plot v(x1.PLUS) 1}
+    set gl [label_of $vec]
+    set tail "-[lindex $dpl 0]"
+    set ends [expr {[llength $dpl] == 1 && [string length $gl] > [string length $tail] && [string range $gl [expr {[string length $gl] - [string length $tail]}] end] eq $tail}]
+    check "GI5 a real Direct Plot of the same net, from inside the block, names its trace v(x1.PLUS), and the difference's label ends with a minus sign and that very name: the net is spelled as Direct Plot spells it in this result" \
+        [list $m $dpl $ends] {plot v(x1.PLUS) 1}
     # the DC sweep and AC, entered by the command's word
     set got {}
-    foreach {word wlab wantv} [list dc $L [pd_sub $::S(x1.plus) $::S(a)]  ac "mag($L)" [pd_cmag $::F(x1.plus) $::F(a)]] {
+    foreach {word wlab wantv} [list dc $L [pd_sub $::S(a) $::S(x1.plus)]  ac "mag($L)" [pd_cmag $::F(a) $::F(x1.plus)]] {
         to_design
         set before [traces]
         set ::notices {}
@@ -1829,7 +1848,7 @@ group GI {
         set vec [lindex [lindex $new 0] 0]
         at_top
         lappend got [list $word [llength $new] [label_of $vec] [legend_of $vec] [regexp {^[A-Za-z_][A-Za-z0-9_]*$} $vec] \
-                          [said_just "ase: Plot Difference ([pcall ase::diff_word $word]) — plotted x1.PLUS minus a as trace '$wlab'"] \
+                          [said_just "ase: Plot Difference ([pcall ase::diff_word $word]) \u2014 plotted a minus x1.PLUS as trace '$wlab'"] \
                           [near [vvals $vec] $wantv] [vtype]]
     }
     check "GI6 the DC sweep's difference takes the same form and AC's, which is the magnitude of the complex difference, is that form inside mag(): in the model, on the node token and in the CIW, each over a legal vector name and with its analysis's values" \
@@ -1855,13 +1874,13 @@ group GY {
     set st0 [pcall ase::session_state $::key]
     set shown [run_only {op tran}]
     set before [traces]
-    chord_d ; click a ; click b
+    chord_d ; click b ; click a
     set v1 [lindex [lindex [newtraces $before] 0] 0]
     set id1 [pcall wviewer::tab_id $::key]
     set id2 [pcall wviewer::new_tab $::key]
     update
     set before [traces]
-    chord_d ; click a ; click e
+    chord_d ; click e ; click a
     set v2 [lindex [lindex [newtraces $before] 0] 0]
     set w1 [at_rt [pd_sub $::T(b) $::T(a)]]
     set w2 [at_rt [pd_sub $::T(e) $::T(a)]]
@@ -1945,7 +1964,7 @@ group GL {
             [list [expr {[llength $new] > 0}] \
                   [has $new "#= ase: $::H \u2014 click the first net, then the second"] \
                   [has $new "#= ase: $::H \u2014 first net a"] \
-                  [has $new "#= ase: $::H \u2014 plotted b minus a as trace"] \
+                  [has $new "#= ase: $::H \u2014 plotted a minus b as trace 'v(a)-v(b)'"] \
                   [has $new "#! ase: $::H: click a wire or a net label for the first net (nothing under that click)"]] {1 1 1 1 1}
         set comments 0
         set commands {}
@@ -1971,9 +1990,9 @@ group GD {
         [list $ok [xschem get currsch] [step] [prompt_is [p2 a]]] {1 1 {diff tran v(a)} 1}
     click mid
     set new [newtraces $before]
-    check "GD2 the second net, picked below, is named by its path as Direct Plot names it: one trace, x1.mid minus a, from the numbers of this file, and the mode is over" \
-        [list [llength $new] [lindex [lindex $new 0] 1] [near [vvals [lindex [lindex $new 0] 0]] [pd_sub $::T(x1.mid) $::T(a)]] [armed]] \
-        {1 {v(x1.mid) v(a) -} ok {}}
+    check "GD2 the second net, picked below, is named by its path as Direct Plot names it: one trace, a minus x1.mid, from the numbers of this file, and the mode is over" \
+        [list [llength $new] [lindex [lindex $new 0] 1] [near [vvals [lindex [lindex $new 0] 0]] [pd_sub $::T(a) $::T(x1.mid)]] [armed]] \
+        {1 {v(a) v(x1.mid) -} ok {}}
     # the key on the descended sheet; the wire of the block's port is the parent's net
     set before [traces]
     chord_d
@@ -1992,9 +2011,9 @@ group GD {
         [list [xschem get currsch] [step] [prompt_is "$::H: click another net for the second (e is the first net already)"]] {0 {diff tran v(e)} 1}
     click a
     set new [newtraces $before]
-    check "GD7 the two nets picked at different levels plot one trace, a minus e" \
-        [list [llength $new] [lindex [lindex $new 0] 1] [near [vvals [lindex [lindex $new 0] 0]] [pd_sub $::T(a) $::T(e)]]] \
-        {1 {v(a) v(e) -} ok}
+    check "GD7 the two nets picked at different levels plot one trace, e minus a, the first net picked below minus the second picked on the top sheet" \
+        [list [llength $new] [lindex [lindex $new 0] 1] [near [vvals [lindex [lindex $new 0] 0]] [pd_sub $::T(e) $::T(a)]]] \
+        {1 {v(e) v(a) -} ok}
     no_mode
     to_design
     while {[xschem get currsch] > 0} { xschem go_back }
@@ -2021,7 +2040,7 @@ group GU {
     check "GU1 the scratch rc made of the two lines sources" [catch {source $urc}] 0
     # a difference from the transient first, read again after each example key
     set tb [traces]
-    chord_d ; click a ; click b
+    chord_d ; click b ; click a
     set tvec [lindex [lindex [newtraces $tb] 0] 0]
     set tv0 [near [vvals $tvec] [pd_sub $::T(b) $::T(a)]]
     set blanked {}
@@ -2044,18 +2063,18 @@ group GU {
         set new [newtraces $before]
         set vec [lindex [lindex $new 0] 0]
         if {$word eq {ac}} {
-            set want [pd_cmag $::F(b) $::F(a)]
+            set want [pd_cmag $::F(a) $::F(b)]
             set ::GU_AC [list [near [vvals v(a)] [pd_mags $::F(a)]] [near [vvals v(b)] [pd_mags $::F(b)]] \
-                              [expr {[near [vvals $vec] [pd_sub [pd_mags $::F(b)] [pd_mags $::F(a)]]] eq {ok} ? {MAGDIFF} : {complex}}]]
+                              [expr {[near [vvals $vec] [pd_sub [pd_mags $::F(a)] [pd_mags $::F(b)]]] eq {ok} ? {MAGDIFF} : {complex}}]]
         } else {
-            set want [pd_sub $::S(b) $::S(a)]
+            set want [pd_sub $::S(a) $::S(b)]
         }
         lappend got [list $word $s1 $s2 [llength $new] [near [vvals $vec] $want] [vtype] [armed]]
         lappend blanked [list $word [vvals $tvec] [expr {[lsearch -exact [lmap t [traces] {lindex $t 0}] $tvec] >= 0}]]
         lappend told [list $word [nsaid "wviewer: trace 'v(b)-v(a)' is empty: it was computed on the transient analysis and the viewer now shows the [pcall ase::diff_word $word] analysis of [file tail $::rawpath]; it draws again when the viewer shows the transient analysis"]]
         lappend wtold [list $word [expr {[llength $told] == 1 ? 1 : 0}]]
     }
-    check "GU2 each example line, driven by its real chord and real clicks, reads its own analysis: the prompts name it, one trace is plotted, its values are this file's b minus a for that analysis (AC: the magnitude of the complex difference), and the viewer shows that analysis" \
+    check "GU2 each example line, driven by its real chord and real clicks, reads its own analysis: the prompts name it, one trace is plotted, its values are this file's a minus b, first minus second, for that analysis (AC: the magnitude of the complex difference), and the viewer shows that analysis" \
         [lsort $got] [lsort [list \
             [list ac [list {diff ac {}} 1] 1 1 ok ac {}] \
             [list dc [list {diff dc {}} 1] 1 1 ok dc {}]]]
@@ -2074,7 +2093,7 @@ group GV {
     # the viewer is left showing the DC sweep or AC by the band above
     set shown [vtype]
     set before [traces]
-    chord_d ; click a ; click b
+    chord_d ; click b ; click a
     set new [newtraces $before]
     check "GV1 with the viewer showing another analysis, Alt-Shift-D still reads the transient: the trace is the transient's b minus a and the viewer shows the transient" \
         [list [expr {$shown ne {tran}}] [llength $new] [near [vvals [lindex [lindex $new 0] 0]] [pd_sub $::T(b) $::T(a)]] [vtype]] {1 1 ok tran}
@@ -2104,7 +2123,7 @@ group GM {
         chord_d
         set s [step]
         set p [prompt_is $::P1]
-        click a ; click b
+        click b ; click a
         set new [newtraces $before]
         lappend got [list $only [pcall ase::plot_sim_type [pcall ase::session_state $::key]] $s $p [llength $new] \
                           [near [vvals [lindex [lindex $new 0] 0]] [pd_sub $::T(b) $::T(a)]] [vtype]]
@@ -2142,7 +2161,7 @@ group GT {
     file delete -force $::rawpath
     click b
     check "GT1 the results file deleted between the two clicks: said with the cure, run again and press the key again" \
-        [gt_after $before "$h — b minus a not plotted: the session's results file is gone; run again, then press the key again"] {1 0 {} 1}
+        [gt_after $before "$h \u2014 a minus b not plotted: the session's results file is gone; run again, then press the key again"] {1 0 {} 1}
     pd_raw $::rawpath {tran ac dc op}
     # a plot first, so the viewer holds the transient and the next row can see it kept
     to_design
@@ -2154,7 +2173,7 @@ group GT {
     pd_raw $::rawpath {op ac}
     click b
     check "GT2 the results file written again without the analysis between the two clicks: the sentence says which analysis the results no longer hold, which they hold, and to press the key again; and the viewer still holds what it showed" \
-        [list [gt_after $before "$h — b minus a not plotted: the session's results no longer hold the transient analysis (they hold operating point and AC); press the key again"] \
+        [list [gt_after $before "$h \u2014 a minus b not plotted: the session's results no longer hold the transient analysis (they hold operating point and AC); press the key again"] \
               $shown [list [vtype] [near [vvals v(a)] $::T(a)]]] \
         {{1 0 {} 1} {tran ok} {tran ok}}
     pd_raw $::rawpath {tran ac dc op}
@@ -2171,17 +2190,17 @@ group GT {
         set own [dict get [calc::plot_in_token $::key [dict get $r rpn] append] msg]
     }
     check "GT3 a net the analysis does not hold, clicked when the file's header gave no names to refuse it by: the plot refuses it in the Calculator's own sentence for that text, which names the net" \
-        [list [expr {$own ne {} && [string first {vt(c)} $own] >= 0}] [gt_after $before "$h — c minus a not plotted: $own"]] {1 {1 0 {} 1}}
+        [list [expr {$own ne {} && [string first {vt(c)} $own] >= 0}] [gt_after $before "$h \u2014 a minus c not plotted: $own"]] {1 {1 0 {} 1}}
     # the arms reached through a stand-in
     foreach {row name body sentence} [list \
         GT4 ::wviewer::open {return 0} \
-            "$h — b minus a not plotted: cannot open the waveform viewer for $::key; open it from the session's ASE-L window (the ~ button), then press the key again" \
+            "$h \u2014 a minus b not plotted: cannot open the waveform viewer for $::key; open it from the session's ASE-L window (the ~ button), then press the key again" \
         GT5 ::wviewer::attach_raw {return 0} \
-            "$h — b minus a not plotted: the waveform viewer could not be switched to the results in $::rawpath, as happens while a run or another command is in progress; when it has finished, press the key and click the two nets again" \
+            "$h \u2014 a minus b not plotted: the waveform viewer could not be switched to the results in $::rawpath, as happens while a run or another command is in progress; when it has finished, press the key and click the two nets again" \
         GT6 ::calc::plot_in_token {error {stand-in failure}} \
             "ase: Plot Difference — the plot failed (stand-in failure); nothing plotted. Press the key and click the two nets again, and report this line if it fails the same way" \
         GT8 ::calc::ix_route {return [dict create mode refuse rpn {} msg {stand-in refusal of the text}]} \
-            "$h — b minus a not plotted: stand-in refusal of the text"] {
+            "$h \u2014 a minus b not plotted: stand-in refusal of the text"] {
         to_design
         pd_raw $::rawpath {tran ac dc op}
         set before [traces]
@@ -2474,7 +2493,7 @@ group GZ {
         [list [expr {$a eq $z}] [gz_holds [lindex $a 2] $::T(b)]] {1 1}
     to_design
     set before [traces]
-    chord_d ; click a ; click b
+    chord_d ; click b ; click a
     set dvec [lindex [lindex [newtraces $before] 0] 0]
     set dlab [label_of $dvec]
     set d [gz_axes]
@@ -2503,7 +2522,7 @@ group GZ {
         [list [gz_holds [lindex $r 2] $::T2(a)] [gz_holds [lindex $r 3] $::T2(b)] [gz_holds [lindex $z 1] $::T2(a)]] {1 1 0}
     to_design
     set before [traces]
-    chord_d ; click a ; click b
+    chord_d ; click b ; click a
     set dvec [lindex [lindex [newtraces $before] 0] 0]
     set dlab [label_of $dvec]
     set d [gz_axes]
@@ -2629,7 +2648,7 @@ group GG {
     set tl [gz_tilde]
     to_design
     set before [traces]
-    chord_d ; click a ; click b
+    chord_d ; click b ; click a
     set dvec [lindex [lindex [newtraces $before] 0] 0]
     set dlab [label_of $dvec]
     check "GG0 fixture: under the destination Replace a real click on the ~ button plots the session's one Outputs row, an expression, and a difference plotted after it stands in the same subwindow; the bar reads minus e and b minus a" \
@@ -2677,7 +2696,7 @@ group GG {
     gg_clear_tilde
     to_design
     set before [traces]
-    chord_d ; click a ; click b
+    chord_d ; click b ; click a
     set dvec [lindex [lindex [newtraces $before] 0] 0]
     set had [gg_labels]
     set shown [run_only {op dc}]
@@ -2696,7 +2715,7 @@ group GG {
     gz_tilde
     to_design
     set before [traces]
-    chord_d ; click a ; click b
+    chord_d ; click b ; click a
     set dvec [lindex [lindex [newtraces $before] 0] 0]
     set ::OMIT {b}
     pd_raw $::rawpath {tran ac dc op}
@@ -2730,7 +2749,7 @@ group GG {
     pcall ase::session_update $::key $st
     gz_tilde
     to_design
-    chord_d ; click a ; click b
+    chord_d ; click b ; click a
     set had [gg_labels]
     set shown [run_only {op dc}]
     pd_raw $::rawpath {tran ac dc op}
@@ -2753,16 +2772,16 @@ group GG {
     pcall ase::session_update $::key $st
     clean_viewer
     to_design
-    chord_d ; click a ; click b
+    chord_d ; click b ; click a
     set idA [pcall wviewer::tab_id $::key]
     set idB [pcall wviewer::new_tab $::key]
     update
-    chord_d ; click b ; click e
+    chord_d ; click e ; click b
     set sw1 [pcall wviewer::new_subwin $::key]
     update
     gz_tilde
     to_design
-    chord_d ; click e ; click b
+    chord_d ; click b ; click e
     set inB [gg_labels]
     set nsw [llength [lsort -unique [lmap G [dict get [wviewer::layout_for $::key] graphs] {wviewer::gsw $G}]]]
     set ::OMIT {b}
@@ -2819,14 +2838,14 @@ group GG {
     gz_tilde
     to_design
     set before [traces]
-    chord_d ; click a ; click b
+    chord_d ; click b ; click a
     set v1 [lindex [lindex [newtraces $before] 0] 0]
     set ::RUNSEL 2
     pd_raw $::rawpath {tran ac dc op}
     gg_clear_tilde
     to_design
     set before [traces]
-    chord_d ; click a ; click e
+    chord_d ; click e ; click a
     set v2 [lindex [lindex [newtraces $before] 0] 0]
     set had [gg_labels]
     set wb [at_rt [pd_sub $::T2(b) $::T2(a)]]
@@ -2854,12 +2873,12 @@ group GG {
     clean_viewer
     gz_tilde
     to_design
-    chord_d ; click a ; click b
+    chord_d ; click b ; click a
     set ::OMIT {b} ; set ::RUNSEL 2
     pd_raw $::rawpath {tran ac dc op}
     gg_clear_tilde
     to_design
-    chord_d ; click a ; click e
+    chord_d ; click e ; click a
     set had [gg_labels]
     set ::notices {}
     gz_vkeys 0 1 u 0
@@ -2884,7 +2903,7 @@ group GG {
     gz_tilde
     to_design
     set before [traces]
-    chord_d ; click a ; click b
+    chord_d ; click b ; click a
     set v1 [lindex [lindex [newtraces $before] 0] 0]
     set shown [run_only {op dc}]
     pd_raw $::rawpath {tran ac dc op}
@@ -2913,7 +2932,7 @@ group GG {
     gz_tilde
     to_design
     set before [traces]
-    chord_d ; click a ; click b
+    chord_d ; click b ; click a
     set v1 [lindex [lindex [newtraces $before] 0] 0]
     set ::RUNSEL 2
     pd_raw $::rawpath {tran ac dc op}
@@ -2923,7 +2942,7 @@ group GG {
     update
     to_design
     set before [traces]
-    chord_d ; click a ; click e
+    chord_d ; click e ; click a
     set v2 [lindex [lindex [newtraces $before] 0] 0]
     set wb [at_rt [pd_sub $::T2(b) $::T2(a)]]
     set we [at_rt [pd_sub $::T2(e) $::T2(a)]]
@@ -2957,7 +2976,7 @@ group GG {
     clean_viewer
     gz_tilde
     to_design
-    chord_d ; click a ; click b
+    chord_d ; click b ; click a
     set w1 [at_rt [pd_sub $::T(b) $::T(a)]]
     set w2 [at_rt [pd_sub $::T2(b) $::T2(a)]]
     set ::RUNSEL 2
@@ -3067,13 +3086,13 @@ group GYA {
     set shown [run_only {op tran}]
     # a transient difference, then an AC one beside it (the command's word)
     set before [traces]
-    chord_d ; click a ; click e
+    chord_d ; click e ; click a
     set vt [lindex [lindex [newtraces $before] 0] 0]
     to_design
     set before [traces]
     pcall ase::plot_difference_for_current ac
     update
-    click a ; click b
+    click b ; click a
     set va [lindex [lindex [newtraces $before] 0] 0]
     set alab [label_of $va]
     check "GYA0 fixture: a transient difference e minus a and, read through the AC word, the difference b minus a of the AC analysis stand in one viewer, which shows AC; the AC one holds the magnitude of the complex difference" \
@@ -3105,7 +3124,7 @@ group GYA {
     set shown [run_only {op tran}]
     to_design
     set before [traces]
-    chord_d ; click a ; click b
+    chord_d ; click b ; click a
     set v1 [lindex [lindex [newtraces $before] 0] 0]
     pcall ase::ui::viewer_snapshot $::key
     set kept [pcall ase::session_state $::key]
@@ -3115,7 +3134,7 @@ group GYA {
     set before [traces]
     pcall ase::plot_difference_for_current dc
     update
-    click a ; click b
+    click b ; click a
     set v2 [lindex [lindex [newtraces $before] 0] 0]
     set ondc [list [vtype] [lindex [lindex [newtraces $before] 0] 1]]
     pcall ase::session_update $::key $kept

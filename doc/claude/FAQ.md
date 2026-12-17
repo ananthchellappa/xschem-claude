@@ -658,6 +658,11 @@ where the panes must be asked again, a font-size change under an open window, is
 - **Asked:** 2026-11-23
 - **Project state:** branch `plot-difference` on `fluid-editing` at `73f73e686`, issue 1727.
 
+**Changed 2026-12-16 (issue 1846, the user's ruling):** the trace is now *first minus
+second*, under the legend `v(<first>)-v(<second>)`, and the second prompt says so. The
+answer below was written on 2026-11-23, when it was second minus first; read its order
+the other way round.
+
 **Alt-Shift-D in the Cadence profile.** Press it on the schematic, click the first net,
 click the second: the trace *second minus first* is plotted in the session's waveform
 viewer at the second click, and the mode is over. The status line says which step you are

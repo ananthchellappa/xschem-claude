@@ -1087,7 +1087,8 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
 ## print one lower-case `skip:` line each.
 ## `headless/test_ase_plot_difference_1727` IS IN BOTH LISTS, registered in the
 ## commit that creates it (issue 1727: the Cadence profile's Alt-Shift-D plots the
-## difference of two nets picked on the schematic, second minus first). This arm
+## difference of two nets picked on the schematic, first minus second since
+## issue 1846). This arm
 ## runs what needs no window, on sheets and an ASCII results file the suite writes
 ## itself, so no simulator is needed: which analysis is read, as a table over every
 ## combination of transient, AC and DC sweep present or absent and every word; the
