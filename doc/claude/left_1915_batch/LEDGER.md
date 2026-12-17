@@ -7170,3 +7170,53 @@ build, so this gate is the first with ver_55 behind every suite that starts `ngs
 --features`) is built, read twice and checkpointed in its own copy; issue 2333 (the accuracy preset) is built, read a second
 time and in its repair pass; issue 2334 (the temperature schedule of a transient) follows. They are the user's request of 15
 December and land after this half.
+
+## Beside the fourth batch: ASE-L asks an ngspice executable what it has, and the transient's accuracy word (issues 2332, 2333)
+
+Two items the user asked for on 15 December, built beside the fourth batch's halves and landed between them: 2 commits
+on the head `fa0ac9044`, in the merge copy `/home/analog/g15trunk`. The user's words (kept in
+`/home/analog/gbs15/R15/rulings15_user_1215.md`): ASE-L should learn from the executable itself which newer features it
+has, with no manifest file and no version number compared; the accuracy setting conservative / moderate / liberal of the
+user's newest ngspice build should be offered, with moderate as the default. A third item on the same ground, the
+temperature schedule of a transient (issue 2334), was still with its builder at this landing.
+
+- **ASE-L asks the executable** (`a1b86c69e`; issue 2332). `ngspice --features` is asked once per executable, under a
+  two-second bound, and its answer is kept; `ase::feature_get` reads a key, `ase::feature_is` answers whether a
+  capability is offered, `ase::feature_why_not` gives the sentence for a refusal. An executable that has no such switch
+  (stock ngspice) answers nothing and is treated as before: the probe decks stay. The second reader found 2 high faults
+  (an answer that only the moment had spoiled, a time-out say, was remembered as the program's; and a part the driver
+  had ruled on a wrong premise: the Global tab's figure was to become the default the executable states, which reads no
+  start-up file, where the tab shows what a run uses). The first was repaired; the second was withdrawn and the tab put
+  back as it was. A closing read and a last small pass read by the driver followed.
+- **The accuracy word of a transient** (`fb0f54a20`; issue 2333). A row `Accuracy` in the transient's form, three
+  choices, the executable's default chosen and then neither stored nor written. A word other than the default is written
+  round that transient alone and the earlier setting is put back after it, so that no later analysis of the deck runs at
+  another accuracy than the state says. Where the executable does not state the option, every door that writes or shows
+  a deck (Run, Netlist and Run, a campaign's start, the two exports, the deck's display, the form's `OK`) refuses before
+  anything is written and names the cure. The second reader found 1 high fault (a word reached a deck unchecked when no
+  simulator was found) and 3 medium; 19 rulings in two rounds; the closing read held; a last small pass was read by the
+  driver.
+- **What the simulator's own session changed on the way.** Asked on 16 December through the user's permission to
+  message that session, it added a read-only variable that holds the accuracy in force and a rule line for the largest
+  time step, and raised the capability's number. That number is a LEVEL: a gate that had compared it with `1` exactly
+  was wrong, found by this, and `ase::feature_is` now takes a whole number of one or more (`ase::feature_level` gives
+  the number). With the level-two build the put-back reads the simulator's own variable; with a level-one build it reads
+  the netlist's own option cards.
+- **Which simulator stood behind the runs.** Since 16 December the user's link is the newest staged build, installed
+  anew three times that day; each checksum was checked against the file, and the answer to `--features` was read after
+  each. The merge copy's join ran the two items' suites on three arms (6 of 6 green) and twenty neighbouring suites on
+  two (40 of 40 green).
+
+- **The pre-gate, in the merge copy at `fb0f54a20`.** Thirty-two suites of the two items and their neighbours once
+  with no display and once on a private display: 32 of 32 green on each (16:50 on 16 December). Seven of them once
+  more with the session log on: 7 of 7 green (18:35). The stamp check found no problem and the regression's lists
+  held no stray entry. Between the two arms the runs waited about 105 minutes behind the load guard, while other
+  sessions' work kept the machine's load at 14 or more.
+- **The gate.** It started at 18:59:27 on 16 December on the merge copy at `fb0f54a20`, alone among the round's
+  test jobs, after waiting 23 minutes for the machine's load to fall under 12: `planned_cases=1161 cases=1161
+  blocks=1160 counted_failures=0 skips=1002 elapsed=5047s`, no live-peer line, no block with a failure, the copy
+  clean after it. The case count is the first half's 1157 and the two new suites, each in both lists. The skips are
+  the first half's 1000 and two: the two new suites' rows that need a display, on the arm without one. The simulator
+  behind the link had the same checksum at the gate's start and end.
+- **The landing.** At 20:24 on 16 December the user's tree was moved by `git merge --ff-only` from `fa0ac9044` to
+  `fb0f54a20` (2 commits; no C file changed).

@@ -5340,6 +5340,8 @@ to a checkout this branch cannot see. Do not "reclaim" them.
 - **2303** to **2309**, **2326**, **2327**, **2330**, **2331** and **2336**, taken on 2026-12-16 by the driver of the batch `doc/claude/left_1915_batch/` for the FIRST HALF of its twelfth round's fourth batch; each has an issue file whose first line says what it is. **2336** was minted during the half for a fault its early run of every suite found (the keyboard after a run that ends at once; older than the batch).
 - **2310** to **2325**, **2328** and **2329** are HELD by the same driver for the SECOND HALF of that batch (its items' briefs name them); **2332** to **2335** are held for four items built beside the half (ASE-L asks an ngspice executable what it has; the accuracy word of a transient; the temperature schedule of a transient; a waveform selected in a strip taken to the schematic). A held number that ends unused is said so here at that landing. Do not mint any of them: the pointer below is past them.
 
+- **2332** and **2333** were TAKEN on 2026-12-16 at the landing of the first two of those four items (ASE-L asks an ngspice executable what it has; the accuracy word of a transient); each has an issue file. **2334** and **2335** stay held.
+
 **The next free number is 2337.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**
