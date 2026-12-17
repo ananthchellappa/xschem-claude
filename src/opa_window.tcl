@@ -193,6 +193,7 @@ proc opaw::build {w} {
   opaw::tip $tb.apply {} [list opaw::apply_tip $w]
   label $w.info -background $panel -foreground [opaw::color muted] -font OpaFont -anchor w
   set W($w,info) $w.info
+  opaw::tip $w.info {} [list opaw::info_tip $w]
 
   ## body: device | picture | operating point
   set body [frame $w.body -background $panel]
@@ -534,11 +535,60 @@ namespace eval opaw {
   variable tip_for {}
 }
 
-proc opaw::tip_arm {wdg} {
+## The pointer has come to a control: its tip shows after the pointer has
+## rested there. An <Enter> that a right-click menu's closing brings is no
+## arrival: the pointer is where it was, and the user reads what the menu's
+## entry answered (opaw::tip_after_menu).
+proc opaw::tip_arm {wdg args} {
   variable W
   variable tip_delay
   opaw::tip_off $wdg
+  if {[opaw::tip_after_menu $wdg]} { return }
   set W(tipafter,$wdg) [after $tip_delay [list opaw::tip_show $wdg]]
+}
+
+## A right-click menu of the window is up (opaw::row_menu, opaw::field_menu):
+## the <Enter> its closing brings arms no tip.
+proc opaw::tip_menu {m} {
+  variable W
+  if {[opaw::have_tk] && [winfo exists $m] && [winfo ismapped $m]} {
+    set W(tipmenu) $m
+    unset -nocomplain W(tipmenugone) W(tipmenuat)
+    bind $m <Unmap> [list opaw::tip_menu_gone $m]
+  }
+}
+
+## The menu has gone: when, and which control the pointer is on now. That
+## control is the one the menu's going brings an <Enter>.
+proc opaw::tip_menu_gone {m} {
+  variable W
+  if {![info exists W(tipmenu)] || $W(tipmenu) ne $m || [info exists W(tipmenugone)]} { return }
+  set W(tipmenugone) [clock milliseconds]
+  set W(tipmenuat) {}
+  catch { set W(tipmenuat) [winfo containing {*}[winfo pointerxy .]] }
+}
+
+## Is this <Enter> of `wdg` one that a right-click menu of the window brought
+## (issue 2315)? While the menu is up, every one. When it has gone, the
+## control the pointer was on at that moment gets one <Enter> where the
+## pointer was on the menu, and two or three, of the kind that ends a grab,
+## where it was beside the menu: those, for `tip_menu_wait` after the menu's
+## going. An <Enter> of another control, and any <Enter> later than that, is
+## the pointer's own. (So is every <Enter> after the list of a box has
+## closed: no menu of the window was up.)
+namespace eval opaw { variable tip_menu_wait 500 }
+
+proc opaw::tip_after_menu {wdg} {
+  variable W
+  variable tip_menu_wait
+  if {![info exists W(tipmenu)]} { return 0 }
+  if {[opaw::have_tk] && [winfo exists $W(tipmenu)] && [winfo ismapped $W(tipmenu)]} { return 1 }
+  opaw::tip_menu_gone $W(tipmenu)
+  if {[clock milliseconds] - $W(tipmenugone) > $tip_menu_wait} {
+    unset -nocomplain W(tipmenu) W(tipmenugone) W(tipmenuat)
+    return 0
+  }
+  return [expr {$wdg eq $W(tipmenuat)}]
 }
 
 ## Where a tip of tw x th goes for a control at (x, y) of w x h on a screen of
@@ -546,12 +596,21 @@ proc opaw::tip_arm {wdg} {
 ## below; moved left where it would run off the right edge. Never over the
 ## control, so its own text stays readable. Pure.
 ## `free` is the room under the control before the next control begins (-1:
-## not known) and (bx, bw) the window's left edge and width: a tip taller than
-## that room goes BESIDE the window, level with the control's top, right of it
-## or else left of it, so that it lies over nothing of the window (issue 2282:
-## the operating point's tip grew and lay over the Design row). With room on
-## neither side it goes where it always went.
-proc opaw::tip_place {x y w h tw th sw sh {free -1} {bx 0} {bw 0}} {
+## not known) and (bx, bw) the window's left edge and width. A tip taller than
+## that room goes to the first of these places that holds it WHOLE ON THE
+## SCREEN: beside the window, level with the control's top, right of it or
+## else left of it, so that it lies over nothing of the window (issue 2282:
+## the operating point's tip grew and lay over the Design row); above the
+## control (issue 2315: a screen 1366 wide has room beside the window only at
+## its edges); under the control. Where none of them holds it (a control a
+## little under the screen's top on a low screen), the tip is moved onto the
+## screen and lies over one end of the control: the end it takes less of,
+## unless it would then lie over the row the pointer is on (`ky`, `kh`: that
+## row's top and height on the screen; -1: not known), which stays free: the
+## other end then. A tip taller than half the screen can lie over that row at
+## both ends: it goes sideways off the pointer (`px`) where the screen has the
+## room.
+proc opaw::tip_place {x y w h tw th sw sh {free -1} {bx 0} {bw 0} {px -1} {ky -1} {kh 0}} {
   set gap 3
   if {$free >= 0 && $th + $gap > $free} {
     set ty $y
@@ -559,6 +618,26 @@ proc opaw::tip_place {x y w h tw th sw sh {free -1} {bx 0} {bw 0}} {
     if {$ty < 0} { set ty 0 }
     if {$bx + $bw + $gap + $tw <= $sw} { return [list [expr {$bx + $bw + $gap}] $ty right] }
     if {$bx - $gap - $tw >= 0} { return [list [expr {$bx - $gap - $tw}] $ty left] }
+    set tx $x
+    if {$tx + $tw > $sw} { set tx [expr {$sw - $tw}] }
+    if {$tx < 0} { set tx 0 }
+    if {$y - $gap - $th >= 0} { return [list $tx [expr {$y - $gap - $th}] above] }
+    if {$y + $h + $gap + $th <= $sh} { return [list $tx [expr {$y + $h + $gap}] below] }
+    ## onto the screen: its lower edge on the screen's (over the control's
+    ## lower end), or its top on the screen's (over the control's upper end)
+    set low [expr {$sh - $th}]
+    if {$low < 0} { set low 0 }
+    set ends [list [list $low low] [list 0 high]]
+    if {$th - $y < $y + $h - $low} { set ends [lreverse $ends] }
+    foreach e $ends {
+      lassign $e ty side
+      if {$ky < 0 || $ty + $th <= $ky || $ty >= $ky + $kh} { return [list $tx $ty $side] }
+    }
+    lassign [lindex $ends 0] ty side
+    set off 16
+    if {$px >= 0 && $px + $off + $tw <= $sw} { return [list [expr {$px + $off}] $ty $side] }
+    if {$px >= 0 && $px - $off - $tw >= 0} { return [list [expr {$px - $off - $tw}] $ty $side] }
+    return [list $tx $ty $side]
   }
   set side below
   set ty [expr {$y + $h + $gap}]
@@ -603,8 +682,24 @@ proc opaw::tip_show {wdg} {
     set bx [winfo rootx $top]
     set bw [winfo width $top]
   }
-  lassign [opaw::tip_place [winfo rootx $wdg] [winfo rooty $wdg] [winfo width $wdg] [winfo height $wdg] \
-             $tw $th [winfo screenwidth $wdg] [winfo screenheight $wdg] $free $bx $bw] x y
+  ## the pointer, where it is on the control, and the row it is on (a table's)
+  set px -1
+  set ky -1
+  set kh 0
+  lassign [winfo pointerxy $wdg] qx qy
+  set rx [winfo rootx $wdg]
+  set ry [winfo rooty $wdg]
+  if {$qx >= $rx && $qx < $rx + [winfo width $wdg] && $qy >= $ry && $qy < $ry + [winfo height $wdg]} {
+    set px $qx
+    set ky $qy
+    set kh 1
+    catch {
+      lassign [$wdg bbox [$wdg identify item [expr {$qx - $rx}] [expr {$qy - $ry}]]] ix iy iw ih
+      if {$ih ne {}} { set ky [expr {$ry + $iy}]; set kh $ih }
+    }
+  }
+  lassign [opaw::tip_place $rx $ry [winfo width $wdg] [winfo height $wdg] \
+             $tw $th [winfo screenwidth $wdg] [winfo screenheight $wdg] $free $bx $bw $px $ky $kh] x y
   wm geometry $tip_win +$x+$y
   set tip_for $wdg
   set W(tiphide) [after $tip_linger [list opaw::tip_off $wdg]]
@@ -637,7 +732,19 @@ proc opaw::tip_off {wdg} {
 proc opaw::tip_forget {wdg} {
   variable W
   opaw::tip_off $wdg
-  unset -nocomplain W(tip,$wdg) W(tipcmd,$wdg) W(tipunder,$wdg)
+  ## (a control goes when its window is closed or built again: a menu that was
+  ## up there holds no <Enter> back in the next window)
+  unset -nocomplain W(tip,$wdg) W(tipcmd,$wdg) W(tipunder,$wdg) W(tipmenu) W(tipmenugone) W(tipmenuat)
+}
+
+## The info line's tip: what its mark `(one random draw)` stands for (the
+## sentence of opa::mm_note); nothing in a corner that has no mark.
+proc opaw::info_tip {w} {
+  variable W
+  if {![info exists W($w,id)]} { return {} }
+  set drawn [lindex [opa::mm_note $W($w,id)] 2]
+  if {$drawn eq {}} { return {} }
+  return "$drawn."
 }
 
 ## What a field's tip says: how to set it while it is the user's, and why it
@@ -970,7 +1077,11 @@ proc opaw::refresh_info {w} {
   set id $W($w,id)
   set ctx [opa::ctx $id]
   set parts {}
-  if {[dict get $ctx corner] ne {}} { lappend parts [dict get $ctx corner] }
+  set corner [dict get $ctx corner]
+  ## (a corner in which the model draws its mismatch: a mark beside its name;
+  ## the sentence is the info line's tip, opaw::info_tip)
+  if {[lindex [opa::mm_note $id] 2] ne {}} { set corner [string trim "$corner (one random draw)"] }
+  if {$corner ne {}} { lappend parts $corner }
   lappend parts "[opaw::field_text temp [dict get [opa::inputs $id] temp]] C"
   lappend parts "[file tail [dict get $ctx exe]]"
   if {[dict exists $ctx source]} { lappend parts [dict get $ctx source] }
@@ -1132,6 +1243,9 @@ proc opaw::rows_tip {w} {
   if {[info exists W($w,id)]} {
     set why [lindex [opa::mm_note $W($w,id)] 1]
     if {$why ne {}} { append t "\nNo figure there now: $why." }
+    ## the device's own rows, in a corner that draws the model's mismatch
+    set drawn [lindex [opa::mm_note $W($w,id)] 2]
+    if {$drawn ne {}} { append t "\n$drawn." }
   }
   return $t
 }
@@ -1394,13 +1508,17 @@ proc opaw::row_menu {w x y X Y} {
   set name [$tv identify row $x $y]
   if {$name eq {} || [string match head* $name]} { return }
   $tv selection set $name
-  tk_popup [opaw::row_menu_make $w $name] $X $Y
+  set m [opaw::row_menu_make $w $name]
+  tk_popup $m $X $Y
+  opaw::tip_menu $m
 }
 
 proc opaw::field_menu {w name X Y} {
   variable W
   if {![info exists W($w,id)]} { return }
-  tk_popup [opaw::field_menu_make $w $name] $X $Y
+  set m [opaw::field_menu_make $w $name]
+  tk_popup $m $X $Y
+  opaw::tip_menu $m
 }
 
 ## ------------------------------------------------------------------ the picture

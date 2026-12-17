@@ -3221,6 +3221,9 @@ proc opa::_mm_scan {model files} {
       why "the model libraries hold no sub-circuit named $model: its mismatch terms cannot be read"]
   }
   set n 0
+  ## (how many of the draws stand on a line that names sky130's switch for
+  ## its mismatch terms: opa::_mm_drawn)
+  set nsw 0
   set other {}
   set nested 0
   set onhead 0
@@ -3268,6 +3271,7 @@ proc opa::_mm_scan {model files} {
       set a [split [string range $line {*}$args] ,]
       if {[llength $a] != 3} { set other agauss; break }
       incr n
+      if {[regexp -nocase {\mMC_MM_SWITCH\M} $line]} { incr nsw }
       if {$incard} {
         incr ncard
         if {!$cardhas} { set cardhas 1; incr drawn }
@@ -3287,7 +3291,10 @@ proc opa::_mm_scan {model files} {
       why "the model $model writes a random term with ${other}() in a form the OP Analyzer does not step: no figure"]
   }
   if {$nested} {
-    return [dict create n 0 short "mismatch model not read" \
+    ## (the note of a draw under the switch in the model's own text goes with
+    ## it: the row has these words, and opa::_mm_drawn can still say what the
+    ## corner makes of the device's own rows)
+    return [dict create n 0 short "mismatch model not read" sw [expr {$nsw > 0}] \
       why "the model $model is built from other sub-circuits, whose mismatch terms the OP Analyzer does not read: no figure"]
   }
   if {$onhead} {
@@ -3315,7 +3322,207 @@ proc opa::_mm_scan {model files} {
   for {set k 1} {$k <= $n} {incr k} { append pl " opamm_$k=0" }
   set at [lsearch -exact $out @opamm@]
   set out [lreplace $out $at $at $pl]
-  return [dict create n $n name opamm_$model text [join $out \n]]
+  return [dict create n $n name opamm_$model text [join $out \n] sw [expr {$nsw > 0}]]
+}
+
+## What a model library file does to sky130's two switches (MC_MM_SWITCH for
+## its mismatch terms, MC_PR_SWITCH for its process terms), line by line in
+## the order of its text: a flat list of section (lower case; {} for a line
+## outside any), kind and value. Kind `mm` or `pr`: a `.param` line sets that
+## switch to the value (a `+` line counts as a `.param` line's continuation,
+## whatever it continues). Kind `read`: the line reads another file; the value
+## is that file's {path section} pair, the line taken as opa::_cmd_includes
+## takes it. Remembered per version of the file.
+namespace eval opa { variable mm_switch_of [dict create] }
+proc opa::_mm_switch_map {file} {
+  variable mm_switch_of
+  if {[catch {list [file mtime $file] [file size $file]} ver]} { return {} }
+  set key [list $file {*}$ver]
+  if {[dict exists $mm_switch_of $key]} { return [dict get $mm_switch_of $key] }
+  set map {}
+  if {![catch {open $file r} fh]} {
+    set text [read $fh]
+    close $fh
+    set in {}
+    ## (only the lines that open or close a section, the ones that read a file
+    ## and the ones that name a switch are looked at)
+    foreach line [regexp -all -inline -line -nocase {^(?:[ \t]*\.(?:include|inc|lib|endl)\M.*|.*\mMC_(?:MM|PR)_SWITCH\M.*)$} $text] {
+      if {![regexp -nocase {^[ \t]*\.(include|inc|lib|endl)\M[ \t]*(.*)$} $line -> word rest]} {
+        foreach {k v} [opa::_mm_switch_values $line] { lappend map $in $k $v }
+        continue
+      }
+      set word [string tolower $word]
+      set rest [string trim $rest]
+      if {$word eq {endl}} { set in {}; continue }
+      if {$word eq {lib} && ![regexp {\S\s+\S} $rest]} {
+        set in [string tolower [string trim $rest "\"'"]]
+        continue
+      }
+      set path {}
+      set sec {}
+      if {![regexp {^"([^"]+)"\s*(\S*)} $rest -> path sec] && ![regexp {^'([^']+)'\s*(\S*)} $rest -> path sec]} {
+        regexp {^(\S+)\s*(\S*)} $rest -> path sec
+      }
+      if {$path eq {}} { continue }
+      if {$word ne {lib}} { set sec {} }
+      if {[file pathtype $path] ne {absolute}} { set path [file join [file dirname $file] $path] }
+      if {[file isfile $path]} { lappend map $in read [list $path [string tolower [string trim $sec "\"'"]]] }
+    }
+  }
+  dict for {k v} $mm_switch_of { if {[lindex $k 0] eq $file} { dict unset mm_switch_of $k } }
+  dict set mm_switch_of $key $map
+  return $map
+}
+
+## The settings one line gives the two switches, as a flat list of switch
+## (`mm`, `pr`) and value: a `.param` line or a `+` line, its comment left out.
+## A value is 0 (a plain number that is zero), 1 (any other plain number) or ?
+## (anything else: an expression, a brace's name, a number with a scale
+## letter). The number is read as text: 08 is a number here.
+proc opa::_mm_switch_values {line} {
+  set code [lindex [opa::_mm_code $line] 0]
+  if {![regexp -nocase {^\s*(\.param\M|\+)} $code]} { return {} }
+  set out {}
+  foreach {all name v} [regexp -all -inline -nocase {\mMC_(MM|PR)_SWITCH\s*=\s*([^\s=]+)} $code] {
+    set v [string trim $v "{}\"'"]
+    if {![regexp {^[+-]?([0-9]+\.?[0-9]*|\.[0-9]+)([eE][+-]?[0-9]+)?$} $v]} {
+      set v ?
+    } elseif {[regexp {^[+-]?[0.]*([eE].*)?$} $v]} {
+      set v 0
+    } else {
+      set v 1
+    }
+    lappend out [string tolower $name] $v
+  }
+  return $out
+}
+
+## What one file leaves the two switches at, as a dict that has `mm` and `pr`
+## only where the file sets them: its lines in the order of the text, a line
+## that reads another file standing for what that file leaves in turn. Read
+## by a section's name, the lines outside any section count first and then
+## the section's; read whole (`sec` empty, an `.include` line), the settings
+## outside any section count and the read lines of every section, which is
+## what the loader follows (opa::_cmd_includes). `memovar` names the caller's
+## dict of the files answered in this walk, so a file is worked out once.
+proc opa::_mm_switch_file {f sec memovar} {
+  upvar 1 $memovar memo
+  set pair [list $f $sec]
+  if {[dict exists $memo $pair]} { return [dict get $memo $pair] }
+  if {[dict size $memo] >= 400} { return {} }
+  ## (set before the walk goes down, so that a file which reads itself ends)
+  dict set memo $pair {}
+  set map [opa::_mm_switch_map $f]
+  set got [dict create]
+  foreach part [lsort -unique [list {} $sec]] {
+    foreach {in k v} $map {
+      if {$k eq {read}} {
+        if {$sec ne {} && $in ne $part} { continue }
+        set got [dict merge $got [opa::_mm_switch_file {*}$v memo]]
+      } elseif {$in eq $part} {
+        dict set got $k $v
+      }
+    }
+  }
+  dict set memo $pair $got
+  return $got
+}
+
+## What the corner sets the two switches to: {mm pr}, each 0 (off), 1 (on), ?
+## (set, but not by a plain number) or {} (set nowhere). Read as the loader
+## reads the libraries (opa::_cmd_includes): the section each `.lib` line of
+## the head names, the files of the head's `.include` lines, and the files
+## those read in turn. Where a switch is set more than once the last setting
+## in the order of the text holds: a line that reads another file counts at
+## its own place, so a `.param` line after it holds over what that file sets
+## and one before it does not (opa::_mm_switch_file). The head's own `.param`
+## lines (a variable of the bench) are read too: one that sets a switch
+## another way than the libraries do gives ?. With `as` given, a library of
+## the head that has a section of that name is read as if the head named it.
+proc opa::_mm_switch {ctx {as {}}} {
+  set lib [dict create mm {} pr {}]
+  set own [dict create mm {} pr {}]
+  set todo {}
+  if {[dict exists $ctx head]} {
+    foreach h [dict get $ctx head] {
+      if {![regexp -nocase {^\s*\.(include|inc|lib)\M\s*(.*)$} $h -> word rest]} {
+        foreach {k v} [opa::_mm_switch_values $h] { dict set own $k $v }
+        continue
+      }
+      set rest [string trim $rest]
+      set path {}
+      set sec {}
+      if {![regexp {^"([^"]+)"\s*(\S*)} $rest -> path sec] && ![regexp {^'([^']+)'\s*(\S*)} $rest -> path sec]} {
+        regexp {^(\S+)\s*(\S*)} $rest -> path sec
+      }
+      if {[string tolower $word] ne {lib}} { set sec {} }
+      set sec [string tolower [string trim $sec "\"'"]]
+      if {$path eq {} || ![file isfile $path]} { continue }
+      if {$as ne {} && $sec ne {} && $as in [opa::_lib_sections $path]} { set sec [string tolower $as] }
+      set pair [list $path $sec]
+      if {$pair ni $todo} { lappend todo $pair }
+    }
+  }
+  set memo [dict create]
+  foreach pair $todo { set lib [dict merge $lib [opa::_mm_switch_file {*}$pair memo]] }
+  set out {}
+  foreach k {mm pr} {
+    set a [dict get $own $k]
+    set b [dict get $lib $k]
+    if {$a ne {} && $b ne {} && $a ne $b} {
+      lappend out ?
+    } elseif {$a ne {}} {
+      lappend out $a
+    } else {
+      lappend out $b
+    }
+  }
+  return $out
+}
+
+## What is said of the device's OWN rows in a corner that switches the model's
+## random draws on, or {} (issue 2316). The device's own ngspice reads the
+## model as the corner gives it: with the switch on, every row it answers is
+## for one draw of the model's mismatch, not for the typical device. (Which
+## draw: with a seed in the deck, as every bench's has, the same one at every
+## solve; in a deck with no seed the simulator draws again when the deck is
+## read again, which every change of a size asks for. The sentence says
+## neither.) The row of the matched pair is not such a draw (the twins make
+## none), unless the corner switches the process terms on as well: the
+## sentence then speaks of every row. Said where the scan found a draw of the
+## model under that switch and the corner is read as setting it on. A corner
+## of the same libraries is named as the way out only where it is read as
+## setting the mismatch switch off and the process switch off or nowhere; a
+## corner's name is said once, and with no name the sentence begins without.
+proc opa::_mm_drawn {ctx plan} {
+  if {![dict exists $plan sw] || ![dict get $plan sw]} { return {} }
+  lassign [opa::_mm_switch $ctx] mm pr
+  if {$mm ne {1}} { return {} }
+  set names {}
+  if {[dict exists $ctx corner]} {
+    foreach c [split [dict get $ctx corner] ,] {
+      set c [string trim $c]
+      if {$c ne {} && $c ni $names} { lappend names $c }
+    }
+  }
+  set cands {}
+  foreach c $names { if {[regsub {_mm$} $c {} plain] && $plain ni $cands} { lappend cands $plain } }
+  foreach h [dict get $ctx head] {
+    if {[regexp {^\.lib\s+(\S+)\s+(\S+)\s*$} $h -> file sec]} {
+      foreach c [opa::_lib_sections $file] { if {$c ni $cands} { lappend cands $c } }
+    }
+  }
+  set cure {}
+  foreach c $cands {
+    if {$c in $names} { continue }
+    lassign [opa::_mm_switch $ctx $c] cm cp
+    if {$cm eq {0} && $cp in {0 {}}} { set cure "; the corner $c makes no draw"; break }
+  }
+  set rows "every row but [opa::label dvgs_sigma]"
+  if {$pr eq {1}} { set rows "every row" }
+  set where "The model"
+  if {[llength $names]} { set where "In the corner [join $names {, }] the model" }
+  return "$where draws its mismatch at random: $rows is for one such draw of this transistor, not for the typical one$cure"
 }
 
 ## The deck of the twins. Every twin is the device at the gate, drain and bulk
@@ -3374,13 +3581,23 @@ proc opa::mm_deck {ctx in plan} {
 
 ## What the row says: {words sentence}. The words stand to the right of the
 ## figure, or in its place when there is none; the sentence says why not.
+## In a corner that switches the model's random draws on there is a third
+## element: the sentence about the device's own rows (opa::_mm_drawn).
 proc opa::mm_note {id} {
   variable A
   variable mm_words
   if {![info exists A($id,mm)]} { return [list {} {}] }
-  if {[dict exists $A($id,out) dvgs_sigma]} { return [list $mm_words {}] }
-  if {$A($id,state) ne {ready} || ![dict size $A($id,out)]} { return [list {} {}] }
-  return [list [dict get $A($id,mm) short] [dict get $A($id,mm) why]]
+  if {[dict exists $A($id,out) dvgs_sigma]} {
+    set r [list $mm_words {}]
+  } elseif {$A($id,state) ne {ready} || ![dict size $A($id,out)]} {
+    set r [list {} {}]
+  } else {
+    set r [list [dict get $A($id,mm) short] [dict get $A($id,mm) why]]
+  }
+  if {[dict exists $A($id,mm) drawn] && [dict get $A($id,mm) drawn] ne {}} {
+    lappend r [dict get $A($id,mm) drawn]
+  }
+  return $r
 }
 
 ## What a row carries beside its three figures; {} for every row but the one of
@@ -3430,6 +3647,9 @@ proc opa::_mm_connect {id} {
     opa::_mm_off $id "mismatch model not read" "the model's mismatch terms could not be read: $plan"
     return
   }
+  ## (what the corner makes of the device's own rows, also where the row has
+  ## words and no figure; nothing here can fail the analyzer or the row)
+  if {![catch {opa::_mm_drawn $ctx $plan} drawn]} { dict set A($id,mm) drawn $drawn }
   if {[dict exists $plan why]} {
     opa::_mm_off $id [dict get $plan short] [dict get $plan why]
     return

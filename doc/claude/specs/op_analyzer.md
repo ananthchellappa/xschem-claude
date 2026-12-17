@@ -94,8 +94,18 @@ the window (`op_analyze`, `op_design`); and what was decided for what comes afte
   under its own (`opaw::tip_under`: the Design row's first control, for the
   operating point) goes beside the window instead, level with the control's
   top, right of the window or else left of it, so that it lies over nothing of
-  the window; with room on neither side it goes under the control (issue
-  2282). It goes by itself after `opaw::tip_linger`, so the tip of
+  the window (issue 2282); with room on neither side (a screen 1366 wide has
+  it only with the window at an edge) it goes above the control, and with no
+  room there under it (issue 2315). Each of these places is taken only where
+  it holds the tip whole on the screen; where none does, the tip is moved
+  onto the screen and lies over one end of the control, never over the row
+  the pointer is on (`opaw::tip_place`).
+  The `<Enter>` that a right-click menu of the window brings when it closes
+  arms no tip (`opaw::tip_after_menu`): the tip comes when the pointer has
+  left the control and come back. (Only an `<Enter>` of the control the
+  pointer was on when the menu went counts as the menu's, and only within
+  `opaw::tip_menu_wait` of the menu's going, which `opaw::tip_menu_gone`
+  notes; the lists of the boxes are no such menu.) It goes by itself after `opaw::tip_linger`, so the tip of
   the operating point does not lie over the row under it while the numbers are
   read. It also goes when the pointer leaves, on a click, on a key and
   on a turn of the wheel: its bind tag is the control's first, so the wheel and
@@ -766,6 +776,26 @@ and this current forced. The tip of the operating point says which
   (`opaw::rows_tip`). A second ngspice that did not answer is not started again
   until the device's own is (`opa::connect`: another corner, or the window
   opened again; `Reset to sim` starts neither). `opa::mm_on 0` starts none.
+* **The device's own rows in a corner that draws** (issue 2316). In a corner
+  in which the PDK switches its mismatch terms on (sky130's `tt_mm` and the
+  like) the device's own ngspice reads the model as that corner gives it:
+  every row but this one is for one random draw of this transistor, not for
+  the typical one. (With the seed that `opa::run_setup` puts into a bench's
+  deck the draw is the same at every solve; only a deck with no seed draws
+  again when a size changes.) `opa::_mm_drawn` tells such a corner from the
+  text: the scan found a draw under sky130's switch `MC_MM_SWITCH` (the note
+  is kept where the scan gives the row words because the model is built
+  from other sub-circuits), and the corner is read as setting that switch on
+  (`opa::_mm_switch`: the head's libraries walked as the loader walks them,
+  `opa::_cmd_includes`; the last setting in the order of the text holds, a
+  line that reads another file counting at its own place). `opa::mm_note` carries one
+  sentence as a third element, which ends the tip of the operating point
+  (`opaw::rows_tip`) and is the tip of the info line, where a mark stands
+  beside the corner's name, `tt_mm (one random draw)` (`opaw::refresh_info`,
+  `opaw::info_tip`). The sentence names a corner of the same libraries that
+  is read as making no draw (the mismatch switch off, the process switch off
+  or absent), and speaks of every row where the process switch is on as
+  well. The draws are not held off.
 * **Checked** against Monte Carlo runs of the PDK's own model in its mismatch
   corner and of a two-draw model made for it, on both simulators: the table is
   in `doc/claude/left_1915_batch/receipts/R14-N1-fix.md`, the scripts in the

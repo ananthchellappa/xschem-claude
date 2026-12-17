@@ -4223,6 +4223,48 @@ startup_quiz::add opa-pair-mismatch {
          && [P_body ::opaw::refresh_rows {opa::row_note $id $name}]
          && [P_body ::opa::_mm_scan {applies no mismatch term}]}
 }
+startup_quiz::add opa-mm-corner-draw {
+  type mc  kind howto  topic {OP Analyzer, matching}
+  q   {In the OP Analyzer you choose the corner tt_mm, and the same transistor shows
+       another drain current and another threshold than in tt. Why, and where does
+       the window say so?}
+  a   {{Such a corner draws the model's mismatch at random; a mark in the info line
+        and the table's tip say so}
+       {The solve has not converged: press Reset to sim until the figures settle}
+       {In such a corner the row sigma(dVGS) is added to the drain current}
+       {The window reads the bench's last Monte Carlo run, one sample after another}}
+  ok  0
+  why {The corners named ..._mm switch the model's own mismatch terms on. The device's
+       ngspice then reads one random draw of them: id, vth and the rows worked out
+       from them are those of one sample, not of the typical transistor.
+       sigma(dVGS) is no such draw and reads as it does in tt. The info line shows
+       (one random draw) beside the corner's name; the table's tip says it in full
+       and names the corner that makes no draw.}
+  proof {[P_proc ::opa::_mm_drawn]
+         && [P_body ::opa::_mm_drawn {is for one such draw of this transistor}]
+         && [P_body ::opaw::rows_tip {lindex [opa::mm_note $W($w,id)] 2}]
+         && [P_body ::opaw::refresh_info {(one random draw)}]}
+}
+startup_quiz::add opa-tall-tip-place {
+  type mc  kind howto  topic {OP Analyzer, tips}
+  q   {The tip of the OP Analyzer's operating point is taller than the room under the
+       table. Where does it show?}
+  a   {{Beside the window where the screen has room; else above the table, where it
+        has room there}
+       {Always under the table, over the Design row: press Escape to take it away}
+       {In the Command window, as lines of text}
+       {In a pane of its own that takes the place of the device's picture}}
+  ok  0
+  why {A tall tip stands right of the window, or left of it. On a narrow screen with
+       room on neither side it goes above the table, where the screen has room
+       there, else under it; it is always whole on the screen. After `Set ... as
+       target` from the right-click menu no tip comes while the pointer rests, so
+       the answer in the Design row can be read. Move the pointer off the table
+       and back for the tip.}
+  proof {[P_body ::opaw::tip_place {return [list $tx [expr {$y - $gap - $th}] above]}]
+         && [P_proc ::opaw::tip_after_menu]
+         && [P_body ::opaw::tip_arm {opaw::tip_after_menu $wdg}]}
+}
 startup_quiz::add cad-find {
   type tf  kind shipped  topic {Cadence profile}
   q   {In the Cadence profile, Ctrl+Shift+G opens a Find Navigator that finds ports,

@@ -11,7 +11,10 @@
 ## simulator it finds: the one ASE-L would run, the stock one in /usr/bin when
 ## that is another program, and the one OPA_TEST_NGSPICE names. Band W needs a
 ## display. Where one of those is missing each row prints a `skip:` line that
-## names it.
+## names it. Rows Q2315 are issue 2315's (where the operating point's tall tip
+## goes when the screen has no room beside the window, and the tip after a
+## right-click menu): on the rule alone, and in the window with the display's
+## real pointer.
 
 set fail 0; set npass 0; set ran {}
 proc check {name got exp} {
@@ -615,8 +618,74 @@ if {!$have_srv || ![llength $exes]} {
   }
 }
 
+## ------------------------------ Q2315: where a tall tip goes (the rule, pure)
+## Issue 2315. A tip taller than the room under its control goes beside the
+## window; a screen 1366 wide has that room only with the window at an edge.
+## With room on neither side the tip goes above its control where the screen
+## has room there, and under it, as it always went, where it has not. The
+## control stands at (x, y) and is 400 x 300; the tip is 422 x 144; the window
+## is 940 wide.
+if {[info commands ::opaw::tip_place] eq {}} {
+  foreach r {Q2315-1 Q2315-2 Q2315-3 Q2315-4 Q2315-5 Q2315-10 Q2315-11 Q2315-12} { skip $r "the OP Analyzer's window code is not loaded here" }
+} else {
+  check {Q2315-1 a screen 1366 wide, the window in the middle: neither side has room, and the tip goes above its control, 3 pixels over its top, at its left edge} \
+    [opaw::tip_place 700 300 400 300 422 144 1366 768 82 213 940] {700 153 above}
+  check {Q2315-2 the same with the control too near the screen's top (146 pixels where the tip needs 147): the tip goes under the control, where it always went; with exactly 147 it goes above} \
+    [list [opaw::tip_place 700 146 400 300 422 144 1366 768 82 213 940] [opaw::tip_place 700 147 400 300 422 144 1366 768 82 213 940]] \
+    {{700 449 below} {700 0 above}}
+  check {Q2315-3 a side with room still comes first: right of the window on a screen 1920 wide, left of it where only the left has room} \
+    [list [opaw::tip_place 700 300 400 300 422 144 1920 1080 82 213 940] [opaw::tip_place 900 300 400 300 422 144 1366 768 82 426 940]] \
+    {{1156 300 right} {1 300 left}}
+  check {Q2315-4 above its control the tip keeps inside the screen: one that would run off the right edge is moved left} \
+    [opaw::tip_place 1000 300 300 300 422 144 1366 768 82 300 1000] {944 153 above}
+  check {Q2315-5 a tip that fits in the room under its control goes under it on that screen too, and a call with no room named places as it always did} \
+    [list [opaw::tip_place 700 300 400 300 422 59 1366 768 82 213 940] [opaw::tip_place 700 300 400 300 422 144 1366 768]] \
+    {{700 603 below} {700 603 below}}
+  ## A tip that fits neither beside the window nor above its control nor under
+  ## it is moved onto the screen. The sizes are the window's own on a screen
+  ## of 768 lines: the table 527 x 357 at 394,59 of a window 940 x 561, and
+  ## the tip of a mismatch corner, 422 x 212 (issue 2316's sentence is its
+  ## last paragraph); with the font button pressed once and twice the window,
+  ## the table and the tip are larger. `place` answers the rule's words for a
+  ## call the code does not take, so that such a row is red and the next runs.
+  proc place {args} { if {[catch {opaw::tip_place {*}$args} r]} { return "error: [lindex [split $r \n] 0]" }; return $r }
+  check {Q2315-10 the table 141 lines under the top of a 768-line screen, room on neither side: the tip of a mismatch corner fits neither above (it needs 215 lines) nor under the table, and is moved up until it is whole on the screen (over the table's last line); with the table 215 lines down it goes above, with 137 under} \
+    [list [place 608 200 527 357 422 212 1366 768 60 213 940] [place 608 215 527 357 422 212 1366 768 60 213 940] \
+          [place 608 196 527 357 422 212 1366 768 60 213 940]] \
+    {{608 556 low} {608 0 above} {608 556 below}}
+  check {Q2315-11 moved onto the screen the tip stays off the row the pointer is on: with the pointer on the table's last row it goes to the screen's top instead (over the table's first lines); a tip taller than half the screen, which lies over that row either way, goes sideways off the pointer, right of it or else left of it} \
+    [list [place 608 200 527 357 422 212 1366 768 60 213 940 648 300 20] [place 608 200 527 357 422 212 1366 768 60 213 940 648 537 20] \
+          [place 608 100 527 600 422 400 1366 768 60 213 940 700 380 20] [place 608 100 527 600 422 400 1366 768 60 213 940 1000 380 20]] \
+    {{608 556 low} {608 0 high} {716 0 high} {562 0 high}}
+  ## every place of the window's top on a 768-line screen, at the left edge,
+  ## in the middle and at the right edge, at the three fonts, on screens 1366
+  ## and 1024 wide: first with no pointer named, then with the pointer on
+  ## every row of the table in turn
+  set off 0; set offp 0; set over 0; set moved 0
+  foreach {ww wh ox oy w h tw th rh} {940 561 394 59 527 357 422 212 20  1019 609 407 63 593 391 472 236 22  1108 633 423 65 666 408 520 248 24} {
+    foreach {sw sh} {1366 768 1024 768} {
+      foreach cx [list 1 [expr {($sw - $ww) / 2}] [expr {$sw - $ww - 1}]] {
+        for {set cy 20} {$cy <= $sh - $wh - 1} {incr cy} {
+          set x [expr {$cx + $ox}]
+          set y [expr {$cy + $oy}]
+          lassign [place $x $y $w $h $tw $th $sw $sh 60 $cx $ww] tx ty side
+          if {![string is integer -strict $ty] || $tx < 0 || $ty < 0 || $tx + $tw > $sw || $ty + $th > $sh} { incr off }
+          for {set ky [expr {$y + $rh}]} {$ky + $rh <= $y + $h} {incr ky $rh} {
+            lassign [place $x $y $w $h $tw $th $sw $sh 60 $cx $ww [expr {$x + 40}] $ky $rh] tx ty side
+            if {![string is integer -strict $ty] || $tx < 0 || $ty < 0 || $tx + $tw > $sw || $ty + $th > $sh} { incr offp; continue }
+            if {$tx < $x + $w && $x < $tx + $tw && $ty < $ky + $rh && $ky < $ty + $th} { incr over }
+            if {$side in {low high}} { incr moved }
+          }
+        }
+      }
+    }
+  }
+  check {Q2315-12 at every place of the window's top on a 768-line screen, at the three fonts, the tip of a mismatch corner is whole on the screen: with no pointer named, and with the pointer on every row of the table in turn, where it also never lies over that row (some of those places are ones where the tip had to be moved onto the screen)} \
+    [list $off $offp $over [expr {$moved > 0}]] {0 0 0 1}
+}
+
 ## ----------------------------------------------------- W: the window's row
-set W_ROWS {W1 W2 W3 W4 W9 W10 W11 W7 W8 W5 W6}
+set W_ROWS {W1 W2 W3 W4 W9 W10 W11 W7 W8 W5 W6 Q2315-6 Q2315-7 Q2315-8 Q2315-9 Q2315-13 Q2315-14 Q2315-15}
 if {[catch {winfo exists .}] || [info commands ::opaw::key] eq {}} {
   foreach r $W_ROWS { skip $r "needs a display (the window's row): run on the display arm" }
 } elseif {!$have_srv || ![llength $exes]} {
@@ -679,6 +748,10 @@ if {[catch {winfo exists .}] || [info commands ::opaw::key] eq {}} {
   ## lose the pointer, and that control's own tip binding takes the tip down
   ## (the pointer of this display is wherever a suite before left it).
   proc tipbox {tv} {
+    ## (a tip already on its way for the table is taken back first: the pointer
+    ## of this display may rest on the table, and opaw::tip_show called by hand
+    ## forgets a timer that is still to come, which would show a tip later)
+    opaw::tip_off $tv
     opaw::tip_show $tv
     update idletasks
     set t $::opaw::tip_win
@@ -805,6 +878,179 @@ if {[catch {winfo exists .}] || [info commands ::opaw::key] eq {}} {
           $st2 [expr {[relerr [expr {$w2 / $w1}] 2] < 0.15}] [expr {[relerr [expr {$l2 / $l1}] 2] < 0.15}] \
           [expr {[relerr [opa::parse [lindex [$tv item dvgs_sigma -values] 0]] [expr {$v0 / 4.0}]] < 0.03}] [$Le get]] \
     [list {W L nf mult W*L} ready W*L readonly 1 ready 1 1 1 [opaw::field_text len $l2]]
+  ## ---- issue 2315: the tall tip where the screen has room on neither side of
+  ## the window, and the tip after a right-click menu (design mode off first).
+  set ::opaw::W(.opa,dzon) 0
+  opaw::do .opa design
+  settle
+  ## A window with room on neither side on this screen: as wide as that takes,
+  ## in the middle, its table far enough under the screen's top for the tip.
+  set t0box [tipbox $tv]
+  set tw [expr {[lindex $t0box 2] - [lindex $t0box 0]}]
+  set th [expr {[lindex $t0box 3] - [lindex $t0box 1]}]
+  set sw [winfo screenwidth .]
+  set gw [winfo width .opa]
+  set gh [winfo height .opa]
+  set ww [expr {max($gw, $sw - 2 * ($tw + 3) + 40)}]
+  set wx [expr {($sw - $ww) / 2}]
+  wm geometry .opa ${ww}x$gh+$wx+[expr {$th + 20}]
+  sized .opa $ww
+  ## (the window manager moves the window in its own time)
+  set t0 [clock milliseconds]
+  while {[winfo rooty $tv] < $th + 3 || abs([winfo rootx .opa] - $wx) > 40} {
+    if {[clock milliseconds] - $t0 > 20000} { puts "note: Q2315-6 gave up waiting for the window's place: it is at [winfo rootx .opa],[winfo rooty .opa]"; break }
+    update; after 20
+  }
+  update
+  set bx [winfo rootx .opa]
+  set bw [winfo width .opa]
+  set tb [tipbox $tv]
+  check {Q2315-6 in a window with room for the tip on neither side (both said first) and room above the table, the tip of the operating point lies over no part of the Design row and no part of the table: it stands above the table, 3 pixels over its top, inside the screen} \
+    [list [expr {$bx + $bw + 3 + $tw > $sw}] [expr {$bx - 3 - $tw < 0}] [meets $tb [rootbox .opa.dz]] [meets $tb [rootbox $tv]] \
+          [expr {[lindex $tb 3] == [winfo rooty $tv] - 3}] [expr {[lindex $tb 1] >= 0}]] {1 1 0 0 1 1}
+  ## The tip after a right-click menu, with the real pointer of this display.
+  ## A binding of these rows on the table counts the <Enter> events the table
+  ## gets, so that what follows the menu's closing is read after that event
+  ## has come.
+  proc until {script ms} {
+    set t0 [clock milliseconds]
+    while {![uplevel #0 $script]} { if {[clock milliseconds] - $t0 > $ms} { return 0 }; update; after 20 }
+    return 1
+  }
+  proc stay {ms} { set t0 [clock milliseconds]; while {[clock milliseconds] - $t0 < $ms} { update; after 20 }; update }
+  lassign [winfo pointerxy .] p0x p0y
+  set was_delay $::opaw::tip_delay
+  set ::opaw::tip_delay 100
+  set ::q_enter 0
+  bind $tv <Enter> {+incr ::q_enter}
+  raise .opa
+  update
+  $tv see id
+  update
+  lassign [$tv bbox id] rx ry rw rh
+  set px [expr {$rx + 40}]
+  set py [expr {$ry + $rh / 2}]
+  set pX [expr {[winfo rootx $tv] + $px}]
+  set pY [expr {[winfo rooty $tv] + $py}]
+  ## (off the table first, so that the pointer's coming is an arrival)
+  event generate .opa.body.pic <Motion> -warp 1 -x 20 -y 20
+  stay 200
+  event generate $tv <Motion> -warp 1 -x $px -y $py
+  set came [until {expr {[opaw::tip_now] eq $::tv}} 10000]
+  set under [expr {[winfo containing {*}[winfo pointerxy .]] eq $tv}]
+  ## the right-click: its press takes the tip down, then the menu comes up at
+  ## the pointer; it is closed with the pointer still on it, by the command
+  ## that Escape and a click on an entry both close a menu with (a generated
+  ## key would go to whichever window has the keyboard)
+  opaw::tip_off $tv
+  opaw::row_menu .opa $px $py $pX $pY
+  set up [until {expr {[winfo exists .opa.popup] && [winfo ismapped .opa.popup]}} 5000]
+  stay 300
+  set e2 $::q_enter
+  if {$up} { tk::MenuUnpost .opa.popup }
+  set back [until {expr {$::q_enter > $::e2}} 10000]
+  update
+  set armed [info exists ::opaw::W(tipafter,$tv)]
+  stay 700
+  set tip1 [opaw::tip_now]
+  ## the pointer leaves the table and comes back: the tip is there again
+  event generate .opa.body.pic <Motion> -warp 1 -x 20 -y 20
+  stay 200
+  event generate $tv <Motion> -warp 1 -x $px -y $py
+  set again [until {expr {[opaw::tip_now] eq $::tv}} 10000]
+  check {Q2315-7 the pointer comes to the table (it is on it) and its tip shows; a right-click menu comes up at the pointer and is closed with the pointer on it: the table gets its <Enter>, no tip is armed by it and none shows; when the pointer has left the table and come back the tip shows again} \
+    [list $under $came $up $back $armed $tip1 $again] {1 1 1 1 0 {} 1}
+  ## the same with the pointer moved off the menu, onto the table beside it,
+  ## before the menu is closed
+  opaw::tip_off $tv
+  opaw::row_menu .opa $px $py $pX $pY
+  set up [until {expr {[winfo exists .opa.popup] && [winfo ismapped .opa.popup]}} 5000]
+  event generate $tv <Motion> -warp 1 -x [expr {$px - 30}] -y [expr {$py - 8}]
+  stay 300
+  set e2 $::q_enter
+  if {$up} { tk::MenuUnpost .opa.popup }
+  set back [until {expr {$::q_enter > $::e2}} 10000]
+  update
+  set armed [info exists ::opaw::W(tipafter,$tv)]
+  stay 700
+  check {Q2315-8 the menu closed while the pointer rests on the table beside it: the table gets its <Enter>, no tip is armed by it and none shows} \
+    [list $up $back $armed [opaw::tip_now]] {1 1 0 {}}
+  ## a menu closed with the pointer on no control of the window (left of the
+  ## window, which stands in the middle of the screen) brings the table no
+  ## <Enter>: the pointer's next coming to the table, later, is an arrival
+  opaw::tip_off $tv
+  opaw::row_menu .opa $px $py $pX $pY
+  set up [until {expr {[winfo exists .opa.popup] && [winfo ismapped .opa.popup]}} 5000]
+  event generate .opa <Motion> -warp 1 -x -60 -y 100
+  stay 300
+  set out [expr {[winfo containing {*}[winfo pointerxy .]] ni [list $tv .opa.popup]}]
+  set e2 $::q_enter
+  if {$up} { tk::MenuUnpost .opa.popup }
+  ## (longer than the window waits for the <Enter> of a menu's going)
+  set wait 900
+  if {[info exists ::opaw::tip_menu_wait]} { set wait [expr {$::opaw::tip_menu_wait + 400}] }
+  stay $wait
+  set none [expr {$::q_enter == $::e2}]
+  event generate $tv <Motion> -warp 1 -x $px -y $py
+  set came [until {expr {[opaw::tip_now] eq $::tv}} 10000]
+  check {Q2315-9 the menu closed with the pointer left of the window, on no control of it: the table gets no <Enter> from that; the pointer's coming to the table later shows its tip} \
+    [list $up $out $none $came] {1 1 1 1}
+  ## the same with the pointer back on the table at once: the menu's going
+  ## brought the table no <Enter>, so this one is the pointer's own
+  opaw::tip_off $tv
+  opaw::row_menu .opa $px $py $pX $pY
+  set up [until {expr {[winfo exists .opa.popup] && [winfo ismapped .opa.popup]}} 5000]
+  event generate .opa <Motion> -warp 1 -x -60 -y 100
+  stay 300
+  if {$up} { tk::MenuUnpost .opa.popup }
+  update
+  event generate $tv <Motion> -warp 1 -x $px -y $py
+  set came [until {expr {[opaw::tip_now] eq $::tv}} 3000]
+  check {Q2315-13 the menu closed with the pointer left of the window and the pointer back on the table at once: its tip shows (the menu brought that arrival no more than a later one)} \
+    [list $up $came] {1 1}
+  ## the list of a box opened and closed with the pointer resting on the box:
+  ## no right-click menu of the window was up, and the box's own tip comes
+  ## back as it always did
+  set ::q_box {}
+  foreach b [list $::opaw::W(.opa,corner) .opa.dz.knob .opa.dz.target] {
+    if {[winfo exists $b] && [winfo class $b] eq {TCombobox} && [$b instate !disabled] && [opaw::has_tip $b]} { set ::q_box $b; break }
+  }
+  if {$::q_box eq {}} {
+    skip Q2315-14 "no box of the window with a list and a tip is enabled here"
+  } else {
+    opaw::tip_off $tv
+    set ::q_benter 0
+    bind $::q_box <Enter> {+incr ::q_benter}
+    event generate $::q_box <Motion> -warp 1 -x 12 -y 8
+    set first [until {expr {[opaw::tip_now] eq $::q_box}} 5000]
+    ttk::combobox::Post $::q_box
+    stay 300
+    set posted [winfo ismapped [ttk::combobox::PopdownWindow $::q_box]]
+    set e3 $::q_benter
+    ttk::combobox::Unpost $::q_box
+    set back [until {expr {$::q_benter > $::e3}} 5000]
+    set again [until {expr {[opaw::tip_now] eq $::q_box}} 3000]
+    check {Q2315-14 the pointer rests on a box of the window and its tip shows; the box's list is opened and closed again: the box gets an <Enter>, and its tip comes back} \
+      [list $first $posted $back $again] {1 1 1 1}
+    opaw::tip_off $::q_box
+  }
+  ## what the rule is told of the pointer: where it is, and the row it is on
+  event generate $tv <Motion> -warp 1 -x $px -y $py
+  stay 200
+  rename ::opaw::tip_place ::opaw::q_tip_place
+  proc ::opaw::tip_place {args} { set ::q_placed $args; return [::opaw::q_tip_place {*}$args] }
+  set ::q_placed {}
+  tipbox $tv
+  rename ::opaw::tip_place {}
+  rename ::opaw::q_tip_place ::opaw::tip_place
+  lassign [$tv bbox id] rx ry rw rh
+  check {Q2315-15 with the pointer on the row id of the table, the rule that places the table's tip is told the pointer's place and that row's top and height on the screen} \
+    [list [lrange $::q_placed 11 end] [winfo containing {*}[winfo pointerxy .]]] \
+    [list [list [lindex [winfo pointerxy .] 0] [expr {[winfo rooty $tv] + $ry}] $rh] $tv]
+  set ::opaw::tip_delay $was_delay
+  opaw::tip_off $tv
+  event generate . <Motion> -warp 1 -x [expr {$p0x - [winfo rootx .]}] -y [expr {$p0y - [winfo rooty .]}]
+  update
   opaw::close
   set ::autosave_backup $ab
 }
