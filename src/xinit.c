@@ -2311,7 +2311,11 @@ void toggle_fullscreen(const char *topwin)
     tclvareval("pack forget ", xctx->top_path, ".drw", NULL);
     tclvareval("pack ", xctx->top_path, ".statusbar  -side bottom -fill x", NULL);
     tclvareval("pack ", xctx->top_path, ".drw  -side right -fill both -expand true", NULL);
-    tclvareval(toplevel, " configure -menu .menubar", NULL);
+    /* the window's OWN bar, <window>.menubar. A second window was handed the main window's
+     * here, whose menus make the MAIN window current when they are posted: a pick in the
+     * second window's bar was then carried out in the main window's sheet, the fault of
+     * issue 1720 back through this door (issue 2327, row K2327-W4) */
+    tclvareval(toplevel, " configure -menu ", xctx->top_path, ".menubar", NULL);
     if(tclgetboolvar("tabbed_interface")) {
       tclvareval("pack_tabs", NULL);
     }

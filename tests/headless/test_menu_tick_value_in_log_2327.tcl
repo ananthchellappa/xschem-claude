@@ -19,7 +19,7 @@
 #             is taken for a menu of Tk's own
 #   S2327-P*  the entry Highlight > `View only Probes`: the engine's command with no word (the
 #             switch, as before) and with 0 or 1 (every arm); on a display the entry, which
-#             gives its tick, and the key 5, which is as it was
+#             gives its tick, and the key 5, which writes what the entry's pick writes
 #   S2327-L*  a display: a session in a second xschem with the session log on, the picks made
 #             in the main window's own menu bar (`<menu> invoke <index>`), the lines read from
 #             the log's file; then that log given again in a third, fresh xschem: the settings
@@ -328,12 +328,15 @@ group P {
                     [list 0 [list {set ::only_probes 0} {xschem only_probes $::only_probes}] 1] {0 0} \
                     [list 0 [list {set ::only_probes 0} {xschem only_probes $::only_probes}] 1] {0 0}]
         if {[probes_engine]} { xschem only_probes }
-        # the key 5 has its own code in the engine: it switches, and writes no line
+        # the key 5 has its own code in the engine: it switches, and since the keys write the
+        # value (the issue's part about keys; tests/headless/test_key_setting_value_in_log_2327.tcl)
+        # each press hands the log the two lines of the entry's pick.
         set n0 [::menu_pick_log_size]
         set k [spied {xschem callback .drw 2 400 300 53 0 0 0}] ; set k1 [probes_now]
         set l [spied {xschem callback .drw 2 400 300 53 0 0 0}] ; set l1 [probes_now]
-        check "S2327-P3 THE KEY 5, AS IT WAS: the key switches the view on and the next press off, and neither press hands the log a line (each press: raised, the lines, a pick's start noted; the variable and the engine's value; what the log's file gained)" \
-            [list $k $k1 $l $l1 [expr {[::menu_pick_log_size] - $n0}]] [list {0 {} 0} {1 1} {0 {} 0} {0 0} 0]
+        check "S2327-P3 THE KEY 5 WRITES WHAT THE ENTRY'S PICK WRITES: the key switches the view on and the next press off, and each press hands the log the setting's line with the value it left and the entry's command; a key is no pick (each press: raised, the lines, a pick's start noted; the variable and the engine's value; what the log's file gained under the stand-in)" \
+            [list $k $k1 $l $l1 [expr {[::menu_pick_log_size] - $n0}]] \
+            [list [list 0 [list {set ::only_probes 1} {xschem only_probes $::only_probes}] 0] {1 1} [list 0 [list {set ::only_probes 0} {xschem only_probes $::only_probes}] 0] {0 0} 0]
         if {[probes_engine]} { xschem only_probes }
     }
 }

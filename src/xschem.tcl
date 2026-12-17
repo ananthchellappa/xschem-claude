@@ -18134,6 +18134,25 @@ proc infowindow_inside {} {
   return 1
 }
 
+## issue 2327: THE INFO WINDOW CLOSED BY A HAND (Escape in it, its `Dismiss` button, its
+## corner) unticks View > Show / Hide > `Show ERC Info window`, and no line of the session log held
+## that: the three ways now run this one proc, which says the setting's value as a pick of the
+## entry does (setting_by_hand_logged, action_registry.tcl). The main window's own going
+## (its <Unmap>) takes the Info window with it as before and writes no line.
+proc infowindow_closed_by_hand {z} {
+  wm withdraw $z
+  set ::show_infowindow 0
+  catch {setting_by_hand_logged show_infowindow}
+}
+## The command of that entry: the window follows the tick. A proc of its own, because the
+## entry's command is a line of the session log (a pick's, and since issue 2327 the line of the
+## three ways above): spelled with `wm` in the entry, it stopped a log given again where no
+## display is (`invalid command name "wm"`).
+proc infowindow_follows_tick {} {
+  if {![llength [info commands wm]] || ![winfo exists .infotext]} return
+  if {$::show_infowindow != 0} { wm deiconify .infotext } else { wm withdraw .infotext }
+}
+
 proc infowindow {} {
   global infowindow_text has_x
   set infowindow_text [xschem get infowindow_text]
@@ -18154,7 +18173,7 @@ proc infowindow {} {
     wm withdraw $z
     # issue 2156: each time the window comes up it is kept inside the screen
     bind $z <Map> {+if {"%W" eq ".infotext"} { after idle {catch infowindow_inside} }}
-    wm protocol .infotext WM_DELETE_WINDOW "wm withdraw $z; set show_infowindow 0"
+    wm protocol .infotext WM_DELETE_WINDOW [list infowindow_closed_by_hand $z]
     #  button $z.dismiss -text Dismiss -command  "destroy $z"
     frame $z.f1
     frame $z.f2
@@ -18168,10 +18187,10 @@ proc infowindow {} {
     grid rowconfig $z.f1 0 -weight 1
     grid columnconfig $z.f1 0 -weight 1
     pack $z.f1 -fill both -expand yes
-    button $z.f2.dismiss -text Dismiss -command "wm withdraw $z; set show_infowindow 0"
+    button $z.f2.dismiss -text Dismiss -command [list infowindow_closed_by_hand $z]
     pack $z.f2.dismiss
     pack $z.f2 -fill x
-    bind $z <Escape> "wm withdraw $z; set show_infowindow 0"
+    bind $z <Escape> [list infowindow_closed_by_hand $z]
   }
   $z.f1.text delete 1.0 end
   $z.f1.text insert 1.0 $infowindow_text
@@ -26053,10 +26072,7 @@ proc build_widgets { {topwin {} } } {
   menu $topwin.menubar.view.show -tearoff 0 -takefocus 0
 
   $topwin.menubar.view.show add checkbutton -label "Show ERC Info window" \
-    -selectcolor $selectcolor -variable show_infowindow -command {
-       if { $show_infowindow != 0 } {wm deiconify .infotext
-       } else {wm withdraw .infotext}
-     }
+    -selectcolor $selectcolor -variable show_infowindow -command infowindow_follows_tick
   $topwin.menubar.view.show add command -label "Visible layers"  -accelerator {} \
     -command {
           select_layers

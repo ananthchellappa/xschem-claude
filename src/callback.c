@@ -7592,6 +7592,23 @@ static int act_selection_dim_peek(const ActionEvent *e) { (void)e; sel_dim_peek(
 /* Phase 3d.2 batch 3 — clean canvas-only command keys. Each replicates its switch
  * branch verbatim (multi-statement tcl-var toggle / C-flag toggle), reading the
  * source of truth rather than any handle_key_press parameter. */
+/* issue 2327: A SETTING THAT THE MENU BAR SHOWS, CHANGED BY A KEY. A key that ticks an entry of
+ * the menu bar or moves a radio group (`:`, `5`, Ctrl-b, Alt-b, `_`, Alt-x, Alt-z, Ctrl-$,
+ * Ctrl-Shift-V, the key of view.toggle_show_netlist, the chord a user gives
+ * view.toggle_draw_grid) wrote nothing into the session log, or a switch with no value: a log
+ * given again left `Flat netlist` unticked and wrote the other netlist. The log now gets what a
+ * pick of the setting's entry gets: the setting's own line with the value it has NOW
+ * (`set ::flat_netlist 1`), then the entry's command where it has one
+ * (setting_by_hand_logged, action_registry.tcl). This ONE writer is called from the code a key
+ * runs, where the setting has changed; never where nothing changed, and not from the
+ * `xschem` sub-commands a script calls (they write what they wrote). The line raises the mark
+ * "a line was written", so that dispatch_input_action() does not write the copy of the key's
+ * command (a switch) beside it. */
+static void setting_by_hand_logged(const char *var)
+{
+  tclvareval("catch {::setting_by_hand_logged ", var, "}", NULL);
+}
+
 void toggle_show_netlist_cmd(void)
 {
   int v = !tclgetboolvar("netlist_show");
@@ -7615,7 +7632,13 @@ void toggle_draw_pixmap_cmd(void)
   if(xctx->draw_pixmap) tcleval("alert_ { enabling draw pixmap} {}");
   else                  tcleval("alert_ { disabling draw pixmap} {}");
 }
-static int act_toggle_show_netlist(const ActionEvent *e) { (void)e; toggle_show_netlist_cmd(); return 1; }
+static int act_toggle_show_netlist(const ActionEvent *e)
+{
+  (void)e;
+  toggle_show_netlist_cmd();
+  setting_by_hand_logged("netlist_show"); /* issue 2327: the value, not the switch */
+  return 1;
+}
 static int act_toggle_orthogonal_wiring(const ActionEvent *e) { (void)e; toggle_orthogonal_wiring_cmd(); return 1; }
 static int act_toggle_draw_pixmap(const ActionEvent *e) { (void)e; toggle_draw_pixmap_cmd(); return 1; }
 
@@ -8029,7 +8052,8 @@ static ActionDef action_registry[] = {
     "input_line {Enter snap value (float):} {xschem set cadsnap} $cadsnap", "Set snap value (dialog)",
     0, NULL, 1 },
   { "view.toggle_draw_grid", NULL,
-    "set draw_grid [expr {!$draw_grid}]; xschem redraw", "Toggle grid display" },
+    "set draw_grid [expr {!$draw_grid}]; xschem redraw; catch {setting_by_hand_logged draw_grid}",
+    "Toggle grid display" }, /* issue 2327: the value in the log, not this switch */
   { "hilight.send_to_waveform", act_highlight_send_waveform, NULL,
     "Highlight net and send to waveform viewer" },
   /* bus_thickness_scroll: grow/shrink every selected object (wire thickness, and the
@@ -9579,6 +9603,7 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
         xctx->only_probes = !xctx->only_probes;
         tclsetboolvar("only_probes", xctx->only_probes);
         toggle_only_probes();
+        setting_by_hand_logged("only_probes"); /* issue 2327 */
         break;
       }
     case '6':
@@ -9657,6 +9682,7 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
             tclsetvar("sym_txt","0");
             draw();
         }
+        setting_by_hand_logged("sym_txt"); /* issue 2327 */
       }
       else if(EQUAL_MODMASK) { /* hide/show instance details */
         if(xctx->semaphore >= 2) break;
@@ -9664,6 +9690,7 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
         if(xctx->hide_symbols >= 3) xctx->hide_symbols = 0;
         tclsetintvar("hide_symbols", xctx->hide_symbols);
         draw();
+        setting_by_hand_logged("hide_symbols"); /* issue 2327: the value it ends on */
       }
       break;
 
@@ -10737,6 +10764,7 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
         if(xctx->netlist_type==7) xctx->netlist_type=1;
         set_tcl_netlist_type();
         draw(); /* needed to ungrey or grey out  components due to *_ignore attribute */
+        setting_by_hand_logged("netlist_type"); /* issue 2327: the format it ends on */
       }
       break;
 
@@ -10802,6 +10830,7 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
           tclsetvar("draw_crosshair", "1");
         }
         draw();
+        setting_by_hand_logged("draw_crosshair"); /* issue 2327 */
       }
       else if(rstate == ControlMask) { /* cut selection into clipboard */
         if(xctx->semaphore >= 2) break;
@@ -10870,6 +10899,7 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
           tclsetvar("snap_cursor", "1");
           if(wire_draw_active) draw_snap_cursor(3);
         }
+        setting_by_hand_logged("snap_cursor"); /* issue 2327 */
       }
       break;
 
@@ -10899,6 +10929,7 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
           tclsetvar("change_lw","0");
           xctx->change_lw = 0;
       }
+      setting_by_hand_logged("change_lw"); /* issue 2327 */
       break;
 
     /* '%' (toggle draw grid) is data-driven now: registered action view.toggle_draw_grid,
@@ -10918,6 +10949,7 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
           tcleval("alert_ { disabling draw window} {}");
           tclsetvar("draw_window","0");
         }
+        setting_by_hand_logged("draw_window"); /* issue 2327 */
       }
       break;
 
@@ -11277,6 +11309,7 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
           tcleval("alert_ { set hierarchical netlist } {}");
           tclsetvar("flat_netlist","0");
       }
+      setting_by_hand_logged("flat_netlist"); /* issue 2327 */
       break;
 
     case '#':

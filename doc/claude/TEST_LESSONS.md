@@ -1568,6 +1568,45 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   (the pick's own error text, kept in the row's record, said so). And a value of the engine
   that no `xschem get` answers can still be read where a bare command switches it and
   writes a Tcl variable: two bare calls read it and put it back (`probes_engine` there).
+- **A Tcl stand-in for `xschem log_action` sees only the lines Tcl hands the log** (issue
+  2327, the keys). A line the engine writes itself (`log_action()` in C: the copy of a key's
+  command that `dispatch_input_action()` writes, a core's own line) passes it by, and under
+  the stand-in the mark "a line was written" is never raised, so the engine may write a copy
+  it would not write in a session. "The key writes this and no switch beside it" is a row
+  over the log's FILE in a session with the log on (a second xschem started with
+  `--logdir`); the stand-in proves the Tcl half only. And a key is a real key only when the
+  keyboard is in the window first: the child waits for `[focus]` with a bound, warps the
+  pointer over the sheet (`event generate .drw <Motion> -warp 1`), sends the chord with
+  `tests/headless/real_keys.py`, and then waits with a bound for the setting to change
+  (`key` in `test_key_setting_value_in_log_2327`). The engine's own copy of a setting that
+  no `xschem get` answers is read there by one key further on: the key writes the menu's
+  variable from the engine's value, so the variable after one press tells what the engine
+  held (`engine_of`), inside `xschem log_action -suppress push` so that no line is written.
+- **A box that waits inside a key's own action is answered by a timer set BEFORE the key.**
+  `alert_` waits at its window inside the action (`:`, `_`, Ctrl-$, Shift-A; the palette's
+  `Toggle show netlist window`), so the `update` or `vwait` that lets the key in does not
+  come back until the box is closed: a probe that sends the key, waits, and then goes to
+  answer the box stands until its `timeout` (issue 2327's repair: one probe did). Set `after
+  <ms> <proc>` first; the proc runs inside the box's own wait, reads what the row wants
+  while the box is up (the setting has not changed yet, the log has no line yet), sends the
+  real Return and sets the next timer (`atbox`, `atend` in
+  `test_key_setting_value_in_log_2327`). A row that replaces `alert_` by a proc that returns
+  at once never sees that the lines come AFTER the box.
+- **A state in which the window carries no menu bar** (`xschem fullscreen` twice: `.
+  configure -menu {}`) is a state of its own for every row that reads or uses the menu: the
+  menu widget still exists by its name (`.menubar`), `<window> cget -menu` is empty. A
+  second TAB has no drawing widget of its own (`xschem get current_win_path` says
+  `.x1.drw`, `winfo exists .x1.drw` says 0): real keys and clicks go to `.drw`, and `xschem
+  fullscreen` takes no window's name there; a second WINDOW (the tabs off) has both.
+- **"The same lines as a pick" is not "the same as the session"** (issue 2327, the palette's
+  door). A row compared what the palette's entry wrote with what a pick of the setting's bar
+  entry writes, and was green while the log held a command the session never ran: the bar
+  entry's command (`xschem unselect_all` of Highlight > `Compare schematics`) written after a
+  palette command that only set the variable. A row for a door that writes another entry's
+  line also reads what the SESSION did (the selection before and after) and gives the log
+  again from the same state (row K2327-P3). And "writes nothing in this state" needs a row
+  per state, with a control that writes in the plain state: the test of the state could be
+  taken out with the suite still green (row K2327-P5).
 - **A child xschem that a suite starts for a replay stands in for EVERY box the replayed
   lines can ask** (issue 2171, proc `fresh_replay`; issue 2169, proc `child`):
   `already_open_question`, `alert_`, `tk_messageBox`, `ask_save`, `input_line`, and

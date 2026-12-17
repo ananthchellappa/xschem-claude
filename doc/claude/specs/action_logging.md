@@ -61,6 +61,20 @@ The plan doc holds the codebase analysis and implementation phasing.
   setting's value, `set ::<the entry's variable> <its value after the pick>`,
   beside the entry's own line (issue 2327; `menu_invoke_logged`,
   `src/action_registry.tcl`).
+- A **key that changes such a setting** writes the same lines as a pick of the
+  setting's entry: the setting's line with the value the key left, then the
+  entry's command where it has one (issue 2327; `setting_by_hand_logged` in
+  `src/callback.c` and `src/action_registry.tcl`). The entry is found in the
+  menu of the window in front: the bar it carries, or its menu widget by name
+  where it carries none (the drawing area alone on the screen; `menu_bars_now`).
+- The **command palette** looks, at its own door, at each setting of the menu
+  bar that its entry's command CHANGED (`settings_by_hand_begin`,
+  `settings_by_hand_end`, called by `palette_run`), and writes a line of the
+  bar's entry only where the session ran it: the setting's line alone where the
+  bar's entry has no command; what a pick writes where the palette's command is
+  the bar entry's command, the same text; nothing in every other case (the
+  palette's command writes what it writes, and a setting left with no line is
+  not carried: issue 2327, Limits). The engine's commands write what they wrote.
 
 ### Action sources (the three layers)
 

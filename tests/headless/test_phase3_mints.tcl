@@ -93,10 +93,15 @@ check "toggle_draw_pixmap runs" 1
 proc fire_key {keysym state} { xschem callback .drw 2 200 200 $keysym 0 0 $state; update idletasks }
 proc fire_wheel {button state} { xschem callback .drw 4 200 200 0 $button 0 $state; update idletasks }
 
+# issue 2327: the key A changes a setting that the menu bar shows (Simulation > `Show netlist
+# after netlist command`), and such a key writes the setting's line with the value it leaves,
+# not the switch `xschem toggle_show_netlist` this row named before (a script's call of that
+# command writes what it wrote: test_toggle_editmode_log.tcl).
+set ::netlist_show 0
 foreach {desc cmd fire} {
   "Up arrow"    {xschem scroll up}              {fire_key 65362 0}
   "Shift+wheel" {xschem pan left}               {fire_wheel 4 1}
-  "key A"       {xschem toggle_show_netlist}    {fire_key 65 0}
+  "key A"       {set ::netlist_show 1}          {fire_key 65 0}
   "key \$"      {xschem toggle_draw_pixmap}     {fire_key 36 0}
 } {
   set n0 [llength [loglines]]

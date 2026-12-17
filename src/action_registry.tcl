@@ -1102,7 +1102,178 @@ proc ::menu_pick_logged_setting {log0 var val} {
   if {[catch {open [xschem get actionlog_filename] r} f]} { return 0 }
   catch {seek $f $log0 ; set new [read $f]}
   close $f
-  return [expr {[lsearch -exact [split $new \n] "xschem set [string trimleft $var :] $val"] >= 0}]
+  set new [split $new \n]
+  ## or the setting's own line, written during the pick by the action the entry's command ran
+  ## (setting_by_hand_logged below): the value is in the log then too
+  return [expr {[lsearch -exact $new "xschem set [string trimleft $var :] $val"] >= 0
+                || [lsearch -exact $new [list set $var $val]] >= 0}]
+}
+
+# issue 2327: A SETTING OF THE MENU BAR CHANGED BY A KEY WRITES WHAT A PICK OF ITS ENTRY WRITES.
+# The keys that tick an entry of the bar or move a radio group (`:` for `Flat netlist`, `5`,
+# Ctrl-b, Alt-b, `_`, Alt-x, Alt-z, Ctrl-$, Ctrl-Shift-V, the key of `Show netlist after netlist
+# command`, the chord a user gives the grid's action) wrote nothing, or a switch with no value
+# (`xschem toggle_show_netlist`): a log given again left the entry as the replaying xschem had
+# it, and the netlist written next was the other one. The code such a key runs now calls this
+# ONE writer where the setting has changed (setting_by_hand_logged() in callback.c; the script
+# of view.toggle_draw_grid). It writes the two lines of a pick of the setting's entry: the
+# setting's own line with the value it has now (`set ::flat_netlist 1`), and the entry's
+# command where the entry has one, which is what carries the value into the engine when the
+# log is given again (`xschem only_probes $::only_probes`, `xschem set sym_txt $sym_txt;
+# xschem redraw`). So two doors to one setting write the same lines, and a replay of a key is
+# the replay of a pick. A setting that no entry of the bar shows at this value, and a session
+# with no display (no menu is built), gets the setting's line alone.
+proc ::setting_by_hand_logged {name} {
+  set var ::[string trimleft $name :]
+  if {[catch {set val [set $var]}]} return
+  catch {xschem log_action [list set $var $val]}
+  set cmd {}
+  catch {
+    lassign [::menu_setting_entry $var $val] m i
+    if {$m ne {}} { set cmd [$m entrycget $i -command] }
+  }
+  if {[string trim $cmd] ne {} && ![::menu_pick_begins_gesture $cmd]} { catch {xschem log_action $cmd} }
+  return
+}
+# the entry that shows a setting at a value, as {menu index}, or {}: a ticked entry of that
+# variable, or the radio entry of that variable whose value it is; looked for in the menu of
+# the window in front and then in the main window's (menu_bars_now)
+proc ::menu_setting_entry {var val} {
+  foreach bar [::menu_bars_now] {
+    set r [::menu_setting_entry_in $bar $var $val]
+    if {$r ne {}} { return $r }
+  }
+  return {}
+}
+# THE MENUS OF THE WINDOW IN FRONT, AND THEN THE MAIN WINDOW'S: for each window the bar it
+# carries and then its menu widget by its name (<window>.menubar). A window that shows the
+# drawing area alone (View > `Fullscreen` a second time) carries NO bar, and a designer has only
+# the keys there: asked for the bar it carries alone, a key wrote the setting's line and no
+# entry's command, and the log given again ticked `VHDL netlist` while the engine stayed at
+# SPICE. The menu widget is still there by its name (toggle_fullscreen(), xinit.c, puts it back
+# by that name), so it is looked into there.
+proc ::menu_bars_now {} {
+  if {![llength [info commands winfo]]} { return {} }
+  set tops {}
+  catch {lappend tops [xschem get top_path]}
+  lappend tops {}
+  set bars {}
+  foreach top $tops {
+    set w [expr {$top eq {} ? {.} : $top}]
+    set carried {}
+    catch {set carried [$w cget -menu]}
+    foreach bar [list $carried $top.menubar] {
+      if {$bar eq {} || $bar in $bars || ![winfo exists $bar] || [winfo class $bar] ne {Menu}} continue
+      lappend bars $bar
+    }
+  }
+  return $bars
+}
+proc ::menu_setting_entry_in {m var val} {
+  set n [$m index end]
+  if {$n eq {none}} { return {} }
+  for {set i 0} {$i <= $n} {incr i} {
+    set ty [$m type $i]
+    if {$ty eq {cascade}} {
+      set sub [$m entrycget $i -menu]
+      if {$sub ne {} && $sub ne $m && [winfo exists $sub]} {
+        set r [::menu_setting_entry_in $sub $var $val]
+        if {$r ne {}} { return $r }
+      }
+    } elseif {$ty in {checkbutton radiobutton}} {
+      if {"::[string trimleft [$m entrycget $i -variable] :]" ne $var} continue
+      if {$ty eq {radiobutton} && [$m entrycget $i -value] ne $val} continue
+      return [list $m $i]
+    }
+  }
+  return {}
+}
+
+# issue 2327: A DOOR OF THE HAND THAT RUNS A COMMAND OF ITS OWN, NOT AN ENTRY'S (the command
+# palette). `Toggle show netlist window` of the palette ticked `Show netlist after netlist
+# command` and wrote no line: the log given again left the entry unticked. Such a door now
+# notes the settings the menu shows before its command (settings_by_hand_begin) and, after it,
+# looks at each one the command CHANGED (settings_by_hand_end). The setting is found by what
+# changed, with no table of the door's entries: every variable of a ticked or radio entry of
+# the menus of the window in front. A LINE OF THE BAR'S ENTRY IS WRITTEN ONLY WHERE THE SESSION
+# RAN IT: the bar entry's command may do more than carry the value (Highlight > `Compare
+# schematics` lets the selection go), and written after a command of the door that did not run
+# it (`Set schematic to compare and compare with`), the log given again did what the session
+# never did. So: where the setting's entry has no command, the setting's line alone (`set
+# ::netlist_show 1`); where the door's command is the entry's command, the same text, what a
+# pick of the entry writes; in every other case nothing: the door's command wrote what it
+# writes (`xschem set enable_stretch 1`, the engine's own line, which carries the value; a
+# comment for `Toggle tip of the day at startup`; nothing for the compare entry), and a
+# setting that this leaves with no line is not carried by the log. Nothing either where the
+# command wrote the value itself.
+# Nothing where another window or another sheet is in front after the command (a command that
+# opens or switches: each window has settings of its own), nothing where the command gave a
+# log again (the settings a replay changes are the replayed log's, and the door's own line
+# names that log), and nothing with no session log.
+# The engine's commands themselves write what they wrote: a script's `xschem
+# toggle_show_netlist` writes no line.
+proc ::settings_by_hand_begin {} {
+  set vals {}
+  catch {
+    foreach bar [lrange [::menu_bars_now] 0 0] {
+      foreach var [::menu_setting_vars_in $bar] {
+        if {![dict exists $vals $var] && ![catch {set v [set $var]}]} { dict set vals $var $v }
+      }
+    }
+  }
+  return [list [::settings_by_hand_where] $vals [::menu_pick_log_size]]
+}
+# the window and the sheet in front, and how many replays have begun (replay_door_began, xschem.tcl)
+proc ::settings_by_hand_where {} {
+  set w {}
+  catch {set w [list [xschem get current_win_path] [xschem get schname]]}
+  catch {lappend w $::replay_door_began}
+  return $w
+}
+proc ::settings_by_hand_end {note cmd} {
+  lassign $note where vals log0
+  if {$where ne [::settings_by_hand_where]} return
+  set new {}
+  if {[catch {open [xschem get actionlog_filename] r} f]} return
+  catch {seek $f $log0 ; set new [read $f]}
+  close $f
+  set own 0
+  foreach l [split $new \n] {
+    set l [string trim $l]
+    if {$l ne {} && [string index $l 0] ne {#}} { set own 1 ; break }
+  }
+  dict for {var old} $vals {
+    if {[catch {set val [set $var]}] || $val eq $old} continue
+    if {[::menu_pick_logged_setting $log0 $var $val]} continue
+    set m {}
+    catch {lassign [::menu_setting_entry $var $val] m i}
+    if {$m eq {}} continue
+    set ecmd [string trim [$m entrycget $i -command]]
+    if {$ecmd ne {} && $ecmd ne [string trim $cmd]} continue
+    if {$ecmd eq {} || $own} { catch {xschem log_action [list set $var $val]} } else { ::setting_by_hand_logged $var }
+  }
+  return
+}
+# the variables of the ticked and radio entries under a menu, each once, as ::name
+proc ::menu_setting_vars_in {m} {
+  set o {}
+  set n [$m index end]
+  if {$n eq {none}} { return $o }
+  for {set i 0} {$i <= $n} {incr i} {
+    set ty [$m type $i]
+    if {$ty eq {cascade}} {
+      set sub [$m entrycget $i -menu]
+      if {$sub ne {} && $sub ne $m && [winfo exists $sub]} {
+        foreach v [::menu_setting_vars_in $sub] { if {$v ni $o} { lappend o $v } }
+      }
+    } elseif {$ty in {checkbutton radiobutton}} {
+      set v [$m entrycget $i -variable]
+      if {$v eq {}} continue
+      set v "::[string trimleft $v :]"
+      if {$v ni $o} { lappend o $v }
+    }
+  }
+  return $o
 }
 
 # issue 2327: A PICK MADE WHILE ANOTHER PICK'S FORM STILL WAITS. "A line was written" is ONE
@@ -1501,7 +1672,13 @@ proc palette_run {} {
   destroy $w
   if {$cmd ne {}} {
     ## issue 1954: the palette is a door a hand uses (by_hand, xschem.tcl)
+    ## issue 2327: and a setting of the menu bar that its command changed is written into the
+    ## session log where its entry has no command, or the command run here is the entry's
+    ## (settings_by_hand_begin)
+    set note {}
+    catch {set note [::settings_by_hand_begin]}
     if {[catch {uplevel #0 [list by_hand $cmd]} err]} { puts stderr "command palette: $err" }
+    catch {::settings_by_hand_end $note $cmd}
   }
 }
 

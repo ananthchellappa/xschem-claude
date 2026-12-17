@@ -9885,6 +9885,22 @@ startup_quiz::add log-holds-no-line-of-tks-chooser {
          && [P_body ::menu_pick_is_tks {.__tk_}]
          && [P_has src/xschem.tcl {-label "Replay action log..." -command {replay_action_log_dialog}}]}
 }
+startup_quiz::add log-setting-key-holds-value {
+  type tf  kind myth  topic {Session log: menu picks}
+  q   {You press : over the sheet, which ticks Flat netlist, and then Netlist. The key
+       writes no line into the session log, so that log, given again, leaves Flat netlist
+       unticked, and the next Netlist writes the hierarchical netlist.}
+  ok  false
+  why {A key that ticks an entry of the menu bar or moves a radio group writes what a pick
+       of that entry writes: the setting's line with the value the key left (set
+       ::flat_netlist 1), then the entry's command. So it is for 5, Ctrl-b, Alt-b, _,
+       Ctrl-Shift-V and Shift-A. Given again, the log ticks Flat netlist; a replay writes
+       no netlist, and the next Netlist writes the flat one. An older log holds no such
+       line (issue 2327).}
+  proof {[P_body ::setting_by_hand_logged {xschem log_action [list set $var $val]}]
+         && [P_has src/callback.c {setting_by_hand_logged("flat_netlist")}]
+         && [P_has src/xschem.tcl {add checkbutton -label "Flat netlist" -variable flat_netlist}]}
+}
 # issue 2249: a press with Ctrl held is written as what it did.
 startup_quiz::add ctrl-press-line-takes-beside {
   type tf  kind myth  topic {What the session log holds}
