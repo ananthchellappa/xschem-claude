@@ -218,11 +218,12 @@ if {!$have_text} {
   dict set cb head [list ".lib $tiny tt_mm" ".param MC_MM_SWITCH=0"]
   set cq [ctx_fet [file join $scratch t5b] 1 0.15 $tiny tt]
   dict set cq head [list ".lib $tiny tt" ".param MC_MM_SWITCH=1"]
-  check {T5 nothing is said where the draw does not stand under the switch, where the corner and a line of the bench set the switch two ways, where the switch is no plain number, and where the model was not read; a library whose every corner has the switch on gets the sentence with no corner to go to; a bench that sets the switch on over a corner that has none gets nothing either (two ways again)} \
+  check {T5 nothing is said where the draw does not stand under the switch, where a line of the bench after the corner's line sets the switch to 0, where the switch is no plain number, and where the model was not read; a library whose every corner has the switch on gets the sentence with no corner to go to; a `.param` line of the head (a design variable of the bench) that sets the switch to 1 after the line of a corner that has none: the sentence, naming the design variable and not a corner, with its way out (issue 2337: the simulator follows the last setting in the order of the text)} \
     [list [drawn $c1 $p0] [drawn $cb $p1] [drawn [ctx_fet [file join $scratch t5c] 1 0.15 $odd tt_mm] $p1] \
           [drawn $c1 [dict create n 0 short x why y]] \
           [drawn [ctx_fet [file join $scratch t5d] 1 0.15 $allon tt] $p1] [drawn $cq $p1]] \
-    [list {} {} {} {} [sentence tt {}] {}]
+    [list {} {} {} {} [sentence tt {}] \
+          "By the design variable `MC_MM_SWITCH=1` the model draws its mismatch at random: every row but sigma(dVGS) is for one such draw of this transistor, not for the typical one; delete it or set it to 0, run again, then open this window again"]
   ## what the row's note carries: a third element there, and only there
   set id [opa::new [ctx_fet [file join $scratch nosrv] 1 0.15 $tiny tt]]
   set ::opa::A($id,state) ready
@@ -255,10 +256,14 @@ if {!$have_text} {
   set c2 [ctx_fet [file join $scratch t9d] 1 0.15 $tiny tt_mm]
   dict set c2 head [list ".lib $tiny tt_mm" ".lib $tinyb tt_mm"]
   dict set c2 corner {tt_mm, tt_mm}
-  check {T9 with the process terms switched on as well the sentence speaks of every row, the row of the matched pair too; a corner that draws the process terms is never named as the way out (the next one that draws nothing is); with no corner's name the sentence begins without one; a name is said once} \
+  set cn [ctx_fet [file join $scratch t9e] 1 0.15 $tiny tt_mm]
+  dict set cn corner {}
+  check {T9 with the process terms switched on as well the sentence speaks of every row, the row of the matched pair too; a corner that draws the process terms is never named as the way out (the next one that draws nothing is); where a `.param` line of the head alone sets the switch, the design variable is named with its way out (issue 2337); a name is said once; with no corner's name the sentence begins without one} \
     [list [drawn [ctx_fet [file join $scratch t9a] 1 0.15 $both tt_mm] $p1] \
-          [drawn [ctx_fet [file join $scratch t9b] 1 0.15 $named mismatch] $p1] [drawn $cg $p1] [drawn $c2 $p1]] \
-    [list [sentence tt_mm tt {every row}] [sentence mismatch tt] [sentence {} {}] [sentence tt_mm tt]]
+          [drawn [ctx_fet [file join $scratch t9b] 1 0.15 $named mismatch] $p1] [drawn $cg $p1] [drawn $c2 $p1] [drawn $cn $p1]] \
+    [list [sentence tt_mm tt {every row}] [sentence mismatch tt] \
+          "By the design variable `MC_MM_SWITCH=1` the model draws its mismatch at random: every row but sigma(dVGS) is for one such draw of this transistor, not for the typical one; delete it or set it to 0, run again, then open this window again" \
+          [sentence tt_mm tt] [sentence {} tt]]
   ## the order of the text: a line of the section itself holds over what a
   ## file read on an earlier line sets, and not over one read on a later line
   set at {}
@@ -382,15 +387,17 @@ if {!$have_srv || ![llength $exes]} {
       [list ready [sentence my_mm my_tt] 1 1]
     opa::destroy $id
     ## the process terms switched on beside the mismatch terms, with a seed:
-    ## the row of the matched pair is a draw too, and the sentence says so
+    ## the sentence speaks of every row; the row of the matched pair, whose
+    ## own transistors would take the process draws, shows no figure there
+    ## (issue 2337) and has words in its place
     set id [opa::new [ctx_fet [file join $scratch s${n}p] 4 0.5 $both tt_mm \
                         [list exe $exe head [list ".lib $both tt_mm" ".options seed=1"]]]]
     opa::connect $id
     set st [opa::wait $id]
     set sgp [out $id dvgs_sigma]
-    check "[format $P 7] the mismatch and the process terms both switched on, in a deck with a seed: the sentence speaks of every row; the row of the matched pair is there and is not its figure of the corner tt (more than 1 % away)" \
-      [list $st [lindex [opa::mm_note $id] 2] [there $sgp $sg0] [expr {[relerr $sgp $sg0] > 0.01}]] \
-      [list ready [sentence tt_mm tt {every row}] 1 1]
+    check "[format $P 7] the mismatch and the process terms both switched on, in a deck with a seed: the sentence speaks of every row; the row of the matched pair shows no figure there and has words in its place (in tt it had its figure)" \
+      [list $st [lindex [opa::mm_note $id] 2] [there $sg0] $sgp [expr {[lindex [opa::mm_note $id] 0] ne {2 FETs eq size} && [lindex [opa::mm_note $id] 0] ne {}}]] \
+      [list ready [sentence tt_mm tt {every row}] 1 {} 1]
     opa::destroy $id
     ## the order of the text on a simulator, with a seed: the mismatch corner
     ## taken and the switch set to 0 on the line after it makes no draw; the

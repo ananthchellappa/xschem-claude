@@ -4294,9 +4294,30 @@ startup_quiz::add opa-mm-corner-draw {
        (one random draw) beside the corner's name; the table's tip says it in full
        and names the corner that makes no draw.}
   proof {[P_proc ::opa::_mm_drawn]
-         && [P_body ::opa::_mm_drawn {is for one such draw of this transistor}]
+         && [P_body ::opa::_mm_drawn_parts {is for one such draw of this transistor}]
          && [P_body ::opaw::rows_tip {lindex [opa::mm_note $W($w,id)] 2}]
          && [P_body ::opaw::refresh_info {(one random draw)}]}
+}
+startup_quiz::add opa-process-corner-no-sigma {
+  type mc  kind howto  topic {OP Analyzer, matching}
+  q   {In the OP Analyzer you choose sky130's corner mc, which draws the process
+       terms at random. What does the row sigma(dVGS) show there?}
+  a   {{No figure: the words `not in this corner`; the table's tip says why and names
+        the corner that gives it}
+       {The same figure as in tt: the row never reads the corner}
+       {The spread of the bench's last Monte Carlo run}
+       {Twice the figure of tt, for the two kinds of draw}}
+  ok  0
+  why {In such a corner the two transistors the row is worked out from would take the
+       process draws too, and the result would be no mismatch of a pair. So the row
+       shows words, a search for it as the Design row's target is refused with the
+       corner to choose, and op_analyze answers no figure with the same reason. The
+       info line shows (one random draw): the other rows are one draw of the process.}
+  proof {[P_proc ::opa::_mm_process]
+         && [P_body ::opa::_mm_process {not in this corner}]
+         && [P_body ::opa::_mm_connect {opa::_mm_process $ctx}]
+         && [P_body ::opa::design_on {dict get $A($id,mm) process}]
+         && [P_body ::opa::_mm_drawn_parts {draws its process terms at random}]}
 }
 startup_quiz::add opa-tall-tip-place {
   type mc  kind howto  topic {OP Analyzer, tips}

@@ -1,6 +1,6 @@
 # 2282 — OP Analyzer: the mismatch of two equal FETs, sigma(dVGS), shown and usable as a target
 
-**STAMP:** `v1 claim=fixed tree=764c0bf5d stamped=2026-12-13 fix=taken open=6`
+**STAMP:** `v1 claim=fixed tree=87d1c663c stamped=2026-12-17 fix=taken open=6`
 
 Item N1 of the third batch of the twelfth round of the batch `doc/claude/left_1915_batch/`.
 Asked by the user on 13 December 2026: "For the OP analyzer/designer mini-app - also report
@@ -106,7 +106,13 @@ measured at the operating point and not computed from the coefficient.
   value with parentheses of its own, a draw written on the first physical line of
   `.subckt`, a sub-circuit that calls another sub-circuit, and a model with more than
   twelve draws give words and no number. Draws made outside the sub-circuit (a process
-  corner's) are the same for both transistors and are not counted. A draw function named
+  corner's, sky130's `mc`) are not counted. They are NOT the same for the transistors
+  the row is worked out from, as this line said before: in a corner that draws the
+  process terms those transistors take such draws and the figure was wrong (measured
+  on an nfet 4/0.5: 4.39 mV on the latest build and 4.95 mV on stock with the analyzer's
+  seed where `tt` has 3.94 mV, and another figure at every opening on stock with no
+  seed). Since issue 2337 the row shows no figure in such a corner, the words `not in
+  this corner`, and its tip names the corner that gives the figure. A draw function named
   in a comment (after `;`, after `//`, or after a `$` that follows a blank or a comma) is
   no draw.
 * Two spellings the scan does not treat alike (neither is in the sky130 models of this
@@ -150,8 +156,8 @@ measured at the operating point and not computed from the coefficient.
   one random draw of the model, a new one at every change of a size: so before this item,
   and not cured by it. The row `sigma(dVGS)` is not touched: it reads the same in `tt_mm`
   as in `tt`.
-* sky130's switch `MC_MM_SWITCH` is taken as on for the figure, so the row is there in every
-  corner. A PDK with a switch of another name gives `no mismatch here` in a corner where its
+* sky130's switch `MC_MM_SWITCH` is taken as on for the figure, so the row has its figure
+  in every corner but one that draws the process terms (`mc`; issue 2337). A PDK with a switch of another name gives `no mismatch here` in a corner where its
   switch is off.
 * Checked on the sky130 models of this tree (one draw per device, into the threshold) and on
   a two-draw model made for the check. Only sky130 gets a figure today. On `gf180mcuD` the
@@ -201,8 +207,9 @@ measured at the operating point and not computed from the coefficient.
    is as wide as it was: the names' column gave the room, and in a window dragged narrow
    the new column gives way first); the other place is inside the `now` cell after the
    number.
-3. The row in every corner (built), or only in the corners where the PDK itself switches its
-   mismatch terms on.
+3. The row in every corner (built; since issue 2337 with no figure in a corner that draws
+   the process terms, sky130's `mc`), or only in the corners where the PDK itself switches
+   its mismatch terms on.
 4. Other PDKs: whether their own mismatch switches are taken as on, like sky130's, the day
    the analyzer serves them (gf180mcuD, ihp-sg13g2); nothing of it is built.
 5. The knob `W*L`: its name in the list, the ratio taken when the knob is chosen, and whether

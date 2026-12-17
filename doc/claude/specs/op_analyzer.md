@@ -796,6 +796,40 @@ and this current forced. The tip of the operating point says which
   is read as making no draw (the mismatch switch off, the process switch off
   or absent), and speaks of every row where the process switch is on as
   well. The draws are not held off.
+* **A corner that draws the process terms** (issue 2337; sky130's `mc`, and a
+  corner that sets both switches). The twins read the corner as the device
+  does, so they would take the process draws too, and their answer would be
+  no mismatch of a pair. Where the corner is read as setting `MC_PR_SWITCH` on
+  (`opa::_mm_switch`), `opa::_mm_connect` starts no second ngspice and the row
+  has no figure: `opa::_mm_process` gives the words (`not in this corner`),
+  the sentence of the tip with the corner that gives the figure, and the
+  sentence a search for the row is refused with (`opa::design_on`, before
+  anything starts; a search that is on when such a corner is chosen ends
+  with it, held for the status line). `op_analyze` asked for the row answers
+  no figure and a note with the tip's sentence; `op_design` with the row as
+  its measure is refused. Where the process terms alone are drawn,
+  `opa::_mm_drawn` says of the device's own rows what it says in a mismatch
+  corner, with `process terms` for `mismatch` and "every row"; the mark and
+  the info line's tip follow. The corner named in all of these is one answer
+  (`opa::_mm_corner`). The table's tip has ONE paragraph there
+  (`opa::_mm_tip`, read through `opa::mm_tip`): the sentence about the
+  device's own rows, the missing row with its reason, and the way out; it
+  says nothing of how the figure is worked out, so that it is no taller than
+  in a mismatch corner and stands where that one stands.
+* **A design variable that sets a switch** (issue 2337). The simulator
+  follows the LAST setting of `MC_PR_SWITCH` and of `MC_MM_SWITCH` in the
+  order of the text, a library's or a `.param` line's of the head (measured
+  on both simulators). `opa::_mm_switch_src` reads the head line by line that
+  way and says which setting holds. Every `.param` line of the head is a
+  design variable of the ASE-L state (`opa::run_setup`), so where such a line
+  holds, `opa::_mm_place` names it as that and not a corner (`By the design
+  variable `MC_PR_SWITCH=1` the model ...`), the row's words are `not with
+  this variable`, and the way out is `opa::_mm_var_out`'s: `delete it or set
+  it to 0, run again, then open this window again` (the analyzer takes the
+  state of the last run and reads it when it is opened on a device); the
+  status line's refusal says its first step only. A setting that is no plain
+  number says nothing, as in a library; a value that begins with a brace or a
+  quote is taken whole (`opa::_mm_switch_values`).
 * **Checked** against Monte Carlo runs of the PDK's own model in its mismatch
   corner and of a two-draw model made for it, on both simulators: the table is
   in `doc/claude/left_1915_batch/receipts/R14-N1-fix.md`, the scripts in the

@@ -1,6 +1,6 @@
 # 2316 — OP Analyzer: in a mismatch corner the tip says that the device's own rows are one random draw
 
-**STAMP:** `v1 claim=fixed tree=87d1c663c stamped=2026-12-17 fix=taken open=4`
+**STAMP:** `v1 claim=fixed tree=87d1c663c stamped=2026-12-17 fix=taken open=3`
 
 Item Q of the fourth batch of the twelfth round of the batch `doc/claude/left_1915_batch/`.
 Built on the driver's decision of 13 December 2026 (the decisions page's entry seq 287)
@@ -72,8 +72,9 @@ It names the corner the window is in (each name once; with no corner's name it b
 as making no draw at all: the mismatch switch off and the process switch off or absent.
 The one of the same name without `_mm` comes first; a corner that draws the process
 terms (`mc`) is never named; where there is none the sentence ends without a corner.
-Where the corner switches the process terms on as well, the row `sigma(dVGS)` is a draw
-too, and the sentence says "every row" instead of "every row but sigma(dVGS)". In a plain
+Where the corner switches the process terms on as well, the sentence says "every row"
+instead of "every row but sigma(dVGS)" (the row `sigma(dVGS)` itself shows no figure in
+such a corner since issue 2337, and says why). In a plain
 corner the tip and the info line are as they were. The rows themselves are as they were:
 the draws are not held off, and the row `sigma(dVGS)`, its words and its figure are not
 changed.
@@ -116,9 +117,14 @@ said where both hold: a draw under the switch, and the switch read as on.
   box), and what the status line of the opening point says there of the bench's own run.
 * **Not said, and the rows are a random draw all the same**, where the switch is given
   by an expression or by a name in braces (`.param MC_MM_SWITCH={sw_on}`, `='1*1'`), with
-  a scale letter (`1k`), by a variable of the bench that sets it another way than the
-  corner does (the corner `tt` with a bench variable `MC_MM_SWITCH=1`), or where the
-  library's path holds a blank.
+  a scale letter (`1k`), or where the library's path holds a blank. (A design variable
+  that sets the switch to a plain number was not said either: since issue 2337 the head
+  is read in the order of the text, as the simulator takes it, and the corner `tt` with
+  a line `.param MC_MM_SWITCH=1` after the corner's line, which is where ASE-L writes
+  its design variables, gets the mark and the sentence with the variable named: `By the
+  design variable `MC_MM_SWITCH=1` the model draws its mismatch at random: ...; delete
+  it or set it to 0, run again, then open this window again`. A line before the
+  corner's counts for nothing, in the simulator and in the window.)
 * **Said although nothing draws** where a library sets the switch on and the PDK's own
   `mismatch_factor` to 0.
 * **Not said for the two 16 V transistors of the tree's PDK**, `nfet_g5v0d16v0` and
@@ -150,18 +156,22 @@ said where both hold: a draw under the switch, and the switch read as on.
   simulator). Row T12 holds both.
 * Not said while a script has switched the row `sigma(dVGS)` off (`opa::mm_on 0`: the
   model is then not scanned; no control of the window does that).
-* sky130's corner `mc` switches the PROCESS terms on alone (`MC_PR_SWITCH`): the item's
-  sentence is rightly not said there, the rows are one draw of the process terms with no
-  word of it, and the row `sigma(dVGS)` itself is then a wrong figure (measured 12 % high
-  on the latest build and 26 % on stock with the analyzer's seed). That is a fault of the
-  row of issue 2282, older than this issue and not repaired here.
+* sky130's corner `mc` switches the PROCESS terms on alone (`MC_PR_SWITCH`): this
+  issue's sentence, which speaks of the mismatch, is not said there. What was left of
+  that corner here (the rows one draw of the process terms with no word of it, and a
+  wrong figure in the row `sigma(dVGS)`: measured 12 % high on the latest build and 26 %
+  on stock with the analyzer's seed) is cured by issue 2337: the info line has the mark
+  there too, with a sentence of its own about the process terms, and the row shows no
+  figure and says why. Where a corner switches both on, the sentence of this issue stands
+  as it was and the row shows no figure either.
 * The sentence does not say which draw, nor whether a new one comes: see "Which draw"
   above. The commands `op_analyze` and `op_design` use a seeded deck too; their own
   answers say nothing of the draw.
 * The draw is the seed's first one: another seed in the bench's state gives another
   sample, and the window does not show which seed the deck carries.
-* The first reading of a very large library costs time once, only where the scan found a
-  draw under the switch (measured on 17 December beside other work: about 2 s for a file
+* The first reading of a very large library costs time once (since issue 2337 for every
+  model: the corner's process switch is read whatever the scan found; before it only where
+  the scan found a draw under the switch) (measured on 17 December beside other work: about 2 s for a file
   of 153 MB before the order of the text was kept, not measured again after; 43 to 53 ms
   for the tree's after).
 
@@ -172,8 +182,9 @@ said where both hold: a draw under the switch, and the switch read as on.
    the tip of the operating point and is the info line's tip.
 2. The second cure the card names, holding the draws off for the device's own solve in
    such a corner, so that the rows are steady there: not built (the driver's ruling 12).
-3. The corner `mc` (the process terms): the wrong figure of the row `sigma(dVGS)` there
-   is an item of its own; this issue changes nothing for it.
+3. Settled by issue 2337 (not open any more): the corner `mc` (the process terms). The
+   row `sigma(dVGS)` shows no figure there and says why, and the window says that the
+   rows are one draw; this issue changed nothing for it.
 4. The sentence does not say "new at every change of a size", which the decision's words
    had: measured, that holds only in a deck with no seed, and no deck a bench makes is
    one. Ruled to stand on 17 December.

@@ -1966,6 +1966,11 @@ proc opa::design_on {id target knob {value {}}} {
   set names {}
   foreach r [opa::rows $id] { lappend names [lindex $r 0] }
   if {$target ni $names} { return -code error "opa: the operating point has no row named $target" }
+  ## The row of the matched pair has no figure in a corner that draws the
+  ## process terms (opa::_mm_process): a search for it is not begun.
+  if {$target eq {dvgs_sigma} && [info exists A($id,mm)] && [dict exists $A($id,mm) process]} {
+    return -code error [dict get $A($id,mm) process]
+  }
   ## The knob W*L is the knob W with the length following it (opa::_tied).
   set kname $knob
   if {$knob eq {W*L} && {W*L} in [opa::design_knobs $id]} { set knob W }
@@ -3376,14 +3381,19 @@ proc opa::_mm_switch_map {file} {
 
 ## The settings one line gives the two switches, as a flat list of switch
 ## (`mm`, `pr`) and value: a `.param` line or a `+` line, its comment left out.
-## A value is 0 (a plain number that is zero), 1 (any other plain number) or ?
-## (anything else: an expression, a brace's name, a number with a scale
-## letter). The number is read as text: 08 is a number here.
-proc opa::_mm_switch_values {line} {
+## A value that begins with a brace or a quote is taken whole, up to the brace
+## or the quote that closes it (to the line's end where none does), its blanks
+## with it; any other value ends at the first blank. A value is 0 (a plain number that is zero, bare or alone
+## between such braces or quotes), 1 (any other plain number) or ? (anything
+## else: an expression, a brace's name, a number with a scale letter). The
+## number is read as text: 08 is a number here. With `texts` each setting is
+## three elements: the third is the setting as the line has it, its blanks
+## taken out (the name a sentence gives the design variable).
+proc opa::_mm_switch_values {line {texts 0}} {
   set code [lindex [opa::_mm_code $line] 0]
   if {![regexp -nocase {^\s*(\.param\M|\+)} $code]} { return {} }
   set out {}
-  foreach {all name v} [regexp -all -inline -nocase {\mMC_(MM|PR)_SWITCH\s*=\s*([^\s=]+)} $code] {
+  foreach {all name v} [regexp -all -inline -nocase {\mMC_(MM|PR)_SWITCH\s*=\s*(\{[^\}]*\}?|'[^']*'?|"[^"]*"?|[^\s=]+)} $code] {
     set v [string trim $v "{}\"'"]
     if {![regexp {^[+-]?([0-9]+\.?[0-9]*|\.[0-9]+)([eE][+-]?[0-9]+)?$} $v]} {
       set v ?
@@ -3393,6 +3403,7 @@ proc opa::_mm_switch_values {line} {
       set v 1
     }
     lappend out [string tolower $name] $v
+    if {$texts} { lappend out [regsub -all {\s+} $all {}] }
   }
   return $out
 }
@@ -3428,25 +3439,35 @@ proc opa::_mm_switch_file {f sec memovar} {
   return $got
 }
 
-## What the corner sets the two switches to: {mm pr}, each 0 (off), 1 (on), ?
-## (set, but not by a plain number) or {} (set nowhere). Read as the loader
-## reads the libraries (opa::_cmd_includes): the section each `.lib` line of
-## the head names, the files of the head's `.include` lines, and the files
-## those read in turn. Where a switch is set more than once the last setting
-## in the order of the text holds: a line that reads another file counts at
-## its own place, so a `.param` line after it holds over what that file sets
-## and one before it does not (opa::_mm_switch_file). The head's own `.param`
-## lines (a variable of the bench) are read too: one that sets a switch
-## another way than the libraries do gives ?. With `as` given, a library of
-## the head that has a section of that name is read as if the head named it.
+## What the two switches are set to: {mm pr}, each 0 (off), 1 (on), ? (set,
+## but not by a plain number) or {} (set nowhere). See opa::_mm_switch_src.
 proc opa::_mm_switch {ctx {as {}}} {
-  set lib [dict create mm {} pr {}]
-  set own [dict create mm {} pr {}]
-  set todo {}
+  return [lrange [opa::_mm_switch_src $ctx $as] 0 1]
+}
+
+## The same with who set each: {mm pr mmline prline}. Read as the loader reads
+## the head (opa::_cmd_includes), line by line: the section each `.lib` line
+## names, the file of each `.include` line and the files those read in turn
+## (opa::_mm_switch_file), and the head's own `.param` lines (a variable of
+## the bench) each at its own place. Where a switch is set more than once the
+## last setting in the order of the text holds, whether a library's or a line
+## of the bench: that is the one the simulator follows (a line of the bench
+## after the corner's line holds over the corner, one before it does not).
+## `mmline` and `prline` are that setting as the head's line has it
+## (`MC_PR_SWITCH=1`) where a line of the head is the one that holds, else
+## {}. With `as` given, a library of the head that has a section of that name
+## is read as if the head named it.
+proc opa::_mm_switch_src {ctx {as {}}} {
+  set cur [dict create mm {} pr {}]
+  set by [dict create mm {} pr {}]
+  set memo [dict create]
   if {[dict exists $ctx head]} {
     foreach h [dict get $ctx head] {
       if {![regexp -nocase {^\s*\.(include|inc|lib)\M\s*(.*)$} $h -> word rest]} {
-        foreach {k v} [opa::_mm_switch_values $h] { dict set own $k $v }
+        foreach {k v text} [opa::_mm_switch_values $h 1] {
+          dict set cur $k $v
+          dict set by $k $text
+        }
         continue
       }
       set rest [string trim $rest]
@@ -3459,25 +3480,13 @@ proc opa::_mm_switch {ctx {as {}}} {
       set sec [string tolower [string trim $sec "\"'"]]
       if {$path eq {} || ![file isfile $path]} { continue }
       if {$as ne {} && $sec ne {} && $as in [opa::_lib_sections $path]} { set sec [string tolower $as] }
-      set pair [list $path $sec]
-      if {$pair ni $todo} { lappend todo $pair }
+      dict for {k v} [opa::_mm_switch_file $path $sec memo] {
+        dict set cur $k $v
+        dict set by $k {}
+      }
     }
   }
-  set memo [dict create]
-  foreach pair $todo { set lib [dict merge $lib [opa::_mm_switch_file {*}$pair memo]] }
-  set out {}
-  foreach k {mm pr} {
-    set a [dict get $own $k]
-    set b [dict get $lib $k]
-    if {$a ne {} && $b ne {} && $a ne $b} {
-      lappend out ?
-    } elseif {$a ne {}} {
-      lappend out $a
-    } else {
-      lappend out $b
-    }
-  }
-  return $out
+  return [list [dict get $cur mm] [dict get $cur pr] [dict get $by mm] [dict get $by pr]]
 }
 
 ## What is said of the device's OWN rows in a corner that switches the model's
@@ -3494,10 +3503,82 @@ proc opa::_mm_switch {ctx {as {}}} {
 ## of the same libraries is named as the way out only where it is read as
 ## setting the mismatch switch off and the process switch off or nowhere; a
 ## corner's name is said once, and with no name the sentence begins without.
+## A corner that switches the PROCESS terms on and not the model's mismatch
+## (sky130's mc) gets the same of those terms (issue 2337): every row the
+## device's own ngspice answers is for one draw of them. That is told from
+## the switch's setting alone, whatever the scan found: the process terms are
+## drawn outside the device's sub-circuit, where the scan does not read.
 proc opa::_mm_drawn {ctx plan} {
-  if {![dict exists $plan sw] || ![dict get $plan sw]} { return {} }
+  lassign [opa::_mm_drawn_parts $ctx $plan] what cure
+  if {$cure ne {}} { append what "; $cure" }
+  return $what
+}
+
+## That sentence in its pieces, or {}: {what cure mismatch}. `what` is the
+## sentence with no way out, `cure` the way out ({} where there is none) and
+## `mismatch` says whether it is the model's mismatch that is spoken of (else
+## the process terms). Where a `.param` line of the head is what switches the
+## draw on (opa::_mm_switch_src) the design variable is named and not a
+## corner, and the way out is the variable's (opa::_mm_var_out).
+proc opa::_mm_drawn_parts {ctx plan} {
   lassign [opa::_mm_switch $ctx] mm pr
-  if {$mm ne {1}} { return {} }
+  set mismatch [expr {[dict exists $plan sw] && [dict get $plan sw] && $mm eq {1}}]
+  if {!$mismatch && $pr ne {1}} { return {} }
+  lassign [opa::_mm_corner $ctx] names cure
+  lassign [opa::_mm_place $ctx [expr {$mismatch ? {mm} : {pr}}] $names] where in line
+  if {$mismatch} {
+    set rows "every row but [opa::label dvgs_sigma]"
+    if {$pr eq {1}} { set rows "every row" }
+    set what "$where draws its mismatch at random: $rows is for one such draw of this transistor, not for the typical one"
+  } else {
+    set what "$where draws its process terms at random: every row is for one such draw of this transistor, not for the typical one"
+  }
+  if {$line ne {}} {
+    set cure [opa::_mm_var_out]
+  } elseif {$cure ne {}} {
+    set cure "the corner $cure makes no draw"
+  }
+  return [list $what $cure $mismatch]
+}
+
+## How a sentence names where a draw is switched on: {where in line}. `where`
+## begins a sentence, `in` stands inside one, and `line` is the head's own
+## setting of the switch `k` (mm, pr) where that is the one that holds, else
+## {}: it is named then, and not the corner, as a design variable, which is
+## what every `.param` line of the head is (opa::run_setup writes them from
+## the design variables of the ASE-L state, and nothing of the sheet's own
+## text). One answer for every sentence about a draw (opa::_mm_drawn_parts,
+## opa::_mm_process, opa::_mm_tip).
+proc opa::_mm_place {ctx k names} {
+  set line [lindex [opa::_mm_switch_src $ctx] [expr {$k eq {mm} ? 2 : 3}]]
+  if {$line ne {}} {
+    return [list "By the design variable `$line` the model" "with the design variable `$line`" $line]
+  }
+  if {[llength $names]} {
+    set c [join $names {, }]
+    return [list "In the corner $c the model" "in the corner $c" {}]
+  }
+  return [list "The model" "in this corner" {}]
+}
+
+## The way out of a design variable that switches a draw on, said as far as a
+## designer has to go: the analyzer takes the state of the bench's last run
+## where there is one (opa::run_state) and reads it when it is opened on a
+## device (opa::context_from_instance), so a variable deleted in ASE-L counts
+## after the next run, in a window opened again. `what` names the variable
+## where "it" would point at nothing.
+proc opa::_mm_var_out {{what it}} {
+  return "delete $what or set it to 0, run again, then open this window again"
+}
+
+## The names of the corner the context is in, each once, and the way out of a
+## corner that draws: {names cure}. `cure` is the name of a corner of the same
+## libraries that is read as making no draw at all (the mismatch switch off,
+## the process switch off or set nowhere), or {} where there is none: the one
+## of the same name without `_mm` first, then the libraries' corners in file
+## order. One answer for every sentence about such a corner (opa::_mm_drawn,
+## opa::_mm_process).
+proc opa::_mm_corner {ctx} {
   set names {}
   if {[dict exists $ctx corner]} {
     foreach c [split [dict get $ctx corner] ,] {
@@ -3516,13 +3597,66 @@ proc opa::_mm_drawn {ctx plan} {
   foreach c $cands {
     if {$c in $names} { continue }
     lassign [opa::_mm_switch $ctx $c] cm cp
-    if {$cm eq {0} && $cp in {0 {}}} { set cure "; the corner $c makes no draw"; break }
+    if {$cm eq {0} && $cp in {0 {}}} { set cure $c; break }
   }
-  set rows "every row but [opa::label dvgs_sigma]"
-  if {$pr eq {1}} { set rows "every row" }
-  set where "The model"
-  if {[llength $names]} { set where "In the corner [join $names {, }] the model" }
-  return "$where draws its mismatch at random: $rows is for one such draw of this transistor, not for the typical one$cure"
+  return [list $names $cure]
+}
+
+## What the row of the matched pair says in a corner that draws the model's
+## PROCESS terms at random, or {} (issue 2337): {words sentence refusal}. The
+## twins of that row read the corner as the device does, so they would take
+## such draws too, and what they answer is no mismatch of a pair. The row has
+## no figure there: the words stand in its place, the sentence says why and
+## names the corner that gives the figure (opa::_mm_corner), and the refusal
+## is what a search for the row is told before it begins (opa::design_on).
+## Told from the setting of the process switch alone: a plain number that is
+## not 0, the corner's or a design variable's (opa::_mm_place: the variable
+## is then named and the words are the variable's; the sentence, which is the
+## note of the command op_analyze, says the way out as far as a command goes
+## (it has no window to open again), and the refusal, which has the one line
+## of the window's status line, says its first step and not the reason).
+proc opa::_mm_process {ctx} {
+  lassign [opa::_mm_switch $ctx] mm pr
+  if {$pr ne {1}} { return {} }
+  lassign [opa::_mm_corner $ctx] names cure
+  lassign [opa::_mm_place $ctx pr $names] where in line
+  set lab [opa::label dvgs_sigma]
+  set why "[string tolower [string index $where 0]][string range $where 1 end]"
+  append why " draws its process terms at random, and the transistors this row is worked out from would take such draws too: the row is not worked out "
+  set refuse "$lab cannot be the target $in, which draws the process terms at random"
+  if {$line ne {}} {
+    append why "with such a variable; delete it or set it to 0, then run again"
+    return [list "not with this variable" $why "$lab cannot be the target $in: delete it or set it to 0"]
+  }
+  append why "in such a corner"
+  if {$cure ne {}} {
+    append why "; the corner $cure gives the figure"
+    append refuse ": choose the corner $cure"
+  }
+  return [list "not in this corner" $why $refuse]
+}
+
+## The one paragraph the tip of the operating point has where the process
+## terms are drawn, or {}: the sentence about the device's own rows
+## (opa::_mm_drawn_parts), the missing row with its reason, and the way out.
+## One paragraph and not the row's sentence beside the rows' sentence: both
+## say the same draw, and the tip has to stand clear of the rows under the
+## table (issue 2337).
+proc opa::_mm_tip {ctx plan} {
+  lassign [opa::_mm_switch $ctx] mm pr
+  if {$pr ne {1}} { return {} }
+  lassign [opa::_mm_drawn_parts $ctx $plan] what way mismatch
+  if {$what eq {}} { return {} }
+  lassign [opa::_mm_corner $ctx] names cure
+  set line [lindex [opa::_mm_place $ctx pr $names] 2]
+  set t "$what, and [opa::label dvgs_sigma] is not worked out, as "
+  append t [expr {$mismatch ? {the process terms are drawn too} : {its two transistors would take such draws too}}]
+  if {$line ne {}} {
+    append t "; [opa::_mm_var_out [expr {$mismatch ? "the design variable `$line`" : {it}}]]"
+  } elseif {$cure ne {}} {
+    append t "; the corner $cure makes no draw and gives the figure"
+  }
+  return $t
 }
 
 ## The deck of the twins. Every twin is the device at the gate, drain and bulk
@@ -3600,6 +3734,16 @@ proc opa::mm_note {id} {
   return $r
 }
 
+## The one paragraph the tip of the operating point has while the row of the
+## matched pair has no figure because the process terms are drawn, or {}
+## (opa::_mm_tip).
+proc opa::mm_tip {id} {
+  variable A
+  if {![info exists A($id,mm)] || ![dict exists $A($id,mm) tip]} { return {} }
+  if {[dict exists $A($id,out) dvgs_sigma] || $A($id,state) ne {ready} || ![dict size $A($id,out)]} { return {} }
+  return [dict get $A($id,mm) tip]
+}
+
 ## What a row carries beside its three figures; {} for every row but the one of
 ## the matched pair.
 proc opa::row_note {id name} {
@@ -3652,6 +3796,22 @@ proc opa::_mm_connect {id} {
   if {![catch {opa::_mm_drawn $ctx $plan} drawn]} { dict set A($id,mm) drawn $drawn }
   if {[dict exists $plan why]} {
     opa::_mm_off $id [dict get $plan short] [dict get $plan why]
+    return
+  }
+  ## A corner that draws the process terms: the row has no figure, and no
+  ## second ngspice is started (opa::_mm_process). A search for the row that
+  ## was on in the corner before ends here, with the sentence a new one is
+  ## refused with; it is held for the status line of the solve that follows
+  ## (opa::note).
+  if {![catch {opa::_mm_process $ctx} pc] && [llength $pc]} {
+    lassign $pc short why refuse
+    opa::_mm_off $id $short $why
+    dict set A($id,mm) process $refuse
+    if {![catch {opa::_mm_tip $ctx $plan} one]} { dict set A($id,mm) tip $one }
+    if {[dict get $A($id,dz) on] && [dict get $A($id,dz) target] eq {dvgs_sigma}} {
+      opa::design_off $id
+      set A($id,note) $refuse
+    }
     return
   }
   set base [opa::_load_base $id]
@@ -5071,6 +5231,13 @@ proc opa::_cmd_body {what id req} {
   set out {}
   foreach r $rows {
     lappend out $r [expr {[dict exists $A($id,out) $r] ? [dict get $A($id,out) $r] : {}}]
+  }
+  ## The row of the matched pair asked for in a corner that draws the process
+  ## terms: no figure, and the sentence the window's tip has (opa::_mm_process).
+  if {{dvgs_sigma} in $rows && ![dict exists $A($id,out) dvgs_sigma]
+      && [info exists A($id,mm)] && [dict exists $A($id,mm) process]} {
+    set n "[opa::label dvgs_sigma] has no figure: [dict get $A($id,mm) why]"
+    if {$n ni $notes} { lappend notes $n }
   }
   ## the inputs under the names that ask for them again (opa::cmd_name)
   set in {}

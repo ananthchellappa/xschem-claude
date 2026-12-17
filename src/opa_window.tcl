@@ -160,7 +160,12 @@ proc opaw::build {w} {
   set ctx [opa::ctx $id]
   opaw::fonts
   set panel [opaw::color panel]
+  ## Is a window that is there as large as its content asks (nobody gave it a
+  ## size by hand)? Then it is to follow its content after this too.
+  set own 0
   if {[winfo exists $w]} {
+    set own [expr {[winfo ismapped $w] && [winfo width $w] == [winfo reqwidth $w]
+                   && [winfo height $w] == [winfo reqheight $w]}]
     foreach c [winfo children $w] { destroy $c }
   } else {
     toplevel $w -background $panel
@@ -310,6 +315,20 @@ proc opaw::build {w} {
 
   opaw::refresh_all $w
   catch {raise_toplevel $w}
+  ## raise_toplevel writes the size a mapped window has back as a size given
+  ## to it, and a window with a given size no longer follows its content (the
+  ## font button then changed the text and not the window). A window that had
+  ## its content's size gets it back as its own; the place stays. One that is
+  ## not as large as its content asks keeps the written size, both directions
+  ## of it: a size given by hand in both stays, as it does at the font button;
+  ## a window given ONE direction by hand (a drag of one edge) followed its
+  ## content in the other until now and no longer does (issue 2338, Limits).
+  ## (The new content's size is worked out first, while the written size still
+  ## holds: given back before that, the window was a strip for a moment.)
+  if {$own} {
+    update idletasks
+    if {[winfo exists $w]} { catch {wm geometry $w {}} }
+  }
 }
 
 proc opaw::_destroyed {w which} {
@@ -1078,8 +1097,8 @@ proc opaw::refresh_info {w} {
   set ctx [opa::ctx $id]
   set parts {}
   set corner [dict get $ctx corner]
-  ## (a corner in which the model draws its mismatch: a mark beside its name;
-  ## the sentence is the info line's tip, opaw::info_tip)
+  ## (a corner in which the model draws its mismatch or its process terms: a
+  ## mark beside its name; the sentence is the info line's tip, opaw::info_tip)
   if {[lindex [opa::mm_note $id] 2] ne {}} { set corner [string trim "$corner (one random draw)"] }
   if {$corner ne {}} { lappend parts $corner }
   lappend parts "[opaw::field_text temp [dict get [opa::inputs $id] temp]] C"
@@ -1227,11 +1246,18 @@ proc opaw::fit_note {w {width {}}} {
 
 ## The tip of the operating point. While the row of the matched pair has no
 ## figure, the tip says why not, in a whole sentence: the row has room for a
-## few words only.
+## few words only. Where the process terms are drawn that reason and the
+## sentence about the device's own rows are one paragraph (opa::mm_tip), and
+## nothing is said of how a figure that is not there is worked out: the tip
+## is then no taller than in a corner that draws the mismatch alone.
 proc opaw::rows_tip {w} {
   variable W
   set t "The operating point: now, the ref column, and the change from ref.\nRight-click a row to make it the target of the Design row."
   append t "\n[opa::label dvgs_sigma]: the standard deviation of the difference of the gate voltages of two transistors of this size, each at this drain current, from the model's mismatch terms."
+  if {[info exists W($w,id)] && ![catch {opa::mm_tip $W($w,id)} one] && $one ne {}} {
+    append t "\n$one."
+    return $t
+  }
   ## Which two: with the gate tied to the drain the figure is another one.
   set tied 0
   if {[info exists W($w,id)]} { catch {set tied [dict get [opa::inputs $W($w,id)] diode]} }
@@ -1243,7 +1269,8 @@ proc opaw::rows_tip {w} {
   if {[info exists W($w,id)]} {
     set why [lindex [opa::mm_note $W($w,id)] 1]
     if {$why ne {}} { append t "\nNo figure there now: $why." }
-    ## the device's own rows, in a corner that draws the model's mismatch
+    ## the device's own rows, in a corner that draws the model's mismatch or
+    ## its process terms
     set drawn [lindex [opa::mm_note $W($w,id)] 2]
     if {$drawn ne {}} { append t "\n$drawn." }
   }
