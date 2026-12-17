@@ -25163,6 +25163,8 @@ proc wviewer::wave_sch_sheet {wtop} {
 # the same with whatever the Waveforms window holds, or with none. 1 when
 # something was shown, 0 with one sentence when not. Never throws.
 proc wviewer::signals_to_schematic {token path nets {devs {}} {others {}} {from {}}} {
+  # a last word that is no list (a line edited by hand) names no results file
+  if {[catch {llength $from}]} { set from {} }
   # the windows and the walk; the door's and the walk's own lines are no
   # lines of the session log
   set b [wviewer::wave_sch_before]

@@ -256,8 +256,8 @@ a key right after a press, steps 3 to 5.) At the root of the tree, in a terminal
    window comes to the front on `bandgap.sch` (inside the block X1) with the net `#net3` highlighted; the
    Command window holds `wviewer: Show in Schematic: net #net3 highlighted at x1`; the status line of the
    Waveforms window reads `Schematic: net #net3 highlighted at x1`.
-5. A key right after the press, with NO click on the schematic: press `f`. SEE: the sheet is fitted in the
-   window. Press Ctrl-e. SEE: the schematic goes back up to `tb_bandgap.sch`.
+5. A key right after the press, with NO click on the schematic: press Ctrl-e. SEE: the schematic goes back
+   up to `tb_bandgap.sch`. (`f` is taken too, but the press has already fitted the sheet, so nothing moves.)
 6. Bring the Waveforms window back: Graph > `Add Trace...`. In `Expression:` type `v(x1.x1.g1)` and press
    Enter. SEE: the form goes; the last strip holds a second waveform, `v(x1.x1.g1)`, a net two blocks down.
    Click that waveform's curve and press Shift-E. SEE: the schematic window in front on `bandgap_opamp.sch`
@@ -1366,3 +1366,18 @@ start; the second batch does not do it.
   root. `/tmp/xschem_emergencysave_*`: neither listed nor removed.
 - HEAD is `99e3e13d3`; `git status --short` has the four files of "Files touched"; nothing is committed; no
   process that names my folder is left.
+
+
+## A last guard after the short read of the repair (by the driver, 17 December)
+
+The short read of the repair in the joined code (`51aa9263f`: the first press, the keyboard on the sheet in 6
+of 6 runs, 4 of 4 replays ending as their sessions) left two small things, both closed here:
+
+- **A line edited by hand whose last word is no list stopped a replay after the press was done**
+  (`wviewer::signals_to_schematic`: the word was asked for its length outside every `catch`). The program
+  writes that word with `list`, so only a log edited by hand reaches it. One guard at the proc's head: such a
+  word names no results file. Row `X2335-L ...and a line whose sixth word is no list shows the same and is no
+  error`, seen red first on the code before the guard (`{1 {unmatched open brace in list} {} 1}`), then the
+  suite on three arms: ALL PASS (session log on, display, no display).
+- **The look card's step 5** pressed `f`, which is taken but moves nothing because the press has already
+  fitted the sheet: the step now presses Ctrl-e (above).

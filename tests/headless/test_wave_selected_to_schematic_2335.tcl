@@ -1275,6 +1275,11 @@ if {$::x_logf eq {} || ![file exists $::x_logf]} {
         set e3 [catch {uplevel #0 [lindex $l3 0]} r3]
         check "X2335-L ...and each given again with no waveform selected shows the same: the device XR5 selected at X1; the net Vin highlighted at the top level" \
             [list $e2 $r2 $got2 $e3 $r3 [x_level] [x_lit Vin]] {0 1 {X1. XR5} 0 1 {} 1}
+        ## a line whose sixth word is no list (a log edited by hand) is carried out all the same
+        x_put x1.x2
+        set e5 [catch {uplevel #0 [list wviewer::signals_to_schematic $key {} vin {} {} "a \{b"]} r5]
+        check "X2335-L ...and a line whose sixth word is no list shows the same and is no error: the replay goes on" \
+            [list $e5 $r5 [x_level] [x_lit Vin]] {0 1 {} 1}
         ## a line for a session that is not there is refused with one sentence
         set ::x_ciw {}
         set e4 [catch {uplevel #0 [list wviewer::signals_to_schematic nolib2335/gone/schematic x1 vb_n {} {}]} r4]
