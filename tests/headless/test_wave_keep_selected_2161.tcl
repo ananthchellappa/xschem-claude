@@ -37,7 +37,8 @@
 #   N2161-F  a Graph > Axes... form left up on a strip the key takes away
 #   N2161-P  the sentence stands on the status line, in view, with the readout;
 #            it comes down when a waveform is clicked; a viewer dragged
-#            narrower than the sentence keeps the readout
+#            narrower than the sentence shows it at once and keeps the
+#            readout once the time it holds the line is over
 #   N2161-C  Ctrl-D with Alt is no key of the viewer (stock settings): the
 #            keyboard in the plot, and the user's road (the keyboard left in
 #            the schematic window, the pointer in the plot), with Num Lock
@@ -686,8 +687,14 @@ group N2161-P {
     set ::ks_ciw {}
     set p [ks_press $key D [expr {$::ALT | $::SHIFT}]]
     set txt [$top.wvstatus.l cget -text]
-    check "N2161-P A VIEWER DRAGGED NARROWER THAN THE SENTENCE (400 pixels wide), the pointer on a waveform, the key with nothing selected: the status line keeps the pointer's readout and holds no sentence (its older rule: the word never costs the readout), nothing changes, and the Command window is told" \
-        [list $p [expr {[winfo width $top] <= 420}] [string match "Plot: * x: * y: *" $txt] [string match "*Keep Selected Only*" $txt] [llength [ms_gs $key]] [ks_told "wviewer: $SENT_NONE"]] {ok 1 1 0 4 1}
+    ## the time the sentence holds the line is over (its end set, not waited
+    ## for), and the pointer moves on over the plot
+    set ::wviewer::sthold($key) [expr {[clock milliseconds] - 1}]
+    lassign [ms_inpix $key 0] px py
+    ms_ev $key <Motion> -x [expr {$px + 1}] -y $py -state 0
+    set txt2 [$top.wvstatus.l cget -text]
+    check "N2161-P A VIEWER DRAGGED NARROWER THAN THE SENTENCE (400 pixels wide), the pointer on a waveform, the key with nothing selected: the sentence has the status line at once, before the pointer's readout (a press says its sentence wherever the pointer is: issue 2335); once the time it holds the line is over the line keeps the pointer's readout and holds no sentence (the older rule: the word never costs the readout); nothing changes, and the Command window is told" \
+        [list $p [expr {[winfo width $top] <= 420}] [string match "Plot: * $SENT_NONE*" $txt] [string match "Plot: * x: * y: *" $txt2] [string match "*Keep Selected Only*" $txt2] [llength [ms_gs $key]] [ks_told "wviewer: $SENT_NONE"]] {ok 1 1 1 0 4 1}
     check "N2161-P no background error" $::ms_bg {}
     ms_done $key
 }

@@ -1977,8 +1977,16 @@ foreach {gh_all gh_v} [regexp -all -inline {data-bseq="([^"]+)"} $gsrc] {
 # below compares the two directions and is the standing guard on that lockstep —
 # but GH9 stays GREEN on a half-done edit where both sides moved and only this
 # literal did not, which is exactly why this number is asserted separately.
-check "GH8 the guide's browser table carries the sixteen browser gestures" \
-  [llength $gh_bseqs] 16
+# The tree's Shift-E is not one of them (issue 2335): it is bound on a tag of
+# the tree's own (wviewer::install_default_binds), so that a line of the key
+# file reaches it; it is no `bind $f.` of browser_build and its guide row
+# carries `data-tseq`, which the row after this one reads.
+check "GH8 the guide's browser table carries the fifteen browser gestures" \
+  [llength $gh_bseqs] 15
+check "GH8 ...and the tree's key has its guide row by the tree's own tag, which install_default_binds binds and browser_build puts on the tree" \
+  [list [regexp -all {data-tseq="WaveBrowserTree &lt;Key-E&gt;"} $gsrc] \
+        [expr {[string first {bind [wviewer::browser_tree_tag] <Key-E>} [wvproc_body $wsrc wviewer::install_default_binds]] >= 0}] \
+        [expr {[string first {[wviewer::browser_tree_tag]} $gh_bb] >= 0}]] {1 1 1}
 foreach gh_v $gh_bseqs {                                  ;# doc -> source
   check_true "GH8 the guide's browser bind \$f.$gh_v really is in browser_build" \
     [expr {[string first "bind \$f.$gh_v" $gh_bb] >= 0}]
@@ -2015,12 +2023,14 @@ check "GH9 every gesture browser_build binds has a guide row" \
 # lower-case-initial variable is counted", not "every bind is counted".
 check "GH11 browser_build binds nothing through a widget ALIAS" \
   [regexp -all -line {^\s*bind \$[a-z]} $gh_bb] $gh_nbb
-# ⚠ THE CONTROL, AND ITS FLOOR IS 16 RATHER THAN THE 14 THE PLAN NAMED.
-# Without it the leg above is `0 == 0` on a renamed or deleted proc. MEASURED 16
-# at TWO-PANE item 19; a floor of 14 stays green after two binds are deleted,
-# which is exactly the drift GH8/GH9/GH11 exist together to catch.
+# ⚠ THE CONTROL, AND ITS FLOOR IS THE COUNT AS IT STANDS RATHER THAN THE 14 THE
+# PLAN NAMED. Without it the leg above is `0 == 0` on a renamed or deleted
+# proc; a floor of 14 stays green after a bind is deleted, which is exactly
+# the drift GH8/GH9/GH11 exist together to catch. (The tree's Shift-E is not
+# counted here: it is bound on the tree's own tag by
+# wviewer::install_default_binds.)
 check "GH11 (CONTROL) the counter sees the binds that ARE there" \
-  [expr {$gh_nbb >= 16}] 1
+  [expr {$gh_nbb >= 15}] 1
 
 # --- GH10 — every prose §N names a real heading IN THIS FILE ------------------
 # Item 16 inserted a whole section, which renumbers the two below it. This leg

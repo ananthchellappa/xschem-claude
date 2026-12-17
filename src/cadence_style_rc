@@ -608,6 +608,23 @@ bind .drw <Alt-Shift-Key-6>     {cadence::annot_tran;             break}
 # bind WaveViewer <Key-e> {break}
 # bind WaveViewer <Key-y> {wviewer::delete_empty_strips_at %W; break}
 
+# Shift-E INSIDE the waveform viewer : what is selected is taken to the
+# schematic. With one or more waveforms selected in a strip (click a waveform;
+# Ctrl+click adds one) this session's design window is opened if it is not
+# open, taken to the level of the waveforms and brought to the front, and each
+# waveform's net is highlighted there (a current's device is selected). With
+# no waveform selected it is the row selected in the Signal Browser. View >
+# Descend to here does the same; Show in Schematic on a waveform's right-click
+# menu takes that waveform. In the Signal Browser's tree the key takes the
+# row. Same bindtag rules as Ctrl-D above -- a line here WINS over the shipped
+# default. The key is bound in TWO places, over the strips (WaveViewer) and in
+# the Signal Browser's tree (WaveBrowserTree): to move it, give both pairs of
+# lines.
+# bind WaveViewer <Key-E> {break}
+# bind WaveViewer <Key-G> {wviewer::browser_descend_at %W; break}
+# bind WaveBrowserTree <Key-E> {break}
+# bind WaveBrowserTree <Key-G> {wviewer::browser_descend_at %W; break}
+
 # Waveform-viewer LEGEND text size and weight. The signal names along the top of
 # each strip used to be about 0.6x the size of the Y-axis numbers; they are now
 # drawn at the same size and in bold. Both are viewer-only (per-rect prop

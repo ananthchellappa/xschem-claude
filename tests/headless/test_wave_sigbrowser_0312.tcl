@@ -123,7 +123,7 @@
 # is a PRECONDITION; BF22a reproduces the SHIPPED DEFECT (its "sabotage" is Tk's
 # own clipping, which is not ours to break); BF22b asserts the non-pixel oracles
 # stay green THROUGH that defect — the explanation for why 353 existing checks
-# missed it; and BG07d's second leg ("GH8's sixteen bseq rows are untouched") is
+# missed it; and BG07d's second leg (GH8's bseq rows are untouched) is
 # a no-collateral claim about a file this change deliberately does not edit that
 # way. S27 and S28 are the two that matter most: they are the FROZEN file's own
 # claims, restated here so a `ttk::panedwindow` reparent lands somewhere that
@@ -265,19 +265,19 @@ check_true {BG07c browser_build destroys the grip with the sidebar it belongs to
 # test_wave_grid's GH8/GH9 pair counts those rows against `bind $f.` lines in
 # `browser_build`, and the grip is bound on `$g` inside `browser_grip_show`. A
 # `data-bseq` row would have demanded a `bind $f.` that does not exist and red
-# GH8 in both directions. `data-gseq` documents it and leaves GH8's sixteen
-# exactly sixteen — which the second leg asserts, because "I did not disturb the
+# GH8 in both directions. `data-gseq` documents it and leaves GH8's count
+# as it is — which the second leg asserts, because "I did not disturb the
 # ledger" is a claim, not an assumption.
 set g_guide {}
 catch {
   set gfp [open [file join $repo doc waveform_viewer_guide.html] r]
   set g_guide [read $gfp]; close $gfp
 }
-check {BG07d the divider drag has a guide row, and GH8's sixteen bseq rows are
+check {BG07d the divider drag has a guide row, and GH8's fifteen bseq rows are
        untouched} \
   [list [expr {[string first {data-gseq="wvbgrip &lt;B1-Motion&gt;"} $g_guide] >= 0}] \
         [regexp -all {data-bseq="[^"]+"} $g_guide]] \
-  [list 1 16]
+  [list 1 15]
 check {BG06 the teardown sweep drops BOTH new per-token arrays} \
   [list [expr {[string first {unset browserwidth($token)} $g_forg] >= 0}] \
         [expr {[string first {unset gripdrag($token)} $g_forg] >= 0}]] \

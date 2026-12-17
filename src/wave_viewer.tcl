@@ -12451,7 +12451,7 @@ proc wviewer::keep_selected_strips {{token {}}} {
     if {![info exists stnote($token)] || $stnote($token) ne $msg} {
       wviewer::echo "wviewer: $msg"
     }
-    catch {wviewer::status_note $token $msg}
+    catch {wviewer::status_note $token $msg [wviewer::status_hold_ms]}
     return 0
   }
   return [wviewer::keep_strips $keep $token]
@@ -17806,17 +17806,31 @@ proc wviewer::status_noted {txt note} {
 # Put the word `text` on the status line of `token`, or take it off ({}). It
 # stands until the next press of `u` or `U` that shows something and until
 # the next edit that takes an undo point (wviewer::push_undo). Never throws.
-proc wviewer::status_note {token {text {}}} {
+#
+# `hold` (milliseconds, issue 2335) is for a SENTENCE a press must show at
+# once wherever the pointer is: for that long it has the line also where it
+# does not fit beside the pointer's read-out (the read-out is then what is
+# cut at the window's edge). After it the word gives way to the read-out as
+# any word does (wviewer::status_refresh). wviewer::status_hold_ms is the
+# time the sentences of wviewer::keep_selected_strips and of
+# wviewer::waves_to_schematic take.
+proc wviewer::status_note {token {text {}} {hold 0}} {
   variable stnote
+  variable sthold
+  unset -nocomplain sthold($token)
   if {$text eq {}} {
     if {![info exists stnote($token)]} { return {} }
     unset stnote($token)
   } else {
     set stnote($token) $text
+    if {[string is integer -strict $hold] && $hold > 0} {
+      set sthold($token) [expr {[clock milliseconds] + $hold}]
+    }
   }
   catch {wviewer::status_refresh $token}
   return $text
 }
+proc wviewer::status_hold_ms {} { return 6000 }
 
 # Undo / redo the last viewer model edit (strip reorder, trace move). Optional
 # token like every other viewer command; {} when there is nothing to do.
@@ -21248,12 +21262,14 @@ proc wviewer::browser_build {token top} {
   bind $f.pw.tvf.tv <Button-3> \
     "[list wviewer::browser_menu_post $token] %W %x %y %X %Y ; break"
   # item 11: `Descend to here` ON THE TREE ITSELF. Required, not duplicated for
-  # taste: the tree's bindtags are {<tv> Treeview <top> all} and the CANVAS is
-  # not among them, so the WaveViewer-tag <Key-E> only fires while the canvas
-  # has focus — and the user pressing this key has just clicked a row, i.e. the
-  # tree has focus. Both routes resolve the same target (the tree's selection)
-  # through browser_descend_at. The `break` stops ttk seeing it.
-  bind $f.pw.tvf.tv <Key-E> {wviewer::browser_descend_at %W ; break}
+  # taste: the CANVAS is not among the tree's bindtags, so the WaveViewer-tag
+  # <Key-E> only fires while the canvas has focus — and the user pressing this
+  # key has just clicked a row, i.e. the tree has focus. Both routes go
+  # through browser_descend_at. The tree's key is bound on a TAG OF ITS OWN
+  # (issue 2335), first in the tree's bindtags as the per-widget binding was,
+  # so that a line of the key file reaches it and moves the key here as one
+  # moves it over the strips: wviewer::install_default_binds binds the tag.
+  bindtags $f.pw.tvf.tv [linsert [bindtags $f.pw.tvf.tv] 0 [wviewer::browser_tree_tag]]
   # item 10 (two-pane): the tree's selection IS the lower pane's query. The bind
   # lands here, in the SAME commit as its guide row, so GH8/GH9's count moves
   # exactly once. `browser_sea_refresh` is a stub until item 11 — the shape
@@ -24055,10 +24071,17 @@ proc wviewer::hier_device_msg {seg where names selected} {
 # and NEVER throws.
 #
 # ALGORITHM, written here so nobody re-derives it wrong:
-#  0. start = hier_now. If start and the target are BYTE-identical, return
-#     `already` without touching anything — no selection change, no redraw.
-#     (A case-MISMATCHED already-at-target deliberately re-walks and lands
-#     correctly, reporting the schematic's spelling. Declared limit.)
+#  0. start = hier_now. If the target is the path shown, in whatever case it
+#     is written (hier_same: a results file writes `x1` for the sheet's `X1`),
+#     return `already` with the sheet's spelling, without touching anything —
+#     no step up or down, no question about unsaved edits, no selection
+#     change, no redraw. (Declared limit: on a sheet that holds two blocks
+#     whose names differ only in case, a target that names the twin of the
+#     block shown is taken for the block shown.) With `exact` on, only the
+#     path shown letter for letter is the level shown: the way back asks for
+#     the start in the sheet's own spelling, and from the twin of the start's
+#     block it must still go there (row BH51 of
+#     tests/headless/test_wave_sigbrowser_i11.tcl).
 #  1. hier_plan -> {nup segs}.
 #  2. ASCEND nup times with `xschem go_back`, RE-READING hier_now after each and
 #     requiring the depth to have DECREASED. `go_back` returns void, is a silent
@@ -24072,8 +24095,9 @@ proc wviewer::hier_device_msg {seg where names selected} {
 #     `descend -inst V9` (a non-subcircuit) returns the STRING `0` with no throw
 #     and no movement, so `catch` alone sees nothing.
 #  4. VERIFY hier_same (case-insensitive, see its header).
-#  5. ANY failure and `rollback` -> re-walk to `start` with rollback OFF (the
-#     walk is idempotent, so the rollback IS the same primitive), then report.
+#  5. ANY failure and `rollback` -> re-walk to `start` with rollback OFF and
+#     `exact` ON (the walk is idempotent, so the rollback IS the same
+#     primitive), then report.
 #     BY READBACK, never by counting: descend_schematic() extends sch_path
 #     BEFORE load_schematic(), so a failed load leaves the tree one level deep
 #     while returning 0.
@@ -24098,10 +24122,10 @@ proc wviewer::hier_device_msg {seg where names selected} {
 # A last segment that nothing on the sheet answers to is still `no instance`
 # with a rollback, and so is a refusal for any other reason: there is no device
 # to stay with.
-proc wviewer::hier_walk {target {rollback 1} {leaf 0}} {
+proc wviewer::hier_walk {target {rollback 1} {leaf 0} {exact 0}} {
   set tgt   [wviewer::hier_split $target]
   set start [wviewer::hier_now]
-  if {[join $start .] eq [join $tgt .]} {
+  if {$exact ? ([join $start .] eq [join $tgt .]) : [wviewer::hier_same $start $tgt]} {
     return [list ok already [join $start .]]
   }
   lassign [wviewer::hier_plan $start $tgt] nup segs
@@ -24163,7 +24187,7 @@ proc wviewer::hier_walk {target {rollback 1} {leaf 0}} {
     set problem "verify failed at [join $now .]"
   }
   if {$problem ne {}} {
-    if {$rollback} { wviewer::hier_walk [join $start .] 0 }
+    if {$rollback} { wviewer::hier_walk [join $start .] 0 0 1 }
     ## issue 2039: which block refused, for a caller that tries several targets at one press
     ## and reads this right after the call (ase::ui::var_find_try): set after the way back,
     ## which is a walk of its own. The answer's shape is as it was.
@@ -24332,11 +24356,25 @@ proc wviewer::browser_descend_to {token ids} {
     catch {wviewer::browser_status $token [lindex $r 1]}
     return 0
   }
-  set path [lindex $r 1]
+  return [wviewer::browser_descend_path $token [lindex $r 1]]
+}
 
+# The way of a row of the Signal Browser to the dotted path `path` it names:
+# the design window, the walk, the raise, the sentence. 1/0 as
+# wviewer::browser_descend_to, which hands the row's path here.
+#
+# ONE LINE OF THE SESSION LOG for a press that ended at the path (issue 2335):
+# this proc with the path. The door's and the walk's own lines (`xschem load
+# -gui`, `xschem descend -inst`, `xschem go_back`) are kept out
+# (wviewer::unlogged): they were written for the window that was current when
+# the key was typed, which is the Waveforms window, and given again there they
+# stopped the replay at the first of them. The line given again does the
+# whole way from whatever window is current. A press that was refused writes
+# no line.
+proc wviewer::browser_descend_path {token path} {
   # 2. the session's design window: raise it (opening it if it is not open)
   set opened 0
-  catch {set opened [ase::ui::design_window $token]}
+  catch {set opened [wviewer::unlogged [list ase::ui::design_window $token]]}
   if {!$opened} {
     catch {wviewer::browser_status $token {could not reach the design window}}
     return 0
@@ -24382,7 +24420,7 @@ proc wviewer::browser_descend_to {token ids} {
   # 5. the walk. `leaf` is ON: a browser node can be a DEVICE (the path of a
   # terminal current ends in one), and the walk then stays on its parent sheet
   # with the device selected instead of failing -- see hier_walk.
-  set res [wviewer::hier_walk $path 1 1]
+  set res [wviewer::unlogged [list wviewer::hier_walk $path 1 1]]
 
   # 6. raise + activate, ALSO on the already-there path (the PLAN: "a no-op that
   # still raises the window, and says so"). raise_activate_toplevel is the WSLg
@@ -24403,6 +24441,7 @@ proc wviewer::browser_descend_to {token ids} {
     catch {wviewer::browser_status $token $m}
     if {$done} {
       catch {wviewer::echo "signal browser: $m"}
+      wviewer::log_action [list wviewer::browser_descend_path $token $path]
     } else {
       catch {wviewer::echo "signal browser: $m" error}
     }
@@ -24425,8 +24464,13 @@ proc wviewer::browser_descend_to {token ids} {
   }
   catch {wviewer::browser_status $token $m}
   catch {wviewer::echo "signal browser: $m"}
+  wviewer::log_action [list wviewer::browser_descend_path $token $path]
   return 1
 }
+
+# The binding tag of the Signal Browser's tree (issue 2335): the key file
+# binds it by this name.
+proc wviewer::browser_tree_tag {} { return WaveBrowserTree }
 
 # The key/menubar target: the tree's CURRENT SELECTION (a menu entry and a key
 # have no pointer position to resolve, unlike the RMB entry).
@@ -24463,7 +24507,684 @@ proc wviewer::browser_descend_at {W} {
     }
   }
   if {$tok eq {}} { return 0 }
+  # issue 2335: over the strips (`W` is a viewer canvas) the key is the
+  # command of the strips (wviewer::strips_to_schematic); in the tree it is
+  # the Signal Browser's row as before
+  if {[wviewer::token_for_canvas $W] ne {}} {
+    return [wviewer::strips_to_schematic $tok]
+  }
   return [wviewer::browser_descend_here $tok]
+}
+
+# =============================================================================
+# THE SELECTED WAVEFORMS, TAKEN TO THE SCHEMATIC (issue 2335)
+#
+# Shift-E over the strips, View > `Descend to here` and the entry `Show in
+# Schematic` of a waveform's right-click menu. With one or more waveforms
+# selected the session's design window is made current (opened when it is not
+# open), walked to the level the waveforms name (wviewer::hier_walk with
+# `leaf` on: the walk of the Signal Browser's `Descend to here`, its device
+# ending and its way back included), each waveform's net is highlighted on
+# that sheet as Highlight > `Highlight selected net/pins` highlights a net
+# picked by hand (`xschem hilight_netname`), a current's device is selected
+# there, and then the window is brought to the front. With no waveform
+# selected the key and the View entry take the Signal Browser's row.
+#
+# WHAT A WAVEFORM NAMES is read off its EXPRESSION, never off the name it is
+# shown under (wviewer::wave_sch_target): the one signal of the expression,
+# whatever sign, scale or function stands round it. A bare word is the net
+# the results file holds as `v(<word>)`.
+#
+# WHAT IS REFUSED says one sentence, at once: short on the status line of the
+# Waveforms window, the cure first (wviewer::wave_sch_msg, names clipped by
+# wviewer::wave_sch_clip, held over the pointer's read-out by
+# wviewer::status_note), whole in the Command window. What the model and the
+# results file's names alone know is refused before any window is touched.
+# What only the sheet can say is refused after the walk, and then the screen
+# is put back as it was (wviewer::wave_sch_restore): the level, the view, the
+# tab shown, the window in front, the keyboard, a window that was minimized.
+# The selection the walk let go on the sheets it passed is not put back.
+#
+# THE SESSION LOG holds ONE line for a press that was done, this command with
+# its waveforms, and none for a refusal: the door's and the walk's own lines
+# are kept out (wviewer::unlogged), so that the line given again does the
+# whole press from whatever window is current.
+#
+# THE NAMES. A results file spells a net in lower case and without the `#` of
+# a net the netlister named; the sheet has its own spelling and `xschem
+# hilight_netname` takes only that one (wviewer::wave_sch_net finds it). A bit
+# of a bus is highlighted as that bit.
+#
+# Highlights that stand on the sheet stay, as they do when a net is
+# highlighted by hand. A highlight made by name plots nothing in the Waveforms
+# window: band X2335-S of
+# tests/headless/test_wave_selected_to_schematic_2335.tcl counts the waveforms
+# before and after.
+# =============================================================================
+
+# PURE. A name as the status line shows it: whole when it is short, else its
+# two ends round a mark (written as an escape: this file is read in the
+# system's encoding). The words for the top level are no name and stay.
+proc wviewer::wave_sch_clip_len {} { return 12 }
+proc wviewer::wave_sch_clip {s} {
+  set n [wviewer::wave_sch_clip_len]
+  if {[string length $s] <= $n || $s eq [wviewer::wave_sch_at {}]} { return $s }
+  set a [expr {$n / 2}]
+  set b [expr {$n - $a - 1}]
+  return "[string range $s 0 [expr {$a - 1}]]\u2026[string range $s end-[expr {$b - 1}] end]"
+}
+
+# PURE. Every sentence of this command, by its kind, about the names `a`, `b`
+# and `c`. A refusal says its cure first. wviewer::wave_sch_kinds lists the
+# kinds, for the row that measures each against the status line.
+proc wviewer::wave_sch_msg {kind {a {}} {b {}} {c {}}} {
+  switch -exact -- $kind {
+    net       { return "net $a highlighted at $b" }
+    nets      { return "$a nets highlighted at $b" }
+    device    { return "device $a selected at $b" }
+    inside    { return "in device $a, selected at $b" }
+    level     { return "at $a: '$b' is no net's voltage" }
+    several   { return "select a net's waveform: '$a' has several" }
+    computed  { return "select a net's waveform: '$a' is computed" }
+    nonet     { return "select a net's waveform: '$a' is no net" }
+    notone    { return "select a net's waveform: '$a' is not one" }
+    levels    { return "select waveforms of one level: these are of several" }
+    none      { return "click a waveform first" }
+    either    { return "select a waveform or a row of the Signal Browser" }
+    busy      { return "try again when the other command has ended" }
+    nodesign  { return "this window has no design window to go to" }
+    unreached { return "try again: the design window could not be reached" }
+    ancestor  { return "open the design at its own top: an ancestor is open" }
+    noblock   { return "select a waveform of this design: no '$a'" }
+    edits     { return "save or drop the sheet's edits first" }
+    nosheet   { return "the sheet of '$a' cannot be opened" }
+    vector    { return "'$a' is a vector instance: not addressable" }
+    astray    { return "no way to '$a': the walk went astray" }
+    missing   { return "no net '$a' on the sheet at $b" }
+    twocase   { return "rename a net: two '$a' at $b" }
+    nodevice  { return "no device '$a' at $b" }
+    manydev   { return "$a devices at $b are '$c'" }
+    unselect  { return "could not select $a at $b" }
+    unlit     { return "could not highlight '$a' at $b" }
+  }
+  return $kind
+}
+proc wviewer::wave_sch_kinds {} {
+  return {net nets device inside level several computed nonet notone levels
+          none either busy nodesign unreached ancestor noblock edits nosheet
+          vector astray missing twocase nodevice manydev unselect unlit}
+}
+
+# PURE. The words of a sentence that the status line has no room for: the
+# Command window's line is wviewer::wave_sch_msg's sentence, with its names
+# whole, and these behind it.
+proc wviewer::wave_sch_more {kind {a {}} {b {}} {c {}}} {
+  switch -exact -- $kind {
+    inside    { return ": '$c' is a node inside that device" }
+    level     { return ": nothing highlighted for it" }
+    several   { return " signals in its expression" }
+    computed  { return ": a result drawn over an X of its own is no signal of the design" }
+    nonet     { return " and no device of the design" }
+    notone    { return ": it is not a net's or a device's own waveform" }
+    levels    { return " levels of the hierarchy" }
+    busy      { return ": the viewer cannot be read while another command is under way, nothing shown" }
+    nodesign  { return ": its session's design is not found, or the window is no session's" }
+    unreached { return ", nothing moved" }
+    ancestor  { return " in the design window, above this session's design" }
+  }
+  return {}
+}
+
+# The names of the results file waveform `tr` of `token` is drawn from, the
+# way that file compares names (1: without regard to capitals), and the
+# file's tail when it is not the file the window shows ({} for that one):
+#     {<names> <0|1> <tail>}
+proc wviewer::wave_sch_names {token tr} {
+  set own [expr {[wviewer::db_suffix $tr] eq {}}]
+  set rf [wviewer::dget $tr rawfile {}]
+  set st [wviewer::dget $tr sim_type {}]
+  set dbs {}
+  catch {set dbs [wviewer::signal_list_all $token]}
+  foreach db $dbs {
+    set cur [wviewer::dget $db cur 0]
+    if {$own ? !$cur : ([wviewer::dget $db path {}] ne $rf || [wviewer::dget $db type {}] ne $st)} {
+      continue
+    }
+    return [list [wviewer::dget $db names {}] \
+                 [expr {[wviewer::dget $db case 0] ? 0 : 1}] \
+                 [expr {$cur ? {} : [file tail $rf]}]]
+  }
+  return [list {} 1 [expr {$own ? {} : [file tail $rf]}]]
+}
+
+# PURE. What trace dict `tr` names on the design, with the name its legend
+# shows; `names` are the vector names of its results file, `fuzzy` that
+# file's way of comparing them (wviewer::wave_sch_names):
+#     {net     <path> <leaf> <label>}   a net's voltage, or a signal of a
+#                                       digital results file: its level, its net
+#     {current <path> <leaf> <label>}   a current: its level, and the device
+#                                       (the path may end in it, else the leaf)
+#     {level   <path> <leaf> <label>}   a device's inner node or value: its
+#                                       level only (the path may end in the device)
+#     {err     <kind> <label>}          nothing that has a place on a sheet;
+#                                       `kind` is wviewer::wave_sch_msg's
+# The EXPRESSION is read, token by token as the viewer reads one
+# (wviewer::rpn_split, wviewer::validate_rpn): an operator, a function and a
+# number are no signal. The one signal left is what the waveform names. A
+# bare word is the net `v(<word>)` where the file holds that and does not
+# hold the word itself (the sweep and a computed vector are held by their
+# own names); the lookup is the viewer's one (wviewer::name_lookup).
+proc wviewer::wave_sch_target {tr {names {}} {fuzzy 1}} {
+  set lab [wviewer::trace_label $tr]
+  if {[string trim [wviewer::dget $tr sweep {}]] ne {}} {
+    return [list err computed $lab]
+  }
+  set st [wviewer::dget $tr sim_type {}]
+  set digital [wviewer::db_is_digital $st]
+  set ex [wviewer::dget $tr expr {}]
+  if {[string trim $ex] eq {}} { set ex [wviewer::dget $tr vec {}] }
+  set held [wviewer::name_index $names]
+  set bare [wviewer::name_index [lsearch -all -inline -not -nocase -glob $names {v(*}]]
+  set sigs {}
+  set notone 0
+  foreach tok [wviewer::rpn_split $ex] {
+    if {[wviewer::validate_rpn $tok {} 1] eq {}} { continue }
+    set name $tok
+    if {!$digital} {
+      if {[regexp -nocase {^(v|i)\(.+\)$|^@.+\[.+\]$|#branch$} $tok]} {
+        # a saved form: the signal as it is written
+      } elseif {[regexp {[()]} $tok]} {
+        set notone 1
+        continue
+      } elseif {[wviewer::name_lookup $bare $tok $fuzzy] ne {ok}
+                && [wviewer::name_lookup $held "v($tok)" $fuzzy] eq {ok}} {
+        set name "v($tok)"
+      }
+    }
+    set k [wviewer::fold_key $name]
+    if {![dict exists $sigs $k]} { dict set sigs $k $name }
+  }
+  if {$notone} { return [list err notone $lab] }
+  if {![dict size $sigs]} { return [list err nonet $lab] }
+  if {[dict size $sigs] > 1} { return [list err several $lab] }
+  set name [lindex [dict values $sigs] 0]
+  set e [wviewer::signal_entry $name $st]
+  set cls [dict get $e class]
+  set typ [dict get $e type]
+  if {$cls eq {digital} || ($cls eq {net} && $typ eq {v})} {
+    return [list net [dict get $e path] [dict get $e leaf] $lab]
+  }
+  if {$cls eq {net} && $typ eq {other} && ![string match @* $name]} {
+    return [list err nonet $lab]
+  }
+  if {$typ eq {i}} {
+    # a terminal's current written `<device>:<terminal>` is that device's
+    set leaf [dict get $e leaf]
+    regexp {^(.+):[^:]+$} $leaf -> leaf
+    return [list current [dict get $e path] $leaf $lab]
+  }
+  return [list level [dict get $e path] [dict get $e leaf] $lab]
+}
+
+# The spelling the sheet SHOWN has for net `leaf` of a results file:
+#     {ok <token>}       the token `xschem hilight_netname` takes
+#     {many <tokens>}    several nets of the sheet differ from it only in case
+#     {none}             the sheet holds no such net
+# A net answers to its own name and to its name without the `#` of a net the
+# netlister named; a bus answers for each of its bits, and the answer is then
+# the bit in the sheet's spelling (the highlight by name takes one bit). A
+# spelling that agrees byte for byte wins over one in another case. Reads only.
+proc wviewer::wave_sch_net {leaf} {
+  set exact {}
+  set fold {}
+  set toks {}
+  catch {foreach d [xschem nets] { lappend toks [dict get $d name] }}
+  foreach t $toks {
+    # {the name a results file may carry, the token to highlight} ...
+    set names [list $t $t]
+    if {[string index $t 0] eq {#}} { lappend names [string range $t 1 end] $t }
+    if {[regexp {[][,*]|\.\.} $t]} {
+      set x {}
+      catch {set x [xschem expandlabel $t]}
+      regsub {\s+[0-9]+$} $x {} x
+      foreach b [split $x ,] {
+        if {$b ne {}} { lappend names $b $b }
+      }
+    }
+    foreach {n tok} $names {
+      if {$n eq $leaf} {
+        if {[lsearch -exact $exact $tok] < 0} { lappend exact $tok }
+      } elseif {[string equal -nocase $n $leaf]} {
+        if {[lsearch -exact $fold $tok] < 0} { lappend fold $tok }
+      }
+    }
+  }
+  if {[llength $exact]} { return [list ok [lindex $exact 0]] }
+  if {[llength $fold] == 1} { return [list ok [lindex $fold 0]] }
+  if {[llength $fold] > 1} { return [list many $fold] }
+  return {none}
+}
+
+# The device `leaf` of the sheet SHOWN (a current's source or device):
+#     {ok <index> <name>}   or   {none}   or   {many <names>}
+# Reads only: wviewer::hier_device's rows.
+proc wviewer::wave_sch_device {leaf} {
+  set dev {}
+  catch {set dev [wviewer::hier_device $leaf]}
+  if {![llength $dev]} { return {none} }
+  if {[llength $dev] > 1} {
+    set nms {}
+    foreach d $dev { lappend nms [lindex $d 1] }
+    return [list many $nms]
+  }
+  return [list ok [lindex [lindex $dev 0] 0] [lindex [lindex $dev 0] 1]]
+}
+
+# The session's design window made the CURRENT window, at a level the names of
+# the results file can be read from:
+#     {ok <its toplevel>}   or   {err <kind>}   (wviewer::wave_sch_msg's)
+# Opened when it is not open. A window that is on the screen is not raised here
+# (`stay`): wviewer::waves_to_schematic raises it once something was shown.
+# The switch is read back: the window that is current must hold the session's
+# design, on the sheet shown or above it. The refusal for a window opened on
+# an ancestor of the design is wviewer::hier_origin_ok's.
+proc wviewer::wave_sch_reach {token} {
+  # a window of no session, or of a session whose design is not found, is
+  # asked here: the session's own door would say a second sentence
+  set dpath {}
+  catch {set dpath [ase::ui::design_path $token]}
+  set opened 0
+  if {$dpath ne {}} {
+    catch {set opened [ase::ui::design_window $token stay]}
+  }
+  if {!$opened} { return [list err nodesign] }
+  set cur {}
+  catch {set cur [xschem get current_win_path]}
+  set held 0
+  set wtop {}
+  catch {
+    foreach e [xschem windows] {
+      if {[lindex $e 0] ne $cur} { continue }
+      set wtop [lindex $e 1]
+      foreach s [concat [list [lindex $e 4]] [lindex $e 6]] {
+        if {$s ne {} && [file normalize $s] eq $dpath} { set held 1 ; break }
+      }
+      break
+    }
+  }
+  if {$dpath eq {} || $cur eq {} || !$held} { return [list err unreached] }
+  if {![wviewer::hier_origin_ok $token]} { return [list err ancestor] }
+  if {$wtop eq {}} { set wtop . }
+  return [list ok $wtop]
+}
+
+# PURE. A level as a sentence names it.
+proc wviewer::wave_sch_at {where} {
+  return [expr {$where eq {} ? {the top level} : $where}]
+}
+
+# One sentence of this command (wviewer::wave_sch_msg `kind` about `a`, `b`,
+# `c`): whole in the Command window (the names whole, the words the status
+# line leaves out: wviewer::wave_sch_more), with `tail` behind it; on the status line
+# of the Waveforms window `token` with its names clipped, at once and over the
+# pointer's read-out. `tag` is wviewer::echo's. Never throws.
+proc wviewer::wave_sch_tell {token kind {a {}} {b {}} {c {}} {tail {}} {tag {}}} {
+  catch {
+    wviewer::echo "wviewer: Show in Schematic: [wviewer::wave_sch_msg $kind $a $b $c][wviewer::wave_sch_more $kind $a $b $c]$tail" $tag
+  }
+  catch {
+    wviewer::status_note $token "Schematic: [wviewer::wave_sch_msg $kind \
+      [wviewer::wave_sch_clip $a] [wviewer::wave_sch_clip $b] [wviewer::wave_sch_clip $c]]" \
+      [wviewer::status_hold_ms]
+  }
+  return {}
+}
+
+# What a refused press must leave as it was, read before the press touches a
+# window: the window that is current, the tab the main window shows, the
+# window in front, the widget with the keyboard, the windows that are
+# minimized. Never throws.
+proc wviewer::wave_sch_before {} {
+  set b [dict create cur {} front {} top {} focus {} iconic {}]
+  catch {dict set b cur [xschem get current_win_path]}
+  catch {dict set b front [xschem get drw_front_win]}
+  catch {dict set b top [lindex [wm stackorder .] end]}
+  catch {dict set b focus [focus]}
+  set ic {}
+  catch {
+    foreach w [concat . [winfo children .]] {
+      if {[winfo toplevel $w] eq $w && [wm state $w] eq {iconic}} { lappend ic $w }
+    }
+  }
+  dict set b iconic $ic
+  return $b
+}
+
+# A refused press puts the screen back as wviewer::wave_sch_before read it: a
+# window the press put back on the screen is minimized again, the tab that
+# was shown is shown, the window that was current is current (a Waveforms
+# window gets its own title back), the window that was in front is in front
+# and the keyboard is where it was. A tab the press opened stays open, out of
+# view. Never throws.
+proc wviewer::wave_sch_restore {b} {
+  foreach w [dict get $b iconic] {
+    # the door's raise left a check behind that maps the window again when it
+    # finds it off the screen (raise_toplevel, _remap_verify): taken back for
+    # this window, or it would undo the next line a moment later
+    foreach id [after info] {
+      catch {
+        if {[lrange [lindex [after info $id] 0] 0 1] eq [list _remap_verify $w]} { after cancel $id }
+      }
+    }
+    catch { if {[winfo exists $w] && [wm state $w] ne {iconic}} { wm iconify $w } }
+  }
+  set front {}
+  catch {set front [xschem get drw_front_win]}
+  if {[dict get $b front] ne {} && $front ne [dict get $b front]} {
+    catch {xschem new_schematic switch [dict get $b front]}
+  }
+  set cur {}
+  catch {set cur [xschem get current_win_path]}
+  set prev [dict get $b cur]
+  if {$prev ne {} && $cur ne $prev} {
+    catch {xschem new_schematic switch $prev}
+    set t [wviewer::token_for_canvas $prev]
+    if {$t ne {}} { catch {wviewer::retitle $t} }
+  }
+  set top [dict get $b top]
+  catch {
+    if {$top ne {} && [winfo exists $top] && [lindex [wm stackorder .] end] ne $top
+        && [lsearch -exact [dict get $b iconic] $top] < 0} {
+      raise_activate_toplevel $top
+    }
+  }
+  set f [dict get $b focus]
+  catch { if {$f ne {} && [winfo exists $f] && [focus] ne $f} { focus $f } }
+  return {}
+}
+
+# The waveforms selected in the tab in view of `token`, as model {gi ti}
+# pairs; the word `busy` when the viewer cannot be read now (the loan of
+# wviewer::keep_selected_strips: taken, read, given back).
+proc wviewer::wave_sch_selected {token} {
+  variable windows
+  if {![dict exists $windows $token]} { return {} }
+  set ticket [wviewer::enter_ctx $token]
+  if {![lindex $ticket 0]} { return busy }
+  set pairs {}
+  catch {set pairs [wviewer::selection_pairs [dict get $windows $token win_path]]}
+  wviewer::leave_ctx $token $ticket
+  return $pairs
+}
+
+# The windows and the walk of one press, for wviewer::waves_to_schematic,
+# which runs this with the session log's lines kept out. `path` is the level,
+# `nets` the nets' names as the results file writes them, `devs` the leaves of
+# the currents whose device is on that level's sheet, `others` the labels of
+# what has a level and nothing to mark. Answers
+#     {ok <kind> <a> <b> <c> <tail> <toplevel>}   something was shown
+#     {no <kind> <a> <b> <c> <tail>}              refused: the level and the
+#                                                 view are where they were
+# with the sentence's kind and names (wviewer::wave_sch_msg).
+proc wviewer::wave_sch_go {token path nets devs others} {
+  set r [wviewer::wave_sch_reach $token]
+  if {[lindex $r 0] ne {ok}} { return [list no [lindex $r 1] {} {} {} {}] }
+  set wtop [lindex $r 1]
+  set start [wviewer::hier_now]
+  set view {}
+  catch {set view [list [xschem get xorigin] [xschem get yorigin] [xschem get zoom]]}
+  # the walk, as the Signal Browser's row walks: a path that ends in a device
+  # stays on the device's sheet with the device selected
+  set res [wviewer::hier_walk $path 1 1]
+  set pre $::wviewer::hier_refused
+  set back [list apply {{start view} {
+    if {[join [wviewer::hier_now] .] ne [join $start .]} {
+      wviewer::hier_walk [join $start .] 0 0 1
+    }
+    set now {}
+    catch {set now [list [xschem get xorigin] [xschem get yorigin] [xschem get zoom]]}
+    if {[llength $view] == 3 && $now ne $view
+        && [join [wviewer::hier_now] .] eq [join $start .]} {
+      catch {xschem origin {*}$view}
+    }
+    return [wviewer::wave_sch_at [join [wviewer::hier_now] .]]
+  }} $start $view]
+  if {[lindex $res 0] eq {err}} {
+    set why [lindex $res 1]
+    set at [{*}$back]
+    set tail ": $why; the sheet stays at $at"
+    if {[regexp {^no instance '(.*)'$} $why -> seg]} {
+      return [list no noblock $seg {} {} $tail]
+    }
+    if {[string match {could not ascend*} $why]} {
+      return [list no edits {} {} {} $tail]
+    }
+    if {[regexp {^descend refused at '(.*)'$} $why -> seg]} {
+      # a node inside a device: the device is what has a place on a sheet. The
+      # walk to the device itself (the path as far as the segment that refused)
+      # ends on its sheet with the device selected
+      set r2 {}
+      if {[llength $pre]} { set r2 [wviewer::hier_walk [join $pre .] 1 1] }
+      if {[lindex $r2 0] eq {device} && [llength [lindex $r2 2]] == 1 && [lindex $r2 3] eq {1}} {
+        return [list ok inside [lindex [lindex $r2 2] 0] [wviewer::wave_sch_at [lindex $r2 1]] \
+                  [lindex $nets 0] {} $wtop]
+      }
+      set at [{*}$back]
+      return [list no nosheet $seg {} {} ": $why; the sheet stays at $at"]
+    }
+    if {[regexp {^vector instance '(.*)' cannot} $why -> seg]} {
+      return [list no vector $seg {} {} $tail]
+    }
+    return [list no astray [wviewer::wave_sch_at $path] {} {} $tail]
+  }
+  set done {}
+  if {[lindex $res 0] eq {device}} {
+    lassign $res - where names selected
+    set seg [lindex [wviewer::hier_split $path] end]
+    if {[llength $names] != 1 || !$selected} {
+      set at [{*}$back]
+      set tail "; the sheet stays at $at"
+      if {[llength $names] == 1} {
+        return [list no unselect [lindex $names 0] [wviewer::wave_sch_at $where] {} $tail]
+      }
+      return [list no manydev [llength $names] [wviewer::wave_sch_at $where] $seg \
+                " ([join $names {, }])$tail"]
+    }
+    lappend done [lindex $names 0]
+    if {[llength $nets]} {
+      # a net whose level is a device is a node inside it
+      return [list ok inside [lindex $names 0] [wviewer::wave_sch_at $where] [lindex $nets 0] {} $wtop]
+    }
+    # the device the path ended in is the one this waveform names
+    set devs {}
+    set others {}
+  } else {
+    set where [lindex $res end]
+  }
+  set here [wviewer::wave_sch_at $where]
+  # every net in the sheet's own spelling and every current's device, before
+  # anything is highlighted or selected
+  set toks {}
+  foreach leaf $nets {
+    set n [wviewer::wave_sch_net $leaf]
+    if {[lindex $n 0] eq {ok}} {
+      if {[lsearch -exact $toks [lindex $n 1]] < 0} { lappend toks [lindex $n 1] }
+      continue
+    }
+    set at [{*}$back]
+    if {[lindex $n 0] eq {many}} {
+      return [list no twocase $leaf $here {} \
+                " ([join [lindex $n 1] {, }]): they differ only in capitals, none highlighted; the sheet stays at $at"]
+    }
+    return [list no missing $leaf $here {} "; the sheet stays at $at"]
+  }
+  set insts {}
+  foreach leaf $devs {
+    set d [wviewer::wave_sch_device $leaf]
+    if {[lindex $d 0] eq {ok}} { lappend insts [lrange $d 1 2] ; continue }
+    set at [{*}$back]
+    if {[lindex $d 0] eq {many}} {
+      return [list no manydev [llength [lindex $d 1]] $here $leaf \
+                " ([join [lindex $d 1] {, }]); the sheet stays at $at"]
+    }
+    return [list no nodevice $leaf $here {} "; the sheet stays at $at"]
+  }
+  foreach t $toks {
+    catch {xschem hilight_netname $t}
+    set on 0
+    catch {set on [xschem netname_hilighted $t]}
+    if {$on ne {1}} {
+      set at [{*}$back]
+      return [list no unlit $t $here {} "; the sheet stays at $at"]
+    }
+  }
+  # the first device as the walk's own device ending takes one
+  # (wviewer::hier_stay: the sheet's selection let go, the device taken and
+  # read back); a further one is added to it
+  set first 1
+  foreach i $insts {
+    if {$first} {
+      set first 0
+      set a [wviewer::hier_stay [concat [wviewer::hier_now] [list [lindex $i 1]]] [list $i]]
+      set took [expr {[lindex $a 0] eq {device} && [lindex $a 3] eq {1}}]
+    } else {
+      catch {xschem select instance [lindex $i 0]}
+      set got {}
+      catch {set got [xschem selected_set]}
+      set took [expr {[lsearch -exact $got [lindex $i 1]] >= 0}]
+    }
+    if {!$took} {
+      set at [{*}$back]
+      return [list no unselect [lindex $i 1] $here {} "; the sheet stays at $at"]
+    }
+    lappend done [lindex $i 1]
+  }
+  # what was done, the nets first
+  set tail {}
+  if {[llength $toks] > 1} { append tail " ([join $toks {, }])" }
+  if {[llength $toks] && [llength $done]} { append tail "; selected [join $done {, }]" }
+  if {[llength $others] && ([llength $toks] || [llength $done])} {
+    append tail "; '[lindex $others 0]' is no net's voltage: nothing highlighted for it"
+  }
+  if {[llength $toks] == 1} { return [list ok net [lindex $toks 0] $here {} $tail $wtop] }
+  if {[llength $toks] > 1} { return [list ok nets [llength $toks] $here {} $tail $wtop] }
+  if {[llength $done]} {
+    if {[llength $done] > 1} { append tail " (and [join [lrange $done 1 end] {, }])" }
+    return [list ok device [lindex $done 0] $here {} $tail $wtop]
+  }
+  return [list ok level $here [lindex $others 0] {} $tail $wtop]
+}
+
+# THE COMMAND. The waveforms `pairs` ({gi ti} of the tab in view of `token`)
+# are taken to the schematic. 1 when something was shown there, 0 with one
+# sentence when not. Never throws: it rides a key binding and a menu entry.
+proc wviewer::waves_to_schematic {token pairs} {
+  variable windows
+  if {![dict exists $windows $token]} { return 0 }
+  set gs [dict get [wviewer::layout_for $token] graphs]
+  # 1. what the waveforms name: read off the model and the names of their
+  # results files, nothing touched yet
+  set path {}
+  set first 1
+  set nets {}
+  set devs {}
+  set others {}
+  set from {}
+  foreach pr $pairs {
+    lassign $pr gi ti
+    set tr [lindex [wviewer::dget [lindex $gs $gi] traces {}] $ti]
+    if {$tr eq {}} { continue }
+    lassign [wviewer::wave_sch_names $token $tr] names fuzzy tail
+    set t [wviewer::wave_sch_target $tr $names $fuzzy]
+    if {[lindex $t 0] eq {err}} {
+      wviewer::wave_sch_tell $token [lindex $t 1] [lindex $t 2] {} {} {} error
+      return 0
+    }
+    lassign $t kind lvl leaf lab
+    if {$first} {
+      set path $lvl
+      set first 0
+    } elseif {$lvl ne $path} {
+      wviewer::wave_sch_tell $token levels {} {} {} {} error
+      return 0
+    }
+    if {$tail ne {} && [lsearch -exact $from $tail] < 0} { lappend from $tail }
+    switch -exact -- $kind {
+      net     { if {[lsearch -exact $nets $leaf] < 0} { lappend nets $leaf } }
+      current { if {[lsearch -exact $devs $leaf] < 0} { lappend devs $leaf } }
+      default { lappend others $lab }
+    }
+  }
+  if {$first} {
+    wviewer::wave_sch_tell $token none {} {} {} {} error
+    return 0
+  }
+  # 2. the windows and the walk; the door's and the walk's own lines are no
+  # lines of the session log
+  set b [wviewer::wave_sch_before]
+  set r {}
+  if {[catch {wviewer::unlogged [list wviewer::wave_sch_go $token $path $nets $devs $others]} r]} {
+    set r [list no unreached {} {} {} ": $r"]
+  }
+  lassign $r verdict kind a1 a2 a3 tail wtop
+  if {$verdict ne {ok}} {
+    wviewer::wave_sch_restore $b
+    wviewer::wave_sch_tell $token $kind $a1 $a2 $a3 $tail error
+    return 0
+  }
+  # 3. the window to the front, what was done, and its one line of the log
+  catch {raise_activate_toplevel $wtop}
+  catch {focus $wtop}
+  if {[llength $from]} { append tail " (from [join $from {, }])" }
+  wviewer::wave_sch_tell $token $kind $a1 $a2 $a3 $tail
+  wviewer::log_action [list wviewer::waves_to_schematic $token $pairs]
+  return 1
+}
+
+# The key over the strips and View > `Descend to here`: the waveforms
+# selected in the tab in view; with none selected the row selected in the
+# Signal Browser; with neither, one sentence. While the viewer cannot be read
+# nothing is taken, and one sentence says to try again.
+proc wviewer::strips_to_schematic {token} {
+  variable windows
+  if {![dict exists $windows $token]} { return 0 }
+  set pairs [wviewer::wave_sch_selected $token]
+  if {$pairs eq {busy}} {
+    wviewer::wave_sch_tell $token busy {} {} {} {} error
+    return 0
+  }
+  if {[llength $pairs]} { return [wviewer::waves_to_schematic $token $pairs] }
+  set sel {}
+  catch {set sel [[dict get $windows $token top].wvbrowser.pw.tvf.tv selection]}
+  if {![llength $sel]} {
+    wviewer::wave_sch_tell $token either {} {} {} {} error
+    return 0
+  }
+  return [wviewer::browser_descend_here $token]
+}
+
+# PURE. Does the right-click entry on waveform {gi ti} take what the key
+# takes? `pairs` are the selected waveforms: yes when it is one of them, and
+# when none is selected.
+proc wviewer::trace_sch_is_key {pairs gi ti} {
+  if {$pairs eq {busy}} { return 0 }
+  return [expr {![llength $pairs] || [lsearch -exact $pairs [list $gi $ti]] >= 0}]
+}
+
+# The entry `Show in Schematic` of a waveform's right-click menu: the selected
+# waveforms when the waveform under the pointer is one of them, else that
+# waveform alone (the one the menu's heading names). While the viewer cannot
+# be read nothing is taken, and one sentence says to try again, as for the key.
+proc wviewer::trace_to_schematic {token gi ti} {
+  set pairs [wviewer::wave_sch_selected $token]
+  if {$pairs eq {busy}} {
+    wviewer::wave_sch_tell $token busy {} {} {} {} error
+    return 0
+  }
+  if {[lsearch -exact $pairs [list $gi $ti]] < 0} {
+    set pairs [list [list $gi $ti]]
+  }
+  return [wviewer::waves_to_schematic $token $pairs]
 }
 
 # =============================================================================
@@ -27791,6 +28512,9 @@ proc wviewer::install_default_binds {} {
   }
   # `Descend to here` — sync the ASE-L session's DESIGN window to the hierarchy
   # path of the browser row(s) selected here (signal-browser PLAN item 11).
+  # With waveforms selected in a strip the key takes THOSE to the schematic
+  # (issue 2335, wviewer::waves_to_schematic): wviewer::browser_descend_at
+  # chooses, so the binding below is the one line it always was.
   # Shift-E is the free member of the descend family in this window: bare `e`
   # is Delete Empty Strips and Ctrl-E is Delete All Markers, and `E` matches the
   # schematic's own hierarchy keys.
@@ -27809,11 +28533,17 @@ proc wviewer::install_default_binds {} {
   #     viewer canvas — and strip_bindings sweeps every widget-level sequence
   #     off a viewer canvas anyway.
   #   * the `break` keeps it that way whatever the tags below this one carry.
-  # ⚠ THIS TAG CANNOT REACH THE TREE. A treeview's bindtags are {<tv> Treeview
-  # <top> all} (measured), so this binding only fires with the CANVAS focused;
-  # browser_build carries the tree's own <Key-E> for where the user actually is.
+  # ⚠ THIS TAG CANNOT REACH THE TREE: the canvas and this tag are not among a
+  # treeview's bindtags, so this binding only fires with the CANVAS focused.
+  # The Signal Browser's tree carries a tag of its own (browser_build puts it
+  # first in the tree's bindtags) for where the user actually is; it is bound
+  # here, beside the strips' key, and a line of the key file wins over it the
+  # same way.
   if {[bind WaveViewer <Key-E>] eq {}} {
     bind WaveViewer <Key-E> {wviewer::browser_descend_at %W; break}
+  }
+  if {[bind [wviewer::browser_tree_tag] <Key-E>] eq {}} {
+    bind [wviewer::browser_tree_tag] <Key-E> {wviewer::browser_descend_at %W; break}
   }
   # undo / redo of viewer model edits (2026-07-28). `u` and Shift-u are inert in
   # this window otherwise: key_filter forwards only the waves_callback key set
@@ -28713,8 +29443,14 @@ proc wviewer::status_refresh {token} {
     # reader's M1): with the pointer on the plot the two stand on the line
     # together where they fit, and where they do not the word gives way
     # while the readout is there. With no readout the word stands alone.
+    # ...except a sentence that holds the line for its first moments
+    # (wviewer::status_note's `hold`): it is shown whole at once
     set with [wviewer::status_noted $txt $stnote($token)]
-    if {$x eq {} || $y eq {} || [wviewer::status_fits $w $with]} { set txt $with }
+    variable sthold
+    if {$x eq {} || $y eq {} || [wviewer::status_fits $w $with]
+        || ([info exists sthold($token)] && [clock milliseconds] < $sthold($token))} {
+      set txt $with
+    }
   }
   # only touch Tk when the string actually changed: this runs on every motion
   # event, and a -text configure is not free.
@@ -35299,6 +36035,17 @@ proc wviewer::trace_menu_build {token gi ti} {
   set mvst [expr {[wviewer::node_count [lindex $gs $gi]] < 2 ? {disabled} : {normal}}]
   $m add command -label {Move to Separate Strip} -state $mvst \
     -command [list wviewer::move_trace_to_new_strip $gi $ti $token kind2]
+  # issue 2335: the waveform's net on the sheet (wviewer::trace_to_schematic
+  # says which waveforms it takes). The key is written beside it only where
+  # the entry takes what the key takes: on a waveform that is one of the
+  # selected, and with none selected (wviewer::trace_sch_is_key)
+  if {[wviewer::trace_sch_is_key [wviewer::wave_sch_selected $token] $gi $ti]} {
+    $m add command -label {Show in Schematic} -accelerator Shift+E \
+      -command [list wviewer::trace_to_schematic $token $gi $ti]
+  } else {
+    $m add command -label {Show in Schematic} \
+      -command [list wviewer::trace_to_schematic $token $gi $ti]
+  }
   # DELETE, and it costs one line because the authoritative deleter already does
   # everything.  `wviewer::delete_items` pushes ONE undo point, writes ONE log
   # line, remaps markers and filters the selection -- its own comment says so --
@@ -37621,14 +38368,18 @@ proc wviewer::build_menubar {token top} {
     -variable ::wviewer::browsershow($token) \
     -command [list wviewer::browser_from_menu $token]
   # signal-browser item 11: the menubar twin of the Shift-E bindtag default and
-  # of the browser's RMB entry. It acts on the tree's SELECTION, because a
-  # menubar entry has no pointer position to resolve. No new top-level cascade:
-  # test_wave_viewer G2 pins the cascade set to {File View Graph Cursors
-  # Options}. ⚠ `-label {Descend to here} -accelerator E` must stay ADJACENT on
-  # one source line: test_wave_grid GH3 greps this proc's body for exactly that
-  # string.
-  $mb.view add command -label {Descend to here} -accelerator E \
-    -command [list wviewer::browser_descend_here $token]
+  # of the browser's RMB entry. It does what the key does over the strips
+  # (issue 2335, wviewer::strips_to_schematic): the waveforms selected there,
+  # with none the tree's SELECTION, because a menubar entry has no pointer
+  # position to resolve. No new top-level cascade: test_wave_viewer G2 pins
+  # the cascade set to {File View Graph Cursors Options}. ⚠ The entry's label
+  # and its key must stay ADJACENT on one source line: rows GH3 of
+  # test_wave_grid, BH09 of test_wave_sigbrowser_i11 and BT09 of
+  # test_wave_sigbrowser read this proc's body for them. The key is written
+  # with its Shift: the bare letter read as the plain key, which is Delete
+  # Empty Strips.
+  $mb.view add command -label {Descend to here} -accelerator Shift+E \
+    -command [list wviewer::strips_to_schematic $token]
   # The Calculator (doc/claude/specs/calculator.md) belongs under Tools by
   # Cadence convention, but G2 asserts this menubar's cascade set is exactly
   # {File View Graph Cursors Options} and a whole cascade for one launcher

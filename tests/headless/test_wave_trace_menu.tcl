@@ -697,7 +697,7 @@ if {[info exists ::has_x] && [info commands winfo] ne {}} {
       set m1 [pcall {wviewer::trace_menu_build $tok 1 0}]
       check "TG7 ...its menu greys out Move to Separate Strip and keeps Delete Trace live" \
         [pcall {list [$m1 entrycget 2 -label] [$m1 entrycget 2 -state] \
-                     [$m1 entrycget 4 -label] [$m1 entrycget 4 -state]}] \
+                     [$m1 entrycget 5 -label] [$m1 entrycget 5 -state]}] \
         {{Move to Separate Strip} disabled {Delete Trace} normal}
       catch {wviewer::trace_menu_unpost $tok}
     } else {
@@ -733,15 +733,20 @@ if {[info exists ::has_x] && [info commands winfo] ne {}} {
     # --- the DELETE entry, asserted BEFORE the move below changes the layout.
     # It existed in no row until now: both arms passed with it already added,
     # which is what an unfenced menu entry looks like.
-    check "TG8 entry 3 is a separator, setting the destructive entry apart the way strip_menu_build sets its own apart" \
-      [$m type 3] separator
-    check "TG8 entry 4 is the Delete Trace command, named with its noun like the two shipped siblings (Delete Empty Strips, Delete All Markers) so it cannot be read as deleting the STRIP" \
-      [list [$m type 4] [$m entrycget 4 -label]] {command {Delete Trace}}
+    # (issue 2335: the waveform's net on the sheet, between the move and the
+    # separator that sets the destructive entry apart)
+    check "TG8 entry 3 is Show in Schematic, written with its key Shift+E, wired to the picked indices and an explicit token (issue 2335)" \
+      [list [$m type 3] [$m entrycget 3 -label] [$m entrycget 3 -accelerator] [$m entrycget 3 -command]] \
+      [list command {Show in Schematic} Shift+E "wviewer::trace_to_schematic $tok $mgi $mti"]
+    check "TG8 entry 4 is a separator, setting the destructive entry apart the way strip_menu_build sets its own apart" \
+      [$m type 4] separator
+    check "TG8 entry 5 is the Delete Trace command, named with its noun like the two shipped siblings (Delete Empty Strips, Delete All Markers) so it cannot be read as deleting the STRIP" \
+      [list [$m type 5] [$m entrycget 5 -label]] {command {Delete Trace}}
     check "TG8 Delete Trace is wired to the AUTHORITATIVE deleter with the picked indices and an explicit token -- and NOT to the DEL key's delete_selection_at, which reads the live SELECTION rather than the trace the pointer is over and whose label this menu is showing" \
-      [$m entrycget 4 -command] \
+      [$m entrycget 5 -command] \
       [list wviewer::delete_items {} [list [list $mgi $mti]] {} $tok]
     check "TG8 and the menu ENDS at that entry, so one appended without a row of its own reddens this row rather than shipping unfenced" \
-      [$m index end] 4
+      [$m index end] 5
     set nbefore [ngraphs $tok]
     $m invoke 2
     check "TG8 invoking the entry performs the move" [ngraphs $tok] [expr {$nbefore + 1}]
@@ -757,23 +762,21 @@ if {[info exists ::has_x] && [info commands winfo] ne {}} {
     fill_viewer $tok
     lassign [pcall {wviewer::trace_menu_pick $vdrw $tpx $tpy}] dgi dti
     set m2 [pcall {wviewer::trace_menu_build $tok $dgi $dti}]
-    # ⚠⚠ THE TOTAL ACROSS ALL STRIPS, NOT THE COUNT IN ONE OF THEM, AND THE FIRST
-    # DRAFT OF THIS ROW WAS VACUOUS FOR EXACTLY THAT REASON. `$m index <n>` CLAMPS
-    # an out-of-range NUMBER to the last entry, so with the Delete entry removed
-    # `invoke 4` silently invoked entry 2 -- Move to Separate Strip -- which moves
-    # a trace OUT of the picked strip and calls the logger on the way. Both of
-    # this row's original legs therefore passed against a tree with no Delete
-    # entry at all. A move PRESERVES the total and a delete REDUCES it, so the
-    # total is the statistic that separates them; TG8e guards the index as well,
-    # because a clamped invoke must not be able to answer this row again.
+    # ⚠⚠ THE TOTAL ACROSS ALL STRIPS, NOT THE COUNT IN ONE OF THEM. `$m index <n>`
+    # and `$m invoke <n>` CLAMP a number past the end to the last entry, so on
+    # a menu with no Delete entry the same invoke runs whatever entry is last,
+    # and an entry that moves a trace out of the picked strip changes that
+    # strip's count and calls the logger as a delete does. A move PRESERVES the
+    # total and a delete REDUCES it, so the row counts all waveforms; and TG8e
+    # reads the index first, so that a clamped invoke cannot answer this row.
     proc tm_total_traces {tk_} {
       set n 0
       for {set g 0} {$g < [ngraphs $tk_]} {incr g} { incr n [llength [vecs_at $tk_ $g]] }
       return $n
     }
     set dbefore [tm_total_traces $tok]
-    check "TG8e the Delete entry is really at index 4 before it is invoked -- asserted because \[menu index\] CLAMPS an out-of-range number to the last entry, so a missing entry would invoke the MOVE instead and this band would measure the wrong action" \
-      [$m2 index end] 4
+    check "TG8e the Delete entry is really at index 5 before it is invoked -- asserted because \[menu index\] CLAMPS an out-of-range number to the last entry, so with the Delete entry missing the invoke would run the last entry that is left (Show in Schematic, which deletes nothing) and this band would measure the wrong action" \
+      [$m2 index end] 5
     set ::tm_log_seen {}
     if {[info commands ::wviewer::log_action] ne {}} {
       rename ::wviewer::log_action ::__tm_real_log_action
@@ -782,7 +785,7 @@ if {[info exists ::has_x] && [info commands winfo] ne {}} {
         return [uplevel 1 [linsert $args 0 ::__tm_real_log_action]]
       }
     }
-    $m2 invoke 4
+    $m2 invoke 5
     if {[info commands ::__tm_real_log_action] ne {}} {
       catch {rename ::wviewer::log_action {}}
       catch {rename ::__tm_real_log_action ::wviewer::log_action}

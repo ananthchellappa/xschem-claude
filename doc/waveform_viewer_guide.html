@@ -731,11 +731,29 @@ until you ask for the sidebar. Showing or hiding it resizes the canvas, and the
 graphs re-fit to the new width.</td>
 <td class="where">whole window</td>
 <td><span class="menu">View &gt; Signal Browser</span> (a checkbutton)</td></tr>
-<tr data-seq="Key-E" data-menu="Descend to here" data-accel="E">
-<td><kbd>E</kbd> (Shift+e)</td>
-<td><b>Descend to here</b>: move this session's <i>schematic</i> window to the
-point in the hierarchy the selected Signal Browser row(s) name, raising and
-activating that window. The path is read from the row, so a group row
+<tr data-seq="Key-E" data-menu="Descend to here" data-accel="Shift+E">
+<td><kbd>Shift</kbd>+<kbd>E</kbd></td>
+<td><b>What is selected is taken to the schematic.</b> Typed over the strips
+with one or more <b>waveforms selected</b>: this session's <i>schematic</i>
+window is opened if it is not open, taken to the level of the waveforms and
+brought to the front, and each waveform's net is highlighted there, as
+<span class="menu">Highlight &gt; Highlight selected net/pins</span> does for a
+net picked by hand. <span class="menu">View &gt; Descend to here</span> does
+the same, and the waveform's right-click menu has <b>Show in Schematic</b> for
+the waveform under the pointer (for all selected ones when it is one of
+them). A waveform names its net by its <b>expression</b>: a bare net name
+(<code>VBG</code>) is that net, and so is one net with a sign, a factor or a
+function round it; a current selects its source or device on the sheet. The
+waveforms must be of one level. A waveform of several signals, a result of the
+Calculator, a level that is not in the design and a net the sheet does not
+hold each get one sentence, short on this window's status line with the cure
+first and whole in the Command window, and the screen is left as it was: the
+sheet at its level with its view, the tab that was shown, this window in
+front. A press that was done is one line of the session log. With no waveform
+selected, and in the Signal Browser's
+tree, the key is <b>Descend to here</b>: move this session's <i>schematic</i>
+window to the point in the hierarchy the selected Signal Browser row(s) name,
+raising and activating that window. The path is read from the row, so a group row
 <code>x1.x2</code> and any signal under it both go to the same place; a
 top-level signal goes back to the top. Instance names are matched
 case-insensitively (an exact match always wins first), because ngspice
@@ -1638,7 +1656,7 @@ that stays beside the later state of that file in view.</p>
 the design.</p>
 
 <p><b>Descend to here</b> takes the browser to the schematic: select a row and
-press <kbd>E</kbd> (see <a href="#ref-viewer-keys">§9.1</a>), or use <span
+press <kbd>Shift</kbd>+<kbd>E</kbd> (see <a href="#ref-viewer-keys">§9.1</a>), or use <span
 class="menu">View &gt; Descend to here</span> or the right-click menu. The design
 window descends to the instance that row lives in. If that instance is a device
 with no sheet of its own (a transistor, a resistor: the node a pin's current is
@@ -1711,11 +1729,13 @@ href="#rebinding">§10</a>.</p>
 <td class="where">tree</td><td>right-click</td>
 <td>Post the browser's context menu (<a href="#browser-menu">§11.3</a>).</td></tr>
 
-<tr data-bseq="pw.tvf.tv &lt;Key-E&gt;">
-<td class="where">tree</td><td><kbd>E</kbd></td>
+<tr data-tseq="WaveBrowserTree &lt;Key-E&gt;">
+<td class="where">tree</td><td><kbd>Shift</kbd>+<kbd>E</kbd></td>
 <td><b>Descend to here</b> on the selected rows. The same key works over the
 plot canvas (<a href="#ref-viewer-keys">§9.1</a>); this binding is what makes it
-work while the tree has focus.</td></tr>
+work while the tree has focus. It is bound on the tree's own tag,
+<code>WaveBrowserTree</code>, so that a line of the key file can move it (the
+key file gives the lines for the strips and for the tree).</td></tr>
 <tr data-bseq="pw.tvf.tv &lt;&lt;TreeviewSelect&gt;&gt;">
 <td class="where">tree</td><td>select a node</td>
 <td>Selecting an instance in the upper pane is what fills the <b>sea of

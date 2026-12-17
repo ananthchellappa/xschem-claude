@@ -1453,7 +1453,7 @@ foreach bt_l [split $bt_i11 "\n"] {
 }
 check {BT09 ...and the ONE bump is item 11's <Key-E> / `Descend to here`, nothing else} \
   [list $bt_ne \
-        [regexp -all {\-label \{Descend to here\} -accelerator E} $bt_m11] \
+        [regexp -all {\-label \{Descend to here\} -accelerator Shift\+E} $bt_m11] \
         $bt_nb \
         [regexp -all {\-accelerator } $bt_m11]] \
   [list 1 1 $bt_seqs $bt_accs]
@@ -2293,8 +2293,8 @@ if {[info exists ::has_x] && [info commands winfo] ne {}} {
   # bindtags, so xschem.tcl's canvas-level <Double-Button-1> cannot fire here.
   check {BT34 the tree's bindtags contain no canvas} \
     [expr {[lsearch -exact [bindtags $BTTV] .wvbt1.drw] >= 0}] 0
-  check {BT34 they are the measured four: widget, class, toplevel, all} \
-    [bindtags $BTTV] [list $BTTV Treeview .wvbt1 all]
+  check {BT34 they are the tree's own key tag and the measured four: widget, class, toplevel, all} \
+    [bindtags $BTTV] [list [wviewer::browser_tree_tag] $BTTV Treeview .wvbt1 all]
   check {BT34 the toplevel in those tags carries no Button or Key binding} \
     [list [bind .wvbt1 <Double-Button-1>] [bind .wvbt1 <Button-2>]] [list {} {}]
   check {BT34 ...and neither does the `all` tag} \
@@ -3530,10 +3530,10 @@ if {[info exists ::has_x] && [info commands winfo] ne {}} {
   # that actually receives the RMB. The throwaway is a Treeview too and is
   # deliberately given NO bindings, so `bind Treeview <Button-3>` stays empty and
   # the leg above keeps its meaning.
-  check {BM35 the tree's bindtags are the measured four, and the canvas is not one of them} \
+  check {BM35 the tree's bindtags are its own key tag and the measured four, and the canvas is not one of them} \
     [list [bindtags $BMRTV] \
           [expr {[lsearch -exact [bindtags $BMRTV] .wvbm1.drw] >= 0}]] \
-    [list [list $BMRTV Treeview .wvbm1 all] 0]
+    [list [list [wviewer::browser_tree_tag] $BMRTV Treeview .wvbm1 all] 0]
   check {BM35 the tree DOES carry the item-10 binding, so the zeros above are a rule} \
     [expr {[string first {wviewer::browser_menu_post wvbm} [bind $BMRTV <Button-3>]] >= 0}] 1
 

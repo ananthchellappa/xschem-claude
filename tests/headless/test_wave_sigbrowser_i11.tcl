@@ -190,15 +190,17 @@ check_true {BH07 ...calling browser_descend_at, and it BREAKs} \
   [regexp {bind WaveViewer <Key-E> \{wviewer::browser_descend_at %W; break\}} $bh_idb]
 
 set bh_bb [wvproc_body $wsrc wviewer::browser_build]
-check_true {BH08 browser_build binds <Key-E> on the TREE ITSELF (the tag cannot reach it)} \
-  [regexp {bind \$f\.pw\.tvf\.tv <Key-E> \{wviewer::browser_descend_at %W ; break\}} $bh_bb]
+check_true {BH08 browser_build puts a tag of the tree's own FIRST in the TREE's bindtags (the WaveViewer tag cannot reach the tree), and install_default_binds binds that tag's <Key-E> to browser_descend_at with a BREAK} \
+  [expr {[regexp {bindtags \$f\.pw\.tvf\.tv \[linsert \[bindtags \$f\.pw\.tvf\.tv\] 0 \[wviewer::browser_tree_tag\]\]} $bh_bb]
+         && [regexp {bind \[wviewer::browser_tree_tag\] <Key-E> \{wviewer::browser_descend_at %W; break\}} $bh_idb]}]
 
 set bh_mb [wvproc_body $wsrc wviewer::build_menubar]
-check_true {BH09 build_menubar carries `-label {Descend to here} -accelerator E`} \
-  [expr {[string first {-label {Descend to here} -accelerator E} $bh_mb] >= 0}]
-check_true {BH09 ...on the VIEW cascade, calling browser_descend_here} \
-  [expr {[string first "\$mb.view add command -label {Descend to here} -accelerator E" $bh_mb] >= 0 &&
-         [string first {wviewer::browser_descend_here $token} $bh_mb] >= 0}]
+check_true {BH09 build_menubar carries `-label {Descend to here} -accelerator Shift+E`} \
+  [expr {[string first {-label {Descend to here} -accelerator Shift+E} $bh_mb] >= 0}]
+check_true {BH09 ...on the VIEW cascade, calling the strips' own command, which hands a press with no waveform selected to browser_descend_here} \
+  [expr {[string first "\$mb.view add command -label {Descend to here} -accelerator Shift+E" $bh_mb] >= 0 &&
+         [string first {wviewer::strips_to_schematic $token} $bh_mb] >= 0 &&
+         [string first {return [wviewer::browser_descend_here $token]} [wvproc_body $wsrc wviewer::strips_to_schematic]] >= 0}]
 
 # --- BH20-BH39: THE WALK, on a REAL fixture, in BOTH ARMS -------------------
 # fixtures/wvhier: top holds `X1` AND `x1` (both instances of mid — this is
@@ -446,8 +448,10 @@ if {[info exists ::has_x] && [info commands winfo] ne {}} {
     [list [expr {[lsearch -exact [bindtags $BHTV] .wvbh1.drw] >= 0}] \
           [expr {[lsearch -exact [bindtags $BHTV] WaveViewer] >= 0}]] \
     [list 0 0]
-  check {BH42 the tree DOES carry item 11's own <Key-E>, so the zeros above are a rule} \
-    [expr {[string first {wviewer::browser_descend_at} [bind $BHTV <Key-E>]] >= 0}] 1
+  check {BH42 the tree DOES carry item 11's own <Key-E>, on a tag of its own that stands first in its bindtags, so the zeros above are a rule} \
+    [list [lindex [bindtags $BHTV] 0] \
+          [expr {[string first {wviewer::browser_descend_at} [bind [lindex [bindtags $BHTV] 0] <Key-E>]] >= 0}]] \
+    [list [wviewer::browser_tree_tag] 1]
   check {BH42 the WaveViewer tag carries <Key-E> on the LIVE tag too} \
     [expr {[string first {browser_descend_at} [bind WaveViewer <Key-E>]] >= 0}] 1
 

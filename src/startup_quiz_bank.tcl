@@ -1364,6 +1364,29 @@ startup_quiz::add walks-stay-on-the-sheet {
          && [P_body ::ase::ui::var_find_walk {xschem descend -stay 1}]
          && [P_body ::descend_hierarchy {xschem descend -stay $instnum}]}
 }
+# Issue 2335.
+startup_quiz::add wave-selected-to-schematic {
+  type mc  kind howto  topic {Walks in the hierarchy}
+  q   {In the Waveforms window you clicked the waveform of a net that is two blocks down in the
+       design. How do you get to that net on the schematic?}
+  a   {{Shift-E typed over the strips, or Show in Schematic on the waveform's right-click menu}
+       {The plain key e typed over the strips}
+       {Ctrl-E typed over the strips}
+       {Only by hand: open the design window and descend block by block}}
+  ok  0
+  why {Shift-E takes what is selected to the schematic: with a waveform selected in a strip the
+       session's design window is opened if needed, taken to the waveform's level and raised,
+       and the net is highlighted there. With no waveform selected it takes the Signal
+       Browser's row. The plain key e deletes empty strips, Ctrl-E deletes all markers. The
+       Cadence key file lists Shift-E with the lines that move it.}
+  proof {[P_proc ::wviewer::waves_to_schematic]
+         && [P_body ::wviewer::browser_descend_at {wviewer::strips_to_schematic $tok}]
+         && [P_body ::wviewer::strips_to_schematic {wviewer::waves_to_schematic $token $pairs}]
+         && [P_body ::wviewer::strips_to_schematic {wviewer::browser_descend_here $token}]
+         && [P_has src/wave_viewer.tcl {-label {Show in Schematic} -accelerator Shift+E}]
+         && [P_has src/cadence_style_rc {# bind WaveViewer <Key-E> {break}}]
+         && [P_has src/cadence_style_rc {# bind WaveBrowserTree <Key-E> {break}}]}
+}
 # Issue 1983.
 startup_quiz::add ase-way-home-campaign-doors {
   type tf  kind shipped  topic {ASE-L Run and the sheet}

@@ -4056,7 +4056,7 @@ if {[info exists ::has_x] && [info commands winfo] ne {}} {
   pcall {wviewer::fit $tok}
   update
   set sk_tm {{Move to Separate Strip} disabled} ; set sk_sm {{Split Strip} disabled}
-  set sk_twant [list wvtracemenu 1 [list $sk_tm - {{Delete Trace} normal}]]
+  set sk_twant [list wvtracemenu 1 [list $sk_tm {{Show in Schematic} normal} - {{Delete Trace} normal}]]
   check "SWK17 fixture: multi mode, two subwindows, every strip ONE trace" \
     [list [wviewer::sw_count [lay]] [lsort -unique [lmap g [lay] {llength [wviewer::dget $g traces {}]}]]] {2 1}
   set got {}; set want {}
