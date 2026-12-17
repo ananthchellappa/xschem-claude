@@ -2401,14 +2401,65 @@ proc has_included_subcircuit {symname spice_sym_def no_of_pins} {
 ## output, and as a comment line into the netlist). It goes into the Command window's pane when the
 ## pane exists, and on stderr when the pane cannot be seen or is not there (no display too). It is
 ## also left in the variable flat_netlist_said (what a check reads).
+## Issue 2321: THE WINDOW THAT NETLISTED SAYS A SHORT FORM IN ITS STATUS LINE
+## (xschem::short_say, src/ciw.tcl: the editor is on the window that netlists while this
+## runs), and the next netlist of that window takes it down (flat_netlist_short_down). ASE-L's
+## session window says its own line over its status bar, asked of the netlist file
+## (flat_netlist_file_why below, ase::ui::nocards_show).
 proc flat_netlist_say {txt} {
   set ::flat_netlist_said $txt
   if {[info exists ::has_x] && [info procs ciw_echo] ne {} && [winfo exists .ciw.l.t]} {
     ciw_echo $txt note
     if {![winfo viewable .ciw.l.t]} {puts stderr $txt}
+    catch {xschem::short_say [flat_netlist_short $txt]}
   } else {
     puts stderr $txt
   }
+}
+## The short form of the flatten step's sentences `txt` (one line each, as flat_netlist_say
+## is handed them): it says that there is something to read, not what.
+proc flat_netlist_short {txt} {
+  set n [regexp -all -line {^flat netlist: } $txt]
+  return "The flat netlist was written with [expr {$n > 1 ? {warnings} : {a warning}}]"
+}
+## Issue 2321: THE SHORT FORM COMES DOWN WHEN IT IS NO LONGER TRUE. Asked by proc netlist
+## before it writes: where the status line of the window that netlists still reads the short
+## form of an earlier flat netlist of that window, the line is cleared; a netlist that is
+## then written with a warning says it again. Never raises.
+proc flat_netlist_short_down {} {
+  catch {
+    if {[string match "[flat_netlist_short {}]; *" [xschem get statusmsg]] ||
+        [string match "[flat_netlist_short "flat netlist: \nflat netlist: "]; *" [xschem get statusmsg]]} {
+      xschem statusmsg { }
+    }
+  }
+}
+## Issue 2321: THE NETLIST FILE IS ASKED whether it is a flat netlist that was written with
+## warnings: the flatten step leaves a comment line that begins with `** flat netlist: ` at
+## each place (src/flatten.awk; one sentence of the step can speak of several places, so the
+## file's lines are counted as lines), and whoever is about to use the netlist can ask the file,
+## as issue 1989's question does (netlist_unworked_file_why). The sentence for the line over
+## the ASE-L status bar, or {} (no such file, a netlist with no such line). Read once per
+## state of the file (its time and size): the door asks at every change of a status.
+proc flat_netlist_file_why {file} {
+  global flat_netlist_seen
+  if {$file eq {} || ![file isfile $file]} { return {} }
+  set stamp {}
+  catch {set stamp [list [file mtime $file] [file size $file]]}
+  if {![info exists flat_netlist_seen($file)] || [lindex $flat_netlist_seen($file) 0] ne $stamp} {
+    set n 0
+    if {![catch {open $file r} fd]} {
+      catch {set n [regexp -all -line {^\*\* flat netlist: } [read $fd]]}
+      catch {close $fd}
+    }
+    set flat_netlist_seen($file) [list $stamp $n]
+  }
+  set n [lindex $flat_netlist_seen($file) 1]
+  if {$n < 1} { return {} }
+  if {$n == 1} {
+    return "The flat netlist [file tail $file] holds one warning line: the comment line in it that begins with ** flat netlist: (said in the Command window when the netlist was written)."
+  }
+  return "The flat netlist [file tail $file] holds $n warning lines: the comment lines in it that begin with ** flat netlist: (said in the Command window when the netlist was written)."
 }
 
 # should not be called directly by user
@@ -2430,6 +2481,7 @@ proc netlist {source_file show netlist_file} {
  set netlist_type [xschem get netlist_type]
  if {$debug_var <= -1} { puts "netlist: source_file=$source_file, netlist_type=$netlist_type" }
  set dest $netlist_dir/$netlist_file
+ flat_netlist_short_down   ;# issue 2321: an earlier flat netlist's short form, in this window
  if {$netlist_type eq {spice}} {
    if { [sim_is_xyce] } {
      set xyce  {-xyce}
@@ -10410,9 +10462,20 @@ proc hi_descend_do {instname view type target iter mode} {
   return $res
 }
 
+## The sentence of a way down into an instance that has no view, of both doors below. Issue
+## 2321: where the way down was pressed (the key, the menu's entry, the Descend form:
+## ::hi_descend_pressed) the status line says the short form too (xschem::short_say,
+## src/ciw.tcl); a way down that was typed is answered in the Command window alone, as issue
+## 1988's refusals are (hi_descend_field).
+proc hi_descend_no_views_say {instname} {
+  ciw_echo "hi_descend: no views found for $instname" error
+  if {[info exists ::hi_descend_pressed] && $::hi_descend_pressed} {
+    catch {xschem::short_say "No views found for $instname"}
+  }
+}
 proc hi_descend_do_body {instname view type target iter mode} {
   set rows [hi_descend_enum_views $instname]
-  if {![llength $rows]} { ciw_echo "hi_descend: no views found for $instname" error; return 0 }
+  if {![llength $rows]} { hi_descend_no_views_say $instname ; return 0 }
   set row [hi_descend_pick_view $rows $view $type [hi_descend_inst_defsch $instname]]
   if {$row eq {}} {
     set names {}
@@ -10689,7 +10752,7 @@ proc hi_descend_other_tab_say {instname {win {}} {sch {}}} {
 
 proc hi_descend_dialog_body {instname} {
   set rows [hi_descend_enum_views $instname]
-  if {![llength $rows]} { ciw_echo "hi_descend: no views found for $instname" error; return 0 }
+  if {![llength $rows]} { hi_descend_no_views_say $instname ; return 0 }
 
   set w .hi_descend
   catch {destroy $w}
@@ -23558,6 +23621,8 @@ proc quit_ask_all {} {
             # a busy window refuses the switch: it cannot be asked, so nothing is closed
             ciw_echo "Quit: a window with unsaved changes is busy and cannot be asked about them.\
  Finish or cancel what is under way in it, then quit." error
+            ## issue 2321: the status line of the window Quit was pressed in says the short form
+            catch {xschem::short_say {Quit stopped: a window with unsaved changes is busy}}
             set go 0
             break
           }
@@ -23606,6 +23671,7 @@ proc quit_ask_all {} {
  sessions kept changing while Quit asked about them, look after look. Stop what changes them,\
  then quit again." error
     }
+    catch {xschem::short_say {Quit stopped: nothing was closed}}   ;# issue 2321
     return cancel
   }
   set out {}
@@ -27140,6 +27206,20 @@ proc replay_door_in_hand {} {
 ## The door raises in ONE case, and never for a menu entry: as a line of a log that is being
 ## given again whose file is not the log the session replayed (the record, issue 2294). The
 ## replay around it stops there and its door says the sentence.
+## Issue 2321: A SENTENCE OF THE DOOR THAT THE COMMAND WINDOW ALONE SAID IS ALSO SAID, SHORT,
+## IN THE STATUS LINE OF THE WINDOW THE EDITOR IS ON (xschem::short_say, src/ciw.tcl): a log
+## that was not replayed (it cannot be read, or it is not the log its line was written for),
+## and the end sentence of what a replay did not carry out (replay_runs_say: its count holds
+## every request held or refused while the door counts, a hand's own too). Not at a
+## stop on a line that failed: the Command window comes forward there (replay_stop_front).
+## Not at a stop at the log's quit line, nor where the log's first bytes could not be set
+## aside: those two say their sentence in the Command window alone. Not for a line of a log
+## that is itself being given again (the door around it says the outcome).
+proc replay_short_say {short} {
+  if {[llength $::replay_files_under_way]} { return {} }
+  set r {} ; catch {set r [xschem::short_say $short]}
+  return $r
+}
 set replay_door_rec_last {}
 proc replay_action_log_run {path {bytes {}} {sum {}}} {
   if {$path eq {}} { return 0 }                   ;# chooser cancelled -- not a failure
@@ -27160,12 +27240,14 @@ proc replay_action_log_run {path {bytes {}} {sum {}}} {
       set told_ [expr {$why_ ne {the line holds no record of that log's bytes}}]
       if {$inside_} { return -code error [replay_stop_sentence replay_action_log_run $path [expr {$told_ ? {that file is not the log the session replayed} : {it cannot be told whether that file is the log the session replayed}}] $why_] }
       catch { ciw_echo "# replay: {$path} was not replayed: [expr {$told_ ? {that file is not the log the line was written for} : {it cannot be told whether that file is the log the line was written for}}] ($why_)." error }
+      catch { replay_short_say {The log was not replayed} }
       if {$typed_} { catch {replay_door_typed_line 0 $path {}} }
       return 0
     }
   }
   if {[file isdirectory $path] || ![file readable $path]} {
     catch { ciw_echo "# replay: cannot read action log {$path}" }
+    catch { replay_short_say {The log was not replayed: it cannot be read} }
     if {$typed_} { catch {replay_door_typed_line 0 $path {}} }
     return 0
   }
@@ -27415,6 +27497,7 @@ proc replay_runs_say {} {
   if {$rule} { append msg " A replay starts no simulation, stops none and writes no netlist." }
   if {$runs} { append msg " The results in the run directory are those of earlier runs, not of this replay." }
   catch { replay_say $msg note }
+  catch { replay_short_say "The replay did not carry out $n [expr {$n == 1 ? {request} : {requests}}]" }
   return $n
 }
 

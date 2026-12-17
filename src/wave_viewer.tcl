@@ -5252,6 +5252,7 @@ proc wviewer::zero_flush {token} {
   if {![dict exists $windows $token]} { return }
   set gs {}
   catch {set gs [dict get [wviewer::layout_for $token] graphs]}
+  set short {}   ;# issue 2321: the curves of every strip this turn says a sentence for
   dict for {gi names} $pend {
     set G [lindex $gs $gi]
     if {$G eq {} || ![string is true -strict [wviewer::dget $G logy 0]]} { continue }
@@ -5268,7 +5269,28 @@ proc wviewer::zero_flush {token} {
     set these {}
     foreach n $names { if {$n ni $these} { lappend these $n } }
     wviewer::echo [wviewer::logy_zero_text [lindex $these 0] [expr {[llength $these] - 1}]]
+    lappend short {*}$these
   }
+  ## issue 2321: this window's own status row says the short form (xschem::short_say,
+  ## src/ciw.tcl), ONE word for the turn: the row holds one, so the curves of every strip
+  ## the turn reached are counted together
+  if {[llength $short]} {
+    catch {xschem::short_say [wviewer::logy_zero_short [lindex $short 0] [expr {[llength $short] - 1}]] -viewer $token}
+  }
+}
+# issue 2321: the short form of wviewer::logy_zero_text for the Waveforms window's status
+# row. The row is one line as wide as the window, and the words that point at the Command
+# window come last (xschem::short_say), so the form is kept to the curve's name or, for
+# several curves, their number: the cause and the cure are in the whole sentence. A long name
+# is clipped in its middle. The clipped name need not tell two curves apart (the shares of
+# two transistors of one model clip to the same words): the row points at the Command
+# window, which has the name.
+proc wviewer::logy_zero_short {name {more 0}} {
+  if {[string is integer -strict $more] && $more > 0} {
+    return "[expr {$more + 1}] curves are not drawn"
+  }
+  if {[string length $name] > 24} { set name "[string range $name 0 11]...[string range $name end-8 end]" }
+  return "'$name' is not drawn"
 }
 
 # PURE. Strip model `G` after trace `trd` was appended to it (`fresh` = the

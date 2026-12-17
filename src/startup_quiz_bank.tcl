@@ -1794,6 +1794,59 @@ startup_quiz::add refused-quit-line-goes-at-apply {
          && [P_body ::schpin::edit_form {catch {form_line_applied}}]
          && [P_body ::form_line_applied {Press OK or Cancel in the form}]}
 }
+# Issue 2321. A sentence said in the Command window alone is also said, short, where you
+# look.
+startup_quiz::add flat-netlist-warning-short-line {
+  type mc  kind howto  topic {Refusals in the status line}
+  q   {You tick Flat netlist and press Netlist. The flatten step has a warning, and the
+       Command window lies under the schematic window. Where are you told?}
+  a   {{In the schematic window's status line, a short form that points at the Command window}
+       {Only in the Command window}
+       {In a box you have to close}
+       {Nowhere: the netlist is written and nothing is said}}
+  ok  0
+  why {The status line says: The flat netlist was written with a warning; see the Command
+       window. The whole sentence stays in the Command window, and each place is a comment
+       line in the netlist that begins with ** flat netlist:. In ASE-L the line over the
+       status bar says it through the run. The next netlist of the window takes the short
+       form down.}
+  proof {[P_proc ::xschem::short_say]
+         && [P_body ::flat_netlist_say {xschem::short_say [flat_netlist_short $txt]}]
+         && [P_body ::flat_netlist_short {The flat netlist was written with}]
+         && [P_body ::ase::ui::nocards_show {ase::ui::netlist_lacks_why $key flat}]
+         && [P_body ::xschem::short_say {see the Command window}]
+         && [P_body ::netlist {flat_netlist_short_down}]}
+}
+startup_quiz::add replay-lines-not-carried-out-short-line {
+  type tf  kind shipped  topic {Refusals in the status line}
+  q   {Tools > Replay action log... has replayed a log, and two of its lines were not
+       carried out (a replay writes no netlist). With the Command window under the
+       schematic window, the status line says how many were not carried out.}
+  ok  true
+  why {The status line says: The replay did not carry out 2 requests; see the
+       Command window. The Command window keeps the sentence that names each kind. A log
+       that cannot be read says its short form the same way. A replay that stops at a line
+       that fails brings the Command window forward instead, as before.}
+  proof {[P_proc ::replay_short_say]
+         && [P_body ::replay_runs_say {replay_short_say "The replay did not carry out $n}]
+         && [P_body ::replay_action_log_run {replay_short_say {The log was not replayed: it cannot be read}}]
+         && [P_body ::replay_short_say {xschem::short_say $short}]}
+}
+startup_quiz::add waveforms-row-short-form-not-whole-sentence {
+  type tf  kind myth  topic {Refusals in the status line}
+  q   {The Waveforms window cannot draw a curve on a logarithmic Y axis (the curve has no
+       value above zero). Its status row then holds the whole sentence, with the cure.}
+  ok  false
+  why {The row holds a short form that points at the Command window: 'name' is not drawn;
+       see the Command window (for several curves: their number). The whole sentence, with
+       the cure (Linear Y), is in the Command window. The short form is said whether or
+       not the Command window is in view.}
+  proof {[P_proc ::xschem::short_say]
+         && [P_body ::wviewer::zero_flush {xschem::short_say [wviewer::logy_zero_short}]
+         && [P_body ::wviewer::logy_zero_short {is not drawn}]
+         && ![P_proc ::xschem::ciw_in_view]
+         && [P_body ::xschem::short_say {see the Command window}]}
+}
 # Issue 1994. The topic {Files} is full.
 startup_quiz::add typed-load-asks-save-file {
   type tf  kind shipped  topic {Opening a sheet}

@@ -106,6 +106,10 @@ self-skip is uppercase.
    would stall this suite's own `dcases` arm on a modal `vwait`) and **no `puts` fallback** (product
    text ending in the word `FAIL` in a suite's stdout scores as a counted failure). Unverified by
    any row; named here rather than papered over.
+   Since issue 2321 a log that was not replayed, and the end sentence of the lines a replay did
+   not carry out, say a short form in the status line of the window the editor is on, whether or
+   not the Command window is in view; a stop at a line that fails brings the Command window forward
+   (issue 2252).
 5. **`rule/1619` is unanswered**: the menu wording, and whether replay should run into the current
    session or a fresh one. The shipped default is the current session (**D3**), matching the seam
    that already existed, so nothing is gated on the answer. A re-wording is three edits — the csv

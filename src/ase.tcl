@@ -33346,7 +33346,10 @@ proc ase::no_session_notice {} {
   if {!$resolved} {
     set p {}
     catch {set p [file normalize [xschem get schname]]}
-    if {[catch {ase::design_of_path $p} r]} { catch {::ase::echo $r error} }
+    if {[catch {ase::design_of_path $p} r]} {
+      catch {::ase::echo $r error}
+      catch {xschem::short_say {No ASE-L session for this design}}
+    }
     return
   }
   if {$lvl > 0} {
@@ -33357,6 +33360,10 @@ proc ase::no_session_notice {} {
     catch {::ase::echo "ase: no ASE-L session for this design -- Launch ASE-L\
  (Tools menu) or open its ngspice_state view first" error}
   }
+  ## issue 2321: every caller is a key or a menu entry of the schematic window that did
+  ## nothing, and the sentence above is the Command window's alone: the status line of the
+  ## window the editor is on says the short form (xschem::short_say, src/ciw.tcl)
+  catch {xschem::short_say {No ASE-L session for this design}}
 }
 
 # --- 0683: THE BINDING GUARD ON THE TWO STOCK ANNOTATION ENTRY POINTS ---------

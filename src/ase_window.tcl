@@ -25293,6 +25293,7 @@ proc ase::ui::do_load_state_from {key path} {
   if {[ase::ui::camp_busy $key loadstate] ne {}} { return 0 }
   if {[catch {ase::state_load $path} st]} {
     catch {::ase::echo $st error}
+    catch {ase::ui::load_refused_say $key $st}   ;# issue 2321: in the session window too
     return 0
   }
   ## ⚠ 0691: THE RETURN IS MEASURED, NOT MANUFACTURED. This line used to be a
@@ -25329,7 +25330,32 @@ proc ase::ui::do_load_state_from {key path} {
   ## as unchanged from here on (ase::session_loaded). Last, so a load that raises on its
   ## way (the panes, the viewer) leaves the session reading as changed.
   catch {ase::session_loaded $key}
+  catch {ase::ui::load_refused_down $key}   ;# issue 2321: an earlier refusal of this door
   return 1
+}
+## ISSUE 2321 -- A STATE THAT DID NOT LOAD IS SAID IN THE SESSION WINDOW TOO. The file's own
+## sentence (it is no state, or it is gone) was the Command window's alone, and the designer
+## who had pressed OK on a state looked at the old setup with no word that it was the old one.
+## The line over the session window's status bar says the sentence and that nothing was
+## loaded, as the window's other doors say a refusal (ase::ui::door_refused, with the status
+## word left as it is: the session is as it was; the session window comes to the front as it
+## does for them). The Command window's sentence is the caller's, word for word. A state that
+## then loads well takes the line down where it still stands (ase::ui::door_done).
+namespace eval ase::ui { variable loadsaid ; array set loadsaid {} }
+proc ase::ui::load_refused_say {key st} {
+  variable loadsaid
+  set msg "$st -- nothing was loaded: the setup in this window is as it was."
+  set loadsaid($key) $msg
+  ase::ui::door_refused $key $msg 0 1
+  return $msg
+}
+proc ase::ui::load_refused_down {key} {
+  variable loadsaid
+  if {![info exists loadsaid($key)]} { return 0 }
+  set msg $loadsaid($key)
+  unset loadsaid($key)
+  if {[string first $msg [ase::ui::status_why_up $key]] < 0} { return 0 }
+  return [ase::ui::door_done $key]
 }
 
 # THE ONE IMPORT WRITE, AND IT IS ALLOWED TO FAIL (issue 0691), the exact twin
@@ -27196,6 +27222,15 @@ proc ase::ui::nocards_show {key} {
   set unw {}
   catch {set unw [ase::ui::netlist_lacks_why $key]}
   if {$unw ne {}} { set show [expr {$show eq {} ? $unw : "$show\n$unw"}] }
+  ## issue 2321: THIS session's netlist FILE is a flat netlist that was written with warnings
+  ## (form `flat` of ase::ui::netlist_lacks_why: the file is asked for the comment lines the
+  ## flatten step left in it). The sentence was said in the Command window alone, which the
+  ## session window covers when `Netlist and Run` is pressed, and the run went on. A notice
+  ## of the same kind as the one above (the netlist is written, the run goes on), on the
+  ## same line, by the same rule; the next netlist into that file with no such line ends it.
+  set flat {}
+  catch {set flat [ase::ui::netlist_lacks_why $key flat]}
+  if {$flat ne {}} { set show [expr {$show eq {} ? $flat : "$show\n$flat"}] }
   variable lackswas
   set hadunw [expr {[info exists lackswas($key)] ? $lackswas($key) : {}}]
   set lackswas($key) $unw
@@ -27300,6 +27335,9 @@ proc ase::ui::netlist_lacks_why {key {form long}} {
   if {$rd eq {} && [info exists ::USER_CONF_DIR]} { set rd [file join $::USER_CONF_DIR simulations] }
   if {$rd eq {} || ![file isdirectory $rd]} { return {} }
   set nlf [file join [file normalize $rd] [dict get $design cell].spice]
+  ## issue 2321: form `flat`: the sentence of a flat netlist that was written with warnings
+  ## (flat_netlist_file_why, src/xschem.tcl), or {}; nothing else is asked of the file
+  if {$form eq {flat}} { return [::flat_netlist_file_why $nlf] }
   ## issue 2094: A NETLIST OF ONE LEVEL (the key for a netlist of the current level wrote
   ## the sheet alone into this file) says so in its head, and that is asked of the file
   ## first (ase::ui::one_level_why). ONE sentence per door: beside a run of such a file

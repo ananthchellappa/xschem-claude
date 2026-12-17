@@ -61,7 +61,10 @@ and C1 of the suite were turned: no run starts, every run line is counted).
 ## Limits
 
 - The sentence goes the door's own way, the Command window; where there is none (no
-  display) nothing is said (issue 1619, Open 4, is the user's).
+  display) it goes to the error output (issue 2298). That the door answers in the Command
+  window alone is issue 1619's Open 4, a written limit of that issue; what the user kept
+  there is its Open 5 (the menu wording, and where a replay runs). Since issue 2321 the
+  status line of the window the editor is on says a short form of this sentence too.
 - The work of a run key's line is done at the editor's next idle moment, after the door has
   come back; the count is closed when no such work is left. It asks about that work again
   `replay_runs(every)` milliseconds apart and stops asking after `replay_runs(asks)` times

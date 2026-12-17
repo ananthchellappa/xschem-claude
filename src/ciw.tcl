@@ -164,6 +164,92 @@ proc xschem::field_say {short} {
   return 1
 }
 
+# ISSUE 2321 -- A SENTENCE SAID IN THE COMMAND WINDOW ALONE IS ALSO SAID, SHORT, WHERE THE
+# DESIGNER LOOKS. In the layout the workarea's start line gives, the Command window lies
+# under the schematic window: a door that answers there alone (the flat netlist's warning,
+# a log that was not replayed or left requests not carried out, the Waveforms window's
+# word of a curve it cannot draw, a key of the sheet that needs an ASE-L session where
+# there is none, a Quit that stopped, a way down with no view) answered where nothing was
+# seen. Issue 1970 cured that for the doors it names (xschem::field_say); this is the one
+# proc for a door whose whole sentence stays the Command window's and that points there.
+#
+# xschem::short_say <short> ?-win <window>? ?-viewer <session>?
+#   The short form `<short>; see the Command window`, said once, in ONE place, WHETHER OR
+#   NOT THE COMMAND WINDOW IS IN VIEW (as xschem::field_say does: the program cannot tell
+#   a pane that hangs over the screen's edge, lies under another program's window or is
+#   on another workspace):
+#   * with -viewer, on the status row of that session's Waveforms window where it is up
+#     (wviewer::status_note, held for wviewer::status_hold_ms against the pointer's
+#     readout);
+#   * else in the status line of the schematic window or tab `-win` names (a path of
+#     `xschem windows`; default: the window the editor is on), as the editor's held line.
+#     Where that window is a Waveforms window the line goes on its status row.
+#   WHAT KEEPS THE LINE OUT of a schematic window's status line: a line of another door
+#   that the window still holds in its reading time (in the window the editor is on, a
+#   held short form of this proc gives way: the newer one is about the press just made;
+#   in a window the editor is not on it stands, by the polite rule below); and, in the
+#   window the editor is on,
+#   a move, a copy (a stretch is a move) or a placement (a symbol, a text, a pin or a
+#   label, a paste) under way there: the status line is that gesture's readout. A tool
+#   that is only armed, and a wire or a shape in hand, do not keep it out (where the tool
+#   stays in hand after every wire, that is the state of a designer who has just wired).
+#   For a window the editor is NOT on, the editor's own polite rule decides (`xschem
+#   statusmsg -hold -polite -win`: nothing is written while anything is in hand there),
+#   and a tab that is not in view gets the line when it comes in front.
+#   The caller has said the whole sentence in the Command window; this adds no line
+#   there, raises no window and makes none. NOTHING IS SAID where there is no display,
+#   and where there is no Command window at all (a start with --nolog: the sentence was
+#   not said there either, and the door's own older way stands). The line goes by its
+#   place's own rule: in a schematic window it stands through its reading time, and after
+#   that what the editor says next has the line (the pointer's readout, when the pointer
+#   next moves in the sheet); on the Waveforms window's row it goes at the row's next
+#   word and at the next edit that takes an undo point. Answers the place the line was
+#   written to (`status`, `viewer`), or {}. Never raises.
+proc xschem::short_say {short args} {
+  if {![llength [info commands winfo]]} { return {} }
+  if {[catch {winfo exists .ciw.l.t} e] || !$e} { return {} }
+  set s [string trim [string map [list "\n" { } "\r" { } "\t" { }] $short]]
+  if {$s eq {}} { return {} }
+  set text "$s; see the Command window"
+  set win {} ; set viewer {}
+  foreach {o v} $args {
+    switch -exact -- $o {
+      -win    { set win $v }
+      -viewer { set viewer $v }
+      default { return {} }
+    }
+  }
+  set here {}
+  catch {set here [xschem get current_win_path]}
+  if {$viewer eq {}} {
+    if {$win eq {}} { set win $here }
+    if {$win eq {}} { return {} }
+    catch {set viewer [wviewer::token_for_canvas $win]}
+  }
+  if {$viewer ne {}} {
+    set top {}
+    catch {set top [wviewer::window_for $viewer]}
+    if {$top eq {}} { return {} }
+    if {[catch {wviewer::status_note $viewer $text [wviewer::status_hold_ms]}]} { return {} }
+    return viewer
+  }
+  set r 0
+  catch {
+    if {$win eq $here} {
+      ## the bits of a move, a copy, a paste, a text, a symbol and a pin or label being
+      ## placed (STARTMOVE, STARTCOPY, STARTMERGE, PLACE_TEXT, PLACE_SYMBOL, START_SYMPIN
+      ## of src/xschem.h)
+      set busy [expr {[xschem get ui_state] & (32 | 64 | 256 | 1024 | 8192 | 16384)}]
+      ## (a held line that is itself a short form of this proc gives way to the next one)
+      set other [expr {[xschem get statusmsg_hold] && ![string match {*; see the Command window} [xschem get statusmsg]]}]
+      if {!$busy && !$other} { set r [xschem statusmsg -hold -win $win $text] }
+    } else {
+      set r [xschem statusmsg -hold -polite -win $win $text]
+    }
+  }
+  return [expr {$r eq {1} ? {status} : {}}]
+}
+
 # SINK 4, opt-in (::notify_style popup): ONE reusable, NON-BLOCKING toplevel that
 # APPENDS and raises.
 #
