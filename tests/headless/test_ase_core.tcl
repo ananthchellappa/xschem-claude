@@ -6691,9 +6691,17 @@ foreach grt [dict keys [ase::analysis_types ngspice]] {
 ## word is written as a line of its own above the analysis rather than spent by
 ## the analysis's template. It is not `sweepkind` either: a row at the default
 ## holds no key. tests/headless/test_ase_accuracy_preset_2333.tcl pins the field.
+## ⚠ `pairs` JOINED THE SAME WAY (issue 2334) AND IS NOT ONE NUMBER. tran's
+## `param_vec` is a line of pairs of a time and a temperature -- `0 27 1m 27
+## 1.2m 125`, square brackets taken -- so the check of one number would refuse
+## every schedule. It has a reader of its own, ase::tsched_read, which reads
+## each word with the reader of the numeric kinds and holds the pairs against
+## the simulator's own table of reasons; no template spends the field. It falls
+## to `chana_field_row`'s default entry arm, as `outvar` and `source` do.
+## tests/headless/test_ase_tran_temp_schedule_2334.tcl pins the field.
 check "GR8 every kind this registry declares has been classified as a number or\
  not a number, and the four numeric ones are the only ones parsed" \
-  [lsort $GRK] {bool choice filter freq int mode node outvar real source sweepkind time}
+  [lsort $GRK] {bool choice filter freq int mode node outvar pairs real source sweepkind time}
 
 # --- TF: THE DC SMALL-SIGNAL TRANSFER FUNCTION (Stage 5, issue 1426) --------
 ## `tf` was a `role probe` card and nothing else: registered so the four-state

@@ -2885,7 +2885,11 @@ proc ase::ui::arg_summary {row {sim {}}} {
       ## issue 2333: AND A WORD THAT IS NOT THE DEFAULT (a transient's
       ## accuracy), for the same reason: its line in the deck is not the
       ## analysis line (ase::ui::preset_summary).
-      return "$line$vb[ase::ui::nz_summary $sim $row][ase::ui::preset_summary $sim $row]"
+      ## issue 2334: AND A PARAMETER THAT CHANGES DURING THE RUN (a transient's
+      ## schedule of the temperature), said short: its words stand on the
+      ## analysis line in the deck, and forty pairs would push the line out of
+      ## the column (ase::ui::tsched_summary).
+      return "$line$vb[ase::ui::nz_summary $sim $row][ase::ui::preset_summary $sim $row][ase::ui::tsched_summary $sim $row]"
     }
     ## ⚠ NO DECK LINE: SAY WHY, DO NOT DUMP THE KEYS. Issue 1420, and it is the
     ## OTHER half of this batch's acceptance criterion. The fallback below lists
@@ -15687,6 +15691,10 @@ proc ase::ui::chana_field_row {key parent type field r row} {
     $parent.$field configure \
       -command [list ase::ui::chana_mode_changed $key $type $field]
   }
+  ## issue 2334: a field of a parameter that changes during the run gets its
+  ## tool-tip, and an entry of it tells the line under the entries what was
+  ## typed (ase::ui::chana_sched_field; nothing for any other field)
+  ase::ui::chana_sched_field $key $parent $type $field
 }
 
 # ---------------------------------------------------------------------------
@@ -15883,6 +15891,235 @@ proc ase::ui::preset_summary {sim row} {
       set opt $n
       if {[dict exists $fd option]} { set opt [dict get $fd option] }
       append out "  + $opt=$w"
+    }
+  }]} { return {} }
+  return $out
+}
+
+# ---------------------------------------------------------------------------
+# A PARAMETER THAT CHANGES DURING A TRANSIENT, IN THE FORM. Issue 2334: the
+# temperature of the circuit follows a schedule of pairs of a time and a
+# temperature, on an executable that states the feature, as Cadence's
+# transient form has its `Dynamic Parameter` box. The schema side is the header
+# above ase::tsched_fields in src/ase.tcl.
+#
+#   * the box (a field of `kind bool`, built as every such field), and under
+#     it, while it is ticked: the parameter's name, shown and not typed (the
+#     simulator takes one); ONE entry for the pairs, typed as they are written
+#     on the line; ONE entry for the update step; and a line that reads back
+#     what the form understood, as the simulator says it when the analysis
+#     begins, or the first reason for which the schedule cannot be read
+#     (ase::tsched_says). The line follows what is typed.
+#   * NOT OFFERED (the executable does not state the feature): the box is
+#     greyed and a line under it says why, in the sentence of
+#     ase::feature_why_not, as under a greyed Accuracy. One exception: a box
+#     that is ticked (a state saved with a schedule) can be unticked, which is
+#     the cure the run's door names; unticked it is greyed again, and `Cancel`
+#     goes back to what is stored.
+#   * the two entries `depend` on the box (ase::ui::chana_depends_apply takes
+#     them out and puts them back); what was typed in them stays.
+#
+# ⚠ NOTHING HERE ASKS THE EXECUTABLE: for the box and the reason under it the
+# answer is the one of this opening of the form (ase::ui::chana_features); for
+# the length of the line, the read-back line reads what is kept about the
+# executable in force at that key (ase::ui::chana_sched_say).
+
+# A field of the part gets its tool-tip; an entry of it, and the entry of the
+# analysis's own time step, tells the read-back line what was typed.
+proc ase::ui::chana_sched_field {key parent type field} {
+  set sim [ase::ui::chana_sim $key]
+  set s [ase::tsched_fields $sim $type]
+  if {$s eq {}} { return }
+  set which {}
+  foreach k {gate pairs step} { if {[dict get $s $k] eq $field} { set which $k } }
+  if {$which eq {} && !([dict exists $s tstep] && [dict get $s tstep] eq $field)} { return }
+  if {$which ne {}} {
+    foreach W [list $parent.l$field $parent.$field] {
+      if {[winfo exists $W]} { ase::ui::chana_sched_tip_attach $W $key $type $which }
+    }
+  }
+  if {$which ne {gate} && [winfo exists $parent.$field] \
+      && [winfo class $parent.$field] eq {Entry}} {
+    foreach ev {<KeyRelease> <ButtonRelease-2> <FocusOut>} {
+      bind $parent.$field $ev [list ase::ui::chana_sched_say $key $type]
+    }
+    bind $parent.$field <<Paste>> [list after idle [list ase::ui::chana_sched_say $key $type]]
+  }
+}
+
+# THE ROWS UNDER A FIELD OF THE PART, from grid row `r` on; answers how many
+# rows it put there (0 for every other field). Under the box: why it is
+# greyed, where it is, and the parameter's name. Under the update step: the
+# line that reads the schedule back.
+proc ase::ui::chana_sched_under {key parent type field r} {
+  set sim [ase::ui::chana_sim $key]
+  set s [ase::tsched_fields $sim $type]
+  if {$s eq {}} { return 0 }
+  set n 0
+  if {$field eq [dict get $s gate]} {
+    set f [ase::ui::chana_features $key]
+    set why {}
+    if {![ase::feature_is $f [dict get $s feature]]} {
+      set why [ase::feature_why_not $f [dict get $s feature]]
+    }
+    if {$why ne {}} {
+      label $parent.why$field -anchor w -justify left -wraplength 600 \
+        -text "[ase::field_caption $sim $type $field]: $why"
+      grid $parent.why$field -row [expr {$r + $n}] -column 0 -columnspan 2 -sticky w \
+        -padx {8 8} -pady {0 2}
+      incr n
+    }
+    label $parent.lschedname -text {Parameter name:} -font AseLabelFont -anchor w
+    label $parent.schedname -text [dict get $s param] -anchor w
+    grid $parent.lschedname -row [expr {$r + $n}] -column 0 -sticky w -padx {8 6} -pady 2
+    grid $parent.schedname  -row [expr {$r + $n}] -column 1 -sticky w -padx {0 8} -pady 2
+    incr n
+  } elseif {$field eq [dict get $s step]} {
+    label $parent.schedsay -anchor w -justify left -wraplength 600 -text {}
+    grid $parent.schedsay -row [expr {$r + $n}] -column 0 -columnspan 2 -sticky w \
+      -padx {8 8} -pady {0 2}
+    incr n
+  }
+  return $n
+}
+
+# THE ROW AS THE FORM HOLDS IT NOW: the type and what its widgets show.
+proc ase::ui::chana_sched_row {key type} {
+  set sim [ase::ui::chana_sim $key]
+  return [dict merge [dict create type $type] [ase::ui::chana_form_vals $key $type $sim]]
+}
+
+# The line under the entries says what the form understood of what stands in
+# them now.
+#
+# IT ASKS WHAT `OK` ASKS (ase::ui::chana_ok, through ase::analysis_emit_check):
+# for the length of the line, the answer that is KEPT about the program a run
+# of this bench would start now (ase::preset_answer_for, which starts nothing),
+# not the answer of the form's opening. After a change of simulator with the
+# form open the line and `OK` then say the same of the same pairs.
+proc ase::ui::chana_sched_say {key type} {
+  set w [ase::ui::chana_form $key]
+  if {$w eq {} || ![winfo exists $w.schedsay]} { return {} }
+  set t {}
+  catch {
+    set f {}
+    catch {set f [ase::preset_answer_for [ase::session_state $key] 0]}
+    set t [ase::tsched_says [ase::ui::chana_sim $key] [ase::ui::chana_sched_row $key $type] $f]
+  }
+  $w.schedsay configure -text $t
+  return $t
+}
+
+# THE BOX'S STATE AND THE ROWS THAT GO WITH IT, at every build of the form and
+# at every tick: the name and the read-back line are in the grid while the box
+# is ticked (`grid remove`, which keeps a row's place for the bare `grid` that
+# brings it back), and the box is greyed where the executable does not state
+# the feature and the box is not ticked.
+proc ase::ui::chana_sched_apply {key type} {
+  set w [ase::ui::chana_form $key]
+  if {$w eq {}} { return }
+  set sim [ase::ui::chana_sim $key]
+  set s [ase::tsched_fields $sim $type]
+  if {$s eq {}} { return }
+  set gate [dict get $s gate]
+  if {![winfo exists $w.$gate]} { return }
+  set on [expr {[ase::ui::form_get $key $gate] eq {1} ? 1 : 0}]
+  set offered [ase::feature_is [ase::ui::chana_features $key] [dict get $s feature]]
+  $w.$gate configure -state [expr {$offered || $on ? {normal} : {disabled}}]
+  foreach x {lschedname schedname schedsay} {
+    if {![winfo exists $w.$x]} { continue }
+    if {$on} { grid $w.$x } else { grid remove $w.$x }
+  }
+  ase::ui::chana_sched_say $key $type
+}
+
+# THE TOOL-TIPS OF THE PART (`which`: gate, pairs or step). Each says what the
+# thing is; the box's says what holds before the first pair and after the
+# analysis, the update step's what an update costs (the simulator's paper,
+# section 5: every update is a timepoint). Where the box is not offered its
+# tip ends with the sentence of the line under it.
+proc ase::ui::chana_sched_tip_text {key type which} {
+  set sim [ase::ui::chana_sim $key]
+  set s [ase::tsched_fields $sim $type]
+  if {$s eq {}} { return {} }
+  set p [dict get $s param]
+  switch -exact -- $which {
+    gate {
+      set cap [ase::field_caption $sim $type [dict get $s gate]]
+      ## the run's temperature by the names the product shows for it: the
+      ## session window's entry, and the campaign's axis that writes it (the
+      ## kind whose `statekey` is `temperature`, by its own label)
+      set from "[ase::ui::lbl_sim_temperature], the entry beside °C in the session window"
+      catch {
+        dict for {k e} [ase::campaign_axis_kinds $sim] {
+          if {[string trim [ase::state_get $e statekey]] eq {temperature}} {
+            append from ", or the point's value of a campaign's [ase::state_get $e label $k] axis"
+            break
+          }
+        }
+      }
+      set t "$cap (what Spectre calls a dynamic parameter): the temperature of the circuit\
+ changes during this analysis, by pairs of a time and a temperature. $p is the one\
+ parameter the simulator takes.\nBefore the first pair the circuit has the run's\
+ temperature ($from), and after the analysis it has that temperature again.\nWritten\
+ behind the analysis line's own words:\
+ param=$p param_vec=\[…\], and param_step=… for an update step above 0."
+      set f [ase::ui::chana_features $key]
+      if {![ase::feature_is $f [dict get $s feature]]} {
+        append t "\n$cap: [ase::feature_why_not $f [dict get $s feature]]"
+      }
+      return $t
+    }
+    pairs {
+      return "[ase::field_caption $sim $type [dict get $s pairs]]: pairs of a time in seconds\
+ and a temperature in degrees C, as they are written on the line: 0 27 1m 27 1.2m 125\
+ (square brackets round them are taken too).\nThe times rise. A number takes the\
+ simulator's scale factors (1m, 20u).\nBefore the first pair the circuit has the run's\
+ temperature; a first pair at time 0 is the temperature of the operating point too."
+    }
+    step {
+      return "[ase::field_caption $sim $type [dict get $s step]]: empty or 0, the temperature\
+ steps to each value at its time. With a step above 0 it follows the straight line\
+ between the pairs, updated every step.\nEvery update is a timepoint of the run and\
+ updates every device, so a small step costs run time, and a step below the time step\
+ makes the timepoints."
+    }
+  }
+  return {}
+}
+proc ase::ui::chana_sched_tip_motion {W key type which} {
+  variable tip
+  set txt [ase::ui::chana_sched_tip_text $key $type $which]
+  if {[info exists tip($W,txt)] && $tip($W,txt) eq $txt} { return $txt }
+  ase::ui::tip_cancel $W
+  set tip($W,txt) $txt
+  if {$txt eq {}} { return {} }
+  set tip($W,id) [after 700 [list ase::ui::tip_show $W $txt]]
+  return $txt
+}
+proc ase::ui::chana_sched_tip_attach {W key type which} {
+  bind $W <Motion>  [list ase::ui::chana_sched_tip_motion %W $key $type $which]
+  bind $W <Leave>   [list ase::ui::tip_cancel %W]
+  bind $W <Destroy> [list ase::ui::tip_cancel %W]
+  return $W
+}
+
+# WHAT THE ANALYSES LIST SHOWS BEHIND A ROW'S LINE FOR SUCH A SCHEDULE, in the
+# style of a word of the accuracy (ase::ui::preset_summary): `  + param=temp (3
+# pairs)`, and `  + param=temp` alone for one that cannot be read. Nothing for
+# a row whose box is not ticked, so every other row reads as it did. It reads
+# the row and starts no program.
+proc ase::ui::tsched_summary {sim row} {
+  set out {}
+  if {[catch {
+    set d [ase::tsched_read $sim $row]
+    if {[dict get $d on]} {
+      set p [dict get [ase::tsched_fields $sim [ase::state_get $row type]] param]
+      set out "  + param=$p"
+      if {[dict get $d bad] eq {}} {
+        set n [dict get $d n]
+        append out " ($n [expr {$n == 1 ? {pair} : {pairs}}])"
+      }
     }
   }]} { return {} }
   return $out
@@ -16181,6 +16418,9 @@ proc ase::ui::chana_mode_changed {key type field} {
   set _was {}
   if {[info exists dlg($key,depgone)]} { set _was $dlg($key,depgone) }
   catch {ase::ui::chana_depends_apply $key $type}
+  ## issue 2334: the rows that go with the box of a parameter that changes
+  ## during the run, before the height is given again
+  catch {ase::ui::chana_sched_apply $key $type}
   if {[info exists dlg($key,depgone)] && $dlg($key,depgone) ne $_was} {
     catch {ase::ui::chana_fit_height $key $_top $_h0 $_r0}
   }
@@ -16744,6 +16984,8 @@ proc ase::ui::chana_show {key} {
     incr r
     ## a row's own line under it (issue 2333: why a row is greyed)
     if {[ase::ui::chana_field_under $key $w.form $type $f $r]} { incr r }
+    ## and the rows of a parameter that changes during the run (issue 2334)
+    incr r [ase::ui::chana_sched_under $key $w.form $type $f $r]
   }
   if {[llength $_advf]} {
     # ⚠ A GLYPH AND A WORD, not a glyph alone: the triangle says which way it
@@ -16763,6 +17005,7 @@ proc ase::ui::chana_show {key} {
         ase::ui::chana_field_row $key $w.form $type $f $r $row
         incr r
         if {[ase::ui::chana_field_under $key $w.form $type $f $r]} { incr r }
+        incr r [ase::ui::chana_sched_under $key $w.form $type $f $r]
         lappend _shown $f
       }
     }
@@ -16777,6 +17020,9 @@ proc ase::ui::chana_show {key} {
   ## changed across its own call. Run first, this call leaves the list as the
   ## build made it, so a rebuild never sizes the window: Tk does, as before.
   catch {ase::ui::chana_depends_apply $key $type}
+  ## issue 2334: and the rows that go with the box of a parameter that changes
+  ## during the run (its name, the line that reads the schedule back)
+  catch {ase::ui::chana_sched_apply $key $type}
   # ⚠ THE RELABEL RUNS AT BUILD TIME TOO, NOT ONLY ON A PICK. Otherwise the form
   # opens reading `Points per decade` for a bench that stored `lin`, which is the
   # exact sentence the relabel exists to stop being wrong.
@@ -21378,7 +21624,9 @@ proc ase::ui::gopt_ask {key} {
   ## whose enabled analyses holds a word of a `kind choice` field (a
   ## transient's accuracy): the fields' tool-tips then quote its own sentence
   ## about that word (ase::ui::gopt_tip_text reads what is kept). Any other
-  ## bench starts nothing here.
+  ## bench starts nothing here, but one (issue 2334): a bench with a ticked
+  ## box of a parameter that changes during a transient is asked for at the
+  ## same door, so this opening asks for it too (ase::tsched_rows).
   catch {ase::preset_answer_run [ase::ui::chana_sim $key] $st 0}   ;# a form's opening asks once
   foreach name [ase::ui::gopt_names $key] {
     if {[info exists gopt($key,$name,typed)] && !$gopt($key,$name,typed)} {

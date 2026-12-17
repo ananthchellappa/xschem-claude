@@ -10246,6 +10246,27 @@ startup_quiz::add ase-tran-accuracy-word {
          && [P_body ::ase::ui::arg_summary {ase::ui::preset_summary $sim $row}]}
 }
 
+startup_quiz::add ase-tran-temp-schedule {
+  type mc  kind howto  topic {ASE-L Choose Analyses}
+  q   {The temperature of a circuit is to change in the middle of one transient of an
+       ASE-L bench: 27 degrees, then 125 from 1 ms on. How is that asked for?}
+  a   {{In Analyses > Choose..., tran: tick Dynamic Parameter and type the pairs 0 27 1m 125}
+       {By two transients in the same bench, one for each temperature}
+       {By a temperature sweep of the dc analysis}
+       {It cannot be asked for from ASE-L}}
+  ok  0
+  why {The form of tran has the box Dynamic Parameter. Ticked, it takes pairs of a time
+       and a temperature, and an update step: left empty, the temperature steps at each
+       time; with a step it follows the line between the pairs. A line under them reads
+       the schedule back. The box is live when the ngspice chosen says it has the
+       feature; else it is greyed and says why, and such a run is refused.}
+  proof {[P_proc ::ase::ui::chana_sched_under] && [P_proc ::ase::tsched_refusals]
+         && [P_has src/ase.tcl {sched gate feature capability.tran-temp param temp}]
+         && [P_body ::ase::backend::ngspice::tran_schedule {append out " param_step=$step"}]
+         && [P_body ::ase::tsched_feature_offences {or untick $cap}]
+         && [P_body ::ase::ui::arg_summary {ase::ui::tsched_summary $sim $row}]}
+}
+
 # ---------------------------------------------------------------------- This quiz
 startup_quiz::add quiz-switch {
   type mc  kind howto  topic {This quiz}

@@ -1680,6 +1680,36 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   words (`dict get <the stand-in's arguments> -message`) beside what was written, and one
   row drives a state in which the two could differ: a device selected behind the form by a
   typed command, a selected device of another cell (rows `F2281-Y15`, `F2281-Y16`).
+- **`auto_reset` takes Tk's own procs away, and the next key into an entry is lost.** A suite
+  that changes `PATH` to make a program unfindable called `auto_reset` so that `auto_execok`
+  looks again. `auto_reset` also deletes every proc of the auto-load index, Tk's entry
+  procs among them; the first key event sent to an entry afterwards loads Tk's library
+  again, which raises a background error (`can't set "::tk_strictMotif": Duplicate element
+  Combobox.downarrow`), and that key is not typed (issue 2334, row `U6b`: `0 27 5 90` came
+  out as ` 27 5 90`). A suite that sends no key never sees it. Let go of what `auto_execok`
+  remembers and nothing else: `array unset ::auto_execs`.
+- **A key sent by `event generate` goes to the window that holds the keyboard**, not to the
+  window named: `event generate $entry <KeyRelease>` with the keyboard elsewhere runs no
+  binding of that entry and raises nothing. A row that needs the binding's work calls what
+  the binding holds (`uplevel #0 [bind $entry <KeyRelease>]`); a row about real keys gives
+  the entry the keyboard first, waits for it with a bound, and prints a `skip:` that names
+  the window that had it when it gives up (row `U6b` of issue 2334's suite).
+- **A new field of an analysis meets rows of OTHER suites that pin the registry**, and a
+  grep for the procs you changed does not find them by itself. For a field of `tran`: row
+  `GR8` of `test_ase_core` (the sorted list of every `kind` the registry declares), row `NS1`
+  of `test_ase_trnoise_gui_1467` (a stand-in adapter that must register every hook a field
+  names with `spentby`), row `DEP1` of `test_ase_dialogs` (every field that `depends` on
+  another), and the row of the last item that says where its own field stands. Read what the
+  last commit that added such a field had to turn (`git show --stat <commit> -- tests/`)
+  before the first run: with the machine held by another session's work, each of these would
+  have cost a wait (issue 2334).
+- **A probe that makes its text with `expr` tests a number, not the text.** A generator of a
+  deck of spellings built the negative ones with `expr {… ? $s : "-$s"}`; `expr` gives back
+  a NUMBER where its result looks like one, so the deck held `-1000.0` where the table said
+  `-1e3`, and the program was then blamed for rewriting what it never saw (issue 2334). The
+  text under test reaches the program as text (`string cat`, `append`, a format with `%s`),
+  and the probe prints the line it wrote beside the line the program echoed, so that the
+  two can be compared by eye and by a row.
 
 ### Keys with a thing in hand: what the rows of issues 2259 to 2262 ran into
 

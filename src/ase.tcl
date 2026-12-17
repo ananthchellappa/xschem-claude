@@ -6643,7 +6643,9 @@ proc ase::analysis_door_offences {sim row {state {}} {ai {}}} {
     ## `preset` (issue 2333): a word the executable in force does not say it
     ## can run. A simulator without the option takes the line and says nothing,
     ## so the run is stopped here as for a card it would end on.
-    if {[lindex $off 0] in {notabove notbelow notbefore preset}} { lappend out $off }
+    ## `schedule` (issue 2334): a schedule of the row that cannot be read. The
+    ## simulator ends the run on such a line (ase::tsched_read_offences).
+    if {[lindex $off 0] in {notabove notbelow notbefore preset schedule}} { lappend out $off }
   }
   return $out
 }
@@ -6705,7 +6707,7 @@ proc ase::door_refusal_clauses {state} {
 # program. The places that ask are the opening of a form
 # (ase::ui::choose_analyses, ase::ui::gopt_ask) and a run's door
 # (ase::preset_answer_run), and a run's door asks only for a bench that holds
-# such a word.
+# such a word (or, issue 2334, a ticked box of ase::tsched_fields).
 #
 # ⚠ A WORD OF THE ANSWER IS TEXT: split at its commas and compared as a string,
 # never evaluated. A word that goes into a deck is letters, digits, `_` and `-`
@@ -6826,12 +6828,15 @@ proc ase::preset_answer_for {st {ask 0}} {
 }
 
 # THE ANSWER FOR A RUN'S DOOR: the executable is asked ONLY when an enabled
-# analysis of the bench holds a word for such a field. Every other bench starts
+# analysis of the bench holds a word for such a field, or (issue 2334) has a
+# ticked box of a part that only an executable which states its feature can
+# run (ase::tsched_rows). Every other bench starts
 # nothing here and gets `{known 0 why notasked}`. With `again` (every door
 # that writes or shows a deck) a first answer that is a reason of the moment
 # is followed by ONE more ask; the opening of a form asks once (`again` 0).
 proc ase::preset_answer_run {sim state {again 1}} {
-  if {![llength [ase::preset_rows $sim $state]]} { return [dict create known 0 why notasked] }
+  if {![llength [ase::preset_rows $sim $state]] \
+      && ![llength [ase::tsched_rows $sim $state]]} { return [dict create known 0 why notasked] }
   set f [ase::preset_answer_for $state 1]
   if {$again && [ase::preset_moment $f]} {
     ## the first start of a program after a rest is the slow one: what the
@@ -7212,6 +7217,502 @@ proc ase::preset_rule_says {sim state name f} {
  $opt=[dict get $r word] (Analyses > Choose…). $exe states for $name: $rule."
   }
   return [join $out "\n"]
+}
+
+# ─── A PARAMETER THAT CHANGES DURING A TRANSIENT (issue 2334) ────────────────
+#
+# An ngspice that states `capability.tran-temp` takes, behind the positional
+# values and `uic` of a `tran` line, the words of Spectre's dynamic parameters:
+#     param=temp param_vec=[t1 v1 t2 v2 ...] [param_step=h]
+# pairs of a time in seconds and a temperature in degrees C; without a step, or
+# with 0, the temperature steps to each value at its time; with h above 0 it
+# follows the straight line between the pairs, updated every h (its paper:
+# doc/claude/specs/tran-temperature.md of that tree, sections 1 to 5).
+#
+# THREE FIELDS OF THE ANALYSIS DECLARE THE PART, each with a key `sched`:
+#   sched gate    the tick box (`kind bool`); it also names `feature`, the line
+#                 of the executable's own answer that offers the part, and
+#                 `param`, the one parameter the simulator takes
+#   sched pairs   the pairs, as they are typed: numbers and blanks, square
+#                 brackets read as blanks, as the simulator reads them
+#   sched step    the update step
+# The two entries `depends` on the gate: with the box unticked the form shows
+# neither, nothing of them is checked and nothing is written on the line
+# (ase::field_active). What was typed stays in the stored row, as a field that
+# depends on a box of another form does (noise's `ptssum`).
+#
+# NO TEMPLATE SPENDS THEM (`spentby`): the slot grammar writes a field's text
+# as it is, and these words are `name=[...]`. ase::tsched_words spells them and
+# the adapter's deck appends them to the analysis line.
+#
+# ⚠ WHAT REACHES THE DECK. The pairs and the step are text of a state file
+# anybody can write. ase::tsched_words puts on the line ONLY tokens that are
+# numbers in the simulator's own spelling (a sign, digits, a point, an
+# exponent, letters of a scale factor: ase::tsched_token, which reads them with
+# the reader of every other analysis field, ase::si_parse), only for a schedule
+# that reads (ase::tsched_read), and only where a believed answer of the
+# executable states the feature; it RAISES for anything else. The doors refuse
+# such a bench first, in a sentence with a cure (ase::tsched_read_offences,
+# ase::tsched_feature_offences).
+#
+# ⚠ WHY A BENCH IS REFUSED WHERE THE EXECUTABLE DOES NOT STATE THE FEATURE.
+# MEASURED on 16 December 2026 on the stock ngspice 45.2 and on an earlier build
+# of the fork: `tran 10u 2m uic param=temp param_vec=[0 27 1m 27 1.2m 125]`
+# inside `.control` ends with status 0, not one word, and the node that follows
+# the temperature on the build that has the feature stays where it was: a run
+# at one temperature that looks like a result. (Without `uic` the same line is
+# `Error: unknown parameter on .tran - ignored` and the transient is not run.)
+#
+# ⚠ THE EXECUTABLE IS ASKED BY THE CALLER, as for a word of a `kind choice`
+# field (the header above ase::preset_fields): the doors ask through
+# ase::preset_answer_run, which asks for a bench that holds a schedule too; a
+# bench without one starts nothing.
+
+# The part's fields of a type: `{gate <n> pairs <n> step <n> feature <key>
+# param <word>}`, or {} for a type that declares no such part.
+proc ase::tsched_fields {sim type} {
+  set out [dict create]
+  set e [ase::analysis_entry $sim $type]
+  if {$e eq {} || ![dict exists $e fields]} { return {} }
+  foreach fd [dict get $e fields] {
+    if {![dict exists $fd sched] || ![dict exists $fd name]} { continue }
+    dict set out [dict get $fd sched] [dict get $fd name]
+    if {[dict get $fd sched] eq {gate}} {
+      ## `tstep` (optional): the field of the analysis's own time step, which
+      ## the update step is held against (ase::tsched_says)
+      foreach k {feature param tstep} {
+        if {[dict exists $fd $k]} { dict set out $k [dict get $fd $k] }
+      }
+    }
+  }
+  foreach k {gate pairs step feature param} {
+    if {![dict exists $out $k]} { return {} }
+  }
+  return $out
+}
+
+# 1 when the row's box is ticked (the stored value is exactly `1`).
+proc ase::tsched_on {sim row} {
+  set s [ase::tsched_fields $sim [ase::state_get $row type]]
+  if {$s eq {}} { return 0 }
+  set g [dict get $s gate]
+  return [expr {[dict exists $row $g] && [dict get $row $g] eq {1} ? 1 : 0}]
+}
+
+# PURE: ONE TOKEN OF A SCHEDULE AS THE SIMULATOR READS IT: `{ok <value>}`,
+# `{inf <inf|-inf>}` for a number that is not finite (`1e999`), or `bad` for a
+# text that is no number in the simulator's own spelling. The shape first (a
+# sign, digits, a point, an exponent, then letters only), then the reader of
+# every other analysis field with the adapter's table of scale factors
+# (ase::si_parse: `1m`, `20u`, `1meg`; the digits decimal; letters behind a
+# scale factor passed over, as the simulator passes them over). With no table
+# nothing is a number: a token goes on a line only when it was read.
+proc ase::tsched_token {tok sufs} {
+  if {$sufs eq {}} { return bad }
+  if {![regexp {^[-+]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][-+]?[0-9]+)?[A-Za-z]*$} $tok]} {
+    return bad
+  }
+  set r [ase::si_parse $tok $sufs]
+  if {[lindex $r 0] eq {bad}} {
+    if {[lindex $r 1] eq {notfinite}} {
+      ## (the word as text: `expr` would hand `inf` back as a number, `Inf`)
+      if {[string index $tok 0] eq {-}} { return [list inf -inf] }
+      return [list inf inf]
+    }
+    return bad
+  }
+  if {[llength $r] < 2 || ![string is double -strict [lindex $r 1]]} { return bad }
+  return [list ok [lindex $r 1]]
+}
+
+# PURE: a number as the simulator prints it in its sentences (C's `%g`).
+proc ase::tsched_g {v} {
+  if {$v in {inf -inf}} { return $v }
+  return [format %g $v]
+}
+
+# THE SCHEDULE OF ONE ROW AS IT IS READ, a dict:
+#   on     1 when the box is ticked; every key below is there only then
+#   words  the tokens of the pairs as typed, brackets off (what goes on the line)
+#   step   the step's token as typed, {} for none
+#   n lo hi   the number of pairs, the lowest and the highest temperature
+#   h      the step in seconds, 0 for none
+#   bad    {} for a schedule the simulator reads, else `{<field> <reason>
+#          <own>}`: the field that is wrong and the FIRST reason, in the order
+#          and the words of the simulator's own table (section 4 of its paper;
+#          `own` 1); for a token that is no number, the sentence the forms have
+#          for a text that is no number (`own` 0)
+#   gatebad   1 when the box holds something that is neither on nor off
+#
+# THE ORDER IS THE SIMULATOR'S: a word that cannot be read first (in the pairs,
+# then the step); no values; an odd number of values; then pair by pair a value
+# that is not finite, a first time below 0, a time not later than the one
+# before, a temperature not above -273.15; then a step that is not finite, a
+# negative step. Two times, and a temperature against -273.15, are compared as
+# the numbers they were read as, the way the simulator compares them (MEASURED
+# on the build that has the feature: the times `0.3u` and then `300n` are
+# taken as rising, by the last figure of the two numbers).
+#
+# ONE REASON MORE, LAST, AND NOT OF THAT TABLE: more pairs than the line can
+# hold. The simulator's front end takes a bounded number of words behind a
+# command and answers a longer line by not running it, with no failure (the
+# adapter's `command_words_max` says where the bound comes from), so a
+# schedule that would be read and does not fit is not called readable here.
+# The bound is the one of the executable the answer `f` is about
+# (ase::tsched_line_words), and an executable that says it has none is held
+# to none.
+proc ase::tsched_read {sim row {f {}}} {
+  set type [ase::state_get $row type]
+  set s [ase::tsched_fields $sim $type]
+  if {$s eq {}} { return [dict create on 0 gatebad 0] }
+  set g [dict get $s gate]
+  if {[dict exists $row $g] && [lsearch -exact {0 1 {}} [dict get $row $g]] < 0} {
+    return [dict create on 0 gatebad 1]
+  }
+  if {![ase::tsched_on $sim $row]} { return [dict create on 0 gatebad 0] }
+  set pf [dict get $s pairs]
+  set sf [dict get $s step]
+  set sufs {}
+  catch {
+    set hk [ase::backend_hook $sim si_suffixes]
+    if {$hk ne {}} { set sufs [$hk] }
+  }
+  set ptxt {}
+  if {[dict exists $row $pf]} { set ptxt [dict get $row $pf] }
+  set stxt {}
+  if {[dict exists $row $sf]} { set stxt [string trim [dict get $row $sf]] }
+  set words [regexp -all -inline {\S+} [string map {\[ { } \] { }} $ptxt]]
+  set out [dict create on 1 gatebad 0 words $words step $stxt n 0 lo {} hi {} h 0 bad {}]
+  set vals {}
+  foreach w $words {
+    set r [ase::tsched_token $w $sufs]
+    if {$r eq {bad}} {
+      dict set out bad [list $pf [ase::analysis_emit_msg fill \
+        [ase::field_caption $sim $type $pf] [ase::preset_clip $w]] 0]
+      return $out
+    }
+    lappend vals [lindex $r 1]
+  }
+  set h 0
+  if {$stxt ne {}} {
+    set r [ase::tsched_token $stxt $sufs]
+    if {$r eq {bad}} {
+      dict set out bad [list $sf [ase::analysis_emit_msg fill \
+        [ase::field_caption $sim $type $sf] [ase::preset_clip $stxt]] 0]
+      return $out
+    }
+    set h [lindex $r 1]
+  }
+  if {![llength $vals]} {
+    dict set out bad [list $pf "param_vec has no values: it takes pairs of a time and a temperature" 1]
+    return $out
+  }
+  if {[llength $vals] % 2} {
+    dict set out bad [list $pf "param_vec has an odd number of values, [llength $vals]: it takes\
+ pairs of a time and a temperature" 1]
+    return $out
+  }
+  set prev {} ; set lo {} ; set hi {}
+  foreach {t v} $vals {
+    if {$t in {inf -inf} || $v in {inf -inf}} {
+      dict set out bad [list $pf "param_vec has a value that is not finite: [ase::tsched_g $t] s,\
+ [ase::tsched_g $v] degrees C" 1]
+      return $out
+    }
+    if {$prev eq {} && $t < 0} {
+      dict set out bad [list $pf "param_vec has a time below 0, [ase::tsched_g $t] s" 1]
+      return $out
+    }
+    if {$prev ne {} && $t <= $prev} {
+      dict set out bad [list $pf "param_vec has times that are not rising: [ase::tsched_g $t] s\
+ stands behind [ase::tsched_g $prev] s" 1]
+      return $out
+    }
+    if {$v <= -273.15} {
+      dict set out bad [list $pf "param_vec has a temperature of [ase::tsched_g $v] degrees C,\
+ which is not above -273.15" 1]
+      return $out
+    }
+    set prev $t
+    if {$lo eq {} || $v < $lo} { set lo $v }
+    if {$hi eq {} || $v > $hi} { set hi $v }
+  }
+  if {$h in {inf -inf}} {
+    dict set out bad [list $sf "param_step is not finite, $h s" 1]
+    return $out
+  }
+  if {$h < 0} {
+    dict set out bad [list $sf "param_step is a negative step, [ase::tsched_g $h] s" 1]
+    return $out
+  }
+  ## THE LENGTH OF THE LINE, LAST: a schedule the simulator would read, on a
+  ## line it does not take (ase::tsched_line_words). A pair is two words, so
+  ## the reason says how many pairs fit on the line of THIS analysis.
+  set n [expr {[llength $vals] / 2}]
+  set lw [ase::tsched_line_words $sim $row $s $words [expr {$h > 0 ? $stxt : {}}] $f]
+  if {[llength $lw] == 3 && [lindex $lw 1] > [lindex $lw 0]} {
+    lassign $lw max total cmd
+    set fit [expr {$n - ($total - $max + 1) / 2}]
+    if {$fit < 0} { set fit 0 }
+    dict set out bad [list $pf "param_vec has too many pairs, $n: at most $fit fit on the line of\
+ this analysis (the simulator takes at most $max words behind $cmd)" 1]
+    return $out
+  }
+  dict set out n [expr {[llength $vals] / 2}]
+  dict set out lo $lo
+  dict set out hi $hi
+  dict set out h $h
+  return $out
+}
+
+# THE LENGTH OF A ROW'S LINE WITH ITS SCHEDULE, AGAINST THE MOST THE SIMULATOR
+# TAKES: `{<most> <words> <command>}`: the adapter's bound, the count of
+# blank-separated words behind the command on the line as it will be written
+# (the analysis's own line and, behind it, the schedule as the adapter spells
+# it: `words` the pairs' tokens, `st` the step's token or {}), and the
+# command's own word. {} where there is no bound (the adapter names none, or
+# says that the executable has none), or the row's own line cannot be made:
+# the row's other offences then stand.
+#
+# THE BOUND IS THE EXECUTABLE'S: the adapter answers it from `f`, what the
+# executable says of itself (the shape of ase::sim_features). A caller that has
+# an answer hands it over: a door the one it asked for, the form's line and the
+# form's check the one that is kept about the program a run of the bench would
+# start (ase::preset_answer_for). With {} it is what is KEPT about the program a
+# run of `sim` would start (ase::preset_answer_kept); nothing is started from
+# here. Where nothing is kept the adapter names no bound, and the length is not
+# judged: the doors that ask the executable judge it.
+proc ase::tsched_line_words {sim row s words st {f {}}} {
+  set out {}
+  catch {
+    set hk [ase::backend_hook $sim command_words_max]
+    if {$f eq {}} { catch {set f [ase::preset_answer_kept $sim]} }
+    set most [$hk $f]
+    if {![regexp {^[1-9][0-9]*$} $most]} { return {} }
+    set own [regexp -all -inline {\S+} [ase::analysis_line $sim $row]]
+    if {![llength $own]} { return {} }
+    set sp [ase::backend_hook $sim tran_schedule]
+    set sw [regexp -all -inline {\S+} [$sp [dict get $s param] $words $st]]
+    set out [list $most [expr {[llength $own] - 1 + [llength $sw]}] [lindex $own 0]]
+  }
+  return $out
+}
+
+# WHAT THE FORM UNDERSTOOD, IN ONE LINE, as the simulator says it when the
+# analysis begins (its `Note: schedule of the temperature: ...`), or the first
+# reason for which the schedule cannot be read (ase::tsched_read). {} for a row
+# whose box is not ticked. Behind a schedule that reads, one sentence where the
+# update step is below the analysis's own time step: by the simulator's paper
+# every update is a timepoint, so such a step makes the timepoints. It warns
+# and refuses nothing.
+proc ase::tsched_says {sim row {f {}}} {
+  set d [ase::tsched_read $sim $row $f]
+  if {![dict get $d on]} { return {} }
+  if {[dict get $d bad] ne {}} { return [lindex [dict get $d bad] 1] }
+  set n [dict get $d n]
+  set t "$n [expr {$n == 1 ? {pair} : {pairs}}], lowest [ase::tsched_g [dict get $d lo]] and highest\
+ [ase::tsched_g [dict get $d hi]] degrees C"
+  set h [dict get $d h]
+  if {$h > 0} {
+    append t ", on the line between them, updated every [ase::tsched_g $h] s"
+    set ts {}
+    catch {
+      set s [ase::tsched_fields $sim [ase::state_get $row type]]
+      set hk [ase::backend_hook $sim si_suffixes]
+      set r [ase::si_parse [ase::state_get $row [dict get $s tstep]] [$hk]]
+      if {[lindex $r 0] ne {bad} && [llength $r] >= 2} { set ts [lindex $r 1] }
+    }
+    if {$ts ne {} && [string is double -strict $ts] && $ts > 0 && [ase::si_cmp $h $ts] < 0} {
+      append t ". The update step is below the time step ([ase::tsched_g $ts] s): every\
+ update is a timepoint, so the updates make the timepoints of this run"
+    }
+  } else {
+    append t ", a step at the time of each"
+  }
+  return $t
+}
+
+# THE OFFENCES OF A ROW WHOSE SCHEDULE CANNOT BE READ, as `{schedule <field>
+# <clause>}` tuples in the shape of ase::analysis_emit_check (the clause
+# follows `the <type> analysis`; element 1 is the field the form puts the
+# keyboard in). The simulator ends a run on such a line (MEASURED on the build
+# that has the feature: each reason of the table ends a batch run with status
+# 1), so the run's door keeps the token (ase::analysis_door_offences) and the
+# form of a row that is switched off asks it too. A row whose box is unticked
+# has none: nothing of it is read.
+#
+# `state` and `ai` are the bench and the row's index in it where the caller has
+# them: the clause then begins with the row's handle in brackets, as the clause
+# of ase::tsched_feature_offences does, so that of two transients of a bench
+# the sentence names the one it is about.
+proc ase::tsched_read_offences {sim row {state {}} {ai {}} {f {}}} {
+  ## the executable's answer, for the length of the line: the caller's, else
+  ## what is kept about the program a run of this bench would start
+  if {$f eq {} && $state ne {}} { catch {set f [ase::preset_answer_for $state 0]} }
+  set d [ase::tsched_read $sim $row $f]
+  set type [ase::state_get $row type]
+  set who {}
+  if {$state ne {} && [string is integer -strict $ai] && $ai >= 0} {
+    set hd {}
+    catch {set hd [ase::analysis_handle $state $ai]}
+    if {$hd ne {}} { set who "($hd) " }
+  }
+  if {[dict get $d gatebad]} {
+    set g [dict get [ase::tsched_fields $sim $type] gate]
+    return [list [list schedule $g \
+      "$who[ase::analysis_emit_msg boolval [ase::field_caption $sim $type $g]]"]]
+  }
+  if {![dict get $d on] || [dict get $d bad] eq {}} { return {} }
+  lassign [dict get $d bad] fld why own
+  if {!$own} { return [list [list schedule $fld "$who$why"]] }
+  return [list [list schedule $fld "${who}cannot read the schedule of\
+ '[ase::field_caption $sim $type $fld]': $why"]]
+}
+
+# THE OFFENCE OF A ROW WHOSE SCHEDULE THE EXECUTABLE IN FORCE DOES NOT SAY IT
+# CAN RUN, under the answer `f` (the shape of ase::sim_features): one `{preset
+# <gate> <clause>}` tuple, or {}. The token is the one of a word of a `kind
+# choice` field (ase::preset_row_offences), so every door words, keeps and
+# counts it as it does that one: refused before anything is written, the gate's
+# older second line not said for it, the campaign's conclusion in front.
+#   * FOR EVERY REASON FOR WHICH NO ANSWER IS BELIEVED BUT ONE: no such switch,
+#     no such line, no program found, the file is the editor, no program to
+#     bound the question. The sentence is the reason's own
+#     (ase::feature_why_not, which names the cure for it) and a second cure:
+#     untick the box. ⚠ NOT where nothing was asked (`notasked`): that is no
+#     knowledge; every door asks first, and the writer raises.
+#   * where the program gave no answer THIS TIME (after the door's second ask):
+#     the moment's own words and the door's one cure (`door`: `run` says "press
+#     Run again", any other "do it again").
+# `ai` is the row's index in the bench where it has one: the row is then named
+# by its handle.
+proc ase::tsched_feature_offences {sim row state ai f {door run}} {
+  if {![ase::tsched_on $sim $row]} { return {} }
+  set type [ase::state_get $row type]
+  set s [ase::tsched_fields $sim $type]
+  set feat [dict get $s feature]
+  if {[ase::feature_is $f $feat]} { return {} }
+  set tok {}
+  set g [ase::feature_get $f $feat]
+  if {![dict get $g measured] && [dict exists $g why]} { set tok [dict get $g why] }
+  if {$tok eq {notasked}} { return {} }
+  set gate [dict get $s gate]
+  set cap [ase::field_caption $sim $type $gate]
+  set who {}
+  if {$state ne {} && [string is integer -strict $ai] && $ai >= 0} {
+    set h {}
+    catch {set h [ase::analysis_handle $state $ai]}
+    if {$h ne {}} { set who "($h) " }
+  }
+  set what "${who}changes [dict get $s param] during the run ($cap)"
+  set why [string trim [ase::feature_why_not $f $feat]]
+  if {[string index $why end] eq {.}} { set why [string range $why 0 end-1] }
+  if {[lsearch -exact [ase::features_moment] $tok] >= 0 || $tok eq {noplace}} {
+    set cut [string first {, so this is not offered} $why]
+    if {$cut > 0} { set why [string range $why 0 [expr {$cut - 1}]] }
+    if {$why ne {}} { set why "[string tolower [string index $why 0]][string range $why 1 end]" }
+    set cure [expr {$door eq {run} ? {press Run again} : {do it again}}]
+    return [list [list preset $gate "$what, and $why: $cure"]]
+  }
+  return [list [list preset $gate "$what: $why, or untick $cap"]]
+}
+
+# THE ENABLED ANALYSES OF THE BENCH WHOSE BOX IS TICKED, as their indices: the
+# rows a door asks the executable for (ase::preset_answer_run).
+proc ase::tsched_rows {sim state} {
+  set out {}
+  set ai -1
+  foreach row [ase::state_get $state analyses] {
+    incr ai
+    if {[ase::state_get $row enabled 0] ne {1}} { continue }
+    if {[ase::tsched_on $sim $row]} { lappend out $ai }
+  }
+  return $out
+}
+
+# The sentences of those rows' offences under the answer `f`, each `the <type>
+# analysis <clause>`: the deck's own last check, for a caller that reaches it
+# past the run's door (as ase::preset_refusals is for a word).
+proc ase::tsched_refusals {sim state f {door deck}} {
+  set out {}
+  set rows [ase::state_get $state analyses]
+  foreach ai [ase::tsched_rows $sim $state] {
+    set row [lindex $rows $ai]
+    foreach off [concat [ase::tsched_feature_offences $sim $row $state $ai $f $door] \
+                        [ase::tsched_read_offences $sim $row $state $ai $f]] {
+      set c "the [ase::state_get $row type] analysis [lindex $off 2]"
+      if {[lsearch -exact $out $c] < 0} { lappend out $c }
+    }
+  }
+  return $out
+}
+
+# THE WORDS OF ONE ROW'S SCHEDULE FOR ITS ANALYSIS LINE, behind the line's own
+# words: `param=<param> param_vec=[t1 v1 ...]`, and ` param_step=<h>` only for
+# a step above 0. {} for a row whose box is not ticked: its line is the line of
+# before.
+#
+# ⚠ THE PLACE THAT WRITES THE WORDS CHECKS THEM ITSELF (the header above
+# ase::tsched_fields). It raises where no believed answer of the executable
+# states the feature, where the schedule does not read, and for any token that
+# is not a number in the simulator's own spelling; never a line without the
+# words, which would run at one temperature with no word.
+proc ase::tsched_words {sim state row f} {
+  set d [ase::tsched_read $sim $row $f]
+  set type [ase::state_get $row type]
+  if {[dict get $d gatebad]} {
+    return -code error "ase: the $type analysis [lindex [lindex [ase::tsched_read_offences $sim $row {} {} $f] 0] 2],\
+ so no line can be written for it"
+  }
+  if {![dict get $d on]} { return {} }
+  set s [ase::tsched_fields $sim $type]
+  set cap [ase::field_caption $sim $type [dict get $s gate]]
+  if {![ase::feature_is $f [dict get $s feature]]} {
+    return -code error "ase: the $type analysis changes [dict get $s param] during the run ($cap),\
+ and no answer of the simulator states [dict get $s feature], so no line can be written for it"
+  }
+  if {[dict get $d bad] ne {}} {
+    return -code error "ase: the $type analysis [lindex [lindex [ase::tsched_read_offences $sim $row {} {} $f] 0] 2],\
+ so no line can be written for it"
+  }
+  set sufs {}
+  catch {
+    set hk [ase::backend_hook $sim si_suffixes]
+    if {$hk ne {}} { set sufs [$hk] }
+  }
+  set p [dict get $s param]
+  if {![regexp {^[a-z][a-z0-9_]*$} $p]} {
+    return -code error "ase: the $type analysis names '[ase::preset_clip $p]' as the parameter\
+ that changes, which is no word a line can carry"
+  }
+  ## EVERY TOKEN ONCE MORE, HERE. No input reaches these two raises today: a
+  ## token that is no number is a reason of ase::tsched_read, and the raise
+  ## above has ended this call for it. They stand so that nothing but a number
+  ## can reach the command block if that reader ever changes.
+  set toks {}
+  foreach w [dict get $d words] {
+    if {[lindex [ase::tsched_token $w $sufs] 0] ne {ok}} {
+      return -code error "ase: the $type analysis holds '[ase::preset_clip $w]' in its schedule,\
+ which is no number the simulator can be given, so no line can be written for it"
+    }
+    lappend toks $w
+  }
+  set st {}
+  if {[dict get $d h] > 0} {
+    set st [dict get $d step]
+    if {[lindex [ase::tsched_token $st $sufs] 0] ne {ok}} {
+      return -code error "ase: the $type analysis holds '[ase::preset_clip $st]' as the update step\
+ of its schedule, which is no number the simulator can be given, so no line can be written for it"
+    }
+  }
+  ## the spelling is the adapter's (the fields' `spentby` hook)
+  set hk {}
+  catch {set hk [ase::backend_hook $sim tran_schedule]}
+  if {$hk eq {} || [info commands $hk] eq {}} {
+    return -code error "ase: the $type analysis changes $p during the run ($cap), and this\
+ simulator's adapter has no way to write that, so no line can be written for it"
+  }
+  return [$hk $p $toks $st]
 }
 
 # THE KEYS AN ANALYSIS ROW CARRIES THAT ARE NOT SETTINGS -- the ONE answer, so
@@ -7618,6 +8119,14 @@ proc ase::analysis_emit_check {sim row {state {}} {ai {}}} {
   # other than what the row and the form say. The form writes neither value;
   # the first comes from a hand edit, the second from typing the temperature's
   # name as a component. A missing name is `missing`'s, not this one's.
+  # --- 2334: A SCHEDULE OF THE ROW THAT CANNOT BE READ ----------------------
+  # The pairs and the update step of a parameter that changes during the run
+  # are spent by no template, so the walk over the slots above never sees
+  # them: ase::tsched_read_offences reads them, for a row whose box is ticked
+  # and no other. The first reason, in the simulator's own words.
+  catch {
+    foreach _o [ase::tsched_read_offences $sim $row $state $ai] { lappend out $_o }
+  }
   set _swk [ase::dc_sweep_kind $row $sim]
   if {$_swk in {temp component}} {
     set _swn [string trim [ase::state_get $row source]]
@@ -7664,6 +8173,15 @@ proc ase::analysis_emit_check {sim row {state {}} {ai {}}} {
         foreach _o [ase::preset_row_offences $sim $row $state $ai \
                       [ase::preset_answer_for $state 0] $::ase::preset_door] { lappend out $_o }
         break
+      }
+    }
+    ## --- 2334: A SCHEDULE THE EXECUTABLE IN FORCE DOES NOT SAY IT CAN RUN ---
+    ## As the word above: with what is KEPT about the executable, and only for
+    ## a row whose box is ticked (ase::tsched_feature_offences).
+    catch {
+      if {[ase::tsched_on $sim $row]} {
+        foreach _o [ase::tsched_feature_offences $sim $row $state $ai \
+                      [ase::preset_answer_for $state 0] $::ase::preset_door] { lappend out $_o }
       }
     }
   }
@@ -35480,6 +35998,64 @@ proc ase::campaign_notes {sim state {netlist_text {}} {sheet known}} {
   if {$known} {
     foreach s [ase::campaign_sheet_notes $sim $state $netlist_text] { lappend out "campaign: $s" }
   }
+  ## issue 2334: an axis of the temperature over a transient that has a
+  ## schedule of the temperature (ase::campaign_tsched_notes). Last, so that
+  ## no note of before changes its place.
+  foreach s [ase::campaign_tsched_notes $sim $state] { lappend out "campaign: $s" }
+  return $out
+}
+
+# WHAT A CAMPAIGN OVER THE TEMPERATURE IS TOLD ABOUT A TRANSIENT THAT HAS A
+# SCHEDULE OF THE TEMPERATURE (issue 2334): one sentence for each enabled
+# analysis whose box is ticked and whose schedule reads, and only where an
+# axis of the campaign writes the bench's temperature (its kind's `statekey`
+# is `temperature`, the key ase::campaign_apply writes). {} for every other
+# campaign. Never raises.
+#
+# The schedule is the same words on every point's line, and from its first
+# pair's time on it is the temperature of that transient, whatever the point's
+# own: the points then differ in that transient only before that time, and not
+# at all where the first pair stands at time 0 (which is the temperature of
+# that transient's operating point too). Every other analysis of a point runs
+# at the point's temperature. A ramp from each point's temperature is a use,
+# so this is said and nothing is refused (ase::campaign_refusals has no tuple
+# for it).
+proc ase::campaign_tsched_notes {sim state} {
+  set out {}
+  catch {
+    set hit 0
+    foreach a [ase::campaign_axes $state] {
+      set ent [ase::campaign_kind_entry $sim [string trim [ase::state_get $a kind]]]
+      if {$ent ne {} && [string trim [ase::state_get $ent statekey]] eq {temperature}} { set hit 1 }
+    }
+    if {!$hit} { return {} }
+    set sufs [[ase::backend_hook $sim si_suffixes]]
+    set rows [ase::state_get $state analyses]
+    ## what is kept about the executable of this bench (for the length of a
+    ## line: a schedule that does not fit is no schedule that reads)
+    set kept {}
+    catch {set kept [ase::preset_answer_for $state 0]}
+    foreach ai [ase::tsched_rows $sim $state] {
+      set row [lindex $rows $ai]
+      set d [ase::tsched_read $sim $row $kept]
+      if {![dict get $d on] || [dict get $d bad] ne {}} { continue }
+      set type [ase::state_get $row type]
+      set s [ase::tsched_fields $sim $type]
+      ## (the one parameter a schedule has today; a schedule of anything else
+      ## is not what an axis of the temperature meets)
+      if {[dict get $s param] ne {temp}} { continue }
+      set who "the $type analysis"
+      set hd [ase::analysis_handle $state $ai]
+      if {$hd ne {}} { set who "($hd)" }
+      set t0 [lindex [dict get $d words] 0]
+      set at0 [expr {[lindex [ase::tsched_token $t0 $sufs] 1] == 0}]
+      lappend out "$who has a schedule of the temperature\
+ ([ase::field_caption $sim $type [dict get $s gate]]), which sets the temperature of that\
+ analysis from its first pair's time on ($t0), the same at every point:\
+ [expr {$at0 ? {the points do not differ in it at all} : {the points differ in it only before that time}}];\
+ every other analysis of a point runs at the point's temperature"
+    }
+  }
   return $out
 }
 
@@ -39489,6 +40065,9 @@ namespace eval ase::backend::ngspice {
       set rdpsim [ase::state_get $state simulator [ase::default_simulator]]
       set rdpreset [ase::preset_answer_run $rdpsim $state]
       set rdpref [ase::preset_refusals $rdpsim $state $rdpreset]
+      ## issue 2334: and a schedule of a transient that the executable does not
+      ## say it can run, or that cannot be read (ase::tsched_refusals)
+      set rdpref [concat $rdpref [ase::tsched_refusals $rdpsim $state $rdpreset]]
     }
     if {[info exists rdpref] && [llength $rdpref]} {
       return -code error "ase: [lindex $rdpref 0]; nothing was rendered"
@@ -40352,6 +40931,19 @@ namespace eval ase::backend::ngspice {
         # minted once in ase::analysis_unrenderable_msg (issue 1401).
         return -code error [ase::analysis_unrenderable_msg $type]
       }
+      ## --- 2334: THIS ANALYSIS'S SCHEDULE, BEHIND THE LINE'S OWN WORDS -------
+      ## (a parameter that changes during a transient: `param=temp
+      ## param_vec=[...]`). Nothing for a row whose box is not ticked, so the
+      ## line of every such row is the line of before.
+      ## ⚠ NOT UNDER A `catch` THAT GOES ON: the writer raises for a schedule
+      ## no answer of the executable offers, for one that cannot be read and
+      ## for a token that is no number (ase::tsched_words), and that raise is
+      ## this deck's refusal. A line without the words would run at one
+      ## temperature with no word.
+      if {[catch {ase::tsched_words $_prn $state $a $rdpreset} _tsw]} {
+        return -code error "[lindex [split $_tsw "\n"] 0]; nothing was rendered"
+      }
+      if {$_tsw ne {}} { append aline " $_tsw" }
       lappend lines $aline
       ## --- 1433 (6f): THE CHECKPOINT LOOP ------------------------------------
       ## Every line of it is measured, and four of them are the difference
@@ -43863,6 +44455,30 @@ $_leg
   # the `tran` line's words; a field no template spends changes none of them
   # behind the others. Not `advanced`: Cadence's transient form has its
   # `Accuracy Defaults (errpreset)` row under the stop time, in view.
+  #
+  # ─── `tran`'s DYNAMIC PARAMETER (issue 2334) ───────────────────────────────
+  #
+  # THE TEMPERATURE CHANGES DURING THE RUN, in the words of Spectre's dynamic
+  # parameters, on an ngspice that states `capability.tran-temp` when asked
+  # what it has (the fork's ver_55; its paper is
+  # doc/claude/specs/tran-temperature.md of that tree). Three fields under the
+  # accuracy, as Cadence's transient form has its `Dynamic Parameter` box: the
+  # box (`dynparam`), the pairs of a time and a temperature (`param_vec`) and
+  # the update step (`param_step`), the two entries real only while the box is
+  # ticked (`depends`). The header above ase::tsched_fields says what the keys
+  # `sched`, `feature` and `param` are, and why a bench with a ticked box is
+  # refused on an executable that does not state the feature.
+  #
+  # NO TEMPLATE SPENDS THEM (`spentby tran_schedule`): ase::tsched_words checks
+  # every token and `tran_schedule` below spells the words, which this deck
+  # puts behind the `tran` line's own words (the positional values and `uic`).
+  # MEASURED on the staged build of ver_55, 16 December 2026, a resistor with a
+  # temperature coefficient under a current source: `tran 10u 2m param=temp
+  # param_vec=[0 27 1m 27 1.2m 125] param_step=20u` inside `.control` prints
+  # the simulator's `Note: schedule of the temperature: 3 pairs, ...` and the
+  # node ends where 125 degrees put it; the same line behind `uic` likewise.
+  # Sections P and N of tests/headless/test_ase_tran_temp_schedule_2334.tcl
+  # measure both again.
     return [dict create \
       op [dict create \
         label op  baseline 1  registered 1  seed_enabled 1  emitorder 0  viewrank 10 \
@@ -43928,7 +44544,14 @@ $_leg
                              feature capability.accuracy option accuracy \
                              rules {reltol method} \
                              aka {what Spectre calls errpreset} \
-                             label {Accuracy} spentby preset_lines}} \
+                             label {Accuracy} spentby preset_lines} \
+                {name dynparam kind bool label {Dynamic Parameter} \
+                             sched gate feature capability.tran-temp param temp \
+                             tstep step spentby tran_schedule} \
+                {name param_vec kind pairs depends {dynparam 1} sched pairs \
+                             label {Parameter vector} spentby tran_schedule} \
+                {name param_step kind time depends {dynparam 1} sched step \
+                             label {Update step} unit s spentby tran_schedule}} \
         emit   {{role analysis tmpl {tran @step @stop @tstart? @tmax? @uic!}}} \
         results {viewer {kind sweep}} \
         salvage {points ::ase::backend::ngspice::tran_points vector time} \
@@ -46823,6 +47446,63 @@ $_leg
     }
     return [dict create pre  [list "option $option=$word"] \
                         post [list "option $option=$back"]]
+  }
+
+  # THE WORDS OF A PARAMETER THAT CHANGES DURING A TRANSIENT (issue 2334;
+  # core's ase::tsched_words calls this with tokens it has checked, each a
+  # number in this simulator's own spelling): `param=<param>
+  # param_vec=[t1 v1 t2 v2 ...]`, and ` param_step=<h>` where `step` is given
+  # (core gives it only for a step above 0: without the word, or with 0, the
+  # simulator steps to each value at its time). They stand behind the `tran`
+  # line's positional values and `uic`. The square brackets are the
+  # simulator's own spelling; it reads them as blanks.
+  proc tran_schedule {param pairs step} {
+    set out "param=$param param_vec=\[[join $pairs { }]\]"
+    if {$step ne {}} { append out " param_step=$step" }
+    return $out
+  }
+
+  # THE MOST WORDS AN EXECUTABLE OF THIS SIMULATOR TAKES BEHIND `tran` ON A
+  # LINE OF A COMMAND BLOCK (issue 2334), by what that executable says of
+  # itself: `f` is its answer in the shape of ase::sim_features. {} is NO
+  # bound.
+  #   * its line `limit.tran-words` holds the word `none`: no bound;
+  #   * it holds a whole number above 0: that number;
+  #   * no such line, or another word behind it, in an answer that STATES THE
+  #     SCHEDULE (`capability.tran-temp`): the careful bound below;
+  #   * nothing known of the executable, or an answer that does not state the
+  #     schedule: no bound. The careful bound is a sentence about a build that
+  #     has the schedule and says nothing of the length of its line; of an
+  #     executable that gave no answer it would be a guess, so the length is
+  #     not judged there. The doors ask, and judge with the answer they get
+  #     (ase::tsched_refusals); with none, no line is written at all
+  #     (ase::tsched_words).
+  # THE CAREFUL BOUND is the one of the simulator's front end as it was: its
+  # table of commands gave `tran` this many arguments at most, and a line
+  # with more was answered `tran: too many args.`, the command was not run,
+  # and the batch run still ended with status 0: no transient and no failure.
+  # MEASURED on the staged build of 16 December 2026, which states the
+  # schedule and no such line: 498 pairs of a schedule fit behind `tran 10u
+  # 2m`, 499 do not; behind a start time, a largest step and `uic` 495 were
+  # tried and fit. A schedule is what makes a line that long, so core's
+  # ase::tsched_read counts the words the whole line will have against the
+  # answer of this proc and refuses the pairs that do not fit. Where an
+  # executable takes more than it says, the bound is only careful.
+  # ⚠ The number is read as text (ase::feature_level says why): digits only,
+  # leading noughts off; a line of noughts is no number.
+  proc command_words_max {{f {}}} {
+    set g [::ase::feature_get $f limit.tran-words]
+    if {[dict get $g measured]} {
+      set v [dict get $g value]
+      if {$v eq {none}} { return {} }
+      if {[regexp {^[0-9]+$} $v]} {
+        set v [string trimleft $v 0]
+        if {$v ne {}} { return $v }
+      }
+    }
+    ## said only of an executable that states the schedule
+    if {[::ase::feature_is $f capability.tran-temp]} { return 1000 }
+    return {}
   }
 
   # THE WORD A COMMAND LINE GIVES ONE OPTION (core's ase::preset_line_word):
@@ -49910,6 +50590,8 @@ echo [::ase::effective_marker end]
     preset_lines        ::ase::backend::ngspice::preset_lines \
     preset_card_word    ::ase::backend::ngspice::preset_card_word \
     preset_line_word    ::ase::backend::ngspice::preset_line_word \
+    tran_schedule       ::ase::backend::ngspice::tran_schedule \
+    command_words_max   ::ase::backend::ngspice::command_words_max \
     meas_kinds          ::ase::backend::ngspice::meas_kinds \
     meas_analyses       ::ase::backend::ngspice::meas_analyses \
     meas_rule           ::ase::backend::ngspice::meas_rule \

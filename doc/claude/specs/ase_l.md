@@ -733,6 +733,110 @@ is the line in the tips of the tab `Global` (`ase::ui::gopt_tip_text`).
 A second field of this kind (another preset of another analysis) is a descriptor and, if its
 lines differ, a hook: none of the procs above names `accuracy` or `tran`.
 
+### A parameter that changes during a transient (issue 2334)
+
+Three fields of an analysis may declare a **schedule** of one parameter, each with the key
+`sched`. The transient's `Dynamic Parameter` is the first
+(`ase::backend::ngspice::analysis_types`): the temperature of the circuit follows pairs of a
+time and a temperature.
+
+| field | `sched` | what it is |
+|---|---|---|
+| `dynparam` | `gate` | the tick box (`kind bool`). It also carries `feature` (the line of the executable's answer that offers the part, `capability.tran-temp`), `param` (the one parameter the simulator takes, `temp`) and `tstep` (the field of the analysis's own time step) |
+| `param_vec` | `pairs` | the pairs, as they are typed; `depends {dynparam 1}` |
+| `param_step` | `step` | the update step; `depends {dynparam 1}` |
+
+`ase::tsched_fields <sim> <type>` answers the three names with `feature` and `param`, or
+nothing for a type without the part. The procs below take the names from it; the reasons'
+texts are the simulator's and say `param_vec` and `param_step` as the simulator does.
+
+**Read.** `ase::tsched_read <sim> <row>` is the one reader. Square brackets are blanks; each
+word must be a number in the simulator's own spelling (`ase::tsched_token`: the shape, then
+`ase::si_parse` with the adapter's scale factors, the reader of every other analysis field).
+The checks and their order are the simulator's (its paper, section 4): a word that is no
+number; no values; an odd number of values; then pair by pair a value that is not finite, a
+first time below 0, a time not later than the one before, a temperature not above -273.15;
+then the step, not finite or negative. The reason is worded as the simulator words it, and
+row R1 of the suite holds every one against the simulator's own output. A word that is no
+number (a design variable's name, a braced expression) gets the sentence the forms have for
+any text that is no number, as the transient's other fields refuse one.
+One reason more stands last and is not the simulator's: more pairs than the line can hold.
+The bound is the executable's own word. The adapter answers it
+(`ase::backend::ngspice::command_words_max <f>`, the hook `command_words_max`; an adapter
+that names none is held to none) from `f`, the executable's answer in the shape of
+`ase::sim_features`: its line `limit.tran-words` with the word `none` is no bound, with a
+whole number above 0 that number; no such line, or another word behind it, in an answer that
+states the schedule is the careful 1000 words that two earlier builds held a `tran` line to,
+which answered a longer line by not running it, with no failure. Where nothing is known of
+the executable, or its answer does not state the schedule, the adapter names no bound: the
+careful bound is a sentence about a build that has the schedule, and of an executable that
+gave no answer it would be a guess. The length is then not judged in the form's line and at
+`OK`; the run's door and the deck's door ask the executable and judge with the answer they
+get, and with none `ase::tsched_feature_offences` gives their one reason and
+`ase::tsched_words` writes no line.
+`ase::tsched_read`, `ase::tsched_says` and `ase::tsched_read_offences` take that answer as
+their last argument: `ase::tsched_words` and `ase::tsched_refusals` hand over the one the
+door asked for; the form's line (`ase::ui::chana_sched_say`) hands over what is kept about
+the executable a run of the bench would start now (`ase::preset_answer_for <state> 0`), which
+is what `OK` asks: with a bench and no answer `ase::tsched_read_offences` reads the same; and
+with neither `ase::tsched_line_words` reads what is kept about the program a run would start
+(`ase::preset_answer_kept`). Nothing of it starts a program. `ase::tsched_line_words` counts the words on the line as it will be written (the
+analysis's own line and, behind it, the schedule as the adapter spells it), and the reason
+says how many pairs fit on the line of this analysis.
+`ase::tsched_says` is the line the form shows: the simulator's own summary of a schedule that
+reads, or that first reason, and one sentence of warning where the update step is below the
+analysis's time step.
+
+**Stored.** Three keys of the analysis's own row. An unticked box and an empty entry write no
+key (`ase::ui::form_is_absent`), so a transient left alone is the row of before. With the box
+unticked the two entries are out of the form (`ase::ui::chana_depends_apply`) and what they
+hold stays in the row, as a field that depends on a box does in every form; nothing of it is
+read or written on the line.
+
+**Written.** `ase::tsched_words` gives the words for the analysis line and `render_deck`
+appends them behind the line's own words; the adapter's hook `tran_schedule` spells them
+(`param=temp param_vec=[...]`, and `param_step=<h>` only for a step above 0). It writes only
+tokens it has read as numbers, only for a schedule that reads, and only where a believed
+answer of the executable states the feature; for anything else it RAISES, and the raise is
+the deck's refusal.
+
+**Refused.** Two offences, both kept by the run's door (`ase::analysis_door_offences`):
+
+- `schedule` (`ase::tsched_read_offences`): the schedule cannot be read. It needs no bench, so
+  the form of a row that is switched off asks it too, as a bound of the form. Given the bench
+  and the row's index (the form's `OK` of a stored row, the run's door, the deck's own check)
+  the clause begins with the row's handle in brackets, as the clause of `preset` does, so
+  that of two transients the sentence names the one it is about.
+- `preset` (`ase::tsched_feature_offences`): the box is ticked and no believed answer of the
+  executable states the feature. It is the token of the accuracy's word, so every door words
+  and counts it the same way: the reason's own sentence from `ase::feature_why_not` with the
+  second cure "or untick Dynamic Parameter"; for an answer that did not come in time, after
+  the door's second ask, the moment's words and the door's one cure. Nothing is held where
+  nobody asked (`notasked`); the doors ask through `ase::preset_answer_run`, which asks for a
+  bench with a ticked box of an enabled analysis as it does for a word, and for no other.
+
+**Shown.** The box is built as every `bool` field; `ase::ui::chana_sched_under` puts under it
+the reason where it is greyed and the parameter's name, and under the update step the
+read-back line; `ase::ui::chana_sched_apply` keeps those rows in step with the box at every
+build and every tick, and greys the box where the feature is not offered and the box is not
+ticked (a stored tick can be taken off, which is the cure the door names);
+`ase::ui::chana_sched_say` writes the line at every key; `ase::ui::chana_sched_tip_text` is
+the three tool tips; `ase::ui::tsched_summary` is the `  + param=temp (3 pairs)` of the
+Analyses list. Nothing of it asks the executable: for the box and the reason under it the
+answer is the one of the form's opening (`ase::ui::chana_features`); for the length of the
+line the read-back line reads what is kept about the executable in force at that key, as
+`OK` does, so the two say the same after a change of simulator with the form open. The
+Analyses list reads what is kept when it is filled, and is not filled at a change of
+simulator.
+
+**Under a campaign.** An axis that writes the bench's temperature (its kind's `statekey` is
+`temperature`) over an enabled analysis with a ticked box and a schedule that reads:
+`ase::campaign_tsched_notes` gives one sentence for that analysis, and `ase::campaign_notes`
+ends with it (last, so that no note of before changes its place). The schedule is the same
+words at every point and is the temperature of that analysis from its first pair's time on,
+so the points differ in it only before that time, and not at all where the first pair stands
+at time 0. It is a note; `ase::campaign_refusals` has no tuple for it.
+
 ## The analyses subsystem (batch Stages 1–6, 2026-09)
 
 `doc/claude/ase_analyses_batch/` is the plan; this section is what has actually

@@ -1036,6 +1036,9 @@ if {[info exists ::has_x] && [info commands winfo] ne {}} {
 # NEITHER `mode`, `bool` NOR `sweepkind` IS ONE THE USER TYPES INTO, which
 # `ase::ui::chana_field_row` gives no call: the form would follow it only at
 # its next build. Give it the call, and a row, in the change that adds it.
+# (Issue 2334: the two entries of a transient's `Dynamic Parameter` box; rows
+# U5 and U13 of tests/headless/test_ase_tran_temp_schedule_2334.tcl tick and
+# untick the box on a display and see them come and go.)
 if {[catch {
   set DEP1 {}
   foreach dsim [lsort [ase::backend_names]] {
@@ -1052,7 +1055,8 @@ if {[catch {
   }
   check "DEP1 the fields of the catalogue that depend on another field, with\
  their gate, its value and its kind" $DEP1 \
-    {{ngspice noise ptssum contributors 1 bool}\
+    {{ngspice tran param_vec dynparam 1 bool} {ngspice tran param_step dynparam 1 bool}\
+ {ngspice noise ptssum contributors 1 bool}\
  {ngspice sens sweep mode ac mode} {ngspice sens points mode ac mode}\
  {ngspice sens start mode ac mode} {ngspice sens stop mode ac mode}}
 } deperr]} {

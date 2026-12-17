@@ -285,8 +285,13 @@ check {F8 the line's value is a level: an executable that states capability.accu
 # SECTION S -- THE DEFAULT WRITES NOTHING; THE REGISTRY IS WHOLE
 # ============================================================================
 if {[catch {
-check {S1 the registry has no complaint about itself, and the field is the last of the transient's} \
-  [list [s_ans ase::analysis_schema_errors $SIM] [lindex [s_ans ase::analysis_field_names $SIM tran] end]] {{} accuracy}
+# (issue 2334 put the three fields of the transient's `Dynamic Parameter` under
+# this one: the field stands behind the transient's older fields, and nothing
+# but those three stands behind it)
+set s1names [s_ans ase::analysis_field_names $SIM tran]
+check {S1 the registry has no complaint about itself, and the field stands behind the transient's older fields: behind it are the three of the Dynamic Parameter part and no other} \
+  [list [s_ans ase::analysis_schema_errors $SIM] [lrange $s1names [lsearch -exact $s1names accuracy] end]] \
+  {{} {accuracy dynparam param_vec param_step}}
 check {S2 no template spends the field: the tran line of a row with the word is the line without it} \
   [list [s_ans ase::analysis_line $SIM [tran conservative]] [s_ans ase::analysis_line $SIM [tran]]] \
   {{tran 1 200} {tran 1 200}}
