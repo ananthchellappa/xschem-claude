@@ -266,8 +266,8 @@ if {[logfile] eq {} || !$GUI} {
             [list [lindex $a 0 0] [lindex $a 1] $where] {{xschem unselect_all} 0 {1 blk.sch}}
         begin $PL_USER
         set a [door {chksave::show [dict create inst [list V1]]}]
-        check "B2278-C2 Check and Save's `show` (select what a finding points at): R1 selected, shown V1: the file gains `xschem unselect_all`, the Command window does not show it, V1 is selected" \
-            [list [lindex $a 0 0] [lindex $a 1] [lindex $a 2]] {{xschem unselect_all} 0 {{inst V1}}}
+        check "B2278-C2 Check and Save's `show` (select what a finding points at): R1 selected, shown V1: the file gains `xschem unselect_all` and behind it the line that selects V1 by its number (issue 2311), the Command window does not show the deselect, V1 is selected" \
+            [list [lindex $a 0] [lindex $a 1] [lindex $a 2]] [list [list {xschem unselect_all} "xschem select instance [pl_idx V1]"] 0 {{inst V1}}]
         begin $PL_USER
         pl_hover 270 80
         set a [door {addpin::cycle_type}]
@@ -407,8 +407,9 @@ if {[logfile] eq {} || !$GUI} {
         begin $PL_USER
         set a [door {select_same_cell}]
         set n0 [logsize] ; xschem log_action -selection ; set pair [llength [loggained $n0]]
-        check "B2278-U1 `select_same_cell` (Ctrl-Alt-h of the Cadence key set, utils/select_same_cell.tcl) with R1 selected: every device of R1's cell on the sheet is selected, the file gains `xschem unselect_all` and the Command window does not show it. MEASURED beside it, the issue's Limit: the proc's own selects have no line, and the pair that says what is selected after a refusal (`xschem log_action -selection`) writes nothing where more than one device is selected" \
-            [list $uerr [lindex $a 0] [lindex $a 1] [expr {[llength [lindex $a 2]] > 1}] [expr {[lsearch -exact [lindex $a 2] {inst R1}] >= 0}] $pair] {{} {{xschem unselect_all}} 0 1 1 0}
+        check "B2278-U1 `select_same_cell` (Ctrl-Alt-h of the Cadence key set, utils/select_same_cell.tcl) with R1 selected: every device of R1's cell on the sheet is selected, the file gains `xschem unselect_all` and the Command window does not show it. Behind it the file holds one `xschem select instance <n>` for each device the key took (issue 2311; before it the proc's own selects had no line), and the Command window shows none of them. MEASURED beside it: the pair that says what is selected after a refusal (`xschem log_action -selection`) writes nothing where more than one device is selected" \
+            [list $uerr [lindex $a 0 0] [lsort -unique [lrange [lindex $a 0] 1 end]] [lindex $a 1] [llength [lsearch -all -glob $::shown {xschem select instance*}]] [expr {[llength [lindex $a 2]] > 1}] [expr {[lsearch -exact [lindex $a 2] {inst R1}] >= 0}] $pair] \
+            [list {} {xschem unselect_all} [lsort [list "xschem select instance [pl_idx R1]" "xschem select instance [pl_idx RD]"]] 0 0 1 1 0]
         begin $PL_USER
         set a [door {cadence::descend_instnames {x1}}]
         set where [at]
@@ -417,8 +418,9 @@ if {[logfile] eq {} || !$GUI} {
             [list [lindex $a 0 0] [string match {xschem descend*} [lindex $a 0 end]] [lindex $a 1] [llength [lsearch -all -glob $::shown {xschem descend*}]] $where] {{xschem unselect_all} 1 0 1 {1 blk.sch}}
         begin $PL_USER
         set a [door {set ::find_helper::count 0 ; set ::find_helper::add 0 ; set ::find_helper::sub 0 ; find_helper::apply_selection [list [pl_idx V1]]}]
-        check "B2278-U3 the Find form's selection (find_helper::apply_selection, utils/find_helper.tcl) with R1 selected, V1 found: the file gains `xschem unselect_all`, the Command window does not show it, and V1 alone is selected" \
-            [list [lindex $a 0] [lindex $a 1] [lindex $a 2]] {{{xschem unselect_all}} 0 {{inst V1}}}
+        check "B2278-U3 the Find form's selection (find_helper::apply_selection, utils/find_helper.tcl) with R1 selected, V1 found: the file gains `xschem unselect_all` and behind it the line that selects V1 (issue 2311), the Command window shows neither, and V1 alone is selected" \
+            [list [lindex $a 0] [lindex $a 1] [llength [lsearch -all -glob $::shown {xschem select instance*}]] [lindex $a 2]] \
+            [list [list {xschem unselect_all} "xschem select instance [pl_idx V1]"] 0 0 {{inst V1}}]
         fresh
     }
 }

@@ -14443,6 +14443,9 @@ proc ase::ui::var_find_goto {use} {
   if {[catch {llength $got} n] || $n != 1 || [lindex $got 0] ne $nm} {
     return [list err "$nm could not be selected on [file tail $here]" pass]
   }
+  # issue 2311: the file of the session log names the instance selected here (the Command
+  # window is not told), so the log given again ends with the selection the session had
+  catch {xschem log_action -noecho "xschem select instance $idx"}
   if {$moved || ![ase::ui::var_find_in_view $idx]} { catch {xschem zoom_full} }
   return [list ok [ase::ui::var_find_where $path]]
 }

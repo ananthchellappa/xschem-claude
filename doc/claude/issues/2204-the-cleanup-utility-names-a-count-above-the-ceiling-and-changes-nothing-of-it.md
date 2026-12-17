@@ -1,6 +1,6 @@
 # 2204 — The cleanup utility names a count above the ceiling and changes nothing of it
 
-**STAMP:** `v1 claim=fixed tree=da2c31c76 stamped=2026-12-12 fix=taken open=3`
+**STAMP:** `v1 claim=fixed tree=87d1c663c stamped=2026-12-17 fix=taken open=2`
 
 Item XA of the second batch of the twelfth round of the batch `doc/claude/left_1915_batch/`:
 the card `the-cleanup-utility-brings-5e3-down-to-1000-and-leaves-a-plain-5000` of the
@@ -21,7 +21,7 @@ the second, a plain whole number, was passed over.
 ## What it does now
 
 A count above the table's ceiling is the designer's, however it is written: the utility
-names it and changes nothing of it. As it prints it:
+names it and changes nothing of that device. As it prints it:
 
       RA         res_generic_po
                    not corrected by this tool: ns=5e3 must be a whole number from 1 to 1000: a count above the range is left as it is, set it by hand
@@ -33,11 +33,23 @@ what it was (rows N1 to N3). `1e30`, `1001.5`, `+5000` and a plain `1001` get th
 answer (row W1). The run ends with 1, "something remains", as for everything else the
 utility names and does not correct.
 
+**Nothing of that device is written** (since 17 December 2026, with issue 2312: one rule
+for a count that is left, a series count or a finger count). Another finding on the same
+device (a width below the process's) is said with the count, as not corrected, and is not
+written either; a device with that width alone is still corrected (row K2; row K4 holds
+the same for a count above the ceiling that is no plain whole number, `ns=1e9`):
+
+                   not corrected by this tool: W=0.2 is below the minimum 0.33: not corrected on a device whose count (ns) is left as it is, correct it by hand
+
+Before that day the width of such a device was still proposed and written, while a device
+with a finger count above its range had nothing written: one report held both answers. The
+report still lists every finding. Once the count is set by hand, the next run judges the
+device as any other.
+
 What stays: a count WITHIN the range that is not a plain whole number is rewritten as
 before (`5e2` to 500, `01` to 1, `0` to 1, `999.6` to 1000); a plain count within the range
-is not named; another correction on the same device (a width below the process's) is
-still proposed and written (rows K1 and K2). Where the table states no ceiling for a count,
-a plain 5000 is not named and `5e3` is proposed as 5000 (row K3).
+is not named (row K1). Where the table states no ceiling for a count, a plain 5000 is not
+named and `5e3` is proposed as 5000 (row K3).
 
 ## Limits
 
@@ -65,9 +77,13 @@ a plain 5000 is not named and `5e3` is proposed as 5000 (row K3).
    `W=1009.68 nf=2404`; said in the preview), where this issue leaves `ns` alone. Options:
    name it and leave it, as for `ns` | leave (it is said in the preview). Recommended: name
    it and leave it (the reason of this issue's card holds for the finger count too).
+   BUILT SINCE (issue 2312): the finger count is named and nothing of that device is
+   changed; row GC8 of `test_sky130_geometry_cleanup` and that suite's fixture were turned.
+   This item is closed; whether another finding of a device with a count that is left
+   should still be corrected is Open 2 of issue 2312, for both counts.
 
 ## Suite
 
 `tests/headless/test_cleanup_names_count_above_ceiling_2204.tcl` (both arms; needs
-python3). Rows GC8 and GC8c of `tests/headless/test_sky130_geometry_cleanup.tcl` held the
+python3; its row K2 was turned on 17 December 2026 for the one rule above). Rows GC8 and GC8c of `tests/headless/test_sky130_geometry_cleanup.tcl` held the
 older answer (the ceiling written) and are turned.

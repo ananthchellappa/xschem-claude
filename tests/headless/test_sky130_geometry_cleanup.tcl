@@ -91,9 +91,10 @@ proc count {hay needle} {
 # MF, so one is added; M7; R10 and C4, whose sizes are written in quotes, as generated
 # sheets write them; R13, indented and with blanks beside its `=`. Corrections that change
 # the circuit: M4, R5, M8 (a device that comes in three sizes), R14 (a resistor whose
-# length cannot follow its width), M11 (more fingers than fit), M12 (a number in quotes
+# length cannot follow its width), M12 (a number in quotes
 # with blanks around it, which stay). For the designer: R11 (W written twice), C3 (MF a
-# parameter), M9 (a model the library does not have), M13 (W written with an escape). Not
+# parameter), M9 (a model the library does not have), M13 (W written with an escape), M11
+# (more fingers than fit: a finger count above the range is named and left, issue 2312). Not
 # checked: R9 (a parameter), M14 (an expression), M10 (a model that is a parameter).
 # Fine: M5, and R12, another
 # library's cell of the same name. Not instances of the sheet: the note T, and the C
@@ -157,14 +158,13 @@ set ALTER {
   {name=R5 W=2.65 L=2.65}                    {name=R5 W=2.65 L=26.5}
   {name=M8 W=10 L=0.3 }                      {name=M8 W=20.35 L=0.165 }
   {name=R14 W=1 L=0.6}                       {name=R14 W=0.69 L=0.6}
-  {name=M11 W=1000 L=0.7 nf=250}             {name=M11 W=1010 L=0.7 nf=202}
   {name=M12 W=" 0.3 " }                      {name=M12 W=" 0.42 " }
 }
 set AFTER_KEEP [string map $KEEP $ORIG]
 set AFTER_ALL  [string map $ALTER $AFTER_KEEP]
 set once {}
 foreach {a b} [concat $KEEP $ALTER] { lappend once [count $ORIG $a] }
-check {GC0 the fixture: each fragment a correction replaces is in it exactly once} $once {1 1 1 1 1 1 1 1 1 1 1 1 1}
+check {GC0 the fixture: each fragment a correction replaces is in it exactly once} $once {1 1 1 1 1 1 1 1 1 1 1 1}
 
 if {[auto_execok python3] eq {}} {
   puts "skip: GC1, GC2, GC3, GC4, GC5, GC6, GC7, GC7b, GC8, GC9, GC10, GC11, GC12, GC13, GC14, GC15, GC16, GC17 -- no python3 on PATH: the utility is not run"
@@ -235,18 +235,19 @@ if {[auto_execok python3] eq {}} {
   lassign [tool $w --apply-all --allow-unversioned $F] rc out
   lassign [tool $w --list-unchecked $F] rc2 out2
   set second [expr {[llength [backups]] == 2 ? [copy_in [lindex [backups] 1] $F] : {}}]
-  check {GC5 after a preview --apply-all writes the six corrections that change the circuit (a quoted number keeps the blanks around it); what is for the designer is as written and still named, with what is wrong: a token written twice, a plate whose MF is a parameter, a model the library lacks, a number written with an escape; a parameter and an expression are counted and named on request; the second write has a copy of its own, of the file as it was before it} \
-    [list $rc [expr {[slurp $F] eq $AFTER_ALL}] [has $out {CHANGED (6 instances)}] $rc2 \
-          [has $out2 {W=1 is not one of 0.35, 0.69, 1.41, 2.85, 5.73; W is written 2 times on this instance: correct it by hand} \
+  check {GC5 after a preview --apply-all writes the five corrections that change the circuit (a quoted number keeps the blanks around it); what is for the designer is as written and still named, with what is wrong: more fingers than fit (the count is left, issue 2312), a token written twice, a plate whose MF is a parameter, a model the library lacks, a number written with an escape; a parameter and an expression are counted and named on request; the second write has a copy of its own, of the file as it was before it} \
+    [list $rc [expr {[slurp $F] eq $AFTER_ALL}] [has $out {CHANGED (5 instances)}] $rc2 \
+          [has $out2 {nf=250 is more fingers than fit: 200 fit W=1000 (at least 5 each), more fingers need a wider device: a count above the range is left as it is, set it by hand} \
+                     {W=1 is not one of 0.35, 0.69, 1.41, 2.85, 5.73; W is written 2 times on this instance: correct it by hand} \
                      {W=45 is above the maximum 30, and MF=mpar is not a plain whole number: make the array by hand} \
                      {the model library has no model of this name} \
                      {W=0.3 is below the minimum 0.42; W is written with an escape in the file: correct it by hand} \
                      {not checked: W=wpar is not a plain number} {not checked: W='wn*2' is not a plain number} \
-                     {4 findings this tool does not correct} {2 sizes not checked} \
+                     {5 findings this tool does not correct} {2 sizes not checked} \
                      {CHANGES THE CIRCUIT} {keeps} {modeln}] \
           [llength [backups]] [expr {$copy ne {} && [slurp $copy] eq $ORIG}] \
           [expr {$second ne {} && [file exists $second] && [slurp $second] eq $AFTER_KEEP}]] \
-    {1 1 1 1 {1 1 1 1 1 1 1 1 0 0 0} 2 1 1}
+    {1 1 1 1 {1 1 1 1 1 1 1 1 1 0 0 0} 2 1 1}
 
   # ---------------------------------------------------------------- GC6
   lassign [tool $w $F2] rc out
@@ -352,11 +353,10 @@ if {[auto_execok python3] eq {}} {
     nfet_01v8 nfet_01v8 {W=2000 L=0.15 nf=4}           nfet_01v8 nfet_01v8 {W=1 L=0.1 nf=1}
     nfet_01v8 nfet_01v8 {W=1 L=25 nf=1}                nfet_01v8 nfet_01v8 {W=10 L=0.15 nf=2.5}
     nfet_01v8 nfet_01v8 {W=10 L=0.15 nf=0}             nfet_01v8 nfet_01v8 {W=1 L=0.15 nf=1}
-    nfet_01v8 nfet_01v8 {W=1 L=0.15 nf=3000}
     nfet_01v8_nf nfet_01v8 {W=0.3 L=0.15 nf=4}         nfet_01v8_nf nfet_01v8 {W=500 L=0.15 nf=4}
-    nfet_01v8_nf nfet_01v8 {W=0.42 L=0.15 nf=3000}     nfet_01v8_nf nfet_01v8 {W=336.67 L=0.15 nf=3}
+    nfet_01v8_nf nfet_01v8 {W=336.67 L=0.15 nf=3}
     nfet3_01v8 nfet_01v8 {W=0.2 L=0.15 nf=1}           pfet_01v8_lvt pfet_01v8_lvt {W=1 L=0.15 nf=1}
-    nfet_g5v0d16v0 nfet_g5v0d16v0 {W=8 L=0.7 nf=2}     nfet_g5v0d16v0 nfet_g5v0d16v0 {W=1000 L=0.5 nf=250}
+    nfet_g5v0d16v0 nfet_g5v0d16v0 {W=8 L=0.7 nf=2}
     nfet_03v3_nvt nfet_03v3_nvt {W=200 L=2 nf=1}       nfet_05v0_nvt nfet_05v0_nvt {W=1 L=0.5 nf=1}
     nfet_01v8_esd esd_nfet_01v8 {W=10 L=0.3 nf=1}      nfet_01v8_esd esd_nfet_01v8 {W=40.31 L=0.165 nf=1}
     nfet_01v8_esd esd_nfet_01v8 {W=5.4 L=0.165 nf=1}   nfet_01v8_esd nfet_01v8_esd {W=2 L=0.3 nf=1}
@@ -367,18 +367,24 @@ if {[auto_execok python3] eq {}} {
     res_generic_po res_generic_po {W=0.2 L=1 ns=1}     res_generic_m5 res_generic_m5 {W=1 L=1 ns=1}
     res_high_po_0p69 res_high_po_0p69 {L=0.2 ns=1}     res_high_po res_high_po {W=0.69 L=0.2 ns=1}
     cap_var_lvt cap_var_lvt {W=0.5 L=0.1}              cap_mim_m3_1 cap_mim_m3_1 {W=1 L=10 MF=1}
-    nfet_01v8 nfet_01v8 {W=2 L=0.15 nf=08}             nfet_01v8 nfet_01v8 {W=wp L=0.15 nf=5000}
-    nfet_01v8 nfet_01v8 {W=5000 L=0.15 nf=nfp}         nfet_01v8_nf nfet_01v8 {W=wp L=0.15 nf=5000}
+    nfet_01v8 nfet_01v8 {W=2 L=0.15 nf=08}
+    nfet_01v8 nfet_01v8 {W=5000 L=0.15 nf=nfp}
     nfet_01v8_esd esd_nfet_01v8 {W=999 L=lp nf=1}      nfet_01v8_esd esd_nfet_01v8 {W=wp L=0.5 nf=1}
     res_generic_po res_generic_po {W=1 L=2 ns=01}      res_generic_po res_generic_po {W=1 L=2 ns=2.5}
     res_generic_po res_generic_po {W=1 L=2 ns=0}       res_generic_po res_generic_po {W=1 L=2 ns=+3}
-    nfet_01v8 nfet_01v8 {L=0.15 nf=3000}               nfet_01v8_esd esd_nfet_01v8 {L=0.17 nf=1}
+    nfet_01v8_esd esd_nfet_01v8 {L=0.17 nf=1}
     nfet_01v8 nfet_01v8 {W=" 0.3 " L=0.15 nf=1}        nfet_01v8 nfet_01v8 {W=08 L=0.15 nf=1}
     res_generic_po res_generic_po {W=1 L=2 ns=5e2}     res_generic_po res_generic_po {W=1 L=2 ns=+500}
   }
   # (a count ABOVE the table's ceiling, 1e30, 1001.5, 5e3, +5000, is not in this list: the
   # form brings it down to the ceiling, the utility names it and changes nothing: issue 2204,
   # row GC8c below and tests/headless/test_cleanup_names_count_above_ceiling_2204.tcl)
+  # (a finger count ABOVE THE RANGE, more fingers than fit, is not in this list either: the
+  # form brings the count down and sets the width with it, the utility names the count and
+  # changes nothing of that device: issue 2312 and
+  # tests/headless/test_cleanup_names_finger_count_above_range_2312.tcl. Such instances
+  # stood here: a plain count on a whole width, on one finger's width and on the 16 V
+  # device, and a count with the width a parameter, twice, or not written)
   set sheet "v {xschem version=3.4.8RC file_version=1.2}\n"
   set mine {}
   set i 0
@@ -412,7 +418,7 @@ if {[auto_execok python3] eq {}} {
     }
   }
   if {[llength $cur]} { lappend theirs $cur }
-  check {GC8 for instances of every kind of rule (a range, a fixed value, fingers on a whole width and on one finger, more fingers than fit also with the width a parameter or not written, a finger count that is no whole number or is written 08, a number in quotes with blanks, a series count that is not the plain number the netlister reads, a device's sizes also with one half a parameter, an unread length) the utility's corrected values and its reasons are those of xschem's own clamp (devlim::corrections), instance for instance} \
+  check {GC8 for instances of every kind of rule (a range, a fixed value, fingers on a whole width and on one finger, a finger count that is no whole number or is written 08, a number in quotes with blanks, a series count that is not the plain number the netlister reads, a device's sizes also with one half a parameter, an unread length) the utility's corrected values and its reasons are those of xschem's own clamp (devlim::corrections), instance for instance} \
     [list [expr {[llength $mine] > 30}] $theirs] [list 1 $mine]
 
   # ---------------------------------------------------------------- GC8c (issues 2153, 2204)

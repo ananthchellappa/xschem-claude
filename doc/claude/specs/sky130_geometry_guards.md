@@ -111,6 +111,13 @@ a user's design files, so its contract is mostly about what it will not do:
 - A value that is written twice, written with an escape, a parameter or an expression is
   reported and left. So is a model the library does not define. A series count that is
   not the plain whole number the netlister reads is corrected as the form corrects it.
+- **One rule for a count above its range**: it is named for the designer and left, and
+  nothing of that device is written, for a series count above the table's ceiling (issue
+  2204) and for a finger count that is more fingers than fit (issue 2312) alike. The finger
+  count's sentence names the count that fits the device's width as written. Every other
+  finding of such a device is still listed, as not corrected, to be corrected by hand. The
+  form and `xschem setprop` bring such a count down; the utility, which rewrites files
+  nobody is looking at, does not.
 
 Exit status: 0 nothing to correct or everything proposed was written, 1 something remains,
 2 the run could not be done.

@@ -10335,3 +10335,59 @@ startup_quiz::add quiz-close {
   proof {[P_body ::startup_quiz::dismiss destroy] && ![P_body ::startup_quiz::dismiss startup_quiz_done]
          && ![P_bodyre ::startup_quiz::dismiss {set\s+::startup_quiz\M}]}
 }
+# Issue 2310: the file names every text a selection rectangle took, touched or came near.
+startup_quiz::add rectangle-names-a-text-on-its-edge {
+  type mc  kind howto  topic {Selections given again}
+  q   {You drag a selection rectangle whose edge lies right on the edge of a text, and the
+       text is taken. What does the file of the session log hold for that rectangle?}
+  a   {{The rectangle's line alone}
+       {The rectangle's line, then a line that names the text by its number}
+       {One line for every object the rectangle took}
+       {Nothing: a rectangle has no line}}
+  ok  1
+  why {A text is held by its box, and the box is measured with the view's font: at another
+       zoom or window size its edges lie elsewhere, so the rectangle's line alone could
+       replay otherwise. Behind it the file holds xschem select text <n> for each text the
+       rectangle took, and the same with clear for one it touched or nearly reached and
+       left. The Command window shows the rectangle's line alone (issue 2310).}
+  proof {[P_has src/callback.c {log_action_noecho("xschem select text %d%s", i, fin[t0 + i] ? "" : " clear");}]
+         && [P_has src/callback.c {#define RECT_EDGE_PART 8.0}]}
+}
+# Issue 2311: the same-cell key writes what it selected. The key is the Cadence profile's.
+startup_quiz::add same-cell-key-replays-its-selection {
+  type mc  kind howto  topic {Selections given again}
+  q   {You click one resistor and press Ctrl-Alt-h: every instance of its cell is selected.
+       What does a replay of the session log end with?}
+  a   {{Nothing selected}
+       {The one resistor you clicked}
+       {Every instance of the cell, as in the session}
+       {The replay stops at the key}}
+  ok  2
+  why {The key's helper writes one xschem select instance <n> into the log's file for each
+       device it takes, behind its deselect, so the log given again ends with the same
+       devices selected and the next key acts on them. The Command window is told the count
+       once, not the lines. The Find form writes what it selects the same way. Before, the
+       replay ended with nothing selected (issue 2311).}
+  only  {[llength [info commands ::select_same_cell]] > 0}
+  proof {[P_has utils/select_same_cell.tcl {xschem log_action -noecho "xschem select instance $i"}]
+         && [P_has utils/find_helper.tcl {xschem log_action -noecho "xschem select instance $i clear"}]}
+}
+# Issue 2312: the cleanup utility names a finger count above the range.
+startup_quiz::add cleanup-names-a-finger-count-above-the-range {
+  type mc  kind howto  topic {sky130 cleanup utility}
+  q   {A sheet holds a transistor with W=1 nf=5000: more fingers than fit that width (two
+       do). What does sky130_geometry_cleanup.py --apply-all do with that device?}
+  a   {{It writes nf=2404 and W=1009.68}
+       {It names the count for you and changes nothing of that device}
+       {It writes nf=1}
+       {It refuses to read the sheet}}
+  ok  1
+  why {Whether the count or the width was the slip the utility cannot judge: it says how
+       many fit the width as written ('nf=5000 is more fingers than fit: 2 fit W=1 ..., more
+       fingers need a wider device') and writes nothing of that device, whatever else is
+       wrong with it. A series count above its ceiling is treated the same way. Before, it
+       wrote nf=2404 and W=1009.68 (issues 2312, 2204).}
+  only  {[llength [info commands ::sky130_fet_drc]] > 0}
+  proof {[P_has sky130A/xschem_libs/sky130_fd_pr/sky130_geometry_cleanup.py {not corrected on a device whose count (%s) is left as it is}]
+         && [P_has sky130A/xschem_libs/sky130_fd_pr/sky130_geometry_cleanup.py {more fingers need a wider device}]}
+}

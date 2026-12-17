@@ -667,9 +667,10 @@ static void log_selection_given_back(void)
  * what it holds, with the ends of wires and shapes inside it taken for a stretch (`stretch`:
  * Ctrl held turns the setting `enable_stretch` round) or not (`nostretch`). The objects are
  * found by the sheet's coordinates, so the view of the replay does not matter for a wire, a
- * device or a shape. A TEXT's box is measured with the view's font, and its edge moves a little
- * with the zoom: a rectangle whose edge lies that near a text's edge can take the text at one
- * zoom and not at another (a Limit of issue 2251).
+ * device or a shape. A TEXT's box is measured with the view's font, and its edges move with
+ * the view: a rectangle can take a text at one view and not at another (a Limit of issue
+ * 2251), so every text the line's area reaches is named by itself behind the line (issue
+ * 2310: rect_line_edge_texts()).
  * THE LINE IS PROVED BEFORE IT IS WRITTEN. What a rectangle ends with is not only what its
  * last shape holds: with `incremental_select` on it keeps what it held on the way (dragged
  * out and back), a Shift rectangle takes the object under its press off again, a rectangle
@@ -818,6 +819,62 @@ static int rect_line_try(unsigned short *from, const unsigned short *fin, unsign
   return d;
 }
 
+/* ISSUE 2310 -- THE FILE NAMES EVERY TEXT THE RECTANGLE DECIDED. The line of a rectangle is
+ * proved in the session's view, and a text is the one kind of object whose box changes with
+ * the view: it is measured with the view's font, so at another zoom or in another window its
+ * edges lie elsewhere, by no fixed part of the box. A rectangle's line alone, given again at
+ * another view, left a text the session had taken, or took one it had left. So behind the
+ * rectangle's line the log's file states the end of every text the line's area reaches at
+ * the session's view: a text the area holds, a text it touches without holding, and a text
+ * whose box, made larger by one part in RECT_EDGE_PART of its own width and height, touches
+ * it. Each gets one line with the mark the session ended with (`xschem select text <n>`, or
+ * the same with `clear`): by its number a text is found at any view. A text the area does
+ * not reach that way is not HELD by it at another view either: a text's box holds the
+ * text's anchor at every zoom, and that anchor lies outside the area. These lines go to the
+ * log's file alone; what the Command window is shown for the rectangle is what it was.
+ * `said` holds the marks after the lines written so far: a text that has its line already
+ * is not named twice. A wire, a device and a shape are held by their coordinates and get no
+ * such line.
+ * NOT COVERED: a rectangle that takes what it TOUCHES (dragged to the left with
+ * `select_touch` on) and a text further from it than that part of its box at the session's
+ * view: where another view makes the box reach the area, the line given again there takes
+ * the text. Answers how many lines it wrote.
+ * Rows of tests/headless/test_text_edge_line_2310.tcl. */
+#define RECT_EDGE_PART 8.0
+static int rect_line_edge_texts(const unsigned short *said, const unsigned short *fin,
+                                const double *b)
+{
+  int i, lines = 0, tmpint;
+  int t0 = xctx->wires + xctx->instances;  /* text 0 in the row of marks (sel_marks_walk()) */
+  double x1, y1, x2, y2, mx, my, dtmp;
+  char *estr = NULL;
+  #if HAS_CAIRO==1
+  int customfont;
+  #endif
+
+  for(i = 0; i < xctx->texts; ++i) {
+    if(said[t0 + i] != fin[t0 + i]) continue;
+    #if HAS_CAIRO==1
+    customfont = set_text_custom_font(&xctx->text[i]);
+    #endif
+    estr = my_expand(get_text_floater(i), tclgetintvar("tabstop"));
+    text_bbox(estr, xctx->text[i].xscale, xctx->text[i].yscale,
+              (short)xctx->text[i].rot, (short)xctx->text[i].flip,
+              xctx->text[i].hcenter, xctx->text[i].vcenter, xctx->text[i].x0, xctx->text[i].y0,
+              &x1, &y1, &x2, &y2, &tmpint, &dtmp);
+    my_free(_ALLOC_ID_, &estr);
+    #if HAS_CAIRO==1
+    if(customfont) cairo_restore(xctx->cairo_ctx);
+    #endif
+    mx = (x2 - x1) / RECT_EDGE_PART;
+    my = (y2 - y1) / RECT_EDGE_PART;
+    if(!RECT_TOUCH(x1 - mx, y1 - my, x2 + mx, y2 + my, b[0], b[1], b[2], b[3])) continue;
+    log_action_noecho("xschem select text %d%s", i, fin[t0 + i] ? "" : " clear");
+    lines++;
+  }
+  return lines;
+}
+
 /* The line of a rectangle of the hand. `ended` 1: after its END, `stretch` is what that END was
  * given. `ended` 0: given up before its release (Escape); what it changed until then.
  * One line where one line gives the session's end. Where none does (a way that is no one
@@ -948,12 +1005,16 @@ static void rect_line_solve(int ended, int stretch)
       else                    wr("xschem select_inside %s 0%s", box, touch ? " touch" : "");
       lines = 1;
     }
+    /* issue 2310: where the one line gives the end, every text its area reaches is named too */
+    if(best_d == 0 && best_mode) rect_line_edge_texts(best, fin, area[best_a]);
     if(best_d != 0) {
       int now = sel_marks_walk(4, NULL, NULL, NULL);
       if(!best_mode) memcpy(best, rect_base, row);
       rect_log = log_action_noecho;
       lines += rect_line_say(best, fin, n, best_mode == 1 ? 0 : rect_base_pins, pins);
       rect_log = log_action;
+      /* issue 2310: and behind the lines that name single objects */
+      if(best_mode) lines += rect_line_edge_texts(best, fin, area[best_a]);
       if(rect_line_unsaid)
         log_action("# a selection rectangle: %d object(s) selected after it; %d line(s) in the file "
                    "of the session log say which, and %d of them keep an end or points no line names",

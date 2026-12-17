@@ -175,7 +175,14 @@ rectangle's line and the lines that name single objects after it go to the file 
   another zoom where its edge lies on the edge of a text** (the Limit above, met by the line
   that the search for one line picks): measured with the gesture `ob-textedge-z` of the probe
   `c1_rect.tcl` named in the receipt, 1 gesture of 29, in 4 of 5 profiles. The proof is made
-  in the session's view; nothing proves the line at another zoom. Not built.
+  in the session's view; nothing proves the line at another zoom. Not built here. BUILT
+  SINCE (issue 2310): behind the rectangle's line the log's file names by itself every text
+  the rectangle's area holds or touches, and every text within an eighth of its own width
+  and height outside it, each with the mark the session ended with. A rectangle that takes
+  what it holds then ends as the session, for the sheet's texts, at another zoom and in a
+  window of another size. What is left is that issue's first Limit: a rectangle that takes
+  what it TOUCHES and a text further from it than that eighth at the session's view, which
+  a view with a larger box brings to touch (the figures are in that issue).
 - **What the release costs.** The line is proved at the release, so the release of a
   rectangle costs about twice the time it cost before this issue (measured in the same
   minutes on the build before and after: 22.5 ms against 12.9 ms for a whole-sheet rectangle

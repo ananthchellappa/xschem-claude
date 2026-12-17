@@ -143,7 +143,14 @@ proc select_same_cell {} {
   # issue 2278: a deselect xschem makes for another command says `own`: the file of the
   # session log gets the line, the Command window is not told
   xschem unselect_all own
-  foreach i $matched { xschem select instance $i }
+  # issue 2311: each device taken has its line in the file of the session log, by its number
+  # on the sheet (as a rectangle's lines name single objects), so the log given again ends
+  # with the devices this key selected. The file alone: the Command window is told the count
+  # below, once.
+  foreach i $matched {
+    xschem select instance $i
+    xschem log_action -noecho "xschem select instance $i"
+  }
   xschem redraw
 
   ciw_echo "selected [llength $matched] instance(s) of $label"

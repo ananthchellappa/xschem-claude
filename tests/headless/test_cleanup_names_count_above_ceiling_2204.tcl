@@ -10,8 +10,11 @@
 #   N*  `ns=5e3` and `ns=5000`: the preview, `--apply` and `--apply-all`, the file's bytes
 #   W*  the other spellings above the ceiling (1e30, 1001.5, +5000)
 #   K*  what stays: a count within the range that is not plain is corrected as before, a
-#       plain count within the range is not named, another correction on the same device is
-#       still made, a count with no ceiling in the table is not named
+#       plain count within the range is not named, a count with no ceiling in the table is
+#       not named; and what issue 2312 made of another finding on a device whose count is
+#       left: nothing of that device is written, for a plain count above the ceiling and
+#       for one that is no plain whole number alike
+#   P*  every arm: which utility is under test, and that a run on another file says so
 #
 # Needs python3; without it the rows are skips. The utility's own record of earlier runs
 # goes under the suite's scratch folder (SKY130_GEOMETRY_CLEANUP_DIR). Seen red on the
@@ -27,9 +30,18 @@ set here [file normalize [file dirname [info script]]]
 source [file join $here scratch.tcl]
 set repo [file normalize [file join $here .. ..]]
 set scr [test_scratch cleanup_2204]
-set TOOL [file join $repo sky130A xschem_libs sky130_fd_pr sky130_geometry_cleanup.py]
-# the utility as it was before the cure, for a run that shows the rows red (the receipt)
-if {[info exists ::env(S2204_TOOL)] && [file exists $::env(S2204_TOOL)]} { set TOOL $::env(S2204_TOOL) }
+set TREE_TOOL [file join $repo sky130A xschem_libs sky130_fd_pr sky130_geometry_cleanup.py]
+# The utility under test: the tree's, or the file the knob S2204_TOOL names (the utility as
+# it was before a cure, for a run that shows the rows red). The knob never works silently:
+# the choice comes with the line the run prints. Answers {the file, the line or nothing}.
+proc tool_choice {tree knob} {
+  if {$knob ne {} && [file exists $knob]} {
+    return [list $knob "note: S2204_TOOL is set: the utility under test is $knob, NOT the tree's sky130_geometry_cleanup.py"]
+  }
+  return [list $tree {}]
+}
+lassign [tool_choice $TREE_TOOL [expr {[info exists ::env(S2204_TOOL)] ? $::env(S2204_TOOL) : {}}]] TOOL knob_line
+if {$knob_line ne {}} { puts $knob_line }
 proc slurp {f} { set fd [open $f r] ; fconfigure $fd -translation binary ; set s [read $fd] ; close $fd ; return $s }
 proc spit {f s} { set fd [open $f w] ; fconfigure $fd -translation binary ; puts -nonewline $fd $s ; close $fd }
 set ::env(SKY130_GEOMETRY_CLEANUP_DIR) [file join $scr state]
@@ -73,8 +85,16 @@ proc said {out} {
 }
 proc named {v} { return "not corrected by this tool: ns=$v must be a whole number from 1 to 1000: a count above the range is left as it is, set it by hand" }
 
+# ---------------------------------------------------------------- P (every arm)
+set other [file normalize [info script]]
+check {P1 the utility under test is the tree's own unless the knob S2204_TOOL names a file that exists, and a run on another file says so: with no knob, and with a knob that names no file, the choice is the tree's utility and no line; with a knob that names a file, the choice is that file and a `note:` line that names the knob and the file; this run printed its line exactly when it tests another file} \
+  [list [tool_choice $TREE_TOOL {}] [tool_choice $TREE_TOOL [file join $scr no_such_file.py]] \
+        [lindex [tool_choice $TREE_TOOL $other] 0] [string match "note: S2204_TOOL is set: *$other*" [lindex [tool_choice $TREE_TOOL $other] 1]] \
+        [expr {($TOOL eq $TREE_TOOL) == ($knob_line eq {})}]] \
+  [list [list $TREE_TOOL {}] [list $TREE_TOOL {}] $other 1 1]
+
 if {[auto_execok python3] eq {}} {
-  puts "skip: N1 N2 N3 W1 K1 K2 K3 -- no python3 on PATH: the utility is not run"
+  puts "skip: N1 N2 N3 W1 K1 K2 K3 K4 -- no python3 on PATH: the utility is not run"
 } else {
   # ---------------------------------------------------------------- N
   set d [file join $scr n] ; file mkdir $d
@@ -115,12 +135,30 @@ if {[auto_execok python3] eq {}} {
     [list $rc2 $written [regexp {R[CD]\s} $out] [regexp {not corrected by this tool} $out]] \
     [list 0 {RA=500 RB=1 RC=1000 RD=7 RE=1 RF=1000} 0 0]
   set d [file join $scr k2] ; file mkdir $d
-  spit [file join $d a.sch] [sheet {RA {W=0.2 L=2 ns=5000}}]
+  spit [file join $d a.sch] [sheet {RA {W=0.2 L=2 ns=5000} RB {W=0.2 L=2 ns=7}}]
   lassign [tool $d a.sch] rc out
   lassign [tool $d --apply-all --allow-unversioned a.sch] rc2 out2
   regexp {name=RA (W=\S+) L=2 (ns=\S+)} [slurp [file join $d a.sch]] -> w ns
-  check {K2 a device with a width below the process's and `ns=5000`: the width is still corrected (previewed, then written), the count is named and left; the run ends with 1} \
-    [list $rc [regexp {W=0\.2\s+->\s+W=0\.33} $out] [expr {[string first [named 5000] $out] >= 0}] $rc2 $w $ns] {1 1 1 1 W=0.33 ns=5000}
+  regexp {name=RB (W=\S+) L=2} [slurp [file join $d a.sch]] -> wb
+  set ra {} ; foreach e [said $out] { if {[lindex $e 0] eq {RA}} { set ra [lindex $e 1] } }
+  # issue 2312 made it one rule for every count that is left: NOTHING of that device is
+  # written (before it, this row held the width of such a device corrected)
+  check {K2 a device with a width below the process's and `ns=5000`, beside a device with that width alone: of the first NOTHING is written: the count is named and left, and the width is said with it as not corrected, to be corrected by hand; the second device's width is still corrected (previewed, then written); the run ends with 1} \
+    [list $rc [regexp -all {W=0\.2\s+->\s+W=0\.33} $out] [lindex $ra 0] [regexp {^not corrected by this tool: W=0\.2 .*: not corrected on a device whose count \(ns\) is left as it is, correct it by hand$} [lindex $ra 1]] [llength $ra] $rc2 $w $ns $wb] \
+    [list 1 1 [named 5000] 1 2 1 W=0.2 ns=5000 W=0.33]
+  # the same for a count above the ceiling that is NO plain whole number (another arm of the
+  # utility): nothing of that device is written, its length is said as not corrected
+  set d [file join $scr k4] ; file mkdir $d
+  set text [sheet {RA {W=1 L=0.2 ns=1e9} RB {W=1 L=0.2 ns=7}}]
+  spit [file join $d a.sch] $text
+  lassign [tool $d a.sch] rc out
+  lassign [tool $d --apply-all --allow-unversioned a.sch] rc2 out2
+  regexp {name=RA W=1 (L=\S+) (ns=\S+)} [slurp [file join $d a.sch]] -> la ns
+  regexp {name=RB W=1 (L=\S+)} [slurp [file join $d a.sch]] -> lb
+  set ra {} ; foreach e [said $out] { if {[lindex $e 0] eq {RA}} { set ra [lindex $e 1] } }
+  check {K4 a device with a length below the least and `ns=1e9` (a count above the ceiling that is no plain whole number), beside a device with that length alone: of the first NOTHING is written: the count is named and left, and the length is said with it as not corrected, to be corrected by hand; the second device's length is still corrected (previewed, then written); the run ends with 1} \
+    [list $rc [regexp -all {L=0\.2\s+->\s+L=1\.65} $out] $ra [llength $ra] $rc2 $la $ns $lb] \
+    [list 1 1 [list [named 1e9] {not corrected by this tool: L=0.2 is below the minimum 1.65: not corrected on a device whose count (ns) is left as it is, correct it by hand}] 2 1 L=0.2 ns=1e9 L=1.65]
   # a count rule that states no ceiling: a table of the row's own
   set lim [file join $scr k3.txt]
   set tfd [open [file join $repo sky130A xschem_libs sky130_fd_pr sky130_geometry_limits.txt] r] ; set table [read $tfd] ; close $tfd

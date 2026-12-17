@@ -18369,21 +18369,47 @@ proc chksave::summary {findings saved} {
   return $s
 }
 
+# The numbers, on the sheet, of the instances finding $d is about, each once, in the sheet's
+# order: every instance one of its `inst` words stands for (a word of digits is that number,
+# as `xschem select instance` reads it; a name stands for EVERY instance that carries it),
+# and every instance of its `sym`.
+proc chksave::numbers {d} {
+  set nums {} ; set names {} ; set sym {}
+  if {[dict exists $d inst]} {
+    foreach w [dict get $d inst] {
+      if {[string is digit -strict $w]} { lappend nums [scan $w %d] } else { lappend names $w }
+    }
+  }
+  if {[dict exists $d sym]} { set sym [file rootname [dict get $d sym]] }
+  set r {}
+  set n [xschem get instances]
+  for {set i 0} {$i < $n} {incr i} {
+    if {$i in $nums
+        || ([llength $names] && [xschem getprop instance $i name] in $names)
+        || ($sym ne {} && [file rootname [xschem getprop instance $i cell::name]] eq $sym)} {
+      lappend r $i
+    }
+  }
+  return $r
+}
+
 # Select, and zoom to, what finding $d points at.
+#
+# issue 2311: THE REPORT SELECTS BY NUMBER, AND THE FILE OF THE SESSION LOG HOLDS THE NUMBERS.
+# Every instance the finding is about is selected by its number on the sheet, and behind the
+# line of the deselect each is written to the file as the line that selects it again (the
+# Command window is not told), so the log given again ends with the selection the session
+# had. Not by name: a name that several devices carry finds ONE of them, and which one
+# depends on whether the sheet was drawn since its last edit (`get_instance()`), so a line
+# with the name could select the other device when it is given again. A finding about such
+# a name is about all of them, and all of them are selected.
 proc chksave::show {d} {
   xschem unselect_all own
   set any 0
-  if {[dict exists $d inst]} {
-    foreach i [dict get $d inst] {
-      if {![catch {xschem select instance $i}]} { set any 1 }
-    }
-  }
-  if {[dict exists $d sym]} {
-    foreach i [chksave::instances] {
-      if {[file rootname [lindex $i 1]] eq [file rootname [dict get $d sym]]} {
-        catch {xschem select instance [lindex $i 0]}
-        set any 1
-      }
+  foreach n [chksave::numbers $d] {
+    if {![catch {xschem select instance $n}]} {
+      set any 1
+      xschem log_action -noecho "xschem select instance $n"
     }
   }
   if {$any} { catch {xschem zoom_selected} }

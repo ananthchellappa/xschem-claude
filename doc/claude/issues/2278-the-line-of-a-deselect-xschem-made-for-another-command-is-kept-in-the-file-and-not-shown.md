@@ -138,7 +138,9 @@ cycled: row C3d). `addpin::cycle_type` asks `xschem object_at` which of the two 
   them in the session alone. NOT cured here: one call of the pair above (`xschem log_action
   -selection`) does not do it, because that pair is written only where exactly ONE device is
   selected and this key selects several (measured, row U1: the call writes nothing with two
-  devices selected). It takes a line for each device, or a line of the key's own.
+  devices selected). It takes a line for each device, or a line of the key's own. CURED
+  SINCE (issue 2311): the helper writes one `xschem select instance <n>` for each device it
+  takes, into the log's file alone, and row U1 holds the new lines.
 - **A helper outside `src/`, `utils/` and the kits' two files** (a file of a design's own
   kit, an rc file) is not xschem's and is not scanned: its call is shown, as before.
 - **A proc of the user's own** (an rc file, a script) that calls `xschem unselect_all` is

@@ -28,6 +28,9 @@ How it looks after you:
     an array; MF is added where the instance has none). Every other byte of the file stays
     as it was. A value written in quotes is corrected inside its quotes.
   * A size given as a parameter or an expression is counted and left alone.
+  * A count above its range (a resistor's series count above the ceiling, a transistor
+    with more fingers than fit) is named and left alone, and nothing else of that
+    device is written: set it by hand.
 
 It also looks each instance's model up in the model library (the one bundled with this
 symbol library, or --models DIR): a simulation stops on a model the library does not
@@ -645,11 +648,59 @@ def examine(symbol, toks, limits, library_dir, cache, names=()):
                 else:
                     f.keeps.append('keeps the plate area: each plate becomes %d' % (n // int(mf)))
 
+    # A FINGER COUNT ABOVE THE RANGE is the designer's, however it is written (issue 2312,
+    # as issue 2204 for a series count): more fingers than fit, each at the least width,
+    # into the most the whole width may be. Whether the count or the width is the slip
+    # this utility cannot judge: it names the count and changes nothing of that device.
+    # The count is read as the rule of a whole number reads it (5e3 and 5000.4 are 5000).
+    # THE SENTENCE NAMES THE COUNT THAT FITS THE WIDTH AS WRITTEN (W=1 holds two fingers of
+    # 0.42), never one that this utility would answer, at its next run, by a rewrite of
+    # the width: where the width as written is itself out of its range it names no count,
+    # and where the width cannot be read (a parameter, not written) it names the most the
+    # widest device holds, which no run answers by a width.
+    left = set()
+    for (tok, rule, vals) in lines:
+        if rule != 'fingers' or vals[2] in left or vals[2] not in work:
+            continue
+        text = work[vals[2]].strip()
+        if vals[0] == '-' or vals[1] == '-' or not is_plain(text):
+            continue
+        lo, hi = float(vals[0]), float(vals[1])
+        m = WHOLE.match(text)
+        count = int(m.group(1)) if m else int(math.floor(float(text) + 0.5))
+        if lo <= 0 or count * lo <= hi + 1e-9:
+            continue
+        left.add(vals[2])
+        most = max(1, int(math.floor(hi / lo + 1e-9)))
+        width = work.get(tok)
+        um = float(width) if width is not None and is_plain(width) else None
+        if um is None:
+            fits = ('%d fit the widest device (at least %s each, at most %s in all)'
+                    % (most, fmt(lo), fmt(hi)))
+        elif um < lo - 1e-9 or um > hi + 1e-9:
+            fits = ('%s=%s is itself out of its range (%s to %s)'
+                    % (tok, width.strip(), fmt(lo), fmt(hi)))
+        elif cell.endswith('_nf'):
+            fits = ('%d fit at %s=%s each (at most %s in all), %s'
+                    % (max(1, int(math.floor(hi / um + 1e-9))), tok, width.strip(), fmt(hi),
+                       'the narrowest a finger can be' if um <= lo + 1e-9
+                       else 'more fingers need narrower ones'))
+        else:
+            fits = ('%d fit %s=%s (at least %s each), %s'
+                    % (max(1, min(most, int(math.floor(um / lo + 1e-9)))), tok, width.strip(), fmt(lo),
+                       'the widest this device can be' if um >= hi - 1e-9
+                       else 'more fingers need a wider device'))
+        f.cannot.append('%s=%s is more fingers than fit: %s: a count above the range is left '
+                        'as it is, set it by hand' % (vals[2], text, fits))
+
     for (tok, rule, vals) in lines:
         # a rule on two tokens (a width and its fingers, a size's two halves) is asked
         # also where its first token is not written: the other one can still be wrong
         other = vals[2] if rule == 'fingers' else (vals[0] if rule == 'sizes' else None)
         if tok not in work and not (other and other in work):
+            continue
+        # a finger count that is left: neither it nor the width it divides is judged further
+        if tok in left or (rule == 'fingers' and vals[2] in left):
             continue
         if rule in ('count', 'whole'):
             text = work[tok].strip()
@@ -682,6 +733,7 @@ def examine(symbol, toks, limits, library_dir, cache, names=()):
                 if plain:
                     f.cannot.append('%s=%s must be %s: a count above the range is left as it is, '
                                     'set it by hand' % (tok, text, whole_text(low)))
+                    left.add(tok)
                     continue
                 if not (m or is_plain(text)):
                     f.cannot.append('%s=%s must be %s, and the netlister can read no '
@@ -692,6 +744,7 @@ def examine(symbol, toks, limits, library_dir, cache, names=()):
                 if high is not None and int(new) > high:
                     f.cannot.append('%s=%s must be %s: a count above the range is left as it is, '
                                     'set it by hand' % (tok, text, whole_text(low)))
+                    left.add(tok)
                     continue
                 kind = KEEP if (m and int(m.group(1)) == int(new)) else ALTER
                 if kind == KEEP:
@@ -756,6 +809,13 @@ def examine(symbol, toks, limits, library_dir, cache, names=()):
     stuck = sorted(set(by_hand[t] for t in f.edits if t in by_hand))
     if stuck:
         f.cannot.append('%s; %s: correct it by hand' % ('; '.join(f.why), '; '.join(stuck)))
+        f.edits, f.kind, f.keeps, f.why = {}, None, [], []
+    # ONE RULE FOR A COUNT THAT IS LEFT (a finger count above the range, a series count above
+    # the ceiling; issues 2312 and 2204): nothing of that device is written. What else was
+    # found on it is said with the count, as not corrected
+    if left and f.edits:
+        f.cannot.append('%s: not corrected on a device whose count (%s) is left as it is, '
+                        'correct it by hand' % ('; '.join(f.why), ', '.join(sorted(left))))
         f.edits, f.kind, f.keeps, f.why = {}, None, [], []
     if not (f.edits or f.cannot or f.unchecked):
         return None

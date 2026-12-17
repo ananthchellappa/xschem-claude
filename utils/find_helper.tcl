@@ -347,17 +347,31 @@ proc find_helper::do_rename {indices} {
 }
 
 # Apply the Selection flags to the matched identifiers (nodraw batch).
+#
+# issue 2311: THE FILE OF THE SESSION LOG NAMES WHAT THE FORM SELECTED. Each instance the form
+# takes, adds or takes off is written to the file as the line that does it again (the Command
+# window is not told), so the log given again ends with the selection the session had, and
+# the next Delete, Move or Copy acts on the same objects.
 proc find_helper::apply_selection {indices} {
   if {$::find_helper::count} { return }
   if {$::find_helper::add} {
-    foreach i $indices { xschem select instance $i nodraw }
+    foreach i $indices {
+      xschem select instance $i nodraw
+      xschem log_action -noecho "xschem select instance $i"
+    }
   } elseif {$::find_helper::sub} {
-    foreach i $indices { xschem select instance $i clear nodraw }
+    foreach i $indices {
+      xschem select instance $i clear nodraw
+      xschem log_action -noecho "xschem select instance $i clear"
+    }
   } else {
     # issue 2278: `own`, a deselect xschem makes for the form (the file of the session log
     # gets the line, the Command window is not told)
     xschem unselect_all own
-    foreach i $indices { xschem select instance $i nodraw }
+    foreach i $indices {
+      xschem select instance $i nodraw
+      xschem log_action -noecho "xschem select instance $i"
+    }
   }
 }
 
