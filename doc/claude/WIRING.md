@@ -830,9 +830,22 @@ move.c:3671-3672). Don't "unify" them without preserving the domains.
 10. `leg_snap`/`alt_snap` stack slots must be memset before `mem_snapshot_alloc`.
 11. All fluid helpers fail-safe to no-op when `fluid_snap_pinnet==NULL` — a gesture that
     skipped the snapshot silently degrades to naive routing (log-only backstop only).
-12. Zero-delta early-out (move.c:6187) tests deltas only — currently transform-blind
-    (risk §11.8) and skips kissing cleanup. (The kissing cleanup is done there since issue
-    1976: `kiss_take_back()`, section 2.1. The transform-blindness stands.)
+12. Zero-delta early-out of `move_objects()` END: it tested deltas only and was
+    transform-blind (risk §11.8), and skipped kissing cleanup. (The kissing cleanup is done
+    there since issue 1976: `kiss_take_back()`, section 2.1. Since issue 2304, part 3a, the
+    return also asks `move_rot` and `move_flip`: a drag that was turned or flipped in its
+    middle is no drag that ends where it began and goes on to the END, wherever it is let
+    go; its mirror in `end_move_copy_logged()` (callback.c) asks the same, so the turn has
+    its undo step and its line, `xschem move_objects 0 0 <rot> <flip> ...`. The return of
+    `copy_objects()` END still asks the distance alone: a turned copy let go where it began
+    makes no copy on top of its original. That return now takes the turn back as the ABORT
+    arm does (the preview erased, `move_rot` and `move_flip` zeroed,
+    `update_symbol_bboxes(0, 0)`): before, the original kept the box of the turned preview
+    and answered no click where it is drawn. `handle_button_release()` (callback.c) has
+    three tests that take a release with no pointer motion for a click (the plain click, the
+    Ctrl click of a launcher, the END's own); each asks `move_rot` and `move_flip` too, so a
+    press that was turned with the button held and never moved is ended, not aborted,
+    whichever of Shift and the button is let go first.)
     **Since issue 2304 it gives back the wire ends the press took.** The press of a drag
     that takes wires (the two arms of `handle_button_press()`, callback.c, that call
     `select_attached_nets()`: the Cadence drag, the other keys' drag with `enable_stretch`)
@@ -852,9 +865,40 @@ move.c:3671-3672). Don't "unify" them without preserving the domains.
     next redraw (rows P2 and P3 of the suite below were red on a build without it).
     The live fluid steps are rolled back above the return (`fluid_reroute_restore()`), so
     the wires are the ones the record names. A drag that took no wires (Ctrl, Shift, the
-    settings the binary starts with) records nothing and the call does nothing. NOT changed:
-    the test itself (still deltas only, still only for a drag: a move by `m` put down where
-    it was taken runs the whole END, landmine 20 (a)). The pass that removes wires after a
+    settings the binary starts with) records nothing and the call does nothing. The test
+    is still only for a drag (a move by `m` put down where it was taken runs the whole END,
+    landmine 20 (a)) and, since part 3a, only for a drag with no turn left in it.
+    **Who reaches an END of a held drag (issue 2304, part 3a).** Only the release of the
+    left button. `handle_button_release()` (callback.c) ended the drag at the release of ANY
+    button, so a wheel notch (a press and a release of button 4 or 5), the middle or the
+    right button put the device down in mid-drag. `held_drag()` now sends another button's
+    release back before the END (the middle button's pan still ends there), and
+    `handle_button_press()` lets through only the wheel with no modifier, Shift or Ctrl and
+    the plain middle button. A KEY in the middle of a held drag gives the drag up before it
+    does its work (`held_drag_key()`: `abort_operation()`'s road, so the ABORT's rules for
+    the wire ends hold), unless it is the drag's own (a modifier, Escape, `u`, the redo, the
+    turn and flip keys, `h` and `v`, an action of the binding table that moves the view). After such a give-up
+    `xctx->drag_given_up` stands until the button is let go: no selection rectangle on the
+    way, and that release is nothing. Where that release never comes (a box the key raised
+    took it), the next press of the left button takes the mark down, in
+    `handle_button_press()` BEFORE a graph takes the press: after it, the graph's own
+    release was swallowed. A wire's end or a shape's point dragged by itself
+    (`xctx->shape_point_selected`, no `drag_elements`) is NOT under these rules: its release
+    is the one that runs `end_shape_point_edit()`, which takes the half selection of the end
+    down, so a key's give-up there needs that cleanup too (issue 2304, Limits).
+    **The selection file of a copy (`sel_file`, `.selection.sch` in the user's
+    configuration folder).** `copy_objects()` START writes it (`save_selection(1)`): a
+    second window takes the copy from it, and `handle_enter_notify()` pastes it into a
+    window with nothing selected. The END removes it, and since issue 2304 the ABORT does
+    too: left behind by a copy given up with the selection kept, it came back as a paste in
+    hand as soon as nothing was selected and the pointer entered the drawing area (a copy
+    given up, then the Delete key: the deleted device on the pointer). The file is the one
+    sign the windows share, so the give-up reaches them all: a second window that took the
+    copy up and holds it in hand gives it up at its next Enter (`handle_enter_notify()`,
+    the arm of a paste whose file is gone; its sheet whole), and a copy of its own under
+    way in another window ends the same way, as both already did when an END removed the
+    file. Rows of
+    `tests/headless/test_mid_drag_other_button_turn_or_key_2304.tcl`. The pass that removes wires after a
     move is never reached by a zero-distance END; until issue 2326 it had said its sentence
     at the live steps on the way out all the same, for a wire the roll-back above then
     brought back. Since issue 2326 the pass says nothing (the END's accept arm does, once),
@@ -1597,7 +1641,9 @@ declaring any wiring feature done, convert to xfail tests when touching the area
    hold is silently discarded; return-to-origin leaks kiss stubs + consumed undo slot.
    (Of the return-to-origin leaks: the kiss stubs and the undo slot are cured, issue 1976;
    the wire ends the press took are given back, issue 2304, landmine 12. The discarded
-   turn stands: measured again for issue 2304, its Limits.)
+   turn is cured for a move, issue 2304, part 3a: landmine 12, also where the pointer never
+   moved. A copy by Shift and a drag that is turned and let go where it began still makes
+   no copy, and its return now takes the turn's preview and boxes back: landmine 12.)
 9. **Rotation lacks the Layer-2/3 + exit-stub machinery** (gates :6788, :6933): rotated
    drops near a straddle save diagonals or shorted ortho where the translated twin routes
    clean; straighten can land arrivals ON a rotated pin (0111 reschedule is rot-gated off).

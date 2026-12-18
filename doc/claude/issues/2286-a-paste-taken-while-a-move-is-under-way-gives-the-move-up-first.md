@@ -104,24 +104,27 @@ off), Y (a copy under way), D (Edit > `Paste`, the right-button menu's `Paste`, 
 line), B (one level down, in a block whose device has a wire on each pin), C (the undo in
 memory), Q (controls: a move that only waits, nothing under way, a paste already in hand),
 K (one key further: the Delete key after the put-down; `u` then `U`), H (a drag with the
-button still held, Ctrl-v, the release: pinned, never red; Limits), L (under `--logdir`:
+button still held, Ctrl-v, the release: H1 and H2, a device, turned by issue 2304; H3, the
+end of a wire, pinned, never red; Limits), L (under `--logdir`:
 the session's lines given again). Which rows are red on the code before, and how each was
 seen so, is in the receipt.
 
 ## Limits
 
-- **A paste taken during a DRAG with the button still held is put down at the button's
-  release, with no click.** The door gives the drag up as it gives up a move begun by a key
-  (the device is back, the sentence is said). The copy that comes in hand is a move of its
-  own, and `handle_button_release()` (`src/callback.c`) ends it as it ends a drag, because
-  the drag's flag (`drag_elements`) still stands: the copy is put down where the pointer is.
-  Measured on the landed code, off screen, on 14 December: a device dragged and Ctrl-v with
-  the pointer still and with the pointer moved on; the end of a wire dragged with one wire
-  in the clipboard. In each the thing that was dragged is back as it was, the copy is whole,
-  and one `u` takes it back. Rows H pin it. Not built: the copy waiting for a click. That
-  needs the flag cleared at the door AND a guard in `handle_motion_notify()`, whose
-  selection-box arm starts on a motion with the button held and no drag flagged (read, not
-  measured: the box's start would take the selection off the copy in hand).
+- **A paste taken while the END OF A WIRE (or a point of a shape) is dragged with the button
+  still held is put down at the button's release, with no click.** The door gives that drag
+  up as it gives up a move begun by a key (the wire is back, the sentence is said). The copy
+  that comes in hand is a move of its own, and `handle_button_release()` (`src/callback.c`)
+  ends it as it ends such a drag, because the drag's mark (`shape_point_selected`) still
+  stands: the copy is put down where the pointer is. The thing that was dragged is back as
+  it was, the copy is whole, and one `u` takes it back. Row H3 pins it.
+  **A DEVICE dragged with the button held is no longer in this Limit** (issue 2304,
+  `held_drag_key()`): that drag is given up at the key, for every key that is not the drag's
+  own and before this door, with the general sentence (`Move given up, as Escape does`); the
+  copy then waits for its click, the release of the held button is nothing more, and the
+  pointer draws no selection rectangle on the way. Rows H1 and H2, turned in that change:
+  until then they pinned the copy put down at the release (measured on the landed code, off
+  screen, on 14 December).
 - **A form with a distance given while a move is under way is not gated**, except the
   paste's (`xschem paste dx dy` goes through the same function as Ctrl-v and is gated with
   it): `xschem rect x1 y1 x2 y2` or `xschem instance ...` given by a script while a block

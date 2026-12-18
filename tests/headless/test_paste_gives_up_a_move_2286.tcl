@@ -278,13 +278,14 @@ group K {
 }
 
 group H {
-    # A DRAG WITH THE BUTTON STILL HELD, THEN Ctrl-v. PINNED, NEVER SEEN RED: what the door of
-    # this issue does there, written down so that a change of it is seen. The door gives the
-    # drag up as it gives up a move begun by a key. The copy that comes in hand is a move of
-    # its own and the drag's flag still stands, so the button's release ends it as it ends a
-    # drag (handle_button_release(), src/callback.c): the copy is put down where the pointer
-    # is, with no click. Nothing is lost and one `u` takes the copy back. The issue's file,
-    # Limits, says why the copy is not made to wait for a click.
+    # A DRAG OF A DEVICE WITH THE BUTTON STILL HELD, THEN Ctrl-v. The drag is given up at the
+    # key, by the rule of a held drag (issue 2304, held_drag_key(), src/callback.c: for every
+    # key that is not the drag's own, before the key's door, with the general sentence), and
+    # the copy that comes in hand is begun by a KEY: the release of the held button is nothing
+    # more, the copy waits for its click as a paste does anywhere else, and the pointer draws
+    # no selection rectangle on the way. Before issue 2304 these two rows pinned what the
+    # issue's file named as a Limit: the drag's flag still stood and the release put the copy
+    # down where the pointer was, with no click.
     foreach {tag moved text} {
         H1 0 {the release where the pointer is}
         H2 1 {the pointer moved on with the button held, the release}
@@ -306,16 +307,22 @@ group H {
             }
         }
         xschem callback .drw 5 $dx $dy 0 1 0 256 ; update idletasks
-        set rel [list [under_way] [bit 256] [xschem get instances] [has RD1] [at_of R1] [expr {[wl] eq [lindex $s0 1]}] [selnames]]
-        hover 400 160 ; esc
+        set rel [list [under_way] [bit 256] [bit 16] [xschem get instances] [has RD1] [at_of R1] [expr {[wl] eq [lindex $s0 1]}] [selnames]]
+        hover 400 160 ; clickat 400 160
+        set put [list [under_way] [bit 256] [xschem get instances] [has RD1] [at_of R1] [expr {[wl] eq [lindex $s0 1]}] [selnames]]
+        esc
         ukey
-        check "$tag RD copied, R1 dragged with the button held, Ctrl-v, $text: at the key the drag is given up (R1 at its place, the wires as loaded, the sentence once, the title clean) and the copy RD1 is in hand; at the release the copy is put down (nothing in hand, 13 devices, RD1 alone selected, R1 and the wires as loaded); one `u` gives the sheet as loaded" \
-            [list $was $at_door $rel [expr {[sheet] eq $s0}]] \
-            [list {1 {260 40}} [list 1 [lindex $s0 2] 1 RD1 {Paste: move given up, as Escape does} 1 0] [list 0 0 13 1 [lindex $s0 2] 1 RD1] 1]
+        check "$tag RD copied, R1 dragged with the button held, Ctrl-v, $text: at the key the drag is given up (R1 at its place, the wires as loaded, the sentence of a held drag once, the title clean) and the copy RD1 is in hand; the release changes nothing (the copy still in hand, no selection rectangle, 13 devices, R1 and the wires as loaded); a click puts the copy down (nothing in hand, RD1 alone selected); one `u` gives the sheet as loaded" \
+            [list $was $at_door $rel $put [expr {[sheet] eq $s0}]] \
+            [list {1 {260 40}} [list 1 [lindex $s0 2] 1 RD1 {Move given up, as Escape does} 1 0] [list 1 1 0 13 1 [lindex $s0 2] 1 RD1] [list 0 0 13 1 [lindex $s0 2] 1 RD1] 1]
         tidy
     }
-    # the END of a wire dragged, one wire in the clipboard: the same, and the wire that was
-    # dragged is as it was
+    # the END of a wire dragged, one wire in the clipboard. PINNED, NEVER SEEN RED: a wire's
+    # end taken by the pointer is not a drag of the kind issue 2304's rule asks about (the
+    # mark is shape_point_selected, not drag_elements), so the door of this issue gives it up
+    # with its own sentence, and the release still puts the copy down where the pointer is,
+    # with no click (handle_button_release(), src/callback.c). Nothing is lost, the wire that
+    # was dragged is as it was, and one `u` takes the copy back. The issue's file, Limits.
     begin_case
     xschem wire 600 -200 700 -200 ; xschem wire 600 -300 700 -300 ; xschem set_modify 0 ; xschem unselect_all
     set s0 [sheet]

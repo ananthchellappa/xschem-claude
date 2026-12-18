@@ -2143,6 +2143,20 @@ static void stretch_wait_watch(void)
   stretch_wait_given_up(1);
 }
 
+/* ISSUE 2304 -- A HELD DRAG: a move or a copy that a press of the left button on an object
+ * began (xctx->drag_elements) and whose button is still down in the event's own state. A
+ * move begun by its key, a thing in hand and a drag whose release never reached this window
+ * are not one for ANOTHER BUTTON: they end at a click and keep what every button did there.
+ * Asked by the press and the release of another button (handle_button_press(),
+ * handle_button_release()). A key asks its own question (held_drag_key()), which does not
+ * read the button's bit: a key gives up a drag whose release never came, too. `state`: the
+ * event's, with its button bits. */
+static int held_drag(int state)
+{
+  return xctx && xctx->drag_elements && (state & Button1Mask) &&
+         (xctx->ui_state & (STARTMOVE | STARTCOPY));
+}
+
 /* ISSUE 2259 -- A DRAWING COMMAND GIVES A MOVE OR A COPY UNDER WAY UP FIRST, AS THE KEY `t` DOES
  * SINCE ISSUE 2006 AND AS EVERY OTHER PAIR OF COMMANDS GIVES EACH OTHER UP (the gates above).
  * With a block on the pointer by `m`, the key `r` and two clicks drew a rectangle that was
@@ -5077,8 +5091,10 @@ static void end_move_copy_logged(int is_copy)
    * drop would land rotated about the wrong point (atom-9 review). */
   int rotl = xctx->rotatelocal;
   double ax = xctx->x1, ay = xctx->y1;
-  /* mirror the END early-return: click on elements without motion does nothing */
-  int nothing = xctx->drag_elements && dx == 0. && dy == 0.;
+  /* mirror the END early-return: click on elements without motion does nothing. A move that
+   * was turned or flipped in the middle of the drag is made by the END wherever it ends
+   * (issue 2304, move_objects()); a copy's own return asks the distance alone. */
+  int nothing = xctx->drag_elements && dx == 0. && dy == 0. && (is_copy || (!rot && !flip));
   int restored = 0;     /* issue 2243: the drag gave the selection of before its press back */
   int start_in_log = (ui & (START_SYMPIN | PLACE_SYMBOL | PLACE_TEXT)) && hand_start_in_log(); /* issue 2244 */
 
@@ -8682,6 +8698,66 @@ static int button_chord_bound(int button, int state)
   return find_binding(DEV_BUTTON, button, state, ACTX_CANVAS) != NULL;
 }
 
+/* ISSUE 2304 -- A KEY PRESSED IN THE MIDDLE OF A HELD DRAG GIVES THE DRAG UP FIRST, as the keys
+ * of the drawing commands (issue 2259) and a paste (issue 2286) give a move up at their own
+ * doors. With the left button still down on a dragged device every other key did its work on
+ * a sheet in mid-move: the Delete key deleted the device, and the release that followed, at
+ * the press's place, brought it back by the roll-back of the drag's live steps and left the
+ * sheet marked changed; the key `q` raised its form over a drag that went on. ONE rule, for
+ * every key and not key by key: the drag
+ * is given up by the move's own give-up (door_gives_up_in_hand() with all == 0,
+ * abort_operation()'s road: everything back where it was and still selected, the wire ends
+ * given back, no step, no `*` that was not there), the sentence of a door's give-up says so
+ * (door_gave_up_say(): `Move given up, as Escape does`, the one the doors of Quit and of the
+ * way up say, issue 2113), and the key then does its own work on what is selected. The
+ * release of the button that follows finds no move and does nothing (handle_button_release()
+ * takes the drag's mark down there).
+ * The keys that are the drag's own, and go on as they did: a modifier key by itself; Escape
+ * (the give-up itself); `u` and the redo (edit.undo, edit.redo: with a move under way each
+ * is that move's give-up and nothing more, issues 1976 and 1977); the turn and the flips of
+ * a move (Shift-R, Shift-F, Shift-V and the three in-place actions of the binding table);
+ * `h` and `v`, which hold a drag to one direction; and a chord the table gives to an action
+ * that MOVES the view (the scrolls, zoom in, zoom out, the whole sheet), as the wheel moves
+ * the view under a drag. Every other key gives the drag up, a key with no work of its own
+ * too: a key this list does not know cannot act on a sheet in mid-move. The other actions
+ * of the view are not in the list: a toggle of them raises a box, which then stood over a
+ * drag that went on, and the two that change the snap would change it under the drag. A key with a door of its own
+ * (a drawing key, the paste, a save) finds no move there afterwards and says nothing more.
+ * Asked at the two doors a key of a schematic canvas has, as issue 1720 asks its question:
+ * the binding tag ahead of the canvas's own bindings (`xschem callback_key_window`: the keys
+ * the canvas binds itself never reach callback()) and the KeyPress arm of callback().
+ * `state`: the event's. Answers 1 for a move given up, 2 for a copy, 0. */
+int held_drag_key(KeySym key, int state)
+{
+  InputBinding *b;
+  int mods, gave;
+
+  if(!xctx || !xctx->drag_elements || !(xctx->ui_state & (STARTMOVE | STARTCOPY))) return 0;
+  if(IsModifierKey(key) || key == XK_Escape) return 0;
+  mods = state & (ShiftMask | ControlMask | Mod1Mask | Mod4Mask);
+  /* as the arms of these keys ask them in handle_key_press(): the letter, Shift not looked at
+   * (a capital comes with Shift or with Caps Lock) */
+  if(!(mods & ~ShiftMask) &&
+     (key == 'R' || key == 'F' || key == 'V' || key == 'h' || key == 'v')) return 0;
+  ensure_input_bindings();
+  b = find_binding(DEV_KEY, (int)key, (key < 0xff00) ? (mods & ~ShiftMask) : mods, ACTX_CANVAS);
+  if(b && (!strncmp(b->action_id, "view.scroll_", 12) || !strcmp(b->action_id, "view.zoom_in") ||
+           !strcmp(b->action_id, "view.zoom_out") || !strcmp(b->action_id, "view.zoom_full") ||
+           !strcmp(b->action_id, "edit.undo") || !strcmp(b->action_id, "edit.redo") ||
+           !strcmp(b->action_id, "edit.rotate_in_place") ||
+           !strcmp(b->action_id, "edit.flip_in_place") ||
+           !strcmp(b->action_id, "edit.flipv_in_place"))) return 0;
+  gave = door_gives_up_in_hand("Key", 0);
+  if(gave != 1 && gave != 2) return 0;
+  /* the drag is over, its button is still down: what the key begins now is begun by a key,
+   * and until the button is let go the pointer draws no selection rectangle
+   * (handle_motion_notify()) and the release is no click (handle_button_release()) */
+  xctx->drag_elements = 0;
+  xctx->drag_given_up = 1;
+  door_gave_up_say(gave, NULL);
+  return gave;
+}
+
 /* --- string <-> int helpers for the `xschem bind/unbind/bindings` commands - */
 static int parse_device(const char *s)
 {
@@ -9249,6 +9325,20 @@ static void handle_enter_notify(int draw_xhair, int crosshair_size)
     return;
 }
 
+/* issue 2304: the coordinate that a move or a copy held to one direction (the keys `h` and
+ * `v`, xctx->constr_mv) keeps, on the grid. A move begun by its key saves the SNAPPED place
+ * of the pointer (mx_double_save, my_double_save) and this gives it back as it is. A press
+ * of the left button saves the pointer's place as it is, between two grid points
+ * (handle_button_press(): the selection rectangle begins exactly there), and the same press
+ * begins a drag: held to one direction in its middle, the drag took that place for the
+ * coordinate to keep, moved the selection by the fraction between the press and the grid,
+ * and put it down OFF THE GRID. The move's own start is the snapped place of that press. */
+static double saved_on_grid(double saved)
+{
+  double c_snap = tclgetcadsnap();
+  return my_round(saved / c_snap) * c_snap;
+}
+
 static void handle_motion_notify(int event, KeySym key, int state, int rstate, int button,
                                  int mx, int my, int aux, int draw_xhair, int enable_stretch,
                                  int tabbed_interface, const char *win_path, int snap_cursor, int wire_draw_active)
@@ -9346,15 +9436,15 @@ static void handle_motion_notify(int event, KeySym key, int state, int rstate, i
     }
     /* draw objects being moved */
     if(xctx->ui_state & STARTMOVE) {
-      if(xctx->constr_mv == 1) xctx->mousey_snap = xctx->my_double_save;
-      if(xctx->constr_mv == 2) xctx->mousex_snap = xctx->mx_double_save;
+      if(xctx->constr_mv == 1) xctx->mousey_snap = saved_on_grid(xctx->my_double_save);
+      if(xctx->constr_mv == 2) xctx->mousex_snap = saved_on_grid(xctx->mx_double_save);
       move_objects(RUBBER,0,0,0);
     }
 
     /* draw objects being copied */
     if(xctx->ui_state & STARTCOPY) {
-      if(xctx->constr_mv == 1) xctx->mousey_snap = xctx->my_double_save;
-      if(xctx->constr_mv == 2) xctx->mousex_snap = xctx->mx_double_save;
+      if(xctx->constr_mv == 1) xctx->mousey_snap = saved_on_grid(xctx->my_double_save);
+      if(xctx->constr_mv == 2) xctx->mousex_snap = saved_on_grid(xctx->mx_double_save);
       copy_objects(RUBBER);
     }
 
@@ -9370,7 +9460,7 @@ static void handle_motion_notify(int event, KeySym key, int state, int rstate, i
       /* make motion a bit sticky. require 10 pixels (screen units, not xschem units) */
       if(abs(mx - xctx->mx_save) > tk_scaling * 2  || abs(my - xctx->my_save) > tk_scaling * 2) {
         xctx->mouse_moved = 1;
-        if(!xctx->drag_elements) {
+        if(!xctx->drag_elements && !xctx->drag_given_up) { /* issue 2304: see held_drag_key() */
           int stretch = (state & ControlMask) ? !enable_stretch : enable_stretch;
           if( !(xctx->ui_state & STARTSELECT)) {
             rect_line_begin(); /* issue 2251: the selection before the rectangle changes it */
@@ -9402,7 +9492,7 @@ static void handle_motion_notify(int event, KeySym key, int state, int rstate, i
     /* Select by area. Shift pressed */
     else if((state&Button1Mask) && (state & ShiftMask) && !(xctx->ui_state & STARTWIRE) &&
              !(xctx->ui_state & (PLACE_SYMBOL | PLACE_TEXT)) && !xctx->shape_point_selected &&
-             !xctx->drag_elements && !(xctx->ui_state & STARTPAN) ) {
+             !xctx->drag_elements && !xctx->drag_given_up && !(xctx->ui_state & STARTPAN) ) {
       if(mx != xctx->mx_save || my != xctx->my_save) {
         if( !(xctx->ui_state & STARTSELECT)) {
           int stretch = (state & ControlMask) ? !enable_stretch : enable_stretch;
@@ -11386,11 +11476,27 @@ static void handle_button_press(int event, int state, int rstate, KeySym key, in
                                 int cadence_compat, int tabbed_interface, const char *win_path, int aux)
 {
    int excl = xctx->ui_state & (STARTWIRE | STARTRECT | STARTLINE | STARTPOLYGON | STARTARC);
+   int in_held_drag = held_drag(state); /* issue 2304: asked before the button bits go */
 
    state &= ~(Button1Mask | Button2Mask | Button3Mask | Button4Mask | Button5Mask ); /* ignore ButtonStates */
    if(!tabbed_interface && strcmp(win_path, xctx->current_win_path)) return;
+   /* issue 2304: another button pressed in the middle of a held drag (held_drag()). The wheel
+    * with no modifier, with Shift or with Ctrl moves the view and the plain middle button begins
+    * its pan, as they do in a move begun by its key; every other press (the right button, a
+    * chord of the middle button, the wheel with Alt) does nothing there. */
+   if(in_held_drag && button != Button1) {
+     int m = state & (ShiftMask | ControlMask | Mod1Mask | Mod4Mask);
+     int view_wheel = (button == Button4 || button == Button5) &&
+                      (m == 0 || m == ShiftMask || m == ControlMask);
+     if(!view_wheel && !(button == Button2 && m == 0)) return;
+   }
    dbg(1, "callback(): ButtonPress  ui_state=%d state=%d semaphore=%d\n",xctx->ui_state,state, xctx->semaphore);
    dbg(1, "callback(): win_path=%s\n", win_path);
+   /* issue 2304: the mark of a drag given up by a key (held_drag_key()) never outlives the
+    * next press of the left button. Its release may never have come to this window (a box
+    * the key raised took it). Taken down here, before a graph takes the press: with the mark
+    * still up the release of a click on a graph was swallowed as the one that never came. */
+   if(button == Button1) xctx->drag_given_up = 0;
    if(waves_selected(event, key, state, button)) {
      waves_callback(event, mx, my, key, button, aux, state);
      return;
@@ -11974,6 +12080,28 @@ static void handle_button_release(int event, KeySym key, int state, int button, 
      sel_dim_peek(0);
      return;
    }
+   /* issue 2304: the button of a drag that a key gave up in its middle (held_drag_key()) is let
+    * go: the drag was over at the key, and this release is nothing more, neither a click nor
+    * the end of what the key began */
+   if(button == Button1 && xctx->drag_given_up) {
+     xctx->drag_given_up = 0;
+     if(draw_xhair) draw_crosshair(3, state);
+     return;
+   }
+   /* issue 2304: only the button that began a drag ends it. The release of any other button
+    * in the middle of a held drag (held_drag(): a wheel notch is a press and a release of
+    * button 4 or 5) came down to the move's END below, which does not ask which button it is:
+    * the device was put down where it was, and what was left of the gesture drew a selection
+    * rectangle. Now such a release ends only what its own press began, the middle button's
+    * pan, by the lines the pan's end has further down. */
+   if(button != Button1 && held_drag(state)) {
+     if(xctx->ui_state & STARTPAN) {
+       xctx->ui_state &= ~STARTPAN;
+       log_pan_end();
+       redraw_w_a_l_r_p_z_rubbers(1);
+     }
+     return;
+   }
    if(waves_selected(event, key, state, button)) {
      waves_callback(event, mx, my, key, button, aux, state);
      return;
@@ -12057,8 +12185,14 @@ static void handle_button_release(int event, KeySym key, int state, int button, 
     * move_objects(ABORT) sweeps the stub via check_collapsing_objects().
     * Shift(copy)/Ctrl(detached or launcher) have their own branches, so exclude
     * them; gestures WITH motion complete normally further down. */
+   /* issue 2304: a press that was turned or flipped with the button held is no click, though
+    * the pointer never left its place: the tests of this handler that take a release with
+    * no motion for a click (this one, the launcher's below, and the one of the END further
+    * down) ask move_rot and move_flip, as move_objects() END and end_move_copy_logged() do.
+    * The turn was made only where Shift was still down at the release. */
    if(intuitive && (xctx->ui_state & STARTMOVE) && xctx->drag_elements &&
-      !xctx->mouse_moved && !(state & (ShiftMask | ControlMask))) {
+      !xctx->mouse_moved && !(state & (ShiftMask | ControlMask)) &&
+      !xctx->move_rot && !xctx->move_flip) {
      move_objects(ABORT, 0, 0.0, 0.0);
      xctx->drag_elements = 0;
      /* This is a plain CLICK (no drag) whose press armed a move + a cadence deferred-selection
@@ -12099,7 +12233,8 @@ static void handle_button_release(int event, KeySym key, int state, int button, 
 
    /* launcher, intuitive_interface, only if no movement has been done */
    else if(intuitive && state == (Button1Mask | ControlMask) &&
-      !xctx->shape_point_selected && (xctx->ui_state & STARTMOVE) && xctx->mouse_moved == 0) {
+      !xctx->shape_point_selected && (xctx->ui_state & STARTMOVE) && xctx->mouse_moved == 0 &&
+      !xctx->move_rot && !xctx->move_flip) { /* issue 2304: a turned press is no click */
      Xschem_ctx *own = xctx; /* issue 2078: the count goes back on the window it was taken off */
      int savesem = own->semaphore;
      move_objects(ABORT, 0, 0.0, 0.0);
@@ -12173,7 +12308,8 @@ static void handle_button_release(int event, KeySym key, int state, int button, 
    }
    else if(xctx->ui_state & STARTMOVE && xctx->drag_elements) {
       /* motion was below 5 screen units so no motion was set, abort */
-      if(!(state & ShiftMask) && !xctx->mouse_moved) {
+      if(!(state & ShiftMask) && !xctx->mouse_moved &&
+         !xctx->move_rot && !xctx->move_flip) { /* issue 2304: a turned press is no click */
         move_objects(ABORT,0,0,0);
       } else {
         end_move_copy_logged(0);
@@ -12188,6 +12324,11 @@ static void handle_button_release(int event, KeySym key, int state, int button, 
    else if((xctx->ui_state & (STARTMOVE | SELECTION)) && xctx->shape_point_selected) {
      end_shape_point_edit();
    }
+   /* issue 2304: the mark of a held drag goes down with its button also when the drag was
+    * given up in its middle by Escape or `u` (no move is under way at this release). Left up,
+    * it made the next move begun by its KEY a held drag for the release of any button: a
+    * wheel notch put that move down. */
+   if(button == Button1 && !(xctx->ui_state & (STARTMOVE | STARTCOPY))) xctx->drag_elements = 0;
 
    if(xctx->ui_state & STARTPAN) {
      xctx->ui_state &=~STARTPAN;
@@ -12972,6 +13113,7 @@ int callback(const char *win_path, int event, int mx, int my, KeySym key, int bu
      break;
 
    case KeyPress:
+     held_drag_key(key, state); /* issue 2304: a key in the middle of a held drag gives it up first */
      handle_key_press(event, key, state, rstate, mx, my, button, aux,
                       infix_interface, enable_stretch, win_path, c_snap,
                       cadence_compat, wire_draw_active, snap_cursor);

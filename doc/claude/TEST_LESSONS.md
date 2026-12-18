@@ -413,6 +413,16 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   one-shot verb**: `xschem copy_objects <dx> <dy>` writes `.selection.sch` and removes it
   in the same call (issue 1923). A row about "the file is still there" writes the file
   itself, says in its name what it stands for, and removes it afterwards.
+- **A graph takes no press without a display**: `waves_callback()` returns at once with no
+  X connection, so a row that clicks a graph is red with `--nogui` on every build, and red
+  "first" for no reason of the repair. Such a row prints a `skip:` line there and runs on
+  the display arm (row K11-graph of
+  `tests/headless/test_mid_drag_other_button_turn_or_key_2304.tcl`).
+- **`xschem instance_bbox` after a copy begun is not the box as loaded**:
+  `copy_objects()` START recomputes the boxes of what is selected, and a copy given up
+  leaves that box. A row that asks "the device's box is as it was" after a gesture with a
+  copy in it takes its comparand from a copy given up, not from the fresh sheet (row C5 of
+  the same suite: against the box as loaded it stayed red on the repaired build).
 - **A stand-in simulator that outlives xschem is ended by its own next line of output**:
   its output is a pipe to xschem, and a write after xschem has gone ends it (issue 1964:
   a row that reads "the simulator is still there" failed twice on a loaded machine, by

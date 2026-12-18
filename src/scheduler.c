@@ -3870,11 +3870,12 @@ static int xschem_cmds_c(Tcl_Interp *interp, int argc, const char *argv[], int *
       Tcl_ResetResult(interp);
     }
 
-    /* callback_key_window win_path
+    /* callback_key_window win_path [keysym state]
      *   Make the context that canvas win_path shows the current one, as a key typed in that
-     *   canvas does (issue 1720). For the binding tag every schematic canvas carries ahead of
-     *   its own key bindings (key_window_attach, xschem.tcl). Returns 1 if the current context
-     *   changed, else 0. */
+     *   canvas does (issue 1720). With the key's keysym and state: a key pressed in the middle
+     *   of a held drag gives the drag up first (issue 2304). For the binding tag every
+     *   schematic canvas carries ahead of its own key bindings (key_window_attach,
+     *   xschem.tcl). Returns 1 if the current context changed, else 0. */
     else if(!strcmp(argv[1], "callback_key_window"))
     {
       if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
@@ -3883,6 +3884,10 @@ static int xschem_cmds_c(Tcl_Interp *interp, int argc, const char *argv[], int *
         return TCL_ERROR;
       }
       Tcl_SetResult(interp, key_window_switch(argv[2]) ? "1" : "0", TCL_STATIC);
+      /* issue 2304: with the key's keysym and state, the same door asks the rule of a key in
+       * the middle of a held drag (held_drag_key(), callback.c) for the keys the canvas binds
+       * itself, after the window the key is typed in is the current one */
+      if(argc > 4) held_drag_key((KeySym)atol(argv[3]), atoi(argv[4]));
     }
 
     /* cellview_path <lib/cell> <view>

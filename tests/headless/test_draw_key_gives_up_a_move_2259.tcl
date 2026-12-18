@@ -310,9 +310,13 @@ group G {
     key 114
     set mid [list [bit 32] [at_of R1] [line]]
     xschem callback .drw 5 $dx $dy 0 1 0 256 ; update idletasks
-    check "G3 R1 dragged with the button held, then `r`, then the release: the drag is given up at the key with the sentence, the release finds no move, R1 is at its place, the wires are as loaded and the title is clean" \
+    # The sentence over a HELD drag is the one of issue 2304's rule, which gives a held drag up
+    # for every key before the key's own door is reached (held_drag_key(), src/callback.c): the
+    # door of the rectangle then finds no move and says nothing. Before that rule this row read
+    # `Rectangle: move given up, as Escape does`, which a move that is no held drag still says (G1).
+    check "G3 R1 dragged with the button held, then `r`, then the release: the drag is given up at the key with the sentence of a held drag, the release finds no move, R1 is at its place, the wires are as loaded and the title is clean" \
         [list $was $mid [bit 32] [at_of R1] [xschem get wires] [xschem get modified]] \
-        [list 1 [list 0 {200 0} {Rectangle: move given up, as Escape does}] 0 {200 0} 3 0]
+        [list 1 [list 0 {200 0} {Move given up, as Escape does}] 0 {200 0} 3 0]
     tidy
 }
 

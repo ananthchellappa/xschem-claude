@@ -2551,6 +2551,7 @@ typedef struct {
   Hilight_hashentry **hilight_table;
   int shape_point_selected;
   int drag_elements;
+  int drag_given_up; /* callback.c: a key gave a held drag up and its button is still down (issue 2304, held_drag_key()) */
   int hilight_nets;
   int hilight_color;
   int hilight_replace; /* hilight_net(): re-style an already-hilighted net + always advance
@@ -3872,6 +3873,7 @@ extern int backannotate_at_cursor_b_nograph(void);
 extern int backannotate_at_time(double t);
 /* extern void snapped_wire(double c_snap); */
 extern void unselect_attached_floaters(void);
+extern int held_drag_key(KeySym key, int state); /* a key in the middle of a held drag gives it up first (issue 2304) */
 extern int key_window_switch(const char *win_path); /* a key typed in a canvas makes the context it shows current (issue 1720) */
 extern int callback(const char *win_path, int event, int mx, int my, KeySym key,
                         int button, int aux, int state);

@@ -161,7 +161,11 @@ rule at every door of a move and a copy, in both sets of keys. Open 1.
 - **A drag with the button still held** and the key of a drawing command: by the same road
   as `t` (issue 2006): the drag is given up at the key with the sentence, the device is at
   its place, and the release finds no move (the device selected, the sheet unmodified).
-  Row G3. (Before: the release put the device down where the drag had it.)
+  Row G3. (Before: the release put the device down where the drag had it.) Since issue
+  2304 a held drag is given up for EVERY key that is not the drag's own, before the key's
+  door is reached (`held_drag_key()`, `src/callback.c`), and the sentence there is the
+  general one, `Move given up, as Escape does`; the door's own sentence
+  (`Rectangle: move given up, as Escape does`) is what a move that is no held drag says.
 - With `infix_interface` on the key starts the shape at the pointer at once; the give-up
   comes before it all the same: the device at its place and selected, the rectangle stored
   at the one click that follows. Row G2. The sentence stands in the status line for the

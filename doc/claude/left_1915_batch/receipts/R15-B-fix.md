@@ -1095,3 +1095,976 @@ there and row A8 of `test_startup_quiz` was red in the merged copy on all three 
 merged copy the question of part 2 moved to the topic of part 1's question, `Wires on a
 dragged device`. Its text, its answers and its proof are unchanged.
 
+
+# Part 3a: what another button, a turn or a key does in the middle of a held drag (issue 2304; card 589)
+
+Builder's clock: start 12:52:20 on 17 December 2026. The copy: `/home/analog/g15b` at `e0c176fe0`,
+uncommitted. "The code before" for every "Today" below is this copy's own binary before the first
+`make` of this part (`/home/analog/g15l` was not used). Probes, logs, the kept session logs:
+`/home/analog/gbs15/R15/B/p3/`.
+
+## The C functions and Tcl entries changed or added (full names)
+
+- `held_drag()` (NEW, static, `src/callback.c`): a move or a copy that a press of the left button
+  began (`xctx->drag_elements`), its button still down in the event's own state.
+- `held_drag_key()` (NEW, `src/callback.c`; prototype in `src/xschem.h`): the ONE rule of a key in
+  the middle of a held drag.
+- `handle_button_press()` (`src/callback.c`): another button pressed in a held drag; the latch
+  `xctx->drag_given_up` goes down at a press of the left button.
+- `handle_button_release()` (`src/callback.c`): three places: the release of the left button
+  after a key gave the drag up is nothing; the release of ANOTHER button in a held drag ends only
+  the middle button's pan; the drag's mark (`xctx->drag_elements`) goes down at the left button's
+  release when no move is under way.
+- `handle_motion_notify()` (`src/callback.c`): two conditions: no selection rectangle while
+  `xctx->drag_given_up` stands; and the two arms that draw a move and a copy under way read the
+  coordinate of a move held to one direction through `saved_on_grid()`.
+- `saved_on_grid()` (NEW, static, `src/callback.c`): that coordinate, on the grid (finding F1).
+- `end_move_copy_logged()` (`src/callback.c`): the mirror of the END's zero-distance return asks
+  the turn too (a move only).
+- `callback()` (`src/callback.c`): its `KeyPress` arm calls `held_drag_key()` first.
+- `move_objects()` (`src/move.c`): the END's zero-distance return asks `move_rot` and `move_flip`.
+- `xschem_cmds_c()` (`src/scheduler.c`), the arm `callback_key_window`: two optional words, the keysym and
+  the state, handed to `held_drag_key()`.
+- `alloc_xschem_data()` (`src/xinit.c`): `xctx->drag_given_up = 0`. `Xschem_ctx` (`src/xschem.h`):
+  the new field `drag_given_up`.
+- `key_window_attach` (`src/xschem.tcl`): the binding of the tag every schematic canvas carries
+  ahead of its own bindings hands the keysym and the state on (`%N %s`).
+- `src/startup_quiz_bank.tcl`: one entry, `wheel-in-the-middle-of-a-drag` (topic `Wires on a
+  dragged device`, three of six after it).
+- `tests/run_regression.tcl`: the new suite in both lists, before `test_no_untitled_litter`.
+- `doc/claude/WIRING.md` (landmine 12, risk 11.8), the issue file, this receipt.
+- NOT changed: `copy_objects()`, `abort_operation()`, `door_gives_up_in_hand()`,
+  `door_gave_up_say()`, `stretch_wait_given_up()`, `select_attached_nets()` (called, not edited).
+- Rows of OTHER issues' suites turned, each with its reason beside it (COMMON.md point 68): row
+  G3 of `tests/headless/test_draw_key_gives_up_a_move_2259.tcl` (the sentence over a held drag);
+  rows H1 and H2 of `tests/headless/test_paste_gives_up_a_move_2286.tcl` (the sentence, and the
+  release: the copy now waits for its click); the two issue files say so (2259 Limits, 2286
+  Limits and Rows).
+
+## How it was measured
+
+REAL pointer and REAL keys (XTEST, `p3/xt.py`, the reader's of part 1) on a private Xvfb
+(1920x1080, openbox) through `gated_xschem.sh`; the user's start line (`./sky130A/run.sh <my
+scratch copy of tb_bandgap.sch> --norecent --logdir <my folder>`); HOME a copy of
+`/home/analog/gbs15/R9/C/reh/home0` (read back at each start: `cadence_compat=1 fluid_editing=1
+persistent_command=1 draw_crosshair=1 snap_cursor=1 en_pin_select=1 autotrim_wires=1
+undo_type=disk tabbed_interface=1 escape_deselects=0`). The device: the source `V2` (a wire on its
+upper pin, a label on its lower pin), pressed at the middle of its box, taken two grid steps to the
+right. After each case: what is selected, `V2`'s place and turn, every wire and device against the
+load (a digest of the list; a SAVED file's bytes only for the suite's rows, `saved_text`), the
+title's mark, the real key `u`, and the new lines of the session log. Probes `p3/probes/t12.tcl`
+(tables 1 and 2), `p3/probes/t3.tcl` (table 3); logs `p3/logs/{btn1,btn2,btn3,turn1,copy0}.txt`
+(today) and `p3/logs/{btnA,turnA,copyA}.txt` (built), short forms `*.short.txt`; table 3 whole:
+`p3/keys_today.txt` and `p3/keys_built.txt`. The rows of the suite drive the same cases through
+the window's events (`xschem callback`).
+
+## Table 1: another button (today | a move begun by its key, today | built)
+
+| in the middle of... | the held drag, TODAY | a move begun by `m`, today (and built: the 20 rows are the same) | the held drag, BUILT |
+|---|---|---|---|
+| wheel up, wheel down (the user's keys: scroll up, down) | the notch puts `V2` down two steps out: no move under way, sheet marked, nothing selected; the rest of the held motion draws a selection rectangle; letting go at the press's place does nothing more; log `xschem pan up`, then `xschem move_objects 20 0 kissing stretch deselect` | the view scrolls, the move goes on, a click puts `V2` down | the view scrolls, the drag goes on; let go at the press's place: `V2` where it was, alone selected, sheet as loaded, not marked, `u` finds nothing, log: the press's line and `xschem pan up`; let go two steps away: the END of a drag with no notch (same wires, same line) |
+| Shift+wheel (scroll left, right) | the same put-down | scrolls, goes on | scrolls, goes on; as above |
+| Ctrl+wheel (zoom in, out) | the same put-down | zooms, goes on | zooms, goes on; as above |
+| middle button, click | put down | nothing to see, the move goes on | nothing to see, the drag goes on |
+| middle button, pressed, moved, let go | the view pans, then the release puts `V2` down where the pan left it (`move_objects -40 0`) | pans (`xschem pan -59.95 0`), the move goes on | pans, the drag goes on; ends as a drag with no pan |
+| right button | put down | the context menu comes up over the move under way | NOTHING: the drag goes on, no menu, no zoom box |
+
+Built beside the list: the wheel with Alt (the user's keys: the bus width of what is selected) and
+a chord of the middle button do nothing in a held drag (today: put down; the Alt notch also wrote
+`busresize_apply grow`). In a move begun by its key the Alt notch left my probe's session without
+an answer to the pointer (one row, not looked into; it is why the built rule does not let it
+through).
+
+**A copy by Shift and a drag has the SAME fault and got the same cure in the same change**
+(`held_drag()` asks the move's and the copy's bit). Today (`copy0`): a notch, the middle or the
+right button in the middle of the copy drag puts the copy down (27 devices for 26, `xschem
+copy_objects 20 0`); the Delete key deletes the ORIGINAL with the copy still on the pointer.
+Built (`copyA`): the copy stays in hand at all three; let go at the press's place: no copy, sheet
+as loaded; the Delete key gives the copy up and deletes the original once, `u` brings it back.
+(The six rows "let go away" of that probe are void in both runs: my Shift press began a
+selection rectangle there.)
+
+## Table 2: a turn or a flip (the user's keys read from `src/keybindings.csv` and the engine's arms: Alt-r, Alt-f, Alt-v in place; Shift-R, Shift-F, Shift-V about the pointer)
+
+| key | held drag, let go at the press's place, TODAY | held drag, let go two steps away (today = built) | the key on the selected device, NO drag (today = built) | a move by `m`, turned, put down where it was taken (today = built) | held drag, let go at the press's place, BUILT |
+|---|---|---|---|---|---|
+| Alt-r | dropped: `V2` as before, no step, no line | turned and moved, 14 wires for 11 | `V2` at 650,-290 turned, the 11 wires as they were (the pins come off them); `xschem rotate_in_place` | `V2` at 650,-290 turned, 14 wires (the wires on the pins follow); `xschem move_objects 0 0 1 0 local kissing stretch` | the move's sheet, the same digest: `V2` at 650,-290 turned, 14 wires; sheet marked; `u` gives the load back; `xschem move_objects 0 0 1 0 local kissing stretch deselect` |
+| Alt-f | dropped | flipped and moved | flipped in place, 11 wires | flipped in place, 11 wires | the move's sheet (same digest) |
+| Alt-v | dropped | flipped and moved | flipped in place, 11 wires | 12 wires | the move's sheet (same digest) |
+| Shift-R | dropped | turned about the press, moved | `V2` at 730,-370 turned, 11 wires; `xschem rotate 730 -290` | `V2` at 730,-370 turned, 14 wires; `... 0 0 1 0 -anchor 730 -290 kissing stretch` | the move's sheet (same digest) |
+| Shift-F | dropped | flipped, moved | `V2` at 810,-290 flipped, 11 wires | 13 wires | the move's sheet (same digest) |
+| Shift-V | dropped | flipped, moved | `V2` at 650,-290, 11 wires | 12 wires | the move's sheet (same digest) |
+
+**STOP (the brief's question): the sheet after "turned in the middle of a drag, let go at the
+press's place" is NOT the same file as after "turned in place by the key", for any of the six
+keys, and a small change cannot make it so.** The device ends alike in both (same place, same
+turn). The wires differ: a drag takes the wires on the device's pins along, so they follow the
+turned pins (three more wires for Alt-r on `V2`); the key with no drag leaves every wire where it
+was and the pins come off them. That is the difference between a move and a transform in place
+(`standalone_group_transform()` against the move's END), not something the zero-distance return
+decides. Built: the drag that was turned runs the END as a drag that moved does, and its sheet is,
+digest for digest, the sheet of a move begun by its key, turned by the same key and put down where
+it was taken (six of six). Undo of this part of the cure: the two added conditions (`move_rot`,
+`move_flip`) in `move_objects()` and in `end_move_copy_logged()`.
+
+## Table 3: every key, pressed once in the middle of a held drag, the button let go at the press's place
+
+298 chords: a to z with none, Shift, Ctrl, Alt, Ctrl+Shift, Ctrl+Alt, Alt+Shift; 0 to 9 with none,
+Shift, Ctrl, Alt; eleven punctuation keys plain and shifted; Delete, BackSpace, Insert, Return,
+space, Tab, Home, End, Prior, Next and the arrows with none, Shift, Ctrl; Escape; F1 to F12 but F5.
+One line a key: `p3/keys_today.txt` (today), `p3/keys_built.txt` (built). 26 chords were NOT
+pressed (they end the session, start another program, leave the sheet for another window, tab or
+level, or write a file where xschem was started): Ctrl-q, Ctrl-w, Ctrl-n, Ctrl-Shift-N, Ctrl-t,
+Ctrl-Shift-T, Ctrl-o, Alt-o, Alt-e, Alt-Shift-E, Alt-i, Alt-Shift-I, `x`, Ctrl-r, Ctrl-d, Alt-q,
+Shift-8, Ctrl-8, Alt-8, Ctrl-e, Ctrl-x, Ctrl-y, Ctrl-Shift-X, Alt-x, Ctrl-Alt-d, `e`. Each is a
+door with its own rule for a move under way (issue 2113) or a start of another program: by
+reading, the new rule gives the drag up before them all the same. Ctrl-l was pressed today and
+left out of the built run (see "About my own runs").
+
+TODAY, of the 272 pressed: 221 leave nothing a designer cannot read (the key does nothing there,
+or moves the view, or is one of the controls below), and **51 leave such a state**:
+
+- **A form or a box up with the drag still live (38)**: `a`, Shift-A, `b`, Shift-B, Ctrl-f,
+  Ctrl-Shift-G, Ctrl-Shift-H, `i`, Shift-I, Ctrl-i, Ctrl-Shift-I, Ctrl-Alt-i, `j`, Ctrl-Alt-j,
+  `l`, Alt-l, `p`, Ctrl-Shift-P, `q`, Shift-Q, Ctrl-Shift-Q, Alt-Shift-Q, Shift-S, Alt-s,
+  Ctrl-Shift-S, `1`, `2`, `3`, `4`, Shift-4, Shift-minus, `=`, Shift-semicolon, `/`, Shift-`/`,
+  Insert, Shift-Insert, Ctrl-Insert. (Shift-H is counted below.)
+- **The device put down in mid-drag, or something left or doubled (8)**: Shift-H (its form, then
+  `V2` two steps out, sheet marked, and the session no longer answered the pointer), Ctrl-k (`V2`
+  put down), Alt-Shift-L and Ctrl-p (a label in hand beside the drag; the release puts `V2` down),
+  `v` (**`V2` left OFF THE GRID at 650.154**, sheet marked: finding F1), F10 (the menu bar; `V2`
+  put down), Ctrl-Alt-t and Ctrl-Alt-y (the sheet replaced).
+- **The sheet marked changed with nothing changed (5)**: Delete, Shift-Delete, Ctrl-Delete (the
+  card's: `V2` gone at the key, back at the release, marked, and `u` after it changes the sheet),
+  Shift-T, Alt-u.
+
+Controls that hold today (the move is given up by the key's own door, then the key works): `w`,
+`r`, `t`, `s` (issues 2259, 2006), Ctrl-v (issue 2286), `u` and Shift-U (issues 1976 and 1977), Escape, `n`,
+Shift-X. Built, they end the same way; the give-up of a held drag now comes from the one rule,
+before the key's door, with the general sentence (C7). One of them changes at the release:
+Ctrl-v's copy, which the release put down with no click (issue 2286's own Limit), now waits for
+its click.
+
+BUILT: see "What is built", point 3, and the figures of `p3/keys_built.txt` under "Runs".
+
+## What is built
+
+1. **Only the button that began a drag ends it: DONE.** `held_drag()`; the release of another
+   button returns before the END (the middle button's pan ends there, by the three lines the
+   pan's end has further down the function); the press of another button goes through only for
+   the wheel with no modifier, Shift or Ctrl and for the plain middle button, the presses that
+   leave a move by its key going. The right button does nothing (in a move by its key it raises
+   the context menu: "something else"). The END at the left button's release is today's: the
+   saved sheet of a drag with a notch is line for line the saved sheet of the same drag without
+   one (rows W2), and the 20 rows of a move by its key are the same before and after.
+2. **A turn or a flip made in the middle of a drag is not dropped: DONE as "the END runs",
+   STOP on "the same file as a turn in place"** (table 2). Two conditions; four quarter turns or
+   two flips are no turn (row T2). A drag out and back with no turn is as part 1 left it (part
+   1's suite, three arms, below).
+3. **A key in the middle of a held drag: DONE, one rule at one place** (`held_drag_key()`),
+   asked at the two doors a key of a canvas has: the binding tag ahead of the canvas's own
+   bindings (`xschem callback_key_window <canvas> <keysym> <state>`, for the keys the Cadence
+   profile binds on the canvas: `q`, `i`, `1` to `4` ...) and the `KeyPress` arm of `callback()`.
+   The drag is given up by `door_gives_up_in_hand(.., 0)` (`abort_operation()`'s road), the
+   sentence of a door's give-up is said (`door_gave_up_say()`: `Move given up, as Escape does`,
+   held in the status line and once in the Command window), then the key does its work.
+   `xctx->drag_given_up` stands until the left button is let go: no selection rectangle on the
+   way, and that release is nothing more.
+   The Delete key: the device is deleted once, `u` brings it back where it stood before the
+   press, the release changes nothing (row K1; real keys: `keys_built.txt`).
+   **Keys that do NOTHING NEW in a held drag (they go on as before), and why:** the modifier keys
+   by themselves; Escape, `u`, Shift-U (each is the give-up itself and nothing more: with the
+   rule in front, `u` would give up AND take a step back); Shift-R, Shift-F, Shift-V, Alt-r,
+   Alt-f, Alt-v (the move's own turn and flips: point 2; the three capitals are asked as the
+   key's own arm asks them, the letter with Shift not looked at, so that Caps Lock and `r` is the
+   turn key here as it is there: row T1-caps-R); `h` and `v` (they hold a drag to one
+   direction; given up first, the key would then switch that on for the NEXT drag with no word:
+   a state a designer cannot read. What `v` did to the sheet today is finding F1, cured at its
+   cause: row K9); and the chords the binding
+   table gives to an action that MOVES the view (`f`, the arrows, Shift-Z, Ctrl-z: the view
+   moves and the drag goes on, as with the wheel).
+4. **The session log: DONE, no new kind of line.** A notch writes its own line (`xschem pan up`,
+   `xschem zoom_in`) and the drag's line follows at its END as before; a turned drag let go at
+   the press's place writes the line a turned move writes (`xschem move_objects 0 0 1 0 local
+   kissing stretch deselect`); a key that gave the drag up writes only its own line (`xschem
+   delete`): the drag has none and needs none. In two processes: rows L1 to L4 (`--logdir`). By
+   the real pointer, the 40 kept logs of table 1 given again on the sheet as loaded: 37 end as
+   the session did; 3 differ by what is selected, the three whose session had written NO line
+   when it was read (the drag out and back alone, with a middle click, with a right click): the
+   press's line is written with the next act (older: part 1's reader, look LA's F3).
+
+Beside the four, in the same change because it is the same mark: **the drag's mark goes down
+when its button is let go** (`handle_button_release()`). Today a drag given up by Escape kept
+`xctx->drag_elements` up after the release; a move then begun by `m` (the device is still
+selected, no click between) was a "held drag" for every release, and a wheel notch put it down
+(row K7, red before). Without this the new rule would have made it worse: the right button dead
+in that move.
+
+## Choices built that the brief does not spell out (each a card: asked, chose, others, undo)
+
+- **C1 a key with no work of its own.** Asked: "a key that edits ... gives the move up first".
+  Chose: EVERY key that is not the drag's own gives the drag up, a dead key too (221 chords did
+  nothing visible today; most of them now give the drag up with the sentence). Other: only the
+  keys known to edit, by a list kept by hand (a key the list forgets acts on a sheet in mid-move
+  again). Undo: the list of the drag's own keys in `held_drag_key()` grows, or its default flips.
+- **C2 the keys of the view.** Asked: nothing. Chose: a chord the binding table gives to an
+  action that MOVES the view leaves the drag going, as the wheel does: the four scrolls,
+  `view.zoom_in`, `view.zoom_out`, `view.zoom_full`, by name. The first form of the list was
+  every `view.` action; the sweep of the third build found what that cost: Shift-A (show the
+  netlist: on or off) and Shift-4 (the pixmap) each raised an `Alert` box over a drag that went
+  on. The toggles of the view (the colours, the netlist, the pixmap, the selection's dimming, the
+  symbol view) and the two that change the snap therefore give the drag up like every other key
+  (row K10, red on the third build). Other: every key but the turn keys gives up. Undo: one
+  condition. Not covered: a key that moves the view WITHOUT a row in the table (an arrow with
+  Shift or Ctrl) gives the drag up.
+- **C3 `h` and `v`.** Asked: nothing by name. Chose: as before (the stock keys that hold a move
+  to one direction stay the drag's own, as the turn keys are), and the fault that made `v` a key
+  "that leaves a state a designer cannot read" is cured at its cause (finding F1). Others: (a) no
+  exemption: the key gives the drag up and then arms the direction for the NEXT move, as it does
+  with nothing under way (one line out of `held_drag_key()`); (b) nothing in a held drag, the
+  brief's fail-safe (the function would answer "swallow" and the `KeyPress` arm would stop
+  there). Why not (a) or (b): each takes a stock function out of the middle of a drag. Undo: one
+  line for the choice; four words in two lines for the cure.
+- **C4 the right button.** Asked: "where it does something else there, it does NOTHING". Chose:
+  nothing (no context menu, no zoom box). Other: the context menu as in a move by its key.
+- **C5 the wheel with Alt, a chord of the middle button.** Chose: nothing in a held drag (not
+  measured as harmless in a move by its key). Other: let through. Undo: one condition.
+- **C6 the turned drag's sheet.** Chose: the move's (the wires follow). Other: the in-place
+  key's (the wires stay): not reachable by a small change. Undo: two conditions.
+- **C7 the sentence.** Chose: the tree's general one, `Move given up, as Escape does`
+  (`door_gave_up_say()`), which the keys of Quit and of the way up already said over a held drag
+  (issue 2113: its rows stay green untouched). Built first and dropped: `Key Delete: move given
+  up, as Escape does` (a new form; it turned four rows of issue 2113's suite). Cost of the one
+  rule: a key with a door of its own said its own sentence over a held drag (`Rectangle: move
+  given up, as Escape does`, `Paste: ...`, a save with what it wrote); the rule comes before the
+  door, so there the general sentence is said. In a move that is no held drag every door says
+  its own, as before. Other: let the door claim the give-up (a mark set by the rule and taken by
+  `door_gives_up_in_hand()` and `leave_move_copy_for()`, the sentence put off until the key is
+  done: about 25 lines, and a form raised by the key would hold the mark up). Undo: one line.
+- **C8 "held" asks the button's bit for another BUTTON and not for a KEY.** A drag whose release
+  never reached the window: another button is as before there, a key gives it up.
+- **C9 the copy by Shift and a drag** is cured with the move for the buttons and the keys (same
+  fault, measured); its turn at the press's place is NOT (a turned copy on top of its original
+  was not asked for).
+- **C10 what the key begins after the give-up is begun by a KEY**: `c` or `m` pressed in the
+  middle of a held drag gives the drag up and then hangs the copy or the move on the pointer;
+  the release of the still-held button does not put it down, the next click does.
+
+## Look cards, as the user types them
+
+Start (both): from the tree's root `./sky130A/run.sh <a scratch copy of tb_bandgap.sch>
+--norecent`; close the Tip of the day by its `Close`; click once on a free place of the sheet.
+
+- **look-wheel**: 1. Press the left button on the block `x1` and drag it a little to the right;
+  keep the button down. 2. Turn the wheel one notch: the sheet scrolls, `x1` stays on the
+  pointer (before: `x1` was put down and the pointer drew a selection rectangle). 3. Press and
+  let go the right button: nothing. 4. Bring the pointer back so that `x1` stands where it was
+  and let the left button go: `x1` alone selected, no `*` in the title.
+- **look-turn**: 1. Turn the wheel two notches away from you: the sheet moves up and the source
+  `V2`, at the lower left, is in view (on a screen of 768 lines it stands under the lower edge
+  at the start; on a taller screen the step does no harm). 2. Press the left button on `V2`,
+  drag it a little, keep the button down. 3. Press Alt-r: `V2` turns. 4. Bring the pointer back
+  to where you pressed and let go: `V2` stays turned in its place, the wire on its upper pin
+  follows the pin, `*` in the title (before: `V2` as it was). 5. `u`: as loaded.
+- **look-delete** (the card's third): 1. Turn the wheel two notches away from you, as in
+  look-turn. 2. Drag `V2` a little, keep the button down. 3. Press Delete: the status line says
+  `Move given up, as Escape does` and `V2` is gone. 4. Let the button go: nothing more. 5. `u`:
+  `V2` is back where it stood before the press.
+  look-wheel was driven from its first line by the real pointer and real keys at 1366x768 on the
+  third build (under "Runs": what was read at each step; pictures `p3/pics/look_*.png`). The
+  first step of look-turn and look-delete is the repair pass's: without it neither could be
+  typed at 1366x768 from a fresh start (the first rehearsal had typed the three in one start,
+  and look-wheel's notch had brought `V2` into view). Each was typed again there from a fresh
+  start: "Repair pass after the second reading", below. After look-turn's step 4 nothing is
+  selected (the END of a drag that moved gives back what was selected before the press).
+
+## Join (what another item of the batch may also touch)
+
+- `src/callback.c`: `handle_button_release()` (three added blocks, each under a comment that
+  begins `issue 2304`), `handle_button_press()` (one block and one line), `handle_motion_notify()`
+  (two conditions, and four reads through `saved_on_grid()`), `end_move_copy_logged()` (one line), the `KeyPress` arm of `callback()` (one
+  line), two new functions. `src/move.c`: one condition in `move_objects()` END.
+- `src/xschem.h`: one field after `drag_elements`, one prototype. `src/xinit.c`: one line.
+- `src/scheduler.c` and `src/xschem.tcl`: the arm `callback_key_window` takes two more words and
+  the tag's binding gives them (`%N %s`); the old two-word form still answers.
+- `src/startup_quiz_bank.tcl`: one entry before the comment `# Issue 2326.`.
+- `tests/run_regression.tcl`: one line in each list, before `test_no_untitled_litter`.
+- `doc/claude/WIRING.md` landmine 12 and risk 11.8; issue 2304's file (the stamp line: `open=2`);
+  issue 2259's and 2286's files (one paragraph each).
+
+## Gaps I know of
+
+- **The family's suites were not run on the code before** (only my own suite was: its red rows
+  are under "Runs"). The gate below is the built code alone.
+- **1366x768**: the three look cards ran there; every other probe ran at 1920x1080. No form or
+  window is added or resized by this part.
+- **The look cards were driven by XTEST on a private display**, not by a hand and not on the
+  user's screen.
+- **Not driven for this part**: two windows, a detached tab, one level down, the undo in memory,
+  a second device dragged after the key. (Part 1's suite has rows X and K for the drag out and
+  back; they are green.)
+- **The real-pointer probes of tables 1 and 2 (`btnA`, `turnA`, `copyA`, the two replays) ran on
+  the FIRST build.** The second build changed the sentence `held_drag_key()` says (C7); the
+  third the test of the turn keys' letters and the cure of finding F1; the fourth the list of
+  the view's keys (C2). The look cards and the whole key sweep of table 3 ran on the third
+  build; the suite and the gate ran on the fourth, and the 26 chords the fourth build could
+  touch were pressed again on it.
+- **Keys not pressed** in the middle of a drag: the 26 listed under table 3, and Ctrl-l in the
+  built run.
+- **A wire's end or a shape's point dragged by itself** is not a held drag of this rule (finding
+  F2). **A copy by Shift and a drag that was turned** and let go at the press's place still makes
+  no copy (C9).
+- **On Windows** an Alt chord of a button reaches the engine without the left button's bit
+  (read in `callback()`): the Alt chords of the wheel in a held drag are as before there.
+- **Replays in two processes** are the suite's rows L1 to L4 only; the probe's replays ran every
+  kept log in ONE fresh xschem, the sheet taken back between two logs.
+- The suite has no row by a real pointer (no suite of this family has a helper for one).
+
+## Findings
+
+### F1 (older, HIGH for the sheet, CURED in the third build): the key `v` in the middle of a drag left the device off the grid
+Today: `V2` dragged two steps, `v` pressed, the button let go at the press's place: `V2` stands
+at x = 650.154 (the grid is 10), nothing selected, the sheet marked; `u` gives the load back.
+The cause, by reading and then by the row: `v` and `h` hold the move to one direction
+(`xctx->constr_mv`, the arms `case 'v'` and `case 'h'` of `handle_key_press()`); the motion then
+takes the other coordinate from a saved one (`xctx->mx_double_save`, `xctx->my_double_save` in
+`handle_motion_notify()`). A move begun by its key saves the SNAPPED place of the pointer there.
+A press of the left button saves the pointer's place as it is, between two grid points
+(`handle_button_press()`: the selection rectangle begins exactly there), and the same press
+begins the drag. So only a drag had the fault, and `h` has it as `v` has (the one `h` row that
+was pressed stood on the grid by its numbers). The cure: the two arms read the saved coordinate
+on the grid (`saved_on_grid()`: the engine's own snap of it). Row K9 of the suite (a press 3
+right and 2 down of the device's place, `v`, the pointer on down, the release: the device goes
+straight down and stands on the grid), seen red on the second build, whose code on this road is
+the code before. The key stays the drag's own (C3).
+
+### F2 (same cause as this part, not built): a wire's end or a shape's point dragged by itself still ends at the release of ANY button
+Read, not measured: the release arm of `handle_button_release()` that ends such an edit asks
+`xctx->shape_point_selected` and no button. A wheel notch in the middle of such a drag would
+put the end down. A key there reaches its own door as before (row H3 of issue 2286's suite:
+Ctrl-v gives the drag up and the release puts the copy down). `held_drag()` and `held_drag_key()`
+ask `xctx->drag_elements` only. I tried to measure it on `tb_bandgap`: every wire end in view
+there is a device's pin, and a press on it begins a new wire (F7). Measured instead: a wire
+selected WHOLE and dragged is a held drag of this rule (two wires, with and without a notch:
+in hand through the notch, the sheet as loaded after a drag out and back).
+
+### F3 (older, not this part's): Ctrl-l with a device selected writes a `.sch` beside the device's symbol
+Met by my sweep of today's keys (see "About my own runs"): with `V2` selected, Ctrl-l ("create
+schematic from selected symbol") wrote `xschem_libs_newsym/devices/vsource/symbol/vsource.sch`
+in the copy, with no question. Not looked into.
+
+### F4 (one row; CLOSED in the repair pass: no fault of xschem, the test display's window manager took the chord): Alt and a wheel notch in a move begun by its key left the session without an answer to the pointer
+Run `btn0` (today's binary): after the Alt notch in a move by `m` every later row of that start
+read "no drag". The built rule does not let the Alt notch through in a HELD drag (C5); the move
+by its key is as before.
+
+### F5 (older; part 1's reader, look LA's F3): a session whose last act writes no line leaves the press's line unwritten
+The three kept logs with 0 lines (a drag out and back alone, with a middle click, with a right
+click): given again they end with nothing selected where the session ended with `V2` selected.
+The sheet is the same.
+
+### F6 (cured here, was not on the card): the mark of a drag given up by Escape stayed up after its button was let go
+A move then begun by `m` with no click between was taken for a held drag, and a wheel notch (or
+any release) put it down. Row K7, red before. `handle_button_release()` now takes the mark down
+at the left button's release.
+
+### F7 (same family, outside a drag; measured on the fourth build only, not looked into): a wire begun from a pin by a press and a drag stays begun after a wheel notch
+A press on a wire's end that is a device's pin, the pointer dragged: a wire is begun. Let go at
+the press's place it is dropped and the pin is selected. With one wheel notch in its middle the
+release leaves the wire BEGUN (it hangs on the pointer with no button down); Escape ends it. The
+sheet is not changed in either case. Not on this part's road (`held_drag()` asks for a move or a
+copy), and not compared with the code before, which I no longer had built.
+
+## Decisions that are the user's
+
+1. The sheet of a turned drag let go at the press's place: the move's (built) or the in-place
+   key's (issue 2304, Open 1).
+2. Every key that is not the drag's own gives a held drag up, a dead key too (issue 2304, Open 2).
+
+## What the driver must decide
+
+- **D1 the STOP of point 2**: take the move's sheet for a turned drag (built), or take the two
+  conditions out (the turn is then dropped again at the press's place, as today).
+- **D2 three rows of other issues' suites turned** (G3 of 2259: the sentence; H1 and H2 of 2286:
+  the sentence and the release, the copy now waits for its click, which that issue's file named
+  as not built). The other way for the sentence is C7's "the door claims the give-up".
+- **D3 C3 and finding F1**: `h` and `v` stay the drag's own keys (built), and the off-grid
+  fault of a drag held to one direction is cured at its cause (built: `saved_on_grid()`, row K9).
+  The other ways for the two keys are C3 (a) and (b). The cure is older ground than the card: take
+  it with this part, or take it out (two lines) and give it a number.
+- **D4 findings F2 and F7** (the wire-end and shape-point drags; a wire begun by a press and a
+  drag): extend the rule to them, or leave them as Limits (written in issue 2304's file).
+- **D5 C4 and C5**: the right button and the Alt notch do nothing in a held drag.
+- **D6 C9**: a copy drag that was turned still makes no copy at the press's place. (Since the
+  repair pass that corner leaves the original as it was: its box, a click on it, a second copy
+  from it; before, the original kept the box of the turned preview. Row C5.)
+- **D7 the look cards** (wheel, turn, Delete) were driven from their first line by XTEST at
+  1366x768, not by a hand and not on the user's screen: a look debt is the driver's to file.
+- **D8 not looked into**: finding F3 (Ctrl-l writes a `.sch` beside a symbol), finding F4 (the
+  Alt notch in a move by its key), and the two keys that replace the sheet (Ctrl-Alt-t,
+  Ctrl-Alt-y), which do so after the give-up now as they did over the drag before.
+
+## Runs
+
+Every start behind `sh /home/analog/gbs15/R15/ok_to_run.sh`, niced (`nice -n 15 ionice -c 3`), one
+process tree at a time, `env -u DISPLAY AUDIT_DISPLAY=private`, `TMPDIR=/home/analog/t15/b`.
+
+**The new suite on the code BEFORE** (this copy's binary before the first `make` of this part):
+`--nogui` 17 FAILED (16 passed); display 17 FAILED (16 passed); `--logdir` 20 FAILED (17 passed).
+Red there: W1 (four: wheel up, down, with Shift, with Ctrl), W3 (middle button), W4 (three:
+right, Ctrl-middle, Alt-wheel), T1 (four: Shift-R, Shift-F, Alt-r, Alt-f), K1 (Delete), K2
+(Alt-a), K3 (the next drag), K4 (the canvas's own keys), K7 (Escape, then `m` and a notch), and
+with `--logdir` L2, L3, L4. Green there, and so named "(as before)" or "(the end as before)" in
+the suite: W0, W2 (four), W5, T2, T3, K5 (four), K6, K8, L1. Two rows came with the third build and were
+NOT run on the code before; both were run on the SECOND build first: `--nogui` 2 FAILED (33 passed), display 2 FAILED (33 passed), the two of them (K9 got `V1` at x = 2.79691 for 0). T1-caps-R (the
+capital `R` with no Shift in the event, as Caps Lock gives it): by reading it is red on the code
+before as T1-shift-R is (the key's arm does not ask Shift), and on the second build it was red
+for another reason (the rule asked Shift and gave the drag up); the suite says in the row's own
+words that it was not run on the code before. K9 (`v` from a press between two grid points): the
+second build's code on that road is the code before (finding F1). One more row came with the
+fourth build, K10 (Shift-O, a toggle of the view): red on the THIRD build on both arms (1 FAILED,
+35 passed); it tells the two forms of my own list apart and has no meaning on the code before.
+
+**Builds.** Four, each `make -C src`, serial: (1) rc 0, five warnings, all older and in files
+this part did not touch (`actions.c`, `util.c`, `token.c`: a discarded `const`, three of the same
+kind); (2) the sentence of `held_drag_key()` (C7): rc 0, `callback.c` alone, no warning; (3) the
+test of the turn keys as the key's arm makes it (the letter, Shift not asked), the cure of
+finding F1 (`saved_on_grid()`) and two comments: rc 0, `callback.c` and `scheduler.c`, no
+warning; (4) the list of the view's keys by name (C2): rc 0, `callback.c` alone, no warning. `make -q -C src` after it: exit 0.
+
+**The new suite on the built code (fourth build)**: `--nogui` ALL PASS (36 checks); display ALL
+PASS (36 checks); `--logdir` ALL PASS (40 checks). (On the third build, before row K10: 35, 35
+and 39.) With no log directory rows L1 to L4 do not run and the suite prints one
+`skip:` line.
+
+**The family's gate on the fourth build**, each suite alone through `run_suites.sh`:
+display: 36 run, 36 PASS (the new suite, the 21 of the family, the 13 found by the grep,
+`test_startup_quiz`); `--nogui`: 42 run (the same 35 and the seven fences), 33 PASS, 0 FAIL, 9
+that skip themselves for want of a display (`test_fluid_editing`, `test_rotmove_drop_log`,
+`test_drag_keeps_selection`, `test_cadence_drag`, `test_close_other_window_1720`,
+`test_gesture_end_log`, `test_rdw_keys_1245`, `test_paste_at_log`, `test_sympin_drop_log`: each
+PASS on the display arm); `--logdir`: 35 run, 35 PASS. No TIMEOUT, no NORESULT. Verdict lines:
+`p3/logs/chainF.out`; each suite's output: `p3/logs/suites/gate4.<arm>.<suite>.out`.
+The family: `test_drag_out_and_back_gives_wire_ends_back_2304`,
+`test_free_end_stays_when_its_device_is_dragged_2326`, `test_stretch_wait_given_up_2285`,
+`test_wire_end_click_selects_its_wire_2237`, `test_draw_key_gives_up_a_move_2259`,
+`test_paste_gives_up_a_move_2286`, `test_fluid_capture_1817`, `test_fluid_editing`,
+`test_callback_argc`, `test_put_down_selects_2303`, `test_log_lines_replay_as_the_session_went_2232`,
+`test_drag_abort_backup_1716`, `test_move_given_up_at_quit_and_way_up_2113`,
+`test_pin_marker_1724`, `test_rotmove_drop_log`, `test_rectangle_line_2251`,
+`test_drag_keeps_selection`, `test_cadence_drag`, `test_click_leaves_nothing_1976`,
+`test_close_other_window_1720`, `test_log_pickup_and_clicks_2225`. The fences (`--nogui`):
+`test_startup_quiz`, `test_home_isolation`, `test_issue_stamp`, `test_ase_saved_results_1705`,
+`test_registered_banner_1626`, `test_ase_simchoice_1395`, `test_no_untitled_litter`.
+
+The same gate ran before on the third build with the same figures (36 of 36; 42 run, 33 PASS,
+9 self-skips; 35 of 35: `p3/logs/chainE.out`), and on the second build: display 36 of 36 PASS; `--nogui` 42 run, 33 PASS, 9 self-skips for want of a display,
+0 FAIL; `--logdir` stopped by me after 10 of 35 (all PASS) to rebuild. And once on the FIRST
+build, where it found what the first form of the sentence cost: `test_draw_key_gives_up_a_move_2259`
+1 row (G3), `test_paste_gives_up_a_move_2286` 2 rows (H1, H2),
+`test_move_given_up_at_quit_and_way_up_2113` 4 rows (the sentence over a held drag at Ctrl-q and
+Ctrl-e), `test_startup_quiz` 1 row (A9: my tip's explanation 439 characters for 420). The four
+rows of 2113 are green again untouched (C7); G3, H1 and H2 were turned (D2); the tip was
+shortened.
+
+Suites beyond the brief's list, found by a grep of `tests/` for the functions changed and the
+sentence (COMMON.md point 68): `test_add_wire_label`, `test_gesture_end_log`, `test_rdw_keys_1245`,
+`test_selflog_grep_guard`, `test_paste_at_log`, `test_sympin_drop_log` (the last two are not
+registered), `test_given_up_leaves_no_step_1977`, `test_netlist_or_save_gives_up_a_move_2028`,
+`test_no_at_a_save_writes_autosave_2098`, `test_status_label_follows_tab_2079`,
+`test_tab_close_under_quit_form_2105`, `test_wire_or_line_begun_given_up_at_way_up_2114`,
+`test_yes_on_never_saved_sheet_opens_save_as_2032`.
+
+`tclsh tests/headless/issue_stamp.tcl`: `ISSUE-STAMP: ok (0 problems)`. The two lists of
+`tests/run_regression.tcl` after my line: no name twice, the new suite before
+`test_no_untitled_litter` in both.
+
+**Table 3 on the built code**: the same 298 chords, by the real pointer and real keys, on the
+third build (`p3/keys_built.txt`); 27 not pressed (the 26 of today and Ctrl-l). Of the 271
+pressed:
+- **252 leave the sheet as loaded, `V2` where it was and nothing under way.** Every form or box
+  of today's 38 comes up with NO drag under it (`q`: `Edit Properties` over `V2` at its place);
+  the keys that put `V2` down in mid-drag today (Ctrl-k, F10, Shift-H) give the drag up and do
+  their own work; `v` and `h` hold the drag and it ends ON THE GRID (finding F1).
+- **5 do their own work once, after the give-up**: Delete, Shift-Delete, Ctrl-Delete (`V2`
+  deleted at the key, 25 devices; the release changes nothing; `u` brings it back where it
+  stood); Shift-T and Alt-u (each changes an attribute of `V2`: the sheet is marked for that).
+- **6 are the turn and flip keys**: the turn is made at the press's place (table 2).
+- **4 leave something in hand that the KEY began, waiting for its click** (C10): `m` and
+  Shift-M (a move by its key), Alt-Shift-L and Ctrl-p (a label). The release of the held button
+  does not put it down. `c` (a copy in hand) and `w`, `r`, `s` (their command waiting or begun)
+  are of the same kind and count among the 252 by the probe's rule.
+- **2 leave the sheet, as today**: Ctrl-Alt-t and Ctrl-Alt-y (the key replaces the sheet in the
+  window; now after the give-up). Not looked into.
+- **2 raised a box over a drag that went on**: Shift-A and Shift-4, toggles of the view that
+  the first form of C2's list took for keys of the view. Cured by the fourth build; pressed
+  again on it with 24 others (`p3/logs/keysB.txt`): Shift-A, Shift-4, Shift-O and Alt-2 give the
+  drag up first; `f`, Shift-Z, Ctrl-z and the four arrows move the view and the drag goes on;
+  Shift-Up and Ctrl-Up (no row in the table) give it up; `h`, `v`, Delete, Shift-R, Alt-r, `q`,
+  `m`, `c`, `w`, `s`, Ctrl-v, `u`, Escape as on the third build.
+No key of the built table leaves the device put down in mid-drag, a form over a live drag, the
+sheet marked with nothing changed, or a device off the grid.
+
+**Two more starts on the fourth build** (`p3/logs/wire.txt`, `p3/logs/wire2.txt`): a wire
+selected whole and dragged out and back, with and without a notch (two wires): the notch leaves
+it in hand, and after the release the sheet is as loaded, not marked, the wire still selected.
+A press on a wire's END that is a device's pin begins a NEW wire on this sheet (finding F7); the
+last row of the look probe (`WIREEND`) is void (it followed my own tries in the same loop).
+
+**The look cards at 1366x768, from their first line** (`p3/probes/look.tcl`, `p3/logs/look.txt`,
+pictures `p3/pics/look_*.png`): one start on the third
+build, 19 s. The Tip of the day was up and was closed by its own `Close` with the pointer; one
+click on a free place; nothing zoomed by script. **look-wheel** (the block `x1`): after the
+notch the view has scrolled, `x1` is on the pointer, the move is under way, the title has no
+`*`; the right button: no menu, nothing; back at the press's place and let go: `x1` where it
+was, alone selected, the sheet as loaded, no `*`. **look-turn** (`V2`): Alt-r turns it on the
+pointer; let go at the press's place: `V2` at 650,-290 turned, 14 wires for 11 (the wires on its
+pins follow), `*` in the title, nothing selected; `u`: the sheet as loaded. **look-delete**
+(`V2`): at the Delete key the status line reads `Move given up, as Escape does`, `V2` is gone (25
+devices), nothing is under way; the pointer taken on with the button down draws no selection
+rectangle; the release changes nothing; `u`: `V2` back where it stood, the sheet as loaded.
+The main window of the settings' copy is 1307x1040, taller than this screen (its saved size);
+the sheet's part with `x1` and `V2` is in view.
+
+## About my own runs
+
+- Starts of xschem: 32 of the user's start line with a probe, 377 suite runs, four builds. Guard waits: two of 60 s (13:41, 13:42), then one long one behind the file `HOLD`
+(a whole regression of another tree): no start of mine ran from 13:59 to 15:38; the guard of the
+chain that waited through it printed 3360 s, the 41 minutes before it were waited by a chain I
+stopped while it slept (to add the cure of F1 before the build).
+- **Background chains of mine were stopped with the harness's TaskStop**: after the first
+  build's gate (display arm done) and after the second build's gate (`--logdir` arm at 10 of 35),
+  each to rebuild; one that was asleep in the guard behind `HOLD`, with its waiter; and before
+  them the first sweep of
+  today's keys hung at Ctrl-f (`property_search` raises its box again each time the probe's
+  watchdog closed it; the start's own limit was 1500 s then). After each stop no process of
+  mine was left (asked by path: my copy, my folder, my TMPDIR). No `kill`, `pkill` or `killall`.
+- One start ran to its `timeout` (420 s): the right button in a move begun by its key raises the
+  context menu, which waited for an answer my probe did not give. The probe then got a watchdog
+  that leaves a box by its own Cancel, Close or No.
+- **A file my sweep of today's keys made in the copy, removed by me by its whole path**:
+  `/home/analog/g15b/xschem_libs_newsym/devices/vsource/symbol/vsource.sch`, written at 13:18:52
+  by Ctrl-l with `V2` selected (finding F3). Ctrl-l is left out of the built sweep.
+- Void rows, not used: the first probe of the buttons after its Alt notch (F4); the "saved file"
+  column of the first turn probe (my own tidy step saved a turned sheet into my scratch copy: the
+  comparison is by the digest of the device and wire lists instead); the six "let go away" rows
+  of the copy probe.
+- Nothing was saved into the tree: every sheet is a scratch copy under `p3/bench/`. HOME for
+  every probe: `p3/home`, a copy of `/home/analog/gbs15/R9/C/reh/home0`. `~/.xschem` and
+  `~/.spiceinit` were not written.
+- `/tmp/Xschem.log*`: the newest before my first start was `/tmp/Xschem.log.9` of 17 December
+  12:11:44; at the end `/tmp/Xschem.log.9` reads 17 December 14:18:32,
+written while every start of mine stood behind `HOLD` and no process of mine was alive (asked
+by path at 14:41): not mine. My probes log into `p3/ld/` (`--logdir`). `*~.sch` and `*~.sym` in the copy: 0 at the start, 0 at the end.
+  `/home/analog/t15/b` at the end: empty (four folders that stopped runs had left, three `xvfb-run.*`
+with an `Xauthority` and one `tmp.*` with a log, were removed by their whole paths).
+- The clock: 12:52:20 to 16:14 on 17 December; about 99 minutes of it behind the guard.
+- `git -C /home/analog/g15b status --short` at the end: 15 files modified and the new suite untracked, nothing
+else. Nothing committed.
+
+## Repair pass after the second reading (17 December)
+
+The second reading of part 3a (`/home/analog/gbs15/driver/verify15_B3a.md`) found no HIGH,
+three MEDIUM (its F1, F2, F8) and six LOW. This section is what was built for each of the twelve
+points that followed it (`/home/analog/gbs15/R15/rulings15_B3a.md`), on the copy as part 3a left
+it. Its finding numbers (F1 to F9) are the READING's, not the ones of "Findings" above. Diffs of
+this pass alone, against the files as handed over (`/home/analog/gbs15/R15/snap_B3a_1/`):
+`/home/analog/gbs15/R15/B/p3/logs/repair_src.diff` (the two C files) and
+`/home/analog/gbs15/R15/B/p3/logs/repair_suite.diff` (the suite).
+
+### What each point built, by function
+
+| point | what | state | where |
+|---|---|---|---|
+| 1 | a copy given up leaves no selection file | DONE | `copy_objects()` ABORT (`src/move.c`): `xunlink(sel_file);` |
+| 2 | a copy turned and let go where it began leaves its original as it was | DONE | `copy_objects()` END, the zero-distance return: the ABORT's three statements when `move_rot` or `move_flip` is set |
+| 3 | a turn at a press with no motion is made, whichever is let go first | DONE | `handle_button_release()` (`src/callback.c`): the tests that take a release with no motion for a click ask `move_rot` and `move_flip` (the two named, and the launcher's: choice R1) |
+| 4 | the wire-end drag under the same rule | **STOP**: not one test at one place; nothing built; a Limit by name in issue 2304 ("The wire-end drag is not under the rule") | below |
+| 5 | the mark never outlives the next press | DONE | `handle_button_press()`: the line that takes `xctx->drag_given_up` down moved before the graph's return |
+| 6 | the rows | DONE | the suite: group C (new), T4, T5, K11, K11-graph, K12, K13, L5, L5-escape, L6 |
+| 7 | the papers | DONE | the two comments, this receipt, issue 2304's Limits, `doc/claude/WIRING.md` |
+| 8 | the two open points stand as built | DONE | issue 2304, "Open": both say so; `open=2` in the stamp |
+| 9 | the reading's F4 is closed | DONE (said here) | below |
+| 10 | the reading's F9 (Ctrl-l) | not built, as asked | below |
+| 11 | the look cards | DONE | "Look cards" above rewritten; typed again below |
+| 12 | own build and the whole list on three arms | DONE | "Runs of the repair pass" below |
+
+### Every changed source line
+
+`src/move.c`, `copy_objects()`, the ABORT arm (one statement added after
+`update_symbol_bboxes(0, 0);`, under a comment that begins `issue 2304`):
+
+```c
+   xunlink(sel_file);
+```
+
+`src/move.c`, `copy_objects()`, the END arm, inside `if(xctx->drag_elements && xctx->deltax==0
+&& xctx->deltay == 0) {`, before `xctx->ui_state &= ~STARTCOPY;`:
+
+```c
+       if(xctx->move_rot || xctx->move_flip) {
+         draw_selection(xctx->gctiled,0);
+         xctx->move_rot = xctx->move_flip = 0;
+         update_symbol_bboxes(0, 0);
+       }
+```
+
+`src/callback.c`, `handle_button_release()`, three tests (the added words are the second line of
+each):
+
+```c
+   if(intuitive && (xctx->ui_state & STARTMOVE) && xctx->drag_elements &&
+      !xctx->mouse_moved && !(state & (ShiftMask | ControlMask)) &&
+      !xctx->move_rot && !xctx->move_flip) {
+...
+   else if(intuitive && state == (Button1Mask | ControlMask) &&
+      !xctx->shape_point_selected && (xctx->ui_state & STARTMOVE) && xctx->mouse_moved == 0 &&
+      !xctx->move_rot && !xctx->move_flip) { /* issue 2304: a turned press is no click */
+...
+      if(!(state & ShiftMask) && !xctx->mouse_moved &&
+         !xctx->move_rot && !xctx->move_flip) { /* issue 2304: a turned press is no click */
+```
+
+`src/callback.c`, `handle_button_press()`: the line `if(button == Button1) xctx->drag_given_up =
+0;` stands BEFORE `if(waves_selected(event, key, state, button)) {` now (it stood after the
+graph's return, beside the line of `dblgrow_last_press_was_grow`); its comment says why.
+
+Comments only: over `held_drag()` (it is asked by the other buttons; a key asks
+`held_drag_key()`, which does not read the button's bit) and over `held_drag_key()` (the words
+"a save wrote the device where the pointer held it" are gone: not so on the code before).
+
+No Tcl proc was changed in this pass. C functions changed: `copy_objects()`,
+`handle_button_release()`, `handle_button_press()`; comments over `held_drag()` and
+`held_drag_key()`.
+
+### Why each is what it is
+
+- **Point 1.** The file is written by `copy_objects()` START (`save_selection(1)`) and was
+  removed by the END alone (and by `unselect_all(1)`). `handle_enter_notify()` reads it three
+  ways: with a copy under way and the file gone it gives the copy up (the window that sent it);
+  with nothing selected and the file there it pastes it (`merge_file(1, ".sch")`). A copy given
+  up with the selection kept (Escape with the user's setting, a key of part 3a's rule) left the
+  file; the Delete key then left nothing selected, and the next time the pointer came into the
+  drawing area the deleted device was in hand (`ui_state` 288: a paste and its move). The window
+  that SENDS a copy keeps the file while its copy is under way, so removing it at the give-up
+  cuts nothing off; `handle_enter_notify()` itself calls the ABORT when the file is gone already,
+  and `unlink()` of a file that is not there does nothing.
+  Two windows (read by me; DRIVEN by the closing read, its rows `TW-d`, `TW-e`, `TW-f`): a copy
+  sent to a second window and given up in the FIRST by Escape now takes the file away, and the
+  second window gives its paste up when the pointer comes into it (`handle_enter_notify()`,
+  the arm "selection cleared"). CORRECTED in the last small pass: I had written here that the
+  code before did the same "with the default setting". Not so: the setting as shipped is 0
+  (`set_ne escape_deselects 0`), and with 1 an Escape that gives a copy up kept the selection
+  and the file all the same. There was no setting under which the code before did what the
+  pass does now: before, the copy stayed alive in the second window.
+  Two copies under way at once in two windows share the one file: the END of either already
+  took it from under the other, and the give-up of either now does the same.
+- **Point 2.** `copy_objects(ROTATE)` and `(FLIP)` give every selected instance the box of the
+  turned preview (`update_symbol_bboxes(move_rot, move_flip)`). The ABORT and the END that makes
+  a copy both put the boxes back; the return for a copy that ends where it began did not. It now
+  runs the ABORT's three statements (the preview erased with the turn still set, the turn
+  zeroed, the boxes back). No copy is made there, as before (choice C9 above stands).
+- **Point 3.** Three tests of the release take "no motion" for a click: the plain click (it
+  aborts the move), the launcher's Ctrl click (it aborts, unselects, and asks the launcher), and
+  the END's own (`!(state & ShiftMask) && !mouse_moved`: abort). A turn made with the button
+  held sets `move_rot` or `move_flip` and moves nothing, so the release met one of them unless
+  Shift was still down. Each now asks the turn. With no turn the three are word for word what
+  they were: row T5 and the click rows of part 1's suite are untouched and green.
+- **Point 5.** The press took the mark down after the graph's early return, so a click on a graph
+  that followed a release that never came gave its press to the graph and lost its release to
+  the mark. The line now stands before that return.
+
+### Point 4: STOP
+
+Read, and measured by the second reading (its F3, `r3/logs/p8*`): in a drag of a wire's end or
+a shape's point the press sets `xctx->shape_point_selected` and never `xctx->drag_elements`, so
+neither `held_drag()` nor `held_drag_key()` knows it. It is not one test at one place:
+
+1. `held_drag()` would cover the OTHER BUTTONS by one condition (`drag_elements ||
+   shape_point_selected`): the notch would then go through and its release be sent back.
+2. A key does not ask `held_drag()`; `held_drag_key()` has its own head: a second place.
+3. After a key's give-up the release is made nothing of (the mark). For this drag that release
+   is the one that runs `end_shape_point_edit()`, which takes the half selection of the end
+   down (`SELECTED1`/`SELECTED2` back to `SELECTED`, `shape_point_selected` to 0, the selected
+   points of a polygon). The give-up would need that cleanup at a third place, or the end stays
+   half selected until the next press.
+
+Nothing was built. Issue 2304's Limits name it ("The wire-end drag is not under the rule") with
+what it does: a notch puts the end down, the Delete key deletes the wire and leaves the move's
+bit up until the button is let go.
+
+### The rows, and each seen red first
+
+Run on the copy BEFORE the repairs (the binary of part 3a's fourth build), three arms
+(`p3/logs/suites/red2.*.out`, the values in `p3/logs/red2.{nogui,gui,logdir}.rows.txt`): 12 red
+of 54 with `--nogui` and on the display, 14 of 60 with `--logdir`. The same rows on each arm:
+
+| row | point | what it got before |
+|---|---|---|
+| T4-shift-first, T4-two-pixels, T4-alt-first, T4-button-alt | 3 | the turn dropped: `{0 0}`, the sheet not marked |
+| T4-ctrl-down | 3 (choice R1) | the same |
+| T4-sheet | 3 | the sheet is not the one of the move by its key turned in place |
+| K11-graph (display and `--logdir`; `--nogui` red for another reason, see choice R4) | 5 | the graph still holds the pointer after the release (`{0 1 1 0}`) |
+| C2-key, C2-escape | 1 | the file is there after the give-up and after the release |
+| C4-key, C4-escape | 1 | `ui_state & (32|64|256)` = 288 after the pointer came back in: the deleted `V1` in hand |
+| C5 | 2 | the box is the turned preview's; a click on the part of `V1` that the preview did not cover selects nothing (`{{} 0 {}}`) |
+| L5 (`--logdir`) | 1 | the session ends with a paste in hand; the fresh xschem does not |
+| L5-escape (`--logdir`; written after the repair, seen red with point 1's line taken out again: `R1` below) | 1 | the same |
+| L6 (`--logdir`) | 3 | no line of a move in the log |
+
+Green there, as they must be (controls and the rows that hold a break of the reading's):
+T4-button-first (the one order that worked), T5, K11, K12, K13, C1.
+
+Row C5's box was first compared with the box as loaded and stayed red after the repair for a
+reason of its own (finding R-F1 below); its last form compares with the box a copy given up by
+Escape leaves, and was seen red by taking the repair of point 2 out again (`R2` in the table
+below).
+
+**Each break of the reading's that turned no row red, broken again on the repaired copy**
+(`p3/mut5.py`, `p3/mutrun.sh`: one break, an own build, the suite with `--nogui` and on the
+display, then the repaired files back, compared byte for byte, and built):
+
+| break | what is broken | red with `--nogui` | red on the display |
+|---|---|---|---|
+| M3c | the release after a give-up is not made nothing of | K12 | K12 |
+| M3e | the key's give-up leaves `drag_elements` up | K13 | K13 |
+| M6 | the next press does not take the mark down | K11 | K11, K11-graph |
+| M6b | the press takes it down after the graph's return (as before this pass) | none (no graph without a display) | K11-graph |
+| M7 | the Shift-rectangle guard | C2-key, C4-key | C2-key, C4-key |
+| R1 | point 1's line out | C2-key, C4-key, C2-escape, C4-escape | the same |
+| R2 | point 2's block off | C5 | C5 |
+
+The reading's M1b (the press of another button is let through) left `W4-alt-wheel-up` green and
+its M2b only L3 red; neither is in the list of four and no row was added for them.
+
+### Choices of my own in this pass (each a card: asked, chose, others, undo)
+
+- **R1 the launcher's test asks the turn too.** Asked: the two "no motion" tests. Chose: the
+  third test of the same kind as well (a press with Ctrl, the turn, Ctrl down again at the
+  release with no motion: the launcher's click aborted the move and the turn was dropped), so
+  that the sentence "a turn made while the button is held is made" has no order of keys that
+  breaks it. Others: leave it and write a Limit. Undo: take `&& !xctx->move_rot &&
+  !xctx->move_flip` out of that `else if` and row T4-ctrl-down out of the suite's table.
+- **R2 the END's return runs the ABORT's three statements, it does not call the ABORT.** The
+  return takes the kissed start back itself (`kiss_take_back(0)`, where the ABORT calls it with
+  1) and the file is removed at the END's head already. Others: `copy_objects(ABORT)` from the
+  END. Undo: delete the block.
+- **R3 a copy given up removes the file for every road to the ABORT**, Escape's too, with a key
+  (`c`) as with a drag, as the point says ("cures Escape's older road too").
+- **R4 row K11-graph runs only where there is a display** (`waves_callback()` answers nothing
+  without one) and prints a `skip:` line with `--nogui`.
+- **R5 the key of rows C2 and C4 is `j`** (with Shift down for the copy: Shift-J), a key with no
+  work of its own in the built key table; the reading used F2.
+- **R6 row C5 finds its own place for the click**: a grid point of `V1`'s box that the turned
+  preview's box does not cover and where a click on the sheet as loaded takes `V1` (the boxes
+  are read, not written into the suite).
+
+### Finding of this pass
+
+- **R-F1 (older, not looked into, not built).** A copy begun leaves a device with another box
+  than the one it has as loaded: `xschem instance_bbox V1` after a copy given up by Escape is
+  not the box of the fresh sheet (`copy_objects()` START calls `update_symbol_bboxes(0, 0)`).
+  Seen by row C5's first form. A click on the device and a second copy from it are right after
+  it (row C5); what the difference costs a click at the edge of a device's texts was not
+  measured.
+
+### Points 8, 9 and 10
+
+- **8.** D1 (a turned drag gives the move's sheet) and C1/C7 (every key that is not the drag's
+  own gives it up; the sentence is the general one) stand as built. Issue 2304's "Open" says
+  so for both and names the page's items 780, 781 and 784.
+- **9.** Finding F4 of "Findings" above (Alt and a wheel notch in a move begun by its key left
+  the session without an answer) is CLOSED: it is no fault of xschem. The second reading showed
+  that the window manager of the test display (openbox) takes Alt and the wheel for itself and
+  changes the desktop, so the window was no longer under the pointer. What Alt and the wheel do
+  in a move begun by its key (the bus width of a device in hand; older) is not built here.
+- **10.** The reading's F9 (Ctrl-l with a device selected writes a schematic beside the symbol
+  and asks only when the file is there; "Findings" F3 above) is not built: for the next batch.
+
+### Papers corrected (point 7)
+
+- The comment over `held_drag()`: it is asked by the press and the release of another button;
+  a key asks `held_drag_key()`, which does not read the button's bit.
+- The comment over `held_drag_key()`: "a save wrote the device where the pointer held it" is
+  gone.
+- This receipt, "The C functions and Tcl entries changed or added": the arm
+  `callback_key_window` is in `xschem_cmds_c()` (`src/scheduler.c`), not in `xschem()`.
+- Issue 2304: "What it does now" (the turn at a press with no motion; a copy given up; a copy
+  turned and let go where it began; the mark and the next press), "Rows" (group C), "Limits"
+  (the copy's return as it is now; the wire-end drag by name with what was measured; the
+  sentence names no key; `h` or `v` with nothing under way holds the next drag with no word; Alt
+  and the wheel in a move by its key; the graph's row), "Open" (both stand as built).
+- `doc/claude/WIRING.md`: landmine 12 (the copy's return, the three tests of the release, the
+  mark and the next press, the wire-end drag, a paragraph on the selection file of a copy) and
+  risk 11.8.
+- "What the driver must decide", D6: the corner is now: no copy, and the original as it was.
+- "Runs" above says my suite was red in 17 rows (17, 20 with `--logdir`) on the code before: the
+  reading measured 20 (20, 23); the three rows added after that count are red there too.
+
+### The look cards typed again (point 11)
+
+look-turn and look-delete have a first step now ("Look cards" above): the wheel two notches
+away from you. Each was typed from its first line in a start of its own (the user's start line
+on a scratch copy of `tb_bandgap.sch`, a copy of the user's settings, the Tip of the day closed
+by its `Close`, one click on a free place), by the real pointer and real keys on a private
+display of 1366x768 (`p3/probes/look2.tcl`; `p3/logs/look2turn.txt`, `p3/logs/look2delete.txt`;
+pictures `p3/pics/look2_turn_0_inview.png`, `look2_turn_3_end.png`, `look2_delete_0_inview.png`,
+`look2_delete_2_key.png`):
+
+| step | look-turn | look-delete |
+|---|---|---|
+| at the start | `V2`'s middle at the screen's row 794 of 768: under the lower edge | the same |
+| 1. two notches | the view goes from 970.5 to 766.5 (no zoom), `V2`'s middle at row 594: in view | the same |
+| 2. drag, button down | `V2` at 670,-290, a move under way | the same |
+| 3. the key | Alt-r: `V2` turned on the pointer | Delete: the status line reads `Move given up, as Escape does`, `V2` gone (25 devices), 11 wires |
+| 4. back / let go | `V2` at 650,-290 turned, 14 wires for 11, `*` in the title, nothing selected | nothing more |
+| 5. `u` | the sheet as loaded (the `*` stays, as after every undo) | `V2` back, the sheet as loaded |
+
+The window of this home is 1040 rows tall on a screen of 768 (the size the settings remember):
+the status line stands under the screen's edge there and was read from the widget, as the
+second reading says. Not driven: a hand, the user's own screen. look-wheel was not typed again
+(the reading typed it from a fresh start and found every step as the card says).
+
+### Runs of the repair pass (point 12)
+
+Every start behind the guard, niced, one at a time, `TMPDIR=/home/analog/t15/b`, a private
+display (`AUDIT_DISPLAY=private`); the verdict lines are in `p3/logs/gateR.verdict`,
+`p3/logs/chainL.verdict`, `p3/logs/endR2.verdict`, each suite's output in `p3/logs/suites/`.
+
+- **Build.** `make -C src` (serial): `callback.c` and `move.c` compiled, the link: exit 0, no
+  warning (`p3/logs/build5.log`). The breaks of the table above were each built in the copy
+  and the repaired files put back after them (compared byte for byte with the kept copies,
+  `p3/keep/repair_src/`); the LAST build of the pass is of the repaired files (19:30:22, exit 0,
+  no warning, `p3/logs/build6.log`), and `make -q -C src` exits 0 after it.
+- **The new suite and the two turned suites, on the last build** (display | `--nogui` |
+  `--logdir`): `test_mid_drag_other_button_turn_or_key_2304` ALL PASS 54 | 53 | 61 checks
+  (it had 36 | 36 | 40 before this pass; `--nogui` prints two `skip:` lines, the graph's row and
+  the log's rows; the display one, the log's rows); `test_draw_key_gives_up_a_move_2259` ALL
+  PASS 124 | 124 | 129; `test_paste_gives_up_a_move_2286` ALL PASS 24 | 24 | 27.
+- **The family of `B3.md` (its 21 and its 13 further suites) with the new suite and 11 suites
+  that walk a copy** (46 an arm): display 45 PASS and 1 self-skip (`test_placement_wire_gate`
+  needs `--nogui`); `--nogui` 35 PASS and 11 self-skips (suites that need a display);
+  `--logdir` 44 PASS, 1 self-skip and **1 not green: `test_copy_retarget`, 2 FAILED of 201
+  (L25, L26)**. That suite is about the Library Manager's copy of a cell and came into my list
+  by its name; it is registered in the headless list alone, so the regression never runs it
+  with the session log on, where the log's own line (`libmgr::do_rename_cell ...`) stands in the
+  Command window beside the lines its rows count. The same two rows are red on the two C files
+  as handed over before this pass (`p3/snaprun.sh`: an own build of the snapshot's files, the
+  suite, the repaired files back). Not of this pass; not looked into further.
+- **22 more suites that name a function this pass changed** (`copy_objects`,
+  `handle_button_press`, `handle_button_release`, `handle_enter_notify`, an Enter event): display
+  21 PASS and 1 self-skip; `--logdir` 21 PASS and 1 self-skip; `--nogui` 15 PASS, 6 self-skips
+  and **1 with no verdict: `test_hover_highlight`** ("exit 0 -- binary never reported"). It is
+  registered in the display list alone and reports nothing without a display; the same on the
+  files as handed over (`p3/snaprun.sh`). `test_wave_markers` names `copy_objects` too and was
+  not run (it times out under `run_suites.sh`, issue 1488).
+- **The fences, `--nogui`**: 7 of 7 PASS (`test_startup_quiz`, `test_home_isolation`,
+  `test_issue_stamp`, `test_ase_saved_results_1705`, `test_registered_banner_1626`,
+  `test_ase_simchoice_1395`, `test_no_untitled_litter`).
+- **The stamp check**: `tclsh tests/headless/issue_stamp.tcl` -> `ISSUE-STAMP: ok (0
+  problems)`. The lists (`check_lists.tcl`): both terminators, no duplicate, nothing outside
+  the lists; the quiz bank parses.
+- **Which build each run was on.** The family's three arms ran on the build made after the
+  first series of breaks (18:09), the 22 further suites, the fences and the look cards on the
+  build made after break R1 (19:24), the three suites of the second point above on the last
+  build. The three are builds of the same two files, byte for byte.
+- **The end**: `git status --short` has 17 lines (the 15 files and the new suite of part 3a,
+  and `doc/claude/TEST_LESSONS.md`, two lessons of this pass); no `*~.sch` or `*~.sym` in the
+  copy; my `TMPDIR` empty; the newest `/tmp/Xschem.log*` is `.9` of 17 December 14:18:32 (not
+  mine, as at the start); no process of mine left. Nothing committed.
+- **The clock**: 17:48:35 to about 19:40. The guard held my chain once, 3960 s (the HOLD file,
+  18:15:32 to 19:21:32); I wrote for about 11 minutes of that. Own work: about 56 minutes of
+  the 120.
+
+### Not done in this pass
+
+- Point 4 (the wire-end drag): STOP, above.
+- No row for a FLIP at a press with no motion (the same two fields as the turn; rows T4 press
+  `R` and Alt-r), none for the reading's breaks M1b and M2b, none by a real pointer.
+- Two windows were not driven (a copy sent to a second window and given up in the first): read.
+- The family's suites were not run on the code before this pass, except the two that were not
+  green.
+- No look card for what this pass changes on the screen (a copy given up, the Delete key, the
+  pointer out and back in; the turn at a press with no motion).
+- Finding R-F1 was not looked into.
+
+### What the driver must decide (repair pass)
+
+- **DR1 point 4 is a STOP**: the wire-end drag under the rule takes three places (`held_drag()`,
+  the head of `held_drag_key()`, and the cleanup of `end_shape_point_edit()` at a release that a
+  key's give-up makes nothing of). Build it next, the buttons' half alone (one condition), or
+  leave the Limit.
+- **DR2 choice R1**: the launcher's test asks the turn too (one condition, row T4-ctrl-down), or
+  take it out and write a Limit.
+- **DR3 finding R-F1 (older)**: a copy begun leaves a device with another box than the fresh
+  sheet's: look into it or not.
+- **DR4 the look cards**: look-turn and look-delete changed (a first step); typed by the real
+  pointer at 1366x768, not by a hand: a look debt, and whether this pass's own changes get
+  cards, are the driver's.
+- **DR5 `test_copy_retarget` with `--logdir`** (2 rows red, the same before this pass) and
+  **`test_hover_highlight` with `--nogui`** (no verdict, the same before): each on an arm the
+  regression does not run it on; a number for either is the driver's.
+- **DR6 `doc/claude/TEST_LESSONS.md`** is a file part 3a had not touched: two lessons added
+  (a graph takes no press without a display; a device's box after a copy begun). Join.
+
+## Last small pass (17 December)
+
+After the closing read of the repair pass (`/home/analog/gbs15/driver/verify15_B3ac.md`: it
+holds; no HIGH, no MEDIUM), points 20 to 24 of `/home/analog/gbs15/R15/rulings15_B3a.md`.
+Papers and rows, and ONE comment in `copy_objects()`; no code line changed (the diff of
+`src/move.c` against the files as handed over, `/home/analog/gbs15/R15/snap_B3a_2/`, is
+comment lines alone).
+
+### What changed, by file
+
+- `src/move.c`, `copy_objects()`, the comment over `xunlink(sel_file);` in the ABORT arm (point
+  20): in place of "nothing that reads it is cut off" it says what a second window does: one
+  that took the copy up and holds it in hand gives it up when the pointer next comes into it
+  (`handle_enter_notify()`, the arm of a paste whose file is gone), its sheet whole, and a copy
+  of its own under way in another window ends the same way, as both already did when an END
+  removed the file. Kept as built.
+- `doc/claude/issues/2304-*.md`: "What it does now", the bullet of a copy given up: the same
+  in a designer's words (point 20). Three sentences set right (point 21): the keys that leave
+  the sheet WERE pressed in the middle of a drag, 26 chords by the second reading; a button let
+  go outside the window does reach it, the case of a release that never comes is a box that
+  takes the pointer; the turned copy's box came back by a reload or by select all and Escape.
+  Two Limits by name (point 22), each older and the same before and after: "A click in the
+  window that sent a copy puts the copy down in the OTHER window" and "The line of a copy put
+  down in a second window names the selection file". "Rows" names T6, T7 and C6. The stamp
+  line is untouched (`open=2`).
+- `doc/claude/WIRING.md`, landmine 12, the paragraph on the selection file of a copy: the
+  give-up reaches every window (point 20).
+- This receipt, "Why each is what it is", point 1 of the repair pass (point 21): the sentence
+  that the code before did the same "with the default setting" is taken back there, with the
+  reason: there was no setting under which it did.
+- `tests/headless/test_mid_drag_other_button_turn_or_key_2304.tcl`: the rows below and three
+  lines of its header.
+
+### The rows added
+
+| row | what it asks | on the code as it stands | which break reddens it (an own build on the display arm, the repaired files back after it, byte for byte) |
+|---|---|---|---|
+| T6-shift-F, T6-alt-f, T6-shift-V, T6-alt-v (point 23) | a flip at a press with no pointer motion, the key let go before the button: the flip is made (the same turn and flip as the move by its key flipped by that key and put down where it was taken), the sheet marked; `u` takes it back | green, three arms | `R3`: the turn's two words out of the plain click's test of `handle_button_release()`: the four red, with T4's five |
+| T7 (point 23) | a wire drawn, then four quarter turns at a press with no motion: a click (the device alone selected, nothing turned), and no step of its own: `u` takes back the wire drawn before | green, three arms (a control: green under `R3` too) | none: the code before did the same |
+| C6 (point 20; needs a display, prints `skip:` with `--nogui`) | the reading's `TW-e`: a copy begun by `c` in window 1, the pointer into window 2 (in hand there), back, Escape in window 1, the pointer into window 2: nothing in hand there, its sheet with the devices it had, a click puts nothing down; window 1: no copy, the device selected, the file gone | green, display and `--logdir` | `R1`: the ABORT's `xunlink(sel_file);` out: red, with C2 and C4 |
+
+How row C6 gives Escape to the first window: a key's door (`key_window_switch()`) makes the
+window it is typed in the current one only when the display's own pointer is outside the
+current canvas, and a suite's events do not move that pointer. The row makes the switch the
+door makes (`xschem new_schematic switch .drw`) and then gives the key to the first canvas;
+its first form, through `xschem callback_key_window`, gave Escape to the second window (the
+reading's row (b), not (e)). The Enter events of both windows go through `xschem callback`.
+
+### Runs
+
+Every start behind the guard, niced, one at a time (`p3/logs/chainZ.verdict`). The comment
+asked for a build: `make -C src`, serial: exit 0, no warning (`p3/logs/build7.log`); the last
+build of the pass is of the files as they stand (20:02:35, after the two breaks; exit 0, no
+warning), `make -q -C src` exits 0. On it (display | `--nogui` | `--logdir`):
+`test_mid_drag_other_button_turn_or_key_2304` ALL PASS 60 | 58 | 67 checks (54 | 53 | 61
+before this pass); `test_draw_key_gives_up_a_move_2259` ALL PASS 124 | 124 | 129;
+`test_paste_gives_up_a_move_2286` ALL PASS 24 | 24 | 27. `tclsh
+tests/headless/issue_stamp.tcl`: `ISSUE-STAMP: ok (0 problems)`. No other suite was run in this
+pass (no code line changed). `git status --short`: 17 lines, as after the repair pass; my
+`TMPDIR` empty; no `*~.sch` or `*~.sym`; nothing committed. The guard did not hold a start.
+The clock: 19:59:03 to about 20:06.

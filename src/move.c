@@ -1909,6 +1909,17 @@ void copy_objects(int what)
    xctx->deltax = xctx->deltay = 0.;
    xctx->ui_state&=~STARTCOPY;
    update_symbol_bboxes(0, 0);
+   /* issue 2304: the file the START wrote goes with the copy, as at the END. Left behind, it
+    * was taken for a copy sent by another window as soon as nothing was selected and the
+    * pointer came into the drawing area (handle_enter_notify()): after a copy given up and
+    * the Delete key the deleted things came back on the pointer. The file is the one sign
+    * the windows share, so a give-up here is a give-up everywhere: a second window that took
+    * this copy up and holds it in hand gives it up when the pointer next comes into it
+    * (handle_enter_notify(), the arm of a paste whose file is gone), with its sheet whole,
+    * and a copy of its own under way in another window ends the same way, as both already
+    * did when the END removed the file. The same handler calls this arm when the file is
+    * gone already, and unlink() then finds nothing to remove. */
+   xunlink(sel_file);
   }
   if(what & RUBBER)                              /* draw objects while moving */
   {
@@ -1944,6 +1955,16 @@ void copy_objects(int what)
 
     /* button released after clicking elements, without moving... do nothing */
     if(xctx->drag_elements && xctx->deltax==0 && xctx->deltay == 0) {
+       /* issue 2304: a copy that was turned or flipped in its middle and let go where it
+        * began makes no copy, and the turn's preview is taken back as the ABORT arm takes
+        * it. ROTATE and FLIP give every selected instance the box of the turned preview
+        * (update_symbol_bboxes()); left so, the original answered a click where the preview
+        * had been and none where it is drawn. */
+       if(xctx->move_rot || xctx->move_flip) {
+         draw_selection(xctx->gctiled,0);
+         xctx->move_rot = xctx->move_flip = 0;
+         update_symbol_bboxes(0, 0);
+       }
        xctx->ui_state &= ~STARTCOPY;
        if(xctx->kissing) { kiss_take_back(0); draw(); } /* issue 1976: out and back leaves nothing */
        return;
@@ -11970,8 +11991,14 @@ void move_objects(int what, int merge, double dx, double dy)
    xctx->paste_from = 0; /* end of a paste from clipboard command */
    if(xctx->connect_by_kissing == 2) xctx->connect_by_kissing = 0;
 
-   /* button released after clicking elements, without moving... do nothing */
-   if(xctx->drag_elements && xctx->deltax==0 && xctx->deltay == 0) {
+   /* button released after clicking elements, without moving... do nothing.
+    * issue 2304: a drag in which the selection was turned or flipped (move_rot, move_flip) is
+    * not one of these, wherever it ends: it goes on to the END below as a drag that moved
+    * does, so the turn is made and has its undo step and its line. The return dropped it: the
+    * device was as before the press with no word. A turn that came back to no turn (four
+    * quarter turns, two flips) leaves both at 0 and returns here. */
+   if(xctx->drag_elements && xctx->deltax==0 && xctx->deltay == 0 &&
+      xctx->move_rot == 0 && xctx->move_flip == 0) {
       xctx->ui_state &= ~STARTMOVE;
       /* issue 2304: a drag that ends where it began gives the wire ends back. The press of a
        * drag that takes the wires on the pins (select_attached_nets(): the Cadence drag, the

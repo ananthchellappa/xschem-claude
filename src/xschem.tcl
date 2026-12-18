@@ -24396,7 +24396,9 @@ proc key_window_tag {} { return XschemKeyWindow }
 proc key_window_attach {cv} {
   if {[info commands bindtags] eq {} || ![winfo exists $cv]} { return 0 }
   set tag [key_window_tag]
-  if {[bind $tag <KeyPress>] eq {}} { bind $tag <KeyPress> {catch {xschem callback_key_window %W}} }
+  # issue 2304: the keysym and the state ride along: a key in the middle of a held drag gives
+  # the drag up first, also where the canvas binds the key itself (held_drag_key(), callback.c)
+  if {[bind $tag <KeyPress>] eq {}} { bind $tag <KeyPress> {catch {xschem callback_key_window %W %N %s}} }
   set tags [bindtags $cv]
   if {[lsearch -exact $tags $tag] < 0} {
     set i 0

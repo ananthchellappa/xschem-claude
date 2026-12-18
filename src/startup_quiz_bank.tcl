@@ -8174,6 +8174,26 @@ startup_quiz::add drag-out-and-back-gives-wire-ends-back {
          && [P_has src/cadence_style_rc {set cadence_compat 1}]}
 }
 
+# Issue 2304, the middle of a held drag.
+startup_quiz::add wheel-in-the-middle-of-a-drag {
+  type mc  kind howto  topic {Wires on a dragged device}
+  q   {You are dragging a device with the left button held and turn the mouse wheel one
+       notch. What happens?}
+  a   {{The view moves and the drag goes on: only the left button ends it}
+       {The device is put down where it is}
+       {The drag is given up and the device goes back}
+       {Nothing: the wheel waits until the button is let go}}
+  ok  0
+  why {In a held drag only the button that began it ends it. The wheel scrolls or
+       zooms as in a move begun by its key, the middle button pans, the right button
+       does nothing. A key that is not the drag's own (Delete, q, i ...) gives the drag
+       up first, then does its work. Before, the release of any button ended the drag,
+       and a notch is a press and a release: the device was put down (issue 2304).}
+  proof {[P_has src/callback.c {if(button != Button1 && held_drag(state))}]
+         && [P_has src/callback.c {static int held_drag(int state)}]
+         && [P_has src/callback.c {int held_drag_key(KeySym key, int state)}]}
+}
+
 # Issue 2326.
 startup_quiz::add free-end-stays-when-its-device-is-dragged {
   type mc  kind howto  topic {Wires on a dragged device}
