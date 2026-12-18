@@ -279,7 +279,8 @@ Manager's list 200 ms after the door's notice keeps the keyboard there. See Open
 6. CONFIRM. **A session that ends with the form Create Instance up is given again with no
    form up.** Options: as built; `reopen` (the form's own close writes a line, and the
    opening stays live).
-7. CONFIRM. **No tip-of-the-day question.** Options: as built; `ask`.
+7. CONFIRM. **One tip-of-the-day question, added at the landing** (`replay-hands-keyboard-back`: the
+   keyboard after a replay); none for the forms' lines of the log. Options: as built; `ask`.
 8. CONFIRM. **The keyboard is handed back at the end of a replay** (4 above), and its late
    hand-backs stand down for any key, button or pointer move of the designer. Options: as
    built; `presses-only` (the late ones stand down only for a key or a button pressed in a
