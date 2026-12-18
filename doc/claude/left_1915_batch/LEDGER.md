@@ -7381,3 +7381,69 @@ recommendation under the user's standing instruction of 11 December, for the use
 - **Still open at this landing:** issue 2345 (the next item: the cure where the full-screen key starts it), the
   Global tab's units and the simulator's own rules with the `defas` caution (issues 2322 and 2324), the Descend
   form's line in the session log (issue 2329) and the log's further part, the items the plan names after them.
+
+## The twelfth round's fourth batch, second half, fourth landing: the Options form's Global tab, refusals said where you look, a wire selected with its device, a form that did nothing in the session log, Push schematic's question
+
+Eight commits on the head `4a341bf48`, made in the merge copy `/home/analog/g15trunk`, each item built in a linked
+copy of its own by a builder, read by a second reader, repaired, read once more, and closed by a last small pass that
+the driver read line by line. Every choice is a card of the live page of decisions, built on the driver's
+recommendation under the user's standing instruction of 11 December, for the user to overrule.
+
+- **The Global tab of ASE-L's Options form shows the unit and the rule the executable itself states, and the caution
+  beside `defas` only where it holds** (`e3eeb1ac2`; issues 2322, 2324; Tcl only). Second reading: no high fault, 2
+  medium, both older and on the item's road (with two session windows the defaults came from the program in force,
+  not from the window's own; the line about `maxord` was untrue on both simulators) and 6 low made by the item. The
+  repair pass built seven rulings; the closing read held with 4 low; a last small pass.
+- **A refusal of the same-cell key and its sibling doors is said short where you look, and every door of the text
+  form asks first while a form of the window waits** (`d548a0f1d`; issues 2348, 2349; C in `src/callback.c`,
+  `src/scheduler.c`, `src/xschem.h`). Second reading: no high fault, 2 medium older (a fourth caller of the text
+  form, the right-click menu's entry; a family of refusals still said in the Command window alone) and 6 low; both
+  medium built in the repair pass. The closing read held with 1 medium older (a fifth door, which raised Tk's error
+  box) and 3 low made by the pass, cured in the last small pass.
+- **A wire drawn from a pin to a free end stays when its device is dragged by the pitch of its pins, also when the
+  wire is selected with it** (`3da7fa7eb`, its tip turned in `f3dd48fbc`; issue 2326, its second part; C in
+  `src/move.c`, `src/save.c`). Second reading: the part holds, no high or medium fault of its own, 3 low; nets equal
+  to the build before in every trial of its sweep, fewer wires lost. Beside it, older and the same on both builds: a
+  drag that changes the nets and says nothing (held as issue 2352, the next landing's item), a device and its drawn
+  wire both selected and dragged, the cost of a drag's end at many wires. The closing read held with 4 low in the
+  pass's words and rows.
+- **A form that did nothing is no live line of the session log; after a replay the keyboard is back on the sheet the
+  run was started from; Edit > Push schematic asks its Already open question as the form's key does; Open symbol
+  where the other view is not there opens nothing and says one sentence** (`b93db9b7c`, a tip `735776e18`, a
+  sentence of the issue file `90cfdb31c`; issues 2329, 2350, one case of 2346; Tcl only). Second reading: the part
+  holds on every road driven, no high fault, 2 medium older (the keyboard after a replay; the Push schematic pick),
+  4 low. The closing read found the keyboard's hand-back missing in two cases and one case made by the pass (keys
+  typed for another program during a long replay went to the sheet); a second pass, a brief read with one medium
+  left in it (the door's own question answered late), and a last small pass whose row drives the real box.
+- **A row of an older suite counted a call by its text** (`0db0b33c3`; test only). The first whole regression held
+  one counted failure: row S12 of `test_ase_simreg_0931` counts the lines of `src/ase.tcl` that hold the run's call
+  of `ase::sim_apply_choice`, and the Global tab's item added a caller that asks with `say 0` and puts the choice
+  back. The product was right. The row now leaves out a call that asks with `say 0`; a second saying call, put in
+  as a mutant, turns it red. The suite was in neither the item's family lists nor the joined runs: before a joined
+  run the suites are now searched for every proc a joined commit calls on a new line, not only for those it defines.
+
+- **The joins.** After each pick the regression's lists were checked (no stray entry) and the stamp check run. Joined
+  runs after the first three picks: 27, 21 and more runs on three arms, all passed. At `b93db9b7c` with the tip, 62
+  suites on three arms: 185 runs passed and one skipped itself by design. A join read drove the seven roads the
+  items share in the user's own form: no high and no medium fault, 1 low of an item's own (a card of the page).
+- **The gates.** The first whole regression started at 08:50 on 18 December on the merge copy at `90cfdb31c` and
+  ended with the one counted failure above (`cases=1211 blocks=1210 counted_failures=2 skips=1052`, the failure's
+  line and its harness line). After the row's turn the ASE-L suites were run again on three arms on the simulator
+  build installed at 09:55: 96 of 99 runs passed; two were an older stall of a suite on a display arm it is not
+  registered for, and one was a single check of `test_opa_engine` that failed once and passed six times after
+  (nothing was changed for it). The second whole regression started at 10:35:52 at `0db0b33c3`, alone among the
+  round's test jobs: `planned_cases=1211 cases=1211 blocks=1210 counted_failures=0 skips=1052 elapsed=3928s`, no
+  live-peer line, no block with a failure, the copy clean after it. The case count is the last landing's 1201 and
+  ten list entries of the six new suites. The skips are the same 1052 lines as the first run's, compared by name;
+  against the last landing's whole run (1045) eight lines are new and one is gone, the same row with its words
+  changed: rows of this landing's suites that need a display or the session log, on the arm without one. The
+  simulator behind the user's link had the same checksum at the second run's start and end.
+- **The landing.** At 11:42 on 18 December the user's tree was moved by `git merge --ff-only` from `4a341bf48` to
+  `0db0b33c3` (8 commits; C in `src/callback.c`, `src/move.c`, `src/save.c`, `src/scheduler.c`, `src/xschem.h`) and
+  rebuilt.
+- **The port.** The patch over the second and third landings (`port_1915u`) was handed over at 03:06 on 18 December
+  and was not yet in the private tree's log at this landing. A patch over this landing follows it.
+- **Still open at this landing:** the full-screen items (issues 2345, 2347, 2351), a drag that would change the nets
+  (issue 2352), a long transient that fails after a checkpoint (issue 2353), operating points at chosen times of a
+  transient in ASE-L (issue 2354, asked for by the user on 18 December), the session log's further part, the items
+  the plan names after them.
