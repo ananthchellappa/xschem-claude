@@ -5370,7 +5370,11 @@ to a checkout this branch cannot see. Do not "reclaim" them.
 - **2322**, **2324**, **2329**, **2348** and **2349** were TAKEN on 2026-12-18 at the fourth landing inside the SECOND HALF of that batch (the Global tab of ASE-L's Options form shows the unit and the rule the executable itself states; the caution beside `defas` is shown only where it holds; a form that did nothing is no live line of the session log; a refusal of the same-cell key is said short where you look; the toolbar's `Insert Text` while a form waits); each has an issue file whose first line says what it is. **2350** was minted on 2026-12-18 by the same driver and TAKEN at that landing (Edit > Push schematic asks its Already open question as the form's key does). The second part of **2326** landed with them (the wire drawn from a pin stays also when it is selected with its device).
 - **2347** stays HELD, and **2351** to **2354** are HELD by the same driver, minted on 2026-12-18 for items of that half still with their builders and readers: **2351** for a full-screen step that kept its window current (found beside issues 2345 and 2347), **2352** for a drag that would change the nets, **2353** for a long transient that fails after a checkpoint, **2354** for operating points at chosen times of a transient in ASE-L. **2317** to **2320** stay HELD for items of that half not yet built. Do not mint them: the pointer below is past them.
 
-**The next free number is 2355.**
+~~**The next free number is 2355.**~~
+
+- **2355** is HELD by the same driver, minted on 2026-12-18 for the next item of that half (a move that takes its wires along by Control-M or by the Edit menu's entry and changes the nets unsaid; found by the second reading of issue 2352's item). Do not mint it: the pointer below is past it.
+
+**The next free number is 2356.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**
 It used to carry a trailing clause naming the number just taken, and the recipe's `tail -n1` then
