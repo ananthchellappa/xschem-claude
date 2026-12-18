@@ -742,7 +742,7 @@ catch {xschem raw clear}
 # B12 lives here and why this suite has to be run on the dev display before the
 # item is called done.
 #
-#   B11   the submenu carries THREE entries      <- red before (measured: two)
+#   B11   the submenu's entries, checkbuttons  <- red before (measured: two)
 #   B12f  FIXTURE: a viewer is open holding the run's raw -- and the DESIGN
 #         window holds NOTHING -- with the two cursors at different times
 #   B12   the mode annotates at the VIEWER's cursor, not the design context's
@@ -850,12 +850,12 @@ set E_AM {}
 if {$E_AW ne {}} { set E_AM $E_AW.mb.results.annotate }
 
 # ---------------------------------------------------------------------------
-# B11 — THE THREE ENTRIES, READ OFF THE REAL WIDGETS
+# B11 — THE ENTRIES, READ OFF THE REAL WIDGETS
 # ---------------------------------------------------------------------------
 # ⚠ OFF THE WIDGETS, NOT OUT OF THE SOURCE. Row C2's lesson: a label the source
 # and the suite agree on is not a label the user sees. Measured on the real
 # ASE-L menu 2026-08-27, this submenu carries exactly two entries.
-# ⚠ ALL THREE MUST BE CHECKBUTTONS. `add command` cannot display state, and
+# ⚠ EVERY ONE MUST BE A CHECKBUTTON. `add command` cannot display state, and
 # state is the entire content of a visibility control (decision D1, row W1a1 of
 # tests/headless/test_ase_window.tcl).
 set e_b11 {}
@@ -868,11 +868,12 @@ if {$E_AM ne {} && [winfo exists $E_AM]} {
 } else {
   set e_b11 NO-MENU
 }
-check "B11 the ASE-L Results > Annotate submenu carries THREE checkbuttons, and the third is the transient one" \
+check "B11 the ASE-L Results > Annotate submenu carries checkbuttons only: the three of the mask, the third the transient one at the cursor, and under them the one of a transient's kept times (issue 2354)" \
   $e_b11 \
   [list [list checkbutton {Operating Point info}] \
         [list checkbutton {DC Node Voltages}] \
-        [list checkbutton {Transient Node Voltages (at cursor)}]]
+        [list checkbutton {Transient Node Voltages (at cursor)}] \
+        [list checkbutton {Transient Operating Points}]]
 
 # ---------------------------------------------------------------------------
 # B12f — THE FIXTURE, ASSERTED SEPARATELY

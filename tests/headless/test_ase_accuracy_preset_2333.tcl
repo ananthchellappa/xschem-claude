@@ -286,12 +286,13 @@ check {F8 the line's value is a level: an executable that states capability.accu
 # ============================================================================
 if {[catch {
 # (issue 2334 put the three fields of the transient's `Dynamic Parameter` under
-# this one: the field stands behind the transient's older fields, and nothing
-# but those three stands behind it)
+# this one, and issue 2354 the field of the times at which the devices'
+# operating points are kept under those: the field stands behind the
+# transient's older fields, and nothing but those four stands behind it)
 set s1names [s_ans ase::analysis_field_names $SIM tran]
-check {S1 the registry has no complaint about itself, and the field stands behind the transient's older fields: behind it are the three of the Dynamic Parameter part and no other} \
+check {S1 the registry has no complaint about itself, and the field stands behind the transient's older fields: behind it are the three of the Dynamic Parameter part, the times of the operating points, and no other} \
   [list [s_ans ase::analysis_schema_errors $SIM] [lrange $s1names [lsearch -exact $s1names accuracy] end]] \
-  {{} {accuracy dynparam param_vec param_step}}
+  {{} {accuracy dynparam param_vec param_step infotimes}}
 check {S2 no template spends the field: the tran line of a row with the word is the line without it} \
   [list [s_ans ase::analysis_line $SIM [tran conservative]] [s_ans ase::analysis_line $SIM [tran]]] \
   {{tran 1 200} {tran 1 200}}

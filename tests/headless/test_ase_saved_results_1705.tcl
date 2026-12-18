@@ -1260,6 +1260,8 @@ group SVR-D1 {
     ase::ui::plot_picked_digital_say reader
     ase::ui::kept_refusal neither
     ase::run_write_refusal neither
+    ase::ui::annot_top_src reader  ase::ui::annot_top_stale reader
+    ase::ui::annot_put_gone reader
   }
   set pat {raw_file|log_file|plotmap_path|meas_path|deck_file|cosim_file|event_vcd_files|s2p_file|ckpt_path|last_rawfile|last_vcdfiles}
   set found {}
@@ -1316,7 +1318,8 @@ group SVR-D2 {
   set PATHDECL {meas_path copy plotmap_path copy ckpt_path copy ckpt_tmp_path never
                 effective_path copy runstate_path copy event_vcd_path copy
                 facts_design_path never opstate_path never event_probe_path never
-                campaign_deck_path never campaign_index_path never}
+                campaign_deck_path never campaign_index_path never
+                itimes_path copy itimes_tmp_path never}
   set upath {}
   foreach p $paths { if {![dict exists $PATHDECL $p]} { lappend upath $p } }
   ## the declaration agrees with what Save actually copies

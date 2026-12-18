@@ -972,6 +972,18 @@ proc cadence::_annot_msg {mask state path types {cause {}} {hid 0}} {
     stale   { append m " The results file [file tail $path] is older than the circuit it describes,\
                         so it was not used - it is from an earlier run. Run the\
                         simulation again." }
+    gone    {
+      ## issue 2354: `path` is the session's word for why (ase::ui::annot_put_gone)
+      if {$path eq {state}} {
+        append m " The values that were here were taken off: they are from another\
+                   run directory, and the state loaded now has no results in its\
+                   own. Run it, or load its results."
+      } else {
+        append m " The values that were here were taken off: they are from an\
+                   earlier run, and this state has no results now (a failed or\
+                   stopped run leaves none). Run the simulation again."
+      }
+    }
   }
   if {$state ne {off}} {
     set tc [cadence::_annot_types_clause $types]
@@ -1242,6 +1254,17 @@ proc cadence::_annot_op_db_ok {} {
   return 0
 }
 
+## issue 2354: THE STATUS LINE'S SHORT FORM of the sentence of state `gone`
+## (cadence::_annot_msg): what was taken off and the cure, in what the status
+## line's label has room for. `why` is the session's word
+## (ase::ui::annot_put_gone): `state`, or `run`.
+proc cadence::_annot_gone_short {why} {
+  if {$why eq {state}} {
+    return "Values of another run directory taken off. Run it, or load results."
+  }
+  return "Values of an earlier run taken off. Run the simulation again."
+}
+
 ## cadence::annot_mode none|op|opvolt — the bind target. See the file header.
 proc cadence::annot_mode {mode} {
   ## THE CURRENT MASK IS PULLED THROUGH `xschem get`, never $::annot_show: the
@@ -1352,6 +1375,30 @@ proc cadence::annot_mode {mode} {
     set live 0
     catch {set live [expr {[::op_annot::_annotated] && [::op_annot::db_current [cadence::_annot_op_target]]}]}
 
+    ## ISSUE 2354 -- A FILE THAT AN ASE-L SESSION PUT ON THIS WINDOW ITSELF, AND
+    ## THAT IS NOT THAT SESSION'S RESULT IN VIEW ANY MORE, IS NOT SHOWN. A run
+    ## that ends with annotation switched off takes nothing off the window (the
+    ## run's end owes nothing to a sheet that shows nothing), and Session > Load
+    ## State with annotation off the same. So after a run that failed or was
+    ## stopped, or a state loaded that has no results, the file of the run
+    ## before is still here, and the question above calls it current: the
+    ## session offers no file to compare it with. Measured: the key then showed
+    ## the numbers of the run before under "These results were already
+    ## loaded."
+    ## The session answers whether the file is such a one
+    ## (ase::ui::annot_put_gone in src/ase_window.tcl, which judges its results
+    ## file and the one-point file of a kept time of its transient). `run` and
+    ## `state` are "and it has no results now": the file comes off through the
+    ## detach below, NOTHING IS LOOKED FOR IN ITS PLACE, the sheet shows
+    ## nothing and the sentence names the cure. `other` is "and it has another
+    ## result in view": the file goes the way of a database that is out of
+    ## date. A database from anywhere else answers {} and is trusted as before.
+    set gone {}
+    if {[llength [info commands ::ase::ui::annot_put_gone]]} {
+      catch {set gone [::ase::ui::annot_put_gone]}
+    }
+    if {$gone ne {}} { set live 0 }
+
     ## ⚠ GUARD G11 -- RE-ATTACH OR BLANK, NEVER A CAPTION OVER A STALE NUMBER
     ## (issue 0684). This press has just learned that what the sheet is painting
     ## is not the run it is about. Every arm below can refuse -- the file may be
@@ -1402,6 +1449,11 @@ proc cadence::annot_mode {mode} {
       ## file they came from has not moved under them. Reloading here would be
       ## the destructive path for no gain.
       set state live
+    } elseif {$gone eq {run} || $gone eq {state}} {
+      ## issue 2354: the session's file that went, with no result to put in
+      ## its place (the block above the detach)
+      set state gone
+      set path $gone
     } elseif {!$took && $loaded >= 0} {
       ## A raw IS loaded and every row still renders blank — issue 0451's fourth
       ## indistinguishable cause. Saying "These results were already loaded."
@@ -1554,6 +1606,15 @@ proc cadence::annot_mode {mode} {
             return
           }
           set state loaded
+          ## issue 2354: the file the session offered is on the window now, and
+          ## the session is told so (ase::ui::annot_put_note), as it notes the
+          ## file it puts up itself: its next run that fails or is stopped then
+          ## takes the file off, and the key above knows it for the session's.
+          ## Measured without this line: `6` put the session's results up, the
+          ## next run failed with annotation on, and the numbers stayed.
+          if {[lindex $cand 2] eq {ase} && [llength [info commands ::ase::ui::annot_put_note]]} {
+            catch {::ase::ui::annot_put_note [cadence::_annot_session_key] $path}
+          }
         } else {
           set state failed
         }
@@ -1625,6 +1686,17 @@ proc cadence::annot_mode {mode} {
   ## what comes back is whether the declutter rung actually hid anything on this
   ## press -- measured at the rung, not inferred from the mask.
   set hid [cadence::_annot_declutter_refresh]
+
+  ## issue 2354: values that were taken off are said where the designer looks
+  ## after a run (the Command window and the session window), whole; the
+  ## status line, whose label shows a part of a line that long and would cut
+  ## the cure off, holds the short form (cadence::_annot_gone_short). The
+  ## order is the one of cadence::_annot_say: the status line last.
+  if {$state eq {gone}} {
+    cadence::_annot_ciw [cadence::_annot_msg $mask $state $path $types $cmsgs $hid] warn
+    catch {xschem statusmsg -hold [cadence::_annot_fit [cadence::_annot_gone_short $path]]}
+    return
+  }
 
   ## LAST, so nothing above can overwrite it, and HELD so pointer motion cannot.
   catch {xschem statusmsg -hold [cadence::_annot_fit [cadence::_annot_msg $mask $state $path $types $cmsgs $hid]]}

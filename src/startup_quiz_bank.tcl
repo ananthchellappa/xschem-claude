@@ -10616,6 +10616,29 @@ startup_quiz::add ase-tran-temp-schedule {
          && [P_body ::ase::ui::arg_summary {ase::ui::tsched_summary $sim $row}]}
 }
 
+startup_quiz::add ase-tran-infotimes {
+  type mc  kind howto  topic {ASE-L Choose Analyses}
+  q   {A transient of an ASE-L bench is to show, on the schematic, the gm and the current
+       of every transistor as they are 5 ns into the run. What gives them?}
+  a   {{5n in the tran form's 'Operating points at times (infotimes)'; then Annotate > Transient Operating Points}
+       {Results > Annotate > Operating Point info, with the viewer's cursor at 5 ns}
+       {A second bench whose transient stops at 5 ns}
+       {Nothing: a device has such values only at the operating point}}
+  ok  0
+  why {The form of tran takes a list of times (infotimes in Cadence's form). The
+       simulator keeps every device's operating point at each time the run reaches.
+       Results > Annotate > Transient Operating Points puts the values of a kept time
+       on the sheet, each block headed by its time (several kept: a list asks which).
+       The field is live when the ngspice chosen says it has the feature; else it is
+       greyed and says why.}
+  proof {[P_proc ::ase::ui::annot_top_show] && [P_proc ::ase::itimes_report]
+         && [P_has src/ase.tcl {label {Operating points at times (infotimes)}}]
+         && [P_body ::ase::ui::lbl_annot_top_menu {Transient Operating Points}]
+         && [P_body ::ase::backend::ngspice::tran_infotimes {$word=}]
+         && [P_has src/op_annot.tcl {$w time $tcap}]
+         && [P_body ::ase::ui::annot_top_picked {ase::ui::annot_top_ask $key $times}]}
+}
+
 # ---------------------------------------------------------------------- This quiz
 startup_quiz::add quiz-switch {
   type mc  kind howto  topic {This quiz}

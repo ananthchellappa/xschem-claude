@@ -6836,7 +6836,8 @@ proc ase::preset_answer_for {st {ask 0}} {
 # is followed by ONE more ask; the opening of a form asks once (`again` 0).
 proc ase::preset_answer_run {sim state {again 1}} {
   if {![llength [ase::preset_rows $sim $state]] \
-      && ![llength [ase::tsched_rows $sim $state]]} { return [dict create known 0 why notasked] }
+      && ![llength [ase::tsched_rows $sim $state]] \
+      && ![llength [ase::itimes_rows $sim $state]]} { return [dict create known 0 why notasked] }
   set f [ase::preset_answer_for $state 1]
   if {$again && [ase::preset_moment $f]} {
     ## the first start of a program after a rest is the slow one: what the
@@ -7715,6 +7716,753 @@ proc ase::tsched_words {sim state row f} {
   return [$hk $p $toks $st]
 }
 
+# ─── THE DEVICES' OPERATING POINTS AT CHOSEN TIMES OF A TRANSIENT (issue 2354) ─
+#
+# An ngspice that states `capability.tran-infotimes` takes, behind the words of
+# a `tran` line, the word of Spectre's transient options that Cadence's ADE-L
+# shows as `infotimes`:
+#     infotimes=[t1 t2 ...]
+# single times in seconds. At each time that the run reaches, the simulator
+# keeps every node, every branch and every value of every device that its
+# `show` prints, in a second plot `Infotimes Snapshot` beside the plot of the
+# run (its paper: doc/claude/specs/tran-infotimes.md of that tree, section
+# 5.14). MEASURED on 18 December 2026 on the staged build of ver_55, inside a
+# `.control` block as this deck runs a transient: the plot is in memory when
+# `tran` returns, the variable `infotimes_plot` names it, the transient's plot
+# stays the current one, and `write <file> {$infotimes_plot}.all` writes it as
+# a file of one plot without making it the current plot.
+#
+# ONE FIELD OF THE ANALYSIS DECLARES THE PART, with the key `snap times`. It
+# names `feature`, the line of the executable's own answer that offers the
+# part; `word`, the word of the line; and `stop` and `uic`, the fields of the
+# analysis's own stop time and of its `uic` word, against which a time is held
+# that the run will not reach (ase::itimes_outside). An empty field is the
+# analysis without the part: nothing is read, checked or written for it, no
+# key is stored, and its line is the line of before.
+#
+# NO TEMPLATE SPENDS IT (`spentby`): the word is `name=[...]`.
+# ase::itimes_words spells it through the adapter and the adapter's deck
+# appends it to the analysis line, behind the words of a schedule of the
+# temperature (issue 2334) where the row has one.
+#
+# ⚠ WHAT REACHES THE DECK is what reaches it of a schedule, by the same reader
+# (ase::tsched_token): only tokens that are numbers in the simulator's own
+# spelling, only for a list that reads, only where a believed answer of the
+# executable states the feature. The place that writes RAISES for anything
+# else; the doors refuse such a bench first, in a sentence with a cure
+# (ase::itimes_read_offences, ase::itimes_feature_offences).
+#
+# ⚠ WHY A BENCH IS REFUSED WHERE THE EXECUTABLE DOES NOT STATE THE FEATURE.
+# MEASURED on 18 December 2026 on the stock ngspice 45.2: `tran 0.1n 20n uic
+# infotimes=[2n 5n 12n]` inside `.control` ends with status 0 and not one
+# word, and there is no second plot: a run that looks like the run asked for
+# and kept nothing. Without `uic` the same line is `Error: unknown parameter
+# on .tran - ignored` and the transient is not run.
+#
+# WHERE THE VALUES ARE KEPT. The deck writes the second plot into a file of
+# its own beside the results file (ase::itimes_path), at every checkpoint of a
+# long transient and when the transient ends, so that a run that Stop ended
+# has the times it reached. It is no plot of the results file: every reader of
+# that file reads what it read. Results > Save copies it with the result
+# (ase::saved_artifacts), and a run that starts deletes the one of the run
+# before (ase::run_deck).
+
+# The part's field of a type: `{field <n> feature <key> word <word> stop <n>
+# uic <n>}` (the last two where the field names them), or {} for a type that
+# declares no such part.
+proc ase::itimes_field {sim type} {
+  set e [ase::analysis_entry $sim $type]
+  if {$e eq {} || ![dict exists $e fields]} { return {} }
+  foreach fd [dict get $e fields] {
+    if {![dict exists $fd snap] || [dict get $fd snap] ne {times} \
+        || ![dict exists $fd name]} { continue }
+    set out [dict create field [dict get $fd name]]
+    foreach k {feature word stop uic} {
+      if {[dict exists $fd $k]} { dict set out $k [dict get $fd $k] }
+    }
+    foreach k {feature word} { if {![dict exists $out $k]} { return {} } }
+    return $out
+  }
+  return {}
+}
+
+# 1 when the row's field holds something (a blank text is an empty field).
+proc ase::itimes_on {sim row} {
+  set s [ase::itimes_field $sim [ase::state_get $row type]]
+  if {$s eq {}} { return 0 }
+  set n [dict get $s field]
+  return [expr {[dict exists $row $n] && [string trim [dict get $row $n]] ne {} ? 1 : 0}]
+}
+
+# THE LIST OF ONE ROW AS IT IS READ, a dict:
+#   on     1 when the field holds something; every key below is there only then
+#   words  the tokens as typed, square brackets off (what goes on the line)
+#   times  the same as numbers, in seconds, in the order typed
+#   bad    {} for a list the simulator reads, else `{<field> <reason> <own>}`:
+#          the FIRST reason, in the simulator's own order and words (item 6 of
+#          its paper's section 5.14; `own` 1), and for a token that is no
+#          number the sentence the forms have for a text that is no number
+#          (`own` 0)
+# A token is read by the reader of a schedule's times (ase::tsched_token): a
+# number in the simulator's own spelling with its scale factors, so a design
+# variable's name, a braced expression and a comma between two times are
+# refused as they are there. Square brackets round the list are read as
+# blanks, as the simulator reads them.
+#
+# A time that the run will not reach is no reason: the simulator drops it with
+# a warning and runs (ase::itimes_outside says it in the form).
+#
+# ONE REASON MORE, LAST, AND NOT OF THE SIMULATOR'S TABLE: more times than the
+# line can hold, by the bound the executable states for the words behind its
+# command (the adapter's `command_words_max`, as for a schedule's pairs:
+# ase::itimes_line_words). An executable that says it has no bound is held to
+# none.
+# The cure for a word of the field that is no number, as a clause.
+proc ase::itimes_cure {w} {
+  if {[string first , $w] >= 0} {
+    return "separate the times with spaces, and write a decimal point, not a comma"
+  }
+  return "type each time as a number (5n, 1.5e-6); a design variable is not read here"
+}
+
+proc ase::itimes_read {sim row {f {}}} {
+  set type [ase::state_get $row type]
+  set s [ase::itimes_field $sim $type]
+  if {$s eq {} || ![ase::itimes_on $sim $row]} { return [dict create on 0] }
+  set fld [dict get $s field]
+  set sufs {}
+  catch {
+    set hk [ase::backend_hook $sim si_suffixes]
+    if {$hk ne {}} { set sufs [$hk] }
+  }
+  set words [regexp -all -inline {\S+} [string map {\[ { } \] { }} [dict get $row $fld]]]
+  set out [dict create on 1 words $words times {} bad {}]
+  set word [dict get $s word]
+  set vals {}
+  foreach w $words {
+    set r [ase::tsched_token $w $sufs]
+    if {$r eq {bad}} {
+      ## the refusal names its cure: a comma between two times and the name of
+      ## a design variable are the two words a designer types here that are
+      ## no number. A comma is not taken as a separator: `1,5n` would be read
+      ## as two times where a decimal comma was meant.
+      dict set out bad [list $fld "[ase::analysis_emit_msg fill \
+        [ase::field_caption $sim $type $fld] [ase::preset_clip $w]]: [ase::itimes_cure $w]" 0]
+      return $out
+    }
+    lappend vals [lindex $r 1]
+  }
+  if {![llength $vals]} {
+    dict set out bad [list $fld "$word has no values: it takes the times at which the values\
+ of the devices are kept" 1]
+    return $out
+  }
+  foreach t $vals {
+    if {$t in {inf -inf}} {
+      dict set out bad [list $fld "$word has a time that is not finite: $t s" 1]
+      return $out
+    }
+  }
+  ## A TIME NAMED TWICE IS ONE TIME: the simulator keeps one row for it, so
+  ## the line read back, the line of the deck and the count after the run
+  ## hold it once, in its first spelling. Two spellings are one time where
+  ## ase::itimes_index would match them (twelve significant digits).
+  set seen {} ; set w1 {} ; set v1 {}
+  foreach w $words t $vals {
+    set k [format %.12g $t]
+    if {[lsearch -exact $seen $k] >= 0} { continue }
+    lappend seen $k ; lappend w1 $w ; lappend v1 $t
+  }
+  set words $w1 ; set vals $v1
+  dict set out words $words
+  dict set out times $vals
+  set lw [ase::itimes_line_words $sim $row $s $words $f]
+  if {[llength $lw] == 3 && [lindex $lw 1] > [lindex $lw 0]} {
+    lassign $lw max total cmd
+    set n [llength $vals]
+    set fit [expr {$n - ($total - $max)}]
+    if {$fit < 0} { set fit 0 }
+    dict set out bad [list $fld "$word has too many times, $n: at most $fit fit on the line of\
+ this analysis (the simulator takes at most $max words behind $cmd)" 1]
+  }
+  return $out
+}
+
+# THE LENGTH OF A ROW'S LINE WITH ITS LIST, AGAINST THE MOST THE SIMULATOR
+# TAKES: `{<most> <words> <command>}`, or {} where there is no bound or the
+# line cannot be made (the shape and the rule of ase::tsched_line_words, whose
+# header says where the bound comes from). The words counted are the
+# analysis's own, those of its schedule of the temperature where the row has
+# one that reads, and the list's.
+proc ase::itimes_line_words {sim row s words {f {}}} {
+  set out {}
+  catch {
+    set hk [ase::backend_hook $sim command_words_max]
+    if {$f eq {}} { catch {set f [ase::preset_answer_kept $sim]} }
+    set most [$hk $f]
+    if {![regexp {^[1-9][0-9]*$} $most]} { return {} }
+    set own [regexp -all -inline {\S+} [ase::analysis_line $sim $row]]
+    if {![llength $own]} { return {} }
+    set n [expr {[llength $own] - 1}]
+    catch {
+      set ts [ase::tsched_fields $sim [ase::state_get $row type]]
+      set td [ase::tsched_read $sim $row $f]
+      if {[dict get $td on] && [dict get $td bad] eq {}} {
+        set tw [[ase::backend_hook $sim tran_schedule] [dict get $ts param] \
+                  [dict get $td words] [expr {[dict get $td h] > 0 ? [dict get $td step] : {}}]]
+        incr n [llength [regexp -all -inline {\S+} $tw]]
+      }
+    }
+    set sp [ase::backend_hook $sim [ase::itimes_spentby $sim [ase::state_get $row type]]]
+    incr n [llength [regexp -all -inline {\S+} [$sp [dict get $s word] $words]]]
+    set out [list $most $n [lindex $own 0]]
+  }
+  return $out
+}
+
+# The name of the adapter's hook that spells the part's word (the field's
+# `spentby`), {} where the field names none.
+proc ase::itimes_spentby {sim type} {
+  set s [ase::itimes_field $sim $type]
+  if {$s eq {}} { return {} }
+  set fd [ase::field_descriptor $sim $type [dict get $s field]]
+  if {![dict exists $fd spentby]} { return {} }
+  return [dict get $fd spentby]
+}
+
+# THE TIMES OF A LIST THAT THE RUN WILL NOT REACH, as their tokens in the order
+# typed, where that can be told before the run: a time below 0; a time later
+# than the stop time, where the row's stop time is one plain number (the
+# simulator takes a time within a millionth of a millionth of the stop time as
+# the stop time, so such a time is not named); the time 0 on a row that runs
+# with `uic`. {} for a row with no list, for a list that does not read, and
+# for what cannot be told (a stop time that is no plain number). The
+# simulator's rule is section 3 of its paper; it drops such a time with one
+# warning line and runs.
+proc ase::itimes_outside {sim row {d {}}} {
+  if {$d eq {}} { set d [ase::itimes_read $sim $row] }
+  if {![dict get $d on] || ![llength [dict get $d times]]} { return {} }
+  set s [ase::itimes_field $sim [ase::state_get $row type]]
+  set stop {}
+  catch {
+    set hk [ase::backend_hook $sim si_suffixes]
+    set txt [string trim [ase::state_get $row [dict get $s stop]]]
+    if {![regexp {\s} $txt]} {
+      set r [ase::tsched_token $txt [$hk]]
+      if {[lindex $r 0] eq {ok} && [lindex $r 1] > 0} { set stop [lindex $r 1] }
+    }
+  }
+  set uic 0
+  catch { if {[ase::state_get $row [dict get $s uic]] eq {1}} { set uic 1 } }
+  set out {}
+  foreach w [dict get $d words] t [dict get $d times] {
+    if {$t < 0 || ($uic && $t == 0)} { lappend out $w ; continue }
+    if {$stop ne {} && $t > $stop && ($t - $stop) > 1e-12 * $stop} { lappend out $w }
+  }
+  return $out
+}
+
+# WHAT THE FORM UNDERSTOOD, IN ONE LINE: how many times, which, and how many
+# of them the run will not reach where that can be told (ase::itimes_outside);
+# or the first reason for which the list cannot be read. {} for a row with no
+# list. A long list is said by its first times and its count.
+proc ase::itimes_says {sim row {f {}}} {
+  set d [ase::itimes_read $sim $row $f]
+  if {![dict get $d on]} { return {} }
+  if {[dict get $d bad] ne {}} { return [lindex [dict get $d bad] 1] }
+  set words [dict get $d words]
+  set n [llength $words]
+  if {$n > 8} {
+    set t "$n times: [join [lrange $words 0 7] {, }], …"
+  } else {
+    set t "$n [expr {$n == 1 ? {time} : {times}}]: [ase::variant_join $words]"
+  }
+  set out [ase::itimes_outside $sim $row $d]
+  set k [llength $out]
+  if {$k} {
+    set s [ase::itimes_field $sim [ase::state_get $row type]]
+    set type [ase::state_get $row type]
+    set why "below 0, or later than '[ase::field_caption $sim $type [dict get $s stop]]'"
+    catch {
+      if {[ase::state_get $row [dict get $s uic]] eq {1}} {
+        append why ", or 0 with '[ase::field_caption $sim $type [dict get $s uic]]'"
+      }
+    }
+    set which [expr {$k > 8 ? "[join [lrange $out 0 7] {, }], …" : [ase::variant_join $out]}]
+    append t ". $k of them [expr {$k == 1 ? {is} : {are}}] outside the run ($why) and\
+ [expr {$k == 1 ? {is} : {are}}] dropped by the simulator: $which"
+    if {$k == $n} { append t ". No operating point is kept" }
+  }
+  return $t
+}
+
+# THE OFFENCES OF A ROW WHOSE LIST CANNOT BE READ, as `{schedule <field>
+# <clause>}` tuples in the shape of ase::analysis_emit_check, with the token
+# of a schedule that cannot be read (ase::tsched_read_offences), so that every
+# door keeps, words and counts it as it does that one: the simulator ends a
+# run on such a line too. `state` and `ai` name the row by its handle where
+# the caller has them.
+proc ase::itimes_read_offences {sim row {state {}} {ai {}} {f {}}} {
+  if {$f eq {} && $state ne {}} { catch {set f [ase::preset_answer_for $state 0]} }
+  set d [ase::itimes_read $sim $row $f]
+  if {![dict get $d on] || [dict get $d bad] eq {}} { return {} }
+  set type [ase::state_get $row type]
+  set who {}
+  if {$state ne {} && [string is integer -strict $ai] && $ai >= 0} {
+    set hd {}
+    catch {set hd [ase::analysis_handle $state $ai]}
+    if {$hd ne {}} { set who "($hd) " }
+  }
+  lassign [dict get $d bad] fld why own
+  if {!$own} { return [list [list schedule $fld "$who$why"]] }
+  return [list [list schedule $fld "${who}cannot read the times of\
+ '[ase::field_caption $sim $type $fld]': $why"]]
+}
+
+# THE OFFENCE OF A ROW WHOSE LIST THE EXECUTABLE IN FORCE DOES NOT SAY IT CAN
+# KEEP, under the answer `f`: one `{preset <field> <clause>}` tuple, or {}. The
+# rule, the token and the two cures' shape are those of a schedule
+# (ase::tsched_feature_offences): for every reason for which no answer is
+# believed but `notasked`, the reason's own sentence with its cure and a
+# second cure, to empty the field; where the program gave no answer this
+# time, the moment's words and the door's one cure.
+proc ase::itimes_feature_offences {sim row state ai f {door run}} {
+  if {![ase::itimes_on $sim $row]} { return {} }
+  set type [ase::state_get $row type]
+  set s [ase::itimes_field $sim $type]
+  set feat [dict get $s feature]
+  if {[ase::feature_is $f $feat]} { return {} }
+  set tok {}
+  set g [ase::feature_get $f $feat]
+  if {![dict get $g measured] && [dict exists $g why]} { set tok [dict get $g why] }
+  if {$tok eq {notasked}} { return {} }
+  set fld [dict get $s field]
+  set cap [ase::field_caption $sim $type $fld]
+  set who {}
+  if {$state ne {} && [string is integer -strict $ai] && $ai >= 0} {
+    set h {}
+    catch {set h [ase::analysis_handle $state $ai]}
+    if {$h ne {}} { set who "($h) " }
+  }
+  set what "${who}keeps the devices' operating points at times of the run ($cap)"
+  set why [string trim [ase::feature_why_not $f $feat]]
+  if {[string index $why end] eq {.}} { set why [string range $why 0 end-1] }
+  if {[lsearch -exact [ase::features_moment] $tok] >= 0 || $tok eq {noplace}} {
+    set cut [string first {, so this is not offered} $why]
+    if {$cut > 0} { set why [string range $why 0 [expr {$cut - 1}]] }
+    if {$why ne {}} { set why "[string tolower [string index $why 0]][string range $why 1 end]" }
+    set cure [expr {$door eq {run} ? {press Run again} : {do it again}}]
+    return [list [list preset $fld "$what, and $why: $cure"]]
+  }
+  return [list [list preset $fld "$what: $why, or empty '$cap'"]]
+}
+
+# THE ENABLED ANALYSES OF THE BENCH THAT HAVE A LIST, as their indices: the
+# rows a door asks the executable for (ase::preset_answer_run).
+proc ase::itimes_rows {sim state} {
+  set out {}
+  set ai -1
+  foreach row [ase::state_get $state analyses] {
+    incr ai
+    if {[ase::state_get $row enabled 0] ne {1}} { continue }
+    if {[ase::itimes_on $sim $row]} { lappend out $ai }
+  }
+  return $out
+}
+
+# The sentences of those rows' offences under the answer `f`, each `the <type>
+# analysis <clause>`: the deck's own last check (as ase::tsched_refusals).
+proc ase::itimes_refusals {sim state f {door deck}} {
+  set out {}
+  set rows [ase::state_get $state analyses]
+  foreach ai [ase::itimes_rows $sim $state] {
+    set row [lindex $rows $ai]
+    foreach off [concat [ase::itimes_feature_offences $sim $row $state $ai $f $door] \
+                        [ase::itimes_read_offences $sim $row $state $ai $f]] {
+      set c "the [ase::state_get $row type] analysis [lindex $off 2]"
+      if {[lsearch -exact $out $c] < 0} { lappend out $c }
+    }
+  }
+  return $out
+}
+
+# THE WORD OF ONE ROW'S LIST FOR ITS ANALYSIS LINE: `infotimes=[t1 t2 ...]`,
+# each time as it was typed. {} for a row with no list: its line is the line
+# of before.
+#
+# ⚠ THE PLACE THAT WRITES THE WORD CHECKS IT ITSELF. It raises where no
+# believed answer of the executable states the feature, where the list does
+# not read, and for any token that is no number in the simulator's own
+# spelling; never a line without the word, which would run and keep nothing
+# with no word.
+proc ase::itimes_words {sim state row f} {
+  set d [ase::itimes_read $sim $row $f]
+  if {![dict get $d on]} { return {} }
+  set type [ase::state_get $row type]
+  set s [ase::itimes_field $sim $type]
+  set cap [ase::field_caption $sim $type [dict get $s field]]
+  if {![ase::feature_is $f [dict get $s feature]]} {
+    return -code error "ase: the $type analysis keeps the devices' operating points at times of\
+ the run ($cap), and no answer of the simulator states [dict get $s feature], so no line can be\
+ written for it"
+  }
+  if {[dict get $d bad] ne {}} {
+    return -code error "ase: the $type analysis [lindex [lindex [ase::itimes_read_offences $sim $row {} {} $f] 0] 2],\
+ so no line can be written for it"
+  }
+  set w [dict get $s word]
+  if {![regexp {^[a-z][a-z0-9_]*$} $w]} {
+    return -code error "ase: the $type analysis names '[ase::preset_clip $w]' as the word of\
+ its times, which is no word a line can carry"
+  }
+  set sufs {}
+  catch {
+    set hk [ase::backend_hook $sim si_suffixes]
+    if {$hk ne {}} { set sufs [$hk] }
+  }
+  ## every token once more, here: nothing but a number reaches the command
+  ## block if the reader above ever changes
+  set toks {}
+  foreach t [dict get $d words] {
+    if {[lindex [ase::tsched_token $t $sufs] 0] ne {ok}} {
+      return -code error "ase: the $type analysis holds '[ase::preset_clip $t]' among its times,\
+ which is no number the simulator can be given, so no line can be written for it"
+    }
+    lappend toks $t
+  }
+  set hk {}
+  catch {set hk [ase::backend_hook $sim [ase::itimes_spentby $sim $type]]}
+  if {$hk eq {} || [info commands $hk] eq {}} {
+    return -code error "ase: the $type analysis keeps the devices' operating points at times of\
+ the run ($cap), and this simulator's adapter has no way to write that, so no line can be\
+ written for it"
+  }
+  return [$hk $w $toks]
+}
+
+# <rundir>/<cell>_ase.infotimes -- the file the deck writes the second plot of
+# a transient into, beside the results file and never in it (the header
+# above ase::itimes_field). A WRITER's path, as ase::ckpt_path is: it raises
+# for a state with no design cell, and every core caller catches.
+proc ase::itimes_path {state} {
+  if {![dict exists $state design cell]} {
+    return -code error "ase: state design has no cell (itimes_path)"
+  }
+  set cell [dict get $state design cell]
+  return [file join [ase::rundir $state] ${cell}_ase.infotimes]
+}
+# The path it is WRITTEN to before it is renamed into place, for the reason
+# ase::ckpt_tmp_path gives: a Stop that lands inside a write must leave the
+# file of the checkpoint before.
+proc ase::itimes_tmp_path {state} {
+  return "[ase::itimes_path $state].tmp"
+}
+
+# A READER's path: the file that holds the second plot of the transient whose
+# results file is `rawpath` (the last run's, a saved result's, or a file
+# picked by its path), or {} where there is none beside it.
+proc ase::itimes_file_of {rawpath} {
+  if {$rawpath eq {}} { return {} }
+  set p "[file rootname $rawpath].infotimes"
+  if {![file isfile $p]} { return {} }
+  return $p
+}
+
+# WHAT SUCH A FILE HOLDS, read from its bytes (no database of a window is
+# touched, as ase::cap_raw_plots reads): a dict
+#   title  the file's `Title:` line
+#   vars   `{<name> <type>}` of every variable behind the scale, in file order
+#   times  the scale `time` of every row, in seconds
+#   row    the values of row `want` behind the scale, in the order of `vars`
+#          ({} with `want` below 0, or beyond the rows)
+# or {} for a file that is not there, that holds no plot `Infotimes Snapshot`
+# with real values and `time` as its scale, or whose counts and bytes do not
+# agree (a write cut short). The LAST such plot of the file is read. A binary
+# file is stepped through by its header's counts (native doubles: the file was
+# written on this machine); a file in letters is read line by line.
+proc ase::itimes_scan {path {want -1}} {
+  if {$path eq {} || ![file isfile $path]} { return {} }
+  if {[catch {open $path r} fh]} { return {} }
+  fconfigure $fh -translation binary
+  set best {}
+  set title {} ; set name {} ; set np -1 ; set nv -1 ; set cx 0
+  set vars {} ; set invars 0 ; set have 0
+  while {[gets $fh rawline] >= 0} {
+    set line [string trimright $rawline "\r"]
+    if {[string match {Title:*} $line]} { set title [string trim [string range $line 6 end]] ; continue }
+    if {[string match {Plotname:*} $line]} {
+      set have 1
+      set name [string trim [string range $line 9 end]]
+      set np -1 ; set nv -1 ; set cx 0 ; set vars {} ; set invars 0
+      continue
+    }
+    if {!$have} { continue }
+    if {[string match {Flags:*} $line]} {
+      set invars 0
+      if {[string first complex [string tolower $line]] >= 0} { set cx 1 }
+      continue
+    }
+    if {[string match {No. Variables:*} $line]} {
+      set invars 0
+      set v [string trim [string range $line 14 end]]
+      set nv [expr {[string is integer -strict $v] ? $v : -1}]
+      continue
+    }
+    if {[string match {No. Points:*} $line]} {
+      set invars 0
+      set v [string trim [string range $line 11 end]]
+      set np [expr {[string is integer -strict $v] ? $v : -1}]
+      continue
+    }
+    if {[string match {Variables:*} $line]} { set invars 1 ; continue }
+    set bin [string match {Binary:*} $line]
+    if {$bin || [string match {Values:*} $line]} {
+      set invars 0
+      set mine [expr {[string equal -nocase $name {Infotimes Snapshot}] && !$cx \
+                      && $np > 0 && $nv > 1 && [llength $vars] == $nv \
+                      && [string equal -nocase [lindex [lindex $vars 0] 0] time]}]
+      set times {} ; set row {} ; set whole 1
+      if {$bin} {
+        if {$np <= 0 || $nv <= 0} { continue }
+        if {!$mine} {
+          catch {seek $fh [expr {$np * $nv * ($cx ? 16 : 8)}] current}
+          continue
+        }
+        ## the bytes the header counts must all be in the file: a seek past
+        ## the end of a file is no error, so the rows are counted first
+        set left -1
+        catch {set left [expr {[file size $path] - [tell $fh]}]}
+        if {$left < $np * $nv * 8} {
+          set whole 0
+          catch {seek $fh 0 end}
+        }
+        for {set r 0} {$whole && $r < $np} {incr r} {
+          if {$r == $want} {
+            set blob [read $fh [expr {$nv * 8}]]
+            if {[string length $blob] != $nv * 8} { set whole 0 ; break }
+            binary scan $blob d* vals
+            lappend times [lindex $vals 0]
+            set row [lrange $vals 1 end]
+          } else {
+            set blob [read $fh 8]
+            if {[string length $blob] != 8} { set whole 0 ; break }
+            binary scan $blob d t
+            lappend times $t
+            if {[catch {seek $fh [expr {($nv - 1) * 8}] current}]} { set whole 0 ; break }
+          }
+        }
+      } else {
+        ## letters: `<index>\t<value>` for a row's scale, a bare `\t<value>`
+        ## for each value behind it; np times nv numbers, then the next plot
+        set got 0
+        set need [expr {$np > 0 && $nv > 0 ? $np * $nv : 0}]
+        set cur {}
+        while {$got < $need && [gets $fh rawline] >= 0} {
+          set t [string trim $rawline]
+          if {$t eq {}} { continue }
+          lappend cur [lindex [split $t "\t "] end]
+          incr got
+          if {[llength $cur] == $nv} {
+            if {$mine} {
+              lappend times [lindex $cur 0]
+              if {[llength $times] - 1 == $want} { set row [lrange $cur 1 end] }
+            }
+            set cur {}
+          }
+        }
+        if {$got < $need} { set whole 0 }
+        if {$mine} {
+          foreach t $times { if {![string is double -strict $t]} { set whole 0 } }
+          foreach t $row { if {![string is double -strict $t]} { set whole 0 } }
+        }
+      }
+      if {$mine && $whole && [llength $times] == $np} {
+        set best [dict create title $title vars [lrange $vars 1 end] times $times row $row]
+      }
+      continue
+    }
+    if {$invars} {
+      set f [split [string trim $line] "\t"]
+      if {[lindex $f 1] ne {}} { lappend vars [list [lindex $f 1] [lindex $f 2]] }
+    }
+  }
+  catch {close $fh}
+  return $best
+}
+
+# The times such a file holds, in seconds, in the order of its rows: the times
+# the run REACHED. {} for a file that holds none.
+proc ase::itimes_times {path} {
+  set d [ase::itimes_scan $path]
+  if {$d eq {}} { return {} }
+  return [dict get $d times]
+}
+
+# A TIME AS A DESIGNER READS IT: twelve figures at most, with the scale
+# factor of the simulator's own spelling where the time has one (`5n`,
+# `1.5u`, `2m`); `0` for 0. The number said is the number of the file: no
+# figure is rounded away that twelve figures hold.
+proc ase::itimes_fmt {t} {
+  if {![string is double -strict $t]} { return $t }
+  if {$t == 0} { return 0 }
+  set a [expr {abs($t)}]
+  foreach {mul suf} {1.0 {} 1e-3 m 1e-6 u 1e-9 n 1e-12 p 1e-15 f} {
+    if {$a >= $mul * 0.9999999999995} {
+      return "[format %.12g [expr {$t / $mul}]]$suf"
+    }
+  }
+  return [format %.12g $t]
+}
+
+# THE ROW OF SUCH A FILE WHOSE TIME IS `t`, as its index, or -1: the two are
+# compared as decimals of twelve figures (a time typed as `5n` and the scale
+# of the row the simulator made at it are one time and two spellings).
+proc ase::itimes_index {times t} {
+  if {![string is double -strict $t]} { return -1 }
+  set want [format %.12g $t]
+  set i -1
+  foreach x $times {
+    incr i
+    if {[string is double -strict $x] && [format %.12g $x] eq $want} { return $i }
+  }
+  return -1
+}
+
+# THE FILE A ROW OF THE SECOND PLOT IS HANDED TO THE SCHEMATIC IN: beside the
+# file `src` it is made from, one for each of them. The schematic's
+# annotation reads an operating point from a results file; this is one, of
+# one point, made by ase::itimes_op_write.
+proc ase::itimes_op_path {src} {
+  return "$src.op"
+}
+
+# 1 when `path` is named as such a file is.
+proc ase::itimes_op_is {path} {
+  return [string match {*.infotimes.op} [file tail $path]]
+}
+
+# MAKE THAT FILE from row `k` of `src`: a results file of ONE plot, `Operating
+# Point`, one point, with every variable of the row but the scale, each under
+# its own name and type and with the row's own number, bit for bit (a binary
+# file of native doubles). Written beside its name and renamed into place.
+# -> the time of the row. It raises with a plain reason for a file or a row
+# that is not there and for a folder that takes no file.
+proc ase::itimes_op_write {src k dst} {
+  set d [ase::itimes_scan $src $k]
+  if {$d eq {} || ![string is integer -strict $k] || $k < 0 \
+      || $k >= [llength [dict get $d times]] \
+      || [llength [dict get $d row]] != [llength [dict get $d vars]]} {
+    return -code error "[file tail $src] holds no such time"
+  }
+  set t [lindex [dict get $d times] $k]
+  set tmp "$dst.tmp"
+  if {[catch {
+    set fh [open $tmp w]
+    fconfigure $fh -translation binary
+    set title [dict get $d title]
+    if {$title eq {}} { set title {transient operating point} }
+    puts -nonewline $fh "Title: $title\n"
+    puts -nonewline $fh "Date: [clock format [clock seconds] -format {%a %b %d %H:%M:%S  %Y}]\n"
+    puts -nonewline $fh "Plotname: Operating Point\n"
+    puts -nonewline $fh "Flags: real\n"
+    puts -nonewline $fh "No. Variables: [llength [dict get $d vars]]\n"
+    puts -nonewline $fh "No. Points: 1\n"
+    puts -nonewline $fh "Variables:\n"
+    set i 0
+    foreach v [dict get $d vars] {
+      puts -nonewline $fh "\t$i\t[lindex $v 0]\t[lindex $v 1]\n"
+      incr i
+    }
+    puts -nonewline $fh "Binary:\n"
+    puts -nonewline $fh [binary format d* [dict get $d row]]
+    close $fh
+    file rename -force -- $tmp $dst
+  } err]} {
+    catch {close $fh}
+    catch {file delete -- $tmp}
+    return -code error $err
+  }
+  return $t
+}
+
+# WHAT THE DESIGNER IS TOLD AFTER A RUN WHOSE TRANSIENT NAMED TIMES, through
+# the channel every other result note uses (ase::echo: the Command window and
+# the action log). Nothing for a run with no list. In this order:
+#   * every line the SIMULATOR wrote about the word, as it wrote it (its
+#     warning that names how many times lie outside the run and the first of
+#     them is printed when the line is read, into the run's log; a log is
+#     where nobody looks for it);
+#   * one sentence that says at how many of the named times the operating
+#     points were kept, which they are, and where they are put on the
+#     schematic; or that none was kept and why. `how` says how the run ended
+#     where it did not finish (`failed`, `stopped`): the sentence then says
+#     that the points were kept before that. After a point of a campaign it
+#     names the point's folder and not the entry of Results > Annotate, which
+#     reads a plain run's points.
+# The count is the FILE's (ase::itimes_times of ase::itimes_path), never the
+# form's: a run that Stop ended keeps the times it reached.
+# -> the lines said. Advisory: its caller catches it, nothing reads its answer.
+proc ase::itimes_report {sim state logtext {how {}}} {
+  set out {}
+  set rows [ase::itimes_rows $sim $state]
+  if {![llength $rows]} { return $out }
+  set arows [ase::state_get $state analyses]
+  set row [lindex $arows [lindex $rows end]]
+  set type [ase::state_get $row type]
+  set s [ase::itimes_field $sim $type]
+  set cap [ase::field_caption $sim $type [dict get $s field]]
+  set word [dict get $s word]
+  foreach ln [split $logtext "\n"] {
+    set ln [string trim $ln]
+    if {[regexp -nocase "^(warning|error|note):\\s*$word\\M" $ln] && [lsearch -exact $out "the simulator says: $ln"] < 0} {
+      lappend out "the simulator says: $ln"
+    }
+  }
+  set named [llength [dict get [ase::itimes_read $sim $row] times]]
+  set kept {}
+  catch {set kept [ase::itimes_times [ase::itimes_path $state]]}
+  set k [llength $kept]
+  ## `how`: {} for a run that finished, `failed` or `stopped` for one that did
+  ## not: what it kept, it kept before its end, and the sentence says so
+  set ended {}
+  switch -- $how {
+    failed  { set ended { before it failed} }
+    stopped { set ended { before it was stopped} }
+  }
+  ## A POINT OF A CAMPAIGN keeps its points in the point's own folder, and
+  ## Results > Annotate reads the points of a plain run only: the sentence
+  ## names the folder and not that door
+  set point 0
+  catch {set point [dict exists [ase::state_get $state sweep] index]}
+  if {$k} {
+    set said {}
+    foreach t $kept { lappend said [ase::itimes_fmt $t] }
+    set head "the transient kept its devices' operating points at $k of the $named\
+ [expr {$named == 1 ? {time} : {times}}] named in '$cap' ([ase::variant_join $said])$ended."
+    if {$point} {
+      lappend out "$head They are in this point's folder ([file dirname [ase::itimes_path $state]]);\
+ Results > Annotate reads the points of a plain run only."
+    } else {
+      lappend out "$head Results > Annotate > Transient Operating Points puts them on the schematic."
+    }
+  } elseif {$how eq {failed}} {
+    lappend out "the transient kept no operating point of its devices: the run failed before\
+ any of the $named [expr {$named == 1 ? {time} : {times}}] named in '$cap' was written (a run\
+ that fails keeps what its last checkpoint wrote, and a run too short for checkpoints\
+ nothing)."
+  } elseif {$how eq {stopped}} {
+    lappend out "the transient kept no operating point of its devices: the run was stopped\
+ before any of the $named [expr {$named == 1 ? {time} : {times}}] named in '$cap' was written (a\
+ run that is stopped keeps what its last checkpoint wrote)."
+  } else {
+    lappend out "the transient kept no operating point of its devices: the run reached none\
+ of the $named [expr {$named == 1 ? {time} : {times}}] named in '$cap' (a time outside the\
+ run)."
+  }
+  foreach l $out { ::ase::echo "ase: $l" note }
+  return $out
+}
+
 # THE KEYS AN ANALYSIS ROW CARRIES THAT ARE NOT SETTINGS -- the ONE answer, so
 # that no surface has to keep its own. Issue 1450.
 #
@@ -8127,6 +8875,12 @@ proc ase::analysis_emit_check {sim row {state {}} {ai {}}} {
   catch {
     foreach _o [ase::tsched_read_offences $sim $row $state $ai] { lappend out $_o }
   }
+  # --- 2354: THE TIMES OF THE ROW'S OPERATING POINTS THAT CANNOT BE READ ----
+  # Spent by no template either (the header above ase::itimes_field): read
+  # for a row whose field holds something and for no other.
+  catch {
+    foreach _o [ase::itimes_read_offences $sim $row $state $ai] { lappend out $_o }
+  }
   set _swk [ase::dc_sweep_kind $row $sim]
   if {$_swk in {temp component}} {
     set _swn [string trim [ase::state_get $row source]]
@@ -8181,6 +8935,15 @@ proc ase::analysis_emit_check {sim row {state {}} {ai {}}} {
     catch {
       if {[ase::tsched_on $sim $row]} {
         foreach _o [ase::tsched_feature_offences $sim $row $state $ai \
+                      [ase::preset_answer_for $state 0] $::ase::preset_door] { lappend out $_o }
+      }
+    }
+    ## --- 2354: TIMES OF OPERATING POINTS THE EXECUTABLE DOES NOT SAY IT KEEPS
+    ## As the schedule above, and only for a row whose field holds something
+    ## (ase::itimes_feature_offences).
+    catch {
+      if {[ase::itimes_on $sim $row]} {
+        foreach _o [ase::itimes_feature_offences $sim $row $state $ai \
                       [ase::preset_answer_for $state 0] $::ase::preset_door] { lappend out $_o }
       }
     }
@@ -28460,6 +29223,16 @@ proc ase::run_deck {state netlistfile {callback {}}} {
   ## state with no design cell, the shape the two lines above already tolerate.
   catch {file delete -- [ase::ckpt_path $state]}
   catch {file delete -- [ase::ckpt_tmp_path $state]}
+  ## 2354: AND THE FILE OF A TRANSIENT'S OPERATING POINTS AT TIMES OF THE RUN,
+  ## its temp, and the one-point file made from it for the schematic, for the
+  ## checkpoint's reason: the deck writes the file only for a transient that
+  ## has such times and reached one, so one left by the run before would be
+  ## read as this run's, and Results > Annotate > Transient Operating Points
+  ## would put the values of another circuit on the sheet. Caught for
+  ## ase::itimes_path's raise on a state with no design cell.
+  catch {file delete -- [ase::itimes_path $state]}
+  catch {file delete -- [ase::itimes_tmp_path $state]}
+  catch {file delete -- [ase::itimes_op_path [ase::itimes_path $state]]}
   ## §7f (issue 1442): AND THE EFFECTIVE-SETTINGS SIDECAR, for the
   ## rawfile's reason with the sharpest version of it in the batch. The deck
   ## APPENDS to it (`set >> path`), so a file left over from the previous run is
@@ -29290,6 +30063,11 @@ proc ase::run_done {logpath state callback {meta {}}} {
     ase::ckpt_report $csim $state $data
   }
   catch {ase::reconcile_report $state $runstate}
+  ## 2354: AND WHAT THE RUN KEPT OF THE TIMES ITS TRANSIENT NAMED, with the
+  ## simulator's own lines about them. CAUGHT, for the reason the reports above
+  ## are: advisory, read by nothing downstream.
+  catch {ase::itimes_report [ase::state_get $state simulator] $state $data \
+           [expr {$stoprun ? {stopped} : ($exitcode != 0 ? {failed} : {})}]}
   ## --- §7f (issue 1442): AND WHAT THE SIMULATOR ACTUALLY USED ---------------
   ## ⚠ AFTER reconciliation AND BEFORE THE `finished` LINE, because it is about
   ## the settings rather than the results and because the last line the user
@@ -30190,7 +30968,9 @@ proc ase::saved_artifacts {state} {
   if {[file isfile $raw]} { dict set out raw $raw }
   if {[file isfile $log]} { dict set out log $log }
   # always, when present
-  foreach ext {raw log plotmap meas spice runstate raw.ckpt effective cosim} {
+  ## (`infotimes`, issue 2354: the operating points a transient kept at times
+  ## of the run, ase::itimes_path)
+  foreach ext {raw log plotmap meas spice runstate raw.ckpt effective cosim infotimes} {
     set p [file join $dir ${cell}_ase.$ext]
     if {[file isfile $p]} { lappend copy [list $p [file tail $p]] }
   }
@@ -40264,6 +41044,9 @@ namespace eval ase::backend::ngspice {
       ## issue 2334: and a schedule of a transient that the executable does not
       ## say it can run, or that cannot be read (ase::tsched_refusals)
       set rdpref [concat $rdpref [ase::tsched_refusals $rdpsim $state $rdpreset]]
+      ## issue 2354: and times of a transient's operating points that it does
+      ## not say it keeps, or that cannot be read (ase::itimes_refusals)
+      set rdpref [concat $rdpref [ase::itimes_refusals $rdpsim $state $rdpreset]]
     }
     if {[info exists rdpref] && [llength $rdpref]} {
       return -code error "ase: [lindex $rdpref 0]; nothing was rendered"
@@ -41140,6 +41923,32 @@ namespace eval ase::backend::ngspice {
         return -code error "[lindex [split $_tsw "\n"] 0]; nothing was rendered"
       }
       if {$_tsw ne {}} { append aline " $_tsw" }
+      ## --- 2354: THE TIMES OF THIS ANALYSIS'S OPERATING POINTS, BEHIND THOSE ---
+      ## (`infotimes=[...]`: the devices' values are kept at times of a
+      ## transient). Nothing for a row whose field is empty. ⚠ NOT UNDER A
+      ## `catch` THAT GOES ON, for the schedule's reason: the writer raises
+      ## (ase::itimes_words), and a line without the word would run and keep
+      ## nothing with no word.
+      if {[catch {ase::itimes_words $_prn $state $a $rdpreset} _itw]} {
+        return -code error "[lindex [split $_itw "\n"] 0]; nothing was rendered"
+      }
+      if {$_itw ne {}} {
+        append aline " $_itw"
+        ## ONE FILE PER RUN, AND IT IS THE LAST SUCH ANALYSIS'S OR NONE: a row
+        ## that names times, behind an earlier one that did, removes the
+        ## earlier one's file before it runs. Without this line a later
+        ## transient that reaches none of its times left the earlier one's
+        ## points in the file, and the sentence after the run counted them
+        ## against the later one's list.
+        if {[info exists _it_rows] && $_it_rows > 0} {
+          set _it_rm [snapshot_lines $state]
+          foreach _itl [dict get $_it_rm pre] {
+            if {[lsearch -exact $lines $_itl] < 0} { lappend lines $_itl }
+          }
+          lappend lines [dict get $_it_rm remove]
+        }
+        incr _it_rows
+      }
       lappend lines $aline
       ## --- 1433 (6f): THE CHECKPOINT LOOP ------------------------------------
       ## Every line of it is measured, and four of them are the difference
@@ -41231,6 +42040,16 @@ namespace eval ase::backend::ngspice {
         foreach _ckl [concat $_ck_pre $_ck_spre $_ck_fpre] {
           if {[lsearch -exact $lines $_ckl] < 0} { lappend lines $_ckl }
         }
+        ## issue 2354: a transient that keeps its devices' operating points at
+        ## times of the run writes the file of them at each checkpoint too
+        ## (snapshot_lines); its escapes stand above the loop with the others
+        set _it_ck {}
+        if {$_itw ne {}} {
+          set _it_ck [snapshot_lines $state]
+          foreach _ckl [dict get $_it_ck pre] {
+            if {[lsearch -exact $lines $_ckl] < 0} { lappend lines $_ckl }
+          }
+        }
         lappend lines {while ckdone = 0}
         lappend lines "  if length($ckv) >= \$cktgt"
         lappend lines {    unset appendwrite}
@@ -41245,6 +42064,13 @@ namespace eval ase::backend::ngspice {
         ## block exists to prevent.
         lappend lines "    write $_ck_t"
         lappend lines "    shell mv -f $_ck_st $_ck_sf"
+        if {$_it_ck ne {}} {
+          ## issue 2354: the times reached so far, for a run that Stop ends
+          lappend lines {    if $?infotimes_plot}
+          lappend lines "      [dict get $_it_ck write]"
+          lappend lines "      [dict get $_it_ck move]"
+          lappend lines {    end}
+        }
         lappend lines {    set appendwrite}
         lappend lines "    echo [ase::ckpt_marker done] \$cktgt"
         lappend lines {    let cknext = cknext + ckstep}
@@ -41450,6 +42276,33 @@ namespace eval ase::backend::ngspice {
       ## golden moves.
       if {$type eq {tran} && [dict size $evnodes]} {
         foreach _el [event_lines $state $evnodes] { lappend lines $_el }
+      }
+      ## --- 2354: THE FILE OF THIS TRANSIENT'S OPERATING POINTS ----------------
+      ## A row that keeps the devices' values at times of the run
+      ## (`infotimes=[...]` on its line) has a second plot in memory when the
+      ## analysis returns, named by the simulator's variable `infotimes_plot`,
+      ## where the run reached a time of the list. It goes into a file of its
+      ## own beside the results file (snapshot_lines says why and how), whole,
+      ## over what the checkpoints wrote.
+      ##   * BELOW THE `$sim_status` GUARD: a transient that failed has `quit 1`
+      ##     before this line;
+      ##   * AT THE END OF THE ROW'S BLOCK, for the reason of the lines above:
+      ##     nothing another issue pinned by its place moves;
+      ##   * UNDER `if $?infotimes_plot`: a run that reached no time has no such
+      ##     plot and no such variable, and writes no file.
+      ## Nothing for a row with no list, so the deck of every such bench is the
+      ## deck of before.
+      if {$_itw ne {}} {
+        set _it_end [snapshot_lines $state]
+        foreach _itl [dict get $_it_end pre] {
+          if {[lsearch -exact $lines $_itl] < 0} { lappend lines $_itl }
+        }
+        lappend lines {if $?infotimes_plot}
+        lappend lines {  unset appendwrite}
+        lappend lines "  [dict get $_it_end write]"
+        lappend lines "  [dict get $_it_end move]"
+        lappend lines {  set appendwrite}
+        lappend lines {end}
       }
     }
     # waveform-viewer raw artifact (item 11 D3): with a .control block,
@@ -44905,6 +45758,20 @@ $_leg
   # node ends where 125 degrees put it; the same line behind `uic` likewise.
   # Sections P and N of tests/headless/test_ase_tran_temp_schedule_2334.tcl
   # measure both again.
+  #
+  # ─── `tran`'s OPERATING POINTS AT TIMES OF THE RUN (issue 2354) ─────────────
+  #
+  # ONE FIELD, LAST, under the dynamic parameter: the times at which the
+  # simulator keeps every device's operating point, on an ngspice that states
+  # `capability.tran-infotimes` (the fork's ver_55; its paper is
+  # doc/claude/specs/tran-infotimes.md of that tree). The word is Cadence's:
+  # ADE-L's transient options have a field `infotimes`, a list of single
+  # times, and the field's label keeps it. The header above ase::itimes_field
+  # says what the keys `snap`, `feature`, `word`, `stop` and `uic` are, where
+  # the values are kept, and why a bench with times is refused on an
+  # executable that does not state the feature. Sections P and N of
+  # tests/headless/test_ase_tran_infotimes_2354.tcl measure the simulator
+  # again.
     return [dict create \
       op [dict create \
         label op  baseline 1  registered 1  seed_enabled 1  emitorder 0  viewrank 10 \
@@ -44977,7 +45844,12 @@ $_leg
                 {name param_vec kind pairs depends {dynparam 1} sched pairs \
                              label {Parameter vector} spentby tran_schedule} \
                 {name param_step kind time depends {dynparam 1} sched step \
-                             label {Update step} unit s spentby tran_schedule}} \
+                             label {Update step} unit s spentby tran_schedule} \
+                {name infotimes kind times snap times \
+                             feature capability.tran-infotimes word infotimes \
+                             stop stop uic uic \
+                             label {Operating points at times (infotimes)} \
+                             spentby tran_infotimes}} \
         emit   {{role analysis tmpl {tran @step @stop @tstart? @tmax? @uic!}}} \
         results {viewer {kind sweep}} \
         salvage {points ::ase::backend::ngspice::tran_points vector time} \
@@ -47886,6 +48758,50 @@ $_leg
     set out "param=$param param_vec=\[[join $pairs { }]\]"
     if {$step ne {}} { append out " param_step=$step" }
     return $out
+  }
+
+  # THE WORD OF THE TIMES AT WHICH A TRANSIENT KEEPS ITS DEVICES' OPERATING
+  # POINTS (issue 2354; core's ase::itimes_words calls this with a word and
+  # tokens it has checked, each a number in this simulator's own spelling):
+  # `infotimes=[t1 t2 ...]`. It stands behind the `tran` line's own words and
+  # behind those of a schedule of the temperature. MEASURED on the staged
+  # build of ver_55, 18 December 2026: the word is taken before and behind
+  # `uic` and before and behind `param=temp param_vec=[...]`.
+  proc tran_infotimes {word times} {
+    return "$word=\[[join $times { }]\]"
+  }
+
+  # THE LINES THAT PUT THE SECOND PLOT OF SUCH A TRANSIENT INTO ITS OWN FILE
+  # (issue 2354), as a dict: `pre` the `setcs` lines a path needs (they stand
+  # where a line of them stands: above a loop), `write` and `move` the two
+  # lines. The caller puts them under `if $?infotimes_plot`, with `appendwrite`
+  # unset.
+  #
+  # ⚠ `write <file> {$infotimes_plot}.all`, NOT `setplot`. MEASURED on the
+  # staged build of ver_55, 18 December 2026, in the checkpoint loop of
+  # render_deck with stops after 50, 100, 150 and 200 points and four times
+  # on the line: the file holds one plot `Infotimes Snapshot` with 1, 2, 3, 3
+  # and at the end 4 rows; it is byte for byte the file that `setplot
+  # $infotimes_plot` and a bare `write` give; and the current plot is the
+  # transient's at every stop and at the end, so every line of the deck that
+  # works on the current plot (the checkpoint's write, the guard, the
+  # measurements, the walk) works on what it worked on. The simulator's paper
+  # (section 5.5) says the second plot is never made the current one by the
+  # simulator; this deck does not make it either.
+  #
+  # ⚠ THROUGH A `.tmp` AND `shell mv -f`, for the checkpoint's reason (the
+  # header above ase::ckpt_tmp_path): a Stop is a kill, and one that lands in
+  # a write must leave the file the checkpoint before wrote.
+  proc snapshot_lines {state} {
+    set f [::ase::itimes_path $state]
+    set t [::ase::itimes_tmp_path $state]
+    lassign [path_word $t aseitt 0] p1 wt
+    lassign [shell_word $t aseitt] p2 st
+    lassign [shell_word $f aseitf] p3 sf
+    return [dict create pre [concat $p1 $p2 $p3] \
+              write "write $wt {\$infotimes_plot}.all" \
+              move "shell mv -f $st $sf" \
+              remove "shell rm -f $sf"]
   }
 
   # THE MOST WORDS AN EXECUTABLE OF THIS SIMULATOR TAKES BEHIND `tran` ON A
@@ -51029,6 +51945,7 @@ echo [::ase::effective_marker end]
     preset_card_word    ::ase::backend::ngspice::preset_card_word \
     preset_line_word    ::ase::backend::ngspice::preset_line_word \
     tran_schedule       ::ase::backend::ngspice::tran_schedule \
+    tran_infotimes      ::ase::backend::ngspice::tran_infotimes \
     command_words_max   ::ase::backend::ngspice::command_words_max \
     meas_kinds          ::ase::backend::ngspice::meas_kinds \
     meas_analyses       ::ase::backend::ngspice::meas_analyses \

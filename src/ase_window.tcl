@@ -736,6 +736,8 @@ proc ase::ui::open {key lib cell view} {
   # Run is dropped here)
   unset -nocomplain ::ase::ui::runstale($key)
   bind $top <FocusIn> "+[list catch [list ase::ui::runstale_lift $key]]"
+  # issue 2354: the status bar's words about a kept time follow the sheet
+  bind $top <FocusIn> "+[list catch [list ase::ui::annot_top_bar $key]]"
   ase::ui::touch $key
   # item 16: the real user close entry points route through close_request (the
   # dirty-session save prompt); ase::ui::close stays the teardown primitive
@@ -808,6 +810,11 @@ proc ase::ui::close {key} {
   # issue 1909: what the last Find found goes with the session, window or not
   variable varfind
   catch {unset varfind($key)}
+  # issue 2354: and the record of a kept time of its transient whose values a
+  # schematic shows (the values stay on that schematic, under their caption,
+  # as a closed session's operating point stays)
+  variable topview
+  catch {dict unset topview $key}
   if {![dict exists $wins $key]} { return }
   set top [dict get $wins $key]
   set campkeep {}
@@ -1399,6 +1406,15 @@ proc ase::ui::build {key top} {
   $top.mb.results.annotate add checkbutton -label {Transient Node Voltages (at cursor)} \
     -variable ::ase::ui::annot($key,tran) -state disabled \
     -command [list ase::ui::annot_apply $key tran]
+  # ISSUE 2354 -- THE FOURTH ENTRY, with the label of Cadence's ADE-L: the
+  # devices' operating points that a transient kept at times of the run
+  # (`infotimes` in its form), one of those times on the schematic. A
+  # CHECKBUTTON and BUILT DISABLED as the three above; it owns no bit of the
+  # mask (the header above ase::ui::lbl_annot_top_menu says how it lives with
+  # them and why).
+  $top.mb.results.annotate add checkbutton -label [ase::ui::lbl_annot_top_menu] \
+    -variable ::ase::ui::annot($key,top) -state disabled \
+    -command [list ase::ui::annot_top_picked $key]
   $top.mb.results add cascade -label Annotate -menu $top.mb.results.annotate
   # ── STAGE 10a / issue 1460: THE NODES THAT DID NOT CONVERGE, ON THE CANVAS.
   #
@@ -2889,7 +2905,9 @@ proc ase::ui::arg_summary {row {sim {}}} {
       ## schedule of the temperature), said short: its words stand on the
       ## analysis line in the deck, and forty pairs would push the line out of
       ## the column (ase::ui::tsched_summary).
-      return "$line$vb[ase::ui::nz_summary $sim $row][ase::ui::preset_summary $sim $row][ase::ui::tsched_summary $sim $row]"
+      ## issue 2354: AND THE TIMES AT WHICH IT KEEPS ITS DEVICES' OPERATING
+      ## POINTS, said by their count (ase::ui::itimes_summary).
+      return "$line$vb[ase::ui::nz_summary $sim $row][ase::ui::preset_summary $sim $row][ase::ui::tsched_summary $sim $row][ase::ui::itimes_summary $sim $row]"
     }
     ## ⚠ NO DECK LINE: SAY WHY, DO NOT DUMP THE KEYS. Issue 1420, and it is the
     ## OTHER half of this batch's acceptance criterion. The fallback below lists
@@ -10778,6 +10796,18 @@ proc ase::ui::annot_menu_sync {key} {
   set annot($key,op)   [expr {($mask & 1) ? 1 : 0}]
   set annot($key,volt) [expr {($mask & 2) ? 1 : 0}]
   set annot($key,tran) [expr {($mask & 4) ? 1 : 0}]
+  # 2354: the fourth entry. It can be pressed wherever the three can, and
+  # also where a transient that Stop ended left its kept operating points and
+  # no results file, and while it is ticked (so that it can be unticked). Its
+  # tick is no bit: it is on while the values of this session's kept time are
+  # on the sheet (ase::ui::annot_top_shown).
+  set top4 0
+  catch {set top4 [ase::ui::annot_top_shown $key]}
+  set st4 $st
+  if {!$hr && ($top4 || [ase::ui::annot_top_src $key] ne {})} { set st4 normal }
+  catch {$m entryconfigure [ase::ui::lbl_annot_top_menu] -state $st4}
+  set annot($key,top) $top4
+  catch {ase::ui::annot_top_bar $key}
   return
 }
 
@@ -10902,8 +10932,33 @@ proc ase::ui::annot_ensure_loaded {key {force 0}} {
     }
     if {$ours} { set same 0 }
   }
+  ## issue 2354: A RESULTS FILE THAT THIS SESSION PUT ON THE WINDOW ITSELF, AND
+  ## THAT IS NOT ITS RESULT IN VIEW ANY MORE, COMES OFF (ase::ui::annot_put_is).
+  ## After a run that failed or that Stop ended the session has no results
+  ## file (the run deleted the one of the run before), and after Session >
+  ## Load State its result in view is the loaded state's, or none. The
+  ## predicate below called the file on the window current in both cases (it
+  ## is unchanged, or it is gone and nothing is offered in its place), and the
+  ## numbers of the run before, or of the state before, stayed on the sheet
+  ## under the tick. Only a file THIS proc attached for THIS session is
+  ## recorded: a database from anywhere else is trusted as before.
+  if {$same && $na ne {} && $na ne $np && [ase::ui::annot_put_is $key $na]} { set same 0 }
+  ## issue 2354: the values of a kept time of the transient (Results > Annotate
+  ## > Transient Operating Points) are asked first: while that entry is ticked
+  ## they are this session's numbers on the sheet, and a one-point file of
+  ## them that is not to stay is taken off as a database of this session's
+  ## that is out of date (ase::ui::annot_top_here)
+  set tophere {}
+  catch {set tophere [ase::ui::annot_top_here $key]}
+  switch -- $tophere {
+    keep { return }
+    drop { set same 0 }
+  }
   if {$same && [::op_annot::db_current $path]} { return }
-  if {$ann} { ::op_annot::db_detach }
+  if {$ann} {
+    ::op_annot::db_detach
+    catch {ase::ui::annot_put_note $key {}}
+  }
   if {$path eq {}} { return }
   # ⚠ issue 0838: A STALE RAW IS NOT ATTACHED. `last_rawfile` answers "the raw
   # path, if the file exists" and deliberately stays that loose — the three
@@ -10946,8 +11001,177 @@ proc ase::ui::annot_ensure_loaded {key {force 0}} {
   set att [::op_annot::db_attach $path $level]
   if {![lindex $att 0]} {
     catch {::ase::echo [ase::ui::annot_fail_msg $path [lindex $att 1]] error}
+  } else {
+    catch {ase::ui::annot_put_note $key $path}
   }
   return
+}
+
+# ISSUE 2354 -- WHICH RESULTS FILE A SESSION PUT ON A DESIGN WINDOW.
+# ase::ui::annot_ensure_loaded records the file it attached, by the window it
+# attached it to, and asks at its next call whether the file on the window is
+# still that one. It is the one thing that tells "numbers this session put
+# here" from a database the user loaded from somewhere else, where the session
+# has no results file to compare with (a run that failed, a state just
+# loaded). The record of a window goes when that proc takes the file off.
+namespace eval ase::ui {
+  ## design window -> {session key, the results file, normalized}
+  variable annot_put
+  if {![info exists annot_put]} { set annot_put [dict create] }
+}
+proc ase::ui::annot_put_note {key path} {
+  variable annot_put
+  set win {}
+  catch {set win [xschem get current_win_path]}
+  if {$win eq {}} { return 0 }
+  if {$path eq {}} {
+    catch {dict unset annot_put $win}
+    return 0
+  }
+  if {[catch {file normalize $path} np]} { return 0 }
+  dict set annot_put $win [list $key $np]
+  return 1
+}
+# 1 when `na` (normalized) is the file session `key` put on the current window.
+proc ase::ui::annot_put_is {key na} {
+  variable annot_put
+  set win {}
+  catch {set win [xschem get current_win_path]}
+  if {$win eq {} || ![dict exists $annot_put $win]} { return 0 }
+  lassign [dict get $annot_put $win] k p
+  return [expr {$k eq $key && $p eq $na ? 1 : 0}]
+}
+
+# ISSUE 2354 -- ASKED BY THE ANNOTATION KEYS (cadence::annot_mode in
+# utils/annot_mode.tcl: `6` and `Alt-6`), IN THE CONTEXT OF THE WINDOW THE KEY
+# WAS PRESSED IN, BEFORE THEY SHOW WHAT THAT WINDOW HOLDS: is the file on the
+# window one that a session put there itself, and no longer that session's
+# result in view?
+# A run that ends with annotation switched off asks nothing and takes nothing
+# off (ase::ui::annot_refresh_here), and Session > Load State with annotation
+# off the same: the file of the run before, or of the state before, stays on
+# the window under a mask that shows nothing, and the key that switches
+# annotation on again showed its numbers.
+#   {}      no: a database from anywhere else, a file whose session is closed,
+#           or the session's result in view. Trusted as before.
+#   run     yes, and the session has no results now where that file was (a run
+#           that failed or was stopped leaves none)
+#   state   yes, and the session's results are somewhere else now and there
+#           are none (a state loaded with another run directory)
+#   other   yes, and the session has another result in view: the key goes on
+#           as with a database of its own that is out of date
+# Both files a session puts on a window are judged: its results file
+# (ase::ui::annot_put_note) and the one-point file of a kept time of its
+# transient (ase::ui::annot_top_attach), the latter as
+# ase::ui::annot_top_here judges it. The results file is the session's by the
+# note of it, which the session writes where it puts the file up and the key
+# where it puts up the file the session offered it.
+# WHERE THE ANSWER IS YES THE SESSION'S RECORDS OF THE FILE GO HERE (the note;
+# the kept time's record, and with it the tick, the status bar's words and a
+# list that is up), because the key takes the file off. Where the session has
+# no results nothing is said here: the key says its one sentence. Where it has
+# another result in view, a kept time's entry says why it went off.
+proc ase::ui::annot_put_gone {} {
+  variable annot_put
+  variable topview
+  variable topwin
+  set win {}
+  catch {set win [xschem get current_win_path]}
+  set na {}
+  catch {set na [file normalize [xschem raw rawfile]]}
+  if {$win eq {} || $na eq {}} { return {} }
+  if {[ase::itimes_op_is $na]} {
+    if {![dict exists $topwin $win]} { return {} }
+    set key [dict get $topwin $win]
+    if {![ase::session_exists $key] || ![dict exists $topview $key]} { return {} }
+    set r [dict get $topview $key]
+    if {[file normalize [dict get $r op]] ne $na} { return {} }
+    set src [ase::ui::annot_top_src $key]
+    set times [ase::itimes_times $src]
+    if {$src eq [dict get $r src] && [ase::ui::annot_top_stat $src] eq [dict get $r stat]
+        && [ase::itimes_index $times [dict get $r t]] >= 0
+        && ![ase::ui::annot_top_stale $key $src]} { return {} }
+    set why other
+    set hr 0
+    catch {set hr [ase::has_results $key]}
+    if {![llength $times] && !$hr} {
+      ## by the PATH the session's kept points are written to now, there or not
+      set sp {}
+      catch {set sp [file normalize [ase::itimes_path [ase::result_state $key]]]}
+      set why [expr {$sp eq [file normalize [dict get $r src]] ? {run} : {state}}]
+    }
+    set t [ase::itimes_fmt [dict get $r t]]
+    set same [expr {$src eq [dict get $r src]}]
+    ase::ui::annot_top_forget $key
+    if {$why eq {other}} {
+      ## THE ENTRY NEVER GOES OFF WITHOUT ITS SENTENCE. Where the session has
+      ## another result in view the key says only which file it put up, so the
+      ## entry says here why its tick went, as at every place it goes off: the
+      ## reasons of ase::ui::annot_top_here, and one of its own where that
+      ## result holds the time too (the key does not make the values again:
+      ## the entry picked again does).
+      if {[ase::ui::annot_top_stale $key $src]} {
+        set say "its kept points are from an earlier run than the circuit now on screen"
+      } elseif {![llength $times]} {
+        set say "the result in view kept no operating points of its transient"
+      } elseif {[ase::itimes_index $times [dict get $r t]] < 0} {
+        set say "the result in view did not keep that time"
+      } elseif {$same} {
+        set say "a newer result is in view; tick the entry again to see that time of the new run"
+      } else {
+        set say "another result is in view; tick the entry again to see that time of it"
+      }
+      catch {::ase::echo [ase::ui::lbl_annot_top_down $t $say] note}
+    }
+    return $why
+  }
+  if {![dict exists $annot_put $win]} { return {} }
+  lassign [dict get $annot_put $win] key p
+  if {$p ne $na} { return {} }
+  if {![ase::session_exists $key]} {
+    dict unset annot_put $win
+    return {}
+  }
+  set np {}
+  catch {set np [file normalize [ase::last_rawfile $key]]}
+  if {$np eq $na} { return {} }
+  set why other
+  if {$np eq {}} {
+    set lp {}
+    catch {set lp [file normalize [ase::live_rawpath $key]]}
+    set why [expr {$lp eq $na ? {run} : {state}}]
+  }
+  dict unset annot_put $win
+  return $why
+}
+
+# ISSUE 2354 -- THE OTHER SESSION WINDOWS THAT READ THE RESULTS FILE A RUN OF
+# SESSION `key` WRITES: the same cell in the same run directory (two state
+# views of one bench). When a run of one of them ends, the result in view of
+# each of the others has changed under it, and each asks the question a change
+# of its result in view asks (ase::ui::annot_view_idle), at idle, in front of
+# the running session's own question, so that a window whose values go says
+# its own reason (its result in view did not keep the time, or there is none)
+# and not that another window put values there. A second xschem on the run
+# directory is not reached.
+proc ase::ui::annot_peers {key} {
+  variable wins
+  set mine {}
+  catch {set mine [file normalize [ase::live_rawpath $key]]}
+  if {$mine eq {}} { return {} }
+  set out {}
+  dict for {k top} $wins {
+    if {$k eq $key} { continue }
+    set p {}
+    catch {set p [file normalize [ase::live_rawpath $k]]}
+    if {$p ne {} && $p eq $mine} { lappend out $k }
+  }
+  return $out
+}
+proc ase::ui::annot_peers_idle {key} {
+  foreach k [ase::ui::annot_peers $key] {
+    after idle [list ase::ui::annot_view_idle $k]
+  }
 }
 
 # ISSUE 0684, THE HALF THAT REACHES THE DISPLAY WITH NO GESTURE AT ALL.
@@ -11218,6 +11442,610 @@ proc ase::ui::annot_apply {key which} {
   catch {xschem redraw}
   ase::ui::annot_menu_sync $key
   return
+}
+
+# --- Results > Annotate > Transient Operating Points (issue 2354) -------------
+#
+# THE FOURTH ENTRY, with the label of Cadence's ADE-L. A transient whose form
+# names times in `infotimes` keeps every device's operating point at each of
+# them that the run reaches (the header above ase::itimes_field in
+# src/ase.tcl). This entry puts the values of ONE of those times on the
+# schematic the way `Operating Point info` puts the operating point's.
+#
+# HOW IT LIVES WITH THE THREE ENTRIES THAT ARE THERE. The three own the three
+# bits of the design's one mask: what is SHOWN (the devices' values and branch
+# currents; the node voltages; a transient's node voltages at a cursor). This
+# entry owns no bit. It says WHICH RESULT the first two show: ticked, the
+# values of the transient at the chosen time; unticked, the run's operating
+# point, as before. So
+#   * ticking it turns `Operating Point info` on where it is off (through
+#     ase::ui::annot_apply, the one writer of the mask), and leaves `DC Node
+#     Voltages` as it is: with that one ticked too, the node voltages on the
+#     sheet are those of the chosen time;
+#   * unticking it puts the run's operating point back under the two entries
+#     as they stand; unticking one of THEM hides what it shows and leaves this
+#     entry as it is;
+#   * the third entry (at a cursor) is not touched by it.
+# The reason for no fourth bit: the values of a kept time ARE an operating
+# point (every device value `show` prints, every node, every branch), and the
+# sheet has one place where a device's operating point is drawn. A bit of its
+# own would need a second set of texts on every symbol, or two results drawn
+# into one text.
+#
+# HOW THE VALUES REACH THE SHEET. The schematic's annotation reads an operating
+# point from a results file (op_annot::db_attach). ASE-L makes one from the
+# chosen row: a file of one plot `Operating Point`, one point, every variable
+# of the row under its own name with the row's own number
+# (ase::itimes_op_write), in the session's own run directory (never in a saved
+# result's folder), and attaches it. Everything that reads an operating point
+# then reads these values: the devices' blocks, the branch currents, the node
+# voltages, one level down as well.
+#
+# THE CHOSEN TIME IS SEEN WHILE ITS VALUES ARE UP: as the first row of every
+# device's block on the sheet (`time = 5n`: op_annot::text, by the caption
+# this code records for the file), in the session window's status bar behind
+# `State:` (ase::ui::annot_top_suffix), and in the sentence said when the
+# values go up.
+#
+# THE VALUES ARE THE RESULT IN VIEW'S, OR THEY GO. Every place that asks
+# whether the sheet's numbers are the session's (ase::ui::annot_ensure_loaded:
+# a tick, the end of a run however it ended, another result in view, a state
+# loaded, the end of a run of another session window on the same results
+# file) asks ase::ui::annot_top_here first. The annotation keys of the
+# schematic (`6`, `Alt-6`) ask ase::ui::annot_put_gone before they show what a
+# window holds, for the doors that were passed with annotation switched off.
+# While this entry is ticked the file is made again from the result now in
+# view where that holds the chosen time; where it does not (a run that kept no
+# times or not that one, a run that failed or was stopped and left no result,
+# a state loaded that has none), the entry goes off with one sentence, said
+# once, and the two entries show that result's operating point, or nothing
+# where there is no result.
+
+namespace eval ase::ui {
+  ## session key -> {t <seconds> src <the file of kept operating points> stat
+  ## <its size and time when the one-point file was made> op <the one-point
+  ## file> win <the design window>}; design window -> the session whose values
+  ## it shows
+  variable topview
+  variable topwin
+  if {![info exists topview]} { set topview [dict create] }
+  if {![info exists topwin]} { set topwin [dict create] }
+}
+
+# The entry's label: ADE-L's.
+proc ase::ui::lbl_annot_top_menu {} { return {Transient Operating Points} }
+
+# The file of the operating points that the transient of the result in view
+# kept, or {} where it kept none. By the results file's PATH, on disk or not:
+# a transient that Stop ended has written this file at its checkpoints and may
+# have written no results file.
+proc ase::ui::annot_top_src {key} {
+  set p {}
+  catch {
+    set st [ase::result_state $key]
+    set p [ase::itimes_file_of [[ase::backend_hook [ase::state_get $st simulator] raw_file] $st]]
+  }
+  return $p
+}
+
+# The size and the time of a file, for "is it the file the values were made
+# from"; {} for a file that is not there.
+proc ase::ui::annot_top_stat {path} {
+  if {[catch {list [file size $path] [file mtime $path]} s]} { return {} }
+  return $s
+}
+
+# 1 when the kept points in `src` are from an earlier run than the deck of the
+# result in view (the deck was written again and no run of it kept points
+# since): the rule of ase::results_stale for the results file, asked of this
+# file. Whatever cannot be judged (no deck, a time that cannot be read) is 0.
+proc ase::ui::annot_top_stale {key src} {
+  if {$src eq {}} { return 0 }
+  set st {}
+  catch {set st [ase::result_state $key]}
+  if {$st eq {}} { return 0 }
+  set deck {}
+  catch {set deck [ase::deck_file $st]}
+  if {$deck eq {} || ![file isfile $deck]} { return 0 }
+  if {[catch {file mtime $src} rt] || [catch {file mtime $deck} dt]} { return 0 }
+  return [expr {$rt < $dt ? 1 : 0}]
+}
+
+# 1 when the values of a kept time of session `key` are what its design window
+# shows: its record stands and the window's record names this session.
+proc ase::ui::annot_top_is {key} {
+  variable topview
+  variable topwin
+  if {![dict exists $topview $key]} { return 0 }
+  set win [ase::ui::annot_design_win $key]
+  if {$win eq {} || ![dict exists $topwin $win]} { return 0 }
+  return [expr {[dict get $topwin $win] eq $key ? 1 : 0}]
+}
+
+# 1 while the values of a kept time of session `key` are ON THE SHEET of its
+# design window: its record stands for the window (ase::ui::annot_top_is: the
+# window shows the design, and names this session) and the design's mask
+# shows something of an operating point (the devices' values or the node
+# voltages; with neither on, nothing of the kept time is drawn). THE MENU'S
+# TICK AND THE STATUS BAR'S WORDS ARE THIS ONE ANSWER, so that neither says
+# more than the sheet shows. No context switch (ase::ui::annot_mask).
+proc ase::ui::annot_top_shown {key} {
+  if {![ase::ui::annot_top_is $key]} { return 0 }
+  set m 0
+  catch {set m [ase::ui::annot_mask $key]}
+  return [expr {($m & 3) ? 1 : 0}]
+}
+
+# The chosen time as it is said, {} while its values are not on the sheet.
+proc ase::ui::annot_top_time {key} {
+  variable topview
+  if {![ase::ui::annot_top_shown $key]} { return {} }
+  return [ase::itimes_fmt [dict get $topview $key t]]
+}
+
+# The status bar's `State:` segment follows the answer above at the moments
+# nothing tells the session window (the design's window showing another
+# sheet, a key of the schematic that changed its mask): asked when the
+# Annotate submenu is posted and when the session window gets the keyboard.
+# Only for a session that holds a record, and only where the words differ.
+proc ase::ui::annot_top_bar {key} {
+  variable topview
+  variable wins
+  variable meta
+  if {![dict exists $topview $key] || ![dict exists $wins $key]} { return 0 }
+  set lab [dict get $wins $key].status.state
+  if {[catch {winfo exists $lab} ex] || !$ex} { return 0 }
+  set view [lindex [dict get $meta $key] 2]
+  set want "State: $view[ase::ui::result_view_suffix $key][ase::ui::annot_top_suffix $key]"
+  if {[$lab cget -text] eq $want} { return 0 }
+  $lab configure -text $want
+  return 1
+}
+
+# What the status bar says behind `State:` while the values are up.
+proc ase::ui::annot_top_suffix {key} {
+  ## (never a raise: the status bar is drawn through this at every refresh)
+  if {[catch {ase::ui::annot_top_time $key} t]} { return {} }
+  if {$t eq {}} { return {} }
+  return " — sheet: transient at $t"
+}
+
+# The record goes, and the caption of its file with it; a list of the kept
+# times that is up for the session goes too (the entry went off: what it
+# lists may not be what the result in view holds). Says nothing.
+proc ase::ui::annot_top_forget {key} {
+  variable topview
+  variable topwin
+  catch {ase::ui::annot_top_ask_close $key}
+  if {![dict exists $topview $key]} { return 0 }
+  set r [dict get $topview $key]
+  dict unset topview $key
+  catch {
+    if {[dict exists $topwin [dict get $r win]] && [dict get $topwin [dict get $r win]] eq $key} {
+      dict unset topwin [dict get $r win]
+    }
+  }
+  catch {unset ::op_annot::tcaption([file normalize [dict get $r op]])}
+  catch {ase::ui::refresh_status $key}
+  return 1
+}
+
+# THE SENTENCES. Each refusal names its cure.
+proc ase::ui::lbl_annot_top_none {} {
+  return "ase: [ase::ui::lbl_annot_top_menu]: the result in view kept no operating points of\
+ its transient. Name the times in the transient's form (Analyses > Choose…, tran,\
+ 'Operating points at times (infotimes)') and run again; the stop time, named there as a\
+ time, keeps the final point."
+}
+proc ase::ui::lbl_annot_top_nodesign {} {
+  return "ase: [ase::ui::lbl_annot_top_menu]: this session's design window is not open, or\
+ the editor could not go to it now, so nothing was put on a schematic. Open it with\
+ Session > Design Window and pick the entry again."
+}
+proc ase::ui::lbl_annot_top_notime {t times} {
+  set have {}
+  foreach x $times { lappend have [ase::itimes_fmt $x] }
+  if {![llength $have]} { return [ase::ui::lbl_annot_top_none] }
+  return "ase: [ase::ui::lbl_annot_top_menu]: the result in view holds no operating points\
+ at [ase::itimes_fmt $t]. It holds them at [ase::variant_join $have]: pick the entry again\
+ and choose one of those."
+}
+proc ase::ui::lbl_annot_top_stale {src} {
+  return "ase: [ase::ui::lbl_annot_top_menu]: [file tail $src] is from an earlier run than the\
+ circuit now on screen, so it was not used. Run the simulation again first."
+}
+proc ase::ui::lbl_annot_top_noask {key times} {
+  set have {}
+  foreach x $times { lappend have [ase::itimes_fmt $x] }
+  return "ase: [ase::ui::lbl_annot_top_menu]: the result in view holds operating points at\
+ [ase::variant_join $have], and this session has no window to ask in which of them is wanted.\
+ Name one: ase::ui::annot_top_show [list $key] <seconds>."
+}
+proc ase::ui::lbl_annot_top_failed {why} {
+  return "ase: [ase::ui::lbl_annot_top_menu]: the values could not be put on the schematic\
+ ([string trim $why]). Check that the run directory (Setup > Run Directory…) can be\
+ written, and pick the entry again."
+}
+proc ase::ui::lbl_annot_top_up {t n} {
+  return "ase: the schematic shows the transient's operating points at $t\
+ ([ase::ui::lbl_annot_top_menu], one of $n [expr {$n == 1 ? {time} : {times}}] the run\
+ kept). Untick the entry for the run's operating point."
+}
+proc ase::ui::lbl_annot_top_down {t why} {
+  return "ase: [ase::ui::lbl_annot_top_menu] at $t went off the schematic: $why."
+}
+
+# Another session window put its own values on the design window that showed
+# the values of session `key`'s kept time (its pick of a time, or the end of
+# its run): one window, one result. This session's record goes and it says
+# so, once, as a note: the designer did it, in the other window.
+proc ase::ui::annot_top_bumped {key} {
+  variable topview
+  if {![dict exists $topview $key]} { return 0 }
+  set t [ase::itimes_fmt [dict get $topview $key t]]
+  ase::ui::annot_top_forget $key
+  catch {::ase::echo [ase::ui::lbl_annot_top_down $t \
+    "another ASE-L window put its own values on that schematic"] note}
+  return 1
+}
+
+# A refusal of the entry, in the session window and the Command window, the
+# way an entry of the session window says a failure (ase::ui::entry_refused);
+# over a run that goes on the status word is left to the run. Then the tick
+# follows what is.
+proc ase::ui::annot_top_refuse {key msg} {
+  set keep 0
+  catch {set keep [expr {[ase::ui::status_resting $key] eq {running}}]}
+  if {[catch {ase::ui::entry_refused $key $msg 0 {} $keep}]} {
+    catch {::ase::echo $msg error}
+  }
+  catch {ase::ui::annot_menu_sync $key}
+  return 0
+}
+
+# The entry's -command. Unticked: the run's operating point comes back.
+# Ticked: a REQUEST, as the third entry's is. With one kept time the values go
+# up; with several the form of ase::ui::annot_top_ask asks which (ADE-L's
+# pop-up; in a session with no window, one sentence names the door that takes
+# the time); with none, one sentence names the cure. Tk has flipped the tick
+# already: every way out ends in ase::ui::annot_menu_sync, which puts it where
+# the truth is.
+proc ase::ui::annot_top_picked {key} {
+  variable annot
+  if {![info exists annot($key,top)] || !$annot($key,top)} {
+    return [ase::ui::annot_top_off $key]
+  }
+  set times [ase::itimes_times [ase::ui::annot_top_src $key]]
+  if {![llength $times]} { return [ase::ui::annot_top_refuse $key [ase::ui::lbl_annot_top_none]] }
+  if {[llength $times] == 1} { return [ase::ui::annot_top_show $key [lindex $times 0]] }
+  if {[ase::ui::annot_top_ask $key $times] eq {}} {
+    ## a session with no window (a script, no display): no form can ask
+    return [ase::ui::annot_top_refuse $key [ase::ui::lbl_annot_top_noask $key $times]]
+  }
+  ## the list's opening writes the tick's own line into the session log (the
+  ## menu's wrapper: `set ::ase::ui::annot(<key>,top) 0`, which given again
+  ## changes nothing) and not this entry's call, which would open the list
+  ## again: its `OK` and its `Apply` write the call that puts the values up
+  ## (ase::ui::annot_top_ask_ok)
+  catch {ase::ui::menu_opening_unlogged [list ase::ui::annot_top_picked $key]}
+  catch {ase::ui::annot_menu_sync $key}
+  return 0
+}
+
+# WHICH TIME? A small form of the session window: the kept times in a list,
+# the last one chosen (the latest the run reached), and ADE-L's row of
+# buttons: OK, Apply, Cancel. Modeless, as every form here.
+#   OK      puts the chosen time on the schematic and closes the list; Return
+#           and a double click in the list are OK
+#   Apply   puts the chosen time on the schematic and LEAVES THE LIST UP with
+#           that time selected, so that the times are stepped through without
+#           picking the entry again
+#   Cancel  closes the list and changes nothing (what Apply put up stays);
+#           Escape and the window's close button are Cancel
+# The list goes where the entry goes off (ase::ui::annot_top_forget): unticked
+# in the menu, a result in view that does not hold the time, another window's
+# values. A list left up over a newer result fails safe: Apply and OK go
+# through ase::ui::annot_top_show, which refuses a time the result does not
+# hold and names the times it holds; the list is closed then, and the entry
+# picked again asks with those.
+# A row of buttons of its own: the helper of the other forms
+# (ase::ui::dialog_buttons) has two.
+proc ase::ui::annot_top_ask {key times} {
+  variable wins
+  variable dlg
+  if {![dict exists $wins $key]} { return {} }
+  set w [dict get $wins $key].topq
+  ase::ui::dialog_frame $w [ase::ui::lbl_annot_top_menu]
+  catch {wm transient $w [dict get $wins $key]}
+  set dlg($key,toptimes) $times
+  label $w.say -anchor w -justify left -wraplength 320 \
+    -text "The transient kept its devices' operating points at these times. Choose the\
+ one to put on the schematic:"
+  grid $w.say -row 0 -column 0 -columnspan 2 -sticky we -padx 8 -pady {8 4}
+  frame $w.f
+  listbox $w.f.lb -height [expr {[llength $times] > 12 ? 12 : [llength $times]}] \
+    -exportselection 0 -selectmode browse -font AseEntryFont \
+    -yscrollcommand [list $w.f.sb set]
+  scrollbar $w.f.sb -orient vertical -command [list $w.f.lb yview]
+  foreach t $times { $w.f.lb insert end [ase::itimes_fmt $t] }
+  pack $w.f.sb -side right -fill y
+  pack $w.f.lb -side left -fill both -expand 1
+  grid $w.f -row 1 -column 0 -columnspan 2 -sticky nsew -padx 8 -pady 2
+  grid rowconfigure $w 1 -weight 1
+  $w.f.lb selection set end
+  $w.f.lb activate end
+  $w.f.lb see end
+  frame $w.btns
+  button $w.btns.proceed -text OK -command [list ase::ui::annot_top_ask_ok $key]
+  button $w.btns.apply -text Apply -command [list ase::ui::annot_top_ask_apply $key]
+  button $w.btns.cancel -text Cancel -command [list ase::ui::annot_top_ask_cancel $key]
+  pack $w.btns.proceed -side left -padx 5
+  pack $w.btns.apply -side left -padx 5
+  pack $w.btns.cancel -side right -padx 5
+  grid $w.btns -row 2 -column 0 -columnspan 2 -sticky we -padx 8 -pady 6
+  ase::ui::bind_dialog_esc $w [list ase::ui::annot_top_ask_cancel $key]
+  ase::ui::dialog_close_protocol $w [list ase::ui::annot_top_ask_cancel $key]
+  bind $w.f.lb <Return> [list ase::ui::annot_top_ask_ok $key]
+  bind $w.f.lb <Double-1> [list ase::ui::annot_top_ask_ok $key]
+  catch {ase::ui::apply_theme $w}
+  catch {focus $w.f.lb}
+  return $w
+}
+# The list goes; nothing else changes. 1 when it was up.
+proc ase::ui::annot_top_ask_close {key} {
+  variable wins
+  variable dlg
+  array unset dlg $key,toptimes
+  if {![dict exists $wins $key]} { return 0 }
+  set w [dict get $wins $key].topq
+  if {[catch {winfo exists $w} ex] || !$ex} { return 0 }
+  catch {destroy $w}
+  return 1
+}
+proc ase::ui::annot_top_ask_cancel {key} {
+  ase::ui::annot_top_ask_close $key
+  catch {ase::ui::annot_menu_sync $key}
+  return 0
+}
+# The time chosen in the list, {} with none chosen or no list.
+proc ase::ui::annot_top_ask_chosen {key} {
+  variable wins
+  variable dlg
+  set t {}
+  catch {
+    set lb [dict get $wins $key].topq.f.lb
+    set i [lindex [$lb curselection] 0]
+    if {$i ne {}} { set t [lindex $dlg($key,toptimes) $i] }
+  }
+  return $t
+}
+# The session log's line of a time put up from the list: the call that does
+# it, with the time as the form writes it, so that the line given again puts
+# the same time up with no list (written by the list's own press only:
+# ase::ui::answer_logged).
+proc ase::ui::annot_top_logged {key t} {
+  catch {ase::ui::answer_logged [list ase::ui::annot_top_show $key [ase::itimes_fmt $t]]}
+}
+proc ase::ui::annot_top_ask_ok {key} {
+  set t [ase::ui::annot_top_ask_chosen $key]
+  ase::ui::annot_top_ask_cancel $key
+  if {$t eq {}} { return 0 }
+  set r [ase::ui::annot_top_show $key $t]
+  if {$r} { ase::ui::annot_top_logged $key $t }
+  return $r
+}
+# Apply: the time goes up and the list stays, the applied time selected. A
+# refusal (the result in view does not hold the time any more) closes the
+# list: what it lists is not what the result holds.
+proc ase::ui::annot_top_ask_apply {key} {
+  variable wins
+  set t [ase::ui::annot_top_ask_chosen $key]
+  if {$t eq {}} { return 0 }
+  set lb [dict get $wins $key].topq.f.lb
+  set r [ase::ui::annot_top_show $key $t]
+  if {!$r} {
+    ase::ui::annot_top_ask_close $key
+    catch {ase::ui::annot_menu_sync $key}
+    return 0
+  }
+  ase::ui::annot_top_logged $key $t
+  ## the keyboard goes back to the list, so that the arrow keys step on from
+  ## the applied time (the list keeps its chosen row by itself)
+  catch {if {[winfo exists $lb]} { focus $lb }}
+  return 1
+}
+
+# PUT THE VALUES OF THE KEPT TIME `t` (seconds, as a number or as the form
+# writes a time: `1.2e-8`, `12n`) ON THE SCHEMATIC: 1 when they
+# are up, 0 with the reason said. Also the door of a script and of a session
+# with no display, where no form can ask.
+#
+# The design is made the current context and left current, as
+# ase::ui::annot_apply leaves it and for its reason. The record is written
+# before the attach, so that every later question about the sheet's numbers
+# finds it (ase::ui::annot_top_here), and taken back where the attach fails.
+proc ase::ui::annot_top_show {key t} {
+  variable topview
+  variable topwin
+  variable annot
+  set src [ase::ui::annot_top_src $key]
+  set times [ase::itimes_times $src]
+  ## a time written as the form writes it (`12n`) is the number it stands for
+  if {![string is double -strict $t]} {
+    catch {
+      set sim [ase::state_get [ase::session_state $key] simulator]
+      set r [ase::tsched_token $t [[ase::backend_hook $sim si_suffixes]]]
+      if {[lindex $r 0] eq {ok}} { set t [lindex $r 1] }
+    }
+  }
+  ## kept points of an earlier run than the deck on disk are not used, as the
+  ## results file of such a run is not (ase::ui::annot_ensure_loaded)
+  if {[ase::ui::annot_top_stale $key $src]} {
+    return [ase::ui::annot_top_refuse $key [ase::ui::lbl_annot_top_stale $src]]
+  }
+  set k [ase::itimes_index $times $t]
+  if {$k < 0} { return [ase::ui::annot_top_refuse $key [ase::ui::lbl_annot_top_notime $t $times]] }
+  if {![ase::ui::annot_goto_design $key]} {
+    return [ase::ui::annot_top_refuse $key [ase::ui::lbl_annot_top_nodesign]]
+  }
+  set win [ase::ui::annot_design_win $key]
+  ## another session's values in this window go: one window, one result
+  if {[dict exists $topwin $win] && [dict get $topwin $win] ne $key} {
+    catch {ase::ui::annot_top_bumped [dict get $topwin $win]}
+  }
+  set why [ase::ui::annot_top_attach $key $src $k $win]
+  if {$why ne {}} {
+    ## nothing of this entry's stays up under a refusal: the record goes, and
+    ## a one-point file of an earlier choice comes off the window
+    ase::ui::annot_top_forget $key
+    catch {ase::ui::annot_ensure_loaded $key 1}
+    catch {xschem update_all_sym_bboxes}
+    catch {xschem redraw}
+    return [ase::ui::annot_top_refuse $key [ase::ui::lbl_annot_top_failed $why]]
+  }
+  set cur 0
+  catch {set cur [xschem get annot_show]}
+  if {![string is integer -strict $cur]} { set cur 0 }
+  if {($cur & 1) == 0} {
+    ## `Operating Point info` goes on, through the one writer of the mask
+    set annot($key,op) 1
+    ase::ui::annot_apply $key op
+  } else {
+    catch {xschem update_all_sym_bboxes}
+    catch {xschem redraw}
+  }
+  catch {ase::ui::entry_done $key}
+  catch {ase::ui::annot_menu_sync $key}
+  catch {ase::ui::refresh_status $key}
+  catch {::ase::echo [ase::ui::lbl_annot_top_up [ase::itimes_fmt [lindex $times $k]] [llength $times]]}
+  return 1
+}
+
+# Make the one-point file from row `k` of `src`, record it for session `key`
+# and attach it to the current context (the design's, `win`). {} when the
+# values are attached, else the reason, with the record left as it stands for
+# the caller to take back.
+proc ase::ui::annot_top_attach {key src k win} {
+  variable topview
+  variable topwin
+  set op {}
+  if {[catch {
+    set op [ase::itimes_op_path [ase::itimes_path [ase::session_state $key]]]
+    set t [ase::itimes_op_write $src $k $op]
+  } err]} { return $err }
+  dict set topview $key [dict create t $t src $src stat [ase::ui::annot_top_stat $src] op $op win $win]
+  dict set topwin $win $key
+  set ::op_annot::tcaption([file normalize $op]) [ase::itimes_fmt $t]
+  set level {}
+  set s {}
+  catch {set s [ase::session_for_current]}
+  if {[llength $s] >= 2 && [lindex $s 0] eq $key} { set level [lindex $s 1] }
+  set att [::op_annot::db_attach $op $level]
+  if {![lindex $att 0]} { return [lindex $att 1] }
+  return {}
+}
+
+# The entry is unticked: the record goes and the run's operating point comes
+# back under the two entries as they stand (ase::ui::annot_ensure_loaded,
+# which takes this session's one-point file off the window first).
+proc ase::ui::annot_top_off {key} {
+  variable topview
+  set was [ase::ui::annot_top_is $key]
+  set t {}
+  catch {if {$was} { set t [ase::itimes_fmt [dict get $topview $key t]] }}
+  ase::ui::annot_top_forget $key
+  if {$was && [ase::ui::annot_goto_design $key]} {
+    catch {ase::ui::annot_ensure_loaded $key 1}
+    catch {xschem update_all_sym_bboxes}
+    catch {xschem redraw}
+  }
+  catch {ase::ui::entry_done $key}
+  catch {ase::ui::annot_menu_sync $key}
+  ## one sentence, a note (ticking says one too)
+  if {$t ne {}} {
+    catch {::ase::echo [ase::ui::lbl_annot_top_down $t "the entry was unticked"] note}
+  }
+  return 0
+}
+
+# ASKED BY ase::ui::annot_ensure_loaded, IN THE DESIGN'S CONTEXT, BEFORE IT
+# ASKS ANYTHING ELSE:
+#   keep   this session's values of a kept time are on the window and are the
+#          result in view's: nothing more is to be attached
+#   drop   the window holds a one-point file of such values that is not to
+#          stay (this session's entry went off just now, no session's record
+#          names the file, or it is another session's and this one puts its
+#          own result in its place): the caller takes it off and goes on as
+#          with a database of its own that is out of date
+#   {}     the window holds nothing of this entry's, or another session's
+#          values that this session has nothing to put in the place of
+# While the entry is ticked the file is made again where it is not the result
+# in view's any more (a run has ended, another result is in view) and that
+# result holds the chosen time; where it does not, the entry goes off and says
+# why in one sentence.
+proc ase::ui::annot_top_here {key} {
+  variable topview
+  set att {}
+  catch {set att [file normalize [xschem raw rawfile]]}
+  if {[ase::ui::annot_top_is $key]} {
+    set r [dict get $topview $key]
+    set t [dict get $r t]
+    set src [ase::ui::annot_top_src $key]
+    set times [ase::itimes_times $src]
+    set k [ase::itimes_index $times $t]
+    set why {}
+    if {[ase::ui::annot_top_stale $key $src]} {
+      set why "its kept points are from an earlier run than the circuit now on screen"
+    } elseif {$k < 0} {
+      if {![llength $times]} {
+        set hr 0
+        catch {set hr [ase::has_results $key]}
+        if {!$hr} {
+          ## a run that failed or was stopped and left none, a state just
+          ## loaded that has none (the predicate that greys the three entries
+          ## above this one in the menu)
+          set why "no result is in view now"
+        } else {
+          set why "the result in view kept no operating points of its transient"
+        }
+      } else {
+        ## kept, not reached: the run may have reached the time and not named it
+        set why "the result in view did not keep that time"
+      }
+    } else {
+      set op [dict get $r op]
+      if {$att ne {} && $att eq [file normalize $op] && $src eq [dict get $r src] \
+          && [ase::ui::annot_top_stat $src] eq [dict get $r stat] \
+          && [::op_annot::db_current $op]} { return keep }
+      set why [ase::ui::annot_top_attach $key $src $k [dict get $r win]]
+      if {$why eq {}} { return keep }
+      set why "the values could not be made again ([string trim $why])"
+    }
+    ase::ui::annot_top_forget $key
+    catch {::ase::echo [ase::ui::lbl_annot_top_down [ase::itimes_fmt $t] $why] error}
+    return drop
+  }
+  if {$att ne {} && [ase::itimes_op_is $att]} {
+    variable topwin
+    set win {}
+    catch {set win [xschem get current_win_path]}
+    if {$win ne {} && [dict exists $topwin $win]} {
+      ## ANOTHER SESSION'S VALUES, UNDER ITS TICK. They go, and that session
+      ## loses its tick and says so, only where this session then puts its own
+      ## result on the window. A session that has nothing to put (no result in
+      ## view, or one from an earlier run than the circuit on screen) leaves
+      ## them and says nothing, as it leaves that session's operating point
+      ## (the predicate that greys the menu's three entries above this one).
+      set hr 0
+      catch {set hr [ase::has_results $key]}
+      if {!$hr} { return {} }
+      catch {ase::ui::annot_top_bumped [dict get $topwin $win]}
+    }
+    ## a one-point file that no session's record names (this session's entry
+    ## went off just now; its session was closed): it goes
+    return drop
+  }
+  return {}
 }
 
 # `~` strip button / raise-or-open the session's waveform viewer (item 13,
@@ -15698,6 +16526,10 @@ proc ase::ui::chana_field_row {key parent type field r row} {
   ## tool-tip, and an entry of it tells the line under the entries what was
   ## typed (ase::ui::chana_sched_field; nothing for any other field)
   ase::ui::chana_sched_field $key $parent $type $field
+  ## issue 2354: and the entry of the times at which a transient keeps its
+  ## devices' operating points (ase::ui::chana_itimes_field; nothing for any
+  ## other field but the stop time's, which its line reads)
+  ase::ui::chana_itimes_field $key $parent $type $field
 }
 
 # ---------------------------------------------------------------------------
@@ -16122,6 +16954,205 @@ proc ase::ui::tsched_summary {sim row} {
       if {[dict get $d bad] eq {}} {
         set n [dict get $d n]
         append out " ($n [expr {$n == 1 ? {pair} : {pairs}}])"
+      }
+    }
+  }]} { return {} }
+  return $out
+}
+
+# ---------------------------------------------------------------------------
+# THE DEVICES' OPERATING POINTS AT TIMES OF A TRANSIENT, IN THE FORM. Issue
+# 2354: an executable that states the feature keeps every device's operating
+# point at the times of a list (`infotimes`, the word of Cadence's transient
+# options). The schema side is the header above ase::itimes_field in
+# src/ase.tcl.
+#
+#   * ONE entry, under the rows of the dynamic parameter, built as every entry
+#     of the form: a list of single times, typed as they are written on the
+#     line (`1u 1.5u 2u`; square brackets round them are taken).
+#   * ONE line under it. With the entry empty it says what the entry is for,
+#     with an example. With times in it, what the form understood: how many,
+#     which, and those the run will not reach where the stop time is a plain
+#     number (ase::itimes_says); or the first reason for which the list cannot
+#     be read. The line follows what is typed.
+#   * NOT OFFERED (the executable does not state the feature): the entry is
+#     greyed and a line under it says why, in the sentence of
+#     ase::feature_why_not, as under a greyed Accuracy and a greyed Dynamic
+#     Parameter. One exception: an entry that holds times (a state saved with
+#     them) can be emptied, which is the cure the run's door names; left empty
+#     it is greyed again.
+#
+# ⚠ NOTHING HERE ASKS THE EXECUTABLE: the answer is the one of this opening of
+# the form (ase::ui::chana_features), and for the length of the line what is
+# kept about the executable in force (ase::ui::chana_itimes_say).
+
+# The part's entry gets its tool-tip and tells the line under it what was
+# typed; so does the entry of the stop time, which the line reads too.
+proc ase::ui::chana_itimes_field {key parent type field} {
+  set sim [ase::ui::chana_sim $key]
+  set s [ase::itimes_field $sim $type]
+  if {$s eq {}} { return }
+  set mine [expr {[dict get $s field] eq $field}]
+  if {!$mine && !([dict exists $s stop] && [dict get $s stop] eq $field)} { return }
+  if {$mine} {
+    foreach W [list $parent.l$field $parent.$field] {
+      if {[winfo exists $W]} { ase::ui::chana_itimes_tip_attach $W $key $type }
+    }
+  }
+  if {[winfo exists $parent.$field] && [winfo class $parent.$field] eq {Entry}} {
+    ## `+`: the stop time's entry may tell the line of a schedule too
+    foreach ev {<KeyRelease> <ButtonRelease-2>} {
+      bind $parent.$field $ev +[list ase::ui::chana_itimes_say $key $type]
+    }
+    bind $parent.$field <FocusOut> +[list ase::ui::chana_itimes_apply $key $type]
+    bind $parent.$field <<Paste>> +[list after idle [list ase::ui::chana_itimes_say $key $type]]
+  }
+}
+
+# THE ROWS UNDER THE PART'S ENTRY, from grid row `r` on; answers how many rows
+# it put there (0 for every other field): why it is greyed, where it is, and
+# the line that says what the entry is for or reads the list back.
+proc ase::ui::chana_itimes_under {key parent type field r} {
+  set sim [ase::ui::chana_sim $key]
+  set s [ase::itimes_field $sim $type]
+  if {$s eq {} || [dict get $s field] ne $field} { return 0 }
+  set n 0
+  set f [ase::ui::chana_features $key]
+  set why {}
+  if {![ase::feature_is $f [dict get $s feature]]} {
+    set why [ase::feature_why_not $f [dict get $s feature]]
+  }
+  if {$why ne {}} {
+    ## ONE LINE WHERE THE SAME REASON STANDS ABOVE IT IN THIS FORM (under a
+    ## field of the rows before: the accuracy's, the dynamic parameter's): the
+    ## line names that field and does not say the reason a third time, so
+    ## that on a small screen the line of the times under it stays in view.
+    ## Where no field above says it (an executable that states the other
+    ## features and not this one) the reason is said here, whole.
+    set txt "[ase::field_caption $sim $type $field]: $why"
+    set above {}
+    foreach c [winfo children $parent] {
+      if {![string match *.why* $c] || $c eq "$parent.why$field"} { continue }
+      set ct {}
+      catch {set ct [$c cget -text]}
+      set i [string first ": $why" $ct]
+      if {$i > 0 && [string range $ct [expr {$i + 2}] end] eq $why} { set above [string range $ct 0 [expr {$i - 1}]] }
+    }
+    if {$above ne {}} {
+      set txt "[ase::field_caption $sim $type $field]: not offered by this simulator either, for\
+ the reason given above under '$above'."
+    }
+    label $parent.why$field -anchor w -justify left -wraplength 600 -text $txt
+    grid $parent.why$field -row [expr {$r + $n}] -column 0 -columnspan 2 -sticky w \
+      -padx {8 8} -pady {0 2}
+    incr n
+  }
+  label $parent.itimessay -anchor w -justify left -wraplength 600 -text {}
+  grid $parent.itimessay -row [expr {$r + $n}] -column 0 -columnspan 2 -sticky w \
+    -padx {8 8} -pady {0 2}
+  incr n
+  return $n
+}
+
+# What the line says under an empty entry: what the entry is for, in plain
+# words, with one example and the door the values are seen at.
+proc ase::ui::lbl_itimes_hint {} {
+  return "Times of the run, for example 1u 1.5u 2u: the simulator keeps every device's\
+ operating point at each. After the run: Results > Annotate >\
+ [ase::ui::lbl_annot_top_menu]."
+}
+
+# The line under the entry says what the form understood of what stands in it
+# now (and in the stop time's entry). It asks what `OK` asks, as the line of a
+# schedule does (ase::ui::chana_sched_say): for the length of the line, what
+# is kept about the program a run of this bench would start now.
+proc ase::ui::chana_itimes_say {key type} {
+  set w [ase::ui::chana_form $key]
+  if {$w eq {} || ![winfo exists $w.itimessay]} { return {} }
+  set t {}
+  catch {
+    set f {}
+    catch {set f [ase::preset_answer_for [ase::session_state $key] 0]}
+    set t [ase::itimes_says [ase::ui::chana_sim $key] [ase::ui::chana_sched_row $key $type] $f]
+  }
+  if {$t eq {}} { set t [ase::ui::lbl_itimes_hint] }
+  $w.itimessay configure -text $t
+  return $t
+}
+
+# THE ENTRY'S STATE, at every build of the form and when the keyboard leaves
+# the entry: greyed where the executable does not state the feature and the
+# entry is empty. Then the line under it.
+proc ase::ui::chana_itimes_apply {key type} {
+  set w [ase::ui::chana_form $key]
+  if {$w eq {}} { return }
+  set sim [ase::ui::chana_sim $key]
+  set s [ase::itimes_field $sim $type]
+  if {$s eq {}} { return }
+  set fld [dict get $s field]
+  if {![winfo exists $w.$fld]} { return }
+  set has [expr {[string trim [ase::ui::form_get $key $fld]] ne {}}]
+  set offered [ase::feature_is [ase::ui::chana_features $key] [dict get $s feature]]
+  $w.$fld configure -state [expr {$offered || $has ? {normal} : {disabled}}]
+  ase::ui::chana_itimes_say $key $type
+}
+
+# THE TOOL-TIP OF THE ENTRY: what it is, how a time is written, what holds for
+# a time the run does not reach, where the word goes and where the values are
+# seen. Where the entry is not offered the tip ends with the sentence of the
+# line under it.
+proc ase::ui::chana_itimes_tip_text {key type} {
+  set sim [ase::ui::chana_sim $key]
+  set s [ase::itimes_field $sim $type]
+  if {$s eq {}} { return {} }
+  set cap [ase::field_caption $sim $type [dict get $s field]]
+  set w [dict get $s word]
+  set t "$cap (the field $w of Cadence's transient options): single times of this\
+ analysis, in seconds, as they are written on the line: 1u 1.5u 2u (square brackets\
+ round them are taken too). A number takes the simulator's scale factors (1n, 20u).\nAt\
+ each time the run has a time point, and the simulator keeps every node, every branch\
+ and every value of every device there. A time the run does not reach (below 0, later\
+ than the stop time, 0 with initial conditions) is dropped with a warning in the run's\
+ log.\nWritten behind the analysis line's own words: $w=\[…\]. The values are kept\
+ beside the results file and are put on the schematic by Results > Annotate >\
+ [ase::ui::lbl_annot_top_menu]."
+  set f [ase::ui::chana_features $key]
+  if {![ase::feature_is $f [dict get $s feature]]} {
+    append t "\n$cap: [ase::feature_why_not $f [dict get $s feature]]"
+  }
+  return $t
+}
+proc ase::ui::chana_itimes_tip_motion {W key type} {
+  variable tip
+  set txt [ase::ui::chana_itimes_tip_text $key $type]
+  if {[info exists tip($W,txt)] && $tip($W,txt) eq $txt} { return $txt }
+  ase::ui::tip_cancel $W
+  set tip($W,txt) $txt
+  if {$txt eq {}} { return {} }
+  set tip($W,id) [after 700 [list ase::ui::tip_show $W $txt]]
+  return $txt
+}
+proc ase::ui::chana_itimes_tip_attach {W key type} {
+  bind $W <Motion>  [list ase::ui::chana_itimes_tip_motion %W $key $type]
+  bind $W <Leave>   [list ase::ui::tip_cancel %W]
+  bind $W <Destroy> [list ase::ui::tip_cancel %W]
+  return $W
+}
+
+# WHAT THE ANALYSES LIST SHOWS BEHIND A ROW'S LINE FOR SUCH TIMES, in the style
+# of a schedule (ase::ui::tsched_summary): `  + infotimes (3 times)`, and `  +
+# infotimes` alone for a list that cannot be read. Nothing for a row whose
+# field is empty, so every other row reads as it did. It reads the row and
+# starts no program.
+proc ase::ui::itimes_summary {sim row} {
+  set out {}
+  if {[catch {
+    set d [ase::itimes_read $sim $row]
+    if {[dict get $d on]} {
+      set out "  + [dict get [ase::itimes_field $sim [ase::state_get $row type]] word]"
+      if {[dict get $d bad] eq {}} {
+        set n [llength [dict get $d words]]
+        append out " ($n [expr {$n == 1 ? {time} : {times}}])"
       }
     }
   }]} { return {} }
@@ -16989,6 +18020,8 @@ proc ase::ui::chana_show {key} {
     if {[ase::ui::chana_field_under $key $w.form $type $f $r]} { incr r }
     ## and the rows of a parameter that changes during the run (issue 2334)
     incr r [ase::ui::chana_sched_under $key $w.form $type $f $r]
+    ## and the lines under the times of a transient's operating points (issue 2354)
+    incr r [ase::ui::chana_itimes_under $key $w.form $type $f $r]
   }
   if {[llength $_advf]} {
     # ⚠ A GLYPH AND A WORD, not a glyph alone: the triangle says which way it
@@ -17009,6 +18042,7 @@ proc ase::ui::chana_show {key} {
         incr r
         if {[ase::ui::chana_field_under $key $w.form $type $f $r]} { incr r }
         incr r [ase::ui::chana_sched_under $key $w.form $type $f $r]
+        incr r [ase::ui::chana_itimes_under $key $w.form $type $f $r]
         lappend _shown $f
       }
     }
@@ -17026,6 +18060,9 @@ proc ase::ui::chana_show {key} {
   ## issue 2334: and the rows that go with the box of a parameter that changes
   ## during the run (its name, the line that reads the schedule back)
   catch {ase::ui::chana_sched_apply $key $type}
+  ## issue 2354: and the entry of the times of a transient's operating points
+  ## (greyed where it is not offered and empty; the line under it)
+  catch {ase::ui::chana_itimes_apply $key $type}
   # ⚠ THE RELABEL RUNS AT BUILD TIME TOO, NOT ONLY ON A PICK. Otherwise the form
   # opens reading `Points per decade` for a bench that stored `lin`, which is the
   # exact sentence the relabel exists to stop being wrong.
@@ -25532,6 +26569,11 @@ proc ase::ui::load_state_commit {key st} {
   ## issue 2283: an options form of this session that is up drops what was typed
   ## for the state before and shows the state just loaded
   catch {ase::ui::gopt_state_loaded $key}
+  ## issue 2354: the schematic's numbers follow the state: the result in view
+  ## is the loaded state's now, or none, and what this session had put on the
+  ## sheet from the state before comes off (the forced question a change of
+  ## the result in view asks; at idle, and it raises no window)
+  catch {after idle [list ase::ui::annot_view_idle $key]}
   return $rc
 }
 
@@ -26420,7 +27462,9 @@ proc ase::ui::refresh_status {key} {
   $top.status.win   configure -text [dict get $wnum $key]
   $top.status.temp  configure -text "T=[ase::state_get $st temperature 27] C"
   $top.status.sim   configure -text "Simulator: [ase::sim_session_label $st]"
-  $top.status.state configure -text "State: $view[ase::ui::result_view_suffix $key]"
+  ## (issue 2354: and the kept time of the transient whose values the
+  ## schematic shows, ase::ui::annot_top_suffix; nothing while that is off)
+  $top.status.state configure -text "State: $view[ase::ui::result_view_suffix $key][ase::ui::annot_top_suffix $key]"
   # R-OUT15: Load State / Revert move the drop-down with the state
   if {[winfo exists $top.status.dest]} {
     $top.status.dest set [ase::ui::plot_dest_label [ase::plot_dest_of $st]]
@@ -30981,6 +32025,9 @@ proc ase::ui::run_finished {key} {
     # BELOW the auto-plot line deliberately: the viewer's own context borrow
     # runs first and balances itself, so ours reads a restored context rather
     # than the viewer's. Row F34 pins that order, row F31 the behaviour.
+    ## issue 2354: the other session windows on the same results file ask the
+    ## question of a changed result in view first (ase::ui::annot_peers_idle)
+    catch {ase::ui::annot_peers_idle $key}
     after idle [list ase::ui::annot_refresh_idle $key]
     ## issue 2081: and then the editor goes back to the window the pointer is in
     after idle [list catch [list ase::ui::back_to_pointer_win]]
@@ -31043,6 +32090,17 @@ proc ase::ui::run_finished {key} {
       ## the saved result whose curves the viewer holds
       catch {ase::ui::heldview_failed $key}
     }
+    ## issue 2354: A RUN THAT FAILED, OR THAT Stop ENDED, ASKS THE SHEET'S
+    ## QUESTION TOO. The run deleted the results of the run before, so numbers
+    ## of this session that stand on the schematic are not its result in view
+    ## any more: they come off, or (a stopped run in pieces that kept a time)
+    ## are made again from what the run left. Deferred for the reason written
+    ## at the proc it schedules, and so behind the sentences of the failure
+    ## just above; it raises no window. The other session windows on the same
+    ## results file ask theirs first (ase::ui::annot_peers_idle), so that
+    ## each says its own reason.
+    catch {ase::ui::annot_peers_idle $key}
+    after idle [list ase::ui::annot_refresh_idle $key]
   }
   ## issue 2277: no other end of a run keeps a saved result's name
   catch {if {[ase::ui::heldview_is $key] eq {}} { ase::ui::heldview_drop $key }}

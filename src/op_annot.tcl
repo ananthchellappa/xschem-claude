@@ -1452,6 +1452,30 @@ proc op_annot::_annotated {} {
 namespace eval op_annot {
   variable _db_src
   if {![info exists _db_src]} { array set _db_src {} }
+  ## issue 2354: normalized path of a one-point file that holds the values of
+  ## a time of a transient -> that time as it is said (op_annot::text)
+  variable tcaption
+  if {![info exists tcaption]} { array set tcaption {} }
+}
+
+## ISSUE 2354 -- THE CAPTION OF THE FILE THIS WINDOW PAINTS FROM, or {}: the
+## time of a transient whose devices' values the file holds, as ASE-L recorded
+## it for the file (`tcaption(<normalized path>)`, ase::ui::annot_top_attach).
+##
+## ⚠ ASKED AT DRAW TIME, BESIDE op_annot::_annotated, AND NOT INSIDE
+## op_annot::text: that proc gains no `xschem` call and no raise site (issue
+## 0447; row D9 of tests/headless/test_op_param_store_1245.tcl counts them).
+## This one asks the window a read-only question, as `_annotated` does, under
+## a catch: it cannot raise, and a window whose file cannot be named has no
+## caption. With no file recorded (every session that never used that entry)
+## nothing is asked at all.
+proc op_annot::_tcaption_here {} {
+  variable tcaption
+  if {![array exists tcaption] || ![array size tcaption]} { return {} }
+  set tf {}
+  if {[catch {file normalize [xschem raw rawfile]} tf]} { return {} }
+  if {$tf ne {} && [info exists tcaption($tf)]} { return $tcaption($tf) }
+  return {}
 }
 
 proc op_annot::_db_key {np} {
@@ -2168,12 +2192,27 @@ proc op_annot::text {instname} {
   ## hardcode `ids   = ` / `gm    = `, which cannot fit the 5-char `gm/id` or
   ## IHP's 7-char `cgg_tot`. A blank row is `label =` with NOTHING after the
   ## `=`, not even a space; every row ends in exactly one newline.
+  ## ISSUE 2354 -- VALUES THAT ARE NOT THE OPERATING POINT'S SAY WHAT THEY ARE.
+  ## ASE-L's Results > Annotate > Transient Operating Points attaches a file
+  ## of one point that holds the devices' values at a chosen TIME of a
+  ## transient, and records the time under the file's name
+  ## (op_annot::_tcaption_here, which asks the window; this proc asks it
+  ## nothing new). While this window paints from such a file every block
+  ## begins with the row `time = <t>`, so that no value of one time is read as
+  ## the operating point's or as another time's. After the cap, so that no
+  ## declared row is lost to it; before the width pass, so that the block pads
+  ## to it. With no such file recorded (every session that never used that
+  ## entry) nothing is asked and nothing is added.
+  set tcap {}
+  if {$gate} { set tcap [::op_annot::_tcaption_here] }
   set w 0
+  if {$tcap ne {}} { set w 4 }
   foreach r $rows {
     set n [string length [lindex $r 0]]
     if {$n > $w} { set w $n }
   }
   set txt {}
+  if {$tcap ne {}} { append txt [format "%-*s = %s" $w time $tcap] \n }
   foreach r $rows {
     set e {}
     if {[lindex $r 1] ne {}} { set e [::op_annot::eng_or_blank [lindex $r 1]] }

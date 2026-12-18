@@ -6699,9 +6699,17 @@ foreach grt [dict keys [ase::analysis_types ngspice]] {
 ## the simulator's own table of reasons; no template spends the field. It falls
 ## to `chana_field_row`'s default entry arm, as `outvar` and `source` do.
 ## tests/headless/test_ase_tran_temp_schedule_2334.tcl pins the field.
+## ⚠ `times` JOINED THE SAME WAY (issue 2354) AND IS NOT ONE NUMBER. tran's
+## `infotimes` is a list of single times -- `2n 5n 12n`, square brackets taken
+## -- at which the devices' operating points are kept, so the check of one
+## number would refuse every list. It has a reader of its own,
+## ase::itimes_read, which reads each word with the reader of a schedule's
+## times; no template spends the field. It falls to `chana_field_row`'s default
+## entry arm, as `pairs` does.
+## tests/headless/test_ase_tran_infotimes_2354.tcl pins the field.
 check "GR8 every kind this registry declares has been classified as a number or\
  not a number, and the four numeric ones are the only ones parsed" \
-  [lsort $GRK] {bool choice filter freq int mode node outvar pairs real source sweepkind time}
+  [lsort $GRK] {bool choice filter freq int mode node outvar pairs real source sweepkind time times}
 
 # --- TF: THE DC SMALL-SIGNAL TRANSFER FUNCTION (Stage 5, issue 1426) --------
 ## `tf` was a `role probe` card and nothing else: registered so the four-state

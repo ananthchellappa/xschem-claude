@@ -1400,9 +1400,13 @@ if {[info exists ::has_x] && [info commands winfo] ne {}} {
       lappend a18_labels $l
     }
   }
-  check "W1a18b the Annotate submenu carries exactly these three entries, in this order" \
+  ## (issue 2354: the fourth entry, the devices' operating points a transient
+  ## kept at times of the run; its own rows are section U of
+  ## tests/headless/test_ase_tran_infotimes_2354.tcl)
+  check "W1a18b the Annotate submenu carries exactly these entries, in this order" \
     $a18_labels \
-    [list {Operating Point info} {DC Node Voltages} {Transient Node Voltages (at cursor)}]
+    [list {Operating Point info} {DC Node Voltages} {Transient Node Voltages (at cursor)} \
+          {Transient Operating Points}]
   set slabels {}
   for {set i 0} {$i <= [$top.mb.sim index end]} {incr i} {
     lappend slabels [$top.mb.sim entrycget $i -label]
