@@ -21535,7 +21535,51 @@ proc ase::ui::gopt_default {key name} {
     }
     dict set d shown $shown
   }
+  ## issue 2322: WHAT THE EXECUTABLE ITSELF STATES FOR THIS OPTION, in the
+  ## answer this opening of the form holds (ase::ui::gopt_feat; nothing is
+  ## started here): `stated`, and its own rule sentence as `xrule`, about the
+  ## file `xexe`. Where it describes the option and states no rule for it, the
+  ## option runs as it is set: the adapter's few words behind the figure and
+  ## its sentence are then not shown.
+  set stt [ase::opt_stated [ase::ui::gopt_feat $key] $name]
+  dict set d stated [dict get $stt stated]
+  dict set d xrule [dict get $stt rule]
+  dict set d xexe [dict get $stt exe]
+  if {[dict get $stt stated] && [dict get $stt rule] eq {} && [dict get $d short] ne {}} {
+    dict set d short {} ; dict set d rule {}
+    dict set d shown [dict get $d runs]
+  }
   return $d
+}
+
+# WHAT THE EXECUTABLE SAID IT HAS WHEN THIS OPENING OF THE FORM ASKED IT (issue
+# 2322; ase::ui::gopt_ask), in the shape of ase::sim_features. Before the tab
+# `Global` was in front nobody asked: `{known 0 why notasked}`.
+proc ase::ui::gopt_feat {key} {
+  variable gopt
+  if {[info exists gopt($key,feat)]} { return $gopt($key,feat) }
+  return [dict create known 0 why notasked]
+}
+
+# THE LABEL OF ONE ROW: the option's name, with its unit in brackets where it
+# has one. The unit is the one the executable itself states (issue 2322,
+# ase::opt_stated), and none where its answer describes the option without
+# one; with an executable that says nothing of the option (no such switch, not
+# asked yet, no answer that was believed, an answer that does not describe
+# this option) it is the unit of the adapter's table, as before there was a
+# switch.
+proc ase::ui::gopt_label {key name} {
+  set unit {}
+  set stt [ase::opt_stated [ase::ui::gopt_feat $key] $name]
+  if {[dict get $stt stated]} {
+    set unit [dict get $stt unit]
+  } else {
+    set tbl [ase::global_options [ase::ui::chana_sim $key]]
+    if {[dict exists $tbl $name] && [dict exists [dict get $tbl $name] unit]} {
+      set unit [dict get [dict get $tbl $name] unit]
+    }
+  }
+  return [expr {$unit eq {} ? $name : "$name ($unit)"}]
 }
 
 # WHAT THE SCHEMATIC'S OWN TEXT SETS, read in the netlist of this bench where
@@ -21615,14 +21659,20 @@ proc ase::ui::gopt_sheet {key} {
 # in front (ase::ui::gopt_tab): a form opened on the list (from an analysis
 # form's `Simulator Options...`) starts nothing until its `Global` tab is
 # looked at. The ask is made as a run of this session's state is made
-# (ase::opt_defaults_asked), and none is made when the answer is already kept.
+# (ase::opt_defaults_of_session), and none is made when the answer is already
+# kept. A simulator picked for the session while the form is up is asked the
+# same way (ase::ui::gopt_sim_picked).
 proc ase::ui::gopt_ask {key} {
-  variable gopt
+  variable gopt; variable wins
   if {[info exists gopt($key,askedonce)]} { return 0 }
   set gopt($key,askedonce) 1
   set st {}
   catch {set st [ase::session_state $key]}
-  set gopt($key,asked) [ase::opt_defaults_asked [ase::ui::chana_sim $key] $st]
+  ## THE PROGRAM A RUN OF THIS SESSION STARTS IS THE ONE ASKED, whichever
+  ## session picked a simulator last (ase::opt_defaults_of_session puts this
+  ## session's own choice in force for the ask and puts back what was in
+  ## force): the deck of the defaults and the question below go to one file.
+  set gopt($key,asked) [ase::opt_defaults_of_session [ase::ui::chana_sim $key] $st]
   ## issue 2333: and what the executable says it has, ONLY for a bench one of
   ## whose enabled analyses holds a word of a `kind choice` field (a
   ## transient's accuracy): the fields' tool-tips then quote its own sentence
@@ -21630,12 +21680,31 @@ proc ase::ui::gopt_ask {key} {
   ## bench starts nothing here, but one (issue 2334): a bench with a ticked
   ## box of a parameter that changes during a transient is asked for at the
   ## same door, so this opening asks for it too (ase::tsched_rows).
-  catch {ase::preset_answer_run [ase::ui::chana_sim $key] $st 0}   ;# a form's opening asks once
+  ##
+  ## issue 2322: A PROGRAM THAT ANSWERED THE DECK IS ASKED WHAT IT HAS ON EVERY
+  ## BENCH, ONCE PER OPENING (one start at most, none when its answer is kept:
+  ## ase::sim_features), and the answer is held for the life of the form
+  ## (ase::ui::gopt_feat): the units of the labels and the rule sentences of
+  ## the tool-tips are read from it, and none of them asks. A program that
+  ## gave the deck no answer is asked as before the issue (only for a bench of
+  ## the kinds above), so that a program which answers nothing is not waited
+  ## for a second time at one opening.
+  set gopt($key,feat) [dict create known 0 why notasked]
+  if {[dict exists $gopt($key,asked) known] && [dict get $gopt($key,asked) known]} {
+    catch {set gopt($key,feat) [ase::preset_answer_for $st 1]}
+  } else {
+    catch {set gopt($key,feat) [ase::preset_answer_run [ase::ui::chana_sim $key] $st 0]}   ;# a form's opening asks once
+  }
   foreach name [ase::ui::gopt_names $key] {
+    catch {[dict get $wins $key].simopt.gl.l_$name configure -text [ase::ui::gopt_label $key $name]}
     if {[info exists gopt($key,$name,typed)] && !$gopt($key,$name,typed)} {
       ase::ui::gopt_suggest $key $name
     }
   }
+  ## the line under the list of the other tab is about the same program: it is
+  ## read again now that the program was asked (nothing is started for it, and
+  ## the row selected there stays)
+  catch {ase::ui::optsheet_detail $key}
   return 1
 }
 
@@ -21666,11 +21735,10 @@ proc ase::ui::gopt_build {key} {
   grid $g.hint -row 0 -column 0 -columnspan 3 -sticky we -padx 8 -pady {6 4}
   set r 1
   dict for {name row} [ase::global_options $sim] {
-    set unit {}
-    if {[dict exists $row unit]} { set unit [dict get $row unit] }
     set help {}
     if {[dict exists $row help]} { set help [dict get $row help] }
-    label $g.l_$name -anchor w -text [expr {$unit eq {} ? $name : "$name ($unit)"}]
+    ## the unit: the table's until the executable was asked (ase::ui::gopt_label)
+    label $g.l_$name -anchor w -text [ase::ui::gopt_label $key $name]
     entry $g.e_$name -width 24 -font AseEntryFont
     label $g.d_$name -anchor w -justify left -text $help
     grid $g.l_$name -row $r -column 0 -sticky w  -padx {8 6} -pady 1
@@ -21976,17 +22044,37 @@ proc ase::ui::gopt_tip_text {key name} {
  the default."
     }
   }
-  if {[dict get $d rule] ne {}} { append t "\n[dict get $d rule]" }
   ## issue 2333: WHAT A WORD CHOSEN FOR AN ENABLED ANALYSIS OF THIS BENCH (a
   ## transient's accuracy) DOES TO THIS OPTION, in the executable's own
   ## sentence (ase::preset_rule_says), only while the bench holds such a word.
   ## From what is kept about the executable: the tip starts nothing
   ## (ase::ui::gopt_ask asked when the tab came in front).
+  set _pr {}
   catch {
     set _st [ase::session_state $key]
     set _pr [ase::preset_rule_says $sim $_st $name [ase::preset_answer_for $_st 0]]
-    if {$_pr ne {}} { append t "\n$_pr" }
   }
+  ## THE RULE, WHERE WHAT RUNS IS NOT WHAT IS SET (issue 2322). An executable
+  ## that states the option's lines itself: ITS OWN sentence, as it prints it,
+  ## whatever the field holds (the sentence is about the option, not about the
+  ## figure shown), and nothing where it states no rule for an option it
+  ## describes. An option its answer does not describe at all gets the
+  ## adapter's sentence, as below (ase::opt_stated). It is said ONCE: the
+  ## lines of issue 2333 quote the same sentence behind the analysis they
+  ## name, so with such a line it is not said a second time. Any other
+  ## executable: the adapter's sentence for the figure shown, as before.
+  set _stated 0 ; set _xrule {} ; set _xexe {}
+  catch {set _stated [dict get $d stated] ; set _xrule [dict get $d xrule] ; set _xexe [dict get $d xexe]}
+  if {!$_stated} {
+    if {[dict get $d rule] ne {}} { append t "\n[dict get $d rule]" }
+  } elseif {$_xrule ne {} && $_pr eq {}} {
+    append t "\n$_xexe states for $name: $_xrule."
+    ## one sentence of xschem's own after it, where the adapter's table has
+    ## one for the option (`gloss`): not the executable's, not said as its
+    set _tbl [ase::global_options $sim]
+    if {[dict exists $_tbl $name gloss]} { append t "\n[dict get $_tbl $name gloss]" }
+  }
+  if {$_pr ne {}} { append t "\n$_pr" }
   ## a command line of the netlist that names the option: quoted, no figure
   if {[llength $ctl]} {
     append t "\nA .control block of the netlist [dict get $d sheetfile] names $name:"
@@ -22163,6 +22251,28 @@ proc ase::ui::gopt_state_loaded {key} {
   catch {$w.gl.msg configure -text {}}
   catch {ase::ui::gopt_said $key $say}
   return $dropped
+}
+
+# THE SESSION'S SIMULATOR WAS PICKED WHILE THE FORM IS UP (Setup >
+# `Simulators...`, `Use this one`: ase::ui::simdlg_use, the one place a pick is
+# applied). Where this opening of the form asked the executable, the program a
+# run of the session starts NOW is asked as the first was (ase::ui::gopt_ask:
+# no start where its answers are kept): the labels, the tool-tips and the
+# fields that show a default follow it, and so does the line under the list on
+# the other tab (ase::ui::gopt_ask reads it again). What is typed in a field
+# stays, and no sentence is said. A form whose tab `Global` was never in front
+# starts nothing here and asks when that tab comes in front, as before: the
+# line under its list is read again all the same, from what is kept about the
+# program picked. Returns 1 where it asked.
+proc ase::ui::gopt_sim_picked {key} {
+  variable wins; variable gopt
+  if {![dict exists $wins $key]} { return 0 }
+  set w [dict get $wins $key].simopt
+  if {[catch {winfo exists $w.gl} ok] || !$ok} { return 0 }
+  if {![info exists gopt($key,askedonce)]} { catch {ase::ui::optsheet_detail $key} ; return 0 }
+  unset gopt($key,askedonce)
+  ase::ui::gopt_ask $key
+  return 1
 }
 
 # SET ONE OPTION OF A SESSION: the scriptable, replayable door, shaped like
@@ -22421,7 +22531,11 @@ proc ase::ui::optsheet_detail {key} {
     no        { lappend bits "NOT OFFERED: [ase::opt_inert $sim $name]" }
     elsewhere { lappend bits "SET ELSEWHERE: [ase::opt_owner $sim $name]" }
     clamp     { lappend bits "CLAMPED: [ase::ui::optsheet_key $sim $name clamp]" }
-    caveat    { lappend bits "CAVEAT: [ase::ui::optsheet_key $sim $name defect][ase::ui::optsheet_key $sim $name caveat]" }
+    caveat    {
+      ## issue 2324: a defect is named only where it holds (ase::ui::optsheet_caution)
+      set cav [ase::ui::optsheet_caution $key $sim $name]
+      if {$cav ne {}} { lappend bits "CAVEAT: $cav" }
+    }
   }
   set why [ase::opt_results_why $sim $name]
   if {$why ne {}} { lappend bits $why }
@@ -22449,6 +22563,22 @@ proc ase::ui::optsheet_detail {key} {
     unknown   { lappend bits {SET; this simulator's catalogue has no such option} }
   }
   $w.detail configure -text [join $bits {  |  }]
+}
+
+# THE CAUTION BESIDE AN OPTION (issue 2324): its `defect`, where that holds for
+# the program a run of this session would start now (ase::opt_defect_holds),
+# and its `caveat`; {} when there is neither to say. Whether the defect holds
+# is read in what is KEPT about that program (ase::preset_answer_for, which
+# starts nothing): the form's opening and the analysis form's opening asked.
+# A program nobody asked yet has not said that the defect is mended, so the
+# caution is shown for it.
+proc ase::ui::optsheet_caution {key sim name} {
+  set f [dict create known 0 why notasked]
+  catch {set f [ase::preset_answer_for [ase::session_state $key] 0]}
+  set t {}
+  if {[ase::opt_defect_holds $sim $name $f]} { append t [ase::ui::optsheet_key $sim $name defect] }
+  append t [ase::ui::optsheet_key $sim $name caveat]
+  return $t
 }
 
 # One catalogue key of a row, or {} -- so the detail line can quote a reason the
@@ -23560,6 +23690,8 @@ proc ase::ui::simdlg_use {key} {
   ## not know, and applying the session's state then would put the OLD choice in
   ## force while the widget showed the new one.
   ase::sim_apply_choice $st
+  ## the options form of this session, where it is up, shows the program picked
+  catch {ase::ui::gopt_sim_picked $key}
   ase::ui::simdlg_fill $key
   set said [ase::sim_said]
   if {$said ne {}} { ase::ui::simdlg_status $key $said }

@@ -9326,6 +9326,24 @@ proc ase::opt_defaults_asked {sim {state {}}} {
             [ase::opt_startup_for_run $sim $state]]
 }
 
+# THE SAME ANSWER ABOUT THE PROGRAM A RUN OF THE SESSION STATE `state` WOULD
+# START: asked with the session's own choice of a simulator in force and the
+# choice that was in force put back (as ase::preset_answer_for does: a choice
+# goes in force for the whole process only at a run or a pick). With two
+# sessions that chose two programs, each form's defaults, and the start-up
+# file its entry reads or skips, are its own session's whichever picked last.
+proc ase::opt_defaults_of_session {sim state} {
+  variable sim_use
+  set keep $sim_use
+  set a [dict create known 0 exe {} values {}]
+  catch {
+    ase::sim_apply_choice $state 0
+    set a [ase::opt_defaults_asked $sim $state]
+  }
+  set sim_use $keep
+  return $a
+}
+
 # WHICH START-UP FILE A RUN OF `state` READS, as the adapter's optional hook
 # `option_startup` says it: `{skip 0|1 text <text> from <file> stamp <any>}`.
 # `text` is the text of a file in the RUN FOLDER (the ask reads a copy of it in
@@ -9520,6 +9538,56 @@ proc ase::opt_default_for {sim name {asked {}}} {
   }
   dict set out shown $shown
   return $out
+}
+
+# WHAT THE EXECUTABLE ITSELF STATES FOR THE OPTION `name` (issue 2322), read in
+# its own answer `f` (the shape of ase::sim_features). The caller asked; this
+# proc starts nothing.
+#
+#   stated  1: the answer describes this option (it was believed, in a format
+#           the adapter knows, and holds the option's `option.<name>.type`
+#           line). 0: the executable has no such switch, was not asked, gave
+#           no answer that was believed, or its answer does not describe this
+#           option at all (an answer that ends before it, an option the
+#           executable does not list); the tab then shows what the adapter's
+#           own table says, as it did before there was a switch
+#   unit    the answer's `option.<name>.unit` line, {} where it has none
+#   rule    its `option.<name>.rule` line without a closing full stop, {}
+#           where it has none
+#   exe     the file the answer is about, {} where it names none
+#
+# WHERE `stated` IS 1 THE ANSWER DECIDES, ITS SILENCE INCLUDED: the simulator's
+# paper says an option without a unit line has no unit, and that a rule line
+# stands only where what runs is not what is set. So no table of the adapter
+# fills a gap of the answer for an option it describes. An option it does not
+# describe is another matter: its silence there says nothing, and the
+# adapter's words (which name what the program does to the figure) stay.
+#
+# ⚠ ANOTHER PROGRAM'S TEXT (ase::opt_stated_text): shown as text, never
+# evaluated, and cut where it is longer than a label or a tool-tip can show.
+proc ase::opt_stated {f name} {
+  set out [dict create stated 0 unit {} rule {} exe {}]
+  catch {dict set out exe [dict get $f exe]}
+  if {![dict get [ase::feature_get $f option.$name.type] measured]} { return $out }
+  dict set out stated 1
+  foreach {k n} {unit 12 rule 400} {
+    set g [ase::feature_get $f option.$name.$k]
+    if {![dict get $g measured]} { continue }
+    set v [dict get $g value]
+    if {$k eq {rule}} { set v [string trimright [string trim $v] .] }
+    dict set out $k [ase::opt_stated_text $v $n]
+  }
+  return $out
+}
+
+# One line of another program's text as a label or a tool-tip shows it: a line
+# end or a tab is a blank, and what is longer than `n` characters is cut there
+# and ends in an ellipsis.
+proc ase::opt_stated_text {text n} {
+  regsub -all {[\r\n\t]+} $text { } text
+  set text [string trim $text]
+  if {[string length $text] > $n} { return "[string range $text 0 [expr {$n - 1}]]…" }
+  return $text
 }
 
 # WHAT THE TEXT OF A NETLIST SETS FOR THE TAB'S OPTIONS BY ITS OWN LINES:
@@ -10029,6 +10097,22 @@ proc ase::opt_offer {sim name} {
   if {[dict exists $d clamp]} { return clamp }
   if {[dict exists $d defect] || [dict exists $d caveat]} { return caveat }
   return yes
+}
+
+# DOES THE DEFECT NAMED BESIDE THE OPTION `name` HOLD FOR THE EXECUTABLE WHOSE
+# OWN ANSWER IS `f` (issue 2324; the shape of ase::sim_features)? 0 for an
+# option whose entry names no `defect`. Else 1, but for one case: the entry
+# names, under `fixedby`, the line of an executable's answer that says the
+# defect is mended, and the answer states that line at a level of 1 or more
+# (ase::feature_is). So it HOLDS for every executable that does not say so
+# itself: one without the switch, one that was not asked, one whose answer
+# could not be read or is in a later format, one that states the line at 0.
+# The caller asked, or reads what is kept; nothing is started here.
+proc ase::opt_defect_holds {sim name f} {
+  set d [ase::sim_option_entry $sim $name]
+  if {$d eq {} || ![dict exists $d defect]} { return 0 }
+  if {[dict exists $d fixedby] && [ase::feature_is $f [dict get $d fixedby]]} { return 0 }
+  return 1
 }
 
 # ⚠ IS THIS RUN DIRECTORY THE SHARED FALLBACK? `ase::rundir` answers
@@ -47668,12 +47752,19 @@ $_leg
   #
   #   type     real | integer | word   what the field takes
   #   words    (word only) the words the option takes
-  #   unit     the unit of the value, {} for a pure number
+  #   unit     the unit of the value, {} for a pure number. Shown for an
+  #            executable that states no option lines of its own; one that
+  #            answers `--features` states its units itself (issue 2322,
+  #            ase::opt_stated)
   #   help     one line of meaning, in a designer's words: ONE line of the
   #            form, so short (the form must keep its buttons on a 768-line
   #            screen)
   #   default  THE DOCUMENTED DEFAULT, used only when the executable cannot be
   #            asked (`option_defaults` below asks it); the tab then says so
+  #   gloss    (optional) one sentence of xschem's own that the tool-tip says
+  #            after the rule the executable states for the option: a word of
+  #            that rule in the words a designer finds it by on a sheet. It is
+  #            not the executable's and is not said as its
   #
   #   above    (optional) the value must be greater than this
   #   min max  (optional) the value must not be below `min`, not over `max`
@@ -47701,13 +47792,14 @@ $_leg
     chgtol    {type real unit C default 1e-14
                help {Smallest charge error that counts in a transient}}
     trtol     {type real unit {} default 7 above 0
-               help {Trust in a transient step's error estimate: smaller, more points}}
+               help {Trust in a transient step's error estimate: smaller, more points}
+               gloss {A code model is an XSPICE device (an A device on the sheet).}}
     gmin      {type real unit S default 1e-12
                help {Conductance across every junction: raise it to help convergence}}
     method    {type word words {trap gear trapezoidal} unit {} default trap
                help {Integration of a transient: trap, or gear to damp ringing}}
     maxord    {type integer unit {} default 2 min 1 max 6
-               help {Highest integration order: up to 2 for trap, 6 for gear}}
+               help {Highest integration order of a transient: 1 or 2}}
     itl1      {type integer unit {} default 100
                help {Iterations allowed for the operating point}}
     itl4      {type integer unit {} default 10
@@ -47816,6 +47908,10 @@ echo [::ase::effective_marker end]
   #     run as 1 ("Reducing trtol to 1 for xspice 'A' devices"), a typed one too;
   #   * an iteration limit below 100 is run as 100 (itl1=2: the operating point
   #     took 5 iterations and no stepping began).
+  # The sentence is said for an executable that states no rule lines of its
+  # own; one that answers `--features` is quoted instead, and where it states
+  # no rule for the option neither the words nor the sentence are shown (issue
+  # 2322, ase::ui::gopt_default).
   proc option_default_note {name value} {
     if {![string is double -strict $value]} { return {} }
     switch -exact -- $name {
@@ -48146,7 +48242,7 @@ echo [::ase::effective_marker end]
     defw                   {cptype optreal phase any group device scope global default 1e-4 ngphase task help {Default MOSfet width} site cktsopt.c:319}
     minbreak               {cptype optreal phase any group integration scope {analysis tran} ngphase task help {Minimum time between breakpoints} site cktsopt.c:320}
     defad                  {cptype optreal phase any group device scope global default 0 ngphase task help {Default MOSfet area of drain} site cktsopt.c:321}
-    defas                  {cptype optreal phase any group device scope global default 0 ngphase task defect {.options defas sets the DRAIN area: cktsopt.c:111-113 writes TSKdefaultMosAD, the same field the OPT_DEFAD arm three lines above writes} help {Default MOSfet area of source} site cktsopt.c:322}
+    defas                  {cptype optreal phase any group device scope global default 0 ngphase task defect {.options defas sets the DRAIN area: cktsopt.c:111-113 writes TSKdefaultMosAD, the same field the OPT_DEFAD arm three lines above writes} fixedby capability.defas help {Default MOSfet area of source} site cktsopt.c:322}
     bypass                 {cptype optint phase any group iteration scope global default 0 ngphase task help {Allow bypass of unchanging elements} site cktsopt.c:323}
     trytocompact           {cptype optflag phase any group integration scope {analysis tran} default 0 ngphase task help {Try compaction for LTRA lines} site cktsopt.c:352}
     badmos3                {cptype optflag phase any group device scope global default 0 ngphase task help {use old mos3 model (discontinuous with respect to kappa)} site cktsopt.c:354}

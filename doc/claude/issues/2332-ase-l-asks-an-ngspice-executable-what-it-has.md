@@ -1,6 +1,6 @@
 # 2332 — ASE-L asks an ngspice executable what it has: `ngspice --features` first, the probe decks as before
 
-**STAMP:** `v1 claim=fixed tree=ee873322f stamped=2026-12-16 fix=taken open=4`
+**STAMP:** `v1 claim=fixed tree=ee873322f stamped=2026-12-16 fix=taken open=3`
 
 One item of the fourth batch of the twelfth round of the batch `doc/claude/left_1915_batch/`
 (item Y1). The receipt is `doc/claude/left_1915_batch/receipts/R15-Y1-fix.md`; the probes and
@@ -190,6 +190,8 @@ stored options and the deck are the same bytes (the name of the run's folder apa
 1. **The executable's own rule lines.** It states, for some options, a line `option.<name>.rule`
    (for example for `itl4`: "a value below 100 runs as 100"). The tab still shows the two rules
    ASE-L holds itself. Showing the executable's sentence is not built.
+   **Built since, by issue 2322**: the field's tool tip on the tab `Global` quotes the
+   executable's own sentence, and the row's label carries the unit it states.
 2. **The tab `All options`** still shows the catalogue ASE-L holds. Taking its types, words and
    defaults from the executable is not built.
 3. **`analysis.*` and `device.*`** are read and not used: which analyses the form offers still

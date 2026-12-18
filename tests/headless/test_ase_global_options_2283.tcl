@@ -439,7 +439,18 @@ proc r_netlist {body {mine 1}} {
 }
 set ::R_TICK 0
 proc r_tip {key name} {
-  return [string map [list $::R_RD RUN [file join [file dirname $::R_RD] home] HOME $::R_EXE EXE] [ase::ui::gopt_tip_text $key $name]]
+  set t [string map [list $::R_RD RUN [file join [file dirname $::R_RD] home] HOME $::R_EXE EXE] [ase::ui::gopt_tip_text $key $name]]
+  ## issue 2322: with an executable that itself states a rule for the option (it answers
+  ## `--features`), the tip holds one more line, `EXE states for <name>: <its sentence>.`.
+  ## That line is taken out here, so that the rows of this section, which count the tip's
+  ## lines, read the same lines on an executable with the switch and on one without;
+  ## tests/headless/test_ase_global_unit_rule_2322.tcl holds the line itself.
+  set out {}
+  foreach l [split $t "\n"] {
+    if {[string match "EXE states for $name: *" $l]} { continue }
+    lappend out $l
+  }
+  return [join $out "\n"]
 }
 # the value of a listing or of a field in ONE spelling: 1e-05 and 1e-5 are one figure
 proc r_norm {n v} {
@@ -1064,6 +1075,18 @@ proc opts {} { return [ase::state_get [ase::session_state $::ukey] options] }
 proc said_line {} { return [expr {[winfo exists $::W.said] ? [$::W.said cget -text] : [$::W.gl.msg cget -text]}] }
 proc setopts {rows} { set st [ase::session_state $::ukey] ; dict set st options $rows ; ase::session_update $::ukey $st ; settle }
 proc open_form {} { catch {destroy $::W} ; $::top.mb.sim invoke "Options…" ; settle }
+# issue 2322: with an executable that itself states a rule for an option (it answers
+# `--features`), the tip holds one more line, `<executable> states for <name>: <its sentence>.`.
+# `tip_less` is the tip without that line, for the rows that count the tip's lines on whatever
+# ngspice the machine has; tests/headless/test_ase_global_unit_rule_2322.tcl holds the line.
+proc tip_less {name} {
+  set out {}
+  foreach l [split [ase::ui::gopt_tip_text $::ukey $name] "\n"] {
+    if {[string match "* states for $name: *" $l] && ![string match {The * analysis *} $l]} { continue }
+    lappend out $l
+  }
+  return [join $out "\n"]
+}
 proc E {n} { return $::W.gl.e_$n }
 # the look of a field: {what it shows, grey or ink, italic or roman, read-only or normal, the input}
 proc look {n} {
@@ -1162,14 +1185,15 @@ set NOSHEET "\nThe schematic's own text was not read (no netlist of this bench i
 set EXE [dict get $asked exe]
 if {[dict get $asked known]} {
   check {U16 over a default the tip says that it is the default and where the figure comes from} \
-    [ase::ui::gopt_tip_text $ukey reltol] \
+    [tip_less reltol] \
     "This is the default of reltol: [dict get [ase::opt_default_for $SIM reltol] value] (asked from $EXE).\nNothing is input here, and nothing is written into the simulation deck for it.$NOSHEET"
   check {U17 over an input it says that it was set here, and the default} \
     [ase::ui::gopt_tip_text $ukey vntol] \
     "vntol is set here to 2e-6. Its default is [dict get [ase::opt_default_for $SIM vntol] value] (asked from $EXE).\nEmpty the field to go back to the default."
-  check {U18 a default with a rule says the rule on a line of its own} \
-    [lindex [split [ase::ui::gopt_tip_text $ukey trtol] "\n"] 2] \
-    {With an XSPICE code model (an A device) in the circuit ngspice runs trtol as 1, also for a value above 1 set here.}
+  set u18 [lindex [split [ase::ui::gopt_tip_text $ukey trtol] "\n"] 2]
+  check {U18 a default with a rule says the rule on a line of its own: the adapter's sentence, or, with an executable that states a rule itself (issue 2322), that executable's own} \
+    [expr {$u18 eq {With an XSPICE code model (an A device) in the circuit ngspice runs trtol as 1, also for a value above 1 set here.}
+           || [string match "$EXE states for trtol: *runs as 1 in a circuit that holds a code model*." $u18]}] 1
 } else {
   say "skip: U16 U17 U18 -- no simulator in force could be asked (looked for [expr {$EXE eq {} ? {ngspice on the PATH} : $EXE}]), so the tip of an asked default was not read"
 }
@@ -1612,7 +1636,7 @@ rcheck {VB1 the form opens for a state that holds a global row and a row for one
   list [winfo exists $::W] [winfo ismapped $::W.gl] [look reltol] $::bgerrs
 } {1 1 {1e-4 ink roman normal 1e-4} {}}
 rcheck {VB2 the tip of the field names the row of the analysis, on the state that sentence is for, with the form up} {
-  list [winfo ismapped [E reltol]] [lindex [split [ase::ui::gopt_tip_text $::ukey reltol] "\n"] 2]
+  list [winfo ismapped [E reltol]] [lindex [split [tip_less reltol] "\n"] 2]
 } {1 {On the tab `All options` reltol is also set for one analysis: tran 1e-6.}}
 rcheck {VB3 the list shows one row per stored row, each with its own value and its own place in the deck} {
   ase::ui::gopt_tab $::ukey all ; settle

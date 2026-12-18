@@ -10454,6 +10454,28 @@ startup_quiz::add ase-tran-accuracy-word {
          && [P_body ::ase::ui::arg_summary {ase::ui::preset_summary $sim $row}]}
 }
 
+startup_quiz::add ase-global-option-rule-of-the-executable {
+  type mc  kind howto  topic {ASE-L simulator options}
+  q   {In ASE-L, Simulation > Options..., tab 'Global', the field of itl4 shows
+       10 (runs as 100). With an ngspice that answers --features, where does the form
+       say why?}
+  a   {{In the field's tool-tip: the executable's own sentence, with its file named}
+       {In the Command window, after the next run}
+       {In the netlist, as a comment line}
+       {Nowhere: the form shows defaults only}}
+  ok  0
+  why {Where the ngspice that will run answers --features, a field's tool-tip quotes the
+       rule that executable states for the option ('a value below 100 runs as 100';
+       also itl1, maxord, trtol, reltol, method), and the row's label carries the unit it
+       states, as in abstol (A). The default in the field is still found by a small deck
+       started as a run is. A stock ngspice shows the tab's own unit and sentence.}
+  proof {[P_proc ::ase::opt_stated] && [P_body ::ase::opt_stated {option.$name.$k}]
+         && [P_body ::ase::ui::gopt_tip_text {states for $name: $_xrule.}]
+         && [P_body ::ase::ui::gopt_label {ase::opt_stated [ase::ui::gopt_feat $key] $name}]
+         && [P_body ::ase::backend::ngspice::option_default_note {runs as 100}]
+         && [P_body ::ase::ui::gopt_tab_label {return {Global}}]}
+}
+
 startup_quiz::add ase-tran-temp-schedule {
   type mc  kind howto  topic {ASE-L Choose Analyses}
   q   {The temperature of a circuit is to change in the middle of one transient of an

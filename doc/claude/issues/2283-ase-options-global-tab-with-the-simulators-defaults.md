@@ -210,7 +210,11 @@ says which start-up file such a run reads): the run folder's `.spiceinit` is rea
 in the ask's own folder; the text ASE-L would write there for the bench is the same text
 (`predeck_text`, the one body the writer uses too); the word `-n` is added for an entry that
 skips start-up files. Where a run reads a start-up file, the executable is asked once more with
-none, and that second answer is "the simulator's own default". The schematic's own lines are
+none, and that second answer is "the simulator's own default". The program asked is the one a
+run of THIS session starts, the session's own choice of a simulator
+(`ase::opt_defaults_of_session`, since 18 December 2026, built with issue 2322): as first built
+it was the program in force for the whole process, which with two session windows was the
+other session's when that one had picked last, with that entry's start-up rule. The schematic's own lines are
 read by `ase::backend::ngspice::netlist_options` from the netlist the list's preview reads
 (`ase::ui::optsheet_netlist_read`). The research note has what was measured on which
 executable, why these twelve, and what ngspice could give to make the table unnecessary.
