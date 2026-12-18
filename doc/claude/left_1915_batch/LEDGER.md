@@ -7269,3 +7269,51 @@ recommendation under the user's standing instruction of 11 December, for the use
   `3f6c1901d` (8 commits; one C file, `src/callback.c`) and rebuilt.
 - **Still with their builders at this landing:** the session log's window lines (issues 2313, 2314), the short
   status line (issue 2321), a setting's key and the palette, and an OP Analyzer item (issues 2337, 2338).
+
+## The twelfth round's fourth batch, second half, second landing: the short status line, a setting's key in the session log, the OP Analyzer where a design variable draws the process terms, the session log's window lines
+
+Seven commits on the head `2f2021efd`, made in the merge copy `/home/analog/g15trunk`, each item built in a linked
+copy of its own by a builder, read by a second reader, repaired, read once more, and closed by a last small pass that
+the driver read line by line. Every choice is a card of the live page of decisions, built on the driver's
+recommendation under the user's standing instruction of 11 December, for the user to overrule; the user's answers of
+17 December (18:12 to 18:13) were all OK as recommended.
+
+- **A sentence said in the Command window out of view is also said short where you look** (`41a832da7`; issue 2321).
+  Second reading: 1 high fault, older than the item, and 3 medium; the closing read found none high and 2 medium
+  (one made by the repair pass: one short form kept the next out for its reading time).
+- **A key or the command palette that changes a setting of the menu bar writes the setting's value into the session
+  log; a second window has its own menu bar's ticks** (`e0c176fe0`; issue 2327, its second part). Second reading: 1
+  high fault made by the part (with the drawing area alone on the screen a key wrote the setting's line alone, and a
+  replay then ticked another netlist format) and 1 medium, older (the palette's entry for the netlist window wrote no
+  line); both repaired and read once more.
+- **The OP Analyzer in a corner, or with a design variable, that draws the process terms** (`34711dd9f`; issues 2337,
+  2338): the row sigma(dVGS) shows no figure and says why; the font button grows the window again after a device
+  change. Second reading: no high fault, 2 medium; the closing read: none high, 2 medium. Two small repairs followed
+  from the look cards typed off screen: the names' column keeps its width when a row says why it has no figure
+  (`c62e634ed`), and a window dragged wider keeps its width at the next Tools > `OP Analyzer` (`f0df49281`; measured
+  on three builds as the item's own doing); each with a row seen red first.
+- **With separate schematic windows the session log says which window a line of work belongs to; `xschem switch`
+  with no name refuses with a sentence** (`121edb8f7`; issues 2313, 2314). Second reading: 2 high faults, 1 medium.
+  The closing read found 3 high: roads the held form missed, each equally wrong on the code before. The short closing
+  read of the third pass found them cured as driven and 1 narrow high case, which the last small pass closed with one
+  statement in `log_front_command_begin()`, its two rows seen red first.
+- **What the join of the four items found beside them** (`24118009a`; text only): Limits in issues 2313 and 2314.
+
+- **The joins.** After each pick the regression's lists were checked (no stray entry) and the stamp check run. At
+  `121edb8f7` the four items' suites and their neighbours, 88 suites on three arms: 247 runs passed, 15 skipped
+  themselves, and 2 runs of `test_phase3_mints` gave no result (an older suite that no list runs; the same on the
+  landed code, and it passes with the session log on). A join read drove all eight roads the items share in the
+  user's own form: no high fault, 1 medium and 3 low, none made by the join or by an item (cards of the page). After
+  each of the two OP Analyzer repairs, sixteen suites on three arms: 47 runs passed and 1 skipped itself.
+- **The gate.** It started at 18:15:31 on 17 December on the merge copy at `f0df49281`, alone among the round's test
+  jobs: `planned_cases=1185 cases=1185 blocks=1184 counted_failures=0 skips=1034 elapsed=3954s`, no live-peer line,
+  no block with a failure, the copy clean after it. The case count is the last landing's 1175 and ten list entries
+  of the new suites. The skips are the last landing's 1016 and eighteen, found by comparing the two verdicts' skip
+  lines by name: rows of this landing's suites that need a display or the session log, on the arm without one; no
+  earlier row is gone. The simulator behind the user's link had the same checksum at the gate's start and end.
+- **The landing.** At 19:22 on 17 December the user's tree was moved by `git merge --ff-only` from `2f2021efd` to
+  `f0df49281` (7 commits; C in `src/callback.c`, `src/scheduler.c`, `src/util.c`, `src/util.h`, `src/xinit.c`) and
+  rebuilt.
+- **Still with their builders at this landing:** what a key or another button does in the middle of a held drag
+  (issue 2304), four small things about windows and the close button with a crash of the compare found beside them
+  (issues 2339 to 2343), and the session log's second part (issue 2328).

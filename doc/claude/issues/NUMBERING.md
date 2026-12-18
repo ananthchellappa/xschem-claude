@@ -5351,7 +5351,12 @@ to a checkout this branch cannot see. Do not "reclaim" them.
 - **2310**, **2311**, **2312**, **2315**, **2316**, **2325**, **2334** and **2335** were TAKEN on 2026-12-17 at a landing inside the SECOND HALF of that batch (the session log names a text on a selection rectangle's edge and each device a key selects; the cleanup utility names a finger count above the range; two tips of the OP Analyzer; a line of the simulator's run log is never quoted as the reason of a failure; the temperature schedule of a transient; a waveform selected in the Waveforms window taken to the schematic with Shift-E); each has an issue file. **2323** will not be used: its item was replaced by issue 2333. The rest of **2313** to **2324**, and **2328** and **2329**, stay HELD for the half's later landings.
 - **2337** and **2338** are HELD by the same driver, minted on 2026-12-17 for an item of that half about the OP Analyzer (a corner that draws the process terms; the window's size after its font button). Do not mint them: the pointer below is past them.
 
-**The next free number is 2339.**
+~~**The next free number is 2339.**~~
+
+- **2313**, **2314**, **2321**, **2337** and **2338** were TAKEN on 2026-12-17 at the second landing inside the SECOND HALF of that batch (with separate schematic windows the session log says which window a line belongs to; `xschem switch` with no name refuses; a sentence said in the Command window out of view is also said short where you look; the OP Analyzer where a corner or a design variable draws the process terms, and its window's size); each has an issue file whose first line says what it is. The second part of **2327** landed with them.
+- **2339** to **2343** are HELD by the same driver, minted on 2026-12-17 for an item of that half still with its builder (a window restored larger than the screen; the ERC Info window and the keyboard; the close button under a property form; the command palette's own pick in the session log; a compare with a sheet that has no file). **2328** and **2329** stay held as the line above says. Do not mint them: the pointer below is past them.
+
+**The next free number is 2344.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**
 It used to carry a trailing clause naming the number just taken, and the recipe's `tail -n1` then
