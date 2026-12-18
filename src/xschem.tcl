@@ -9258,7 +9258,9 @@ proc form_up_say {{door edit} {other 0}} {
 # word quit_xschem got (`close` at the main window's close button). What the door would ask
 # about is read as its questions read it: the sheets of this window with unsaved edits
 # (hierarchy_unsaved_sheets, less the ones a close only carries), and at a Quit the unsaved
-# sheets of every other tab or window. Without a display no form is up: 0.
+# sheets of every other tab or window. Without a display no form is up: 0. At a close `door`
+# is {} at the key and `button` at the main window's close button where it closes the tab in
+# front (main_window_close, issue 2341): the cure the line names is the door's own.
 # OLDER THAN THIS ISSUE: WHAT IS TYPED INTO THE
 # FORM IS NOT LOST AT A CLOSE. With nothing unsaved the doors went on: Ctrl-w closed the
 # sheet under the form, File > `Quit Xschem` and the main window's close button ended
@@ -9353,7 +9355,7 @@ proc form_holds_question {action {door {}} {part all}} {
   if {!$n && !$typed} { catch {set typed [schpin::holds_typed [expr {$action eq {close}}]]} }
   if {$part eq {typed} ? !$typed : (!$n && !$typed)} { if {$part eq {all}} { form_line_gone } ; return 0 }
   set verb [lindex [hierarchy_door_words $action] 1]
-  set again [expr {$action ne {quit} ? {press Ctrl-w again} : $door eq {close} ? {close the window again} : {quit again}}]
+  set again [expr {$action ne {quit} ? ($door eq {button} ? {close the window again} : {press Ctrl-w again}) : $door eq {close} ? {close the window again} : {quit again}}]
   if {$n} {
     form_line_say "$verb: nothing was closed, because the question about the unsaved changes cannot be asked while the form `$form` is open. Close that form first, then $again." \
       "Close the form `$form` first: nothing was closed ($verb)"
@@ -18093,7 +18095,23 @@ proc show_infotext {{err 0}} {
   }
   if {($s eq {always}) || ($err != 0 && $s eq {onerror})} {
     if {[info exists has_x]} {
+      # issue 2340: THE INFO WINDOW COMES UP AND THE KEYBOARD STAYS WHERE IT WAS. A window
+      # manager gives a window that is shown the keyboard: after the key `n` on a sheet
+      # with a loose wire the next key typed for the sheet went to the Info window (Escape
+      # closed it, a letter did nothing on the sheet). The window is shown as before; where
+      # it was not on the screen, the watch that keeps the keyboard at a run's start
+      # (ase::ui::kbd_back, issue 2121) is asked to look at this window too: the keyboard
+      # goes back to the widget that had it (the sheet, the Command window's line), a
+      # window the user clicks in keeps it, and nothing is taken from another program.
+      # The netlisters and the check of pin names show the window through here; the
+      # View menu's tick and the window shown at the start do not.
+      set kw_ {} ; set up_ 1
+      catch {set kw_ [focus] ; set up_ [winfo ismapped .infotext]}
       wm deiconify .infotext
+      if {!$up_ && $kw_ ne {} && [winfo exists $kw_] && [winfo toplevel $kw_] ne {.infotext}
+          && [llength [info commands ::ase::ui::kbd_back]]} {
+        catch {::ase::ui::kbd_back $kw_ {} 0 0 [list .infotext]}
+      }
     } else {
       xschem log_write  [xschem get infowindow_text]
     }
@@ -22009,6 +22027,57 @@ proc geom_inside_screen {win geom {w {}} {h {}} {frame {}} {tol {}} {drawn {}}} 
   if {$ny != $y} { set ny [screen_axis_inside $y $sh $y0 $y1 $tol $top [expr {$fh + $bottom}]] }
   return ${size}+${nx}+${ny}
 }
+# `geom_cut_to_screen` (issue 2339): THE SIZE to ask for instead of $geom's
+# (`WxH+X+Y`) where this screen cannot hold the saved one. The main window was
+# given back at the size saved on a larger screen and its foot, with the status
+# line, was below the screen's lower edge. Each axis for itself: where the
+# window with its border, its title bar and its menu bar is longer than the
+# room, it is made as long as what is left when the room `geom_inside_screen`
+# keeps round a moved window is taken off (a task bar at the lower edge too, or
+# the status line would lie under one), and it is put at the room's start, the
+# one place where its foot is clear of that band.
+# WHICH AXIS: one that, as the display draws it (the own size and $drawn), is
+# longer than the room is cut whatever place was saved: a window 1040 lines
+# high saved at the top of a screen of 1080 lines passed the lower edge by
+# less than the tolerance, was judged inside and kept its status line under
+# the edge. Where the frame reads as nothing the saved place stays the test (a
+# window maximised on such a display is saved past the edges by its border):
+# there only an axis that is not inside at its saved place, by the tolerance
+# `geom_inside_screen` tests with, is cut. A window that fits is never cut.
+# NOTHING ON THE SCREEN YET to read the frame from (the first restore of a
+# start): a title bar may be drawn inside the span once the window is shown,
+# so one of the usual height is kept there as well as above the place.
+# A size the room holds, a geometry this cannot read and a cut that would
+# leave less than 100 pixels come back character for character. $frame, $drawn
+# and $tol as `geom_inside_screen` takes them (a row gives them; the product
+# reads them off the display).
+proc geom_cut_to_screen {win geom {frame {}} {drawn {}} {tol {}}} {
+  if {![regexp {^([0-9]+)x([0-9]+)\+(-?[0-9]+)\+(-?[0-9]+)$} $geom -> w h x y]} { return $geom }
+  if {[catch {screen_room $win} room]} { return $geom }
+  lassign $room x0 y0 x1 y1
+  if {$tol eq {}} { set tol [screen_tolerance] }
+  if {[llength $frame] != 4} {
+    if {[catch {screen_frame $win} frame] || [llength $frame] != 4} { return $geom }
+    if {![catch {expr {![winfo ismapped .] && ![winfo ismapped $win]}} unseen] && $unseen} {
+      lset frame 1 [expr {[lindex $frame 1] + [screen_usual title]}]
+    }
+  }
+  if {[llength $drawn] != 2 && ([catch {screen_frame_drawn $win} drawn] || [llength $drawn] != 2)} { set drawn {0 0} }
+  lassign $frame fw fh top bottom
+  lassign $drawn dw dh
+  set fw [expr {$fw > $dw ? $fw : $dw}] ; set fh [expr {$fh > $dh ? $fh : $dh}]
+  set nw $w ; set nh $h ; set nx $x ; set ny $y
+  if {$w + $fw > $x1 - $x0 && (($dw > 0 && $w + $dw > $x1 - $x0)
+      || !($x >= $x0 - $tol && $x + $w + $dw <= $x1 + $tol))} {
+    set nw [expr {$x1 - $x0 - $fw}] ; set nx $x0
+  }
+  if {$h + $fh + $top > $y1 - $y0 && (($dh > 0 && $h + $dh > $y1 - $y0)
+      || !($y >= $y0 - $tol && $y + $h + $dh <= $y1 + $tol))} {
+    set nh [expr {$y1 - $y0 - $top - $bottom - $fh}] ; set ny [expr {$y0 + $top}]
+  }
+  if {$nw < 100 || $nh < 100} { return $geom }
+  return ${nw}x${nh}+${nx}+${ny}
+}
 # `place_inside_screen`: the same for a form that is built and has its place
 # (by the pointer, by its parent, or one remembered from an earlier opening):
 # call it once, when the form is built. Answers 1 when it moved the form.
@@ -22107,7 +22176,16 @@ proc store_geom {win filename} {
   # the user has not moved or resized since, keeps the place it had in the file.
   if {[info exists ::geom_brought_inside($win)]} {
     lassign $::geom_brought_inside($win) _saved _asked _shown
-    if {$geom eq $_asked || $geom eq $_shown} { set geom $_saved }
+    if {$geom eq $_asked || $geom eq $_shown} {
+      set geom $_saved
+    } elseif {[regexp {^([0-9]+x[0-9]+)(\+.*)$} $geom -> _size _place]
+        && [regexp {^([0-9]+x[0-9]+)\+} $_saved -> _ssize] && $_ssize ne $_size
+        && ([string first ${_size}+ $_asked] == 0 || [string first ${_size}+ $_shown] == 0)} {
+      # issue 2339: a window that was cut to this screen and only MOVED since
+      # keeps the size it was restored from, at its new place; one the user
+      # resized saves the size they made.
+      set geom $_ssize$_place
+    }
   }
   # puts "store_geom: geom=$geom"
   set geom_file $USER_CONF_DIR/geometry
@@ -22209,6 +22287,10 @@ proc set_geom {win {filename {}}} {
         # bring inside. A geometry the user gave on the command line
         # (initial_geometry, the branch above) is theirs and is not touched.
         set _saved $geom
+        # issue 2339: the main window's saved size, where this screen cannot
+        # hold it, is cut to the screen first; the saved line stays as it is
+        # (the note below), so the larger screen gets the larger window again.
+        if {$win eq {.}} { set geom [geom_cut_to_screen $win $geom] }
         set geom [geom_inside_screen $win $geom]
         if {[scan $geom {%dx%d+%d+%d} x y dx dy] == 4
             && ($dx > $xmax - 100 || $dy > $ymax - 100)} {
@@ -23561,6 +23643,20 @@ proc main_window_close {} {
   if {[session_close_ask]} { ;# issue 1997: Quit's road when it ends xschem
     if {[catch {xschem get walk_hold} wh] || $wh > 0} {
       xschem exit closewindow
+    } elseif {[form_holds_question close button]} {
+      ## issue 2341: THE BUTTON WHERE IT CLOSES THE TAB IN FRONT IS UNDER THE RULE OF A PROPERTY
+      ## FORM THAT IS UP, as the key Ctrl-w and the Quit are (issue 2265). The road below tried
+      ## the question of an edited tab under the form, which cannot come, and said nothing; and
+      ## with nothing unsaved it closed the tab with what was typed in the form. Now the one
+      ## line of that rule is said (its cure: `close the window again`) and nothing is asked,
+      ## given up or closed. With nothing unsaved and nothing typed the rule answers 0 and the
+      ## tab closes as before, as at the key.
+      ## The editor stays on a window whose form waits, so the line was said there: where that
+      ## is not the window whose button was pressed, this window's status line says it too.
+      catch {
+        set front [xschem get drw_front_win]
+        if {$front ne [xschem get current_win_path]} { xschem statusmsg -hold -win $front [xschem get statusmsg] }
+      }
     } else {
       # a tab with nothing unsaved is closed directly, as before: Ctrl-w's road walks the tab up
       # to its top sheet first, and a sheet above that cannot be read then raised an alert
@@ -26264,7 +26360,7 @@ proc build_widgets { {topwin {} } } {
 
   $topwin.menubar.hilight add command \
    -label {Set schematic to compare and compare with} \
-   -command "xschem compare_schematics; set compare_sch 1"
+   -command {if {[xschem compare_schematics] >= 0} {set compare_sch 1}}
   $topwin.menubar.hilight add command \
    -label {Swap compare schematics} \
    -command "by_hand swap_compare_schematics"

@@ -203,7 +203,7 @@ window's status line holds its own short form. The cure followed (`Flat netlist`
   the doors that write the schematic window's status line (the flat netlist, the replay door,
   no ASE-L session, the Quit, the way down) say their line where it cannot be seen. The line
   over the ASE-L status bar and the Waveforms window's row are in view at both. Not cured here
-  (Open 1).
+  (Open 1); cured by issue 2339, which cuts the main window to the screen when it is restored.
 - **No Command window at all** (a start with `--nolog`) and **no display**: nothing is said short;
   the door's older way stands (the flat netlist's sentence and the replay's end sentence go to the
   error output; row `P2321-N5`).

@@ -464,15 +464,16 @@ if {!$GUI} {
     [list left 1 [list 1 1 $EP 1 [SAYA $EP]] 1 {} 1 1]
 
   ## the main window's close button where it closes the TAB in front (another tab is open):
-  ## issue 2050's road, which this issue leaves as it was
-  set r [t_case B {xschem select instance xb1} t_q $E_inst {close_schematic_window button}]
-  check "K4-2265 the main window's close button where it closes the tab in front (`close_schematic_window\
- button`, issue 2050's road) with the form up and the tab edited is as it was: the question\
- is tried and cannot come, nothing closes, nothing is said ({how the case ended; tabs beside\
- the first; the form's title; the typed note is in it; the status line; the Command window;\
- questions tried})" \
+  ## since issue 2341 it is under this issue's rule, as the key is (the row held it "as it
+  ## was: the question is tried and cannot come, nothing is said" until then)
+  set r [t_case B {xschem select instance xb1} t_q $E_inst main_window_close]
+  check "K4-2265 the main window's close button where it closes the tab in front (`main_window_close`,\
+ issue 2050's road) with the form up and the tab edited says the close's line with the\
+ button's own cure (issue 2341): no question is tried, nothing closes ({how the case ended;\
+ tabs beside the first; the form's title; the typed note is in it; the status line; the\
+ Command window; questions tried})" \
     [list [lindex $r 0] {*}[lrange [lindex $r 1] 0 0] {*}[lrange [lindex $r 1] 2 6]] \
-    [list left 1 $EP 1 $row {} [list $headB]]
+    [list left 1 $EP 1 [SAYS Close $EP] [list [SAYW Close $EP {close the window again}]] {}]
 
   ## the status line's copy comes down with the form: Cancel in the form after
   ## the refused Ctrl-w

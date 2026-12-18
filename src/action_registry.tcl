@@ -1046,7 +1046,17 @@ set_ne ::menu_action_log 1
 # left a command waiting for ever (its clicks and its Escape are not in the log), and the next
 # `xschem undo` of the log only let that command go: the replay kept an edit the session had
 # taken back. A line typed in the Command window is still written as typed (ciw_exec).
+#
+# issue 2342: THE PICK OF Help > `Command palette` ONLY BRINGS THE PALETTE UP, and is under the
+# same switch. Its command (`command_palette <window>`) was written as the pick's line: given
+# again it left the palette up with nobody at it, and where no display is the replay stopped
+# there. The palette's key writes no line either; what the palette then runs leaves the line
+# it left before (the engine's own, where the command has one: palette_run). The same for
+# the Help menu's entries that only show a window to read, whose line did the same given
+# again: Help > `Help` and `Keys` (a help text opened read-only) and `About XSCHEM`. A line
+# typed in the Command window is still written as typed.
 proc ::menu_pick_begins_gesture {cmd} {
+  if {[regexp {^\s*(command_palette(\s+\S+)?|about|textwindow\s+("[^"]*\.help"|\S+\.help)\s+ro)\s*$} $cmd]} { return 1 }
   return [regexp {^\s*xschem\s+(wire|snap_wire|line(\s+gui)?|rect|polygon|arc|circle|zoom_box|(move|copy)_objects(\s+(stretch|kissing))*)\s*$} $cmd]
 }
 

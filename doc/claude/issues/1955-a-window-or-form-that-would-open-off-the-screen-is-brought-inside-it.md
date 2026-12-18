@@ -142,7 +142,8 @@ it comes up (issue 2156).
 3. **A place on a second monitor is brought inside on a single screen**, and its saved entry is
    kept. The alternative: leave the window where the start put it and only keep the entry.
 4. **A window larger than the screen is not made smaller.** It keeps its size and its top left
-   corner; its status bar is past the lower edge until the user resizes it.
+   corner; its status bar is past the lower edge until the user resizes it. (Since issue 2339
+   the main window is cut to the screen when it is restored; the saved size stays in the file.)
 5. **The margins**: a task bar's height at the lower edge on every display (also one with no
    task bar), a title bar's height at the top where the frame reads as nothing.
 6. **A form by the pointer near an edge no longer has its first field under the pointer**: it is

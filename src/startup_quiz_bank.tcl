@@ -1007,13 +1007,14 @@ startup_quiz::add op-values-marked-after-edit {
 startup_quiz::add window-saved-place-inside-screen {
   type tf  kind shipped  topic {Windows and tabs}
   q   {A window whose remembered place lies past the edge of the screen you are on now
-       (it was saved on a larger one) opens inside the screen, at the size it had.}
+       (it was saved on a larger one) opens inside the screen, at the size it had where
+       the screen can hold that size.}
   ok  true
   why {The place a schematic window, a Waveform Viewer or the Calculator had last time is
-       given back as it was while it is inside the screen, or no more than a few pixels
-       past an edge (a maximised window is saved so). One that would stick out further is
-       brought in, clear of the task bar; one larger than the screen keeps its top left
-       corner in view. The size is never changed.}
+       given back while it is inside the screen, or a few pixels past an edge (a maximised
+       window is saved so). One that would stick out further is brought in, clear of the
+       task bar. The size is kept, except for the main window where the screen cannot
+       hold it: that one is cut to the screen when XSCHEM starts.}
   proof {[P_proc ::geom_inside_screen] && [P_body ::set_geom {geom_inside_screen $win $geom}]
          && [P_body ::calc::restore_layout_body {geom_inside_screen .calc $geom}]
          && [P_body ::screen_tolerance {return 16}] && [P_body ::geom_inside_screen {screen_tolerance}]
@@ -1046,6 +1047,32 @@ startup_quiz::add window-brought-inside-keeps-saved-place {
        resize it, the new place is what is remembered.}
   proof {[P_body ::store_geom {geom_brought_inside($win)}]
          && [P_body ::set_geom {set ::geom_brought_inside($win) [list $_saved $geom [wm geometry $win]]}]}
+}
+startup_quiz::add info-window-leaves-keyboard-where-it-was {
+  type tf  kind shipped  topic {Netlist names and notes}
+  q   {You press the netlist key on a sheet with a loose wire and the ERC's Info window
+       comes up. The next key you type still goes to the sheet.}
+  ok  true
+  why {The Info window comes up as before, and the keyboard stays where it was: on the
+       sheet, or on the Command window's line when the netlist was typed there. Click in
+       the Info window when you want to copy from it or to close it with Escape. Before,
+       the window manager gave the new window the keyboard: a letter meant for the sheet
+       did nothing there, and Escape closed the Info window.}
+  proof {[P_body ::show_infotext {::ase::ui::kbd_back $kw_ {} 0 0 [list .infotext]}]
+         && [P_proc ::ase::ui::kbd_back]}
+}
+startup_quiz::add main-window-larger-than-screen-is-cut {
+  type tf  kind myth  topic {Starting up}
+  q   {The main window was saved 1040 lines high on the large screen at your desk. Started
+       on a laptop screen of 768 lines it comes back 1040 lines high, with its status line
+       below the screen's edge.}
+  ok  false
+  why {A main window that the screen you are on cannot hold is cut to the screen when
+       XSCHEM starts, with room for a task bar below it, so the status line at its foot is
+       in view. The file of window places keeps the size you saved: back at the large
+       screen the large window is there again, until you resize the window yourself.}
+  proof {[P_proc ::geom_cut_to_screen] && [P_body ::set_geom {geom_cut_to_screen $win $geom}]
+         && [P_body ::set_geom {if {$win eq {.}}}]}
 }
 
 # ------------------------------------------------------------------ Forms in view
@@ -1716,7 +1743,7 @@ startup_quiz::add form-typed-not-lost-at-close {
        no unsaved edit. Ctrl+W on the sheet closes it, and the typed value is gone.}
   ok  false
   why {While the form holds a change that was not applied, Ctrl+W, File > Quit Xschem and
-       the main window's close button where it ends xschem close nothing. One line names
+       the main window's close button close nothing. One line names
        the form and the cure: OK or Cancel there, then the key again. It stands in the form
        itself, in the status line and in the Command window. With nothing typed the doors
        close as before. Before, the value was gone without a word.}

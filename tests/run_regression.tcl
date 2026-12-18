@@ -657,6 +657,11 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
                  "headless/test_opa_process_corner_2337" \
                  "headless/test_switch_with_no_name_refuses_2314" \
                  "headless/test_mid_drag_other_button_turn_or_key_2304" \
+                 "headless/test_restored_window_cut_to_screen_2339" \
+                 "headless/test_info_window_keeps_keyboard_in_sheet_2340" \
+                 "headless/test_close_button_says_form_up_2341" \
+                 "headless/test_palette_menu_entry_writes_no_line_2342" \
+                 "headless/test_compare_with_no_file_gives_up_2343" \
                  "headless/test_no_untitled_litter"]
 ## `headless/test_undo_move_keep_selection` IS IN BOTH LISTS (issue 2275; the check is of
 ## issue 0095: an undo after a move keeps the selection). It had been in no list and could
@@ -2597,6 +2602,11 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                  "headless/test_window_line_at_change_of_front_2313" \
                  "headless/test_switch_with_no_name_refuses_2314" \
                  "headless/test_mid_drag_other_button_turn_or_key_2304" \
+                 "headless/test_restored_window_cut_to_screen_2339" \
+                 "headless/test_info_window_keeps_keyboard_in_sheet_2340" \
+                 "headless/test_close_button_says_form_up_2341" \
+                 "headless/test_palette_menu_entry_writes_no_line_2342" \
+                 "headless/test_compare_with_no_file_gives_up_2343" \
                  "headless/test_no_untitled_litter"]
 ## `headless/test_undo_move_keep_selection` IS ALSO IN `hcases` (issue 2275; see the note
 ## there): every row runs on both arms.

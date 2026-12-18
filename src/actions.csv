@@ -101,7 +101,7 @@ help.keybindings_cheatsheet,command,help,Keybindings (from table),,show_keybindi
 help.tip_of_the_day,command,help,Tip of the day (quiz)...,,startup_quiz::show,,,Ask one quiz question about what this XSCHEM can do,
 help.tip_of_the_day_startup,command,help,Toggle tip of the day at startup,,startup_quiz::toggle,,,Turn the tip-of-the-day quiz asked at launch on or off (saved for later sessions),
 help.about_xschem,command,help,About XSCHEM,,about,,,About XSCHEM,
-hilight.set_schematic_to_compare_and_compare_with,command,hilight,Set schematic to compare and compare with,,xschem compare_schematics; set compare_sch 1,,,Set schematic to compare and compare with,
+hilight.set_schematic_to_compare_and_compare_with,command,hilight,Set schematic to compare and compare with,,if {[xschem compare_schematics] >= 0} {set compare_sch 1},,,Set schematic to compare and compare with,
 hilight.swap_compare_schematics,command,hilight,Swap compare schematics,,swap_compare_schematics,,,Swap compare schematics,
 hilight.highlight_net_pin_mismatches_on_sel_instances,command,hilight,Highlight net-pin mismatches on sel. instances,Shift-X,xschem net_pin_mismatch,,,Highlight net-pin mismatches on sel. instances,
 hilight.highlight_duplicate_instance_names,command,hilight,Highlight duplicate instance names,#,xschem check_unique_names 0,,,Highlight duplicate instance names,

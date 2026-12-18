@@ -140,6 +140,8 @@ closed the tab and the Quit took its last steps.
   tab in front (another tab is open; a tab has no close button of its own): they ask the box of their
   own or try the question, close nothing under a form, and say nothing (row K4). With the
   form of that tab holding a change and nothing unsaved, they close the tab as before.
+  (Since issue 2341 the main window's close button where it closes the tab in front is under
+  this issue's rule, and row K4 holds that; the other two are as they were.)
 - **The forms that wait hold typed text too** (`Enter text`, `Edit <kind> properties`,
   `Text input`): with nothing unsaved, File > `Quit Xschem` under them ends xschem as
   before and what was typed there goes with it. The rule of point 2 is for the instance's
@@ -192,7 +194,8 @@ closed the tab and the Quit took its last steps.
 1. The tab menu's `Close tab`, File > `Close schematic` and the main window's close button
    where it closes the tab in front (a tab has no close button of its own) ask the engine's box over
    the form or try the question (the second reader of issue 2165 drove a `Cancel`). They
-   stand beside the open ruling of issue 2050: left to the user.
+   stand beside the open ruling of issue 2050: left to the user. (The button was brought
+   under this issue's rule by issue 2341; `Close tab` and File > `Close schematic` stay open.)
 2. The forms that are no property form (Limits). Options: `name` every window that holds
    the question's place (one rule, any title); `leave` (built: the property forms and
    their read-only viewers).

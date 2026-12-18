@@ -1248,6 +1248,22 @@ void free_scratch_xschem_ctx(void)
   delete_schematic_data(0);        /* frees the scratch xctx; delete_pixmap=0 => no resetwin/free_gc */
 }
 
+/* issue 2343: THE FILE TO COMPARE WITH CANNOT BE OPENED: THE COMPARE IS GIVEN UP, WITH ONE SENTENCE.
+ * With no file chosen (the chooser cancelled, or the menu's tick with nothing set) a sheet is
+ * compared with its own file, and a sheet that was never saved has none. The load in
+ * compare_schematics() then raised its box `Unable to open file` INSIDE that function, in the
+ * scratch context made there, with `compare_sch` still on: every redraw compared again and the
+ * box came back without end; a tab closed while it stood (the frame's close button, `No` at its
+ * question) ended xschem by a fault, because the function came back into a window that was gone.
+ * Now that load raises no box, and it is the test for every kind of name (a file, a
+ * generator's name, a name of the web). Where it reads nothing the scratch context is freed,
+ * the window's own is put back with its netlist format, the compare is switched off
+ * (`compare_sch` 0), no file stays set, one sentence is said (whole in the Command window,
+ * short in the status line) and the answer is -1: nothing is drawn or selected, and the sheet
+ * in the window stays the one it was. Every call that gives up says the sentence: the menu's
+ * entry switches the compare on only where the answer is not -1 (xschem.tcl), so one press
+ * comes here once.
+ * Suite tests/headless/test_compare_with_no_file_gives_up_2343.tcl. */
 int compare_schematics(const char *f)
 {
   Int_hashtable table1 = {NULL, 0},  table2 = {NULL, 0};
@@ -1334,8 +1350,26 @@ int compare_schematics(const char *f)
   xctx->mooz = save_xctx->mooz;
   xctx->xorigin = save_xctx->xorigin;
   xctx->yorigin = save_xctx->yorigin;
-  /* Load schematic 2 for comparing */
-  load_schematic(1, xctx->sch_to_compare, 0, 1); /* last param to 0, do not alter window title */
+  /* Load schematic 2 for comparing: third param 0, do not alter window title; last param 0,
+   * no box (issue 2343) */
+  if(!load_schematic(1, xctx->sch_to_compare, 0, 0)) { /* issue 2343: given up, see above */
+    delete_schematic_data(0); /* do not delete save_pixmap */
+    xctx = save_xctx;
+    set_tcl_netlist_type();
+    tclsetvar("compare_sch", "0");
+    tclsetvar("compare_gave_up_file", xctx->sch_to_compare);
+    tcleval("catch {ciw_echo \"Compare schematics: nothing is compared, because the file "
+            "$::compare_gave_up_file cannot be opened. Choose a file that is there (Highlight > "
+            "Set schematic to compare and compare with), or save this sheet first to compare it "
+            "with its saved file.\" error}; "
+            "catch {xschem::field_say {Choose a file that is there, or save this sheet first: "
+            "nothing is compared (Compare schematics)}}");
+    xctx->sch_to_compare[0] = '\0';
+    int_hash_free(&table1);
+    int_hash_free(&table2);
+    my_free(_ALLOC_ID_, &s);
+    return -1;
+  }
 
   /* HASH SCHEMATIC 2 , CHECK SCHEMATIC 2 WITH SCHEMATIC 1 */
   for(i = 0; i < xctx->instances; ++i) {
@@ -1384,6 +1418,7 @@ int compare_schematics(const char *f)
 
   /* restore schematic 1 */
   xctx = save_xctx;
+  set_tcl_netlist_type(); /* issue 2343: the scratch context set the Tcl word to spice */
 
   /* CHECK SCHEMATIC 1 WITH SCHEMATIC 2*/
   for(i = 0; i < xctx->instances; ++i) {
