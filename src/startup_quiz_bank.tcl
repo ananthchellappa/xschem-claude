@@ -9987,6 +9987,21 @@ startup_quiz::add log-writes-file-name-once {
   proof {[P_has src/util.c {static int log_external(void)}]
          && [P_has src/util.c {if(!e || !strcmp(e, "utf-8")) return 0;}]}
 }
+# Issue 2329: after a replay the keyboard is back where the run was started from.
+startup_quiz::add replay-hands-keyboard-back {
+  type tf  kind myth  topic {Where a replay stops}
+  q   {You give a session log again with Tools > Replay action log, started from a sheet. The
+       log opens the Library Manager. When the replay ends you must click the sheet before
+       a key such as w reaches it.}
+  ok  false
+  why {Since issue 2329 the keyboard goes back to the sheet when the replay ends, and again
+       a few times in the first second, because a window the log opened is given the
+       keyboard late. No window is raised. Nothing is handed back if you moved the pointer
+       or typed during a long replay: then one click on the sheet does it.}
+  proof {[P_proc ::replay_kb_back] && [P_proc ::replay_kb_give]
+         && [P_body ::replay_kb_give {focus $to}]
+         && [P_has src/xschem.tcl {set replay_kb_grace 250}]}
+}
 # issue 2327: the setting of a ticked or radio entry of a menu bar is a line of the log; a
 # pick in a menu of Tk's own file chooser is none.
 startup_quiz::add log-menu-tick-holds-value {
