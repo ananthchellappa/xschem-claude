@@ -1105,7 +1105,7 @@ startup_quiz::add info-window-dismiss-in-view {
   ok  false
   why {Each time the Info window comes up it is kept inside the screen: moved up just far
        enough for Dismiss to be in view. A place you left it at that fits is kept, and its
-       size is never changed. Escape closes it too.}
+       size is never changed. After a click in it, Escape closes it too.}
   proof {[P_proc ::infowindow_inside] && [P_body ::infowindow {after idle {catch infowindow_inside}}]
          && [P_body ::infowindow_inside {geom_inside_screen $z}]}
 }

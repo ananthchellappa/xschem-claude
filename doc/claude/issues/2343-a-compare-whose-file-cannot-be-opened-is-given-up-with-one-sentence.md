@@ -110,8 +110,10 @@ there>`: no box, the same short sentence.
   an empty one) after its box.
 - **The session log.** A pick of the entry that gives up leaves the entry's own line; given
   again it opens the chooser again, as the entry's line did before (row L1 cancels it in both).
-  A pick that compares leaves the compare's own lines, and the palette's row leaves none, as
-  before (issue 2327, row `K2327-P3`).
+  A pick that compares leaves the entry's line alone, with no file in it (measured on 17
+  December 2026; older: the file is asked inside `compare_schematics()`): given again it
+  opens the chooser, and the session's compare is made again only if the same file is chosen
+  there. The palette's row leaves no line, as before (issue 2327, row `K2327-P3`).
 - **Highlight > `Swap compare schematics` with no file set does nothing and says nothing**
   (older; after a give-up no file is set, so a swap then is that press). With a file set that
   has gone since (measured on the first cut): the load's own box, then the sentence of the

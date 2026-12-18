@@ -10,8 +10,8 @@ road is `handle_window_switching()` (`src/callback.c`) and `toggle_fullscreen()`
 Rows `K2327-W3` and `K2327-W4` of that suite were the first to put a second schematic
 window at full screen.
 
-**Not driven by a hand.** What follows was measured in a suite's start and read in the
-code. Whether a designer's hand reaches it, and under which window managers, is Open 1.
+**A hand reaches it under openbox** (tried on 17 December 2026, below). What your own
+window manager or X server does with it is Open 1.
 
 ## What was measured
 
@@ -34,6 +34,35 @@ stamp's tree):
 - In another start of the same kind the round ended early with the main window current
   in the place of the second one: the suite read the main window's state and its rows
   `K2327-W3` and `K2327-W4` were red.
+
+## Tried by hand (17 December 2026)
+
+In a designer's settings (the Cadence key set, `mouse_follows_focus` on, tabs on and off),
+with real keys and a real pointer on a private display under openbox, at 1920x1080 and at
+1366x768, one fresh xschem for each of 17 runs, in the code of `6852c6518`:
+
+- **The road that brings it, 8 runs of 8**: a second schematic window (Ctrl-n with the tabs
+  on, or File > `Open in new window` with the tabs off); `\` in it (full screen with the
+  bars); the pointer moved to a place where the main window's sheet lies under it AND the
+  second window at its own size does not reach; `\` again.
+- **It does not come, 8 runs of 8**, where the pointer was put over the second window
+  before the first `\` and left there (three places, tabs on or off, the main window small
+  or not): that place is inside the second window's own size, to which the window comes back
+  for the moment between the two halves of the second press.
+- While it runs: 3.6 to 4.0 s of processor time in 5 s; the two windows swap their order;
+  the main window is drawn over the full-screen sheet with its menu bar and toolbar blank;
+  the Command window gains lines `window N activated: ...` (9796 in the one run left alone
+  for 45 s, which had not ended by then).
+- **What ends it**: a click (6 of 6), or the pointer moved to a place where the main window
+  does not lie (2 of 2). In 2 of the 6 the click fell into the MAIN window, on top at that
+  instant: it then was the current window, the third `\` and the next key acted there, and
+  the second window stayed at full screen with no bars.
+- **Beside it, 2 runs of 2 at 1920x1080** (not answered at 1366x768): the main window at
+  full screen with a Waveforms window lying under it, the pointer where that window lies
+  under and the main window's own size does not reach: no turns, the second `\` gives the
+  sheet alone, and the third to sixth `\` do not bring the menu bar and the status bar
+  back (the state read after each: 1, 0, 1, 0). Whether a press after the pointer is moved
+  away brings them back was not tried.
 
 ## The road
 
@@ -64,28 +93,29 @@ pin it: where the pointer rests on a test's display is not the suite's to say.
 
 ## Limits
 
-- Measured under openbox only, on a display that no hand moves the pointer on.
+- Tried under openbox only.
 - `xschem fullscreen <window>`, typed or run by a script while ANOTHER window is the
   current one, acts on the current window's state (`toggle_fullscreen()` reads the current
   window's own record for the bars and the state; the name it is given only picks which
-  window's frame is asked for). The key `\` is not on that road: a key makes its window
-  current first. By the code, not driven. See Open, 3.
+  window's frame is asked for). The key `\` IS on that road where the window that is
+  current at that instant is another one and the pointer lies in that other window's place
+  (the bars that do not come back, above): there a key does not make its own window current
+  first. See Open, 3.
 
 ## Open (the user's to decide)
 
-1. DECIDE. **Is it reached by a hand?** A second schematic window, `\` twice in it, the
-   pointer resting where the main window lies under it. Options: `look` (one look by
-   hand, in a designer's own settings and on their own screen); `leave` (a written limit
-   until somebody meets it).
+1. DECIDE. **Is it reached on your own screen?** Under openbox a hand reaches it by the
+   road above. Options: `look` (one look by hand on a designer's own screen, by that road);
+   `cure` (cured whatever that look says).
 2. DECIDE. **The cure**, not built. Options: `stale` (an Enter that is out of date when it
    is handled, the pointer no longer over that canvas, changes no window and takes no
    keyboard; wide reach: suites and `switch_window` send made-up events to change the
    window, and each of them has to keep working); `fullscreen` (no window takes the
    keyboard at an Enter while a schematic window of this session is at full screen);
    `leave`.
-3. DECIDE. **`xschem fullscreen <window>` for a window that is not current.** Options:
-   `current` (the command makes that window current first); `refuse` (one sentence that
-   names the cure); `leave`.
+3. DECIDE. **The full-screen key and `xschem fullscreen <window>` where another window is
+   the current one.** Options: `current` (the window the key was typed in, or the window
+   named, is made current first); `refuse` (one sentence that names the cure); `leave`.
 
 ## Tests
 
