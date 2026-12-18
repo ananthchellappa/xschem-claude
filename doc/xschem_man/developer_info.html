@@ -778,8 +778,12 @@ C {verilog_timescale.sym} 1050 -100 0 0 {name=s1 timestep="1ns" precision="1ns" 
    Flip selection vertically, each object around its center </pre>
    <li><kbd>       floaters_from_selected_inst</kbd></li><pre>
    flatten to current level selected instance texts </pre>
-   <li><kbd>       fullscreen</kbd></li><pre>
-   Toggle fullscreen modes: fullscreen with menu &amp; status, fullscreen, normal </pre>
+   <li><kbd>       fullscreen [win_path]</kbd></li><pre>
+   Toggle fullscreen modes of a window: fullscreen with menu &amp; status, fullscreen, normal.
+   win_path: the window to step (a path of 'xschem tab_list'; it is made the current
+   one first); default: the current window. A name that is no window is an error.
+   Where the window cannot be made current (a command is in hand in the current
+   one) nothing is stepped and the status line of that window says so. </pre>
    <li><kbd>       get var</kbd></li><pre>
    Get C variable/constant 'var' </pre>
    <ul>

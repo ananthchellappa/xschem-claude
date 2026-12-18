@@ -5864,8 +5864,12 @@ static int xschem_cmds_f(Tcl_Interp *interp, int argc, const char *argv[], int *
       flyline_result_free(&res);
     }
 
-    /* fullscreen
-     *   Toggle fullscreen modes: fullscreen with menu & status, fullscreen, normal */
+    /* fullscreen [win_path]
+     *   Toggle fullscreen modes of a window: fullscreen with menu & status, fullscreen, normal.
+     *   win_path: the window to step (a path of 'xschem tab_list'; it is made the current
+     *   one first); default: the current window. A name that is no window is an error.
+     *   Where the window cannot be made current (a command is in hand in the current
+     *   one) nothing is stepped and the status line of that window says so. */
     else if(!strcmp(argv[1], "fullscreen"))
     {
       if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
@@ -5875,8 +5879,28 @@ static int xschem_cmds_f(Tcl_Interp *interp, int argc, const char *argv[], int *
        * ...). All three need a server, and the Tk toplevel whose id it reads does not
        * exist with has_x 0 either. See doc/claude/issues/1492-*.md */
       if(scheduler_needs_x_reject(interp, "fullscreen")) return TCL_ERROR;
-      if(argc > 2) toggle_fullscreen(argv[2]);
-      else toggle_fullscreen(".drw");
+      /* issue 2345: the window named is the window acted on (toggle_fullscreen() makes it
+       * current first); a name that is no window of this session is refused here, with
+       * nothing changed; with no name it is the current window (`.drw` was handed on, which
+       * stands for the main window: a separate window that was current had the main window's
+       * frame sent to full screen and its own state stepped) */
+      if(argc > 2) {
+        /* `.drw` is the main window's canvas in every session: the list of window paths
+         * that get_tab_or_window_number() reads knows it only once another window or a tab
+         * has been made, and the entry View > Fullscreen of the main window's bar and
+         * `xschem fullscreen [xschem get current_win_path]` give that name in a session
+         * with one window (row G2345-O1) */
+        if(argv[2][0] != '.' || (strcmp(argv[2], ".drw") && get_tab_or_window_number(argv[2]) < 0)) {
+          Tcl_AppendResult(interp, "xschem fullscreen: '", argv[2],
+            "' is not a window of this session (`xschem tab_list` lists them); nothing changed", NULL);
+          return TCL_ERROR;
+        }
+        /* where the window named cannot be made current (the current one is busy, or a
+         * copy rides the pointer there) toggle_fullscreen() steps nothing and says so in the
+         * Command window and in that window's status line: no error, the same from the key,
+         * the entry of a menu bar and here */
+        toggle_fullscreen(argv[2]);
+      } else toggle_fullscreen(xctx->current_win_path);
       Tcl_ResetResult(interp);
     }
     else { *cmd_found = 0;}

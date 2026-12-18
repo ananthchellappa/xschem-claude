@@ -2890,7 +2890,9 @@ typedef struct {
   XPoint *gridpoint;
   char plotfile[PATH_MAX];
   int enable_drill;
-  int pending_fullzoom;
+  int pending_fullzoom; /* xinit.c: a full zoom owed to the first size event of a window that is being
+                         * opened; while it reads 1 no other window is made current (callback.c) */
+  int step_fullzoom; /* xinit.c: a full zoom owed to the size event that follows a full-screen step */
   char hiersep[20];
   int no_undo;
   int no_autosave; /* suppress the cellName~.sch autosave write (e.g. during load) */

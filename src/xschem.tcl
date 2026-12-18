@@ -9413,6 +9413,46 @@ proc form_holds_ask_say {ask} {
   return 1
 }
 
+## issue 2345: A FULL-SCREEN STEP THAT WAS REFUSED SAYS SO WHERE IT WAS ASKED FOR. The key, the
+## entry View > `Fullscreen` of a window's own bar and `xschem fullscreen <window>` step the
+## window they are typed in, picked in or name; that window is made current first, and it is
+## not while a command is under way in the window that is current, nor away from a copy that
+## rides the pointer there. The whole sentence goes to the Command window, its short form to
+## the status line of the window that was to be stepped (xschem::short_say, src/ciw.tcl; where
+## there is no Command window the short form alone, by the editor's polite rule). It names
+## the way out and says nothing of what the step would have done. Called by
+## toggle_fullscreen() (src/xinit.c). Never raises.
+proc fullscreen_refused_short {} {
+  return {Full screen was not changed: finish the command in hand or press Escape, then do it again}
+}
+proc fullscreen_refused {win} {
+  set short [fullscreen_refused_short]
+  set whole {Full screen: the window was left as it is. A command is in hand in the window that is current (a copy rides the pointer there, or a command is under way in it): finish it or press Escape there, then press the key, pick the entry or give the command again.}
+  if {[info procs ciw_echo] ne {}} { catch {ciw_echo $whole error} }
+  set r {}
+  catch {set r [xschem::short_say $short -win $win]}
+  if {$r eq {}} { catch {xschem statusmsg -hold -polite -win $win $short} }
+  set ::fullscreen_refused_up($win) 1
+  return 0
+}
+## A STEP THAT IS MADE TAKES THAT SENTENCE DOWN. The sentence is held in the status line until
+## the editor says something else there, which the pointer moving in the sheet brings about;
+## a command or a log given again moves no pointer, and the window stepped still read that
+## full screen was not changed. Called by toggle_fullscreen() (src/xinit.c) with the window
+## it has just stepped, which is the current one: where a refusal was said in that window and
+## its status line still holds that sentence, the line is blanked as `xschem statusmsg` with
+## no text blanks it; a newer line stays. Never raises.
+proc fullscreen_stepped {win} {
+  if {![info exists ::fullscreen_refused_up($win)]} { return 0 }
+  unset ::fullscreen_refused_up($win)
+  set t {}
+  catch {set t [xschem get statusmsg]}
+  if {[string first [fullscreen_refused_short] $t] != 0} { return 0 }
+  catch {xschem statusmsg}
+  return 1
+}
+
+
 proc newwin_no_place {} {
   set msg {New window or tab: could not open one, every place is taken (close a window or tab first)}
   if {[info procs ciw_echo] ne {}} { catch {ciw_echo $msg error} }
@@ -22377,6 +22417,13 @@ proc store_geom {win filename} {
     if {$_k ne {}} { set filename $_k }
   }
 
+  # issue 2347: A WINDOW THAT IS AT FULL SCREEN HAS THE SCREEN'S SIZE, NOT ITS OWN. A session
+  # ended at a step of the full-screen key saved that size as the window's place, and the
+  # next session began the window at the screen's size with its frame not at full screen:
+  # its "own size" was the screen's from then on. The place remembered before is left as
+  # it is (a window whose frame is left as it is by the step is saved as ever).
+  if {![catch {wm attributes $win -fullscreen} _fs] && $_fs eq {1}} { return }
+
   # set geom [winfo width $win]x[winfo height $win]+[winfo rootx $win]+[winfo rooty $win]
   set geom [wm geometry $win]
   # issue 1955: a window that set_geom brought inside a small screen, and that
@@ -24386,6 +24433,9 @@ set tctx::global_array_list {
 
 proc delete_ctx {context} {
   global has_x
+  ## the note that a refused full-screen step left its sentence in this window's status
+  ## line (fullscreen_refused) goes with the window
+  unset -nocomplain ::fullscreen_refused_up($context)
   if {![info exists has_x]} {return}
   set tctx::tctx $context
   uplevel #0 {

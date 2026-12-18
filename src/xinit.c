@@ -1136,6 +1136,7 @@ static void alloc_xschem_data(const char *top_path, const char *win_path)
   xctx->closest_pin_found = 0;
   xctx->mouse_inside = 0;
   xctx->pending_fullzoom = 0;
+  xctx->step_fullzoom = 0;
   my_strncpy(xctx->hiersep, ".", S(xctx->hiersep));
   xctx->no_undo = 0;
   xctx->draw_single_layer = -1;
@@ -2308,12 +2309,13 @@ void toggle_fullscreen(const char *topwin)
 {
   char fullscr[]="add,fullscreen";
   char normal[]="remove,fullscreen";
-  unsigned int topwin_id;
-  Window rootwindow, parent_id;
+  unsigned int topwin_id = 0;
+  Window rootwindow, parent_id = 0;
   Window *framewin_child_ptr=NULL;
   unsigned int framewindow_nchildren;
   int fs;
-  char *toplevel = (xctx->top_path[0] ? xctx->top_path : ".");
+  const char *own;
+  char *toplevel;
 
   dbg(1, "toggle_fullscreen(): topwin=%s\n", topwin);
   /* GUARD THE FUNCTION, NOT ONLY THE VERB (fix round; issue 1492). The implement round
@@ -2328,14 +2330,43 @@ void toggle_fullscreen(const char *topwin)
    * the VERB still reports the cause instead of silently doing nothing.
    * See doc/claude/issues/1492-*.md and receipts/A-verify.md */
   if(!has_x) return;
-  if(!strcmp(topwin, ".drw")) {
-    tcleval( "winfo id .");
-    sscanf(tclresult(), "0x%x", (unsigned int *) &topwin_id);
-  } else {
-    /* xctx->top_path is empty string for main window or .x1, .x2, ... for additional windows */
-    tclvareval("winfo id ", xctx->top_path, NULL);
-    sscanf(tclresult(), "0x%x", (unsigned int *) &topwin_id);
+  /* THE WINDOW NAMED IS THE WINDOW ACTED ON (issue 2345). The state (the Tcl variable
+   * `fullscreen`) and the bars taken off (xctx->menu_removed) are kept per window, and this
+   * function read and wrote those of the CURRENT window whatever canvas it was given: with a
+   * second window named while the main window was current (`xschem fullscreen .x1.drw`, or the
+   * key typed in the second window while the pointer rested in the main one) the main window's
+   * state was stepped and its bars were taken off at its own size, no window went to full
+   * screen (`winfo id` was asked with the main window's empty top_path), and the window named
+   * was not touched. Now the context the canvas shows is made current first, by the door every
+   * other change of window uses (new_schematic("switch", ...)): `.drw` shows the main window's
+   * sheet or, with tabs, the tab in front (main_window_ctx_path()). Where that door refuses
+   * (the current window is busy: a key that reaches here from callback() while another window
+   * is current and could not be made current by handle_window_switching(), callback.c), or the
+   * name is no window of this session, nothing is done: no state is stepped, no bar is moved.
+   * Nor away from a window with a copy riding the pointer (STARTCOPY), as the key's door and
+   * the menus' (menu_window_current, xschem.tcl): the copy would be left out of the mouse's reach.
+   * Rows G2345-C* and G2345-K* of tests/headless/test_fullscreen_own_window_2345.tcl. */
+  own = strcmp(topwin, ".drw") ? topwin : main_window_ctx_path();
+  if(strcmp(xctx->current_win_path, own)) {
+    if(own[0] != '.' || get_tab_or_window_number(own) < 0) return;
+    /* A step that is refused says so where it was asked for: one sentence in the Command
+     * window and its short form in the status line of the window named (fullscreen_refused,
+     * xschem.tcl). No error is raised: an error from a menu's entry ends in Tk's error box,
+     * and the entry View > Fullscreen of another window's bar comes here. */
+    if(xctx->ui_state & STARTCOPY) {
+      tclvareval("catch {fullscreen_refused {", own, "}}", NULL);
+      return;
+    }
+    new_schematic("switch", own, "", 1);
+    if(strcmp(xctx->current_win_path, own)) {
+      tclvareval("catch {fullscreen_refused {", own, "}}", NULL);
+      return;
+    }
   }
+  /* xctx->top_path is empty string for main window or .x1, .x2, ... for additional windows */
+  toplevel = (xctx->top_path[0] ? xctx->top_path : ".");
+  tclvareval("winfo id ", toplevel, NULL);
+  if(sscanf(tclresult(), "0x%x", (unsigned int *) &topwin_id) != 1) return;
   XQueryTree(display, topwin_id, &rootwindow, &parent_id, &framewin_child_ptr, &framewindow_nchildren);
   fs = tclgetintvar("fullscreen");
   fs = (fs+1)%3;
@@ -2368,21 +2399,49 @@ void toggle_fullscreen(const char *topwin)
     if(xctx->menu_removed & 2) tclvareval("toolbar_show ", xctx->top_path, NULL);
     xctx->menu_removed=0;
   }
+  /* THE FULL ZOOM OWED TO THE SIZE EVENT OF A STEP IS COUNTED BY ITSELF (issue 2351). The three
+   * steps set xctx->pending_fullzoom, the count of a window that is being opened, and while
+   * that count reads 1 handle_window_switching() (callback.c) makes no other window current:
+   * no Enter, no FocusIn, no key of another window is followed. A size event spends it. Where
+   * none follows the step (a window manager that leaves the frame as it is: the first step
+   * changes nothing there) the window stayed the current one whatever the pointer and the
+   * keyboard did next, and a key typed in another window edited THIS window's sheet: the
+   * Delete key deleted what was selected here. Where one follows, the Enter of the window
+   * the pointer came to rest on when this one shrank back arrived before it and was dropped.
+   * A step opens no window: its zoom is owed by a count of its own, spent by resetwin() at
+   * the same place and never asked by that guard. Rows G2351-* of
+   * tests/headless/test_fullscreen_step_leaves_no_guard_2351.tcl. */
   if(fs == 1) {
-    xctx->pending_fullzoom=1;
+    xctx->step_fullzoom=1;
     window_state(display , parent_id,fullscr); /* full screen with menus and toolbars */
   } else if(fs == 2) {
-    xctx->pending_fullzoom=2;
-    window_state(display , parent_id,normal); /* full screen, only drawing area */
-    window_state(display , parent_id,fullscr);
+    /* THE WINDOW STAYS AT FULL SCREEN ON THIS STEP (issue 2345). It was taken out of full
+     * screen and put back at once (the state `normal`, then `fullscreen`). For that moment the
+     * window had its own size again and the pointer could lie over ANOTHER window of this
+     * session: that window's Enter made it current and gave it the keyboard
+     * (handle_window_switching(), callback.c), the window manager put the full-screen window
+     * under it, and the two then took the keyboard from each other in turns; with tabs, the
+     * way back through switch_tab() wrote the other window's state over the main window's and
+     * the bars did not come back. The bars taken off above change the drawing area's size by
+     * themselves, once: one size event, one full zoom owed to it (resetwin() spends
+     * step_fullzoom), and the zoom_full() below for a window whose size does not
+     * change. Measured with and without the pair under openbox and with no window manager, at
+     * 1920x1080 and 1366x768: the same window, drawing area and zoom after the step (rows
+     * G2345-Z* of tests/headless/test_fullscreen_own_window_2345.tcl). The message that asks
+     * for full screen is sent again: it changes nothing for a window that is there. */
+    xctx->step_fullzoom=1;
+    window_state(display , parent_id,fullscr); /* full screen, only drawing area */
   } else {
-    xctx->pending_fullzoom=1;
+    xctx->step_fullzoom=1;
     window_state(display , parent_id,normal); /* normal view */
     /* when switching back from fullscreen multiple ConfigureNotify events are generated.
-     * pending_fullzoom does not work on the last correct ConfigureNotify event,
+     * the owed full zoom does not work on the last correct ConfigureNotify event,
      * so we zoom_full() again */
   }
   zoom_full(1, 0, 1 + 2 * tclgetboolvar("zoom_full_center"), 0.97); /* draw */
+  /* the step is made: the sentence of a step that was refused in this window comes down
+   * where its status line still shows it (fullscreen_stepped, xschem.tcl) */
+  tclvareval("catch {fullscreen_stepped {", xctx->current_win_path, "}}", NULL);
 }
 
 
@@ -2940,11 +2999,47 @@ static int switch_window(int *window_count, const char *win_path, int tcl_ctx)
   return 0;
 }
 
+/* THE FULL-SCREEN STATE AND THE BARS BELONG TO A FRAME (issue 2347). Three things say how a
+ * frame stands: the Tcl variables `fullscreen` (the step) and `toolbar_visible`, kept per
+ * context, and xctx->menu_removed (the bars the step took off). The main window's frame is
+ * shared by its tabs; a window of its own (a second window, a detached tab, a Waveforms
+ * window, an ASE-L session window) has its own. For the context that is current the three
+ * are the variables and xctx->menu_removed. For the main window while a window of its own
+ * is current they are those of the tab in front, as that tab was saved when it was left:
+ * this gives them (1), or answers 0 where the main window shows no tab that is saved (then
+ * nothing is handed). Asked BEFORE the context changes. */
+static int main_frame_state(int *menu_removed, int *fullscreen, int *toolbar_visible)
+{
+  int f = get_tab_or_window_number(main_window_ctx_path());
+
+  if(f < 0 || f >= MAX_NEW_WINDOWS || !save_xctx[f] || save_xctx[f] == xctx ||
+     (save_xctx[f]->top_path && save_xctx[f]->top_path[0])) return 0;
+  tclvareval("info exists tctx::", window_path[f], "(fullscreen)", NULL);
+  if(tclresult()[0] != '1') return 0;
+  *menu_removed = save_xctx[f]->menu_removed;
+  tclvareval("set tctx::", window_path[f], "(fullscreen)", NULL);
+  *fullscreen = atoi(tclresult());
+  tclvareval("expr {[info exists tctx::", window_path[f], "(toolbar_visible)] ? [set tctx::",
+             window_path[f], "(toolbar_visible)] : 1}", NULL);
+  *toolbar_visible = atoi(tclresult());
+  return 1;
+}
+
+/* A frame that is made (a new window, a detached tab) begins with its bars and at its own
+ * size (issue 2347): this gives the toolbar it is to have, asked while the context it is
+ * made from is current. That context's toolbar where it shows one; and where a full-screen
+ * step took the bars off there (bit 1 of menu_removed), the toolbar the step took off. */
+static int new_frame_toolbar(void)
+{
+  if(xctx->menu_removed & 2) return 1;
+  return tclgetboolvar("toolbar_visible") ? 1 : 0;
+}
+
 /* win_path: .drw for main (first) tab, .x1.drw, ... for additional tabs */
 static int switch_tab(int *window_count, const char *win_path, int dr)
 {
   int n;
-  int save_menu_removed, save_fullscreen, save_toolbar_visible;
+  int save_menu_removed = 0, save_fullscreen = 0, save_toolbar_visible = 0, hand_on = 1;
   char new_path[200];
   my_strncpy(new_path, win_path, sizeof(new_path));
   dbg(1, "switch_tab(): win_path=%s\n", win_path);
@@ -2975,17 +3070,34 @@ static int switch_tab(int *window_count, const char *win_path, int dr)
       tclvareval("save_ctx ", xctx->current_win_path, NULL);
       /* xctx->menu_removed should be unique for all tabs in tabbed interface */
       /* same for tcl vars fullscreen and toolbar_visible */
-      save_menu_removed =  xctx->menu_removed;
-      save_fullscreen = tclgetintvar("fullscreen");
-      save_toolbar_visible = tclgetintvar("toolbar_visible");
+      /* THE TAB TAKES THE MAIN WINDOW'S STATE, NOT THAT OF THE WINDOW THAT IS LEFT (issue
+       * 2347). The three were handed on from whatever context was left. Left from a window
+       * of its own (the pointer coming back onto the main window, a Waveforms window, a
+       * second window at full screen) the tab was given THAT window's: a main window that
+       * showed its drawing area alone read `fullscreen` 0 with its bars off and wanted three
+       * presses of the key for its bars, and a main window at its own size read the other
+       * window's step and went straight to the drawing area alone. Left from a tab, the
+       * three are handed on as they were. Left from a window of its own, they are those of
+       * the tab in front (main_frame_state()); where the tab gone to IS the tab in front its
+       * own are what restore_ctx brings back, and nothing is handed. */
+      if(xctx->top_path && xctx->top_path[0]) {
+        hand_on = main_frame_state(&save_menu_removed, &save_fullscreen, &save_toolbar_visible);
+        if(hand_on && get_tab_or_window_number(main_window_ctx_path()) == n) hand_on = 0;
+      } else {
+        save_menu_removed =  xctx->menu_removed;
+        save_fullscreen = tclgetintvar("fullscreen");
+        save_toolbar_visible = tclgetintvar("toolbar_visible");
+      }
 
       xctx = save_xctx[n];
       tclvareval("restore_ctx ", new_path, NULL);
       tclvareval("housekeeping_ctx", NULL);
 
-      xctx->menu_removed = save_menu_removed;
-      tclsetintvar("fullscreen", save_fullscreen);
-      tclsetintvar("toolbar_visible", save_toolbar_visible);
+      if(hand_on) {
+        xctx->menu_removed = save_menu_removed;
+        tclsetintvar("fullscreen", save_fullscreen);
+        tclsetintvar("toolbar_visible", save_toolbar_visible);
+      }
 
       if(has_x) tclvareval("reconfigure_layers_button {}", NULL);
       /* tabs share the main canvas; a detached window (non-empty top_path) keeps
@@ -3108,7 +3220,15 @@ static void create_new_window(int *window_count, const char *win_path, const cha
     my_snprintf(window_path[n], S(window_path[n]), ".x%d.drw", n);
     my_snprintf(toppath, S(toppath), ".x%d", n);
   }
+  /* A NEW WINDOW BEGINS WITH ITS BARS AND AT ITS OWN SIZE (issue 2347). It was given the
+   * main window's menu_removed and, through the variables that stood when it was made, the
+   * step and the toolbar of the window it was made from: made while that window showed its
+   * drawing area alone it read `fullscreen` 2 with its bars on and no toolbar, its first
+   * press of the key showed nothing, and set_geom gave it no place of its own. The context
+   * it is made from is saved above; from here on the variables are the new window's. */
   if(has_x) {
+    tclsetintvar("toolbar_visible", new_frame_toolbar());
+    tclsetvar("fullscreen", "0");
     tclvareval("toplevel ", toppath, " -bg {} -width 400 -height 400 -takefocus 0", NULL);
     tclvareval("build_widgets ", toppath, NULL);
     tclvareval("pack_widgets ", toppath, NULL);
@@ -3126,7 +3246,7 @@ static void create_new_window(int *window_count, const char *win_path, const cha
   save_xctx[n] = xctx;
   dbg(1, "new_schematic() draw, load schematic\n");
   if(has_x) xctx->window = win_id;
-  xctx->menu_removed = save_xctx[0]->menu_removed;
+  xctx->menu_removed = 0; /* its own frame, its bars on: see above */
   xctx->lw = save_lw; /* preserve line width on new tabs*/
   set_snap(0); /* set default value specified in xschemrc as 'snap' else CADSNAP */
   set_grid(0); /* set default value specified in xschemrc as 'grid' else CADGRID */
@@ -3294,7 +3414,21 @@ static void create_new_tab(int *window_count, const char *noconfirm, const char 
   save_xctx[i] = xctx;
   dbg(1, "new_schematic() draw, load schematic\n");
   xctx->window = save_xctx[0]->window;
-  xctx->menu_removed = save_xctx[0]->menu_removed;
+  /* A NEW TAB IS SHOWN IN THE MAIN WINDOW'S FRAME AND TAKES THAT FRAME'S STATE (issue 2347).
+   * It was given the FIRST tab's menu_removed, which is the frame's only while the first
+   * tab is the one in front: made from another tab that showed the drawing area alone it
+   * read the bars as on, and the step back did not put them back. Made from a tab, the
+   * state is that tab's (the variables stand). Made while a window of its own is current,
+   * it is that of the tab in front (main_frame_state()), not of that window. */
+  if(old_xctx->top_path && old_xctx->top_path[0]) {
+    int mr, fs, tv;
+    xctx->menu_removed = save_xctx[0]->menu_removed;
+    if(main_frame_state(&mr, &fs, &tv)) {
+      xctx->menu_removed = mr;
+      tclsetintvar("fullscreen", fs);
+      tclsetintvar("toolbar_visible", tv);
+    }
+  } else xctx->menu_removed = old_xctx->menu_removed;
   xctx->lw = save_lw; /* preserve line width on new tabs*/
   set_snap(0); /* set default value specified in xschemrc as 'snap' else CADSNAP */
   set_grid(0); /* set default value specified in xschemrc as 'grid' else CADGRID */
@@ -3333,7 +3467,8 @@ static void create_new_tab(int *window_count, const char *noconfirm, const char 
  * and the main strip are left untouched. doc/claude/specs/multi_window_detach.md. */
 static void detach_tab(int *window_count, const char *win_path)
 {
-  int n;
+  int n, d_fullscreen, d_toolbar, d_menu_removed;
+  int front, m_fullscreen, m_toolbar, m_menu_removed; /* the main frame's, where its front tab goes */
   Window win_id = 0LU;
   char toppath[WINDOW_PATH_SIZE];
   Xschem_ctx *cur, **save_xctx = get_save_xctx();
@@ -3356,13 +3491,38 @@ static void detach_tab(int *window_count, const char *win_path)
   my_strncpy(toppath, win_path, S(toppath));
   if((p = strstr(toppath, ".drw"))) *p = '\0';
 
+  /* is the tab detached the one the main window shows? Asked before the tab strip changes */
+  front = (xctx == save_xctx[n]) || !strcmp(main_window_ctx_path(), win_path);
   /* drop the tab button + main-strip queue entry; the context itself is kept */
   tclvareval("delete_tab ", win_path, NULL);
   tclvareval("tab_queue REMOVE ", win_path, NULL);
 
+  /* THE DETACHED TAB IS A WINDOW OF ITS OWN FROM HERE ON: ITS BARS, ITS OWN SIZE (issue
+   * 2347). Its bars were built and its settings saved with the variables of the context
+   * that is current: detached while the main window showed the drawing area alone it had no
+   * toolbar and read `fullscreen` 2 with its bars on. For the making, the variables say
+   * what the new frame is to have; they are put back below for the context that stays.
+   * WHERE THE TAB DETACHED IS THE ONE IN FRONT, what it carries (the step, the bars taken
+   * off, the toolbar) is the MAIN frame's: that goes to the tab the main window shows from
+   * here on. Where that tab is itself the current context the variables are the main
+   * frame's, and they stay the new window's afterwards. Where a window of its own is current
+   * the main frame's three are in that tab's saved record (main_frame_state()), read here
+   * before save_ctx writes the new window's over them, and the variables are that window's
+   * and are put back for it. It was the other way round: the detached window read the main
+   * window's step at its own size with its bars on, and the main window read step 0 behind
+   * a frame at full screen with its bars off (three steps to have them back). */
+  d_fullscreen = tclgetintvar("fullscreen");
+  d_toolbar = tclgetintvar("toolbar_visible");
+  d_menu_removed = xctx->menu_removed;
+  m_fullscreen = d_fullscreen; m_toolbar = d_toolbar; m_menu_removed = d_menu_removed;
+  if(front && xctx != save_xctx[n] && !main_frame_state(&m_menu_removed, &m_fullscreen, &m_toolbar)) front = 0;
+  tclsetintvar("toolbar_visible", new_frame_toolbar());
+  tclsetvar("fullscreen", "0");
+
   /* re-home the detached context without disturbing the active tab */
   cur = xctx;
   xctx = save_xctx[n];
+  xctx->menu_removed = 0;
 
   tclvareval("toplevel ", toppath, " -bg {} -width 400 -height 400 -takefocus 0", NULL);
   tclvareval("build_widgets ", toppath, NULL);
@@ -3394,6 +3554,26 @@ static void detach_tab(int *window_count, const char *win_path)
   tclvareval("focus -force ", win_path, NULL);
 
   xctx = cur;                /* restore the active context */
+  if(front) {
+    /* the tab in front went: the main frame's state to the tab the main window shows now
+     * (its saved settings are read when it is made current: switch_tab()) */
+    int f = get_tab_or_window_number(main_window_ctx_path());
+    if(f >= 0 && f < MAX_NEW_WINDOWS && f != n && save_xctx[f] && save_xctx[f] != cur &&
+       !(save_xctx[f]->top_path && save_xctx[f]->top_path[0])) {
+      char v[32];
+      save_xctx[f]->menu_removed = m_menu_removed;
+      my_snprintf(v, S(v), "%d", m_fullscreen);
+      tclvareval("if {[array exists tctx::", window_path[f], "]} {set tctx::", window_path[f],
+                 "(fullscreen) ", v, "}", NULL);
+      my_snprintf(v, S(v), "%d", m_toolbar);
+      tclvareval("if {[array exists tctx::", window_path[f], "]} {set tctx::", window_path[f],
+                 "(toolbar_visible) ", v, "}", NULL);
+    }
+  }
+  if(cur != save_xctx[n]) { /* the context that stays current has its own two back */
+    tclsetintvar("fullscreen", d_fullscreen);
+    tclsetintvar("toolbar_visible", d_toolbar);
+  }
 }
 
 /* THE MARK OF A WALK (issue 1924, the repair of the close pass).
@@ -3718,6 +3898,7 @@ static void destroy_window(int *window_count, const char *win_path, int dr)
 static void destroy_tab(int *window_count, const char *win_path)
 {
   int i, n, prev;
+  int h_menu_removed = 0, h_fullscreen = 0, h_toolbar_visible = 0;
   if(window_close_refused(window_path_ctx(win_path))) return; /* issue 1924 */
   if(*window_count) {
     int close = 0;
@@ -3773,6 +3954,13 @@ static void destroy_tab(int *window_count, const char *win_path)
         return;
       }
 
+      /* THE TAB THAT STAYS TAKES THE MAIN WINDOW'S STATE FROM THE TAB THAT CLOSES (issue
+       * 2347). The tab that closes is the one in front and current: the three it has are
+       * the frame's. The tab that stays was brought back with those it had when it was last
+       * left: closed at the drawing area alone, it read `fullscreen` 0 with the bars off. */
+      h_menu_removed = xctx->menu_removed;
+      h_fullscreen = tclgetintvar("fullscreen");
+      h_toolbar_visible = tclgetintvar("toolbar_visible");
       my_strncpy(new_path, tcleval("tab_queue PREVIOUS"), S(new_path));
       tcleval("tab_queue REMOVE"); /* clear current tab from queue */
       if(n >= 1 && n < MAX_NEW_WINDOWS) {
@@ -3811,6 +3999,11 @@ static void destroy_tab(int *window_count, const char *win_path)
 
       if(xctx->current_win_path)
          tclvareval("restore_ctx ", xctx->current_win_path, " ; housekeeping_ctx", NULL);
+      if(!xctx->top_path || !xctx->top_path[0]) { /* a tab of the main window: see above */
+        xctx->menu_removed = h_menu_removed;
+        tclsetintvar("fullscreen", h_fullscreen);
+        tclsetintvar("toolbar_visible", h_toolbar_visible);
+      }
       resetwin(1, 1, 1, 0, 0);
       set_modify(-1); /* sets window title */
       tcleval("tab_queue STORE");
@@ -4068,6 +4261,13 @@ int new_schematic(const char *what, const char *win_path, const char *fname, int
      * alike -- a genuine tab shares the .drw X window, so pointing xctx at it and
      * repainting is correct there too. */
     switch_window(&window_count, win_path, 0);
+  } else if(!strcmp(what, "switch_visit")) {
+    /* A visit that carries the visited window's own Tcl settings, there and back, for a
+     * tab and for a window alike, and nothing of a change of tab (no bar is packed, no
+     * tab is raised): the size event of a window that owes a full-screen step its zoom is
+     * drawn with that window's settings (handle_window_switching() and callback(),
+     * callback.c; issue 2351). Refused, as every switch, while the current window is busy. */
+    switch_window(&window_count, win_path, 1);
   }
   return window_count;
 }
@@ -4329,14 +4529,18 @@ void resetwin(int create_pixmap, int clear_pixmap, int force, int w, int h)
         }
       }
     }
-    if(xctx->pending_fullzoom > 0 && create_pixmap) {
+    /* a full zoom is owed by a window that is being opened (pending_fullzoom) or by a
+     * full-screen step (step_fullzoom, issue 2351: see toggle_fullscreen()); one zoom pays
+     * what both owe at this size event */
+    if((xctx->pending_fullzoom > 0 || xctx->step_fullzoom) && create_pixmap) {
       tcleval("winfo ismapped .");
       /* if window unmapped or size has not been set by wm (width == 1 // height == 1) do not
        * perform the pending full_zoom */
       if(tclresult()[0] == '1' && (width > 1 || height > 1) ) {
         dbg(1, "resetwin(): window mapped, pending_fulzoom: doing zoom_full()\n");
         zoom_full(1, 0, 1 + 2 * tclgetboolvar("zoom_full_center"), 0.97);
-        xctx->pending_fullzoom--;
+        if(xctx->pending_fullzoom > 0) xctx->pending_fullzoom--;
+        xctx->step_fullzoom = 0;
       }
     }
     dbg(1, "resetwin(): Window reset\n");

@@ -1,6 +1,6 @@
 # 2345 — two schematic windows take the keyboard from each other in turns when one is at full screen over the other and the pointer picks the window
 
-**STAMP:** `v1 claim=open tree=24118009a stamped=2026-12-17 fix=none open=3`
+**STAMP:** `v1 claim=fixed tree=fcc8b7179 stamped=2026-12-18 fix=taken open=4`
 
 Found on 17 December 2026, when the suite of issue 2327
 (`tests/headless/test_key_setting_value_in_log_2327.tcl`) was started with a test home
@@ -10,8 +10,10 @@ road is `handle_window_switching()` (`src/callback.c`) and `toggle_fullscreen()`
 Rows `K2327-W3` and `K2327-W4` of that suite were the first to put a second schematic
 window at full screen.
 
-**A hand reaches it under openbox** (tried on 17 December 2026, below). What your own
-window manager or X server does with it is Open 1.
+**A hand reached it under openbox** (tried on 17 December 2026, below). **Cured on 18
+December 2026 for the road measured** ("What is done now"): the step that let the window go
+for a moment no longer does, and the key and the command act on their own window. What your
+own window manager or X server does with it is Open 1.
 
 ## What was measured
 
@@ -64,11 +66,51 @@ with real keys and a real pointer on a private display under openbox, at 1920x10
   back (the state read after each: 1, 0, 1, 0). Whether a press after the pointer is moved
   away brings them back was not tried.
 
+## Measured again before the cure (18 December 2026, the code of `fcc8b7179`)
+
+A designer's settings (the Cadence key set, `mouse_follows_focus` on), real keys and a real
+pointer on a private display under openbox, one fresh xschem for each run.
+
+- **The road of "Tried by hand", 4 runs of 4** (1920x1080 and 1366x768, each with the tabs on
+  and off): in the 5 seconds after the second `\` the current window changed 1331, 2078, 1333
+  and 2162 times, with 3.70 to 3.95 s of processor time; the pointer moved to where the main
+  window does not lie ended it (2 of 2), a click ended it (2 of 2). In the two runs with the
+  tabs on the MAIN window's own `fullscreen` read 2 afterwards, the main window standing at
+  its own size with its bars.
+- **A second window named while the main window is current** (1920x1080, the tabs off; the
+  pointer resting in the main window's sheet): `xschem fullscreen .x1.drw` given three times
+  stepped the MAIN window's `fullscreen` 1, 2, 0; at the second call the main window's menu
+  bar and status bar went, at its own size; no window went to full screen; the second window
+  was not touched. Nothing was said and xschem did not end. The key `\` typed in the second
+  window (the keyboard put there by `focus -force`, the pointer left in the main window's
+  sheet, the main window current) did the same. `xschem fullscreen .x9.drw` (no such window)
+  stepped the main window's `fullscreen` and said nothing. `xschem fullscreen` with no name
+  while the second window was current sent the MAIN window's frame to full screen and stepped
+  the second window's `fullscreen`; with each window's `fullscreen` brought back to 0 by its
+  own command the main window still stood at full screen.
+- **The main window at full screen over a Waveforms window** (after a run of ASE-L; the
+  pointer where that window's drawing area lies under and the main window's own size does not
+  reach). The main window was the current window before and after every press: each press
+  read and wrote the main window's own `fullscreen`. What made it wrong is in "The road",
+  point 5.
+  - 1920x1080, the pointer left there: after the presses 2 to 6 the main window's
+    `fullscreen` read 0, 1, 0, 1, 0, and the bars never came back.
+  - 1920x1080, the pointer moved to where the Waveforms window does not lie before the third
+    press: 1, 2, and at the FIFTH press 0 with the bars back.
+  - 1366x768: the main window's own size (1307x660) covers the Waveforms window's drawing
+    area, so the place does not exist as the windows come up, and the bars are back at the
+    third press. With the Waveforms window dragged down by its title bar first, the pointer
+    over the main window's lower bars where that window's drawing area lies under: after the
+    second press the Waveforms window was the current one, and the presses 3 to 6 changed
+    nothing (by the code, the key is the viewer's while the pointer rests in its window):
+    the sheet stayed alone on the screen with no menu to leave by.
+
 ## The road
 
-Point 1 and point 4 are read in this tree's code. Point 2 is what openbox does with a
-window at full screen; here it was seen only as the swap of the two windows' order. Point 3
-puts the two together and fits the counts; it was not shown step by step.
+Points 1 and 4 are read in this tree's code. Point 2 is what openbox does with a window at
+full screen; here it was seen only as the swap of the two windows' order. Point 3 puts the
+two together and fits the counts; it was not shown step by step. Point 5 is read in the
+code and fits what the presses read.
 
 1. `mouse_follows_focus` is on by default: the pointer picks the window. At an Enter of a
    canvas that does not show the current window, `handle_window_switching()` makes that
@@ -81,45 +123,195 @@ puts the two together and fits the counts; it was not shown step by step.
    meanwhile an Enter of the second window, also out of date, gives IT the keyboard, and
    it comes up again. Each turn makes the event that starts the next one. It ends when the
    two turns happen to fall together.
-4. The second `xschem fullscreen` starts it: `toggle_fullscreen()` takes the window out
-   of full screen and puts it back at once (`window_state(...)` twice), and for a moment
-   the window that lies under the pointer is the other one.
+4. The second step started it: `toggle_fullscreen()` took the window out of full screen and
+   put it back at once (`window_state(...)` twice), and for a moment the window that lay
+   under the pointer was the other one.
+5. With the tabs on, the way back to the main window goes through `switch_tab()`, which
+   hands the state of the window it leaves (`fullscreen`, the note of the bars taken off) to
+   the tab it goes to, as it must between two tabs of one window. Coming from a window of
+   its own (a Waveforms window, a window made with Ctrl-n) it wrote THAT window's state over
+   the main window's: the main window stood at the drawing area alone with its state reading
+   0, and the next press had no bars to put back.
 
 ## What is done now
 
-Nothing in the product. The suite of issue 2327 runs its round in a second window with
-`mouse_follows_focus` off and puts the setting back after it, as other suites of windows
-pin it: where the pointer rests on a test's display is not the suite's to say.
+The choices below were taken by the session under the user's standing words of 11 December
+2026 ("keep following your recommendation on any decision point"); the user can overrule
+them. Points 3 to 5 were added on 18 December, after a second reading of points 1 and 2.
+
+1. **The step from full screen with the bars to the drawing area alone keeps the window at
+   full screen.** `toggle_fullscreen()` (`src/xinit.c`) no longer takes the window out of
+   full screen and puts it back on that step; the bars that go change the drawing area's
+   size by themselves. Why the pair was there the history does not say (it is older than
+   the two commits of September 2022 that added the full zoom after it, and stood in the
+   function when it was moved in November 2021). Measured before and after the change,
+   under openbox and with no window manager, at 1920x1080 and at 1366x768: after the step
+   the window, the drawing area (the whole screen under openbox), the zoom and the origin
+   are the same, and a full zoom given then changes nothing. One thing differs: the count of
+   full zooms still owed to a size event reads 0 after the step where it read 1.
+2. **The key and the command act on their own window** (the option `current` of the third
+   question that stood here). The key `\` typed in a schematic window makes that window the
+   current one first, wherever the pointer rests (`handle_window_switching()`,
+   `src/callback.c`: the full-screen key is the one key that does not leave the choice to a
+   pointer resting in the current window's sheet). `xschem fullscreen <window>` makes the
+   window named current first, by the door every change of window uses; with no name it acts
+   on the current window. A name that is no window of the session is refused and changes
+   nothing:
+
+       xschem fullscreen: '.x9.drw' is not a window of this session (`xschem tab_list` lists them); nothing changed
+
+   The main window's name `.drw` is a window of every session. A session with one window
+   keeps no list of windows until a second one or a tab is made, and on the first cut of
+   this point the name was looked up in that list: the entry View > `Fullscreen` of the main
+   window's bar (its command is `xschem fullscreen .drw`), `xschem fullscreen .drw` and
+   `xschem fullscreen [xschem get current_win_path]` were refused there with the sentence
+   above, the entry in Tk's error box. Now each of them steps (row G2345-O1).
+
+   The entry View > `Fullscreen` of a window's own menu bar already made its window current
+   when the menu was posted; it is as it was.
+3. **A step that is refused says so, and raises no error.** Where the window cannot be made
+   current (a command is under way in the current one, or a copy rides the pointer there)
+   nothing is stepped in either window. On the first cut of point 2 the key said nothing
+   then, and the command's error ended in Tk's error box where it came from the entry View >
+   `Fullscreen` of the other window's bar. Now the key, the entry and the command all write
+   one sentence in the status line of the window the step was asked for
+   (`fullscreen_refused`, `src/xschem.tcl`, through `xschem::short_say` of issue 2321):
+
+       Full screen was not changed: finish the command in hand or press Escape, then do it again
+
+   followed by `; see the Command window` where that window exists; the Command window then
+   holds the whole sentence. No box comes up and the command answers nothing. A pick made
+   with a copy in hand in another window stays refused, as before. The sentence is held in
+   the status line until the pointer next moves in that window; a step of that window that
+   IS made takes it down where the line still shows it (`fullscreen_stepped`,
+   `src/xschem.tcl`; row G2345-K5), so that a script or a log given again does not leave
+   "was not changed" over a window that changed.
+4. **A step leaves no window held current, and after the key the pointer decides again**
+   (issue 2351). The step owed its full zoom by the count that also keeps a window that is
+   being opened current: where no size event followed, a key typed in another window edited
+   this window's sheet. The step now counts by itself; the size event of a window that owes a
+   step its zoom is served in that window, with its own settings; and after the key the
+   window whose sheet the pointer rests in is the current one again. At the step back it
+   also has the keyboard, as after an Enter; at a step up the keyboard stays in the window
+   the key was typed in, so that three presses walk one window on every display (issue
+   2351).
+5. **Each frame keeps its own step, bars and toolbar** (issue 2347): a tab gone to from a
+   window of its own, a tab closed, a window or a tab made and a tab detached no longer hand
+   one frame's state to another.
+
+Measured after the change, in the same form as before it:
+
+- the road of "Tried by hand", 4 runs of 4: 0 changes of the current window in the 5
+  seconds, 0.01 s of processor time; the second window's `fullscreen` goes 1, 2, 0 and the
+  main window's stays 0 (the same again after the keyboard was made to go with the pointer
+  at the step back, point 4: 0 changes and 0.01 s, at 1920x1080 and at 1366x768);
+- `xschem fullscreen .x1.drw` with the main window current, and the real key `\` typed
+  three times in the second window while the pointer rests in the main window's sheet: the
+  second window goes to full screen with its bars, to the drawing area alone, and back; the
+  main window keeps its size, its state and its bars at every press. So under openbox and
+  where the frame is left as it is (row G2345-K6); after the third press the main window,
+  under the pointer, is the current one and has the keyboard;
+- the main window at full screen over a Waveforms window: the bars are back at the third
+  press, at 1920x1080 and at 1366x768 (the Waveforms window dragged down first). Where the
+  pointer rests in the main window's sheet after the third press (at 1366x768; at 1920x1080
+  with the pointer moved there before that press) the main window steps on and the bars are
+  back at the sixth press too. With the pointer left where the Waveforms window lies
+  (1920x1080) the main window no longer lies under it after the third press: the pointer
+  rests in the Waveforms window, which is the current one and has the keyboard (point 4),
+  and presses four to six are typed in it and step nothing. (Before point 4 the main window
+  kept the keyboard there and stepped on.)
+
+Not built: the wide cure (Open 2).
 
 ## Limits
 
-- Tried under openbox only.
-- `xschem fullscreen <window>`, typed or run by a script while ANOTHER window is the
-  current one, acts on the current window's state (`toggle_fullscreen()` reads the current
-  window's own record for the bars and the state; the name it is given only picks which
-  window's frame is asked for). The key `\` IS on that road where the window that is
-  current at that instant is another one and the pointer lies in that other window's place
-  (the bars that do not come back, above): there a key does not make its own window current
-  first. See Open, 3.
+- Tried under openbox and with no window manager. A window manager that does not give the
+  drawing area the rows of the bars while the window stays at full screen might leave a
+  strip where the bars were; none was at hand to try.
+- `xschem fullscreen <window>` typed or run by a script leaves the window it names the
+  current one; only the key hands the choice back to the pointer (issue 2351).
+- While a Waveforms window is the current one and the pointer rests in it, a key typed in a
+  schematic window is the viewer's (`viewer_takes_foreign_key()`): the full-screen key does
+  nothing then. And a key typed in the Waveforms window itself is not this key: see the
+  third measurement above.
+- A refused step is said in the status line and in the Command window only. The session's
+  log keeps the text of a menu's entry or of a typed line as a live line, as for a step
+  that was made; the refused key writes no line. A script that gives the command reads no
+  error and an empty answer.
+- **What `xschem fullscreen <window>` answers is not changed**: nothing, with no error,
+  whether the step was made or refused. A script that has to know reads the window's
+  `fullscreen` before and after.
+- **A word too many is not refused**: `xschem fullscreen .drw extra` steps the window and
+  raises no error. Older; left.
+- The entry View > `Fullscreen` reads `fullscreen` before the command runs. Invoked without
+  its menu having been posted while another window is current (no hand's road was found),
+  it reads the other window's. Read in the code, not driven.
+- A window comes back from full screen taller than it was, each round, under openbox (not
+  where the frame is left as it is). Older, the same before these changes, and NOT cured
+  here; measured on 18 December (the figures are in the receipt). Two things add rows. The
+  menu bar is put back in the same step that asks the frame back, and the size event of the
+  frame is read while the bar is still one row high: the window then keeps the bar's other
+  rows as its own (the main window and a window of its own, tabs on or off). And a menu bar
+  that takes two lines at the window's own width and one at the screen's adds its second
+  line each round, by the key's three steps and by the entry's two alike. The key held
+  takes the window's lower edge off the screen. One line that was tried takes the first of
+  the two away and was NOT taken (`update idletasks` before the frame is asked back, so
+  that the bars are packed first): the step back then sends two size events of the drawing
+  area, the first at the screen's width while the window is still current, and that one
+  spends the full zoom the step owes. The second, at the window's own size, finds nothing
+  owed: where the pointer has made another window current by then the stepped window keeps
+  drawing for the screen's width in its own smaller area (measured 2.5 seconds after the
+  press, openbox: the area 640 wide, its context drawing for 1920), and where it stays
+  current the sheet is left at the zoom of the full screen. That is issue 2351's fault
+  again, so the cure of the growth has to pay the step's zoom at the LAST size event; it is
+  Open 4.
 
 ## Open (the user's to decide)
 
-1. DECIDE. **Is it reached on your own screen?** Under openbox a hand reaches it by the
-   road above. Options: `look` (one look by hand on a designer's own screen, by that road);
-   `cure` (cured whatever that look says).
-2. DECIDE. **The cure**, not built. Options: `stale` (an Enter that is out of date when it
-   is handled, the pointer no longer over that canvas, changes no window and takes no
-   keyboard; wide reach: suites and `switch_window` send made-up events to change the
-   window, and each of them has to keep working); `fullscreen` (no window takes the
-   keyboard at an Enter while a schematic window of this session is at full screen);
-   `leave`.
-3. DECIDE. **The full-screen key and `xschem fullscreen <window>` where another window is
-   the current one.** Options: `current` (the window the key was typed in, or the window
-   named, is made current first); `refuse` (one sentence that names the cure); `leave`.
+1. DECIDE. **Is it reached on your own screen?** Under openbox a hand reached it by the
+   road above, and no longer does. Options: `look` (one look by hand on a designer's own
+   screen, by that road); `leave`.
+2. DECIDE. **The wide cure**, not built: nothing measured asks for it now. Options: `stale`
+   (an Enter that is out of date when it is handled, the pointer no longer over that canvas,
+   changes no window and takes no keyboard; wide reach: suites and `switch_window` send
+   made-up events to change the window, and each of them has to keep working); `fullscreen`
+   (no window takes the keyboard at an Enter while a schematic window of this session is at
+   full screen); `leave`.
+3. DECIDE. **What this change chose by itself**: `xschem fullscreen` with no name acts on
+   the current window (the other reading: on the main window); a name that is no window is
+   refused with an error (the other: nothing done, nothing said); a step refused because the
+   current window is busy raises no error and writes the sentence above (the other: an error
+   for the command, so that a script learns it; the entry of a menu then needs a catch of its
+   own). Options: `keep`; say which to turn.
+4. DECIDE. **The window that grows at each round** (the last Limit). Options: `cure` (the
+   window's own size is kept when it goes to full screen and given again once the frame is
+   back; a matter of its own); `leave`.
 
 ## Tests
 
-No row forces the turns yet. A row for a cure has to put a second window at full screen
-with the pointer over the main window's place and count the changes of the current
-window during the `update` that follows; on the code as it stands that count does not end
-by itself in the time a row may take.
+`tests/headless/test_fullscreen_own_window_2345.tcl` (the display arm; group L with the
+session log). Row G2345-T1 forces the turns: a second window at full screen, the real
+pointer where the main window's sheet lies under it and the second window's own size does
+not reach, the second step; it counts the changes of the current window while the step
+settles, and a bound of its own stops them (the pointer no longer picks the window) so that
+the row is red and not a stall. It needs a window manager and names the one that is live.
+Row O1, the first of the suite, is a session with one window and nothing else made yet: the
+command with the main window's name, the entry of the main window's bar and the command
+with the current window's name each step it.
+Rows C, K, M: the command, the key and the menu entry, each reading the state, the bars and
+the frame of BOTH windows; row K2 also holds that the window sent to full screen by the key
+comes to the front under a window manager; row K6 types THREE real keys in the second
+window with a device selected in each sheet: that window walks 1, 2, 0, the main window
+keeps step 0 with its bars at every press, and after the third the main window has the
+keyboard and Delete takes its device (with no window manager and under one); rows K3 and
+K4 read the refusal: nothing stepped, no error, the sentence in the status line of the
+window asked for; row K5: a step that is made takes that sentence down. Rows V: the main window at full screen over a window of its own,
+six presses. Rows Z: the step itself. Rows X: a tab and a window closed at the drawing area
+alone (the tab that stays shows that step and one step brings its bars back: issue 2347). Rows L: the session's log and that log given again in a fresh xschem.
+
+The suite of issue 2327 keeps its pin of `mouse_follows_focus`: where the pointer rests on a
+test's display is not that suite's to say.
+
+`tests/headless/test_fullscreen_step_leaves_no_guard_2351.tcl` and
+`tests/headless/test_fullscreen_state_belongs_to_frame_2347.tcl` hold the rows of points 4
+and 5.

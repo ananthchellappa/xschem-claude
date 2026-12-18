@@ -1894,9 +1894,10 @@ were red when started with another test home. What decided it was not in the sui
 shared test home remembered from the suite before it, and where the pointer happened to rest on the display.
 With `mouse_follows_focus` on (the default) an Enter of the other window's canvas makes that window current and
 gives it the keyboard; under openbox a full-screen window that loses the keyboard goes under the window that
-took it; the two then take turns until they fall together (issue 2345, open). A round that ended early read the
-state of the WRONG window: the Tcl variable `fullscreen` is kept per window, and `xschem fullscreen <window>`
-acts on the current window whatever name it is given.
+took it; the two then took turns until they fell together (issue 2345; the step that let the window go for a
+moment was cured on 18 December 2026, the pointer still picks the window). A round that ended early read the
+state of the WRONG window: the Tcl variable `fullscreen` is kept per window, and until that cure `xschem
+fullscreen <window>` acted on the current window whatever name it was given.
 
 - **A row that makes a second schematic window and is not about which window the pointer picks sets
   `::mouse_follows_focus 0` for its round and puts it back.** Other suites of windows already do.
@@ -1908,6 +1909,61 @@ acts on the current window whatever name it is given.
 - **While a start prints nothing, count what it does**: `trace add execution xschem enter` with a count by the
   command's first words, written to a file every few seconds, showed the Enter, FocusIn, Expose and Leave of
   the two canvases taking turns; `xwininfo -root -tree` read twice showed the two windows swapping their order.
+- **A row that forces a loop of events carries a bound that acts INSIDE the event loop.** While the two windows
+  take turns `update` does not come back, so a deadline after it never runs. Row G2345-T1 of
+  `test_fullscreen_own_window_2345` puts an execution trace on `housekeeping_ctx` (every change of the current
+  window that carries the Tcl settings calls it): the trace counts, and past the row's limit it switches the
+  cause off (`mouse_follows_focus` 0). The row is then red by its count and the suite goes on.
+- **A pointer warped to the place where it already rests makes no Enter.** A helper that brings the pointer
+  into a canvas (`into` of that suite) moves it somewhere else first; the row before had left it there, and the
+  window did not become current.
+- **Read the state of BOTH windows after a step that names one.** The state is kept per window, the bars are
+  widgets of each window and the frame is the window manager's: a step that was carried out in the wrong
+  window leaves the right one untouched, which a row that reads one window calls green (rows C and K there).
+- **A window manager that leaves the frame as it is can be had under openbox**: make the window
+  override-redirect (`wm withdraw`, `wm overrideredirect 1`, `wm deiconify`, then wait until it is viewable:
+  openbox's unmap can arrive after the map and leave the window iconic). A step to full screen then changes no
+  frame and sends no size event, as with no window manager at all. `wm maxsize` does not hold a frame there
+  (helpers `hold_frames` and `remap` of `test_fullscreen_step_leaves_no_guard_2351`).
+- **`.drw` is a Tk `frame`, not a canvas.** A helper that asked for the class `Canvas` before typing a key
+  skipped the key, and the row that expected "nothing deleted" was green on the binary with the fault.
+- **Park the pointer before a window is made**, and bring it in by a move the server confirms (`winfo
+  containing`): a pointer left where the new window lands sends an Enter of its own in the middle of the row.
+- **A group of rows that makes windows closes them itself**, red or green (`cleanup` there): a red group left
+  its second window up and every later group read it.
+- **Measure a fit by what the sheet shows, within a tolerance**: the zoom after a step to full screen can
+  differ a little from `xschem zoom_full` given then (a bar that wraps after the size event the zoom was given
+  at moves the drawing area by a few rows; older). Row G2351-Z1 compares within a twentieth and prints the
+  ratios in a `say:` line.
+- **A suite of two windows never meets the session with ONE.** The list of window paths that
+  `get_tab_or_window_number()` reads knows `.drw` only once a second window or a tab was made: a lookup of the
+  main window's own name answers "no such window" before that, and every row that first makes its second
+  window is green. Give such a suite a FIRST group that makes nothing (group O of
+  `test_fullscreen_own_window_2345`, row G2345-O1), and invoke a menu entry's own command there, not the
+  command you believe it holds.
+- **Under openbox a full-screen window is in front only while it has the keyboard.** Code that gives the
+  keyboard to another window in the same turn that asks for full screen leaves the stepped window BEHIND the
+  other one, and every state a row reads by Tcl is as expected: read which window the pointer is over
+  afterwards (`winfo containing`) and which is current (row G2345-K2 of that suite caught it).
+- **A READ trace on a setting sees the engine's own reads** (`tclgetboolvar` reads through the variable): to
+  hold "this sheet is drawn with its own settings", give the two windows different values, trace the reads of
+  the global and write down which window is current at each (row G2351-S1 of
+  `test_fullscreen_step_leaves_no_guard_2351`). No picture is compared.
+- **A key that is pressed several times is a row of REAL keys, pressed several times.** Row G2345-K1 walks a
+  window by calling the engine's key entry three times on that window's canvas, and G2345-K2 types ONE real
+  key: neither saw the keyboard being handed to another window between two presses, after which the second
+  press of a hand stepped the other window. Row G2345-K6 types the key three times through the X server, reads
+  BOTH windows after each press, and types one key more (Delete, a device selected in each sheet).
+- **What a window manager's timing decides, a row can hold still.** Under openbox the frame mostly comes back
+  from full screen after the key's turn has ended, and the Enter that follows then does by itself what the end
+  of the key's turn is there for, so a mutant of that end was seen in some runs only. An execution trace on a
+  proc the engine calls last in the step (`fullscreen_stepped`) that waits, with NO event served (`after 25`,
+  never `update`), until the X server says the pointer rests over the other sheet (`winfo containing` asks the
+  server for the frame under the point) puts the frame back inside the key's turn every time
+  (`hold_step_back` of that suite).
+- **Two starts without two processes**: a row about what the next session finds can swap `USER_CONF_DIR` to a
+  folder of the suite's own and call the saver and the reader themselves (`store_geom`, `set_geom`; row
+  G2347-G1 of `test_fullscreen_state_belongs_to_frame_2347`, after issue 2339's suite), and put it back.
 
 ## 4. `xschem` command and data traps
 

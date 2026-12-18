@@ -12631,14 +12631,33 @@ static int pointer_in_current_canvas(void)
   return !strcmp(tcleval("winfo containing [winfo pointerx .] [winfo pointery .]"), cv);
 }
 
+/* The schematic canvas the pointer rests in, as an event of that canvas names it: `.drw`
+ * (the main window's, whichever of its tabs it shows) or the canvas of a window of its own;
+ * NULL with no display and where the pointer rests on no sheet of this session. */
+static const char *pointer_canvas(void)
+{
+  Xschem_ctx **save_xctx = get_save_xctx();
+  const char *w;
+  int n;
+
+  if(!has_x) return NULL;
+  w = tcleval("winfo containing [winfo pointerx .] [winfo pointery .]");
+  if(!w || !w[0]) return NULL;
+  if(!strcmp(w, ".drw")) return ".drw";
+  n = get_tab_or_window_number(w);
+  if(n > 0 && save_xctx[n] && save_xctx[n]->top_path && save_xctx[n]->top_path[0])
+    return save_xctx[n]->current_win_path;
+  return NULL;
+}
+
 static int handle_window_switching(int event, int tabbed_interface, const char *win_path,
-                                   char *restore_win)
+                                   char *restore_win, int own_key)
 {
   int redraw_only = 0;
   const char *canvas = win_path; /* the widget the event came through, whatever context it shows */
   int n = get_tab_or_window_number(win_path);
   Xschem_ctx **save_xctx = get_save_xctx();
-  int win_is_real, cur_is_real;
+  int win_is_real, cur_is_real, step_size;
   /* THE MAIN CANVAS SHOWS THE TAB IN FRONT (issue 1720, the user's ruling of 2026-11-28: the main
    * window acts on its own sheet). Every event of the main window arrives with `.drw`, and `.drw`
    * is also the name of its FIRST tab. With tabs and a separate window open together, an event
@@ -12659,8 +12678,25 @@ static int handle_window_switching(int event, int tabbed_interface, const char *
    * runs when either the event window OR the current context is a real window. */
   win_is_real = (n > 0 && save_xctx[n] && save_xctx[n]->top_path && save_xctx[n]->top_path[0]);
   cur_is_real = (xctx->top_path && xctx->top_path[0]);
+  /* A SIZE EVENT OF A WINDOW THAT OWES A FULL-SCREEN STEP ITS ZOOM IS SERVED IN THAT WINDOW
+   * (issue 2351). A size event is carried out in the current context, whatever canvas it came
+   * through (resetwin() and draw() in callback()). While a step held its window current until
+   * its size event that was the stepped window; now the pointer can take the context away
+   * first: a window that shrinks back to its own size leaves the pointer on another window's
+   * sheet, that window's Enter arrives before the size event, and the stepped window would
+   * keep the drawing area and the zoom of the full screen in its own smaller frame. So the
+   * size event of a window that is not current and owes such a zoom (xctx->step_fullzoom,
+   * toggle_fullscreen() in xinit.c) borrows that window, as an Expose does, and resetwin()
+   * pays the zoom there. Every other size event is carried out as it was. This visit
+   * carries the visited window's own Tcl settings, there and back (the grid, the colours:
+   * the window was drawn with those of the window that is current, its grid gone where the
+   * other window has none), unless the current window is busy: then it is the visit of an
+   * Expose. Rows G2351-B* and G2351-S1 of
+   * tests/headless/test_fullscreen_step_leaves_no_guard_2351.tcl. */
+  step_size = (event == ConfigureNotify && n >= 0 && save_xctx[n] && save_xctx[n] != xctx &&
+               save_xctx[n]->step_fullzoom);
   if(!tabbed_interface || win_is_real || cur_is_real) {
-    if((event == FocusIn  || event == Expose || event == EnterNotify || event == KeyPress) &&
+    if((event == FocusIn  || event == Expose || event == EnterNotify || event == KeyPress || step_size) &&
        strcmp(xctx->current_win_path, win_path) ) {
       struct stat buf;
 
@@ -12686,6 +12722,12 @@ static int handle_window_switching(int event, int tabbed_interface, const char *
        *     switch fixed only     guard armed 0.0263   guard clear 0.0000
        *     both fixed            guard armed 0.0000   guard clear 0.0000
        * The middle row is why the first measurement of this guard read as innocent. */
+      /* The count is set where a window is opened and nowhere else (create_new_window(),
+       * xinit.c; newwin_defer_fullzoom, xschem.tcl; the start). A full-screen step set it
+       * too, and where no size event followed the step this guard stood for good: a key
+       * typed in another window edited the sheet of the window that had been stepped. The
+       * step's zoom is owed by a count of its own now (xctx->step_fullzoom,
+       * toggle_fullscreen(), xinit.c; issue 2351), which is not asked here. */
       if(xctx->pending_fullzoom == 1 && event != Expose) return 0;
       dbg(1, "handle_window_switching(): event=%d, ui_state=%d win_path=%s\n",
           event, xctx->ui_state, win_path);
@@ -12711,12 +12753,15 @@ static int handle_window_switching(int event, int tabbed_interface, const char *
       /* This does a "temporary" switch just to redraw obscured window parts.
        * Not for a key (issue 1720, below): a key that arrives while the current context is busy
        * runs in the current context, as it always has. */
-      } else if(event == Expose || (xctx->semaphore >= 1 && event != KeyPress)) {
+      } else if(event == Expose || step_size || (xctx->semaphore >= 1 && event != KeyPress)) {
         dbg(1, "callback(): switching window context for redraw ONLY: %s --> %s\n",
                 xctx->current_win_path, win_path);
         redraw_only = 1;
         my_strncpy(restore_win, xctx->current_win_path, PATH_MAX);
-        new_schematic("switch_no_tcl_ctx", win_path, "", 1);
+        if(step_size && xctx->semaphore == 0) {
+          redraw_only = 2; /* callback() goes back the same way */
+          new_schematic("switch_visit", win_path, "", 1);
+        } else new_schematic("switch_no_tcl_ctx", win_path, "", 1);
       /* The regular context switch. mouse_follows_focus selects the SOURCE OF TRUTH for
        * which window is active, and only one source drives it so the two can't fight:
        *  - ON  (default): the POINTER. Switch on EnterNotify (pointer crossing) and sync
@@ -12754,13 +12799,18 @@ static int handle_window_switching(int event, int tabbed_interface, const char *
        *    switching then, through the two Enter arms above, and an Enter back into that
        *    window would only borrow it for a redraw, leaving the copy out of the mouse's reach
        *    (row Y9).
+       * The first limit does not hold for the full-screen key (own_key; issue 2345): that key
+       * acts on the window's frame, and the window it is typed in is the one a designer
+       * means, wherever the pointer rests. It stepped the state and the bars of the window
+       * under the pointer and sent the frame of neither to full screen (toggle_fullscreen(),
+       * xinit.c). Row G2345-K1 of tests/headless/test_fullscreen_own_window_2345.tcl.
        * A path that names no context is left alone (no line on stderr per key).
        * callback() reads its per-window settings again after this (see there).
        * Not reached while a waveform viewer is current and the pointer rests in it: that key is
        * the viewer's (viewer_takes_foreign_key(), and wviewer::key_door before any canvas
        * binding). Band Y of tests/headless/test_close_other_window_1720.tcl. */
       } else if(event == KeyPress && n >= 0 && xctx->semaphore == 0 &&
-                !(xctx->ui_state & STARTCOPY) && !pointer_in_current_canvas()) {
+                !(xctx->ui_state & STARTCOPY) && (own_key || !pointer_in_current_canvas())) {
         dbg(1, "callback(): a key typed in another window: switching window context: %s --> %s\n",
                 xctx->current_win_path, win_path);
         new_schematic("switch", win_path, "", 1);
@@ -12875,7 +12925,7 @@ int key_window_switch(const char *win_path)
   if(!has_x || !xctx || !win_path || win_path[0] != '.') return 0;
   if(get_tab_or_window_number(win_path) < 0) return 0; /* not a canvas of ours */
   restore_win[0] = '\0';
-  handle_window_switching(KeyPress, tclgetboolvar("tabbed_interface"), win_path, restore_win);
+  handle_window_switching(KeyPress, tclgetboolvar("tabbed_interface"), win_path, restore_win, 0);
   return xctx != before;
 }
 
@@ -12886,6 +12936,7 @@ int callback(const char *win_path, int event, int mx, int my, KeySym key, int bu
 {
   char str[PATH_MAX + 100];
   int redraw_only;
+  int own_key;
   /* Window to switch BACK to after a redraw-only (temporary) context borrow. Kept call-
    * LOCAL (not the shared global old_win_path) so a nested cross-window redraw -- e.g. a
    * zoom that exposes another window and reenters callback() -- cannot overwrite this
@@ -12979,7 +13030,11 @@ int callback(const char *win_path, int event, int mx, int my, KeySym key, int bu
   restore_win[0] = '\0';
   {
     Xschem_ctx *before = xctx;
-    redraw_only = handle_window_switching(event, tabbed_interface, win_path, restore_win);
+    /* the last word: 1 for the full-screen key (`\` with no modifier, as handle_key_press()
+     * reads it below once NumLock and CapsLock are taken out of the state), issue 2345 */
+    own_key = (event == KeyPress && key == '\\' &&
+               !(state & ((1 << 13) - 1) & ~Mod2Mask & ~LockMask));
+    redraw_only = handle_window_switching(event, tabbed_interface, win_path, restore_win, own_key);
     /* issue 1720: a key typed in a window that was not the current one has just made that window
      * current, and the key runs there. The settings read at the top of this function are
      * per-window Tcl variables and the state of the window that WAS current: read them again for
@@ -13226,7 +13281,52 @@ int callback(const char *win_path, int event, int mx, int my, KeySym key, int bu
   if(redraw_only) {
     window_mark_lower(marked); /* decrement articially incremented semaphore (see above) */
     dbg(1, "callback(): semaphore >=2 restoring window context: %s <-- %s\n", restore_win, win_path);
-    if(restore_win[0]) new_schematic("switch_no_tcl_ctx", restore_win, "", 1);
+    if(restore_win[0]) new_schematic(redraw_only == 2 ? "switch_visit" : "switch_no_tcl_ctx", restore_win, "", 1);
+  }
+  /* THE POINTER DECIDES AGAIN AFTER THE FULL-SCREEN KEY (issue 2345). That key makes the window
+   * it is typed in current also while the pointer rests in another window's sheet (own_key,
+   * handle_window_switching()). Where the frame of the window typed in then comes to lie
+   * under the pointer (a step to full screen under a window manager) that window's Enter
+   * follows and makes it current. Where it does not (a window manager that leaves the frame
+   * as it is; a step that leaves the window where it does not reach the pointer) the pointer
+   * still rests in the other sheet and no Enter comes: a click on that sheet was dropped
+   * (tabs off) or picked in the sheet of the window typed in (tabs on). So the key's step
+   * done, the window whose sheet the pointer rests in is current again, as the pointer
+   * decides for every other key (issue 1720): idle only, never away from a copy in hand, and
+   * only where the pointer picks the window at all (mouse_follows_focus). And NOT AWAY FROM A
+   * WINDOW THAT IS STILL BEING OPENED (pending_fullzoom reads 1): the key typed in a window
+   * while its opening count stands (a schematic opened in a new window: the count outlives
+   * the door's own work, see newwin_defer_fullzoom in xschem.tcl) would leave that count
+   * standing in a window that is not current; what spends it gives up there, and from then
+   * on no other window could be made current: keys typed in the first window edited the new
+   * window's sheet.
+   * THE KEYBOARD GOES WITH THAT WINDOW ONLY AT THE STEP BACK (the step that ends at 0). There
+   * the window is made current as the Enter of its canvas makes it, by that Enter's own code
+   * (handle_window_switching()), so the window whose title bar is active is the one the next
+   * keys act in (without this, after a step back under a window manager the keys typed in
+   * the window that shrank edited the sheet under the pointer). AT A STEP UP (to 1 or to 2)
+   * the window under the pointer is made current alone and the keyboard stays in the window
+   * the key was typed in, on every display: the next press is meant for that same window
+   * (three presses walk ONE window to full screen, to the drawing area alone and back; with
+   * the keyboard handed over after every press, where the frame is left as it is the second
+   * press stepped the OTHER window), and under a window manager the keyboard given away
+   * takes the window just sent to full screen out of the front. Rows G2351-P*, G2351-B* and
+   * G2351-O2 of tests/headless/test_fullscreen_step_leaves_no_guard_2351.tcl; rows G2345-K2
+   * and G2345-K6 of tests/headless/test_fullscreen_own_window_2345.tcl. */
+  if(own_key && !redraw_only && xctx->semaphore == 0 && !(xctx->ui_state & STARTCOPY) &&
+     xctx->pending_fullzoom != 1 && tclgetboolvar("mouse_follows_focus")) {
+    const char *p = pointer_canvas();
+    if(p && tclgetintvar("fullscreen") != 0) {
+      const char *c = strcmp(p, ".drw") ? p : main_window_ctx_path();
+      if(strcmp(c, xctx->current_win_path)) new_schematic("switch", c, "", 1);
+    } else if(p) {
+      char back[PATH_MAX];
+
+      back[0] = '\0';
+      /* an Enter that only borrows the window (a copy in hand there) is handed straight back */
+      if(handle_window_switching(EnterNotify, tclgetboolvar("tabbed_interface"), p, back, 0) && back[0])
+        new_schematic("switch_no_tcl_ctx", back, "", 1);
+    }
   }
   return 0;
 }

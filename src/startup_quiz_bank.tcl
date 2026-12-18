@@ -10630,3 +10630,18 @@ startup_quiz::add cleanup-names-a-finger-count-above-the-range {
   proof {[P_has sky130A/xschem_libs/sky130_fd_pr/sky130_geometry_cleanup.py {not corrected on a device whose count (%s) is left as it is}]
          && [P_has sky130A/xschem_libs/sky130_fd_pr/sky130_geometry_cleanup.py {more fingers need a wider device}]}
 }
+
+startup_quiz::add fullscreen-key-acts-on-its-own-window {
+  type tf  kind myth  topic {Separate windows}
+  q   {With two schematic windows open, the full-screen key (backslash) typed in one window
+       steps the full-screen state of whichever window is the current one.}
+  ok  false
+  why {The key acts on the window it is typed in: that window goes to full screen with its
+       bars, then to the drawing area alone, then back, and the other window keeps its bars
+       and its size. xschem fullscreen with a window's name acts on that window too, and with
+       no name on the current one. Before, the key stepped the current window, which is not
+       always the one it is typed in (issue 2345).}
+  proof {[P_has src/xinit.c {THE WINDOW NAMED IS THE WINDOW ACTED ON (issue 2345)}]
+         && [P_has src/callback.c {own_key || !pointer_in_current_canvas()}]
+         && [P_has src/scheduler.c {is not a window of this session}]}
+}
