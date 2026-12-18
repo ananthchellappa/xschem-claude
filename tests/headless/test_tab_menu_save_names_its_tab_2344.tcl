@@ -53,6 +53,8 @@
 #   L2     (issue 2346) the mirror: `Open schematic` on such a cell's symbol
 #   L3     (issue 2346) a guard: views side by side in one folder, and a cell in folders whose
 #          other view is not there, are offered the file they were offered before
+#   L4     (issue 2346) a guard: the other view both beside the tab's own file and in the folder
+#          beside: the one beside is offered, as before
 #   D1 D2  a guard: `Detach to window` on a tab that is not in front names its tab in its own
 #          line; given again
 source [file join [file dirname [info script]] scratch.tcl]
@@ -91,9 +93,12 @@ proc fixture {name} {
   wfile [file join $dir t3.sch] "$::head\nC {devices/res} 200 0 0 0 {name=R3 value=3k}"
   wfile [file join $dir t2.sym] $::SYM
   # a library that keeps a cell's views in folders: cella with both views, cellb with a
-  # schematic and no symbol, cellc with a symbol and no schematic
+  # schematic and no symbol, cellc with a symbol and no schematic; celld and celle with the
+  # other view BOTH beside the tab's own file and in the folder beside
   foreach {cell view ext body} [list cella schematic .sch "$::head\nC {devices/res} 200 0 0 0 {name=R5 value=5k}" \
-      cella symbol .sym $::SYM cellb schematic .sch "$::head\nC {devices/res} 200 0 0 0 {name=R6 value=6k}" cellc symbol .sym $::SYM] {
+      cella symbol .sym $::SYM cellb schematic .sch "$::head\nC {devices/res} 200 0 0 0 {name=R6 value=6k}" cellc symbol .sym $::SYM \
+      celld schematic .sch "$::head\nC {devices/res} 200 0 0 0 {name=R7 value=7k}" celld schematic .sym $::SYM celld symbol .sym $::SYM \
+      celle symbol .sym $::SYM celle symbol .sch "$::head\nC {devices/res} 200 0 0 0 {name=R8 value=8k}" celle schematic .sch "$::head\nC {devices/res} 200 0 0 0 {name=R9 value=9k}"] {
     file mkdir [file join $dir lib $cell $view]
     wfile [file join $dir lib $cell $view $cell$ext] $body
   }
@@ -131,6 +136,8 @@ set cella [file join $fx lib cella schematic cella.sch]
 set cellasym [file join $fx lib cella symbol cella.sym]
 set cellb [file join $fx lib cellb schematic cellb.sch]
 set cellcsym [file join $fx lib cellc symbol cellc.sym]
+set celld [file join $fx lib celld schematic celld.sch]
+set cellesym [file join $fx lib celle symbol celle.sym]
 set no_recent_files 1 ; set ::autosave_backup 0 ; set ::tabbed_interface 1
 file mkdir [file join $d tmp] ; set ::XSCHEM_TMP_DIR [file join $d tmp]
 set ::XSCHEM_LIBRARY_DEFS [file join $fx library.defs] ; set ::library_registry_defs_only 1 ; set ::XSCHEM_LIBRARY_PATH {}
@@ -401,6 +408,10 @@ if {!$GUI} {
   fxput $FX $fx0
   check "T2344-L3 A GUARD, WHAT THE ENTRY OFFERS ELSEWHERE IS WHAT IT OFFERED: a schematic and a symbol that lie side by side in one folder; a cell in folders whose symbol is not there; one whose schematic is not there: the file beside the tab's own, by its extension (status; the entry and its file for each of the four tabs)" \
     $r [list 0 [list {Open symbol: t2.sym} {Open schematic: t2.sch} {Open symbol: lib/cellb/schematic/cellb.sym} {Open schematic: lib/cellc/symbol/cellc.sch}]]
+  set r [child l4 0 $FX tb.sch "ciw_type \"xschem new_schematic create {} \$celld\"\nciw_type \"xschem new_schematic create {} \$cellesym\"\nciw_type {xschem new_schematic switch .drw}\nupdate\nforeach t {.tabs.x1 .tabs.x2} { rep \[menu_offers \$t\] }\nleave"]
+  fxput $FX $fx0
+  check "T2344-L4 A GUARD, THE FILE BESIDE THE TAB'S OWN WINS WHERE IT IS THERE: a cell whose symbol lies beside its schematic AND in the folder `symbol` beside is offered the one beside, as before; the mirror the same (status; the entry and its file for each of the two tabs)" \
+    $r [list 0 [list {Open symbol: lib/celld/schematic/celld.sym} {Open schematic: lib/celle/symbol/celle.sch}]]
 
   # ── a guard: the menu's other entry that writes a line names its tab itself ──
   set r [child d1 1 $FX tb.sch "${EDITED}tab_ctx_cmd .tabs.x1 detach\nupdate\nrep \"after the detach: front \[xschem get current_win_path\] \[file tail \[xschem get schname\]\]\"\n$SESS"]

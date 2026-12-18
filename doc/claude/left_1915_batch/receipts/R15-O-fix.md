@@ -2814,3 +2814,65 @@ display / with one / with the session log on.
    M tests/headless/test_tab_menu_save_names_its_tab_2344.tcl
   ?? doc/claude/issues/2346-tab-menu-open-symbol-in-a-library-with-view-folders-opens-the-symbols-own-file.md
   ```
+
+# Last small pass of issue 2346 (17 December)
+
+After the short read of the third small pass (`/home/analog/gbs15/driver/verify15_O2c3.md`,
+findings E1 and E2) and one thing the driver found. Started 22:47:06 on the copy committed and
+clean at `09213f413`. My folder: `/home/analog/gbs15/R15/O/p8/`. No C changed: no build.
+
+## What is built
+
+1. **E1, the file beside wins where it is there** (`tab_other_view_file`, `src/xschem.tcl`;
+   `O/p8/last_pass_code.diff`). The proc now asks first what `abs_sym_path $f $ext` answers; a
+   file that is there is the answer; only where it is not there, the other folder's file where
+   that one is there; else the old answer. The proc as it reads now:
+
+   ```tcl
+   proc tab_other_view_file {f ext} {
+     set beside [abs_sym_path $f $ext]
+     if {$f eq {} || [file isfile $beside]} { return $beside }
+     set dir [file dirname $f]
+     lassign [expr {$ext eq {.sym} ? {schematic symbol} : {symbol schematic}}] own other
+     if {[file tail $dir] eq $own} {
+       set o [file join [file dirname $dir] $other [file rootname [file tail $f]]$ext]
+       if {[file isfile $o]} { return $o }
+     }
+     return $beside
+   }
+   ```
+
+   New: the two lines with `beside` at its head and `return $beside` at its end (it was `return
+   [abs_sym_path $f $ext]`); the test `$f ne {}` moved from the `if` of the folder into the
+   first return. The comment above the proc says the rule. The mirror is the same code.
+2. **The stamp of issue 2346's file**: `tree=24118009a` (it was `tree=0636e2d07`, a commit of
+   this copy alone); `git merge-base --is-ancestor 24118009a HEAD` holds here.
+3. **Issue 2346's papers (E2)**: "What it does now" says "where no file of the other view lies
+   beside the tab's own"; the Limits name the rule in one bullet (the file beside wins; the
+   folder above is not asked whether it carries the cell's name); the real right click is said
+   driven by hand on 17 December, on scratch copies of two cells of the tree's own library;
+   Tests name `L4`. `NUMBERING.md` is not edited.
+
+## The row, red first
+
+`L4` in `tests/headless/test_tab_menu_save_names_its_tab_2344.tcl`, beside `L3`, on two more
+cells of the fixture's `lib`: `celld` (`schematic/celld.sch`, `schematic/celld.sym` beside it,
+`symbol/celld.sym` in the folder beside) and `celle`, the mirror. It reads what the menu's entry
+offers for each tab (`menu_offers`), opening nothing.
+
+On the copy as it stood at `09213f413` with the row added (22:47:35 to 22:47:48, a private
+display): `O/p8/red_disp.out` `RESULT: 1 FAILED (27 passed)`, `L4` alone: `Open symbol:
+lib/celld/symbol/celld.sym`, `Open schematic: lib/celle/schematic/celle.sch` (the files of the
+folders beside). After the change: `Open symbol: lib/celld/schematic/celld.sym`, `Open
+schematic: lib/celle/symbol/celle.sch`, and `L1`, `L1R`, `L2`, `L3` as they were.
+
+## The runs on the copy as it stands
+
+Through `tests/headless/run_suites.sh` on a private display, one start at a time, each behind
+the guard, niced (22:48:24 to 22:49:04): the suite of issue 2344 with a display `ALL PASS (28
+checks)`, with the session log on `ALL PASS (28 checks)`, without a display `ALL PASS (0
+checks)` and its two `skip:` lines (`O/p8/final_disp.out`, `O/p8/final_--logdir.out`,
+`O/p8/final_--nogui.out`); `test_issue_stamp` without a display `ALL PASS (102 checks)`
+(`O/p8/stamp_nogui.out`); `tclsh tests/headless/issue_stamp.tcl`: `ISSUE-STAMP: ok (0
+problems)`. Nothing else was run in this pass. The guard never waited. No commit, no signal
+sent, no permission check refused a step.

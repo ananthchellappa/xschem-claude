@@ -1,6 +1,6 @@
 # 2346 — the tab menu's `Open symbol` / `Open schematic` in a library that keeps a cell's views in folders opens the other view's own file (it opened an EMPTY sheet under a name that is not there)
 
-**STAMP:** `v1 claim=fixed tree=0636e2d07 stamped=2026-12-17 fix=taken open=3`
+**STAMP:** `v1 claim=fixed tree=24118009a stamped=2026-12-17 fix=taken open=3`
 
 Found by hand on 17 December 2026, in a library of the form the Library Manager keeps: a cell
 is a folder, `<cell>/schematic/<cell>.sch` with its symbol in `<cell>/symbol/<cell>.sym`.
@@ -31,9 +31,9 @@ scratch folder):
 
 ## What it does now
 
-**Where the tab's file sits in the folder of its own view (`schematic` for a schematic,
-`symbol` for a symbol) and the other view's file is there in the folder beside it, the entry
-opens that file** (`tab_other_view_file`, `src/xschem.tcl`, called by `tab_context_menu`;
+**Where no file of the other view lies beside the tab's own, the tab's file sits in the
+folder of its own view (`schematic` for a schematic, `symbol` for a symbol) and the other
+view's file is there in the folder beside it, the entry opens that file** (`tab_other_view_file`, `src/xschem.tcl`, called by `tab_context_menu`;
 the layout is the one `chksave::own_symbol` knows). `Open symbol` on the block's tab opens
 `<cell>/symbol/<cell>.sym` with the symbol on its sheet; `Open schematic` on the symbol's tab
 opens `<cell>/schematic/<cell>.sch`. A save made there writes that file and no stray one, and
@@ -54,12 +54,17 @@ there yet; a name with no folder).
   `tab_context_menu` read `xschem get current_name`). Measured on 17 December 2026: two tabs,
   `tb.sch` in front; the menu of the tab of `t2.sch` offers `t2.sym` with the setting at 0 and
   `tb.sym` with it at 1. See Open, 2.
+- **The file beside the tab's own wins where it is there**: a cell whose symbol lies beside
+  its schematic AND in a folder `symbol` beside is offered the one beside, as before this
+  change (so every answer that was a real file before is the same file now); the folder
+  above is not asked whether it carries the cell's name.
 - Only the two folder names `schematic` and `symbol` are known here. A view kept in a folder
   of another name is offered the file beside the tab's own, as before.
 - A log written before this change, with the line of the file that was not there, reads as it
   did: it makes an empty tab of that name.
-- Not driven: a real right click with a pointer (the rows put the menu up by the proc the
-  right click runs and press the entry's own button); Windows.
+- A real right click with a pointer was driven by hand on 17 December 2026, on scratch
+  copies of two cells of the tree's own library, and it holds (the rows put the menu up by
+  the proc the right click runs and press the entry's own button). Not driven: Windows.
 
 ## Open (the user's to decide)
 
@@ -83,6 +88,9 @@ folder layout:
   tab, the same file byte for byte, no stray file);
 - `L2` (the mirror: `Open schematic` on the symbol's tab);
 - `L3` (a guard: what the entry offers for two views side by side, for a cell in folders with
-  no symbol and for one with no schematic is what it offered before).
+  no symbol and for one with no schematic is what it offered before);
+- `L4` (a guard: the other view both beside the tab's own file and in the folder beside: the
+  one beside is offered; the mirror).
 
 Seen red on the code before the change: `L1`, `L1R`, `L2`. `L3` is a guard and was green.
+`L4` was seen red on the first cut of this change (it offered the file of the folder beside).

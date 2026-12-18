@@ -20114,18 +20114,23 @@ proc tab_ctx_cmd {tab_but what} {
 ## (<cell>/schematic/<cell>.sch, <cell>/symbol/<cell>.sym: the layout chksave::own_symbol
 ## knows) it named <cell>/schematic/<cell>.sym, a file that is not there: the entry opened an
 ## empty sheet, and a save made there wrote a stray symbol into the schematic's folder; `Open
-## schematic` on the symbol's tab was the mirror. Where the tab's file sits in the folder of
-## its own view and the other view's file IS THERE in the folder beside it, that file is
-## answered; in every other case (views side by side, a cell whose other view is not there
-## yet, a name with no folder) what abs_sym_path answers, as before.
+## schematic` on the symbol's tab was the mirror. THE FILE BESIDE THE TAB'S OWN WINS WHERE IT
+## IS THERE: what abs_sym_path answers is asked first, and a file that is there is the answer,
+## as before (so every answer that was a real file stays that file, also where a file of the
+## same name lies in the folder beside). Only where it is not there, and the tab's file sits
+## in the folder of its own view, and the other view's file IS THERE in the folder beside it,
+## that file is answered; in every other case (a cell whose other view is not there yet, a
+## name with no folder) what abs_sym_path answers, as before.
 proc tab_other_view_file {f ext} {
+  set beside [abs_sym_path $f $ext]
+  if {$f eq {} || [file isfile $beside]} { return $beside }
   set dir [file dirname $f]
   lassign [expr {$ext eq {.sym} ? {schematic symbol} : {symbol schematic}}] own other
-  if {$f ne {} && [file tail $dir] eq $own} {
+  if {[file tail $dir] eq $own} {
     set o [file join [file dirname $dir] $other [file rootname [file tail $f]]$ext]
     if {[file isfile $o]} { return $o }
   }
-  return [abs_sym_path $f $ext]
+  return $beside
 }
 
 proc tab_context_menu {tab_but} {
