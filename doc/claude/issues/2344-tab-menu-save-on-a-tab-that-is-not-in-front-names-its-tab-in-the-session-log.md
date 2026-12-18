@@ -145,6 +145,10 @@ a private display on 17 December 2026.
 - `Edit netlist`, `Copy filename` and the three entries that start a program write nothing and
   change no sheet: left as they are. With a Waveforms window's place in front before the
   menu, `Edit netlist` comes back to that place, as before.
+- **Which file "the cell's other view" is**: in a library that keeps a cell's views in
+  folders (`<cell>/schematic/<cell>.sch`, `<cell>/symbol/<cell>.sym`) the entry named a file
+  that is not there and opened an empty sheet; it opens the other view's own file since
+  issue 2346.
 - **`Open symbol` / `Open schematic` in four more states**, driven by script on 17 December
   2026 with the log given again, and they hold: a Waveforms window's place in front before
   the menu; a separate schematic window IN FRONT before the menu (one open beside the tabs is

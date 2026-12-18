@@ -2651,3 +2651,166 @@ display / with one / with the session log on.
   ?? tests/headless/test_held_click_in_scope_close_tab_beside_viewer_2328.tcl
   ?? tests/headless/test_tab_menu_save_names_its_tab_2344.tcl
   ```
+
+# Third small pass (17 December)
+
+Found by hand on 17 December (`/home/analog/gbs15/driver/look23b.md`, Findings, 2), in a library
+that keeps a cell's views in folders (`<cell>/schematic/<cell>.sch`, `<cell>/symbol/<cell>.sym`):
+the tab menu's `Open symbol` on a block's tab opened an EMPTY sheet `<cell>/schematic/<cell>.sym`,
+a file that is not there; older, and in the path of what the second repair pass changed (the
+entry's line names that file). The driver's rulings for this pass: cure it as issue 2346, the
+smallest cure, rows red first by the menu's own road, the papers. Started 22:16:37 on the copy
+committed and clean at `0636e2d07`. My folder: `/home/analog/gbs15/R15/O/p7/`. No C changed: no
+build.
+
+## What is built
+
+One proc, new, right before `tab_context_menu` (`src/xschem.tcl`), with its comment:
+
+```tcl
+proc tab_other_view_file {f ext} {
+  set dir [file dirname $f]
+  lassign [expr {$ext eq {.sym} ? {schematic symbol} : {symbol schematic}}] own other
+  if {$f ne {} && [file tail $dir] eq $own} {
+    set o [file join [file dirname $dir] $other [file rootname [file tail $f]]$ext]
+    if {[file isfile $o]} { return $o }
+  }
+  return [abs_sym_path $f $ext]
+}
+```
+
+and the two places of `tab_context_menu` where `$search_schematic` is not 1:
+
+```tcl
+      set counterpart [tab_other_view_file $filename .sym]   ;# issue 2346
+      ...
+      set counterpart [tab_other_view_file $filename .sch]   ;# issue 2346
+```
+
+(each was `set counterpart [abs_sym_path $filename <ext>]`). The two arms of `$search_schematic ==
+1` are as they were. Nothing else of the source changed: `git diff 0636e2d07 -- src/xschem.tcl` is
+`O/p7/third_pass_code.diff`.
+
+Where the tab's file sits in the folder of its own view and the other view's file is there in
+the folder beside it, that file is answered; in every other case what `abs_sym_path $f $ext`
+answers, by the same call as before.
+
+## Rows, and how each was seen red
+
+In `tests/headless/test_tab_menu_save_names_its_tab_2344.tcl` (its head names issue 2346 as its
+fourth thing), a group `L` on a fixture `lib` with the folder layout (`cella` with both views,
+`cellb` with a schematic and no symbol, `cellc` with a symbol and no schematic). The rows go by
+the menu's own road: `menu_pick` puts the menu up for the tab's button with `tab_context_menu`
+(what the right click's binding runs) and presses the entry's own button; `menu_offers` reads
+the file from the entry's own command and takes the menu down unpressed.
+
+On the copy as it stood at `0636e2d07` with the rows added, before the change (22:18:04 to
+22:18:13, a private display): `O/p7/red_disp.out` `RESULT: 3 FAILED (24 passed)`:
+
+- `L1`: after `Open symbol` the tab's file is `lib/cella/schematic/cella.sym`, kind symbol, 0
+  devices, 0 lines (an empty sheet); the wire and the save wrote that stray file (`the stray
+  file 10`), the symbol's own file was not written, and the log's line is `xschem new_schematic
+  create 1 lib/cella/schematic/cella.sym`;
+- `L1R`: the log given again on a second copy makes the same empty tab and writes the same
+  stray file there;
+- `L2`, the mirror: after `Open schematic` on the symbol's tab the file is
+  `lib/cella/symbol/cella.sch`, 0 devices; the save wrote that stray file (`01`).
+
+`L3` (the guard) was green there. After the change (22:18:28 to 22:18:38): `O/p7/green_disp.out`
+`ALL PASS (27 checks)`: `L1` `front .x2.drw lib/cella/symbol/cella.sym kind symbol devices 0 lines
+6`, that file written, no stray file, the line names it; `L2` `lib/cella/schematic/cella.sch kind
+spice devices 1`.
+
+## Choices of my own
+
+**Card V1. The proc sits beside `tab_context_menu` and asks for the file itself.**
+Asked: "one small proc beside `chksave::own_symbol` or beside `tab_context_menu`".
+Chose: beside the menu, its one caller; it tests the folder's name and `file isfile`, and hands
+every other case to the same `abs_sym_path` call as before.
+Others: beside `chksave::own_symbol`, or calling it (it answers `{}` for a cell with no symbol
+and knows the one direction only).
+Undo: the proc and the two calls.
+
+**Card V2. The rows press the entry's button, with no real pointer.**
+Chose: `tab_context_menu <the tab's button>` and `.ctxmenu.b6 invoke` 400 ms later, inside the
+suite's second xschem; the file the entry opens is the one the menu itself worked out.
+Others: a real right click (the helper of the second repair pass's probe); not built into a row.
+
+**Card V3. The two folder names are the words `schematic` and `symbol`.** As
+`chksave::own_symbol` has the one. A view folder of another name gets what it got.
+
+**Card V4. The guard row reads what the entry offers and opens nothing** (four tabs, the file
+in each entry's own command): the cases that must not move are answers of the same call as
+before (a typed `create` of a file that is not there stood at a box in a probe of the repair
+pass, so the guard opens none).
+
+## Gaps I know of
+
+- No real right click; no hand's try in the user's own library (the rows' fixture has the same
+  folder layout, written by the suite).
+- `L2` has no row that gives its log again (`L1R` holds that for `Open symbol`).
+- Windows was not driven.
+
+## Findings
+
+### F9 LOW to MEDIUM, older (not built: the ruling leaves those arms; DECIDE): with `search_schematic` at 1 the entry offers the other view of the tab in FRONT
+
+`O/p7/ss_probe.tcl`, one xschem on a private display through `gated_xschem.sh` (22:18:55, 2 s),
+`O/p7/ss_probe.txt`: two tabs, `tb.sch` in front. The menu put up for the tab of `t2.sch` offers
+`open {t2.sym}` with the setting at 0 (as it comes) and `open {tb.sym}` with it at 1; the menu of
+the tab in front offers `tb.sym`. The two arms read `xschem get current_name`. A Limit of issue
+2346 and entry 2 of its Open list.
+
+## What the driver must decide
+
+1. F9: the two `search_schematic == 1` arms (follow the menu's own tab, or leave).
+2. Issue 2346, Open 1: a cell in folders whose other view is not there yet keeps the empty sheet
+   beside the tab's own file (as before, by the ruling); the other is to name it in the other
+   view's folder.
+3. Issue 2346's stamp: `tree=0636e2d07`, `open=3` (two CONFIRM, one DECIDE); its wording is the
+   driver's. `NUMBERING.md` is not edited.
+
+## The runs on the copy as it stands
+
+All through `tests/headless/run_suites.sh` on a private display, one start at a time; without a
+display / with one / with the session log on.
+
+- **The whole list of part 2** (`O/p7/batch.sh`; 22:19:06 to 22:37:49; `O/p7/batch.txt`,
+  `O/p7/batch_fences.txt`, the outputs in `O/p7/runs/`, the table in `O/p7/runs_summary.txt`),
+  started after the change and the rows were in: the family of `O2.md`, 45 suites on three
+  arms, 135 runs: with a display 45 PASS, with the session log on 45 PASS, without a display 41
+  PASS and 4 that skip themselves there; 0 FAIL, 0 TIMEOUT. The fences, 6 suites on two arms:
+  12 PASS.
+- From that run: the suite of issue 2344 (with the rows `L`) 0 (the two `skip:` lines) / 27 /
+  27; part 2's suite (issue 2328) 15 / 26 / 26; the suite of issue 2171 8 / 8 / 44; of issue
+  2292 0 / 49 / 49; of issue 2303 27 / 127 / 431; `test_startup_quiz` 825 / 910 / 910;
+  `test_issue_stamp` 102 / 102 / 102 (run after issue 2346's file was written).
+- **The stamp check** (`tclsh tests/headless/issue_stamp.tcl`) at the end (22:38):
+  `ISSUE-STAMP: ok (0 problems)`.
+- Not run in this pass: the rest of part 1's family (the 24 suites of the repair pass's second
+  runner).
+
+## About my own runs (the third small pass)
+
+- Own work from 22:16:37 to 22:39 by `date`. The guard never waited (no line `ok_to_run: waited` in the runner's files, none at
+  a start by hand).
+- Every start (the suite's runs, one probe, the runner) went through `sh
+  /home/analog/gbs15/R15/ok_to_run.sh && nice -n 15 ionice -c 3 ...`, one process tree at a
+  time, on a private display, with `TMPDIR=/home/analog/t15/o`. No build; `make -q -C src`:
+  exit 0.
+- `/tmp/Xschem.log*`, read only: the newest before my first start and after my last is `/tmp/Xschem.log`
+  of 17 December 20:36:51, older than this pass. No start of mine wrote there.
+- Autosave files in the copy outside `tests/headless/.scratch`: 0. The temp folder at
+  the end: empty.
+- Nothing was written in `~/.xschem`, `~/.spiceinit`, `/tmp/Xschem.log*`, another agent's copy
+  or folder; `/home/analog/g15l` was not started. No folder `/tmp/xschem_emergencysave_*` was
+  listed or removed. No simulation was started. No permission check refused a step. No commit,
+  no stash, no reset, no sub-agent, no signal sent.
+- `git status --short` at the end:
+  ```
+   M doc/claude/issues/2344-tab-menu-save-on-a-tab-that-is-not-in-front-names-its-tab-in-the-session-log.md
+   M doc/claude/left_1915_batch/receipts/R15-O-fix.md
+   M src/xschem.tcl
+   M tests/headless/test_tab_menu_save_names_its_tab_2344.tcl
+  ?? doc/claude/issues/2346-tab-menu-open-symbol-in-a-library-with-view-folders-opens-the-symbols-own-file.md
+  ```

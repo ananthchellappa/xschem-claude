@@ -20107,6 +20107,27 @@ proc tab_ctx_cmd {tab_but what} {
   # puts $filename
 }
 
+## Issue 2346: THE FILE OF THE OTHER VIEW OF A TAB'S CELL, for the tab menu's `Open symbol`
+## (`ext` .sym) and `Open schematic` (`ext` .sch). The menu made that name by putting the other
+## extension on the tab's own file (abs_sym_path), which is right where the two views lie side
+## by side in one folder. In a library that keeps a cell's views in folders
+## (<cell>/schematic/<cell>.sch, <cell>/symbol/<cell>.sym: the layout chksave::own_symbol
+## knows) it named <cell>/schematic/<cell>.sym, a file that is not there: the entry opened an
+## empty sheet, and a save made there wrote a stray symbol into the schematic's folder; `Open
+## schematic` on the symbol's tab was the mirror. Where the tab's file sits in the folder of
+## its own view and the other view's file IS THERE in the folder beside it, that file is
+## answered; in every other case (views side by side, a cell whose other view is not there
+## yet, a name with no folder) what abs_sym_path answers, as before.
+proc tab_other_view_file {f ext} {
+  set dir [file dirname $f]
+  lassign [expr {$ext eq {.sym} ? {schematic symbol} : {symbol schematic}}] own other
+  if {$f ne {} && [file tail $dir] eq $own} {
+    set o [file join [file dirname $dir] $other [file rootname [file tail $f]]$ext]
+    if {[file isfile $o]} { return $o }
+  }
+  return [abs_sym_path $f $ext]
+}
+
 proc tab_context_menu {tab_but} {
   global search_schematic
 
@@ -20130,7 +20151,7 @@ proc tab_context_menu {tab_but} {
     if {$search_schematic == 1} {
       set counterpart [abs_sym_path [xschem get current_name] {.sym}]
     } else {
-      set counterpart [abs_sym_path $filename .sym]
+      set counterpart [tab_other_view_file $filename .sym]   ;# issue 2346
     }
     set msg {Open symbol}
     set img CtxmenuSymbol
@@ -20138,7 +20159,7 @@ proc tab_context_menu {tab_but} {
     if {$search_schematic == 1} {
       set counterpart [abs_sym_path [xschem get current_name] {.sch}]
     } else {
-      set counterpart [abs_sym_path $filename .sch]
+      set counterpart [tab_other_view_file $filename .sch]   ;# issue 2346
     }
     set msg {Open schematic}
     set img CtxmenuSchematic

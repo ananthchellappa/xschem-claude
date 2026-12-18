@@ -20,6 +20,10 @@
 #    does not change its tab, and the entry saved the tab in front in the other one's place
 #    with nothing said. Now nothing is saved and one sentence names the cure
 #    (tab_save_busy_say).
+# 4. (issue 2346) IN A LIBRARY THAT KEEPS A CELL'S VIEWS IN FOLDERS (<cell>/schematic/<cell>.sch,
+#    <cell>/symbol/<cell>.sym) `Open symbol` opened an empty sheet <cell>.sym in the folder
+#    `schematic`, a file that is not there; `Open schematic` the mirror. Now the entry opens the
+#    other view's own file where it is there (tab_other_view_file).
 #
 # Every row is a SECOND XSCHEM (a fresh one) with a session log of its own, on the display (the
 # tab bar is the display's): without a display the rows print a `skip:` line. No sheet of the
@@ -44,6 +48,11 @@
 #   F3 F3R the symbol is in a tab already: that tab comes in front, with its line; given again
 #   F4     a guard: the symbol's tab is in front already: no line
 #   F5 F5R `Open symbol` with a separate schematic window open beside the tabs; given again
+#   L1 L1R (issue 2346) a cell whose views are folders: the menu's own road, `Open symbol` opens
+#          the symbol's own file, the line names it; given again on a second copy
+#   L2     (issue 2346) the mirror: `Open schematic` on such a cell's symbol
+#   L3     (issue 2346) a guard: views side by side in one folder, and a cell in folders whose
+#          other view is not there, are offered the file they were offered before
 #   D1 D2  a guard: `Detach to window` on a tab that is not in front names its tab in its own
 #          line; given again
 source [file join [file dirname [info script]] scratch.tcl]
@@ -65,11 +74,11 @@ set GUI [expr {[info exists ::has_x] && $::has_x && [info commands winfo] ne {}}
 proc wfile {p body} { set f [open $p w]; puts $f $body; close $f }
 proc rbin {p} { set f [open $p r]; fconfigure $f -translation binary; set t [read $f]; close $f; return $t }
 
-# THE FIXTURE: a folder with tb.sch (a resistor R1), t2.sch (R2), its symbol t2.sym, t3.sch (R3)
-# and its own library list. The
+# THE FIXTURE: a folder with tb.sch (a resistor R1), t2.sch (R2), its symbol t2.sym, t3.sch (R3),
+# a library `lib` that keeps each cell's views in folders, and its own library list. The
 # scratch folder is new and empty at every run. `fixture <name>` makes one more copy of it.
 set head "v {xschem version=3.4.8RC file_version=1.3}\nG {}\nK {}\nV {}\nS {}\nF {}\nE {}"
-set ::KEPT {t2.sch t2.sym t3.sch tb.sch}
+set ::KEPT {t2.sch t2.sym t3.sch tb.sch lib/cella/schematic/cella.sch lib/cella/symbol/cella.sym}
 set SYM "v {xschem version=3.4.8RC file_version=1.3}\nG {}\n"
 append SYM "K {type=subcircuit\nformat=\"@name @pinlist @symname\"\ntemplate=\"name=x1\"}\n"
 append SYM "V {}\nS {}\nF {}\nE {}\nL 4 -40 0 -20 0 {}\nL 4 20 0 40 0 {}\nL 4 -20 -20 20 -20 {}\n"
@@ -81,6 +90,13 @@ proc fixture {name} {
   wfile [file join $dir t2.sch] "$::head\nC {devices/res} 200 0 0 0 {name=R2 value=2k}"
   wfile [file join $dir t3.sch] "$::head\nC {devices/res} 200 0 0 0 {name=R3 value=3k}"
   wfile [file join $dir t2.sym] $::SYM
+  # a library that keeps a cell's views in folders: cella with both views, cellb with a
+  # schematic and no symbol, cellc with a symbol and no schematic
+  foreach {cell view ext body} [list cella schematic .sch "$::head\nC {devices/res} 200 0 0 0 {name=R5 value=5k}" \
+      cella symbol .sym $::SYM cellb schematic .sch "$::head\nC {devices/res} 200 0 0 0 {name=R6 value=6k}" cellc symbol .sym $::SYM] {
+    file mkdir [file join $dir lib $cell $view]
+    wfile [file join $dir lib $cell $view $cell$ext] $body
+  }
   set f [open [file join $dir library.defs] w]
   puts $f "DEFINE devices [file join $::repo xschem_libs_newsym devices]"
   puts $f "DEFINE colib $dir"
@@ -111,6 +127,10 @@ set tb [file join $fx tb.sch]
 set t2 [file join $fx t2.sch]
 set t3 [file join $fx t3.sch]
 set t2sym [file join $fx t2.sym]
+set cella [file join $fx lib cella schematic cella.sch]
+set cellasym [file join $fx lib cella symbol cella.sym]
+set cellb [file join $fx lib cellb schematic cellb.sch]
+set cellcsym [file join $fx lib cellc symbol cellc.sym]
 set no_recent_files 1 ; set ::autosave_backup 0 ; set ::tabbed_interface 1
 file mkdir [file join $d tmp] ; set ::XSCHEM_TMP_DIR [file join $d tmp]
 set ::XSCHEM_LIBRARY_DEFS [file join $fx library.defs] ; set ::library_registry_defs_only 1 ; set ::XSCHEM_LIBRARY_PATH {}
@@ -144,6 +164,28 @@ proc ends {} {
   xschem new_schematic switch $front
   return "places [llength [xschem windows]] level [xschem get currsch] front $front [file tail [xschem get schname]] sheets {$o} boxes $::boxes/$::mboxes/$::sboxes"
 }
+# THE TAB'S MENU BY ITS OWN ROAD: the menu is put up for the tab's button (tab_context_menu, what
+# a right click on the tab runs) and its entry `Open symbol` / `Open schematic` is pressed.
+# Answers the entry's label, or what was missing. `menu_offers`: the file that entry would
+# open, by the entry's own command, with the menu taken down unpressed.
+proc menu_pick {tab {press 1}} {
+  set ::picked {no menu}
+  set a [after 400 [list apply {{press} {
+    if {![winfo exists .ctxmenu]} { return }
+    if {![winfo exists .ctxmenu.b6]} { set ::picked {no entry} ; destroy .ctxmenu ; return }
+    if {$press} { set ::picked [.ctxmenu.b6 cget -text] ; .ctxmenu.b6 invoke ; return }
+    regexp {\{open \{(.*)\} [a-z]+\}} [.ctxmenu.b6 cget -command] -> f
+    set ::picked "[.ctxmenu.b6 cget -text]: [string map [list $::fx/ {}] $f]" ; destroy .ctxmenu
+  }} $press]]
+  set b [after 6000 {catch {destroy .ctxmenu}}]
+  tab_context_menu $tab
+  after cancel $a ; after cancel $b
+  update
+  return $::picked
+}
+proc menu_offers {tab} { return [menu_pick $tab 0] }
+# the sheet in front: its place, its file under the fixture, its kind, what it holds
+proc sheet {} { return "front [xschem get current_win_path] [string map [list $::fx/ {}] [xschem get schname]] kind [xschem get netlist_type] devices [xschem get instances] lines [xschem get lines 4]" }
 # is a sentence with these words in the Command window
 proc said {words} {
   if {![winfo exists .ciw.l.t]} { return 0 }
@@ -335,6 +377,30 @@ if {!$GUI} {
   check "T2344-F5R THAT LOG GIVEN AGAIN on a second copy of the files makes the same tabs and window, writes the same file and ends as the session ended (status; the door's answer and its end against the session's; the files written there; the written file against the session's)" \
     [list [lindex $r2 0] [lindex [lindex $r2 1] end] [fxdiff $fx0 $fxn] [expr {[lindex $fxn 1] eq [lindex $fxm 1]}]] \
     [list 0 "door 1 [session_end $r]" {t2.sym} 1]
+
+  # ── a library that keeps a cell's views in folders: the entry opens the view's own file ──
+  set STRAY "the stray file \[file exists \[file join \$fx lib cella schematic cella.sym\]\]\[file exists \[file join \$fx lib cella symbol cella.sch\]\]"
+  set LOPENED "update\nrep \"after the entry `\$e`: \[sheet\]\"\nciw_type {xschem wire 0 0 70 0}\nciw_type {xschem save}\nupdate\nrep \"session \[ends\] $STRAY\"\nleave"
+  set r [child l1 1 $FX tb.sch "ciw_type \"xschem new_schematic create {} \$cella\"\nciw_type {xschem new_schematic switch .drw}\nupdate\nset e \[menu_pick .tabs.x1\]\n$LOPENED"]
+  set fxp [fxget $FX] ; fxput $FX $fx0 ; file delete [file join $FX lib cella schematic cella.sym]
+  check "T2344-L1 A CELL WHOSE VIEWS ARE FOLDERS (<cell>/schematic/<cell>.sch, <cell>/symbol/<cell>.sym): the tab's menu put up for the block's tab, `Open symbol` pressed, a wire typed, a save: the new tab's file is THE SYMBOL'S OWN FILE in the folder `symbol` and its sheet holds the symbol (it was an empty sheet named <cell>.sym in the folder `schematic`, a file that is not there, and the save wrote a stray symbol there), that file is written and no other, and the line of the tab names it (status; the report; the files written; the log's last three lines)" \
+    [list [lindex $r 0] [lindex $r 1] [fxdiff $fx0 $fxp] [lrange [loglines l1] end-2 end]] \
+    [list 0 [list {after the entry `Open symbol`: front .x2.drw lib/cella/symbol/cella.sym kind symbol devices 0 lines 6} {session places 3 level 0 front .x2.drw cella.sym sheets {tb.sch:0:0 cella.sch:0:0 cella.sym:1:0} boxes 0/0/0 the stray file 00}] {lib/cella/symbol/cella.sym} [list {xschem new_schematic create 1 lib/cella/symbol/cella.sym} {xschem wire 0 0 70 0} {xschem save}]]
+  set FX2 [fixture fx_l1r]
+  set r2 [child l1r 0 $FX2 tb.sch "set r \[replay_action_log_run \$from\]\nrep \"door \$r \[ends\] $STRAY\"\nleave" [second_copy_log l1 $FX2]]
+  set fxq [fxget $FX2]
+  check "T2344-L1R THAT LOG GIVEN AGAIN on a second copy of the files makes the same tab, writes the same file, byte for byte, and leaves no stray file (status; the door's answer and its end against the session's; the files written there; the written file against the session's)" \
+    [list [lindex $r2 0] [lindex [lindex $r2 1] end] [fxdiff $fx0 $fxq] [expr {[lindex $fxq 5] eq [lindex $fxp 5]}]] \
+    [list 0 "door 1 [session_end $r]" {lib/cella/symbol/cella.sym} 1]
+  set r [child l2 1 $FX tb.sch "ciw_type \"xschem new_schematic create {} \$cellasym\"\nciw_type {xschem new_schematic switch .drw}\nupdate\nset e \[menu_pick .tabs.x1\]\n$LOPENED"]
+  set fxr [fxget $FX] ; fxput $FX $fx0 ; file delete [file join $FX lib cella symbol cella.sch]
+  check "T2344-L2 THE MIRROR: the menu put up for the SYMBOL's tab of such a cell, `Open schematic` pressed, a wire typed, a save: the new tab's file is the schematic's own file in the folder `schematic` and its sheet holds the schematic, that file is written and no other, and the line of the tab names it (status; the report; the files written; the log's last three lines)" \
+    [list [lindex $r 0] [lindex $r 1] [fxdiff $fx0 $fxr] [lrange [loglines l2] end-2 end]] \
+    [list 0 [list {after the entry `Open schematic`: front .x2.drw lib/cella/schematic/cella.sch kind spice devices 1 lines 0} {session places 3 level 0 front .x2.drw cella.sch sheets {tb.sch:0:0 cella.sym:0:0 cella.sch:1:0} boxes 0/0/0 the stray file 00}] {lib/cella/schematic/cella.sch} [list {xschem new_schematic create 1 lib/cella/schematic/cella.sch} {xschem wire 0 0 70 0} {xschem save}]]
+  set r [child l3 0 $FX tb.sch "ciw_type \"xschem new_schematic create {} \$t2\"\nciw_type \"xschem new_schematic create {} \$t2sym\"\nciw_type \"xschem new_schematic create {} \$cellb\"\nciw_type \"xschem new_schematic create {} \$cellcsym\"\nciw_type {xschem new_schematic switch .drw}\nupdate\nforeach t {.tabs.x1 .tabs.x2 .tabs.x3 .tabs.x4} { rep \[menu_offers \$t\] }\nleave"]
+  fxput $FX $fx0
+  check "T2344-L3 A GUARD, WHAT THE ENTRY OFFERS ELSEWHERE IS WHAT IT OFFERED: a schematic and a symbol that lie side by side in one folder; a cell in folders whose symbol is not there; one whose schematic is not there: the file beside the tab's own, by its extension (status; the entry and its file for each of the four tabs)" \
+    $r [list 0 [list {Open symbol: t2.sym} {Open schematic: t2.sch} {Open symbol: lib/cellb/schematic/cellb.sym} {Open schematic: lib/cellc/symbol/cellc.sch}]]
 
   # ── a guard: the menu's other entry that writes a line names its tab itself ──
   set r [child d1 1 $FX tb.sch "${EDITED}tab_ctx_cmd .tabs.x1 detach\nupdate\nrep \"after the detach: front \[xschem get current_win_path\] \[file tail \[xschem get schname\]\]\"\n$SESS"]
