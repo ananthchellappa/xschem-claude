@@ -1460,6 +1460,7 @@ int compare_schematics(const char *f)
 static void xwin_exit(void)
 {
  int i;
+ int depth;
 
  if(!init_done) {
    dbg(0, "xwin_exit() double call, doing nothing...\n");
@@ -1477,8 +1478,16 @@ static void xwin_exit(void)
   * once: nothing is held after it. */
  log_action_flush_pending();
  /* issue 2303: and the line of a start that let the selection go and ended in no put-down
-  * (start_let_go_note(), save.c), after the click's: the last of the log */
+  * (start_let_go_note(), save.c), after the click's: the last of the log.
+  * issue 2328: at an end inside a scope that keeps lines out (a replay run by a script whose
+  * file ends xschem) the click's line is written (log_action_flush_pending(), util.c), so the
+  * line of the start that let that selection go is written too, with the depth put aside for
+  * this one write: the click's line alone would leave the log with a selection the session
+  * did not end with, and a Delete after it, when the log is given again, took the device. */
+ depth = actionlog_suppress;
+ actionlog_suppress = 0;
  if(start_let_go_at_end()) start_let_go_write();
+ actionlog_suppress = depth;
  exit_kill_set(""); /* nothing is left for a signal that arrives while xschem ends */
  if(has_x) tcleval("store_geom . [xschem get current_name]");
 

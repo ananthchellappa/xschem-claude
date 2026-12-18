@@ -91,8 +91,22 @@ The staged click-then-`E` flow (the user's scenario) is always clean.
   *next* logged command (or at absorb time), not immediately. A trailing lone select
   with nothing after it, and no other action before process exit, is lost from the log
   (there is no `fclose(actionlog_fp)` hook to flush on exit). Low value, accepted.
-- **Replay guard.** Stash/flush/absorb all respect `actionlog_suppress`; when logging
-  is off they are no-ops.
+- **Replay guard.** Stash respects `actionlog_suppress`: inside a scope nothing is held
+  (`log_action_stash_select_at()` returns at once), and with logging off nothing is
+  held either, so flush and absorb find nothing. Flush and absorb do NOT stop at a
+  scope for a line that was held BEFORE the scope began:
+  - flush writes it whatever the scope's depth (issue 2328), where the end of xschem
+    or a way down refused in a busy window calls `log_action_flush_pending()` inside
+    one; the write sets the word to a wrapper (`actionlog_cmd_logged`) as it does
+    outside a scope, and at the end of xschem the line of a start that let the
+    selection go is written after it (`xwin_exit()`, issue 2303);
+  - absorb still takes the held click out of the slot where a way down goes down
+    inside a scope (`log_action_descend()`), and the line the click is taken into is
+    kept out with the scope's lines: that click is in no line (a Limit of issue 2328,
+    not built).
+
+  Since issue 2246 the end of xschem writes a held line, so the "lost at exit" of the
+  bullet above holds only for an end that is not orderly.
 
 ## Extensibility — the door for other verbs
 

@@ -19990,8 +19990,35 @@ proc tab_ctx_cmd {tab_but what} {
     } elseif {$what eq {save}} {
       set old [xschem get current_win_path]
       xschem new_schematic switch $win_path {} 0 ;# no draw
+      # issue 2344: WHERE THE TAB COULD NOT BE LOOKED AT, NOTHING IS SAVED. A window that is
+      # busy with another command (a dialog of a command waits in it, a point of a campaign
+      # holds it) does not change its tab (switch_window(), src/xinit.c): the entry went on
+      # and saved the tab in front in the place of the tab it was asked for, with nothing
+      # said. Now it says one sentence and saves nothing (tab_save_busy_say).
+      if {[xschem get current_win_path] ne $win_path} { tab_save_busy_say $filename ; return }
+      # issue 2344: THE ENTRY OF A TAB THAT IS NOT IN FRONT NAMES ITS TAB IN THE SESSION LOG.
+      # The save's line (`xschem save`; the line of the Save as form on a sheet never saved)
+      # saves the tab in front, and the log held it alone, under the line of whatever tab was
+      # in front: the session wrote this tab's file, and the log given again wrote ANOTHER
+      # sheet's file with that sheet's unsaved edit and left this tab's edit unsaved. The
+      # tab's own line (tab_line_log: the window and its sheet) is written before the save,
+      # and the line of the tab that is in front again after it, as the entry `Close tab`
+      # has them (issue 2292, below). A Save that wrote nothing (a read-only sheet that says
+      # its sentence, a form given up) leaves the two lines of the tabs, which change
+      # nothing when they are given again. On the tab in front no line is added.
+      set other [expr {$old ne $win_path && [xschem get current_win_path] eq $win_path}]
+      if {$other} { catch {tab_line_log} }
       save_door   ;# issue 1950: a read-only tab says the cure and the way back below is still made
       xschem new_schematic switch $old {} 0 ;# no draw
+      if {$other} {
+        # where the place in front before was a Waveforms window's, the main window's own
+        # place comes in front, as after `Close tab` (issue 2328, below): no line names the
+        # viewer's place, and the line written is the line of the tab the main window shows
+        # (none where that is the tab just saved: its line stands before the save's)
+        if {[window_is_viewer $old]} { catch {main_window_current} }
+        set now_ [xschem get current_win_path]
+        if {$now_ ne $win_path && ![window_is_viewer $now_]} { catch {tab_line_log} }
+      }
     } elseif {$what eq {close}} {
       if {[quit_second_press]} { return }   ;# issue 2105: a Quit is under way, its form comes to the front
       set old [xschem get current_win_path]
@@ -20020,7 +20047,21 @@ proc tab_ctx_cmd {tab_but what} {
       if { $old != $win_path || $remaining_tabs == $ntabs} {
         # don't switch if we were on the tab that has been closed.
         xschem new_schematic switch $old {} 1 ;# draw
-        if {$other && [xschem get current_win_path] eq $old} { catch {tab_line_log} }
+        # issue 2328: WHERE THE PLACE IN FRONT BEFORE WAS A WAVEFORMS WINDOW'S, THE MAIN
+        # WINDOW'S OWN PLACE IS IN FRONT AFTER THE CLOSE, AND NO LINE NAMES THE VIEWER'S PLACE.
+        # The way back left the viewer's place in front and its line was written (`xschem
+        # new_schematic switch <the viewer's place> ...`): a hand saw nothing of it (the
+        # pointer, back on the sheet, brings the main window's place in front, with no
+        # line), but the next line of a script acted in the viewer, and the log given again
+        # went to that place and stopped at its next line. The way back above is still made:
+        # it ends the look at a tab that is not shown (issue 1720: a close answered Cancel
+        # leaves that tab current otherwise, and the main window would act on a sheet it
+        # does not show); then the place the main window shows comes in front, as the
+        # pointer's return brings it (main_window_current). A real tab in front before is
+        # in front again with its line, as it was.
+        if {[window_is_viewer $old]} {
+          catch {main_window_current}
+        } elseif {$other && [xschem get current_win_path] eq $old} { catch {tab_line_log} }
       }
     } elseif {$what eq {detach}} {
       # tear this tab off into its own top-level window (draggable to another
@@ -20039,12 +20080,26 @@ proc tab_ctx_cmd {tab_but what} {
           break
         }
       }
+      # issue 2344: THE ENTRY WRITES THE LINE OF THE TAB IT MAKES OR BRINGS IN FRONT. `Open
+      # symbol` and `Open schematic` made a tab with the cell's other view (or brought the
+      # tab that holds it in front) and wrote nothing: the wire and the save made there next
+      # stood in the session log under the lines of the tab that was in front before the
+      # menu, and the log given again drew that wire into THAT sheet and wrote its file.
+      # Now the entry writes what a door into a new tab writes: the line that makes the tab
+      # (`xschem new_schematic create 1 <file>`, or its comment where no tab came of it:
+      # tab_door_log, as the tab bar's `+` since issue 2292), and where the view is in a tab
+      # already the line of that tab coming in front, as a click on it writes it
+      # (tab_line_log; none where it was in front before).
       if {$found} {
+        set before_ [xschem get current_win_path]
         xschem new_schematic switch $tabname {} 1 ;# draw
+        if {$before_ ne $tabname && [xschem get current_win_path] eq $tabname} { catch {tab_line_log} }
       } elseif {[hi_descend_house_full]} {
         newwin_no_place   ;# issue 2000: no place: said, and this tab keeps its kind
       } else {
+        set st_ [tab_door_state]
         xschem new_schematic create {1} $counterpart
+        catch {tab_door_log [list xschem new_schematic create 1 $counterpart] $st_}
         if {$filetype ne {symbol} } { xschem set netlist_type symbol}
       }
     }
@@ -21134,6 +21189,18 @@ proc save_door {} {
   if {[save_readonly_case]} { save_readonly_say ; return }
   if {[save_never_saved_door]} { return }   ;# issue 2032: the form, as at the key
   xschem save
+}
+## Issue 2344: THE ONE SENTENCE OF THE TAB MENU'S `Save` THAT COULD NOT LOOK AT ITS TAB. The
+## whole sentence in the Command window, its short form, the way out first, in the status
+## line (as newwin_busy_say for a door into a new tab). `f` is the file of the tab the entry
+## was asked for. Nothing is saved, written into the session log or changed.
+proc tab_save_busy_say {f} {
+  set name {that tab} ; if {$f ne {}} { set name "'[file tail $f]'" }
+  if {[info procs ciw_echo] ne {}} {
+    catch {ciw_echo "Save of $name: nothing was saved. This window is busy with another command, so the tab could not be brought up for its save. Let the command under way end (close its dialog, or wait for it), then choose Save in the tab's menu again." error}
+  }
+  catch {xschem::field_say "NOT saved: let the command under way end, then Save again (this window is busy: $name)"}
+  return 0
 }
 ## ISSUE 2032 -- THE WINDOW'S SAVE DOORS ON A SHEET THAT WAS NEVER SAVED DO WHAT THE KEY DOES.
 ## File > Save from the menu, the toolbar's Save and the tab menu's wrote untitled.sch into the

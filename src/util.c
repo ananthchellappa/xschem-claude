@@ -454,15 +454,31 @@ static int actionlog_flushing = 0; /* 1 while the held click's line is being wri
 void log_action_flush_pending(void)
 {
   char line[300];
+  int depth = actionlog_suppress;
   if(!actionlog_pending[0]) return;
   my_strncpy(line, actionlog_pending, S(line));
   actionlog_pending[0] = '\0';       /* clear BEFORE re-logging (breaks recursion) */
   actionlog_pending_inst = -1;
   /* a click's line is never the line of the start of a thing in hand (issue 2117): the
    * writer that follows it here answers for itself (log_action(), log_action_noecho()) */
+  /* ISSUE 2328 -- THE HELD LINE IS WRITTEN WHATEVER THE DEPTH OF A SCOPE THAT KEEPS LINES OUT
+   * (actionlog_suppress). The click was made outside every scope (inside one nothing is
+   * held: log_action_stash_select_at()), so it is no line of the scope. The writers test the
+   * scope before they come here; the end of xschem (xwin_exit(), xinit.c) and a way down
+   * that finds its window busy (descend_busy_say_how(), actions.c) come here inside one too,
+   * and the line, taken out of the slot above, was then dropped by log_action(): a replay
+   * run by a script whose file ends xschem, or a way down inside a command made of several,
+   * left a log without the click, and a Delete after it took nothing when the log was given
+   * again. The depth is put aside for this one write and put back. The word to a wrapper
+   * (actionlog_cmd_logged) stays set by the write, inside a scope as outside one: a wrapper
+   * whose command made the click's line be written (a way down that found its window busy)
+   * then writes no line of its own, and a line of a way down that was not made, after the
+   * click's, would go down into the block the click selected when the log is given again. */
+  actionlog_suppress = 0;
   actionlog_flushing = 1;
   log_action("%s", line);            /* now a real write + CIW echo */
   actionlog_flushing = 0;
+  actionlog_suppress = depth;
 }
 
 /* Stash a provisional select_at from the interactive selection funnel instead

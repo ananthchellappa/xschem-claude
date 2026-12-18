@@ -1681,3 +1681,973 @@ rows `WT` as a guard, F14 withdrawn):
   the tree's text were run again after it (see the runs).
 - `check_lists.tcl` of the earlier rounds is not in this round's folder: not run. The registration lists
   were not touched in this pass; `test_registered_banner_1626` and `test_home_isolation` are in the runs.
+
+# Part 2: a held click's line inside a scope that keeps lines out; the tab menu's `Close tab` beside a Waveforms window (issue 2328)
+
+Builder of part 2 (things L6 and L7 of the brief). Started 16:53:12 by `date` on 17 December 2026,
+handed back at about 17:53 (60 minutes of my own work); waited at the guard: 0 s (it printed no wait
+in any of my starts). The copy: `/home/analog/g15o`, a linked
+worktree at `24118009a` (the user's tree `2f2021efd` with four reviewed items on top, part 1 of
+this item among them), clean and built when I began. Nothing committed. Probes, logs and outputs:
+`/home/analog/gbs15/R15/O/p4/`. Nothing of part 1's text above is changed.
+
+**C function changed**: `log_action_flush_pending()` (`src/util.c`): two local variables and three
+statements (the depth of the scope put aside and put back around the one write; inside a scope
+the word to a wrapper put back). No function added, no prototype changed, no other C file.
+**Tcl proc changed**: `tab_ctx_cmd` (`src/xschem.tcl`), its `close` arm only: the last `if` of the
+arm (three lines of code, one comment). No proc added.
+**Suite added**: `tests/headless/test_held_click_in_scope_close_tab_beside_viewer_2328.tcl`,
+registered in `hcases` and in `dcases` of `tests/run_regression.tcl`, each time on a line of its
+own before `test_no_untitled_litter`. **Issue file added**:
+`doc/claude/issues/2328-session-log-a-held-click-inside-a-scope-and-close-tab-beside-a-waveforms-window.md`
+(`tree=2f2021efd`; `git -C /home/analog/dev/xschem-claude merge-base --is-ancestor 2f2021efd
+fluid-editing` answers 0). **Spec touched**: `doc/claude/specs/action_log_absorb.md`, one bullet
+("Replay guard") has a sentence more, so that it stays true. `doc/claude/issues/NUMBERING.md`,
+`src/startup_quiz_bank.tcl` and every file of part 1 but `src/util.c`, `tests/run_regression.tcl` and
+this receipt are not touched. Parts 1's suites are untouched and green (the runs below).
+
+**Every choice I built that the card does not spell out** (each is in "What the driver must decide"):
+1. L6: inside a scope the write leaves the word to a wrapper (`actionlog_cmd_logged`) as it was.
+   The brief said "to check in the build: the write sets `actionlog_cmd_logged`, which a wrapper
+   of a press reads". Measured: with the write setting it, the wrapper of a press whose command
+   ran inside a scope leaves its own line out (row `W1` red: the log held the click's line alone,
+   the wrapper's `newwin_door_descend` was gone). Chosen: put it back (two declarations
+   and three statements, where the card says three lines). The other option: let it be set.
+2. L7: "no switch back" is built as "the way back is made as before, then the main window's own
+   place comes in front (`main_window_current`), and no line". Measured: with the way back simply
+   left out, a `Close tab` on a tab that is NOT shown, answered `Cancel`, left that hidden tab
+   current (row `T9` red: front `.x1.drw t2.sch`, the record of what the main window shows
+   `.x1.drw`, and the wire typed next went into the hidden tab's sheet while the log named the
+   bench): the fault issue 1720 cured for a look at a tab from a separate window. The other
+   option: leave the way back out only where the close went through.
+3. L7: a `Close tab` that was GIVEN UP (`Cancel`) with the viewer's place in front before leaves
+   the main window's place in front too, and writes no line of the viewer's place. The card names
+   the close; the given-up close was measured here (rows `T8`, `T9` red on the code before: the
+   same line of the viewer's place in the log). The other option: after a `Cancel` back to the
+   viewer's place with no line.
+4. No tip-of-the-day question: neither thing is one a designer at the sheet notices (by hand the
+   click's line was never missing and no wire was refused). The other option: one question under
+   the session log's topic.
+5. The rows of L6 run on all three arms (each row is a second xschem with a log of its own, also
+   without a display, where the click is `xschem select_at` and the Delete `xschem delete`); the
+   brief asked for the `--logdir` arm.
+
+## What is built
+
+### L6 (look LA's F3, cure (a)), issue 2328, thing 1
+
+`log_action_flush_pending()` takes the held line out of its slot and hands it to `log_action()`,
+which returns at once while `actionlog_suppress` is above 0: the line was gone. Now the depth is
+put aside for that one write (`actionlog_suppress = 0` ... `= depth`). The click was made outside
+every scope (`log_action_stash_select_at()` holds nothing inside one), so it is no line of the
+scope. The two callers that come here inside a scope are `xwin_exit()` (`src/xinit.c`) and the two
+arms of `descend_busy_say_how()` (`src/actions.c`); `log_action()`, `log_action_noecho()` and
+`log_action_stash_select_at()` test the scope before they call it, as before. Inside a scope
+`actionlog_cmd_logged` is put back after the write (choice 1). Nothing else is changed: the line is
+mirrored to the Command window as every held line is; the window's line of part 1 was written when
+the click was held (`log_front_due("xschem select_at")`) and is not asked again here.
+
+### L7 (look LB's F3, cure 1), issue 2328, thing 2
+
+The `close` arm of `tab_ctx_cmd`: where the place in front before the close (`$old`) is a Waveforms
+window's (`window_is_viewer`), the way back to it is made as before (`xschem new_schematic switch
+$old {} 1`: it ends the look at the tab, issue 1720), then `main_window_current` brings the place
+the main window shows in front (the call the main window's menus and its close button make, the
+switch the pointer's return onto the sheet makes), and `tab_line_log` is not called: no line names
+the viewer's place. Where `$old` is a real tab, the arm is what it was (the way back and
+`tab_line_log`).
+
+## "Today", measured on this copy before any edit (the binary and the Tcl of `24118009a`)
+
+Through my suite, each row a fresh second xschem with its own log (`red_nogui.out` 17:04:05,
+`red_disp.out` 17:04:26; `RESULT: 16 FAILED (5 passed)` on the display):
+- **L6, the quit road: as the look said.** A click on the block (held: no line in the file), then
+  `replay_action_log_run <file>` by a script with a file that ends `xschem exit closewindow force`,
+  the same with `exit`, and a bare `xschem log_action -suppress push ; exit`: xschem ended with
+  status 0 and the log held NO live line (rows `Q1` to `Q3`, with a display and without). Given
+  again: nothing selected, Delete took nothing, three devices (`Q4`).
+- **L6, the busy way down: as the look said.** A click, `xschem wait_mark`, `newwin_door_descend`
+  by name (and `push` / `xschem descend` / `pop`), then Delete: the level stayed 0, the block was
+  deleted, the log held `xschem delete` alone (`B1`, `B3`); given again the block stayed (`R1 x1
+  xr` where the session ended with `R1 xr`; `B2`, `B4`). With a display and without.
+- **L7: as the look said, in a script's run.** A Waveforms window beside the one tab, its place in
+  front, `tab_ctx_cmd .tabs.x0 close`: after the close the place in front was `.x1.drw
+  untitled.sch`; the log held `xschem exit`, `xschem new_schematic switch .x1.drw untitled.sch`,
+  and the wire typed next was refused there (`# failed: xschem wire 100 100 200 100`); given again
+  in a fresh xschem the replay answered 0 (`T1`, `T2`). Measured beside it: a second tab closed
+  from the viewer's place (`T6`: the same line of the viewer's place; `T7` the replay answered 0);
+  the close given up at its box (`T8`, `T9`: the viewer's place in front and its line).
+No road had lost its fault on the joined code.
+
+## Rows, and how each was seen red
+
+All rows are in the one suite (23 on the display). On the code before (above): red `Q1` `Q2` `Q3` `Q4` `B1` `B2` `B3`
+`B4` `G2` `W1` `T1` `T2` `T6` `T7` `T8` `T9`; green the guards `G1`, `T4`, `T5`, the row `Z`, and
+`T3` (the scripted session itself ended in the viewer's place, so its log given again beside a
+viewer ended the same; it is a row of the state after the change). In the first run without a
+display `G1` was red by my row's own form of the selection (`{{x1}}` for `{x1}`), corrected before
+the display run, where it was green on the code before.
+- `W1` proves choice 1: red on the binary that held the cure without the flag put back
+  (`variant_nogui.out` 17:05:05, `RESULT: 1 FAILED (11 passed)`: the log `{xschem select_at
+  <place>}` alone).
+- `T9` proves choice 2: red on the Tcl that left the way back out (`literal_disp.out` 17:05:36,
+  `RESULT: 1 FAILED (20 passed)`: `front .x1.drw t2.sch the main window shows .x1.drw`, the
+  session's sheets `tb.sch:0:0 t2.sch:2:1`).
+- The rows for the cure in C ran on the old binary first (the two red runs above), then `make`.
+- `S1`, `S2` (a separate schematic window) were written after the build and seen red with the one
+  statement of the write taken out again for one run (`s_red_disp.out`; "The build" below).
+
+## The build
+
+`make -C src`, serial, niced, each behind the guard:
+- 17:05:01 (`make1.out`; `util.c` compiled and the link): the cure without the word to a wrapper
+  put back, for the run that shows row `W1` red; 17:05:26 (`make2.out`): the function as it
+  stands. rc 0 each. One warning, the old one (`util.c:222`, `-Wdiscarded-qualifiers`), not in my
+  lines.
+- 17:33 (`make_red.out`, `make3.out`): the one statement `actionlog_suppress = 0;` taken out for
+  one run of the suite (rows `S1`, `S2` were written after the build: see below), then
+  `src/util.c` put back from my copy of it and built again. `md5sum` of `src/util.c`, `src/util.o`
+  and `src/xschem` before and after: the same (`md5_before_detour.txt`, `md5_after_detour.txt`).
+  **The binary is `/home/analog/g15o/src/xschem` of 17:33:17, byte for byte the one of 17:05:27
+  that the family ran on.** `make -q -C src`: exit 0 at the end.
+
+## The runs on the copy as it stands
+
+All through `tests/headless/run_suites.sh` or `tests/headless/gated_xschem.sh` with `env -u DISPLAY
+AUDIT_DISPLAY=private`, `TMPDIR=/home/analog/t15/o`, niced, each start behind the guard, one process
+tree at a time (the list as ONE background runner, `batch.sh`, with part 1's `run_batch.sh`).
+- **My suite, as it stands with rows `S`** (`batch2.txt`, 17:33:28 to 17:33:44): `--nogui` `ALL
+  PASS (12 checks)`, the display `ALL PASS (23 checks)`, `--logdir` `ALL PASS (23 checks)`. Its one
+  `skip:` line, on `--nogui`: rows `S1`, `S2` and `T1` to `T9` (the display's; they ran on the other
+  two arms).
+- **My suite as the display lane starts it** (from the copy's root, `gated_xschem.sh --pipe -q
+  --logdir <my folder> --script <suite>`; `lane.out`, 17:31:18, before rows `S`): `ALL PASS (21
+  checks)`; after it `git status --short` as below, no `untitled*` and no `*~.sch` in the root.
+- **Rows `S1`, `S2` red** (`s_red_disp.out`, 17:33, the statement out): `RESULT: 12 FAILED (11
+  passed)`: `Q1` to `Q4`, `B1` to `B4`, `G2`, `W1`, `S1` (the log: the second window's line, then
+  `xschem delete`, no click's line), `S2` (the block stays: `R1 x1 xr`).
+- **The family, 44 suites on three arms, 132 runs (17:07:53 to 17:26:33; `batch.txt`, the outputs
+  in `runs/`, the summary `runs_summary.txt`): display 44 PASS; `--logdir` 44 PASS; `--nogui` 40
+  PASS and 4 SKIP (`test_context_menu_log`, `test_close_other_window_1720`, `test_select_at`,
+  `test_multi_window`: they need a display and say so); 0 FAIL, 0 TIMEOUT, 0 NORESULT.** Checks,
+  `--nogui` / display / `--logdir`: issue 2232's suite 9 / 8 / 62; issue 2231's 4 / 3 / 12; issue
+  2292's 0 / 49 / 49; issue 2293's 0 / 13 / 13; issue 2172's 18 / 27 / 32; issue 2253's 11 / 17 /
+  17; issue 2171's 8 / 44 on `--logdir`; `test_context_menu_log` SKIP / 8 / 8; issue 2313's 0 / 74
+  / 74; issue 2314's 5 / 6 / 6; `test_key_setting_value_in_log_2327` 2 / 42 / 44;
+  `test_menu_tick_value_in_log_2327` 6 / 40 / 43; `test_actionlog_suppress_gate` PASS on each (it
+  prints no count); `test_snprintf_fmt_1608` 48 / 48 / 48; `test_startup_quiz` 825 / 910 / 910;
+  `test_home_isolation` 123 / 123 / 123; `test_issue_stamp` 102 / 102 / 102. The 27 more came
+  from a grep of `tests/` for `tab_ctx_cmd`, the held click, `descend_busy_say` and
+  `newwin_door_descend`: `test_close_other_window_1720` SKIP / 137 / 137 (its rows `F5` to `F7`
+  hold the look at a tab from a separate window), `test_tab_close_under_quit_form_2105` 0 / 16 /
+  17, `test_log_ends_as_session_2241` 10 / 10 / 73 (issue 2246's rows: the click once at each way
+  out), `test_log_pickup_and_clicks_2225`, `test_escape_gives_up_a_started_line_2193`,
+  `test_descend_log_absorb` 23 on each, `test_selflog_grep_guard` 392 / 392 / 396,
+  `test_way_down_while_a_point_runs_2103`, `test_refusal_line_comes_down_2174`,
+  `test_descend_doors_1228`, `test_select_at`, `test_multi_window`,
+  `test_close_button_tab_asks_2050`, `test_close_entries_follow_ctrl_w_2107`,
+  `test_block_tab_closes_without_a_word_2077`, `test_undo_kept_across_a_look_2008`,
+  `test_last_tab_close_empties_undo_2002`, `test_move_given_up_at_quit_and_way_up_2113`,
+  `test_put_down_selects_2303` 27 / 127 / 431, `test_replay_end_sentence_names_each_kind_2299`,
+  `test_replay_door_1619`, `test_way_down_of_a_tab_that_only_carried_2097`,
+  `test_netlist_holds_window_1924`, `test_save_note_names_the_tab_2197`,
+  `test_doors_count_places_first_2000`, `test_edited_sheets_say_it_1950` (every figure is in
+  `runs_summary.txt`). The family ran with my suite of 21 rows (12 / 21 / 21); the suite's text
+  changed after it by rows `S` alone.
+- **The fences, 5 suites on `--nogui` and on the display, 10 runs (17:26:33 to 17:29:01): 10
+  PASS.** `test_ase_saved_results_1705` 85 / 98; `test_registered_banner_1626` 10 / 10;
+  `test_ase_simchoice_1395` 31 / 31; `test_fluid_capture_1817` PASS / PASS; `test_no_untitled_litter`
+  30 / 31.
+- **After rows `S` were added** (`batch2_fences.txt`, 17:33:44 to 17:35:36, `--nogui`):
+  `test_home_isolation` 123, `test_registered_banner_1626` 10, `test_no_untitled_litter` 30,
+  `test_issue_stamp` 102: PASS.
+- **The rest of part 1's family, which my first list left out: 24 suites on three arms, 72 runs
+  (17:39:18 to 17:48:37; `batch3.txt`, `runs3/`, `runs3_summary.txt`): display 24 PASS; `--logdir`
+  24 PASS; `--nogui` 15 PASS and 9 SKIP (they need a display and say so); 0 FAIL, 0 TIMEOUT, 0
+  NORESULT.** Among them `test_wave_close_tab_asks_2306`, `test_status_label_follows_tab_2079`,
+  `test_close_window_restores_prev_tab`, `test_ciw`, `test_ciw_actionlog_output`,
+  `test_selflog_output`, `test_own_deselect_line_2278`, `test_thing_in_hand_given_up_by_u_2117`,
+  `test_wave_selected_to_schematic_2335`. And `test_suite_watchdog_1403` on `--nogui` and on the
+  display: 40 / 40.
+- **The stamp check** `tclsh tests/headless/issue_stamp.tcl` (`stamp.out`, 17:31, and `stamp2.out`
+  at the end, after the issue file's last edit): `ISSUE-STAMP: ok (0 problems)`.
+- **Not run**: the whole regression and `full_audit.sh` (the driver's).
+
+## L7 in the user's form, with a real pointer and real keys (after the change)
+
+The probe of 15 December for this thing (`/home/analog/gbs15/R15/LB/sc/c2.tcl` with its helpers and
+runner), copied into `O/p4/hand/` with my folders in the place of its own, on THIS copy: the user's
+start line from a scratch workarea (a copy of the copy's tracked `sky130A`, links to the copy's
+`src` and `xschem_libs_newsym`), a copy of the settings in a HOME of my own, 1920x1080, openbox;
+every press, motion and key made by the X server (XTEST); BY SCRIPT only the Waveforms window
+brought up and the reads. Five tries, 17:29:17 to 17:30:30 and 17:36:00 (`hand/chain.out`,
+`hand/logs/c2_*.txt`, the sessions' logs in `hand/ld/`), each `exit=0`, 0 probe errors:
+- `c2_click_1`, `c2_noclick_1` (the wire typed in the Command window, with and without a click on
+  the sheet first), `c2_key_noclick_1` (the wire by the key `w`), `c2_sheet_noclick` (the pointer
+  over the sheet before the tab). After `Close tab`, in all four: the place in front `.drw` (sheet
+  `untitled-1.sch`), the title `xschem [3] - untitled-1.sch`, the tabs `untitled-1.sch` and `+`, no
+  box, the pointer at 740,244 over `.drw`, the keyboard in `.drw`: word for word the record of 15
+  December (`LB/logs/c2_click_1.txt`). The wire: 1 wire in the main window's sheet, 0 in the
+  viewer's place, in all four. **The one difference: `new in the session log: {xschem exit}`, where
+  the record of 15 December has `{xschem exit // xschem new_schematic switch .x1.drw
+  <workarea>/untitled.sch}`.** At Quit the box `Ask Save` names `untitled-1.sch`, answered `No`.
+- `c2_cross_click` (after the close the pointer moved over the viewer's drawing area, no click):
+  the viewer's place in front and the keyboard in the viewer, the line cannot be typed: line for
+  line the record of 15 December (the pointer decides; the issue's Limits).
+"Today" by hand was NOT measured again on this copy before the edit (the hand run was prepared
+after it): the comparison is the record of 15 December; `tab_ctx_cmd` at `24118009a` is the proc
+of that day's code in its `close` arm (part 1 left `src/xschem.tcl` as at its base).
+
+
+## What changed that nobody asked for (against the code before)
+
+- L6: the click's line written inside a scope is mirrored to the Command window's pane at that
+  moment, as every held line is when it is written.
+- L6: a script that set the scope's depth by hand to switch the log off and never took it back: a
+  click made before that is written at the end of xschem (it was dropped). In the issue's Limits.
+- L7: the Command window's pane, which mirrors the log, no longer shows the line of the viewer's
+  place after such a close.
+- L7: the main window is drawn once more inside the entry (the switch of `main_window_current`
+  draws), where the pointer's return drew it before.
+- L7: choice 3 (the given-up close).
+Nothing else: with a real tab in front before the close the arm runs the lines it ran (rows `T5`,
+and issue 2292's suite, untouched, on three arms).
+
+## The neighbouring states I tried, and what each did
+
+- A scope inside a scope (`G2`): the click is written, the depth is 2 after it, a line given inside
+  is kept out.
+- A click made inside the scope (`G1`): not held, not written, as before.
+- No display (`Q`, `B`, `G`, `W` rows on `--nogui`): the same lines.
+- A second tab, a real tab in front (`T5`); a second tab, the viewer's place in front (`T6`, `T7`);
+  the one tab edited and `Cancel` (`T8`); a hidden second tab edited and `Cancel` (`T9`).
+- A log written before, with the viewer's line (`T4`): reads as it did (the replay answers 0, the
+  viewer's place in front, no wire on the main sheet).
+- One key further on: after the click's line given again, Delete (`Q4`, `B2`, `B4`); after the
+  close, a wire typed (`T1`, `T6`, `T8`, `T9`) and the log given again in a second process (`T2`,
+  `T3`, `T7`). NOT pressed after these: `u`, the redo, the form of the key `q`.
+- A separate schematic window, the tabs on, made as Ctrl-n makes it (`S1`, `S2`): the window's own
+  line of part 1 is written when the click is held, the click's line after it at the busy way down
+  inside the scope, the Delete's after that; given again it ends as the session. With the tabs OFF:
+  not driven (`tab_ctx_cmd` is the tab bar's; L6's write asks nothing of the windows).
+
+## Join
+
+- `src/util.c`: one function, `log_action_flush_pending()`, beside part 1's writer; no line of
+  part 1's functions is touched. A merge that carries part 1's `static void log_front_due(const
+  char *line);` right above the function keeps it. The landmark after the merge: in
+  `log_action_flush_pending()` the order `actionlog_suppress = 0;`, `actionlog_flushing = 1;`,
+  `log_action("%s", line);`, `actionlog_flushing = 0;`, `actionlog_suppress = depth;`,
+  `if(depth) actionlog_cmd_logged = logged;`.
+- `src/xschem.tcl`: `tab_ctx_cmd`, the `close` arm's last `if`. Item W (a move up where a window
+  loses the front) works in `switch_window()` and `switch_tab()`: this arm now makes two switches
+  where the place before was a viewer's (back to the viewer, then to the main window's place).
+- Part 3 (issue 2329, `hi_descend`): nothing of it is touched. The comment of a way down refused
+  inside a scope is still kept out (the issue's Limits): part 3's "what the declined road writes"
+  is written outside a scope.
+- `tests/run_regression.tcl`: one line in each list after `test_switch_with_no_name_refuses_2314`.
+- `tests/headless/test_snprintf_fmt_1608.tcl` (it links `src/util.c` alone): no new call across C
+  files, no stub needed; run on three arms (below).
+
+## Gaps I know of
+
+Not driven in the user's form, door by door:
+- L6: nothing by hand (no hand road reaches it; the look's 25 hand tries stand). The click is the
+  engine's event entry (`xschem callback`) on my fixture bench, the Delete the key's event; without
+  a display the commands. The replay door by hand (Tools > `Replay action log...`) was not driven.
+- L6: a campaign's point under way (the second arm of `descend_busy_say_how()`, `# not going down
+  while a point of a campaign runs`): read, not driven. Separate schematic windows with the tabs
+  off, a second ASE-L session window: not driven.
+- L7 by hand: the one tab alone (five tries above). NOT by hand, by script only (rows `T5` to
+  `T9`): a second tab beside; the close given up at its box; an edited sheet. The whole hand
+  session's log given again was not driven (rows `T2`, `T3`, `T7` give the lines again in a second
+  process). A replay by hand while a form waits (the busy window of L6 reached through Tools >
+  `Replay action log...`): not driven.
+- L7: 1366x768; the user's own window places and their Windows X server; a tab detached to a
+  window; the tab menu's `Close tab` while the main window is busy; a tab one level down.
+- `u`, the redo and the form of the key `q` after either thing: not pressed.
+
+## Findings
+
+### F1 LOW, on L6's road: a way down refused inside a scope leaves no comment (older, not built); a wrapper's own line (made worse by this part's first cut; turned in the repair pass below)
+
+`menu_action_logged {newwin_door_descend}` in a busy window. On the code before, the log held the
+live line `newwin_door_descend` and no click, and that log given again STAYED on the bench
+(nothing is selected in a fresh xschem). With this part's first cut the click's line stood
+before that live line, and that log given again went down where the session stayed: not older,
+made by the first cut (this paragraph said "older, a script's road, not built here"; corrected
+after the second reading, which measured it). The repair pass below turns it: the log is the
+click alone (rows `W1`, `W2`). The comment of the refused way down (`# declined: xschem
+descend`) is still kept out with the scope's lines: older, a script's road (the real doors
+refuse before they enter the scope), not built.
+
+### F2 LOW, older, beside L7 (the look's F4, a card; not built): a wire refused in a viewer's place is pointed to Edit > `Make Editable`
+
+Seen here as the log's comment `# failed: xschem wire 100 100 200 100` in the runs on the code
+before.
+
+## What the driver must decide
+
+1. L6, the word to a wrapper inside a scope: put back (built) or set (choice 1 above).
+2. L7, the form of "no switch back": the way back and then the main window's place (built), or the
+   way back left out where the close went through (choice 2).
+3. L7, a `Close tab` given up with the viewer's place in front before: the main window's place in
+   front (built) or back to the viewer with no line (choice 3; CONFIRM card 1 of the issue).
+4. No tip-of-the-day question (choice 4; CONFIRM card 3 of the issue).
+
+## About my own runs
+
+- Every start (4 builds, the suite's runs, the three runners, the stamp checks, the lane run, one
+  probe, the five hand tries) went through `sh /home/analog/gbs15/R15/ok_to_run.sh && nice -n 15
+  ionice -c 3 ...`, one process tree at a time, on a private display (`env -u DISPLAY
+  AUDIT_DISPLAY=private`), with `TMPDIR=/home/analog/t15/o`. The guard never waited. First start
+  17:04:05, last 17:50 (the stamp check).
+- `/tmp/Xschem.log*`, read only: the newest before my first start and after my last is
+  `/tmp/Xschem.log.9` of 17 December 14:18:32. No start of mine wrote there. The five hand tries
+  wrote their session logs into my temp folder (the user's start line carries no `--logdir`):
+  copied to `O/p4/hand/ld/` and removed from `/home/analog/t15/o` by their full names; the folder
+  is empty at the end.
+- Autosave files (`*~.sch`, `*~.sym`) in the copy outside `tests/headless/.scratch`: 0 at my start,
+  0 at the end; none in my folders.
+- The hand tries read a kept copy of the user's settings (`/home/analog/gbs15/R9/C/reh/home0/.xschem`)
+  into `O/p4/hand/home/.xschem`, and the probe and runner of `/home/analog/gbs15/R15/LB/` (read,
+  copied with my folders in the place of its own). Nothing was written in `~/.xschem`,
+  `~/.spiceinit`, `/tmp/Xschem.log*`, an ngspice tree, another agent's copy or folder.
+  `/home/analog/g15j` was neither read nor run. No simulation was started. No folder
+  `/tmp/xschem_emergencysave_*` was listed or removed.
+- Left in my folder for whoever reads after me: `O/p4/hand/` (the scratch workarea `wa`, 18 MB, a
+  copy of the copy's tracked `sky130A`; the HOME; the probe and the runner; the records). Nothing
+  of it is in the copy.
+- One slip against point 108, without effect: the second small runner had `timeout 1500` outside
+  three runs that each hold `SUITE_TIMEOUT=900`; the three ended in 16 s.
+- One bounded poll of my runner's file (`timeout 290`) was moved to the background by the harness
+  and ended by itself; nothing else ran beside the runner.
+- No permission check refused a step. No commit, no stash, no reset, no sub-agent, no signal sent.
+- `git status --short` at the end:
+  ```
+   M doc/claude/left_1915_batch/receipts/R15-O-fix.md   (this part appended)
+   M doc/claude/specs/action_log_absorb.md
+   M src/util.c
+   M src/xschem.tcl
+   M tests/run_regression.tcl
+  ?? doc/claude/issues/2328-session-log-a-held-click-inside-a-scope-and-close-tab-beside-a-waveforms-window.md
+  ?? tests/headless/test_held_click_in_scope_close_tab_beside_viewer_2328.tcl
+  ```
+
+# Repair pass after the second reading (17 December)
+
+The second reading of part 2 (`/home/analog/gbs15/driver/verify15_O2.md`, findings F1 to F6) and
+the driver's rulings on it (`/home/analog/gbs15/R15/rulings15_O2.md`, 7 points) are what this
+pass builds. Started 19:40:47 on the copy as part 2 left it (`/home/analog/g15o`, the files of
+the hand-over kept by the driver in `/home/analog/gbs15/R15/snap_O5/`). My folder:
+`/home/analog/gbs15/R15/O/p5/`. Every changed source line of the pass against that snapshot is
+in `O/p5/repair_pass_code.diff` (`src/util.c`, `src/xinit.c`, `src/xschem.tcl`,
+`tests/run_regression.tcl`, part 2's suite); the new suite and the new issue file are whole
+files. Nothing of part 1 and nothing of part 2 beyond what a ruling names was touched.
+
+## What is built
+
+| ruling | what | where | rows, red first |
+|---|---|---|---|
+| 1 (F1, REPAIR) | at xschem's end inside a scope the line of a start that let the selection go is written after the click's | `xwin_exit()`, `src/xinit.c` | `LG1`, `LG2` |
+| 2 (D1/F2, `tell`) | the click's line written inside a scope leaves the word to a wrapper set | `log_action_flush_pending()`, `src/util.c` | `W1` (turned), `W2` |
+| 3 (F3, CURE, issue 2344) | the tab menu's `Save` on a tab not in front writes its tab's line before the save's and the line of the tab in front again after it | the `save` arm of `tab_ctx_cmd`, `src/xschem.tcl` | `A1`, `A2`, `R1`, `V1`, `V2`, `V3` of the new suite; under "Issue 2344" below |
+| 4 (F4, a Limit) | nothing built; issue 2328's Limits name it; the spec's bullet "Replay guard" corrected | issue 2328; `doc/claude/specs/action_log_absorb.md` | none |
+| 5 (D2, D3, D4) | stand as built | | |
+| 6 (F5 papers, F6 rows) | each paper corrected as the reading lists it; the rows of rulings 1 and 2 | below | |
+| 7 | an own build and my whole list on three arms | "The build" and "The runs" below | |
+
+### Ruling 1: `xwin_exit()`
+
+The second reading's F1: since part 2 the click's line is written at an end inside a scope, and
+the line of a start that let the selection go after that click (`xschem unselect_all 1 start`,
+issue 2303) was still kept out by `start_let_go_write()`'s own test of the scope: the log, given
+again, ended with the block selected where the session ended with nothing selected, and a
+Delete after it took the block. Made by part 2 (before it both lines were missing, and the log
+given again ended as the session did).
+
+Built, the ruling's first form: `xwin_exit()` puts the depth aside around its own call of
+`start_let_go_write()` and puts it back.
+
+```c
+ int depth;
+ ...
+ log_action_flush_pending();
+ ...
+ depth = actionlog_suppress;
+ actionlog_suppress = 0;
+ if(start_let_go_at_end()) start_let_go_write();
+ actionlog_suppress = depth;
+```
+
+A start made INSIDE a scope leaves no mark (`start_let_go_note()` asks `log_action_on()`), so
+only the line of a start made before the scope is written, as the click's.
+
+### Ruling 2: `tell`
+
+`log_action_flush_pending()` no longer puts the word to a wrapper back after its write inside a
+scope: the local `logged` and the statement `if(depth) actionlog_cmd_logged = logged;` are gone,
+and the comment says what the write tells. A wrapper whose command made the click's line be
+written (a way down refused in a busy window inside its scope) then writes no line of its own.
+
+### Rows of rulings 1 and 2 (part 2's suite)
+
+`W1` turned (the log is the click's line alone), `W2` new (that log given again: on the bench,
+the block selected, Delete takes it), `LG1` new (a click on the block, `xschem place_symbol
+devices/res.sym`, a replay whose file ends xschem: the log holds the click's line and the line
+of the start), `LG2` new (that log given again: nothing selected, Delete takes nothing, the
+block stays). They run with a display, without one and with the session log on.
+
+Seen RED on the copy as part 2 left it, before either repair (19:43:00 to 19:43:10):
+`O/p5/red12_--nogui.out` `RESULT: 4 FAILED (11 passed)`, `O/p5/red12_disp.out` `RESULT: 4
+FAILED (22 passed)`; on both arms the four rows and no other:
+
+- `W1`: the log `xschem select_at <place>`, `newwin_door_descend`;
+- `W2`: given again `door 1 level 1 selected {}`, devices `R1` (inside the block's sheet);
+- `LG1`: the log the click's line alone;
+- `LG2`: given again `selected {x1}`, after Delete devices `R1 xr` (the block taken).
+
+After the two repairs and a build (19:45:55 to 19:46:03): `O/p5/green12_nogui.out` `ALL PASS
+(15 checks)`, `O/p5/green12_disp.out` `ALL PASS (26 checks)`.
+
+### Rulings 4 and 6: the papers
+
+- Issue 2328, "What it does now" 1: the line of the start at the end, and the write that tells
+  the wrapper, each with its rows; the sentence "a Delete after it takes the same thing" now
+  holds where a start let the selection go too.
+- Issue 2328, Limits: the first bullet is split and says what was measured (on the code before
+  the log of the wrapper's line alone stayed on the bench; with the click before it, it went
+  down; now the click stands alone); a new bullet names F4 (a way down that SUCCEEDS inside a
+  scope takes the held click into no line: older, not built, for the session log's further
+  part); the bullet on the tab menu's other entries names what followed for `Save` and points
+  to issue 2344.
+- Issue 2328, Open, the second entry: `tell` is what is built, `put back` the other option.
+  Tests: `W2`, `LG1`, `LG2` and how they were seen red.
+- `doc/claude/specs/action_log_absorb.md`, the bullet "Replay guard": its first sentence said
+  stash, flush and absorb all respect the scope. Corrected: stash does; flush writes a line held
+  before the scope (issue 2328); absorb takes it out of the slot inside a scope and the line it
+  goes into is kept out (the Limit above).
+- This receipt, part 2's F1: corrected in place (the wrapper's line was not "older": the first
+  cut made that log go down).
+
+### Choices of my own in rulings 1 and 2
+
+**Card R1. Where the depth is put aside for the line of the start.**
+Asked: the ruling gives two forms ("`xwin_exit()` writes both held things under one
+putting-aside of the depth, or `start_let_go_write()` gets the same putting-aside").
+Chose: in `xwin_exit()`, around its one call.
+Others: inside `start_let_go_write()`: it has other callers (the click's stash, the writers),
+where the scope's test must hold as it does.
+Undo: the declaration and the three statements around the call in `xwin_exit()`.
+
+**Card D1. The word to a wrapper after the click's line is written inside a scope (turned).**
+Asked: part 2 wrote the click's line with the depth put aside; `log_action()` then sets the
+word that tells a wrapper its command wrote a line.
+Built first (part 2): the word put back inside a scope, so that a wrapper wrote what it wrote
+before (row `W1` then held the live line `newwin_door_descend` after the click's).
+Why it was turned (ruling 2, on the second reading's F2): that live line is a way down the
+session did not make. On the code before, its log given again stayed on the bench, because
+nothing was selected; with the click's line before it the same log went down into the block
+the click selected. Left set, the wrapper writes no line and the log given again ends as the
+session did (rows `W1`, `W2`).
+Others: `put back` (as part 2 built).
+Undo: put `int logged = actionlog_cmd_logged;` and `if(depth) actionlog_cmd_logged = logged;`
+back in `log_action_flush_pending()`; rows `W1` and `W2` then go red.
+
+# Issue 2344: the tab menu's `Save` on a tab that is not in front (ruling 3)
+
+Issue file: `doc/claude/issues/2344-tab-menu-save-on-a-tab-that-is-not-in-front-names-its-tab-in-the-session-log.md`
+(stamp `tree=2f2021efd`, the stamp check green). `NUMBERING.md` is not edited (the driver's).
+Suite: `tests/headless/test_tab_menu_save_names_its_tab_2344.tcl`, registered in both lists of
+`tests/run_regression.tcl` right before `test_no_untitled_litter`.
+
+## Measured first, on the copy before the cure (the second reading's road, rows `sv`, `svr` of its probe 5, as rows of the new suite)
+
+`O/p5/red3_disp.out` (19:50:46 to 19:50:50, a private display): `RESULT: 6 FAILED (3 passed)`.
+
+- `A1`, the session (two tabs, each with an unsaved wire, `tb.sch` in front, `tab_ctx_cmd
+  .tabs.x1 save`, a wire typed): `t2.sch` written and no other; the log after the two wires:
+  `xschem save`, `xschem wire 100 100 200 100`, no line of a tab.
+- `A2`, that log given again on a second copy of the files: **`tb.sch` written, `t2.sch`
+  untouched**; the end `sheets {tb.sch:2:1 t2.sch:1:1}` against the session's `{tb.sch:2:1
+  t2.sch:1:0}`.
+- `V1`, a Waveforms window's place in front before the menu: `t2.sch` written; after the Save
+  the place in front is the viewer's (`.x2.drw untitled.sch`); the typed wire is refused there
+  (`# failed: xschem wire 100 100 200 100`); the log holds `xschem save` alone.
+- `V2`, that log given again: `tb.sch` written.
+- `V3`, the viewer's place in front, `Save` on the tab the main window shows: the right file,
+  the viewer's place in front after it, the wire refused.
+- `R1` (the other tab read-only with an unsaved edit): no file, no line: red only by the two
+  lines the cure adds.
+- Green there: `A3` (a guard: `Save` on the tab in front), `R2`, `Z`.
+
+The same rows on the code before the part (the built copy `/home/analog/g15l` at `19669cae7`,
+one run, `XSCHEM=/home/analog/g15l/src/xschem` with my copy's suite; 20:15:47 to 20:15:51):
+`O/p5/before_g15l_disp.out` `RESULT: 6 FAILED (7 passed)`, red `A1`, `A2`, `R1`, `V1`, `V2`,
+`V3`; green the guards `A3`, `R2`, `M1`, `M2`, `D1`, `D2` and `Z`.
+
+**With a separate schematic window open beside the tabs the fault is not there** (rows `M1`,
+`M2`, written after the cure and green on the code before too): part 1's writer (issue 2313)
+already wrote the tab's line before the save's and the window's line after it. After the cure
+each line stands once (the entry's own lines; the writer adds none).
+
+## What is built
+
+The `save` arm of `tab_ctx_cmd` (`src/xschem.tcl`), as issue 2292 built the `close` arm:
+
+```tcl
+      set other [expr {$old ne $win_path && [xschem get current_win_path] eq $win_path}]
+      if {$other} { catch {tab_line_log} }
+      save_door   ;# issue 1950: a read-only tab says the cure and the way back below is still made
+      xschem new_schematic switch $old {} 0 ;# no draw
+      if {$other} {
+        if {[window_is_viewer $old]} { catch {main_window_current} }
+        set now_ [xschem get current_win_path]
+        if {$now_ ne $win_path && ![window_is_viewer $now_]} { catch {tab_line_log} }
+      }
+```
+
+(with its comment; the two lines `set old ...` and `xschem new_schematic switch $win_path {} 0`
+before it are as they were). `tab_line_log` is the one writer of a tab's line (`xschem
+new_schematic switch <window> <file>`). On the tab in front (`$other` 0) nothing is added.
+
+After the cure: `O/p5/green3_disp.out` and `O/p5/green3_--logdir.out` `ALL PASS (11 checks)`;
+`O/p5/green3_--nogui.out` `ALL PASS (0 checks)` with the two `skip:` lines (the tab bar is the
+display's, as in the suite of issue 2292). With the two rows `M` added: `O/p5/final3_disp.out`
+and `O/p5/final3_--logdir.out` `ALL PASS (13 checks)`, `O/p5/final3_--nogui.out` `ALL PASS (0
+checks)` and the two `skip:` lines (20:16:12 to 20:16:23).
+
+## The siblings: every entry of the menu, by its label
+
+| entry | on a tab that is not in front | what its log holds | here |
+|---|---|---|---|
+| `Copy filename` | reads the file name; no look at the tab | nothing | by the code; left |
+| `Open directory`, `Open circuit dir. term.`, `Open sim. dir. term.` | start a program outside xschem with the file's folder or the netlist folder | nothing | by the code (not started: a file manager, a terminal); left |
+| `Edit netlist` | looks at the tab without drawing it, shows the netlist, comes back | nothing; no file changed | by the code; a Limit of issue 2344; left |
+| `Save` | the cure | the tab's line, `xschem save`, the line of the tab in front again | rows `A`, `R`, `V` |
+| `Close tab` | issues 2292, 2328 | the tab's line, the close's, the line of the tab in front again | their suites |
+| `Detach to window` | the tab becomes a window, the tab in front stays | `xschem new_schematic detach .x1.drw`: its line names its tab; given again the log ends as the session | driven: guard rows `D1`, `D2`, green before and after; nothing built |
+| `Open symbol` / `Open schematic` | makes a tab with the other view and leaves it in front (or brings that view's tab in front) | **nothing** | driven (`O/p5/probe3_disp.out`, rows `O1`, `O2` of that run, taken out of the suite after it): finding F7 below; NOT built; DECIDE |
+
+So `Save` was the one entry that wrote a live line under another tab's line. `Detach to window`
+writes a live line too and names its tab in it.
+
+## Choices of my own in issue 2344
+
+**Card S1. With a Waveforms window's place in front before the menu, the place in front after the Save.**
+Asked: the ruling wants the rows "with the viewer's place in front before the menu too" and
+the line of the tab in front again after the save; the way back leads to the viewer's place,
+and a line of that place is what part 2 took out of `Close tab`.
+Chose: as `Close tab` since issue 2328: the way back is made (it ends the look at the tab), then
+the main window's own place comes in front (`main_window_current`), and the line written is
+that tab's. No line names the viewer's place. Where the saved tab is the tab the main window
+shows, its line stands before the save's and no second one follows (row `V3`).
+Others: `back` (the viewer's place stays in front, no line after the save's: the lines of the
+session's next work in the main window would then be carried out in the saved tab at a
+replay); the viewer's place's own line (a replay without a viewer stops there).
+Undo: the statement `if {[window_is_viewer $old]} { catch {main_window_current} }`.
+
+**Card S2. A Save that wrote nothing leaves the two lines of the tabs.**
+Asked: the read-only sheet says its sentence and saves nothing; the Save as form of a sheet
+never saved can be given up.
+Chose: the two lines are written whenever the entry acts on a tab that is not in front. Given
+again they bring that tab in front and the other one back and change nothing (rows `R1`, `R2`).
+The tab's line has to stand BEFORE the save's, and the entry cannot know before the form is
+answered whether a line follows.
+Others: `none` (no line of a tab where the save wrote none; the entry would then write the
+save's line itself).
+Undo: test `[save_readonly_case]` before the first `tab_line_log` for the read-only case.
+
+**Card S3. The rows give the log again on a SECOND COPY of the files, with the folder's name turned in the log.**
+Asked: the ruling's rows ("after the log is given again on a second copy of the files").
+Chose: `fixture <name>` writes one more folder with the two sheets and its own library list;
+the session's log is copied with the first folder's name turned into the second's
+(`second_copy_log`) and given again there in a fresh xschem; the files of both folders are
+compared byte for byte with what they were (`fxget`, `fxdiff`).
+Others: putting the first folder's files back and giving the log again there (as the suite of
+issue 2292 does for its rows that save).
+Undo: none needed; a row's matter.
+
+**Card S4. No tip-of-the-day question for issue 2344.**
+Asked: "a tip question only if a designer will notice the thing at the sheet".
+Chose: none. The sheet, the file written and the tab in front are what they were; the change is
+two lines in the log (and in the Command window's pane, which mirrors it).
+Others: one question under the session log's topic.
+
+**Card S5. `Open symbol` / `Open schematic` is not built.**
+Asked: the ruling's siblings are the entries that act on a tab not in front "and write a live
+line"; an entry that writes nothing and changes no file is a Limit.
+Chose: not built, measured, named in issue 2344's Limits and its Open list, and put to the
+driver (F7). It writes no line, so it is outside the ruling's words; but it is not harmless as
+the netlist's entry is: it makes a tab or changes the tab in front.
+Others: build it in this pass (the line of the tab's making, `xschem new_schematic create {1}
+<file>`, as the tab bar's `+` since issue 2292; the tab's line where it only brings a tab in
+front; and a line for the `xschem set netlist_type symbol` it runs after the making; rows of
+its own).
+
+## Findings
+
+### F7 MEDIUM as driven, older, a hand's road (not built; DECIDE): the tab menu's `Open symbol` / `Open schematic` writes no line
+
+`O/p5/probe3_disp.out`, rows `O1`, `O2` (19:51:40 to 19:52:45; the run also holds a probe row
+`O3` of mine that stood at a box and ended at its `timeout 60`, status 124, with two undo
+folders left under its own scratch folder: the probe's fault, taken out).
+
+- The session: two tabs (`tb.sch` in front, `t2.sch`), `tab_ctx_cmd .tabs.x1 {open
+  <...>/t2.sym schematic}`: a third tab `.x2.drw` with `t2.sym` is made and is in front; a wire
+  typed next is drawn there (`sheets {tb.sch:1:1 t2.sch:1:1 t2.sym:1:1}`). The log's lines
+  after the head: `xschem wire 100 100 200 100`, alone.
+- That log given again: no tab is made (`places 2`), and the wire is drawn in `tb.sch`
+  (`sheets {tb.sch:2:1 t2.sch:1:1}`).
+
+The same on the tab in front (by the code: the arm does not ask which tab is in front). Not
+driven: the road where the other view is in a tab already (the arm brings it in front with the
+bare switch, which writes no line); what a save made in the new tab writes at a replay.
+
+## Gaps I know of
+
+- Not driven: `Save` on a tab not in front whose sheet was never saved (the Save as form); a
+  tab one level down in a block; a real right click with a pointer (the rows call
+  `tab_ctx_cmd` with the tab's button, as the suites of issues 2292 and 2328 do).
+- The rows `M1`, `M2` hold one state of a separate schematic window (it is in front before the
+  menu, the saved tab is not shown). A separate window that is NOT in front, and a tab that
+  was detached, were not driven.
+- The four entries that start a program or copy a name were read, not started.
+
+# The build and the runs of the repair pass (ruling 7), what the driver must decide, my own runs
+
+## The build
+
+- `make -C src`, serial, niced, behind the guard, after the two C repairs (19:45:40 to 19:45:42):
+  rc 0; `xinit.o` and `util.o` compiled, the link; one warning, the old one (`util.c:222`,
+  `-Wdiscarded-qualifiers` in `my_strndup`); `O/p5/make1.out`. `make -q` exit 0 then.
+- The `save` arm is Tcl, read at xschem's start: no build for it.
+- At the end: `make -C src` behind the guard (20:30:35): "Nothing to be done for 'all'", rc 0, no
+  warning; `make -q` exit 0; the binary is the one of 19:45:42 that every run of the pass after
+  the two C repairs used (`O/p5/make_end.out`).
+
+## The runs on the copy as it stands
+
+All through `tests/headless/run_suites.sh` on a private display, one start at a time.
+
+- **The whole list of part 2 with the new suite** (`O/p5/batch.sh`; 19:56:57 to 20:15:20; lines
+  in `O/p5/batch.txt` and `O/p5/batch_fences.txt`, the outputs in `O/p5/runs/`, the table in
+  `O/p5/runs_summary.txt`): the family of `O2.md`, 45 suites on three arms, 135 runs: with a
+  display 45 PASS, with the session log on 45 PASS, without a display 41 PASS and 4 that skip
+  themselves there (`test_context_menu_log`, `test_close_other_window_1720`, `test_select_at`,
+  `test_multi_window`); 0 FAIL, 0 TIMEOUT. The fences, 5 suites on two arms: 10 PASS.
+- Checks without a display / with one / with the session log on, from that run: part 2's suite
+  15 / 26 / 26; the new suite 0 / 11 / 11 (and 0 / 13 / 13 after the rows `M`, run again alone:
+  `O/p5/final3_*.out`); the suite of issue 2292 0 / 49 / 49; of issue 2303 27 / 127 / 431;
+  of issue 2313 0 / 74 / 74; of issue 1950 12 / 33 / 33; of issue 2197 3 / 12 / 12;
+  `test_startup_quiz` 825 / 910 / 910; `test_home_isolation` 123 / 123 / 123;
+  `test_issue_stamp` 102 / 102 / 102.
+- **The rest of part 1's family and the fences of a registration** (`O/p5/batch3.sh`, after the
+  rows `M` were added): 24 suites on three
+  arms, 72 runs (20:16:41 to 20:28): with a display 24 PASS, with the session log on 24 PASS,
+  without a display 15 PASS and 9 that skip themselves there; 0 FAIL, 0 TIMEOUT.
+  `test_suite_watchdog_1403` (40 / 40), `test_registered_banner_1626` (10 / 10),
+  `test_home_isolation` (123 / 123) and `test_issue_stamp` (102 / 102) without a display and
+  with one: 8 PASS (to 20:30:22). `O/p5/batch3.txt`, `O/p5/batch3_fences.txt`,
+  `O/p5/runs3_summary.txt`, the outputs in `O/p5/runs3/`.
+- **The stamp check** (`tclsh tests/headless/issue_stamp.tcl`): `ISSUE-STAMP: ok (0 problems)` after the
+  last edit of the two issue files (20:30:38).
+
+## What the driver must decide
+
+1. **F7** (`Open symbol` / `Open schematic` of the tab menu write no line; the lines after them
+   land in another sheet at a replay): an issue of its own with a build (`line`), or the Limit
+   it is now. Outside ruling 3's words (it writes no live line), so not built.
+2. Card S1: with a Waveforms window's place in front before the menu, the main window's place
+   is in front after the Save (as `Close tab`); the other is `back`.
+3. Card S2: a Save that wrote nothing leaves the two lines of the tabs; the other is `none`.
+4. Card S4: no tip-of-the-day question for issue 2344.
+5. Issue 2344's stamp says `open=4` (its Open list has four entries: three CONFIRM, one
+   DECIDE); issue 2328's stays `open=3`. The wording of both Open lists is the driver's.
+
+## About my own runs (the repair pass)
+
+- Own work from 19:40:47 to 20:31 by `date`. The guard never waited (no line `ok_to_run: waited`
+  in the runners' files, none seen at a start by hand).
+- Every start (one build, the suites' runs, the two runners, the Before run) went through `sh
+  /home/analog/gbs15/R15/ok_to_run.sh && nice -n 15 ionice -c 3 ...`, one process tree at a
+  time, on a private display (`env -u DISPLAY AUDIT_DISPLAY=private`), with
+  `TMPDIR=/home/analog/t15/o`.
+- `/home/analog/g15l`: one start, the Before run of the new suite's rows (20:15:47, 4 s), with
+  my copy's suite and that copy's binary; nothing was written there (the suite's scratch folder
+  is under my copy's `tests/headless/.scratch`).
+- A probe row of mine (`O3` in `O/p5/probe3_disp.out`) stood at a box and ended at its own
+  `timeout 60`; no signal was sent. Two bounded waits on a runner's file were moved to the
+  background by the harness and ended by themselves; nothing else ran beside a runner.
+- `/tmp/Xschem.log*`, read only: the newest before my first start and after my last is
+  `/tmp/Xschem.log.9` of 17 December 14:18:32. No start of mine wrote there.
+- Autosave files in the copy outside `tests/headless/.scratch`: 0. The temp folder at
+  the end: empty.
+- Nothing was written in `~/.xschem`, `~/.spiceinit`, `/tmp/Xschem.log*`, another agent's copy
+  or folder. No folder `/tmp/xschem_emergencysave_*` was listed or removed. No simulation was
+  started. No permission check refused a step. No commit, no stash, no reset, no sub-agent, no
+  signal sent. `doc/claude/issues/NUMBERING.md` is not edited.
+- `git status --short` at the end:
+  ```
+   M doc/claude/left_1915_batch/receipts/R15-O-fix.md
+   M doc/claude/specs/action_log_absorb.md
+   M src/util.c
+   M src/xinit.c
+   M src/xschem.tcl
+   M tests/run_regression.tcl
+  ?? doc/claude/issues/2328-session-log-a-held-click-inside-a-scope-and-close-tab-beside-a-waveforms-window.md
+  ?? doc/claude/issues/2344-tab-menu-save-on-a-tab-that-is-not-in-front-names-its-tab-in-the-session-log.md
+  ?? tests/headless/test_held_click_in_scope_close_tab_beside_viewer_2328.tcl
+  ?? tests/headless/test_tab_menu_save_names_its_tab_2344.tcl
+  ```
+
+# Second repair pass (17 December)
+
+After the closing read of the repair pass (`/home/analog/gbs15/driver/verify15_O2c.md`, findings
+C1 to C6) the driver's rulings 12 to 14 (the third section of
+`/home/analog/gbs15/R15/rulings15_O2.md`) are this pass's whole list. Started 20:52:35 on the copy
+as the repair pass left it (the files of that hand-over kept by the driver in
+`/home/analog/gbs15/R15/snap_O6/`). My folder: `/home/analog/gbs15/R15/O/p6/`. Against that
+snapshot four files differ, and this receipt (this section appended): `src/xschem.tcl`
+(`O/p6/second_pass_code.diff`: 32 lines added, none removed or changed), the suite of issue 2344
+(`O/p6/second_pass_suite.diff`: 107 added, 14 removed), issue 2328's file (`O/p6/2328_issue.diff`:
+11 added) and issue 2344's (`O/p6/2344_issue.diff`: 141 added, 54 removed). No C changed: no
+build.
+
+## What is built
+
+| ruling | what | where | rows, red first |
+|---|---|---|---|
+| 12 (C1, CURE, issue 2344) | `Open symbol` / `Open schematic` write the line that makes their tab, or the line of the tab they bring in front | the `open` arm of `tab_ctx_cmd`, `src/xschem.tcl` | `F1`, `F1R`, `F2`, `F2R`, `F3`, `F3R` (the closing read's `f7s`, `f7b`, `f7c`, each with a save and its log given again) |
+| 13 (C2, the `save` arm) | where the tab asked for could not be looked at, nothing is saved and one sentence names the cure | the `save` arm of `tab_ctx_cmd`; `tab_save_busy_say` (new) | `B1` |
+| 13 (the `close` arm) | NOT touched | a Limit of issue 2344 by name; its Open list, entry 3 | none |
+| 14 (C3; C6) | one Limit more in issue 2328; the three lines of the papers | the two issue files | none |
+
+### Ruling 12: the `open` arm
+
+Read first: a door into a new tab writes the line that makes its tab (issue 2171:
+`open_sub_schematic <name>` for a block's door; the engine's `xschem load_new_window {<file>}`
+for a file's door), and since issue 2292 the tab bar's `+` writes its own command through
+`tab_door_state` / `tab_door_log` (the live line where a tab came of the press, `# declined:
+<line>` where none did); a hand's change of tab writes that tab's line (`tab_by_hand`,
+`tab_line_log`). The arm now does both, with the same two helpers:
+
+```tcl
+      if {$found} {
+        set before_ [xschem get current_win_path]
+        xschem new_schematic switch $tabname {} 1 ;# draw
+        if {$before_ ne $tabname && [xschem get current_win_path] eq $tabname} { catch {tab_line_log} }
+      } elseif {[hi_descend_house_full]} {
+        newwin_no_place   ;# issue 2000: no place: said, and this tab keeps its kind
+      } else {
+        set st_ [tab_door_state]
+        xschem new_schematic create {1} $counterpart
+        catch {tab_door_log [list xschem new_schematic create 1 $counterpart] $st_}
+        if {$filetype ne {symbol} } { xschem set netlist_type symbol}
+      }
+```
+
+Added: the three statements with `before_`, `st_` and `tab_door_log`, and the comment above the
+`if`. The line written is `xschem new_schematic create 1 <file>` (the file by its whole path, as
+the arm hands it to the command).
+
+### Ruling 13: the `save` arm, and what a hand reaches
+
+```tcl
+      set old [xschem get current_win_path]
+      xschem new_schematic switch $win_path {} 0 ;# no draw
+      if {[xschem get current_win_path] ne $win_path} { tab_save_busy_say $filename ; return }
+```
+
+(the third statement and its comment are new; what follows is the repair pass's) and
+
+```tcl
+proc tab_save_busy_say {f} {
+  set name {that tab} ; if {$f ne {}} { set name "'[file tail $f]'" }
+  if {[info procs ciw_echo] ne {}} {
+    catch {ciw_echo "Save of $name: nothing was saved. This window is busy with another command, so the tab could not be brought up for its save. Let the command under way end (close its dialog, or wait for it), then choose Save in the tab's menu again." error}
+  }
+  catch {xschem::field_say "NOT saved: let the command under way end, then Save again (this window is busy: $name)"}
+  return 0
+}
+```
+
+beside `save_door`, in the form of `newwin_busy_say` (the whole sentence in the Command window,
+the short form, the way out first, in the status line).
+
+**Can a hand reach the tab's menu in a window that is busy? Yes, where no form holds the
+pointer.** `O/p6/busy_hand.tcl`, one xschem on a private display (`:203`, openbox), the sheets
+copies in `O/p6/busy_fx`, a REAL right click and a REAL click by the X server's own test events
+(`O/p6/xt.py`, the helper of part 2's hand tries; it refuses any display that is not an Xvfb of
+this machine); 20:57:52 to 20:58:16, on the code after the cure; `O/p6/busy_hand.txt`:
+
+- A, the window marked busy by script (`xschem wait_mark`, the mark a point of a campaign puts
+  on its window), nothing holding the pointer: the right click on the other tab raised the
+  menu, the click on `Save` pressed it; no file written (`tb.sch=5435a29b t2.sch=3dd329e8`, both
+  still unsaved), the status line and the Command window hold the sentence.
+- A2, the window free again (a control): the menu, `Save`: `t2.sch` written (`3d903b0b`), `tb.sch`
+  not.
+- B, the window marked busy and a toplevel holding a grab (a stand-in for a form that takes the
+  pointer): the right click raised no menu.
+
+Not driven: a real point of a campaign; which of xschem's own forms hold a grab.
+
+### Ruling 14: the papers
+
+- Issue 2328, Limits: one bullet more, by name: a press whose command is the refused way down
+  AND more work loses the line of that work where a click was held (the closing read's C3, its
+  rows `tw2`, `tw1`, `tw0`).
+- Issue 2344 (C6): the "Not driven" of a never-saved tab and of a tab one level down now says
+  they were driven by script and hold, with what each log holds; the Limit of `Open symbol`
+  with its "was not driven" is gone (the entry is cured, and what a save wrote is in "What a
+  user did and saw"); the closing read's C4 (a wire drawn by hand: one line of the written
+  file differs) and C5 (after a replay the main window shows the saved tab) are Limits.
+- Issue 2344 says what it covers now (three things: the `Save`, the two `Open` entries, the
+  `Save` in a busy window); `Close tab` in a busy window is a Limit by name and entry 3 of its
+  Open list; the stamp says `open=6` and the Open list has six entries.
+
+## Rows, and how each was seen red
+
+All in `tests/headless/test_tab_menu_save_names_its_tab_2344.tcl` (its head says what it covers
+now). On the copy as the repair pass left it, before either change (20:55:44 to 20:55:51, a
+private display): `O/p6/red_disp.out` `RESULT: 7 FAILED (14 passed)`, the seven new rows and no
+other:
+
+- `B1`: in the busy window `tb.sch` (the tab in front) was written, the log holds `xschem save`,
+  the status line holds the pointer's line and the Command window no sentence;
+- `F1`: the log after the tabs' lines is `xschem wire 0 0 70 0`, `xschem save`; `F1R`, given
+  again on a second copy: `places 2`, the wire in `tb.sch`, **`tb.sch` written**, `t2.sym` not;
+- `F2`, `F2R`: the same for `Open schematic` on a symbol's tab (`tb.sch` written at the replay);
+- `F3`: no line of the tab that came in front; `F3R`: the wire in `tb.sch`, `tb.sch` written.
+
+`F4` (a guard: the symbol's tab is in front already, no line) was green there. After the two
+changes (20:56:25 to 20:56:31): `O/p6/green1_disp.out` `ALL PASS (21 checks)`.
+
+`F5`, `F5R` (`Open symbol` with a separate schematic window open beside the tabs, where issue
+2313's writer writes too) were written after the cure and are green on it (`O/p6/f5_disp.out`
+`ALL PASS (23 checks)`): the line that makes the tab stands once. Seen red on the code before
+the part (the built copy `/home/analog/g15l` at `19669cae7`, one run with
+`XSCHEM=/home/analog/g15l/src/xschem` and my copy's suite, 21:18:45 to 21:18:51):
+`O/p6/before_g15l_disp.out` `RESULT: 15 FAILED (8 passed)`, red `A1 A2 R1 V1 V2 V3 B1 F1 F1R F2
+F2R F3 F3R F5 F5R`, green the guards `A3 R2 M1 M2 F4 D1 D2` and `Z`. There `F5`'s log ends
+`xschem new_schematic switch .drw`, `xschem wire 0 0 70 0`, `xschem save`, and `F5R` writes
+`tb.sch`.
+
+## Choices of my own
+
+**Card O1. The line of the tab that `Open symbol` / `Open schematic` makes.**
+Asked: "what a door into a new tab writes (issue 2171's line that makes the tab)".
+Chose: the entry's own command, `xschem new_schematic create 1 <file>`, through `tab_door_log`,
+as the tab bar's `+` writes its own command since issue 2292. Given again it makes the tab with
+the same file and leaves it in front, and it asks no `Already open`, as the entry asks none.
+Others: `xschem load_new_window {<file>}` (the line of a load into a new tab; another command
+than the entry runs).
+Undo: the two statements with `st_` and `tab_door_log`.
+
+**Card O2. No line for the `xschem set netlist_type symbol` the arm runs after the making.**
+Asked: the arm sets the new tab's kind after `create` where the entry's tab is a schematic.
+Chose: no line. By the code the load of a symbol's file sets that kind itself
+(`load_schematic()`, `src/save.c`: a file that reads as a symbol, or a name ending in `.sym`
+that is not there yet), so the tab a replay makes has it. Rows `F1R`, `F2R`: the file
+written at the replay is byte for byte the session's.
+Others: a second live line.
+Undo: none (nothing built).
+
+**Card O3. Where the view is in a tab already, a line only where the tab in front changed.**
+Chose: the rule of `tab_by_hand` (a click on a tab that is in front writes nothing): row `F4`.
+Others: the line always.
+
+**Card B1. How the `save` arm knows that the look was refused, and what it says.**
+Asked: "where the switch to the asked tab was refused (a busy window)".
+Chose: the place in front after the switch is not the tab asked for (the test the repair pass's
+`$other` already made); the arm returns before anything else. The sentence is one, in the form
+of `newwin_busy_say`; it names the tab's file.
+Others: asking the window's busy count (`xschem get semaphore`) before the switch.
+Undo: the one statement in the arm; the proc.
+
+**Card B2. `Edit netlist` is left.** By the code the entry makes the same look, which a busy
+window refuses the same way, and then shows the netlist of the tab in front. It writes nothing
+and changes no file; the ruling names the `save` arm alone. A Limit of issue 2344; F8 below.
+
+**Card T. No tip-of-the-day question.** A designer meets the sentence of a refused `Save` only in
+a busy window; the rest is the log's.
+
+## Gaps I know of
+
+- `Open symbol` / `Open schematic`: not driven with a Waveforms window's place in front before
+  the menu, with a separate schematic window IN FRONT before the menu (one open beside the
+  tabs: rows `F5`, `F5R`), at a full house, in a busy window, and by a real right click.
+- `B1` holds the window busy by the script's mark; the real pointer's try (above) ran on the
+  cured code only.
+- The closing read's rows `nsv`, `nsg`, `lvl` (a never-saved tab, the tab one level down) are in
+  no row of the suite.
+
+## Findings
+
+### F8 LOW, older, by the code (not driven, not built): `Edit netlist` of the tab menu in a busy window shows the netlist of the tab in front
+
+The `netlist` arm of `tab_ctx_cmd` makes the look the `save` arm makes and goes on whatever is in
+front. It writes nothing and changes no file.
+
+## What the driver must decide
+
+1. F8: a Limit (as now), or the sentence of the `save` arm there too.
+2. Card O1: the form of the line that makes the tab (the entry's own command, built).
+3. Issue 2344's Open list has six entries now (`open=6`): two kept from before, `Close tab` in
+   a busy window (DECIDE, the measurement in its Limit), the `Save` in a busy window, the form
+   of the `Open` entries' line, no tip question. Their wording is the driver's.
+
+## The runs on the copy as it stands
+
+All through `tests/headless/run_suites.sh` on a private display, one start at a time; without a
+display / with one / with the session log on.
+
+- **The whole list of part 2** (`O/p6/batch.sh`; 21:00:13 to 21:18:11; `O/p6/batch.txt`,
+  `O/p6/batch_fences.txt`, the outputs in `O/p6/runs/`, the table in `O/p6/runs_summary.txt`):
+  the family of `O2.md`, 45 suites on three arms, 135 runs: with a display 45 PASS, with the
+  session log on 45 PASS, without a display 41 PASS and 4 that skip themselves there; 0 FAIL,
+  0 TIMEOUT. The fences, 6 suites on two arms (`test_suite_watchdog_1403` and
+  `test_registered_banner_1626` among them, both run after the rows `F5` were in the suite):
+  12 PASS.
+- From that run: part 2's suite 15 / 26 / 26; the suite of issue 2344 0 / 21 / 21, and with the
+  rows `F5`, `F5R`, run again alone, 0 (the two `skip:` lines) / 23 / 23 (`O/p6/final_--nogui.out`,
+  `O/p6/f5_disp.out`, `O/p6/final_--logdir.out`); the suite of issue 2171 8 / 8 / 44; of issue
+  2292 0 / 49 / 49; of issue 2303 27 / 127 / 431; `test_issue_stamp` 102 / 102 / 102.
+- **The stamp check** (`tclsh tests/headless/issue_stamp.tcl`) after the last edit of the two
+  issue files (21:19): `ISSUE-STAMP: ok (0 problems)`.
+- Not run in this pass: the rest of part 1's family (the 24 suites of the repair pass's second
+  runner).
+
+## About my own runs (the second repair pass)
+
+- Own work from 20:52:35 to 21:20 by `date`. The guard never waited (no line `ok_to_run: waited` in the runner's files, none at
+  a start by hand).
+- Every start (the suite's runs, the probe with the real pointer, the runner) went through `sh
+  /home/analog/gbs15/R15/ok_to_run.sh && nice -n 15 ionice -c 3 ...`, one process tree at a
+  time, on a private display, with `TMPDIR=/home/analog/t15/o`. No build (no C changed);
+  `make -q -C src`: exit 0, the binary of 19:45:42.
+- The probe `O/p6/busy_hand.tcl` ran through `tests/headless/gated_xschem.sh` (a throwaway
+  HOME, a private display); its sheets and its undo folder are under `O/p6/`.
+- `/tmp/Xschem.log*`, read only: the newest before my first start and after my last is `/tmp/Xschem.log`
+  of 17 December 20:36:51, older than this pass (the closing read names it: an xschem of another
+  tree). No start of mine wrote there.
+- Autosave files in the copy outside `tests/headless/.scratch`: 0. The temp folder at
+  the end: empty.
+- Nothing was written in `~/.xschem`, `~/.spiceinit`, `/tmp/Xschem.log*`, another agent's copy
+  or folder; `/home/analog/g15l` was not started in this pass. No folder
+  `/tmp/xschem_emergencysave_*` was listed or removed. No simulation was started. No permission
+  check refused a step. No commit, no stash, no reset, no sub-agent, no signal sent.
+  `doc/claude/issues/NUMBERING.md` is not edited.
+- `git status --short` at the end:
+  ```
+   M doc/claude/left_1915_batch/receipts/R15-O-fix.md
+   M doc/claude/specs/action_log_absorb.md
+   M src/util.c
+   M src/xinit.c
+   M src/xschem.tcl
+   M tests/run_regression.tcl
+  ?? doc/claude/issues/2328-session-log-a-held-click-inside-a-scope-and-close-tab-beside-a-waveforms-window.md
+  ?? doc/claude/issues/2344-tab-menu-save-on-a-tab-that-is-not-in-front-names-its-tab-in-the-session-log.md
+  ?? tests/headless/test_held_click_in_scope_close_tab_beside_viewer_2328.tcl
+  ?? tests/headless/test_tab_menu_save_names_its_tab_2344.tcl
+  ```
