@@ -27,6 +27,12 @@
 #       stand one grid pitch apart, a wire on each): the note of the press is still there for
 #       the route that is kept, and the sentence counts the route that is kept, not the
 #       routes that were taken back on the way
+#   D*  a block dragged by the pitch of its pins, which the END can only follow with its
+#       last route (the rigid relay): the steps that tidy that route up afterwards
+#       (fluid_manhattanize_relay_diagonals() and what it calls, src/move.c) leave a run the
+#       user drew to a free end as copper from the pin to that end, also where the run was
+#       picked together with the block and goes with it, and where a wire label stands on
+#       the inside of it; and what is as before
 #   P*  the sentence (with a display: the Command window is told nothing without one)
 #   L*  the session log (with --logdir): the drag's lines given again in a fresh xschem
 #
@@ -422,6 +428,390 @@ if {!$GUI} {
     }
 }
 
+# ---------------------------------------------------------------- D: a block dragged by the pitch of its pins
+# b9, a block of this suite's own (its symbol is written into the scratch folder): a box 260
+# wide and 100 high with five pins on its left side, one above the other and 20 apart, and
+# one pin, Z, on its right side, level with the uppermost of the five. Placed in memory at
+# 1000,300 the five stand at 850,260 .. 850,340 and Z at 1150,260. Each of the five has a
+# wire 60 to the left, to a net label of its own, so b9 dragged by 20 up or down lands every
+# one of them on the row of its neighbour's wire: the END's first two routes change what is
+# connected and are taken back, and the rigid relay is the route that is kept. What `what`
+# draws beside that:
+#   z_down   a net label on Z, and the tail from Z straight down along the box's side to a
+#            free end at 1150,340
+#   z_right  a net label on Z, and the tail from Z to the right, to a free end at 1230,260
+#   z_left   a net label on Z, and the tail from Z to the left, to a free end at 1070,260
+#   z_bent   a net label on Z, and a tail of two wires: to the right as far as 1230,260 and
+#            from there up to a free end at 1230,200
+#   z_only   the tail of z_down and no label: nothing else stands at Z
+#   z_two    no label, and two tails from Z: the one of z_down and the one of z_right
+#   z_up     a net label on Z, and the tail from Z straight up to a free end at 1150,180
+#   z_branch the label and the tail of z_down, and a branch from the inside of the tail, at
+#            1150,300, to the right, to a free end at 1230,300
+#   z_ring   a net label on Z, and four wires that leave Z to the right and come back to it
+#            from below (by 1230,260, 1230,340 and 1150,340): a ring with no free end
+#   z_under  a net label on Z and, below the box, three wires of Z's net end to end between
+#            two more labels of that net (900,380 .. 1000,380 .. 1000,360 .. 1100,360)
+#   a0_up    the tail from the uppermost left pin straight up to a free end at 850,180
+#   a4_down  the tail from the lowest left pin straight down to a free end at 850,420
+#   z_named  the label and the tail of z_right, and a wire label of the same net (devices/
+#            lab_wire) standing on the inside of the tail, at 1190,260
+#   z_onto   (autotrim off) the label and the tail of z_right, and a short upright wire
+#            (1230,250 .. 1230,270) on whose inside the tail's far end stands
+#   bare     neither label nor tail at Z
+set BLK26 [file join $scratch blk_2326.sym]
+wfile $BLK26 "v {xschem version=3.4.6 file_version=1.2}
+G {}
+K {type=subcircuit
+format=\"@name @pinlist @symname\"
+template=\"name=x1\"}
+V {}
+S {}
+E {}
+L 4 -130 -50 130 -50 {}
+L 4 -130 50 130 50 {}
+L 4 -130 -50 -130 50 {}
+L 4 130 -50 130 50 {}
+B 5 -152.5 -42.5 -147.5 -37.5 {name=A0 dir=inout}
+L 4 -150 -40 -130 -40 {}
+B 5 -152.5 -22.5 -147.5 -17.5 {name=A1 dir=inout}
+L 4 -150 -20 -130 -20 {}
+B 5 -152.5 -2.5 -147.5 2.5 {name=A2 dir=inout}
+L 4 -150 0 -130 0 {}
+B 5 147.5 -42.5 152.5 -37.5 {name=Z dir=inout}
+L 4 130 -40 150 -40 {}
+B 5 -152.5 17.5 -147.5 22.5 {name=A3 dir=inout}
+L 4 -150 20 -130 20 {}
+B 5 -152.5 37.5 -147.5 42.5 {name=A4 dir=inout}
+L 4 -150 40 -130 40 {}"
+proc block {what} {
+    xschem instance $::BLK26 1000 300 0 0 {name=b9}
+    set i 0
+    foreach y {260 280 300 320 340} {
+        xschem wire 850 $y 790 $y ; xschem instance devices/lab_pin 790 $y 0 0 "name=l8$i lab=XL$i" ; incr i
+    }
+    set zlab { xschem instance devices/lab_pin 1150 260 2 0 {name=l96 lab=XZ} }
+    switch -- $what {
+        z_down  { eval $zlab ; xschem wire 1150 260 1150 340 }
+        z_right { eval $zlab ; xschem wire 1150 260 1230 260 }
+        z_left  { eval $zlab ; xschem wire 1150 260 1070 260 }
+        z_bent  { eval $zlab ; xschem wire 1150 260 1230 260 ; xschem wire 1230 260 1230 200 }
+        z_only  { xschem wire 1150 260 1150 340 }
+        z_two   { xschem wire 1150 260 1150 340 ; xschem wire 1150 260 1230 260 }
+        z_up    { eval $zlab ; xschem wire 1150 260 1150 180 }
+        z_branch { eval $zlab ; xschem wire 1150 260 1150 340 ; xschem wire 1150 300 1230 300 }
+        z_ring  { eval $zlab ; xschem wire 1150 260 1230 260 ; xschem wire 1230 260 1230 340
+                  xschem wire 1230 340 1150 340 ; xschem wire 1150 340 1150 260 }
+        z_under { eval $zlab
+                  xschem instance devices/lab_pin 900 380 0 0 {name=l97 lab=XZ}
+                  xschem instance devices/lab_pin 1100 360 2 0 {name=l98 lab=XZ}
+                  xschem wire 900 380 1000 380 ; xschem wire 1000 380 1000 360 ; xschem wire 1000 360 1100 360 }
+        z_named { eval $zlab ; xschem wire 1150 260 1230 260
+                  xschem instance devices/lab_wire 1190 260 0 0 {name=l99 lab=XZ} }
+        z_onto  { set ::autotrim_wires 0 ; eval $zlab ; xschem wire 1150 260 1230 260
+                  xschem wire 1230 250 1230 270 }
+        a0_up   { xschem wire 850 260 850 180 }
+        a4_down { xschem wire 850 340 850 420 }
+        bare    { }
+        default { error "no block shape $what" }
+    }
+    xschem unselect_all ; xschem set_modify 0 ; xschem zoom_full ; update idletasks
+    set ::CIW {}
+}
+# the wires at b9 (right of x = 700; the bench's own stand far to the left) that stand on
+# nothing: neither end on another wire, on a pin of b9 or on a label
+proc loose {} {
+    set ws {} ; set o {}
+    foreach w [wl] { lassign [split $w ,] a b c d ; if {$a >= 700 && $c >= 700} { lappend ws $w } }
+    set pins {}
+    lassign [at_of b9] bx by
+    foreach {dx dy} {-150 -40 -150 -20 -150 0 -150 20 -150 40 150 -40} { lappend pins [list [expr {$bx + $dx}] [expr {$by + $dy}]] }
+    foreach y {260 280 300 320 340} { lappend pins [list 790 $y] }
+    lappend pins {1150 260}
+    foreach w $ws {
+        lassign [split $w ,] a b c d
+        set held 0
+        foreach {x y} [list $a $b $c $d] {
+            foreach q $pins { lassign $q qx qy ; if {$qx == $x && $qy == $y} { set held 1 } }
+            foreach v $ws { if {$v ne $w && [on_wire $v $x $y]} { set held 1 } }
+        }
+        lassign [split $w ,] a b c d
+        foreach v $ws { if {$v ne $w} { lassign [split $v ,] e f g h ; if {[on_wire $w $e $f] || [on_wire $w $g $h]} { set held 1 } } }
+        if {!$held} { lappend o $w }
+    }
+    return $o
+}
+# how many closed loops the wires make: the wires (one more for each end of another wire
+# that stands inside a wire), less the places where wires end, plus the pieces of copper
+proc loops {} {
+    set ws [wl] ; set e [llength $ws] ; array set vert {} ; set n 0
+    foreach w $ws {
+        lassign [split $w ,] a b c d
+        set vert($a,$b) 1 ; set vert($c,$d) 1
+        set comp($w) [incr n]
+    }
+    foreach w $ws {
+        lassign [split $w ,] a b c d
+        array unset inside
+        foreach v $ws {
+            if {$v eq $w} { continue }
+            lassign [split $v ,] p q r s
+            foreach {x y} [list $p $q $r $s] {
+                if {[on_wire $w $x $y]} {
+                    if {!(($x == $a && $y == $b) || ($x == $c && $y == $d))} { set inside($x,$y) 1 }
+                    set from $comp($v) ; set to $comp($w)
+                    if {$from != $to} { foreach u $ws { if {$comp($u) == $from} { set comp($u) $to } } }
+                }
+            }
+        }
+        incr e [array size inside]
+    }
+    array set cs {} ; foreach w $ws { set cs($comp($w)) 1 }
+    expr {$e - [array size vert] + [array size cs]}
+}
+# The lines of the END's trace that say which wire the step for a moved pin's feed took, for
+# the move that was made: each as `x1 y1 x2 y2` of the wire before it was laid anew.
+proc feeds {steps} {
+    set f [file join $::scratch feeds_2326.trace]
+    xschem fluid_trace start $f
+    set rc [catch {uplevel #0 $steps} e]
+    update idletasks
+    xschem fluid_trace stop
+    set t [rbin $f]
+    file delete $f
+    if {$rc} { error $e }
+    set i [string last {what=END} $t]
+    if {$i < 0} { return {no END in the trace} }
+    set o {}
+    foreach l [split [string range $t $i end] \n] {
+        if {[regexp {bodycross: feed \[([-0-9. ]+)\] of moved pin} $l -> w]} { lappend o $w }
+    }
+    return $o
+}
+# the wires of the sheet that are not wires of the five left pins: left in ::LEAD26
+proc block_lead_alone {ws} {
+    set o {}
+    foreach w $ws { lassign [split $w ,] a b c d ; if {$a >= 1100 && $c >= 1100} { lappend o $w } }
+    set ::LEAD26 [lsort $o]
+}
+# One scene of b9: the shape drawn, the steps made. Answers where b9 stands, whether copper
+# joins the pin (as it stands after the steps) to the free end, whether the free end is still
+# the end of a wire, the wires that stand on nothing, the closed loops, what the Command
+# window was told about a removed wire, then whether `u` gives the wires of before the steps
+# in ONE step with b9 back at its place, and `U` the wires of after them.
+proc bscene {what steps pdx pdy fx fy} {
+    begin_case ; profile user
+    block $what
+    set ::W0 [wl]
+    uplevel #0 $steps ; update idletasks
+    set ::W1 [wl]
+    lassign [at_of b9] bx by
+    set o [list [at_of b9] [joined [expr {$bx + $pdx}] [expr {$by + $pdy}] $fx $fy] [has_end $fx $fy] [loose] [loops] [said]]
+    ukey ; lappend o [expr {[wl] eq $::W0 && [at_of b9] eq {1000 300}}]
+    Ukey ; lappend o [expr {[wl] eq $::W1}]
+    return $o
+}
+# the net of each of b9's six pins, as the netlist names it
+proc nets9 {} { lrange [xschem instance_nodemap b9] 1 end }
+# One scene of b9 with wires picked beside it: b9 picked by a click, a wire at each place of
+# `picks` by a Shift-click, then the steps. Answers how many things were selected, where b9
+# stands, whether copper joins Z (as it stands after the steps) to the free end named, whether
+# that is still the end of a wire, the wires that stand on nothing, the closed loops, what the
+# Command window was told about a removed wire, whether b9's pins are on the nets of before,
+# then whether `u` gives the wires of before the steps in ONE step with b9 back at its place,
+# and `U` the wires of after them. ::NETS9 the nets of b9's pins after the steps.
+proc bscene_sel {what picks steps fx fy} {
+    begin_case ; profile user
+    block $what
+    set ::W0 [wl] ; set n0 [nets9]
+    clickat 1000 300
+    foreach {x y} $picks { shift_click $x $y }
+    set ns [nsel]
+    uplevel #0 $steps ; update idletasks
+    set ::W1 [wl] ; set ::NETS9 [nets9]
+    lassign [at_of b9] bx by
+    set o [list $ns [at_of b9] [joined [expr {$bx + 150}] [expr {$by - 40}] $fx $fy] [has_end $fx $fy] [loose] [loops] [said] [expr {$::NETS9 eq $n0}]]
+    ukey ; lappend o [expr {[wl] eq $::W0 && [at_of b9] eq {1000 300}}]
+    Ukey ; lappend o [expr {[wl] eq $::W1}]
+    return $o
+}
+group D {
+    foreach {tag what steps pdx pdy fx fy at words} {
+        D1 z_down  {dragby 1000 300 0 20}    150 -40 1150 340 {1000 320} {a label on Z and the tail from Z straight down along the box's side; b9 dragged 20 down, towards the tail's free end}
+        D2 z_down  {clickat 1000 300 ; mkeyby 1000 300 0 20} 150 -40 1150 340 {1000 320} {the same, b9 picked by a click and moved by the key `m` and a click 20 below}
+        D3 z_right {dragby 1000 300 0 20}    150 -40 1230 260 {1000 320} {a label on Z and the tail from Z to the right; b9 dragged 20 down, across the tail}
+        D4 z_down  {dragby 1000 300 20 20}   150 -40 1150 340 {1020 320} {a label on Z and the tail straight down; b9 dragged 20 to the right and 20 down in one drag}
+        D5 z_left  {dragby 1000 300 -20 -20} 150 -40 1070 260 {980 280}  {a label on Z and the tail from Z to the left; b9 dragged 20 to the left and 20 up in one drag}
+        D6 a0_up   {dragby 1000 300 -20 -20} -150 -40 850 180 {980 280}  {the tail from the uppermost left pin straight up; b9 dragged 20 to the left and 20 up in one drag}
+        D7 a4_down {dragby 1000 300 20 20}   -150 40 850 420  {1020 320} {the tail from the lowest left pin straight down; b9 dragged 20 to the right and 20 down in one drag}
+        D8 z_bent  {dragby 1000 300 0 20}    150 -40 1230 200 {1000 320} {a label on Z and a tail of two wires, to the right and then up; b9 dragged 20 down}
+    } {
+        set r [bscene $what $steps $pdx $pdy $fx $fy]
+        check "B2326-$tag (the user's settings) the block b9, a wire on each of its five left pins, $words: b9 is there, copper joins the pin to the free end, which is still the end of a wire; no wire is left standing on nothing, the wires close no loop, the Command window is told nothing about a removed wire; `u` gives the wires of before in one step, `U` those of after" \
+            $r [list $at 1 1 {} 0 {} 1 1]
+        tidy
+    }
+    # which wire the step for a moved pin's feed lays anew: the lead from the label, never the tail
+    begin_case ; profile user
+    block z_down
+    set fd [feeds {dragby 1000 300 0 20}]
+    check "B2326-D9 (the user's settings) the label on Z and the tail straight down, b9 dragged 20 down: of the wires at Z, the one that the END lays anew round the box's corner is the lead from the label (1150,260 .. 1150,280), not the tail (1150,280 .. 1150,340); read off the END's own trace" \
+        [list [expr {[lsearch -exact $fd {1150 260 1150 280}] >= 0}] [expr {[lsearch -exact $fd {1150 280 1150 340}] >= 0}]] {1 0}
+    tidy
+    # what is as before: with nothing but the tail at Z the tail is the pin's only wire
+    set r [bscene z_only {dragby 1000 300 0 20} 150 -40 1150 340]
+    check "B2326-D10 (the user's settings) the tail straight down from Z and NO label there, b9 dragged 20 down: as before, copper joins Z to the free end, which is still the end of a wire; nothing loose, no loop, nothing said; `u` and `U` as they should be" \
+        $r {{1000 320} 1 1 {} 0 {} 1 1}
+    tidy
+    # what is as before: the label's lead with no tail beside it
+    begin_case ; profile user
+    block bare
+    xschem instance devices/lab_pin 1150 260 2 0 {name=l96 lab=XZ}
+    xschem unselect_all ; xschem set_modify 0
+    set w0 [wl]
+    dragby 1000 300 0 20
+    set w1 [wl]
+    set r [list [at_of b9] [joined 1150 280 1150 260] [loose] [loops]]
+    ukey ; lappend r [expr {[wl] eq $w0}]
+    block_lead_alone $w1
+    check "B2326-D11 (the user's settings) the label on Z and NO tail, b9 dragged 20 down: as before, the END lays a lead from the label round the box's corner to Z (three wires: 10 out, 20 down, 10 back); nothing loose, no loop; `u` gives the wires of before" \
+        [list $r $::LEAD26] {{{1000 320} 1 {} 0 1} {1150,260,1160,260 1150,280,1160,280 1160,260,1160,280}}
+    tidy
+    # one key further on: a second drag of the same kind, then the tail picked and deleted
+    begin_case ; profile user
+    block z_down
+    set w0 [wl]
+    dragby 1000 300 0 20
+    dragby 1000 320 0 20
+    set r [list [at_of b9] [joined 1150 300 1150 340] [has_end 1150 340] [loose] [loops]]
+    tidy
+    clickat 1150 330
+    lappend r [nsel]
+    delkey
+    lappend r [has_end 1150 340] [joined 1150 300 1150 260]
+    ukey ; lappend r [has_end 1150 340]
+    ukey ; ukey ; lappend r [expr {[wl] eq $w0 && [at_of b9] eq {1000 300}}]
+    check "B2326-D12 (the user's settings) one key further on: the label and the tail straight down, b9 dragged 20 down and then 20 down again: copper still joins Z to the free end, nothing loose, no loop; a click on the tail picks one wire, the Delete key removes it (the free end is no wire's end any more) and leaves the lead from the label to Z; `u` brings the tail back, and two more `u` the sheet of before the first drag" \
+        $r {{1000 340} 1 1 {} 0 1 0 1 1 1}
+    tidy
+    # two tails and nothing else at Z: neither is the pin's feed
+    set r [bscene z_two {dragby 1000 300 0 20} 150 -40 1150 340]
+    check "B2326-D13 (the user's settings) two tails from Z, straight down and to the right, and NO label there, b9 dragged 20 down: copper joins Z to the free end of each, and each free end is still the end of a wire; nothing loose, no loop, nothing said; `u` and `U` as they should be" \
+        [list $r [joined 1150 280 1230 260] [has_end 1230 260]] {{{1000 320} 1 1 {} 0 {} 1 1} 1 1}
+    tidy
+    # a tail with a branch: what hangs on the pin and leads to free ends only
+    set r [bscene z_branch {dragby 1000 300 0 20} 150 -40 1150 340]
+    check "B2326-D16 (the user's settings) the label on Z, the tail straight down and a branch from the inside of the tail to the right, to a free end of its own; b9 dragged 20 down: copper joins Z to the free end of the tail and to the free end of the branch, and each is still the end of a wire; nothing loose, no loop, nothing said; `u` and `U` as they should be" \
+        [list $r [joined 1150 280 1230 300] [has_end 1230 300]] {{{1000 320} 1 1 {} 0 {} 1 1} 1 1}
+    tidy
+    # other distances along the row of the pins, up and down
+    set o {}
+    foreach what {z_down z_right z_bent z_branch} {
+        lassign [dict get {z_down {1150 340} z_right {1230 260} z_bent {1230 200} z_branch {1150 340}} $what] fx fy
+        foreach dy {40 60 -20 -40} {
+            set r [bscene $what [list dragby 1000 300 0 $dy] 150 -40 $fx $fy]
+            if {[lrange $r 1 7] ne {1 1 {} 0 {} 1 1}} { lappend o [list $what $dy [lrange $r 1 7]] }
+            tidy
+        }
+    }
+    check "B2326-D18 (the user's settings) the label on Z and the tail (straight down, to the right, of two legs, with a branch), b9 dragged 40 and 60 down and 20 and 40 up, each from the shape as drawn: in every one of the sixteen copper joins Z to the free end, which is still the end of a wire, nothing is left on nothing, no loop, nothing said, `u` and `U` as they should be (the list names the ones that are not so)" \
+        $o {}
+    # what is as before: a ring at the pin has no free end and is no run the user left free
+    begin_case ; profile user
+    block z_ring
+    set w0 [wl]
+    dragby 1000 300 0 20
+    block_lead_alone [wl]
+    set r [list [at_of b9] $::LEAD26 [loose] [loops]]
+    ukey ; lappend r [expr {[wl] eq $w0}]
+    check "B2326-D17 (the user's settings) the label on Z and a ring of four wires that leaves Z to the right and comes back to it from below; b9 dragged 20 down: AS BEFORE (an older fault that this suite does not cure: the issue's Limits name it) the ring is taken for copper of the net, its first wire is laid anew to the label and the rest is removed: what is left at Z is the lead and the new route round the box's corner, which close one small loop; `u` gives the wires of before" \
+        $r {{1000 320} {1150,260,1150,280 1150,260,1160,260 1150,280,1160,280 1160,260,1160,280} {} 1 1}
+    tidy
+    # what is as before: a tail whose own free end is the nearest place outside the box
+    begin_case ; profile user
+    block z_up
+    set w0 [wl]
+    dragby 1000 300 0 -20
+    block_lead_alone [wl]
+    set r [list [at_of b9] [joined 1150 240 1150 180] [has_end 1150 180] [loose] [loops] $::LEAD26]
+    ukey ; lappend r [expr {[wl] eq $w0}]
+    check "B2326-D14 (the user's settings) the label on Z and the tail from Z straight UP along the box's side, b9 dragged 20 up, towards the tail's free end (the label is under the box then, and the tail's own free end is the nearest place outside it): as before, the tail is the wire that is laid anew, round the box's corner to its own free end, and the lead runs from Z straight down to the label; nothing loose, no loop; `u` gives the wires of before" \
+        $r {{1000 280} 1 1 {} 0 {1150,180,1160,180 1150,240,1150,260 1150,240,1160,240 1160,180,1160,240} 1}
+    tidy
+    # what is as before: copper of the pin's net that the box lands on is no run the user left free
+    begin_case ; profile user
+    block z_under
+    set w0 [wl]
+    set under {900,380,1000,380 1000,360,1000,380 1000,360,1100,360}
+    set r [list [lmap w $under {expr {[lsearch -exact $w0 $w] >= 0}}]]
+    dragby 1000 300 0 40
+    set w1 [wl]
+    lappend r [at_of b9] [lmap w $under {expr {[lsearch -exact $w1 $w] >= 0}}] [joined 1150 300 1150 260]
+    ukey ; lappend r [expr {[wl] eq $w0}]
+    check "B2326-D15 (the user's settings) the label on Z and, below the box, three wires of Z's net end to end between two more labels of that net; b9 dragged 40 down, onto them: as before, the END removes all three as copper of the net that lies under the moved box (when the first is gone the next one's end stands on nothing, but another wire met that end when the move began: it is no run the user left free), and copper joins Z to its label; `u` gives the wires of before" \
+        $r {{1 1 1} {1000 340} {0 0 0} 1 1}
+    tidy
+    # the tail picked together with its device: it goes with the selection, its free end too
+    # (b9's pins are read against the nets that the same steps leave with b9 picked alone: what a
+    # move of b9 does to the nets of its left pins is no matter of the tail's)
+    foreach {tag steps at fx fy words} {
+        D19 {dragby 1000 300 0 20}   {1000 320} 1230 280 {dragged 20 down}
+        D20 {dragby 1000 300 0 40}   {1000 340} 1230 300 {dragged 40 down}
+        D21 {mkeyby 1000 300 0 20}   {1000 320} 1230 280 {moved by the key `m` and a click 20 below}
+        D22 {dragby 1000 300 20 20}  {1020 320} 1250 280 {dragged 20 to the right and 20 down in one drag}
+    } {
+        bscene_sel z_right {} $steps 1230 260
+        set alone $::NETS9
+        tidy
+        set r [bscene_sel z_right {1200 260} $steps $fx $fy]
+        check "B2326-$tag (the user's settings) the label on Z and the tail from Z to the right; b9 picked by a click and the tail by a Shift-click (two things selected), $words: b9 is there and the tail went with it: copper joins Z to the tail's free end where the move took it, which is still the end of a wire; no wire is left standing on nothing, the wires close no loop, the Command window is told nothing about a removed wire; `u` gives the wires of before in one step, `U` those of after; and b9's six pins are on the nets that the same steps leave them on with b9 picked alone" \
+            [list [lreplace $r 7 7] [expr {$::NETS9 eq $alone}]] [list [list 2 $at 1 1 {} 0 {} 1 1] 1]
+        tidy
+    }
+    # the same for other tails and other picks, 20 down and 20 up
+    set o {}
+    foreach {what picks fx fy moves} {
+        z_down   {1150 330}          1150 340 1
+        z_bent   {1200 260 1230 230} 1230 200 1
+        z_bent   {1200 260}          1230 200 0
+        z_branch {1150 330 1200 300} 1150 340 1
+    } {
+        foreach dy {20 -20} {
+            set r [bscene_sel $what $picks [list dragby 1000 300 0 $dy] $fx [expr {$fy + $moves * $dy}]]
+            if {[lrange $r 2 9] ne {1 1 {} 0 {} 1 1 1}} { lappend o [list $what $picks $dy [lrange $r 2 9]] }
+            tidy
+        }
+    }
+    check "B2326-D23 (the user's settings) the label on Z and a tail (straight down; of two legs, both picked; of two legs, the first picked alone: its free end stays where it is; with a branch, both wires picked), b9 picked by a click and the wires named by a Shift-click each, dragged 20 down and 20 up: in every one of the eight copper joins Z to the tail's free end, which is still the end of a wire, nothing is left on nothing, no loop, nothing said, b9's pins on the nets of before, `u` and `U` as they should be (the list names the ones that are not so)" \
+        $o {}
+    # the tail picked with its device, its far end on ANOTHER wire before the move
+    begin_case ; profile notrim
+    block z_onto
+    set w0 [wl]
+    clickat 1000 300 ; shift_click 1200 260
+    set ns [nsel]
+    dragby 1000 300 0 20
+    set w1 [wl]
+    set r [list $ns [at_of b9] [joined 1150 280 1230 280] [has_end 1230 280] [expr {[lsearch -exact $w1 {1230,250,1230,280}] >= 0}] [loose] [loops] [said]]
+    ukey ; lappend r [expr {[wl] eq $w0 && [at_of b9] eq {1000 300}}]
+    check "B2326-D25 (autotrim off) the label on Z, the tail from Z to the right, and a short upright wire on whose inside the tail's far end stands; b9 picked by a click and the tail by a Shift-click (two things selected), dragged 20 down: b9 is there and the tail went with it; the upright wire reaches down to the tail's far end where the move took it (1230,250 .. 1230,280), copper joins Z to that end, which is the end of a wire; no wire is left standing on nothing, no loop, the Command window is told nothing about a removed wire; `u` gives the wires of before in one step" \
+        $r {2 {1000 320} 1 1 1 {} 0 {} 1}
+    tidy
+    # a wire label on the inside of the tail: the tail is kept, and the label stays on it
+    begin_case ; profile user
+    block z_named
+    set w0 [wl] ; set n0 [nets9]
+    dragby 1000 300 0 20
+    set w1 [wl]
+    lassign [at_of l99] lx ly
+    set r [list [at_of b9] [joined 1150 280 1230 260] [has_end 1230 260] [joined 1150 280 $lx $ly] [loose] [loops] [said] [expr {[nets9] eq $n0}]]
+    ukey ; lappend r [expr {[wl] eq $w0 && [at_of b9] eq {1000 300} && [at_of l99] eq {1190 260}}]
+    Ukey ; lappend r [expr {[wl] eq $w1}]
+    check "B2326-D24 (the user's settings) the label on Z, the tail from Z to the right and a wire label of the same net on the inside of the tail; b9 dragged 20 down: the tail is kept as a run the user left free (the wire label's pin stood on the tail as it was drawn; it is not on the slanted wire that the END's last route made of it, where the pins are asked): copper joins Z to the free end, which is still the end of a wire, and to the place of the wire label; nothing loose, no loop, nothing said, b9's pins on the nets of before; `u` gives the wires of before in one step with b9 and the wire label back at their places, `U` the wires of after" \
+        $r {{1000 320} 1 1 1 {} 0 {} 1 1 1}
+    tidy
+}
+
 # ---------------------------------------------------------------- P: the sentence
 if {!$GUI} {
     puts "skip: B2326-P1 B2326-P2 B2326-P3 B2326-P4 B2326-P5 B2326-P6 -- the sentence of the pass is said in the Command window, which is told nothing with no display; the rows run on a display"
@@ -456,7 +846,8 @@ if {!$GUI} {
 
 # ---------------------------------------------------------------- L: the session log
 # the end of a session as a designer has it: where R9 is, the wires, what is selected
-proc ended {} { list [at_of R9] [wl] [selnames] [nsel] }
+set ENDED_DEV R9
+proc ended {} { list [at_of $::ENDED_DEV] [wl] [selnames] [nsel] }
 # A fresh xschem on the bench as saved for this row (its file on the start line), the user's
 # settings, the lines given through replay_action_log, its end written to a file.
 proc fresh_replay {bench lines} {
@@ -470,6 +861,7 @@ proc fresh_replay {bench lines} {
     wfile $rc "set XSCHEM_LIBRARY_DEFS {$::XSCHEM_LIBRARY_DEFS}\nset library_registry_defs_only 1\nset XSCHEM_LIBRARY_PATH {}\nset no_recent_files 1\nset startup_quiz 0\nset autosave_backup 0\nset netlist_dir {$::netlist_dir}"
     set t {}
     foreach p {idx has at_of wl selnames nsel ended user_settings} { append t [list proc $p [info args $p] [info body $p]] \n }
+    append t [list set ::ENDED_DEV $::ENDED_DEV] \n
     append t "user_settings ; set ::autosave_backup 0 ; set ::escape_deselects 0\n"
     append t "xschem zoom_full ; update idletasks\n"
     append t "set rc \[catch {replay_action_log [list $lf]} err\]\n"
@@ -485,7 +877,7 @@ proc fresh_replay {bench lines} {
 }
 group L {
     if {[logfile] eq {}} {
-        puts "skip: B2326-L1 the lines of the session log given again in a fresh xschem -- the log is off here (--nolog); the row runs with --logdir and on the display lane of the full regression"
+        puts "skip: B2326-L1 B2326-L2 B2326-L3 the lines of the session log given again in a fresh xschem -- the log is off here (--nolog); the rows run with --logdir and on the display lane of the full regression"
     } else {
         # the label and the tail, saved as a bench of this row's own in the scratch folder
         set L26 [file join $::scratch tail_2326.sch]
@@ -509,9 +901,60 @@ group L {
         file delete $L26 [file join $::scratch tail_2326~.sch]
         check "B2326-L1 in two processes: the label and the tail saved as a bench, R9 dragged 20 to the right: the log gains the press's line and the move's (`xschem select_at`, `xschem move_objects 20 0 ...`); the session ends with R9 there and copper joining its pin to the free end, and the lines given again in a fresh xschem end alike, wire for wire (the lines: $lines)" \
             [list [llength $lines] [string match {xschem select_at *} [lindex $lines 0]] [string match {xschem move_objects 20 0 *} [lindex $lines 1]] [lindex $sess 0] $j [expr {$sess eq $fend}] $frc] {2 1 1 {820 300} 1 1 0}
+        # the block dragged by the pitch of its pins: the END's last route, the lines given again
+        set L26 [file join $::scratch block_2326.sch]
+        begin_case ; profile user
+        block z_down
+        xschem saveas $L26 schematic
+        xschem zoom_full ; update idletasks
+        xschem log_action {# start of the steps}
+        set n0 [logsize]
+        dragby 1000 300 0 20
+        update idletasks
+        set ::ENDED_DEV b9
+        set sess [ended]
+        set j [joined 1150 280 1150 340]
+        xschem log_action {# end of the steps}
+        set lines {}
+        foreach l [loggained $n0] { if {$l ne {# end of the steps}} { lappend lines $l } }
+        tidy
+        set fr [fresh_replay $L26 $lines]
+        set ::ENDED_DEV R9
+        set fend {} ; set frc nofile
+        catch { set fend [dict get $fr end] ; set frc [dict get $fr raised] }
+        file delete $L26 [file join $::scratch block_2326~.sch]
+        check "B2326-L2 in two processes: the block b9 with the label on Z and the tail straight down saved as a bench, b9 dragged 20 down (the END's last route): the log gains the press's line and the move's (`xschem select_at`, `xschem move_objects 0 20 ...`); the session ends with b9 there and copper joining Z to the free end, and the lines given again in a fresh xschem end alike, wire for wire (the lines: $lines)" \
+            [list [llength $lines] [string match {xschem select_at *} [lindex $lines 0]] [string match {xschem move_objects 0 20 *} [lindex $lines 1]] [lindex $sess 0] $j [expr {$sess eq $fend}] $frc] {2 1 1 {1000 320} 1 1 0}
+        # the same block, its tail picked with it by a Shift-click: the lines given again
+        set L26 [file join $::scratch blocksel_2326.sch]
+        begin_case ; profile user
+        block z_right
+        xschem saveas $L26 schematic
+        xschem zoom_full ; update idletasks
+        xschem log_action {# start of the steps}
+        set n0 [logsize]
+        clickat 1000 300 ; shift_click 1200 260
+        set ns [nsel]
+        dragby 1000 300 0 20
+        update idletasks
+        set ::ENDED_DEV b9
+        set sess [ended]
+        set j [joined 1150 280 1230 280]
+        xschem log_action {# end of the steps}
+        set lines {}
+        foreach l [loggained $n0] { if {$l ne {# end of the steps}} { lappend lines $l } }
+        tidy
+        set fr [fresh_replay $L26 $lines]
+        set ::ENDED_DEV R9
+        set fend {} ; set frc nofile
+        catch { set fend [dict get $fr end] ; set frc [dict get $fr raised] }
+        file delete $L26 [file join $::scratch blocksel_2326~.sch]
+        check "B2326-L3 in two processes: the block b9 with the label on Z and the tail to the right saved as a bench, b9 picked by a click and the tail by a Shift-click (two things selected), b9 dragged 20 down: the session ends with b9 there and copper joining Z to the tail's free end where the move took it, the log gains the click's line, the Shift-click's (`xschem select_at ... add`) and the move's (`xschem move_objects 0 20 ...`), and the lines given again in a fresh xschem end alike, wire for wire and with the same things selected (the lines: $lines)" \
+            [list $ns [llength $lines] [string match {xschem select_at *} [lindex $lines 0]] [string match {xschem select_at * add *} [lindex $lines 1]] [string match {xschem move_objects 0 20 *} [lindex $lines 2]] [lindex $sess 0] $j [expr {$sess eq $fend}] $frc] {2 3 1 1 1 {1000 320} 1 1 0}
     }
 }
 
+file delete $BLK26
 door_lib_end
 set ::escape_deselects $ESC0
 finish

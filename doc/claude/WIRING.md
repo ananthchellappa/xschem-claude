@@ -657,8 +657,9 @@ Ordered passes per leg (gates in brackets):
     (it answers a count and says nothing, issue 2326: the END says the sentence once, in
     its accept arm, with the count of the attempt that is kept: `orph`, put aside with
     `j_snap`/`alt_snap` as `orph_j`/`orph_alt`. It leaves a wire whose free end was free
-    at the press: section 2.2. The count is this pass's alone: what step 13 takes after an
-    accepted relay is not in it, risk §11.19)
+    at the press: section 2.2. The count is this pass's alone. Step 13 took such a wire
+    after an accepted relay and had no count to give; since the second part of issue 2326 it
+    leaves it, §11.19)
  9. END cleanup cluster [!commit_now, fluid+stretch+leg_ortho+final leg;
     rotfree = rot==0&&flip==0] — as of Track D (D3) driven by the pass table
     `fluid_end_passes[]` (move.c, after manhattanize): array order = execution order;
@@ -738,8 +739,8 @@ Hard ordering edges (all documented in-code, all discovered by bugs):
 | `fluid_collapse_axis_overshoot_stub` :3362 | 0092 | brand-new dangle (START-deg==0); **deliberately not prot[]-gated**; **1825: not where `fluid_users_part()` finds the user's own free end on the stub (then only what is past it is cut), and no trim of a stub with a wire the user dragged whole on it** | shove riser or trim stub | preserve-entry |
 | `fluid_prune_novel_orphan_stub` :4085 | 0094-tail | `if(ripped)` only; free-end START-deg==0; **1825: not a wire of the user's (`fluid_wire_is_users`), nor a stub with a free end on it that the drag carried** | retract/delete | preserve-entry |
 | `insert_exit_stubs` :1816 | P3 / 0132 / **0135 D2** / **1823** | rot-free, one wire exactly on pin; **1823: not a leg of a wire the drag carries whole that the user's own move put on a net it was not on; 1824: not a wire that stays, of a net a landing is held on (`fluid_leg_was_landed()`)** | slide the perpendicular pin-incident leg out along the escape normal + fill the pin gap with a stub. **DISTANCE: normally 1 grid; 0135 D2 — when the CURRENT feed leg grazes/crosses the moved instance's OWN pin-inclusive body (`graze`), OUTWARD-SEARCH `d=1..6` for the nearest row that clears the body AND shorts no foreign net (walks a grazing whole-TRANSLATED feed off its body edge — the two-leg/diagonal decomposition pure-translates a `SELECTED`-whole feed so the elbow/P6 layer never re-orients it, after_39 REF)** | **0132: DECLINE if stub/leg threads the own PIN-INCLUSIVE body (`fluid_seg_crosses_sel_body`, escape-normal exempt) — guards the `get_pin_escape_normal` text-inflated-bbox mis-pick on corner pins. 0134: DECLINE if the slid stub/leg touches a DIFFERENT-net-label wire (`fluid_seg_touches_foreign_lab`). 0135 D2 search per-distance: own-body-cross → continue; STATIONARY-body cross → BREAK/decline (local beautifier never detours a feed past another device — this is what stops R18's grazing feed from flinging 8 grids past C12 in the 0090 staircase); foreign short → continue (try a farther row → walks REF past LED's row). NON-grazing keeps `dmax==1` → byte-identical. NO partition snapshot: the slide never disconnects by construction (pin gap stubbed, corner + its wires dragged together); the foreign-lab guard is the short guard (as 0134); `mem_restore_slot` `unselect_all`s and would strip the pin loop's `.sel`. Unlabeled-foreign gap pre-existing/shared with 0134, B3-backstopped** |
-| `fluid_manhattanize_relay_diagonals` :4214 (`fluid_try_reanchor` :4188) | 0107/0108/0130/0133/0132 | accepted relay, entry partition-clean | re-anchor to live same-net copper (**0132: body-aware — reject a candidate whose leg crosses a moved body**), else `fluid_manh_route` (body-free L/Z/escaped-stub route around the PIN-INCLUSIVE body, else body-crossing, else keep diagonal); stale-feed prune; **then `fluid_reroute_body_crossing_feeds` (0132)** | restore-START per candidate |
-| `fluid_reroute_body_crossing_feeds` / `_delete_body_crossing_copper` / `_wire_end_on_moved_pin` / `_nearest_outside_body_anchor` / `_net_crosses_sel_body` :4520+ | 0132 (§11.9e P-D) | body dropped on its OWN copper: a moved pin's net crosses the body (2nd incremental drag) | re-route the pin feed to nearest same-net vertex OUTSIDE the union body box (`fluid_manh_route`), then verified-delete the redundant through-body backbone — **deletes even NAMED copper** when the pin partition is provably unchanged without it (§11.1 crack). **§11.9e: NEVER delete a wire whose endpoint is on a moved pin (`fluid_wire_end_on_moved_pin`) — that is the pin's own lead; when the pin sits inside the pin-inclusive box its lead MUST cross the box, and the partition-verify is fooled by a transient relay weld a later prune removes → the delete would orphan the pin (after_37 REF-net-drop)** | `fluid_manh_route` partition-verify + per-delete restore-START + moved-pin-lead protect |
+| `fluid_manhattanize_relay_diagonals` :4214 (`fluid_try_reanchor` :4188) | 0107/0108/0130/0133/0132 | accepted relay, entry partition-clean | re-anchor to live same-net copper (**0132: body-aware — reject a candidate whose leg crosses a moved body**), else `fluid_manh_route` (body-free L/Z/escaped-stub route around the PIN-INCLUSIVE body, else body-crossing, else keep diagonal); stale-feed prune; **then `fluid_reroute_body_crossing_feeds` (0132)**. **2326: a diagonal that is the first wire of a run the user left free (`fluid_run_is_users_free`) is not re-anchored: its far end is no anchor, and `fluid_manh_route` shapes it from the pin to that end** | restore-START per candidate; blind to a run with no pin on it, hence the 2326 guard |
+| `fluid_reroute_body_crossing_feeds` / `_delete_body_crossing_copper` / `_wire_end_on_moved_pin` / `_nearest_outside_body_anchor` / `_net_crosses_sel_body` :4520+ | 0132 (§11.9e P-D) | body dropped on its OWN copper: a moved pin's net crosses the body (2nd incremental drag) | re-route the pin feed to nearest same-net vertex OUTSIDE the union body box (`fluid_manh_route`), then verified-delete the redundant through-body backbone — **deletes even NAMED copper** when the pin partition is provably unchanged without it (§11.1 crack). **§11.9e: NEVER delete a wire whose endpoint is on a moved pin (`fluid_wire_end_on_moved_pin`) — that is the pin's own lead; when the pin sits inside the pin-inclusive box its lead MUST cross the box, and the partition-verify is fooled by a transient relay weld a later prune removes → the delete would orphan the pin (after_37 REF-net-drop)**. **2326: the feed is the FIRST wire at the pin, and a wire the user drew comes before the lead the relay adds for a label on the pin; a run the user left free is not laid anew to an anchor that is no place of its own (the next wire at the pin that is no such run is the feed, or the pin has none), and the delete never takes a wire of such a run (`fluid_run_is_users_free`)** | `fluid_manh_route` partition-verify + per-delete restore-START + moved-pin-lead protect + the 2326 guard for copper with no pin on it |
 | `fluid_manh_route` / `_manh_commit_path` / `_manh_pushpath` :4498 | 0133 | manhattanize per relay diagonal | enumerate L / Z (grid channels) / escaped-stub L/Z, index-sort by (len,legs), commit first body-free (pref0) else any (pref1) | partition-verify + exact revert per candidate |
 | `fluid_shove_body_crossing_backbone` :6790 | 0132 §11.9c/§11.9d/**§11.9f**/**0135 D1** | LIVE every RUBBER step + real END on the `!diag_relay` pure-ortho path; **ALSO END-only on the `diag_relay` path (§11.9f) — invoked twice, once per axis, by scoping `xctx->delta[xy]` to a single axis (the internal pure-axis gate would else decline a diagonal); delta is read ONLY at that gate**, rot-free, startsel==0; **0135 D1 ESCAPE-SIDE gate (:7074): DECLINE when the moved pin's lead escape normal has a component ALONG the shove axis OPPOSING the relocation dir (`dirpos`) — the per-axis SPOOF makes `dirpos` mis-model a pin whose real escape is on the OTHER axis, so the rebuild lands the backbone one grid past the FAR body edge and drags the feed THROUGH the body (after_39 REF's horizontal feed shoved south to ct=100). Legit perp-backbone shoves have escape ⊥ shove-axis (en=0) → untouched**; owning inst ≥2 pins (1-pin symbols straddle the pin — CRITICAL over-fire, review wf_cff67bed); pin column strictly in OWN body; same-net perp copper strictly INSIDE the body along-span by **> 1 grid** (§11.9d: covers a pin MID-run *and* a ONE-SIDED inward feed with the pin on the run's END; excludes a clean escape feed leaving the body within a grid — the TRIANG +y exit); no pin on run; EVERY wire endpoint on run = plain same-net axis corner else DECLINE (bus/diag/foreign); new backbone welds no foreign copper, crosses no other moved / stationary body | BODY-driven shove: collapse run to pin, rebuild ONE backbone 1 grid past OWN body edge (not union — fling guard) spanning [pin..corners] (dead overhang dropped), translate attachments (pin-row overlap dedup), re-feed via jog; may reshape NAMED copper (§11.1 crack #2, prop copied) | mem-snapshot + restore-START name AND preserve-entry geometric, exact revert |
 | `fluid_shove_jog_separated_trunk` :7326 | **0136** (after_40); **0139** (after_42) | per-axis END on BOTH diag_relay + pure-ortho sites (same per-axis spoof as the shove); rot-free, startsel==0. The COMPLEMENT of the pin-incident shove: a body-threading same-net backbone NOT incident to any moved pin (one JOG off the pin column — the delta didn't align pin.col with trunk.col; after_35 aligned them → pin-incident shove fired instead). Gates: **PRE-EXISTING span** (`!fluid_wire_is_novel_span` — never a fresh reroute detour leg, wireedit_36 case j; **0139: OR `fluid_wire_pretracked_shrink` — re-admit a novel-span wire that is collinear INSIDE a start footprint AND has an endpoint on a MOVED pin's column, i.e. a pre-existing trunk a SECOND gesture merely SHRANK as its end tracked the pin (after_42 LED crossbar x2 90→80); a genuine detour leg is neither**); **LOAD-BEARING bridge** (dooming the run via `fluid_loop_partition` doomed-mask must change the pin partition — never a redundant user-ring/loop edge the body merely overlaps, wireedit_45 U/T; **0139: pin-partition is BLIND to a SINGLE-PIN net (after_42 `#net1` = LED pin + dead-end rail) → WIRE-level cut-edge fallback: flood touch-connectivity with the run doomed, a genuine bridge disconnects its attachments; a ring keeps them reachable via its other arc → still redundant**); **FOLLOW net** (a moved pin carries the node — only own copper, §11.1); no moved pin on run (shove's job), no fixed pin on run; attachments all plain same-net axis thin wires | TRANSLATE (not collapse): shift the run to `ct` = 1 grid past the crossed body edge (side the attachments lean toward first, then the other; body-free side wins — CTRL1 x=140→170), move each attachment's near end to ct. **0139: STEP `ct` grid-by-grid FURTHER out (bounded 12) when a NEIGHBOUR net's copper occupies the one-grid line (after_42: REF `#net2` crossbar straighten parked at y=−170, so `#net1` → y=−180); a BODY block still fails the side. The resulting rail mid-span crossing of the neighbour shares no endpoint → benign near-miss (0136 defect 2), verify-clean.** No new wires (named rail reshaped, never renamed) | body-free precheck (sel+stationary body, foreign-weld) THEN mem-snapshot + DOUBLE partition-verify (restore-START name AND preserve-entry geometric), exact revert |
@@ -793,6 +794,24 @@ move.c:3671-3672). Don't "unify" them without preserving the domains.
   `fluid_wire_is_users()` says whether a wire is, or lies where, a wire the user dragged whole. It is
   what seeds `prot[]`: the id alone is lost when a trim merges the user's wire into another one, or
   splits it (the new piece gets a new id). A pass that removes copper has to ask one of the two.
+- **A run the user left free** (issue 2326, its second part): `fluid_run_is_users_free(k, jx, jy, ...)`.
+  All the copper that is reached from wire k without going through the joint (jx,jy), a moved pin
+  or an end of the wire that is asked about: it may bend and branch; it does not come back to the
+  joint (a ring at a pin is not this); no pin of any device stands on it, asked along each wire
+  AS IT LIES AFTER THE RELAY and not only at its ends (a pin that stood on the inside of a wire
+  as it was drawn, a wire label, is not on the diagonal the relay made of that wire: such a run
+  is taken for one the user left free and kept, with the label on it); and each end of it that
+  stands on nothing now was a free end of the user's at the START (`fluid_end_was_users_free()`):
+  an end that did not move has START degree 1 where it stands (`fluid_start_deg_at()`); an end
+  that the selection took along (the user selected the wire with its device) stands where the
+  START has nothing, and is asked at the place it left (`fluid_start_end_moved()`, the mark
+  `fluid_users_part()` reads). Drawn work that was not dragged, or that was dragged whole with
+  its device: the two tests above do not know the first. It carries no connection, so every
+  pin-indexed verify is blind to its loss (the same
+  blindness as for pin-less labelled copper, §5). The three places of step 13 that lay a wire anew
+  or delete one ask it. An end with START degree 2 or more that the move left over is a tail of the
+  move and is not this. Copper of a net that is named only by a wire's own `lab` (no label symbol
+  anywhere on it) and ends free cannot be told from it and is left alone too: the safe side.
 - **START-degree thresholds** — see pass catalog note.
 
 ## 7. Landmines checklist (walk before ANY move.c change)
@@ -1947,20 +1966,67 @@ declaring any wiring feature done, convert to xfail tests when touching the area
     is the UAF §11.10 predicts. The general fix is the one §11.10 wants anyway — a gesture that
     owns its object set and is closed when that set dies, not a bit that outlives it.
 
-19. **After an accepted rigid relay a wire the user drew to a free end can go, unsaid** (issue
-    2326, its first Limit; older than that issue, the same sheets before and after it). A
-    device whose pins stand one grid pitch apart with a wire on each, moved by one pitch
-    along the row of its pins: attempts 0 and 1 change the partition and are rolled back,
-    attempt 2 is accepted with the drawn wire still there, and after
-    `fluid_manhattanize_relay_diagonals()` (step 13) no run leads to the free end: a loose
-    piece is left at the free end and a small loop at the pin, or the wire is gone whole
-    when it was drawn along the move. `remove_move_orphan_wires()` removes nothing in the
-    attempt that is kept, so the note of section 2.2 is never asked and the END's one
-    sentence (which counts that pass only) is not said. The step that drops the run is not
-    named yet: the trace has no line for it. Measure before a cure; the least a cure owes is
-    the sentence, once, with its count. The suite of issue 2326 has the shape in memory
-    (group R: `devices/conn_3x1`, a wire on each pin), moved both ways at once, where the
-    run is kept.
+19. ~~**After an accepted rigid relay a wire the user drew to a free end can go, unsaid**~~
+    **CURED for the three places that were found (issue 2326, its second part).** A device
+    whose pins stand one grid pitch apart with a wire on each, moved by one pitch along the
+    row of its pins: attempts 0 and 1 change the partition and are rolled back, attempt 2 (the
+    rigid relay) is accepted with the drawn wire still there, and step 13
+    (`fluid_manhattanize_relay_diagonals()`) then lost the run to the free end at one of
+    three lines, each behind a partition verify that cannot see copper with no pin on it:
+    (a) **phase 1, the re-anchor** (`fluid_try_reanchor()`, called for each relay diagonal):
+    the drawn wire, now a diagonal from the moved pin to its own free end, was re-anchored to
+    the closest copper of the pin's net; the free end went with it (the wire gone whole).
+    (b) **the feed of a moved pin** (`fluid_reroute_body_crossing_feeds()`): the feed is the
+    first wire at the pin in index order, and a wire the user drew stands before the lead the
+    relay adds for a label on that pin. Where the pin's net crosses the moved body (a lead or
+    a drawn wire along the side of the box is enough), the drawn wire was laid anew from the
+    pin to the nearest place outside the box, the label's: its free end gone, or, where phase
+    2 had made it an L, its second leg left on nothing; and the new route beside the lead
+    closed a small loop at the pin. (c) **the verified delete**
+    (`fluid_delete_body_crossing_copper()`): once (b) leaves the run alone, a leg of it that
+    lies under the moved body is "stale through-body copper" of the pin's net, and the
+    delete's verify passes for it. All three now ask `fluid_run_is_users_free()` (§6): (a)
+    skips the re-anchor and lets `fluid_manh_route()` shape the diagonal from the pin to the
+    free end; (b) takes the next wire at the pin that is no such run for the feed (none: the
+    pin has no feed to lay anew), unless the anchor is a place of the run itself (its own end
+    or corner: laid anew to that it keeps its end, as before); (c) never deletes a wire of
+    such a run. The trace names each (`FLTRACE bodycross: feed [...] of moved pin ...
+    re-routed to anchor`, `... is a run the user left free, the anchor ... is not on it`,
+    `KEEP a run the user left free`; the re-anchor's line was there). Rows: group D of
+    `tests/headless/test_free_end_stays_when_its_device_is_dragged_2326.tcl` (a block of the
+    suite's own, five pins 20 apart on one side and one on the other; each of the three lines
+    and each test inside `fluid_run_is_users_free()` has a row that is red without it).
+    The question knows a free end that did not move and one that moved with the selection:
+    with the device AND its drawn wire selected (a click, a
+    Shift-click) the wire's free end stands, after the move, where the START snapshot has
+    nothing; read there, its START degree is 0 and (b) took the wire for the feed again
+    (dragged by one or two pitches, or by `m`). `fluid_end_was_users_free()` reads such an end
+    at the place the selection took it from; rows D19 to D23 and L3 of that suite.
+    **Still open.** (0) A RING of wires at a moved pin (it leaves the pin and comes back to
+    it, no free end) is still taken for copper of the net: its first wire is laid anew to
+    the anchor, the rest is deleted or pruned, and a loop of the lead and the new route is
+    left. Older than issue 2326; row D17 of that suite holds it as it is, so a cure turns
+    that row. (1) After the cure a run the user drew can lie UNDER the moved body
+    (the block was moved onto its free end): it is kept, and nothing says so. (2) Other
+    passes of the END that delete or re-lay copper behind a pin-indexed verify were not
+    read for this blindness; the sweep that found the three places draws one straight wire
+    from each pin of three benches and no other shape. (3) With a
+    flip in the middle of the drag (Shift-F) a run still goes in some trials of that sweep,
+    unsaid, by three roads that are not this question: the flip lays the drawn wire ON the
+    moved pin's own feed, step 7's trim merges the two and (b) re-routes the feed (no run is
+    left to ask about); a pin symbol flipped onto the wire's own free end makes it a wire of
+    no length (step 6); a net label flipped (the label ride). (4) A wire drawn INTO the
+    block's own body from one of
+    its pins, the block moved both ways at once so that a neighbouring pin lands on that
+    wire: no route of the END is clean (`partition_changed` is not 0 in any of the three
+    attempts, `(last resort)`), step 13 does not run, the cleanup pass removes one wire in
+    the result that is kept and the END says so once. Why the note of the press does not
+    hold the wire there was not looked into. **The result that is kept there has other nets
+    than the START** (pins of the block on their neighbours' nets), and so has the same
+    block moved straight down across that wire, where nothing is said at all: a move that
+    changes the partition and is kept is issue 2352, older than this risk and wider (it
+    needs no drawn wire: the bench's block dragged by the pitch twice; the suite's block of
+    group D dragged by two pitches).
 
 Below-cut (quality, keep on radar): elbow legs through pin-less stationary bodies (no
 body class in `fluid_ml_hazards`); two moved devices sharing a channel (NULL node treated

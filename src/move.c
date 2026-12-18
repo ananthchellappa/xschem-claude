@@ -7886,6 +7886,103 @@ static int fluid_wire_end_on_moved_pin(double x1, double y1, double x2, double y
   return 0;
 }
 
+/* issue 2326: was (x,y), where a wire ends on nothing now, a free end of the user's when the move
+ * began? An end that did not move: nothing but its own wire stood there at the START
+ * (fluid_start_deg_at()). An end that the selection took along (a wire selected together with its
+ * device): it is at a new place, where the START has nothing, and it was such an end at the place
+ * it left (fluid_start_end_moved(), as fluid_users_part() tells it, issue 1825). An end that
+ * another wire met at the START and that the move left over is a tail of the move (issue 0092),
+ * not this. */
+static int fluid_end_was_users_free(double x, double y)
+{
+  int j, e;
+  if(fluid_start_deg_at(x, y) == 1) return 1;
+  for(j = 0; j < fluid_g.start_nwire; ++j) {
+    const fluid_startwire_t *w = &fluid_g.start_wire[j];
+    if(!w->sel || (w->x1 == w->x2 && w->y1 == w->y2)) continue;
+    for(e = 0; e < 2; ++e) {
+      double mx, my;
+      if(!(w->sel & (SELECTED | (e ? SELECTED2 : SELECTED1)))) continue;    /* this end stayed */
+      fluid_start_end_moved(w, e, &mx, &my);
+      if(mx == x && my == y && fluid_start_deg_at(e ? w->x2 : w->x1, e ? w->y2 : w->y1) == 1) return 1;
+    }
+  }
+  return 0;
+}
+
+/* issue 2326: is the copper that hangs on the joint (jx,jy) by wire k a run the user left free? All
+ * the copper that is reached from wire k without going through the joint: it may bend and branch,
+ * it does not come back to the joint, no pin but the joint's stands on it, and each end of it that
+ * stands on nothing now was a free end of the user's when the move began
+ * (fluid_end_was_users_free()). The pins are asked along each wire as it lies after the relay: a
+ * pin that stood in the middle of a wire as it was drawn (a wire label) is not on the slanted wire
+ * that the relay made of it, so a run with such a label is one the user left free too. Such copper
+ * carries no connection, so the pin partition that every verify of this step asks cannot see it
+ * go: what lays a wire anew or deletes one here asks this first. With `on`, it also says whether
+ * (qx,qy) is a place where a wire of the run ends (read it only behind an answer of 1). */
+static int fluid_run_is_users_free(int k, double jx, double jy, double qx, double qy, int *on)
+{
+  int W = xctx->wires, i, m, e, h, nrun = 0, ok = 1;
+  unsigned char *in;
+  int *run;
+  if(on) *on = 0;
+  if(k < 0 || k >= W) return 0;
+  if(xctx->wire[k].x1 == xctx->wire[k].x2 && xctx->wire[k].y1 == xctx->wire[k].y2) return 0;
+  if(!((xctx->wire[k].x1 == jx && xctx->wire[k].y1 == jy) ||
+       (xctx->wire[k].x2 == jx && xctx->wire[k].y2 == jy))) return 0;
+  in = my_malloc(_ALLOC_ID_, (size_t)W * sizeof(unsigned char));
+  memset(in, 0, (size_t)W * sizeof(unsigned char));
+  run = my_malloc(_ALLOC_ID_, (size_t)W * sizeof(int));
+  in[k] = 1; run[nrun++] = k;
+  /* what hangs on wire k: wires that meet at a place other than the joint. Each wire of the run
+   * is asked once against the sheet's wires, so the walk grows with the run, not with the sheet */
+  for(h = 0; h < nrun; ++h) {
+    xWire *b = &xctx->wire[run[h]];
+    for(i = 0; i < W; ++i) {
+      xWire *a = &xctx->wire[i];
+      if(in[i] || (a->x1 == a->x2 && a->y1 == a->y2)) continue;
+      for(e = 0; e < 2 && !in[i]; ++e) {
+        double ax = e ? a->x2 : a->x1, ay = e ? a->y2 : a->y1;
+        double bx = e ? b->x2 : b->x1, by = e ? b->y2 : b->y1;
+        if(!(ax == jx && ay == jy) && touch(b->x1, b->y1, b->x2, b->y2, ax, ay)) in[i] = 1;
+        else if(!(bx == jx && by == jy) && touch(a->x1, a->y1, a->x2, a->y2, bx, by)) in[i] = 1;
+      }
+      if(in[i]) run[nrun++] = i;
+    }
+  }
+  for(h = 0; h < nrun && ok; ++h) {
+    xWire *a = &xctx->wire[run[h]];
+    int inst;
+    i = run[h];
+    for(e = 0; e < 2 && ok; ++e) {
+      double x = e ? a->x2 : a->x1, y = e ? a->y2 : a->y1;
+      int deg = 0;
+      if(x == jx && y == jy) { if(i != k) ok = 0; continue; }       /* it comes back to the joint: a ring */
+      if(on && x == qx && y == qy) *on = 1;
+      for(m = 0; m < W; ++m) {
+        xWire *b = &xctx->wire[m];
+        if(m == i || (b->x1 == b->x2 && b->y1 == b->y2)) continue;
+        if(touch(b->x1, b->y1, b->x2, b->y2, x, y)) ++deg;
+      }
+      if(deg == 0 && !fluid_end_was_users_free(x, y)) ok = 0;
+    }
+    for(inst = 0; inst < xctx->instances && ok; ++inst) {           /* a pin on it, but the joint's */
+      int p, np;
+      if(xctx->inst[inst].ptr < 0) continue;
+      np = (xctx->inst[inst].ptr + xctx->sym)->rects[PINLAYER];
+      for(p = 0; p < np && ok; ++p) {
+        double px, py;
+        get_inst_pin_coord(inst, p, &px, &py);
+        if(px == jx && py == jy) continue;
+        if(touch(a->x1, a->y1, a->x2, a->y2, px, py)) ok = 0;
+      }
+    }
+  }
+  my_free(_ALLOC_ID_, &run);
+  my_free(_ALLOC_ID_, &in);
+  return ok;
+}
+
 /* issue 0132: VERIFIED delete of same-net copper that strictly threads a moved body. After the pin
  * feed has been re-routed clear of the body (fluid_manh_route to an outside anchor), the old
  * through-body backbone is redundant -- but it is NAMED copper (TRIANG/CTRL1...), which the
@@ -7894,6 +7991,7 @@ static int fluid_wire_end_on_moved_pin(double x1, double y1, double x2, double y
  * it (so a load-bearing crossing -- one with no alternate path -- is kept). Greedy to fixpoint;
  * indices shift on each delete so the scan restarts. A moved pin's OWN lead is never deleted here
  * (fluid_wire_end_on_moved_pin, P-D) -- the partition-verify alone is fooled by a transient weld.
+ * Nor is a wire of a run the user left free (issue 2326): it has no pin for the verify to miss.
  * Returns 1 if anything was removed. */
 static int fluid_delete_body_crossing_copper(const char *node)
 {
@@ -7915,6 +8013,14 @@ static int fluid_delete_body_crossing_copper(const char *node)
       if(fluid_wire_end_on_moved_pin(xctx->wire[s].x1, xctx->wire[s].y1,      /* P-D: pin's own lead */
                                      xctx->wire[s].x2, xctx->wire[s].y2)) {
         fltrace("FLTRACE bodycross: KEEP moved-pin lead [%g %g %g %g] %s\n",
+                xctx->wire[s].x1, xctx->wire[s].y1, xctx->wire[s].x2, xctx->wire[s].y2, node);
+        continue;
+      }
+      /* issue 2326: nor a wire of a run the user left free, which the moved body now stands on:
+       * the verify below cannot see it go (fluid_run_is_users_free()), and it is drawn work */
+      if(fluid_run_is_users_free(s, xctx->wire[s].x1, xctx->wire[s].y1, 0.0, 0.0, NULL) ||
+         fluid_run_is_users_free(s, xctx->wire[s].x2, xctx->wire[s].y2, 0.0, 0.0, NULL)) {
+        fltrace("FLTRACE bodycross: KEEP a run the user left free [%g %g %g %g] %s\n",
                 xctx->wire[s].x1, xctx->wire[s].y1, xctx->wire[s].x2, xctx->wire[s].y2, node);
         continue;
       }
@@ -7962,7 +8068,7 @@ static int fluid_reroute_body_crossing_feeds(void)
     npins = (xctx->inst[i].ptr + xctx->sym)->rects[PINLAYER];
     for(p = 0; p < npins; ++p) {
       double px, py, ax = 0.0, ay = 0.0, fox1, foy1, fox2, foy2;
-      int f = -1, w;
+      int f = -1, w, own = 0;
       char *fprop = NULL, *fnode = NULL;
       get_inst_pin_coord(i, p, &px, &py);
       /* the feed wire = a wire with an endpoint exactly on this moved pin */
@@ -7978,12 +8084,36 @@ static int fluid_reroute_body_crossing_feeds(void)
       if(!fluid_nearest_outside_body_anchor(px, py, fnode, &ax, &ay)) {
         my_free(_ALLOC_ID_, &fnode); continue;
       }
+      /* issue 2326: the first wire at the pin can be a run the user left free: a wire drawn before
+       * the lead that the relay adds for a label on the pin comes first. Laid anew to an anchor
+       * that is not a place of its own it lost its free end (and left its second leg on nothing,
+       * and a loop of the new route and the lead), and no verify here could see it
+       * (fluid_run_is_users_free()). The feed is then the first wire at the pin that is no such
+       * run, and where there is none, the pin has no feed to lay anew. A run whose own corner or
+       * end is the anchor is taken as before: it keeps its end. */
+      if(fluid_run_is_users_free(f, px, py, ax, ay, &own) && !own) {
+        int g = -1;
+        for(w = 0; w < xctx->wires; ++w) {
+          if(w == f || xctx->wire[w].bus != 0.0) continue;
+          if(((xctx->wire[w].x1 == px && xctx->wire[w].y1 == py) ||
+              (xctx->wire[w].x2 == px && xctx->wire[w].y2 == py)) &&
+             !fluid_run_is_users_free(w, px, py, 0.0, 0.0, NULL)) { g = w; break; }
+        }
+        fltrace("FLTRACE bodycross: wire [%g %g %g %g] at moved pin (%g,%g) is a run the user left free, "
+                "the anchor (%g,%g) is not on it: %s\n",
+                xctx->wire[f].x1, xctx->wire[f].y1, xctx->wire[f].x2, xctx->wire[f].y2, px, py, ax, ay,
+                g < 0 ? "the pin has no other feed" : "another wire is the feed");
+        if(g < 0) { my_free(_ALLOC_ID_, &fnode); continue; }
+        f = g;
+      }
       my_strdup(_ALLOC_ID_, &fprop, xctx->wire[f].prop_ptr);
       fox1 = xctx->wire[f].x1; foy1 = xctx->wire[f].y1;
       fox2 = xctx->wire[f].x2; foy2 = xctx->wire[f].y2;
       /* fluid_manh_route routes (px,py)->(ax,ay); it reverts a failed attempt to that straight
        * pair, NOT the feed's original shape, so restore the original explicitly on failure. */
       if(fluid_manh_route(f, px, py, ax, ay, fprop)) {
+        fltrace("FLTRACE bodycross: feed [%g %g %g %g] of moved pin (%g,%g) re-routed to anchor (%g,%g)\n",
+                fox1, foy1, fox2, foy2, px, py, ax, ay);
         changed = 1;
         fluid_delete_body_crossing_copper(fnode);
       } else {
@@ -8029,8 +8159,11 @@ static void fluid_manhattanize_relay_diagonals(void)
     if(hit == 2) { double t; t = x1; x1 = x2; x2 = t; t = y1; y1 = y2; y2 = t; }
     my_strdup(_ALLOC_ID_, &prp, xctx->wire[w].prop_ptr);
     my_strdup(_ALLOC_ID_, &wnode, xctx->wire[w].node);  /* preps below rewrite wire[].node */
-    /* --- 0108 phase 1: re-anchor to the closest same-net copper, distance-ordered --- */
-    if(wnode && wnode[0]) {
+    /* --- 0108 phase 1: re-anchor to the closest same-net copper, distance-ordered ---
+     * Issue 2326: not a run the user left free. Its far end is no anchor: the wire was laid anew
+     * to other copper of the pin's net and its free end went with it, which the partition verify
+     * cannot see (fluid_run_is_users_free()). Phase 2 below shapes it, from the pin to that end. */
+    if(wnode && wnode[0] && !fluid_run_is_users_free(w, x1, y1, 0.0, 0.0, NULL)) {
       Fluid_reanchor_cand *cand = NULL;
       int nc = 0, s, k;
       cand = my_malloc(_ALLOC_ID_, (size_t)(2 * xctx->wires + 1) * sizeof(Fluid_reanchor_cand));

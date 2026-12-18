@@ -2068,3 +2068,657 @@ tests/headless/issue_stamp.tcl`: `ISSUE-STAMP: ok (0 problems)`. No other suite 
 pass (no code line changed). `git status --short`: 17 lines, as after the repair pass; my
 `TMPDIR` empty; no `*~.sch` or `*~.sym`; nothing committed. The guard did not hold a start.
 The clock: 19:59:03 to about 20:06.
+
+# Part 3b: a block dragged by the pitch of its pins keeps a wire drawn from its pin to a free end (issue 2326, its further part)
+
+Built on 18 December 2026 in `/home/analog/g15c` (a linked worktree at `4a341bf48`), not
+committed. Probes, logs and pictures: `/home/analog/gbs15/R15/B/p3b/`. The choice built
+(keep the run where the place is found; else say the sentence once) was taken by the
+driver on the user's page under the user's standing words of 11 December 2026; the user
+can overrule it.
+
+## The C functions and Tcl entries changed or added (full names)
+
+- `fluid_run_is_users_free()` (`src/move.c`, new, static): is the copper that hangs on a
+  joint by one wire a run the user left free.
+- `fluid_manhattanize_relay_diagonals()` (`src/move.c`): the condition of phase 1 (the
+  re-anchor) asks it.
+- `fluid_reroute_body_crossing_feeds()` (`src/move.c`): which wire at a moved pin is the
+  feed; two trace lines.
+- `fluid_delete_body_crossing_copper()` (`src/move.c`): one more wire it never deletes; one
+  trace line.
+- `tests/headless/test_free_end_stays_when_its_device_is_dragged_2326.tcl`: procs `block`,
+  `loose`, `loops`, `feeds`, `block_lead_alone`, `bscene` (new); `ended` (reads
+  `::ENDED_DEV`) and `fresh_replay` (hands it to the fresh xschem); rows D1 to D18 and L2.
+- Papers: `doc/claude/WIRING.md` (the note at step 8 of section 3, two rows of the catalog
+  in section 4, a new entry in section 6, risk 19 of section 11), the issue file of 2326.
+
+## Measured first: the line that takes the run
+
+Each of the 13 trials in a start of its own, the user's start line and settings, the
+END's trace on (`FLUID_TRACE`; logs `logs/tr_before_*.trace`, probe `probes/one.tcl`). The
+trace had no line for the feed's re-route; one was added behind the trace's own switch
+before the first measurement (`FLTRACE bodycross: feed [...] of moved pin ... re-routed to
+anchor ...`). All of it is in step 13 of the END (`fluid_manhattanize_relay_diagonals()`,
+after the accepted rigid relay), at three lines in three functions:
+
+| trial (bench, device, pin, wire's direction, gesture) | the line | what the trace says | what was left |
+|---|---|---|---|
+| `tb_bandgap` `x1` pin 3, right, across (followed case 1) | `fluid_reroute_body_crossing_feeds()`: `fluid_manh_route(f, ...)` on the FIRST wire at the pin | `feed [600 -480 680 -480] ... re-routed to anchor (600,-500)` | the second leg 680,-500..680,-480 on nothing; a loop of the new route and the lead |
+| `x1` pin 3, down, toward (followed case 2), and by `m` | the same | `feed [600 -480 600 -420] ... re-routed to anchor (600,-500)` | the wire gone whole; the same loop |
+| `x1` pin 3, down, both | the same | `feed [620 -480 620 -420] ... re-routed to anchor (630,-480)` | the piece 600,-420..620,-420 on nothing |
+| `x1` pin 3, left, both | the same | `feed [580 -520 580 -500] ... re-routed to anchor (600,-520)` | the piece 520,-500..580,-500 on nothing |
+| `x1` pin 0, up, both | `fluid_manhattanize_relay_diagonals()`, phase 1: `fluid_try_reanchor()` | `reanchor: wire=11 [280 -520 300 -580] -> Q=(240,-520)` | the wire gone whole |
+| `x1` pin 5, down, both | the same | `reanchor: wire=11 [320 -400 300 -340] -> Q=(240,-400)` | gone whole |
+| `bandgap_opamp` `R5` pin 2, up, across | the same | `reanchor: wire=68 [1260 -490 1280 -570] -> Q=(950,-610)` | gone whole |
+| `R5` pin 2, up, both | the same | `reanchor: wire=68 [1260 -510 1280 -570] -> Q=(950,-610)` | gone whole |
+| `x1` pins 1, 2, 4, 5, right (into the block's body), both: the other road | not step 13: no route of the END is clean (`partition_changed` 21, 29, 32; `rigid relay not clean (32, attempt-1 had 29): kept ortho attempt-1 result`), the trace has no `manh:`, `reanchor:` or `bodycross:` line | the cleanup pass removes one wire in the result that is kept | the wire gone; the sentence said once |
+
+The third line showed once the first two were cured (a build with only those: rows D4 and
+D5 red, `logs/suites/ab.nogui.*`): `fluid_delete_body_crossing_copper()` deleted the leg of
+the drawn wire that lies under the moved box, behind a verify that passes for a wire with
+no pin on it.
+
+**The loose piece and the closed loop** come from the second line, the feed's re-route:
+the piece is the second leg of the L that phase 2 had made of the drawn wire, left when its
+first leg was laid anew to the label; the loop is that new route (10 out, 20 up, 10 back)
+beside the lead from the label, which the delete keeps as the moved pin's own lead. Both go
+with the cure (the sweep and the rows read them).
+
+## What is built
+
+One question, asked at the three lines. `fluid_run_is_users_free(k, jx, jy, qx, qy, on)`:
+all the copper that is reached from wire k without going through the joint (jx,jy). It
+answers 1 when no pin of any device is on that copper (asked along each wire) other than
+the joint's, it does not come back to the joint, and each end of it that stands on nothing
+has START degree 1 (`fluid_start_deg_at()`: the fluid code's own mark of an end the user
+left free; an end with START degree 2 or more that the move left over is a tail of the
+move). With `on` it says whether a given place is one where a wire of the run ends.
+
+1. Phase 1 of `fluid_manhattanize_relay_diagonals()`: a relay diagonal that is such a run
+   is not re-anchored; phase 2 (`fluid_manh_route()`) shapes it from the pin to its far end
+   as it does for every diagonal that phase 1 does not resolve.
+2. `fluid_reroute_body_crossing_feeds()`: the feed is found as before (the first wire at
+   the pin), and the anchor as before. Where that wire is such a run and the anchor is not
+   a place of the run, the feed is the first other wire at the pin that is no such run;
+   where there is none the pin is left. Where the anchor is the run's own end or corner
+   the run is laid anew to it as before (it keeps its end).
+3. `fluid_delete_body_crossing_copper()`: a wire of such a run (asked from each of its two
+   ends) is not deleted.
+
+Nothing is said anywhere: nothing is removed. The sentence and its count are as part 2
+left them.
+
+## Before against After: the whole sweep
+
+The reader's sweep (`probes/sweep2.tcl`), copied to my folder: a wire drawn in memory from
+every pin of every device with a name of its own on copies of `tb_bandgap`,
+`bandgap_opamp` and `test_comparator`, four directions, seven gestures through the
+window's events; 5656 trials a build; a row holds J (copper joins the pin to the free
+end), E (the free end is still a wire's end), the sentences said, and a fingerprint (an md5
+over every wire's two ends and every device's place, sorted; what is connected is read
+from places alone, so equal fingerprints are equal nets). Before = my copy before any
+build (`logs/sw_*_before.txt`; its rows are the reader's rows of the build with part 2
+but for one flip trial, `R5` pin 2 with the wire to the right, where the device ends at
+1460 and the reader's row has 1480; the tree holds part 3a since). After = the final
+source (`logs/sw_*_after.txt`).
+
+| trials | Before: J=0 | After: J=0 | fingerprints that differ |
+|---|---|---|---|
+| a device other than a label or a pin symbol, no flip (2448) | 13 | 4 | 9: the nine of the table above; each J=1 and E=1 now |
+| a label or a pin symbol dragged (2400) | 64 | 64 | 0 |
+| a flip in the middle of the drag, Shift-F (808) | 72 | 23 | 52: 49 keep the wire now (J 0 to 1); in 3 the wire stayed on both and the sheet has one wire more |
+
+No trial lost a wire that it kept before, and in none is a free end gone that was there
+before (E 1 to 0: none). The sentence is said in the same seven trials as before (the four
+of the other road, once each; three flip trials on `test_comparator`, where the drawn wire
+is kept now and the sentence is still said). The four of the other road end as before,
+wire for wire. What is selected and the state of the window are equal in all 5656. Two
+more After sweeps, on the form of the cure that followed one wire after the other, one
+prepared with a real click on the sheet first and one without
+(`logs/sw_*_afterclick.txt`, `logs/sw_*_afterchain.txt`), give the same rows as the final
+build's, all 5656.
+
+Each of the nine looked at whole on the final build (`probes/nine.tcl`,
+`logs/nine_tb.txt`, `logs/nine_op.txt`): copper from the pin to the free end, no wire on
+nothing, no closed loop (0 before the gesture, 0 after), every pin of every device with
+the same pins on one net as before the gesture (read for these nine trials only: over the
+whole sweep the nets change in other trials, on the code before and after alike; the
+repair pass below), `u` gives the wires of before and the
+device back in ONE step, `U` the wires of after. A second drag of the same kind keeps the
+wire in all nine (in two of them, `x1` pin 3 left and pin 0 up, both ways at once, the
+second drag is a move with no clean route: the sentence is said once for another wire and
+loops stand in the result; F4).
+
+The sweep drags by 20 only. In the suite's shapes the code before lost the wire for 40
+and 60 down as well (two and three pitches; row D18), and keeps it for 20 and 40 up; the
+final build keeps it in all of them.
+
+Two earlier forms of the cure were measured and left: the first took any wire that is no
+such run for the feed, and two trials that had NOT lost the wire ended with another sheet
+(`x1` pin 3, wire up, toward and by `m`: before, the wire is laid round the box's corner to
+its own free end; `logs/sw_*_after1.txt`). The rule of point 2 above ("unless the anchor
+is its own place") is what brings those two back, and row D14 holds it.
+
+## The rows, each seen red first
+
+Group D: a block of the suite's own (`blk_2326.sym`, written into the scratch folder and
+removed at the end): a box with five pins 20 apart on its left side, a wire and a label on
+each, and one pin, Z, on its right side. The geometry is the bench's `x1`.
+
+| row | shape and gesture | red on |
+|---|---|---|
+| D1, D2 | label on Z, the wire straight down along the box's side; dragged 20 down; by `m` and a click | the code before; point 2 off |
+| D3 | the wire to the right; dragged 20 down | the same |
+| D4, D5 | the wire down, or to the left; dragged both ways at once | the same; point 3 off |
+| D6, D7 | the wire up from the uppermost left pin, down from the lowest; both ways at once | the code before; point 1 off |
+| D8 | a wire of two legs | the code before; point 2 off |
+| D9 | which wire the END lays anew, off its trace | the same; the pin test off |
+| D10, D11 | as before: the wire alone at Z; the label's lead alone | green on every build |
+| D12 | one key further on: a second drag, a click on the wire, Delete, `u` three times | the code before; point 2 off |
+| D13 | two wires and no label at Z | the same |
+| D14 | as before: the wire up, dragged up (its own free end is the anchor) | the "own place" exception off |
+| D15 | as before: three wires of Z's net under the landing box, between two labels: all removed | the START-degree test off; the pin test off |
+| D16 | the wire with a branch | the code before; points 2 and 3 off; a build that follows one wire after the other only |
+| D17 | as before: a ring of wires at Z (F1) | the "comes back to the joint" test off |
+| D18 | four of the shapes, each dragged 40 and 60 down and 20 and 40 up | the code before, for the eight that go down: two and three pitches lost the wire as one did |
+| L2 (`--logdir`) | the drag's two log lines given again in a fresh xschem | the code before |
+
+"The code before" is a build of the final source with the three call sites as they were
+(`mut.py 0`); every other line of the table is a build with one test off (`mut.py`,
+`mut.sh`; logs `logs/suites/mut_*`). With the function's rule "not through the joint" off,
+every row that is red on the code before is red. Before the first build of the cure the rows then
+written (D1 to D12) ran on the binary of `4a341bf48` plus the trace line, on three arms: D1
+to D9 and D12 red, D10 and D11 green (`logs/suites/old2.*`).
+
+## A real pointer, `u`, the redo, the session log, the memory checker
+
+- **A real pointer** (XTEST on a private display, 1920x1080, the user's start line, a copy
+  of the user's settings: `cadence_compat=1 fluid_editing=1 autotrim_wires=1
+  persistent_command=1`), the bench copy's FILE holding the drawn wire; `probes/ptr.tcl`,
+  `ptrall.sh`:
+
+  | case | the code before (`mut.py 0`) | the final build |
+  |---|---|---|
+  | wire 600,-500..680,-500, `x1` dragged 20 down | J=0 E=1, 680,-500..680,-480 on nothing, 1 loop, nothing said | J=1 E=1, nothing on nothing, 0 loops, nothing said |
+  | wire 600,-500..600,-420, `x1` dragged 20 down | J=0 E=0, 1 loop, nothing said | J=1 E=1, nothing on nothing, 0 loops, nothing said |
+
+  On both builds one real key `u` gives the sheet as loaded and Shift-U the wires of after
+  the drag. The lines the session's log gained, given again in a fresh xschem on a fresh
+  copy of the same file, end as the session did (place of `x1`, selection, every wire):
+  alike in all four. Pictures after the drag: `pics/ptr_ptr_{before,after}_{c1,c2}.png` (I
+  looked at `after_c1` only). The second case also by a real click on `x1`, the real key
+  `m`, the pointer taken 20 down and a real click, on the final build
+  (`logs/ptr_after_c2m.txt`): J=1 E=1, nothing on nothing, 0 loops; `u`, Shift-U and the
+  log's lines given again as above.
+- **The memory checker** (valgrind's memcheck as the reader ran it: the binary through a
+  wrapper as `XSCHEM`, `run_suites.sh --nogui`, my suite with rows D1 and D3 for the two
+  followed cases): ALL PASS (46, and 47 with row D18 in a second run), 0 lines in the
+  checker's logs (`logs/vg/`, `logs/vg2/`). Its known
+  positive: a build that gives the new function's list one byte: the suite still passes
+  and the checker's log has 40 `Invalid write` lines in `fluid_run_is_users_free`
+  (`logs/vgpos/`).
+
+## Choices of my own (asked, chose, other)
+
+1. **Three lines in three functions of one step.** Asked: keep the run where the place is
+   ONE function, else say the sentence once. Found: each trial has one line, but they are
+   three, and the third shows only when the second is cured. Chose: keep at all three (one
+   question, one condition at each line; a sentence would need the same three places and a
+   count carried to the END besides). Other: cure the two lines the 13 name and say the
+   sentence for what the delete takes.
+2. **The feed where the first wire is the user's run.** Asked: every other wire as it ends
+   today. Chose: the swap only where the anchor is not the run's own place. Other: never
+   take such a run for the feed (measured: two trials that had kept the wire end with
+   another sheet).
+3. **A pin with nothing but such runs.** Chose: no feed, the wires stay (row D13: before,
+   one of two drawn wires was laid anew to the other's end). Other: the first, as before.
+4. **What counts as the run.** Chose: all the copper that hangs on the joint and reaches no
+   pin (it may bend and branch: rows D8, D16). Other: one wire after the other only
+   (measured: a wire with a branch still lost its copper, D16 red).
+5. **A ring at the pin is not this** (it comes back to the joint): as before, F1.
+6. **The mark of "the user's own end" is START degree 1**, the fluid code's own, not the
+   note of the press that part 2 made (that note belongs to the stretch list; the START
+   snapshot is what step 13's own prune reads).
+7. **Pins are asked along each wire of the run**, with the exact test (as this step's other
+   pin tests), not only at its ends.
+8. Row D17 holds an older fault as it is, with the words "AS BEFORE" in it.
+9. The suite writes a symbol file into its scratch folder (precedent:
+   `test_alt2_new_tab_and_menu_keys_1981.tcl`) so that the shape is the bench's block and
+   not a library device.
+
+## Gaps I know of
+
+Not driven in the user's form, door by door:
+
+- **The wire was not drawn by the key `w` and clicks**: it stood in the bench copy's file
+  (the real-pointer runs) or was drawn by `xschem wire` (the sweep, the suite).
+- **A real pointer** drove the two followed cases only (the second also by `m`); every
+  other trial and every row goes through the window's events.
+- **The user's own screen, Xwayland, a hand**: nothing. 1366x768: nothing (no form on this
+  road).
+- **The key `q`, the Delete key with a real key, a save and a load after the move**: not
+  driven (row D12 has Delete through the window's events).
+- **A copy (Shift), two devices dragged together, a turn or a flip in the middle, a bus, a
+  symbol sheet, one level down, the undo in memory, a second window or tab**: not driven
+  for this part.
+- **fluid editing off, autotrim off**: step 13 runs only with fluid editing; autotrim off
+  was not driven with the block.
+- **The netlist** was not written and compared; the nine trials compare which pins share a
+  net (`xschem instance_net`) before and after the gesture.
+- **Copper of a net named only by a wire's own `lab`** that hangs on a moved pin and ends
+  free: not driven; by reading it is taken for such a run and left alone.
+- **A ring on a stem** (no free end, does not come back to the pin): by reading it is
+  called such a run at the first two lines and not at the third; not driven.
+- **The steps of the END other than step 13** were not read for the same blindness.
+- **Held by reading only** in `fluid_run_is_users_free()`: the skips of zero-length wires,
+  and the skip of a bus where the feed's other wire is looked for (as the loop before it
+  has it). No row has a bus or a zero-length wire at the block.
+- The memory checker ran the suite with no display only.
+- The full regression was not run.
+
+## Findings
+
+### F1 (older, LOW, not built): a ring of wires at a moved pin is removed, and a loop is left
+
+The block of the suite with a label on Z and four wires that leave Z and come back to it,
+dragged 20 down: the ring is gone whole, the lead and the new route close a small loop,
+nothing is said. The same on the code before and on the final build (row D17 holds it).
+Keeping it needs the delete's test to know which moved pin a wire hangs on (asked from a
+wire's own ends, a ring reaches the moved pin both ways and is copper of the net).
+
+### F2 (not this part's): a flip in the middle of the drag still loses the wire in 23 of 808 trials
+
+72 before. In 3 flip trials where the wire stayed on both builds the sheet now has one
+wire more (`x1`, a `not` gate, of `bandgap_opamp`, pin 0, wire to the right: the piece
+310,-780..310,-770; the same on `x4` and `x5` of `test_comparator`): the delete of step 13
+took that piece before and leaves it now as part of the drawn run. Not followed further.
+
+### F3 (the other road, as before): a wire drawn into the block's own body, the block moved both ways at once
+
+Four trials (`x1` pins 1, 2, 4, 5). No route of the END is clean; the END keeps its second
+route's result; one wire is removed and the sentence is said once. Wire for wire as
+before my change. Why the note of the press does not hold the wire there: not looked into.
+
+### F4 (older, seen beside): a second drag both ways at once from the moved place
+
+`x1` pin 3 with the wire to the left, and pin 0 with the wire up, dragged 20 and 20 a
+second time: the END has no clean route, says the sentence once, and the result holds 3
+and 2 closed loops; the drawn wire is still joined to its pin. The four trials of F3 show
+loops after a second drag too. Not followed.
+
+### F5 (the harness, LOW): the sweep's header line differs between runs
+
+The drawing area is 1307x870 in the Before sweep's `PREP` line and 1307x904 in the later
+ones; the 5656 rows of two After sweeps with and without the real click are equal, so it
+does not reach the rows.
+
+## What the driver must decide
+
+1. Choice 1: three lines cured where the brief says ONE function. Accept, or name the cut
+   (the third line, the delete, is the one the 13 did not name).
+2. Choice 3 and row D13 (a pin with nothing but drawn wires has no feed): accept, or as
+   before.
+3. Row D17 holds an older fault as it is (F1). Accept the row, or drop it and hold the
+   "comes back to the joint" test by reading; whether the ring is a card, and then a
+   number of its own (none was taken).
+4. The wider sentence ("a wire drawn from a pin to a free end stays when its device is
+   dragged"): true again for a plain drag and for `m` and a click in every trial of the
+   sweep but the four of F3 (said once); not true with a flip in the middle (F2). The
+   issue file says so; the tip-of-the-day question and the look card are yours.
+5. F2: the flip road, 23 of 808; and the 3 trials with one wire more.
+6. Step 13 was the only step read for this blindness (Gaps).
+
+## Runs (the final source; the binary's md5 begins `04316439ff5c` at each)
+
+- `make -C src` behind the guard, serial: 0 warnings; `make -q -C src` 0.
+- My suite: ALL PASS 47 (`--nogui`, 4 `skip:` lines) | 56 (display, 1 `skip:` line) | 58
+  (`--logdir`, 0). Row D18 was added after the family's run below, where the suite had
+  46 | 55 | 57.
+- The family on three arms each (`famrun.sh`, `logs/fam_fam.txt`; 38 suites:
+  my suite, `test_move_rail_tail_1825`, the two of issue 2304, `test_zero_length_wire_in_file_2331`,
+  `test_put_down_selects_2303`, `test_drag_tclvar_reads` (it names a changed function), the
+  25 `test_fluid_*` suites part 2's section names, among them the five that name the
+  changed functions and `test_fluid_bodyshove_guards_0132` with the screen pinned at
+  1920x1080, and six more of part 2's list): display 38 PASS; `--logdir` 38 PASS;
+  `--nogui` 18 PASS and 20 that skip themselves with no display (`RESULT: SKIP (no X)`:
+  they verified nothing on that arm). No FAIL, no TIMEOUT.
+- `test_label_ride_net_1831` (it reads the END's trace) and `test_label_ride`, three arms
+  each: PASS.
+- `tests/headless/wireedit/test_wireedit_09_orphan_stub.tcl` and
+  `test_wireedit_45_redundant_loop_0088.tcl` by path: PASS with and without a display.
+- `test_issue_stamp`, `test_registered_banner_1626`, `test_no_untitled_litter`,
+  `test_audit_classifier` (`--nogui`): PASS. `tclsh tests/headless/issue_stamp.tcl`:
+  `ok (0 problems)`; `git -C /home/analog/dev/xschem-claude merge-base --is-ancestor
+  4a341bf48 fluid-editing`: 0.
+- The sweep: three starts a build, about seven minutes; rows as above.
+- Every start went through the guard, niced, one process tree at a time; the guard never
+  made a start wait (its 96 answer files are empty). No start used a simulator; the link
+  `~/.local/bin/ngspice` read `ef172526b47403e3...` at 04:13 and at 05:02, and no start of
+  mine was alive at 04:12:56.
+- `doc/claude/TEST_LESSONS.md` gained one entry (section 6): two traps of a break
+  harness met here.
+
+## Clock
+
+Begun 03:57:27, the last run ended 05:14:41, the papers closed about 05:17 on 18 December
+2026: about 80 minutes of my own work of the 150. The guard made no start wait. Not
+committed.
+
+## Repair pass after the second reading (18 December)
+
+The rulings: `/home/analog/gbs15/R15/rulings15_B3b.md`, rulings 8 to 16 (the driver's). The
+second reading: `/home/analog/gbs15/driver/verify15_B3b.md`. Copy `/home/analog/g15c`
+(HEAD `4a341bf48`, nothing committed). Folder of this pass:
+`/home/analog/gbs15/R15/B/p3br/` (probes, runners, logs, pictures, kept sources).
+
+**Changed in this pass.** `src/move.c`: `fluid_end_was_users_free()` (new, static),
+`fluid_run_is_users_free()` (its first loop; the mark it asks; its head comment). No
+caller of the question was changed. The suite
+`tests/headless/test_free_end_stays_when_its_device_is_dragged_2326.tcl`: procs `nets9`
+and `bscene_sel` (new), `block` (the shapes `z_named` and `z_onto`), rows D19 to D25, the
+header.
+`doc/claude/WIRING.md` (section 6's entry, risk 19), the issue file of 2326 (the bullet
+of the END's last route, the Rows text, points 1 and 2 of the first Limit), this receipt
+(one sentence of part 3b narrowed, this section), `doc/claude/TEST_LESSONS.md` (one
+entry).
+
+### The rulings, one by one
+
+| ruling | state | what |
+|---|---|---|
+| 8 (O1: a drag changes the nets, unsaid) | papers only, as ruled | Point 2 of the issue file's first Limit says what is (both ways at once: one wire less, said once; straight down: nothing said; in both the nets are not those of before) and names issue 2352 as the number held for it. Risk 19 (4) of `doc/claude/WIRING.md` says the same. No issue file for 2352 was written. The sentence of part 3b's receipt about "every pin of every device" is narrowed to the nine trials it was read for. |
+| 9 (O2: the device AND its drawn wire selected) | **built as ruled** | below |
+| 10 (L1: the question's first loop) | **built as ruled** | below, with the cost bench |
+| 11 (L2: the words; one row) | built as ruled; the code stays | The source comment of `fluid_run_is_users_free()`, section 6 of `doc/claude/WIRING.md` and the issue file say "along each wire as it lies after the relay" and what follows from it for a wire label on the inside of a drawn wire. Row D24. |
+| 12 (L3 and the flip road) | papers only, as ruled | Point 1 of the first Limit names the three roads as the second reading measured them, that nothing is said on any, and the three trials with one wire more; risk 19 (3) the same. Nothing built. |
+| 13 (O3), 14 (O4, O5, O6), 16 (`test_rotate_stretch_short_0104`) | not built, as ruled | Nothing in the tree. |
+| 15 (risk 19, "Still open") | written as ruled | Risk 19 names the selected wire as cured and says which ends the question knows: one that did not move, and one that moved with the selection. |
+| 12a | nothing in this pass, as ruled | |
+
+### Ruling 9: the mark of the user's own end for a wire that moved with the selection
+
+**The fault, as it stood** (the second reading's O2, made again here first). The device
+and its drawn wire both selected, the device dragged by the pitch of its pins: the wire
+moves whole with the selection, so its free end stands, after the move, at a place where
+the START snapshot of the wires has nothing. `fluid_run_is_users_free()` asked
+`fluid_start_deg_at()` at that place, got 0 and not 1, answered "not a run the user left
+free", and `fluid_reroute_body_crossing_feeds()` took the wire for the pin's feed and
+laid it anew to the label's place.
+
+**The cure.** `fluid_end_was_users_free(x, y)`: an end that stands on nothing now was a
+free end of the user's when the move began if (a) the START snapshot has exactly its own
+wire there (the mark as it was: an end that did not move), or (b) a wire of the START
+snapshot that the selection took along by that end (`sel` holds `SELECTED`, or the bit
+of that end) comes to stand exactly there by the drag's own transform
+(`fluid_start_end_moved()`, which the code already has for issue 1825 and which
+`fluid_users_part()` uses for the same mark), and the START snapshot has exactly that
+wire at the place the end left. `fluid_run_is_users_free()` asks it in place of the bare
+`fluid_start_deg_at(x, y) != 1`. One new static function and one changed line in the
+question's own function; none of the three callers changed. The STOP of the brief (more
+than the question's own function and its three callers) was not reached.
+
+**Red first, then green** (the suite's rows by the window's events on three arms; the
+bench by a real pointer). "Before" is the binary before this pass (md5 begins
+`04316439ff5c`), "after" the pass's (md5 begins `21d445f81f18`).
+
+| what | before the pass | after |
+|---|---|---|
+| The suite through `run_suites.sh`, `--nogui` / the display / `--logdir` (with rows D19 to D24; D25 and L3 came later, the suite as it ends is under "The family, the memory checker, the lists") | 4 FAILED (49 passed) / 4 FAILED (58 passed) / 4 FAILED (60 passed): D19, D20, D21, D23 on each arm | ALL PASS 53 / 62 / 64 |
+| D19: the block `b9`, the label on Z and the tail to the right; a click on `b9`, a Shift-click on the tail (two things selected); dragged 20 down | no copper from Z to the tail's free end, the free end no wire's end, one closed loop (`{2 {1000 320} 0 0 {} 1 {} 1 1}`) | copper from Z to the free end where the move took it (1230,280), no loop, nothing loose, nothing said, `u` in one step, `U` |
+| D20: the same, 40 down | the same red | green |
+| D21: the same, by `m` and a click 20 below | the same red | green |
+| D22: the same, 20 to the right and 20 down in one drag | green (the wire was kept on this road before) | green |
+| D23: other tails and picks (straight down; two legs, both picked; two legs, the first picked alone; with a branch, both picked), 20 down and 20 up | red: the tail straight down and the tail with a branch, each 20 down | green, all eight |
+| The bench by a REAL pointer (XTEST, a private display of 1920x1080, the user's start line and settings, a copy of `tb_bandgap` whose file holds the wire 600,-500 .. 680,-500 at the right pin of `x1`): a real click on `x1`, a real Shift-click on the wire (`I:x1 W:600,-500,680,-500`), `x1` dragged 20 down | no free end that copper joins to the pin; one closed loop; nets as loaded; nothing said | copper joins the pin (600,-480) to the wire's free end (680,-480); no loop, nothing loose, nothing said, the nets as loaded; one real `u` gives the sheet as loaded, Shift-U the wires of after |
+| The same bench by the window's events: 20 down, 40 down, `m` | the wire gone, one loop, in each | kept in each, no loop, the nets as loaded |
+| The same: both ways at once; 20 up | kept (700,-480; 680,-520) | the same |
+| The same with Shift-F in the middle of the drag | the wire is there with its free end (220,-480) joined to the pin; **the nets are not those of the load** | the same line, the nets too |
+| The same with Shift-R in the middle of the drag | the wire is there (480,-300 .. 480,-220), nets as loaded | the same line |
+
+Logs: `logs/suites/pre.*`, `logs/suites/post.*`, `logs/o2_ptr_pre.txt`,
+`logs/o2_ev_pre.txt`, `logs/o2_ptr_post.txt`, `logs/o2_ev_post.txt`; pictures
+`pics/o2_o2_ptr_pre.png`, `pics/o2_o2_ptr_post.png` (the second looked at: the block
+selected, the wire to the right of its pin, `selected: 2` in the status line).
+
+**A wire turned or flipped with the selection in the drag: no Limit of the mark, as
+measured.** On the bench the wire that was selected with `x1` is there afterwards with
+its free end for Shift-F and for Shift-R in the middle of the drag, on the binary before
+the pass and after it alike (the END does not take it on this road). What the flip does
+there to the NETS (they are not those of the load, on both binaries) is the second
+reading's O1, fourth case: issue 2352, not this pass. No row of the suite holds a flip or
+a turn with the wire selected: on the suite's block a flip lands the pin Z on the wires
+of the left pins.
+
+**Rows D19 to D22 read the nets against the same steps with the block picked alone, not
+against the nets of before.** Written first as "b9's six pins are on the nets of before",
+D20 (40 down) stayed red after the cure on that field alone. Measured with temporary rows
+(taken out again; `logs/suites/diagpost.*`, `logs/suites/diagpre.*`): the suite's own
+block with NOTHING drawn at Z and nothing picked beside it, dragged 40 down, takes its
+pins A2 and A3 off their nets (`XL2`, `XL3`) and leaves two slanted wires (790,300 ..
+850,340 and 790,320 .. 850,360), on the code before the pass and after it alike; 20 down,
+60 down and 40 up leave the nets as they were. That is the second reading's O1 in the
+suite's own fixture (finding R1 below). So the four rows compare with what the same steps
+leave when `b9` alone is picked: the tail's being picked changes nothing in the nets.
+D23 (20 down and up) reads the nets against those of before.
+
+### Ruling 10: the first loop of the question
+
+The walk that collects the run kept an "until nothing changes" loop over every wire
+against every wire. It is now a list of the run's wires: each wire that joins the run is
+asked once against the sheet's wires (`run[]`, one `int` a wire, freed with `in[]`). The
+set it finds is the same (the closure does not depend on the order); the second loop
+goes over that list.
+
+The second reading's cost bench again (its sheets and probe, copied to `cost/` and
+`rprobes/`; a counter build of each source in my copy: `cntv.py`, the function renamed
+and wrapped, each call's time appended to a file; the block of 40 pins dragged 20 down
+through the window's events; `logs/cost_*`, `logs/count_*`):
+
+| sheet | calls at one END (answer 1) | ms in the question at one END, before the pass | after | the END (release to idle), before / after, ms |
+|---|---|---|---|---|
+| made-up, 1000 wires | 58 (48), both | 20.5, 22.0, 20.6 | 1.5, 1.5, 1.2 | 2671, 2728, 2731 / 2887, 2978, 2658 |
+| the same with labels on the 20 left pins | 58 (24), both | 21.5, 21.6 | 1.3, 1.2 | 2660, 2765 / 2791, 2516 |
+| made-up, 3000 wires | 58 (48), both | 160.3 | 4.3 | 17671 / 17885 (one drag each) |
+
+The sheet after the drag is the same before and after on each (equal fingerprints; 40 of
+40 and 20 of 20 drawn wires joined to their pins). The END's own time is the other steps'
+(the second reading's O3, not built). 10000 wires: not run (one END there takes four
+minutes).
+
+### Ruling 11: the words, and row D24
+
+The code stays. The comment of `fluid_run_is_users_free()`, the entry of section 6 of
+`doc/claude/WIRING.md` and the issue file now say that the pins are asked along each
+wire as it lies after the relay, and what that means for a wire label on the inside of
+a drawn wire: its pin is not on the slanted wire the relay made, the run is taken for
+one the user left free and kept. Row D24 (shape `z_named`: the label on Z, the tail to
+the right, a `devices/lab_wire` of the same net at 1190,260; `b9` dragged 20 down):
+copper joins Z to the free end and to the place of the wire label, nothing loose, no
+loop, nothing said, the nets of `b9`'s pins as before, `u` in one step with the label
+back, `U`. Green on the binary before the pass (the code stayed) and after; red on a
+build whose question does not know an end that did not move (variant iv below) and on a
+build with the part's three lines off (variant 0: the wire label's wire is lost there).
+
+### Variants of this pass's code (each written from the pass's source, built, the suite without a display)
+
+| variant | rows red |
+|---|---|
+| i: the mark's second arm out (an end that moved with the selection is not known) | D19, D20, D21, D23 |
+| iv: the mark's first arm out (an end that did not move is not known) | D1 to D9, D12, D13, D16, D18, D23, D24 |
+| 0: the question asked at none of the part's three lines (the code before the part, with this pass in it) | D1 to D9, D12, D13, D16, D18, D19, D20, D21, D23, D24, D25 (19 rows) |
+| ii: the second arm without its START-degree test (every end that the selection took along counts) | **none** |
+| iii: the second arm without its test that the selection took THAT end along | **none** |
+
+**Two tests of the new function have no row** (variants ii and iii). The first is the
+ruled mark itself ("asked at the end's place of before the move"); the second is the
+condition under which `fluid_start_end_moved()` may be asked at all. I looked for a shape
+that tells variant ii from the pass's code: the tail picked with its block, its far end
+standing on the inside of another wire before the move (autotrim off). The END keeps that
+junction (the other wire is lengthened to the tail's end where the move took it), so the
+end is never asked about, and the wire is kept on both. That shape is row D25: it does not
+hold variant ii, it holds the part's three lines for a picked tail whose far end is not
+free (red on variant 0). I found no gesture that leaves an end that the selection took
+along free where another wire had met it: what the driver must decide, point 1.
+
+### The sweep of part 3b once more (5656 trials a build, the user's settings)
+
+My sweep (`probes/sweep2.tcl`) with one thing added: after every trial the net of every
+pin of every device as xschem's netlist names it (`xschem instance_nodemap`), as a
+partition of the pins. Run on the binary before the pass (`logs/sw_*_pre.txt`) and on
+the pass's (`logs/sw_*_post.txt`), compared trial by trial (`cmpn.py`).
+
+| trials | lose the drawn wire: the last figures (part 3b, After) | before the pass, run again | after the pass |
+|---|---|---|---|
+| a device that is no label or pin symbol, no flip (2448) | 4 | 4 | 4 |
+| a flip in the middle of the drag (808) | 23 | 23 | 23 |
+| a label or pin symbol dragged (2400) | 64 | 64 | 64 |
+
+Trial by trial, the pass's build against the build before it, 5656 of 5656: the sheet
+after the gesture is the same (the fingerprint over every wire's two ends and every
+device's place), and so are copper to the free end, the free end, the sentence, what is
+selected, the window's state, the count of wires and the device's place; **the nets at
+every pin are the same in 5656 of 5656 trials** (no trial differs: nothing to stop for).
+The run before the pass, with the nets read added, equals part 3b's last After sweep in
+every one of those fields too (the nets read changes no sheet). On the bench
+`test_comparator` the sweep's restore by `u` fails once the nets were read, so each of
+its trials starts from the sheet loaded again (3390 such lines in each of the two runs);
+the two other benches have none.
+
+### The family, the memory checker, the lists
+
+- **The suite as it ends** (`run_suites.sh`, the pass's binary, md5 begins
+  `21d445f81f18`, `make -q -C src` 0, 0 warnings in each make): ALL PASS **54**
+  (`--nogui`, 4 `skip:` lines) | **63** (the display, 1) | **66** (`--logdir`, 0). The
+  same suite on the code before the pass: `--nogui` 4 FAILED (50 passed: D19, D20, D21,
+  D23); `--logdir` 5 FAILED (61 passed: those and L3, where the session and the replay
+  end alike with the wire gone). Green on the code before the pass, because this pass did
+  not change what they hold: D22 (both ways at once: the wire was kept on that road; red
+  on no build I made, a record of what is), D24 and D25 (red on variant 0).
+- **Row L3** (`--logdir`): the click's line, the Shift-click's (`xschem select_at ... add
+  -pick ...`) and the move's (`xschem move_objects 0 20 kissing stretch`), given again in
+  a fresh xschem on the bench saved for the row: the same end, wire for wire, and the
+  same things selected.
+- **The family of part 3b** (38 suites, each on three arms, the pass's binary, my suite
+  then with rows D19 to D24): the display 38 PASS; `--logdir` 38 PASS; `--nogui` 18 PASS
+  and 20 that skip themselves with no display (`RESULT: SKIP (no X)`); no FAIL, no
+  TIMEOUT (`logs/fam_post.txt`). Among them `test_mid_drag_other_button_turn_or_key_2304`
+  58 | 60 | 67, `test_drag_out_and_back_gives_wire_ends_back_2304` 34 | 38 | 41,
+  `test_put_down_selects_2303` 27 | 127 | 431, `test_zero_length_wire_in_file_2331` 11 |
+  11 | 11, `test_fluid_bodyshove_guards_0132` 14 ok on each.
+- **The memory checker** (valgrind's memcheck, the binary through a wrapper as `XSCHEM`,
+  `run_suites.sh --nogui`, the suite with rows D19 to D25: the picked wire by the
+  window's events): ALL PASS (54), 0 lines in the checker's logs (`logs/vg2/`). Its known
+  positive for the new list (a build that gives `run[]` one `int`): the suite still
+  passes and the logs hold 5 `Invalid write` lines, each in `fluid_run_is_users_free`
+  (`logs/vgpos/`).
+- **The look card typed** (real keys and a real pointer, the bench as shipped, a private
+  display of 1920x1080, the user's start line and settings; `logs/o2_card.txt`): the key
+  `w`, a click on the pin, the pointer four grid steps to the right, a click, Escape: the
+  wire 600,-500 .. 680,-500 is there; a click on `x1`, a Shift-click on the wire: `I:x1
+  W:600,-500,680,-500`; `x1` dragged two grid steps down: copper joins the pin to the
+  free end 680,-480, nothing loose, no loop, nothing said, the nets as loaded; one real
+  `u`: the sheet as before the drag.
+- `tclsh tests/headless/issue_stamp.tcl`: `ISSUE-STAMP: ok (0 problems)`.
+  `tclsh /home/analog/gbs15/R15/check_lists.tcl /home/analog/g15c`: `hcases` 604, `dcases`
+  593, no duplicate, 0 stray entries (no list was touched).
+- Not run: the full regression; the second reading's own sweep; the cost bench at 10000
+  wires; anything on the user's screen.
+
+## Cards
+
+One line a ruling is in the table above (built as ruled / papers only / not built). The
+texts for the driver's page:
+
+- **Ruling 9, a look card** (steps as typed; made by a real pointer on a copy of the
+  bench whose FILE held the drawn wire, not with the wire drawn by `w` and clicks).
+  Start, from the root of the tree:
+  `./sky130A/run.sh sky130A/xschem_libs/sky130_tests_ase/tb_bandgap/schematic/tb_bandgap.sch --norecent`.
+  1. In the schematic window press the key `w` with the pointer on the right pin of the
+  block `x1` (the pin `VBG`), click there, move the pointer four grid steps to the right,
+  click, press Escape: a wire from the pin to a free end. 2. Click the block `x1`.
+  3. Hold Shift and click the drawn wire (the status line says `selected: 2`). 4. Press
+  the left button on `x1`, drag it two grid steps down, let go. To see: the drawn wire is
+  there, from the pin's new place to its free end, two grid steps lower than it was
+  drawn. Before this pass it was gone. 5. Press `u` in the schematic window: the sheet as
+  it was before the drag, in one step. Do not save the bench.
+- **Ruling 9, a confirm card**: "The mark of the user's own free end for a wire that
+  was selected with its device is read at the place the selection took the end from;
+  where another wire met that end before the move, the wire is not taken for one the
+  user left free (as for a wire that did not move)." Other: every end that the selection
+  took along counts (variant ii).
+- **Rulings 8 and 12** are the driver's cards (issue 2352; the flip): the issue file's
+  words for both are in points 1 and 2 of its first Limit.
+- **Finding R1** below wants no card of its own: it is issue 2352's ground.
+
+## Findings of this pass
+
+- **R1 (older, the same on the code before the pass and after; issue 2352's ground).**
+  The suite's own block (group D: five pins one pitch apart on one side, a wire and a net
+  label each), dragged by TWO pitches down with nothing drawn at its other pin and
+  nothing picked beside it: its pins A2 and A3 are on nets of their own afterwards (off
+  `XL2` and `XL3`), two slanted wires are left (790,300 .. 850,340 and 790,320 ..
+  850,360), and nothing is said. One pitch down, three pitches down and two pitches up
+  leave the nets as they were. It is made in memory by the window's events, with and
+  without a display: a fixture for the item of issue 2352. Row D18 of this suite drags
+  the block by two pitches too and does not read the nets.
+- **R2 (LOW, this pass's own).** Two tests of `fluid_end_was_users_free()` have no row
+  (variants ii and iii above).
+- **R3 (seen beside, not looked into).** With the wire selected and Shift-F in the middle
+  of the drag, on the bench, the nets are not those of the load, on the code before the
+  pass and after alike (the second reading's O1, fourth case).
+- **R4 (seen beside, my probe's, not looked into).** After the nets were read by `xschem
+  instance_nodemap`, the sweep's restore by `u` no longer gives the bench
+  `test_comparator` as loaded (my compare reads every wire's ends and every device's
+  name and place); the two other benches restore. Three device names of that bench are
+  not unique. The second reading's sweep has the same lines. The trials are whole (the
+  sheet is loaded again for each).
+
+## What the driver must decide (this pass)
+
+1. **The two tests with no row (R2).** As ruled, the mark of a picked wire's end is read
+   at the place the end left, and only for an end that the selection took along. No
+   gesture I found leaves such an end free where another wire had met it (the END keeps
+   that junction: row D25). Keep the tests as built with no row, or take the first out
+   (every end that the selection took along counts: no row changes, variant ii).
+2. **Rows D19 to D22 read the nets against the same steps with the block alone**, not
+   against the nets of before (R1): accept, or name the other reading.
+3. **D22 is red on no build**: a record that the wire picked with its block is kept when
+   the block goes both ways at once. Keep it as that, or drop it.
+4. **R1** to the builder of issue 2352 as a fixture.
+
+## Clock of this pass
+
+Started 06:32:28 on 18 December 2026 (`date`), the papers closed at 07:07: about 36
+minutes of the 100. The guard was asked before every start (181 answer files, none
+with a wait). One process tree at a time, each niced; every start on a private display or
+with none; `TMPDIR=/home/analog/t15/b` (empty at the end). 18 makes of one file each
+(the counter builds, the variants and the pass's source built again after each: the
+binary's md5 begins `21d445f81f18` each time the pass's source was built), 0 warnings.
+No start used a simulator (the link's build reads `ef172526b47403e3` at the end).
+Nothing was refused by a permission check. Nothing written outside `/home/analog/g15c`,
+`/home/analog/gbs15/R15/B/p3br/` and the TMPDIR; the second reading's folder was read
+only (its cost sheets, symbols and probes copied). No file `/tmp/Xschem.log*` was
+written (the newest two are of 17 December).
+
+## After the closing read of the repair pass (18 December): words only
+
+The closing read (`/home/analog/gbs15/driver/verify15_B3bc.md`): the repair holds; nothing in what its code
+does; four small things in words and rows. What was done about each, with no change of code or of a row:
+
+- S1: the issue file said "a drawn wire with such a label is kept as well" without its bound. It now says
+  where that was measured (the wire leaves the pin across the drag, row D24) and that a wire with such a
+  label that runs along the drag still goes, unsaid, with its label carried to the pin, as before this part.
+- S2: issue 2352 is named in the issue file and in `doc/claude/WIRING.md` as a number that is held; it is
+  recorded in `doc/claude/issues/NUMBERING.md` by the commit of the landing's papers.
+- S3: the tests of ONE end in `fluid_end_was_users_free()` have no row. A scene tells them (the closing
+  read's `logs/o2t_*.txt`): the drawn wire not picked, a second leg whose free end alone is picked by a Ctrl
+  box together with the block, dragged 20 or 40 down: lost before the repair pass, kept after it. The row
+  is written with issue 2352's item, in the same suite.
+- S4: the walk past the run's first wire is held by row D17 alone, the record of the ring. A row of its own
+  (a run of three wires in a chain with a pin on the third is not a free run) is written with issue 2352's
+  item, so that a cure of the ring does not leave the walk without a row.
+
+Older, on every build, named to issue 2352's builder: the picked wire laid on a wire of another net (three
+pins of the block change nets, nothing said or refused), and Shift-F with the wire picked (six pins on one
+net).

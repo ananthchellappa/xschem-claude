@@ -3629,6 +3629,25 @@ the full regression. When a row is added that calls `ase::sim_register`, put
   jobs then edit one tree. Find the job's own pid before starting a second (backlog batch
   of 2026-11-28, crew A).
 
+- **A break that puts `0 &&` before a test of two arms leaves the second arm live.**
+  `if(0 && A || B)` is `(0 && A) || B`: the guard still works through B and no row goes
+  red, which reads as a guard no row holds (issue 2326, the delete's guard: its two rows
+  were red once the break was written behind the whole test). And a break harness that
+  builds inside `( cd <tree> && make > logs/x.txt )` with a path that is relative to
+  ANOTHER folder runs no make at all: the shell fails on the redirect, and the next three
+  "builds" were measured on one binary with equal answers. Give the log a whole path and
+  print how many compile lines the make wrote.
+- **"The nets as before" is a field of its own, and it can be red for the fixture's own
+  reason.** A row for a wire that is kept (issue 2326, the wire picked together with its
+  block) also asked that the block's pins are on the nets of before, and stayed red after
+  the cure for ONE distance: the fixture's block, pins one pitch apart with a wire each,
+  loses two pins' nets when it is dragged by two pitches with nothing else drawn or picked
+  (an older fault of the move, issue 2352). Measure the same steps WITHOUT the thing under
+  test before blaming the cure, and let the row compare with that (the same steps, the
+  block picked alone) where the fixture is not clean. And reading the nets in a sweep
+  (`xschem instance_nodemap`) after each trial made the sweep's restore by `u` fail on one
+  bench of three (the sheet was loaded again for each trial; the cause was not looked
+  for): count the `RESTORE` lines before trusting a sweep's time.
 - **A script the binary cannot parse exits 0 with no result.** `./src/xschem --script
   <file>` prints `Tcl_AppInit() error: can not execute <file>` and exits 0 when the script
   does not parse (an unbalanced brace inside a `switch` of mutations; stage G of the
