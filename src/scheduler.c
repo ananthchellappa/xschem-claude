@@ -13668,6 +13668,20 @@ static int xschem_cmds_p(Tcl_Interp *interp, int argc, const char *argv[], int *
     {
       Xschem_ctx *own; /* issue 2078: the window this command marks busy */
       if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
+      /* issue 2349: WHILE A FORM WITH THE TEXT FORM'S OWN Tk NAME IS UP (`.dialog`: the form of
+       * Tools > Search, `Text input`, a property form, the text form itself) the text form cannot
+       * open. This command, given by the toolbar's `Insert Text` and by Tools > `Insert text`,
+       * let the selection go and then opened nothing. It asks first (text_door_refused(),
+       * callback.c, which says the one sentence that names the form): nothing is changed, and
+       * the wrapper of a menu's entry or of a typed line is told that the door did nothing. A
+       * count that is raised with no such form up (a run's wait, the chooser of File > Merge) is
+       * no reason to leave: the text form opens beside it, as before. The key `t` and the
+       * right-click menu's entry ask the same. */
+      if(text_door_refused()) {
+        tcleval("catch {door_press_declined {xschem place_text}}");
+        Tcl_ResetResult(interp);
+        return TCL_OK;
+      }
       /* phase 2 -- see leave_wire_draw_for(). The scriptable twin of `case 't'` (callback.c) and
        * of context-menu pick 6; all three arm a PLACE_TEXT cursor placement. */
       leave_wire_draw_for("Place text");

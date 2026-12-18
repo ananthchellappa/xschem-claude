@@ -69,11 +69,13 @@ proc toggle_pins_netlabels {} {
   # ---- guards --------------------------------------------------------------
   if {[xschem get readonly]} {
     ciw_echo "toggle pins/labels: schematic is read-only"
+    catch {xschem::short_say "Toggle pins/labels: this sheet is read-only"}
     return
   }
   # symbol view holds pin RECTS, not port/label INSTANCES -> nothing to toggle
   if {[string match {*.sym} [xschem get current_name]]} {
     ciw_echo "toggle pins/labels: not available in symbol view"
+    catch {xschem::short_say "Toggle pins/labels: not in a symbol view"}
     return
   }
 
@@ -123,10 +125,13 @@ proc toggle_pins_netlabels {} {
     set nsel [xschem get lastsel]
     if {$nsel == 0} {
       ciw_echo "toggle pins/labels: nothing selected -- select the ports/wire-labels first"
+      catch {xschem::short_say "Toggle pins/labels: select the ports or wire-labels first"}
     } elseif {[llength $seen]} {
       ciw_echo "toggle pins/labels: $nsel selected, none are ports/wire-labels: [join $seen {, }]"
+      catch {xschem::short_say "Toggle pins/labels: none of the selected are ports or wire-labels"}
     } else {
       ciw_echo "toggle pins/labels: $nsel object(s) selected but none are instances (wires/text?)"
+      catch {xschem::short_say "Toggle pins/labels: none of the selected are ports or wire-labels"}
     }
     return
   }
@@ -165,6 +170,7 @@ proc toggle_pins_netlabels {} {
 
   if {$failed} {
     ciw_echo "toggle pins/labels: aborted ($emsg)"
+    catch {xschem::short_say "Toggle pins/labels: aborted"}
     xschem redraw
     return
   }

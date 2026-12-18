@@ -87,13 +87,31 @@ proc selsame::target_from_libsel {sel} {
   }
 }
 
+# issue 2348: A REFUSAL OF THIS KEY IS SAID WHERE THE DESIGNER LOOKS TOO. The key changes
+# nothing when what is selected names no cell (a wire, several things, a note with no
+# lib/cell in it, nothing here and nothing in the Library Manager), and its sentence was
+# said in the Command window alone, which lies under the schematic window in the layout
+# the workarea's start line gives. The whole sentence stays there, word for word; a short
+# form that names the way out is said in the status line of the window the editor is on
+# by the proc of issue 2321 (xschem::short_say, src/ciw.tcl: it ends `; see the Command
+# window`, takes no keyboard, raises no window, writes no line of the session log, and
+# says nothing over the readout of a move, a copy or a placement under way, with no
+# display, or with no Command window). Answers {}, what the caller hands back.
+proc selsame::refuse {msg short} {
+  ciw_echo $msg error
+  catch {xschem::short_say "Same cell: $short"}
+  return {}
+}
+
 proc selsame::target_from_libmgr {} {
   if {![llength [info commands winfo]] || ![winfo exists .libmgr]} {
-    ciw_echo "nothing selected, and the Library Manager is not open" error ; return {}
+    return [selsame::refuse "nothing selected, and the Library Manager is not open" \
+              "select one instance or one lib/cell note first"]
   }
   set sel [libmgr::selection]
   if {![llength $sel]} {
-    ciw_echo "select a library, cell or view in the Library Manager first" error ; return {}
+    return [selsame::refuse "select a library, cell or view in the Library Manager first" \
+              "nothing is selected here or in the Library Manager"]
   }
   return [selsame::target_from_libsel $sel]
 }
@@ -104,23 +122,32 @@ proc selsame::target {} {
   switch -- [lindex $k 0] {
     inst {
       lassign [selsame::inst_ident [lindex $k 1]] lib cell view abs
-      if {$abs eq ""} { ciw_echo "cannot resolve the selected instance's symbol" error ; return {} }
+      if {$abs eq ""} {
+        return [selsame::refuse "cannot resolve the selected instance's symbol" \
+                  "the selected instance's symbol is not found"]
+      }
       set lbl [expr {$lib ne "" ? "$lib/$cell/$view" : [file tail $abs]}]
       return [list view [list $lib $cell $abs] $lbl]
     }
     text {
       set p [selsame::parse_libcellview [lindex $k 2]]
-      if {$p eq {}} { ciw_echo "no lib/cell(/view) token in the selected note" error ; return {} }
+      if {$p eq {}} {
+        return [selsame::refuse "no lib/cell(/view) token in the selected note" \
+                  "the selected note names no lib/cell"]
+      }
       lassign $p lib cell view
       if {$view eq ""} { return [list cell [list $lib $cell] "$lib/$cell (any view)"] }
       set f [xschem cellview_path "$lib/$cell" $view]
-      if {$f eq ""} { ciw_echo "no $view view for $lib/$cell" error ; return {} }
+      if {$f eq ""} {
+        return [selsame::refuse "no $view view for $lib/$cell" "no $view view for $lib/$cell"]
+      }
       return [list view [list $lib $cell [file normalize $f]] "$lib/$cell/$view"]
     }
     none    { return [selsame::target_from_libmgr] }
     default {
-      ciw_echo "select one instance, one lib/cell(/view) note, or nothing (use the Library Manager)" error
-      return {}
+      return [selsame::refuse \
+        "select one instance, one lib/cell(/view) note, or nothing (use the Library Manager)" \
+        "select one instance or one lib/cell note first"]
     }
   }
 }

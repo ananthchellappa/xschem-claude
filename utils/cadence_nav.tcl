@@ -204,6 +204,10 @@ proc cadence::return_one_level {} {
     xschem go_back            ;# root / plain window: ascend in place
   } else {
     ciw_echo "already at top level"
+    # issue 2348: said short where the designer looks too (xschem::short_say, issue 2321);
+    # the proc answers nothing, as it did when the sentence was its last command
+    catch {xschem::short_say "Already at the top level"}
+    return
   }
 }
 
@@ -228,22 +232,31 @@ proc cadence::open_inst_sch_readonly {} {
     inst {
       # 'force' => open even if already loaded; 'window' => real top-level OS window.
       if {[xschem schematic_in_new_window force window] == 0} {
-        ciw_echo "selected instance has no schematic view" error ; return
+        ciw_echo "selected instance has no schematic view" error
+        catch {xschem::short_say "Open read-only: the selected instance has no schematic view"} ; return
       }
       xschem set readonly 1   ;# new window is now the current context
       ciw_echo "opened [xschem get schname] (read-only) in [xschem get current_win_path]"
     }
     text {
       set lc [cadence::first_libcell [lindex $k 2]]
-      if {$lc eq {}} { ciw_echo "no library/cell (lib/cell) in the selected note" error ; return }
+      if {$lc eq {}} {
+         ciw_echo "no library/cell (lib/cell) in the selected note" error
+         catch {xschem::short_say "Open read-only: the selected note names no lib/cell"} ; return
+       }
       lassign $lc lib cell
       set f [xschem cellview_path "$lib/$cell" schematic]
-      if {$f eq {}} { ciw_echo "no schematic view for $lib/$cell" error ; return }
+      if {$f eq {}} {
+        ciw_echo "no schematic view for $lib/$cell" error
+        catch {xschem::short_say "Open read-only: no schematic view for $lib/$cell"} ; return
+      }
       cadence::open_file_readonly_newwin $f
       ciw_echo "opened $lib/$cell (read-only) in [xschem get current_win_path]"
     }
     default {
       ciw_echo "select one instance, or a lib/cell text note, to open its schematic (read-only)" error
+      catch {xschem::short_say "Open read-only: select one instance or one lib/cell note first"}
+      return
     }
   }
 }
@@ -296,13 +309,14 @@ proc cadence::descend_into_inst_newwin_ro {} {
 # write-protected (in-memory edits; saving may still be blocked). The action is
 # logged so it replays, and echoed to the CIW.
 proc cadence::make_editable {} {
-  if {![xschem get readonly]} { ciw_echo "[xschem get current_name]: already editable" ; return }
+  # issue 2348: a key that had nothing to do says so where the designer looks, in two words
+  if {![xschem get readonly]} { ciw_echo "[xschem get current_name]: already editable" ; catch {xschem::short_say "Already editable"} ; return }
   xschem set readonly 0
   xschem log_action "xschem set readonly 0"
   ciw_echo "[xschem get current_name]: now EDITABLE"
 }
 proc cadence::make_readonly {} {
-  if {[xschem get readonly]} { ciw_echo "[xschem get current_name]: already read-only" ; return }
+  if {[xschem get readonly]} { ciw_echo "[xschem get current_name]: already read-only" ; catch {xschem::short_say "Already read-only"} ; return }
   xschem set readonly 1
   xschem log_action "xschem set readonly 1"
   ciw_echo "[xschem get current_name]: now READ-ONLY"
@@ -316,7 +330,9 @@ proc cadence::make_readonly {} {
 proc cadence::return_to_top {} {
   set start [xschem get current_win_path]
   if {[xschem get currsch] == 0 && [cadence::parent_window $start] eq {}} {
-    ciw_echo "already at top level" error ; return
+    ciw_echo "already at top level" error
+    catch {xschem::short_say "Already at the top level"}   ;# issue 2348, as cadence::return_one_level
+    return
   }
   # the deepest window carries the full top->here hierarchy path (copy_hierarchy),
   # so capture it here for Alt-X before we start walking back up.
@@ -336,6 +352,7 @@ proc cadence::return_to_top {} {
   set root [xschem get current_win_path]
   if {[xschem get currsch] != 0} {
     ciw_echo "return-to-top stopped at [xschem get sch_path] (unsaved edits)" error
+    catch {xschem::short_say "Return to top: stopped at [xschem get sch_path], unsaved edits there"}   ;# issue 2348
     return
   }
   set cadence::last_loc($root) $loc
@@ -348,20 +365,24 @@ proc cadence::return_to_top {} {
 # Returns 1 on reaching the leaf, 0 (with a ciw_echo) on the first failure.
 proc cadence::descend_instnames {names} {
   if {![cadence::ascend_to_top]} {
-    ciw_echo "cannot return to top to begin descent" error ; return 0
+    ciw_echo "cannot return to top to begin descent" error
+    catch {xschem::short_say "Descend: could not return to the top to begin"}   ;# issue 2348, and the two below
+    return 0
   }
   foreach name $names {
     # issue 2278: `own`, a deselect xschem makes for the way down (the file of the session
     # log gets the line, the Command window is not told)
     xschem unselect_all own
     if {[xschem select instance $name] == 0} {
-      ciw_echo "instance '$name' not found while descending to $names" error ; return 0
+      ciw_echo "instance '$name' not found while descending to $names" error
+      catch {xschem::short_say "Descend: instance '$name' is not found on the way down"} ; return 0
     }
     # -fallback, issue 0979: Alt-X and Ctrl-Alt-D walk a remembered path back down.
     # A copy whose bound schematic file is missing used to break the walk AND strand
     # the person part-way down it.
     if {[xschem descend -fallback] == 0} {
-      ciw_echo "cannot descend into '$name'" error ; return 0
+      ciw_echo "cannot descend into '$name'" error
+      catch {xschem::short_say "Descend: cannot descend into '$name'"} ; return 0
     }
   }
   return 1
@@ -371,7 +392,8 @@ proc cadence::descend_instnames {names} {
 proc cadence::descend_to_last {} {
   set win [xschem get current_win_path]
   if {![info exists cadence::last_loc($win)] || $cadence::last_loc($win) eq ""} {
-    ciw_echo "no remembered location for this window (use Alt-E first)" error ; return
+    ciw_echo "no remembered location for this window (use Alt-E first)" error
+    catch {xschem::short_say "Go back down: no place is remembered for this window, use Alt-E first"} ; return
   }
   set loc $cadence::last_loc($win)
   if {[cadence::descend_instnames $loc]} { ciw_echo "descended back to: $loc" }
@@ -392,6 +414,10 @@ proc cadence::remembered_path {win} {
 # be pre-filled through it. enter_text pre-fills its entry from tctx::retval; the user may
 # edit, then click to drop the note (xschem move_objects = cursor-follow placement).
 proc cadence::place_note_prefilled {txt} {
+  # issue 2349: this is a door of the text form too. While a form with the text form's own Tk
+  # name is up the text form cannot come up (Tk raised its error box here): the door asks the
+  # one question of the other doors first, says their sentence and leaves with nothing done
+  if {![catch {text_door_form_up_say} up] && $up} { return 0 }
   set ::tctx::retval $txt
   if {![info exists ::tctx::hsize] || $::tctx::hsize eq {}} { set ::tctx::hsize 0.4 }
   if {![info exists ::tctx::vsize] || $::tctx::vsize eq {}} { set ::tctx::vsize 0.4 }
@@ -417,19 +443,23 @@ proc cadence::deeploc_note {} {
     none {
       set path [cadence::remembered_path [xschem get current_win_path]]
       if {$path eq {}} {
-        ciw_echo "no remembered location (use Alt-E from a deep view first)" error ; return
+        ciw_echo "no remembered location (use Alt-E from a deep view first)" error
+        catch {xschem::short_say "Deep location: none is remembered, use Alt-E from a deep view first"} ; return
       }
       cadence::place_note_prefilled $path
     }
     text {
       set names [cadence::deeppath_from_text [lindex $k 2]]
       if {$names eq {}} {
-        ciw_echo "selected note is not a deep location (word/word/...)" error ; return
+        ciw_echo "selected note is not a deep location (word/word/...)" error
+        catch {xschem::short_say "Deep location: the selected note is no word/word/... path"} ; return
       }
       if {[cadence::descend_instnames $names]} { ciw_echo "descended to: [join $names /]" }
     }
     default {
       ciw_echo "Ctrl-Alt-D: select nothing (save Alt-E location) or a word/word/... note (descend)" error
+      catch {xschem::short_say "Deep location: select nothing or one word/word/... note first"}
+      return
     }
   }
 }

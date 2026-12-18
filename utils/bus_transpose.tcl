@@ -68,6 +68,7 @@ proc bustranspose_apply {dir} {
   if {$dir ne "up" && $dir ne "down"} return
   if {[xschem get lastsel] == 0} {
     ciw_echo "transpose: select pins, net labels or instances first"
+    catch {xschem::short_say "Transpose: select pins, net labels or instances first"}
     return
   }
   set changes {}

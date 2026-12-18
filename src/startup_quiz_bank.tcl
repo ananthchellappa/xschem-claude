@@ -1859,6 +1859,23 @@ startup_quiz::add replay-lines-not-carried-out-short-line {
          && [P_body ::replay_action_log_run {replay_short_say {The log was not replayed: it cannot be read}}]
          && [P_body ::replay_short_say {xschem::short_say $short}]}
 }
+# Issue 2348: a refusal of the same-cell key is said short in the status line too. The key
+# is the Cadence profile's.
+startup_quiz::add same-cell-key-refusal-in-the-status-line {
+  type tf  kind shipped  topic {Refusals in the status line}
+  q   {You press Ctrl-Alt-h with a wire selected. The key selects nothing, and the status
+       line of the schematic window tells you what to select first.}
+  ok  true
+  why {The key takes one instance, one note that names a lib/cell, or nothing (then the
+       Library Manager's pick). With anything else selected it changes nothing. The status
+       line says: Same cell: select one instance or one lib/cell note first; see the Command
+       window. The whole sentence is in the Command window, as before. Ctrl-e at the top
+       level says its short form the same way.}
+  only  {[llength [info commands ::select_same_cell]] > 0}
+  proof {[P_has utils/select_same_cell.tcl {catch {xschem::short_say "Same cell: $short"}}]
+         && [P_has utils/select_same_cell.tcl {"select one instance or one lib/cell note first"}]
+         && [P_has utils/cadence_nav.tcl {catch {xschem::short_say "Already at the top level"}}]}
+}
 startup_quiz::add waveforms-row-short-form-not-whole-sentence {
   type tf  kind myth  topic {Refusals in the status line}
   q   {The Waveforms window cannot draw a curve on a logarithmic Y axis (the curve has no
@@ -7026,6 +7043,24 @@ startup_quiz::add text-form-second-door {
          && [P_has src/editprop.c {"form_up_say view" : x == 1 ? "form_up_say editor" : "form_up_say edit")[0] == '1') return 1;}]
          && [P_body ::form_up_say {set line {Close the form that is open first}}]
          && [P_body ::form_up_say {[wm title .dialog] ne {Enter text}}]}
+}
+# Issue 2349.
+startup_quiz::add insert-text-while-a-form-is-up {
+  type tf  kind myth  topic {Property form doors}
+  q   {The form of Tools > Search is up and a resistor is selected. You click the toolbar's
+       Insert Text. The resistor is no longer selected, and no form for the text comes.}
+  ok  false
+  why {Since issue 2349 the button, Tools > Insert text, the key t and the right-click menu's
+       Insert text change nothing while a form of the text form's own window is up (Search,
+       Text input, a property form). The status line names the form to close first; the
+       Command window has the whole sentence. Before, the button let the selection go and
+       opened nothing, without a word.}
+  proof {[P_proc ::text_door_form_up_say]
+         && [P_has src/callback.c {r = !strcmp(tcleval("text_door_form_up_say"), "1");}]
+         && [P_order src/callback.c {if(text_door_refused()) break;} {leave_wire_draw_for("Insert text");}]
+         && [P_order src/callback.c {leave_wire_draw_for("Insert text");} {if(text_door_refused()) break;}]
+         && [P_has src/scheduler.c {if(text_door_refused())}]
+         && [P_body ::text_door_form_up_say {set short "Close $form first: no text was inserted"}]}
 }
 # Issue 2263.
 startup_quiz::add other-form-door-says-line {

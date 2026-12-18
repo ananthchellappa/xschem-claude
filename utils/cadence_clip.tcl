@@ -33,22 +33,31 @@ proc cadence::capture_lcv {} {
   switch -- [lindex $k 0] {
     inst {
       if {[catch {xschem get_inst_lcv} lcv] || [llength $lcv] < 3} {
-        ciw_echo "cannot resolve the selected instance's lib/cell/view ($lcv)" error ; return
+        ciw_echo "cannot resolve the selected instance's lib/cell/view ($lcv)" error
+        catch {xschem::short_say "Capture L/C/V: the selected instance's lib/cell/view is not found"} ; return
       }
       cadence::clip_put [join [lrange $lcv 0 2] /]
     }
     text {
       set p [cadence::first_slashpath [lindex $k 2]]
-      if {$p eq {}} { ciw_echo "no a/b/c slash path in the selected text note" error ; return }
+      if {$p eq {}} {
+        ciw_echo "no a/b/c slash path in the selected text note" error
+        catch {xschem::short_say "Capture L/C/V: the selected note holds no a/b/c path"} ; return
+      }
       cadence::clip_put $p
     }
     none {
       set lcv [schematic_cellview [xschem get schname]]
-      if {$lcv eq {}} { ciw_echo "current cell is not in a registered library" error ; return }
+      if {$lcv eq {}} {
+        ciw_echo "current cell is not in a registered library" error
+        catch {xschem::short_say "Capture L/C/V: this sheet's cell is in no registered library"} ; return
+      }
       cadence::clip_put [join [lrange $lcv 0 2] /]
     }
     default {
       ciw_echo "Capture L/C/V: select one instance, one slash-path text note, or nothing (current cell)" error
+      catch {xschem::short_say "Capture L/C/V: select one instance, one slash-path note or nothing first"}
+      return
     }
   }
 }

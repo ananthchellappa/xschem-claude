@@ -4610,6 +4610,7 @@ extern int statusmsg_refusal_down(int causes);
 extern void statusmsg_owed_show(void); /* issue 2011: the tab that came in front is shown a line it was given while not in view */
 extern void statusmsg_front_paint(void); /* issue 2079: the status label is painted from the record of the tab that came in front */
 extern int place_text(int draw_text, double mx, double my);
+extern int text_door_refused(void); /* issue 2349: callback.c -- every door of the text form asks it first */
 extern int create_text(int draw_text, double x, double y, int rot, int flip, const char *txt,
        const char *props, double hsize, double vsize);
 extern int symbol_sheet(void); /* issue 2046: the one test of what a symbol sheet is */

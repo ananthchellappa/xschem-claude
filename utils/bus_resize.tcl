@@ -183,6 +183,7 @@ proc busresize_apply {dir} {
   if {$dir ne "grow" && $dir ne "shrink"} return
   if {[xschem get lastsel] == 0} {
     ciw_echo "grow/shrink: select wires, labels, pins or instances first"
+    catch {xschem::short_say "Grow/shrink: select wires, labels, pins or instances first"}
     return
   }
   # pass 1: collect the changes that actually differ -> {kind index arg value}

@@ -11,7 +11,9 @@ namespace eval cadence {}
 
 proc cadence::prev_hilight_style {} {
   if {[catch {xschem decr_hilight_color} idx]} {
-    ciw_echo "cannot step the highlight style cursor: $idx" error ; return
+    ciw_echo "cannot step the highlight style cursor: $idx" error
+    # issue 2348: said short where the designer looks too (xschem::short_say, issue 2321)
+    catch {xschem::short_say "Highlight style: the cursor could not be stepped"} ; return
   }
   ciw_echo "net highlight style -> $idx (applies to next highlight)" result
 }

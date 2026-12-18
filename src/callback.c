@@ -88,6 +88,26 @@ static int readonly_block(void)
   return 1;
 }
 
+/* issue 2349: ONE question for every door of the text form -- the key `t`, the right-click
+ * menu's `Insert text` (context_menu_action()), and the command `xschem place_text` given by the
+ * toolbar's button and by Tools > `Insert text` (scheduler.c). While a form with the text form's
+ * own Tk name is up (`.dialog`: the form of Tools > Search, `Text input`, a property form, the
+ * text form itself) the text form cannot open, and a door that went on let the selection go
+ * and then opened nothing, or opened nothing without a word. Each door asks here BEFORE it
+ * changes anything:
+ * 1 = the one sentence that names the form was said (text_door_form_up_say, src/xschem.tcl) and
+ * the caller leaves with nothing changed; 0 = no such form, go on as before. One function and
+ * not the test written at each door: the right-click entry was the door that had been left
+ * out, and a door added later finds the question by the name it has to call. */
+int text_door_refused(void)
+{
+  int r;
+  if(!has_x) return 0;
+  r = !strcmp(tcleval("text_door_form_up_say"), "1");
+  Tcl_ResetResult(interp);
+  return r;
+}
+
 /* Symbol-view twin of readonly_block(): a symbol holds only pins + artwork, never
  * instances of other symbols, so instance creation is meaningless there. Returns 1
  * (with a notice) when the current view is a symbol, letting the interactive insert-
@@ -6298,7 +6318,11 @@ void enter_deselect_mode(void)
   rebuild_selected_array();
   if(xctx->lastsel <= 0) {
     if(has_x)
+    {
       tcleval("if {[info procs ciw_echo] ne {}} {ciw_echo {Deselect mode: nothing is selected.}}");
+      /* issue 2348: the same refusal, short, where the designer looks (xschem::short_say, src/ciw.tcl) */
+      tcleval("catch {xschem::short_say {Deselect mode: select something first}}");
+    }
     return;
   }
   xctx->ui_state |= DESEL_MODE;
@@ -7286,6 +7310,9 @@ static void context_menu_action(double mx, double my)
       new_polygon(PLACE, mx, my);
       break;
     case 6: /* place text */
+      /* issue 2349: asked before anything is let go -- see text_door_refused(). Under a property
+       * form this entry opened nothing, without a word. */
+      if(text_door_refused()) break;
       /* phase 2 -- see leave_wire_draw_for(). Pick 6, not 8: 8 is Paste clipboard (a merge, whose
        * preview carries STARTMERGE and belongs to phase 4 / issues 0242+0244). */
       leave_wire_draw_for("Insert text");
@@ -10701,6 +10728,12 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
 
     case 't':
       if(rstate == 0) { /* place text (graph routing is data: over_graph -> graph.forward) */
+        /* issue 2349: while a form with the text form's own Tk name is up the text form cannot
+         * open: the key changes nothing and says the one sentence (text_door_refused(), above),
+         * as the command `xschem place_text` does. Asked before the count: the forms that wait
+         * raise it and the key then left without a word; the instance's form does not, and the
+         * key let the selection go there. With no such form up the count decides as before. */
+        if(text_door_refused()) break;
         if(xctx->semaphore >= 2) break;
         if(readonly_block()) break;
         /* phase 2 -- see leave_wire_draw_for(). `t` needs a Tk toplevel (place_text opens the text

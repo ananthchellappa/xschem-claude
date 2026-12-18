@@ -44,6 +44,8 @@ proc textsize_apply {dir} {
   if {$dir ne "grow" && $dir ne "shrink"} return
   if {[xschem get lastsel] == 0} {
     ciw_echo "text size: select text notes, pins or net labels first"
+    # issue 2348: said short where the designer looks too (xschem::short_say, issue 2321)
+    catch {xschem::short_say "Text size: select text notes, pins or net labels first"}
     return
   }
   set changes {}

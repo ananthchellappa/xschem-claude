@@ -9231,6 +9231,43 @@ proc form_up_say {{door edit} {other 0}} {
   return 1
 }
 
+# issue 2349: A DOOR INTO THE TEXT FORM DOES NOTHING WHILE A FORM OF THAT FORM'S OWN WINDOW
+# NAME IS UP, AND THIS SAYS SO. The text form (`Enter text`) is the window `.dialog`, and so
+# are the form of Tools > `Search`, `Text input`, the property forms and the text form
+# itself: while one of them is up the text form cannot be made. The toolbar's `Insert Text`
+# and Tools > `Insert text` (the command `xschem place_text`, src/scheduler.c) let the
+# selection go on their way and then opened nothing; the key `t` (callback(),
+# src/callback.c) did nothing while the form that is up waits and, under the instance's
+# form, which does not wait, let the selection go too. None of them said a word. All three
+# ask here first: 1 while such a form is up, and then they change nothing (the selection, a
+# tool in hand, the form, the keyboard). The sentence names the form by its title and the
+# way out: whole in the Command window, its short form in the status line of the window
+# the editor is on (xschem::short_say) and, where the instance's form is the one that is
+# up, in that form's own line too (the status line can lie under that form). The status
+# line's copy is taken down when the form is closed. No window is raised, the keyboard
+# stays where it is, no line goes into the session log. With no
+# display, and with no such form up, the answer is 0 and the doors are as they were: a
+# window that is busy with no form of that name up (a run's wait, the chooser of
+# File > `Merge`) is no reason here.
+proc text_door_form_up_say {} {
+  if {![llength [info commands winfo]] || ![winfo exists .dialog]} { return 0 }
+  set t {} ; catch {set t [string trim [wm title .dialog]]}
+  set form [expr {$t eq {} ? {the form that is open} : "the form `$t`"}]
+  set short "Close $form first: no text was inserted"
+  catch {::ciw_echo "Insert text: nothing was changed, because $form is open and the text form cannot come up beside it. Close that form first, then insert the text again." error}
+  set where {} ; catch {set where [xschem::short_say $short]}
+  catch {slickprop::limits_line $short}
+  ## the status line's copy comes down when the form is closed, if the window still reads
+  ## it (form_line_down): with the form gone the line would name a form that is not there
+  if {$where eq {status}} {
+    ## once a form: a second door pressed under the same form adds no second copy
+    set down [list form_line_down %W "$short; see the Command window"]
+    set have {} ; catch {set have [bind .dialog <Destroy>]}
+    if {[string first $down $have] < 0} { catch {bind .dialog <Destroy> +$down} }
+  }
+  return 1
+}
+
 # issue 2265: WITH A PROPERTY FORM UP, Ctrl-w ON AN EDITED TAB AND File > `Quit Xschem` WITH
 # AN UNSAVED EDIT SAY ONE LINE THAT NAMES THE FORM. The question those doors ask (`Ask Save`,
 # proc ask_save) is the window `.dialog`, and so is every property form: with a form up the
