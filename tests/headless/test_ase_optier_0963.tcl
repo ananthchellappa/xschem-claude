@@ -756,6 +756,11 @@ check {E5d the device names ride the operating point's write and not the walk's,
 ## `stop after` / `write` / `resume` loop, which adds a THIRD write to the deck
 ## -- to the checkpoint path -- and the claim is that it carries no device list
 ## and that `op`'s own line is byte-unchanged.
+## Issue 2353 adds the same write once more, behind the loop: for a simulator
+## that does not state its features (this suite's own fixture is one) the
+## deck's test of a transient that fell short writes the plot as it stands to
+## the checkpoint path before it ends the run. That write carries no device
+## list either.
 ##
 ## ⚠ AND THE EMIT ORDER IS UNMOVED. This fixture reaches tier **b** -- the
 ## one-line shape, where the device names ride the operating point's own write
@@ -769,7 +774,7 @@ set AN_CKT {{type op enabled 1}
 set DBCK [o_state $AN_CKT 1]
 dict set DBCK save_all_v 1
 set DBCKR [o_render $DBCK $NL]
-check {E5e a checkpointed transient adds its own write and the device names still ride the operating point's alone -- with `op` last, as 0964 left it}   [expr {($DBCKR eq {NOPROC} || [string match RAISED:* $DBCKR]) ? $DBCKR :          [list [llength [o_writes $DBCKR]] [o_writeats $DBCKR]                [o_analines $DBCKR]                [regexp -all -line {^ +shell mv -f } $DBCKR]]}]   {3 {1 0 0} {op tran} 1}
+check {E5e a checkpointed transient adds its own write and the device names still ride the operating point's alone -- with `op` last, as 0964 left it}   [expr {($DBCKR eq {NOPROC} || [string match RAISED:* $DBCKR]) ? $DBCKR :          [list [llength [o_writes $DBCKR]] [o_writeats $DBCKR]                [o_analines $DBCKR]                [regexp -all -line {^ +shell mv -f } $DBCKR]]}]   {4 {1 0 0 0} {op tran} 2}
 ## ...and the control: the same deck below the eligibility floor has TWO writes
 ## and no loop, so E5e is measuring the loop rather than restating E5.
 set DBCKS [o_state {{type op enabled 1} {type tran enabled 1 step 10n stop 80u}} 1]

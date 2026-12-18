@@ -10614,11 +10614,17 @@ proc ase::run_seed_include_depth {} { return 3 }
 # and library sections: `{card <line>}` for a card that sets the seed option
 # and `{include <name>}` for an include line. Cards are judged as ngspice
 # reads them: a `+` line continues the card above it.
-proc ase::run_seed_events {sim text} {
-  set h {}
-  catch {set h [ase::backend_hook $sim user_seed_line]}
+#
+# `judge` (issue 2353), where given, is asked in place of the adapter's seed
+# hook, with the hook's own two arguments, and is asked about the lines of a
+# block of commands too (`control <line>`): the walk below then answers the
+# first line the judge says yes to, in the netlist or in a file it includes.
+# With no judge every answer is what it was.
+proc ase::run_seed_events {sim text {judge {}}} {
+  set h $judge
+  if {$h eq {}} { catch {set h [ase::backend_hook $sim user_seed_line]} }
   if {$h eq {} || $text eq {}} { return {} }
-  set inctl 0 ; set cards {} ; set cur {}
+  set inctl 0 ; set cards {} ; set cur {} ; set ctl {}
   foreach l [split $text "\n"] {
     set tl [string trim $l]
     if {[string equal -nocase $tl .control]} { set inctl 1 }
@@ -10630,7 +10636,13 @@ proc ase::run_seed_events {sim text} {
       ## `.endc`, and an `.include` there, as it takes them outside (measured
       ## on ngspice 54 and 45.2: under seed=500 every point drew 42's), so
       ## they are scanned as cards; ase::run_seed_stream passes over them.
-      if {[string index $tl 0] eq {.} && ![string equal -nocase $tl .control]} { lappend cards $l }
+      if {[string index $tl 0] eq {.} && ![string equal -nocase $tl .control]} {
+        lappend cards $l
+      } elseif {$judge ne {}} {
+        set hit 0
+        catch {set hit [$h control $l]}
+        if {$hit} { lappend ctl [list card $l] }
+      }
       continue
     }
     if {[string index $tl 0] eq {+} && $cur ne {}} {
@@ -10663,17 +10675,21 @@ proc ase::run_seed_events {sim text} {
     catch {set hit [$h card $l]}
     if {$hit} { lappend out [list card $l] }
   }
+  if {[llength $ctl]} { return [concat $ctl $out] }
   return $out
 }
 # The same for a file, kept until the file's size or time changes; `UNREAD`
 # for a file that cannot be read.
-proc ase::run_seed_file_events {sim path} {
+proc ase::run_seed_file_events {sim path {judge {}}} {
   variable seed_scan_cache
   if {![info exists seed_scan_cache]} { set seed_scan_cache [dict create] }
   set stamp {}
   if {[catch {set stamp [list $sim [file size $path] [file mtime $path]]}]} { return UNREAD }
-  if {[dict exists $seed_scan_cache $path]} {
-    set c [dict get $seed_scan_cache $path]
+  ## what a judge found in a file is kept beside what the seed hook found
+  set ckey $path
+  if {$judge ne {}} { set ckey [list $judge $path] }
+  if {[dict exists $seed_scan_cache $ckey]} {
+    set c [dict get $seed_scan_cache $ckey]
     if {[lindex $c 0] eq $stamp} { return [lindex $c 1] }
   }
   set t {}
@@ -10681,14 +10697,14 @@ proc ase::run_seed_file_events {sim path} {
     catch {::close $fd}
     return UNREAD
   }
-  set ev [ase::run_seed_events $sim $t]
-  dict set seed_scan_cache $path [list $stamp $ev]
+  set ev [ase::run_seed_events $sim $t $judge]
+  dict set seed_scan_cache $ckey [list $stamp $ev]
   return $ev
 }
 # The walk: the first card in reading order, includes entered in place.
 # -> `{<card line> <file it is in, {} for the netlist>}`; the names of the
 # includes not read are added to the caller's `unread`.
-proc ase::run_seed_walk {sim events dirs depth unreadvar} {
+proc ase::run_seed_walk {sim events dirs depth unreadvar {judge {}}} {
   upvar 1 $unreadvar unread
   foreach e $events {
     lassign $e kind what
@@ -10704,13 +10720,13 @@ proc ase::run_seed_walk {sim events dirs depth unreadvar} {
     set ev UNREAD
     if {$path ne {} && $depth < [ase::run_seed_include_depth]
         && ![catch {file size $path} sz] && $sz <= [ase::run_seed_include_max]} {
-      set ev [ase::run_seed_file_events $sim $path]
+      set ev [ase::run_seed_file_events $sim $path $judge]
     }
     if {$ev eq {UNREAD}} {
       if {[lsearch -exact $unread [file tail $what]] < 0} { lappend unread [file tail $what] }
       continue
     }
-    set r [ase::run_seed_walk $sim $ev [linsert $dirs 0 [file dirname $path]] [expr {$depth + 1}] unread]
+    set r [ase::run_seed_walk $sim $ev [linsert $dirs 0 [file dirname $path]] [expr {$depth + 1}] unread $judge]
     if {[lindex $r 0] ne {}} {
       if {[lindex $r 1] eq {}} { return [list [lindex $r 0] $path] }
       return $r
@@ -10740,10 +10756,10 @@ proc ase::run_seed_dirs {state} {
 }
 # -> `{card <line or {}> file <the included file it is in, or {}> unread
 # <names of the includes not read>}`. Never raises.
-proc ase::run_seed_scan {sim {netlist_text {}} {dirs {}}} {
+proc ase::run_seed_scan {sim {netlist_text {}} {dirs {}} {judge {}}} {
   set unread {}
   set r [list {} {}]
-  catch {set r [ase::run_seed_walk $sim [ase::run_seed_events $sim $netlist_text] $dirs 0 unread]}
+  catch {set r [ase::run_seed_walk $sim [ase::run_seed_events $sim $netlist_text $judge] $dirs 0 unread $judge]}
   return [dict create card [lindex $r 0] file [lindex $r 1] unread $unread]
 }
 # THE VALUE THE NETLIST'S OWN SEED CARD GIVES THE SEED OPTION, as its text, or
@@ -16386,6 +16402,7 @@ proc ase::ckpt_marker {which} {
     complete { return {ASE-RUN-COMPLETE} }
     armed    { return {ASE-CKPT-ARMED} }
     done     { return {ASE-CKPT-DONE} }
+    short    { return {ASE-TRAN-SHORT} }
   }
   return {}
 }
@@ -16645,6 +16662,19 @@ proc ase::run_completed {sim state logtext} {
   return aborted
 }
 
+# A TIME IN SECONDS AS A SENTENCE SAYS IT: six figures at most and the unit a
+# designer writes it in (`100.001 us`). A text that is no number is said as it
+# stands. Never raises.
+proc ase::ckpt_time_text {v} {
+  if {[catch {expr {double($v)}} x]} { return $v }
+  set a [expr {abs($x)}]
+  foreach {lim mult unit} {1.0 1.0 s 1e-3 1e3 ms 1e-6 1e6 us 1e-9 1e9 ns 1e-12 1e12 ps} {
+    if {$a >= $lim} { return "[format %.6g [expr {$x * $mult}]] $unit" }
+  }
+  if {$a == 0} { return {0 s} }
+  return "[format %.6g [expr {$x * 1e15}]] fs"
+}
+
 # WHAT THE USER IS TOLD ABOUT SALVAGE, once per run, through the channel every
 # other result note in this file already uses.
 #
@@ -16704,7 +16734,82 @@ proc ase::ckpt_report {sim state logtext} {
                  [ase::cap_raw_plots [[ase::backend_hook $sim raw_file] $state]]]
     }
   }
-  if {$fin ne {}} {
+  ## issue 2353: A RUN THAT FAILED WAS NOT STOPPED, and it has a results file
+  ## only where an analysis in front of the failing one wrote its plot. The
+  ## deck's own word for a failed run, on a line of its own (the guard's, in
+  ## ase::backend::ngspice::sim_status_guard), tells the two apart: a run ended
+  ## by Simulation > `Stop` is killed and prints no such line, and its three
+  ## sentences below are what they were, to the letter.
+  ##
+  ## WHERE THE DECK'S OWN TEST ENDED THE RUN (its line, ase::ckpt_marker short,
+  ## with the time the transient reached and the time it was asked to run to)
+  ## the sentence says both, and the checkpoint file then holds every point
+  ## computed, because the test writes the plot before it ends the run. A
+  ## simulator that gave the transient up says why, and that line is quoted
+  ## behind this one (ase::run_first_error). One that says nothing did not
+  ## give it up: either the bench ended its transient by a word of its own
+  ## that the deck's writer could not read, and then the cure is to write
+  ## that word where it is read, or the simulator stopped short in silence.
+  ## So the cure is named exactly where no reason is quoted.
+  if {[regexp -line {^RUN-FAILED[ \t\r]*$} $logtext]} {
+    set inraw 0
+    catch {
+      set rf [[ase::backend_hook $sim raw_file] $state]
+      if {[file isfile $rf]} { set inraw [llength [ase::cap_raw_plots $rf]] }
+    }
+    set short [regexp -line "^[ase::ckpt_marker short]\[ \t\]+(\\S+)\[ \t\]+(\\S+)(?:\[ \t\]+(\\S+))?\[ \t\r\]*\$" \
+                 $logtext -> reached asked word]
+    if {$fin eq {} && $short} {
+      set why {}
+      catch {set why [ase::run_first_error $sim $logtext 1]}
+      set s "this run failed: its transient ended at [ase::ckpt_time_text $reached]\
+ of the [ase::ckpt_time_text $asked] it was asked to run to"
+      if {$why eq {}} { append s ", and the simulator gave no reason" }
+      append s "."
+      if {$held ne {} && $held > 0} {
+        append s " Every point computed is kept: the '$name' plot at $held\
+ points, in [file tail $ck]."
+      }
+      if {$inraw} { append s " The analyses that finished before it are in the results file." }
+      if {$why eq {} && $word eq {interp}} {
+        ## the deck's writer found the option `interp` in the bench (the third
+        ## word of its line). On an ngspice whose deck carries the test, the
+        ## loop of pieces can take a checkpoint under that option for the end
+        ## of the transient: that, and not a line of the bench, is then the
+        ## likely cause, and the cure is another one. Issue 2356 cures the
+        ## loop itself and takes this shape out again.
+        append s " The bench sets the option 'interp', with which this ngspice\
+ can end a transient that is run in pieces at a checkpoint: take the option\
+ out and run again."
+      } elseif {$why eq {}} {
+        append s " If the bench ends its transient itself by a line ASE-L does\
+ not read, write that line (a 'stop', or the option 'autostop') into the\
+ bench's pre-commands or its netlist: the run is then not judged by its end\
+ time."
+      }
+    } elseif {$fin ne {}} {
+      lassign $fin fname fpoints frest
+      set s "this run failed after its '$fname' plot was written: the\
+ results file holds it at $fpoints points, with every analysis that finished\
+ before it."
+      if {[llength $frest]} {
+        set who [ase::variant_join $frest]
+        append s " [string toupper [string index $who 0]][string range $who 1 end] did not finish."
+      }
+    } elseif {$held eq {} || $held <= 0} {
+      set s "this run failed before its first checkpoint, so the analysis\
+ that was running kept nothing."
+      if {$inraw} { append s " The analyses that had already finished are in the results file." }
+    } else {
+      set of {}
+      if {$est ne {}} { set of " of an estimated $est" }
+      set s "this run failed: "
+      if {$inraw} { append s "the analyses that finished are in the results file, and " }
+      append s "the '$name' plot the simulator was filling was kept at\
+ $held points$of, in [file tail $ck]."
+    }
+    lappend out $s
+  } elseif {$fin ne {}} {
     lassign $fin fname fpoints frest
     set s "this run was stopped after its '$fname' plot was written: the\
  results file holds it at $fpoints points, with every analysis that finished\
@@ -41151,6 +41256,19 @@ namespace eval ase::backend::ngspice {
         lappend lines {  end}
         lappend lines {end}
         lappend lines {delete all}
+        ## issue 2353: A PIECE THE SIMULATOR GAVE UP ENDS THE LOOP AS A FINISHED
+        ## TRANSIENT DOES (short of the next checkpoint), and a simulator that
+        ## leaves `$sim_status` at 0 behind such a `resume` passes the guard
+        ## below. So, for such a simulator, the time the transient reached is
+        ## compared with the time it was asked to run to, here, above the guard
+        ## and the write block. No line for a bench that can end its transient
+        ## by its own word, nor for an executable whose guard is the judge
+        ## (ckpt_end_test says which, from the deck as far as it is written).
+        ## The two lines handed over are the loop's own for a checkpoint, with
+        ## its quoting: the test writes the plot as it stands before it ends
+        ## the run.
+        foreach _cke [ckpt_end_test $a $ckplan $state $netlist_text $lines \
+                        [list "write $_ck_t" "shell mv -f $_ck_st $_ck_sf"]] { lappend lines $_cke }
       }
       if {$type eq {op}} {
         # Immediately after the solve and before any other analysis:
@@ -41565,6 +41683,219 @@ namespace eval ase::backend::ngspice {
       {end}]
   }
 
+  # ─── A TRANSIENT RUN IN PIECES THAT FELL SHORT OF ITS END (issue 2353) ─────
+  #
+  # THE LINES BEHIND THE LOOP OF PIECES OF ONE TRANSIENT (render_deck), for the
+  # row `row` and its plan (ase::ckpt_plan); {} where none is written. They end
+  # the run as the guard above does, with its own two lines, where the last
+  # time the transient reached is short of the time it was asked to run to.
+  #
+  # WHY THE GUARD ALONE DOES NOT SEE IT. A transient run in pieces is one
+  # `tran` and then one `resume` per piece. MEASURED on the stock ngspice:
+  # behind a `resume` whose piece was given up (`Timestep too small ...
+  # simulation aborted`) `$sim_status` is still 0, the value the `tran` left
+  # when its first piece was paused. The loop ends there as it ends at a
+  # finished transient (fewer points than the next checkpoint), the guard
+  # passed, the short transient was written and the run ended with status 0
+  # and the marker of a finished run.
+  #
+  # ⚠ THE TEST MAY FAIL A RUN ONLY WHERE NOTHING LETS THE BENCH END ITS
+  # TRANSIENT BY ITS OWN WORD. A transient that the bench ends itself is short
+  # of its stop time and is a finished run: a test that takes it for one that
+  # fell short makes it read as failed, with no results file, which is worse
+  # than the fault the test is for. So there is NO line
+  #   - for an executable that states its features (ckpt_guard_judges): such a
+  #     build reports the resume's own outcome in `$sim_status`, its guard
+  #     fails the run that fell short, and nothing more is asked of it;
+  #   - for a bench that holds a `stop` line of its own or the word of the
+  #     option `autostop` in what the deck carries, or in a file the netlist
+  #     or the bench includes, as far as the walk of included files reads
+  #     them (ckpt_ends_itself);
+  # and where the lines are written they stand under `if $?autostop = 0`, for
+  # the option set where this writer cannot read it (a start-up file of the
+  # simulator, an included file the walk does not read). MEASURED on both builds: the
+  # variable reads 1 behind the loop for `.options autostop` of the netlist,
+  # for the same line written from the bench's options, and for a command
+  # `option autostop` or `set autostop`. It reads 0 in ONE case where the
+  # transient is still ended early: the option with no `.meas` card at all
+  # (`Option autostop is not available, ignored!`, then two rows). That case is
+  # why the word is also looked for in the deck's text.
+  # Where no line is written the run reads as it did before the test existed:
+  # on a simulator that leaves `$sim_status` at 0, a transient of such a bench
+  # that is given up reads as complete.
+  #
+  # ⚠ WHERE THE TEST ENDS A RUN IT LOSES NOTHING AND SAYS WHAT IT SAW. No
+  # reading sees every word a bench can end its transient by (a `stop` behind
+  # an `alias`, a start-up file, an included file too deep or too large for
+  # the walk). So, before the two lines of a failed run, the plot as it stands
+  # is written to the checkpoint file by the loop's own lines for a checkpoint
+  # (render_deck hands them over, with the temporary name and the quoting),
+  # and one line says the time the transient reached and the time it was asked
+  # to run to (ase::ckpt_marker short). ase::ckpt_report makes the sentence of
+  # it and, where the simulator gave no reason, names the cure. MEASURED on
+  # the stock ngspice: behind a transient that was given up after a checkpoint
+  # the file then holds every row of the plot, where the loop's last write
+  # held the checkpoint's; behind one that a `stop` behind an alias ended, it
+  # holds every row too.
+  #
+  # WHAT IS COMPARED. The last value of `time` against the row's stop time less
+  # one and a half steps: of the print step, or of the maximum step where the
+  # row gives one that is smaller (the points of such a row come from it, and a
+  # margin of print steps would be a large part of the run). A finished
+  # transient ended ON its stop time in every variant measured, on both builds
+  # (with a maximum step, with a late start, with `uic`, with a stop time that
+  # is no multiple of the step, and with the rows put on the print step by
+  # `.options interp`; one of them a single rounding short).
+  # ⚠ NOT EVERY TRANSIENT UNDER `.options interp` ENDS THERE ON THE STOCK
+  # NGSPICE. Where the simulator's own steps are finer than the print step at
+  # a checkpoint, the stop that fired fires once more at the same row count,
+  # the loop takes that for the end, and the transient stays paused at the
+  # checkpoint (measured). Without this test that short
+  # plot read as complete; with it the run reads failed, keeps its rows and
+  # says where it ended, and the deck's line names the option where the bench
+  # sets it (ckpt_interp_set), so that the sentence names the cure that
+  # applies: take the option out. The loop is what is wrong there, not this
+  # test: issue 2356 cures the loop and takes that word and its sentence out
+  # again.
+  #
+  # ⚠ `if` TAKES THE FALSE BRANCH FOR A CONDITION IT CANNOT EVALUATE (the trap
+  # the loop's own test records): a run with no transient plot at all is left
+  # to the guard, which fires there on every build.
+  # ⚠ THE ONE `let` STANDS BEHIND THE WRITE. A vector made in front of it is
+  # one more column of the plot in the checkpoint file (measured); behind it
+  # nothing is written any more, because the run ends there. Outside the
+  # branch that ends the run there is none: it would be a column of the
+  # results file (the note above the loop's three counters).
+  # ⚠ THE EXECUTABLE IS ASKED LAST, and only for a row that would get the
+  # lines: a bench that ends itself starts nothing here.
+  proc ckpt_end_test {row plan state netlist_text deck keep} {
+    if {$plan eq {} || ![dict exists $plan vector] || [dict get $plan vector] ne {time}} { return {} }
+    if {[ckpt_ends_itself $state $netlist_text $deck]} { return {} }
+    set sufs [si_suffixes]
+    foreach f {stop step tmax} {
+      set $f {}
+      set v [ase::si_parse [ase::field_value ngspice tran $row $f] $sufs]
+      if {[lindex $v 0] ne {bad} && [llength $v] >= 2} { set $f [lindex $v 1] }
+    }
+    ## a row whose numbers cannot be read is not run in pieces today
+    ## (tran_points); asked for one, this gives no line rather than a raise
+    if {$stop eq {} || $step eq {} || $step <= 0} { return {} }
+    if {$tmax ne {} && $tmax > 0 && $tmax < $step} { set step $tmax }
+    if {[ckpt_guard_judges $state]} { return {} }
+    set out [list {if $?autostop = 0} \
+               "  if time\[length(time) - 1\] < [format %.15g [expr {$stop - 1.5 * $step}]]" \
+               {    unset appendwrite} \
+               {    remzerovec}]
+    foreach l $keep { lappend out "    $l" }
+    ## the option `interp` in the bench is said on the deck's line, for the
+    ## sentence about a run that ended short with no reason (issue 2356)
+    set word {}
+    if {[ckpt_interp_set $state $deck]} { set word { interp} }
+    lappend out {    set appendwrite} \
+                {    let ckend = time[length(time) - 1]} \
+                "    echo [ase::ckpt_marker short] \$&ckend [format %.15g $stop]$word" \
+                {    echo RUN-FAILED} \
+                {    quit 1} \
+                {  end} \
+                {end}
+    return $out
+  }
+
+  # 1 WHEN THE BENCH CAN END ITS TRANSIENT BY ITS OWN WORD, as far as this
+  # writer can read: one of the user's own command lines begins with `stop`
+  # (the bench's pre-commands, the verbatim lines of an enabled row, a block of
+  # commands of the netlist: ase::preflight_lint_sources, the same three
+  # sources the lint of those lines reads), or the deck as far as it is
+  # written (`deck`: its lines) holds the option `autostop` as a word of its
+  # own (the netlist, the lines written from the bench's options, a command).
+  # A `stop` that an earlier loop's `delete all` has taken back still counts:
+  # too many benches without the test, never one with a test it must not have.
+  proc ckpt_ends_itself {state netlist_text deck} {
+    foreach src [ase::preflight_lint_sources $state $netlist_text] {
+      if {[string equal -nocase [lindex [split [string trim [lindex $src 1]]] 0] stop]} { return 1 }
+    }
+    ## not behind a `?`: `$?autostop` asks for the option and does not set it
+    ## (the line this writer puts above an earlier transient's test is one)
+    foreach l $deck {
+      if {[regexp -nocase {(^|[^?[:alnum:]_])autostop\M} $l]} { return 1 }
+    }
+    ## the files the netlist includes and the bench's own include files, read
+    ## by the walk that looks for the seed card in them (ase::run_seed_scan,
+    ## with its rules for which file is read): the deck above the block of
+    ## commands this writer opens holds the include lines of both kinds
+    set at [lindex [lsearch -all -exact $deck .control] end]
+    if {$at eq {}} { set at [llength $deck] }
+    set hit {}
+    catch {
+      set hit [dict get [ase::run_seed_scan [namespace tail [namespace current]] \
+                           [join [lrange $deck 0 [expr {$at - 1}]] "\n"] \
+                           [ase::run_seed_dirs $state] [namespace current]::ckpt_own_end_line] card]
+    }
+    return [expr {$hit ne {}}]
+  }
+
+  # ONE LINE OF THE NETLIST OR OF A FILE IT INCLUDES, FOR THAT WALK: 1 when it
+  # lets the bench end its transient by its own word. `kind` is `control` for
+  # a line of a block of commands and `card` for a line outside one (a line
+  # outside a block that begins with `stop` is a device of that name).
+  proc ckpt_own_end_line {kind line} {
+    if {$kind eq {control}
+        && [string equal -nocase [lindex [split [string trim $line]] 0] stop]} { return 1 }
+    return [regexp -nocase {(^|[^?[:alnum:]_])autostop\M} $line]
+  }
+
+  # 1 WHEN THE BENCH SETS THE OPTION `interp`, read as the option `autostop`
+  # is: in the deck as far as it is written (`deck`: its lines) and, by the
+  # walk of included files, in the files the netlist and the bench include.
+  # It decides nothing about the test; it is said on the deck's line of a
+  # transient that fell short (ckpt_end_test), for the sentence of
+  # ase::ckpt_report. Issue 2356 cures the loop of pieces under that option
+  # and takes this reading out again.
+  proc ckpt_interp_set {state deck} {
+    foreach l $deck { if {[ckpt_interp_line card $l]} { return 1 } }
+    set at [lindex [lsearch -all -exact $deck .control] end]
+    if {$at eq {}} { set at [llength $deck] }
+    set hit {}
+    catch {
+      set hit [dict get [ase::run_seed_scan [namespace tail [namespace current]] \
+                           [join [lrange $deck 0 [expr {$at - 1}]] "\n"] \
+                           [ase::run_seed_dirs $state] [namespace current]::ckpt_interp_line] card]
+    }
+    return [expr {$hit ne {}}]
+  }
+
+  # ONE LINE, FOR THAT READING: 1 for a line that sets an option or a variable
+  # (an option card, the commands `option` and `set`) and holds `interp` as a
+  # bare word of its own. MEASURED on the stock ngspice with a bench whose
+  # loop ends at its first checkpoint under the option: `.options interp`, a
+  # command `option interp` and `set interp` each set it; `.options interp=0`
+  # and `interp=1` do not (the run is whole), so a word with a value is not
+  # matched. Nor is the word in any other line: a node or a device of that
+  # name, a comment, a longer word, the name of the run folder in the deck's
+  # own `write` lines.
+  proc ckpt_interp_line {kind line} {
+    set t [string tolower [string trim $line]]
+    if {![regexp {^(\.options?|options?|set)\s} $t]} { return 0 }
+    return [regexp {\sinterp(\s+[^=\s]|\s*$)} $t]
+  }
+
+  # 1 WHEN THE EXECUTABLE A RUN OF THIS BENCH STARTS STATES ITS FEATURES
+  # (ase::preset_answer_for: one start at most, none where its answer is
+  # kept; a reason of the moment is asked once more, as a run's door does).
+  # Every other answer is 0, and the end test is then written: no program
+  # found, no answer in time twice, a simulator that knows no such question.
+  proc ckpt_guard_judges {state} {
+    set f [dict create known 0]
+    catch {
+      set f [ase::preset_answer_for $state 1]
+      if {[ase::preset_moment $f]} {
+        catch {ase::sim_features_moment_over}
+        set f [ase::preset_answer_for $state 1]
+      }
+    }
+    return [expr {![catch {dict get $f known} kn] && $kn eq {1} ? 1 : 0}]
+  }
+
 
   # ─── §7d: THE PRE-DECK FILE (issue 1439, ⚖ R2's four conditions) ───────────
   #
@@ -41953,6 +42284,10 @@ namespace eval ase::backend::ngspice {
         if {$footer < 0} { set footer $i }
         continue
       }
+      ## issue 2353: the simulator's word for a `stop` that fired is no error.
+      ## A transient run in pieces prints it at every checkpoint, above the
+      ## line that says why a later piece was given up.
+      if {$t eq {doAnalyses: pause requested}} { continue }
       if {[regexp {^(Error|ERROR|Fatal|FATAL)\M} $t] || [regexp {^doAnalyses:} $t]} {
         set hit $i
         break

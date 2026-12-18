@@ -7374,6 +7374,28 @@ startup_quiz::add ase-recreate-export-windows-stay {
   proof {[P_body ::ase::ui::do_netlist_recreate {if {![ase::ui::route_design $key stay]} { ase::ui::run_entry_logged 0 do_netlist_recreate $key ; return {} }}]
          && [P_body ::ase::ui::optexport {if {![ase::ui::route_design $key stay]} { ase::ui::entry_own $key $tok ; return }}]}
 }
+startup_quiz::add ase-transient-in-pieces-that-fails {
+  type mc  kind howto  topic {A run from the ASE-L window}
+  q   {A transient of 200,000 points is run in pieces with a checkpoint between them, and
+       the simulator gives up in a later piece (timestep too small). What does ASE-L show?}
+  a   {{Status: Error in the session window; the simulator's own line that says why in the Command window}
+       {Status: Ready, with the short transient plotted as a finished one}
+       {Status: Ready, and a caution that the plot is short}
+       {It starts the transient again from the last checkpoint}}
+  ok  0
+  why {Since issue 2353. Stock ngspice says nothing of a piece it gave up, so its deck
+       compares the time the transient reached with its stop time and fails a run that fell
+       short, with every point written to the checkpoint file; a build that states its
+       features fails it by its own status. The Command window says where the transient
+       ended and quotes the simulator's line. A bench with autostop or a stop line has no
+       such test.}
+  proof {[P_proc ::ase::backend::ngspice::ckpt_end_test]
+         && [P_proc ::ase::backend::ngspice::ckpt_ends_itself]
+         && [P_body ::ase::backend::ngspice::render_deck {foreach _cke [ckpt_end_test $a $ckplan $state $netlist_text $lines}]
+         && [P_body ::ase::backend::ngspice::ckpt_end_test {echo [ase::ckpt_marker short]}]
+         && [P_body ::ase::ckpt_report {its transient ended at}]
+         && [P_body ::ase::backend::ngspice::run_error_line {doAnalyses: pause requested}]}
+}
 startup_quiz::add ase-noise-under-klu-caution {
   type mc  kind howto  topic {ASE-L Choose Analyses}
   q   {A bench has klu among its simulator options and a noise analysis ticked. What does
