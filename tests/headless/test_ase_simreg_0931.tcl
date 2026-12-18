@@ -2977,8 +2977,15 @@ check {S11 the session being run decides which program starts: a state with no c
 ## rather than ase::run because run_deck is the body all three doors share --
 ## ase::run, ase::run_existing and a script or Command-window paste come
 ## straight here -- and it appears ONCE, because two calls would say the
-## stale-entry sentence twice for one gesture.
-set S12APPLY [a_lines_matching $ASETCL {ase::sim_apply_choice $state}]
+## stale-entry sentence twice for one gesture. A call that passes `say 0` says
+## nothing (it asks what a run of a session WOULD start; it is no run door), so
+## it is not this row's matter and is left out of the count: what is counted is
+## every call on the session state that can say the sentence.
+set S12ASK   [a_lines_matching $ASETCL {ase::sim_apply_choice $state 0}]
+set S12APPLY {}
+foreach s12n [a_lines_matching $ASETCL {ase::sim_apply_choice $state}] {
+  if {[lsearch -exact -integer $S12ASK $s12n] < 0} { lappend S12APPLY $s12n }
+}
 set S12LOCK  [a_lines_matching $ASETCL {ase::run_in_flight $rawlock}]
 set S12PRE   [a_lines_matching $ASETCL {ase::run_precheck $state}]
 set S12USING [a_lines_matching $ASETCL {ase::run_using_report $state}]
