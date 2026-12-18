@@ -220,7 +220,7 @@ says so.
      the drawn run. It hangs on a slanted wire that both builds leave there and touches no
      pin and no other net. Not built here: saying the removal would take a count at the
      trim's merge and at the feed's re-route for a wire that `u` brings back. Where a flip
-     changes the NETS it belongs to issue 2352 (the next point).
+     changes the NETS it belongs to issue 2352 (the next point), and is refused since.
   2. **A wire drawn INTO the block's own body from one of its left pins, the block moved by
      the pitch of its pins**, so that a neighbouring pin lands on that wire. Moved both
      ways at once: no route of the END leaves what is connected as it was, the result it
@@ -232,8 +232,11 @@ says so.
      where it is said, names a removed wire only). The same sheets on the code before the
      cure. A move that changes what is connected and says nothing is older than this issue
      and needs no drawn wire (the bench's block with nothing drawn, dragged by the pitch of
-     its pins twice, ends the same way): it is issue 2352, a number held for it; nothing of
-     it is built here.
+     its pins twice, ends the same way): it is issue 2352. **Since issue 2352 both moves of
+     this point are refused** (the sheet left as it was, the sentence `move refused: ...`),
+     and so is every move whose result would leave a pin on another net than before; rows
+     R3, D12, D18 and D20 of this issue's suite hold the refusal, and row D15 is made with
+     60 down, where the move is made.
   3. **A drawn wire can now lie under the moved box**: where the block is moved onto the
      wire's free end, the wire is kept and nothing says that it lies under the block.
   4. **A net label pressed and dragged** is held on its net; a wire drawn from the label's

@@ -306,11 +306,18 @@ group T {
     } } } }
     check "T2 every turn and flip of it, with fluid editing and without" [list $n $bad] {28 {}}
     # the wire's id goes in a merge with a link, and another link lies over the label's old place
-    fresh; cap -100 160 1 0; cap -40 -10 3 0 C2; cap -150 130 1 0 C3; lab -70 20 N l1
+    # (C1's pin, which the link of this move joins to the label's wires, is on the label's net from
+    # the start, by the label l2 on it: the route joins no two nets, and the move is made with the
+    # refusal of issue 2352 on. With that pin on a net of its own, and a third capacitor's pin under
+    # the other link, the same move is refused: row J1 of
+    # test_a_drag_never_changes_the_nets_unsaid_2352.tcl.)
+    fresh; cap -100 160 1 0; cap -40 -10 3 0 C2; lab -70 20 N l1; lab -130 160 N l2
     w {-140 160 -130 160} {-70 -10 -70 20} {-70 -30 -70 -10} {-80 160 -70 160}
+    set n0 [list [net C1 p] [net C1 m] [net C2 p] [net C2 m]]
     sel {-140 160 -130 160} {-70 -10 -70 20} {-70 -30 -70 -10}; mv -60 140 2 1 -anchor -20 -10
-    check "T4 turned, and a link lies over the label's old place: the label goes with its wire" \
-        [list [on_wire -70 20] [at l1 4]] [list 1 [concat [image -70 20 -60 140 2 1 -20 -10] 2 1]]
+    check "T4 turned, and a link lies over the label's old place: the label goes with its wire; every pin is on the net it had and the wire the label was on is one wire with a link" \
+        [list [on_wire -70 20] [at l1 4] [expr {[list [net C1 p] [net C1 m] [net C2 p] [net C2 m]] eq $n0}] $n0 $::fluid_enforce_invariants [expr {{-130 -40 -130 130} in [segs]}]] \
+        [list 1 [concat [image -70 20 -60 140 2 1 -20 -10] 2 1] 1 {~ N N ~} 1 1]
     # a turned wire that is dragged onto another one: the trim keeps one of the two
     set bad {}; set n 0
     foreach rot {1 2 3} { foreach flip {0 1} {

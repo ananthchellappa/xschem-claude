@@ -412,7 +412,6 @@ if {!$GUI} {
     group R {
         foreach {tag dy at words rt back} {
             R2 20  {820 320} {20 to the right and 20 down: three routes, the third (the rigid relay) kept} {{0 2 0} {1 1 0} {2 1 1}} {the first route}
-            R3 -20 {820 280} {20 to the right and 20 up: three routes, none of them clean, and the result of the second put back} {{0 2 0} {1 1 0} {2 1 0} second} {the first and the third route}
         } {
             begin_case ; profile user
             conn branch
@@ -425,6 +424,16 @@ if {!$GUI} {
                 $r [list $rt $at {} 1 1 1 1]
             tidy
         }
+        # no route clean: the second is put back, and since issue 2352 a result that leaves pins on
+        # other nets is refused, so nothing is removed and nothing is said about a removed wire
+        begin_case ; profile user
+        conn branch
+        set w0 [wl]
+        set got [routes [list dragby 800 310 20 -20]]
+        set r [list $got [at_of c9] [said] [expr {[wl] eq $w0}] [joined 820 280 900 280] [joined 820 280 840 200] [has_end 840 200]]
+        check "B2326-R3 (the user's settings) the connector c9 with a label on its upper pin, the tail, and a branch from the inside of the tail up to a free end; c9 dragged 20 to the right and 20 up: three routes, none of them clean, and the result of the second put back. That result leaves pins on other nets than before the drag, so the move is refused (issue 2352): c9 stands where it was, the wires are those of before, copper joins the pin to the tail's free end and to the branch's, which is still the end of a wire; the Command window is told NOTHING about a removed wire (a count carried from the routes that were taken back would say the sentence here)" \
+            $r {{{0 2 0} {1 1 0} {2 1 0} second} {800 300} {} 1 1 1 1}
+        tidy
     }
 }
 
@@ -683,16 +692,16 @@ group D {
     set w0 [wl]
     dragby 1000 300 0 20
     dragby 1000 320 0 20
-    set r [list [at_of b9] [joined 1150 300 1150 340] [has_end 1150 340] [loose] [loops]]
+    set r [list [at_of b9] [joined 1150 280 1150 340] [has_end 1150 340] [loose] [loops]]
     tidy
     clickat 1150 330
     lappend r [nsel]
     delkey
-    lappend r [has_end 1150 340] [joined 1150 300 1150 260]
+    lappend r [has_end 1150 340] [joined 1150 280 1150 260]
     ukey ; lappend r [has_end 1150 340]
-    ukey ; ukey ; lappend r [expr {[wl] eq $w0 && [at_of b9] eq {1000 300}}]
-    check "B2326-D12 (the user's settings) one key further on: the label and the tail straight down, b9 dragged 20 down and then 20 down again: copper still joins Z to the free end, nothing loose, no loop; a click on the tail picks one wire, the Delete key removes it (the free end is no wire's end any more) and leaves the lead from the label to Z; `u` brings the tail back, and two more `u` the sheet of before the first drag" \
-        $r {{1000 340} 1 1 {} 0 1 0 1 1 1}
+    ukey ; lappend r [expr {[wl] eq $w0 && [at_of b9] eq {1000 300}}]
+    check "B2326-D12 (the user's settings) one key further on: the label and the tail straight down, b9 dragged 20 down and then 20 down again. The second drag is refused since issue 2352 (it would leave pins of b9 on other nets): b9 stands where the first drag left it, copper still joins Z to the free end, nothing loose, no loop; a click on the tail picks one wire, the Delete key removes it (the free end is no wire's end any more) and leaves the lead from the label to Z; `u` brings the tail back, and ONE more `u` the sheet of before the first drag (the refused drag left no step)" \
+        $r {{1000 320} 1 1 {} 0 1 0 1 1 1}
     tidy
     # two tails and nothing else at Z: neither is the pin's feed
     set r [bscene z_two {dragby 1000 300 0 20} 150 -40 1150 340]
@@ -710,11 +719,14 @@ group D {
         lassign [dict get {z_down {1150 340} z_right {1230 260} z_bent {1230 200} z_branch {1150 340}} $what] fx fy
         foreach dy {40 60 -20 -40} {
             set r [bscene $what [list dragby 1000 300 0 $dy] 150 -40 $fx $fy]
-            if {[lrange $r 1 7] ne {1 1 {} 0 {} 1 1}} { lappend o [list $what $dy [lrange $r 1 7]] }
+            if {$dy == 40} {
+                # two pitches down: the END would carry two labels onto slanted wires, off their nets: refused
+                if {[lindex $r 0] ne {1000 300} || $::W1 ne $::W0 || [lrange $r 1 5] ne {1 1 {} 0 {}}} { lappend o [list $what $dy $r] }
+            } elseif {[lrange $r 1 7] ne {1 1 {} 0 {} 1 1}} { lappend o [list $what $dy [lrange $r 1 7]] }
             tidy
         }
     }
-    check "B2326-D18 (the user's settings) the label on Z and the tail (straight down, to the right, of two legs, with a branch), b9 dragged 40 and 60 down and 20 and 40 up, each from the shape as drawn: in every one of the sixteen copper joins Z to the free end, which is still the end of a wire, nothing is left on nothing, no loop, nothing said, `u` and `U` as they should be (the list names the ones that are not so)" \
+    check "B2326-D18 (the user's settings) the label on Z and the tail (straight down, to the right, of two legs, with a branch), b9 dragged 60 down and 20 and 40 up, each from the shape as drawn: in every one of the twelve copper joins Z to the free end, which is still the end of a wire, nothing is left on nothing, no loop, nothing said, `u` and `U` as they should be; and dragged 40 down, which is refused since issue 2352 (two pins of b9 would leave their nets): in every one of the four b9 stands where it was, the wires are those of before, the tail is as drawn, nothing said about a removed wire (the list names the ones that are not so)" \
         $o {}
     # what is as before: a ring at the pin has no free end and is no run the user left free
     begin_case ; profile user
@@ -744,30 +756,63 @@ group D {
     set w0 [wl]
     set under {900,380,1000,380 1000,360,1000,380 1000,360,1100,360}
     set r [list [lmap w $under {expr {[lsearch -exact $w0 $w] >= 0}}]]
-    dragby 1000 300 0 40
+    dragby 1000 300 0 60
     set w1 [wl]
-    lappend r [at_of b9] [lmap w $under {expr {[lsearch -exact $w1 $w] >= 0}}] [joined 1150 300 1150 260]
+    lappend r [at_of b9] [lmap w $under {expr {[lsearch -exact $w1 $w] >= 0}}] [joined 1150 320 1150 260]
     ukey ; lappend r [expr {[wl] eq $w0}]
-    check "B2326-D15 (the user's settings) the label on Z and, below the box, three wires of Z's net end to end between two more labels of that net; b9 dragged 40 down, onto them: as before, the END removes all three as copper of the net that lies under the moved box (when the first is gone the next one's end stands on nothing, but another wire met that end when the move began: it is no run the user left free), and copper joins Z to its label; `u` gives the wires of before" \
-        $r {{1 1 1} {1000 340} {0 0 0} 1 1}
+    check "B2326-D15 (the user's settings) the label on Z and, below the box, three wires of Z's net end to end between two more labels of that net; b9 dragged 60 down, onto them (40 down, the distance of this row before issue 2352, is refused now: row D18): as before, the END removes all three as copper of the net that lies under the moved box (when the first is gone the next one's end stands on nothing, but another wire met that end when the move began: it is no run the user left free), and copper joins Z to its label; `u` gives the wires of before" \
+        $r {{1 1 1} {1000 360} {0 0 0} 1 1}
     tidy
-    # the tail picked together with its device: it goes with the selection, its free end too
-    # (b9's pins are read against the nets that the same steps leave with b9 picked alone: what a
-    # move of b9 does to the nets of its left pins is no matter of the tail's)
+    # the tail picked together with its device: it goes with the selection, its free end too;
+    # b9's six pins are read against the nets of the sheet as it was before the steps
     foreach {tag steps at fx fy words} {
         D19 {dragby 1000 300 0 20}   {1000 320} 1230 280 {dragged 20 down}
-        D20 {dragby 1000 300 0 40}   {1000 340} 1230 300 {dragged 40 down}
         D21 {mkeyby 1000 300 0 20}   {1000 320} 1230 280 {moved by the key `m` and a click 20 below}
         D22 {dragby 1000 300 20 20}  {1020 320} 1250 280 {dragged 20 to the right and 20 down in one drag}
     } {
-        bscene_sel z_right {} $steps 1230 260
-        set alone $::NETS9
-        tidy
         set r [bscene_sel z_right {1200 260} $steps $fx $fy]
-        check "B2326-$tag (the user's settings) the label on Z and the tail from Z to the right; b9 picked by a click and the tail by a Shift-click (two things selected), $words: b9 is there and the tail went with it: copper joins Z to the tail's free end where the move took it, which is still the end of a wire; no wire is left standing on nothing, the wires close no loop, the Command window is told nothing about a removed wire; `u` gives the wires of before in one step, `U` those of after; and b9's six pins are on the nets that the same steps leave them on with b9 picked alone" \
-            [list [lreplace $r 7 7] [expr {$::NETS9 eq $alone}]] [list [list 2 $at 1 1 {} 0 {} 1 1] 1]
+        check "B2326-$tag (the user's settings) the label on Z and the tail from Z to the right; b9 picked by a click and the tail by a Shift-click (two things selected), $words: b9 is there and the tail went with it: copper joins Z to the tail's free end where the move took it, which is still the end of a wire; no wire is left standing on nothing, the wires close no loop, the Command window is told nothing about a removed wire; b9's six pins are on the nets they had before the steps; `u` gives the wires of before in one step, `U` those of after" \
+            $r [list 2 $at 1 1 {} 0 {} 1 1 1]
         tidy
     }
+    # 40 down, two pitches: the END would carry two labels onto slanted wires, off their nets,
+    # and the move is refused (issue 2352): the block and the tail stay
+    set r [bscene_sel z_right {1200 260} {dragby 1000 300 0 40} 1230 260]
+    check "B2326-D20 (the user's settings) the same, dragged 40 down: the move is refused since issue 2352 (two pins of b9 would leave their nets): two things were selected, b9 stands where it was, the wires are those of before, copper joins Z to the tail's free end where it was, which is still the end of a wire; no wire is left standing on nothing, no loop, the Command window is told nothing about a removed wire, and b9's six pins are on the nets they had" \
+        [list [lrange $r 0 7] [expr {$::W1 eq $::W0}]] {{2 {1000 300} 1 1 {} 0 {} 1} 1}
+    tidy
+    # the drawn tail NOT picked, and a second leg of it whose free end ALONE is picked (the
+    # ends of wires that an area takes for a stretch: the Ctrl box) together with b9: the leg's
+    # end goes with the selection, the run stays copper from Z to that end
+    begin_case ; profile user
+    block z_right
+    xschem wire 1230 260 1230 320
+    xschem unselect_all ; xschem set_modify 0 ; update idletasks
+    set n0 [nets9]
+    xschem select_inside 1220 310 1240 330 stretch
+    set ns0 [nsel]
+    shift_click 1000 300
+    set ns [nsel]
+    dragby 1000 300 0 20
+    set r [list $ns0 $ns [at_of b9] [joined 1150 280 1230 340] [has_end 1230 340] [loose] [said] [expr {[nets9] eq $n0}]]
+    check "B2326-D26 (the user's settings) the label on Z, the tail from Z to the right and a second leg from its far end 60 down to a free end; that free end ALONE is picked (the end of a wire that an area takes for a stretch) and b9 by a Shift-click (two things selected), dragged 20 down: b9 is there, copper joins Z to the leg's free end where the move took it (1230,340), which is the end of a wire; no wire is left standing on nothing, the Command window is told nothing about a removed wire, b9's six pins are on the nets they had" \
+        $r {1 2 {1000 320} 1 1 {} {} 1}
+    tidy
+    # a run of three wires from Z that ends on another device's pin is copper of the net, no
+    # run the user left free: the question walks past the first wire
+    begin_case ; profile user
+    block z_right
+    xschem wire 1230 260 1230 200 ; xschem wire 1230 200 1300 200
+    xschem instance devices/res 1300 230 0 0 {name=r7 value=1k}
+    xschem unselect_all ; xschem set_modify 0 ; update idletasks
+    set n0 [nets9] ; set w0 [wl]
+    set fd [feeds {dragby 1000 300 0 20}]
+    block_lead_alone [wl]
+    set r [list [at_of b9] [joined 1150 280 1300 200] [loose] [expr {[nets9] eq $n0}] [lindex [xschem instance_nodemap r7] 2] $fd $::LEAD26]
+    ukey ; lappend r [expr {[wl] eq $w0}]
+    check "B2326-D27 (the user's settings) the label on Z and a run of three wires from Z (to the right, up, to the right) that ends on the upper pin of a resistor; b9 dragged 20 down: the run is copper of the net and no run the user left free (a pin stands on its third wire): copper joins Z to the resistor's pin, which is on Z's net as before, nothing is left on nothing, b9's six pins are on the nets they had; the END lays no wire of it anew round the box (no feed is named in its trace) and takes the run along as copper: its first wire goes down with Z (1150,280 .. 1230,280), its second reaches down to it, the lead runs from the label to Z; `u` gives the wires of before" \
+        $r {{1000 320} 1 {} 1 XZ {} {1150,260,1150,280 1150,280,1230,280 1230,200,1230,280 1230,200,1300,200} 1}
+    tidy
     # the same for other tails and other picks, 20 down and 20 up
     set o {}
     foreach {what picks fx fy moves} {

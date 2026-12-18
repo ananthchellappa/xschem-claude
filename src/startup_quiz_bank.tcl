@@ -8299,6 +8299,51 @@ startup_quiz::add free-end-stays-when-its-device-is-dragged {
          && [P_has src/select.c {xctx->stretch_grabbed_nfree++;}]
          && [P_has src/move.c {if(orph && has_x) }]}
 }
+startup_quiz::add drag-that-would-change-the-nets-is-refused {
+  type mc  kind howto  topic {Wires on a dragged device}
+  q   {You drag a block down by the pitch of its pins, and the wires on its pins bend to
+       follow. You drag it down once more, and this time the tool finds no way to lay the
+       wires that keeps every pin on its net. What do you get?}
+  a   {{The move is refused: the sheet stays as it was, and the status line says so}
+       {The block moves and two of its pins end on a neighbour's net, with nothing said}
+       {The block moves without its wires}
+       {A box asks whether the nets may change}}
+  ok  0
+  why {A plain drag that takes the wires along (with the Cadence keys the key m too) leaves
+       every pin on the net it had, or is refused: sheet, selection and undo list are as
+       before the press. The status line says so; the Command window's sentence
+       ends with what to try: undo a move made just before and drag the whole distance at
+       once, or another distance. A drag with Ctrl held leaves the wires and is not refused.}
+  proof {[P_has src/move.c {static int fluid_nets_changed(int armed)}]
+         && [P_has src/move.c {xschem::short_say {Move refused: it would change the nets}}]
+         && [P_has src/move.c {Undo that move, then make the whole distance in one drag}]
+         && [P_has src/move.c {Edit > Move objects: the wires stay}]
+         && [P_has src/xschem.tcl {add command -label "Move objects" -command "xschem move_objects"}]
+         && [P_body ::xschem::short_say {see the Command window}]
+         && [P_default fluid_enforce_invariants 1]}
+}
+
+startup_quiz::add move-that-took-a-drawn-wire-says-so {
+  type mc  kind howto  topic {Wires on a dragged device}
+  q   {You drew a wire from a pin to a free end, to connect it later. You drag the device and
+       flip it with Shift-F while the button is down. The move is made and every pin keeps
+       its net, but the wire you drew is gone. What tells you?}
+  a   {{The status line says the move took a wire, and the Command window names the place of its free end}
+       {Nothing: a wire to a free end is on no net, so it is not looked at}
+       {The move is refused and the sheet stays as it was}
+       {A box asks whether the wire may go}}
+  ok  0
+  why {A wire drawn to a free end is on no net yet, so a move that takes it changes no net and
+       is not refused. Where a move leaves such a free end with no wire on it, the status
+       line says that the move took a wire and that Undo brings it back, and the Command
+       window names the place of the end. Not every such loss is seen: a net label flipped
+       on its wire can leave a piece of it and say nothing.}
+  proof {[P_has src/move.c {static int fluid_lost_free_ends(double *fx, double *fy)}]
+         && [P_has src/move.c {xschem::short_say {The move took a wire: Undo brings it back}}]
+         && [P_has src/move.c {the move took a drawn wire: its free end at %g,%g has no wire on it any more}]
+         && [P_has src/move.c {if(lost && has_x) fluid_lost_end_said(lost, lost_x, lost_y);}]
+         && [P_body ::xschem::short_say {see the Command window}]}
+}
 
 # Issues 2091, 2092 and 2093 (a topic of their own: Netlist is near its cap).
 startup_quiz::add netlist-block-definition-left-out {

@@ -1046,6 +1046,7 @@ static void alloc_xschem_data(const char *top_path, const char *win_path)
   xctx->move_flip = 0;
   xctx->manhattan_lines = 0;
   xctx->kissing = 0;
+  xctx->kiss_id_before = xctx->kiss_id_after = 0;
   xctx->connect_by_kissing = 0;
   xctx->x1 = xctx->y1 = xctx->x2 = xctx->y2 = xctx->deltax = xctx->deltay = 0.0;
   xctx->movelastsel = 0;

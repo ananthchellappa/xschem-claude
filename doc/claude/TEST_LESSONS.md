@@ -3735,6 +3735,37 @@ the full regression. When a row is added that calls `ase::sim_register`, put
   (`xschem instance_nodemap`) after each trial made the sweep's restore by `u` fail on one
   bench of three (the sheet was loaded again for each trial; the cause was not looked
   for): count the `RESTORE` lines before trusting a sweep's time.
+- **The order in which a scene's wires are drawn decides which route the END of a move
+  keeps; build a fixture in the order of the file the fault was seen on** (issue 2352). The
+  suite's block, five pins one pitch apart with a wire and a label each, drawn top to
+  bottom, did NOT show the bench's fault: its second drag was refused on the code before
+  the cure, because the END of the first drag had carried no label onto a pin. Drawn in the
+  order of the bench's file (rows 3, 4, 5, 1, 2) the same block showed it wire for wire.
+  And a row that holds "the device is there" for a move may hold a net change with it: rows
+  of two older suites held moves as made whose result left a pin on another net (the END's
+  last resort; a router's leg over a capacitor's pin). Read the net of every pin
+  (`xschem instance_nodemap`) before and after in a row about a move. **A row is never
+  kept green by switching the refusal off** (`fluid_enforce_invariants 0`): when its
+  scene's route turns out to change the nets, change the scene until the route joins and
+  parts nothing and keep the row's subject (row T4 of `test_label_ride_net_1831.tcl`: the
+  pin that the link reaches was given the label's own net), or let the row hold the
+  refusal. A switched-off check passes a row for the wrong reason, and the scene it hid
+  was the only one that reached the check's second answer. And a scene that needs a wire
+  of no length ON other copper (a pin with its wire) is drawn with `autotrim_wires` 0
+  round the `xschem wire`: with the trim on the wire is not kept, the row's "it was there
+  before" reads 0, and the row is red for a reason that is not its subject. **A check that
+  says something only where several things hold needs a row for each thing**, in a scene
+  where that thing alone decides (rows E5 to E8 of the issue's suite): with any one of the
+  three exclusions of `fluid_lost_free_ends()` taken out, or the sentence said after a
+  refusal too, the suite was still green, because its said row and its silent row shared
+  one scene. And **run a row that goes through two windows on the binary of before its
+  cure at every screen size it is run at** (row X1): on a smaller screen the row's first form was
+  green on both binaries. It took the new window's name from `xschem get
+  current_win_path` after `xschem new_schematic create_window`, and the sheet the editor is
+  on follows the pointer, which lay over the first window there: every step "in the second
+  window" ran in the first, on a device of the fixture that happened to bear the same
+  name. Tell a new window by its canvas (the `.x<n>.drw` that was not there before), and
+  let the row hold a value that only the other window can give (where its device ends).
 - **A script the binary cannot parse exits 0 with no result.** `./src/xschem --script
   <file>` prints `Tcl_AppInit() error: can not execute <file>` and exits 0 when the script
   does not parse (an unbalanced brace inside a `switch` of mutations; stage G of the

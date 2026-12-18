@@ -2577,6 +2577,11 @@ typedef struct {
   double prev_rubberx, prev_rubbery;
   /* a wire was created while separating a component frm a net or another component */
   int kissing;
+  /* move.c, issue 2352: the last wire id stamped before and after the press of a move or a copy
+   * put its short wires at the pins (connect_by_kissing(), called at the START): the press's own
+   * wires are the ones above kiss_id_before and not above kiss_id_after. A refused END takes
+   * those out of the sheet it puts back, and nothing else. */
+  unsigned int kiss_id_before, kiss_id_after;
   /* set by select_attached_nets(): the in-progress move is a STRETCH move (attached
    * wires were rubber-banded). Consumed at move_objects(END) to run release-time
    * cleanup (trim_wires merge/dedup + move-scoped orphan removal) regardless of the

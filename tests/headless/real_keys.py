@@ -4,7 +4,8 @@
 # that holds the keyboard, as a hand's do. A key that Tk generates (`event generate`) is handed
 # to the widget Tk believes has the keyboard and proves nothing about where a hand's key lands.
 # Items of `run`, carried out in order:  t:<text> (typed, 4 ms a key)  k:<keysym>  w:<ms> (wait)
-#   m:<x>,<y> (the pointer to a place of the screen)  b:<n> (button n pressed and released).
+#   m:<x>,<y> (the pointer to a place of the screen)  b:<n> (button n pressed and released)
+#   bd:<n> (button n pressed and held)  bu:<n> (button n let go): a drag is bd, m ..., bu.
 # Used by rows of tests/headless that say "a real key"; a row prints `skip:` where `probe` fails
 # (no python3, no libXtst, no XTEST on the server, a display that is not an Xvfb of this machine).
 # Opens the display it is given, nothing else, and that one only when an Xvfb of this machine serves it.
@@ -80,6 +81,10 @@ elif what == 'run':
             px, _, py = arg.partition(','); t.XTestFakeMotionEvent(d, -1, int(px), int(py), 0); x.XSync(d, 0)
         elif kind == 'b':
             t.XTestFakeButtonEvent(d, int(arg), 1, 0); x.XSync(d, 0); time.sleep(0.05)
+            t.XTestFakeButtonEvent(d, int(arg), 0, 0); x.XSync(d, 0)
+        elif kind == 'bd':
+            t.XTestFakeButtonEvent(d, int(arg), 1, 0); x.XSync(d, 0)
+        elif kind == 'bu':
             t.XTestFakeButtonEvent(d, int(arg), 0, 0); x.XSync(d, 0)
         else:
             print('real_keys: unknown item', item); sys.exit(6)

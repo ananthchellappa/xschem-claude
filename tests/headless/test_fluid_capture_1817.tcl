@@ -724,7 +724,7 @@ group F {
     check "F4 a trace started in mid-drag: no case, and the message says so" \
         [list [expr {[llength [cases]] - $n}] [info exists ::fluid_case_now]] {0 0}
     if {$have_tk} {
-        check "F4b ...in the CIW" [string match {move refused: *no test case: the trace was started during the move)} [ciw_said]] 1
+        check "F4b ...in the CIW" [string match {move refused: *no test case: the trace was started during the move). If you moved it just before: Undo that move, then make the whole distance in one drag. Else try another distance, or move it without its wires (Edit > Move objects: the wires stay where they are)} [ciw_said]] 1
     }
     sel instance R18
     xschem move_objects -90 -40 stretch kissing
@@ -820,7 +820,7 @@ group G {
         check "G1 a real drag in 25 motion steps, onto another net: a case" \
             [list [expr {[llength [cases]] - $n}] [regexp {mouse drag\n} [slurp [file join $d why.txt]]] [regexp {not a mouse drag} [slurp [file join $d why.txt]]]] {1 1 0}
         check "G2 the CIW line of a refused move names the folder" [ciw_said] \
-            "move refused: would short/merge nets -- schematic left unchanged (set fluid_enforce_invariants 0 to override; test case saved in $d)"
+            "move refused: would short/merge nets -- schematic left unchanged (set fluid_enforce_invariants 0 to override; test case saved in $d). If you moved it just before: Undo that move, then make the whole distance in one drag. Else try another distance, or move it without its wires (Edit > Move objects: the wires stay where they are)"
         check "G3 replayed in a fresh process without a window" [replay $d] {REPLAY: same}
         check "G4 ...and with one" [replay $d window] {REPLAY: same}
 
@@ -889,7 +889,7 @@ group G {
         hold; lappend said [ciw_said]
         check "G9 with the trace off the refusal says how to get a case, a held wire says what it said" \
             [list $said [expr {[llength [cases]] - $n}]] \
-            [list [list "move refused: would short/merge nets -- schematic left unchanged (set fluid_enforce_invariants 0 to override; to save a test case: Help > Debug > Start FLUID trace, then repeat the move)" \
+            [list [list "move refused: would short/merge nets -- schematic left unchanged (set fluid_enforce_invariants 0 to override; to save a test case: Help > Debug > Start FLUID trace, then repeat the move). If you moved it just before: Undo that move, then make the whole distance in one drag. Else try another distance, or move it without its wires (Edit > Move objects: the wires stay where they are)" \
                         "wire not moved: it cannot be laid there without running over a pin or another net"] 0]
         xschem set modified 0
     }
