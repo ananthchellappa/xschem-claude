@@ -52,7 +52,10 @@ while a window of its own is current: those of the tab in front, as that tab was
    the tab in front, its own are what comes back with it.
 2. `create_new_window()`: the new window begins with its bars, at step 0, with the toolbar
    of the window it was made from (the one a step took off there counts as on). Its place
-   is set as for a window at its own size.
+   is set as for a window at its own size. A remembered place that would fill the screen
+   is given the smaller size `size_new_window` gives before the window is shown, not
+   after: shown large first, the window lost the keyboard to the window it was made from
+   (issue 2345, "A window made from a window at full screen"; rows `G2345-N1` to `G2345-N4`).
 3. `create_new_tab()`: the new tab takes the main window's state: that of the tab it was
    made from, or of the tab in front where a window of its own was current.
 4. `destroy_tab()`: the tab that stays takes the three of the tab that closes.

@@ -8293,7 +8293,8 @@ startup_quiz::add free-end-stays-when-its-device-is-dragged {
        ends it takes hang free, and the cleanup after a move leaves a wire whose free end
        is one of those. A stub the move itself leaves is still removed, and the Command
        window says so once. A block moved by the distance between its pins keeps such a
-       wire too. A limit: a flip in mid-drag can still lose the wire, unsaid (issue 2326).}
+       wire too. A limit: a flip in mid-drag can still lose the wire; since issue 2352 that
+       is said.}
   proof {[P_has src/move.c {if(was_free) continue;}]
          && [P_has src/move.c {static int fluid_run_is_users_free(}]
          && [P_has src/select.c {xctx->stretch_grabbed_nfree++;}]

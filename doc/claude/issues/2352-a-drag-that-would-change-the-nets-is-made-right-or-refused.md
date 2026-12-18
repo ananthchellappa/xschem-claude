@@ -224,3 +224,7 @@ Undo alone, after a refused second drag, gives back the sheet of before the firs
    874 px in one 1307 wide (the window's width less 433 px). The saying's short form is
    493 px and the refusal's 474 px: in a window much narrower than 960 the end of either
    is cut, and the whole sentence is in the Command window.
+10. **With the bars hidden the short sentence is not on the screen.** At the full-screen
+    key's second step (the drawing area alone) the status line is not shown, so the short
+    sentence of a refused drag or of a taken wire is seen only when the bars come back; the
+    whole sentence is in the Command window. Not built here.

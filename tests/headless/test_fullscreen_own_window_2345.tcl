@@ -18,6 +18,10 @@
 #             entry, as the canvas's binding calls it, and a real key); the current window
 #             busy; a copy in hand in the current window
 #   G2345-M*  the entry View > `Fullscreen` of a second window's own menu bar
+#   G2345-N*  a window made from a window at full screen (a real key typed there, a tab taken
+#             out of it), the pointer resting in that window's sheet and the new sheet's
+#             remembered place larger than the screen: the new window is in front, is the
+#             current one and has the keyboard; a real click at its place lands in it
 #   G2345-T*  the turns: a second window at full screen, the pointer over the main window's
 #             place, the second step: the changes of the current window counted, with a bound of
 #             the row's own (it needs a window manager)
@@ -69,7 +73,7 @@ set ::XSCHEM_LIBRARY_DEFS [file join $FX library.defs]
 set ::library_registry_defs_only 1
 set ::XSCHEM_LIBRARY_PATH {}
 
-set ALL {G2345-O1 G2345-C1 G2345-C2 G2345-C3 G2345-C4 G2345-K1 G2345-K2 G2345-K3 G2345-K4 G2345-K5 G2345-K6 G2345-M1 G2345-T1 G2345-V1 G2345-V2 G2345-Z1 G2345-Z2 G2345-X1 G2345-X2 G2345-L1 G2345-L2}
+set ALL {G2345-O1 G2345-C1 G2345-C2 G2345-C3 G2345-C4 G2345-K1 G2345-K2 G2345-K3 G2345-K4 G2345-K5 G2345-K6 G2345-M1 G2345-N1 G2345-N2 G2345-N3 G2345-N4 G2345-T1 G2345-V1 G2345-V2 G2345-Z1 G2345-Z2 G2345-X1 G2345-X2 G2345-L1 G2345-L2}
 
 # ---------------------------------------------------------------------------------------
 # the window manager that is live, by its own word ({} where none is)
@@ -459,6 +463,77 @@ if {!$GUI} {
         home
         close_second $w
         set ::tabbed_interface $TAB0 ; setup_tabbed_interface ; catch {update}
+    }
+
+    # -----------------------------------------------------------------------------------
+    # A WINDOW MADE FROM A WINDOW AT FULL SCREEN. The new sheet has a place in the file of
+    # remembered places that is larger than this screen (a designer's file, written on a
+    # larger screen), and the pointer rests in the sheet of the window the new one is made
+    # from, at a place that larger place covers and the new window's own place does not.
+    group N {
+        set RK [file join $::here real_keys.py]
+        set probe {} ; catch {exec python3 $RK $::env(DISPLAY) probe} probe
+        if {![string match {real_keys: ok*} $probe]} {
+            puts "skip: G2345-N1 G2345-N2 G2345-N3 G2345-N4 the rows with a real key need python3 and the X server's XTEST ([string range $probe 0 120])"
+        } else {
+            set sw [winfo screenwidth .] ; set sh [winfo screenheight .]
+            set UCD0 $::USER_CONF_DIR
+            set ::USER_CONF_DIR [file join $scratch conf_n] ; file mkdir $::USER_CONF_DIR
+            set big [expr {$sw - 59}]x[expr {$sh + 272}]+844+183
+            set places "untitled.sch $big\nuntitled-1.sch $big\nt2.sch $big"
+            set RX [expr {$sw - 204}] ; set RY 300
+            set KB0 [bind .drw <Control-Key-n>]
+            bind .drw <Control-Key-n> {xschem new_schematic create_window {} {} ; break}
+            set ::tabbed_interface 0 ; setup_tabbed_interface
+            wm geometry . 640x480+[expr {$sw - 700}]+100 ; catch {update} ; settle 1500
+            foreach {row step} {G2345-N1 1 G2345-N3 2} {
+                wfile [file join $::USER_CONF_DIR geometry] $places
+                arm
+                catch {xschem new_schematic switch .drw {} 0}
+                for {set k 0} {$k < $step} {incr k} { catch {xschem fullscreen .drw} ; frame_is . $FS }
+                park ; ptr_at $RX $RY
+                for {set i 0} {$i < 120 && [under] ne {.drw}} {incr i} { catch {update} ; after 25 }
+                set kb [kbd .drw] ; catch {update}
+                set pre [list [fsof .drw] [under] $kb [llength [info commands .x*.drw]]]
+                catch {exec python3 $RK $::env(DISPLAY) run k:Control_L+n}
+                for {set i 0} {$i < 160 && ![winfo exists .x1.drw]} {incr i} { catch {update} ; after 25 }
+                settle 2500
+                set got [list [winfo exists .x1.drw] [xschem get current_win_path] [focus] [lindex [wm stackorder .] end] [under]]
+                check "$row A REAL KEY TYPED IN THE MAIN WINDOW AT STEP $step OF FULL SCREEN MAKES A NEW WINDOW, the pointer resting in the main window's sheet: the new window is the current one, has the keyboard and is in front of the main window; the pointer still rests where it did (before: the main window's step, the window under the pointer, the keyboard in the main sheet, second windows; after: the new window is there, the current window, the keyboard, the window in front, the window under the pointer)" \
+                    [list $pre $got] [list [list $step .drw 1 0] {1 .x1.drw .x1.drw .x1 .drw}]
+                if {$step == 1 && [winfo exists .x1.drw]} {
+                    # a click where the new window is
+                    set mx [expr {[winfo rootx .x1] + [winfo width .x1] / 2}] ; set my [expr {[winfo rooty .x1] + [winfo height .x1] / 2}]
+                    catch {exec python3 $RK $::env(DISPLAY) run m:$mx,$my w:300 b:1}
+                    settle 1500
+                    check "G2345-N2 A REAL CLICK AT THE MIDDLE OF THE NEW WINDOW'S PLACE LANDS IN THE NEW WINDOW (the window under the pointer there, the current window and the keyboard after the click)" \
+                        [list [under] [xschem get current_win_path] [focus]] {.x1.drw .x1.drw .x1.drw}
+                }
+                if {[winfo exists .x1.drw]} { close_second .x1.drw }
+                home
+            }
+            # a tab taken out of the main window at full screen (the tab menu's command)
+            set ::tabbed_interface 1 ; setup_tabbed_interface ; catch {update}
+            wfile [file join $::USER_CONF_DIR geometry] $places
+            arm
+            xschem new_schematic create {} $::T2 ; catch {update} ; settle 1500
+            set tab [xschem get current_win_path] ; set ttop [string range $tab 0 end-4]
+            catch {xschem fullscreen $tab} ; frame_is . $FS
+            park ; ptr_at $RX $RY
+            for {set i 0} {$i < 120 && [under] ne {.drw}} {incr i} { catch {update} ; after 25 }
+            set kb [kbd .drw] ; catch {update}
+            set pre [list [expr {$tab ne {.drw}}] [xschem get current_win_path] $::fullscreen [under] $kb [winfo exists $ttop]]
+            catch {xschem new_schematic detach $tab} ; settle 2500
+            check "G2345-N4 A TAB TAKEN OUT OF THE MAIN WINDOW AT THE FIRST STEP OF FULL SCREEN, the pointer resting in the main window's sheet: the window it becomes is the current one, has the keyboard and is in front of the main window (before: a tab was made, it is the current one, the frame's step, the window under the pointer, the keyboard in the main sheet, a window of its own; after: its window is there, the current window, the keyboard, the window in front)" \
+                [list $pre [list [winfo exists $tab] [xschem get current_win_path] [focus] [lindex [wm stackorder .] end]]] \
+                [list [list 1 $tab 1 .drw 1 0] [list 1 $tab $tab $ttop]]
+            if {$tab ne {.drw}} { close_second $tab }
+            home
+            bind .drw <Control-Key-n> $KB0
+            set ::USER_CONF_DIR $UCD0
+            wm geometry . 640x480+40+60 ; catch {update}
+            set ::tabbed_interface $TAB0 ; setup_tabbed_interface ; catch {update}
+        }
     }
 
     # -----------------------------------------------------------------------------------

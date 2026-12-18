@@ -197,4 +197,8 @@ with the keyboard at each press and after the step back, is row G2345-K6 of
 `tests/headless/test_fullscreen_own_window_2345.tcl`, with no window manager and under one
 (there it holds the end of the step back inside the key's turn, so that the row does not
 depend on when the window manager gives the frame back); row G2345-K2 there holds that the
-window sent to full screen by one real key comes to the front.
+window sent to full screen by one real key comes to the front. Rows G2345-N1 to G2345-N4
+there hold that a window made from a window at a step is the current one with the keyboard:
+the place it is given is the one it keeps, so no Enter of the window it was made from
+follows its making (issue 2345, "A window made from a window at full screen"). The guard
+of this issue is not changed by that cure.

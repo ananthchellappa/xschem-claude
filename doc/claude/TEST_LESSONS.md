@@ -1964,6 +1964,16 @@ fullscreen <window>` acted on the current window whatever name it was given.
 - **Two starts without two processes**: a row about what the next session finds can swap `USER_CONF_DIR` to a
   folder of the suite's own and call the saver and the reader themselves (`store_geom`, `set_geom`; row
   G2347-G1 of `test_fullscreen_state_belongs_to_frame_2347`, after issue 2339's suite), and put it back.
+- **A suite's home has no file of remembered places, so a new window there never takes the road a designer's
+  settings take.** `set_geom` gives a new window the place remembered for its sheet; in a throwaway home there
+  is none, and the window is shown at its natural size. A window made from a window at full screen came up
+  under it, without the keyboard, only where the remembered place was larger than the screen: shown large over
+  the resting pointer, then made smaller, it left the pointer to the other window, whose Enter took the
+  keyboard back. A row about where a new window lands and who has the keyboard after writes its own file (a
+  place larger than the screen, `USER_CONF_DIR` swapped as above), rests the real pointer where the large
+  place lies and the final one does not, and reads the current window, the keyboard and `wm stackorder`
+  (rows G2345-N1 to G2345-N3 of `test_fullscreen_own_window_2345`). Where the pointer rests is part of the
+  scene: say it in the row, do not leave it to the last row's place.
 
 ## 4. `xschem` command and data traps
 

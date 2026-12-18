@@ -1329,6 +1329,253 @@ ruling, a card or a role (grep).
 Nothing new is asked. The short closing read of ruling 36 has rows `G2345-K6` (both arms,
 ten runs) and `G2347-T12` to start from.
 
+## The join's fault (18 December)
+
+Found by the join read of the landing on the merged head `1a8d33112` (this item + issue
+2353 + issue 2352), repaired in the linked copy `/home/analog/g15r`; the code before the
+landing is `ea6dd830d` (`/home/analog/g15e`, started only). Not committed. Records:
+`/home/analog/gbs15/R15/G/r4/` (the probes `reh/sc/doors.tcl` and `reh/sc/doors2.tcl`, their
+records `reh/logs/*.txt`, the suites' runs `runs/*.out`, the chains `chain?.sh` with their
+`.out`, the diff of `src/` in `pass4.diff`).
+
+### What was seen
+
+The main window stepped once by the full-screen key (full screen with its bars), the
+pointer on its sheet, Ctrl-n with the Cadence keys: the new window is made UNDER the main
+window, the keyboard stays in the main window, a click where the new window should be
+lands in the main window. Reproduced in a designer's start form (the user's start line in
+a throwaway home with a copy of the user's settings, openbox, 1366x768, real keys by
+XTEST): records `c1_r_o_s1_t1` and `c2_r_o_s1_t1` on the merged code, `c1_e_o_s1_t1` and
+`c2_e_o_s1_t1` on the code before (in front, with the keyboard, the click lands in it).
+
+### The table (measured first; 1366x768)
+
+One start per line of the probe's chain (`chainD.sh`, 16 starts): the merged code and the
+code before, the first step (full screen with the bars) and the second (bars hidden), tabs
+on and off, openbox and no window manager. The pointer rests on the main window's sheet at
+1162,215. Each cell: the new window's place in the stack / the window that has the
+keyboard / where a real click at the new window's middle lands.
+
+| door, how it was driven | tabs | window manager | merged `1a8d33112` (steps 1 and 2 alike) | before `ea6dd830d` (steps 1 and 2 alike) | differs |
+|---|---|---|---|---|---|
+| Ctrl-n, a real key (the sheet `untitled.sch` has a place of 1307x1040 in the settings copy) | on and off | openbox | UNDER the main window / the main window / the main window | in front / the new window / the new window | **yes, 4 cells of 4** |
+| the same | on and off | none | in front / the main window / the new window | in front / the new window / the new window | **yes, 4 cells of 4** (the keyboard) |
+| the Library Manager's Open in a new window: its command `by_hand {xschem load_new_window <symbol>}` typed, not clicked | off | openbox, none | in front / the new window / the new window | the same | no |
+| the same | on | openbox, none | a tab is made, no window | the same | no |
+| File > `Create new window/tab`: the command `xschem new_schematic create {} <schematic>` typed, not picked | off | openbox, none | in front / the new window / the new window | the same | no |
+| a tab detached: the tab menu's command `xschem new_schematic detach <tab>` typed, the tab in front | on | openbox, none | in front / the new window / the new window | the same | no |
+| a descend into a new window by its key (a real Ctrl-Shift-x, one instance selected) | on and off | openbox, none | the question `Already open` comes up first; the first probe closed it, so no window was made | the same | not measured |
+| the Descend form's new-window choice | on and off | openbox, none | NOT DRIVEN: Ctrl-x descends in place with no form, and Shift-E (the second probe) brought no form up either | the same | not measured |
+| File > `Open selected schematic in new window`, picked with the real pointer (the second probe, the first step, tabs off, openbox; the pointer rests at the entry's place 40,238; the question answered by its button 1.3 s after it was seen) | off | openbox | UNDER the main window / the main window / the main window (record `m_l_o_s1_t0`: the cured build with `set_geom` called without its third word, which is the landed placing) | UNDER the main window / the main window / the main window (record `m_e_o_s1_t0`) | **no: the same fault on the code before** |
+
+The three descend doors were given a second probe (`doors2.tcl`: the main window back at
+its top level, Shift-E for the form, the question `Already open` answered by its own
+button, invoked by the script). Its first two starts, on the merged code and on the code
+before, stood at the question until their own time ran out (records `b_r_o_s1_t0`,
+`b_e_o_s1_t0`): the key's door and the form's are NOT measured on either code.
+On the cured build, openbox, the first step, tabs off (record `v_r_o_s1_t0`): the key's
+door (a real Ctrl-Shift-x, the question answered at once by the script) made a window in
+front, with the keyboard, the click landing in it; Shift-E brought no form up; the File
+menu's door made a window UNDER the main window, without the keyboard (again in record
+`m_r_o_s1_t0`). The size log of that door shows no remembered place taken for the sheet
+(the probe had written one for `passgate.sch`; why it was not taken was not found): on all
+three codes the window is shown at its natural size 1110x713 at the screen's corner, where
+it covers the pointer at 40,238, an Enter of its sheet follows, the clamp moves it to
++60+60 and makes it smaller, the pointer is left outside, and the Enter of the main
+window's sheet takes the current window and the keyboard back. The records of the tab
+detached "with a remembered place" (`b_r_o_s1_t1`, `b_e_o_s1_t1`, `v_r_o_s1_t1`: in front,
+with the keyboard, on all three) have no size log: which road they took is not known.
+
+**Finding 1 (older than this item, not cured here).** A window made from a window at full
+screen while the pointer rests inside the place the window manager first shows it at and
+outside the smaller place it is then given comes UNDER the main window, without the
+keyboard: File > `Open selected schematic in new window` picked with the pointer, 4 starts
+of 4 (the code before once, the landed placing once, the cured build twice). The cause is the same pair
+(shown, then made smaller) on the road of a window with no remembered place, which this
+cure leaves as the code before has it. A cure would judge the natural size before the
+window is shown (the window withdrawn, its geometry worked out, the smaller place given,
+then shown): not built, not small, the driver's to rule.
+
+### The cause
+
+`create_new_window()` (`src/xinit.c`), the line `tclsetvar("fullscreen", "0");` of this
+item (issue 2347: a new window begins at step 0). Before it, `set_geom` read the step of
+the window the new one was made from and returned at once (`if {$fullscreen ne 0}
+{return}`); with it, `set_geom` gives the new window the place remembered for its sheet
+and its closing `update` shows it there. From the probe's log of events and sizes on the
+merged code (record `c2_r_o_s1_t1`): `set_geom` leaves with the window shown at
+1307x1040+51+30 (the remembered place brought inside the screen), an Enter of the new
+window's sheet follows (it lies under the pointer), `_size_new_window_apply` finds the
+window filling the screen and asks for 683x652+60+60, the window shrinks away from the
+pointer, an Enter of the main window's sheet follows, and the Enter arm of
+`handle_window_switching()` makes the main window current and gives it the keyboard.
+Openbox keeps a window at full screen that has the keyboard in front. On the code before
+(record `c2_e_o_s1_t1`) `set_geom` returns at once, the window is shown at its natural
+size, no Enter of either sheet is logged, and the new window keeps the keyboard.
+
+The proof (record `p_trial_r_o_s1_t1`, the merged code, openbox, the first step): with
+`set_geom` made to return at once for a window that is not the main one, Ctrl-n brings the
+new window in front with the keyboard and the click lands in it.
+
+The two steps (shown large, made smaller) are older than this item for a window made from
+a window at its own size; this item's line opened them for a window made from a stepped
+window.
+
+### The cure
+
+`set_geom {win {filename {}} {tame 0}}` (`src/xschem.tcl`): asked by the two doors that
+make a window (`create_new_window()` and `detach_tab()` in `src/xinit.c` pass 1 as its
+third word), a place that would fill the screen is given, before the window is shown, the
+size and place `size_new_window` gives such a window. The rule of that size is one proc,
+`size_new_window_geom`, asked by `_size_new_window_apply` (for a window that is shown, as
+before) and by `set_geom`. The window is shown once, where it stays: no Enter of another
+window follows its making. No note of a place brought inside is kept for such a window
+(none matched before either: the window was at another size when it was closed), so
+`store_geom` writes what it wrote. `set_geom` called with two words (the main window at
+start, the suites of issues 1955 and 2339 on a window of their own) is unchanged: rows D15
+of `test_window_opens_inside_screen_1955` and D6 of
+`test_restored_window_cut_to_screen_2339` call it so on a window that is not the main one
+and hold the remembered size; that is why the door asks and the proc does not decide by
+the window's name. Row G2347-T5 stays as it is (`set_geom` entered once with `fullscreen`
+0): skipping `set_geom` for a window made from a stepped window, which is the code
+before, would have reddened it.
+
+Not changed: a new window with NO remembered place is shown at its natural size and made
+smaller after where that size fills the screen (1110x713 at 1366x768), as on the code
+before. That road loses the keyboard where the pointer rests inside the first place and
+outside the second: the File menu's door above (Finding 1 below).
+
+### Rows
+
+Four rows in `tests/headless/test_fullscreen_own_window_2345.tcl`, group N (real keys by
+`tests/headless/real_keys.py`, XTEST, on a private display; a file of remembered places of
+the suite's own with a place larger than the screen for the new sheet; the pointer rests in
+the main window's sheet where that larger place lies and the new window's own place does
+not; Ctrl-n is bound in the row to the command the Cadence key gives):
+
+- `G2345-N1`: a real Ctrl-n typed in the main window at the first step: the new window is
+  the current one, has the keyboard and is in front; the pointer still rests where it did.
+- `G2345-N2`: a real click at the middle of the new window's place lands in the new window.
+- `G2345-N3`: `N1` at the second step (the bars hidden).
+- `G2345-N4`: a tab taken out of the main window at the first step (the tab menu's command).
+
+Seen red first on `1a8d33112` (the suite with the new rows, `src/` as landed, 1366x768):
+
+| arm | result | red rows | what they got |
+|---|---|---|---|
+| openbox (`runs/test_fullscreen_own_window_2345_red_o_1366.out`) | 3 FAILED (20 passed) | N1, N2, N3 | N1 and N3: the new window is there, the current window `.drw`, the keyboard in `.drw`, in front `.`; N2: the click under `.drw`, current `.drw`, keyboard `.drw` |
+| no window manager (`..._red_n_1366.out`) | 2 FAILED (17 passed) | N1, N3 | the new window is there and in front (`.x1`), the current window `.drw`, the keyboard in `.drw` |
+
+`N2` is green with no window manager on the landed code (the new window is in front there,
+so the click lands in it): it is the row of the stack, red under openbox only. `N4` was
+green on the landed code under both: the detach door did not show the fault with this
+pointer place (the same in the probe, with the tab's sheet given a large remembered place),
+so `N4` is a guard of that door, not a row seen red.
+
+### Runs
+
+After the cure (`chainF.sh`; each through `tests/headless/run_suites.sh` on a private display, behind the guard, niced):
+
+| suite | arm | verdict | `skip:` lines |
+|---|---|---|---|
+| `test_fullscreen_own_window_2345` | display, openbox, 1366x768 | ALL PASS (23 checks) (rc 0) | 1 |
+| `test_fullscreen_own_window_2345` | display, no window manager, 1366x768 | ALL PASS (19 checks) (rc 0) | 4 |
+| `test_fullscreen_step_leaves_no_guard_2351` | display, openbox, 1366x768 | ALL PASS (14 checks) (rc 0) | 1 |
+| `test_fullscreen_step_leaves_no_guard_2351` | display, no window manager, 1366x768 | ALL PASS (9 checks) (rc 0) | 1 |
+| `test_fullscreen_state_belongs_to_frame_2347` | display, openbox, 1366x768 | ALL PASS (14 checks) (rc 0) | 0 |
+| `test_fullscreen_state_belongs_to_frame_2347` | display, no window manager, 1366x768 | ALL PASS (14 checks) (rc 0) | 0 |
+| `test_fullscreen_own_window_2345` | display, openbox, 1920x1080 | ALL PASS (23 checks) (rc 0) | 1 |
+| `test_fullscreen_own_window_2345` | display, no window manager, 1920x1080 | ALL PASS (19 checks) (rc 0) | 4 |
+| `test_fullscreen_step_leaves_no_guard_2351` | display, openbox, 1920x1080 | ALL PASS (14 checks) (rc 0) | 1 |
+| `test_fullscreen_step_leaves_no_guard_2351` | display, no window manager, 1920x1080 | ALL PASS (9 checks) (rc 0) | 1 |
+| `test_fullscreen_state_belongs_to_frame_2347` | display, openbox, 1920x1080 | ALL PASS (14 checks) (rc 0) | 0 |
+| `test_fullscreen_state_belongs_to_frame_2347` | display, no window manager, 1920x1080 | ALL PASS (14 checks) (rc 0) | 0 |
+| `test_fullscreen_own_window_2345` | `--logdir`, openbox, 1920x1080 | 1 FAILED (24 passed) (rc 1) | 0 |
+| `test_startup_quiz` | display, openbox, 1920x1080 | ALL PASS (921 checks) (rc 0) | 0 |
+| `test_startup_quiz` | `--nogui` | ALL PASS (836 checks) (rc 0) | 0 |
+| `test_window_opens_inside_screen_1955` | display, openbox, 1920x1080 | ALL PASS (36 checks) (rc 0) | 0 |
+| `test_window_opens_inside_screen_1955` | `--nogui` | ALL PASS (18 checks) (rc 0) | 1 |
+| `test_restored_window_cut_to_screen_2339` | display, openbox, 1920x1080 | ALL PASS (24 checks) (rc 0) | 0 |
+| `test_restored_window_cut_to_screen_2339` | `--nogui` | ALL PASS (15 checks) (rc 0) | 1 |
+| `test_rdw_window_1245` | display, openbox, 1920x1080 | ALL PASS (274 checks) (rc 0) | 0 |
+| `test_rdw_window_1245` | `--nogui` | ALL PASS (216 checks) (rc 0) | 0 |
+| `test_wave_viewer_geometry` | display, openbox, 1920x1080 | ALL PASS (rc 0) | 0 |
+| `test_geometry_sanity` | display, openbox, 1920x1080 | ALL PASS (rc 0) | 0 |
+| `test_launch_context` | display, openbox, 1920x1080 | ALL PASS (rc 0) | 0 |
+| `test_fullscreen_own_window_2345` | `--logdir`, openbox, 1920x1080, AFTER the row N4 was changed | ALL PASS (25 checks) (rc 0) | 0 |
+| `test_fullscreen_own_window_2345` | the same again | ALL PASS (25 checks) (rc 0) | 0 |
+| `test_fullscreen_own_window_2345` | display, openbox, 1366x768, after the change of N4 | ALL PASS (23 checks) (rc 0) | 1 |
+| `test_fullscreen_own_window_2345` | display, no window manager, 1366x768, after the change of N4 | ALL PASS (19 checks) (rc 0) | 4 |
+| `test_fullscreen_own_window_2345` | display, openbox, 1920x1080, after the change of N4 | ALL PASS (23 checks) (rc 0) | 1 |
+| `test_fullscreen_own_window_2345` | display, no window manager, 1920x1080, after the change of N4 | ALL PASS (19 checks) (rc 0) | 4 |
+| `test_fullscreen_own_window_2345` | `--nogui`, after the change of N4 | ALL PASS (0 checks) (rc 0) | 2 |
+
+- `16:30:17 make rc=0`
+- `make -q rc=0 ; binary 2161680 bytes ; warning lines 0`
+- `stamps: ISSUE-STAMP: ok (0 problems)`
+- `lists: stray entries outside the lists: 0`
+
+The one red of the first round (`--logdir`, 1 FAILED of 25) is row `G2345-N4` reading the
+window under the pointer after the detach: it was the detached window there, while the
+current window, the keyboard and the window in front were as expected. The row no longer
+reads it (Not done, below); the lines "after the change of N4" are the suite again on
+every arm. The item's suites are registered for the display arm; `test_startup_quiz`,
+`test_window_opens_inside_screen_1955`, `test_restored_window_cut_to_screen_2339` and
+`test_rdw_window_1245` for both arms; `test_wave_viewer_geometry` for the display arm;
+`test_geometry_sanity` and `test_launch_context` are in no list of `run_regression.tcl`
+and were run once. The grep of `tests/headless` for `set_geom`, `size_new_window`,
+`geom_brought_inside` and `new_window_size_frac` named these eight suites; none names
+`size_new_window` or `_size_new_window_apply`.
+
+### The table again on the cured code
+
+The first probe again on the cured build (`chainF.sh`, 8 starts: the doors Ctrl-n, the
+Library Manager's command, the tab detached / `create`; records `u_r_*`), 1366x768:
+
+| door | tabs | window manager | cured code (steps 1 and 2 alike) | as the code before |
+|---|---|---|---|---|
+| Ctrl-n, a real key | on and off | openbox | in front / the new window / the new window | **yes, 4 cells of 4** |
+| the same | on and off | none | in front / the new window / the new window | **yes, 4 cells of 4** |
+| the Library Manager's command | off | openbox, none | in front / the new window / the new window | yes |
+| `xschem new_schematic create {} <schematic>` | off | openbox, none | in front / the new window / the new window | yes |
+| a tab detached | on | openbox, none | in front / the new window / the new window | yes |
+
+The eight cells that differed before the cure are the eight that changed; no other cell of
+the first probe moved. With no window manager the new window made by Ctrl-n stands at
+683x652+60+60 (on the landed code at +51+30, where the remembered place had put it first).
+
+### Papers
+
+- `src/startup_quiz_bank.tcl`, the tip `free-end-stays-when-its-device-is-dragged`: its
+  last sentence says that a flip in mid-drag can still lose the wire and that since issue
+  2352 that is said (it said "unsaid").
+- `doc/claude/issues/2352-*.md`: Limit 10, the short sentence with the bars hidden.
+- `doc/claude/issues/2345-*.md`: the section "A window made from a window at full screen"
+  and the rows N in Tests, one line in Limits (a new window with no remembered place);
+  `2347-*.md`: point 2 of "What is done now"; `2351-*.md`: Tests. No stamp line was
+  touched (`tclsh tests/headless/issue_stamp.tcl`: ok, 0 problems).
+- `doc/claude/TEST_LESSONS.md`, section 3: a suite's home has no file of remembered places.
+- The build: a serial `make -C src` behind the guard compiled `xinit.c` alone and linked
+  (`make.out`: no warning line; the five older ones are in files it did not compile);
+  `make -q` 0; the binary is 2161680 bytes.
+
+### Not done
+
+- The Descend form's new-window choice: not driven on any code (no form came up by Ctrl-x
+  or Shift-E in the probe).
+- The key's descend door: measured on the cured build only (once); on the merged code and
+  the code before the probe stood at the question.
+- The Library Manager's Open and File > `Create new window/tab`: their commands typed, not
+  clicked or picked.
+- The File menu's descend door: the same fault on the code before, the landed code and the
+  cured build (Finding 1): not cured, the driver's to rule.
+- The second probe's doors: openbox, the first step, tabs off only.
+- Row `G2345-N4` was green on the landed code: a guard, not a row seen red. Its first form
+  also read the window under the pointer after the detach; in the session-log arm at
+  1920x1080 that was the detached window once (the three things the row is for were
+  right), so the row no longer reads it. Why the window lay there was not found.
+- No whole regression (not this pass's to run). No commit.
+
 ## Cards
 
 Three kinds: a look for what the user sees, a confirm card for each choice, a defect card for

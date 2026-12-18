@@ -3273,7 +3273,9 @@ static void create_new_window(int *window_count, const char *win_path, const cha
    * window so its key/mouse shortcuts behave like the main window */
   tclvareval("clone_canvas_bindings .drw ", window_path[n], NULL);
   if(has_x) {
-    tclvareval("set_geom ", toppath, " [xschem get current_name]", NULL);
+    /* the last word asks set_geom for a place the window keeps: it is not shown at a
+     * remembered size that fills the screen and made smaller after (issue 2345) */
+    tclvareval("set_geom ", toppath, " [xschem get current_name] 1", NULL);
     tclvareval("size_new_window ", toppath, NULL); /* tame fullscreen new windows */
   }
   tclvareval("set_replace_key_binding ", window_path[n], NULL);
@@ -3544,7 +3546,8 @@ static void detach_tab(int *window_count, const char *win_path)
   tclvareval("set_replace_key_binding ", win_path, NULL);
   /* carry the user's custom .drw bindings into the detached window too */
   tclvareval("clone_canvas_bindings .drw ", win_path, NULL);
-  tclvareval("set_geom ", toppath, " [xschem get current_name]", NULL);
+  /* as in create_new_window(): a place the window keeps */
+  tclvareval("set_geom ", toppath, " [xschem get current_name] 1", NULL);
   tclvareval("size_new_window ", toppath, NULL); /* tame fullscreen detached windows */
   set_modify(-1);            /* set the new window's title */
   tclvareval("save_ctx ", win_path, NULL);

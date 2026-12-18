@@ -223,6 +223,38 @@ Measured after the change, in the same form as before it:
 
 Not built: the wide cure (Open 2).
 
+## A window made from a window at full screen (18 December 2026)
+
+Seen on the landed code (`1a8d33112`): the main window stepped once by the full-screen key,
+the pointer on its sheet, Ctrl-n with the Cadence keys. The new window was made UNDER the
+main window, the keyboard stayed in the main window, and a click where the new window
+should be landed in the main window. On the code before the landing (`ea6dd830d`) the same
+keys bring the new window in front with the keyboard.
+
+Why. `create_new_window()` sets `fullscreen` to 0 for the window it makes (issue 2347), so
+`set_geom` no longer returns at once for a window made from a stepped window: it gives the
+window the place remembered for its sheet and shows it there. A place remembered on a
+larger screen fills this one; the window was shown at that size, over the pointer that
+rested in the main window, and `size_new_window` made it smaller right after. That left the
+pointer to the main window again, whose Enter took the current window and the keyboard
+back; a window manager keeps a window at full screen that has the keyboard in front. The
+proof: with `set_geom` made to return at once for a new window, as it did before, the
+landed code brings the window in front with the keyboard. A window made from a window at
+its own size was shown large and made smaller in the same way before this issue; there
+the new window stayed in front and lost the keyboard.
+
+The cure. The two doors that make a window (`create_new_window()`, `detach_tab()`) ask
+`set_geom` for a place the window keeps (its third word): a place that would fill the
+screen is given, before the window is shown, the size and place `size_new_window` gives
+such a window (`size_new_window_geom`, one rule for both). The window is shown once, where
+it stays; no Enter of another window follows. A window with no remembered place is shown
+as before.
+
+Rows `G2345-N1` to `G2345-N4` (real keys and a real pointer, a file of remembered places of
+the suite's own with a place larger than the screen): Ctrl-n typed in the main window at
+the first step and at the second, a real click at the new window's place, a tab taken out
+of the main window at the first step.
+
 ## Limits
 
 - Tried under openbox and with no window manager. A window manager that does not give the
@@ -230,6 +262,14 @@ Not built: the wide cure (Open 2).
   strip where the bars were; none was at hand to try.
 - `xschem fullscreen <window>` typed or run by a script leaves the window it names the
   current one; only the key hands the choice back to the pointer (issue 2351).
+- **A new window with no remembered place is shown as before**: at its natural size, and
+  made smaller right after where that size fills the screen (a small screen). Where a
+  window manager shows it under a resting pointer and the smaller size leaves the pointer
+  outside, the Enter of the window it was made from can take the keyboard back, as on the
+  code before this issue. Seen so by File > `Open selected schematic in new window` picked
+  with the pointer in a window at full screen (the pointer rests at the entry's place):
+  the new window comes under the main window, without the keyboard, on the code before
+  this issue, on the landed code and after the cure above. Not cured.
 - While a Waveforms window is the current one and the pointer rests in it, a key typed in a
   schematic window is the viewer's (`viewer_takes_foreign_key()`): the full-screen key does
   nothing then. And a key typed in the Waveforms window itself is not this key: see the
@@ -307,7 +347,9 @@ keyboard and Delete takes its device (with no window manager and under one); row
 K4 read the refusal: nothing stepped, no error, the sentence in the status line of the
 window asked for; row K5: a step that is made takes that sentence down. Rows V: the main window at full screen over a window of its own,
 six presses. Rows Z: the step itself. Rows X: a tab and a window closed at the drawing area
-alone (the tab that stays shows that step and one step brings its bars back: issue 2347). Rows L: the session's log and that log given again in a fresh xschem.
+alone (the tab that stays shows that step and one step brings its bars back: issue 2347). Rows N: a
+window made from the main window at full screen is the current one, has the keyboard and is
+in front, and a real click at its place lands in it. Rows L: the session's log and that log given again in a fresh xschem.
 
 The suite of issue 2327 keeps its pin of `mouse_follows_focus`: where the pointer rests on a
 test's display is not that suite's to say.

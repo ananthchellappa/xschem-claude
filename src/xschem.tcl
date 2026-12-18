@@ -22485,7 +22485,7 @@ proc store_geom {win filename} {
   }
 }
 
-proc set_geom {win {filename {}}} {
+proc set_geom {win {filename {}} {tame 0}} {
   global USER_CONF_DIR initial_geometry fullscreen
   set geom {}
   # issue 0840, the read half of store_geom's key swap. Without it the viewer
@@ -22554,6 +22554,18 @@ proc set_geom {win {filename {}}} {
     }
   }
   if {$geom ne {}} {
+    # A NEW WINDOW IS NOT SHOWN AT A SIZE IT DOES NOT KEEP (issue 2345). Where the door that
+    # makes a window asks for it ($tame: create_new_window(), detach_tab()), a place that
+    # would fill the screen is given at once the size and place size_new_window gives such
+    # a window. It used to be shown at the remembered size first and made smaller after:
+    # shown, it lay under a pointer that rested in the window it was made from; made
+    # smaller, it left the pointer to that window again, whose Enter took the current
+    # window and the keyboard back, and a window at full screen then came in front of the
+    # new one. No note of a place brought inside is kept for it, as none matched before.
+    if {$tame && [scan $geom {%dx%d} _tw _th] == 2} {
+      set _tg [size_new_window_geom $win $_tw $_th]
+      if {$_tg ne {}} { set geom $_tg ; unset -nocomplain _saved }
+    }
     # puts "set_geom: setting geometry of $win to $geom"
     wm geometry $win $geom
     if {[info exists _saved] && $_saved ne $geom} {
@@ -24720,17 +24732,25 @@ proc size_new_window {win} {
 # window already a reasonable size is left exactly as set_geom placed it.
 proc _size_new_window_apply {win} {
   if {![winfo exists $win]} return
-  set frac 0.5
-  if {[info exists ::new_window_size_frac]} { set frac $::new_window_size_frac }
   update idletasks
   if {![winfo exists $win]} return
+  set g [size_new_window_geom $win [winfo width $win] [winfo height $win]]
+  if {$g ne {}} { wm geometry $win $g }
+}
+
+# The rule of the clamp, for a window that is shown (above) and for the place a new window is
+# about to be given (set_geom): the size and place of a window of $w by $h that would hog
+# (near-)the whole screen of $win, or {} for one that is left as it is.
+proc size_new_window_geom {win w h} {
+  set frac 0.5
+  if {[info exists ::new_window_size_frac]} { set frac $::new_window_size_frac }
   set sw [winfo screenwidth $win]
   set sh [winfo screenheight $win]
-  if {[winfo width $win] <= int($sw * 0.9) && [winfo height $win] <= int($sh * 0.9)} return
+  if {$w <= int($sw * 0.9) && $h <= int($sh * 0.9)} { return {} }
   set w [expr {int($sw * $frac)}]
   if {$w > 1800} { set w 1800 }   ;# don't straddle monitors on a wide X screen
   set h [expr {int($sh * 0.85)}]
-  wm geometry $win ${w}x${h}+60+60
+  return ${w}x${h}+60+60
 }
 
 # Issue 1720 (the user's ruling of 2026-11-28): A KEY ACTS ON THE WINDOW IT IS TYPED IN, also a key
