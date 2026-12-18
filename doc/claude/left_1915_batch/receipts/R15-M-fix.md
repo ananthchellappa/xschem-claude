@@ -1625,3 +1625,223 @@ folder taken off PATH for that start). At its begin, 13:18:17: sha256 of the sta
   the start and 13 at the end; the copy's head is `0f6a11679` as before. Nothing written under
   `/home/analog/dev`, `/home/analog/private`, `/mnt/c`, `~/.xschem`, `~/.spiceinit` or an ngspice tree; the
   build `.../build-ver_55/src/ngspice` was never run. No permission check refused a step.
+## One more small pass (17 December): the first column
+
+What was seen (`/home/analog/gbs15/driver/look22.md`, F1): in the window as it opens (940x561, text size 10) with
+the design variable `MC_PR_SWITCH=1` the row's words `not with this variable` took their room from the names'
+column: `sigma(dVGS`, `Operating po`, `-- compute`. Figures and sentences were right. Nothing of any sentence
+is changed in this pass; the rulings on the words stand.
+
+### Measured first: where the table's widths come from, on three builds
+
+By reading (the same text in all three: `diff` of the block `opaw::note_width` to the end of `opaw::fit_note`
+gives 0 lines between `/home/analog/g15q` at `8a41ff479` and the copy at `242902ae6`, and 0 between the joined
+`/home/analog/g15trunk` at `121edb8f7` and the copy; the three column lines of `opaw::build` are the same too):
+
+* `opaw::build` gives the names' column (`#0`) 130 pixels and makes it the table's one stretch column; the three
+  figure columns get 78 each, fixed; the words' column gets `opaw::note_width` (the words' measure in `OpaMono`
+  plus 16), fixed, with a least width of 0. The names' column had no least width of its own (the toolkit's 20).
+* `opaw::fit_note` runs at every turn (from `opaw::refresh_rows`) and at every `<Configure>` of the table. At a
+  turn in a table that was not short it gives the words' column the whole width of the words that stand there.
+* The toolkit's own rule does the rest: a table that is on the screen does not ask for more when a column grows;
+  it takes the growth from its stretch column, down to that column's least width. So words that come longer
+  into a window that is already open are paid by the names. The landed code has this with its own longer words
+  too (`mismatch model not read`, 23 letters): the cause is the words' column of issue 2282, not this item's
+  words; this item's words (`not in this corner` 18 letters, `not with this variable` 22) are what shows it in
+  two states a designer reaches by one choice.
+
+Measured (`M/m_col.tcl` through each tree's own `tests/headless/gated_xschem.sh`, a private Xvfb of 1366x768
+under openbox, `M_DUT` of the bench `tb_ft_test` with the suite's small library; logs `M/logs/col_before.txt`,
+`col_copy0.txt`, `col_beforew.txt`, after the first cut `col_copy1.txt` and after the second `col_copy2.txt`
+(the same figures); pictures `M/shots/col_*`). What the names
+need there, by `font measure`: at text sizes 10, 11, 12, 13 the name `sigma(dVGS)` 88, 99, 110, 121 (and 20
+pixels of the cell's own space before a name), the heading `Operating point` 126, 136, 149, 161 in its bold
+face, the section line `-- everything else --` 168, 189, 210, 231. The window is 940, 1019, 1108, 1177 wide and
+the table 527, 593, 666, 722, the same in every state and on every build.
+
+| the names' column, pixels | as it opens (10) | 11 | 12 | 13 | back at 10 (window 1135) | made 150 narrower by hand | made wider |
+|---|---|---|---|---|---|---|---|
+| before the item (`8a41ff479`): `tt`, `mc`, with the variable (all three the same: the row has its figure and `2 FETs eq size`) | 163 | 215 | 274 | 316 | 358 | 208 | 400 |
+| before the item, its own longest words given to the row before the window opens | 130 (window 979) | 134 | 184 | | 286 | 136 | 328 |
+| the copy before this pass (`242902ae6`), `tt` | 163 | 215 | 274 | 316 | 358 | 208 | 400 |
+| the copy before this pass, `mc` | 131 | 179 | 234 | 272 | 326 | 176 | 368 |
+| the copy before this pass, the variable | **99** | 143 | 194 | 228 | 294 | 144 | 336 |
+| the joined code (`121edb8f7`) | by reading: the copy's text, so the copy's widths | | | | | | |
+| the copy after this pass, `tt` | 163 | 215 | 274 | 316 | 358 | 208 | 400 |
+| the copy after this pass, `mc` | 134 | 179 | 234 | 272 | 326 | 176 | 368 |
+| the copy after this pass, the variable | **134** | 144 | 194 | 228 | 294 | 144 | 336 |
+
+What the column shows as the window opens: at 99 pixels `Operating po`, `-- compute`, `sigma(dVGS` (my picture
+`M/shots/c_two.png`, the same as the look's); at 131 the names and the heading whole and the section line
+`-- everything e`; at 163 `-- everything else` with its closing ` --` out of view.
+
+**Is the cut in `mc` older than this item?** In part. Before the item `mc` had the names' column of `tt`, 163
+pixels: the section line read `-- everything else`, its closing dashes cut. That cut is older (it is there in
+`tt` on every build, at the first size) and it is NOT cured here: see the DECIDE below. From 163 to 131 in `mc`
+is this item's (its words are longer than `2 FETs eq size`), and the squeeze itself is the landed words'
+column's: one cause, cured in one place.
+
+### Built: the names' column keeps its width (`opaw::fit_note`, one place)
+
+The names' column gets a least width at every turn and every `<Configure>`: what its heading and the longest
+name of a row need in the bold face of the target's row at the text size in use (8 pixels for the heading's
+inset, 24 for the cell's own space before a name; 134, 144, 157, 169 at text sizes 10 to 13), and the room the
+words' column may take is counted from that figure instead of the literal 130. The toolkit's stretch then stops
+at it: words that come longer into a window that does not grow end at the table's right edge (this Tk's table
+has no mark of its own for a cut), and the names stay. Nothing else is changed: the turn that gives the words
+their whole width is as it was, so a window at its own size grows with a text size as it did (the table's
+widths at the four text sizes are the same before and after).
+
+The least width holds only while the table has room for its three columns of figures and that need. Below it
+the names have what is left, as they had: the figures come before the names. My first cut of this change had
+the least width at every width, and row W8 of `test_opa_mismatch_sigma_2282` (a row of the landed words'
+column: a window dragged to 700x420 has no words' column, the three columns of figures whole and the names with
+all the rest, 51 pixels) went red on it on the display and the `--logdir` arm (tag `fam5`, 16:57 and 16:57;
+`{0 1 0 {78 78 78}}` for `{0 1 1 {78 78 78}}`). That row is the landed rule and I changed nothing of it: the
+second cut (16:59) keeps it, in the same proc. The change is 11 lines of code and 8 of comment.
+
+Every changed source line (`git diff src/opa_window.tcl` in the copy):
+
+```diff
+diff --git a/src/opa_window.tcl b/src/opa_window.tcl
+index 25a89b622..0ed4e2631 100644
+--- a/src/opa_window.tcl
++++ b/src/opa_window.tcl
+@@ -1217,6 +1217,13 @@ proc opaw::note_width {{words {}}} {
+ ## size must never be taken for a narrow one, or it would shrink at every
+ ## turn); and words that change in a table that was not short get their whole
+ ## width, so that a window at its own size grows with them as it did.
++## The names' column is never narrower than its heading and the longest name of
++## a row need at the text size in use (a name in the bold face of the target's
++## row, with the cell's own space before it): words that come longer into a
++## window that cannot grow are cut at the table's right edge, never the names.
++## (A section line is no row's name: it has the room that is there. And the
++## figures come before the names, as they did: in a table too narrow for the
++## three columns of figures and the names, the names have what is left.)
+ proc opaw::fit_note {w {width {}}} {
+   variable W
+   if {![info exists W($w,tv)] || ![winfo exists $W($w,tv)]} { return }
+@@ -1224,16 +1231,26 @@ proc opaw::fit_note {w {width {}}} {
+   set words {}
+   if {[info exists W($w,id)]} { catch {set words [opa::row_note $W($w,id) dvgs_sigma]} }
+   set nw [opaw::note_width $words]
++  set need [expr {[font measure OpaBold [$tv heading #0 -text]] + 8}]
++  foreach it [$tv children {}] {
++    if {[lsearch -exact [$tv item $it -tags] head] >= 0} { continue }
++    set n [expr {[font measure OpaBold [$tv item $it -text]] + 24}]
++    if {$n > $need} { set need $n }
++  }
+   set turn [expr {$width eq {}}]
+   if {$turn} { set width [winfo width $tv] }
+   set short 0
+   set room 0
+   if {[winfo ismapped $tv] && $width > 1} {
+     ## (the names' own width, and the table's border on both sides)
+-    set room [expr {$width - 130 - 4}]
++    set room [expr {$width - $need - 4}]
+     foreach c {now ref change} { set room [expr {$room - [$tv column $c -width]}] }
+     if {$room < $nw - 8} { set short 1 }
+   }
++  ## (a table too narrow for its figures: the names have the rest, as they had)
++  set least [expr {$room >= 0 ? $need : ($need + $room > 20 ? $need + $room : 20)}]
++  if {[$tv column #0 -minwidth] != $least} { $tv column #0 -minwidth $least }
++  if {[$tv column #0 -width] < $least} { $tv column #0 -width $least }
+   if {$turn && ![info exists W($w,note_short)]} { set short 0 }
+   if {$short} {
+     set nw [expr {$room < 0 ? 0 : $room}]
+```
+
+After the change, the variable, as the window opens: `Operating point`, `-- computed --`, `sigma(dVGS)` whole,
+the words read `not with this varia` at the table's right edge (`M/shots/c_copy1_var.png`); `tt` is pixel for
+pixel what it was (163); `mc` 134, the words whole.
+
+### The rows, and how they were seen red
+
+`tests/headless/test_opa_process_corner_2337.tcl`, display arm only (each prints its `skip:` line with the
+reason on the arm without a display, as the suite's other window rows do):
+
+* **W8** (the design variable): in the window as it opens the row has the words of a variable, the row's name
+  has the whole width it needs (its place in its cell is read off the table by `identify element`, against
+  `font measure` of the name) and the column is as wide as its heading's measure; the same one text size up and
+  two; then the window made 820 wide by hand: name and heading as before and the words' column narrower than
+  its words. **Red first** on the copy before the edit (`M/logs/s_red5_display_test_opa_process_corner_2337.log`,
+  16:52): `{0 {{not with this variable} {0 0} {1 1} {1 1} {1 1} 1}}` against `{1 1}` in the first place: the
+  window as it opens, and nothing else. Green after the edit (`s_green5_display_...`, 34 checks).
+* **W9** (the corner `mc`): the same three places. It was GREEN before the edit as well (131 pixels hold the
+  name and the heading): it is a fence for the state, not a row seen red, and I say so.
+
+### The paper
+
+Issue 2337's file, Limits: one bullet (the words give way to the names; a section line is no row's name and is
+cut where the column has less than it needs, as before this issue). The stamp line is untouched.
+
+### The family on the copy as it stands, three arms (`M/logs/chain.txt`, tag `fam6`, 17:00:36 to 17:17:16)
+
+One start at a time behind the guard, niced, `TMPDIR=/home/analog/t15/m2`, a private Xvfb of 1920x1080 under
+openbox on the display arms. Checks passed (and `skip:` lines) per arm; 32 of 33 starts green and one that skips itself where there is no window. The last two
+suites of the list are not files of this copy (they came with other items and are in the joined copy): their
+six starts ended at once with `FATAL: no such test file` and verify nothing here; they are the joined copy's to run.
+(A first list, tag `fam5`, on the first cut: 15 starts, 13 green and the two red ones named above; I ended it
+with my runner's own word file and it left 24 starts out, each a line of the record. The table is the whole
+list run again after the second cut.)
+
+| suite | display | `--nogui` | `--logdir` |
+|---|---|---|---|
+| `test_opa_process_corner_2337` | 34 | 25 (9 skip) | 34 |
+| `test_opa_font_step_after_device_change_2338` | 7 | 0 (7 skip) | 7 |
+| `test_opa_mm_corner_draw_2316` | 33 | 30 (3 skip) | 33 |
+| `test_opa_mismatch_sigma_2282` | 88 | 70 (18 skip) | 88 |
+| `test_opa_window` | 128 | skips itself (it needs a window) | 128 |
+| `test_opa_engine` | 320 (70 skip) | 321 (69 skip) | 320 (70 skip) |
+| `test_startup_quiz` | 901 | 816 | 901 |
+| `test_home_isolation` | 123 | 123 | 123 |
+| `test_issue_stamp` | 102 | 102 | 102 |
+| `test_registered_banner_1626` | 10 | 10 | 10 |
+| `test_no_untitled_litter` | 31 (1 skip) | 30 (2 skip) | 31 (1 skip) |
+| `test_short_line_where_you_look_2321` | no such file in this copy | no such file in this copy | no such file in this copy |
+| `test_key_setting_value_in_log_2327` | no such file in this copy | no such file in this copy | no such file in this copy |
+
+### What was not done, and what the driver must decide
+
+* **DECIDE: the section line `-- everything else --`.** The brief names it among what the names' column must
+  hold. I left the section lines out of the least width, because with them in it the plain state loses: the
+  column would need 192 pixels at text size 10, the window as it opens gives the table 527, the figures take 234
+  and the border 4, so the words' column would have about 97 and `2 FETs eq size` would read `2 FETs eq s` in `tt` (computed from the widths, not driven),
+  where it is whole on every build. As built, the section line has what room is there: `-- everything else` in
+  `tt` (as before the item) and `-- everything e` in `mc` and with the variable (134 pixels). The ways on:
+  (a) as built; (b) the section lines in the least width too (one line less in `opaw::fit_note`): the words
+  give way to them in every state as the window opens, `tt` included; (c) the window opens about 31 pixels
+  wider at text size 10 (971 for 940; the names' first width in `opaw::build` from the names instead of 130),
+  then (b) costs `tt` nothing: that is the second place the brief told me to stop at, so it is not built.
+* **DECIDE: words cut with no mark.** This Tk's table cuts a cell at its edge without a mark; `not with this
+  varia` ends at the table's right edge. The whole words are in the tip of the operating point and in the
+  status line's refusal. Making the window as it opens wide enough for them is (c) again, with 64 pixels more.
+* Not measured: the user's own Windows X server; a screen smaller than 1366x768; a real drag of the window's
+  edge in the suite's row (it sets the width through the window manager; my probe's drags are real ones).
+* The rulings 25 to 28 named in the brief I have not read (my copy of the rulings file ended at 24 when I read
+  it); I changed no word of any sentence, so none of them is touched.
+
+### About my own runs in this pass
+
+* **Time.** The pass began at 16:40:26 by `date`; these lines were written at 17:18:13. The guard made none of my
+  starts wait in this pass (`M/logs/guard.log` has 32 lines, the 32 it had when the pass began: it writes a
+  line only for a wait). Of the minutes between, about 17 were the two family lists running, which I waited on.
+* **My starts**, each behind the guard, niced, one at a time (`M/logs/chain.txt` from `q30 begins`): five
+  column probes through a tree's own `gated_xschem.sh` (one on the copy before the change and one after each
+  cut; two on `/home/analog/g15q` through its own launcher, nothing written there); the suite once before the
+  edit (red) and once after; the first family list (15 starts) and the whole second one (39); a few `convert`
+  crops of my own pictures. No simulator by hand, no build, no `kill`.
+* **Slips of mine.** (1) The first cut held the names' least width at every width and reddened a row of the
+  landed words' column (above); the family found it, not I before it: one more cut and the whole list a second
+  time. (2) My column probe's own verdict `whole` compares the column with the name's measure alone, without the
+  20 pixels before a name: at 99 pixels it printed `whole` where the picture shows `sigma(dVGS`; the suite's
+  row reads the name's real place and does not have this fault. The probe's widths are right, its verdict word
+  is not used anywhere in this receipt.
+* **Shared places.** `/tmp/Xschem.log*`: the newest was `17 14:18:32 /tmp/Xschem.log.9` before my first start
+  and is `17 14:18:32 /tmp/Xschem.log.9` now (listed, nothing written). No folder `/tmp/xschem_emergencysave_*` was listed or
+  removed. `/home/analog/t15/m2`: 0 entries at the end. Autosave files in the copy (`*~.sch`, `*~.sym`,
+  outside `tests/headless/.scratch`): 0 at the start, 0 at the end. `git status --short` of the copy: 0
+  lines at the start, 4 at the end (`src/opa_window.tcl`, the suite, the issue's file, this receipt); the
+  head is `242902ae6`, nothing committed. The staged ngspice: sha256 `61cbb11735aecd26` at the start and at the end. Nothing
+  written under `/home/analog/dev`, `/home/analog/private`, `/mnt/c`, `~/.xschem`, `~/.spiceinit` or an
+  ngspice tree; the build `.../build-ver_55/src/ngspice` was never run. No permission check refused a step.

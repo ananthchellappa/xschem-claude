@@ -404,7 +404,7 @@ if {!$have_srv || ![llength $exes]} {
 }
 
 ## ----------------------------------------------------- W: in the window
-set W_ROWS {W1 W2 W3 W4 W5 W6 W7}
+set W_ROWS {W1 W2 W3 W4 W5 W6 W7 W8 W9}
 if {[catch {winfo exists .}] || [info commands ::opaw::key] eq {}} {
   foreach r $W_ROWS { skip $r "needs a display (the window): run on the display arm" }
 } elseif {!$have_srv || ![llength $exes]} {
@@ -556,6 +556,74 @@ if {[catch {winfo exists .}] || [info commands ::opaw::key] eq {}} {
     $w7 \
     [list 0 [list ready {} $WORDS_LINE 4 "[paragraph "By the design variable `MC_PR_SWITCH=1` the model draws its process terms at random: every row is for one such draw of this transistor, not for the typical one" 0 $WAY_OUT]." \
                "[line_sentence MC_PR_SWITCH=1 {process terms} {every row}]." [line_refusal MC_PR_SWITCH=1] 1 0 0]]
+  catch {opaw::close}
+  ## the names' column of the table, where the row has words and no figure:
+  ## what the row's name has of the width it needs (its place in its cell is
+  ## read off the table itself), and the column's width against its heading's
+  proc names_col {} {
+    update
+    set tv $::opaw::W(.opa,tv)
+    $tv see dvgs_sigma
+    update
+    set n 0
+    set box [$tv bbox dvgs_sigma #0]
+    if {[llength $box] == 4} {
+      lassign $box bx by bw bh
+      for {set x $bx} {$x < $bx + $bw} {incr x} {
+        if {[string match *text [$tv identify element $x [expr {$by + $bh / 2}]]]} { incr n }
+      }
+    }
+    set cw [$tv column #0 -width]
+    set name [$tv item dvgs_sigma -text]
+    set head [$tv heading #0 -text]
+    set words [lindex [$tv item dvgs_sigma -values] 3]
+    puts "note: text size [font configure OpaFont -size], the window [winfo width .opa] wide: the names' column is $cw wide; `$name` has $n of the [font measure OpaMono $name] it needs; `$head` needs [font measure OpaBold $head]; the words' column is [$tv column note -width] wide for the [font measure OpaMono $words] of `$words`"
+    return [list [expr {$n >= [font measure OpaMono $name]}] [expr {$cw >= [font measure OpaBold $head]}]]
+  }
+  proc size_down {} {
+    event generate .opa.tb.aa <Control-Button-1>
+    event generate .opa.tb.aa <ButtonRelease-1>
+    settle
+  }
+  rename ::ase::state_default ::ase::state_default_as_it_is
+  proc ::ase::state_default {} {
+    set s [::ase::state_default_as_it_is]
+    dict lappend s variables [list name MC_PR_SWITCH value 1]
+    return $s
+  }
+  set w8 [list [catch {
+    xschem unselect_all
+    xschem select instance M_DUT
+    opaw::key
+    settle
+    set got [list [lindex [$::opaw::W(.opa,tv) item dvgs_sigma -values] 3] [names_col]]
+    foreach step {up up} { .opa.tb.aa invoke; settle; lappend got [names_col] }
+    foreach step {down down} { size_down }
+    ## made narrower by hand
+    wm geometry .opa 820x[winfo height .opa]
+    for {set i 0} {$i < 40 && [winfo width .opa] != 820} {incr i} { after 50; update }
+    settle
+    lappend got [names_col] [expr {[$::opaw::W(.opa,tv) column note -width] < [font measure OpaMono $WORDS_LINE]}]
+    set got
+  } r8] $r8]
+  rename ::ase::state_default {}
+  rename ::ase::state_default_as_it_is ::ase::state_default
+  check {W8 a design variable that sets the process switch, in the window as it opens: the row sigma(dVGS) has the words of a variable, the names' column shows the row's name whole and is as wide as its heading needs; so it is one text size up and two; the window made narrower by hand: the name is whole, the column has its heading's width, and the words' column has given way (it is narrower than its words)} \
+    $w8 [list 0 [list $WORDS_LINE {1 1} {1 1} {1 1} {1 1} 1]]
+  catch {opaw::close}
+  set w9 [list [catch {
+    xschem unselect_all
+    xschem select instance M_DUT
+    opaw::key
+    settle
+    pick mc
+    set got [list [lindex [$::opaw::W(.opa,tv) item dvgs_sigma -values] 3] [names_col]]
+    foreach step {up up} { .opa.tb.aa invoke; settle; lappend got [names_col] }
+    foreach step {down down} { size_down }
+    set got
+  } r9] $r9]
+  check {W9 the corner mc chosen in the window as it opens: the row sigma(dVGS) has the words `not in this corner`, the names' column shows the row's name whole and is as wide as its heading needs; so it is one text size up and two} \
+    $w9 [list 0 [list $WORDS {1 1} {1 1} {1 1}]]
   catch {opaw::close}
   set ::autosave_backup $ab
 }

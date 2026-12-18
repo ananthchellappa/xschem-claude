@@ -1217,6 +1217,13 @@ proc opaw::note_width {{words {}}} {
 ## size must never be taken for a narrow one, or it would shrink at every
 ## turn); and words that change in a table that was not short get their whole
 ## width, so that a window at its own size grows with them as it did.
+## The names' column is never narrower than its heading and the longest name of
+## a row need at the text size in use (a name in the bold face of the target's
+## row, with the cell's own space before it): words that come longer into a
+## window that cannot grow are cut at the table's right edge, never the names.
+## (A section line is no row's name: it has the room that is there. And the
+## figures come before the names, as they did: in a table too narrow for the
+## three columns of figures and the names, the names have what is left.)
 proc opaw::fit_note {w {width {}}} {
   variable W
   if {![info exists W($w,tv)] || ![winfo exists $W($w,tv)]} { return }
@@ -1224,16 +1231,26 @@ proc opaw::fit_note {w {width {}}} {
   set words {}
   if {[info exists W($w,id)]} { catch {set words [opa::row_note $W($w,id) dvgs_sigma]} }
   set nw [opaw::note_width $words]
+  set need [expr {[font measure OpaBold [$tv heading #0 -text]] + 8}]
+  foreach it [$tv children {}] {
+    if {[lsearch -exact [$tv item $it -tags] head] >= 0} { continue }
+    set n [expr {[font measure OpaBold [$tv item $it -text]] + 24}]
+    if {$n > $need} { set need $n }
+  }
   set turn [expr {$width eq {}}]
   if {$turn} { set width [winfo width $tv] }
   set short 0
   set room 0
   if {[winfo ismapped $tv] && $width > 1} {
     ## (the names' own width, and the table's border on both sides)
-    set room [expr {$width - 130 - 4}]
+    set room [expr {$width - $need - 4}]
     foreach c {now ref change} { set room [expr {$room - [$tv column $c -width]}] }
     if {$room < $nw - 8} { set short 1 }
   }
+  ## (a table too narrow for its figures: the names have the rest, as they had)
+  set least [expr {$room >= 0 ? $need : ($need + $room > 20 ? $need + $room : 20)}]
+  if {[$tv column #0 -minwidth] != $least} { $tv column #0 -minwidth $least }
+  if {[$tv column #0 -width] < $least} { $tv column #0 -width $least }
   if {$turn && ![info exists W($w,note_short)]} { set short 0 }
   if {$short} {
     set nw [expr {$room < 0 ? 0 : $room}]

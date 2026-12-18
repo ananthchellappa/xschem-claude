@@ -203,6 +203,14 @@ is said once, and with no name they speak of "this corner" or begin "The model".
 * In a window dragged narrower than its table the column of the rows' words is out of
   view, as for every row's words: the row is then empty with no words beside it, and
   the tip of the operating point is where the reason is read.
+* The words give way to the names, never the other way: the names' column keeps what
+  its heading and the longest name of a row need at the text size in use, so words
+  that come into a window that does not grow with them (`not with this variable` in a
+  window as it opens) end at the table's right edge, with no mark, and the name
+  `sigma(dVGS)` and the heading are whole; a section line (`-- everything else --`) is
+  no row's name and is cut where the column has less than it needs, as it was before
+  this issue, and in a window dragged so narrow that its table has no room for the
+  three columns of figures and the names, the names have what is left, as they had.
 * Where the process terms are drawn the tip of the operating point does not say how the
   figure is worked out (the paragraph `Both drains are held at this drain voltage ...`):
   the row has no figure there, and with it the tip would be taller than in a mismatch
