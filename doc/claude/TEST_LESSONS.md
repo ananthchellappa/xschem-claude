@@ -1855,6 +1855,29 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   engine's place repeats its Motion until the place is the one it sent (the suites' `i_point` and `j_point`,
   bounded, with a red of their own when the place never arrives), and never sleeps instead.
 
+### A second window at full screen fights the main window for the keyboard when the pointer picks the window (issues 2327, 2345)
+
+Rows `K2327-W3` and `K2327-W4` of `test_key_setting_value_in_log_2327` made a second schematic window and gave
+`xschem fullscreen <window>` three times. They were green alone and in the gate, and then stood for minutes or
+were red when started with another test home. What decided it was not in the suite: the size of the main window that the
+shared test home remembered from the suite before it, and where the pointer happened to rest on the display.
+With `mouse_follows_focus` on (the default) an Enter of the other window's canvas makes that window current and
+gives it the keyboard; under openbox a full-screen window that loses the keyboard goes under the window that
+took it; the two then take turns until they fall together (issue 2345, open). A round that ended early read the
+state of the WRONG window: the Tcl variable `fullscreen` is kept per window, and `xschem fullscreen <window>`
+acts on the current window whatever name it is given.
+
+- **A row that makes a second schematic window and is not about which window the pointer picks sets
+  `::mouse_follows_focus 0` for its round and puts it back.** Other suites of windows already do.
+- **A suite that passes in the gate can still depend on what the suite before it left in the shared test
+  home.** The instrument that found it: start the NEW suite alone with a test home that holds only what the
+  suite before it in the same lane leaves (`XSCHEM_TEST_HOME=<dir>` with that one file), with the time of day
+  in front of every line it prints. A stretch of seconds between two rows that are 0.1 s apart on an empty
+  home is the finding, whatever the verdict says.
+- **While a start prints nothing, count what it does**: `trace add execution xschem enter` with a count by the
+  command's first words, written to a file every few seconds, showed the Enter, FocusIn, Expose and Leave of
+  the two canvases taking turns; `xwininfo -root -tree` read twice showed the two windows swapping their order.
+
 ## 4. `xschem` command and data traps
 
 - **Whether the ENGINE refused a postfix text cannot be read from a figure, and not from
