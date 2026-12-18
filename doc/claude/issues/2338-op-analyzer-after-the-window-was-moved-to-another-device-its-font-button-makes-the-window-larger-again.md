@@ -56,8 +56,9 @@ Kept, each measured before the change and held by a row:
 ## Limits
 
 * "Nobody gave it a size" is read as: the window is exactly as large as its content
-  asks at the moment it is built again. A window dragged back to exactly that size
-  counts as not dragged. A window whose size is still on its way when the device
+  asks at the moment it is built again, and its last change of size gave it what its
+  content asked at that moment (`opaw::_sized`). A window dragged back to exactly that
+  size counts as not dragged. A window whose size is still on its way when the device
   changes (the button pressed and Tools > `OP Analyzer` at once, before the window has
   taken its new size), or one the window manager holds smaller than its content asks (a
   content larger than the screen), counts as sized by hand and keeps the size it has, as
@@ -69,7 +70,12 @@ Kept, each measured before the change and held by a row:
   (871x561 stays while its content asks for 1019x609): for it the fault of this issue is
   still there in the other direction. `opaw::build` takes it as sized by hand and leaves
   the size `raise_toplevel` wrote, which holds both directions, and a script has no way
-  to give one direction alone back. It goes with the family below.
+  to give one direction alone back. It goes with the family below. A window made WIDER
+  does the same as one made narrower, whatever was done between: its table asks for the
+  width it has as soon as a style of the toolkit is set anywhere in the program (ASE-L
+  sets one), such a window is then as large as its content asks, and so the size a
+  window got by hand is remembered from the moment it gets it, not read off the sizes
+  at the next Tools > `OP Analyzer`.
 * **The family is not cured.** `raise_toplevel` writes the size back for every window it
   brings to the front, and the windows that follow their content stop doing so there:
   the Results Display Window from its first print on (893x498 stays where its content

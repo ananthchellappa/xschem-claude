@@ -1845,3 +1845,195 @@ list run again after the second cut.)
   head is `242902ae6`, nothing committed. The staged ngspice: sha256 `61cbb11735aecd26` at the start and at the end. Nothing
   written under `/home/analog/dev`, `/home/analog/private`, `/mnt/c`, `~/.xschem`, `~/.spiceinit` or an
   ngspice tree; the build `.../build-ver_55/src/ngspice` was never run. No permission check refused a step.
+## A last small pass (17 December): a window dragged wider
+
+What was seen (`/home/analog/gbs15/driver/look22b.md`, F1): the analyzer's right edge dragged 41 pixels to the
+right (981x561), the design variable deleted in ASE-L, the device clicked, Tools > `OP Analyzer` picked again:
+the window was back at 940x561. A window dragged narrower (870) kept its width through the same pick. Issue
+2338's Limit said both keep it.
+
+### Measured first, on three builds
+
+`M/m_wide.tcl` through each tree's own `tests/headless/gated_xschem.sh` on a private Xvfb of 1920x1080 under
+openbox, `M_DUT` of the bench `tb_ft_test`; the right edge dragged with a real pointer in every case (no case
+fell back to a written size); the window opens 940x561 at text size 10. Each cell is the window's size after
+the action, in a window opened anew for the case. Logs `M/logs/wide_before.txt`, `wide_joined.txt`,
+`wide_copy0.txt` (nothing between the drag and the action), `wide_tbefore.txt`, `wide_tjoined.txt`,
+`wide_tcopy0.txt` (a ttk style set between them) and `wide_tcopy1.txt` (the copy after the change).
+
+| build, and what stood between the drag and the action | dragged wider by 40 (980x561): Tools > `OP Analyzer` on the same device / on another (`M_BIAS`) / `aA` / a corner change | dragged narrower by 70 (870x561): the same four |
+|---|---|---|
+| before the item (`/home/analog/g15q`, `8a41ff479`), nothing between | 980x561 / 980x561 / 980x609 / 980x561 | 870x561 / 870x561 / 870x609 / 870x561 |
+| the item as first joined (`/home/analog/g15j`, `121edb8f7`), nothing between | 980x561 / 980x561 / 980x609 / 980x561 | 870x561 / 870x561 / 870x609 / 870x561 |
+| the copy before this pass (`06522f751`), nothing between | 980x561 / 980x561 / 980x609 / 980x561 | 870x561 / 870x561 / 870x609 / 870x561 |
+| before the item, a ttk style set between | 980x561 / 980x561 / 980x609 / 980x561 | 870x561 / 870x561 / 870x609 / 870x561 |
+| the item as first joined, a ttk style set between | **940x561 / 940x561** / 980x609 / 980x561 | 870x561 / 870x561 / 870x609 / 870x561 |
+| the copy before this pass, a ttk style set between | **940x561 / 940x561** / 980x609 / 980x561 | 870x561 / 870x561 / 870x609 / 870x561 |
+| the copy after this pass, a ttk style set between | 980x561 / 980x561 / 980x609 / 980x561 | 870x561 / 870x561 / 870x609 / 870x561 |
+| the copy after this pass, nothing between (same device, another) | 980x561 / 980x561 | 870x561 / 870x561 |
+
+**Did a window dragged wider keep its width before the item?** Yes, in every case, with a style set or not.
+**Which change of mine lets it go?** Issue 2338's test in `opaw::build` ("is the window as large as its
+content asks?"), not the names' least width: the item as first joined, which has no least width, does the same.
+It does not show by the drag and the pick alone. It needs one more thing between them, which a session with
+ASE-L has: a ttk style set anywhere in the program (`ttk::style configure`; ASE-L's `ase::theme` sets several).
+The toolkit then lets every ttk widget ask for its size again, and a table asks for the sum of the widths its
+columns HAVE: the names' column has taken the 40 pixels of the drag as the table's stretch column, so the table
+asks 567 for 498 and the window asks 980x561, exactly what it is. The test then read "nobody sized it", gave
+the size back to the content, and the new content asked 940. A window dragged narrower is never as large as
+its content asks (the rows above and below the table ask 940), so it kept its width. `aA` and a corner change
+build nothing again and never ran the test: there the toolkit's own record of a size given by a drag holds.
+
+### Built: a size given by hand is remembered when the window gets it
+
+`opaw::build` (the test for "sized by hand") and a small proc that feeds it, `opaw::_sized`: 7 lines of code
+and 8 of comment. The window's `<Configure>` says each change of its size; a size that is not what the content
+asks at that moment was given by hand, and the window keeps that mark until its size changes again. The test
+in `opaw::build` is the one it was, and a window with the mark is not "as large as its content asks" whatever
+its content asks later. A move of the window (the same size) changes nothing; a size given back to the content
+(`wm geometry .opa {}`) changes the size and so takes the mark away.
+
+Why not the brief's example (the content's width measured with the names at their least width): I worked it
+through and it has a fault. A window that grew by its own content (the words of a design variable are 64
+pixels longer than `2 FETs eq size`; by the toolkit's rule above a window nobody sized follows them once a
+style is set: read, not driven) and whose words then become
+short again would be read as dragged wider, would keep the written size at the next pick, and from then on
+`aA` would change the text and not the window: issue 2338's own fault back, in the flow of the look card. The
+mark says what happened to the window, the widths cannot.
+
+Every changed source line (`git diff src/opa_window.tcl` in the copy):
+
+```diff
+diff --git a/src/opa_window.tcl b/src/opa_window.tcl
+index 0ed4e2631..6141a540b 100644
+--- a/src/opa_window.tcl
++++ b/src/opa_window.tcl
+@@ -161,16 +161,19 @@ proc opaw::build {w} {
+   opaw::fonts
+   set panel [opaw::color panel]
+   ## Is a window that is there as large as its content asks (nobody gave it a
+-  ## size by hand)? Then it is to follow its content after this too.
++  ## size by hand)? Then it is to follow its content after this too. (A size
++  ## given by hand stays one though the content asks for it now: opaw::_sized.)
+   set own 0
+   if {[winfo exists $w]} {
+     set own [expr {[winfo ismapped $w] && [winfo width $w] == [winfo reqwidth $w]
+-                   && [winfo height $w] == [winfo reqheight $w]}]
++                   && [winfo height $w] == [winfo reqheight $w]
++                   && !([info exists W($w,hand)] && $W($w,hand))}]
+     foreach c [winfo children $w] { destroy $c }
+   } else {
+     toplevel $w -background $panel
+     wm protocol $w WM_DELETE_WINDOW [list opaw::close $w]
+     bind $w <Destroy> [list opaw::_destroyed $w %W]
++    bind $w <Configure> [list opaw::_sized $w %W %w %h]
+   }
+   wm title $w "OP Analyzer - [dict get $ctx inst]  [string map {sky130_fd_pr__ {}} [dict get $ctx model]]"
+   set W($w,fields) {}
+@@ -331,6 +334,19 @@ proc opaw::build {w} {
+   }
+ }
+ 
++## Did the window's last change of size give it what its content asked? One
++## that did not was given by hand (a drag of an edge, a size written to the
++## window), and that is remembered: the table asks for the width it has as soon
++## as a style of the toolkit is set anywhere in the program, so a window
++## dragged wider is later as large as its content asks, and it lost its width
++## at the next Tools > OP Analyzer.
++proc opaw::_sized {w which width height} {
++  variable W
++  if {$which ne $w || ([info exists W($w,size)] && $W($w,size) eq "$width $height")} { return }
++  set W($w,size) "$width $height"
++  set W($w,hand) [expr {$width != [winfo reqwidth $w] || $height != [winfo reqheight $w]}]
++}
++
+ proc opaw::_destroyed {w which} {
+   variable W
+   if {$which ne $w} { return }
+```
+
+### The row, and how it was seen red
+
+`tests/headless/test_opa_font_step_after_device_change_2338.tcl`, display arm only (a `skip:` line with its
+reason on the arm without a display, as the suite's other rows):
+
+* **F8**: the window made 40 pixels wider (the size written with `wm geometry`, as the suite's other rows size
+  a window), a ttk style set, then Tools > `OP Analyzer` on the same transistor, `aA` and Ctrl+`aA`: the window
+  is 40 pixels wider than it was after each. **Red first** on the copy before the edit
+  (`M/logs/s_red6_display_test_opa_font_step_after_device_change_2338.log`, 17:40): `{40 ready -66 13 0}` for
+  `{40 ready 40 40 40}`: the pick gave the window its content's width. Green after the edit (`s_green6_...`,
+  8 checks).
+* Row F7 of that suite cleared every `<Configure>` binding of the window when it was done with its own; it now
+  puts back what was bound before (two lines), or the rows after it would run without the window's own binding.
+
+### The papers
+
+Issue 2338's file, Limits: the first bullet says what "nobody gave it a size" is read as now (the size at the
+moment the window is built again AND the last change of its size); the bullet on a window made wider or
+narrower at ONE edge says that a wider one does what a narrower one does, and why that needed the mark. The
+stamp line is untouched.
+
+### The family on the copy as it stands, three arms (`M/logs/chain.txt`, tag `fam7`, 17:42:57 to 17:57:05)
+
+The 11 suites of `/home/analog/gbs15/R15/joinM_list.txt` that are files of this copy (the two that are not are
+left out, each a line of the record), one start at a time behind the guard, niced,
+`TMPDIR=/home/analog/t15/m2`, a private Xvfb of 1920x1080 under openbox on the display arms. Checks passed (and
+`skip:` lines) per arm; 32 of 33 starts green and one that skips itself where there is no window.
+
+| suite | display | `--nogui` | `--logdir` |
+|---|---|---|---|
+| `test_opa_process_corner_2337` | 34 (run again alone: see the slip) | 25 (9 skip) (run again alone: see the slip) | 34 (run again alone: see the slip) |
+| `test_opa_font_step_after_device_change_2338` | 8 | 0 (8 skip) | 8 |
+| `test_opa_mm_corner_draw_2316` | 33 | 30 (3 skip) | 33 |
+| `test_opa_mismatch_sigma_2282` | 88 | 70 (18 skip) | 88 |
+| `test_opa_window` | 128 | skips itself (it needs a window) | 128 |
+| `test_opa_engine` | 320 (70 skip) | 321 (69 skip) | 320 (70 skip) |
+| `test_startup_quiz` | 901 | 816 | 901 |
+| `test_home_isolation` | 123 | 123 | 123 |
+| `test_issue_stamp` | 102 | 102 | 102 |
+| `test_registered_banner_1626` | 10 | 10 | 10 |
+| `test_no_untitled_litter` | 31 (1 skip) | 30 (2 skip) | 31 (1 skip) |
+
+### What was not done, and what the driver must decide
+
+* **DECIDE: is this one place?** The brief allows `opaw::build` or the test it uses, about 10 lines, one place.
+  What is built is that test and a 5-line proc beside it that the window's `<Configure>` calls. If that is a
+  second place for the driver, the way back is to take these lines out and to let the Limit say: "A window
+  made wider keeps its width at `aA` and at a corner change; at the next Tools > `OP Analyzer` it goes back to
+  the width its content asks once a ttk style was set anywhere in the program after the drag (ASE-L sets
+  one), because its table then asks for the width it has."
+* Not driven through ASE-L's own doors: my probe and the row set a ttk style of their own; that ASE-L's
+  `ase::theme` runs when a design variable is deleted is read off the look's finding and the code, not driven
+  by me. The look card typed again is the check of that.
+* The mark is taken when a size ARRIVES. A window that is given its content's size while a newer request is
+  on its way (two presses of `aA` at once) has the mark for a moment and loses it when the last size arrives;
+  Tools > `OP Analyzer` picked in that moment keeps the size the window has, as issue 2338's first Limit
+  already says of a size on its way.
+* Not measured: a drag of the LEFT, top or bottom edge; the user's own Windows X server; a window manager
+  other than openbox.
+
+### About my own runs in this pass
+
+* **Time.** The pass began at 17:33:03 by `date`; these lines were written at 17:57:18. The guard made none of my
+  starts wait (`M/logs/guard.log` has 32 lines, as when the pass began: it writes a line only for a wait).
+  About 17 of the minutes between were the family list running, which I waited on.
+* **My starts**, each behind the guard and niced (`M/logs/chain.txt` from `q40 begins`): seven probes through a
+  tree's own `gated_xschem.sh` (three on the copy, two on `/home/analog/g15q`, two on `/home/analog/g15j`;
+  nothing written in the last two: each tree's `git status` is as it was); the suite once before the edit
+  (red) and once after; the family list; three starts run again (the slip below). No simulator by hand, no
+  build, no `kill`.
+* **Slips of mine.** (1) TWO process trees of mine ran at once for 18 seconds: I started the family's runner at
+  17:42:50 on a look at the record that showed the suite's line, while the last probe of the runner before it
+  was still on its last cases (it ended at 17:43:08). The three starts of `test_opa_process_corner_2337`
+  fell into that time; they were green, and I ran the three again alone at the end (tag `fam7b`): the table
+  has those. (2) What the receipt says of a window that grows by its own words once a style is set is read off
+  the toolkit's rule and the measured case of the dragged window; that case itself was not driven.
+* **Shared places.** `/tmp/Xschem.log*`: the newest was `17 14:18:32 /tmp/Xschem.log.9` before my first start
+  and is `17 14:18:32 /tmp/Xschem.log.9` now (listed, nothing written). No folder `/tmp/xschem_emergencysave_*` was listed or
+  removed. `/home/analog/t15/m2`: 0 entries at the end. Autosave files in the copy (`*~.sch`, `*~.sym`,
+  outside `tests/headless/.scratch`): 0 at the start, 0 at the end. `git status --short` of the copy: 0
+  lines at the start, 4 at the end (`src/opa_window.tcl`, the 2338 suite, issue 2338's file, this
+  receipt); the head is `06522f751`, nothing committed. The staged ngspice: sha256 `61cbb11735aecd26` at the start and at the
+  end. Nothing written under `/home/analog/dev`, `/home/analog/private`, `/mnt/c`, `~/.xschem`,
+  `~/.spiceinit` or an ngspice tree; the build `.../build-ver_55/src/ngspice` was never run. No permission
+  check refused a step.

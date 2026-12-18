@@ -28,7 +28,7 @@ set scratch [test_scratch opa_font_step_2338]
 set C [file join $repo sky130A models libs.tech combined]
 set have_text [file exists [file join $C continuous models_fet sky130_fd_pr__nfet_01v8_lvt.spice]]
 set have_srv [expr {[auto_execok stdbuf] ne {} && [auto_execok mkfifo] ne {} && [auto_execok ngspice] ne {} && $have_text}]
-set ROWS {F1 F2 F3 F4 F5 F7 F6}
+set ROWS {F1 F2 F3 F4 F5 F7 F6 F8}
 if {[catch {winfo exists .}] || [info commands ::opaw::key] eq {}} {
   foreach r $ROWS { skip $r "needs a display (the window): run on the display arm" }
 } elseif {!$have_srv} {
@@ -144,9 +144,10 @@ if {[catch {winfo exists .}] || [info commands ::opaw::key] eq {}} {
   ## window has on the way is noted
   set was [join [size] x]
   set ::seen {}
+  set bound [bind .opa <Configure>]
   bind .opa <Configure> {+if {"%W" eq ".opa" && "%wx%h" ni $::seen} { lappend ::seen "%wx%h" }}
   set st [open_on M_DUT]
-  bind .opa <Configure> {}
+  bind .opa <Configure> $bound
   set odd {}
   foreach s $::seen { if {$s ne $was && $s ne [join [size] x]} { lappend odd $s } }
   set size1 [size]
@@ -190,6 +191,27 @@ if {[catch {winfo exists .}] || [info commands ::opaw::key] eq {}} {
   check {F6 the window grown by two presses and then moved to another device is still as large as its content asks, and Ctrl+aA makes it smaller there; with a second analyzer window open, moving the first to another device leaves the second its place and its size, and aA then makes both as large as their content asks} \
     [list $st $grown2 $down1 $st2 $st3 $kept $both] {ready {1 1} {1 1} ready ready 1 {1 1}}
   catch {opaw::close .opa2}
+  ## a window made wider (the size written by this script, as above), then a
+  ## style of the toolkit set as any form of the program sets one (a table
+  ## then asks for the width it has), then Tools > OP Analyzer on the same
+  ## transistor and the font button
+  settle
+  lassign [size] w0 h0
+  set wide [expr {$w0 + 40}]
+  wm geometry .opa ${wide}x$h0
+  settle
+  set wide0 [lindex [size] 0]
+  ttk::style configure Fence2338.TLabel -padding 1
+  settle
+  set asked [lindex [asks] 0]
+  set st [open_on M_DUT]
+  set wide1 [lindex [size] 0]
+  press 1
+  set wide2 [lindex [size] 0]
+  press -1
+  puts "note: the window as it was, $w0 wide; made $wide0 wide; after a style was set its content asks $asked; after Tools > OP Analyzer it is $wide1 wide, after aA $wide2, after Ctrl+aA [lindex [size] 0]"
+  check {F8 a window made 40 pixels wider, and a style of the toolkit set somewhere in the program after that: Tools > OP Analyzer on the same transistor leaves the window that width, and so do aA and Ctrl+aA} \
+    [list [expr {$wide0 - $w0}] $st [expr {$wide1 - $w0}] [expr {$wide2 - $w0}] [expr {[lindex [size] 0] - $w0}]] {40 ready 40 40 40}
   opaw::close
   set ::autosave_backup $ab
 }

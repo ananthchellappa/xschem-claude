@@ -161,16 +161,19 @@ proc opaw::build {w} {
   opaw::fonts
   set panel [opaw::color panel]
   ## Is a window that is there as large as its content asks (nobody gave it a
-  ## size by hand)? Then it is to follow its content after this too.
+  ## size by hand)? Then it is to follow its content after this too. (A size
+  ## given by hand stays one though the content asks for it now: opaw::_sized.)
   set own 0
   if {[winfo exists $w]} {
     set own [expr {[winfo ismapped $w] && [winfo width $w] == [winfo reqwidth $w]
-                   && [winfo height $w] == [winfo reqheight $w]}]
+                   && [winfo height $w] == [winfo reqheight $w]
+                   && !([info exists W($w,hand)] && $W($w,hand))}]
     foreach c [winfo children $w] { destroy $c }
   } else {
     toplevel $w -background $panel
     wm protocol $w WM_DELETE_WINDOW [list opaw::close $w]
     bind $w <Destroy> [list opaw::_destroyed $w %W]
+    bind $w <Configure> [list opaw::_sized $w %W %w %h]
   }
   wm title $w "OP Analyzer - [dict get $ctx inst]  [string map {sky130_fd_pr__ {}} [dict get $ctx model]]"
   set W($w,fields) {}
@@ -329,6 +332,19 @@ proc opaw::build {w} {
     update idletasks
     if {[winfo exists $w]} { catch {wm geometry $w {}} }
   }
+}
+
+## Did the window's last change of size give it what its content asked? One
+## that did not was given by hand (a drag of an edge, a size written to the
+## window), and that is remembered: the table asks for the width it has as soon
+## as a style of the toolkit is set anywhere in the program, so a window
+## dragged wider is later as large as its content asks, and it lost its width
+## at the next Tools > OP Analyzer.
+proc opaw::_sized {w which width height} {
+  variable W
+  if {$which ne $w || ([info exists W($w,size)] && $W($w,size) eq "$width $height")} { return }
+  set W($w,size) "$width $height"
+  set W($w,hand) [expr {$width != [winfo reqwidth $w] || $height != [winfo reqheight $w]}]
 }
 
 proc opaw::_destroyed {w which} {
