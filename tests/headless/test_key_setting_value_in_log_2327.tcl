@@ -674,7 +674,14 @@ group W {
         catch {xschem new_schematic switch .drw {} 0} ; update
         check "K2327-W2 THE SAME IN A SECOND TAB (the second tab is in front; the state; `fullscreen` after; the same texts; keys with two lines; settings)" \
             [list [expr {$w2 ni {{} .drw}}] {*}$r] [list 1 {2 {}} 0 1 6 12]
-        # a second window (the tabs off): it has a bar of its own, found by its name too
+        # a second window (the tabs off): it has a bar of its own, found by its name too.
+        # The pointer does not pick the window in this round (mouse_follows_focus off, put
+        # back after it): where the pointer rests on the display is not this suite's to say,
+        # and with a second window at full screen over the place of the main window the two
+        # windows take the keyboard from each other in turns when the pointer picks (issue
+        # 2345). The round then read the main window's state, or stood for minutes, by the
+        # size of the main window that the test home remembered.
+        set mff [val mouse_follows_focus] ; set ::mouse_follows_focus 0
         set ti [val tabbed_interface] ; set w3 {} ; set top3 {}
         catch {
             set ::tabbed_interface 0 ; setup_tabbed_interface
@@ -699,6 +706,7 @@ group W {
         catch { xschem new_schematic switch $w3 {} 0 ; xschem set_modify 0 ; xschem new_schematic destroy $w3 {} 0 }
         catch {xschem new_schematic switch .drw {} 0} ; update
         catch { set ::tabbed_interface $ti ; setup_tabbed_interface } ; update
+        if {$mff ne {(unset)}} { set ::mouse_follows_focus $mff }
         check "K2327-W3 THE SAME IN A SECOND WINDOW, the tabs off (the window is a window of its own with its own bar; the state; `fullscreen` after; the same texts; keys with two lines; settings)" \
             [list [expr {$top3 ne {}}] $own {*}$r] [list 1 [list $top3.menubar 1] {2 {}} 0 1 6 12]
         check "K2327-W4 A SECOND WINDOW THAT CAME BACK FROM THE SHEET ALONE CARRIES ITS OWN BAR, and a pick in that bar is carried out in that window: handed the main window's bar, whose menus make the main window current, Edit > `Select all` picked in the second window selected the MAIN window's sheet (the bar it carries after the third `xschem fullscreen`; the entry was picked; the second window's sheet has a selection after it; the main window's has one)" \
