@@ -5374,7 +5374,11 @@ to a checkout this branch cannot see. Do not "reclaim" them.
 
 - **2355** is HELD by the same driver, minted on 2026-12-18 for the next item of that half (a move that takes its wires along by Control-M or by the Edit menu's entry and changes the nets unsaid; found by the second reading of issue 2352's item). Do not mint it: the pointer below is past it.
 
-**The next free number is 2356.**
+~~**The next free number is 2356.**~~
+
+- **2356** is HELD by the same driver, minted on 2026-12-18 for an item of that half found by the closing reading of issue 2353's item (on the stock ngspice with `.options interp`, a transient run in pieces is ended at a checkpoint and stays short). Do not mint it: the pointer below is past it.
+
+**The next free number is 2357.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**
 It used to carry a trailing clause naming the number just taken, and the recipe's `tail -n1` then
