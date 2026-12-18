@@ -2619,6 +2619,8 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                  "headless/test_ase_defas_caution_2324" \
                  "headless/test_same_cell_refusal_where_you_look_2348" \
                  "headless/test_insert_text_while_a_form_waits_2349" \
+                 "headless/test_form_given_up_is_no_live_line_2329" \
+                 "headless/test_push_schematic_menu_asks_already_open_2350" \
                  "headless/test_no_untitled_litter"]
 ## `headless/test_undo_move_keep_selection` IS ALSO IN `hcases` (issue 2275; see the note
 ## there): every row runs on both arms.

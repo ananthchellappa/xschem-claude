@@ -12327,8 +12327,8 @@ int hand_start_in_log(void)
  *   or a command that raised, left the next key's start looking like a start inside it), and
  *   so does the question itself where the command has written a line of its own by then: the wrapper
  *   writes none after it, so the next live line is somebody else's (`xschem create_instance`
- *   writes the form's line and THEN takes the form's symbol in hand; that line given again in
- *   a fresh xschem opens the form empty and lets nothing go). NOT the
+ *   writes the form's line and THEN takes the form's symbol in hand; that line, a comment
+ *   since issue 2329, lets nothing go when it is given again). NOT the
  *   looser rule of hand_start_line() ("a line before the next event of the user"): the key
  *   `t` with its form closed, then a tab's button, writes that tab's line with no event of
  *   the drawing area between, and the mark was taken for a start with a line. Where this

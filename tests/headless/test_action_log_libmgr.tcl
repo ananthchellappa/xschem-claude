@@ -110,10 +110,12 @@ xschem library_manager
 check "AL10 launch logs replayable 'xschem library_manager'" \
   [expr {[regexp -all -line {^xschem library_manager$} [logtext]] >= 1}] {}
 
-# AL11 — the Create Instance launch also logs a single replayable line
+# AL11 — the Create Instance launch leaves the comment of its form's opening and no live line
+# (issue 2329: the live line, given again, left the form up where the session had closed it)
 xschem create_instance
-check "AL11 launch logs replayable 'xschem create_instance'" \
-  [expr {[regexp -all -line {^xschem create_instance$} [logtext]] >= 1}] {}
+check "AL11 launch logs the comment '# form opened: xschem create_instance' and no live 'xschem create_instance'" \
+  [expr {[regexp -all -line {^# form opened: xschem create_instance$} [logtext]] >= 1
+         && [regexp -all -line {^xschem create_instance$} [logtext]] == 0}] {}
 
 # AL12 — closing a schematic window/tab is logged with a replayable command, so a
 # close shows in the CIW / Xschem.log (doc/claude/specs/multi_window_detach.md). Open a throwaway

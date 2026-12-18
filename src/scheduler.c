@@ -509,9 +509,10 @@ static int scheduler_readonly_reject(Tcl_Interp *interp, const char *subcmd)
  * shape begun that door does not start (armed_tool_given_up(), in_hand_or_begun(), below).
  * Two places have something: a log given with a thing in hand by a script's call of the
  * runner, by the older command `replay_action_log`, by `source` or as a door's line inside
- * a replay, and a log whose own `xschem create_instance` opened the instance form on a cell
- * that form remembers, in the xschem that wrote the log (the form takes that symbol in
- * hand). There the line selects nothing, as before the word (the issue's Limits).
+ * a replay, and a log written before issue 2329, whose own live `xschem create_instance`
+ * opened the instance form on a cell that form remembers, in the xschem that wrote the log
+ * (the form takes that symbol in hand; the form's opening is a comment since that issue).
+ * There the line selects nothing, as before the word (the issue's Limits).
  * The line of a start that ended in no put-down asks the same test (the `unselect_all` arm,
  * START_LET_GO). */
 static int put_down_selects(const char *word)
@@ -3919,13 +3920,22 @@ static int xschem_cmds_c(Tcl_Interp *interp, int argc, const char *argv[], int *
      *   (which opens the Library Browser). Valid fields arm a live placement
      *   preview; click the canvas to drop. The optional argument is a
      *   {lib cell view [instname]} list that pre-fills the form (e.g.
-     *   `xschem create_instance [libmgr::selection]`). Logs itself so the launch
-     *   is replayable (CIW + Xschem.log) and bindable.
+     *   `xschem create_instance [libmgr::selection]`). Bindable. It leaves a
+     *   comment in the session log (CIW + Xschem.log), see below.
      *   See doc/claude/specs/cadence_create_instance.md. */
     else if(!strcmp(argv[1], "create_instance"))
     {
       if(has_x) {
-        log_action("xschem create_instance");
+        /* issue 2329: THE FORM'S OPENING IS A COMMENT OF THE SESSION LOG. It was the live
+         * line `xschem create_instance`: given again in a fresh xschem it left the form up,
+         * the keyboard in its Library field, where the session had closed the form; given
+         * again in the xschem that wrote the log, the form came up with the cell it
+         * remembered and took that symbol in hand. A log given again does not stand at a
+         * form: what the form puts on the sheet has its own line (`xschem instance ...`,
+         * log_placed_instance(), callback.c), and that line alone is what a replay needs.
+         * The comment is still this command's own line: the wrapper of a menu pick or of a
+         * typed line that finds it written writes no line of its own. */
+        log_action("# form opened: xschem create_instance");
         if(argc > 2) {
           /* issue 0831 -- the lcv list is argv DATA (see tcl_call(), util.c). */
           tcl_call("ciform::open", argv[2], NULL, NULL);

@@ -547,7 +547,7 @@ group L {
         tidy2303
 
         # a door whose command writes its line BEFORE it lets the selection go (`xschem
-        # create_instance` on a cell: the form's line first, then the symbol in hand): that door
+        # create_instance` on a cell: the form's line first, a comment, then the symbol in hand): that door
         # writes no line of its own after the command, so the next live line is not that start's
         if {$::GUI} {
             bench2303
@@ -558,9 +558,9 @@ group L {
             set st [list [expr {[lsearch -glob [sel2303] *V1*] < 0}] [expr {[dict get [pl_state] inhand] != 0}]]
             xschem log_action {xschem get schname}
             set lines [loggained $n0]
-            check "L11 V1 clicked, a door runs `xschem create_instance` on a cell between `xschem log_action -reset` and `-emitted` (the command wrote its line, then took the symbol in hand and let V1 go; the door writes none), then a live line at once: `xschem unselect_all 1 start` stands before that line" \
+            check "L11 V1 clicked, a door runs `xschem create_instance` on a cell between `xschem log_action -reset` and `-emitted` (the command wrote its line, the comment of its form's opening since issue 2329, then took the symbol in hand and let V1 go; the door writes none), then a live line at once: `xschem unselect_all 1 start` stands before that line" \
                 [list $em $st [llength $lines] [string match {xschem select_at *} [lindex $lines 0]] [lrange $lines 1 end]] \
-                [list 1 {1 1} 4 1 [list {xschem create_instance} $START2303 {xschem get schname}]]
+                [list 1 {1 1} 4 1 [list {# form opened: xschem create_instance} $START2303 {xschem get schname}]]
             catch {ciform::canvas_escape} ; update idletasks
             tidy2303
         } else {

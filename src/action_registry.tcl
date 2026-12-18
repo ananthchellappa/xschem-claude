@@ -1055,7 +1055,16 @@ set_ne ::menu_action_log 1
 # the Help menu's entries that only show a window to read, whose line did the same given
 # again: Help > `Help` and `Keys` (a help text opened read-only) and `About XSCHEM`. A line
 # typed in the Command window is still written as typed.
+#
+# issue 2329: THE PICK OF Edit > `Push schematic` WRITES NO LINE OF ITS OWN EITHER. Where the
+# selection holds no block the entry only arms a pick (`click the instance to descend into`),
+# whose click and whose Escape are not in the log: the bare `hi_descend`, given again, left
+# that pick armed with nobody to end it. What the entry leads to writes its own line, as it
+# does for the key: the way down (`xschem descend ...`, `hi_descend_newwin ...`), or the
+# comment of a form that did nothing (door_press_declined, src/xschem.tcl). A line typed in
+# the Command window is still written as typed.
 proc ::menu_pick_begins_gesture {cmd} {
+  if {[regexp {^\s*hi_descend\s*$} $cmd]} { return 1 }
   if {[regexp {^\s*(command_palette(\s+\S+)?|about|textwindow\s+("[^"]*\.help"|\S+\.help)\s+ro)\s*$} $cmd]} { return 1 }
   return [regexp {^\s*xschem\s+(wire|snap_wire|line(\s+gui)?|rect|polygon|arc|circle|zoom_box|(move|copy)_objects(\s+(stretch|kissing))*)\s*$} $cmd]
 }

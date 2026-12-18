@@ -1592,6 +1592,37 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   no `xschem get` answers is read there by one key further on: the key writes the menu's
   variable from the engine's value, so the variable after one press tells what the engine
   held (`engine_of`), inside `xschem log_action -suppress push` so that no line is written.
+- **`tk inactive` counts a pointer MOVE as input, and there is none without a display.**
+  Measured on a private Xvfb (issue 2329): it grows at rest and falls back after a
+  real key, a real button AND a real move (XTEST, `tests/headless/real_keys.py`, items
+  `k:`, `b:`, `m:`). A row that says "the designer did nothing since" must keep the pointer
+  still, and one that says "the designer clicked" needs the real click; under `--nogui`
+  neither `tk` nor `focus` is a command.
+- **A row that reads where the keyboard is after a window came up waits past the window
+  manager.** Some windows take the keyboard themselves at their idle turn (the Library
+  Manager); others are given it by the window manager when they are mapped, after the
+  command that made them has returned (`View data`, `Execute TCL command`). A row that reads
+  `focus` at the return sees the sheet in both cases (rows `K` of
+  `test_form_given_up_is_no_live_line_2329` wait past the last timer of the hand-back
+  (`kbend`), then press a real key).
+- **A key generated for a form reaches it only when the form has the keyboard**: `event
+  generate .form <Key-Escape>` with the keyboard elsewhere did nothing and the child stood
+  until its `timeout` (row `D18` there); `focus -force .form ; update` first.
+- **A child's REAL key that lands on a sheet can save the fixture every other child loads.**
+  A row typed the real key `a` to show that it went into the Command window's line; with the
+  keyboard on the sheet instead, `a` is a command there (make symbol: a question, which the
+  child's stand-in answered, and a save of the bench). Three later rows that have nothing to
+  do with the keyboard then read a wire nobody had typed. A child that presses real keys
+  loads a bench of its own (`ownbench`); a key that only shows where it lands is one that
+  does nothing on a sheet; and the row that checks what is left behind compares the
+  fixture's files with what the suite wrote (`fxfiles`), not only names of files it expects.
+- **A real click that a helper sends and then follows with `update` is not a hand's click on a
+  box.** The `update` reads what the window manager does when the box goes (the keyboard
+  given back to the main window); a session reads that only when its command has come back.
+  A row that answered the door's question that way passed on the code a hand had shown
+  wrong. Send the click from a background process while the box waits (the timer that finds
+  the button starts it and returns), and let the row report what the editor says of the
+  keyboard at the moment under test, so that it is red when the state is not the hand's.
 - **A box that waits inside a key's own action is answered by a timer set BEFORE the key.**
   `alert_` waits at its window inside the action (`:`, `_`, Ctrl-$, Shift-A; the palette's
   `Toggle show netlist window`), so the `update` or `vwait` that lets the key in does not

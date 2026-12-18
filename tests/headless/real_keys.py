@@ -3,7 +3,8 @@
 # REAL key presses, made by the X server itself (the XTEST extension): they go to the widget
 # that holds the keyboard, as a hand's do. A key that Tk generates (`event generate`) is handed
 # to the widget Tk believes has the keyboard and proves nothing about where a hand's key lands.
-# Items of `run`, carried out in order:  t:<text> (typed, 4 ms a key)  k:<keysym>  w:<ms> (wait).
+# Items of `run`, carried out in order:  t:<text> (typed, 4 ms a key)  k:<keysym>  w:<ms> (wait)
+#   m:<x>,<y> (the pointer to a place of the screen)  b:<n> (button n pressed and released).
 # Used by rows of tests/headless that say "a real key"; a row prints `skip:` where `probe` fails
 # (no python3, no libXtst, no XTEST on the server, a display that is not an Xvfb of this machine).
 # Opens the display it is given, nothing else, and that one only when an Xvfb of this machine serves it.
@@ -36,6 +37,8 @@ x.XKeysymToKeycode.restype = ctypes.c_ubyte; x.XKeysymToKeycode.argtypes = [ctyp
 x.XKeycodeToKeysym.restype = ctypes.c_ulong; x.XKeycodeToKeysym.argtypes = [ctypes.c_void_p, ctypes.c_ubyte, ctypes.c_int]
 t.XTestFakeKeyEvent.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_int, ctypes.c_ulong]
 t.XTestQueryExtension.argtypes = [ctypes.c_void_p] + [ctypes.POINTER(ctypes.c_int)] * 4
+t.XTestFakeMotionEvent.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_ulong]
+t.XTestFakeButtonEvent.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_int, ctypes.c_ulong]
 names = {' ': 'space', '.': 'period', '/': 'slash', '_': 'underscore', '-': 'minus', '~': 'asciitilde',
          '{': 'braceleft', '}': 'braceright', ';': 'semicolon', ':': 'colon', '[': 'bracketleft',
          ']': 'bracketright', '$': 'dollar', '#': 'numbersign', '=': 'equal'}
@@ -73,6 +76,11 @@ elif what == 'run':
         if kind == 't': typed(arg)
         elif kind == 'k': chord(arg)
         elif kind == 'w': time.sleep(int(arg) / 1000.0)
+        elif kind == 'm':
+            px, _, py = arg.partition(','); t.XTestFakeMotionEvent(d, -1, int(px), int(py), 0); x.XSync(d, 0)
+        elif kind == 'b':
+            t.XTestFakeButtonEvent(d, int(arg), 1, 0); x.XSync(d, 0); time.sleep(0.05)
+            t.XTestFakeButtonEvent(d, int(arg), 0, 0); x.XSync(d, 0)
         else:
             print('real_keys: unknown item', item); sys.exit(6)
     print('real_keys: ran', len(sys.argv) - 3, 'items')

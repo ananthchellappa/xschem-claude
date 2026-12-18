@@ -10547,6 +10547,22 @@ proc hi_descend_do_body {instname view type target iter mode} {
 }
 
 # Public command. No args -> dialog; else scripted.
+## Issue 2350: Edit > `Push schematic` ASKS `Already open` AS THE FORM'S KEY DOES. The form's
+## `New tab` and `New window` open the block beside its bench, and issue 1961 asks the box
+## `Already open` there of a request that carries the mark of a door a hand uses
+## (already_open_beside_ask, already_open_by_hand). The form's key marks its request
+## (hi_descend_keybind_script); the menu's entry runs the bare command and carried no mark, so
+## with the block selected, the entry, `New tab` or `New window` and `OK` opened the block with
+## nothing asked. 1 where this press of the command came through the wrapper of a menu pick as
+## that entry's whole command: the form then runs under the mark (by_hand), as for the key.
+## The entry's command is left as it is, so the lines of the session log are what they were
+## (the comment of a form that did nothing, door_press_declined; no line for a pick that only
+## arms: ::menu_pick_begins_gesture). The command as script text (a `--script` file, a line of
+## a log given again, a line on the pipe) is not asked, as before.
+proc hi_descend_pressed_in_menu {} {
+  lassign [door_press_wrapper] w own
+  return [expr {$w in {menu_invoke_logged menu_action_logged} && [door_is_whole_line $own {hi_descend}]}]
+}
 proc hi_descend {args} {
   ## issue 2111: THE COMMAND SAYS WHY WHEN ITS TARGET IS A NEW TAB OR WINDOW. With the window
   ## busy with more than one command it returned here and said nothing. For `target=new_tab`
@@ -10561,9 +10577,17 @@ proc hi_descend {args} {
         break
       }
     }
+    ## issue 2329: the form's own command refused here brought no form up, and its press is
+    ## no live line (the comment in hi_descend_dialog)
+    if {![llength $args]} { catch {door_press_declined hi_descend} }
     return
   }
-  if {![llength $args]} { return [hi_descend_dialog] }
+  if {![llength $args]} {
+    ## issue 2350: the menu's entry is a door a hand uses, as the form's key is
+    ## (hi_descend_pressed_in_menu)
+    if {![already_open_by_hand] && [hi_descend_pressed_in_menu]} { return [by_hand {hi_descend_dialog}] }
+    return [hi_descend_dialog]
+  }
 
   set view {}; set type {}; set target current; set inst {}; set iter 1; set mode readonly
   foreach a $args {
@@ -10764,6 +10788,21 @@ proc hi_descend_dialog {{instname {}}} {
   set ::hi_descend_pressed $was
   cmdmode::resume_all
   if {$rc} { return -options $opts $res }
+  ## issue 2329: A FORM THAT DID NOTHING IS NO LIVE LINE OF THE SESSION LOG. Edit > `Push
+  ## schematic` with the form given up (`Cancel`, Escape, its window closed), or with `New tab`
+  ## or `New window` then `OK` refused in a busy window, wrote nothing, so the wrapper of every
+  ## menu pick (::menu_invoke_logged, action_registry.tcl) wrote the entry's command, `hi_descend`,
+  ## as a live line; a line typed in the Command window was written live as well. Given again,
+  ## that line brought the form up and the replay waited there: what came after it in the
+  ## session was never reached. Now the wrapper is told that the door did nothing
+  ## (door_press_declined): the menu's entry leaves `# declined: hi_descend`, the typed line
+  ## its comment. Only where the form answered no and no line was written for the press: a way
+  ## down that was made, and a refusal that left its own comment (`# declined: xschem descend`,
+  ## the door's own line of a tab taken down again), keep what they wrote. The form's key and
+  ## the click of the pick go through no wrapper and write no line, as before.
+  if {[string is false -strict $res] && ![catch {xschem log_action -emitted} e_] && !$e_} {
+    catch {door_press_declined hi_descend}
+  }
   return $res
 }
 
@@ -20131,6 +20170,8 @@ proc tab_ctx_cmd {tab_but what} {
         set before_ [xschem get current_win_path]
         xschem new_schematic switch $tabname {} 1 ;# draw
         if {$before_ ne $tabname && [xschem get current_win_path] eq $tabname} { catch {tab_line_log} }
+      } elseif {[tab_other_view_not_there $counterpart]} {
+        tab_other_view_say $counterpart   ;# issue 2346: nothing is opened, the door for a new view is named
       } elseif {[hi_descend_house_full]} {
         newwin_no_place   ;# issue 2000: no place: said, and this tab keeps its kind
       } else {
@@ -20170,6 +20211,36 @@ proc tab_other_view_file {f ext} {
   return $beside
 }
 
+## Issue 2346: THE OTHER VIEW IS NOT THERE YET, IN A LIBRARY THAT KEEPS A CELL'S VIEWS IN FOLDERS.
+## The entry made an empty sheet named beside the tab's own file (<cell>/schematic/<cell>.sym,
+## or <cell>/symbol/<cell>.sch): a save there put the new view into the folder of the other
+## kind, where the library does not look for it. Now nothing is opened: one sentence names the
+## tree's own doors that make the view (for a symbol the Symbol menu's entry that makes one
+## from the schematic in front, which writes it into the symbol view's own folder, then the
+## Library Manager's cell menu; for a schematic the Library Manager's cell menu), short in the
+## status line and whole in the Command window, and the session log gets the comment of a door that
+## did nothing (the form tab_door_log gives it). Where the two views lie side by side in one
+## folder the empty sheet beside the tab's own file is the right place: as before.
+## tab_other_view_not_there: 1 where `f`, the file the entry would open, is not there and
+## lies in the folder of the other kind (a .sym in `schematic`, a .sch in `symbol`).
+proc tab_other_view_not_there {f} {
+  if {[file isfile $f]} { return 0 }
+  return [expr {[file tail [file dirname $f]] eq ([file extension $f] eq {.sym} ? {schematic} : {symbol})}]
+}
+proc tab_other_view_say {f} {
+  set kind [expr {[file extension $f] eq {.sym} ? {symbol} : {schematic}}]
+  set cell [file rootname [file tail $f]]
+  set how "Make one in the Library Manager: right-click the cell, then `New view\u2026`."
+  set short "Library Manager: New view\u2026"
+  if {$kind eq {symbol}} {   ;# the Symbol menu's entry works on the sheet in front
+    set how "Make one with Symbol > `Make symbol from schematic` (with this cell's schematic in front), or in the Library Manager: right-click the cell, then `New view\u2026`."
+    set short "Symbol > Make symbol from schematic"
+  }
+  catch {ciw_echo "Open $kind: the cell $cell has no $kind view yet, so nothing was opened. $how" error}
+  catch {xschem::short_say "No $kind view of $cell yet ($short)"}
+  catch {xschem log_action "# declined: [list xschem new_schematic create 1 $f]"}
+}
+
 proc tab_context_menu {tab_but} {
   global search_schematic
 
@@ -20188,6 +20259,12 @@ proc tab_context_menu {tab_but} {
   xschem new_schematic switch $win_path {} 0 ;# no draw
   set filetype [xschem get netlist_type] ;# symbol or spice or vhdl or tedax or verilog
   xschem new_schematic switch $old {} 0 ;# no draw
+  ## issue 2346: A SCHEMATIC THAT HOLDS NO DEVICE YET IS A SCHEMATIC. For the sheet of a new
+  ## cell with nothing on it the engine answers `symbol` here, so the tab of <cell>.sch was
+  ## offered `Open schematic`, with its own file: the pick only brought that tab in front, and
+  ## no entry led to the cell's symbol. A tab whose file is a .sch is offered `Open symbol`,
+  ## as a schematic that holds devices is.
+  if {$filetype eq {symbol} && [file extension $filename] eq {.sch}} { set filetype schematic }
 
   if {$filetype ne {symbol}} {
     if {$search_schematic == 1} {
@@ -27465,12 +27542,99 @@ proc replay_short_say {short} {
   return $r
 }
 set replay_door_rec_last {}
+## Issue 2329: AT THE END OF A REPLAY THE KEYBOARD IS WHERE THE REPLAY WAS STARTED FROM. A log
+## that holds the opening of a window (`xschem library_manager`, the first line of a session
+## that starts with the Library Manager up; `calc::open`, `xschem view_prop` and their kin)
+## brings that window up again, and the window takes the keyboard: after the replay a key of
+## the designer went into that window and not to the sheet (the key `w` started no wire). The
+## window stays up, as the session left it; the keyboard is handed back.
+##  - replay_kb_home: where the keyboard is when the run begins: a window of xschem, or {}
+##    (the keyboard is in another program, or there is no display): then nothing is done.
+##  - replay_kb_back, at every return of replay_action_log_run (hung on the unset of one of
+##    its locals, so that no return is missed): replay_kb_give at once and once more when the
+##    editor is next idle (a window that comes up asks for the keyboard again at its own idle
+##    turn). The keyboard goes to the canvas of the sheet in front where the run was started
+##    from a sheet (a replay may end in another window; the tabs of one window share the
+##    canvas the run was started from), else to the window it was started from, if that
+##    window is still there (replay_kb_target). Nothing while the editor cannot say where
+##    the keyboard is (it is in another program; a plain `focus` never takes it from one),
+##    nothing while a form holds the grab, nothing for a run that is a line of another
+##    replay (the run around it does it). The late ones are armed all the same and each looks
+##    again at its own time: when the box of the door's own question over unsaved work has
+##    just gone, the editor cannot say either until it has read the window manager's
+##    return of the keyboard, which is after the run's end. No window is raised, the pointer
+##    is not moved and the session log gets no line; the Command window shows what it shows
+##    at any change of the active window (notify_window_active, src/ciw.tcl).
+##  - replay_kb_back_late: some windows take no keyboard themselves; the window manager gives
+##    it to them when they are mapped, which is after the run's end (`View data`, `Execute TCL
+##    command`, the ASE-L window, `Visible layers`). So the hand-back is said again a few
+##    times within the first second (::replay_kb_late). THE LATE ONES NEVER ROB THE DESIGNER:
+##    where the display says how long ago its last key, button or pointer move was (`tk
+##    inactive`), a late hand-back acts only when none came since the run's end, so a click
+##    into another window in that second keeps the keyboard there. Where the display cannot
+##    say, the late ones act. A late hand-back whose window is gone does nothing. The first
+##    late one comes before a held key is let go: the release of the key that started the run
+##    would else switch them all off.
+##  - NOTHING AT ALL IS HANDED BACK WHEN THE DESIGNER WAS AT WORK DURING THE RUN: a long replay,
+##    a click into another program and keys typed there, and a window the log opens takes the
+##    keyboard as it always did; handing it on to the sheet would make commands of those keys.
+##    So where the display can say, and its last key, button or move came later than
+##    ::replay_kb_grace ms after the file's lines began to run (::replay_kb_began: the door's
+##    own questions are answered by then, and the release of the key or button that started
+##    it comes before that), the keyboard stays where it is.
+set replay_kb_late {40 150 400 900}
+set replay_kb_grace 250
+set replay_kb_began {}
+proc replay_kb_home {} {
+  if {![llength [info commands focus]]} { return {} }
+  set w {} ; catch {set w [focus]}
+  return $w
+}
+proc replay_kb_target {home} {
+  if {$home eq {}} { return {} }
+  set to $home
+  if {[string match *.drw $home]} {
+    set to {} ; catch {set to [xschem get current_win_path]}
+    if {$to ne {} && ![winfo exists $to]} { set to $home }   ;# a tab: the tabs share one canvas
+  }
+  if {$to eq {} || ![winfo exists $to]} { return {} }
+  return $to
+}
+## 1 where the keyboard was moved
+proc replay_kb_give {home} {
+  set to [replay_kb_target $home]
+  if {$to eq {}} { return 0 }
+  set now [focus]
+  if {$now eq {} || $now eq $to || [grab current] ne {}} { return 0 }
+  focus $to
+  return 1
+}
+proc replay_kb_back {home args} {
+  catch {
+    if {[replay_kb_target $home] eq {}} { return }
+    set t0 [clock milliseconds]
+    set idle -1 ; catch {set idle [tk inactive]}
+    if {$idle >= 0 && $::replay_kb_began ne {} && $t0 - $idle > $::replay_kb_began + $::replay_kb_grace} { return }
+    replay_kb_give $home
+    after idle [list catch [list replay_kb_give $home]]
+    foreach ms $::replay_kb_late { after $ms [list replay_kb_back_late $home $t0] }
+  }
+}
+proc replay_kb_back_late {home t0} {
+  catch {
+    set idle -1 ; catch {set idle [tk inactive]}
+    if {$idle >= 0 && $idle < [clock milliseconds] - $t0} { return }
+    replay_kb_give $home
+  }
+}
 proc replay_action_log_run {path {bytes {}} {sum {}}} {
   if {$path eq {}} { return 0 }                   ;# chooser cancelled -- not a failure
   ## issue 2294: `inside_`: this call is made while a log is being given again; `typed_`: it is
   ## a line a hand typed in the Command window (the door writes its own line: replay_door_typed_line)
   set inside_ [expr {[llength $::replay_files_under_way] > 0}]
   set typed_ 0 ; if {!$inside_ && [info level] == 1} { catch {set typed_ [replay_door_typed 1]} }
+  ## issue 2329: the keyboard goes back, at the end of this run, to where it was started from
+  if {!$inside_} { set ::replay_kb_began {} ; set kbhome_ [replay_kb_home] ; trace add variable kbhome_ unset [list replay_kb_back $kbhome_] }
   ## the file the door's chooser has just given (a line `replay_action_log_dialog` of an older
   ## log, or of a typed line of several commands, met by a replay: the chooser opens and a
   ## person answers it) is that person's choice now, and asks no record
@@ -27522,6 +27686,7 @@ proc replay_action_log_run {path {bytes {}} {sum {}}} {
     set bytes [lindex $rec_ 0]
   }
   incr ::replay_door_began                        ;# issue 2294: from here the file's lines run
+  if {!$inside_} { set ::replay_kb_began [clock milliseconds] }   ;# issue 2329: the door's own questions are answered by now
   if {$inside_ || [replay_door_by_hand [info level]]} { replay_door_tool_given_up }   ;# issue 2303
   ## issue 2233: the line a session that ends inside this replay writes first names the file
   ## with its record (replay_quit_line_under_way): the record of the door a hand gave, and

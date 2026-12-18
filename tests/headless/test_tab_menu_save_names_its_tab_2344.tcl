@@ -53,6 +53,10 @@
 #   L2     (issue 2346) the mirror: `Open schematic` on such a cell's symbol
 #   L3     (issue 2346) a guard: views side by side in one folder, and a cell in folders whose
 #          other view is not there, are offered the file they were offered before
+#   L5 L6  (issue 2346) the tab of a new cell's still empty schematic: what the menu offers, and
+#          the pick
+#   L7-L10 (issue 2346) the other view is not there yet: in a library with view folders nothing
+#          is opened and one sentence names the door for a new view; in one folder as before
 #   L4     (issue 2346) a guard: the other view both beside the tab's own file and in the folder
 #          beside: the one beside is offered, as before
 #   D1 D2  a guard: `Detach to window` on a tab that is not in front names its tab in its own
@@ -102,6 +106,14 @@ proc fixture {name} {
     file mkdir [file join $dir lib $cell $view]
     wfile [file join $dir lib $cell $view $cell$ext] $body
   }
+  # a NEW cell's still EMPTY schematic (a sheet with no device yet): cellf in folders with no
+  # symbol, cellg in folders with its symbol in the folder beside; t4 with no symbol and t5
+  # with its symbol beside, in one folder
+  foreach {cell view ext body} [list cellf schematic .sch $::head cellg schematic .sch $::head cellg symbol .sym $::SYM] {
+    file mkdir [file join $dir lib $cell $view]
+    wfile [file join $dir lib $cell $view $cell$ext] $body
+  }
+  wfile [file join $dir t4.sch] $::head ; wfile [file join $dir t5.sch] $::head ; wfile [file join $dir t5.sym] $::SYM
   set f [open [file join $dir library.defs] w]
   puts $f "DEFINE devices [file join $::repo xschem_libs_newsym devices]"
   puts $f "DEFINE colib $dir"
@@ -412,6 +424,35 @@ if {!$GUI} {
   fxput $FX $fx0
   check "T2344-L4 A GUARD, THE FILE BESIDE THE TAB'S OWN WINS WHERE IT IS THERE: a cell whose symbol lies beside its schematic AND in the folder `symbol` beside is offered the one beside, as before; the mirror the same (status; the entry and its file for each of the two tabs)" \
     $r [list 0 [list {Open symbol: lib/celld/schematic/celld.sym} {Open schematic: lib/celle/symbol/celle.sch}]]
+  set r [child l5 0 $FX tb.sch "foreach f \[list \[file join \$fx lib cellf schematic cellf.sch\] \[file join \$fx lib cellg schematic cellg.sch\] \[file join \$fx t4.sch\] \[file join \$fx t5.sch\]\] { ciw_type \"xschem new_schematic create {} \$f\" ; rep \"the sheet that came: \[file tail \[xschem get schname\]\] devices \[xschem get instances\] kind \[xschem get netlist_type\]\" }\nciw_type {xschem new_schematic switch .drw}\nupdate\nforeach t {.tabs.x1 .tabs.x2 .tabs.x3 .tabs.x4} { rep \[menu_offers \$t\] }\nleave"]
+  fxput $FX $fx0
+  check "T2344-L5 THE TAB OF A NEW CELL'S STILL EMPTY SCHEMATIC (no device yet), in a library that keeps a cell's views in folders (with no symbol yet, and with its symbol in the folder beside) and in one folder (the same two): the engine answers `symbol` for such a sheet, and THE TAB'S MENU OFFERS `Open symbol` WITH THE FILE IT OFFERS FOR A SCHEMATIC THAT HOLDS DEVICES (it offered `Open schematic` with the tab's own file, which led nowhere) (status; the four sheets as they came; the entry and its file for each of the four tabs)" \
+    $r [list 0 [list {the sheet that came: cellf.sch devices 0 kind symbol} {the sheet that came: cellg.sch devices 0 kind symbol} {the sheet that came: t4.sch devices 0 kind symbol} {the sheet that came: t5.sch devices 0 kind symbol} {Open symbol: lib/cellf/schematic/cellf.sym} {Open symbol: lib/cellg/symbol/cellg.sym} {Open symbol: t4.sym} {Open symbol: t5.sym}]]
+  set r [child l6 0 $FX tb.sch "ciw_type \"xschem new_schematic create {} \[file join \$fx lib cellg schematic cellg.sch\]\"\nciw_type {xschem new_schematic switch .drw}\nupdate\nset e \[menu_pick .tabs.x1\]\nrep \"after the entry `\$e`: \[sheet\]\"\nleave"]
+  fxput $FX $fx0
+  check "T2344-L6 THE PICK ON SUCH A TAB (a cell in folders, its schematic still empty, its symbol in the folder beside): `Open symbol` makes a tab with the cell's own symbol (status; the sheet in front after the pick)" \
+    $r [list 0 [list {after the entry `Open symbol`: front .x2.drw lib/cellg/symbol/cellg.sym kind symbol devices 0 lines 6}]]
+
+  # ── the other view is not there yet ──
+  set SEEN "rep \"after the entry `\$e`: \[sheet\] ; places \[llength \[xschem windows\]\] ; the Command window names the Symbol menu's entry and then the Library Manager's \[said {Make one with Symbol > `Make symbol from schematic` (with this cell's schematic in front), or in the Library Manager: right-click the cell, then `New view}\], the Library Manager's alone \[said {nothing was opened. Make one in the Library Manager: right-click the cell, then `New view}\] ; the status line names the Symbol menu's entry \[string match {*(Symbol > Make symbol from schematic)*} \[.statusbar.1 cget -text\]\], the Library Manager's \[string match {*(Library Manager: New view*} \[.statusbar.1 cget -text\]\]\"\nleave"
+  foreach {n tag f kind what} {
+    L7 l7 lib/cellf/schematic/cellf.sch symbol {a new cell's still empty schematic, no symbol yet}
+    L8 l8 lib/cellb/schematic/cellb.sch symbol {a schematic that holds a device, no symbol yet}
+    L9 l9 lib/cellc/symbol/cellc.sym schematic {a symbol whose cell has no schematic yet}
+  } {
+    set r [child $tag 1 $FX tb.sch "ciw_type \"xschem new_schematic create {} \[file join \$fx $f\]\"\nciw_type {xschem new_schematic switch .drw}\nupdate\nset e \[menu_pick .tabs.x1\]\n$SEEN"]
+    set made [fxdiff $fx0 [fxget $FX]] ; fxput $FX $fx0
+    set other [file join [file dirname $f] [file rootname [file tail $f]][expr {$kind eq {symbol} ? {.sym} : {.sch}}]]
+    lassign [expr {$kind eq {symbol} ? {1 0} : {0 1}}] sy lm
+    check "T2344-$n IN A LIBRARY THAT KEEPS A CELL'S VIEWS IN FOLDERS, $what: `Open $kind` OPENS NOTHING (it made an empty sheet named in the folder of the tab's own view, where a save would have put the new view) and says the one sentence that names the door for a new view (for a symbol the Symbol menu's entry that makes one from the schematic, then the Library Manager's; for a schematic the Library Manager's); the log holds the comment of a door that did nothing (status; the report; the comment; a live line that makes a tab for it; files changed)" \
+      [list [lindex $r 0] [lindex $r 1] [lsearch -all -inline -glob [loglines $tag] "# declined: *$other*"] [lsearch -all -inline -glob [loglines $tag] "xschem new_schematic create 1 *$other*"] $made] \
+      [list 0 [list "after the entry `Open $kind`: front .drw tb.sch kind spice devices 1 lines 0 ; places 2 ; the Command window names the Symbol menu's entry and then the Library Manager's $sy, the Library Manager's alone $lm ; the status line names the Symbol menu's entry $sy, the Library Manager's $lm"] [list "# declined: xschem new_schematic create 1 $other"] {} {}]
+  }
+  set r [child l10 1 $FX tb.sch "ciw_type \"xschem new_schematic create {} \[file join \$fx t4.sch\]\"\nciw_type {xschem new_schematic switch .drw}\nupdate\nset e \[menu_pick .tabs.x1\]\n$SEEN"]
+  fxput $FX $fx0
+  check "T2344-L10 (guard) THE TWO VIEWS IN ONE FOLDER, no symbol yet: `Open symbol` makes the empty sheet beside the tab's own file, as before, and says nothing (status; the report; the line that makes the tab)" \
+    [list [lindex $r 0] [lindex $r 1] [lsearch -all -inline -glob [loglines l10] {xschem new_schematic create 1 *t4.sym*}]] \
+    [list 0 [list {after the entry `Open symbol`: front .x2.drw t4.sym kind symbol devices 0 lines 0 ; places 3 ; the Command window names the Symbol menu's entry and then the Library Manager's 0, the Library Manager's alone 0 ; the status line names the Symbol menu's entry 0, the Library Manager's 0}] [list {xschem new_schematic create 1 t4.sym}]]
 
   # ── a guard: the menu's other entry that writes a line names its tab itself ──
   set r [child d1 1 $FX tb.sch "${EDITED}tab_ctx_cmd .tabs.x1 detach\nupdate\nrep \"after the detach: front \[xschem get current_win_path\] \[file tail \[xschem get schname\]\]\"\n$SESS"]

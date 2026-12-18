@@ -45,8 +45,10 @@ into a flat file dialog; that is replaced by a proper instance-creation tool.
 - **Remove** `Tools ▸ Insert symbol`.
 - **Add** `Edit ▸ Create Instance` → opens the new Create Instance browser.
 - New dispatcher command **`xschem create_instance`** (the menu, the key binding,
-  and replay all go through it). Like `xschem library_manager` it is logged
-  (`log_action`) so the launch is replayable and bindable, and it is a singleton
+  and a script all go through it). It is bindable, and it leaves the comment
+  `# form opened: xschem create_instance` in the session log (issue 2329: it was a
+  live line as `xschem library_manager` is, and a log given again ended with the
+  form up, which the session had closed), and it is a singleton
   that raises+focuses an already-open form (reusing the `focus -force` +
   withdraw/deiconify pattern from `doc/claude/specs/library_manager_launch.md`).
 - **`cadence_style_rc`** binds the key **`i`** to it:
@@ -83,7 +85,8 @@ A **new, dedicated, modeless** toplevel — separate from the Library Manager.
   (the `raise_to_front` pattern), so the key binding is idempotent.
 
 ### 3.3 Logging / replay
-- The launch logs `xschem create_instance` (CIW + `Xschem.log`).
+- The launch logs the comment `# form opened: xschem create_instance` (CIW + `Xschem.log`;
+  it was the live line until issue 2329: given again, that line left the form up).
 - The placement itself is already replayable: the interactive drop logs a concrete
   `xschem instance {...}` from `callback.c` (see `test_action_log_libmgr.tcl` AL9),
   so no extra command-level logging is added for Create (that would duplicate the
@@ -158,8 +161,8 @@ CI1–CI12 (updated for the §6 two-dialog design):
   (asserted structurally — the legacy dialog is modal, not invoked).
 - CI12 recursion guard: a cell may not be placed in its own schematic, nor an
   ancestor in a descendant; a cell not in the stack still arms.
-- (= AL11 in `test_action_log_libmgr.tcl`, run with `--logdir`): launching logs a
-  replayable `xschem create_instance` line.
+- (= AL11 in `test_action_log_libmgr.tcl`, run with `--logdir`): launching logs the
+  comment `# form opened: xschem create_instance` and no live line (issue 2329).
 
 **Manual eyeball (per the focus lessons):** that the floating form does not steal
 the placement clicks, and that cross-window focus on launch behaves — WM-arbitrated,
@@ -193,7 +196,7 @@ holds two cooperating namespaces.
   **View Name**, **Instance Name** — styled with the slick property-form fonts
   (`slickprop::init_fonts` → `slickPropLabel`/`slickPropValue`), plus a **Browse…**
   button and a **Legacy Xschem** / **Close** button row. `xschem create_instance`
-  opens it (logged, singleton, `raise_to_front`).
+  opens it (a comment in the log, singleton, `raise_to_front`).
 - **It owns the placement lifecycle.** There is **no Place button** — placement is a
   canvas click. Whenever the fields resolve to a real symbol view, the symbol is
   armed for a live preview (`ciform::arm` → `xschem place_symbol <sym> [name=…]`):

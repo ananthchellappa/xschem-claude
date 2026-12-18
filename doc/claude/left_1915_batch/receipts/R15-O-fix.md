@@ -2876,3 +2876,947 @@ checks)` and its two `skip:` lines (`O/p8/final_disp.out`, `O/p8/final_--logdir.
 (`O/p8/stamp_nogui.out`); `tclsh tests/headless/issue_stamp.tcl`: `ISSUE-STAMP: ok (0
 problems)`. Nothing else was run in this pass. The guard never waited. No commit, no signal
 sent, no permission check refused a step.
+
+# Part 3: a form's own line in the session log: the Descend form given up or refused, the opening of the form Create Instance (issue 2329)
+
+18 December 2026, on `/home/analog/g15o` at `fcc8b7179` (clean and built at the start). Not
+committed. The choices named below are the driver's, taken on the user's page under the
+user's standing words; the user can overrule each. Folder of this part:
+`/home/analog/gbs15/R15/O/p9/`.
+
+## The answer the brief asks for first
+
+**A symbol that was picked in the form and put down IS put at the same place by a replay.**
+The put-down has its own line (`xschem instance <symbol> <x> <y> <rot> <flip> <attributes>
+selected`), and that line alone makes the instance. Measured on the copy before any change
+(rows `I3`, `I4` of the new suite; `today_why.txt`, sessions `i3`, `i4`): the session's log is
+`xschem create_instance`, `xschem instance blk.sym 640 -260 0 0 name=x2 selected`, `xschem
+unselect_all 1 start`; given again in a fresh xschem the sheet holds `x2 blk.sym 640 -260 0
+0`, nothing is selected, nothing is on the pointer, as the session. What differed was the
+form: up after the replay, closed in the session. The roads `iform-*` of issue 2303's suite
+hold the same (they pass before and after). So there is no finding of that kind; the cure is
+one writer.
+
+## Measured first, on the copy before the cure
+
+Each session a fresh xschem with its own log (`--logdir`), the entry pressed through the
+menu's own command, the form answered by its own buttons, then the log's lines; the log then
+given again in one more fresh xschem through `replay_action_log_run`, where a Descend form
+that comes and waits is noted and closed so that the row ends. `O/p9/today_why.txt` (the rows'
+sessions) and `O/p9/today_why2.txt` (with the sessions run for their lines alone):
+
+| the session | its log | given again |
+|---|---|---|
+| `d1` the block clicked, Edit > `Push schematic`, `Cancel`, Delete | click, `hi_descend`, `xschem delete` | `stood at {.hi_descend}` |
+| `d3` the same while the header's `Text input` waits | the same | the same |
+| `d5` a run's mark and `Text input`, `New tab` then `OK`: the busy sentence, no tab, `Already open` not asked | the same | the same |
+| `d7` the same with `New window` | the same | |
+| `d14` a window busy with two commands: no form comes | the same | |
+| `d9` `hi_descend` typed in the Command window, `Cancel` | the same | `stood at {.hi_descend}` |
+| `d8` the form's key (`by_hand {hi_descend}`), `Cancel` | click, `xschem delete` | |
+| `d12` `OK`, `Current window`, busy | click, `# declined: xschem descend`, `xschem delete` | |
+| `d11` `OK`, `Current window`, free | click, `xschem unselect_all`, `xschem descend -inst x1 1 -mode edit` | |
+| `d13` `OK`, `New tab`, free | click, `xschem unselect_all`, `hi_descend_newwin x1 {schematic schematic blk.sch} tab 1 edit` | |
+| `i1` a resistor clicked, `xschem create_instance`, Escape, Delete | click, `xschem create_instance`, `xschem delete` | ends with `forms {.ciform}` |
+| `i5` Edit > `Create Instance`, Escape, Delete | the same | |
+| `w7` `xschem create_instance` typed, Escape, Delete | the same (the line once) | |
+| `i3` the form, a symbol picked and put down, Escape | `xschem create_instance`, `xschem instance blk.sym 640 -260 0 0 name=x2 selected`, `xschem unselect_all 1 start` | the same sheet, `forms {.ciform}` |
+| `i7` that xschem gives a copy of its own log again | | `a symbol is on the pointer 1, forms {.ciform}, devices 6` |
+| `w3` a symbol picked and given up by Escape | `xschem create_instance` | `forms {.ciform}` |
+| `w1` a symbol left on the pointer at the session's end | `xschem create_instance` | nothing on the pointer, `forms {.ciform}` |
+| `w5` Edit > `Push schematic` with nothing selected (a pick is armed), the block clicked, `Cancel`, a resistor clicked and deleted | `hi_descend`, click, `xschem delete` | the resistor gone, and `in hand 65536`: the pick still armed |
+| `w10` a wire typed in the Command window while the Descend form waits (by a script), `Cancel`, Delete | click, `xschem wire 0 0 50 0`, `xschem delete` | as the session |
+
+**The writers, by name, and since when** (`git log -S`):
+
+- the live `hi_descend`: `::menu_invoke_logged` (`src/action_registry.tcl`), the wrapper of
+  every menu pick: `xschem log_action $cmd` where the pick emitted nothing, did not raise and
+  does not begin a gesture. The form given up returns 0 from `hi_descend_dialog_body` and told
+  nobody; the busy refusal of `New tab` / `New window` goes through `newwin_busy_refusal` and
+  `newwin_press_not_logged`, which tells `menu_action_logged` and `ciw_exec` and not this
+  wrapper; `tab_door_run` is not on that road (the door is called by the form's proc). Since
+  `0e6cb3cb7` (29 August 2026, issue 0930); the entry is of `69bbe8c0c` (26 June 2026).
+  Items S and U of this batch did not change that statement (issue 2342 added the palette's
+  and the Help entries' commands to `::menu_pick_begins_gesture`; issue 2327 the settings'
+  lines and the pick inside a pick).
+- the typed `hi_descend`: the Command window (`ciw_exec`), which writes the typed line where
+  nothing told it otherwise.
+- **the form's own key writes no line** (`hi_descend_keybind_script`: `by_hand {hi_descend}`,
+  no wrapper), so nothing was wrong on that road. In the user's key set the key is `e`
+  (`hi_descend_key`; driven by hand below). Shift-E, which opened no form in the look's one
+  try, and Ctrl-x (`cadence::descend_into_inst`) were not driven here.
+- the live `xschem create_instance`: the command itself, `log_action("xschem
+  create_instance")` in the `create_instance` branch of the dispatcher (`src/scheduler.c`),
+  before the form comes up and whatever comes of it; the lcv argument was never in the line.
+  Since `663daf0bb` (20 June 2026, the commit that made the command).
+
+## What is built
+
+The whole code change is `O/p9/part3_code.diff` (three files; 95 lines of diff).
+
+1. **`hi_descend_dialog` (`src/xschem.tcl`)**, after the form's body has answered:
+
+   ```tcl
+   if {[string is false -strict $res] && ![catch {xschem log_action -emitted} e_] && !$e_} {
+     catch {door_press_declined hi_descend}
+   }
+   ```
+
+   `door_press_declined` is the tree's helper for a door that did nothing: the menu's entry
+   (wrapper `menu_invoke_logged`, own command `hi_descend`) gets `# declined: hi_descend`, a
+   line typed in the Command window its comment, a press with no wrapper (the key, the click
+   of the pick) nothing. The test of `-emitted` keeps what a refusal wrote itself as the only
+   line (`# declined: xschem descend`, the door's own comment of a tab taken down again).
+2. **`hi_descend` (`src/xschem.tcl`)**, where the window is busy with two commands and the
+   command returns with no form:
+
+   ```tcl
+   if {![llength $args]} { catch {door_press_declined hi_descend} }
+   ```
+3. **The `create_instance` branch of the dispatcher (`src/scheduler.c`)**:
+   `log_action("# form opened: xschem create_instance");` in the place of
+   `log_action("xschem create_instance");`, with the comment that says why; the branch's
+   header comment says "It leaves a comment in the session log" where it said "Logs itself so
+   the launch is replayable".
+4. Two comments that described the live line were brought up to date: the block over
+   `put_down_selects()` (`src/scheduler.c`) and the block of `start_let_go_scope()`'s rule
+   (`src/save.c`), one sentence each. No code there.
+5. The suite `tests/headless/test_form_given_up_is_no_live_line_2329.tcl`, registered in
+   `dcases` before `test_no_untitled_litter`; the issue file; three rows of other suites
+   turned (below); three sentences of `doc/claude/specs/cadence_create_instance.md` that said
+   the launch is a replayable line.
+
+## Rows, and how each was seen red
+
+`O/p9/red_disp.out` (00:36, the copy as it stood, nothing changed): `16 FAILED (3 passed)`:
+`D1` to `D10`, `D12`, `I1` to `I5`. In that run the guards `D8` and `D12` were red only by a
+constant of mine in the expected end (the fixture's device names, `devices/res.sym` for
+`devices/res`); their log lines were the ones they have now (`today_why.txt`). The red of the
+others is the lines of the table above.
+
+`O/p9/red_disp3.out` (00:42, the cure of `hi_descend_dialog` in, the line of the window busy
+with two commands switched off, the engine not built yet): `8 FAILED (14 passed)`: `D14`
+(`hi_descend` live), `I1` to `I7` (the live `xschem create_instance`; `I2`, `I4` the form up;
+`I7` `a symbol is on the pointer 1, forms {.ciform}, devices 6`). `D1` to `D13` and `Z` green.
+
+`O/p9/after_disp.out` (00:42:55, all in, built): `ALL PASS (22 checks)`.
+
+Two rows were written after the cure and were never seen red: `D15` (the form given up,
+Delete, the key `u`; that log given again) and `I8` (a symbol put down, Escape, the key `u`;
+given again), the "one key further on" of the common rules. With them the suite has 24
+checks.
+
+## Rows of other suites turned (they quoted the live line)
+
+`/usr/bin/grep -rn create_instance tests/` before the change; three places quoted the line as
+a line of the log:
+
+- `AL11` of `tests/headless/test_action_log_libmgr.tcl` ("launch logs replayable `xschem
+  create_instance`"): now the comment, and no live line. This suite is not registered
+  (`full_audit.sh` runs it with its own start line); run by hand (below): `ALL PASS`, 13
+  `ok:` lines.
+- the `create_instance` line of the list of `tests/headless/test_selflog_grep_guard.tcl`: the
+  pattern is the comment's now.
+- `L11` of `tests/headless/test_put_down_selects_2303.tcl`: red on the session-log arm after
+  the change (`1 FAILED (430 passed)`, `O/p9/runs/test_put_down_selects_2303.logdir.out` of
+  00:45), its expected first line is the comment now. Its roads `iform-*` did not move.
+
+No sentence the product says was respelled.
+
+## In the user's form, with a real pointer and real keys
+
+The user's start line, key set and settings, tabs on, the bench of the tree's own library on
+a private display (the runner of part 2, `O/p4/hand/run.sh`, throwaway HOME; probe
+`O/p9/hand/o3.tcl`; reports `O/p9/hand/o3_*.txt`). Real: every click, key and menu pick. By
+script: the reads, and the copy of the session log into my folder before the quit. Each log
+then given again in a fresh start by Tools > `Replay action log...` (real clicks, the file's
+name typed, Return).
+
+| the road | the session's new lines | given again |
+|---|---|---|
+| the block clicked, Edit > `Push schematic`, `Cancel`, Delete | click, `# declined: hi_descend`, `xschem delete` | the block gone, 25 devices as the session, no form |
+| Shift+B (`Text input` waits, the window's count 1), Edit > `Push schematic`, `Cancel`, `Text input` cancelled, Delete | the same | the same |
+| the same, `New tab` then `OK`: the status line says `Close the dialog of the command under way first, or let it end (Descend)`, no tab | the same | the same |
+| the same with `New window` | the same | the same |
+| the key `e`, `Cancel`, Delete | click, `xschem delete` | |
+| the block clicked, the key `i` (the keyboard is in the form's `Library Name` field), Escape, Delete | click, `# form opened: xschem create_instance`, `xschem delete` | the block gone, no form |
+| a click on the sheet, the key `i`, the block's own library, cell and `symbol` typed, a click on the sheet, Escape | `# form opened: xschem create_instance`, `xschem instance <lib>/<cell> 1170 -620 0 0 name=x2 selected` | `x2` of that cell at 1170 -620, no form |
+| the same up to the symbol on the pointer, the session left there | `# form opened: xschem create_instance` | 26 devices, nothing on the pointer, no form |
+
+Two things of these runs that are not the cure's:
+
+- the copy of the log was taken before the session ended, so the line that lets the
+  selection go at the end (`xschem unselect_all 1 start`, written at the next line or at the
+  end: issue 2303) is not in the copy of the put-down's road; that replay ends with `x2`
+  selected where the session had let it go. The suite reads the log after the session ended
+  (`I3`, `I4`: equal ends).
+- **after every one of these replays the keyboard is in the Library Manager's list**, and a
+  key `w` pressed then starts no wire: finding F1 below.
+
+**A line typed while the Descend form waits** (`O/p9/hand/o3_typed_while.txt`): the form
+holds the grab and the keyboard; `xschem wire 800 -100 900 -100` and Return typed with real
+keys went to the form, the Return answered its `OK`, and the way down was made (`xschem
+descend -inst x1 1 -mode read` in the log); the Command window gained nothing (its field was
+not in view at that moment, so no click was made into it).
+
+Not driven by hand: Escape and the window's close button on the Descend form; `hi_descend`
+typed in the Command window (rows `D9`, `D10` drive it by the Command window's own field);
+the form of `q` answered `OK` after the roads; redo; Windows.
+
+## Other forms that write their opening as a live line
+
+By the same search (a dispatcher branch that logs itself before it brings its form up: one
+more, `library_manager`; and the wrapper's line for an entry whose command brings a form up
+and writes nothing). Census `O/p9/probe/census.tcl`, results `O/p9/probe/census.txt`: 41
+entries of the menu bar, each in a fresh xschem with the block selected, every window that
+came closed, the log's new lines read; where a window came and a live line was written, that
+line given again in one more fresh xschem.
+
+- **The replay WAITS at the form** (15): Properties > `Edit Header/License text`; Tools >
+  `Insert text`, `Insert JPG/PNG/SVG image`; Symbol > `Set symbol width`, `Make symbol from
+  schematic`; View > `Set snap value`, `Set grid spacing`, `Set line width`, `Set grid point
+  size`; Options > `Crosshair size`; Simulation > `Set netlist Dir`, `Set top level netlist
+  name`, `Set netlist / graph / annotation precision`; File > `Merge`; Highlight > `Set
+  schematic to compare and compare with`.
+- **The replay goes on and LEAVES the window up** (12): Tools > `Library Manager`, `Net
+  highlight styles...`, `Calculator`, `Results Display Window`, `Execute TCL command`, `Launch
+  ASE-L`; Properties > `View`; Symbol > `Place symbol pin`, `Add Wire Label`; View > `Visible
+  layers`; Simulation > `Configure simulators and tools`; File > `Component browser`.
+- A comment already, nothing to wait at: Properties > `Edit` (`# xschem edit_prop current —
+  Edit Properties form opened (non-replayable)`), File > `Open`, `Save as`, Tools > `Replay
+  action log...` (`# declined: ...`), View > `Other...` of the dim amount.
+- No window came: Tools > `OP Analyzer`, `Show in Signal Browser` (each says why on a block),
+  Symbol > `Place net wire label`, `Place schematic input port` (a thing on the pointer),
+  Options > `Half Snap Threshold`.
+- Not measured: Tools > `Search` and View > `Change current layer color` (the session stood
+  after the window was closed by the script and ended at its `timeout 40`).
+
+Nothing was built for them.
+
+## Choices of my own
+
+1. **The rule of the Descend form.** Asked: the narrow case (`Cancel`; `New tab` / `New
+   window` refused in a busy window) writes a comment. Chose: ONE test where the form's body
+   has answered ("it answered no and no line was written for the press"), which also covers,
+   by the code, a block with no view, another tab in front at `OK`, a full house, `Already
+   open` answered Cancel and the refusal for the bench's autosave file: each left the same
+   live line. Other: a call at `Cancel` and a second one for the two destinations (two sites
+   and a test of the destination). Undo: narrow the test in `hi_descend_dialog`.
+2. **A window busy with two commands.** Asked: nothing. Chose: the command's silent return
+   there tells the wrapper too (row `D14`, red first), since it is the same entry, the same
+   line and the same wait at a replay. Other: leave. Undo: take the line out of `hi_descend`.
+3. **The opening of Create Instance is a comment in EVERY case.** Asked: "a form opened and
+   closed with nothing picked leaves a comment line". Chose: the command's own line becomes
+   the comment whatever comes of the form, the one writer that cures it: any live opening
+   makes a replay end with the form up. Other: a comment only where nothing was put down (a
+   second writer at the form's close, and a note of what was put down).
+4. **The comment's wording**, `# form opened: xschem create_instance`. Other: the wording the
+   Edit Properties form has (`# xschem edit_prop current — Edit Properties form opened
+   (non-replayable)`); its dash is not ASCII, and this line is a C string.
+5. **The suite is registered on the display arm alone** (every row needs the forms); without
+   a display it prints its `skip:` lines and `OVERALL: ok (0 checks)`.
+6. **No tip-of-the-day question**: no key, entry or sentence changes; the Command window
+   shows a comment where it showed the live line.
+7. **With `A2329_WHY=<a file>` the suite runs eleven more sessions for their lines alone**
+   (no check), the instrument of the table above.
+8. **`test_action_log_libmgr` was run by `gated_xschem.sh --pipe -q --logdir <a folder under
+   my temp folder>` with `XSCHEM_AL_LOGDIR`**, the one start of mine that is not in the
+   prescribed form (`--nolog`): the suite needs its log, and `run_suites.sh` does not give it
+   that variable.
+
+## Gaps I know of
+
+- Escape and the window's close button on the Descend form are covered by the code alone
+  (they leave the form by the way `Cancel` does); no row presses them.
+- The roads of choice 1 beyond the driven ones (no view, another tab in front, a full house,
+  `Already open` Cancel, the autosave refusal) have no row.
+- `D14` raises the window's count by `xschem set semaphore`, as the suite of issue 2111 does;
+  two commands that wait for real were not driven for it.
+- The busy rows mark the window by `xschem wait_mark` and call the header's form by its proc;
+  the real key (Shift+B) was driven by hand only.
+- No replay row for `D7` and `D14` (their logs are line for line `D5`'s).
+- A log given again inside a session that is itself logged (what the comment adds to the
+  outer log) was not looked at.
+- Windows was not driven.
+
+## Findings
+
+### F1 MEDIUM, older, in the user's form (not built; DECIDE): a log of the user's start begins with `xschem library_manager`, and after a replay the keyboard is in the Library Manager
+
+The user's start has the Library Manager up, and its opening is the log's first line, live
+(`xschem library_manager`, the `library_manager` branch of the dispatcher). By hand, 8 of 8
+replays by the door in a fresh start of a log with that first line: afterwards the keyboard is in the Library Manager's
+list (`.libmgr.pw.lib.lb`), the Command window's last line is `window 2 activated: Library
+Manager`, and the key `w` starts no wire. The same log with that one line taken out
+(`O/p9/hand/o3_nolm_again.txt`): the keyboard is in the sheet and `w` arms the wire. It is
+card 563's own symptom ("a key pressed then goes into the form, not to the sheet") through
+another form. One writer would cure it (that branch's two `log_action` lines); not built: the
+brief lists the other forms and builds nothing for them.
+
+### F2 MEDIUM, older (not built; DECIDE): Edit > `Push schematic` with nothing selected leaves the live `hi_descend`, and a replay ends with the pick armed
+
+With nothing selected the entry arms a pick (`hi_descend_pick_arm`) and answers 1, so the
+wrapper writes `hi_descend`. The click that names the block and the form's answer write
+nothing. Given again (`w5`, `w6`, before and after this change): the line arms the pick
+again, the lines after it run, and the replay ends with the pick armed (`in hand 65536`),
+which the session had ended: the next click in that xschem is taken for the pick. The cure
+would be the wrapper's rule for a pick that only begins a gesture (`::menu_pick_begins_gesture`,
+issue 2045), a second writer: not built.
+
+### F3 LOW to MEDIUM, older (not built; DECIDE): 15 entries at whose form a replay waits, 12 whose window it leaves up
+
+The list above. The ones a replay waits at are the first thing's defect on other entries
+(the session went on; the replay does not until somebody answers the form).
+
+### F4 LOW, measured, nothing built (the card says so): a symbol left on the pointer at the session's end
+
+The log holds no line for a symbol taken on the pointer and not put down. A replay ends
+with nothing on the pointer; before this change it also ended with the form up, its fields
+empty; now with no form. A symbol picked and given up by Escape leaves the same one line.
+
+## What the driver must decide
+
+1. F1: the Library Manager's opening line (`comment` as Create Instance now; `leave`).
+2. F2: the pick armed by Edit > `Push schematic` (`gesture`; `leave`).
+3. F3: the other forms (`leave`; `waiting-ones`; `all`).
+4. Choices 1 and 2: the breadth of the Descend form's rule (as built; `narrow`).
+5. Choices 3 and 4: the opening of Create Instance always a comment, and its wording.
+6. Choices 5 and 6: the suite on the display arm alone; no tip-of-the-day question.
+
+
+## The build
+
+`make -C src`, serial, niced, behind the guard (00:42): `src/scheduler.c` and `src/save.c`
+compiled, the binary linked, status 0, no warning line (`O/p9/make.out`); `make -q` 0. The
+binary of the runs below is that one (`O/p9/batch_head.txt`: 00:42:30).
+
+## The runs on the copy as it stands
+
+Through `tests/headless/run_suites.sh` on a private display, one start at a time, each behind
+the guard, niced.
+
+- **This part's suite**, after its last change (01:16 to 01:17; `O/p9/final_disp.out`,
+  `final_disp--nogui.out`, `final_disp--logdir.out`): with a display `ALL PASS (24 checks)`,
+  with the session log on `ALL PASS (24 checks)`, without a display `ALL PASS (0 checks)` and
+  its two `skip:` lines.
+- **The family on three arms** (01:05 to 01:11; `O/p9/batch.txt`, `O/p9/runs/`): 33 suites,
+  99 runs. The brief's list (the suites of issues 2303, 2313, 2328, 2342, 2344, 2111, 2292
+  and the four `test_replay_door*`) and this part's suite: every run PASS (the suite of issue
+  2303 with the log on `ALL PASS (431 checks)` after `L11` was turned). The neighbours of the
+  changed procs (21 suites: the Descend form's, the instance form's, the way down's, the
+  context menu's, the self-log guard): PASS but for three suites that are NOT registered and
+  answer the same on the base (`/home/analog/g15l`, clean at `fcc8b7179`, read and run only:
+  `O/p9/before_*.out`): `test_altf5_ciw` (with a display PASS; with the log on `FAIL - un-bound
+  Alt-F5 no longer raises CIW`, the same on the base; without a display no banner, the same),
+  `test_cadence_descend_newwin_ro` (no banner on any arm, the same on the base),
+  `test_create_instance` (with a display and with the log on `ALL PASS`; without a display no
+  banner, the same). Three suites skip themselves without a display
+  (`test_cmdmode_descend_0201`, `test_sod_pick_no_select_0204`, `test_context_menu_log`).
+- **Fences** on two arms (01:11 to 01:15; `O/p9/batch_fences.txt`): `test_startup_quiz`,
+  `test_home_isolation`, `test_issue_stamp`, `test_registered_banner_1626`,
+  `test_suite_watchdog_1403`, `test_no_untitled_litter`: 12 runs PASS.
+- `test_action_log_libmgr` (not registered) by its own start line (choice 8): `ALL PASS`
+  (`O/p9/al_libmgr.out`).
+- `tclsh tests/headless/issue_stamp.tcl`: `ISSUE-STAMP: ok (0 problems)`.
+- `tclsh /home/analog/gbs15/R15/check_lists.tcl /home/analog/g15o`: `terminators: 2 (want
+  2)`, `hcases: 604 entries`, `dcases: 594 entries` (one more: this suite), both ending at
+  `test_no_untitled_litter`, `dups=0`, `stray entries outside the lists: 0`, `quiz:
+  complete=1 questions=631`.
+
+The whole regression was not run (not this part's to run).
+
+## About my own runs (part 3)
+
+- Own work 00:24:31 to 01:20 by `date` (about 56 of the 130 minutes); the guard waited 1 s in all.
+- **One breach of "one process tree at a time", mine**: from 01:12 to 01:14 four short runs
+  on the base copy (`O/p9/before_*.out`) ran beside the fences batch, which was still under
+  way: I read the family list's `BATCH-END` line as the end of both lists. The fences that
+  ran meanwhile (`test_home_isolation` with a display, `test_issue_stamp`,
+  `test_registered_banner_1626`) are PASS; nothing was run again for it.
+- Two hand runs ended at their own `timeout 120` (00:54 to 00:58: the first tries of the busy
+  roads): the form of a real Shift+B waits inside the key's own handler, and my probe's next
+  step stood behind it; the probe now does those steps from inside that wait. Two sessions
+  of the census ended at their `timeout 40` (forms whose wait does not end when a script
+  closes their window). Each left an `xvfb-run.*` folder or nothing; my temp folder
+  (`/home/analog/t15/o`) is empty again (my session logs, the folder of choice 8 and the two
+  `xvfb-run.*` folders removed by their literal names).
+- No commit, no signal sent, no agent of my own, no permission check refused a step.
+  Nothing was started on the user's screen; no schematic of the tree was saved (the hand
+  runs answered `No` at the quit's question). `/tmp/Xschem.log*` was read only: the newest
+  is `/tmp/Xschem.log` of 17 December 20:36:51, not mine. Autosave files in the copy: 0.
+- `git status --short` of the copy: `src/save.c`, `src/scheduler.c`, `src/xschem.tcl`,
+  `doc/claude/specs/cadence_create_instance.md`, `tests/run_regression.tcl`, three turned
+  suites, and new: the suite, the issue file (and this receipt's part).
+
+## Repair pass after the second reading (18 December): part 3
+
+Rulings 9 to 17 of `/home/analog/gbs15/R15/rulings15_O3.md`, in the brief's order (9, 10, 13,
+11, 12, 15, 17, 16, 14). Folder `/home/analog/gbs15/R15/O/p10/`. Before copy:
+`/home/analog/g15j` (`fcc8b7179`), run through `XSCHEM=/home/analog/g15j/src/xschem`.
+
+## What is built (repair pass)
+
+**Ruling 9, the keyboard after a replay (cure (b), second form; cure (a) not built).**
+`src/xschem.tcl`: `replay_kb_home`, `replay_kb_target`, `replay_kb_give`, `replay_kb_back`,
+`replay_kb_back_late`, the list `::replay_kb_late`, and one line in `replay_action_log_run`
+(the hand-back hangs on the unset of a local, so no return is missed; not for a run that is
+a line of another replay). At the return and at the next idle turn the keyboard goes to the
+canvas of the sheet in front (a start from a sheet) or to the window the run was started
+from; three late hand-backs within the first second act only when `tk inactive` says that
+no key, button or move came since the run's end (where it answers -1 they act). Nothing
+when the keyboard is in another program, while a grab stands, or when the window is gone.
+Plain `focus`, not `focus -force`.
+
+- `tk inactive`, measured on the private display (`p10/probe/inactive.txt`): at rest it
+  grows (1762 to 2762 ms over one second); 25 ms right after a real pointer MOVE, 25 after a
+  real button, 26 after a real key; about 725 ms 700 ms later. Without a display there is no
+  `tk` and no `focus` command (`inactive_nogui.txt`): the proc answers at its first test.
+- Rows `K1` to `K13` of `test_form_given_up_is_no_live_line_2329` (each a fresh xschem; the
+  row waits 1300 ms past the run's end, then reads where the keyboard is; a real key by
+  `tests/headless/real_keys.py`): `K1` the Library Manager, `K2` `View data`, `K3` `Execute
+  TCL command`, `K4` a replay that stops at a line, `K5` a log whose last line opens the
+  window, `K6` a form that waits keeps the keyboard, `K7` the typed start (keyboard back in
+  the Command window's line), `K8` a replay that is a line of another replay (the inner one
+  hands nothing back, the outer one once), `K9` a real click into the Command window's line
+  200 ms after the run's end keeps the keyboard there and a real key `a` goes there, `K10`
+  the keyboard moved by a script then is brought back, `K11` a grab at the run's end, `K12`
+  the window it was started from closed by the log's last line (nothing done, no timer left,
+  nothing raised), `K13` the keyboard in another program (a `wish` of its own). Every row
+  also shows: no timer of the hand-back is left, the session log grew by 0 bytes after the
+  run's end.
+- Red first: with the hand-back switched off in the child (`A2329_NOKB=1`, `k_red_nokb.out`):
+  `K1` `K2` `K3` `K4` `K5` `K7` `K9` `K10` red (keyboard in `.libmgr.pw.lib.lb`, `.view2`,
+  `.tclcmd`; the real key `w` reached the sheet 0). With the designer's test switched off
+  (`A2329_NOIDLE=1`, `red_noidle_nopickline.out`): `K9` red (keyboard back in `.drw`, the key
+  `a` not in the Command window). On Before (`red_before2.out`): `K1` to `K5`, `K7` to `K10`
+  red. `K6` `K11` `K12` `K13` are guards (green on Before too; `K6` was red in the first
+  of these runs by a slip of the row's own reading, put right before the next run).
+- `Simulation Configuration`: ANOTHER KIND, a written Limit. By hand's means with no replay,
+  on Before and on this code (`p10/probe/simconf_before.txt`, `simconf_after.txt`): the form
+  opened by its own command, a real click on the sheet (keyboard `.drw`), the real key `w`:
+  nothing in hand; the form closed: `w` starts its command. The form marks its window busy
+  while it is up (`simconf`, issue 1963).
+- In the user's form (`p10/hand/kb_*.txt`: the user's start line and key set, tabs on, the
+  Library Manager up, the real menu Tools > `Replay action log...`, the file typed with real
+  keys): a log of `xschem library_manager` and a wire, at 1920x1080 and 1366x768: the
+  keyboard is in `.drw`, the real key `w` starts its command (`ui_state` 0 to 65536). A log
+  that opens `View data`, both sizes: the same, `View data` up. A real click 200 ms after the
+  door's notice (1920x1080; it landed in the Library Manager's view list, which covered the
+  Command window's line there): the keyboard stays in the Library Manager, the key `a` did
+  not reach the Command window's line.
+- The Command window after the hand-back shows the tree's own notice `window 3 activated:
+  <sheet>` after `window 2 activated: Library Manager` (measured, `simconf_after.txt`): it is
+  the notice of any change of the active window; the hand-back says nothing of its own. See F1.
+- No tip-of-the-day question (my judgement: nobody looks this up).
+
+**Ruling 10, the pick of Edit > `Push schematic`.** The one line in
+`::menu_pick_begins_gesture` (`src/action_registry.tcl`) with its comment. Rows `P1` to `P6`:
+`P1` armed, the block clicked, `Cancel`, a resistor clicked, Delete; `P2` armed, the block
+clicked, `OK`, a wire; `P3` armed, Escape, a click, Delete; `P4` a wire selected (the pick is
+armed too; Delete takes the wire; Escape); `P5` the Limit as it is (a session that ends
+armed: the log given again ends with nothing in hand); `P6` a guard (the block selected,
+`OK`, a wire: the lines of before). `c1` and `okcur` of the table are `D1`/`D2` and
+`D11`/`P6`. Red before the line (`red_noidle_nopickline.out`) and on Before: `P1` to `P5`
+(the live `hi_descend` in the log; `P1` `P3` `P4` given again ended otherwise than the
+session). Measured too: the action table, which the palette reads, has NO row for this
+command; the toolbar's `Push schematic` runs `xschem descend -fallback`
+(`p10/probe/palette.txt`). NOT driven: a block whose chosen view is an ASE state view (F2).
+
+**Ruling 13, six roads as rows.** `D16` a full house, `D17` the autosave file that cannot be
+written (with `New tab`), `D18` Escape, `D19` the form's window closed, `D20` `hi_descend ;
+xschem wire 0 300 100 300` typed, `D21` `xschem wire 0 300 100 300 ; hi_descend` typed; each
+with Delete after it and its log given again. Red on Before (`red_before2.out`): all six (the
+live `hi_descend`, or the typed line whole; given again the replay stood at `.hi_descend`).
+
+**Rulings 11, 12, 16, 14 (papers).** `doc/claude/specs/cadence_create_instance.md` section
+3.3, first point, turned (no row of `tests/` greps it). Issue 2329: the first Limit names
+only roads that are roads; `nothing selected` widened to a selection with no instance in it;
+Limits for the typed line with an argument in a window busy twice, for the session that ends
+with the pick armed, and the seventeen entries with the two named and `input_line`'s share.
+
+**Ruling 15, issue 2350.** Read first: issue 1961's file whole; the open issues that name
+`already_open_by_hand` or `hand_mark_push` (1961 and 1994, no other); `owed.sh show` (rule
+1961 waits; its five Open points are the box's first sentence, every time or only with
+edits, a read-only block, the File menu's `Alt+E`, script text). Nothing there says the
+menu's road is meant to ask nothing or keeps that question. Built: `hi_descend_pressed_in_menu`
+and one test in `hi_descend` (`src/xschem.tcl`): a press of the bare command that came
+through the wrapper of a menu pick as the entry's whole command runs the form under
+`by_hand`. The entry's `-command` is not touched (choice 3). Issue file
+`doc/claude/issues/2350-edit-push-schematic-asks-already-open-as-the-forms-key-does.md`
+(stamp `tree=fcc8b7179`), suite `test_push_schematic_menu_asks_already_open_2350` (`M1` to
+`M10` and `Z`), registered in `dcases` before `test_no_untitled_litter`. Red before the
+change (`m_red.out`): `M1` `M3` `M5` `M6` `M7` (the box asked 0 times, the block opened).
+`NUMBERING.md` not edited.
+
+**Ruling 17 (card 851), measured, one test built.** A sheet with no device (the file of a
+new cell's schematic) in a tab: the engine answers `symbol` where `tab_context_menu` asks
+what the tab holds, so the menu offered `Open schematic` with the tab's OWN file, in a
+library with folders and in one folder, with and without a symbol (`l5_first.out`): the
+pick only brought that tab in front. One test in `tab_context_menu`: a tab whose file is a
+`.sch` is a schematic. Rows `L5` (red first) and `L6` (the pick makes the symbol's tab) in
+`test_tab_menu_save_names_its_tab_2344`; a paragraph and the rows in issue 2346's file (its
+stamp renewed to `fcc8b7179`).
+
+## Cards
+
+- 842 (the pick): built as `gesture`; Limit: a session that ENDS armed is given again with
+  nothing in hand (row `P5`). Issue 2329, Open 3 (now CONFIRM).
+- 841 (other forms): seventeen entries at whose form a replay waits; Tools > `Search` and
+  View > `Change current layer color` named; `input_line` one proc behind eight, one writer
+  cures seven. Nothing built.
+- The keyboard after a replay: issue 2329, point 4, Open 8 (as built; `presses-only`;
+  `no-late`; `nothing`). A LOOK card at the landing: the user's Windows X server was not driven.
+- `Simulation Configuration`: a written Limit of issue 2329 (so by hand too).
+- Issue 2350: Open 1 to 3. Issue 2346: the new paragraph (card 851).
+- The typed `hi_descend view=schematic` in a window busy twice: a written Limit.
+
+## Choices of my own (repair pass)
+
+1. Plain `focus`, never `-force`: nothing is taken from another program.
+2. The late hand-backs follow `tk inactive` as ruled, which a pointer MOVE resets too (F3).
+3. Ruling 15's mark is taken inside the command, where its press came through the menu's
+   wrapper; the entry's text stays `hi_descend`, because the wrapper writes and compares it
+   (written at the entry it would have changed the comment and the pick's rule).
+4. Ruling 17's test is by the file's extension.
+5. `tests/headless/real_keys.py` (shared) gained two items, `m:<x>,<y>` and `b:<n>`.
+6. Instruments in the 2329 suite's child (`A2329_NOKB`, `A2329_NOIDLE`), for the reds.
+7. Issue 2329 `open=8`; issue 2346 restamped; no tip-of-the-day question for 9, 15, 17.
+
+## Gaps I know of (repair pass)
+
+- An ASE state view chosen in the form: not driven (F2).
+- A pointer move alone after the run's end: by the rule and the measured `tk inactive`, not
+  driven as a whole.
+- The hand look's real click landed in the Library Manager, not in the Command window's
+  line (row `K9` has the Command window's line).
+- Issue 2350 is driven by script only (the real box in `M7`); not by a real pointer in the
+  user's form. The user's Windows X server: nothing driven.
+- The click road of the hand looks at 1920x1080 only.
+
+## Findings (repair pass)
+
+### F1 LOW (DECIDE): the Command window shows `window N activated: <sheet>` after the hand-back
+The tree's own notice of a change of the active window; true (the keys go to the sheet
+again). Left as it is. To hide it the hand-back would have to switch that notice off.
+
+### F2 LOW, by the code, not driven: the entry, an ASE state view chosen, `OK`
+`hi_descend_do` routes it to `ase::open_state`, which writes no line. Before the pick's
+cure the wrapper wrote the live `hi_descend` (a replay brought the form up and waited); now
+no line. A written Limit of issue 2329.
+
+### F3 MEDIUM (DECIDE): a pointer that MOVES in the first second keeps the late hand-backs off
+As ruled (`no input of the designer`), and `tk inactive` cannot tell a move from a press.
+It touches only the windows the window manager gives the keyboard to late (`View data`,
+`Execute TCL command`); the Library Manager's case is cured at the run's end and the next
+idle turn. Option `presses-only` of issue 2329's Open 8 would note presses in xschem's own
+windows instead.
+
+### F4 LOW, about my own rows, ONE observation not explained: a wire nobody typed, in one run
+See "About my own runs (repair pass)".
+
+## What the driver must decide (repair pass)
+
+- F3 MEDIUM: the late hand-backs stand down for a pointer MOVE too (as ruled; `presses-only`
+  is the other cut, issue 2329 Open 8).
+- F1 LOW: the Command window's own notice `window N activated: <sheet>` follows the hand-back.
+- F2 LOW: the entry with an ASE state view chosen now leaves no line; not driven.
+- Ruling 15's mark sits in the command, not in the entry's `-command` (choice 3; issue 2350
+  Open 2).
+- F4: one observation of my rows that I could not explain or repeat (below): leave, or have
+  the three rows read again under the whole regression.
+- Ruling 17 was one test, so it is built (issue 2346's paragraph); say if it should have
+  been a Limit only.
+
+## The build (repair pass)
+
+No C file changed in this pass (`src/xschem.tcl`, `src/action_registry.tcl` only); `make -C
+src -q` answers 0; the binary is the one of part 3 (00:42:30).
+
+## The runs on the copy as it stands (repair pass)
+
+- `test_form_given_up_is_no_live_line_2329` (`p10/final_arms.txt`, after the last edit of the
+  suite): display `ALL PASS (49 checks)`, `--nogui` `ALL PASS (0 checks)` with two `skip:`
+  lines, `--logdir` `ALL PASS (49 checks)`, the display once more `ALL PASS (49 checks)`. On
+  Before: `39 FAILED (10 passed)` (`red_before2.out`).
+- `test_push_schematic_menu_asks_already_open_2350`: display 11, `--nogui` 0 (skips), `--logdir`
+  11. `test_tab_menu_save_names_its_tab_2344`: display 30, `--nogui` 0, `--logdir` 30.
+- The family of part 3 with the eight replay-door suites and issue 1961's, 37 suites on three
+  arms (`p10/batch.txt`, 04:23:00 to 04:32:07): 102 PASS; the nine others are the nine of
+  part 3's list and answer the same on the base: `test_altf5_ciw` (`--nogui` no banner,
+  `--logdir` FAIL), `test_cadence_descend_newwin_ro` (no banner on any arm),
+  `test_create_instance` (`--nogui` no banner), all three unregistered; `--nogui` self-skips
+  of `test_cmdmode_descend_0201`, `test_sod_pick_no_select_0204`, `test_context_menu_log`.
+  The eight replay-door suites: `test_replay_door_1619` 65/63/65,
+  `..._asks_once_over_unsaved_work_2240` 44/7/54, `..._says_chooser_error_2230` 6/1/6,
+  `..._writes_its_file_2294` 40/0/40, `test_replayed_quit_box_takes_keyboard_2227` 16/0/16,
+  `test_libmgr_raise_1738` 24/4/24, `test_tab_line_that_makes_none_stops_replay_2252`
+  38/12/38 (display/`--nogui`/`--logdir`), and this part's suite.
+  `test_block_beside_bench_question_1961` 17/3/17.
+- The six suites that use `tests/headless/real_keys.py`, display arm (`batch_keys.txt`): PASS
+  (33, 47, 7, 42, 57, 139 checks).
+- Fences, `--nogui` and display (`batch_fences.txt`): `test_startup_quiz` 828/913,
+  `test_home_isolation` 123/123, `test_issue_stamp` 102/102, `test_registered_banner_1626`
+  10/10, `test_suite_watchdog_1403` 40/40, `test_no_untitled_litter` 30/31. No question of
+  the bank was changed.
+- `tclsh tests/headless/issue_stamp.tcl`: `ISSUE-STAMP: ok (0 problems)`.
+  `check_lists.tcl`: terminators 2, `hcases` 604, `dcases` 595 (one more: the suite of issue
+  2350), no dups, no strays, quiz complete, 631 questions.
+
+The whole regression was not run (not this pass's to run).
+
+## About my own runs (repair pass)
+
+- Own work 03:43:31 to 04:44 by `date` (about 61 of the 110 minutes); the guard waited 0 s
+  at every start.
+- **One observation I could not explain or repeat (F4).** In ONE run of the 2329 suite
+  (`p10/red_noidle_nopickline.out`, 04:00 to 04:02) the rows `D20` and `D21` read `xschem get
+  wires` as 2 after one wire typed in the Command window, and `P4` read 1 after the Delete
+  had taken the typed wire. It was the run in which the child of `D18` stood at the form
+  until its `timeout 60` (my row's key did not reach the form; cured in the row). In the
+  nine later runs that reached those rows (display, `--logdir` and Before) each shows one
+  wire, by its place. Two probes of a typed wire, with and without a log, give one wire. My
+  guess (the bench's autosave file written into the fixture once `D17` had removed the
+  folder) was NOT confirmed by a probe (`p10/probe/autosave.txt`: no such file is written).
+  Row `D17` now switches autosave off before it removes the folder and row `Z` also looks
+  for `*~.sch` in the fixture: a precaution, not a cure of a known cause.
+- One probe ended at its own `timeout 120` (before 03:50: `p10/probe/inactive.tcl`, after
+  its figures were written). Row `D18`'s child ended at its `timeout 60` once (above).
+- **A permission check refused one command** (about 04:09): a background start that began with
+  `rm -f` of a marker file named through a shell variable. I dropped the removal (the file
+  did not exist) and started the runs without it; nothing was worked round.
+- The simulator behind `~/.local/bin/ngspice`: sha256 begins `ef172526b47403e3` at my first
+  read (04:13:23), at the batch's start (04:23:00) and at its end (04:38:49). No run of mine
+  was alive across 04:12:56 to 04:12:57 (the runs before ended 04:11:35, the next began
+  04:13:17).
+- No commit, no signal sent, no agent of my own. Nothing was started on the user's screen;
+  no schematic of the tree was saved. `/tmp/Xschem.log*` was read only (the newest is
+  `/tmp/Xschem.log` of 17 December 20:36:51, not mine). Autosave files in the copy: 0. My
+  temp folder is empty again (five session logs of the hand looks, two probe folders and one
+  `xvfb-run.*` folder removed by their literal names).
+- `git status --short` of the copy: 18 lines: part 3's eleven, and of this pass
+  `src/action_registry.tcl`, `tests/headless/real_keys.py`,
+  `tests/headless/test_tab_menu_save_names_its_tab_2344.tcl`, issue 2346's file,
+  `doc/claude/TEST_LESSONS.md`, and new: issue 2350's file and its suite. The code's diff of
+  both passes: `/home/analog/gbs15/R15/O/p10/code.diff`.
+
+## Second repair pass (18 December): part 3
+
+Rulings 24 to 29 of `/home/analog/gbs15/R15/rulings15_O3.md`, in the brief's order (24, 26, 25,
+29, 27, 28). Folder `/home/analog/gbs15/R15/O/p11/`. Before copy `/home/analog/g15j`. The
+pass's whole change of `src/xschem.tcl` against the snapshot of the first pass:
+`p11/pass_xschem.diff` (no other source file changed; no C).
+
+## What is built (second repair pass)
+
+**Ruling 24 (a tab other than the first in front).** The one condition in `replay_kb_target`:
+where the sheet in front has no window of its own, the canvas the run was started from. Rows
+`K14` (a second tab in front, the Library Manager), `K15` (the same, `View data`), `K16` (a
+log that makes the tab itself), and two guards `K17` (a log that ends in a window of its
+own: the keyboard goes to THAT window's sheet) and `K18` (tabs off, a second window in
+front: its own canvas). Red on the copy as it stood (`p11/red1.out`): `K14` `K15` `K16`
+(keyboard in `.libmgr.pw.lib.lb` / `.view2`, the real key `w` reached the sheet 0). In the
+user's form by the real menu and real keys, a second tab in front, at 1920x1080 and
+1366x768 (`p11/hand/q_tab2.txt`, `q_tab2s.txt`): the keyboard is in `.drw`, `w` starts its
+command in the sheet in front.
+
+**Ruling 26 (the one that guards data).** `replay_action_log_run` notes when the file's lines
+begin to run (`::replay_kb_began`, beside the mark of issue 2294; see F1 below for why not at
+the proc's entry); `replay_kb_back` asks `tk inactive` once at the end: where it can say and the designer's
+last input came later than `::replay_kb_grace` (250 ms) after that begin, nothing at all is
+handed back. Row `K19` (the steps of C-3: a replay that blocks a second and a half, a real
+click into another program and a real key there during it, one more real key after its
+end): the keyboard stays in the Library Manager's list, the other program got its key, the
+setting the key `y` switches on a sheet is as it was, the log grew by 0 bytes. Red on the
+copy as it stood: the keyboard handed on to `.drw`, the setting switched, the log 28 bytes
+longer.
+- The quarter, measured in the user's form (`p11/hand/q_*.txt`; a short log that opens `View
+  data`, the run takes 5 to 6 ms): the chooser's Return held 90 ms: the release comes 129 ms
+  after the run's begin; held 200 ms: 237 ms; a real click on the chooser's `Open`: the last
+  input is 930 ms BEFORE the begin; a real double click on the file (second press held 120
+  ms): the last input read is the press, 3 ms before the begin; the typed start, Return held
+  90 ms: 130 ms. All five are cured for a short log (keyboard in `.drw`, or in the Command
+  window's line for the typed start; `w` starts its command).
+- A LONG log (`q_longmove.txt`: the run takes 1512 ms; Return held 60 ms; the pointer MOVED
+  over the sheet 0.98 s into the run, no click, no key): nothing is handed back; the
+  keyboard is in `View data`, where the window took it, and `w` starts nothing: as before
+  the item. A written Limit of issue 2329, with the key held longer than the quarter.
+
+**Ruling 25.** `::replay_kb_late` is `{40 150 400 900}`; each late one asks against the run's
+END, as built. Of the five looks: `k2d_real_view` and `k2d_typed_view90` race the window
+manager against 40 ms, so they are looks in the user's form (`q_ret90`, `q_typed90`: cured),
+not rows; `k2d_c100_view` is row `K9` (the Library Manager's log, the click at 200 ms);
+`k2d_other100_view` has no row of its own (row `K19` holds a real click into another program
+and row `K13` the keyboard there at the start); `k2d_m50_view` races by its nature: none.
+
+**Ruling 29 (issue 2346).** Measured first (`p11/l_red.out` on the copy as it stood,
+`l_before.out` on Before; a library with view folders): a new cell's empty schematic, no
+symbol: Before `Open schematic` with the tab's own file, on the copy an empty tab
+`<cell>/schematic/<cell>.sym` and its live line; a schematic with a device, no symbol: that
+empty tab on both; a symbol with no schematic: an empty tab `<cell>/symbol/<cell>.sch` on
+both; in one folder: the empty sheet beside the tab's own file. The tree's door, pressed
+(`p11/newview.txt`): the Library Manager's menu of a cell (right click) holds `New view…`;
+it brings the window `New view in <cell>` with the kinds `schematic symbol verilog veriloga
+text ngspice_state1`. Built: `tab_other_view_not_there`, `tab_other_view_say` and one arm in
+`tab_ctx_cmd`: in a library with view folders, where the other view's file is not there,
+nothing is opened; `xschem::short_say` says the short form in the status line and the whole
+sentence is in the Command window; the log gets `# declined: xschem new_schematic create 1
+<file>`. In one folder as it was. Rows `L7` `L8` `L9` (red first) and the guard `L10` in
+`test_tab_menu_save_names_its_tab_2344`; issue 2346's file: the paragraph, Open 1 turned
+(options `folder`, `as-it-was`).
+
+**Ruling 27 (the rows).** Row `K9` types the real key `,` (no command on a sheet). Every `K`
+child that presses real keys or can get one loads a bench of its own (`ownbench`; `K8`'s
+pair does not: its session's log is the thing given again). Row `Z` compares the fixture's
+files with what the suite wrote (`fxfiles`). The mutant "the canvas the run was started
+from, always" is seen by `K17` (`p11/mut_home.out`); "`focus -force`" by `K1` to `K5`,
+through an execution trace on `focus` inside the hand-back (`mut_force.out`: `asked with
+-force` not 0). Both were put into my copy for one run each and taken out (`cmp` with the
+kept file).
+
+**Ruling 28 (papers).** Issue 2329: item 4 true for tabs, with the first late hand-back and
+the rule of ruling 26; the Limit of `tk inactive` answering -1 says what that does; the box
+`Already open` answered `Cancel` is with the roads of the comment; the state view "driven by
+hand"; a new Limit for a long replay. Issue 2350: driven by hand; a line typed in the
+Command window IS asked, before and now. `doc/claude/TEST_LESSONS.md`: the two figures
+dropped; the lesson on the autosave file replaced by what the closing read found (a child's
+real key that lands on a sheet can save the fixture). No row of `tests/` greps a respelled
+sentence (`/usr/bin/grep -rn` for `New view`, `has no symbol view yet`: only the new rows).
+
+## Cards
+
+- The keyboard after a replay (issue 2329, point 4, Open 8): now also on a tab other than
+  the first; a first late hand-back before a held key is let go; nothing handed back when
+  the designer was at work during the run. Limits: a pointer that moves in the first second
+  (ruling 18), a long replay with any input during it, a key held longer than a quarter of a
+  second at the start of a long replay, `tk inactive` answering -1. LOOK at the landing: the
+  user's Windows X server.
+- Issue 2346, Open 1: built for a library with view folders (nothing opened, the Library
+  Manager's `New view…` named); the undo is `folder` or `as-it-was`.
+- The second wire of the first pass's F4: explained by the closing read (row `K9`'s real key
+  `a`, with the instrument that lets the late hand-backs rob it, saved the fixture's bench);
+  cured in the rows by ruling 27.
+
+## Gaps I know of (second repair pass)
+
+- `k2d_other100_view` has no row of its own.
+- The folder test of ruling 29 knows the two names `schematic` and `symbol` only (a Limit in
+  issue 2346's file).
+- Not driven: the user's Windows X server; ruling 29 by a real pointer in the user's form
+  (rows put the menu up by the proc a right click runs and press the entry's own button).
+
+## Findings (second repair pass)
+
+### F1 MEDIUM, made and cured inside this pass: the door's own question counted as work elsewhere
+My first cut of ruling 26 noted the begin at the entry of `replay_action_log_run`. A replay
+given by hand over unsaved work asks its own question there (issue 2240), and the
+designer's answer comes later than a quarter of a second: nothing was handed back (row
+`K20`, red: `p11/red2.out`, keyboard in `.libmgr.pw.lib.lb`). The begin is now noted where
+the file's lines begin to run. In the user's form (`p11/hand/q2_unsaved.txt`): the question
+answered by a real click on `Yes` 1.8 s later, the keyboard back in `.drw`, `w` starts its
+command. I stopped my own background batch (TaskStop, 06:40) to put this in before the runs.
+
+### F2 LOW (as ruled, for the card): a quit line's question inside the log, and a key held long
+A log whose quit line asks (issue 2169) is answered during the run: nothing is handed back
+then. Not driven. A key that starts a LONG replay and is held longer than the quarter: the
+same (a Limit of issue 2329).
+
+## What the driver must decide (second repair pass)
+
+- F1: the begin of ruling 26 is noted where the file's lines begin to run, not at the entry
+  of the runner (else the door's own question over unsaved work switched the cure off).
+- F2: a quit line's question inside the log counts as work during the run (by the code).
+- Ruling 29's sentence names the Library Manager's `New view…` for both kinds; the Symbol
+  menu's `Make symbol from schematic` is the other door for a symbol and is not named.
+- Ruling 29's folder test knows the two names `schematic` and `symbol` only.
+- `k2d_other100_view` has no row of its own; say if one is wanted.
+
+## The runs on the copy as it stands (second repair pass)
+
+- `test_form_given_up_is_no_live_line_2329` after its last edit (`p11/final_arms.txt`): display
+  `ALL PASS (56 checks)`, `--nogui` `ALL PASS (0 checks)` with two `skip:` lines, `--logdir`
+  `ALL PASS (56 checks)`.
+- `p11/batch.txt` (06:45 to 06:51:23, three arms, display/`--nogui`/`--logdir`):
+  `test_push_schematic_menu_asks_already_open_2350` 11/0/11;
+  `test_tab_menu_save_names_its_tab_2344` 34/0/34; the replay-door suites
+  `test_replay_door_1619` 65/63/65, `..._asks_once_over_unsaved_work_2240` 44/7/54,
+  `..._says_chooser_error_2230` 6/1/6, `..._writes_its_file_2294` 40/0/40,
+  `test_replayed_quit_box_takes_keyboard_2227` 16/0/16, `test_libmgr_raise_1738` 24/4/24,
+  `test_tab_line_that_makes_none_stops_replay_2252` 38/12/38: 30 runs, 30 PASS.
+- The six suites that use `tests/headless/real_keys.py`, display arm (`batch_keys.txt`): PASS
+  (33, 47, 7, 42, 57, 139 checks). `test_startup_quiz` 828/913 and `test_issue_stamp`
+  102/102 (`--nogui`/display): PASS.
+- On Before: `test_tab_menu_save_names_its_tab_2344` `6 FAILED (28 passed)` (`l_before.out`).
+- `tclsh tests/headless/issue_stamp.tcl`: `ISSUE-STAMP: ok (0 problems)`. `check_lists.tcl`:
+  terminators 2, `hcases` 604, `dcases` 595, no dups, no strays, quiz complete.
+- `make -C src -q` answers 0 (no C changed).
+
+The whole regression was not run (not this pass's to run).
+
+## About my own runs (second repair pass)
+
+- Own work 06:23:03 to 06:58 by `date` (about 35 of the 75 minutes); the guard waited 0 s at
+  every start.
+- I stopped ONE background task of my own with TaskStop (06:40, the first start of this
+  pass's batch, three runs in) to put the cure of F1 in before the runs; I looked at the
+  process list afterwards (read only): nothing of mine was left. The batch was started again
+  whole at 06:45.
+- Two mutants were put into `src/xschem.tcl` of my copy for one run of the suite each and
+  taken out again (`cmp` with the kept file: the same).
+- No commit, no signal sent, no agent of my own, no permission check refused a step.
+  Nothing was started on the user's screen; no schematic of the tree was saved.
+  `/tmp/Xschem.log*` was read only (the newest is `/tmp/Xschem.log` of 17 December 20:36:51,
+  not mine). Autosave files in the copy: 0. My temp folder is empty again (ten session logs
+  of the hand looks and two folders of the stopped batch removed by their literal names).
+- `git status --short` of the copy: 18 lines, the same files as after the first pass. The
+  code's diff of all passes: `/home/analog/gbs15/R15/O/p11/code.diff`; this pass's change of
+  `src/xschem.tcl` alone: `p11/pass_xschem.diff`.
+
+## Last small pass (18 December): part 3
+
+The driver's rulings 34 to 37 after the brief closing read of the second repair pass
+(`/home/analog/gbs15/driver/verify15_Oc2.md`: its M-1, the question answered under its
+point 4, its S-1 to S-3). Folder `/home/analog/gbs15/R15/O/p12/`; the state before this pass
+is `/home/analog/gbs15/R15/snap_O11/`. No C changed; nothing committed.
+
+## What is built (last small pass)
+
+### Ruling 35 (M-1): the door's question in its own box, answered by a real click
+- **The row first.** `K21` of `test_form_given_up_is_no_live_line_2329`: a wire typed (unsaved
+  work), the keyboard in the sheet, Tools > `Replay action log...` picked from the menu (the
+  chooser answered by a stand-in with the file), the door's REAL box `Replay action log`. A
+  timer finds `Yes` a second and a half later and starts `tests/headless/real_keys.py` in
+  the background (a wait of half a second, the move, the click), so that the click comes
+  about two seconds after the box, while the box waits, as a hand's does. Then the wait
+  past the last late hand-back and a real key `w` with no click before it.
+- **Red on the copy as it stood** (`p12/red3.out`: `1 FAILED (56 passed)`; the child's report
+  in `p12/why2.txt`): at the run's end the editor says the keyboard is in `{}`; past the last
+  late hand-back it is in `.libmgr.pw.lib.lb`, hand-backs that moved it 0, the key `w`
+  reached the sheet 0. As the reader measured by hand.
+- **The suite's helper `rk` cannot be the hand here, the suite's own background start can.** A
+  first form of the row sent the click through `rk` (which ends in `update`) and was GREEN on
+  the copy as it stood (`p12/red1.out`, 57 checks; `p12/why1.txt`: the editor said `.drw` at
+  the run's end): that `update` read the window manager's return of the keyboard, which a
+  session reads only after the run. The row now reports what the editor says at the run's
+  end and expects `{}` there, so a run that does not make the hand's state is red, not
+  green for another reason. A lesson of it is in `doc/claude/TEST_LESSONS.md`.
+- **The cure**: the half `|| [focus] eq {}` is out of the first test of `replay_kb_back`.
+  `replay_kb_give` still does nothing while the editor cannot say where the keyboard is; the
+  late hand-backs are armed and each looks again at its own time. The comment block above
+  says so.
+- **Green** (`p12/green1.out`: `ALL PASS (57 checks)`; `p12/why3.txt`): the editor says `{}` at
+  the run's end, the keyboard is in `.drw` past the last late hand-back, moved once, the key
+  `w` reached the sheet 1.
+- The mutant that forces the keyboard (`focus -force` in `replay_kb_give`), one run on the
+  display arm, taken out again (`cmp` with the kept file: the same): `5 FAILED (52 passed)`,
+  rows `K1` `K2` `K3` `K5` `K4` (`p12/mut_force.out`). Row `K19` (the designer at work in
+  another program) is green in every run of this pass.
+
+### Ruling 36 (S-3, S-2)
+- Row `K20`'s sentence says what it drives: the door's question answered by a stand-in (no
+  box is made), an input that came before the file's lines began to run. The suite's header
+  the same.
+- The row that sees the half ruling 35 takes out is `K21`: red with the half in (the copy
+  as it stood, above), green with it out.
+- Issue 2329: the sentence on the door's question now says that its answer is not counted
+  as work during the run, and a paragraph of its own says what a click on `Yes` in the box
+  left (the Library Manager kept the keyboard) and what it is now, with its row. "Nothing
+  is done when the keyboard is in another program" became "while the editor cannot say
+  where the keyboard is". The row list: `K20` as it drives, `K21` new.
+
+### Ruling 34: `Open symbol` names the Symbol menu's entry first
+- The labels are the menu's own (`$topwin.menubar.sym add command -label "Make symbol from
+  schematic"` in `src/xschem.tcl`; `$w.mcell add command -label "New view…"` in
+  `src/library_manager.tcl`).
+- `tab_other_view_say`, the symbol case: whole `Open symbol: the cell <cell> has no symbol
+  view yet, so nothing was opened. Make one with Symbol > `Make symbol from schematic` (with
+  this cell's schematic in front), or in the Library Manager: right-click the cell, then
+  `New view…`.`; short `No symbol view of <cell> yet (Symbol > Make symbol from schematic)`.
+  The schematic case is as built.
+- **"with this cell's schematic in front" is mine**: the menu's entry runs
+  `make_symbol_dialog [xschem get schname]`, the sheet in front, and the tab's menu can be
+  put up for a tab that is not in front (the rows do exactly that). Without those words a
+  designer who follows the sentence makes a symbol of another cell.
+- Rows `L7` `L8` turned and **red first** on the copy as it stood (`p12/l_red.out`: `2 FAILED
+  (32 passed)`), `L9` (the schematic case: the Library Manager alone) and `L10` (guard) green
+  there; after the change `ALL PASS (34 checks)` (`p12/l_green.out`). Each row now says
+  which door the Command window names first and which the status line names.
+- Issue 2346's file: the two sentences as they are worded now, what the reader measured of
+  the Symbol menu's entry in a library with view folders, what was not driven (that entry
+  on a new cell's still empty schematic), Open 1, the rows.
+- No tip names either door (`/usr/bin/grep` of `src/startup_quiz_bank.tcl` for the two
+  labels and for the tab menu's two entries: nothing), so none was changed.
+- `/usr/bin/grep -rn` of `tests/` and `src/` for the respelled words: only the suite's rows
+  and the proc.
+
+### Ruling 37 (S-1)
+- One Limit in issue 2346's file: the short sentence is cut where the window is narrow; the
+  whole sentence is in the Command window. The figures in it are the reader's, taken with
+  the older, shorter wording, and the Limit says so; the new short sentence for a symbol is
+  nine characters longer and was not measured in pixels.
+
+## Cards
+
+- The keyboard after a replay (issue 2329, point 4, Open 8): on a tab other than the first;
+  a first late hand-back before a held key is let go; nothing handed back when the designer
+  was at work during the run; **and now after the door's own question over unsaved work
+  answered by a click in its box** (row `K21`). Limits: a pointer that moves in the first
+  second (ruling 18), a long replay with any input during it, a key held longer than a
+  quarter of a second at the start of a long replay, a log whose own quit line asks its
+  question, `tk inactive` answering -1. LOOK at the landing: the user's Windows X server.
+- Issue 2346, Open 1: built for a library with view folders (nothing opened; for a symbol
+  the Symbol menu's `Make symbol from schematic` named first and the Library Manager's `New
+  view…` second, for a schematic the Library Manager's `New view…`); the undo is `folder` or
+  `as-it-was`. Limits: the folder test knows the names `schematic` and `symbol`; the short
+  sentence is cut in a narrow window.
+- The second wire of the first pass's F4: explained by the closing read (row `K9`'s real key
+  `a`, with the instrument that lets the late hand-backs rob it, saved the fixture's bench);
+  cured in the rows by ruling 27.
+
+## Gaps I know of (last small pass)
+
+- `K21` drives the menu's door and a click on `Yes`. Not driven: the typed start over unsaved
+  work with the real box; the box answered by a key; the palette's entry.
+- `K21` rests on the window manager's timing (the editor says `{}` at the run's end): it was
+  so in every run of this pass (the figures below); a run where the editor can say would be
+  red at that word, by design.
+- Not driven: the Symbol menu's entry on a new cell's still empty schematic (the sentence
+  names it there too, as ruled); the new short sentence's width; the user's Windows X server.
+
+## What the driver must decide (last small pass)
+
+- The words "(with this cell's schematic in front)" in the symbol sentence: mine, for the
+  reason above. Without them the sentence is shorter and, for a tab not in front, wrong.
+- The lesson added to `doc/claude/TEST_LESSONS.md` (seven lines): outside the four rulings;
+  the tree's standing rule asks for it. Drop it if the pass must hold the rulings alone.
+- The Limit of issue 2329 that says "by the code" of a quit line's question (ruling 31: the
+  reader drove it once) is NOT turned: it was not in this pass's list.
+
+## The runs on the copy as it stands (last small pass)
+
+- `p12/batch.txt` (08:06:44 to 08:14:09, display/`--nogui`/`--logdir`, 33 runs, 33 PASS):
+  `test_form_given_up_is_no_live_line_2329` 57/0/57 (two `skip:` lines without a display);
+  `test_push_schematic_menu_asks_already_open_2350` 11/0/11;
+  `test_tab_menu_save_names_its_tab_2344` 34/0/34; `test_replay_door_1619` 65/63/65;
+  `..._asks_once_over_unsaved_work_2240` 44/7/54; `..._says_chooser_error_2230` 6/1/6;
+  `..._writes_its_file_2294` 40/0/40; `test_replayed_quit_box_takes_keyboard_2227` 16/0/16;
+  `test_libmgr_raise_1738` 24/4/24; `test_tab_line_that_makes_none_stops_replay_2252`
+  38/12/38; `test_startup_quiz` 913/828/913.
+- Row `K21` green with the editor's `{}` at the run's end in three runs with a display
+  (`green1.out`, and the batch's display and `--logdir` arms).
+- `tclsh tests/headless/issue_stamp.tcl`: `ISSUE-STAMP: ok (0 problems)`. `check_lists.tcl`:
+  terminators 2, `hcases` 604, `dcases` 595, no dups, no strays, quiz complete.
+- `make -C src -q` answers 0 (no C changed).
+
+The whole regression was not run (not this pass's to run).
+
+## About my own runs (last small pass)
+
+- Own work 07:53:43 to 08:15 by `date` (about 22 of the 40 minutes); the guard waited 0 s at
+  every start.
+- One mutant was put into `src/xschem.tcl` of my copy for one run of the suite and taken out
+  again (`cmp` with the kept file: the same).
+- No commit, no signal sent, no agent of my own, no permission check refused a step.
+  Nothing was started on the user's screen; no schematic of the tree was saved. My temp
+  folder is empty; autosave files in the copy: 0.
+- `git status --short` of the copy: 18 lines, the same files. This pass's changes against
+  `snap_O11`: `p12/pass.diff`; of `src/xschem.tcl` alone: `p12/pass_xschem.diff`.
