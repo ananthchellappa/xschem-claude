@@ -8270,9 +8270,10 @@ startup_quiz::add free-end-stays-when-its-device-is-dragged {
   why {An end that was free before the drag is your drawing: the press notes which wire
        ends it takes hang free, and the cleanup after a move leaves a wire whose free end
        is one of those. A stub the move itself leaves is still removed, and the Command
-       window says so once. A limit: a block whose pins stand two grid steps apart, a wire
-       on each, moved that far along their row, can still lose the wire, unsaid (issue 2326).}
+       window says so once. A block moved by the distance between its pins keeps such a
+       wire too. A limit: a flip in mid-drag can still lose the wire, unsaid (issue 2326).}
   proof {[P_has src/move.c {if(was_free) continue;}]
+         && [P_has src/move.c {static int fluid_run_is_users_free(}]
          && [P_has src/select.c {xctx->stretch_grabbed_nfree++;}]
          && [P_has src/move.c {if(orph && has_x) }]}
 }
