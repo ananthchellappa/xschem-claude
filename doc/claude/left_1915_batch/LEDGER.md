@@ -7317,3 +7317,67 @@ recommendation under the user's standing instruction of 11 December, for the use
 - **Still with their builders at this landing:** what a key or another button does in the middle of a held drag
   (issue 2304), four small things about windows and the close button with a crash of the compare found beside them
   (issues 2339 to 2343), and the session log's second part (issue 2328).
+
+## The twelfth round's fourth batch, second half, third landing: the middle of a held drag, four things about windows and the close button, a compare that gives up, the tab menu in the session log, Open symbol in a library with view folders
+
+Eight commits on the head `19669cae7`, made in the merge copy `/home/analog/g15trunk`, each item built in a linked
+copy of its own by a builder, read by a second reader, repaired, read once more, and closed by a last small pass that
+the driver read line by line. Every choice is a card of the live page of decisions, built on the driver's
+recommendation under the user's standing instruction of 11 December, for the user to overrule.
+
+- **In the middle of a held drag another button, a turn or a key no longer acts on a sheet in mid-move; a copy given
+  up leaves no file behind** (`803162010`; issue 2304, its mid-drag part). Second reading: no high fault, 3 medium
+  (one made by the part: a copy drag given up by a key left the selection file, and after Delete the deleted device
+  came back on the pointer) and 6 low; the closing read held, with 3 low made by the repair pass.
+- **A window restored larger than the screen is cut to it; the Info window leaves the keyboard in the sheet; the
+  frame's close button under a property form says why it closed nothing; a palette pick of a menu entry writes no
+  line of its own; a compare whose file cannot be opened is given up with one sentence** (`3f53043a8`; issues 2339
+  to 2343). Second reading: 1 high fault, older and not on the item's ground (Compare schematics on a sheet with no
+  file ended xschem at the next close), which became issue 2343 and was cured here; 4 medium (one made by the item:
+  a move alone of the cut window saved the cut size) and 9 low. The closing read found the first four holding and
+  one more road of the high fault's own kind (a name that cannot be opened), cured in a last pass; one more short
+  read held.
+- **The session log: a click held back is written inside a scope too; Close tab beside a Waveforms window ends as
+  it is given again; the tab menu's `Save`, `Open schematic` and `Open symbol` name their tab** (`f2f52f658`; issues
+  2328, 2344). Second reading: 1 high fault, older, a hand's road (the tab menu's `Save` on a tab not in front wrote
+  its line under another tab's, and the log given again wrote another sheet's file), cured here as issue 2344; 1
+  medium made by the part and 4 low. The closing read found the pass doing what it says and, beside it, 1 high
+  older (the menu's two Open entries wrote no line) and 1 medium older (in a busy window the menu's `Save` acted on
+  the tab in front): the Open entries now write what a door into a new tab writes, and `Save` in a busy window saves
+  nothing and says one sentence. `Close tab` in a busy window is left as it is: a door the user kept by name (a card
+  kept for the user). The short read of the second repair pass found no fault.
+- **A suite of the second landing ran long, or red, where the test home remembered a window's size** (`6852c6518`,
+  `315b53d6e`). Found by the port's agent in the replica of the private tree: `test_key_setting_value_in_log_2327`
+  passed in 33 seconds with an empty home and took up to 283 seconds here, with red rows there, when an earlier suite
+  of the lane had left a remembered size. The cause is older than the batch and is written down as issue 2345, open:
+  with the pointer picking the window, two schematic windows take the keyboard from each other in turns when one is
+  at full screen. The suite now runs its second-window round with the pointer not picking the window; nothing of
+  xschem changed. The instruments that found it are a lesson in `doc/claude/TEST_LESSONS.md`.
+- **The tab menu's `Open symbol` / `Open schematic` open the other view's own file in a library that keeps a cell's
+  views in folders** (`396e6c013`, `3dedd27ac`; issue 2346). Found by the join read (the entry opened an empty
+  sheet). Rows seen red first; the short read held and found one case made by the cure (a symbol beside the
+  schematic lost to one in a sibling folder): the file beside wins where it is there, its guard row seen red first.
+- **What the try by hand and the join read found beside them** (`32d6a24dc`; text only): Limits in issues 2343 and
+  2345, one tip's last sentence.
+
+- **The joins.** After each pick the regression's lists were checked (no stray entry) and the stamp check run. At
+  `6852c6518` the items' suites and their neighbours, 59 suites on three arms: 173 runs passed and 4 skipped
+  themselves. After the later picks: 20 runs, then 9, then 24 of which the 3 runs of the stamp check were red (the
+  stamp of issue 2346 named a commit that only the item's copy had: the driver's brief had asked for it so; the last
+  small pass names a landed commit). At the final state `3dedd27ac`, 23 suites on three arms: 69 runs passed. A join
+  read drove all eight roads the items share in the user's own form: no high fault, 2 medium and 2 low, all older
+  than the batch (one of them cured as issue 2346, the others cards of the page).
+- **The gate.** It started at 23:07:09 on 17 December on the merge copy at `3dedd27ac`, alone among the round's test
+  jobs: `planned_cases=1201 cases=1201 blocks=1200 counted_failures=0 skips=1045 elapsed=4283s`, no live-peer line,
+  no block with a failure, the copy clean after it. The case count is the last landing's 1185 and sixteen list entries
+  of the eight new suites. The skips are the last landing's 1034 and eleven, found by comparing the two verdicts' skip
+  lines by name: rows of this landing's suites that need a display or the session log, on the arm without one; no
+  earlier row is gone. The simulator behind the user's link had the same checksum at the gate's start and end.
+- **The landing.** At 00:19 on 18 December the user's tree was moved by `git merge --ff-only` from `19669cae7` to
+  `3dedd27ac` (8 commits; C in `src/callback.c`, `src/move.c`, `src/scheduler.c`, `src/util.c`, `src/xinit.c`,
+  `src/xschem.h`) and rebuilt.
+- **The port.** The patch cut for the second landing was not handed over: it carried the suite above without its
+  cure. One patch over the second and third landings follows, with one whole regression of the private tree.
+- **Still open at this landing:** issue 2345 (the next item: the cure where the full-screen key starts it), the
+  Global tab's units and the simulator's own rules with the `defas` caution (issues 2322 and 2324), the Descend
+  form's line in the session log (issue 2329) and the log's further part, the items the plan names after them.

@@ -5356,7 +5356,12 @@ to a checkout this branch cannot see. Do not "reclaim" them.
 - **2313**, **2314**, **2321**, **2337** and **2338** were TAKEN on 2026-12-17 at the second landing inside the SECOND HALF of that batch (with separate schematic windows the session log says which window a line belongs to; `xschem switch` with no name refuses; a sentence said in the Command window out of view is also said short where you look; the OP Analyzer where a corner or a design variable draws the process terms, and its window's size); each has an issue file whose first line says what it is. The second part of **2327** landed with them.
 - **2339** to **2343** are HELD by the same driver, minted on 2026-12-17 for an item of that half still with its builder (a window restored larger than the screen; the ERC Info window and the keyboard; the close button under a property form; the command palette's own pick in the session log; a compare with a sheet that has no file). **2328** and **2329** stay held as the line above says. Do not mint them: the pointer below is past them.
 
-**The next free number is 2344.**
+~~**The next free number is 2344.**~~
+
+- **2328** and **2339** to **2343** were TAKEN on 2026-12-18 at the third landing inside the SECOND HALF of that batch (the session log: a click held back inside a scope, Close tab beside a Waveforms window; a window restored larger than the screen; the ERC Info window and the keyboard; the close button under a property form; the command palette's own pick in the session log; a compare whose file cannot be opened); each has an issue file whose first line says what it is. The mid-drag part of **2304** landed with them.
+- **2344**, **2345** and **2346** were minted on 2026-12-17 by the same driver and TAKEN at that landing: **2344** and **2346** are fixed (the tab menu's `Save`, `Open schematic` and `Open symbol` name their tab in the session log; the tab menu's Open entries in a library that keeps a cell's views in folders); **2345** is an OPEN issue, written down and not built (two schematic windows take the keyboard from each other in turns with one at full screen). **2317** to **2320**, **2322**, **2324** and **2329** stay HELD for items of that half not yet built; **2323** is not used (the row it was minted for was replaced by issue 2333). Do not mint them: the pointer below is past them.
+
+**The next free number is 2347.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**
 It used to carry a trailing clause naming the number just taken, and the recipe's `tail -n1` then
