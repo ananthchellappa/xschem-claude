@@ -4044,6 +4044,27 @@ startup_quiz::add op-values-stay-on-way-up {
   proof {[P_has src/actions.c {backup_file_name(bak, S(bak), xctx->annot_root)}]
          && [P_has src/ase_window.tcl {-label {Operating Point info}}]}
 }
+# The place of an instance's block of operating-point values.
+startup_quiz::add op-values-block-place {
+  type mc  kind howto  topic {Operating point}
+  q   {The block of operating-point values of one transistor is printed over the symbol's
+       own texts (the model, W and L). How do you put the block of that instance
+       somewhere else?}
+  a   {{Give the instance annot_dx and annot_dy in Edit Properties (key q)}
+       {Drag the block with the mouse}
+       {Rotate the instance: the block turns with it}
+       {Nothing moves it: the place is fixed}}
+  ok  0
+  why {The block stands upright at the top right corner of the symbol's box, its texts
+       left out. annot_dx and annot_dy of the instance are its offsets from that corner,
+       in sheet units; when absent they are 5 and 0. y grows downward: annot_dx=-20
+       annot_dy=78 puts the block under a transistor. The offsets go with the instance
+       when it is moved.}
+  proof {[P_has src/actions.c {pin_dtok(xctx->inst[n].prop_ptr, "annot_dx", ANNOT_OVERLAY_DX)}]
+         && [P_has src/actions.c {pin_dtok(xctx->inst[n].prop_ptr, "annot_dy", ANNOT_OVERLAY_DY)}]
+         && [P_hasre src/actions.c {#define ANNOT_OVERLAY_DX +5\.0}]
+         && [P_hasre src/actions.c {#define ANNOT_OVERLAY_DY +0\.0}]}
+}
 
 # --------------------------------------------------------------------- PDF export
 startup_quiz::add pdf-nav {
