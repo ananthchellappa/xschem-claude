@@ -8316,7 +8316,7 @@ startup_quiz::add drag-that-would-change-the-nets-is-refused {
        the Command window says what to try. Control-M adds no wire: a device moved off a
        label on its pin leaves it. A drag with Ctrl held leaves the wires and is not refused.}
   proof {[P_has src/move.c {static int fluid_nets_changed(int armed)}]
-         && [P_has src/move.c {enf_armed = (xctx->connect_by_kissing != 0) || xctx->stretch_select;}]
+         && [P_has src/move.c {enf_armed = (xctx->connect_by_kissing != 0) || (xctx->stretch_select && xctx->stretch_grab_sel);}]
          && [P_has src/move.c {static void fluid_own_partition(void)}]
          && [P_has src/move.c {xschem::short_say {Move refused: it would change the nets}}]
          && [P_has src/move.c {Undo that move, then make the whole distance in one drag}]
