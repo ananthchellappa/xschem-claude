@@ -7447,3 +7447,100 @@ recommendation under the user's standing instruction of 11 December, for the use
   (issue 2352), a long transient that fails after a checkpoint (issue 2353), operating points at chosen times of a
   transient in ASE-L (issue 2354, asked for by the user on 18 December), the session log's further part, the items
   the plan names after them.
+
+## The twelfth round's fourth batch, second half, fifth landing: the full-screen key in two windows and its bars, a long transient that the simulator gives up after a checkpoint, a drag that would change the nets
+
+Seven commits on the head `6afceed04`, made in the merge copy `/home/analog/g15trunk`, each item built in a linked
+copy of its own by a builder, read by a second reader, repaired, read once more, and closed by a last small pass that
+the driver read line by line. Every choice is a card of the live page of decisions, built on the driver's
+recommendation under the user's standing instruction of 11 December, for the user to overrule.
+
+- **The full-screen key steps the window it is typed in, the step and the bars belong to the frame, and a step leaves
+  no window stuck as the current one** (`97d2293f1`; issues 2345, 2347, 2351; C in `src/callback.c`, `src/xinit.c`,
+  `src/scheduler.c`, `src/xschem.h`, and Tcl). Second reading: the two cures of issue 2345 hold on every road driven;
+  1 high fault, older, where the frame is not put to full screen (after one press the window stayed current, and
+  Delete typed in a second window deleted a device of the first sheet) and 5 medium: built in two repair passes as
+  issues 2347 and 2351. The first closing read did not hold the first pass; the second closing read held the second
+  pass with 2 medium and 6 low; a last small pass, held by a short read with 2 low.
+- **A window made from a window at full screen comes in front with the keyboard** (`1b75cc6a0`; issue 2345; C in
+  `src/xinit.c`, and Tcl). Found by the read of the landing's joined state, before anything landed: with a window at
+  full screen, Ctrl-n made the new window under it and left the keyboard in the first window (4 starts of 4 under a
+  window manager; the code before brought it in front). Since the step belongs to the frame, a window made from a
+  stepped window was shown at the sheet's remembered place, over the resting pointer, and made smaller after. A
+  place that would fill the screen is now given the clamp's size before the window is shown. Rows N1 to N3 red
+  before the change. Older and left, as a Limit and a card: the File menu's `Open selected schematic in new window`
+  picked with the pointer in a window at full screen.
+- **A long transient that the simulator gives up after a checkpoint is a failed run on every ngspice, and keeps every
+  point** (`6f5b82006`; issue 2353; Tcl only). On an executable that states no features the deck's loop of a
+  transient run in pieces gets an end test of its own; it is withheld where the bench ends its transient itself.
+  Second reading: did not hold, 1 high fault made by the item (a run ended by `autostop` or a designer's stop read
+  FAILED with no results file), 2 medium older, 8 low. Two repair passes and a third small one (the option `interp`,
+  under which the stock program writes no row at the stop time); the short closing read held with 3 low. What is left
+  of that option is held as issue 2356.
+- **A drag that would change the nets is made right or refused, and a move that took a drawn wire says so**
+  (`1a8d33112`; issue 2352; C in `src/move.c`, `src/xinit.c`,
+  `src/xschem.h`). Second reading: the part holds, no high fault made, 1 high older left open (a move that takes its wires
+  along by Control-M, by the Edit menu's entry or typed: held as issue 2355), 2 medium and 4 low. A repair pass and a
+  second short pass; the closing read held both with 1 medium (four parts of the saying had no row) and 4 low; a last
+  small pass (the press's wire ids are kept in the window's context, and the fallback by selection is gone).
+- **Two blocks of older rows stand on an executable that states its features, whichever ngspice is first on the
+  path** (`ec21b08be`; test only). Found by the builder of the next item: with the stock ngspice first on the path,
+  four rows of `test_ase_core` and one of `test_ase_preflight` were red since issue 2353's commit, because they read
+  the text of the deck of a transient run in pieces and that deck carries the end test for an executable that
+  states no features. The product was right on both programs. Each block answers for its own rows and puts the
+  real answer back behind it; both suites pass with either program first, and the 73 ASE-L suites passed once with
+  the stock program first.
+
+- **The joins.** After each pick the regression's lists were checked (no stray entry) and the stamp check run; each
+  pick was compared with the item's own commit by the change it makes, file by file. Joined runs: after the second
+  pick 134 of 134 runs passed (73 without a display, 50 on a display, 11 with a session log); at `1a8d33112`, after a
+  search of the suites for every proc and function a joined commit calls on a new line, 198 runs: the items' 11
+  suites on three arms and 62 suites on a display all passed; of 103 without a display 87 passed, 14 skipped
+  themselves by design and 2 gave no result, both unregistered and older. A join read drove five roads the items
+  share (a refusal with the bars hidden, a move in hand across a full-screen step, the press's wire ids in a second
+  window and in a detached tab, the keyboard at the step back, the papers): no high fault, 1 medium (the window
+  made from a window at full screen, above), 2 low (with the bars hidden the status line's short sentence is seen
+  only when the bars come back: a Limit and a card; an older tip's last sentence, turned). After the repair: the
+  items' 11 suites on three arms and 66 suites on a display, all passed.
+
+- **The first whole regression was red, and what it showed** (the merge copy at `22a3da76c`, 18 December, 17:24 to
+  18:28): `cases=1218 blocks=1217 counted_failures=4 skips=1064`. Two display suites, both by the drag item and
+  both outside its family lists and my joined runs: `test_cadence_drag` (its third phase drags a gate by 30 screen
+  pixels; on the regression's display lane that distance put the gate's pins on other nets, which the product now
+  refuses) and `test_rectangle_line_2251`, rows L12 and L19 (a wire's end on a pin, picked by a rectangle and moved
+  along its wire by the armed key: made before with the pin left on no net, refused now). Nothing landed. A measure
+  of five gestures in five scenes, before and after (the item's receipt holds the table): 4 of 25 cells differ, each
+  a net-changing move that was made with nothing said. Ruled: no change of the product; the two suites' rows turned
+  and the first made independent of the window's size; the lesson of the lists in `TEST_LESSONS.md` (a family list
+  made by suite name misses a suite of another family that moves things; a suite whose rows are skipped without the
+  session log is run with it).
+
+- **The two suites' repair** (`d1c92185e`, tests and papers only): rows B2251-L12 and B2251-L19 hold the refusal by
+  the armed key and the move that leaves the wires (Shift-M with the Cadence keys), made alike in the session and in
+  a fresh xschem that replays the session's log; `test_cadence_drag` gives every device drag in sheet units, holds
+  that the distance came out as asked, and holds the refusal at the distance that puts the gate's pins on other
+  nets. The red of that suite was reproduced before the cure: its 30 pixels are another sheet distance at other
+  window sizes, and a window size saved in the test home made them the distance that shorts; which earlier suite of
+  the lane left that size was not found. Issue 2352's file gained what a designer meets who moves a wire's end off
+  what it stands on. Seen beside it and older, the same before and after the item: a hook of wire left with a free
+  end beside a pin that carries a label, after a drag with a drawn wire picked along (a card, not built).
+- **The second whole regression passed** (the merge copy at `d1c92185e`, 18 December, 19:16 to 20:26):
+  `cases=1218 blocks=1217 counted_failures=0 skips=1064 elapsed=4161s`, no line of a live peer; the skipped rows
+  are the same by name as in the first run (none gone, none new). Both runs used one build of the simulator behind
+  the user's link; the ngspice session held its installs during each and installed a new build after the second.
+- **The landing:** the user's tree fast-forwarded from `6afceed04` to `d1c92185e` at 20:26 on 18 December and
+  rebuilt serially (the binary the size of the merge copy's; `make -q` 0); the stamp check ok. An open xschem of
+  that tree must be restarted.
+- **The patch for the private tree leaves the drag item out.** A cut with it, built in a copy of that tree, was red
+  there: with that tree's own code for the end of a move the item's question answers no where the public tree
+  refuses (seven of the item's rows; in two a block and a wire dragged together land on another net unsaid), and
+  three rows of that tree's own suite for a rail's tail went red that pass without the patch. Tonight's patch
+  carries both landings without issue 2352's commit and without the two suites' repair; the drag item goes to that
+  tree later with issue 2355 as a wiring patch of its own, both ways prepared, the choice the user's.
+- **Still open at this landing:** operating points at chosen times of a transient in ASE-L (issue 2354: built,
+  reviewed and committed in its copy; it lands next); the moves by Control-M and the Edit menu's entry (issue 2355)
+  and the option `interp` on a checkpointed transient (issue 2356), both in repair after their second readings
+  (the second found, beside it and older, a transient that can read finished with another analysis's plot: cured
+  in that item); the wiring patch for the private tree; the session log's further part and the items the plan
+  names after them. Noted and not built: the plain drag of a net label that sits on a wire; the hook of wire
+  beside a pin that carries a label.

@@ -5378,6 +5378,8 @@ to a checkout this branch cannot see. Do not "reclaim" them.
 
 - **2356** is HELD by the same driver, minted on 2026-12-18 for an item of that half found by the closing reading of issue 2353's item (on the stock ngspice with `.options interp`, a transient run in pieces is ended at a checkpoint and stays short). Do not mint it: the pointer below is past it.
 
+- **2347**, **2351**, **2352** and **2353** were TAKEN on 2026-12-18 at the fifth landing inside the SECOND HALF of that batch (the full-screen step and the bars a step took off were handed from one window to another; a full-screen step kept its window the current one; a drag that would change the nets is made with every pin on its net, or refused and said; a long transient that the simulator gives up after a checkpoint is a failed run on every ngspice); each has an issue file whose first line says what it is. Issue **2345**, written down as open at the third landing, is fixed with them. **2354**, **2355** and **2356** stay HELD for items of that half still with their builders and readers; **2317** to **2320** stay HELD for items of that half not yet built. Do not mint them: the pointer below is past them.
+
 **The next free number is 2357.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**
