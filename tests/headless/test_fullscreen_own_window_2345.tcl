@@ -480,7 +480,8 @@ if {!$GUI} {
             set UCD0 $::USER_CONF_DIR
             set ::USER_CONF_DIR [file join $scratch conf_n] ; file mkdir $::USER_CONF_DIR
             set big [expr {$sw - 59}]x[expr {$sh + 272}]+844+183
-            set places "untitled.sch $big\nuntitled-1.sch $big\nt2.sch $big"
+            # a sheet with no file is remembered by its name, a sheet of a file by the file's whole path
+            set places "untitled.sch $big\nuntitled-1.sch $big\n[list $::T2 $big]"
             set RX [expr {$sw - 204}] ; set RY 300
             set KB0 [bind .drw <Control-Key-n>]
             bind .drw <Control-Key-n> {xschem new_schematic create_window {} {} ; break}

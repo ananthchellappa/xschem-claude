@@ -1576,6 +1576,24 @@ the first probe moved. With no window manager the new window made by Ctrl-n stan
   right), so the row no longer reads it. Why the window lay there was not found.
 - No whole regression (not this pass's to run). No commit.
 
+### The row of the detached tab, after the short read of the repair
+
+- Row `G2345-N4` took no remembered place: the suite wrote the tab's place under the
+  file's name (`t2.sch`), and `set_geom` is asked for the sheet's whole path. That is why
+  it was green on the landed code, and why the window the tab became once lay under the
+  pointer (its natural size, put where the window manager chose). The place is now
+  written under the whole path (`[list $::T2 $big]`); nothing in `src/` changed.
+- Seen red with the third word taken out of `detach_tab()`'s call (a scratch build of a
+  copy of `src/` in `/home/analog/gbs15/R15/G/r5/src`, one file compiled, not in the
+  copy), openbox: 1 FAILED (22 passed) at 1366x768 and at 1920x1080, row N4 alone: the
+  window is there, the current window `.drw`, the keyboard in `.drw`, in front `.`.
+- On the copy's own binary (`1b75cc6a0` with the suite's change): 23 checks under openbox
+  at 1366x768 and at 1920x1080, 19 with no window manager at 1366x768, 25 with `--logdir`;
+  `tclsh tests/headless/issue_stamp.tcl` ok. Runs: `/home/analog/gbs15/R15/G/r5/runs/`.
+- A gap, left: no row sees that the note of a place brought inside
+  (`::geom_brought_inside`) is not kept for a window whose place was made smaller before
+  it was shown; `store_geom` after such a window is closed is read by no row either.
+
 ## Cards
 
 Three kinds: a look for what the user sees, a confirm card for each choice, a defect card for

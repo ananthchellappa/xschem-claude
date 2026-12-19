@@ -253,7 +253,11 @@ as before.
 Rows `G2345-N1` to `G2345-N4` (real keys and a real pointer, a file of remembered places of
 the suite's own with a place larger than the screen): Ctrl-n typed in the main window at
 the first step and at the second, a real click at the new window's place, a tab taken out
-of the main window at the first step.
+of the main window at the first step. The tab's sheet is a file, and its place is
+remembered under the file's whole path, as `set_geom` is asked for it (a sheet with no
+file is remembered under its name): with the third word taken out of `detach_tab()`'s
+call the row is red (the window the tab becomes is there, the main window is the current
+one, has the keyboard and is in front).
 
 ## Limits
 
