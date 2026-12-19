@@ -5386,7 +5386,11 @@ to a checkout this branch cannot see. Do not "reclaim" them.
 
 - **2357** is HELD by the same driver, minted on 2026-12-19 for the next item of that half (the click of a move that waits, made by Control-M or the Edit menu's entry with nothing picked, takes the wires of the device it picks, with both key sets; issue 2355 wrote the form down as a limit and named this item). Do not mint it: the pointer below is past it.
 
-**The next free number is 2358.**
+~~**The next free number is 2358.**~~
+
+- **2358** is HELD by the same driver, minted on 2026-12-19 for an item of that half: lines of the session log that a replay cannot give again and stops at, where the session went on (a marker set in a Waveforms window; the close of a Waveforms window that a run had opened; a window whose name differs in a fresh start; a close that was answered). Do not mint it: the pointer below is past it.
+
+**The next free number is 2359.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**
 It used to carry a trailing clause naming the number just taken, and the recipe's `tail -n1` then
