@@ -12696,7 +12696,8 @@ static int handle_window_switching(int event, int tabbed_interface, const char *
   step_size = (event == ConfigureNotify && n >= 0 && save_xctx[n] && save_xctx[n] != xctx &&
                save_xctx[n]->step_fullzoom);
   if(!tabbed_interface || win_is_real || cur_is_real) {
-    if((event == FocusIn  || event == Expose || event == EnterNotify || event == KeyPress || step_size) &&
+    if((event == FocusIn  || event == Expose || event == EnterNotify || event == KeyPress ||
+        event == ButtonPress || step_size) &&
        strcmp(xctx->current_win_path, win_path) ) {
       struct stat buf;
 
@@ -12753,7 +12754,8 @@ static int handle_window_switching(int event, int tabbed_interface, const char *
       /* This does a "temporary" switch just to redraw obscured window parts.
        * Not for a key (issue 1720, below): a key that arrives while the current context is busy
        * runs in the current context, as it always has. */
-      } else if(event == Expose || step_size || (xctx->semaphore >= 1 && event != KeyPress)) {
+      } else if(event == Expose || step_size ||
+                (xctx->semaphore >= 1 && event != KeyPress && event != ButtonPress)) {
         dbg(1, "callback(): switching window context for redraw ONLY: %s --> %s\n",
                 xctx->current_win_path, win_path);
         redraw_only = 1;
@@ -12812,6 +12814,21 @@ static int handle_window_switching(int event, int tabbed_interface, const char *
       } else if(event == KeyPress && n >= 0 && xctx->semaphore == 0 &&
                 !(xctx->ui_state & STARTCOPY) && (own_key || !pointer_in_current_canvas())) {
         dbg(1, "callback(): a key typed in another window: switching window context: %s --> %s\n",
+                xctx->current_win_path, win_path);
+        new_schematic("switch", win_path, "", 1);
+      /* A PRESS ACTS IN THE WINDOW IT IS MADE IN (issue 2345), as a key does. The pointer picks
+       * the current window by its Enter, and where a window was made current while the pointer
+       * rested in another one (a new window, shown where the pointer is not) no Enter comes: a
+       * press in the window under the pointer was carried out in the new window's sheet, where
+       * it selected nothing or, with a wire armed there, laid a wire. A window manager that
+       * takes a click to give the keyboard hides it (its grab ends with an Enter before the
+       * press); with none, or with one that leaves the click alone, the press itself has to
+       * say where it is. Not while the current window is busy and not with a copy in hand, as
+       * for a key. Rows G2345-N5 and G2345-N6 of
+       * tests/headless/test_fullscreen_own_window_2345.tcl. */
+      } else if(event == ButtonPress && n >= 0 && xctx->semaphore == 0 &&
+                !(xctx->ui_state & STARTCOPY)) {
+        dbg(1, "callback(): a press in another window: switching window context: %s --> %s\n",
                 xctx->current_win_path, win_path);
         new_schematic("switch", win_path, "", 1);
       }
@@ -13039,8 +13056,9 @@ int callback(const char *win_path, int event, int mx, int my, KeySym key, int bu
      * current, and the key runs there. The settings read at the top of this function are
      * per-window Tcl variables and the state of the window that WAS current: read them again for
      * the one the key acts on (row Y4 of tests/headless/test_close_other_window_1720.tcl holds it
-     * for the infix interface). */
-    if(event == KeyPress && xctx != before && !redraw_only) {
+     * for the infix interface). A press that made its own window current (issue 2345) reads them
+     * again in the same way. */
+    if((event == KeyPress || event == ButtonPress) && xctx != before && !redraw_only) {
       enable_stretch = tclgetboolvar("enable_stretch");
       draw_xhair = tclgetboolvar("draw_crosshair");
       crosshair_size = tclgetintvar("crosshair_size");

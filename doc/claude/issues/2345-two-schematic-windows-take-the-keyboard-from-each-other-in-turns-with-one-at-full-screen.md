@@ -259,6 +259,59 @@ file is remembered under its name): with the third word taken out of `detach_tab
 call the row is red (the window the tab becomes is there, the main window is the current
 one, has the keyboard and is in front).
 
+## A press in the window the pointer rests in (18 December 2026, after the landing)
+
+Seen on the landed code (`267adccb7`) on a display with NO window manager: after Ctrl-n the
+new window is the current one and has the keyboard (the cure above); the pointer still
+rests in the older window's sheet. A real click on a device there selected nothing, a drag
+moved nothing, and with the key `w` typed first (it goes to the new window) two clicks on
+the older window's sheet laid a wire in the NEW window's sheet (the Cadence keys). The
+older sheet was never changed. Under openbox a click and a drag show none of it; a wheel
+notch over the older window was lost there too (the zoom of neither sheet moved).
+
+Why. `handle_window_switching()` made a window the current one at its Enter (the pointer
+picks the window), at a key typed in it (issues 1720 and 2351), and for a repaint; not at
+a press. A new window shown where the pointer is not brings no Enter, so the press in the
+older window was carried out in the new window's sheet. A window manager that takes a
+click to give the keyboard ends its grab with an Enter before the press, which is why
+openbox hides it for a click and a drag; it leaves the wheel alone, so a wheel notch came
+with no Enter there too. The hole is older than the cure above: a window made with no remembered
+place (the Library Manager's Open in a new window, tabs off) had it on the code before
+that cure too; before the cure Ctrl-n did not reach it, because the new window lost the
+current window and the keyboard at once.
+
+The cure. A press in a window that is not the current one makes its own window current
+first, as a key does (`handle_window_switching()`: not while the current window is busy,
+not with a copy in hand), and `callback()` reads the per-window settings again for it, as
+for a key. Rows `G2345-N5` (a real click on a device of the main sheet: the main window is
+the current one and the device is selected) and `G2345-N6` (the key `w`, then two clicks
+on the main sheet: they act in the main window, no wire in the new sheet). The wheel, the
+middle and the right button and a click with Shift or Control held act in their own window
+in the same way: row `G2345-N7` (one real wheel notch over the main window zooms its sheet
+and makes it the current one; red without the cure under openbox too). Row `G2345-N8`: with
+a copy in hand in the new window a press in the main window does not take the current
+window away, changes neither sheet and leaves the copy in hand.
+
+What a press in the other window still does not do (each as before the cure):
+
+- **A copy in hand in the current window.** A press in another window, with no Enter before
+  it, is lost: nothing is selected there. The copy stays in hand and goes on when the
+  pointer comes back; moved across by the pointer, it is put down in the other window as
+  before. Left so on purpose: a press that took the current window away left the copy out
+  of the pointer's reach.
+- **A window in the first moments after it is made** (until it has had its first size):
+  a press in another window is lost.
+- **A blocking form of the current window is up** (the older property form, a text line's
+  form): a press in another window is carried out in the first window: it answers the form
+  as OK, or, with the form's tick for a new selection, selects in the first window's sheet
+  at the place the pointer has in the other one. Read in the code, not driven.
+- **The session log's next line for a move** can carry a word of the pressed window's
+  earlier move (begun by hand or not, its wires taken along or not): three notes the log
+  keeps are taken down in the window that WAS current, before the press makes its own
+  window current, and the pressed window keeps its own from its last event. The sheets
+  are right; the same holds for a key typed in another window since issue 1720. Not
+  driven, not built: a change there touches every door of the session log.
+
 ## Limits
 
 - Tried under openbox and with no window manager. A window manager that does not give the
@@ -353,7 +406,8 @@ window asked for; row K5: a step that is made takes that sentence down. Rows V: 
 six presses. Rows Z: the step itself. Rows X: a tab and a window closed at the drawing area
 alone (the tab that stays shows that step and one step brings its bars back: issue 2347). Rows N: a
 window made from the main window at full screen is the current one, has the keyboard and is
-in front, and a real click at its place lands in it. Rows L: the session's log and that log given again in a fresh xschem.
+in front, and a real click at its place lands in it; a press in the older window while
+the new one is the current one acts in the older window (rows N5, N6). Rows L: the session's log and that log given again in a fresh xschem.
 
 The suite of issue 2327 keeps its pin of `mouse_follows_focus`: where the pointer rests on a
 test's display is not that suite's to say.

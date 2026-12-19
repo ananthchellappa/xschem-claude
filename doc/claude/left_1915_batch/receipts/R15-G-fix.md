@@ -1594,6 +1594,90 @@ the first probe moved. With no window manager the new window made by Ctrl-n stan
   (`::geom_brought_inside`) is not kept for a window whose place was made smaller before
   it was shown; `store_geom` after such a window is closed is read by no row either.
 
+### After the landing: a press in the older window (18 December, evening)
+
+The measure is `/home/analog/gbs15/R15/G/r6/measure.md` (10 starts of a probe in a
+designer's start form, real keys and a real pointer, no window manager and openbox, the
+landed head `267adccb7` and `1a8d33112`). In short: on the landed head with NO window
+manager, after Ctrl-n the new window is the current one and the pointer still rests in the
+older window; a click or a drag there is carried out in the new window's sheet (nothing is
+selected or moved in the older sheet; the new sheet, empty, is unchanged), and with the key
+`w` typed first two clicks in the older window laid a wire in the NEW sheet. The older
+sheet is never changed wrongly. Under openbox a click and a drag show nothing of it on either
+code (its click brings an Enter before the press); a wheel notch was lost there too, which
+was found after the cure was built (below). The hole is older than the repair: a window made with
+no remembered place (the Library Manager's command, tabs off) shows it on `1a8d33112` too.
+
+The cause: `handle_window_switching()` made a window current at an Enter, a key, a
+repaint, never at a press. The cure, built in `/home/analog/g15y` and NOT committed
+(`/home/analog/gbs15/R15/pass_G6.diff`): a press in a window that is not the current one
+makes its own window current first (not while the current window is busy, not with a copy
+in hand), and `callback()` reads the per-window settings again for it, as for a key.
+
+Rows `G2345-N5` and `G2345-N6`, red first on the landed head with no window manager at
+1366x768: 2 FAILED (19 passed); under openbox there ALL PASS (25) before the cure. `N5`
+got the new window still current and the device not selected; `N6` is red by the current
+window alone (in the suite's key set the wire was not laid in the new sheet before the
+cure either; with the Cadence keys of the probe it was). With the cure: 21 checks with no
+window manager at 1366x768, 25 under openbox at 1366x768 and at 1920x1080.
+
+NOT RUN: the hold file of another tree's whole regression went up at 20:59 and stopped the
+rest behind the guard: the suite with no window manager at 1920x1080 and with `--logdir`,
+the suites of issues 2351 and 2347, the probe again on the cured build, and twelve suites
+that press in a second window. `r6/resume.sh` holds them. The cure is therefore built and
+seen on three arms of one suite, no more.
+
+### The press cure: two more rows and what is left (18 December, night)
+
+No line of `src/` changed in this part. Two rows, the papers, one file explained.
+Records: `/home/analog/gbs15/R15/G/r7/` (`chainB.out`, one verdict line a run; `runs/`).
+
+- Row `G2345-N7`: after Ctrl-n, one real wheel notch over the main window's sheet zooms
+  that sheet and makes the main window the current one. Openbox leaves the wheel alone, so
+  this press comes with no Enter under a window manager too: the row the regression's
+  display arm holds. Red first on a scratch build with the press taken out of the entry
+  test of `handle_window_switching()` (`r7/h1`, one file compiled), under openbox:
+  1 FAILED (26 passed) at 1920x1080 and at 1366x768, N7 alone (the new window stays the
+  current one, the main sheet's zoom does not move).
+- Row `G2345-N8`: a copy in hand in the new window (a device selected there, the copy
+  begun, not put down), then a press in the main window's sheet (a wheel notch; with no
+  window manager a click of the left button too): the main window is not made the current
+  one, neither sheet changes, the copy is still in hand. Red first on a scratch build with
+  the copy test dropped from the new arm (`r7/mK`): under openbox at 1920x1080 1 FAILED
+  (26 passed), with no window manager at 1366x768 1 FAILED (22 passed), N8 alone (the main
+  window made current and zoomed, the copy left behind).
+- With the cure, the suite: 27 checks under openbox at 1920x1080 and at 1366x768, 23 with
+  no window manager at both sizes, 29 with `--logdir`. The suites of issues 2351 and 2347
+  under openbox at 1920x1080: 14 and 14. `test_close_other_window_1720` 137 and
+  `test_key_mark_own_window_2078` 36 on the display arm. `issue_stamp.tcl`: ok.
+- Without a row, and why: the settings read again for a press (the four a press takes from
+  the entry show only where two windows differ in one of them, and none of them gives
+  something that can be read in both sheets in a few lines: a crosshair is pixels, the
+  stretch setting needs a drag with wires on it, the key profile is one for the session);
+  the busy-window test and the press kept out of the redraw-only arm (both need a blocking
+  form of the current window up, and a press then answers that form). Builds with each
+  of these taken out leave rows N5 and N6 green; N8 now sees the copy test.
+- The sentence "under openbox none of it shows" was wrong for the wheel and is corrected
+  in the issue's section and above. The section also has, in a designer's words, what a
+  press in the other window still does not do (a copy in hand; a window in its first
+  moments; a blocking form up) and what the session log's next line for a move can carry
+  (three of its notes are taken down in the window that was current): not built.
+- A note, older, not built: the Calculator's pick armed on the other window's canvas while
+  the first is the current one. Its press reaches the engine as a motion, not as a press,
+  so the cure is not reached; the pick reads the current window, does not find its design
+  there and ends its mode. Nothing wrong is picked; the designer's click is not taken.
+- The file `untitled~.sch` in the copy's root (20:47:17): written by a start of the
+  measure, `k_y_n_s1` (the landed head, no window manager, window 1 at full screen;
+  20:46:36 to 20:47:44), at its gesture `w`-then-clicks: the wire those clicks laid in the
+  new window's untitled sheet was that sheet's first edit, and the product backs an
+  untitled sheet up at its first edit, on purpose (`write_backup()`, issue 0060), as
+  `untitled~.sch` in the folder xschem was started from; the probe then closed the window
+  by force. A designer meets such a file where he starts xschem, after a session that
+  ended with an untitled sheet edited and neither saved nor closed in the ordinary way; it
+  is the autosave copy, ignored by git (`*~.sch`), and `test_no_untitled_litter` fences the
+  suites against leaving one. It was a trace of my own run and is removed; the earlier
+  `untitled_unsaved_*.sch` of the same gesture had the same cause.
+
 ## Cards
 
 Three kinds: a look for what the user sees, a confirm card for each choice, a defect card for

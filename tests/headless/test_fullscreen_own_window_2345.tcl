@@ -73,7 +73,7 @@ set ::XSCHEM_LIBRARY_DEFS [file join $FX library.defs]
 set ::library_registry_defs_only 1
 set ::XSCHEM_LIBRARY_PATH {}
 
-set ALL {G2345-O1 G2345-C1 G2345-C2 G2345-C3 G2345-C4 G2345-K1 G2345-K2 G2345-K3 G2345-K4 G2345-K5 G2345-K6 G2345-M1 G2345-N1 G2345-N2 G2345-N3 G2345-N4 G2345-T1 G2345-V1 G2345-V2 G2345-Z1 G2345-Z2 G2345-X1 G2345-X2 G2345-L1 G2345-L2}
+set ALL {G2345-O1 G2345-C1 G2345-C2 G2345-C3 G2345-C4 G2345-K1 G2345-K2 G2345-K3 G2345-K4 G2345-K5 G2345-K6 G2345-M1 G2345-N1 G2345-N2 G2345-N3 G2345-N4 G2345-N5 G2345-N6 G2345-N7 G2345-N8 G2345-T1 G2345-V1 G2345-V2 G2345-Z1 G2345-Z2 G2345-X1 G2345-X2 G2345-L1 G2345-L2}
 
 # ---------------------------------------------------------------------------------------
 # the window manager that is live, by its own word ({} where none is)
@@ -474,7 +474,7 @@ if {!$GUI} {
         set RK [file join $::here real_keys.py]
         set probe {} ; catch {exec python3 $RK $::env(DISPLAY) probe} probe
         if {![string match {real_keys: ok*} $probe]} {
-            puts "skip: G2345-N1 G2345-N2 G2345-N3 G2345-N4 the rows with a real key need python3 and the X server's XTEST ([string range $probe 0 120])"
+            puts "skip: G2345-N1 G2345-N2 G2345-N3 G2345-N4 G2345-N5 G2345-N6 G2345-N7 G2345-N8 the rows with a real key need python3 and the X server's XTEST ([string range $probe 0 120])"
         } else {
             set sw [winfo screenwidth .] ; set sh [winfo screenheight .]
             set UCD0 $::USER_CONF_DIR
@@ -513,6 +513,105 @@ if {!$GUI} {
                 if {[winfo exists .x1.drw]} { close_second .x1.drw }
                 home
             }
+            # A PRESS IN THE OLDER WINDOW WHILE THE NEW ONE IS THE CURRENT ONE. The pointer never
+            # left the main window's sheet, so no Enter says where it is: the press itself has
+            # to. The main window at its own size; the device is the one in the right half of
+            # its sheet, where the new window does not lie.
+            foreach {row what} {G2345-N5 click G2345-N6 wire} {
+                wfile [file join $::USER_CONF_DIR geometry] $places
+                arm
+                catch {xschem new_schematic switch .drw {} 0} ; catch {xschem unselect_all} ; catch {update}
+                lassign [lrange [lindex [split [xschem instance_bbox R5] \n] 0] 1 4] bx1 by1 bx2 by2
+                set z [xschem get zoom]
+                set dx [expr {[winfo rootx .drw] + int(round((($bx1 + $bx2) / 2.0 + [xschem get xorigin]) / $z))}]
+                set dy [expr {[winfo rooty .drw] + int(round((($by1 + $by2) / 2.0 + [xschem get yorigin]) / $z))}]
+                park ; ptr_at $RX $RY
+                for {set i 0} {$i < 120 && [under] ne {.drw}} {incr i} { catch {update} ; after 25 }
+                set kb [kbd .drw] ; catch {update}
+                catch {exec python3 $RK $::env(DISPLAY) run k:Control_L+n}
+                for {set i 0} {$i < 160 && ![winfo exists .x1.drw]} {incr i} { catch {update} ; after 25 }
+                settle 2500
+                set pre [list [winfo exists .x1.drw] [xschem get current_win_path] [focus] [winfo containing $dx $dy]]
+                if {$what eq {click}} {
+                    catch {exec python3 $RK $::env(DISPLAY) run m:$dx,$dy w:300 b:1}
+                    settle 1500
+                    check "G2345-N5 A REAL CLICK ON A DEVICE OF THE MAIN WINDOW'S SHEET WHILE THE NEW WINDOW IS THE CURRENT ONE, the pointer never having left the main window: the click acts in the main window, which is the current one after it, and the device is selected there (before: the new window is there, the current window, the keyboard, the widget at the device's place; after: the current window; the main sheet's devices and what is selected)" \
+                        [list $pre [xschem get current_win_path] [sheet .drw]] [list {1 .x1.drw .x1.drw .drw} .drw {{R1 R5} R5}]
+                } else {
+                    # the key `w` goes to the new window, which has the keyboard; the clicks
+                    # are made on empty sheet of the main window
+                    set ey [expr {[winfo rooty .drw] + [winfo height .drw] - 14}]
+                    catch {exec python3 $RK $::env(DISPLAY) run k:w w:400 m:[expr {$dx - 60}],$ey w:300 b:1 w:300 m:[expr {$dx + 20}],$ey w:300 b:1}
+                    settle 1500
+                    set cur [xschem get current_win_path]
+                    catch {xschem new_schematic switch .x1.drw {} 0}
+                    set nw [list [xschem get wires] [xschem get modified]]
+                    catch {xschem callback .x1.drw 2 300 300 65307 0 0 0} ; catch {xschem set_modify 0}
+                    catch {xschem new_schematic switch .drw {} 0}
+                    set mw [list [xschem get wires] [xschem get modified]]
+                    check "G2345-N6 THE KEY `w` TYPED WHILE THE NEW WINDOW HAS THE KEYBOARD, THEN TWO REAL CLICKS ON THE MAIN WINDOW'S SHEET: the clicks act in the main window; no wire is laid in the new window's sheet and it is not marked modified (before: the new window is there, the current window, the keyboard, the widget at the device's place; after: the current window; the new sheet's wires and modified mark; the main sheet's)" \
+                        [list $pre $cur $nw $mw] [list {1 .x1.drw .x1.drw .drw} .drw {0 0} {0 0}]
+                }
+                if {[winfo exists .x1.drw]} { close_second .x1.drw }
+                catch {xschem new_schematic switch .drw {} 0} ; catch {xschem unselect_all} ; catch {xschem set_modify 0}
+                home
+            }
+            # A WHEEL NOTCH OVER THE OLDER WINDOW WHILE THE NEW ONE IS THE CURRENT ONE. A window
+            # manager that takes a click to give the keyboard leaves the wheel alone: this
+            # press arrives with no Enter before it under a window manager too.
+            wfile [file join $::USER_CONF_DIR geometry] $places
+            arm
+            catch {xschem new_schematic switch .drw {} 0} ; catch {xschem unselect_all} ; catch {update}
+            set z0 [xschem get zoom]
+            park ; ptr_at $RX $RY
+            for {set i 0} {$i < 120 && [under] ne {.drw}} {incr i} { catch {update} ; after 25 }
+            set kb [kbd .drw] ; catch {update}
+            catch {exec python3 $RK $::env(DISPLAY) run k:Control_L+n}
+            for {set i 0} {$i < 160 && ![winfo exists .x1.drw]} {incr i} { catch {update} ; after 25 }
+            settle 2500
+            set pre [list [winfo exists .x1.drw] [xschem get current_win_path] [focus] [under]]
+            catch {exec python3 $RK $::env(DISPLAY) run w:200 b:4}
+            settle 1500
+            set cur [xschem get current_win_path]
+            catch {xschem new_schematic switch .drw {} 0}
+            check "G2345-N7 ONE REAL WHEEL NOTCH OVER THE MAIN WINDOW'S SHEET WHILE THE NEW WINDOW IS THE CURRENT ONE, the pointer never having left the main window: the notch zooms the main window's sheet, and the main window is the current one after it (before: the new window is there, the current window, the keyboard, the window under the pointer; after: the current window; the main sheet's zoom changed)" \
+                [list $pre $cur [expr {[xschem get zoom] != $z0}]] [list {1 .x1.drw .x1.drw .drw} .drw 1]
+            if {[winfo exists .x1.drw]} { close_second .x1.drw }
+            home
+            # A COPY IN HAND IN THE CURRENT WINDOW. The copy goes to another window by the
+            # pointer's Enter there, which carries it over; a press in the other window with
+            # no Enter before it does not take the current window away from the copy.
+            wfile [file join $::USER_CONF_DIR geometry] $places
+            arm
+            bind .drw <Control-Key-n> {xschem new_schematic create_window {} $::T2 ; break}
+            catch {xschem new_schematic switch .drw {} 0} ; catch {xschem unselect_all} ; catch {update}
+            set z0 [xschem get zoom]
+            park ; ptr_at $RX $RY
+            for {set i 0} {$i < 120 && [under] ne {.drw}} {incr i} { catch {update} ; after 25 }
+            set kb [kbd .drw] ; catch {update}
+            catch {exec python3 $RK $::env(DISPLAY) run k:Control_L+n}
+            for {set i 0} {$i < 160 && ![winfo exists .x1.drw]} {incr i} { catch {update} ; after 25 }
+            settle 2500
+            catch {xschem select instance R2} ; catch {xschem callback .x1.drw 2 300 300 99 0 0 0} ; catch {update}
+            set pre [list [winfo exists .x1.drw] [xschem get current_win_path] [expr {([xschem get ui_state] & 64) != 0}] [under]]
+            set got {}
+            foreach press [expr {$WM eq {} ? {b:4 b:1} : {b:4}}] {
+                catch {exec python3 $RK $::env(DISPLAY) run w:200 $press}
+                settle 1200
+                set cur [xschem get current_win_path]
+                if {$cur ne {.x1.drw}} { catch {xschem new_schematic switch .x1.drw {} 0} }
+                set held [expr {([xschem get ui_state] & 64) != 0}]
+                catch {xschem new_schematic switch .drw {} 0} ; set zc [expr {[xschem get zoom] != $z0}]
+                catch {xschem new_schematic switch .x1.drw {} 0}
+                lappend got [list $cur $held $zc [lindex [sheet .drw] 0] [lindex [sheet .x1.drw] 0]]
+            }
+            check "G2345-N8 A COPY IN HAND IN THE NEW WINDOW (a device selected there, the copy begun, not put down), THEN A PRESS IN THE MAIN WINDOW'S SHEET, the pointer never having left it (a wheel notch; with no window manager a click of the left button too): the main window is not made the current one, neither sheet changes, and the copy is still in the new window's hand (before: the new window is there, the current window, a copy in hand there, the window under the pointer; after each press: the current window, the copy still in hand, the main sheet's zoom changed, the main sheet's devices, the new sheet's)" \
+                [list $pre $got] [list {1 .x1.drw 1 .drw} [lrepeat [expr {$WM eq {} ? 2 : 1}] {.x1.drw 1 0 {R1 R5} R2}]]
+            catch {xschem new_schematic switch .x1.drw {} 0} ; catch {xschem callback .x1.drw 2 300 300 65307 0 0 0} ; catch {xschem unselect_all} ; catch {xschem set_modify 0}
+            if {[winfo exists .x1.drw]} { close_second .x1.drw }
+            catch {xschem new_schematic switch .drw {} 0} ; catch {xschem unselect_all} ; catch {xschem set_modify 0}
+            bind .drw <Control-Key-n> {xschem new_schematic create_window {} {} ; break}
+            home
             # a tab taken out of the main window at full screen (the tab menu's command)
             set ::tabbed_interface 1 ; setup_tabbed_interface ; catch {update}
             wfile [file join $::USER_CONF_DIR geometry] $places
