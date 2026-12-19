@@ -113,19 +113,16 @@ checkpoints passed, the piece after them given up at 100.001 us):
   the bench's pre-commands or its netlist: the run is then not judged by its end time.` With
   an analysis in front whose plot is in the results file, `The analyses that finished before
   it are in the results file.` follows the sentence about the points.
-* **Where the simulator gave no reason and the bench sets the option `interp`**, the line
-  names that option and its cure in place of the one above (the Limit about the loop says
-  why): `ase: salvage -- this run failed: its transient ended at 49.999 us of the 250 us it
-  was asked to run to, and the simulator gave no reason. Every point computed is kept: the
-  'Transient Analysis' plot at 50000 points, in ckb_ase.raw.ckpt. The bench sets the option
-  'interp', with which this ngspice can end a transient that is run in pieces at a
-  checkpoint: take the option out and run again.` The deck's writer reads the option as it
-  reads `autostop` (the deck's lines, and the netlist's and the bench's included files by the
-  same walk: `ase::backend::ngspice::ckpt_interp_set`, `ckpt_interp_line`) and says it as a
-  third word on the deck's line (`ASE-TRAN-SHORT 4.9999E-05 0.00025 interp`). What is matched:
-  a line that sets an option or a variable (a card `.option` or `.options`, a command
-  `option`, `options` or `set`) and holds `interp` as a bare word. Issue 2356 cures the loop
-  and takes this sentence and that word out again.
+* **Where the simulator gave no reason and the loop of pieces gave up going on under the
+  option `interp`** (issue 2356: on the stock ngspice the loop goes on from a pause that
+  brought no new row, up to a bound), the line names that option and its cure in place of
+  the one above: `... and the simulator gave no reason. Every point computed is kept: the
+  'Transient Analysis' plot at 100000 points, in ckb_ase.raw.ckpt. The option 'interp' is
+  set: with it this ngspice pauses again and again at a checkpoint without a new point, and
+  ASE-L gave up going on. Take the option out and run again.` The loop says it by a third
+  word on the deck's line (`ASE-TRAN-SHORT 9.9999E-05 0.00025 interp`), from its own count
+  of such pauses; the deck's writer does not read the bench for the option any more. Issue
+  2356's file has the measure and the rows.
 * **Where the simulator's own guard ended the run** (a build that states its features), the
   checkpoint file holds the last checkpoint and the line says so: `ase: salvage -- this run
   failed: the 'Transient Analysis' plot the simulator was filling was kept at 80000 points of
@@ -170,12 +167,12 @@ needs to know of pieces.
   100,028 points, the plot's own count; behind a twin that a `stop` behind an alias ended it
   holds 2,718, the plot's own count; a vector made in front of the `write` is a ninth column
   of the file, so the one the deck makes stands behind it.
-* The option `interp`, on the stock ngspice, with a bench whose loop of pieces ends at its
-  first checkpoint under it (a pulse with 10 ps edges every 1 us, `tran 1n 250u`: 50,000 rows
-  to 49.999 us): `.options interp`, a command `option interp` and a command `set interp` each
-  give that short run; `.options interp=0` and `.options interp=1` give the whole run (256,664
-  rows), and so does the word in any other place (a node of that name, a comment, a longer
-  word, a command that only says it, a run folder of that name in the deck's `write` lines).
+* The option `interp`, on the stock ngspice, with a bench whose loop of pieces ended at its
+  first checkpoint under it before issue 2356 (a pulse with 10 ps edges every 1 us, `tran 1n
+  250u`: 50,000 rows to 49.999 us): `.options interp`, a command `option interp` and a
+  command `set interp` each gave that short run; `.options interp=0` and `.options interp=1`
+  gave the whole run (256,664 rows), and so did the word in any other place. Since issue 2356
+  each of the first three is a whole run of 250,001 rows.
 
 ## Limits
 
@@ -189,14 +186,13 @@ needs to know of pieces.
   reads failed, where before this issue it read complete. It loses nothing: every point is in
   the checkpoint file, and the Command window's line says where the transient ended and
   names the cure (write the line where ASE-L reads it).
-* **Under `.options interp` the loop of pieces itself can end a good transient at a
-  checkpoint, on the stock ngspice** (where the simulator's own steps are finer than the
-  print step there, the stop that fired fires once more at the same row count and the loop
-  takes it for the end): such a transient read short and complete before this issue, in
-  silence, and reads failed now, with every row kept and the line saying where it ended and,
-  where the bench's option is in sight, that taking the option out is the cure. The loop is
-  not cured here: issue 2356 cures it, and takes that shape of the line out again. An option
-  set where no reading sees it (a start-up file) gets the line with the other cure.
+* **Under the option `interp` the stock ngspice pauses again at a checkpoint with no new
+  row** (where its own steps are finer than the print step there). Before issue 2356 the
+  loop of pieces took that for the end: such a transient read short and complete before this
+  issue, and failed with every row kept since. Issue 2356 makes the loop go on, and the run
+  is whole. What is left is a loop that gives up at its bound (more than 100,000 such pauses
+  in one analysis): that run reads failed here, every row kept, with the sentence that names
+  the option.
 * **A fork build that states its features and still leaves `$sim_status` at 0 behind a
   `resume`**: no end test is written for it, so a transient given up after a checkpoint reads
   complete there, as before this issue. Hand decks of 18 December, 06:04, on the ver_55 build
@@ -231,10 +227,16 @@ needs to know of pieces.
 
 1. Closed on 18 December 2026: the words of the line about what a run that FAILED kept
    ("What it is now").
-2. A transient whose last point is exactly a checkpoint: the stock ngspice interrupts the
-   analysis behind it at its first point and the run reads as complete. Rare by arithmetic
-   (the row count would have to be a whole multiple of a fifth of the estimate), measured by
-   hand decks only (the table under Limits). A cure wants a measure of its own first.
+2. A transient whose last point is exactly a checkpoint: the stop armed for that row is met
+   by the last row, the stock ngspice keeps the pause it asks for and takes it at the first
+   point of the next transient of the run, which then has ONE row in a run that reads
+   finished (exit 0). Removing the stop does not take the pause back. Under the option
+   `interp` this was the rule for a transient with `uic` and not rare; issue 2356 measured
+   it, and under the option its deck arms no stop, neither the first piece's nor one behind
+   a checkpoint, for a row count the transient is going to end on (its rows N and P). It STANDS without the option, where
+   the rows are the simulator's own steps and the deck cannot tell the last one: rare by
+   arithmetic there (the row count would have to be a whole multiple of a piece), measured
+   by hand decks only (the table under Limits).
 3. Closed on 18 December 2026: the end of a finished run under `.options interp` (measured:
    on its stop time, the section above the Limits).
 4. A long transient that stops converging late may never end on the stock ngspice (met beside

@@ -10633,9 +10633,10 @@ if {[catch {
 set CKRENDER [ase::backend_hook ngspice render_deck]
 ## ⚠ THE ROWS OF THIS BLOCK HOLD THE DECK FOR AN EXECUTABLE THAT STATES ITS
 ## FEATURES, WHATEVER NGSPICE THIS MACHINE HAS. For one that states none the
-## deck carries more behind the loop of a transient run in pieces (issue
-## 2353); those lines have rows of their own, on a simulator that is named
-## there (test_ase_checkpointed_tran_that_fails_2353). MEASURED with the stock
+## deck carries more behind the loop of a transient run in pieces and in the
+## loop's exit (issues 2353 and 2356); those lines have rows of their own, on a
+## simulator that is named there (test_ase_checkpointed_tran_that_fails_2353,
+## test_ase_checkpoint_loop_under_interp_2356). MEASURED with the stock
 ## ngspice first on the path: without this answer, rows of this block that
 ## count the deck's writes and read the lines of the loop's exit were red.
 ## The real answer is put back behind the block.
@@ -10950,10 +10951,15 @@ check "CK12 the primitive is `stop after`, the threshold reaches it through the\
 ## stops two points BELOW `cknext` and a test against `cknext` reads that as "the
 ## analysis finished". An 8,000,008-point run then wrote ZERO checkpoints,
 ## completed, and said nothing. Invisible below 1,000,000 points.
+## (The question has a second half since issue 2356, behind an `&`: the last
+## time is short of the stop time. A transient that ENDED on the row of a
+## checkpoint is not paused, and the `resume` behind the checkpoint started a run
+## of the netlist's own cards there. The row count is still asked first, and
+## against the armed value.)
 check "CK13 the loop terminates on the ARMED value, not on the counter the\
  arming was computed from" \
-  [list [regexp -all -line {^ *if length\(time\) >= \$cktgt$} $CKDECKBIG] \
-        [regexp -all -line {^ *if length\(time\) >= cknext$} $CKDECKBIG] \
+  [list [regexp -all -line {^ *if length\(time\) >= \$cktgt & time\[length\(time\) - 1\] < \S+$} $CKDECKBIG] \
+        [regexp -all -line {^ *if length\(time\) >= cknext\M} $CKDECKBIG] \
         [regexp -all {if cknext <} $CKDECKBIG]] {1 0 0}
 
 ## ⚠ AND THE POLARITY IS FAIL-SAFE, WHICH COST AN INFINITE LOOP TO LEARN. The
@@ -11769,6 +11775,12 @@ check "CK33b the Stop door READS this run's plan out of the record before it\
   check "CK0 section CK ran to the end" "RAISED:$ck_err" {}
 }
 proc ::ase::backend::ngspice::ckpt_guard_judges {state} $CK_JUDGES_REAL
+## The stand-in answer is this block's alone. A row behind this line that asks
+## the executable must get the executable's own answer, so the line above is
+## held by a row of its own.
+check "CK34 behind this block the executable's own answer is asked again: the\
+ body of ckpt_guard_judges is the one noted in front of the block" \
+  [string equal [info body ::ase::backend::ngspice::ckpt_guard_judges] $CK_JUDGES_REAL] 1
 
 # ===========================================================================
 # WD — 6g's four variant mitigations (issue 1434)

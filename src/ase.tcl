@@ -17212,6 +17212,16 @@ proc ase::ckpt_floor {} { return 100000 }
 # proc, with the clamp already written.
 proc ase::ckpt_n {} { return 4 }
 
+# HOW OFTEN THE LOOP OF PIECES GOES ON FROM A PAUSE THAT BROUGHT NO NEW ROW,
+# in one analysis (issue 2356; ase::backend::ngspice::ckpt_goes_on writes the
+# lines and says when such a pause happens). One pause is one step of the
+# simulator, so the figure is the number of simulator steps that may pass with
+# no row between them, summed over the checkpoints of the analysis. Past it
+# the loop ends, the transient is short of its stop time, and the run reads
+# failed by the test behind the loop, every row kept. A proc of its own so
+# that a suite can lower it.
+proc ase::ckpt_idle_max {} { return 100000 }
+
 # The `salvage` declaration of an analysis type, or {} for a type that declares
 # none -- which is every type but `tran` today, and deliberately.
 #
@@ -17535,15 +17545,14 @@ proc ase::ckpt_report {sim state logtext} {
       }
       if {$inraw} { append s " The analyses that finished before it are in the results file." }
       if {$why eq {} && $word eq {interp}} {
-        ## the deck's writer found the option `interp` in the bench (the third
-        ## word of its line). On an ngspice whose deck carries the test, the
-        ## loop of pieces can take a checkpoint under that option for the end
-        ## of the transient: that, and not a line of the bench, is then the
-        ## likely cause, and the cure is another one. Issue 2356 cures the
-        ## loop itself and takes this shape out again.
-        append s " The bench sets the option 'interp', with which this ngspice\
- can end a transient that is run in pieces at a checkpoint: take the option\
- out and run again."
+        ## the third word of the deck's line: the loop of pieces went on from
+        ## pauses with no new row as often as it may (issue 2356,
+        ## ase::ckpt_idle_max) and then left the transient where it stood.
+        ## That happens only with the variable `interp` set, so the cure is
+        ## not a line of the bench that ends the transient, but the option.
+        append s " The option 'interp' is set: with it this ngspice pauses\
+ again and again at a checkpoint without a new point, and ASE-L gave up going\
+ on. Take the option out and run again."
       } elseif {$why eq {}} {
         append s " If the bench ends its transient itself by a line ASE-L does\
  not read, write that line (a 'stop', or the option 'autostop') into the\
@@ -41674,11 +41683,21 @@ namespace eval ase::backend::ngspice {
     ## `const.ckstep`, and the written plot stayed at `No. Variables: 4`. That is
     ## what lets two enabled `tran` rows each carry their own interval.
     set ckrows [ase::ckpt_rows [namespace tail [namespace current]] $state]
+    set ckgoes 0
     if {[llength $ckrows]} {
       lappend lines "* ASE-L checkpointed salvage: a Stop keeps what this run had"
       lappend lines "let ckstep = 0"
       lappend lines "let cknext = 0"
       lappend lines "let ckdone = 0"
+      ## issue 2356: two more for a simulator whose loop must be able to go on
+      ## from a pause with no new row (ckpt_goes_on). They are made here for
+      ## the reason the three above are; a deck for an executable that states
+      ## its features has neither.
+      if {![ckpt_guard_judges $state]} {
+        set ckgoes 1
+        lappend lines "let ckat = 0"
+        lappend lines "let ckidle = 0"
+      }
     }
     # --- 0964: THE OPERATING POINT RUNS LAST WHEN ITS REQUESTS MOVED IN ------
     # The emit order is normally the fixed `op dc ac tran` this block has always
@@ -41891,14 +41910,29 @@ namespace eval ase::backend::ngspice {
       if {[llength $ckrows]} {
         set ckplan [ase::ckpt_plan [namespace tail [namespace current]] $a $state]
       }
+      set ckgo {}
+      if {$ckplan ne {} && $ckgoes} { set ckgo [ckpt_goes_on $a $ckplan] }
+      set ckshort {}
+      if {$ckplan ne {}} { set ckshort [ckpt_not_ended $a $ckplan] }
       if {$ckplan ne {}} {
         lappend lines "let ckstep = [dict get $ckplan step]"
         lappend lines "let cknext = ckstep"
         lappend lines "let ckdone = 0"
+        if {[llength $ckgo]} {
+          lappend lines "let ckat = 0"
+          lappend lines "let ckidle = 0"
+        }
         lappend lines {set cktgt = $&cknext}
         lappend lines "echo [ase::ckpt_marker armed] $type $ai\
  [dict get $ckplan step] [dict get $ckplan points]"
-        lappend lines {stop after $cktgt}
+        ## issue 2356: the stop of the FIRST piece has the rule of the loop's
+        ## stops, for a simulator that states no features (ckpt_arm_first).
+        ## Every other deck arms it with the one line.
+        if {[llength $ckgo]} {
+          foreach _cka [ckpt_arm_first $a $ckplan] { lappend lines $_cka }
+        } else {
+          lappend lines {stop after $cktgt}
+        }
       }
       foreach xl [ase::analysis_verbatim $a] { lappend lines $xl }
       set aline [ase::analysis_line [namespace tail [namespace current]] $a]
@@ -41988,7 +42022,10 @@ namespace eval ase::backend::ngspice {
       ## every pass, `ckstep` is at least 1 by ase::ckpt_plan's own check and is
       ## in practice a fifth of the estimate -- far above the `set` route's six
       ## significant figures -- so the target must eventually exceed any bounded
-      ## `length()`. That is why no iteration cap is emitted.
+      ## `length()`. That is why no iteration cap is emitted. (A pass of the exit
+      ## that goes on from a pause with no new row, issue 2356, does not move
+      ## `cknext`: those passes are counted, and the count has a bound of its
+      ## own, ase::ckpt_idle_max.)
       ##
       ## ⚠ AND IT COMPARES AGAINST `$cktgt`, THE ARMED VALUE, NOT AGAINST
       ## `cknext`. The `set` route rounds to SIX SIGNIFICANT FIGURES -- measured,
@@ -42050,8 +42087,35 @@ namespace eval ase::backend::ngspice {
             if {[lsearch -exact $lines $_ckl] < 0} { lappend lines $_ckl }
           }
         }
+        ## issue 2356: THE LOOP GOES ON FROM A PAUSE THAT BROUGHT NO NEW ROW,
+        ## for a simulator that needs it (ckpt_goes_on has the lines of the
+        ## exit and says why). Three things are noted for it: the name of the
+        ## transient's plot, behind the analysis line; the rows at each
+        ## checkpoint, in front of the checkpoint's own lines; and the pauses
+        ## counted, in the exit. A deck for an executable that states its
+        ## features has none of them and its loop is the one above, line for
+        ## line.
+        ##
+        ## ⚠ THE `resume` BEHIND A CHECKPOINT IS FOR A TRANSIENT THAT IS PAUSED,
+        ## AND A TRANSIENT CAN END ON THE ROW OF A CHECKPOINT. MEASURED: with
+        ## `uic` under the option `interp` the plot has no row at time 0, so a
+        ## transient of 250,000 print steps has 250,000 rows, the last one is
+        ## the row of its fifth checkpoint, and the transient has ended there
+        ## with no pause. A `resume` with no run in progress starts a run of the
+        ## netlist's own analysis cards (`Note: run starting`), and the plot of
+        ## THAT run was written as the result of a run that read finished: a
+        ## card `.tran 1n 3u` gave its own short plot, a card `.op` an operating
+        ## point. So the loop's question has a second half, for every simulator
+        ## (ckpt_not_ended): the checkpoint is taken and the transient resumed
+        ## only while its last time is short of the stop time. A transient that
+        ## ended on that row goes to the exit, which ends the loop, and the
+        ## write block writes its plot as it writes every other. A question
+        ## that cannot be evaluated (a plot with one row, or none) takes the
+        ## exit too: the `resume` stands in the branch that needs a true answer.
+        if {[llength $ckgo]} { lappend lines {set ckplot = $curplot} }
         lappend lines {while ckdone = 0}
-        lappend lines "  if length($ckv) >= \$cktgt"
+        lappend lines "  if length($ckv) >= \$cktgt$ckshort"
+        if {[llength $ckgo]} { lappend lines "    let ckat = length($ckv)" }
         lappend lines {    unset appendwrite}
         lappend lines {    remzerovec}
         ## ⚠ THE TWO LINES NEED DIFFERENT QUOTING (issues 1484/1490). `write`
@@ -42075,10 +42139,23 @@ namespace eval ase::backend::ngspice {
         lappend lines "    echo [ase::ckpt_marker done] \$cktgt"
         lappend lines {    let cknext = cknext + ckstep}
         lappend lines {    set cktgt = $&cknext}
-        lappend lines {    stop after $cktgt}
+        ## issue 2356: A STOP THAT THE TRANSIENT'S LAST ROW MEETS LEAVES A PAUSE
+        ## BEHIND, for a simulator that states no features (ckpt_arm_next says
+        ## what was measured and writes the lines). Its deck arms the stop of
+        ## the next piece only where more than a piece of rows is still to
+        ## come. Every other deck arms it as before, with the one line.
+        if {[llength $ckgo]} {
+          foreach _cka [ckpt_arm_next $a $ckplan] { lappend lines $_cka }
+        } else {
+          lappend lines {    stop after $cktgt}
+        }
         lappend lines {    resume}
         lappend lines {  else}
-        lappend lines {    let ckdone = 1}
+        if {[llength $ckgo]} {
+          foreach _ckg $ckgo { lappend lines $_ckg }
+        } else {
+          lappend lines {    let ckdone = 1}
+        }
         lappend lines {  end}
         lappend lines {end}
         lappend lines {delete all}
@@ -42599,17 +42676,12 @@ namespace eval ase::backend::ngspice {
   # (with a maximum step, with a late start, with `uic`, with a stop time that
   # is no multiple of the step, and with the rows put on the print step by
   # `.options interp`; one of them a single rounding short).
-  # ⚠ NOT EVERY TRANSIENT UNDER `.options interp` ENDS THERE ON THE STOCK
-  # NGSPICE. Where the simulator's own steps are finer than the print step at
-  # a checkpoint, the stop that fired fires once more at the same row count,
-  # the loop takes that for the end, and the transient stays paused at the
-  # checkpoint (measured). Without this test that short
-  # plot read as complete; with it the run reads failed, keeps its rows and
-  # says where it ended, and the deck's line names the option where the bench
-  # sets it (ckpt_interp_set), so that the sentence names the cure that
-  # applies: take the option out. The loop is what is wrong there, not this
-  # test: issue 2356 cures the loop and takes that word and its sentence out
-  # again.
+  # ⚠ UNDER THE OPTION `interp` THE STOCK NGSPICE PAUSES AGAIN AT A CHECKPOINT
+  # WITH NO NEW ROW, and the loop goes on from such a pause (issue 2356,
+  # ckpt_goes_on). A loop that gave that up at its bound leaves the transient
+  # short of its stop time: this test then fails the run as it fails any
+  # other, the rows are kept, and the deck's line carries a third word, so
+  # that the sentence names the cure that applies there: take the option out.
   #
   # ⚠ `if` TAKES THE FALSE BRANCH FOR A CONDITION IT CANNOT EVALUATE (the trap
   # the loop's own test records): a run with no transient plot at all is left
@@ -42619,8 +42691,9 @@ namespace eval ase::backend::ngspice {
   # nothing is written any more, because the run ends there. Outside the
   # branch that ends the run there is none: it would be a column of the
   # results file (the note above the loop's three counters).
-  # ⚠ THE EXECUTABLE IS ASKED LAST, and only for a row that would get the
-  # lines: a bench that ends itself starts nothing here.
+  # ⚠ THE EXECUTABLE IS ASKED LAST HERE. The writer of the loop asks it once
+  # for every deck with a row that is run in pieces (issue 2356), and that
+  # answer is kept: this proc starts nothing of its own.
   proc ckpt_end_test {row plan state netlist_text deck keep} {
     if {$plan eq {} || ![dict exists $plan vector] || [dict get $plan vector] ne {time}} { return {} }
     if {[ckpt_ends_itself $state $netlist_text $deck]} { return {} }
@@ -42640,13 +42713,18 @@ namespace eval ase::backend::ngspice {
                {    unset appendwrite} \
                {    remzerovec}]
     foreach l $keep { lappend out "    $l" }
-    ## the option `interp` in the bench is said on the deck's line, for the
-    ## sentence about a run that ended short with no reason (issue 2356)
-    set word {}
-    if {[ckpt_interp_set $state $deck]} { set word { interp} }
+    ## a loop that gave up going on under the option `interp` (issue 2356: the
+    ## count of ckpt_goes_on at its bound) is said on the deck's line by a
+    ## third word, for the sentence of ase::ckpt_report. The line of two words
+    ## is the false branch: a count that cannot be read says nothing more.
+    set at "\$&ckend [format %.15g $stop]"
     lappend out {    set appendwrite} \
                 {    let ckend = time[length(time) - 1]} \
-                "    echo [ase::ckpt_marker short] \$&ckend [format %.15g $stop]$word" \
+                "    if ckidle >= [ase::ckpt_idle_max]" \
+                "      echo [ase::ckpt_marker short] $at interp" \
+                {    else} \
+                "      echo [ase::ckpt_marker short] $at" \
+                {    end} \
                 {    echo RUN-FAILED} \
                 {    quit 1} \
                 {  end} \
@@ -42697,39 +42775,185 @@ namespace eval ase::backend::ngspice {
     return [regexp -nocase {(^|[^?[:alnum:]_])autostop\M} $line]
   }
 
-  # 1 WHEN THE BENCH SETS THE OPTION `interp`, read as the option `autostop`
-  # is: in the deck as far as it is written (`deck`: its lines) and, by the
-  # walk of included files, in the files the netlist and the bench include.
-  # It decides nothing about the test; it is said on the deck's line of a
-  # transient that fell short (ckpt_end_test), for the sentence of
-  # ase::ckpt_report. Issue 2356 cures the loop of pieces under that option
-  # and takes this reading out again.
-  proc ckpt_interp_set {state deck} {
-    foreach l $deck { if {[ckpt_interp_line card $l]} { return 1 } }
-    set at [lindex [lsearch -all -exact $deck .control] end]
-    if {$at eq {}} { set at [llength $deck] }
-    set hit {}
-    catch {
-      set hit [dict get [ase::run_seed_scan [namespace tail [namespace current]] \
-                           [join [lrange $deck 0 [expr {$at - 1}]] "\n"] \
-                           [ase::run_seed_dirs $state] [namespace current]::ckpt_interp_line] card]
-    }
-    return [expr {$hit ne {}}]
+  # THE EXIT OF THE LOOP OF PIECES FOR A SIMULATOR THAT CAN PAUSE WITH NO NEW
+  # ROW (issue 2356): the lines of the loop's `else`, or nothing for a row
+  # whose stop time cannot be read or whose plan is not counted in `time`
+  # (render_deck then writes the one line of before). It is asked only for an
+  # executable that states no features.
+  #
+  # WHAT HAPPENS, MEASURED ON THE STOCK NGSPICE. Under the option `interp` a
+  # row is kept only on the print step, and a step of the simulator that falls
+  # between two rows leaves the row count where it was. `stop after N` fires
+  # whenever the count IS N, so the stop of a checkpoint, which stays armed,
+  # fires again at every such step until the next row is kept: the transient
+  # is paused again with the rows it had. The loop read that as the end of the
+  # transient (fewer rows than the next checkpoint) and left it paused there:
+  # a bench with edges of 10 ps every microsecond and `tran 1n 250u` gave the
+  # rows of its first fifth.
+  #
+  # THE LOOP GOES ON (one more `resume`) only where ALL of this holds, and
+  # every other answer, one that cannot be evaluated included, is the exit:
+  #   - the variable `interp` is set (`$?interp`: 1 for the option card, for a
+  #     command `option interp` or `set interp`, and for the simulator's
+  #     start-up file); without it no line of this proc does anything, and the
+  #     loop is the loop of before;
+  #   - the plot has the rows it had at the last checkpoint (`ckat`, noted in
+  #     front of the checkpoint's lines): a transient that ended short for a
+  #     reason of its own, or by the bench's word, has gained rows;
+  #   - its last time is short of the stop time (less one part in 1e9, for the
+  #     last digit of two readings of one number). ⚠ NOT the allowance of the
+  #     test behind the loop: a pause one row before the end is inside that,
+  #     and the loop left there gave a plot without its last row (measured);
+  #   - fewer than ase::ckpt_idle_max such pauses in this analysis (`ckidle`).
+  #
+  # ⚠ A `resume` MUST NOT REACH A TRANSIENT THAT IS NOT PAUSED. MEASURED: where
+  # no run is in progress the stock `resume` says `Note: run starting` and
+  # runs the analysis cards of the netlist itself; with a `.tran` card there
+  # that is a second transient plot. A transient the simulator gives up
+  # between two rows, right behind a checkpoint, has the rows of that
+  # checkpoint and is not paused, and nothing the deck can read tells the two
+  # apart BEFORE the `resume`. So it is told behind it: only a run that
+  # STARTS writes `$sim_status` on this simulator (a `resume` of a paused run
+  # leaves it alone), so the loop puts a mark there, and a mark that is gone
+  # means a run was started. The loop then ends, the transient's plot is made
+  # the current one again (`ckplot`, noted behind the analysis line), and the
+  # status is what the transient's own start left: the test behind the loop
+  # judges the run, as it does every other transient that ended short.
+  # (The loop's other `resume`, behind a checkpoint, is kept from a transient
+  # that ENDED on the row of that checkpoint by the loop's own question:
+  # ckpt_not_ended. The mark would not do there: a build of the user's ngspice
+  # writes the status at every `resume`.)
+  proc ckpt_goes_on {row plan} {
+    set end [ckpt_stop_short $row $plan]
+    if {$end eq {}} { return {} }
+    return [list \
+      {    if $?interp} \
+      "      if (length(time) = ckat) & (time\[length(time) - 1\] < $end) & (ckidle < [ase::ckpt_idle_max])" \
+      {        let ckidle = ckidle + 1} \
+      {        set sim_status = 7} \
+      {        resume} \
+      {        if $sim_status = 7} \
+      {          set sim_status = 0} \
+      {        else} \
+      {          setplot $ckplot} \
+      {          set sim_status = 0} \
+      {          let ckdone = 1} \
+      {        end} \
+      {      else} \
+      {        let ckdone = 1} \
+      {      end} \
+      {    else} \
+      {      let ckdone = 1} \
+      {    end}]
   }
 
-  # ONE LINE, FOR THAT READING: 1 for a line that sets an option or a variable
-  # (an option card, the commands `option` and `set`) and holds `interp` as a
-  # bare word of its own. MEASURED on the stock ngspice with a bench whose
-  # loop ends at its first checkpoint under the option: `.options interp`, a
-  # command `option interp` and `set interp` each set it; `.options interp=0`
-  # and `interp=1` do not (the run is whole), so a word with a value is not
-  # matched. Nor is the word in any other line: a node or a device of that
-  # name, a comment, a longer word, the name of the run folder in the deck's
-  # own `write` lines.
-  proc ckpt_interp_line {kind line} {
-    set t [string tolower [string trim $line]]
-    if {![regexp {^(\.options?|options?|set)\s} $t]} { return 0 }
-    return [regexp {\sinterp(\s+[^=\s]|\s*$)} $t]
+  # THE TIME A TRANSIENT IS SHORT OF ITS STOP TIME BELOW, as the deck writes
+  # it: the row's stop time less one part in 1e9 (for the last digit of two
+  # readings of one number). Nothing for a row whose stop time cannot be read
+  # or is not above zero, and for a plan that is not counted in `time`.
+  proc ckpt_stop_short {row plan} {
+    if {$plan eq {} || ![dict exists $plan vector] || [dict get $plan vector] ne {time}} { return {} }
+    set stop {}
+    set v [ase::si_parse [ase::field_value ngspice tran $row stop] [si_suffixes]]
+    if {[lindex $v 0] ne {bad} && [llength $v] >= 2} { set stop [lindex $v 1] }
+    if {$stop eq {} || $stop <= 0} { return {} }
+    return [format %.15g [expr {$stop * (1 - 1e-9)}]]
+  }
+
+  # THE LINES THAT ARM THE STOP OF THE NEXT PIECE, for a simulator that states
+  # no features (issue 2356); the one line of before for a row whose stop time
+  # or print step cannot be read.
+  #
+  # MEASURED ON THE STOCK NGSPICE. A `stop after N` that the LAST row of a
+  # transient meets asks for a pause, the transient ends before it is taken,
+  # and the pause stays asked for: the NEXT transient of the run is interrupted
+  # at its first point and has one row, at exit 0. `delete all` removes the
+  # stop and not the pause; an operating point does not take it; a `resume`
+  # does not; only an analysis that asks for a pause takes it, and then that
+  # analysis is the one with one row. With no stop armed for that row the next
+  # analysis runs whole. Under the option `interp` with `uic` this is the
+  # rule and no chance: the plot has no row at time 0, its rows are the print
+  # steps, and the last one has the count of a checkpoint.
+  #
+  # SO NO STOP IS ARMED FOR A ROW THE TRANSIENT IS GOING TO END ON. Under the
+  # option the rows still to come are known at a checkpoint: the time left,
+  # in print steps. The next stop is armed only where they are MORE than a
+  # piece (half a row of allowance for the last digit of the division);
+  # where a piece or less is left, the transient runs to its end with no stop.
+  # Without the option the rows are the simulator's own steps and nothing
+  # says which is the last: the stop is armed as before.
+  proc ckpt_arm_next {row plan} {
+    set plain [list {    stop after $cktgt}]
+    if {[ckpt_stop_short $row $plan] eq {}} { return $plain }
+    set stop [lindex [ase::si_parse [ase::field_value ngspice tran $row stop] [si_suffixes]] 1]
+    set w [ase::si_parse [ase::field_value ngspice tran $row step] [si_suffixes]]
+    if {[lindex $w 0] eq {bad} || [llength $w] < 2} { return $plain }
+    set step [lindex $w 1]
+    if {![string is double -strict $step] || $step <= 0} { return $plain }
+    return [list \
+      {    if $?interp} \
+      "      if ckstep + 0.5 < ([format %.15g $stop] - time\[length(time) - 1\]) / [format %.15g $step]" \
+      {        stop after $cktgt} \
+      {      end} \
+      {    else} \
+      {      stop after $cktgt} \
+      {    end}]
+  }
+
+  # THE LINES THAT ARM THE STOP OF THE FIRST PIECE, in front of the analysis
+  # line, for a simulator that states no features (issue 2356): the rule of
+  # ckpt_arm_next, asked before the transient has a row. MEASURED: where the
+  # estimate of points is taken from a maximum step a fifth of the print step,
+  # the piece is the whole transient under the option `interp`; with `uic` the
+  # last row then met the first stop, and the next transient of the run had
+  # one row. The rows of the whole run are the row's own figures there: its
+  # time from the start time to the stop time, in print steps. The stop is
+  # armed under the option only where they are MORE than a piece; a transient
+  # of one piece or less runs to its end with no stop and no checkpoint.
+  # Without the option the stop is armed as before.
+  #
+  # ⚠ THE LINE OF BEFORE STANDS IN THE `else` AS IT WAS WRITTEN, with no
+  # indent: suites of the tree find the stop of the first piece by that line,
+  # in front of the analysis line. The one line alone for a row whose stop
+  # time, start time or print step cannot be read.
+  proc ckpt_arm_first {row plan} {
+    set plain [list {stop after $cktgt}]
+    if {[ckpt_stop_short $row $plan] eq {}} { return $plain }
+    set stop [lindex [ase::si_parse [ase::field_value ngspice tran $row stop] [si_suffixes]] 1]
+    set w [ase::si_parse [ase::field_value ngspice tran $row step] [si_suffixes]]
+    if {[lindex $w 0] eq {bad} || [llength $w] < 2} { return $plain }
+    set step [lindex $w 1]
+    if {![string is double -strict $step] || $step <= 0} { return $plain }
+    set start 0.0
+    set ts [string trim [ase::field_value ngspice tran $row tstart]]
+    if {$ts ne {}} {
+      set u [ase::si_parse $ts [si_suffixes]]
+      if {[lindex $u 0] eq {bad} || [llength $u] < 2} { return $plain }
+      set start [lindex $u 1]
+      if {![string is double -strict $start] || $start < 0 || $start >= $stop} { return $plain }
+    }
+    return [list \
+      {if $?interp} \
+      "  if ckstep + 0.5 < [format %.15g [expr {($stop - $start) / $step}]]" \
+      {    stop after $cktgt} \
+      {  end} \
+      {else} \
+      {stop after $cktgt} \
+      {end}]
+  }
+
+  # THE SECOND HALF OF THE QUESTION OF THE LOOP OF PIECES, for every simulator:
+  # the transient's last time is short of its stop time, so it is paused and
+  # not ended (render_deck says what was measured without it). The text is
+  # appended to the loop's `if` line; nothing where ckpt_stop_short has no
+  # figure, and the loop's question is then the row count alone, as it was.
+  # ⚠ No parentheses on purpose: the simulator's `&` binds weaker than `>=`
+  # and `<`, and the suites that read the loop find its question by the words
+  # the line begins with.
+  proc ckpt_not_ended {row plan} {
+    set end [ckpt_stop_short $row $plan]
+    if {$end eq {}} { return {} }
+    return " & time\[length(time) - 1\] < $end"
   }
 
   # 1 WHEN THE EXECUTABLE A RUN OF THIS BENCH STARTS STATES ITS FEATURES

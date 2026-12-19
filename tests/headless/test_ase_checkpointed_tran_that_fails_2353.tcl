@@ -144,9 +144,9 @@ proc loops_tests {deck} { return [list [regexp -all {while ckdone = 0} $deck] [r
 # The end test is for a simulator that does not state its features: the deck
 # rows are rendered for the stock ngspice.
 if {![usable $STOCK]} {
-  say "skip: D1..D17 D20..D26 -- the deck rows need a simulator that states no features (no stock ngspice at $STOCK)"
+  say "skip: D1..D17 D20..D23 -- the deck rows need a simulator that states no features (no stock ngspice at $STOCK)"
 } elseif {[states_features stock $STOCK]} {
-  say "skip: D1..D17 D20..D26 -- the ngspice at $STOCK states its features: it is no stock one, and its decks carry no end test"
+  say "skip: D1..D17 D20..D23 -- the ngspice at $STOCK states its features: it is no stock one, and its decks carry no end test"
 } else {
 if {[catch {
 use_sim stock $STOCK
@@ -161,8 +161,9 @@ check {D1 behind the loop of pieces and its `delete all`, above the guard: where
         [list [llength $wr] [llength [lsort -unique [lmap l $wr {string trim $l}]]] [expr {[lindex $tail 4] eq [string trim [lindex $wr 0]]}]] \
         [list [llength $mv] [llength [lsort -unique [lmap l $mv {string trim $l}]]] [expr {[lindex $tail 5] eq [string trim [lindex $mv 0]]}]] \
         [lrange $tail 6 end]] \
-  [list 13 {if $?autostop = 0} 1 {{unset appendwrite} remzerovec} {2 1 1} {2 1 1} \
-        [list {set appendwrite} {let ckend = time[length(time) - 1]} {echo ASE-TRAN-SHORT $&ckend 0.0002} {echo RUN-FAILED} {quit 1} end end]]
+  [list 17 {if $?autostop = 0} 1 {{unset appendwrite} remzerovec} {2 1 1} {2 1 1} \
+        [list {set appendwrite} {let ckend = time[length(time) - 1]} "if ckidle >= [s_ans ase::ckpt_idle_max]" \
+              {echo ASE-TRAN-SHORT $&ckend 0.0002 interp} else {echo ASE-TRAN-SHORT $&ckend 0.0002} end {echo RUN-FAILED} {quit 1} end end]]
 set lim {} ; regexp {< (\S+)$} [lindex $tail 1] -> lim
 check {D2 the time it compares with is a plain number: the end of the row (200u) less one and a half of its step (1n)} \
   [list [string is double -strict $lim] [expr {[string is double -strict $lim] && abs($lim - (200e-6 - 1.5e-9)) < 1e-15}]] {1 1}
@@ -244,34 +245,6 @@ check {D22 the judge of one line: `stop` first in a line of a block of commands,
   [lmap {k l} {control {  Stop when v(a) gt 0.8} card {stop a 0 in 0 swm} control {echo stop} card {.options AUTOSTOP} control {set autostop} card {if $?autostop = 0} card {Rautostop_load a 0 1}} {
      s_ans ::ase::backend::ngspice::ckpt_own_end_line $k $l }] \
   {1 0 0 1 1 0 0}
-# the option `interp` in the bench is said on the deck's line of a transient
-# that fell short: a third word
-proc short_line {deck} {
-  foreach l [split $deck "\n"] { if {[string match {echo ASE-TRAN-SHORT *} [string trim $l]]} { return [string trim $l] } }
-  return {}
-}
-spit [file join $drd iopt.inc] "* options of the bench\n.options reltol=1e-4\n+ interp\n"
-set W2 {echo ASE-TRAN-SHORT $&ckend 0.0002}
-set W3 {echo ASE-TRAN-SHORT $&ckend 0.0002 interp}
-check {D24 the option `interp` as a row of the bench's options, on a card of the netlist, set by a pre-command (`option interp`, `set interp`) or on a card of an included file: the deck's line of a transient that fell short carries the word} \
-  [list [short_line [deck_of stock [list $TRAN] {options {{name interp value 1}}}]] \
-        [short_line [deck_of stock [list $TRAN] {} [bench_netlist 0 ".OPTIONS reltol=1e-4 InterP\n"]]] \
-        [short_line [deck_of stock [list $TRAN] {pre_commands {{cmd {option interp}}}}]] \
-        [short_line [deck_of stock [list $TRAN] {pre_commands {{cmd {set interp}}}}]] \
-        [short_line [deck_of stock [list $TRAN] {} [bench_netlist 0 ".include iopt.inc\n"]]]] \
-  [list $W3 $W3 $W3 $W3 $W3]
-check {D25 no option, the option with a value (`interp=0`, `interp=1`: the simulator does not take either for the option), a node of that name, a comment, a longer word, a command that only says the word, a run folder of that name: the line carries two words} \
-  [list [short_line [deck_of stock [list $TRAN]]] \
-        [short_line [deck_of stock [list $TRAN] {} [bench_netlist 0 ".options interp=0\n"]]] \
-        [short_line [deck_of stock [list $TRAN] {} [bench_netlist 0 ".options interp=1\n"]]] \
-        [short_line [deck_of stock [list $TRAN] {} [bench_netlist 0 "R9 interp 0 1k\n* .options interp\nRinterp_load a 0 1meg\n"]]] \
-        [short_line [deck_of stock [list $TRAN] {pre_commands {{cmd {echo interp}} {cmd {set interpolate}}}}]] \
-        [short_line [s_ans ::ase::backend::ngspice::render_deck [ase::sim_choice_set [bench_state [file join $scratch interp]] entry ck2353_stock] [bench_netlist 0]]]] \
-  [list $W2 $W2 $W2 $W2 $W2 $W2]
-check {D26 the judge of one line for that option: an option card or a command `option` or `set` with the bare word; not the word with a value, not another line} \
-  [lmap l {{.options interp} {.OPTION Interp reltol=1e-4} {  option interp} {set interp} {.options interp=0} {.options interp = 1} {set interp=1} {.options nointerp} {* .options interp} {R9 interp 0 1k} {write /a/interp/b.raw} {echo interp}} {
-     s_ans ::ase::backend::ngspice::ckpt_interp_line card $l }] \
-  {1 1 1 1 0 0 0 0 0 0 0 0}
 check {D23 the seed card of a netlist is found as before by the same walk (no judge given): in the netlist, in an included file, not in a block of commands of an included file} \
   [list [dict get [s_ans ase::run_seed_scan ngspice "* t\n.options seed=7\n.end\n" [list $drd]] card] \
         [dict get [s_ans ase::run_seed_scan ngspice "* t\n.include seed.inc\n.end\n" [list $drd]] card] \
@@ -422,30 +395,18 @@ foreach {tag exe} $SIMS {
   check "R-$tag-6 the twin with its rows on the print step (`.options interp`) and a stop time that is no multiple of the step is a finished run" \
     [list [lindex $got5 0] [lindex $got5 1] [lindex $got5 2] [lindex $got5 4] [expr {[points_of [lindex $got5 5]] >= 100000}]] {0 0 1 complete 1}
   # a good transient under the option `interp` whose own steps are finer than
-  # the print step at a checkpoint (a pulse with 10 ps edges every 1 us): on an
-  # ngspice whose deck carries the test, the loop of pieces takes its first
-  # checkpoint for the end. The run reads failed, keeps every row, and the
-  # line about it names the option and its cure, not the cure for a bench's
-  # own `stop`. On a build that states its features the run is whole.
+  # the print step at a checkpoint (a pulse with 10 ps edges every 1 us). On an
+  # ngspice whose deck carries the test, the loop of pieces took its first
+  # checkpoint for the end and this test then failed the run; the loop now
+  # goes on there (issue 2356, whose own suite holds the rows of it), so the
+  # run is whole on every simulator and the test has nothing to say.
   lassign [run_case $tag $exe pulse [bench_netlist 2 "V3 p 0 pulse(0 1 0 10p 10p 0.49u 1u)\nR3 p 0 1k\n"] \
              [list {type tran enabled 1 step 1n stop 250u}] {options {{name interp value 1}}}] st8 got8 said8
   set done8 {} ; foreach {- done8} [regexp -all -inline -line {^ASE-CKPT-DONE ([0-9]+)} [slurp [::ase::backend::ngspice::log_file $st8]]] {}
   say "note: R-$tag a pulse under `.options interp`, `tran 1n 250u`, on $exe left: exit [lindex $got8 0], RUN-FAILED [lindex $got8 1], the marker [lindex $got8 2], verdict [lindex $got8 4], results file points {[points_of [lindex $got8 5]]}, checkpoint file points {[ckpt_points $got8]}, last checkpoint {$done8}, the deck's line {[short_said $st8]}, salvage {[salvage_of $said8]}"
-  if {[states_features $tag $exe]} {
-    check "R-$tag-8 a pulse under the option `interp` on the $tag ngspice, whose deck carries no end test: a finished run with the whole transient" \
-      [list [lindex $got8 0] [lindex $got8 1] [lindex $got8 2] [lindex $got8 4] [expr {[points_of [lindex $got8 5]] >= 250000}] [salvage_of $said8] [reason_of $said8]] \
-      {0 0 1 complete 1 {} {}}
-  } else {
-    lassign [short_said $st8] r8 a8 w8
-    check "R-$tag-8 a pulse under the option `interp` on the $tag ngspice, whose loop of pieces ends at a checkpoint: the run reads failed, the checkpoint file holds every row the plot had (the checkpoint's count), and the deck's line says where it ended, what it was asked for and the option" \
-      [list [lindex $got8 0] [lindex $got8 1] [lindex $got8 2] [lindex $got8 4] [lindex $got8 5] \
-            [expr {$done8 ne {} && [ckpt_points $got8] eq $done8}] \
-            [expr {[string is double -strict $r8] && $r8 > 1e-6 && $r8 < 240e-6}] $a8 $w8] \
-      {1 1 0 aborted {} 1 1 0.00025 interp}
-    check "R-$tag-9 the line about it says where the transient ended, that the simulator gave no reason, where every point is kept, and that the bench sets the option `interp` and what to do; it does not name the cure for a bench's own `stop`, and no reason line is quoted" \
-      [list [salvage_of $said8] [reason_of $said8]] \
-      [list [list "this run failed: its transient ended at [s_ans ase::ckpt_time_text $r8] of the 250 us it was asked to run to, and the simulator gave no reason. Every point computed is kept: the 'Transient Analysis' plot at [ckpt_points $got8] points, in ckb_ase.raw.ckpt. The bench sets the option 'interp', with which this ngspice can end a transient that is run in pieces at a checkpoint: take the option out and run again."] {}]
-  }
+  check "R-$tag-8 a pulse under the option `interp` on the $tag ngspice: a finished run with the whole transient, nothing said of a failure" \
+    [list [lindex $got8 0] [lindex $got8 1] [lindex $got8 2] [lindex $got8 4] [expr {[points_of [lindex $got8 5]] >= 250000}] [salvage_of $said8] [reason_of $said8]] \
+    {0 0 1 complete 1 {} {}}
 }
 } rerr]} { check {R0 section R ran to the end} "RAISED:$rerr" {} }
 
@@ -599,8 +560,8 @@ check {S6 the deck's test ended the run and the simulator gave no reason: the li
 check {S7 the deck's test ended the run and the simulator said why: the line says where the transient ended and names no cure (the reason is quoted beside it)} \
   [s_ans ase::ckpt_report $SIM $st0 "doAnalyses: pause requested\ndoAnalyses: TRAN:  Timestep too small; time = 0.000100001, timestep = 1.25e-21: trouble with node \"out\"\nASE-TRAN-SHORT 0.000100001 0.0002\nRUN-FAILED\n"] \
   [list "this run failed: its transient ended at 100.001 us of the 200 us it was asked to run to."]
-set INTERP " The bench sets the option 'interp', with which this ngspice can end a transient that is run in pieces at a checkpoint: take the option out and run again."
-check {S9 the deck's line with the word `interp` and no reason from the simulator: the third shape, with the cure for that option and not the one for a bench's own `stop`; with a reason: the reason's shape, no cure; with another third word: the shape of a line with two} \
+set INTERP " The option 'interp' is set: with it this ngspice pauses again and again at a checkpoint without a new point, and ASE-L gave up going on. Take the option out and run again."
+check {S9 the deck's line with the word `interp` (a loop that gave up going on, issue 2356) and no reason from the simulator: the third shape, with the cure for that option and not the one for a bench's own `stop`; with a reason: the reason's shape, no cure; with another third word: the shape of a line with two} \
   [list [s_ans ase::ckpt_report $SIM $st0 "Doing analysis at TEMP = 27.000000\nASE-TRAN-SHORT 4.9999E-05 0.00025 interp\nRUN-FAILED\n"] \
         [s_ans ase::ckpt_report $SIM $st0 "doAnalyses: TRAN:  Timestep too small; time = 0.000100001, timestep = 1.25e-21: trouble with node \"out\"\nASE-TRAN-SHORT 0.000100001 0.0002 interp\nRUN-FAILED\n"] \
         [s_ans ase::ckpt_report $SIM $st0 "Doing analysis at TEMP = 27.000000\nASE-TRAN-SHORT 2.71028E-06 0.0002 other\nRUN-FAILED\n"]] \

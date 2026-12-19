@@ -2854,9 +2854,10 @@ if {[catch {
 set PFCKSMALL {{type op enabled 1} {type tran enabled 1 step 1n stop 1u}}
 ## ⚠ THE ROWS OF THIS BLOCK HOLD THE DECK FOR AN EXECUTABLE THAT STATES ITS
 ## FEATURES, WHATEVER NGSPICE THIS MACHINE HAS. For one that states none the
-## deck carries more behind the loop of a transient run in pieces (issue
-## 2353); those lines have rows of their own, on a simulator that is named
-## there (test_ase_checkpointed_tran_that_fails_2353). MEASURED with the stock
+## deck carries more behind the loop of a transient run in pieces and in the
+## loop's exit (issues 2353 and 2356); those lines have rows of their own, on a
+## simulator that is named there (test_ase_checkpointed_tran_that_fails_2353,
+## test_ase_checkpoint_loop_under_interp_2356). MEASURED with the stock
 ## ngspice first on the path: without this answer, rows of this block that
 ## count the deck's writes and read the lines of the loop's exit were red.
 ## The real answer is put back behind the block.
@@ -2930,8 +2931,13 @@ eqcheck PF231e-the-loop-sits-between-the-transient-and-its-own-guard \
 ## `resume`d forever at rc 0. The eligibility floor keeps that deck out of reach
 ## in the shipped configuration; the polarity is what makes it harmless if it is
 ## ever reached.
+## (Since issue 2356 the question asks for a second thing behind an `&`, the
+## last time short of the stop time: the `resume` is for a transient that is
+## paused, and one that ENDED on the row of a checkpoint is not. The exit is
+## still the false branch, and a question with a second half that cannot be
+## evaluated still takes it.)
 eqcheck PF231h-the-loop-exits-on-the-false-branch-so-an-unevaluable-condition-stops-checkpointing \
-  [list [regexp -all -line {^ +if length\(time\) >= \$cktgt$} $PFDB] \
+  [list [regexp -all -line {^ +if length\(time\) >= \$cktgt & time\[length\(time\) - 1\] < \S+$} $PFDB] \
         [regexp -all -line {^ +let ckdone = 1$} $PFDB] \
         [expr {[lsearch -exact $PFDBL {    let ckdone = 1}] >
                [lsearch -exact $PFDBL {    resume}]}]] {1 1 1}
@@ -2955,6 +2961,11 @@ eqcheck PF231g-the-completion-marker-is-the-last-line-inside-control \
 
 } pf231err]} { puts "FATAL: PF231 $pf231err" ; incr fail }
 proc ::ase::backend::ngspice::ckpt_guard_judges {state} $PF_JUDGES_REAL
+## The stand-in answer is this block's alone. A row behind this line that asks
+## the executable must get the executable's own answer, so the line above is
+## held by a row of its own.
+eqcheck PF231i-behind-this-block-the-executables-own-answer-is-asked-again \
+  [string equal [info body ::ase::backend::ngspice::ckpt_guard_judges] $PF_JUDGES_REAL] 1
 
 # ===========================================================================
 # PF232 — class B: a save list that resolves to NOTHING (issue 1434, 6g-1)
