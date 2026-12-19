@@ -163,6 +163,44 @@ by a real pointer for this file:
 
 Undo alone, after a refused second drag, gives back the sheet of before the first (row T2).
 
+## What a designer meets who moves a wire's end, or a wire, off what it stands on
+
+Measured on the code before this issue and on the code with it, by the X server's own
+pointer and keys with a designer's settings: five gestures in five scenes, each a voltage
+source with a wire on its pin. Four of the moves tried differ. Each was made before with a
+net changed and nothing said; each is refused now, the sheet as before it, with the sentence.
+
+- **An end that stands on a pin, picked by a rectangle with Control held, then the key `m`
+  and the end taken along its own wire, away from the pin**: refused (`would take a pin off
+  its net`). Before: made, the pin left on no net.
+- **An end that stands on the inside of another wire (a T), picked the same way, then the
+  key `m` and the end pulled off that wire**: refused, the same sentence. Before: made, the
+  device's pin off the net of the wire the end stood on.
+- **A plain drag pressed on that T point.** The press takes the wire the end stands on, not
+  the end; that wire dragged off the end is refused, the same sentence. Before: made, the
+  pin off that net.
+- **A wire pressed in its middle and dragged so that it comes to lie on a wire of another
+  net**: refused (`would short/merge nets`). Before: made, the two nets joined by copper.
+
+What makes the first two: the same pick, then the move that leaves the wires (the Edit
+menu's `Move objects`; Shift-M with the Cadence keys). It is made, before and now, with the
+pin left on no net, which is what that move asks for, and `u` gives the sheet back. Rows
+B2251-L12 and B2251-L19 of `tests/headless/test_rectangle_line_2251.tcl` hold both sides
+for the end on a pin: the key `m` refused and Shift-M made, in the session and in a fresh
+xschem that replays the session's log. What makes the third: the same drag with Control
+held (made, before and now). With `fluid_enforce_invariants` 0 in the session the first is
+made as before (measured for that one only).
+
+A press on an end that stands on a pin does not take the end, before or now: a click there
+selects the pin, and a drag from there begins a new wire. The end is picked by a rectangle
+round it with Control held. Taken sideways off the pin, by the key `m` or by the menu's
+move, a wire is laid from the pin to where the end went and the nets are what they were.
+
+A plain drag of a device follows the same rule, and whether it is made depends on where the
+pins land: a gate of `xschem_library/examples/nand2.sch` dragged 30,30 is made with its wires
+taken along, and dragged 40,40 it is refused, because its pins would land on other nets
+(`tests/headless/test_cadence_drag.tcl` holds both).
+
 ## Limits
 
 1. **The second drag is refused, not made.** The END has no route for it: the first drag

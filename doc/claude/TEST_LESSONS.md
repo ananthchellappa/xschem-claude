@@ -3710,6 +3710,29 @@ the full regression. When a row is added that calls `ase::sim_register`, put
   registration lists before a red of a hand-run arm is laid at a change's door, and run the suspect once with
   the thing that changed taken away.
 
+- **A list of suites made by NAME misses the suite of another family that moves things, and a suite whose rows
+  are skipped without the session log is run with it** (issue 2352). The change refused moves that were made
+  before. The suites run for it were listed by name (the suites of the fluid passes, the issue's neighbours,
+  the suites that use a real pointer), and two suites named for something else held such a move as made:
+  `test_cadence_drag` (a gate dragged by 30 pixels) and `test_rectangle_line_2251` (rows L12 and L19: a wire's
+  end picked by a rectangle, then the key `m`). Both went red only in the whole regression. A wider list (every
+  suite holding the word `stretch`) had both and saw neither: the second was run without the session log, where
+  its L rows are skipped and ONE `skip:` line says so; the first is green or red by the size of the window (the
+  next lesson). For a change of what a MOVE does, list the suites by what they DO:
+  `/usr/bin/grep -lE 'move_objects|copy_objects|proc drag|dragby|drag1|xschem callback [^ ]+ 4 |callback \$[a-z_:]+ 4 |key 109|k:m( |$|")|bd:1' tests/headless/test_*.tcl`,
+  keep the registered ones, run each on the display arm WITH `--logdir`, and read every `skip:` line as rows
+  that did not run. The pattern is a start and no proof: a suite that moves things through a helper of another
+  name is not on it. The whole regression is the only complete check; a list only brings its reds forward.
+
+- **A drag given in pixels is another move at every window size** (issue 2352). `test_cadence_drag` dragged a
+  gate by 30 pixels after `zoom_full`. The zoom follows the window, so the same pixels were 30,30 sheet units
+  at one size (made) and 40,40 at another, where the gate's pins land on other nets and a plain drag is refused:
+  green on one display and red in the regression's display lane, with no change between the two. Give a drag
+  whose outcome depends on where things land in SHEET units, converted to pixels by the zoom and the snap read
+  at run time (`drag_by` in that suite), hold in one row that the distance came out as asked, and hold the other
+  side of the rule in a row of its own. To see such a red, set the window's size in a scratch copy of the suite
+  (`wm geometry . 1000x700` before the first `update`): other `AUDIT_SCREEN` sizes did not show it, that did.
+
 ## 6. Measuring
 
 - **This machine's memory (as CLAUDE.md held it until 2026-11-28)**: 15.35 GiB RAM + 4 GiB

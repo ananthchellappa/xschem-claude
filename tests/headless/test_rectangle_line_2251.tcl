@@ -60,6 +60,14 @@ set DEL {pl_hover 275 70 ; pl_key 65535}
 set MOVE {pl_hover 275 70 ; pl_key 109 ; pl_hover 275 120 ; pl_hover 275 170 ; pl_click 275 170}
 set VCOL {V1 l1 l2}                                   ;# what a rectangle round V1's column holds
 set VW {{0 -100 0 -30} {0 30 0 100}}                  ;# and its two wires
+# The steps after an END of a wire was picked (rows L12 and L19), each carried out in the session and
+# in every fresh xschem: the key `m` with the pointer taken 40 up and a click, and what a script
+# reads of that move kept; Shift-M (the move that leaves the wires) the same way; then R1 selected
+# where the first move was read as refused, so that the state a fresh xschem prints shows it.
+set END_STEPS [list \
+    {set ::fluid_last_move_net_change -1 ; pl_hover 275 70 ; pl_key 109 ; pl_hover 275 50 ; pl_hover 275 30 ; pl_click 275 30 ; set ::refused_2251 [expr {$::fluid_last_move_net_change == 1}]} \
+    {pl_hover 275 70 ; pl_key 77 1 ; pl_hover 275 50 ; pl_hover 275 30 ; pl_click 275 30} \
+    {xschem unselect_all ; if {$::refused_2251} { xschem select instance [pl_idx R1] }}]
 
 # what the Command window is told: every line handed to ciw_echo is noted and handed on; `told`
 # carries the steps of a case out and keeps apart what was told while they ran
@@ -245,13 +253,19 @@ if {[logfile] eq {}} {
             [list 1 R1 1 "xschem select instance [pl_idx V1] clear" {# a selection rectangle: 1 object(s) selected after it; 2 line(s) in the file of the session log say which} 0 0 1 1]
         if {![same $r]} { puts "FAIL-why: [why $r]" }
 
-        # Ctrl held: the END of the wire above V1 lies inside, the wire does not: a stretch
-        set r [session $PL_USER {pl_drag -30 -50 30 -25 4} [list {pl_hover 275 70 ; pl_key 109 ; pl_hover 275 50 ; pl_hover 275 30 ; pl_click 275 30}]]
+        # Ctrl held: the END of the wire above V1 lies inside, the wire does not: a stretch.
+        # The end stands on V1's pin. The key `m` takes the wires along, and 40 up it would leave the
+        # pin with no wire: since issue 2352 that move is refused, the sheet as before it. The move that
+        # leaves the wires (Shift-M with these keys, the Edit menu's `Move objects`) takes the end away.
+        # A fresh xschem prints no variable, so the third step shows what a script reads there: it
+        # selects R1 where `fluid_last_move_net_change` was 1 after the key `m`.
+        set r [session $PL_USER {pl_drag -30 -50 30 -25 4} $END_STEPS]
         lassign [parts $r] lines sess further
-        check "B2251-L12 a rectangle with Ctrl held round the lower END of the wire above V1: the end is taken for a stretch; the line ends with `replace stretch`; then the key `m`, the pointer taken 40 up, a click: the wires are not what they were (the end was moved) and V1 stays, in the session and after the replays alike" \
+        check "B2251-L12 a rectangle with Ctrl held round the lower END of the wire above V1: the end is taken for a stretch; the line ends with `replace stretch`; then the key `m`, the pointer taken 40 up, a click: REFUSED (V1's pin would be left with no wire): the wires are what they were and a script reads `fluid_last_move_net_change` 1; then Shift-M, the move that leaves the wires, the pointer taken 40 up, a click: the wires are not what they were (the end was moved to 0,-70) and V1 stays; all of it in the session and after the replays alike" \
             [list [same $r] [selwires $sess] [string match {xschem select_inside * replace stretch} [lindex $lines end]] \
-                  [expr {[dict get [lindex $further 0] wires] ne [dict get $sess wires]}] [pl_place [lindex $further 0] V1]] \
-            {1 {{0 -100 0 -30}} 1 1 {0 0}}
+                  [expr {[dict get [lindex $further 0] wires] eq [dict get $sess wires]}] [seldevs [lindex $further 2]] \
+                  [expr {[dict get [lindex $further 1] wires] ne [dict get $sess wires]}] [expr {{0 -100 0 -70} in [dict get [lindex $further 1] wires]}] [pl_place [lindex $further 1] V1]] \
+            {1 {{0 -100 0 -30}} 1 1 R1 1 1 {0 0}}
         if {![same $r]} { puts "FAIL-why: [why $r]" }
 
         # given up by Escape before the release
@@ -337,12 +351,14 @@ if {[logfile] eq {}} {
             [list [same $r] [seldevs $sess] [string match {xschem select_inside * replace stretch} [lindex $lines end]] [expr {[gone [lindex $further 0] V1] && ![gone [lindex $further 0] R1]}]] \
             [list 1 $VCOL 1 1]
         if {![same $r]} { puts "FAIL-why: [why $r]" }
-        set r [session $PL_USER {set ::enable_stretch 1 ; pl_drag -30 -50 30 -25 ; set ::enable_stretch 0} [list {pl_hover 275 70 ; pl_key 109 ; pl_hover 275 50 ; pl_hover 275 30 ; pl_click 275 30}]]
+        set r [session $PL_USER {set ::enable_stretch 1 ; pl_drag -30 -50 30 -25 ; set ::enable_stretch 0} $END_STEPS]
         set ::enable_stretch 0
         lassign [parts $r] lines sess further
-        check "B2251-L19 with `enable_stretch` on in the session, a plain rectangle round the lower END of the wire above V1 takes the end for a stretch: the line says `replace stretch`; the fresh xschem, which has the setting off, takes the same end, and the key `m` with the pointer taken 40 up changes the wires alike in both" \
-            [list [same $r] [selwires $sess] [string match {xschem select_inside * replace stretch} [lindex $lines end]] [expr {[dict get [lindex $further 0] wires] ne [dict get $sess wires]}]] \
-            {1 {{0 -100 0 -30}} 1 1}
+        check "B2251-L19 with `enable_stretch` on in the session, a plain rectangle round the lower END of the wire above V1 takes the end for a stretch: the line says `replace stretch`; the fresh xschem, which has the setting off, takes the same end: the key `m` with the pointer taken 40 up is REFUSED alike in both (the wires are what they were, a script reads `fluid_last_move_net_change` 1), and Shift-M, the move that leaves the wires, with the pointer taken 40 up changes the wires alike in both (the end at 0,-70)" \
+            [list [same $r] [selwires $sess] [string match {xschem select_inside * replace stretch} [lindex $lines end]] \
+                  [expr {[dict get [lindex $further 0] wires] eq [dict get $sess wires]}] [seldevs [lindex $further 2]] \
+                  [expr {[dict get [lindex $further 1] wires] ne [dict get $sess wires]}] [expr {{0 -100 0 -70} in [dict get [lindex $further 1] wires]}]] \
+            {1 {{0 -100 0 -30}} 1 1 R1 1 1}
         if {![same $r]} { puts "FAIL-why: [why $r]" }
         # a rectangle of a few pixels lets nothing go and takes nothing: no line
         set r [session $PL_USER {

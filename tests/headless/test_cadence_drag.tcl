@@ -100,6 +100,20 @@ proc drag1 {x1 y1 x2 y2 mod} {
   xschem callback .drw $BR     $x2 $y2 0 1 0 [expr {$Button1Mask | $mod}]
   update idletasks
 }
+# a Button1 drag of instance n by (dx,dy) SHEET units, holding modifier mask `mod`.
+# A distance given in pixels is another sheet distance at every window size (the zoom after
+# `zoom_full` follows the window), and what a move does to the nets depends on where the pins
+# land: the same 30 pixels were a move that is made at one size and, at another, a move that
+# puts the gate's pins on other nets, which a plain drag refuses (issue 2352). The press goes
+# on the body as before; the release goes on the pixel nearest to the sheet point that lies
+# (dx,dy) from where the product snaps the press, by the zoom and the snap read now.
+proc drag_by {n dx dy mod} {
+  lassign [inst_screen $n] sx sy
+  set xo [xschem get xorigin]; set yo [xschem get yorigin]; set zm [xschem get zoom]
+  set g $::cadsnap
+  set gx [expr {round(($sx*$zm - $xo)/$g)*$g}] ; set gy [expr {round(($sy*$zm - $yo)/$g)*$g}]
+  drag1 $sx $sy [expr {int(round(($gx+$dx+$xo)/$zm))}] [expr {int(round(($gy+$dy+$yo)/$zm))}] $mod
+}
 # reload the fixture with given settings; returns nothing
 proc setup {cadence stretch intuitive} {
   xschem load [file join $::cd_repo xschem_library examples nand2.sch]
@@ -125,8 +139,7 @@ update idletasks
 check "plain click selects instance 0" [expr {[xschem get lastsel] == 1}]
 xschem unselect_all
 set i0 [xschem get instances]
-lassign [inst_screen 0] sx sy
-drag1 $sx $sy [expr {$sx+40}] [expr {$sy+40}] $ShiftMask
+drag_by 0 40 40 $ShiftMask
 check "Shift+drag duplicates the instance (copy)" [expr {[xschem get instances] == $i0 + 1}]
 
 # === Phase 0 — cadence_compat forces the intuitive interface ==============
@@ -134,8 +147,7 @@ check "Shift+drag duplicates the instance (copy)" [expr {[xschem get instances] 
 # start a move (the direct-drag block is gated on the effective intuitive flag).
 setup 1 1 0
 set p0 [inst_pos $BARE]
-lassign [inst_screen $BARE] sx sy
-drag1 $sx $sy [expr {$sx+30}] [expr {$sy+30}] 0
+drag_by $BARE 30 30 0
 check "forced intuitive: plain drag moves the instance (intuitive_interface=0)" \
   [expr {[inst_pos $BARE] ne $p0}]
 
@@ -145,14 +157,25 @@ check "forced intuitive: plain drag moves the instance (intuitive_interface=0)" 
 setup 1 0 1
 set before [allwires]
 set p0 [inst_pos $GATE]
-lassign [inst_screen $GATE] sx sy
-drag1 $sx $sy [expr {$sx+30}] [expr {$sy+30}] 0
+drag_by $GATE 30 30 0
 check "plain drag moves the gate" [expr {[inst_pos $GATE] ne $p0}]
+check "the drag was the sheet distance asked for (30,30), whatever the window's size" \
+  [expr {[lindex [inst_pos $GATE] 0] - [lindex $p0 0] == 30 && [lindex [inst_pos $GATE] 1] - [lindex $p0 1] == 30}]
 # issue 2239: the instrument of the two rows below it. Counted by index, this row was green
 # for a drag that carried nothing (a wire broken where a pin came to rest counts as moved);
 # it wants what the wires cover to have CHANGED.
 check "plain drag carries attached wires (enable_stretch=0): what the wires cover has changed" \
   [expr {![wires_left_behind $before [allwires]]}]
+# The other side of the rule (issue 2352): 40,40 from its place the gate's pins land on other
+# nets (the label VCC on nets A and B, two pins of m2 on one net). A plain drag takes the wires
+# along and never changes the nets unsaid: it is refused, the sheet as before it.
+setup 1 0 1
+set before [lsort [allwires]]
+set p0 [inst_pos $GATE]
+set ::fluid_last_move_net_change -1
+drag_by $GATE 40 40 0
+check "plain drag of the gate to where its pins would land on other nets (40,40) is refused: the gate is where it was, the wires are what they were, and a script reads the refusal" \
+  [expr {[inst_pos $GATE] eq $p0 && [lsort [allwires]] eq $before && $::fluid_last_move_net_change > 0}]
 
 # === Phase 4 — Ctrl+drag = detached move (wires left behind) ==============
 # Same gate, Ctrl held: instance moves, NO wire follows, count unchanged.
@@ -160,8 +183,7 @@ setup 1 1 1
 set before [allwires]
 set p0 [inst_pos $GATE]
 set i0 [xschem get instances]
-lassign [inst_screen $GATE] sx sy
-drag1 $sx $sy [expr {$sx+30}] [expr {$sy+30}] $ControlMask
+drag_by $GATE 30 30 $ControlMask
 check "Ctrl+drag moves the gate" [expr {[inst_pos $GATE] ne $p0}]
 check "Ctrl+drag leaves wires behind (detached): what the wires cover is unchanged" \
   [wires_left_behind $before [allwires]]
@@ -173,8 +195,7 @@ check "Ctrl+drag is a move not a copy (count unchanged)" \
 setup 0 0 1
 set before [allwires]
 set p0 [inst_pos $GATE]
-lassign [inst_screen $GATE] sx sy
-drag1 $sx $sy [expr {$sx+30}] [expr {$sy+30}] 0
+drag_by $GATE 30 30 0
 check "non-cadence plain drag still moves the gate" [expr {[inst_pos $GATE] ne $p0}]
 check "non-cadence plain drag leaves wires behind (enable_stretch=0 stock): what the wires cover is unchanged" \
   [wires_left_behind $before [allwires]]
@@ -196,8 +217,7 @@ xschem instance {res.sym} 0 0 0 0 {}    ;# dev0: pin M (0,30)
 xschem instance {res.sym} 0 60 0 0 {}   ;# dev1: pin P (0,30) -> abuts dev0.M, no wire
 xschem zoom_full; update idletasks
 check "abutment fixture starts with no wire" [expr {[xschem get wires] == 0}]
-lassign [inst_screen 0] sx sy
-drag1 $sx $sy [expr {$sx+30}] [expr {$sy+30}] 0
+drag_by 0 20 20 0
 check "plain cadence drag of abutted pin GENERATES a connecting wire" \
   [expr {[xschem get wires] >= 1}]
 
@@ -238,8 +258,7 @@ xschem zoom_full; update idletasks
 lassign [inst_screen 0] sx sy
 click1 $sx $sy 0                          ;# leaks connect_by_kissing if not reset
 xschem unselect_all
-lassign [inst_screen 1] sx sy
-drag1 $sx $sy [expr {$sx+30}] [expr {$sy+30}] $ShiftMask
+drag_by 1 20 20 $ShiftMask
 check "Shift+copy after a no-kiss click draws no spurious wire" \
   [expr {[xschem get wires] == 0}]
 check "Shift+copy still duplicated the instance" \
