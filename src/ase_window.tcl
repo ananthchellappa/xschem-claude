@@ -815,6 +815,8 @@ proc ase::ui::close {key} {
   # as a closed session's operating point stays)
   variable topview
   catch {dict unset topview $key}
+  variable topopon
+  catch {dict unset topopon $key}
   if {![dict exists $wins $key]} { return }
   set top [dict get $wins $key]
   set campkeep {}
@@ -10793,6 +10795,12 @@ proc ase::ui::annot_menu_sync {key} {
   # first Alt-Shift-6 the user pressed -- decision D4's reasoning, widened.
   catch {$m entryconfigure {Transient Node Voltages (at cursor)} -state $st}
   set mask [ase::ui::annot_mask $key]
+  ## issue 2354: switched off by a key of the schematic, `Operating Point
+  ## info` is not on by the fourth entry's doing any more
+  if {!($mask & 1)} {
+    variable topopon
+    catch {dict unset topopon $key}
+  }
   set annot($key,op)   [expr {($mask & 1) ? 1 : 0}]
   set annot($key,volt) [expr {($mask & 2) ? 1 : 0}]
   set annot($key,tran) [expr {($mask & 4) ? 1 : 0}]
@@ -11000,7 +11008,20 @@ proc ase::ui::annot_ensure_loaded {key {force 0}} {
   ## {ok reason}, so the sentence below is now reachable. Rows F26 and F32.
   set att [::op_annot::db_attach $path $level]
   if {![lindex $att 0]} {
-    catch {::ase::echo [ase::ui::annot_fail_msg $path [lindex $att 1]] error}
+    ## issue 2354: NOT SAID WHERE THE DESIGNER DID NOT ASK FOR AN OPERATING POINT.
+    ## `Transient Operating Points` switches `Operating Point info` on to show
+    ## its values; on a bench of a transient alone the results hold no
+    ## operating point, and the entry unticked, or gone off, came here and
+    ## said an error about a file the designer never asked to be read, in
+    ## front of the entry's own sentence (ase::ui::annot_top_unasked). A
+    ## designer who ticks `Operating Point info` on such a result hears the
+    ## sentence as before.
+    variable annot_held
+    set annot_held 0
+    catch {set annot_held [ase::ui::annot_top_unasked $key $path]}
+    if {!$annot_held} {
+      catch {::ase::echo [ase::ui::annot_fail_msg $path [lindex $att 1]] error}
+    }
   } else {
     catch {ase::ui::annot_put_note $key $path}
   }
@@ -11384,6 +11405,13 @@ proc ase::ui::annot_tran_helper {} {
 proc ase::ui::annot_apply {key which} {
   variable annot
   set bit [expr {$which eq {op} ? 1 : ($which eq {volt} ? 2 : 4)}]
+  ## issue 2354: a tick or an untick of `Operating Point info` is the
+  ## designer's; the note that `Transient Operating Points` switched it on
+  ## goes (that entry's show writes its note after this call)
+  if {$which eq {op}} {
+    variable topopon
+    catch {dict unset topopon $key}
+  }
   if {![ase::ui::annot_goto_design $key]} {
     catch {::ase::echo "ase: this session's design window is not open, or switching to it was refused, so there is nothing to annotate. Session > Design Window opens it." error}
     ase::ui::annot_menu_sync $key
@@ -11514,6 +11542,38 @@ namespace eval ase::ui {
 
 # The entry's label: ADE-L's.
 proc ase::ui::lbl_annot_top_menu {} { return {Transient Operating Points} }
+
+# WHO SWITCHED `Operating Point info` ON. The entry's show does, where it is
+# off, to put its values on the sheet (ase::ui::annot_top_show), and it stays
+# on when the entry is unticked. The session notes that the switch was the
+# entry's doing; the note goes when the designer ticks or unticks `Operating
+# Point info` (ase::ui::annot_apply), when the design's mask is seen without
+# that bit (ase::ui::annot_menu_sync) and when the session closes.
+namespace eval ase::ui {
+  ## session key -> 1
+  variable topopon
+  if {![info exists topopon]} { set topopon [dict create] }
+  ## 1 where ase::ui::annot_ensure_loaded held its sentence back just now
+  variable annot_held
+  if {![info exists annot_held]} { set annot_held 0 }
+}
+# 1 when `Operating Point info` is on in session `key`'s design by this
+# entry's doing alone, and the results file `path` holds plots and no
+# operating point among them (a bench of a transient alone): the designer did
+# not ask for an operating point, so that there is none is not an error to
+# say. A file that holds no plot at all, or cannot be read, answers 0.
+proc ase::ui::annot_top_unasked {key path} {
+  variable topopon
+  if {![dict exists $topopon $key]} { return 0 }
+  set plots {}
+  catch {set plots [ase::cap_raw_plots $path]}
+  if {![llength $plots]} { return 0 }
+  foreach p $plots {
+    set n [string tolower [lindex $p 0]]
+    if {[string match {operating point*} $n] || [string match {dc *} $n]} { return 0 }
+  }
+  return 1
+}
 
 # The file of the operating points that the transient of the result in view
 # kept, or {} where it kept none. By the results file's PATH, on disk or not:
@@ -11907,9 +11967,13 @@ proc ase::ui::annot_top_show {key t} {
   catch {set cur [xschem get annot_show]}
   if {![string is integer -strict $cur]} { set cur 0 }
   if {($cur & 1) == 0} {
-    ## `Operating Point info` goes on, through the one writer of the mask
+    ## `Operating Point info` goes on, through the one writer of the mask,
+    ## and the session notes that this entry switched it on
+    ## (ase::ui::annot_top_unasked)
     set annot($key,op) 1
     ase::ui::annot_apply $key op
+    variable topopon
+    dict set topopon $key 1
   } else {
     catch {xschem update_all_sym_bboxes}
     catch {xschem redraw}
@@ -11950,10 +12014,12 @@ proc ase::ui::annot_top_attach {key src k win} {
 # which takes this session's one-point file off the window first).
 proc ase::ui::annot_top_off {key} {
   variable topview
+  variable annot_held
   set was [ase::ui::annot_top_is $key]
   set t {}
   catch {if {$was} { set t [ase::itimes_fmt [dict get $topview $key t]] }}
   ase::ui::annot_top_forget $key
+  set annot_held 0
   if {$was && [ase::ui::annot_goto_design $key]} {
     catch {ase::ui::annot_ensure_loaded $key 1}
     catch {xschem update_all_sym_bboxes}
@@ -11961,10 +12027,17 @@ proc ase::ui::annot_top_off {key} {
   }
   catch {ase::ui::entry_done $key}
   catch {ase::ui::annot_menu_sync $key}
-  ## one sentence, a note (ticking says one too)
+  ## one sentence, a note (ticking says one too). Where the result holds no
+  ## operating point to come back, and the designer did not ask for one
+  ## (ase::ui::annot_top_unasked), the same sentence says so
   if {$t ne {}} {
-    catch {::ase::echo [ase::ui::lbl_annot_top_down $t "the entry was unticked"] note}
+    set why "the entry was unticked"
+    if {$annot_held} {
+      append why ", and the result in view holds no operating point to show in its place"
+    }
+    catch {::ase::echo [ase::ui::lbl_annot_top_down $t $why] note}
   }
+  set annot_held 0
   return 0
 }
 

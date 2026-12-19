@@ -904,6 +904,33 @@ mkinfo $f19 $FVARS [lrange $FROWS 0 0]
 check {A20 after a point of a campaign the sentence names the point's folder, where the points are, and not the entry of Results > Annotate, which reads a plain run's points} \
   [s_ans ase::itimes_report $SIM $st20 {} {}] \
   [list "$k19. They are in this point's folder ([file dirname $f19]); Results > Annotate reads the points of a plain run only."]
+# a bench of a transient alone: its results hold no operating point
+set ::ase::ui::annot($K,top) 0
+catch {ase::ui::annot_top_picked $K}
+catch {xschem set annot_show 0}
+catch {xschem raw clear}
+set st21 [sess a21 [list [tran {2n 5n 12n}]]]
+set rd21 [ase::rundir $st21]
+mkinfo [file join $rd21 tinf_ase.infotimes] $FVARS $FROWS
+set b21raw "Title: * infotimes bench 2354\nDate: Fri Dec 18 10:05:15  2026\n"
+append b21raw "Plotname: Transient Analysis\nFlags: real\nNo. Variables: 2\nNo. Points: 2\nVariables:\n\t0\ttime\ttime\n\t1\tv(out)\tvoltage\nBinary:\n"
+append b21raw [binary format d* {0.0 0.0 2e-8 0.003}]
+spit [file join $rd21 tinf_ase.raw] $b21raw
+show 5e-9
+set b21 [list [block] [expr {[mask] & 1}]]
+set ::ase::ui::annot($K,top) 0
+echoed [list ase::ui::annot_top_picked $K]
+set s21 [list [llength [said {ase: could not put the results from*}]] [said {ase: Transient Operating Points*}] [string match {time =*} [block]]]
+# the designer unticks `Operating Point info` and ticks it on that result
+set ::ase::ui::annot($K,op) 0
+catch {ase::ui::annot_apply $K op}
+set ::ase::ui::annot($K,op) 1
+echoed [list ase::ui::annot_apply $K op]
+set s21b [llength [said {ase: could not put the results from*holds no operating point*}]]
+check {A21 on a bench of a transient alone the entry's show switches `Operating Point info` on to put the kept time up; the entry picked again unticks with ONE sentence, which says that the result holds no operating point to show in its place, and no error about a results file the designer did not ask to be read; the designer who then ticks `Operating Point info` on that result hears that sentence as before} \
+  [list $b21 $s21 $s21b] \
+  [list [list {time = 5n | id = 340u | gd = 14m} 1] \
+        [list 0 [list {ase: Transient Operating Points at 5n went off the schematic: the entry was unticked, and the result in view holds no operating point to show in its place.}] 0] 1]
 set ::ase::ui::annot($K,top) 0
 catch {ase::ui::annot_top_picked $K}
 catch {xschem set annot_show 0}

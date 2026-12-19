@@ -152,6 +152,13 @@ other notes about a run's results are (`ase::itimes_report`):
   there as a time, keeps the final point.`
 - picked while it is ticked, the entry unticks (a tick is a tick), and says so in one sentence, a
   note: `ase: Transient Operating Points at 5n went off the schematic: the entry was unticked.`
+  On a bench of a transient alone the result holds no operating point to come back, and the
+  designer did not ask for one (the entry's own show switched `Operating Point info` on): the
+  same one sentence says so, `… the entry was unticked, and the result in view holds no
+  operating point to show in its place.`, and the sentence about the results file (`ase: could
+  not put the results from … onto the schematic …`) is not said, there or at the end of a
+  later run, for as long as `Operating Point info` is on by the entry's doing alone. A designer
+  who ticks `Operating Point info` on such a result hears that sentence as before (row A21).
 
 Then the values of that time are on the schematic the way `Operating Point info` puts the
 operating point's: the devices' blocks, the branch currents, and the node voltages where `DC
@@ -296,7 +303,12 @@ On the fork build of 18 December 2026 (`ngspice-55`, built 02:03:20 UTC) and on 
 4. **A run that Stop ends, and a run that fails, keep what the last checkpoint had.** A time
    reached after the last checkpoint is lost with the run. A transient too short for checkpoints
    writes the file only at its end, so stopped or failed it keeps nothing. The sentence after
-   the run says which of these it was.
+   the run says which of these it was. A time that the simulator reached behind the last
+   checkpoint of a run that then failed is not kept, so the Simulation Log's own count of times
+   (`Run: infotimes 3 of 4 times`) can be higher than the count in ASE-L's sentence (`… at 2 of
+   the 4 times …`), which counts what the kept file holds. The only simulator that takes times
+   is the one whose failed run keeps its last checkpoint: the stock ngspice, whose failed run
+   keeps every row it computed (issue 2353), takes no times.
 5. **The file of one point is the session's run directory's**, and it stays there after an
    untick until the next run deletes it. Two session windows of one xschem on one run directory
    that each tick the entry write the same file, and one design window shows one result: the

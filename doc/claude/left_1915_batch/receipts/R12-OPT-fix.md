@@ -221,8 +221,9 @@ reads the diode inside the subcircuit the same way, one level down.
 
 The choices made in the build, in the repair pass and in the last small pass that a designer
 can see, each a line of its own, as they stand after the last small pass (`pass` marks the
-repair pass, `last` the last small pass, `one more` the pass after it; cards 33 to 41 are the
-built choices of those two and say what was asked, what I chose, why, and how it is undone). Each is an entry of the issue
+repair pass, `last` the last small pass, `one more` the pass after it; cards 33 to 42 are the
+built choices of those and of the pass after the join read, and say what was asked, what I
+chose, why, and how it is undone). Each is an entry of the issue
 file's `Open` or `Limits` where a designer would notice it.
 
 1. The label `Operating points at times (infotimes)`; the hint line and the tool-tip's words.
@@ -355,6 +356,17 @@ file's `Open` or `Limits` where a designer would notice it.
     result does not hold the time; a note, said once, in front of the key's line; the values
     are not made again at the key. Undo: the block under `if {$why eq {other}}` in
     `ase::ui::annot_put_gone`.
+42. Where `Operating Point info` is on by the fourth entry's own doing and the result holds no
+    operating point (a bench of a transient alone), the sentence about the results file (`ase:
+    could not put the results from … onto the schematic …`) is not said (after the join read).
+    Asked: one sentence at the untick, which says why; the error still heard by a designer who
+    ticks `Operating Point info` themselves. Chose: held back at the one place that sentence is
+    said (`ase::ui::annot_ensure_loaded`), by a note of who switched the display on
+    (`ase::ui::annot_top_unasked`), so it is also not said where the entry goes off at a door
+    and at the end of later runs (measured before: once after every run), until the designer
+    ticks or unticks `Operating Point info` or a key of the schematic switches it off. The
+    untick's note ends `…, and the result in view holds no operating point to show in its
+    place.` Undo: the block in `ase::ui::annot_ensure_loaded`.
 
 ## What I searched (point 76)
 
@@ -1210,6 +1222,67 @@ dcases 600, dups 0, quiz complete 1 with 636 questions, stray 0. The family was 
 - `git status --porcelain`: 15 lines, head `0db0b33c3`; every git call with
   `GIT_OPTIONAL_LOCKS=0`. Nothing committed. No `kill`, `pkill` or `killall`; no background task
   of mine was stopped. `/home/analog/g15k2` was read only (one row of one suite).
+
+## After the join read (18 December)
+
+The driver's rulings on the join read (`/home/analog/gbs15/R15/rulings15_OPT_join.md`; report
+`/home/analog/gbs15/driver/join15_OPT.md`, F2 and F3), in the copy `/home/analog/g15j` on
+`7eed2a1be`. My folder: `/home/analog/gbs15/R15/OPT/p9/` (the probe `d1.tcl`, its outputs
+`out/d1.before.txt` and `out/d1.after.txt`, the arms in `arms.txt`); the diff is
+`/home/analog/gbs15/R15/pass_OPTj.diff`. Nothing is committed.
+
+**F2, one sentence.** New `ase::ui::annot_top_unasked`; changed
+`ase::ui::annot_ensure_loaded` (the sentence of a results file that could not be put up is
+held back where that proc answers 1), `ase::ui::annot_top_show` (notes that it switched
+`Operating Point info` on), `ase::ui::annot_top_off` (the note's clause),
+`ase::ui::annot_apply` and `ase::ui::annot_menu_sync` (the note of who switched it on goes at
+the designer's own tick or untick, and where a key of the schematic switched it off), and the
+session's close. Card 42.
+
+The reader's road driven again (`d1.tcl`: the session window, a bench of a transient alone
+with the times 5n and 12n, a real run on the simulator behind the user's link, the entry
+picked, the list, `OK`, then the entry picked while ticked):
+
+| | before this pass | after |
+|---|---|---|
+| the entry picked while ticked | two sentences: `ase: could not put the results from '…/tinf_ase.raw' onto the schematic. The reason given was: it could not be read as a results file, or it holds no operating point. …`, then `… went off the schematic: the entry was unticked.` | one: `ase: Transient Operating Points at 5n went off the schematic: the entry was unticked, and the result in view holds no operating point to show in its place.` |
+| the end of the next run (`Operating Point info` still on by the entry's doing) | the sentence about the results file, once more | not said |
+| the designer unticks `Operating Point info` and ticks it | that sentence, once | that sentence, once |
+
+**Row red first.** A21 (section A, every arm), on the code before this pass (`p9/pre`: the
+head's `src/ase_window.tcl`, links to the rest): no display `RESULT: 1 FAILED (74 passed)`,
+display `RESULT: 1 FAILED (138 passed)`, A21 alone, which read the error once and the note
+without its clause.
+
+**F3, paper.** Limit 4 of the issue file gained the two sentences. Checked against the
+reader's road 2 and road 5 first: the Simulation Log's `Run: infotimes 3 of 4 times` beside the
+sentence's `at 2 of the 4 times` (the kept file held 22u and 61u; 92u went with the piece
+behind the last checkpoint); and the stock ngspice, whose failed run keeps every row, is
+refused a bench that names times.
+
+**Runs after the change** (each by one guarded start; `p9/arms.txt`): the item's suite no
+display `ALL PASS (75 checks)`, display 1920x1080 `ALL PASS (139 checks)`, `--logdir` `ALL
+PASS (141 checks)`, and on the display arm with `/usr/bin` first on the path `ALL PASS (139
+checks)`; `test_ase_core` no display `ALL PASS (698 checks)`; `test_ase_preflight` no display
+`ALL PASS (381 checks)`; `test_startup_quiz` not run (the bank is not touched);
+`tclsh tests/headless/issue_stamp.tcl`: `ISSUE-STAMP: ok (0 problems)`. Beside what was asked,
+with no display, for the proc that holds the sentence: `test_ase_saved_results_1705` `ALL PASS
+(85 checks)`, `test_annot_stale_0684` `ALL PASS (56 checks)`, `test_op_annot` `ALL PASS (486
+checks)`, `test_ase_window` `ALL PASS (72 checks)`.
+
+**Two builds of the simulator behind the user's link.** It was replaced at 22:50:34 while this
+pass ran (sha256 `b7cbe488…` before, `c505d28f39e38753` after, read at 22:53:32 and at
+22:54:59). Every run above was made on the first build and made again on the second
+(`p9/arms2.txt`, `out/d1.after.c505.txt`; `p9/arms.b7cbe488.txt` holds the first): the same
+check counts, the same verdict of every row on each of the three arms, the same figures of the
+road (`time = 5n | id = 341.6u | gd = 13.21m`, one sentence), and row A21 red on the code
+before on both. `test_op_annot` and `test_ase_window` ran on the second build only.
+
+**Not done.** The road was driven by the menu's own command and the button's bindings, not by
+a real pointer. The display of `Operating Point info` stays on after the untick, as before
+(card 8): on such a bench the menu shows it ticked over a sheet with no values. The sentence
+is held back by who switched the display on, not by whether the designer has seen it since;
+the keys `6` and `Alt-6` say their own line where they are pressed.
 
 ## About my own runs
 
