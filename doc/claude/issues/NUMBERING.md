@@ -5394,6 +5394,8 @@ to a checkout this branch cannot see. Do not "reclaim" them.
 
 - **2359** is HELD by the same driver, minted on 2026-12-19 for the next item of that half: doors that open a window or act on the sheet and write no line in the session log (Ctrl-Shift-N of the Cadence key file, Alt-i, and the rows of the Command palette that the engine does not log itself). Do not mint it: the pointer below is past it.
 
+- **2357** was TAKEN on 2026-12-19 at the seventh landing inside the SECOND HALF of that batch (the click of a move that waits takes the wires of the device it picks, and a click with a thing in hand puts it down; `d6c1d0154`). **2358** and **2359** stay HELD for the landing after it.
+
 **The next free number is 2360.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**

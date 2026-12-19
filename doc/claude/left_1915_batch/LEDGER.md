@@ -7624,3 +7624,57 @@ recommendation under the user's standing instruction of 11 December, for the use
   the plan names after them. Noted and not built: under the option `interp` a transient with a fine maximum step
   takes no checkpoint while the start still names one; the display lane hands a remembered window place from one
   suite to the next.
+
+## The twelfth round's fourth batch, second half, seventh landing: a waiting move takes the wires of its pick, the Transient Operating Points entry says why a result holds none
+
+Three commits on the head `927456546`, made in the merge copy `/home/analog/g15trunk`, each item built in a linked
+copy of its own by a builder, read by a second reader, repaired, read once more, and closed by a last small pass that
+the driver read line by line. Every choice is a card of the live page of decisions, built on the driver's
+recommendation under the user's standing instruction of 11 December, for the user to overrule.
+
+- **A move that waits takes the wires of the device its click picks, and the click puts down what is in hand**
+  (`d6c1d0154`; issue 2357; C in `src/callback.c`, `src/move.c`, `src/scheduler.c`, `src/xschem.h`). What issue
+  2355 left as a Limit: Control-M or the Edit menu's entry with nothing picked, then a click on a device. Second
+  reading: holds with 5 small things, no high or medium fault, 5 low, and four older things seen beside. A repair
+  pass, which built the sibling too (a copy that waits); the closing read held it with 3 low. The last small pass
+  and two questions of the driver's after it found and cured three doors of the same kind that the readings had
+  not driven: the stretching entry chosen with a thing in hand, the typed word `kissing` (its line of the session
+  log carried the word, and a replay made another sheet), and the copy door's words (another sheet in a replay
+  too): each with rows red first. Left as a Limit and a card: a door with no word, chosen with a thing in hand,
+  raises its wait and says nothing; the reader's wider proposal (every Edit entry and typed line does nothing while
+  a thing is in hand) was not taken.
+- **The `Transient Operating Points` entry says why a result holds none, and stale values go off at every run's
+  end** (`c9c83b010`; issue 2354, a small pass on the landed feature; Tcl only: `src/ase.tcl`,
+  `src/ase_window.tcl`). Second reading: holds with 5 small things, all low. A repair pass; the closing read held it
+  with 4 low; a last small pass (a row for the branch no row held, a comment made true, the order in which the
+  sessions that read one results file are asked, a paragraph of the issue file).
+- **A tip for the place of an instance's block of operating-point values** (`9ec8390c8`; the bank alone).
+
+- **The joins.** After each pick the regression's lists were checked (no stray entry) and the stamp check run; the
+  merge copy rebuilt after the C commit. Joined runs in the merge copy: for issue 2354, the ASE-L suites of its
+  road without a display, on a display and with the session log, and once with the stock ngspice first on the
+  path; for issue 2357, its own suite, the suites of issues 2355, 2352, 2241 and 2225 and the quiz on three arms,
+  and the suites that move things with the session log (one of them skips itself on that arm by design): no run
+  failed.
+
+- **The first whole regression was red in two rows that did not come back** (the merge copy at `d6c1d0154`, 19 December,
+  13:28 to 14:43): `cases=1226 blocks=1225 counted_failures=4 skips=1078`, the four counted lines two rows of the
+  display lane and their harness lines: row `X6` of `test_ase_stopped_run_and_exit_1964` (xschem ended by a signal
+  during a campaign's point: the point's simulator still answered 8 s later) and row `G2351-S1` of
+  `test_fullscreen_step_leaves_no_guard_2351` (after the step back the second window was not the current one when
+  the row's wait ended). Nothing landed. The landing's commits touch neither suite, no line of the list of what
+  ends with xschem, and in `src/callback.c` the function `check_menu_start_commands()` alone; each suite alone on
+  the display arm at the same commit passed six times of six. Nothing was changed; both are observations in
+  `TEST_LESSONS.md`.
+
+- **The second whole regression** (the same commit, 19 December, 14:46 to 16:00): `cases=1226 blocks=1225
+  counted_failures=0 skips=1078`; no live-peer line. Skips compared by name with the sixth landing's green run:
+  four more, all rows of issue 2357's suite on the arm with no display (the Edit menu's entries of both key sets,
+  the rows by a real pointer, the rows that give the log again).
+
+- **The landing.** `fluid-editing` fast-forwarded from `927456546` to `d6c1d0154` and the user's tree rebuilt
+  (rc 0, five warnings, the binary the size of the merge copy's, `make -q` 0; 16:01). Number taken: 2357. Issue 2358 (lines of the session log that a replay stops at where the session
+  went on) was held back from this landing: its closing read measured ordinary sessions that the new check of a
+  close line stopped, the driver's first cure for that was unsafe (the builder stopped at the brief's safety
+  clause and showed it by a probe), and it is being rebuilt on the log's own evidence; it lands with issue 2359.
+  The patch for the private tree follows as a port of its own.

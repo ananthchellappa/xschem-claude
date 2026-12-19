@@ -2977,6 +2977,23 @@ fullscreen <window>` acted on the current window whatever name it was given.
   missing raw prints `NORAW rc={…} wall={…}ms raw={…}`, so read the rc), and one-off
   fixture-display reds in `test_home_isolation` (`H1a`/`H1b`, `H2b`: a failed Xvfb or
   `openbox` spawn).
+  - 2026-12-19, one observation: `test_replay_door_asks_once_over_unsaved_work_2240`,
+    display arm, row `C1` (the keyboard expected in the Command window's line after the
+    box, found in `.drw`): red once in five runs of the suite alone on a clean tree, green
+    in the other four and five times of five in a copy that did not touch the row. Nothing
+    was changed.
+  - 2026-12-19, two observations in one whole T1 (the display lane, with the machine's
+    load at 6 to 7): `test_ase_stopped_run_and_exit_1964`, row `X6` (xschem ended by
+    `kill <pid>` during a campaign's point with a number of a foreign process on its list:
+    the point's simulator still answered `kill -0` 8 s after xschem had gone; rows `X3`
+    and `X5`, the same kill without that number, passed in the same run), and
+    `test_fullscreen_step_leaves_no_guard_2351`, row `G2351-S1` (after the step back the
+    second window was not the current one when the row's wait ended; rows `B1` and `B4`,
+    the same wait, passed in the same run). The commits under test touched neither suite,
+    no line of the list of what ends with xschem, and in `src/callback.c` the function
+    `check_menu_start_commands()` alone. Each suite alone on the display arm at the same
+    commit passed six times of six; the rows were green in the four whole T1 before.
+    Nothing was changed; the whole T1 was run again at the same commit and was green.
   - **Four of one kind from 12 to 14 December 2026** (the two of 14 December and the two
     below them): one check of the display lane, inside a whole T1 only, at a wait on the
     window manager, each green alone and in the next whole T1 at the same commit. The cause
