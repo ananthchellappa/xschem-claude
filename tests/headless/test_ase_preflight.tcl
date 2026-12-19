@@ -2852,6 +2852,16 @@ eqcheck PF230o-a-disabled-or-empty-or-unreadable-row-is-left-alone-by-all-seven 
 if {[catch {
 
 set PFCKSMALL {{type op enabled 1} {type tran enabled 1 step 1n stop 1u}}
+## ⚠ THE ROWS OF THIS BLOCK HOLD THE DECK FOR AN EXECUTABLE THAT STATES ITS
+## FEATURES, WHATEVER NGSPICE THIS MACHINE HAS. For one that states none the
+## deck carries more behind the loop of a transient run in pieces (issue
+## 2353); those lines have rows of their own, on a simulator that is named
+## there (test_ase_checkpointed_tran_that_fails_2353). MEASURED with the stock
+## ngspice first on the path: without this answer, rows of this block that
+## count the deck's writes and read the lines of the loop's exit were red.
+## The real answer is put back behind the block.
+set PF_JUDGES_REAL [info body ::ase::backend::ngspice::ckpt_guard_judges]
+proc ::ase::backend::ngspice::ckpt_guard_judges {state} { return 1 }
 set PFCKBIG   {{type op enabled 1} {type tran enabled 1 step 10n stop 8m}}
 set PFDS [deck_of $PFCKSMALL]
 set PFDB [deck_of $PFCKBIG]
@@ -2944,6 +2954,7 @@ eqcheck PF231g-the-completion-marker-is-the-last-line-inside-control \
         [expr {[string match "*echo ASE-RUN-COMPLETE\n.endc\n.end\n" $PFDB] ? 1 : 0}]] {1 1}
 
 } pf231err]} { puts "FATAL: PF231 $pf231err" ; incr fail }
+proc ::ase::backend::ngspice::ckpt_guard_judges {state} $PF_JUDGES_REAL
 
 # ===========================================================================
 # PF232 — class B: a save list that resolves to NOTHING (issue 1434, 6g-1)

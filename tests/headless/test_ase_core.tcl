@@ -10623,6 +10623,16 @@ check "MP19 the same two plots recorded in CREATION order instead of write order
 if {[catch {
 
 set CKRENDER [ase::backend_hook ngspice render_deck]
+## ⚠ THE ROWS OF THIS BLOCK HOLD THE DECK FOR AN EXECUTABLE THAT STATES ITS
+## FEATURES, WHATEVER NGSPICE THIS MACHINE HAS. For one that states none the
+## deck carries more behind the loop of a transient run in pieces (issue
+## 2353); those lines have rows of their own, on a simulator that is named
+## there (test_ase_checkpointed_tran_that_fails_2353). MEASURED with the stock
+## ngspice first on the path: without this answer, rows of this block that
+## count the deck's writes and read the lines of the loop's exit were red.
+## The real answer is put back behind the block.
+set CK_JUDGES_REAL [info body ::ase::backend::ngspice::ckpt_guard_judges]
+proc ::ase::backend::ngspice::ckpt_guard_judges {state} { return 1 }
 ## A state whose ONLY variable is the analysis rows. `save_all_v 1` is the
 ## `vecsaves` bench shape (issue 1432 fact 7) so a row that renders `noise` or
 ## `tf` is describing a deck ngspice would actually run.
@@ -11750,6 +11760,7 @@ check "CK33b the Stop door READS this run's plan out of the record before it\
 } ck_err]} {
   check "CK0 section CK ran to the end" "RAISED:$ck_err" {}
 }
+proc ::ase::backend::ngspice::ckpt_guard_judges {state} $CK_JUDGES_REAL
 
 # ===========================================================================
 # WD — 6g's four variant mitigations (issue 1434)
