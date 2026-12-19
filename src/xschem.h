@@ -2587,6 +2587,12 @@ typedef struct {
    * cleanup (trim_wires merge/dedup + move-scoped orphan removal) regardless of the
    * autotrim_wires preference (wire-editing Phase 5). Cleared at END/ABORT. */
   int stretch_select;
+  /* issue 2355: 1 while stretch_select is up and something was picked when select_attached_nets()
+   * raised it: the grab then took the wires on the pins of what moves. 0 where the grab ran on an
+   * empty selection (a stretch door that waits for its click: the click picks the object up
+   * WITHOUT its wires). Written at every grab; move_objects() END asks a move with wires that
+   * was not armed by kissing only where this is up. Taken down with stretch_select. */
+  int stretch_grab_sel;
   /* endpoint coordinates (x,y pairs) of the wires grabbed by the in-progress stretch
    * move, captured in select_attached_nets() before the commit re-creates the wires
    * (which re-mints ids and resets sel). Scopes the Phase-5 move-orphan removal to

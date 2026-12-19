@@ -12215,7 +12215,7 @@ static void handle_button_release(int event, KeySym key, int state, int button, 
     * the move here -- BEFORE the cadence deselect-others test below reads
     * xctx->lastsel -- so the kiss stub neither inflates the selection (spuriously
     * triggering the deselect branch) nor survives as a degenerate wire.
-    * move_objects(ABORT) sweeps the stub via check_collapsing_objects().
+    * move_objects(ABORT) takes out that stub alone, by the id the press stamped (kiss_take_back()).
     * Shift(copy)/Ctrl(detached or launcher) have their own branches, so exclude
     * them; gestures WITH motion complete normally further down. */
    /* issue 2304: a press that was turned or flipped with the button held is no click, though

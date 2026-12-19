@@ -13,7 +13,10 @@
 #      kissing, without fluid editing; a dragged wire that the junction placement put elsewhere; a held wire
 #   L  a label whose wire is gone goes to its net
 #   T  a wire that is turned or flipped takes its labels (issue 1827)
-#   C  as before: the rides that were right
+#   C  as before: the rides that were right. C2, C3, C7: a wire picked whole and moved off the pin (or the
+#      tap) it ends on. By the line that takes the wires along and adds none the pin would be left with no
+#      net, and that move is refused (issue 2355: rows C2r, C3r, C7.1r, C7.2r); the ride is held by the move
+#      that leaves the wires, and for C2 and C3 by the plain drag's line too
 #   U  undo
 #
 #   tests/headless/run_suites.sh --nogui test_label_ride_net_1831
@@ -127,7 +130,9 @@ proc lab {x y net name} { inst devices/lab_pin $x $y 0 0 $name lab=$net }
 proc fet {x y rot flip name} {
     xschem instance sky130_fd_pr/nfet_01v8 $x $y $rot $flip "name=$name W=1 L=0.15 nf=1 mult=1 model=nfet_01v8 spiceprefix=X"
 }
-# the arguments of xschem move_objects, {live x y x y ...} for live steps, {nokiss ...} for one without kissing
+# the arguments of xschem move_objects, {live x y x y ...} for live steps, {nokiss ...} for one without kissing,
+# {nowires ...} for the move that leaves the wires where they are (the Edit menu's "Move objects")
+proc lmnc {} { expr {[info exists ::fluid_last_move_net_change] ? $::fluid_last_move_net_change : {none}} }
 proc mv {args} {
     if {[lindex $args 0] eq "live"} {
         xschem move_objects start 0 0 stretch kissing
@@ -135,6 +140,8 @@ proc mv {args} {
         xschem move_objects end
     } elseif {[lindex $args 0] eq "nokiss"} {
         xschem move_objects {*}[lrange $args 1 end] stretch
+    } elseif {[lindex $args 0] eq "nowires"} {
+        xschem move_objects {*}[lrange $args 1 end]
     } else {
         xschem move_objects {*}$args stretch kissing
     }
@@ -335,23 +342,60 @@ group C {
     b_side; sel {0 -100 0 -30}; mv 40 0
     check "C1 the labelled wire dragged onto R2's: the user joins the nets, and the label goes with its wire" \
         [list [at l1] [net R1 P] [net R2 M]] {{40 -100} gnd gnd}
-    fresh; res 0 0; lab 0 -60 gnd l1; lab 0 -100 gnd l2; w {0 -30 0 -100}
+    # A wire picked whole and moved off the pin it ends on by the line that takes the wires along and adds
+    # none (`mv nokiss`): the pin would be left with no net, and since issue 2355 that move is refused, the
+    # sheet as before it (doc/claude/issues/2355-*.md). What these rows were written for, the labels going
+    # with their wire, is held on the same sheet by the move that leaves the wires (`mv nowires`: the wire
+    # is taken away and the pin is left, which is what that move asks for), with the figures the rows had;
+    # and for C2 and C3 by the plain drag's line too, which lays a wire from the pin, so the pin keeps gnd.
+    # (Where the first move is not refused the sheet is drawn again, so that one red row does not end the band.)
+    proc c2_sheet {} { fresh; res 0 0; lab 0 -60 gnd l1; lab 0 -100 gnd l2; w {0 -30 0 -100} }
+    proc c3_sheet {} { fresh; res 0 0; lab 0 -60 gnd l1; w {0 -30 0 -100}; res 60 -130 0 0 R2 }
+    proc c7_sheet {pieces} { fresh; set ::autotrim_wires 0; res 60 80 0 0 R2; lab 0 -80 N l1; lab 0 80 N l2; w {*}$pieces {0 50 60 50} }
+    c2_sheet
+    set s0 [list [segs] [at l1] [at l2] [net R1 P]]; set ::fluid_last_move_net_change none
     sel {0 -100 0 -30}; mv nokiss 60 20
-    check "C2 a wire dragged off its pin takes its labels along" [list [at l1] [at l2] [net R1 P]] {{60 -40} {60 -80} ~}
-    fresh; res 0 0; lab 0 -60 gnd l1; w {0 -30 0 -100}; res 60 -130 0 0 R2
+    check "C2r a wire dragged off its pin by the line that takes the wires along and adds none: refused; the wire, its labels and the pin's net are as before, and a script reads fluid_last_move_net_change 1" \
+        [list [expr {[list [segs] [at l1] [at l2] [net R1 P]] eq $s0}] $s0 [lmnc]] {1 {{{0 -100 0 -30}} {0 -60} {0 -100} gnd} 1}
+    if {[segs] ne [lindex $s0 0]} { c2_sheet }
+    sel {0 -100 0 -30}; mv nowires 60 20
+    set r [list [at l1] [at l2] [net R1 P]]
+    c2_sheet
+    sel {0 -100 0 -30}; mv 60 20
+    check "C2 a wire dragged off its pin takes its labels along: by the move that leaves the wires (the pin is then on no net), and by the plain drag's line (a new wire leads from the pin, which stays on gnd)" \
+        [list $r [list [at l1] [at l2] [net R1 P]]] {{{60 -40} {60 -80} ~} {{60 -40} {60 -80} gnd}}
+    c3_sheet
+    set s0 [list [segs] [at l1] [net R1 P] [net R2 M]]; set ::fluid_last_move_net_change none
     sel {0 -100 0 -30}; mv nokiss 60 0
-    check "C3 and onto the pin of another device, which is then on its net" \
-        [list [at l1] [net R1 P] [net R2 M]] {{60 -60} ~ gnd}
+    check "C3r and onto the pin of another device, by the line that takes the wires along and adds none: refused; the wire, its label and both pins' nets are as before, fluid_last_move_net_change 1" \
+        [list [expr {[list [segs] [at l1] [net R1 P] [net R2 M]] eq $s0}] $s0 [lmnc]] {1 {{{0 -100 0 -30}} {0 -60} gnd ~} 1}
+    if {[segs] ne [lindex $s0 0]} { c3_sheet }
+    sel {0 -100 0 -30}; mv nowires 60 0
+    set r [list [at l1] [net R1 P] [net R2 M]]
+    c3_sheet
+    sel {0 -100 0 -30}; mv 60 0
+    check "C3 and onto the pin of another device, which is then on its net: by the move that leaves the wires (R1's pin is then on no net), and by the plain drag's line (R1's pin stays on gnd by a new wire)" \
+        [list $r [list [at l1] [net R1 P] [net R2 M]]] {{{60 -60} ~ gnd} {{60 -60} gnd gnd}}
     b_side; sel R1; mv 20 0
     check "C4 R1 dragged where the far end comes to nothing: as before" [list [net R1 P] [net R2 M]] {gnd ~}
     foreach n {1 2} pieces {{{0 -100 0 0} {0 0 0 100}} {{0 0 0 100} {0 -100 0 0}}} {
-        fresh; set ::autotrim_wires 0
-        res 60 80 0 0 R2; lab 0 -80 N l1; lab 0 80 N l2; w {*}$pieces {0 50 60 50}
+        c7_sheet $pieces
         set was [net R2 P]
+        set s0 [list [segs] [at l1] [at l2] [net R2 P]]; set ::fluid_last_move_net_change none
         sel {0 -100 0 0} {0 0 0 100}; mv nokiss -40 0
-        check "C7.$n a rail of two pieces that is dragged off its tap takes the labels of both along" \
+        check "C7.${n}r a rail of two pieces that is dragged off its tap by the line that takes the wires along and adds none: refused; the rail, the tap, both labels and the tapped pin's net are as before, fluid_last_move_net_change 1" \
+            [list [expr {[list [segs] [at l1] [at l2] [net R2 P]] eq $s0}] [lrange $s0 1 end] [lmnc]] {1 {{0 -80} {0 80} N} 1}
+        if {[segs] ne [lindex $s0 0]} { c7_sheet $pieces }
+        sel {0 -100 0 0} {0 0 0 100}; mv nowires -40 0
+        check "C7.$n a rail of two pieces that is dragged off its tap takes the labels of both along (by the move that leaves the wires: the tap stays, and the pin it leads to is then on no net)" \
             [list $was [at l1] [at l2] [net R2 P]] {N {-40 -80} {-40 80} ~}
     }
+    # where nothing would lose its net the same line is made, and the labels go with their wire
+    fresh; lab 100 -60 N l1; lab 160 -60 N l2; w {60 -60 160 -60}
+    set ::fluid_last_move_net_change none
+    sel {60 -60 160 -60}; mv nokiss 0 -20
+    check "C7f a wire with free ends, picked whole and moved by the line that takes the wires along and adds none: no pin would lose its net, so the move is made, and the label on its middle and the label on its end go along; fluid_last_move_net_change 0" \
+        [list [segs] [at l1] [at l2] [lmnc]] {{{60 -80 160 -80}} {100 -80} {160 -80} 0}
     fresh; lab 160 -110 N l1; w {-70 -110 160 -110} {160 -140 160 -110}
     sel l1; mv 0 -60
     check "C8 a label that is dragged itself, on a joint with no device: it goes back to its wire" [at l1] {160 -110}

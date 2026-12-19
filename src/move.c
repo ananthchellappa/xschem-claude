@@ -1867,8 +1867,16 @@ static void kiss_take_back(int old_way)
    * never popped anything, so there a note that does not hold only gets the sweep. */
   if(!undo_gesture_drop(GEST_UNDO_KISS) && old_way) pop_undo(0, 0);
   /* connect_by_kissing() created zero-length stub wires at the kissed pins (meant to be
-   * stretched by the move): sweep them with the degenerate-wire cleanup the move END uses. */
-  check_collapsing_objects();
+   * stretched by the move). They alone are taken out, told by the ids the press stamped
+   * (xctx->kiss_id_before, xctx->kiss_id_after). issue 2355: the degenerate-object cleanup of
+   * the move END stood here, and it took every wire, line and box of no length or no width
+   * that the sheet held, with no undo step, at every click on a device whose press puts such
+   * a wire (a click is a move given up). The stubs were selected with what moves: the
+   * selection is counted again without them, as that cleanup did. */
+  if(wire_delete_compact(wire_doomed_kiss_stub, NULL)) {
+    xctx->need_reb_sel_arr = 1;
+    rebuild_selected_array();
+  }
   xctx->movelastsel = xctx->lastsel; /* the stubs were in the moving set; they are gone */
   xctx->prep_hash_wires = 0;
   xctx->prep_net_structs = 0;
@@ -2736,6 +2744,8 @@ typedef struct {
   double *start_pinxy;     /* issue 2352: where every pin stood at the START (x, y by turns, in the walk
                             * order of snap_id), for fluid_lost_free_ends() */
   int     start_npinxy;    /* how many pins start_pinxy holds */
+  int    *own_id;          /* issue 2355: for a move that takes the wires along and adds none, snap_id with
+                            * that move's own change made (fluid_own_partition()); NULL for every other */
   int     end_rot, end_flip, end_local; /* issue 1819: the drag's own transform, noted at the real END before */
   double  end_x, end_y, end_dx, end_dy; /* the gesture state is zeroed; read by fluid_user_joins() */
   unsigned int *strand_id; /* wire_label_ride.md S0 / issue 0237: session-stable INSTANCE ids of the
@@ -4532,11 +4542,22 @@ static void fcase_trace_lines(const char *txt)
  * can do instead: a move made just before undone and the whole distance made in one drag; else
  * another distance, or the move that leaves the wires, named by the label of its entry in the
  * Edit menu (src/xschem.tcl), which is the same in both key sets. No one of them is the cure of
- * every refusal. */
-static void fluid_move_said(int said)
+ * every refusal.
+ * Issue 2355, nokiss: the move took the wires along and put none where a pin stands on a pin
+ * (Control-M, the menu's stretching entry, a script's plain `stretch`). Its ending names the
+ * plain drag first: that one lays a wire at such a place and is made where this one is refused.
+ * Where all that was picked is net labels it names the move without its wires first: a plain
+ * drag of a label that sits on a wire mostly leaves the label where it was. (A refusal has put
+ * the selection back to what the designer picked before this is called.) */
+static void fluid_move_said(int said, int nokiss)
 {
   static const char *kind[] = {"", "refused", "held", "part held", "refused"};
   char *msg = NULL, *where = NULL;
+  int k, labels = nokiss && (said == 1 || said == 4) && xctx->lastsel > 0;
+  for(k = 0; labels && k < xctx->lastsel; ++k) {
+    const xInstance *in = xctx->sel_array[k].type == ELEMENT ? &xctx->inst[xctx->sel_array[k].n] : NULL;
+    labels = in && in->ptr >= 0 && xctx->sym[in->ptr].type && !strcmp(xctx->sym[in->ptr].type, "label");
+  }
   if(fluid_trace_on()) {
     if(fcase_ctx != xctx) my_strdup(_ALLOC_ID_, &where, "no test case: the trace was started during the move");
     else {
@@ -4563,7 +4584,13 @@ static void fluid_move_said(int said)
       "move refused: would short/merge nets -- schematic left unchanged " :
       "move refused: would take a pin off its net -- schematic left unchanged ",
       "(set fluid_enforce_invariants 0 to override; ", where ? where :
-      "to save a test case: Help > Debug > Start FLUID trace, then repeat the move", "). "
+      "to save a test case: Help > Debug > Start FLUID trace, then repeat the move", "). ",
+      labels ?
+      "Try to move it without its wires (Edit > Move objects: the wires stay where they are), "
+      "or a plain drag, or another distance" :
+      nokiss ?
+      "Try a plain drag, or another distance, or move it without its wires (Edit > Move objects: "
+      "the wires stay where they are)" :
       "If you moved it just before: Undo that move, then make the whole distance in one drag. "
       "Else try another distance, or move it without its wires (Edit > Move objects: the wires stay "
       "where they are)", NULL);
@@ -4920,6 +4947,51 @@ static int fluid_label_on_copper(int i)
   return fluid_point_on_copper(px, py, i);
 }
 
+/* Issue 2355: WHAT A MOVE THAT TAKES THE WIRES ALONG AND ADDS NONE ASKS FOR BY ITSELF.
+ * Control-M, the Edit menu's "Move objects stretching attached wires", a typed `xschem move_objects
+ * dx dy stretch` and the default key set's `m` with enable_stretch on take the wires that end on the
+ * pins of what moves (select_attached_nets()) and put no wire where a pin stands on a pin
+ * (connect_by_kissing is off). So a pin of what moves that stood on a pin of what stays, with no
+ * wire on that place, leaves it: that one change of the nets is the gesture's own, and
+ * fluid_nets_changed() does not count it. Here the START partition is written once more with it
+ * made: the moving pins of such a place are a net of their own (fluid_g.own_id; the numbers stay
+ * below the count of pins, as fluid_nets_changed() needs them: every new net takes its pins from a
+ * net that keeps the pin that stays). Nothing else is the gesture's own. Where a wire is on that
+ * place too (its end, which goes with the moving pin, or its inside) the pins stay together through
+ * the wire in this picture, and a move that parts them is asked about like any other.
+ * Called at the START, after the grab, with start_pinxy filled. doc/claude/issues/2355-*.md */
+static void fluid_own_partition(void)
+{
+  int i, p, k, j, w, n = fluid_g.snap_npins, next = 0, any = 0, *own;
+  unsigned char *mv;
+  const double *xy = fluid_g.start_pinxy;
+  if(n <= 0 || !fluid_g.snap_id || !xy || fluid_g.start_npinxy != n) return;
+  mv = my_calloc(_ALLOC_ID_, n, sizeof(unsigned char));
+  own = my_malloc(_ALLOC_ID_, n * sizeof(int));
+  for(i = k = 0; i < xctx->instances && k < n; ++i) {
+    int npins;
+    if(xctx->inst[i].ptr < 0) continue;                  /* skip identically to the snapshot walk */
+    npins = (xctx->inst[i].ptr + xctx->sym)->rects[PINLAYER];
+    for(p = 0; p < npins && k < n; ++p, ++k) mv[k] = xctx->inst[i].sel ? 1 : 0;
+  }
+  for(k = 0; k < n; ++k) { own[k] = fluid_g.snap_id[k]; if(own[k] >= next) next = own[k] + 1; }
+  for(k = 0; k < n; ++k) {
+    double x = xy[2 * k], y = xy[2 * k + 1];
+    int stays = 0;
+    if(!mv[k] || own[k] != fluid_g.snap_id[k] || !fluid_g.snap_pinnet[k]) continue;
+    for(j = 0; j < n && !stays; ++j) stays = !mv[j] && xy[2 * j] == x && xy[2 * j + 1] == y;
+    if(!stays) continue;                                 /* no pin of what stays is on that place */
+    for(w = 0; w < xctx->wires; ++w)
+      if(touch(xctx->wire[w].x1, xctx->wire[w].y1, xctx->wire[w].x2, xctx->wire[w].y2, x, y)) break;
+    if(w < xctx->wires || next >= n) continue;           /* a wire is on that place */
+    for(j = k; j < n; ++j) if(mv[j] && xy[2 * j] == x && xy[2 * j + 1] == y) own[j] = next;
+    ++next; any = 1;
+  }
+  my_free(_ALLOC_ID_, &mv);
+  if(any) fluid_g.own_id = own;
+  else my_free(_ALLOC_ID_, &own);
+}
+
 /* capture the pre-move connectivity partition (called at move START) */
 static void fluid_snapshot_partition(void)
 {
@@ -4951,6 +5023,7 @@ static void fluid_snapshot_partition(void)
     }
   }
   fluid_g.start_npinxy = k;
+  if(xctx->stretch_select && xctx->stretch_grab_sel && !xctx->connect_by_kissing) fluid_own_partition();   /* issue 2355 */
   /* issue 0088: snapshot the START wire set for the novelty scope (H3). Order-normalize endpoints so
    * a later re-created identical wire (same span, possibly reversed) is recognized as NOT novel. */
   fluid_g.start_nwire = xctx->wires;
@@ -5008,6 +5081,7 @@ static void fluid_discard_snapshot(void)
   fluid_g.start_nwire = 0;
   my_free(_ALLOC_ID_, &fluid_g.start_pinxy);                /* issue 2352 START pin places */
   fluid_g.start_npinxy = 0;
+  my_free(_ALLOC_ID_, &fluid_g.own_id);                     /* issue 2355 */
   my_free(_ALLOC_ID_, &fluid_g.geo_snap_id);                /* issue 0104 geometric partition snapshot */
   fluid_g.geo_snap_npins = 0;
   my_free(_ALLOC_ID_, &fluid_g.strand_id);                  /* wire_label_ride.md S0 strand baseline */
@@ -11716,9 +11790,14 @@ static void label_ride_apply(void)
  * router, that put them together (fluid_user_joins(), fluid_joins_are_users(): a pin or a wire the
  * drag carries, landed on other copper, is the user's and stays); 0 when every pin is where it was,
  * or where the user's own move put it. What is the user's own, and not asked:
- *  - a move that was not armed to keep what its pins touch (`armed`: xctx->connect_by_kissing at the
- *    END's entry; the window's drag and its key m arm it, a script's plain `stretch` does not): a pin
- *    that stood on another device's pin leaves it there, as it always did;
+ *  - a move that took no wire along (`armed` is 0: neither xctx->connect_by_kissing nor
+ *    xctx->stretch_select at the END's entry; a drag with Control held, the Edit menu's plain
+ *    "Move objects"): its wires stay where they are, which is what it asks for;
+ *  - for a move that took the wires along and put none at a pin on a pin (Control-M, the menu's
+ *    stretching entry, a script's plain `stretch`), the one change that gesture makes by itself: a
+ *    pin that stood on another device's pin, with no wire on that place, leaves it. The pins are
+ *    compared with fluid_g.own_id, the START partition with that change made (issue 2355,
+ *    fluid_own_partition()), not with snap_id;
  *  - the joins of a selection turned in place, whose wires fluid_user_picture() leaves out (each
  *    turns about a pivot of its own, issue 0100): it cannot tell them from the router's.
  * A wire the user picked whole and drags off the pin it ends on is no third case: an armed move
@@ -11731,6 +11810,7 @@ static void label_ride_apply(void)
 static int fluid_nets_changed(int armed)
 {
   int k, n, what = 0, same = 1, *first, *join, *now;
+  const int *ref = fluid_g.own_id ? fluid_g.own_id : fluid_g.snap_id;   /* issue 2355 */
   if(!armed || !fluid_g.snap_pinnet) return 0;
   now = fluid_partition_now(&n);
   if(!now || n != fluid_g.snap_npins) { my_free(_ALLOC_ID_, &now); return 0; }
@@ -11739,7 +11819,7 @@ static int fluid_nets_changed(int armed)
     first = my_malloc(_ALLOC_ID_, n * sizeof(int));
     for(k = 0; k < n; ++k) first[k] = -1;
     for(k = 0; k < n && !what; ++k) {
-      int s = fluid_g.snap_id[k];
+      int s = ref[k];
       if(s < 0 || s >= n) continue;
       if(first[s] < 0) first[s] = now[k];
       else if(first[s] != now[k]) what = 1;
@@ -12143,6 +12223,7 @@ void move_objects(int what, int merge, double dx, double dy)
    /* clear the stretch-move flag too, so an aborted stretch gesture does not leak
     * the Phase-5 cleanup trigger into the next move (mirror of move END). */
    xctx->stretch_select = 0;
+   xctx->stretch_grab_sel = 0;
    xctx->stretch_grabbed_n = 0;
    my_free(_ALLOC_ID_, &xctx->stretch_grabbed_xy);
    xctx->fluid_startsel_nid = 0;                       /* issue 0091: drop the user-selected id set */
@@ -12256,6 +12337,7 @@ void move_objects(int what, int merge, double dx, double dy)
    int enf_snapped = 0, enf_mod_before = 0;
    int enf_kiss = 0;                             /* issue 2352: the snapshot holds the short wires of the press */
    int enf_armed = 0;                            /* issue 2352: the move was armed to keep what its pins touch */
+   int enf_nokiss = 0;                           /* issue 2355: it took the wires along and put none at a pin on a pin */
    int enf_cur = 0, enf_head = 0, enf_tail = 0;   /* pre-push undo counters, to exactly invert the push on refuse */
    int enf_short_base = 0;   /* issue 0123: absolute label-short count at gesture START (pristine) */
    unsigned int enf_wid = 0, enf_iid = 0, enf_gid = 0, enf_tid = 0;
@@ -12283,7 +12365,14 @@ void move_objects(int what, int merge, double dx, double dy)
    dbg(1, "end move: unlink sel_file\n");
    xunlink(sel_file);
    xctx->paste_from = 0; /* end of a paste from clipboard command */
-   enf_armed = (xctx->connect_by_kissing != 0);  /* issue 2352: read by the END's last check */
+   /* issue 2352: read by the END's last check. issue 2355: a move that took the wires on its pins
+    * along (stretch_select) is asked too, also where no wire was put at a pin on a pin: what that
+    * move parts by itself is left out of the question (fluid_own_partition()). Only where the grab
+    * of the wires ran on a selection (stretch_grab_sel): a stretch door that waited for its click
+    * (Control-M with nothing picked) took no wire, its click picks the object up alone, and that
+    * move goes as the move without its wires does: not asked. */
+   enf_armed = (xctx->connect_by_kissing != 0) || (xctx->stretch_select && xctx->stretch_grab_sel);
+   enf_nokiss = !xctx->connect_by_kissing && xctx->stretch_select && xctx->stretch_grab_sel;   /* which ending the refusal's sentence has */
    if(xctx->connect_by_kissing == 2) xctx->connect_by_kissing = 0;
 
    /* button released after clicking elements, without moving... do nothing.
@@ -12315,6 +12404,7 @@ void move_objects(int what, int merge, double dx, double dy)
        * spuriously reroute. Pre-existing leak on HEAD; closed here as Phase II makes this a
        * first-class path (a fluid drag out and back to the origin snap). */
       xctx->stretch_select = 0;
+      xctx->stretch_grab_sel = 0;
       xctx->stretch_grabbed_n = 0;
       my_free(_ALLOC_ID_, &xctx->stretch_grabbed_xy);
       xctx->fluid_startsel_nid = 0;                    /* issue 0091: drop the user-selected id set */
@@ -13439,6 +13529,7 @@ void move_objects(int what, int merge, double dx, double dy)
     * real END/ABORT (folding them into the shared commit would UAF on step 2 and double-free). --- */
    if(!commit_now) {
      xctx->stretch_select = 0;
+     xctx->stretch_grab_sel = 0;
      xctx->stretch_grabbed_n = 0;
      my_free(_ALLOC_ID_, &xctx->stretch_grabbed_xy);
      if(enf_snapped && xctx->fluid_startsel_nid > 0 && xctx->fluid_startsel_id) {  /* issue 1741 */
@@ -13528,7 +13619,7 @@ void move_objects(int what, int merge, double dx, double dy)
           * them. They alone are taken out, told by the ids the press stamped: the sheet is the
           * one the press found, a wire or a line of no length that it held included, also one
           * that lies on a pin of the moved device (check_collapsing_objects(), which a move
-          * given up still uses, would take those too, with no undo step). */
+          * given up used until issue 2355, would take those too, with no undo step). */
          if(enf_kiss) wire_delete_compact(wire_doomed_kiss_stub, NULL);
          if(enf_kiss) {
            xctx->prep_hash_wires = 0;
@@ -13589,7 +13680,7 @@ void move_objects(int what, int merge, double dx, double dy)
           * refused (a refused move says its refusal alone, above). */
          if(lost && has_x) fluid_lost_end_said(lost, lost_x, lost_y);
        }
-       if(said) fluid_move_said(said);
+       if(said) fluid_move_said(said, enf_nokiss);
        if(fcase_ctx || fluid_trace_on()) fcase_end();
      }
      draw();

@@ -1,6 +1,6 @@
 # 2352 — A drag that would change the nets is made with every pin on its net, or refused and said
 
-**STAMP:** `v1 claim=fixed tree=4a341bf48 stamped=2026-12-18 fix=taken open=9`
+**STAMP:** `v1 claim=fixed tree=4a341bf48 stamped=2026-12-18 fix=taken open=8`
 
 Item B, part 4, of the fourth batch of the twelfth round of the batch
 `doc/claude/left_1915_batch/`. Found by the second reader of part 3b
@@ -70,8 +70,9 @@ aside before the move. Two holes:
     that takes the wires along, with a flip in the middle too; with the Cadence keys the
     key `m` and Control-Shift-M; the typed line the session log writes for them. NOT armed,
     though the wires go along: Control-M, the Edit menu's "Move objects stretching attached
-    wires" and a typed `xschem move_objects dx dy stretch`. Those three are not asked and
-    still change the nets unsaid (Limit 4);
+    wires" and a typed `xschem move_objects dx dy stretch`. Those three were not asked
+    here and changed the nets unsaid; since issue 2355 they are asked too, with the one
+    change that gesture makes by itself left out (Limit 4);
   - the JOINS of a selection turned in place (each of its wires turns about a pivot of its
     own, and the picture of issue 1819 leaves them out: row R23 of
     `tests/headless/test_move_rail_tail_1825.tcl`). A pin off its net is still asked there.
@@ -219,9 +220,12 @@ taken along, and dragged 40,40 it is refused, because its pins would land on oth
    with a real pointer and real keys, the same on the code before this issue):
    - **Control-M, the Edit menu's "Move objects stretching attached wires", a typed
      `xschem move_objects dx dy stretch`**: the wires go along, the move is not armed, and
-     a result that takes a pin off its net stands with nothing said (the suite's block
-     drawn top to bottom, 40 down: two pins off their nets). The same fault on a
-     designer's key; it has its own number, issue 2355.
+     as this issue left it a result that takes a pin off its net stood with nothing said
+     (the suite's block drawn top to bottom, 40 down: two pins off their nets). **Cured by
+     issue 2355**: these three are asked what the plain drag is asked and refused where no
+     way keeps the pins, with a sentence whose ending is their own. One net change is that
+     gesture's own and is still made unsaid: it adds no wire, so a pin that stood on
+     another device's pin with no wire on that place leaves it.
    - Shift-M, the Edit menu's "Move objects", a typed `xschem move_objects dx dy`, the
      drag with Control held: the device goes without its wires; its pins are off them.
      That is what the gesture asks for.
@@ -240,16 +244,16 @@ taken along, and dragged 40,40 it is refused, because its pins would land on oth
    issue's suite, refused by the second answer of the check alone.
 6. **Without a display nothing is said.** The refusal is made all the same; a script reads
    `fluid_last_move_net_change` (0, 1 a pin off its net, 2 a join) after the move.
-7. **A move given up** whose press put short wires at pins still sweeps every wire and
-   line of no length of the sheet, as before this issue (`kiss_take_back()` calls
+7. **A move given up** whose press put short wires at pins swept every wire and line of
+   no length of the sheet, as before this issue (`kiss_take_back()` called
    `check_collapsing_objects()`), with no undo step. A plain CLICK on a block whose press
    puts a short wire is such a move (a press and a release in place), and a designer picks
    a block by a click far more often than he gives a move up. Measured on 18 December 2026
    by a real pointer on the bench `tb_bandgap` with a wire of no length on a pin of the
    block, one far from it and a point line: after one click on the block wires 25 to 23,
-   lines 1 to 0; the same on the head before this issue. Not cured here: it is the first
-   point of issue 2355 (a move given up takes out its own press's wires and nothing else,
-   by the ids above).
+   lines 1 to 0; the same on the head before this issue. **Cured by issue 2355**: a move
+   given up takes out its own press's wires and nothing else, by the ids above (rows K1 and
+   P3 of `tests/headless/test_a_move_with_its_wires_never_changes_the_nets_unsaid_2355.tcl`).
 8. **The saying of a taken wire sees a free end that is left with no wire on it, no more.**
    In the sweep of 5656 it says 15 of the 23 flips after which no copper leads from the pin
    to the drawn wire's free end (the block: 4; a pin or label put down on the wire's free

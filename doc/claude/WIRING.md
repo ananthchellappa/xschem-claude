@@ -205,8 +205,17 @@ the window's, and a sheet "cut in two by Netlist and Run" is this and no pass of
   device is such a start. `connect_by_kissing()` notes the undo list before its push
   (`undo_gesture_note()`, save.c); the three ways a start comes to nothing (`move_objects(ABORT)`,
   `copy_objects(ABORT)`, and the zero-delta early return of END: a drag out and back) call
-  `kiss_take_back()` (move.c), which sweeps the stubs (`check_collapsing_objects()`) and puts the
-  list back (`undo_gesture_drop()`). It does NOT reload the sheet, so the selection survives
+  `kiss_take_back()` (move.c), which takes out the press's own stubs
+  (`wire_delete_compact(wire_doomed_kiss_stub, NULL)`: no length, and an id the press stamped;
+  since issue 2355. Until then `check_collapsing_objects()` stood here and took EVERY wire, line
+  and box of no length that the sheet held, with no undo step, at every click on a device whose
+  press mints a stub: row K1 of `tests/headless/test_a_move_with_its_wires_never_changes_the_nets_unsaid_2355.tcl`),
+  counts the selection again where a stub went (`rebuild_selected_array()`: the stubs are
+  selected with what moves, and the old cleanup counted again as a side effect; without it a
+  drag out and back leaves `lastsel` with the stubs in it: row K2 there, rows D4, U1, U3, U5 of
+  `tests/headless/test_drag_out_and_back_gives_wire_ends_back_2304.tcl`, B2 of
+  `tests/headless/test_click_leaves_nothing_1976.tcl`)
+  and puts the list back (`undo_gesture_drop()`). It does NOT reload the sheet, so the selection survives
   like after any other aborted move. Never take a start back with `pop_undo(0, 0)`: at the head
   of the list the user's undo first saves "the sheet as it is now", stubs included, as a redo
   step. A move that is MADE keeps the push as its one undo step (`move_objects(END)` uses the
@@ -707,10 +716,16 @@ Ordered passes per leg (gates in brackets):
     device; the press's are told by the wire ids it stamped) and puts the undo list back by
     the press's own note. Where the move is MADE, the same place says a drawn wire that
     the move took (`fluid_lost_free_ends()`: a free end of the START with no wire on it
-    now; `fluid_last_move_lost_ends`; two sentences, nothing refused). Asked only of an ARMED move (`connect_by_kissing`): the plain
+    now; `fluid_last_move_lost_ends`; two sentences, nothing refused). Asked of an ARMED move (`connect_by_kissing`): the plain
     drag, the key that takes the wires along armed, the line the session log writes for
-    them; Control-M, the Edit menu's "Move objects stretching attached wires" and a typed
-    `xschem move_objects dx dy stretch` take the wires along unarmed and are not asked. The count of changed pins (`fluid_last_move_disconnects`) is still
+    them. Since issue 2355 asked of the move that takes the wires along UNARMED too
+    (`xctx->stretch_select` with `connect_by_kissing` 0: Control-M, the Edit menu's "Move
+    objects stretching attached wires", a typed `xschem move_objects dx dy stretch`), with
+    the one change that gesture makes by itself left out of the question
+    (`fluid_own_partition()`, §9); its refusal's sentence ends with what works by that door.
+    Only where the grab ran on a selection (`xctx->stretch_grab_sel`, written by
+    `select_attached_nets()`): Control-M with nothing picked, whose click picks the object
+    up without its wires, is not asked. The count of changed pins (`fluid_last_move_disconnects`) is still
     only published; the verdict is `fluid_last_move_net_change`.
 ```
 
@@ -758,7 +773,7 @@ Hard ordering edges (all documented in-code, all discovered by bugs):
 | `fluid_shove_body_crossing_backbone` :6790 | 0132 §11.9c/§11.9d/**§11.9f**/**0135 D1** | LIVE every RUBBER step + real END on the `!diag_relay` pure-ortho path; **ALSO END-only on the `diag_relay` path (§11.9f) — invoked twice, once per axis, by scoping `xctx->delta[xy]` to a single axis (the internal pure-axis gate would else decline a diagonal); delta is read ONLY at that gate**, rot-free, startsel==0; **0135 D1 ESCAPE-SIDE gate (:7074): DECLINE when the moved pin's lead escape normal has a component ALONG the shove axis OPPOSING the relocation dir (`dirpos`) — the per-axis SPOOF makes `dirpos` mis-model a pin whose real escape is on the OTHER axis, so the rebuild lands the backbone one grid past the FAR body edge and drags the feed THROUGH the body (after_39 REF's horizontal feed shoved south to ct=100). Legit perp-backbone shoves have escape ⊥ shove-axis (en=0) → untouched**; owning inst ≥2 pins (1-pin symbols straddle the pin — CRITICAL over-fire, review wf_cff67bed); pin column strictly in OWN body; same-net perp copper strictly INSIDE the body along-span by **> 1 grid** (§11.9d: covers a pin MID-run *and* a ONE-SIDED inward feed with the pin on the run's END; excludes a clean escape feed leaving the body within a grid — the TRIANG +y exit); no pin on run; EVERY wire endpoint on run = plain same-net axis corner else DECLINE (bus/diag/foreign); new backbone welds no foreign copper, crosses no other moved / stationary body | BODY-driven shove: collapse run to pin, rebuild ONE backbone 1 grid past OWN body edge (not union — fling guard) spanning [pin..corners] (dead overhang dropped), translate attachments (pin-row overlap dedup), re-feed via jog; may reshape NAMED copper (§11.1 crack #2, prop copied) | mem-snapshot + restore-START name AND preserve-entry geometric, exact revert |
 | `fluid_shove_jog_separated_trunk` :7326 | **0136** (after_40); **0139** (after_42) | per-axis END on BOTH diag_relay + pure-ortho sites (same per-axis spoof as the shove); rot-free, startsel==0. The COMPLEMENT of the pin-incident shove: a body-threading same-net backbone NOT incident to any moved pin (one JOG off the pin column — the delta didn't align pin.col with trunk.col; after_35 aligned them → pin-incident shove fired instead). Gates: **PRE-EXISTING span** (`!fluid_wire_is_novel_span` — never a fresh reroute detour leg, wireedit_36 case j; **0139: OR `fluid_wire_pretracked_shrink` — re-admit a novel-span wire that is collinear INSIDE a start footprint AND has an endpoint on a MOVED pin's column, i.e. a pre-existing trunk a SECOND gesture merely SHRANK as its end tracked the pin (after_42 LED crossbar x2 90→80); a genuine detour leg is neither**); **LOAD-BEARING bridge** (dooming the run via `fluid_loop_partition` doomed-mask must change the pin partition — never a redundant user-ring/loop edge the body merely overlaps, wireedit_45 U/T; **0139: pin-partition is BLIND to a SINGLE-PIN net (after_42 `#net1` = LED pin + dead-end rail) → WIRE-level cut-edge fallback: flood touch-connectivity with the run doomed, a genuine bridge disconnects its attachments; a ring keeps them reachable via its other arc → still redundant**); **FOLLOW net** (a moved pin carries the node — only own copper, §11.1); no moved pin on run (shove's job), no fixed pin on run; attachments all plain same-net axis thin wires | TRANSLATE (not collapse): shift the run to `ct` = 1 grid past the crossed body edge (side the attachments lean toward first, then the other; body-free side wins — CTRL1 x=140→170), move each attachment's near end to ct. **0139: STEP `ct` grid-by-grid FURTHER out (bounded 12) when a NEIGHBOUR net's copper occupies the one-grid line (after_42: REF `#net2` crossbar straighten parked at y=−170, so `#net1` → y=−180); a BODY block still fails the side. The resulting rail mid-span crossing of the neighbour shares no endpoint → benign near-miss (0136 defect 2), verify-clean.** No new wires (named rail reshaped, never renamed) | body-free precheck (sel+stationary body, foreign-weld) THEN mem-snapshot + DOUBLE partition-verify (restore-START name AND preserve-entry geometric), exact revert |
 | `fluid_inst_body_box` / `_seg_crosses_sel_body` / `_union_sel_body_box` :4415 | 0130/0133 | manhattanize route pick | **PIN-INCLUSIVE** box = symbol no-text bbox (`sym->minx..maxy` rotated, spans all pins; excludes @name text); strict-interior crossing over SELECTED bodies WITH escape-normal exemption (box-centre dominant axis, NOT get_pin_escape_normal) | pure geometric (no verify) |
-| `fluid_nets_changed` (asked by `fluid_check_move_invariants`, the END gate; no pass: it lays nothing) | **2352** | a fluid stretch END that was armed with `connect_by_kissing`; joins not asked for a selection turned in place | none: answers 1 (a pin off its net) or 2 (a join that is not the move's own), and the END refuses on it | START partition (name) against now; the joins against `fluid_user_joins(1)` |
+| `fluid_nets_changed` (asked by `fluid_check_move_invariants`, the END gate; no pass: it lays nothing) | **2352** | a fluid stretch END (armed with `connect_by_kissing`, or since issue 2355 unarmed with `stretch_select` and `stretch_grab_sel`: then against `fluid_g.own_id`); joins not asked for a selection turned in place | none: answers 1 (a pin off its net) or 2 (a join that is not the move's own), and the END refuses on it | START partition (name) against now; the joins against `fluid_user_joins(1)` |
 
 Dangling-tail candidacy exists in **4 variants with deliberately different START-degree
 thresholds** — that split IS the domain contract (0103 deg-0 vs 0104 deg≥1, stated at
@@ -1490,13 +1505,41 @@ spec digest). Enforcement TODAY:
   `fluid_joins_are_users()`, the picture of issue 1819: a pin or a wire the drag carries,
   landed on other copper, is the user's and stays), 0 otherwise. Published as
   `fluid_last_move_net_change`. **Two things are the user's own and are not asked**, each
-  found by a suite that went red without it: a move that was not armed with
-  `connect_by_kissing` (read at the END's entry, before it is taken down: a script's plain
-  `stretch` parts a pin from the pin it stood on, `test_drag_abort_backup_1716` V5/V6; the
-  same unarmed move is Control-M and the Edit menu's "Move objects stretching attached
-  wires", which therefore still change the nets unsaid: issue 2355); the joins of a
-  selection turned in place, whose wires `fluid_user_picture()` leaves out
-  (`test_move_rail_tail_1825` R23). A wire picked whole and dragged off the pin it ends on
+  found by a suite that went red without it: a move that took no wire along
+  (`connect_by_kissing` and `stretch_select` both 0, read at the END's entry, before they
+  are taken down); the joins of a selection turned in place, whose wires
+  `fluid_user_picture()` leaves out (`test_move_rail_tail_1825` R23).
+  **The move that takes the wires along and adds none is asked since issue 2355**
+  (`stretch_select` with `connect_by_kissing` 0: Control-M, the Edit menu's "Move objects
+  stretching attached wires", a typed `xschem move_objects dx dy stretch`; until then it
+  changed the nets unsaid; asked only where `xctx->stretch_grab_sel` is up too, which
+  `select_attached_nets()` writes with the mark: 1 where something was picked at the grab,
+  0 where the door waits for its click, whose pick takes no wire: that move goes as the
+  move without its wires and is not asked; the mark goes down with `stretch_select` at the
+  END, at a move given up and where a door that waited is given up, and the next grab
+  writes it anew), **with the one change it makes by itself left out**: no wire is
+  put at a pin that stands on another device's pin, so a moved pin leaves the pin it stood
+  on (`test_drag_abort_backup_1716` V5/V6 hold as made a move that does). `fluid_own_partition()`,
+  called by `fluid_snapshot_partition()` for such a move alone, writes the partition to
+  compare with into `fluid_g.own_id`: the START's ids, and each moving pin that stands on
+  a pin of what stays, WITH NO WIRE ON THAT PLACE, in a net of its own. What follows where
+  the moving pin is a NET LABEL's and the staying one a device's: the reference keeps the
+  device's pin with the other members of its net (the name held them together, and the name
+  goes with the label), so the label moved off is REFUSED, "a pin off its net", where its
+  name stands elsewhere too, and made where it does not; the device moved off the label is
+  made either way (rows N1 to N6 of the issue's suite). A wire's end or
+  inside on that place keeps the two together in the reference: the wire goes along with
+  the pin, and a result that parts them is asked about like any other. `fluid_nets_changed()`
+  reads `own_id` where there is one, else `snap_id`; the joins are asked as for the armed
+  move. Its refusal's sentence has its own ending (`fluid_move_said(said, nokiss)`: a plain
+  drag, another distance, the move without its wires; the move without its wires first
+  where all that was picked is net labels): the armed ending's "Undo that move,
+  then make the whole distance in one drag" is not what cures this door. A WIRE picked whole
+  and moved by this door off a pin, or off a wire that taps it, is no own change either: it
+  is refused (where the wire ends on a pin the armed drag lays a wire from the pin and is
+  made; the move that leaves the wires takes the wire away, with its labels: rows C2r, C3r,
+  C7.1r, C7.2r and C2, C3, C7.1, C7.2 of `tests/headless/test_label_ride_net_1831.tcl`). Rows:
+  `tests/headless/test_a_move_with_its_wires_never_changes_the_nets_unsaid_2355.tcl`. A wire picked whole and dragged off the pin it ends on
   is no third case: the armed drag lays a new wire from the pin to it and the pin stays on
   its net (row M1 of the suite below). The refusal is the P2 one (same snapshot, same
   restore), its sentence `move refused: would take a pin off its net ...` when no short or
@@ -1520,9 +1563,9 @@ spec digest). Enforcement TODAY:
   the sheet's own: a press in another window while a move is in hand here writes that
   window's, not these (row X1 of the issue's suite; with the ids in one place for all
   windows that press made the refusal take a wire of no length the sheet held on a pin);
-  `check_collapsing_objects()`, which `kiss_take_back()` uses for a
-  move given up, would also take a wire or a line of no length that the sheet held, with
-  no undo step: row T7; and length with selection alone took a wire of no length that
+  `check_collapsing_objects()`, which `kiss_take_back()` used for a
+  move given up until issue 2355, would also take a wire or a line of no length that the
+  sheet held, with no undo step: row T7; and length with selection alone took a wire of no length that
   lies on a pin of the moved device, which the grab selects: row T8) and puts the list
   back as the press found it.
 - **A made move that took a drawn wire says so (issue 2352).** `fluid_lost_free_ends()`,

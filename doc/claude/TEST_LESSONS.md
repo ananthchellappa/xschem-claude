@@ -3768,6 +3768,35 @@ the full regression. When a row is added that calls `ase::sim_register`, put
   (`xschem instance_nodemap`) after each trial made the sweep's restore by `u` fail on one
   bench of three (the sheet was loaded again for each trial; the cause was not looked
   for): count the `RESTORE` lines before trusting a sweep's time.
+- **A tally read while its sweep still writes is a smaller sweep, and it looks whole**
+  (issue 2355). A sweep by three doors over three benches was tallied while the third bench
+  still ran: the table named all three benches and every door, and its figures were short
+  of the whole sweep's by a few trials a door. The tell was in the table itself: doors that
+  run the same list of trials had unequal trial counts. Tally a sweep only after its log's
+  last line (the probe's `END ok`), and print each file's trial count beside the table.
+- **A list of "the suites that use this door" made by a pattern is checked against a suite
+  known to use it** (issue 2355). The pattern `move_objects[^];]*stretch` stops at a
+  bracket, so it missed every suite whose helper builds the line as
+  `xschem move_objects {*}[lrange $args 1 end] stretch`: three suites, one of them with four
+  rows that hold the very thing the cure refuses. The list looked whole, and every suite on
+  it was green. Search wide first (`move_objects.*stretch`, then drop the lines with the
+  other word), and run every suite that holds the word at all.
+- **Before a wide cleanup call is replaced by a narrow one, list everything the wide one
+  did** (issue 2355). `check_collapsing_objects()` at a move given up took the press's short
+  wires and, as a side effect, counted the selection again; the narrow deletion by ids did
+  not, and a drag out and back left `lastsel` with the deleted wires in it. The new rows
+  did not see it: after a plain click the release counts the selection again by itself, and
+  the rows read the selected names, which were right. The suites of the road said it (the
+  out-and-back and the click suites). Run the suites of the road before the suite of the
+  item is believed, and let a row about a selection read its COUNT on every road it has.
+- **A sweep that prepares the sheet before each move cannot see the shape that has no
+  preparation** (issue 2355). The sweep of the three doors drew a wire from the pin before
+  every move of a net label, to have a wire for the move to take along. So a label that
+  stands on a device's pin with NO wire, the commonest way a bench has a label, was never
+  moved as it stands, and the papers promised that move made where the code refuses it
+  (where the label's name stands elsewhere too). The second reader's sweep moved every
+  label as the bench has it and found the difference. Sweep the sheet as it is first; a
+  preparation is a second sweep, and the account names which shapes each one held.
 - **The order in which a scene's wires are drawn decides which route the END of a move
   keeps; build a fixture in the order of the file the fault was seen on** (issue 2352). The
   suite's block, five pins one pitch apart with a wire and a label each, drawn top to

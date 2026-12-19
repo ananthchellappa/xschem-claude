@@ -2322,6 +2322,7 @@ void select_attached_nets(void)
   /* mark this move as a stretch move so move_objects(END) runs the Phase-5
    * release-time cleanup even when autotrim_wires is off (wire-editing Phase 5). */
   xctx->stretch_select = 1;
+  xctx->stretch_grab_sel = xctx->lastsel > 0;   /* issue 2355: did the grab run on a selection? */
   /* incremental_wire_reroute Phase I (ownership decoupling, spec §4a): snapshot how many wires the
    * USER had selected, captured HERE -- before the grab loop below marks any follow-wire. Count ANY
    * selection state (sel != 0), not just full SELECTED: a stretch box-select marks a user's own wire
@@ -3376,6 +3377,7 @@ int stretch_wait_given_up(int dr)
   my_free(_ALLOC_ID_, &xctx->stretch_wait_was);
   my_free(_ALLOC_ID_, &xctx->stretch_wait_now);
   xctx->stretch_select = 0;
+  xctx->stretch_grab_sel = 0;
   xctx->stretch_grabbed_n = 0;
   my_free(_ALLOC_ID_, &xctx->stretch_grabbed_xy);
   xctx->fluid_startsel_nid = 0;
