@@ -5380,6 +5380,8 @@ to a checkout this branch cannot see. Do not "reclaim" them.
 
 - **2347**, **2351**, **2352** and **2353** were TAKEN on 2026-12-18 at the fifth landing inside the SECOND HALF of that batch (the full-screen step and the bars a step took off were handed from one window to another; a full-screen step kept its window the current one; a drag that would change the nets is made with every pin on its net, or refused and said; a long transient that the simulator gives up after a checkpoint is a failed run on every ngspice); each has an issue file whose first line says what it is. Issue **2345**, written down as open at the third landing, is fixed with them. **2354**, **2355** and **2356** stay HELD for items of that half still with their builders and readers; **2317** to **2320** stay HELD for items of that half not yet built. Do not mint them: the pointer below is past them.
 
+- **2354**, **2355** and **2356** were TAKEN on 2026-12-19 at the sixth landing inside the SECOND HALF of that batch (the devices' operating points at chosen times of a transient, with `Transient Operating Points` in Results > Annotate; a move that takes its wires along never changes the nets unsaid; on the stock ngspice a long transient under the option `interp` is run whole, and no stop is armed for a row it ends on); each has an issue file whose first line says what it is. Issue **2345** gained a further cure with them (a press acts in the window it is made in). **2317** to **2320** stay HELD for items of that half not yet built. Do not mint them: the pointer below is past them.
+
 **The next free number is 2357.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**

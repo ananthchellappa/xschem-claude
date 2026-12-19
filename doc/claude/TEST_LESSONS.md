@@ -3320,6 +3320,12 @@ the full regression. When a row is added that calls `ase::sim_register`, put
   before it in the lane and then the suite in ONE `run_suites.sh` call with
   `XSCHEM_TEST_KEEP_HOME=1`: the kept home shows what was handed on. A suite that passes
   alone has not been run as the regression runs it.
+  The same holds for a row that measures a window as it comes up (row R20 of
+  `test_ase_tran_infotimes_2354`, 19 December 2026: a status line's label measured in a
+  window the lane's home had left 600 px wide, red in the whole run alone): such a row
+  takes the window's own size first too. Where the lane's order that led to it is not
+  known, a home seeded with a `geometry` file of that size (`XSCHEM_TEST_HOME=<dir>`)
+  shows the red again.
 - **A fence that reads a source file as text is moved by a respelling that changes
   nothing** (the same run). `test_descend_doors_1228` pins how often one literal call
   stands in `src/xschem.tcl`, and `test_selflog_grep_guard` wants a hand-written log line

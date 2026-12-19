@@ -7544,3 +7544,83 @@ recommendation under the user's standing instruction of 11 December, for the use
   in that item); the wiring patch for the private tree; the session log's further part and the items the plan
   names after them. Noted and not built: the plain drag of a net label that sits on a wire; the hook of wire
   beside a pin that carries a label.
+
+## The twelfth round's fourth batch, second half, sixth landing: operating points at chosen times of a transient, a move that takes its wires along, a press in the window it is made in, a long transient under `interp` on the stock ngspice
+
+Seven commits on the head `267adccb7`, made in the merge copy `/home/analog/g15trunk`, each item built in a linked
+copy of its own by a builder, read by a second reader, repaired, read once more, and closed by a last small pass that
+the driver read line by line. Every choice is a card of the live page of decisions, built on the driver's
+recommendation under the user's standing instruction of 11 December, for the user to overrule.
+
+- **The devices' operating points at chosen times of a transient, and `Transient Operating Points` in Results >
+  Annotate** (`7eed2a1be` and `0b5ab848b`; issue 2354; Tcl only: `src/ase.tcl`, `src/ase_window.tcl`,
+  `src/op_annot.tcl`, `utils/annot_mode.tcl`). Asked for by the user on 18 December, to look like ADE-L's: an entry
+  for the times in the transient's form, offered where the executable states the feature; the kept points in a file
+  beside the results file; a fourth entry of Results > Annotate with a list of the kept times and `OK`, `Apply`,
+  `Cancel`. Second reading: holds with 15 small things, no high fault, 2 medium (the values of the run before
+  stayed under the caption at three doors; the sentence after a campaign's point named a door that never reads a
+  point's folder), 13 low; a repair pass with 35 rows red first; the closing
+  read held it with 4 small things of its own and 1 medium, older (the annotation off at a failed run, a Stop or a
+  Load State, then the key that turns it on: the numbers of the run before); a last small pass, held by a short
+  read with 2 low. A join read on the landed head of the fifth landing: 3 low; one of them repaired in a small pass
+  (an untick on a result with no operating point says one sentence and no error; row A21 red first).
+- **A move that takes its wires along never changes the nets unsaid** (`bf3f2311f`; issue 2355; C in `src/move.c`,
+  `src/select.c`, `src/callback.c`, `src/xschem.h`). The part of issue 2352 that was left open: a move by
+  Control-M, by the Edit menu's entry or typed. Second reading: holds with 5 small things, no high fault, 1 medium
+  (a net label standing on a device's pin with no wire, moved off by these doors), 4 low. A repair pass; the closing
+  read held it with 2 low. The builder's run of the suites that move things, with the session log, then showed one
+  registered row red by the item (Control-M with nothing picked, then a click that picks a device with no wire:
+  refused with the item, made before). Ruled: such a move goes as before, made without its wires and unsaid, and is
+  a Limit with rows; the click of a waiting move taking the wires is the next item of the round. A tip's proof
+  quoted the line this changed and was red in the joined run: one line of the bank (`496dd5ddc`), and the lesson
+  that the quiz suite is run after every change of a source file.
+- **A press acts in the window it is made in** (`999f5060f`; issue 2345; C in `src/callback.c`). Found beside the
+  fifth landing: right after Ctrl-n a press in the older window was taken by the newer one. Second reading: holds
+  with 5 small things, no high fault, 1 medium (two rows were green without the cure under a window manager), 4
+  low, and one correction of what the driver had said (a wheel notch over the older window was lost under a window
+  manager too). A last small pass: a row with a real wheel notch under a window manager and a row with a copy in
+  hand, each red first.
+- **On the stock ngspice a long transient under the option `interp` is run whole, and no stop is armed for a row
+  it ends on** (`88a05e8a5`; issue 2356; Tcl only: `src/ase.tcl`). What issue 2353 left of that option. Second
+  reading: holds with 5 small things, all low. A repair pass; the closing read held the pass and the join with
+  issue 2354 and found 1 medium beside them, on the stock program only (a stop that the transient's last row meets
+  leaves a pause asked for, and the next transient of the run had one row at exit 0): cured in the item, the deck
+  for a simulator that states no features arms no stop behind a checkpoint for such a row. The short read of that
+  cure held it and found the same at the stop of the first piece (a maximum step a fifth of the print step): cured
+  in a last small pass, 10 rows red first. Left as a Limit and a card: under the option a transient whose estimate
+  of points is five times its rows or more takes no checkpoint. The decks for an executable that states its
+  features are byte for byte what they were.
+
+- **The joins.** After each pick the regression's lists were checked (no stray entry) and the stamp check run.
+  Joined runs in the merge copy: the 118 suites that move things, with the session log (117 passed, 1 skipped
+  itself by design); the window family (28) and the items' own suites on the final binary, 58 runs, of which the
+  4 runs of the quiz suite were red (the tip's proof, above) and passed after the one line; the ASE-L family
+  without a display, 137 of 137 with the user's ngspice first on the path and 137 of 137 with the stock program
+  first, on the simulator build installed at 22:50 on 18 December; after issue 2356's pick the family with its
+  suite, and the three ASE items' own suites, `test_ase_core`, the quiz and `test_home_isolation` on three arms:
+  18 runs of own suites, 2 more without a display, and 138 of 138 in both orders, all passed.
+
+- **The first whole regression was red in one row, and what it showed** (the merge copy at `88a05e8a5`, 19 December,
+  00:35 to 01:42): `cases=1224 blocks=1223 counted_failures=2 skips=1074`, the two counted lines one row and its
+  harness line: row R20 of issue 2354's suite on the display lane (the short forms of the annotation key's two
+  sentences against the status line's label of the schematic window as it comes up). Nothing landed. The row read
+  the window's size at start, and in the lane's one home an earlier suite had left a window 600 px wide for the
+  start sheet's name; alone the suite passed on every arm. Reproduced in a test home whose file of remembered
+  places holds that size (1 failed, 138 passed); which suite of the lane left it was not found. No change of the
+  product. The row takes the window's own size before it measures (`7443e2cec`, test and one sentence of the issue
+  file): green in the seeded home, in a fresh home at two screen sizes, with a session log and without a display.
+  The lesson was in `TEST_LESSONS.md` since 11 December; a sentence about this row is added to it.
+
+- **The second whole regression** (the merge copy at `7443e2cec`, 19 December, 01:50 to 02:54): `cases=1224 blocks=1223 counted_failures=0 skips=1074`; no live-peer line.
+  Skips compared by name with the first run's: 1074 in both, none gone, none new.
+
+- **The landing.** `fluid-editing` fast-forwarded from `267adccb7` to `7443e2cec` and the user's tree rebuilt
+  (serially, exit 0, the binary the size of the merge copy's; restart any open xschem). Numbers taken: 2354, 2355, 2356. The patch for the private tree follows as a port of its own; the
+  wiring items (issues 2352 and 2355) go to that tree as a patch of their own with both cuts, the choice the
+  user's.
+- **Still open at this landing:** this landing's patch for the private tree, and the wiring patch (issues 2352
+  and 2355) with both cuts; the click of a stretch move that waits, the next item of the round; a tip of the day
+  for the place of an instance's block of operating-point numbers; the session log's further part and the items
+  the plan names after them. Noted and not built: under the option `interp` a transient with a fine maximum step
+  takes no checkpoint while the start still names one; the display lane hands a remembered window place from one
+  suite to the next.
