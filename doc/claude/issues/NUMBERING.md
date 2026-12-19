@@ -5390,7 +5390,11 @@ to a checkout this branch cannot see. Do not "reclaim" them.
 
 - **2358** is HELD by the same driver, minted on 2026-12-19 for an item of that half: lines of the session log that a replay cannot give again and stops at, where the session went on (a marker set in a Waveforms window; the close of a Waveforms window that a run had opened; a window whose name differs in a fresh start; a close that was answered). Do not mint it: the pointer below is past it.
 
-**The next free number is 2359.**
+~~**The next free number is 2359.**~~
+
+- **2359** is HELD by the same driver, minted on 2026-12-19 for the next item of that half: doors that open a window or act on the sheet and write no line in the session log (Ctrl-Shift-N of the Cadence key file, Alt-i, and the rows of the Command palette that the engine does not log itself). Do not mint it: the pointer below is past it.
+
+**The next free number is 2360.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**
 It used to carry a trailing clause naming the number just taken, and the recipe's `tail -n1` then
