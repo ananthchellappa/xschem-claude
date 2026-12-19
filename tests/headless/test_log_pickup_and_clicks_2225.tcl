@@ -264,11 +264,12 @@ if {[logfile] eq {}} {
         check "RB2225-P16 Ctrl-m on V1 (the move waits for its click), Escape; then Shift-M, a click on R1, a click 40 up: R1 went without its wire, and its line is `xschem move_objects 0 -40`, no `stretch`" \
             [list [hasline [lindex $r 0] {xschem move_objects 0 -40}] [hasline [lindex $r 0] {*stretch*}]] {1 0}
         # ...and the `m` of the other profile with `enable_stretch` on and NOTHING selected raises
-        # the mark and then picks the object up without its wires
+        # the mark, and its click picks the object up with its wires (issue 2357; until then
+        # without them)
         set r [session_replay {set ::cadence_compat 0 ; set ::enable_stretch 1 ; mpick 0 0 -100 0 ; set ::cadence_compat 1 ; set ::enable_stretch 0}]
         lassign $r lines sess
-        check "RB2225-P17 without the Cadence keys, `enable_stretch` on, nothing selected, `m`, a click on V1, a click 100 to the left: V1 went without its wires (the wire above it stands where it stood), and its line is `xschem move_objects -100 0`, no `stretch`" \
-            [list [hasline $lines {xschem move_objects -100 0}] [hasline $lines {*stretch*}] [expr {[lsearch -exact [dict get $sess devs] {l1 {0 -100 0 0}}] >= 0}]] {1 0 1}
+        check "RB2225-P17 without the Cadence keys, `enable_stretch` on, nothing selected, `m`, a click on V1, a click 100 to the left: the click took the wires on V1 (issue 2357), so V1 went with them (the label above it went along), its line is `xschem move_objects -100 0 stretch`, and the log's lines given again leave the session's sheet (until issue 2357 V1 went without its wires and the line had no word)" \
+            [list [hasline $lines {xschem move_objects -100 0 stretch}] [expr {[lsearch -exact [dict get $sess devs] {l1 {-100 -100 0 0}}] >= 0}] [lindex $r 3] [expr {[sheet_of [lindex $r 1]] eq [sheet_of [lindex $r 2]]}]] {1 1 0 1}
         set ::cadence_compat 1 ; set ::enable_stretch 0
         # a pick-up turned on the way (Shift-R)
         set r [session_replay {hover 200 0 ; key 109 ; clickat 200 0 ; hover 230 -70 ; key 82 1 ; hover 260 -140 ; clickat 260 -140}]

@@ -161,7 +161,10 @@ on the code before (the receipt, "The card's own measure").
   `enable_stretch` on and nothing selected, whose click picks the object up without its
   wires (rows P16, P17). The END of such a move runs the passes of a move with wires on a
   move without them; that is older, the engine's, and not changed here; a replay of such a
-  move is a move without wires, as before this issue.
+  move is a move without wires, as before this issue. *Since issue 2357
+  (`doc/claude/issues/2357-a-waiting-move-takes-the-wires-of-its-pick.md`) the second of
+  the two is replaced: that click takes the wires of what it picks and the move's line
+  carries the word (row P17 turned); the first, after a wait given up, stands.*
 
 ## Open (the user's to decide)
 

@@ -4376,6 +4376,17 @@ static int xschem_cmds_c(Tcl_Interp *interp, int argc, const char *argv[], int *
        * that still waits for its click, with everything its door raised (leave_draw_for_move(),
        * callback.c): after them it would take down what this very line raises. */
       if(!(argc > 3 + nparam)) leave_draw_for_move("Copy");
+      /* issue 2357: with a move or a copy already in hand the copy that waits arms nothing of
+       * its own, as the move that waits (the move_objects arm below): its grab took wire ends
+       * that nobody had in hand, its `kissing` went into the line of the put-down, and the
+       * typed line given again found nothing in hand. One line in the Command window, the
+       * typed line a comment of the log; the wait is raised below as before. */
+      if((stretch || kissing) && !(argc > 3 + nparam) && (xctx->ui_state & (STARTMOVE | STARTCOPY))) {
+        stretch = kissing = 0;
+        typed_line_declined();
+        tcleval("if {[info procs ciw_echo] ne {}} {ciw_echo {copy with its wires: not now, a move or a copy "
+                "is in hand. The next click puts it down as it is; then choose this entry again}}");
+      }
       if(kissing) xctx->connect_by_kissing = 2;
       if(stretch) select_attached_nets();
       if(argc > 3 + nparam) {
@@ -11448,6 +11459,23 @@ static int xschem_cmds_m(Tcl_Interp *interp, int argc, const char *argv[], int *
          * a distance is the line of a replay and of a script, and it is the waiting move's own
          * carrying out (issue 2245): it is not gated and gives nothing up. */
         if(!(argc > 3 + nparam)) leave_draw_for_move("Move");
+        /* issue 2357: with a move or a copy already in hand the door that waits takes NO
+         * wire. Its grab took the wire ends on the pins of what was in hand: the click then
+         * put down wires nobody had in hand (for a copy, wires from the original's wire ends
+         * to the copy's pins), and the move's or the copy's line said nothing of them. One
+         * line says so in the Command window (the status line is the gesture's readout while
+         * a thing is in hand), and a typed line goes into the session log as a comment
+         * (typed_line_declined()): given again it finds nothing in hand and would take the
+         * wires. The word `kissing` is dropped with it: armed on a thing already in hand it
+         * added no wire, but the put-down's line carried the word, and given again that line
+         * added the wires. The wait is raised below as before; the next click puts down what
+         * is in hand (check_menu_start_commands(), callback.c). */
+        if((stretch || kissing) && !(argc > 3 + nparam) && (xctx->ui_state & (STARTMOVE | STARTCOPY))) {
+          stretch = kissing = 0;
+          typed_line_declined();
+          tcleval("if {[info procs ciw_echo] ne {}} {ciw_echo {move with its wires: not now, a move or a copy "
+                  "is in hand. The next click puts it down as it is; then choose this entry again}}");
+        }
         /* arm kissing BEFORE select_attached_nets so the latter can see it and skip
          * grabbing a through-run tap arm (a stub will replace it). See wire_through_tap_arm(). */
         if(kissing) xctx->connect_by_kissing = 2;

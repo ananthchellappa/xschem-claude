@@ -645,6 +645,7 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
                  "headless/test_free_end_stays_when_its_device_is_dragged_2326" \
                  "headless/test_a_drag_never_changes_the_nets_unsaid_2352" \
                  "headless/test_a_move_with_its_wires_never_changes_the_nets_unsaid_2355" \
+                 "headless/test_a_waiting_move_takes_the_wires_of_its_pick_2357" \
                  "headless/test_ase_features_switch_2332" \
                  "headless/test_ase_accuracy_preset_2333" \
                  "headless/test_run_log_lines_passed_over_2325" \
@@ -2599,6 +2600,7 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                  "headless/test_free_end_stays_when_its_device_is_dragged_2326" \
                  "headless/test_a_drag_never_changes_the_nets_unsaid_2352" \
                  "headless/test_a_move_with_its_wires_never_changes_the_nets_unsaid_2355" \
+                 "headless/test_a_waiting_move_takes_the_wires_of_its_pick_2357" \
                  "headless/test_ase_features_switch_2332" \
                  "headless/test_ase_accuracy_preset_2333" \
                  "headless/test_run_log_lines_passed_over_2325" \

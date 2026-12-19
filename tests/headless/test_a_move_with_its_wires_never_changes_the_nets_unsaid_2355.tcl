@@ -20,7 +20,8 @@
 #       device moved off the label (made); the order of the refusal's sentence for a label
 #       alone and for a label picked together with a device
 #   C*  Control-M that waits for its click (nothing picked): the click picks the device up
-#       without its wires and the move is made as before, not asked; picked first it is asked
+#       with its wires (issue 2357) and the move is asked, as it is where the device is
+#       picked first
 #   W*  what the refusal's sentence names works by this door
 #   K*  a click on a device whose press puts a short wire: the sheet's own wires and line of
 #       no length stay
@@ -386,10 +387,11 @@ group N {
 }
 # ---------------------------------------------------------------- C: Control-M that waits for its click
 # Control-M with NOTHING picked waits for a click. The grab of the wires has run by then, on
-# an empty selection, and the click picks the device up without its wires. In what it does
-# that move is the move without its wires, and it is not asked: the device goes alone and
-# nothing is said, as before this issue. The same device picked first is asked, and so is
-# the typed line on a selection.
+# an empty selection. Since issue 2357 the click that picks the device up runs the grab
+# again, on what it picked, and the move is asked like the same device picked first and
+# like the typed line on a selection (until then the device went alone, its pins off
+# their nets, and nothing was said). The doors and the cases of that click have a suite
+# of their own: test_a_waiting_move_takes_the_wires_of_its_pick_2357.tcl.
 group C {
     foreach {tag cad keys} {1 1 {the Cadence keys} 2 0 {the other key set}} {
         begin_case ; set ::escape_deselects 0
@@ -400,10 +402,10 @@ group C {
         xschem unselect_all ; update idletasks ; hover $px $py
         set ::CIW {} ; set ::fluid_last_move_net_change -1
         key 109 4 ; put55 $px $py 0 40 ; update idletasks
-        set r [list [at_of b9] [llength [refusals]] [expr {[wl] eq $w0}] [expr {[nets] ne $n0}] [lmv55 net_change]]
+        set r [list [at_of b9] [llength [refusals]] [expr {[wl] eq $w0}] [expr {[nets] eq $n0}] [lmv55 net_change]]
         set ::cadence_compat 1
-        check "D2355-C$tag ($keys) the block with its wires drawn top to bottom, NOTHING picked: Control-M, a click on the block (the click picks it up; its wires were not taken), the pointer taken 40 down, a click: the move is MADE and nothing is said: the block is 40 lower, the wires are where they were and its pins are off them (the move without its wires, as before issue 2355), no refusal; `fluid_last_move_net_change` 0" \
-            $r [list {1000 340} 0 1 1 0]
+        check "D2355-C$tag ($keys) the block with its wires drawn top to bottom, NOTHING picked: Control-M, a click on the block (the click picks it up and takes the wires on its pins: issue 2357), the pointer taken 40 down, a click: the move is asked and REFUSED as in row R1: the block where it was, the wires where they were, every pin on the net it had, the refusal told; `fluid_last_move_net_change` 1 (until issue 2357 the block went 40 lower without its wires, its pins off them, and nothing was said)" \
+            $r [list {1000 300} $TOLD 1 1 1]
         tidy
     }
     begin_case ; set ::escape_deselects 0

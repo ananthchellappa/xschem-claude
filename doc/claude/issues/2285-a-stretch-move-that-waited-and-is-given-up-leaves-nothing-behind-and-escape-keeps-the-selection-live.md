@@ -202,4 +202,6 @@ red on the code before, and how each was seen so, is in the receipt.
   the Escape; the user's own eyes on their own screen are still owed.
 - **The other set's `m` with `enable_stretch` and nothing selected** still raises the
   stretch mark and then picks an object up without its wires (older; `doc/claude/WIRING.md`,
-  section 2.1). The move begins, so its END takes the mark down.
+  section 2.1). The move begins, so its END takes the mark down. *Since issue 2357
+  (`doc/claude/issues/2357-a-waiting-move-takes-the-wires-of-its-pick.md`) that click
+  takes the wires of what it picks, and the move is asked like every move with its wires.*

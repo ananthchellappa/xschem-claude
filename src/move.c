@@ -12368,9 +12368,12 @@ void move_objects(int what, int merge, double dx, double dy)
    /* issue 2352: read by the END's last check. issue 2355: a move that took the wires on its pins
     * along (stretch_select) is asked too, also where no wire was put at a pin on a pin: what that
     * move parts by itself is left out of the question (fluid_own_partition()). Only where the grab
-    * of the wires ran on a selection (stretch_grab_sel): a stretch door that waited for its click
-    * (Control-M with nothing picked) took no wire, its click picks the object up alone, and that
-    * move goes as the move without its wires does: not asked. */
+    * of the wires ran on a selection (stretch_grab_sel). A stretch door that waited for its click
+    * with nothing picked took no wire at its key; since issue 2357 its click runs the grab on
+    * what it picks (check_menu_start_commands(), callback.c), so that move is asked too. The
+    * mark is down only where a grab ran on nothing and no click of a waiting move followed: a
+    * line with a distance given after such a start (an older session log), which takes no
+    * wire and goes as the move without its wires does: not asked. */
    enf_armed = (xctx->connect_by_kissing != 0) || (xctx->stretch_select && xctx->stretch_grab_sel);
    enf_nokiss = !xctx->connect_by_kissing && xctx->stretch_select && xctx->stretch_grab_sel;   /* which ending the refusal's sentence has */
    if(xctx->connect_by_kissing == 2) xctx->connect_by_kissing = 0;

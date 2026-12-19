@@ -592,8 +592,8 @@ if {[logfile] eq {}} {
         if {![same $r]} { puts "      [why $r]" }
         set r [session_replay {set ::cadence_compat 0 ; key 109 4 ; twoclicks 0 0 -100 0 ; set ::cadence_compat 1}]
         lassign $r lines sess rep
-        check "RD2245-M7 a control: Ctrl-m with NOTHING selected, a click on V1 (the click picks it up, no wire was taken), a click 100 to the left: no word `stretch`; the labels stay in the session and in the replay" \
-            [list [same $r] [lindex $lines end] [place $sess l1]] {1 {xschem move_objects -100 0} {0 -100 0 0}}
+        check "RD2245-M7 Ctrl-m with NOTHING selected, a click on V1 (the click picks it up and takes the wires on its pins: issue 2357), a click 100 to the left: the move's line carries `stretch`; the labels go with V1 in the session and in the replay (until issue 2357 the click took no wire, the line had no word and the labels stayed)" \
+            [list [same $r] [lindex $lines end] [place $sess l1] [place $rep l1]] {1 {xschem move_objects -100 0 stretch} {-100 -100 0 0} {-100 -100 0 0}}
         if {![same $r]} { puts "      [why $r]" }
         set r [session_replay {set ::cadence_compat 0 ; set ::enable_stretch 1 ; clickat 0 0 ; key 109 4 ; twoclicks 0 0 -100 0 ; set ::cadence_compat 1 ; set ::enable_stretch 0}]
         lassign $r lines sess rep
@@ -626,8 +626,8 @@ if {[logfile] eq {}} {
         }
         set r [session_replay {set ::cadence_compat 0 ; key 109 4 ; key 97 4 ; twoclicks 0 0 -100 0 ; set ::cadence_compat 1}]
         lassign $r lines sess rep
-        check "RD2245-M13 the other profile: NOTHING selected at Ctrl-m (the key took no wire), then Ctrl-a, a click, a click: the move's line has no word `stretch`, as before these issues (the word follows what the key took, not what is selected when the click comes)" \
-            [list [string match {xschem move_objects -100 0*} [lindex $lines end]] [string match {*stretch*} [lindex $lines end]]] {1 0}
+        check "RD2245-M13 the other profile: NOTHING selected at Ctrl-m (the key took no wire), then Ctrl-a, a click, a click: the click takes the wires of what is selected when it comes (issue 2357), so the move's line carries `stretch`, and the log's lines given again end as the session (until issue 2357 the line had no word: the word followed what the key took)" \
+            [list [string match {xschem move_objects -100 0*} [lindex $lines end]] [string match {*stretch*} [lindex $lines end]] [same $r]] {1 1 1}
         set r [session_replay {set ::cadence_compat 0 ; clickat 0 0 ; key 109 4 ; set ::u2a [expr {[xschem get ui_state2] & 65536}] ; twoclicks 0 0 -100 0 ; set ::u2b [expr {[xschem get ui_state2] & 65536}] ; set ::cadence_compat 1}]
         check "RD2245-M14 the bit of Ctrl-m (`ui_state2` 65536) is up while the move waits for its click and down once the click has read it" \
             [list $::u2a $::u2b] {65536 0}

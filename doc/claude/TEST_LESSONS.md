@@ -4345,6 +4345,26 @@ the full regression. When a row is added that calls `ase::sim_register`, put
     netlist's word acts on a transient left alone, the form's word acted on the first one, and
     only then "the transient behind it is, byte for byte, that of the bench with no word"
     (P8 to P10).
+- **A cure that changes what a door's click does: find the rows that hold the old form by
+  the door's EVENTS, not by the words that describe it** (issue 2357, 2026-12-19). The
+  rows were looked for by the sentences of the form ("nothing selected", "without its
+  wires"); row `RD2245-M13` of `test_log_ends_as_session_2241.tcl` holds it as `key 109 4 ;
+  key 97 4` under other words and went red only in the run. Grep the suites for the
+  door's key event and its typed line, read every hit, and run each on the arm where its
+  rows run (that suite's M rows run only with `--logdir`).
+  - *A count read in the middle of a gesture is compared with the same count before the
+    gesture, never with the figure of the row's own shapes*: `xschem get wires` after the
+    click read 8 where the block has 5, because the bench under the block has wires of its
+    own. The rows assert "no wire added".
+  - *A line that takes a state down is held only by a row whose NEXT event would meet that
+    state*: the early return of the waiting move's click takes `MENUSTART` down, and with
+    that line out every row stayed green, because each row's put-down was a plain click
+    and its plain release takes the wait down anyway. Row `D2357-W1` holds Shift at the
+    put-down too and then clicks once more. For every line that clears a bit, name the
+    later event that would read the bit, and drive it.
+  - *Where a pick is driven with a modifier for a move, drive the same pick for a copy*:
+    the waiting copy had the same fault in its own arm (rows `D2357-W4`, `D2357-L7`), and
+    for a copy a click with Ctrl picks where for a move it does not.
 
 ## 7. Scope
 

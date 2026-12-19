@@ -8346,6 +8346,29 @@ startup_quiz::add drag-that-would-change-the-nets-is-refused {
          && [P_body ::xschem::short_say {see the Command window}]
          && [P_default fluid_enforce_invariants 1]}
 }
+# issue 2357: the click of a move that waits takes the wires of what it picks.
+startup_quiz::add waiting-move-takes-the-wires-of-its-pick {
+  type mc  kind howto  topic {Wires on a dragged device}
+  q   {Nothing is selected. You press Control-M (Edit > Move objects stretching attached
+       wires), click a device, and click where it goes. What moves?}
+  a   {{The device with the wires on its pins: the click that picks it up takes them}
+       {The device alone: its wires stay where they are, and nothing is said}
+       {Nothing: the command asks for a selection first}
+       {The device, and a box asks whether its wires go along}}
+  ok  0
+  why {The click of a move that waits picks the device up and takes the wires on its pins,
+       as when you select it first. The move keeps every pin on its net or is refused: the
+       status line says so, the Command window says what to try. Before issue 2357 the
+       device went alone, its pins off their nets, nothing said. Edit > Move objects is
+       the move that leaves the wires.}
+  proof {[P_has src/callback.c {else if(xctx->stretch_select && !xctx->stretch_grab_sel)}]
+         && [P_has src/select.c {xctx->stretch_grab_sel = xctx->lastsel > 0;}]
+         && [P_has src/move.c {enf_armed = (xctx->connect_by_kissing != 0) || (xctx->stretch_select && xctx->stretch_grab_sel);}]
+         && [P_has src/xschem.tcl {-label "Move objects stretching attached wires"}]
+         && [P_has src/xschem.tcl {add command -label "Move objects" -command "xschem move_objects"}]
+         && [P_default enable_stretch 0]
+         && [P_default fluid_enforce_invariants 1]}
+}
 
 startup_quiz::add move-that-took-a-drawn-wire-says-so {
   type mc  kind howto  topic {Wires on a dragged device}

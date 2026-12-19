@@ -65,6 +65,10 @@ picks the object up (row M7); nothing selected at the key and a selection made b
 click (row M13: the word follows what the door took, not what is selected when the click
 comes); `enable_stretch` on (row M8); a wait that was given up before another move began
 (row M9). The bit is up only while the move waits: the click takes it down (row M14).
+*Since issue 2357 (`doc/claude/issues/2357-a-waiting-move-takes-the-wires-of-its-pick.md`)
+the first two are replaced: the click of such a door takes the wires of what is selected
+when it comes, whether it picked it or not, and the move's line carries the word (rows M7
+and M13 turned).*
 
 ## Limits
 

@@ -5093,11 +5093,12 @@ static void end_move_copy_logged(int is_copy)
    * the next press or key that finds no move under way (callback()). And the engine's mark
    * (xctx->stretch_select), which select_attached_nets() raises and the END below takes down:
    * the passes of the END read it, so the line says what the END did. The mark ALONE is not
-   * asked: it is raised with nothing selected by the `m` of the other profile with
-   * `enable_stretch` on, whose click then picks the object up WITHOUT its wires (and until
-   * issue 2285 it stayed up after a move that waited for its click and was given up); the
-   * word on those moves' lines made a replay take wires the session had left. An older log has no such word and replays
-   * as it did. Rows P of tests/headless/test_log_pickup_and_clicks_2225.tcl. */
+   * asked: it is raised with nothing selected by a stretch door that then waits for its click
+   * (until issue 2357 that click picked the object up WITHOUT its wires; since then it takes
+   * them and sets the note itself, check_menu_start_commands()), and until issue 2285 it
+   * stayed up after a move that waited for its click and was given up; the word on such a
+   * move's line made a replay take wires the session had left. An older log has no such word
+   * and replays as it did. Rows P of tests/headless/test_log_pickup_and_clicks_2225.tcl. */
   int stretch = !is_copy && xctx->move_took_wires && xctx->stretch_select;
   /* paste/merge drop (issue 0069): reset/overwritten by move_objects(END) below, capture
    * now. The source test is merge_source == clip_file (bare `xschem paste`) vs anything
@@ -6483,13 +6484,34 @@ static int check_menu_start_commands(int state, double c_snap, int mx, int my)
      * the wires, and the word on the move's line took them a second time and left them
      * selected): the door noted its start (hand_start_note()) and the log's writers answer
      * (hand_start_in_log(), the rule of issue 2117). Not when this click picks the object up
-     * itself (nothing was selected at the door: no wire was taken). The bit is taken down
+     * itself: nothing was selected at the door, the door took no wire, and the wires are
+     * taken further down, by this click (issue 2357). The bit is taken down
      * here, where it is read, by the click that starts the move. A wait that ends another way
      * (Escape, `u`, the same door again, a typed move with its deltas, a way down and back)
      * leaves it up beside MENUSTARTMOVE, which those ends leave up as well. Nothing reads it
      * then: this is its one reader and it is reached with MENUSTART and MENUSTARTMOVE up, and
      * every door that arms a wait ASSIGNS ui_state2, which takes the bit down. */
     int took_nets = ((xctx->ui_state2 & MENUSTARTNETS) && !hand_start_in_log()) ? 1 : 0;
+    /* issue 2357: a move or a copy is ALREADY in hand at the click of a move that waits. The
+     * two stand together in these ways. The move's first click came with Shift held: the
+     * release that takes the wait down asks for a plain one (the ButtonRelease arm of
+     * callback()), so the wait still stood at the next click (a click with Ctrl held picks
+     * nothing and begins no move). A door that waits was chosen with a thing in hand (the
+     * Edit menu's entries, `xschem move_objects` typed: leave_draw_for_move() leaves what is
+     * in hand alone and the wait is raised beside it; the keys ask for nothing in hand
+     * themselves). A thing was taken in hand while the move waited (`xschem place_symbol`,
+     * a script's `xschem move_objects start`). Until this issue the click began a move a
+     * second time from where the first had brought things: the first distance was kept
+     * without the END (a block two pitches lower, its nets changed, nothing said, no line of
+     * it in the log). The wait is over: it goes down here, with the bit its door raised for
+     * the session log (MENUSTARTNETS: ui_state2 is then what every put-down leaves), and the
+     * click falls through to the put-down of what is in hand, which goes through the END
+     * like every other. */
+    if(xctx->ui_state & (STARTMOVE | STARTCOPY)) {
+      xctx->ui_state &= ~MENUSTART;
+      xctx->ui_state2 &= ~MENUSTARTNETS;
+      return 0;
+    }
     xctx->ui_state2 &= ~MENUSTARTNETS;
     rebuild_selected_array();
     if(xctx->lastsel == 0) {
@@ -6510,6 +6532,22 @@ static int check_menu_start_commands(int state, double c_snap, int mx, int my)
       xctx->connect_by_kissing = 2;
       select_attached_nets();
     }
+    /* issue 2357: a door that takes the wires along was pressed with NOTHING selected
+     * (Ctrl-m, Ctrl-Shift-M, Edit > `Move objects stretching attached wires`, `xschem
+     * move_objects stretch` typed, the `m` of the other profile with `enable_stretch` on).
+     * Its grab ran on nothing: the engine's mark is up and the grab's own mark says that no
+     * selection was there (xctx->stretch_grab_sel, select_attached_nets()). What moves is
+     * selected only now, by this click or by a line typed while the move waited, so the
+     * wires on its pins are taken here, as the click of the Cadence `m` just above takes
+     * them. The grab then leaves the mark of a move that began on a selection, and the END
+     * asks this move what it asks every move with its wires (move_objects(), issue 2355).
+     * The move's line says `stretch` whether or not the start is a line of the log: given
+     * again, a start with nothing selected takes no wire either, and the move's line does
+     * (rows L of tests/headless/test_a_waiting_move_takes_the_wires_of_its_pick_2357.tcl). */
+    else if(xctx->stretch_select && !xctx->stretch_grab_sel) {
+      select_attached_nets();
+      took_nets = 1;
+    }
     xctx->move_took_wires = stretch_move || took_nets; /* issues 2225, 2245: end_move_copy_logged() */
     move_objects(START,0,0,0);
     return 1;
@@ -6517,6 +6555,15 @@ static int check_menu_start_commands(int state, double c_snap, int mx, int my)
   else if((xctx->ui_state & MENUSTART) && (xctx->ui_state2 & MENUSTARTCOPY)) {
     /* verb-noun mirror of MENUSTARTMOVE: 'c' on an empty selection selects the object
      * under this click and starts the copy in one gesture (see comment above). */
+    /* issue 2357: a copy or a move is ALREADY in hand at the click of a copy that waits (the
+     * ways are those of the waiting move just above; for a copy a click with Ctrl held picks
+     * too). Until this issue the click began the copy again from where it stood and the copy
+     * stayed in hand. The wait goes down and the click falls through to the put-down of what
+     * is in hand. */
+    if(xctx->ui_state & (STARTMOVE | STARTCOPY)) {
+      xctx->ui_state &= ~MENUSTART;
+      return 0;
+    }
     rebuild_selected_array();
     if(xctx->lastsel == 0) {
       double ax, ay;  /* the pick-up takes the object under the one position (issue 2162) */

@@ -438,9 +438,9 @@ the window's, and a sheet "cut in two by Netlist and Run" is this and no pass of
   move_objects` runs `select_attached_nets()` for that word before its START. Before, the
   line was `move_objects dx dy kissing` and its replay moved the selection without its
   follow-set: wires went, the labels on their far ends stayed. **The mark alone is not the
-  record of "this move took its wires"**: the other profile's `m` with `enable_stretch` raises
-  it with nothing selected and then picks the object up without a follow-set (older; not
-  changed here). Until issue 2285 nothing took it down when a stretch move that waited for
+  record of "this move took its wires"**: a stretch door pressed with nothing selected raises
+  it and then waits for its click (until issue 2357 that click picked the object up without
+  a follow-set; since then it takes the wires and sets the note itself, §9). Until issue 2285 nothing took it down when a stretch move that waited for
   its click was given up, and the END of the NEXT move still read it; now the give-up takes
   it down (landmine 21). The note is taken down at the END and
   at the next press or key that finds no move under way (`callback()`). A NEW door that
@@ -724,8 +724,9 @@ Ordered passes per leg (gates in brackets):
     the one change that gesture makes by itself left out of the question
     (`fluid_own_partition()`, §9); its refusal's sentence ends with what works by that door.
     Only where the grab ran on a selection (`xctx->stretch_grab_sel`, written by
-    `select_attached_nets()`): Control-M with nothing picked, whose click picks the object
-    up without its wires, is not asked. The count of changed pins (`fluid_last_move_disconnects`) is still
+    `select_attached_nets()`). A door of that move pressed with nothing picked waits for
+    its click, and since issue 2357 the click runs the grab on what it picks
+    (`check_menu_start_commands()`), so that move is asked too. The count of changed pins (`fluid_last_move_disconnects`) is still
     only published; the verdict is `fluid_last_move_net_change`.
 ```
 
@@ -1514,10 +1515,46 @@ spec digest). Enforcement TODAY:
   stretching attached wires", a typed `xschem move_objects dx dy stretch`; until then it
   changed the nets unsaid; asked only where `xctx->stretch_grab_sel` is up too, which
   `select_attached_nets()` writes with the mark: 1 where something was picked at the grab,
-  0 where the door waits for its click, whose pick takes no wire: that move goes as the
-  move without its wires and is not asked; the mark goes down with `stretch_select` at the
-  END, at a move given up and where a door that waited is given up, and the next grab
-  writes it anew), **with the one change it makes by itself left out**: no wire is
+  0 where the grab ran on nothing, which is a door pressed with nothing picked: the move
+  then waits for its click. **Since issue 2357 that click takes the wires of what it
+  picks**: `check_menu_start_commands()` (callback.c, the `MENUSTARTMOVE` branch) finds
+  `stretch_select` up with `stretch_grab_sel` 0 and something selected (picked by this
+  click, or by a typed line while the move waited) and calls `select_attached_nets()`
+  again, which writes the mark 1; it sets `xctx->move_took_wires`, so the session log's
+  line of the move carries `stretch`, also where the start is itself a line of the log (a
+  start with nothing picked takes no wire when it is given again either). The doors:
+  Control-M and Control-Shift-M, the Edit menu's "Move objects stretching attached wires", a typed
+  `xschem move_objects stretch` or `kissing stretch`, and with the default keys the key
+  `m` when `enable_stretch` is on. The key `m` of the Cadence keys had this all along
+  (`MENUSTARTSTRETCH`: its click raises the kissing arm and grabs). Until issue 2357 the
+  click of the other doors picked the object up WITHOUT its wires and the move was not
+  asked. The mark stays 0 only where no click of a waiting move follows the empty grab: a
+  line with a distance and no word after such a start (an older session log), which
+  takes no wire and is not asked. A copy that waits takes no wire at its click
+  (`xschem copy_objects stretch` typed: the copy goes alone). In the same branch, and in
+  the branch of a copy that waits (`MENUSTARTCOPY`), also since issue 2357:
+  **a click that finds a move or a copy already in hand** (`STARTMOVE` or `STARTCOPY` up
+  with the wait) takes the wait down and answers 0, so the click is the put-down of what
+  is in hand and a move goes through the END; the move's branch also takes down
+  `MENUSTARTNETS`, so `ui_state2` is what every put-down leaves. The ways the wait and a
+  thing in hand stand together: the first click came with Shift held (for a copy, with
+  Ctrl too: a click with Ctrl on a waiting move picks nothing), and the ButtonRelease arm
+  takes `MENUSTART` down only for a plain release; a door that waits was chosen from the
+  Edit menu or typed while a thing was in hand (`leave_draw_for_move()` leaves a thing
+  in hand alone and the arm then raises the wait; the keys ask for nothing in hand
+  themselves; a door with a word, `stretch` or `kissing`, takes no wire then and arms
+  nothing, says one line in the Command window and has its typed line written to the
+  log as a comment: the `move_objects` and `copy_objects` arms of scheduler.c, rows W7,
+  W9, W10 and L8 to L10); a thing was taken in hand while the move or the copy waited
+  (`xschem place_symbol`, a script's `xschem move_objects start`). Before, the click
+  called `move_objects(START)` or `copy_objects(START)` a second time: for a move the
+  first distance stayed, unasked and with no line in the log (measured by Control-M, the
+  block picked first or not, and by the key `m` of the Cadence keys); a copy began again
+  and stayed in hand; a symbol in hand was not placed by the click (rows W of
+  `tests/headless/test_a_waiting_move_takes_the_wires_of_its_pick_2357.tcl`).
+  The mark goes down with `stretch_select`
+  at the END, at a move given up and where a door that waited is given up, and the next
+  grab writes it anew), **with the one change it makes by itself left out**: no wire is
   put at a pin that stands on another device's pin, so a moved pin leaves the pin it stood
   on (`test_drag_abort_backup_1716` V5/V6 hold as made a move that does). `fluid_own_partition()`,
   called by `fluid_snapshot_partition()` for such a move alone, writes the partition to

@@ -231,17 +231,18 @@ the older count of shorts.
    user's and stays (issue 2352's rule for the plain drag, `fluid_joins_are_users()`); the
    same on the code before this issue. The second reading counted 3 such moves of 1470 a
    door on the three benches.
-11. **Control-M pressed with NOTHING picked, then a click on a device, moves the device
-   without its wires and says nothing**, as before this issue, with the Cadence keys and
-   with the other key set. The click picks the device up; the wires on its pins stay where
-   they are, the device goes alone and its pins are off their nets. That move is not asked
-   and never refused: the wires are taken when Control-M is pressed, and nothing was picked
-   then (rows C1 and C2; row RD2245-M7 of `tests/headless/test_log_ends_as_session_2241.tcl`
-   holds that the session log's line of it, given again, ends as the session did). What
-   takes the wires along: pick the device FIRST and then Control-M (row C3, asked like every
-   move of these doors); or the key `m` of the Cadence keys, whose click takes the wires;
-   or a plain drag. That the click of a Control-M which waits takes the wires of what it
-   picks is a later item, not built here.
+11. **Control-M pressed with NOTHING picked, then a click on a device: see issue 2357.**
+   Until issue 2357 that click picked the device up without its wires: the device went
+   alone, its pins off their nets, nothing was said, and the move was not asked (the wires
+   are taken when Control-M is pressed, and nothing was picked then), with the Cadence
+   keys and with the other key set. Since issue 2357
+   (`doc/claude/issues/2357-a-waiting-move-takes-the-wires-of-its-pick.md`) the click
+   that picks takes the wires of what it picks, and the move is asked like every move of
+   these doors: made with every pin on its net, or refused (rows C1 and C2 here, turned;
+   row RD2245-M7 of `tests/headless/test_log_ends_as_session_2241.tcl`, turned: the
+   session log's line of it carries `stretch` and, given again, ends as the session did;
+   the doors and the cases of that click:
+   `tests/headless/test_a_waiting_move_takes_the_wires_of_its_pick_2357.tcl`).
 
 ## Opens (each a choice a designer can see)
 
@@ -285,7 +286,9 @@ not answered any of them.
    with the default keys the key `m` when `enable_stretch` is on, and a script's
    `xschem move_objects start ... stretch`, run through the same END. Not driven here.
    Asked only where the wires were taken of something picked: a door that waits for its
-   click takes none and is not asked (Limit 11).
+   click takes none and is not asked (Limit 11; untrue since issue 2357,
+   `doc/claude/issues/2357-a-waiting-move-takes-the-wires-of-its-pick.md`: the click of
+   such a door takes the wires of what it picks, and that move is asked).
 6. **A wire or a line of no length now stays through a click** (Limit 6). A designer cannot
    see such an object; `check_collapsing_objects()` still takes it at the next made move.
 7. The END after a press in another window (Limit 7): card 922.
