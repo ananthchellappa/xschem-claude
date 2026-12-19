@@ -11134,7 +11134,7 @@ proc ase::ui::annot_put_gone {} {
       if {[ase::ui::annot_top_stale $key $src]} {
         set say "its kept points are from an earlier run than the circuit now on screen"
       } elseif {![llength $times]} {
-        set say "the result in view kept no operating points of its transient"
+        set say [string trimright [ase::ui::annot_top_none_says $key] .]
       } elseif {[ase::itimes_index $times [dict get $r t]] < 0} {
         set say "the result in view did not keep that time"
       } elseif {$same} {
@@ -11192,6 +11192,73 @@ proc ase::ui::annot_peers {key} {
 proc ase::ui::annot_peers_idle {key} {
   foreach k [ase::ui::annot_peers $key] {
     after idle [list ase::ui::annot_view_idle $k]
+  }
+}
+
+# ISSUE 2354 -- EVERY SESSION THAT READS THE RESULTS FILE OF A RUN ASKS THE
+# SHEET'S QUESTION AT THAT RUN'S END, WHOEVER STARTED THE RUN. The question is
+# asked by ase::ui::run_finished, which is the callback of a run that a
+# session's own door starts: it asks for that session and for the other
+# session windows on the results file (ase::ui::annot_peers_idle). A run that
+# a script starts (ase::run_deck, ase::run_existing and ase::wait) never came
+# there, and the numbers a session had put on the schematic (a kept time's
+# values under their tick, its operating point) stayed after a run that
+# deleted the results they were made from: for a session with no window, and
+# for a session window whose results file another door ran (a script, a
+# second session with no window on the same file).
+# Asked by ase::run_done at the end of every plain run, with the results file
+# that run writes and its callback: every open session whose own run writes
+# that file, that holds a record of numbers it put on a sheet (the kept
+# time's record, or the note of its results file) and that the run's callback
+# does not ask, asks at idle, for the reason a window's run does
+# (ase::ui::annot_refresh_idle), and by the same proc
+# (ase::ui::annot_refresh_after_run, through ase::ui::annot_run_ended_idle).
+# NOBODY IS ASKED TWICE: where the callback is a session's own
+# (ase::ui::run_finished with its key), that session and the session windows
+# beside it on the file (ase::ui::annot_peers) are left to it.
+# -> how many sessions were asked.
+proc ase::ui::annot_run_ended {rawpath {callback {}}} {
+  variable topview
+  variable annot_put
+  if {$rawpath eq {} || [catch {file normalize $rawpath} np]} { return 0 }
+  set theirs {}
+  if {[lindex $callback 0] eq {ase::ui::run_finished}} {
+    set theirs [list [lindex $callback 1]]
+    catch {set theirs [concat $theirs [ase::ui::annot_peers [lindex $callback 1]]]}
+  }
+  set keys [dict keys $topview]
+  dict for {w rec} $annot_put { lappend keys [lindex $rec 0] }
+  set n 0
+  foreach k [lsort -unique $keys] {
+    if {![ase::session_exists $k] || [lsearch -exact $theirs $k] >= 0} { continue }
+    set p {}
+    catch {set p [file normalize [ase::live_rawpath $k]]}
+    if {$p ne $np} { continue }
+    ## a session that shows a kept time's values asks in front of one that
+    ## holds only the note of its results file, and so do the sessions the
+    ## callback asks (a second turn of the idle queue): the first to ask puts
+    ## its own numbers, and the others' values would go with no reason said
+    if {[dict exists $topview $k]} {
+      after idle [list ase::ui::annot_run_ended_idle $k]
+    } else {
+      after idle [list after idle [list ase::ui::annot_run_ended_idle $k]]
+    }
+    incr n
+  }
+  return $n
+}
+# What ase::ui::annot_run_ended schedules. A script may not turn the event
+# loop between two runs: the question of the first run's end then comes up
+# inside the wait for the second, whose start deleted the results, and the
+# values went off in the middle of a run with "no result is in view now",
+# where a session window's go at the run's end. So while a run of the
+# session's results file is under way nothing is asked: that run's end asks.
+proc ase::ui::annot_run_ended_idle {key} {
+  catch {
+    if {[ase::session_exists $key]
+        && [ase::run_in_flight [ase::run_lock_key [ase::session_state $key]]] eq {}} {
+      ase::ui::annot_refresh_after_run $key
+    }
   }
 }
 
@@ -11691,21 +11758,81 @@ proc ase::ui::annot_top_forget {key} {
 }
 
 # THE SENTENCES. Each refusal names its cure.
-proc ase::ui::lbl_annot_top_none {} {
-  return "ase: [ase::ui::lbl_annot_top_menu]: the result in view kept no operating points of\
- its transient. Name the times in the transient's form (Analyses > Choose…, tran,\
- 'Operating points at times (infotimes)') and run again; the stop time, named there as a\
- time, keeps the final point."
+#
+# A RESULT THAT KEPT NO OPERATING POINT OF ITS TRANSIENT: what is said of it,
+# from "the result in view kept" to the last period, with the cure that fits
+# what the result holds about ITS OWN run (ase::itimes_result_facts: the state
+# the run was made from and the last line of its log, never the form's present
+# row):
+#   * its run named no time: name the times and run again;
+#   * every time it named lies outside the transient, or the run ended well
+#     and kept none: name times within the run;
+#   * it named times and was stopped, or failed, or did not end (its log has
+#     no closing line and no run is under way: an xschem that ended during the
+#     run), before the first of them was written: run again and let the run
+#     go on past that time, or name an earlier one (naming the times is no
+#     cure: they were named);
+#   * it named times and is under way, the first of them not written yet: let
+#     the run go on and pick the entry again, or name an earlier one;
+#   * nothing says what the run named: one sentence with both cures.
+# ONE TEXT FOR EVERY PLACE THAT SAYS IT: the entry picked for such a result
+# (ase::ui::lbl_annot_top_none) and the entry going off over one
+# (ase::ui::annot_top_here, ase::ui::annot_put_gone).
+proc ase::ui::annot_top_none_says {key} {
+  set f [dict create known 0]
+  if {$key ne {}} { catch {set f [ase::itimes_result_facts $key]} }
+  set head "the result in view kept no operating points of its transient"
+  set form "the transient's form (Analyses > Choose…, tran, 'Operating points at times (infotimes)')"
+  set last "the stop time, named there as a time, keeps the final point"
+  set both "$head. Where its run named no times, name them in $form and run again ($last);\
+ where it named times, let the run go on past the first of them, or name an earlier one."
+  if {![dict get $f known]} { return $both }
+  set n [dict get $f named]
+  if {$n == 0} { return "$head. Name the times in $form and run again; $last." }
+  set end [dict get $f end]
+  set t [dict get $f first]
+  set drops "the simulator drops a time below 0 or later than the stop time, and 0 with initial conditions"
+  if {[dict get $f outside]} {
+    return "$head: [expr {$n == 1 ? {the time its run named lies} : "all $n times its run named lie"}]\
+ outside the transient ($drops). Name times within the run in $form and run again; $last."
+  }
+  if {$end eq {ended}} {
+    return "$head: its run ended without keeping [expr {$n == 1 ? {the time} : "any of the $n times"}]\
+ it named ($drops). Name times within the run in $form and run again; $last."
+  }
+  if {$t eq {}} { return $both }
+  set of [expr {$n == 1 ? "the time it named, $t," : "the first of the $n times it named, $t,"}]
+  switch -- $end {
+    stopped {
+      return "$head: its run was stopped before $of was written. Run again and let the run go\
+ on past $t (a run that is stopped keeps what its last checkpoint wrote), or name an earlier\
+ time in $form first."
+    }
+    failed {
+      return "$head: its run failed before $of was written. Run again and let the run go on\
+ past $t (the Simulation Log says why it failed), or name an earlier time in $form first."
+    }
+    running {
+      return "$head: its run has not written [string trimright $of ,]. Let the run go on past\
+ $t and pick the entry again (the times are written at a checkpoint and at the transient's\
+ end), or name an earlier time in $form and run again."
+    }
+  }
+  return "$head: its run did not end before $of was written. Run again and let the run go on\
+ past $t, or name an earlier time in $form first."
+}
+proc ase::ui::lbl_annot_top_none {{key {}}} {
+  return "ase: [ase::ui::lbl_annot_top_menu]: [ase::ui::annot_top_none_says $key]"
 }
 proc ase::ui::lbl_annot_top_nodesign {} {
   return "ase: [ase::ui::lbl_annot_top_menu]: this session's design window is not open, or\
  the editor could not go to it now, so nothing was put on a schematic. Open it with\
  Session > Design Window and pick the entry again."
 }
-proc ase::ui::lbl_annot_top_notime {t times} {
+proc ase::ui::lbl_annot_top_notime {t times {key {}}} {
   set have {}
   foreach x $times { lappend have [ase::itimes_fmt $x] }
-  if {![llength $have]} { return [ase::ui::lbl_annot_top_none] }
+  if {![llength $have]} { return [ase::ui::lbl_annot_top_none $key] }
   return "ase: [ase::ui::lbl_annot_top_menu]: the result in view holds no operating points\
  at [ase::itimes_fmt $t]. It holds them at [ase::variant_join $have]: pick the entry again\
  and choose one of those."
@@ -11776,7 +11903,7 @@ proc ase::ui::annot_top_picked {key} {
     return [ase::ui::annot_top_off $key]
   }
   set times [ase::itimes_times [ase::ui::annot_top_src $key]]
-  if {![llength $times]} { return [ase::ui::annot_top_refuse $key [ase::ui::lbl_annot_top_none]] }
+  if {![llength $times]} { return [ase::ui::annot_top_refuse $key [ase::ui::lbl_annot_top_none $key]] }
   if {[llength $times] == 1} { return [ase::ui::annot_top_show $key [lindex $times 0]] }
   if {[ase::ui::annot_top_ask $key $times] eq {}} {
     ## a session with no window (a script, no display): no form can ask
@@ -11944,7 +12071,7 @@ proc ase::ui::annot_top_show {key t} {
     return [ase::ui::annot_top_refuse $key [ase::ui::lbl_annot_top_stale $src]]
   }
   set k [ase::itimes_index $times $t]
-  if {$k < 0} { return [ase::ui::annot_top_refuse $key [ase::ui::lbl_annot_top_notime $t $times]] }
+  if {$k < 0} { return [ase::ui::annot_top_refuse $key [ase::ui::lbl_annot_top_notime $t $times $key]] }
   if {![ase::ui::annot_goto_design $key]} {
     return [ase::ui::annot_top_refuse $key [ase::ui::lbl_annot_top_nodesign]]
   }
@@ -12079,7 +12206,8 @@ proc ase::ui::annot_top_here {key} {
           ## above this one in the menu)
           set why "no result is in view now"
         } else {
-          set why "the result in view kept no operating points of its transient"
+          ## with the cure that fits that result, as the entry picked for it says
+          set why [string trimright [ase::ui::annot_top_none_says $key] .]
         }
       } else {
         ## kept, not reached: the run may have reached the time and not named it

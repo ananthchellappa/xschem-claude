@@ -663,6 +663,13 @@ proc sess {tag rows} {
 }
 proc show {t} { return [echoed [list ase::ui::annot_top_show $::K $t]] }
 set UP {ase: the schematic shows the transient's operating points at %s (Transient Operating Points, one of %d %s the run kept). Untick the entry for the run's operating point.}
+# what is said of a result that kept no operating point of its transient: where
+# nothing says what its run named (both cures), and where its run named no time
+set FORMQ "the transient's form (Analyses > Choose…, tran, '$CAP')"
+set NONE_HEAD {the result in view kept no operating points of its transient}
+set NONE_BOTH "$NONE_HEAD. Where its run named no times, name them in $FORMQ and run again (the stop time, named there as a time, keeps the final point); where it named times, let the run go on past the first of them, or name an earlier one."
+set NONE_NAME "$NONE_HEAD. Name the times in $FORMQ and run again; the stop time, named there as a time, keeps the final point."
+set NONE_DROPS {the simulator drops a time below 0 or later than the stop time, and 0 with initial conditions}
 if {$AOK} {
 set sta [sess a1 [list $OPROW [tran {2n 5n 12n}]]]
 set rda [ase::rundir $sta]
@@ -758,9 +765,9 @@ if {[s_ans ase::ui::window_for $K] eq {} || [string match RAISED:* [s_ans ase::u
 file delete $AF
 set ::ase::ui::annot($K,top) 1
 set r0 [echoed [list ase::ui::annot_top_picked $K]]
-check {A10 the entry pressed for a result that kept no operating point of its transient: one sentence that names the cure, no tick, and the sheet shows the run's operating point} \
+check {A10 the entry pressed for a result that kept no operating point of its transient, where nothing beside the result says what its run named: one sentence that names both cures, no tick, and the sheet shows the run's operating point} \
   [list $r0 [said {ase: Transient Operating Points*}] [s_ans ase::ui::annot_top_is $K] [block]] \
-  [list 0 [list "ase: Transient Operating Points: the result in view kept no operating points of its transient. Name the times in the transient's form (Analyses > Choose…, tran, '$CAP') and run again; the stop time, named there as a time, keeps the final point."] \
+  [list 0 [list "ase: Transient Operating Points: $NONE_BOTH"] \
         0 {id = 77u | gd = 7m}]
 # a saved result: the values are the saved one's, the file of one point is the session's
 mkinfo $AF $FVARS $FROWS
@@ -898,6 +905,30 @@ check {A19 what is said after the run says how the run ended where it did not fi
         [list "the transient kept no operating point of its devices: the run failed before any of the 2 times named in '$CAP' was written (a run that fails keeps what its last checkpoint wrote, and a run too short for checkpoints nothing)."] \
         [list "the transient kept no operating point of its devices: the run was stopped before any of the 2 times named in '$CAP' was written (a run that is stopped keeps what its last checkpoint wrote)."] \
         [list "the transient kept no operating point of its devices: the run reached none of the 2 times named in '$CAP' (a time outside the run)."]]
+# every named time outside the transient, and the run did not finish
+set st19o [bench a19o [list [tran {30n 40n}]]]
+set st19v [bench a19v [list [tran {30n 40n} stop tend]]]
+set st19w [bench a19w [list [tran {30n}]]]
+set SIMW {Warning: infotimes: 2 of 2 times are outside the run and are dropped, the first of them 3e-08 s}
+set OUT2 "the transient kept no operating point of its devices: all 2 times named in '$CAP' lie outside the transient, so there was no operating point to keep before the run"
+check {A19b every named time lies behind the stop time and the run did not finish (a later analysis failed, a Stop): the sentence says that the times lie outside the transient, not that the run failed or was stopped before them; with one time named, in the singular; a run that finished says what it said} \
+  [list [s_ans ase::itimes_report $SIM $st19o {} failed] [s_ans ase::itimes_report $SIM $st19o {} stopped] \
+        [s_ans ase::itimes_report $SIM $st19w {} failed] [s_ans ase::itimes_report $SIM $st19o {} {}]] \
+  [list [list "$OUT2 failed."] [list "$OUT2 was stopped."] \
+        [list "the transient kept no operating point of its devices: the time named in '$CAP' lies outside the transient, so there was no operating point to keep before the run failed."] \
+        [list "the transient kept no operating point of its devices: the run reached none of the 2 times named in '$CAP' (a time outside the run)."]]
+check {A19c where the row cannot tell (its stop time is no plain number) the simulator's own line decides: all of the times dropped is the same sentence; some of them dropped, or no line, is the sentence of a run that failed before its times} \
+  [list [lindex [s_ans ase::itimes_report $SIM $st19v "$SIMW\n" failed] end] \
+        [string match {*the run failed before any of the 2 times named in*} [lindex [s_ans ase::itimes_report $SIM $st19v "Warning: infotimes: 1 of 2 times are outside the run and are dropped, the first of them 4e-08 s\n" failed] end]] \
+        [string match {*the run failed before any of the 2 times named in*} [lindex [s_ans ase::itimes_report $SIM $st19v {} failed] end]]] \
+  [list "$OUT2 failed." 1 1]
+set st19t [bench a19t [list [tran {30n 40n} stop tend] [tran {35n 45n} stop tend]]]
+set st19t1 [bench a19t1 [list [tran {30n 40n} stop tend enabled 0] [tran {35n 45n} stop tend]]]
+set row19t [lindex [dict get $st19t analyses] 1]
+check {A19d with two enabled analyses that name times the simulator's line may be the other one's: it is not taken, and the sentence is the one of a run that failed before its times; with the first of the two disabled the same line is taken} \
+  [list [s_ans ase::itimes_all_outside $SIM $st19t $row19t "$SIMW\n"] \
+        [string match {*the run failed before any of the 2 times named in*} [lindex [s_ans ase::itimes_report $SIM $st19t "$SIMW\n" failed] end]] \
+        [s_ans ase::itimes_all_outside $SIM $st19t1 $row19t "$SIMW\n"]] {0 1 1}
 set st20 $st19
 dict set st20 sweep [dict create point {1} index 0]
 mkinfo $f19 $FVARS [lrange $FROWS 0 0]
@@ -931,6 +962,222 @@ check {A21 on a bench of a transient alone the entry's show switches `Operating 
   [list $b21 $s21 $s21b] \
   [list [list {time = 5n | id = 340u | gd = 14m} 1] \
         [list 0 [list {ase: Transient Operating Points at 5n went off the schematic: the entry was unticked, and the result in view holds no operating point to show in its place.}] 0] 1]
+set ::ase::ui::annot($K,top) 0
+catch {ase::ui::annot_top_picked $K}
+catch {xschem set annot_show 0}
+catch {xschem raw clear}
+# ---- a result that kept nothing: the cure fits what the result holds of its own run ----
+# The state a run was made from is written beside its deck, and its log ends
+# with a line that says how the run ended. This suite writes both: `rows` is
+# what the run named, `foot` its log's last line ({} for a log with none),
+# `now` the rows of the form after the run. -> what the entry picked says.
+proc none_says {tag rows foot now} {
+  set st [sess $tag $rows]
+  set rd [ase::rundir $st]
+  spit [file join $rd tinf_ase.runstate] [ase::state_serialize $st]
+  set lg "a log of this suite\n"
+  if {$foot ne {}} { append lg "\n=== $foot after 0.50 s ===\n" }
+  spit [file join $rd tinf_ase.log] $lg
+  sess $tag $now
+  set ::ase::ui::annot($::K,top) 1
+  echoed [list ase::ui::annot_top_picked $::K]
+  return [lindex [said {ase: Transient Operating Points*}] 0]
+}
+set LONG [dict create type tran enabled 1 step 1n stop 2m infotimes {1.99m 1.5m}]
+set STOP22 "ase: Transient Operating Points: $NONE_HEAD: its run was stopped before the first of the 2 times it named, 1.5m, was written. Run again and let the run go on past 1.5m (a run that is stopped keeps what its last checkpoint wrote), or name an earlier time in $FORMQ first."
+set n22 [none_says a22 [list $LONG] stopped [list [tran]]]
+set n22b [none_says a22b [list [tran {12n}]] {exit 1} [list [tran {12n}]]]
+set n22c [none_says a22c [list $LONG] {} [list $LONG]]
+check {A22 a result whose run named times and was stopped before the first of them was written (the earliest, whatever the order typed): the entry does not say to name the times; it says to let the run go on past that time or to name an earlier one, of the result's own run and not of the form's row, which was emptied since; a run that failed says so and names its log; a log with no closing line where no run is under way (an xschem that ended during the run) says that the run did not end, and to run again} \
+  [list $n22 $n22b $n22c] \
+  [list $STOP22 \
+        "ase: Transient Operating Points: $NONE_HEAD: its run failed before the time it named, 12n, was written. Run again and let the run go on past 12n (the Simulation Log says why it failed), or name an earlier time in $FORMQ first." \
+        "ase: Transient Operating Points: $NONE_HEAD: its run did not end before the first of the 2 times it named, 1.5m, was written. Run again and let the run go on past 1.5m, or name an earlier time in $FORMQ first."]
+set n23 [none_says a23 [list [tran {30n 40n}]] {exit 1} [list [tran {30n 40n}]]]
+set n23b [none_says a23b [list [tran {30n 40n} stop tend]] {exit 0} [list [tran]]]
+set n23c [none_says a23c [list [tran]] {exit 0} [list [tran {5n}]]]
+check {A23 a result whose run named times that all lie behind its stop time: the cure is to name times within the run, however the run ended; a run that ended well and kept none of its times says the same cure; a result whose run named no time is told to name them, though the form's row names one since} \
+  [list $n23 $n23b $n23c] \
+  [list "ase: Transient Operating Points: $NONE_HEAD: all 2 times its run named lie outside the transient ($NONE_DROPS). Name times within the run in $FORMQ and run again; the stop time, named there as a time, keeps the final point." \
+        "ase: Transient Operating Points: $NONE_HEAD: its run ended without keeping any of the 2 times it named ($NONE_DROPS). Name times within the run in $FORMQ and run again; the stop time, named there as a time, keeps the final point." \
+        "ase: Transient Operating Points: $NONE_NAME"]
+# a saved result that is selected says its own run's, not the last run's
+none_says a22 [list $LONG] stopped [list [tran]]
+set rd22 [ase::rundir [ase::session_state $K]]
+# (a stopped run in pieces leaves its last checkpoint and no results file: Save takes such a run)
+spit [file join $rd22 tinf_ase.raw.ckpt] "a checkpoint of this suite\n"
+set sv22 [s_ans ase::saved_save $K none22 {} {} 0]
+set sd22 [lindex [glob -nocomplain -directory [file join $rd22 saved] -types d */*/*] 0]
+if {$sd22 eq {}} { set sd22 [lindex [glob -nocomplain -directory [file join $rd22 saved] -types d *] 0] }
+set st22 [ase::session_state $K]
+dict set st22 analyses [list [tran]]
+spit [file join $rd22 tinf_ase.runstate] [ase::state_serialize $st22]
+spit [file join $rd22 tinf_ase.log] "a log of this suite\n\n=== exit 0 after 0.50 s ===\n"
+set ::ase::ui::annot($K,top) 1
+echoed [list ase::ui::annot_top_picked $K]
+set n24live [lindex [said {ase: Transient Operating Points*}] 0]
+catch {ase::result_sel_note $K [file join $sd22 tinf_ase.raw]}
+set ::ase::ui::annot($K,top) 1
+echoed [list ase::ui::annot_top_picked $K]
+set n24 [lindex [said {ase: Transient Operating Points*}] 0]
+catch {ase::result_sel_forget $K}
+set it24 NONE
+catch {set it24 [dict get [lindex [dict get [ase::saved_runstate_view $sd22] analyses] 0] infotimes]}
+check {A24 a saved result that is selected: Save copied the state its run was made from and its log, and the entry says that run's cure (stopped before 1.5m), where the last run in the run directory, which named no time, is told to name them} \
+  [list [expr {$sd22 ne {}}] $it24 $n24live $n24] \
+  [list 1 {1.99m 1.5m} "ase: Transient Operating Points: $NONE_NAME" $STOP22]
+# the entry going off over such a result says what the entry picked for it says
+set st25 [sess a25 [list $OPROW [tran {2n 5n 12n}]]]
+set rd25 [ase::rundir $st25]
+set f25 [mkinfo [file join $rd25 tinf_ase.infotimes] $FVARS $FROWS]
+mkraw [file join $rd25 tinf_ase.raw]
+catch {xschem raw clear}
+show 2e-9
+set b25 [block]
+set st25o [sess a25 [list $OPROW [tran {30n 40n}]]]
+spit [file join $rd25 tinf_ase.runstate] [ase::state_serialize $st25o]
+spit [file join $rd25 tinf_ase.log] "a log of this suite\n\n=== exit 0 after 0.50 s ===\n"
+file delete $f25
+echoed [list catch [list ase::ui::annot_ensure_loaded $K]]
+set off25 [lindex [said {ase: Transient Operating Points at*}] 0]
+set ::ase::ui::annot($K,top) 1
+echoed [list ase::ui::annot_top_picked $K]
+set pick25 [lindex [said {ase: Transient Operating Points*}] 0]
+set tail25 "$NONE_HEAD: all 2 times its run named lie outside the transient ($NONE_DROPS). Name times within the run in $FORMQ and run again; the stop time, named there as a time, keeps the final point."
+check {A25 the entry is ticked and the result in view becomes one that kept nothing (a run whose times all lie behind its stop time): the entry goes off with that result's reason and cure, the same words that the entry picked for that result says} \
+  [list $b25 $off25 $pick25 [s_ans ase::ui::annot_top_is $K]] \
+  [list {time = 2n | id = 350u | gd = 15m} "ase: Transient Operating Points at 2n went off the schematic: $tail25" "ase: Transient Operating Points: $tail25" 0]
+# ---- a session with no session window: the end of its run asks the sheet's question ----
+# stand-ins that state the feature: one that fails at once as a run, one that sleeps
+set FXF [fake tinf_a26f $ANS]
+set FXS [file join $scratch tinf_a26s]
+spit $FXS "#!/bin/sh\nlast=; for w in \"\$@\"; do last=\$w; done\nif \[ \"\$last\" = \"--features\" \]; then cat '[spit $FXS.answer $ANS]'; exit 0; fi\nexec sleep 30\n"
+file attributes $FXS -permissions 0755
+# the run before: its results, its kept points and its netlist, written by this suite
+proc a26_fresh {} {
+  global K FVARS FROWS NL OPROW
+  set st [sess a26 [list $OPROW [tran {2n 5n 12n}]]]
+  set rd [ase::rundir $st]
+  spit [file join $rd tinf.spice] $NL
+  mkraw [file join $rd tinf_ase.raw]
+  mkinfo [file join $rd tinf_ase.infotimes] $FVARS $FROWS
+  foreach f {tinf_ase.spice tinf_ase.runstate tinf_ase.log} { catch {file delete [file join $rd $f]} }
+  catch {ase::ui::annot_goto_design $K}
+  catch {xschem raw clear} ; catch {xschem set annot_show 0}
+  set ::ase::ui::annot($K,top) 0 ; catch {ase::ui::annot_top_forget $K}
+  return $st
+}
+proc a26_sheet {} {
+  catch {ase::ui::annot_goto_design $::K}
+  set a NONE ; catch {set a [file tail [xschem raw rawfile]]}
+  return [list [block] $a [s_ans ase::ui::annot_top_is $::K]]
+}
+# a run of the session by a script: `stop` 1 stops it when it is under way
+proc a26_run {st exe {stop 0}} {
+  use $exe
+  set ::t_echo {}
+  set gone 1
+  if {[catch {
+    set id [ase::run_deck $st [file join [ase::rundir $st] tinf.spice]]
+    if {$stop} {
+      after 400 ; update
+      catch {ase::ui::do_stop $::K}
+      set gone [until [list expr "!\[info exists ::execute(pipe,$id)\]"] 30000]
+    } else {
+      ase::wait $id
+    }
+  } e]} { return "RAISED:[lindex [split $e "\n"] 0]" }
+  settle 12
+  return $gone
+}
+set NOW26 {ase: Transient Operating Points at 5n went off the schematic: no result is in view now.}
+set got26 {} ; set exp26 {}
+foreach {exe stop} [list $FXF 0 $FXS 1] {
+  set st26 [a26_fresh]
+  show 5e-9
+  set b26 [a26_sheet]
+  set d26 [a26_run $st26 $exe $stop]
+  lappend got26 [list [s_ans ase::ui::window_for $K] $b26 $d26 [a26_sheet] [said {ase: Transient Operating Points at*}]]
+  lappend exp26 [list {} [list {time = 5n | id = 340u | gd = 14m} tinf_ase.infotimes.op 1] 1 [list {id = | gd =} NONE 0] [list $NOW26]]
+}
+check {A26 a session with no session window, the values of a kept time on the sheet under their tick, and a run of the session by a script that fails, and one that Stop ends: when the event loop has turned, the values of the run before, which the run deleted, are off the sheet with the tick, and the entry says once why, as where a session window's run ends} \
+  $got26 $exp26
+set st26 [a26_fresh]
+set ::ase::ui::annot($K,op) 1
+catch {ase::ui::annot_apply $K op}
+set b26b [a26_sheet]
+set d26b [a26_run $st26 $FXF]
+check {A26b the same with `Operating Point info` switched on by the script: the numbers of the run before are off the sheet after a run of the session that fails} \
+  [list $b26b $d26b [a26_sheet]] [list [list {id = 77u | gd = 7m} tinf_ase.raw 0] 1 [list {id = | gd =} NONE 0]]
+set ::ase::ui::annot($K,op) 0
+catch {ase::ui::annot_apply $K op}
+set st26 [a26_fresh]
+show 5e-9
+set raw26 [file join [ase::rundir $st26] tinf_ase.raw]
+set c26 [list [s_ans ase::ui::annot_run_ended $raw26 [list ase::ui::run_finished $K]] \
+              [s_ans ase::ui::annot_run_ended [file join $scratch a26_elsewhere tinf_ase.raw]] \
+              [s_ans ase::ui::annot_run_ended $raw26]]
+settle 12
+check {A26c who is asked at a run's end: not the session whose own callback ends the run (it asks there, once), and not a session whose run writes another results file; the session with no window that holds a record is, and with its result unchanged its values stay under their tick} \
+  [list $c26 [a26_sheet]] [list {0 0 1} [list {time = 5n | id = 340u | gd = 14m} tinf_ase.infotimes.op 1]]
+# the question of a run's end is still waiting (the event loop did not turn) when the next run starts
+set st26 [a26_fresh]
+show 5e-9
+catch {ase::ui::annot_run_ended $raw26}
+use $FXS
+set ::t_echo {}
+set id26 NORUN
+catch {set id26 [ase::run_deck $st26 [file join [ase::rundir $st26] tinf.spice]]}
+after 400 ; update ; settle 6
+set mid26 [list [a26_sheet] [said {ase: Transient Operating Points at*}]]
+catch {ase::ui::do_stop $K}
+set gone26 [until [list expr "!\[info exists ::execute(pipe,$id26)\]"] 30000]
+settle 12
+check {A26d a question of an earlier run's end that is still waiting when the session's next run is under way (a script that did not turn the event loop between two runs) is not asked then: the values stay under their tick while the run goes on, and go at its end with the one sentence} \
+  [list $mid26 $gone26 [a26_sheet] [said {ase: Transient Operating Points at*}]] \
+  [list [list [list {time = 5n | id = 340u | gd = 14m} tinf_ase.infotimes.op 1] {}] 1 [list {id = | gd =} NONE 0] [list $NOW26]]
+# a run that is under way and has written none of its times yet; then stopped
+set st27 [sess a27 [list $LONG]]
+spit [file join [ase::rundir $st27] tinf.spice] $NL
+use $FXS
+set id27 NORUN
+catch {set id27 [ase::run_deck $st27 [file join [ase::rundir $st27] tinf.spice]]}
+after 300 ; update
+set ::ase::ui::annot($K,top) 1
+echoed [list ase::ui::annot_top_picked $K]
+set n27 [lindex [said {ase: Transient Operating Points*}] 0]
+catch {ase::ui::do_stop $K}
+set gone27 [until [list expr "!\[info exists ::execute(pipe,$id27)\]"] 30000]
+settle 12
+set ::ase::ui::annot($K,top) 1
+echoed [list ase::ui::annot_top_picked $K]
+set n27b [lindex [said {ase: Transient Operating Points*}] 0]
+check {A27 the entry picked while a run of the session is under way that has written none of its times: the time is not written yet, and the cure is to let the run go on and pick the entry again; picked after Stop ended that run: it was stopped before that time} \
+  [list $n27 $gone27 $n27b] \
+  [list "ase: Transient Operating Points: $NONE_HEAD: its run has not written the first of the 2 times it named, 1.5m. Let the run go on past 1.5m and pick the entry again (the times are written at a checkpoint and at the transient's end), or name an earlier time in $FORMQ and run again." \
+        1 $STOP22]
+# a saved result whose log has no closing line, in view while a run of the session is under way
+set rd28 [ase::rundir $st27]
+spit [file join $rd28 tinf_ase.raw.ckpt] "a checkpoint of this suite\n"
+catch {ase::saved_save $K none28 {} {} 0}
+set sd28 [lindex [glob -nocomplain -directory [file join $rd28 saved] -types d */*/*] 0]
+if {$sd28 eq {}} { set sd28 [lindex [glob -nocomplain -directory [file join $rd28 saved] -types d *] 0] }
+catch {spit [file join $sd28 tinf_ase.log] "a log of this suite\n"}
+set id28 NORUN
+catch {set id28 [ase::run_deck $st27 [file join $rd28 tinf.spice]]}
+after 300 ; update
+set fly28 [expr {[ase::run_in_flight [ase::run_lock_key [ase::session_state $K]]] ne {}}]
+catch {ase::result_sel_note $K [file join $sd28 tinf_ase.raw]}
+set ::ase::ui::annot($K,top) 1
+echoed [list ase::ui::annot_top_picked $K]
+set n28 [lindex [said {ase: Transient Operating Points*}] 0]
+catch {ase::result_sel_forget $K}
+catch {ase::ui::do_stop $K}
+set gone28 [until [list expr "!\[info exists ::execute(pipe,$id28)\]"] 30000]
+settle 12
+check {A28 a saved result whose run did not end (its log has no closing line), selected while a run of the session is under way: the entry speaks of the saved result's run, which did not end, and does not tell the designer to let the run that is under way go on} \
+  [list [expr {$sd28 ne {}}] $fly28 $n28 $gone28] \
+  [list 1 1 "ase: Transient Operating Points: $NONE_HEAD: its run did not end before the first of the 2 times it named, 1.5m, was written. Run again and let the run go on past 1.5m, or name an earlier time in $FORMQ first." 1]
 set ::ase::ui::annot($K,top) 0
 catch {ase::ui::annot_top_picked $K}
 catch {xschem set annot_show 0}
@@ -977,7 +1224,7 @@ proc run_sess {tag rows {wait 1}} {
   } e]} { set rc "RAISED:[lindex [split $e "\n"] 0]" }
   return [dict create rc $rc rd $rd st $st log [slurp [file join $rd tinf_ase.log]]]
 }
-set PROWS {P1 P2 P3 P4 P5 P6 P7 P8 P8b P8c P9 P10 P11}
+set PROWS {P1 P2 P3 P4 P5 P6 P7 P8 P8b P8c P8d P9 P10 P11}
 if {$TEXE eq {}} {
   say "skip: [join $PROWS { }] -- no ngspice that states capability.tran-infotimes at a level of 1 or more is at [join $CANDS {, }] (T2354_NGSPICE names another): no real run was made; what the deck holds is section D, the entry over a file of this suite's section A"
 } elseif {!$AOK} {
@@ -1025,10 +1272,10 @@ check {P4 one level down: the device inside the block shows the same time and th
 # the same bench run again with no list, the entry still ticked
 set R5 [run_sess p1 [list [tran]]]
 catch {ase::ui::annot_ensure_loaded $K}
-check {P5 the bench is run again with the field emptied while the entry is ticked: the run deletes the kept points of the run before it; the entry goes off with one sentence and nothing of a time stays on the sheet; nothing is said about kept points} \
+check {P5 the bench is run again with the field emptied while the entry is ticked: the run deletes the kept points of the run before it; the entry goes off with one sentence, which names the cure of a run that named no time, and nothing of a time stays on the sheet; nothing is said about kept points} \
   [list [dict get $R5 rc] [glob -nocomplain -tails -directory $rd *infotimes*] [s_ans ase::ui::annot_top_is $K] \
         [said {ase: Transient Operating Points at*}] [said {ase: the transient kept*}] [string match {time =*} [block]]] \
-  [list 0 {} 0 [list {ase: Transient Operating Points at 12n went off the schematic: the result in view kept no operating points of its transient.}] {} 0]
+  [list 0 {} 0 [list "ase: Transient Operating Points at 12n went off the schematic: $NONE_NAME"] {} 0]
 # with initial conditions, a time of 0 among the list; and a schedule of the temperature on the line
 set R6 [run_sess p6 [list [tran {0 5n} uic 1]]]
 check {P6 with initial conditions a time of 0 is dropped by the simulator, which says so; the other time is kept} \
@@ -1046,6 +1293,18 @@ check {P8 every time behind the stop time: the run ends well and keeps no file; 
   [list [dict get $R8 rc] [file exists [file join [dict get $R8 rd] tinf_ase.infotimes]] [said {ase: the simulator says*}] [said {ase: the transient kept*}]] \
   [list 0 0 [list {ase: the simulator says: Warning: infotimes: 2 of 2 times are outside the run and are dropped, the first of them 3e-08 s}] \
         [list "ase: the transient kept no operating point of its devices: the run reached none of the 2 times named in '$CAP' (a time outside the run)."]]
+# every time behind the stop time, and an analysis that the deck writes behind the transient fails
+set R8d [run_sess p8d [list [tran {30n 40n}] {type tf enabled 1 out v(out) insrc vnone}]]
+set o8d {}
+foreach l [split [slurp [file join [dict get $R8d rd] tinf_ase.spice]] "\n"] { if {[regexp {^\s*(tran|tf)\M} $l -> w]} { lappend o8d $w } }
+set ::ase::ui::annot($K,top) 1
+set said8d [list [said {ase: the simulator says*}] [said {ase: the transient kept*}]]
+echoed [list ase::ui::annot_top_picked $K]
+check {P8d every time behind the stop time, and a later analysis of the bench fails (a transfer function from a source that is not there, which the deck writes behind the transient): the run fails; the designer is told the simulator's warning and that the times lie outside the transient, not that the run failed before them; the entry then says to name times within the run} \
+  [list $o8d [expr {[dict get $R8d rc] != 0}] $said8d [said {ase: Transient Operating Points*}]] \
+  [list {tran tf} 1 [list [list {ase: the simulator says: Warning: infotimes: 2 of 2 times are outside the run and are dropped, the first of them 3e-08 s}] \
+        [list "ase: the transient kept no operating point of its devices: all 2 times named in '$CAP' lie outside the transient, so there was no operating point to keep before the run failed."]] \
+        [list "ase: Transient Operating Points: $NONE_HEAD: all 2 times its run named lie outside the transient ($NONE_DROPS). Name times within the run in $FORMQ and run again; the stop time, named there as a time, keeps the final point."]]
 # two transients of one bench that name times: the file is the later one's, or none
 set R8b [run_sess p8b [list [tran {2n 5n}] [tran {40n 50n} stop 30n]]]
 check {P8b two transients that name times, the later one's all behind its stop time: the later one removes the kept points of the earlier one before it runs, so no file is left, and the sentence counts against the later one's list} \
@@ -1325,7 +1584,7 @@ settle
 catch {ase::ui::annot_menu_sync $K}
 check {U18 the entry pressed for a result that kept nothing: no question; the sentence that names the cure stands over the session window's status bar; the entry is not ticked} \
   [list [winfo exists $Q] [s_ans ase::ui::status_why_up $K] $::ase::ui::annot($K,top)] \
-  [list 0 "ase: Transient Operating Points: the result in view kept no operating points of its transient. Name the times in the transient's form (Analyses > Choose…, tran, '$CAP') and run again; the stop time, named there as a time, keeps the final point." 0]
+  [list 0 "ase: Transient Operating Points: $NONE_BOTH" 0]
 mkinfo $AF $FVARS [lrange $FROWS 0 0]
 $M invoke {Transient Operating Points}
 settle
@@ -1834,6 +2093,96 @@ check {R19 a kept time ticked, annotation switched off, a run that ends well and
   [list 1 [list {id = 99u | gd = 9m} tinf_ase.raw 0 0] \
     [list {ase: Transient Operating Points at 5n went off the schematic: a newer result is in view; tick the entry again to see that time of the new run.}] \
     [list {ase: Transient Operating Points at 2n went off the schematic: the result in view did not keep that time.}]]
+# ---- a run on a session window's results file that the window's own callback does not end ----
+# every question about the sheet's numbers at a run's end goes through one proc: who was asked, and how often
+set ::t_asks {}
+proc ::t_ask {cmd op} { lappend ::t_asks [lindex $cmd 1] }
+trace add execution ::ase::ui::annot_refresh_after_run enter ::t_ask
+proc asks {k} { return [llength [lsearch -all -exact $::t_asks $k]] }
+# a run of session `k` started by a script, the stand-in failing at once: the status its wait answers
+proc scriptrun {k} {
+  catch {file delete $::FX.do}
+  set ::t_asks {} ; set ::t_echo {}
+  set r NORUN
+  catch {set r [ase::wait [ase::run_deck [ase::session_state $k] [file join $::RD tinf.spice]]]}
+  settle 25
+  return $r
+}
+set UP2 [list {time = 2n | id = 350u | gd = 15m} tinf_ase.infotimes.op 1 1]
+fresh 1
+set b21 [sheet]
+set r21 [scriptrun $K]
+check {R21 the session window shows a kept time's values and a run of that session that a script starts (not the window's own door) fails: the values, the tick and the status bar's time go off, the entry says once why, and the session was asked once} \
+  [list $b21 $r21 [sheet] [wentoff] [asks $K]] [list $UP2 1 [list $BLANK NONE 0 0] [list $NOW] 1]
+set K3 {}
+catch {
+  if {![file isdirectory [file join $lib tinf ngspice_state3]]} { library_new_view aselib tinf ngspice_state3 ngspice_state1 }
+  set K3 [ase::session_key aselib tinf ngspice_state3]
+  ase::session_open $K3 [file normalize [xschem cellview_path aselib/tinf ngspice_state3]]
+}
+fresh 1
+catch {
+  set s3 [ase::session_state $K3]
+  dict set s3 rundir $RD ; dict set s3 simulator ngspice ; dict set s3 analyses [list $OPROW [tran {5n}]] ; dict set s3 sweep {}
+  ase::session_update $K3 $s3
+}
+set b22 [sheet]
+set r22 [scriptrun $K3]
+check {R22 the same window, and a second session with no window on the same results file whose run by a script fails: the window's values, tick and status bar's time go off, it says once why and was asked once; the session that ran holds nothing on a sheet and was not asked} \
+  [list [s_ans ase::ui::window_for $K3] $b22 $r22 [sheet] [wentoff] [asks $K] [asks $K3]] \
+  [list {} $UP2 1 [list $BLANK NONE 0 0] [list $NOW] 1 0]
+catch {ase::session_close $K3}
+set K2 {}
+catch {
+  ase::open_state aselib tinf ngspice_state2
+  settle
+  set K2 [ase::session_key aselib tinf ngspice_state2]
+}
+if {$K2 eq {} || [ase::ui::window_for $K2] eq {}} {
+  say "FAIL: R23 the second session window did not come up : FAIL" ; incr fail
+} else {
+  fresh 1 ; peer_on
+  set ::t_asks {}
+  set d23 [runx $K2 "exec sleep 30\n" 1]
+  check {R23 two session windows on one results file, the first's kept time up, the second runs through its own door and is stopped: the first is asked once (by the second's own end of run, and not a second time for the results file) and says its one sentence once; the second is asked once} \
+    [list $d23 [sheet] [wentoff] [asks $K] [asks $K2]] [list 1 [list $BLANK NONE 0 0] [list $NOW] 1 1]
+  # three sessions on one results file: one with no window put the file's numbers on the sheet, then the
+  # first window shows a kept time over them, then the second window runs through its own door and keeps none
+  fresh ; peer_on
+  catch {
+    ase::session_open $K3 [file normalize [xschem cellview_path aselib/tinf ngspice_state3]]
+    set s3 [ase::session_state $K3]
+    dict set s3 rundir $RD ; dict set s3 simulator ngspice ; dict set s3 analyses [list $OPROW [tran {5n}]] ; dict set s3 sweep {}
+    ase::session_update $K3 $s3
+  }
+  set ::ase::ui::annot($K3,op) 1
+  catch {ase::ui::annot_goto_design $K3}
+  catch {xschem raw clear}
+  catch {ase::ui::annot_ensure_loaded $K3 1}
+  catch {ase::ui::annot_goto_design $K}
+  catch {ase::ui::annot_top_show $K 2e-9}
+  settle
+  set h25 {} ; catch {dict for {w rec} $::ase::ui::annot_put { lappend h25 [lindex $rec 0] }}
+  set b25 [sheet]
+  set ::t_asks {} ; set ::t_echo {}
+  set d25 [runx $K2 "cp '$NEWRAW' '[file join $RD tinf_ase.raw]'\nexit 0\n"]
+  check {R25 three sessions on one results file: a session with no window holds the note of the file's numbers, the first window shows a kept time, the second runs through its own door and keeps none: the first window's values go with its own reason (the result in view kept none), not with another window's numbers put first, and each session was asked once} \
+    [list [expr {$K3 ne {} && $h25 eq [list $K3]}] $b25 $d25 [llength [wentoff]] \
+          [string match {ase: Transient Operating Points at 2n went off the schematic: the result in view kept no operating points of its transient*} [lindex [wentoff] 0]] \
+          [asks $K] [asks $K2] [asks $K3]] \
+    [list 1 $UP2 1 1 1 1 1 1]
+  catch {unset ::ase::ui::annot($K3,op)}
+  catch {ase::session_close $K3}
+  catch {ase::ui::close $K2}
+  settle
+}
+set ALLINF [mkinfo [file join $scratch all.infotimes] $FVARS $FROWS]
+fresh 1
+set ::t_asks {}
+set d24 [runx $K "cp '$NEWRAW' '[file join $RD tinf_ase.raw]'\ncp '$ALLINF' '[file join $RD tinf_ase.infotimes]'\nexit 0\n"]
+check {R24 the window's own run that ends well and keeps the time anew: the values are made again under their tick, nothing is said, and the session was asked once, by its own end of run} \
+  [list $d24 [sheet] [wentoff] [asks $K]] [list 1 $UP2 {} 1]
+catch {trace remove execution ::ase::ui::annot_refresh_after_run enter ::t_ask}
 # the short forms against the status line's label, at the size the schematic window has where no place is
 # remembered for it. A place remembered in the home (the file `geometry` of the configuration folder, by the
 # sheet's name) can be of any size, and in the regression's display lane the home is one for every suite: the

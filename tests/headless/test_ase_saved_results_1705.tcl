@@ -1230,6 +1230,11 @@ group SVR-D1 {
   ## ase::run_write_refusal is `neither` (issue 1968): at the run's door, above
   ## the first delete, it asks whether the deck of the session's own run
   ## directory could be written; it shows no result and reads none.
+  ## ase::run_done is `neither` (issue 2354): at the end of a run it names the
+  ## results file that run writes, to ask every session that reads it and
+  ## holds a record of numbers it put on a sheet, with a window or without,
+  ## less those the run's own callback asks (ase::ui::annot_run_ended); it
+  ## reads no result.
   set CLASS {
     ase::campaign_index_row neither  ase::ckpt_path neither  ase::ckpt_report neither
     ase::ckpt_tmp_path neither  ase::cosim_file neither  ase::cosim_load_map neither
@@ -1262,6 +1267,7 @@ group SVR-D1 {
     ase::run_write_refusal neither
     ase::ui::annot_top_src reader  ase::ui::annot_top_stale reader
     ase::ui::annot_put_gone reader
+    ase::itimes_result_facts reader  ase::run_done neither
   }
   set pat {raw_file|log_file|plotmap_path|meas_path|deck_file|cosim_file|event_vcd_files|s2p_file|ckpt_path|last_rawfile|last_vcdfiles}
   set found {}

@@ -1,6 +1,6 @@
 # 2354 — ASE-L: the devices' operating points at chosen times of a transient (`infotimes`), and `Transient Operating Points` in Results > Annotate
 
-**STAMP:** `v1 claim=fixed tree=4a341bf48 stamped=2026-12-18 fix=taken open=9`
+**STAMP:** `v1 claim=fixed tree=9b493e7ff stamped=2026-12-19 fix=taken open=9`
 
 The receipt is `doc/claude/left_1915_batch/receipts/R12-OPT-fix.md`; the hand decks, their logs
 and the suite's outputs are in `/home/analog/gbs15/R15/OPT/p1/`. The suite is
@@ -129,7 +129,11 @@ other notes about a run's results are (`ase::itimes_report`):
   failed before any of the 2 times named in '…' was written (a run that fails keeps what its last
   checkpoint wrote, and a run too short for checkpoints nothing).`; for a run that was stopped,
   `… the run was stopped before any of the 2 times named in '…' was written (a run that is
-  stopped keeps what its last checkpoint wrote).`;
+  stopped keeps what its last checkpoint wrote).`; and where every named time lies outside the
+  transient and the run did not finish (a later analysis of the bench failed, a Stop), that the
+  times lie outside it, not that the run ended before them: `… all 2 times named in '…' lie
+  outside the transient, so there was no operating point to keep before the run failed.` (`…
+  before the run was stopped.`; with one time, `the time named in '…' lies outside …`);
 - after a point of a campaign the sentence names the point's folder and not the entry: `… (2n, 5n
   and 12n). They are in this point's folder (<folder>); Results > Annotate reads the points of a
   plain run only.`
@@ -146,10 +150,46 @@ other notes about a run's results are (`ase::itimes_report`):
   off; left up over a newer result, `Apply` and `OK` are refused with the times that result
   holds and the list is closed;
 - with one kept time nothing is asked;
-- with none, one sentence names the cure: `ase: Transient Operating Points: the result in view
-  kept no operating points of its transient. Name the times in the transient's form (Analyses >
-  Choose…, tran, 'Operating points at times (infotimes)') and run again; the stop time, named
-  there as a time, keeps the final point.`
+- with none, the entry names the cure that fits what the result in view holds about its own
+  run (`ase::ui::annot_top_none_says`; the section "What a result holds about the times its run
+  named" below). Each begins `ase: Transient Operating Points: the result in view kept no
+  operating points of its transient`, and goes on:
+  - its run named no time: `. Name the times in the transient's form (Analyses > Choose…, tran,
+    'Operating points at times (infotimes)') and run again; the stop time, named there as a
+    time, keeps the final point.`
+  - its run named times and was stopped before the first of them was written: `: its run was
+    stopped before the first of the 2 times it named, 1.5m, was written. Run again and let the
+    run go on past 1.5m (a run that is stopped keeps what its last checkpoint wrote), or name an
+    earlier time in the transient's form (…) first.`
+  - it failed before that: `: its run failed before the time it named, 12n, was written. Run
+    again and let the run go on past 12n (the Simulation Log says why it failed), or name an
+    earlier time in the transient's form (…) first.`
+  - a run of the session is under way and has written none of them yet: `: its run has not
+    written the first of the 2 times it named, 1.5m. Let the run go on past 1.5m and pick the
+    entry again (the times are written at a checkpoint and at the transient's end), or name an
+    earlier time in the transient's form (…) and run again.`
+  - its log has no closing line and no run is under way (an xschem that ended during the run):
+    `: its run did not end before the first of the 2 times it named, 1.5m, was written. Run
+    again and let the run go on past 1.5m, or name an earlier time in the transient's form (…)
+    first.`
+  - every time it named lies outside the transient: `: all 2 times its run named lie outside the
+    transient (the simulator drops a time below 0 or later than the stop time, and 0 with
+    initial conditions). Name times within the run in the transient's form (…) and run again;
+    the stop time, named there as a time, keeps the final point.`; and where the run ended well
+    and the row cannot tell (a stop time that is no plain number): `: its run ended without
+    keeping any of the 2 times it named (…). Name times within the run …`
+  - nothing says what its run named: `. Where its run named no times, name them in the
+    transient's form (…) and run again (the stop time, named there as a time, keeps the final
+    point); where it named times, let the run go on past the first of them, or name an earlier
+    one.`
+
+  The three for a run that was stopped, that failed or that is under way are read where a
+  session with no window loses its values and where a script gives the entry's command. At a
+  session window, after a run that was stopped or that failed the entry is grey (the session
+  has no result in view), and the Command window said at the run's end why nothing was kept
+  and what such a run keeps (the sentence after the run). While a run is under way no run's
+  end has spoken yet, and at a session window the entry is live where the tick of the run
+  before is still on.
 - picked while it is ticked, the entry unticks (a tick is a tick), and says so in one sentence, a
   note: `ase: Transient Operating Points at 5n went off the schematic: the entry was unticked.`
   On a bench of a transient alone the result holds no operating point to come back, and the
@@ -199,7 +239,8 @@ that result's operating point, or nothing where there is none:
 
 - `ase: Transient Operating Points at 12n went off the schematic: the result in view did not
   keep that time.`
-- `… the result in view kept no operating points of its transient.`
+- `… the result in view kept no operating points of its transient`, and behind it the reason
+  and the cure that the entry picked for that result says, word for word (row A25).
 - `… no result is in view now.` (a run that failed or was stopped and left none; a state loaded
   that has none)
 - `… another ASE-L window put its own values on that schematic.` (a note: one design window
@@ -270,6 +311,72 @@ by `op_annot::text` from what `op_annot::_tcaption_here` answers for the file th
 from; the draw-time proc itself asks the window nothing it did not ask before (issue 0447's
 rule, which row D9 of `tests/headless/test_op_param_store_1245.tcl` holds). No C code changed.
 
+## What a result holds about the times its run named
+
+A run writes the state it was made from beside its deck (`<cell>_ase.runstate`,
+`ase::run_deck`; a run that starts deletes the one of the run before), and its log ends with a
+line that says how the run ended (`=== exit <status> after <t> s ===`, or `=== stopped after
+<t> s ===` for a run that Simulation > Stop ended). Results > Save copies both with the result.
+So for a fresh result and for a saved result that is selected alike, `ase::itimes_result_facts`
+reads from the result in view, and never from the form's present row:
+
+- whether anything says what the run named (`known`): the state of the run is there. It is not
+  there before the first run of a run directory, in a saved result whose state Save made from
+  the session's state of that moment (the meta's `state_source current`: the run's own was
+  gone), and in a folder of files put there by hand;
+- how many times the run's transient named, and the earliest of them that the row itself does
+  not put outside the run (the row the sentence after a run counts against: the last enabled
+  one with a list);
+- whether every one of them lies outside the transient, by the row (`ase::itimes_all_outside`);
+- how the run ended, by the log's last line: well, failed, stopped; and where it has no such
+  line, whether a run of the session's results file is under way in this xschem
+  (`ase::run_in_flight`) or the run did not end (an xschem that ended during it).
+
+The session's own mark of a stopped run is not asked: it is in memory only, and a run that a
+script starts does not reset it (measured: it stayed set over later runs that ended well).
+
+## Three things that a later reading found (19 December)
+
+Measured first, on the head `9b493e7ff`, with real runs on the fork build and no session
+window, on a private display and with no display (the same on both):
+
+| the road | before | now |
+|---|---|---|
+| a transient that names 1.5m and 1.99m, stopped behind its first checkpoint and before 1.5m; the entry picked (the same for that result saved and selected) | `… kept no operating points of its transient. Name the times in the transient's form … and run again …` (the times were named) | `…: its run was stopped before the first of the 2 times it named, 1.5m, was written. Run again and let the run go on past 1.5m (…), or name an earlier time … first.` |
+| a transient whose two times lie behind its stop time, and a transfer function from a source that is not there (the deck writes it behind the transient); the run fails | the simulator's warning that 2 of 2 times are dropped, and then `… the run failed before any of the 2 times named in '…' was written (…)` | the warning, and `… all 2 times named in '…' lie outside the transient, so there was no operating point to keep before the run failed.` |
+| a session with no session window: a run ends, 5n is put on the sheet; a second run of the session is stopped (and one that fails) | the first run's values stay on the sheet with the tick, until something asks | when the event loop has turned they are off, with the tick, and the entry says once `… at 5n went off the schematic: no result is in view now.` |
+
+1. **The entry's cure.** One text for a result that kept nothing, by what the result holds about
+   its own run (the list above), said by the entry picked for it and by the entry going off over
+   it (rows A22 to A25, A10, P5, P8d, U18).
+2. **Times outside the transient.** The form lets such times through with a line under the field
+   (`… are outside the run … No operating point is kept`): the simulator drops them with one
+   warning and runs, which row P8 holds for a run that ends well. A time before a start of
+   saving is no such time: the simulator keeps it (measured: `tstart` 5n, the time 2n, one row
+   kept). The deck writes the operating point, a DC sweep and an AC analysis in front of the
+   transient, and a noise analysis, a transfer function and a sensitivity behind it (read off
+   the decks): one of the latter that fails ends the run behind a transient that ended. The
+   sentence then says that the times lie outside the transient (rows A19b, A19c, P8d); the two
+   sentences of a run that failed, or was stopped, before its times are as they were.
+3. **A session with no session window.** The sheet's question at a run's end was asked only by
+   the callback of a run that a session window starts. `ase::run_done` now asks it, at idle as
+   that callback does, for every open session that has no window, whose own run writes the
+   results file of the run that ended, and that holds a record of numbers it put on a sheet
+   (`ase::ui::annot_run_ended`; rows A26, A26b, A26c). A session whose own callback ends the
+   run (a run started through the session's doors) asks there, as before, and is not asked
+   twice. A session WITH a window is asked there too, where the run's own callback does not ask
+   it: a run of its session that a script starts, a run of a second session with no window on
+   the same results file (rows R21, R22); two session windows on one file with one running
+   through its own door are each asked once (rows R23, R24). A session that shows a kept
+   time's values is asked in front of one that holds only the note of its results file, so
+   that its values go with its own reason and cure and not because the other put its numbers
+   first (row R25). A script may not turn the event
+   loop between two runs: the question of the first
+   run's end then comes up inside the wait for the second, whose start deleted the results. It
+   is not asked while a run of the session's results file is under way: that run's end asks
+   (`ase::ui::annot_run_ended_idle`; row A26d, and row P5, which was red on the cut without
+   this).
+
 ## What was measured first, by hand decks
 
 On the fork build of 18 December 2026 (`ngspice-55`, built 02:03:20 UTC) and on the stock 45.2:
@@ -289,6 +396,21 @@ On the fork build of 18 December 2026 (`ngspice-55`, built 02:03:20 UTC) and on 
 6. The stock ngspice: `Error: unknown parameter on .tran - ignored` and the analysis is not run
    (status 1); with `uic` on the line it runs the transient with no word about the list and keeps
    nothing. So such a bench is refused at ASE-L's doors.
+
+On 19 December, on the fork build that was in use then (sha256 `c505d28f39e38753`), with
+ASE-L's own decks and no session window:
+
+7. A transient that names 1.5m and 1.99m, stopped behind its first checkpoint: no results
+   file, no file of kept points, a checkpoint file, the state the run was made from (it names
+   `1.5m 1.99m`) and a log whose last line is `=== stopped after <t> s ===`; Results > Save
+   copies all of them.
+8. A time before a start of saving (`tstart` 5n, the time 2n) is kept: one row. Two times
+   behind the stop time and a transfer function from a source that is not there: status 1,
+   the transient's warning `2 of 2 times are outside the run and are dropped` in the log, the
+   transfer function's line behind the transient's in the deck. With a DC sweep of such a
+   source the run fails in front of the transient, and the log has no such warning.
+9. With no session window, the values of a kept time on the sheet and a second run of the
+   session stopped (or failing): nothing asked the sheet's question at that run's end.
 
 ## Limits
 
@@ -341,6 +463,34 @@ On the fork build of 18 December 2026 (`ngspice-55`, built 02:03:20 UTC) and on 
     them and says nothing there; the times stay in the state file.
 12. **A value printed with a unit letter behind an exponent** (`1.37e-09a`) is the older
     formatter's, seen where a kept value is very small; not changed here.
+13. **What the entry knows of a result that kept nothing** is what the state of its run and its
+    log's last line say. Where the state is not there (a saved result whose state was made at
+    Save, files put there by hand, no run yet) one sentence names both cures. A log with no
+    closing line reads as a run that is under way only while a run of the session's results
+    file is under way in THIS xschem; else as a run that did not end, which is also what is
+    said while another xschem runs in that folder. "The first of the times" is the earliest
+    that the row does not put outside the run. Where the row cannot tell (a stop time that is
+    no plain number) a run that ended well and kept none has its own sentence (`its run ended
+    without keeping …`): no run reaches it today, because a stop time that is no plain number
+    fails the run at the start of its transient (measured for a parameter of the netlist,
+    written bare, in braces and in quotes: the simulator's `TSTOP is invalid`); it holds a
+    state written by hand.
+14. **"Every time lies outside the transient" after a run that did not finish** is told by the
+    row where its stop time is a plain number, and else by the simulator's own warning, which
+    is taken only where one enabled analysis of the bench names times: with two transients that
+    each name times the line may be the other's, and the sentence is then the one of a run that
+    failed, or was stopped, before its times (row A19d). No run reaches the simulator's line
+    today, for the reason of Limit 13: a stop time that is no plain number fails the run at
+    the start of its transient. Rows A19c and A19d hold it on a log of the suite's own.
+15. **The sheet's question at the end of a run that a session's own door did not start** (a
+    script's run; a run of another session on the results file) is asked when the event loop
+    turns after the run's end, not inside it: a script that reads the sheet directly behind
+    `ase::wait` reads the values of the run before until it calls `update`. Where the loop
+    first turns inside the wait for the next run of that results file, nothing is asked until
+    that run ends, so the values of the run before last stay on the sheet for that run. Only a
+    session that holds a record of numbers it put on a sheet is asked (a kept time's record,
+    the note of its results file), and a second xschem on the run directory is not reached
+    (Limit 5).
 
 ## Not built
 

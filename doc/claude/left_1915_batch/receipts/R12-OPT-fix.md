@@ -223,7 +223,7 @@ The choices made in the build, in the repair pass and in the last small pass tha
 can see, each a line of its own, as they stand after the last small pass (`pass` marks the
 repair pass, `last` the last small pass, `one more` the pass after it; cards 33 to 42 are the
 built choices of those and of the pass after the join read, and say what was asked, what I
-chose, why, and how it is undone). Each is an entry of the issue
+chose, why, and how it is undone; cards 43 to 48 are those of the small pass of 19 December). Each is an entry of the issue
 file's `Open` or `Limits` where a designer would notice it.
 
 1. The label `Operating points at times (infotimes)`; the hint line and the tool-tip's words.
@@ -367,6 +367,57 @@ file's `Open` or `Limits` where a designer would notice it.
     ticks or unticks `Operating Point info` or a key of the schematic switches it off. The
     untick's note ends `…, and the result in view holds no operating point to show in its
     place.` Undo: the block in `ase::ui::annot_ensure_loaded`.
+43. WHAT THE ENTRY SAYS OF A RESULT THAT KEPT NOTHING IS READ FROM THE RESULT (19 December).
+    Asked: the cure that fits what is known of the result in view, its own run and not the
+    form's present row; where nothing is known, one sentence with both cures. Chose: the state
+    the run was made from (written beside the deck, copied by Save) for what it named, and the
+    last line of its log for how it ended; the session's own mark of a stopped run is not
+    asked (in memory only, and a run that a script starts does not reset it). Six texts
+    (`ase::ui::annot_top_none_says`). Undo: let that proc return its second text always.
+44. THE ENTRY GOING OFF OVER SUCH A RESULT SAYS THE WHOLE TEXT, reason and cure, behind `went
+    off the schematic:` (19 December). Asked: both places say the same thing for the same
+    result. Chose: the same words to the last period, so the sentence of an entry that goes off
+    is as long as the entry's own refusal. The other way: the reason alone there (`…: its run
+    was stopped before the first of the 2 times it named, 1.5m, was written.`) and the cure
+    only at the entry. Undo: the two callers in `ase::ui::annot_top_here` and
+    `ase::ui::annot_put_gone` cut the text at its first period.
+45. A LOG WITH NO CLOSING LINE READS AS A RUN THAT IS UNDER WAY (19 December): `… its run has
+    not written the first of the 2 times it named, 1.5m. Let the run go on past 1.5m and pick
+    the entry again (the times are written at a checkpoint and at the transient's end), or name
+    an earlier time … and run again.` Not asked by name: the entry
+    can be picked while the run goes on, and "run again" alone would be the wrong cure there.
+    Amended the same day: that text only while a run of the session's results file is under
+    way in this xschem; with no closing line and no run under way (an xschem that ended during
+    the run) it is `… its run did not end before the first of the 2 times it named, 1.5m, was
+    written. Run again and let the run go on past 1.5m, or name an earlier time … first.`
+    (Limit 13 says what stays: a run another xschem makes in that folder.)
+46. A RUN THAT ENDED WELL AND KEPT NONE OF ITS TIMES, WHERE THE ROW CANNOT TELL THAT THEY LIE
+    OUTSIDE (a stop time that is no plain number), is not said to have them all outside: `…
+    its run ended without keeping any of the 2 times it named (the simulator drops a time
+    below 0 or later than the stop time, and 0 with initial conditions). Name times within the
+    run …` (19 December).
+47. "THE TIMES LIE OUTSIDE THE TRANSIENT" AFTER A RUN THAT DID NOT FINISH is said for a run
+    that failed and for one that was stopped, and also where an analysis that the deck writes
+    IN FRONT of the transient failed (the transient did not run): the row puts every time
+    outside, so no run of it keeps one (19 December). By the row where its stop time is a plain
+    number; else by the simulator's own warning, taken only where one analysis of the bench
+    names times (Limit 14). The two sentences of a run that failed, or was stopped, before its
+    times are not reworded. Undo: the first `elseif` of the three in `ase::itimes_report`.
+48. A SESSION WITH NO SESSION WINDOW ASKS THE SHEET'S QUESTION AT THE END OF EVERY PLAIN RUN OF
+    ITS RESULTS FILE: one that ended well, one that failed, one that Stop ended (19 December).
+    Asked: the clearing of a session window's run, without a window. Chose: at the run's end
+    and at idle, as the window's; only sessions that have no window and hold a record of
+    numbers they put on a sheet, and not the one whose own callback ends the run (it asks
+    there: asked twice, a results file that cannot be put up would be named twice). Not asked:
+    a session that has a window and whose run a script starts (Limit 15). A question that is
+    still waiting when the session's next run is under way is not asked then (a script that
+    does not turn the event loop between two runs; found by row P5, red on the cut without
+    it): that run's end asks. Amended the same day: a session WITH a window is asked too,
+    where the run's own callback does not ask it (a run of its session that a script starts,
+    a run of a second session with no window on the same results file); the session whose own
+    callback ends the run, and the session windows beside it on the file, are left to that
+    callback, so nobody is asked twice (Limit 15 says what stays). Undo: the block in
+    `ase::run_done`.
 
 ## What I searched (point 76)
 
@@ -1283,6 +1334,294 @@ a real pointer. The display of `Operating Point info` stays on after the untick,
 (card 8): on such a bench the menu shows it ticked over a sheet with no values. The sentence
 is held back by who switched the display on, not by whether the designer has seen it since;
 the keys `6` and `Alt-6` say their own line where they are pressed.
+
+## A small pass in the public tree (19 December)
+
+Brief `/home/analog/gbs15/R15/prompts/OPT5.md`: three things that a later reading found, each
+measured first. Copy `/home/analog/g15opt2` on `9b493e7ff`; folder
+`/home/analog/gbs15/R15/OPT/p10/` (the probes `m.tcl`, `m2o.tcl`, `m2p.tcl`, their outputs in
+`out/`, the runs in `arms.txt`, the change as `pass.diff`). Nothing is committed.
+
+### Measured first (the head as it is, real runs on the fork build, no session window)
+
+`out/m.head.display.txt` (a private display) and `out/m.head.nogui.txt` (no display): the same
+on both.
+
+1. **The entry's cure.** A transient that names 1.5m and 1.99m (stop 2m), stopped behind its
+   first checkpoint and before 1.5m: the entry said `… kept no operating points of its
+   transient. Name the times in the transient's form … and run again …`. The same for that
+   result saved and selected, for a run that named no time, and for that run after the form's
+   row was changed. What the result held: the run's state beside the deck names `1.5m 1.99m`;
+   the log's last line is `=== stopped after 0.78 s ===`; the saved folder holds both, and its
+   meta says `state_source run` and `stopped 1`. The session's own mark of a stopped run read 1
+   over every later run of the probe that ended well.
+2. **Times outside the transient.** The form lets them through with a line under the field,
+   and the simulator drops them and runs (row P8). A time before a start of saving is kept
+   (`tstart` 5n, the time 2n: one row). The deck writes `op`, `dc` and `ac` in front of `tran`
+   and `tf`, `noise` and `sens` behind it (`out/m2o.txt`, `out/m2o.2.txt`). With the two times
+   30n and 40n behind a stop time of 20n and a transfer function from a source that is not
+   there: the run fails (status 1), the Command window says the simulator's `Warning:
+   infotimes: 2 of 2 times are outside the run and are dropped …` and then `… the run failed
+   before any of the 2 times named in '…' was written (…)`. With a DC sweep of such a source the
+   run fails in front of the transient: no warning, the same sentence.
+3. **No session window.** Run 1 ends, 5n is put on the sheet (`time = 5n | id = 341.6u | gd =
+   13.21m`, the tick on); run 2 of the session is started and stopped: after the stop and the
+   event loop the sheet, the file on the window and the tick are as before, with no results in
+   view; the same after a run 2 that fails. They went only at the next question asked by hand
+   (`ase::ui::annot_ensure_loaded`), with `… at 5n went off the schematic: no result is in view
+   now.`
+
+### What is built
+
+Procs (full names). New: `ase::itimes_all_outside`, `ase::itimes_result_facts` (`src/ase.tcl`);
+`ase::ui::annot_top_none_says`, `ase::ui::annot_run_ended`, `ase::ui::annot_run_ended_idle`
+(`src/ase_window.tcl`). `tests/headless/test_ase_saved_results_1705.tcl`: two entries in the
+list of row SVR-D1 (`ase::itimes_result_facts` reader, `ase::run_done` neither). Changed:
+`ase::itimes_report` (one case added in front of the two of a run that did not finish; their
+words are not touched), `ase::run_done` (asks `ase::ui::annot_run_ended`),
+`ase::ui::lbl_annot_top_none` and `ase::ui::lbl_annot_top_notime` (take the session),
+`ase::ui::annot_top_picked`, `ase::ui::annot_top_show`, `ase::ui::annot_top_here`,
+`ase::ui::annot_put_gone` (the one text).
+
+1. The entry's sentence by what the result holds about its own run: cards 43 to 46; the
+   issue file's section "What a result holds about the times its run named" says what a fresh
+   result and a saved one hold. Rows A22, A23, A24, A25 (new), A10, P5, U18 (turned).
+2. The sentence after a run: card 47. Rows A19b, A19c, P8d (new; P8d is a real run).
+3. A session with no window: card 48; the cure is the proc and a short block in `ase::run_done`.
+   Rows A26, A26b, A26c, A26d (new; stand-in executables, every arm).
+
+### Rows red first, and the rows that held the old words
+
+On the head's code (`p10/pre`: the head's `src/ase.tcl` and `src/ase_window.tcl`, links to the
+rest) with the suite as it is at the end: no display `RESULT: 13 FAILED (73 passed)`, display
+`RESULT: 14 FAILED (136 passed)`: the eleven new rows (A19b, A19c, A22, A23, A24, A25, A26,
+A26b, A26c, A26d, P8d) and the rows turned to the new words (A10, P5; U18 on the display).
+
+**A red of my own cut, found by row P5.** The first cut asked the window-less session at idle
+and nothing more, and passed its three arms. With row A26c added (which leaves the session
+with a note of its results file) P5 was red alone on every arm (`1 FAILED (84 passed)` no
+display, `1 FAILED (148 passed)` display, `1 FAILED (150 passed)` `--logdir`): the suite does
+not turn the event loop between two of its runs, so the question of the first run's end came
+up inside the wait for the second, whose start had deleted the results, and the entry went
+off in the middle of that run with `no result is in view now`. Cure:
+`ase::ui::annot_run_ended_idle` asks nothing while a run of the session's results file is
+under way; row A26d holds it (written with the cure; on the head it is red at its last leg,
+and it was not run on the cut without the cure, where P5 was the witness).
+
+`/usr/bin/grep -rn` over `tests/` for `kept no operating point`, `Name the times in the
+transient`, `failed before any of`, `stopped before any of`, `reached none of the`: hits in
+this item's suite alone. Rows that held the old words of the entry's sentence: A10 (now the
+sentence with both cures: its fixture has no state of a run), P5 (the entry going off after a
+real run with the field emptied: now with the cure of a run that named no time), U18 (as A10,
+over the session window's status bar). Rows that hold the sentences after a run and are not
+changed: A19, P8, P8b.
+
+### Runs on the tree as it is at the end
+
+Each by one guarded start (`p10/arms.txt`, below its line `== the tree as it is at the end
+==`), on the simulator behind the user's link (sha256 `c505d28f39e38753`, read at the start
+and at the end): the item's suite no display `ALL PASS (86 checks)`, display 1920x1080 `ALL
+PASS (150 checks)` (skips U20b, U21b, as before), `--logdir` `ALL PASS (152 checks)`, display
+with `/usr/bin` first on the path `ALL PASS (150 checks)`. With no display: `test_ase_core`
+`ALL PASS (699 checks)`, `test_ase_preflight` `ALL PASS (382 checks)`, `test_startup_quiz`
+`ALL PASS (837 checks)` (the bank is not touched; the tip was read against the new sentences
+and quotes none of them), `test_ase_saved_results_1705` `ALL PASS (85 checks)`,
+`test_ase_window` `ALL PASS (72 checks)`, `test_annot_stale_0684` `ALL PASS (56 checks)`,
+`test_op_annot` `ALL PASS (486 checks)`, `test_ase_cosim` `ALL PASS (342 checks)`. On a
+display: `test_ase_saved_results_1705` `ALL PASS (98 checks)`, `test_ase_window` `ALL PASS
+(392 checks)`, `test_annot_stale_0684` `ALL PASS (56 checks)`. `tclsh
+tests/headless/issue_stamp.tcl`: `ISSUE-STAMP: ok (0 problems)`.
+
+The three roads driven again on that tree with real runs and no session window
+(`out/m.end.display.txt`, `out/m.end.nogui.txt`; the same lines on both): the stopped run and
+its saved copy say `… its run was stopped before the first of the 2 times it named, 1.5m, was
+written. Run again and let the run go on past 1.5m (…), or name an earlier time … first.`; the
+run that named no time says the sentence of before, also after the form's row was changed;
+the transfer function behind a transient whose times lie behind its stop time says the
+simulator's warning and `… all 2 times named in '…' lie outside the transient, so there was
+no operating point to keep before the run failed.`; after the second run was stopped (and
+after one that failed) and the event loop the sheet is blank, the file is off the window, the
+tick is off, and `… at 5n went off the schematic: no result is in view now.` was said once.
+
+Two holds of the guard fell into the pass (a whole run of the driver's each). The first was
+up when I looked at 05:00:25 (my start of 04:58:15 had gone into the guard) and was gone
+between 06:28:04 and 06:28:59; the second went up at 06:33:39 (the file's own time) and was
+gone by 08:00:21. Nothing of mine was started in them; the
+papers and the later rows were written. One background waiter of mine (a script that only
+slept) was ended with the harness's TaskStop so that it could be started detached; no `kill`
+of any kind.
+
+### Gaps I know of
+
+- The three roads were driven by script (the entry's own command, `ase::ui::do_stop`,
+  `ase::run_deck`), not by keys and clicks; the session window's menu was driven only by U18.
+- A run that is under way with the entry picked (card 45) is held by a row on a log of the
+  suite's own with no closing line, not by a live run.
+- The saved result of row A24 is a stopped run with a checkpoint file of the suite's own.
+- My display rows read no window's size, so the suite was not run in a home that remembers a
+  narrow window.
+- "Not asked twice" (the session whose own callback ends the run) is held by row A26c through
+  the proc's answer, not by a run through the session's own doors with no window up.
+- A session that has a window and whose run a script starts is not asked at that run's end,
+  and a question that waits there can still come up inside the wait for its next run: the
+  wait for a run under way is in the proc of the window-less sessions alone.
+- Limits 13, 14 and 15 of the issue file.
+
+### What the driver must decide
+
+Cards 43 to 48 above, one line each in the hand-back.
+
+## Repair of the small pass (19 December)
+
+Brief `/home/analog/gbs15/R15/prompts/OPT6.md`, the driver's rulings
+`/home/analog/gbs15/R15/rulings15_OPT5.md` on the second reading
+(`/home/analog/gbs15/driver/verify15_OPT5.md`: holds, five small things). Copy
+`/home/analog/g15opt2` on `9b493e7ff`; folder `/home/analog/gbs15/R15/OPT/p11/` (`before/`:
+the six files as they stood at the hand-back of the small pass; `pass.diff`: this pass alone
+against them; `arms.txt`: the runs; `mut/`: the mutants' share folders). Nothing is committed.
+
+### What is built
+
+1. **A session with a window is asked too** at the end of a run on its results file that its
+   own callback does not end. `ase::ui::annot_run_ended` no longer leaves out a session
+   because it has a window; it leaves out the sessions that the run's own callback asks: the
+   session whose door started the run and the session windows beside it on the file
+   (`ase::ui::annot_peers`), so nobody is asked twice. Rows R21 (the window's session, its run
+   started by `ase::run_deck`, fails), R22 (a second session with no window on the same
+   results file runs by a script and fails), R23 (two session windows on one file, one runs
+   through its own door and is stopped: each asked once, the one sentence once), R24 (a
+   window's own run that ends well: asked once). The rows count the questions by a trace on
+   `ase::ui::annot_refresh_after_run`, which every question at a run's end goes through.
+2. **A row for two analyses that name times** (`ase::itimes_all_outside`): row A19d.
+3. **`did not end`.** `ase::itimes_result_facts` answers `end running` where the log has no
+   closing line and a run of the session's results file is under way in this xschem
+   (`ase::run_in_flight`, asked only where the last run is the result in view), and {} where
+   none is. `ase::ui::annot_top_none_says` says the sentence of before for `running` and `…
+   its run did not end before the first of the 2 times it named, 1.5m, was written. Run again
+   and let the run go on past 1.5m, or name an earlier time … first.` for {}. Rows A22 (third
+   leg, turned) and A27 (a run under way by a stand-in that sleeps, the entry picked, then
+   Stop and the entry picked again).
+4. **The issue file**: the two sentences in the list under "with none"; one paragraph on where
+   the three sentences for a run stopped, failed or under way are read; Limits 13 and 14 say
+   that no run reaches the "ended well, kept none" case and the simulator's line today (a stop
+   time that is no plain number fails the run; measured again here, `p11/out/m4.txt`: four
+   real runs on the user's link with the stop time a parameter of the netlist, written bare,
+   in braces and in quotes, a time behind it and a time within, each failed with the
+   simulator's `TSTOP is invalid, must be greater than zero` and kept nothing); Limit 15
+   rewritten for what stays. Open 3 and the two sentences of a run that failed, or was
+   stopped, before its times are not touched.
+
+### Rows red first
+
+The suite of now on the files as handed back (`p11/pre`, a share folder with the two source
+files of `before/`): no display `1 FAILED (87 passed)`, red A22; display `3 FAILED (153
+passed)`, red A22, R21, R22. Rows R23, R24, A19d and A27 are green there: they hold what was
+true before, and each is turned by a mutant below.
+
+### Runs on the tree as it is at the end
+
+Each by one guarded start (`p11/arms.txt`), on the simulator behind the user's link (sha256
+`c505d28f39e38753`, read at the start and at the end).
+
+- The item's suite: no display `ALL PASS (88 checks)`, display 1920x1080 `ALL PASS (156
+  checks)`, `--logdir` `ALL PASS (158 checks)`, display with `/usr/bin` first on the path `ALL
+  PASS (156 checks)`.
+- Mutants (share folders in `p11/mut/`, the item's suite): the session whose own callback
+  ends the run not left out (`mA_own_callback_not_left`, display) `2 FAILED (154 passed)`, red
+  A26c and R24; the session windows beside it not left out (`mD_peers_not_left`, display) `1
+  FAILED (155 passed)`, red R23; the simulator's line taken with two analyses that name times
+  (`mB_line_taken_with_two`, no display) `1 FAILED (87 passed)`, red A19d; a run under way not
+  told from one that did not end (`mE_under_way_not_told`, no display) red A27; a log with no
+  closing line always read as a run under way (`mF_did_not_end_as_under_way`, no display) red
+  A22.
+- `test_startup_quiz`, run after the last change of a source file: no display `ALL PASS (837
+  checks)`, display `ALL PASS (922 checks)`, `--logdir` `ALL PASS (922 checks)`.
+- The registered `test_ase_*` suites that name `run_done`, `annot_refresh` or `run_finished`
+  (by grep; the arms from the lists of `tests/run_regression.tcl`), with the annotate suites,
+  `test_ase_preflight` and `test_ase_optier_0963`, each `ALL PASS`. With no display (check
+  counts): `test_annot_stale_0684` 56, `test_op_annot` 486, `test_annot_blank_cause_0909` 27,
+  `test_annot_hier_0911` 15, `test_annot_op_behind_tran_1242` 30,
+  `test_ase_saved_results_1705` 85, `test_ase_window` 72, `test_ase_core` 699,
+  `test_ase_preflight` 382, `test_ase_campaign_1462` 177, `test_ase_campaign_gui_1464` 78,
+  `test_ase_campaign_relative_include_1929` 34, `test_ase_campaign_stop_and_front_1946` 18,
+  `test_ase_choose_applies_all_2185` 2, `test_ase_conv_gui_1460` 45, `test_ase_cosim` 342,
+  `test_ase_log_last_line_names_the_door_2014` 4, `test_ase_meas_1443` 117,
+  `test_ase_optier_0963` 111, `test_ase_param_row_handover_2074` 8, `test_ase_plot_outputs`
+  131, `test_ase_plot_row_cure_2023` 12, `test_ase_probe_deck_1724` 230. On a display:
+  `test_annot_stale_0684` 56, `test_op_annot` 493, `test_annot_blank_cause_0909` 27,
+  `test_annot_declutter_1244` 134, `test_annot_show_menu` 36, `test_ase_saved_results_1705`
+  98, `test_ase_window` 392, `test_ase_core` 699, `test_ase_campaign_gui_1464` 164,
+  `test_ase_campaign_relative_include_1929` 38, `test_ase_campaign_stop_and_front_1946` 38,
+  `test_ase_choose_applies_all_2185` 26, `test_ase_conv_gui_1460` 105, `test_ase_cosim` 342,
+  `test_ase_log_last_line_names_the_door_2014` 13, `test_ase_param_row_handover_2074` 19,
+  `test_ase_plot_outputs` 295, `test_ase_plot_row_cure_2023` 32. No row of another suite
+  turned.
+- `tclsh tests/headless/issue_stamp.tcl`, after the last edit of the issue file: `ISSUE-STAMP:
+  ok (0 problems)`.
+
+One hold of the guard fell into the pass (a whole run of the driver's): the file's own time is
+09:49, my start of 09:50:05 went into the guard, it was still up when I looked at 11:19:34 and
+the start had run by 11:22:17. Nothing of mine was started in it. No `kill` of any kind; at
+the end no process of mine is left, the temp folder and the suites' scratch folder are empty.
+
+### Gaps I know of
+
+- Rows R21 to R24 drive the runs by `ase::run_deck` and by the window's own Run of a netlist
+  that is there (`ase::ui::do_run_existing`), with stand-in executables; no key and no click.
+- `did not end` is held by a log of the suite's own with no closing line; an xschem that
+  ended during a run was not made.
+- Rows R23, R24, A19d and A27 hold what was true before this pass too: they are green on the
+  files as handed back, and red against the mutants named above.
+- "A stop time that is no plain number fails the run" is measured for a parameter of the
+  netlist in three spellings; a stop time given by a variable of the simulator's own command
+  language was not tried (I know of no field of the forms that sets one in front of the
+  transient).
+- The family's suites ran once each on each arm; none was run a second time.
+
+## A last small pass (19 December)
+
+Brief `/home/analog/gbs15/R15/prompts/OPT7.md`; the driver's rulings 7 to 11 in
+`/home/analog/gbs15/R15/rulings15_OPT5.md` on the closing read
+(`/home/analog/gbs15/driver/close15_OPT6.md`: holds, four small things). Folder
+`/home/analog/gbs15/R15/OPT/p12/` (`before/`: the six files as they stood before this pass;
+`pass.diff`: this pass alone; `arms.txt`: the runs; `pre/` and `mut/`: share folders). Nothing
+is committed.
+
+1. **Row A28**: a saved result whose log has no closing line, selected while a run of the
+   session is under way: the entry says `did not end` and not to let the run go on. With the
+   test `[ase::result_view $key] eq {}` taken out of `ase::itimes_result_facts`
+   (`mut/mV_view_test_out`, no display): `1 FAILED (88 passed)`, red A28.
+2. **The comment over row SVR-D1's list** in `tests/headless/test_ase_saved_results_1705.tcl`
+   says who `ase::run_done` asks now.
+3. **The order of the asked: built**, five lines of code and four of comment in
+   `ase::ui::annot_run_ended`: a session that shows a kept time's values asks at the next
+   turn of the idle queue as before, one that holds only the note of its results file a turn
+   later, so also behind the sessions that the run's own callback asks. Row R25 (two session
+   windows and a session with no window on one results file; the session with no window put
+   the file's numbers, the first window shows a kept time, the second runs through its own
+   door and keeps none): the first window's sentence is the one of its own result (`… kept no
+   operating points of its transient …`), one sentence, each session asked once. The row on
+   the files as before this pass (`pre/`, display): `1 FAILED (157 passed)`, red R25 (the
+   note held, one sentence, each asked once, and the sentence not the window's own reason).
+4. **The issue file**: the paragraph under "with none" says for a run stopped or failed what
+   it said, and for a run under way that no run's end has spoken yet and that the entry is
+   live at a session window where the tick of the run before is still on; one sentence on the
+   order of the asked beside rows R21 to R24.
+
+Runs, each by one guarded start (`p12/arms.txt`): the item's suite no display `ALL PASS (89
+checks)`, display 1920x1080 `ALL PASS (158 checks)`, `--logdir` `ALL PASS (160 checks)`, display with
+`/usr/bin` first on the path `ALL PASS (158 checks)`; `test_ase_saved_results_1705` no
+display `ALL PASS (85 checks)`, display `ALL PASS (98 checks)`; `test_startup_quiz` no
+display `ALL PASS (837 checks)`; `tclsh tests/headless/issue_stamp.tcl` `ISSUE-STAMP: ok (0
+problems)`. The first display run of the pass and the first run on the files as before were
+made with row R25's scene not yet right (the session with no window did not hold the note:
+the file was on the sheet already, and a session that finds its file there attaches nothing)
+and are in `arms.txt` above the line `== again … ==`; both were run again. No hold of the
+guard fell into the pass; no `kill` of any kind.
+
+Gaps: row R25 makes the note by the product's own proc (`ase::ui::annot_ensure_loaded` on a
+sheet with no file), not by an earlier run of that session; the order is held on the three
+display arms once each; other suites than those named were not run in this pass.
 
 ## About my own runs
 

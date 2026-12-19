@@ -8445,6 +8445,15 @@ proc ase::itimes_report {sim state logtext {how {}}} {
     } else {
       lappend out "$head Results > Annotate > Transient Operating Points puts them on the schematic."
     }
+  } elseif {$how in {failed stopped} && [ase::itimes_all_outside $sim $state $row $logtext]} {
+    ## EVERY NAMED TIME LIES OUTSIDE THE TRANSIENT: the simulator dropped them
+    ## and ran, so there was none to keep, however the run ended afterwards (a
+    ## later analysis that failed, a Stop). Not "failed before" or "stopped
+    ## before" them: that names a cure (let the run go on) that keeps nothing.
+    lappend out "the transient kept no operating point of its devices:\
+ [expr {$named == 1 ? "the time named in '$cap' lies" : "all $named times named in '$cap' lie"}]\
+ outside the transient, so there was no operating point to keep before the run\
+ [expr {$how eq {failed} ? {failed} : {was stopped}}]."
   } elseif {$how eq {failed}} {
     lappend out "the transient kept no operating point of its devices: the run failed before\
  any of the $named [expr {$named == 1 ? {time} : {times}}] named in '$cap' was written (a run\
@@ -8460,6 +8469,101 @@ proc ase::itimes_report {sim state logtext {how {}}} {
  run)."
   }
   foreach l $out { ::ase::echo "ase: $l" note }
+  return $out
+}
+
+# 1 WHEN EVERY TIME THAT `row` NAMES LIES OUTSIDE ITS TRANSIENT, so that no run
+# of it keeps an operating point: by the row's own reading where that can be
+# told before the run (ase::itimes_outside), or by the simulator's own line in
+# `logtext` (`Warning: <word>: N of N times are outside the run and are
+# dropped`), which is taken only where `row` is the one enabled analysis of
+# `state` that names times: with two of them the line may be the other's.
+proc ase::itimes_all_outside {sim state row {logtext {}}} {
+  set d [ase::itimes_read $sim $row]
+  if {![dict get $d on]} { return 0 }
+  set n [llength [dict get $d times]]
+  if {$n == 0} { return 0 }
+  if {[llength [ase::itimes_outside $sim $row $d]] == $n} { return 1 }
+  if {$logtext eq {} || [llength [ase::itimes_rows $sim $state]] != 1} { return 0 }
+  set word [dict get [ase::itimes_field $sim [ase::state_get $row type]] word]
+  foreach ln [split $logtext "\n"] {
+    if {[regexp -nocase "^\\s*warning:\\s*$word:\\s*(\[0-9\]+) of (\[0-9\]+) times? " $ln -> a b]
+        && $a == $b && $a == $n} { return 1 }
+  }
+  return 0
+}
+
+# WHAT THE RESULT IN VIEW OF SESSION `key` HOLDS ABOUT THE TIMES ITS OWN RUN
+# NAMED. Never the form's present row, which may have been edited since: the
+# state the run was made from, which ase::run_deck writes beside the deck and
+# Results > Save copies with the result (ase::result_runstate), and the last
+# line of the run's log. A dict:
+#   known    1 where that state is there (a run of this session's run
+#            directory, or a saved result whose state is the run's own); 0
+#            where nothing says what the run named (no run yet, a result
+#            saved without its run's state, files put there by hand)
+#   named    how many times the run's transient named: the row that
+#            ase::itimes_report counts against (the last enabled one with a list)
+#   first    the earliest of them that the row itself does not put outside the
+#            run, as it was typed; {} where there is none
+#   outside  1 when every one of them lies outside the transient
+#            (ase::itimes_all_outside, by the row alone)
+#   end      how the run ended, by its log's last line: `ended` (status 0),
+#            `failed`, `stopped`. Where the log has no such line: `running`
+#            while a run of the session's own results file is under way in
+#            this xschem (ase::run_in_flight) and that run is the result in
+#            view; else {}, a run that did not end (an xschem that ended
+#            during it), or a log that is not there
+# Read only: it creates nothing and never raises.
+proc ase::itimes_result_facts {key} {
+  set out [dict create known 0 named 0 first {} outside 0 end {}]
+  set rs {}
+  catch {set rs [ase::result_runstate $key]}
+  if {$rs eq {}} { return $out }
+  dict set out known 1
+  catch {
+    set sim [ase::state_get $rs simulator]
+    set rows [ase::itimes_rows $sim $rs]
+    if {[llength $rows]} {
+      set row [lindex [ase::state_get $rs analyses] [lindex $rows end]]
+      set d [ase::itimes_read $sim $row]
+      set words [dict get $d words]
+      dict set out named [llength $words]
+      dict set out outside [ase::itimes_all_outside $sim $rs $row]
+      set gone [ase::itimes_outside $sim $row $d]
+      set best {}
+      foreach w $words t [dict get $d times] {
+        if {$t eq {} || [lsearch -exact $gone $w] >= 0} { continue }
+        if {$best eq {} || $t < [lindex $best 1]} { set best [list $w $t] }
+      }
+      dict set out first [lindex $best 0]
+    }
+  }
+  catch {
+    set st [ase::result_state $key]
+    set lf [[ase::backend_hook [ase::state_get $st simulator] log_file] $st]
+    set fh [::open $lf r]
+    set tail {}
+    catch {
+      fconfigure $fh -translation binary
+      if {[catch {seek $fh -256 end}]} { seek $fh 0 start }
+      set tail [read $fh]
+    }
+    ::close $fh
+    if {[regexp {=== stopped after [0-9.]+ s ===\s*$} $tail]} {
+      dict set out end stopped
+    } elseif {[regexp {=== exit (\S+) after [0-9.]+ s ===\s*$} $tail -> ec]} {
+      dict set out end [expr {$ec eq {0} ? {ended} : {failed}}]
+    }
+  }
+  if {[dict get $out end] eq {}} {
+    catch {
+      if {[ase::result_view $key] eq {}
+          && [ase::run_in_flight [ase::run_lock_key [ase::session_state $key]]] ne {}} {
+        dict set out end running
+      }
+    }
+  }
   return $out
 }
 
@@ -30129,6 +30233,16 @@ proc ase::run_done {logpath state callback {meta {}}} {
       if {![ase::campaign_reason_seen $state $ferr $fhint]} {
         ::ase::echo [ase::lbl_run_first_error $ferr $fhint] error
       }
+    }
+  }
+  ## 2354: THE SESSIONS THAT READ THIS RUN'S RESULTS FILE AND THAT THE CALLBACK
+  ## BELOW DOES NOT ASK ask the sheet's question at the run's end, as a
+  ## session's own run does in its callback (ase::ui::annot_run_ended, which
+  ## says who and why and schedules it at idle).
+  ## Caught and advisory: nothing downstream reads it.
+  catch {
+    if {[llength [info commands ::ase::ui::annot_run_ended]]} {
+      ase::ui::annot_run_ended [[ase::backend_hook [ase::state_get $state simulator] raw_file] $state] $callback
     }
   }
   ## R-OUT13: ONE LINE PER FAILED RUN. A nonzero exit with an after-run
