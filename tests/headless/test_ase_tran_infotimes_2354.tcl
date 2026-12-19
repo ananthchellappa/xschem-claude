@@ -1834,11 +1834,23 @@ check {R19 a kept time ticked, annotation switched off, a run that ends well and
   [list 1 [list {id = 99u | gd = 9m} tinf_ase.raw 0 0] \
     [list {ase: Transient Operating Points at 5n went off the schematic: a newer result is in view; tick the entry again to see that time of the new run.}] \
     [list {ase: Transient Operating Points at 2n went off the schematic: the result in view did not keep that time.}]]
-# the short forms against the status line's label, as the schematic window comes up on this screen
+# the short forms against the status line's label, at the size the schematic window has where no place is
+# remembered for it. A place remembered in the home (the file `geometry` of the configuration folder, by the
+# sheet's name) can be of any size, and in the regression's display lane the home is one for every suite: the
+# window then comes up at what an earlier suite left. So the row asks for the window's own size first, waits
+# for it (bounded), measures, and gives the window its place back.
 set sl .statusbar.1
 if {![winfo exists $sl]} {
   say "FAIL: R20 the schematic window's status line label is not there : FAIL" ; incr fail
 } else {
+  set g20 [wm geometry .]
+  wm geometry . {}
+  for {set i20 0} {$i20 < 60} {incr i20} {
+    update
+    if {[winfo width .] == [winfo reqwidth .]} break
+    after 50
+  }
+  settle
   set sf [$sl cget -font]
   proc sl_room {} { return [expr {[winfo width $::sl] - 2 * ([$::sl cget -bd] + [$::sl cget -padx] + [$::sl cget -highlightthickness])}] }
   update
@@ -1846,8 +1858,9 @@ if {![winfo exists $sl]} {
   set o20 {}
   foreach w {run state} { lappend o20 [expr {$room0 - [font measure $sf $SHORT($w)] >= 20}] }
   set whole [font measure $sf "$SHOWS(op)$GONE(run)"]
-  check "R20 the short forms of the key's two sentences fit the status line's label of the schematic window as it comes up, each with 20 px or more to spare, where the whole sentence does not fit (here, on a screen of [winfo screenwidth .]x[winfo screenheight .]: the window is [winfo width .] px wide and the label $lw0 px, [expr {$lw0 - $room0}] px of it its own border; the short forms are [font measure $sf $SHORT(run)] px and [font measure $sf $SHORT(state)] px, the whole sentence $whole px)" \
+  check "R20 the short forms of the key's two sentences fit the status line's label of the schematic window at the size it has where no place is remembered for it, each with 20 px or more to spare, where the whole sentence does not fit (here, on a screen of [winfo screenwidth .]x[winfo screenheight .]: the window is [winfo width .] px wide and the label $lw0 px, [expr {$lw0 - $room0}] px of it its own border; the short forms are [font measure $sf $SHORT(run)] px and [font measure $sf $SHORT(state)] px, the whole sentence $whole px)" \
     [list $o20 [expr {$whole > $room0}]] {{1 1} 1}
+  catch {wm geometry . $g20} ; settle
 }
 catch {xschem raw clear}
 catch {xschem set annot_show 0}

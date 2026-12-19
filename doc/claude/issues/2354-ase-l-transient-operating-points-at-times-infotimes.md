@@ -239,7 +239,8 @@ and the session window:
 The schematic window's status line shows only a part of a line that long, so it holds the short
 form, which names the cure: `Values of an earlier run taken off. Run the simulation again.` and
 `Values of another run directory taken off. Run it, or load results.` (row R20 measures both
-against the label's width in the schematic window as it comes up; a window made much narrower
+against the label's width in the schematic window at the size it has where no place is
+remembered for it; a window made much narrower, or one that comes up at a narrower remembered place,
 leaves the label less than either needs, as it does for every sentence of these keys).
 
 Where the session has another result in view (a state loaded that has results; a run that ended
