@@ -5382,7 +5382,11 @@ to a checkout this branch cannot see. Do not "reclaim" them.
 
 - **2354**, **2355** and **2356** were TAKEN on 2026-12-19 at the sixth landing inside the SECOND HALF of that batch (the devices' operating points at chosen times of a transient, with `Transient Operating Points` in Results > Annotate; a move that takes its wires along never changes the nets unsaid; on the stock ngspice a long transient under the option `interp` is run whole, and no stop is armed for a row it ends on); each has an issue file whose first line says what it is. Issue **2345** gained a further cure with them (a press acts in the window it is made in). **2317** to **2320** stay HELD for items of that half not yet built. Do not mint them: the pointer below is past them.
 
-**The next free number is 2357.**
+~~**The next free number is 2357.**~~
+
+- **2357** is HELD by the same driver, minted on 2026-12-19 for the next item of that half (the click of a move that waits, made by Control-M or the Edit menu's entry with nothing picked, takes the wires of the device it picks, with both key sets; issue 2355 wrote the form down as a limit and named this item). Do not mint it: the pointer below is past it.
+
+**The next free number is 2358.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**
 It used to carry a trailing clause naming the number just taken, and the recipe's `tail -n1` then
