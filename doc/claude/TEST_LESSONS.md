@@ -4468,6 +4468,22 @@ the full regression. When a row is added that calls `ase::sim_register`, put
   - *Where a pick is driven with a modifier for a move, drive the same pick for a copy*:
     the waiting copy had the same fault in its own arm (rows `D2357-W4`, `D2357-L7`), and
     for a copy a click with Ctrl picks where for a move it does not.
+  - *"Nothing was said" is asserted by the kind of line, never by the count of the Command
+    window's lines*: a line typed there is itself told to the window, so a row that counted
+    every line read 1 at a move that said nothing (row `D2360-Q1` first counted them). The
+    rows count the lines of the sentence's own form (`move made, and *`, `move refused*`).
+  - *A row that compares two readings with each other holds neither*: row `D2360-S10` first
+    asserted "the count is 1 exactly where the pin's name changed" over two net labels of
+    different names on one pin, and was green in that part while its scene was not what
+    its words said (by the netlist the pin has the first label's name and the second label
+    is on a net of its own; moving the first off is refused). Write what each reading IS
+    (the name before, the name after, made or refused, the count), measured once by a probe.
+  - *A case that starts on a fixture sheet already holds names*: `begin_case` of
+    `door_in_hand_lib_2113.tcl` loads a sheet with `l1`, `R1`, `V1` and others, so a scene's
+    own `name=l1` is given another name and `xschem getprop instance 0 name` is the
+    fixture's first device. Rows `D2360-N1`, `D2360-N2`, `D2360-T2` first read `GONE` and
+    `none` for that. Give a scene's devices names the fixture cannot hold, and take a
+    nameless device by the index it was placed at (`[xschem get instances] - 1`).
 
 ## 7. Scope
 

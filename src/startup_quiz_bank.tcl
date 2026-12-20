@@ -8333,10 +8333,12 @@ startup_quiz::add drag-that-would-change-the-nets-is-refused {
   ok  0
   why {A move that takes the wires along (a plain drag, with the Cadence keys the key m,
        Control-M, the Edit menu's stretching entry) leaves every pin on the net it had, or
-       is refused: sheet, selection and undo list are as before. The status line says so;
-       the Command window says what to try. Control-M adds no wire: a device moved off a
-       label on its pin leaves it. A drag with Ctrl held leaves the wires and is not refused.}
-  proof {[P_has src/move.c {static int fluid_nets_changed(int armed)}]
+       is refused: the sheet stays as it was. The status line says so; the Command window
+       says what to try. Control-M adds no wire: a device moved off a label on its pin
+       leaves it, and that is said. A drag with Ctrl held leaves the wires and is not
+       refused.}
+  proof {[P_has src/move.c {"Move made: %sa pin left its net"}]
+         && [P_has src/move.c {static int fluid_nets_changed(int armed)}]
          && [P_has src/move.c {enf_armed = (xctx->connect_by_kissing != 0) || (xctx->stretch_select && xctx->stretch_grab_sel);}]
          && [P_has src/move.c {static void fluid_own_partition(void)}]
          && [P_has src/move.c {xschem::short_say {Move refused: it would change the nets}}]

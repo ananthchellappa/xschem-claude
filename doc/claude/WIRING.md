@@ -723,6 +723,17 @@ Ordered passes per leg (gates in brackets):
     objects stretching attached wires", a typed `xschem move_objects dx dy stretch`), with
     the one change that gesture makes by itself left out of the question
     (`fluid_own_partition()`, §9); its refusal's sentence ends with what works by that door.
+    Since issue 2360 that one change is SAID where the move is made (`fluid_own_parted()`,
+    `fluid_parted_said()`: the pins that the change left on another net; one
+    line in the Command window that names the first pin and the number, the short one in
+    the status line; `fluid_last_move_pins_left`, 0 at a refusal). The line ends with the
+    one thing that keeps the pin on its net, a plain drag after an Undo (it lays the wire,
+    `connect_by_kissing()`), or with `Undo brings it back` where a plain drag is not that
+    move: the move turned or flipped what was picked, or the keys are not the Cadence
+    ones and a drag there moves nothing or leaves the wires. A no-connect marker's pin
+    is no company: a pin that parts from it alone is not counted, and the marker's own
+    pin never is. The verdict and the passes that lay or remove copper are not touched
+    by it.
     Only where the grab ran on a selection (`xctx->stretch_grab_sel`, written by
     `select_attached_nets()`). A door of that move pressed with nothing picked waits for
     its click, and since issue 2357 the click runs the grab on what it picks
@@ -1556,7 +1567,8 @@ spec digest). Enforcement TODAY:
   at the END, at a move given up and where a door that waited is given up, and the next
   grab writes it anew), **with the one change it makes by itself left out**: no wire is
   put at a pin that stands on another device's pin, so a moved pin leaves the pin it stood
-  on (`test_drag_abort_backup_1716` V5/V6 hold as made a move that does). `fluid_own_partition()`,
+  on (`test_drag_abort_backup_1716` V5/V6 hold as made a move that does; since issue 2360
+  the END says it and counts the pins, `fluid_own_parted()`). `fluid_own_partition()`,
   called by `fluid_snapshot_partition()` for such a move alone, writes the partition to
   compare with into `fluid_g.own_id`: the START's ids, and each moving pin that stands on
   a pin of what stays, WITH NO WIRE ON THAT PLACE, in a net of its own. What follows where

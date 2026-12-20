@@ -11895,13 +11895,114 @@ static void fluid_lost_end_said(int lost, double x, double y)
   tcleval("catch {xschem::short_say {The move took a wire: Undo brings it back}}");
 }
 
+/* ISSUE 2360 -- THE GESTURE'S OWN CHANGE IS SAID.
+ * How many pins of devices this move left on another net than at the START by the one change that
+ * a move with its wires and no wire added makes by itself (fluid_own_partition(): a pin that stood
+ * on a pin of what stays, no wire on that place, leaves it). Looked at: the nets of the START that
+ * this change parts, and of them the pins that are apart now from a pin they were with. Counted:
+ *  - where the net had a name of the designer's at the START, the pins whose net has another name
+ *    now: the block's pin taken off a label that stays, the device's pin that a label was moved
+ *    off; never a pin that kept the name by another road (a label carried along, a second label);
+ *  - where the net's name was automatic, the pins that moved off.
+ * A net label's own pin has the label's name at both ends, so it is never one of the first kind:
+ * the device's pin is counted and named. Only a label whose name has the form of an automatic
+ * name (`#net7`) is counted itself, where it is the one that moved off.
+ * A no-connect marker is no company: its pin is on no line of the netlist, so a pin that is apart
+ * from a marker's pin alone has the net it had, and the marker's own pin is never counted.
+ * *who: the first such pin, as `pin Z of b9 (it was on XZ)`, for the caller to free; a pin with no
+ * name is `a pin of q1`, a device with no name or an empty one `?`. Reads the START snapshot and
+ * the node names of the END: called after prepare_netlist_structs(0), before fluid_gesture_free().
+ * doc/claude/issues/2360-*.md */
+static int fluid_own_parted(char **who)
+{
+  int i, p, k, j, n, cnt = 0, *now;
+  unsigned char *split, *nc;
+  const int *own = fluid_g.own_id, *snap = fluid_g.snap_id;
+  if(!own || !snap || !fluid_g.snap_pinnet) return 0;
+  now = fluid_partition_now(&n);
+  if(!now || n != fluid_g.snap_npins) { my_free(_ALLOC_ID_, &now); return 0; }
+  split = my_calloc(_ALLOC_ID_, n, sizeof(unsigned char));
+  nc = my_calloc(_ALLOC_ID_, n, sizeof(unsigned char));   /* the pins of no-connect markers */
+  for(k = 0; k < n; ++k) if(own[k] != snap[k] && snap[k] >= 0 && snap[k] < n) split[snap[k]] = 1;
+  for(i = k = 0; i < xctx->instances && k < n; ++i) {
+    const char *type;
+    if(xctx->inst[i].ptr < 0) continue;                    /* skip identically to the snapshot walk */
+    type = (xctx->inst[i].ptr + xctx->sym)->type;
+    for(p = 0; p < (xctx->inst[i].ptr + xctx->sym)->rects[PINLAYER] && k < n; ++p, ++k)
+      nc[k] = type && !strcmp(type, "noconn");
+  }
+  for(i = k = 0; i < xctx->instances && k < n; ++i) {
+    int npins;
+    const xSymbol *sym;
+    if(xctx->inst[i].ptr < 0) continue;                    /* skip identically to the snapshot walk */
+    sym = xctx->inst[i].ptr + xctx->sym;
+    npins = sym->rects[PINLAYER];
+    for(p = 0; p < npins && k < n; ++p, ++k) {
+      const char *was = fluid_g.snap_pinnet[k];
+      const char *is = xctx->inst[i].node ? xctx->inst[i].node[p] : NULL;
+      int apart = 0;
+      if(!was || snap[k] < 0 || snap[k] >= n || !split[snap[k]] || nc[k]) continue;
+      for(j = 0; j < n && !apart; ++j)
+        apart = snap[j] == snap[k] && own[j] != own[k] && now[j] != now[k] && !nc[j];
+      if(!apart) continue;
+      if(is_auto_net_name(was) ? own[k] == snap[k] : (is && !strcmp(is, was))) continue;
+      if(!cnt && who) {
+        const char *in = xctx->inst[i].instname;
+        const char *pn = get_tok_value(sym->rect[PINLAYER][p].prop_ptr, "name", 0);
+        my_mstrcat(_ALLOC_ID_, who, pn[0] ? "pin " : "a pin", pn, " of ", in && in[0] ? in : "?", NULL);
+        if(!is_auto_net_name(was)) my_mstrcat(_ALLOC_ID_, who, " (it was on ", was, ")", NULL);
+      }
+      ++cnt;
+    }
+  }
+  my_free(_ALLOC_ID_, &split);
+  my_free(_ALLOC_ID_, &nc);
+  my_free(_ALLOC_ID_, &now);
+  return cnt;
+}
+
+/* issue 2360: the two sentences of a move that is made and left pins on another net by its own
+ * change (fluid_own_parted()): the whole one in the Command window, the short one in the status
+ * line of the sheet (xschem::short_say, src/ciw.tcl), as a refusal's. Nothing is refused.
+ * The ending names the one thing that keeps the pin on its net, after an Undo: a plain drag, which
+ * lays a wire where a pin stands on a pin (connect_by_kissing(); of a net label too where it stands
+ * on a device's pin, label_on_bare_device_pin()). It gives no advice, `Undo brings it back`, where
+ * a plain drag is not that move: `turned`, the move turned or flipped what was picked; and with the
+ * keys that are not the Cadence ones, where a drag of the button moves nothing
+ * (xctx->intuitive_interface off) or leaves the wires (`enable_stretch` off).
+ * `lost`: the same END also took a drawn wire (fluid_lost_end_said(), said before this one): the
+ * status line holds one short form, so it names both. */
+static void fluid_parted_said(int parted, const char *who, int lost, int turned)
+{
+  char *msg = NULL, num[40], sh[100];
+  int k, labels = xctx->lastsel > 0;
+  int drag = !turned && (tclgetboolvar("cadence_compat") ||
+                         (xctx->intuitive_interface && tclgetboolvar("enable_stretch")));
+  for(k = 0; labels && k < xctx->lastsel; ++k) {
+    const xInstance *in = xctx->sel_array[k].type == ELEMENT ? &xctx->inst[xctx->sel_array[k].n] : NULL;
+    labels = in && in->ptr >= 0 && xctx->sym[in->ptr].type && !strcmp(xctx->sym[in->ptr].type, "label");
+  }
+  my_snprintf(num, S(num), "%d pins left their nets, the first ", parted);
+  my_mstrcat(_ALLOC_ID_, &msg, "move made, and ", parted == 1 ? "1 pin left its net: " : num, who ? who : "",
+    ". This move takes the wires along and adds none. ", !drag ? "Undo brings it back" : labels ?
+    "Undo, then try a plain drag of the label: it lays the wire that keeps the pin on its net" :
+    "Undo, then try a plain drag: it lays the wire that keeps the pin on its net", NULL);
+  tclsetvar("fluid_case_msg", msg);
+  tcleval("if {[info procs ciw_echo] ne {}} {ciw_echo $::fluid_case_msg}");
+  if(parted == 1) my_snprintf(sh, S(sh), "Move made: %sa pin left its net", lost ? "it took a wire, and " : "");
+  else my_snprintf(sh, S(sh), "Move made: %s%d pins left their nets", lost ? "it took a wire, and " : "", parted);
+  tclvareval("catch {xschem::short_say {", sh, "}}", NULL);
+  my_free(_ALLOC_ID_, &msg);
+}
+
 /* armed, netchg (issue 2352): see fluid_nets_changed(), whose answer goes to the caller's verdict.
- * lost, lx, ly (issue 2352): see fluid_lost_free_ends(); said by the caller where the move is made */
+ * lost, lx, ly (issue 2352): see fluid_lost_free_ends(); said by the caller where the move is made.
+ * parted, who (issue 2360): see fluid_own_parted(); said by the caller where the move is made */
 static int fluid_check_move_invariants(int short_baseline, int armed, int *netchg, int *lost,
-                                       double *lx, double *ly)
+                                       double *lx, double *ly, int *parted, char **who)
 {
   int shorts = 0, disconnects = 0, dev_merges = 0, short_delta, strands;
-  *netchg = 0; *lost = 0;
+  *netchg = 0; *lost = 0; *parted = 0;
   if(!tclgetboolvar("fluid_editing")) { fluid_gesture_free(); return 0; }
   prepare_netlist_structs(0);
   /* --- P2: no-short/merge (wire-level, see comment above). DELTA vs the gesture-START baseline:
@@ -11942,6 +12043,8 @@ static int fluid_check_move_invariants(int short_baseline, int armed, int *netch
   strands = fluid_count_label_strands();
   *lost = fluid_lost_free_ends(lx, ly);                   /* issue 2352: before the snapshot is freed */
   tclsetvar("fluid_last_move_lost_ends", my_itoa(*lost));
+  *parted = fluid_own_parted(who);                        /* issue 2360: before the snapshot is freed */
+  tclsetvar("fluid_last_move_pins_left", my_itoa(*parted)); /* 0 at a refusal: the caller, where the sheet goes back */
   fluid_gesture_free();
   tclsetvar("fluid_last_move_violations", my_itoa(short_delta));  /* violations THIS move introduced */
   tclsetvar("fluid_last_move_label_strands", my_itoa(strands));   /* S0 oracle: labels left off copper */
@@ -12341,6 +12444,7 @@ void move_objects(int what, int merge, double dx, double dy)
    int enf_kiss = 0;                             /* issue 2352: the snapshot holds the short wires of the press */
    int enf_armed = 0;                            /* issue 2352: the move was armed to keep what its pins touch */
    int enf_nokiss = 0;                           /* issue 2355: it took the wires along and put none at a pin on a pin */
+   int enf_turned = 0;                           /* issue 2360: the move turned or flipped what was picked */
    int enf_cur = 0, enf_head = 0, enf_tail = 0;   /* pre-push undo counters, to exactly invert the push on refuse */
    int enf_short_base = 0;   /* issue 0123: absolute label-short count at gesture START (pristine) */
    unsigned int enf_wid = 0, enf_iid = 0, enf_gid = 0, enf_tid = 0;
@@ -12540,6 +12644,7 @@ void move_objects(int what, int merge, double dx, double dy)
     * re-flowed to keep this a minimal, auditable diff (`git diff -w` shows only the scaffolding). */
    totdx = xctx->deltax; totdy = xctx->deltay;
    fluid_g.end_rot = xctx->move_rot; fluid_g.end_flip = xctx->move_flip;       /* issue 1819 */
+   enf_turned = xctx->move_rot || xctx->move_flip;
    fluid_g.end_local = xctx->rotatelocal;
    fluid_g.end_x = xctx->x1; fluid_g.end_y = xctx->y1;
    fluid_g.end_dx = totdx; fluid_g.end_dy = totdy;
@@ -13595,7 +13700,10 @@ void move_objects(int what, int merge, double dx, double dy)
        int netchg = 0;          /* issue 2352: a pin off its net, or a join that is not the user's */
        int lost = 0;            /* issue 2352: free ends of the START that have no wire on them now */
        double lost_x = 0.0, lost_y = 0.0;
-       int p2bad = fluid_check_move_invariants(enf_short_base, enf_armed, &netchg, &lost, &lost_x, &lost_y);  /* sets fluid_last_move_* AND returns delta-shorts+dev_merges */
+       int parted = 0;          /* issue 2360: pins that the gesture's own change left on another net */
+       char *parted_who = NULL; /* the first of them, as the sentence names it */
+       int p2bad = fluid_check_move_invariants(enf_short_base, enf_armed, &netchg, &lost, &lost_x, &lost_y,
+                                               &parted, &parted_who);  /* sets fluid_last_move_* AND returns delta-shorts+dev_merges */
        fltrace("FLTRACE move: fluid_enforce_invariants=%d p2_merges=%d short_base=%d enf_snapped=%d\n",
                enforce, p2bad, enf_short_base, enf_snapped);
        if(netchg) fltrace("FLTRACE move: net change %d (1 a pin off its net, 2 a join not the move's own), kissed=%d\n",
@@ -13662,6 +13770,7 @@ void move_objects(int what, int merge, double dx, double dy)
          else set_modify(0);
          fltrace("FLTRACE move: ENFORCE REFUSED (P2 shorts+dev_merges=%d, held=%d, net change=%d) -- "
                  "restored pristine, dropped undo push\n", p2bad, junc_frozen_end, netchg);
+         tclsetvar("fluid_last_move_pins_left", "0");   /* issue 2360: the sheet is back, no pin left its net */
        } else {
          if(junc_frozen_end) said = 3;                 /* held, but something else did move */
          if(said && fcase_ctx == xctx) fcase_sheet(1, "attempted");   /* issue 1817 */
@@ -13685,7 +13794,10 @@ void move_objects(int what, int merge, double dx, double dy)
          /* issue 2352: the move is made and a wire drawn to a free end is gone with it: said, not
           * refused (a refused move says its refusal alone, above). */
          if(lost && has_x) fluid_lost_end_said(lost, lost_x, lost_y);
+         /* issue 2360: the move is made and its own change left a pin on another net: said */
+         if(parted && has_x) fluid_parted_said(parted, parted_who, lost, enf_turned);
        }
+       my_free(_ALLOC_ID_, &parted_who);
        if(said) fluid_move_said(said, enf_nokiss);
        if(fcase_ctx || fluid_trace_on()) fcase_end();
      }

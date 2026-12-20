@@ -65,8 +65,8 @@ by the typed line and by Control-M):
 
 | what is moved | what the code does |
 |---|---|
-| the DEVICE, off the label | made, nothing said: its pin leaves the label, and with it the net of that name (O1, O2; N5 and N6 where the name stands elsewhere too) |
-| the LABEL, off the device's pin; its name stands nowhere else on the sheet | made, nothing said: the pin and the label part (N3, N4) |
+| the DEVICE, off the label | made, and since issue 2360 SAID (until then nothing was said): its pin leaves the label, and with it the net of that name (O1, O2; N5 and N6 where the name stands elsewhere too) |
+| the LABEL, off the device's pin; its name stands nowhere else on the sheet | made, and since issue 2360 SAID (until then nothing was said): the pin and the label part (N3, N4) |
 | the LABEL, off the device's pin; its name stands elsewhere too (in the rows: on a second label, which stands on a resistor's pin) | REFUSED, "would take a pin off its net", the sheet as before (N1, N2) |
 
 Why the third is refused: a net's name goes with its label. The pin that STAYS is the
@@ -174,9 +174,17 @@ the older count of shorts.
 2. **No one thing the sentence names is the cure of every refusal.** The block of point 1
    (40 down) is refused by the plain drag too (issue 2352, Limit 1); another distance or
    the move without its wires work there. The sweep's 310 are all made by the plain drag.
-3. **The gesture's own change is made and not said.** 480 of 3232 moves by a door part a pin
-   from the pin it stood on, as before this issue, with no line anywhere. It is the pin of
-   the device that MOVES that leaves. A net label moved off a device's pin is made the
+3. **The gesture's own change is made; since issue 2360 it is said.** (Until then: not
+   said.) One line in the Command window names the pin, a short one stands in the status
+   line, and a script reads `fluid_last_move_pins_left`
+   (`doc/claude/issues/2360-a-pin-that-left-its-net-by-a-move-with-its-wires-is-said.md`).
+   480 of 3232 moves by a door part a pin
+   from the pin it stood on, as before this issue, with no line anywhere then. The pin that
+   the line names is the one whose net changed: the moving device's pin, or the pin of the
+   device that STAYS where a net label is moved off it or carried away from it (one
+   exception, issue 2360's Limit 3: a label whose name has the form of an automatic name,
+   `lab=#net7`, moved off a device's pin: the line names the label's own pin). A net label
+   moved off a device's pin is made the
    same way only where its name stands nowhere else; where it stands elsewhere too the
    move is refused (the table of "What this gesture asks for by itself"), so that no name
    is taken off a net unsaid.
@@ -279,6 +287,9 @@ not answered any of them.
 3. **The gesture's own change is not said** (Limit 3). A line in the status bar ("the move
    took pin Z off the pin it stood on") would tell; none was built. *Chosen: not said.* The
    two pins stood on each other with no wire, and the designer sees them part.
+   *Changed on 19 December 2026 (issue 2360, the driver's choice): SAID.* The move is
+   made as before; the Command window names the pin and what to do, the status line
+   points there. The question stays the user's: said, or not said, or refused.
 4. **The ending names the plain drag first**, except where all that was picked is net
    labels: there the move without its wires comes first. The plain drag is the cure of the
    refusals that come from a pin on a pin, not of the others (Limit 2).
