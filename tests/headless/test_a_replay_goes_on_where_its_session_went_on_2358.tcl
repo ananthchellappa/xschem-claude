@@ -78,6 +78,10 @@ proc home_snap {} {
     set d [lindex $todo 0] ; set todo [lrange $todo 1 end]
     foreach p [lsort -unique [concat [glob -nocomplain -directory $d *] [glob -nocomplain -directory $d -types hidden *]]] {
       if {[file tail $p] in {. ..} || [string first $::scratch [file normalize $p]] == 0} continue
+      # The regression's own record is not this suite's: in a whole run on two lanes the display lane
+      # appends to it, at the top of this home, while the suites of the other lane run (proc
+      # t1_lane_spawn, tests/run_regression.tcl). Only that one file is left out of the listing.
+      if {$d eq $home && [file tail $p] eq {lane.display}} continue
       set n [string range $p [expr {[string length $home] + 1}] end]
       if {[file type $p] eq {directory}} { lappend todo $p ; lappend o [list $n/ - -] ; continue }
       set h - ; catch {set h [format %08x [zlib crc32 [rbin $p]]]}
