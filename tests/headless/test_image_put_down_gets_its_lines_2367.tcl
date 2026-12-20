@@ -17,6 +17,14 @@
 ##    (the chooser left by Cancel, and answered) and with none
 ## S  a rectangle selected before the door: given again it keeps its layer
 ## G  a graph put down keeps the comment, and so does a screen grab (its picture is in no file)
+## Q  an image whose file's name is data (a space, a `$`, brackets with a command, a brace
+##    with no partner), put down on a sheet that holds an image already: the rectangle's line
+##    is one command, word by word, at the last place of its layer's list; given again it
+##    makes that rectangle and runs nothing
+## M  a second thing selected beside the image at the put-down: the comment, no line
+## N2, N3 (every arm) what a replay does at a place that is not there: `select` selects
+##    nothing and the replay goes on; the image's `rect` line stops it and leaves the image's
+##    layer current
 ## H  this suite leaves the test home and the X pointer as it found them
 source [file join [file dirname [info script]] scratch.tcl]
 
@@ -251,8 +259,19 @@ set r [child n1 nogui 0 $AGAIN $HANDLOG]
 check "N1-2367 THE LINES OF AN IMAGE GIVEN AGAIN WHERE NO DISPLAY IS (written by hand): one rectangle of the image layer names the image's file at the place the lines say, it is the selection, and the layer that was current is current again ({status; {raised; times the chooser was asked; the image layer's rectangles; selected; rectangles of layer 4; the current layer; the coordinates}})" \
   [list [lindex $r 0] [lrange [line_of $r again] 1 end]] [list 0 [list 0 0 $ONEIMG0 {{rect 2 0}} 0 4 $AT]]
 
+## N2, N3 (every arm): a place that is not there, at a replay
+set AGAIN2 "set rc \[catch {replay_action_log_run \$::from} r\] ; catch {update}\nrep \[list again \$rc \[xschem get rects 2\] \[sel\] \[xschem get rectcolor\] \[xschem get wires\]\]\nleave"
+set g [file join $S hand2.log] ; wfile $g "xschem select rect 2 5\nxschem wire 0 -1700 100 -1700"
+set r [child n2 nogui 0 $AGAIN2 $g]
+check "N2-2367 `xschem select rect` AT A PLACE THAT IS NOT THERE, GIVEN AGAIN (written by hand, a wire after it): nothing is selected, nothing is said, and the replay goes on to the wire ({status; {raised; rectangles of the image layer; selected; the current layer; wires}})" \
+  [list [lindex $r 0] [lrange [line_of $r again] 1 end]] [list 0 [list 0 0 {} 4 1]]
+set g [file join $S hand3.log] ; wfile $g "[join [lreplace $LINES 2 2 [list xschem rect 200 -500 201 -499 1 $PROPS 0]] \n]\nxschem wire 0 -1700 100 -1700"
+set r [child n3 nogui 0 $AGAIN2 $g]
+check "N3-2367 THE IMAGE'S LINES GIVEN AGAIN WHERE THE LAYER'S LIST IS SHORTER THAN IN THE SESSION (written by hand: the line names place 1 and the sheet holds no rectangle of that layer, as behind a graph or a screen grab, which keep the comment): the replay stops at the `rect` line, no later line is carried out, no rectangle is made, and the image's layer is left current ({status; {raised; rectangles of the image layer; selected; the current layer; wires}})" \
+  [list [lindex $r 0] [lrange [line_of $r again] 1 end]] [list 0 [list 0 0 {} 2 0]]
+
 if {!$GUI} {
-  puts "skip: P-2367 S-2367 G-2367 an image put down by a hand in a second xschem on the display (no display: the menu, the palette and the pointer are the display's)"
+  puts "skip: P-2367 S-2367 G-2367 Q-2367 M-2367 an image put down by a hand in a second xschem on the display (no display: the menu, the palette and the pointer are the display's)"
 } elseif {[catch {
   # what each door leaves before the image's lines, as before this issue: the menu's wrapper
   # writes the entry's command, and the put-down gives that start up before its own lines
@@ -323,6 +342,51 @@ leave
 }]
   check "G2-2367 A SCREEN GRAB PUT DOWN, whose picture is in no file, keeps the comment and gets no line of a rectangle ({status; in hand after the grab; the comments gained; lines of a rectangle; rectangles of the image layer; its flags; its file})" \
     [list [lindex $r 0] [lrange [line_of $r g] 1 end]] [list 0 [list 1 {{# place symbol pin (pin not cleanly recordable)}} 0 1 image,unscaled {}]]
+
+  ## Q: the file's name is data; the sheet holds an image already
+  set QD [file join $S {im g $PWN [set ::PWN 1]}] ; file mkdir $QD
+  set QIMG [file join $QD "un\{bal.png"] ; file copy $IMG $QIMG
+  set QPROPS [string map [list $S/ <s>/ \n { | }] "flags=image,unscaled\nalpha=0.8\nimage=\"$QIMG\"\n"]
+  set QPRE {
+# the one command of the log's new text that makes a rectangle, read as a list: {its words;
+# the place it names; its attributes}
+proc rectline {n0} {
+  set f [open [xschem get actionlog_filename] r] ; seek $f $n0 ; set new [read $f] ; close $f
+  set cur {} ; set o {none}
+  foreach l [split $new \n] {
+    if {$cur eq {} && [string trim $l] eq {}} continue
+    append cur $l
+    if {![info complete $cur]} { append cur \n ; continue }
+    if {[string match {xschem rect *} $cur] && ![catch {llength $cur} n]} { set o [list $n [lindex $cur 6] [cut [lindex $cur 7]]] }
+    set cur {}
+  }
+  return $o
+}
+}
+  set r [child q_name gui 1 "$QPRE\nsession palette\nset ::answer [list $QIMG] ; set ::asked 0\nset n0 \[log_size\]\ndoor palette tools {Insert JPG/PNG/SVG image} ; catch {destroy .cmd_palette} ; update\nput_down 600 -400\nrep \[list q \[rectline \$n0\] \[xschem get rects 2\] \[sel\] \[xschem get rectcolor\] \[info exists ::PWN\] \$::bgerrs\]\nleave"]
+  check "Q-2367-1 AN IMAGE WHOSE FILE'S NAME IS DATA (a space, a `\$`, brackets with a command, a brace with no partner), PUT DOWN ON A SHEET THAT HOLDS AN IMAGE ALREADY: the rectangle's line is one command of nine words whose attributes name the file, it names the LAST place of its layer's list, the image is the selection, and nothing of the name ran ({status; {words; the place; the attributes}; rectangles of the image layer; selected; the current layer; the name's command ran; errors in the background})" \
+    [list [lindex $r 0] [lrange [line_of $r q] 1 end]] [list 0 [list [list 9 1 $QPROPS] 2 {{rect 2 1}} 4 0 {}]]
+  set g [file join $S again_q.log] ; wfile $g [rbin [logfile q_name]]
+  set r [child qn_name nogui 0 "set rc \[catch {replay_action_log_run \$::from} r\] ; catch {update}\nset o {} ; for {set i 0} {\$i < \[xschem get rects 2\]} {incr i} { lappend o \[cut \[xschem getprop rect 2 \$i image\]\] }\nrep \[list again \$rc \$o \[sel\] \[xschem get rectcolor\] \[info exists ::PWN\]\]\nleave" $g]
+  check "Q-2367-2 THAT LOG GIVEN AGAIN WHERE NO DISPLAY IS: the two rectangles name the two files, the second is the selection, the layer that was current is current, nothing of the name ran ({status; {raised; the files the rectangles name; selected; the current layer; the name's command ran}})" \
+    [list [lindex $r 0] [lrange [line_of $r again] 1 end]] [list 0 [list 0 [list <fx>/dot.png [string map [list $S/ <s>/] $QIMG]] {{rect 2 1}} 4 0]]
+
+  ## M: a second thing is selected beside the image when it is put down
+  set r [child two gui 1 {
+ciw_type {xschem rect 0 0 50 50} ; update
+set ::answer [file join $::fx dot.png] ; set ::asked 0
+door palette tools {Insert JPG/PNG/SVG image} ; catch {destroy .cmd_palette} ; update
+set inhand [expr {([xschem get ui_state] & 16384) != 0}]
+xschem select rect 4 0 ; update
+set before [sel]
+set n0 [log_size]
+put_down 300 -400
+set c [cmds_since $n0]
+rep [list m $inhand $before [lsearch -all -inline -glob $c {#*}] [llength [lsearch -all -inline -glob $c {xschem rect *}]] [llength [lsearch -all -inline -glob $c {xschem select rect *}]] [sel]]
+leave
+}]
+  check "M-2367 A SECOND THING SELECTED BESIDE THE IMAGE AT THE PUT-DOWN (a rectangle of layer 4, selected by script while the image is in hand): the lines of an image are written for an image that is the ONE selection only; this put-down keeps the comment of a thing that is not recorded ({status; in hand after the door; selected at the put-down; the comments gained; lines of a rectangle; lines that select a rectangle; selected after})" \
+    [list [lindex $r 0] [lrange [line_of $r m] 1 end]] [list 0 [list 1 {{rect 2 0} {rect 4 0}} {{# place symbol pin (pin not cleanly recordable)}} 0 0 {{rect 2 0} {rect 4 0}}]]
 } err]} {
   check "the rows of the display ran to their end" $err {}
 }

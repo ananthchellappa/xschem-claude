@@ -65,7 +65,31 @@ No command is new, and what the put-down stores is as it was.
   taken in hand comes through the same arm and keeps the comment too.
 - **The picture's data is read at the first redraw that shows the image**, as for an image
   of a sheet that is opened: after the lines the rectangle names the file and holds no data
-  until the view shows it. Where no display is nothing is drawn and the data is not read.
+  until the view shows it. Without a display both were measured, with different start
+  lines: this suite's rows hold the data not read there; a session started as a designer
+  starts it held the data after the whole sheet was shown. The lines and the sheet they
+  make do not depend on it.
+- **Behind a graph or a screen grab the replay stops at the image.** Both keep the comment,
+  so when the log is given again the image layer's list is shorter than it was in the
+  session and the image's `rect` line names a place that is not there. The replay stops
+  at that line and says so, with the `rect` command's own sentence (`xschem rect: position
+  1 is not in the array of rectangles on layer 2, which holds 0: give -1 to append, or a
+  position from 0 to 0`, then its usage); no later line is carried out, and THE IMAGE'S
+  LAYER (2) IS LEFT CURRENT: what is drawn next is drawn on layer 2 until the layer is
+  chosen again. The same follows an image whose file's name holds a `"` (its put-down
+  keeps the comment). Before this issue such a log ran to its end and said nothing, with
+  no graph and no image. The stop is the right side and stays. No cure was found inside
+  the writer that lets the mismatch be met after the layer is put back: an image that was
+  just put down is the last of its layer's list (`add_image` appends it; rows P and Q), so
+  the append form of the `rect` line would always make it, but the place would then be
+  asked by `xschem select rect` alone, which at a place that is not there selects nothing,
+  says nothing and lets the replay go on (row N2): a stop traded for a silent difference.
+- **An image in hand and a click on another tab's button** leaves the image lying on the
+  first tab's sheet with no line: the log holds `xschem add_image` and the tab's line, and
+  a replay has no image there. Older than this issue, not built.
+- **Two things selected at the put-down**: the lines are written for an image that is the
+  one selection; with a second thing selected beside it the put-down keeps the comment. No
+  road of a hand to that state was found (the row selects the second thing by script).
 
 ## Rows
 
@@ -75,8 +99,16 @@ selected); each log given again in a fresh xschem with a display (the chooser le
 Cancel; for the menu's log also answered with the file) and with none; a rectangle that was
 the selection when the door was taken (given again it keeps its layer and the image alone
 is selected); a graph put down and a screen grab put down (the comment, no line of a
-rectangle); the lines written by hand and given again without a display; nothing left
-beside the fixture; the test home and the pointer as the suite found them.
+rectangle); an image whose file's name holds a space, a `$`, brackets with a command and a
+brace with no partner, put down on a sheet that holds an image already (the rectangle's
+line is one command of nine words, it names the last place of its layer's list, given again
+without a display the two rectangles name the two files and nothing ran); a second thing
+selected beside the image at the put-down (the comment, no line); the lines written by
+hand and given again without a display; `xschem select rect` at a place that is not there,
+given again (nothing selected, the replay goes on); the image's lines given again where the
+layer's list is shorter (the replay stops at the `rect` line, the image's layer is left
+current); nothing left beside the fixture; the test home and the pointer as the suite
+found them.
 `tests/headless/test_selflog_grep_guard.tcl` gains the two manifest rows of the new writer.
 
 ## Open
@@ -91,4 +123,6 @@ beside the fixture; the test home and the pointer as the suite found them.
    (the whole picture as text in one line).
 4. **The layer's turn is in the log.** `xschem set rectcolor` moves the layer that is
    current for the lines' time and puts it back. A replay that stops between the two lines
-   leaves the image's layer current.
+   leaves the image's layer current: it does behind a graph or a screen grab (Limits). The
+   other way needs a new form of a command: a `rect` that takes its layer, or a line that
+   stops where a place is not there.

@@ -2897,6 +2897,13 @@ fullscreen <window>` acted on the current window whatever name it was given.
   (that issue's Open list); the row sets the folder again after the detach.
 - **A screen grab reads the real pointer**: a row that makes one warps the pointer between
   its events and puts it back, or the row "the pointer stands where it stood" turns.
+- **A name as data needs a brace with no partner.** A space, balanced braces, a `$` and
+  brackets pass through a word that is wrapped in braces unchanged, so they do not tell a
+  line written word by word from one written as a string in braces; a file or a folder
+  named with one open brace does (the line is then no complete command).
+- **`xschem select rect` at a place that is not there answers 0, selects nothing and lets a
+  replay go on**; `xschem rect` with a place outside its layer's list stops it. A row about
+  a log that names a place holds which of the two the line under test is.
 
 ### A Waveforms window's re-fit and a busy schematic window (issue 2362)
 
