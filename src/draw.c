@@ -20,6 +20,7 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA
  */
 
+#include <stdarg.h>   /* graph_marker_log() (issue 2358) */
 #include "xschem.h"
 
 #define xDashType LineOnOffDash
@@ -10159,6 +10160,42 @@ static int graph_marker_ro_refuse(void)
   return 1;
 }
 
+/* ISSUE 2358 -- THE ONE WRITER OF A MARKER'S LINE; IN A WAVEFORMS WINDOW IT NAMES THE WINDOW.
+ * A marker set, moved, labelled or deleted wrote `xschem graph_marker <words>`, which names no
+ * window: given again, it was carried out in whatever window was in front. For a marker of a
+ * sheet's own graph that is the sheet the line before it brought in front. For a marker set
+ * in a Waveforms window (the key `m`) it was the wrong one: a replay starts no simulation and
+ * opens no Waveforms window, so the line met a sheet (where it did nothing, or put a marker on
+ * a graph of the sheet) or, with a Waveforms window or a read-only sheet in front, was
+ * refused (`schematic is read-only`: scheduler_readonly_reject(), scheduler.c) and stopped
+ * the replay. Now the line of a Waveforms window is the viewer's own command with the
+ * window's name, `wviewer::marker <name> <words>` (wviewer::marker_line_head gives the head,
+ * wviewer::marker carries it out, wave_viewer.tcl): where that window is open the marker is
+ * set there, whichever window is in front; where it is not, the replay passes the line with
+ * a note and goes on. `fmt`: the words after `xschem graph_marker`, with their values. */
+static void graph_marker_log(const char *fmt, ...)
+{
+  char words[512];
+  const char *head = "xschem graph_marker";
+  char vhead[WINDOW_PATH_SIZE + 600];
+  va_list args;
+  if(!log_action_on()) return;
+  va_start(args, fmt);
+  vsprintf(words, fmt, args); /* a few numbers: far below the buffer */
+  va_end(args);
+  if(xctx && xctx->wave_viewer && xctx->current_win_path) {
+    tclvareval("if {[llength [info commands wviewer::marker_line_head]]} {wviewer::marker_line_head {",
+               xctx->current_win_path, "}}", NULL);
+    if(tclresult()[0] && strlen(tclresult()) < S(vhead)) {
+      my_strncpy(vhead, tclresult(), S(vhead));
+      head = vhead;
+    }
+    Tcl_ResetResult(interp);
+  }
+  log_action("%s %s\n", head, words);
+}
+
+
 /* Append one marker record to graph `i`. Shared tail of the pixel- and
  * data-addressed creators. Returns the new marker number, 0 on refusal. */
 static int graph_marker_add_record(int i, int wave, int dataset, int point,
@@ -10208,8 +10245,8 @@ static int graph_marker_add_record(int i, int wave, int dataset, int point,
    * Old logs without the two trailing numbers still replay: add_at falls back
    * to the sample, which is exactly what those lines meant when they were
    * written. */
-  log_action("xschem graph_marker add_at %d %d %d %d%s %.17g %.17g\n",
-             i, wave, dataset, point, delta ? " -delta" : "", x, y);
+  graph_marker_log("add_at %d %d %d %d%s %.17g %.17g",
+                   i, wave, dataset, point, delta ? " -delta" : "", x, y);
   return m.num;
 }
 
@@ -10464,7 +10501,7 @@ static int graph_marker_delete_1(int num, int push)
   graph_marker_sel_drop(num);
   set_modify(1);
   graph_marker_notify();
-  log_action("xschem graph_marker delete %d\n", num);
+  graph_marker_log("delete %d", num);
   return 1;
 }
 
@@ -10506,7 +10543,7 @@ int graph_marker_delete_all(int graph_idx)
     graph_marker_select_set(NULL, 0, -1);
     set_modify(1);
     graph_marker_notify();
-    log_action("xschem graph_marker delete -all %d\n", graph_idx);
+    graph_marker_log("delete -all %d", graph_idx);
   }
   return cnt;
 }
@@ -10554,8 +10591,8 @@ int graph_marker_move(int num, double px, double py)
   m.x = hit.seg_x;
   m.y = hit.seg_y;
   if(!graph_marker_update(num, &m)) return 0;
-  log_action("xschem graph_marker anchor %d %d %d %.17g %.17g\n",
-             num, m.dataset, m.point, m.x, m.y);
+  graph_marker_log("anchor %d %d %d %.17g %.17g",
+                   num, m.dataset, m.point, m.x, m.y);
   return 1;
 }
 
@@ -10579,8 +10616,8 @@ int graph_marker_anchor_at(int num, int dataset, int point, int have_xy,
   m.x = x;
   m.y = y;
   if(!graph_marker_update(num, &m)) return 0;
-  log_action("xschem graph_marker anchor %d %d %d %.17g %.17g\n",
-             num, dataset, point, x, y);
+  graph_marker_log("anchor %d %d %d %.17g %.17g",
+                   num, dataset, point, x, y);
   return 1;
 }
 
@@ -10599,7 +10636,7 @@ int graph_marker_label_offset(int num, double ldx, double ldy)
   m.ldx = ldx;
   m.ldy = ldy;
   if(!graph_marker_update(num, &m)) return 0;
-  log_action("xschem graph_marker label %d %.10g %.10g\n", num, ldx, ldy);
+  graph_marker_log("label %d %.10g %.10g", num, ldx, ldy);
   return 1;
 }
 

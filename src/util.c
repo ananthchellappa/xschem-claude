@@ -854,11 +854,17 @@ static void log_front_due(const char *line)
       sheet = log_front_begin_sheet;
     }
     if(w && log_front_ctx != w && w->current_win_path) {
-      const char *argv[2];
+      const char *argv[3];
       char *m, *buf;
       int argc = 1;
       argv[0] = w->current_win_path;
-      if(sheet && sheet[0]) { argv[1] = sheet; argc = 2; }
+      /* issue 2358: in an xschem where a Waveforms window took a place the line ends with the
+       * word `sheet`: at a replay the line proves its window's name by that sheet (the
+       * `new_schematic` branch of the dispatcher, scheduler.c) */
+      if(sheet && sheet[0]) {
+        argv[1] = sheet; argc = 2;
+        if(wave_viewer_was_open(0)) { argv[2] = "sheet"; argc = 3; }
+      }
       m = Tcl_Merge(argc, argv);
       buf = my_malloc(_ALLOC_ID_, strlen(m) + sizeof(sw));
       if(buf) {

@@ -21666,7 +21666,14 @@ proc tab_line_log {{place 0}} {
   set up_ {} ; catch {set up_ $::tab_line_way_up_of} ; set ::tab_line_way_up_of {}
   if {$w eq {}} { return }
   if {$up_ eq $w && [info level] == 1} { return }
-  if {$f ne {} && !$place} { lappend w $f }
+  ## issue 2358: in an xschem where a Waveforms window took a place the line ends with the
+  ## word `sheet`: at a replay the line proves its tab's name by that sheet (a tab made
+  ## after a Waveforms window has another name in a fresh xschem; the `new_schematic`
+  ## branch of the dispatcher, src/scheduler.c)
+  if {$f ne {} && !$place} {
+    lappend w $f
+    if {![catch {xschem get wave_viewer_was_open} wo] && $wo eq {1}} { lappend w sheet }
+  }
   catch {xschem log_action "xschem new_schematic switch $w"}
 }
 
@@ -21961,6 +21968,7 @@ proc swap_tabs {x y what} {
 
 proc prev_tab {} {
   global tabbed_interface
+  replay_order_line [expr {[info level] - 1}] prev_tab   ;# issue 2358
   if { !$tabbed_interface} { return}
   set currwin [xschem get current_win_path]
   regsub {\.drw} $currwin {} tabname
@@ -21993,6 +22001,7 @@ proc prev_tab {} {
 
 proc next_tab {} {
   global tabbed_interface
+  replay_order_line [expr {[info level] - 1}] next_tab   ;# issue 2358
   if { !$tabbed_interface} {return}
   set currwin [xschem get current_win_path]
   regsub {\.drw} $currwin {} tabname
@@ -27898,6 +27907,68 @@ proc replay_editor_held {kind} {
   catch { replay_run_refused $kind }
   return 1
 }
+## Issue 2358: A LINE OF A WAVEFORMS WINDOW THAT IS NOT OPEN IS PASSED, WITH A NOTE, AND THE
+## REPLAY GOES ON. A replay starts no simulation (issue 2257) and opens no Waveforms window,
+## so the lines a session wrote in the window a run had opened (a marker set with the key
+## `m`, the window's close) name a window that is not there when the log is given again. The
+## viewer's commands do nothing then, as they always did; these two say so (wviewer::marker,
+## wviewer::close, src/wave_viewer.tcl, where they are a line of the file): one sentence in
+## the Command window (on stderr where there is none: replay_say), and the door's end
+## sentence counts the line under the kind `passed`, with the short line where the designer
+## looks (replay_runs_say). `cure`: words after the sentence that name what to do. Outside a
+## replay nothing is said. 1 where the note was said.
+proc replay_line_passed {line {cure {}}} {
+  if {![replay_under_way]} { return 0 }
+  catch { replay_say "# replay: this line was passed: $line: the Waveforms window it names is not open here, so it did nothing.$cure" note }
+  catch { replay_run_refused passed }
+  set ::replay_passed 1
+  return 1
+}
+## Issue 2358: AT THE REPLAY'S DOOR NO LINE IS CARRIED TO ANOTHER TAB OR WINDOW THAN THE ONE OF
+## ITS NAME, AND AFTER A LINE THAT CANNOT BE GIVEN AGAIN A NAME NEEDS ITS PROOF. A Waveforms
+## window takes a place (`.x1.drw`) that no line of a log opens, so in the xschem a log is
+## given to a name can be another window than the session's. Up to the first line the replay
+## passes (replay_line_passed) a line goes by its name, as it always did. After it a window's
+## line (`xschem new_schematic switch <place> <file> sheet`) is carried out only where it
+## PROVES its place (the place of that name shows that sheet here and no other tab or window
+## does; before, it proves the same way), any other line that names a place (the place
+## alone, a close, `detach`, `switch_no_tcl_ctx`) only where its place is proven or is the
+## main window's (`.drw` is the same window in every xschem), and a line
+## that goes by the order of the places or of the visits (`xschem exit [force]`,
+## `destroy_all`, `switch previous`, next_tab, prev_tab) only where one schematic tab or
+## window is open here. Else the line raises, the replay stops, and the short line says it
+## too (an idle moment after the door's end sentence, whose short line would stand in its
+## place). A proof is forgotten at a close or a `detach` of its place, at a window's line
+## that does not prove it, all at a line that goes by the order, and with the flag at the
+## outermost door's start (replay_quit_arm). Called from src/scheduler.c.
+set replay_places {}
+set replay_passed 0
+proc replay_place_line {line sub win sheet here named shown} {
+  set proven [dict exists $::replay_places $win]
+  if {$sheet ne {} || $sub in {destroy detach}} { dict unset ::replay_places $win }
+  if {$sheet ne {} && $named && $shown == 1} { dict set ::replay_places $win 1 ; return {} }
+  ## the main window's name is never another window's: a line that goes to it with no sheet
+  ## goes by its name (a close or a `detach` of that name needs its proof like any other)
+  if {!$::replay_passed || ($sheet eq {} && ($proven || ($win eq {.drw} && $sub ni {destroy detach})))} { return {} }
+  set shows [expr {$here eq {} ? "$win is not open here" : "$win shows $here here"}]
+  set why [expr {$sheet eq {} ? "$shows, and nothing proves that it is the window the session had at that name: this line carries no proof of its window (it names no sheet with the word `sheet`: a close, a line of the place alone, or a line of a log written before sheets were named), and no line of the log before it has proven $win" :
+    $here eq {} ? "$win, which showed $sheet in the session that wrote the log, is not open here" :
+    !$named ? "$win shows $here here, and showed $sheet in the session that wrote the log" :
+    "$shown tabs or windows here show $sheet, the sheet that $win showed in the session that wrote the log"}]
+  catch { after idle [list after idle [list replay_short_say {The replay stopped at a line that names a window}]] }
+  return -code error "$line: the line was not carried out. The replay has gone on at a line of a Waveforms window that could not be given again, so a tab or window can have another name here than in the session that wrote the log, and $why. Nothing was closed, drawn or changed by this line. Do this step yourself in the tab or window it was meant for, then give the lines after this one by hand."
+}
+proc replay_order_line {level line} {
+  if {$level || ![info exists ::replay_quit(live)] || !$::replay_quit(live)} { return {} }
+  set n 0
+  if {[catch { foreach {wp f} [xschem tab_list] { if {[catch {wviewer::token_for_canvas $wp} t] || $t eq {}} { incr n } } }]} { set n 2 }
+  if {$::replay_passed && $n > 1} {
+    catch { after idle [list after idle [list replay_short_say {The replay stopped at a line that names no window}]] }
+    return -code error "$line: the line was not carried out. The replay has gone on at a line of a Waveforms window that could not be given again, so the tabs and windows can stand in another order here than in the session that wrote the log, and this line goes by that order with $n schematic tabs or windows open here. Nothing was closed or changed by this line. Do this step yourself in the tab or window it was meant for, then give the lines after this one by hand."
+  }
+  set ::replay_places {}
+  return {}
+}
 proc replay_runs_work_left {} {
   if {[info exists ::ase::ui::runlines] && [llength $::ase::ui::runlines]} { return 1 }
   for {set i [expr {[info frame] - 1}]} {$i >= 1} {incr i -1} {
@@ -27965,6 +28036,8 @@ proc replay_runs_say {} {
             {lines were held back because a simulation was running in their run directory}
     refused {request was refused because a simulation was already running (give it again by hand when that simulation has ended)}
             {requests were refused because a simulation was already running (give them again by hand when that simulation has ended)}
+    passed  {line of a Waveforms window was passed (that window is not open here)}
+            {lines of a Waveforms window were passed (that window is not open here)}
   } {
     if {![dict exists $kinds $k]} { continue }
     set c [dict get $kinds $k]
@@ -28325,6 +28398,7 @@ proc replay_unsaved_ask {path} {
 proc replay_quit_arm {{path {}}} {
   global replay_quit replay_quit_files
   set old [array get replay_quit]
+  if {![info exists replay_quit(live)] || !$replay_quit(live)} { set ::replay_places {} ; set ::replay_passed 0 }   ;# issue 2358
   if {![info exists replay_quit(live)] || !$replay_quit(live)} { set ::replay_unsaved_at_start [replay_unsaved_windows] }
   array set replay_quit {live 1 asking 0 taken 0 stopped 0}
   lappend replay_quit_files [file normalize $path]

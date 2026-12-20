@@ -209,13 +209,16 @@ tabs the session ended with.
 - Where no window can ask (no display) each door closes nothing and says one sentence that
   names the command that closes unasked (`wviewer::close_tab`, `wviewer::close`). No
   Waveforms window exists there, so no key reaches it.
-- A marker set with the key `m` writes a line to the session log at which a replay stops
-  (older, not this issue's; measured beside part 1).
-- A session log that closes a Waveforms window which only a run's end had opened cannot be
-  given again past that close: a replay starts no simulation, so that window is not there,
-  and the replay stops at the close and carries out no later line. Older than this issue
-  (the code before it writes the same lines and stops at the same close); a question and
-  its `Cancel` write no line and add nothing to it.
+- A marker set with the key `m` wrote a line to the session log at which a replay stopped
+  (older, not this issue's; measured beside part 1). Cured by issue 2358: the line names its
+  Waveforms window, and a replay that has no such window passes it with a note.
+- A session log that closed a Waveforms window which only a run's end had opened could not
+  be given again past that close. Cured by issue 2358 for a log written from then on: the
+  close is one line that names the Waveforms window, and a replay that has no such window
+  passes it with a note and goes on. A log written before holds the engine's line for that
+  close, which names a place: where that place is not open the replay stops there as it
+  did; where it is a schematic window here, that window is closed, as it was (issue 2358,
+  What a log written before does).
 - A box that asks again is moved only when the pointer is over where its row of buttons
   would be (the closing button was clicked); asked again by a key with the pointer
   elsewhere, it comes up where the first one stood, and `Cancel` holds the keyboard.

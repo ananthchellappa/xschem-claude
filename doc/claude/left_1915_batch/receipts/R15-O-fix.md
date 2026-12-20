@@ -3820,3 +3820,1647 @@ The whole regression was not run (not this pass's to run).
   folder is empty; autosave files in the copy: 0.
 - `git status --short` of the copy: 18 lines, the same files. This pass's changes against
   `snap_O11`: `p12/pass.diff`; of `src/xschem.tcl` alone: `p12/pass_xschem.diff`.
+
+# Part 4: a replay goes on where its session went on: four lines of the session log (issue 2358)
+
+Cards 575, 597, 740, 793. Built in the copy `/home/analog/g15o4` (a linked worktree at
+`9b493e7ff`); records in `/home/analog/gbs15/R15/O/p10/o4/`. Issue file:
+`doc/claude/issues/2358-a-replay-goes-on-where-its-session-went-on-four-lines-of-the-session-log.md`.
+Suite: `tests/headless/test_a_replay_goes_on_where_its_session_went_on_2358.tcl`.
+
+**Read with the repair pass at the end of this file** (`# Part 4, repair pass`). That pass
+took the answered close out whole: `close_discard_answered()`, `close_question_off()`,
+`replay_close_line_force`, the word `force` on `xschem new_schematic destroy`, the change
+of `replay_quit_of_file` and of the `exit` branch, the rows `A-*` of the suite and the turn
+of rows `C3` and `C4` of the tab bar's suite are no longer in the tree. Every sentence of
+this part about them (item 4 of What is built, the `A-*` rows, choices 2 and 10, finding
+F6, the mutants' red `A-*` rows, the rows `C3` and `C4` under Rows of other suites turned)
+records what the first pass built, not what stands. The figure of this part for the code
+before (`32 FAILED (22 passed)`) is of the suite of 54 rows as it stood then; the suite of
+55 rows as it was handed back measured `34 FAILED (21 passed)` there (the second reader's
+run); the figure for the suite as it stands now is in the repair pass's section.
+
+Every proc and C function changed or added:
+
+- `src/draw.c`: `graph_marker_log()` (new, the one writer of a marker's line); its callers
+  `graph_marker_add_record()`, `graph_marker_delete_1()`, `graph_marker_delete_all()`,
+  `graph_marker_move()`, `graph_marker_anchor_at()`, `graph_marker_label_offset()` (each
+  `log_action("xschem graph_marker ...")` became a call of it).
+- `src/xinit.c`: `close_discard_answered()`, `close_question_off()`,
+  `wave_viewer_was_open()` (new); `destroy_window()`, `destroy_tab()` (changed).
+- `src/scheduler.c`: `replay_line_of_door()` (new); the `new_schematic` branch of
+  `xschem_cmds_n()` (the word `sheet` of `switch`, the word `force` of `destroy`); the
+  `exit` branch of `xschem_cmds_e()` (tells the close that its question was answered);
+  `xschem set wave_viewer` in `xschem_cmds_s()` (marks that a Waveforms window took a
+  place); `xschem get wave_viewer_was_open` in `xschem_cmds_g()` (new getter).
+- `src/util.c`: `log_front_due()` (the word `sheet`).
+- `src/xschem.tcl`: `replay_line_passed`, `replay_close_line_force` (new); `tab_line_log`
+  (the word `sheet`), `replay_runs_say` (the kind `passed`), `replay_quit_of_file` (it
+  steps over the frames of `replay_close_line_force` as it does over those of
+  `replay_quit_line_force`: F6).
+- `src/wave_viewer.tcl`: `wviewer::marker`, `wviewer::marker_line_head` (new);
+  `wviewer::close` (an unknown name at a replay is passed with a note),
+  `wviewer::close_window_go` (the corner's and the menu's arms write `wviewer::close
+  <name>`).
+- `src/xschem.h`: three prototypes. `doc/xschem_man/developer_info.html`: the two words.
+- `src/startup_quiz_bank.tcl`: one question, `replay-passes-waveforms-window-lines`
+  (topic `Where a replay stops`, now six).
+
+## Measured first, on the code before (real keys, a private display, the tabs on, the Cadence key file, the log given again in a second xschem)
+
+Records `why1.txt` to `why4.txt`, `why_before.txt`, `why_q1.txt`, `why_q2.txt`.
+
+1. Marker (key `m` over a waveform): the log held `xschem graph_marker add_at 0 0 0 10
+   <x> <y>`. Given again with no Waveforms window: answer 1, no word, the line carried out
+   by the sheet in front. With the Waveforms window open and the sheet in front: 0 markers
+   there. On a read-only sheet each of the five marker lines stops the replay
+   (`scheduler_readonly_reject`).
+2. Close of the Waveforms window: Ctrl-q wrote `xschem new_schematic destroy .x1.drw` and
+   `wviewer::close ms/tbv/s1`; File > `Close Window` and the corner the destroy line alone.
+   Given again: answer 0, stopped at the destroy line. With a second schematic window made
+   after the Waveforms window: the destroy line CLOSED THE SCHEMATIC WINDOW, the later wire
+   was drawn in the main sheet, answer 1 (Finding F1).
+3. Name differs: the second window's line `xschem new_schematic switch .x2.drw t2.sch`
+   stopped the fresh replay with issue 2232's sentence.
+4. Answered close: the door table is in the issue file (every door, every answer). The six
+   answers that let the window go wrote the bare destroy line and the replay stood at
+   `t2.sch: UNSAVED data: want to exit?`.
+5. File > `Quit Xschem` with the second window unsaved (measured on the new code; the quit's
+   lines were not touched): Cancel `# declined: quit_xschem`; No `xschem exit closewindow
+   force` (the replay asks the quit's box at that line, issue 2169's rule; answered Cancel
+   it stops); Yes the window's line, `xschem save`, `xschem exit closewindow force` (the
+   replay saves and ends xschem).
+
+The viewer's family: the list `FAM` of the suite (every `wviewer::` line that
+`wviewer::log_action` writes, and `xschem graph_axis_zoom`), each alone in a file, given
+again with no Waveforms window, on a sheet that can be edited and on a read-only one:
+none stopped (rows `FW`, `FRO`; green on the code before too). The lines that stopped
+were the five marker lines and the close.
+
+## What is built
+
+1. `graph_marker_log()` asks `wviewer::marker_line_head` for the head of the line: in a
+   Waveforms window `wviewer::marker <name>`, elsewhere `xschem graph_marker`.
+   `wviewer::marker` carries the words out in its window (`wviewer::with_edit`) and gives
+   the front back (`enter_ctx`/`leave_ctx`); for a name that is not open, as a line of a
+   replayed file (`info level` 1), it calls `replay_line_passed`.
+2. `destroy_window()` writes no line for a Waveforms window; `wviewer::close_window_go`
+   writes `wviewer::close <name>` at the corner and the menu as the key's arm did.
+   `wviewer::close` of a name that is not open, as a line of a replayed file, calls
+   `replay_line_passed` and answers 0 as before.
+3. `log_front_due()` and `tab_line_log` end the window's line with `sheet` where
+   `wave_viewer_was_open()` is 1. The `new_schematic` branch: `switch <name> <file>
+   sheet`, the name not open, the line met by the replay door (`replay_line_of_door()`):
+   one window with that file comes in front; two or more stop with the new sentence; none
+   stops with the old one.
+4. `destroy_window()` and `destroy_tab()`: a close whose question was answered (their own
+   box, or the `exit` branch's `force` over unsaved work, told by
+   `close_discard_answered()`) at the top level writes `xschem exit force` for the window
+   in front and `xschem new_schematic destroy <window> force` for another; the reader's
+   arm of that word closes with no question (`close_question_off()`) after
+   `replay_close_line_force` has refused it over work that was unsaved before the replay.
+5. `replay_line_passed`: the note (`replay_say ... note`), counted as the kind `passed`
+   (`replay_run_refused`), which `replay_runs_say` names in the end sentence and the short
+   line counts.
+
+## Rows, and how each was seen red
+
+The whole suite on the code before: a before-build made as `git -C
+/home/analog/dev/xschem-claude worktree add --detach /home/analog/g15o4b 9b493e7ff`,
+configured, `make -C src` (behind the guard), the suite copied in and started by that
+tree's own `tests/headless/run_suites.sh` on the display arm; the worktree was removed
+right after (`git -C /home/analog/dev/xschem-claude worktree remove --force
+/home/analog/g15o4b`). Verdict: `RESULT: 32 FAILED (22 passed)` (`before_final_disp.out`,
+every child's report and log in `why_before_final.txt`).
+
+Red on the code before (32): `X1`, `M1`, `M2`, `M3`, `M4`, `FW`, `FRO`, `CK1`, `CK2`, `CM1`,
+`CM2`, `CC1`, `CC2`, `CN1`, `N1`, `N2`, `N3`, `N4`, `N7`, `A-KEY-NOa`, `A-KEY-NOb`,
+`A-MENU-OKa`, `A-MENU-OKb`, `A-CORNER-OKa`, `A-CORNER-OKb`, `A-TABKEY-NOa`, `A-TABKEY-NOb`,
+`A-TABMENU-OKa`, `A-TABMENU-OKb`, `A-TABFILE-OKa`, `A-TABFILE-OKb`, `A-OTHER`.
+(`FW` and `FRO` are red there by the four `wviewer::marker` lines of the list alone, which
+the code before does not know; no other line of the family stopped.)
+
+Green on the code before, the guards (22): `FO`, `CM3`, `N5`, `N6`, `A-OLD`, `Z`, and the
+`Cancel` and `Yes` rows of every door (`A-KEY-CANCELa/b`, `A-KEY-YESa/b`,
+`A-MENU-CANCELa/b`, `A-CORNER-CANCELa/b`, `A-TABKEY-CANCELa/b`, `A-TABKEY-YESa/b`,
+`A-TABMENU-CANCELa/b`, `A-TABFILE-CANCELa/b`).
+
+An earlier form of the suite on the code before (in this copy, before any edit):
+`RESULT: 43 FAILED (11 passed)` (`before_disp.out`); its rows were reshaped since (the
+first line of three sessions, row `N7` by the tab key, the word `sheet` only beside a
+Waveforms window), so the figure above is the one that counts.
+
+Mutants on the display arm (each applied to the copy, the suite run, the files put back
+from saved copies and compared; `mut/mutants.verdict`):
+
+```
+note | FAIL     | test_a_replay_goes_on_where_its_session_went_on_2358 run 1/1  RESULT: 5 FAILED (49 passed) | red: X1 M2 CK2 CM2 CC2 
+front | FAIL     | test_a_replay_goes_on_where_its_session_went_on_2358 run 1/1  RESULT: 1 FAILED (53 passed) | red: M3 
+closeline | FAIL     | test_a_replay_goes_on_where_its_session_went_on_2358 run 1/1  RESULT: 5 FAILED (49 passed) | red: CM1 CM2 CC1 CC2 CM3 
+always | FAIL     | test_a_replay_goes_on_where_its_session_went_on_2358 run 1/1  RESULT: 5 FAILED (49 passed) | red: A-KEY-YESa A-TABKEY-NOa A-TABKEY-YESa A-TABMENU-OKa A-TABFILE-OKa 
+two | FAIL     | test_a_replay_goes_on_where_its_session_went_on_2358 run 1/1  RESULT: 1 FAILED (53 passed) | red: N4 
+make back rc=0
+files as saved
+MUTANTS-END 04:57:01
+```
+
+`note`: `replay_line_passed` says and counts nothing. `front`: `wviewer::marker` does not
+give the front back. `closeline`: the corner's and the menu's arms of
+`wviewer::close_window_go` write no line. `always`: `tab_line_log` ends every line with
+`sheet`. `two`: with two windows on the sheet the last one is taken (a C mutant, rebuilt
+and built back). Not run as mutants: the finder by the sheet, the writers of the answered
+line in `destroy_window()` and `destroy_tab()`, the engine's silence for a Waveforms
+window, the writers never writing the word: the rows that hold them are red on the code
+before (`N2`, `N3`, `N7`; the `A-*-NO*` and `A-*-OK*` rows; `CK1`, `CM1`, `CC1`, `CN1`).
+
+Row `A-GUARD` was added last. Red on the copy as it stood before its repair
+(`g1_disp.out`: `RESULT: 1 FAILED (54 passed)`; the report: `door raised 0 answer {1}`,
+`said 0`, `session places 1 ...`: the forced close TOOK the window that held unsaved work
+before the replay began, F6).
+
+## Rows of other suites turned (each with its reason beside it)
+
+- `test_wave_snap.tcl` `SZS8`, `SZS9`: they read the words `log_action("xschem
+  graph_marker add_at ...` in `src/draw.c`; the words now stand in the calls of
+  `graph_marker_log()`. What they pin (the position in the line) is as it was.
+- `test_window_line_at_change_of_front_2313.tcl` `VAa`, `VDa`, `VSa`, `VBa`, `VCa`: the
+  window's lines written after a Waveforms window took a place end with `sheet`. `VSb`:
+  said that the fresh replay STOPS at the second window's line; it now finds the window by
+  its sheet and ends as the session. `VCa`, `VCb` (a stand-in: a schematic window with the
+  viewer's mark, closed through the engine alone): no close line is written, and given
+  again the stand-in's sheet stays open; written out of `road` with the reason.
+- `test_held_click_in_scope_close_tab_beside_viewer_2328.tcl` `T5`, `T6`: the tabs' lines
+  beside a Waveforms window end with `sheet`.
+- `test_tab_bar_doors_write_their_lines_2292.tcl` `V8`: the same word. `C3`: the tab menu's
+  `Close tab` on an edited tab answered OK wrote `xschem new_schematic destroy .x1.drw`; it
+  now writes `xschem exit force`. `C4`: said that the log given again asks its box again
+  (the stand-in counted one box); it asks none.
+
+## Choices of my own (each a card)
+
+1. The word `sheet` is written ONLY in an xschem where a Waveforms window took a place
+   (`wave_viewer_was_open()`). My first cut wrote it on every window's and tab's line: about
+   forty registered suites pin such lines, and every log would have changed. Other option:
+   every line. Undo: drop the test of `wave_viewer_was_open(0)` in `log_front_due()` and
+   `tab_line_log`.
+2. The answered close is `xschem exit force` after the window's line (issue 2231's line
+   and its guard), not a new word on the destroy line; only the corner of a window that is
+   not in front gets `destroy <window> force`. Rule entries `2231` and `2232` of the owed
+   list are open: an answer there to the line's form applies to these doors too.
+3. The marker's line became the viewer's own (`wviewer::marker <name> ...`) through one C
+   writer; the sheet's graphs keep `xschem graph_marker ...`.
+4. All three doors of the Waveforms window's close write the one line `wviewer::close
+   <name>`; the engine's `xschem new_schematic destroy <place>` is no longer written for a
+   Waveforms window (it was the line that closed a schematic window, F1).
+5. By its sheet only where the name is NOT open, only for a line met by the replay door,
+   and with no note when found.
+6. Two or more windows with the sheet: the replay stops (new sentence).
+7. A passed line is counted in the end sentence and the short line as the kind `passed`.
+8. The note is said only for a line of a replayed file (`info level` 1) while a replay is
+   under way; a script's own `wviewer::close` of a name that is gone says nothing, as before.
+9. The other lines of the viewer's family are left with no note.
+10. One level down an answered close keeps its old line (the replay asks there).
+11. A new getter, `xschem get wave_viewer_was_open` (the Tcl writer needs the C flag).
+
+## What changed that nobody asked for
+
+- A Waveforms window closed through the engine alone (`xschem new_schematic destroy
+  <its place>` typed, or `xschem exit` typed with it in front) writes no engine line; the
+  typed line itself is in the log as typed.
+- `xschem get wave_viewer_was_open` exists.
+- `wviewer::marker` and `wviewer::marker_line_head` are new public procs of the viewer.
+
+## What a log written before does with the new code
+
+The marker's `xschem graph_marker ...` lines: as before (rows `FO`, and by reading). The
+Waveforms window's close as `xschem new_schematic destroy .x1.drw`: as before, F1's case
+included (not driven on the new code with an old log). A window's line without `sheet`:
+stops as it did (row `N6`). The bare destroy line over unsaved work: asks its box (row
+`A-OLD`).
+
+## Neighbouring states tried
+
+- The marker's log given again with the Waveforms window open and the sheet in front (row
+  `M3`): my first cut left the viewer in front after the marker and the next line
+  (`xschem delete`) was refused read-only; `wviewer::marker` now gives the front back.
+- A window's line where one, two and no window show the sheet (rows `N3`, `N4`, `N5`).
+- The corner of a second window that is not in front (row `A-OTHER`).
+- With no display (row `X1`, every arm): the passed lines, the notes in the output, exit 0.
+- `u` one key after the replay's end (rows `M2`, `C*2`, `A-*b`).
+
+## Gaps I know of
+
+Not driven in the user's form, door by door:
+- The Waveforms window was opened by the suite's calls (`wviewer::open`, a raw file
+  attached), not by a run of ASE-L; no simulation was started.
+- Typed lines went through the Command window's entry by `ciw_type` (the text put in, a
+  Return generated), not by real keys in that entry.
+- Menu entries (File > `Close schematic`, File > `Close Window`, File > `Quit Xschem`, the
+  tab menu's `Close tab`) were invoked by their own command, not by a real click on the
+  menu; the corner by the script the window manager's close button runs.
+- The second tab was made by the tab bar's `+` invoked, the tab changed by the real key
+  Shift-Tab (a real click on a tab beside a Waveforms window did not change the tab in my
+  harness: F4).
+- The replay door was the call `replay_action_log_run <file>` in the second xschem, not
+  Tools > `Replay action log...` by hand.
+- 1366x768, the user's own start line and settings, a home with a remembered window
+  place, the user's Windows X server: not driven.
+- The whole regression was not run (the brief says so).
+- Mutants: five were run (above); the other arms rest on the run on the code before.
+- `log_front_due()` (the C writer of the word, separate windows with the tabs off) is held
+  by rows `N1`, `N2` (a window made by Ctrl-n) and by issue 2313's rows `VA` to `VS`; with
+  the tabs off the new suite drives nothing.
+- A log of before with F1's case on the new code: not driven.
+- The close of a schematic window that asked nothing, after a Waveforms window took a
+  place (the issue file's second Limit): read, not driven.
+
+## Findings
+
+### F1 HIGH, older, on the item's road (cured for a log written from now on): a Waveforms window's close line closed a SCHEMATIC window when the log was given again
+
+A session: a Waveforms window, then a second schematic window (Ctrl-n), the Waveforms
+window closed, a wire in the second window. The close's line named the place `.x1.drw`,
+which in a fresh xschem is the second schematic window: the replay closed it, drew the
+wire in the main window's sheet and answered 1 with no word (`why_before.txt`, `nc`). Row
+`CN1`. A log written before still does this.
+
+### F2 MEDIUM, older, beside the item (not cured): a window made under the pointer before the session's first line of work gets its window's line in front of the line that makes it
+
+Ctrl-n as the very first thing of a session: the log began with `xschem new_schematic
+switch .x2.drw <folder>/untitled-1.sch` and only then `xschem new_schematic create_window
+{}`; a replay stops at the first line. Seen on the code before as well (`why_before.txt`,
+`nm/s`); it comes and goes with where the new window appears under the pointer. Issue
+2313's writer (`log_front_start()` notes the new window as known at an Enter before any
+line of work). My sessions begin with a wire typed for the main sheet. In the issue
+file's Limits.
+
+### F3 MEDIUM, older, beside the item (not cured, read not driven): a close that asked nothing still names the place
+
+After a Waveforms window took a place, `xschem new_schematic destroy .x2.drw` of a saved
+second window names a place that is another one in a fresh xschem; the replay stops there
+(`closed no tab or window`). The cure would be the same word and finder on the destroy
+line. In the issue file's Limits and Open 6.
+
+### F4 LOW, not understood, maybe my harness: beside a Waveforms window a real click on a tab's button gave a press and no release
+
+On the private display (openbox) a real click (XTEST) on the tab `Main`, with a Waveforms
+window open and a second tab in front: the press reached `.tabs.x0`, no release did, the
+button's command did not run and the tab did not change, in three tries (`why_a8.txt`:
+`leave x0 mode NotifyGrab`, `enter x0 mode NotifyUngrab`, `press on x0`, no `release
+x0`). The same real click changes the tab where no Waveforms window is open (rows
+`A-TAB*`). Row `N7` uses the real key Shift-Tab. Not looked into further.
+
+### F5 LOW, not understood, maybe my harness: the Command window's keyboard brought the Waveforms window in front
+
+In one of three like sessions, after the real pointer was moved into the main canvas, the
+keyboard given to the Command window made the Waveforms window the window in front again
+(five rounds, `why_a11.txt` line 89), and a typed wire was refused read-only. The kept
+questions `viewer_keys_focus_elsewhere` and `viewer_mirror_state_keys` are about this
+ground; nothing here touches them.
+
+### F6 HIGH, made by this part and cured in it: the guard of the forced close never refused
+
+`replay_close_line_force` asks `replay_quit_of_file` whether the line is a line of the
+replayed file; that proc walks the frames and stepped only over the quit lines' own procs,
+so from my guard it always answered 0 and `xschem new_schematic destroy <window> force`
+closed a window that held unsaved work BEFORE the replay began. Found by reading while the
+mutants ran; no row held it. Row `A-GUARD` (red first, above); `replay_quit_of_file` now
+steps over the guard's frames too. The quit lines' suites were run again after it.
+
+## What the driver must decide
+
+1. The word `sheet` only where a Waveforms window took a place (built), or on every line.
+2. The answered close as `xschem exit force` (built; rule entries 2231 and 2232 are open),
+   or a word on the destroy line.
+3. F3: the close that asked nothing after a Waveforms window: cure it the same way, or leave.
+4. F2: the window's line in front of the line that makes its window: an item of its own?
+5. The passed line counted in the short line (built), or noted in the Command window only.
+6. Rows `VCa`, `VCb` of issue 2313's suite turned (a stand-in's close writes no line now).
+
+## Cards
+
+- Choices 1 to 11 above, each: asked; chosen; the other option; how to undo (choice 1 and
+  2 carry theirs; the others undo by taking the named arm out).
+- F1 to F5.
+
+## The build and the runs on the copy as it stands
+
+`make -C src` behind the guard: rc 0 each time (`make1.out`, `make2.out`; the last one after
+the mutants, `mut/make_back.out`); the warnings are the older ones (`actions.c`, `util.c`,
+`token.c`: const qualifiers). Every run is `tests/headless/run_suites.sh` behind the guard,
+niced, `env -u DISPLAY AUDIT_DISPLAY=private` (my `run.sh`); a suite's output is
+`fam_<suite>_<arm>.out`.
+
+The new suite, three arms: `--nogui` ALL PASS (2 checks: `X1`, `Z`; the other rows need a
+display; one `skip:` line names them), display ALL PASS (55 checks), `--logdir` ALL PASS
+(55 checks); in the first two batches below the figure is 54, before row `A-GUARD` was
+added. The suite prints the whole line `OVERALL: ok (<n> checks)` before its `RESULT:`
+line on each arm.
+
+First batch (`batch1.verdict`):
+
+| suite | arm | verdict |
+|---|---|---|
+| `test_a_replay_goes_on_where_its_session_went_on_2358` | `--nogui` | PASS RESULT: ALL PASS (2 checks) |
+| `test_a_replay_goes_on_where_its_session_went_on_2358` | `--logdir` | PASS RESULT: ALL PASS (54 checks) |
+| `test_a_replay_goes_on_where_its_session_went_on_2358` | display | PASS RESULT: ALL PASS (54 checks) |
+| `test_wave_snap` | `--nogui` | PASS RESULT: ALL PASS (64 checks) |
+| `test_wave_snap` | display | PASS RESULT: ALL PASS (106 checks) |
+| `test_window_line_at_change_of_front_2313` | display | PASS RESULT: ALL PASS (74 checks) |
+| `test_wave_close_tab_asks_2306` | `--nogui` | PASS RESULT: ALL PASS (9 checks) |
+| `test_wave_close_tab_asks_2306` | display | PASS RESULT: ALL PASS (57 checks) |
+| `test_held_click_in_scope_close_tab_beside_viewer_2328` | `--nogui` | PASS RESULT: ALL PASS (15 checks) |
+| `test_held_click_in_scope_close_tab_beside_viewer_2328` | display | FAIL RESULT: 2 FAILED (24 passed) |
+| `test_form_given_up_is_no_live_line_2329` | display | PASS RESULT: ALL PASS (57 checks) |
+| `test_log_ends_as_session_2241` | `--nogui` | PASS RESULT: ALL PASS (10 checks) |
+| `test_log_ends_as_session_2241` | display | PASS RESULT: ALL PASS (10 checks) |
+| `test_log_lines_replay_as_the_session_went_2232` | `--nogui` | PASS RESULT: ALL PASS (9 checks) |
+| `test_log_lines_replay_as_the_session_went_2232` | display | PASS RESULT: ALL PASS (8 checks) |
+| `test_close_schematic_ok_writes_discard_line_2231` | `--nogui` | PASS RESULT: ALL PASS (4 checks) |
+| `test_close_schematic_ok_writes_discard_line_2231` | display | PASS RESULT: ALL PASS (3 checks) |
+| `test_tab_bar_doors_write_their_lines_2292` | display | FAIL RESULT: 3 FAILED (46 passed) |
+| `test_replay_end_sentence_names_each_kind_2299` | `--nogui` | PASS RESULT: ALL PASS (6 checks) |
+| `test_replay_end_sentence_names_each_kind_2299` | display | PASS RESULT: ALL PASS (6 checks) |
+| `test_startup_quiz` | `--nogui` | PASS RESULT: ALL PASS (838 checks) |
+| `test_startup_quiz` | display | PASS RESULT: ALL PASS (923 checks) |
+| `test_startup_quiz` | `--logdir` | PASS RESULT: ALL PASS (923 checks) |
+| `test_close_other_window_1720` | display | PASS RESULT: ALL PASS (137 checks) |
+| `test_wave_grid` | `--nogui` | PASS RESULT: ALL PASS (525 checks) |
+| `test_wave_grid` | display | PASS RESULT: ALL PASS (782 checks) |
+| `test_replay_door_asks_once_over_unsaved_work_2240` | `--nogui` | PASS RESULT: ALL PASS (7 checks) |
+| `test_replay_door_asks_once_over_unsaved_work_2240` | display | PASS RESULT: ALL PASS (44 checks) |
+| `test_typed_replay_asks_at_quit_line_2229` | `--nogui` | PASS RESULT: ALL PASS (4 checks) |
+| `test_typed_replay_asks_at_quit_line_2229` | display | PASS RESULT: ALL PASS (21 checks) |
+
+The two FAIL lines of the first batch are the rows `T5`, `T6` of issue 2328's suite and
+`C3`, `C4`, `V8` of issue 2292's suite as they stood before I turned them (above); both
+suites are green in the second batch.
+
+Second batch (`batch2.verdict`):
+
+| suite | arm | verdict |
+|---|---|---|
+| `test_tab_bar_doors_write_their_lines_2292` | display | PASS RESULT: ALL PASS (49 checks) |
+| `test_held_click_in_scope_close_tab_beside_viewer_2328` | display | PASS RESULT: ALL PASS (26 checks) |
+| `test_last_tab_close_empties_undo_2002` | `--nogui` | PASS RESULT: ALL PASS |
+| `test_last_tab_close_empties_undo_2002` | display | PASS RESULT: ALL PASS |
+| `test_exit_without_display_keeps_autosave_2173` | `--nogui` | PASS RESULT: ALL PASS (13 checks) |
+| `test_exit_without_display_keeps_autosave_2173` | display | PASS RESULT: ALL PASS (2 checks) |
+| `test_replayed_quit_line_asks_2169` | `--nogui` | PASS RESULT: ALL PASS (13 checks) |
+| `test_replayed_quit_line_asks_2169` | display | PASS RESULT: ALL PASS (32 checks) |
+| `test_tab_line_that_makes_none_stops_replay_2252` | `--nogui` | PASS RESULT: ALL PASS (12 checks) |
+| `test_tab_line_that_makes_none_stops_replay_2252` | display | PASS RESULT: ALL PASS (38 checks) |
+| `test_wave_delete_keeps_windows_2221` | `--nogui` | PASS RESULT: ALL PASS (4 checks) |
+| `test_wave_delete_keeps_windows_2221` | display | PASS RESULT: ALL PASS (76 checks) |
+| `test_wave_keep_selected_2161` | `--nogui` | PASS RESULT: ALL PASS (7 checks) |
+| `test_wave_keep_selected_2161` | display | PASS RESULT: ALL PASS (84 checks) |
+| `test_run_from_session_keeps_windows_2122` | `--nogui` | PASS RESULT: ALL PASS (1 checks) |
+| `test_run_from_session_keeps_windows_2122` | display | PASS RESULT: ALL PASS (10 checks) |
+| `test_menu_tick_value_in_log_2327` | `--nogui` | PASS RESULT: ALL PASS (6 checks) |
+| `test_menu_tick_value_in_log_2327` | display | PASS RESULT: ALL PASS (40 checks) |
+| `test_wave_tabs` | `--nogui` | PASS RESULT: ALL PASS (56 checks) |
+| `test_wave_tabs` | display | PASS RESULT: ALL PASS (177 checks) |
+| `test_wave_subwindows` | `--nogui` | PASS RESULT: ALL PASS (302 checks) |
+| `test_wave_subwindows` | display | PASS RESULT: ALL PASS (610 checks) |
+| `test_wave_viewer` | display | PASS RESULT: ALL PASS (538 checks) |
+| `test_close_button_quits_1997` | display | PASS RESULT: ALL PASS (15 checks) |
+| `test_quit_asks_first_1978` | `--nogui` | PASS RESULT: ALL PASS (23 checks) |
+| `test_quit_asks_first_1978` | display | PASS RESULT: ALL PASS (38 checks) |
+| `test_ase_saved_results_1705` | `--nogui` | PASS RESULT: ALL PASS (85 checks) |
+| `test_ase_saved_results_1705` | display | PASS RESULT: ALL PASS (98 checks) |
+| `test_registered_banner_1626` | `--nogui` | PASS RESULT: ALL PASS (10 checks) |
+| `test_issue_stamp` | `--nogui` | PASS RESULT: ALL PASS (102 checks) |
+| `test_home_isolation` | `--nogui` | PASS RESULT: ALL PASS (123 checks) |
+| `test_fluid_capture_1817` | `--nogui` | PASS RESULT: ALL PASS |
+| `test_fluid_capture_1817` | display | PASS RESULT: ALL PASS |
+| `test_no_untitled_litter` | `--nogui` | PASS RESULT: ALL PASS (30 checks) |
+| `test_no_untitled_litter` | display | PASS RESULT: ALL PASS (31 checks) |
+
+Third batch, after the last source change (the guard's repair in `replay_quit_of_file`, a
+comment in `src/scheduler.c`; rebuilt, `make3.out`, rc 0), `batch3.verdict`:
+
+| suite | arm | verdict |
+|---|---|---|
+| `test_a_replay_goes_on_where_its_session_went_on_2358` | display | PASS RESULT: ALL PASS (55 checks) |
+| `test_a_replay_goes_on_where_its_session_went_on_2358` | `--nogui` | PASS RESULT: ALL PASS (2 checks) |
+| `test_a_replay_goes_on_where_its_session_went_on_2358` | `--logdir` | PASS RESULT: ALL PASS (55 checks) |
+| `test_startup_quiz` | `--nogui` | PASS RESULT: ALL PASS (838 checks) |
+| `test_startup_quiz` | display | PASS RESULT: ALL PASS (923 checks) |
+| `test_startup_quiz` | `--logdir` | PASS RESULT: ALL PASS (923 checks) |
+| `test_typed_replay_asks_at_quit_line_2229` | `--nogui` | PASS RESULT: ALL PASS (4 checks) |
+| `test_typed_replay_asks_at_quit_line_2229` | display | PASS RESULT: ALL PASS (21 checks) |
+| `test_replay_door_asks_once_over_unsaved_work_2240` | `--nogui` | PASS RESULT: ALL PASS (7 checks) |
+| `test_replay_door_asks_once_over_unsaved_work_2240` | display | PASS RESULT: ALL PASS (44 checks) |
+| `test_replayed_quit_line_asks_2169` | `--nogui` | PASS RESULT: ALL PASS (13 checks) |
+| `test_replayed_quit_line_asks_2169` | display | PASS RESULT: ALL PASS (32 checks) |
+| `test_log_lines_replay_as_the_session_went_2232` | `--nogui` | PASS RESULT: ALL PASS (9 checks) |
+| `test_log_lines_replay_as_the_session_went_2232` | display | PASS RESULT: ALL PASS (8 checks) |
+| `test_close_schematic_ok_writes_discard_line_2231` | `--nogui` | PASS RESULT: ALL PASS (4 checks) |
+| `test_close_schematic_ok_writes_discard_line_2231` | display | PASS RESULT: ALL PASS (3 checks) |
+| `test_tab_bar_doors_write_their_lines_2292` | display | PASS RESULT: ALL PASS (49 checks) |
+| `test_window_line_at_change_of_front_2313` | display | PASS RESULT: ALL PASS (74 checks) |
+| `test_registered_banner_1626` | `--nogui` | PASS RESULT: ALL PASS (10 checks) |
+| `test_no_untitled_litter` | `--nogui` | PASS RESULT: ALL PASS (30 checks) |
+
+The gate's own rule over the new suite's whole output (through `gated_xschem.sh`, read
+with `banner_complete` and `banner_died` of `tests/banner_rule.tcl`; `banner.verdict`):
+`--nogui`: `banner_complete 1 banner_died 0`, `OVERALL: ok (2 checks)`; display:
+`banner_complete 1 banner_died 0`, `OVERALL: ok (55 checks)`.
+
+Run `g2_disp.out` (the suite with row `A-GUARD` after the guard's repair): ALL PASS (55
+checks).
+
+`tclsh tests/headless/issue_stamp.tcl`: `ISSUE-STAMP: ok (0 problems)`.
+`tclsh /home/analog/gbs15/R15/check_lists.tcl /home/analog/g15o4`: `hcases: 614 entries, last=headless/test_no_untitled_litter, dups=0`; `dcases: 608 entries, last=headless/test_no_untitled_litter, dups=0`; `quiz: complete=1 questions=641 dups=`; `stray entries outside the lists: 0`.
+
+Not run: the whole regression. Not registered, not run: `test_wave_markers` (issue 1488's
+stall under `run_suites.sh`), `test_close_window_force`, `test_pristine_untitled_viewer_0172`,
+`test_cadence_window_hop_log`. The suites I ran are the ones a grep of `tests/` found for
+the literals and procs I changed (`graph_marker add_at`, `new_schematic destroy .x`,
+`xschem exit force`, `new_schematic switch <window> <file>` beside a Waveforms window,
+`wviewer::close`, `close_window_go`, `replay_runs_say`); a suite that builds such a line
+from variables would not be found that way.
+
+## Join notes
+
+- `src/xschem.tcl`: `tab_line_log` (issues 2171, 2292, 2313 touch it), `replay_runs_say`
+  (issue 2299's list of kinds: one more pair at its end). `replay_quit_of_file` (issues 2229
+  and 2232: the list of procs it steps over has one more name, and a second pattern beside
+  `*::replay_quit_line*`). `src/xinit.c`:
+  `destroy_window()`, `destroy_tab()` (issues 2231, 2232, 2313's `log_front_loan`).
+  `src/scheduler.c`: the `new_schematic` branch (issue 2232's fence stands before the new
+  block; the new block runs only with the word `sheet`). `src/util.c`: `log_front_due()`.
+- Before a merge: `/usr/bin/grep -n 'wave_viewer_was_open\|graph_marker_log\|replay_line_passed\|replay_place_arm\|replay_place_named\|replay_close_line_place' src/*.c src/*.h src/*.tcl`.
+- `tests/run_regression.tcl`: one line in each list, before `"headless/test_no_untitled_litter"]`.
+- No pass, ruling, card or role label stands in a source comment or a suite.
+
+## About my own runs
+
+- Begun 03:17:14 by `date` (19 December); ended 08:12: about 135 minutes of my own
+  work (the rest of that span I stood at the guard). The guard (`ok_to_run.sh`) held me twice behind a HOLD file: from 04:59 to 06:29 (about 90 minutes; I wrote papers for about 12 of them) and from 06:35 to 08:00 (about 86 minutes); every other start went through at once.
+- One run (`g1_disp.out`, two minutes) began at 04:57:02, as the HOLD file of 04:57
+  appeared: the guard had let it through a moment before, and it ran beside the start of
+  that whole run.
+- Every build, suite and xschem start went through `ok_to_run.sh`, niced, one process tree
+  at a time (a batch runs its suites one after another), `TMPDIR=/home/analog/t15/o4`,
+  `env -u DISPLAY AUDIT_DISPLAY=private`. Real keys only on that private display. Nothing
+  was started on the user's screen. No `kill`, no signal, no agent of my own; no
+  permission check refused a step.
+- The before-build `/home/analog/g15o4b` was a linked worktree of the user's tree's
+  history (`df -h /mnt/c`: 182G free before), removed with `worktree remove --force`.
+- `/tmp/Xschem.log*`: the newest is `18 23:57:57` (`/tmp/Xschem.log.5`) before my first
+  start and after my last: none written. Autosave files (`*~.sch`, `*~.sym`) in the copy
+  outside the suites' scratch: 0 before, 0 after. No schematic of the tree was saved. My
+  temp folder is empty.
+- No commit; `NUMBERING.md` not touched; `~/.xschem` not read or written (the suite's
+  second xschems start with `--rcfile` of their own and the Cadence key file of the tree).
+- Not read whole: `doc/claude/TEST_LESSONS.md` (its headings and section 5's rules as
+  CLAUDE.md gives them). `bash tests/headless/owed.sh show` was read (not changed): the
+  kept entries `viewer_keys_focus_elsewhere` and `viewer_mirror_state_keys` stand and
+  nothing here settles them; rule entries `2231`, `2232`, `2169` and `1619` stand.
+- `git status --short` of the copy:
+
+```
+ M doc/claude/issues/2306-waveform-viewer-ctrl-w-asks-before-it-closes-a-tab-that-holds-hand-work.md
+ M doc/claude/issues/2313-session-log-with-separate-windows-the-window-a-hand-brings-in-front-has-its-line.md
+ M doc/claude/left_1915_batch/receipts/R15-O-fix.md
+ M doc/xschem_man/developer_info.html
+ M src/draw.c
+ M src/scheduler.c
+ M src/startup_quiz_bank.tcl
+ M src/util.c
+ M src/wave_viewer.tcl
+ M src/xinit.c
+ M src/xschem.h
+ M src/xschem.tcl
+ M tests/headless/test_held_click_in_scope_close_tab_beside_viewer_2328.tcl
+ M tests/headless/test_tab_bar_doors_write_their_lines_2292.tcl
+ M tests/headless/test_wave_snap.tcl
+ M tests/headless/test_window_line_at_change_of_front_2313.tcl
+ M tests/run_regression.tcl
+?? doc/claude/issues/2358-a-replay-goes-on-where-its-session-went-on-four-lines-of-the-session-log.md
+?? tests/headless/test_a_replay_goes_on_where_its_session_went_on_2358.tcl
+```
+
+## Lessons (for the ledger; `doc/claude/TEST_LESSONS.md` is not touched by this part)
+
+- A session whose FIRST line of work is a door that makes a window under the pointer can
+  write that window's line in front of the door's line (F2): begin a logged session with a
+  line of work in the main sheet.
+- A line typed in the Command window goes to the window in front: give the canvas the
+  pointer AND the keyboard first, and open a Waveforms window after the first typed line
+  (F5).
+- A real click on a tab's button beside a Waveforms window may give no release (F4): use
+  the tab's real key.
+- A row that reads a C literal (`SZS8`, `SZS9`) turns when the literal moves to a helper:
+  grep `tests/` for the format string before moving a `log_action` call.
+- A change of what one log line holds has a wide reach: about forty suites pin a window's
+  or a tab's line. Narrow the writer to the state that needs the new word.
+
+# Part 4, repair pass: the answered close out; a close line closes only the window the log named; the finder where the name is open (issue 2358)
+
+The second reader's verdict on part 4 was DOES NOT HOLD: four HIGH (two made by the part: a
+line of the part's own log closed another window than the session closed and let its
+unsaved wire go; the new word `force` on a destroy line let unsaved work go with no box
+when typed or run from a script; two older: an older log's close line of a Waveforms window
+closed a schematic window, and a close that asked nothing closed another window than the
+session's), three MEDIUM, two LOW (`/home/analog/gbs15/driver/verify15_O4.md`). This pass
+carries out the driver's six points on it (`/home/analog/gbs15/R15/rulings15_O4.md`; they
+are the driver's decisions, not the user's). Built in the same copy `/home/analog/g15o4`
+(uncommitted on `9b493e7ff`). Records: `/home/analog/gbs15/R15/O/p11/before/` (the nineteen
+files of the part as they stood when this pass began), `/home/analog/gbs15/R15/O/p11/pass.diff`
+(this pass alone, against them), `/home/analog/gbs15/R15/O/p11/o4r/` (the runs).
+
+## Taken out, whole: the answered close
+
+- `src/xinit.c`: `close_discard_answered()`, `close_question_off()` and their two statics
+  are gone; `destroy_window()` and `destroy_tab()` ask and write as at `9b493e7ff` (the one
+  change left in `destroy_window()` is thing 2: a Waveforms window's close writes no line of
+  the engine). `src/xschem.h`: their two prototypes.
+- `src/scheduler.c`: the `exit` branch of `xschem_cmds_e()` has no hunk left; the arm
+  `destroy <window> force` of the `new_schematic` branch and its sentence in the command's
+  description are gone.
+- `src/xschem.tcl`: `replay_close_line_force` is gone; `replay_quit_of_file` has no hunk left.
+- `doc/xschem_man/developer_info.html`: the sentence on `force`.
+- The suite: every row `A-*` (the doors' rows, `A-OTHER`, `A-GUARD`); `A-OLD` stays as row `B1`.
+- `tests/headless/test_tab_bar_doors_write_their_lines_2292.tcl`: rows `C3` and `C4` are
+  as at `9b493e7ff` again (the tab menu's `Close tab` answered OK writes `xschem
+  new_schematic destroy .x1.drw`; the log given again asks its box again).
+- The papers: issue 2358 (thing 4 of What it does now, the Open item, the Tests line; a
+  heading of its own says that the answered close is not built in this part and why), issue
+  2313 (its Limit on a close answered `No` reads as at `9b493e7ff` again), the tip (no word
+  of it was there), this receipt (a note at the head of Part 4).
+
+The proof asked for:
+
+```
+$ GIT_OPTIONAL_LOCKS=0 git diff 9b493e7ff -- src doc/xschem_man tests | /usr/bin/grep -c "^[+-].*\(close_discard_answered\|close_question_off\|replay_close_line_force\|destroy <win> force\|destroy <window> force\)"
+0
+$ /usr/bin/grep -c "close_discard_answered\|close_question_off\|replay_close_line_force" src/*.c src/*.h src/*.tcl doc/xschem_man/developer_info.html | /usr/bin/grep -v ":0$" | wc -l
+0
+$ GIT_OPTIONAL_LOCKS=0 git diff 9b493e7ff -- src/xinit.c | /usr/bin/grep "^@@"
+@@ -3713,6 +3713,16 @@ void windows_redraw_owed(void)
+@@ -3846,9 +3856,16 @@ static void destroy_window(int *window_count, const char *win_path, int dr)
+$ GIT_OPTIONAL_LOCKS=0 git diff 9b493e7ff -- src/scheduler.c src/xschem.tcl | /usr/bin/grep "^@@" | /usr/bin/grep -c "xschem_cmds_e\|replay_quit_of_file"
+0
+$ GIT_OPTIONAL_LOCKS=0 git diff 9b493e7ff -- src doc/xschem_man | /usr/bin/grep "^[+-].*force"
+(no line)
+```
+
+`xschem exit force` and the lines of issue 2231 are untouched (the `exit` branch has no
+hunk; `test_close_schematic_ok_writes_discard_line_2231` below).
+
+## What is built
+
+1. **A close line at the replay's door closes only the window the log named** (the second
+   point). In the `new_schematic` branch of `xschem_cmds_n()` (`src/scheduler.c`), with a
+   display and only for a direct line of the file the door carries out
+   (`replay_line_of_door()`): a window's line `switch <place> <file> [sheet]` tells
+   `replay_place_named` the place and the sheet the log names for it; a line `destroy
+   <place>` whose place is open here is first shown to `replay_close_line_place` with the
+   sheet that place shows here (`{}` for a Waveforms window), which raises where the close
+   is not to be carried out; the branch returns the error and the door stops with its own
+   stop line and the Command window in front. `replay_close_line_place` answers at once
+   for a log that shows no Waveforms window (`::replay_viewer_log`, set by
+   `replay_place_arm` from the file the door reads: a line that begins `wviewer::` or
+   `ase::`, or a window's line that ends with the word `sheet`); else it lets the close go
+   only where `::replay_places` holds, for that place, the sheet it shows here (two
+   untitled sheets count as the same); else it says the short line `The replay stopped at
+   a close line` (at the idle moment after the door's end sentence) and raises the
+   sentence of the issue file. `replay_place_arm` is called by one new line of
+   `replay_quit_arm`; the outermost door forgets the places.
+2. **The finder where the line's name is open and shows another sheet** (the third point).
+   The block of the first pass was asked only where the name is not open; now it is asked
+   for every window's line with the word `sheet` at the door: the name wins only where the
+   window of that name shows the line's sheet; else exactly one window with the sheet is
+   taken; two or more, or none, stop with the two sentences of the issue file (the
+   sentence of none is new for such a line: its advice, `Open that sheet in a tab or a
+   window of its own`, can be followed). The window in front is looked at first. Size:
+   19 lines of code added and 14 taken out in that block, comment lines not counted (`diff` against the pass's start) (the bound was 25).
+3. **Papers and rows** (the fourth point): issue 2306's Limit and the tip no longer say that
+   an older log `stops at that close as it did`; issue 2358's Limits are reworded (the
+   close that asked nothing; an older log whose Waveforms window left no line; what the
+   finder does not reach; a stop that was not needed); row `VCb` of
+   `tests/headless/test_window_line_at_change_of_front_2313.tcl` says in its name that it
+   is the stand-in's own case; the stamp of issue 2358 is `claim=partial ... open=6`.
+
+## Rows, and how each was seen red
+
+New rows of the suite: `N8`, `N9`, `N10` (the finder), `P1` to `P4` (the close line),
+`B1` to `B6` (the answered close asks its box). The suite has 43 rows now.
+
+The whole suite on the code before: `/home/analog/gbs15/R15/O/p11/o4r/before.sh` made a
+linked worktree (`git -C /home/analog/dev/xschem-claude worktree add --detach
+/home/analog/g15o4c 9b493e7ff`), configured it, built it (`make -C src`, behind the guard),
+copied the suite in, started it by that tree's own `tests/headless/run_suites.sh` on the
+display arm and removed the worktree (`git -C /home/analog/dev/xschem-claude worktree
+remove --force /home/analog/g15o4c`): `FAIL     | test_a_replay_goes_on_where_its_session_went_on_2358 run 1/1  RESULT: 27 FAILED (16 passed)`
+(`o4r/before.verdict`, `o4r/before_disp.out`, every child's report and log in
+`o4r/why_before.txt`). This is today's figure for the suite as it stands.
+
+Red on the code before (27): `X1`, `M1`, `M2`, `M3`, `M4`, `FW`, `FRO`, `CK1`, `CK2`, `CM1`, `CM2`, `CC1`, `CC2`, `CN1`, `N1`, `N2`, `N3`, `N4`, `N5`, `N7`, `N8`, `N9`, `N10`, `P2`, `P3`, `B3`, `B7`.
+
+Green on the code before, the guards (16): `FO`, `CM3`, `N6`, `P1`, `P4`, `B1`, `B2`, `B4`, `B5`, `B6`, `B10`, `B11`, `B12`, `B8`, `B9`, `Z`.
+
+What the code before did in this pass's rows (`o4r/before_disp.out`):
+
+- `P2` (three saved windows after a Waveforms window, the second closed with the third in
+  front): the log given again answered 1 with no word and ended with `places 2 front
+  tb.sch ... {tb.sch:3:{R1}:{}:1 t2.sch:1:{R2}:{}:0}`: the THIRD window was closed, the
+  second stayed open, and the last wire went into the bench.
+- `P3` (an older log, a run's line, the Waveforms window's close as `destroy .x1.drw`):
+  answered 1 with no word, `places 1 ... {tb.sch:2:{R1}:{}:1}`: the schematic window was
+  closed and the wire went into the bench.
+- `N8`, `N9` (two windows, two tabs after a Waveforms window): the replay stopped at the
+  first window's line with `the tab of that name holds t3.sch here, and held t2.sch in the
+  session that wrote the log ... Open the tabs as the session that wrote the log had them`.
+  `N10`, `N5`: the sentence of none was the older one.
+- `B3`, `B7`: red there for another reason (the code before writes no word `sheet`, so the
+  replay stops at the window's line before the close line is reached). `B2`, `B8`, `B9`
+  and the rows of the forced line (`B4` to `B6`, `B10` to `B12`) are green there: the code
+  before never honoured the word. They are guards against what the first pass built; how
+  they stand on the part as it stood when this pass began is the next paragraph.
+
+The same suite on the part AS IT STOOD WHEN THIS PASS BEGAN (`o4r/prepass.sh`: a second
+linked worktree at `9b493e7ff`, the eight source files of `O/p11/before/src/` copied over
+it, configured, built, the suite on the display arm, the worktree removed): `RESULT: 18
+FAILED (25 passed)` (`o4r/prepass.verdict`, `o4r/prepass_disp.out`, `o4r/why_prepass.txt`).
+Red there: `N4`, `N5` (the two sentences are reworded), `N8`, `N9`, `N10`, `P2`, `P3`,
+`B2`, `B3`, `B4`, `B5`, `B6`, `B10`, `B11`, `B12`, `B7`, `B8`, `B9`. What it did:
+
+- `B2`: the close wrote `xschem new_schematic destroy .x2.drw force`. `B3`, that log given
+  again: answered 1, no box, `places 2 front tb.sch ... {tb.sch:3:{R1}:{}:1
+  t2.sch:2:{R2}:{}:1}`: the THIRD window was closed with its unsaved wire and no question,
+  and the last wire went into the bench (the report's first finding, seen again).
+- `B4` to `B6`, `B10` to `B12`: `asked {}`, `places 1`: the window with its unsaved wire
+  was closed with no box, typed, from a script, from a sourced file, from a procedure and
+  at an idle moment (the report's second finding, seen again).
+- `B8`: the box was not asked at the replay.
+
+## Mutants (each applied to the copy, the suite on the display arm, the files put back from saved copies and compared)
+
+```
+doorq | FAIL     | test_a_replay_goes_on_where_its_session_went_on_2358 run 1/1  RESULT: 3 FAILED (40 passed) | red: P2 P3 B3 
+sign | FAIL     | test_a_replay_goes_on_where_its_session_went_on_2358 run 1/1  RESULT: 2 FAILED (41 passed) | red: P4 B1 
+finder | FAIL     | test_a_replay_goes_on_where_its_session_went_on_2358 run 1/1  RESULT: 3 FAILED (40 passed) | red: N8 N9 N10 
+make back rc=0
+files as saved
+MUTANTS-END 11:37:50
+```
+
+- `doorq`: `replay_close_line_place` answers at once (the door's question out).
+- `sign`: the test for a Waveforms window in the log out (every log is asked).
+- `finder`: a window's line goes by its name wherever that name is open (the new branch
+  out; `src/scheduler.c`, built with the mutant and built back).
+
+## Rows of other suites
+
+- `tests/headless/test_tab_bar_doors_write_their_lines_2292.tcl`: `C3`, `C4` put back as at
+  `9b493e7ff`; `V8` keeps the word `sheet` (first pass).
+- `tests/headless/test_window_line_at_change_of_front_2313.tcl`: `VCb` reworded (its
+  expectation is unchanged: the stand-in's sheet is opened by a line of the log, which no
+  real Waveforms window is).
+- No other row of another suite was turned in this pass. The rows the first pass turned
+  for the word `sheet` and the marker's writer stand (`VA`, `VD`, `VS`, `VB`, `VC` of 2313;
+  `T5`, `T6` of 2328; `SZS8`, `SZS9` of `test_wave_snap`).
+
+## Cards
+
+Every choice of my own in this pass, one card each (none of them is the user's ruling; the
+six points of the driver are not listed here: they were carried out as worded, but for the
+one deviation card 7 names).
+
+1. **Where the close line's question is asked, and with what.** In the `new_schematic`
+   branch itself (C), before the close: the test for "a direct line of the file the door
+   carries out" is `replay_line_of_door()`, the sheet the place shows here is read from the
+   place's own context, and the rule is three small procs of `src/xschem.tcl`. A Waveforms
+   window standing at that place here stops the line as well (the sentence says `a
+   Waveforms window`). The other way (the trial's): the whole test in Tcl, the level handed
+   over by the line.
+2. **A place that is not open here is not asked about.** The close's own older sentence
+   stands (`closed no tab or window (no tab or window of that name is open)`), and the
+   replay stops as it did. The other way: the new sentence there too.
+3. **Which file shows the sign.** Every file the door reads during one outermost replay (the
+   log itself, and a file that a line of it gives to the door); once one shows a Waveforms
+   window, every close line of that replay is asked. The file read is the one the door
+   reads (for a log that is still written: its first bytes). The other way: the outermost
+   file alone.
+4. **How the stop is said.** The door's own stop line (`# replay STOPPED in {<log>}: ...`)
+   with the Command window in front, and the short line `The replay stopped at a close
+   line; see the Command window`, said one idle moment after the door's end sentence, so
+   that the count of passed lines does not stand in its place. The other way: a sentence
+   of its own in the Command window (the trial's).
+5. **Two untitled sheets count as the same sheet** for a close line, as they do for the
+   finder.
+6. **The finder: the name wins where the window of that name shows the line's sheet**, also
+   where a second window shows the same file. The other way: two windows with the file
+   stop the replay whatever the name.
+7. **The first hand of the report, given again, stops with the close line's sentence and
+   asks NO box** (rows `B2`, `B3`). The brief's words for that hand were "the box, and on
+   Cancel the stop". Its log shows a Waveforms window and its place is another window here
+   than the log named, so the door's question (the second point) answers before the
+   close's own box is reached: nothing is closed and no unsaved work goes. The box and the
+   stop on Cancel are held where the close is carried out: row `B1` (a log with no
+   Waveforms window) and rows `B7` to `B9` (a log with one, the place being the window the
+   log named; `B9`: answered OK as in the session, the replay ends as the session did).
+8. **The other three ways of a forced close line have rows too** (`B10` a sourced file,
+   `B11` a procedure that a line of a replayed file calls, `B12` an idle moment), beside the
+   three the brief asked for (`B4`, `B5`, `B6`).
+9. **The stamp of issue 2358 is `claim=partial`, `open=6`**: three of its four lines are
+   cured, the fourth is not built. The other way: `claim=fixed` with the fourth as a Limit.
+10. **Row `VCb` of issue 2313's suite is reworded, not re-pinned.** Its name says that it is
+    the stand-in's own case; what it expects is unchanged.
+11. **Part 4 of this receipt is kept as the first pass's record**, with a note at its head
+    that names what is no longer in the tree, and its merge note corrected. The other way:
+    every sentence of it rewritten.
+12. **The descent Limit is left as a stop.** A window closed while it shows another sheet
+    than its last window's line named (a descent, a load) stops the replay in a log that
+    shows a Waveforms window. Telling the windows apart by what the log's lines made of
+    them, and not by the sheet, would let that close through; it is not built: the point
+    as worded compares the sheet, and a file that a line gives to the door could shuffle
+    the places unseen.
+
+## Gaps I know of (what I did not drive)
+
+Door by door, what I did not drive in the user's form:
+
+- **The user's screen.** Every row ran on a private Xvfb with openbox. Keys and the pointer
+  are the X server's own (`tests/headless/real_keys.py`): Ctrl-n, Shift-Tab, Return and
+  Escape at the boxes. Nothing was looked at on the Windows X server or on Xwayland.
+- **A window's corner** is the window manager's own request evaluated (`wm protocol <top>
+  WM_DELETE_WINDOW`), not a click on the decoration. The tab bar's `+` is `.tabs.add
+  invoke`. A line typed in the Command window is `ciw_type` after the real pointer and the
+  keyboard were brought to the window it is for.
+- **The menus.** File > `Close schematic`, the tab menu's `Close tab`, Ctrl-w and File >
+  `Quit Xschem` were driven in the first pass for the answered close; their rows went out
+  with it and no menu was driven again in this pass. That an answered close writes the
+  line it wrote is held at one door (the corner of a window not in front, rows `B2`, `B7`)
+  and, for the other doors, by `git diff 9b493e7ff` showing no change in `destroy_window()`
+  and `destroy_tab()` beyond the Waveforms window's own close, and by rows `C3`, `C4` of the
+  tab bar's suite being green as they were.
+- **An older log with a real run.** Row `P3` is a log written by hand in the words the code
+  before wrote (a wire, `ase::ui::do_run <name>`, the second window, the engine's close
+  line). No session with a real simulation was made on a build of the code before; at the
+  replay the run's line says that no such session is open and goes on.
+- **The Waveforms window** is a real one (`wviewer::open` with a results file, as a run's
+  end opens it), brought up by a script's steps, not by a run.
+- **The sentence's cure** (`Close the window the session closed yourself, then give the
+  lines after this one by hand`) was not followed through by a hand.
+- **A close line of a TAB at the replay's door** in a log that shows a Waveforms window: not
+  driven (rows `P` are windows; row `B5` is a typed line for a tab; the hook is the same
+  code for both).
+- **A Waveforms window standing at the close line's place here**, and **two untitled
+  sheets**: the proc was called alone in a plain `tclsh` (it stops, with `a Waveforms
+  window` in its sentence; it lets the close of an untitled sheet go); not in an xschem.
+- **A file that a line of the log gives to the door** (the sign and the places across two
+  files): read, not driven.
+- **The Limits `a stop that was not needed`** (a window closed with no line of work before
+  it, or after a descent or a load): read from the code, not driven.
+- **Without a display** nothing of this pass is asked (`has_x`); row `X1` alone runs there.
+- **The whole regression** was not run (the driver's gate).
+
+## Findings
+
+### F1 MEDIUM, older, a Limit (not cured): after a Waveforms window took a place, a close of a schematic window made after it still stops the replay
+
+The close line names a place. In the usual session (a run opens the Waveforms window, then
+a second window or tab is made) that place is another one in a fresh xschem: where it is
+not open the replay stops with the older `closed no tab or window`, where it is another
+window it now stops with the new sentence (rows `P2`, `B3`). Nothing is closed wrongly any
+more, and the replay does not go on as its session did. Finding the window to close by its
+sheet is the piece the issue file names under its own heading and its Open 6.
+
+### F2 LOW, made by this pass, a Limit (read, not driven): a stop that was not needed
+
+In a log that shows a Waveforms window, the close of a window that no window's line of the
+log named (opened and closed with no line of work in between), or that shows another sheet
+than its last line named (a descent, a load), stops the replay also where the place is the
+same window here. The second point as worded compares the sheet; card 12 says what the
+other way is and why it is not built.
+
+### F3 LOW, older, beside the item (not touched): the reason of a stopped close line names a tab where the place is a window
+
+With the tabs on, a close line of a separate WINDOW that is not in front, whose box is
+answered Cancel, stops the replay with `closed no tab or window (the tab of that name is
+not in front)`: the place is a window, and the reason is the Cancel (row `B8` holds the
+sentence as it is; the words are those of the `new_schematic` branch at `9b493e7ff`).
+
+### F4 LOW, a fact for the driver: the engine names the window in front before a close line of another window
+
+A window closed by its corner while another is in front writes that other window's line
+(`xschem new_schematic switch .drw tb.sch sheet`) and then the close line (row `B7`'s log,
+`o4r/why_1.txt`, `b7/s`). So at a replay such a close line is met with its place not in
+front, as in the session.
+
+## What the driver must decide
+
+1. **Card 7.** The first hand of the report, given again, stops with the close line's
+   sentence and asks no box (rows `B2`, `B3`), where the brief's words were "the box, and
+   on Cancel the stop". The box and the stop on Cancel are held by rows `B1`, `B8`; the
+   answer OK as in the session by row `B9`. Accept, or say that the close's own box is to
+   come first.
+2. **F2 / card 12.** A window closed after a descent or a load, or with no line of work
+   before it, stops the replay in a log that shows a Waveforms window. Leave it a Limit,
+   or have the windows told apart by what the log's lines made of them.
+3. **Card 9.** The stamp of issue 2358 reads `claim=partial`, `open=6`.
+4. **F3.** The older reason `the tab of that name is not in front` for a window whose box
+   was answered Cancel: leave, or a number of its own. Row `B8` holds the words as they are.
+5. **F1.** The close of a window made after the Waveforms window still stops the replay
+   (now safely). It is the piece named under the issue file's own heading and its Open 6.
+
+## The runs on the copy as it stands
+
+```
+disp | PASS     | test_a_replay_goes_on_where_its_session_went_on_2358 run 1/1  RESULT: ALL PASS (43 checks) | 11:28:15
+nogui | PASS     | test_a_replay_goes_on_where_its_session_went_on_2358 run 1/1  RESULT: ALL PASS (2 checks) | 11:28:15
+logdir | PASS     | test_a_replay_goes_on_where_its_session_went_on_2358 run 1/1  RESULT: ALL PASS (43 checks) | 11:30:12
+nogui | PASS     | test_startup_quiz            run 1/1  RESULT: ALL PASS (838 checks) | 11:30:25
+disp | PASS     | test_startup_quiz            run 1/1  RESULT: ALL PASS (923 checks) | 11:31:04
+logdir | PASS     | test_startup_quiz            run 1/1  RESULT: ALL PASS (923 checks) | 11:31:46
+BATCH-END 11:31:46
+nogui | PASS     | test_wave_snap               run 1/1  RESULT: ALL PASS (64 checks) | 11:40:33
+disp | PASS     | test_wave_snap               run 1/1  RESULT: ALL PASS (106 checks) | 11:40:35
+disp | PASS     | test_window_line_at_change_of_front_2313 run 1/1  RESULT: ALL PASS (74 checks) | 11:41:06
+nogui | PASS     | test_wave_close_tab_asks_2306 run 1/1  RESULT: ALL PASS (9 checks) | 11:41:07
+disp | PASS     | test_wave_close_tab_asks_2306 run 1/1  RESULT: ALL PASS (57 checks) | 11:41:53
+nogui | PASS     | test_held_click_in_scope_close_tab_beside_viewer_2328 run 1/1  RESULT: ALL PASS (15 checks) | 11:41:55
+disp | PASS     | test_held_click_in_scope_close_tab_beside_viewer_2328 run 1/1  RESULT: ALL PASS (26 checks) | 11:42:04
+disp | PASS     | test_form_given_up_is_no_live_line_2329 run 1/1  RESULT: ALL PASS (57 checks) | 11:43:25
+nogui | PASS     | test_log_ends_as_session_2241 run 1/1  RESULT: ALL PASS (10 checks) | 11:43:26
+disp | PASS     | test_log_ends_as_session_2241 run 1/1  RESULT: ALL PASS (10 checks) | 11:43:27
+nogui | PASS     | test_log_lines_replay_as_the_session_went_2232 run 1/1  RESULT: ALL PASS (9 checks) | 11:43:28
+disp | PASS     | test_log_lines_replay_as_the_session_went_2232 run 1/1  RESULT: ALL PASS (8 checks) | 11:43:29
+nogui | PASS     | test_close_schematic_ok_writes_discard_line_2231 run 1/1  RESULT: ALL PASS (4 checks) | 11:43:30
+disp | PASS     | test_close_schematic_ok_writes_discard_line_2231 run 1/1  RESULT: ALL PASS (3 checks) | 11:43:31
+disp | PASS     | test_tab_bar_doors_write_their_lines_2292 run 1/1  RESULT: ALL PASS (49 checks) | 11:43:46
+nogui | PASS     | test_replay_end_sentence_names_each_kind_2299 run 1/1  RESULT: ALL PASS (6 checks) | 11:43:46
+disp | PASS     | test_replay_end_sentence_names_each_kind_2299 run 1/1  RESULT: ALL PASS (6 checks) | 11:43:47
+disp | PASS     | test_close_other_window_1720 run 1/1  RESULT: ALL PASS (137 checks) | 11:44:01
+nogui | PASS     | test_wave_grid               run 1/1  RESULT: ALL PASS (525 checks) | 11:44:04
+disp | PASS     | test_wave_grid               run 1/1  RESULT: ALL PASS (782 checks) | 11:44:14
+nogui | PASS     | test_replay_door_asks_once_over_unsaved_work_2240 run 1/1  RESULT: ALL PASS (7 checks) | 11:44:15
+disp | FAIL     | test_replay_door_asks_once_over_unsaved_work_2240 run 1/1  RESULT: 1 FAILED (43 passed) | 11:44:21
+nogui | PASS     | test_typed_replay_asks_at_quit_line_2229 run 1/1  RESULT: ALL PASS (4 checks) | 11:44:21
+disp | PASS     | test_typed_replay_asks_at_quit_line_2229 run 1/1  RESULT: ALL PASS (21 checks) | 11:44:22
+nogui | PASS     | test_last_tab_close_empties_undo_2002 run 1/1  RESULT: ALL PASS | 11:44:23
+disp | PASS     | test_last_tab_close_empties_undo_2002 run 1/1  RESULT: ALL PASS | 11:44:24
+nogui | PASS     | test_exit_without_display_keeps_autosave_2173 run 1/1  RESULT: ALL PASS (13 checks) | 11:44:24
+disp | PASS     | test_exit_without_display_keeps_autosave_2173 run 1/1  RESULT: ALL PASS (2 checks) | 11:44:25
+nogui | PASS     | test_replayed_quit_line_asks_2169 run 1/1  RESULT: ALL PASS (13 checks) | 11:44:26
+disp | PASS     | test_replayed_quit_line_asks_2169 run 1/1  RESULT: ALL PASS (32 checks) | 11:44:33
+nogui | PASS     | test_tab_line_that_makes_none_stops_replay_2252 run 1/1  RESULT: ALL PASS (12 checks) | 11:44:35
+disp | PASS     | test_tab_line_that_makes_none_stops_replay_2252 run 1/1  RESULT: ALL PASS (38 checks) | 11:44:44
+nogui | PASS     | test_wave_delete_keeps_windows_2221 run 1/1  RESULT: ALL PASS (4 checks) | 11:44:45
+disp | PASS     | test_wave_delete_keeps_windows_2221 run 1/1  RESULT: ALL PASS (76 checks) | 11:45:00
+nogui | PASS     | test_wave_keep_selected_2161 run 1/1  RESULT: ALL PASS (7 checks) | 11:45:00
+disp | PASS     | test_wave_keep_selected_2161 run 1/1  RESULT: ALL PASS (84 checks) | 11:45:15
+nogui | PASS     | test_run_from_session_keeps_windows_2122 run 1/1  RESULT: ALL PASS (1 checks) | 11:45:16
+disp | PASS     | test_run_from_session_keeps_windows_2122 run 1/1  RESULT: ALL PASS (10 checks) | 11:45:54
+nogui | PASS     | test_menu_tick_value_in_log_2327 run 1/1  RESULT: ALL PASS (6 checks) | 11:45:55
+disp | PASS     | test_menu_tick_value_in_log_2327 run 1/1  RESULT: ALL PASS (40 checks) | 11:46:05
+nogui | PASS     | test_wave_tabs               run 1/1  RESULT: ALL PASS (56 checks) | 11:46:05
+disp | PASS     | test_wave_tabs               run 1/1  RESULT: ALL PASS (177 checks) | 11:46:07
+nogui | PASS     | test_wave_subwindows         run 1/1  RESULT: ALL PASS (302 checks) | 11:46:08
+disp | PASS     | test_wave_subwindows         run 1/1  RESULT: ALL PASS (610 checks) | 11:46:43
+disp | PASS     | test_wave_viewer             run 1/1  RESULT: ALL PASS (538 checks) | 11:47:14
+disp | PASS     | test_close_button_quits_1997 run 1/1  RESULT: ALL PASS (15 checks) | 11:47:16
+nogui | PASS     | test_quit_asks_first_1978    run 1/1  RESULT: ALL PASS (23 checks) | 11:47:18
+disp | PASS     | test_quit_asks_first_1978    run 1/1  RESULT: ALL PASS (38 checks) | 11:47:23
+nogui | PASS     | test_ase_saved_results_1705  run 1/1  RESULT: ALL PASS (85 checks) | 11:47:24
+disp | PASS     | test_ase_saved_results_1705  run 1/1  RESULT: ALL PASS (98 checks) | 11:47:26
+nogui | PASS     | test_registered_banner_1626  run 1/1  RESULT: ALL PASS (10 checks) | 11:48:03
+nogui | PASS     | test_issue_stamp             run 1/1  RESULT: ALL PASS (102 checks) | 11:48:12
+nogui | PASS     | test_home_isolation          run 1/1  RESULT: ALL PASS (123 checks) | 11:48:54
+nogui | PASS     | test_fluid_capture_1817      run 1/1  RESULT: ALL PASS | 11:49:01
+disp | PASS     | test_fluid_capture_1817      run 1/1  RESULT: ALL PASS | 11:49:10
+nogui | PASS     | test_no_untitled_litter      run 1/1  RESULT: ALL PASS (30 checks) | 11:49:19
+disp | PASS     | test_no_untitled_litter      run 1/1  RESULT: ALL PASS (31 checks) | 11:49:30
+nogui | PASS     | test_ase_run_entries_write_run_line_2194 run 1/1  RESULT: ALL PASS (5 checks) | 11:49:35
+disp | PASS     | test_ase_run_entries_write_run_line_2194 run 1/1  RESULT: ALL PASS (5 checks) | 11:49:48
+nogui | PASS     | test_replay_holds_editor_simulate_and_netlist_2298 run 1/1  RESULT: ALL PASS (2 checks) | 11:49:48
+disp | PASS     | test_replay_holds_editor_simulate_and_netlist_2298 run 1/1  RESULT: ALL PASS (13 checks) | 11:49:51
+nogui | PASS     | test_new_tab_door_writes_its_line_2171 run 1/1  RESULT: ALL PASS (8 checks) | 11:49:52
+disp | PASS     | test_new_tab_door_writes_its_line_2171 run 1/1  RESULT: ALL PASS (8 checks) | 11:49:53
+nogui | PASS     | test_block_tab_closes_without_a_word_2077 run 1/1  RESULT: ALL PASS (18 checks) | 11:49:53
+disp | PASS     | test_block_tab_closes_without_a_word_2077 run 1/1  RESULT: ALL PASS (21 checks) | 11:49:55
+nogui | PASS     | test_key_setting_value_in_log_2327 run 1/1  RESULT: ALL PASS (2 checks) | 11:49:55
+disp | PASS     | test_key_setting_value_in_log_2327 run 1/1  RESULT: ALL PASS (42 checks) | 11:50:30
+nogui | PASS     | test_short_line_where_you_look_2321 run 1/1  RESULT: ALL PASS (7 checks) | 11:50:31
+disp | PASS     | test_short_line_where_you_look_2321 run 1/1  RESULT: ALL PASS (40 checks) | 11:50:32
+disp | PASS     | test_replayed_second_view_asks_2297 run 1/1  RESULT: ALL PASS (9 checks) | 11:50:35
+disp | PASS     | test_replay_door_writes_its_file_2294 run 1/1  RESULT: ALL PASS (40 checks) | 11:50:46
+disp | PASS     | test_replayed_quit_box_takes_keyboard_2227 run 1/1  RESULT: ALL PASS (16 checks) | 11:51:21
+BATCH-END 11:51:21
+issue_stamp rc=0 ISSUE-STAMP: ok (0 problems)
+check_lists rc=0 quiz: complete=1 questions=641 dups= stray entries outside the lists: 0 
+FINAL-END 11:51:24
+```
+
+The first block is the new suite and the quiz suite on three arms (`o4r/arms.verdict`), the
+second the family runs, each suite on the arms it is registered for (`o4r/list_fam.txt`,
+72 runs, outputs `o4r/fam_<suite>_<arm>.out`), the third the fences. All of it ran on the
+copy as it stands (the mutants ran between the first and the second block; the files were
+put back, compared and the copy built again before the second block).
+
+**Every non-PASS, by name:** `test_replay_door_asks_once_over_unsaved_work_2240` on the
+display arm, row `C1`, once (`RESULT: 1 FAILED (43 passed)`): after the door's box was
+answered `No` by a real click, the keyboard was on `.drw` and not in the Command window's
+line. Two more runs of that suite on that arm right after the others were green (`o4r/rerun.verdict`):
+
+```
+run 2 | PASS     | test_replay_door_asks_once_over_unsaved_work_2240 run 1/1  RESULT: ALL PASS (44 checks) | red:  | 11:54:21
+run 3 | PASS     | test_replay_door_asks_once_over_unsaved_work_2240 run 1/1  RESULT: ALL PASS (44 checks) | red:  | 11:54:27
+RERUN-END 11:54:27
+```
+
+The door's question over unsaved work answers before `replay_quit_arm` is reached, so no
+line of this pass runs in that row; the first pass's runs of it were green. A red seen once
+is still a red: it is the driver's to gate again.
+
+The suite's whole output through `tests/headless/gated_xschem.sh` on two arms, with the
+gate's own rule (`tests/banner_rule.tcl`) over it (`o4r/banner.verdict`):
+
+```
+nogui rc=0
+disp rc=0
+nogui banner_complete 1 banner_died 0 OVERALL: {OVERALL: ok (2 checks)}
+disp banner_complete 1 banner_died 0 OVERALL: {OVERALL: ok (43 checks)}
+BANNER-END 11:56:25
+```
+
+`check_lists.tcl`: `hcases: 614 entries`, `dcases: 608 entries`, `dups=0`, `quiz:
+complete=1 questions=641`, `stray entries outside the lists: 0` (`o4r/check_lists.out`); no
+list changed in this pass.
+
+## About my own runs
+
+- The clock: begun 09:55:13. Until 10:13:00 the edits (18 minutes). From 10:13:00 the first
+  start (the build) stood at the guard under the HOLD file: `ok_to_run: waited 4200 s`
+  (70 minutes; the papers, the rows and the scripts of this pass were written meanwhile,
+  blind). The build began 11:23:00; the last run ended 11:56:25. No other start waited at
+  the guard.
+- Blind rows: the first run after the hold had 41 of 43 rows green; two expectations of
+  mine were wrong (`P4`: the short line of a window is its own line of the pointer's place
+  where the replay said nothing; `B8`: the older reason's words, finding F3). No source
+  line was changed after the first build.
+- Every start went behind `ok_to_run.sh`, niced, one process tree at a time, on a private
+  display (`AUDIT_DISPLAY=private`, `DISPLAY` unset); `TMPDIR=/home/analog/t15/o4`, left
+  empty. No `kill`. No commit, no push, `NUMBERING.md` untouched.
+- Two linked worktrees were made and removed, one after the other, both as
+  `/home/analog/g15o4c` (`git -C /home/analog/dev/xschem-claude worktree add --detach ...
+  9b493e7ff`, `... worktree remove --force ...`; `df -h /mnt/c`: 180G free before each):
+  the code before, and the part as it stood when this pass began. `/home/analog/g15o4b`
+  was not touched.
+- `/tmp/Xschem.log*`: the newest is of `18 23:57:57`, as before the pass. No `*~.sch` in
+  the copy (`git status --short`). The copy holds 17 changed files and one new suite and
+  one new issue file, uncommitted on `9b493e7ff`.
+- `pass.diff` was made by `o4r/passdiff.sh` (each of the nineteen files against its copy in
+  `O/p11/before/`).
+- Files of this pass (`pass.diff`, thirteen): `src/scheduler.c`, `src/xinit.c`,
+  `src/xschem.h`, `src/xschem.tcl`, `src/startup_quiz_bank.tcl`,
+  `doc/xschem_man/developer_info.html`, the issue files 2306, 2313 and 2358, this receipt,
+  the suite, `tests/headless/test_tab_bar_doors_write_their_lines_2292.tcl`,
+  `tests/headless/test_window_line_at_change_of_front_2313.tcl`. Against `9b493e7ff` the
+  copy holds 17 changed files (`git diff --stat 9b493e7ff`) and the two new files.
+- My own work: 18 minutes before the hold and 35 after it (11:23 to 11:58), 53 of the 90;
+  the wait at the guard was 70 minutes.
+
+# Part 4, third pass: stopped at the safety question of its first point; nothing is built (issue 2358)
+
+The brief of this pass (`/home/analog/gbs15/R15/prompts/O4r3.md`) asked for four things and,
+inside the first, a question to answer from the code before building: is there a door that
+closes a window that is not in front with no window's line above the close? "If there is
+one, STOP and hand back with it: nothing is built then." There is one. Nothing of the four
+points is built; the nineteen files of the part compare equal with their copies in
+`/home/analog/gbs15/R15/O/p13/before/`, and this section is the pass's only change
+(`/home/analog/gbs15/R15/O/p13/pass.diff`). Records: `/home/analog/gbs15/R15/O/p13/o4r3/`.
+
+## The door
+
+**The window manager's close button of a window that is not in front.** `destroy_window()`
+(`src/xinit.c`) writes the close line with the context of the window that goes lent to it
+(`log_front_loan()`), and `log_front_due()` (`src/util.c`) writes a window's line before a
+live line only where the log's window (`log_front_ctx`) is not the window in front; for a
+lent close the window in front is the lender. So where the session's last line was a line
+of the window in front, the close line of the OTHER window is written with nothing above
+it: the hand never went to the window it closed. Seen in three logs besides the code: the
+sessions of rows `P1` and `B2` (`O/p11/o4r/why_1.txt`, `p1/s`: `xschem load {t3.sch}` /
+`xschem wire` / `xschem save` / `xschem new_schematic destroy .x2.drw`), the second
+reader's session with a real click on the button
+(`/home/analog/gbs15/R15/Ov/p11/user/logs/p1w_b.sessionlog`: `create_window {}` / `load
+{three.sch}` / `wire` / `destroy .x2.drw`), and this pass's probe below.
+
+The other doors the brief names do write the line, read in `log_front_due()` and its
+callers and seen in rows of the suite, not driven again in this pass: a key or a typed
+line in the window (a live line of a window that is not the log's window gets its window's
+line first: rows `N1`, `B7`), a click in it (the same path: `xschem select_at` asks
+`log_front_due()` itself), the tab bar and the tab's key (a tab is closed in front, and its
+change writes the tab's line: `tab_line_log`, row `N7`), Alt-Tab and then a key (the key is
+an event of that window's drawing area, the path of a key).
+
+## Why the cure of the first point is not safe with it
+
+The cure reads a close line that stands above every sign by its name. That is the loss of
+the second point again where three things meet: (1) a place was taken by a Waveforms window
+that wrote no line (an ASE-L state opened by hand takes the place `.x1.drw` and the log
+holds no line of the opening: the closing read's sessions `t_iiin_*`,
+`/home/analog/gbs15/R15/Ov/c4/tmpdir_logs/L_t_iiin_b`; the suite's own Waveforms window,
+opened by a script's steps, is the same); (2) a third window was made from the second
+(Ctrl-n pressed in it), so no hand's change of front wrote a window's line; (3) the second
+was closed by its corner while the third is in front, and the session's first sign comes
+later. The close line then names `.x2.drw`, which is the THIRD window in a fresh xschem.
+
+Measured with a probe made of the suite's own harness (real keys Ctrl-n, the corner as the
+window manager's request, a private display; `o4r3/probe_suite.tcl`, started as a temporary
+file of `tests/headless/` and removed; `o4r3/probe.verdict`, `o4r3/why_probe.txt`):
+
+```
+the session's log:  xschem wire 400 400 500 400
+                    xschem new_schematic create_window {}
+                    xschem load {t2.sch}
+                    xschem wire 0 100 100 100
+                    xschem save
+                    xschem new_schematic create_window {}
+                    xschem load {t3.sch}
+                    xschem wire 0 100 100 100
+                    xschem save
+                    xschem new_schematic destroy .x2.drw
+                    xschem new_schematic switch .drw tb.sch sheet      <- the first sign
+                    xschem wire 300 300 400 300
+                    xschem new_schematic switch .x3.drw t3.sch sheet
+                    xschem wire 0 200 100 200
+the session's end:  places 2 front t3.sch ... {tb.sch:2:{R1}:{}:1 t3.sch:2:{R3}:{}:1}
+given again, the copy as it stands:  stops at the close line with thing 4's sentence and
+                    the short line; places 3 ... {tb.sch:1 t2.sch:1 t3.sch:1}: nothing closed
+given again, the close line by its name (the sign not yet up at that line: replay_place_arm
+replaced in that child by one that leaves ::replay_viewer_log at 0):
+                    the close line CLOSED THE THIRD WINDOW with no word (it is saved), the
+                    bench's wire was drawn, and the replay stopped three lines later at
+                    `switch .x3.drw t3.sch sheet` (no window shows t3.sch);
+                    places 2 ... {tb.sch:2:{R1}:{}:1 t2.sch:1:{R2}:{}:0}: the session kept
+                    t3.sch and closed t2.sch, the replay kept t2.sch and closed t3.sch
+```
+
+With unsaved work in the third window its box would ask; saved, it goes with no word and
+the lines after it land elsewhere or stop: the fourth finding of the first report.
+
+## For the driver (not built, not a ruling)
+
+A sign that stands where the place is TAKEN would make the first point's cure safe: the
+line that point 14 (b) of the rulings names, or a word on the line that makes a window
+after a Waveforms window took a place (as the word `sheet` on a window's line: the engine
+knows it at that moment, `wave_viewer_was_open()`). Then `t_wr` and `t_nr` (no Waveforms
+window yet when their window is made) carry no sign above their close, and the shape above
+carries one. Either changes a line of the log in sessions with a Waveforms window only.
+Points 2 and 3 (the two sentences) do not depend on this; point 4's Limits do.
+
+## Cards
+
+1. **The whole pass stopped**, not its first point alone: I read "nothing is built then"
+   for the pass, so the two sentences and the Limits are not built either. The other way:
+   points 2 and 3 built now, point 4 for the state as it stands.
+2. **A probe was driven before stopping**, so that the door is measured and not only read:
+   one temporary file of `tests/headless/` made from the suite (its helpers, one session,
+   two replays), started once on the display arm behind the guard and removed; it is no
+   row of the suite.
+3. **This section is written although nothing is built**: the hand-back is twelve lines.
+
+## About my own runs
+
+- The clock: begun 13:18:10, the probe started 13:24:54 and ended within the minute; no
+  start waited at the guard; no build (no source line changed), no suite, no fence: the
+  tree is as the closing read left it. One process tree, niced, a private display,
+  `TMPDIR=/home/analog/t15/o4` left empty. No `kill`, no commit.
+- Not driven: the same shape with an ASE-L state opened by hand in place of the suite's
+  Waveforms window (taken from the closing read's logs); a real click on the window
+  manager's button (taken from the second reader's log); the other doors of the question
+  (read in the code and in rows of the suite).
+
+
+# Part 4, fourth pass: the close-line check on the log's own evidence was written and measured, then taken back at the brief's safety clause (issue 2358)
+
+The brief of this pass (`/home/analog/gbs15/R15/prompts/O4r4.md`) replaced the sign by a
+rule on the log's own evidence: a close line of the door is refused ONLY where the last
+window's line of the log for that place was carried to another place, found by its sheet;
+everywhere else it is carried out by its name. It kept the clause of the third pass: "if
+you find a shape where this rule closes a window that the code at 9b493e7ff did not close,
+or drops or draws anything it did not, STOP and hand back with the probe." There is such a
+shape (S, below). So the rule is NOT in the tree: the nineteen files of the part stand as
+they stood when this pass began (they compare equal with
+`/home/analog/gbs15/R15/O/p14/before/`), and this section is the pass's only change
+(`/home/analog/gbs15/R15/O/p14/pass.diff`). What was written (the rule, its rows, the
+papers) is kept whole in `/home/analog/gbs15/R15/O/p14/o4r4/attempt/` and
+`o4r4/attempt.diff` (against the files as they stood), with its runs, so that a next pass
+starts from it.
+
+## The shape (S)
+
+A Waveforms window took a place (`.x1`). A second window (`.x2.drw`): made, worked in,
+saved, never come back to. A third (`.x3.drw`), and the hand goes away from it and comes
+back, so the log holds its window's line `xschem new_schematic switch .x3.drw t3.sch
+sheet`. Then the second is closed by the window manager's button while the third is in
+front: `xschem new_schematic destroy .x2.drw`, with no window's line of `.x2.drw` anywhere
+in the log.
+
+In a fresh xschem the second window is `.x1.drw` and the third `.x2.drw`. The third's line
+is found by its sheet at `.x2.drw`: the log has shown that the name `.x2.drw` is the
+session's THIRD window here. The rule as briefed asks only whether the close line's own
+place had a line carried elsewhere; `.x2.drw` had none, so the close is carried out by its
+name and closes the third window. The code at `9b493e7ff` stops at the third's window's
+line (no window of that name is open) and closes nothing; the copy as it stands stops at
+the close line with its sentence.
+
+Measured with a probe made of the suite's own harness (the session by real keys Ctrl-n and
+typed lines, the button as the window manager's request, a private display; the copy built
+WITH the rule for it; `o4r4/probe_suite.tcl`, started as a temporary file of
+`tests/headless/` and removed; `o4r4/probe.verdict`, `o4r4/why_probe.txt`):
+
+```
+the session's log:  xschem wire 400 400 500 400
+                    xschem new_schematic create_window {}
+                    xschem load {t2.sch}
+                    xschem wire 0 100 100 100
+                    xschem save
+                    xschem new_schematic switch .drw tb.sch sheet
+                    xschem wire 300 300 400 300
+                    xschem save
+                    xschem new_schematic create_window {}
+                    xschem load {t3.sch}
+                    xschem wire 0 100 100 100
+                    xschem new_schematic switch .drw tb.sch sheet
+                    xschem wire 310 310 410 310
+                    xschem save
+                    xschem new_schematic switch .x3.drw t3.sch sheet
+                    xschem wire 0 150 100 150
+                    xschem save
+                    xschem new_schematic destroy .x2.drw
+                    xschem wire 0 200 100 200
+the session's end:  places 2 front t3.sch ... {tb.sch:3:{R1}:{}:0 t3.sch:3:{R3}:{}:1}
+given again, the rule as briefed (s/ra):  door answer 1, no box, no word;
+                    places 2 front tb.sch ... {tb.sch:4:{R1}:{}:1 t2.sch:1:{R2}:{}:0}
+                    the THIRD window was closed (it is saved: no box), the second stays
+                    open, and the session's last wire of the third went into the bench
+```
+
+The same by a log written by hand for four windows (S4: here `.x1.drw` t2, `.x2.drw` t3,
+`.x3.drw` t4; the log's `.x4.drw` is found at `.x3.drw`; then the log's `destroy
+.x2.drw`): the rule as briefed closes the window with t3 where the session closed the one
+with t2 (`q/qa`: `places 3 ... {tb.sch:0 t2.sch:0 t4.sch:2}`).
+
+## Two rules that hold in S (tried in the probe's second xschems only, by replacing the two procs there; not built)
+
+- **VB**: a close line is also refused where ANOTHER place of the log was found at the
+  close line's place. In S it stops, the three windows stay
+  (`s/rb`). In S4 it does not: the close line's place is no place another was found at,
+  and the window with t3 is closed as by the rule as briefed (`q/qb`).
+- **VC**: once any window's line of the log was found at another place, a close line is
+  carried out only for a place whose own last window's line went by its name. In S and in S4 it stops and every window stays (`s/rc`,
+  `q/qc`).
+
+Either is a few lines in `replay_place_named` and `replay_close_line_place`. VC stops one
+shape more than is needed: after some window's line was found elsewhere, the close of a
+window made BEFORE the Waveforms window took its place (its name is the same here) that no
+window's line of its own named.
+
+## What was written and how it ran (kept in `o4r4/attempt/`, not in the tree)
+
+- `src/scheduler.c`, the hook of the `new_schematic` branch of `xschem_cmds_n()`: a window's
+  line of the door tells `replay_place_named` the place it was carried to (`switch_by_sheet`
+  or its own name); a close line whose place is open here asks `replay_close_line_place
+  <place>`. `src/xschem.tcl`: `replay_place_named <place> <sheet> <to>` keeps `{sheet to}`
+  only for a place carried elsewhere and forgets it at a later line by its name;
+  `replay_close_line_place` raises for a place that has an entry, with the sentence that
+  names the session's sheet and the place it stands at here; `replay_place_arm` and
+  `replay_viewer_log` are gone, the outermost door forgets the places by one line of
+  `replay_quit_arm`. Lines of code against the files as they stood: `src/scheduler.c` 14
+  added, 18 removed; `src/xschem.tcl` 9 added, 19 removed (comment lines not counted).
+- Rows of the suite: `P2`, `P3` turned back (the close is carried out by its name, as at
+  `9b493e7ff`); `B3` with the new sentence; new `P5` (a string whose second line begins
+  `ase::`), `P6`, `P7`, `P8` (the closing read's three sessions, their lines), `P9` (a
+  place whose line went by its name, a descent, its close), `P10` (found elsewhere, then
+  by its name: closed), `P11` (found elsewhere, then a line of the place alone: refused).
+- The first run of the suite with the rule built (display arm): `RESULT: ALL PASS (50 checks)`
+  at its first run (`o4r4/stage_1.verdict`, `o4r4/why_1.txt`, `o4r4/disp_1.out`): every row
+  written blind held, the descent included. The other arms, the six suites, the mutants and
+  the red-first run were not started (the stop came first); their scripts are in `o4r4/`.
+- The papers (issue 2358's thing 4 and Limits, issue 2306's sentence) were rewritten for
+  the rule and are in `o4r4/attempt/` with the rest.
+
+## A second thing the probe shows, older than this pass (the finder as it stands)
+
+Shape T, the finder of the third thing as it stands in the tree: the log's `.x2.drw` is
+found by its sheet at `.x1.drw`; then a line of that place ALONE (`xschem new_schematic
+switch .x2.drw`, as the engine writes it where a window came in front as its key was
+pressed: the closing read's `t_ivo2` has one), then a wire. The line of the place alone
+goes by its name to the window of that name here, which is another window, and the wire is
+drawn into ITS sheet, with no word: `t/ta`: `door raised 0 answer {1}`, `places 3 front
+t3.sch ... {tb.sch:0 t2.sch:1:{R2}:{}:1 t3.sch:1:{R3}:{}:1}` (the session drew both wires
+in t2). The code at `9b493e7ff` stops at the first line. This is not the close line's
+rule; it is in the tree since the finder was built, and a line of the place alone after its
+place was found elsewhere could follow the same entry (go where the place was found) or
+stop.
+
+## Cards
+
+1. **The pass stopped at the clause and the tree was put back**, with the attempt kept
+   aside whole. The other way: the rule left in the tree with VB or VC added.
+2. **The probe measures the built rule itself** (the copy was built with it for the
+   probe's run and built back after), and two other rules by replacing two procs in the
+   probe's second xschems.
+3. **Entries only for places carried elsewhere.** A place that has an entry is never
+   closed by a line of the door, so "a close that is carried out forgets its place" has no
+   line of code in the attempt; the third mutant asked for has nothing to take out (the
+   one written in its place: a later line by its name does not replace the entry, which
+   turns `P10`).
+4. **A close line is asked about only where its place is open here**, so that the
+   sentence's "is another window here" is true; a place that is not open keeps the older
+   sentence.
+5. **A line of the place alone is not told to the rule**: it names no sheet and goes by
+   its name; an entry made before it stays, and the close is refused (row `P11`).
+
+## About my own runs
+
+- The clock: begun 13:32:40 under the HOLD file; the code, the rows, the papers, the scripts
+  and the probe were written blind until the hold was lifted (the first start waited
+  `3841 s` at the guard: 13:40 to 14:44). The build with the rule ended 14:44:40, the suite
+  14:46:34, the probe 14:46:42. Then the nineteen files were put back as they stood
+  (`o4r4/revert.sh`; `o4r4/revert.verdict`: 0 files differ from `O/p14/before/`).
+- **The binary of the copy is still the one built with the rule.** The build after the
+  put-back and one run of the suite on the display arm are queued behind the guard
+  (`o4r4/revert.sh`, started 14:47), and a new HOLD file stands since about 14:47: they
+  run when it is lifted and write `REVERT-END` into `o4r4/revert.verdict`. Until that line
+  is there, nothing is to be started in `/home/analog/g15o4` (the hook in the binary calls
+  `replay_place_named` with three words, the proc of the tree takes two), and the first
+  thing to do there is to read that file.
+- Every start went behind `ok_to_run.sh`, niced, one process tree at a time, on a private
+  display, `TMPDIR=/home/analog/t15/o4` (empty). No `kill`, no commit. No worktree was made.
+- Not driven: shape S with a real ASE-L state and a real click on the window manager's
+  button (the Waveforms window is the suite's, the button is the window manager's request
+  evaluated); S4 and T are logs written by hand; the rule's other arms, mutants and
+  red-first run.
+
+# Part 4, fifth pass: the finder out; one rule for every line that names a window after a passed line (issue 2358)
+
+The driver's rule of point 29 (rulings15_O4.md), with the three amendments of points 32 to
+34 that came while it was written, is built in `/home/analog/g15o4` on top of the files as
+they stood (kept in `/home/analog/gbs15/R15/O/p15/before/`; the pass's change is
+`O/p15/pass.diff`; its scripts and outputs are in `O/p15/o4r5/`). No commit.
+
+## What is built, by name
+
+- `src/scheduler.c`, the `new_schematic` branch of `xschem_cmds_n()`: the finder is out
+  (the block that looked for the one window that shows a line's sheet, `switch_by_sheet`,
+  and its `new_schematic()` call to another place), and the close line's hook with it. In
+  their place ONE hook: a line of the door whose sub-word is `switch` (not `previous`),
+  `switch_no_tcl_ctx`, `destroy` or `detach` is shown to `replay_place_line()` (a new
+  static helper beside `replay_line_of_door()`), which calls the Tcl proc of the same name.
+  For a window's line (`switch <place> <file> sheet`) the hook counts, over every tab and
+  window, the ones that show the line's sheet (a never-saved sheet for a never-saved
+  sheet, `is_untitled_basename()`; a Waveforms window shows none) and whether the place of
+  the line's name is one of them. Issue 2232's fence after it is as at `9b493e7ff`.
+- `src/scheduler.c`, `replay_order_line()` (new, static, before `xschem_cmds_d()`): called
+  from the `exit` branch (every form but the quit line `closewindow force`), from `xschem
+  destroy_all`, from `xschem new_schematic destroy_all` and `switch previous`, and from
+  `xschem switch previous`. The short form `xschem switch <place>` is shown to
+  `replay_place_line()` as a line of a place alone.
+- `src/xschem.tcl`: `replay_place_line` and `replay_order_line` (new), the state
+  `replay_places` (the proven places) and `replay_passed`; `replay_line_passed` raises the
+  flag; `replay_quit_arm` forgets both at the outermost door; `next_tab` and `prev_tab`
+  call `replay_order_line` first. Out: `replay_place_arm` (the reading of the file for a
+  sign), `replay_viewer_log`, `replay_place_named`, `replay_close_line_place`.
+- `src/wave_viewer.tcl`, `wviewer::close_line` (new) and `src/xinit.c`, `destroy_window()`:
+  the engine calls it where it closes a Waveforms window, and it writes `wviewer::close
+  <name>`; `wviewer::close` leaves the name for it while the window goes
+  (`wviewer::going`); `wviewer::close_window_go` writes no line any more. One place for
+  every road (point 33).
+
+## The size in `src/`
+
+Counted with `diff` against the files as they stood when this pass began (`O/p15/before/src/`):
+`src/scheduler.c` +67 -72, `src/xschem.tcl` +46 -43, `src/wave_viewer.tcl` +12 -12, `src/xinit.c`
++3 -3, `src/util.c` +2 -2 (a comment), `src/startup_quiz_bank.tcl` +1 -1 (the tip's proof names
+the new writer): **131 lines added, 133 removed**. That holds the three amendments and the short
+form `xschem switch`; the rule of point 29 alone stood at +110 -114 in the two files before they
+were added. So the copy is smaller in `src/` than it stood, by two lines.
+
+## The passed points (where PASSED is raised)
+
+One place raises it, `replay_line_passed`, and two callers reach it:
+
+1. `wviewer::marker <name> ...` called at the top where that Waveforms window is not open;
+2. `wviewer::close <name>` called at the top where that Waveforms window is not open.
+
+Looked for others where this piece goes on and `9b493e7ff` stopped, and found none that is
+not one of these two by the log's own line: the session's marker (it was `xschem
+graph_marker add_at ...`, refused on the read-only viewer) is now line 1; the session's
+close of a Waveforms window by any road (it was the engine's `xschem new_schematic destroy
+<the viewer's place>`, at which the replay stopped or closed the schematic window of that
+name) is now line 2, since `wviewer::close_line`. The viewer's other lines (`FAM` of the
+suite) went on at `9b493e7ff` too and raise nothing. A window's line with the word `sheet`
+is read by `9b493e7ff` as a line with a draw word (`atoi("sheet")`), by its name with
+issue 2232's fence: it goes on there exactly where it goes on here before a passed line.
+
+## Every form of a line that names a window, and the hook that sees it
+
+| line | written by | seen by |
+|---|---|---|
+| `xschem new_schematic switch <place> <file> sheet` | `log_front_due()` (util.c), `tab_line_log`, a click on a tab (`tab_by_hand`) | the hook of the `new_schematic` branch, as a window's line: it proves or does not; after a passed line carried only on proof |
+| `xschem new_schematic switch <place> <file>` (no word: a session with no Waveforms window, a log of before) | the same writers | the same hook, as an other line: by its name before a passed line (issue 2232's fence), on proof after |
+| `xschem new_schematic switch <place>` (the place alone) | `log_front_due()` where the window came in front inside its command; `tab_line_log 1` below the top level | the same hook, other line |
+| `xschem new_schematic destroy <place>` | `destroy_window()`, `destroy_tab()` (xinit.c) | the same hook, other line; its place's proof is forgotten |
+| `xschem new_schematic detach <place>` | the tab's menu (`xschem log_action "xschem new_schematic detach ..."`, xschem.tcl) | the same hook, other line; its place's proof is forgotten |
+| `xschem new_schematic switch_no_tcl_ctx <place>` | no writer of the log (typed) | the same hook, other line |
+| `xschem switch <place>` (the short form; it also takes a sheet's name) | no writer of the log (typed) | `replay_place_line()` from the `switch` branch, other line |
+| `xschem exit`, `xschem exit force`, `xschem exit closewindow` | `tab_close_line`; the exit arm (the main window's close, a tab's close) | `replay_order_line()` from the `exit` branch |
+| `xschem destroy_all [force]`, `xschem new_schematic destroy_all [force]` | no writer found | `replay_order_line()` |
+| `xschem new_schematic switch previous`, `xschem switch previous` | no writer (the hand's door writes the place, `tab_by_hand`) | `replay_order_line()` |
+| `next_tab`, `prev_tab` | no writer (the keys invoke the tab's button) | their first line calls `replay_order_line` |
+| `xschem exit closewindow force` | the session's end | not seen: issue 2169's `replay_quit_line` asks as Quit does |
+| `xschem new_schematic create ...`, `create_window ...` | the doors | not seen: they name no place that exists |
+| `wviewer::...`, `ase::...` | the viewer, ASE-L | they name a key, no place |
+
+Not seen by any hook, and written by no writer of the log I found (a hand can type them in
+the Command window, which logs them as typed): `xschem fullscreen <window>`, `xschem
+callback <window> ...`, `xschem callback_key_window <window>`, `xschem window_selection
+<window>`, `xschem statusmsg -win <window>`, `xschem preview_window ... <window>`,
+`xschem net_hilight_test_now` and `net_hilight_dump_pixmap` with a window. Found by a grep
+of the command heads of `src/scheduler.c` for a window's path; not searched further.
+
+## The argument, and what I did to break it
+
+Before a passed line the hook returns without a word for every line (`replay_place_line`
+returns where `replay_passed` is 0, after it has kept or forgotten the proof), and the
+fence below it is the code of `9b493e7ff`: a line goes by its name or stops as there. One
+difference stays from the first pass and is no window's matter: a window's line with the
+word `sheet` is redrawn (`9b493e7ff` read the word as the draw word 0). After a passed
+line every line the two hooks see is either carried out at the place of its own name with
+a proof, or refused; no line is carried to another place (there is no call of
+`new_schematic()` with another name than the line's left in the branch).
+
+What I did to break it:
+
+- Every row below was run on three builds: the copy as it is, the files as they stood when the
+  pass began, and `9b493e7ff` itself (a linked worktree of my own, `/home/analog/g15o4c`,
+  configured and built twice, removed; the reader's copy `/home/analog/g15o4b` was not started
+  in). The table says what each did with each log.
+- **I found no log where the rule closes a window, draws a line or drops a sheet that
+  `9b493e7ff` does not.** In every row where the two differ the rule does LESS: it refuses a
+  close, a line or an `xschem exit` that `9b493e7ff` carries out by the name.
+- One sentence of the brief is not what the build of `9b493e7ff` does, and the rows show it:
+  "what Before does with both logs (it stops at the passed line)". The line `wviewer::close
+  <name>` of a window that is not open did nothing and said nothing at `9b493e7ff`, and the
+  replay WENT ON by the names (rows `R5a` to `R11e` on that build: the door answers 1). It
+  stopped there for the SESSION's own log, which at `9b493e7ff` held the engine's `xschem
+  new_schematic destroy <the viewer's place>` at that point (rows `CM2`, `CC2` red there). So
+  for the same LOG the comparison is: `9b493e7ff` carries out every later line by its name,
+  the rule a subset of them. In row `R6` (the reader's ordinary shape) `9b493e7ff` closes the
+  FIRST window where the session closed the one made last; the rule refuses.
+- A passed marker (`wviewer::marker`) is the one point where `9b493e7ff` stops with the same
+  log (`invalid command name`) and this piece goes on: every line after it is, by the letter,
+  one that `9b493e7ff` does not carry out. That is the item itself (the first pass); what the
+  rule adds is that from there on a line that names a window is carried out only on proof. A
+  line that names no window acts on the window in front; I reasoned the front as the reader
+  did (a hand's change of window after a line of a Waveforms window writes that window's
+  line, because the writer never takes a Waveforms window for the front) and found no hole;
+  not driven with real keys in this pass.
+
+## The rows
+
+The suite has 70 checks on the display arm (`--logdir` and `--nogui` below). Three builds:
+NOW (the copy), STOOD (the files when the pass began, 36 red of 70), BASE (`9b493e7ff`, 35 red
+of 70). "red" is the row's verdict on that build; what the build did with the log follows.
+
+| brief's row | suite row | the log | NOW | STOOD | BASE (`9b493e7ff`) |
+|---|---|---|---|---|---|
+| 1 | `P6`, `P7`, `P8` | the three shapes of the closing read (their lines, this suite's sheets) | go through as their sessions | red: stopped at the close line | green: go through |
+| 2 | `R2a` | shape S by its lines | stops at the third's window's line (`.x3.drw` not open), three windows kept, no wire after it | red: the finder went on, the third's wire was drawn, stopped at the close line | green: the same stop |
+| 2 | `R2b` | S4 | stops at the window's line, four windows kept | red: went on by the finder, stopped at the close | green: the same stop |
+| 2 | `P1`, `P2` | the real session of three windows, the second closed by its corner with the third in front (no window's line above the close) | the Limit that stays: the close goes by its name and closes the third | `P2` red: it stopped at the close line (its other sentence) | green (the same as NOW) |
+| 3 | `R3a` | the reader's A-1, whole | stops at the first window's line whose name is not open; no second untitled window, no wire in another sheet | red: went on by the finder to the close of the other untitled window and stood at its `UNSAVED` box until the child's time ran out (row `Z` red with it: what that child left) | green: the same stop |
+| 3 | `R3b` | after a passed line, a window's line of a never-saved sheet, two never-saved windows here | refused: `2 tabs or windows here show untitled.sch`; no wire | red: carried by the name, the wire drawn | red: carried by the name, the wire drawn (the same window here) |
+| new (point 32) | `R10` | two never-saved windows visited in turn, no passed line | goes through, two wires in each | green | green |
+| 4 | `R4` | a window's line whose name is another window here, a line of the place alone, a wire | stops at the first line, no wire anywhere | red: the first line found its sheet elsewhere, the line of the place alone went by its name and THE WIRE WAS DRAWN IN THE OTHER SHEET | green: the same stop |
+| 5 | `R5a` | passed line; a window made, worked in, saved, closed at once | the close is refused, the window stays | red (it stopped too, with its other sentence) | red: carried out by the name (the right window here), the wire after it in the bench |
+| 5 | `R5b` | the same with the window's line of it at its own name before the close | the close is carried out, the replay goes on | green | red only for the short line of the passed line: the same end |
+| 6 | `R6` | run, plot, window C, the plot closed, window D, closed at once | refused at the close, C and D open | red (stopped, other sentence) | red: CLOSES C, where the session closed D; the wire after it in D |
+| 7 | `R7a` | passed line, `xschem exit` in the main window, a second window open | refused, both sheets where they were | red: carried out, the second sheet taken into the main window, the wire drawn there | red: the same as STOOD |
+| 7 | `R7b` | the same with no passed line | as `9b493e7ff`: carried out | green | green |
+| 8 | `R8a` | a place proven, closed by its close line, the name used again, a passed line, a close of the name | refused: no proof is left (with the forgetting out, mutant `forget`, the close is carried out and the new window goes) | red (stopped, other sentence) | red: closes the new window |
+| 8 | `R8b` | the same with a tab closed by its line and `xschem exit` | refused | red | red: closes the new tab |
+| point 34 | `R11a` to `R11e` | passed line, three windows, then `switch .x1.drw` alone / `switch previous` / `xschem destroy_all` / `new_schematic destroy_all` / `next_tab` | each refused, nothing closed, no wire | red: each carried out | red: each carried out |
+| 9 | `P5`; `P3`, `P6`, `P7` | a string whose second physical line begins `ase::`; logs with a run's line and no word `sheet` | nothing new stops: they go by their names | red (`P5` to `P9`, `P3`: the reading of the file for a sign stopped them or let them go another way) | green |
+| point 33 | `CK1`, `CM1`, `CC1`, `CS1`, `CE1` (and their `..2`) | the Waveforms window gone by the key, the menu, the corner, a script's call, the engine's close of its place | ONE line `wviewer::close ms/tbv/s1` each, and given again it is passed with its note | `CS`, `CE` red: no line at all | red: the engine's line, or two lines |
+
+Rows that turned from "the finder goes on" to "stops as before the item": `N2`, `N3`, `N4`,
+`N5`, `N7`, `N8`, `N9`, `N10`, `B3` (red on STOOD, green on BASE except `N7` to `N9`, whose
+SESSION halves are red there: no word `sheet`).
+
+Arms of the copy: display ALL PASS (70 checks), `--logdir` ALL PASS (70 checks), `--nogui` ALL PASS
+(2 checks: `X1`, `Z`).
+
+## The mutants
+
+Each applied to `src/xschem.tcl` alone, the suite on the display arm, the file put back
+(`o4r5/mut/mutants.verdict`: `file as saved`).
+
+| mutant | red rows |
+|---|---|
+| (a) `unique`: the uniqueness out of the proof | `R3b` (1) |
+| (b) `passed`: the flag never raised | `R3b R5a R6 R7a R8a R8b R11a R11b R11c R11d R11e` (11) |
+| (c) `forget`: the forgetting at a close line and at a line that goes by the order out | `R8a R8b` (2) |
+| (d) `order`: the refusal of the lines that go by the order out | `R7a R11b R11c R11d R11e` (5) |
+
+## Rows of other suites
+
+Run on their registered arms (`o4r5/runs.verdict`, `runs2.verdict`, `runs3.verdict`), every one PASS at
+the end:
+
+- `test_window_line_at_change_of_front_2313` (display): first run 1 FAILED, row `VCa`: its
+  stand-in for a Waveforms window, closed through the engine alone, now leaves the viewer's own
+  line (`wviewer::close o2313`) where it left none: point 33 at work. The row's expected lines
+  and the comment above it were turned; second run ALL PASS (74). Its row `VSb` is back at its
+  text of `9b493e7ff` (the replay stops at the second window's line) and passes.
+- `test_tab_bar_doors_write_their_lines_2292` (display, 49), `test_held_click_in_scope_close_
+  tab_beside_viewer_2328` (15 and 26), `test_wave_close_tab_asks_2306` (9 and 57),
+  `test_log_lines_replay_as_the_session_went_2232` (9 and 8),
+  `test_replay_door_asks_once_over_unsaved_work_2240` (7 and 44): no row turned.
+- Beyond the brief's list: `test_log_ends_as_session_2241` (10 and 10),
+  `test_tab_line_that_makes_none_stops_replay_2252` (38),
+  `test_replay_end_sentence_names_each_kind_2299` (6 and 6), `test_wave_snap` (106), and three of the suites that close a Waveforms window by a script's call and read a log:
+  `test_menu_tick_value_in_log_2327` (40), `test_short_line_where_you_look_2321` (40),
+  `test_run_from_session_keeps_windows_2122` (10).
+- `test_startup_quiz` with no display: ALL PASS (838). `tclsh tests/headless/issue_stamp.tcl`:
+  ok (0 problems). `check_lists.tcl`: no duplicate, no stray entry.
+
+## Cards
+
+Choices of my own beyond the brief and the rulings:
+
+1. **A proof is forgotten when its close line is SHOWN, not when the close was carried out**,
+   and all proofs at every line that goes by the order and is not refused (before it is known
+   whether an `xschem exit` went through its questions). A forgotten proof can only refuse more.
+2. **`detach`**: read in `detach_tab()` (xinit.c): the context is given a toplevel of its own
+   and I found no change of its place name; the proof is forgotten at a `detach` line anyway.
+3. **The short form `xschem switch <place>` and `xschem switch previous` are hooked too**
+   (named by no ruling; found by a grep of the command heads): the same rule as the long forms.
+4. **`xschem exit closewindow` (no `force`)** counts with the lines that go by the order; only
+   the quit line `closewindow force` is left to issue 2169's question.
+5. **After a passed line the three reasons of a window's line are one sentence of the piece**,
+   said before issue 2232's fence; before a passed line the fence's own two sentences stand,
+   as at `9b493e7ff`.
+6. **A Waveforms window at the place of a window's line shows no sheet**: it never proves, and
+   after a passed line the sentence says `shows a Waveforms window here`. Before a passed line
+   as at `9b493e7ff` (its buffer is a never-saved sheet for the fence).
+7. **`wviewer::close` leaves its window's name for the engine** (`wviewer::going(<place>)`,
+   taken by `wviewer::close_line`): it forgets the window before the engine closes it.
+8. **The two short lines**: `The replay stopped at a line that names a window` and `... that
+   names no window`.
+9. **A Limit added to the issue**: a key of the hand that runs `next_tab` or `prev_tab` at the
+   top while a replay waits at a box is taken for a line of the log. Read, not driven.
+10. **Rows**: `P10`, `P11` of the fourth pass's kept suite are replaced by rows `R`; `N3` to
+    `N5`, `N7` to `N10` and `B3` turned to stops; issue 2313's bullet and its suite's row
+    `VSb` are put back to their text at `9b493e7ff` (the replay stops there again).
+11. **The size**: the three amendments and the short `xschem switch` were built inside the
+    brief's clause (smaller than the copy stood); comments were shortened for it.
+
+## About my own runs
+
+- Every start went through `ok_to_run.sh`, niced, one process tree at a time, on a private
+  display; no `kill` of any kind. The guard was held from the pass's start to 16:00; the build of
+  the copy was the queued rebuild of the fourth pass, which built these sources when the guard
+  lifted.
+- The item's suite: display ALL PASS (70 checks), `--logdir` ALL PASS (70), `--nogui` ALL PASS
+  (2). First run on the display arm: 2 FAILED (68 passed), both expectations of mine (`R5b`:
+  the short line counts the passed line; `B3`: the second window's name is not open at its
+  line), no code changed after it.
+- NOT DRIVEN: the ASE-L window closed and a plot that drew nothing closed again (both call
+  `wviewer::close <key>`, the script's road of row `CS1`; no ASE-L session was opened);
+  `detach` (no row); `switch_no_tcl_ctx`, `xschem switch <place>`, `xschem switch previous`,
+  `prev_tab`, `xschem exit force` and `xschem exit closewindow` after a passed line (the same
+  two procs, no row of their own); a passed MARKER as the passed line (the rows use the
+  close's line); the rows `R` are logs written by hand and windows made by a script, not
+  sessions by real keys (the rows `N`, `P1`, `B2` are); the window in front after a passed
+  line with real keys; the 89 suites that call `wviewer::close` were not run beyond the ones
+  named above: a session log of theirs now holds the viewer's line where the engine closed a
+  Waveforms window, so a row that reads such a log can turn in a whole regression.
+- The temp folder `/home/analog/t15/o4` is left empty; the worktree `/home/analog/g15o4c` is
+  removed.
+
+# Part 4, sixth pass: six small things after the short read (issue 2358)
+
+The driver's points 35 to 37 (rulings15_O4.md) after the reader's short read
+(`/home/analog/gbs15/driver/close15_O4b.md`). Built in `/home/analog/g15o4` on the files as
+they stood (kept in `/home/analog/gbs15/R15/O/p17/before/`; this pass alone is
+`O/p17/pass.diff`; scripts and outputs in `O/p17/o4r6/`). No commit.
+
+## What changed, by name
+
+- `src/scheduler.c`, `replay_place_line()`: it now takes the line's own words and hands the
+  line on as it was given (`Tcl_Merge` of them), and it finds what the place shows here for
+  EVERY line it is shown (the loop that was in the `new_schematic` branch moved into it), so
+  the short form `xschem switch <place>` is quoted as itself and a line with no sheet can
+  say what its place shows. The hook of the `new_schematic` branch is one call.
+- `src/xschem.tcl`, `replay_place_line`: its first word is the line; a line with no sheet
+  is let through where it goes to `.drw` (the main window's name is never another
+  window's; not a close or a `detach` of that name), also after a passed line; the reason of a refused line with no sheet says what
+  the place shows here and that the line carries no proof of its window.
+- No change for `detach` (it forgets the proof: the safe side); no change for a window's
+  line of `.drw` WITH its sheet (checked as built).
+
+Lines in `src/` against the files as they stood: `src/scheduler.c` +34 -35, `src/xschem.tcl` +9 -5, in all **43 added, 40 removed**.
+
+## The sentences as the screen has them now
+
+A line with no sheet at a place that is not proven (row `R13d`, the short form):
+
+    xschem switch .x1.drw: the line was not carried out. The replay has gone on at a line of
+    a Waveforms window that could not be given again, so a tab or window can have another
+    name here than in the session that wrote the log, and .x1.drw shows <the sheet's file>
+    here, and nothing proves that it is the window the session had at that name: this line
+    carries no proof of its window (it names no sheet with the word `sheet`: a close, a line
+    of the place alone, or a line of a log written before sheets were named), and no line of
+    the log before it has proven .x1.drw. Nothing was closed, drawn or changed by this line.
+    Do this step yourself in the tab or window it was meant for, then give the lines after
+    this one by hand.
+
+Where the place is not open the reason begins `<place> is not open here, and nothing proves
+...`. A window's line of a sheet that two windows show (row `R12a`):
+
+    xschem new_schematic switch .x1.drw <file> sheet: the line was not carried out. The
+    replay has gone on at a line of a Waveforms window that could not be given again, so a
+    tab or window can have another name here than in the session that wrote the log, and 2
+    tabs or windows here show <file>, the sheet that .x1.drw showed in the session that
+    wrote the log. Nothing was closed, drawn or changed by this line. Do this step yourself
+    in the tab or window it was meant for, then give the lines after this one by hand.
+
+The two short lines are as they were.
+
+## Rows
+
+Seven checks more (77 on the display arm). Red first on the files as they stood when the pass
+began (`o4r6/stage_0.verdict`, the new rows on the old code):
+
+| point | row | the log | on the files as they stood | now | on `9b493e7ff` (my own build, worktree `/home/analog/g15o4c`, removed) |
+|---|---|---|---|---|---|
+| 4 | `R13a` | passed line; `xschem new_schematic switch .drw <bench>` (no word `sheet`); a wire; a second window in front | RED: refused, the wire not drawn, the line named without its file | carried by its name, the wire in the main window's sheet | the same end (`tb.sch` 1 wire, the second sheet 0); red there only for the short line that counts the passed line |
+| 4 | `R13b` | the same with the short `xschem switch .drw` | RED: refused, named as `xschem new_schematic switch .drw` | carried, the wire in the main window's sheet | the same end |
+| 4 | `R13c` | the same line for `.x1.drw` with its file and no word | not run there (the suite stopped at this row: my helper had its new form); the reader measured the refusal (`nosheet`) | refused with the new reason, no wire | carried by the name, the wire in the second sheet |
+| 1, 5 | `R13d` | the short `xschem switch .x1.drw` | not run there; the reader measured it named as `xschem new_schematic switch .x1.drw` (`short`) | refused, quoted as `xschem switch .x1.drw`, says what `.x1.drw` shows here | carried by the name |
+| 6 | `R12a`, `R12b` | passed line; two windows here on ONE SAVED sheet; a window's line of the first, of the second | not run there; the reader measured the refusal (`two`) | each refused with the sentence of two, no wire | carried by the name |
+
+Row 6 red on a mutant instead: the uniqueness out of the proof (`&& $shown == 1` out) reddens
+`R3b`, `R12a`, `R12b` (3 FAILED, 74 passed; the file put back as saved).
+
+The stop clause of point 4: with the same log the copy does at a line of `.drw` with no sheet
+what `9b493e7ff` does, because the line is left to the code of `9b493e7ff` (issue 2232's
+fence and the switch by the name). Measured: `R13a`, `R13b` end alike on both builds. The
+three shapes the brief names, reasoned and not driven: after a passed line `xschem exit` is
+refused while another schematic tab or window is open, so `.drw` cannot take another
+window's sheet after one, and before one it holds what `9b493e7ff`'s holds; with the tabs on
+`.drw` is the main tab in both; a main window whose sheet an earlier line changed meets
+the fence as on `9b493e7ff` (`switch .drw <file>` stops where `.drw` shows another sheet).
+I found no log where it draws, closes or drops what `9b493e7ff` does not.
+
+Arms of the copy after the last change: display ALL PASS (77 checks), `--logdir` ALL PASS (77),
+`--nogui` ALL PASS (2).
+
+## Point 7, driven once
+
+- **A Quit with the plot up** (row `Q1`: a real Waveforms window up, File > `Quit Xschem`'s
+  command): the session ends at status 0; the log's last line is `xschem exit closewindow
+  force` and the log holds NO line for the Waveforms window: at xschem's own end the window
+  goes with no `wviewer::close` line. The same on `9b493e7ff` (the row is green there). That
+  log given again in a fresh xschem ends xschem at the quit line, status 0, nothing said.
+  Nothing wrong in what it does; it is the one road of point 33 that writes no line (no
+  line after it could meet the flag: the log ends there). Not changed.
+- **A script's call of `wviewer::close`** (rows `CS1`, `CS2`, in the suite since the fifth
+  pass): the session's log holds ONE `wviewer::close ms/tbv/s1` and no `destroy` line; given
+  again the line is passed with its note and the replay goes on to the session's end.
+
+## Cards
+
+1. **The whole line is quoted**, with its file and its last word, as `Tcl_Merge` gives the
+   line's words back (a word with a blank comes in braces); before, the sentence named the
+   command and the place alone.
+2. **`.drw` is let through for the lines that GO to it with no sheet** (`switch` with or
+   without a file, `switch_no_tcl_ctx`, the short `xschem switch`), not for `destroy .drw`
+   or `detach .drw`: those need the proof like any other place (no door of a session writes
+   them; what the engine does with them I did not read).
+3. **A Quit with the plot up writes no line for the Waveforms window** (row `Q1`): see point
+   7. Left as it is; it is the one road of point 33 with no line.
+
+## About my own runs
+
+- Every start through `ok_to_run.sh`, niced, one process tree at a time, on a private display;
+  no `kill` of any kind; no wait at the guard.
+- After the last change of `src/xschem.tcl`: the item's suite on three arms (above);
+  `test_window_line_at_change_of_front_2313` display ALL PASS (74);
+  `test_replay_door_asks_once_over_unsaved_work_2240` ALL PASS (7 and 44); `test_startup_quiz`
+  with no display ALL PASS (838); `issue_stamp.tcl` ok (0 problems); `check_lists.tcl` no
+  duplicate, no stray entry. A comment of the suite's head was completed after these runs; the
+  `--nogui` arm was run once more after it.
+- NOT DRIVEN: `destroy .drw` and `detach .drw` after a passed line (read: they need the proof);
+  `switch_no_tcl_ctx .drw`; the three shapes of the stop clause as rows (reasoned above); the
+  Quit by a real click on the menu (its command was called); the rows are logs written by hand.
+- The temp folder `/home/analog/t15/o4` is left empty; the worktree `/home/analog/g15o4c` is
+  removed.

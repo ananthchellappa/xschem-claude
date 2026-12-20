@@ -391,9 +391,11 @@ if {!$GUI} {
   check "R2292-V7 THAT LOG GIVEN AGAIN in a fresh xschem ends as the session ended: the cleared sheet with the later wire (status; the door's answer and its end against the session's, the viewer's place apart)" \
     [list [lindex $r2 0] [lindex [lindex $r2 1] end]] [list 0 "door 1 [vend [session_end $r]]"]
   set r [child v8 1 "ciw_type \"xschem new_schematic create {} \$t2\"\n${VIEW}rep \"the one tab's close: \[close_one_tab key\]\"\nset ::boxes 0\nas_hand {close_schematic_window}\nupdate\n$SESS"]
+  # since issue 2358 a tab's line ends with the word `sheet` in an xschem where a Waveforms
+  # window took a place (this row has one); the lines and their order are as they were
   check "R2292-V8 A GUARD, a viewer's window AND a second tab: the one tab's close stands aside, and the key closes the main window's sheet as it always did, with the lines it always wrote (status; the report's first line; the places left; the log's lines)" \
     [list [lindex $r 0] [lindex [lindex $r 1] 0] [lrange [session_end $r] 0 1] [loglines v8]] \
-    [list 0 "the one tab's close: 0" {places 2} [list {xschem new_schematic create {} t2.sch} {xschem new_schematic switch .drw tb.sch} {xschem exit} {xschem wire 100 100 200 100}]]
+    [list 0 "the one tab's close: 0" {places 2} [list {xschem new_schematic create {} t2.sch} {xschem new_schematic switch .drw tb.sch sheet} {xschem exit} {xschem wire 100 100 200 100}]]
   # the tab menu's `Close tab` in the same state
   set r [child v9 1 "${VIEW}set ::boxes 0\ntab_ctx_cmd .tabs.x0 close\nupdate\n$VREP$SESS"]
   check "R2292-V9 THE SESSION, a viewer's window beside the one tab, the tab menu's `Close tab`, nothing unsaved: the sheet is cleared and the log holds the entry's line (it held none there) (status; the report after the close; the log's lines)" \

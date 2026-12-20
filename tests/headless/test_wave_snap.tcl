@@ -189,10 +189,14 @@ check_true "SZS7 the marker drag compares the position, not the anchor" \
   [regexp {hit\.seg_x == xctx->graph_marker_scratch\.x} $cbsrc]
 # THE REPLAY. x/y used to be re-derivable from (dataset, point); they are not any
 # more, so the log lines carry them or a replay would snap the marker back.
+# Since issue 2358 the marker's lines have one writer, graph_marker_log() (it puts the head
+# in front: `xschem graph_marker` on a sheet, the Waveforms window's own in such a window), so
+# the words these two rows read stand in its calls; what they pin, the position in the line,
+# is as it was.
 check_true "SZS8 the add_at log line carries the position" \
-  [regexp {log_action\("xschem graph_marker add_at %d %d %d %d%s %\.17g %\.17g} $csrc]
+  [regexp {graph_marker_log\("add_at %d %d %d %d%s %\.17g %\.17g} $csrc]
 check_true "SZS9 the anchor log line carries the position" \
-  [regexp {log_action\("xschem graph_marker anchor %d %d %d %\.17g %\.17g} $csrc]
+  [regexp {graph_marker_log\("anchor %d %d %d %\.17g %\.17g} $csrc]
 
 # THE THIRD INSTANCE. The trace-highlight envelope carried the same clip, so a
 # highlighted trace lost its overlay at the same zoom that made it unpickable.

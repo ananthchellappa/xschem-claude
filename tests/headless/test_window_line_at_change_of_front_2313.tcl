@@ -339,6 +339,11 @@ if {!$GUI} {
   set SW0 {xschem new_schematic switch .drw tb.sch}
   set SW1 {xschem new_schematic switch .x1.drw t2.sch}
   set SW2 {xschem new_schematic switch .x2.drw t3.sch}
+  # since issue 2358, in an xschem where a Waveforms window took a place, a window's line ends
+  # with the word `sheet` (the file before it is the sheet the window showed: a replay
+  # proves the window's name by it); rows `V` read these
+  set SW0S "$SW0 sheet"
+  set SW1S "$SW1 sheet"
 
   # ── the pointer itself: from the window made last into the main window's canvas ──
   road E 0 {three separate windows (the one made last in front), THE POINTER MOVED INTO THE MAIN WINDOW'S CANVAS} \
@@ -398,7 +403,7 @@ if {!$GUI} {
   set vadisk {tb:1:1 t2:0:1 t3:0:1 tbb:0:2 blk:0:1}
   check "O2313-VAa A WAVEFORMS WINDOW CAME IN FRONT BY THE PRODUCT, THE HAND GOES BACK INTO THE MAIN CANVAS, THE SESSION: a second sheet in a new window by the File menu and a wire there, the product opens a real Waveforms window (it is in front), an Enter through the main canvas, a wire, a save: the main window's line stands before that wire, and no line names the Waveforms window's place (status; the report; the log's lines; the files on the disk)" \
     [list [lindex $r 0] [lindex $r 1] [loglines va a] [disk va]] \
-    [list 0 [list {viewer 1 1} {main .drw} "session $vaend"] [list $OPEN {xschem wire 0 100 100 100} $SW0 {xschem wire 300 300 400 300} $S] $vadisk]
+    [list 0 [list {viewer 1 1} {main .drw} "session $vaend"] [list $OPEN {xschem wire 0 100 100 100} $SW0S {xschem wire 300 300 400 300} $S] $vadisk]
   set lf [logfile va a]
   fixture va
   set r2 [child va b 0 1 $::AGAIN $lf]
@@ -410,7 +415,7 @@ if {!$GUI} {
   set r [child vd a 1 1 $VD]
   check "O2313-VDa THE SAME WITH THE TABS ON AND A WINDOW MADE AS Ctrl-n MAKES IT, THE SESSION: `xschem new_schematic create_window {}` typed, a sheet loaded there and a wire, the product opens a real Waveforms window, an Enter through the main canvas, a wire, a save: the main window's line stands before that wire (status; the report; the log's lines; the files on the disk)" \
     [list [lindex $r 0] [lindex $r 1] [loglines vd a] [disk vd]] \
-    [list 0 [list {window .x1.drw top {.x1}} {viewer 1 1} {main .drw} "session $vaend"] [list {xschem new_schematic create_window {}} {xschem load {t2.sch}} {xschem wire 0 100 100 100} $SW0 {xschem wire 300 300 400 300} $S] $vadisk]
+    [list 0 [list {window .x1.drw top {.x1}} {viewer 1 1} {main .drw} "session $vaend"] [list {xschem new_schematic create_window {}} {xschem load {t2.sch}} {xschem wire 0 100 100 100} $SW0S {xschem wire 300 300 400 300} $S] $vadisk]
   set lf [logfile vd a]
   fixture vd
   set r2 [child vd b 1 1 $::AGAIN $lf]
@@ -423,7 +428,7 @@ if {!$GUI} {
   set r [child vs a 0 1 $VS]
   check "O2313-VSa A WAVEFORMS WINDOW HELD A PLACE BEFORE THE SECOND SCHEMATIC WINDOW WAS MADE, THE SESSION: the product opens a real Waveforms window, the hand goes back into the main canvas, a second sheet in a new window by the File menu and a wire there, a wire and a save in the main window, a wire in the second window again: that window's line names the place after the Waveforms window's (status; the report; the log's lines; the files on the disk)" \
     [list [lindex $r 0] [lindex $r 1] [loglines vs a] [disk vs]] \
-    [list 0 [list {viewer 1 .x1.drw} {main .drw} {window .x2.drw} {session places 2 front .x2.drw t2.sch level 0 sheets {tb.sch:1:1:{}:0 t2.sch:2:1:{}:1}}] [list $OPEN {xschem wire 0 100 100 100} $SW0 {xschem wire 300 300 400 300} $S {xschem new_schematic switch .x2.drw t2.sch} {xschem wire 0 200 100 200}] $vadisk]
+    [list 0 [list {viewer 1 .x1.drw} {main .drw} {window .x2.drw} {session places 2 front .x2.drw t2.sch level 0 sheets {tb.sch:1:1:{}:0 t2.sch:2:1:{}:1}}] [list $OPEN {xschem wire 0 100 100 100} $SW0S {xschem wire 300 300 400 300} $S {xschem new_schematic switch .x2.drw t2.sch sheet} {xschem wire 0 200 100 200}] $vadisk]
   set lf [logfile vs a]
   fixture vs
   set r2 [child vs b 0 1 $::AGAIN $lf]
@@ -525,17 +530,34 @@ if {!$GUI} {
   set vbdisk {tb:2:1 t2:0:1 t3:0:1 tbb:0:2 blk:0:1}
   check "O2313-VBa THE HAND WORKED IN THE MAIN WINDOW, A DOOR OPENED A THIRD SHEET AND WORK WAS TYPED THERE, A WAVEFORMS WINDOW CAME IN FRONT, THE HAND GOES BACK INTO THE MAIN CANVAS, THE SESSION: the main window's line stands before each of its two wires' turns (status; the report; the log's lines; the files on the disk)" \
     [list [lindex $r 0] [lindex $r 1] [loglines vb a] [disk vb]] \
-    [list 0 [list {viewer 1 1} {main .drw} "session $vbend"] [list $OPEN $SW0 $W $OPEN3 {xschem wire 0 100 100 100} $SW0 {xschem wire 300 300 400 300} $S] $vbdisk]
+    [list 0 [list {viewer 1 1} {main .drw} "session $vbend"] [list $OPEN $SW0 $W $OPEN3 {xschem wire 0 100 100 100} $SW0S {xschem wire 300 300 400 300} $S] $vbdisk]
   set lf [logfile vb a]
   fixture vb
   set r2 [child vb b 0 1 $::AGAIN $lf]
   check "O2313-VBb THAT LOG GIVEN AGAIN in a fresh xschem ends as the session ended: the bench with its two wires, written; the third sheet with its one (status; the report; the files on the disk)" \
     [list [lindex $r2 0] [lindex $r2 1] [disk vb]] [list 0 [list "door 1 $vbend"] $vbdisk]
-  # a Waveforms window (a stand-in) closed while it is in front: the main window comes in front by the product's rule
-  road VC 0 {three separate windows, the third STANDING IN FOR A WAVEFORMS WINDOW (the mark of its context, the viewer's own record), a wire and a save in the second, an Enter into the Waveforms window and ITS CLOSE BUTTON (the main window comes in front by the product's rule): the close's line has no window's line before it, the work after it has the main window's} \
-    "open2\nrep \"standin \[standin\] \[xschem get wave_viewer\]\"\nenter .x1.drw\nciw_type {xschem wire 0 100 100 100}\nciw_type {xschem save}\nenter .x2.drw\nrep \"viewer \[front\]\"\nuplevel #0 \[wm protocol .x2 WM_DELETE_WINDOW\]\nupdate\nrep \"closed \[front\]\"" \
-    [list $OPEN $OPEN3 $SW1 {xschem wire 0 100 100 100} $S {xschem new_schematic destroy .x2.drw} $SW0 $W $S] \
-    {places 2 front .drw tb.sch level 0 sheets {tb.sch:1:1:{}:0 t2.sch:1:1:{}:0}} {tb:1:1 t2:1:1 t3:0:1 tbb:0:2 blk:0:1}
+  # a Waveforms window (a stand-in) closed while it is in front: the main window comes in front by the product's rule.
+  # Turned by issue 2358: the close of a Waveforms window is the viewer's own line (`wviewer::close
+  # <its name>`), written where the engine closes such a window, whatever road closed it: this
+  # stand-in (a schematic window with the viewer's mark and record, closed through the engine
+  # alone) leaves that line; given again, the log's own line opens that sheet as a schematic
+  # window, the viewer's line is passed and nothing closes it. A real Waveforms window is
+  # opened by no line of the log (issue 2358's suite drives its roads). What these rows keep: no
+  # window's line stands where the close was, and the work after it has the main window's line.
+  set vcwhat {three separate windows, the third STANDING IN FOR A WAVEFORMS WINDOW (the mark of its context, the viewer's own record), a wire and a save in the second, an Enter into the Waveforms window and ITS CLOSE BUTTON (the main window comes in front by the product's rule): the close's line has no window's line before it, the work after it has the main window's}
+  set vcend {places 2 front .drw tb.sch level 0 sheets {tb.sch:1:1:{}:0 t2.sch:1:1:{}:0}}
+  set vcfiles {tb:1:1 t2:1:1 t3:0:1 tbb:0:2 blk:0:1}
+  fixture vc
+  set r [child vc a 0 1 "open2\nrep \"standin \[standin\] \[xschem get wave_viewer\]\"\nenter .x1.drw\nciw_type {xschem wire 0 100 100 100}\nciw_type {xschem save}\nenter .x2.drw\nrep \"viewer \[front\]\"\nuplevel #0 \[wm protocol .x2 WM_DELETE_WINDOW\]\nupdate\nrep \"closed \[front\]\"\n$::SESS"]
+  check "O2313-VCa THE SESSION: $vcwhat, then a wire and a save typed in the Command window: the wire and the save are that window's, and the log holds the window's own line before them (status; the report's last line; the log's lines; the files on the disk)" \
+    [list [lindex $r 0] [last $r] [loglines vc a] [disk vc]] \
+    [list 0 "session $vcend" [list $OPEN $OPEN3 $SW1S {xschem wire 0 100 100 100} $S {wviewer::close o2313} $SW0S $W $S] $vcfiles]
+  set lf [logfile vc a]
+  fixture vc
+  set r2 [child vc b 0 1 $::AGAIN $lf]
+  check "O2313-VCb THE STAND-IN'S OWN CASE (its sheet is opened by a line of the log, which no real Waveforms window is: no replay of a real session ends this way): that log given again in a fresh xschem is not stopped, the same window in front, the same wires in the same sheets, the same file written; the stand-in's sheet, a schematic window there, stays open (status; the report; the files on the disk)" \
+    [list [lindex $r2 0] [lindex $r2 1] [disk vc]] \
+    [list 0 [list {door 1 places 3 front .drw tb.sch level 0 sheets {tb.sch:1:1:{}:0 t2.sch:1:1:{}:0 t3.sch:0:1:{}:0}}] $vcfiles]
 
   # ── the window's line is no command's own: a wrapper that asks after it is told that nothing logged itself ──
   set KW "proc at {c x y} { set z \[xschem get zoom\] ; return \[list \[expr {int(round((\$x + \[xschem get xorigin\]) / \$z))}\] \[expr {int(round((\$y + \[xschem get yorigin\]) / \$z))}\]\] }\n"

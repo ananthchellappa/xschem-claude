@@ -298,13 +298,16 @@ if {[catch {
     set TWO "ciw_type \"xschem new_schematic create {} \$t2\"\nciw_type {xschem new_schematic switch .drw}\n"
     set HEAD [list "xschem new_schematic create {} t2.sch" {xschem new_schematic switch .drw}]
     set r [child t5 1 tb.sch "$TWO${VIEW}set ::boxes 0\ntab_ctx_cmd .tabs.x1 close\nupdate\n$AFTER$SESS"]
+    # Since issue 2358 a tab's line ends with the word `sheet` in an xschem where a Waveforms
+    # window took a place (rows T5 and T6 have one beside the tabs): the lines these two rows
+    # read carry it; what they pin, which lines are written and in what order, is as it was.
     check "L2328-T5 A GUARD, A SECOND TAB AND A REAL TAB IN FRONT (the bench's), a Waveforms window beside them, `Close tab` on the other tab: the bench's tab is in front again and ITS LINE IS WRITTEN after the close's, as before (status; the report's first line; where the session ends; the log's lines)" \
       [list [lindex $r 0] [lindex [lindex $r 1] 0] [session_end $r] [loglines t5]] \
-      [list 0 {after the close: front .drw tb.sch the main window shows .drw} {places 2 level 0 front .drw tb.sch sheets {tb.sch:1:1 untitled.sch:0:0} boxes 0/0/0} [concat $HEAD [list {xschem new_schematic switch .x1.drw t2.sch} {xschem new_schematic destroy .x1.drw} {xschem new_schematic switch .drw tb.sch} {xschem wire 100 100 200 100}]]]
+      [list 0 {after the close: front .drw tb.sch the main window shows .drw} {places 2 level 0 front .drw tb.sch sheets {tb.sch:1:1 untitled.sch:0:0} boxes 0/0/0} [concat $HEAD [list {xschem new_schematic switch .x1.drw t2.sch sheet} {xschem new_schematic destroy .x1.drw} {xschem new_schematic switch .drw tb.sch sheet} {xschem wire 100 100 200 100}]]]
     set r [child t6 1 tb.sch "$TWO$VIEW${VFRONT}tab_ctx_cmd .tabs.x1 close\nupdate\n$AFTER$SESS"]
     check "L2328-T6 THE SESSION, A SECOND TAB, the viewer's place in front, `Close tab` on the tab that is not shown: the tab is closed, the main window's place (the bench's tab) is in front, the wire is on the bench, and the log holds the closed tab's line, the close's, the wire's and no line of the viewer's place (status; the report's lines after the close; the log's lines)" \
       [list [lindex $r 0] [lrange [lindex $r 1] 1 end] [loglines t6]] \
-      [list 0 [list {after the close: front .drw tb.sch the main window shows .drw} {session places 2 level 0 front .drw tb.sch sheets {tb.sch:1:1 untitled.sch:0:0} boxes 0/0/0}] [concat $HEAD [list {xschem new_schematic switch .x1.drw t2.sch} {xschem new_schematic destroy .x1.drw} {xschem wire 100 100 200 100}]]]
+      [list 0 [list {after the close: front .drw tb.sch the main window shows .drw} {session places 2 level 0 front .drw tb.sch sheets {tb.sch:1:1 untitled.sch:0:0} boxes 0/0/0}] [concat $HEAD [list {xschem new_schematic switch .x1.drw t2.sch sheet} {xschem new_schematic destroy .x1.drw} {xschem wire 100 100 200 100}]]]
     set r2 [child t7 0 tb.sch $AGAIN [logfile t6]]
     check "L2328-T7 THAT LOG GIVEN AGAIN in a fresh xschem ends as the session ended: one tab, the wire on the bench (status; the door's answer and its end against the session's, the viewer's place apart)" \
       [list [lindex $r2 0] [lindex [lindex $r2 1] end]] [list 0 "door 1 [vend [session_end $r]]"]

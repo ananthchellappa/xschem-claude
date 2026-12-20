@@ -4505,6 +4505,18 @@ static int xschem_cmds_c(Tcl_Interp *interp, int argc, const char *argv[], int *
 /* `xschem d...` commands, moved verbatim from the xschem() dispatcher
  * (dispatcher decomposition batch 2). Sets *cmd_found = 0 when argv[1]
  * matches no command in this group; early returns propagate unchanged. */
+
+/* ISSUE 2358: a line that names no tab or window and goes by the order of the places or of the
+ * visits (`xschem exit`, `destroy_all`, `switch previous`) is shown to replay_order_line
+ * (xschem.tcl) with the level it was called at: it raises where the replay is to stop. */
+static int replay_order_line(Tcl_Interp *interp, const char *line)
+{
+  char cmd[200];
+  my_snprintf(cmd, S(cmd), "if {[llength [info commands ::replay_order_line]]} "
+              "{::replay_order_line [info level] {%s}}", line);
+  return Tcl_EvalEx(interp, cmd, -1, 0);
+}
+
 static int xschem_cmds_d(Tcl_Interp *interp, int argc, const char *argv[], int *cmd_found)
 {
     /* debug n
@@ -4922,6 +4934,7 @@ static int xschem_cmds_d(Tcl_Interp *interp, int argc, const char *argv[], int *
       int force = 0;
       if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
       if(argc > 2 && !strcmp(argv[2], "force")) force = 1;
+      if(replay_order_line(interp, "xschem destroy_all") != TCL_OK) return TCL_ERROR; /* issue 2358 */
       if(force)
         new_schematic("destroy_all", "force", NULL, 1);
       else
@@ -5187,6 +5200,8 @@ static int xschem_cmds_e(Tcl_Interp *interp, int argc, const char *argv[], int *
         if(!strcmp(argv[i], "force")) force = 1;
         if(strpbrk(argv[i], "0123456789-")) exit_status = argv[i];
       }
+      if(!(force && closewindow) && replay_order_line(interp, force ? "xschem exit force" :
+           closewindow ? "xschem exit closewindow" : "xschem exit") != TCL_OK) return TCL_ERROR; /* issue 2358 */
       /* issue 2169: A QUIT LINE MET BY THE REPLAY DOOR ASKS AS File > Quit Xschem DOES. This
        * line (`closewindow` and `force`) is what a session writes into its log when it ends
        * (below). While Tools > `Replay action log...` runs a file, replay_quit_line
@@ -7663,6 +7678,8 @@ static int xschem_cmds_g(Tcl_Interp *interp, int argc, const char *argv[], int *
           else if(!strcmp(argv[2], "wave_viewer")) {
             if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
             Tcl_SetResult(interp, xctx->wave_viewer != 0 ? "1" : "0", TCL_STATIC);
+          } else if(!strcmp(argv[2], "wave_viewer_was_open")) { /* issue 2358: 1 where a Waveforms window took a place in this xschem */
+            Tcl_SetResult(interp, wave_viewer_was_open(0) ? "1" : "0", TCL_STATIC);
           } else if(!strcmp(argv[2], "walk_hold")) { /* how many windows are inside a walk of the hierarchy */
             Tcl_SetResult(interp, my_itoa(windows_in_walk()), TCL_VOLATILE);
           } else if(!strcmp(argv[2], "wirelayer")) { /* layer used for wires */
@@ -10031,6 +10048,56 @@ static int replay_line_held(const char *kind, int own)
  * level` 0) raises with the one sentence of a stop (replay_stop_sentence), as a line that
  * made no tab does (replay_tab_stop()). 1 when the replay is stopped: the result is the
  * sentence and the caller returns TCL_ERROR. `why` is what was found before the close. */
+/* is the command that is being carried out a line of a file that Tools > `Replay action log...`
+ * runs (issue 2232's test of a window's line: the door is live and the line is called at the
+ * top). The result of the interpreter is cleared. */
+static int replay_line_of_door(Tcl_Interp *interp)
+{
+  const char *live = Tcl_GetVar(interp, "replay_quit(live)", TCL_GLOBAL_ONLY);
+  int top = 0;
+  if(!live || !atoi(live)) return 0;
+  if(Tcl_EvalEx(interp, "info level", -1, 0) == TCL_OK) top = !atoi(Tcl_GetStringResult(interp));
+  Tcl_ResetResult(interp);
+  return top;
+}
+
+/* issue 2358: a line of the door that names a place is shown to replay_place_line (xschem.tcl)
+ * as it was given, with what its place shows here ({} where it is not open; a Waveforms
+ * window shows no sheet) and, for a window's line (`sheet`: its sheet, else ""), whether that
+ * is the line's sheet (for an untitled sheet: an untitled sheet) and how many tabs and
+ * windows here show it */
+static int replay_place_line(Tcl_Interp *interp, int argc, const char *argv[], const char *sub,
+                             const char *win, const char *sheet)
+{
+  Xschem_ctx **sx = get_save_xctx();
+  const char *av[8], *here = "";
+  char cnt[32], *ln, *cmd;
+  int k, rc, shown = 0, named = 0;
+  for(k = -1; k < MAX_NEW_WINDOWS; ++k) {
+    Xschem_ctx *c = k < 0 ? xctx : sx[k]; /* the window in front first: it may be the only one */
+    const char *sh;
+    int it;
+    if(!c || (k >= 0 && c == xctx) || !c->current_win_path) continue;
+    sh = (c->wave_viewer || !c->sch[c->currsch]) ? "a Waveforms window" : c->sch[c->currsch];
+    it = !strcmp(c->current_win_path, win);
+    if(it) here = sh;
+    if(sheet[0] && (is_untitled_basename(sheet) ? is_untitled_basename(sh) : !strcmp(sh, sheet))) {
+      ++shown;
+      if(it) named = 1;
+    }
+  }
+  my_snprintf(cnt, S(cnt), "%d", shown);
+  ln = Tcl_Merge(argc, argv);
+  av[0] = "replay_place_line"; av[1] = ln; av[2] = sub; av[3] = win; av[4] = sheet; av[5] = here;
+  av[6] = named ? "1" : "0"; av[7] = cnt;
+  cmd = Tcl_Merge(8, av);
+  rc = Tcl_EvalEx(interp, cmd, -1, 0);
+  Tcl_Free(cmd);
+  Tcl_Free(ln);
+  if(rc == TCL_OK) Tcl_ResetResult(interp);
+  return rc;
+}
+
 static int replay_close_stop(Tcl_Interp *interp, const char *win, const char *why)
 {
   const char *live = Tcl_GetVar(interp, "replay_quit(live)", TCL_GLOBAL_ONLY);
@@ -12468,6 +12535,10 @@ static int xschem_cmds_n(Tcl_Interp *interp, int argc, const char *argv[], int *
      *              If 'draw' is given and set to 0 do not redraw after switching tab
      *              (only tab i/f)
      *              if win_path set to "previous" switch to previous schematic.
+     *              The word 'sheet' in the place of 'draw' is written by the session log:
+     *              where Tools > Replay action log runs the line, the tab or window of that
+     *              name must show 'file' here; where no other one shows it, the line proves
+     *              that name for the lines after it (issue 2358).
      *   Main window/tab has win_path set to .drw,
      *   Additional windows/tabs have win_path set to .x1.drw, .x2.drw and so on...
      */
@@ -12512,6 +12583,24 @@ static int xschem_cmds_n(Tcl_Interp *interp, int argc, const char *argv[], int *
        * untitled only that is compared: the tab found must show an untitled sheet too,
        * whatever its folder and number; a tab that shows a sheet with a file stops the
        * replay as above. */
+      /* ISSUE 2358 -- AT THE REPLAY'S DOOR NO LINE IS CARRIED TO ANOTHER TAB OR WINDOW THAN THE
+       * ONE OF ITS NAME, AND AFTER A LINE THAT CANNOT BE GIVEN AGAIN A NAME NEEDS ITS PROOF.
+       * Tabs and windows are named by their place (`.x1.drw`, `.x2.drw`, in the order they were
+       * made), and a Waveforms window takes a place that no line of the log opens: a schematic
+       * tab or window made after it has another name in a fresh xschem. Where one took a
+       * place (wave_viewer_was_open(), xinit.c) the writers of a window's line (tab_line_log,
+       * xschem.tcl; log_front_due(), util.c) end it with the word `sheet`. While the replay
+       * door runs a file, every line of the file that names a place is first shown to
+       * replay_place_line(): where it raises, the replay stops. */
+      if(argc > 2 && (!strcmp(argv[2], "destroy_all") || (argc > 3 && !strcmp(argv[2], "switch") &&
+         !strcmp(argv[3], "previous"))) && replay_order_line(interp, argv[2][0] == 'd' ?
+         "xschem new_schematic destroy_all" : "xschem new_schematic switch previous") != TCL_OK)
+        return TCL_ERROR;
+      if(argc > 3 && strcmp(argv[3], "previous") && (!strcmp(argv[2], "switch") ||
+         !strcmp(argv[2], "switch_no_tcl_ctx") || !strcmp(argv[2], "destroy") ||
+         !strcmp(argv[2], "detach")) && replay_line_of_door(interp) &&
+         replay_place_line(interp, argc, argv, argv[2], argv[3], (argc > 5 && !strcmp(argv[2], "switch") &&
+           !strcmp(argv[5], "sheet")) ? argv[4] : "") != TCL_OK) return TCL_ERROR;
       if(argc > 3 && !strcmp(argv[2], "switch") && strcmp(argv[3], "previous")) {
         int here = xctx->current_win_path && !strcmp(argv[3], xctx->current_win_path);
         int n = here ? 0 : get_tab_or_window_number(argv[3]);
@@ -12551,7 +12640,7 @@ static int xschem_cmds_n(Tcl_Interp *interp, int argc, const char *argv[], int *
           else close_why = "the close was not carried out";
         }
 
-        if(argc >= 6 ) dr = atoi(argv[5]);
+        if(argc >= 6 && strcmp(argv[5], "sheet")) dr = atoi(argv[5]); /* issue 2358: `sheet` is no number */
         if(argc == 3) r = new_schematic(argv[2], NULL, NULL, 1);
         else if(argc == 4) r = new_schematic(argv[2], argv[3], NULL, 1);
         else if(argc >= 5) {
@@ -17085,6 +17174,7 @@ static int xschem_cmds_s(Tcl_Interp *interp, int argc, const char *argv[], int *
           else if(!strcmp(argv[2], "wave_viewer")) {
             if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
             xctx->wave_viewer = atoi(argv[3]) ? 1 : 0;
+            if(xctx->wave_viewer) wave_viewer_was_open(1); /* issue 2358 */
           }
           else if(!strcmp(argv[2], "readonly")) { /* set window read-only (0 or 1); refresh title */
             if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
@@ -18294,6 +18384,10 @@ static int xschem_cmds_s(Tcl_Interp *interp, int argc, const char *argv[], int *
           "needed after it (xschem tab_list shows the names). Nothing was changed.", NULL);
         return TCL_ERROR;
       }
+      /* issue 2358: at the replay's door as the line `xschem new_schematic switch <place>` */
+      if(strcmp(argv[2], "previous") ? (replay_line_of_door(interp) &&
+           replay_place_line(interp, argc, argv, "switch", argv[2], "") != TCL_OK) :
+         replay_order_line(interp, "xschem switch previous") != TCL_OK) return TCL_ERROR;
       r = new_schematic("switch", argv[2], NULL, 1);
       Tcl_SetResult(interp, my_itoa(r), TCL_VOLATILE);
     }

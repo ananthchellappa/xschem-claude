@@ -1256,6 +1256,10 @@ C {verilog_timescale.sym} 1050 -100 0 0 {name=s1 timestep="1ns" precision="1ns" 
               If 'draw' is given and set to 0 do not redraw after switching tab
               (only tab i/f)
               if win_path set to "previous" switch to previous schematic.
+              The word 'sheet' in the place of 'draw' is written by the session log:
+              where Tools &gt; Replay action log runs the line, the tab or window of that
+              name must show 'file' here; where no other one shows it, the line proves
+              that name for the lines after it (issue 2358).
    Main window/tab has win_path set to .drw,
    Additional windows/tabs have win_path set to .x1.drw, .x2.drw and so on...</pre>
    <li><kbd>       only_probes [0|1]</kbd></li><pre>

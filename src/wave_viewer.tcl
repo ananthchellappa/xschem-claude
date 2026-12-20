@@ -1923,14 +1923,35 @@ proc wviewer::open {token} {
 # Close the viewer of `token` (File > Close / Ctrl-W / D11). No prompt is
 # possible: the buffer is readonly, so it can never be modified. Returns 1
 # when a window was closed, 0 for an unknown token.
+#
+# ISSUE 2358: AT A REPLAY, A CLOSE OF A WINDOW THAT IS NOT OPEN IS PASSED WITH A
+# NOTE. A replay starts no simulation and opens no Waveforms window, so the
+# line of a close the session made (the window had come up at a run's end)
+# names a window that is not there. The line does nothing, as it always did;
+# where it is a line of a log that is being given again (called at the top:
+# not a proc's own call) the replay's report says so and counts it
+# (replay_line_passed, src/xschem.tcl).
 proc wviewer::close {token} {
   variable windows
-  if {![dict exists $windows $token]} { return 0 }
+  if {![dict exists $windows $token]} {
+    if {[info level] == 1} { catch {replay_line_passed [list wviewer::close $token] {}} }
+    return 0
+  }
   set top [dict get $windows $token top]
   set wp  [dict get $windows $token win_path]
   wviewer::forget $token
-  if {[winfo exists $top]} { xschem new_schematic destroy $wp }
+  if {[winfo exists $top]} { set ::wviewer::going($wp) $token ; xschem new_schematic destroy $wp }
   return 1
+}
+# ISSUE 2358: WHATEVER ROAD A WAVEFORMS WINDOW GOES BY, THE LOG GETS THE VIEWER'S OWN LINE,
+# `wviewer::close <name>`, ONCE: the engine calls this where it closes such a window
+# (destroy_window(), src/xinit.c) and writes no line of its own (its place is one no line
+# of a log opens). The name is the window's token (kept by wviewer::close while it goes).
+proc wviewer::close_line {wp} {
+  variable going
+  set token [expr {[info exists going($wp)] ? $going($wp) : [wviewer::token_for_canvas $wp]}]
+  unset -nocomplain going($wp)
+  if {$token ne {}} { wviewer::log_action [list wviewer::close $token] }
 }
 
 # Run `script` at global level with the viewer's context current, then PUT THE
@@ -37845,6 +37866,7 @@ proc wviewer::close_window_answer {token via kbd said how} {
 # (Ctrl-q: the sentence and the session log's line), `menu` (File > `Close
 # Window`), or `{corner <script>}` (the window's corner: the script the
 # corner ran before, kept when wviewer::open put the door in its place).
+# The session log's line is written where the window goes (wviewer::close_line).
 proc wviewer::close_window_go {token via} {
   switch -- [lindex $via 0] {
     key {
@@ -37854,7 +37876,6 @@ proc wviewer::close_window_go {token via} {
         return {}
       }
       wviewer::echo "wviewer: closed the waveform viewer ($n tab(s))"
-      wviewer::log_action [list wviewer::close $token]
     }
     corner {
       if {[string trim [lindex $via 1]] eq {}} { wviewer::close $token } else { uplevel #0 [lindex $via 1] }
@@ -37864,6 +37885,43 @@ proc wviewer::close_window_go {token via} {
     }
   }
   return {}
+}
+
+# ISSUE 2358: THE LINE OF A MARKER OF A WAVEFORMS WINDOW NAMES ITS WINDOW. The
+# engine writes a marker's line (the keys m and d, a marker or its label
+# dragged); in a Waveforms window it asks here for the head of that line
+# (graph_marker_log(), src/draw.c): `wviewer::marker <name>`, with the words
+# the engine's own command takes after it. {} for a canvas that is no
+# Waveforms window's.
+proc wviewer::marker_line_head {wp} {
+  set tok [wviewer::token_for_canvas $wp]
+  if {$tok eq {}} { return {} }
+  return [list wviewer::marker $tok]
+}
+# `wviewer::marker <name> <words>`: `xschem graph_marker <words>` carried out
+# in the Waveforms window `name`, whichever window is in front, inside the
+# bracket every edit of the viewer uses (wviewer::with_edit); the window in
+# front is in front again after it. Where that window is not open nothing is
+# done and the answer is empty; as a line of a log that is being given again
+# (called at the top) it is passed with a note (replay_line_passed,
+# src/xschem.tcl), and the replay goes on.
+proc wviewer::marker {token args} {
+  variable windows
+  if {![dict exists $windows $token]} {
+    if {[info level] == 1} {
+      catch {replay_line_passed [concat [list wviewer::marker $token] $args] \
+               { Open that window (a run or a plot of the session), then give the line by hand.}}
+    }
+    return {}
+  }
+  set ticket [wviewer::enter_ctx $token]
+  if {![lindex $ticket 0]} {
+    return -code error "wviewer: cannot switch to the viewer window (context busy)"
+  }
+  set rc [catch {wviewer::with_edit $token [list xschem graph_marker {*}$args]} r opts]
+  wviewer::leave_ctx $token $ticket
+  if {$rc} { return -options $opts $r }
+  return $r
 }
 # THE ONE DOOR of the three: asks (wviewer::close_window_ask), and closes
 # when there is nothing to ask. A question that could not be put closes

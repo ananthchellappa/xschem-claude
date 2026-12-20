@@ -3732,6 +3732,7 @@ extern void free_scratch_xschem_ctx(void);               /* tear down alloc_scra
 extern const char *get_drw_front_win(void);              /* win-path of the tab currently shown on the shared .drw canvas (issue 0073) */
 extern void note_tab_drawn(void);                        /* a tab was drawn on the main canvas: a tab-menu visit is over (issue 1720) */
 extern int window_close_refused(Xschem_ctx *ctx);      /* 1: ctx is inside a walk and is not closed; one line says so (issue 1924) */
+extern int wave_viewer_was_open(int now);               /* issue 2358: a Waveforms window took a place in this xschem (xinit.c) */
 extern void window_walk_begin(void);                    /* the current window is inside a hierarchy walk (issue 1924) */
 extern void window_walk_end(void);                      /* the walk begun last has ended, in the window it began in */
 extern int windows_in_walk(void);                       /* how many windows are inside a walk */

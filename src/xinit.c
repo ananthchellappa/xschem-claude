@@ -3713,6 +3713,16 @@ void windows_redraw_owed(void)
   }
 }
 
+/* ISSUE 2358: whether a Waveforms window took a place in this xschem (it may be closed
+ * since). Windows are named by their place, and no line of the session log opens a Waveforms
+ * window: from the first of them on, a schematic window or a tab made later has another name
+ * when the log is given again in a fresh xschem. The two writers of a window's line
+ * (log_front_due(), util.c; tab_line_log, xschem.tcl) end the line with the word `sheet`
+ * from then on, and only then: a session that never had a Waveforms window writes its lines
+ * as it did. Set where a context is made a Waveforms window (`xschem set wave_viewer 1`). */
+static int viewer_took_a_place = 0;
+int wave_viewer_was_open(int now) { if(now) viewer_took_a_place = 1; return viewer_took_a_place; }
+
 static void destroy_window(int *window_count, const char *win_path, int dr)
 {
   int i, n;
@@ -3846,9 +3856,16 @@ static void destroy_window(int *window_count, const char *win_path, int dr)
          * written with the context lent to it (above); the session log is told which window
          * is in front, so that its window's line, where one is due, names that one and not
          * the window that goes (log_front_loan(), util.c) */
-        log_front_loan(other ? savectx : NULL);
-        log_action("xschem new_schematic destroy %s", win_path);
-        log_front_loan(NULL);
+        /* issue 2358: a Waveforms window's close is no line of the engine. Its place is one no
+         * line of the log opens, so in a fresh xschem that name is another window's or
+         * nobody's: the line closed a schematic window the session had kept, or stopped the
+         * replay. Whatever road closed it, the viewer's own line is written here, which names
+         * the window by its session (wviewer::close_line, wave_viewer.tcl). */
+        if(!xctx->wave_viewer) {
+          log_front_loan(other ? savectx : NULL);
+          log_action("xschem new_schematic destroy %s", win_path);
+          log_front_loan(NULL);
+        } else tclvareval("catch {wviewer::close_line ", win_path, "}", NULL);
         /* delete Tcl context of deleted schematic window */
         tclvareval("delete_ctx ", win_path, NULL);
         xctx = save_xctx[n];

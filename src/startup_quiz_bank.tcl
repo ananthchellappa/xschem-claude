@@ -10116,6 +10116,25 @@ startup_quiz::add replay-hands-keyboard-back {
          && [P_body ::replay_kb_give {focus $to}]
          && [P_has src/xschem.tcl {set replay_kb_grace 250}]}
 }
+# Issue 2358: the lines of a Waveforms window that a replay passes where that window is not
+# open.
+startup_quiz::add replay-passes-waveforms-window-lines {
+  type tf  kind shipped  topic {Where a replay stops}
+  q   {You set a marker in a Waveforms window with the key m and closed that window. You give
+       the session's log again in a fresh xschem, where no Waveforms window is open. The
+       replay passes those two lines with a note and goes on.}
+  ok  true
+  why {The marker's line and the close's line name their Waveforms window (wviewer::marker,
+       wviewer::close). A replay starts no simulation, so that window may not be there: such
+       a line is passed, the Command window says which, and the end sentence counts them.
+       Where the window is open the marker is set and the window closed (issue 2358).}
+  proof {[P_proc ::replay_line_passed]
+         && [P_body ::wviewer::marker {replay_line_passed}]
+         && [P_body ::wviewer::close {replay_line_passed}]
+         && [P_body ::wviewer::close_line {wviewer::log_action [list wviewer::close $token]}]
+         && [P_has src/draw.c {wviewer::marker_line_head}]
+         && [P_body ::replay_runs_say {passed}]}
+}
 # issue 2327: the setting of a ticked or radio entry of a menu bar is a line of the log; a
 # pick in a menu of Tk's own file chooser is none.
 startup_quiz::add log-menu-tick-holds-value {
