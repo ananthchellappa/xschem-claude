@@ -1728,7 +1728,10 @@ static void draw_selection_impl(GC g, int interruptable)
    * paints its mismatches with gc[PINLAYER]) keeps the classic shapes */
   styled = sel_style_eff() != SEL_STYLE_CLASSIC && (g == xctx->gctiled || g == xctx->gc[SELLAYER]);
 
-  if((fix_broken_tiled_fill || !_unix || styled) && g == xctx->gctiled && xctx->movelastsel > 800) {
+  /* issue 2361: only where there is a display. With none (`--nogui`: a script, a batch run)
+   * `display` is NULL and XCopyArea() faulted (signal 11) at a move, a copy or a turn in place
+   * of a selection this big; the loop below does the same job there, as for a smaller one. */
+  if(has_x && (fix_broken_tiled_fill || !_unix || styled) && g == xctx->gctiled && xctx->movelastsel > 800) {
     MyXCopyArea(display, xctx->save_pixmap, xctx->window, xctx->gc[0], xctx->xrect[0].x, xctx->xrect[0].y,
           xctx->xrect[0].width, xctx->xrect[0].height, xctx->xrect[0].x, xctx->xrect[0].y);
     return;

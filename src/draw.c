@@ -13030,6 +13030,7 @@ void MyXCopyArea(Display* display, Drawable src, Drawable dest, GC gc, int src_x
   dbg(1, "MyXCopyArea(%d, %d, %u, %u)\n", src_x, src_y, width, height);
   if(xctx && dest == xctx->window) /* which tab's drawing the canvas holds (sel_note_paste(), move.c) */
     sel_note_paste(dest_x, dest_y, dest_x + (int)width, dest_y + (int)height);
+  if(!has_x) return; /* issue 2361: no display, no X call (the note above touches no X and is kept) */
   #if !defined(__unix__)
   XCopyArea(display, src, dest, gc, src_x, src_y, width, height, dest_x, dest_y);
   #if HAS_CAIRO==1
@@ -13111,6 +13112,7 @@ void MyXCopyAreaDouble(Display* display, Drawable src, Drawable dest, GC gc,
   if(sel_fp_add(isx1, isy1, isx1 + width, isy1 + height)) return; /* sel_measure(): record only */
   if(dest == xctx->window) /* which tab's drawing the canvas holds (sel_note_paste(), move.c) */
     sel_note_paste((int)idx1, (int)idy1, (int)idx1 + (int)width, (int)idy1 + (int)height);
+  if(!has_x) return; /* issue 2361: no display, no X call (the measure and the note above touch no X) */
   #if !defined(__unix__)
   XCopyArea(display, src, dest, gc, (int)isx1, (int)isy1, width, height, (int)idx1, (int)idy1);
   #if HAS_CAIRO==1
