@@ -1,6 +1,6 @@
 # 2364 — The value a form set reaches the session log, and a form that was left is no live line
 
-**STAMP:** `v1 claim=fixed tree=ad64bbb83 stamped=2026-12-20 fix=taken open=5`
+**STAMP:** `v1 claim=fixed tree=ad64bbb83 stamped=2026-12-20 fix=taken open=6`
 
 Twelve entries of the menu bar open a small form for one value, a folder or a file. The
 session log held the entry's command, the OPENING of the form, with the value in no line: the
@@ -60,12 +60,26 @@ No form told the wrapper that it was left.
   row with it). It does what the entry did and writes `xschem compare_schematics <file>`
   with the file the engine compared with, then `set compare_sch 1`; a compare that was
   given up (issue 2343) did nothing and the wrapper is told.
+- **An entry picked while a form stands.** The property form, Tools > `Search` and the form
+  of `Dim colors` hold no grab, so the menu bar stays live under them. A form of one value
+  asked for while a window of its name stands made no second form and said nothing: the
+  wrapper wrote the opening, live. Now, where the call carries a command and keeps the log
+  itself, `input_line` brings the form that stands to the front and tells the wrapper: the
+  entry leaves `# declined: <its command>`. `Dim colors` picked again while its form is up
+  took the busy mark and then raised at the window's name, which is taken: an error box,
+  the entry's command in the log as a failed line whose second line was live, and the mark
+  never given back, so that the sheet answered no click and no key for the rest of the
+  session. Now `color_dim` asks for its form BEFORE the mark is taken, brings it to the
+  front and tells the wrapper; the form goes on.
+  A line typed in the Command window on these two roads is told the same way and is
+  written as the comment of a typed line that did nothing (`# declined: <the line>`,
+  issue 2253's form), where it was written as typed: no form came for it.
 - **A door's comment stays a comment as a whole** (`door_one_command`,
   `door_declined_text`). The log's writer puts a text into the file as it is, and two of
   these entries' commands are more than one line (the precision's carries comment lines):
   the comment is written with the entry's one command, and `door_press_wrapper` finds that
   command where an entry carries comment lines beside it. The Command palette's comment
-  (`palette_line`) goes through the same text.
+  (`palette_line`) and the folder's (`set_netlist_dir_logs`) go through the same text.
 
 `::menu_invoke_logged` is not changed.
 
@@ -76,23 +90,41 @@ No form told the wrapper that it was left.
 | nine entries of the menu bar | the opening (snap and grid: the value's line) | the value's line, once | the opening | `# declined: <command>` |
 | a line typed in the Command window | the line as typed | the same | the line as typed | the same |
 | the key Alt-minus (the engine opens the form) | nothing | `xschem line_width <value>` | nothing | nothing |
-| the entry's command run by the Command palette | nothing | the value's line, once | nothing | `# declined: <command>` |
+| the Command palette's three rows (`Dim colors`, `Set netlist Dir`, the compare; it holds no row for the nine forms of one value) | nothing | the lines the menu's entry writes | nothing | the comment the menu's entry leaves (`Set netlist Dir`: the setting's line beside it) |
 | the form of the dimming amount | its own line | the same | its own comment | the same |
 | the engine's callers that pass no command (a graph cursor's place, an object's sequence number, the instance number of a way down), the unbound action for the snap | by the code: they read the answer themselves, or their command writes its own line | unchanged | | unchanged |
 
 ## Limits
 
 - **Without a display the compare's line stops a replay**: the engine refuses a compare
-  there (it draws into the window, issue 1492), and a replay ends at a line that is refused.
-  The other eleven values are set and the replay goes on.
+  there (it draws into the window, issue 1492), and a replay ends at a line that is refused:
+  the lines before it are run and their values set, the lines after it are not run.
 - A switch to another tab while the form of one value waits is not made by the engine, so
   the value's line is the line of the tab the form was opened for; the arm that says
   `another tab is in front` (issue 2078) writes and tells nothing, as before.
 - A value that the form's command does not take is written as it was run where the
   command wrote no line, and is run the same way when given again (by the code; not
   driven).
-- The radio entries beside `Set netlist Dir` and the engine's callers of the form were not
-  driven.
+- **The radio entry `Use netlist directory` writes the setting by two writers**, the same
+  value in two spellings. Picked while another of the three is set it leaves `set
+  local_netlist_dir 0` (the folder's own account, `set_netlist_dir_logs`), then the
+  folder's line or the comment, then `set ::local_netlist_dir 0` (the line every radio of
+  the menu bar writes, issue 2327). Both stay; given again they set what the session had
+  and ask nothing. The other two radio entries beside it and the engine's callers of the
+  form were not driven.
+- **A script's own call writes the value's lines too.** `set_ev_precision`,
+  `set_netlist_dir`, `compare_schematics_ask`, `input_line` with a command and `color_dim`
+  called by a script (no menu pick, no line typed in the Command window) wrote no line and
+  now write the lines the menu's entry writes.
+- **Where a form's command raises**, the form writes neither the value's line nor the
+  comment (`input_line_logs`), and the wrapper's own rule stands as it stood before (by the
+  code; no value was found that makes one of the nine commands raise, so it is not driven).
+- **`color_dim` typed in the Command window while its form is up** is read in the code
+  only (the typed line's comment, the form brought to the front); the row drives the typed
+  line of a form of one value.
+- **An entry of one value picked under a standing form** that passes no command (the
+  precision's) or that keeps its own account of the log (View > Dimming amount > `Other...`)
+  brings nothing to the front; it leaves its one comment, as before.
 
 ## Rows
 
@@ -101,11 +133,24 @@ gained, the value) and left three ways (its Cancel, a real key Escape, its windo
 logs given again in a fresh xschem with a display (no form comes, the values are the
 session's, the wire after the last line is there) and with none; OK on an emptied field; a
 switch to another tab asked for under the form; a line typed in the Command window; the key
-Alt-minus; the palette's rule; a precision that is refused; the dimming amount's form;
-`Dim colors` with its tick; a compare that is given up; the values' lines written by hand and
-given again without a display; the test home and the pointer as the suite found them.
+Alt-minus; the palette's rule called by hand over an entry's command (X-2364-5; the palette
+holds no row for the nine forms of one value); a precision that is refused, its box answered
+by its own button; the dimming amount's form; `Dim colors` with its tick; a compare that is
+given up; the values' lines written by hand and given again without a display; the test
+home and the pointer as the suite found them. The rows L also read that each form was ended
+by the road's own act. Rows Y: `Dim colors` picked again while its form is up (the comment,
+one form, the mark at 0 and a click that selects after the form is closed); entries of one
+value picked under the property form of a wire and under Tools > `Search` (the comment, the
+form that stands brought to the front, the one comment of the precision's entry and of the
+dimming amount's, the form's line typed in the Command window there); the palette's own rows
+of `Dim colors` and `Set netlist Dir`, answered and left (the compare's is row K2327-P3 of
+`tests/headless/test_key_setting_value_in_log_2327.tcl`); the radio entry `Use netlist
+directory`, answered and left; `Dim colors` with the tick alone, and with both factors
+moved apart.
 Changed: row L1 of `tests/headless/test_compare_with_no_file_gives_up_2343.tcl` held the
-entry's command as the line a given-up compare leaves; it holds the comment now.
+entry's command as the line a given-up compare leaves; it holds the comment now. Row
+K2327-P3 held that the palette's row of the compare gains no line; it holds the compare's
+own two lines now.
 
 ## Open
 
@@ -116,12 +161,20 @@ entry's command as the line a given-up compare leaves; it holds the comment now.
 2. **A form that set what stood.** OK on an emptied field, a precision that is the one that
    stood, `Dim colors` closed with nothing moved: counted as a door that did nothing (the
    comment). The other way: no line at all.
-3. **The key and the palette.** The key Alt-minus wrote nothing and writes the value's line
-   now; a form left under the palette wrote nothing and leaves the comment now (the rule of
-   issue 2359 for a door that says it did nothing).
+3. **The key.** The key Alt-minus (the engine opens the form) wrote nothing and writes the
+   value's line now. The other way: no line, as before.
 4. **`Set netlist Dir` left.** The entry is two commands, so its wrapper cannot be told by
    the door's road: the setting's line stays live (the entry did set it) and the comment
    `# declined: set_netlist_dir 1` is written beside it.
 5. **Found beside, not cured.** A compare leaves the snap and the grid at their defaults
    (5 and 40 set before it read 10 and 20 after it): the scratch sheet it reads into sets
    them.
+6. **The Command palette's three rows.** The palette holds three of the twelve (`Dim
+   colors`, `Set netlist Dir`, the compare) and none of the nine forms of one value. They
+   wrote no line. Now, answered, they write the result's own lines, the lines the menu's
+   entry writes (the factor; the setting and the folder; the compare's file and the tick);
+   left, the comment the menu's entry leaves (`# declined: color_dim`; the setting's line
+   and `# declined: set_netlist_dir 1`; a compare that is given up, `# declined:
+   compare_schematics_ask`). These lines ask nothing when given again. The way not taken:
+   no line, as issue 2359's Opens 1 and 2 chose for a row of the palette that brings up a
+   form, or that asks and then acts.

@@ -306,7 +306,9 @@ palette), both registered in both lists. Tip-of-the-day questions: `log-menu-tic
     compare with` (`xschem compare_schematics; set compare_sch 1`; the bar's `Compare
     schematics` runs `xschem unselect_all`, `xschem redraw`) writes no line: given again,
     `Compare schematics` is not ticked and no schematic to compare with is set, as before
-    this part. `Toggle wire stretching`, `Dim unselected objects` and `Toggle orthogonal
+    this part. (20 December 2026, issue 2364: this entry of the palette now writes the
+    compare's own two lines, `xschem compare_schematics <file>` and `set compare_sch 1`,
+    and given again they set the file and the tick; row K2327-P3 holds it.) `Toggle wire stretching`, `Dim unselected objects` and `Toggle orthogonal
     wiring` are such entries too; their own line is the engine's, which carries the value.
     So is `Set netlist Dir` (`set local_netlist_dir 0; set_netlist_dir 1`, which moves the
     radio group of Simulation > `Use netlist directory`; read, not driven).

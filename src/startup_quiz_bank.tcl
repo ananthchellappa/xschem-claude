@@ -10867,8 +10867,8 @@ startup_quiz::add log-form-value-in-its-own-line {
   ok  false
   why {The log holds set symbol_width 77, the value's own line: given again it sets the width
        and asks nothing. The same for the other forms of one value, Dim colors, Set netlist
-       Dir and the schematic to compare with. A form left by Cancel, Escape or its window
-       leaves the comment of a door that did nothing, no live line (issue 2364).}
+       Dir and the schematic to compare with. A form of one value left by Cancel, Escape or
+       its window leaves the comment of a door that did nothing, no live line (issue 2364).}
   proof {[P_proc ::input_line_logs] && [P_body ::input_line {input_line_logs $cmd}]
          && [P_body ::input_line_logs {xschem log_action [concat $cmd [list $value]]}]
          && [P_body ::input_line_logs {door_press_declined input_line}]}

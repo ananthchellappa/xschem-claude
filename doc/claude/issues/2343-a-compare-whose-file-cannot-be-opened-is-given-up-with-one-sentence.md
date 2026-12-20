@@ -114,6 +114,10 @@ there>`: no box, the same short sentence.
   December 2026; older: the file is asked inside `compare_schematics()`): given again it
   opens the chooser, and the session's compare is made again only if the same file is chosen
   there. The palette's row leaves no line, as before (issue 2327, row `K2327-P3`).
+  (20 December 2026, issue 2364: a pick that gives up now leaves the comment `# declined:
+  compare_schematics_ask` and no live line, a pick that compares leaves `xschem
+  compare_schematics <file>` and `set compare_sch 1`, and the palette's row leaves the same
+  lines.)
 - **Highlight > `Swap compare schematics` with no file set does nothing and says nothing**
   (older; after a give-up no file is set, so a swap then is that press). With a file set that
   has gone since (measured on the first cut): the load's own box, then the sentence of the

@@ -2866,6 +2866,20 @@ fullscreen <window>` acted on the current window whatever name it was given.
 - **A switch to another tab asked for while a form of one value waits is not made**: `xschem
   new_schematic switch` answers and the tab in front stays. A row about "another tab in
   front at OK" cannot be made that way.
+- **An entry picked under a standing form is picked from an `after` handler** (the form's
+  own wait runs it), by the menu's `invoke`. `invoke` goes past a grab, so such a row shows
+  what the proc does and not that the menu bar is live there: which forms hold no grab is
+  read in the code or shown by real clicks.
+- **A transient form stays above its parent, so stacking cannot show that a door brought it
+  to the front.** Wrap `raise` in the second xschem and read its calls, cleared right before
+  the pick: a form's own making may call it too.
+- **A dead sheet is shown by `xschem get semaphore` and a click through `xschem callback`**
+  (a move, a press, a release at the wire's place on the screen): the engine refuses that
+  click like a real one while the busy mark is out. Take a control click before, or a wire
+  that is off the screen reads as a dead sheet.
+- **A form met by a fixed wait is not answered.** A guard that closes whatever still stands
+  gives the lines of a form that was left: put what ended each form (the road's own act, or
+  the guard) into the row.
 
 ### A Waveforms window's re-fit and a busy schematic window (issue 2362)
 

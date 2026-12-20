@@ -20,6 +20,10 @@
 ##    the Command window, the key Alt-minus, the Command palette's rule, the form of the
 ##    dimming amount (which keeps its own account), the tick of `Dim colors`, a compare that
 ##    was given up
+## Y  an entry picked while a form stands: `Dim colors` picked again under its own form;
+##    entries of one value picked under the property form and under Tools > Search; the
+##    Command palette's own rows of `Dim colors` and `Set netlist Dir`; the radio entry `Use
+##    netlist directory`; the tick of `Dim colors` alone, and both factors moved apart
 ## N  (every arm) the twelve values' lines, written by hand, given again without a display
 ## H  this suite leaves the test home and the X pointer as it found them
 source [file join [file dirname [info script]] scratch.tcl]
@@ -298,6 +302,10 @@ catch {rename ::load_file_dialog ::load_file_dialog_real} ; proc ::load_file_dia
   set R(escape) [child escape gui 1 "if {!\[rk_ok\]} { rep norealkeys ; leave }\n[string map {@ROAD@ escape} $body]"]
   if {[line_of $R(escape) norealkeys] ne {}} { set rkok 0 ; puts "skip: L-2364 (the road of a real key Escape) no real keys on this display (python3 with XTEST): the forms are left by Cancel and by their window only" }
   set roads [expr {$rkok ? {cancel escape close} : {cancel close}}]
+  # what ended a form: this suite's guard (it closes a form that still stands after nine
+  # seconds), no form at all, a form with no Cancel that this suite destroyed, or the road's
+  # own act
+  proc ended {acted} { foreach bad {guard noform nocancel} { if {$bad in $acted} { return $bad } } ; return act }
   proc ent_line {road key} { foreach l [lindex $::R($road) 1] { if {[lindex $l 0] eq {e} && [lindex $l 1] eq $key} { return $l } } ; return {} }
 
   # what a form that is left leaves: the comment of a door that did nothing with the entry's
@@ -322,8 +330,8 @@ catch {rename ::load_file_dialog ::load_file_dialog_real} ; proc ::load_file_dia
     check "A-2364-$k $label, ANSWERED ($value): the session log gains the value's own line and no other, and the value is set ({raised; the lines gained; the value})" \
       [list [lindex $l 2] [lindex $l 4] [lindex $l 5]] [list 0 [cut $lines] [dict get $VALS $k]]
     set got {} ; set exp {}
-    foreach road $roads { lappend got [lindex [ent_line $road $k] 4] ; lappend exp [dict get $DECL $k] }
-    check "L-2364-$k $label, LEFT ([join $roads {, }]): no live line of the form's opening on any of the roads[expr {$k eq {cmp} ? { (a compare with no file chosen is made with the sheet's own file: its line)} : {}}][expr {$k eq {ndir} ? { (the entry sets the folder's setting first: its line)} : {}}] (the lines gained, road by road)" \
+    foreach road $roads { lappend got [list [lindex [ent_line $road $k] 4] [ended [lindex [ent_line $road $k] 3]]] ; lappend exp [list [dict get $DECL $k] act] }
+    check "L-2364-$k $label, LEFT ([join $roads {, }]): no live line of the form's opening on any of the roads[expr {$k eq {cmp} ? { (a compare with no file chosen is made with the sheet's own file: its line)} : {}}][expr {$k eq {ndir} ? { (the entry sets the folder's setting first: its line)} : {}}], and each form was ended by the road's own act, not by this suite's guard ({the lines gained; what ended the form}, road by road)" \
       $got $exp
   }
   set ENDOK [lrange [line_of $R(ok) end] 1 end]
@@ -362,13 +370,15 @@ one typed_left { after 500 {act_on cancel input 0 0} ; ciw_type {input_line "wid
 # the key Alt-minus (the same form, opened by the engine), answered and left
 one key_ok { after 500 {act_on ok input 2.5 0} ; xschem callback .drw 2 50 50 45 0 0 8 }
 one key_left { after 500 {act_on cancel input 0 0} ; xschem callback .drw 2 50 50 45 0 0 8 }
-# the Command palette's rule over an entry's command (as palette_run runs a row)
+# the Command palette's rule called by hand over an entry's command (the palette holds no
+# row for the forms of one value; its own rows are driven in the rows Y)
 proc pal {cmd} { set p [::palette_line_begin] ; set rc [catch {uplevel #0 [list by_hand $cmd]} e] ; ::palette_line_ran ; ::palette_line $p {} $cmd $rc }
 one pal_ok { after 500 {act_on ok input 33 0} ; pal [.menubar.sym entrycget [.menubar.sym index {Set symbol width}] -command] }
 one pal_left { after 500 {act_on cancel input 0 0} ; pal [.menubar.sym entrycget [.menubar.sym index {Set symbol width}] -command] }
 one pal_prec_left { after 500 {act_on cancel input 0 0} ; pal [.menubar.simulation entrycget [.menubar.simulation index {Set netlist / graph / annotation precision}] -command] }
-# a precision that is refused (the box is answered by the stand-in)
-one prec_refused { after 500 {act_on ok input 99 0} ; .menubar.simulation invoke [.menubar.simulation index {Set netlist / graph / annotation precision}] }
+# a precision that is refused: the box that says so is answered by its own button
+proc box_ok {try} { if {[winfo exists .alert.b1]} { lappend ::acted box ; .alert.b1 invoke } elseif {$try < 24} { after 250 [list box_ok [incr try]] } }
+one prec_refused { after 500 {act_on ok input 99 0} ; after 700 {box_ok 0} ; .menubar.simulation invoke [.menubar.simulation index {Set netlist / graph / annotation precision}] }
 # the form of the dimming amount keeps its own account
 one dimpct_ok { after 500 {act_on ok input 40 0} ; selection_dim_percent_ask }
 one dimpct_left { after 500 {act_on cancel input 0 0} ; selection_dim_percent_ask }
@@ -398,12 +408,12 @@ leave
   check "X-2364-4 THE KEY Alt-minus (the form opened by the engine, no wrapper around it): answered, the log gains the value's line, once; left, it gains nothing ({the lines gained; the line width} of each)" \
     [list [list [lindex [xl key_ok] 1] [lindex [xl key_ok] 3]] [list [lindex [xl key_left] 1] [lindex [xl key_left] 3]]] \
     [list [list [list {xschem line_width 2.5}] 2.5] [list {} 2.5]]
-  check "X-2364-5 THE COMMAND PALETTE'S RULE over the same entry: answered, the value's line once and no line of the opening; left, the comment of a door that did nothing; the precision's entry left, whose command has comment lines of its own: one comment line, nothing live ({the lines gained} of each)" \
+  check "X-2364-5 THE COMMAND PALETTE'S RULE, CALLED BY HAND over the same entry's command (the palette holds no row for it): answered, the value's line once and no line of the opening; left, the comment of a door that did nothing; the precision's entry left, whose command has comment lines of its own: one comment line, nothing live ({the lines gained} of each)" \
     [list [lindex [xl pal_ok] 1] [lindex [xl pal_left] 1] [lindex [xl pal_prec_left] 1]] \
     [list [list {set symbol_width 33}] [list $SYMW] [list {# declined: set_ev_precision [input_line "Enter precision (int 1-71):" {} $ev_precision]}]]
-  check "X-2364-6 A PRECISION THAT IS REFUSED set nothing: the comment, no live line ({raised; the lines gained; the precision})" \
-    [list [lindex [xl prec_refused] 0] [lindex [xl prec_refused] 1] [lindex [xl prec_refused] 4]] \
-    [list 0 [list {# declined: set_ev_precision [input_line "Enter precision (int 1-71):" {} $ev_precision]}] 4]
+  check "X-2364-6 A PRECISION THAT IS REFUSED set nothing: the comment, no live line; the box that says so is answered by its own button ({raised; the lines gained; the precision; what was done: the form answered, the box answered})" \
+    [list [lindex [xl prec_refused] 0] [lindex [xl prec_refused] 1] [lindex [xl prec_refused] 4] [lindex [xl prec_refused] 5]] \
+    [list 0 [list {# declined: set_ev_precision [input_line "Enter precision (int 1-71):" {} $ev_precision]}] 4 {.dialog box}]
   check "X-2364-7 THE FORM OF THE DIMMING AMOUNT KEEPS ITS OWN ACCOUNT, as before: answered, its own line; left, its own comment ({the lines gained} of each)" \
     [list [lindex [xl dimpct_ok] 1] [lindex [xl dimpct_left] 1]] \
     [list [list {selection_dim_percent_set 40}] [list {# selection_dim_percent_ask: the amount was not changed}]]
@@ -412,6 +422,139 @@ leave
   check "X-2364-9 A COMPARE ON A SHEET WITH NO FILE, THE CHOOSER LEFT, is given up (issue 2343): the comment of a door that did nothing, the compare off, no file set ({the lines gained; the tick; the file})" \
     [xl cmp_nofile] [list [list {# declined: compare_schematics_ask}] 0 {}]
   check "X-2364-10 no error in the background of that session" [xl end] [list {}]
+
+  ## Y: an entry picked while a form stands, and the roads beside it
+  set ypre {
+# what a door asks to be brought to the front
+set ::raised {} ; rename ::raise ::raise_child ; proc ::raise {args} { lappend ::raised $args ; ::raise_child {*}$args }
+# a wire of this session, and a click on it as the drawing area gets it
+xschem wire 0 50 100 50 ; xschem zoom_full ; update
+proc click_wire {} {
+  set z [xschem get zoom] ; set sx [expr {int(round((50 + [xschem get xorigin]) / $z))}] ; set sy [expr {int(round((50 + [xschem get yorigin]) / $z))}]
+  xschem callback .drw 6 $sx $sy 0 0 0 0 ; xschem callback .drw 4 $sx $sy 0 1 0 0 ; xschem callback .drw 5 $sx $sy 0 1 0 256 ; update
+}
+}
+  # `Dim colors` picked, picked AGAIN while its form is up, the scale moved, OK
+  set G [child g gui 1 "$ypre\n[string map {} {
+click_wire ; set c0 [xschem get lastsel] ; xschem unselect_all ; update
+set n0 [log_size] ; set ::raised {} ; set ::g {}
+set ::di [.menubar.view index {Dim colors}]
+after 500 {
+  set ::raised {}
+  set rc2 [catch {.menubar.view invoke $::di} e2] ; update
+  set forms {} ; foreach w [winfo children .] { if {[string match .dim* $w] && [winfo toplevel $w] eq $w} { lappend forms $w } }
+  lappend ::g $rc2 $forms
+  catch {.dim.scale set 2.0} ; update
+  after 250 {catch {.dim.ok invoke}}
+}
+set guard [after 9000 { lappend ::g guard ; catch {destroy .dim} }]
+set rc1 [catch {.menubar.view invoke $::di} e1]
+after cancel $guard ; update ; pause 200
+set lines [log_since $n0]
+click_wire
+rep [list dimtwice $c0 $rc1 $::g $lines [lsearch -all -inline $::raised .dim] [xschem get semaphore] [xschem get lastsel] [num $::dim_value]]
+xschem unselect_all ; update
+leave
+}]"]
+  check "Y-2364-1 `Dim colors` PICKED AGAIN WHILE ITS FORM IS UP: the second pick raises nothing, leaves the comment of a door that did nothing and no live `color_dim`, one form stands and is brought to the front; the form goes on (the scale to 2.0, OK: the factor's line); after it is closed the busy mark reads 0 and a click on a wire selects it ({status; a click selected before; the first pick raised; {the second pick raised; the forms}; the lines gained; brought to the front; the mark; a click selected; the factor})" \
+    [list [lindex $G 0] [lrange [line_of $G dimtwice] 1 end]] \
+    [list 0 [list 1 0 {0 .dim} {{# declined: color_dim} {xschem color_dim 2.0}} .dim 0 1 2]]
+
+  set ybody [string map [list @DIRANS@ [file join $S nets]] {
+proc under {form picks closer} {
+  # `form` (a command that brings up a form and waits) with the entries `picks` picked under it
+  # ({key, menu under .menubar, label}; menu `ciw`: the label is a line typed in the Command window)
+  set ::raised {} ; set ::f {} ; set ::picks $picks ; set ::closer $closer
+  after 600 {
+    set ::raised {}
+    lappend ::f [expr {[winfo exists .dialog] ? [wm title .dialog] : {no form}}]
+    foreach {key m label} $::picks {
+      set z [log_size]
+      if {$m eq {ciw}} { set rc [catch {ciw_type $label} e] } else { set rc [catch {.menubar.$m invoke [.menubar.$m index $label]} e] }
+      update
+      lappend ::f [list $key $rc [log_since $z]]
+    }
+    lappend ::f [llength [lsearch -all $::raised .dialog]] [llength [lsearch -all -glob [tops] .dialog*]]
+    uplevel #0 $::closer
+  }
+  set guard [after 9000 { lappend ::f guard ; catch {destroy .dialog} }]
+  catch {uplevel #0 $form} ; after cancel $guard ; update
+  return $::f
+}
+# under the property form of the wire
+xschem select wire 0 ; update
+rep [list underprop {*}[under {xschem edit_prop} {symw sym {Set symbol width} lw view {Set line width} prec simulation {Set netlist / graph / annotation precision} dimpct view.seldim {Other...} typed ciw {input_line "Enter Symbol width" "set symbol_width" 150}} {set b [btn .dialog Cancel] ; if {$b ne {}} { $b invoke } else { destroy .dialog }}] [dict get [st] symw]]
+xschem unselect_all ; update
+# under the form of Tools > Search
+rep [list undersearch {*}[under {.menubar.tools invoke [.menubar.tools index Search]} {nn simulation {Set top level netlist name}} {catch {.dialog.but.cancel invoke}}]]
+# the Command palette's own rows
+catch {rename ::tk_chooseDirectory ::tk_chooseDirectory_real} ; proc ::tk_chooseDirectory {args} { return $::dirans }
+proc palrow {id} {
+  set label {} ; foreach r $::action_table { if {[dict get $r id] eq $id} { set label [dict get $r label] } }
+  command_palette . ; update
+  set ::palette_query $label ; palette_refilter
+  set at -1 ; set i 0
+  foreach r $::palette_rows { if {[dict get $r id] eq $id} { set at $i ; break } ; incr i }
+  if {$at < 0} { error "the palette does not list $id" }
+  .cmd_palette.l selection clear 0 end ; .cmd_palette.l selection set $at ; .cmd_palette.l activate $at
+  palette_run
+}
+proc palone {tag id script} {
+  set n0 [log_size] ; set ::tops0 [tops] ; set ::acted {}
+  set t [after 500 $script]
+  set g [after 9000 { lappend ::acted guard ; foreach w [newtops] { catch {destroy $w} } }]
+  set rc [catch {palrow $id} e]
+  after cancel $t ; after cancel $g ; catch {destroy .cmd_palette} ; update
+  rep [list $tag [expr {$rc ? $e : 0}] [log_since $n0] [expr {{guard} in $::acted}]]
+}
+palone pdim_ok view.dim_colors {act_on ok dim 1.2 0}
+palone pdim_left view.dim_colors {act_on cancel dim 0 0}
+set ::dirans {@DIRANS@} ; palone pdir_ok simulation.set_netlist_dir {}
+set ::dirans {} ; palone pdir_left simulation.set_netlist_dir {}
+# the radio entry `Use netlist directory`, picked while another of the three is set
+proc radio {tag ans} {
+  set ::dirans $ans ; set ::local_netlist_dir 1
+  set n0 [log_size]
+  set rc [catch {.menubar.simulation invoke [.menubar.simulation index {Use netlist directory}]} e] ; update
+  rep [list $tag $rc [log_since $n0] $::local_netlist_dir]
+}
+radio radio_ok {@DIRANS@}
+radio radio_left {}
+# `Dim colors`: the tick alone; then both factors moved apart
+proc dimform {tag steps} {
+  set n0 [log_size] ; set ::tops0 [tops] ; set ::steps $steps
+  after 500 { uplevel #0 $::steps ; update ; after 250 {catch {.dim.ok invoke}} }
+  set g [after 9000 { catch {destroy .dim} }]
+  set rc [catch {.menubar.view invoke [.menubar.view index {Dim colors}]} e]
+  after cancel $g ; update
+  rep [list $tag $rc [log_since $n0] [list [num $::dim_value] [num $::dim_bg] $::enable_dim_bg]]
+}
+dimform tickonly { set ::enable_dim_bg 1 }
+dimform apart { .dim.scale set 1.5 ; update ; set ::enable_dim_bg 0 ; .dim.scale set 0.7 ; update }
+rep [list end $::bgerrs]
+leave
+}]
+  set Y [child y gui 1 "$ypre\n$ybody"]
+  proc yl {key} { return [lrange [line_of $::Y $key] 1 end] }
+  set LW [lindex [dict get $DECL lw] 0]
+  set PREC {# declined: set_ev_precision [input_line "Enter precision (int 1-71):" {} $ev_precision]}
+  check "Y-2364-2 ENTRIES OF ONE VALUE PICKED WHILE THE PROPERTY FORM OF A WIRE STANDS: no second form comes; `Set symbol width` and `Set line width` leave the comment of a door that did nothing and no live opening, and bring the form that stands to the front; the precision's entry (it passes no command) and the dimming amount's (it keeps its own account of the log) leave their ONE comment each, as before, and bring nothing to the front; the form's line TYPED in the Command window there is written as the comment of a typed line that did nothing; nothing is set ({status; a form stands; each pick: raised, the lines gained; times the form was brought to the front; forms; the width})" \
+    [list [lindex $Y 0] [expr {[lindex [yl underprop] 0] ne {no form}}] [lrange [yl underprop] 1 end]] \
+    [list 0 1 [list [list symw 0 [list $SYMW]] [list lw 0 [list $LW]] [list prec 0 [list $PREC]] [list dimpct 0 [list {# selection_dim_percent_ask: the amount was not changed}]] [list typed 0 [list {# declined: input_line "Enter Symbol width" "set symbol_width" 150}]] 3 1 150]]
+  check "Y-2364-3 `Set top level netlist name` PICKED WHILE THE FORM OF Tools > Search STANDS: the comment, no live opening, the form that stands brought to the front ({the form; the pick: raised, the lines gained; times brought to the front; forms})" \
+    [yl undersearch] [list Search [list nn 0 [list {# declined: input_line {Set netlist file name} {xschem set netlist_name} [xschem get netlist_name] 40}]] 1 1]
+  check "Y-2364-4 THE COMMAND PALETTE'S OWN ROW `Dim colors`: answered, the factor's line as the menu's entry leaves it; left, the comment of a door that did nothing ({raised; the lines gained; ended by this suite's guard} of each)" \
+    [list [yl pdim_ok] [yl pdim_left]] [list [list 0 [list {xschem color_dim 1.2}] 0] [list 0 [list {# declined: color_dim}] 0]]
+  check "Y-2364-5 THE COMMAND PALETTE'S OWN ROW `Set netlist Dir`: answered, the setting's line and the folder's as the menu's entry leaves them; left, the setting's line and the comment ({raised; the lines gained; ended by this suite's guard} of each)" \
+    [list [yl pdir_ok] [yl pdir_left]] [list [list 0 [list {set local_netlist_dir 0} {set_netlist_dir 1 <s>/nets}] 0] [list 0 [list {set local_netlist_dir 0} {# declined: set_netlist_dir 1}] 0]]
+  check "Y-2364-6 THE RADIO ENTRY `Use netlist directory` writes the setting by both its writers (the folder's own and the radio's), the same value: answered, with the folder's line between; left, with the comment between ({raised; the lines gained; the setting} of each)" \
+    [list [yl radio_ok] [yl radio_left]] \
+    [list [list 0 [list {set local_netlist_dir 0} {set_netlist_dir 1 <s>/nets} {set ::local_netlist_dir 0}] 0] [list 0 [list {set local_netlist_dir 0} {# declined: set_netlist_dir 1} {set ::local_netlist_dir 0}] 0]]
+  check "Y-2364-7 `Dim colors`, THE TICK ALONE SET (nothing moved): the tick's line ({raised; the lines gained; {the factor; the background's factor; the tick}})" \
+    [yl tickonly] [list 0 [list {set enable_dim_bg 1}] {1.2 0 1}]
+  check "Y-2364-8 `Dim colors`, BOTH FACTORS MOVED APART (the scale to 1.5 with the tick set, the tick taken off, the scale to 0.7): the background's factor, the tick off, the factor ({raised; the lines gained; {the factor; the background's factor; the tick}})" \
+    [yl apart] [list 0 [list {xschem color_dim 1.5} {set enable_dim_bg 0} {xschem color_dim 0.7}] {0.7 1.5 0}]
+  check "Y-2364-9 no error in the background of that session" [yl end] [list {}]
 } err]} {
   check "the rows of the display ran to their end" $err {}
 }

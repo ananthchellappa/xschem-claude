@@ -14128,7 +14128,7 @@ proc set_netlist_dir_logs {dir} {
   catch {xschem log_action {set local_netlist_dir 0}}
   if {$dir eq {}} {
     door_did_nothing_note
-    catch {xschem log_action {# declined: set_netlist_dir 1}}
+    catch {xschem log_action [door_declined_text {set_netlist_dir 1}]}
     return
   }
   catch {xschem log_action [list set_netlist_dir 1 $dir]}
@@ -15095,6 +15095,14 @@ proc color_dim_logs {v0 b0 t0} {
 }
 proc color_dim {} {
   global dim_bg dim_value enable_dim_bg
+  ## Issue 2364: THE ENTRY PICKED AGAIN WHILE ITS FORM IS UP BRINGS THE FORM TO THE FRONT AND
+  ## DOES NOTHING ELSE. The form holds no grab, so the menu bar stays live under it. A second
+  ## call took the busy mark below and then raised at the window's name, which is taken: an
+  ## error box, the entry's command left in the log as a failed line whose second line was
+  ## live, and the mark never given back, so that the sheet answered no click and no key for
+  ## the rest of the session. The form's presence is asked BEFORE the mark is taken, and the
+  ## wrapper is told that the door did nothing (door_press_declined).
+  if {![catch {winfo exists .dim} up_] && $up_} { catch {raise .dim} ; door_press_declined color_dim ; return }
   set waitmark [xschem wait_mark]   ;# issue 1963: see execute_wait
   set met_ [list $dim_value $dim_bg $enable_dim_bg]   ;# issue 2364: what the form met
   toplevel .dim -class Dialog
@@ -19673,7 +19681,17 @@ proc input_line_logs {cmd} {
 proc input_line {txt {cmd {}} {preset {}}  {w 12} {log 1}} {
   global wm_fix
   set tctx::retval $preset
-  if { [winfo exists .dialog] } {return}
+  ## Issue 2364: A FORM OF ONE VALUE ASKED FOR WHILE ANOTHER FORM STANDS IS A DOOR THAT DID
+  ## NOTHING. A window of this form's name is up (the property form, Tools > Search, a text's
+  ## form: none of them holds a grab, so the menu bar stays live): no second form is made, as
+  ## before. Nothing was said and the menu's wrapper wrote the entry's command, the opening
+  ## of the form, live: given again it brought up a form the session never had. Where the call
+  ## carries a command and keeps the log itself (the rule of input_line_logs), the form that
+  ## stands is brought to the front and the wrapper is told as a form that was left tells it.
+  if { [winfo exists .dialog] } {
+    if {$cmd ne {} && $log} { catch {raise .dialog} ; catch {door_press_declined input_line} }
+    return
+  }
   set ::input_line_ran {}
   set own_ [xschem get window_number] ;# issue 2078: the window the form is opened for
   ## and whether it was left by its OK: the corner leaves the number shown in tctx::retval,
