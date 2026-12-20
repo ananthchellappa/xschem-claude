@@ -15099,8 +15099,9 @@ proc color_dim {} {
   ## DOES NOTHING ELSE. The form holds no grab, so the menu bar stays live under it. A second
   ## call took the busy mark below and then raised at the window's name, which is taken: an
   ## error box, the entry's command left in the log as a failed line whose second line was
-  ## live, and the mark never given back, so that the sheet answered no click and no key for
-  ## the rest of the session. The form's presence is asked BEFORE the mark is taken, and the
+  ## live, and the mark never given back, so that for the rest of the session a click on the
+  ## sheet selected nothing and no key worked whose act the busy mark holds back (the view's
+  ## keys still did). The form's presence is asked BEFORE the mark is taken, and the
   ## wrapper is told that the door did nothing (door_press_declined).
   if {![catch {winfo exists .dim} up_] && $up_} { catch {raise .dim} ; door_press_declined color_dim ; return }
   set waitmark [xschem wait_mark]   ;# issue 1963: see execute_wait

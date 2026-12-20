@@ -68,8 +68,9 @@ No form told the wrapper that it was left.
   entry leaves `# declined: <its command>`. `Dim colors` picked again while its form is up
   took the busy mark and then raised at the window's name, which is taken: an error box,
   the entry's command in the log as a failed line whose second line was live, and the mark
-  never given back, so that the sheet answered no click and no key for the rest of the
-  session. Now `color_dim` asks for its form BEFORE the mark is taken, brings it to the
+  never given back, so that for the rest of the session a click on the sheet selected
+  nothing and no key worked whose act the busy mark holds back (the key q brought no form;
+  the keys of the view, f and Ctrl-A, still worked). Now `color_dim` asks for its form BEFORE the mark is taken, brings it to the
   front and tells the wrapper; the form goes on.
   A line typed in the Command window on these two roads is told the same way and is
   written as the comment of a typed line that did nothing (`# declined: <the line>`,
@@ -119,9 +120,16 @@ No form told the wrapper that it was left.
 - **Where a form's command raises**, the form writes neither the value's line nor the
   comment (`input_line_logs`), and the wrapper's own rule stands as it stood before (by the
   code; no value was found that makes one of the nine commands raise, so it is not driven).
-- **`color_dim` typed in the Command window while its form is up** is read in the code
-  only (the typed line's comment, the form brought to the front); the row drives the typed
-  line of a form of one value.
+- **`color_dim` typed in the Command window and the menu's entry, one while the other's
+  form is up** (driven by real keys and clicks). Two typed lines cannot meet: the Command
+  window carries out one line at a time. The menu's form up and the line typed: one
+  comment, the form brought to the front, a replay as the session. The typed line's form
+  up and the menu's entry picked: the pick's comment is written, and then neither the typed
+  line nor the factor the form set is in any line, so a replay leaves the factor where it
+  was and says nothing. The cause is older than this issue (the Command window does not
+  write a typed line where another line was written while the typed line waited); before
+  this issue the failed pick's live line stood in for the typed one. The suite's row drives
+  the typed line of a form of one value.
 - **An entry of one value picked under a standing form** that passes no command (the
   precision's) or that keeps its own account of the log (View > Dimming amount > `Other...`)
   brings nothing to the front; it leaves its one comment, as before.

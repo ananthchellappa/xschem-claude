@@ -229,7 +229,8 @@ below).
     palette's table);
   - in every other case nothing: the palette's command writes what it wrote. The three
     that write the engine's own line write it, once, and that line carries the value; the
-    tip toggle writes its comment; the compare entry writes nothing (Limits).
+    tip toggle writes its comment; the compare entry wrote nothing until issue 2364
+    (Limits).
   The setting is found by what changed: there is no table of the palette's entries. The
   engine's commands are as they were: a script's `xschem toggle_show_netlist` writes no
   line (rows K2327-P1 to P5).
