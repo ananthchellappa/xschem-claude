@@ -5036,6 +5036,57 @@ static int log_placed_instance(void)
   return 1;
 }
 
+/* ISSUE 2367 -- AN IMAGE THAT WAS PUT DOWN GETS LINES THAT MAKE IT AGAIN. `Insert JPG/PNG/SVG
+ * image` (the `add_image` arm of xschem(), scheduler.c) takes a rectangle of the image layer
+ * in hand whose attributes name the image's file, and the click that puts it down comes
+ * through the pin's arm of end_move_copy_logged(), which wrote the comment of a thing it
+ * cannot record: the log given again had no image. No new command is needed to say it. A
+ * rectangle with attributes is the `rect` arm's, on the layer that is current: so the lines
+ * turn to the image's layer, make the rectangle at the place it has in its layer's list, and
+ * turn back. Around them: the selection is let go FIRST (the start did that in the session
+ * with no line of its own, and `set rectcolor` with something selected moves THAT to the
+ * layer), and the image is selected LAST, as the session leaves it. The attributes are
+ * written without the image's data (image_data, the file's whole content, which the first
+ * draw reads into them: draw.c): the line given again reads the file as the session's start
+ * did, and writes no file. The rectangle is made with its draw off: `rect` draws an outline,
+ * and the image comes at the next redraw.
+ * Only an image that names its FILE (set_rect_flags(), actions.c; the attribute `image`): a
+ * graph taken in hand comes the same way and keeps the comment, and so does a screen grab,
+ * whose picture is in no file (grabscreen(), draw.c: its attributes hold the data alone, and
+ * a line without the data would make an image of nothing). Answers 1 where the lines were
+ * written. Rows P, S and G of tests/headless/test_image_put_down_gets_its_lines_2367.tcl. */
+static int log_placed_image(void)
+{
+  int c, n, cur;
+  xRect *r;
+  char *prop = NULL;
+  char x1b[64], y1b[64], x2b[64], y2b[64], nb[16];
+  const char *av[9];
+  if(xctx->lastsel != 1 || xctx->sel_array[0].type != xRECT) return 0;
+  c = xctx->sel_array[0].col;
+  n = xctx->sel_array[0].n;
+  if(c != GRIDLAYER || n < 0 || n >= xctx->rects[c]) return 0;
+  r = &xctx->rect[c][n];
+  if(!(r->flags & 1024)) return 0;
+  if(!get_tok_value(r->prop_ptr, "image", 0)[0]) return 0;
+  cur = xctx->rectcolor;
+  my_strdup2(_ALLOC_ID_, &prop, subst_token(r->prop_ptr, "image_data", NULL));
+  my_snprintf(x1b, S(x1b), "%.16g", r->x1);
+  my_snprintf(y1b, S(y1b), "%.16g", r->y1);
+  my_snprintf(x2b, S(x2b), "%.16g", r->x2);
+  my_snprintf(y2b, S(y2b), "%.16g", r->y2);
+  my_snprintf(nb, S(nb), "%d", n);
+  log_action("xschem unselect_all");
+  if(cur != c) log_action("xschem set rectcolor %d", c);
+  av[0] = "xschem"; av[1] = "rect"; av[2] = x1b; av[3] = y1b; av[4] = x2b; av[5] = y2b;
+  av[6] = nb; av[7] = prop ? prop : ""; av[8] = "0";
+  log_action_argv(9, av);
+  if(cur != c) log_action("xschem set rectcolor %d", cur);
+  log_action("xschem select rect %d %d", c, n);
+  my_free(_ALLOC_ID_, &prop);
+  return 1;
+}
+
 /* issue 0246: WHO owns the sympin drop that is about to be counted. wirelabel_preview is the
  * exact discriminator, but ONLY here inside the commit funnel: the two pin arms force it to 0
  * (scheduler.c add_symbol_pin / add_sch_pin -place), the label arm sets it (add_wire_label
@@ -5238,6 +5289,7 @@ static void end_move_copy_logged(int is_copy)
       return;
     }
     if(log_placed_instance()) return;
+    if(log_placed_image()) return; /* issue 2367 */
     log_action("# place symbol pin (pin not cleanly recordable)");
   }
   else if(ui & PLACE_SYMBOL) {

@@ -10889,3 +10889,19 @@ startup_quiz::add tab-menu-reads-its-own-tab {
          && [P_body ::tab_context_menu {set counterpart [abs_sym_path $cell_ {.sym}]}]
          && [P_body ::tab_ctx_cmd {cd $netlist_dir_}]}
 }
+
+# issue 2367: an image that was put down gets lines that make it again.
+startup_quiz::add log-image-put-down-its-lines {
+  type tf  kind myth  topic {Session log: menu picks}
+  q   {You pick Tools > Insert JPG/PNG/SVG image, choose a file and put the image down with a
+       click. The session log holds only a comment for the put-down, so the log given again
+       has no image.}
+  ok  false
+  why {The put-down writes lines that make the image again: the selection is let go, a
+       rectangle of the image's layer is made with the image's attributes (xschem rect), and
+       the image is selected. The picture's data is not written: the log given again reads
+       the file. A screen grab, whose picture is in no file, keeps the comment (issue 2367).}
+  proof {[P_has src/callback.c {if(log_placed_image()) return;}]
+         && [P_has src/callback.c {av[0] = "xschem"; av[1] = "rect";}]
+         && [P_has src/callback.c {subst_token(r->prop_ptr, "image_data", NULL)}]}
+}

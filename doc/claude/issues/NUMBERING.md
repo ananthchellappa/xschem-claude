@@ -5430,7 +5430,11 @@ to a checkout this branch cannot see. Do not "reclaim" them.
 
 - **2366** was TAKEN on 2026-12-20: the entries `Open sim. dir. term.` and (with `search_schematic` at 1) `Open symbol` / `Open schematic` of a tab's menu read the tab the menu was put up for, where they read the tab in front; issue 2346's Open 2 is thereby built as `own` (`doc/claude/issues/2366-tab-menu-open-sim-dir-term-and-open-symbol-read-the-tab-the-menu-was-put-up-for.md`).
 
-**The next free number is 2367.**
+~~**The next free number is 2367.**~~
+
+- **2367** was TAKEN on 2026-12-20: an image that was put down (Tools > `Insert JPG/PNG/SVG image`) gets lines in the session log that make it again (the selection let go, `xschem rect` on the image's layer with the image's attributes, the image selected), where the put-down left the comment of a thing that is not recorded (`doc/claude/issues/2367-an-image-that-was-put-down-gets-lines-in-the-session-log-that-make-it-again.md`).
+
+**The next free number is 2368.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**
 It used to carry a trailing clause naming the number just taken, and the recipe's `tail -n1` then

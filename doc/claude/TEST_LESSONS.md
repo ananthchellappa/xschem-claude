@@ -2881,6 +2881,23 @@ fullscreen <window>` acted on the current window whatever name it was given.
   gives the lines of a form that was left: put what ended each form (the road's own act, or
   the guard) into the row.
 
+### A tab's menu and an image's lines (issues 2366, 2367)
+
+- **A tip's proof pins the TEXT of a statement.** `P_body ::<proc> {<literal>}` of
+  `src/startup_quiz_bank.tcl` is a `string first` on the proc's body: a variable renamed in
+  that statement turns the row "its proof holds" of `test_startup_quiz` for a question that
+  is still right. Before a change inside a proc, look for the proc's name in the bank, and
+  run that suite after every change of a source file.
+- **A command of the session log can be several lines.** A word that holds line ends (the
+  attributes of an instance, of an image) is written in braces as it is. A reader that
+  splits the log by lines cuts such a command in pieces: gather lines until `info complete`.
+- **The values a tab keeps for itself are set while that tab is the current place, and read
+  back after anything that makes a window.** In the fixture of issue 2366 a tab given a
+  window of its own read the netlist folder of the tab that was in front at the detach
+  (that issue's Open list); the row sets the folder again after the detach.
+- **A screen grab reads the real pointer**: a row that makes one warps the pointer between
+  its events and puts it back, or the row "the pointer stands where it stood" turns.
+
 ### A Waveforms window's re-fit and a busy schematic window (issue 2362)
 
 - **A re-fit leaves the Waveforms window the editor's current one** (`wviewer::with_edit`
