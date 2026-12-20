@@ -30,6 +30,45 @@ set scratch [test_scratch large_move_no_display_2361]
 proc wfile {p body} { set f [open $p w]; puts $f $body; close $f }
 proc rbin {p} { set f [open $p r]; fconfigure $f -translation binary; set t [read $f]; close $f; return $t }
 
+# THE TEST HOME AND THE X POINTER AS THIS SUITE FOUND THEM (row O2361-H). A suite shares its
+# home and its display with the suites started after it. The children of this suite have no
+# display: they open no window, so they keep no window places in the home, and nothing here
+# moves the pointer; the row holds that. `home_snap`: every file under the home, {name size
+# hash}, the scratch folder apart; `home_diff`: what differs between two of them, by name
+# (+ made, - gone, ~ changed). The listing is taken of a TEST home only (the harness's
+# throwaway, or the folder a person named for it): a person's own home is not walked, and
+# the row then says `skip:`.
+set ::home_is_test [expr {[__scratch_home_armed] && [__scratch_env XSCHEM_TEST_HOME] ne {real}}]
+proc home_snap {} {
+  if {!$::home_is_test} { return {} }
+  set home [file normalize $::env(HOME)] ; set o {} ; set todo [list $home]
+  while {[llength $todo]} {
+    set d [lindex $todo 0] ; set todo [lrange $todo 1 end]
+    foreach p [lsort -unique [concat [glob -nocomplain -directory $d *] [glob -nocomplain -directory $d -types hidden *]]] {
+      if {[file tail $p] in {. ..} || [string first $::scratch [file normalize $p]] == 0} continue
+      set n [string range $p [expr {[string length $home] + 1}] end]
+      if {[file type $p] eq {directory}} { lappend todo $p ; lappend o [list $n/ - -] ; continue }
+      set h - ; catch {set h [format %08x [zlib crc32 [rbin $p]]]}
+      set z - ; catch {set z [file size $p]}
+      lappend o [list $n $z $h]
+    }
+  }
+  return [lsort $o]
+}
+proc home_diff {a b} {
+  set o {}
+  foreach e $a { set was([lindex $e 0]) $e }
+  foreach e $b {
+    set n [lindex $e 0]
+    if {![info exists was($n)]} { lappend o [list + {*}$e] } elseif {$was($n) ne $e} { lappend o [list ~ {*}$e was {*}[lrange $was($n) 1 2]] }
+    unset -nocomplain was($n)
+  }
+  foreach n [lsort [array names was]] { lappend o [list - $n] }
+  return $o
+}
+proc pointer_at {} { set xy {} ; if {[info exists ::has_x] && [info commands winfo] ne {}} { catch {set xy [winfo pointerxy .]} } ; return $xy }
+set ::home0 [home_snap] ; set ::ptr0 [pointer_at]
+
 # the child's script: O2361_N resistors, 40 a row; after each line the sheet is saved in O2361_OUT
 set CHILD {
 set N $::env(O2361_N) ; set OUT $::env(O2361_OUT)
@@ -95,6 +134,13 @@ foreach {n what} {801 {ONE MORE THAN THE COUNT AT WHICH THE SAVED PICTURE IS COP
     [sheet $n copy 40] [list [expr {2 * $n}] 0 {1020 1000} [lastat $n 20] $n]
   check "O2361-D$n AFTER THE TURN IN PLACE the $n picked are turned once and stand where they stood, the copies are not turned (devices; turned; the first's place; the last's place; how many stand 20 to the right of a place a resistor was made at)" \
     [sheet $n turn 20] [list [expr {2 * $n}] $n {1020 1000} [lastat $n 20] $n]
+}
+
+if {$::home_is_test} {
+  check "O2361-H THIS SUITE LEAVES THE TEST HOME AND THE X POINTER AS IT FOUND THEM: every file under the home has the name, the size and the hash it had at the suite's start, none is made and none is gone, and the pointer stands where it stood (what differs in the home, by name; the pointer's place)" \
+    [list [home_diff $::home0 [home_snap]] [pointer_at]] [list {} $::ptr0]
+} else {
+  puts "skip: O2361-H the home of this run is a person's own, not a test home (run by hand, or XSCHEM_TEST_HOME=real): it is not walked, so what this suite leaves in it is not compared (tests/headless/run_suites.sh gives the suite a test home)"
 }
 
 catch { xschem set_modify 0 }

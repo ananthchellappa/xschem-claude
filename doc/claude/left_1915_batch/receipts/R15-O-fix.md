@@ -6382,3 +6382,99 @@ a person's own home (the rows' `skip:` there is read, not run); the suite of iss
 every plain xschem leaves at its own end (its main window's place under `untitled.sch`, 40
 to 42 bytes measured) is the harness's own and is not changed here: a suite that needs its
 first window at a known place still has to ask for it.
+
+## The same repair, second part: the suites of issues 2360, 2361 and 2362 (20 December, 05:54 to 06:13)
+
+The three suites that came in after the first part, measured and cured the same way. No file
+of `src/` is changed; no commit. Built in `/home/analog/g15h2` (a linked copy at
+`f4e134e74`); records in `/home/analog/gbs15/R15/H2/p1/` (`before/`, `red/`, `probes/`,
+`runs/`, `snaps/`, `pass.diff`). Every start is one start of `tests/headless/run_suites.sh`
+on a private display with openbox, behind the guard.
+
+### What each suite left (measured first, each suite alone as it stood)
+
+From outside: an empty folder as the test home, the probe `probes/ptr.tcl` (the home's
+listing, the lines of `.xschem/geometry` and the pointer) twice before the suite and once
+after, one start a suite and arm (`runs/b_*.out`, `snaps/b_*`).
+
+| suite | arm | in the test home | the X pointer, start to end |
+|---|---|---|---|
+| `test_wave_relayout_waits_2362` | display | `.xschem/geometry` written again (42 bytes before and after, crc32 `bab0e2e5` to `3656a1dc`) | (960,540) to (1916,1076) |
+| | session log | the same file written again (40 bytes, `5fc6fca7` to `40c42217`; its one line `untitled.sch 1110x761+808+0`) | (960,540) to (1916,1076) |
+| | no display | nothing | none |
+| `test_a_pin_that_left_its_net_is_said_2360` | display | the same file written again (42 bytes, `811b09be` to `926ccc67`; the line `untitled.sch 1110x761+404+132` with a later time) | (960,540) to (1354,865) |
+| | session log | written again (40 bytes, `e88b54c5` to `51f55997`; `untitled.sch 1110x761+808+0`, a later time) | (960,540) to (1758,733) |
+| | no display | nothing | none |
+| `test_large_move_no_display_2361` | display | nothing (`.xschem/geometry` 42 bytes, `b1cc5150` before and after, the same line) | (960,540), not moved |
+| | session log | nothing (40 bytes, `ce64df77` before and after) | (960,540), not moved |
+| | no display | nothing | none |
+
+On every arm the listing held nothing else than that file and the window manager's own log.
+The line's third word is a time, so the hash moves with every writing. For the suite of
+issue 2360 the place in the line is the same before and after; for that of issue 2362 the
+probe did not yet write the lines at its first start (the size is the same before and
+after, one line). No place of a fixture's sheet and no second line was left by any of the
+three: what reaches a later suite here is the pointer (the suite of
+issue 2362 parks it in the screen's corner, that of issue 2360 leaves it where its last real
+click was).
+
+Who writes: the engine's `load` branch of `scheduler()` calls `store_geom` as well as a
+window's close and the program's end do. The second xschems of the suite of issue 2362 load
+their bench with the shared home; the suite of issue 2360 starts no second xschem and loads
+its bench in its own window. A suite that sources `scratch.tcl` writes nothing at its own
+end (`__scratch_cleanup_all` turns `store_geom` off there), which is why the suite of issue
+2361, whose children have no display, leaves nothing.
+
+### The rows, red first on the suites as they stood (the row alone, no cure; `red/`)
+
+One start an arm, the three suites in the order 2362, 2360, 2361, a throwaway home.
+
+| row | display | session log | no display |
+|---|---|---|---|
+| `E1` of the suite of issue 2362 | RED: `{+ .xschem/geometry 40 faff4f1d} {1916 1076}`, expected `{} {960 540}` (`1 FAILED (15 passed)`) | RED: `{+ .xschem/geometry 40 d44b5e80} {1916 1076}` | green (the rows that open windows need a display) |
+| `D2360-H1` | RED: `{~ .xschem/geometry 40 4488ea93 was 40 faff4f1d} {1758 733}`, expected `{} {1916 1076}` (`1 FAILED (30 passed)`) | RED: `{~ .xschem/geometry 40 788954e0 was 40 d44b5e80} {950 997}` | green |
+| `O2361-H` | green | green | green |
+
+`O2361-H` was never red: that suite leaves nothing and has no cure. The row is there because
+it costs no second start; it brings the two listing procs it needs and nothing else.
+
+### The cure, in each suite alone
+
+- The suite of issue 2362: `child` starts every second xschem with a home of its own in the
+  scratch folder (`exec env HOME=<scratch>/home_<role> ...`); the suite's own xschem has
+  `proc ::store_geom {args} {}`; after the rows' own `catch` the pointer is put back where
+  the suite found it (`real_keys.py`, `m:<x>,<y>`). The second line is the first part's and
+  was not measured apart here: this suite's own xschem loads no sheet and opens no second
+  window today.
+- The suite of issue 2360: `proc ::store_geom {args} {}` after the fixtures are read, and
+  the pointer put back after the last group (each group catches its own error).
+- The suite of issue 2361: nothing.
+
+### The runs after the cure
+
+| start | verdict |
+|---|---|
+| ONE start, display, an empty folder as the home: the probe twice, the suite of 2362, the probe, that of 2360, the probe, that of 2361, the probe, `test_calc_pick`, `test_wave_viewer` | all PASS: 16, 31, 9, 177 and 538 checks |
+| ONE start, session log, the same with the probes and the three suites | all PASS: 16, 31, 9 checks |
+| ONE start, no display: the three suites, `test_home_isolation` | all PASS: 3, 27, 9 and 123 checks |
+
+The counts before were 2 / 15 / 15, 26 / 30 / 30 and 8 / 8 / 8 (no display / display /
+session log): each suite has one row more on each arm, no `skip:` line more. Between the
+snapshots before and after each cured suite the pointer is at (960,540) every time. Around
+the suite of issue 2362 `.xschem/geometry` has the same hash before and after on both arms
+(`45298e88`, `a4b91742`). Around the other two the line keeps its place and its size and
+carries a later time, and by that time it was written when the probe before the suite
+ended (the snapshot is taken inside the probe's own run, and the probe does not source
+`scratch.tcl`); what the suite itself writes from its start to its last row is what its
+row holds.
+
+`tclsh tests/headless/issue_stamp.tcl`: ok (0 problems). `check_lists.tcl` on this copy: no
+double entry, `test_no_untitled_litter` last in both lists, no stray entry.
+
+### Not driven
+
+The whole regression and its display lane; the cured suites in the other tree; a run by hand
+with a person's own home (the rows' `skip:` there is read, not run); a second xschem's own
+`note:` about its home (its home is no longer the harness's throwaway by name, so
+`scratch.tcl` may print its note into that child's output file in the scratch folder: not
+read); `O2361-H` on a suite changed so that it leaves something.

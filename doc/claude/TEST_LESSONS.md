@@ -3917,14 +3917,16 @@ the full regression. When a row is added that calls `ase::sim_register`, put
   real pointer (`real_keys.py`) leaves it where its last step put it. The next suite's windows then come up
   at other places than in a start of its own, one of them may come up under the pointer, the server's Enter
   event makes that one the window in front (`mouse_follows_focus`), and a row that took the window in front
-  for granted is red. The regression's own lists may not have that order, so no gate meets it. The cure is in
+  for granted is red. The regression's own lists may not have that order, so no gate meets it. A suite's OWN
+  xschem writes the places too, with no second xschem at all, when it loads a sheet on a display (`xschem
+  load` calls the saver; the suite of issue 2360 did, row `D2360-H1`). The cure is in
   the suite that leaves things: every second xschem gets a HOME OF ITS OWN inside the suite's scratch folder
   (`exec env HOME=<its folder>/home ...`), the suite's own xschem keeps no window places (`proc ::store_geom
   {args} {}` before its first window), and the pointer is put back at the end, after the rows' own `catch`.
   Write nothing rather than put back: a suite that restored or deleted files in its home would do so in a
   person's real home when it is run by hand. To measure: a row that compares, at the suite's end, the home's
-  listing (every file: name, size, hash) and `winfo pointerxy .` with those taken at its start (rows `O2358-Y`
-  and `H1-2359`; the listing is taken of a test home only, a person's own home is never walked);
+  listing (every file: name, size, hash) and `winfo pointerxy .` with those taken at its start (rows `O2358-Y`,
+  `H1-2359`, `D2360-H1`, `O2361-H` and `E1` of the suite of issue 2362; the listing is taken of a test home only, a person's own home is never walked);
   and from outside, ONE start of `run_suites.sh` with `XSCHEM_TEST_HOME=<an empty folder of yours>` and a
   small probe in a suite's shape given by its path before and after the suite, which writes the same listing
   and the pointer (the probe twice before the suite, so that what a plain start leaves by itself is known).

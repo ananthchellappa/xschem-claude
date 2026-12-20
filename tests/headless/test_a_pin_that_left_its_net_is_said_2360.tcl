@@ -21,6 +21,7 @@
 #       net; the key settings where a plain drag is no cure; N* a no-connect marker is no
 #       company; W* one END that also took a drawn wire; T* a pin or a device with no name
 #   P*  the sentence and the status line by a real pointer and real keys (with a display)
+#   H*  at its end the suite has left the test home and the X pointer as it found them
 #
 # The count is read on every arm; the sentences are said only with a display, and the short
 # one only where there is a Command window. Seen red on the code before the cure: see the
@@ -30,6 +31,49 @@ set suite_name pin_left_its_net_said_2360
 source [file join [file dirname [info script]] way_down_fixture_1956.tcl]
 source [file join [file dirname [info script]] in_hand_keys_2005.tcl]
 source [file join [file dirname [info script]] door_in_hand_lib_2113.tcl]
+
+# THE TEST HOME AND THE X POINTER AS THIS SUITE FOUND THEM. A suite shares its home and its
+# display with the suites started after it: window places written into the home, and a
+# pointer left where the next suite's window comes up, change what that suite sees. This
+# suite starts no second xschem; its own xschem keeps no window places (`store_geom` below)
+# and at its end the suite puts the pointer back where it found it (its rows P move the
+# real one). Nothing is put back into the home and nothing is deleted there: nothing is
+# written. `home_snap`: every file under the home, {name size hash}, the scratch folder
+# apart; `home_diff`: what differs between two of them, by name (+ made, - gone,
+# ~ changed). The listing is taken of a TEST home only (the harness's throwaway, or the
+# folder a person named for it): a person's own home is not walked, and row H then says
+# `skip:`.
+set ::home_is_test [expr {[__scratch_home_armed] && [__scratch_env XSCHEM_TEST_HOME] ne {real}}]
+proc home_snap {} {
+    if {!$::home_is_test} { return {} }
+    set home [file normalize $::env(HOME)] ; set o {} ; set todo [list $home]
+    while {[llength $todo]} {
+        set d [lindex $todo 0] ; set todo [lrange $todo 1 end]
+        foreach p [lsort -unique [concat [glob -nocomplain -directory $d *] [glob -nocomplain -directory $d -types hidden *]]] {
+            if {[file tail $p] in {. ..} || [string first $::scratch [file normalize $p]] == 0} continue
+            set n [string range $p [expr {[string length $home] + 1}] end]
+            if {[file type $p] eq {directory}} { lappend todo $p ; lappend o [list $n/ - -] ; continue }
+            set h - ; catch {set h [format %08x [zlib crc32 [rbin $p]]]}
+            set z - ; catch {set z [file size $p]}
+            lappend o [list $n $z $h]
+        }
+    }
+    return [lsort $o]
+}
+proc home_diff {a b} {
+    set o {}
+    foreach e $a { set was([lindex $e 0]) $e }
+    foreach e $b {
+        set n [lindex $e 0]
+        if {![info exists was($n)]} { lappend o [list + {*}$e] } elseif {$was($n) ne $e} { lappend o [list ~ {*}$e was {*}[lrange $was($n) 1 2]] }
+        unset -nocomplain was($n)
+    }
+    foreach n [lsort [array names was]] { lappend o [list - $n] }
+    return $o
+}
+proc pointer_at {} { set xy {} ; if {$::GUI} { catch {set xy [winfo pointerxy .]} } ; return $xy }
+set ::home0 [home_snap] ; set ::ptr0 [pointer_at]
+proc ::store_geom {args} {}
 
 # the places of the clicks are worked out from the zoom: the window's own size first
 if {$GUI} {
@@ -720,4 +764,18 @@ file delete $BLK57 $NN60
 door_lib_end
 set ::escape_deselects $ESC0
 if {[info exists SETWAS]} { foreach {v val} $SETWAS { set ::$v $val } }
+
+# ---------------------------------------------------------------- H: the suite's end
+# the pointer back where this suite found it (here, after the groups, each of which catches
+# its own error, so that a row that failed leaves it there too)
+if {$GUI && [llength $::ptr0] == 2 && [lindex $::ptr0 0] >= 0 && [pointer_at] ne $::ptr0} {
+    catch {exec python3 $RK57 $::env(DISPLAY) run m:[lindex $::ptr0 0],[lindex $::ptr0 1]}
+    update
+}
+if {$::home_is_test} {
+    check "D2360-H1 THIS SUITE LEAVES THE TEST HOME AND THE X POINTER AS IT FOUND THEM: every file under the home has the name, the size and the hash it had at the suite's start, none is made and none is gone, and the pointer stands where it stood (what differs in the home, by name; the pointer's place)" \
+        [list [home_diff $::home0 [home_snap]] [pointer_at]] [list {} $::ptr0]
+} else {
+    puts "skip: D2360-H1 the home of this run is a person's own, not a test home (run by hand, or XSCHEM_TEST_HOME=real): it is not walked, so what this suite leaves in it is not compared (tests/headless/run_suites.sh gives the suite a test home)"
+}
 finish

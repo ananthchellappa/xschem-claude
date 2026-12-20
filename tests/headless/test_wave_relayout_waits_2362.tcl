@@ -28,10 +28,11 @@
 #   W  the payment asked through the plot's own binding while ANOTHER window is the
 #      editor's current one and nothing is busy pays nothing and moves nothing; asked
 #      again once the Waveforms window is current, it pays once;
-#   K  a key in the plot pays; H  nothing is paid while a button is held.
+#   K  a key in the plot pays; H  nothing is paid while a button is held;
+#   E  at its end the suite has left the test home and the X pointer as it found them.
 #
-# All but F need a display: each runs in a second xschem started here, with its own
-# session log in the scratch folder, its own bench and a stand-in simulator (the fixtures
+# All but F and E need a display: each runs in a second xschem started here, with its own
+# home and its own session log in the scratch folder, its own bench and a stand-in simulator (the fixtures
 # of run_doors_fixture_2122.tcl and ase_state_lines_fixture_2257.tcl). A background error is
 # recorded by the `bgerror` of that fixture, in the second xschem alone. The pointer is the
 # X server's own (tests/headless/real_keys.py); where it cannot be driven the rows that
@@ -391,6 +392,50 @@ proc check {name got exp} {
 set HAVEX [expr {[info exists ::has_x] && [info commands winfo] ne {}}]
 set scratch [test_scratch wrw2362]
 
+## THE TEST HOME AND THE X POINTER AS THIS SUITE FOUND THEM. A suite shares its home and its
+## display with the suites started after it: window places written into the home, and a
+## pointer left where the next suite's window comes up, change what that suite sees. So
+## every second xschem of this suite has a HOME OF ITS OWN inside the scratch folder
+## (`child`), this suite's own xschem keeps no window places (`store_geom` below), and at
+## its end the suite puts the pointer back where it found it (its second xschems move the
+## real one). Nothing is put back into the home and nothing is deleted there: nothing is
+## written. `home_snap`: every file under the home, {name size hash}, the scratch folder
+## apart; `home_diff`: what differs between two of them, by name (+ made, - gone,
+## ~ changed). The listing is taken of a TEST home only (the harness's throwaway, or the
+## folder a person named for it): a person's own home is not walked, and row E then says
+## `skip:`.
+set ::home_is_test [expr {[__scratch_home_armed] && [__scratch_env XSCHEM_TEST_HOME] ne {real}}]
+proc home_snap {} {
+  if {!$::home_is_test} { return {} }
+  set home [file normalize $::env(HOME)] ; set o {} ; set todo [list $home]
+  while {[llength $todo]} {
+    set d [lindex $todo 0] ; set todo [lrange $todo 1 end]
+    foreach p [lsort -unique [concat [glob -nocomplain -directory $d *] [glob -nocomplain -directory $d -types hidden *]]] {
+      if {[file tail $p] in {. ..} || [string first $::scratch [file normalize $p]] == 0} continue
+      set n [string range $p [expr {[string length $home] + 1}] end]
+      if {[file type $p] eq {directory}} { lappend todo $p ; lappend o [list $n/ - -] ; continue }
+      set h - ; catch { set f [open $p r] ; fconfigure $f -translation binary ; set h [format %08x [zlib crc32 [read $f]]] ; close $f }
+      set z - ; catch {set z [file size $p]}
+      lappend o [list $n $z $h]
+    }
+  }
+  return [lsort $o]
+}
+proc home_diff {a b} {
+  set o {}
+  foreach e $a { set was([lindex $e 0]) $e }
+  foreach e $b {
+    set n [lindex $e 0]
+    if {![info exists was($n)]} { lappend o [list + {*}$e] } elseif {$was($n) ne $e} { lappend o [list ~ {*}$e was {*}[lrange $was($n) 1 2]] }
+    unset -nocomplain was($n)
+  }
+  foreach n [lsort [array names was]] { lappend o [list - $n] }
+  return $o
+}
+proc pointer_at {} { set xy {} ; if {$::HAVEX} { catch {set xy [winfo pointerxy .]} } ; return $xy }
+set ::home0 [home_snap] ; set ::ptr0 [pointer_at]
+proc ::store_geom {args} {}
+
 ## a second xschem in `role` (`resize` 0: the Waveforms window is left at its size under
 ## the question), with its own session log: its report as a dict of the first word of
 ## each line, and its exit status
@@ -399,7 +444,10 @@ proc child {role {resize 1}} {
   set out [file join $::scratch $tag.txt]
   set ::env(WRW2362_ROLE) $role ; set ::env(WRW2362_OUT) $out ; set ::env(WRW2362_RESIZE) $resize
   set st 0
-  if {[catch {exec timeout 110 [info nameofexecutable] --pipe -q \
+  # its home is a folder of its own: what a second xschem writes into its home (the places
+  # of its windows first of all) stays out of the home this suite shares with other suites
+  file mkdir [file join $::scratch home_$tag]
+  if {[catch {exec env HOME=[file join $::scratch home_$tag] timeout 110 [info nameofexecutable] --pipe -q \
         --logdir [file join $::scratch log_$tag] --script [info script] \
         >& [file join $::scratch $tag.out] < /dev/null}]} {
     set st [expr {[lindex $::errorCode 0] eq {CHILDSTATUS} ? [lindex $::errorCode 2] : -1}]
@@ -608,6 +656,23 @@ check "H1 the pointer comes onto the owing plot with a button held: the Waveform
 }
 
 } err]} { puts "FAIL: the suite raised: $err : FAIL" ; incr fail ; catch {puts [string range $::errorInfo 0 1200]} }
+
+## ── E: the suite's end ───────────────────────────────────────────────────────────────
+## the pointer back where this suite found it (here, after the rows' own `catch`, so that a
+## row that failed or a suite that stopped early leaves it there too)
+if {$HAVEX && [llength $::ptr0] == 2 && [lindex $::ptr0 0] >= 0 && [pointer_at] ne $::ptr0} {
+  catch {exec python3 [file join $here real_keys.py] $::env(DISPLAY) run m:[lindex $::ptr0 0],[lindex $::ptr0 1]}
+  update
+}
+if {$::home_is_test} {
+  check "E1 this suite leaves the test home and the X pointer as it found them: every file\
+ under the home has the name, the size and the hash it had at the suite's start, none is\
+ made and none is gone, and the pointer stands where it stood (what differs in the home,\
+ by name; the pointer's place)" \
+    [list [home_diff $::home0 [home_snap]] [pointer_at]] [list {} $::ptr0]
+} else {
+  puts "skip: E1 the home of this run is a person's own, not a test home (run by hand, or XSCHEM_TEST_HOME=real): it is not walked, so what this suite leaves in it is not compared (tests/headless/run_suites.sh gives the suite a test home)"
+}
 
 if {$fail == 0} {
   puts "OVERALL: ok ($npass checks)"
