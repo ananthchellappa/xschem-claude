@@ -6163,3 +6163,88 @@ start ended at a timeout; TMPDIR `/home/analog/t15/o5` is empty.
 After that pass, by the driver: the two comments it left (the helper's in
 `utils/cadence_nav.tcl`, the one over row N6 in the suite) now say that the window the key
 was pressed in MAY be in front again, as the papers do. No line of code is changed by it.
+
+## Issue 2359 after its join with issue 2358: Ctrl-Shift-N with a Waveforms window open (19 December, 18:20 to 18:36)
+
+On the joined state (`b5e5ceb77`, the copy `/home/analog/g15o5j`). No line of `src/` or
+`utils/` is changed; the suite gained rows W1 to W4, the issue file one Limit, the lessons
+two. Records: `/home/analog/gbs15/R15/O/p19/` (`before/`, `pass.diff`, `probes/wv_csn.tcl`,
+`look.sh`, `session_*.txt`, `replay_proc_*.txt`, `replay_menu_*.txt`, `runs/`).
+
+**Measured first, by real keys** (a private display, the Cadence key file sourced, tabs on, the
+session log; `session_b4.txt` the block arm, `session_n4.txt` the note arm; three earlier
+runs of the block arm and two of the note arm gave the same lines). A Waveforms window with one waveform was brought up by a
+script's steps, as issue 2358's suite brings it up; then a real click on the block (on the
+note), real Ctrl-Shift-N, in the window that came a real click on its device, a real click
+back in the parent, and a wire by `w`, a click, a click, Escape. Each log was then given
+again in a fresh xschem with NO Waveforms window, once by `replay_action_log_run` and once
+by the real Tools > `Replay action log...` with the log's name typed into its chooser.
+
+| | block arm | note arm |
+|---|---|---|
+| places in the session | `.drw` the parent, editable, 3 wires (the new one `100 50 250 50`); `.x1.drw` the Waveforms window; `.x2.drw` the block's sheet, level 0, read-only, its device selected | the same (`.x2.drw` the note's cell) |
+| the log's lines, in order | `xschem select_at -10 -30 -pick ...` ; `xschem new_schematic create_window noalert <blk.sch>` ; `xschem set readonly 1` ; `xschem select_at -10 -30 -pick ...` ; `xschem new_schematic switch .drw <topn.sch> sheet` ; `xschem unselect_all` ; `xschem wire 100 50 250 50` | the same but for the first (`xschem select_at 30 -190 -pick ...`) |
+| the replay, by the proc and by the menu | ENDED (answer 1; no box, no sentence): `.drw` the parent, editable, 3 wires with `100 50 250 50`; `.x1.drw` the block's sheet, level 0, read-only, its device selected | the same |
+
+The new window has another name in the replay (`.x1.drw`) than in the session (`.x2.drw`);
+the key's lines and the work after it name no window but `.drw`, and every line was carried
+out in the window the session did it in.
+
+**Not done by real keys:** the device in the new window was not let go. A click on nothing
+there (three places tried, the view made wider by script for the last) and the Escape key
+left it selected in every session; I did not read why (my probe or the read-only window).
+So the later click on it wrote no line, and a later line that names the new window was not
+made by real keys: row W3 makes it with the engine's own lines.
+
+**The rows** (a display and the session log; the session in the suite's own xschem with the
+viewer opened by the procs of `wave_xy_lib.tcl`, the replay in a fresh child on the same
+display, the Command window up there):
+- `W1-2359`: with the viewer holding `.x1.drw`, the key on a block opens `.x2.drw` on the
+  block's sheet, read-only, the parent not; the key's two lines stand in order.
+- `W2-2359`: the lines up to the wire given again with no Waveforms window: no line raised,
+  `.x1.drw` on the block's sheet at level 0 and read-only, the parent editable with the wire.
+- `W3-2359`: with the later lines `xschem new_schematic switch .x2.drw <blk.sch>` and `xschem
+  select_all`: the replay STOPS at the first (answer 0) and the Command window says `# replay
+  STOPPED in {<the log>}: xschem new_schematic switch .x2.drw: no tab or window of that name
+  is open here, so the lines after this one would land on another sheet. Nothing was changed
+  by this line. Open the tabs as the session that wrote the log had them, then give the log
+  again.`; nothing is selected by it in any window, and the windows are as in W2.
+- `W4-2359`: W1 and W2 on a `lib/cell` note.
+
+No replay drew, closed, made read-only or dropped anything in another window than the
+session did. The stop of W3 is the limit issue 2358's file names (a replay does not go on at
+a window whose name is shifted); the issue file of 2359 says so, with no promise.
+
+**One change of the suite's child:** the child that is given a log brings the Command window
+up when it has a display (`ciw_create`), as a designer's session has it, and prints what
+the replay said; without it a stopped replay says nothing a row can read. Rows A2, B2, B4, N2
+to N4 run their children without a display and are as they were.
+
+Runs on the copy as it stands (`batch.txt`): `test_doors_write_their_line_2359` **11 | 11 |
+28** (no display | display | display with the session log);
+`test_a_replay_goes_on_where_its_session_went_on_2358` with the session log 77; all PASS.
+`ISSUE-STAMP: ok (0 problems)`; `check_lists.tcl`: 0 stray entries, the quiz bank complete.
+The rows were not seen red: they hold what the code as it stands does, and no cure is built.
+Every
+start behind the guard, niced, one process tree at a time, each under a timeout; no `kill`;
+nothing started or changed in `/home/analog/g15trunk`; TMPDIR `/home/analog/t15/o5j` is
+empty. The guard made one start wait: the stamp's check, 5400 s (18:34:50 to 20:04:50; a
+HOLD file had come up at 18:34:01, after the suites' runs had ended). My own work: 18:20 to
+18:35, and the closing lines after the wait.
+
+After that pass, by the driver: the two skip lines of the suite name rows W1 to W4, and the
+reason of the first now says what holds for all the rows it names (the palette, the engine's
+question about a cell already open and the key beside a Waveforms window are windows). After
+it the suite: 11 | 11 | 28, all PASS; `ISSUE-STAMP: ok (0 problems)`.
+
+**Read afterwards (19 December, 20:09 to 20:15; measured only, no file changed; records
+`/home/analog/gbs15/R15/O/p20/`): the device that stayed selected was the probe's doing, not
+the window's.** A real click on empty canvas lets the device go in every scene tried: the
+parent, the window Ctrl-Shift-N opened (read-only, and after `xschem set readonly 0`), the
+parent made read-only, a second editable window, and the same two in the copy before this
+issue. The three clicks of the earlier probe: one was inside the device's own box (the new
+window comes zoomed full on its one small device); one was 0.6 sheet units outside it, where
+by `action_pos()` a press takes the crosshair's place, snapped to the grid, on the box's
+edge (read from the code and from the click lines, not measured at that pixel); one was off
+the canvas and off the screen. Escape keeps the selection with `escape_deselects 0`, the
+setting as shipped (`escape_do()` in `src/callback.c`), and lets it go with 1.

@@ -162,6 +162,21 @@ window the door was pressed in.
 - **Entries of the palette not run through it** (they end XSCHEM, close a sheet, write or delete
   a file, start another program or a simulation, or open a file chooser): the receipt's table
   names each with the rule's answer by reading.
+- **With a Waveforms window open, Ctrl-Shift-N's window has another name than in a replay
+  that has none** (the Waveforms window holds a window's place: `.x2.drw` in the session,
+  `.x1.drw` in a fresh XSCHEM). The key's two lines name no window, so the log given again
+  opens the window, makes IT read-only, carries out there the work that followed in it, and
+  back in the parent draws the wire: the replay ends as the session did (measured on a block
+  and on a note by a real click and the real key, the log given again by
+  `replay_action_log_run` and by the real Tools > `Replay action log...`; rows `W1-2359`,
+  `W2-2359`, `W4-2359`). A LATER line that names the new window (the window brought in front
+  again after the work in the parent: `xschem new_schematic switch .x2.drw <the sheet>`)
+  stops the replay there, with `# replay STOPPED in {<the log>}: xschem new_schematic switch
+  .x2.drw: no tab or window of that name is open here, so the lines after this one would land
+  on another sheet. Nothing was changed by this line. ...` in the Command window. Nothing is
+  carried out in another window, and the lines before it stand (row `W3-2359`). That is the
+  limit issue 2358's file names (a replay does not go on at a window whose name is shifted);
+  nothing more is built or promised here.
 
 ## Open
 
@@ -202,6 +217,11 @@ window the door was pressed in.
   OK: a third window, read-only, with its two lines; and the state a real key left there
   once (the new window up, the window the key was pressed in in front again): the new window is
   found by its path and made read-only, the first stays in front and editable.
+- `W1-2359` to `W4-2359` (a display and the session log): the key with a Waveforms window
+  open, on a block and on a note: the new window under another name, read-only, the key's
+  two lines in order; the lines up to the wire given again in a fresh XSCHEM on the display
+  with no Waveforms window end as the session did; with a later line that names the new
+  window the replay stops there with its sentence and selects nothing in any window.
 - `C1-2359` to `C7-2359` (a display and the session log, `run_suites.sh --logdir`): three
   entries of the palette of different kinds (the selection, a new tab, the view), each as a
   session and its log given again; an entry the engine writes itself, once; entries that only

@@ -2826,6 +2826,14 @@ fullscreen <window>` acted on the current window whatever name it was given.
   can turn OK into Cancel** (met on 19 December 2026 at the question `Already open`: with the
   destroy the door did what it does at Cancel, without it what it does at OK; the cause was
   not read). Invoke the button and leave the box to close itself.
+- **A replay that stops says its sentence in the Command window and nowhere a child can read
+  it otherwise**: with a display and no Command window up, `ciw_echo` writes nothing and
+  `replay_action_log_run` only answers 0. A child that is given a log on a display calls
+  `ciw_create` first and prints the text of `.ciw.l.t` (rows W2-2359, W3-2359).
+- **`wave_xy_lib.tcl` has a `check` and counters of its own.** A suite that has its own reads
+  it inside `namespace eval <name> { source ... }` and keeps `fail` and `npass` over the read
+  (a `set fail 0` in a namespace's script writes the global that exists); its procs are then
+  `<name>::ms_session` and so on (rows W of the suite of issue 2359).
 - **A comment the command wrote is its record too.** A first cut of the palette's rule left
   `#=` lines out of "the log gained a line"; `Toggle tip of the day at startup` writes its
   notice as a comment alone, got its bare command as a line, and a replay flipped the saved

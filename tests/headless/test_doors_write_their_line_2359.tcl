@@ -21,6 +21,9 @@
 ## N     every arm, as A: the same key on a `lib/cell` note; the note's cell already open; every
 ##       place taken; a note that names no cell. N5, N6 with a display and the session log: the
 ##       engine's question about a cell already open, answered OK.
+## W     with a display and the session log: Ctrl-Shift-N with a Waveforms window open (it
+##       takes a window's place, so the new window has another name than in a fresh xschem),
+##       and the session's lines given again in a fresh xschem on the display with none.
 ## C     with a display and the session log (`--logdir`): entries run through the palette's
 ##       own proc (`palette_run`), the lines read, and the lines given again.
 
@@ -65,6 +68,18 @@ proc c_all {} {
   }
   if {$front ne [xschem get current_win_path]} { xschem new_schematic switch $front }
   return "ALL front=$front [lrange $o 0 2] of [llength $o]"
+}
+## every window: {its path, how many things are selected there}
+proc c_sel {} {
+  set front [xschem get current_win_path]
+  set o {}
+  foreach e [lsort [xschem windows]] {
+    set w [lindex $e 0]
+    if {$w ne [xschem get current_win_path]} { xschem new_schematic switch $w }
+    lappend o [list $w [xschem get lastsel]]
+  }
+  if {$front ne [xschem get current_win_path]} { xschem new_schematic switch $front }
+  return $o
 }
 ## windows made until no place is left
 proc c_fill {} {
@@ -173,14 +188,25 @@ if {[info exists ::env(T2359_ROLE)] && $::env(T2359_ROLE) ne {}} {
         ## a fresh xschem on the parent sheet, the session's log given again
         xschem load [file join $FIX $TOP]
         xschem unselect_all ; xschem select instance x1
+        ## on a display the Command window is up, as in a designer's session: the replay says
+        ## its sentences there
+        if {[llength [info commands winfo]]} { catch {ciw_create} ; catch {update} }
         set rr [catch {replay_action_log_run $::env(T2359_LOG)} rerr]
         puts "CHILD replay rc=$rr [string range $rerr 0 300]"
+        ## what the replay said where a designer looks: the short line of the window in front
+        ## and the Command window
+        catch {update ; after 300 ; update}
+        set short {} ; catch {set short [xschem get statusmsg]}
+        set ciw {} ; catch { if {[winfo exists .ciw.l.t]} { set ciw [string trim [.ciw.l.t get 1.0 end]] } }
+        puts "SHORT [string map [list \n { }] $short]"
+        puts "CIW [string map [list \n { | }] [string range $ciw end-1800 end]]"
       }
     }
   } err]
   if {$rc} { puts "CHILD raised: $err" }
   puts [c_state]
   if {$role in {note noteopen notefull altifull replay}} { catch {puts [c_all]} }
+  if {$role eq {replay}} { catch {puts "SEL [c_sel]"} }
   flush stdout
   exit 0
 }
@@ -212,11 +238,13 @@ t_write [file join $FIX topn.sch] [list $HEAD {G {}} {V {}} {S {}} {E {}} \
   {C {blk.sym} 0 0 0 0 {name=x1}} {C {leaf.sym} 300 0 0 0 {name=x2}}]
 
 ## run one child; answers {its exit status} {what it printed} {the live lines of its log}
-proc t_child {role {log {}} {top {}}} {
+proc t_child {role {log {}} {top {}} {gui 0}} {
   set d [file join $::S child_$role[incr ::t_children]]
   file mkdir $d
   set ::env(T2359_ROLE) $role ; set ::env(T2359_FIX) $::FIX ; set ::env(T2359_LOG) $log ; set ::env(T2359_TOP) $top
-  set cmd [list timeout 200 [info nameofexecutable] --nogui --pipe -q]
+  set cmd [list timeout 200 [info nameofexecutable]]
+  if {!$gui} { lappend cmd --nogui }   ;# `gui`: a child on this suite's display
+  lappend cmd --pipe -q
   if {$log eq {}} { lappend cmd --logdir $d } else { lappend cmd --nolog }
   lappend cmd --script [info script]
   set rc [catch {exec {*}$cmd > [file join $d out.txt] 2>@1} err]
@@ -328,13 +356,13 @@ check "N4-2359 the key on a note that names no cell, then with every place taken
 
 ## --- C: entries run from the Command palette ---------------------------------------------
 if {!$GUI} {
-  puts "skip: C1-2359 C2-2359 C3-2359 C4-2359 C5-2359 C6-2359 C7-2359 C8-2359 C9-2359 C10-2359 C11-2359 N5-2359 N6-2359 the Command palette (no display: the palette is a window)"
+  puts "skip: C1-2359 C2-2359 C3-2359 C4-2359 C5-2359 C6-2359 C7-2359 C8-2359 C9-2359 C10-2359 C11-2359 N5-2359 N6-2359 W1-2359 W2-2359 W3-2359 W4-2359 the Command palette, the question about a cell already open and the key beside a Waveforms window (no display: each of them is a window)"
   t_finish
 }
 set LOG {}
 catch {set LOG [xschem get actionlog_filename]}
 if {$LOG eq {} || ![file exists $LOG]} {
-  puts "skip: C1-2359 C2-2359 C3-2359 C4-2359 C5-2359 C6-2359 C7-2359 C8-2359 C9-2359 C10-2359 C11-2359 N5-2359 N6-2359 the session log is off on this arm (run_suites.sh --logdir runs them)"
+  puts "skip: C1-2359 C2-2359 C3-2359 C4-2359 C5-2359 C6-2359 C7-2359 C8-2359 C9-2359 C10-2359 C11-2359 N5-2359 N6-2359 W1-2359 W2-2359 W3-2359 W4-2359 the session log is off on this arm (run_suites.sh --logdir runs them)"
   t_finish
 }
 set XSCHEM_LIBRARY_PATH $FIX
@@ -604,6 +632,85 @@ check "N6-2359 the new window is up and the window the key was pressed in is in 
  and editable ({the window found; the lines; the window in front; read-only: the first window, the new one})" \
   [list $new [lsearch -all -inline -regexp $g {create_window|set readonly}] $front $ro0 $ro1] \
   [list .x1.drw [list "xschem new_schematic create_window noalert $BLK" {xschem set readonly 1}] .drw 0 1]
+
+## --- W: Ctrl-Shift-N with a Waveforms window open ----------------------------------------
+## A Waveforms window takes a window's place: the window the key opens has another name in
+## the session (`.x2.drw`) than in a fresh xschem that has no Waveforms window (`.x1.drw`).
+## The viewer is opened as the product opens it at a run's end, by the procs of
+## wave_xy_lib.tcl, read into a namespace of its own (that file has a `check` and counters of
+## its own: the counters of this suite are kept over the read).
+set keep [list $fail $npass]
+set ::scratch [file join $S wv] ; file mkdir $::scratch
+namespace eval wvfix { source [file join $::here wave_xy_lib.tcl] }
+lassign $keep fail npass
+## one session with the viewer up: the thing selected (`sel`), the key, a selection let go in
+## the new window, a wire back in the parent, then everything selected in the new window
+## again. Answers {the windows before the key} {the new window: its name, sheet, read-only}
+## {the parent read-only after the key} {the live lines up to the wire} {every live line}
+proc t_wsession {sel} {
+  t_fresh
+  xschem load $::TOPN ; xschem zoom_full ; update
+  set vk [wvfix::ms_session s1 tbv]
+  wvfix::ms_tran $::ms_raw 10e-9 1.0
+  wviewer::open $vk
+  wvfix::ms_ready $vk
+  wviewer::attach_raw $vk $::ms_raw tran
+  wviewer::add_trace $vk 0 v(a)
+  update
+  xschem new_schematic switch .drw
+  set names {} ; foreach e [lsort [xschem windows]] { lappend names [lindex $e 0] }
+  xschem unselect_all ; xschem select {*}$sel
+  set s0 [t_size]
+  cadence::open_inst_sch_readonly ; update
+  set new [list [xschem get current_win_path] [file tail [xschem get schname]] [xschem get readonly]]
+  xschem select instance 0 ; xschem unselect_all
+  xschem new_schematic switch .drw
+  set pro [xschem get readonly]
+  c_wire ; update
+  set upto [t_new $s0]
+  xschem new_schematic switch [lindex $new 0]
+  xschem select_all
+  set all [t_new $s0]
+  catch {wviewer::close $vk} ; catch {ase::session_close $vk} ; update
+  t_fresh
+  return [list $names $new $pro $upto $all]
+}
+lassign [t_wsession {instance x1}] names new pro upto all
+set lf1 [file join $S w_block_1.log] ; t_write $lf1 $upto
+set lf2 [file join $S w_block_2.log] ; t_write $lf2 $all
+check "W1-2359 with a Waveforms window open (it holds the place `.x1.drw`), Ctrl-Shift-N on a block: the window that\
+ comes has another name than in a session without one, IT is read-only, the parent is not, and the key's two\
+ lines stand in the log in order, the window's first ({the windows before the key; the new window: its name,\
+ sheet, read-only; the parent read-only; the key's lines})" \
+  [list $names $new $pro [lsearch -all -inline -regexp $upto {create_window|set readonly}]] \
+  [list {.drw .x1.drw} {.x2.drw blk.sch 1} 0 [list "xschem new_schematic create_window noalert $BLK" {xschem set readonly 1}]]
+lassign [t_child replay $lf1 topn.sch 1] rc2 out2
+check "W2-2359 that session's lines up to the wire, given again in a fresh xschem on a display with NO Waveforms\
+ window: no line raised; the new window comes under its name here (`.x1.drw`), IT is read-only at the top\
+ level, the parent stays editable and holds the wire" \
+  [list [regexp -line {^CHILD replay rc=0} $out2] [t_all $out2]] [list 1 $TWO]
+lassign [t_child replay $lf2 topn.sch 1] rc3 out3
+check "W3-2359 the same session with its later lines (the new window brought in front again, which writes its\
+ name `.x2.drw`, and everything selected there), given again in a fresh xschem with NO Waveforms window: the\
+ replay STOPS at the line that names the window and says so in the Command window; the selection is carried out\
+ in NO window, and the lines before it stand as in W2 ({the later lines; the replay's answer; the windows; what\
+ is selected in each; the sentence is there})" \
+  [list [lrange $all [llength $upto] end] [regexp -inline -line {^CHILD replay rc=\S+ \S+} $out3] [t_all $out3] \
+        [regexp -inline -line {^SEL .*$} $out3] \
+        [string match {*# replay STOPPED in *: xschem new_schematic switch .x2.drw: no tab or window of that name is\
+ open here, so the lines after this one would land on another sheet. Nothing was changed by this line.*} $out3]] \
+  [list [list "xschem new_schematic switch .x2.drw $BLK" {xschem select_all}] [list {CHILD replay rc=0 0}] $TWO \
+        [list {SEL {.drw 1} {.x1.drw 0}}] 1]
+lassign [t_wsession {text 0}] names new pro upto all
+set lf3 [file join $S w_note_1.log] ; t_write $lf3 $upto
+lassign [t_child replay $lf3 topn.sch 1] rc4 out4
+check "W4-2359 the same on a `lib/cell` note with a Waveforms window open: the new window under another name,\
+ read-only, the parent not, the key's two lines in order; given again up to the wire in a fresh xschem with no\
+ Waveforms window, no line raised and the session's end (the cell's window read-only, the parent editable with\
+ the wire)" \
+  [list $names $new $pro [lsearch -all -inline -regexp $upto {create_window|set readonly}] \
+        [regexp -line {^CHILD replay rc=0} $out4] [t_all $out4]] \
+  [list {.drw .x1.drw} {.x2.drw blk.sch 1} 0 [list "xschem new_schematic create_window noalert $BLK" {xschem set readonly 1}] 1 $TWO]
 
 t_fresh
 catch {xschem unselect_all} ; catch {xschem set_modify 0}
