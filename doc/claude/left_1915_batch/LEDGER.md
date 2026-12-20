@@ -7751,3 +7751,81 @@ recommendation under the user's standing instruction of 11 December, for the use
   third Limit, "made and not said") gets one sentence; built in a copy, in its second reading at this landing.
   The patch for the private tree (issue 2358 alone, with its two test repairs) follows as a port of its own,
   cut on that tree's head: its log holds the seventh landing's patch since 20:09 on 19 December.
+
+## The twelfth round's fourth batch, second half, ninth landing: a move with its wires that parts a pin from its net says so, a large move with no display no longer ends the program, a Waveforms window resized under a question shows no error box
+
+Four commits on the head `d5f04737f`, made in the merge copy `/home/analog/g15trunk`, each item built in a linked
+copy of its own by a builder, read by a second reader, repaired, read once more where the repair was more than
+papers, and closed by a last small pass that the driver read line by line. Every choice is a card of the live page
+of decisions, built on the driver's recommendation under the user's standing instruction of 11 December, for the
+user to overrule.
+
+- **With no display, a move, a copy, a turn or a flip in place of more than 800 things no longer ends the
+  program** (`2e38960a6`; issue 2361; C in `src/move.c`, `src/draw.c`). Found beside issue 2360: its second
+  reader's probe of a plain drag of a thousand picked devices died with signal 11. The driver first told the user
+  that the code of the user's tree does this too, without saying that every dying run had no display; the
+  diagnosis showed it needs `--nogui`, and the correction went to the user and onto the card. The cause is
+  upstream's of 2023: `draw_selection_impl()` took the copy-area shortcut for more than 800 picked things and
+  reached `XCopyArea` with no display. The cure asks `has_x` there and before the X call in `MyXCopyArea()` and
+  `MyXCopyAreaDouble()`. Built with a family of eight doors on four sheets, no display against display, the saved
+  sheets byte-equal; red once under gdb with the fault held back. A short second reading held it with 4 low; a
+  last small pass (the suite names every row after a dead child; the delete driven with a selection).
+- **A move that takes its wires along and parts a pin from its net is made and said** (`7b70ec5c5`; issue 2360;
+  C in `src/move.c`). Issue 2355's third Limit ("made and not said"). The move is made as before; the Command
+  window names the pin, the device and the net it was on, and the cure (Undo, then a plain drag, which lays the
+  wire that keeps the pin on its net), and where the move turned or flipped, or the user's key settings make a
+  plain drag lay no wire, `Undo brings it back`; a short line says it where the designer looks. A no-connect
+  marker is no company for a pin. Second reading: holds with 4 (one medium: the ending named the plain drag
+  where the settings lay no wire); a repair pass; the closing read held it with 2 low, both in the papers; a
+  last small pass. Open 1 (made and said, not refused) stays the user's question.
+- **A Waveforms window resized under a question owes its re-fit instead of raising Tk's error box**
+  (`bf2bca051`; issue 2362; Tcl in `src/wave_viewer.tcl`). Found by the look-again of the eighth landing's
+  cards: Tk's `Application Error` box with `wviewer: cannot switch to the viewer window (context busy)` at every
+  replay of a session that had left its Waveforms window open with an unsaved change at the replayed quit, and by
+  hand when the window's corner was dragged while `Ask Save` stood. The driver first told the user it was seen
+  once on one bench; the look-again showed nine of nine, and the correction went to the user. Its story, because
+  the item changed its shape: the first cut let the refused re-fit ask again on a timer. The second reading did
+  not hold it (one high): the waiting re-fit ran inside the work the answer had started and left the Waveforms
+  window current, and in a replay with a question in its middle the wire and the save after it landed in the main
+  window, three of three with a real click on the answer. The driver had named that risk in the reader's brief.
+  What landed has no timer: a refused re-fit is owed and is paid by the window's next size change or by the
+  designer's hand in the plot, only where the engine has already made that window the current one, no button is
+  held and no newer size change waits. Handing the current window back after a re-fit is not built: it is the
+  ground of the five proposals the user asked to be proposed and not made. The closing read held it with 3 (one
+  medium, a missing row for the payment's test of the current window; two low); ten looks with real keys and
+  clicks found no work landing elsewhere than before. A last small pass: three rows, each red on its own changed
+  proc, and the Limits as the looks showed them.
+- **The suites of issues 2358 and 2359 leave the test home and the X pointer as they found them** (`7db4bd6ca`;
+  tests and papers only). Found by the second reading of the patch for the private tree: a row of
+  `test_calc_pick` was red when the suite of issue 2358 had run earlier in the same start, in an order of suites
+  typed by hand; red without that patch too. The suite left the places of its second xschems' windows in the
+  shared test home and the real pointer where its last step put it. Measured in this tree: the same red in that
+  order, green once the suite leaves nothing. The cure writes nothing rather than putting back; each suite gained
+  a row that compares the home's listing and the pointer at its end with its start. The lesson is in
+  `TEST_LESSONS.md`, section 5.
+
+- **The joins.** After each pick the regression's lists were checked (no stray entry) and the stamp check run; the
+  merge copy rebuilt after the two C commits. Issues 2361 and 2360 picked clean. Issue 2362's pick met issue
+  2361's in both lists of `tests/run_regression.tcl` (each added its suite at the same place): both kept. Joined
+  runs, no run failed: issues 2360 and 2361 together, 11 suites with no display, 18 on a display and with the
+  session log, and the 118 suites that drive a move with the session log (117 pass; `test_placement_wire_gate`
+  skips itself, as known); the test repair, its two suites and their neighbours on three arms (11 runs,
+  `test_calc_pick` after the cured suite among them); issue 2362 with its neighbours, 17 with no display, 21 on a
+  display (`test_wave_viewer`, the suites of issues 2358, 2306, 2344, 2078, 1947 and 1765, every suite that names
+  the re-fit's procs), 6 with the session log, and 3 with the stock ngspice first on the path.
+
+- **The whole regression, once** (20 December; alone among the driver's jobs under a hold, with no line of a
+  live peer). On `bf2bca051` (04:40:52 to 05:50:41):
+  `cases=1236 blocks=1235 counted_failures=0 skips=1083 elapsed=4189s`, the planned cases six more than the
+  eighth landing's (three new suites, each in both lists). Skips compared by name against the eighth landing's
+  green run (1080): every row of that run and three more lines, all of the suites of issues 2360 and 2362 where
+  they have no display (the pointer rows and the menu row of the first, the window rows of the second).
+
+- **The landing.** `fluid-editing` fast-forwarded from `d5f04737f` to `bf2bca051` and the user's tree rebuilt
+  (rc 0, `src/move.c` and `src/draw.c` compiled again with no warning, the binary the size of the merge copy's,
+  `make -q` 0; 05:51). Numbers taken: 2360, 2361, 2362. Known at this landing and not yet measured: by reading,
+  the suite of issue 2362 starts its second xschems on a display with the shared test home, as the suite of issue
+  2358 did before its repair; the three new suites are measured next as that one was, and a cure in the suites
+  alone lands with the next whole run. The patch for the private tree (issues 2360, 2361 and 2362 with the test
+  repairs, without issue 2359) follows as a port of its own, cut on that tree's head; the patch before it (issue
+  2358 alone) was marked ready at 03:56 on 20 December and was not in that tree's log at this landing.
