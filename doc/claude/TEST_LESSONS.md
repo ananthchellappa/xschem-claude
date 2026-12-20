@@ -2914,6 +2914,26 @@ fullscreen <window>` acted on the current window whatever name it was given.
   `run_doors_fixture_2122.tcl` and `ase_state_lines_fixture_2257.tcl` (bench, stand-in
   simulator, one run, the viewer's snapshot saved into the state). A second xschem that
   sources the two and gives `ase::ui::load_state_replay` has the window up.
+- **A row that reads the plot's books is not a row about the screen.** Rows `P1`, `W1`
+  and `K1` read the size last filled, the debt's note and a band worked out from the
+  model's box: all true, and the plot was drawn into the window's old rectangle (a look
+  in the user's form found it). Three things say three different facts: the viewer's
+  books (the plot is laid out), the engine's rectangle (`xschem globals`,
+  `xrect[0].width`, read only while that window is the current one: the engine draws for
+  that size) and the X server's picture (it is drawn). A row about what a designer sees
+  reads the third: rows `S1` to `S4`.
+- **Reading a window's picture in a suite**: `exec import -silent -window [winfo id $w]
+  -depth 8 rgb:<file>` and the file read in binary mode gives three bytes a place, row by
+  row (without `-depth 8` there are two bytes a sample here, and the length says so).
+  Compare with a picture of the same window on a road known to draw whole (here: resized
+  away and back while it is the current window), not with a kept file. Take the pointer
+  off the window before each picture: while it rests on a plot the engine draws its
+  hover outline round the strip in another colour.
+- **The engine carries out a window's size event in the window that is current**
+  (`callback()`: `resetwin()` and `draw()`; `handle_window_switching()` visits another
+  window for an `<Expose>`, not for a size event). A row that resizes a window with
+  `wm geometry` while another window is current drives that road; one that resizes it
+  with the pointer in it does not.
 
 ## 5. Registration, gates and flakes
 

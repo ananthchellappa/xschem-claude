@@ -5023,6 +5023,22 @@ proc wviewer::configure_apply {token} {
   # into its new band showing the axis windows it showed, wviewer::live_axes.
   wviewer::capture_live_view_state $token
   set keep [wviewer::live_axes $token]
+  # ISSUE 2362, THE SCREEN: THE ENGINE TAKES THE WINDOW'S SIZE BEFORE THE PLOT IS LAID OUT
+  # FOR IT. The engine learns a window's size from the window's <Configure> (callback(),
+  # src/callback.c: resetwin() and draw()), and it carries that event out in the window
+  # that is CURRENT: a size event visits no other window (handle_window_switching()). So
+  # a Waveforms window resized while another window was current (the pointer on the
+  # sheet, a question up there) kept the drawing rectangle and the saved picture of its
+  # old size; the plot was then laid out for the new size and drawn into the old one:
+  # cut at the right and at the bottom, the part the window had gained left as it was,
+  # until a resize that came while this window was current. Here the window is made
+  # current, as wviewer::regenerate makes it a few lines on, and the engine is asked for
+  # what its own handler does at a size event (resetwin(), no draw: the regeneration
+  # draws), with the size the plot is about to be laid out for: Tk's size of the canvas,
+  # as _newwin_fit_fullzoom (xschem.tcl) gives it, since the X server's own answer can
+  # be a 1x1 of a window just mapped on some displays. It does nothing where the engine
+  # holds that size already. Rows S of tests/headless/test_wave_relayout_waits_2362.tcl.
+  if {[wviewer::switch_ctx $token]} { catch {xschem resetwin 1 1 0 {*}$cur} }
   wviewer::regenerate $token $keep
 }
 

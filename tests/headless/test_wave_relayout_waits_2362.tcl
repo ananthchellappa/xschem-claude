@@ -29,6 +29,11 @@
 #      editor's current one and nothing is busy pays nothing and moves nothing; asked
 #      again once the Waveforms window is current, it pays once;
 #   K  a key in the plot pays; H  nothing is paid while a button is held;
+#   S  THE SCREEN after the payment, on a designer's road (the real keys, the real
+#      pointer, the corner dragged under `Ask Save`): the part of the window that the
+#      drag gained shows the plot, read from the X server's picture of the window, after
+#      the pointer paid, after a key paid and after a further resize paid; and on the
+#      replay's road the whole canvas after the pointer paid;
 #   E  at its end the suite has left the test home and the X pointer as it found them.
 #
 # All but F and E need a display: each runs in a second xschem started here, with its own
@@ -167,6 +172,67 @@ if {[info exists ::env(WRW2362_ROLE)] && $::env(WRW2362_ROLE) ne {}} {
       xschem set_modify 1 ; update
     }
 
+    ## THE SCREEN, NOT THE BOOKS. The picture of the plot's canvas as the X server holds
+    ## it, {width height bytes} (three bytes a place, row by row), read with ImageMagick's
+    ## `import` as test_netlist_holds_window_1924.tcl reads a window; {} where it cannot be
+    proc shot {} {
+      update
+      set wp [vwp] ; set f [file join $::scratch shot.rgb]
+      file delete $f
+      if {[catch {exec import -silent -window [winfo id $wp] -depth 8 rgb:$f}] || ![file exists $f]} { return {} }
+      set fd [::open $f rb] ; set d [read $fd] ; ::close $fd
+      set w [winfo width $wp] ; set h [winfo height $wp]
+      if {[string length $d] != $w * $h * 3} { return {} }
+      return [list $w $h $d]
+    }
+    ## the part of a picture that the window gained over the size `old`: the columns to
+    ## the right of the old width, then the rows below the old height
+    proc gained {s old} {
+      lassign $s w h d ; lassign $old w0 h0
+      set o {}
+      for {set y 0} {$y < $h} {incr y} {
+        set x [expr {$y < $h0 ? $w0 : 0}]
+        append o [string range $d [expr {($y * $w + $x) * 3}] [expr {($y + 1) * $w * 3 - 1}]]
+      }
+      return $o
+    }
+    ## the places at which two such parts differ; 1 when a part is of one colour
+    proc differ {a b} {
+      if {$a eq $b} { return 0 }
+      if {[string length $a] != [string length $b]} { return -1 }
+      binary scan $a cu* x ; binary scan $b cu* y
+      set n 0
+      foreach {r g bl} $x {r2 g2 b2} $y { if {$r != $r2 || $g != $g2 || $bl != $b2} { incr n } }
+      return $n
+    }
+    proc plain {a} { return [expr {$a eq [string repeat [string range $a 0 2] [expr {[string length $a] / 3}]]}] }
+    ## the size the engine draws the Waveforms window for (read only while that window is
+    ## the current one: a switch is not a read)
+    proc esize {} {
+      if {[xschem get current_win_path] ne [vwp]} { return unread }
+      set g [xschem globals]
+      if {[regexp {xrect\[0\]\.width=(\d+)} $g -> a] && [regexp {xrect\[0\]\.height=(\d+)} $g -> b]} { return [list $a $b] }
+      return unknown
+    }
+    proc csize {} { return [list [winfo width [vwp]] [winfo height [vwp]]] }
+    ## what the screen shows against the same window after the pointer came and it was
+    ## resized away and back with nothing busy (the road that fits and paints as ever):
+    ## {places that differ, 1 when the second picture is of one colour there}. `old` the
+    ## plot's size before a resize: only the part the window gained since is compared;
+    ## {}: the whole canvas. The pointer is taken off the window before each picture: while
+    ## it rests on the plot the engine draws its hover outline round the strip, in another
+    ## colour, and that outline is not what the rows are about.
+    proc screen_as_resized {old} {
+      park ; set a [shot]
+      hand_in
+      grown 12 2 ; grown -12 -2
+      park ; set b [shot]
+      if {$a eq {} || $b eq {}} { return unread }
+      if {[lrange $a 0 1] ne [lrange $b 0 1]} { return [list sizes [lrange $a 0 1] [lrange $b 0 1]] }
+      if {$old eq {}} { set ga [lindex $a 2] ; set gb [lindex $b 2] } else { set ga [gained $a $old] ; set gb [gained $b $old] }
+      return [list [differ $ga $gb] [plain $gb]]
+    }
+
     if {$role eq {mid}} {
       set ld [viewer_up]
       unsaved
@@ -260,6 +326,8 @@ if {[info exists ::env(WRW2362_ROLE)] && $::env(WRW2362_ROLE) ne {}} {
       rep "paid cur [cur] [since] fit [fit] band [band] waits [waits] owed [owed]"
       catch {wviewer::regenerate $ukey [wviewer::live_axes $ukey]} ; update
       rep "fitted band [band]"
+      ## the screen on this road: the whole canvas
+      rep "screen engine {[esize]} canvas {[csize]} whole {[screen_as_resized {}]}"
     }
 
     if {$role eq {pay}} {
@@ -307,6 +375,79 @@ if {[info exists ::env(WRW2362_ROLE)] && $::env(WRW2362_ROLE) ne {}} {
       rep "h-heldmove [st]"
       ev <Motion> -x 212 -y 150 -state 0
       rep "h-free [st]"
+    }
+
+    if {$role eq {screen}} {
+      set ld [viewer_up]
+      ## what stands while the question is up: the Waveforms window's lower right corner is
+      ## dragged larger by the real pointer (the frame's grip just outside the corner); where
+      ## the drag moved nothing the size is asked of the window manager; then `Cancel` by a
+      ## real click
+      proc l_step {stage {n 60}} {
+        set top [vtop]
+        if {$stage eq {box} && [winfo exists .dialog.f1.b2]} {
+          set ::box 1
+          set x [expr {[winfo rootx $top] + [winfo width $top] - 6}] ; set y [expr {[winfo rooty $top] + [winfo height $top] + 2}]
+          catch {exec python3 $::RK $::env(DISPLAY) run m:$x,$y w:200 bd:1 w:150 \
+            m:[expr {$x + $::ldx / 2}],[expr {$y + $::ldy / 2}] w:80 m:[expr {$x + $::ldx}],[expr {$y + $::ldy}] w:200 bu:1 w:200}
+          after 100 {l_step size 30}
+          return
+        }
+        if {$stage eq {size} && [winfo width $top] > [lindex $::top0 0] && [winfo height $top] > [lindex $::top0 1]} {
+          lappend ::how drag ; after 900 {l_step cancel} ; return
+        }
+        if {$stage eq {size} && $n <= 0} {
+          lappend ::how asked ; set ::want [grow $::ldx $::ldy] ; after 100 {l_step asked 100} ; return
+        }
+        if {$stage eq {asked} && ([sized $::want] || $n <= 0)} { after 900 {l_step cancel} ; return }
+        if {$stage eq {cancel}} {
+          set ::during "[since] waits [waits] owed [owed] fit [fit] sem [xschem get semaphore]"
+          set b .dialog.f1.b2
+          set x [expr {[winfo rootx $b] + [winfo width $b] / 2}] ; set y [expr {[winfo rooty $b] + [winfo height $b] / 2}]
+          exec python3 $::RK $::env(DISPLAY) run m:$x,$y w:250 b:1 &
+          after 5000 {l_step late}
+          return
+        }
+        if {$stage eq {late}} { if {[winfo exists .dialog.f1.b2]} { lappend ::how cancel-by-command ; catch {.dialog.f1.b2 invoke} } ; return }
+        if {$n > 0} { after 100 [list l_step $stage [expr {$n - 1}]] }
+      }
+      ## A DEBT AS A DESIGNER MAKES IT: a real click on the sheet, an unsaved change (the wire
+      ## is laid by its typed line), the real key that closes the sheet (`Ask Save` stands
+      ## inside that key), the corner dragged while it stands, `Cancel`. Sets ::old (the
+      ## plot's size before) and ::how.
+      proc l_debt {dx dy} {
+        set ::how {} ; set ::during {} ; set ::box 0
+        set ::old [csize] ; set ::top0 [list [winfo width [vtop]] [winfo height [vtop]]]
+        set ::ldx $dx ; set ::ldy $dy
+        set sx [expr {[winfo rootx .drw] + 300}] ; set sy [expr {[winfo rooty .drw] + 250}]
+        rk m:$sx,$sy w:300 b:1 w:300
+        if {[xschem get current_win_path] ne $::cv || ![xschem get modified]} { unsaved }
+        mark0
+        after 100 {l_step box}
+        rk k:Control_L+w w:300
+        t_settle 600
+      }
+      rep "l-start load {$ld} pointer [rk_ok] fit [fit] canvas {[csize]}"
+      ## paid by the pointer that comes onto the plot
+      l_debt 170 30
+      rep "l-debt1 box $::box how {$::how} during {$::during} old {$::old} canvas {[csize]} cur [cur] fit [fit] owed [owed] [since]"
+      mark0
+      hand_in
+      rep "l-pointer cur [cur] [since] fit [fit] owed [owed] engine {[esize]} canvas {[csize]} screen {[screen_as_resized $::old]}"
+      ## paid by a key typed in the plot, the pointer on no window
+      l_debt 40 30
+      rep "l-debt2 box $::box how {$::how} old {$::old} canvas {[csize]} cur [cur] fit [fit] owed [owed] [since]"
+      park ; catch {raise [vtop]} ; catch {focus -force [vwp]} ; t_settle 400
+      mark0
+      rk k:f w:300
+      rep "l-key cur [cur] [since] fit [fit] owed [owed] engine {[esize]} canvas {[csize]} screen {[screen_as_resized $::old]}"
+      ## paid by a further resize, the pointer on no window and the sheet's window current
+      l_debt 40 30
+      rep "l-debt3 box $::box how {$::how} old {$::old} canvas {[csize]} cur [cur] fit [fit] owed [owed] [since]"
+      park
+      mark0
+      grown 12 2
+      rep "l-resize cur [cur] [since] fit [fit] owed [owed] engine {[esize]} canvas {[csize]} screen {[screen_as_resized $::old]}"
     }
 
     if {$role eq {hands}} {
@@ -504,7 +645,7 @@ check "F2 asking it switches nothing and marks nothing: while the mark was on, t
   [list $s1 [expr {$w1 eq $cur}] [xschem get semaphore]] [list 1 1 0]
 
 if {!$HAVEX} {
-  puts "skip: R1 A1 A2 B1 N1 P1 C1 M1 D1 W1 K1 H1 need a display (a Waveforms window is a window of the screen)"
+  puts "skip: R1 A1 A2 B1 N1 P1 C1 M1 D1 W1 K1 H1 S1 S2 S3 S4 need a display (a Waveforms window is a window of the screen)"
 } else {
 
 ## ── R: a question in the middle of a log ─────────────────────────────────────────────
@@ -653,6 +794,58 @@ check "H1 the pointer comes onto the owing plot with a button held: the Waveform
  button; the motion with it; the motion without)" \
   [list [kv [dg $y h-held] $S] [kv [dg $y h-heldmove] $S] [kv [dg $y h-free] $S]] \
   [list {1 0 0 0 1 0 2 0} {1 0 0 0 1 0 2 0} {2 1 0 0 0 1 2 0}]
+
+## ── S: the screen after the payment ──────────────────────────────────────────────────
+## The rows above read the plot's books (the size last filled, the debt). These read the
+## X server's own picture of the plot's canvas: the part the window gained under the
+## question (to the right of and below the old rectangle) must show what the same window
+## shows after it was resized away and back with nothing busy.
+set z [child screen]
+## one debt and its payment: {the question stood; the plot's canvas larger after the drag;
+## after `Cancel`: current window, filled, owing, regenerations, refusals, background
+## errors} and {after the payment: current window, regenerations, refusals, background
+## errors, filled, owing; the engine draws for the canvas's size; places of the gained
+## part that differ, that part of one colour}
+proc s_figs {z debt paid} {
+  set d [dg $z $debt] ; set p [dg $z $paid]
+  lassign [kv $d {old canvas}] o c
+  set grew [expr {[llength $o] == 2 && [llength $c] == 2 && [lindex $c 0] > [lindex $o 0] && [lindex $c 1] > [lindex $o 1]}]
+  return [list [list [kv $d box] $grew {*}[kv $d {cur fit owed regen refused bg}]] \
+               [list {*}[kv $p {cur regen refused bg fit owed}] [expr {[kv $p engine] eq [kv $p canvas]}] {*}[lindex [kv $p screen] 0]]]
+}
+set S_OK [list {1 1 1 0 1 0 0 0} {2 1 0 0 1 0 1 0 0}]
+if {[kv [dg $z l-start] pointer] ne {1}} {
+  puts "skip: S1 S2 S3 S4 need the X server's own pointer and keys (tests/headless/real_keys.py)"
+} elseif {[lindex [kv [dg $z l-pointer] screen] 0] eq {unread}} {
+  puts "skip: S1 S2 S3 S4 need the picture of the plot's window as the X server holds it (ImageMagick's import could not read it here)"
+} else {
+check "S1 THE SCREEN AFTER THE POINTER PAID. By the real keys and the real pointer: a click\
+ on the sheet (it has a wire laid by its typed line), Ctrl-w (`Ask Save` stands inside\
+ the key), the Waveforms window's lower right corner dragged larger while it stands,\
+ `Cancel` by a real click, then the pointer onto the plot: the re-fit is paid AND the\
+ part the window gained shows the plot laid out for the window's size, place for place\
+ what the same window shows after a resize away and back with nothing busy (the\
+ question stood; the plot's canvas larger;\
+ after `Cancel`: current window (1 the sheet's), filled, owing, regenerations, refusals,\
+ background errors; after the pointer: current window (2 the Waveforms window's),\
+ regenerations, refusals, background errors, filled, owing, the engine draws for the\
+ canvas's size, places of the gained part that differ, that part of one colour)" \
+  [s_figs $z l-debt1 l-pointer] $S_OK
+check "S2 THE SCREEN AFTER A KEY PAID. The same debt, the pointer taken off every window,\
+ the keyboard in the plot, the real key f: paid, and the gained part shows the plot (the\
+ same figures)" \
+  [s_figs $z l-debt2 l-key] $S_OK
+check "S3 THE SCREEN AFTER A FURTHER RESIZE PAID. The same debt, the pointer on no window\
+ and the sheet's window still the current one, the Waveforms window resized once more:\
+ paid, and the part gained since the debt began shows the plot (the same figures)" \
+  [s_figs $z l-debt3 l-resize] $S_OK
+check "S4 THE SCREEN ON THE REPLAY'S ROAD. The log that loads the state and quits, `Cancel`\
+ at the quit's question, the pointer onto the plot of the window that owed (rows A1 and\
+ A2): the engine draws the window for the size of its canvas, and the whole canvas shows\
+ place for place what it shows after a resize away and back with nothing busy (the\
+ engine's size is the canvas's; places that differ; the canvas of one colour)" \
+  [list [expr {[kv [dg $r screen] engine] eq [kv [dg $r screen] canvas]}] {*}[lindex [kv [dg $r screen] whole] 0]] {1 0 0}
+}
 }
 
 } err]} { puts "FAIL: the suite raised: $err : FAIL" ; incr fail ; catch {puts [string range $::errorInfo 0 1200]} }

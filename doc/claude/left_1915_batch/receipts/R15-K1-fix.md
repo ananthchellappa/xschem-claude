@@ -230,3 +230,247 @@ the pointer comes onto the Waveforms window or the window is resized. No tip of 
   no row is red on the landing alone in every start.
 - The pointer resting on the Waveforms plot under the question's box: driven by the
   closing read (see the last small pass above), by no row of the suite.
+
+## The screen: a repair found by the look of the landed tree (20 December, 06:17 to 07:42)
+
+Brief: `/home/analog/gbs15/R15/prompts/K2.md`; the look's record:
+`/home/analog/gbs15/R15/cards/try_cards29.CHECK.md` (its Card B), its pictures
+`reh/k/shots/b29e_1366_pointer.png` and `b29e_1366_resized.png`. Built in
+`/home/analog/g15k2` (a linked copy at `49b51accb`); the code before the issue read and
+started in `/home/analog/g15k0` (`d5f04737f`), nothing changed there. Records:
+`/home/analog/gbs15/R15/K1/p4/` (`before/`, `runs/`, the runners `role.sh`, `suite.sh`,
+`cover.sh`, the probes `probe_cover2.tcl`, `sibling.tcl`, `b29k.tcl`, `pass.diff`). No
+commit; no new issue number; the issue's stamp line as it was.
+
+### What the look saw, and the cause
+
+After the question was answered and the pointer came onto the plot, the debt was paid in
+the plot's books (the size last filled is the window's, nothing owed) and the screen showed
+the plot drawn only in the rectangle the window had before the drag.
+
+A `<Configure>` of the plot's canvas runs two bindings. The engine's own
+(`xschem callback`): `callback()` in `src/callback.c` calls `resetwin()` (the window's
+size read from the X server; the drawing rectangle, the saved picture and the cairo
+surfaces made for it) and `draw()`. Then the viewer's: `wviewer::on_configure` asks for
+one call of `wviewer::configure_apply`, which re-fits the plot. The engine carries its
+part out in the window that is CURRENT: `handle_window_switching()` visits another
+window for an `<Expose>` (and for the size event of a full-screen step), not for a plain
+size event. Under the question the sheet's window was the current one, so `resetwin()`
+re-read the SHEET's size and the Waveforms window's own context kept its old rectangle
+and its old saved picture. That step was not refused: it was made in the wrong window.
+`wviewer::refit_pay` made up for the viewer's part alone: `wviewer::configure_apply`,
+`wviewer::regenerate`, which lays the plot out for Tk's size of the canvas and draws
+through the engine's rectangle of the old size.
+
+Why rows `P1`, `W1` and `K1` passed: they read the size last filled (`fillwh`), the
+debt's note, the count of regenerations, and `band`, which is worked out from the
+model's box of the lowest strip and the view's origin and zoom. All are the plot's
+books; none reads the engine's rectangle or the X server's picture.
+
+### On the code before this issue (`/home/analog/g15k0`)
+
+The same road, the suite's role `screen` given by hand (`role.sh`; the binary and the Tcl
+of that tree, the suite's text of this one): the error box under the question (one
+background error, three refusals), nothing fitted after `Cancel`, and after the pointer
+came no regeneration; the engine drew the window for 700x399 in a canvas of 870x429 and
+24702 places of the part the window had gained differed from the whole picture: the
+same places as on the landed code. So the undrawn part is OLDER than this issue: before
+it the plot was neither re-fitted nor drawn there, as landed it was re-fitted and not
+drawn there. A plain resize with the sheet's window current and nothing busy left
+34162 places undrawn on both.
+
+| paid by (the canvas after) | `d5f04737f` | as landed | now |
+|---|---|---|---|
+| the pointer onto the plot (870x429) | no re-fit; engine 700x399; 24702 places | re-fit in the books; engine 700x399; 24702 | engine 870x429; 0 |
+| a key in the plot, the pointer on no window (910x459) | no re-fit; engine 870x429; 24783 | re-fit in the books; engine 870x429; 24783 | engine 910x459; 0 |
+| a further resize, the sheet's window current (962x491) | re-fit in the books; engine 910x459; 34162 | the same | engine 962x491; 0 |
+
+(`runs/m10_before`, `m10_landed`, `m10_now`; "places": of the part gained, those that
+differ on the X server's picture from the same window resized away and back with the
+Waveforms window current and nothing busy.)
+
+### The cure (`src/wave_viewer.tcl`, one line and its comment)
+
+In `wviewer::configure_apply`, after `wviewer::ctx_free`'s question and the two calls
+that keep the live state and the view, before `wviewer::regenerate`:
+`if {[wviewer::switch_ctx $token]} { catch {xschem resetwin 1 1 0 {*}$cur} }` (`cur` is
+Tk's size of the canvas, which the proc has read already). The Waveforms window is made
+current there as `wviewer::regenerate` makes it a few lines on, and the engine does what
+its own size handler does (`resetwin()`, no draw: the regeneration draws); with the size
+it already holds it does nothing. Both payments and every plain resize go through this
+one call (`wviewer::on_configure` and `wviewer::refit_pay` are its only callers). No
+timer; not while the sheet's window is busy; no window made current that was not made
+current before. `src/` otherwise untouched; no rebuild is needed (a Tcl file).
+
+The first form of the line let the engine read the size from the X server
+(`xschem resetwin 1 1 0 0 0`), and every figure of the tables above was first measured
+with it. It was changed at 07:02 to give Tk's size: `_newwin_fit_fullzoom`
+(`src/xschem.tcl`) notes that the X server can answer 1x1 for a window just mapped on
+some displays, and the call is also reached by a Waveforms window's first `<Configure>`.
+Everything was run again on the final line (below).
+
+### Thing 2: a part that comes into view while the question stands
+
+Not the same line, so not cured: a Limit of the issue file, by name, with this
+measurement (`cover.sh`, the probe `probe_cover2.tcl`: the suite's text with one role
+more, in my folder). The sheet's window is laid over the left of the plot, Ctrl-w by the
+real key, and while `Ask Save` stands the sheet's window is taken off the plot again.
+Read: 230 columns of the plot on the X server's picture against the plot before.
+
+| | `d5f04737f` | now |
+|---|---|---|
+| while the question stands (1.5 s and 3 s after the uncovering) | 17114 places not as the plot was | 17114 |
+| at `Cancel`, 1.5 s and 4.5 s after it | 17114 | 17114 |
+| after the pointer came onto the plot and left | 17034 | 17034 |
+| then the key `f` typed in the plot | not driven | 0 |
+| then a resize away and back with the Waveforms window current | not driven | 0 |
+
+So the part stays undrawn through the question, the answer and a visit of the pointer,
+on both, and is drawn by what draws the plot again (the last two lines are the
+comparison's control as well: the plot before is the plot after).
+
+By reading: the `<Expose>` of the plot asks `handle_window_switching()` for a visit,
+`switch_window()` (`src/xinit.c`) refuses it while the current window is busy and notes
+it (`redraw_owed`, issue 1924); `windows_redraw_owed()` pays the notes when
+`window_release()` lets a held window go and returns at once while the current window's
+count is up. A question raised by a key is answered inside that key's `callback()`, so
+the count is still up there, and the note stays.
+
+### The same fault with no Waveforms window (a finding, not built)
+
+`sibling.tcl`, one start: a second SCHEMATIC window resized (600x353 to 720x413) while
+the first window is the current one and nothing is busy. The engine went on drawing it
+for 600x353; 85499 of the 85560 places of the part it had gained differed from the same
+window resized away and back while it was the current one. The cure of this pass is in
+the Waveforms window's own re-fit and does not reach it.
+
+### Rows, red first (`tests/headless/test_wave_relayout_waits_2362.tcl`)
+
+A new role of the second xschem, `screen` (named `look` in this record's runs before
+07:23): a real click on the sheet (its unsaved change is a wire laid by its typed
+line), the real key Ctrl-w, the Waveforms window's lower right
+corner dragged larger by the real pointer while `Ask Save` stands, `Cancel` by a real
+click. The picture is the X server's own, read with ImageMagick's `import` from the
+plot's window as `test_netlist_holds_window_1924.tcl` reads a window; the part the
+window gained is compared place for place with the same window after the pointer came
+and it was resized away and back with nothing busy. The pointer is taken off the window
+before each picture (the hover outline round the strip is drawn in another colour while
+the pointer rests there: 124, 45 and 52 places in the first try).
+
+| row | what | RED on the landed code | now |
+|---|---|---|---|
+| `S1` | the pointer comes onto the plot | engine not the canvas's size, 30587 places | 0 |
+| `S2` | a real key in the plot, the pointer on no window | 26407 places | 0 |
+| `S3` | a further resize, the sheet's window current | 35460 places | 0 |
+| `S4` | the replay's road (the log of `A1`), the whole canvas after the pointer paid | engine not the canvas's size, 21258 places | 0 |
+
+Red twice: on the copy before the first edit of `src/` (`runs/red_disp.out`, `3 FAILED
+(16 passed)`, the three rows there were then), and with the final text of the suite on
+the landed text of the proc, read by each second xschem through the suite's own hook
+`WRW2362_FIRST` (`runs/red5_disp.out`, `4 FAILED (16 passed)`; the same figures in
+`red3_disp.out` and `red4_disp.out`). Green on the final line: no display 3, display 20,
+session log 20 (they were 3, 16, 16); `E1` green on each.
+
+The rows run at the size of the suite's display, 1920x1080 in the harness. A second
+size in the suite would need a second server: not built; 1366x768 is driven in the
+user's form below.
+
+### In the user's form
+
+The look's own probe of card B (`/home/analog/gbs15/R15/reh/k/sc/b29.tcl`, read; my
+copy `b29k.tcl` differs in one line, the library it reads: my copy of the harness) in
+my harness of the first pass (`/home/analog/gbs15/R15/K1/p1/reh/run.sh`) on this copy:
+the card's line `./sky130A/run.sh
+sky130A/xschem_libs/sky130_tests/test_nfet_TRAN/schematic/test_nfet_TRAN.sch --norecent`
+typed from the tree's root, the rehearsal home (tabs, the Cadence key file), a private
+Xvfb with openbox, the card's steps as written. On the final line (`runs/k2c_1366.txt`,
+`k2c_1920.txt`; pictures `K1/p1/reh/shots/k2c_*`; the same on the first form of the
+line, `k2b_*`):
+
+| step | 1366x768 | 1920x1080 |
+|---|---|---|
+| the corner dragged under `Ask Save` | 683x652 to 853x679; boxes of the product 0; the size last filled 683x628; owed 1 | 960x918 to 1130x962; 0; 960x894; owed 1 |
+| `Cancel` | boxes 0; still owed; the sheet's window current | the same |
+| the pointer onto the plot | filled for 853x655, owed no, the Waveforms window current; ON THE SCREEN the plot fills the window, `0`, `100n`, `200n` under the axis (`k2c_1366_pointer.png`, looked at) | filled for 1130x938; the plot fills the window with its numbers (`k2c_1920_pointer.png`, looked at) |
+| the corner 12,2 back in | filled for 841x653 | filled for 1118x936 |
+
+0 probe errors in each; nothing saved; the tree's status after each run is the one
+before it. The look's count of 96 places of the band is in the logs; at 1920x1080 its
+places are black before and after (they fall between the plot's lines there), so the
+picture is what says it.
+
+### The other suites
+
+All on the final line of the source (one start of the suite runner each, a private
+display; `runs/verdict.txt` has every start's line):
+
+| what | no display | display | session log |
+|---|---|---|---|
+| `test_wave_relayout_waits_2362` | 3 | 20 | 20 |
+| `test_startup_quiz` | 841 | 926 | 926 |
+| `test_home_isolation` | 123 | | |
+| `test_a_replay_goes_on_where_its_session_went_on_2358` | 3 | 78 | |
+| `test_wave_close_tab_asks_2306` | 9 | 57 | |
+| `test_tab_menu_save_names_its_tab_2344` | 0 | 34 | |
+| `test_key_mark_own_window_2078` | | 36 | |
+| `test_ase_campaign_says_why_1947` | 7 | 17 | |
+| `test_ase_replace_keeps_1765` | 78 | 274 | |
+| `test_wave_viewer` | | 538 | |
+| the others that name `wviewer::configure_apply`: `test_wave_grid`, `test_wave_hilight`, `test_wave_sigbrowser`, `test_wave_sigbrowser_0318`, `test_wave_sigbrowser_i1315`, `test_wave_zoom_other_scale_2141`, `test_wave_crossdb_trace` | 525, 139, 154, 5, 89, 10, (display only) | 782, 196, 373, 17, 192, 72, 130 | |
+
+Every suite that names `wviewer::open` (`test_wave_markers` apart) with the four of the
+list above that do not, on the display arm: 104 suites in four starts (`y_disp_00`,
+`y_disp_01`, `l_disp_02`, `l_disp_03`), all PASS, none timed out. The same lists were
+green on the first form of the line (`o_nogui`, `o_disp_00`, `l_disp_01`).
+
+`tclsh tests/headless/issue_stamp.tcl`: ok (0 problems). `check_lists.tcl` on this copy:
+no double entry, `test_no_untitled_litter` last in both lists, no stray entry. The guard
+never held a start.
+
+### Choices of my own, each for a ruling
+
+1. The line is in `wviewer::configure_apply` and not in `wviewer::refit_pay`: the plain
+   resize with another window current had the same undrawn part, and one line holds all
+   three roads.
+2. The window is made current by `wviewer::switch_ctx` before the engine is asked, a few
+   lines before `wviewer::regenerate` would make it current; nothing goes back, as before.
+3. The engine itself is not changed (a size event of a window that is not current still
+   visits no window): the second-window finding above is left for a ruling.
+4. The rows compare with the same window resized away and back, not with a kept picture.
+5. `S1` to `S3` lay the sheet's wire by its typed line: the real key `w` with two clicks
+   made no wire in the second xschem (three tries), and I did not look further.
+6. The screen's helpers moved to the part every role shares, so that `S4` reads the
+   replay's road with them.
+7. Three lessons added to `doc/claude/TEST_LESSONS.md` under this issue's heading (the
+   books are not the screen; how a row reads a window's picture; the engine carries out
+   a size event in the current window): the brief did not ask for them.
+
+### What a designer sees new
+
+After a question was answered, the pointer onto the plot (or a key in it, or a resize)
+shows the plot laid out for the window's size, whole. A Waveforms window resized while
+the pointer is on the sheet is drawn whole too, which it was not before this issue
+either. No tip of the day: nothing can be done that could not be done before.
+
+## Cards
+
+- Issue 2362: a Waveforms window resized under `Ask Save`; after `Cancel` the pointer
+  onto the plot shows the whole plot for the new size, with the numbers under the axis
+  (the look's card B, its step 9, now as the card says).
+
+### Not driven, and limits
+
+- In the user's form only the look's card B was driven, once at each size, on
+  `test_nfet_TRAN`: the payment by a key, the further resize with the sheet's window
+  current and the replay's road are held by the suite's rows on its fixture alone;
+  `tb_bandgap` was not driven.
+- A window made SMALLER under the question is read by no row on the screen (`B1` shrinks
+  it and reads the books).
+- Thing 2 (the part that comes into view under the question) and the second schematic
+  window are measured and left as they are.
+- A Waveforms window with several tabs of its own, two Waveforms windows, another window
+  manager, the Windows X server, Xwayland: not driven. The reason for giving Tk's size is
+  read from `_newwin_fit_fullzoom`'s note, not measured here (an Xvfb answers at once).
+- `test_wave_markers` names the changed proc and is in no list of the regression; it was
+  not run (it stands to its timeout under the runner, issue 1488). The whole regression
+  was not run.

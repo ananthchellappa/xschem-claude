@@ -7,7 +7,10 @@ the schematic window was busy with a question, Tk's `Application Error` box said
 wviewer: cannot switch to the viewer window (context busy)` and the plot stayed at the size
 it had. Now the window is noted as owing its re-fit: no box, nothing said, and nothing
 runs by itself afterwards. The re-fit is made at the window's next resize or when the
-pointer comes onto the window. Receipt: `doc/claude/left_1915_batch/receipts/R15-K1-fix.md`.
+pointer comes onto the window, and it is drawn whole: the engine takes the window's size
+with it (the repair of 20 December, "The screen" below; as first landed the re-fit was
+made in the plot's books and drawn into the window's old rectangle).
+Receipt: `doc/claude/left_1915_batch/receipts/R15-K1-fix.md`.
 Suite: `tests/headless/test_wave_relayout_waits_2362.tcl` (registered, both lists).
 
 ## What a designer did and saw
@@ -73,6 +76,63 @@ then act" is built, and the re-fit is not made to hand the context back either.
 With nothing busy the call goes straight on: one resize is one regeneration at the next
 idle moment, as before (row `C1`). No line is written to the session log.
 
+## The screen: the engine takes the window's size where the plot is re-fitted
+
+**What a look of the landed tree saw** (the user's start line, ASE-L, a state that brings
+its Waveforms window, a wire, Ctrl-w, the corner of the Waveforms window dragged larger
+under `Ask Save`, `Cancel`, the pointer onto the plot): no error box, the debt paid in the
+plot's books, and ON THE SCREEN the plot drawn only in the rectangle the window had before
+the drag: cut at the right and at the bottom, no numbers under the axis, the part the
+window had gained left as it was. A pointer move, a key and a click on the title bar
+changed nothing; a further resize drew the whole window.
+
+**Why.** The engine learns a window's size from that window's `<Configure>`: `callback()`
+(`src/callback.c`) calls `resetwin()` and `draw()`. It carries the event out in the window
+that is CURRENT: `handle_window_switching()` visits another window for an `<Expose>`, not
+for a size event. A Waveforms window resized while the sheet's window is current (the
+pointer there, a question up there) therefore keeps the drawing rectangle and the saved
+picture of its old size, and `wviewer::regenerate` lays the plot out for the new size
+(Tk's size of the canvas) and draws it into the old one. This is older than this issue
+and does not need a question: measured on the code before it (`d5f04737f`), the same
+places of the window were left undrawn after the same road, and after a plain resize with
+the sheet's window current and nothing busy.
+
+**The cure** is one line in `wviewer::configure_apply`, the one call both payments and
+every plain resize go through: before the regeneration the Waveforms window is made
+current (`wviewer::switch_ctx`, as `wviewer::regenerate` makes it a few lines on) and the
+engine is asked for what its own size handler does (`xschem resetwin 1 1 0 <width>
+<height>`), with the size the plot is about to be laid out for: Tk's size of the canvas,
+as `_newwin_fit_fullzoom` (`src/xschem.tcl`) gives it, because the X server's own answer
+can be a 1x1 of a window just mapped on some displays. It does nothing where the engine
+holds that size already.
+No timer, nothing while the sheet's window is busy (the line is after `wviewer::ctx_free`'s
+question), and no window is made current that the re-fit did not make current before.
+
+Measured in a second xschem on a private display (1920x1080, openbox), by the real keys
+and the real pointer: a click on the sheet, Ctrl-w, the corner dragged while `Ask Save`
+stands, `Cancel` by a real click; the figures are the size the engine draws the window
+for against the size of its canvas, and the places of the part the window gained (right
+of and below the old rectangle) that differ on the X server's picture of the window from
+the same window resized away and back with nothing busy:
+
+| paid by | code before this issue | as first landed | now |
+|---|---|---|---|
+| the pointer onto the plot (canvas 870x429) | not paid; 700x399; 24702 places | paid in the books; 700x399; 24702 places | 870x429; 0 places |
+| a key in the plot, the pointer on no window (910x459) | not paid; 870x429; 24783 places | paid in the books; 870x429; 24783 places | 910x459; 0 places |
+| a further resize, the sheet's window current (962x491) | fitted in the books; 910x459; 34162 places | the same | 962x491; 0 places |
+
+Rows `S1`, `S2`, `S3` hold the last column. On the replay's road (the log that loads the
+state and quits, `Cancel` at the quit's question, the pointer onto the plot: rows `A1`,
+`A2`) the landed code drew the window for another size than its canvas has and 21258
+places of the whole canvas differed from the same window resized away and back; now
+none (row `S4`).
+
+In the user's form (the look's own card: the user's start line on `test_nfet_TRAN`,
+ASE-L, the state, a wire, Ctrl-w, the corner dragged under `Ask Save`, `Cancel`, the
+pointer onto the plot; 1366x768 and 1920x1080) the plot now fills the window when the
+pointer comes: fitted for 853x655 and for 1130x938, with `0`, `100n`, `200n` under the
+axis in both pictures.
+
 ## The family: where a Waveforms window acts by itself
 
 | place | takes the editor's context | meets a busy window | before | now |
@@ -89,7 +149,9 @@ idle moment, as before (row `C1`). No line is written to the session log.
 ## Limits
 
 - **The plot stays at the old size until the designer's hand comes to the window**: the
-  pointer onto the plot, or a resize. Nothing says that it is owed.
+  pointer onto the plot, a key in it, or a resize. Nothing says that it is owed. On the
+  screen, until then: the plot as it was drawn for the old size, and the part the window
+  gained not drawn (on the look's display it kept what had lain there).
 - **When the question's box goes, the plot can get an `<Enter>`** (the pointer was resting
   on the plot under the box). By hand the re-fit is paid there, after the answer's own
   work is done (the file written, the window closed), and the Waveforms window is then
@@ -102,6 +164,27 @@ idle moment, as before (row `C1`). No line is written to the session log.
   a key is typed in the window, the window is clicked, or it is resized.
 - A hand that comes while the schematic window is still busy pays nothing (the editor
   gives the window no context then either); the debt stands.
+- **A part of the Waveforms window that comes into view while a question stands is not
+  drawn** (the look's second point: a leftover picture wherever another window had lain
+  over the plot). Not cured here: it is another line of code than the re-fit, and older.
+  The window's `<Expose>` asks the engine for a visit, `switch_window()` (`src/xinit.c`)
+  refuses it while the sheet's window is busy and notes it as owed (issue 1924), and
+  `windows_redraw_owed()` pays such notes when a held window is let go. A question raised
+  by a key is answered inside that key's own event, the count still up, so the note
+  stays. Measured in a second xschem (the sheet's window laid over the left of the plot,
+  Ctrl-w, the sheet's window taken off the plot while `Ask Save` stands; 230 columns of
+  the plot read from the X server's picture against the plot before): 17114 places not
+  as the plot was, while the question stands, at `Cancel`, 1.5 s and 4.5 s after it, and
+  17034 after the pointer came onto the plot and left: the same on the code before this
+  issue. Where the window also owes a re-fit, the payment draws the whole plot; where it
+  does not, the part stays as it is until the window is drawn again: on the same road,
+  0 places after the key `f` typed in the plot, and 0 after a resize away and back.
+- **The engine carries out every window's size event in the window that is current.**
+  The cure above is in the Waveforms window's own re-fit. A second SCHEMATIC window
+  resized while another window is the current one has the same fault, with no question
+  at all: measured, the engine went on drawing it for 600x353 in a canvas of 720x413,
+  and 85499 of the 85560 places of the part it had gained differed from the same window
+  resized away and back while it was current. Older than this issue; not touched here.
 
 ## Rows
 
@@ -117,7 +200,19 @@ next resize pays; `D1` a window closed while it owes; `W1` the payment asked thr
 plot's binding while another window is current and nothing is busy pays nothing and
 leaves that window current, and pays once when the Waveforms window is current; `K1` a
 key in the plot pays; `H1` nothing is paid while a button is held, the next motion
-without it pays.
+without it pays. `S1`, `S2`, `S3` read THE SCREEN, not the books: the X server's own
+picture of the plot's window (ImageMagick's `import`, as
+`tests/headless/test_netlist_holds_window_1924.tcl` reads a window), on a designer's road
+by the real keys and the real pointer (a click on the sheet, Ctrl-w, the corner of the
+Waveforms window dragged larger while `Ask Save` stands, `Cancel` by a real click). After
+the pointer paid, after a key paid and after a further resize paid with the sheet's
+window current, the part the window gained is place for place what the same window shows
+after a resize away and back with nothing busy, and the engine draws for the canvas's
+size. The sheet's unsaved change is a wire laid by its typed line. `S4` reads the same
+on the replay's road (the log of `A1`, `Cancel` at the quit's question, the pointer onto
+the plot): the whole canvas, place for place. They run at the size of the suite's
+display (1920x1080 in the harness); a second size needs a second server and is not in
+the suite.
 
 ## Open
 
