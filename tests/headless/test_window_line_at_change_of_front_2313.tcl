@@ -422,18 +422,20 @@ if {!$GUI} {
   check "O2313-VDb THAT LOG GIVEN AGAIN in a fresh xschem ends as the session ended (status; the report; the files on the disk)" \
     [list [lindex $r2 0] [lindex $r2 1] [disk vd]] [list 0 [list "door 1 $vaend"] $vadisk]
   # a Waveforms window took a place BEFORE the second schematic window was made: that window's
-  # name is one further than a fresh xschem gives it, and the replay stops at its line
+  # name is one further than a fresh xschem gives it. The log says which name the window got
+  # (issue 2363: `xschem new_schematic made <name>` after the door's line), and the replay
+  # carries the window's lines to the window it made at that line
   set VS "set v \[vopen\]\nrep \"viewer \[expr {\[front\] eq \$v}\] \$v\"\nenter .drw\nrep \"main \[front\]\"\nset ::formfile \$t2\nmenu_pick .menubar.file {Open in new window}\nset ::formfile {}\nupdate\nplace\nrep \"window \[front\]\"\nciw_type {xschem wire 0 100 100 100}\nenter .drw\nciw_type {xschem wire 300 300 400 300}\nciw_type {xschem save}\nenter .x2.drw\nciw_type {xschem wire 0 200 100 200}\nupdate\nrep \"session \[ends\]\"\nleave"
   fixture vs
   set r [child vs a 0 1 $VS]
-  check "O2313-VSa A WAVEFORMS WINDOW HELD A PLACE BEFORE THE SECOND SCHEMATIC WINDOW WAS MADE, THE SESSION: the product opens a real Waveforms window, the hand goes back into the main canvas, a second sheet in a new window by the File menu and a wire there, a wire and a save in the main window, a wire in the second window again: that window's line names the place after the Waveforms window's (status; the report; the log's lines; the files on the disk)" \
+  check "O2313-VSa A WAVEFORMS WINDOW HELD A PLACE BEFORE THE SECOND SCHEMATIC WINDOW WAS MADE, THE SESSION: the product opens a real Waveforms window, the hand goes back into the main canvas, a second sheet in a new window by the File menu and a wire there, a wire and a save in the main window, a wire in the second window again: that window's line names the place after the Waveforms window's, and the door's line is followed by the name the window got (issue 2363) (status; the report; the log's lines; the files on the disk)" \
     [list [lindex $r 0] [lindex $r 1] [loglines vs a] [disk vs]] \
-    [list 0 [list {viewer 1 .x1.drw} {main .drw} {window .x2.drw} {session places 2 front .x2.drw t2.sch level 0 sheets {tb.sch:1:1:{}:0 t2.sch:2:1:{}:1}}] [list $OPEN {xschem wire 0 100 100 100} $SW0S {xschem wire 300 300 400 300} $S {xschem new_schematic switch .x2.drw t2.sch sheet} {xschem wire 0 200 100 200}] $vadisk]
+    [list 0 [list {viewer 1 .x1.drw} {main .drw} {window .x2.drw} {session places 2 front .x2.drw t2.sch level 0 sheets {tb.sch:1:1:{}:0 t2.sch:2:1:{}:1}}] [list $OPEN {xschem new_schematic made .x2.drw} {xschem wire 0 100 100 100} $SW0S {xschem wire 300 300 400 300} $S {xschem new_schematic switch .x2.drw t2.sch sheet} {xschem wire 0 200 100 200}] $vadisk]
   set lf [logfile vs a]
   fixture vs
   set r2 [child vs b 0 1 $::AGAIN $lf]
-  check "O2313-VSb THAT LOG GIVEN AGAIN in a fresh xschem, which holds no Waveforms window, STOPS at the second window's line: the lines before it are carried out in their own windows (the second sheet's first wire, the bench's wire and its save), the wire after it is drawn nowhere and no other file is written (status; the report; the files on the disk)" \
-    [list [lindex $r2 0] [lindex $r2 1] [disk vs]] [list 0 [list {door 0 places 2 front .drw tb.sch level 0 sheets {tb.sch:1:1:{}:0 t2.sch:1:1:{}:1}}] $vadisk]
+  check "O2313-VSb THAT LOG GIVEN AGAIN in a fresh xschem, which holds no Waveforms window, GOES ON TO ITS END AS THE SESSION DID: the second window's lines are carried to the window the replay made at the door's line, which has another name here (issue 2363; before it, the replay stopped at the second window's line and the wire after it was drawn nowhere); no other file is written (status; the report; the files on the disk)" \
+    [list [lindex $r2 0] [lindex $r2 1] [disk vs]] [list 0 [list {door 1 places 2 front .x1.drw t2.sch level 0 sheets {tb.sch:1:1:{}:0 t2.sch:2:1:{}:1}}] $vadisk]
   # ── a line belongs to the window its command began in ──
   # a typed door that READS the window it is used in and makes a window, used in a window the
   # log does not have in front: its line is written after the new window is in front

@@ -10030,6 +10030,23 @@ startup_quiz::add typed-replay-command-writes-door-line {
   proof {[P_body ::replay_action_log {replay_door_typed_line 1 $file $rec_ replay_action_log}]
          && [P_body ::replay_door_typed_line {door_is_whole_line $own [list $cmd]}]}
 }
+# Issue 2363: a log given again by the door's line of another log, where it stops at a
+# line the session's replay did not stop at, ends that log too.
+startup_quiz::add replay-inner-stop-ends-outer-log {
+  type tf  kind myth  topic {The replay door's own line}
+  q   {A session's log holds the line replay_action_log_run <file> ..., as you gave another
+       log there and it ran to its end. Given again, that other log stops at a line. The
+       replay then carries out the session's later lines all the same.}
+  ok  false
+  why {A log that stops where it did not stop in the session ends the log that gave it:
+       the door's line stops too, with a sentence of its own in the Command window, and
+       no later line is carried out. Where the session's own replay had stopped, the
+       door's line holds that line's number after the record, and a replay that stops
+       at the same line goes on as the session did (issue 2363).}
+  proof {[P_proc ::replay_ended_sentence] && [P_proc ::replay_ended_line] && [P_proc ::replay_ended_word]
+         && [P_has src/xschem.tcl {if {$inside_ && ($at eq {} || $at ne $::replay_ended_at)} { return -code error [replay_ended_sentence $path $::replay_ended_at $at] }}]
+         && [P_has src/xschem.tcl {if {!$inside_ && $rc && !$stopped} { lappend rec_ [replay_ended_word $::replay_ended_at] }}]}
+}
 startup_quiz::add execute-tcl-replay-asks-over-unsaved-work {
   type tf  kind shipped  topic {Replay over unsaved work}
   q   {You have unsaved edits and evaluate replay_action_log_run <file> in Tools >
@@ -10136,6 +10153,24 @@ startup_quiz::add replay-passes-waveforms-window-lines {
          && [P_body ::wviewer::close_line {wviewer::log_action [list wviewer::close $token]}]
          && [P_has src/draw.c {wviewer::marker_line_head}]
          && [P_body ::replay_runs_say {passed}]}
+}
+# Issue 2363, under {Separate windows} ({Where a replay stops} is full): the log says which
+# name a tab or window got where a Waveforms window had taken a place.
+startup_quiz::add replay-follows-window-name-of-log {
+  type tf  kind myth  topic {Separate windows}
+  q   {A Waveforms window was open when you made a second schematic window with Ctrl-n and
+       drew in both. In a fresh xschem that window gets another internal name, so the
+       session's log given again there stops at the second window's first line.}
+  ok  false
+  why {Where a Waveforms window has taken a place, the log holds the name each new tab or
+       window got: xschem new_schematic made .x2.drw, right after the line that made it. A
+       replay keeps that name beside the name the tab or window gets here and carries the
+       later lines there, so it ends as the session did. A line whose window the log cannot
+       prove still stops the replay with a sentence (issue 2363).}
+  proof {[P_proc ::replay_made_line] && [P_proc ::replay_name_line]
+         && [P_has src/util.c {static const char md[] = "xschem new_schematic made ";}]
+         && [P_has src/xinit.c {tclvareval("catch {replay_made_note {", path, "} ", num, "}", NULL);}]
+         && [P_has src/scheduler.c {av[0] = "replay_made_line";}]}
 }
 # issue 2327: the setting of a ticked or radio entry of a menu bar is a line of the log; a
 # pick in a menu of Tk's own file chooser is none.

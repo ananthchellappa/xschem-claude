@@ -188,7 +188,7 @@ if {!$GUI} {
 
   foreach {n how file what first line sheet} [list \
       M1 $MENU inner.log {Tools > `Replay action log...`, the chooser answered with a file of two wires} {pick 1 choosers 1} [doorline inner.log] {tb.sch:3:1} \
-      M3 $MENU stops.log {Tools > `Replay action log...`, the chooser answered with a file whose second line fails (the replay stops there, one wire drawn)} {pick 1 choosers 1} [doorline stops.log] {tb.sch:2:1} \
+      M3 $MENU stops.log {Tools > `Replay action log...`, the chooser answered with a file whose second line fails (the replay stops there, one wire drawn; since issue 2363 the door's line holds, after the record, the line the replay stopped at)} {pick 1 choosers 1} "[doorline stops.log] 2" {tb.sch:2:1} \
       P1 $PAL  inner.log {the command palette's `Replay action log...`, the chooser answered with a file of two wires} {palette 1 choosers 1} [doorline inner.log] {tb.sch:3:1} \
       T1 "ciw_type {replay_action_log_dialog}\nrep \"typed choosers \$::choosers\"\n" inner.log {`replay_action_log_dialog` typed alone in the Command window, the chooser answered with a file of two wires} {typed choosers 1} [doorline inner.log] {tb.sch:3:1}] {
     set tag [string tolower $n]
@@ -201,6 +201,34 @@ if {!$GUI} {
     check "R2294-$n2 THAT LOG GIVEN AGAIN in a fresh xschem opens NO chooser and ends as the session ended (status; the report)" \
       $r2 [list 0 [list "door 1 choosers 0 places 1 level 0 front .drw tb.sch sheets {$sheet} boxes 0/0/0"]]
   }
+
+  # issue 2363: the door's line of a session whose replay stopped, as a log written before
+  # that issue holds it (no line named after the record): it cannot be told that the
+  # session's replay had stopped there
+  set t_ [rbin [file join $FX stops.log]]
+  wfile [file join $FX oldstop.log] "replay_action_log_run {[file join $FX stops.log]} [string length $t_] [adler $t_]\nxschem wire 100 100 200 100"
+  set r2 [child m4b 0 $BACK [file join $FX oldstop.log]]
+  check "R2294-M4b THE OLDER FORM of the log of M3's session (the door's line WITHOUT the line its replay stopped at), GIVEN AGAIN: the file's second line fails again and THE LOG THAT GAVE IT STOPS AT THE DOOR'S LINE: the door answers 0 and the wire after the door's line is not drawn (one wire, the file's first) (status; the report)" \
+    $r2 [list 0 [list "door 0 choosers 0 places 1 level 0 front .drw tb.sch sheets {tb.sch:1:1} boxes 0/0/0"]]
+  # the door typed alone, and the older command typed alone, with that file
+  foreach {n cmd} {TS replay_action_log_run OS replay_action_log} {
+    set tag [string tolower $n]
+    set r [child ${tag}1 1 "ciw_type \"$cmd \[file join \$fx stops.log\]\"\n$SESS"]
+    check "R2294-${n}1 THE SESSION: `$cmd <file>` typed alone in the Command window, a file whose second line fails (the replay stops there, one wire drawn), then a wire: the log holds the door's line with the record AND THE LINE THE REPLAY STOPPED AT, then the wire (status; where the session ends; the log's lines)" \
+      [list [lindex $r 0] [session_end $r] [loglines ${tag}1]] \
+      [list 0 "places 1 level 0 front .drw tb.sch sheets {tb.sch:2:1} boxes 0/0/0" [list "[doorline stops.log] 2" {xschem wire 100 100 200 100}]]
+    set r2 [child ${tag}2 0 $AGAIN [logfile ${tag}1]]
+    check "R2294-${n}2 THAT LOG GIVEN AGAIN in a fresh xschem ends as the session ended: the file stops again at the line the door's line names and the wire drawn by hand after it is drawn (status; the door's answer and its end against the session's)" \
+      [list [lindex $r2 0] [lindex [lindex $r2 1] end]] [list 0 "door 1 [session_end $r]"]
+  }
+  # the door inside a typed line of several commands, with that file: the line is taken apart at the door
+  set r [child ts3 1 "ciw_type \"xschem wire 0 0 50 0 ; replay_action_log_run \[file join \$fx stops.log\] ; xschem wire 0 50 50 50\"\n$SESS"]
+  check "R2294-TS3 THE SESSION: `xschem wire ... ; replay_action_log_run <file> ; xschem wire ...` typed as one line, a file whose second line fails, then a wire: the log holds the first wire, the door's line with the record AND THE LINE THE REPLAY STOPPED AT, the second wire, each as its own line (status; the log's lines)" \
+    [list [lindex $r 0] [loglines ts3]] \
+    [list 0 [list {xschem wire 0 0 50 0} "[doorline stops.log] 2" {xschem wire 0 50 50 50} {xschem wire 100 100 200 100}]]
+  set r2 [child ts4 0 $AGAIN [logfile ts3]]
+  check "R2294-TS4 THAT LOG GIVEN AGAIN in a fresh xschem ends as the session ended: the sheets and their wires (status; the door's answer and its end against the session's)" \
+    [list [lindex $r2 0] [lindex [lindex $r2 1] end]] [list 0 "door 1 [regsub { boxes .*$} [session_end $r] {}] boxes 0/0/0"]
 
   # the chooser left with no file
   foreach {n how first lines} [list \

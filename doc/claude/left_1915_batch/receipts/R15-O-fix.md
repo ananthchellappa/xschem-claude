@@ -6478,3 +6478,966 @@ with a person's own home (the rows' `skip:` there is read, not run); a second xs
 `note:` about its home (its home is no longer the harness's throwaway by name, so
 `scratch.tcl` may print its note into that child's output file in the scratch folder: not
 read); `O2361-H` on a suite changed so that it leaves something.
+
+## A replay goes on at a tab or window whose internal name is shifted (20 December, from 05:59): issue 2363
+
+The piece issue 2358 named in its first Limit and its Open 1, built the way of the driver's
+recommendation: the log says which name a new tab or window got, and the replay keeps the
+session's name beside the name here. Issue file:
+`doc/claude/issues/2363-a-replay-goes-on-at-a-tab-or-window-whose-name-is-shifted.md`. Suite:
+`tests/headless/test_a_replay_goes_on_at_a_window_whose_name_is_shifted_2363.tcl`, in both
+lists. Base `ad64bbb83`; nothing committed.
+
+## What is built
+
+- **The writer** (`src/util.c`): `log_front_due()` notes, in an xschem where a Waveforms
+  window took a place (`wave_viewer_was_open()`), the ONE schematic tab or window that is
+  there and was not known at the live line before; `log_made_write()` writes `xschem
+  new_schematic made <name>` right after the live line, on every way out of `log_action()`
+  and at the end of `log_action_noecho()`. Two or more made since the live line before: no
+  name for any. No Waveforms window: no line, the log as it was.
+- **The engine tells the replay what it makes** (`src/xinit.c`): `replay_made_tell()`, at
+  the successful end of `create_new_window()` and of `create_new_tab()`, while the replay
+  door runs a file: the name and the number (`window_number`) of the new one, to
+  `replay_made_note` (`src/xschem.tcl`), which keeps it with the file and the line number of
+  the line being carried out (`replay_line_at`, from `info frame`).
+- **The `made` line at the replay** (`src/scheduler.c`, the `new_schematic` branch;
+  `replay_made_line`, `src/xschem.tcl`): an entry `session's name -> {name here, number}`
+  only where the line right before it made exactly one tab or window here. Typed by hand, in
+  a script or a sourced file the line changes nothing and answers the count.
+- **A line that names a place** (`replay_name_line()` in `src/scheduler.c`, for `xschem
+  new_schematic switch|switch_no_tcl_ctx|destroy|detach <place>` and the short `xschem
+  switch <place>`; `replay_name_line`, `replay_name_done`, `replay_name_failed` in
+  `src/xschem.tcl`): a name with an entry is carried to the entry's tab or window (the line
+  is given again with the name here; `replay_mapped` lets it pass the checks of issue 2358
+  once), after the sheet is compared where the line names one; a name with no entry goes on
+  to `replay_place_line()` as before. `replay_open_list()` gives the tabs and windows here
+  with their numbers and sheets.
+- **The stops** (`replay_name_stop`): the five sentences of the issue file, each with the
+  line as the log has it; the short line `The replay stopped at a line that names a window`
+  is said the way issue 2358's is.
+- **The entries go at the outermost door's start** (`replay_quit_arm`).
+- **A tip of the day**: `replay-follows-window-name-of-log`, topic `Separate windows` (3 of
+  6 with it; `Where a replay stops` holds 6 and is full). Statement 235 characters,
+  explanation 393. No older tip said that a replay stops at a window made after a Waveforms
+  window (looked for: `of that name`, `another name`, `internal name`, `stops at`).
+- **The papers**: the issue file; issue 2358's file (its Open 1 keeps its text and gains
+  the one line; its first Limit is a pointer; two more Limits and its Tests name the rows
+  that changed).
+
+## The rows, and how each was seen red
+
+The suite in its final rows was run on the code before (the four source files of
+`ad64bbb83` put back and built, then the final ones put back and built: `o6/before.verdict`):
+display **20 FAILED (8 passed)**, no display **1 FAILED (2 passed)**. Red there: `X1 W1 W2
+T1 T2 F1 D1 B1 U1 L1 S1 S2 G1 G2 G3 G4 G5 G6 G7 G8`. Green there, and why: `W3` and `K1`
+(guards: a log of before, a session without a Waveforms window), `W4` and `W5` (the replay
+in an xschem that already has a second window, and where a Waveforms window is open: the
+names are the session's there, so the code before went through too; they hold that an entry
+does no harm), `L3` (no name for a line that makes two: the code before writes none
+either), `Z`, `Y` (nothing left behind), and `L2` in the form it had then (that log named no
+place again; the row was then made to visit every tab and window it made, and in that form
+it was NOT run on the code before).
+
+Mutants, each built and the suite run (`o6/mut.verdict`):
+
+| taken out | rows red |
+|---|---|
+| in `src/xschem.tcl`: the line-number test of `replay_made_line`; the two-makings note of `replay_made_note`; the other-name test, the sheet test of `replay_name_line`; the still-open test of `replay_made_line`; the close and the `detach` arms of `replay_name_done`. In C: `if(made != 1)` of the writer; the door test of the `made` line; the writer's gate always open | `G7`, `G8`, `G3`, `G4`, `G2`, `G5`, `G6`; `L3`; `X1`; `K1`, `B1` (11 red, display) |
+| the writer's gate always closed | `W1 W2 T1 T2 F1 D1 B1 U1 L1 S1 S2` (11 red, display) |
+| `replay_made_tell()` not called | `X1` (no display) |
+| `!mapped_call` out (a carried line meets the checks again) | `X1` (no display) |
+
+After the mutants the four source files are the final ones byte for byte (`cmp`), and built.
+
+## Stopped: a road on which a carried line lands in a tab that is not the session's
+
+Found at 07:08 by reading, measured at 07:12 (`/home/analog/gbs15/R15/O/p21/nest/`: the two
+probes, their logs and reports), with no display and the tabs on. Building stopped there, as
+point 4 of the brief says; NO rule was added for it.
+
+- **The road**: a log that gives another log again. A session in which a log was replayed
+  holds the door's own line `replay_action_log_run <file> <bytes> <checksum>` (issue 2294);
+  given again, that line runs the inner file inside the outer replay. The names are ONE list
+  (`::replay_names`) for every file the replay runs: the entry an inner `made .x1.drw` makes
+  stays when the inner file has ended, and a later line of the OUTER log that names `.x1.drw`
+  (the outer session's own tab) is carried to the tab the inner log made.
+- **Measured** (`nest/made/report.txt`): inner log `xschem new_schematic create`, `xschem
+  new_schematic made .x1.drw`, `xschem wire 0 0 100 0`; outer log `xschem new_schematic
+  create`, `xschem wire 0 100 100 100`, `replay_action_log_run inner.log 84 393f1ce0`,
+  `xschem new_schematic switch .x1.drw {untitled-1.sch}`, `xschem wire 0 200 100 200`. The
+  door answers 1, no word; `.x1.drw` 1 wire, `.x2.drw` 2 wires; `::replay_names` is
+  `.x1.drw {.x2.drw 5}`. The outer log's last wire is in the tab the inner log made.
+- **The same without the inner `made` line** (`nest/nomade/report.txt`; what the code before
+  does at that line): `.x1.drw` 2 wires, `.x2.drw` 1: as the session.
+- Both tabs show a never-saved sheet, so the sheet's check lets the line through. A line
+  that names no sheet (a close by a window's corner while another is in front) would be
+  carried the same way whatever the sheets are: read, not driven.
+- **What the names would have to be** (not built): kept for each file under way; an inner
+  file's entries end with it; a line looks its name up from the innermost file outward (in
+  the outer session the inner log's lines were resolved that way too); the engine's note of
+  a making kept for every file under way, so that the outer log's own `made` line after the
+  door's line finds its tab. About 25 lines of `src/xschem.tcl` in `replay_made_note`,
+  `replay_made_line`, `replay_name_line`, `replay_name_done`, and rows of two logs.
+
+## The runs on the copy as it stands
+
+Every start behind the guard, niced, one process tree at a time, private display.
+
+| suite | no display | display | `--logdir` |
+|---|---|---|---|
+| `test_a_replay_goes_on_at_a_window_whose_name_is_shifted_2363` | ALL PASS (3) | ALL PASS (28) | ALL PASS (28) |
+| `test_a_replay_goes_on_where_its_session_went_on_2358` (rows turned) | ALL PASS (3) | ALL PASS (84) | ALL PASS (84) |
+| `test_window_line_at_change_of_front_2313` (rows `VSa`, `VSb` turned) | ALL PASS (0 checks: its rows need a display) | not run | ALL PASS (74) |
+| `test_startup_quiz` (after the tip and the last change of a source file) | ALL PASS (842) | ALL PASS (927) | ALL PASS (927) |
+| `test_snprintf_fmt_1608` | ALL PASS (48) | | |
+| `test_doors_write_their_line_2359` | in the 86 | | ALL PASS (29) |
+| `test_wave_close_tab_asks_2306` | in the 86 | | ALL PASS (64) |
+| `test_log_ends_as_session_2241` | in the 86 | | ALL PASS (73) |
+| `test_form_given_up_is_no_live_line_2329` | in the 86 | | ALL PASS (57) |
+| `test_action_log_dispatch`, `test_alt2_new_tab_and_menu_keys_1981`, `test_apply_hilight_log`, `test_ase_campres_other_window_after_campaign_2088`, `test_ase_design_window_ro_1761`, `test_ase_dialogs`, `test_ase_kept_state_named_in_log_2258` | in the 86 | | ALL PASS (17, 41, no count, 14, 7, 408, 13) |
+
+- **The 86**: every registered suite of the no-display list whose name holds `log` or
+  `replay`, or `tab`, `tabs`, `window`, `windows`, `newwin`, `detach` as a word, with
+  `test_home_isolation` (123 checks) and `test_issue_stamp` (102): 86 of 86 PASS
+  (`o6/fam_nogui.txt`, `o6/f_n_*.out`).
+- `tclsh tests/headless/issue_stamp.tcl`: `ISSUE-STAMP: ok (0 problems)`.
+  `tclsh /home/analog/gbs15/R15/check_lists.tcl /home/analog/g15o6`: two terminators, 620
+  and 614 entries, no entry twice, none outside the lists, the quiz bank complete.
+- **NOT RUN, because building stopped**: the rest of the display list. It was 194 suites
+  on `--logdir` (`o6/t1.full.txt`, `o6/t2.full.txt`, `o6/t3.full.txt`: the registered log,
+  replay, tab and window family, and every suite that names `wviewer::open`); the first 12
+  ran (the table), the lists were then emptied so that the batch ended by itself. Not run:
+  182 of the 194, by name `o6/t1.full.txt` from its 13th line on and all of
+  `o6/t2.full.txt` and `o6/t3.full.txt`; among them nearly every suite that names
+  `wviewer::open` (102 by `o6/list_viewer.txt`).
+
+Rows of other suites turned, each with its reason in its name:
+`tests/headless/test_a_replay_goes_on_where_its_session_went_on_2358.tcl`: `N1` (the log
+gains the name's line), `N2`, `N7`, `N8`, `N9` (the replay goes on where it stopped), `P2`
+(the close closes the session's window), `B3` (the close is reached and asks its box;
+answered Cancel it stops); new there `N2b`, `N8b`, `P2b`, `B3b` (what a log of before does,
+the old expectations) and `R5c`, `R6b` (the logs of `R5a`, `R6` with their names).
+`tests/headless/test_window_line_at_change_of_front_2313.tcl`: `VSa` (the File menu's `Open
+in new window` beside a real Waveforms window: its line is followed by the name), `VSb`
+(that log given again ends as the session; it stopped at the window's line).
+
+## In the user's form (a private display, real keys and a real pointer)
+
+Driven in the suite's second xschems, the log given again in a fresh one: Ctrl-n, Ctrl-w,
+Shift-Tab, Return and Escape at the `UNSAVED data` box as real keys; lines typed in the
+Command window; the tab bar's `+` by its button's command; the window's corner by the
+script the window manager's button runs. NOT driven in the user's form, door by door:
+Ctrl-Shift-N and Ctrl-Shift-X (the fixture's block could not be descended into from the
+second xschem: `l_s_d(): Symbol not found`), File > `Open in a new window or tab` in my own
+suite (issue 2313's row `VSa` picks it in the menu), the tab menu's Open entries, File >
+Open recent, the Library Manager, the tab menu's other-view entry, Alt-i, the Command
+palette's rows, ASE-L's Session > `Design Window`, `xschem schematic_in_new_window` typed,
+`detach` by its door (row `G6` is a log written by hand), the Cellview form's buttons, the
+Load form's further files, Make symbol; every stop row `G` is a log written by hand; the
+nested road above is two logs written by hand with no display.
+
+## Gaps I know of
+
+- The road above: not safe, not cured.
+- The display list was not run to its end (above).
+- `L2` in its last form (every made tab and window named again) was not run on the code
+  before; its first form was green there.
+- The reason `is no longer open` has no row (an entry's tab closed by a road the entry does
+  not see).
+- Form A (a word on the making line) was not driven on the code before: read only.
+- The tip says a replay "ends as the session did": true on the driven roads; the nested
+  road is not in it.
+- No lesson was added to `doc/claude/TEST_LESSONS.md`.
+
+## Findings
+
+### F1 (mine, HIGH): a log that gives another log again carries an outer line to the inner log's tab
+The heading `Stopped` above. A regression against the code before on that road.
+
+### F2 (mine, LOW): the writer names by "made since the live line before", not door by door
+A tab or window made by a step that writes no line gets its name after the next live line;
+given again that line makes none, the name is not followed, and its lines stop the replay
+(rows `S1`, `S2`). No road was found on which that puts a line into another tab: the one
+tried, a door that opens a sheet a tab already shows, writes `# declined:`.
+
+### F3 (older, LOW): doors that make a tab and write no line
+`cellview_edit_item`, `cellview_edit_sym`, `hier_traversal`, `load_additional_files`,
+`make_symbol_dialog` call `xschem load_new_window <file>` with no `tab_door_log`; a replay
+does not make those tabs. Not changed.
+
+## Choices of my own (one card line each)
+
+- C-1 A line of its own (`xschem new_schematic made <name>`), not a word on the making
+  line. Other: a word (every making command and the code before would have to take it).
+- C-2 The log's one writer writes it, for the ONE tab or window made since the live line
+  before. Other: each door writes the name it read from the engine.
+- C-3 An entry only where the `made` line is the file's next line after a line that made
+  exactly one tab or window here. Other: after the last making, wherever it stands.
+- C-4 An entry is the engine's number of the tab or window (`window_number`), not its name.
+- C-5 A `made` line whose line before made none does not stop the replay; the first line
+  that names it does. Other: stop at the `made` line.
+- C-6 `detach` ends the entry and a later line that names it stops. Other: the name goes
+  by itself again, as issue 2358 has a name with no entry.
+- C-7 A name with no entry that here is the tab or window of another name's entry: a stop
+  at the line that names it. The brief names that case at the making; the number makes it
+  impossible there.
+- C-8 A second `made` line for a name whose tab or window the replay still holds open: a
+  stop there.
+- C-9 Typed by hand the `made` line answers the count of tabs and windows and raises
+  nothing, as the code before answered a word it does not know.
+- C-10 The line is echoed in the Command window like any line of the log (the issue file's
+  Open 1).
+- C-11 The tip is under `Separate windows`.
+- C-12 In issue 2358's suite the old expectations were kept as rows of a log of before
+  (`N2b`, `N8b`, `P2b`, `B3b`), beside the turned rows.
+- C-13 The batch of other suites was ended by emptying its lists (no signal) when the road
+  was found.
+
+## What the driver must decide
+
+- F1: whether the names are kept for each file under way (the cure named above), or a
+  nested log's `made` lines are not followed at all, or the item is put back.
+- F2 / C-2: whether the generic writer stays or each door writes its name.
+- The issue file's three Opens (the echo of the line; `detach`; a tab made with no line).
+- Whether the display list is run to its end before or after F1's cure.
+
+## Cards
+
+1. **A replay goes on at a window made after a Waveforms window**: built for one log; not
+   finished (F1).
+2. **The session log gains a line**: `xschem new_schematic made <name>` after the line of a
+   door that made a tab or window, only where a Waveforms window had taken a place.
+3. **A close carried to a window with unsaved work asks its box**, as before.
+
+## About my own runs
+
+- No `kill` of any kind; no wait at the guard (0 s at every start; no HOLD stood); no
+  commit; `NUMBERING.md` not touched; nothing written outside `/home/analog/g15o6`,
+  `/home/analog/gbs15/R15/O/p21/` and `/home/analog/t15/o6` (left empty).
+- The red of the first rows was taken on the unchanged binary and Tcl before `make`
+  (06:14, 18 FAILED of 22); the final rows once more on the code before (06:57, above).
+- Records: `/home/analog/gbs15/R15/O/p21/` (`before/` the files as they stood, `o6/` the
+  runs, the mutants, the lists and the suite's parts with their generator, `nest/` the
+  road, `pass.diff`).
+
+## Issue 2363, the names kept for each file under way (20 December, from 07:20): the cure of the nested replay
+
+The driver's decisions after the stop (`/home/analog/gbs15/R15/rulings15_O6.md`), built in
+the same copy; nothing committed. This part's own change is
+`/home/analog/gbs15/R15/O/p21/pass2.diff` (against the work as it stood, kept in
+`O/p21/standing/`); the first part's diff stays `O/p21/pass.diff`.
+
+## What is built
+
+All of it in `src/xschem.tcl`; no C changed, no build.
+
+- **One list of names for each file under way**: `::replay_names` is `file -> {name ->
+  entry}`, the files being those of `replay_quit_files`. `replay_made_line` enters a `made`
+  line's name in the list of the file whose line it is, and no other.
+- **A file's list goes when the door leaves the file**: `replay_names_drop`, called by
+  `replay_quit_disarm`, which the door reaches at the file's end, at a stop and at an error
+  (both of its callers hold the file's run in a `catch`). All lists go at the outermost
+  door's start (`replay_quit_arm`), as before.
+- **A line looks in the list of its own file only** (`replay_name_line`,
+  `replay_name_done`): the innermost file under way. No line is carried by an entry of
+  another file.
+- **Where its own file holds no entry for the name** (`replay_name_line`): a file further
+  out holds an entry for that name, or a file under way holds a live entry whose tab or
+  window here bears that name: a stop, said as the other stops are (`replay_name_stop`: the
+  sentence in the Command window, the short line in the status line). Three sentences: the
+  one the own file's case had, and two that say `This log is being given again by a line of
+  another log, and ...` (the issue file quotes them). Else `{}`: the line goes on to
+  `replay_place_line()` as issue 2358 has it.
+- **The engine's note of a making for each file under way**: `replay_lines_at` gives every
+  file under way with the number of its line that is being carried out (from `info frame`);
+  `replay_made_note` keeps the note for each of them (`::replay_made` is `file -> {line name
+  number}`, or `{line}` where that line made two or more); `replay_line_at` is the innermost
+  file's alone.
+
+## The rows, and how each was seen red
+
+Red first on the work as it stood (`src/xschem.tcl` of before this part put in place, the
+suite in its last form; outputs in `/home/analog/gbs15/R15/O/p21/red2/`):
+`full_standing_disp.out` **9 FAILED (28 passed)**: `X1 XN NA NB NC ND NF NG NE2`;
+`full_standing_nogui.out`: `X1 XN` red. What each showed there:
+
+| row | on the work as it stood | now |
+|---|---|---|
+| `XN`, `NA` (the probe's two logs; no display and display) | `.x1.drw` 1 wire, `.x2.drw` 2: the outer log's last wire in the inner log's tab; a name left after the replay | `.x1.drw` 2, `.x2.drw` 1; no name left |
+| `NB` (an inner line names a name the outer log holds) | carried to the outer log's tab, its wire drawn there, no word | the inner log stops with the sentence, its wire drawn nowhere |
+| `NC` (an inner log that ends by a stop) | the outer log's later wire in the inner log's tab; a name left | the outer log's line goes to its own tab; no name left |
+| `ND` (three logs deep) | a stop at the inner log's `made` line (the name was held for the middle log's tab) | every log's wires in its own tab (4, 3, 2) |
+| `NF` (an inner line names a name that here is the outer log's tab) | a stop with the own file's sentence | a stop with the sentence that names the other log |
+| `NG` (the outer `made` after the door's line of an inner log that made two) | not followed, with the reason `made no tab or window here` | not followed, with the reason `made two or more` |
+| `NE2` (a real session's log given again) | a stop at the tab's line (`was not made by the replay`) | ends as the session did |
+| `X1` (its count of names after the replay) | 1 | 0: a log's names end with it |
+
+`NE1` (the real session) was green on the work as it stood: the writer is not changed.
+
+**Measured first, then rowed**:
+- What the door does to the outer file when an inner file stops: THE OUTER LOG GOES ON with
+  the line after the door's line and the door answers 1 (older; rows `NB`, `NC` hold it as
+  it is).
+- What a real session writes after the door's line (Tools > `Replay action log...` picked
+  in the menu of a second xschem beside a Waveforms window, the chooser a stand-in that
+  gives the file; the inner log makes one tab): `replay_action_log_run inner.log 151
+  5a46336f` and right after it `xschem new_schematic made .x2.drw` (row `NE1`).
+
+Mutants of this part's lines, each alone, the rows of the nested logs on the display
+(`o6/chainA.verdict`, `o6/m2_*.out`):
+
+| taken out | rows red |
+|---|---|
+| the drop of a file's names at `replay_quit_disarm` | `XN NA NB NC ND NF NG` (a name left after the replay) |
+| the own file (every line looks in the outermost file's list) | `XN NA NB NC ND NF` |
+| the stop where a file further out holds the name | `NB` |
+| the stop where the name here is a tab a file further out made | `NF` |
+| the note kept for the files further out | `NG NE2` |
+| the two-makings arm of the note | `NG` |
+
+With none taken out the same rows are green (11 checks), and `src/xschem.tcl` is this part's
+text byte for byte (`cmp`).
+
+## The runs on the copy as it stands
+
+Every start behind the guard, niced, one process tree at a time, private display; no wait
+at the guard.
+
+| suite | no display | display | `--logdir` |
+|---|---|---|---|
+| `test_a_replay_goes_on_at_a_window_whose_name_is_shifted_2363` | ALL PASS (4) | ALL PASS (37) | ALL PASS (37) |
+| `test_a_replay_goes_on_where_its_session_went_on_2358` | ALL PASS (3) | ALL PASS (84) | ALL PASS (84) |
+| `test_doors_write_their_line_2359` | ALL PASS (12) | ALL PASS (12) | ALL PASS (29) |
+| `test_window_line_at_change_of_front_2313` | ALL PASS (0: its rows need a display) | ALL PASS (74) | ALL PASS (74) |
+| `test_startup_quiz` | ALL PASS (842) | ALL PASS (927) | ALL PASS (927) |
+| `test_snprintf_fmt_1608`, `test_home_isolation`, `test_issue_stamp` | ALL PASS (48, 123, 102) | | |
+
+`tclsh tests/headless/issue_stamp.tcl`: `ISSUE-STAMP: ok (0 problems)`.
+`tclsh /home/analog/gbs15/R15/check_lists.tcl /home/analog/g15o6`: two terminators, 620
+and 614 entries, no entry twice, none outside the lists, the quiz bank complete.
+
+**The lists** (`o6/b_nogui.txt`, `o6/b_logdir.txt`, `o6/b_unreg.txt`: every registered suite
+that names a `replay_` proc or `wviewer::open`, with the log, replay, tab and window family):
+
+- no display: 196 of 196 PASS (`o6/b_n_*.out`).
+- `--logdir`: 20 of the 240 run, all PASS (`o6/b_l_1.out`, `o6/b_p_1.out`):
+  `test_ase_kept_state_named_in_log_2258` (13), `test_ase_replay_starts_no_simulation_2257`
+  (27), `test_block_tab_closes_without_a_word_2077` (23), `test_count_word_after_tab_2280`
+  (15), `test_door_refuses_while_another_command_waits_2110` (22),
+  `test_door_refuses_while_form_holds_typed_2170` (20), `test_fullscreen_own_window_2345` (29),
+  `test_given_up_doors_leave_comment_2192` (32),
+  `test_held_click_in_scope_close_tab_beside_viewer_2328` (26),
+  `test_key_setting_value_in_log_2327` (44), `test_tab_bar_doors_write_their_lines_2292` (49),
+  `test_tab_menu_save_names_its_tab_2344` (34), `test_wave_close_tab_asks_2306` (64),
+  `test_replay_door_writes_its_file_2294` (40), `test_log_lines_replay_as_the_session_went_2232`
+  (62), `test_replay_door_1619` (65), `test_replay_door_asks_once_over_unsaved_work_2240` (54),
+  `test_log_ends_as_session_2241` (73), `test_form_given_up_is_no_live_line_2329` (57),
+  `test_tab_line_that_makes_none_stops_replay_2252` (38).
+- **NOT RUN, because building stopped again**: 220 of the 240 on `--logdir` (the names of
+  `o6/b_logdir.txt` but for the 20 above) and the 30 suites of neither list
+  (`o6/b_unreg.txt`). No row of another suite went red in what ran; none was turned in
+  this part.
+
+## Stopped again: after a stop of the inner log the outer log goes on in the tab in front
+
+Found at 07:48 by reading what rows `NB` and `NC` had measured (a stop of an inner log does
+not stop the outer one), driven at 07:50 as a real session and its log given again
+(`/home/analog/gbs15/R15/O/p21/nest2/`: `session_new_disp.out.why`,
+`session_standing_disp.out.why`, the probes with no display and their reports). Building
+stopped there; no rule was added.
+
+- **The session** (a second xschem, the tabs on, the Cadence keys, a Waveforms window open):
+  the tab bar's `+` (a tab `.x2.drw`, never saved, nothing drawn), Shift-Tab to the main
+  tab, a wire and a save; Tools > `Replay action log...` picked in the menu (the chooser a
+  stand-in) with a log of another session, of two tabs and no Waveforms window, that names
+  ITS `.x2.drw` (`xschem new_schematic create`, twice; `xschem new_schematic switch .x2.drw
+  {untitled-1.sch}`; `xschem wire 0 0 100 0`). In the session that line went by its name to
+  the session's own `.x2.drw` and drew there; one more wire by hand went there too. Report:
+  `after the inner log: front .x2.drw {.drw:2 .x2.drw:1 .x3.drw:0 .x4.drw:0}`, `at the end:
+  ... .x2.drw:2 ...`. The log holds NO window's line after the door's line.
+- **Given again, as built in this part**: `door raised 0 answer {1}`, `at the end: front
+  .x3.drw {.drw:2 .x1.drw:0 .x2.drw:0 .x3.drw:1}`. The inner log stopped at its line (a
+  name the outer log holds); the outer log went on and drew its last wire in `.x3.drw`, the
+  inner log's second tab, where the session never drew.
+- **Given again on the work as it stood** (one list): `at the end: front .x1.drw {.drw:2
+  .x1.drw:2 .x2.drw:0 .x3.drw:0}`: as the session (the never-saved sheets' running numbers
+  apart).
+- **The same two logs without the name's line** (what the code before the item writes and
+  does; no display, logs written by hand in the session's form, `report_real_nomade_new.txt`):
+  `front .x2.drw {.drw:2 .x1.drw:0 .x2.drw:2 .x3.drw:0}`: both wires in the inner log's
+  first tab, no word.
+- So: the code before the item is wrong here with no word; one list was right here and
+  wrong on the road of the first stop; the names per file with a stop of the inner log
+  cure the first road and leave this one, because the outer log goes on after an inner
+  log's stop (older) and the session's log names no tab after the door's line.
+
+## Gaps I know of
+
+- The road above: not cured.
+- The display list was not run to its end (the table of the lists).
+- The three arms were run for the item's suite, the suites of issues 2358, 2359, 2313 and
+  the quiz; the other suites that name a `replay_` proc or `wviewer::open` ran on the arms
+  the lists say, not on all three.
+- `NE1`/`NE2` drive ONE real session (the inner log makes one tab); the session above is
+  a probe, not a row: a row that holds what is true there would hold the fault.
+- The reason `is no longer open` still has no row.
+
+## Findings
+
+### F6 (mine with the decision built, HIGH): after the inner log's new stop the outer log draws in another tab
+The heading `Stopped again`. A real session's road; the door answers 1.
+
+### F7 (older, MED): a stop of an inner log does not stop the outer one
+`replay_action_log_run` as a line of a log: where the inner file stops at a line, its stop
+is said, the door's line returns, and the outer file's next lines are carried out in
+whatever tab is in front (rows `NB`, `NC` hold it as it is). Every stop of an inner log
+that the session did not have leaves the outer log's next line where the session's was
+not. Not changed.
+
+### F8 (older, LOW): the session's log holds no window's line after the door's line
+A replay in a session can leave another tab in front than the one the log had in front;
+the next live line gets no window's line (the session above). Read from the log; the
+writer was not read for why.
+
+## Choices of my own (one card line each)
+
+- C-14 An entry of a file further out counts for the stop whatever it holds (a tab, or a
+  name noted as not followed).
+- C-15 The own file's case keeps its sentence; the two cases of a file further out say
+  `This log is being given again by a line of another log, and ...`.
+- C-16 A file's names are dropped where the door leaves the file (`replay_quit_disarm`),
+  not also where it begins: the one drop has a mutant row.
+- C-17 Rows `NF` (the other arm of the stop) and `NG` (two makings inside the inner log)
+  were added beside the rows asked for.
+- C-18 The batch was ended and started again around the probes by a stop file (no signal).
+- C-19 The second stop is in the issue file as a heading and the stamp says `partial`.
+
+## What the driver must decide
+
+- F6: carry (one list, or the lookup from the innermost file outward), stop the OUTER log
+  too when an inner log stops by one of the new sentences, or let the door of a log given
+  inside a log leave the tab in front as it found it; or put the nested road back.
+- F7: whether an inner log's stop ends the outer log (older, wider than this item).
+- The suites not yet run.
+
+## About my own runs
+
+- No `kill` of any kind; no wait at the guard; no commit; `NUMBERING.md` not touched;
+  nothing written outside `/home/analog/g15o6`, `/home/analog/gbs15/R15/O/p21/` and
+  `/home/analog/t15/o6` (left empty). A probe suite was made in `tests/headless/`
+  from the suite's own parts for the red runs, the mutants and the probes, and
+  removed each time; it is not in the tree.
+- `src/xschem.tcl` was put back to the work as it stood for the red runs and the two
+  comparisons, and to this part's text after each (`cmp` with `O/p21/new/xschem.final.tcl`).
+
+# Issue 2363, a log that stops ends the log that gave it (20 December, from 08:03)
+
+Third part of this item, in the same copy `/home/analog/g15o6`, nothing committed. It
+builds the driver's decision R7 of `/home/analog/gbs15/R15/rulings15_O6.md` (the
+driver's, not the user's own); R1 to R4 stay as built, R8 (F8) is left.
+
+## Measured first (one probe each, `O/p21/red3/measure_*`)
+
+- **(a) A live session whose replay of a log stopped.** No Waveforms window: a wire, a
+  save, Tools > `Replay action log...` (the chooser a stand-in) with a log whose second
+  line names a tab that is not open, one more wire by hand. The stop is said in the
+  Command window, and THE SESSION'S OWN LOG HOLDS THE DOOR'S LINE ALL THE SAME:
+  `xschem wire 400 400 500 400`, `xschem save`, `replay_action_log_run inner.log 178
+  <checksum>`, `xschem wire 0 200 100 200`. What follows the door's line is the hand's
+  wire, with no window's line.
+- **(b) That log given again, on the code before the item** (the four source files of
+  ad64bbb83, built) **and on the work as it stood**: the inner log stops again at its
+  line 2, THE OUTER LOG GOES ON, the door answers 1, the end is the session's (three
+  wires). So F7 was true on a real nested log: the outer log went on after an inner stop;
+  on this road it happened to end as the session, because the session had gone on by hand
+  on the same sheet.
+
+## What is built (`src/xschem.tcl`, Tcl only; no C file changed in this part)
+
+- `replay_action_log_run`: where the file it ran stopped (a stop of the replay or an
+  error of a line) and the door was given by a line of a file under way, it says the
+  file's stop as before and then RAISES, as that line's error, `replay_action_log_run
+  {<file>}: that log stopped at its line <n> (its own sentence is above). No later line
+  was carried out: do the rest by hand, from the line after the one that log stopped at.`
+  The file further out stops there by the door's own older way (`# replay STOPPED in
+  {<that file>}: ...`), and its door raises in turn: one sentence a file, up to the door
+  a person gave, which answers 0 and raises nothing, as before.
+- `replay_ended_sentence` (the sentence, in the form of `replay_stop_sentence`),
+  `replay_ended_line` (the line of the file given to `source`, from the error's own
+  record), one line of `replay_action_log` (it notes that line in `::replay_ended_at`).
+- `replay_action_log_dialog`: a line `replay_action_log_dialog` of a log (an older log's
+  line; a person answers the chooser) whose chosen log stops puts its two notes back and
+  raises the same error.
+- NOT changed: a stop at a quit line that a person answered at its box (issue 2169; row
+  `Q15` of its suite holds that the outer log goes on to its own quit line). A kept
+  matter; named in the issue file's Limits.
+- A tip of the day, `replay-inner-stop-ends-outer-log`, under `{The replay door's own
+  line}` (3 of 6).
+
+## Rows, red first on the work as it stood (`O/p21/red3/rows_standing_*`)
+
+Display: 9 FAILED (34 passed): `XS NB NC NF NH NI NJ NK1 NK2`. No display: 1 FAILED (4
+passed): `XS`. Of these `NK1` (the real session) was red by my own expectation of the
+session's tab list alone (the list holds the Waveforms window's place); it was corrected
+from the measurement, and `XS`, `NH`, `NI`, `NJ` also held a list written without its
+braces, corrected the same way: their red on the work as it stood is the door's answer 1
+and the wire drawn after the door's line (the reports are in the `.why` file).
+
+- `NK1`, `NK2` (a): the real session beside a Waveforms window whose replay of another
+  session's log went, by name, to the session's own tab; its log given again: the inner
+  log stops at its line 3, the outer log stops at the door's line, the hand's wire is
+  drawn nowhere (`.drw:2 .x1.drw:0 .x2.drw:0 .x3.drw:0`; before: `.x3.drw:1`), both
+  sentences in the Command window.
+- `NH`, `XS` (b): an inner stop where no log names a tab it made: the outer log stops.
+- `NI` (c): an inner line that raises an error of its own (`error {...}`). Before, the
+  door treated it as any stop: said it, answered 0 to the line and the outer log went on.
+  Now the outer log stops at the door's line (line 2 named).
+- `NJ` (d): three deep, three sentences, the outermost door answers 0.
+- `NB`, `NC`, `NF` turned (they held that the outer log goes on); `ND`, `NE1`, `NE2`,
+  `NA`, `NG`, `XN` unchanged and green (e).
+- `XT`: a `replay_action_log_dialog` line whose chosen log stops (no display, a stand-in
+  chooser), added after the dialog's change.
+- Row `M4` of `tests/headless/test_replay_door_writes_its_file_2294.tcl` TURNED: the log
+  of a session whose replay stopped at a failing line, given again, held `door 1` and the
+  session's end; it now holds `door 0` and one wire (the hand's wire is not drawn).
+
+## Mutants (`O/p21/o6/mut3.py`, no display, the text put back and compared after)
+
+- `noraise` (the door's raise taken out): `XS`, `XT` red.
+- `noline` (the line's number not read): `XS` red.
+- `nodialog` (the dialog's raise taken out): `O2363-XT` red. The no-display rows on the work as it stood, with the final rows (`red3/rows_final_standing_nogui.out`): `O2363-XS O2363-XT` red.
+
+## Runs (all behind the guard, niced, one at a time, a private display)
+
+- The item's suite, final text: no display `a_replay_goes_on_at_a_window_whose_name_is_shifted_2363 PASS (ALL PASS (6 checks))`; display `a_replay_goes_on_at_a_window_whose_name_is_shifted_2363 PASS (ALL PASS (44 checks))`; session-log arm `a_replay_goes_on_at_a_window_whose_name_is_shifted_2363 PASS (ALL PASS (44 checks))`.
+- The suites of issues 2294, 2358, 2359, 2313: display: replay_door_writes_its_file_2294 PASS (ALL PASS (40 checks)); a_replay_goes_on_where_its_session_went_on_2358 PASS (ALL PASS (84 checks)); doors_write_their_line_2359 PASS (ALL PASS (12 checks)); window_line_at_change_of_front_2313 PASS (ALL PASS (74 checks)). No display: replay_door_writes_its_file_2294 PASS (ALL PASS (0 checks)); a_replay_goes_on_where_its_session_went_on_2358 PASS (ALL PASS (3 checks)); doors_write_their_line_2359 PASS (ALL PASS (12 checks)); window_line_at_change_of_front_2313 PASS (ALL PASS (0 checks)). Session-log
+  arm: replay_door_writes_its_file_2294 PASS (ALL PASS (40 checks)); a_replay_goes_on_where_its_session_went_on_2358 PASS (ALL PASS (84 checks)); doors_write_their_line_2359 PASS (ALL PASS (29 checks)); window_line_at_change_of_front_2313 PASS (ALL PASS (74 checks)).
+- The quiz suite and `test_home_isolation`, no display: startup_quiz PASS (ALL PASS (843 checks)); home_isolation PASS (ALL PASS (123 checks)). The quiz suite on the display: startup_quiz PASS (ALL PASS (928 checks)).
+- Read for an inner stop and then run with no display alone: form_given_up_is_no_live_line_2329 PASS (ALL PASS (0 checks)); log_writes_name_once_2254 PASS (ALL PASS (9 checks)); new_tab_door_writes_its_line_2171 PASS (ALL PASS (8 checks)); replay_door_asks_once_over_unsaved_work_2240 PASS (ALL PASS (7 checks)); replay_says_refused_run_lines_2195 PASS (ALL PASS (2 checks)); replayed_quit_line_asks_2169 PASS (ALL PASS (13 checks)); tab_line_that_makes_none_stops_replay_2252 PASS (ALL PASS (12 checks)); way_down_that_stays_stops_replay_2253 PASS (ALL PASS (11 checks)); typed_replay_asks_at_quit_line_2229 PASS (ALL PASS (4 checks)).
+- `tclsh tests/headless/issue_stamp.tcl`: `ISSUE-STAMP: ok (0 problems)`. `check_lists.tcl`:
+  both lists whole, no duplicate, no stray entry, the bank complete.
+- An earlier run of the item's suite on the session-log arm (`o6/r_2363_logdir.out`) was
+  red in `XS`, `NH`, `NI`, `NJ` by the list written without its braces alone, and the
+  first display run of the new text (`o6/r_2363_disp.out`) in those and `NK1`; corrected,
+  the runs above are the record.
+
+## Not run, not driven
+
+- The suites that name `replay_action_log_run` or a `replay_` proc beyond the five above
+  (list `O/p21/o6/replay_named.txt`), the 220 on the session-log arm and the 30 in
+  neither list: not started (the driver runs the lists in the merge copy). Read for an
+  inner stop: `test_form_given_up_is_no_live_line_2329`, `test_log_writes_name_once_2254`,
+  `test_new_tab_door_writes_its_line_2171`,
+  `test_replay_door_asks_once_over_unsaved_work_2240`,
+  `test_replay_says_refused_run_lines_2195`, `test_replayed_quit_line_asks_2169`: no row
+  of theirs was found to hold an inner log that stops with the outer one going on, but
+  they were run on this text with no display alone (all PASS). A suite whose session replays a log that stops and
+  whose log is then given again would go red as `M4` did.
+- The mutants were run with no display alone: the sentence's words are held by the
+  display rows (`NB` to `NK2`) with no mutant of their own.
+- The stop at a quit line inside an inner log: not driven on this text (not changed).
+
+## The stop clause
+
+With this built, no road was found on which a line of a log is drawn, or closes or
+changes something, in a tab or window other than the session's where the code before the
+item did not: after any stop of an inner log nothing more of any log is carried out. What
+it costs is written in the issue file: a log of a session in which a replay stopped and
+the designer went on by hand now stops at the door's line (measured (a), row `M4`), and
+on the road of two sessions' names the replay stops where the session went on (Open 4).
+
+# Issue 2363, the door's line says where its session's replay stopped (20 December, from 08:47)
+
+Fourth part, on the door alone (`src/xschem.tcl`; no C file, nothing of the names kept
+for each file). It builds the driver's decision R9 of
+`/home/analog/gbs15/R15/rulings15_O6.md` (the driver's, not the user's own). The third
+part stands under it.
+
+## What is built
+
+- **The writer.** `replay_action_log_run`: where a door that is not given by a line of a
+  file ran a file that stopped (an error of a line; not the answered quit line), the
+  record it keeps for its line gains one word, `replay_ended_word` of `::replay_ended_at`:
+  the line's number, or `unknown`. The record is what every writer of the line passes to
+  `replay_door_line`: `::replay_door_rec_last` for `replay_dialog_line` (the menu's and
+  the palette's entry, `replay_action_log_dialog` typed), the argument of
+  `replay_door_typed_line` (the door typed alone; `door_typed_given_up`, the typed line
+  taken apart). `replay_action_log` typed by hand adds the word the same way before its
+  own call of `replay_door_typed_line`. How each learns the outcome: all three are called
+  after the file ran, with the record in hand. `replay_quit_line_under_way` (a session
+  that ends inside the replay) writes `::replay_dialog_rec`, set before the file runs: no
+  word, as before.
+- **The reader.** A fourth optional argument `at` of `replay_action_log_run`. Given by a
+  line of a file: the file stops at the line `at` names: answers 0, raises nothing; it
+  stops with no `at`, or another: the third part's stop, `replay_ended_sentence` naming
+  both lines where there are two; it runs to its end with an `at`: the stop with the
+  sentence that it ran to its end here and stopped at its line <m> in the session.
+- **Outside a replay** (pasted, typed, a script's call) the word is taken and compared
+  with nothing; the door writes its own line for what happens here.
+- The line: `replay_action_log_run <file> <bytes> <checksum> <line>`; a replay that ran
+  to its end writes `replay_action_log_run <file> <bytes> <checksum>` as before.
+
+## Rows, red first on the third part's text (`O/p21/red4/`)
+
+- The item's suite, no display: 4 FAILED (7 passed): `XA XC XD XW`. `XB` (another line
+  named) is green there for another reason: the older door refuses a fourth word, so the
+  log that holds the line stops; its mutant below shows the row.
+- `test_replay_door_writes_its_file_2294`, display: 6 FAILED (39 passed): `M3 M4 TS1 TS2
+  OS1 OS2`. `M4b` (the older form) is green on both texts, as it must be.
+- The display rows `NM NN NO NP` have the bodies of `XA XB XC XD`; they were not run on
+  the third part's text by themselves.
+- Rows: `M3` asserts the door's line with its word; `M4` is back to "ends as the session
+  ended"; `M4b` the older form (stops at the door's line); `TS1`/`TS2` the door typed
+  alone with a file that stops and its log given again; `OS1`/`OS2` the older command
+  typed alone; `TS3`/`TS4` the door inside a typed line of several commands; `XA`/`NM` (a); `XB`/`NN` (b, two lines named in the sentence); `XC`/`NO`
+  (c); `XD`/`NP` three deep, the middle door's line names the stop: goes on (`NJ`: it
+  does not: climbs); `XW` what the door keeps for its line (the word after a stop,
+  nothing after a whole run, its own word where it was given one). A replay that ran to
+  its end writes the line as before: rows `M1`, `P1`, `T1`, `T6`, `T8`, `O1` of issue
+  2294's suite, unchanged and green.
+
+## Mutants (`O/p21/o6/mut4.py`, no display; the text put back and compared after)
+
+- (a) the comparison out (always the stop): `XA XD` red.
+- (b) any word goes on: `XB` red.
+- (c) the stop of a log that runs to its end out: `XC` red.
+- the writer's word out: `XW` red.
+
+## The literal of the door's line beside a stop, suite by suite
+
+Turned: `test_replay_door_writes_its_file_2294` (`M3`, `M4`; `M4b`, `TS1` to `TS4`,
+`OS1`, `OS2` new). Read and left: `test_new_tab_door_writes_its_line_2171` (the line of a
+session that ends inside the replay: no word), `test_replayed_quit_line_asks_2169` and
+`test_replay_door_asks_once_over_unsaved_work_2240` (logs written by hand, their inner
+logs do not stop by an error), `test_form_given_up_is_no_live_line_2329` and
+`test_put_down_selects_2303` (they match `replay_action_log_run *`),
+`test_log_writes_name_once_2254` (it takes the record off the end of the line: a word
+after it would break that row if its session's replay stopped; it does not).
+
+## Runs (behind the guard, niced, one at a time, a private display)
+
+- The item's suite: no display `a_replay_goes_on_at_a_window_whose_name_is_shifted_2363 PASS (ALL PASS (11 checks))`; display `a_replay_goes_on_at_a_window_whose_name_is_shifted_2363 PASS (ALL PASS (53 checks))`; session-log arm `a_replay_goes_on_at_a_window_whose_name_is_shifted_2363 PASS (ALL PASS (53 checks))`.
+- `test_replay_door_writes_its_file_2294`: display `replay_door_writes_its_file_2294 PASS (ALL PASS (47 checks))`; no display `replay_door_writes_its_file_2294 PASS (ALL PASS (0 checks))`; session-log arm
+  `replay_door_writes_its_file_2294 PASS (ALL PASS (47 checks))`.
+- The suites of issues 2358, 2359, 2313, 2169, 2229, 2233, 2240, 2252 on the display: a_replay_goes_on_where_its_session_went_on_2358 PASS (ALL PASS (84 checks)); doors_write_their_line_2359 PASS (ALL PASS (12 checks)); window_line_at_change_of_front_2313 PASS (ALL PASS (74 checks)); replayed_quit_line_asks_2169 PASS (ALL PASS (32 checks)); typed_replay_asks_at_quit_line_2229 PASS (ALL PASS (21 checks)); session_ending_in_replay_writes_line_2233 PASS (ALL PASS (11 checks)); replay_door_asks_once_over_unsaved_work_2240 PASS (ALL PASS (44 checks)); tab_line_that_makes_none_stops_replay_2252 PASS (ALL PASS (38 checks)).
+- The same eight, the quiz suite and `test_home_isolation` with no display: a_replay_goes_on_where_its_session_went_on_2358 PASS (ALL PASS (3 checks)); doors_write_their_line_2359 PASS (ALL PASS (12 checks)); window_line_at_change_of_front_2313 PASS (ALL PASS (0 checks)); replayed_quit_line_asks_2169 PASS (ALL PASS (13 checks)); typed_replay_asks_at_quit_line_2229 PASS (ALL PASS (4 checks)); session_ending_in_replay_writes_line_2233 PASS (ALL PASS (2 checks)); replay_door_asks_once_over_unsaved_work_2240 PASS (ALL PASS (7 checks)); tab_line_that_makes_none_stops_replay_2252 PASS (ALL PASS (12 checks)); startup_quiz PASS (ALL PASS (843 checks)); home_isolation PASS (ALL PASS (123 checks)).
+- The quiz suite on the display: startup_quiz PASS (ALL PASS (928 checks)).
+- The eight on the session-log arm: a_replay_goes_on_where_its_session_went_on_2358 PASS (ALL PASS (84 checks)); doors_write_their_line_2359 PASS (ALL PASS (29 checks)); window_line_at_change_of_front_2313 PASS (ALL PASS (74 checks)); replayed_quit_line_asks_2169 PASS (ALL PASS (32 checks)); typed_replay_asks_at_quit_line_2229 PASS (ALL PASS (22 checks)); session_ending_in_replay_writes_line_2233 PASS (ALL PASS (12 checks)); replay_door_asks_once_over_unsaved_work_2240 PASS (ALL PASS (54 checks)); tab_line_that_makes_none_stops_replay_2252 PASS (ALL PASS (38 checks)).
+- `test_log_writes_name_once_2254` and `test_new_tab_door_writes_its_line_2171` on the
+  display: log_writes_name_once_2254 PASS (ALL PASS (10 checks)); new_tab_door_writes_its_line_2171 PASS (ALL PASS (8 checks)).
+- `test_replay_says_refused_run_lines_2195` and `test_put_down_selects_2303` on the
+  display: replay_says_refused_run_lines_2195 PASS (ALL PASS (11 checks)); put_down_selects_2303 PASS (ALL PASS (127 checks)).
+- `test_form_given_up_is_no_live_line_2329` on the display: form_given_up_is_no_live_line_2329 PASS (ALL PASS (57 checks)). The quiz suite on the
+  session-log arm: startup_quiz PASS (ALL PASS (928 checks)).
+- `tclsh tests/headless/issue_stamp.tcl`: `ISSUE-STAMP: ok (0 problems)`. `check_lists.tcl`:
+  both lists whole, no duplicate, no stray entry, the bank complete.
+
+## Not run
+
+- Every other suite that names `replay_action_log_run` or a `replay_` proc (list
+  `O/p21/o6/replay_named.txt`), the rest of the session-log arm's list and the suites in
+  neither list: not started.
+- The mutants on a display: the sentences of (b) and (c) are held by rows `NN` and `NO`
+  with no mutant of their own.
+
+## Choices
+
+- The word is the bare number of the line, `unknown` where the error names none;
+  `unknown` never matches (the stop).
+- The word names the line, not the reason of the stop (a Limit).
+- Outside a replay the word is taken and compared with nothing.
+- A log that ran to its end where a word is given still says `# replayed action log`
+  before the stop of the door's line.
+- Rows `TS3`, `TS4` of issue 2294's suite (the door inside a typed line of several
+  commands, with a file that stops) were added after the first runs; their red on the
+  third part's text is `red4/2294_final_standing_disp.out`.
+- The tip `replay-inner-stop-ends-outer-log` was changed so that its statement stays
+  true.
+
+# Issue 2363, what a line made is read when the line is back; the door's word before the answered quit line (20 December, from 12:31)
+
+Fifth part: `src/xschem.tcl`, one line of `src/scheduler.c`, the item's suite, the box's
+answer procs of issue 2358's suite (tests only), the issue file. It builds the driver's
+decisions R10 to R14 of `/home/analog/gbs15/R15/rulings15_O6.md` (the driver's, not the
+user's own) after a second reading of the fourth part. No commit.
+
+## Measured first
+
+- **The fourth part's text and binary, the new rows** (`O/p22/red5/rows_standing_*`): with
+  no display 1 FAILED of 13 (`XQ`); on the display 8 FAILED, 57 passed (`XQ HV1 HV2 HV3 NQ
+  QC QD QF`). `QC` and `QF` were red there by two faults of the rows themselves, found in
+  that run's reports and repaired before the green runs: a wire typed by hand that touched
+  a wire of the first session's log (the session joins the two, the replay does not: the
+  counts differ), and the window in front after a quit line answered Cancel (it leaves the
+  window it asked for in front). `XE` is green on that text: it is the row that was
+  missing, and it is proven by its mutant.
+- **Session > `Load State`** (`O/p22/o6/probe1_disp.out.why`, a probe suite made from the
+  suite's own parts, run once and removed): a state on disk whose `viewer` says a Waveforms
+  window is open, a log `ase::launch_for_current` / `ase::ui::load_state_replay <key>
+  <state>` / `xschem new_schematic made .x2.drw` / `xschem new_schematic switch .drw` /
+  `xschem new_schematic switch .x2.drw` / a wire. On the new text the door answers 0 and
+  the replay stops at `xschem new_schematic switch .x2.drw` with the sentence of the line
+  that brought a Waveforms window; the tabs are `.drw .x1.drw`, the bench has no wire. The
+  road can be driven by a row: it is row `HV4`. A Waveforms window carries its mark as
+  soon as `wviewer::open` returns, inside the line that brought it: the replay reads the
+  mark when the `made` line is read, visits no window and waits for no timer.
+- **The box that a late real key did not answer** (`O/p22/o6/probe3_disp.out.why`; three
+  second xschems, each the session of row `U` up to the close by the window's corner, the
+  first key withheld, every step written as it happened). The box of that close is Tk's
+  own message box (`.x2.__tk__messagebox`, OK and Cancel), not `ask_save`'s `.dialog`:
+  `ask_save_key` has no part in it. When the box is up Tk's keyboard is in its OK button
+  and the X server's keyboard is in the box's own window, and both are still there 1.5 s
+  later. (a) A real Return sent then, with no other step, answers the box. (b) After
+  `focus -force <the box's button>` it answers the box. (c) After `focus -force <the
+  box's top-level>` it does NOT: the keyboard leaves the button for the top-level
+  (`FocusOut .x2.__tk__messagebox.ok`, `FocusIn .x2.__tk__messagebox`), the real key
+  arrives there (`KeyPress W=.x2.__tk__messagebox K=Return`) and nothing is carried out:
+  Tk's message box carries Return out only where the keyboard is in one of its buttons
+  (`bind $w <Return> {if {[winfo class %W] in "Button TButton"} {%W invoke}}`,
+  `msgbox.tcl`), and its `<FocusOut>` rule takes the button's default mark away, so every
+  later key fails too. The main window's callback never saw the key (the box holds the
+  grab). That is why a second key after `focus -force $b` stood at the box in the rows
+  where a second window is closed by its corner. The same call was in the landed
+  `answer_next` for a box that Tk does not report the keyboard in after 15 looks.
+
+## What is built
+
+- **What a line made is read when the line is back** (`src/xschem.tcl`).
+  `replay_made_note` keeps every making of a line with its name and the engine's number;
+  `replay_made_here` (new) reads them when the `made` line is read: those still open by
+  name AND number that are no Waveforms window are the schematic tabs and windows the
+  line made, with the writer's own test (`log_front_due()`, `src/util.c`).
+  `replay_made_line` makes an entry only where that list holds exactly one; where it holds
+  none and the line brought a Waveforms window the reason kept for the name says so (`was
+  not made by the replay: the line before the line that named it brought a Waveforms
+  window here and made no schematic tab or window`). `replay_open_list()`
+  (`src/scheduler.c`) gives a fifth word for each open tab or window: 1 for a Waveforms
+  window. The replay visits no window and sets no timer.
+- **The door's word before the answered quit line.** `replay_action_log_run`: a file
+  given by a line of another file that ends at its answered quit line (asked and
+  answered Cancel, or an `exit force` refused) where the door's line holds a word raises
+  `replay_ended_sentence <file> end <word>`: that log ran to its end here and stopped at
+  that line in the session. With no word it answers 0 as before.
+- **The line a file stopped at** (`replay_ended_line`): the LAST `(file "<path>" line
+  <n>)` of the error's record, read line by line, the path taken whole between the first
+  and the last double quote of its line.
+- **The item's suite** (`tests/headless/test_a_replay_goes_on_at_a_window_whose_name_is_shifted_2363.tcl`):
+  rows `XE`, `XQ` (every arm), `HV1` to `HV4`, `NQ`, `QA` to `QF` (the display). Its home
+  row leaves out the one file `lane.display` at the top of the test home.
+- **The box's answer in the second xschems** (the item's suite, and the same procs in
+  `tests/headless/test_a_replay_goes_on_where_its_session_went_on_2358.tcl` as a change of
+  its own, `O/p22/b9.diff` against `ad64bbb83`): `answer_next` sends one real key and
+  `answer_again` looks 15 times, 100 ms apart; where the SAME box still stands (its path,
+  its X window, its text) the keyboard is asked for `box_kbd` of the box and the key is
+  sent again, at most 4 times; a box that stands after the last writes a line into the
+  second xschem's report. `box_kbd`: the widget of the box that has the keyboard, else
+  the one that had it last (`focus -lastfor`), else for Tk's message box its default
+  button; never that box's top-level. `answer_next` cancels a look that is pending. A key
+  is sent only while that box stands; the item's `answer_keys` (several boxes, one key
+  each) does the same.
+- **The issue file**: what a line made and when it is read; the Load State road; a log
+  written by the code before lands as it landed before (a Limit, with the measured road);
+  the door's word in the code before stops with Tcl's own sentence; the quit line's case
+  of the door's word; the Limits on a path with a newline and on a close answered Cancel.
+
+## Rows, red first on the fourth part's text
+
+- The whole suite on the fourth part's text AND binary (`O/p22/red5/rows_standing_*`,
+  the rows as first written): with no display 1 FAILED of 13: `XQ`; on the display 8
+  FAILED (57 passed): `XQ HV1 HV2 HV3 NQ QC QD QF` (`QC`, `QF` by the rows' own two
+  faults, above).
+- The rows as they stand, on the fourth part's Tcl text with the new binary (the fifth
+  word of the engine's list is not read by that text), the suite's short form on the
+  display (`O/p22/red5/mini_standing_disp.out`): 7 FAILED (42 passed): `XQ HV1 HV2 HV3
+  HV4 NQ QD`. `QA`, `QB`, `QC`, `QE`, `QF` are green there: they hold the sessions, the
+  same answers and the door's line with no word, which this part does not change; `XE`
+  is green there (its mutant below).
+- On the new text: no display ALL PASS (13 checks), the display ALL PASS (66 checks),
+  the session-log arm ALL PASS (66 checks).
+
+## Mutants (`O/p22/o6/mut5.py`; the built text put back and compared after)
+
+With no display, the whole suite, one mutant a run:
+
+| mutant | what it takes away | rows red |
+|---|---|---|
+| `m1` | an entry is live by its name alone (the engine's number not compared) | `XE` |
+| `m5` | the FIRST file of the error's record | `XQ` |
+| `mq` | a path that holds a double quote is not read | `XQ` |
+| `noraise` | the stop of an inner file does not raise | `XS XT XB` |
+| `noline` | the line a file ended at is not read | `XS XA XD XW XQ` |
+| `nodialog` | the dialog's line does not raise | `XT` |
+| `ma` | a word that names the same line still stops | `XA XD` |
+| `mb` | another line than the word's does not stop | `XB` |
+| `mc` | a log that ran to its end where a word is given does not stop | `XC` |
+| `mw` | the writer adds no word | `XW XQ` |
+
+On the display, the suite's short form (49 checks), mutants of different procs in one run:
+
+| mutants | what they take away | rows red |
+|---|---|---|
+| `r10a` + `r11` + `m1` | a Waveforms window is counted as made; the door's word is not compared at an answered quit line; an entry live by its name alone | `HV1 HV2 HV3 HV4` (`r10a`), `QD` (`r11`), `XE` (`m1`): 6 FAILED (43 passed) |
+| `r10b` | everything a line made is counted, open or not, Waveforms window or not | `HV1 HV2 HV3 HV4 NQ`: 5 FAILED (44 passed) |
+
+## The box's answer, proven by a variant (`O/p22/o6/variant.py`)
+
+The variant withholds the FIRST real key of every box (`answer_next`, and `answer_keys`
+in the item's suite): only a later look, 1.5 s after, can answer a box.
+
+In this copy (the item's code, issue 2358's suite with its rows as turned for this item):
+
+- VARIANT disp 2358: PASS ALL PASS (84 checks) (14:59:16)
+- VARIANT logdir 2358: PASS ALL PASS (84 checks) (15:08:26)
+- VARIANT disp 2363: PASS ALL PASS (66 checks) (15:27:07)
+- VARIANT logdir 2363: PASS ALL PASS (66 checks) (15:36:22)
+- with the first key sent (the suites as they are):
+  - new disp 2363: PASS ALL PASS (66 checks) (14:56:19)
+  - new logdir 2363: PASS ALL PASS (66 checks) (15:13:40)
+  - new disp 2358: PASS ALL PASS (84 checks) (15:16:20)
+  - new logdir 2358: PASS ALL PASS (84 checks) (15:18:55)
+  - new nogui 2358: PASS ALL PASS (3 checks) (15:18:56)
+
+Not measured: `b9.diff` alone on `ad64bbb83` (the landed product code and the landed
+rows); the procs do not read the product's code.
+
+## Runs (behind the guard, niced, one at a time, a private display; `O/p22/o6/chainF.verdict`, `chainG.verdict`)
+
+- test_startup_quiz disp: PASS ALL PASS (928 checks) (15:19:47)
+- test_replay_door_writes_its_file_2294 disp: PASS ALL PASS (47 checks) (15:20:05)
+- test_replay_door_writes_its_file_2294 logdir: PASS ALL PASS (47 checks) (15:20:26)
+- test_replayed_quit_line_asks_2169 disp: PASS ALL PASS (32 checks) (15:20:34)
+- test_home_isolation disp: PASS ALL PASS (123 checks) (15:21:29)
+- test_startup_quiz nogui: PASS ALL PASS (843 checks) (15:27:24)
+- test_replay_door_writes_its_file_2294 nogui: PASS ALL PASS (0 checks) (15:27:24)
+- test_replayed_quit_line_asks_2169 nogui: PASS ALL PASS (13 checks) (15:27:26)
+- test_replayed_quit_line_asks_2169 logdir: PASS ALL PASS (32 checks) (15:27:32)
+- test_doors_write_their_line_2359 disp: PASS ALL PASS (12 checks) (15:27:37)
+- test_window_line_at_change_of_front_2313 disp: PASS ALL PASS (74 checks) (15:28:06)
+- test_typed_replay_asks_at_quit_line_2229 disp: PASS ALL PASS (21 checks) (15:28:07)
+- test_log_lines_replay_as_the_session_went_2232 disp: PASS ALL PASS (8 checks) (15:28:09)
+- test_session_ending_in_replay_writes_line_2233 disp: PASS ALL PASS (11 checks) (15:28:14)
+- test_replay_door_asks_once_over_unsaved_work_2240 disp: PASS ALL PASS (44 checks) (15:28:20)
+- test_tab_line_that_makes_none_stops_replay_2252 disp: PASS ALL PASS (38 checks) (15:28:32)
+- test_doors_write_their_line_2359 logdir: PASS ALL PASS (29 checks) (15:28:51)
+- test_window_line_at_change_of_front_2313 logdir: PASS ALL PASS (74 checks) (15:29:19)
+- test_typed_replay_asks_at_quit_line_2229 logdir: PASS ALL PASS (22 checks) (15:29:20)
+- test_log_lines_replay_as_the_session_went_2232 logdir: PASS ALL PASS (62 checks) (15:29:56)
+- test_session_ending_in_replay_writes_line_2233 logdir: PASS ALL PASS (12 checks) (15:30:01)
+- test_replay_door_asks_once_over_unsaved_work_2240 logdir: PASS ALL PASS (54 checks) (15:30:09)
+- test_tab_line_that_makes_none_stops_replay_2252 logdir: PASS ALL PASS (38 checks) (15:30:19)
+- test_doors_write_their_line_2359 nogui: PASS ALL PASS (12 checks) (15:30:23)
+- test_window_line_at_change_of_front_2313 nogui: PASS ALL PASS (0 checks) (15:30:23)
+- test_typed_replay_asks_at_quit_line_2229 nogui: PASS ALL PASS (4 checks) (15:30:24)
+- test_log_lines_replay_as_the_session_went_2232 nogui: PASS ALL PASS (9 checks) (15:30:25)
+- test_session_ending_in_replay_writes_line_2233 nogui: PASS ALL PASS (2 checks) (15:30:25)
+- test_replay_door_asks_once_over_unsaved_work_2240 nogui: PASS ALL PASS (7 checks) (15:30:26)
+- test_tab_line_that_makes_none_stops_replay_2252 nogui: PASS ALL PASS (12 checks) (15:30:28)
+- test_startup_quiz logdir: PASS ALL PASS (928 checks) (15:31:07)
+- `tclsh tests/headless/issue_stamp.tcl`: `ISSUE-STAMP: ok (0 problems)`. `check_lists.tcl`: both lists whole, no duplicate, no stray entry, the bank complete.
+- The guard held every start from 13:10 to 14:50 (`ok_to_run: waited 6001 s`).
+
+## Not run
+
+- `b9.diff` alone on `ad64bbb83` (the landed product code and rows): not run; the variant
+  and the regular runs are of this copy.
+- The whole regression: not run. `test_snprintf_fmt_1608`: not run (`src/util.c` is not
+  changed by this part).
+- The display mutants one by one, and on the whole suite: run two and three in one run
+  on the suite's short form.
+- Session > `Load State` by its menu entry's click: not driven (the door's command as a
+  line of a log, row `HV4`).
+- Every other suite that names a `replay_` proc, and the suites in neither list: not
+  started.
+
+## The stop clauses
+
+- The replay visits no other window and sets no timer to learn what a line made: the
+  mark of a Waveforms window is read from the engine's list of what is open, where the
+  window stands, when the `made` line is read.
+- A door's line with no word is read as before (rows `QE`, `QF`; row `Q15` of issue
+  2169's suite): no log that the landed code replays to its end and whose session ended
+  there is stopped.
+- Rows of landed suites that turned: none. Issue 2358's suite (3, 84, 84 checks), issue 2294's (0, 47, 47) and issue 2169's (13, 32, 32) pass as they stood on the three arms.
+
+## Choices
+
+- The engine's list of what is open gains a fifth word (one line of C) for the Waveforms
+  window's mark; the sheet's label in that list is not read for it.
+- A line that brought a Waveforms window and made no schematic tab or window has a reason
+  of its own in the sentence; a line that made nothing keeps the one it had.
+- The door's word is compared at both ends of an answered quit line: the box answered
+  Cancel, and an `exit force` line that was refused.
+- `replay_ended_line` reads the error's record line by line; a path that holds a newline
+  gives no line (`unknown`, a Limit in the issue file).
+- In the real sessions of rows `QA` to `QF` the sheets are marked saved by a script's call
+  before File > `Quit Xschem` is given by its command, so that the quit asks nothing in
+  the session that writes the log; the boxes at the replays are the product's own,
+  answered by real keys.
+- The Load State road is driven by the door's command as a line of a log
+  (`ase::ui::load_state_replay <key> <state>`), with a state written by `ase::state_save`;
+  the menu's entry was not clicked.
+- The box's answer: a box is the same box by its path, its X window and its text; the
+  key is sent again at most 4 times, 1.5 s apart; where it never answers, the second
+  xschem's report says so and the row falls by its own timeout, as before.
+- `pass5.diff` holds the change of issue 2358's suite too (the same lines as `b9.diff`).
+- The mutants on a display were run on a short form of the suite (its first real-session
+  rows `W` to `S` left out; made by `O/p22/o6/gen_mini.py`, removed after), two or three
+  mutants of different procs in one run.
+
+# Issue 2363, the sentence at a quit line that is not carried out (20 December, from 16:13)
+
+Sixth part, small: the quit-line arm of `replay_action_log_run` (`src/xschem.tcl`), four
+rows of the item's suite, the issue file, and the number recorded as taken. It builds
+the decisions R15 to R17 of `/home/analog/gbs15/R15/rulings15_O6.md` (the batch's, not
+the user's own) after the closing read.
+
+## What is built
+
+- A door's line with a word, and a file that ends at a quit line that is not carried out
+  (asked and answered so that xschem stays, or an `xschem exit force` refused): the door
+  has both numbers (`::replay_ended_at`, the word). The quit line AFTER the word's line:
+  `replay_ended_sentence <path> end <word>`, as it was. BEFORE it: `replay_ended_sentence
+  <path> <n> <word>`, the sentence of two lines. The stop itself is as it was.
+- **Chosen, at the word's line:** the stop at that line meets the door's line; the door
+  says nothing more, answers 0 and the file that holds the door's line goes on (the same
+  comparison as for a stop by an error).
+- **Chosen, where a number is not known** (the error's record names no line, or the word
+  is `unknown`): the sentence of two lines, which then reads `before its last line` or `at
+  a line that is not known`; it claims no line carried out beyond the session's.
+- The issue file: the cases of a quit line under the door's word, the choice at a refused
+  `xschem exit force`, "ran past the line it names" only where the quit line stands after
+  it; no path outside the tree (the five looks are named by what they showed; the folder
+  of the first probes is not named); two sentences that named a role of the batch are
+  reworded, one of them in issue 2358's file.
+
+## Rows, red first on the text as it stood (`O/p23/red6_mini_disp.out`, the suite's short form on the display)
+
+3 FAILED (50 passed): `QG` (a refused `xschem exit force` as the inner log's line 2, the
+word 3: the sentence said that the log ran to its end), `QH` (the word 2: the door's line
+stopped), `QJ` (a quit line that asks, answered Cancel by a real key, line 2, the word
+3). `QI` (the word 1, the refused line after it) is green there and stays green. On the
+new text all four are green.
+
+## Runs (behind the guard, niced, one at a time, a private display; `O/p23/chain6.verdict`)
+
+- test_a_replay_goes_on_at_a_window_whose_name_is_shifted_2363 nogui: PASS ALL PASS (13 checks) (16:18:00)
+- test_a_replay_goes_on_at_a_window_whose_name_is_shifted_2363 disp: PASS ALL PASS (70 checks) (16:22:46)
+- test_replayed_quit_line_asks_2169 disp: PASS ALL PASS (32 checks) (16:22:52)
+- test_replayed_quit_line_asks_2169 nogui: PASS ALL PASS (13 checks) (16:22:53)
+- test_replay_door_writes_its_file_2294 disp: PASS ALL PASS (47 checks) (16:23:03)
+- test_window_line_at_change_of_front_2313 disp: PASS ALL PASS (74 checks) (16:23:25)
+- test_snprintf_fmt_1608 nogui: PASS ALL PASS (48 checks) (16:23:29)
+- test_issue_stamp nogui: PASS ALL PASS (102 checks) (16:23:38)
+- test_startup_quiz nogui: PASS ALL PASS (843 checks) (16:23:50)
+- test_startup_quiz disp: PASS ALL PASS (928 checks) (16:24:29)
+- test_a_replay_goes_on_where_its_session_went_on_2358 nogui: PASS ALL PASS (3 checks) (16:24:29)
+- test_a_replay_goes_on_where_its_session_went_on_2358 disp: PASS ALL PASS (84 checks) (16:26:38)
+- test_a_replay_goes_on_at_a_window_whose_name_is_shifted_2363 logdir: PASS ALL PASS (70 checks) (16:31:25)
+- `tclsh /home/analog/gbs15/R15/check_lists.tcl`: both lists whole, no duplicate, no stray entry, the bank complete. `tclsh tests/headless/issue_stamp.tcl`: `ISSUE-STAMP: ok (0 problems)`.
+
+## Not run
+
+- The whole regression. The mutants of the parts before (their anchors in the quit-line arm moved with this part).
+- The session-log arm of the neighbours (run in the part before); the variant with the first key withheld (the box procs are not changed by this part).
+- The two cases chosen where a number is not known have no row: the code is read, not driven.

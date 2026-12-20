@@ -10098,6 +10098,100 @@ static int replay_place_line(Tcl_Interp *interp, int argc, const char *argv[], c
   return rc;
 }
 
+/* issue 2363: the tabs and windows open here, for the replay's entries (xschem.tcl): a Tcl list
+ * of {name, the window's own number, the sheet it shows, 1 where that sheet was never saved,
+ * 1 where it is a Waveforms window}; a Waveforms window shows no sheet. The last element is
+ * the test of the log's writer (log_front_due(), util.c), read here where each window
+ * stands: the replay counts as made by a line what the writer counts, a schematic tab or
+ * window (replay_made_line, xschem.tcl). The caller frees the string with Tcl_Free(). */
+static char *replay_open_list(void)
+{
+  Xschem_ctx **sx = get_save_xctx();
+  Tcl_DString ds;
+  char *res;
+  int k;
+  Tcl_DStringInit(&ds);
+  for(k = -1; k < MAX_NEW_WINDOWS; ++k) {
+    Xschem_ctx *c = k < 0 ? xctx : sx[k]; /* the window in front first: it may be the only one */
+    const char *sh;
+    char num[32];
+    if(!c || (k >= 0 && c == xctx) || !c->current_win_path) continue;
+    sh = (c->wave_viewer || !c->sch[c->currsch]) ? "a Waveforms window" : c->sch[c->currsch];
+    my_snprintf(num, S(num), "%d", c->window_number);
+    Tcl_DStringStartSublist(&ds);
+    Tcl_DStringAppendElement(&ds, c->current_win_path);
+    Tcl_DStringAppendElement(&ds, num);
+    Tcl_DStringAppendElement(&ds, sh);
+    Tcl_DStringAppendElement(&ds, (!c->wave_viewer && is_untitled_basename(sh)) ? "1" : "0");
+    Tcl_DStringAppendElement(&ds, c->wave_viewer ? "1" : "0");
+    Tcl_DStringEndSublist(&ds);
+  }
+  res = Tcl_Alloc((unsigned int)Tcl_DStringLength(&ds) + 1);
+  strcpy(res, Tcl_DStringValue(&ds));
+  Tcl_DStringFree(&ds);
+  return res;
+}
+
+/* ISSUE 2363 -- A LINE OF THE DOOR THAT NAMES A PLACE WHOSE NAME THE REPLAY HOLDS IS CARRIED TO
+ * THE TAB OR WINDOW THE REPLAY MADE FOR THAT NAME. The log's `xschem new_schematic made
+ * <name>` line (log_made_write(), util.c) gave the replay an entry: the session's name
+ * beside the name here (replay_made_line, xschem.tcl). argv[at] is the place a line names.
+ * replay_name_line (xschem.tcl) answers {} for a name it holds no entry for (the line then
+ * goes on as it did: 0 is returned), raises where the replay stops (-1; the result is the
+ * sentence), and else answers the name here: the line is given again with that name in the
+ * place of the log's (`replay_mapped` tells the call below that its place needs no further
+ * proof), its outcome is told to replay_name_done, an error is said with the line as the log
+ * has it (replay_name_failed), and 1 is returned with the line's own code in *rc.
+ * `sheet`: the file a window's line names, else "". */
+static int replay_mapped = 0;
+static int replay_name_line(Tcl_Interp *interp, int argc, const char *argv[], int at, const char *sub,
+                            const char *sheet, int *rc)
+{
+  const char *av[7], **av2;
+  char *ln, *open, *cmd, *here, *res;
+  int k, code;
+  ln = Tcl_Merge(argc, argv);
+  open = replay_open_list();
+  av[0] = "replay_name_line"; av[1] = ln; av[2] = sub; av[3] = argv[at]; av[4] = sheet;
+  av[5] = (sheet[0] && is_untitled_basename(sheet)) ? "1" : "0"; av[6] = open;
+  cmd = Tcl_Merge(7, av);
+  code = Tcl_EvalEx(interp, cmd, -1, 0);
+  Tcl_Free(cmd);
+  Tcl_Free(open);
+  if(code != TCL_OK) { Tcl_Free(ln); return -1; }
+  if(!Tcl_GetStringResult(interp)[0]) { Tcl_Free(ln); Tcl_ResetResult(interp); return 0; }
+  here = NULL;
+  my_strdup(_ALLOC_ID_, &here, Tcl_GetStringResult(interp));
+  av2 = my_malloc(_ALLOC_ID_, sizeof(char *) * (size_t)argc);
+  for(k = 0; k < argc; ++k) av2[k] = (k == at) ? here : argv[k];
+  cmd = Tcl_Merge(argc, av2);
+  my_free(_ALLOC_ID_, &av2);
+  replay_mapped = 1;
+  *rc = Tcl_EvalEx(interp, cmd, -1, 0);
+  replay_mapped = 0;
+  Tcl_Free(cmd);
+  res = NULL;
+  my_strdup(_ALLOC_ID_, &res, Tcl_GetStringResult(interp));
+  open = replay_open_list();
+  if(*rc == TCL_OK) {
+    av[0] = "replay_name_done"; av[1] = sub; av[2] = argv[at]; av[3] = open;
+    cmd = Tcl_Merge(4, av);
+    Tcl_EvalEx(interp, cmd, -1, 0);
+    Tcl_Free(cmd);
+    Tcl_SetResult(interp, res ? res : "", TCL_VOLATILE);
+  } else {
+    av[0] = "replay_name_failed"; av[1] = ln; av[2] = sub; av[3] = argv[at]; av[4] = here; av[5] = res ? res : "";
+    cmd = Tcl_Merge(6, av);
+    if(Tcl_EvalEx(interp, cmd, -1, 0) != TCL_OK) Tcl_SetResult(interp, res ? res : "", TCL_VOLATILE);
+    Tcl_Free(cmd);
+  }
+  Tcl_Free(open);
+  Tcl_Free(ln);
+  my_free(_ALLOC_ID_, &here);
+  my_free(_ALLOC_ID_, &res);
+  return 1;
+}
+
 static int replay_close_stop(Tcl_Interp *interp, const char *win, const char *why)
 {
   const char *live = Tcl_GetVar(interp, "replay_quit(live)", TCL_GLOBAL_ONLY);
@@ -12539,6 +12633,11 @@ static int xschem_cmds_n(Tcl_Interp *interp, int argc, const char *argv[], int *
      *              where Tools > Replay action log runs the line, the tab or window of that
      *              name must show 'file' here; where no other one shows it, the line proves
      *              that name for the lines after it (issue 2358).
+     *     made: written by the session log right after the line of a door that made a tab
+     *              or window, where a Waveforms window took a place: win_path is the name
+     *              that tab or window had in the session. Where Tools > Replay action log
+     *              runs the line, the lines after it that name win_path go to the tab or
+     *              window the line before it made here (issue 2363). Else it does nothing.
      *   Main window/tab has win_path set to .drw,
      *   Additional windows/tabs have win_path set to .x1.drw, .x2.drw and so on...
      */
@@ -12546,6 +12645,7 @@ static int xschem_cmds_n(Tcl_Interp *interp, int argc, const char *argv[], int *
     {
       int r = -1;
       int dr = 1;
+      int mapped_call; /* issue 2363: this call is a line given again with the name its place has here */
       char s[20];
       if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
       /* ISSUE 2232 -- A SUB-WORD THAT NEEDS A WINDOW'S NAME AND WAS GIVEN NONE ANSWERS AN ERROR.
@@ -12556,7 +12656,8 @@ static int xschem_cmds_n(Tcl_Interp *interp, int argc, const char *argv[], int *
        * ended xschem the same way, so it is answered the same way at all four. */
       if(argc > 2 && (argc == 3 || !argv[3][0]) && /* argc > 2: no sub-word at all reads no argv[3] */
                       (!strcmp(argv[2], "switch") || !strcmp(argv[2], "switch_no_tcl_ctx") ||
-                       !strcmp(argv[2], "destroy") || !strcmp(argv[2], "detach"))) {
+                       !strcmp(argv[2], "destroy") || !strcmp(argv[2], "detach") ||
+                       !strcmp(argv[2], "made"))) { /* issue 2363: `made` names a tab or window too */
         Tcl_ResetResult(interp);
         Tcl_AppendResult(interp, "xschem new_schematic ", argv[2], ": the name of a tab or window is "
           "needed after it (xschem tab_list shows the names). Nothing was changed.", NULL);
@@ -12592,15 +12693,52 @@ static int xschem_cmds_n(Tcl_Interp *interp, int argc, const char *argv[], int *
        * xschem.tcl; log_front_due(), util.c) end it with the word `sheet`. While the replay
        * door runs a file, every line of the file that names a place is first shown to
        * replay_place_line(): where it raises, the replay stops. */
+      /* ISSUE 2363 -- `xschem new_schematic made <name>` IS THE LINE THE SESSION LOG WRITES RIGHT
+       * AFTER THE LINE OF A DOOR THAT MADE A TAB OR WINDOW, in an xschem where a Waveforms
+       * window took a place (log_made_write(), util.c): <name> is the name that tab or window
+       * had in the session. As a line of a file the replay door runs it makes the replay's
+       * entry for that name (replay_made_line, xschem.tcl: the name here is the one the engine
+       * gave the tab or window the line before made; where it raises the replay stops), and
+       * every later line of the file that names <name> is carried to that tab or window
+       * (replay_name_line(), above). Anywhere else (typed by hand, a script, a sourced file)
+       * it changes nothing and answers the count of tabs and windows, as the code before this
+       * issue answered a word it did not know. */
+      mapped_call = replay_mapped;
+      replay_mapped = 0;
+      if(argc > 3 && !strcmp(argv[2], "made")) {
+        if(replay_line_of_door(interp)) {
+          const char *av[4];
+          char *ln = Tcl_Merge(argc, argv), *open = replay_open_list(), *cmd;
+          int code;
+          av[0] = "replay_made_line"; av[1] = ln; av[2] = argv[3]; av[3] = open;
+          cmd = Tcl_Merge(4, av);
+          code = Tcl_EvalEx(interp, cmd, -1, 0);
+          Tcl_Free(cmd);
+          Tcl_Free(open);
+          Tcl_Free(ln);
+          if(code != TCL_OK) return TCL_ERROR;
+        }
+        my_snprintf(s, S(s), "%d", get_window_count());
+        Tcl_SetResult(interp, s, TCL_VOLATILE);
+        return TCL_OK;
+      }
       if(argc > 2 && (!strcmp(argv[2], "destroy_all") || (argc > 3 && !strcmp(argv[2], "switch") &&
          !strcmp(argv[3], "previous"))) && replay_order_line(interp, argv[2][0] == 'd' ?
          "xschem new_schematic destroy_all" : "xschem new_schematic switch previous") != TCL_OK)
         return TCL_ERROR;
-      if(argc > 3 && strcmp(argv[3], "previous") && (!strcmp(argv[2], "switch") ||
+      if(!mapped_call && argc > 3 && strcmp(argv[3], "previous") && (!strcmp(argv[2], "switch") ||
          !strcmp(argv[2], "switch_no_tcl_ctx") || !strcmp(argv[2], "destroy") ||
-         !strcmp(argv[2], "detach")) && replay_line_of_door(interp) &&
-         replay_place_line(interp, argc, argv, argv[2], argv[3], (argc > 5 && !strcmp(argv[2], "switch") &&
+         !strcmp(argv[2], "detach")) && replay_line_of_door(interp)) {
+        /* issue 2363: a name the replay holds an entry for goes to the entry's tab or window,
+         * and needs no further proof of its place; any other name goes as it did */
+        int rc2 = TCL_OK;
+        int held = replay_name_line(interp, argc, argv, 3, argv[2],
+                     (argc > 4 && !strcmp(argv[2], "switch")) ? argv[4] : "", &rc2);
+        if(held < 0) return TCL_ERROR;
+        if(held > 0) return rc2;
+        if(replay_place_line(interp, argc, argv, argv[2], argv[3], (argc > 5 && !strcmp(argv[2], "switch") &&
            !strcmp(argv[5], "sheet")) ? argv[4] : "") != TCL_OK) return TCL_ERROR;
+      }
       if(argc > 3 && !strcmp(argv[2], "switch") && strcmp(argv[3], "previous")) {
         int here = xctx->current_win_path && !strcmp(argv[3], xctx->current_win_path);
         int n = here ? 0 : get_tab_or_window_number(argv[3]);
@@ -18385,9 +18523,19 @@ static int xschem_cmds_s(Tcl_Interp *interp, int argc, const char *argv[], int *
         return TCL_ERROR;
       }
       /* issue 2358: at the replay's door as the line `xschem new_schematic switch <place>` */
-      if(strcmp(argv[2], "previous") ? (replay_line_of_door(interp) &&
-           replay_place_line(interp, argc, argv, "switch", argv[2], "") != TCL_OK) :
-         replay_order_line(interp, "xschem switch previous") != TCL_OK) return TCL_ERROR;
+      if(!strcmp(argv[2], "previous")) {
+        if(replay_order_line(interp, "xschem switch previous") != TCL_OK) return TCL_ERROR;
+      } else {
+        int mapped_call = replay_mapped; /* issue 2363: as at `xschem new_schematic switch <place>` */
+        replay_mapped = 0;
+        if(!mapped_call && replay_line_of_door(interp)) {
+          int rc2 = TCL_OK;
+          int held = replay_name_line(interp, argc, argv, 2, "switch", "", &rc2);
+          if(held < 0) return TCL_ERROR;
+          if(held > 0) return rc2;
+          if(replay_place_line(interp, argc, argv, "switch", argv[2], "") != TCL_OK) return TCL_ERROR;
+        }
+      }
       r = new_schematic("switch", argv[2], NULL, 1);
       Tcl_SetResult(interp, my_itoa(r), TCL_VOLATILE);
     }

@@ -3150,6 +3150,19 @@ int no_place_left(int say)
 /* dr: 1 : draw
        2 : draw without doing a fullzoom
 */
+/* issue 2363: a tab or window made while Tools > `Replay action log...` runs a file is told to
+ * the replay with the name and the number the engine gave it (replay_made_note, xschem.tcl):
+ * the log's next line may say which name that one had in the session. The number is the
+ * window's own (assign_window_number()), which no later tab or window is given again. */
+static void replay_made_tell(const char *path)
+{
+  const char *live = Tcl_GetVar(interp, "replay_quit(live)", TCL_GLOBAL_ONLY);
+  char num[32];
+  if(!live || !atoi(live) || !path || !path[0]) return;
+  my_snprintf(num, S(num), "%d", xctx->window_number);
+  tclvareval("catch {replay_made_note {", path, "} ", num, "}", NULL);
+}
+
 static void create_new_window(int *window_count, const char *win_path, const char *fname, int dr)
 {
   double save_lw = xctx->lw;
@@ -3308,6 +3321,7 @@ static void create_new_window(int *window_count, const char *win_path, const cha
      * the canvas, so focusing the frame would swallow CTRL-W/CTRL-Q/f etc. */
     tclvareval("focus -force ", window_path[n], NULL);
   }
+  replay_made_tell(window_path[n]); /* issue 2363 */
 }
 
 /* non NULL and not empty noconfirm is used to avoid warning for duplicated filenames */
@@ -3460,6 +3474,7 @@ static void create_new_tab(int *window_count, const char *noconfirm, const char 
   }
   tcleval("tab_queue STORE");
   /* xctx->pending_fullzoom=1; */
+  replay_made_tell(win_path); /* issue 2363 */
 }
 
 /* Detach an existing TAB into its own top-level window. The context (schematic

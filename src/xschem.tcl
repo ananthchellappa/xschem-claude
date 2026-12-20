@@ -27449,6 +27449,7 @@ proc replay_door_line {path rec} { return [concat [list replay_action_log_run $p
 # the one seam the menu's door, the typed command and a script share.
 proc replay_action_log {file {src {}} {bytes {}}} {
   if {$src eq {}} { set src $file }
+  set ::replay_ended_at {}
   if {[replay_of_itself $file $bytes]} { return {} }
   set typed_ [replay_action_log_asks]
   ## issue 2240: typed by hand over unsaved work, the door's one question first (a file that
@@ -27475,7 +27476,8 @@ proc replay_action_log {file {src {}} {bytes {}}} {
   if {$bytes eq {}} { catch {set bytes [file size $src]} }
   xschem log_action -suppress push
   lappend ::replay_files_under_way [list [replay_file_id $file] $bytes]
-  set rc [catch {uplevel #0 [list source $src]} res]
+  set rc [catch {uplevel #0 [list source $src]} res ropts_]
+  set ::replay_ended_at [expr {$rc ? [replay_ended_line $ropts_] : {}}]   ;# issue 2363: the line it ended at
   set ::replay_files_under_way [lrange $::replay_files_under_way 0 end-1]
   xschem log_action -suppress pop
   if {![llength $::replay_files_under_way] && [info exists ::has_x] && $::has_x} { catch {xschem redraw} }
@@ -27483,6 +27485,7 @@ proc replay_action_log {file {src {}} {bytes {}}} {
   if {$typed_} { set stopped_ [replay_quit_disarm $quit_] ; replay_runs_door_ended $runs_ $file }
   if {$hand_} {
     set ::replay_dialog_rec $wasr_ ; set ::replay_dialog_file $wasf_ ; set ::replay_dialog_press $wasp_
+    if {$rc && !$stopped_} { lappend rec_ [replay_ended_word $::replay_ended_at] }   ;# issue 2363
     catch {replay_door_typed_line 1 $file $rec_ replay_action_log}
   }
   if {$stopped_ && $rc} {
@@ -27722,7 +27725,7 @@ proc replay_kb_back_late {home t0} {
     replay_kb_give $home
   }
 }
-proc replay_action_log_run {path {bytes {}} {sum {}}} {
+proc replay_action_log_run {path {bytes {}} {sum {}} {at {}}} {
   if {$path eq {}} { return 0 }                   ;# chooser cancelled -- not a failure
   ## issue 2294: `inside_`: this call is made while a log is being given again; `typed_`: it is
   ## a line a hand typed in the Command window (the door writes its own line: replay_door_typed_line)
@@ -27800,6 +27803,8 @@ proc replay_action_log_run {path {bytes {}} {sum {}}} {
     catch {unset ::replay_log_copy_of([file normalize $src_])}
   }
   set ::replay_dialog_rec $wasr_ ; set ::replay_dialog_file $wasf_ ; set ::replay_dialog_press $wasp_
+  ## issue 2363: the line a person's door writes says where its file stopped
+  if {!$inside_ && $rc && !$stopped} { lappend rec_ [replay_ended_word $::replay_ended_at] }
   if {!$inside_} { set ::replay_door_rec_last $rec_ }
   if {$typed_} { catch {replay_door_typed_line 1 $path $rec_} }
   if {$rc} {
@@ -27807,15 +27812,86 @@ proc replay_action_log_run {path {bytes {}} {sum {}}} {
       # issue 2169: the file's quit line asked and xschem did not end: one sentence, said
       # the way the door says its other outcomes (the Command window; issue 1619, Open 4)
       if {$stopped == 1} { catch { ciw_echo "# replay stopped at the quit line of {$path}: $res" error } }
+      ## issue 2363: a door's line that says where its session's replay stopped is met by a
+      ## stop at that line alone. A quit line that was not carried out AFTER that line: the
+      ## file ran past it (the sentence of a file that ran to its end). BEFORE it, or where
+      ## one of the two lines is not known: the sentence of two lines, which claims no line
+      ## carried out beyond the session's. AT it: the door's line is met
+      if {$inside_ && $at ne {} && $at ne $::replay_ended_at} {
+        set n_ $::replay_ended_at
+        if {[string is integer -strict $at] && [string is integer -strict $n_] && $n_ > $at} { set n_ end }
+        return -code error [replay_ended_sentence $path $n_ $at]
+      }
       return 0
     }
     catch { ciw_echo [replay_stop_line $path $res] }
     catch { ciw_echo "# (lines before the failing one have already been applied; undo is per line)" }
     catch { replay_stop_front }   ;# issue 2252: the stop is said where the designer looks
+    ## issue 2363: given by a line of a file, the stop is that line's stop in its own file,
+    ## but for a file that stopped at the line the door's line says it stopped at in the session
+    if {$inside_ && ($at eq {} || $at ne $::replay_ended_at)} { return -code error [replay_ended_sentence $path $::replay_ended_at $at] }
     return 0
   }
   catch { ciw_echo "# replayed action log {$path}" }
+  if {$inside_ && $at ne {}} { return -code error [replay_ended_sentence $path end $at] }   ;# issue 2363
   return 1
+}
+## Issue 2363: A FILE THAT STOPS ENDS THE FILE THAT GAVE IT. A line `replay_action_log_run
+## <file> ...` of a log gives another log again. Where that other log stopped at one of its
+## lines, its own stop was said and the door answered 0, so the file that held the door's
+## line went on: its later lines were carried out on a sheet, and in a tab or window, that
+## the session had reached only through the lines that were now not carried out. Now the
+## door's line stops as well, with one sentence in the Command window, in the form of the
+## door's other stops: the door's line, the line the other log stopped at, that no later
+## line was carried out, and what to do. It climbs: the file further out stops the same
+## way, up to the door a person gave. That door answers 0 as before and raises nothing.
+## Not changed: a stop at a quit line that a person answered (issue 2169), after which the
+## file that gave the log goes on as before, where the door's line has no word (below).
+## THE DOOR'S LINE SAYS WHERE ITS SESSION'S REPLAY STOPPED. A session in which a replay
+## stopped holds the door's line all the same, followed by what the designer did by hand
+## after the stop: that log given again has to go on past the door's line, as the session
+## did. So where the file a person's door ran stopped at one of its lines, the door's line
+## carries one more word after the record, the number of that line (`unknown` where the
+## error's record names none): `replay_action_log_run <file> <bytes> <checksum> <line>`.
+## A file that ran to its end, and one that stopped at an answered quit line, write the
+## line with no such word, as before. Every writer of the line takes it from the record
+## (replay_door_line). Read inside a file:
+##   the file stops at the line the word names: its stop is said, the door answers 0 and
+##     raises nothing, and the file that holds the door's line goes on, as the session did;
+##   the file stops and the door's line has no word, or names another line: the door's
+##     line stops as above, the sentence naming both lines where there are two;
+##   the file runs to its end and the door's line has a word: the door's line stops, the
+##     sentence saying that the file ran to its end here and where it stopped in the session;
+##   the file ends at a quit line that is not carried out (asked and answered so that xschem
+##     stays, or an `xschem exit force` refused) and the door's line has a word: the word is
+##     compared before that answer ends the matter. After the line the word names the file
+##     ran past it (the sentence above); before it, the sentence of two lines; at it the
+##     door's line is met and the file that holds it goes on.
+## A log written before this by a session whose replay stopped has no word: it stops at
+## the door's line. Given by a person or a script outside a replay the word is taken and
+## compared with nothing.
+proc replay_ended_word {n} { return [expr {$n eq {} ? {unknown} : $n}] }
+## replay_ended_line: the line of the file given to `source` at which it ended, from the
+## error's own record: of the lines `(file "<path>" line <n>)` there the last is the file
+## `source` was given (a file that one of its lines sourced stands before it), and a path
+## may hold a double quote (the line is read whole); {} where that record names none.
+proc replay_ended_line {opts} {
+  set n {}
+  if {[dict exists $opts -errorinfo]} {
+    foreach {all f n} [regexp -all -inline -line {^[ \t]*\(file "(.*)" line ([0-9]+)\)$} [dict get $opts -errorinfo]] {}
+  }
+  return $n
+}
+proc replay_ended_sentence {path n {at {}}} {
+  set was [expr {[string is integer -strict $at] ? "at its line $at" : {at a line that is not known}}]
+  if {$n eq {end}} {
+    return [replay_stop_sentence replay_action_log_run $path "that log ran to its end here, and in the session that wrote this log it stopped $was" {lines of it were carried out here that the session never carried out} {compare this xschem with the session's, then do the rest by hand.}]
+  }
+  set here [expr {$n eq {} ? {before its last line} : "at its line $n"}]
+  if {$at eq {}} {
+    return [replay_stop_sentence replay_action_log_run $path "that log stopped $here" {its own sentence is above} {do the rest by hand, from the line after the one that log stopped at.}]
+  }
+  return [replay_stop_sentence replay_action_log_run $path "that log stopped $here, and in the session that wrote this log it stopped $was" {its own sentence is above} {do the rest by hand, from the line after the one that log stopped at here.}]
 }
 
 # ---- THE DOOR SAYS HOW MANY RUN REQUESTS WERE REFUSED (issue 2195) ------------------------
@@ -27973,6 +28049,198 @@ proc replay_place_line {line sub win sheet here named shown} {
     "$shown tabs or windows here show $sheet, the sheet that $win showed in the session that wrote the log"}]
   catch { after idle [list after idle [list replay_short_say {The replay stopped at a line that names a window}]] }
   return -code error "$line: the line was not carried out. The replay has gone on at a line of a Waveforms window that could not be given again, so a tab or window can have another name here than in the session that wrote the log, and $why. Nothing was closed, drawn or changed by this line. Do this step yourself in the tab or window it was meant for, then give the lines after this one by hand."
+}
+## Issue 2363: THE REPLAY KEEPS THE SESSION'S NAME OF A TAB OR WINDOW BESIDE ITS NAME HERE. In
+## an xschem where a Waveforms window took a place, the line of a door that made a tab or
+## window is followed in the log by `xschem new_schematic made <name>` (log_made_write(),
+## src/util.c): the name the new one got in the session. A replay starts no simulation, so
+## the same tab or window gets another name here.
+##   replay_made_note   the engine tells every tab or window it makes while a file runs
+##                      (replay_made_tell(), src/xinit.c), with the name and the number it
+##                      gave it; noted with the line of the file that is being carried out
+##                      (replay_line_at). A line that makes two has no note to give.
+##   replay_made_line   the `made` line. AN ENTRY IS MADE ONLY WHERE THE LINE RIGHT BEFORE IT
+##                      (the file's line before, by its number) MADE EXACTLY ONE TAB OR
+##                      WINDOW HERE: the session's name -> {the name here, its number}. Where
+##                      that line made none (the session made the window by a step the log
+##                      does not hold), the name is noted as not followed, and the replay
+##                      goes on. Where the replay still holds a tab or window for that name,
+##                      the session had closed it by a step the log does not hold: a stop.
+##   replay_name_line   a line that names a place (the `new_schematic` branch and `xschem
+##                      switch`, src/scheduler.c). A name with no entry: {} (the line goes
+##                      as it did, issue 2358), but never to a tab or window the replay made
+##                      for another name: a stop. A name noted as not followed (closed by a
+##                      line, made a window of its own by `detach`, never made here, or no
+##                      longer open): a stop. Else the name here, after the SHEET IS
+##                      COMPARED where the line names one: the entry's tab or window must
+##                      show it (a never-saved sheet for a never-saved sheet). The entry
+##                      stands for the proof of the place: such a line needs none after a
+##                      passed line.
+##   replay_name_done   after such a line was carried out: a close whose tab or window went,
+##                      and a `detach`, end the entry (the name is not followed from there).
+##   replay_name_failed the sentence of a line that raised where it was carried to, with the
+##                      line as the log has it.
+## An entry is the tab or window itself, not its name: it holds the number the engine gave
+## it (never given again), so a tab or window closed by another road, and one made later in
+## its place, are not taken for it. `open`: the tabs and windows here, {name number sheet
+## never-saved} each (replay_open_list(), src/scheduler.c).
+## THE NAMES ARE KEPT FOR EACH FILE UNDER WAY (replay_quit_files): a log that gives another
+## log again (the door's own line, `replay_action_log_run <file> ...`) runs that file inside
+## its own replay, and the names the two logs say are of two sessions. A file's `made` lines
+## make entries in ITS OWN list alone, and a line looks in the list of the file whose line it
+## is, and in no other: no line is carried by an entry of another file. A file's list goes
+## when the door leaves the file, whatever way (replay_quit_disarm); all go at the outermost
+## door's start (replay_quit_arm). The engine's note of a making is kept for each file under
+## way: a tab or window made while an inner file runs counts for the inner file's line and
+## for the door's line of each file further out.
+##   replay_names: file -> {name -> entry};  replay_made: file -> {line name number}, or
+##   {line} where that line made two or more.
+set replay_names {}
+set replay_made {}
+## the files under way, each with the number of its line that is being carried out ({} where
+## none is found)
+proc replay_lines_at {} {
+  set at {}
+  if {![info exists ::replay_quit_files]} { return $at }
+  foreach f $::replay_quit_files { dict set at $f {} }
+  for {set i [info frame]} {$i >= 1} {incr i -1} {
+    if {[catch {info frame $i} fr] || ![dict exists $fr type] || [dict get $fr type] ne {source}} { continue }
+    if {![dict exists $fr file] || ![dict exists $fr line]} { continue }
+    set f [file normalize [dict get $fr file]]
+    if {[dict exists $at $f] && [dict get $at $f] eq {}} { dict set at $f [dict get $fr line] }
+  }
+  return $at
+}
+## the file whose line is being carried out (the innermost one under way), and that line
+proc replay_line_at {} {
+  if {![info exists ::replay_quit_files] || ![llength $::replay_quit_files]} { return {} }
+  set f [lindex $::replay_quit_files end]
+  set at [replay_lines_at]
+  if {![dict exists $at $f] || [dict get $at $f] eq {}} { return {} }
+  return [list $f [dict get $at $f]]
+}
+## the names of one file; a file's names and its note end with it
+proc replay_names_of {f} { return [expr {[dict exists $::replay_names $f] ? [dict get $::replay_names $f] : {}}] }
+proc replay_names_drop {f} { dict unset ::replay_names $f ; dict unset ::replay_made $f }
+proc replay_made_note {name num} {
+  dict for {f line} [replay_lines_at] {
+    if {$line eq {}} { continue }
+    if {[dict exists $::replay_made $f] && [lindex [dict get $::replay_made $f] 0] == $line} {
+      dict set ::replay_made $f [concat [dict get $::replay_made $f] [list [list $name $num]]]
+    } else {
+      dict set ::replay_made $f [list $line [list $name $num]]
+    }
+  }
+}
+## what a line made here, read when the line is back: of the tabs and windows the engine
+## noted while it ran, those that are still open and are no Waveforms window (the test of
+## the log's writer, which names a schematic tab or window; a Waveforms window is built on
+## a window and is one only after it was made). `open`: the engine's list of what is open.
+## Answers {the schematic ones, each {name number}} {1 where a Waveforms window was among them}
+proc replay_made_here {made open} {
+  set sch {} ; set viewer 0
+  foreach m $made {
+    foreach o $open {
+      if {[lindex $o 0] ne [lindex $m 0] || [lindex $o 1] ne [lindex $m 1]} { continue }
+      if {[lindex $o 4] eq {1}} { set viewer 1 } else { lappend sch $m }
+      break
+    }
+  }
+  return [list $sch $viewer]
+}
+proc replay_name_live {entry open} {
+  if {[llength $entry] != 2 || [lindex $entry 0] eq {}} { return 0 }
+  foreach o $open { if {[lindex $o 0] eq [lindex $entry 0] && [lindex $o 1] eq [lindex $entry 1]} { return 1 } }
+  return 0
+}
+proc replay_name_stop {msg} {
+  catch { after idle [list after idle [list replay_short_say {The replay stopped at a line that names a window}]] }
+  return -code error $msg
+}
+proc replay_made_line {line name open} {
+  set at [replay_line_at]
+  set f [expr {[info exists ::replay_quit_files] ? [lindex $::replay_quit_files end] : {}}]
+  set note [expr {[dict exists $::replay_made $f] ? [dict get $::replay_made $f] : {}}] ; dict unset ::replay_made $f
+  set names [replay_names_of $f]
+  set held [expr {[dict exists $names $name] ? [dict get $names $name] : {}}]
+  if {[llength $at] != 2 || ![llength $note] || [lindex $note 0] + 1 != [lindex $at 1]} {
+    dict set ::replay_names $f $name [list {} {was not made by the replay: the line before the line that named it made no tab or window here}]
+    return {}
+  }
+  lassign [replay_made_here [lrange $note 1 end] $open] sch viewer
+  if {![llength $sch]} {
+    dict set ::replay_names $f $name [list {} [expr {$viewer ? {was not made by the replay: the line before the line that named it brought a Waveforms window here and made no schematic tab or window} : {was not made by the replay: the line before the line that named it made no tab or window here}}]]
+    return {}
+  }
+  if {[llength $sch] != 1} {
+    dict set ::replay_names $f $name [list {} {cannot be told from another one: the line before the line that named it made two or more tabs or windows here}]
+    return {}
+  }
+  lassign [lindex $sch 0] here num
+  if {[replay_name_live $held $open]} {
+    return [replay_name_stop "$line: the replay stops here. The line before this one made $here here, and the log says it was $name in the session that wrote the log; but the replay still has [lindex $held 0] open as the session's $name: the session had closed that one by a step the log does not hold. Nothing was changed by this line. Close the tab or window the session had closed, then give the lines after this one by hand."]
+  }
+  dict set ::replay_names $f $name [list $here $num]
+  return {}
+}
+proc replay_name_line {line sub name sheet untitled open} {
+  set tail {Nothing was closed, drawn or changed by this line. Do this step yourself in the tab or window it was meant for, then give the lines after this one by hand.}
+  if {![info exists ::replay_quit_files] || ![llength $::replay_quit_files]} { return {} }
+  set f [lindex $::replay_quit_files end]
+  set names [replay_names_of $f]
+  if {![dict exists $names $name]} {
+    dict for {m e} $names {
+      if {[lindex $e 0] eq $name && [replay_name_live $e $open]} {
+        return [replay_name_stop "$line: the line was not carried out. $name here is the tab or window that the session that wrote the log had at $m (the replay made it at the line that named it), and the log's own $name is not known here. $tail"]
+      }
+    }
+    ## a log given again by a line of another log: a name of that other log is not this log's
+    foreach g [lrange $::replay_quit_files 0 end-1] {
+      set outer [replay_names_of $g]
+      if {[dict exists $outer $name]} {
+        return [replay_name_stop "$line: the line was not carried out. This log is being given again by a line of another log, and that other log holds $name as the name of a tab or window of its own session; this log does not say that it made $name, so it cannot be told which tab or window the line means. $tail"]
+      }
+      dict for {m e} $outer {
+        if {[lindex $e 0] eq $name && [replay_name_live $e $open]} {
+          return [replay_name_stop "$line: the line was not carried out. This log is being given again by a line of another log, and $name here is the tab or window that the session of that other log had at $m (the replay made it at the line that named it); this log's own $name is not known here. $tail"]
+        }
+      }
+    }
+    return {}
+  }
+  set e [dict get $names $name]
+  if {[lindex $e 0] ne {} && ![replay_name_live $e $open]} {
+    set e [list {} {is no longer open}]
+    dict set ::replay_names $f $name $e
+  }
+  if {[lindex $e 0] eq {}} {
+    return [replay_name_stop "$line: the line was not carried out. $name is the name a tab or window had in the session that wrote the log, and here that tab or window [lindex $e 1]. $tail"]
+  }
+  set here [lindex $e 0]
+  if {$sheet ne {}} {
+    set shows {} ; set never 0
+    foreach o $open { if {[lindex $o 0] eq $here} { set shows [lindex $o 2] ; set never [lindex $o 3] } }
+    if {$untitled ? !$never : $shows ne $sheet} {
+      return [replay_name_stop "$line: the line was not carried out. $name of the session that wrote the log is $here here (the replay made it at the line that named it), and $here shows $shows here where the session's showed $sheet. $tail"]
+    }
+  }
+  return $here
+}
+proc replay_name_done {sub name open} {
+  if {![info exists ::replay_quit_files] || ![llength $::replay_quit_files]} { return }
+  set f [lindex $::replay_quit_files end]
+  if {![dict exists $::replay_names $f $name]} { return }
+  if {$sub eq {detach}} {
+    dict set ::replay_names $f $name [list {} {was made a window of its own by a line of the log before this one, and the log's name is not followed after that}]
+  } elseif {$sub eq {destroy} && ![replay_name_live [dict get $::replay_names $f $name] $open]} {
+    dict set ::replay_names $f $name [list {} {was closed by a line of the log before this one}]
+  }
+}
+proc replay_name_failed {line sub name here msg} {
+  foreach head [list "xschem new_schematic $sub $here: " "xschem $sub $here: "] {
+    if {[string first $head $msg] == 0} { set msg [string range $msg [string length $head] end] ; break }
+  }
+  return "$line (carried to $here, the name the session's $name has here): $msg"
 }
 proc replay_order_line {level line} {
   if {$level || ![info exists ::replay_quit(live)] || !$::replay_quit(live)} { return {} }
@@ -28415,6 +28683,7 @@ proc replay_quit_arm {{path {}}} {
   global replay_quit replay_quit_files
   set old [array get replay_quit]
   if {![info exists replay_quit(live)] || !$replay_quit(live)} { set ::replay_places {} ; set ::replay_passed 0 }   ;# issue 2358
+  if {![info exists replay_quit(live)] || !$replay_quit(live)} { set ::replay_names {} ; set ::replay_made {} }      ;# issue 2363
   if {![info exists replay_quit(live)] || !$replay_quit(live)} { set ::replay_unsaved_at_start [replay_unsaved_windows] }
   array set replay_quit {live 1 asking 0 taken 0 stopped 0}
   lappend replay_quit_files [file normalize $path]
@@ -28432,6 +28701,7 @@ proc replay_quit_arm {{path {}}} {
 proc replay_quit_disarm {old} {
   global replay_quit replay_quit_files
   set stopped $replay_quit(stopped)
+  if {[llength $replay_quit_files]} { replay_names_drop [lindex $replay_quit_files end] }   ;# issue 2363: a file's names end with it
   set replay_quit_files [lrange $replay_quit_files 0 end-1]
   array set replay_quit {renamed 0}
   array set replay_quit $old
@@ -28523,10 +28793,11 @@ proc replay_action_log_dialog {} {
   set began_ $::replay_door_began
   set wasp_ $::replay_dialog_press
   set ::replay_dialog_press $press_
-  set r_ [replay_action_log_run $path]
+  set rc_ [catch {replay_action_log_run $path} r_]
   set ::replay_dialog_press $wasp_
   set ::replay_dialog_file $was_
   catch {replay_dialog_line $press_ [expr {$::replay_door_began > $began_}] $path $::replay_door_rec_last}   ;# issue 2294
+  if {$rc_} { return -code error $r_ }   ;# issue 2363: given by a line of a file, a file that stopped ends that file
   return $r_
 }
 

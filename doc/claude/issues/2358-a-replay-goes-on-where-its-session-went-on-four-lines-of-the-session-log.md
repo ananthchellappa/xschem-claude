@@ -100,7 +100,9 @@ says why). The receipt is
    place of the line's name shows the file and NO OTHER tab or window shows it, the line
    PROVES that place for the lines after it (thing 4); where another one shows it too, the
    proof of that place is forgotten. A session that never had a Waveforms window writes
-   its window's lines as it did, byte for byte.
+   its window's lines as it did, byte for byte. Since issue 2363 a log that says which
+   name a new tab or window got is carried to that tab or window instead of stopping here
+   (`doc/claude/issues/2363-a-replay-goes-on-at-a-tab-or-window-whose-name-is-shifted.md`).
 4. **After a line the replay passes, a line that names a window needs its proof.** Things
    1 and 2 let a replay go on where it stopped before. From the first passed line on, for
    that replay, the names of the tabs and windows here are no longer taken on trust:
@@ -182,22 +184,28 @@ as they were.
 
 ## Limits
 
-- **A replay does NOT go on at a window whose name is shifted.** A schematic tab or window
-  made while a Waveforms window held a place has another name in a fresh xschem; at its
-  window's line the replay stops and says so (thing 3), as before the item. Going on there
-  needs a map of the names (the log says when a Waveforms window takes and frees a place,
-  the replay keeps session name to name here): a later piece.
+- **A replay at a window whose name is shifted: see issue 2363**
+  (`doc/claude/issues/2363-a-replay-goes-on-at-a-tab-or-window-whose-name-is-shifted.md`).
+  What it did: a schematic tab or window made while a Waveforms window held a place has
+  another name in a fresh xschem; at its window's line the replay stopped and said so
+  (thing 3). What it does now: in such a session the log says which name each new tab or
+  window got (`xschem new_schematic made <name>`, right after the line of the door that
+  made it); the replay keeps the session's name beside the name the tab or window gets
+  here and carries the lines that name it there. A log written before, and a tab or window
+  whose name the log does not say, stop as they did (rows `N2b`, `N8b`, `B3b`).
 - **Before any passed line a line that names a place with no sheet goes by its name**, as
   before the item (a close, a line of the place alone, `xschem exit`). Where a Waveforms
   window had taken a place before that window was made, the line can act on another window
   than the session's: measured in a session of three windows after a Waveforms window, the
   third made by Ctrl-n pressed in the second, the second closed by the window manager's
   button while the third was in front (no window's line stands above `xschem new_schematic
-  destroy .x2.drw`): given again, the THIRD window is closed (rows `P1`, `P2`; row `P3`
-  holds an older log's close by its name).
+  destroy .x2.drw`): given again, the THIRD window is closed (rows `P1`, `P2b`; row `P3`
+  holds an older log's close by its name). Where the log says which name the window got
+  (issue 2363) the close is carried to the window the session closed (row `P2`).
 - **After a passed line a close of a window that no window's line has proven is refused**,
   though it may be the right window: a window made, worked in and closed at once (rows
-  `R5a`, `R6`). Nothing is lost; the sentence says what to do.
+  `R5a`, `R6`). Nothing is lost; the sentence says what to do. Where the log says which
+  name the window got (issue 2363) the close is carried out (rows `R5c`, `R6b`).
 - **Two windows that show the same sheet stop a window's line after a passed line** (two
   never-saved windows count as the same sheet), also where the one of the line's name is
   the session's (row `R3b`). Before any passed line the line goes by its name and proves
@@ -235,6 +243,7 @@ as they were.
 
 1. **A replay that goes on at a window whose name is shifted.** Not built: the replay
    stops there. The other way is a piece of its own: a map of the names (Limits).
+   The other way is built as issue 2363, chosen within the batch that built it.
 2. **An answered close given again without its question.** Not built (its heading above).
    The other way is a piece of its own: a line that names the window's sheet and carries
    the answer, honoured only at the replay's own door.
@@ -252,8 +261,11 @@ as they were.
 
 `tests/headless/test_a_replay_goes_on_where_its_session_went_on_2358.tcl`, registered in
 both lists of `tests/run_regression.tcl`. Row `X1` runs on every arm (no display); the
-other rows need a display and real keys. Rows `N` hold that a window's line whose name is
-shifted stops the replay, rows `P` the close line before any passed line (by its name),
+other rows need a display and real keys. Rows `N` hold a window's line whose name is
+shifted: the replay goes on where the log says which name the window got (issue 2363) and
+stops as before where it does not (rows `N2b`, `N8b`); rows `P` the close line before any
+passed line (by its name, row `P2b`; to the session's window where the log says its name,
+row `P2`),
 rows `R` the rule after a passed line (the proof, the lines that go by the order, the
 forgetting), rows `C` the one line of a Waveforms window's close by five roads, rows `B`
 that an answered close writes the line it wrote and asks its box wherever it is carried

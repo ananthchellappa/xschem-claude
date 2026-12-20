@@ -5416,6 +5416,8 @@ to a checkout this branch cannot see. Do not "reclaim" them.
 
 - **2363** is HELD by the same driver, minted on 2026-12-20 for the next piece of the session log's further part: a replay that goes on at a tab or window whose internal name is shifted because a Waveforms window held a place when it was made (issue 2358's first Limit and its Open 1: the log says which name a new tab or window got, and a replay keeps the session's name beside the name here). Do not mint it: the pointer below is past it.
 
+- **2363** was TAKEN on 2026-12-20 by the commit that adds this line (the session log says which name a new tab or window got where a Waveforms window is open, a replay keeps the session's name beside the name here and goes on at the tab or window that name stands for; a log that gives another log again keeps each log's names apart, and a log that stops ends the log that gave it).
+
 **The next free number is 2364.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**

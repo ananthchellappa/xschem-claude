@@ -16,11 +16,15 @@
 #    own line (`wviewer::close <name>`), once, which is passed with a note where the window
 #    is not open.
 # 3. A WINDOW WHOSE NAME DIFFERS IN A FRESH START: a schematic tab or window made after a
-#    Waveforms window had taken a place. NO LINE IS CARRIED TO ANOTHER WINDOW THAN THE ONE OF
-#    ITS NAME: the replay stops at such a window's line as it did (the name is not open here,
-#    or shows another sheet), and says so. Its line now ends with the word `sheet`; where the
-#    place of its name shows that sheet and no other tab or window does, the line PROVES its
-#    place.
+#    Waveforms window had taken a place. Its line ends with the word `sheet`; where the place
+#    of its name shows that sheet and no other tab or window does, the line PROVES its place.
+#    A LOG THAT DOES NOT SAY WHICH NAME THE TAB OR WINDOW GOT (a log written before issue
+#    2363) stops at such a window's line as it did (the name is not open here, or shows
+#    another sheet), and says so: no line is carried to another window than the one of its
+#    name (rows `N2b`, `N8b`, `B3b`). A log that says it (issue 2363: the line `xschem
+#    new_schematic made <name>` right after the making line) is carried to the tab or window
+#    the replay made at that line, and ends as the session did (rows `N2`, `N7`, `N8`, `N9`,
+#    `P2`, `R5c`, `R6b`; issue 2363's own suite holds the rest).
 # 4. AFTER A LINE THE REPLAY PASSES (1 and 2: there it goes on where it stopped before) A LINE
 #    THAT NAMES A WINDOW NEEDS ITS PROOF: a window's line is carried out only where it proves
 #    its place; a line of a place alone, a close, `detach` and `switch_no_tcl_ctx` only where
@@ -29,7 +33,7 @@
 #    (`xschem exit`, `destroy_all`, `switch previous`, next_tab, prev_tab) only where one
 #    schematic tab or window is open. Else the line is not carried out and the replay stops
 #    with one sentence. Up to the first passed line every line goes by its name, as it always
-#    did (also where that closes another window than the session closed: rows `P2`, `P3`).
+#    did (also where that closes another window than the session closed: rows `P2b`, `P3`).
 #    AN ANSWERED CLOSE IS NOT BUILT HERE: a close whose box was answered writes the line it
 #    wrote, and given again it asks its box (rows `B`); the word `force` after a close line's
 #    place is no word of the command: such a line asks its box, typed or from a script.
@@ -244,24 +248,57 @@ proc box_text {w} {
 }
 # the next box that comes up is answered by the REAL key `key`, once the box is on the
 # screen and holds the keyboard; what it asked and the key are noted in ::asked as the key is
-# sent (`tries` rounds of 100 ms: a box that never comes is no error)
+# sent (`tries` rounds of 100 ms: a box that never comes is no error). A real key goes where
+# the X server has the keyboard, and that may not be the box yet although Tk says so (a window
+# manager that is late): while the SAME box still stands (its path, its X window, its text)
+# the keyboard is asked for it again and the key is sent again (answer_again; noted in
+# ::asked once).
 set ::asked {} ; set ::an_id {} ; set ::an_up 0
+# the widget of the box `b` that the keyboard is asked for: the one that has it when it is in
+# the box, else the one of the box that had it last; never the top-level of Tk's own message
+# box, where Return answers nothing (its Return is carried out only in one of its buttons):
+# for that box its default button
+proc box_kbd {b} {
+  set f {} ; catch {set f [focus]}
+  if {$f eq {} || [string first $b $f] != 0} { set f $b ; catch {set f [focus -lastfor $b]} }
+  if {$f ne $b || $b eq {.dialog}} { return $f }
+  foreach c [winfo children $b] {
+    if {[winfo class $c] in {Button TButton} && ![catch {$c cget -default} how] && $how eq {active}} { return $c }
+  }
+  return $b
+}
 proc answer_next {key {tries 150}} {
+  if {$::an_id ne {}} { after cancel $::an_id }
   set ::an_id {}
   set b [lindex [boxes_up] 0]
   if {$b ne {} && [winfo viewable $b]} {
     incr ::an_up
     set f {} ; catch {set f [focus]}
     set in [expr {$f ne {} && [string first $b $f] == 0}]
-    if {!$in && $::an_up > 15} { catch {focus -force $b} ; update idletasks ; set in 1 }
+    if {!$in && $::an_up > 15} { catch {focus -force [box_kbd $b]} ; update idletasks ; set in 1 }
     if {$in} {
       set ::an_up 0
+      set same [list $b [winfo id $b] [box_text $b]]
       lappend ::asked [list [box_text $b] $key]
       catch {exec python3 $::RK $::env(DISPLAY) run k:$key}
+      set ::an_id [after 100 [list answer_again $same $key 15 4]]
       return
     }
   }
   if {$tries > 0} { set ::an_id [after 100 [list answer_next $key [expr {$tries - 1}]]] }
+}
+# `looks` rounds of 100 ms after a key: the box gone (or another box in its place) ends it;
+# the same box still there after them gets the keyboard and the key again, `left` times; a
+# box that stands after the last of them is said in the second xschem's report
+proc answer_again {same key looks left} {
+  set ::an_id {}
+  lassign $same b
+  if {![winfo exists $b] || ![winfo viewable $b] || [list $b [winfo id $b] [box_text $b]] ne $same} return
+  if {$looks > 0} { set ::an_id [after 100 [list answer_again $same $key [expr {$looks - 1}] $left]] ; return }
+  if {$left <= 0} { catch {rep "answer_again: the box {[lindex $same 2]} still stands, the real key $key did not answer it"} ; return }
+  catch {focus -force [box_kbd $b]} ; update idletasks
+  catch {exec python3 $::RK $::env(DISPLAY) run k:$key}
+  set ::an_id [after 100 [list answer_again $same $key 15 [expr {$left - 1}]]]
 }
 # where the session stands: the window in front with its sheet and its level; every schematic
 # window's sheet with its wires, its devices' names, the names selected there and its unsaved
@@ -457,6 +494,15 @@ proc loglines {pair tag {all 0}} {
   return $o
 }
 proc last {r} { return [lindex [lindex $r 1] end] }
+# a child's log without the lines that say which name a tab or window got (issue 2363): the
+# log as the code before that issue wrote it, in the pair's folder
+proc unmade {pair tag} {
+  set o {}
+  foreach l [split [rbin [logfile $pair $tag]] \n] { if {![string match {xschem new_schematic made *} $l]} { lappend o $l } }
+  set f [file join $::scratch $pair before.log]
+  wfile $f [join $o \n]
+  return $f
+}
 
 set KEYS "cadence_keys\nrep \"real keys \[rk_ok\]\"\n"
 # the work a session goes on with, in the main window's sheet: a real click on R1, the real
@@ -596,13 +642,18 @@ if {!$GUI} {
   set NAGAIN "set a \[again\]\nrep \"door \$a\"\nrep \"session \[ends\] bg {\$::bgerrs}\"\nleave"
   fixture nm
   set r [child nm s 1 1 $NM]
-  check "O2358-N1 THE SESSION: a Waveforms window first (it takes the place `.x1`), then a second schematic window by the real key Ctrl-n (its place is `.x2.drw`), a sheet loaded and a wire there, a wire in the main window, a wire in the second window again. THE WINDOWS' LINES END WITH THE WORD `sheet` (status; the report; the log's lines)" \
+  check "O2358-N1 THE SESSION: a Waveforms window first (it takes the place `.x1`), then a second schematic window by the real key Ctrl-n (its place is `.x2.drw`), a sheet loaded and a wire there, a wire in the main window, a wire in the second window again. THE WINDOWS' LINES END WITH THE WORD `sheet`, and the line of the door that made the window is followed by the name the window got (`xschem new_schematic made .x2.drw`, issue 2363) (status; the report; the log's lines)" \
     [list [lindex $r 0] [lindex $r 1] [loglines nm s]] \
     [list 0 [list {real keys 1} {key ok front .x2.drw} {main .drw} {second .x2.drw} {session places 2 front t2.sch level 0 sheets {tb.sch:2:{R1}:{}:1 t2.sch:2:{R2}:{}:1} bg {}}] \
-          [list {xschem wire 400 400 500 400} {xschem new_schematic create_window {}} {xschem load {t2.sch}} {xschem wire 0 100 100 100} {xschem new_schematic switch .drw tb.sch sheet} {xschem wire 300 300 400 300} {xschem new_schematic switch .x2.drw t2.sch sheet} {xschem wire 0 200 100 200}]]
+          [list {xschem wire 400 400 500 400} {xschem new_schematic create_window {}} {xschem new_schematic made .x2.drw} {xschem load {t2.sch}} {xschem wire 0 100 100 100} {xschem new_schematic switch .drw tb.sch sheet} {xschem wire 300 300 400 300} {xschem new_schematic switch .x2.drw t2.sch sheet} {xschem wire 0 200 100 200}]]
   fixture nm
   set r2 [child nm r 1 0 $NAGAIN [logfile nm s]]
-  check "O2358-N2 THAT LOG GIVEN AGAIN in a fresh xschem, where the second window has the name `.x1.drw`: THE REPLAY STOPS AT THE SECOND WINDOW'S LINE (its name is not open here), as before the item; the lines before it are carried out in their own windows and the wire after it is drawn nowhere (status; the door's answer; the end)" \
+  check "O2358-N2 THAT LOG GIVEN AGAIN in a fresh xschem, where the second window has the name `.x1.drw`: THE REPLAY GOES ON TO ITS END, AS THE SESSION DID: the log says which name the window got, and the second window's lines are carried to the window the replay made at that line (issue 2363; before it, the replay stopped at the second window's line: its name is not open here) (status; the door's answer; the end; the end against the session's)" \
+    [list [lindex $r2 0] [tl [lindex [lindex $r2 1] 0]] [last $r2] [expr {[last $r2] eq [last $r]}]] \
+    [list 0 {door raised 0 answer {1} boxes {}} {session places 2 front t2.sch level 0 sheets {tb.sch:2:{R1}:{}:1 t2.sch:2:{R2}:{}:1} bg {}} 1]
+  fixture nm
+  set r2 [child nm b 1 0 $NAGAIN [unmade nm s]]
+  check "O2358-N2b A LOG OF BEFORE (the same log without the line that says which name the window got, as the code before issue 2363 wrote it), given again in a fresh xschem: THE REPLAY STOPS AT THE SECOND WINDOW'S LINE (its name is not open here), as it did; the lines before it are carried out in their own windows and the wire after it is drawn nowhere (status; the door's answer; the end)" \
     [list [lindex $r2 0] [tl [lindex [lindex $r2 1] 0]] [last $r2]] \
     [list 0 [stopd [notopen .x2.drw]] {session places 2 front tb.sch level 0 sheets {tb.sch:2:{R1}:{}:1 t2.sch:1:{R2}:{}:1} bg {}}]
   # a line whose name is not open, where one window, two windows and no window show its sheet; a line of before
@@ -630,9 +681,9 @@ if {!$GUI} {
   set r [child nt s 1 1 $NT]
   fixture nt
   set r2 [child nt r 1 0 $NAGAIN [logfile nt s]]
-  check "O2358-N7 THE SAME WITH A TAB (the tab bar's `+`) MADE AFTER THE WAVEFORMS WINDOW, and the real key that goes to the next tab (Shift-Tab), twice: the tabs' lines end with the word `sheet`, and that log given again in a fresh xschem (where the tab's name is `.x1.drw`) STOPS AT THE TAB'S LINE, as before the item (the two statuses; the session's fronts; the tabs' lines of the log; the door's answer; the end against the session's)" \
+  check "O2358-N7 THE SAME WITH A TAB (the tab bar's `+`) MADE AFTER THE WAVEFORMS WINDOW, and the real key that goes to the next tab (Shift-Tab), twice: the tabs' lines end with the word `sheet`, and that log given again in a fresh xschem (where the tab's name is `.x1.drw`) GOES ON TO ITS END AS THE SESSION DID: the log says which name the tab got (issue 2363; before it, the replay stopped at the tab's line) (the two statuses; the session's fronts; the tabs' lines of the log; the door's answer; the end against the session's)" \
     [list [lindex $r 0] [lindex $r2 0] [lrange [lindex $r 1] 1 5] [lsearch -all -inline -glob [loglines nt s] {xschem new_schematic switch *}] [tl [lindex [lindex $r2 1] 0]] [expr {[last $r2] eq [last $r]}]] \
-    [list 0 0 [list {tab .x2.drw} {key ok} {main .drw} {key ok} {second .x2.drw}] [list {xschem new_schematic switch .drw tb.sch sheet} {xschem new_schematic switch .x2.drw t2.sch sheet}] [stopd [notopen .x2.drw]] 0]
+    [list 0 0 [list {tab .x2.drw} {key ok} {main .drw} {key ok} {second .x2.drw}] [list {xschem new_schematic switch .drw tb.sch sheet} {xschem new_schematic switch .x2.drw t2.sch sheet}] {door raised 0 answer {1} boxes {}} 1]
 
   # ── 3b. THE NAME IS OPEN AND SHOWS ANOTHER SHEET: two windows, and two tabs, made after the Waveforms window ──
   proc nolog {x} { regsub -all {STOPPED in \{[^\}]*\}} $x {STOPPED in LOG} x ; return $x }
@@ -665,9 +716,14 @@ leave}]
   fixture fw
   set r2 [child fw r 1 0 $NAGAIN [logfile fw s]]
   set sw [lsearch -all -inline -glob [loglines fw s] {xschem new_schematic switch .x*}]
-  check "O2358-N8 TWO WINDOWS MADE AFTER THE WAVEFORMS WINDOW (the real key Ctrl-n, twice), work in each, then in the first again and in the second again: in a fresh xschem the first window's name is OPEN AND SHOWS THE SECOND'S SHEET. THAT LOG GIVEN AGAIN STOPS AT THAT LINE, as before the item: the tab of that name holds another sheet (no line is carried to another window than the one of its name) (the two statuses; the session's windows; the two windows' lines of the log; the door's answer; the end against the session's)" \
+  check "O2358-N8 TWO WINDOWS MADE AFTER THE WAVEFORMS WINDOW (the real key Ctrl-n, twice), work in each, then in the first again and in the second again: in a fresh xschem the first window's name is OPEN AND SHOWS THE SECOND'S SHEET. THAT LOG GIVEN AGAIN GOES ON TO ITS END AS THE SESSION DID: the log says which name each window got, and each window's lines are carried to the window the replay made at the line that named it (issue 2363; before it, the replay stopped at that line: the tab of that name holds another sheet) (the two statuses; the session's windows; the two windows' lines of the log; the door's answer; the end against the session's)" \
     [list [lindex $r 0] [lindex $r2 0] [lrange [lindex $r 1] 1 2] $sw [tl [lindex [lindex $r2 1] 0]] [expr {[last $r2] eq [last $r]}] [last $r]] \
-    [list 0 0 [list {key ok front .x2.drw} {key ok front .x3.drw}] [list $SWX2 $SWX3] [stopd [another .x2.drw t3.sch t2.sch]] 0 {session places 3 front t3.sch level 0 sheets {tb.sch:1:{R1}:{}:1 t2.sch:2:{R2}:{}:1 t3.sch:2:{R3}:{}:1} bg {}}]
+    [list 0 0 [list {key ok front .x2.drw} {key ok front .x3.drw}] [list $SWX2 $SWX3] {door raised 0 answer {1} boxes {}} 1 {session places 3 front t3.sch level 0 sheets {tb.sch:1:{R1}:{}:1 t2.sch:2:{R2}:{}:1 t3.sch:2:{R3}:{}:1} bg {}}]
+  fixture fw
+  set r3 [child fw b 1 0 $NAGAIN [unmade fw s]]
+  check "O2358-N8b A LOG OF BEFORE (the same log without the lines that say which name each window got), given again in a fresh xschem, where the first window's name is open and shows the second's sheet: THE REPLAY STOPS AT THAT LINE, as it did: the tab of that name holds another sheet (no line is carried to another window than the one of its name) (status; the door's answer; the end against the session's)" \
+    [list [lindex $r3 0] [tl [lindex [lindex $r3 1] 0]] [expr {[last $r3] eq [last $r]}]] \
+    [list 0 [stopd [another .x2.drw t3.sch t2.sch]] 0]
   set FT [string map [list @KEYS@ $KEYS] {@KEYS@type_in .drw {xschem wire 400 400 500 400}
 set v [vdata 0]
 place
@@ -697,9 +753,9 @@ leave}]
   fixture ft
   set r2 [child ft r 1 0 $NAGAIN [logfile ft s]]
   set sw [lsearch -all -inline -glob [loglines ft s] {xschem new_schematic switch .x*}]
-  check "O2358-N9 THE SAME WITH TWO TABS (the tab bar's `+`, twice) MADE AFTER THE WAVEFORMS WINDOW, the tab changed by its real key (Shift-Tab): THAT LOG GIVEN AGAIN in a fresh xschem, where the first tab's name is open and shows the second's sheet, STOPS AT THE FIRST TAB'S LINE, as before the item (the two statuses; the session's tabs; the two tabs' lines of the log; the door's answer; the end against the session's)" \
+  check "O2358-N9 THE SAME WITH TWO TABS (the tab bar's `+`, twice) MADE AFTER THE WAVEFORMS WINDOW, the tab changed by its real key (Shift-Tab): THAT LOG GIVEN AGAIN in a fresh xschem, where the first tab's name is open and shows the second's sheet, GOES ON TO ITS END AS THE SESSION DID: the log says which name each tab got (issue 2363; before it, the replay stopped at the first tab's line) (the two statuses; the session's tabs; the two tabs' lines of the log; the door's answer; the end against the session's)" \
     [list [lindex $r 0] [lindex $r2 0] [lrange [lindex $r 1] 1 5] $sw [tl [lindex [lindex $r2 1] 0]] [expr {[last $r2] eq [last $r]}] [last $r]] \
-    [list 0 0 [list {tab .x2.drw} {tab .x3.drw} {key ok front .drw} {key ok front .x2.drw} {key ok front .x3.drw}] [list $SWX2 $SWX3] [stopd [another .x2.drw t3.sch t2.sch]] 0 {session places 3 front t3.sch level 0 sheets {tb.sch:1:{R1}:{}:1 t2.sch:2:{R2}:{}:1 t3.sch:2:{R3}:{}:1} bg {}}]
+    [list 0 0 [list {tab .x2.drw} {tab .x3.drw} {key ok front .drw} {key ok front .x2.drw} {key ok front .x3.drw}] [list $SWX2 $SWX3] {door raised 0 answer {1} boxes {}} 1 {session places 3 front t3.sch level 0 sheets {tb.sch:1:{R1}:{}:1 t2.sch:2:{R2}:{}:1 t3.sch:2:{R3}:{}:1} bg {}}]
   fixture n5
   set r [child n5 a 1 0 "${LINE}xschem new_schematic create_window {} \$t2\nupdate\nxschem new_schematic switch .drw\nwfile \[file join \$d l.log\] \"xschem new_schematic switch .x1.drw {\$t3} sheet\\nxschem wire 0 300 100 300\"\nset from \[file join \$d l.log\]\n$GIVE"]
   check "O2358-N10 A WINDOW'S LINE WITH THE WORD `sheet` WHOSE NAME IS OPEN AND SHOWS ANOTHER SHEET, NO WINDOW SHOWS ITS SHEET: the replay stops with the sentence it had, and the wire is drawn nowhere (status; the report)" \
@@ -745,7 +801,12 @@ leave}]
   check "O2358-P1 THREE SAVED WINDOWS AFTER A WAVEFORMS WINDOW (the bench, a second and a third by the real key Ctrl-n), the SECOND closed by its corner while the THIRD is in front (no box: it is saved), a wire in the third: the log holds the close's line with that window's place and no window's line for it (the session's status; its windows and the close; the close's line; the session's end)" \
     [list [lindex $r 0] [lrange [lindex $r 1] 1 3] [lsearch -all -inline -glob [loglines p1 s] {xschem new_schematic destroy*}] [last $r]] \
     [list 0 [list {key ok front .x2.drw} {key ok front .x3.drw} {door 0 front .x3.drw boxes {}}] [list {xschem new_schematic destroy .x2.drw}] {session places 2 front t3.sch level 0 sheets {tb.sch:2:{R1}:{}:0 t3.sch:2:{R3}:{}:1} bg {}}]
-  check "O2358-P2 A LIMIT, AS BEFORE THE ITEM: THAT LOG GIVEN AGAIN in a fresh xschem, where that place is the THIRD window. No window's line of the log names that place, so nothing shows that its name is another window here: THE CLOSE LINE IS CARRIED OUT BY ITS NAME, as it always was: it closes the third window, the second stays open and the wire after it goes into the bench, with no word (status; the door's answer; the short line; the end)" \
+  check "O2358-P2 THAT LOG GIVEN AGAIN in a fresh xschem, where that place is the THIRD window: the log says which name each window got, so THE CLOSE LINE IS CARRIED TO THE WINDOW THE REPLAY MADE FOR THAT NAME: the SECOND window is closed, as in the session, and the wire after it goes into the third (issue 2363; before it, the close closed the third window with no word: row `P2b`) (status; the door's answer; the short line; the end; the end against the session's)" \
+    [list [lindex $r2 0] [nolog [lindex [lindex $r2 1] 0]] [lindex [lindex $r2 1] 1] [last $r2] [expr {[last $r2] eq [last $r]}]] \
+    [list 0 {door raised 0 answer {1} boxes {}} {short {}} {session places 2 front t3.sch level 0 sheets {tb.sch:2:{R1}:{}:0 t3.sch:2:{R3}:{}:1} bg {}} 1]
+  fixture p1
+  set r2 [child p1 b 1 0 $PAGAIN [unmade p1 s]]
+  check "O2358-P2b A LIMIT, AS BEFORE THE ITEM, FOR A LOG OF BEFORE (the same log without the lines that say which name each window got, as the code before issue 2363 wrote it), given again in a fresh xschem, where that place is the THIRD window. No window's line of the log names that place, so nothing shows that its name is another window here: THE CLOSE LINE IS CARRIED OUT BY ITS NAME, as it always was: it closes the third window, the second stays open and the wire after it goes into the bench, with no word (status; the door's answer; the short line; the end)" \
     [list [lindex $r2 0] [nolog [lindex [lindex $r2 1] 0]] [lindex [lindex $r2 1] 1] [last $r2]] \
     [list 0 {door raised 0 answer {1} boxes {}} {short {}} {session places 2 front tb.sch level 0 sheets {tb.sch:3:{R1}:{}:1 t2.sch:1:{R2}:{}:0} bg {}}]
   # an older log: a run's line, a second window, the Waveforms window's close as the engine wrote it
@@ -906,6 +967,33 @@ xschem new_schematic destroy .x1.drw
 xschem wire 0 200 100 200}]
   check "O2358-R6 A RUN, ITS PLOT, A WINDOW, THE PLOT CLOSED, ONE MORE WINDOW CLOSED AT ONCE (its name is the first window's here): THE CLOSE IS NOT CARRIED OUT, both windows stay open and the wire after it is drawn nowhere (status; the report)" \
     [tl $r] [list 0 [list $STOPPED [stopq [unproven {xschem new_schematic destroy .x1.drw} [noline .x1.drw t2.sch]]] "short {$SHORTW}" {session places 3 front t3.sch level 0 sheets {tb.sch:0:{R1}:{}:0 t2.sch:0:{R2}:{}:0 t3.sch:0:{R3}:{}:0}}]]
+  # the logs of rows `R5a` and `R6` as the code writes them since issue 2363, each making line
+  # followed by the name its window got in the session: the close is carried to the window
+  # the replay made at that line
+  set r [giv r5c {} {
+wviewer::close ms/tbv/s1
+xschem new_schematic create_window {}
+xschem new_schematic made .x1.drw
+xschem load {$t2}
+xschem wire 0 100 100 100
+xschem save
+xschem new_schematic destroy .x1.drw
+xschem wire 0 200 100 200}]
+  check "O2358-R5c THE LOG OF ROW `R5a` WITH THE LINE THAT SAYS WHICH NAME THE WINDOW GOT (issue 2363): the replay made that window itself at the line before, so THE CLOSE IS CARRIED OUT, with no window's line of it, and the replay goes on, the wire after it in the bench; the short line counts the passed line (status; the report)" \
+    [tl $r] [list 0 [list $DONE {stop {}} {short {The replay did not carry out 1 request; see the Command window}} {session places 1 front tb.sch level 0 sheets {tb.sch:1:{R1}:{}:1}}]]
+  set r [giv r6b {} {
+ase::ui::do_run ms/tbv/s1
+xschem new_schematic create_window {}
+xschem new_schematic made .x2.drw
+xschem load {$t2}
+wviewer::close ms/tbv/s1
+xschem new_schematic create_window {}
+xschem new_schematic made .x1.drw
+xschem load {$t3}
+xschem new_schematic destroy .x1.drw
+xschem wire 0 200 100 200}]
+  check "O2358-R6b THE LOG OF ROW `R6` WITH THE LINES THAT SAY WHICH NAME EACH WINDOW GOT (issue 2363; the session's `.x1.drw` is the second window made, which is `.x2.drw` here): THE CLOSE IS CARRIED TO THAT WINDOW: the one that shows t3.sch is closed, the first made stays open and the replay goes on (status; the report)" \
+    [tl $r] [list 0 [list $DONE {stop {}} {short {The replay did not carry out 1 request; see the Command window}} {session places 2 front tb.sch level 0 sheets {tb.sch:1:{R1}:{}:1 t2.sch:0:{R2}:{}:0}}]]
   # `xschem exit` in the main window with a second window open
   set ONE "xschem new_schematic create_window {} \$t2\nupdate\nxschem new_schematic switch .drw\n"
   set r [giv r7a $ONE {
@@ -1034,7 +1122,12 @@ leave}]
   check "O2358-B2 AFTER A WAVEFORMS WINDOW, TWO WINDOWS WITH AN UNSAVED WIRE EACH, the SECOND closed by its corner while the THIRD is in front, its box answered OK by the real key Return: THE CLOSE WRITES THE LINE IT WROTE, with no word after its place (the session's status; its windows, the close, the box and its answer; the close's line; the session's end)" \
     [list [lindex $r 0] [lrange [lindex $r 1] 1 4] [lsearch -all -inline -glob [loglines b2 s] {xschem new_schematic destroy*}] [last $r]] \
     [list 0 [list {key ok front .x2.drw} {key ok front .x3.drw} {door 0 front .x3.drw} "asked {{{$EXITQ} Return}}"] [list {xschem new_schematic destroy .x2.drw}] {session places 2 front t3.sch level 0 sheets {tb.sch:2:{R1}:{}:1 t3.sch:2:{R3}:{}:1} bg {}}]
-  check "O2358-B3 THAT LOG GIVEN AGAIN in a fresh xschem, where the second window has another name: NO WINDOW IS CLOSED AND NO UNSAVED WORK GOES; the replay stops at the second window's line (its name is not open here), before the close's line and with no box; the windows stay with their wires (status; the door's answer and the sentence; the short line; the end)" \
+  check "O2358-B3 THAT LOG GIVEN AGAIN in a fresh xschem, where the second window has another name: the log says which name each window got, so the close's line is carried to the window the replay made for that name, AND IT ASKS ITS BOX over the unsaved wires, as a close line does wherever it is carried out; answered Cancel there, the replay stops: NO WINDOW IS CLOSED AND NO UNSAVED WORK GOES, the windows stay with their wires (issue 2363; before it, the replay stopped at the second window's line, with no box: row `B3b`) (status; the door's answer, the box and the stop; the short line; the end)" \
+    [list [lindex $r2 0] [tl [lindex [lindex $r2 1] 0]] [lindex [lindex $r2 1] 1] [last $r2]] \
+    [list 0 "door raised 0 answer {0} boxes {{{$EXITQ} Escape}} stopped {# replay STOPPED in LOG: xschem new_schematic destroy .x2.drw (carried to .x1.drw, the name the session's .x2.drw has here): closed no tab or window (the tab of that name is not in front). No later line was carried out: this xschem is not as the session was.}" {short {}} {session places 3 front t3.sch level 0 sheets {tb.sch:2:{R1}:{}:1 t2.sch:2:{R2}:{}:1 t3.sch:1:{R3}:{}:1} bg {}}]
+  fixture b2
+  set r2 [child b2 b 1 0 $PAGAIN [unmade b2 s]]
+  check "O2358-B3b A LOG OF BEFORE (the same log without the lines that say which name each window got), given again in a fresh xschem, where the second window has another name: NO WINDOW IS CLOSED AND NO UNSAVED WORK GOES; the replay stops at the second window's line (its name is not open here), before the close's line and with no box, as it did; the windows stay with their wires (status; the door's answer and the sentence; the short line; the end)" \
     [list [lindex $r2 0] [tl [lindex [lindex $r2 1] 0]] [lindex [lindex $r2 1] 1] [last $r2]] \
     [list 0 [stopd [notopen .x2.drw]] {short {}} {session places 2 front tb.sch level 0 sheets {tb.sch:2:{R1}:{}:1 t2.sch:1:{R2}:{}:1} bg {}}]
   # the word `force` after a close line's place is no word of the command: the box is asked

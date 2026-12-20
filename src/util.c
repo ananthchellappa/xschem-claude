@@ -689,6 +689,7 @@ static int log_front_given = 0;                     /* the line is given by Tcl 
 static int log_front_dark = 0;                      /* a stretch that writes no line: 1 it runs, 2 its own line may follow */
 static Xschem_ctx *log_front_dark_ctx = NULL;       /* the window in front when that stretch began */
 static char log_front_dark_sheet[PATH_MAX];         /* ... and the sheet it showed */
+static Xschem_ctx *log_made_ctx = NULL;             /* issue 2363: the tab or window the door of the line being written made */
 
 static int log_front_separate(void)
 {
@@ -794,6 +795,7 @@ void log_front_forget(Xschem_ctx *ctx)
   if(log_front_entry_ctx == ctx) log_front_entry_ctx = NULL;
   if(log_front_lender == ctx) log_front_lender = NULL;
   if(log_front_dark_ctx == ctx) log_front_dark_ctx = NULL;
+  if(log_made_ctx == ctx) log_made_ctx = NULL;
 }
 
 /* the outermost command is done (xschem(), scheduler.c). Where it wrote a live line: the
@@ -882,7 +884,42 @@ static void log_front_due(const char *line)
   }
   if(log_front_dark == 2) log_front_dark = 0;
   log_front_live = 1;
+  /* ISSUE 2363 -- THE LOG SAYS WHICH NAME A NEW TAB OR WINDOW GOT. Tabs and windows are named
+   * by their place, and a Waveforms window takes a place that no line of the log opens, so a
+   * schematic tab or window made after it has another name in the fresh xschem a log is
+   * given to. In an xschem where a Waveforms window took a place (wave_viewer_was_open()),
+   * the ONE schematic tab or window that is there now and was not there at the live line
+   * before this one was made by this line's door (a door writes its line after it made its
+   * window): its name is written right after this line as `xschem new_schematic made
+   * <name>` (log_made_write()). At a replay that line makes an entry: the session's name
+   * beside the name the tab or window got here (replay_made_line, xschem.tcl). Where two
+   * or more were made since the live line before, no name is written for any of them. */
+  log_made_ctx = NULL;
+  if(wave_viewer_was_open(0)) {
+    int made = 0;
+    for(i = 1; i < MAX_NEW_WINDOWS; ++i) {
+      if(sx[i] && !sx[i]->wave_viewer && !log_front_known(sx[i])) { log_made_ctx = sx[i]; ++made; }
+    }
+    if(made != 1) log_made_ctx = NULL;
+  }
   for(i = 0; i < MAX_NEW_WINDOWS; ++i) log_front_seen[i] = sx[i];
+}
+
+/* issue 2363: after a live line, the name's line of the tab or window its door made (above) */
+static void log_made_write(void)
+{
+  static const char md[] = "xschem new_schematic made ";
+  Xschem_ctx *c = log_made_ctx;
+  char buf[sizeof(md) + WINDOW_PATH_SIZE];
+  log_made_ctx = NULL;
+  if(!c || !actionlog_fp || !c->current_win_path || !c->current_win_path[0] ||
+     strlen(c->current_win_path) >= WINDOW_PATH_SIZE) return;
+  strcpy(buf, md);
+  strcat(buf, c->current_win_path);
+  if(log_external()) log_put(buf);
+  else fputs(buf, actionlog_fp);
+  fputc('\n', actionlog_fp);
+  log_action_echo(buf);
 }
 
 /* Append one action to the log as a single line and mirror it to the CIW
@@ -968,14 +1005,15 @@ void log_action(const char *fmt, ...)
    * skip its own duplicate of the same command (self-log-at-core dedup). */
   actionlog_cmd_logged = 1;
   /* the CIW entry already echoed the typed line; suppress the mirror then */
-  if(actionlog_suppress_echo || n < 0) return;
+  if(actionlog_suppress_echo || n < 0) { log_made_write(); return; } /* issue 2363: the name of what the door made */
   buf = my_malloc(_ALLOC_ID_, (size_t)n + 1);
-  if(!buf) return;
+  if(!buf) { log_made_write(); return; }
   va_start(args, fmt);
   vsprintf(buf, fmt, args);
   va_end(args);
   log_action_echo(buf);
   my_free(_ALLOC_ID_, &buf);
+  log_made_write(); /* issue 2363 */
 }
 
 /* issue 2251: is a line written now (the log is open and no scope keeps lines out)? Asked by a
@@ -1039,6 +1077,7 @@ void log_action_noecho(const char *fmt, ...)
     if(!log_text_is_comment(s)) hand_start_line();
   }
   actionlog_cmd_logged = 1;
+  log_made_write(); /* issue 2363: as in log_action() */
 }
 
 /* Record command OUTPUT/results in the action log as COMMENT lines, so the file
