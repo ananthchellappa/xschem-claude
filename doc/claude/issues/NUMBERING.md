@@ -5422,7 +5422,15 @@ to a checkout this branch cannot see. Do not "reclaim" them.
 
 - **2364** was TAKEN on 2026-12-20 for the first piece of the session log's menu-entry family: the value that a form of one value, `Dim colors`, `Set netlist Dir` and the schematic to compare with set reaches the log as its own line, and a form that was left leaves the comment of a door that did nothing (`doc/claude/issues/2364-the-value-a-form-set-reaches-the-session-log-and-a-form-that-was-left-is-no-live-line.md`, suite `tests/headless/test_form_value_in_log_2364.tcl`). Both checks were made before it was taken: this file's pointer and bands, and every other checkout's issue files and numbering files.
 
-**The next free number is 2365.**
+~~**The next free number is 2365.**~~
+
+- **2365** is HELD (2026-12-20) for the second piece of the session log's menu-entry family: `Open selected schematic in new window` with nothing selected makes a second tab on the sheet, and that tab is to get its own line (`xschem new_schematic create 1 <file>`) from the menu, a typed line, the Command palette and the key Alt-e. Built and measured, not landed: row `D2171-L11` of `tests/headless/test_new_tab_door_writes_its_line_2171.tcl` holds the line it replaces. No issue file yet.
+
+~~**The next free number is 2366.**~~
+
+- **2366** was TAKEN on 2026-12-20: the entries `Open sim. dir. term.` and (with `search_schematic` at 1) `Open symbol` / `Open schematic` of a tab's menu read the tab the menu was put up for, where they read the tab in front; issue 2346's Open 2 is thereby built as `own` (`doc/claude/issues/2366-tab-menu-open-sim-dir-term-and-open-symbol-read-the-tab-the-menu-was-put-up-for.md`).
+
+**The next free number is 2367.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**
 It used to carry a trailing clause naming the number just taken, and the recipe's `tail -n1` then

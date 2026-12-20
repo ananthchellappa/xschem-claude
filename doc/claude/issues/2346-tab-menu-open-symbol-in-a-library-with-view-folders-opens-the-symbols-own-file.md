@@ -124,6 +124,8 @@ the empty tab named for a symbol in the schematic's folder.
    sheet beside the tab's own file everywhere).
 2. DECIDE. **With `search_schematic` at 1 the entry follows the tab in front.** Options:
    `own` (the entry reads the cell of the tab the menu was put up for); `leave` (as now).
+   Built as `own` in issue 2366: `tab_context_menu` reads the cell's name while it looks at
+   the tab.
 3. CONFIRM. **No tip-of-the-day question.** Options: as built; `ask`.
 
 ## Tests

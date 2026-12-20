@@ -10873,3 +10873,19 @@ startup_quiz::add log-form-value-in-its-own-line {
          && [P_body ::input_line_logs {xschem log_action [concat $cmd [list $value]]}]
          && [P_body ::input_line_logs {door_press_declined input_line}]}
 }
+
+# issue 2366: two entries of a tab's menu read the tab the menu was put up for.
+startup_quiz::add tab-menu-reads-its-own-tab {
+  type tf  kind myth  topic {A tab's menu}
+  q   {Two tabs, each with a netlist folder of its own. You right-click the tab that is not
+       in front and pick Open sim. dir. term. The terminal comes up in the netlist folder of
+       the tab in front.}
+  ok  false
+  why {The entry reads the tab the menu was put up for: the terminal comes up in that tab's
+       netlist folder, and the tab in front stays in front. The same for Open symbol and
+       Open schematic with search_schematic at 1: the other view of that tab's cell is
+       opened, not the view of the cell in front (issue 2366).}
+  proof {[P_body ::tab_context_menu {set simterm_ [list simterm $::netlist_dir]}]
+         && [P_body ::tab_context_menu {set counterpart [abs_sym_path $cell_ {.sym}]}]
+         && [P_body ::tab_ctx_cmd {cd $netlist_dir_}]}
+}

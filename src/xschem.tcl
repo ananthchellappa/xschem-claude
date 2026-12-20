@@ -20246,18 +20246,23 @@ proc tab_ctx_cmd {tab_but what} {
         if {$rc && [terminal_setting_unread {$terminal} {Open circuit dir. term.} $res]} { return }
         if {$rc} { return -options $opts $res }
       }
-    } elseif {$what eq {simterm}} {
+    } elseif {[regexp {^simterm( |$)} $what]} {
+      # issue 2366: the folder is the one the menu read of ITS tab while it looked at it
+      # (tab_context_menu), handed here as a second word; a bare `simterm` reads the variable
+      # of the tab in front, as before
+      set netlist_dir_ $netlist_dir
+      if {[llength $what] > 1} { regsub {/$} [lindex $what 1] {} netlist_dir_ }
       if {$OS == "Windows" } {
         set save [pwd]
-        cd $netlist_dir
+        cd $netlist_dir_
         set command [list {*}[auto_execok start] {}]
         exec {*}$command &
         cd $save
       } else {
         # issue 2159: as above (the setting as one word), for the netlist folder
-        if {[simulate_no_terminal {$terminal} [list $terminal] {Open sim. dir. term.} $netlist_dir]} { return }
+        if {[simulate_no_terminal {$terminal} [list $terminal] {Open sim. dir. term.} $netlist_dir_]} { return }
         set save [pwd]
-        cd $netlist_dir
+        cd $netlist_dir_
         # issue 2160: the folder is put back; issues 2216 and 2215: as above
         set rc [catch {if {[terminal_several_words]} {eval execute 0 $terminal} else {execute 0 $terminal}} res opts]
         cd $save
@@ -20488,6 +20493,22 @@ proc tab_context_menu {tab_but} {
   set old [xschem get current_win_path]
   xschem new_schematic switch $win_path {} 0 ;# no draw
   set filetype [xschem get netlist_type] ;# symbol or spice or vhdl or tedax or verilog
+  ## Issue 2366: WHAT THE MENU NEEDS OF ITS TAB IS READ WHILE THE TAB IS LOOKED AT. Two entries
+  ## read the tab in FRONT in the place of the tab the menu was put up for. `Open sim. dir.
+  ## term.` took the netlist folder from the variable `netlist_dir`, which every window keeps
+  ## for itself and which holds the front tab's again once the look is over: the terminal came
+  ## up in another sheet's folder. And with `search_schematic` at 1 `Open symbol` / `Open
+  ## schematic` asked the cell's name after the way back: the other view of the cell in FRONT
+  ## was offered and opened. Both are read here, during the look this menu makes anyway, and
+  ## only where the look was made: a window that is busy with another command does not change
+  ## its tab (switch_window(), src/xinit.c), and there the folder is left to the entry as
+  ## before and the other view is found from the tab's own file.
+  set looked_ [expr {[xschem get current_win_path] eq $win_path}]
+  set cell_ {} ; set simterm_ simterm
+  if {$looked_} {
+    set cell_ [xschem get current_name]
+    set simterm_ [list simterm $::netlist_dir]
+  }
   xschem new_schematic switch $old {} 0 ;# no draw
   ## issue 2346: A SCHEMATIC THAT HOLDS NO DEVICE YET IS A SCHEMATIC. For the sheet of a new
   ## cell with nothing on it the engine answers `symbol` here, so the tab of <cell>.sch was
@@ -20497,16 +20518,16 @@ proc tab_context_menu {tab_but} {
   if {$filetype eq {symbol} && [file extension $filename] eq {.sch}} { set filetype schematic }
 
   if {$filetype ne {symbol}} {
-    if {$search_schematic == 1} {
-      set counterpart [abs_sym_path [xschem get current_name] {.sym}]
+    if {$search_schematic == 1 && $looked_} {
+      set counterpart [abs_sym_path $cell_ {.sym}]
     } else {
       set counterpart [tab_other_view_file $filename .sym]   ;# issue 2346
     }
     set msg {Open symbol}
     set img CtxmenuSymbol
   } else {
-    if {$search_schematic == 1} {
-      set counterpart [abs_sym_path [xschem get current_name] {.sch}]
+    if {$search_schematic == 1 && $looked_} {
+      set counterpart [abs_sym_path $cell_ {.sch}]
     } else {
       set counterpart [tab_other_view_file $filename .sch]   ;# issue 2346
     }
@@ -20539,7 +20560,7 @@ proc tab_context_menu {tab_but} {
     -font [subst $font] -command "set tctx::retval 3; tab_ctx_cmd $tab_but term; destroy .ctxmenu"
   button .ctxmenu.b4 -text {Open sim. dir. term.} -padx 3 -pady 0 -anchor w -activebackground grey50 \
      -bg {#d9d9d9} -fg black -activeforeground black -image CtxmenuTerm -compound left \
-    -font [subst $font] -command "set tctx::retval 4; tab_ctx_cmd $tab_but simterm; destroy .ctxmenu"
+    -font [subst $font] -command "set tctx::retval 4; [list tab_ctx_cmd $tab_but $simterm_]; destroy .ctxmenu"
   if {$counterpart ne {}} {
     button .ctxmenu.b6 -text $msg -padx 3 -pady 0 -anchor w -activebackground grey50 \
        -bg {#d9d9d9} -fg black -activeforeground black -image $img -compound left \
