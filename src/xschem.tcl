@@ -146,6 +146,14 @@ proc inutile_translate {f} {
 proc inutile { {filename {}} {wait {}} } {
   global XSCHEM_SHAREDIR netlist_dir
 
+  ## Issue 2368: THE ENTRY PICKED AGAIN WHILE ITS WINDOW STANDS BRINGS THE WINDOW TO THE FRONT
+  ## AND DOES NOTHING ELSE. The window holds no grab, so the menu bar stays live under it. A
+  ## second call raised at the window's name, which is taken: an error box, and the entry's
+  ## command in the session log as a failed line whose second line was live. The window's
+  ## presence is asked first, before the busy mark of a call that waits is taken, and the
+  ## wrapper is told that the door did nothing (door_press_declined). The window that stands
+  ## keeps the file it was opened with.
+  if {![catch {winfo exists .inutile} up_] && $up_} { catch {raise .inutile} ; catch {door_press_declined inutile} ; return }
   if {$wait ne {}} {
     set busy_mark_ [xschem wait_mark] ;# issue 2078: the mark comes off the window that got it
   }
@@ -18998,6 +19006,18 @@ proc toggle_case {} {
 proc editdata {{data {}} {title {Edit data}} {wrap {none}} {ro 1}} {
   global text_tabs_setting tabstop
   set window .editdata
+  ## Issue 2368: THE EDITOR ASKED FOR AGAIN WHILE IT STANDS IS BROUGHT TO THE FRONT, AND NOTHING
+  ## ELSE HAPPENS. The editor holds no grab, so the button that opened it (`Sch` of a block's
+  ## row in the Cellview and in the Hierarchy window) stays live under it. A second call wrote
+  ## its own text into the one slot both calls answer from, took the busy mark and then raised
+  ## at the window's name, which is taken: an error box; the mark never given back, so that
+  ## the sheet answered no click for the rest of the session; and the editor that stood, left
+  ## by Cancel, answered with the SECOND call's text, which the Cellview window then saved
+  ## into the first block's symbol file. The editor's presence is asked BEFORE the slot is
+  ## written and before the mark is taken. The answer is the text the call was given, as a
+  ## form that was left answers, so no caller takes it for an edit; a wrapper that writes the
+  ## press into the session log is told that the door did nothing (door_press_declined).
+  if {![catch {winfo exists $window} up_] && $up_} { catch {raise $window} ; catch {door_press_declined editdata} ; return $data }
   set tctx::retval $data
   set busy_mark_ [xschem wait_mark] ;# issue 2078: the mark comes off the window that got it
   toplevel $window

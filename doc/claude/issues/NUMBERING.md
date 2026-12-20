@@ -5434,7 +5434,11 @@ to a checkout this branch cannot see. Do not "reclaim" them.
 
 - **2367** was TAKEN on 2026-12-20: an image that was put down (Tools > `Insert JPG/PNG/SVG image`) gets lines in the session log that make it again (the selection let go, `xschem rect` on the image's layer with the image's attributes, the image selected), where the put-down left the comment of a thing that is not recorded (`doc/claude/issues/2367-an-image-that-was-put-down-gets-lines-in-the-session-log-that-make-it-again.md`).
 
-**The next free number is 2368.**
+~~**The next free number is 2368.**~~
+
+- **2368** was TAKEN on 2026-12-20: a form asked for again while its window stands is brought to the front and nothing else happens: the editor of a block's own subcircuit text that `Sch` opens in the Cellview and the Hierarchy window (`editdata`: an error box, the busy mark left so that the sheet answered no click, and at Cancel the first block's symbol file written with another block's text) and Simulation > `Utile Stimuli Editor (GUI)` (`inutile`: an error box and a failed line in the session log whose second line was live) (`doc/claude/issues/2368-a-form-opened-again-while-it-stands-is-brought-to-the-front.md`).
+
+**The next free number is 2369.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**
 It used to carry a trailing clause naming the number just taken, and the recipe's `tail -n1` then

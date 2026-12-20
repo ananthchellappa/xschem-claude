@@ -1,0 +1,439 @@
+## test_form_opened_again_2368.tcl -- issue 2368: a form asked for again while its window
+## stands is brought to the front, and nothing else happens.
+##
+## Run:  tests/headless/run_suites.sh [--nogui|--logdir] test_form_opened_again_2368
+##
+## WHAT A DESIGNER MET. The Cellview window (`cellview` typed at the prompt) shows a button
+## `Sch` beside every block. For a block whose symbol carries its own subcircuit text
+## (`spice_sym_def`) the button opens an editor on that text. Pressed again while the editor
+## stood: an error box, and after the editor was closed the sheet answered no click for the
+## rest of the session (Ctrl-a still acted). Pressed on ANOTHER such block and the editor
+## then left by Cancel: the first block's symbol file was written with the other block's
+## text. The same button of the Hierarchy window (`traversal`): the same. Simulation > `Utile
+## Stimuli Editor (GUI)` picked again while its window stood: an error box, and the entry's
+## command in the session log as a failed line whose second line was live.
+##
+## Every second xschem here is a fresh one with a HOME of its own, on this suite's display
+## (or with none), started under `timeout`, with a session log of its own. The fixture is
+## this suite's (a scratch folder). The buttons are pressed by real clicks where the display
+## takes them (tests/headless/real_keys.py), else by Tk's own press and release.
+##
+## E  the Cellview window's `Sch`: once (a control), again on the same block, again on
+##    another block; the Hierarchy window's `Sch` again; the editor asked for by a typed line
+## U  Simulation > `Utile Stimuli Editor (GUI)` picked again
+## N  (every arm) where no display is, neither form's first line raises an error of its own
+## H  this suite leaves the test home and the X pointer as it found them
+source [file join [file dirname [info script]] scratch.tcl]
+
+set fail 0; set npass 0
+proc check {name got exp} {
+  global fail npass
+  if {$got eq $exp} { puts "ok:   $name"; incr npass } \
+  else { puts "FAIL: $name -> {$got} (exp {$exp}) : FAIL"; incr fail }
+}
+set no_recent_files 1
+set ::autosave_backup 0
+set here [file normalize [file dirname [info script]]]
+set repo [file normalize [file join $here .. ..]]
+set S [test_scratch form_opened_again_2368]
+set GUI [expr {[info exists ::has_x] && $::has_x && [info commands winfo] ne {}}]
+proc wfile {p body} { set f [open $p w]; puts $f $body; close $f }
+proc rbin {p} { set f [open $p r]; fconfigure $f -translation binary; set t [read $f]; close $f; return $t }
+# (A2368_WHY=<a file> in the environment: every second xschem's status, report and the end of
+# its output are added to it)
+proc why {s} {
+  if {![info exists ::env(A2368_WHY)] || $::env(A2368_WHY) eq {}} { return }
+  set f [open $::env(A2368_WHY) a] ; puts $f $s ; close $f
+}
+
+## THE TEST HOME AND THE X POINTER AS THIS SUITE FOUND THEM. Every second xschem has a home of
+## its own inside its own folder, and puts the pointer back where it met it. The listing is
+## taken of a TEST home only; two top-level names are a whole regression's own (its display
+## lane writes them while a suite runs) and are left out.
+set ::home_is_test [expr {[__scratch_home_armed] && [__scratch_env XSCHEM_TEST_HOME] ne {real}}]
+proc home_snap {} {
+  if {!$::home_is_test} { return {} }
+  set home [file normalize $::env(HOME)] ; set o {} ; set todo [list $home]
+  while {[llength $todo]} {
+    set d [lindex $todo 0] ; set todo [lrange $todo 1 end]
+    foreach p [lsort -unique [concat [glob -nocomplain -directory $d *] [glob -nocomplain -directory $d -types hidden *]]] {
+      if {[file tail $p] in {. ..} || [string first $::S [file normalize $p]] == 0} continue
+      if {$d eq $home && [file tail $p] in {lane.display t1_lane_spawn}} continue
+      set n [string range $p [expr {[string length $home] + 1}] end]
+      if {[file type $p] eq {directory}} { lappend todo $p ; lappend o [list $n/ - -] ; continue }
+      set h - ; catch { set f [open $p r] ; fconfigure $f -translation binary ; set h [format %08x [zlib crc32 [read $f]]] ; close $f }
+      set z - ; catch {set z [file size $p]}
+      lappend o [list $n $z $h]
+    }
+  }
+  return [lsort $o]
+}
+proc home_diff {a b} {
+  set o {}
+  foreach e $a { set was([lindex $e 0]) $e }
+  foreach e $b {
+    set n [lindex $e 0]
+    if {![info exists was($n)]} { lappend o [list + {*}$e] } elseif {$was($n) ne $e} { lappend o [list ~ {*}$e was {*}[lrange $was($n) 1 2]] }
+    unset -nocomplain was($n)
+  }
+  foreach n [lsort [array names was]] { lappend o [list - $n] }
+  return $o
+}
+proc pointer_at {} { set xy {} ; if {$::GUI} { catch {set xy [winfo pointerxy .]} } ; return $xy }
+set ::home0 [home_snap] ; set ::ptr0 [pointer_at]
+proc ::store_geom {args} {}
+
+# THE FIXTURE: a bench tb.sch with a wire and two blocks whose symbols carry their own
+# subcircuit text, and its own library list (the wire is the file's: a sheet with an edit
+# is asked about at the netlist the Cellview window makes)
+set head "v {xschem version=3.4.8RC file_version=1.3}\nG {}\nK {}\nV {}\nS {}\nF {}\nE {}"
+set FX [file join $S fx] ; file mkdir $FX
+proc symtext {cell} {
+  set t "v {xschem version=3.4.8RC file_version=1.3}\nG {}\n"
+  append t "K {type=subcircuit\nformat=\"@name @pinlist @symname\"\ntemplate=\"name=x1\"\n"
+  append t "spice_sym_def=\".subckt $cell A B\nR$cell A B 1k\n.ends\"}\n"
+  append t "V {}\nS {}\nF {}\nE {}\nL 4 -40 0 -20 0 {}\nL 4 20 0 40 0 {}\nL 4 -20 -20 20 -20 {}\n"
+  append t "L 4 -20 20 20 20 {}\nL 4 -20 -20 -20 20 {}\nL 4 20 -20 20 20 {}\n"
+  append t "B 5 -42.5 -2.5 -37.5 2.5 {name=A dir=inout}\nB 5 37.5 -2.5 42.5 2.5 {name=B dir=inout}"
+  return $t
+}
+wfile [file join $FX sa.sym] [symtext sa]
+wfile [file join $FX sb.sym] [symtext sb]
+wfile [file join $FX tb.sch] "$head\nN 0 50 100 50 {lab=w}\nC {colib/sa.sym} 300 0 0 0 {name=x1}\nC {colib/sb.sym} 300 200 0 0 {name=x2}"
+set FXFILES {sa.sym sb.sym tb.sch}
+set RC [file join $S rc] ; wfile $RC "set no_recent_files 1\nset startup_quiz 0\nset autosave_backup 0"
+
+# A SECOND XSCHEM: `mode` gui (on this suite's display) or nogui (no display at all), with a
+# session log of its own in <folder>/logdir and a copy of the fixture of its own in
+# <folder>/fx. Answers {status, report lines}.
+set ::children {}
+proc child {tag mode body} {
+  set dir [file join $::S $tag]
+  if {[file exists $dir]} { error "child: the folder of `$tag` is there already" }
+  file mkdir $dir ; file mkdir [file join $dir home]
+  lappend ::children $tag
+  # a copy of the fixture of its own: what one second xschem writes there the next does not meet
+  set fx [file join $dir fx] ; file mkdir $fx
+  foreach f $::FXFILES { file copy [file join $::FX $f] [file join $fx $f] }
+  wfile [file join $fx library.defs] "DEFINE colib $fx"
+  set pre [string map [list @DIR@ $dir @FX@ $fx @RK@ [file join $::here real_keys.py] @S@ $::S] {
+set d {@DIR@} ; set fx {@FX@} ; set RK {@RK@} ; set S {@S@}
+set no_recent_files 1 ; set ::autosave_backup 0 ; set ::tabbed_interface 1
+file mkdir [file join $d tmp] ; set ::XSCHEM_TMP_DIR [file join $d tmp]
+set ::XSCHEM_LIBRARY_DEFS [file join $fx library.defs] ; set ::library_registry_defs_only 1 ; set ::XSCHEM_LIBRARY_PATH {}
+proc rep {s} { set f [open [file join $::d report.txt] a] ; puts $f $s ; close $f }
+proc ::store_geom {args} {}
+proc cut {s} { return [string map [list $::fx/ {<fx>/} $::d/ {<d>/} $::S/ {<s>/}] $s] }
+proc rbin {p} { set f [open $p r]; fconfigure $f -translation binary; set t [read $f]; close $f; return $t }
+proc leave {} {
+  catch { foreach {w n} [xschem tab_list] { catch { xschem new_schematic switch $w ; xschem set_modify 0 } } }
+  catch { xschem set_modify 0 }
+  exit 0
+}
+proc log_since {n0} {
+  set o {}
+  set f [open [xschem get actionlog_filename] r] ; seek $f $n0 ; set new [read $f] ; close $f
+  foreach l [split $new \n] { if {[string trim $l] ne {} && [string index [string trim $l] 0] ne {#} || [string match {# declined*} [string trim $l]] || [string match {# failed*} [string trim $l]]} { lappend o [cut [string trim $l]] } }
+  return $o
+}
+proc log_size {} { return [file size [xschem get actionlog_filename]] }
+# the fixture's two symbol files, as they are on disk
+proc symfiles {} { return [list [zlib crc32 [rbin [file join $::fx sa.sym]]] [zlib crc32 [rbin [file join $::fx sb.sym]]]] }
+# {the two files are as they were at `f0`; the subcircuit each of them names}
+proc symsay {f0} {
+  set o {} ; foreach c {sa sb} { set n ? ; regexp {\.subckt (\w+)} [rbin [file join $::fx $c.sym]] -> n ; lappend o $n }
+  return [list [expr {[symfiles] eq $f0}] $o]
+}
+if {[info commands winfo] ne {}} {
+  proc ::ask_save {args} { return no }
+  proc rk_ok {} { return [expr {![catch {exec python3 $::RK $::env(DISPLAY) probe}]}] }
+  proc rk {args} { catch {exec python3 $::RK $::env(DISPLAY) run {*}$args} r ; return $r }
+  # (A2368_NOREAL=1 in the environment: no real click is tried)
+  set ::REAL [expr {[rk_ok] && !([info exists ::env(A2368_NOREAL)] && $::env(A2368_NOREAL) ne {})}] ; set ::ptr_met [winfo pointerxy .]
+  # what a door asks to be brought to the front (this script's own raise goes past the list)
+  set ::raised {} ; rename ::raise ::raise_child ; proc ::raise {args} { lappend ::raised $args ; ::raise_child {*}$args }
+  # how often each form was asked for, and what a call made while its window stands does
+  # with the keyboard: the calls of `focus` and `grab` made inside that call, and no other
+  # (::ed_open: the calls of the editor that have not returned yet. A press is taken inside
+  # this script's own `update`, so a window that is gone does not say that its call is over)
+  set ::n_ed 0 ; set ::n_ut 0 ; set ::inside 0 ; set ::kb {} ; set ::ed_open 0
+  trace add execution editdata enter {apply {{args} { incr ::ed_open ; if {[incr ::n_ed] >= 2} { set ::inside 1 } }}}
+  trace add execution editdata leave {apply {{args} { incr ::ed_open -1 ; set ::inside 0 }}}
+  trace add execution inutile enter {apply {{args} { if {[incr ::n_ut] >= 2} { set ::inside 1 } }}}
+  trace add execution inutile leave {apply {{args} { set ::inside 0 }}}
+  foreach c {focus grab} {
+    rename ::$c ::${c}_child
+    proc ::$c {args} [string map [list @C@ $c] { if {$::inside} { lappend ::kb [list @C@ {*}$args] } ; return [uplevel 1 [list ::@C@_child {*}$args]] }]
+  }
+  # A PRESS OF THE FIRST MOUSE BUTTON ON A WIDGET, as a hand makes it: the pointer to the
+  # widget's middle, the button down and up. The widget is under that place first (a window
+  # of this xschem that lies over it is put behind, as a hand moves a window aside). A real
+  # click that does not reach the widget within its bound (a window of another program lies
+  # there) is named in ::notes and made by Tk's own press and release.
+  set ::notes {}
+  proc press {w} {
+    update
+    set x [expr {[winfo rootx $w] + [winfo width $w] / 2}] ; set y [expr {[winfo rooty $w] + [winfo height $w] / 2}]
+    for {set i 0} {$i < 20 && [winfo containing $x $y] ne $w} {incr i} { ::raise_child [winfo toplevel $w] ; update ; after 50 }
+    if {[winfo containing $x $y] ne $w} { lappend ::g [list not-under-the-pointer $w] }
+    set ::landed 0 ; bind $w <ButtonRelease-1> {+set ::landed 1}
+    if {$::REAL} {
+      rk m:$x,$y w:80 b:1
+      for {set i 0} {$i < 30 && !$::landed} {incr i} { update ; after 50 }
+      if {$::landed} { return }
+      lappend ::notes [list no-real-click-reached $w]
+    }
+    event generate $w <Enter> ; event generate $w <ButtonPress-1> -x 3 -y 3 ; event generate $w <ButtonRelease-1> -x 3 -y 3
+  }
+  # the pointer back where this xschem met it
+  proc pointer_back {} { if {$::REAL} { rk m:[lindex $::ptr_met 0],[lindex $::ptr_met 1] w:80 ; update } }
+  # a click on the sheet's wire and Ctrl-a, as the drawing area gets them: {objects the
+  # click selected; objects the key selected}
+  proc sheet_answers {} {
+    set z [xschem get zoom] ; set sx [expr {int(round((50 + [xschem get xorigin]) / $z))}] ; set sy [expr {int(round((50 + [xschem get yorigin]) / $z))}]
+    xschem unselect_all ; update
+    xschem callback .drw 6 $sx $sy 0 0 0 0 ; xschem callback .drw 4 $sx $sy 0 1 0 0 ; xschem callback .drw 5 $sx $sy 0 1 0 256 ; update
+    set c [xschem get lastsel]
+    xschem unselect_all ; update
+    xschem callback .drw 2 $sx $sy 97 0 0 4 ; update
+    set k [xschem get lastsel]
+    xschem unselect_all ; update
+    return [list $c $k]
+  }
+  # the windows of a form's name that stand
+  proc forms {pat} { set o {} ; foreach w [winfo children .] { if {[string match $pat $w] && [winfo toplevel $w] eq $w} { lappend o $w } } ; return [lsort $o] }
+  # Tk's own error box: its sentence ({} where none stands), answered by its OK
+  proc errbox {} {
+    foreach w [winfo children .] {
+      if {[winfo toplevel $w] eq $w && [winfo class $w] ne {Menu} && $w ni $::tops0 && $w ni {.cv .trav .editdata .inutile .bgerrorDialog}} { lappend ::g [list a-window-nobody-expects $w] }
+    }
+    if {![winfo exists .bgerrorDialog]} { return {} }
+    set t {} ; catch {set t [.bgerrorDialog.msg cget -text]}
+    catch {.bgerrorDialog.ok invoke} ; update
+    return [string range $t 0 90]
+  }
+  # the `Sch` button of a block's row in the Cellview or the Hierarchy window
+  proc sch_button {top cell} {
+    set q [list $top]
+    while {[llength $q]} {
+      set c [lindex $q 0] ; set q [lrange $q 1 end]
+      foreach k [winfo children $c] {
+        lappend q $k
+        if {[winfo class $k] eq {Label} && [string match *$cell.sym [$k cget -text]]} {
+          foreach b [winfo children [winfo parent $k]] { if {[winfo class $b] eq {Button} && [$b cget -text] eq {Sch}} { return $b } }
+        }
+      }
+    }
+    return {}
+  }
+  # a line typed in the Command window, and Return
+  proc ciw_type {cmd} {
+    if {![winfo exists .ciw.c.e]} { catch {ciw_create} ; update }
+    set e .ciw.c.e ; set ::cli_opt_pipe 0
+    catch {::raise_child .ciw} ; focus -force $e ; update
+    $e delete 1.0 end ; $e insert end $cmd
+    set n [llength $::ciw_history]
+    event generate $e <KeyPress> -keysym Return ; event generate $e <KeyRelease> -keysym Return ; update
+    if {[llength $::ciw_history] == $n} { ciw_exec }
+  }
+  # STEPS, EACH TAKEN WHEN ITS CONDITION HOLDS (asked every tenth of a second, with a bound):
+  # a press that opens a form waits inside its own handler, so the step after it is started
+  # before the step's own body runs. A condition that never holds ends the run at its last
+  # step, and is named in ::g.
+  set ::g {}
+  proc seq {steps} { set ::steps $steps ; set ::si 0 ; set ::done 0 ; after 50 nextstep ; vwait ::done }
+  proc nextstep {} {
+    if {$::si >= [llength $::steps]} { set ::done 1 ; return }
+    set cond [lindex $::steps $::si] ; set body [lindex $::steps [expr {$::si + 1}]] ; incr ::si 2
+    waitfor $cond $body 120
+  }
+  proc waitfor {cond body tries} {
+    if {[catch {uplevel #0 [list expr $cond]} ok]} { set ok 0 }
+    set last [expr {$::si >= [llength $::steps]}]
+    if {!$ok && $tries <= 0 && $last} { lappend ::g [list never [string range [string trim $cond] 0 70] [standing]] ; set ok 1 }
+    if {$ok} {
+      after 60 nextstep
+      prog "step [expr {$::si / 2}]: [string range [string trim $body] 0 60]"
+      if {[catch {uplevel #0 $body} e]} { lappend ::g [list a-step-raised [string range $e 0 100]] }
+      return
+    }
+    if {$tries <= 0} {
+      lappend ::g [list never [string range [string trim $cond] 0 70] [standing]] ; set ::si [expr {[llength $::steps] - 2}] ; after 60 nextstep
+      return
+    }
+    after 100 [list waitfor $cond $body [expr {$tries - 1}]]
+  }
+  # (a child's steps as they are taken, in <its folder>/progress.txt; the windows that stand)
+  proc prog {t} { set f [open [file join $::d progress.txt] a] ; puts $f $t ; close $f }
+  proc standing {} { set o {} ; foreach w [winfo children .] { if {[winfo toplevel $w] eq $w && [winfo class $w] ne {Menu} && [winfo ismapped $w]} { lappend o [list $w [string range [wm title $w] 0 40]] } } ; return $o }
+  # true once the count has been asked `n` times (a bounded wait that is no deadline)
+  proc asked {name n} { return [expr {[incr ::asked_($name)] > $n}] }
+  # whatever of this suite's forms still stands is closed, and named
+  proc sweep {} {
+    if {[winfo exists .bgerrorDialog]} { lappend ::g [list closed-by-the-sweep .bgerrorDialog] ; catch {.bgerrorDialog.ok invoke} }
+    foreach w [winfo children .] {
+      if {![winfo exists $w] || [winfo toplevel $w] ne $w || [winfo class $w] eq {Menu} || $w in $::tops0 || $w eq {.bgerrorDialog}} continue
+      if {$w ni {.cv .trav}} { lappend ::g [list closed-by-the-sweep $w] }
+      catch {destroy $w}
+    }
+  }
+  catch {ciw_create} ; update
+  set ::tops0 {} ; foreach w [winfo children .] { if {[winfo toplevel $w] eq $w} { lappend ::tops0 $w } }
+}
+xschem load [file join $fx tb.sch]
+update
+}]
+  wfile [file join $dir child.tcl] "$pre\n$body"
+  set cmd [list exec env]
+  if {$mode eq {nogui}} { lappend cmd -u DISPLAY }
+  lappend cmd HOME=[file join $dir home] timeout 150 [info nameofexecutable]
+  if {$mode eq {nogui}} { lappend cmd --nogui }
+  lappend cmd --pipe -q --norecent --rcfile $::RC
+  file mkdir [file join $dir logdir] ; lappend cmd --logdir [file join $dir logdir]
+  lappend cmd --script [file join $dir child.tcl] >& [file join $dir out.txt] < /dev/null
+  set st 0
+  if {[catch {uplevel #0 $cmd}]} { set st [expr {[lindex $::errorCode 0] eq {CHILDSTATUS} ? [lindex $::errorCode 2] : -1}] }
+  set rep {} ; catch {set rep [split [string trim [rbin [file join $dir report.txt]]] \n]}
+  why "== $tag ($mode): status $st\n   report: [join $rep "\n           "]\n   output: [string range [string trim [rbin [file join $dir out.txt]]] end-900 end]"
+  return [list $st $rep]
+}
+# the report line of a child that begins with `key`
+proc line_of {r key} { foreach l [lindex $r 1] { if {[lindex $l 0] eq $key} { return $l } } ; return {} }
+
+## N (every arm): where no display is, the first line of each form raises nothing of its own
+set r [child n1 nogui {
+set r1 [catch {editdata abc} e1] ; set r2 [catch {inutile [file join $d none.stimuli]} e2]
+rep [list nodisplay $r1 $e1 $r2 $e2]
+rep [list nodisplay_mark [xschem get semaphore]]
+leave
+}]
+check "N1-2368 WHERE NO DISPLAY IS each form raises as before, at the making of its window, and not at the question whether its window stands ({status; {the editor: raised, its words; the stimuli editor: raised, its words}})" \
+  [list [lindex $r 0] [lrange [line_of $r nodisplay] 1 end]] \
+  [list 0 [list 1 {invalid command name "toplevel"} 1 {invalid command name "toplevel"}]]
+
+if {!$GUI} {
+  puts "skip: E-2368 and U-2368 need a display (the forms are windows): run tests/headless/run_suites.sh test_form_opened_again_2368"
+} elseif {[catch {
+  ## E: the `Sch` button of a block's row. `opener` is the line typed at the prompt, `top` the
+  ## window it brings, `again` the block whose button is pressed while the editor stands
+  ## (`typed`: no button, the editor is asked for by a line typed in the Command window).
+  set ebody {
+set ::opener {@OPENER@} ; set ::top {@TOP@} ; set ::again {@AGAIN@} ; set ::control @CONTROL@
+xschem zoom_full ; update
+set ::a0 [sheet_answers] ; set ::m0 [xschem get semaphore] ; set ::f0 [symfiles]
+set ::ctl {} ; set ::box {} ; set ::r {} ; set ::lines {} ; set ::after {}
+set steps {}
+lappend steps {1} { ciw_type $::opener }
+lappend steps {[winfo exists $::top] && [sch_button $::top sa] ne {} && [winfo ismapped [sch_button $::top sa]]} { wm geometry $::top +10+10 ; update }
+if {$::control} {
+  # a control: ONE editor opened and left by its Cancel
+  lappend steps {1} { press [sch_button $::top sa] }
+  lappend steps {[winfo exists .editdata.buttons.cancel] && [winfo ismapped .editdata.buttons.cancel]} { wm geometry .editdata +830+20 ; update ; press .editdata.buttons.cancel }
+  lappend steps {![winfo exists .editdata] && $::n_ed == 1 && $::ed_open == 0} { set ::ctl [list [xschem get semaphore] [sheet_answers]] ; set ::n_ed 0 }
+}
+lappend steps {1} { set ::n0 [log_size] ; press [sch_button $::top sa] }
+lappend steps {[winfo exists .editdata.buttons.cancel] && [winfo ismapped .editdata.buttons.cancel]} {
+  wm geometry .editdata +830+20 ; update
+  set ::title0 [wm title .editdata] ; set ::text0 [.editdata.text get 1.0 {end - 1 chars}]
+  set ::raised {} ; set ::kb {}
+  if {$::again eq {typed}} { ciw_type {editdata abc} } else { press [sch_button $::top $::again] }
+}
+# the second press has been taken; the error box, where one comes, is given a moment
+lappend steps {$::n_ed >= 2 && ([winfo exists .bgerrorDialog] || [asked box 6])} { set ::box [errbox] }
+lappend steps {![winfo exists .bgerrorDialog]} {
+  set ::r [list [forms .editdata*] [lsearch -all -inline $::raised .editdata] $::kb [grab current] \
+           [expr {[wm title .editdata] eq $::title0 && [.editdata.text get 1.0 {end - 1 chars}] eq $::text0}]]
+  press .editdata.buttons.cancel
+}
+lappend steps {![winfo exists .editdata] && $::ed_open == 0} { set ::lines [log_since $::n0] ; set ::after [list [xschem get semaphore] [sheet_answers]] }
+lappend steps {1} {
+  sweep ; update
+  rep [list door $::a0 $::m0 $::ctl $::box $::r $::after [symsay $::f0] $::lines $::g]
+  rep [list real $::REAL $::notes]
+  pointer_back
+  leave
+}
+seq $steps
+}
+  proc door {tag opener top again control} {
+    return [child $tag gui [string map [list @OPENER@ $opener @TOP@ $top @AGAIN@ $again @CONTROL@ $control] $::ebody]]
+  }
+  proc door_got {r} { return [list [lindex $r 0] [lrange [line_of $r door] 1 end]] }
+  set WHAT "{status; {a click and Ctrl-a on the sheet before; the busy mark before; the control: the mark and the sheet after ONE editor opened and left; the error box; {the editors that stand; brought to the front; what the second call did with the keyboard; a grab; the editor shows what it showed}; after the editor is left by its Cancel: {the mark; a click and Ctrl-a}; {the two symbol files are as they were; the subcircuit each names}; the lines the presses left in the session log; what the steps met}}"
+  set E1 [door e1 cellview .cv sa 1]
+  check "E-2368-1 THE CELLVIEW WINDOW'S `Sch` PRESSED AGAIN ON THE SAME BLOCK WHILE ITS EDITOR STANDS: no error box, the one editor stands as it was and is brought to the front, the call moves no keyboard and grabs nothing; after the editor is left the busy mark reads 0, a click selects the wire and Ctrl-a selects the three objects, as after one editor opened and left; no file is written and the presses leave no line in the log ($WHAT)" \
+    [door_got $E1] [list 0 [list {1 3} 0 {0 {1 3}} {} {.editdata .editdata {} {} 1} {0 {1 3}} {1 {sa sb}} {} {}]]
+  set E2 [door e2 cellview .cv sb 0]
+  check "E-2368-2 THE `Sch` OF ANOTHER BLOCK PRESSED WHILE THE EDITOR OF THE FIRST STANDS, THE EDITOR THEN LEFT BY ITS Cancel: the editor of the first block stands as it was, and neither block's symbol file is written (the first block's file took the other block's text) ($WHAT)" \
+    [door_got $E2] [list 0 [list {1 3} 0 {} {} {.editdata .editdata {} {} 1} {0 {1 3}} {1 {sa sb}} {} {}]]
+  set E3 [door e3 traversal .trav sa 0]
+  check "E-2368-3 THE HIERARCHY WINDOW'S `Sch` PRESSED AGAIN WHILE ITS EDITOR STANDS: the same ($WHAT)" \
+    [door_got $E3] [list 0 [list {1 3} 0 {} {} {.editdata .editdata {} {} 1} {0 {1 3}} {1 {sa sb}} {} {}]]
+  set E4 [door e4 cellview .cv typed 0]
+  check "E-2368-4 `editdata abc` TYPED IN THE COMMAND WINDOW WHILE THE EDITOR OF A BLOCK STANDS: the same, and the typed line is written as the comment of a line that did nothing ($WHAT)" \
+    [door_got $E4] [list 0 [list {1 3} 0 {} {} {.editdata .editdata {} {} 1} {0 {1 3}} {1 {sa sb}} [list {# declined: editdata abc}] {}]]
+
+  ## U: Simulation > `Utile Stimuli Editor (GUI)` picked, and picked again while its window stands
+  set U [child u1 gui {
+xschem zoom_full ; update
+set ::a0 [sheet_answers] ; set ::n0 [log_size] ; set ::box {} ; set ::r {} ; set ::lines {} ; set ::after {}
+set ::ui [.menubar.simulation index {Utile Stimuli Editor (GUI)}]
+set steps {}
+lappend steps {1} { after 0 [list .menubar.simulation invoke $::ui] }
+lappend steps {[winfo exists .inutile.buttons.dismiss] && [winfo ismapped .inutile.buttons.dismiss]} {
+  wm geometry .inutile +830+20 ; update
+  set ::raised {} ; set ::kb {} ; set ::lines1 [log_since $::n0]
+  after 0 [list .menubar.simulation invoke $::ui]
+}
+lappend steps {[llength [log_since $::n0]] > [llength $::lines1] && ([winfo exists .bgerrorDialog] || [asked box 6])} { set ::box [errbox] }
+lappend steps {![winfo exists .bgerrorDialog]} {
+  set ::r [list [forms .inutile*] [lsearch -all -inline $::raised .inutile] $::kb [grab current]]
+  set ::lines [log_since $::n0]
+  press .inutile.buttons.dismiss
+}
+lappend steps {![winfo exists .inutile]} { set ::after [list [xschem get semaphore] [sheet_answers]] }
+lappend steps {1} {
+  sweep ; update
+  rep [list stimuli $::a0 $::box $::r $::after $::lines [llength [glob -nocomplain -directory $::fx stimuli*]] $::g]
+  rep [list real $::REAL $::notes]
+  pointer_back
+  leave
+}
+seq $steps
+}]
+  set UCMD {inutile [xschem get current_dirname]/stimuli.[file rootname [file tail [xschem get schname]]]}
+  check "U-2368-1 Simulation > `Utile Stimuli Editor (GUI)` PICKED AGAIN WHILE ITS WINDOW STANDS: no error box, the one window stands and is brought to the front, the call moves no keyboard and grabs nothing; the log holds the first pick's line and, for the second, the comment of a door that did nothing, and no live line after it; the sheet answers after the window is left by its Dismiss, and no stimuli file is made ({status; {a click and Ctrl-a on the sheet before; the error box; {the windows that stand; brought to the front; what the second call did with the keyboard; a grab}; after Dismiss: {the mark; a click and Ctrl-a}; the lines the session log gained; stimuli files beside the sheet; what the steps met}})" \
+    [list [lindex $U 0] [lrange [line_of $U stimuli] 1 end]] \
+    [list 0 [list {1 3} {} {.inutile .inutile {} {}} {0 {1 3}} [list $UCMD "# declined: $UCMD"] 0 {}]]
+  if {[lindex [line_of $E1 real] 1] ne {1}} { puts "note: this display takes no real clicks (tests/headless/real_keys.py): the buttons were pressed by Tk's own press and release" }
+  foreach {tag r} [list e1 $E1 e2 $E2 e3 $E3 e4 $E4 u1 $U] {
+    if {[llength [lindex [line_of $r real] 2]]} { puts "note: $tag: [lindex [line_of $r real] 2] (pressed by Tk's own press and release there)" }
+  }
+} err]} {
+  check "the rows of the display ran to their end" $err {}
+}
+
+# nothing of this suite is left behind
+set left {}
+foreach tag $::children {
+  foreach p [glob -nocomplain -directory [file join $S $tag tmp] *] { lappend left $p }
+  foreach p [glob -nocomplain -directory [file join $S $tag fx] *.autosave* .*.autosave* *~.sch *~.sym stimuli*] { lappend left $p }
+  foreach f $FXFILES { if {[rbin [file join $S $tag fx $f]] ne [rbin [file join $FX $f]]} { lappend left "$tag: $f is not what this suite wrote" } }
+}
+check "Z-2368 nothing is left behind: no undo folder of a second xschem, no autosave or stimuli file beside a fixture's sheets, and every second xschem's copy of the fixture is what this suite wrote" $left {}
+if {!$::home_is_test} {
+  puts "skip: H-2368 the home of this run is a person's own, not a test home (run by hand, or XSCHEM_TEST_HOME=real): it is not walked (tests/headless/run_suites.sh gives the suite a test home)"
+} else {
+  check "H-2368 THIS SUITE LEAVES THE TEST HOME AND THE X POINTER AS IT FOUND THEM: every file under the home has the name, the size and the hash it had at the suite's start, none is made and none is gone, and the pointer stands where it stood (what differs in the home, by name; the pointer's place)" \
+    [list [home_diff $::home0 [home_snap]] [pointer_at]] [list {} $::ptr0]
+}
+
+catch { xschem set_modify 0 }
+if {$fail == 0} {
+  puts "OVERALL: ok ($npass checks)"
+  puts "RESULT: ALL PASS ($npass checks)"
+} else {
+  puts "RESULT: $fail FAILED ($npass passed)"
+}
+flush stdout
+exit [expr {$fail == 0 ? 0 : 1}]

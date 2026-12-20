@@ -2886,6 +2886,25 @@ fullscreen <window>` acted on the current window whatever name it was given.
   them too. A helper that types in the Command window gives it the focus itself; leave its
   calls out.
 
+### A form opened again while it stands (issue 2368)
+
+- **A press that opens a form waits inside its own handler**, so the steps after it are
+  taken from timers, each when its condition holds (asked with a bound). Hand the condition
+  to `expr`: given to `uplevel` as a script, `1` is a command name that raises, the step
+  never holds, and the run ends at its `timeout` with no report. Let the LAST step write the
+  report and leave from where it stands: the stack cannot unwind while a form still waits.
+- **A real click on a window moves the keyboard to it** (the window manager does), so "the
+  door moved no keyboard" cannot be read from where the keyboard is afterwards. Wrap `focus`
+  and `grab` and keep their calls only between the enter and the leave of the call under
+  test (two execution traces).
+- **The Cellview window netlists the sheet first.** A sheet with an edit (a wire a probe
+  drew) is asked about there, with nobody at the box. Put the wire into the fixture's file.
+- **Second xschems that share one fixture hand their writes on**: a symbol file that one
+  road wrote turned the row of the next road too. Give each a copy of the fixture.
+- **Tk's own error box holds a grab and is gone only when its wait returns.** Answer it in
+  one step and press the next button in a later step, when the box is no longer there. Its
+  sentence is cut by Tk, so a row compares the fact that it came, or its first words.
+
 ### A tab's menu and an image's lines (issues 2366, 2367)
 
 - **A tip's proof pins the TEXT of a statement.** `P_body ::<proc> {<literal>}` of
