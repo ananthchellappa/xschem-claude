@@ -1169,6 +1169,9 @@ void Tcl_DStringFree(void *d){ (void)d; }
 void **get_save_xctx(void){ static void *none[1]; return none; }
 char *Tcl_Merge(int argc, const char *const *argv){ (void)argc; (void)argv; return (char *)""; }
 void Tcl_Free(char *p){ (void)p; }
+/* issue 2358: before a live line the same writer asks xinit.c whether a Waveforms window took a
+ * place in this xschem (log_front_due()); with no log open here it is never called */
+int wave_viewer_was_open(int now){ (void)now; return 0; }
 }
 spew [file join $cdir drv.c] {/* issue 1608: one fork per case; prints id|rc|sig|ret|canary|len|out */
 #include <stdio.h>

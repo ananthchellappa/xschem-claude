@@ -6248,3 +6248,25 @@ by `action_pos()` a press takes the crosshair's place, snapped to the grid, on t
 edge (read from the code and from the click lines, not measured at that pixel); one was off
 the canvas and off the screen. Escape keeps the selection with `escape_deselects 0`, the
 setting as shipped (`escape_do()` in `src/callback.c`), and lets it go with 1.
+
+## Found by the landing's whole regression (19 December, 20:47 to 22:01)
+
+The whole regression of the merge copy with issues 2358 and 2359 ended with four counted
+lines in two suites, both this item's own and neither a fault of xschem:
+
+- `tests/headless/test_snprintf_fmt_1608.tcl` (the no-display lane): its row `G11` builds a
+  small program from `src/util.c` alone, linked against the suite's own stand-in functions.
+  This item's `log_front_due()` asks `wave_viewer_was_open()` (`src/xinit.c`), for which the
+  suite had no stand-in, so the program did not link and every row that needs it failed. The
+  suite gained the stand-in. It is the one suite of the tree that links a source file this
+  way (a search of `tests/` for its stand-in file's name finds it alone).
+- `tests/headless/test_tab_menu_save_names_its_tab_2344.tcl` (the display arm): rows
+  `T2344-V1` and `T2344-V3` open a Waveforms window and then compare the session log's lines.
+  A tab's line there now ends with the word this item adds beside a Waveforms window; the two
+  rows held the form before it. They were turned; row `T2344-V2`, which gives that log again
+  in an xschem with no Waveforms window, passed unchanged in the same run.
+
+After the repair, in the item's copy: the first suite passes on its one arm (no display),
+the second on both of its arms. Neither suite was in the joined runs before the whole
+regression: the first is not a reader of the session log, and the second's rows that read
+it run on the display arm only.

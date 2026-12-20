@@ -301,14 +301,16 @@ if {!$GUI} {
     [list [lindex $r2 0] [lindex [lindex $r2 1] end] [fxdiff $fx0 [fxget $FX2]]] [list 0 "door 1 [session_end $r]" {}]
 
   # ── with a Waveforms window's place in front before the menu ──
-  # the viewer's window of a saved state of the bench's cell, made in the fixture's library; then ITS place in front
+  # the viewer's window of a saved state of the bench's cell, made in the fixture's library; then ITS place in front.
+  # Once a Waveforms window took a place in this xschem a tab's line carries the mark that its sheet proves the
+  # window's name at a replay (issue 2358): rows V1 and V3 hold the lines in that form, row V2 gives them again
   set VIEW "catch {library_new_view colib tb ngspice_state1 ngspice_state1}\nset vk \[ase::session_key colib tb ngspice_state1\]\nase::session_open \$vk \[file normalize \[xschem cellview_path colib/tb ngspice_state1\]\]\nwviewer::open \$vk\nupdate\nset vwin \[dict get \$::wviewer::windows \$vk win_path\]\nxschem new_schematic switch .drw\nupdate\n"
   set VFRONT "xschem new_schematic switch \$vwin\nupdate\nrep \"before: the place in front is the viewer's \[expr {\[xschem get current_win_path\] eq \$vwin && \[window_is_viewer \$vwin\]}\]\"\nset ::boxes 0\n"
   set r [child v1 1 $FX tb.sch "$EDITED$VIEW${VFRONT}tab_ctx_cmd .tabs.x1 save\n$SAVED$SESS"]
   set fx5 [fxget $FX] ; fxput $FX $fx0
   check "T2344-V1 THE SESSION, A WAVEFORMS WINDOW'S PLACE IN FRONT before the menu, `Save` on the tab that is not shown, a wire typed: that tab's file is written and no other, THE MAIN WINDOW'S PLACE (the bench's tab) IS IN FRONT after the Save and the wire is on the bench, and the log holds the saved tab's line, the save's, the bench's tab's line and the wire's, no line of the viewer's place (the viewer's place stayed in front, the wire was refused there, and the save's line stood under the bench's lines) (status; the report; the files written; the log's lines)" \
     [list [lindex $r 0] [lindex $r 1] [fxdiff $fx0 $fx5] [loglines v1]] \
-    [list 0 [list {before: the place in front is the viewer's 1} {after the Save: front .drw tb.sch the main window shows .drw} {session places 3 level 0 front .drw tb.sch sheets {tb.sch:2:1 t2.sch:1:0 untitled.sch:0:0} boxes 0/0/0}] {t2.sch} [concat $HEAD [list {xschem new_schematic switch .x1.drw t2.sch} {xschem save} {xschem new_schematic switch .drw tb.sch} {xschem wire 100 100 200 100}]]]
+    [list 0 [list {before: the place in front is the viewer's 1} {after the Save: front .drw tb.sch the main window shows .drw} {session places 3 level 0 front .drw tb.sch sheets {tb.sch:2:1 t2.sch:1:0 untitled.sch:0:0} boxes 0/0/0}] {t2.sch} [concat $HEAD [list {xschem new_schematic switch .x1.drw t2.sch sheet} {xschem save} {xschem new_schematic switch .drw tb.sch sheet} {xschem wire 100 100 200 100}]]]
   set FX2 [fixture fx_v2]
   set r2 [child v2 0 $FX2 tb.sch $AGAIN [second_copy_log v1 $FX2]]
   set fx6 [fxget $FX2]
@@ -319,7 +321,7 @@ if {!$GUI} {
   set fx7 [fxget $FX] ; fxput $FX $fx0
   check "T2344-V3 THE VIEWER'S PLACE IN FRONT, `Save` ON THE TAB THE MAIN WINDOW SHOWS (the bench's): its file is written and no other, the main window's place is in front after it, and the log holds the bench's tab's line before the save's and no second one after it (status; the report's lines after the Save; the files written; the log's lines after the head)" \
     [list [lindex $r 0] [lrange [lindex $r 1] 1 end] [fxdiff $fx0 $fx7] [lrange [loglines v3] 4 end]] \
-    [list 0 [list {after the Save: front .drw tb.sch the main window shows .drw} {session places 3 level 0 front .drw tb.sch sheets {tb.sch:2:1 t2.sch:1:1 untitled.sch:0:0} boxes 0/0/0}] {tb.sch} [list {xschem new_schematic switch .drw tb.sch} {xschem save} {xschem wire 100 100 200 100}]]
+    [list 0 [list {after the Save: front .drw tb.sch the main window shows .drw} {session places 3 level 0 front .drw tb.sch sheets {tb.sch:2:1 t2.sch:1:1 untitled.sch:0:0} boxes 0/0/0}] {tb.sch} [list {xschem new_schematic switch .drw tb.sch sheet} {xschem save} {xschem wire 100 100 200 100}]]
 
   # ── a guard: with a separate schematic window in front before the menu ──
   set SEP "${EDITED}ciw_type {xschem new_schematic create_window {}}\nupdate\nciw_type \"xschem load {\$t3}\"\nupdate\nciw_type {xschem wire 0 0 70 0}\nupdate\n"

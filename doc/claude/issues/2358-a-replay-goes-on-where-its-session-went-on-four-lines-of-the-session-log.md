@@ -265,4 +265,8 @@ Waveforms window; `VC`, a stand-in: see its rows), `T5`,
 of `tests/headless/test_tab_bar_doors_write_their_lines_2292.tcl` (the word `sheet`),
 `SZS8`, `SZS9` of `tests/headless/test_wave_snap.tcl` (the marker's one writer), `D2306-L6`,
 `D2306-L7` of `tests/headless/test_wave_close_tab_asks_2306.tcl` (the close's one line after
-the window's question; they read the session log, so they run with `--logdir` only).
+the window's question; they read the session log, so they run with `--logdir` only),
+`T2344-V1`, `T2344-V3` of `tests/headless/test_tab_menu_save_names_its_tab_2344.tcl` (the
+word `sheet`; display only). `tests/headless/test_snprintf_fmt_1608.tcl` links `src/util.c`
+alone against its own stand-in functions: it gained one for `wave_viewer_was_open()`, which
+`log_front_due()` now asks.
