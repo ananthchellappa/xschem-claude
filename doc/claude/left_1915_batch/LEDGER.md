@@ -7678,3 +7678,76 @@ recommendation under the user's standing instruction of 11 December, for the use
   close line stopped, the driver's first cure for that was unsafe (the builder stopped at the brief's safety
   clause and showed it by a probe), and it is being rebuilt on the log's own evidence; it lands with issue 2359.
   The patch for the private tree follows as a port of its own.
+
+
+## The twelfth round's fourth batch, second half, eighth landing: a replay goes on past a Waveforms window's marker and close, and three doors write their line into the session log
+
+Five commits on the head `5d12db5a0`, made in the merge copy `/home/analog/g15trunk`, each item built in a linked
+copy of its own by a builder, read by a second reader, repaired, read once more, and closed by a last small pass that
+the driver read line by line. Every choice is a card of the live page of decisions, built on the driver's
+recommendation under the user's standing instruction of 11 December, for the user to overrule.
+
+- **A replay goes on past a Waveforms window's marker and close, and then carries a line that names a window only
+  on proof** (`187b94ba1`, and `cfb533341` for two rows of an older suite; issue 2358; C in `src/scheduler.c`,
+  `src/xinit.c`, `src/draw.c`, `src/util.c`, `src/xschem.h`; Tcl in `src/xschem.tcl`, `src/wave_viewer.tcl`).
+  Held back from the seventh landing. Its story, because the item changed its shape twice: the first cut looked
+  for the window a line meant by the sheet it shows (a finder) and checked a close line against the log. The full
+  closing read measured three ordinary sessions that went through before and stopped with it. The driver's first
+  cure (refuse a close line only where its own place was found elsewhere) was unsafe: the builder stopped at the
+  brief's safety clause and showed by real keys a session whose third window that rule closed. The driver's second
+  candidate was attacked on paper by the reader before anything was built, and fell too (two never-saved windows
+  after a plot: a window's line went by its name to the other one). Then the finder went out of the piece. What
+  landed is one rule: a marker's line and the close of a Waveforms window are passed where that window is not
+  open, and said; from the first passed line on, a line that names a window is carried out only where a window's
+  line of the log has proven that name here, or it is the main window; otherwise the replay stops with its
+  sentence. The close of a Waveforms window is one line (`wviewer::close <name>`) for every door, written by the
+  engine where it closes such a window. A short read of that pass held it with 6 low; a last small pass followed.
+  Not built, and cards: a replay does not go on at a window whose name is another one in a fresh xschem; the
+  answered close (issue 2232's Open 3, the user's).
+- **Ctrl-Shift-N, Alt-i and the Command palette's entries write their line into the session log** (`5b5a7aaae`,
+  and `dbf4888f4` for four rows; issue 2359; C in `src/callback.c`; Tcl in `utils/cadence_nav.tcl`,
+  `src/action_registry.tcl`, `src/xschem.tcl`). Part 1 of a note the user brought from the private tree on
+  19 December (Ctrl-Shift-N writes no line, so a replayed session runs the wrong window), with its siblings found
+  by measuring: the same key on a `lib/cell` note, Alt-i, and the entries run from the palette. Second reading:
+  holds with 4 small things; a repair pass; the closing read held it with 3 low, all in the papers; a last small
+  pass. After its join with issue 2358, four rows for the key pressed while a Waveforms window is open (the new
+  window has another name than in a fresh xschem; the key's lines name no window, so the replay ends as the
+  session did; a later line that names the new window stops the replay, the limit issue 2358's file names). Part 2
+  of the note (a report on code that acts on "the current window" at something else than the user's own action
+  there) was delivered as a report with five proposals, none built: the user's words were "Propose fixes; don't
+  make them until asked". By the user's word this issue is not carried into a patch for the private tree, which
+  repairs Ctrl-Shift-N itself.
+
+- **The joins.** After each pick the regression's lists were checked (no stray entry) and the stamp check run; the
+  merge copy rebuilt after each C commit. The first joined runs of issue 2358 named one red that was the item's
+  own and no code fault: rows `D2306-L6` and `D2306-L7` of `test_wave_close_tab_asks_2306` held the two old lines
+  of a Waveforms window's close; they were turned to the one line (`cfb533341`). The lesson is in
+  `TEST_LESSONS.md`: an item that changes a line of the log greps the suites for the old line's text before its
+  join. `test_wave_markers` timed out with the session log, the known one of issue 1488, and was left out of the
+  later lists. Joined runs of both items together: the item suites and their neighbours on three arms (two suites
+  that need real windows skip themselves with no display), 77 suites that read the session log, with it; then, on
+  the user's head, the four item suites on three arms and the 31 ASE-L suites that open or close a Waveforms
+  window, close a window or give a log again, with the session log and the stock ngspice first on the path: no
+  run failed. Four suites that are in no list of the regression gave no verdict with no display; two of them give
+  none on a display either; the copy before issue 2359 does the same. Noted for the next batch, not touched.
+
+- **The whole regression, twice** (19 December; each alone among the driver's jobs under a hold, with no
+  line of a live peer). The first, on `dbf4888f4` (20:46:49 to 22:00:50):
+  `cases=1230 blocks=1229 counted_failures=4 skips=1080 elapsed=4441s`, red in two suites that had to follow
+  issue 2358 and in no code of xschem. `test_snprintf_fmt_1608` links `src/util.c` alone against stand-in
+  functions it writes itself, and the writer of the log now asks `src/xinit.c` whether a Waveforms window took a
+  place in this xschem: its driver did not link. `test_tab_menu_save_names_its_tab_2344`, on a display, held in
+  rows `T2344-V1` and `T2344-V3` the form a tab's line had beside a Waveforms window before this landing.
+  Neither was in a joined run: the first reads no log, and the second reads a child's log only on a display.
+  Both follow in one commit (`012e9885d`: the stand-in, the two rows, the papers; no source file). The second,
+  on `012e9885d` (22:04:18 to 23:18:17): `cases=1230 blocks=1229 counted_failures=0 skips=1080 elapsed=4439s`.
+  Skips compared by name: the same rows as the first run, and against the seventh landing's green run (1078)
+  every row of that run and two more lines, both of the two new suites where they have no display. The
+  lesson is in `TEST_LESSONS.md`, section 5.
+
+- **The landing.** `fluid-editing` fast-forwarded from `5d12db5a0` to `012e9885d` and the user's tree rebuilt
+  (rc 0, five warnings, the binary the size of the merge copy's, `make -q` 0; 23:19). Numbers taken: 2358, 2359.
+  Number 2360 stays held: the stretch move's own change (a pin that stood on a pin leaves its net; issue 2355's
+  third Limit, "made and not said") gets one sentence; built in a copy, in its second reading at this landing.
+  The patch for the private tree (issue 2358 alone, with its two test repairs) follows as a port of its own,
+  cut on that tree's head: its log holds the seventh landing's patch since 20:09 on 19 December.

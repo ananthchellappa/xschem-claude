@@ -5400,6 +5400,8 @@ to a checkout this branch cannot see. Do not "reclaim" them.
 
 - **2360** is HELD by the same driver, minted on 2026-12-19 for an item found beside that half: a block whose pin has a net label standing directly on it (no wire), moved sideways by the stretch move (Control-M of the Cadence key file), leaves that pin's net with nothing said. Do not mint it: the pointer below is past it.
 
+- **2358** and **2359** were TAKEN on 2026-12-19 at the eighth landing inside the SECOND HALF of that batch (a replay goes on past a Waveforms window's marker and close, and then carries a line that names a window only on proof, `187b94ba1`; Ctrl-Shift-N, Alt-i and the Command palette's entries write their line into the session log, `5b5a7aaae`). **2360** stays HELD.
+
 **The next free number is 2361.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**

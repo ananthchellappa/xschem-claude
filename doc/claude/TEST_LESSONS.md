@@ -3829,6 +3829,19 @@ the full regression. When a row is added that calls `ase::sim_register`, put
   side of the rule in a row of its own. To see such a red, set the window's size in a scratch copy of the suite
   (`wm geometry . 1000x700` before the first `update`): other `AUDIT_SCREEN` sizes did not show it, that did.
 
+- **A change of a line of the session log names its suites three ways before the gate** (issues 2358 and 2359;
+  three reds, each the item's own and none a fault of xschem, the last two found only by a whole regression).
+  (1) The suites that hold the OLD line's text: `/usr/bin/grep -l` for that text over `tests/headless/`, each
+  hit run with `--logdir` (two rows of `test_wave_close_tab_asks_2306` held the two lines a Waveforms window's
+  close wrote before it became one). (2) The suites that read a child's log only ON A DISPLAY: a list made
+  with `--logdir` does not hold them, because with no display their rows skip. For a change beside a Waveforms
+  window, `/usr/bin/grep -l 'wviewer::open' tests/headless/test_*.tcl` and every hit on the display arm (rows
+  `T2344-V1` and `T2344-V3` of `test_tab_menu_save_names_its_tab_2344` held a tab's line as it was written
+  beside such a window). (3) A new call from `src/util.c` into another source file: `test_snprintf_fmt_1608`
+  links `util.c` alone against stand-in functions it writes itself (its `stubs.c` text), so its driver does not
+  link until the new function has a stand-in there; run it on its arm (no display) after any change that adds
+  such a call. The whole regression is the only complete check; the three lists only bring its reds forward.
+
 ## 6. Measuring
 
 - **This machine's memory (as CLAUDE.md held it until 2026-11-28)**: 15.35 GiB RAM + 4 GiB
