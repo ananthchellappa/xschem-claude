@@ -889,6 +889,10 @@ namespace eval wviewer {
   # re-fills ONLY when the size actually changed). Cleaned on forget.
   variable cfgafter; array set cfgafter {}
   variable fillwh;   array set fillwh {}
+  # issue 2362: refit_owed(token) is there while the window owes a re-fit that the
+  # editor could not be asked for (wviewer::configure_apply, wviewer::refit_pay).
+  # Cleaned on forget.
+  variable refit_owed; array set refit_owed {}
   # drawn = wviewer::drawn_records of the strips the last regenerate drew: what
   # the MODEL said about each strip then, and what each axis was fitted or set
   # to. wviewer::view_take reads the live rects against it. Cleaned on forget.
@@ -1196,7 +1200,7 @@ proc wviewer::forget {token} {
   variable drag_from; variable drag_to; variable drag_y0; variable drag_active
   variable mmb
   variable axl; variable delmap
-  variable cfgafter; variable fillwh
+  variable cfgafter; variable fillwh; variable refit_owed
   variable drawn
   # issue 1733: the last attach's record, same rule as `drawn`
   variable attached
@@ -1325,6 +1329,7 @@ proc wviewer::forget {token} {
   if {[info exists cfgafter($token)]} { catch {after cancel $cfgafter($token)} }
   catch {unset cfgafter($token)}
   catch {unset fillwh($token)}
+  catch {unset refit_owed($token)}
   catch {unset drawn($token)}
   catch {unset attached($token)}
   foreach id [array names fszafter ${token},*] {
@@ -1856,6 +1861,12 @@ proc wviewer::open {token} {
   # running; on_configure debounces to `after idle` and re-fills only on a real
   # size change (D6).
   bind $wp <Configure> "+[list wviewer::on_configure $token]"
+  # issue 2362: a re-fit that could not be made while another window was busy is paid
+  # when a hand comes to this window (wviewer::refit_pay). APPENDED to the kept generic
+  # binds, so each runs after the engine's own handling of the event.
+  foreach ev_ {Enter Motion KeyPress} {
+    bind $wp <$ev_> "+[string map {% %%} [list wviewer::refit_pay $token]] %s"
+  }
   # TABS (doc/claude/specs/waveform_viewer_tabs.md): seed the bookkeeping from
   # the live arrays this proc has just written -- the window opens with exactly
   # ONE tab holding them -- then build the bar UNPACKED. A one-tab viewer never
@@ -2006,6 +2017,25 @@ proc wviewer::switch_ctx {token} {
   set wp [dict get $windows $token win_path]
   xschem new_schematic switch $wp
   return [expr {[xschem get current_win_path] eq $wp}]
+}
+
+# ISSUE 2362: WOULD THE EDITOR GIVE `token`'S CONTEXT NOW? Asked without a switch (a switch
+# is not a read: the note above wviewer::enter_ctx). 1 when the viewer's window is the
+# current one already, or when the window that is current is not busy: the one thing the
+# editor's own switch asks before it moves (switch_window() and switch_tab(), src/xinit.c:
+# the busy count of the window that is current). 0 while that count is up, and for a
+# token of no window. Asked by wviewer::configure_apply, whose call comes by itself and
+# may leave its work owed; a caller that must act now still asks wviewer::switch_ctx,
+# which verifies. Rows F1 and F2 of tests/headless/test_wave_relayout_waits_2362.tcl.
+proc wviewer::ctx_free {token} {
+  variable windows
+  if {![dict exists $windows $token]} { return 0 }
+  set cur {}
+  catch {set cur [xschem get current_win_path]}
+  if {$cur eq [dict get $windows $token win_path]} { return 1 }
+  set sem 1
+  catch {set sem [xschem get semaphore]}
+  return [expr {[string is integer -strict $sem] && $sem == 0}]
 }
 
 # --- issue 0173: switching INTO a viewer is a LOAN, not a move ----------------
@@ -4956,12 +4986,35 @@ proc wviewer::configure_apply {token} {
   variable windows
   variable cfgafter
   variable fillwh
+  variable refit_owed
   catch {unset cfgafter($token)}
   if {![dict exists $windows $token]} { return }
   set wp [dict get $windows $token win_path]
   if {[catch {winfo width $wp} w] || $w <= 1} { return }
   set cur [list $w [winfo height $wp]]
-  if {[info exists fillwh($token)] && $fillwh($token) eq $cur} { return }
+  if {[info exists fillwh($token)] && $fillwh($token) eq $cur} {
+    unset -nocomplain refit_owed($token)
+    return
+  }
+  # ISSUE 2362: A RE-FIT THE EDITOR CANNOT BE ASKED FOR IS OWED, NOT MADE. The editor
+  # switches to no other window while the one that is current is busy (a question such as
+  # `Ask Save` waits in it, a run is waited for). This call comes by itself, and it used to
+  # go on: the fold of the live state and the kept view were dropped unsaid
+  # (wviewer::capture_live_view_state, wviewer::live_axes), and wviewer::regenerate raised
+  # into Tk's error box (`wviewer: cannot switch to the viewer window (context busy)`).
+  # Now it asks first (wviewer::ctx_free, which switches nothing). While the answer is no,
+  # nothing is done to the window, nothing is raised or said, the size last filled stays
+  # as it is, and the window is noted as owing its re-fit (refit_owed). Nothing pays it
+  # by itself: a re-fit leaves this window the editor's current one, and one that ran on
+  # a timer after the question was answered ran inside whatever the answer had started
+  # and moved the lines that followed to another window. It is paid by the window's next
+  # <Configure>, through this call as any resize, or by a hand that comes to the window
+  # (wviewer::refit_pay). Rows: tests/headless/test_wave_relayout_waits_2362.tcl.
+  if {![wviewer::ctx_free $token]} {
+    set refit_owed($token) 1
+    return
+  }
+  unset -nocomplain refit_owed($token)
   # issue 0194: a plain RESIZE regenerates, so it destroys the live selection
   # unless it is folded back first — the exposure capture_live_graph_state's
   # header and spec §15.5 both name by this path. skip_ranges keeps the model's
@@ -4971,6 +5024,32 @@ proc wviewer::configure_apply {token} {
   wviewer::capture_live_view_state $token
   set keep [wviewer::live_axes $token]
   wviewer::regenerate $token $keep
+}
+
+# ISSUE 2362: A HAND PAYS THE RE-FIT A WINDOW OWES. Bound, after the engine's own handling,
+# to the events of the plot's canvas at which the engine has made this window its current
+# one: the pointer coming onto it (<Enter>, which is also what a click on the window
+# brings where the window manager takes the click), the pointer moving on it and a key
+# typed in it after that (the engine's handle_window_switching(), src/callback.c). It
+# pays only when the window IS the editor's current one, so the re-fit switches nothing
+# the engine had not switched itself; otherwise the debt stands (the window that is
+# current is busy, or the pointer was resting here while another window was made
+# current: then no <Enter> comes until it leaves and comes back). Not while a button is
+# held (`state`, the event's %s): a drag is under way. A re-fit already asked for by a
+# newer <Configure> is left to that call.
+proc wviewer::refit_pay {token {state 0}} {
+  variable windows
+  variable cfgafter
+  variable refit_owed
+  if {![info exists refit_owed($token)]} { return }
+  if {![dict exists $windows $token]} { unset -nocomplain refit_owed($token) ; return }
+  if {[info exists cfgafter($token)]} { return }
+  if {[string is integer -strict $state] && ($state & 0x1f00)} { return }
+  set cur {}
+  catch {set cur [xschem get current_win_path]}
+  if {$cur ne [dict get $windows $token win_path]} { return }
+  unset -nocomplain refit_owed($token)
+  wviewer::configure_apply $token
 }
 
 # --- trace colors (D10 + issue 0153) ----------------------------------------

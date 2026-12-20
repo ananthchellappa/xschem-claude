@@ -2850,6 +2850,71 @@ fullscreen <window>` acted on the current window whatever name it was given.
   with `XSCHEM_SUITE_WATCHDOG_MS` below the outer `timeout`: the watchdog's line names the last
   row printed.
 
+### A Waveforms window's re-fit and a busy schematic window (issue 2362)
+
+- **A re-fit leaves the Waveforms window the editor's current one** (`wviewer::with_edit`
+  does not go back). A probe's `xschem wire` after a resize was refused with `schematic is
+  read-only`: take the sheet's window again (`xschem new_schematic switch <its path>`)
+  before every edit that follows a resize, a plot or a load that brings the viewer.
+- **Count what the timer did, not what the road did.** A load regenerates too, so a count
+  of every `wviewer::regenerate` moved with the road. The rows count a regeneration only
+  between the enter and the leave of `wviewer::configure_apply` (two execution traces that
+  set and clear a flag), and a refusal as a leave of `wviewer::switch_ctx` that answered 0.
+- **Wait-and-act is not a cure.** The first cut let the refused re-fit ask again on a
+  timer. A timer's work runs inside whatever turns the event loop next, and a re-fit
+  leaves another window current: in a replay with a question in its middle the timer came
+  due inside the line that made a new window, and the wire and the save after it landed
+  in another window than without the resize. Every row of the first cut was green on
+  it. The cure that holds leaves the work OWED and lets an event of that window pay
+  it, only where the engine has already made that window current.
+- **A row about something that acts later must give work after it and read where that
+  work landed.** Row `R1` gives a log with the question in its MIDDLE, then a new window,
+  a wire and a save, and reads `xschem get current_win_path` after each line (an
+  execution trace on `xschem`, with a flag against its own nested call), each window's
+  sheet and wires, and the file. Its expectation is the same log with nothing resized, in
+  a second child, so the row holds whatever the windows are named.
+- **The answer's click must be the X server's own.** With the button invoked by a script
+  and the pointer parked the wrong landing did not come; with a real click on `No`
+  (`tests/headless/real_keys.py`, started detached from a timer inside the box's wait) it
+  came every time. A row that needs it prints a `skip:` where the pointer cannot be driven.
+- **Ask the engine where it makes a window current before hooking an event.** A probe
+  with a script appended to each binding of the canvas noted `xschem get
+  current_win_path` after the engine's handling: current at `<Enter>` (and at the
+  `<Motion>` and `<KeyPress>` after it) when nothing is busy; NOT at a `<Motion>` inside
+  a window the pointer was already resting in, and never while another window is busy.
+  A click arrived as `<Leave>` and `<Enter>` under the window manager, with no press
+  reaching the canvas's binding.
+- **A guard inside a proc needs a row that brings the state the guard is for.** The
+  payment's test of the current window had none: every row that asked for the payment
+  with another window current had that window BUSY, where the next proc's own question
+  refuses too, so the proc without the test was green. Row `W1` asks with another window
+  current and nothing busy. Name, for every `return` of a new proc, the row that is red
+  without it.
+- **Try a row on a changed proc without touching the tree's file**: the second xschem of
+  this suite reads a file named by `WRW2362_FIRST` before its role. The changed proc is
+  made by a script from the tree's own text (one line taken out), and a binding's line is
+  taken out by a trace on the leave of the proc that binds it.
+- **A generated key goes to the widget that holds the keyboard, not to the one named.**
+  Row `K1` first had the keyboard in the plot only because the engine's `<Enter>` of the
+  row before it had put it there; with that row's proc changed the key went elsewhere
+  and `K1` was red for no reason of its own. A row that types a key takes the keyboard
+  itself (`focus -force`) and says so.
+- **A `<Motion>` with a button bit in its state did not reach the canvas's plain
+  `<Motion>` binding** (`event generate ... -state 256`): row `H1` asks through the
+  `<Enter>` that carries the button, and expects the motion to ask for nothing.
+- **A per-window array cleaned in a proc needs its `variable` line there**: the unset in
+  `wviewer::forget` sat inside a `catch` and did nothing until the proc declared the
+  array; row `D1` (a window closed while it owes) was red on it.
+- **"A timer meets a busy window" has two drives.** By the mark alone: `xschem wait_mark`
+  on the sheet's window, let the event loop run, `xschem wait_unmark <token>`. By the
+  product's own box: schedule the resize and the answer with `after` BEFORE the call of
+  `ask_save` (its wait is where they run), and answer by invoking the button.
+- **A state whose load opens the Waveforms window has a fixture**: the steps of row
+  `D2257-SD8` of `test_ase_replay_starts_no_simulation_2257.tcl` on
+  `run_doors_fixture_2122.tcl` and `ase_state_lines_fixture_2257.tcl` (bench, stand-in
+  simulator, one run, the viewer's snapshot saved into the state). A second xschem that
+  sources the two and gives `ase::ui::load_state_replay` has the window up.
+
 ## 5. Registration, gates and flakes
 
 - **An issue number can be taken between the mint check and the commit.** The checks of
