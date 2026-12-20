@@ -5464,3 +5464,14 @@ Arms of the copy after the last change: display ALL PASS (77 checks), `--logdir`
   Quit by a real click on the menu (its command was called); the rows are logs written by hand.
 - The temp folder `/home/analog/t15/o4` is left empty; the worktree `/home/analog/g15o4c` is
   removed.
+
+## Issue 2358, after the join: two rows of the 2306 suite turned (19 December, by the driver)
+
+The joined runs with the session log named what no run of the item had started:
+`test_wave_close_tab_asks_2306` with `--logdir`, rows `D2306-L6` and `D2306-L7`. They held
+the lines a Waveforms window's close wrote after its question was answered `Close window`:
+two for Ctrl-q (the engine's destroy line, then `wviewer::close <session>`), the destroy
+line alone for File > `Close Window`. Since this issue every door writes the one line
+`wviewer::close <session>`, which is what the rows met. Both rows now hold that one line;
+issue 2306's file says which lines the doors write now and which they wrote when it was
+built; this issue's Tests section lists the two rows. No line of `src/` is changed by it.

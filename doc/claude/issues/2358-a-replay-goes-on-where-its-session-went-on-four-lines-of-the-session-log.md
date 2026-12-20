@@ -263,4 +263,6 @@ reason beside it: `VA`, `VD`, `VS`, `VB`, `VC` of
 Waveforms window; `VC`, a stand-in: see its rows), `T5`,
 `T6` of `tests/headless/test_held_click_in_scope_close_tab_beside_viewer_2328.tcl` and `V8`
 of `tests/headless/test_tab_bar_doors_write_their_lines_2292.tcl` (the word `sheet`),
-`SZS8`, `SZS9` of `tests/headless/test_wave_snap.tcl` (the marker's one writer).
+`SZS8`, `SZS9` of `tests/headless/test_wave_snap.tcl` (the marker's one writer), `D2306-L6`,
+`D2306-L7` of `tests/headless/test_wave_close_tab_asks_2306.tcl` (the close's one line after
+the window's question; they read the session log, so they run with `--logdir` only).

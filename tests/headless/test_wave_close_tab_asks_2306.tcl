@@ -1245,8 +1245,10 @@ check "D2306-W9 THE TABS CHANGED WHILE THE WINDOW'S BOX WAS UP (an expression ad
                    [expr {[t_count "wviewer: closed the waveform viewer ($n0 tab(s))"] - $saidn}]]] \
   {{1 {} ok 1 1 1 1} {ok 1 0 {} 1 1}}
 if {$LOG ne {}} {
-  check "D2306-L6 (the session log) `Close window` on the box Ctrl-q raised wrote the two lines Ctrl-q\
- always wrote, and no other" [lrange [d_loglines] $log0 end] [list "xschem new_schematic destroy $wp" [list wviewer::close $tok]]
+  ## the one line of a Waveforms window's close, whatever door closes it (issue 2358; the key
+  ## wrote the engine's destroy line and this one before, the menu entry the destroy line alone)
+  check "D2306-L6 (the session log) `Close window` on the box Ctrl-q raised wrote the one line a\
+ Waveforms window's close writes, and no other" [lrange [d_loglines] $log0 end] [list [list wviewer::close $tok]]
 } else {
   puts "skip: D2306-L6 reads the session log (run with --logdir)"
 }
@@ -1289,7 +1291,7 @@ check "D2306-W11 ONE TAB WITH A WAVEFORM OF THE HAND (where Ctrl-w has nothing t
   {{{1 0 0}} 1 1 ok 1 0 0}
 if {$LOG ne {}} {
   check "D2306-L7 (the session log) `Close window` on the box File > Close Window raised wrote the one\
- line that entry always wrote" [lrange [d_loglines] $log0 end] [list "xschem new_schematic destroy $wp"]
+ line a Waveforms window's close writes, and no other" [lrange [d_loglines] $log0 end] [list [list wviewer::close $tok]]
 } else {
   puts "skip: D2306-L7 reads the session log (run with --logdir)"
 }

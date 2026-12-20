@@ -101,9 +101,10 @@ button; Return, Escape and the box's corner answer as in the tab's box.
 - `Cancel`: nothing changes and nothing is written.
 - `Close window`: the window is closed as the door that asked closed it before. After
   Ctrl-q the Command window says `wviewer: closed the waveform viewer (2 tab(s))` and the
-  session log gets the two lines Ctrl-q always wrote (`xschem new_schematic destroy <the
-  window>`, `wviewer::close <session>`); after the menu entry and after the corner, the
-  one line they always wrote (`xschem new_schematic destroy <the window>`).
+  session log gets the lines that door writes with no question. Since issue 2358 that is
+  the one line `wviewer::close <session>` for every door (rows `D2306-L6`, `D2306-L7`);
+  when this issue was built Ctrl-q wrote two lines (`xschem new_schematic destroy <the
+  window>`, `wviewer::close <session>`) and the menu entry and the corner the first alone.
 
 As before, with no question: a window whose tabs hold only what ASE-L's plot made, or
 nothing (each door closes it with the lines it always wrote); the command `wviewer::close`
