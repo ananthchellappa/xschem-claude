@@ -5406,7 +5406,11 @@ to a checkout this branch cannot see. Do not "reclaim" them.
 
 - **2361** is HELD by the same driver, minted on 2026-12-19 for an item found beside issue 2360: where xschem runs with no display, a move, a copy or a turn in place of more than 800 things at once ends the program, because the redraw shortcut for a large selection copies the window's saved picture from a display that is not there. Do not mint it: the pointer below is past it.
 
-**The next free number is 2362.**
+~~**The next free number is 2362.**~~
+
+- **2362** is HELD by the same driver, minted on 2026-12-20 for an item found beside the look cards of issues 2358 and 2359: a Waveforms window's own re-layout after a resize, when it comes while the schematic window is marked busy by a question (the quit's Ask Save at the end of a replay), raises `cannot switch to the viewer window (context busy)` as a background error, and Tk shows its Application Error box. Do not mint it: the pointer below is past it.
+
+**The next free number is 2363.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**
 It used to carry a trailing clause naming the number just taken, and the recipe's `tail -n1` then
