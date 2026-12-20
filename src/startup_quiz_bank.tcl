@@ -10900,7 +10900,8 @@ startup_quiz::add tab-menu-reads-its-own-tab {
   why {The entry reads the tab the menu was put up for: the terminal comes up in that tab's
        netlist folder, and the tab in front stays in front. The same for Open symbol and
        Open schematic with search_schematic at 1: the other view of that tab's cell is
-       opened, not the view of the cell in front (issue 2366).}
+       opened, not the view of the cell in front. A netlist folder that is not there yet
+       is said in one sentence and nothing is opened (issue 2366).}
   proof {[P_body ::tab_context_menu {set simterm_ [list simterm $::netlist_dir]}]
          && [P_body ::tab_context_menu {set counterpart [abs_sym_path $cell_ {.sym}]}]
          && [P_body ::tab_ctx_cmd {cd $netlist_dir_}]}

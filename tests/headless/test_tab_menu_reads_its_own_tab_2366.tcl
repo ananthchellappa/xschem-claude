@@ -18,6 +18,12 @@
 ## F  the menu of the tab in front, both settings: as before
 ## W  the menu of a tab while a tab in a window of its own is the current place
 ## K  the menu's other entries on a tab that is not in front: as before
+## B  the look at a tab that is not in front cannot be made (the window in front is busy;
+##    the Edit form of a text is up): no terminal, one sentence; `Open symbol` for the tab's
+##    own cell
+## G  a netlist folder that is not there, for a tab not in front and for the tab in front:
+##    one sentence, no terminal, the menu goes
+## Q  a netlist folder's name as data
 ## H  this suite leaves the test home and the X pointer as it found them
 source [file join [file dirname [info script]] scratch.tcl]
 
@@ -86,6 +92,8 @@ foreach c {ea eb ec} {
   wfile [file join $FX $c.sch] "$head\nC {devices/res} 100 0 0 0 {name=R1 value=1k}"
   wfile [file join $FX $c.sym] "v {xschem version=3.4.8RC file_version=1.3}\nG {}\nK {type=subcircuit\nformat=\"@name @pinlist @symname\"\ntemplate=\"name=x1\"}\nV {}\nS {}\nF {}\nE {}\nL 4 -40 0 40 0 {}"
 }
+# (ea carries a text, for the row that puts its Edit form up)
+wfile [file join $FX ea.sch] "$head\nC {devices/res} 100 0 0 0 {name=R1 value=1k}\nT {a note} 300 -100 0 0 0.4 0.4 {}"
 wfile [file join $FX library.defs] "DEFINE devices [file join $repo xschem_libs_newsym devices]\nDEFINE colib $FX"
 proc fxfiles {} { set o {} ; foreach p [lsort [glob -nocomplain -directory $::FX *]] { lappend o [file tail $p] [expr {[file isfile $p] ? [rbin $p] : {not a file}}] } ; return $o }
 set FX0 [fxfiles]
@@ -183,7 +191,7 @@ proc line_of {r key} { foreach l [lindex $r 1] { if {[lindex $l 0] eq $key} { re
 set THREE {{.drw ea.sch} {.x1.drw eb.sch} {.x2.drw ec.sch}}
 
 if {!$GUI} {
-  puts "skip: T-2366 F-2366 W-2366 K-2366 the menu of a tab put up in a second xschem on the display (no display: the tab bar and its menu are the display's)"
+  puts "skip: T-2366 F-2366 W-2366 K-2366 B-2366 G-2366 Q-2366 the menu of a tab put up in a second xschem on the display (no display: the tab bar and its menu are the display's)"
 } elseif {[catch {
   foreach ss {0 1} {
     ## T: ea in front, the menu of eb's tab
@@ -235,6 +243,93 @@ leave
   check "K-2366 THE MENU'S OTHER ENTRIES ON A TAB THAT IS NOT IN FRONT are as before: `Copy filename` its file, `Open directory` and `Open circuit dir. term.` its file's folder ({status; the clipboard; what each start was given})" \
     [list [lindex $r 0] [lindex [line_of $r copy] 1] [lindex [lindex [lindex [line_of $r dir] 3] 0] 1] [lindex [line_of $r cterm] 3]] \
     [list 0 <fx>/eb.sch {0 xdg-open <s>/fx} {{terminal in <s>/fx} {execute {0 xterm} in fx}}]
+
+  ## B, G, Q: the look that cannot be made; a folder that is not there; a folder's name as data
+  set PRE2 {
+set ::said {} ; rename ciw_echo ciw_echo_child ; proc ciw_echo {args} { lappend ::said [cut [lindex $args 0]] }
+# as `pick`, and what stood right after the entry's own command: {the entry; what a start
+# was given; {the command raised; the menu still up}; the place in front; what was said}
+proc pick2 {win n} {
+  set ::calls {} ; set ::picked {no menu} ; set ::menu_up {not read} ; set ::said {}
+  set b [tabbtn $win]
+  after 500 [list apply {{n} {
+    if {![winfo exists .ctxmenu.b$n]} { catch {destroy .ctxmenu} ; return }
+    set ::picked [.ctxmenu.b$n cget -text]
+    set rc [catch {.ctxmenu.b$n invoke} e]
+    set ::menu_up [list $rc [winfo exists .ctxmenu]]
+    if {$rc} { lappend ::said "raised: [cut [string range $e 0 44]]" }
+  }} $n]
+  set dead [after 4000 {catch {destroy .ctxmenu}}]
+  catch {tab_context_menu $b}
+  after cancel $dead ; update ; pause 200
+  return [list $::picked $::calls $::menu_up [xschem get current_win_path] $::said]
+}
+# the file the entry `Open symbol` of the tab's menu would open, read off its button
+proc peek {win} {
+  set ::peeked {no entry}
+  after 500 { if {[winfo exists .ctxmenu.b6]} { set f {} ; regexp {open \{([^\}]*)\}} [.ctxmenu.b6 cget -command] -> f ; set ::peeked [cut $f] } ; catch {destroy .ctxmenu} }
+  set dead [after 4000 {catch {destroy .ctxmenu}}]
+  catch {tab_context_menu [tabbtn $win]}
+  after cancel $dead ; update
+  return $::peeked
+}
+# the folder of the tab `win` is set while that tab is looked at
+proc folder_of {win dir} { set old [xschem get current_win_path] ; xschem new_schematic switch $win ; set ::netlist_dir $dir ; xschem new_schematic switch $old ; update }
+}
+  set UNREAD {Open sim. dir. term.: no terminal was opened. This window is busy with a form or with a command in hand, so the netlist folder of that tab could not be read. Close the form that is open, or finish the command in hand, then pick again.}
+  set r [child busy 1 "$PRE2\n[string map {} {
+# the window in front is busy: the busy mark is out, as under a form that waits
+set mk [xschem wait_mark]
+rep [list busyterm {*}[pick2 $tb 4]]
+rep [list busyother [peek $tb]]
+xschem wait_unmark $mk
+rep [list freeterm {*}[pick2 $tb 4]]
+# and under the Edit form of a text of the sheet in front
+set ::fsem -1 ; set ::fp {}
+xschem unselect_all ; xschem select text 0 ; update
+after 700 { set ::fsem [xschem get semaphore] ; set ::fp [pick2 $::tb 4] ; foreach w [winfo children .] { if {[winfo toplevel $w] eq $w && [winfo class $w] ne {Menu} && [string match .dialog* $w]} { catch {destroy $w} } } }
+set dead2 [after 9000 { catch {destroy .dialog} }]
+catch {xschem edit_prop} ; after cancel $dead2 ; update
+rep [list formterm [expr {$::fsem > 0}] {*}$::fp]
+rep [list bg $::bgerrs]
+leave
+}]"]
+  check "B-2366-1 THE LOOK AT A TAB THAT IS NOT IN FRONT CANNOT BE MADE (the window in front is busy: its busy mark is out), `Open sim. dir. term.`: no terminal is opened in another tab's folder, one sentence names the cure, the menu goes, the tab in front stays ({status; the entry; what a start was given; {the command raised; the menu still up}; in front; what was said})" \
+    [list [lindex $r 0] [lrange [line_of $r busyterm] 1 end]] [list 0 [list {Open sim. dir. term.} {} {0 0} .drw [list $UNREAD]]]
+  check "B-2366-2 THE SAME UNDER THE EDIT FORM OF A TEXT of the sheet in front (the form up, then the other tab's menu): no terminal, the sentence ({the window busy under the form; the entry; what a start was given; {raised; the menu still up}; in front; what was said})" \
+    [lrange [line_of $r formterm] 1 end] [list 1 {Open sim. dir. term.} {} {0 0} .drw [list $UNREAD]]
+  check "B-2366-3 ONCE THE WINDOW IS FREE AGAIN the same pick opens the terminal in that tab's folder ({the entry; what a start was given; {raised; the menu still up}; in front; what was said})" \
+    [lrange [line_of $r freeterm] 1 end] [list {Open sim. dir. term.} {{terminal in <d>/nd_b} {execute {0 xterm} in nd_b}} {0 0} .drw {}]
+  check "B-2366-4 WITH THE LOOK NOT MADE AND search_schematic 1, `Open symbol` is offered for the tab's OWN cell, found from the tab's own file ({the file the entry would open; errors in the background})" \
+    [list [lindex [line_of $r busyother] 1] [lindex [line_of $r bg] 1]] [list <fx>/eb.sym {}]
+
+  set r [child gone 0 "$PRE2\n[string map {} {
+folder_of $tb [file join $d gone_b]
+rep [list goneother {*}[pick2 $tb 4]]
+set netlist_dir [file join $d gone_a]
+rep [list gonefront {*}[pick2 $ta 4]]
+rep [list made [file exists [file join $d gone_a]] [file exists [file join $d gone_b]] [file tail [pwd]]]
+# a folder's name is data
+set ::PWN 0
+set o {}
+foreach name [list {na me {b} $PWN [set ::PWN 1]} "un\{bal anced"] {
+  set nd [file join $d $name] ; file mkdir $nd
+  folder_of $tb $nd
+  lappend o [lindex [pick2 $tb 4] 1]
+}
+rep [list data $o $::PWN]
+rep [list bg $::bgerrs]
+leave
+}]"]
+  proc gone_say {dir} { return "Open sim. dir. term.: no terminal was opened. The netlist folder is not there yet: $dir. Make the netlist of that sheet once, then pick again." }
+  check "G-2366-1 A TAB WHOSE NETLIST FOLDER IS NOT THERE, its menu from another tab, `Open sim. dir. term.`: one sentence names the folder and the cure, no terminal is started anywhere, nothing raises and the menu goes ({status; the entry; what a start was given; {raised; the menu still up}; in front; what was said})" \
+    [list [lindex $r 0] [lrange [line_of $r goneother] 1 end]] [list 0 [list {Open sim. dir. term.} {} {0 0} .drw [list [gone_say <d>/gone_b]]]]
+  check "G-2366-2 THE SAME FOR THE TAB IN FRONT, and no folder is made by the pick; the folder xschem works in is as it was ({the entry; what a start was given; {raised; the menu still up}; in front; what was said}; {the two folders are there; the working folder})" \
+    [list [lrange [line_of $r gonefront] 1 end] [lrange [line_of $r made] 1 2]] [list [list {Open sim. dir. term.} {} {0 0} .drw [list [gone_say <d>/gone_a]]] {0 0}]
+  set n1 {na me {b} $PWN [set ::PWN 1]} ; set n2 "un\{bal anced"
+  check "Q-2366 THE NETLIST FOLDER'S NAME IS DATA (a space, braces, a `\$`, brackets with a command; a brace with no partner): the terminal is asked for in that folder, as one word, and nothing of the name ran ({what each start was given; the name's command ran; errors in the background})" \
+    [list [lindex [line_of $r data] 1] [lindex [line_of $r data] 2] [lindex [line_of $r bg] 1]] \
+    [list [list [list [list terminal in <d>/$n1] [list execute {0 xterm} in $n1]] [list [list terminal in <d>/$n2] [list execute {0 xterm} in $n2]]] 0 {}]
 } err]} {
   check "the rows of the display ran to their end" $err {}
 }

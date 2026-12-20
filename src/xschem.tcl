@@ -20219,6 +20219,24 @@ proc context_menu { } {
   return $tctx::retval
 }
 
+## Issue 2366: THE ONE SENTENCE OF `Open sim. dir. term.` WHERE NO TERMINAL IS OPENED.
+## `unread`: the menu could not look at its tab, which is not in front, because the window in
+## front is busy with a form or with a command in hand (it does not change its tab then), so
+## the tab's netlist folder is not known: the terminal came up in the folder of the tab in
+## FRONT, another sheet's. `gone`: the folder `dir` is not there (a tab that was never
+## netlisted holds a folder nothing has made yet): Tcl's own error about the working
+## directory came up, raw, and the tab's menu stayed on the screen.
+proc tab_simterm_say {why dir} {
+  if {$why eq {unread}} {
+    set long "Open sim. dir. term.: no terminal was opened. This window is busy with a form or with a command in hand, so the netlist folder of that tab could not be read. Close the form that is open, or finish the command in hand, then pick again."
+    set short "Close the open form or finish the command in hand, then pick again (Open sim. dir. term.)"
+  } else {
+    set long "Open sim. dir. term.: no terminal was opened. The netlist folder is not there yet: $dir. Make the netlist of that sheet once, then pick again."
+    set short "No netlist folder yet: netlist once, then pick again (Open sim. dir. term.)"
+  }
+  catch {ciw_echo $long error}
+  catch {xschem::short_say $short}
+}
 proc tab_ctx_cmd {tab_but what} {
   # (env: a terminal setting of several words is worked out here as Simulate works it out,
   # where `$env(MYTERM)` is read: issue 2216)
@@ -20278,6 +20296,9 @@ proc tab_ctx_cmd {tab_but what} {
       # of the tab in front, as before
       set netlist_dir_ $netlist_dir
       if {[llength $what] > 1} { regsub {/$} [lindex $what 1] {} netlist_dir_ }
+      # the menu could not read its tab's folder; a folder that is not there (tab_simterm_say)
+      if {[lindex $what 2] eq {unread}} { tab_simterm_say unread {} ; return }
+      if {![file isdirectory $netlist_dir_]} { tab_simterm_say gone $netlist_dir_ ; return }
       if {$OS == "Windows" } {
         set save [pwd]
         cd $netlist_dir_
@@ -20527,10 +20548,11 @@ proc tab_context_menu {tab_but} {
   ## schematic` asked the cell's name after the way back: the other view of the cell in FRONT
   ## was offered and opened. Both are read here, during the look this menu makes anyway, and
   ## only where the look was made: a window that is busy with another command does not change
-  ## its tab (switch_window(), src/xinit.c), and there the folder is left to the entry as
-  ## before and the other view is found from the tab's own file.
+  ## its tab (switch_window(), src/xinit.c), and there the other view is found from the tab's
+  ## own file and the terminal's entry opens nothing and says so (the third word `unread`,
+  ## tab_simterm_say): the folder it would open is another tab's.
   set looked_ [expr {[xschem get current_win_path] eq $win_path}]
-  set cell_ {} ; set simterm_ simterm
+  set cell_ {} ; set simterm_ [list simterm {} unread]
   if {$looked_} {
     set cell_ [xschem get current_name]
     set simterm_ [list simterm $::netlist_dir]
