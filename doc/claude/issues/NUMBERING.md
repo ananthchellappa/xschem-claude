@@ -5418,7 +5418,11 @@ to a checkout this branch cannot see. Do not "reclaim" them.
 
 - **2363** was TAKEN on 2026-12-20 by the commit that adds this line (the session log says which name a new tab or window got where a Waveforms window is open, a replay keeps the session's name beside the name here and goes on at the tab or window that name stands for; a log that gives another log again keeps each log's names apart, and a log that stops ends the log that gave it).
 
-**The next free number is 2364.**
+~~**The next free number is 2364.**~~
+
+- **2364** was TAKEN on 2026-12-20 for the first piece of the session log's menu-entry family: the value that a form of one value, `Dim colors`, `Set netlist Dir` and the schematic to compare with set reaches the log as its own line, and a form that was left leaves the comment of a door that did nothing (`doc/claude/issues/2364-the-value-a-form-set-reaches-the-session-log-and-a-form-that-was-left-is-no-live-line.md`, suite `tests/headless/test_form_value_in_log_2364.tcl`). Both checks were made before it was taken: this file's pointer and bands, and every other checkout's issue files and numbering files.
+
+**The next free number is 2365.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**
 It used to carry a trailing clause naming the number just taken, and the recipe's `tail -n1` then

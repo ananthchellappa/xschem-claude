@@ -2850,6 +2850,23 @@ fullscreen <window>` acted on the current window whatever name it was given.
   with `XSCHEM_SUITE_WATCHDOG_MS` below the outer `timeout`: the watchdog's line names the last
   row printed.
 
+### A form's value in the session log (issue 2364)
+
+- **A child's report read line by line breaks on a value that holds a newline.** `xschem
+  tab_list` answers one tab per line, an error's text and a menu entry's command can be
+  several lines; put into a report as they are, the reader's `lindex` raises `unmatched open
+  brace in list` far from the cause, and every row after it is lost. Cut such a value to what
+  the row needs before it goes into the report.
+- **A script's own `xschem wire` is no line of the session log; the same line typed in the
+  Command window is.** A wire that is to show that a replay went on must come out of the
+  log: type it, or add it to the copy of the log that is given again.
+- **Read a value where it was set, not at the session's end.** A compare leaves the snap and
+  the grid at their defaults (that issue's Open list), so a row that read them after the
+  last entry held the defaults.
+- **A switch to another tab asked for while a form of one value waits is not made**: `xschem
+  new_schematic switch` answers and the tab in front stays. A row about "another tab in
+  front at OK" cannot be made that way.
+
 ### A Waveforms window's re-fit and a busy schematic window (issue 2362)
 
 - **A re-fit leaves the Waveforms window the editor's current one** (`wviewer::with_edit`

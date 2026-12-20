@@ -268,13 +268,16 @@ after 600 l_go
     catch {exec timeout 120 [info nameofexecutable] --nolog --norecent --rcfile $rcf --script $pr >& [file join $scratch l1.log]}
     cd $was ; if {$hadpwd} { set ::env(PWD) $pwd0 } else { unset -nocomplain ::env(PWD) }
     set there nofile ; if {[file exists $out]} { set there [t_rd $out] }
-    check "L1-2343 the entry picked on the sheet with no file, the chooser cancelled: the session log gains the\
- entry's own line and no other, and that line given again in a second xschem (a sheet with no\
- file, the chooser cancelled there too) ends as here: the tick off, no file set, no box, one\
- sentence ({the lines gained beside comments; {the tick; the file; boxes; sentences; choosers}\
- here; {raised; the sheet; the same five} in the second xschem})" \
-      [list $lines $here_end $there] \
-      [list [list {if {[xschem compare_schematics] >= 0} {set compare_sch 1}}] {0 {} 0 1 1} [list 0 untitled.sch {0 {} 0 1 1}]]
+    ## issue 2364: a compare that was given up did nothing, so the entry leaves the comment of
+    ## a door that did nothing and no live line; given again, that log asks for no file
+    set decl {} ; foreach l [split $gained \n] { if {[string match {# declined:*} $l]} { lappend decl $l } }
+    check "L1-2343 the entry picked on the sheet with no file, the chooser cancelled: the session log gains no\
+ live line, only the comment of a door that did nothing, and that log given again in a second\
+ xschem (a sheet with no file) asks for no file and ends as here: the tick off, no file set,\
+ no box ({the lines gained beside comments; the comment; {the tick; the file; boxes;\
+ sentences; choosers} here; {raised; the sheet; the same five} in the second xschem})" \
+      [list $lines $decl $here_end $there] \
+      [list {} [list {# declined: compare_schematics_ask}] {0 {} 0 1 1} [list 0 untitled.sch {0 {} 0 0 0}]]
   }
 
   set ::compare_sch 0 ; set ::t_alerts 0 ; set ::t_ciw {}

@@ -2035,7 +2035,7 @@ proc set_ev_precision {v} {
   ## like any other value the formatter cannot use. Trimming after this test is
   ## what keeps a stray space around a good number from being refused for a
   ## reason the user cannot see.
-  if {$v eq {}} { return 0 }
+  if {$v eq {}} { catch {set_ev_precision_logs {}} ; return 0 }
   set t [string trim $v]
   ## ⚠ LEADING ZEROS ARE STRIPPED BEFORE THE RANGE TEST ON PURPOSE.
   ## `format %.077g` and atoi("077") both mean SEVENTY-SEVEN, but Tcl's expr
@@ -2046,10 +2046,29 @@ proc set_ev_precision {v} {
   if {[regexp {^0*([0-9]{1,3})$} $t -> d]} { set n [scan $d %d] }
   if {$n < 1 || $n > 71} {
     alert_ "\"$v\" is not a precision -- enter a whole number from 1 to 71.\nPrecision is still $ev_precision."
+    catch {set_ev_precision_logs {}}
     return 0
   }
+  set was_ $ev_precision
   set ev_precision $n
+  ## issue 2364: a form closed by its window answers the number it showed, so a precision that
+  ## is the one that stood is no line (nothing was set)
+  catch {set_ev_precision_logs [expr {$n eq $was_ ? {} : $n}]}
   return 1
+}
+## Issue 2364: THE PRECISION THAT WAS SET REACHES THE SESSION LOG. The menu's entry runs this
+## proc on the answer of its form, so the form's own rule (input_line_logs) does not see the
+## value: the wrapper wrote the entry's command, which asks again at a replay. Where a
+## precision was taken its line is written here (`set_ev_precision <n>`, which sets the same
+## when given again and asks nothing); where none was (the form left, a value refused, the
+## precision that stood given again) the wrapper is told that the door did nothing
+## (door_press_declined). A line typed in the
+## Command window is written as typed and nothing is added.
+proc set_ev_precision_logs {n} {
+  if {[lindex [door_press_wrapper] 0] eq {ciw_exec}} { return }
+  if {$n eq {}} { door_press_declined set_ev_precision ; return }
+  catch {xschem log_action [list set_ev_precision $n]}
+  return
 }
 
 ## convert number to engineering form
@@ -8592,9 +8611,12 @@ proc door_press_wrapper {} {
       ## the entry is no longer the active one once a question's own loop has run.
       if {[regexp {^(::menu_real_\S+)\s+invoke\s} $c m real]} {
         set own {} ; set last -1 ; catch {set last [$real index end]}
+        ## The whole `-command`, or its ONE command where the entry carries comment lines beside
+        ## it (door_one_command): Tk runs the command alone, so the frame shows it without them.
         if {$inner ne {} && [string is integer -strict $last]} {
           for {set k 0} {$k <= $last} {incr k} {
-            if {![catch {$real entrycget $k -command} ec] && [string trim $ec] eq $inner} { set own $inner ; break }
+            if {![catch {$real entrycget $k -command} ec]
+                && ([string trim $ec] eq $inner || [door_one_command $ec] eq $inner)} { set own $inner ; break }
           }
         }
         return [list menu_invoke_logged $own]
@@ -8751,6 +8773,30 @@ proc door_did_nothing_note {} {
   incr ::door_did_nothing
   return
 }
+## A DOOR'S COMMAND OF SEVERAL LINES, AS ONE COMMAND AND AS THE TEXT OF ITS COMMENT. The
+## session log's writer puts a text into the file as it is, so `# declined: <command>` with a
+## command that is continued on a second line (a backslash at the line's end) or that carries
+## comment lines of its own left the later lines LIVE: a replay ran them. door_one_command
+## answers the one command of such a text ({} where it holds none or several);
+## door_declined_text the comment: a text of one line as it always was, a text of several
+## lines as its one command with a continuation joined, and a `#` before every line that is
+## still left. Read by door_press_wrapper, door_press_declined and the Command palette
+## (palette_line, action_registry.tcl).
+proc door_one_command {text} {
+  set cmds [door_line_commands $text]
+  if {[llength $cmds] != 1} { return {} }
+  return [lindex $cmds 0]
+}
+proc door_declined_text {own} {
+  set t [string trim $own]
+  if {[string first \n $t] >= 0} {
+    set one [door_one_command $t]
+    if {$one ne {}} { set t $one }
+    regsub -all {\\\n[ \t]*} $t { } t
+    set t [string map [list \n "\n# "] $t]
+  }
+  return "# declined: $t"
+}
 proc door_press_declined {line {how declined}} {
   door_did_nothing_note   ;# issue 2359: counted for a door that is none of the wrappers below
   lassign [door_press_wrapper] w own
@@ -8765,7 +8811,7 @@ proc door_press_declined {line {how declined}} {
     ciw_exec           { catch {typed_line_declined} }
     menu_invoke_logged -
     menu_action_logged {
-      if {$how eq {nothing}} { catch {xschem log_action -nothing} } else { catch {xschem log_action "# declined: [string trim $own]"} }
+      if {$how eq {nothing}} { catch {xschem log_action -nothing} } else { catch {xschem log_action [door_declined_text $own]} }
     }
   }
 }
@@ -14070,6 +14116,24 @@ proc simuldir {} {
 # quiet (issue 1916): 1 for a caller that was asked to raise no modal box
 # (`xschem netlist -noalert`). A directory that cannot be made is then said on
 # stderr only; the empty answer tells the caller, as it always did.
+## Issue 2364: THE FOLDER THAT WAS CHOSEN REACHES THE SESSION LOG. Simulation > `Set netlist
+## Dir` (and the radio entry beside it that asks) wrote the entry's command, which asks for
+## the folder again at a replay, and the folder was in no line. The folder is asked for only
+## while `local_netlist_dir` is 0, so what the chooser's answer left is written as that
+## setting's line and then `set_netlist_dir 1 <folder>`, which sets the folder and asks
+## nothing; with the chooser left, the setting's line and the comment of a door that did
+## nothing. A line typed in the Command window is written as typed and nothing is added.
+proc set_netlist_dir_logs {dir} {
+  if {[lindex [door_press_wrapper] 0] eq {ciw_exec}} { return }
+  catch {xschem log_action {set local_netlist_dir 0}}
+  if {$dir eq {}} {
+    door_did_nothing_note
+    catch {xschem log_action {# declined: set_netlist_dir 1}}
+    return
+  }
+  catch {xschem log_action [list set_netlist_dir 1 $dir]}
+  return
+}
 proc set_netlist_dir { what {dir {} } {quiet 0}} {
   global netlist_dir env OS has_x local_netlist_dir USER_CONF_DIR
 
@@ -14116,6 +14180,7 @@ proc set_netlist_dir { what {dir {} } {quiet 0}} {
       # prompt user for a dir
       set new_dir [tk_chooseDirectory -initialdir $initdir \
          -parent [xschem get topwindow] -title {Select netlist DIR} -mustexist false]
+      catch {set_netlist_dir_logs $new_dir}   ;# issue 2364
     } else {
       # use provided dir argument
       set new_dir $dir
@@ -14993,15 +15058,45 @@ proc selection_dim_percent_ask {} {
   global selection_dim_percent
   catch {xschem log_action -reset}
   input_line {Dimming of what is not selected, percent (0 to 100):} \
-    selection_dim_percent_set $selection_dim_percent
+    selection_dim_percent_set $selection_dim_percent 12 0   ;# its own account of the log, below
   set emitted 1
   catch {set emitted [xschem log_action -emitted]}
   if {!$emitted} { catch {xschem log_action "# selection_dim_percent_ask: the amount was not changed"} }
 }
 
+## Issue 2364: WHAT THE `Dim colors` FORM LEFT REACHES THE SESSION LOG. The scale dims as it is
+## moved (`xschem color_dim <factor>`, which writes no line) and the tick is a variable, so
+## the menu's wrapper wrote the entry's command, the opening of the form: a replay stood at
+## the form, and the factor was in no line. Now the form's end is told by what it changed:
+## color_dim_logs writes the lines that bring a session from the three values the form met
+## (the factor, the background's factor, the tick) to the three it left, and nothing else; a
+## form that changed none of them did nothing, and its wrapper is told so
+## (door_press_declined). The background's factor follows the scale only while the tick is
+## set, so where it moved it is set first with the tick on, then the factor with the tick as
+## it stood, then the tick as it was left. A line typed in the Command window is written as
+## typed and nothing is added.
+proc color_dim_logs {v0 b0 t0} {
+  global dim_bg dim_value enable_dim_bg
+  if {[lindex [door_press_wrapper] 0] eq {ciw_exec}} { return }
+  set v $dim_value ; set b $dim_bg ; set t [expr {$enable_dim_bg ? 1 : 0}] ; set t0 [expr {$t0 ? 1 : 0}]
+  set lines {} ; set cur $t0
+  if {$b != $b0} {
+    if {!$cur} { lappend lines {set enable_dim_bg 1} ; set cur 1 }
+    lappend lines [list xschem color_dim $b]
+    if {$v != $b} { lappend lines {set enable_dim_bg 0} [list xschem color_dim $v] ; set cur 0 }
+  } elseif {$v != $v0} {
+    if {$cur && $v != $b} { lappend lines {set enable_dim_bg 0} ; set cur 0 }
+    lappend lines [list xschem color_dim $v]
+  }
+  if {$cur != $t} { lappend lines [list set enable_dim_bg $t] }
+  if {![llength $lines]} { door_press_declined color_dim ; return }
+  foreach l $lines { catch {xschem log_action $l} }
+  return
+}
 proc color_dim {} {
   global dim_bg dim_value enable_dim_bg
   set waitmark [xschem wait_mark]   ;# issue 1963: see execute_wait
+  set met_ [list $dim_value $dim_bg $enable_dim_bg]   ;# issue 2364: what the form met
   toplevel .dim -class Dialog
   wm title .dim {Dim colors}
   wm transient .dim [xschem get topwindow]
@@ -15017,6 +15112,7 @@ proc color_dim {} {
   pack .dim.ok -side right -anchor e
   tkwait window .dim
   xschem wait_unmark $waitmark
+  catch {color_dim_logs {*}$met_}   ;# issue 2364
 }
 
 # show xschem about dialog
@@ -19493,6 +19589,30 @@ proc add_ext {fname ext} {
   return [file rootname $fname]$ext
 }
 
+## Issue 2364: THE FILE THAT WAS COMPARED WITH REACHES THE SESSION LOG. Highlight > `Set
+## schematic to compare and compare with` asks for the file inside the engine and switches
+## the compare on where one was made; the menu's wrapper wrote the entry's command, which asks
+## for the file again at a replay, and the file was in no line. This proc is the entry's
+## command now: it does what the entry did and then writes what came of it, `xschem
+## compare_schematics <file>` with the file the engine compared with (the sheet's own file
+## where the chooser was left on a saved sheet) and `set compare_sch 1`. Where the compare was
+## given up (the answer -1: no file that can be read, issue 2343) nothing was compared and
+## the wrapper is told that the door did nothing (door_press_declined). A line typed in the
+## Command window is written as typed and nothing is added.
+proc compare_schematics_ask {} {
+  global compare_sch
+  set r [xschem compare_schematics]
+  if {$r >= 0} { set compare_sch 1 }
+  if {[lindex [door_press_wrapper] 0] ne {ciw_exec}} {
+    if {$r >= 0} {
+      catch {xschem log_action [list xschem compare_schematics [xschem get sch_to_compare]]}
+      catch {xschem log_action {set compare_sch 1}}
+    } else {
+      catch {door_press_declined compare_schematics_ask}
+    }
+  }
+  return $r
+}
 proc swap_compare_schematics {} {
   global compare_sch XSCHEM_TMP_DIR
   set sch1 [xschem get schname]
@@ -19520,10 +19640,41 @@ proc swap_compare_schematics {} {
     }
   }
 }
-proc input_line {txt {cmd {}} {preset {}}  {w 12}} {
+## Issue 2364: THE VALUE THAT THE FORM SET REACHES THE SESSION LOG, AND A FORM THAT WAS LEFT IS
+## NO LIVE LINE. The form's OK ran `<cmd> <value>` and wrote nothing: where the command writes
+## no line of its own (a Tcl `set`, `xschem line_width`, `xschem set netlist_name`) the menu's
+## wrapper then wrote the entry's command, the OPENING of the form, with the value in no line,
+## and a replay of the log stood at the form and asked a person again. Left by Cancel, Escape
+## or its window the same opening was written, live. Now, once the form is gone (input_line_logs):
+## - where OK ran the command and the command wrote no line, `<cmd> <value>` is written as one
+##   line, the value as one list word, exactly what was run;
+## - where the form did nothing (left, or OK on an emptied field) the wrapper is told so as
+##   every door tells it (door_press_declined): a menu's entry leaves `# declined: <command>`.
+## Nothing is written or told for a line typed in the Command window (it is written as typed),
+## with another tab in front at OK (the command was not run; as before), where the command
+## raised, for a caller that passes no command (it reads the answer and writes its own), and
+## for a caller that keeps its own account (`log` 0: selection_dim_percent_ask).
+## The log is read where it ends before and after the command, not the wrapper's flag: OK runs
+## inside the form's own wait, and the pick around it owns that flag.
+proc input_line_logs {cmd} {
+  set ran {} ; catch {set ran $::input_line_ran}
+  set ::input_line_ran {}
+  if {[lindex [door_press_wrapper] 0] eq {ciw_exec}} { return }
+  if {[lindex $ran 0] eq {other}} { return }
+  if {[llength $ran] == 4} {
+    lassign $ran how value size0 size1
+    if {$size0 == $size1} { catch {xschem log_action [concat $cmd [list $value]]} }
+    return
+  }
+  if {[llength $ran]} { return }
+  door_press_declined input_line
+  return
+}
+proc input_line {txt {cmd {}} {preset {}}  {w 12} {log 1}} {
   global wm_fix
   set tctx::retval $preset
   if { [winfo exists .dialog] } {return}
+  set ::input_line_ran {}
   set own_ [xschem get window_number] ;# issue 2078: the window the form is opened for
   ## and whether it was left by its OK: the corner leaves the number shown in tctx::retval,
   ## which is no answer (change_elem_order(), editprop.c). Below the return above: a second
@@ -19573,8 +19724,11 @@ proc input_line {txt {cmd {}} {preset {}}  {w 12}} {
   button .dialog.f2.ok -text OK  -command  "
     if { {$cmd} ne {} && \[.dialog.f1.e get\] ne {} } {
       if {\[xschem get window_number\] ne {$own_}} { catch {form_other_tab_say {Input number}}
+      set ::input_line_ran other
       } else {
+      set ::input_line_ran \[list ran \[.dialog.f1.e get\] \[::menu_pick_log_size\]\]
       eval $cmd \[list \[.dialog.f1.e get\]\]
+      lappend ::input_line_ran \[::menu_pick_log_size\]
       }
     }
     set tctx::retval \[.dialog.f1.e get\]
@@ -19594,6 +19748,7 @@ proc input_line {txt {cmd {}} {preset {}}  {w 12}} {
   focus .dialog.f1.e
   tkwait window .dialog
   xschem wait_unmark $busy_mark_
+  if {$cmd ne {} && $log} { catch {input_line_logs $cmd} }   ;# issue 2364
   return $tctx::retval
 }
 
@@ -26662,7 +26817,7 @@ proc build_widgets { {topwin {} } } {
 
   $topwin.menubar.hilight add command \
    -label {Set schematic to compare and compare with} \
-   -command {if {[xschem compare_schematics] >= 0} {set compare_sch 1}}
+   -command {compare_schematics_ask}
   $topwin.menubar.hilight add command \
    -label {Swap compare schematics} \
    -command "by_hand swap_compare_schematics"

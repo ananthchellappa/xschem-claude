@@ -1808,7 +1808,8 @@ proc ::palette_line_due {note row cmd} {
 proc ::palette_line {note row cmd rc} {
   set due [::palette_line_due $note $row $cmd]
   if {$due == 2} {
-    catch {xschem log_action "# declined: [string trim $cmd]"}
+    ## door_declined_text (xschem.tcl): a command of several lines stays a comment as a whole
+    catch {xschem log_action [door_declined_text $cmd]}
   } elseif {$due == 1} {
     if {$rc} { catch {xschem log_action "# failed: $cmd"} } else { catch {xschem log_action $cmd} }
   }

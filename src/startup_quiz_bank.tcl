@@ -10857,3 +10857,19 @@ startup_quiz::add log-palette-entry-writes-its-line {
          && [P_body ::palette_line {xschem log_action $cmd}]
          && [P_palette tools.select_all_connected_wires_labels_pins]}
 }
+
+# issue 2364: the value a form set reaches the session log; a form that was left is no live
+# line.
+startup_quiz::add log-form-value-in-its-own-line {
+  type tf  kind myth  topic {Session log: menu picks}
+  q   {You pick Symbol > Set symbol width, type 77 and press OK. The session log, given
+       again, opens the form and waits for the number: only the form's opening is written.}
+  ok  false
+  why {The log holds set symbol_width 77, the value's own line: given again it sets the width
+       and asks nothing. The same for the other forms of one value, Dim colors, Set netlist
+       Dir and the schematic to compare with. A form left by Cancel, Escape or its window
+       leaves the comment of a door that did nothing, no live line (issue 2364).}
+  proof {[P_proc ::input_line_logs] && [P_body ::input_line {input_line_logs $cmd}]
+         && [P_body ::input_line_logs {xschem log_action [concat $cmd [list $value]]}]
+         && [P_body ::input_line_logs {door_press_declined input_line}]}
+}
