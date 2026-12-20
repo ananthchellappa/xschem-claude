@@ -5412,7 +5412,11 @@ to a checkout this branch cannot see. Do not "reclaim" them.
 
 - **2360**, **2361** and **2362** were TAKEN on 2026-12-20 at the ninth landing inside the SECOND HALF of that batch (a move that takes its wires along and parts a pin from its net says so, `7b70ec5c5`; with no display a move, a copy or a turn in place of more than 800 things no longer ends the program, `2e38960a6`; a Waveforms window resized under a question owes its re-fit instead of raising an error box, `bf2bca051`).
 
-**The next free number is 2363.**
+~~**The next free number is 2363.**~~
+
+- **2363** is HELD by the same driver, minted on 2026-12-20 for the next piece of the session log's further part: a replay that goes on at a tab or window whose internal name is shifted because a Waveforms window held a place when it was made (issue 2358's first Limit and its Open 1: the log says which name a new tab or window got, and a replay keeps the session's name beside the name here). Do not mint it: the pointer below is past it.
+
+**The next free number is 2364.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**
 It used to carry a trailing clause naming the number just taken, and the recipe's `tail -n1` then
