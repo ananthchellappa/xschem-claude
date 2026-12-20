@@ -210,7 +210,10 @@ window current, the part the window gained is place for place what the same wind
 after a resize away and back with nothing busy, and the engine draws for the canvas's
 size. The sheet's unsaved change is a wire laid by its typed line. `S4` reads the same
 on the replay's road (the log of `A1`, `Cancel` at the quit's question, the pointer onto
-the plot): the whole canvas, place for place. They run at the size of the suite's
+the plot): the whole canvas, place for place. `S5` is the road of `S1` with the corner
+dragged INWARD: a plot laid out for the smaller size fits inside the rectangle the engine
+held, so the picture is right even without the cure and only the engine's size is stale;
+the row reads the engine's size with the whole canvas. They run at the size of the suite's
 display (1920x1080 in the harness); a second size needs a second server and is not in
 the suite.
 

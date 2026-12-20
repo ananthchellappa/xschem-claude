@@ -2921,7 +2921,9 @@ fullscreen <window>` acted on the current window whatever name it was given.
   books (the plot is laid out), the engine's rectangle (`xschem globals`,
   `xrect[0].width`, read only while that window is the current one: the engine draws for
   that size) and the X server's picture (it is drawn). A row about what a designer sees
-  reads the third: rows `S1` to `S4`.
+  reads the third: rows `S1` to `S4`. A picture can be right while the engine's size is
+  stale (a window made SMALLER is drawn whole through the larger rectangle the engine
+  still holds): on such a road read both, as row `S5` does.
 - **Reading a window's picture in a suite**: `exec import -silent -window [winfo id $w]
   -depth 8 rgb:<file>` and the file read in binary mode gives three bytes a place, row by
   row (without `-depth 8` there are two bytes a sample here, and the length says so).

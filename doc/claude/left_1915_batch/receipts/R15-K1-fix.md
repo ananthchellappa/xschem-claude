@@ -371,6 +371,16 @@ the landed text of the proc, read by each second xschem through the suite's own 
 `red3_disp.out` and `red4_disp.out`). Green on the final line: no display 3, display 20,
 session log 20 (they were 3, 16, 16); `E1` green on each.
 
+Added after the second reading, test only: row `S5`, the road of `S1` with the window
+made SMALLER under the question (every debt of `S1` to `S3` makes it larger, and there
+the picture is right without the cure). Red with the cure's line taken out in a scratch
+worktree at `5629b0924` (`/home/analog/gbs15/R15/K1/p5/runs/red_disp.out`, `5 FAILED (16
+passed)`: `S1` to `S4` with their figures above, and `S5` with 0 places wrong and the
+engine's size not the canvas's: the role by hand there, `runs/r_mut/out.txt`, the corner
+dragged by the real pointer from 962x491 to 812x421, the engine still at 962x491; with
+the line 812x421, `runs/r_now/out.txt`); green in the copy on the three arms, 3, 21 and
+21 (`runs/verdict.txt` of that folder).
+
 The rows run at the size of the suite's display, 1920x1080 in the harness. A second
 size in the suite would need a second server: not built; 1366x768 is driven in the
 user's form below.

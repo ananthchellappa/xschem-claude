@@ -33,7 +33,8 @@
 #      pointer, the corner dragged under `Ask Save`): the part of the window that the
 #      drag gained shows the plot, read from the X server's picture of the window, after
 #      the pointer paid, after a key paid and after a further resize paid; and on the
-#      replay's road the whole canvas after the pointer paid;
+#      replay's road the whole canvas after the pointer paid; and for a window dragged
+#      SMALLER the whole canvas with the size the engine draws for;
 #   E  at its end the suite has left the test home and the X pointer as it found them.
 #
 # All but F and E need a display: each runs in a second xschem started here, with its own
@@ -393,7 +394,7 @@ if {[info exists ::env(WRW2362_ROLE)] && $::env(WRW2362_ROLE) ne {}} {
           after 100 {l_step size 30}
           return
         }
-        if {$stage eq {size} && [winfo width $top] > [lindex $::top0 0] && [winfo height $top] > [lindex $::top0 1]} {
+        if {$stage eq {size} && ([winfo width $top] - [lindex $::top0 0]) * $::ldx > 0 && ([winfo height $top] - [lindex $::top0 1]) * $::ldy > 0} {
           lappend ::how drag ; after 900 {l_step cancel} ; return
         }
         if {$stage eq {size} && $n <= 0} {
@@ -448,6 +449,15 @@ if {[info exists ::env(WRW2362_ROLE)] && $::env(WRW2362_ROLE) ne {}} {
       mark0
       grown 12 2
       rep "l-resize cur [cur] [since] fit [fit] owed [owed] engine {[esize]} canvas {[csize]} screen {[screen_as_resized $::old]}"
+      ## the window made SMALLER under the question, paid by the pointer: the plot laid out
+      ## for the smaller size lies wholly inside the rectangle the engine held, so the
+      ## picture alone cannot tell; the engine's own size is read with it, and the whole
+      ## canvas is compared
+      l_debt -150 -70
+      rep "l-debt4 box $::box how {$::how} old {$::old} canvas {[csize]} cur [cur] fit [fit] owed [owed] [since]"
+      mark0
+      hand_in
+      rep "l-small cur [cur] [since] fit [fit] owed [owed] engine {[esize]} canvas {[csize]} screen {[screen_as_resized {}]}"
     }
 
     if {$role eq {hands}} {
@@ -645,7 +655,7 @@ check "F2 asking it switches nothing and marks nothing: while the mark was on, t
   [list $s1 [expr {$w1 eq $cur}] [xschem get semaphore]] [list 1 1 0]
 
 if {!$HAVEX} {
-  puts "skip: R1 A1 A2 B1 N1 P1 C1 M1 D1 W1 K1 H1 S1 S2 S3 S4 need a display (a Waveforms window is a window of the screen)"
+  puts "skip: R1 A1 A2 B1 N1 P1 C1 M1 D1 W1 K1 H1 S1 S2 S3 S4 S5 need a display (a Waveforms window is a window of the screen)"
 } else {
 
 ## ── R: a question in the middle of a log ─────────────────────────────────────────────
@@ -801,23 +811,24 @@ check "H1 the pointer comes onto the owing plot with a button held: the Waveform
 ## question (to the right of and below the old rectangle) must show what the same window
 ## shows after it was resized away and back with nothing busy.
 set z [child screen]
-## one debt and its payment: {the question stood; the plot's canvas larger after the drag;
+## one debt and its payment: {the question stood; the plot's canvas larger after the drag
+## (way 1) or smaller (way -1);
 ## after `Cancel`: current window, filled, owing, regenerations, refusals, background
 ## errors} and {after the payment: current window, regenerations, refusals, background
 ## errors, filled, owing; the engine draws for the canvas's size; places of the gained
 ## part that differ, that part of one colour}
-proc s_figs {z debt paid} {
+proc s_figs {z debt paid {way 1}} {
   set d [dg $z $debt] ; set p [dg $z $paid]
   lassign [kv $d {old canvas}] o c
-  set grew [expr {[llength $o] == 2 && [llength $c] == 2 && [lindex $c 0] > [lindex $o 0] && [lindex $c 1] > [lindex $o 1]}]
+  set grew [expr {[llength $o] == 2 && [llength $c] == 2 && ([lindex $c 0] - [lindex $o 0]) * $way > 0 && ([lindex $c 1] - [lindex $o 1]) * $way > 0}]
   return [list [list [kv $d box] $grew {*}[kv $d {cur fit owed regen refused bg}]] \
                [list {*}[kv $p {cur regen refused bg fit owed}] [expr {[kv $p engine] eq [kv $p canvas]}] {*}[lindex [kv $p screen] 0]]]
 }
 set S_OK [list {1 1 1 0 1 0 0 0} {2 1 0 0 1 0 1 0 0}]
 if {[kv [dg $z l-start] pointer] ne {1}} {
-  puts "skip: S1 S2 S3 S4 need the X server's own pointer and keys (tests/headless/real_keys.py)"
+  puts "skip: S1 S2 S3 S4 S5 need the X server's own pointer and keys (tests/headless/real_keys.py)"
 } elseif {[lindex [kv [dg $z l-pointer] screen] 0] eq {unread}} {
-  puts "skip: S1 S2 S3 S4 need the picture of the plot's window as the X server holds it (ImageMagick's import could not read it here)"
+  puts "skip: S1 S2 S3 S4 S5 need the picture of the plot's window as the X server holds it (ImageMagick's import could not read it here)"
 } else {
 check "S1 THE SCREEN AFTER THE POINTER PAID. By the real keys and the real pointer: a click\
  on the sheet (it has a wire laid by its typed line), Ctrl-w (`Ask Save` stands inside\
@@ -845,6 +856,15 @@ check "S4 THE SCREEN ON THE REPLAY'S ROAD. The log that loads the state and quit
  place for place what it shows after a resize away and back with nothing busy (the\
  engine's size is the canvas's; places that differ; the canvas of one colour)" \
   [list [expr {[kv [dg $r screen] engine] eq [kv [dg $r screen] canvas]}] {*}[lindex [kv [dg $r screen] whole] 0]] {1 0 0}
+check "S5 THE SCREEN AFTER THE WINDOW WAS MADE SMALLER. The road of S1 with the corner\
+ dragged INWARD while `Ask Save` stands, `Cancel` by a real click, then the pointer onto\
+ the plot: paid, the engine draws for the canvas's size (a plot laid out for the smaller\
+ size fits inside the rectangle the engine held before, so the picture can be right\
+ while the engine's size is not: both are read), and the WHOLE canvas shows place for\
+ place what the same window shows after a resize away and back with nothing busy (the\
+ figures of S1, with the plot's canvas smaller after the drag and the places of the\
+ whole canvas)" \
+  [s_figs $z l-debt4 l-small -1] $S_OK
 }
 }
 
