@@ -5396,7 +5396,11 @@ to a checkout this branch cannot see. Do not "reclaim" them.
 
 - **2357** was TAKEN on 2026-12-19 at the seventh landing inside the SECOND HALF of that batch (the click of a move that waits takes the wires of the device it picks, and a click with a thing in hand puts it down; `d6c1d0154`). **2358** and **2359** stay HELD for the landing after it.
 
-**The next free number is 2360.**
+~~**The next free number is 2360.**~~
+
+- **2360** is HELD by the same driver, minted on 2026-12-19 for an item found beside that half: a block whose pin has a net label standing directly on it (no wire), moved sideways by the stretch move (Control-M of the Cadence key file), leaves that pin's net with nothing said. Do not mint it: the pointer below is past it.
+
+**The next free number is 2361.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**
 It used to carry a trailing clause naming the number just taken, and the recipe's `tail -n1` then
