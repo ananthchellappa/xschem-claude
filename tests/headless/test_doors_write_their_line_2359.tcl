@@ -35,6 +35,7 @@ proc check {name got exp} {
 }
 proc t_finish {} {
   global fail npass
+  t_home_row
   if {$fail == 0} {
     puts "OVERALL: ok ($npass checks)"
     puts "RESULT: ALL PASS ($npass checks)"
@@ -216,6 +217,55 @@ set ::autosave_backup 0
 set GUI [expr {[info exists ::has_x] && [info commands winfo] ne {}}]
 set S [test_scratch doors2359]
 
+## THE TEST HOME AND THE X POINTER AS THIS SUITE FOUND THEM. A suite shares its home and its
+## display with the suites started after it, and the places of windows left in the home
+## (`~/.xschem/geometry`; a sheet never saved is kept there as `untitled.sch`, the name every
+## later suite's first window has) change where that suite's windows come up. So every child
+## has a HOME OF ITS OWN inside its own folder (`t_child`), and this suite's own xschem keeps
+## no window places (`store_geom` below). Nothing is put back and nothing is deleted in the
+## home: nothing is written. The listing is taken of a TEST home only (the harness's
+## throwaway, or the folder a person named for it): a person's own home is not walked.
+set ::home_is_test [expr {[__scratch_home_armed] && [__scratch_env XSCHEM_TEST_HOME] ne {real}}]
+proc home_snap {} {
+  if {!$::home_is_test} { return {} }
+  set home [file normalize $::env(HOME)] ; set o {} ; set todo [list $home]
+  while {[llength $todo]} {
+    set d [lindex $todo 0] ; set todo [lrange $todo 1 end]
+    foreach p [lsort -unique [concat [glob -nocomplain -directory $d *] [glob -nocomplain -directory $d -types hidden *]]] {
+      if {[file tail $p] in {. ..} || [string first $::S [file normalize $p]] == 0} continue
+      set n [string range $p [expr {[string length $home] + 1}] end]
+      if {[file type $p] eq {directory}} { lappend todo $p ; lappend o [list $n/ - -] ; continue }
+      set h - ; catch { set f [open $p r] ; fconfigure $f -translation binary ; set h [format %08x [zlib crc32 [read $f]]] ; close $f }
+      set z - ; catch {set z [file size $p]}
+      lappend o [list $n $z $h]
+    }
+  }
+  return [lsort $o]
+}
+proc home_diff {a b} {
+  set o {}
+  foreach e $a { set was([lindex $e 0]) $e }
+  foreach e $b {
+    set n [lindex $e 0]
+    if {![info exists was($n)]} { lappend o [list + {*}$e] } elseif {$was($n) ne $e} { lappend o [list ~ {*}$e was {*}[lrange $was($n) 1 2]] }
+    unset -nocomplain was($n)
+  }
+  foreach n [lsort [array names was]] { lappend o [list - $n] }
+  return $o
+}
+proc pointer_at {} { set xy {} ; if {$::GUI} { catch {set xy [winfo pointerxy .]} } ; return $xy }
+## the row, given at every end of this suite (`t_finish`)
+proc t_home_row {} {
+  if {!$::home_is_test} {
+    puts "skip: H1-2359 the home of this run is a person's own, not a test home (run by hand, or XSCHEM_TEST_HOME=real): it is not walked, so what this suite leaves in it is not compared (tests/headless/run_suites.sh gives the suite a test home)"
+    return
+  }
+  check "H1-2359 THIS SUITE LEAVES THE TEST HOME AND THE X POINTER AS IT FOUND THEM: every file under the home has the name, the size and the hash it had at the suite's start, none is made and none is gone, and the pointer stands where it stood (what differs in the home, by name; the pointer's place)" \
+    [list [home_diff $::home0 [home_snap]] [pointer_at]] [list {} $::ptr0]
+}
+set ::home0 [home_snap] ; set ::ptr0 [pointer_at]
+proc ::store_geom {args} {}
+
 ## the fixture: a parent sheet with one block (x1: its symbol has a schematic view), one
 ## device with no sheet (x2), a wire on their pins and a wire on nothing
 proc t_write {path lines} { set f [open $path w] ; puts $f [join $lines \n] ; close $f }
@@ -242,7 +292,10 @@ proc t_child {role {log {}} {top {}} {gui 0}} {
   set d [file join $::S child_$role[incr ::t_children]]
   file mkdir $d
   set ::env(T2359_ROLE) $role ; set ::env(T2359_FIX) $::FIX ; set ::env(T2359_LOG) $log ; set ::env(T2359_TOP) $top
-  set cmd [list timeout 200 [info nameofexecutable]]
+  # its home is a folder of its own: what a child writes into its home (the places of its
+  # windows first of all) stays out of the home this suite shares with other suites
+  file mkdir [file join $d home]
+  set cmd [list env HOME=[file join $d home] timeout 200 [info nameofexecutable]]
   if {!$gui} { lappend cmd --nogui }   ;# `gui`: a child on this suite's display
   lappend cmd --pipe -q
   if {$log eq {}} { lappend cmd --logdir $d } else { lappend cmd --nolog }

@@ -3842,6 +3842,28 @@ the full regression. When a row is added that calls `ase::sim_register`, put
   link until the new function has a stand-in there; run it on its arm (no display) after any change that adds
   such a call. The whole regression is the only complete check; the three lists only bring its reds forward.
 
+- **A suite that opens windows on a shared display leaves the home's window places and the X pointer as it
+  found them** (the suites of issues 2358 and 2359; row PG25 of `test_calc_pick` was red only with the first
+  of them earlier in the same start, in an order of suites typed by hand, and green in that order once the
+  suite left nothing). In one start of `run_suites.sh` the suites share ONE test home and ONE
+  display. A second xschem that a suite starts writes the places of its windows into the home it was given
+  (`store_geom`, into `~/.xschem/geometry`, at a window's close and at the program's end; a sheet never saved
+  is kept there as `untitled.sch`, the name every later suite's first window has), and a suite that moves the
+  real pointer (`real_keys.py`) leaves it where its last step put it. The next suite's windows then come up
+  at other places than in a start of its own, one of them may come up under the pointer, the server's Enter
+  event makes that one the window in front (`mouse_follows_focus`), and a row that took the window in front
+  for granted is red. The regression's own lists may not have that order, so no gate meets it. The cure is in
+  the suite that leaves things: every second xschem gets a HOME OF ITS OWN inside the suite's scratch folder
+  (`exec env HOME=<its folder>/home ...`), the suite's own xschem keeps no window places (`proc ::store_geom
+  {args} {}` before its first window), and the pointer is put back at the end, after the rows' own `catch`.
+  Write nothing rather than put back: a suite that restored or deleted files in its home would do so in a
+  person's real home when it is run by hand. To measure: a row that compares, at the suite's end, the home's
+  listing (every file: name, size, hash) and `winfo pointerxy .` with those taken at its start (rows `O2358-Y`
+  and `H1-2359`; the listing is taken of a test home only, a person's own home is never walked);
+  and from outside, ONE start of `run_suites.sh` with `XSCHEM_TEST_HOME=<an empty folder of yours>` and a
+  small probe in a suite's shape given by its path before and after the suite, which writes the same listing
+  and the pointer (the probe twice before the suite, so that what a plain start leaves by itself is known).
+
 ## 6. Measuring
 
 - **This machine's memory (as CLAUDE.md held it until 2026-11-28)**: 15.35 GiB RAM + 4 GiB

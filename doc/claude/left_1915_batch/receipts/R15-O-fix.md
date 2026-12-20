@@ -6270,3 +6270,115 @@ After the repair, in the item's copy: the first suite passes on its one arm (no 
 the second on both of its arms. Neither suite was in the joined runs before the whole
 regression: the first is not a reader of the session log, and the second's rows that read
 it run on the display arm only.
+
+## A test's repair: the suites of issues 2358 and 2359 leave the shared test home and the X pointer as they found them (20 December, 03:38 to 04:09)
+
+Found by the second reading of the patch for the other tree
+(`/home/analog/gbs15/driver/portread15l.md`, its point 1 and finding M1): there a row of a
+later suite (`test_calc_pick`, row PG25) was red whenever
+`test_a_replay_goes_on_where_its_session_went_on_2358` had run earlier in the same start. No
+file of `src/` is changed; no commit. Built in `/home/analog/g15h1` (a linked copy at
+`d5f04737f`); records in `/home/analog/gbs15/R15/H1/p1/` (`before/`, `pass.diff`, `h1/`).
+Every start below is one start of `tests/headless/run_suites.sh` on a private display with
+openbox, behind the guard.
+
+### What the suite of issue 2358 left (measured first, the suite as it stood with the new row alone)
+
+| arm | made in the test home | changed, gone | the X pointer, start to end |
+|---|---|---|---|
+| display | `.xschem/geometry`, 5944 bytes (crc32 `f2d33728`) | nothing | (960,540) to (81,207) |
+| session log (`--logdir`) | `.xschem/geometry`, 5944 bytes (crc32 `eb68b2d3`) | nothing | (960,540) to (81,207) |
+
+`.xschem/geometry` is the file of the windows' places. `store_geom` (`src/xschem.tcl`)
+writes it at a window's close and at the program's end (called from `src/scheduler.c` and
+`src/xinit.c`). After the suite it held 66 lines, written by the suite's second xschems: 64
+places under the names of the suite's own fixture sheets, and `untitled.sch` and
+`untitled-1.sch` at `700x480+0+0`. `untitled.sch` is the name every later suite's first
+window has, so that line is the one that reaches the suites after it. The pointer was left
+where the last second xschem had put the real one (`real_keys.py`). Outside the suite's own
+row, the home after the whole start held that file and the window manager's own log
+(`.cache/openbox/openbox.log`, the harness's).
+
+### The same red in this tree?
+
+| one start, private display | `test_calc_pick` | PG25 |
+|---|---|---|
+| the suite as it stood, then `test_calc_pick` | ALL PASS, 177 checks | green |
+| the order the other tree's list had: the suite as it stood, `test_annot_show_menu`, `test_ase_cosim`, `test_ase_current_repair`, `test_ase_netlist_doors_keep_windows_2213`, `test_ase_plot`, `test_ase_plot_difference_1727`, `test_ase_plot_outputs`, `test_ase_replace_keeps_1765`, `test_ase_window`, `test_calc_pick` (one suite of that list is not in this tree), once | 2 FAILED (175 passed) | RED, 2 rows (the window in front is `.x1.drw` where the row expects the first window): the same red as in the other tree |
+| the same order with the CURED suite in the first place, once | ALL PASS, 177 checks (all eleven suites PASS) | green |
+
+### The cure, in the suite alone: nothing is written (the first of the two ways)
+
+1. `child`: every second xschem is started with a HOME OF ITS OWN inside its own folder
+   (`exec env HOME=<its folder>/home ...`).
+2. The suite's own xschem keeps no window places: `proc ::store_geom {args} {}` right after
+   the home and the pointer are noted (its own windows' closes and its own end would write
+   the same file).
+3. The pointer is put back where the suite found it (`real_keys.py`, `m:<x>,<y>`), after the
+   rows' own `catch`, so also where a row failed or the suite stopped early.
+
+Why this and not "note what the home held and put it back": it is smaller (three places, no
+copy of the home), it cannot go wrong where a row fails, and above all it never deletes or
+rewrites a file of the home. A suite that restored a home would, run by hand with a person's
+own home, delete what that person or another session made there meanwhile.
+
+### The row
+
+`O2358-Y`: at the suite's end the home's listing (every file: name, size, crc32; the suite's
+scratch folder apart) equals the listing at its start, and the pointer stands where it
+stood. The listing is taken of a test home only (the harness's throwaway, or the folder
+named by `XSCHEM_TEST_HOME`); with a person's own home the row prints `skip:` and nothing
+is walked. Red first on the suite as it stood, both arms: `1 FAILED (77 passed)`, the row
+saying `{+ .xschem/geometry 5944 ...} {81 207}` where it expects `{} {960 540}`.
+
+From outside, the cured suite between snapshots (`h1/ptr.tcl`, a probe in a suite's shape
+that writes the home's listing and the pointer; twice before the suite, once after; display
+arm, an empty folder as the test home): after a plain start and end the home holds
+`.xschem/geometry` of 42 bytes (a plain xschem's own main window, written at its end); after
+the cured suite's start and END it holds the same file with the same hash, and the pointer
+is at (960,540) in all three. On the session-log arm the home after the cured suite alone
+holds the window manager's log and nothing else.
+
+### The suite of issue 2359, measured the same way (the probe before and after)
+
+| arm | checks | what it left | the pointer |
+|---|---|---|---|
+| display | 11 | nothing (`.xschem/geometry` as a plain start leaves it, same hash) | (960,540), not moved |
+| session log | 28 | `.xschem/geometry` grown from 40 to 143 bytes: `topn.sch`, `untitled.sch` and `top.sch` at `1110x761+808+0`, `blk.sym` at `1110x740+0+285` | (960,540), not moved |
+
+It leaves places on the session-log arm (the rows that open windows run there only), so it
+is cured the same way: `t_child` gives every child a home of its own, the suite's own xschem
+has `proc ::store_geom {args} {}`, and a row `H1-2359` (the same listing and pointer, given
+at every end of the suite through `t_finish`). It does not move the real pointer, so nothing
+is put back there. Red first on a copy with the row and no cure,
+session-log arm: `1 FAILED (28 passed)`, the row saying `{+ .xschem/geometry 143 ...} {960 540}`.
+After the cure, between snapshots on the session-log arm: the file as a plain start leaves
+it (40 bytes, the same hash before and after the suite), the pointer at (960,540); on the
+display arm the home after the suite alone holds the window manager's log and nothing else.
+
+The suite of issue 2362 is not in this copy: not measured.
+
+### The runs after the cure
+
+| start | verdict |
+|---|---|
+| the 2358 suite, no display | ALL PASS, 3 checks |
+| the 2358 suite then `test_calc_pick`, display (the final text) | ALL PASS, 78 checks; ALL PASS, 177 checks, PG25 green |
+| the 2358 suite, session log | ALL PASS, 78 checks |
+| `test_home_isolation`, no display | ALL PASS, 123 checks (twice: after each suite's launcher changed) |
+| `test_wave_close_tab_asks_2306`, no display / display | ALL PASS, 9 / 57 checks |
+| `test_tab_menu_save_names_its_tab_2344`, no display / display | ALL PASS, 0 / 34 checks |
+| `test_doors_write_their_line_2359`, no display / display / session log | ALL PASS, 12 / 12 / 29 checks |
+
+`tclsh tests/headless/issue_stamp.tcl`: ok (0 problems). `check_lists.tcl` on this copy: no
+double entry, `test_no_untitled_litter` last in both lists, no stray entry.
+
+### Not driven
+
+The cured suites in the other tree (the port carries them there); the whole regression and
+its display lane; which of the suites between moves the pointer in the list's order (not
+looked for: with the cured suite first the order is measured as a whole); a run by hand with
+a person's own home (the rows' `skip:` there is read, not run); the suite of issue 2362. What
+every plain xschem leaves at its own end (its main window's place under `untitled.sch`, 40
+to 42 bytes measured) is the harness's own and is not changed here: a suite that needs its
+first window at a known place still has to ask for it.

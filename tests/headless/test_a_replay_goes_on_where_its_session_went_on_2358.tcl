@@ -57,8 +57,53 @@ set scratch [test_scratch replay_goes_on_2358]
 catch {test_sim_registry_isolate}
 set GUI [expr {[info exists ::has_x] && $::has_x && [info commands winfo] ne {}}]
 
+# THE TEST HOME AND THE X POINTER AS THIS SUITE FOUND THEM. A suite shares its home and its
+# display with the suites started after it: window places left in the home, and a pointer
+# left over a place where the next suite's window comes up, change what that suite sees.
+# So: every second xschem of this suite has a HOME OF ITS OWN inside its own folder (`child`);
+# this suite's own xschem keeps no window places (`store_geom` below: the one file its own
+# windows would write into the home, at their close and at the suite's end); and at its end
+# the suite puts the pointer back where it found it (its second xschems move the real one).
+# Nothing is put back into the home and nothing is deleted there: nothing is written.
+# `home_snap`: every file under the home, {name size hash}, this suite's scratch folder apart;
+# `home_diff`: what differs between two of them, by name (+ made, - gone, ~ changed).
+# The listing is taken of a TEST home only (the harness's throwaway, or the folder a person
+# named for it): run by hand with a person's own home, this suite does not walk that home,
+# and its row says `skip:`.
+set ::home_is_test [expr {[__scratch_home_armed] && [__scratch_env XSCHEM_TEST_HOME] ne {real}}]
+proc home_snap {} {
+  if {!$::home_is_test} { return {} }
+  set home [file normalize $::env(HOME)] ; set o {} ; set todo [list $home]
+  while {[llength $todo]} {
+    set d [lindex $todo 0] ; set todo [lrange $todo 1 end]
+    foreach p [lsort -unique [concat [glob -nocomplain -directory $d *] [glob -nocomplain -directory $d -types hidden *]]] {
+      if {[file tail $p] in {. ..} || [string first $::scratch [file normalize $p]] == 0} continue
+      set n [string range $p [expr {[string length $home] + 1}] end]
+      if {[file type $p] eq {directory}} { lappend todo $p ; lappend o [list $n/ - -] ; continue }
+      set h - ; catch {set h [format %08x [zlib crc32 [rbin $p]]]}
+      set z - ; catch {set z [file size $p]}
+      lappend o [list $n $z $h]
+    }
+  }
+  return [lsort $o]
+}
+proc home_diff {a b} {
+  set o {}
+  foreach e $a { set was([lindex $e 0]) $e }
+  foreach e $b {
+    set n [lindex $e 0]
+    if {![info exists was($n)]} { lappend o [list + {*}$e] } elseif {$was($n) ne $e} { lappend o [list ~ {*}$e was {*}[lrange $was($n) 1 2]] }
+    unset -nocomplain was($n)
+  }
+  foreach n [lsort [array names was]] { lappend o [list - $n] }
+  return $o
+}
+proc pointer_at {} { set xy {} ; if {$::GUI} { catch {set xy [winfo pointerxy .]} } ; return $xy }
+
 proc wfile {p body} { set f [open $p w]; puts $f $body; close $f }
 proc rbin {p} { set f [open $p r]; fconfigure $f -translation binary; set t [read $f]; close $f; return $t }
+set ::home0 [home_snap] ; set ::ptr0 [pointer_at]
+proc ::store_geom {args} {}
 # (O2358_WHY=<a file> in the environment: every child's status, report and log are added to it)
 proc why {s} {
   if {![info exists ::env(O2358_WHY)] || $::env(O2358_WHY) eq {}} { return }
@@ -372,7 +417,10 @@ update
 catch {ciw_create} ; catch {wm geometry .ciw 700x260+0+560} ; update
 }]
   wfile [file join $dir child.tcl] "$pre\n$body"
-  set cmd [list exec timeout 90 [info nameofexecutable]]
+  # its home is a folder of its own: what a second xschem writes into its home (the places
+  # of its windows first of all) stays out of the home this suite shares with other suites
+  file mkdir [file join $dir home]
+  set cmd [list exec env HOME=[file join $dir home] timeout 90 [info nameofexecutable]]
   if {$::child_nogui} { lappend cmd --nogui }
   lappend cmd --pipe -q --rcfile [file join $dir rc]
   if {$log} { file mkdir [file join $dir logdir] ; lappend cmd --logdir [file join $dir logdir] } else { lappend cmd --nolog }
@@ -1051,6 +1099,19 @@ set left {}
 foreach tag $::children { foreach p [glob -nocomplain -directory [file join $::scratch $tag tmp] *] { lappend left $tag/[file tail $p] } }
 check "O2358-Z nothing of this suite's second xschems is left under their own folders (the folders left, by child; with a display the count of children is not 0)" \
   [list $left [expr {!$GUI || [llength $::children] > 0}]] [list {} 1]
+
+# the pointer back where this suite found it (here, after the rows' own `catch`, so that a
+# row that failed or a suite that stopped early leaves it there too)
+if {$GUI && [llength $::ptr0] == 2 && [lindex $::ptr0 0] >= 0 && [pointer_at] ne $::ptr0} {
+  catch {exec python3 [file join $here real_keys.py] $::env(DISPLAY) run m:[lindex $::ptr0 0],[lindex $::ptr0 1]}
+  update
+}
+if {$::home_is_test} {
+  check "O2358-Y THIS SUITE LEAVES THE TEST HOME AND THE X POINTER AS IT FOUND THEM: every file under the home has the name, the size and the hash it had at the suite's start, none is made and none is gone, and the pointer stands where it stood (what differs in the home, by name; the pointer's place)" \
+    [list [home_diff $::home0 [home_snap]] [pointer_at]] [list {} $::ptr0]
+} else {
+  puts "skip: O2358-Y the home of this run is a person's own, not a test home (run by hand, or XSCHEM_TEST_HOME=real): it is not walked, so what this suite leaves in it is not compared (tests/headless/run_suites.sh gives the suite a test home)"
+}
 
 catch { xschem set_modify 0 }
 if {$fail == 0} {
