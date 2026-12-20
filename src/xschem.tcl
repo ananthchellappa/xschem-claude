@@ -9769,7 +9769,22 @@ proc open_sub_schematic {{inst {}} {inst_number 0} {own {}}} {
     if {[newwin_busy_refusal {Open in new window}]} { return 0 }
     if {[newwin_foreign_refusal]} { return 0 }   ;# issue 1999
     set src_unsaved [newwin_capture_unsaved]
+    ## Issue 2365: THE TAB THAT CAME GETS ITS OWN LINE. This arm made its tab (after the
+    ## question `Already open`, which the engine asks) and wrote nothing, so each door wrote
+    ## what it writes for a command it knows nothing of: the File menu's entry and a typed
+    ## line the bare `open_sub_schematic`, which asks the question again when the log is
+    ## given again and stops a replay where no display is; the Command palette and the key
+    ## Alt-e no line at all, so a replay had one tab and drew the session's next wire into
+    ## the bench. Now the door asks the windows as the tab doors do, by their count before
+    ## and after the open (tab_door_run's own question), and where a tab or window CAME it
+    ## writes the line that makes it and asks nothing, the line the tab menu's `Open symbol`
+    ## writes for its tab (tab_door_log). Where none came nothing is written here and each
+    ## door leaves what it left before: the question answered Cancel (the comment of a door
+    ## that did nothing), or a tab that shows the sheet already brought in front (that
+    ## tab's own line, tab_door_run): the line that makes a tab would make a second one.
+    set before_ [llength [xschem windows]]
     xschem new_schematic create {} $f
+    if {[llength [xschem windows]] > $before_} { catch {xschem log_action [list xschem new_schematic create 1 $f]} }
     return 1
   } elseif { $inst eq {} } {
     # ANY selection that contains an instance -- selected_set is ELEMENT-only, so a

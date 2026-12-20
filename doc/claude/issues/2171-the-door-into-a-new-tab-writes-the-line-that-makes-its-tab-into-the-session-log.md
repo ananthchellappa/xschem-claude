@@ -210,6 +210,9 @@ taken down again: the comment, no line of the teardown, and a replay closes noth
 (what must stay: nothing selected, and `Cancel` at `Already open`), Q1 to Q6 (`Quit Xschem`
 and `Close schematic` answered `Cancel`, by the menu and typed, on one tab and in a second
 tab; a replay of the comment; what must stay at `OK` and on a sheet with nothing unsaved).
+Since 2026-12-20 the nothing-selected half of L11 holds the tab's own line (`xschem
+new_schematic create 1 <file>`): that arm's line is changed by issue 2365; the `Cancel` half
+stays.
 Repair pass 1: the card's road changes tabs by clicks on the tab buttons (L5, L6); T1 to T4
 (a click on a tab's button is a line, a second click and a bare switch are not; the door,
 a click on the bench's tab, an edit, the door again and the Quit, each log replayed in a

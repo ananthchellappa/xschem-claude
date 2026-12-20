@@ -316,8 +316,8 @@ group L {
         menu_pick File {Open selected schematic in new window} ; update
         set seg [logslice $z0]
         set ::aoq ok
-        check "D2171-L11 (guards) THE SAME ENTRY WITH NOTHING SELECTED writes its line as before, and GIVEN UP AT `Already open` it writes the comment of issue 2110 and no live line (nothing selected: picked, the live lines; Cancel: the live lines, the comment)" \
-            [list $how $a [live $seg] [comments $seg {# declined: *}]] [list picked {open_sub_schematic} {} {{# declined: open_sub_schematic}}]
+        check "D2171-L11 (guards) THE SAME ENTRY WITH NOTHING SELECTED writes the line that makes its tab (issue 2365), and GIVEN UP AT `Already open` it writes the comment of issue 2110 and no live line (nothing selected: picked, the live lines; Cancel: the live lines, the comment)" \
+            [list $how $a [live $seg] [comments $seg {# declined: *}]] [list picked [list [list xschem new_schematic create 1 $::TB]] {} {{# declined: open_sub_schematic}}]
         tabs_gone $w0 ; xschem set_modify 0
     }
 }

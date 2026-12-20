@@ -10874,6 +10874,21 @@ startup_quiz::add log-form-value-in-its-own-line {
          && [P_body ::input_line_logs {door_press_declined input_line}]}
 }
 
+# issue 2365: the tab that `Open selected schematic in new window` makes with nothing selected
+# gets its own line.
+startup_quiz::add log-same-sheet-tab-its-own-line {
+  type tf  kind myth  topic {Session log: menu picks}
+  q   {Nothing is selected. You pick File > Open selected schematic in new window and answer
+       the question Already open with OK. The session log, given again, asks you that
+       question again.}
+  ok  false
+  why {The log holds the line that makes the second tab and asks nothing (xschem
+       new_schematic create 1 and the sheet's file), from the menu, the key Alt-e, the
+       Command palette and a typed line alike: given again there are two tabs, with a display
+       and without. Answered Cancel, no tab comes and no live line is written (issue 2365).}
+  proof {[P_body ::open_sub_schematic {xschem log_action [list xschem new_schematic create 1 $f]}]}
+}
+
 # issue 2366: two entries of a tab's menu read the tab the menu was put up for.
 startup_quiz::add tab-menu-reads-its-own-tab {
   type tf  kind myth  topic {A tab's menu}
