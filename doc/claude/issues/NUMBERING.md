@@ -5402,7 +5402,11 @@ to a checkout this branch cannot see. Do not "reclaim" them.
 
 - **2358** and **2359** were TAKEN on 2026-12-19 at the eighth landing inside the SECOND HALF of that batch (a replay goes on past a Waveforms window's marker and close, and then carries a line that names a window only on proof, `187b94ba1`; Ctrl-Shift-N, Alt-i and the Command palette's entries write their line into the session log, `5b5a7aaae`). **2360** stays HELD.
 
-**The next free number is 2361.**
+~~**The next free number is 2361.**~~
+
+- **2361** is HELD by the same driver, minted on 2026-12-19 for an item found beside issue 2360: where xschem runs with no display, a move, a copy or a turn in place of more than 800 things at once ends the program, because the redraw shortcut for a large selection copies the window's saved picture from a display that is not there. Do not mint it: the pointer below is past it.
+
+**The next free number is 2362.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**
 It used to carry a trailing clause naming the number just taken, and the recipe's `tail -n1` then
