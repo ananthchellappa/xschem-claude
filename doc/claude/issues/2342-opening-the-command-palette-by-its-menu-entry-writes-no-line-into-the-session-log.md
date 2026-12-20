@@ -51,7 +51,9 @@ case in the writer, and the rows of issue 2327's suites are green.
   command. Of 19 rows of the palette run on 17 December 2026, 6 left no line, 4 of them change the
   selection or the highlight (`Select all connected wires/labels/pins` first), and a session
   that deletes after such a row is given again with fewer things deleted. As before this
-  change; not built (Open 2).
+  change; not built (Open 2). Since issue 2359 an entry run from the palette writes its
+  command where nothing else in the log says what it did and the command did not only begin
+  something (that issue's file has the rule and its limits).
 - **The other entries whose line brings up a window when given again are as they were** (Open
   1); the file of the sweep names each.
 - **Not picked by the sweep**, so not measured: Help > `Show Keybindings` and `Keybindings (from
@@ -81,6 +83,7 @@ case in the writer, and the rows of issue 2327's suites are green.
    `q` writes for its form; no line. Not built.
 2. **A command run from the palette that the engine does not log leaves no line** (the first
    limit). The other option: the palette writes the command as the menu's wrapper does.
+   Built by issue 2359 for the entries that act and are done when their command is back.
 3. **The three Help entries beside the palette** got the same switch because they showed the
    same fault. The other option: the palette's entry alone. To change: the first pattern of
    `::menu_pick_begins_gesture`.

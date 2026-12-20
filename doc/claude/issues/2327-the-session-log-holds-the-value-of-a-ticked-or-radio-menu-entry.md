@@ -294,7 +294,8 @@ palette), both registered in both lists. Tip-of-the-day questions: `log-menu-tic
   entry of the bar shows) writes its switch `xschem toggle_draw_pixmap`, and Shift-O (the
   colour scheme) `xschem toggle_colorscheme`, as before; the palette's `Toggle pixmap
   drawing` and `Toggle colorscheme` change no setting that the bar shows and write what
-  they wrote.
+  they wrote. (Since issue 2359 the palette's `Toggle colorscheme` writes its command, as
+  the key and the bar's entry do; `Toggle pixmap drawing`, whose box waits, writes none.)
 - **What the palette's door does not write.**
   - **A palette entry whose command is not the bar entry's writes only what its own command
     writes.** `Toggle tip of the day at startup` (`startup_quiz::toggle`; the bar's entry

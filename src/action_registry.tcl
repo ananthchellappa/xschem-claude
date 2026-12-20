@@ -1687,18 +1687,132 @@ proc palette_run {} {
     set idx [$w.l index active]
   }
   if {$idx eq {} || $idx < 0 || $idx >= [llength $palette_rows]} return
-  set cmd [dict get [lindex $palette_rows $idx] command]
+  set row [lindex $palette_rows $idx]
+  set cmd [dict get $row command]
   destroy $w
   if {$cmd ne {}} {
     ## issue 1954: the palette is a door a hand uses (by_hand, xschem.tcl)
     ## issue 2327: and a setting of the menu bar that its command changed is written into the
     ## session log where its entry has no command, or the command run here is the entry's
     ## (settings_by_hand_begin)
+    ## issue 2359: and the entry's own line, where nothing else says what it did (palette_line)
     set note {}
     catch {set note [::settings_by_hand_begin]}
-    if {[catch {uplevel #0 [list by_hand $cmd]} err]} { puts stderr "command palette: $err" }
+    set pnote {}
+    catch {set pnote [::palette_line_begin]}
+    set rc [catch {uplevel #0 [list by_hand $cmd]} err]
+    if {$rc} { puts stderr "command palette: $err" }
+    catch {::palette_line_ran}
     catch {::settings_by_hand_end $note $cmd}
+    catch {::palette_line $pnote $row $cmd $rc}
   }
+}
+
+# issue 2359: AN ENTRY RUN FROM THE PALETTE WRITES THE LINE A PICK OF ITS MENU ENTRY WRITES, WHERE
+# NOTHING ELSE SAYS WHAT IT DID. palette_run wrote no line of its own: an entry left one only
+# where the engine writes its command itself (`xschem select_all`, `xschem delete`, `xschem
+# undo`). `Select all connected wires/labels/pins`, `Zoom In`, `Clear Schematic`, `Create new
+# window/tab`, `Open selected symbol in new window`, the highlight entries and the scrolls
+# left none, where a pick of the menu's entry and the key write the entry's command: a
+# session given again ended with another selection, another view, or with the lines of the
+# work in a new tab carried out in the tab the palette was opened in.
+# THE ONE RULE (palette_line, called by palette_run after the entry's command and after the
+# settings of the menu bar were looked at): the entry's command is written, as the menu's
+# wrapper writes it (menu_invoke_logged; a command that raised as `# failed: <command>`),
+# unless one of these holds, and then the entry leaves what it left before:
+#  - the session log gained a line while the command ran (the engine's own line, a setting's
+#    value, a door's comment, a notice): that line is the record, and no second one is
+#    written. Read from the log's file, as settings_by_hand_end reads it. A comment counts:
+#    `Toggle tip of the day at startup` says its notice and leaves no live line, and its bare
+#    command, given again, would flip the saved switch of the xschem that replays (issue 2327).
+#  - the table marks the entry `nolog`, or the menu's own switch says its command only begins
+#    something (menu_pick_begins_gesture): the result is the line, written when it is there.
+#  - the command only BEGAN something, seen at its end: it waited for an answer (a form, a
+#    box, a file chooser: `vwait` or `tkwait` was called while it ran), a thing is in hand or
+#    a command waits for its click that did not before (the window's ui_state, the selection's
+#    bit left out), or a window came up that is no schematic window. Its bare command, given
+#    again, would wait at that form or leave that thing in hand with nobody there.
+#  - a door inside the command said that it did nothing (a line that should make a tab and
+#    made none: `Create new window/tab` with every place taken; a door that refused by its
+#    own sentence; a form given up): counted by door_did_nothing_note (xschem.tcl). The live
+#    line, given again, would stop a replay where the session went on. Where the door wrote
+#    nothing itself, the entry leaves `# declined: <command>`, the comment a pick of the
+#    menu's entry leaves there (door_press_declined, issue 2192); an entry marked `nolog`
+#    leaves none, as its menu entry leaves none.
+# The line is not written through `xschem log_action -reset` and `-emitted`: those two tell
+# the engine that a wrapper's line follows (issue 2303), and an entry that takes a thing in
+# hand gets no line here.
+set_ne ::palette_line_waits 0
+set_ne ::palette_line_depth 0
+## a wait for an answer: `vwait` or `tkwait` was called
+proc ::palette_line_waited {args} { incr ::palette_line_waits }
+## the windows that are up and are no schematic window (a toplevel with a drawing area)
+proc ::palette_line_tops {} {
+  set o {}
+  if {![llength [info commands winfo]]} { return $o }
+  foreach c [winfo children .] {
+    if {[winfo toplevel $c] ne $c || [winfo class $c] eq {Menu} || [winfo exists $c.drw]} continue
+    lappend o $c
+  }
+  return $o
+}
+## before the entry's command: where the log ends, the waits counted so far, the windows
+## that are up, what the window in front has in hand
+proc ::palette_line_begin {} {
+  incr ::palette_line_depth
+  if {$::palette_line_depth == 1} {
+    foreach c {vwait tkwait} { catch {trace add execution ::$c enter ::palette_line_waited} }
+  }
+  set hand 0
+  catch {set hand [xschem get ui_state]}
+  return [list [::menu_pick_log_size] $::palette_line_waits [::palette_line_tops] $hand [::palette_line_doors]]
+}
+## how many presses of a door did nothing so far (door_did_nothing_note, xschem.tcl), and
+## whether one did since the count `n0`
+proc ::palette_line_doors {} {
+  return [expr {[info exists ::door_did_nothing] ? $::door_did_nothing : 0}]
+}
+proc ::palette_line_door_did_nothing {n0} {
+  return [expr {[::palette_line_doors] != $n0}]
+}
+## the entry's command is back: the waits are counted no more (palette_line_begin's pair)
+proc ::palette_line_ran {} {
+  if {$::palette_line_depth > 0} { incr ::palette_line_depth -1 }
+  if {$::palette_line_depth == 0} {
+    foreach c {vwait tkwait} { catch {trace remove execution ::$c enter ::palette_line_waited} }
+  }
+}
+## what the entry leaves (the rule over palette_line_waited): 1 its own command, 2 the comment
+## of a door that did nothing, 0 nothing
+proc ::palette_line_due {note row cmd} {
+  lassign $note log0 waits0 tops0 hand0 doors0
+  if {$note eq {} || [string trim $cmd] eq {}} { return 0 }
+  if {[dict exists $row nolog] && [dict get $row nolog] ne {}} { return 0 }
+  if {[catch {open [xschem get actionlog_filename] r} f]} { return 0 }
+  set new {}
+  catch {seek $f $log0 ; set new [read $f]}
+  close $f
+  foreach l [split $new \n] {
+    set l [string trim $l]
+    if {$l ne {}} { return 0 }
+  }
+  if {[::palette_line_door_did_nothing $doors0]} { return 2 }
+  if {[::menu_pick_begins_gesture $cmd]} { return 0 }
+  if {$::palette_line_waits != $waits0} { return 0 }
+  set hand $hand0
+  catch {set hand [xschem get ui_state]}
+  if {($hand & ~$hand0 & ~8) != 0} { return 0 }
+  foreach t [::palette_line_tops] { if {$t ni $tops0} { return 0 } }
+  return 1
+}
+proc ::palette_line {note row cmd rc} {
+  set due [::palette_line_due $note $row $cmd]
+  if {$due == 2} {
+    catch {xschem log_action "# declined: [string trim $cmd]"}
+  } elseif {$due == 1} {
+    if {$rc} { catch {xschem log_action "# failed: $cmd"} } else { catch {xschem log_action $cmd} }
+  }
+  return
 }
 
 # Open (or re-open) the command palette as a small dialog near the top of the

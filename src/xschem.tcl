@@ -8737,7 +8737,22 @@ proc door_typed_given_up {line text} {
 proc door_typed_rest_open {} {
   if {[info exists ::door_typed_rest] && [llength $::door_typed_rest]} { catch {xschem log_action -reset} }
 }
+## issue 2359: A PRESS THAT DID NOTHING IS COUNTED, WHATEVER DOOR IT CAME THROUGH. The two
+## procs below tell the wrapper of a typed line or of a menu's pick that its door did nothing
+## (a form given up, a line that should make a tab and made none), and say nothing to any
+## other door. The Command palette writes its entry's command after the entry ran
+## (palette_line, action_registry.tcl) and is none of those wrappers: at a full house `Create
+## new window/tab` made no tab, said so, and the palette wrote the live line all the same; given
+## again, that line stops a replay where the session went on. The palette reads this count
+## before and after its entry's command and, where it moved, leaves the comment a pick of the
+## menu's entry leaves (`# declined: <command>`) in the place of the live line.
+proc door_did_nothing_note {} {
+  if {![info exists ::door_did_nothing]} { set ::door_did_nothing 0 }
+  incr ::door_did_nothing
+  return
+}
 proc door_press_declined {line {how declined}} {
+  door_did_nothing_note   ;# issue 2359: counted for a door that is none of the wrappers below
   lassign [door_press_wrapper] w own
   set names [list [lindex $line 0]]
   if {$w eq {ciw_exec} && [llength [door_line_commands $own]] > 1} {
@@ -8785,6 +8800,7 @@ proc descend_inst_no_go {} {
 ## same again). `line` is the door's first words. Called by replay_tab_stop() where no
 ## replay runs; a press that no wrapper writes (a key, a script) writes nothing, as before.
 proc tab_made_none {line {f {}} {files 1} {moved 1}} {
+  door_did_nothing_note   ;# issue 2359: counted for a door that is none of the wrappers below
   lassign [door_press_wrapper] w own
   if {$w eq {}} { return }
   set door [lrange $line 0 [expr {[lindex $line 1] eq {new_schematic} ? 2 : 1}]]

@@ -214,13 +214,51 @@ proc cadence::return_one_level {} {
 # --- actions --------------------------------------------------------------
 
 # Ctrl-Shift-N: schematic of selected instance, new window, read-only, always fresh.
-# Open file $f read-only in a NEW top-level OS window (the libmgr::open_view_ro recipe):
-# load into a real window, force read-only, and defer a repaint for WSLg (issue 0052).
-proc cadence::open_file_readonly_newwin {f} {
-  xschem load_new_window -window $f
+# issue 2359: THE DOOR IS TWO LINES OF THE SESSION LOG, AND ONLY WHERE IT MADE A WINDOW. The
+# engine's open writes no line for the window (`xschem schematic_in_new_window force window`
+# for a block; `xschem load_new_window -window <file>` for a note's cell, which writes its
+# line on the file chooser's road only). The block arm wrote none at all: every line written
+# after the key belongs to the new window, and a log given again carried those lines out in
+# the window the key was pressed in. The note arm wrote `xschem set readonly 1` alone: given
+# again, no window came and the PARENT was made read-only. Both arms now end here
+# (cadence::new_window_readonly; `before`: the windows that were there before the open).
+# Where a window came that was not there before, its line is written first: the open the
+# engine makes for a block (schematic_in_new_window(), src/actions.c: `create_window noalert
+# <the sheet>`, a real window, no `Already open` question), with the sheet the new window
+# shows; then that window is made read-only and that line is written. The new window is
+# found by its path, not by being in front: after the engine's `Already open` question
+# (a note whose cell is open elsewhere, answered OK) the window the key was pressed in may be
+# in front again when the open is back, and the read-only switch then fell on IT. The window
+# that was in front is left in front. Where no window came (every place taken, the question
+# left, no display to ask it on) nothing is made read-only and no line is written: the note
+# arm made the window the key was pressed in read-only there. Answers the new window's path,
+# or nothing.
+proc cadence::window_paths {} {
+  set o {}
+  catch { foreach e [xschem windows] { lappend o [lindex $e 0] } }
+  return $o
+}
+proc cadence::new_window_readonly {before} {
+  set new {}
+  foreach w [cadence::window_paths] { if {$w ni $before} { set new $w } }
+  if {$new eq {}} { return {} }
+  set front [xschem get current_win_path]
+  if {$front ne $new} { xschem new_schematic switch $new }
+  xschem log_action [list xschem new_schematic create_window noalert [xschem get schname]]
   xschem set readonly 1
   xschem log_action "xschem set readonly 1"
-  after 120 [list force_window_repaint [xschem get current_win_path] 0]
+  if {$front ne $new} { xschem new_schematic switch $front }
+  return $new
+}
+# Open file $f read-only in a NEW top-level OS window (the libmgr::open_view_ro recipe):
+# load into a real window, force read-only, and defer a repaint for WSLg (issue 0052).
+# Answers the new window's path, or nothing where none came (cadence::new_window_readonly).
+proc cadence::open_file_readonly_newwin {f} {
+  set before [cadence::window_paths]
+  xschem load_new_window -window $f
+  set new [cadence::new_window_readonly $before]
+  if {$new ne {}} { after 120 [list force_window_repaint $new 0] }
+  return $new
 }
 
 # Ctrl-Shift-N: open a schematic view read-only in a NEW top-level window. Acts on:
@@ -231,11 +269,12 @@ proc cadence::open_inst_sch_readonly {} {
   switch -- [lindex $k 0] {
     inst {
       # 'force' => open even if already loaded; 'window' => real top-level OS window.
+      set before [cadence::window_paths]
       if {[xschem schematic_in_new_window force window] == 0} {
         ciw_echo "selected instance has no schematic view" error
         catch {xschem::short_say "Open read-only: the selected instance has no schematic view"} ; return
       }
-      xschem set readonly 1   ;# new window is now the current context
+      cadence::new_window_readonly $before
       ciw_echo "opened [xschem get schname] (read-only) in [xschem get current_win_path]"
     }
     text {
@@ -250,8 +289,10 @@ proc cadence::open_inst_sch_readonly {} {
         ciw_echo "no schematic view for $lib/$cell" error
         catch {xschem::short_say "Open read-only: no schematic view for $lib/$cell"} ; return
       }
-      cadence::open_file_readonly_newwin $f
-      ciw_echo "opened $lib/$cell (read-only) in [xschem get current_win_path]"
+      # where no window came the engine has said why (every place taken, `Already open` left)
+      set new [cadence::open_file_readonly_newwin $f]
+      if {$new eq {}} { return }
+      ciw_echo "opened $lib/$cell (read-only) in $new"
     }
     default {
       ciw_echo "select one instance, or a lib/cell text note, to open its schematic (read-only)" error

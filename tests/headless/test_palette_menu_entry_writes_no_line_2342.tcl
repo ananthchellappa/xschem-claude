@@ -103,8 +103,8 @@ proc t_run {script} {
 set saved_mal $::menu_action_log
 set ::menu_action_log 1
 catch {destroy .cmd_palette}
-## a command the engine writes into the log itself: from the palette only such a command
-## leaves a line (palette_run writes none of its own)
+## a command the engine writes into the log itself: from the palette it leaves that one
+## line (the palette adds none beside it; issue 2359)
 set OWN {xschem select_all}
 ## something for it to select (it writes its line only then)
 catch {xschem wire 2000 2000 2100 2000} ; catch {xschem unselect_all}

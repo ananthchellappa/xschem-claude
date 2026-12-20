@@ -5475,3 +5475,691 @@ line alone for File > `Close Window`. Since this issue every door writes the one
 `wviewer::close <session>`, which is what the rows met. Both rows now hold that one line;
 issue 2306's file says which lines the doors write now and which they wrote when it was
 built; this issue's Tests section lists the two rows. No line of `src/` is changed by it.
+
+## The session log's second piece (19 December): Ctrl-Shift-N, Alt-i and the Command palette's entries (issue 2359)
+
+Brief `/home/analog/gbs15/R15/prompts/O5.md`; copy `/home/analog/g15o5b` cut from `927456546`
+(a linked worktree, built there); folder `/home/analog/gbs15/R15/O/p12/o5/`. No commit.
+
+Changed: `cadence::open_inst_sch_readonly` (`utils/cadence_nav.tcl`); the `i` arm of
+`handle_key_press()` (`src/callback.c`); `palette_run` (`src/action_registry.tcl`);
+`door_press_declined` and `tab_made_none` (`src/xschem.tcl`: one line at the top of each).
+Added (`src/action_registry.tcl`): `::palette_line_waited`, `::palette_line_tops`,
+`::palette_line_begin`, `::palette_line_ran`, `::palette_line_doors`,
+`::palette_line_door_did_nothing`, `::palette_line_due`, `::palette_line`, and the two counters
+`::palette_line_waits`, `::palette_line_depth`; (`src/xschem.tcl`): `door_did_nothing_note` and
+its counter `::door_did_nothing`.
+New suite `tests/headless/test_doors_write_their_line_2359.tcl` (both lists, before
+`test_no_untitled_litter`). Turned: row `K2327-P5` of `test_key_setting_value_in_log_2327.tcl`
+(one glob); one comment of `test_palette_menu_entry_writes_no_line_2342.tcl`. Quiz question
+`log-palette-entry-writes-its-line`, topic `Command palette` (the fourth of six). Papers: the
+issue file `2359-*.md`, the Limits of issues 2313, 2342 and 2327, `TEST_LESSONS.md` (a block at
+the end of section 4), this part.
+
+## What is built
+
+**Part A, Ctrl-Shift-N on a block.** As the user's note says, with one guard of mine. After
+`xschem schematic_in_new_window force window` answered that it opened, `cadence::
+open_inst_sch_readonly` writes `xschem new_schematic create_window noalert <the sheet the new
+window shows>` where another window is in front than before the open, then sets read-only and
+writes `xschem set readonly 1`. Checked in this tree: `schematic_in_new_window()`
+(`src/actions.c`) opens a block with `new_schematic("create_window", "noalert", <file>, ...)`
+when `window` is given. The engine's writer already knows a door whose line comes after its
+window was made (`log_front_due`, issue 2313): with a separate window open the parent's own
+line is put first.
+
+**Part B, Alt-i.** Measured first: the key calls `symbol_in_new_window(0)` and nothing writes a
+line (rows B1, B2 red). Cured the same way: the key's arm writes `xschem symbol_in_new_window`,
+the line of File > `Open selected symbol in new window`, where the function answers 1 (opened)
+or 2 (went to the tab that holds it); 0 and 3 leave no line.
+
+**Ctrl-Shift-X, confirmed only.** `cadence::descend_into_inst_newwin_ro` writes
+`hi_descend_newwin x1 {...} window 1 readonly` once and ends one level down, read-only, in a
+second window (row A3, green before and after). With no display its `Already open` question
+is not asked.
+
+**Part C, the palette.** The table first (below), then one rule at one place: `palette_line`,
+called by `palette_run` after the entry's command and after `settings_by_hand_end`. It writes
+the entry's command (`# failed: <command>` for one that raised) unless
+1. the log's file gained a line while the command ran (the engine's, a setting's value, a
+   comment): read from the file, as `settings_by_hand_end` reads it;
+2. the table marks the entry `nolog`, or `menu_pick_begins_gesture` answers 1 for the command;
+3. the command only began something: `vwait`, `tkwait window` or `tkwait variable` was called
+   while it ran (a form, a box, a chooser; a trace on the two commands for the length of the
+   run; `tkwait visibility` is left out, it waits for no answer), the window's `ui_state`
+   gained a bit other than the selection's (a thing in hand, a command armed), or a toplevel
+   that holds no drawing area came up.
+4. a door inside the command said that it did nothing. `door_press_declined` and
+   `tab_made_none` (`src/xschem.tcl`) tell only the wrappers they know (`ciw_exec`,
+   `menu_invoke_logged`, `menu_action_logged`: `door_press_wrapper`); the palette is none of
+   them, so at a full house `Create new window/tab` made no tab, said so, and my first cut
+   wrote the live line (given again it stops a replay: issue 2252). Both procs now count the
+   press (`door_did_nothing_note`), and the rule reads the count before and after. Found by
+   reading my own rule against issue 2252's; row C9.
+Not through `xschem log_action -reset` / `-emitted`: those tell the engine that a wrapper's line
+follows (`start_let_go_scope()`, issue 2303), and an entry that takes a thing in hand gets no
+line here.
+
+### The table of Part C
+
+Both sweeps: `sweep.tcl` in the folder, run on a private display with `--logdir`, every entry
+found in `$::action_table` (type `command`, a command) and run by `palette_run` with the block
+`x1` selected on a scratch sheet (two devices, two wires); a poller answers and notes any box.
+Raw: `table_raw.tsv` (before, the palette as it stood at `927456546`), `table_after_raw.tsv`
+(after); joined: `table.tsv`; as a page: `table.md` (165 lines, one an entry).
+
+| | entries |
+|---|---|
+| the palette can run | 165 |
+| not run through it | 63: 44 the table marks `nolog` (their key and the File menu write no line by that mark), 19 that end, write, start a program or a simulation, open a chooser, or are `waves <kind>` beside `waves op` |
+| run | 102 |
+| ... the engine writes the command itself (before and after: the same lines, once) | 41 |
+| ... no line before | 61 |
+| ...... a form, a box or a window came up | 23 |
+| ...... a thing in hand or a command armed | 6 |
+| ...... neither | 32 |
+
+After the change (the sweep run twice more, the last time on the code as it stands:
+`table_after2_raw.tsv`, the same lines as the first), of the 61: **30 write their own command** (each the entry's command, word
+for word: 20 have an entry of the menu bar with the same command, whose pick writes that
+line; 10 have no entry of the bar (the scrolls, the pans, `Raise CIW window`, the view
+toggle), and their keys write that line by the code of `dispatch_input_action()`, not measured)
+and **31 still write none** (the 23, the 6, `Toggle tip of the day at startup`, whose notice is
+a comment, and `Show in Signal Browser`). The 41 are unchanged, byte for byte.
+The 30: `file.clear_schematic file.clear_symbol file.new_window_tab file.open_sub_sym edit.pop`,
+six `hilight.*` (`highlight_net_pin_mismatches_on_sel_instances select_overlapped_instances
+propagate_highlight_selected_net_pins highlight_selected_net_pins select_hilight_nets_pins
+un_highlight_selected_net_pins`), `sym.unselect_attached_floaters`,
+`tools.select_all_connected_wires_labels_pins tools.select_conn_wires_stop_at_junctions
+view.redraw view.zoom_full view.zoom_in view.zoom_out view.toggle_colorscheme waves.clear`, the
+four scrolls, the four pans, `tools.raise_ciw view.toggle_view_type`.
+More than one cause, as the brief foresaw: (a) the entry acts and nobody writes (built); (b)
+the entry opens a form or a window whose bare command, given again, waits with nobody there
+(not written: the menu bar writes it today, which is the next piece's subject); (c) the entry
+takes a thing in hand that the table does not mark `nolog` (not written; the menu bar writes
+`xschem net_label 2` and the like today).
+
+### The table, entry by entry
+
+`before` and `what came up or changed` are of the first sweep; `after` is of the last one.
+`not run`: the entry was not run through the palette (the reason in brackets).
+
+| # | entry (id) | command | engine writes it | before: the palette left | what came up or changed | menu bar | after: the palette leaves |
+|---|---|---|---|---|---|---|---|
+| 1 | file.clear_schematic | `xschem clear schematic` | no | no line | instances,wires,lastsel,ui_state,sheet,sel | same command | xschem clear schematic |
+| 2 | file.clear_symbol | `xschem clear symbol` | no | no line | instances,wires,lastsel,ui_state,sheet,sel | same command | xschem clear symbol |
+| 3 | file.component_browser | `action_component_browser` | not run | not run (nolog) | | same command | no line (the table marks it nolog) |
+| 4 | file.open | `xschem load` | not run | not run (nolog) | | same command | no line (the table marks it nolog) |
+| 5 | file.open_new_window | `xschem load_new_window` | not run | not run (nolog) | | same command | no line (the table marks it nolog) |
+| 6 | file.open_last_closed | `xschem load -gui -lastclosed -readonly` | not run | not run (nolog) | | same command | no line (the table marks it nolog) |
+| 7 | file.open_most_recent | `xschem load -gui -lastopened -readonly` | not run | not run (nolog) | | same command | no line (the table marks it nolog) |
+| 8 | file.new_window_tab | `xschem new_schematic create` | no | no line | instances,wires,lastsel,zoom,xorigin,yorigin,current_win_path,ui_state,sheet,nwin,sel | same command | xschem new_schematic create |
+| 9 | file.open_sub_sch | `open_sub_schematic` | no | no line | Dialog:.__tk__messagebox | same command | no line |
+| 10 | file.open_sub_sym | `xschem symbol_in_new_window` | no | no line | instances,wires,texts,lastsel,zoom,xorigin,yorigin,current_win_path,ui_state,sheet,nwin,sel | same command | xschem symbol_in_new_window |
+| 11 | file.delete_files | `xschem delete_files` | not run | not run (nolog) | | same command | no line (the table marks it nolog) |
+| 12 | file.save | `xschem save` | not run | not run (writes) | | same command | not run |
+| 13 | file.merge | `xschem merge` | not run | not run (nolog) | | same command | no line (the table marks it nolog) |
+| 14 | file.reload | `action_reload` | not run | not run (nolog) | | same command | no line (the table marks it nolog) |
+| 15 | file.check_and_save | `check_and_save` | not run | not run (nolog) | | same command | no line (the table marks it nolog) |
+| 16 | file.save_as | `xschem saveas` | not run | not run (nolog) | | same command | no line (the table marks it nolog) |
+| 17 | file.save_as_symbol | `xschem saveas {} symbol` | not run | not run (nolog) | | same command | no line (the table marks it nolog) |
+| 18 | file.new_process | `xschem new_process` | not run | not run (nolog) | | same command | no line (the table marks it nolog) |
+| 19 | file.close | `close_schematic_entry` | not run | not run (nolog) | | same command | no line (the table marks it nolog) |
+| 20 | file.quit | `quit_xschem` | not run | not run (nolog) | | same command | no line (the table marks it nolog) |
+| 21 | file.im_exp.eps | `export_selection eps` | not run | not run (nolog) | | same command | no line (the table marks it nolog) |
+| 22 | file.im_exp.svg_sel | `export_selection svg` | not run | not run (nolog) | | same command | no line (the table marks it nolog) |
+| 23 | file.im_exp.png_sel | `export_selection png` | not run | not run (nolog) | | same command | no line (the table marks it nolog) |
+| 24 | file.im_exp.pdf_sel | `export_selection pdf` | not run | not run (nolog) | | same command | no line (the table marks it nolog) |
+| 25 | file.im_exp.pdf | `xschem print pdf_view` | not run | not run (nolog) | | same command | no line (the table marks it nolog) |
+| 26 | file.im_exp.pdf_full | `xschem print pdf_full` | not run | not run (nolog) | | same command | no line (the table marks it nolog) |
+| 27 | file.im_exp.pdf_hier | `xschem hier_psprint` | not run | not run (nolog) | | same command | no line (the table marks it nolog) |
+| 28 | file.im_exp.png | `xschem print png_view` | not run | not run (nolog) | | same command | no line (the table marks it nolog) |
+| 29 | file.im_exp.svg | `xschem print svg_view` | not run | not run (nolog) | | same command | no line (the table marks it nolog) |
+| 30 | toolbar.netlist | `xschem netlist -erc` | yes | xschem netlist -erc | Dialog:.__tk__messagebox | same command | xschem netlist -erc |
+| 31 | toolbar.simulate | `simulate_from_button` | not run | not run (simulator) | | same command | not run |
+| 32 | edit.undo | `xschem undo; xschem redraw` | yes | xschem undo |  | same command | xschem undo |
+| 33 | edit.redo | `xschem redo; xschem redraw` | yes | xschem redo |  | same command | xschem redo |
+| 34 | edit.copy | `xschem copy` | yes | xschem copy |  | same command | xschem copy |
+| 35 | edit.cut | `xschem cut` | yes | xschem cut | instances,lastsel,modified,ui_state,sel | same command | xschem cut |
+| 36 | edit.paste | `xschem paste` | yes | xschem unselect_all 1 start | instances,modified,ui_state,sel | same command | xschem unselect_all 1 start |
+| 37 | edit.delete | `xschem delete` | yes | xschem delete | instances,lastsel,modified,ui_state,sel | same command | xschem delete |
+| 38 | edit.select_all | `xschem select_all` | yes | xschem select_all | lastsel,sel | same command | xschem select_all |
+| 39 | edit.deselect_mode | `xschem deselect_mode` | not run | not run (nolog) | | no entry of the bar | no line (the table marks it nolog) |
+| 40 | edit.duplicate_objects | `xschem copy_objects` | not run | not run (nolog) | | same command | no line (the table marks it nolog) |
+| 41 | edit.move_objects | `xschem move_objects` | not run | not run (nolog) | | same command | no line (the table marks it nolog) |
+| 42 | edit.move_objects_stretching_attached_wires | `xschem move_objects stretch` | not run | not run (nolog) | | same command | no line (the table marks it nolog) |
+| 43 | edit.move_objects_adding_wires_to_connected_pins | `xschem move_objects kissing` | not run | not run (nolog) | | same command | no line (the table marks it nolog) |
+| 44 | edit.horizontal_flip_in_place_selected_objects | `xschem flip_in_place` | yes | xschem flip_in_place | modified | same command | xschem flip_in_place |
+| 45 | edit.vertical_flip_in_place_selected_objects | `xschem flipv_in_place` | yes | xschem flipv_in_place | modified | same command | xschem flipv_in_place |
+| 46 | edit.rotate_in_place_selected_objects | `xschem rotate_in_place` | yes | xschem rotate_in_place | modified | same command | xschem rotate_in_place |
+| 47 | edit.vertical_flip_selected_objects | `xschem flipv` | yes | xschem flipv 20 30 | modified | same command | xschem flipv 20 30 |
+| 48 | edit.horizontal_flip_selected_objects | `xschem flip` | yes | xschem flip 20 30 | modified | same command | xschem flip 20 30 |
+| 49 | edit.rotate_selected_objects | `xschem rotate` | yes | xschem rotate 20 30 | modified | same command | xschem rotate 20 30 |
+| 50 | edit.push_schematic | `xschem descend -fallback` | yes | xschem descend -inst x1 | instances,wires,lastsel,zoom,xorigin,yorigin,currsch,ui_state,sheet,sel | other command | xschem descend -inst x1 |
+| 51 | edit.push_symbol | `xschem descend_symbol` | yes | xschem descend_symbol -inst x1 | instances,wires,texts,lastsel,zoom,xorigin,yorigin,currsch,ui_state,sheet,sel | same command | xschem descend_symbol -inst x1 |
+| 52 | edit.pop | `xschem go_back` | no | no line |  | same command | xschem go_back |
+| 53 | help.show_keybindings | `show_bindkeys` | no | no line | Toplevel:.bk,Dialog:.alert | same command | no line |
+| 54 | help.keybindings_cheatsheet | `show_keybindings_help` | no | no line | Toplevel:.keybindings_help | same command | no line |
+| 55 | help.tip_of_the_day | `startup_quiz::show` | no | no line | Dialog:.startup_quiz | same command | no line |
+| 56 | help.tip_of_the_day_startup | `startup_quiz::toggle` | no | no line |  | no entry of the bar | no line |
+| 57 | help.about_xschem | `about` | no | no line | Dialog:.about | same command | no line |
+| 58 | hilight.set_schematic_to_compare_and_compare_with | `if {[xschem compare_schematics] >= 0} {set compare_sch 1}` | no | no line | Dialog:.load, compare_sch | same command | no line |
+| 59 | hilight.swap_compare_schematics | `swap_compare_schematics` | no | no line | Dialog:.__tk__messagebox | other command | no line |
+| 60 | hilight.highlight_net_pin_mismatches_on_sel_instances | `xschem net_pin_mismatch` | no | no line |  | same command | xschem net_pin_mismatch |
+| 61 | hilight.highlight_duplicate_instance_names | `xschem check_unique_names 0` | yes | xschem check_unique_names 0 |  | same command | xschem check_unique_names 0 |
+| 62 | hilight.rename_duplicate_instance_names | `xschem check_unique_names 1` | yes | xschem check_unique_names 1 |  | same command | xschem check_unique_names 1 |
+| 63 | hilight.select_overlapped_instances | `xschem warning_overlapped_symbols 1; xschem redraw` | no | no line |  | same command | xschem warning_overlapped_symbols 1; xschem redraw |
+| 64 | hilight.propagate_highlight_selected_net_pins | `xschem hilight drill` | no | no line |  | same command | xschem hilight drill |
+| 65 | hilight.highlight_selected_net_pins | `xschem hilight` | no | no line |  | same command | xschem hilight |
+| 66 | hilight.send_selected_net_pins_to_viewer | `xschem send_to_viewer` | not run | not run (program) | | same command | not run |
+| 67 | hilight.select_hilight_nets_pins | `xschem select_hilight_net` | no | no line |  | same command | xschem select_hilight_net |
+| 68 | hilight.un_highlight_all_net_pins | `xschem unhilight_all` | yes | xschem unhilight_all |  | same command | xschem unhilight_all |
+| 69 | hilight.un_highlight_selected_net_pins | `xschem unhilight` | no | no line | lastsel,ui_state,sel | same command | xschem unhilight |
+| 70 | hilight.show_labels_on_unconnected_instance_pins | `xschem show_unconnected_pins` | yes | xschem show_unconnected_pins | Dialog:.alert, lastsel,ui_state,hilights,sel | same command | xschem show_unconnected_pins |
+| 71 | select.same_net_by_label | `xschem select_same_net` | not run | not run (nolog) | | no entry of the bar | no line (the table marks it nolog) |
+| 72 | select.same_net_by_label_add | `xschem select_same_net add` | not run | not run (nolog) | | no entry of the bar | no line (the table marks it nolog) |
+| 73 | prop.edit | `xschem edit_prop` | no | no line | Dialog:.dialog | same command | no line |
+| 74 | prop.edit_with_editor | `xschem edit_vi_prop` | not run | not run (editor) | | same command | not run |
+| 75 | prop.view | `xschem view_prop` | no | no line | Toplevel:.view2 | same command | no line |
+| 76 | prop.toggle_ignore_attribute_on_selected_instances | `xschem toggle_ignore` | yes | xschem toggle_ignore |  | same command | xschem toggle_ignore |
+| 77 | prop.change_selected_object_insertion_order | `xschem change_elem_order -1` | yes | xschem change_elem_order -1 | Dialog:.dialog | same command | xschem change_elem_order -1 |
+| 78 | prop.edit_header_license_text | `update_schematic_header` | no | no line | Dialog:.dialog | same command | no line |
+| 79 | prop.edit_file_danger | `xschem edit_file` | not run | not run (editor) | | same command | not run |
+| 80 | simulation.set_netlist_dir | `set local_netlist_dir 0; set_netlist_dir 1` | not run | not run (chooser) | | other command | not run |
+| 81 | simulation.configure_simulators_and_tools | `simconf` | no | no line | Dialog:.sim | same command | no line |
+| 82 | simulation.list_running_sub_processes | `list_running_cmds` | no | no line | Dialog:.processlist | same command | no line |
+| 83 | simulation.send_highlighted_nets_to_viewer | `xschem create_plot_cmd` | not run | not run (program) | | same command | not run |
+| 84 | simulation.graph.add_waveform_graph | `xschem add_graph` | no | no line | ui_state,sel | same command | no line |
+| 85 | sym.make_symbol_from_schematic | `xschem make_symbol` | not run | not run (writes) | | other command | not run |
+| 86 | sym.make_schematic_from_symbol | `xschem make_sch` | not run | not run (writes) | | same command | not run |
+| 87 | sym.make_schematic_and_symbol_from_selected_components | `xschem make_sch_from_sel` | not run | not run (nolog) | | same command | no line (the table marks it nolog) |
+| 88 | sym.attach_net_labels_to_component_instance | `xschem attach_labels` | not run | not run (nolog) | | same command | no line (the table marks it nolog) |
+| 89 | sym.create_symbol_pins_from_selected_schematic_pins | `schpins_to_sympins` | yes | xschem copy ¦ xschem unselect_all 1 start | lastsel,ui_state,sel | same command | xschem copy ¦ xschem unselect_all 1 start |
+| 90 | sym.place_symbol_pin | `xschem add_symbol_pin` | no | no line | Toplevel:.addpin | same command | no line |
+| 91 | sym.place_schematic_input_port | `xschem net_label 2` | no | no line | ui_state | same command | no line |
+| 92 | sym.place_schematic_output_port | `xschem net_label 3` | no | no line | ui_state | same command | no line |
+| 93 | edit.add_wire_label | `xschem add_wire_label` | no | no line | Toplevel:.addlabel | same command | no line |
+| 94 | sym.place_net_wire_label | `xschem net_label 0` | no | no line | ui_state | same command | no line |
+| 95 | sym.change_selected_inst_texts_to_floaters | `xschem floaters_from_selected_inst` | yes | xschem floaters_from_selected_inst | texts,lastsel,modified,sel | same command | xschem floaters_from_selected_inst |
+| 96 | sym.unselect_attached_floaters | `xschem unselect_attached_floaters` | no | no line |  | same command | xschem unselect_attached_floaters |
+| 97 | edit.add_pin_stubs | `xschem add_pin_stubs` | yes | xschem add_pin_stubs |  | same command | xschem add_pin_stubs |
+| 98 | sym.list.print_list_of_highlight_nets | `xschem print_hilight_net 1` | yes | xschem print_hilight_net 1 | Toplevel:.view2 | same command | xschem print_hilight_net 1 |
+| 99 | sym.list.print_list_of_highlight_nets_with_buses_expanded | `xschem print_hilight_net 3` | yes | xschem print_hilight_net 3 | Toplevel:.view3 | same command | xschem print_hilight_net 3 |
+| 100 | sym.list.create_labels_from_highlight_nets | `xschem print_hilight_net 4` | yes | xschem unselect_all 1 start ¦ xschem print_hilight_net 4 | lastsel,ui_state,sel | same command | xschem unselect_all 1 start ¦ xschem print_hilight_net 4 |
+| 101 | sym.list.create_labels_from_highlight_nets_with_i_prefix | `xschem print_hilight_net 2` | yes | xschem unselect_all 1 start ¦ xschem print_hilight_net 2 | lastsel,ui_state,sel | same command | xschem unselect_all 1 start ¦ xschem print_hilight_net 2 |
+| 102 | sym.list.create_pins_from_highlight_nets | `xschem print_hilight_net 0` | yes | xschem unselect_all 1 start ¦ xschem print_hilight_net 0 | lastsel,ui_state,sel | same command | xschem unselect_all 1 start ¦ xschem print_hilight_net 0 |
+| 103 | tools.insert_symbol | `xschem place_symbol` | not run | not run (nolog) | | no entry of the bar | no line (the table marks it nolog) |
+| 104 | tools.insert_text | `xschem place_text` | not run | not run (nolog) | | same command | no line (the table marks it nolog) |
+| 105 | tools.insert_wire | `xschem wire` | not run | not run (nolog) | | same command | no line (the table marks it nolog) |
+| 106 | tools.insert_snap_wire | `xschem snap_wire` | not run | not run (nolog) | | same command | no line (the table marks it nolog) |
+| 107 | tools.insert_line | `xschem line` | not run | not run (nolog) | | other command | no line (the table marks it nolog) |
+| 108 | tools.insert_rect | `xschem rect` | not run | not run (nolog) | | same command | no line (the table marks it nolog) |
+| 109 | tools.insert_polygon | `xschem polygon` | not run | not run (nolog) | | same command | no line (the table marks it nolog) |
+| 110 | tools.insert_arc | `xschem arc` | not run | not run (nolog) | | same command | no line (the table marks it nolog) |
+| 111 | tools.insert_circle | `xschem circle` | not run | not run (nolog) | | same command | no line (the table marks it nolog) |
+| 112 | tools.insert_jpg_png_svg_image | `xschem add_image` | not run | not run (chooser) | | same command | not run |
+| 113 | tools.grab_screen_area | `xschem grabscreen` | not run | not run (program) | | same command | not run |
+| 114 | tools.search | `property_search` | no | no line | Dialog:.dialog | same command | no line |
+| 115 | tools.align_to_grid | `xschem align` | yes | xschem align | modified | same command | xschem align |
+| 116 | tools.execute_tcl_command | `tclcmd` | no | no line | dialog:.tclcmd | same command | no line |
+| 117 | tools.join_trim_wires | `xschem trim_wires` | yes | xschem trim_wires |  | same command | xschem trim_wires |
+| 118 | tools.break_wires_at_selected_instance_pins | `xschem break_wires` | yes | xschem break_wires |  | same command | xschem break_wires |
+| 119 | tools.remove_wires_running_through_selected_inst_pins | `xschem break_wires 1` | yes | xschem break_wires 1 |  | same command | xschem break_wires 1 |
+| 120 | tools.break_wires_at_mouse_position | `xschem wire_cut noalign` | no | no line | ui_state | same command | no line |
+| 121 | tools.break_wires_at_mouse_position_align_cut_point | `xschem wire_cut` | no | no line | ui_state | same command | no line |
+| 122 | tools.select_all_connected_wires_labels_pins | `xschem connected_nets` | no | no line | lastsel,sel | same command | xschem connected_nets |
+| 123 | tools.select_conn_wires_stop_at_junctions | `xschem connected_nets 1` | no | no line | lastsel,sel | same command | xschem connected_nets 1 |
+| 124 | tools.net_hilight_style_editor | `net_hilight_style_editor` | yes | net_hilight_style_set_live {  {0 7 1 {} 0 0 none 0} ¦ {1 8 1 {} 0 0 none 0} ¦ {2 9 1 {} 0 ... | Toplevel:.nhse | same command | net_hilight_style_set_live {  {0 7 1 {} 0 0 none 0} ¦ {1 8 1 {} 0 0 none 0} ¦ {2 9 1 {} 0 ... |
+| 125 | calc.open | `calc::open` | no | no line | Toplevel:.calc | same command | no line |
+| 126 | wave.show_in_signal_browser | `ase::show_in_browser_for_current` | no | no line |  | other command | no line |
+| 127 | ase.netlist_and_run | `ase::ui::run_for_current` | not run | not run (simulator) | | other command | not run |
+| 128 | view.redraw | `xschem redraw` | no | no line |  | same command | xschem redraw |
+| 129 | view.zoom_full | `xschem zoom_full` | no | no line |  | same command | xschem zoom_full |
+| 130 | view.zoom_in | `xschem zoom_in` | no | no line | zoom,xorigin,yorigin | same command | xschem zoom_in |
+| 131 | view.zoom_out | `xschem zoom_out` | no | no line | zoom,xorigin,yorigin | same command | xschem zoom_out |
+| 132 | view.zoom_box | `xschem zoom_box` | not run | not run (nolog) | | same command | no line (the table marks it nolog) |
+| 133 | view.toggle_colorscheme | `xschem toggle_colorscheme` | no | no line | dark_colorscheme | same command | xschem toggle_colorscheme |
+| 134 | view.toggle_selection_dim | `xschem toggle_selection_dim` | yes | xschem set selection_dim 1 |  | other command | xschem set selection_dim 1 |
+| 135 | view.selection_dim_percent | `selection_dim_percent_ask` | not run | not run (nolog) | | same command | no line (the table marks it nolog) |
+| 136 | view.dim_colors | `color_dim` | no | no line | Dialog:.dim | same command | no line |
+| 137 | view.change_current_layer_color | `change_color` | no | no line | TkColorDialog:.__tk__color | same command | no line |
+| 138 | view.reset_all_colors_to_default | `reset_colors 1` | no | no line | Dialog:.__tk__messagebox | same command | no line |
+| 139 | view.show.visible_layers | `select_layers; xschem redraw` | no | no line | Dialog:.sl | other command | no line |
+| 140 | waves.external_viewer | `waves external` | not run | not run (program) | | same command | not run |
+| 141 | waves.clear | `xschem raw_clear` | no | no line |  | same command | xschem raw_clear |
+| 142 | waves.op | `waves op` | no | no line | TkFDialog:.__tk_filedialog | same command | no line |
+| 143 | waves.dc | `waves dc` | not run | not run (aswaves.op) | | same command | not run |
+| 144 | waves.ac | `waves ac` | not run | not run (aswaves.op) | | same command | not run |
+| 145 | waves.tran | `waves tran` | not run | not run (aswaves.op) | | same command | not run |
+| 146 | waves.noise | `waves noise` | not run | not run (aswaves.op) | | same command | not run |
+| 147 | waves.sp | `waves ac` | not run | not run (aswaves.op) | | same command | not run |
+| 148 | waves.spectrum | `waves ac` | not run | not run (aswaves.op) | | same command | not run |
+| 149 | view.scroll_up | `xschem scroll up` | no | no line | yorigin | no entry of the bar | xschem scroll up |
+| 150 | view.scroll_down | `xschem scroll down` | no | no line | yorigin | no entry of the bar | xschem scroll down |
+| 151 | view.scroll_left | `xschem scroll left` | no | no line | xorigin | no entry of the bar | xschem scroll left |
+| 152 | view.scroll_right | `xschem scroll right` | no | no line | xorigin | no entry of the bar | xschem scroll right |
+| 153 | view.pan_up | `xschem pan up` | no | no line | yorigin | no entry of the bar | xschem pan up |
+| 154 | view.pan_down | `xschem pan down` | no | no line | yorigin | no entry of the bar | xschem pan down |
+| 155 | view.pan_left | `xschem pan left` | no | no line | xorigin | no entry of the bar | xschem pan left |
+| 156 | view.pan_right | `xschem pan right` | no | no line | xorigin | no entry of the bar | xschem pan right |
+| 157 | view.snap_half | `xschem snap half` | yes | xschem set cadsnap 5 |  | no entry of the bar | xschem set cadsnap 5 |
+| 158 | view.snap_double | `xschem snap double` | yes | xschem set cadsnap 10 |  | no entry of the bar | xschem set cadsnap 10 |
+| 159 | view.toggle_show_netlist | `xschem toggle_show_netlist` | yes | set ::netlist_show 1 | Dialog:.alert, netlist_show | no entry of the bar | set ::netlist_show 1 |
+| 160 | view.toggle_draw_pixmap | `xschem toggle_draw_pixmap` | no | no line | Dialog:.alert | no entry of the bar | no line |
+| 161 | edit.toggle_stretch | `xschem toggle_stretch` | yes | xschem set enable_stretch 1 | enable_stretch | no entry of the bar | xschem set enable_stretch 1 |
+| 162 | edit.toggle_orthogonal_wiring | `xschem toggle_orthogonal_wiring` | yes | xschem set orthogonal_wiring 1 | orthogonal_wiring | no entry of the bar | xschem set orthogonal_wiring 1 |
+| 163 | tools.raise_ciw | `ciw_create` | no | no line |  | no entry of the bar | ciw_create |
+| 164 | tools.replay_action_log | `replay_action_log_dialog` | not run | not run (nolog) | | same command | no line (the table marks it nolog) |
+| 165 | view.toggle_view_type | `alt2_toggle_view` | no | no line |  | no entry of the bar | alt2_toggle_view |
+
+## The rows, and how each was seen red
+
+Every run named below was made on the copy as it stands (the last change of code at 13:42;
+the runs after it between two holds of the guard, 14:43 to 14:48 and 16:00 to 16:07).
+
+`tests/headless/test_doors_write_their_line_2359.tcl`: 5 | 5 | 14 checks (no display |
+display | `--logdir`); the two short arms print one `skip:` line naming C1 to C9.
+- `A1-2359`, `A2-2359`, `B1-2359`, `B2-2359`: red on the binary as it stood, before any edit
+  (`runs/red_nogui_1.out`: `4 FAILED (1 passed)`; A1's log held no line from `create_window`
+  on, A2 and B2 ended `win=.drw sheet=top.sch nwin=1`). B's cure is in C: the rows were red
+  before `make`, green after it.
+- `A3-2359`: a control, green before and after.
+- `C1-2359`, `C2-2359`, `C3-2359`, `C6-2359`: red on the palette as it stood
+  (`runs/red_logdir_hand.out`), and red again on the last fixture with the rule's writer taken
+  out (`mut_palette_off.tcl`, `runs/mut_palette_off.out`: `4 FAILED (8 passed)`): C1's replay
+  left the wire on the block's pin (`{1 2}` for the session's `{1 1}`), C2's replay emptied
+  the parent sheet (`{0 0}` for `{2 2}`) and ended in the first window, C3's replay was not
+  zoomed, C6 had no comment.
+- `C8-2359` (the tabs off, the entry that opens the symbol's window): added after the first
+  cut; red with the writer out (`runs/mut_palette_off2.out`: C1 C2 C3 C6 C8 red), green with it.
+- `C9-2359` (every place for a tab taken, `Create new window/tab`): the row of the door count
+  (rule item 4). Green with the count read; red with the reading taken out
+  (`mut_door_count_off.tcl`, `runs/mut_door_count_off.out`: `{1 1 {{xschem new_schematic
+  create}}}` for `{1 1 {}}`, the other 13 rows green).
+- `C4-2359`, `C5-2359`, `C7-2359`: controls (what must not change), green with the writer out
+  and with it. C7 first ran after the cure: before, it stood at the box of `xschem
+  toggle_show_netlist` until the launcher's timeout (my row lacked the answerer).
+
+## The runs on the copy as it stands
+
+Own suite 5 | 5 | 14, run after the last change of code. Fences, each `ALL PASS` unless said: `--logdir`:
+`test_palette_menu_entry_writes_no_line_2342` (8), `test_key_setting_value_in_log_2327` (44),
+`test_menu_tick_value_in_log_2327` (43), `test_replay_door_asks_once_over_unsaved_work_2240`
+(54), `test_replay_door_writes_its_file_2294` (40), `test_window_line_at_change_of_front_2313`
+(74), `test_cadence_window_hop_log`, `test_doors_count_places_first_2000`,
+`test_typed_load_of_two_files_logs_both_2295` (10), `test_action_log_dispatch` (17),
+`test_log_ends_as_session_2241` (73), `test_tab_line_that_makes_none_stops_replay_2252` (38),
+`test_given_up_doors_leave_comment_2192` (32), `test_form_given_up_is_no_live_line_2329` (57);
+display: `test_key_setting_value_in_log_2327` (42),
+`test_palette_menu_entry_writes_no_line_2342` (3), `test_same_cell_refusal_where_you_look_2348`
+(34), `test_close_window_force`; no display: `test_selflog_grep_guard` (392),
+`test_startup_quiz` (838, with the new question), `test_same_cell_refusal_where_you_look_2348`
+(6), `test_issue_stamp` (102, with the new issue file), `test_home_isolation` (123),
+`test_registered_banner_1626` (10), `test_ase_saved_results_1705` (85),
+`test_suite_watchdog_1403` (40). Run again after the last change of code: the own suite on
+its three arms, the two 2327 suites, 2342, 2240, 2294, 2252, 2192, 2329, the quiz, the stamp,
+the self-log guard and the watchdog suite; not run again after it: 2313, 2241, 2000, 2295,
+`test_action_log_dispatch`, `test_cadence_window_hop_log`, 2348, `test_close_window_force`,
+`test_home_isolation`, 1626, 1705 (they were green on the cut of 13:15, before the door count,
+the left-out `tkwait visibility` and the comment rule). `test_palette` on the
+display says `NORESULT`: it prints no verdict line by its nature (three lines of text and
+`exit 0`), before as after.
+
+Rows of other suites that turned, and why:
+- `K2327-P1`, `K2327-P2` of `test_key_setting_value_in_log_2327` were red on my FIRST cut and
+  are green on the last: the first cut left `#=` comments out of "the log gained a line", so
+  `Toggle tip of the day at startup` got its bare command and a replay flipped the saved
+  switch. The rule now counts every line the command wrote. Nothing of those rows changed.
+- `K2327-P5` (turned, one glob): its own palette entries begin with `set ::netlist_show [expr
+  ...] ; ...`, which the palette now writes as the entry's command; the row picked "the
+  setting's lines" by `set ::netlist_show *`. It now picks `set ::netlist_show ?` (the value
+  alone behind the name). What the row asserts is as it was.
+- `test_startup_quiz` row `A9` was red once on my first wording of the question (245 and 437
+  characters for 240 and 420); shortened, green.
+
+## In the user's form (a private display, real keys and a real pointer)
+
+`look_csn.tcl`, the Cadence key file sourced (`src/cadence_style_rc`), tabs on, `--logdir`:
+the block picked by a real click on its name (`xschem selection`: instance 0), Ctrl-Shift-N by
+the real key (`real_keys.py`, `Control_L+Shift_L+n`): `.x1.drw` came in front on `blk.sch`,
+read-only. The log's live lines: `xschem select_at -10 -30 -pick ...`, `xschem new_schematic
+create_window noalert <blk.sch>`, `xschem set readonly 1`. That log given again in a fresh
+xschem with the key file (`replay_action_log_run`): rc 0, two windows, `.drw` on `top.sch` (2
+devices, 2 wires, editable) and `.x1.drw` on `blk.sch`, read-only, in front
+(`look_session2.txt`, `look_replay2.txt`).
+The last run (`look_session5.txt`, `look_replay5.txt`, rc 0 both) went on: the real `w` in the
+new window brought the box `Read-only view` (`View is Read Only. Use Edit > Make Editable to
+enable editing.`), answered OK, and no wire was made (0 wires before and after); a real click
+there selected the device of the block's sheet (`xschem select_at 0 -20 ...`, a line of the
+new window, no window's line before it). That log given again: rc 0, the same two windows,
+sheets, wires and read-only. The replay ends with the new window in front; the session's
+pointer had gone back over the first window with no work there (no line, issue 2313's rule).
+NOT established: the wire in the parent after going back. The probe worked out the pointer's
+place in the new window's zoom, no wire was made in the parent and no line was written for it.
+
+## Gaps I know of
+
+- **The user's form is driven for the click, the key, the refused wire in the new window, the
+  log and its replay**; the wire in the parent after going back is not (above). No row presses
+  the real keys: the suite goes through the proc the key is bound
+  to, the engine's key entry and the palette's own run proc.
+- **A Waveforms window open before the key** (the word `sheet` of issue 2358 on a window's
+  line): not driven and not written as a row. Issue 2358 is not in this base, and a row that
+  holds on this base would only say that a Waveforms window gets no window's line (issue 2313's
+  rule), which the 2313 suite says. To be run after the join: Ctrl-Shift-N with a Waveforms
+  window open, the log given again.
+- **Alt-i on a display, tabs on and off, real key**: not driven; the rows press the key through
+  `xschem callback` with no display. With tabs on the door makes a tab, and the palette row C2
+  drives the same engine function on a display with tabs.
+- **19 entries not run through the palette** (the table's `not run` lines that are not `nolog`).
+  By reading, the rule gives them their bare command where it neither waits nor writes:
+  `xschem send_to_viewer`, `xschem create_plot_cmd`, `waves external` (start or feed a viewer
+  program), `xschem make_symbol`, `xschem make_sch` (write a file), `xschem grabscreen`,
+  `simulate_from_button`, `ase::ui::run_for_current`, `xschem edit_vi_prop`, `xschem edit_file`
+  (a replay holds runs and editors, issue 2298), `xschem save` (the engine writes it), `waves
+  <kind>` (a chooser where no results are loaded). Each is what its menu entry writes today.
+- **Not tried**: a second ASE-L session window, a campaign under way, twenty tabs open, the
+  palette opened from a second window with the pointer over the first (the window a line
+  belongs to is the one of the last event of a drawing area, as for the engine's own palette
+  lines before), undo and redo after the new lines (no undo step is made by them), a row of a
+  designer's own in the table.
+- **Pace**: a comment that a timer writes while an entry's command runs the event loop without
+  waiting (a report of an open Waveforms window during a command that calls `update`) counts
+  as "the log gained a line", and the entry then leaves no line, as before the change. Not
+  measured.
+- `A2`/`B2` run the replay with `--nolog`; the user's road (Tools > `Replay action log...`
+  with a display) is driven once by the look probe for A, not for B.
+
+## Findings
+
+### F1 (older, LOW): Ctrl-Shift-N says the wrong reason when every place is taken
+`schematic_in_new_window()` answers 0 for "every place is taken" too (issue 2000 says its own
+sentence there), and `cadence::open_inst_sch_readonly` then adds `selected instance has no
+schematic view`. Read, not driven. Not changed.
+
+### F2 (older, LOW): `xschem toggle_draw_pixmap` and `xschem toggle_show_netlist` tell with a box that waits
+From the palette and from a typed line the box must be answered before anything else; the
+pixmap switch has no line in the log from the palette (before and after).
+
+## Choices of my own (one card line each)
+
+- C-1 Ctrl-Shift-N: the window's line only where another window is in front after the open.
+  Other: the note's three lines whenever the engine answers 1.
+- C-2 Alt-i: the menu entry's line (`xschem symbol_in_new_window`, reads the selection at a
+  replay), written for answers 1 and 2. Other: a line that names the symbol's file.
+- C-3 The palette: no line for an entry that waited at a form or a box, took a thing in hand
+  or brought up a window (23 + 6 entries measured), though the menu bar writes the bare
+  command for those today. Other: write as the menu bar does (a replay then waits at the
+  form).
+- C-4 The palette: every line the command wrote counts as its record, comments too (the tip
+  of the day's notice). Other: live lines only (then `startup_quiz::toggle` is written and a
+  replay flips the saved switch; rows K2327-P1/P2 forbid it).
+- C-5 The palette does not use the wrappers' `-reset`/`-emitted`; it reads the log's file.
+  Other: the wrappers' way (changes what a start from the palette leaves, issue 2303).
+- C-10 The palette leaves NO line where a door said that it did nothing. Other: the comment
+  `# declined: <command>`, as the menu's wrapper leaves.
+- C-11 The count sits in `door_press_declined` and `tab_made_none` (one line each), not in a
+  fourth wrapper known to `door_press_wrapper`. Other: make `palette_run` a wrapper there
+  (touches every caller's `switch`).
+- C-12 `tkwait visibility` is no wait for an answer. Other: every `tkwait`.
+- C-6 A failed entry leaves `# failed: <command>` (it left nothing in the log before, only a
+  line on stderr). Other: nothing.
+- C-7 A quiz question was added (`Command palette`), though the brief leaves it to "a designer
+  sees something new". Other: none.
+- C-8 The stamp's `tree=` is `9274565467e`: the base's name is all digits at nine characters,
+  and the stamp's grammar wants a letter.
+- C-9 Row K2327-P5 turned by its glob, not by a new expectation of the entry's own line.
+
+## What the driver must decide
+
+- Nothing of F1 or F2 is built; both are older and beside the item.
+- C-3: whether the palette is to write the bare command of a form's entry before the piece on
+  the menu entries at whose form a replay waits.
+- The Waveforms row after the join with issue 2358.
+
+## Join
+
+- `palette_run` (`src/action_registry.tcl`) is issue 2327's and 2342's ground: my lines are
+  the four around `by_hand` (`set row`, `palette_line_begin`, `palette_line_ran`,
+  `palette_line`); `settings_by_hand_begin` / `_end` are called as before and BEFORE
+  `palette_line`. Grep after a merge: `::settings_by_hand_end $note $cmd` then `::palette_line
+  $pnote $row $cmd $rc` (the quiz proof quotes the second).
+- A piece that teaches `menu_pick_begins_gesture` (or the table's `nolog` column) about the
+  form entries is followed by the palette with no change: `palette_line_due` asks both.
+- `door_press_declined` and `tab_made_none` (`src/xschem.tcl`) are issues 2192's, 2252's and
+  2329's ground: my line is the first of each body (`door_did_nothing_note`), before `lassign
+  [door_press_wrapper] w own`. A piece that adds a proc of that kind (a door that tells its
+  wrapper it did nothing) calls `door_did_nothing_note` too, or the palette writes that
+  door's live line.
+- `tests/run_regression.tcl`: one line in each list before `test_no_untitled_litter`.
+- The quiz bank: my entry is the last of the file; `info complete` says 1.
+
+## About my own runs
+
+- Every start behind the guard, niced, one process tree at a time.
+  No `kill`; two background tasks of my own that slept in the guard were ended with the
+  harness's TaskStop (a look run's replay, and the third batch before its last three steps,
+  which the fifth batch then ran). The guard waited twice: 4320 s from 13:31 (the hold of gate
+  12) and 4200 s from 14:51 (gate 13). Five starts ended at a timeout: the suite's first
+  `--logdir` run at the launcher's 200 s (row C7 stood at a box; 13:07), my own run of it with
+  a 90 s watchdog (rc 124; 13:08), and three sessions of the look probe (rc 124: each stood at
+  the product's `Read-only view` box, which belongs to the new window, where my answerer did
+  not look until the last run). Each may have left an undo folder
+  `/tmp/xschem_emergencysave_*`: not listed, not removed.
+- One slip: the second batch was started under an outer `timeout 300` around runners that
+  hold longer ones (point 108). It ended in time; nothing was cut.
+- No start of mine wrote `/tmp/Xschem.log*`, read by the files' times: the newest was
+  `18 23:57:57` at 13:26, after my first runs; at 16:10 four files there are newer (13:58,
+  14:12, 14:28 and 15:10 of the 19th), every one inside my two waits in the guard, when no
+  process of mine ran (my runs: 12:51 to 13:28, 14:43 to 14:48, 16:00 to 16:08). TMPDIR
+  `/home/analog/t15/o5` is empty: the three look sessions that ended at their timeout each
+  left a folder `xvfb-run.*` with one `Xauthority` file there, which I removed by name after
+  seeing that no process of mine lived. Autosave files in the copy: 0 at the start, 0 at the end.
+  Nothing was started on the user's screen; no schematic of the tree was saved.
+- Time: 12:50 to 16:10 by `date`, of which 142 minutes in the guard and about 80 of work.
+
+## The repair of the session log's second piece (19 December, 17:03 to 17:30): the note arm of Ctrl-Shift-N, the arms that had no row, the palette's comment of a door that did nothing (issue 2359)
+
+After the second reading of the part above (`/home/analog/gbs15/driver/verify15_O5.md`: one
+older fault in the item's own key, four small things). Records:
+`/home/analog/gbs15/R15/O/p16/` (`before/`: the files as they stood; `pass.diff`: this pass
+alone; `runs/`: every run; `probes/`, `look_*`: the look). Nothing committed.
+
+### What is built
+
+- **Ctrl-Shift-N on a `lib/cell` note** (`cadence::open_file_readonly_newwin`,
+  `utils/cadence_nav.tcl`) wrote `xschem set readonly 1` and no line for the window. Both
+  arms of the key now end in one proc, `cadence::new_window_readonly`: where a window came
+  that was not there before (found by its path in `xschem windows`), its line `xschem
+  new_schematic create_window noalert <the sheet>` is written, the window is made read-only
+  and `xschem set readonly 1` is written; where none came, nothing is written and nothing is
+  made read-only.
+- **The palette leaves `# declined: <command>`** where a door inside the entry's command said
+  that it did nothing and wrote nothing itself (`palette_line_due` answers 2,
+  `src/action_registry.tcl`); an entry marked `nolog` leaves none.
+- **`tkwait visibility` is counted as a wait again** (the arm is out): see the six arms below.
+- No change of code for Alt-i's box; a Limit names it.
+
+### The note arm: reds first, the rows, the cases
+
+On the key file as it stood (`runs/red2_nogui_filesasstood.out`, no display; and
+`runs/red4_logdir_keyfile_asstood.out`, a display and the session log): N1 N2 N3 N4 (N5) red
+and nothing else. N2 is the reading's own finding: the log given again ended with ONE window,
+the parent read-only, two wires. N3 and N4 showed a fault of the session itself: where no
+window came, the key made the window it was pressed in read-only, and the wire after it was
+refused.
+
+| case | what the key writes | the log given again |
+|---|---|---|
+| a note, a new window comes (N1, N2; the look) | the window's line, then the read-only line | two windows, the cell's at level 0 and read-only, the parent editable with the wire drawn after going back |
+| the cell already open in a window, no display (N3) | nothing (no window comes) | as the session: two windows, the parent editable with its wire |
+| the cell already open in a window, the question `Already open` answered OK (N5; the look, real keys) | the two lines for the third window | three windows, both of the cell read-only, the parent editable with both wires |
+| the same, answered Cancel (the look, real keys) | nothing | two windows, the parent editable with both wires |
+| every place taken (N4) | nothing | the parent editable with its wire; no window more than the log's own lines make |
+| a note that names no cell (N4) | nothing | the same |
+
+No case was found where the log given again opens a window, makes a sheet read-only or draws
+a line that the session did not.
+
+**Met while driving by real keys, and cured in the same proc.** With the cell already open and
+the question answered OK by a real key, the new window was up and the window the key was
+pressed in was in front again when the open was back. A first cut of the helper (the new
+window read as "the window in front") wrote nothing there and left the third window
+EDITABLE and without a line: the replay had two windows where the session had three
+(`look_session2.txt`, `look_replay2.txt`). The window is now found by its path
+(`look_session3.txt`, `look_replay3.txt`: three windows in both, both of the cell
+read-only). Row N5 answers the same box through `test_dialog_answer` and does not meet that
+state (it passed on the first cut: `runs/mut3_frontonly_logdir.out`); row N6 makes the state
+by hand and is red on the first cut (`runs/mut4_frontonly_logdir.out`).
+
+### In the user's form
+
+`probes/look_note.tcl`, `look.sh` (the Cadence key file sourced, tabs on, a private display,
+`tests/headless/real_keys.py`): a real click on the note (picked: type 16), real
+Ctrl-Shift-N (a second window on the cell's sheet, level 0, read-only), a real click back in
+the parent, `w`, two clicks, Escape (the wire), the note clicked and the key again (the
+question answered by its own button, OK in run 3, Cancel in run 4), a second wire. Then a
+fresh xschem on the same parent, the real Tools > `Replay action log...` clicked in the menu
+bar and the log's name typed into its chooser by real keys. Run 3: session and replay both
+`.drw` editable with 4 wires, `.x1.drw` and `.x2.drw` on the cell's sheet at level 0,
+read-only. Run 4: both `.drw` editable with 4 wires and `.x1.drw` read-only. Two slips of my
+probe, both run again: the wire needs `w`, a click, a click with the key file (run 1 drew
+none); my box answerer destroyed the box after pressing OK, which the door took as Cancel
+(run 1).
+
+### The arms that had no row
+
+| arm | row | red by |
+|---|---|---|
+| `door_did_nothing_note` in `door_press_declined` | C10 (`Open selected schematic in new window` at a full house: the door refuses by its own sentence) | the count taken out of that proc |
+| Alt-i writes no line where nothing opened | B3 (every place taken) | the line written at answer 3 |
+| Alt-i writes its line where the window that shows the symbol comes in front | B4 (the key again from the parent) | the line left out at answer 2 |
+| Ctrl-Shift-N's lines only where a window came | N3, N4 | the guard taken out of the helper (first and final helper) |
+| the table's `nolog` mark | C11 (an entry of the suite's own, marked and unmarked) | the mark not read |
+| `tkwait visibility` not counted as a wait | none: **the arm is out** | |
+
+One cycle with the five mutations at once (`mutants.sh`: the binary rebuilt, the suite on two
+arms, the files put back and compared, the binary rebuilt; md5 of the binary after it as
+before it): `runs/mut_nogui.out` B3 B4 N3 N4 red; `runs/mut_logdir.out` B3 B4 N3 N4 C10 C11
+red; every other row green. The guard of the final helper alone: `runs/mut2_guard_nogui.out`,
+N3 N4 red. **No session can be written for `tkwait visibility`:** the Tcl of the tree calls
+it for forms, boxes and a window to read (`.dialog`, `.alert`, `.symview`), which the rule's
+other arms see, and the engine calls it only at a start that writes a picture; so the exemption went
+out and every `tkwait` counts.
+
+### The palette's comment
+
+On the palette as it stood (`runs/red3_logdir_palette_asstood.out`): C9 and C10 red (no
+comment). Row C9 is turned (it read "no line"; it now reads the comment `# declined: xschem
+new_schematic create` and no live line). No row of another suite turned: the palette's entry
+of `Replay action log...` is marked `nolog` and leaves nothing, as rows P3 of the suites of
+issues 2294 and 2240 read; where a door writes its own comment the log gained a line and the
+palette adds none.
+
+### The papers
+
+Issue 2359: the note arm in "What a designer did and saw" and "What it does now" (the
+sentence "already wrote its two" is gone); the Limit of forms (for `Edit` the menu bar and
+the palette leave the same engine's comment; the other entries were not picked by the bar);
+a Limit that with the Cadence key file Alt-i is that file's `i`; a Limit for the box `Unable
+to open file` at a replay of Alt-i's line and why the line stays; the timer's comment only
+with `WVDIAG` set; Open 1's other option is a comment; the Limit "a door that did nothing
+leaves no line" is gone; rows N1 to N6, B3, B4, C9 to C11. Issue 2313: the Limit names the
+note arm, the key file's `i` and the box. `TEST_LESSONS.md`: five lessons more in the block
+of this issue. Source comments: the rule over `palette_line`, `door_did_nothing_note`.
+
+### The runs on the copy as it stands
+
+`test_doors_write_their_line_2359`: **11 | 11 | 24** (no display | display | display with the
+session log), after the last change (`batch2.txt`). Neighbours, with the session log: 2294
+(40), 2240 (54), 2192 (32), 2252 (38), 2329 (57), 2342 (8), 2327 key (44), 2327 menu tick
+(43), 2313 (74), 2000, `test_cadence_window_hop_log`, `test_close_window_force`, 2348 (35),
+`test_selflog_grep_guard` (396); no display: 2240 (7), 2192 (5), 2252 (12), 2342 (2), 2327
+key (2), 2327 menu tick (6), 2000, `test_startup_quiz` (838). `ISSUE-STAMP: ok (0
+problems)`; `check_lists.tcl`: 0 stray entries, the quiz bank complete. All PASS. The suites
+of issues 2294 to 2327 and the quiz ran before the last change of `utils/cadence_nav.tcl`.
+Two of them read that file: `test_startup_quiz` (a proof of the bank reads it) and
+`test_key_setting_value_in_log_2327` (its rows C source `src/cadence_style_rc`, which sources
+it). Both are green on the copy as it stands: the closing read ran them
+(`/home/analog/gbs15/driver/close15_O5.md`), and the last pass below ran them again. The
+item's suite, the four suites that go through the key file's procs, 2313 and the stamp ran
+after that change. The whole regression was not run.
+
+### Choices of my own
+
+- **R-1** Where no window comes, Ctrl-Shift-N on a note no longer makes the window it was
+  pressed in read-only (a change of what the session does, not only of the log).
+- **R-2** Both arms through one proc: the block arm's read-only line is now written only
+  where a window came too (no session reaches the difference).
+- **R-3** The new window is found by its path; the window that was in front after the open
+  is left in front (after the question that is the window the key was pressed in).
+- **R-4** The palette's order: the `nolog` mark first, then "the log gained a line", then the
+  door's count. An entry that waited at a form which was given up, whose door wrote nothing,
+  gets the comment, as the menu's wrapper writes it.
+- **R-5** `door_press_declined`'s `nothing` (a second press of Quit) is not told apart: its
+  only caller's entry is marked `nolog`.
+- **R-6** Row C11 by an entry of the suite's own; rows N1 to N4 draw the wire through the
+  engine's own events, since a script's `xschem wire` writes no line.
+
+### What I did not drive
+
+- The note's cell open in a TAB (the engine asks the same question there); every place taken
+  on a display by a real key (row N4 runs in a child without a display).
+- Alt-i by a real key on a display (rows B1 to B4 go through the engine's key entry); the
+  box `Unable to open file` at a replay (the reading's measurement stands).
+- The Waveforms-window row for issue 2358: not in this base; after the join.
+- The whole regression.
+
+### About my own runs
+
+Every start behind the guard, niced, one process tree at a time; the guard never made me
+wait. No `kill`; no start ended at a timeout. Two rebuilds of the binary for the mutants;
+the files compared after each put-back. TMPDIR `/home/analog/t15/o5` is empty; nothing was
+started on the user's screen; no schematic of the tree was saved. Time: 17:03 to 17:30 by
+`date`.
+
+## A last pass on the papers of issue 2359, and one measurement on both trees (19 December, 18:00 to 18:07)
+
+After the closing read (`/home/analog/gbs15/driver/close15_O5.md`: three small things, all in
+the papers). No line of `src/`, `utils/` or a suite is changed. Records:
+`/home/analog/gbs15/R15/O/p18/` (`before/`, `pass.diff`, `probes/pal_open.tcl`, `look.sh`,
+`session_*.txt`, `replay_*.txt`).
+
+- **Three sentences.** Issue 2359 and the lesson in `TEST_LESSONS.md` now say that after the
+  question `Already open` the window the key was pressed in MAY be in front again when the
+  open is back (met in one session by real keys; in five other sessions the new window was
+  in front), and that the helper finds the new window by its path for both states. The
+  sentence above about the suites run before the last change of the key file is corrected
+  (two of them read that file). Open 4's title says "came".
+- **Left as they are by this pass's rule:** the helper's comment in `utils/cadence_nav.tcl`
+  and the comment over row N6 in the suite state the first of the two states as what
+  happens after the question.
+
+**The measurement.** The palette's `Open selected schematic in new window` with nothing
+selected, by real keys on a private display, the Cadence key file sourced and the tabs on:
+Ctrl-Shift-P, the label typed, Return; the box `topn.sch is already open in this tab or
+window` answered by a real click on its OK; one wire by `w`, a click, a click, Escape in the
+tab that came; then the log given again by `replay_action_log_run` in a fresh xschem on the
+same sheet.
+
+| tree | places open in the session | the log's lines | places after the replay, and the wire |
+|---|---|---|---|
+| Before (`/home/analog/g15o5v`, `927456546`) | two tabs on `topn.sch`: `.drw` with 2 wires, `.x1.drw` in front with 3 (the wire `100 50 250 50` there) | `xschem wire 100 50 250 50` alone | one tab, `.drw`, 3 wires: the wire is in the first tab |
+| After (`/home/analog/g15o5b`) | the same | the same | the same |
+
+Before does the same as After: older, and no cure is built here. The issue's first Limit
+names the case as measured. (`session_before1.txt`, `replay_before1.txt`,
+`session_after2.txt`, `replay_after2.txt`; `session_after1.txt` is a first run that stopped
+at a slip of my probe, which took a tab's path for a widget, before the wire.) The Before
+tree is unchanged after the runs (`git status --short` empty, the binary's md5 as before).
+
+Runs on the copy as it stands: `ISSUE-STAMP: ok (0 problems)`;
+`test_doors_write_their_line_2359` with the session log 24;
+`test_key_setting_value_in_log_2327` with the session log 44; `test_startup_quiz` without a
+display 838. All PASS. No suite reads `doc/claude/TEST_LESSONS.md` (the suites that name it
+do so in comments). Every start behind the guard, which never made me wait; no `kill`, no
+start ended at a timeout; TMPDIR `/home/analog/t15/o5` is empty.
+
+After that pass, by the driver: the two comments it left (the helper's in
+`utils/cadence_nav.tcl`, the one over row N6 in the suite) now say that the window the key
+was pressed in MAY be in front again, as the papers do. No line of code is changed by it.

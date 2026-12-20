@@ -10127,8 +10127,16 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
       else if(EQUAL_MODMASK) { /* edit symbol in new window */
         Xschem_ctx *own = xctx; /* issue 2078: the count goes back on the window it was taken off */
         int save = own->semaphore;
+        int opened;
         xctx->semaphore--; /* so semaphore for current context wll be saved correctly */
-        symbol_in_new_window(0);
+        opened = symbol_in_new_window(0);
+        /* issue 2359: THE KEY WRITES THE LINE ITS MENU ENTRY WRITES. File > `Open selected symbol in
+         * new window` and the typed command leave `xschem symbol_in_new_window` in the session log;
+         * the key called the function and left nothing, so the lines of the work in the symbol's
+         * window were carried out, at a replay, in the window the key was pressed in. Written
+         * where a tab or window was made (1) or the one that holds the symbol came in front (2);
+         * a press that opened nothing and went nowhere (0, 3) leaves no line, as before. */
+        if(opened == 1 || opened == 2) log_action("xschem symbol_in_new_window");
         window_mark_put(own, save);
       }
       break;

@@ -229,14 +229,14 @@ on too (rows `Q`, `QF`, `MK`).
   no work done there. Harmless at a replay. "A window that only came in front gets no
   line" holds for a pointer that keeps off those two entries.
 - **The Cadence key Ctrl-Shift-N** (`cadence::open_inst_sch_readonly`: the selected block's
-  sheet, read-only, in a new window) **writes no line at all** (older, beside this issue).
-  The log given again opens no such window. A wire typed there is refused (the sheet is
-  read-only), so nothing lands in another sheet. Work in that window after Edit > `Make
-  Editable` would be written with no window's line and carried out, at a replay, in the
-  window the replay has in front: not driven. Open the block with File > `Open selected
-  schematic in new window` where the session is to be given again.
-  By its code the key Alt-i (the selected block's symbol in a new window) writes no line
-  either, where the menu's entry and the typed command write theirs: not driven.
+  sheet, read-only, in a new window) and **the key Alt-i** (the selected block's symbol in a
+  new window) wrote no line at all when this issue was closed. Since issue 2359 each writes
+  the line of its door (`xschem new_schematic create_window noalert <sheet>` and `xschem set
+  readonly 1`, on a block and on a `lib/cell` note; `xschem symbol_in_new_window`), and the
+  log given again opens that window. With the Cadence key file the key Alt-i is that file's
+  `i` (the form `Create Instance`), so the key reaches this door only without that file; and
+  where the session's press met the box `Unable to open file`, the line given again meets
+  the same box (issue 2359, Limits).
 - **A door's key typed in a window that only the keyboard brought in front** (the pointer
   on no canvas). The window a door's line belongs to is noted as the key arrives, and that
   is still the window that was in front before the key: the key itself brings its window

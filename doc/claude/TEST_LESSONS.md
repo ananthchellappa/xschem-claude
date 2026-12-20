@@ -2777,6 +2777,71 @@ fullscreen <window>` acted on the current window whatever name it was given.
   `test_ase_run_entries_write_run_line_2194` had been green only because the door wrote nothing: a row that
   reads "the log ends with X" after a door also asserts that the door's own line is there.
 
+### Doors, the session log and a child xschem (issue 2359)
+
+- **A session whose log a row reads is a child xschem with a log of its own**:
+  `[info nameofexecutable] --nogui --pipe -q --logdir <a folder of the suite's scratch> --script
+  [info script]`, its part chosen by a variable of the environment. A run with no display opens
+  no session log without `--logdir`. The child that is given the log again runs with `--nolog`
+  and prints where it ended (the window in front, the sheet, the level, read-only, `llength
+  [xschem windows]`); the row compares that line.
+- **With no display `xschem new_schematic destroy <window>` closes nothing and answers 1**, and
+  **a read-only window ignores `xschem set_modify 1`**: a child that opened a window ends with
+  `exit`, it does not tidy up first.
+- **`xschem log_action -reset` and `-emitted` are a promise that a wrapper's line follows.** The
+  engine takes a start made between the two for a start that has the wrapper's line (issue
+  2303). A door that may end with NO line of its own (the palette's run, issue 2359) does not
+  ask them: it reads what the log's file gained since the command began, as
+  `settings_by_hand_end` does.
+- **A door that did nothing tells only the wrappers it knows.** `door_press_declined` and
+  `tab_made_none` (`src/xschem.tcl`) find their wrapper with `door_press_wrapper`: a typed
+  line or a menu's pick. A door of another kind that writes a line after the fact (the
+  palette) hears nothing from them: at a full house `Create new window/tab` said its sentence
+  and the palette's first cut wrote the live line, which stops a replay. Such a door reads
+  the count `::door_did_nothing` before and after (`door_did_nothing_note`; row C9-2359, which
+  fills the house with `xschem new_schematic create` until the count of `xschem windows`
+  stops growing) and leaves `# declined: <command>` where it moved. `tab_made_none` calls
+  `door_press_declined` too, so with the count taken out of one of the two a full house of
+  tabs turns no row: the row for `door_press_declined` alone goes through a door that refuses
+  by its own sentence (`open_sub_schematic` at a full house, row C10-2359).
+- **A script's `xschem wire <x1> <y1> <x2> <y2>` writes no line into the session log; a wire
+  drawn through the engine's own events does**, with no display too: `xschem callback <win> 6
+  <x> <y> 0 0 0 0` (the pointer), `2 <x> <y> 119 0 0 0` (the key `w`), `4 <x> <y> 0 1 0 0` (a
+  click), `2 <x> <y> 65307 0 0 0` (Escape). A row about work drawn after going back to a
+  window, and its replay, draws it that way (`c_wire` of the suite of issue 2359).
+- **A child that reads a file of the tree is mutated in the file.** The children of that suite
+  run `[info script]` and source `utils/cadence_nav.tcl` themselves: a proc redefined by a
+  script that then sources the suite never reaches them, and a binary of another commit run on
+  this tree's suite reads this tree's key file. Keep a copy, change the file, run, put it back
+  and `cmp`.
+- **After a question box is answered, the window the key was pressed in MAY be in front again
+  when the door's command is back**, though the door made a new window (met in one session by
+  real keys on 19 December 2026, at `Already open`; in five other sessions by real keys, and
+  in the row that answers the same box through `test_dialog_answer`, the new window was in
+  front). A cure that reads `xschem get current_win_path` is right in the second state only.
+  Find a window a door made by its path (`xschem windows` before and after), and hold that by
+  a row that makes the first state by hand (the window made, `xschem new_schematic switch`
+  back, then the door's last step: row N6-2359).
+- **A probe's box answerer that invokes a button of `tk_messageBox` and then destroys the box
+  can turn OK into Cancel** (met on 19 December 2026 at the question `Already open`: with the
+  destroy the door did what it does at Cancel, without it what it does at OK; the cause was
+  not read). Invoke the button and leave the box to close itself.
+- **A comment the command wrote is its record too.** A first cut of the palette's rule left
+  `#=` lines out of "the log gained a line"; `Toggle tip of the day at startup` writes its
+  notice as a comment alone, got its bare command as a line, and a replay flipped the saved
+  switch (rows K2327-P1 and K2327-P2 of `test_key_setting_value_in_log_2327` caught it).
+- **A row that picks a setting's lines by a glob on the setting's name also picks a command
+  that begins with that name** (`set ::netlist_show *` matched the suite's own entry `set
+  ::netlist_show [expr ...] ; xschem load ...` once the palette wrote entries' commands: row
+  K2327-P5). Match the value's shape (`set ::netlist_show ?`).
+- **`xschem toggle_show_netlist` and `xschem toggle_draw_pixmap` raise a box that waits**
+  (`alert_`): a row that runs them answers `.alert.b1` through `test_dialog_answer`, or it
+  stands until the launcher's timeout.
+- **`run_suites.sh` prints no row of a suite that timed out.** To see where it stands, start
+  the suite once by `tests/headless/gated_xschem.sh --pipe -q --logdir <dir> --script <suite>`
+  with `XSCHEM_SUITE_WATCHDOG_MS` below the outer `timeout`: the watchdog's line names the last
+  row printed.
+
 ## 5. Registration, gates and flakes
 
 - **An issue number can be taken between the mint check and the commit.** The checks of

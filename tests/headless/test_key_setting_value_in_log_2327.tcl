@@ -1083,7 +1083,10 @@ group P {
             check "K2327-P4 WHERE THE PALETTE'S COMMAND IS THE BAR ENTRY'S COMMAND, THE SAME TEXT, THE DOOR WRITES WHAT A PICK OF THE ENTRY WRITES (a row of this suite's own in the palette's table of its xschem, its command the text of Options > Netlist format > `VHDL netlist`'s, run by the palette's own proc): the setting's line and the entry's command, which the session ran (the entry has a command; the format before and after; the lines gained beside comments)" \
                 [list [expr {$vh ni {{} ?}}] [dget $s t1] [dget [dget $K d-same] netlist_type] [seg $log d-same]] \
                 [list 1 spice vhdl [list {set ::netlist_type vhdl} {*}$vh]]
-            set dn {} ; foreach name {d-ctl d-sheet d-replay} { lappend dn [lsearch -all -inline -glob [seg $log $name] {set ::netlist_show *}] }
+            ## issue 2359: the palette writes the entry's own command where nothing else says what it
+            ## did, and the commands of these rows begin with the setting's name. The setting's line,
+            ## which this row is about, is the one with the value alone behind it (one character).
+            set dn {} ; foreach name {d-ctl d-sheet d-replay} { lappend dn [lsearch -all -inline -glob [seg $log $name] {set ::netlist_show ?}] }
             set v0 [dget [dget $K d-same] netlist_show] ; set v1 [dget [dget $K d-ctl] netlist_show]
             set v2 [dget [dget $K d-sheet] netlist_show] ; set v3 [dget [dget $K d-replay] netlist_show]
             check "K2327-P5 WHERE THE PALETTE'S DOOR WRITES NOTHING (rows of this suite's own, each a command that flips `Show netlist after netlist command`, run by the palette's own proc): the command alone leaves the setting's line (the control); with another sheet in front after the command, and after a command that gave a log again, the door writes no line of the setting; and in an xschem with no session log no line is handed to the Command window either (each command flipped the setting; the setting's lines after each of the three; the sheet in front after the second; the log was given again in the third; with no session log: the log's file, the setting flipped, the lines handed over)" \

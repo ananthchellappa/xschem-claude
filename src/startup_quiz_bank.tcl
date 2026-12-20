@@ -10801,3 +10801,22 @@ startup_quiz::add fullscreen-key-acts-on-its-own-window {
          && [P_has src/callback.c {own_key || !pointer_in_current_canvas()}]
          && [P_has src/scheduler.c {is not a window of this session}]}
 }
+
+# issue 2359: an entry run from the Command palette writes its command into the session log
+# where nothing else says what it did.
+startup_quiz::add log-palette-entry-writes-its-line {
+  type tf  kind myth  topic {Command palette}
+  q   {You run Select all connected wires/labels/pins from the Command palette and press
+       the Delete key. The session log, given again, leaves the wires on the sheet: an
+       entry run from the palette writes no line.}
+  ok  false
+  why {An entry run from the palette writes its command into the session log where nothing
+       else there says what it did, as a pick of its menu entry does: here xschem
+       connected_nets, then the delete's own line. Given again, the log deletes what the
+       session deleted. An entry that only begins something (a form that waits, a thing in
+       hand, a window to read) leaves what it left before (issue 2359).}
+  proof {[P_proc ::palette_line] && [P_proc ::palette_line_due]
+         && [P_body ::palette_run {::palette_line $pnote $row $cmd $rc}]
+         && [P_body ::palette_line {xschem log_action $cmd}]
+         && [P_palette tools.select_all_connected_wires_labels_pins]}
+}
