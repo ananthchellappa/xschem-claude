@@ -5424,7 +5424,7 @@ to a checkout this branch cannot see. Do not "reclaim" them.
 
 ~~**The next free number is 2365.**~~
 
-- **2365** was TAKEN on 2026-12-20 for the second piece of the session log's menu-entry family: `Open selected schematic in new window` with nothing selected makes a second tab on the sheet, and that tab now gets its own line (`xschem new_schematic create 1 <file>`) from the menu, a typed line, the Command palette and the key Alt-e, so a log given again has the two tabs and asks nothing (`doc/claude/issues/2365-open-selected-schematic-with-nothing-selected-the-tab-that-came-gets-its-own-line.md`).
+- **2365** was TAKEN on 2026-12-20 for the second piece of the session log's menu-entry family: `Open selected schematic in new window` with nothing selected makes a second tab on the sheet, and that tab now gets its own line (`xschem new_schematic create 1 <file>`) from the menu, the door typed alone, the Command palette and the key (Alt-e with the stock keys; in the Cadence key file Alt-e is Return to top and no key reaches the door), so a log given again has the two tabs and asks nothing; a typed line that holds the door beside other work stays live whole (`doc/claude/issues/2365-open-selected-schematic-with-nothing-selected-the-tab-that-came-gets-its-own-line.md`).
 
 ~~**The next free number is 2366.**~~
 

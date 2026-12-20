@@ -10883,9 +10883,10 @@ startup_quiz::add log-same-sheet-tab-its-own-line {
        question again.}
   ok  false
   why {The log holds the line that makes the second tab and asks nothing (xschem
-       new_schematic create 1 and the sheet's file), from the menu, the key Alt-e, the
-       Command palette and a typed line alike: given again there are two tabs, with a display
-       and without. Answered Cancel, no tab comes and no live line is written (issue 2365).}
+       new_schematic create 1 and the sheet's file), from the menu, the Command palette, the
+       door typed alone, and Alt-e with the stock keys (with the Cadence-style keys Alt-e is
+       Return to top): given again there are two tabs, with a display and without. Answered
+       Cancel, no tab comes and no line that makes one is written (issue 2365).}
   proof {[P_body ::open_sub_schematic {xschem log_action [list xschem new_schematic create 1 $f]}]}
 }
 

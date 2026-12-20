@@ -19,6 +19,12 @@
 ##    is not asked, two tabs, the wire in the second) and with none
 ## C  each door, the question answered Cancel: what the door left before, one tab
 ## F  a full house; the door with the block selected: as before
+## T  a typed line that holds the door beside other work (a wire before it, a wire after it,
+##    a `source` whose lines draw a wire and take the door, the door inside `if`, `catch`
+##    and a proc): the typed line stays whole and live, and given again the wire it drew is
+##    there; the door after `after idle`
+## Q  a sheet whose folder's name is data (a space, braces, a `$`, brackets with a command):
+##    the tab's line is one command, and given again it makes that tab and runs nothing
 ## N  (every arm) the tab's line and a wire, written by hand, given again without a display
 ## H  this suite leaves the test home and the X pointer as it found them
 source [file join [file dirname [info script]] scratch.tcl]
@@ -282,6 +288,58 @@ if {!$GUI} {
   set r [child blk gui 1 "set ::answer ok ; xschem unselect_all ; xschem select instance x1 ; update\nset n0 \[log_size\]\ndoor menu ; update ; pause 200\nrep \[list b \[log_since \$n0\] \[tabs\] \[xschem get currsch\] \$::boxes\]\nleave"]
   check "F-2365-2 THE DOOR WITH THE BLOCK SELECTED is as before: the line of what it deselected and its own line, a second tab one level down in the block ({status; the lines gained; the tabs; the level; times asked})" \
     [list [lindex $r 0] [lrange [line_of $r b] 1 end]] [list 0 [list {{xschem unselect_all} {open_sub_schematic x1}} {{.drw tbb.sch} {.x1.drw blk.sch}} 1 1]]
+
+  ## T: a typed line that holds the door beside other work
+  # the lines a typed line left (the Command window's answer lines `#= ...` left out), the
+  # tabs, the wires of each, how often the question was asked
+  set TPRE {
+proc typed_road {line} {
+  set ::answer ok ; set ::boxes 0
+  xschem unselect_all ; update
+  set n0 [log_size]
+  ciw_type $line ; update ; pause 300 ; update
+  set o {} ; foreach l [log_since $n0] { if {![string match {#=*} $l]} { lappend o $l } }
+  rep [list t $o [tabs] [wires_all] $::boxes $::bgerrs]
+}
+}
+  set TW {xschem wire -400 -1400 -300 -1400}
+  set SRC [file join $S src.tcl] ; wfile $SRC "$TW\nopen_sub_schematic"
+  # road: {the typed line; the wires of each tab after it in the session; given again where
+  # no display is: {raised; the tabs; wires of each}}
+  set ROADS [list \
+    before [list "$TW ; open_sub_schematic" {{.drw 1} {.x1.drw 0}} [list 0 $ONE {{.drw 1}}]] \
+    after  [list "open_sub_schematic ; $TW" {{.drw 0} {.x1.drw 1}} [list 0 $ONE {{.drw 0}}]] \
+    source [list "source $SRC"              {{.drw 1} {.x1.drw 0}} [list 0 $ONE {{.drw 1}}]] \
+    if     [list "if {1} {open_sub_schematic}" {{.drw 0} {.x1.drw 0}} {}] \
+    catch  [list "catch {open_sub_schematic}"  {{.drw 0} {.x1.drw 0}} {}] \
+    proc   [list "mydoor"                      {{.drw 0} {.x1.drw 0}} {}]]
+  foreach {road spec} $ROADS {
+    lassign $spec line wires given
+    set r [child t_$road gui 1 "$TPRE\nproc mydoor {} { open_sub_schematic }\ntyped_road [list $line]\nleave"]
+    check "T-2365-$road A TYPED LINE THAT HOLDS THE DOOR BESIDE OTHER WORK (`[string map [list $S/ <s>/] $line]`, the question answered OK): the tab comes, the log gains the typed line WHOLE and live and no line of the door's own ({status; the lines gained; the tabs; wires of each; times asked; errors in the background})" \
+      [list [lindex $r 0] [lrange [line_of $r t] 1 end]] [list 0 [list [list [string map [list $S/ <s>/] $line]] $TWO $wires 1 {}]]
+    if {![llength $given]} continue
+    set g [file join $S again_t_$road.log] ; wfile $g [rbin [logfile t_$road]]
+    set r [child tn_$road nogui 0 "set r \[again\]\nrep \[list again \[lindex \$r 0\] \[lindex \$r 2\] \[lindex \$r 3\]\]\nleave" $g]
+    check "T-2365-$road-again THAT LOG GIVEN AGAIN WHERE NO DISPLAY IS: the typed line is carried out up to the door, where the replay stops with one tab (the door asks nobody there); a wire the session drew before the door is on the sheet, as before this issue ({status; {raised; the tabs; wires of each}})" \
+      [list [lindex $r 0] [lrange [line_of $r again] 1 end]] [list 0 $given]
+  }
+  set r [child t_timer gui 1 "$TPRE\ntyped_road {after idle open_sub_schematic}\nleave"]
+  check "T-2365-timer THE DOOR AFTER `after idle`, TYPED: the typed line is written live as before, and the door, pressed by the timer with no wrapper to write it (as a key's press), writes the tab's line too ({status; the lines gained; the tabs; wires of each; times asked; errors in the background})" \
+    [list [lindex $r 0] [lrange [line_of $r t] 1 end]] [list 0 [list [list {after idle open_sub_schematic} $LINEC] $TWO {{.drw 0} {.x1.drw 0}} 1 {}]]
+
+  ## Q: the sheet's folder is data
+  set ND [file join $S {na me {b} $PWN [set ::PWN 1]}] ; file mkdir $ND
+  set NF [file join $ND tbb.sch] ; file copy [file join $FX tbb.sch] $NF
+  set NLINE [string map [list $S/ <s>/] [list xschem new_schematic create 1 $NF]]
+  set r [child q_name gui 1 "xschem load [list $NF] ; update\nset ::answer ok ; set ::boxes 0 ; xschem unselect_all ; update\nset n0 \[log_size\]\ndoor menu ; update ; pause 200\nset names {} ; foreach {w n} \[xschem tab_list\] { lappend names \[cut \$n\] }\nrep \[list q \[log_since \$n0\] \$names \[info exists ::PWN\] \$::bgerrs\]\nleave"]
+  set NNAME [string map [list $S/ <s>/] $NF]
+  check "Q-2365-1 THE SHEET'S FOLDER IS DATA (a space, braces, a `\$`, brackets with a command in its name): the tab's line is ONE command that names the file as one word, the second tab shows that file, nothing of the name ran ({status; the lines gained; the tabs' files; the name's command ran; errors in the background})" \
+    [list [lindex $r 0] [lrange [line_of $r q] 1 end]] [list 0 [list [list $NLINE] [list $NNAME $NNAME] 0 {}]]
+  set g [file join $S again_q.log] ; wfile $g [rbin [logfile q_name]]
+  set r [child qn_name nogui 0 "set r \[again\]\nset names {} ; foreach {w n} \[xschem tab_list\] { lappend names \[cut \$n\] }\nrep \[list again \[lindex \$r 0\] \$names \[info exists ::PWN\]\]\nleave" $g]
+  check "Q-2365-2 THAT LOG GIVEN AGAIN WHERE NO DISPLAY IS (over the fixture's bench: a script's own load is no line of the log): the second tab shows that file, nothing of the name ran ({status; {raised; the tabs' files; the name's command ran}})" \
+    [list [lindex $r 0] [lrange [line_of $r again] 1 end]] [list 0 [list 0 [list <fx>/tbb.sch $NNAME] 0]]
 } err]} {
   check "the rows of the display ran to their end" $err {}
 }

@@ -9782,9 +9782,20 @@ proc open_sub_schematic {{inst {}} {inst_number 0} {own {}}} {
     ## door leaves what it left before: the question answered Cancel (the comment of a door
     ## that did nothing), or a tab that shows the sheet already brought in front (that
     ## tab's own line, tab_door_run): the line that makes a tab would make a second one.
+    ## THE LINE IS WRITTEN ONLY WHERE THE DOOR IS THE WHOLE PRESS (door_press_is_own: the
+    ## menu's entry, the door typed alone in the Command window, and a press that no wrapper
+    ## writes, as the Command palette's and the key's). A line of the log takes the wrapper's
+    ## own line away, so written under a typed line of several commands, a `source`, or a
+    ## door inside `if`, `catch` or a proc it was the ONE line of that press: a wire typed
+    ## before or after the door on the same line was in the log no more, and a replay ended
+    ## on a sheet the session never had. There the arm writes nothing, as before it wrote a
+    ## line at all, and the wrapper writes its line whole and live.
     set before_ [llength [xschem windows]]
     xschem new_schematic create {} $f
-    if {[llength [xschem windows]] > $before_} { catch {xschem log_action [list xschem new_schematic create 1 $f]} }
+    if {[llength [xschem windows]] > $before_} {
+      set own_ 1 ; catch {set own_ [door_press_is_own open_sub_schematic]}
+      if {$own_} { catch {xschem log_action [list xschem new_schematic create 1 $f]} }
+    }
     return 1
   } elseif { $inst eq {} } {
     # ANY selection that contains an instance -- selected_set is ELEMENT-only, so a
