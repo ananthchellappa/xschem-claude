@@ -3191,6 +3191,17 @@ fullscreen <window>` acted on the current window whatever name it was given.
   `wm geometry` while another window is current drives that road; one that resizes it
   with the pointer in it does not.
 
+### A text sent to the port needs its line end (issue 2371)
+
+A row sent a command to the TCP port with `puts -nonewline`, read "the log gained no line"
+for a command of one line, and looked like a fault of the port's writer. The command had
+never been carried out: the port's reader (`xschem_getdata`) takes whole lines, and a last
+line with no line end is read only where the end of the stream has arrived by the time the
+reader runs, so the same send came through for a text of four lines and was lost for a text
+of one. Send with `puts`, as `tcp_send` of `test_stdin_tcp_log` does. And where a row reads
+"no line was written", check first that the command was carried out at all: here the answer
+on the socket was empty too.
+
 ## 5. Registration, gates and flakes
 
 - **An issue number can be taken between the mint check and the commit.** The checks of

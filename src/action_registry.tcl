@@ -984,7 +984,8 @@ proc menu_action_logged {cmd} {
   }
   ## issue 1954: a menu entry is a door a hand uses (by_hand, xschem.tcl)
   if {[catch {uplevel #0 [list by_hand $cmd]} err]} {
-    if {![xschem log_action -emitted]} { xschem log_action "# failed: $cmd" }
+    ## issue 2371: the comment as a whole, also of a command of several lines (log_comment_text)
+    if {![xschem log_action -emitted]} { xschem log_action [log_comment_text failed $cmd] }
     error $err
   }
   if {![xschem log_action -emitted]} { xschem log_action $cmd }
@@ -1362,7 +1363,8 @@ proc ::menu_invoke_logged {w real args} {
   }
   if {!$emitted && $cmd ne {}} {
     if {$rc} {
-      catch {xschem log_action "# failed: $cmd"}
+      ## issue 2371: the comment as a whole, also of a command of several lines
+      catch {xschem log_action [log_comment_text failed $cmd]}
     } elseif {![::menu_pick_begins_gesture $cmd]} {
       catch {xschem log_action $cmd}
     }
@@ -1811,7 +1813,8 @@ proc ::palette_line {note row cmd rc} {
     ## door_declined_text (xschem.tcl): a command of several lines stays a comment as a whole
     catch {xschem log_action [door_declined_text $cmd]}
   } elseif {$due == 1} {
-    if {$rc} { catch {xschem log_action "# failed: $cmd"} } else { catch {xschem log_action $cmd} }
+    ## issue 2371: a command that raised, as the menu's wrapper writes it (log_comment_text)
+    if {$rc} { catch {xschem log_action [log_comment_text failed $cmd]} } else { catch {xschem log_action $cmd} }
   }
   return
 }

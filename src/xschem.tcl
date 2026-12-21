@@ -6113,8 +6113,7 @@ proc xschem_getdata {sock} {
   if {$tcp_cmd ne {}} {
     if {$tcp_rc} {
       if {![xschem log_action -emitted]} {
-        regsub -all {\n} $tcp_cmd "\n# " tcp_cmd
-        xschem log_action "# failed: $tcp_cmd"
+        xschem log_action [log_comment_text failed $tcp_cmd]   ;# issue 2371: the one maker of the comment
       }
     } elseif {![xschem log_action -emitted]} {
       xschem log_action $tcp_cmd
@@ -8799,7 +8798,23 @@ proc door_one_command {text} {
   if {[llength $cmds] != 1} { return {} }
   return [lindex $cmds 0]
 }
-proc door_declined_text {own} {
+proc door_declined_text {own} { return [log_comment_text declined $own] }
+## Issue 2371: A COMMAND THAT IS WRITTEN AS A COMMENT IS A COMMENT AS A WHOLE, WHATEVER ITS
+## MARK. The writers of a command that raised (the menu's wrapper and a menu entry's own
+## account, action_registry.tcl; the Command palette's line; the Command window,
+## ciw_log_outcome) put their mark before the command's text as it stood: of a command of
+## several lines the first line became the comment and the lines after it stayed LIVE. A
+## replay then carried out a line the session never carried out (the second command of two,
+## where the first raised) or ended early at a line that raises again, and said nothing.
+## log_comment_text is the one maker of such a comment. `mark` is the word after the `#`
+## (failed, declined). The text is cut at its ends; a text of one line reads as it always
+## did; a text of several lines is its one command where it holds one (a note of its own
+## above it is dropped), a continuation is joined, and a `#` stands before every line that
+## is still left. The pipe's and the port's readers (stdin_repl_read, xschem_getdata), which
+## had the same substitution each, call it too. The engine's key table writes its own mark
+## before a row's script (dispatch_input_action, callback.c): those scripts are compiled in
+## and each is one line.
+proc log_comment_text {mark own} {
   set t [string trim $own]
   if {[string first \n $t] >= 0} {
     set one [door_one_command $t]
@@ -8807,7 +8822,7 @@ proc door_declined_text {own} {
     regsub -all {\\\n[ \t]*} $t { } t
     set t [string map [list \n "\n# "] $t]
   }
-  return "# declined: $t"
+  return "# $mark: $t"
 }
 proc door_press_declined {line {how declined}} {
   door_did_nothing_note   ;# issue 2359: counted for a door that is none of the wrappers below
@@ -30552,8 +30567,7 @@ proc stdin_repl_read {chan} {
   if {$rc} {
     catch {puts stderr $res}
     if {![xschem log_action -emitted]} {
-      regsub -all {\n} $cmd "\n# " cmd   ;# comment EVERY line of a multi-line construct
-      xschem log_action "# failed: $cmd"
+      xschem log_action [log_comment_text failed $cmd]   ;# issue 2371: EVERY line of a construct a comment
     }
   } elseif {![xschem log_action -emitted]} {
     xschem log_action $cmd

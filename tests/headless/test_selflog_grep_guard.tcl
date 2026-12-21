@@ -520,7 +520,7 @@ set MANIFEST {
   src/xschem.tcl {
     {log_action -reset}                               2 {stdin REPL + TCP handler dedup resets (0003)}
     {log_action -emitted}                             4 {stdin REPL + TCP handler -emitted gates (0003)}
-    {# failed: }                                      2 {stdin REPL + TCP failed-command comment form (0003)}
+    {\[log_comment_text failed \$}                    2 {stdin REPL + TCP failed-command comment form (0003), made by the one helper of such a comment (issue 2371)}
     {(?n)^\s*xschem\s+log_action\s+\[list\s+net_hilight_style_set_live\M} 2 {nhse_apply_live + delete-last-row live-commit lines, raw replay form (atom 8 / 0065)}
     {(?n)^\s*xschem\s+log_action\s+net_hilight_style_reset\M} 1 {nhse_reset live-reset line (atom 8 / 0065)}
     {(?n)^\s*xschem\s+log_action\s+\[list\s+set\s+::net_hilight_style\M} 1 {nhse_save staged-table line (atom 8 review: Save writes the staged var)}

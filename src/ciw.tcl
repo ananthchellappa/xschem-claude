@@ -839,7 +839,9 @@ proc ciw_exec {} {
 ## ordering is unit-testable without the Tk CIW widget.
 proc ciw_log_outcome {code cmd res} {
   if {$code} {
-    if {![xschem log_action -emitted]} { xschem log_action -noecho "# failed: $cmd" }
+    ## issue 2371: a typed text of several lines that raised is a comment as a whole
+    ## (log_comment_text, xschem.tcl); the error's own line follows it as before
+    if {![xschem log_action -emitted]} { xschem log_action -noecho [log_comment_text failed $cmd] }
     foreach {kind txt} $::ciw_out_pending { xschem log_action -$kind $txt }
     xschem log_action -error $res   ;# D1 (issue 0070): error output as a source-able comment
   } else {

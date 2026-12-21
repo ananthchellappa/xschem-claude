@@ -5448,7 +5448,9 @@ to a checkout this branch cannot see. Do not "reclaim" them.
 
 ~~**The next free number is 2371.**~~
 
-- **2371** and **2372** are HELD by the same driver, minted on 2026-12-21 for the first pass of the session log's later part, built in a copy: 2371 for a command that failed, which becomes a comment as a whole in the session log where only its first line was one; 2372 for what four forms did and left out of the log (the sheet's own property set through its form, a command evaluated in Tools > `Execute TCL command`, Search, the ticks of Visible layers). Do not mint them: the pointer below is past them.
+- **2371** was TAKEN on 2026-12-21: a command of several lines that raised an error was written into the session log with the mark of a failed command before its FIRST line and its later lines live (an entry of the menu bar, a menu entry that keeps its own account, a row of the Command palette, a line typed in the Command window): the log given again ended early at a line that raises again, or carried out a line the session never carried out, and said nothing. One maker of a command's comment (`log_comment_text`, `src/xschem.tcl`) puts a `#` before every line; the declined comment (`door_declined_text`) is a call of it and reads as it did; the port's and the pipe's readers call it in the place of their own two copies. Minted with both checks from this pointer (no issue file under the number in any checkout, the number in no other `NUMBERING.md` than as this pointer). Suite `tests/headless/test_failed_command_is_a_comment_as_a_whole_2371.tcl`, both lists.
+
+- **2372** is HELD by the same driver, minted on 2026-12-21 for the first pass of the session log's later part, built in a copy: for what four forms did and left out of the log (the sheet's own property set through its form, a command evaluated in Tools > `Execute TCL command`, Search, the ticks of Visible layers). Do not mint it: the pointer below is past it.
 
 ~~**The next free number is 2373.**~~
 
