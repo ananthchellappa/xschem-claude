@@ -2767,7 +2767,7 @@ if {[info exists ::has_x] && [info commands winfo] ne {}} {
   }
   g8c_raise
   check_true "G8c the confirm is up again" [winfo exists $top.confirm]
-  check "G8c focus rests on Cancel, not on the destructive button"     [test_keyboard_where $top.confirm.btns.cancel] $top.confirm.btns.cancel
+  check "G8c focus rests on Cancel, not on the destructive button"     [test_keyboard_first $top.confirm.btns.cancel] $top.confirm.btns.cancel
   check "G8c <Return> on the confirm is the DISMISSAL, not the write"     [bind $top.confirm <Return>] [list destroy $top.confirm]
   event generate $top.confirm <Return>
   update

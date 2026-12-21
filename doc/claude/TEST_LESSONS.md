@@ -1615,8 +1615,14 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   for the widget the row names and answers where the keyboard IS at the end: the widget,
   another widget, or the empty string when no window of this xschem has it; so a keyboard
   that stays elsewhere is red after the bound, as before. It never gives the keyboard (a
-  row that wants it somewhere says `focus -force` itself, before the reading) and it
-  answers the empty string at once where there is no display. Read the keyboard FIRST,
+  row that wants it somewhere says `focus -force` itself, before the reading), it
+  answers the empty string at once where there is no display, and a wait of a second or
+  more is said in a `note:` line of the suite's output. What is run inside the wait can
+  hold it longer than its bound. **Where the PRODUCT gives the keyboard back or on (a box
+  answered, a small window closed, a form opened with its field) read through
+  `test_keyboard_first <widget>`**: it waits only while NO window of this xschem has the
+  keyboard and answers the first widget it reads, so a keyboard that went to the sheet
+  first is red, as it must be (a key typed meanwhile lands there). Read the keyboard FIRST,
   into a variable, when the row's list holds other live readings (the current window, the
   window in front): they are then read after the wait, as they were read after the
   `update`. **Two things it is not for.** (1) A row that says the keyboard did NOT move,

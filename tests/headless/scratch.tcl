@@ -528,6 +528,12 @@ proc __dlga_poll {tok buttons bound_ms} {
 ##   * Otherwise it waits in the event loop, on a timer of its own that is gone
 ##     when it returns, so the product's timers and the suite watchdog above run
 ##     meanwhile. The bound is the helper's own; the watchdog is not touched.
+##     What is run inside the wait can hold it longer than its bound: a handler
+##     that waits itself (a box that stands, a `vwait` of the product) is waited
+##     out first, and one that never returns is ended by the watchdog alone.
+##   * A wait of a second or more is said, in one line `note: ...` with the
+##     widget and the time, so that a slow hand-over shows in a suite's output
+##     without a red.
 ##   * With no display (--nogui: `focus` is no command there) there is no
 ##     keyboard to wait for: the answer is the empty string, at once, no error.
 ##   * The widget must be named: an empty name is an error. A row that expects
@@ -538,9 +544,23 @@ proc __dlga_poll {tok buttons bound_ms} {
 ##     window that a late hand-over writes (`window <n> activated: <name>`) is
 ##     not this helper's either. doc/claude/TEST_LESSONS.md, section 3, has
 ##     both; the helper's own rows are tests/headless/test_keyboard_where_2370.tcl.
-proc test_keyboard_where {want {bound_ms 4000}} {
+##
+##     test_keyboard_first <widget> ?bound_ms?
+##
+## is the reading for the moment after a window has GONE (a box answered, a
+## small window closed) and the product gives the keyboard back: there a
+## keyboard that goes somewhere else first must stay red, because a key typed
+## meanwhile lands there. It waits, bounded as above, only while NO window of
+## this xschem has the keyboard, and answers the FIRST widget it reads, right
+## or wrong: <widget> is what the row expects and what the `note:` line names,
+## not what is waited for. Everything else is as above.
+##
+##     check {the keyboard is back in the list} [test_keyboard_first .libmgr.pw.lib.lb] .libmgr.pw.lib.lb
+proc test_keyboard_where {want {bound_ms 4000}} { return [__kbdw_wait where $want $bound_ms] }
+proc test_keyboard_first {want {bound_ms 4000}} { return [__kbdw_wait first $want $bound_ms] }
+proc __kbdw_wait {how want bound_ms} {
   if {$want eq {}} {
-    error "test_keyboard_where: name the widget the row expects (an empty name is not waited for)"
+    error "test_keyboard_$how: name the widget the row expects (an empty name is not waited for)"
   }
   if {![llength [info commands focus]]} { return {} }
   if {![info exists ::__kbdw_n]} { set ::__kbdw_n 0 }
@@ -549,12 +569,16 @@ proc test_keyboard_where {want {bound_ms 4000}} {
   while 1 {
     set at {}
     catch {set at [focus -displayof .]}
-    if {$at eq $want || [clock milliseconds] - $t0 >= $bound_ms} { break }
+    set dt [expr {[clock milliseconds] - $t0}]
+    if {$at eq $want || ($how eq {first} && $at ne {}) || $dt >= $bound_ms} { break }
     set $tick 0
     after 50 [list set $tick 1]
     vwait $tick
   }
   unset -nocomplain $tick
+  if {$dt >= 1000} {
+    puts "note: test_keyboard_$how waited $dt ms for the keyboard in $want (it is in [expr {$at eq {} ? {no window of this xschem} : $at}])"
+  }
   return $at
 }
 

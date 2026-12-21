@@ -201,7 +201,7 @@ group T {
     set rc [catch {xschem descend -fallback} r]
     catch {after cancel $::t_kb_after}
     update
-    set kb_after [test_keyboard_where .libmgr.pw.lib.lb]
+    set kb_after [test_keyboard_first .libmgr.pw.lib.lb]
     check "T4 EVERY BOX (issue 2227): the question about a cell's own schematic asked with the keyboard in the Library Manager's list: its box has the keyboard, the key `n` answers No (the window stays on the bench), and when the box has gone the keyboard is back in the Library Manager's list (raised; the widget with the keyboard before; the boxes: title, the widget with the keyboard; where the window is; the widget with the keyboard after)" \
       [list $rc $was $::t_kb [at] $kb_after] [list 0 .libmgr.pw.lib.lb [list [list $OWN_TITLE .dialog]] {0 tb.sch} .libmgr.pw.lib.lb]
     catch {destroy .libmgr}
