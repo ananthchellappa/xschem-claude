@@ -41,6 +41,9 @@
 #   W3 W4     the road itself: the box up with the keyboard in the line, `y` and Return typed
 #             there, then No: no background error (Tk makes its `Application Error` box of
 #             one), the door's one sentence and no other; W4: the session's log too
+#   C2 W5     the rows' own reading: the keyboard handed over late is waited for, and one that
+#             does not come is read where it is; the line that says which window became
+#             active is in the Command window and is no line of a row
 #   E1        the Edit Properties form up: the question cannot be asked, the replay is not
 #             started and the sentence names the form
 #   E2        a second press of the menu's entry while the first one's question stands: not
@@ -313,11 +316,20 @@ proc kbd_at {w} {
   }
   return [focus -displayof .]
 }
-# where the keyboard is once it has settled (while the window manager hands it over after a
-# box, it is for a moment in no window of xschem): bounded
-proc kbd_now {} {
+# where the keyboard is once it has settled: while the window manager hands it over after a
+# box it is for a moment in no window of xschem, and on a loaded machine it can be in another
+# window of xschem first. Given the widget a row expects, the wait goes on until the keyboard
+# is there (bounded by ::T_KBD_MS); what comes back is where the keyboard IS at the end, so a
+# keyboard that stays elsewhere is read as elsewhere.
+set ::T_KBD_MS 4000
+proc kbd_now {{want {}}} {
   set t0 [clock milliseconds]
-  while {[focus -displayof .] eq {} && [clock milliseconds] - $t0 < 2000} { set ::t_w 0 ; after 100 {set ::t_w 1} ; vwait ::t_w }
+  set bound [expr {$want eq {} ? 2000 : $::T_KBD_MS}]
+  while {[clock milliseconds] - $t0 < $bound} {
+    set f [focus -displayof .]
+    if {$f ne {} && ($want eq {} || $f eq $want)} { break }
+    set ::t_w 0 ; after 100 {set ::t_w 1} ; vwait ::t_w
+  }
   return [focus -displayof .]
 }
 # every window of this xschem: {its sheet, modified, wires}, sorted; the first window is in front after it
@@ -339,10 +351,13 @@ proc ::t_my_door {f} { return [replay_action_log_run $f] }
 set UNDERWAY "A command is still under way (a box may be waiting for its answer): answer it first. This line was not carried out."
 # every line the Command window gained since said_mark; how often it says the sentence of a
 # second Return, and the tags (the colour) of that sentence
+# (the line that says which window became active, `window <n> activated: <name>`, is written
+#  when the window manager hands the keyboard over, and on a loaded machine that can be after
+#  a row's mark: it is no line of what a row did, and is left out here)
 proc pane {} {
   if {!($::GUI && [winfo exists .ciw.l.t])} { return {} }
   set out {}
-  foreach l [split [.ciw.l.t get $::T_CIW0 end-1c] \n] { if {$l ne {}} { lappend out $l } }
+  foreach l [split [.ciw.l.t get $::T_CIW0 end-1c] \n] { if {$l ne {} && ![regexp {^window [0-9]+ activated: } $l]} { lappend out $l } }
   return $out
 }
 proc w_count {} { set n 0 ; foreach l [pane] { if {$l eq $::UNDERWAY} { incr n } } ; return $n }
@@ -420,7 +435,7 @@ if {!$GUI} {
   set r [replay_action_log_run $LOGW]
   check "N1 WITHOUT A DISPLAY the door is not asked and replays as before (the door's answer; calls of ask_save; the sheet, modified, wires, R2, the last line ran, -)" \
     [list $r $::ASKS [st]] [list 1 0 {tb.sch 1 1 0 1 0}]
-  puts "skip: S7 S8 S9 S10 S11 A1 A2 A3 A4 A5 A6 T1 T2 A7 A8 P1 P2 X1 A9 A10 A11 A12 A13 A14 A17 A18 A19 C1 W1 W2 W3 E1 E2 A15 A16 K1 L1 L2 L3 W4 H1 H2 H3 H4 H5 P3 the door given by the menu's entry or by a typed line (no display: no menu, no Command window, no box; the door replays as before, row N1)"
+  puts "skip: S7 S8 S9 S10 S11 A1 A2 A3 A4 A5 A6 T1 T2 A7 A8 P1 P2 X1 A9 A10 A11 A12 A13 A14 A17 A18 A19 C1 C2 W1 W2 W3 W5 E1 E2 A15 A16 K1 L1 L2 L3 W4 H1 H2 H3 H4 H5 P3 the door given by the menu's entry or by a typed line (no display: no menu, no Command window, no box; the door replays as before, row N1)"
 } else {
 
 # ---- never asked, TYPED: a file given to `source`, a designer's proc ----------------------
@@ -604,8 +619,23 @@ catch {wm deiconify .ciw} ; catch {raise .ciw} ; update
 set was [kbd_at .ciw.c.e]
 set r [typed {click:No} "replay_action_log_run $LOGW"]
 check "C1 WITH THE KEYBOARD IN THE COMMAND WINDOW'S LINE (where a typed line leaves it) the box does not take it, as no box of ask_save takes it from a line of text: it is answered by a click; No: nothing carried out, and the keyboard is still in the line (the widget with the keyboard before; the boxes: the keyboard is in the line while the box is up; the widget with the keyboard after; the sheet ...; the sentences)" \
-  [list $was [lindex $r 1] [kbd_now] [st] [said]] \
+  [list $was [lindex $r 1] [kbd_now $was] [st] [said]] \
   [list .ciw.c.e [list [list {Replay action log} [words tb.sch] {Yes No} No .ciw.c.e click:No]] .ciw.c.e {tb.sch 1 0 0 0 0} [list [format $NOT $LOGW]]]
+
+# (the reading itself: a keyboard handed over late is waited for; a keyboard that does not
+#  come is read where it is, and only after the bound)
+#  (the late hand-over asks again until the keyboard is there, and no longer once the row has
+#   read it: ::T_LATE)
+proc t_kbd_late {w n} { if {!$::T_LATE} return ; catch {focus -force $w} ; if {[focus -displayof .] ne $w && $n > 0} { after 200 [list t_kbd_late $w [expr {$n - 1}]] } }
+kbd_at .drw
+set ::T_LATE 1 ; after 600 {t_kbd_late .ciw.c.e 12}
+set c2a [kbd_now .ciw.c.e]
+set ::T_LATE 0
+#  (asked for at a widget that never gets the keyboard, so that the row does not hang on
+#   where the window manager leaves it)
+set ::T_KBD_MS 1200 ; set t0 [clock milliseconds] ; set c2b [kbd_now .t_never] ; set c2t [expr {[clock milliseconds] - $t0 >= 1200}] ; set ::T_KBD_MS 4000
+check "C2 THE ROWS' OWN READING OF THE KEYBOARD: handed to the Command window's line a while after it was asked for, it is read there; asked for at a widget that never gets it, the answer is the widget that has it, and only after the wait's bound (read after the late hand-over; the answer is the widget with the keyboard; the bound was waited)" \
+  [list $c2a [expr {$c2b eq [focus -displayof .] && $c2b ne {.t_never}}] $c2t] [list .ciw.c.e 1 1]
 
 # ---- one line at a time: a second Return while a typed line is under way ------------------
 foreach {row err what first_says} {
@@ -629,6 +659,15 @@ foreach {row err what first_says} {
 }
 check "W3 THE ROAD OF THE REHEARSAL: unsaved work, the keyboard in the Command window's line, the door's command typed there; WHILE THE BOX STANDS `y` AND RETURN ARE TYPED (they land in the line), then a click on No: NO BACKGROUND ERROR (Tk makes its `Application Error` box of one), the `y` is still in the line and not in the history, the sentence of a second Return is said once, the door says its one sentence and NOT that the typed line held more than the replay, nothing is carried out (the widget with the keyboard before; the one box at each of its two answers; the text in the line right after the second Return; the background errors; the sheet ...; the door's sentences; the sentence of a second Return: how often, its colour; the text in the line; the history's last line; `puts`)" \
   [w_road] [w_road_exp]
+
+# (the reading itself: the line that says which window became active, written after a row's
+#  mark, is in the Command window and is no line of the row)
+said_mark
+set law [expr {[info exists ::last_active_window] ? [list $::last_active_window] : {}}]
+notify_window_active 99 t_late
+if {[llength $law]} { set ::last_active_window [lindex $law 0] } else { unset -nocomplain ::last_active_window }
+check "W5 THE ROWS' OWN READING OF THE COMMAND WINDOW: the line that says which window became active (the window manager hands the keyboard over when it will), written after a row's mark, is in the Command window and is not among the row's lines (the line is in the window; the row's lines)" \
+  [list [expr {[string first {window 99 activated: t_late} [.ciw.l.t get $::T_CIW0 end-1c]] >= 0}] [pane]] [list 1 {}]
 
 # ---- a form up: the question cannot be asked ----------------------------------------------
 fresh ; del R2 ; kbd_at .drw
@@ -664,7 +703,7 @@ fresh ; del R2
 set was [kbd_at $LB]
 set r [mdoor {key:Escape} $LOGW]
 check "A15 THE KEYBOARD AFTER THE BOX IS WHERE IT WAS: asked with the keyboard in the Library Manager's list (as after every start in the user's form), the box has the keyboard, Escape answers No, and then the keyboard is in the Library Manager's list again (the widget with the keyboard before; the boxes; the widget with the keyboard after)" \
-  [list $was [lindex $r 1] [kbd_now]] [list $LB [box1 tb.sch key:Escape] $LB]
+  [list $was [lindex $r 1] [kbd_now $was]] [list $LB [box1 tb.sch key:Escape] $LB]
 
 # ---- after Yes the refusal of a replayed `xschem exit force` stands -----------------------
 fresh ; del R2 ; kbd_at .drw

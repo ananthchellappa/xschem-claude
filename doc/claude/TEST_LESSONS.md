@@ -3173,6 +3173,17 @@ fullscreen <window>` acted on the current window whatever name it was given.
     box, found in `.drw`): red once in five runs of the suite alone on a clean tree, green
     in the other four and five times of five in a copy that did not touch the row. Nothing
     was changed.
+    2026-12-20 and 21: the same suite, byte for byte, red once each in two whole T1 runs of
+    another tree on a loaded machine: row `C1` as above, and row `W1` with one line more
+    among the Command window's lines, `window 1 activated: CIW`. `notify_window_active`
+    writes that line when the window manager hands the keyboard over, which was after the
+    row's mark. The suite's reading was repaired, not the rows' facts: `pane` leaves that
+    line out, and `kbd_now <widget>` waits, bounded, for the widget a row expects before it
+    answers where the keyboard IS; rows `W5` and `C2` hold both. Whether `.drw` was a state
+    on the way or the last state is not known: a `C1` red after this wait means that the
+    keyboard STAYED in the drawing window, and that is a fault of the hand-back, not of
+    the row. A row that compares every line of the Command window since a mark gets that
+    line too, whenever a window of the session becomes the active one meanwhile.
   - 2026-12-19, two observations in one whole T1 (the display lane, with the machine's
     load at 6 to 7): `test_ase_stopped_run_and_exit_1964`, row `X6` (xschem ended by
     `kill <pid>` during a campaign's point with a number of a foreign process on its list:
