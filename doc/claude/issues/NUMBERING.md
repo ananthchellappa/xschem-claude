@@ -5454,7 +5454,9 @@ to a checkout this branch cannot see. Do not "reclaim" them.
 
 ~~**The next free number is 2373.**~~
 
-- **2373** and **2374** are HELD by the same driver, minted on 2026-12-21 for the second and third pass of the session log's later part, built in a copy: 2373 for forms that were left and for menu picks that come back with a thing in hand (what the pick's line says then); 2374 for menu picks that only bring up a window to look at, and the Library Manager's opening. Do not mint them: the pointer below is past them.
+- **2373** was TAKEN on 2026-12-21: twelve entries of the menu bar wrote their own command, the opening of a form or of a placement, into the session log whatever came of it: the header's text, File > `Reload`, the layer's colour, Tools > `Search` and `Make symbol from schematic` left by Cancel, Escape or their window (the log given again stood at the form and waited), and Tools > `Insert text`, the image, File > `Merge`, the net labels, the pin's and the wire label's form before the line of what was put down (given again the opening waited at a form or a chooser, left a label on the pointer or left the form up). A form that was left now tells the wrapper of its press and leaves the comment of a door that did nothing (`form_left_tells`); a pick that is back with a thing in hand or with its placing form up writes no line, and back with nothing the comment (`::menu_pick_places`, `::menu_pick_holds`); the image's start marks the window for the selection it lets go. File: `2373-a-form-that-was-left-and-a-pick-with-a-thing-in-hand-leave-no-opening-line.md`.
+
+- **2374** is HELD by the same driver, minted on 2026-12-21 for the third pass of the session log's later part, built in a copy: for menu picks that only bring up a window to look at, and the Library Manager's opening. Do not mint it: the pointer below is past it.
 
 **The next free number is 2375.**
 

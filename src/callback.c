@@ -5084,6 +5084,9 @@ static int log_placed_image(void)
   my_snprintf(x2b, S(x2b), "%.16g", r->x2);
   my_snprintf(y2b, S(y2b), "%.16g", r->y2);
   my_snprintf(nb, S(nb), "%d", n);
+  /* issue 2373: the first line below lets the selection go when it is given again, so the
+   * start that let it go (the `add_image` arm of xschem()) needs no line of its own */
+  start_let_go_put_down();
   log_action("xschem unselect_all");
   if(n > 0) log_action("xschem getprop rect %d %d flags", c, n - 1);
   if(cur != c) log_action("xschem set rectcolor %d", c);

@@ -10942,6 +10942,23 @@ startup_quiz::add form-cancel-leaves-the-sheet-property {
          && [P_body ::sheet_prop_write {xschem set $kind $text}]}
 }
 
+# issue 2373: a form that was left, and a pick that is back with a thing in hand, leave no
+# line that opens the form again.
+startup_quiz::add log-pick-in-hand-writes-no-opening {
+  type tf  kind myth  topic {Session log: forms}
+  q   {You pick Tools > Insert text, type a text and put it down. The session log holds the
+       line that opens the text's form, so the log given again waits at that form.}
+  ok  false
+  why {The pick writes no line of its own when it is back with the text in hand: the log
+       holds the text's own line (xschem text ...), which places it again and asks nothing.
+       The same for an image, File > Merge and the net labels. A form that was left (Search,
+       Reload, the header's text) leaves a comment, # declined: (issue 2373).}
+  proof {[P_proc ::menu_pick_places] && [P_proc ::menu_pick_holds]
+         && [P_body ::menu_invoke_logged {[::menu_pick_places $cmd]}]
+         && [P_body ::form_left_tells {door_press_declined $line}]
+         && [P_body ::property_search {form_left_tells property_search}]}
+}
+
 # issue 2372: what four forms did reaches the session log.
 startup_quiz::add log-four-forms-write-what-they-did {
   type tf  kind myth  topic {Session log: forms}

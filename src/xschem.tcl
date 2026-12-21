@@ -4519,6 +4519,10 @@ proc update_schematic_header {} {
     ## another tab came in front while the form waited: its header is not written
     if {[xschem get window_number] ne $own_} { catch {form_other_tab_say {Header text}} ; return }
     xschem set header_text $tctx::retval
+  } else {
+    ## issue 2373: the form was left (Cancel, Escape, its window's close), or none was made
+    ## because a form of the same Tk name stands (text_line_legacy)
+    catch {form_left_tells update_schematic_header}
   }
 }
 
@@ -8841,6 +8845,25 @@ proc door_press_declined {line {how declined}} {
       if {$how eq {nothing}} { catch {xschem log_action -nothing} } else { catch {xschem log_action [door_declined_text $own]} }
     }
   }
+}
+## Issue 2373: A FORM THAT WAS LEFT TELLS THE WRAPPER OF ITS PRESS. Five entries of the menu bar
+## open a form and act on its answer in their own proc: Properties > `Edit Header/License text`
+## (update_schematic_header), File > `Reload` (action_reload, action_registry.tcl), View >
+## `Change current layer color` (change_color), Tools > `Search` (property_search) and Symbol >
+## `Make symbol from schematic` (make_symbol_dialog). Left by Cancel, by Escape or by its
+## window's close the form did nothing, and the menu's wrapper wrote the entry's command, the
+## OPENING of the form, live: given again with a display it stood at the form and waited for
+## a person, and with none it stopped the replay or went on with nothing done. Each of the five
+## now calls this proc on the arm where it finds its form left, once the form is gone: the
+## wrapper is told as every door tells it (door_press_declined) and the menu's entry leaves
+## the comment `# declined: <its command>`. `line` is the entry's command, or its first word
+## where the entry hands it an argument. An answered form writes what it wrote. Nothing is
+## told for a line typed in the Command window (it is written as typed), and a press that no
+## wrapper writes (a key, the toolbar) writes what it wrote.
+proc form_left_tells {line} {
+  if {[lindex [door_press_wrapper] 0] eq {ciw_exec}} { return }
+  door_press_declined $line
+  return
 }
 ## Issue 2253: A WAY DOWN TYPED BY NAME THAT DID NOT GO DOWN IS NO LIVE LINE. `xschem descend
 ## -inst <name>` typed in the Command window on a device that is no block answers 0, and the
@@ -13984,7 +14007,8 @@ proc make_symbol_dialog {schpath} {
     return
   }
   set ans [ask_symbol_view $schpath]
-  if {$ans eq {}} return                       ;# user cancelled
+  ## issue 2373: the form was left: the wrapper of the press is told (form_left_tells)
+  if {$ans eq {}} { catch {form_left_tells make_symbol_dialog} ; return }
   lassign $ans view action
   set sympath [symbol_view_path $schpath $view]
   switch -- $action {
@@ -15280,16 +15304,25 @@ proc about {} {
 ## wrapper finds a line written and adds none of its own, as at every form whose answer is a
 ## line.
 proc property_search_line {how select token value} {
+  set ::property_search_made 1
   catch {xschem log_action [list xschem search $how $select $token $value]}
   return
 }
+## Issue 2373: A SEARCH FORM THAT WAS LEFT WITH NO SEARCH MADE TELLS THE WRAPPER OF ITS PRESS
+## (form_left_tells): by Cancel, by Escape or by its window's close, and where no form was made
+## because a form of the same Tk name stands (the property form, a text's form, this form
+## itself: none holds a grab, so the menu bar stays live); that form then comes to the front.
+## A form that made a search and was then left has that search's line (property_search_line)
+## and tells nothing.
 proc property_search {} {
   global search_value search_found
   global search_exact search_case
   global search_select
   global custom_token OS
 
+  if {[winfo exists .dialog]} { catch {raise .dialog} ; catch {form_left_tells property_search} ; return }
   set search_found 0
+  set ::property_search_made 0
   while { !$search_found} {
     if { [winfo exists .dialog] } return
     set waitmark [xschem wait_mark]   ;# issue 1963: see execute_wait
@@ -15354,6 +15387,7 @@ proc property_search {} {
     tkwait window .dialog
     xschem wait_unmark $waitmark
   }
+  if {!$::property_search_made} { catch {form_left_tells property_search} }
   return {}
 }
 
@@ -16380,6 +16414,9 @@ proc change_color {} {
     append savedata "set light_colors {$light_colors}\n"
     append savedata "set dark_colors {$dark_colors}\n"
     write_data $savedata ${USER_CONF_DIR}/colors
+  } else {
+    ## issue 2373: the chooser was left: the wrapper of the press is told (form_left_tells)
+    catch {form_left_tells change_color}
   }
   xschem wait_unmark $busy_mark_
 }

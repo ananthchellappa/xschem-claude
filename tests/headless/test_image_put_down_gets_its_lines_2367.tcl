@@ -288,11 +288,12 @@ check "N5-2367 THE READING LINE FIRST AND THE PLACE THERE (written by hand: an i
 if {!$GUI} {
   puts "skip: P-2367 S-2367 G-2367 Q-2367 B-2367 M-2367 an image put down by a hand in a second xschem on the display (no display: the menu, the palette and the pointer are the display's)"
 } elseif {[catch {
-  # what each door leaves before the image's lines, as before this issue: the menu's wrapper
-  # writes the entry's command, and the put-down gives that start up before its own lines
-  set BEFORE {menu {{xschem add_image} {xschem abort_operation 1}} palette {}}
-  # how often the chooser is asked when that log is given again: the menu's line asks
-  set ASKS {menu 1 palette 0}
+  # what each door leaves before the image's lines: nothing. Since issue 2373 the menu's
+  # pick, back with the image in hand, writes no line of its own (it wrote the entry's
+  # command, and the put-down then gave that start up before its own lines)
+  set BEFORE {menu {} palette {}}
+  # how often the chooser is asked when that log is given again: never
+  set ASKS {menu 0 palette 0}
   foreach d {menu palette} {
     set r [child s_$d gui 1 "session $d\nleave"]
     set l [line_of $r s]
@@ -308,8 +309,8 @@ if {!$GUI} {
       [list [lindex $r 0] [lreplace [lrange [line_of $r again] 1 end] 1 1]] [list 0 [list 0 $ONEIMG0 {{rect 2 0}} 0 4 $AT]]
   }
   set r [child rd_menu_file gui 0 "rep \[list again {*}\[again \[file join \$fx dot.png\]\]\]\nleave" [file join $S again_menu.log]]
-  check "P-2367-menu-answered THE MENU SESSION'S LOG GIVEN AGAIN, THE CHOOSER ANSWERED WITH THE FILE: the image taken in hand is given up by the log's own line and the lines make the one image ({status; {raised; times the chooser was asked; the image layer's rectangles; selected; rectangles of layer 4; the current layer; the coordinates}})" \
-    [list [lindex $r 0] [lrange [line_of $r again] 1 end]] [list 0 [list 0 1 $ONEIMG1 {{rect 2 0}} 0 4 $AT]]
+  check "P-2367-menu-answered THE MENU SESSION'S LOG GIVEN AGAIN WITH AN ANSWER AT HAND FOR A CHOOSER: no chooser comes (the log holds no line that opens one) and the lines make the one image ({status; {raised; times the chooser was asked; the image layer's rectangles; selected; rectangles of layer 4; the current layer; the coordinates}})" \
+    [list [lindex $r 0] [lrange [line_of $r again] 1 end]] [list 0 [list 0 0 $ONEIMG1 {{rect 2 0}} 0 4 $AT]]
 
   ## S: a rectangle of layer 4 is the selection when the door is taken
   set r [child sel gui 1 {

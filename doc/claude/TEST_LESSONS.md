@@ -2031,6 +2031,18 @@ fullscreen <window>` acted on the current window whatever name it was given.
   place lies and the final one does not, and reads the current window, the keyboard and `wm stackorder`
   (rows G2345-N1 to G2345-N3 of `test_fullscreen_own_window_2345`). Where the pointer rests is part of the
   scene: say it in the row, do not leave it to the last row's place.
+- **Tk's file chooser is kept, withdrawn, for its next use: "the windows that are new" must be asked of the
+  MAPPED windows.** `tk_getOpenFile` withdraws `.__tk_filedialog` when it is answered and maps the same window
+  again at the next call. A helper that remembered `winfo children .` before a pick and took for the form
+  "a toplevel that was not there" found the chooser the first time and never again: the second pick of the
+  entry in one xschem had nobody at its chooser, and the step stood until the child's `timeout`. List only
+  windows for which `winfo ismapped` holds, before and after (`tops` of
+  `test_left_form_and_thing_in_hand_2373`). Tk's colour chooser is destroyed at its end and did not show it.
+- **A reader that drops every comment goes blind where an opening line becomes a comment.** Rows that read
+  "the line of the entry that waited" through such a reader turned empty, not wrong, when the entry began to
+  leave the comment of a door that did nothing; they read through a reader that keeps that one comment
+  (`segd` of `test_menu_tick_value_in_log_2327`). Before a change turns a live line into a comment, grep the
+  suites for readers that filter on the first character.
 
 ## 4. `xschem` command and data traps
 

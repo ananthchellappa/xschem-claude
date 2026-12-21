@@ -182,9 +182,14 @@ proc action_reload {} {
     # goes with them once the reload has given the sheet (reload_discard_backup, xschem.tcl,
     # which runs `xschem reload`)
     # action-log: the reload branch self-logs (0062) -- no line here, or the
-    # confirmed reload would be recorded twice; the cancelled case never
-    # reaches the branch so it still leaves no line (the menu row is nolog)
+    # confirmed reload would be recorded twice
     reload_discard_backup
+  } else {
+    ## issue 2373: the question was left (No, Escape, its window's close), or another sheet
+    ## came in front while it stood: nothing was reloaded. The wrapper of every menu pick
+    ## wrote this entry's command, the opening of the question, live; it is told that the
+    ## door did nothing (form_left_tells, xschem.tcl)
+    catch {form_left_tells action_reload}
   }
 }
 
@@ -1070,6 +1075,44 @@ proc ::menu_pick_begins_gesture {cmd} {
   return [regexp {^\s*xschem\s+(wire|snap_wire|line(\s+gui)?|rect|polygon|arc|circle|zoom_box|(move|copy)_objects(\s+(stretch|kissing))*)\s*$} $cmd]
 }
 
+# issue 2373: A PICK THAT IS BACK WITH A THING IN HAND, OR WITH ITS PLACING FORM UP, WRITES NO
+# LINE OF ITS OWN. Tools > `Insert text` and `Insert JPG/PNG/SVG image`, File > `Merge`, and
+# Symbol > `Place net wire label`, `Place schematic input port`, `Place schematic output
+# port`, `Place symbol pin` and `Add Wire Label` ask what to place and come back with it on
+# the pointer, or with the form up that places it. The wrapper wrote the entry's command, the
+# OPENING, and what was put down wrote its own line after it (`xschem text ...`, an image's
+# lines, `xschem paste <x> <y> -file <file>`, `xschem instance ...`): given again the opening
+# waited at the text's form or at a file chooser, left a label on the pointer with nobody at
+# it, or left the form up. These commands, and no other, are measured where the command is
+# back and has written no line (menu_pick_holds):
+#  - a thing is in hand, or the command's placing form is up: no line. The start is then no
+#    line of the log, as a start by its key is none: what is put down writes its line alone,
+#    Escape gives the thing up with no line, and where the pick let a selection go the engine
+#    writes the line of that before the next line (start_let_go_note(), save.c). The wait for
+#    a wrapper's line is ended as an event of the drawing area ends it (`xschem log_action
+#    -reset inside`): a line that somebody else writes next is not taken for the start's.
+#  - nothing is in hand and no form is up (the text's form, the chooser or the Merge form
+#    was left; a view that takes no label): the comment of a door that did nothing, `#
+#    declined: <command>` (door_declined_text, xschem.tcl).
+# The Command palette's row of such a command leaves the same (palette_line_due). A line
+# typed in the Command window is still written as typed. Tools > `Grab screen area` is not
+# in the list and keeps its line.
+proc ::menu_pick_places {cmd} {
+  return [regexp {^\s*xschem\s+(place_text|add_image|merge|net_label\s+[0-3]|add_symbol_pin|add_wire_label)\s*$} $cmd]
+}
+## what such a pick is back with: 1 a thing in hand (the window's ui_state, the selection's
+## bit left out) or the command's own placing form up; 0 nothing
+proc ::menu_pick_holds {cmd} {
+  set hand 0
+  catch {set hand [xschem get ui_state]}
+  if {($hand & ~8) != 0} { return 1 }
+  if {![llength [info commands winfo]]} { return 0 }
+  foreach {verb form} {add_symbol_pin .addpin add_wire_label .addlabel} {
+    if {[lindex $cmd 1] eq $verb && [winfo exists $form]} { return 1 }
+  }
+  return 0
+}
+
 # issue 2327: A LINE OF TK'S OWN DIALOGS IS NO LINE OF THE LOG. Every menu that is made goes
 # through the wrapper below, the two menus of Tk's file and folder choosers included (`Files
 # of type:`, whose entries call `::tk::dialog::file::SetFilter <window> <type>`, and
@@ -1365,6 +1408,15 @@ proc ::menu_invoke_logged {w real args} {
     if {$rc} {
       ## issue 2371: the comment as a whole, also of a command of several lines
       catch {xschem log_action [log_comment_text failed $cmd]}
+    } elseif {[::menu_pick_places $cmd]} {
+      ## issue 2373: a pick that is back with a thing in hand or with its placing form up
+      ## writes no line and ends the wait for one; back with nothing, it leaves the comment
+      ## of a door that did nothing (menu_pick_places)
+      if {[::menu_pick_holds $cmd]} {
+        catch {xschem log_action -reset inside}
+      } else {
+        catch {xschem log_action [door_declined_text $cmd]}
+      }
     } elseif {![::menu_pick_begins_gesture $cmd]} {
       catch {xschem log_action $cmd}
     }
@@ -1800,6 +1852,10 @@ proc ::palette_line_due {note row cmd} {
   }
   if {[::palette_line_door_did_nothing $doors0]} { return 2 }
   if {[::menu_pick_begins_gesture $cmd]} { return 0 }
+  ## issue 2373: a command that takes a thing in hand or brings its placing form up leaves
+  ## what a pick of its menu entry leaves (menu_pick_places): nothing where it is back with
+  ## the thing or the form, the comment where it is back with nothing
+  if {[::menu_pick_places $cmd]} { return [expr {[::menu_pick_holds $cmd] ? 0 : 2}] }
   if {$::palette_line_waits != $waits0} { return 0 }
   set hand $hand0
   catch {set hand [xschem get ui_state]}

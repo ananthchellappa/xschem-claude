@@ -807,7 +807,9 @@ seq $steps
   # data, the netlist, the session log's lines, a click and Ctrl-a on the sheet after), as
   # measured on the tree before this issue with nothing else open; the sheet's form has
   # had lines of its own since issue 2372. `left`: the log's lines of a form that was asked
-  # for and left.
+  # for and left: since issue 2373 the comment of a door that did nothing, where the form's
+  # entry of the menu bar wrote its own command. A text put down has had its own line alone
+  # since then (the pick that is back with the text in hand writes none).
   # (issue 2372: the sheet's form writes its undo point, the sheet's mark and the property)
   set ::SHEET_LINES [list {xschem push_undo} {xschem set_modify 1} {xschem set schprop {.param keep=1 byhand=1}}]
   proc exp_of {form row} {
@@ -816,9 +818,9 @@ seq $steps
       sheet  [list [lreplace [lreplace $D0 0 0 {.param keep=1 byhand=1}] 4 4 1] {0 1 1} $::SHEET_LINES {1 3}] \
       header [list [lreplace [lreplace $D0 1 1 byhand] 4 4 1] {1 1 1} [list {xschem set header_text byhand}] {1 3}] \
       wire   [list [lreplace [lreplace $D0 2 2 {byhand=1\nlab="#net1"}] 4 4 1] {1 1 1} [list {xschem select_at N N -pick N} {xschem setprop wire 0 allprops {byhand=1\nlab="#net1"}}] {1 3}] \
-      text   [list [lreplace [lreplace $D0 3 3 {1 byhand}] 4 4 1] {1 1 1} [list {xschem place_text} {xschem abort_operation 1} {xschem text 50 150 0 0 byhand {} N 1 selected}] {1 4}]]
+      text   [list [lreplace [lreplace $D0 3 3 {1 byhand}] 4 4 1] {1 1 1} [list {xschem text 50 150 0 0 byhand {} N 1 selected}] {1 4}]]
     lassign $OWN($form) own nl lines ans
-    set left [dict get [list sheet {} header [list update_schematic_header] wire {} text [list {xschem place_text}]] $form]
+    set left [dict get [list sheet {} header [list {# declined: update_schematic_header}] wire {} text [list {# declined: xschem place_text}]] $form]
     set typed [list {typed 1}]
     switch -- $row {
       a1 { return [list {1 3} $D0 $D0 {1 1 1} $left {} {1 3} {}] }
@@ -970,9 +972,9 @@ seq $steps
     1 close ok     "the form closed by its window; THE HEADER FORM LEFT BY ITS OK: the header text is what was typed, the sheet's property is as it was" \
       [list {1 3} $D0 [lreplace [lreplace $D0 1 1 byhand] 4 4 1] {1 1 1} {{xschem set header_text byhand}} [list {typed-into-the-first 0} {the-first-form-still-waits 1} {typed 1} {forms-that-raised 0}] {1 3} {}] \
     2 close cancel "the form closed by its window; THE HEADER FORM LEFT BY ITS Cancel: the header text and the sheet's property are as they were, the sheet is not edited" \
-      [list {1 3} $D0 $D0 {1 1 1} [list update_schematic_header] [list {typed-into-the-first 0} {the-first-form-still-waits 1} {typed 1} {forms-that-raised 0}] {1 3} {}] \
+      [list {1 3} $D0 $D0 {1 1 1} [list {# declined: update_schematic_header}] [list {typed-into-the-first 0} {the-first-form-still-waits 1} {typed 1} {forms-that-raised 0}] {1 3} {}] \
     3 ok    cancel "an edit typed into the form and the form left by ITS OWN OK; THE HEADER FORM LEFT BY ITS Cancel: the sheet's property is what was typed into its form, the header text is as it was" \
-      [list {1 3} $D0 [lreplace [lreplace $D0 0 0 {.param keep=1 byhand=1}] 4 4 1] {0 1 1} [list update_schematic_header {xschem push_undo} {xschem set_modify 1} {xschem set schprop {.param keep=1 byhand=1}}] [list {typed-into-the-first 1} {the-first-form-still-waits 1} {typed 1} {forms-that-raised 0}] {1 3} {}] \
+      [list {1 3} $D0 [lreplace [lreplace $D0 0 0 {.param keep=1 byhand=1}] 4 4 1] {0 1 1} [list {# declined: update_schematic_header} {xschem push_undo} {xschem set_modify 1} {xschem set schprop {.param keep=1 byhand=1}}] [list {typed-into-the-first 1} {the-first-form-still-waits 1} {typed 1} {forms-that-raised 0}] {1 3} {}] \
   ] {
     if {![wanted F-2369-$n]} continue
     set F [child f$n gui [string map [list @HOW@ $how @FIRST@ $first] {

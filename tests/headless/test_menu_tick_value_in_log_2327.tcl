@@ -557,6 +557,16 @@ proc seg {lines name} {
     }
     return [live $o]
 }
+# the same, with the comment of a door that did nothing kept among the live lines (issue 2373:
+# an entry whose form was left writes that comment where it wrote its own command)
+proc segd {lines name} {
+    set o {} ; set in 0
+    foreach l $lines {
+        if {[string match {# pick: *} $l]} { set in [expr {$l eq "# pick: $name"}] ; continue }
+        if {$in && ([string index [string trim $l] 0] ne {#} || [string match {# declined: *} [string trim $l]])} { lappend o [string trim $l] }
+    }
+    return $o
+}
 
 group L {
     if {!$GUI} {
@@ -670,31 +680,33 @@ group L {
 
         # a pick made while another entry's form waits
         proc steps_of {name} { if {[dict exists $::P $name]} { return [dict get [dict get $::P $name] steps] } ; return (no-pick) }
+        # (issue 2373: an entry whose form was left writes the comment of a door that did
+        # nothing where it wrote its own command)
         foreach {name what line} {
-            F1 {Tools > `Search`} property_search
-            F2 {File > `Merge`} {xschem merge}
-            F3 {Properties > `Edit Header/License text`} update_schematic_header
+            F1 {Tools > `Search`} {# declined: property_search}
+            F2 {File > `Merge`} {# declined: xschem merge}
+            F3 {Properties > `Edit Header/License text`} {# declined: update_schematic_header}
         } row {I1 I2 I3} {
-            set lines [seg $log $name]
+            set lines [segd $log $name]
             check "S2327-$row A TICK MADE WHILE ANOTHER ENTRY'S FORM WAITS ($what picked, its form up with no grab; Options > `Transparent SVG background` picked meanwhile; the form left by `Cancel`): the log holds the tick's line and then the line of the entry that waited, once (the tick changed the setting with no grab held, then the form was left; nothing was still up; the lines)" \
                 [list [lrange [steps_of $name] 0 0] [lindex [steps_of $name] 1 0] [pk $name still-up] [lrange $lines 1 end] [string match {set ::transparent_svg ?} [lindex $lines 0]]] \
                 [list {{tick 1 grab {}}} leave {} [list $line] 1]
         }
         check "S2327-I4 A SECOND ENTRY'S FORM INSIDE THE FIRST'S, THE SECOND LEFT FIRST (Tools > `Search` up, File > `Merge` picked meanwhile, Merge's form left, then Search's): each entry's line once, the second's first (nothing was still up; the lines)" \
-            [list [pk F4 still-up] [seg $log F4]] [list {} {{xschem merge} property_search}]
+            [list [pk F4 still-up] [segd $log F4]] [list {} {{# declined: xschem merge} {# declined: property_search}}]
         check "S2327-I5 THE SAME TWO, THE FIRST ENTRY'S FORM LEFT FIRST (Search's form left while Merge's still waits, then Merge's): the same two lines, each once (nothing was still up; the lines)" \
-            [list [pk F5 still-up] [seg $log F5]] [list {} {{xschem merge} property_search}]
-        set lines [seg $log F6]
+            [list [pk F5 still-up] [segd $log F5]] [list {} {{# declined: xschem merge} {# declined: property_search}}]
+        set lines [segd $log F6]
         check "S2327-I6 A PICK INSIDE A PICK INSIDE A PICK (Search up, Merge picked, the tick made while both wait, Merge's form left, then Search's): the tick's line, Merge's line, Search's line, each once (nothing was still up; the first line is the tick's; the others)" \
-            [list [pk F6 still-up] [string match {set ::transparent_svg ?} [lindex $lines 0]] [lrange $lines 1 end]] [list {} 1 {{xschem merge} property_search}]
+            [list [pk F6 still-up] [string match {set ::transparent_svg ?} [lindex $lines 0]] [lrange $lines 1 end]] [list {} 1 {{# declined: xschem merge} {# declined: property_search}}]
         # a start made by a toolbar button after a pick inside the pick that waits
-        set lines [seg $log F7] ; set tool {} ; foreach st [steps_of F7] { if {[lindex $st 0] eq {tool}} { set tool $st } }
+        set lines [segd $log F7] ; set tool {} ; foreach st [steps_of F7] { if {[lindex $st 0] eq {tool}} { set tool $st } }
         if {[lindex $tool 1] ne {1}} {
             puts "skip: S2327-I7 a start made by the toolbar's `Insert Text` button after a tick, while an entry's form waits -- no such button in this session's window (steps: [steps_of F7])"
         } else {
             check "S2327-I7 A START MADE BY A TOOLBAR BUTTON AFTER A TICK, WHILE AN ENTRY'S FORM WAITS (a device selected; File > `Merge` picked, its chooser up with no grab; Options > `Transparent SVG background` picked meanwhile; then the toolbar's `Insert Text` button, which lets the device go and opens the form `Enter text`; both forms left by `Cancel`): the file holds the tick's line, then the line of the start, then the line of the entry that waited, each once. The pick inside ends without saying that a door's command begins, so the start is not taken for a start of the entry that waits, whose own line lets nothing go (one thing was selected at the button; nothing is selected at the end; nothing was still up; the last three lines)" \
                 [list [lindex $tool 2] [pk F7 sel] [pk F7 still-up] [string match {set ::transparent_svg ?} [lindex $lines end-2]] [lrange $lines end-1 end]] \
-                [list 1 0 {} 1 {{xschem unselect_all 1 start} {xschem merge}}]
+                [list 1 0 {} 1 {{xschem unselect_all 1 start} {# declined: xschem merge}}]
         }
     }
 }

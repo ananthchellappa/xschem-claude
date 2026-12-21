@@ -755,18 +755,20 @@ group G {
         }
         # Tools > `Insert text` with V1 selected: the entry's command marks its start and lets V1
         # go, then its form waits with no grab. The pointer moved over the sheet meanwhile is an
-        # event of the drawing area, which ends the door's command: the start's line is written
-        # AND the entry's own line after it. Given again both let go what the start let go.
+        # event of the drawing area, which ends the door's command: the start's line is written.
+        # Issue 2373: the entry whose form was left writes the comment of a door that did
+        # nothing where its own command stood, so the start's line is written before it also
+        # with the pointer at rest (a comment lets nothing go when it is given again).
         # (The fresh xschem answers the text form as the session did: closed with nothing typed.)
         if {$::GUI && [winfo exists .menubar.tools] && ![catch {.menubar.tools index {Insert text}}]} {
             set FORMCANCEL {if {[info procs enter_text_2303] eq {}} { proc enter_text {args} { set ::tctx::retval {} ; set ::props {} ; return } }}
             foreach persist {1 0} {
                 set got [road2303 menu-text-sel-moved-formcancel $persist bench 1 "pl_click 0 0 ; pl_hover 620 -280 ; set ::TXTSEQ {{}} ; set ::MOVE2303 {640 -260} ; pick2303 tools {Insert text} ; update" $FORMCANCEL]
-                check "G-menu-text-sel-moved-formcancel-p$persist (persistent_command $persist; V1 clicked, Tools > `Insert text`, the pointer moved over the sheet while the form `Enter text` waits, the form closed with nothing typed): the file holds `xschem unselect_all 1 start` and then the entry's own `xschem place_text`, and the three lines given again in a fresh xschem with a display end as the session did, the Delete key after them takes what it takes in the session" \
-                    [list $got [lrange $::ROADLINES2303 end-1 end]] [list {1 1 1 1 3} [list $START2303 {xschem place_text}]]
+                check "G-menu-text-sel-moved-formcancel-p$persist (persistent_command $persist; V1 clicked, Tools > `Insert text`, the pointer moved over the sheet while the form `Enter text` waits, the form closed with nothing typed): the file holds `xschem unselect_all 1 start` and then the comment of the entry whose form was left, and the three lines given again in a fresh xschem with a display end as the session did, the Delete key after them takes what it takes in the session" \
+                    [list $got [lrange $::ROADLINES2303 end-1 end]] [list {1 1 1 1 3} [list $START2303 {# declined: xschem place_text}]]
                 set got [road2303 menu-text-sel-formcancel $persist bench 1 "pl_click 0 0 ; pl_hover 620 -280 ; set ::TXTSEQ {{}} ; pick2303 tools {Insert text} ; update" $FORMCANCEL]
-                check "G-menu-text-sel-formcancel-p$persist (persistent_command $persist; the control: the same with the pointer at rest while the form waits): the entry's own line takes the mark off, the file holds `xschem place_text` and no line of a start, and the two lines given again end as the session did" \
-                    [list $got [lindex $::ROADLINES2303 end]] [list {1 1 1 0 2} {xschem place_text}]
+                check "G-menu-text-sel-formcancel-p$persist (persistent_command $persist; the same with the pointer at rest while the form waits): the entry leaves its comment, which takes no mark off, so the file holds `xschem unselect_all 1 start` before it here too, and the three lines given again end as the session did" \
+                    [list $got [lrange $::ROADLINES2303 end-1 end]] [list {1 1 1 1 3} [list $START2303 {# declined: xschem place_text}]]
             }
         } else {
             puts "skip: A2303-G-menu-text rows, Tools > `Insert text` with the pointer moved while its form waits -- no menu bar here (they need a display)"

@@ -1,0 +1,145 @@
+# 2373 — A form that was left, and a pick that is back with a thing in hand, leave no line that opens the form again
+
+**STAMP:** `v1 claim=fixed tree=6788d027f stamped=2026-12-21 fix=taken open=6`
+
+Twelve entries of the menu bar wrote their own command, the OPENING of a form or of a
+placement, into the session log, whatever came of it. Given again such a line stood at
+the form and waited for a person, left a label on the pointer with nobody at it, or
+stopped a replay that had no display. Now a form that was left leaves a comment, and a pick
+that is back with a thing in hand leaves no line: what is put down writes its own. Suite:
+`tests/headless/test_left_form_and_thing_in_hand_2373.tcl` (registered, both lists).
+
+## What a designer did and saw
+
+| entry | what was done | the log held | that log given again |
+|---|---|---|---|
+| Properties > `Edit Header/License text` | the form left (Cancel, Escape, its close) | `update_schematic_header` | waits at the form; with no display it stops |
+| File > `Reload` | the question answered No, or left | `action_reload` | asks again |
+| View > `Change current layer color` | the chooser left | `change_color` | waits at the chooser; stops |
+| Tools > `Search` | the form left with no search made | `property_search` | waits at the form; stops |
+| Symbol > `Make symbol from schematic` | the form left | `make_symbol_dialog [xschem get schname]` | waits at the form |
+| Tools > `Insert text` | a text typed and put down | `xschem place_text`, `xschem abort_operation 1`, the text's line | waits at the text's form |
+| Tools > `Insert JPG/PNG/SVG image` | a file chosen, the image put down | `xschem add_image`, `xschem abort_operation 1`, the image's lines | waits at the chooser |
+| File > `Merge` | a file chosen, the sheet put down | `xschem merge`, the paste's line | waits at the Merge form |
+| Symbol > `Place net wire label`, `Place schematic input port`, `Place schematic output port` | the label put down | `xschem net_label <kind>`, `xschem abort_operation 1`, the label's line | goes on (the first two lines cancel each other) |
+| the same three | the label given up, or the log ending there | `xschem net_label <kind>` | a label on the pointer with nobody at it |
+| Symbol > `Place symbol pin`, `Add Wire Label` | the form looked at, a pin or a label put down | `xschem add_symbol_pin` or `xschem add_wire_label`, then the line of what was put down | the form stays up with nobody at it |
+
+Each of the last six, left at its form or its chooser, held its opening line alone.
+
+## Why
+
+The wrapper of every menu pick (`::menu_invoke_logged`, `src/action_registry.tcl`) writes
+the entry's command where the command wrote no line itself. That is right for a command
+that does its work and is done; it is wrong for a command that only asks, or only takes a
+thing in hand. Issue 2329 gave the comment of a door that did nothing to the forms of the
+ways down, issue 2364 to twelve forms of one value, issue 2045 the rule that a pick which
+only begins a gesture writes no line. These twelve entries had neither.
+
+## What is built
+
+* **A form that was left tells the wrapper of its press** (`form_left_tells`,
+  `src/xschem.tcl`). Five procs call it on the arm where they find their form left, once the
+  form is gone: `update_schematic_header` (the form's answer code is empty),
+  `action_reload` (the question's answer is not Yes, or another sheet came in front while it
+  stood), `change_color` (the chooser answered nothing), `property_search` (the form is gone
+  and no search was made in this call; also where no form was made because a form of the
+  same Tk name stands, which then comes to the front) and `make_symbol_dialog` (the view's
+  form answered nothing). The wrapper is told as every door tells it
+  (`door_press_declined`) and the entry leaves `# declined: <its command>`. Answered, each
+  writes what it wrote: the header's text and Reload the engine's line, Search the search
+  that was made (issue 2372), the layer's colour and Make symbol the entry's command.
+* **A pick that is back with a thing in hand, or with its placing form up, writes no line**
+  (`::menu_pick_places`, `::menu_pick_holds`, `src/action_registry.tcl`). The list holds
+  `xschem place_text`, `xschem add_image`, `xschem merge`, `xschem net_label` of every
+  kind, `xschem add_symbol_pin` and `xschem add_wire_label`, each bare. Only these are
+  measured, where the command is back and has written no line: with a thing in hand (the
+  window's state, the selection's bit left out) or with the command's own placing form up
+  (`.addpin`, `.addlabel`) the wrapper writes nothing; with nothing in hand and no form
+  (the text's form, the chooser or the Merge form was left) it writes the comment of a door
+  that did nothing.
+* **The start of such a thing is then no line of the log, as a start by its key is none.**
+  The wrapper ends the wait for its own line (`xschem log_action -reset inside`), so a line
+  that somebody else writes next is not taken for the start's. What follows is the engine's
+  own rule for a start with no line (issues 2117, 2193, 2244, 2303): the put-down writes its
+  line alone, with no `xschem abort_operation 1` before it; Escape gives the thing up with
+  no line; `u` writes its comment; and where the pick let a selection go, the line of that
+  (`xschem unselect_all 1 start`) is written before the next line of the log, a comment's
+  too.
+* **The image's start marks the window** (`start_let_go_note()` in the `add_image` arm of
+  xschem(), `src/scheduler.c`), as the text's and the label's starts do: its opening line
+  was the only thing that let the selection go at a replay. The image's put-down takes the
+  mark off (`log_placed_image()`, `src/callback.c`): its first line lets the selection go.
+* **The Command palette's row of such a command leaves what the menu's entry leaves**
+  (`::palette_line_due`): nothing where it is back with the thing or the form, the comment
+  where it is back with nothing. A row the table marks `nolog` (Insert text, Merge) leaves
+  nothing, as before.
+* A tip of the day, topic `Session log: forms`.
+
+## Limits
+
+* **A line typed in the Command window is written as typed**, also where its form was left
+  or a thing came in hand: twelve such lines are a row.
+* **The keys of these doors write what they wrote.** Read, not driven: the keys that the
+  engine carries out itself write no line at the start (`t`, Ctrl-F, the three net labels'
+  keys, the keys of Merge, Reload and Make symbol where they have one); the keys whose row
+  of the engine's table runs a Tcl command write that command after it is back
+  (`dispatch_input_action()`): Shift-B `update_schematic_header`, `P` `xschem
+  add_symbol_pin`, `l` `xschem add_wire_label`, live, also where the form was left.
+* **The toolbar's buttons** go through no wrapper and write no line of their own.
+* **An answered form with nothing changed**: the header's form closed by OK on the text as
+  it stood writes no line of the engine, and the entry's command is written live, as before.
+  The same with another tab in front at OK.
+* **The layer's colour and Make symbol, answered**, keep the entry's command: the colour is
+  kept in the user's colours file and in no line, and a line that makes a symbol file again
+  would write a file with nobody asked.
+* **Tools > `Grab screen area` keeps its line.** Its pick is back with the band armed, and
+  what ends a grab was not measured.
+* **A selection let go at the pick while a separate schematic window is open** has no line
+  (the rule of issue 2303 for every start with no line): before, the opening line let it go
+  at a replay, in whichever window the replay stood.
+* **With something else in hand that the command did not end** (a wire being drawn while
+  File > `Merge` is picked and its form left) the pick writes nothing, not the comment.
+* **What is in hand is read in the window that is in front when the command is back.**
+
+## Rows
+
+`N1` the list; `N2`, `N3` the menu's wrapper given a stand-in menu where no display is.
+`C1`, `C2`, `C3` the five forms left by Cancel, by the window's close and by the real key
+Escape (the last also the text's form, the image's chooser and the Merge form); `C4`
+answered; `C5` picked while the Search form stands. `D1` to `D5` a text, an image, a merged
+sheet and a label of three kinds, answered and put down, and left; `D6` a label given up by
+Escape, also with a selection let go; `D7` the wait for the pick's own line; `D8`, `D9` the
+pin's and the wire label's form; `D10` the image's pick with a selection. `G1` the screen
+grab. `T1` the twelve commands typed. `K1`, `K2` the palette's rows. `R1` to `R3` the logs given
+again with a display, `Q1` to `Q3` with none. `Z` nothing left behind; `H` the test home
+and the pointer.
+
+Rows of other suites that changed with this issue, each the line of an entry whose form was
+left, or of a text or an image put down after a pick:
+* `X3` of `test_what_four_forms_did_reaches_the_log_2372`: a Search left by Cancel.
+* the four rows `G-menu-text-sel-*` of `test_put_down_selects_2303`: Tools > `Insert text`
+  with a selection, its form closed with nothing typed. The comment stands where the
+  entry's command stood, and the line of the selection let go stands before it also with
+  the pointer at rest.
+* `test_form_own_answer_2369`: the text put down after a pick of the menu's entry holds its
+  own line alone; the header's and the text's form left hold the comment (the rows that
+  read a form left, `F-2369-2` and `F-2369-3` among them).
+* `test_image_put_down_gets_its_lines_2367`: the image put down after a pick of the menu's
+  entry is asked for no file at a replay, as after the palette's row (`P-2367-menu-answered`
+  and the two tables it reads).
+* `S2327-I1` to `S2327-I7` of `test_menu_tick_value_in_log_2327`: the entry that waited
+  while a tick was made leaves the comment. That suite's reader of a pick's lines dropped
+  every comment; those rows read through its proc `segd`, which keeps this one.
+
+## Open
+
+1. **The keys `P`, `l` and Shift-B** write their command live (Limits). The cure is the
+   same measure in `dispatch_input_action()`, and rows with real keys.
+2. **The layer's colour answered** has no line that sets the colour again.
+3. **Tools > `Grab screen area`**: what a finished grab writes and what gives a band up were
+   not reached.
+4. **The header's form closed by OK with nothing changed** writes the entry's command live.
+5. **A selection let go at a pick beside a separate schematic window** (Limits) is issue
+   2303's own open point; it now holds for these picks too.
+6. **Make symbol answered** keeps its opening line; a replay waits at the form.

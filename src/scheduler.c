@@ -3206,6 +3206,11 @@ static int xschem_cmds_a(Tcl_Interp *interp, int argc, const char *argv[], int *
                                        * and placement gates above: on the pick, before the chooser,
                                        * because the unselect_all(1) on the next line has already
                                        * ended the previous state either way */
+      /* issue 2373: this start lets the selection go like the text's and the label's, and the
+       * pick of Tools > `Insert JPG/PNG/SVG image` writes no line of its own any more: the
+       * window is marked, so that a chooser that was left, or an image given up, has the line
+       * of the selection let go (start_let_go_note(), save.c) */
+      start_let_go_note();
       unselect_all(1);
       tcleval("tk_getOpenFile -filetypes {{{Images} {.jpg .jpeg .png .svg}} {{All files} *} }");
 
