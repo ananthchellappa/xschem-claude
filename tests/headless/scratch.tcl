@@ -545,20 +545,32 @@ proc __dlga_poll {tok buttons bound_ms} {
 ##     not this helper's either. doc/claude/TEST_LESSONS.md, section 3, has
 ##     both; the helper's own rows are tests/headless/test_keyboard_where_2370.tcl.
 ##
-##     test_keyboard_first <widget> ?bound_ms?
+##     test_keyboard_first <widget> ?bound_ms? ?from?
 ##
-## is the reading for the moment after a window has GONE (a box answered, a
-## small window closed) and the product gives the keyboard back: there a
-## keyboard that goes somewhere else first must stay red, because a key typed
-## meanwhile lands there. It waits, bounded as above, only while NO window of
-## this xschem has the keyboard, and answers the FIRST widget it reads, right
-## or wrong: <widget> is what the row expects and what the `note:` line names,
-## not what is waited for. Everything else is as above.
+## is the reading for the moment after the PRODUCT moved the keyboard: a window
+## has gone and the keyboard is given back (a box answered, a small window
+## closed), a window has come and takes it (a form with its field, a box with
+## its button, a new window's canvas), or the pointer came back onto a canvas.
+## There a keyboard that goes somewhere else first must stay red, because a key
+## typed meanwhile lands there. It waits, bounded as above, only while NO window
+## of this xschem has the keyboard, and answers the FIRST widget it reads,
+## right or wrong, at once: <widget> is what the row expects and what the
+## `note:` line names, not what is waited for.
+##
+## <from> is the widget the keyboard was in BEFORE the product's action, for a
+## moment where no window has gone: until a window that comes is on the screen
+## the keyboard still reads in the widget it comes from. With <from> the helper
+## waits through that widget as it waits through "no window": a keyboard that
+## is late and still reads there is waited for, one that lands in a third
+## widget is answered at once, one that never leaves is answered at the bound,
+## as <from>. Without it nothing is waited through but "no window". Everything
+## else is as above.
 ##
 ##     check {the keyboard is back in the list} [test_keyboard_first .libmgr.pw.lib.lb] .libmgr.pw.lib.lb
-proc test_keyboard_where {want {bound_ms 4000}} { return [__kbdw_wait where $want $bound_ms] }
-proc test_keyboard_first {want {bound_ms 4000}} { return [__kbdw_wait first $want $bound_ms] }
-proc __kbdw_wait {how want bound_ms} {
+##     set was [focus] ; <the form is opened> ; check {its field has the keyboard} [test_keyboard_first $e 4000 $was] $e
+proc test_keyboard_where {want {bound_ms 4000}} { return [__kbdw_wait where $want $bound_ms {}] }
+proc test_keyboard_first {want {bound_ms 4000} {from {}}} { return [__kbdw_wait first $want $bound_ms $from] }
+proc __kbdw_wait {how want bound_ms from} {
   if {$want eq {}} {
     error "test_keyboard_$how: name the widget the row expects (an empty name is not waited for)"
   }
@@ -570,7 +582,7 @@ proc __kbdw_wait {how want bound_ms} {
     set at {}
     catch {set at [focus -displayof .]}
     set dt [expr {[clock milliseconds] - $t0}]
-    if {$at eq $want || ($how eq {first} && $at ne {}) || $dt >= $bound_ms} { break }
+    if {$at eq $want || ($how eq {first} && $at ne {} && $at ne $from) || $dt >= $bound_ms} { break }
     set $tick 0
     after 50 [list set $tick 1]
     vwait $tick

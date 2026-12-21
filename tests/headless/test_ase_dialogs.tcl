@@ -2760,6 +2760,9 @@ if {[info exists ::has_x] && [info commands winfo] ne {}} {
         update ; if {[winfo exists $top.saveas]} break ; settle 20 }
       $top.saveas.view delete 0 end
       $top.saveas.view insert 0 ngspice_stateV
+      ## where the keyboard is before the confirm is asked for (the form's own widget): until
+      ## the confirm is on the screen the keyboard still reads there
+      set ::g8c_from {} ; catch {set ::g8c_from [focus -displayof $top]}
       $top.saveas.btns.proceed invoke
       for {set i 0} {$i < 100} {incr i} {
         update ; if {[winfo exists $top.confirm]} break ; settle 20 }
@@ -2767,7 +2770,7 @@ if {[info exists ::has_x] && [info commands winfo] ne {}} {
   }
   g8c_raise
   check_true "G8c the confirm is up again" [winfo exists $top.confirm]
-  check "G8c focus rests on Cancel, not on the destructive button"     [test_keyboard_first $top.confirm.btns.cancel] $top.confirm.btns.cancel
+  check "G8c focus rests on Cancel, not on the destructive button"     [test_keyboard_first $top.confirm.btns.cancel 4000 $::g8c_from] $top.confirm.btns.cancel
   check "G8c <Return> on the confirm is the DISMISSAL, not the write"     [bind $top.confirm <Return>] [list destroy $top.confirm]
   event generate $top.confirm <Return>
   update

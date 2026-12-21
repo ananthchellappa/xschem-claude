@@ -522,7 +522,7 @@ if {!$HAVEX} {
     set rel [t_release]
     set gone [t_gone]
     t_settle 800
-    set kb1 [test_keyboard_where $sheet]
+    set kb1 [test_keyboard_first $sheet]
     ## a place of the sheet that is in view beside the other windows
     set P {}
     for {set y 30} {$y < [winfo height $sheet] - 20 && $P eq {}} {incr y 50} {

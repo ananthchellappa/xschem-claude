@@ -27,7 +27,16 @@
 ##        goes on to the widget expected (the detour is seen)
 ##   S4   in no window to the bound: the empty string
 ##   S5   that wait asked and gave nothing
+##   S6   asked while ANOTHER widget of xschem has the keyboard: that widget, at once, the event
+##        loop not entered
 ##   S7   an empty name is an error there too, and the bound is the same
+##  its third argument, the widget the keyboard was in before the product's action (waited
+##  through like "no window"):
+##   S8   still there, then in the widget: answered soon after the keyboard has come
+##   S9   still there, then in a WRONG widget: that widget is the answer, before the keyboard
+##        goes on to the widget expected
+##   S10  still there to the bound: that widget, when the bound is over
+##   S11  already in the widget expected: at once, the event loop not entered
 ##   H1   the test home and the X pointer as this suite found them
 ##
 ## The late hand-over is made by a timer INSIDE the row. Nothing here loads the machine.
@@ -92,7 +101,7 @@ proc kw_finish {} {
     check "H1 THIS SUITE LEAVES THE TEST HOME AND THE X POINTER AS IT FOUND THEM: every file under the home has the name, the size and the hash it had at the suite's start, none is made and none is gone, and the pointer stands where it stood (what differs in the home; the pointer)" \
       [list [home_diff $::home0 [home_snap]] [pointer_at]] [list {} $::ptr0]
   }
-  set floor [expr {$GUI ? 10 : 5}]
+  set floor [expr {$GUI ? 14 : 5}]
   if {$npass + $fail < $floor} {
     puts "FAIL: KFLOOR ran [expr {$npass + $fail}] checks, below the floor of $floor : FAIL"
     incr fail
@@ -133,7 +142,7 @@ if {!$GUI} {
   set dt [expr {[clock milliseconds] - $t0}]
   check "S0 WITHOUT A DISPLAY the second way answers the same: the empty string, at once, with no error, whatever the bound (raised; the answer; the event loop was entered; it took under a second of a bound of twenty)" \
     [list $rc $r [kw_marked] [expr {$dt < 1000}]] {0 {} 0 1}
-  puts "skip: K1 K2 K3 K4 K5 K6 K9 S1 S2 S3 S4 S5 the keyboard among windows (no display: no window, no window manager, no keyboard to hand over; rows K0 and S0 are this arm's)"
+  puts "skip: K1 K2 K3 K4 K5 K6 K9 S1 S2 S3 S4 S5 S6 S8 S9 S10 S11 the keyboard among windows (no display: no window, no window manager, no keyboard to hand over; rows K0 and S0 are this arm's)"
   kw_finish
 }
 puts "skip: K0 S0 the helper's answer where there is no display (this arm has one; the arm without a display runs it: tests/headless/run_suites.sh --nogui test_keyboard_where_2370)"
@@ -207,6 +216,8 @@ foreach {w dy} {.kwa 0 .kwb 110} {
   toplevel $w ; wm title $w "keyboard-where $w" ; entry $w.e ; pack $w.e -padx 8 -pady 8
   wm geometry $w +$bx+[expr {$by + $dy}]
 }
+# (a second field in the second window: rows S9 and S11 need a third widget)
+entry .kwb.e2 ; pack .kwb.e2 -padx 8 -pady 8
 update
 set t0 [clock milliseconds]
 while {!([winfo ismapped .kwa] && [winfo ismapped .kwb]) && [clock milliseconds] - $t0 < 10000} { kw_pause 50 }
@@ -291,8 +302,57 @@ kw_mark
 set t0 [clock milliseconds]
 set a [test_keyboard_first .kwa.e]
 set dt [expr {[clock milliseconds] - $t0}]
-check "S1 THE SECOND WAY (test_keyboard_first: the reading after a window has gone) WITH THE KEYBOARD ALREADY IN THE WIDGET: the answer is that widget and it comes at once, the event loop is not entered (the row's own give; the answer; the event loop was entered; it took under a second)" \
+check "S1 THE SECOND WAY (test_keyboard_first: the reading after the product moved the keyboard) WITH THE KEYBOARD ALREADY IN THE WIDGET: the answer is that widget and it comes at once, the event loop is not entered (the row's own give; the answer; the event loop was entered; it took under a second)" \
   [list $there $a [kw_marked] [expr {$dt < 1000}]] {1 .kwa.e 0 1}
+
+# ---- S6: the second way asked while another widget of xschem has the keyboard ----------------------
+set there [kw_settle .kwa.e]
+kw_rescue .kwb.e 4200
+kw_mark
+set t0 [clock milliseconds]
+set a [test_keyboard_first .kwb.e 3000]
+set dt [expr {[clock milliseconds] - $t0}]
+set resc [kw_rescue_off]
+check "S6 THE SECOND WAY ASKED WHILE ANOTHER WIDGET OF XSCHEM HAS THE KEYBOARD (no third argument): it waits through nothing but `no window`, so the answer is that widget, at once, the event loop is not entered and the bound is not waited out; the row that compares it is red at once (the row's own give; the answer; the event loop was entered; it took under a second of a bound of three; the row's rescue ran)" \
+  [list $there $a [kw_marked] [expr {$dt < 1000}] $resc] {1 .kwa.e 0 1 0}
+
+# ---- S8 to S11: the third argument, the widget the keyboard was in before the product's action ------
+## S8: still there, then in the widget
+set there [kw_settle .kwa.e]
+set ::kw_late_on 1 ; set ::kw_late_at 0 ; after 600 {kw_late .kwb.e 60}
+kw_mark
+set a [test_keyboard_first .kwb.e 15000 .kwa.e]
+set t1 [clock milliseconds]
+set ::kw_late_on 0
+check "S8 THE THIRD ARGUMENT, THE KEYBOARD STILL IN THE WIDGET IT COMES FROM AND THEN IN THE WIDGET EXPECTED (a window that comes is not on the screen yet; a timer of the row gives the keyboard 600 ms after the helper was asked): the helper waits through the widget named as it waits through `no window`, and answers the widget expected soon after the keyboard has come (the row's own give; the answer; the event loop was entered; the helper answered under 2000 ms after the keyboard was read in the widget, of a bound of 15000)" \
+  [list $there $a [kw_marked] [expr {$::kw_late_at > 0 && $t1 - $::kw_late_at < 2000}]] {1 .kwb.e 1 1}
+## S9: still there, then in a wrong widget (and three seconds later in the one expected)
+set there [kw_settle .kwa.e]
+set ::kw_late_on 1 ; set ::kw_late_at 0 ; after 600 {kw_late .kwb.e 60}
+set ::kw_s9 [after 3600 {catch {focus -force .kwb.e2}}]
+set a [test_keyboard_first .kwb.e2 15000 .kwa.e]
+set ended [expr {[lsearch -exact [after info] $::kw_s9] < 0}]
+after cancel $::kw_s9
+set ::kw_late_on 0
+check "S9 THE THIRD ARGUMENT, THE KEYBOARD STILL IN THE WIDGET IT COMES FROM AND THEN IN A WRONG WIDGET (600 ms after the helper was asked a timer of the row gives the keyboard to a third widget, and three seconds later to the one asked for): the answer is the third widget, given before the keyboard went on, so the row that compares it is red (the row's own give; the keyboard was read in the third widget; the answer; the detour had ended when the helper answered)" \
+  [list $there [expr {$::kw_late_at > 0}] $a $ended] {1 1 .kwb.e 0}
+## S10: still there to the bound
+set there [kw_settle .kwa.e]
+kw_rescue .kwb.e 4200
+set t0 [clock milliseconds]
+set a [test_keyboard_first .kwb.e 800 .kwa.e]
+set dt [expr {[clock milliseconds] - $t0}]
+set resc [kw_rescue_off]
+check "S10 THE THIRD ARGUMENT, THE KEYBOARD NEVER LEAVES THE WIDGET IT COMES FROM: the answer is that widget, where the keyboard is, and it comes when the bound is over and not long after (the row's own give; the answer; a bound of 800 ms: the wait took that and under 2500 ms more; the row's rescue ran)" \
+  [list $there $a [expr {$dt >= 800 && $dt < 3300}] $resc] {1 .kwa.e 1 0}
+## S11: already in the widget expected
+set there [kw_settle .kwb.e]
+kw_mark
+set t0 [clock milliseconds]
+set a [test_keyboard_first .kwb.e 4000 .kwa.e]
+set dt [expr {[clock milliseconds] - $t0}]
+check "S11 THE THIRD ARGUMENT WITH THE KEYBOARD ALREADY IN THE WIDGET EXPECTED: the answer is that widget and it comes at once, the event loop is not entered (the row's own give; the answer; the event loop was entered; it took under a second)" \
+  [list $there $a [kw_marked] [expr {$dt < 1000}]] {1 .kwb.e 0 1}
 
 # ---- K4, S2 to S5: the keyboard with another program --------------------------------------------
 ## ANOTHER PROGRAM on the same display: a `wish` of the row's own, in a window away from the

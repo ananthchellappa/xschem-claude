@@ -168,7 +168,7 @@ set ::tabbed_interface 1
 xschem new_schematic create_window .x1 $sch2
 update
 check "MWf new window focuses its canvas (keys reach it)" \
-  [expr {[test_keyboard_where .x1.drw] eq {.x1.drw}}] "(focus=[focus])"
+  [expr {[test_keyboard_first .x1.drw] eq {.x1.drw}}] "(focus=[focus])"
 
 # MWw — end-to-end: a key event on the new window's canvas reaches the C handler.
 # CTRL-W (close) on the focused canvas must close THIS window (proves keys like

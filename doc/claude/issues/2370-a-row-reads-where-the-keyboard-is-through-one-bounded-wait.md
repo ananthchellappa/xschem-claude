@@ -51,18 +51,27 @@ test_keyboard_where <widget> ?bound_ms?
   `FAIL`, `FATAL` and `skip:` shapes of `tests/headless/run_suites.sh`, `summarize_all` of
   `tests/run_regression.tcl`).
 
-**A second way to wait, for the moment after a window has gone**, beside it:
+**A second way to wait, for the moment after the product moved the keyboard**, beside
+it:
 
 ```
-test_keyboard_first <widget> ?bound_ms?
+test_keyboard_first <widget> ?bound_ms? ?from?
 ```
 
-- For a row that reads where the PRODUCT gives the keyboard back or on (a box answered,
-  a small window closed, a form opened with its field): a keyboard that goes somewhere
-  else first must stay red there, because a key typed meanwhile lands there.
+- For a row that reads where the PRODUCT gives the keyboard: back after a window has
+  gone (a box answered, a small window closed), on to a window that has come (a form
+  with its field, a box with its button, a new window's canvas), or to a canvas the
+  pointer came back onto. A keyboard that goes somewhere else first must stay red
+  there, because a key typed meanwhile lands there.
 - It waits, bounded as above, only while NO window of this xschem has the keyboard, and
-  answers the FIRST widget it reads, right or wrong. `<widget>` is what the row expects
-  and what the `note:` line names; it is not waited for.
+  answers the FIRST widget it reads, right or wrong, at once. `<widget>` is what the row
+  expects and what the `note:` line names; it is not waited for.
+- `from` is the widget the keyboard was in before the product's action, for a moment
+  where no window has gone: until a window that comes is on the screen the keyboard
+  still reads in the widget it comes from. With it the helper waits through that widget
+  as it waits through "no window": a keyboard that is late and still reads there is
+  waited for, one that lands in a third widget is answered at once, one that never
+  leaves is answered at the bound. Without it nothing changes.
 - Everything else is as for the first: it never gives the keyboard, it answers the
   empty string at once with no display, an empty name is an error.
 
@@ -149,24 +158,28 @@ suites that hold a line of class A.
 | `test_replay_chooser_lists_session_logs_2196` | `T4` | the keyboard before the box (the row's own `focus -force` into the Library Manager's list); after the box has gone, by the second way |
 | `test_replayed_quit_box_takes_keyboard_2227` | `K7` | the keyboard before the box alone; after the box the row keeps its own wait |
 | `test_close_quit_say_form_up_2265` | `C8-2265` | the keyboard on the sheet before Ctrl-w is pressed |
-| `test_multi_window` | `MWf` | the new window's canvas, right after the window is made |
-| `test_ase_saved_results_1705` | `SVR41` | the Save As field, right after the form is opened, by the second way |
+| `test_multi_window` | `MWf` | the new window's canvas, right after the window is made, by the second way |
+| `test_ase_saved_results_1705` | `SVR41` | the Save As field, right after the form is opened, by the second way, waited through the widget the keyboard was in before |
 | `test_wave_overlay_latest_1780` | `OV25` (the third) | the plot, right after the small window is closed by a key, by the second way; with the viewer's window gone the row is red by itself |
-| `test_ase_dialogs` | `G8c` (focus rests on Cancel) | the box's Cancel button, right after the box came, by the second way |
+| `test_ase_dialogs` | `G8c` (focus rests on Cancel) | the box's Cancel button, right after the box came, by the second way, waited through the widget the keyboard was in before the box was asked for |
 | `test_ase_status_bar_says_it_1948` | `F3` | the form's field before the refusal (the first reading; the second stays) |
 | `test_calc_refusal_ciw` | `R0f0` | the Calculator's buffer before the probe (the first reading; `R0f` stays) |
-| `test_close_other_window_1720` | `Y6.f`, `Y7.f`, `Y8`, `F1` | the second window's canvas before the keys; the main canvas after the pointer came back (`F1`), by the second way |
-| `test_ctrl_w_asks_while_bench_runs_2200` | `S2200-K1`, `S2200-K2` | the entry and the box's button before the run ends; the sheet after the box took itself down |
+| `test_close_other_window_1720` | `Y6.f`, `Y7.f`, `Y8`, `F1` | the second window's canvas before the keys; the main canvas after the pointer came back (`F1`), by the second way, waited through the canvas the keyboard was in before |
+| `test_ctrl_w_asks_while_bench_runs_2200` | `S2200-K1`, `S2200-K2` | the entry and the box's button before the run ends; the sheet after the box took itself down, by the second way |
 
 Seven of these lines read a hand-over the PRODUCT makes (`T4` after the box, `SVR41`,
 `OV25`, `G8c`, `F1`, `S2200-K1` after the box, `MWf`); the others read the row's own
-`focus -force`. Each of the seven was run with a detour made at run time: the product's
-own call that gives the keyboard was sent to another widget, and the keyboard given to
-the right one 600 ms later. Five rows were red under it as they stood before this
-issue; they read by the second way and are red under it again. Two were green before
-and are green now, and stay with the first way (under "Limits"). With every reading of
-the keyboard answering "no window" for 700 ms from the row's reading on, all seven are
-green.
+`focus -force`. All seven read by the second way. Each was run with a detour made at
+run time: the product's own call that gives the keyboard was sent to another widget,
+and the keyboard given to the right one 600 ms later (1500 ms for `S2200-K1`, whose
+reading follows a pause of the row's own). Where the product gives the keyboard by two
+calls the detour held both (under "Limits"). Under it each of the seven rows is red as
+it stood before this issue and red by the second way. With every reading of the
+keyboard answering "no window" for 700 ms from the row's reading on, all seven are
+green. For `SVR41`, `G8c` and `F1`, where no window has gone, a third run held the
+hand-over the other way: for 700 ms from the row's reading on every reading answered
+the widget the keyboard was in before the product's action. Without the third argument
+the three rows are red under it, with it green.
 
 Where a row's list holds other live readings (the current window, the window in front)
 the keyboard is read first, into a variable, so that those are read after the wait as
@@ -179,21 +192,32 @@ they were read after the `update`.
   reading; `test_keyboard_where` never sees it. `test_keyboard_first` sees it when the
   keyboard is in the other widget at the reading; a detour that is over before the row
   reads is seen by neither, as it was not seen before.
-- **Two rows that read the product's hand-over do not see a detour, before or after**,
-  and stay with the first way: `S2200-K1` of `test_ctrl_w_asks_while_bench_runs_2200`
-  reads after a pause of its own that is longer than the detour made (the product's
-  call sent to the suite's entry, the sheet given the keyboard 600 ms later: green in
-  the old text and in the new); `MWf` of `test_multi_window` read the new window's
-  canvas although the engine's first call for it had been sent to the sheet (green in
-  the old text and in the new: the second road named below).
-- **The second way does not wait while a widget of this xschem has the keyboard.** A
-  hand-over that is late with the keyboard still read in the window it comes from is
-  red there, as it was before this issue.
+- **A place the keyboard reaches by two calls of the product is seen late only with
+  both held.** The engine calls twice for a new window's canvas (`MWf` of
+  `test_multi_window`), and `ase::ui::runquit_follow` gives the sheet the keyboard
+  before the box is taken down and once more at idle (`S2200-K1` of
+  `test_ctrl_w_asks_while_bench_runs_2200`). A detour of the first call alone leaves
+  both rows green, as they stood before this issue and by either way of the helper: the
+  second call puts the keyboard right before the row reads. For `S2200-K1` that holds
+  with a detour of 1500 ms too, longer than the row's own pause before its reading, so
+  the pause is not what hides it. With both calls held (600 ms for `MWf`, 1500 ms for
+  `S2200-K1`) both rows are red as they stood before this issue, green by
+  `test_keyboard_where`, which waits the detour out, and red by `test_keyboard_first`.
+  That is why both read by the second way.
+- **Without its third argument the second way waits through nothing but "no window".**
+  Where a window comes, a late hand-over can leave the keyboard reading in the widget it
+  comes from; the rows `SVR41`, `G8c` and `F1` name that widget and are waited through
+  it. `MWf` and the rows after a window has gone name none: a hand-over that is late
+  with the keyboard still read in another widget of xschem is red there, as it was
+  before this issue.
 - **What is run inside the wait can hold it longer than its bound**: a handler that
   waits itself (a box that stands, a `vwait` of the product) is waited out first, and
   one that never returns is ended by the suite watchdog alone.
-- **A row that is red waits out the bound first** (four seconds for each reading
-  through the helper, unless the row gives another bound).
+- **A row that is red by `test_keyboard_where` waits out the bound first** (four seconds
+  for each reading, unless the row gives another bound). By `test_keyboard_first` a row
+  that is red on a wrong widget is answered at once (row `S3`); the bound is waited out
+  only while no window of xschem has the keyboard, or, with the third argument, while
+  the keyboard never leaves the widget named.
 - **The helper runs the event loop while it waits**, so timers of the product run
   before the row reads its other values. That is why the keyboard is read first.
 - **A hand-over later than the bound is still red.** The bound is not a measurement of
@@ -229,12 +253,17 @@ arm prints `skip:`):
 | `K8` | the bound when none is given | — |
 | `K9` | a wait of a second or more is said in one line `note:` with the widget and the time; a shorter wait says nothing | a helper that says nothing; one that says every wait; one that answers the expected widget; one that forces; one that reads at once |
 | `S0` | the second way without a display: the empty string, at once, no error (the arm without a display alone) | a helper without its answer for no display |
-| `S1` | the second way with the keyboard already in the widget: at once, the event loop not entered | — |
+| `S1` | the second way (the reading after the product moved the keyboard) with the keyboard already in the widget: at once, the event loop not entered | — |
 | `S2` | the second way, in no window and then in the widget: answered soon after the keyboard has come, and the long wait said in one line | a helper that waits out its bound on one timer; one that says nothing; one that answers the expected widget; one that forces; one that reads at once |
-| `S3` | the second way, in no window and then in a WRONG widget: that widget is the answer, given before the keyboard goes on to the widget expected | a second way that waits on through a wrong widget (this row alone); a helper that waits out its bound on one timer; one that answers the expected widget; one that forces; one that reads at once |
+| `S3` | the second way, in no window and then in a WRONG widget: that widget is the answer, given before the keyboard goes on to the widget expected | a second way that waits on through a wrong widget; a helper that waits out its bound on one timer; one that answers the expected widget; one that forces; one that reads at once |
 | `S4` | the second way, in no window to the bound: the empty string | a helper that answers the expected widget; one with no bound; one that forces; one that reads at once |
 | `S5` | that wait made no call but the question, and the windows' order and the keyboard's place are as before | a helper that answers the expected widget; one with no bound; one that forces |
+| `S6` | the second way asked while ANOTHER widget of xschem has the keyboard, no third argument: that widget, at once, the event loop not entered, the bound not waited out | a second way that waits while the keyboard is still where it was when asked; one that waits on through a wrong widget |
 | `S7` | the second way refuses an empty name and has the same bound | — |
+| `S8` | the third argument, the keyboard still in the widget it comes from and then in the widget expected: waited for, and answered soon after it has come | a second way that leaves the third argument out; one that reads at once; one that waits out its bound on one timer |
+| `S9` | the third argument, still there and then in a WRONG widget: that widget is the answer, given before the keyboard goes on to the widget expected | a second way that leaves the third argument out; one that waits on through a wrong widget; one that reads at once; one that waits out its bound on one timer |
+| `S10` | the third argument, the keyboard never leaves the widget it comes from: that widget, when the bound is over | a second way that leaves the third argument out; one with no bound; one that reads at once |
+| `S11` | the third argument with the keyboard already in the widget expected: at once, the event loop not entered | — |
 | `H1` | the test home and the X pointer as the suite found them | — |
 
 The late hand-over is made by a timer inside the row, and "no window of this xschem" by

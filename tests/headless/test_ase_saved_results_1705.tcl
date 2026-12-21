@@ -1806,7 +1806,7 @@ if {[info exists ::has_x] && [info commands winfo] ne {}} {
     update
     set W $top.rsave
     set e $W.name
-    set kb41 [test_keyboard_first $e]
+    set kb41 [test_keyboard_first $e 4000 $parked]
     check {SVR41 Save opens with focus in Save As and the default name selected} \
       [list [expr {$parked ne {}}] [wex $W] $kb41 [$e selection present] [$e get] \
             [$W.src cget -text]] \

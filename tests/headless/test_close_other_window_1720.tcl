@@ -1673,7 +1673,7 @@ band F {
     set kbk [test_keyboard_where $k]
     set pre [list [xschem get current_win_path] [frontwin] $kbk]
     xschem callback .drw 7 100 100 0 0 0 0; update
-    set kbf1 [test_keyboard_first .drw]
+    set kbf1 [test_keyboard_first .drw 4000 $kbk]
     check "F1 tabbed interface on, a second tab in front in the main window, a separate window current, the\
            pointer comes back onto the main canvas: the tab in FRONT becomes current and stays in front (it\
            used to be the first tab, and the main window turned to it), and the keyboard goes to the main\

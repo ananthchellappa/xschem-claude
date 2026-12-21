@@ -1618,11 +1618,15 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   row that wants it somewhere says `focus -force` itself, before the reading), it
   answers the empty string at once where there is no display, and a wait of a second or
   more is said in a `note:` line of the suite's output. What is run inside the wait can
-  hold it longer than its bound. **Where the PRODUCT gives the keyboard back or on (a box
-  answered, a small window closed, a form opened with its field) read through
-  `test_keyboard_first <widget>`**: it waits only while NO window of this xschem has the
-  keyboard and answers the first widget it reads, so a keyboard that went to the sheet
-  first is red, as it must be (a key typed meanwhile lands there). Read the keyboard FIRST,
+  hold it longer than its bound. **Where the PRODUCT moved the keyboard (back after a box
+  was answered or a small window closed, on to a form that came, to a canvas the pointer
+  came back onto) read through `test_keyboard_first <widget> ?bound_ms? ?from?`**: it
+  waits only while NO window of this xschem has the keyboard and answers the first widget
+  it reads, at once, so a keyboard that went to the sheet first is red, as it must be (a
+  key typed meanwhile lands there). Where no window has gone, give it `from`, the widget
+  the keyboard was in before the product's action: until a window that comes is on the
+  screen the keyboard still reads there, and the helper waits through that widget too (a
+  third widget is still answered at once). Read the keyboard FIRST,
   into a variable, when the row's list holds other live readings (the current window, the
   window in front): they are then read after the wait, as they were read after the
   `update`. **Two things it is not for.** (1) A row that says the keyboard did NOT move,
@@ -1643,7 +1647,11 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   manager gives a top-level the keyboard and Tk passes it to the widget it last noted
   there, and the engine gives a canvas the keyboard when the pointer enters it. Take the
   product's call away once and see the row red (issue 2370, "Limits", names two rows that
-  stayed green).
+  stayed green). The same holds for a probe that makes the product's call LATE: where the
+  product gives the keyboard by two calls (the engine for a new window's canvas,
+  `ase::ui::runquit_follow` before the box is taken down and again at idle) a probe that
+  holds one proves nothing, because the other puts the keyboard right before the row
+  reads; hold both.
 - **A key generated for a form reaches it only when the form has the keyboard**: `event
   generate .form <Key-Escape>` with the keyboard elsewhere did nothing and the child stood
   until its `timeout` (row `D18` there); `focus -force .form ; update` first.
