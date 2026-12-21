@@ -19019,6 +19019,18 @@ proc editdata {{data {}} {title {Edit data}} {wrap {none}} {ro 1}} {
   ## press into the session log is told that the door did nothing (door_press_declined).
   if {![catch {winfo exists $window} up_] && $up_} { catch {raise $window} ; catch {door_press_declined editdata} ; return $data }
   set tctx::retval $data
+  ## Issue 2368: THE EDITOR ANSWERS WITH THE TEXT OF ITS OWN CALL. The answer was read from
+  ## tctx::retval, a slot that other forms answer from too, when the editor's window had
+  ## gone. The editor holds no grab: a form answered while it stood (Symbol > `Set symbol
+  ## width`), or the library paths' form, which closes an editor that stands and opens its
+  ## own while the first call still waits, left ITS value there. The editor left by Cancel or
+  ## by its window's close then answered with that value, and the Cellview window saved it
+  ## into the block's symbol file in the place of the subcircuit text. Now each call has a
+  ## slot of its own (answer_): it holds the text the call was given, the editor's OK writes
+  ## the edited text into it, and the call answers from it and from nothing else. The shared
+  ## slot is still written as it was (above, and by OK), for a script that reads it there.
+  if {![info exists ::editdata_calls]} { set ::editdata_calls 0 }
+  set answer_ ::editdata_answer([incr ::editdata_calls])
   set busy_mark_ [xschem wait_mark] ;# issue 2078: the mark comes off the window that got it
   toplevel $window
   wm title $window $title
@@ -19031,7 +19043,7 @@ proc editdata {{data {}} {title {Edit data}} {wrap {none}} {ro 1}} {
      clipboard append \[$window.text get 1.0 {end - 1 chars}\]
   "
   button $window.buttons.ok -text OK -command "
-     set tctx::retval \[$window.text get 1.0 {end - 1 chars}\]; destroy $window
+     set $answer_ \[$window.text get 1.0 {end - 1 chars}\]; set tctx::retval \[set $answer_\]; destroy $window
   "
   button $window.buttons.cancel -text Cancel -command "destroy $window"
 
@@ -19074,9 +19086,11 @@ proc editdata {{data {}} {title {Edit data}} {wrap {none}} {ro 1}} {
 
   # 20171103 insert at insertion cursor(insert tag) instead of 0.0
   $window.text insert insert $data
+  set $answer_ $data
   tkwait window $window
   xschem wait_unmark $busy_mark_
-  return $tctx::retval
+  set mine_ [set $answer_] ; unset $answer_
+  return $mine_
 }
 
 proc textwindow {filename {ro {}}} {

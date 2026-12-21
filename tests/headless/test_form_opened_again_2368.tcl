@@ -21,6 +21,10 @@
 ## E  the Cellview window's `Sch`: once (a control), again on the same block, again on
 ##    another block; the Hierarchy window's `Sch` again; the editor asked for by a typed line
 ## U  Simulation > `Utile Stimuli Editor (GUI)` picked again
+## V  the editor answers with its own text: another form answered while the editor stands
+##    and the editor then left by Cancel, and by its window's close; the editor's OK after
+##    an edit (a control); the library paths' form, which closes an editor that stands and
+##    opens its own while the first call still waits
 ## N  (every arm) where no display is, neither form's first line raises an error of its own
 ## H  this suite leaves the test home and the X pointer as it found them
 source [file join [file dirname [info script]] scratch.tcl]
@@ -200,6 +204,10 @@ if {[info commands winfo] ne {}} {
     xschem unselect_all ; update
     return [list $c $k]
   }
+  # a window closed as its corner closes it
+  proc closew {w} { set h [wm protocol $w WM_DELETE_WINDOW] ; if {$h ne {}} { catch {uplevel #0 $h} } else { catch {destroy $w} } }
+  # how often the sheet or a symbol was saved
+  set ::n_save 0 ; trace add execution xschem enter {apply {{cmd op} { if {[lindex $cmd 1] eq {save}} { incr ::n_save } }}}
   # the windows of a form's name that stand
   proc forms {pat} { set o {} ; foreach w [winfo children .] { if {[string match $pat $w] && [winfo toplevel $w] eq $w} { lappend o $w } } ; return [lsort $o] }
   # Tk's own error box: its sentence ({} where none stands), answered by its OK
@@ -405,8 +413,87 @@ seq $steps
   check "U-2368-1 Simulation > `Utile Stimuli Editor (GUI)` PICKED AGAIN WHILE ITS WINDOW STANDS: no error box, the one window stands and is brought to the front, the call moves no keyboard and grabs nothing; the log holds the first pick's line and, for the second, the comment of a door that did nothing, and no live line after it; the sheet answers after the window is left by its Dismiss, and no stimuli file is made ({status; {a click and Ctrl-a on the sheet before; the error box; {the windows that stand; brought to the front; what the second call did with the keyboard; a grab}; after Dismiss: {the mark; a click and Ctrl-a}; the lines the session log gained; stimuli files beside the sheet; what the steps met}})" \
     [list [lindex $U 0] [lrange [line_of $U stimuli] 1 end]] \
     [list 0 [list {1 3} {} {.inutile .inutile {} {}} {0 {1 3}} [list $UCMD "# declined: $UCMD"] 0 {}]]
+
+  ## V: THE EDITOR ANSWERS WITH ITS OWN TEXT. The Cellview window's `Sch` of block `sa` opens
+  ## the editor; then, by `how`:
+  ##   cancel  Symbol > `Set symbol width` is picked and answered 77, the editor left by Cancel
+  ##   close   the same, the editor closed by its window
+  ##   ok      a line is added to the editor's text, the editor left by OK
+  ##   paths   the file chooser's `Edit library paths`, its `Show resulting XSCHEM_LIBRARY_PATH`
+  ##           (it closes the editor that stands and opens its own), that editor left by Cancel
+  set vbody {
+set ::how {@HOW@}
+xschem zoom_full ; update
+set ::a0 [sheet_answers] ; set ::m0 [xschem get semaphore]
+set ::sa0 [rbin [file join $::fx sa.sym]] ; set ::sb0 [rbin [file join $::fx sb.sym]]
+set ::said {} ; set ::after {} ; set ::n_save 0
+set steps {}
+lappend steps {1} { ciw_type cellview }
+lappend steps {[winfo exists .cv] && [sch_button .cv sa] ne {} && [winfo ismapped [sch_button .cv sa]]} { wm geometry .cv +10+10 ; update }
+lappend steps {1} { press [sch_button .cv sa] }
+lappend steps {[winfo exists .editdata.buttons.cancel] && [winfo ismapped .editdata.buttons.cancel]} {
+  wm geometry .editdata +830+20 ; update
+  switch -- $::how {
+    cancel - close { after 0 [list .menubar.sym invoke [.menubar.sym index {Set symbol width}]] }
+    ok             { .editdata.text insert end "\n* an edit" ; update }
+    paths          { ciw_type file_chooser }
+  }
+}
+switch -- $::how {
+  cancel - close {
+    lappend steps {[winfo exists .dialog.f2.ok] && [winfo ismapped .dialog.f2.ok]} {
+      wm geometry .dialog +10+300 ; update
+      .dialog.f1.e delete 0 end ; .dialog.f1.e insert 0 77 ; update
+      press .dialog.f2.ok
+    }
+    lappend steps {![winfo exists .dialog] && $::symbol_width == 77} {
+      lappend ::said [list width $::symbol_width]
+      if {$::how eq {cancel}} { press .editdata.buttons.cancel } else { closew .editdata }
+    }
+  }
+  ok { lappend steps {1} { press .editdata.buttons.ok } }
+  paths {
+    lappend steps {[winfo exists .ins.top.editpaths] && [winfo ismapped .ins.top.editpaths]} { press .ins.top.editpaths }
+    lappend steps {[winfo exists .editpaths.bottom.show] && [winfo ismapped .editpaths.bottom.show]} { wm geometry .editpaths +10+20 ; update ; press .editpaths.bottom.show }
+    lappend steps {$::n_ed >= 2 && [winfo exists .editdata.buttons.cancel] && [winfo ismapped .editdata.buttons.cancel] && [wm title .editdata] eq {XSCHEM_LIBRARY_PATH}} {
+      wm geometry .editdata +830+20 ; update
+      lappend ::said [list [wm title .editdata] [string match {set XSCHEM_LIBRARY_PATH *} [.editdata.text get 1.0 {end - 1 chars}]] [llength [forms .editdata*]]]
+      press .editdata.buttons.cancel
+    }
+    lappend steps {![winfo exists .editdata] && $::ed_open == 0} { press .editpaths.bottom.dismiss }
+    lappend steps {![winfo exists .editpaths]} { lappend ::said [list the-paths-form-left 1] ; closew .ins }
+  }
+}
+lappend steps {![winfo exists .editdata] && $::ed_open == 0} { set ::after [list [xschem get semaphore] [sheet_answers]] }
+lappend steps {1} {
+  sweep ; update
+  set sa [rbin [file join $::fx sa.sym]]
+  set held ? ; regexp {spice_sym_def=([^\n]*)} $sa -> held
+  rep [list own $::a0 $::m0 $::said $::after [list [expr {$sa eq $::sa0}] $held [regexp {\* an edit} $sa] [expr {[rbin [file join $::fx sb.sym]] eq $::sb0}]] $::n_save $::g]
+  rep [list real $::REAL $::notes]
+  pointer_back
+  leave
+}
+seq $steps
+}
+  proc own {tag how} { return [child $tag gui [string map [list @HOW@ $how] $::vbody]] }
+  proc own_got {r} { return [list [lindex $r 0] [lrange [line_of $r own] 1 end]] }
+  set VWHAT "{status; {a click and Ctrl-a on the sheet before; the busy mark before; what the other form did; after the editor's call is over: {the mark; a click and Ctrl-a}; {the block's symbol file is byte for byte as it was; the first line of the subcircuit text it holds; it holds the edit; the other block's file is as it was}; times anything was saved; what the steps met}}"
+  set SAME [list 1 "\".subckt sa A B" 0 1] ; set EDITED [list 0 "\".subckt sa A B" 1 1]
+  set V1 [own v1 cancel]
+  check "V-2368-1 Symbol > `Set symbol width` ANSWERED 77 WHILE THE EDITOR OF A BLOCK STANDS, THE EDITOR THEN LEFT BY ITS Cancel: the width is set, the editor answers the text it was given, the block's symbol file is byte for byte as it was and nothing is saved ($VWHAT)" \
+    [own_got $V1] [list 0 [list {1 3} 0 {{width 77}} {0 {1 3}} $SAME 0 {}]]
+  set V2 [own v2 close]
+  check "V-2368-2 THE SAME, THE EDITOR CLOSED BY ITS WINDOW: the same ($VWHAT)" \
+    [own_got $V2] [list 0 [list {1 3} 0 {{width 77}} {0 {1 3}} $SAME 0 {}]]
+  set V3 [own v3 ok]
+  check "V-2368-3 A CONTROL: A LINE ADDED IN THE EDITOR, THE EDITOR LEFT BY ITS OK: the edit is in the block's symbol file, saved once, and the other block's file is as it was ($VWHAT)" \
+    [own_got $V3] [list 0 [list {1 3} 0 {} {0 {1 3}} $EDITED 1 {}]]
+  set V4 [own v4 paths]
+  check "V-2368-4 THE LIBRARY PATHS' FORM UNDER A BLOCK'S EDITOR (the file chooser's `Edit library paths`, then `Show resulting XSCHEM_LIBRARY_PATH`, which closes the editor that stands and opens its own; that editor left by Cancel, the paths' form by Dismiss): one editor stands, it is the paths' own and shows the path's line; the first call answers the text it was given, the block's symbol file is byte for byte as it was and nothing is saved ($VWHAT; the other form: {the editor's title; it shows the path's line; editors that stand} and the paths' form left)" \
+    [own_got $V4] [list 0 [list {1 3} 0 {{XSCHEM_LIBRARY_PATH 1 1} {the-paths-form-left 1}} {0 {1 3}} $SAME 0 {}]]
   if {[lindex [line_of $E1 real] 1] ne {1}} { puts "note: this display takes no real clicks (tests/headless/real_keys.py): the buttons were pressed by Tk's own press and release" }
-  foreach {tag r} [list e1 $E1 e2 $E2 e3 $E3 e4 $E4 u1 $U] {
+  foreach {tag r} [list e1 $E1 e2 $E2 e3 $E3 e4 $E4 u1 $U v1 $V1 v2 $V2 v3 $V3 v4 $V4] {
     if {[llength [lindex [line_of $r real] 2]]} { puts "note: $tag: [lindex [line_of $r real] 2] (pressed by Tk's own press and release there)" }
   }
 } err]} {
@@ -418,9 +505,12 @@ set left {}
 foreach tag $::children {
   foreach p [glob -nocomplain -directory [file join $S $tag tmp] *] { lappend left $p }
   foreach p [glob -nocomplain -directory [file join $S $tag fx] *.autosave* .*.autosave* *~.sch *~.sym stimuli*] { lappend left $p }
-  foreach f $FXFILES { if {[rbin [file join $S $tag fx $f]] ne [rbin [file join $FX $f]]} { lappend left "$tag: $f is not what this suite wrote" } }
+  foreach f $FXFILES {
+    if {$tag eq {v3} && $f eq {sa.sym}} continue   ;# the control's own edit, saved by its OK (row V-2368-3 reads the file)
+    if {[rbin [file join $S $tag fx $f]] ne [rbin [file join $FX $f]]} { lappend left "$tag: $f is not what this suite wrote" }
+  }
 }
-check "Z-2368 nothing is left behind: no undo folder of a second xschem, no autosave or stimuli file beside a fixture's sheets, and every second xschem's copy of the fixture is what this suite wrote" $left {}
+check "Z-2368 nothing is left behind: no undo folder of a second xschem, no autosave or stimuli file beside a fixture's sheets, and every second xschem's copy of the fixture is what this suite wrote (but the one symbol file the control's OK saved its edit into)" $left {}
 if {!$::home_is_test} {
   puts "skip: H-2368 the home of this run is a person's own, not a test home (run by hand, or XSCHEM_TEST_HOME=real): it is not walked (tests/headless/run_suites.sh gives the suite a test home)"
 } else {

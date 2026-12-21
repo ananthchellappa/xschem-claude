@@ -2904,6 +2904,15 @@ fullscreen <window>` acted on the current window whatever name it was given.
 - **Tk's own error box holds a grab and is gone only when its wait returns.** Answer it in
   one step and press the next button in a later step, when the box is no longer there. Its
   sentence is cut by Tk, so a row compares the fact that it came, or its first words.
+- **"Nothing was saved" is two readings**: the file byte for byte as it was, and a count of
+  the saves (an execution trace on `xschem` that counts the calls whose first word is
+  `save`). A file that was written again with the same bytes passes the first alone.
+- **A control that writes by design is named in the row "nothing is left"**: the editor's OK
+  after an edit saves into the fixture's symbol file, so that one file of that one second
+  xschem is left out there by name, and the control's own row reads what the file holds.
+- **A window that is gone does not say that its call is over.** A press taken inside this
+  script's own `update` returns before the form's wait has unwound: read the mark and the
+  file when a count of the calls that have not returned (enter and leave traces) is 0.
 
 ### A tab's menu and an image's lines (issues 2366, 2367)
 
