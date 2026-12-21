@@ -427,6 +427,11 @@ leave
   set ypre {
 # what a door asks to be brought to the front
 set ::raised {} ; rename ::raise ::raise_child ; proc ::raise {args} { lappend ::raised $args ; ::raise_child {*}$args }
+# what a door does to the keyboard and to the pointer: every call that gives the focus to a
+# window or takes a grab (a call that only asks, and a grab let go, are left out)
+set ::kbd {}
+rename ::focus ::focus_child ; proc ::focus {args} { if {[llength $args] && [lindex $args 0] ni {-displayof -lastfor}} { lappend ::kbd [list focus {*}$args] } ; ::focus_child {*}$args }
+rename ::grab ::grab_child ; proc ::grab {args} { if {[llength $args] && [lindex $args 0] ni {current status release}} { lappend ::kbd [list grab {*}$args] } ; ::grab_child {*}$args }
 # a wire of this session, and a click on it as the drawing area gets it
 xschem wire 0 50 100 50 ; xschem zoom_full ; update
 proc click_wire {} {
@@ -440,10 +445,10 @@ click_wire ; set c0 [xschem get lastsel] ; xschem unselect_all ; update
 set n0 [log_size] ; set ::raised {} ; set ::g {}
 set ::di [.menubar.view index {Dim colors}]
 after 500 {
-  set ::raised {}
-  set rc2 [catch {.menubar.view invoke $::di} e2] ; update
+  set ::raised {} ; set ::kbd {}
+  set rc2 [catch {.menubar.view invoke $::di} e2] ; set kbd2 $::kbd ; update
   set forms {} ; foreach w [winfo children .] { if {[string match .dim* $w] && [winfo toplevel $w] eq $w} { lappend forms $w } }
-  lappend ::g $rc2 $forms
+  lappend ::g $rc2 $forms $kbd2
   catch {.dim.scale set 2.0} ; update
   after 250 {catch {.dim.ok invoke}}
 }
@@ -456,25 +461,28 @@ rep [list dimtwice $c0 $rc1 $::g $lines [lsearch -all -inline $::raised .dim] [x
 xschem unselect_all ; update
 leave
 }]"]
-  check "Y-2364-1 `Dim colors` PICKED AGAIN WHILE ITS FORM IS UP: the second pick raises nothing, leaves the comment of a door that did nothing and no live `color_dim`, one form stands and is brought to the front; the form goes on (the scale to 2.0, OK: the factor's line); after it is closed the busy mark reads 0 and a click on a wire selects it ({status; a click selected before; the first pick raised; {the second pick raised; the forms}; the lines gained; brought to the front; the mark; a click selected; the factor})" \
+  check "Y-2364-1 `Dim colors` PICKED AGAIN WHILE ITS FORM IS UP: the second pick raises nothing, leaves the comment of a door that did nothing and no live `color_dim`, one form stands and is brought to the front, and the pick gives the focus to no window and takes no grab; the form goes on (the scale to 2.0, OK: the factor's line); after it is closed the busy mark reads 0 and a click on a wire selects it ({status; a click selected before; the first pick raised; {the second pick raised; the forms; its calls that give the focus or take a grab}; the lines gained; brought to the front; the mark; a click selected; the factor})" \
     [list [lindex $G 0] [lrange [line_of $G dimtwice] 1 end]] \
-    [list 0 [list 1 0 {0 .dim} {{# declined: color_dim} {xschem color_dim 2.0}} .dim 0 1 2]]
+    [list 0 [list 1 0 {0 .dim {}} {{# declined: color_dim} {xschem color_dim 2.0}} .dim 0 1 2]]
 
   set ybody [string map [list @DIRANS@ [file join $S nets]] {
 proc under {form picks closer} {
   # `form` (a command that brings up a form and waits) with the entries `picks` picked under it
-  # ({key, menu under .menubar, label}; menu `ciw`: the label is a line typed in the Command window)
+  # ({key, menu under .menubar, label}; menu `ciw`: the label is a line typed in the Command window).
+  # Answers the form's title, each pick, how often the form was brought to the front, the forms
+  # that stand, and the calls of the menu's picks that give the focus to a window or take a grab
   set ::raised {} ; set ::f {} ; set ::picks $picks ; set ::closer $closer
   after 600 {
-    set ::raised {}
+    set ::raised {} ; set ::kbds {}
     lappend ::f [expr {[winfo exists .dialog] ? [wm title .dialog] : {no form}}]
     foreach {key m label} $::picks {
       set z [log_size]
-      if {$m eq {ciw}} { set rc [catch {ciw_type $label} e] } else { set rc [catch {.menubar.$m invoke [.menubar.$m index $label]} e] }
+      # (a typed line's own helper gives the focus to the Command window: its calls are not read)
+      if {$m eq {ciw}} { set rc [catch {ciw_type $label} e] } else { set ::kbd {} ; set rc [catch {.menubar.$m invoke [.menubar.$m index $label]} e] ; lappend ::kbds {*}$::kbd }
       update
       lappend ::f [list $key $rc [log_since $z]]
     }
-    lappend ::f [llength [lsearch -all $::raised .dialog]] [llength [lsearch -all -glob [tops] .dialog*]]
+    lappend ::f [llength [lsearch -all $::raised .dialog]] [llength [lsearch -all -glob [tops] .dialog*]] $::kbds
     uplevel #0 $::closer
   }
   set guard [after 9000 { lappend ::f guard ; catch {destroy .dialog} }]
@@ -538,11 +546,11 @@ leave
   proc yl {key} { return [lrange [line_of $::Y $key] 1 end] }
   set LW [lindex [dict get $DECL lw] 0]
   set PREC {# declined: set_ev_precision [input_line "Enter precision (int 1-71):" {} $ev_precision]}
-  check "Y-2364-2 ENTRIES OF ONE VALUE PICKED WHILE THE PROPERTY FORM OF A WIRE STANDS: no second form comes; `Set symbol width` and `Set line width` leave the comment of a door that did nothing and no live opening, and bring the form that stands to the front; the precision's entry (it passes no command) and the dimming amount's (it keeps its own account of the log) leave their ONE comment each, as before, and bring nothing to the front; the form's line TYPED in the Command window there is written as the comment of a typed line that did nothing; nothing is set ({status; a form stands; each pick: raised, the lines gained; times the form was brought to the front; forms; the width})" \
+  check "Y-2364-2 ENTRIES OF ONE VALUE PICKED WHILE THE PROPERTY FORM OF A WIRE STANDS: no second form comes; `Set symbol width` and `Set line width` leave the comment of a door that did nothing and no live opening, and bring the form that stands to the front; the precision's entry (it passes no command) and the dimming amount's (it keeps its own account of the log) leave their ONE comment each, as before, and bring nothing to the front; the form's line TYPED in the Command window there is written as the comment of a typed line that did nothing; no pick of the menu gives the focus to a window or takes a grab; nothing is set ({status; a form stands; each pick: raised, the lines gained; times the form was brought to the front; forms; the menu picks' calls that give the focus or take a grab; the width})" \
     [list [lindex $Y 0] [expr {[lindex [yl underprop] 0] ne {no form}}] [lrange [yl underprop] 1 end]] \
-    [list 0 1 [list [list symw 0 [list $SYMW]] [list lw 0 [list $LW]] [list prec 0 [list $PREC]] [list dimpct 0 [list {# selection_dim_percent_ask: the amount was not changed}]] [list typed 0 [list {# declined: input_line "Enter Symbol width" "set symbol_width" 150}]] 3 1 150]]
-  check "Y-2364-3 `Set top level netlist name` PICKED WHILE THE FORM OF Tools > Search STANDS: the comment, no live opening, the form that stands brought to the front ({the form; the pick: raised, the lines gained; times brought to the front; forms})" \
-    [yl undersearch] [list Search [list nn 0 [list {# declined: input_line {Set netlist file name} {xschem set netlist_name} [xschem get netlist_name] 40}]] 1 1]
+    [list 0 1 [list [list symw 0 [list $SYMW]] [list lw 0 [list $LW]] [list prec 0 [list $PREC]] [list dimpct 0 [list {# selection_dim_percent_ask: the amount was not changed}]] [list typed 0 [list {# declined: input_line "Enter Symbol width" "set symbol_width" 150}]] 3 1 {} 150]]
+  check "Y-2364-3 `Set top level netlist name` PICKED WHILE THE FORM OF Tools > Search STANDS: the comment, no live opening, the form that stands brought to the front, the focus given to no window and no grab taken ({the form; the pick: raised, the lines gained; times brought to the front; forms; the pick's calls that give the focus or take a grab})" \
+    [yl undersearch] [list Search [list nn 0 [list {# declined: input_line {Set netlist file name} {xschem set netlist_name} [xschem get netlist_name] 40}]] 1 1 {}]
   check "Y-2364-4 THE COMMAND PALETTE'S OWN ROW `Dim colors`: answered, the factor's line as the menu's entry leaves it; left, the comment of a door that did nothing ({raised; the lines gained; ended by this suite's guard} of each)" \
     [list [yl pdim_ok] [yl pdim_left]] [list [list 0 [list {xschem color_dim 1.2}] 0] [list 0 [list {# declined: color_dim}] 0]]
   check "Y-2364-5 THE COMMAND PALETTE'S OWN ROW `Set netlist Dir`: answered, the setting's line and the folder's as the menu's entry leaves them; left, the setting's line and the comment ({raised; the lines gained; ended by this suite's guard} of each)" \

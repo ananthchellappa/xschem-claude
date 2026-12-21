@@ -2880,6 +2880,11 @@ fullscreen <window>` acted on the current window whatever name it was given.
 - **A form met by a fixed wait is not answered.** A guard that closes whatever still stands
   gives the lines of a form that was left: put what ended each form (the road's own act, or
   the guard) into the row.
+- **"Brings the form to the front and nothing else" needs a row for the nothing else.** Wrap
+  `focus` and `grab` in the second xschem as `raise` is wrapped, and read the calls made
+  during the pick itself, before the next `update`: the event loop's own bindings call
+  them too. A helper that types in the Command window gives it the focus itself; leave its
+  calls out.
 
 ### A tab's menu and an image's lines (issues 2366, 2367)
 
