@@ -10937,3 +10937,20 @@ startup_quiz::add form-cancel-leaves-the-sheet-property {
          && [P_body ::text_line_legacy {set own_ [form_own_begin .dialog]}]
          && [P_body ::text_line_legacy {if {[lindex [form_own_end $own_] 1] eq {}} { set tctx::retval_orig $tctx::retval }}]}
 }
+
+# issue 2368: the editor asked for again for another text says which text it shows.
+startup_quiz::add editor-asked-again-says-which-text {
+  type tf  kind myth  topic {A form's answer}
+  q   {The editor of a block's own subcircuit text is open (the Sch button of the Cellview
+       window). You press the Sch of another block. The editor now shows that block's text.}
+  ok  false
+  why {There is one editor window. It comes to the front, still on the first block's text,
+       and one sentence in the Command window and on the status line names the editor that
+       is open and the way on: close it with OK or Cancel, then ask again. Asked for the same
+       block again it only comes to the front, and a minimized editor is brought back first
+       (issue 2368).}
+  proof {[P_proc ::editdata_other_text_say]
+         && [P_body ::editdata {editdata_other_text_say [wm title $window]}]
+         && [P_body ::editdata {wm deiconify $window}]
+         && [P_body ::editdata_other_text_say {close it with OK or Cancel, then ask again.}]}
+}

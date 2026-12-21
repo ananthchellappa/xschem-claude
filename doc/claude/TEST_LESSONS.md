@@ -2936,11 +2936,18 @@ fullscreen <window>` acted on the current window whatever name it was given.
   cleared (`xschem statusmsg { }`). A sentence that is said for every press turns the rows
   of the presses that must say nothing; give those rows the same two readings.
 - **How often a window was raised is not a row's fact where the window comes back on the
-  screen.** The tree's helper for forms (`box_asks_top`) tries again every 300 ms while no
-  window of the session holds the keyboard, and raises once the form is on the screen. On an
-  arm with no real click nothing holds the keyboard, and a window brought back from
-  minimized was raised twice there and once with real clicks. Compare "it was raised" as
-  yes or no, and count the calls of the form's proc instead (an enter trace).
+  screen.** The tree's helper for forms (`box_asks_top`) tries again, after a short while,
+  as long as no window of the session holds the keyboard, and raises once the form is on
+  the screen. On an arm with no real click nothing holds the keyboard, and a window
+  brought back from minimized was raised twice there and once with real clicks. Compare
+  "it was raised" as yes or no, and count the calls of the form's proc instead (an enter
+  trace).
+- **A step that is armed before the body before it has run can overtake that body.** The
+  steps of these suites arm the next one first, so that they go on from inside a form's
+  wait. A body that runs the event loop itself (a click and a key on the sheet, each with
+  its `update`) was overtaken, on a loaded machine, by a reporting step whose condition
+  was `1`: the report held an empty value and the row was red once in a run that changed
+  nothing it reads. The reporting step now waits for the value that body leaves.
 
 ### A form that waits under another form (issue 2369)
 

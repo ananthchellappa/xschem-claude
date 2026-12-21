@@ -171,7 +171,13 @@ the file, saved once); the library paths' form under a block's editor (one edito
 paths' own; the file byte for byte as it was, nothing saved). What is said at the second
 ask is read in the same rows, from the Command window's pane and the status line: one
 sentence where another text was asked for (another block's `Sch`, the typed line), nothing
-where the same text was (the same block's `Sch`, in either window). The editor minimized
+where the same text was (the same block's `Sch`, in either window). The status line's
+sentence is compared word for word: it names the editor that stands by its title. A second
+editor in one session, asked again for another text (the sentence names the title of the
+editor that stands now); a line typed into a block's editor and the same block's `Sch`
+pressed again (nothing is said: the text that was asked for is the same); the titles the
+Hierarchy window gives the editor (a symbol's own text by the symbol's name, an instance's
+own text by the instance's name). The editor minimized
 and its `Sch` pressed again, the stimuli window minimized and its entry picked again on
 the menu bar by real clicks: the window is back (`wm state`), on the screen and in front;
 each row names the window manager that was live and prints `skip:` where none minimizes a

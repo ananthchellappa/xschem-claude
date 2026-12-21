@@ -23,7 +23,8 @@
 ## E  the Cellview window's `Sch`: once (a control), again on the same block, again on
 ##    another block; the Hierarchy window's `Sch` again; the editor asked for by a typed
 ##    line; and what is said: one sentence where another text was asked for, nothing where
-##    the same text was
+##    the same text was; a second editor in one session; the same block asked for again
+##    after a line was typed into its editor; the titles the Hierarchy window gives
 ## U  Simulation > `Utile Stimuli Editor (GUI)` picked again; the call that waits, asked
 ##    while the window stands
 ## M  a window that was minimized and is asked for again is brought back: the editor, the
@@ -114,7 +115,11 @@ proc symtext {cell} {
 wfile [file join $FX sa.sym] [symtext sa]
 wfile [file join $FX sb.sym] [symtext sb]
 wfile [file join $FX tb.sch] "$head\nN 0 50 100 50 {lab=w}\nC {colib/sa.sym} 300 0 0 0 {name=x1}\nC {colib/sb.sym} 300 200 0 0 {name=x2}"
-set FXFILES {sa.sym sb.sym tb.sch}
+# (a second sheet for the Hierarchy window's other title: a block whose symbol carries no
+#  subcircuit text and whose instance carries its own)
+wfile [file join $FX sc.sym] [string map [list "spice_sym_def=\".subckt sc A B\nRsc A B 1k\n.ends\"" {}] [symtext sc]]
+wfile [file join $FX tc.sch] "$head\nN 0 50 100 50 {lab=w}\nC {colib/sc.sym} 300 0 0 0 {name=x7 spice_sym_def=\".subckt own A B\nRown A B 2k\n.ends\"}"
+set FXFILES {sa.sym sb.sym tb.sch sc.sym tc.sch}
 set RC [file join $S rc] ; wfile $RC "set no_recent_files 1\nset startup_quiz 0\nset autosave_backup 0"
 
 # A SECOND XSCHEM: `mode` gui (on this suite's display) or nogui (no display at all), with a
@@ -171,10 +176,10 @@ if {[info commands winfo] ne {}} {
   # (::ed_open: the calls of the editor that have not returned yet. A press is taken inside
   # this script's own `update`, so a window that is gone does not say that its call is over)
   set ::n_ed 0 ; set ::n_ut 0 ; set ::inside 0 ; set ::kb {} ; set ::ed_open 0
-  trace add execution editdata enter {apply {{args} { incr ::ed_open ; if {[incr ::n_ed] >= 2} { set ::inside 1 } }}}
-  trace add execution editdata leave {apply {{args} { incr ::ed_open -1 ; set ::inside 0 }}}
-  trace add execution inutile enter {apply {{args} { if {[incr ::n_ut] >= 2} { set ::inside 1 } }}}
-  trace add execution inutile leave {apply {{args} { set ::inside 0 }}}
+  trace add execution editdata enter {::apply {{args} { incr ::ed_open ; if {[incr ::n_ed] >= 2} { set ::inside 1 } }}}
+  trace add execution editdata leave {::apply {{args} { incr ::ed_open -1 ; set ::inside 0 }}}
+  trace add execution inutile enter {::apply {{args} { if {[incr ::n_ut] >= 2} { set ::inside 1 } }}}
+  trace add execution inutile leave {::apply {{args} { set ::inside 0 }}}
   foreach c {focus grab} {
     rename ::$c ::${c}_child
     proc ::$c {args} [string map [list @C@ $c] { if {$::inside} { lappend ::kb [list @C@ {*}$args] } ; return [uplevel 1 [list ::@C@_child {*}$args]] }]
@@ -217,7 +222,7 @@ if {[info commands winfo] ne {}} {
   # a window closed as its corner closes it
   proc closew {w} { set h [wm protocol $w WM_DELETE_WINDOW] ; if {$h ne {}} { catch {uplevel #0 $h} } else { catch {destroy $w} } }
   # how often the sheet or a symbol was saved
-  set ::n_save 0 ; trace add execution xschem enter {apply {{cmd op} { if {[lindex $cmd 1] eq {save}} { incr ::n_save } }}}
+  set ::n_save 0 ; trace add execution xschem enter {::apply {{cmd op} { if {[lindex $cmd 1] eq {save}} { incr ::n_save } }}}
   # the window manager that is live ({?} where none answers)
   proc wm_name {} {
     if {[catch {exec xprop -root _NET_SUPPORTING_WM_CHECK 2>/dev/null} r] || ![regexp {(0x[0-9a-fA-F]+)} $r -> id]} { return ? }
@@ -297,6 +302,9 @@ if {[info commands winfo] ne {}} {
     return $o
   }
   proc sline {} { set t {} ; catch {set t [[xschem get top_path].statusbar.1 cget -text]} ; return $t }
+  # what was said since a place in the Command window: {the sentence's lines there; the
+  # status line's words where they are the short form, else nothing}
+  proc said_since {c0} { set st [sline] ; if {![string match {Close the editor*} $st]} { set st {} } ; return [list [ciw_since $c0] $st] }
   # the windows of a form's name that stand
   proc forms {pat} { set o {} ; foreach w [winfo children .] { if {[string match $pat $w] && [winfo toplevel $w] eq $w} { lappend o $w } } ; return [lsort $o] }
   # Tk's own error box: its sentence ({} where none stands), answered by its OK
@@ -333,6 +341,10 @@ if {[info commands winfo] ne {}} {
     event generate $e <KeyPress> -keysym Return ; event generate $e <KeyRelease> -keysym Return ; update
     if {[llength $::ciw_history] == $n} { ciw_exec }
   }
+  # (the next step is armed before a step's body runs, so that the steps go on from inside a
+  #  form's wait; a body that itself runs the event loop can therefore be overtaken by a
+  #  next step whose condition already holds: the step that reports waits for the value the
+  #  body before it leaves, `::after`, instead of taking the condition `1`)
   # STEPS, EACH TAKEN WHEN ITS CONDITION HOLDS (asked every tenth of a second, with a bound):
   # a press that opens a form waits inside its own handler, so the step after it is started
   # before the step's own body runs. A condition that never holds ends the run at its last
@@ -442,7 +454,7 @@ lappend steps {[winfo exists .editdata.buttons.cancel] && [winfo ismapped .editd
   set ::title0 [wm title .editdata] ; set ::text0 [.editdata.text get 1.0 {end - 1 chars}]
   set ::raised {} ; set ::kb {} ; set ::c0 [ciw_mark] ; catch {xschem statusmsg { }}
   if {$::again eq {typed}} { ciw_type {editdata abc} } else { press [sch_button $::top $::again] }
-  set ::said [list [ciw_since $::c0] [string match {Close the editor with OK or Cancel, then ask again:*} [sline]]]
+  set ::said [said_since $::c0]
 }
 # the second press has been taken; the error box, where one comes, is given a moment
 lappend steps {$::n_ed >= 2 && ([winfo exists .bgerrorDialog] || [asked box 6])} { set ::box [errbox] }
@@ -452,7 +464,7 @@ lappend steps {![winfo exists .bgerrorDialog]} {
   press .editdata.buttons.cancel
 }
 lappend steps {![winfo exists .editdata] && $::ed_open == 0} { set ::lines [log_since $::n0] ; set ::after [list [xschem get semaphore] [sheet_answers]] }
-lappend steps {1} {
+lappend steps {[llength $::after]} {
   sweep ; update
   rep [list door $::a0 $::m0 $::ctl $::box $::r $::after [symsay $::f0] $::lines $::said $::g]
   rep [list real $::REAL $::notes]
@@ -465,20 +477,121 @@ seq $steps
     return [child $tag gui [string map [list @OPENER@ $opener @TOP@ $top @AGAIN@ $again @CONTROL@ $control] $::ebody]]
   }
   proc door_got {r} { return [list [lindex $r 0] [lrange [line_of $r door] 1 end]] }
-  set WHAT "{status; {a click and Ctrl-a on the sheet before; the busy mark before; the control: the mark and the sheet after ONE editor opened and left; the error box; {the editors that stand; brought to the front; what the second call did with the keyboard; a grab; the editor shows what it showed}; after the editor is left by its Cancel: {the mark; a click and Ctrl-a}; {the two symbol files are as they were; the subcircuit each names}; the lines the presses left in the session log; what was said at the second ask: {the sentence's lines in the Command window; the status line holds its short form}; what the steps met}}"
+  set WHAT "{status; {a click and Ctrl-a on the sheet before; the busy mark before; the control: the mark and the sheet after ONE editor opened and left; the error box; {the editors that stand; brought to the front; what the second call did with the keyboard; a grab; the editor shows what it showed}; after the editor is left by its Cancel: {the mark; a click and Ctrl-a}; {the two symbol files are as they were; the subcircuit each names}; the lines the presses left in the session log; what was said at the second ask: {the sentence's lines in the Command window; the status line's words where they are its short form}; what the steps met}}"
   set E1 [door e1 cellview .cv sa 1]
   check "E-2368-1 THE CELLVIEW WINDOW'S `Sch` PRESSED AGAIN ON THE SAME BLOCK WHILE ITS EDITOR STANDS: no error box, the one editor stands as it was and is brought to the front, the call moves no keyboard and grabs nothing; after the editor is left the busy mark reads 0, a click selects the wire and Ctrl-a selects the three objects, as after one editor opened and left; no file is written, the presses leave no line in the log and nothing is said (the text asked for is the text the editor shows) ($WHAT)" \
-    [door_got $E1] [list 0 [list {1 3} 0 {0 {1 3}} {} {.editdata .editdata {} {} 1} {0 {1 3}} {1 {sa sb}} {} {{} 0} {}]]
+    [door_got $E1] [list 0 [list {1 3} 0 {0 {1 3}} {} {.editdata .editdata {} {} 1} {0 {1 3}} {1 {sa sb}} {} {{} {}} {}]]
   set SENT {The editor is still open on `Symbol spice_sym_def attribute: colib/sa.sym` and shows that text, not the one asked for now: close it with OK or Cancel, then ask again.}
+  set SHORT {Close the editor with OK or Cancel, then ask again: it is still open on `Symbol spice_sym_def attribute: colib/sa.sym`}
   set E2 [door e2 cellview .cv sb 0]
   check "E-2368-2 THE `Sch` OF ANOTHER BLOCK PRESSED WHILE THE EDITOR OF THE FIRST STANDS, THE EDITOR THEN LEFT BY ITS Cancel: the editor of the first block stands as it was, and neither block's symbol file is written (the first block's file took the other block's text); ONE sentence in the Command window says which editor is open and how to go on, its short form is in the status line, and the log holds no line of it ($WHAT)" \
-    [door_got $E2] [list 0 [list {1 3} 0 {} {} {.editdata .editdata {} {} 1} {0 {1 3}} {1 {sa sb}} {} [list [list $SENT] 1] {}]]
+    [door_got $E2] [list 0 [list {1 3} 0 {} {} {.editdata .editdata {} {} 1} {0 {1 3}} {1 {sa sb}} {} [list [list $SENT] $SHORT] {}]]
   set E3 [door e3 traversal .trav sa 0]
   check "E-2368-3 THE HIERARCHY WINDOW'S `Sch` PRESSED AGAIN WHILE ITS EDITOR STANDS: the same ($WHAT)" \
-    [door_got $E3] [list 0 [list {1 3} 0 {} {} {.editdata .editdata {} {} 1} {0 {1 3}} {1 {sa sb}} {} {{} 0} {}]]
+    [door_got $E3] [list 0 [list {1 3} 0 {} {} {.editdata .editdata {} {} 1} {0 {1 3}} {1 {sa sb}} {} {{} {}} {}]]
   set E4 [door e4 cellview .cv typed 0]
   check "E-2368-4 `editdata abc` TYPED IN THE COMMAND WINDOW WHILE THE EDITOR OF A BLOCK STANDS: the same, the typed line is written as the comment of a line that did nothing, and the sentence is said once (another text than the editor shows) ($WHAT)" \
-    [door_got $E4] [list 0 [list {1 3} 0 {} {} {.editdata .editdata {} {} 1} {0 {1 3}} {1 {sa sb}} [list {# declined: editdata abc}] [list [list $SENT] 1] {}]]
+    [door_got $E4] [list 0 [list {1 3} 0 {} {} {.editdata .editdata {} {} 1} {0 {1 3}} {1 {sa sb}} [list {# declined: editdata abc}] [list [list $SENT] $SHORT] {}]]
+
+  ## E-5: A SECOND EDITOR IN ONE SESSION. The editor of block sa opened and left, the editor
+  ## of block sb opened; the `Sch` of sb again (the text it shows: nothing is said), then
+  ## the `Sch` of sa (another text: the sentence names the editor of sb).
+  set E5 [child e5 gui {
+xschem zoom_full ; update
+# (::n1: the count of the editor's calls when the `Sch` was pressed; out of reach until a
+#  step sets it, so that the step that waits for the next call cannot be taken before)
+set ::a0 [sheet_answers] ; set ::f0 [symfiles] ; set ::o {} ; set ::after {} ; set ::n1 1000000
+set steps {}
+lappend steps {1} { ciw_type cellview }
+lappend steps {[winfo exists .cv] && [sch_button .cv sa] ne {} && [winfo ismapped [sch_button .cv sa]]} { wm geometry .cv +10+10 ; update ; press [sch_button .cv sa] }
+lappend steps {[winfo exists .editdata.buttons.cancel] && [winfo ismapped .editdata.buttons.cancel]} { wm geometry .editdata +830+20 ; update ; lappend ::o [wm title .editdata] ; press .editdata.buttons.cancel }
+lappend steps {![winfo exists .editdata] && $::ed_open == 0} { press [sch_button .cv sb] }
+lappend steps {[winfo exists .editdata.buttons.cancel] && [winfo ismapped .editdata.buttons.cancel] && $::n_ed == 2} {
+  wm geometry .editdata +830+20 ; update ; lappend ::o [wm title .editdata]
+  set ::c0 [ciw_mark] ; catch {xschem statusmsg { }} ; set ::n1 $::n_ed
+  press [sch_button .cv sb]
+}
+lappend steps {$::n_ed > $::n1 && $::ed_open == 1} {
+  lappend ::o [said_since $::c0]
+  set ::c0 [ciw_mark] ; catch {xschem statusmsg { }} ; set ::n1 $::n_ed
+  press [sch_button .cv sa]
+}
+lappend steps {$::n_ed > $::n1 && $::ed_open == 1} { lappend ::o [said_since $::c0] ; press .editdata.buttons.cancel }
+lappend steps {![winfo exists .editdata] && $::ed_open == 0} { set ::after [list [xschem get semaphore] [sheet_answers]] }
+lappend steps {[llength $::after]} {
+  sweep ; update
+  rep [list second {*}$::o $::after [symsay $::f0] $::g]
+  rep [list real $::REAL $::notes]
+  pointer_back
+  leave
+}
+seq $steps
+}]
+  set SENTB [string map {colib/sa.sym colib/sb.sym} $SENT] ; set SHORTB [string map {colib/sa.sym colib/sb.sym} $SHORT]
+  check "E-2368-5 A SECOND EDITOR IN ONE SESSION (the editor of block sa opened and left, the editor of block sb opened): the `Sch` of sb pressed again says nothing, the `Sch` of sa says the sentence once and names the editor of sb ({status; {the first editor's title; the second editor's title; what was said for the text it shows; what was said for the other text; after the editor is left: {the mark; a click and Ctrl-a}; {the symbol files are as they were; the subcircuit each holds}; what the steps met}})" \
+    [list [lindex $E5 0] [lrange [line_of $E5 second] 1 end]] \
+    [list 0 [list {Symbol spice_sym_def attribute: colib/sa.sym} {Symbol spice_sym_def attribute: colib/sb.sym} {{} {}} [list [list $SENTB] $SHORTB] {0 {1 3}} {1 {sa sb}} {}]]
+
+  ## E-6: A LINE TYPED INTO THE EDITOR, THEN THE SAME BLOCK ASKED FOR AGAIN. The text asked
+  ## for is the text the editor was given: nothing is said, and the typed line stays.
+  set E6 [child e6 gui {
+xschem zoom_full ; update
+set ::a0 [sheet_answers] ; set ::f0 [symfiles] ; set ::o {} ; set ::after {} ; set ::n1 1000000 ; set ::typed_done 0 ; set ::n_save 0
+set steps {}
+lappend steps {1} { ciw_type cellview }
+lappend steps {[winfo exists .cv] && [sch_button .cv sa] ne {} && [winfo ismapped [sch_button .cv sa]]} { wm geometry .cv +10+10 ; update ; press [sch_button .cv sa] }
+lappend steps {[winfo exists .editdata.buttons.cancel] && [winfo ismapped .editdata.buttons.cancel]} { wm geometry .editdata +830+20 ; update ; type_into .editdata.text {typed by hand} ; set ::typed_done 1 }
+lappend steps {$::typed_done} {
+  lappend ::o [regexp {typed by hand} [.editdata.text get 1.0 end]]
+  set ::c0 [ciw_mark] ; catch {xschem statusmsg { }} ; set ::n1 $::n_ed
+  press [sch_button .cv sa]
+}
+lappend steps {$::n_ed > $::n1 && $::ed_open == 1} { lappend ::o [said_since $::c0] [regexp {typed by hand} [.editdata.text get 1.0 end]] ; press .editdata.buttons.cancel }
+lappend steps {![winfo exists .editdata] && $::ed_open == 0} { set ::after [list [xschem get semaphore] [sheet_answers]] }
+lappend steps {[llength $::after]} {
+  sweep ; update
+  rep [list edited {*}$::o $::after [symsay $::f0] $::n_save $::g]
+  rep [list real $::REAL $::notes]
+  pointer_back
+  leave
+}
+seq $steps
+}]
+  check "E-2368-6 A LINE TYPED INTO THE EDITOR OF A BLOCK, THE `Sch` OF THE SAME BLOCK PRESSED AGAIN: nothing is said (the text asked for is the text the editor was given), the typed line is still in the editor, and after Cancel nothing is saved ({status; {the line was typed; what was said; the line is still there; after the editor is left: {the mark; a click and Ctrl-a}; {the symbol files are as they were; the subcircuit each holds}; times anything was saved; what the steps met}})" \
+    [list [lindex $E6 0] [lrange [line_of $E6 edited] 1 end]] \
+    [list 0 [list 1 {{} {}} 1 {0 {1 3}} {1 {sa sb}} 0 {}]]
+
+  ## E-7: THE TITLES THE HIERARCHY WINDOW GIVES THE EDITOR. Of a block whose symbol carries
+  ## the text: the symbol. Of a block whose instance carries its own (the fixture's second
+  ## sheet): the instance.
+  set E7 [child e7 gui {
+xschem zoom_full ; update
+set ::o {} ; set ::phase 0
+set steps {}
+lappend steps {1} { ciw_type traversal }
+lappend steps {[winfo exists .trav] && [sch_button .trav sa] ne {} && [winfo ismapped [sch_button .trav sa]]} { wm geometry .trav +10+10 ; update ; press [sch_button .trav sa] }
+lappend steps {[winfo exists .editdata.buttons.cancel] && [winfo ismapped .editdata.buttons.cancel]} { wm geometry .editdata +830+20 ; update ; lappend ::o [wm title .editdata] ; press .editdata.buttons.cancel }
+lappend steps {![winfo exists .editdata] && $::ed_open == 0} { closew .trav ; update ; xschem load [file join $::fx tc.sch] ; xschem zoom_full ; update ; set ::phase 1 }
+lappend steps {$::phase == 1 && ![winfo exists .trav]} { ciw_type traversal }
+lappend steps {[winfo exists .trav] && [sch_button .trav sc] ne {} && [winfo ismapped [sch_button .trav sc]]} { wm geometry .trav +10+10 ; update ; press [sch_button .trav sc] }
+lappend steps {[winfo exists .editdata.buttons.cancel] && [winfo ismapped .editdata.buttons.cancel] && $::n_ed == 2} {
+  wm geometry .editdata +830+20 ; update
+  lappend ::o [wm title .editdata] [regexp {\.subckt own A B} [.editdata.text get 1.0 end]]
+  press .editdata.buttons.cancel
+}
+lappend steps {![winfo exists .editdata] && $::ed_open == 0} { }
+lappend steps {1} {
+  sweep ; update
+  rep [list titles {*}$::o $::g]
+  rep [list real $::REAL $::notes]
+  pointer_back
+  leave
+}
+seq $steps
+}]
+  check "E-2368-7 THE TITLES THE HIERARCHY WINDOW GIVES THE EDITOR: for a block whose symbol carries the subcircuit text the title names the symbol, for a block whose instance carries its own the title names the instance and the editor shows the instance's text ({status; {the title for the symbol's text; the title for the instance's text; the editor shows the instance's text; what the steps met}})" \
+    [list [lindex $E7 0] [lrange [line_of $E7 titles] 1 end]] \
+    [list 0 [list {Symbol spice_sym_def attribute: colib/sa.sym} {Instance spice_sym_def attribute: x7} 1 {}]]
 
   ## U: Simulation > `Utile Stimuli Editor (GUI)` picked, and picked again while its window stands
   set U [child u1 gui {
@@ -502,7 +615,7 @@ lappend steps {![winfo exists .bgerrorDialog]} {
   press .inutile.buttons.dismiss
 }
 lappend steps {![winfo exists .inutile]} { set ::after [list [xschem get semaphore] [sheet_answers]] }
-lappend steps {1} {
+lappend steps {[llength $::after]} {
   sweep ; update
   rep [list stimuli $::a0 $::box $::r $::after $::lines [llength [glob -nocomplain -directory $::fx stimuli*]] $::g]
   rep [list stimwait {*}$::waits]
@@ -549,7 +662,7 @@ lappend steps {($::n_ed + $::n_ut) > $::asks0 && (([wm state $::w] eq {normal} &
 }
 lappend steps {[winfo ismapped $::w] && [asked settled 3]} { if {$::which eq {editor}} { press .editdata.buttons.cancel } else { press .inutile.buttons.dismiss } }
 lappend steps {![winfo exists $::w] && $::ed_open == 0} { set ::after [list [xschem get semaphore] [sheet_answers]] }
-lappend steps {1} {
+lappend steps {[llength $::after]} {
   sweep ; update
   if {$::r eq {}} { rep [list nowm 1] }
   rep [list min $::a0 $::r $::after $::g]
@@ -636,7 +749,7 @@ switch -- $::how {
   }
 }
 lappend steps {![winfo exists .editdata] && $::ed_open == 0} { set ::after [list [xschem get semaphore] [sheet_answers]] }
-lappend steps {1} {
+lappend steps {[llength $::after]} {
   sweep ; update
   set sa [rbin [file join $::fx sa.sym]]
   set held ? ; regexp {spice_sym_def=([^\n]*)} $sa -> held
@@ -669,7 +782,7 @@ seq $steps
       [own_got $T($tag)] [list 0 [list {1 3} 0 {{typed 1}} {0 {1 3}} $SAME 0 {}]]
   }
   if {[lindex [line_of $E1 real] 1] ne {1}} { puts "note: this display takes no real clicks (tests/headless/real_keys.py): the buttons were pressed by Tk's own press and release" }
-  foreach {tag r} [list e1 $E1 e2 $E2 e3 $E3 e4 $E4 u1 $U m1 $M1 m2 $M2 v1 $V1 v2 $V2 v3 $V3 v4 $V4 t1 $T(t1) t2 $T(t2) t3 $T(t3)] {
+  foreach {tag r} [list e1 $E1 e2 $E2 e3 $E3 e4 $E4 e5 $E5 e6 $E6 e7 $E7 u1 $U m1 $M1 m2 $M2 v1 $V1 v2 $V2 v3 $V3 v4 $V4 t1 $T(t1) t2 $T(t2) t3 $T(t3)] {
     if {[llength [lindex [line_of $r real] 2]]} { puts "note: $tag: [lindex [line_of $r real] 2] (pressed by Tk's own press and release there)" }
   }
 } err]} {
