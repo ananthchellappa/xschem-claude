@@ -4168,6 +4168,28 @@ the full regression. When a row is added that calls `ase::sim_register`, put
   small probe in a suite's shape given by its path before and after the suite, which writes the same listing
   and the pointer (the probe twice before the suite, so that what a plain start leaves by itself is known).
 
+- **A row that walks the whole test home meets the regression's own record** (2026-12-20; the home rows of the
+  suites of issues 2358 to 2362). A row that holds "this suite leaves the test home as it found it" by listing
+  every file under the home at the suite's start and at its end is right when the suite runs alone and when it
+  runs in a start of its own. In a whole regression on two lanes it is one of two writers of that home: the
+  display lane keeps its record in a file at the top of the main run's throwaway home (`t1_lane_spawn`) and
+  appends to it while the suites of the other lane run. The row then reports a change the suite did not make,
+  and only when a case of the lane ends between the row's two listings: green in most runs, red in some. The
+  listing leaves that one file out. Before such a row is registered, run its suite once beside a writer that
+  appends to that file every few milliseconds (a short suite with no display ends between two lines of a slower
+  writer and shows nothing either way), and once beside a writer on another file, which must turn the row red.
+
+- **Two whole regressions on one machine, in two trees** (2026-12-20 and 2026-12-21). A whole regression
+  announces a live peer only in its own tree. Two of them in two trees of one machine print nothing about each
+  other, each takes far longer, and display rows that read the screen or the keyboard after a fixed wait turn
+  red in both; the failing rows pass alone at the same commit. Before starting one, look for a live
+  `tests/results.<pid>.log` in the other trees' gate copies and wait; a red met this way is still a red, and
+  the whole run is made again at the same commit. Where the other tree's runs follow each other with no gap,
+  one lane (`T1_LANES=1`) beside them was green here, in 9761 s. The lanes do not reach the three opening
+  cases: `create_save`, `open_close` and `netlisting` run a pool of workers that `test_njobs` sizes from the
+  processor count, so for its first minutes a one-lane run loads the machine like any other (a load of 32 on
+  20 processors for three minutes on 2026-12-21).
+
 ## 6. Measuring
 
 - **This machine's memory (as CLAUDE.md held it until 2026-11-28)**: 15.35 GiB RAM + 4 GiB

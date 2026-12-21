@@ -7829,3 +7829,243 @@ user to overrule.
   alone lands with the next whole run. The patch for the private tree (issues 2360, 2361 and 2362 with the test
   repairs, without issue 2359) follows as a port of its own, cut on that tree's head; the patch before it (issue
   2358 alone) was marked ready at 03:56 on 20 December and was not in that tree's log at this landing.
+
+## The twelfth round's fourth batch, second half, tenth landing: a Waveforms window re-fitted while another window was current is drawn whole, a replay goes on at a shifted window name, a form's value reaches the session log, a tab and a placed image get their lines, a form asked for again comes to the front, a form answers with what its own buttons gave
+
+Twenty-six commits on the head `ad64bbb83`: ten made in the merge copy `/home/analog/g15trunk`, and the sixteen of issues 2365 to
+2369 joined onto them in a second merge copy, `/home/analog/g15t2`. Every choice is a card of the live
+page of decisions, built on the driver's recommendation under the user's standing instruction of 11 December, for
+the user to overrule.
+
+- **The suites of issues 2360, 2361 and 2362 leave the test home and the X pointer as they found them**
+  (`303205dcf`; test only). Measured with an empty test home: issue 2362's suite on a display left the pointer in
+  a corner and its second xschems wrote the file of window places; issue 2360's suite left the pointer and its OWN
+  xschem wrote that file (a load of a sheet on a display stores the places); issue 2361's left nothing. Cure in
+  the suites alone: each second xschem gets a home of its own, the suite's own xschem stores no places, the
+  pointer is put back, and one row a suite compares the home before and after (`E1`, `D2360-H1`, `O2361-H`). A
+  lesson in `doc/claude/TEST_LESSONS.md`.
+- **A Waveforms window re-fitted while another window was current is drawn whole** (`3e4d53396`; issue 2362, its
+  section `The screen`; Tcl, one line in `wviewer::configure_apply`). Found by the rehearsal of the ninth
+  landing's look card in the user's form, AFTER the landing: the item's rows read the plot's own record of its
+  size and were green, and on the screen the plot was drawn only in the rectangle the window had before the drag.
+  The driver told the user at once, held the look card back and held the next patch for the private tree until
+  the repair was in. Measured first, on the code before the issue beside the landed code: the fault is older than
+  issue 2362 (the engine learns a window's size from that window's size event and carries the event out in the
+  window that is current; the issue had only taken the error box away). The cure gives the engine the canvas's
+  size before the regeneration; no timer, nothing while the sheet's window is busy, no window made current that
+  the re-fit did not make current before. Rows `S1` to `S4` read the X server's own picture on a designer's road
+  (real keys, the real pointer), red on the landed code. A short second reading held it with one low (no row for
+  a window made smaller, where the picture is right without the cure and only the engine's size is stale): row
+  `S5` (`35db9daeb`). Two older faults found beside it are written as Limits and are cards, not built: a part of
+  the window that comes into view under a question stays undrawn until the window is drawn again; a second
+  schematic window resized while another is current is drawn for its old size (the ground of the five proposals
+  the user asked to be proposed and not made).
+- **A replay goes on at a tab or window whose internal name is shifted** (`7632b0367`; issue 2363; C and Tcl).
+  The piece issue 2358 named in its first Limit and its Open 1. Where a Waveforms window is open, a new tab or
+  window gets another internal name in a fresh xschem than it had in the session, and a line of the log that names
+  it found nothing or the wrong one. Now the log says which name the ONE schematic tab or window made by a door's
+  line got (`xschem new_schematic made <name>`, written after that line), and a replay keeps the session's name
+  beside the name here. Where it cannot tell (none made, two or more made, a Waveforms window alone) the replay
+  stops at the line that names the tab and says why. A door's line of a replay that stopped carries the line at
+  which its file stopped, so that a log holding it can be given again and go on as the session did; where the
+  file given again stops elsewhere, or runs past that line, the door's line stops and says both lines. The second
+  reading found two HIGH (the replay counted a Waveforms window as a made window; a file that ran past the line to
+  its answered quit line went on), one MEDIUM and six LOW; all repaired, the closing read closed it with two LOW
+  (one untrue sentence at a quit line before the word's line; a path outside the tree in the issue file), put
+  right in a last small pass. With it: the suites of issues 2358 and 2363 answered a box at a window's close with
+  one real key and never looked again; the cause was measured (the box is Tk's own message box, and the helper
+  moved the keyboard off its button) and the repair proven by withholding the first key, by the builder and again
+  by the reader, also for the 2358 suite's change alone.
+- **The value a form set reaches the session log, and a form that was left is no live line** (`25b25361f`, with
+  the repair `12057a4a3` and the papers `1878c60cb`; issue 2364; Tcl). Twelve entries of the menu bar wrote the
+  line that OPENS their form: the nine forms of one value, `Dim colors`, `Set netlist Dir` and `Set schematic to
+  compare and compare with`. A replay stood at a form the session had answered. Now the form writes what it DID
+  (the value's own line) and a form that was left writes the comment of a door that did nothing. The second
+  reading held it on every road asked (twelve entries by real clicks, a hundred awkward values back character for
+  character, replays right) and found two older roads the cure did not reach, both a pick made while a form is
+  already up: a one-value entry under a form that holds no grab wrote the opening, and `Dim colors` picked again
+  raised an error and left the busy mark standing, after which a click on the sheet selected nothing. Both
+  repaired (the standing form comes to the front; one check before the mark is taken; the mark's own mechanics
+  untouched), closed by the reader with five LOW in the papers, corrected. Three rows of the Command palette now
+  write the result's lines too, which turns issue 2359's Open 2 for the compare's row: a card says so with the
+  way not taken. Left and carded: a typed line that waits at its form loses its line when a menu pick writes
+  meanwhile (older); the failed comment of a command of several lines leaves its later lines live (five
+  writers; for the later pass); a compare puts the snap and the grid back to their defaults (older).
+- **The tab that `Open selected schematic in new window` makes with nothing selected gets its own line**
+  (`9f052fb58`, `c2c9fb1c4`, the papers `d388116b3`; issue 2365; Tcl, `open_sub_schematic`). With nothing selected
+  the entry makes a second tab on the sheet, after the question `Already open`. The log held the door's line
+  (given again, the question came once more and waited; with no display no tab was made and the replay stopped
+  there) or, from the Command palette and the key, nothing: the wire drawn in the new tab went into the first.
+  The tab now gets its own line (`xschem new_schematic create 1 <file>`) from the menu, the door typed alone, the
+  Command palette and the key (Alt-e with the stock keys; no key of the Cadence key file reaches the door), so a
+  log given again has the two tabs and asks nothing. The line is written only where the door is the whole press;
+  a typed line that holds the door beside other work stays live whole.
+- **A tab's menu reads the tab it was put up for** (`deb15740b`, `644005403`; issue 2366; Tcl). With two tabs and
+  the menu put up on the tab that is not in front, `Open sim. dir. term.` opened the terminal in the netlist
+  folder of the tab in front, and with `search_schematic` at 1 `Open symbol` / `Open schematic` offered and opened
+  the other view of the cell in front. Both read their own tab now; issue 2346's Open 2 is thereby built as
+  `own`. `Open sim. dir. term.` says one sentence where its tab could not be read or its folder is not there.
+- **An image that was put down gets lines in the session log that make it again** (`4e3533882`, `bcca22e93`,
+  `79f942940`; issue 2367; C, `log_placed_image`). Tools > `Insert JPG/PNG/SVG image` left the door's opening, an
+  abort and the comment of a thing that is not recorded; given again, the file chooser came and no image was on
+  the sheet at the end. The put-down now writes the selection let go, `xschem rect` on the image's layer with the
+  image's attributes, and the image selected. An image that is not the first of its layer writes a reading line
+  first, so that a replay with a shorter list stops before the layer is turned; the stop behind a graph or a
+  screen grab is named.
+- **A form asked for again while its window stands is brought to the front** (`6f7f80a3b`, `29914faae`,
+  `61849990b`, the rows and the tip `81b58fa42`; issue 2368; Tcl, `editdata` and `inutile`). `Sch` of a block
+  pressed twice in the Cellview or the Hierarchy window raised an error box and left the busy mark of the sheet's
+  window standing (no click selected anything for the rest of the session), and at Cancel the first block's
+  symbol file was written with another block's subcircuit text; the stimuli editor picked twice raised a box and
+  left a live line under a failed comment. Now the standing window comes to the front (a minimized one is
+  brought back first) and nothing else happens; the editor answers with the text of its own call, from a slot of
+  its own, whatever another form did meanwhile; asked for another text while it stands, it says one sentence
+  that names the text it shows and the way out. The busy mark's own mechanics are not touched.
+- **A form that waits answers with what its own buttons gave** (`991dc4fac`, `ac6aaae2c`, `28c73687e`; issue 2369;
+  Tcl). The sheet's own property form, Properties > `Edit Header/License text`, a wire's property form, Tools >
+  `Insert text` and the sheet's context menu wait and then read the answer slot the forms share
+  (`tctx::retval`). What another form wrote there while they waited became their answer: a block's subcircuit
+  text as the sheet's property (and twice in the next netlist), a snap value as the sheet's property, a wire's
+  whole property replaced, a number taken for a menu entry. Each call now keeps its answer under a name of its
+  own (`form_own_begin`, `form_own_take`, `form_own_end`). Cancel, Escape and the window's close leave the data
+  as it was; the sheet's own property form kept a typed text at Cancel, and no longer does. Escape with nothing
+  typed leaves a form also after another form wrote the slot, and asks the text the form shows untouched, also
+  after its Token or Mode box filled it (`form_own_shows`, `form_own_untyped`: found by the closing read, built
+  in a last small pass). No sentence is new: nothing is refused.
+- **The lesson the round took from it**: an item about what the screen shows gets a row that reads the screen,
+  and its look card is rehearsed before the landing where the machine allows.
+
+## The joined runs in the merge copy before the whole run (20 December, 08:49 to 09:02)
+
+At `35db9daeb`: 16 of 17 runs PASS (issue 2362's suite 3 | 21 | 21, issue 2360's 27 | 31 | 31, issue 2361's 9 | 9 | 9,
+test_wave_viewer 538 on a display and 541 on the session-log arm, test_calc_pick 177 | 177, the quiz 841 with no
+display and 926 on a display, the issue stamp suite 102). One red: `test_home_isolation`, row `H8a`, once, while two
+other jobs ran suites; the suite alone three times after it: 123 checks each, green. Nothing was changed for it.
+
+## The home rows and the regression's own record (20 December, found by the private tree's whole run of the patch)
+
+The row "this suite leaves the test home and the X pointer as it found them" (suites of issues 2358, 2359, 2360, 2361
+and 2362) walked the whole test home at the suite's start and at its end. In a whole regression on two lanes the
+display lane appends its record to `lane.display` at the top of the main run's throwaway home (proc `t1_lane_spawn`)
+while the suites of the other lane run; the row counted that as a change the suite had made. It fell in the whole
+regression of the private replica (two cases, the no-display arm, 1381 of 1383 cases green); in the public whole
+regressions before it the same race stood and did not fall.
+
+Shown red first with a writer that appends to that file while the suite of issue 2361 runs (1 FAILED of 9). The
+listing now leaves out that one top-level file: green with the same writer in all five suites; still red when the
+writer appends to another file or to a file of that name in a sub-folder.
+
+A lesson in `doc/claude/TEST_LESSONS.md`, section 5 (a row that walks the whole test home meets the regression's own
+record).
+
+## The patch for the private tree, cut three times (20 December)
+
+Cut 2 (the second of two on the then untaken patch with issue 2358): that tree's whole regression 09:23 to 11:06,
+1381 of 1383 cases green, two red in the home row above. Cut 3 (ONE patch on that tree's head a76d0c26b, which holds
+the patch with issue 2358 as 3f4b8523a; with the home rows' cure): the README's block typed whole, the long starts
+and the short ones on row KM18 (the Waveforms window suite's row reads where the window manager put windows; the
+main window's saved place is handed from suite to suite by the shared home; the same seeded home turns the row with
+and without the patch), row O2358-B9 red once in nine starts on the session-log arm (one real key, no second look;
+not repaired in this cut). Its whole regression was red once in a row of this tree's own that read the regression
+driver's lane record (the cure above), and green on the second run; the patch was marked ready at 14:51 and is in that
+tree since 20:44 on 20 December (its commit `0b9d5ef48`).
+
+## The whole regressions of this landing before the join (20 December)
+
+- **The first whole run was red, and not in this landing's rows** (`results.2786656.log` in the merge copy at
+  `1878c60cb`, 17:12:04 to 18:48:17, 5773 s, 1240 cases, 7 counted lines, 1085 skips). Three suites, all on the
+  display arm: `test_autosave_write_checked_1952` (its group U stopped at "xschem delete: schematic is
+  read-only"), `test_start_offer_not_given_up_2290` (row S2290-B8) and `test_fullscreen_own_window_2345` (rows
+  G2345-N5 and G2345-N6: the new window lay over the main window's device). Diagnosed by case: the three suites
+  alone on the display arm with a session log, three rounds in the same copy at the same commit, 9 PASS of 9; the
+  three were green on the display arm in the three earlier whole runs still on disk; this landing's two new suites
+  ran after them in the lane. The mechanisms of the first and the third are not found.
+- **What stood beside it:** the whole regression of another session ran on the same machine in the same hours (the
+  private tree's own gate of the patch for it, in that session's gate copy: 16:44:34 to 18:47:08, 7354 s, itself red in five counted lines of two display suites). Neither run printed a
+  live-peer line, because the two run in different trees. The load was 25 when I looked at 18:58.
+- **The second whole run was stopped by me after one block** (18:56:14 to 18:59:45): that other session's run had
+  started again at 18:48:06 and mine would have run beside it once more. Stopped by the process ids recorded
+  before the stop; no verdict; the merge copy had no tracked change after it.
+- **The third whole run was stopped by me after six minutes** (20:47:15 to 20:53, 48 blocks, nothing red): no
+  other whole run was live when it started, and that other session started its own at 20:50:17 beside it. Stopped
+  by the process ids recorded before the stop; one suite born after the recording was ended by its own id; no
+  verdict; the merge copy had no tracked change after it.
+- **The rule taken from it:** before a whole regression of mine starts, look read-only whether one of another
+  session is live in its gate copies (a `results.<pid>.log` whose `/proc/<pid>` exists), and wait for it.
+
+## A suite repaired beside this landing: `test_replay_door_asks_once_over_unsaved_work_2240` (21 December)
+
+- **Why:** the other tree holds this suite byte for byte, and its own whole regression was red in it twice in one
+  night on a loaded machine: row `C1` (the keyboard read in `.drw` where the Command window's line was expected)
+  and row `W1` (one line more among the Command window's lines, `window 1 activated: CIW`, which
+  `notify_window_active` writes when the window manager hands the keyboard over, after the row's mark). Row `C1`
+  had been red once here on 19 December.
+- **What changed (`a50801a8f`, tests and the lesson only):** `pane` leaves the activation line out; `kbd_now
+  <widget>` waits, bounded, for the widget a row expects and answers where the keyboard is; rows `C1` and `A15`
+  name their widget; control rows `W5` and `C2`.
+- **Measured in the merge copy:** display 46 checks twice, `--logdir` 56 twice, `--nogui` 7, all pass; the mutant
+  that keeps the activation line turns only `W5` red, the mutant that does not wait for the widget turns only
+  `C2` red.
+- **Not known:** whether `.drw` was a state on the way or the last state. A `C1` red after this repair means the
+  keyboard stayed in the drawing window.
+
+## A second suite repaired beside this landing: `test_check_and_save` (21 December)
+
+- **Why:** the other tree's third whole regression of the night (01:44 to 03:49) was red in row `CS19` of this
+  suite, which it holds byte for byte: the row read `[focus]` straight after the report closed and found the
+  report's own text where the widget the keyboard was taken from was expected.
+- **What changed (`03e1a77b1`, tests and the lesson only):** `kbd_settles <widget>` waits, bounded, for the
+  widget a row expects and answers where the keyboard is; rows `CS14`, `CS18` and `CS19` read through it; control
+  row `CS20`.
+- **Measured in the merge copy:** display 22 checks twice, `--logdir` 22, `--nogui` 15, all pass; the mutant that
+  takes the wait out turns only `CS20` red.
+- **For the other tree:** two one-patch kits, tests only (`port_1915zc` for the suite of issue 2240, `port_1915zd`
+  for this suite), each ready on its own suite on three arms and its mutants, without a whole regression, and
+  said so in its READY file.
+
+## The join of issues 2365 to 2369 onto this landing's head (21 December, 05:13)
+
+No window for a whole regression opened between 20:50 on 20 December and the morning of 21 December: the other
+tree's whole regression ran back to back. Issues 2365 to 2369 were finished in their copies meanwhile, and were
+joined onto `03e1a77b1` in a second copy: sixteen picks, none with a conflict; the registration lists, the quiz
+bank and the issue stamps check out. One whole regression ran over the join (below).
+
+## The whole regression over the join, and the landing (21 December)
+
+- **No window opened for ten hours.** From 20:50 on 20 December the other session's whole regression ran back to
+  back at one commit of its tree: four finished runs by 06:10 on 21 December, each red only in rows of suites that
+  tree holds from this one (rows `C1` and `W1` of the suite of issue 2240, row `CS19` of `test_check_and_save`,
+  rows `O2358-B9` and `O2358-Z` of the suite of issue 2358), the row set moving between the runs. Three kits for
+  that tree were handed over meanwhile, each ready on its own suites without a whole regression and saying so:
+  the two test-only kits above, and one of three patches (the row repair of `O2358-B9` alone, issue 2359 whole,
+  issues 2363 and 2364).
+- **The short pre-check of the join** (06:56 to 07:19, in the second merge copy at `28c73687e`): 13 suite runs
+  with no display and 20 on a display with a session log, all pass (the quiz 849 checks, the issue stamp suite
+  102, `test_home_isolation` 123, the eight item suites, the suite of issue 2240 46 and 56, `test_check_and_save`
+  22 and 22).
+- **The fourth whole run was green, in one lane beside that tree's run** (`results.2210902.log`, 07:23:24 to
+  10:06:05, 9761 s, 1250 cases, 1249 blocks, 0 counted lines, 1090 skips, no live-peer or in-use line). The
+  driver's decision, a card for the user to overrule: after ten hours without a window, run with `T1_LANES=1`
+  beside the other run instead of waiting longer, with a watcher that reports when the load stays high and this
+  run is a real part of it.
+- **What went otherwise than planned.** `T1_LANES=1` does not reach the three opening cases: they run a pool of
+  workers sized by `test_njobs`. From about 07:24 to 07:27 the run used about nine processors and the one-minute
+  load reached 32 on a machine of 20 processors. After that it ran one suite at a time at about one and a half
+  processors; the load of 18 to 26 in the next hours came from other sessions' work (157 looks of the watcher, 48
+  of them at 18 or more; at three of those this run used more than three processors, never at five looks in a
+  row). The other tree's fifth run ended at 08:25 red in
+  row `W1` of the suite of issue 2240 on the display arm; whether this run's load had a part in it is not
+  measured.
+- **Found beside the run, not reproduced:** two files `untitled_unsaved_<date>_<time>.sch` (an empty sheet's
+  header each) stood in the run's `tests/` folder at its end, where the eleven whole runs before it left none.
+  They are the copies `backup_keep_aside` makes when a window's first edit finds an earlier session's autosave
+  file beside the cell: two xschems that had the `tests/` folder as theirs left the autosave file of a sheet
+  never saved, at 09:11:25 and 09:11:26. The suite of the one lane at that time was
+  `test_given_up_doors_leave_comment_2192` on the display arm (32 checks, all pass). That suite alone, three
+  times at the same commit on the same arm from the same folder: no such file. The cause is not found; a card.
+- **The landing:** the user's tree was fast-forwarded from `ad64bbb83` to `28c73687e` at 10:07 on 21 December
+  (26 commits) and rebuilt there (the binary has the size of the gated copy's; started once off screen).
+- **What follows:** the look cards of this landing; the patch for the private tree with issues 2365 to 2369; the
+  sweep of the test rows that read where the keyboard is (a survey, one shared helper, a first batch of suites),
+  with a whole regression of its own. At this landing the three kits stood on that tree's landing branch as
+  five commits and not yet on its main line.
