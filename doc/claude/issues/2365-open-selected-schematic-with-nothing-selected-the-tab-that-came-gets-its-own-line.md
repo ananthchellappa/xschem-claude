@@ -71,8 +71,10 @@ line and the palette, and nothing from the key; a full house leaves the same com
   keep their live line whole and get no tab's line (above).
 - **The door after `after idle`, typed**: the timer presses the door with no wrapper to
   write the press, as a key does, so the tab's line is written beside the typed line; given
-  again, the typed line presses the door once more. The tree's question cannot tell a timer
-  from a key.
+  again, the typed line presses the door once more: with a display the replay runs to its
+  end with two tabs, then the timer asks `Already open` again and, answered OK, the session
+  ends in three tabs where the first had two; without a display there are two tabs and
+  nothing is said. The tree's question cannot tell a timer from a key.
 
 ## Rows
 
