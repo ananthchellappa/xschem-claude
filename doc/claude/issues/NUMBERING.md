@@ -5446,7 +5446,11 @@ to a checkout this branch cannot see. Do not "reclaim" them.
 
 - **2370** is HELD by the same driver, minted on 2026-12-21 for an item of tests alone, built in a copy and not yet read a second time: a row that expects the keyboard in one widget reads it through one bounded wait (a shared helper in `tests/headless/scratch.tcl`, its own suite, and a first batch of suites moved to it), where rows read `[focus]` straight after an `update` and so read how fast the window manager hands the keyboard over. Do not mint it: the pointer below is past it.
 
-**The next free number is 2371.**
+~~**The next free number is 2371.**~~
+
+- **2371** and **2372** are HELD by the same driver, minted on 2026-12-21 for the first pass of the session log's later part, built in a copy: 2371 for a command that failed, which becomes a comment as a whole in the session log where only its first line was one; 2372 for what four forms did and left out of the log (the sheet's own property set through its form, a command evaluated in Tools > `Execute TCL command`, Search, the ticks of Visible layers). Do not mint them: the pointer below is past them.
+
+**The next free number is 2373.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**
 It used to carry a trailing clause naming the number just taken, and the recipe's `tail -n1` then
