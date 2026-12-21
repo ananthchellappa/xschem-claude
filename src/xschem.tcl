@@ -14415,6 +14415,7 @@ proc enter_text {textlabel {preserve_disabled disabled}} {
   set tctx::rcode {}
   slicktext::init $props
   toplevel .dialog -class Dialog
+  set own_ [form_own_begin .dialog] ;# issue 2369: this call's own answer (form_own_begin)
   wm title .dialog {Enter text}
   wm transient .dialog [xschem get topwindow]
 
@@ -14518,6 +14519,7 @@ proc enter_text {textlabel {preserve_disabled disabled}} {
    set tctx::retval [.dialog.f2.txt get 1.0 {end - 1 chars}]
    if {$has_cairo} { set tctx::hsize $tctx::vsize }
    set tctx::rcode {ok}
+   form_own_take .dialog
    destroy .dialog
   }
   button .dialog.buttons.cancel -text "Cancel" -command \
@@ -14579,6 +14581,7 @@ proc enter_text {textlabel {preserve_disabled disabled}} {
   dialog_minsize_floor .dialog
   catch {place_inside_screen .dialog} ;# issue 1955: a form by the pointer near an edge
   tkwait window .dialog
+  form_own_end $own_
   return $tctx::retval
 }
 
@@ -16957,6 +16960,7 @@ proc gfxform::ok {} {
   } else {
     set ::tctx::rcode {ok}
   }
+  form_own_take .dialog ;# issue 2369: what this OK gave is the answer of the form's call
   gfxform::clear_pin_highlight
   destroy .dialog
 }
@@ -16964,6 +16968,47 @@ proc gfxform::ok {} {
 # The slick graphical-object property dialog (rect in L1). Reads/writes tctx::retval
 # (the property string C passes in and applies to every selected same-type object);
 # sets tctx::rcode ({ok}|{}) and returns it — same contract as text_line_legacy.
+## Issue 2369: A FORM THAT WAITS ANSWERS WITH WHAT ITS OWN BUTTONS GAVE. The forms that use
+## these three procs hold no grab and answer through the slot every form writes
+## (tctx::retval, tctx::rcode). While one of them waits, another form can write that slot:
+## the editor of a block's own subcircuit text at its opening and at its OK, the stimuli
+## editor, a form of one value before it finds that it cannot come up. And a form that was
+## opened later has its wait on top of this one's: this call returns only after that one,
+## and the code that reads the slot after it (in the proc, in its caller, in the engine)
+## read the other form's value. The sheet's own property became a block's subcircuit text
+## that way, with no word. So each call keeps its answer for itself:
+##   form_own_begin <window>  when the form's window is made: the call's answer is the text
+##                            the slot holds then, with the answer code of a form that was
+##                            left. That is what Cancel, Escape and the window's close answer.
+##   form_own_take <window>   from the form's OK, right after it wrote the slot: that is the
+##                            call's answer now.
+##   form_own_end <name>      right before the call returns: the call's answer is put into
+##                            the slot, where the code that reads after the form finds it.
+## The answer is kept under a name of the call's own (form_own_begin returns it). The
+## window's name only tells a button which call is its own; a later form of the same window
+## name takes it over, and the earlier call still holds its answer.
+proc form_own_begin {w} {
+  if {![info exists ::form_own_calls]} { set ::form_own_calls 0 }
+  set v ::form_own_answer([incr ::form_own_calls])
+  ## (in a session where no form has answered yet the slot's two values may not exist)
+  set t_ {} ; catch {set t_ $tctx::retval}
+  set $v [list $t_ {}]
+  set ::form_own_of($w) $v
+  return $v
+}
+proc form_own_take {w} {
+  if {[info exists ::form_own_of($w)] && [info exists $::form_own_of($w)]} {
+    set t_ {} ; catch {set t_ $tctx::retval}
+    set c_ {} ; catch {set c_ $tctx::rcode}
+    set $::form_own_of($w) [list $t_ $c_]
+  }
+}
+proc form_own_end {v} {
+  set a [set $v] ; unset $v
+  lassign $a tctx::retval tctx::rcode
+  return $a
+}
+
 proc text_line_slick {txtlabel clear preserve_disabled type} {
   global wm_fix cadlayers
   set tctx::rcode {}
@@ -16971,6 +17016,7 @@ proc text_line_slick {txtlabel clear preserve_disabled type} {
   gfxform::init $tctx::retval $type
   slickprop::init_fonts ;# the 4 named fonts (slickPropLabel/Value/Header/Hint) shared with the instance form
   toplevel .dialog -class Dialog
+  set own_ [form_own_begin .dialog] ;# issue 2369: this call's own answer (form_own_begin)
   set title [expr {$type eq {pinname} ? {Pin Name Text} : [string totitle $type]}]
   wm title .dialog "Edit $title properties"
   wm transient .dialog [xschem get topwindow]
@@ -17130,6 +17176,7 @@ proc text_line_slick {txtlabel clear preserve_disabled type} {
   if {$type eq {pin}} { gfxform::pin_scope_greying; gfxform::update_pin_highlight }
   catch {place_inside_screen .dialog} ;# issue 1955: a form by the pointer near an edge
   tkwait window .dialog
+  form_own_end $own_
   return $tctx::rcode
 }
 
@@ -18030,6 +18077,10 @@ proc text_line_legacy {txtlabel clear {preserve_disabled disabled} } {
   ## form and must not note its own window over the one the form that is up belongs to.
   set ::text_line_own_window [xschem get window_number]
   toplevel .dialog  -class Dialog
+  ## issue 2369: this call's own answer (form_own_begin). The form's Cancel, the key Escape
+  ## and the window's close leave it as it is: the text the form showed at its start, with
+  ## the answer code of a form that was left.
+  set own_ [form_own_begin .dialog]
   wm title .dialog {Text input}
   wm transient .dialog [xschem get topwindow]
   set X [expr {[winfo pointerx .dialog] - 60}]
@@ -18068,6 +18119,7 @@ proc text_line_legacy {txtlabel clear {preserve_disabled disabled} } {
     }
 
     set tctx::rcode {ok}
+    form_own_take .dialog
     destroy .dialog
   }
   button .dialog.f1.b2 -text "Cancel" -command  \
@@ -18252,6 +18304,12 @@ proc text_line_legacy {txtlabel clear {preserve_disabled disabled} } {
   dialog_minsize_floor .dialog
   catch {place_inside_screen .dialog} ;# issue 1955: a form by the pointer near an edge
   tkwait window .dialog
+  ## issue 2369: the answer of this call goes into the slot, for the code below and for the
+  ## caller. A form that was left wrote nothing: the comparison below then finds the text
+  ## it showed (the original program tested the answer code there until its Mode box moved
+  ## the write of the sheet's property from the engine into this proc; since then a text
+  ## typed and left by Cancel was written all the same).
+  if {[lindex [form_own_end $own_] 1] eq {}} { set tctx::retval_orig $tctx::retval }
 
   if {$preserve_disabled eq {disabled} && ![xschem get readonly] && [xschem get window_number] eq $::text_line_own_window} {
     if {$tctx::retval ne $tctx::retval_orig} {
@@ -20128,6 +20186,11 @@ proc context_menu { } {
   }
   set selection  [expr {[xschem get lastsel] > 0}]
   toplevel .ctxmenu
+  ## issue 2369: the entry that is picked is the answer of this call (form_own_begin). With
+  ## close_ctxmenu_on_leave at 0 the menu stays up while the pointer is elsewhere: a form
+  ## could be answered meanwhile, and what it left in the slot was read as the entry that
+  ## was picked (a form nobody asked for came up at the next click on the sheet).
+  set own_ [form_own_begin .ctxmenu]
   wm overrideredirect .ctxmenu 1
   set x [expr {[winfo pointerx .ctxmenu] - 10}]
   set y [expr {[winfo pointery .ctxmenu] - 10}]
@@ -20248,10 +20311,18 @@ proc context_menu { } {
   if {!$selection} {
     pack .ctxmenu.b8 -fill x -expand true
   }
+  ## (an entry whose command writes its number into the slot takes that number for the answer
+  ## of this call; an entry that acts by itself, as those that turn and flip the selection,
+  ## writes no number, and the call's answer stays 0)
+  foreach b_ [winfo children .ctxmenu] {
+    if {![catch {$b_ cget -command} c_] && [string match {set tctx::retval *} $c_]} {
+      $b_ configure -command "$c_ ; form_own_take .ctxmenu"
+    }
+  }
   wm geometry .ctxmenu "+$x+$y"
   update
   # if window has been destroyed (by mouse pointer exiting) do nothing
-  if { ![winfo exists .ctxmenu] } { return 0 }
+  if { ![winfo exists .ctxmenu] } { unset -nocomplain $own_ ; return 0 }
 
   set wx [winfo width .ctxmenu]
   set wy [winfo height .ctxmenu]
@@ -20277,6 +20348,7 @@ proc context_menu { } {
   # main xschem window. We want to process this event before taking
   # actions based on $tctx::retval.
   update
+  set tctx::retval [lindex [set $own_] 0] ; unset $own_
   return $tctx::retval
 }
 

@@ -2942,6 +2942,50 @@ fullscreen <window>` acted on the current window whatever name it was given.
   minimized was raised twice there and once with real clicks. Compare "it was raised" as
   yes or no, and count the calls of the form's proc instead (an enter trace).
 
+### A form that waits under another form (issue 2369)
+
+- **A form that is gone has not answered yet.** A form with no grab that was opened first
+  returns only after every form opened after it has returned, whatever order the windows
+  were left in. Read the data when a count of the calls that have not returned is 0 (enter
+  and leave traces on the forms' procs), not when the window is gone.
+- **A key that opens a form does not come back before the form is left.** The script's
+  `update` that takes the real key runs the form's wait inside itself. Arm the next step
+  before the key is sent, and let the steps go on from inside that wait.
+- **A trace's handler written `apply {…}` is resolved where the traced command is called.**
+  A trace on `xschem` fires inside the tree's namespaces, and two of them have a proc
+  `apply` of their own: the form that calls `xschem get` from there fails with `wrong #
+  args: should be "apply"`, and the row reads "the form never came". Write `::apply`.
+- **A command of the session log that is several lines long is one reading.** Gather the
+  log's lines until `info complete`, then take the numbers that depend on the screen out
+  (a click's coordinates), so that a row holds at 1920x1080 and at 1366x768.
+- **A netlist made before the form is asked for names the nets.** A wire of the fixture
+  written `lab=w` reads `lab=#net1` after it: take the data "before" after that netlist.
+- **A row that pins a rule of the cure which no road of a designer turns needs a road of
+  its own.** The sheet's property form compares its answer with the text it showed; a form
+  that was left must show no difference after its Mode box was changed too. No press of
+  the other rows reaches that; the row sets the box by its own event and says so.
+- **Measure every row once with empty expectations before pinning them.** The first run
+  printed what each road leaves (the data, the netlist, the log's lines); the controls'
+  values were pinned from it, the others from what the data was before.
+- **Press a button of a form that takes a grab only when the grab is its own.**
+  `input_line` waits for its window to be seen and then takes the grab; a button pressed
+  as soon as it is mapped deletes the window under that wait, and Tk's error box (which
+  holds a grab of its own) then swallows every click after it. Wait for `grab current`.
+- **The sheet's context menu comes at the RELEASE of the right button**, and where it
+  stays up it goes at a press that a Tk binding of the sheet sees. A press given to the
+  engine by `xschem callback` puts no menu up and closes none: the fallback of a display
+  that takes no real clicks is the press AND the release for the first, and
+  `event generate` on the sheet for the second.
+- **An entry of a menu that nobody picks is not a row of the menu.** The first cure of the
+  context menu made every entry take what the slot held, and the entry that turns the
+  selection (it writes no number) then answered with a form's stale value; a control that
+  picks an entry, and a row that picks one of those that act by themselves, found it.
+- **A session in which no form has answered has no answer code.** `tctx::rcode` does not
+  exist before a form writes it: code that reads it for another purpose fails in a fresh
+  session only. Rows that run after a form has answered cannot see it.
+- **The text of Tk's error box holds a line break.** Put into a one-line report as it is,
+  it cuts the report in two and the row reads "unmatched open brace": flatten it first.
+
 ### A tab's menu and an image's lines (issues 2366, 2367)
 
 - **A tip's proof pins the TEXT of a statement.** `P_body ::<proc> {<literal>}` of

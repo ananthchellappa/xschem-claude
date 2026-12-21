@@ -10922,3 +10922,18 @@ startup_quiz::add log-image-put-down-its-lines {
          && [P_has src/callback.c {av[0] = "xschem"; av[1] = "rect";}]
          && [P_has src/callback.c {subst_token(r->prop_ptr, "image_data", NULL)}]}
 }
+
+# issue 2369: a form answers with what its own buttons gave; Cancel leaves the data.
+startup_quiz::add form-cancel-leaves-the-sheet-property {
+  type tf  kind myth  topic {A form's answer}
+  q   {You press q with nothing selected, type a line into the sheet's own property form and
+       leave the form by Cancel. The line you typed is in the sheet's property now.}
+  ok  false
+  why {Cancel, the key Escape and the window's close leave the property as it was and the
+       sheet is not marked as edited: only OK writes what was typed. That also holds when
+       another form (the editor of a block's subcircuit text, the stimuli editor) was opened
+       and left meanwhile: the form answers with what its own buttons gave (issue 2369).}
+  proof {[P_proc ::form_own_begin] && [P_proc ::form_own_end]
+         && [P_body ::text_line_legacy {set own_ [form_own_begin .dialog]}]
+         && [P_body ::text_line_legacy {if {[lindex [form_own_end $own_] 1] eq {}} { set tctx::retval_orig $tctx::retval }}]}
+}

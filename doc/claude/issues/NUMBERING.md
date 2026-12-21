@@ -5440,7 +5440,7 @@ to a checkout this branch cannot see. Do not "reclaim" them.
 
 ~~**The next free number is 2369.**~~
 
-- **2369** was TAKEN on 2026-12-20, held with no file yet: the forms that wait and then read the answer slot they share (`tctx::retval`: the sheet's own property form, Properties > `Edit Header/License text`, a wire's property form, Tools > `Insert text`) took what another form had written there while they waited, a block's subcircuit text from the editor of issue 2368 among it; each is to answer with what its own buttons gave. Its file comes with its build. Checked free in every checkout of this machine before it was written here (no issue file of that number, no other `NUMBERING.md` naming it but the copies made from this one).
+- **2369** was TAKEN on 2026-12-20: the forms that wait and then read the answer slot they share (`tctx::retval`: the sheet's own property form, Properties > `Edit Header/License text`, a wire's property form, Tools > `Insert text`) took what another form had written there while they waited, a block's subcircuit text from the editor of issue 2368 among it; each now answers with what its own buttons gave, and Cancel, Escape and the window's close leave the data as it was (the sheet's own property form kept a typed text at Cancel) (`doc/claude/issues/2369-a-form-that-waits-answers-with-what-its-own-buttons-gave.md`). Checked free in every checkout of this machine before it was written here (no issue file of that number, no other `NUMBERING.md` naming it but the copies made from this one).
 
 **The next free number is 2370.**
 
