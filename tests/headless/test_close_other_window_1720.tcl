@@ -1575,7 +1575,8 @@ band Y {
     set ::Y6 -
     bind $k <Key-F8> {set ::Y6 [xschem get current_win_path]; break}
     focus -force $k; update
-    set pre [list [xschem get current_win_path] [focus]]
+    set kbk [test_keyboard_where $k]
+    set pre [list [xschem get current_win_path] $kbk]
     event generate $k <KeyPress-F8> -x 400 -y 300 -when now; update
     bind $k <Key-F8> {}
     check "Y6 a key bound on the canvas itself, typed in a second window that has the keyboard while the main           window is still current: the binding runs with the SECOND window current           (the context the binding saw; current and focus before the key: $pre)" $::Y6 $k
@@ -1583,7 +1584,8 @@ band Y {
         $pre [list .drw $k]
     xschem new_schematic switch .drw; update
     focus -force $k; update
-    set pre [list [xschem get current_win_path] [focus]]
+    set kbk [test_keyboard_where $k]
+    set pre [list [xschem get current_win_path] $kbk]
     event generate $k <KeyPress-a> -state 4 -x 400 -y 300 -when now
     event generate $k <KeyRelease-a> -state 4 -x 400 -y 300 -when now; update
     set cur [xschem get current_win_path]
@@ -1603,7 +1605,8 @@ band Y {
     xschem unselect_all; unsel $k
     into .drw 400 300
     focus -force $k; update
-    set pre [list [xschem get current_win_path] [under] [focus]]
+    set kbk [test_keyboard_where $k]
+    set pre [list [xschem get current_win_path] [under] $kbk]
     event generate $k <KeyPress-Shift_L> -x 400 -y 300 -when now
     event generate $k <KeyRelease-Shift_L> -x 400 -y 300 -when now; update
     set aftershift [xschem get current_win_path]
@@ -1667,13 +1670,15 @@ band F {
     set t [tab2 $LV]
     set k [win2 $BG]
     focus -force $k; update
-    set pre [list [xschem get current_win_path] [frontwin] [focus]]
+    set kbk [test_keyboard_where $k]
+    set pre [list [xschem get current_win_path] [frontwin] $kbk]
     xschem callback .drw 7 100 100 0 0 0 0; update
+    set kbf1 [test_keyboard_where .drw]
     check "F1 tabbed interface on, a second tab in front in the main window, a separate window current, the\
            pointer comes back onto the main canvas: the tab in FRONT becomes current and stays in front (it\
            used to be the first tab, and the main window turned to it), and the keyboard goes to the main\
            canvas, the widget, not to the tab's path (current/sheet/tab in front/focus; before: $pre)" \
-        [list [xschem get current_win_path] [file tail [xschem get schname]] [frontwin] [focus]] \
+        [list [xschem get current_win_path] [file tail [xschem get schname]] [frontwin] $kbf1] \
         [list $t lvnand.sch $t .drw]
 
     xschem new_schematic switch $k; update

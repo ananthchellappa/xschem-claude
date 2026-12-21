@@ -1806,8 +1806,9 @@ if {[info exists ::has_x] && [info commands winfo] ne {}} {
     update
     set W $top.rsave
     set e $W.name
+    set kb41 [test_keyboard_where $e]
     check {SVR41 Save opens with focus in Save As and the default name selected} \
-      [list [expr {$parked ne {}}] [wex $W] [focus] [$e selection present] [$e get] \
+      [list [expr {$parked ne {}}] [wex $W] $kb41 [$e selection present] [$e get] \
             [$W.src cget -text]] \
       [list 1 1 $e 1 [ase::saved_default_name $DK] \
             [ase::ui::rsave_source_text $DK]]

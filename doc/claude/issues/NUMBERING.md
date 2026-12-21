@@ -5444,7 +5444,7 @@ to a checkout this branch cannot see. Do not "reclaim" them.
 
 ~~**The next free number is 2370.**~~
 
-- **2370** is HELD by the same driver, minted on 2026-12-21 for an item of tests alone, built in a copy and not yet read a second time: a row that expects the keyboard in one widget reads it through one bounded wait (a shared helper in `tests/headless/scratch.tcl`, its own suite, and a first batch of suites moved to it), where rows read `[focus]` straight after an `update` and so read how fast the window manager hands the keyboard over. Do not mint it: the pointer below is past it.
+- **2370** was TAKEN on 2026-12-21, for tests alone: a row that expects the keyboard in one widget reads it through one bounded wait, `test_keyboard_where` in `tests/headless/scratch.tcl`, where rows read `[focus]` straight after an `update` and so read how fast the window manager hands the keyboard over; the helper's own suite, a first batch of suites moved to it, and a survey of every line of `tests/headless/test_*.tcl` that reads the keyboard (`doc/claude/issues/2370-a-row-reads-where-the-keyboard-is-through-one-bounded-wait.md`). Checked free in every checkout of this machine before it was written here (no issue file of that number, no other `NUMBERING.md` naming it but the copies made from this one, which hold it as their pointer).
 
 ~~**The next free number is 2371.**~~
 

@@ -484,7 +484,7 @@ if {!$HAVEX} {
   wm geometry .t2200w +[expr {[winfo rootx $main] + 520}]+[expr {[winfo rooty $main] + 320}] ; update
   t_until {winfo ismapped .t2200w} 5000
   raise .t2200w ; focus -force .t2200w.e ; update ; t_settle 300
-  set kb0 [focus]
+  set kb0 [test_keyboard_where .t2200w.e]
   set rel [t_release]
   set gone [t_gone]
   t_settle 600
@@ -518,11 +518,11 @@ if {!$HAVEX} {
     set box [t_box]
     raise .t2200w ; focus -force .t2200w.e ; update ; t_settle 300
     focus -force $B.btns.finish ; update ; t_settle 300
-    set kb0 [focus]
+    set kb0 [test_keyboard_where $B.btns.finish]
     set rel [t_release]
     set gone [t_gone]
     t_settle 800
-    set kb1 [focus]
+    set kb1 [test_keyboard_where $sheet]
     ## a place of the sheet that is in view beside the other windows
     set P {}
     for {set y 30} {$y < [winfo height $sheet] - 20 && $P eq {}} {incr y 50} {

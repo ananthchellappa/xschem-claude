@@ -2964,8 +2964,9 @@ group OV25 {
     set up [winfo exists $w]
     event generate $w <Key-a>
     update
+    set kb25 [test_keyboard_where [ov_drw $key]]
     check "OV25 a modifier alone leaves the window up; any other key closes it and the keyboard is the viewer's" \
-        [list $up [winfo exists $w] [expr {[focus] eq [ov_drw $key]}]] {1 0 1}
+        [list $up [winfo exists $w] [expr {$kb25 eq [ov_drw $key]}]] {1 0 1}
     ## Tab typed on the window: Tk's own Tab binding must not run on a window that is gone
     ov_key $key <Alt-Shift-Key-P>
     set w [wviewer::window_for $key].wvnotice

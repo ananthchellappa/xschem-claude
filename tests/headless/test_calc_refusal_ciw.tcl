@@ -198,7 +198,7 @@ group R0 {
     catch {focus -force .calc.buf}
     update
     set f0 {}
-    catch {set f0 [focus]}
+    catch {set f0 [test_keyboard_where .calc.buf]}
     check "R0f0 fixture: the keyboard focus sits on the Calculator buffer before the probe, so R0f compares against a known widget" \
         $f0 .calc.buf
     calc::status "focus probe"

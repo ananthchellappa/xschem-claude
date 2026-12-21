@@ -532,7 +532,7 @@ if {!$GUI} {
   ## K11, once more, with the keyboard on the SHEET: the window of the sheet has the keyboard
   ## when the key comes (row C6 leaves it where the form put it)
   set ::t_kb {}
-  set r [t_other_tab 0 {catch {focus -force .drw} ; catch {update} ; set ::t_kb [focus] ; t_ctrlw}]
+  set r [t_other_tab 0 {catch {focus -force .drw} ; catch {update} ; set ::t_kb [test_keyboard_where .drw] ; t_ctrlw}]
   check "C8-2265 (card K11) row C6 with the keyboard on the sheet: the form of xa1 is up in the FIRST\
  tab with a note typed; a second tab is made, NOT edited, the sheet's window is given the\
  keyboard and Ctrl-w is pressed: that tab closes with no question, the form keeps the note,\

@@ -501,6 +501,64 @@ proc __dlga_poll {tok buttons bound_ms} {
 }
 
 ## ---------------------------------------------------------------------------
+## Where the keyboard is, for a row that expects it in ONE widget (issue 2370)
+## ---------------------------------------------------------------------------
+## After a top-level is made, mapped, raised or closed, a box is answered or a
+## grab is let go, the window manager hands the keyboard over in its own time:
+## for a moment the keyboard is in no window of xschem, or still in the window
+## it comes from. A row that reads `[focus]` straight after an `update` reads
+## that moment, and on a loaded machine it is red although the program is right.
+##
+##     test_keyboard_where <widget> ?bound_ms?
+##
+## is how such a row reads the keyboard. Given the widget the row EXPECTS, it
+## waits until the keyboard is there, <bound_ms> at most, and answers where the
+## keyboard IS at the end of the wait: <widget> when the keyboard came,
+## otherwise the widget that has it, or the empty string when no window of this
+## xschem has it. So a keyboard that stays elsewhere is read as elsewhere, after
+## the bound, and the row is red as it was:
+##
+##     check {the report takes the keyboard} [test_keyboard_where .chksave.t] .chksave.t
+##
+##   * It asks and never gives: it makes no call that moves the keyboard or
+##     raises a window. A row that wants the keyboard somewhere says so itself
+##     (`focus -force`) before it reads.
+##   * With the keyboard already there the answer comes at once and the event
+##     loop is not entered.
+##   * Otherwise it waits in the event loop, on a timer of its own that is gone
+##     when it returns, so the product's timers and the suite watchdog above run
+##     meanwhile. The bound is the helper's own; the watchdog is not touched.
+##   * With no display (--nogui: `focus` is no command there) there is no
+##     keyboard to wait for: the answer is the empty string, at once, no error.
+##   * The widget must be named: an empty name is an error. A row that expects
+##     the keyboard in NO window, that says the keyboard did not move, or that
+##     compares a reading before with a reading after is not read through this
+##     helper as it stands, because a wait for one widget lets a keyboard pass
+##     that went away and came back within the bound. A line of the Command
+##     window that a late hand-over writes (`window <n> activated: <name>`) is
+##     not this helper's either. doc/claude/TEST_LESSONS.md, section 3, has
+##     both; the helper's own rows are tests/headless/test_keyboard_where_2370.tcl.
+proc test_keyboard_where {want {bound_ms 4000}} {
+  if {$want eq {}} {
+    error "test_keyboard_where: name the widget the row expects (an empty name is not waited for)"
+  }
+  if {![llength [info commands focus]]} { return {} }
+  if {![info exists ::__kbdw_n]} { set ::__kbdw_n 0 }
+  set tick ::__kbdw_tick([incr ::__kbdw_n])
+  set t0 [clock milliseconds]
+  while 1 {
+    set at {}
+    catch {set at [focus -displayof .]}
+    if {$at eq $want || [clock milliseconds] - $t0 >= $bound_ms} { break }
+    set $tick 0
+    after 50 [list set $tick 1]
+    vwait $tick
+  }
+  unset -nocomplain $tick
+  return $at
+}
+
+## ---------------------------------------------------------------------------
 ## Whose HOME is this? (outsider fixes batch, DECISIONS.md D9 and D10)
 ## ---------------------------------------------------------------------------
 ## Every xschem start reads and writes $HOME/.xschem -- the clipboard, same-named

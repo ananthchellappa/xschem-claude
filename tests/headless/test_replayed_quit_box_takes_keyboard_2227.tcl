@@ -264,7 +264,7 @@ if {[info exists ::env(T_2227_KBD_LATE)]} {
 fresh ; del R2
 catch {xschem library_manager} ; update
 catch {focus -force $LB} ; update
-set was [focus -displayof .]
+set was [test_keyboard_where $LB]
 set r [press {Escape} {quit_xschem}]
 check "K7 EVERY BOX: File > `Quit Xschem` by hand with the keyboard in the Library Manager's list (nothing clicked since the start): the box has the keyboard, Escape answers Cancel, nothing ends, and when the box has gone the keyboard is back where it was, in the Library Manager's list (the widget with the keyboard before; the boxes; ends; the widget with the keyboard after)" \
   [list $was [lindex $r 1] [lindex $r 2] [kbd_back K7 $LB]] [list $LB {{{Ask Save} .dialog Escape}} 0 $LB]

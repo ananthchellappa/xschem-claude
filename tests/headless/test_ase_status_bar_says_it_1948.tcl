@@ -1024,7 +1024,7 @@ raise $dtop
 raise $rdw
 focus -force $rdw.path
 update
-set fk0 [focus]
+set fk0 [test_keyboard_where $rdw.path]
 set f3 [list [expr {$fk0 eq "$rdw.path"}] [t_over $dtop $gtop] [t_over $rdw $dtop]]
 set ::t_dir $GRUN
 ase::ui::optexport $gkey

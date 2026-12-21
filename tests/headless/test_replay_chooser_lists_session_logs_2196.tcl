@@ -182,7 +182,7 @@ group T {
     xschem instance colib/blk.sym 700 0 0 0 {name=x9 schematic=colib/gone.sch}
     xschem unselect_all ; xschem select instance [idx x9]
     catch {focus -force .libmgr.pw.lib.lb} ; update
-    set was [focus -displayof .]
+    set was [test_keyboard_where .libmgr.pw.lib.lb]
     set ::t_kb {} ; set ::t_kb_after {}
     proc t_kb_poll {t0} {
       if {[winfo exists .dialog] && [winfo ismapped .dialog] && [winfo exists .dialog.f1.b1]} {
@@ -201,8 +201,9 @@ group T {
     set rc [catch {xschem descend -fallback} r]
     catch {after cancel $::t_kb_after}
     update
+    set kb_after [test_keyboard_where .libmgr.pw.lib.lb]
     check "T4 EVERY BOX (issue 2227): the question about a cell's own schematic asked with the keyboard in the Library Manager's list: its box has the keyboard, the key `n` answers No (the window stays on the bench), and when the box has gone the keyboard is back in the Library Manager's list (raised; the widget with the keyboard before; the boxes: title, the widget with the keyboard; where the window is; the widget with the keyboard after)" \
-      [list $rc $was $::t_kb [at] [focus -displayof .]] [list 0 .libmgr.pw.lib.lb [list [list $OWN_TITLE .dialog]] {0 tb.sch} .libmgr.pw.lib.lb]
+      [list $rc $was $::t_kb [at] $kb_after] [list 0 .libmgr.pw.lib.lb [list [list $OWN_TITLE .dialog]] {0 tb.sch} .libmgr.pw.lib.lb]
     catch {destroy .libmgr}
     xschem set_modify 0
   }

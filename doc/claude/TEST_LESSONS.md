@@ -1605,6 +1605,39 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   `focus` at the return sees the sheet in both cases (rows `K` of
   `test_form_given_up_is_no_live_line_2329` wait past the last timer of the hand-back
   (`kbend`), then press a real key).
+- **A row that expects the keyboard in ONE widget reads it through `test_keyboard_where
+  <widget> ?bound_ms?`** (`tests/headless/scratch.tcl`; issue 2370), never as `[focus]` or
+  `[focus -displayof .]` straight after an `update`: after a top-level is made, mapped,
+  raised or closed, a box is answered or a grab is let go, the window manager hands the
+  keyboard over in its own time, and the reading at once is a reading of that time (the
+  night of 20 to 21 December 2026: whole regressions red in three suites, each for one
+  such row, section 5). The helper waits, bounded,
+  for the widget the row names and answers where the keyboard IS at the end: the widget,
+  another widget, or the empty string when no window of this xschem has it; so a keyboard
+  that stays elsewhere is red after the bound, as before. It never gives the keyboard (a
+  row that wants it somewhere says `focus -force` itself, before the reading) and it
+  answers the empty string at once where there is no display. Read the keyboard FIRST,
+  into a variable, when the row's list holds other live readings (the current window, the
+  window in front): they are then read after the wait, as they were read after the
+  `update`. **Two things it is not for.** (1) A row that says the keyboard did NOT move,
+  is NOT in a widget, is in NO window, or that compares a reading before with a reading
+  after: a wait for one widget lets a keyboard pass that went away and came back within
+  the bound (the detour rows `K7` and `K9` of `test_replayed_quit_box_takes_keyboard_2227`
+  keep red, section 5). There the helper is for the FIRST reading alone, with the widget
+  the row's own `focus -force` named, so that the comparison starts from a settled
+  keyboard; the second reading stays as it is. (2) A row that compares EVERY line the
+  Command window gained since a mark, its last line or a count of its lines: a late
+  hand-over writes `window <n> activated: <name>` there (`notify_window_active`,
+  `src/ciw.tcl`), and no wait for a widget keeps that line out; such a row leaves the
+  line out by its own pattern (`pane` in
+  `test_replay_door_asks_once_over_unsaved_work_2240`) or counts the sentence it is about.
+  The helper's own rows are `tests/headless/test_keyboard_where_2370.tcl`; which of them a
+  changed helper turns red is in issue 2370. **And a row "the keyboard is in W" fences the
+  product's own call only where nothing else brings the keyboard to W**: the window
+  manager gives a top-level the keyboard and Tk passes it to the widget it last noted
+  there, and the engine gives a canvas the keyboard when the pointer enters it. Take the
+  product's call away once and see the row red (issue 2370, "Limits", names two rows that
+  stayed green).
 - **A key generated for a form reaches it only when the form has the keyboard**: `event
   generate .form <Key-Escape>` with the keyboard elsewhere did nothing and the child stood
   until its `timeout` (row `D18` there); `focus -force .form ; update` first.
