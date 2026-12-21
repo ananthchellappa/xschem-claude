@@ -14901,6 +14901,30 @@ proc tclcmd_escape {key time} {
   tclcmd_close
 }
 
+## Issue 2372: A TEXT EVALUATED IN Tools > `Execute TCL command` REACHES THE SESSION LOG. The
+## dialog evaluated its text and wrote nothing: a wire drawn from it or a setting changed
+## from it was in no line, and the log given again ended without it. The text is written as
+## the Command window writes a typed line (ciw_log_outcome, ciw.tcl): live where it came
+## through; as the comment of a command that failed, whole, where it raised
+## (log_comment_text); and not at all where a command of the text wrote its own line in the
+## engine. The dialog stays up beside the menus, so a text can be evaluated while a pick of
+## the menu bar waits at its form: that pick keeps its own account of what it wrote
+## (menu_pick_inside_begin, menu_pick_inside_end, action_registry.tcl).
+proc tclcmd_log_begin {} {
+  set outer_ {} ; catch {set outer_ [::menu_pick_inside_begin]}
+  catch {xschem log_action -reset}
+  return [list $outer_]
+}
+proc tclcmd_log_end {note code text} {
+  set text [string trim $text]
+  set emitted_ 0 ; catch {set emitted_ [xschem log_action -emitted]}
+  if {!$emitted_ && $text ne {}} {
+    if {$code} { set text [log_comment_text failed $text] }
+    catch {xschem log_action $text}
+  }
+  catch {::menu_pick_inside_end [lindex $note 0]}
+  return
+}
 proc tclcmd_ok_button {} {
   ## issue 2267: tclcmd_puts is this call's own text here (what redef_puts_back answers): the
   ## global of that name is the text of the door under way, which can be another one by now
@@ -14913,11 +14937,13 @@ proc tclcmd_ok_button {} {
   set tclcmd_txt [.tclcmd.t.t get 1.0 end]
   regsub -all -line {^ *= *} $tclcmd_txt {= } tclcmd_txt
   redef_puts
+  set log_ [tclcmd_log_begin]   ;# issue 2372: the text reaches the session log (tclcmd_log_end)
   set typed_ [typed_mark_on]
   set ::tclcmd_eval_under_way 1   ;# issue 2267: down again on every way out of the evaluation, an error included
   set code_ [catch {uplevel #0 $tclcmd_txt} tclcmd_cmd]
   set ::tclcmd_eval_under_way 0
   typed_mark_off $typed_
+  tclcmd_log_end $log_ $code_ $tclcmd_txt
   set tclcmd_puts [redef_puts_back]   ;# issue 2267: `puts` goes back by the one rule (redef_puts)
   if {$tclcmd_cmd ne {}} {
     if {$tclcmd_puts ne {}} {
@@ -15013,6 +15039,22 @@ proc tclcmd {} {
   }
 }
 
+## Issue 2372: A TICK IN `Visible layers` REACHES THE SESSION LOG. A tick changed the layer's
+## switch and told the engine, and no line held either: the log given again showed the
+## layers the replaying session had. A tick writes the switch with the value it left and
+## the engine's command that takes the switches over. The window stays up beside the
+## menus: a pick of the menu bar that waits at its form meanwhile keeps its own account
+## (menu_pick_inside_begin, menu_pick_inside_end, action_registry.tcl).
+proc select_layers_tick {n} {
+  global enable_layer
+  xschem enable_layers
+  xschem redraw
+  set outer_ {} ; catch {set outer_ [::menu_pick_inside_begin]}
+  catch {xschem log_action [list set enable_layer($n) $enable_layer($n)]}
+  catch {xschem log_action {xschem enable_layers}}
+  catch {::menu_pick_inside_end $outer_}
+  return
+}
 proc select_layers {} {
   global dark_colorscheme enable_layer
   # xschem set semaphore [expr {[xschem get semaphore] +1}]
@@ -15066,10 +15108,7 @@ proc select_layers {} {
 
     checkbutton .sl.f0.f$f.cb$j -text $laylab  -variable enable_layer($j) -activeforeground $layfg \
        -selectcolor $ind_bg -anchor w -foreground $layfg -background $i -activebackground $i \
-       -command {
-           xschem enable_layers
-           xschem redraw
-        }
+       -command [list select_layers_tick $j]
     pack .sl.f0.f$f.cb$j -side top -fill x
     incr j
     if { [expr {$j%10}] == 0 } {
@@ -15234,6 +15273,16 @@ proc about {} {
   }
 }
 
+## Issue 2372: A SEARCH MADE IN Tools > `Search` REACHES THE SESSION LOG. The form's OK ran the
+## search, and the log held the entry's own command alone, which at a replay opens the form
+## and waits for a person. The search that was made is written as the engine's command of
+## the same search, the one that shows no box, also where it found nothing. The entry's
+## wrapper finds a line written and adds none of its own, as at every form whose answer is a
+## line.
+proc property_search_line {how select token value} {
+  catch {xschem log_action [list xschem search $how $select $token $value]}
+  return
+}
 proc property_search {} {
   global search_value search_found
   global search_exact search_case
@@ -15274,6 +15323,7 @@ proc property_search {} {
           } else {
             set search_found [xschem searchmenu regex $search_select $custom_token $search_value $search_case]
           }
+          property_search_line [expr {$search_exact == 1 ? {exact} : {regex}}] $search_select $custom_token $search_value
           destroy .dialog
     }
     button .dialog.but.cancel -text Cancel -command { set search_found 1; destroy .dialog }
@@ -18071,6 +18121,27 @@ proc addlabel::open {} {
   addlabel::start_pass
 }
 
+## Issue 2372: THE SHEET'S OWN PROPERTY, WRITTEN THROUGH ITS FORM, REACHES THE SESSION LOG. The
+## form (text_line_legacy, below) writes the property itself, at a change of its Mode box and
+## after it is left, each time as three commands of the engine: an undo point, the mark of a
+## changed sheet, the property of the kind the form showed. None of the three writes a line,
+## so the log held nothing of the change, and given again it ended with the old property.
+## Both places go through sheet_prop_write, which carries the three out as before and then
+## writes them as lines, in the order carried out. The undo point is a line of its own
+## because the log holds `xschem undo` lines: without it a replay takes back another step
+## than the session did. The mark is a line of its own because the engine's command for the
+## property writes the field and nothing else. The property's line is written as a list, so
+## that a text of several lines stays one word. The external editor's road writes the same
+## lines in the engine (log_sheet_prop_write(), editprop.c).
+proc sheet_prop_write {kind text} {
+  xschem push_undo
+  xschem set_modify 1
+  xschem set $kind $text
+  catch {xschem log_action {xschem push_undo}}
+  catch {xschem log_action {xschem set_modify 1}}
+  catch {xschem log_action [list xschem set $kind $text]}
+  return
+}
 proc text_line_legacy {txtlabel clear {preserve_disabled disabled} } {
   global text_line_default_geometry preserve_unchanged_attrs wm_fix tabstop
   global debug_var text_tabs_setting
@@ -18280,8 +18351,6 @@ proc text_line_legacy {txtlabel clear {preserve_disabled disabled} } {
           }
 
           if {$tctx::retval ne $tctx::retval_orig && [xschem get window_number] eq $::text_line_own_window} {
-            xschem push_undo
-            xschem set_modify 1
             set glob_attr [string map {
                 Spice[S]    schprop
                 Vhdl[G]     schvhdlprop
@@ -18290,7 +18359,7 @@ proc text_line_legacy {txtlabel clear {preserve_disabled disabled} } {
                 Symbol[K]   schsymbolprop
                 Spectre[F]  schspectreprop
                 } $tctx::old_selected_mode]
-            xschem set $glob_attr $tctx::retval
+            sheet_prop_write $glob_attr $tctx::retval   ;# issue 2372: the three commands, and their lines
           }
           set mode [string map  {
              Spice[S]     spice
@@ -18351,8 +18420,6 @@ proc text_line_legacy {txtlabel clear {preserve_disabled disabled} } {
 
   if {$preserve_disabled eq {disabled} && ![xschem get readonly] && [xschem get window_number] eq $::text_line_own_window} {
     if {$tctx::retval ne $tctx::retval_orig} {
-      xschem push_undo
-      xschem set_modify 1
       set glob_attr [string map {
           Spice[S]    schprop
           Vhdl[G]     schvhdlprop
@@ -18361,7 +18428,7 @@ proc text_line_legacy {txtlabel clear {preserve_disabled disabled} } {
           Symbol[K]   schsymbolprop
           Spectre[F]  schspectreprop
           } $tctx::selected_mode]
-      xschem set $glob_attr $tctx::retval
+      sheet_prop_write $glob_attr $tctx::retval   ;# issue 2372: the three commands, and their lines
     }
   }
 

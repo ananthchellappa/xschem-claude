@@ -793,7 +793,7 @@ seq $steps
     c1 none    "AN EDIT TYPED, THE FORM LEFT BY ITS Cancel, nothing else open: the data is as it was" \
     c2 none    "AN EDIT TYPED, THE KEY Escape, nothing else open: the data is as it was" \
     c3 none    "AN EDIT TYPED, THE FORM CLOSED BY ITS WINDOW, nothing else open: the data is as it was" \
-    d  none    "A CONTROL: AN EDIT TYPED, OK, nothing else open: the data is what was typed, and the session log holds what it held" \
+    d  none    "A CONTROL: AN EDIT TYPED, OK, nothing else open: the data is what was typed, and the session log holds the lines of that edit" \
     m  none    "THE FORM'S Mode BOX SET TO Verilog (by the box's own event), THE FORM CLOSED BY ITS WINDOW: the box shows the Verilog attribute (empty), and after the close that attribute is still empty, the sheet's property is as it was and the sheet is not edited" \
     e1 editor  "NOTHING TYPED, the editor of a block opened and left by its Cancel, THE KEY Escape: the form goes (the key was refused: the form asked the slot, which held the block's text, whether something was typed), and the data is as it was" \
     e2 stimuli "NOTHING TYPED, the stimuli editor opened and left, THE KEY Escape: the same" \
@@ -805,12 +805,15 @@ seq $steps
     g5 editor  "THE FORM'S Token BOX SET by its event of a key (as when a token's name is typed into the box), NOTHING TYPED, the editor of a block opened and left by its Cancel, THE KEY Escape: the form goes, nothing is written"]
 # What each row is to find. `own`: what the form's own OK after the typed edit leaves (the
   # data, the netlist, the session log's lines, a click and Ctrl-a on the sheet after), as
-  # measured on the tree before this issue with nothing else open. `left`: the log's lines
-  # of a form that was asked for and left.
+  # measured on the tree before this issue with nothing else open; the sheet's form has
+  # had lines of its own since issue 2372. `left`: the log's lines of a form that was asked
+  # for and left.
+  # (issue 2372: the sheet's form writes its undo point, the sheet's mark and the property)
+  set ::SHEET_LINES [list {xschem push_undo} {xschem set_modify 1} {xschem set schprop {.param keep=1 byhand=1}}]
   proc exp_of {form row} {
     global D0
     array set OWN [list \
-      sheet  [list [lreplace [lreplace $D0 0 0 {.param keep=1 byhand=1}] 4 4 1] {0 1 1} {} {1 3}] \
+      sheet  [list [lreplace [lreplace $D0 0 0 {.param keep=1 byhand=1}] 4 4 1] {0 1 1} $::SHEET_LINES {1 3}] \
       header [list [lreplace [lreplace $D0 1 1 byhand] 4 4 1] {1 1 1} [list {xschem set header_text byhand}] {1 3}] \
       wire   [list [lreplace [lreplace $D0 2 2 {byhand=1\nlab="#net1"}] 4 4 1] {1 1 1} [list {xschem select_at N N -pick N} {xschem setprop wire 0 allprops {byhand=1\nlab="#net1"}}] {1 3}] \
       text   [list [lreplace [lreplace $D0 3 3 {1 byhand}] 4 4 1] {1 1 1} [list {xschem place_text} {xschem abort_operation 1} {xschem text 50 150 0 0 byhand {} N 1 selected}] {1 4}]]
@@ -969,7 +972,7 @@ seq $steps
     2 close cancel "the form closed by its window; THE HEADER FORM LEFT BY ITS Cancel: the header text and the sheet's property are as they were, the sheet is not edited" \
       [list {1 3} $D0 $D0 {1 1 1} [list update_schematic_header] [list {typed-into-the-first 0} {the-first-form-still-waits 1} {typed 1} {forms-that-raised 0}] {1 3} {}] \
     3 ok    cancel "an edit typed into the form and the form left by ITS OWN OK; THE HEADER FORM LEFT BY ITS Cancel: the sheet's property is what was typed into its form, the header text is as it was" \
-      [list {1 3} $D0 [lreplace [lreplace $D0 0 0 {.param keep=1 byhand=1}] 4 4 1] {0 1 1} [list update_schematic_header] [list {typed-into-the-first 1} {the-first-form-still-waits 1} {typed 1} {forms-that-raised 0}] {1 3} {}] \
+      [list {1 3} $D0 [lreplace [lreplace $D0 0 0 {.param keep=1 byhand=1}] 4 4 1] {0 1 1} [list update_schematic_header {xschem push_undo} {xschem set_modify 1} {xschem set schprop {.param keep=1 byhand=1}}] [list {typed-into-the-first 1} {the-first-form-still-waits 1} {typed 1} {forms-that-raised 0}] {1 3} {}] \
   ] {
     if {![wanted F-2369-$n]} continue
     set F [child f$n gui [string map [list @HOW@ $how @FIRST@ $first] {

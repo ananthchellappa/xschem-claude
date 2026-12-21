@@ -1984,6 +1984,29 @@ int edit_property_refused(int x)
  return tcleval("form_up_say edit 1")[0] == '1';
 }
 
+/* Issue 2372: the sheet's own property written on the external editor's road reaches the
+ * session log as the form's road writes it (sheet_prop_write, xschem.tcl): the undo point,
+ * the mark of a changed sheet, the property of the sheet's kind. The property's line alone
+ * left a log that, given again, held the property on a sheet that read unchanged (the
+ * engine's command for the property writes the field and nothing else), and an `xschem
+ * undo` line after it took back another step than the session's. */
+static void log_sheet_prop_write(const char *val)
+{
+  const char *av[4];
+
+  log_action("xschem push_undo");
+  log_action("xschem set_modify 1");
+  av[0] = "xschem"; av[1] = "set";
+  av[2] = xctx->netlist_type == CAD_SYMBOL_ATTRS    ? "schsymbolprop"  :
+          xctx->netlist_type == CAD_VHDL_NETLIST    ? "schvhdlprop"    :
+          xctx->netlist_type == CAD_VERILOG_NETLIST ? "schverilogprop" :
+          xctx->netlist_type == CAD_SPECTRE_NETLIST ? "schspectreprop" :
+          xctx->netlist_type == CAD_TEDAX_NETLIST   ? "schtedaxprop"   :
+                                                      "schprop";
+  av[3] = val ? val : "";
+  log_action_argv(4, av);
+}
+
 /* x=0 use tcl text widget  x=1 use vim editor  x=2 only view data */
 void edit_property(int x)
 {
@@ -2129,19 +2152,7 @@ void edit_property(int x)
     * per-netlist-type field (scheduler.c). Record it (superseding the old
     * property-edit-global marker). No double-log: those `set` arms do not
     * self-log; on replay the command re-sets the field and records nothing extra. */
-   if(modified) {
-     const char *av[4];
-     const char *val = form_retval();
-     av[0] = "xschem"; av[1] = "set";
-     av[2] = xctx->netlist_type == CAD_SYMBOL_ATTRS    ? "schsymbolprop"  :
-             xctx->netlist_type == CAD_VHDL_NETLIST    ? "schvhdlprop"    :
-             xctx->netlist_type == CAD_VERILOG_NETLIST ? "schverilogprop" :
-             xctx->netlist_type == CAD_SPECTRE_NETLIST ? "schspectreprop" :
-             xctx->netlist_type == CAD_TEDAX_NETLIST   ? "schtedaxprop"   :
-                                                         "schprop";
-     av[3] = val ? val : "";
-     log_action_argv(4, av);
-   }
+   if(modified) log_sheet_prop_write(form_retval()); /* issue 2372: with its undo point and its mark */
    return;
  } /* if((xctx->lastsel==0 ) */
 

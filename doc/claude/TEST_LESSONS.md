@@ -3202,6 +3202,22 @@ of one. Send with `puts`, as `tcp_send` of `test_stdin_tcp_log` does. And where 
 "no line was written", check first that the command was carried out at all: here the answer
 on the socket was empty too.
 
+### Forms in a second xschem: a report of several lines, and a tab in front (issue 2372)
+
+* **A report that holds a text of several lines is not a line.** The second xschem wrote
+  each report as one line of a file and the suite split the file at line ends: a property
+  of two lines cut a report in two, and the suite died at the first `lindex` with
+  `unmatched open brace in list`, which the suite runner shows as `NORESULT ... binary never
+  reported` and nothing else. Write each report as ONE WORD of the file (`puts $f [list
+  $report]`) and read the file as a list. To see the Tcl error of a suite that gives no
+  result, start it once through `tests/headless/gated_xschem.sh` and read its output.
+* **`xschem new_schematic switch <tab>` does nothing while a form of the engine waits**
+  (the property form holds the window's busy mark). A row of "another tab in front at OK"
+  that switches this way reads the write as NOT held back, and is wrong about the product.
+  A tab comes in front under such a form by the tab row's ` + ` (`.tabs.add`, whose command
+  is `tab_add_by_hand`), as the suite of issue 2078 does it.
+* **`xschem get cadsnap` answers nothing**: the snap is the Tcl variable `cadsnap`.
+
 ## 5. Registration, gates and flakes
 
 - **An issue number can be taken between the mint check and the commit.** The checks of

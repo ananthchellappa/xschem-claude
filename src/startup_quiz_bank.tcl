@@ -10938,7 +10938,27 @@ startup_quiz::add form-cancel-leaves-the-sheet-property {
   proof {[P_proc ::form_own_begin] && [P_proc ::form_own_end]
          && [P_body ::text_line_legacy {set own_ [form_own_begin .dialog]}]
          && [P_body ::text_line_legacy {if {[lindex [form_own_end $own_] 1] eq {}} { set tctx::retval_orig $tctx::retval }}]
-         && [P_body ::text_line_legacy {xschem set $glob_attr $tctx::retval}]}
+         && [P_body ::text_line_legacy {sheet_prop_write $glob_attr $tctx::retval}]
+         && [P_body ::sheet_prop_write {xschem set $kind $text}]}
+}
+
+# issue 2372: what four forms did reaches the session log.
+startup_quiz::add log-four-forms-write-what-they-did {
+  type tf  kind myth  topic {Session log: forms}
+  q   {You press q with nothing selected, type a line into the sheet's own property form and
+       press OK. The session log holds nothing of it: given again, the session ends with the
+       old property.}
+  ok  false
+  why {The form's write leaves three lines: an undo point, the mark of a changed sheet and
+       the property (xschem set schprop). Given again they set the property, mark the sheet
+       and let one undo take it back. A text evaluated in Tools > Execute TCL command, a
+       search made in Tools > Search and a tick in Visible layers leave their lines too
+       (issue 2372).}
+  proof {[P_proc ::sheet_prop_write] && [P_proc ::tclcmd_log_end]
+         && [P_body ::tclcmd_ok_button {tclcmd_log_end $log_ $code_ $tclcmd_txt}]
+         && [P_body ::property_search_line {xschem search $how $select $token $value}]
+         && [P_body ::select_layers_tick {xschem log_action {xschem enable_layers}}]
+         && [P_has src/editprop.c {if(modified) log_sheet_prop_write(form_retval());}]}
 }
 
 # issue 2368: the editor asked for again for another text says which text it shows.
