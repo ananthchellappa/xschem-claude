@@ -3010,6 +3010,12 @@ fullscreen <window>` acted on the current window whatever name it was given.
   form shows.** The stimuli editor writes an empty text: against the sheet's property it
   shows the fault, against an empty header or an empty new text it shows nothing. The
   rows of those two forms use the editor of a block.
+- **"Nothing was typed" is a comparison with one text, so try the other texts the form
+  ever held.** A rule that compared with the text of the form's opening held every row
+  until a box of the form had filled it with another text and the text of the opening
+  was typed back: a typed text, dropped by Escape. Type the earlier text after each thing
+  that refills the form, and open the form on a text that is not empty (over an empty
+  start every wrong rule about "untouched" agrees with the right one).
 
 ### A tab's menu and an image's lines (issues 2366, 2367)
 

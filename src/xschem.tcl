@@ -16992,7 +16992,8 @@ proc form_own_begin {w} {
   set v ::form_own_answer([incr ::form_own_calls])
   ## (in a session where no form has answered yet the slot's two values may not exist)
   set t_ {} ; catch {set t_ $tctx::retval}
-  set $v [list $t_ {}]
+  ## (the third element: the text the form shows untouched, see form_own_shows)
+  set $v [list $t_ {} $t_]
   set ::form_own_of($w) $v
   return $v
 }
@@ -17004,20 +17005,26 @@ proc form_own_take {w} {
   }
 }
 proc form_own_end {v} {
-  set a [set $v] ; unset $v
+  set a [lrange [set $v] 0 1] ; unset $v
   lassign $a tctx::retval tctx::rcode
   return $a
 }
-## Was nothing typed into the form of window <w>, whose text is <text> now? The key Escape
-## of a form asks it, and leaves the form only then. Nothing was typed where the text is
-## the one the slot holds (the form's boxes put the text they show there too), or where it
-## is the text the form was opened with, which this call keeps (form_own_begin): the slot
-## may hold another form's text by now, and the key was refused over an untouched form.
+## THE TEXT A FORM SHOWS UNTOUCHED, kept with the answer of the form's call: the text the
+## form was opened with (form_own_begin), and after one of the form's boxes filled the
+## form with another text (the token or the netlist type that is shown), that text: the
+## box's handler says so with form_own_shows. The key Escape of a form leaves it only where
+## nothing was typed, and asks form_own_untyped: the form's text is the text it shows
+## untouched. It does not ask the slot: the slot may hold another form's text by then (the
+## key was refused over an untouched form), and a text that was typed may be the same as
+## the one the slot holds or the form was opened with (the key dropped it).
+proc form_own_shows {w text} {
+  if {[info exists ::form_own_of($w)] && [info exists $::form_own_of($w)] && [llength [set $::form_own_of($w)]] > 2} {
+    lset $::form_own_of($w) 2 $text
+  }
+}
 proc form_own_untyped {w text} {
-  set t_ {} ; catch {set t_ $tctx::retval}
-  if {$text eq $t_} { return 1 }
-  if {[info exists ::form_own_of($w)] && [info exists $::form_own_of($w)]} {
-    return [expr {$text eq [lindex [set $::form_own_of($w)] 0]}]
+  if {[info exists ::form_own_of($w)] && [info exists $::form_own_of($w)] && [llength [set $::form_own_of($w)]] > 2} {
+    return [expr {$text eq [lindex [set $::form_own_of($w)] 2]}]
   }
   return 0
 }
@@ -18217,6 +18224,7 @@ proc text_line_legacy {txtlabel clear {preserve_disabled disabled} } {
         }
         .dialog.textinput delete 1.0 end
         .dialog.textinput insert 1.0 $tctx::retval
+        form_own_shows .dialog [.dialog.textinput get 1.0 {end - 1 chars}] ;# issue 2369
         set tctx::old_selected_tok $tctx::selected_tok
       }
       bind .dialog.f1.r5 <KeyRelease> {
@@ -18239,6 +18247,7 @@ proc text_line_legacy {txtlabel clear {preserve_disabled disabled} } {
         }
         .dialog.textinput delete 1.0 end
         .dialog.textinput insert 1.0 $tctx::retval
+        form_own_shows .dialog [.dialog.textinput get 1.0 {end - 1 chars}] ;# issue 2369
         set tctx::old_selected_tok $tctx::selected_tok
       }
   }
@@ -18293,6 +18302,7 @@ proc text_line_legacy {txtlabel clear {preserve_disabled disabled} } {
           .dialog.f1.r5 configure -values $tok_list
           .dialog.textinput delete 1.0 end
           .dialog.textinput insert 1.0 $tctx::retval
+          form_own_shows .dialog [.dialog.textinput get 1.0 {end - 1 chars}] ;# issue 2369
         }
         set_global_mode
       }

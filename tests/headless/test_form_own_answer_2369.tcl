@@ -38,13 +38,18 @@
 ##     window: nothing is written into that type's attribute
 ##  e  nothing typed, another form opened and left, the key Escape: the form goes (the
 ##     sheet's, the header's and the text form; the wire's form takes Escape for Cancel)
+##  g  (the sheet's form) after a box of the form put another text into it, the Mode box
+##     or the Token box: the text the form was opened with typed, the key Escape: refused,
+##     the typed text stays; nothing typed, another form opened and left, the key Escape:
+##     the form goes
 ## What the session log holds is read in every row.
 ## X  the sheet's context menu where it stays up (close_ctxmenu_on_leave at 0): a value
 ##    another form left in the slot is not read as the entry that was picked; what the
 ##    menu's entries are, and one with a number picked while something is selected
 ## F  two forms of one window name, one waiting under the other: each answers with what
 ##    its own buttons gave
-## N  (every arm) a call's own answer with no window at all
+## N  (every arm) a call's own answer with no window at all, and the text a form shows
+##    untouched, which the key Escape asks
 ## H  this suite leaves the test home and the X pointer as it found them
 source [file join [file dirname [info script]] scratch.tcl]
 
@@ -537,6 +542,13 @@ if {[info commands winfo] ne {}} {
   # THE FORM LEFT BY THE KEY Escape OR BY THE WINDOW MANAGER'S CLOSE: a click into the form
   # gives it the keyboard, then the real key (Alt+F4 for the close). Answers 1 where the form
   # still stands after it (a form of this tree refuses Escape over a text that was typed).
+  # what the form shows is taken out by the key BackSpace and `text` typed in its place
+  proc type_over {w text} {
+    press $w
+    if {$::REAL} { set n [string length [wtext $w]] ; for {set i 0} {$i < $n} {incr i} { key BackSpace } ; typed $text }
+    for {set i 0} {$i < 30 && [wtext $w] ne $text} {incr i} { update ; after 50 }
+    if {[wtext $w] ne $text} { lappend ::notes [list no-real-keys-reached $w] ; $w delete 1.0 end ; $w insert end $text ; update }
+  }
   proc leave_form {inside how} {
     press $inside
     if {$::REAL && [focus] ne {} && [string match .dialog* [focus]]} {
@@ -606,19 +618,50 @@ leave
 check "N1-2369 A CALL'S OWN ANSWER, WITH NO WINDOW: a call that was left answers the text of its start and the code of a form that was left, whatever was written meanwhile, and forgets its answer; a call whose button took an answer gives that one back, beside a call that began after it and whose button answered after it; where the slot's two values do not exist yet (a session in which no form has answered) a call begins and its button takes with no error ({status; {what the end answers; the slot after it; the answer is kept; the slot after the end of a call whose button took `typed`; after the end of the other call; {the take's status where the slot's values did not exist, the answer kept then}}})" \
   [list [lindex $r 0] [lrange [line_of $r own] 1 end]] \
   [list 0 [list {at-the-start {}} {at-the-start {}} 0 {typed ok} {another-form {}} {0 {6 {}}}]]
+## THE TEXT A FORM SHOWS UNTOUCHED, WITH NO WINDOW: the call keeps it beside its answer, a
+## box of the form moves it, and the key Escape asks whether the form's text is that text.
+set r [child n2 nogui {
+set o {}
+if {[info procs form_own_shows] eq {}} { rep [list shows none] ; leave }
+set tctx::retval opened ; set tctx::rcode {}
+set a [form_own_begin .nowindow]
+lappend o [form_own_untyped .nowindow opened] [form_own_untyped .nowindow edited]
+set tctx::retval another-form
+lappend o [form_own_untyped .nowindow opened] [form_own_untyped .nowindow another-form]
+form_own_shows .nowindow by-a-box
+lappend o [form_own_untyped .nowindow by-a-box] [form_own_untyped .nowindow opened] [form_own_untyped .nowindow another-form]
+lappend o [form_own_end $a] [form_own_untyped .nowindow by-a-box]
+set e [catch {form_own_shows .nowindow late} m] ; lappend o [list $e $m]
+set tctx::retval {} ; set tctx::rcode {}
+rep [list shows {*}$o]
+leave
+}]
+check "N2-2369 THE TEXT A FORM SHOWS UNTOUCHED, WITH NO WINDOW: at the call's start it is the text the slot holds, and a text is untouched where it is that text and typed where it is another; after another form wrote the slot the text of the start is still untouched, and the text the other form wrote counts as typed; after a box of the form put a text into it that text is untouched, and the text of the start and the other form's text count as typed; the call's end answers the text of its start with the code of a form that was left, and after it nothing is untouched and a box's word is taken with no error ({status; {the text of the start is untouched, another text is; after another form's write: the text of the start is, the other form's text is; after a box's text: that text is, the text of the start is, the other form's text is; what the end answers; the box's text is untouched after the end; {the status of a box's word after the end, its message}}})" \
+  [list [lindex $r 0] [lrange [line_of $r shows] 1 end]] \
+  [list 0 [list 1 0 1 0 1 0 0 {opened {}} 0 {0 {}}]]
 
 if {!$GUI} {
   puts "skip: the rows S, H, W and T of issue 2369 need a display (the forms are windows): run tests/headless/run_suites.sh test_form_own_answer_2369"
 } elseif {[catch {
   ## `form` is the form under test, `row` what is done with it (a, b, c1 Cancel, c2 Escape,
   ## c3 the window's close, d, m the Mode box, e Escape with nothing typed after the other
-  ## form was opened and left, em Escape with nothing typed after the Mode box was set),
+  ## form was opened and left, em Escape with nothing typed after the Mode box was set;
+  ## ga to ge: a box of the form set first, the Mode box in ga and gb, the Token box in gc,
+  ## gd (by its event of a pick) and ge (by its event of a key); then in ga and gc the text
+  ## the form was opened with typed and Escape, in gb, gd and ge nothing typed, the other
+  ## form opened and left, and Escape),
   ## `other` the form that writes the slot meanwhile (editor, stimuli, snap, none).
   set fbody {
 set ::form {@FORM@} ; set ::row {@ROW@} ; set ::other {@OTHER@}
 xschem zoom_full ; update
+# (the header's form is asked on a header that holds text: over an empty header a form that
+#  took every empty text for untouched would leave by Escape too. The form of `Insert text`
+#  has no such start: it makes a new text, and opens empty whatever the sheet holds)
+if {$::form eq {header} && $::row eq {e}} { xschem set header_text {header kept} ; xschem set_modify 0 ; update }
 set ::a0 [sheet_answers]
 set ::nl0 [netl] ; set ::d0 [data]
+# the undo steps the form asks for by the command, counted where the command is entered
+set ::n_undo 0 ; trace add execution xschem enter {::apply {{cmd op} { if {[lindex $cmd 1] eq {push_undo}} { incr ::n_undo } }}}
 set ::typed_done 0 ; set ::other_done 0 ; set ::other_left 0 ; set ::form_left 0 ; set ::extra {} ; set ::n0 [log_size] ; set ::lines {}
 switch -- $::form {
   sheet - header { array set ::W {text .dialog.textinput ok .dialog.f1.b1 cancel .dialog.f1.b2} }
@@ -634,11 +677,27 @@ if {$::other eq {editor}} {
 lappend steps {1} { set ::n0 [log_size] ; open_form $::form }
 lappend steps {[winfo exists $::W(ok)] && [winfo ismapped $::W(ok)] && [winfo ismapped $::W(text)]} {
   wm geometry .dialog +560+110 ; update
-  if {$::row in {m em}} {
+  if {$::row in {m em ga gb}} {
     # the form's Mode box set to another netlist type (by the box's own event, not by a click)
     .dialog.f1.r7 set {Verilog[V]} ; event generate .dialog.f1.r7 <<ComboboxSelected>> ; update
     lappend ::extra [list mode-box [.dialog.f1.r7 get] [wtext $::W(text)]]
-  } elseif {$::row ni {a e}} { type_w $::W(text) $::edit ; lappend ::extra [list typed [expr {[string first [string trim $::edit] [wtext $::W(text)]] >= 0}]] }
+  } elseif {$::row in {gc gd ge}} {
+    # the form's Token box set to the last token it offers: by the box's own event of a
+    # pick, in ge by its event of a key (the box has the keys then, as when a name is typed)
+    set tk_ [lindex [.dialog.f1.r5 cget -values] end]
+    if {$::row eq {ge}} {
+      focus -force .dialog.f1.r5 ; update
+      .dialog.f1.r5 set $tk_ ; event generate .dialog.f1.r5 <KeyRelease> -keysym p ; update
+    } else {
+      .dialog.f1.r5 set $tk_ ; event generate .dialog.f1.r5 <<ComboboxSelected>> ; update
+    }
+    lappend ::extra [list token-box [.dialog.f1.r5 cget -values] [.dialog.f1.r5 get] [wtext $::W(text)]]
+  }
+  if {$::row in {ga gc}} {
+    # the text the form was opened with, typed by hand over what the box put there
+    type_over $::W(text) [lindex $::d0 0]
+    lappend ::extra [list typed-the-text-of-the-opening [expr {[wtext $::W(text)] eq [lindex $::d0 0]}]]
+  } elseif {$::row ni {a e m em gb gd ge}} { type_w $::W(text) $::edit ; lappend ::extra [list typed [expr {[string first [string trim $::edit] [wtext $::W(text)]] >= 0}]] }
   set ::typed_done 1
 }
 switch -- $::other {
@@ -656,7 +715,7 @@ switch -- $::other {
   }
   none { lappend steps {$::typed_done} { set ::other_done 1 } }
 }
-if {$::row eq {e}} {
+if {$::row in {e gb gd ge}} {
   # the other form is left first: the form under test is the one on top again, with
   # nothing typed into it
   switch -- $::other {
@@ -668,11 +727,18 @@ if {$::row eq {e}} {
 }
 lappend steps {$::other_left} {
   switch -- $::row {
-    e - em {
+    e - em - gb - gd - ge {
       # the key Escape with nothing typed: 1 where the form still stands after it (it is
       # left by its Cancel then)
       lappend ::extra [list escape-refused-with-nothing-typed [leave_form $::W(text) escape]]
       if {[winfo exists .dialog]} { press $::W(cancel) }
+    }
+    ga - gc {
+      # the key Escape over the typed text: 1 and the text the form still holds where it
+      # was refused (the form is left by its Cancel then)
+      set st_ [leave_form $::W(text) escape]
+      lappend ::extra [list escape-refused $st_ [expr {$st_ ? [wtext $::W(text)] : {}}]]
+      if {$st_} { press $::W(cancel) }
     }
     a - c3 - m { leave_form $::W(text) close }
     b - d  { press $::W(ok) }
@@ -688,7 +754,7 @@ lappend steps {$::other_left} {
   }
   set ::form_left 1
 }
-switch -- [expr {$::row eq {e} ? {none} : $::other}] {
+switch -- [expr {$::row in {e gb gd ge} ? {none} : $::other}] {
   editor  { lappend steps {$::form_left && ![winfo exists .dialog]} { if {$::row eq {b}} { press .editdata.buttons.ok } else { press .editdata.buttons.cancel } } }
   stimuli { lappend steps {$::form_left && ![winfo exists .dialog]} { press .inutile.buttons.dismiss } }
   default { lappend steps {$::form_left && ![winfo exists .dialog]} { } }
@@ -701,7 +767,8 @@ lappend steps {[asked settle 3]} {
   set ::lines [lines_since $::n0]
   sweep ; update
   set d1 [data] ; set nl1 [netl]
-  if {$::row in {m em}} { lappend ::extra [list verilog-attribute [flat [xschem get schverilogprop]]] }
+  if {[string match g* $::row]} { lappend ::extra [list undo-steps-asked $::n_undo] }
+  if {$::row in {m em ga gb}} { lappend ::extra [list verilog-attribute [flat [xschem get schverilogprop]]] }
   rep [list row $::a0 $::d0 $d1 [list [expr {$nl1 eq $::nl0}] [lindex $::nl0 0] [lindex $nl1 0]] $::lines $::extra [sheet_answers] $::g]
   rep [list real $::REAL $::notes]
   pointer_back
@@ -714,6 +781,9 @@ seq $steps
   set WHAT "{status; {a click and Ctrl-a on the sheet before; the data before: {the sheet's own property; the header text; the wire's property; {text objects, the words of the first}; the sheet is edited}; the data after; {the netlist is the netlist of before; the subcircuit of block sa in it before, after}; the session log's lines since the form was asked for; what was met on the way; a click and Ctrl-a on the sheet after; what the steps met}}"
   # (the wire's name: the netlist made before the form is asked for names the net)
   set D0 [list {.param keep=1} {} lab=#net1 {0 {}} 0]
+  # (what the Token box of the sheet's form offers over that property, the token the rows
+  #  set it to, and the text the form shows then)
+  set ::TOKBOX [list token-box {<ALL> .param keep} keep 1]
   set FORMS [list sheet S "THE SHEET'S OWN PROPERTY FORM (`q` with nothing selected)" header H "Properties > `Edit Header/License text`" wire W "A WIRE'S PROPERTY FORM (`q` on the wire)" text T "Tools > `Insert text`"]
   set ROWS [list \
     a1 editor  "THE FORM UP, the `Sch` of a block in the Cellview window pressed (the editor of the block's text opens), THE FORM CLOSED BY ITS WINDOW, the editor left by Cancel: the data is as it was, the sheet is not edited, the netlist is the netlist of before" \
@@ -727,7 +797,12 @@ seq $steps
     m  none    "THE FORM'S Mode BOX SET TO Verilog (by the box's own event), THE FORM CLOSED BY ITS WINDOW: the box shows the Verilog attribute (empty), and after the close that attribute is still empty, the sheet's property is as it was and the sheet is not edited" \
     e1 editor  "NOTHING TYPED, the editor of a block opened and left by its Cancel, THE KEY Escape: the form goes (the key was refused: the form asked the slot, which held the block's text, whether something was typed), and the data is as it was" \
     e2 stimuli "NOTHING TYPED, the stimuli editor opened and left, THE KEY Escape: the same" \
-    e3 none    "A CONTROL: THE FORM'S Mode BOX SET TO Verilog (by the box's own event), NOTHING TYPED, THE KEY Escape: the form goes, as it did, and nothing is written"]
+    e3 none    "A CONTROL: THE FORM'S Mode BOX SET TO Verilog (by the box's own event), NOTHING TYPED, THE KEY Escape: the form goes, as it did, and nothing is written" \
+    g1 none    "THE FORM'S Mode BOX SET TO Verilog (by the box's own event: the form shows the empty Verilog attribute), THE TEXT THE FORM WAS OPENED WITH TYPED, THE KEY Escape: the key is refused over the typed text, which the form still holds, the form is left by its Cancel and nothing is written (the typed text was the text of the form's opening, was taken for untouched, and the key dropped it)" \
+    g2 editor  "THE FORM'S Mode BOX SET TO Verilog, NOTHING TYPED, the editor of a block opened and left by its Cancel, THE KEY Escape: the form goes, nothing is written and the form asks for no undo step (the key was refused: the text the box had put into the form was in the slot alone, and the block's text was there by then)" \
+    g3 none    "THE FORM'S Token BOX SET TO A TOKEN OF THE PROPERTY (by the box's own event of a pick: the form shows the token's value), the value taken out and THE TEXT THE FORM WAS OPENED WITH TYPED in its place, THE KEY Escape: refused, the form still holds the typed text, and nothing is written" \
+    g4 editor  "THE FORM'S Token BOX SET by its event of a pick, NOTHING TYPED, the editor of a block opened and left by its Cancel, THE KEY Escape: the form goes, nothing is written" \
+    g5 editor  "THE FORM'S Token BOX SET by its event of a key (as when a token's name is typed into the box), NOTHING TYPED, the editor of a block opened and left by its Cancel, THE KEY Escape: the form goes, nothing is written"]
 # What each row is to find. `own`: what the form's own OK after the typed edit leaves (the
   # data, the netlist, the session log's lines, a click and Ctrl-a on the sheet after), as
   # measured on the tree before this issue with nothing else open. `left`: the log's lines
@@ -752,7 +827,15 @@ seq $steps
       }
       c1 - c3 { return [list {1 3} $D0 $D0 {1 1 1} $left $typed {1 3} {}] }
       m { return [list {1 3} $D0 $D0 {1 1 1} {} [list {mode-box {Verilog[V]} {}} {verilog-attribute {}}] {1 3} {}] }
-      e1 { return [list {1 3} $D0 $D0 {1 1 1} $left [list {escape-refused-with-nothing-typed 0}] {1 3} {}] }
+      e1 {
+        # (the header's form is asked on a header that holds text)
+        set d $D0 ; if {$form eq {header}} { set d [lreplace $D0 1 1 {header kept}] }
+        return [list {1 3} $d $d {1 1 1} $left [list {escape-refused-with-nothing-typed 0}] {1 3} {}]
+      }
+      g1 { return [list {1 3} $D0 $D0 {1 1 1} {} [list {mode-box {Verilog[V]} {}} {typed-the-text-of-the-opening 1} {escape-refused 1 {.param keep=1}} {undo-steps-asked 0} {verilog-attribute {}}] {1 3} {}] }
+      g2 { return [list {1 3} $D0 $D0 {1 1 1} {} [list {mode-box {Verilog[V]} {}} {escape-refused-with-nothing-typed 0} {undo-steps-asked 0} {verilog-attribute {}}] {1 3} {}] }
+      g3 { return [list {1 3} $D0 $D0 {1 1 1} {} [list $::TOKBOX {typed-the-text-of-the-opening 1} {escape-refused 1 {.param keep=1}} {undo-steps-asked 0}] {1 3} {}] }
+      g4 - g5 { return [list {1 3} $D0 $D0 {1 1 1} {} [list $::TOKBOX {escape-refused-with-nothing-typed 0} {undo-steps-asked 0}] {1 3} {}] }
       e2 { return [list {1 3} $D0 $D0 {1 1 1} [list {inutile [xschem get current_dirname]/stimuli.[file rootname [file tail [xschem get schname]]]}] [list {escape-refused-with-nothing-typed 0}] {1 3} {}] }
       e3 { return [list {1 3} $D0 $D0 {1 1 1} {} [list {mode-box {Verilog[V]} {}} {escape-refused-with-nothing-typed 0} {verilog-attribute {}}] {1 3} {}] }
       c2 {
@@ -772,11 +855,11 @@ seq $steps
     foreach {row other what} $ROWS {
       # (the stimuli editor, the one-value form and the Mode box: with the sheet's form only;
       #  the wire's form takes Escape for Cancel and asks nothing)
-      if {$row in {a2 a3 m e2 e3} && $form ne {sheet}} continue
+      if {$row in {a2 a3 m e2 e3 g1 g2 g3 g4 g5} && $form ne {sheet}} continue
       if {$row eq {e1} && $form eq {wire}} continue
       set id $F-2369-$row ; set tag [string tolower $F]$row
       if {![wanted $id]} continue
-      set r [one $tag $form [dict get {a1 a a2 a a3 a b b c1 c1 c2 c2 c3 c3 d d m m e1 e e2 e e3 em} $row] $other]
+      set r [one $tag $form [dict get {a1 a a2 a a3 a b b c1 c1 c2 c2 c3 c3 d d m m e1 e e2 e e3 em g1 ga g2 gb g3 gc g4 gd g5 ge} $row] $other]
       lappend ::R $tag $r
       check "$id $name: $what ($WHAT)" [got $r] [list 0 [exp_of $form $row]]
     }

@@ -108,10 +108,17 @@ slot's answer code does not exist; the three procs read it as empty.
 
 - The key Escape of `text_line_legacy` and of `enter_text` leaves the form where nothing was
   typed, and asked the slot for that: after another form had written the slot the key was
-  refused over an untouched form. Both handlers now ask `form_own_untyped`: nothing was
-  typed where the form's text is the one the slot holds (the form's Token and Mode boxes
-  put the text they show there too) or the one the form was opened with, which the call
-  keeps. Escape over a typed text is as it was in each form.
+  refused over an untouched form. The call now keeps, beside its answer, the text the form
+  shows untouched: the text it was opened with (`form_own_begin`), and after the form's
+  Token or Mode box put another text into it, that text (`form_own_shows`, one line in
+  each place of `text_line_legacy` where a box fills the form: a pick in the Token box, a
+  key in it, a pick in the Mode box). Both
+  handlers ask `form_own_untyped`: nothing was typed where the form's text is that text.
+  The slot is not asked any more: with the text kept at every fill it adds no case of
+  nothing typed, and it added one of a typed text taken for untouched (below). Escape
+  over a typed text is refused as it was in each form, with that one case more: a typed
+  text that is, by chance, the text another form left in the slot was dropped by the key,
+  and is refused now like any typed text.
 
 The code that reads after the forms is as it was: the comparison in `text_line_legacy`,
 `update_schematic_header`, the engine's `edit_property`, `edit_wire_property` and its
@@ -153,10 +160,14 @@ engine's readers after a form (`src/editprop.c`, `src/actions.c`, `src/hilight.c
   after (row `S-2369-d` reads an empty list): Open 3.
 - **Escape over a typed text is refused** by the sheet's form, the header form and the
   text form, as before, and the wire's form takes the key for Cancel, as before. With
-  nothing typed the key leaves the form, now also after another form wrote the slot. One
-  corner is left: after a change of the form's Token or Mode box AND another form's write
-  of the slot, the key is refused with nothing typed (the form stays up, its Cancel leaves
-  it, nothing is written). Read in the code, not driven (Open 4).
+  nothing typed the key leaves the form, now also after another form wrote the slot, and
+  also after the form's Token or Mode box was changed first. A text typed after such a
+  change is a typed text whatever it is, the text the form was opened with included: the
+  key is refused and the text stays.
+- **The key asks the text the form shows now, and nothing else.** An edit typed under one
+  token and put aside by a later pick in the Token box, and in the text form a changed
+  size or property beside an untouched text, are not seen by it: the form leaves and they
+  are dropped, as before. Read in the code, not driven (Open 4).
 - **A text typed into the sheet's form and then a change of its Mode box** is written at
   the change, as before; Cancel after it does not take it back.
 - **Where no display is** none of the four forms can be made; row `N1-2369` holds the
@@ -175,8 +186,15 @@ those of before; (b) an edit typed, the editor opened, the form's OK, the editor
 data is what was typed; (c) an edit typed and the form left by Cancel, by Escape, by its
 window: the data is as it was; (d) a control: an edit typed and OK with nothing else open.
 (e) nothing typed, the editor of a block opened and left, the key Escape: the form goes
-(the sheet's, the header's and the text form; for the sheet's form also after the stimuli
-editor, and, a control, after its Mode box was set).
+(the sheet's, the header's, on a header that holds text, and the text form, which opens
+empty by its nature; for the sheet's form also after the stimuli editor, and, a control,
+after its Mode box was set).
+(g) the sheet's form after one of its boxes put another text into it, the boxes set by
+their own events: the Mode box set and the text the form was opened with typed, the key
+Escape: refused, the form still holds the typed text, nothing is written; the Mode box
+set, nothing typed, the editor of a block opened and left, Escape: the form goes, nothing
+is written, the form asks for no undo step; the same two roads with the Token box set by
+its event of a pick, and the second road with the Token box set by its event of a key.
 For the sheet's form also: its Mode box set to another netlist type and the form closed by
 its window (nothing is written into that type's attribute). The sheet's context menu set
 to stay up, `Set snap value` answered under it, in three rows: a click on the sheet (no
@@ -194,7 +212,9 @@ into the sheet's form and that form left by its own OK under the editor, the hea
 after it left by Cancel: the sheet's property is what was typed into its form. In all
 three no form's proc ends with an error. Every row reads the session
 log's lines since the form was asked for; (b) holds the lines of (d). On every arm: the
-three procs with no window at all, also where the slot's values do not exist yet; nothing
+three procs with no window at all, also where the slot's values do not exist yet, and the
+text a form shows untouched as the key Escape asks it (after another form's write of the
+slot, after a box's fill, after the call's end); nothing
 is left beside the fixtures; the test home and the pointer as the suite found them.
 
 ## Open
@@ -205,9 +225,9 @@ is left beside the fixtures; the test home and the pointer as the suite found th
 3. **No line in the session log for the sheet's property set by its form**: older, left.
    The other way: the form writes the line the engine writes on the external editor's road
    (`xschem set schprop …`).
-4. **Escape with nothing typed after another form wrote the slot**: cured where the form
-   shows the text it was opened with. Left: the same after a change of the form's Token or
-   Mode box (the text shown then is in the slot alone); the way on is to keep the text a
-   box shows under the call's name at each change of a box. And Escape is not one rule
-   across the four forms (three refuse it over a typed text, the wire's form takes it for
-   Cancel): not built.
+4. **Escape with nothing typed after another form wrote the slot**: cured, also after a
+   change of the form's Token or Mode box (the call keeps the text the form shows
+   untouched). Left, as before this issue: the key asks the text shown alone (an edit put
+   aside by a pick in the Token box, or a changed size in the text form, is dropped by
+   it); and Escape is not one rule across the four forms (three refuse it over a typed
+   text, the wire's form takes it for Cancel): not built.
