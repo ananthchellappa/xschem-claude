@@ -1,6 +1,6 @@
 # 2367 — An image that was put down gets lines in the session log that make it again
 
-**STAMP:** `v1 claim=fixed tree=ad64bbb83 stamped=2026-12-20 fix=taken open=4`
+**STAMP:** `v1 claim=fixed tree=ad64bbb83 stamped=2026-12-20 fix=taken open=3`
 
 Tools > `Insert JPG/PNG/SVG image`, a file chosen, the image put down by a click: the session
 log held the comment of a thing that is not recorded, and the log given again had no image.
@@ -32,6 +32,7 @@ Where the one thing put down is a rectangle of the image layer that is an image 
 its file, the arm writes
 
     xschem unselect_all
+    xschem getprop rect 2 <the place before its own> flags      (only where its place is 1 or more)
     xschem set rectcolor 2
     xschem rect <x1> <y1> <x2> <y2> <its place in the layer's list> {<attributes>} 0
     xschem set rectcolor <the layer that was current>
@@ -48,6 +49,13 @@ its file, the arm writes
   session's door did. It writes no file.
 - The rectangle is made with its draw off (`rect` draws an outline); the image comes at the
   next redraw.
+- **The reading line.** Where the image is not the first of its layer's list, the lines
+  begin (after the selection is let go, before the layer is turned) with a reading of the
+  place before the image's own. It changes nothing. A `rect` line is refused for its place
+  exactly where the place before it is not there, and the reading raises there, so a log
+  given again on a sheet whose list is too short stops at the reading, with the session's
+  layer current, where it stopped at the `rect` line with the image's layer current. The
+  first place of a list is never refused and gets no such line.
 
 No command is new, and what the put-down stores is as it was.
 
@@ -71,19 +79,18 @@ No command is new, and what the put-down stores is as it was.
   make do not depend on it.
 - **Behind a graph or a screen grab the replay stops at the image.** Both keep the comment,
   so when the log is given again the image layer's list is shorter than it was in the
-  session and the image's `rect` line names a place that is not there. The replay stops
-  at that line and says so, with the `rect` command's own sentence (`xschem rect: position
-  1 is not in the array of rectangles on layer 2, which holds 0: give -1 to append, or a
-  position from 0 to 0`, then its usage); no later line is carried out, and THE IMAGE'S
-  LAYER (2) IS LEFT CURRENT: what is drawn next is drawn on layer 2 until the layer is
-  chosen again. The same follows an image whose file's name holds a `"` (its put-down
-  keeps the comment). Before this issue such a log ran to its end and said nothing, with
-  no graph and no image. The stop is the right side and stays. No cure was found inside
-  the writer that lets the mismatch be met after the layer is put back: an image that was
-  just put down is the last of its layer's list (`add_image` appends it; rows P and Q), so
-  the append form of the `rect` line would always make it, but the place would then be
-  asked by `xschem select rect` alone, which at a place that is not there selects nothing,
-  says nothing and lets the replay go on (row N2): a stop traded for a silent difference.
+  session and the image's place is not there. The replay stops at the image's reading line
+  and says so with that command's own sentence (`xschem getprop: rect not found: 2 0`); no
+  later line is carried out, no rectangle is made, and the layer that was current in the
+  session is current. The same follows an image whose file's name holds a `"` (its put-down
+  keeps the comment). Before this issue such a log ran to its end and said nothing, with no
+  graph and no image. The stop is the right side and stays.
+  A log written before the reading line (the lines of this issue as they first were) stops
+  one line later, at the `rect` line, with the `rect` command's sentence and THE IMAGE'S
+  LAYER (2) LEFT CURRENT: what is drawn next is drawn on layer 2 until the layer is chosen
+  again. The append form of the `rect` line stays out: the place would then be asked by
+  `xschem select rect` alone, which at a place that is not there selects nothing, says
+  nothing and lets the replay go on (row N2).
 - **An image in hand and a click on another tab's button** leaves the image lying on the
   first tab's sheet with no line: the log holds `xschem add_image` and the tab's line, and
   a replay has no image there. Older than this issue, not built.
@@ -105,24 +112,26 @@ line is one command of nine words, it names the last place of its layer's list, 
 without a display the two rectangles name the two files and nothing ran); a second thing
 selected beside the image at the put-down (the comment, no line); the lines written by
 hand and given again without a display; `xschem select rect` at a place that is not there,
-given again (nothing selected, the replay goes on); the image's lines given again where the
-layer's list is shorter (the replay stops at the `rect` line, the image's layer is left
-current); nothing left beside the fixture; the test home and the pointer as the suite
+given again (nothing selected, the replay goes on); an image put down after a graph (the
+lines begin with the reading of the graph's place; that log given again without a display
+stops at the reading with the session's layer current, and the wire after it is not
+drawn); by hand, the lines of an image at place 1 on a sheet with no rectangle of that
+layer, as a log of before the reading line holds them (the replay stops at the `rect` line,
+the image's layer is left current), with the reading line first (it stops there, the layer
+that was current is current), and with the place there (the lines run to their end, the
+image is made and selected); nothing left beside the fixture; the test home and the pointer as the suite
 found them.
 `tests/headless/test_selflog_grep_guard.tcl` gains the two manifest rows of the new writer.
 
 ## Open
 
-1. **Five lines for one put-down.** Built from the commands there are. The other way: one
-   line, which needs a form of `add_image` that takes the file and the place and asks
-   nothing (a new form of a command).
+1. **Five lines for one put-down, six where the image is not the first of its layer** (the
+   two lines that turn the layer and turn it back, and the reading line that keeps a replay
+   from stopping between them). Built from the commands there are. The other way: one line,
+   which needs a form of `add_image` that takes the file and the place and asks nothing (a
+   new form of a command).
 2. **The opening's line** (the first limit): left as it is. The other way belongs to the
    entries that open a form or a chooser (issue 2364's family): no live line for the
    opening.
 3. **A screen grab.** Left with the comment. The other way: the picture's data in the log
    (the whole picture as text in one line).
-4. **The layer's turn is in the log.** `xschem set rectcolor` moves the layer that is
-   current for the lines' time and puts it back. A replay that stops between the two lines
-   leaves the image's layer current: it does behind a graph or a screen grab (Limits). The
-   other way needs a new form of a command: a `rect` that takes its layer, or a line that
-   stops where a place is not there.

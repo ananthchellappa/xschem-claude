@@ -22,9 +22,13 @@
 ##    is one command, word by word, at the last place of its layer's list; given again it
 ##    makes that rectangle and runs nothing
 ## M  a second thing selected beside the image at the put-down: the comment, no line
-## N2, N3 (every arm) what a replay does at a place that is not there: `select` selects
+## B  a graph is put down before the image (it keeps the comment): the image's lines begin
+##    with the reading of the place before its own; that log given again stops at the reading
+##    with the session's layer current
+## N2 to N5 (every arm) what a replay does at a place that is not there: `select` selects
 ##    nothing and the replay goes on; the image's `rect` line stops it and leaves the image's
-##    layer current
+##    layer current (a log written before the reading line); the reading line first stops it
+##    before the layer is turned; with the place there the lines run to their end
 ## H  this suite leaves the test home and the X pointer as it found them
 source [file join [file dirname [info script]] scratch.tcl]
 
@@ -259,7 +263,7 @@ set r [child n1 nogui 0 $AGAIN $HANDLOG]
 check "N1-2367 THE LINES OF AN IMAGE GIVEN AGAIN WHERE NO DISPLAY IS (written by hand): one rectangle of the image layer names the image's file at the place the lines say, it is the selection, and the layer that was current is current again ({status; {raised; times the chooser was asked; the image layer's rectangles; selected; rectangles of layer 4; the current layer; the coordinates}})" \
   [list [lindex $r 0] [lrange [line_of $r again] 1 end]] [list 0 [list 0 0 $ONEIMG0 {{rect 2 0}} 0 4 $AT]]
 
-## N2, N3 (every arm): a place that is not there, at a replay
+## N2 to N5 (every arm): a place that is not there, at a replay
 set AGAIN2 "set rc \[catch {replay_action_log_run \$::from} r\] ; catch {update}\nrep \[list again \$rc \[xschem get rects 2\] \[sel\] \[xschem get rectcolor\] \[xschem get wires\]\]\nleave"
 set g [file join $S hand2.log] ; wfile $g "xschem select rect 2 5\nxschem wire 0 -1700 100 -1700"
 set r [child n2 nogui 0 $AGAIN2 $g]
@@ -267,11 +271,22 @@ check "N2-2367 `xschem select rect` AT A PLACE THAT IS NOT THERE, GIVEN AGAIN (w
   [list [lindex $r 0] [lrange [line_of $r again] 1 end]] [list 0 [list 0 0 {} 4 1]]
 set g [file join $S hand3.log] ; wfile $g "[join [lreplace $LINES 2 2 [list xschem rect 200 -500 201 -499 1 $PROPS 0]] \n]\nxschem wire 0 -1700 100 -1700"
 set r [child n3 nogui 0 $AGAIN2 $g]
-check "N3-2367 THE IMAGE'S LINES GIVEN AGAIN WHERE THE LAYER'S LIST IS SHORTER THAN IN THE SESSION (written by hand: the line names place 1 and the sheet holds no rectangle of that layer, as behind a graph or a screen grab, which keep the comment): the replay stops at the `rect` line, no later line is carried out, no rectangle is made, and the image's layer is left current ({status; {raised; rectangles of the image layer; selected; the current layer; wires}})" \
+check "N3-2367 THE IMAGE'S LINES AS A LOG WRITTEN BEFORE THE READING LINE HOLDS THEM, GIVEN AGAIN WHERE THE LAYER'S LIST IS SHORTER THAN IN THE SESSION (written by hand: the line names place 1 and the sheet holds no rectangle of that layer, as behind a graph or a screen grab, which keep the comment): the replay stops at the `rect` line, no later line is carried out, no rectangle is made, and the image's layer is left current ({status; {raised; rectangles of the image layer; selected; the current layer; wires}})" \
   [list [lindex $r 0] [lrange [line_of $r again] 1 end]] [list 0 [list 0 0 {} 2 0]]
+# the lines of an image at place 1 as they are written now, a wire before them and one after
+set WB {xschem wire 0 -1600 100 -1600} ; set WA {xschem wire 0 -1700 100 -1700}
+set LINES1 [list {xschem unselect_all} {xschem getprop rect 2 0 flags} {xschem set rectcolor 2} [list xschem rect 300 -500 301 -499 1 $PROPS 0] {xschem set rectcolor 4} {xschem select rect 2 1}]
+set g [file join $S hand4.log] ; wfile $g "$WB\n[join $LINES1 \n]\n$WA"
+set r [child n4 nogui 0 $AGAIN2 $g]
+check "N4-2367 THE SAME WITH THE READING LINE FIRST (written by hand: a wire, the reading of place 0, the image's lines for place 1, a wire; no rectangle of that layer on the sheet): the replay stops at the reading, BEFORE the layer is turned: the layer that was current is current, no rectangle is made, the wire before is drawn and the wire after is not ({status; {raised; rectangles of the image layer; selected; the current layer; wires}})" \
+  [list [lindex $r 0] [lrange [line_of $r again] 1 end]] [list 0 [list 0 0 {} 4 1]]
+set g [file join $S hand5.log] ; wfile $g "[join [lrange $LINES 1 3] \n]\n$WB\n[join $LINES1 \n]\n$WA"
+set r [child n5 nogui 0 $AGAIN2 $g]
+check "N5-2367 THE READING LINE FIRST AND THE PLACE THERE (written by hand: an image made first, then the same lines): the lines run to their end, the second image is made at its place and is the selection, the layer that was current is current, both wires are drawn ({status; {raised; rectangles of the image layer; selected; the current layer; wires}})" \
+  [list [lindex $r 0] [lrange [line_of $r again] 1 end]] [list 0 [list 0 2 {{rect 2 1}} 4 2]]
 
 if {!$GUI} {
-  puts "skip: P-2367 S-2367 G-2367 Q-2367 M-2367 an image put down by a hand in a second xschem on the display (no display: the menu, the palette and the pointer are the display's)"
+  puts "skip: P-2367 S-2367 G-2367 Q-2367 B-2367 M-2367 an image put down by a hand in a second xschem on the display (no display: the menu, the palette and the pointer are the display's)"
 } elseif {[catch {
   # what each door leaves before the image's lines, as before this issue: the menu's wrapper
   # writes the entry's command, and the put-down gives that start up before its own lines
@@ -362,14 +377,40 @@ proc rectline {n0} {
   }
   return $o
 }
+# the commands of the log's new text in their order, each by its second word (a comment is
+# left out), and the commands among them that read a rectangle's place
+proc order {n0} {
+  set f [open [xschem get actionlog_filename] r] ; seek $f $n0 ; set new [read $f] ; close $f
+  set cur {} ; set o {} ; set rd {}
+  foreach l [split $new \n] {
+    if {$cur eq {} && [string trim $l] eq {}} continue
+    append cur $l
+    if {![info complete $cur]} { append cur \n ; continue }
+    if {[string index [string trim $cur] 0] ne {#} && ![catch {lindex $cur 1} w]} { lappend o $w }
+    if {[string match {xschem getprop *} $cur]} { lappend rd [string trim $cur] }
+    set cur {}
+  }
+  return [list $o $rd]
 }
-  set r [child q_name gui 1 "$QPRE\nsession palette\nset ::answer [list $QIMG] ; set ::asked 0\nset n0 \[log_size\]\ndoor palette tools {Insert JPG/PNG/SVG image} ; catch {destroy .cmd_palette} ; update\nput_down 600 -400\nrep \[list q \[rectline \$n0\] \[xschem get rects 2\] \[sel\] \[xschem get rectcolor\] \[info exists ::PWN\] \$::bgerrs\]\nleave"]
-  check "Q-2367-1 AN IMAGE WHOSE FILE'S NAME IS DATA (a space, a `\$`, brackets with a command, a brace with no partner), PUT DOWN ON A SHEET THAT HOLDS AN IMAGE ALREADY: the rectangle's line is one command of nine words whose attributes name the file, it names the LAST place of its layer's list, the image is the selection, and nothing of the name ran ({status; {words; the place; the attributes}; rectangles of the image layer; selected; the current layer; the name's command ran; errors in the background})" \
-    [list [lindex $r 0] [lrange [line_of $r q] 1 end]] [list 0 [list [list 9 1 $QPROPS] 2 {{rect 2 1}} 4 0 {}]]
+}
+  set ORDER1 {{unselect_all getprop set rect set select} {{xschem getprop rect 2 0 flags}}}
+  set r [child q_name gui 1 "$QPRE\nsession palette\nset ::answer [list $QIMG] ; set ::asked 0\nset n0 \[log_size\]\ndoor palette tools {Insert JPG/PNG/SVG image} ; catch {destroy .cmd_palette} ; update\nput_down 600 -400\nrep \[list q \[rectline \$n0\] \[order \$n0\] \[xschem get rects 2\] \[sel\] \[xschem get rectcolor\] \[info exists ::PWN\] \$::bgerrs\]\nleave"]
+  check "Q-2367-1 AN IMAGE WHOSE FILE'S NAME IS DATA (a space, a `\$`, brackets with a command, a brace with no partner), PUT DOWN ON A SHEET THAT HOLDS AN IMAGE ALREADY: the rectangle's line is one command of nine words whose attributes name the file, it names the LAST place of its layer's list, the lines begin with the reading of the place before it (after the selection is let go and before the layer is turned), the image is the selection, and nothing of the name ran ({status; {words; the place; the attributes}; {the commands in their order; the reading}; rectangles of the image layer; selected; the current layer; the name's command ran; errors in the background})" \
+    [list [lindex $r 0] [lrange [line_of $r q] 1 end]] [list 0 [list [list 9 1 $QPROPS] $ORDER1 2 {{rect 2 1}} 4 0 {}]]
   set g [file join $S again_q.log] ; wfile $g [rbin [logfile q_name]]
   set r [child qn_name nogui 0 "set rc \[catch {replay_action_log_run \$::from} r\] ; catch {update}\nset o {} ; for {set i 0} {\$i < \[xschem get rects 2\]} {incr i} { lappend o \[cut \[xschem getprop rect 2 \$i image\]\] }\nrep \[list again \$rc \$o \[sel\] \[xschem get rectcolor\] \[info exists ::PWN\]\]\nleave" $g]
   check "Q-2367-2 THAT LOG GIVEN AGAIN WHERE NO DISPLAY IS: the two rectangles name the two files, the second is the selection, the layer that was current is current, nothing of the name ran ({status; {raised; the files the rectangles name; selected; the current layer; the name's command ran}})" \
     [list [lindex $r 0] [lrange [line_of $r again] 1 end]] [list 0 [list 0 [list <fx>/dot.png [string map [list $S/ <s>/] $QIMG]] {{rect 2 1}} 4 0]]
+
+  ## B: a graph is put down before the image; it keeps the comment, so that log given again
+  ## has no rectangle of the image's layer when it comes to the image
+  set r [child b_graph gui 1 "$QPRE\ncatch {xschem add_graph} ; update\nput_down 300 -400\nset ::answer \[file join \$::fx dot.png\] ; set ::asked 0\nset n0 \[log_size\]\ndoor palette tools {Insert JPG/PNG/SVG image} ; catch {destroy .cmd_palette} ; update\nput_down 600 -400\nset o \[order \$n0\]\nciw_type {xschem wire 0 -1700 100 -1700} ; update\nrep \[list b \$o \[xschem get rects 2\] \[sel\] \[xschem get rectcolor\] \[xschem get wires\] \$::bgerrs\]\nleave"]
+  check "B-2367-1 AN IMAGE PUT DOWN AFTER A GRAPH (the graph is the first rectangle of the image's layer, the image the second), then a wire: the image's lines begin with the reading of the graph's place, written before the layer is turned ({status; {the commands in their order; the reading}; rectangles of the image layer; selected; the current layer; wires; errors in the background})" \
+    [list [lindex $r 0] [lrange [line_of $r b] 1 end]] [list 0 [list $ORDER1 2 {{rect 2 1}} 4 1 {}]]
+  set g [file join $S again_b.log] ; wfile $g [rbin [logfile b_graph]]
+  set r [child bn_graph nogui 0 $AGAIN2 $g]
+  check "B-2367-2 THAT LOG GIVEN AGAIN WHERE NO DISPLAY IS (the graph kept the comment, so no rectangle of that layer is there): the replay stops at the reading, the layer that was current in the session is current, no rectangle is made and the wire after the image is not drawn ({status; {raised; rectangles of the image layer; selected; the current layer; wires}})" \
+    [list [lindex $r 0] [lrange [line_of $r again] 1 end]] [list 0 [list 0 0 {} 4 0]]
 
   ## M: a second thing is selected beside the image when it is put down
   set r [child two gui 1 {

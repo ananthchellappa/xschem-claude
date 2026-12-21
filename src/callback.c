@@ -5050,6 +5050,14 @@ static int log_placed_instance(void)
  * draw reads into them: draw.c): the line given again reads the file as the session's start
  * did, and writes no file. The rectangle is made with its draw off: `rect` draws an outline,
  * and the image comes at the next redraw.
+ * A READING LINE COMES FIRST WHERE THE IMAGE IS NOT THE FIRST OF ITS LAYER'S LIST. A graph or
+ * a screen grab that was put down before keeps the comment, so the log given again has a
+ * shorter list of that layer than the session had: the `rect` line was refused there for its
+ * place, AFTER the layer was turned, and the replay ended with the image's layer current. A
+ * place is refused exactly where the place before it is not there, and a reading of that
+ * place raises there (the `getprop` arm of xschem(), scheduler.c). So that reading is written
+ * before the layer's line: such a replay stops at it with the session's layer current. The
+ * first place of a list is never refused and gets no such line.
  * Only an image that names its FILE (set_rect_flags(), actions.c; the attribute `image`): a
  * graph taken in hand comes the same way and keeps the comment, and so does a screen grab,
  * whose picture is in no file (grabscreen(), draw.c: its attributes hold the data alone, and
@@ -5077,6 +5085,7 @@ static int log_placed_image(void)
   my_snprintf(y2b, S(y2b), "%.16g", r->y2);
   my_snprintf(nb, S(nb), "%d", n);
   log_action("xschem unselect_all");
+  if(n > 0) log_action("xschem getprop rect %d %d flags", c, n - 1);
   if(cur != c) log_action("xschem set rectcolor %d", c);
   av[0] = "xschem"; av[1] = "rect"; av[2] = x1b; av[3] = y1b; av[4] = x2b; av[5] = y2b;
   av[6] = nb; av[7] = prop ? prop : ""; av[8] = "0";

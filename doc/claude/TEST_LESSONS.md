@@ -2904,6 +2904,12 @@ fullscreen <window>` acted on the current window whatever name it was given.
 - **`xschem select rect` at a place that is not there answers 0, selects nothing and lets a
   replay go on**; `xschem rect` with a place outside its layer's list stops it. A row about
   a log that names a place holds which of the two the line under test is.
+- **A line that only reads can guard the lines after it.** `xschem getprop rect <layer> <n>
+  <token>` raises where place n is not there, and a replay stops at a line that raises:
+  written before the line that turns the current layer, it keeps a replay whose list is
+  shorter from stopping between the turn and the turn back. Before a cure is ruled out, ask
+  which command that exists raises there. The red of such a cure is a SESSION whose log is
+  given again; a log written by hand replays the same on the text before.
 
 ### A Waveforms window's re-fit and a busy schematic window (issue 2362)
 
