@@ -5450,7 +5450,11 @@ to a checkout this branch cannot see. Do not "reclaim" them.
 
 - **2371** and **2372** are HELD by the same driver, minted on 2026-12-21 for the first pass of the session log's later part, built in a copy: 2371 for a command that failed, which becomes a comment as a whole in the session log where only its first line was one; 2372 for what four forms did and left out of the log (the sheet's own property set through its form, a command evaluated in Tools > `Execute TCL command`, Search, the ticks of Visible layers). Do not mint them: the pointer below is past them.
 
-**The next free number is 2373.**
+~~**The next free number is 2373.**~~
+
+- **2373** and **2374** are HELD by the same driver, minted on 2026-12-21 for the second and third pass of the session log's later part, built in a copy: 2373 for forms that were left and for menu picks that come back with a thing in hand (what the pick's line says then); 2374 for menu picks that only bring up a window to look at, and the Library Manager's opening. Do not mint them: the pointer below is past them.
+
+**The next free number is 2375.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**
 It used to carry a trailing clause naming the number just taken, and the recipe's `tail -n1` then
