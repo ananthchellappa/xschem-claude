@@ -2992,6 +2992,24 @@ fullscreen <window>` acted on the current window whatever name it was given.
   session only. Rows that run after a form has answered cannot see it.
 - **The text of Tk's error box holds a line break.** Put into a one-line report as it is,
   it cuts the report in two and the row reads "unmatched open brace": flatten it first.
+- **"Nothing came of it" has a moment, not a length.** The engine asks for the sheet's menu
+  inside the call that takes the right button's release and does what the menu answered
+  before that call returns; a form it opens waits inside it. A leave trace on that one
+  `xschem callback` says when the answer is spent: "no form came" is read then, and a form
+  that did come is seen by its buttons. A count of polls was long enough on a quiet
+  machine only.
+- **A real click is over when its window has seen it, not when the tool that sent it
+  returns.** A window manager that takes a press first, to give the window the keyboard,
+  hands it on later; a key sent after the click can then be taken before it. On the sheet
+  that order closes a form: a click on the sheet while a form stands is the form's OK (the
+  engine's rule), so the form the key had opened was closed, with nothing typed, by the
+  click that was sent before the key. Seen once, on a loaded machine. A click on the sheet
+  now waits until a binding tag of its own has seen the button go up (a second binding on
+  the sheet's own tag would take the engine's away).
+- **A row on "another form wrote the slot" needs a writer whose text differs from what the
+  form shows.** The stimuli editor writes an empty text: against the sheet's property it
+  shows the fault, against an empty header or an empty new text it shows nothing. The
+  rows of those two forms use the editor of a block.
 
 ### A tab's menu and an image's lines (issues 2366, 2367)
 

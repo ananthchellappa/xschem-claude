@@ -14546,7 +14546,7 @@ proc enter_text {textlabel {preserve_disabled disabled}} {
        -side left -fill x -expand yes
   pack .dialog.buttons -side bottom -fill x
   bind .dialog <Escape> {
-    if ![string compare $tctx::retval [.dialog.f2.txt get 1.0 {end - 1 chars}]] {
+    if {[form_own_untyped .dialog [.dialog.f2.txt get 1.0 {end - 1 chars}]]} {
       .dialog.buttons.cancel invoke
     }
   }
@@ -17008,6 +17008,19 @@ proc form_own_end {v} {
   lassign $a tctx::retval tctx::rcode
   return $a
 }
+## Was nothing typed into the form of window <w>, whose text is <text> now? The key Escape
+## of a form asks it, and leaves the form only then. Nothing was typed where the text is
+## the one the slot holds (the form's boxes put the text they show there too), or where it
+## is the text the form was opened with, which this call keeps (form_own_begin): the slot
+## may hold another form's text by now, and the key was refused over an untouched form.
+proc form_own_untyped {w text} {
+  set t_ {} ; catch {set t_ $tctx::retval}
+  if {$text eq $t_} { return 1 }
+  if {[info exists ::form_own_of($w)] && [info exists $::form_own_of($w)]} {
+    return [expr {$text eq [lindex [set $::form_own_of($w)] 0]}]
+  }
+  return 0
+}
 
 proc text_line_slick {txtlabel clear preserve_disabled type} {
   global wm_fix cadlayers
@@ -18179,7 +18192,7 @@ proc text_line_legacy {txtlabel clear {preserve_disabled disabled} } {
   pack .dialog.xscroll -side bottom -fill x
   pack .dialog.textinput   -expand yes -fill both
   bind .dialog <Escape> {
-    if ![string compare $tctx::retval [.dialog.textinput get 1.0 {end - 1 chars}]] {
+    if {[form_own_untyped .dialog [.dialog.textinput get 1.0 {end - 1 chars}]]} {
       .dialog.f1.b2 invoke
     }
   }

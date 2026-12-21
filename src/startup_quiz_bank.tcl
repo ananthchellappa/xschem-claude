@@ -10926,16 +10926,19 @@ startup_quiz::add log-image-put-down-its-lines {
 # issue 2369: a form answers with what its own buttons gave; Cancel leaves the data.
 startup_quiz::add form-cancel-leaves-the-sheet-property {
   type tf  kind myth  topic {A form's answer}
-  q   {You press q with nothing selected, type a line into the sheet's own property form and
-       leave the form by Cancel. The line you typed is in the sheet's property now.}
+  q   {You press q with nothing selected, type a line into the sheet's own property form,
+       leave its Mode box alone and leave the form by Cancel. The line you typed is in the
+       sheet's property now.}
   ok  false
-  why {Cancel, the key Escape and the window's close leave the property as it was and the
-       sheet is not marked as edited: only OK writes what was typed. That also holds when
-       another form (the editor of a block's subcircuit text, the stimuli editor) was opened
-       and left meanwhile: the form answers with what its own buttons gave (issue 2369).}
+  why {Cancel and the window's close write nothing, also when another form (a block's text
+       editor, the stimuli editor) was opened and left meanwhile: the form answers with what
+       its own buttons gave. Two things write what was typed: OK, and a change of the form's
+       Mode box, which writes it at the change and marks the sheet as edited (one undo takes
+       it back; Cancel after it does not) (issue 2369).}
   proof {[P_proc ::form_own_begin] && [P_proc ::form_own_end]
          && [P_body ::text_line_legacy {set own_ [form_own_begin .dialog]}]
-         && [P_body ::text_line_legacy {if {[lindex [form_own_end $own_] 1] eq {}} { set tctx::retval_orig $tctx::retval }}]}
+         && [P_body ::text_line_legacy {if {[lindex [form_own_end $own_] 1] eq {}} { set tctx::retval_orig $tctx::retval }}]
+         && [P_body ::text_line_legacy {xschem set $glob_attr $tctx::retval}]}
 }
 
 # issue 2368: the editor asked for again for another text says which text it shows.

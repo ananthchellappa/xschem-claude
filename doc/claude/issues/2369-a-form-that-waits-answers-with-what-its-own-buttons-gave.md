@@ -33,6 +33,7 @@ blocks whose symbols carry their own subcircuit text.
 | Tools > `Insert text`, `byhand` typed; the editor opened; the form's OK, the editor's OK | the same text object, with the block's text and not with `byhand` |
 | ` byhand=1` typed into the sheet's property form, the form left by Cancel, nothing else open | the sheet's property is `.param keep=1 byhand=1` and the sheet is marked as edited |
 | with `close_ctxmenu_on_leave` at 0 (not the default): the right button on an empty place of the sheet (the context menu comes and stays); View > `Set snap value`, its form answered by OK; a click on the sheet | the menu goes and the sheet's own property form comes, as if `Edit attributes` had been picked: the snap value in the slot, `10`, was taken for the number of that entry |
+| `q` with nothing selected; Simulation > `Utile Stimuli Editor (GUI)` opened and left; the key Escape, with nothing typed into the form | the form stays up: the key is refused as if a text had been typed (the same in the header form and the text form after the editor of a block was opened and left) |
 | the same setting; the wire selected and the right button on it; `Set snap value` answered by OK; the menu's entry `Rotate selection` picked | the wire is turned, and then its property form comes: that entry writes no number, and the `10` in the slot was the menu's answer |
 
 Controls of the same runs, as they stayed: each form's OK after the typed edit with nothing
@@ -105,6 +106,13 @@ slot's answer code does not exist; the three procs read it as empty.
   picked answers 0, and so does an entry that turns or flips the selection: those act by
   themselves and write no number.
 
+- The key Escape of `text_line_legacy` and of `enter_text` leaves the form where nothing was
+  typed, and asked the slot for that: after another form had written the slot the key was
+  refused over an untouched form. Both handlers now ask `form_own_untyped`: nothing was
+  typed where the form's text is the one the slot holds (the form's Token and Mode boxes
+  put the text they show there too) or the one the form was opened with, which the call
+  keeps. Escape over a typed text is as it was in each form.
+
 The code that reads after the forms is as it was: the comparison in `text_line_legacy`,
 `update_schematic_header`, the engine's `edit_property`, `edit_wire_property` and its
 siblings, `edit_text_property`, `place_text`. No sentence is new: nothing is refused.
@@ -144,8 +152,11 @@ engine's readers after a form (`src/editprop.c`, `src/actions.c`, `src/hilight.c
 - **The sheet's property set by its form leaves no line in the session log**, before and
   after (row `S-2369-d` reads an empty list): Open 3.
 - **Escape over a typed text is refused** by the sheet's form, the header form and the
-  text form, as before. The binding compares with the slot: after another form wrote the
-  slot, Escape is refused over an untouched text too. Not driven.
+  text form, as before, and the wire's form takes the key for Cancel, as before. With
+  nothing typed the key leaves the form, now also after another form wrote the slot. One
+  corner is left: after a change of the form's Token or Mode box AND another form's write
+  of the slot, the key is refused with nothing typed (the form stays up, its Cancel leaves
+  it, nothing is written). Read in the code, not driven (Open 4).
 - **A text typed into the sheet's form and then a change of its Mode box** is written at
   the change, as before; Cancel after it does not take it back.
 - **Where no display is** none of the four forms can be made; row `N1-2369` holds the
@@ -163,12 +174,25 @@ stimuli editor, and with `Set snap value`): the data, the edited mark and the ne
 those of before; (b) an edit typed, the editor opened, the form's OK, the editor's OK: the
 data is what was typed; (c) an edit typed and the form left by Cancel, by Escape, by its
 window: the data is as it was; (d) a control: an edit typed and OK with nothing else open.
+(e) nothing typed, the editor of a block opened and left, the key Escape: the form goes
+(the sheet's, the header's and the text form; for the sheet's form also after the stimuli
+editor, and, a control, after its Mode box was set).
 For the sheet's form also: its Mode box set to another netlist type and the form closed by
 its window (nothing is written into that type's attribute). The sheet's context menu set
 to stay up, `Set snap value` answered under it, in three rows: a click on the sheet (no
 entry is taken for picked and no form comes); the entry `Rotate selection` picked on the
 selected wire (the wire is turned and no form comes); a control, the entry `Insert text`
-picked (its form comes). Every row reads the session
+picked (its form comes). Those three read "no form came" when the engine call that took
+the right button's release has returned. A fourth row reads what the menu's entries are,
+with nothing selected and with the wire selected (each gives its number to the menu's
+call or is one of those that act by themselves; a child that is neither is named), and
+picks `Delete selection` on the selected wire (the wire is gone). Two forms of one window
+name: the sheet's form up, the editor of a block opened over it, the form closed by its
+window; then the header form, a text typed, left by its OK and by its Cancel: the header
+is taken by OK alone, the sheet's property is as it was in both; and with an edit typed
+into the sheet's form and that form left by its own OK under the editor, the header form
+after it left by Cancel: the sheet's property is what was typed into its form. In all
+three no form's proc ends with an error. Every row reads the session
 log's lines since the form was asked for; (b) holds the lines of (d). On every arm: the
 three procs with no window at all, also where the slot's values do not exist yet; nothing
 is left beside the fixtures; the test home and the pointer as the suite found them.
@@ -181,5 +205,9 @@ is left beside the fixtures; the test home and the pointer as the suite found th
 3. **No line in the session log for the sheet's property set by its form**: older, left.
    The other way: the form writes the line the engine writes on the external editor's road
    (`xschem set schprop …`).
-4. **Escape is refused over an untouched text after another form wrote the slot**: left,
-   the smallest. The other way: the binding compares with the text the form showed.
+4. **Escape with nothing typed after another form wrote the slot**: cured where the form
+   shows the text it was opened with. Left: the same after a change of the form's Token or
+   Mode box (the text shown then is in the slot alone); the way on is to keep the text a
+   box shows under the call's name at each change of a box. And Escape is not one rule
+   across the four forms (three refuse it over a typed text, the wire's form takes it for
+   Cancel): not built.

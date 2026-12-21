@@ -36,9 +36,14 @@
 ##  d  a control: an edit typed, OK, nothing else open: the data is what was typed
 ##  m  (the sheet's form) its Mode box set to another netlist type, the form closed by its
 ##     window: nothing is written into that type's attribute
+##  e  nothing typed, another form opened and left, the key Escape: the form goes (the
+##     sheet's, the header's and the text form; the wire's form takes Escape for Cancel)
 ## What the session log holds is read in every row.
 ## X  the sheet's context menu where it stays up (close_ctxmenu_on_leave at 0): a value
-##    another form left in the slot is not read as the entry that was picked
+##    another form left in the slot is not read as the entry that was picked; what the
+##    menu's entries are, and one with a number picked while something is selected
+## F  two forms of one window name, one waiting under the other: each answers with what
+##    its own buttons gave
 ## N  (every arm) a call's own answer with no window at all
 ## H  this suite leaves the test home and the X pointer as it found them
 source [file join [file dirname [info script]] scratch.tcl]
@@ -383,10 +388,36 @@ if {[info commands winfo] ne {}} {
   set ::fm_open 0 ; set ::fm_calls 0 ; set ::n_il 0
   foreach p {text_line enter_text} {
     trace add execution $p enter {::apply {{args} { incr ::fm_open ; incr ::fm_calls }}}
-    trace add execution $p leave {::apply {{args} { incr ::fm_open -1 }}}
+    trace add execution $p leave {::apply {{cmd code args} { incr ::fm_open -1 ; if {$code != 0} { incr ::fm_raised } }}}
   }
   trace add execution input_line leave {::apply {{args} { incr ::n_il }}}
   set ::n_ctx 0 ; trace add execution context_menu enter {::apply {{args} { incr ::n_ctx }}}
+  # THE RIGHT BUTTON'S OWN RELEASE HAS RETURNED. The engine asks for the sheet's menu inside
+  # the call that takes that release, and does what the menu answered before the call
+  # returns (a form it opens waits inside it). So once that call has left, nothing more
+  # comes of the menu: "no form came" is read then, with no wait of a fixed length.
+  set ::rc_left 0 ; set ::fm_raised 0
+  trace add execution xschem leave {::apply {{cmd args} { if {[lindex $cmd 1] eq {callback} && [lindex $cmd 3] == 5 && [lindex $cmd 7] == 3} { incr ::rc_left } }}}
+  # a form of this suite stands with its buttons on the screen (its proc is past the making
+  # of its window)
+  proc form_up {} {
+    foreach b {.dialog.f1.b1 .dialog.buttons.ok} { if {[winfo exists $b] && [winfo ismapped $b]} { return 1 } }
+    return 0
+  }
+  # WHAT EACH CHILD OF THE SHEET'S MENU IS: {one at least gives its number; those that act by
+  # themselves, by their command's verb; the others, by name and the beginning of their
+  # command}. An entry gives its number where its command writes it into the slot, closes the
+  # menu and hands the number to the menu's call.
+  proc menu_kinds {} {
+    set numbered 0 ; set itself {} ; set other {}
+    foreach b [winfo children .ctxmenu] {
+      if {[catch {$b cget -command} c]} { lappend other [list [winfo name $b] no-command] ; continue }
+      if {[regexp {^set tctx::retval [0-9]+; destroy \.ctxmenu ; form_own_take \.ctxmenu$} $c]} { incr numbered ; continue }
+      if {[regexp {^xschem ([a-z_]+); destroy \.ctxmenu$} $c -> verb]} { lappend itself $verb ; continue }
+      lappend other [list [winfo name $b] [string range $c 0 40]]
+    }
+    return [list [expr {$numbered > 0}] [lsort $itself] $other]
+  }
   # the data the four forms write, on one line: {the sheet's own property; the header text;
   # the wire's property; {text objects, the words of the first}; the sheet is edited}
   proc flat {s} { return [string map [list \n {\n}] $s] }
@@ -426,7 +457,19 @@ if {[info commands winfo] ne {}} {
     lassign [sheet_xy $x $y] sx sy
     set rx [expr {[winfo rootx .drw] + $sx}] ; set ry [expr {[winfo rooty .drw] + $sy}]
     for {set i 0} {$i < 20 && [winfo containing $rx $ry] ne {.drw}} {incr i} { ::raise_child . ; update ; after 50 }
-    if {$::REAL && [winfo containing $rx $ry] eq {.drw}} { rk m:$rx,$ry w:150 b:1 w:150 ; update ; return real }
+    if {$::REAL && [winfo containing $rx $ry] eq {.drw}} {
+      # THE CLICK HAS LANDED WHEN THE SHEET HAS SEEN THE BUTTON GO UP. A window manager that
+      # takes a press first (to give the window the keyboard) hands it on later; a key sent
+      # meanwhile is then taken BEFORE the click, and a click on the sheet while a form stands
+      # is the form's OK (the engine's own rule): the form that the key opened was closed by
+      # the click that came before the key.
+      if {{SheetWatch} ni [bindtags .drw]} { bindtags .drw [linsert [bindtags .drw] 0 SheetWatch] ; bind SheetWatch <ButtonRelease-1> {set ::sheet_up 1} }
+      set ::sheet_up 0
+      rk m:$rx,$ry w:150 b:1 w:150
+      for {set i 0} {$i < 40 && !$::sheet_up} {incr i} { update ; after 50 }
+      if {!$::sheet_up} { lappend ::notes [list a-real-click-the-sheet-did-not-see $x $y] }
+      update ; return real
+    }
     lappend ::notes [list no-real-click-on-the-sheet $x $y]
     if {$how eq {tk}} {
       event generate .drw <Motion> -x $sx -y $sy ; event generate .drw <ButtonPress> -button 1 -x $sx -y $sy
@@ -568,14 +611,15 @@ if {!$GUI} {
   puts "skip: the rows S, H, W and T of issue 2369 need a display (the forms are windows): run tests/headless/run_suites.sh test_form_own_answer_2369"
 } elseif {[catch {
   ## `form` is the form under test, `row` what is done with it (a, b, c1 Cancel, c2 Escape,
-  ## c3 the window's close, d, m the Mode box), `other` the form that writes the slot
-  ## meanwhile (editor, stimuli, snap, none).
+  ## c3 the window's close, d, m the Mode box, e Escape with nothing typed after the other
+  ## form was opened and left, em Escape with nothing typed after the Mode box was set),
+  ## `other` the form that writes the slot meanwhile (editor, stimuli, snap, none).
   set fbody {
 set ::form {@FORM@} ; set ::row {@ROW@} ; set ::other {@OTHER@}
 xschem zoom_full ; update
 set ::a0 [sheet_answers]
 set ::nl0 [netl] ; set ::d0 [data]
-set ::typed_done 0 ; set ::other_done 0 ; set ::form_left 0 ; set ::extra {} ; set ::n0 [log_size] ; set ::lines {}
+set ::typed_done 0 ; set ::other_done 0 ; set ::other_left 0 ; set ::form_left 0 ; set ::extra {} ; set ::n0 [log_size] ; set ::lines {}
 switch -- $::form {
   sheet - header { array set ::W {text .dialog.textinput ok .dialog.f1.b1 cancel .dialog.f1.b2} }
   wire           { array set ::W {text .dialog.other.e ok .dialog.buttons.ok cancel .dialog.buttons.cancel} }
@@ -590,11 +634,11 @@ if {$::other eq {editor}} {
 lappend steps {1} { set ::n0 [log_size] ; open_form $::form }
 lappend steps {[winfo exists $::W(ok)] && [winfo ismapped $::W(ok)] && [winfo ismapped $::W(text)]} {
   wm geometry .dialog +560+110 ; update
-  if {$::row eq {m}} {
+  if {$::row in {m em}} {
     # the form's Mode box set to another netlist type (by the box's own event, not by a click)
     .dialog.f1.r7 set {Verilog[V]} ; event generate .dialog.f1.r7 <<ComboboxSelected>> ; update
     lappend ::extra [list mode-box [.dialog.f1.r7 get] [wtext $::W(text)]]
-  } elseif {$::row ne {a}} { type_w $::W(text) $::edit ; lappend ::extra [list typed [expr {[string first [string trim $::edit] [wtext $::W(text)]] >= 0}]] }
+  } elseif {$::row ni {a e}} { type_w $::W(text) $::edit ; lappend ::extra [list typed [expr {[string first [string trim $::edit] [wtext $::W(text)]] >= 0}]] }
   set ::typed_done 1
 }
 switch -- $::other {
@@ -612,8 +656,24 @@ switch -- $::other {
   }
   none { lappend steps {$::typed_done} { set ::other_done 1 } }
 }
-lappend steps {$::other_done} {
+if {$::row eq {e}} {
+  # the other form is left first: the form under test is the one on top again, with
+  # nothing typed into it
+  switch -- $::other {
+    editor  { lappend steps {$::other_done} { press .editdata.buttons.cancel } ; lappend steps {![winfo exists .editdata] && $::ed_open == 0} { set ::other_left 1 } }
+    stimuli { lappend steps {$::other_done} { press .inutile.buttons.dismiss } ; lappend steps {![winfo exists .inutile]} { set ::other_left 1 } }
+  }
+} else {
+  lappend steps {$::other_done} { set ::other_left 1 }
+}
+lappend steps {$::other_left} {
   switch -- $::row {
+    e - em {
+      # the key Escape with nothing typed: 1 where the form still stands after it (it is
+      # left by its Cancel then)
+      lappend ::extra [list escape-refused-with-nothing-typed [leave_form $::W(text) escape]]
+      if {[winfo exists .dialog]} { press $::W(cancel) }
+    }
     a - c3 - m { leave_form $::W(text) close }
     b - d  { press $::W(ok) }
     c1     { press $::W(cancel) }
@@ -628,7 +688,7 @@ lappend steps {$::other_done} {
   }
   set ::form_left 1
 }
-switch -- $::other {
+switch -- [expr {$::row eq {e} ? {none} : $::other}] {
   editor  { lappend steps {$::form_left && ![winfo exists .dialog]} { if {$::row eq {b}} { press .editdata.buttons.ok } else { press .editdata.buttons.cancel } } }
   stimuli { lappend steps {$::form_left && ![winfo exists .dialog]} { press .inutile.buttons.dismiss } }
   default { lappend steps {$::form_left && ![winfo exists .dialog]} { } }
@@ -641,7 +701,7 @@ lappend steps {[asked settle 3]} {
   set ::lines [lines_since $::n0]
   sweep ; update
   set d1 [data] ; set nl1 [netl]
-  if {$::row eq {m}} { lappend ::extra [list verilog-attribute [flat [xschem get schverilogprop]]] }
+  if {$::row in {m em}} { lappend ::extra [list verilog-attribute [flat [xschem get schverilogprop]]] }
   rep [list row $::a0 $::d0 $d1 [list [expr {$nl1 eq $::nl0}] [lindex $::nl0 0] [lindex $nl1 0]] $::lines $::extra [sheet_answers] $::g]
   rep [list real $::REAL $::notes]
   pointer_back
@@ -664,7 +724,10 @@ seq $steps
     c2 none    "AN EDIT TYPED, THE KEY Escape, nothing else open: the data is as it was" \
     c3 none    "AN EDIT TYPED, THE FORM CLOSED BY ITS WINDOW, nothing else open: the data is as it was" \
     d  none    "A CONTROL: AN EDIT TYPED, OK, nothing else open: the data is what was typed, and the session log holds what it held" \
-    m  none    "THE FORM'S Mode BOX SET TO Verilog (by the box's own event), THE FORM CLOSED BY ITS WINDOW: the box shows the Verilog attribute (empty), and after the close that attribute is still empty, the sheet's property is as it was and the sheet is not edited"]
+    m  none    "THE FORM'S Mode BOX SET TO Verilog (by the box's own event), THE FORM CLOSED BY ITS WINDOW: the box shows the Verilog attribute (empty), and after the close that attribute is still empty, the sheet's property is as it was and the sheet is not edited" \
+    e1 editor  "NOTHING TYPED, the editor of a block opened and left by its Cancel, THE KEY Escape: the form goes (the key was refused: the form asked the slot, which held the block's text, whether something was typed), and the data is as it was" \
+    e2 stimuli "NOTHING TYPED, the stimuli editor opened and left, THE KEY Escape: the same" \
+    e3 none    "A CONTROL: THE FORM'S Mode BOX SET TO Verilog (by the box's own event), NOTHING TYPED, THE KEY Escape: the form goes, as it did, and nothing is written"]
 # What each row is to find. `own`: what the form's own OK after the typed edit leaves (the
   # data, the netlist, the session log's lines, a click and Ctrl-a on the sheet after), as
   # measured on the tree before this issue with nothing else open. `left`: the log's lines
@@ -689,6 +752,9 @@ seq $steps
       }
       c1 - c3 { return [list {1 3} $D0 $D0 {1 1 1} $left $typed {1 3} {}] }
       m { return [list {1 3} $D0 $D0 {1 1 1} {} [list {mode-box {Verilog[V]} {}} {verilog-attribute {}}] {1 3} {}] }
+      e1 { return [list {1 3} $D0 $D0 {1 1 1} $left [list {escape-refused-with-nothing-typed 0}] {1 3} {}] }
+      e2 { return [list {1 3} $D0 $D0 {1 1 1} [list {inutile [xschem get current_dirname]/stimuli.[file rootname [file tail [xschem get schname]]]}] [list {escape-refused-with-nothing-typed 0}] {1 3} {}] }
+      e3 { return [list {1 3} $D0 $D0 {1 1 1} {} [list {mode-box {Verilog[V]} {}} {escape-refused-with-nothing-typed 0} {verilog-attribute {}}] {1 3} {}] }
       c2 {
         # (the wire's form takes Escape for Cancel; the three others refuse it over a typed text)
         return [list {1 3} $D0 $D0 {1 1 1} $left [expr {$form eq {wire} ? $typed : [concat $typed [list {escape-refused 1}]]}] {1 3} {}]
@@ -704,10 +770,13 @@ seq $steps
   set ::R {}
   foreach {form F name} $FORMS {
     foreach {row other what} $ROWS {
-      if {([string match a? $row] && $row ne {a1} || $row eq {m}) && $form ne {sheet}} continue
+      # (the stimuli editor, the one-value form and the Mode box: with the sheet's form only;
+      #  the wire's form takes Escape for Cancel and asks nothing)
+      if {$row in {a2 a3 m e2 e3} && $form ne {sheet}} continue
+      if {$row eq {e1} && $form eq {wire}} continue
       set id $F-2369-$row ; set tag [string tolower $F]$row
       if {![wanted $id]} continue
-      set r [one $tag $form [string range $row 0 [expr {[string index $row 0] eq {c} ? 1 : 0}]] $other]
+      set r [one $tag $form [dict get {a1 a a2 a a3 a b b c1 c1 c2 c2 c3 c3 d d m m e1 e e2 e e3 em} $row] $other]
       lappend ::R $tag $r
       check "$id $name: $what ($WHAT)" [got $r] [list 0 [exp_of $form $row]]
     }
@@ -737,15 +806,16 @@ set ::close_ctxmenu_on_leave 0
 xschem zoom_full ; update
 set ::a0 [sheet_answers] ; set ::d0 [data] ; set ::extra {} ; set ::n0 [log_size] ; set ::il0 0
 set steps {}
-lappend steps {1} { set ::n0 [log_size] ; @BEFORE@ }
+lappend steps {1} { set ::n0 [log_size] ; set ::rc0 $::rc_left ; @BEFORE@ }
 lappend steps {[winfo exists .ctxmenu] && [winfo ismapped .ctxmenu]} { set ::il0 $::n_il ; menu_pick view {Set snap value} }
 lappend steps {[winfo exists .dialog.f2.ok] && [grab current .dialog] eq {.dialog}} { press .dialog.f2.ok }
 lappend steps {![winfo exists .dialog] && $::n_il > $::il0} {
   lappend ::extra [list the-menu-stands [winfo exists .ctxmenu] the-slot-holds $tctx::retval]
   @LAST@
 }
-lappend steps {![winfo exists .ctxmenu] || [winfo exists .bgerrorDialog]} { }
-lappend steps {[asked came 6]} { lappend ::extra [list a-form-came [forms .dialog*]] }
+# (a form that came stands with its buttons; no form came once the right button's own
+#  release has returned: see ::rc_left)
+lappend steps {[form_up] || $::rc_left > $::rc0 || [winfo exists .bgerrorDialog]} { lappend ::extra [list a-form-came [forms .dialog*]] }
 lappend steps {1} {
   set ::lines [lines_since $::n0]
   if {[winfo exists .bgerrorDialog]} { set m ? ; catch {set m [.bgerrorDialog.msg cget -text]} ; lappend ::extra [list an-error-box [string range [string map [list \{ ( \} ) \\ /] [flat $m]] 0 160] [string range [string map [list \{ ( \} ) \\ /] [flat $::errorInfo]] 0 400]] }
@@ -765,6 +835,103 @@ seq $steps
     }
     check "X-2369-$n THE SHEET'S CONTEXT MENU WHERE IT STAYS UP (close_ctxmenu_on_leave at 0): $name $XWHAT" \
       [list [lindex $X 0] $got_] [list 0 $exp]
+  }
+  ## X-4: WHAT THE MENU'S ENTRIES ARE, AND ONE WITH A NUMBER PICKED WHILE SOMETHING IS
+  ## SELECTED. The menu is put up twice, on an empty place and on the selected wire; each
+  ## time every child is read: it gives its number to the menu's call, or it is one of those
+  ## that act by themselves (turn and flip), and a child that is neither is named (an entry
+  ## added later and written otherwise would answer 0 and do nothing). Then `Delete
+  ## selection` is picked on the selected wire: the wire is gone.
+  if {[wanted X-2369-4]} {
+    set X [child x4 gui {
+set ::close_ctxmenu_on_leave 0
+xschem zoom_full ; update
+set ::a0 [sheet_answers] ; set ::extra {} ; set ::n0 [log_size] ; set ::rc0 0 ; set ::w0 {} ; set ::w1 {}
+set steps {}
+lappend steps {1} { set ::n0 [log_size] ; set ::rc0 $::rc_left ; sheet_menu 200 150 }
+lappend steps {[winfo exists .ctxmenu] && [winfo ismapped .ctxmenu]} { lappend ::extra [list nothing-selected [menu_kinds]] ; sheet_click 50 150 tk }
+lappend steps {![winfo exists .ctxmenu] && $::rc_left > $::rc0} { set ::w0 [list [xschem get wires] [xschem get modified]] ; set ::rc0 $::rc_left ; sheet_click 50 50 ; sheet_menu 50 50 }
+lappend steps {[winfo exists .ctxmenu.b18] && [winfo ismapped .ctxmenu.b18]} { lappend ::extra [list the-wire-selected [xschem get lastsel] [menu_kinds]] ; press .ctxmenu.b18 }
+lappend steps {[form_up] || $::rc_left > $::rc0 || [winfo exists .bgerrorDialog]} { set ::w1 [list [xschem get wires] [xschem get modified]] ; lappend ::extra [list a-form-came [forms .dialog*]] }
+lappend steps {[llength $::w1]} {
+  set ::lines [lines_since $::n0]
+  if {[winfo exists .bgerrorDialog]} { set m ? ; catch {set m [.bgerrorDialog.msg cget -text]} ; lappend ::extra [list an-error-box [string range [string map [list \{ ( \} ) \\ /] [flat $m]] 0 160]] }
+  sweep ; update
+  rep [list ctx $::a0 $::w0 $::w1 $::lines $::extra [lindex [sheet_answers] 1] $::g]
+  rep [list real $::REAL $::notes]
+  pointer_back
+  leave
+}
+seq $steps
+}]
+    lappend ::R x4 $X
+    set VERBS {flip flip_in_place rotate rotate_in_place}
+    check "X-2369-4 THE SHEET'S CONTEXT MENU, WHAT ITS ENTRIES ARE AND ONE WITH A NUMBER PICKED UNDER A SELECTION: put up on an empty place and on the selected wire, every child of the menu gives its number to the menu's call or is one of those that act by themselves, and `Delete selection` picked on the selected wire deletes it ({status; {a click and Ctrl-a on the sheet before; {wires, the sheet is edited} before the pick; the same after; the session log's lines since the first menu; {nothing selected: {an entry gives its number; the verbs of those that act by themselves; the children that are neither}}, {the wire selected: how many objects, the same three}, {the forms that came}; Ctrl-a after; what the steps met}})" \
+      [list [lindex $X 0] [lrange [line_of $X ctx] 1 end]] \
+      [list 0 [list {1 3} {1 0} {0 1} {{xschem select_at N N -pick N} {xschem delete}} [list {nothing-selected {1 {} {}}} [list the-wire-selected 1 [list 1 $VERBS {}]] {a-form-came {}}] 2 {}]]
+  }
+  ## F: TWO FORMS OF ONE WINDOW NAME. The sheet's own property form is up; the editor of a
+  ## block is opened over it; the form is closed by its window (its call still waits under
+  ## the editor); then the header form, whose window has the same name, is asked for, a text
+  ## is typed and it is left by its OK (row 1) or by its Cancel (row 2); the editor is left
+  ## by Cancel. Each call answers with what its own buttons gave: the header is taken by OK
+  ## alone, and the sheet's property is as it was in both. Row 3: an edit is typed into the
+  ## sheet's form and it is left by its own OK under the editor; the header form after it is
+  ## left by Cancel: the sheet's property is what was typed into its form (the later form of
+  ## the same window name did not take the first call's answer over). No form's proc ends
+  ## with an error in any of the three.
+  foreach {n first how name exp} [list \
+    1 close ok     "the form closed by its window; THE HEADER FORM LEFT BY ITS OK: the header text is what was typed, the sheet's property is as it was" \
+      [list {1 3} $D0 [lreplace [lreplace $D0 1 1 byhand] 4 4 1] {1 1 1} {{xschem set header_text byhand}} [list {typed-into-the-first 0} {the-first-form-still-waits 1} {typed 1} {forms-that-raised 0}] {1 3} {}] \
+    2 close cancel "the form closed by its window; THE HEADER FORM LEFT BY ITS Cancel: the header text and the sheet's property are as they were, the sheet is not edited" \
+      [list {1 3} $D0 $D0 {1 1 1} [list update_schematic_header] [list {typed-into-the-first 0} {the-first-form-still-waits 1} {typed 1} {forms-that-raised 0}] {1 3} {}] \
+    3 ok    cancel "an edit typed into the form and the form left by ITS OWN OK; THE HEADER FORM LEFT BY ITS Cancel: the sheet's property is what was typed into its form, the header text is as it was" \
+      [list {1 3} $D0 [lreplace [lreplace $D0 0 0 {.param keep=1 byhand=1}] 4 4 1] {0 1 1} [list update_schematic_header] [list {typed-into-the-first 1} {the-first-form-still-waits 1} {typed 1} {forms-that-raised 0}] {1 3} {}] \
+  ] {
+    if {![wanted F-2369-$n]} continue
+    set F [child f$n gui [string map [list @HOW@ $how @FIRST@ $first] {
+xschem zoom_full ; update
+set ::a0 [sheet_answers]
+set ::nl0 [netl] ; set ::d0 [data]
+set ::extra {} ; set ::n0 [log_size] ; set ::lines {} ; set ::a_up 0 ; set ::a_closed 0 ; set ::b_left 0 ; set ::c1 1000000
+set steps {}
+lappend steps {1} { ciw_type cellview }
+lappend steps {[winfo exists .cv] && [sch_button .cv sa] ne {} && [winfo ismapped [sch_button .cv sa]]} { wm geometry .cv +560+430 ; update }
+lappend steps {1} { set ::n0 [log_size] ; open_form sheet }
+lappend steps {[winfo exists .dialog.f1.b1] && [winfo ismapped .dialog.f1.b1] && [winfo ismapped .dialog.textinput]} {
+  wm geometry .dialog +560+110 ; update
+  if {{@FIRST@} eq {ok}} { type_w .dialog.textinput { byhand=1} }
+  lappend ::extra [list typed-into-the-first [expr {[string first byhand=1 [wtext .dialog.textinput]] >= 0}]]
+  set ::a_up 1
+}
+lappend steps {$::a_up} { press [sch_button .cv sa] }
+lappend steps {[winfo exists .editdata.buttons.cancel] && [winfo ismapped .editdata.buttons.cancel]} {
+  wm geometry .editdata +700+330 ; update
+  if {{@FIRST@} eq {ok}} { press .dialog.f1.b1 } else { leave_form .dialog.textinput close }
+  set ::a_closed 1
+}
+lappend steps {$::a_closed && ![winfo exists .dialog]} { lappend ::extra [list the-first-form-still-waits $::fm_open] ; set ::c1 $::fm_calls ; open_form header }
+lappend steps {$::fm_calls > $::c1 && [winfo exists .dialog.f1.b1] && [winfo ismapped .dialog.f1.b1] && [winfo ismapped .dialog.textinput]} {
+  wm geometry .dialog +560+110 ; update
+  type_w .dialog.textinput byhand ; lappend ::extra [list typed [expr {[string first byhand [wtext .dialog.textinput]] >= 0}]]
+  if {{@HOW@} eq {ok}} { press .dialog.f1.b1 } else { press .dialog.f1.b2 }
+  set ::b_left 1
+}
+lappend steps {$::b_left && ![winfo exists .dialog]} { press .editdata.buttons.cancel }
+lappend steps {![winfo exists .dialog] && ![winfo exists .editdata] && $::ed_open == 0 && $::fm_open == 0} { set ::lines [lines_since $::n0] ; lappend ::extra [list forms-that-raised $::fm_raised] }
+lappend steps {[asked settle 3]} {
+  sweep ; update
+  set d1 [data] ; set nl1 [netl]
+  rep [list row $::a0 $::d0 $d1 [list [expr {$nl1 eq $::nl0}] [lindex $::nl0 0] [lindex $nl1 0]] $::lines $::extra [sheet_answers] $::g]
+  rep [list real $::REAL $::notes]
+  pointer_back
+  leave
+}
+seq $steps
+}]]
+    lappend ::R f$n $F
+    check "F-2369-$n TWO FORMS OF ONE WINDOW NAME (the sheet's property form up, the editor of a block opened over it, the form left while its call still waits under the editor; then Properties > `Edit Header/License text`, `byhand` typed): $name ($WHAT; met on the way: an edit was typed into the first form, how many forms' calls still waited when the header form was asked for, the header's edit was typed, how many forms' procs ended with an error)" \
+      [got $F] [list 0 $exp]
   }
   if {[llength $::R] && [lindex [line_of [lindex $::R 1] real] 1] ne {1}} { puts "note: this display takes no real clicks (tests/headless/real_keys.py): the forms were driven by Tk's and the engine's own events" }
   foreach {tag r} $::R {
