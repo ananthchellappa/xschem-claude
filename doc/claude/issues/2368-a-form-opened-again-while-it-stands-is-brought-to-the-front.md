@@ -1,6 +1,6 @@
 # 2368 — A form opened again while it stands is brought to the front, and the editor of a block's own subcircuit text answers with its own text (the editor, the Utile stimuli editor)
 
-**STAMP:** `v1 claim=fixed tree=ad64bbb83 stamped=2026-12-20 fix=taken open=3`
+**STAMP:** `v1 claim=fixed tree=ad64bbb83 stamped=2026-12-20 fix=taken open=4`
 
 Two forms were made again while their window stood: the text editor that the button `Sch`
 opens for a block whose symbol carries its own subcircuit text (`spice_sym_def`), in the
@@ -9,7 +9,9 @@ and Simulation > `Utile Stimuli Editor (GUI)`. Now each asks first whether its w
 stands, brings it to the front and does nothing else. And the editor, left by Cancel or by
 its window's close, answered with whatever another form had left in a slot they share,
 which the Cellview window saved into the block's symbol file. Now each call of the editor
-answers with its own text. Suite: `tests/headless/test_form_opened_again_2368.tcl`
+answers with its own text. A window that was minimized is brought back before it is brought
+to the front. And the editor asked for again for ANOTHER text than the one it shows says
+one sentence, in the Command window and on the status line. Suite: `tests/headless/test_form_opened_again_2368.tcl`
 (registered, both lists).
 
 ## What a designer did and saw
@@ -28,8 +30,10 @@ Measured on the code before, on a private display, the buttons pressed by real c
 Controls of the same run: the mark read 0 at the start, and 0 after ONE editor opened and
 left by Cancel, with the click selecting the wire.
 
-Measured after the first cure, the same way (the entry of the Symbol menu by the menu's own
-`invoke`, the editor's window closed by script, every button by real clicks):
+Measured with the question at the head of `editdata` in place and the editor still
+answering from the slot the forms share (`tctx::retval`), the same way (the entry of the
+Symbol menu by the menu's own `invoke`, the editor's window closed by script, every button
+by real clicks):
 
 | what was done | what came |
 |---|---|
@@ -37,6 +41,16 @@ Measured after the first cure, the same way (the entry of the Symbol menu by the
 | the same, the editor closed by its window | the same |
 | Cellview window, `Sch` of a block; while the editor stood, the file chooser's `Edit library paths`, then `Show resulting XSCHEM_LIBRARY_PATH` (the editor that stood went, the paths' own came), that editor left by Cancel, the paths' form by Dismiss | the block's symbol file was saved once with the path's line (`set XSCHEM_LIBRARY_PATH {}` on a bench with no library path) in the place of the subcircuit text |
 | a control: a line added in the editor, OK | the edit is in the block's symbol file, saved once |
+
+Measured with the editor answering from a slot of its own, on a private display under the
+window manager Openbox, by real clicks and real keys:
+
+| what was done | what came |
+|---|---|
+| the editor minimized, the `Sch` of its block pressed again in the Cellview window | the editor stayed minimized: `wm state` read `iconic` and the window was not on the screen |
+| the stimuli window minimized, its entry picked again on the menu bar | the same |
+| Cellview window, `Sch` of a block; the `Sch` of ANOTHER block pressed while the editor stood | the editor of the first block came to the front with the first block's text under a title that named no block (`Symbol spice_sym_def attribute`), and nothing was said |
+| Hierarchy window, `Sch` of a block; a line typed into the editor; OK | the block's symbol file is byte for byte as it was, nothing is saved, and nothing is said: no line in the Command window, none on the status line, no box (a limit, below) |
 
 ## Why
 
@@ -65,6 +79,22 @@ for a form that was left. For `editdata` that is the text the call was given, un
 window's two calls and `file_chooser_edit_paths` read no answer. The busy mark's own
 mechanics are not touched.
 
+A window that was minimized is brought back first (`wm deiconify`, only where `wm state`
+says `iconic`), then brought to the front: raised alone it stayed minimized.
+
+The editor asked for again for another text (`editdata_other_text_say`): the editor keeps
+the text its standing call was given (`::editdata_shows`), and a call that finds the window
+standing and was given another text says ``The editor is still open on `<the editor's
+title>` and shows that text, not the one asked for now: close it with OK or Cancel, then
+ask again.`` in the Command window, and a short form with the way out first on the status
+line. Given the same text the call says nothing, as before. The title names the block
+where the call knows its name without a new argument: the `Sch` buttons of the Cellview
+window (`cellview_edit_item`) and of the Hierarchy window (`hier_traversal`) write `Symbol
+spice_sym_def attribute: <the symbol>` (the Hierarchy window `Instance spice_sym_def
+attribute: <the instance>` where the text is the instance's own). A line `editdata <text>`
+typed at the prompt has the title it has (`Edit data`). The sentence goes to the Command
+window and the status line alone: the session log gets no line of it.
+
 The editor's own answer (`editdata` and its OK button, nothing else): each call has a slot
 of its own. It holds the text the call was given; the editor's OK writes the edited text
 into it; the call answers from it and from nothing else. So Cancel and the window's close
@@ -82,10 +112,33 @@ current_dirname]/stimuli.[file rootname [file tail [xschem get schname]]]` and n
 ## Limits
 
 - **The editor still writes the shared slot**, at its opening and by its OK, as before
-  (Open 3). What a form that waits under the editor answers from that slot was not walked.
+  (Open 3). No caller of the editor reads it there. Looked for: every line that names
+  `editdata` in the tree's `*.tcl`, `*.c`, `*.h`, `*.awk`, `*.py`, `*.sh`, `*.csv` and
+  `xschemrc` outside `doc/`: its callers are `cellview_edit_item` (it takes the call's own
+  answer), the `Sch` button that `hier_traversal` builds and `file_chooser_edit_paths`
+  (both read no answer). What does read the slot is a form that was opened BEFORE the
+  editor and still waits when the editor is left: the sheet's own property form
+  (`text_line_legacy`), Properties > `Edit Header/License text`
+  (`update_schematic_header`), a wire's property form (`text_line_slick`, read by the
+  engine's `edit_wire_property`) and Tools > `Insert text` (`enter_text`, read by the
+  engine's `place_text`). Walked by real presses: `q` with nothing selected, the `Sch` of a
+  block in the Cellview window, the property form closed by its window, the editor left by
+  Cancel: the sheet's own property is then the block's subcircuit text, with no word.
+  That is issue 2369, cured from those forms' side.
+- **The Hierarchy window's editor drops an edit that is confirmed by OK** (the table above;
+  Open 4). Its button reads no answer, before and after this issue; the Cellview window's
+  button saves the edit. Driven once, on the code as it is now.
 - **Where no display is** `editdata` raises at the making of its window, as before, and the
   busy mark it took stays (it read 1 after the call, before and after this change). No
-  button leads there; a script's call does. `inutile` raises there too and takes no mark.
+  button leads there; a script's call does. `inutile` raises there too: asked as the menu's
+  entry asks it, it takes no mark; asked with `wait` it takes the mark first and leaves it,
+  as `editdata` does (row `N2-2368`).
+- **The sentence compares texts, not blocks.** Two blocks that carry the same subcircuit
+  text bring the editor to the front with no sentence; the title still names the first.
+  And it compares with the text the editor was given, not with what was typed into it
+  since.
+- **A window that is not minimized but out of sight another way** (another workspace, a
+  window manager's shade) is raised as before and nothing else. Not driven.
 - **The stimuli window keeps the file it was opened with.** Picked again from another sheet
   it comes to the front as it is. Read in the code, not driven.
 - **`Show resulting XSCHEM_LIBRARY_PATH`** of the library paths form closes an editor that
@@ -115,11 +168,22 @@ file made); Symbol > `Set symbol width` answered while a block's editor stands a
 editor left by Cancel, and by its window's close (the width set, the block's symbol file
 byte for byte as it was, nothing saved); a line added in the editor and OK (the edit in
 the file, saved once); the library paths' form under a block's editor (one editor, the
-paths' own; the file byte for byte as it was, nothing saved). On every arm:
+paths' own; the file byte for byte as it was, nothing saved). What is said at the second
+ask is read in the same rows, from the Command window's pane and the status line: one
+sentence where another text was asked for (another block's `Sch`, the typed line), nothing
+where the same text was (the same block's `Sch`, in either window). The editor minimized
+and its `Sch` pressed again, the stimuli window minimized and its entry picked again on
+the menu bar by real clicks: the window is back (`wm state`), on the screen and in front;
+each row names the window manager that was live and prints `skip:` where none minimizes a
+window. A line typed into a block's editor by real keys and the editor left by Cancel, by
+the key Escape, by the window manager's close (`Alt-F4`): the file byte for byte as it
+was, nothing saved. `inutile <file> wait` asked by a script while the stimuli window
+stands: the mark as it was. On every arm:
 where no display is each form raises at the making of its window and not at the question
-whether it stands; nothing is left beside the fixtures; the test home and the pointer as
-the suite found them. The no-display arm has no row that was red on the code before: its
-first row is a fence against a question asked without its guard.
+whether it stands, and the busy mark there is as the limit above says; nothing is left
+beside the fixtures; the test home and the pointer as the suite found them. The no-display
+arm has no row that was red on the code before: its first row is a fence against a
+question asked without its guard, its second states a limit.
 
 ## Open
 
@@ -128,6 +192,10 @@ first row is a fence against a question asked without its guard.
 2. **The stimuli window and another sheet** (the third limit): left, the smallest. The
    other way: the window that stands is asked whether to load the other sheet's file.
 3. **The shared slot is still written by the editor** (the first limit): left, so that a
-   script that reads `tctx::retval` after `editdata` finds what it found. The other way:
-   the editor writes its own slot alone, and no form that waits under it can meet the
-   editor's text there.
+   script that reads `tctx::retval` after `editdata` finds what it found. The forms that
+   wait under the editor and read the slot were walked (the first limit) and are issue
+   2369: each of them is to answer with what its own buttons gave, whatever was written
+   into the slot while it waited.
+4. **The Hierarchy window's editor drops an edit confirmed by OK** (the second limit): an
+   older thing beside this issue, left. The ways: the button saves the edit as the Cellview
+   window's does; or its editor is read-only and says so.

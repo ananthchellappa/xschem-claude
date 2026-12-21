@@ -153,7 +153,11 @@ proc inutile { {filename {}} {wait {}} } {
   ## presence is asked first, before the busy mark of a call that waits is taken, and the
   ## wrapper is told that the door did nothing (door_press_declined). The window that stands
   ## keeps the file it was opened with.
-  if {![catch {winfo exists .inutile} up_] && $up_} { catch {raise .inutile} ; catch {door_press_declined inutile} ; return }
+  ## A window that was minimized is brought back first: raised alone it stayed minimized.
+  if {![catch {winfo exists .inutile} up_] && $up_} {
+    catch { if {[wm state .inutile] eq {iconic}} { wm deiconify .inutile } }
+    catch {raise .inutile} ; catch {door_press_declined inutile} ; return
+  }
   if {$wait ne {}} {
     set busy_mark_ [xschem wait_mark] ;# issue 2078: the mark comes off the window that got it
   }
@@ -5376,7 +5380,7 @@ proc cellview_edit_item {symbol w} {
     set current [xschem get current_name]
     set old_sym_def [xschem getprop symbol $symbol spice_sym_def 2]
     set own_ [xschem get window_number] ;# issue 2078: the window the form is opened for
-    set new_sym_def [editdata $sym_spice_sym_def {Symbol spice_sym_def attribute}]
+    set new_sym_def [editdata $sym_spice_sym_def "Symbol spice_sym_def attribute: $symbol"]
     if {$new_sym_def ne $old_sym_def} {
       ## another tab came in front while the form waited: nothing is loaded, saved or changed there
       if {[xschem get window_number] ne $own_} { catch {form_other_tab_say {Symbol spice_sym_def}} ; return }
@@ -6008,9 +6012,9 @@ proc hier_traversal {{level 0} {only_subckts 0} {all_hierarchy 1}} {
             if { [list $sym_spice_sym_def] eq {} && [list $inst_spice_sym_def] eq {}} {
               by_hand {xschem load_new_window \[$sf.f$cnt.s get\]}
             } elseif {[list $sym_spice_sym_def] ne {}} {
-              editdata [list $sym_spice_sym_def] {Symbol spice_sym_def attribute}
+              editdata [list $sym_spice_sym_def] [list "Symbol spice_sym_def attribute: $symbol"]
             } else {
-              editdata [list $inst_spice_sym_def] {Instance spice_sym_def attribute}
+              editdata [list $inst_spice_sym_def] [list "Instance spice_sym_def attribute: $instname"]
             }"
     button $sf.f$cnt.upd -text Upd  -padx 4 -borderwidth 1 -pady 0 -font $font \
       -command "
@@ -19003,6 +19007,18 @@ proc toggle_case {} {
   return [llength $ch]
 }
 
+## Issue 2368: THE EDITOR ASKED FOR AGAIN FOR ANOTHER TEXT SAYS WHICH TEXT IT SHOWS. There is
+## one editor window. `title` is the title of the editor that stands (the callers that know
+## the block's or the instance's name put it there). The whole sentence in the Command
+## window, its short form, the way out first, in the status line of the schematic window
+## (xschem::field_say), as form_other_tab_say says its own. Nothing else happens.
+proc editdata_other_text_say {title} {
+  set msg "The editor is still open on `$title` and shows that text, not the one asked for now: close it with OK or Cancel, then ask again."
+  if {[info procs ciw_echo] ne {}} { catch {ciw_echo $msg error} }
+  catch {xschem::field_say "Close the editor with OK or Cancel, then ask again: it is still open on `$title`"}
+  return 0
+}
+
 proc editdata {{data {}} {title {Edit data}} {wrap {none}} {ro 1}} {
   global text_tabs_setting tabstop
   set window .editdata
@@ -19017,7 +19033,17 @@ proc editdata {{data {}} {title {Edit data}} {wrap {none}} {ro 1}} {
   ## written and before the mark is taken. The answer is the text the call was given, as a
   ## form that was left answers, so no caller takes it for an edit; a wrapper that writes the
   ## press into the session log is told that the door did nothing (door_press_declined).
-  if {![catch {winfo exists $window} up_] && $up_} { catch {raise $window} ; catch {door_press_declined editdata} ; return $data }
+  ## An editor that was minimized is brought back first: raised alone it stayed minimized.
+  ## Asked for again FOR ANOTHER TEXT (another block's `Sch`, a typed line) the editor that
+  ## stands shows the first text and nothing told the designer so: there it says one
+  ## sentence (editdata_other_text_say). Asked for again for the text it shows it only
+  ## comes to the front.
+  if {![catch {winfo exists $window} up_] && $up_} {
+    catch { if {[wm state $window] eq {iconic}} { wm deiconify $window } }
+    catch {raise $window} ; catch {door_press_declined editdata}
+    if {[info exists ::editdata_shows] && $data ne $::editdata_shows} { catch {editdata_other_text_say [wm title $window]} }
+    return $data
+  }
   set tctx::retval $data
   ## Issue 2368: THE EDITOR ANSWERS WITH THE TEXT OF ITS OWN CALL. The answer was read from
   ## tctx::retval, a slot that other forms answer from too, when the editor's window had
@@ -19087,6 +19113,7 @@ proc editdata {{data {}} {title {Edit data}} {wrap {none}} {ro 1}} {
   # 20171103 insert at insertion cursor(insert tag) instead of 0.0
   $window.text insert insert $data
   set $answer_ $data
+  set ::editdata_shows $data   ;# the text the editor that stands was given (the check above)
   tkwait window $window
   xschem wait_unmark $busy_mark_
   set mine_ [set $answer_] ; unset $answer_

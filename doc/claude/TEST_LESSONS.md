@@ -2913,6 +2913,34 @@ fullscreen <window>` acted on the current window whatever name it was given.
 - **A window that is gone does not say that its call is over.** A press taken inside this
   script's own `update` returns before the form's wait has unwound: read the mark and the
   file when a count of the calls that have not returned (enter and leave traces) is 0.
+- **A step that types by real keys is not over when its first key has landed.** A step
+  engine that arms the next step before a body runs asks the next question inside the body's
+  own `update`s. "The text is no longer what it was" is true at the first key, and the next
+  step pressed Cancel under the typing. Let the body set a flag as its last word and let
+  the next step ask for the flag.
+- **A minimized window is two readings and needs a window manager.** `wm state` says
+  `iconic` and `winfo ismapped` 0; `raise` alone changes neither. With no window manager
+  `wm iconify` does nothing, so the row asks who is live (`xprop -root
+  _NET_SUPPORTING_WM_CHECK`, then `_NET_WM_NAME` of that window), names it in its line and
+  prints `skip:` naming `AUDIT_WM=openbox` where the window never became `iconic`.
+- **Escape and the window manager's close go to the window that holds the keyboard.** Click
+  into the form's text first (a line typed there proves where the keys go), then the real
+  `Escape` or `Alt_L+F4`; where the keyboard is elsewhere fall back to the form's own
+  handler and name the fall-back in the row's notes, so that a green row says how it left.
+- **A menu bar's entry is picked on the bar's clone.** Tk shows the bar as `.#menubar`; its
+  `xposition` and `yposition` give the word to click, and the menu that comes is the clone
+  whose name ends in `#<menu>`. Raise the main window until the word is under the pointer,
+  click, wait for the clone to be on the screen, click the entry by its own `yposition`.
+- **What a form says is read from where a designer reads it**: the Command window's pane
+  from a line count taken right before the press, and the status line's label after it was
+  cleared (`xschem statusmsg { }`). A sentence that is said for every press turns the rows
+  of the presses that must say nothing; give those rows the same two readings.
+- **How often a window was raised is not a row's fact where the window comes back on the
+  screen.** The tree's helper for forms (`box_asks_top`) tries again every 300 ms while no
+  window of the session holds the keyboard, and raises once the form is on the screen. On an
+  arm with no real click nothing holds the keyboard, and a window brought back from
+  minimized was raised twice there and once with real clicks. Compare "it was raised" as
+  yes or no, and count the calls of the form's proc instead (an enter trace).
 
 ### A tab's menu and an image's lines (issues 2366, 2367)
 

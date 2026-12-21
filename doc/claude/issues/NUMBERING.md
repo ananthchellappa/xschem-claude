@@ -5438,7 +5438,11 @@ to a checkout this branch cannot see. Do not "reclaim" them.
 
 - **2368** was TAKEN on 2026-12-20: a form asked for again while its window stands is brought to the front and nothing else happens: the editor of a block's own subcircuit text that `Sch` opens in the Cellview and the Hierarchy window (`editdata`: an error box, the busy mark left so that the sheet answered no click, and at Cancel the first block's symbol file written with another block's text) and Simulation > `Utile Stimuli Editor (GUI)` (`inutile`: an error box and a failed line in the session log whose second line was live) (`doc/claude/issues/2368-a-form-opened-again-while-it-stands-is-brought-to-the-front.md`).
 
-**The next free number is 2369.**
+~~**The next free number is 2369.**~~
+
+- **2369** was TAKEN on 2026-12-20, held with no file yet: the forms that wait and then read the answer slot they share (`tctx::retval`: the sheet's own property form, Properties > `Edit Header/License text`, a wire's property form, Tools > `Insert text`) took what another form had written there while they waited, a block's subcircuit text from the editor of issue 2368 among it; each is to answer with what its own buttons gave. Its file comes with its build. Checked free in every checkout of this machine before it was written here (no issue file of that number, no other `NUMBERING.md` naming it but the copies made from this one).
+
+**The next free number is 2370.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**
 It used to carry a trailing clause naming the number just taken, and the recipe's `tail -n1` then

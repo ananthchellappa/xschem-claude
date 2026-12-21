@@ -11,7 +11,9 @@
 ## then left by Cancel: the first block's symbol file was written with the other block's
 ## text. The same button of the Hierarchy window (`traversal`): the same. Simulation > `Utile
 ## Stimuli Editor (GUI)` picked again while its window stood: an error box, and the entry's
-## command in the session log as a failed line whose second line was live.
+## command in the session log as a failed line whose second line was live. A window that
+## had been minimized stayed minimized when it was asked for again. And the `Sch` of another
+## block, pressed under the editor of the first, said nothing of the text the editor shows.
 ##
 ## Every second xschem here is a fresh one with a HOME of its own, on this suite's display
 ## (or with none), started under `timeout`, with a session log of its own. The fixture is
@@ -19,13 +21,21 @@
 ## takes them (tests/headless/real_keys.py), else by Tk's own press and release.
 ##
 ## E  the Cellview window's `Sch`: once (a control), again on the same block, again on
-##    another block; the Hierarchy window's `Sch` again; the editor asked for by a typed line
-## U  Simulation > `Utile Stimuli Editor (GUI)` picked again
+##    another block; the Hierarchy window's `Sch` again; the editor asked for by a typed
+##    line; and what is said: one sentence where another text was asked for, nothing where
+##    the same text was
+## U  Simulation > `Utile Stimuli Editor (GUI)` picked again; the call that waits, asked
+##    while the window stands
+## M  a window that was minimized and is asked for again is brought back: the editor, the
+##    stimuli window
+## T  a line typed into the editor, the editor left by Cancel, by Escape, by its window's
+##    close: nothing is saved
 ## V  the editor answers with its own text: another form answered while the editor stands
 ##    and the editor then left by Cancel, and by its window's close; the editor's OK after
 ##    an edit (a control); the library paths' form, which closes an editor that stands and
 ##    opens its own while the first call still waits
-## N  (every arm) where no display is, neither form's first line raises an error of its own
+## N  (every arm) where no display is, neither form's first line raises an error of its
+##    own; the busy mark there, as it stands
 ## H  this suite leaves the test home and the X pointer as it found them
 source [file join [file dirname [info script]] scratch.tcl]
 
@@ -208,6 +218,85 @@ if {[info commands winfo] ne {}} {
   proc closew {w} { set h [wm protocol $w WM_DELETE_WINDOW] ; if {$h ne {}} { catch {uplevel #0 $h} } else { catch {destroy $w} } }
   # how often the sheet or a symbol was saved
   set ::n_save 0 ; trace add execution xschem enter {apply {{cmd op} { if {[lindex $cmd 1] eq {save}} { incr ::n_save } }}}
+  # the window manager that is live ({?} where none answers)
+  proc wm_name {} {
+    if {[catch {exec xprop -root _NET_SUPPORTING_WM_CHECK 2>/dev/null} r] || ![regexp {(0x[0-9a-fA-F]+)} $r -> id]} { return ? }
+    if {[catch {exec xprop -id $id _NET_WM_NAME 2>/dev/null} r] || ![regexp {= "(.*)"} $r -> n]} { return ? }
+    return $n
+  }
+  # real keys, to the widget that holds the keyboard: a chord, a text
+  proc key {spec} { if {$::REAL} { rk k:$spec w:120 } ; update }
+  proc typed {text} { if {$::REAL} { rk t:$text w:150 } ; update }
+  # A LINE TYPED INTO A TEXT WIDGET AS A HAND TYPES IT: a click into it, then the keys. Where
+  # the keys do not arrive (no real keys on this display) the line is put in by Tk, and named.
+  proc type_into {w text} {
+    set t0 [$w get 1.0 end]
+    press $w ; typed $text
+    for {set i 0} {$i < 30 && [$w get 1.0 end] eq $t0} {incr i} { update ; after 50 }
+    if {[$w get 1.0 end] eq $t0} { lappend ::notes [list no-real-keys-reached $w] ; $w insert end $text ; update }
+  }
+  # A WINDOW LEFT BY THE KEY Escape AND BY THE WINDOW MANAGER'S CLOSE, as a hand does it: the
+  # keyboard is in the window (a line was typed into it), a real Escape or Alt+F4. Where the
+  # keyboard is elsewhere or the window still stands after that: by Tk's own event or the
+  # window's own handler, and named.
+  proc leave_by {top how} {
+    if {$::REAL && [string match $top* [focus]]} {
+      key [expr {$how eq {escape} ? {Escape} : {Alt_L+F4}}]
+      for {set i 0} {$i < 30 && [winfo exists $top]} {incr i} { update ; after 50 }
+    }
+    if {![winfo exists $top]} { return }
+    lappend ::notes [list no-real-$how $top]
+    if {$how eq {escape}} { event generate $top <Escape> } else { closew $top }
+  }
+  # A PICK OF A MENU BAR'S ENTRY AS A HAND MAKES IT: a click on the bar's word, a click on
+  # the entry of the menu that comes. Where the bar is covered, the menu does not come or
+  # no real click is to be had: the entry's own invoke from a timer, and named.
+  proc menubar_win {} {
+    if {[winfo exists .#menubar]} { return .#menubar }
+    foreach w [winfo children .] { if {[winfo class $w] eq {Menu} && ![catch {$w cget -type} t] && $t eq {menubar}} { return $w } }
+    return {}
+  }
+  proc posted {name} {
+    set c [list .#menubar.#menubar#$name .menubar.$name]
+    set mb [menubar_win] ; if {$mb ne {}} { foreach w [winfo children $mb] { if {[string match *#$name $w]} { lappend c $w } } }
+    foreach m $c { if {[winfo exists $m] && [winfo ismapped $m]} { return $m } }
+    return {}
+  }
+  proc menu_pick {name label} {
+    set mb [menubar_win] ; set i -1
+    if {$::REAL && $mb ne {}} {
+      set last [$mb index end]
+      for {set k 0} {$k <= $last} {incr k} { if {![catch {$mb entrycget $k -menu} m] && [string match *$name $m]} { set i $k ; break } }
+    }
+    if {$i >= 0} {
+      set x [expr {[winfo rootx $mb] + [$mb xposition $i] + 14}] ; set y [expr {[winfo rooty $mb] + [$mb yposition $i] + 9}]
+      for {set k 0} {$k < 20 && [winfo containing $x $y] ne $mb} {incr k} { ::raise_child . ; update ; after 50 }
+      if {[winfo containing $x $y] eq $mb} {
+        rk m:$x,$y w:120 b:1 w:200 ; update
+        for {set k 0} {$k < 20 && [posted $name] eq {}} {incr k} { update ; after 50 }
+        set m [posted $name]
+        if {$m ne {}} {
+          set j [$m index $label]
+          rk m:[expr {[winfo rootx $m] + 40}],[expr {[winfo rooty $m] + [$m yposition $j] + 9}] w:150 b:1 w:150 ; update
+          for {set k 0} {$k < 20 && [posted $name] ne {}} {incr k} { update ; after 50 }
+          if {[posted $name] eq {}} { return real }
+        }
+        rk k:Escape w:100 ; update
+      }
+    }
+    lappend ::notes [list no-real-pick $name $label]
+    after 0 [list .menubar.$name invoke [.menubar.$name index $label]]
+    return invoke
+  }
+  # what the Command window gained from line `from` on of the editor's sentence, and the
+  # status line of the sheet's window
+  proc ciw_mark {} { set n 1 ; catch {set n [lindex [split [.ciw.l.t index {end - 1 chars}] .] 0]} ; return $n }
+  proc ciw_since {from} {
+    set t {} ; catch {set t [.ciw.l.t get $from.0 end]} ; set o {}
+    foreach l [split $t \n] { if {[string match {The editor is still open on*} $l]} { lappend o $l } }
+    return $o
+  }
+  proc sline {} { set t {} ; catch {set t [[xschem get top_path].statusbar.1 cget -text]} ; return $t }
   # the windows of a form's name that stand
   proc forms {pat} { set o {} ; foreach w [winfo children .] { if {[string match $pat $w] && [winfo toplevel $w] eq $w} { lappend o $w } } ; return [lsort $o] }
   # Tk's own error box: its sentence ({} where none stands), answered by its OK
@@ -310,14 +399,22 @@ proc line_of {r key} { foreach l [lindex $r 1] { if {[lindex $l 0] eq $key} { re
 
 ## N (every arm): where no display is, the first line of each form raises nothing of its own
 set r [child n1 nogui {
-set r1 [catch {editdata abc} e1] ; set r2 [catch {inutile [file join $d none.stimuli]} e2]
+set m0 [xschem get semaphore]
+set r1 [catch {editdata abc} e1] ; set m1 [xschem get semaphore]
+set r2 [catch {inutile [file join $d none.stimuli]} e2] ; set m2 [xschem get semaphore]
+set r3 [catch {inutile [file join $d none.stimuli] wait} e3] ; set m3 [xschem get semaphore]
 rep [list nodisplay $r1 $e1 $r2 $e2]
-rep [list nodisplay_mark [xschem get semaphore]]
+rep [list nodisplay_mark $m0 $m1 $m2 $r3 $m3]
 leave
 }]
 check "N1-2368 WHERE NO DISPLAY IS each form raises as before, at the making of its window, and not at the question whether its window stands ({status; {the editor: raised, its words; the stimuli editor: raised, its words}})" \
   [list [lindex $r 0] [lrange [line_of $r nodisplay] 1 end]] \
   [list 0 [list 1 {invalid command name "toplevel"} 1 {invalid command name "toplevel"}]]
+# (a limit as it stands, so that the sentence of the issue file that states it is read
+#  against the tree: a call that takes the busy mark and then cannot make its window leaves
+#  the mark. The row turns when that is cured, and the sentence is rewritten with it.)
+check "N2-2368 WHERE NO DISPLAY IS, THE LIMIT AS IT STANDS: a call that takes the busy mark and cannot make its window leaves it; the stimuli editor asked without `wait` takes none ({the mark at the start; after `editdata abc`; after `inutile <file>`; `inutile <file> wait`: raised, the mark after})" \
+  [lrange [line_of $r nodisplay_mark] 1 end] {0 1 1 1 2}
 
 if {!$GUI} {
   puts "skip: E-2368 and U-2368 need a display (the forms are windows): run tests/headless/run_suites.sh test_form_opened_again_2368"
@@ -329,7 +426,7 @@ if {!$GUI} {
 set ::opener {@OPENER@} ; set ::top {@TOP@} ; set ::again {@AGAIN@} ; set ::control @CONTROL@
 xschem zoom_full ; update
 set ::a0 [sheet_answers] ; set ::m0 [xschem get semaphore] ; set ::f0 [symfiles]
-set ::ctl {} ; set ::box {} ; set ::r {} ; set ::lines {} ; set ::after {}
+set ::ctl {} ; set ::box {} ; set ::r {} ; set ::lines {} ; set ::after {} ; set ::said {}
 set steps {}
 lappend steps {1} { ciw_type $::opener }
 lappend steps {[winfo exists $::top] && [sch_button $::top sa] ne {} && [winfo ismapped [sch_button $::top sa]]} { wm geometry $::top +10+10 ; update }
@@ -343,8 +440,9 @@ lappend steps {1} { set ::n0 [log_size] ; press [sch_button $::top sa] }
 lappend steps {[winfo exists .editdata.buttons.cancel] && [winfo ismapped .editdata.buttons.cancel]} {
   wm geometry .editdata +830+20 ; update
   set ::title0 [wm title .editdata] ; set ::text0 [.editdata.text get 1.0 {end - 1 chars}]
-  set ::raised {} ; set ::kb {}
+  set ::raised {} ; set ::kb {} ; set ::c0 [ciw_mark] ; catch {xschem statusmsg { }}
   if {$::again eq {typed}} { ciw_type {editdata abc} } else { press [sch_button $::top $::again] }
+  set ::said [list [ciw_since $::c0] [string match {Close the editor with OK or Cancel, then ask again:*} [sline]]]
 }
 # the second press has been taken; the error box, where one comes, is given a moment
 lappend steps {$::n_ed >= 2 && ([winfo exists .bgerrorDialog] || [asked box 6])} { set ::box [errbox] }
@@ -356,7 +454,7 @@ lappend steps {![winfo exists .bgerrorDialog]} {
 lappend steps {![winfo exists .editdata] && $::ed_open == 0} { set ::lines [log_since $::n0] ; set ::after [list [xschem get semaphore] [sheet_answers]] }
 lappend steps {1} {
   sweep ; update
-  rep [list door $::a0 $::m0 $::ctl $::box $::r $::after [symsay $::f0] $::lines $::g]
+  rep [list door $::a0 $::m0 $::ctl $::box $::r $::after [symsay $::f0] $::lines $::said $::g]
   rep [list real $::REAL $::notes]
   pointer_back
   leave
@@ -367,24 +465,25 @@ seq $steps
     return [child $tag gui [string map [list @OPENER@ $opener @TOP@ $top @AGAIN@ $again @CONTROL@ $control] $::ebody]]
   }
   proc door_got {r} { return [list [lindex $r 0] [lrange [line_of $r door] 1 end]] }
-  set WHAT "{status; {a click and Ctrl-a on the sheet before; the busy mark before; the control: the mark and the sheet after ONE editor opened and left; the error box; {the editors that stand; brought to the front; what the second call did with the keyboard; a grab; the editor shows what it showed}; after the editor is left by its Cancel: {the mark; a click and Ctrl-a}; {the two symbol files are as they were; the subcircuit each names}; the lines the presses left in the session log; what the steps met}}"
+  set WHAT "{status; {a click and Ctrl-a on the sheet before; the busy mark before; the control: the mark and the sheet after ONE editor opened and left; the error box; {the editors that stand; brought to the front; what the second call did with the keyboard; a grab; the editor shows what it showed}; after the editor is left by its Cancel: {the mark; a click and Ctrl-a}; {the two symbol files are as they were; the subcircuit each names}; the lines the presses left in the session log; what was said at the second ask: {the sentence's lines in the Command window; the status line holds its short form}; what the steps met}}"
   set E1 [door e1 cellview .cv sa 1]
-  check "E-2368-1 THE CELLVIEW WINDOW'S `Sch` PRESSED AGAIN ON THE SAME BLOCK WHILE ITS EDITOR STANDS: no error box, the one editor stands as it was and is brought to the front, the call moves no keyboard and grabs nothing; after the editor is left the busy mark reads 0, a click selects the wire and Ctrl-a selects the three objects, as after one editor opened and left; no file is written and the presses leave no line in the log ($WHAT)" \
-    [door_got $E1] [list 0 [list {1 3} 0 {0 {1 3}} {} {.editdata .editdata {} {} 1} {0 {1 3}} {1 {sa sb}} {} {}]]
+  check "E-2368-1 THE CELLVIEW WINDOW'S `Sch` PRESSED AGAIN ON THE SAME BLOCK WHILE ITS EDITOR STANDS: no error box, the one editor stands as it was and is brought to the front, the call moves no keyboard and grabs nothing; after the editor is left the busy mark reads 0, a click selects the wire and Ctrl-a selects the three objects, as after one editor opened and left; no file is written, the presses leave no line in the log and nothing is said (the text asked for is the text the editor shows) ($WHAT)" \
+    [door_got $E1] [list 0 [list {1 3} 0 {0 {1 3}} {} {.editdata .editdata {} {} 1} {0 {1 3}} {1 {sa sb}} {} {{} 0} {}]]
+  set SENT {The editor is still open on `Symbol spice_sym_def attribute: colib/sa.sym` and shows that text, not the one asked for now: close it with OK or Cancel, then ask again.}
   set E2 [door e2 cellview .cv sb 0]
-  check "E-2368-2 THE `Sch` OF ANOTHER BLOCK PRESSED WHILE THE EDITOR OF THE FIRST STANDS, THE EDITOR THEN LEFT BY ITS Cancel: the editor of the first block stands as it was, and neither block's symbol file is written (the first block's file took the other block's text) ($WHAT)" \
-    [door_got $E2] [list 0 [list {1 3} 0 {} {} {.editdata .editdata {} {} 1} {0 {1 3}} {1 {sa sb}} {} {}]]
+  check "E-2368-2 THE `Sch` OF ANOTHER BLOCK PRESSED WHILE THE EDITOR OF THE FIRST STANDS, THE EDITOR THEN LEFT BY ITS Cancel: the editor of the first block stands as it was, and neither block's symbol file is written (the first block's file took the other block's text); ONE sentence in the Command window says which editor is open and how to go on, its short form is in the status line, and the log holds no line of it ($WHAT)" \
+    [door_got $E2] [list 0 [list {1 3} 0 {} {} {.editdata .editdata {} {} 1} {0 {1 3}} {1 {sa sb}} {} [list [list $SENT] 1] {}]]
   set E3 [door e3 traversal .trav sa 0]
   check "E-2368-3 THE HIERARCHY WINDOW'S `Sch` PRESSED AGAIN WHILE ITS EDITOR STANDS: the same ($WHAT)" \
-    [door_got $E3] [list 0 [list {1 3} 0 {} {} {.editdata .editdata {} {} 1} {0 {1 3}} {1 {sa sb}} {} {}]]
+    [door_got $E3] [list 0 [list {1 3} 0 {} {} {.editdata .editdata {} {} 1} {0 {1 3}} {1 {sa sb}} {} {{} 0} {}]]
   set E4 [door e4 cellview .cv typed 0]
-  check "E-2368-4 `editdata abc` TYPED IN THE COMMAND WINDOW WHILE THE EDITOR OF A BLOCK STANDS: the same, and the typed line is written as the comment of a line that did nothing ($WHAT)" \
-    [door_got $E4] [list 0 [list {1 3} 0 {} {} {.editdata .editdata {} {} 1} {0 {1 3}} {1 {sa sb}} [list {# declined: editdata abc}] {}]]
+  check "E-2368-4 `editdata abc` TYPED IN THE COMMAND WINDOW WHILE THE EDITOR OF A BLOCK STANDS: the same, the typed line is written as the comment of a line that did nothing, and the sentence is said once (another text than the editor shows) ($WHAT)" \
+    [door_got $E4] [list 0 [list {1 3} 0 {} {} {.editdata .editdata {} {} 1} {0 {1 3}} {1 {sa sb}} [list {# declined: editdata abc}] [list [list $SENT] 1] {}]]
 
   ## U: Simulation > `Utile Stimuli Editor (GUI)` picked, and picked again while its window stands
   set U [child u1 gui {
 xschem zoom_full ; update
-set ::a0 [sheet_answers] ; set ::n0 [log_size] ; set ::box {} ; set ::r {} ; set ::lines {} ; set ::after {}
+set ::a0 [sheet_answers] ; set ::n0 [log_size] ; set ::box {} ; set ::r {} ; set ::lines {} ; set ::after {} ; set ::waits {}
 set ::ui [.menubar.simulation index {Utile Stimuli Editor (GUI)}]
 set steps {}
 lappend steps {1} { after 0 [list .menubar.simulation invoke $::ui] }
@@ -397,12 +496,16 @@ lappend steps {[llength [log_since $::n0]] > [llength $::lines1] && ([winfo exis
 lappend steps {![winfo exists .bgerrorDialog]} {
   set ::r [list [forms .inutile*] [lsearch -all -inline $::raised .inutile] $::kb [grab current]]
   set ::lines [log_since $::n0]
+  # the call that waits (no entry of the tree makes it), asked while the window stands
+  set m0 [xschem get semaphore] ; set rcw [catch {inutile [file join $::fx stimuli.tb] wait} ew]
+  set ::waits [list $m0 $rcw [xschem get semaphore] [forms .inutile*]]
   press .inutile.buttons.dismiss
 }
 lappend steps {![winfo exists .inutile]} { set ::after [list [xschem get semaphore] [sheet_answers]] }
 lappend steps {1} {
   sweep ; update
   rep [list stimuli $::a0 $::box $::r $::after $::lines [llength [glob -nocomplain -directory $::fx stimuli*]] $::g]
+  rep [list stimwait {*}$::waits]
   rep [list real $::REAL $::notes]
   pointer_back
   leave
@@ -413,6 +516,61 @@ seq $steps
   check "U-2368-1 Simulation > `Utile Stimuli Editor (GUI)` PICKED AGAIN WHILE ITS WINDOW STANDS: no error box, the one window stands and is brought to the front, the call moves no keyboard and grabs nothing; the log holds the first pick's line and, for the second, the comment of a door that did nothing, and no live line after it; the sheet answers after the window is left by its Dismiss, and no stimuli file is made ({status; {a click and Ctrl-a on the sheet before; the error box; {the windows that stand; brought to the front; what the second call did with the keyboard; a grab}; after Dismiss: {the mark; a click and Ctrl-a}; the lines the session log gained; stimuli files beside the sheet; what the steps met}})" \
     [list [lindex $U 0] [lrange [line_of $U stimuli] 1 end]] \
     [list 0 [list {1 3} {} {.inutile .inutile {} {}} {0 {1 3}} [list $UCMD "# declined: $UCMD"] 0 {}]]
+  check "U-2368-2 `inutile <file> wait` ASKED BY A SCRIPT WHILE THE STIMULI WINDOW STANDS (the call that takes the busy mark and waits; no entry of the tree makes it): the call returns at once, raises nothing, and the mark is as it was ({the mark before; raised; the mark after; the windows that stand})" \
+    [lrange [line_of $U stimwait] 1 end] {0 0 0 .inutile}
+
+  ## M: A WINDOW THAT WAS MINIMIZED AND IS ASKED FOR AGAIN IS BROUGHT BACK. The editor (the
+  ## Cellview window's `Sch`, pressed again) and the stimuli window (its entry, picked again
+  ## on the menu bar). The window is minimized as the window manager's own button asks it
+  ## (`wm iconify`); the row needs a window manager, and its line names the one that is live.
+  set mbody {
+set ::which {@WHICH@} ; set ::w [expr {$::which eq {editor} ? {.editdata} : {.inutile}}]
+xschem zoom_full ; update
+set ::a0 [sheet_answers] ; set ::r {} ; set ::after {}
+set steps {}
+if {$::which eq {editor}} {
+  lappend steps {1} { ciw_type cellview }
+  lappend steps {[winfo exists .cv] && [sch_button .cv sa] ne {} && [winfo ismapped [sch_button .cv sa]]} { wm geometry .cv +10+10 ; update ; press [sch_button .cv sa] }
+  lappend steps {[winfo exists .editdata.buttons.cancel] && [winfo ismapped .editdata.buttons.cancel]} { wm geometry .editdata +830+20 ; update ; wm iconify .editdata }
+} else {
+  lappend steps {1} { menu_pick simulation {Utile Stimuli Editor (GUI)} }
+  lappend steps {[winfo exists .inutile.buttons.dismiss] && [winfo ismapped .inutile.buttons.dismiss]} { wm geometry .inutile +830+20 ; update ; wm iconify .inutile }
+}
+lappend steps {[wm state $::w] eq {iconic} && ![winfo ismapped $::w]} {
+  set ::state0 [wm state $::w] ; set ::raised {} ; set ::asks0 [expr {$::n_ed + $::n_ut}]
+  if {$::which eq {editor}} { press [sch_button .cv sa] } else { menu_pick simulation {Utile Stimuli Editor (GUI)} }
+}
+lappend steps {($::n_ed + $::n_ut) > $::asks0 && (([wm state $::w] eq {normal} && [winfo ismapped $::w]) || [asked back 15])} {
+  # (brought to the front: yes or no. How often is not this row's: a window that comes
+  #  back on the screen may be raised once more by the tree's own helper for forms.)
+  set ::r [list $::state0 [expr {$::n_ed + $::n_ut - $::asks0}] [wm state $::w] [winfo ismapped $::w] [expr {[lsearch -exact $::raised $::w] >= 0}]]
+  # (this script's own, to go on where the window stayed minimized)
+  if {[wm state $::w] ne {normal}} { wm deiconify $::w ; update }
+}
+lappend steps {[winfo ismapped $::w] && [asked settled 3]} { if {$::which eq {editor}} { press .editdata.buttons.cancel } else { press .inutile.buttons.dismiss } }
+lappend steps {![winfo exists $::w] && $::ed_open == 0} { set ::after [list [xschem get semaphore] [sheet_answers]] }
+lappend steps {1} {
+  sweep ; update
+  if {$::r eq {}} { rep [list nowm 1] }
+  rep [list min $::a0 $::r $::after $::g]
+  rep [list wm [wm_name]]
+  rep [list real $::REAL $::notes]
+  pointer_back
+  leave
+}
+seq $steps
+}
+  proc minimized {tag which} { return [child $tag gui [string map [list @WHICH@ $which] $::mbody]] }
+  set MWHAT "{status; {a click and Ctrl-a on the sheet before; {the window's state when it was asked for again; times its proc was asked then; its state after; it is on the screen; brought to the front}; after the window is left: {the mark; a click and Ctrl-a}; what the steps met}}"
+  set M1 [minimized m1 editor] ; set M2 [minimized m2 stimuli]
+  foreach {id r what} [list M-2368-1 $M1 "THE EDITOR, MINIMIZED, ASKED FOR AGAIN BY THE CELLVIEW WINDOW'S `Sch`" M-2368-2 $M2 "THE STIMULI WINDOW, MINIMIZED, ASKED FOR AGAIN BY ITS ENTRY OF THE MENU BAR"] {
+    if {[line_of $r nowm] ne {}} {
+      puts "skip: $id needs a window manager that minimizes a window (none did here: [lindex [line_of $r wm] 1]); run with AUDIT_WM=openbox"
+      continue
+    }
+    check "$id $what (window manager: [lindex [line_of $r wm] 1]): the window is brought back, is on the screen and is brought to the front ($MWHAT)" \
+      [list [lindex $r 0] [lrange [line_of $r min] 1 end]] [list 0 [list {1 3} {iconic 1 normal 1 1} {0 {1 3}} {}]]
+  }
 
   ## V: THE EDITOR ANSWERS WITH ITS OWN TEXT. The Cellview window's `Sch` of block `sa` opens
   ## the editor; then, by `how`:
@@ -421,6 +579,8 @@ seq $steps
   ##   ok      a line is added to the editor's text, the editor left by OK
   ##   paths   the file chooser's `Edit library paths`, its `Show resulting XSCHEM_LIBRARY_PATH`
   ##           (it closes the editor that stands and opens its own), that editor left by Cancel
+  ##   tcancel, tescape, tclose   a line is typed into the editor, the editor left by Cancel,
+  ##           by the key Escape, by the window manager's close
   set vbody {
 set ::how {@HOW@}
 xschem zoom_full ; update
@@ -437,6 +597,7 @@ lappend steps {[winfo exists .editdata.buttons.cancel] && [winfo ismapped .editd
     cancel - close { after 0 [list .menubar.sym invoke [.menubar.sym index {Set symbol width}]] }
     ok             { .editdata.text insert end "\n* an edit" ; update }
     paths          { ciw_type file_chooser }
+    tcancel - tescape - tclose { set ::typed_done 0 ; type_into .editdata.text {typed by hand} ; set ::typed_done 1 }
   }
 }
 switch -- $::how {
@@ -452,6 +613,16 @@ switch -- $::how {
     }
   }
   ok { lappend steps {1} { press .editdata.buttons.ok } }
+  tcancel - tescape - tclose {
+    lappend steps {[info exists ::typed_done] && $::typed_done} {
+      lappend ::said [list typed [regexp {typed by hand} [.editdata.text get 1.0 end]]]
+      switch -- $::how {
+        tcancel { press .editdata.buttons.cancel }
+        tescape { leave_by .editdata escape }
+        tclose  { leave_by .editdata close }
+      }
+    }
+  }
   paths {
     lappend steps {[winfo exists .ins.top.editpaths] && [winfo ismapped .ins.top.editpaths]} { press .ins.top.editpaths }
     lappend steps {[winfo exists .editpaths.bottom.show] && [winfo ismapped .editpaths.bottom.show]} { wm geometry .editpaths +10+20 ; update ; press .editpaths.bottom.show }
@@ -492,8 +663,13 @@ seq $steps
   set V4 [own v4 paths]
   check "V-2368-4 THE LIBRARY PATHS' FORM UNDER A BLOCK'S EDITOR (the file chooser's `Edit library paths`, then `Show resulting XSCHEM_LIBRARY_PATH`, which closes the editor that stands and opens its own; that editor left by Cancel, the paths' form by Dismiss): one editor stands, it is the paths' own and shows the path's line; the first call answers the text it was given, the block's symbol file is byte for byte as it was and nothing is saved ($VWHAT; the other form: {the editor's title; it shows the path's line; editors that stand} and the paths' form left)" \
     [own_got $V4] [list 0 [list {1 3} 0 {{XSCHEM_LIBRARY_PATH 1 1} {the-paths-form-left 1}} {0 {1 3}} $SAME 0 {}]]
+  foreach {id tag how what} {T-2368-1 t1 tcancel {ITS Cancel} T-2368-2 t2 tescape {THE KEY Escape} T-2368-3 t3 tclose {THE WINDOW MANAGER'S CLOSE}} {
+    set T($tag) [own $tag $how]
+    check "$id A LINE TYPED INTO THE EDITOR OF A BLOCK, THE EDITOR LEFT BY $what: the block's symbol file is byte for byte as it was and nothing is saved ($VWHAT; the other form: the line was typed)" \
+      [own_got $T($tag)] [list 0 [list {1 3} 0 {{typed 1}} {0 {1 3}} $SAME 0 {}]]
+  }
   if {[lindex [line_of $E1 real] 1] ne {1}} { puts "note: this display takes no real clicks (tests/headless/real_keys.py): the buttons were pressed by Tk's own press and release" }
-  foreach {tag r} [list e1 $E1 e2 $E2 e3 $E3 e4 $E4 u1 $U v1 $V1 v2 $V2 v3 $V3 v4 $V4] {
+  foreach {tag r} [list e1 $E1 e2 $E2 e3 $E3 e4 $E4 u1 $U m1 $M1 m2 $M2 v1 $V1 v2 $V2 v3 $V3 v4 $V4 t1 $T(t1) t2 $T(t2) t3 $T(t3)] {
     if {[llength [lindex [line_of $r real] 2]]} { puts "note: $tag: [lindex [line_of $r real] 2] (pressed by Tk's own press and release there)" }
   }
 } err]} {
