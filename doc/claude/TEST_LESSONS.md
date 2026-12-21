@@ -3184,6 +3184,13 @@ fullscreen <window>` acted on the current window whatever name it was given.
     keyboard STAYED in the drawing window, and that is a fault of the hand-back, not of
     the row. A row that compares every line of the Command window since a mark gets that
     line too, whenever a window of the session becomes the active one meanwhile.
+    2026-12-21, the same night and the same other tree: `test_check_and_save`, display
+    arm, row `CS19`: the keyboard read in NO window right after the report had closed
+    (`[focus]` straight after an `update`). Its rows `CS14`, `CS18` and `CS19` now read
+    the keyboard with the same bounded wait for the widget they expect (`kbd_settles`);
+    row `CS20` holds the reading. **A row that reads `[focus]` right after an `update` is
+    reading the window manager's speed**: wait, bounded, for the widget the row expects,
+    and answer where the keyboard is.
   - 2026-12-19, two observations in one whole T1 (the display lane, with the machine's
     load at 6 to 7): `test_ase_stopped_run_and_exit_1964`, row `X6` (xschem ended by
     `kill <pid>` during a campaign's point with a number of a foreign process on its list:

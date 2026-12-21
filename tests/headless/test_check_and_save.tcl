@@ -9,7 +9,7 @@
 #   CS9        a placed symbol that is missing
 #   CS10-CS12  it saves: modified flag, file on disk, a symbol view, a read-only cell
 #   CS13       the symbol path in the cellview layout (lib/cell/{schematic,symbol})
-#   CS14-CS19  the report window: it takes the keyboard, Esc closes it, the keyboard
+#   CS14-CS20  the report window: it takes the keyboard, Esc closes it, the keyboard
 #              goes back (display arm only)
 # Run: tests/headless/run_suites.sh [--nogui] test_check_and_save
 # issue 1919 (the close): this suite edits the untitled buffer of its session. Started the way
@@ -154,12 +154,22 @@ check {CS13 the cellview symbol path, and none for a cell with no symbol} \
   [list [file join $D lib amp symbol amp.sym] {}]
 
 # CS14-CS17 -- the report window.
+# Where the keyboard is once it has settled. While the window manager hands the keyboard
+# over it is for a moment in no window of xschem, and on a loaded machine that moment is
+# long: given the widget a row expects, the wait goes on until the keyboard is there
+# (bounded), and what comes back is where the keyboard IS at the end, so a keyboard that
+# stays elsewhere is read as elsewhere.
+proc kbd_settles {want {ms 4000}} {
+  set t0 [clock milliseconds]
+  while {[focus] ne $want && [clock milliseconds] - $t0 < $ms} { set ::kbd_w 0 ; after 100 {set ::kbd_w 1} ; vwait ::kbd_w }
+  return [focus]
+}
 if {[info commands winfo] ne {} && [info exists has_x]} {
   xschem load -undo_reset $D/amp.sch   ;# CS10 saved the loose R3 into it
   focus -force .drw ; update
   check_and_save ; update
   check {CS14 findings open the report, one line each, and it takes the keyboard} \
-    [list [winfo ismapped .chksave] [expr {int([.chksave.t index end-1c]) - 1}] [focus]] {1 2 .chksave.t}
+    [list [winfo ismapped .chksave] [expr {int([.chksave.t index end-1c]) - 1}] [kbd_settles .chksave.t]] {1 2 .chksave.t}
   check {CS15 the summary line repeats the status line} [.chksave.sum cget -text] \
     {Check and Save: 0 errors, 2 warnings, saved}
   eval [.chksave.t tag bind f0 <Button-1>]
@@ -174,12 +184,12 @@ if {[info commands winfo] ne {} && [info exists has_x]} {
   focus -force .drw ; update
   check_and_save ; update
   set opened [winfo exists .chksave]
-  set f [focus]
+  set f [kbd_settles .chksave.t]
   if {$f eq {}} { set f .drw }
   event generate $f <KeyPress> -keysym Escape -when now
   update
   check {CS18 Esc straight after the report opens closes it, and the keyboard goes back to the canvas} \
-    [list $opened $f [winfo exists .chksave] [focus]] {1 .chksave.t 0 .drw}
+    [list $opened $f [winfo exists .chksave] [kbd_settles .drw]] {1 .chksave.t 0 .drw}
   # CS19 -- the keyboard goes back to where it was taken from, even when that
   # is not the main window: here an entry in another toplevel.  Under openbox
   # (T1's display arm) the window manager refocuses that window itself, so the
@@ -188,18 +198,31 @@ if {[info commands winfo] ne {} && [info exists has_x]} {
   toplevel .cs19 ; entry .cs19.e ; pack .cs19.e ; update
   focus -force .cs19.e ; update
   check_and_save ; update
-  set f [focus]
+  set f [kbd_settles .chksave.t]
   if {$f eq {}} { set f .cs19.e }
   event generate $f <KeyPress> -keysym Escape -when now
   update
   check {CS19 closing the report gives the keyboard back to the window it was taken from} \
-    [list $f [winfo exists .chksave] [focus]] {.chksave.t 0 .cs19.e}
+    [list $f [winfo exists .chksave] [kbd_settles .cs19.e]] {.chksave.t 0 .cs19.e}
   destroy .cs19
+  # CS20 -- the rows' own reading of the keyboard: a hand-over that comes late is waited
+  # for; asked for at a widget that never gets the keyboard, the answer is the widget that
+  # has it, and only after the bound.
+  proc cs20_late {w n} { if {!$::cs20} return ; catch {focus -force $w} ; if {[focus] ne $w && $n > 0} { after 200 [list cs20_late $w [expr {$n - 1}]] } }
+  toplevel .cs20 ; entry .cs20.e ; pack .cs20.e ; update
+  focus -force .drw ; update
+  set ::cs20 1 ; after 600 {cs20_late .cs20.e 12}
+  set a [kbd_settles .cs20.e]
+  set ::cs20 0
+  set t0 [clock milliseconds] ; set b [kbd_settles .cs20_never 1200] ; set waited [expr {[clock milliseconds] - $t0 >= 1200}]
+  check {CS20 the rows' own reading of the keyboard: handed over late it is read at its widget; asked for at a widget that never gets it, the answer is the widget that has it, after the bound} \
+    [list $a [expr {$b eq [focus] && $b ne {.cs20_never}}] $waited] {.cs20.e 1 1}
+  destroy .cs20
 } else {
-  puts "SKIP: CS14-CS19 need a display (the report window)"
+  puts "SKIP: CS14-CS20 need a display (the report window)"
 }
 
-set floor [expr {([info commands winfo] ne {} && [info exists has_x]) ? 21 : 15}]
+set floor [expr {([info commands winfo] ne {} && [info exists has_x]) ? 22 : 15}]
 if {$npass + $fail < $floor} {
   puts "FAIL: CSFLOOR ran [expr {$npass + $fail}] checks, below the floor of $floor"
   incr fail
