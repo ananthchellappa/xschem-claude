@@ -951,11 +951,20 @@ move.c:3671-3672). Don't "unify" them without preserving the domains.
     button is down; `callback()` then carries the release out for THAT window, and the
     drag's own END never runs: the drag's tab kept a move under way with no button down,
     and the next click there put the device down. Every release of the left button now
-    notes each OTHER context that holds such a drag (`held_drag_release_elsewhere()`, the
-    mark `xctx->drag_let_go_elsewhere`), and that context gives the drag up before it
-    carries out the designer's next key, press, release or pointer step in it
-    (`held_drag_let_go_watch()`, beside `stretch_wait_watch()`): by
-    `door_gives_up_in_hand()`, so the ABORT's rules for the wire ends hold. Not inside
+    notes each OTHER context that holds such a drag, or a selection box
+    (`held_drag_release_elsewhere()`, the mark `xctx->drag_let_go_elsewhere`), and that
+    context gives the drag up before it carries out the designer's next press, release or
+    pointer step in it (`held_drag_let_go_watch()`, beside `stretch_wait_watch()`): by
+    `door_gives_up_in_hand()`, so the ABORT's rules for the wire ends hold; a box is taken
+    down as `escape_terminal()` takes one down. The watch takes `drag_elements` down with
+    the note, also where a door or a key gave the move up first: left up, the next move by
+    its key was a held drag for a wheel notch, whose release put it down. A KEY sets no
+    give-up off: the key itself goes on after the watch, and with the move gone `u` took
+    back the edit made before the drag and a turn key turned the device in place. A key
+    as the first step back is a key in the middle of a held drag (`held_drag_key()`), and
+    the note comes down at the next press, release or pointer step, or at a key press
+    that finds no move, copy or box left (so a move that key takes in hand is no held
+    drag). Not inside
     `switch_tab()` or `switch_window()`: the program's own code visits another context and
     returns while a button is down, and a drag still held goes on after it; and the ABORT
     draws, which needs its own window in front. Rows:

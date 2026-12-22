@@ -2186,11 +2186,12 @@ static int held_drag(int state)
  * object followed the pointer, and the next click put it down.
  * Now every release of the left button notes it for each OTHER tab and window that holds
  * such a drag (held_drag_release_elsewhere()), and a window so noted gives the drag up
- * before it carries out the designer's next key, press, release or pointer step in it
+ * before it carries out the designer's next press, release or pointer step in it
  * (held_drag_let_go_watch()): by door_gives_up_in_hand(), which is Escape's road -- the
  * object back in its place and still selected, no undo step, no `*` that was not there,
  * and no line in the session log, as Escape writes none for a drag -- with one held
- * sentence that names the sheet.
+ * sentence. The sentence names no sheet: it is said in that sheet, at the designer's
+ * step there, and two tabs can hold sheets of one name.
  * Given up THERE and not at the moment the other window comes to the front: code of the
  * program also visits another window's context and comes back in one step while a button
  * is down (a Waveforms window that reads its data again, ASE-L), and a drag that is still
@@ -2198,6 +2199,24 @@ static int held_drag(int state)
  * with its own window in front; and nothing but the designer's own step in that window
  * sets it off. A move or a copy begun by its key, a thing in hand and a wire being drawn
  * are held by no button and wait for their click, as before.
+ * A KEY sets no give-up off. With the watch ahead of it the key was carried out on a sheet
+ * with nothing in hand: `u` took back the edit made before the drag, the turn keys turned
+ * the device in place. A key as the first step back is now what that key is in the middle
+ * of a held drag (held_drag_key(): `u`, the redo and Escape give the move up themselves,
+ * the turn keys turn what is in hand, a view key moves the view), and the note comes down
+ * at the next press, release or pointer step, with the move given up there if it still
+ * stands. A key that finds the note up and nothing of the drag left (a key or a door gave
+ * it up before) takes the note and the mark down and is carried out as it is: a move that
+ * this key takes in hand is no held drag, and the next pointer step gives nothing up.
+ * The mark of the held drag (xctx->drag_elements) comes down where the note comes down,
+ * whatever is left of the drag: the button is known to be up. A door or a key that gave
+ * the move up before that step leaves the mark up, and with it up a move taken in hand by
+ * its key afterwards was a held drag for the wheel: a notch put it down.
+ * A SELECTION BOX under a held button whose release fell in another tab is noted in the
+ * same way and taken down at the same step, as Escape takes a box down (the line of what
+ * it had changed until then, nothing said): left up, the box followed the pointer with no
+ * button down and the next click selected what it held. The band of a pick mode is not
+ * this box: the next press ends it (handle_button_press()).
  * Rows of tests/headless/test_held_drag_given_up_when_let_go_elsewhere_2318.tcl. */
 static void held_drag_release_elsewhere(void)
 {
@@ -2207,27 +2226,39 @@ static void held_drag_release_elsewhere(void)
   if(!xctx || !save_xctx) return;
   for(i = 0; i < MAX_NEW_WINDOWS; i++) {
     Xschem_ctx *c = save_xctx[i];
-    if(c && c != xctx && c->drag_elements && (c->ui_state & (STARTMOVE | STARTCOPY)))
+    if(!c || c == xctx) continue;
+    if((c->drag_elements && (c->ui_state & (STARTMOVE | STARTCOPY))) ||
+       ((c->ui_state & STARTSELECT) && !c->nl_probe))
       c->drag_let_go_elsewhere = 1;
   }
 }
 
 static void held_drag_let_go_watch(int event)
 {
-  char how[160];
-  int gave;
+  int gave, held;
 
   if(!xctx || !xctx->drag_let_go_elsewhere) return;
-  if(event != KeyPress && event != ButtonPress && event != ButtonRelease &&
-     event != MotionNotify) return;
+  if(event == KeyPress && !(xctx->ui_state & (STARTMOVE | STARTCOPY | STARTSELECT))) {
+    xctx->drag_let_go_elsewhere = 0;
+    xctx->drag_elements = 0;
+    return;
+  }
+  if(event != ButtonPress && event != ButtonRelease && event != MotionNotify) return;
+  held = xctx->drag_elements;
   xctx->drag_let_go_elsewhere = 0;
-  if(!xctx->drag_elements || !(xctx->ui_state & (STARTMOVE | STARTCOPY))) return;
+  xctx->drag_elements = 0;
+  if(!(xctx->ui_state & (STARTMOVE | STARTCOPY))) {
+    if((xctx->ui_state & STARTSELECT) && !xctx->nl_probe) {
+      int rect = rect_base && rect_base_ctx == xctx;
+      abort_operation(0);
+      if(rect && !(xctx->ui_state & STARTSELECT)) rect_line_given_up();
+    }
+    return;
+  }
+  if(!held) return;
   gave = door_gives_up_in_hand("Button", 0);
   if(gave != 1 && gave != 2) return;
-  xctx->drag_elements = 0;
-  my_snprintf(how, S(how), "the button was let go while %.80s was not in front",
-              get_cell_w_ext(xctx->sch[xctx->currsch], 0));
-  door_gave_up_say(gave, how);
+  door_gave_up_say(gave, "the button was let go while this sheet was not in front");
 }
 
 /* ISSUE 2259 -- A DRAWING COMMAND GIVES A MOVE OR A COPY UNDER WAY UP FIRST, AS THE KEY `t` DOES

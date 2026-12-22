@@ -12,14 +12,20 @@
 #   V*  what goes on as before: a visit to another tab that returns while the button is
 #       down leaves the drag whole; the key that changes the tab gives the drag up at the
 #       key and changes no tab
+#   K*  the first step back in the drag's tab is a key (`u`, a turn, the redo, Escape, a
+#       key that moves the view) or a press of the left button, with the X server's own
+#       keys and pointer: a key sets no give-up off; a second key after the first gave
+#       the move up finds nothing of the drag left
 #   C*  the same doors by events handed to the canvas: a move, and a copy that a held
-#       button carries
+#       button carries; a release as the first step back; a door that gives the move up
+#       itself as the first step back
+#   B*  a selection box under a held button whose release fell in another tab
 #   N*  a move taken in hand by its key waits for its click, as before
 #   R*  the lines of the session log given again (with --logdir)
 #   H*  the test home and the X server's pointer are left as the suite found them
 #
-# Every row but the last needs a display (tabs are the window's); the rows T and V need the X server's
-# own pointer and keys.
+# Every row but the last needs a display (tabs are the window's); the rows T, V and K need the
+# X server's own pointer and keys.
 source [file join [file dirname [info script]] scratch.tcl]
 set suite_name held_drag_let_go_elsewhere_2318
 set here [file dirname [info script]]
@@ -89,8 +95,14 @@ proc real18 {} {
 # under way, the title's mark
 proc st18 {} { list [at_of RD] [selnames] [under_way] [xschem get modified] }
 # the sentence, by its kind and its tail
-proc gave18 {{kind Move}} { told "$kind given up, as Escape does: the button was let go while tb.sch was not in front" }
+proc gave18 {{kind Move}} { told "$kind given up, as Escape does: the button was let go while this sheet was not in front" }
+# the sentence of this issue, of either kind and in any wording of its tail
+proc said18 {} { told {*given up, as Escape does: the button was let go while*} }
 proc moves18 {} { llength [lsearch -all -glob [loggained $::L0] {xschem move_objects *}] }
+# the lines of an undo, a redo, a turn or a flip the log gained
+proc keylines18 {} { llength [lsearch -all -regexp [loggained $::L0] {^xschem (undo|redo|rotate|flip)}] }
+# RD's turn and flip
+proc turn18 {} { if {[catch {xschem instance_coord RD} c]} { return GONE } ; lrange $c 4 5 }
 # The bench in the first tab and a second sheet in a second tab, the bench in front; with
 # `win` a third sheet in a separate schematic window as well. One edit is made and the
 # title cleared, so that a step or a `*` the scene leaves shows.
@@ -122,6 +134,16 @@ proc end18 {} {
 proc held18 {} {
     lassign [rootpt 350 0] ax ay ; lassign [rootpt 370 0] bx by ; lassign [rootpt 390 0] cx cy
     rk m:$ax,$ay w:250 bd:1 w:150 m:$bx,$by w:80 m:$cx,$cy w:200
+}
+# The door of row T1 with the X server's own pointer up to the designer's return: a held
+# drag of RD, the second tab raised by the program, the button let go there, the bench's
+# tab in front again. The pointer rests where the drag stood; no step is taken yet.
+proc left18 {} {
+    two18
+    held18
+    door18 raise
+    rk bu:1 w:300
+    xschem new_schematic switch .drw ; update
 }
 # the same by events handed to the canvas; `st` 0 a move, 1 a copy (Shift held)
 proc held_ev18 {{st 0}} {
@@ -177,7 +199,7 @@ proc again18 {lines {win 0} {made 0}} {
 }
 
 if {!$GUI} {
-    puts "skip: D2318-T1 D2318-T2 D2318-T3 D2318-V1 D2318-V2 D2318-C1 D2318-C2 D2318-C3 D2318-C4 D2318-C5 D2318-N1 D2318-R1 D2318-R2 D2318-R3 tabs, a second schematic window and a pointer -- every row needs a display"
+    puts "skip: D2318-T1 D2318-T2 D2318-T3 D2318-V1 D2318-V2 D2318-K1 D2318-K2 D2318-K3 D2318-K4 D2318-K5 D2318-K6 D2318-K7 D2318-C1 D2318-C2 D2318-C3 D2318-C4 D2318-C5 D2318-C6 D2318-C7 D2318-B1 D2318-N1 D2318-R1 D2318-R2 D2318-R3 tabs, a second schematic window and a pointer -- every row needs a display"
 } else {
     wm geometry . {}
     set h0 -1
@@ -186,7 +208,7 @@ if {!$GUI} {
     set SESS {}
     set why [real18]
     if {$why ne {}} {
-        puts "skip: D2318-T1 D2318-T2 D2318-T3 D2318-V1 D2318-V2 the doors with the X server's own pointer and keys -- $why"
+        puts "skip: D2318-T1 D2318-T2 D2318-T3 D2318-V1 D2318-V2 D2318-K1 D2318-K2 D2318-K3 D2318-K4 D2318-K5 D2318-K6 D2318-K7 the doors and the first step back with the X server's own pointer and keys -- $why"
         puts "skip: D2318-R1 D2318-R2 D2318-R3 the lines of the session log given again -- they are the lines of the rows D2318-T1 to D2318-T3, which did not run"
     } else {
         group T {
@@ -205,7 +227,7 @@ if {!$GUI} {
                 lappend o [gave18] [told {*given up*}]
                 dict set SESS $row [list $::S18 [lindex $o 3] $::LINES18]
                 end18
-                check "$row (the X server's own pointer) a press on RD and a drag of two grid steps, the button held; $what; the button is let go there. Back at the bench's tab the move is still as it was left; at the designer's first pointer step there it is given up as Escape does: RD back in its place and still selected, nothing under way, no `*`, and ONE sentence that names the sheet; a click on the empty sheet then puts nothing down and the log holds no line of a move; `u` takes back the edit made before the drag and nothing of the drag" \
+                check "$row (the X server's own pointer) a press on RD and a drag of two grid steps, the button held; $what; the button is let go there. Back at the bench's tab the move is still as it was left; at the designer's first pointer step there it is given up as Escape does: RD back in its place and still selected, nothing under way, no `*`, and ONE sentence; a click on the empty sheet then puts nothing down and the log holds no line of a move; `u` takes back the edit made before the drag and nothing of the drag" \
                     [list $h [expr {$front ne {.drw}}] $o] \
                     [list {{390 0} RD 1 0} 1 [list {{390 0} RD 1 0} {{350 0} RD 0 0} {{350 0} 0 0 0} {-1 {350 0}} 1 1]]
             }
@@ -230,6 +252,81 @@ if {!$GUI} {
             end18
             check "D2318-V2 (as before; the X server's own pointer and keys) a held drag of RD and the keys Control and Tab: the drag is given up at the key with the key's own sentence, and no tab changes; the button let go afterwards is nothing more" \
                 $e [list .drw {{350 0} RD 0 0} 1 0 {{350 0} RD 0 0}]
+        }
+        # The first step back in the bench's tab is a KEY (the X server's own keys). A key
+        # sets no give-up off: it is what that key is in the middle of a held drag, and the
+        # move, where the key left it in hand, is given up at the next pointer step.
+        group K {
+            left18
+            rk k:u w:300
+            set e [list [at_of RD] [under_way] [xschem get modified] [expr {[xschem get wires] - $::W0}] [keylines18] [said18]]
+            hover 500 60
+            lappend e [list [at_of RD] [under_way] [xschem get modified] [expr {[xschem get wires] - $::W0}] [said18]]
+            end18
+            check "D2318-K1 (the X server's own pointer and keys) the door of row D2318-T1, and the first step back in the bench's tab is the key `u`: the move is given up by the key as `u` gives a move up in the middle of a drag -- RD back in its place, the edit made before the drag NOT taken back, no line of an undo in the log, the title as it was -- and the sentence of this issue is not said; the pointer step after it changes nothing" \
+                $e [list {350 0} 0 0 0 0 0 {{350 0} 0 0 0 0}]
+            left18
+            rk k:u w:300
+            rk k:m w:300
+            set e [list [under_way] [said18]]
+            hover 500 60
+            lappend e [under_way] [said18] [at_of RD]
+            clickat 500 60
+            lappend e [under_way] [at_of RD] [xschem get modified]
+            end18
+            check "D2318-K7 (the X server's own pointer and keys) the same, and after `u` the key `m` with the pointer at rest takes RD in hand: a move by its key, which the pointer step after it leaves in hand (RD follows the pointer) with nothing said (nothing of the drag was left at the second key, so the note and the held drag's mark went down there); the click puts RD down as a move by its key does" \
+                $e [list 1 0 1 0 {460 60} 0 {460 60} 1]
+            left18
+            set t0 [turn18]
+            rk t:R w:300
+            set e [list [under_way] [said18]]
+            hover 500 60
+            lappend e [st18] [expr {[turn18] eq $t0}] [gave18] [keylines18]
+            ukey
+            lappend e [expr {[xschem get wires] - $::W0}]
+            end18
+            check "D2318-K2 (the X server's own pointer and keys) the same with the key Shift-R as the first step back: the turn goes to the move in hand, which stays in hand, and nothing is said yet; at the next pointer step the move is given up: RD back in its place, unturned and selected, no `*`, the sentence once, no line of a turn in the log, and `u` takes back the edit made before the drag (the drag left no step)" \
+                $e [list 1 0 {{350 0} RD 0 0} 1 1 0 -1]
+            two18
+            xschem undo ; update idletasks ; xschem set_modify 0
+            set w1 [xschem get wires] ; set ::L0 [logsize]
+            held18
+            door18 raise
+            rk bu:1 w:300
+            xschem new_schematic switch .drw ; update
+            rk t:U w:300
+            set e [list [at_of RD] [under_way] [expr {[xschem get wires] - $w1}] [said18]]
+            hover 500 60
+            lappend e [list [at_of RD] [under_way] [expr {[xschem get wires] - $w1}] [said18]]
+            end18
+            check "D2318-K3 (the X server's own pointer and keys) one edit taken back by `u` before the drag, and the first step back is the key Shift-U: the move is given up by the key and the edit that was taken back does NOT come back (a redo with a move under way is that move's give-up and nothing more); the sentence of this issue is not said; the pointer step after it changes nothing" \
+                $e [list {350 0} 0 0 0 {{350 0} 0 0 0}]
+            left18
+            rk k:Escape w:300
+            set e [list [st18] [said18]]
+            hover 500 60
+            lappend e [st18] [said18]
+            end18
+            check "D2318-K4 (the X server's own pointer and keys) the same with Escape as the first step back: Escape gives the move up by itself, RD back and still selected, and the sentence of this issue is not said, at the key or at the pointer step after it" \
+                $e [list {{350 0} RD 0 0} 0 {{350 0} RD 0 0} 0]
+            left18
+            rk k:Right w:300
+            set e [list [under_way] [said18]]
+            hover 500 60
+            lappend e [st18] [gave18]
+            end18
+            check "D2318-K5 (the X server's own pointer and keys) the same with a key that moves the view (Right) as the first step back: the view moves and the move stays in hand, nothing said; at the next pointer step the move is given up, RD back and selected, the sentence once" \
+                $e [list 1 0 {{350 0} RD 0 0} 1]
+            left18
+            rk bd:1 w:150
+            set e [list [at_of RD] [under_way] [gave18]]
+            rk bu:1 w:300
+            lappend e [at_of RD] [under_way] [xschem get modified] [gave18] [moves18]
+            ukey
+            lappend e [expr {[xschem get wires] - $::W0}]
+            end18
+            check "D2318-K6 (the X server's own pointer) the same with a PRESS of the left button as the first step back, where the pointer stands: the move is given up at the press, the sentence once; the press is then a plain press on the device under the pointer (a drag of its own while the button is down) and its release with no step puts nothing down (RD in its place, no `*`, no line of a move), and `u` takes back the edit made before the drag" \
+                $e [list {350 0} 1 1 {350 0} 0 0 1 0 -1]
         }
     }
     group C {
@@ -302,6 +399,56 @@ if {!$GUI} {
         end18
         check "D2318-C5 (events handed to the canvas) after the give-up of row D2318-C1 the next drag of RD by a held button in the same tab goes on and is put down at its release: the note of the button that came up elsewhere went down with the give-up" \
             $e [list {{350 0} RD 0 0} {430 40} 0 1 1]
+        # the first step back is a release of the left button
+        two18
+        held_ev18
+        door18 raise
+        lassign [scr 390 0] sx sy
+        xschem callback .drw 5 $sx $sy 0 1 0 256 ; update idletasks
+        xschem new_schematic switch .drw ; update
+        lassign [scr 390 0] sx sy
+        xschem callback .drw 5 $sx $sy 0 1 0 256 ; update idletasks
+        set e [list [st18] [gave18] [moves18]]
+        ukey
+        lappend e [expr {[xschem get wires] - $::W0}]
+        end18
+        check "D2318-C6 (events handed to the canvas) the door of row D2318-T1, and the first step back in the bench's tab is a RELEASE of the left button (no press of it was seen there): the move is given up at it and not put down -- RD back in its place and selected, no `*`, the sentence once, no line of a move -- and `u` takes back the edit made before the drag" \
+            $e [list {{350 0} RD 0 0} 1 0 -1]
+        # the first step back is a door that gives the move up itself; then a move by its key
+        two18
+        held_ev18
+        door18 raise
+        lassign [scr 390 0] sx sy
+        xschem callback .drw 5 $sx $sy 0 1 0 256 ; update idletasks
+        xschem new_schematic switch .drw ; update
+        catch {xschem netlist} ; update idletasks
+        set e [list [st18] [told {Move given up, as Escape does*}] [said18]]
+        hover 350 0 ; key 109 ; hover 420 40
+        lappend e [under_way]
+        lassign [scr 420 40] sx sy
+        xschem callback .drw 4 $sx $sy 0 4 0 0 ; xschem callback .drw 5 $sx $sy 0 4 0 0 ; update idletasks
+        lappend e [under_way] [moves18]
+        esc
+        end18
+        check "D2318-C7 (events handed to the canvas) the door of row D2318-T1, and the first step back is the netlist's door, which gives the move up itself with its own sentence; then a pointer step, RD taken in hand by the key `m`, and a wheel notch: the move stays in hand and is not put down (the mark of the held drag came down at the pointer step, where the note of the button came down)" \
+            $e [list {{350 0} RD 0 0} 1 0 1 1 0]
+    }
+    group B {
+        two18
+        press 300 -80 ; motion 320 -60 ; motion 420 60
+        set h [list [bit 16] [selnames]]
+        door18 raise
+        lassign [scr 420 60] sx sy
+        xschem callback .drw 5 $sx $sy 0 1 0 256 ; update idletasks
+        xschem new_schematic switch .drw ; update
+        set e [list $h [bit 16]]
+        hover 500 60
+        lappend e [bit 16] [selnames] [told {*given up*}]
+        hover 520 80 ; clickat 520 80
+        lappend e [selnames] [xschem get modified] [llength [lsearch -all -glob [loggained $::L0] {xschem select_inside *}]]
+        end18
+        check "D2318-B1 (events handed to the canvas) a selection box under a held button, drawn over RD and its two labels; the program brings the second tab to the front and the button is let go there. Back at the bench's tab the box still stands; at the first pointer step it is taken down as Escape takes a box down: nothing is selected, nothing is said; the next click on the empty sheet selects nothing and the log holds no line of a box" \
+            $e [list {1 {}} 1 0 {} 0 {} 0 0]
     }
     group N {
         two18

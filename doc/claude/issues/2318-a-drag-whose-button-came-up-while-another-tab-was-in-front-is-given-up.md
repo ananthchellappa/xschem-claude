@@ -1,14 +1,15 @@
 # 2318 — A drag whose button came up while another tab or window was in front is given up (it was left under way, and the next click put the object down)
 
-**STAMP:** `v1 claim=fixed tree=41075414a stamped=2026-12-21 fix=taken open=4`
+**STAMP:** `v1 claim=fixed tree=41075414a stamped=2026-12-21 fix=taken open=3`
 
 A press on an object begins a move that the button carries (with Shift a copy). When code
 of the program brought another tab or another schematic window to the front before the
 button was let go, the release was carried out for the window in front, and the tab of the
 drag was left with a move under way and no button down: back in that tab the object
 followed the pointer, and the next click put it down. Now the tab of the drag gives the
-move up, as Escape does, before it carries out the designer's next step in it, and says
-so once. Suite: `tests/headless/test_held_drag_given_up_when_let_go_elsewhere_2318.tcl`
+move up, as Escape does, before it carries out the designer's next press, release or
+pointer step in it, and says so once. A selection box left the same way is taken down
+there too. Suite: `tests/headless/test_held_drag_given_up_when_let_go_elsewhere_2318.tcl`
 (registered, both lists).
 
 ## What a designer did and saw
@@ -27,6 +28,10 @@ left down.
 | the program visited the second tab and came back in one step, the button still down | the drag went on | the release put `RD` down as a drag does |
 | the pointer went over the tab row with the button down | no tab changed, the drag went on | |
 
+A selection box drawn with the button down, with the same door between the press and the
+release: back in the tab the box followed the pointer with no button down, and the next
+click ended it and **selected what the box held** (`xschem select_inside …` in the log).
+
 Code of the program that brings a tab or a window to the front without a key or a click
 of the designer: `switch_tab()` and `switch_window()` behind `xschem new_schematic switch`,
 `create_new_tab()` and `create_new_window()` behind `xschem new_schematic create` and
@@ -40,20 +45,43 @@ code is changed.
 One cause. The release of the button that carries a drag is carried out by `callback()`
 for the window that is the current one when it arrives. That window is no longer the
 drag's, so the drag's own END never runs, and nothing else ends it: its mark
-(`xctx->drag_elements`) and the move's bit stay up in a tab that is not in front.
+(`xctx->drag_elements`) and the move's bit stay up in a tab that is not in front. The
+same holds for a selection box and its bit.
 
 ## What it does now
 
 - When the left button comes up, every OTHER tab and schematic window that holds a move or
-  a copy begun by a press is noted: its button came up while it was not in front.
-- A tab so noted gives the drag up before it carries out the designer's next key, press,
+  a copy begun by a press, or a selection box, is noted: its button came up while it was
+  not in front.
+- A tab so noted gives the drag up before it carries out the designer's next press,
   release or pointer step in it: the object is back in its place and still selected, no
   undo step is left, the sheet is not marked as edited where it was not, and the session
   log gets no line, as Escape writes none for a drag. One sentence in the status line and
-  the Command window says it and names the sheet:
-  `Move given up, as Escape does: the button was let go while tb.sch was not in front`
-  (`Copy given up, …` for a copy that a held button carried).
-- The click that follows is a plain click.
+  the Command window says it:
+  `Move given up, as Escape does: the button was let go while this sheet was not in front`
+  (`Copy given up, …` for a copy that a held button carried). The sentence names no
+  sheet: it is said in that sheet, and two tabs can hold sheets of one name.
+- The press, the release or the pointer step that set the give-up off is then carried out
+  as a plain one: a click that follows puts nothing down.
+- **A key sets no give-up off.** A key as the first step back does what that key does in
+  the middle of a held drag since issue 2304, and the note stays up until the next press,
+  release or pointer step:
+
+  | the first step back | at the key | at the pointer step after it |
+  |---|---|---|
+  | `u` | the move is given up; no edit made before the drag is taken back, no line of an undo in the log, the title as it was | nothing more, nothing said |
+  | Shift-U | the move is given up; an edit taken back before the drag does not come back | nothing more, nothing said |
+  | Escape | the move is given up | nothing more, nothing said |
+  | Shift-R | the turn goes to the move in hand, which stays in hand | the move is given up, the device back and unturned, the sentence once |
+  | a key that moves the view (Right) | the view moves, the move stays in hand | the move is given up, the sentence once |
+
+  A key that finds the note up and nothing of the drag left (the key before it gave the
+  move up) takes the note down and is carried out as it is: `u` and then `m`, the pointer
+  at rest, take the device in hand as a move by its key, and the pointer step after it
+  gives nothing up.
+
+- A selection box so noted is taken down at the same step, as Escape takes a box down:
+  nothing more is selected, nothing is said, and the next click is a plain click.
 - A visit of the program to another tab or window that comes back while the button is
   still down leaves the drag whole, as before: no release was seen elsewhere.
 - The keys that change the tab give a held drag up at the key and change no tab, as since
@@ -65,14 +93,22 @@ drag's, so the drag's own END never runs, and nothing else ends it: its mark
 
 - `held_drag_release_elsewhere()`, called by `callback()` at every release of the left
   button: for each context of `get_save_xctx()` other than the current one that holds a
-  drag begun by a press with a move or a copy under way, it raises the new mark
-  `xctx->drag_let_go_elsewhere`.
+  drag begun by a press with a move or a copy under way, or a selection box that is not
+  the band of a pick mode, it raises the mark `xctx->drag_let_go_elsewhere`.
 - `held_drag_let_go_watch()`, called by `callback()` for an event that is not nested in
-  another one, beside `stretch_wait_watch()`: with the mark up and the event a key press, a
-  button press or release or a pointer step, it takes the mark down and, if the drag is
-  still there, gives it up through `door_gives_up_in_hand()` (Escape's road,
-  `abort_operation()`), takes the drag's own mark down and says the sentence through
-  `door_gave_up_say()`.
+  another one, beside `stretch_wait_watch()`: with the mark up and the event a button
+  press, a button release or a pointer step, it takes the mark and the held drag's own
+  mark (`xctx->drag_elements`) down. A move or a copy that the drag still holds is given
+  up through `door_gives_up_in_hand()` (Escape's road, `abort_operation()`) and the
+  sentence said through `door_gave_up_say()`; a selection box is taken down by
+  `abort_operation()` and `rect_line_given_up()`, as `escape_terminal()` does for a box.
+- The held drag's mark comes down with the note also where the move is gone already (a
+  door or a key gave it up first): left up, it made the next move by its key a held drag
+  for a wheel notch, whose release put the move down.
+- A key press with the mark up and no move, copy or box under way takes the mark and the
+  held drag's own mark down and gives nothing up; the key goes on as it is. Without it a
+  move taken in hand by its key right after the key that gave the drag up was given up at
+  the next pointer step, with this issue's sentence.
 - The mark is reset where a context is made (`src/xinit.c`, beside `drag_given_up`).
 
 The give-up is carried out in the drag's own window at the designer's own next step there,
@@ -80,9 +116,14 @@ and not inside `switch_tab()` or `switch_window()` at the moment the front chang
 reasons. The program's own code visits another context and comes back in one step while a
 button may be down (a Waveforms window that reads its data again, ASE-L): a give-up inside
 the switch would take a drag out of the designer's hand that goes on today (the fifth line
-of the table above). And the give-up draws, which it can only do with its own window in
+of the first table). And the give-up draws, which it can only do with its own window in
 front. Until the designer's next step in that tab the move is still under way there, out
-of sight.
+of sight; the doors that write or close a sheet (Save, Netlist, closing the tab, Quit) give
+a move in hand up themselves before they act, so none writes a half-moved sheet meanwhile.
+
+A key is not in the watch's list because the key itself goes on after the watch: with the
+move given up by the watch first, `u` took back the edit made before the drag and a turn
+key turned the device where it stood.
 
 ## Limits
 
@@ -97,17 +138,26 @@ of sight.
   | a wire being drawn | goes on | stores the wire |
   | a copy taken in hand by its key (`c`) | still in hand | puts the copy down |
   | a stretch move that waits (Control and `m`, nothing picked) | waits | a click on nothing cancels it |
-  | a selection box whose release fell in the other tab | the box's bit stays up | ends the box, nothing selected, nothing changed |
   | a rectangle after its key and one press | goes on | stores the rectangle |
 
-- **The other tab, with the button still down.** The tab that came to the front takes the
-  held pointer for its own: a pointer step there draws a selection rectangle, which the
-  release ends. Left as found.
-- **The release exactly on the tab row** was not driven; with the pointer over the tab row
-  and the button down no tab changes.
-- **A release that is lost for another reason** (it arrives while another event of the same
-  window is being carried out) leaves a drag under way as before; a key in that tab gives
-  it up (issue 2304), and Escape does.
+- **The other tab, with the button still down: not built.** The tab that came to the
+  front takes the held pointer for its own: a pointer step there draws a selection
+  rectangle, which the release ends. It begins where every selection box begins; what it
+  can change is that tab's selection, no data. In the scene driven (pointer steps over a
+  tab whose one device stood aside) nothing was selected after the release.
+- **The band of a pick mode** (a selection box drawn while a pick is on) is not noted: the
+  pick's own cure at the next press takes it down. No row.
+- **A release that arrives while another event of the same window is being carried out**
+  is not lost: measured with that window's busy count up, the release is carried out and
+  the object is put down as a drag does. The watch is passed over for such an event.
+- **After a key gave the move up as the first step back** the note and the held drag's
+  mark stay up until the next key, press, release or pointer step in that tab. A command
+  typed or run by a script in between (`xschem move_objects` with no key) meets them: not
+  measured.
+- **Where the button was let go.** Driven with the X server's own pointer: on the other
+  tab's sheet, exactly on the tab row, outside every window, over the Command window, over
+  the Results window, in a tab the program made and in a separate schematic window; each
+  ends given up. Over a Waveforms window and an ASE-L window it was not driven.
 - **The designer's own pointer going into another schematic window with the button down**
   is no door of this fault. Driven after the change with the X server's own pointer, with
   tabs and with separate windows as the setting: the pointer's steps and the release stay
@@ -118,7 +168,7 @@ of sight.
 ## Rows
 
 `tests/headless/test_held_drag_given_up_when_let_go_elsewhere_2318.tcl`; every row but the last needs a
-display; the rows T and V need the X server's own pointer and keys; the rows R need the
+display; the rows T, V and K need the X server's own pointer and keys; the rows R need the
 session log.
 
 | row | what it holds |
@@ -126,27 +176,44 @@ session log.
 | D2318-T1, T2, T3 | the X server's own pointer: the second tab raised by the program; a tab made by the program; a separate schematic window made current by the program. The button is let go there; back at the bench's tab the move is given up at the first pointer step, `RD` in its place and selected, one sentence; the next click puts nothing down; `u` takes back the edit made before the drag |
 | D2318-V1 | a visit of the program to the second tab that returns while the button is down: the drag goes on (as before) |
 | D2318-V2 | Control and Tab while the button is down: given up at the key, no tab changes (as before) |
+| D2318-K1 to K5 | the first step back is a key of the X server: `u`, Shift-R, Shift-U, Escape, Right (the table above) |
+| D2318-K7 | `u` and then `m` with the pointer at rest: a move by its key, left in hand by the pointer step after it, put down by the click |
+| D2318-K6 | the first step back is a press of the X server's left button where the pointer stands: given up at the press; the press and its release put nothing down |
 | D2318-C1 | the door of T1 by events handed to the canvas |
 | D2318-C2 | a copy that a held button carries: given up, the sentence says Copy, the next click puts no copy down |
 | D2318-C3 | the bench's tab comes back while the button is still down: the drag goes on (as before) |
 | D2318-C4 | after the give-up a move by its key is no held drag for the wheel |
 | D2318-C5 | after the give-up the next drag by a held button is put down at its release |
+| D2318-C6 | the first step back is a release of the left button: given up at it, nothing put down |
+| D2318-C7 | the first step back is the netlist's door, which gives the move up itself; after a pointer step a move by its key is no held drag for the wheel |
+| D2318-B1 | a selection box over `RD` and its labels, its release in the other tab: taken down at the first pointer step back, nothing selected, the next click selects nothing |
 | D2318-N1 | a move taken in hand by its key waits for its click (as before) |
 | D2318-R1, R2, R3 | the lines the session log gained in T1, T2 and T3, given again: no line of a move, and the replay ends as the session did |
 | D2318-H1 | the suite leaves the test home and the X server's pointer as it found them |
 
-Red first, on the binary before the change: T1, T2, T3, C1, C2, C4 and C5 on the display
-arm, and R1, R2, R3 with them where the session log is on; V1, V2, C3 and N1 hold what
-goes on as before and are green on both binaries. The replay rows run in ONE process: the
-lines the log gained in a row T are given again by `replay_action_log` on the bench as the
-scene found it, with the scene's tabs and window made again first.
+Red first, on the binary before the first change: T1, T2, T3, C1, C2, C4 and C5 on the
+display arm, and R1, R2, R3 with them where the session log is on. Red on the binary with
+a key in the watch's list: K1 to K5, C7 and B1 (and, for the sentence's wording alone, the
+rows that read it). V1, V2, C3 and N1 hold what goes on as before.
 
-Each new line taken out turns rows red (display arm): the note at the release, or the
-watch (T1 T2 T3 C1 C2 C4 C5); the test that the noted context is another one than the
-current (V1 C3 C5 N1: a drag then dies at its own release); the list of the designer's
-own events (T1 T2 T3 C1: a redraw of the window then sets the give-up off); the drag's
-own mark taken down (C4); the note taken down (ten rows); the copy's bit in the note's
-condition (C2). The reset of the mark where a context is made has no row.
+Each line taken out or changed turns rows red, with the session log on:
+
+| the change | rows red |
+|---|---|
+| a button press out of the watch's list | K6 |
+| a button release out of the list | C6 |
+| a pointer step out of the list | T1 T2 T3 K2 K5 C1 C2 C4 C5 C7 B1 |
+| a key press put into the list | K1 K2 K3 K4 K5 |
+| the held drag's mark taken down only where the watch itself gives up | C7 |
+| the box out of the note's condition | B1 |
+| the box's arm out of the watch | B1 |
+| the arm of a key press that finds nothing of the drag left, out of the watch | K7 |
+| the call of `rect_line_given_up()` out of the watch | none |
+
+The reset of the mark where a context is made and the exception for the band of a pick
+mode have no row. The call of `rect_line_given_up()` ends the box's record for the session
+log as Escape's road does; in the scenes driven a box under a held button had changed no
+selection before it was taken down, so the call wrote no line there.
 
 ## Open
 
@@ -158,6 +225,4 @@ condition (C2). The reset of the mark where a context is made has no row.
 2. **The selection rectangle in the tab that came to the front** with the button still
    down (the second limit). Recommended: a held pointer that a tab did not get the press of
    draws nothing there; small, its own item.
-3. **A release lost for another reason** (the fourth limit). Recommended: leave; a key and
-   Escape give it up.
-4. **A tip of the day.** None added: the behaviour is not one a designer looks up.
+3. **A tip of the day.** None added: the behaviour is not one a designer looks up.
