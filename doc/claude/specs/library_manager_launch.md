@@ -6,7 +6,7 @@ Related: `doc/claude/code_analysis/library_manager_design.md` (the model), `doc/
 
 Three small, cohesive enhancements to how the Library Manager window is launched.
 
-## 1. A logged, replayable launch command
+## 1. A launch command of the dispatcher (bindable; its bare form is no line of the log)
 
 **Problem.** The Tools ▸ Library Manager menu item calls the bare Tcl proc
 `library_manager`, which is invisible to the action log / CIW. There is no
@@ -19,11 +19,17 @@ to a key the way other editor actions are.
 xschem library_manager
 ```
 
-It opens (or, if already open, raises+focuses — see §3) the Library Manager and
-records itself in the action log via `log_action("xschem library_manager")`, so
-the launch shows up in `Xschem.log` and is mirrored to the CIW like any other
-gesture end. Both the menu item and any user key binding go through this one
-command, so both are logged identically. Implemented in `xschem_cmds_l`
+It opens (or, if already open, raises+focuses — see §3) the Library Manager.
+Both the menu item and any user key binding go through this one command.
+
+**The bare launch writes no line into the session log (issue 2374).** It first
+recorded itself (`log_action("xschem library_manager")`), at the start's own launch
+(§2) as at the menu's pick. Given again such a line only brought the window up with
+nobody at it, and no later line of a log needs the window up: what is done in it
+writes its own lines. So the bare command writes none now, by any door (the start,
+the menu's entry, a key); typed in the Command window it is written as typed, like
+every typed line. The form that names a cell (below) still writes its line, with the
+cell. Implemented in `xschem_cmds_l`
 (`scheduler.c`), next to `libraries` / `library` / `lib_cells`. The Tcl proc
 `library_manager` stays as the raw (unlogged) entry point used by tests and other
 internal callers; the menu is repointed at `xschem library_manager`.
@@ -145,8 +151,10 @@ discriminating checks:
 - LL6 the raw `library_manager` proc still opens the window.
 - LL7 the Tools menu entry is wired to `xschem library_manager`.
 
-`tests/headless/test_action_log_libmgr.tcl` AL10 (runs with `--logdir`): `Xschem.log`
-gets a replayable `xschem library_manager` line.
+`tests/headless/test_action_log_libmgr.tcl` (runs with `--logdir`): AL10 the bare launch
+leaves no `xschem library_manager` line in `Xschem.log`; AL10b the launch that names a
+cell leaves its line. The doors (the start, the menu's entry, a typed line) and the
+replay: `tests/headless/test_window_to_look_at_writes_no_line_2374.tcl`.
 
 **Not auto-tested (manual eyeball):** window-manager focus arbitration — that the
 window grabs the keyboard when launched while another toplevel (the CIW, the main

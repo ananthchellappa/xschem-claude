@@ -47,7 +47,8 @@ into a flat file dialog; that is replaced by a proper instance-creation tool.
 - New dispatcher command **`xschem create_instance`** (the menu, the key binding,
   and a script all go through it). It is bindable, and it leaves the comment
   `# form opened: xschem create_instance` in the session log (issue 2329: it was a
-  live line as `xschem library_manager` is, and a log given again ended with the
+  live line as `xschem library_manager` was then (the bare launch of the Library
+  Manager writes no line since issue 2374), and a log given again ended with the
   form up, which the session had closed), and it is a singleton
   that raises+focuses an already-open form (reusing the `focus -force` +
   withdraw/deiconify pattern from `doc/claude/specs/library_manager_launch.md`).

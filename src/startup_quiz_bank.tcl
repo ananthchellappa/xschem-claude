@@ -11009,6 +11009,22 @@ startup_quiz::add typed-doors-one-press-at-a-time {
          && [P_has src/ciw.tcl {if {[info exists ::tclcmd_eval_under_way] && $::tclcmd_eval_under_way} }]}
 }
 
+# issue 2374: the pick of a window to look at writes no line.
+startup_quiz::add log-window-to-look-at-writes-no-line {
+  type tf  kind myth  topic {Session log: windows}
+  q   {You pick Tools > Calculator, look at a result and then draw a wire. The session log,
+       given again, brings the Calculator up before it draws the wire.}
+  ok  false
+  why {The pick of an entry that only brings up a window to look at writes no line: the
+       Calculator, the Results Display Window, Properties > View, Visible layers, Execute TCL
+       command, the Library Manager, the key lists. The log holds the wire alone: given
+       again it draws the wire and opens nothing. Typed in the Command window (calc::open)
+       the line is written as typed (issue 2374).}
+  proof {[P_proc ::menu_pick_shows_window]
+         && [P_body ::menu_pick_begins_gesture {[::menu_pick_shows_window $cmd]}]
+         && [P_body ::key_line_due {[::menu_pick_shows_window $cmd]}]}
+}
+
 # issue 2368: the editor asked for again for another text says which text it shows.
 startup_quiz::add editor-asked-again-says-which-text {
   type tf  kind myth  topic {A form's answer}

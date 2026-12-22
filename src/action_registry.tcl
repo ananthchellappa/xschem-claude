@@ -1072,7 +1072,28 @@ set_ne ::menu_action_log 1
 proc ::menu_pick_begins_gesture {cmd} {
   if {[regexp {^\s*hi_descend\s*$} $cmd]} { return 1 }
   if {[regexp {^\s*(command_palette(\s+\S+)?|about|textwindow\s+("[^"]*\.help"|\S+\.help)\s+ro)\s*$} $cmd]} { return 1 }
+  if {[::menu_pick_shows_window $cmd]} { return 1 }
   return [regexp {^\s*xschem\s+(wire|snap_wire|line(\s+gui)?|rect|polygon|arc|circle|zoom_box|(move|copy)_objects(\s+(stretch|kissing))*)\s*$} $cmd]
+}
+
+# issue 2374: THE PICK OF AN ENTRY THAT ONLY BRINGS UP A WINDOW TO LOOK AT WRITES NO LINE.
+# Properties > `View`, Tools > `Calculator`, `Results Display Window`, `Net highlight
+# styles...`, `Execute TCL command` and `Library Manager`, Simulation > `List running
+# sub-processes`, View > Show/Hide > `Visible layers`, Help > `Show Keybindings`,
+# `Keybindings (from table)` and `Tip of the day (quiz)...` bring up a window and change
+# nothing of the sheet. The wrapper wrote the entry's command: given again with a display
+# it brought the window up with nobody at it, and with no display it ended the replay there
+# for those whose command needs a display, so a wire drawn after the Calculator was opened
+# was not drawn. No later line of a log needs such a window up: what is done IN the window
+# writes its own lines (a tick of Visible layers, a text evaluated in Execute TCL command,
+# the styles the editor sets), or is no line at all.
+# This is the ONE list of those commands. Every door of such a command reads it: the menu's
+# entry (menu_invoke_logged, through menu_pick_begins_gesture above), the Command palette's
+# row (palette_line_due, the same way) and the key (key_line_due below, asked by
+# dispatch_input_action(), callback.c). A line typed in the Command window is still written
+# as typed, and given again it does what it did.
+proc ::menu_pick_shows_window {cmd} {
+  return [regexp {^\s*(xschem\s+(view_prop|library_manager)|calc::open|rdw::open|list_running_cmds|show_bindkeys|show_keybindings_help|startup_quiz::show|net_hilight_style_editor|tclcmd|select_layers\s+xschem\s+redraw)\s*$} $cmd]
 }
 
 # issue 2373: A PICK THAT IS BACK WITH A THING IN HAND, OR WITH ITS PLACING FORM UP, WRITES NO
@@ -1987,6 +2008,35 @@ proc ::palette_line {note row cmd rc} {
     if {$rc} { catch {xschem log_action [log_comment_text failed $cmd]} } else { catch {xschem log_action $cmd} }
   }
   return
+}
+
+# issue 2374: THE KEY OF SUCH A COMMAND LEAVES WHAT ITS MENU ENTRY LEAVES. For some keys the
+# engine's key table runs a Tcl command, and it wrote that command once it was back
+# (dispatch_input_action(), callback.c): `=` wrote the opening of Execute TCL command;
+# Shift-B the opening of the header's form, also where the form was left; `p` and `l` the
+# opening of the pin's and of the wire label's placing form. Given again each brought its
+# form up with nobody at it. The engine now asks here what the key leaves, by the rule of
+# the menu's wrapper and of the palette's row, read from the same lists:
+#  - a command that only brings up a window to look at (menu_pick_shows_window): nothing;
+#  - a command that takes a thing in hand or brings its placing form up (menu_pick_places):
+#    nothing where it is back with the thing or the form, the comment of a door that did
+#    nothing where it is back with nothing, and its command where a selection was let go
+#    that the engine writes no line for (menu_pick_opens_for_mark);
+#  - a door inside the command said that it did nothing (a form that was left tells:
+#    form_left_tells, xschem.tcl; counted by door_did_nothing_note): the comment;
+#  - every other command: its command, as before.
+# `doors0`: how many presses of a door had done nothing before the key's command. Answers 1
+# the command, 2 the comment, 0 nothing. The line of a pick that ENDED what stood armed
+# (menu_pick_ended) is the menu's and the palette's alone: what a key starts and ends is the
+# engine's own.
+proc ::key_line_due {cmd doors0} {
+  if {[::menu_pick_shows_window $cmd]} { return 0 }
+  if {[::menu_pick_places $cmd]} {
+    if {[::menu_pick_opens_for_mark $cmd [::menu_pick_let_go $cmd]]} { return 1 }
+    return [expr {[::menu_pick_holds $cmd] ? 0 : 2}]
+  }
+  if {[::palette_line_door_did_nothing $doors0]} { return 2 }
+  return 1
 }
 
 # Open (or re-open) the command palette as a small dialog near the top of the

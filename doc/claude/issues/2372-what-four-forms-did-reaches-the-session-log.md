@@ -129,11 +129,12 @@ session and left no line that makes the change again. Now each writes what it di
 
 ## What a log holds meanwhile
 
-The openings' own lines are as they were: `tclcmd` at the pick of `Execute TCL command`,
+The openings' own lines were as they had been: `tclcmd` at the pick of `Execute TCL command`,
 `select_layers` and `xschem redraw` at the pick of `Visible layers`. At a replay with a
-display the two open their window and the replay goes on to the lines after them; with no
-display each ends the replay at that line, before the lines of what was done in the window
-are reached. A Search that was left by Cancel wrote `property_search`, which opened the
+display the two opened their window and the replay went on to the lines after them; with no
+display each ended the replay at that line, before the lines of what was done in the window
+were reached. **Since issue 2374 the two picks write no line** (row `X3`): the log holds
+what was done in the window alone, and a replay with no display reaches it. A Search that was left by Cancel wrote `property_search`, which opened the
 form again; since issue 2373 it leaves the comment of a door that did nothing. A Search
 that was answered leaves no such line.
 
@@ -238,6 +239,19 @@ that was answered leaves no such line.
   control-Z inside a text, or in a line of a result, ends a replay at that place, and
   nothing says so (the replay answers that it ran). The cure is the
   replay reading the file itself; not built (it changes how every log is read).
+* **One typed text of three commands with two doors given up in it** (`xschem clear
+  schematic` left at `save file?`, then a tab's door refused at `Already open`, then a plain
+  command, here `set` of a variable; measured at `27e8cbb76` through both typed doors, with a
+  blank between the words, so the carriage return's cures do not touch it): the plain command
+  is carried out and is in no live line, and the log holds the two doors' comments and then
+  the whole text as a third comment; not built.
+* **A tab's door refused inside a typed text of several commands, whose own command holds a
+  braced file name of two lines** (`xschem load_new_window {<folder>/no`, a line feed,
+  `file.sch}`, refused at a full house of 20 tabs; measured at `a4c8feb00` through both
+  typed doors, on both arms of `tab_door_in_typed_line`): the comment's second line is live
+  and the replay ends there, with nothing reloaded and nothing drawn by it; with a backslash
+  and a line end in the braces' place the comment is carried on and the replay is as the
+  session; older than the carriage return's cures; not built.
 * A search whose command raises (a pattern the engine refuses) leaves no line: the line is
   written after the search. No pattern was found that raises (`x{` does not); not driven.
 * The `Match case` box of the Search form is not in the line: the form hands the engine the
@@ -436,8 +450,8 @@ and no other.
 
 ## Open
 
-1. **The openings' lines** (above): the Search's is cured by issue 2373; `tclcmd` and
-   `select_layers` are as they were.
+1. (Closed.) **The openings' lines** (above): the Search's is cured by issue 2373; `tclcmd`
+   and `select_layers` by issue 2374 (the pick writes no line).
 2. (Closed.) **The engine's own copy of a layer's switch is read by the area selection**: `xschem
    select_inside` passes over the shapes of a layer that is off in the engine. Rows `L2`,
    `R5` and `Q5` read it with one rectangle on each of two layers; the mutant of a tick

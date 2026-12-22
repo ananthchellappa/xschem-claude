@@ -98,7 +98,9 @@ as before.
 **4. At the end of a replay the keyboard is where the replay was started from.** A log that
 holds the opening of a window (`xschem library_manager`, the first line of every session
 that starts with the Library Manager up; `xschem view_prop`, `tclcmd` and their kin) brings
-that window up again, and the window takes the keyboard: after the replay a key went into
+that window up again (since issue 2374 only a log written before it, or one whose opening
+was TYPED in the Command window, holds such a line: the start's launch, the menu's pick, the
+palette's row and the key write none), and the window takes the keyboard: after the replay a key went into
 that window and not to the sheet (the key `w` started no wire). Now the door's runner hands
 the keyboard back when it returns (`replay_action_log_run`, `replay_kb_back`,
 `src/xschem.tcl`): at once and once more at the editor's next idle turn, to the canvas of
@@ -213,7 +215,11 @@ say puts the keyboard in the sheet, and the key `w` starts its wire (row `K21`).
   styles...`, `Calculator`,
   `Results Display Window`, `Execute TCL command`, `Launch ASE-L`, Properties > `View`,
   Symbol > `Place symbol pin`, `Add Wire Label`, View > `Visible layers`, Simulation >
-  `Configure simulators and tools`, File > `Component browser`. Two entries were not
+  `Configure simulators and tools`, File > `Component browser`. (Of these, issue 2374 took
+  the line off the picks that only bring up a window to look at: `Library Manager`, `Net
+  highlight styles...`, `Calculator`, `Results Display Window`, `Execute TCL command`,
+  Properties > `View` and View > `Visible layers`; issue 2373 the two of the Symbol menu.)
+  Two entries were not
   measured (their form did not close by its window: Tools > `Search`, View > `Change current
   layer color`: Tools > `Search` writes the live `property_search`, and a replay stands at
 the `Search` form; View > `Change current layer color` leaves a line at which a replay
@@ -224,7 +230,8 @@ it inside a substitution and would need a line of its own): one writer at its `C
 would cure seven. Nothing of this is built. Properties > `Edit` already leaves a comment of its own, and File > `Open`,
   `Save as` and Tools > `Replay action log...` the comment `# declined:`. See Open, 5.
 - **A session that starts with the Library Manager up begins its log with the live `xschem
-  library_manager`.** NOT changed. Measured by hand on 18 December 2026, in a fresh start with
+  library_manager`.** NOT changed here; **changed by issue 2374** (the bare launch writes no
+  line, so such a session's log no longer begins with it). Measured by hand on 18 December 2026, in a fresh start with
   the Library Manager up: after each of eight such logs was given again by Tools > `Replay
   action log...`, the keyboard was in the Library Manager's list and the key `w` started no
   wire; the same log with that one line taken out left the keyboard in the sheet. The line is

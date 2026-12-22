@@ -1,0 +1,363 @@
+## test_window_to_look_at_writes_no_line_2374.tcl -- issue 2374: the pick of an entry that
+## only brings up a window to look at writes no line into the session log.
+##
+## Run:  tests/headless/run_suites.sh [--nogui|--logdir] test_window_to_look_at_writes_no_line_2374
+##
+## WHAT WAS MET. Properties > `View`, Tools > `Calculator`, `Results Display Window`, `Net
+## highlight styles...`, `Execute TCL command` and `Library Manager`, Simulation > `List
+## running sub-processes`, View > Show/Hide > `Visible layers`, Help > `Show Keybindings`,
+## `Keybindings (from table)` and `Tip of the day (quiz)...` bring up a window and change
+## nothing of the sheet, and the pick wrote the entry's command into the session log. Given
+## again with a display that line brought the window up with nobody at it; with no display
+## it ended the replay there for those whose command needs a display, so what the session did
+## after it was not done. The Library Manager's line was the engine's own and stood in the
+## log of every session that starts with the manager up. The key `=` wrote the opening of
+## Execute TCL command, and the keys Shift-B, `p` and `l` the opening of their form.
+##
+## N  every arm: the one list of these commands, the switch of the menu's wrapper and of the
+##    palette's row, and what a key leaves.
+## M  with a display, in a second xschem with a session log of its own: each entry picked
+##    brings its window up and writes no line; C the same line typed in the Command window
+##    is written as typed; P the Command palette's row writes no line; K the keys.
+## F  a session that picked every entry and then typed a wire: its log holds the wire's line
+##    alone; R that log given to a fresh xschem with a display, Q with none.
+## L  a start that opens the Library Manager writes no line; its log given again.
+## T  a typed opening given again with no display ends the replay there (the issue's Limits).
+source [file join [file dirname [info script]] scratch.tcl]
+
+set fail 0; set npass 0
+proc check {name got exp} {
+  global fail npass
+  if {$got eq $exp} { puts "ok:   $name"; incr npass } \
+  else { puts "FAIL: $name -> {$got} (exp {$exp}) : FAIL"; incr fail }
+}
+proc t_finish {} {
+  global fail npass
+  catch { xschem set_modify 0 }
+  if {$fail == 0} {
+    puts "OVERALL: ok ($npass checks)"
+    puts "RESULT: ALL PASS ($npass checks)"
+  } else {
+    puts "RESULT: $fail FAILED ($npass passed)"
+  }
+  flush stdout
+  exit [expr {$fail == 0 ? 0 : 1}]
+}
+set no_recent_files 1
+set ::autosave_backup 0
+set here [file normalize [file dirname [info script]]]
+set S [test_scratch look_2374]
+set GUI [expr {[info exists ::has_x] && $::has_x && [info commands winfo] ne {}}]
+proc wfile {p body} { set f [open $p w]; puts $f $body; close $f }
+proc rbin {p} { set f [open $p r]; fconfigure $f -translation binary; set t [read $f]; close $f; return $t }
+proc ::store_geom {args} {}
+
+## the commands, as the menu's entries hold them, and as a person types them
+set ENT {
+  view   {xschem view_prop}                {xschem view_prop}
+  calc   {calc::open}                      {calc::open}
+  rdw    {rdw::open}                       {rdw::open}
+  procs  "\n      list_running_cmds\n    " {list_running_cmds}
+  bk     {show_bindkeys}                   {show_bindkeys}
+  kbhelp {show_keybindings_help}           {show_keybindings_help}
+  quiz   {startup_quiz::show}              {startup_quiz::show}
+  nhse   {net_hilight_style_editor}        {net_hilight_style_editor}
+  layers "\n          select_layers\n          xschem redraw\n       " {select_layers ; xschem redraw}
+  tclcmd {tclcmd}                          {tclcmd}
+  libmgr {xschem library_manager}          {xschem library_manager}
+}
+proc ans {p args} { if {[catch {$p {*}$args} r]} { return "raised: $r" } ; return $r }
+set got {} ; set exp {}
+foreach {n cmd typed} $ENT { lappend got [ans ::menu_pick_shows_window $cmd] ; lappend exp 1 }
+check "N1-2374 THE ONE LIST OF THE COMMANDS THAT ONLY BRING UP A WINDOW TO LOOK AT answers 1 for each entry's command as its menu entry holds it (the View data window, the Calculator, the Results Display Window, the list of running commands, the two key windows, the tip of the day, the styles editor, Visible layers, Execute TCL command, the Library Manager), and 0 for a command that goes on after one, for the Library Manager's form that names a cell, for the door that edits, for the layers' command alone and for a command that only begins with one's name" \
+  [list $got [ans ::menu_pick_shows_window {xschem view_prop ; xschem redraw}] [ans ::menu_pick_shows_window {xschem library_manager {devices res}}] \
+        [ans ::menu_pick_shows_window {xschem edit_prop}] [ans ::menu_pick_shows_window {select_layers}] [ans ::menu_pick_shows_window {tclcmd_close}] [ans ::menu_pick_shows_window {calc::open_more}]] \
+  [list $exp 0 0 0 0 0 0]
+set got {}
+foreach {n cmd typed} $ENT { lappend got [ans ::menu_pick_begins_gesture $cmd] }
+check "N2-2374 THE SWITCH THAT THE MENU'S WRAPPER AND THE PALETTE'S ROW READ answers 1 for each of them, as before for a gesture's entry (1) and for an entry that acts (0)" \
+  [list $got [ans ::menu_pick_begins_gesture {xschem wire}] [ans ::menu_pick_begins_gesture {xschem netlist -erc}]] [list $exp 1 0]
+set d0 [ans ::palette_line_doors]
+check "N3-2374 WHAT A KEY LEAVES, BY THE SAME LISTS: nothing for a command that only brings up a window to look at; the command for a command outside the lists; the comment of a door that did nothing where a door said so while the command ran; for a command that brings a placing form up, the comment where it is back with no form and nothing in hand ({Execute TCL command; the tip of the day; a zoom; a zoom with a door that did nothing; the wire label's form, not up})" \
+  [list [ans ::key_line_due tclcmd $d0] [ans ::key_line_due startup_quiz::show $d0] [ans ::key_line_due {xschem zoom_full} $d0] \
+        [ans ::key_line_due {xschem zoom_full} [expr {[string is integer -strict $d0] ? $d0 - 1 : 0}]] [ans ::key_line_due {xschem add_wire_label} $d0]] \
+  {0 0 1 2 2}
+
+if {!$GUI} {
+  puts "skip: M1-2374 C1-2374 P1-2374 K1-2374 K2-2374 F1-2374 R1-2374 Q1-2374 L1-2374 L2-2374 L3-2374 T1-2374 T2-2374 a pick of the menu bar and a key (no display: no menu is built)"
+  t_finish
+}
+
+# THE FIXTURE: a sheet with one wire and one resistor
+set head "v {xschem version=3.4.8RC file_version=1.3}\nG {}\nK {}\nV {}\nS {}\nF {}\nE {}"
+set FX [file join $S fx] ; file mkdir $FX
+wfile [file join $FX t.sch] "$head\nN 0 0 100 0 {lab=A}\nC {devices/res.sym} 200 0 0 0 {name=R1 value=1k}"
+set RC [file join $S rc] ; wfile $RC "set no_recent_files 1\nset startup_quiz 0\nset autosave_backup 0"
+set RCL [file join $S rcl] ; wfile $RCL "set no_recent_files 1\nset startup_quiz 0\nset autosave_backup 0\nset launch_library_manager 1"
+
+# A SECOND XSCHEM: `mode` gui (on this suite's display), nogui (no display at all) or start
+# (on this suite's display, started as a person starts it, with the rc file that opens the
+# Library Manager: the script runs once the start is over), each with a session log of its
+# own in <folder>/logdir. Answers {status, report lines}.
+proc child {tag mode body} {
+  set dir [file join $::S $tag]
+  if {[file exists $dir]} { error "child: the folder of `$tag` is there already" }
+  file mkdir $dir ; file mkdir [file join $dir home] ; file mkdir [file join $dir logdir]
+  set pre [string map [list @DIR@ $dir @FX@ $::FX @S@ $::S] {
+set d {@DIR@} ; set fx {@FX@} ; set S {@S@}
+set no_recent_files 1 ; set ::autosave_backup 0 ; set ::tabbed_interface 1 ; set ::cli_opt_pipe 0
+file mkdir [file join $d tmp] ; set ::XSCHEM_TMP_DIR [file join $d tmp]
+proc rep {s} { set f [open [file join $::d report.txt] a] ; puts $f [list $s] ; close $f }
+proc wfile {p body} { set f [open $p w]; puts $f $body; close $f }
+proc ::store_geom {args} {}
+set ::bgerrs {} ; proc bgerror {m} { lappend ::bgerrs [string range $m 0 80] }
+proc wl {} { set o {} ; for {set i 0} {$i < [xschem get wires]} {incr i} { lappend o [lrange [xschem wire_coord $i] 0 3] } ; return [lsort $o] }
+proc leave {} {
+  catch { foreach {w n} [xschem tab_list] { catch { xschem new_schematic switch $w ; xschem set_modify 0 } } }
+  catch { xschem set_modify 0 }
+  exit 0
+}
+proc log_size {} { return [file size [xschem get actionlog_filename]] }
+proc gained {n0} { set f [open [xschem get actionlog_filename] r] ; fconfigure $f -translation binary ; seek $f $n0 ; set t [read $f] ; close $f ; return $t }
+# the lines of a text that are no comment (a result's and an error's lines are comments)
+proc live {t} { set o {} ; foreach l [split $t \n] { set l [string trim $l] ; if {$l ne {} && [string index $l 0] ne {#}} { lappend o $l } } ; return $o }
+proc comments {t} { set o {} ; foreach l [split $t \n] { set l [string trim $l] ; if {[string match {# declined:*} $l] || [string match {# failed:*} $l]} { lappend o $l } } ; return $o }
+proc norm {s} { return [regsub -all {\s+} [string trim $s] { }] }
+set ::GUIC [expr {[info commands winfo] ne {}}]
+proc pause {ms} { set ::p_ 0 ; after $ms {set ::p_ 1} ; vwait ::p_ }
+if {$::GUIC} {
+  catch {rename ::tk_messageBox ::tk_messageBox_child}
+  proc ::tk_messageBox {args} { return ok }
+  proc tops {} { set o {} ; foreach w [winfo children .] { if {[winfo toplevel $w] eq $w && [winfo class $w] ne {Menu} && [winfo ismapped $w]} { lappend o $w } } ; return [lsort $o] }
+  proc newtops {} { set o {} ; foreach w [tops] { if {$w ni $::tops0} { lappend o $w } } ; return $o }
+  proc closew {w} { set h [wm protocol $w WM_DELETE_WINDOW] ; if {$h ne {}} { catch {uplevel #0 $h} } ; catch {destroy $w} }
+  proc kids {w} { set o {} ; set q [list $w] ; while {[llength $q]} { set c [lindex $q 0] ; set q [lrange $q 1 end] ; foreach k [winfo children $c] { if {[winfo toplevel $k] eq $w} { lappend o $k ; lappend q $k } } } ; return $o }
+  proc btn {w text} { foreach k [kids $w] { if {[winfo class $k] in {Button TButton}} { set t {} ; catch {set t [string trim [$k cget -text]]} ; if {$t eq $text} { return $k } } } ; return {} }
+  # the entry of the menu bar whose command, its blanks made one, is `cmd`
+  proc entry_by {cmd} {
+    set q [list .menubar]
+    while {[llength $q]} {
+      set m [lindex $q 0] ; set q [lrange $q 1 end]
+      catch {uplevel #0 [$m cget -postcommand]}
+      set n [$m index end] ; if {$n eq {none}} continue
+      for {set i 0} {$i <= $n} {incr i} {
+        set ty [$m type $i]
+        if {$ty eq {cascade}} { set sm [$m entrycget $i -menu] ; if {$sm ne {} && [winfo exists $sm]} { lappend q $sm } ; continue }
+        if {$ty eq {command} && [norm [$m entrycget $i -command]] eq $cmd} { return [list $m $i] }
+      }
+    }
+    return {}
+  }
+  proc pick {cmd} { lassign [entry_by $cmd] m i ; if {$m eq {}} { return {no entry} } ; catch {$m invoke $i} ; update ; return picked }
+  proc ciw_type {cmd} {
+    if {![winfo exists .ciw.c.e]} { catch {ciw_create} ; update }
+    set e .ciw.c.e ; set ::cli_opt_pipe 0
+    catch {raise .ciw} ; focus -force $e ; update
+    $e delete 1.0 end ; $e insert end $cmd
+    set n [llength $::ciw_history]
+    event generate $e <KeyPress> -keysym Return ; event generate $e <KeyRelease> -keysym Return ; update
+    if {[llength $::ciw_history] == $n} { ciw_exec }
+    update
+    return typed
+  }
+  # the row of the Command palette whose command, its blanks made one, is `cmd`, run as Return runs it
+  proc palette_pick {cmd} {
+    set row {}
+    foreach r $::action_table { if {[dict get $r type] eq {command} && [norm [dict get $r command]] eq $cmd} { set row $r ; break } }
+    if {$row eq {}} { return {no row} }
+    catch {command_palette .} ; update
+    set ::palette_query [dict get $row label] ; catch {palette_refilter} ; update
+    set i -1 ; set k 0
+    foreach r $::palette_rows { if {[dict get $r id] eq [dict get $row id]} { set i $k ; break } ; incr k }
+    if {$i < 0} { catch {destroy .cmd_palette} ; return {row not listed} }
+    .cmd_palette.l selection clear 0 end ; .cmd_palette.l selection set $i ; .cmd_palette.l activate $i
+    catch {palette_run} ; update
+    return row
+  }
+  # a key on the sheet, through the engine's own road of a key
+  proc key {sym state} { focus -force .drw ; update ; xschem callback .drw 2 50 50 $sym 0 0 $state ; update ; return key }
+  # a form that waits is left by its Cancel, once it is up
+  proc leave_form {try} {
+    set n [newtops]
+    if {![llength $n]} { if {$try < 40} { set ::lf_timer [after 200 [list leave_form [incr try]]] } ; return }
+    set w [lindex $n 0] ; lappend ::formsaw [wm title $w]
+    set b [btn $w Cancel]
+    if {$b ne {}} { catch {$b invoke} } else { closew $w }
+  }
+  # the form of a text that waits is answered: `text` put in and OK, once it is up
+  proc answer_form {text try} {
+    if {![winfo exists .dialog.f1.b1] || ![winfo ismapped .dialog]} { if {$try < 40} { set ::lf_timer [after 200 [list answer_form $text [incr try]]] } ; return }
+    lappend ::formsaw [wm title .dialog]
+    .dialog.textinput delete 1.0 end ; .dialog.textinput insert 1.0 $text ; update
+    .dialog.f1.b1 invoke
+  }
+  catch {ciw_create} ; update
+  set ::base_tops [tops]
+}
+# the fixture loaded anew, nothing selected, every window that came closed
+proc fresh {} {
+  if {$::GUIC} { catch {destroy .cmd_palette} ; foreach w [tops] { if {$w ni $::base_tops} { closew $w } } ; update }
+  catch {xschem abort_operation}
+  catch {xschem set_modify 0}
+  xschem load [file join $::fx t.sch]
+  catch {xschem set_modify 0} ; catch {xschem reload} ; catch {xschem set_modify 0} ; catch {xschem unselect_all}
+  unset -nocomplain ::ran_to_end
+  update
+}
+# one door: `before` is no part of what is read; then {what the door answered; how many
+# windows came and stayed; the live lines the log gained; its comments of a door; what is in hand}
+proc step {name script {before {}}} {
+  fresh
+  catch {uplevel #0 $before} ; update
+  set ::tops0 [tops] ; set ::formsaw {}
+  set n0 [log_size]
+  set guard [after 9000 { lappend ::formsaw guard ; foreach w_ [newtops] { catch {destroy $w_} } }]
+  set rc [catch {uplevel #0 $script} r]
+  pause 350 ; after cancel $guard
+  set t [gained $n0]
+  rep [list s $name [expr {$rc ? "raised: [string range $r 0 60]" : $r}] [llength [newtops]] [live $t] [comments $t] [expr {[xschem get ui_state] & ~8}] $::formsaw]
+}
+# a log given again on the fixture loaded anew: {the runner's answer; whether the last line
+# was reached; the windows that came; the wires; the sheet's mark; what is in hand}
+proc again {name p} {
+  fresh
+  if {$::GUIC} { set ::tops0 [tops] }
+  set rc [catch {replay_action_log_run $p} r]
+  if {$::GUIC} { pause 500 } else { update }
+  set came {} ; if {$::GUIC} { foreach w [newtops] { lappend came [winfo name $w] } }
+  rep [list r $name [expr {$rc ? "raised" : $r}] [expr {[info exists ::ran_to_end] && $::ran_to_end eq $name}] $came [wl] [xschem get modified] [expr {[xschem get ui_state] & ~8}]]
+}
+xschem load [file join $fx t.sch]
+update
+# where the log stands once this session is set up
+set ::n_pre [log_size]
+}]
+  wfile [file join $dir child.tcl] [expr {$mode eq {start} ? "$pre\nafter 1500 {\n$body\n}" : "$pre\n$body"}]
+  set cmd [list exec env]
+  if {$mode eq {nogui}} { lappend cmd -u DISPLAY }
+  lappend cmd HOME=[file join $dir home] timeout 200 [info nameofexecutable]
+  if {$mode eq {nogui}} { lappend cmd --nogui }
+  lappend cmd --pipe
+  if {$mode ne {start}} { lappend cmd -q }
+  lappend cmd --norecent --rcfile [expr {$mode eq {start} ? $::RCL : $::RC}] --logdir [file join $dir logdir]
+  lappend cmd --script [file join $dir child.tcl] >& [file join $dir out.txt] < /dev/null
+  set st 0
+  if {[catch {uplevel #0 $cmd}]} { set st [expr {[lindex $::errorCode 0] eq {CHILDSTATUS} ? [lindex $::errorCode 2] : -1}] }
+  set rep {} ; catch {set rep [rbin [file join $dir report.txt]] ; llength $rep}
+  if {[info exists ::env(A2374_WHY)] && $::env(A2374_WHY) ne {}} {
+    set f [open $::env(A2374_WHY) a] ; puts $f "== $tag ($mode): status $st\n   report: [join $rep "\n           "]\n   output: [string range [string trim [rbin [file join $dir out.txt]]] end-900 end]" ; close $f
+  }
+  return [list $st $rep]
+}
+proc s_of {r name {from 2} {to end}} { foreach l [lindex $r 1] { if {[lindex $l 0] eq {s} && [lindex $l 1] eq $name} { return [lrange $l $from $to] } } ; return {no report} }
+proc r_of {r name {from 2} {to end}} { foreach l [lindex $r 1] { if {[lindex $l 0] eq {r} && [lindex $l 1] eq $name} { return [lrange $l $from $to] } } ; return {no report} }
+proc v_of {r name} { foreach l [lindex $r 1] { if {[lindex $l 0] eq $name} { return [lrange $l 1 end] } } ; return {no report} }
+proc norm {s} { return [regsub -all {\s+} [string trim $s] { }] }
+
+set WIRE {xschem wire 0 -700 100 -700}
+set W0 {0 0 100 0} ; set WD {0 -700 100 -700}
+if {[catch {
+  ## M, C, P, K: every door of every command, in one session; F: the family's session
+  set rs [child s1 gui [string map [list @ENT@ $ENT @WIRE@ $WIRE] {
+foreach {n cmd typed} {@ENT@} {
+  set c1 [norm $cmd]
+  set before [expr {$n eq {view} ? {xschem select instance R1} : {}}]
+  step m_$n [list pick $c1] $before
+  step c_$n [list ciw_type $typed] $before
+  step p_$n [list palette_pick $c1] $before
+}
+# the keys: Ctrl-Shift-Q (View), `/` (Show Keybindings), `=` (Execute TCL command)
+step k_view   {key 81 5} {xschem select instance R1}
+step k_bk     {key 47 0}
+step k_tclcmd {key 61 0}
+# the keys of three forms: Shift-B (the header's form, left by its Cancel), `p` (the pin's
+# placing form), `l` (the wire label's placing form)
+step k_hdr    { set ::lf_timer [after 300 {leave_form 0}] ; key 66 1 ; after cancel $::lf_timer ; set ::r_ key }
+step k_hdra   { set ::lf_timer [after 300 {answer_form {a header of 2374} 0}] ; key 66 1 ; after cancel $::lf_timer ; set ::r_ [xschem get header_text] }
+step k_pin    {key 112 0}
+step k_label  {key 108 0}
+# THE FAMILY: every entry picked, its window left up, then a wire typed in the Command window
+fresh
+set ::tops0 [tops] ; set n0 [log_size] ; set cnt 0
+foreach {n cmd typed} {@ENT@} {
+  if {$n eq {view}} { catch {xschem select instance R1} }
+  pick [norm $cmd] ; pause 200
+}
+set up [llength [newtops]]
+ciw_type {@WIRE@}
+set t [gained $n0]
+wfile [file join $d fam.log] "[string trimright $t \n]\nset ::ran_to_end fam"
+rep [list fam $up [live $t] [wl]]
+# a typed opening and then a wire
+fresh
+set n0 [log_size]
+ciw_type calc::open ; pause 200
+ciw_type {@WIRE@}
+wfile [file join $d typed.log] "[string trimright [gained $n0] \n]\nset ::ran_to_end typed"
+rep [list typed [live [gained $n0]]]
+rep [list end $::bgerrs]
+leave
+}]]
+  set got {} ; set exp {}
+  foreach {n cmd typed} $ENT { lappend got [s_of $rs m_$n 2 4] ; lappend exp [list picked 1 {}] }
+  check "M1-2374 A PICK OF THE MENU'S ENTRY BRINGS ITS WINDOW UP AND WRITES NO LINE INTO THE SESSION LOG: Properties > View, Tools > Calculator, Results Display Window, Simulation > List running sub-processes, Help > Show Keybindings, Keybindings (from table), Tip of the day, Tools > Net highlight styles, View > Show/Hide > Visible layers, Tools > Execute TCL command, Tools > Library Manager ({the entry was picked; the windows that came; the live lines} of each)" \
+    [list [lindex $rs 0] $got] [list 0 $exp]
+  set got {} ; set exp {}
+  foreach {n cmd typed} $ENT { lappend got [s_of $rs c_$n 2 4] ; lappend exp [list typed 1 [list $typed]] }
+  check "C1-2374 THE SAME LINE TYPED IN THE COMMAND WINDOW IS WRITTEN AS TYPED, and brings the window up ({typed; the windows that came; the live lines} of each)" \
+    $got $exp
+  set got {} ; set exp {}
+  foreach {n cmd typed} $ENT {
+    set v [s_of $rs p_$n 2 4]
+    if {[lindex $v 0] eq {no row}} { lappend got {no row} ; lappend exp {no row} } else { lappend got $v ; lappend exp [list row 1 {}] }
+  }
+  check "P1-2374 THE COMMAND PALETTE'S ROW OF SUCH A COMMAND BRINGS THE WINDOW UP AND WRITES NO LINE, as before ({the row was run; the windows that came; the live lines} of each; three of them have no row)" \
+    [list $got [llength [lsearch -all -exact $got {no row}]]] [list $exp 3]
+  check "K1-2374 THE KEYS OF SUCH A COMMAND WRITE NO LINE: Ctrl-Shift-Q brings `View data` up, `/` the key list, `=` Execute TCL command ({the windows that came; the live lines} of each)" \
+    [list [s_of $rs k_view 3 4] [s_of $rs k_bk 3 4] [s_of $rs k_tclcmd 3 4]] [list {1 {}} {1 {}} {1 {}}]
+  check "K2-2374 THE KEYS OF THREE FORMS LEAVE WHAT THE MENU'S ENTRY LEAVES: Shift-B with the header's form left by its Cancel leaves the comment of a door that did nothing and no live line; `p` and `l` bring their placing form up and write no line; Shift-B with the form answered writes the engine's line of the header alone, as it did ({the windows that stayed; the live lines; the comments of a door; what is in hand; the form that was left} of Shift-B; {the windows that stayed; the live lines; the comments} of `p`; of `l`; {the header; the windows that stayed; the live lines; the comments} of Shift-B answered)" \
+    [list [s_of $rs k_hdr 3 7] [s_of $rs k_pin 3 5] [s_of $rs k_label 3 5] [s_of $rs k_hdra 2 5]] \
+    [list [list 0 {} {{# declined: update_schematic_header}} 0 {{Text input}}] [list 1 {} {}] [list 1 {} {}] [list {a header of 2374} 0 {{xschem set header_text {a header of 2374}}} {}]]
+  check "F1-2374 A SESSION THAT PICKED EVERY ONE OF THESE ENTRIES AND THEN TYPED A WIRE: every window is up, and the log holds the wire's line alone ({the windows that are up; the live lines; the wires})" \
+    [v_of $rs fam] [list [expr {[llength $ENT] / 3}] [list $WIRE] [lsort [list $W0 $WD]]]
+
+  ## L: a start that opens the Library Manager
+  set rl [child l1 start [string map [list @WIRE@ $WIRE] {
+set up0 [winfo exists .libmgr]
+set t0 [gained $::n_pre]
+ciw_type {@WIRE@}
+wfile [file join $d start.log] "[string trimright [gained $::n_pre] \n]\nset ::ran_to_end start"
+rep [list start $up0 [live $t0] [live [gained $::n_pre]] [wl]]
+rep [list end $::bgerrs]
+leave
+}]]
+  check "L1-2374 A START THAT OPENS THE LIBRARY MANAGER (the rc file's switch) WRITES NO LINE: the manager is up and the log of the start holds no live line; a wire typed then is the one live line ({the manager is up; the live lines of the start; the live lines after the wire; the wires})" \
+    [list [lindex $rl 0] [v_of $rl start]] [list 0 [list 1 {} [list $WIRE] [lsort [list $W0 $WD]]]]
+
+  ## R, Q: the logs given again, with a display and with none
+  set AGAIN [string map [list @FAM@ [file join $S s1 fam.log] @START@ [file join $S l1 start.log] @TYPED@ [file join $S s1 typed.log]] {
+again fam {@FAM@}
+again start {@START@}
+again typed {@TYPED@}
+rep [list end $::bgerrs]
+leave
+}]
+  set SHEET [list [lsort [list $W0 $WD]] 1 0]
+  set rr [child r1 gui $AGAIN]
+  check "R1-2374 THE FAMILY'S LOG GIVEN TO A FRESH XSCHEM WITH A DISPLAY: it runs to its last line, no window comes, nothing is in hand, and the sheet holds the wire ({answer; the last line reached; the windows that came; the wires; the sheet's mark; what is in hand})" \
+    [list [lindex $rr 0] [r_of $rr fam]] [list 0 [list 1 1 {} {*}$SHEET]]
+  check "L2-2374 THE LOG OF THE START THAT OPENED THE LIBRARY MANAGER, GIVEN AGAIN WITH A DISPLAY: it goes on without the manager, and the wire is drawn ({answer; the last line reached; the windows that came; the wires; the sheet's mark; what is in hand})" \
+    [r_of $rr start] [list 1 1 {} {*}$SHEET]
+  check "T1-2374 A TYPED OPENING GIVEN AGAIN WITH A DISPLAY DOES WHAT IT DID: `calc::open` typed and then a wire: the Calculator comes up and the wire is drawn ({answer; the last line reached; the windows that came; the wires; the sheet's mark; what is in hand})" \
+    [r_of $rr typed] [list 1 1 calc {*}$SHEET]
+  set rq [child q1 nogui $AGAIN]
+  check "Q1-2374 THE FAMILY'S LOG GIVEN TO A FRESH XSCHEM WITH NO DISPLAY: it runs to its last line and the sheet holds the wire ({answer; the last line reached; the windows that came; the wires; the sheet's mark; what is in hand})" \
+    [list [lindex $rq 0] [r_of $rq fam]] [list 0 [list 1 1 {} {*}$SHEET]]
+  check "L3-2374 THE LOG OF THAT START, GIVEN AGAIN WITH NO DISPLAY: the wire is drawn (the same)" \
+    [r_of $rq start] [list 1 1 {} {*}$SHEET]
+  check "T2-2374 A TYPED OPENING GIVEN AGAIN WITH NO DISPLAY ENDS THE REPLAY AT ITS LINE (the issue's Limits): the log of `calc::open` typed and then a wire: the last line is not reached and the wire is not drawn ({answer; the last line reached; the windows that came; the wires; the sheet's mark; what is in hand})" \
+    [r_of $rq typed] [list 0 0 {} [list $W0] 0 0]
+} e]} {
+  check "M-2374 C-2374 P-2374 K-2374 F-2374 L-2374 R-2374 Q-2374 T-2374 the rows on the display ran to their end" $e {}
+}
+t_finish

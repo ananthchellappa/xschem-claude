@@ -80,7 +80,14 @@ case in the writer, and the rows of issue 2327's suites are green.
    `action_reload`); the windows to look at whose line does not stop a replay with no display
    (`startup_quiz::show`, `list_running_cmds`, `xschem library_manager`); `xschem grabscreen`.
    Options: the setting's value as issue 2327 writes it for a tick; a comment line as the key
-   `q` writes for its form; no line. Not built.
+   `q` writes for its form; no line. Not built here. **Since then:** the values and the
+   forms of settings by issues 2363, 2364, 2369 and 2372; the forms that were left and the
+   picks with a thing in hand by issue 2373; and **the windows to look at by issue 2374**,
+   which takes the line off the pick of `xschem view_prop`, `calc::open`, `rdw::open`,
+   `list_running_cmds`, `show_bindkeys`, `show_keybindings_help`, `startup_quiz::show`,
+   `net_hilight_style_editor`, `tclcmd`, `select_layers` and the bare `xschem
+   library_manager` (the one list is `::menu_pick_shows_window`, read by
+   `::menu_pick_begins_gesture`).
 2. **A command run from the palette that the engine does not log leaves no line** (the first
    limit). The other option: the palette writes the command as the menu's wrapper does.
    Built by issue 2359 for the entries that act and are done when their command is back.

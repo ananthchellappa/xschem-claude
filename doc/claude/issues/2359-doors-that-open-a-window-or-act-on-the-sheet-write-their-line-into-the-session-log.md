@@ -184,7 +184,9 @@ window the door was pressed in.
    from the palette, as before, so that a replay never waits at a form the palette's line
    opened. The other option: a comment that names the entry. The entry's command as a live
    line is no option: given again it waits at the form (the rule of issue 2329; issue 2342's
-   Open 1 names that state for the menu bar).
+   Open 1 names that state for the menu bar). For the windows to look at the menu bar
+   follows since issue 2374: the menu's pick writes no line either, so every door of such a
+   command (the entry, the palette's row, the key) leaves none.
 2. **An entry that asks or tells with a box and then acts** (the first limit). Chosen: no
    line, as before. The other option: write the command after the box (given again, it asks
    the box again).

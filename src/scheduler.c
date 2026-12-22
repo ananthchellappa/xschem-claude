@@ -11441,12 +11441,17 @@ static int xschem_cmds_l(Tcl_Interp *interp, int argc, const char *argv[], int *
 
     /* library_manager [lcv]
      *   Open the Library Manager window (or, if already open, raise it and move
-     *   focus into it -- see libmgr::open). Logs itself so the launch is a
-     *   replayable action (CIW + Xschem.log) and can be bound to a key.
+     *   focus into it -- see libmgr::open). Can be bound to a key.
      *   The optional argument is a list: a single element is a library name; a
      *   {lib cell} or {lib cell view} list pre-selects and scrolls to that
      *   entry -- handy for locating a cell (e.g. `xschem library_manager
-     *   [xschem get_inst_lcv]`). See doc/claude/specs/library_manager_launch.md. */
+     *   [xschem get_inst_lcv]`). See doc/claude/specs/library_manager_launch.md.
+     *   issue 2374: THE BARE OPENING WRITES NO LINE OF ITS OWN. It was the first live line of
+     *   every session that starts with the manager up (launch_library_manager), and the line
+     *   of the menu's entry: given again it brought the manager up with nobody at it, and
+     *   nothing a session does needs it up (what is done in the manager writes its own
+     *   lines). Typed in the Command window the line is written as typed, by that window. The
+     *   form that names a cell keeps its line: it says which cell was looked for. */
     else if(!strcmp(argv[1], "library_manager"))
     {
       if(has_x) {
@@ -11458,7 +11463,6 @@ static int xschem_cmds_l(Tcl_Interp *interp, int argc, const char *argv[], int *
           /* issue 0831 -- the lcv list is argv DATA (see tcl_call(), util.c). */
           tcl_call("libmgr::open", argv[2], NULL, NULL);
         } else {
-          log_action("xschem library_manager");
           tcleval("libmgr::open");
         }
       }

@@ -136,9 +136,15 @@ only begins a gesture writes no line. The entries of the table had neither.
 * **The keys of these doors write what they wrote.** Read, not driven: the keys that the
   engine carries out itself write no line at the start (`t`, Ctrl-F, the three net labels'
   keys, the keys of Merge, Reload and Make symbol where they have one); the keys whose row
-  of the engine's table runs a Tcl command write that command after it is back
-  (`dispatch_input_action()`): Shift-B `update_schematic_header`, `P` `xschem
+  of the engine's table runs a Tcl command wrote that command after it was back
+  (`dispatch_input_action()`): Shift-B `update_schematic_header`, `p` `xschem
   add_symbol_pin`, `l` `xschem add_wire_label`, live, also where the form was left.
+  **Cured by issue 2374** for these three (driven there with the keys, row `K2-2374`): the
+  engine asks `::key_line_due` what the key leaves, by the lists the menu's wrapper reads:
+  Shift-B with the header's form left leaves `# declined: update_schematic_header`, `p`
+  and `l` with their placing form up leave no line. The keys that the engine carries out
+  itself were driven there too (issue 2374, Open 4): `t`, Ctrl-F, `a`, `b`, Alt-L and the
+  three net labels' keys write no opening line; the key of Reload was not pressed.
 * **The toolbar's buttons** go through no wrapper and write no line of their own.
 * **An answered form with nothing changed**: the header's form closed by OK on the text as
   it stood writes no line of the engine, and the entry's command is written live, as before.
@@ -240,8 +246,9 @@ left, or of a text or an image put down after a pick:
 
 ## Open
 
-1. **The keys `P`, `l` and Shift-B** write their command live (Limits). The cure is the
-   same measure in `dispatch_input_action()`, and rows with real keys.
+1. (Closed by issue 2374.) **The keys `p`, `l` and Shift-B** wrote their command live
+   (Limits). The cure is the same measure in `dispatch_input_action()`, with rows through
+   the engine's own road of a key.
 2. **The layer's colour answered** has no line that sets the colour again.
 3. **Tools > `Grab screen area`**: what a finished grab writes and what gives a band up were
    not reached.

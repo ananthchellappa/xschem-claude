@@ -103,12 +103,16 @@ check "AL9 place_symbol starts the logged placement (PLACE_SYMBOL state)" \
   [expr {([xschem get ui_state] & 8192) != 0}] "(=> ui_state=[xschem get ui_state])"
 xschem abort_operation
 
-# AL10 — the Library Manager launch command logs itself: a single replayable
-# `xschem library_manager` line (bindable to a key). .libmgr is already open, so
-# this exercises the raise path; it must still log the launch.
+# AL10 — the bare launch of the Library Manager writes no line of its own (issue 2374: the
+# line, given again, only brought the manager up with nobody at it, and nothing a session
+# does needs it up). .libmgr is already open, so this exercises the raise path. The launch
+# that names a cell keeps its line, which says which cell was looked for.
 xschem library_manager
-check "AL10 launch logs replayable 'xschem library_manager'" \
-  [expr {[regexp -all -line {^xschem library_manager$} [logtext]] >= 1}] {}
+check "AL10 the bare launch writes no 'xschem library_manager' line" \
+  [expr {[regexp -all -line {^xschem library_manager$} [logtext]] == 0}] {}
+xschem library_manager {tlib foo}
+check "AL10b the launch that names a cell writes its line 'xschem library_manager {tlib foo}'" \
+  [expr {[regexp -all -line {^xschem library_manager \{tlib foo\}$} [logtext]] == 1}] {}
 
 # AL11 — the Create Instance launch leaves the comment of its form's opening and no live line
 # (issue 2329: the live line, given again, left the form up where the session had closed it)

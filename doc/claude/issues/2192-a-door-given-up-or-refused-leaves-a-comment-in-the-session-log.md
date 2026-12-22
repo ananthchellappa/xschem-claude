@@ -195,8 +195,9 @@ is in the Limits.
   question before the form (`save file?`, the question about the bench above) they leave
   the door's comment; the other keys of these doors
   (Alt-e, Ctrl+Shift+Q) by the same rule, read and not measured: no wrapper writes a key.
-- Under any other form than the text's, Properties > `View` still opens `View data`, and its
-  line `xschem view_prop` stays live (issue 2166; row `R2192-L11`). Properties > `Edit` is
+- Under any other form than the text's, Properties > `View` still opens `View data` (issue
+  2166; row `R2192-L11`). Its line `xschem view_prop` stayed live here; since issue 2374
+  the pick of `View` writes no line, under a form as without one. Properties > `Edit` is
   refused under every such form and leaves its comment.
 - Where another tab came in front while the Save as form waited (issue 2032), the line is as
   it was.
@@ -234,7 +235,8 @@ is in the Limits.
    `xschem go_back` (rows `R2232-F1`, `R2232-F2`, `R2232-F4`; the door alone is as it was, row
    `R2232-F3`).
 6. Under a wire's form Properties > `View` opens nothing (issue 2166, row `W2-2166`) and
-   leaves the live `xschem view_prop` (measured; the same before; not replayed).
+   leaves the live `xschem view_prop` (measured; the same before; not replayed). **Closed
+   by issue 2374:** the pick of `View` writes no line, whatever it opens.
 7. **Built in issue 2232** (it was: two typed roads whose `Yes` saves and whose save is in no
    line). A typed line of several commands that ends in `xschem load`, `Yes`, a file chosen,
    and `xschem load -inplace {<file>}` typed, `Yes`: the save has its own line (rows

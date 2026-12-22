@@ -86,7 +86,9 @@ only the text's form lost something at a second door.
 - A script that calls `xschem edit_prop` while a form is up gets no error: the command does
   nothing and answers nothing, as the key does.
 - The menu writes its line (`xschem edit_prop`, `xschem view_prop`) into the session log
-  before the door runs, as before, also for a press that did nothing.
+  before the door runs, as before, also for a press that did nothing. (Since then: a press
+  of `Edit` that did nothing leaves a comment, issue 2192; the pick of `View` writes no
+  line at all, issue 2374.)
 - The forms of a line, an arc and a polygon, and the context menu's entries, were read, not
   driven.
 

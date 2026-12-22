@@ -429,7 +429,7 @@ set MANIFEST {
     {log_action\("xschem set cadsnap}                 1 {set cadsnap resolved-value}
     {log_action\("xschem set rectcolor}               1 {set rectcolor}
     {"xschem hilight_net_interactive" : "xschem unhilight_net_interactive"} 1 {hilight interactive noun-verb (ternary log)}
-    {log_action\("xschem library_manager}             1 {library_manager open}
+    {log_action\("xschem library_manager}             1 {library_manager: the launch that names a cell (the bare launch writes no line, issue 2374)}
     {log_action_stash_select_at}                      1 {select_at stash flush}
     {if\(fast != 1 && argc > 2 && !strcmp\(argv\[2\], "instance"\)\)} 1 {setprop self-log gate stays instance-only: the wire/rect/text/line/arc/poly `allprops` replay arms must NOT self-log (atom 10)}
     {if\(!\(xctx->ui_state & STARTMERGE\)\)}          1 {paste replay arm: pending-merge completion gate (atom 9)}

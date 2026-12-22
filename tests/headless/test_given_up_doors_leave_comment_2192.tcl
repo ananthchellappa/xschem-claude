@@ -339,9 +339,9 @@ group L {
         foreach c [winfo children .] { if {[string match {.view*} $c]} { catch {destroy $c} } }
         upd
         set seg [logslice $z0]
-        check "R2192-L11 UNDER ANOTHER FORM (the sheet's own property, q with nothing selected) THE RULE IS PER DOOR: Properties > View is not refused there, opens `View data` and keeps its live line; Properties > Edit is refused there and leaves its comment (the doors were pressed under the form; the form is not the text's; `View data` came; live lines; the comments)" \
+        check "R2192-L11 UNDER ANOTHER FORM (the sheet's own property, q with nothing selected) THE RULE IS PER DOOR: Properties > View is not refused there and opens `View data`, and writes no line (the pick of a window to look at writes none: issue 2374); Properties > Edit is refused there and leaves its comment (the doors were pressed under the form; the form is not the text's; `View data` came; live lines; the comments)" \
             [list $how [expr {$::t2192 ne {Enter text} && $::t2192 ne {}}] $::v2192 [live $seg] [comments $seg {# declined: *}]] \
-            [list done 1 1 {{xschem view_prop}} {{# declined: xschem edit_prop}}]
+            [list done 1 1 {} {{# declined: xschem edit_prop}}]
         xschem unselect_all
 
         # ---- the road, replayed in a FRESH xschem ----

@@ -8856,6 +8856,34 @@ static int action_id_mutates(const char *id)
   return d ? d->mutates : 0;
 }
 
+/* issue 2374: WHAT THE KEY OF A TCL COMMAND LEAVES IN THE SESSION LOG IS ASKED WHERE THE MENU'S
+ * WRAPPER AND THE PALETTE'S ROW READ IT (key_line_due, action_registry.tcl): 1 the command, as
+ * before; 2 the comment of a door that did nothing; 0 nothing (a window to look at, a placing
+ * form that is up, a thing in hand). `=` wrote the opening of Execute TCL command, Shift-B the
+ * opening of the header's form also where the form was left, `p` and `l` the opening of
+ * their placing form: given again each brought its form up with nobody at it.
+ * key_line_doors(): how many presses of a door had done nothing so far (door_did_nothing_note,
+ * xschem.tcl), read before the key's command. The command's own answer stays the
+ * interpreter's result. */
+static int key_line_doors(void)
+{
+  const char *s = Tcl_GetVar(interp, "door_did_nothing", TCL_GLOBAL_ONLY);
+  return s ? atoi(s) : 0;
+}
+
+static int key_line_due(const char *script, int doors0)
+{
+  Tcl_Obj *answer = Tcl_GetObjResult(interp);
+  char n[32];
+  int due = 1;
+  Tcl_IncrRefCount(answer);
+  my_snprintf(n, S(n), "%d", doors0);
+  if(tclvareval("::key_line_due {", script, "} ", n, NULL) == TCL_OK) due = atoi(tclresult());
+  Tcl_SetObjResult(interp, answer);
+  Tcl_DecrRefCount(answer);
+  return due;
+}
+
 /* look up and run the action bound to an event signature; returns 1 if a binding
  * matched and ran, 0 otherwise. Most-specific-wins: try the event's own context,
  * then fall back to a context-independent (ACTX_GLOBAL) binding (Phase 3c). */
@@ -8863,6 +8891,7 @@ static int dispatch_input_action(const ActionEvent *e)
 {
   InputBinding *b;
   const ActionDef *d;
+  int key_doors0; /* issue 2374: the doors that had done nothing before this key's command */
   int key_tcl_rc; /* issue 1981: what the key's Tcl script answered */
   const char *key_mark_var;                 /* issue 1981: ::key_mark_win as it stood before this key */
   char key_mark_was[WINDOW_PATH_SIZE];
@@ -8903,6 +8932,7 @@ static int dispatch_input_action(const ActionEvent *e)
     key_mark_var = Tcl_GetVar(interp, "key_mark_win", TCL_GLOBAL_ONLY);
     if(key_mark_var) { key_mark_had = 1; my_strncpy(key_mark_was, key_mark_var, S(key_mark_was)); }
     Tcl_SetVar(interp, "key_mark_win", xctx->current_win_path ? xctx->current_win_path : "", TCL_GLOBAL_ONLY);
+    key_doors0 = key_line_doors();
     key_tcl_rc = Tcl_GlobalEval(interp, d->tcl);
     /* a key inside a key (the outer one's script waits with the event loop open): the value
      * that stood is put back at the inner key's end, the outer key's word about its own mark */
@@ -8913,8 +8943,11 @@ static int dispatch_input_action(const ActionEvent *e)
       fprintf(errfp, "         : %s\n", Tcl_GetStringResult(interp));
       if(!d->nolog && !actionlog_cmd_logged) log_action("# failed: %s", d->tcl);
       Tcl_ResetResult(interp);
-    } else {
-      if(!d->nolog && !actionlog_cmd_logged) log_action("%s", d->tcl);
+    } else if(!d->nolog && !actionlog_cmd_logged) {
+      /* issue 2374: what the key leaves is asked where the menu's wrapper reads it */
+      int due = key_line_due(d->tcl, key_doors0);
+      if(due == 1) log_action("%s", d->tcl);
+      else if(due == 2) log_action("# declined: %s", d->tcl);
     }
     return 1;
   }

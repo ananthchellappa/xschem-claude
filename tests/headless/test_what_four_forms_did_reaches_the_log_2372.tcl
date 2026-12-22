@@ -465,8 +465,8 @@ leave
   check "X2-2372 A TEXT OF SEVERAL LINES THAT RAISES is a comment as a whole and draws nothing; A COMMAND THAT WRITES ITS OWN LINE leaves that line once; TWO COMMANDS ON TWO LINES leave both ({the lines; the wires} of each; the setting and the variable after the last two)" \
     [list [s_of $rx t_fail 4 4] [s_of $rx t_fail 6 6] [s_of $rx t_self 4 4] [lindex [s_of $rx t_self 9 9] 0 0] [s_of $rx t_two 4 4] [s_of $rx t_two 6 6] [lindex [s_of $rx t_two 9 9] 0 1]] \
     [list [list $CFAILED] {{}} {{{xschem set cadsnap 20}}} 20 [list [list {set ::a2372 5} {xschem wire 0 -1300 100 -1300}]] [list [list $W3]] 5]
-  check "X3-2372 THE OPENINGS' OWN LINES: the entry `Execute TCL command` leaves its command and `Visible layers` its two, as they did; a Search left by Cancel leaves the comment of a door that did nothing (issue 2373) ({the lines} of each)" \
-    [list [s_of $rx t_open 4 4] [s_of $rx l_open 4 4] [s_of $rx s_left 3 4]] [list {tclcmd} {{select_layers {xschem redraw}}} [list Search [list {# declined: property_search}]]]
+  check "X3-2372 THE OPENINGS: the entries `Execute TCL command` and `Visible layers` only bring their window up and leave no line (issue 2374); a Search left by Cancel leaves the comment of a door that did nothing (issue 2373) ({the lines} of each)" \
+    [list [s_of $rx t_open 4 4] [s_of $rx l_open 4 4] [s_of $rx s_left 3 4]] [list {{}} {{}} [list Search [list {# declined: property_search}]]]
   check "S1-2372 TOOLS > `Search`, Select, the token `name`, the value R1, OK: the log holds the engine's command of that search and no line that opens the form; R1 is selected ({raised; the form; the lines; -; -; the selection})" \
     [s_of $rx s_ok 2 7] [list 0 Search [list {xschem search regex 1 name R1}] [list $BASE {} {} 0] {} R1]
   check "S2-2372 A SEARCH THAT FINDS NOTHING: the box says so, the form comes again and is left; the log holds the search that was made and no line that opens the form ({the form, the box, the form again; the lines; -; -; the selection})" \

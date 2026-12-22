@@ -20,7 +20,9 @@ frequency.
 
 ## 1. Symptom
 
-`Tools → Library Manager` open logs `xschem library_manager` (correct). But every
+`Tools → Library Manager` open logs `xschem library_manager` (correct; since issue
+2374 the bare open writes no line, because given again it only brought the window up
+with nobody at it: the matter of this issue, below, is not touched by that). But every
 *action taken inside* the manager — git check-in, checkout, revert; create/rename/
 delete/copy of a cell, view, or library; cross-library move; unregister — mutates
 the filesystem/git and writes **nothing** to the action log or CIW.

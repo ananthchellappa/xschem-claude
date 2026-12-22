@@ -255,7 +255,9 @@ windows" says what a replay of a session with two windows keeps.
   form Add Wire Label (`xschem add_wire_label`, the plain key `l`) is of the same kind: given
   again in a fresh xschem with a display it leaves that form open with the keyboard in its
   name field where the session had closed it; the sheet and the selection are the session's
-  (driven with real keys; no row).
+  (driven with real keys; no row). **Cured by issue 2374 for the key:** the plain key `l`
+  writes no opening line (the menu's entry writes none since issue 2373); the rows of this
+  suite that count the session's lines after the key `l` count one line fewer.
 - **A line that makes an undo step, read while a MOVE is under way** (a line typed in the
   Command window or run by a script in the middle of a move: `xschem instance ...`, `xschem
   text ...`, `xschem wire ...`, with the word or without): the thing is made and the move
