@@ -227,7 +227,7 @@ if {$GUI} {
         check "W2236-6 ...A NOTICE OWED FOR THE RUN HAS THE LINE: the status becomes Running, the selected result still not read and a notice owed: the line over the status bar holds the notice and not the short form, and the Waveforms window's row says the short form (the short form took the line and the notice was not shown while the point ran); with no notice owed the short form is in both places" \
             [list [string match "*$NOTE*" [lindex $n6 0]] [expr {[string first $SHORT [lindex $n6 0]] < 0}] [lindex $n6 1] $n7] [list 1 1 $SHORT [list $SHORT $SHORT]]
         check "W2236-6 ...AND AFTER A Re-run Point HAS RUN the short form is over the status bar again (ase::ui::campres_rerun asks the mark right after its status word; read in its body: no row here drives a campaign)" \
-            [ws_body ::ase::ui::campres_rerun "catch {ase::ui::set_status \$key \[expr {\$bad ? {fail} : {ok}}\]}\n    ## issue 2236, the last pass: a Re-run Point reads nothing and leaves the\n    ## selection where it is, so where the selected result is STILL not read\n    ## the short form is over the status bar again after the status word\n    ## took it, as the Waveforms window's row goes on saying it\n    catch {if {\[ase::ui::viewaway_is \$key\]} { ase::ui::viewaway_short \$key 1 }}"] 1
+            [ws_body_code ::ase::ui::campres_rerun "catch {ase::ui::set_status \$key \[expr {\$bad ? {fail} : {ok}}\]}\n    catch {if {\[ase::ui::viewaway_is \$key\]} { ase::ui::viewaway_short \$key 1 }}"] 1
         ## a run's start: the selection is put back on the last run first
         ## (ase::ui::run_started), then the status becomes Running
         pg_door $key ctrlr

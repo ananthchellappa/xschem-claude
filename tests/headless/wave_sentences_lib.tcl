@@ -78,3 +78,16 @@ proc ws_close {key} {
 }
 ## does the proc `p` hold the text `what`?
 proc ws_body {p what} { return [expr {[string first $what [info body $p]] >= 0}] }
+## as ws_body, over the body's STATEMENTS only: a line that holds nothing but
+## a comment, and an empty line, are left out before the search, so a row
+## holds the order of two statements and none of the words of a comment
+## between them (a comment may be worded anew; the row then still stands)
+proc ws_body_code {p what} {
+    set code {}
+    foreach l [split [info body $p] \n] {
+        set t [string trimleft $l]
+        if {$t eq {} || [string index $t 0] eq {#}} continue
+        lappend code $l
+    }
+    return [expr {[string first $what [join $code \n]] >= 0}]
+}
