@@ -1,18 +1,21 @@
 # test_results_pick_ends_with_its_window_2319.tcl -- issue 2319
 #
-# The Results window starts a pick on the sheet (its keys 1 to 4 with no device selected:
-# `rdw::pick_start`): the canvas's press and Escape are the pick's until the pick ends. The
-# window was closed and the pick stayed: the next click on the sheet still went to the pick
-# and built the window again. Now the pick ends when the Results window goes, by every way
-# it goes, and the sheet is as Escape leaves it.
+# The Results window starts a pick on the sheet (a key that fills the window, pressed with
+# no device selected: `rdw::key`, `rdw::pick_start`): the canvas's press and Escape are the
+# pick's until the pick ends. The window was closed and the pick stayed: the next click on
+# the sheet still went to the pick and built the window again. Now the pick ends when the
+# Results window goes, by every way it goes, and when the tab or the schematic window it
+# was started in goes; the sheet is as Escape leaves it.
 #
 #   P*  the pick ends with the window: the column's Close, the window manager's close, a
 #       `destroy` by other code; a pick that a way down has paused; the next click; a
 #       click of the pick whose button is still down
 #   E*  the sheet after it is the sheet after Escape; nothing is said
 #   L*  what stays as it was: the window closed with no pick; Escape in the window ends
-#       the pick and keeps the window; a pick whose own tab is closed while the window
-#       stays is not ended
+#       the pick and keeps the window; a widget inside the window that is destroyed ends
+#       no pick
+#   S*  the pick ends with its own sheet: the tab it was started in is closed, the separate
+#       schematic window it was started in is closed, the Results window standing
 #   H*  the test home and the X server's pointer are left as the suite found them
 #
 # Every row but the last needs a display (the window and the canvas's bindings are Tk's).
@@ -93,7 +96,7 @@ proc tidy19 {} { catch {rdw::pick_end} ; catch {destroy .rdw} ; xschem unselect_
 set T3 [file join $scratch t3_2319.sch]
 
 if {!$GUI} {
-    puts "skip: D2319-P1 D2319-P2 D2319-P3 D2319-P4 D2319-P5 D2319-P6 D2319-E1 D2319-L1 D2319-L2 D2319-L3 the Results window and the canvas's bindings -- every row needs a display"
+    puts "skip: D2319-P1 D2319-P2 D2319-P3 D2319-P4 D2319-P5 D2319-P6 D2319-E1 D2319-L1 D2319-L2 D2319-L4 D2319-S1 D2319-S2 the Results window and the canvas's bindings -- every row needs a display"
 } else {
     file copy -force [file join $scratch blk.sch] $T3
     group P {
@@ -171,15 +174,49 @@ if {!$GUI} {
         check "D2319-L2 Escape typed in the Results window ends the pick and keeps the window, as before" \
             [list [rdw::pick_running] [winfo exists .rdw] [expr {[slots] eq $before}]] [list 0 1 1]
         tidy19
-        # the pick's own sheet goes while the window stays: not ended
+        # a widget inside the Results window goes while a pick runs: Tk hands its end to the
+        # toplevel's binding too, and that is not the window's end
+        set before [armed]
+        frame .rdw.gone2319 ; update idletasks
+        destroy .rdw.gone2319 ; update
+        check "D2319-L4 a widget inside the Results window is destroyed while a pick runs (a row, a button, a pane built again): the window stays and the pick still runs, the canvas still the pick's" \
+            [list $::ARMED [winfo exists .rdw] [rdw::pick_running] [is_pick .drw]] [list 1 1 1 1]
+        tidy19
+    }
+    group S {
+        # the pick's own sheet goes while the Results window stays: its tab
         begin_case ; set ::tabbed_interface 1
         catch {rdw::pick_end} ; catch {destroy .rdw} ; update
+        set before [slots]
         xschem new_schematic create {} $T3 ; update
         rdw::open ; update
-        set a [rdw::pick_start] ; update idletasks
+        set a [list [rdw::pick_start] [xschem get current_win_path] [is_pick .drw]] ; update idletasks
+        set ::CIW {}
         xschem set_modify 0 ; xschem new_schematic destroy .x1.drw {} ; update
-        check "D2319-L3 (what stays as it was) the pick started with its sheet in a second tab, and that tab closed: the Results window stays and the pick stays on the canvas for the tab now in front; it is the window's end that ends a pick" \
-            [list $a [xschem get current_win_path] [winfo exists .rdw] [rdw::pick_running] [is_pick .drw]] [list 1 .drw 1 1 1]
+        set e [list $a [xschem get current_win_path] [winfo exists .rdw] [rdw::pick_running] [is_pick .drw] [expr {[slots] eq $before}] [said]]
+        canvas_click 350 0
+        lappend e [selnames] [rdw::pick_running]
+        check "D2319-S1 the pick started with its sheet in a second tab, and that tab closed while the Results window stays: the pick ends with its tab -- the window stays, no pick runs, the canvas the tabs share is as before the pick, nothing is said -- and the next click on the first tab's sheet is the sheet's own (it selects RD)" \
+            $e [list {1 .x1.drw 1} .drw 1 0 0 1 0 RD 0]
+        tidy19
+        # its separate schematic window
+        begin_case ; set ::tabbed_interface 1
+        catch {rdw::pick_end} ; catch {destroy .rdw} ; update
+        set before [slots]
+        xschem new_schematic create_window {} $T3 ; update ; after 300 ; update
+        set W [xschem get current_win_path]
+        rdw::open ; update
+        set a [list [rdw::pick_start] [expr {$W ne {.drw}}] [is_pick $W] [is_pick .drw]] ; update idletasks
+        set ::CIW {}
+        xschem set_modify 0 ; xschem new_schematic destroy $W {} ; update
+        set e [list $a [xschem get current_win_path] [winfo exists .rdw] [rdw::pick_running] [is_pick .drw] [expr {[slots] eq $before}] [said]]
+        raise . ; update
+        set again [rdw::pick_start] ; update idletasks
+        lappend e [list $again [rdw::pick_running] [is_pick .drw]]
+        rdw::pick_end ; update idletasks
+        lappend e [list [rdw::pick_running] [expr {[slots] eq $before}]]
+        check "D2319-S2 the pick started in a separate schematic window, and that window closed while the Results window stays: the pick ends with its window -- the Results window stays, no pick is on record, the main window's canvas untouched, nothing said; a pick started afterwards takes the main window's canvas and ends as a pick ends" \
+            $e [list {1 1 1 0} .drw 1 0 0 1 0 {1 1 1} {0 1}]
         tidy19
     }
     file delete $T3

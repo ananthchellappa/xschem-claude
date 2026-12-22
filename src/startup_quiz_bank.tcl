@@ -4190,6 +4190,21 @@ startup_quiz::add cad-rdw {
          && [P_has src/cadence_style_rc {rdw::key all}] && [P_has src/cadence_style_rc {rdw::key refresh}]
          && [P_proc ::rdw::key]}
 }
+startup_quiz::add rdw-pick-ends-with-window {
+  type tf  kind shipped  topic {Results Display Window}
+  q   {In the Cadence profile, 1, 2 or 3 pressed with nothing selected lets you click
+       devices to show them in the Results Display Window. Closing that window ends the
+       clicking.}
+  ok  true
+  why {It also ends when the tab or schematic window it was started in is closed, and with
+       Esc, which keeps the window. Before, it outlived the window: the next click on the
+       sheet built the window again. Press the key again to pick once more.}
+  only  {[llength [info commands ::cadence::q_key]] > 0}
+  proof {[P_has src/rdw.tcl {bind .rdw <Destroy> {::rdw::_window_gone %W}}]
+         && [P_body ::rdw::_window_gone {rdw::pick_end}]
+         && [P_body ::rdw::pick_ctx_gone {rdw::pick_end}]
+         && [P_body ::delete_ctx {rdw::pick_ctx_gone}]}
+}
 startup_quiz::add cad-opa {
   type mc  kind howto  topic {OP Analyzer}
   q   {After a run with an operating point, how do you see what a longer L would do to

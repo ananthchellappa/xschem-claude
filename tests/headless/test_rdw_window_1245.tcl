@@ -10568,8 +10568,8 @@ else { set ::ev_precision $RW_EVP_SAVE }
 ## (the minimum is set in exactly one place, derives from the column, and
 ## rdw::build names no literal) and CB8 (rdw::close names the pick nowhere,
 ## the other half of a comment that claimed a misclick on Close "costs nothing
-## at all" -- it costs no DUMPS, and since issue 2319 the pick it ends with
-## the window).  CB9 (the seven controls read back at the window's own
+## at all" -- it costs no DUMPS; since issue 2319 it ends a running pick,
+## which goes with the window).  CB9 (the seven controls read back at the window's own
 ## minimum, the row that would have gone red the day Close landed) and CB10
 ## (the live pick ending at a real press) need a display and are
 ## `live_tk`-gated, deliberately uncounted.  MEASURED: --nogui 204 checks,

@@ -25118,6 +25118,9 @@ proc delete_ctx {context} {
   ## the note that a refused full-screen step left its sentence in this window's status
   ## line (fullscreen_refused) goes with the window
   unset -nocomplain ::fullscreen_refused_up($context)
+  ## issue 2319: a pick of the Results window that was started in this tab or window ends
+  ## with it (rdw::pick_ctx_gone, src/rdw.tcl)
+  if {[llength [info commands ::rdw::pick_ctx_gone]]} { catch {::rdw::pick_ctx_gone $context} }
   if {![info exists has_x]} {return}
   set tctx::tctx $context
   uplevel #0 {

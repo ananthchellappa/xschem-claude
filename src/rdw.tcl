@@ -2897,6 +2897,20 @@ proc rdw::_window_gone {w} {
     catch {rdw::pick_end}
 }
 
+# Issue 2319: the tab or the schematic window a pick was started in goes while
+# this window stays.  The pick stayed: for a tab it went on serving the tab that
+# came to the front, for a separate window it left a record of a pick on a
+# canvas that was gone, which Escape on another sheet did not clear.  The pick
+# ends with its own sheet, as it ends with this window.  `ctx`: the window path
+# of what goes; asked by `delete_ctx` (src/xschem.tcl), which every close of a
+# tab and of a schematic window runs.  Answers 1 where a pick was ended.
+proc rdw::pick_ctx_gone {ctx} {
+    variable pick
+    if {![info exists pick(ctx)] || $pick(ctx) ne $ctx} { return 0 }
+    catch {rdw::pick_end}
+    return 1
+}
+
 proc rdw::close {} {
     if {![rdw::have_tk]} { return {} }
     # Item R3: the remembered selection is a pair of indices into a buffer that
@@ -5634,6 +5648,9 @@ proc rdw::pick_start {} {
         ## above), and the sentence NAMES the list -- so a re-arm that skipped
         ## this would leave the previous list's sentence on the sheet while
         ## every other surface said `summary`.
+        ## Issue 2319: the tab or window of the key that armed the pick last is
+        ## the one the pick ends with (rdw::pick_ctx_gone).
+        catch {set pick(ctx) [xschem get current_win_path]}
         rdw::_hint_start
         return 1
     }
@@ -5646,6 +5663,11 @@ proc rdw::pick_start {} {
     ## back, so resume_all finds nothing to resume.  BELOW the guard above.
     unset -nocomplain pick(suspended)
     rdw::_pick_seize $cv
+    ## Issue 2319: the tab or the schematic window the pick is started in, by
+    ## its window path (a tab's is not its canvas's): the pick ends when that
+    ## one goes (rdw::pick_ctx_gone).
+    set pick(ctx) {}
+    catch {set pick(ctx) [xschem get current_win_path]}
     rdw::_ciw {Results window: click a device to show its operating-point columns; ESC ends. Clicking does not change the selection.} \
         {Click a device; ESC ends (Results window)}
     ## ISSUE 1384 -- THE SHEET SAYS IT TOO.  The CIW line above is a different
