@@ -35,9 +35,14 @@
 ## B  File > `Component browser`: a symbol taken and put down leaves the instance's line
 ##    alone, as its key does; that log given again makes the instance, no chooser left up.
 ## H  the lists of highlighted nets: the key `j` writes no line; the forms that make pins
-##    and labels keep their line and the line of their put-down.
+##    and labels keep their line and the line of their put-down. The key of the labels with
+##    a prefix, Alt-Shift-J, wrote the put-down alone: given again that line put down what
+##    the clipboard of the replaying session held. It writes the form's line as the menu's
+##    entry does, and its log given again makes the label.
 ## J  Simulation > `View last job data` and `View last job errors` show their text and
-##    write no line (the changelog of the hierarchy is one of the entries of M).
+##    write no line (the changelog of the hierarchy is one of the entries of M). They are of
+##    the list by their whole text: an entry of the designer's own that begins like one of
+##    them and does more writes its line.
 source [file join [file dirname [info script]] scratch.tcl]
 
 set fail 0; set npass 0
@@ -102,7 +107,18 @@ check "N4-2374 THE FORMS OF THE HIGHLIGHTED NETS' COMMAND THAT MAKE THINGS ARE N
         [list [ans ::key_line_due {xschem print_hilight_net 0} $d0] [ans ::key_line_due {xschem print_hilight_net 2} $d0] [ans ::key_line_due {xschem print_hilight_net 4} $d0]] \
         [list [ans ::key_line_due action_component_browser $d0] [ans ::key_line_due {xschem print_hilight_net 1} $d0] [ans ::key_line_due {xschem print_hilight_net 3} $d0]]] \
   {{0 0 0} {1 1 1} {0 0 0}}
-if {!$GUI} { puts "skip: K3-2374 H1-2374 B1-2374 B2-2374 J1-2374 the key of a list, the forms that make things, the Component browser's chooser and the last job's texts (no display: no menu and no chooser is built)" }
+set got {}
+foreach t [list \
+    {if {[info exists execute(data,last)]} { xschem wire 0 -500 100 -500 }} \
+    {if {[info exists execute(error,last)]} {} else { xschem wire 0 -500 100 -500 }} \
+    {if { [info exists execute(data,last)] && $execute(data,last) ne {} } { viewdata $execute(data,last) } ; xschem wire 0 -500 100 -500} \
+    "if { \[info exists execute(data,last)\] && \$execute(data,last) ne {} } { viewdata \$execute(data,last) }\nxschem wire 0 -500 100 -500" \
+    {if {[info exists execute(data,last)] || 1} { xschem set_modify 1 }}] {
+  lappend got [list [ans ::menu_pick_shows_window $t] [ans ::menu_pick_begins_gesture $t] [ans ::key_line_due $t $d0]]
+}
+check "N5-2374 A COMMAND THAT ONLY BEGINS LIKE THE SCRIPT OF `View last job data` OR `View last job errors` AND DOES MORE IS NOT OF THE LIST: the script's test with a body that draws a wire; with an empty body and a wire in its other arm; the script's first arm and a wire after it, on the same line and on a second line; the test widened and a body that marks the sheet ({the list; the switch of the menu's wrapper; what a key leaves} for each: not of the list, no gesture, the command)" \
+  $got {{0 0 1} {0 0 1} {0 0 1} {0 0 1} {0 0 1}}
+if {!$GUI} { puts "skip: K3-2374 H1-2374 H2-2374 H3-2374 B1-2374 B2-2374 J1-2374 J2-2374 the key of a list, the forms that make things and the key of the labels with a prefix, the Component browser's chooser, the last job's texts and an entry of the designer's own made from one of them (no display: no menu and no chooser is built)" }
 check "N3-2374 WHAT A KEY LEAVES, BY THE SAME LISTS: nothing for a command that only brings up a window to look at; the command for a command outside the lists; the comment of a door that did nothing where a door said so while the command ran; for a command that brings a placing form up, the comment where it is back with no form and nothing in hand ({Execute TCL command; the tip of the day; a zoom; a zoom with a door that did nothing; the wire label's form, not up})" \
   [list [ans ::key_line_due tclcmd $d0] [ans ::key_line_due startup_quiz::show $d0] [ans ::key_line_due {xschem zoom_full} $d0] \
         [ans ::key_line_due {xschem zoom_full} [expr {[string is integer -strict $d0] ? $d0 - 1 : 0}]] [ans ::key_line_due {xschem add_wire_label} $d0]] \
@@ -283,7 +299,7 @@ set WIRE {xschem wire 0 -700 100 -700}
 set W0 {0 0 100 0} ; set WD {0 -700 100 -700}
 if {[catch {
   ## M, C, P, K: every door of every command, in one session; F: the family's session
-  set rs [child s1 gui [string map [list @ENT@ $ENT @WIRE@ $WIRE] {
+  set rs [child s1 gui [string map [list @ENT@ $ENT @WIRE@ $WIRE @HERE@ $here] {
 foreach {n cmd typed} {@ENT@} {
   set c1 [norm $cmd]
   set before [expr {$n eq {view} ? {xschem select instance R1} : ($n in {hl1 hl3} ? {xschem select wire 0 ; xschem hilight ; xschem unselect_all} : {})}]
@@ -305,6 +321,23 @@ step k_j    {key 106 0} $HI
 step k_acj  {key 106 12} $HI
 step m_pins {pick {xschem print_hilight_net 0} ; put_down} $HI
 step m_labs {pick {xschem print_hilight_net 4} ; put_down} $HI
+# the labels with a prefix: by the key Alt-Shift-J (its lines kept as a log of their own) and
+# by the menu's entry, put down by a click; the answer is {what was in hand; the label of
+# every instance after}
+proc labs {} { set o {} ; for {set i 0} {$i < [xschem get instances]} {incr i} { set l ? ; catch {set l [xschem getprop instance $i lab]} ; lappend o $l } ; return [lsort $o] }
+proc kept {name script before} {
+  fresh
+  catch {uplevel #0 $before} ; update
+  set ::tops0 [tops] ; set ::formsaw {}
+  set n0 [log_size]
+  set rc [catch {uplevel #0 $script} r]
+  pause 350
+  set t [gained $n0]
+  wfile [file join $::d $name.log] "[string trimright $t \n]\nset ::ran_to_end $name"
+  rep [list s $name [expr {$rc ? "raised: [string range $r 0 60]" : $r}] [llength [newtops]] [live $t] [comments $t] [expr {[xschem get ui_state] & ~8}] $::formsaw]
+}
+kept k_ilabs {key 74 9 ; set h_ [put_down] ; list $h_ [labs]} $HI
+step m_ilabs {pick {xschem print_hilight_net 2} ; set h_ [put_down] ; list $h_ [labs]} $HI
 # File > `Component browser`: the resistor taken from the chooser and put down by a click,
 # the chooser closed by its Escape; by the menu's entry (its lines kept as a log of their
 # own), and by Shift-Ins, the engine's own key of the same chooser
@@ -364,6 +397,52 @@ proc pick_label {label} {
 step m_jobdata {pick_label {View last job data}} {set ::execute(data,last) {the data of a job}}
 step m_joberr  {pick_label {View last job errors}} {set ::execute(error,last) {the errors of a job}}
 unset -nocomplain ::execute(data,last) ::execute(error,last)
+# an entry of the designer's own, made from the stock one: it begins like `View last job data`
+# and goes on with a second command. Picked as a hand picks it: a real click on the bar's
+# word and a real click on the entry of the menu that comes; where no real click is to be
+# had, by the entry's own invoke, and the answer says which
+set ::RK [file join {@HERE@} real_keys.py]
+proc rk {args} { catch {exec python3 $::RK $::env(DISPLAY) run {*}$args} r ; return $r }
+proc menubar_win {} {
+  if {[winfo exists .#menubar]} { return .#menubar }
+  foreach w [winfo children .] { if {[winfo class $w] eq {Menu} && ![catch {$w cget -type} t] && $t eq {menubar}} { return $w } }
+  return {}
+}
+proc posted {name} {
+  set c [list .#menubar.#menubar#$name .menubar.$name]
+  set mb [menubar_win] ; if {$mb ne {}} { foreach w [winfo children $mb] { if {[string match *#$name $w]} { lappend c $w } } }
+  foreach m $c { if {[winfo exists $m] && [winfo ismapped $m]} { return $m } }
+  return {}
+}
+proc real_pick {name label} {
+  set mb [menubar_win] ; set i -1
+  if {$mb ne {} && [string match {real_keys: ran*} [rk w:10]]} {
+    set last [$mb index end]
+    for {set k 0} {$k <= $last} {incr k} { if {![catch {$mb entrycget $k -menu} m] && [string match *$name $m]} { set i $k ; break } }
+  }
+  if {$i >= 0} {
+    set x [expr {[winfo rootx $mb] + [$mb xposition $i] + 14}] ; set y [expr {[winfo rooty $mb] + [$mb yposition $i] + 9}]
+    for {set k 0} {$k < 20 && [winfo containing $x $y] ne $mb} {incr k} { catch {raise .} ; update ; after 50 }
+    if {[winfo containing $x $y] eq $mb} {
+      rk m:$x,$y w:120 b:1 w:200 ; update
+      for {set k 0} {$k < 20 && [posted $name] eq {}} {incr k} { update ; after 50 }
+      set m [posted $name]
+      if {$m ne {}} {
+        set j [$m index $label]
+        rk m:[expr {[winfo rootx $m] + 40}],[expr {[winfo rooty $m] + [$m yposition $j] + 9}] w:150 b:1 w:150 ; update
+        for {set k 0} {$k < 20 && [posted $name] ne {}} {incr k} { update ; after 50 }
+        if {[posted $name] eq {}} { return real }
+      }
+      rk k:Escape w:100 ; update
+    }
+  }
+  .menubar.$name invoke $label ; update
+  return invoke
+}
+set MINE {if {[info exists execute(data,last)]} { } ; set ::mine_2374 5}
+.menubar.tools add command -label {Mine 2374} -command $MINE
+step m_mine {set ::mine_2374 0 ; set how_ [real_pick tools {Mine 2374}] ; pause 300 ; list $how_ $::mine_2374}
+catch {.menubar.tools delete {Mine 2374}}
 # the keys of three forms: Shift-B (the header's form, left by its Cancel), `p` (the pin's
 # placing form), `l` (the wire label's placing form)
 step k_hdr    { set ::lf_timer [after 300 {leave_form 0}] ; key 66 1 ; after cancel $::lf_timer ; set ::r_ key }
@@ -446,13 +525,34 @@ leave
   }
   check "H1-2374 THE FORMS THAT MAKE THINGS KEEP THEIR LINE: Create pins from highlight nets and Create labels from highlight nets, picked in the menu and put down by a click, write the engine's line of the form and then the line of the put-down, two lines ({a thing was in hand; the windows that came; the first line; the second is a paste at a point; how many lines} of each)" \
     $got [list [list 1 0 {xschem print_hilight_net 0} 1 2] [list 1 0 {xschem print_hilight_net 4} 1 2]]
+  set got {}
+  foreach n {k_ilabs m_ilabs} {
+    set v [s_of $rs $n 2 4] ; set l [lindex $v 2]
+    lappend got [list [expr {[lindex $v 0 0] ni {0 {}}}] [lindex $v 0 1] [lindex $v 1] [lindex $l 0] [regexp {^xschem paste -?[0-9.]+ -?[0-9.]+$} [lindex $l 1]] [llength $l]]
+  }
+  set KLABS [lindex $got 1 1]
+  check "H2-2374 THE KEY OF THE LABELS WITH A PREFIX WRITES THE FORM'S LINE, AS THE MENU'S ENTRY DOES: Alt-Shift-J with a net highlighted, the label put down by a click, writes the engine's line of the form and then the line of the put-down, two lines, and leaves the sheet the menu's entry `Create labels with 'i' prefix from highlight nets` leaves ({a thing was in hand; the label of every instance after; the windows that came; the first line; the second is a paste at a point; how many lines} of the key; of the menu's entry; a label was made)" \
+    [list [lindex $got 0] [expr {[lindex $got 0] eq [lindex $got 1]}] [lindex $got 1 0] [lrange [lindex $got 1] 2 end] [expr {[llength $KLABS] == 2 && [string match i* [lindex $KLABS 1]]}]] \
+    [list [list 1 $KLABS 0 {xschem print_hilight_net 2} 1 2] 1 1 [list 0 {xschem print_hilight_net 2} 1 2] 1]
 
   ## B: File > Component browser
   set vm [s_of $rs m_cbtake 2 4] ; set lm [lindex $vm 2] ; set lk [lindex [s_of $rs k_cbtake 2 4] 2]
   check "B1-2374 A SYMBOL TAKEN FROM File > `Component browser` AND PUT DOWN LEAVES THE INSTANCE'S LINE ALONE: no line of the chooser's opening, the instance's line first, and the same lines as the chooser's own key Shift-Ins leaves ({the symbol was in hand, the instances after; the windows left up; where the opening's line stands; the first line is the instance's; the lines are the key's})" \
     [list [lindex $vm 0] [lindex $vm 1] [lsearch -exact $lm action_component_browser] [regexp {^xschem instance \S*res\.sym } [lindex $lm 0]] [expr {$lm ne {} && $lm eq $lk}]] \
     [list {1 2} 0 -1 1 1]
-  set AGAINB [string map [list @CB@ [file join $S s1 m_cbtake.log]] {
+  set AGAINB [string map [list @CB@ [file join $S s1 m_cbtake.log] @KI@ [file join $S s1 k_ilabs.log]] {
+# the log of the key of the labels with a prefix given again, the wire's net highlighted first
+# as the session had it: {answer; the last line reached; the label of every instance; what
+# is in hand}
+proc again_labs {name p} {
+  fresh
+  catch {xschem select wire 0 ; xschem hilight ; xschem unselect_all} ; update
+  set rc [catch {replay_action_log_run $p} r]
+  if {$::GUIC} { pause 500 } else { update }
+  set o {} ; for {set i 0} {$i < [xschem get instances]} {incr i} { set l ? ; catch {set l [xschem getprop instance $i lab]} ; lappend o $l }
+  rep [list r $name [expr {$rc ? "raised" : $r}] [expr {[info exists ::ran_to_end] && $::ran_to_end eq $name}] [lsort $o] [expr {[xschem get ui_state] & ~8}]]
+}
+again_labs k_ilabs {@KI@}
 proc again_made {name p} {
   fresh
   if {$::GUIC} { set ::tops0 [tops] }
@@ -469,10 +569,16 @@ leave
   set qb [child q2 nogui $AGAINB]
   check "B2-2374 THAT LOG GIVEN AGAIN MAKES THE INSTANCE AND BRINGS NO CHOOSER UP, with a display and with none: it runs to its last line ({answer; the last line reached; the windows that came; the instances; what is in hand} with a display; with none)" \
     [list [lindex $rb 0] [r_of $rb m_cbtake] [lindex $qb 0] [r_of $qb m_cbtake]] [list 0 {1 1 {} 2 0} 0 {1 1 {} 2 0}]
+  check "H3-2374 THE LOG OF THE KEY OF THE LABELS WITH A PREFIX, GIVEN AGAIN, MAKES THE LABEL THE SESSION MADE, with a display and with none: it runs to its last line, the sheet holds the label with its prefix and nothing is in hand (the put-down alone, as the key left it, put down what the clipboard of the replaying session held) ({answer; the last line reached; the label of every instance; what is in hand} with a display; with none)" \
+    [list [r_of $rb k_ilabs] [r_of $qb k_ilabs]] [list [list 1 1 $KLABS 0] [list 1 1 $KLABS 0]]
 
   ## J: the texts of the last job
   check "J1-2374 Simulation > `View last job data` AND `View last job errors` SHOW THE TEXT A JOB LEFT AND WRITE NO LINE: each is of the one list by its command as the menu holds it, brings a `View data` window up and leaves no live line ({the list's answer for the entry's command; the windows that came; the live lines} of each)" \
     [list [s_of $rs m_jobdata 2 4] [s_of $rs m_joberr 2 4]] [list {1 1 {}} {1 1 {}}]
+  set vm [s_of $rs m_mine 2 4]
+  if {[lindex $vm 0 0] ne {real}} { puts "note: J2-2374 the entry was picked by its own invoke, not by a real click ([lindex $vm 0 0]: no real click was to be had on this display)" }
+  check "J2-2374 AN ENTRY OF THE DESIGNER'S OWN THAT BEGINS LIKE `View last job data` AND GOES ON WITH A SECOND COMMAND WRITES ITS LINE: added to the Tools menu and picked by a click on the bar and a click on the entry, its command is carried out and the log holds it whole (the list took every command that began like the stock script, so the pick wrote nothing) ({the second command ran; the windows that came; the live lines})" \
+    [list [lindex $vm 0 1] [lindex $vm 1] [lindex $vm 2]] [list 5 0 [list {if {[info exists execute(data,last)]} { } ; set ::mine_2374 5}]]
 
   check "L4-2374 THE LAUNCH WITH AN EMPTY NAME IS THE BARE LAUNCH (`xschem library_manager {}`, run as a script or a key of the designer's own runs it where no cell is named): the manager comes up and no line is written ({run; the windows that came; the live lines})" \
     [s_of $rs e_libmgr 2 4] [list run 1 {}]

@@ -72,6 +72,10 @@ Schematic-state (3):
    :5316. Partial-funnel: the routed inner `xschem merge` DROP logs, the initiating
    verb line does not (receipt 21 has the anatomy). Blocked on the interp-visible
    suppress-scope pattern (Refactor B defer note).
+   **Since issue 2374** this key writes the form's line: it is carried out through the
+   command (`xschem print_hilight_net 2`, called from `handle_key_press()`), whose arm of
+   the dispatcher writes the line, outside `print_hilight_net()`; the count above and
+   every figure of this section stand as the record of July.
 3. **`Ctrl+Shift+N` → `tcleval("xschem clear symbol")`** (callback.c:5560-5564) —
    empties the window to a blank symbol. `readonly_block()` at :5562. The scheduler
    `clear` branch (scheduler.c:2481-2492 → `clear_schematic()`) has NO log for ANY

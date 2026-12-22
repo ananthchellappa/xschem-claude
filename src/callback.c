@@ -10381,7 +10381,12 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
       if(SET_MODMASK ) { /* create labels with i prefix from hilight nets */
         if(xctx->semaphore >= 2) break;
         if(readonly_block()) break;
-        print_hilight_net(2);
+        /* issue 2374: carried out THROUGH the command, as the keys of the two sibling forms
+         * are (Ctrl-J and Alt-J, rows of the binding table), so that the command's own arm
+         * writes the form's line. Called here directly the key wrote none: the paste that
+         * puts the labels down stood alone in the session log, and given again it put down
+         * whatever the clipboard of the replaying session held. */
+        tcleval("xschem print_hilight_net 2");
       }
       break;
 

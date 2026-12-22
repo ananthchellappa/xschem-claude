@@ -1103,11 +1103,24 @@ proc ::menu_pick_begins_gesture {cmd} {
 # that make things (the dispatcher's print_hilight_net arm, scheduler.c).
 # And three texts of the Simulation menu: `Changelog from current hierarchy`, `View last
 # job data` and `View last job errors`. Each shows a text in a `View data` window, or says
-# that there is none. The last two are scripts of the menu itself and are known by their
-# head. Given again the changelog's line left its window up with nobody at it, and the other
-# two showed what the replaying session's own last job had left.
+# that there is none. Given again the changelog's line left its window up with nobody at it,
+# and the other two showed what the replaying session's own last job had left.
+# The last two are scripts of the menu itself (the Simulation menu, xschem.tcl) and are
+# taken by their WHOLE text, their blanks made one, as every other member is: a command that
+# only begins like one of them and does more (an entry of the designer's own made from the
+# stock one, with a second command after it or another body) is no member, and its pick
+# writes its line. The two texts stand here a second time: where the menu's script changes
+# and this copy does not, the entry writes its line again and the suite of the issue says so.
 proc ::menu_pick_shows_window {cmd} {
-  return [regexp {^\s*(xschem\s+(view_prop|library_manager|print_hilight_net\s+[13])|action_component_browser|viewdata\s+\[list_hierarchy\]|if\s*\{\s*\[info exists execute\((data|error),last\)\].*|calc::open|rdw::open|list_running_cmds|show_bindkeys|show_keybindings_help|startup_quiz::show|net_hilight_style_editor|tclcmd|select_layers\s+xschem\s+redraw)\s*$} $cmd]
+  if {[regexp {^\s*(xschem\s+(view_prop|library_manager|print_hilight_net\s+[13])|action_component_browser|viewdata\s+\[list_hierarchy\]|calc::open|rdw::open|list_running_cmds|show_bindkeys|show_keybindings_help|startup_quiz::show|net_hilight_style_editor|tclcmd|select_layers\s+xschem\s+redraw)\s*$} $cmd]} { return 1 }
+  set c [regsub -all {\s+} [string trim $cmd] { }]
+  foreach {slot said} {
+    data  {No last job data: no job has run yet, or the last one wrote none.}
+    error {No last job errors: no job has run yet, or the last one reported none.}
+  } {
+    if {$c eq "if { \[info exists execute($slot,last)\] && \$execute($slot,last) ne {} } { viewdata \$execute($slot,last) } else { catch { ::xschem::notify {$said} } }"} { return 1 }
+  }
+  return 0
 }
 
 # issue 2373: A PICK THAT IS BACK WITH A THING IN HAND, OR WITH ITS PLACING FORM UP, WRITES NO

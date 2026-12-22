@@ -127,8 +127,30 @@ editor, a net sent from the Results window), or is no line at all.
 9. **Three texts of the Simulation menu** are of the list: `Changelog from current
    hierarchy` (`viewdata [list_hierarchy]`, row `M1-2374`), `View last job data` and `View
    last job errors` (row `J1-2374`). The last two are scripts of the menu itself, with no
-   name of their own: the list knows them by their head. None has a row in the palette
-   or a key.
+   name of their own: the list takes each by its WHOLE text, its blanks made one, as it
+   takes every other member. A command that only begins like one of them and does more
+   (an entry of the designer's own made from the stock one, with a second command after it
+   or another body) is no member and its pick writes its line (rows `N5-2374`,
+   `J2-2374`). The first cut took every command with the script's head, whatever followed:
+   such an entry of one's own ran and left no line. The two texts stand in the list a
+   second time; row `J1-2374` asks the list with the command as the bar holds it, so a
+   change of the menu's script that the list does not follow goes red there. The way not
+   taken: two named procs listed by name, which would change what the two entries of the
+   menu hold. None has a row in the palette or a key.
+10. **The key of the labels with a prefix, Alt-Shift-J**, is carried out through the
+   command (`xschem print_hilight_net 2`), as the keys of its two sibling forms are (Ctrl-J,
+   Alt-J), so the engine's arm of that command writes the form's line by its one rule
+   (`handle_key_press()`, `src/callback.c`; the two gates before it, the nested key and
+   the read-only sheet, stand where they stood). Before, the engine called the form itself
+   and the key wrote no line of it: the log held the paste of the put-down alone, and given
+   again that line put down what the clipboard of the replaying session held (nothing
+   where it was empty, a label without its prefix after labels were made by Alt-J, a
+   resistor after one was copied). Now the key writes what the menu's entry writes: the
+   form's line and the paste; the form's line and `xschem abort_operation 1` where it is
+   given up by Escape; the form's line and `xschem undo` where `u` is pressed with the
+   labels in hand (it left the comment of a start that is not in the log). What is put
+   down, the selection after and what an undo takes back are as they were (rows
+   `H2-2374`, `H3-2374`).
 
 ## The doors, before and now
 
@@ -148,6 +170,7 @@ editor, a net sent from the Results window), or is no line at all.
 | `action_component_browser` | the command -> none | none -> none | Shift-Ins, Ctrl-I (the engine's own): none -> none | as typed -> as typed |
 | `xschem print_hilight_net 1` | the engine's line -> none | the engine's line -> none | `j`: the engine's line -> none | the engine's line -> as typed (the same text) |
 | `xschem print_hilight_net 3` | the engine's line -> none | the engine's line -> none | Alt-Ctrl-J (the engine's own): none -> none | the engine's line -> as typed (the same text) |
+| `xschem print_hilight_net 2` (a form that makes things: its line stays) | the engine's line -> the same | (a row; not driven) | Alt-Shift-J (the engine's own): none -> the engine's line | the engine's line -> the same |
 | `viewdata [list_hierarchy]` | the command -> none | (no row) | (no key) | as typed -> as typed |
 | the scripts of `View last job data` and `View last job errors` | the script -> none | (no row) | (no key) | (not typed) |
 
@@ -207,11 +230,13 @@ How a pick that writes no line sits with the rules of the typed doors and of the
   a display and with none. It is the same command and the same entry of the list; no row
   drives it. What that chooser's own buttons do (`Open`, `Open in new Window / Tab`, `Save
   current window`, `Delete`) writes what it wrote (read, not driven).
-- **The key Alt-Shift-J** (labels with a prefix from the highlighted nets) is carried out
-  by the engine itself and writes no line of the form: the log holds the paste's line
-  alone, and given again nothing is put down, with a display and with none. The menu's
-  entry of the same form writes `xschem print_hilight_net 2` before the paste and replays
-  right. Older (the keys of issue 0068); not built.
+- **A typed text whose first command is a form of the highlighted nets that makes things**
+  (`xschem print_hilight_net 0`, `2` or `4`, then a second command, typed in the Command
+  window in one text) is of the same kind as the launch that names a cell: the engine's
+  line of the form stands for the whole text, and the second command is carried out and
+  is in no line. The same before this issue; not built.
+- **A log of the key Alt-Shift-J written before this change** holds the paste's line
+  alone and puts down what the clipboard of the replaying session holds.
 - **Entries that show something and stay outside the list**, read against the menu bar,
   the sheet's right-click menu and the palette's rows:
   - Symbol > `Check pin names` (`xschem check_pin_names`) keeps its line. It is a check:
@@ -220,9 +245,22 @@ How a pick that writes no line sits with the rules of the typed doors and of the
     a display and with none (measured on a clean sheet).
   - View > Show / Hide > `Show ERC Info window` is a tick: the log holds the setting's
     value (issue 2327), and a replay shows or hides the window as the session had it.
-  - Tools > `OP Analyzer`, `Show in Signal Browser` and `Launch ASE-L` open a tool's own
-    window and are of no list (read): nothing was picked here, because a pick of a tool
-    could start a simulator, so what they write was not measured.
+  - Tools > `Show in Signal Browser` and `Launch ASE-L` open a tool's own window and are
+    of no list. Picked on a sheet that is under no registered library, nothing comes up:
+    the log holds the note that the file is under no registered library and then the
+    entry's command, and given again the line says the same, brings nothing up and the
+    replay goes on, with a display and with none. On a sheet under a registered library
+    the tool's window would open: not measured, because the tool's code holds a question
+    to the simulator's executable and no simulator may be started from a probe. Tools >
+    `OP Analyzer` was not picked for the same reason.
+  - Simulation > `Utile Stimuli Editor (GUI)` and `Configure simulators and tools`
+    (`simconf`) bring up a tool one works in, not a window to look at, and keep their
+    line. Given again with a display the line brings the window up with nobody at it;
+    with NO display the replay ENDS at that line, and what the session did after it is
+    not done (measured for both). Not built here.
+  - The entries that start a program keep their line too (read, not picked: a program
+    would start): Simulation > `Shell [simulation path]` and `Edit Netlist`, Waves >
+    `External viewer` and the two entries that send to a viewer.
   - The palette's row of `Visible layers` holds its command with a semicolon, which the
     list does not know; it writes no line all the same (a window came while it ran).
   - The right-click menu holds no such entry: `Insert symbol` is the engine's own start
@@ -272,6 +310,15 @@ How a pick that writes no line sits with the rules of the typed doors and of the
   given again makes the instance and brings no chooser up, with a display and with none;
   `J1-2374` Simulation > `View last job data` and `View last job errors`, with a text where
   a job leaves one, bring their `View data` window up and write no line.
+- The job entries by their whole text, and the key of the labels with a prefix: `N5-2374`
+  (every arm) five commands that begin like a job entry's script and do more are not of the
+  list, the wrapper's switch says no gesture and a key leaves the command; with a display
+  `J2-2374` an entry of one's own added to the Tools menu, made from the stock script with
+  a second command after it and picked by a real click on the bar and on the entry, runs
+  and writes its line whole; `H2-2374` Alt-Shift-J with the label put down writes the
+  form's line and the paste's, and leaves the sheet the menu's entry of the form leaves;
+  `H3-2374` that log given again makes the label with its prefix, with a display and with
+  none.
 - Rows of other suites that held an old line and were changed: `R2192-L11`
   (`test_given_up_doors_leave_comment_2192`: Properties > `View` under a form writes no
   line), `AL10` and the new `AL10b` (`test_action_log_libmgr`: the bare launch writes none,
