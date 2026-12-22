@@ -73,14 +73,16 @@ editor, a net sent from the Results window), or is no line at all.
    bare arm is gone from the `library_manager` branch (`src/scheduler.c`). The start's
    launch, the menu's entry and a key bound to the command leave none; the form that names
    a cell (`xschem library_manager {lib cell}`) keeps its line. A name that is EMPTY names
-   no cell and is the bare launch (`xschem library_manager {}`, which a key or a script
-   gives as `xschem library_manager [xschem get_inst_lcv]` where the inner command answers
-   nothing): it wrote `xschem library_manager {}` and writes no line now (row `L4-2374`);
-   what the launch does with an empty name is what it did.
+   no cell and is the bare launch (`xschem library_manager {}`, reached only by a script of
+   the designer's own that hands an empty string): it wrote `xschem library_manager {}` and
+   writes no line now (row `L4-2374`); what the launch does with an empty name is what it
+   did.
    **A typed text whose first command is the bare launch and whose second does something**
    (`xschem library_manager ; xschem wire 0 -500 100 -500`) is written as typed now. Before,
    the engine's line stood for the whole text: the log held `xschem library_manager` alone,
-   the wire was drawn and was in no line, and the log given again drew no wire.
+   the wire was drawn and was in no line, and the log given again drew no wire. Now the log
+   given again draws the wire, with a display (the manager comes up) and with none (row
+   `C2-2374`).
 6. **A line typed in the Command window is written as typed**, for every one of them, and
    given again it does what it did (it brings the window up). That is the rule for every
    typed line, and nothing was changed for it.
@@ -176,6 +178,8 @@ How a pick that writes no line sits with the rules of the typed doors and of the
   key leaves by the lists.
 - With a display: `M1-2374` each of the eleven entries picked: its window comes and no
   line is written; `C1-2374` the same line typed in the Command window is written as typed;
+  `C2-2374` one typed text of the bare launch and a wire is written as typed, and its log
+  given again draws the wire, with a display and with none;
   `P1-2374` the palette's row; `K1-2374` the keys Ctrl-Shift-Q, `/` and `=`; `K2-2374`
   Shift-B with the header's form left, `p` and `l`; `F1-2374` a session that picked every
   entry and then typed a wire: the log holds the wire's line alone; `L1-2374` a start that

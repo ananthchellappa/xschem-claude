@@ -18,7 +18,8 @@
 ##    palette's row, and what a key leaves.
 ## M  with a display, in a second xschem with a session log of its own: each entry picked
 ##    brings its window up and writes no line; C the same line typed in the Command window
-##    is written as typed; P the Command palette's row writes no line; K the keys.
+##    is written as typed, and so is one text of the bare launch and a second command, whose
+##    log given again does the second; P the Command palette's row writes no line; K the keys.
 ## F  a session that picked every entry and then typed a wire: its log holds the wire's line
 ##    alone; R that log given to a fresh xschem with a display, Q with none.
 ## L  a start that opens the Library Manager writes no line; its log given again; the launch
@@ -85,7 +86,7 @@ check "N3-2374 WHAT A KEY LEAVES, BY THE SAME LISTS: nothing for a command that 
   {0 0 1 2 2}
 
 if {!$GUI} {
-  puts "skip: M1-2374 C1-2374 P1-2374 K1-2374 K2-2374 F1-2374 R1-2374 Q1-2374 L1-2374 L2-2374 L3-2374 L4-2374 T1-2374 T2-2374 a pick of the menu bar and a key (no display: no menu is built)"
+  puts "skip: M1-2374 C1-2374 C2-2374 P1-2374 K1-2374 K2-2374 F1-2374 R1-2374 Q1-2374 L1-2374 L2-2374 L3-2374 L4-2374 T1-2374 T2-2374 a pick of the menu bar and a key (no display: no menu is built)"
   t_finish
 }
 
@@ -277,8 +278,7 @@ step k_hdr    { set ::lf_timer [after 300 {leave_form 0}] ; key 66 1 ; after can
 step k_hdra   { set ::lf_timer [after 300 {answer_form {a header of 2374} 0}] ; key 66 1 ; after cancel $::lf_timer ; set ::r_ [xschem get header_text] }
 step k_pin    {key 112 0}
 step k_label  {key 108 0}
-# the launch with an EMPTY name, as a script or a key of the designer's own gives it where the
-# command that should name the cell answers nothing
+# the launch with an EMPTY name, as a script of the designer's own hands it
 step e_libmgr {xschem library_manager {} ; set ::r_ run}
 # THE FAMILY: every entry picked, its window left up, then a wire typed in the Command window
 fresh
@@ -299,6 +299,12 @@ ciw_type calc::open ; pause 200
 ciw_type {@WIRE@}
 wfile [file join $d typed.log] "[string trimright [gained $n0] \n]\nset ::ran_to_end typed"
 rep [list typed [live [gained $n0]]]
+# ONE typed text of two commands: the bare launch of the Library Manager, then a wire
+fresh
+set n0 [log_size]
+ciw_type {xschem library_manager ; @WIRE@} ; pause 200
+wfile [file join $d two.log] "[string trimright [gained $n0] \n]\nset ::ran_to_end two"
+rep [list two [live [gained $n0]] [wl]]
 rep [list end $::bgerrs]
 leave
 }]]
@@ -342,10 +348,11 @@ leave
     [s_of $rs e_libmgr 2 4] [list run 1 {}]
 
   ## R, Q: the logs given again, with a display and with none
-  set AGAIN [string map [list @FAM@ [file join $S s1 fam.log] @START@ [file join $S l1 start.log] @TYPED@ [file join $S s1 typed.log]] {
+  set AGAIN [string map [list @FAM@ [file join $S s1 fam.log] @START@ [file join $S l1 start.log] @TYPED@ [file join $S s1 typed.log] @TWO@ [file join $S s1 two.log]] {
 again fam {@FAM@}
 again start {@START@}
 again typed {@TYPED@}
+again two {@TWO@}
 rep [list end $::bgerrs]
 leave
 }]
@@ -364,6 +371,9 @@ leave
     [r_of $rq start] [list 1 1 {} {*}$SHEET]
   check "T2-2374 A TYPED OPENING GIVEN AGAIN WITH NO DISPLAY ENDS THE REPLAY AT ITS LINE (the issue's Limits): the log of `calc::open` typed and then a wire: the last line is not reached and the wire is not drawn ({answer; the last line reached; the windows that came; the wires; the sheet's mark; what is in hand})" \
     [r_of $rq typed] [list 0 0 {} [list $W0] 0 0]
+  check "C2-2374 ONE TYPED TEXT OF THE BARE LAUNCH AND A SECOND COMMAND IS WRITTEN AS TYPED (the launch of the Library Manager, a semicolon and a wire, typed in the Command window): the log holds the text and the wire is drawn; that log given again draws the wire, with a display (the manager comes up) and with none ({the live lines; the wires} of the session; {answer; the last line reached; the windows that came; the wires; the sheet's mark; what is in hand} of the log given again with a display; the same with none)" \
+    [list [v_of $rs two] [r_of $rr two] [r_of $rq two]] \
+    [list [list [list "xschem library_manager ; $WIRE"] [lsort [list $W0 $WD]]] [list 1 1 libmgr {*}$SHEET] [list 1 1 {} {*}$SHEET]]
 } e]} {
   check "M-2374 C-2374 P-2374 K-2374 F-2374 L-2374 R-2374 Q-2374 T-2374 the rows on the display ran to their end" $e {}
 }

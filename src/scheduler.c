@@ -11452,9 +11452,9 @@ static int xschem_cmds_l(Tcl_Interp *interp, int argc, const char *argv[], int *
      *   nothing a session does needs it up (what is done in the manager writes its own
      *   lines). Typed in the Command window the line is written as typed, by that window. The
      *   form that names a cell keeps its line: it says which cell was looked for. A name
-     *   that is EMPTY names no cell (`xschem library_manager [xschem get_inst_lcv]` where the
-     *   inner command answers nothing): it is the bare opening for libmgr::open, and it
-     *   writes no line either (it wrote `xschem library_manager {}`). */
+     *   that is EMPTY names no cell (reached only by a script of the designer's own that
+     *   hands an empty string): it is the bare opening for libmgr::open, and it writes no
+     *   line either (it wrote `xschem library_manager {}`). */
     else if(!strcmp(argv[1], "library_manager"))
     {
       if(has_x) {
