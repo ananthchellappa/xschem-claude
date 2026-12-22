@@ -1108,8 +1108,30 @@ proc ::menu_pick_begins_gesture {cmd} {
 # the log is for that pick what it was. Given again the label's opening takes the label in
 # hand and the next line of the log ends it; the text's and the image's opening stand at
 # their form, a stop that is seen.
+# NOT WHERE THE COMMAND GIVEN AGAIN LETS NO SELECTION GO (menu_pick_opens_for_mark). The mark
+# the engine answers for can be an earlier start's (a label by its key, given up: no line
+# since), and the command is written for the mark's sake only where its opening lets a
+# selection go when it is given again. `xschem add_symbol_pin` and `xschem add_wire_label`
+# open their placing form and let nothing go; `xschem merge` lets the selection go when a
+# file was taken, not when its chooser was left. For these the command would only bring the
+# form up again at a replay, which then acted on the selection all the same: they leave what
+# they leave with no such mark (no line with the placing form up, the comment of a door that
+# did nothing for Merge back with nothing in hand).
 proc ::menu_pick_places {cmd} {
   return [regexp {^\s*xschem\s+(place_text|add_image|merge|net_label\s+[0-3]|add_symbol_pin|add_wire_label)\s*$} $cmd]
+}
+## 1: the entry's command is written for the sake of a mark that gets no line of the engine
+## (lg: menu_pick_let_go, read when the command is back). By what the command's opening does
+## when it is given again: the pin's and the wire label's command let no selection go; Merge
+## lets one go only where it is back with a thing in hand (menu_pick_holds). Read by the
+## menu's wrapper and by the palette's line (menu_invoke_logged, palette_line_due).
+proc ::menu_pick_opens_for_mark {cmd lg} {
+  if {$lg != 2 || ![::menu_pick_places $cmd]} { return 0 }
+  switch -- [lindex $cmd 1] {
+    add_symbol_pin - add_wire_label { return 0 }
+    merge { return [::menu_pick_holds $cmd] }
+  }
+  return 1
 }
 ## what such a pick is back with: 1 a thing in hand (the window's ui_state, the selection's
 ## bit left out) or the command's own placing form up; 0 nothing
@@ -1483,10 +1505,11 @@ proc ::menu_invoke_logged {w real args} {
     } elseif {[::menu_pick_places $cmd]} {
       ## issue 2373: a pick that is back with a thing in hand or with its placing form up
       ## writes no line and ends the wait for one; back with nothing, it leaves the comment
-      ## of a door that did nothing (menu_pick_places). Where it let a selection go that the
-      ## engine writes no line for, its command as before this issue: not where the line of
+      ## of a door that did nothing (menu_pick_places). Where a selection was let go that the
+      ## engine writes no line for and the command given again lets one go
+      ## (menu_pick_opens_for_mark), its command as before this issue: not where the line of
       ## what it ended was written, which lets that selection go
-      if {$lg == 2 && !$said} {
+      if {!$said && [::menu_pick_opens_for_mark $cmd $lg]} {
         catch {xschem log_action $cmd}
       } elseif {[::menu_pick_holds $cmd]} {
         catch {xschem log_action -reset inside}
@@ -1926,9 +1949,10 @@ proc ::palette_line_due {note row cmd {lg 0}} {
     set l [string trim $l]
     if {$l ne {}} { return 0 }
   }
-  ## issue 2373: a command of the list that let a selection go for which the engine writes
-  ## no line (lg: menu_pick_let_go) leaves its own command, as a pick of its menu entry does
-  if {$lg == 2} { return 1 }
+  ## issue 2373: a command of the list, where a selection was let go for which the engine
+  ## writes no line (lg: menu_pick_let_go) and the command given again lets one go, leaves
+  ## its own command, as a pick of its menu entry does (menu_pick_opens_for_mark)
+  if {[::menu_pick_opens_for_mark $cmd $lg]} { return 1 }
   if {[::palette_line_door_did_nothing $doors0]} { return 2 }
   if {[::menu_pick_begins_gesture $cmd]} { return 0 }
   ## issue 2373: a command that takes a thing in hand or brings its placing form up leaves

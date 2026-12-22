@@ -23,7 +23,9 @@
 ## G  Tools > `Grab screen area` keeps its line
 ## W  beside a SEPARATE schematic window: a pick that let a selection go keeps its opening
 ##    line (the engine writes no line of a selection let go there), by the menu's entry and
-##    by the palette's row; the same sessions with tabs alone are rows of D and K
+##    by the palette's row; the same sessions with tabs alone are rows of D and K. Not for
+##    the sake of a mark that an earlier start left where the command given again lets no
+##    selection go (Merge left, the pin's and the wire label's form)
 ## F  a start TYPED in the Command window and then a pick of the list: the pick says that it
 ##    ended the start, and the replay is the session
 ## T  the same commands typed in the Command window are written as typed
@@ -241,7 +243,7 @@ if {$::GUIC} {
   }
   proc esc {x y} { lassign [scr $x $y] sx sy ; xschem callback .drw 6 $sx $sy 0 0 0 0 ; xschem callback .drw 2 $sx $sy 65307 0 0 0 ; catch {update} ; pause 200 }
   # a key of the sheet there, by its keysym
-  proc key {x y sym} { lassign [scr $x $y] sx sy ; xschem callback .drw 6 $sx $sy 0 0 0 0 ; xschem callback .drw 2 $sx $sy $sym 0 0 0 ; catch {update} ; pause 200 }
+  proc key {x y sym {state 0}} { lassign [scr $x $y] sx sy ; xschem callback .drw 6 $sx $sy 0 0 0 0 ; xschem callback .drw 2 $sx $sy $sym 0 0 $state ; catch {update} ; pause 200 }
   # an entry picked inside another entry's wait: the lines the log gained by it, in short
   proc inner {key} {
     lassign [dict get $::ENT $key] menu label
@@ -534,6 +536,9 @@ step d_lab2_esc_del   { ciw_type {xschem select instance R1} ; pick lab2 ; hover
 step d_text_left_del  { ciw_type {xschem select instance R1} ; pick text cancel ; ciw_type {xschem delete} }
 step d_image_left_del { ciw_type {xschem select instance R1} ; pick image cancel ; ciw_type {xschem delete} }
 step d_merge_left_sel { ciw_type {xschem select instance R1} ; pick merge cancel }
+step d_key_lab_esc_del    { ciw_type {xschem select instance R1} ; hover 480 -100 ; key 480 -100 112 4 ; esc 480 -100 ; note [list [hand] [sel] [sofar]] ; pick lab0 ; hover 480 -100 ; esc 480 -100 ; ciw_type {xschem delete} }
+step d_key_merge_left_del { ciw_type {xschem select instance R1} ; hover 480 -100 ; key 480 -100 112 4 ; esc 480 -100 ; pick merge cancel ; ciw_type {xschem delete} }
+step d_key_pin_closed_del { ciw_type {xschem select instance R1} ; hover 480 -100 ; key 480 -100 112 4 ; esc 480 -100 ; pick pin ; note [winfo exists .addpin] ; closew .addpin ; catch {update} ; ciw_type {xschem delete} }
 rep [list end $::bgerrs]
 leave
 }]
@@ -574,6 +579,11 @@ leave
   check "D11-2373 WITH TABS ALONE, R1 SELECTED BEFORE THE PICK AND `xschem delete` TYPED AFTER IT (a net wire label and an input port given up by Escape, the text's form and the image's chooser left): the engine's line of the selection let go stands in the log, no opening line does, and R1 is kept ({the lines; in hand; the sheet; the selection; the devices} of each)" $got $exp
   check "D12-2373 File > `Merge` LEFT WITH R1 SELECTED: Merge keeps the selection, so the selection's bit is up when the command is back; nothing is in hand all the same, and the log holds the comment of a door that did nothing ({the form; -; the lines; in hand; the sheet; the selection})" \
     [s_of $rd d_merge_left_sel 3 8] [list {{Merge file}} {} [list $SELR1 [declined merge]] 0 {0 2 1 0} R1]
+  set got {} ; set exp {}
+  foreach {n mid} [list d_key_lab_esc_del {} d_key_merge_left_del [list [declined merge]] d_key_pin_closed_del {}] {
+    lappend got [s_of $rd $n 5 9] ; lappend exp [list [list $SELR1 $START {*}$mid $DEL] 0 {0 2 1 0} {} {R1 R2}]
+  }
+  check "D13-2373 WITH TABS ALONE, A MARK THAT AN EARLIER START LEFT (R1 selected, a net label by its key Ctrl-P given up by Escape: no line since), THEN A PICK OF THE LIST AND `xschem delete` (the label by the menu's entry, given up; Merge's form left; the pin's form closed): the engine's line of the selection let go stands before what the pick leaves, no opening line does, and R1 is kept ({the lines; in hand; the sheet; the selection; the devices} of each)" $got $exp
 
   ## W: beside a separate schematic window
   set rw [child w1 gui {
@@ -586,6 +596,12 @@ step w_k_lab0_esc_del { ciw_type {xschem select instance R1} ; palette lab0 ; ho
 step w_lab0_esc_nosel { pick lab0 ; hover 480 -100 ; esc 480 -100 }
 step w_merge_left_sel { ciw_type {xschem select instance R1} ; pick merge cancel }
 step w_move_lab_esc_del { ciw_type {xschem select instance R1} ; ciw_type {xschem move_objects} ; hover 300 100 ; pick lab0 ; hover 480 -100 ; esc 480 -100 ; ciw_type {xschem delete} }
+step w_move_k_lab_esc_del { ciw_type {xschem select instance R1} ; ciw_type {xschem move_objects} ; hover 300 100 ; palette lab0 ; hover 480 -100 ; esc 480 -100 ; ciw_type {xschem delete} }
+step w_key_lab_esc_del    { ciw_type {xschem select instance R1} ; hover 480 -100 ; key 480 -100 112 4 ; esc 480 -100 ; note [list [hand] [sel] [sofar] [xschem get start_let_go]] ; pick lab0 ; hover 480 -100 ; esc 480 -100 ; ciw_type {xschem delete} }
+step w_key_merge_left_del { ciw_type {xschem select instance R1} ; hover 480 -100 ; key 480 -100 112 4 ; esc 480 -100 ; pick merge cancel ; ciw_type {xschem delete} }
+step w_key_pin_closed_del { ciw_type {xschem select instance R1} ; hover 480 -100 ; key 480 -100 112 4 ; esc 480 -100 ; pick pin ; note [winfo exists .addpin] ; closew .addpin ; catch {update} ; ciw_type {xschem delete} }
+step w_key_wlab_closed_del { ciw_type {xschem select instance R1} ; hover 480 -100 ; key 480 -100 112 4 ; esc 480 -100 ; pick wlab ; note [winfo exists .addlabel] ; closew .addlabel ; catch {update} ; ciw_type {xschem delete} }
+step w_key_k_pin_closed_del { ciw_type {xschem select instance R1} ; hover 480 -100 ; key 480 -100 112 4 ; esc 480 -100 ; palette pin ; note [winfo exists .addpin] ; closew .addpin ; catch {update} ; ciw_type {xschem delete} }
 step w_ask            { xschem select instance R1 ; xschem net_label 0 ; note [list [xschem get start_let_go] [::menu_pick_let_go {xschem net_label 0}]] }
 rep [list end $::bgerrs]
 leave
@@ -604,6 +620,16 @@ leave
   check "W4-2373 THERE, WHERE THE PICK LET NO SELECTION GO, THE LOG IS WHAT IT IS WITH TABS: a label given up with nothing selected leaves no line; Merge's form left with R1 selected leaves the comment and keeps R1 selected; AFTER A MOVE TYPED IN THE COMMAND WINDOW the line of what the label's pick ended lets the selection go, and no opening is written ({the lines; in hand; the sheet; the selection} of each)" \
     [list [s_of $rw w_lab0_esc_nosel 5 8] [s_of $rw w_merge_left_sel 5 8] [s_of $rw w_move_lab_esc_del 5 8]] \
     [list [list {} 0 {0 2 1 0} {}] [list [list $SELR1 [declined merge]] 0 {0 2 1 0} R1] [list [list $SELR1 {xschem move_objects} $ABORT $DEL] 0 {0 2 1 0} {}]]
+  check "W7-2373 THERE, AFTER A MOVE TYPED IN THE COMMAND WINDOW, THE PALETTE'S ROW OF THE LABEL, GIVEN UP BY Escape, THEN `xschem delete`: the line of what the row ended lets the selection go, and the row's own command is not written beside it ({the lines; in hand; the sheet; the selection; the devices})" \
+    [s_of $rw w_move_k_lab_esc_del 5 9] [list [list $SELR1 {xschem move_objects} $ABORT $DEL] 0 {0 2 1 0} {} {R1 R2}]
+  check "W8-2373 THERE, A MARK THAT AN EARLIER START LEFT (R1 selected, a net label by its key Ctrl-P given up by Escape: the key's start let R1 go and no line says so), THEN Symbol > `Place net wire label` PICKED AND GIVEN UP, THEN `xschem delete`: the entry's command is written, which lets go at a replay what the key's start let go, and R1 is kept ({in hand, the selection, the lines and the engine's answer after the key's start}; {the lines; in hand; the sheet; the selection; the devices})" \
+    [list [s_of $rw w_key_lab_esc_del 4 4] [s_of $rw w_key_lab_esc_del 5 9]] \
+    [list [list [list [list 0 {} [list $SELR1] 2]]] [list [list $SELR1 {xschem net_label 0} $ABORT1 $DEL] 0 {0 2 1 0} {} {R1 R2}]]
+  set got {} ; set exp {}
+  foreach {n form mid} [list w_key_merge_left_del {} [list [declined merge]] w_key_pin_closed_del 1 {} w_key_wlab_closed_del 1 {} w_key_k_pin_closed_del 1 {}] {
+    lappend got [s_of $rw $n 4 9] ; lappend exp [list [expr {$form eq {} ? {} : [list $form]}] [list $SELR1 {*}$mid $DEL] 0 {0 2 1 0} {} {R1 R2}]
+  }
+  check "W9-2373 THERE, AFTER THE SAME MARK, THE ENTRIES WHOSE COMMAND LETS NO SELECTION GO WHEN IT IS GIVEN AGAIN, THEN `xschem delete` (File > `Merge` left; Symbol > `Place symbol pin` and `Add Wire Label`, the form closed; the palette's row of the pin, the form closed): no opening is written for the mark's sake; Merge leaves the comment of a door that did nothing, a placing form that was up leaves no line ({the placing form was up; the lines; in hand; the sheet; the selection; the devices} of each)" $got $exp
 
   ## F: a start typed in the Command window, then a pick of the list
   set rf [child f1 gui {
@@ -686,20 +712,28 @@ leave
   set FC [seg f1 f_movekey_text_left]
   set WL {} ; foreach n {w_lab0_esc_del w_lab2_esc_del w_k_lab0_esc_del w_move_lab_esc_del w_text_left_del w_image_left_del} { lappend WL [seg w1 $n] }
   set rr [child r1 gui "again_all {[concat $LEFT $PUT $FL [list $FC]]}\nrep \[list end \$::bgerrs\]\nleave"]
-  set rq [child q1 nogui "again_all {[concat $LEFT $PUT $FL [list $FC] $WL]}\nleave"]
-  set rw2 [child r2 gui "rep \[list n second {*}\[second_window\]\]\nagain_all {$WL}\nrep \[list end \$::bgerrs\]\nleave"]
+  set WM {} ; foreach n {w_move_k_lab_esc_del w_key_lab_esc_del} { lappend WM [seg w1 $n] }
+  set WC {} ; foreach n {w_key_merge_left_del w_key_pin_closed_del w_key_wlab_closed_del w_key_k_pin_closed_del} { lappend WC [seg w1 $n] }
+  set rq [child q1 nogui "again_all {[concat $LEFT $PUT $FL [list $FC] $WL $WM]}\nleave"]
+  set rw2 [child r2 gui "rep \[list n second {*}\[second_window\]\]\nagain_all {[concat $WL $WM $WC]}\nrep \[list end \$::bgerrs\]\nleave"]
   set got {} ; set exp {}
-  foreach {n came} {w_lab0_esc_del {} w_lab2_esc_del {} w_k_lab0_esc_del {} w_move_lab_esc_del {} w_text_left_del dialog w_image_left_del __tk_filedialog} {
+  foreach {n came} {w_lab0_esc_del {} w_lab2_esc_del {} w_k_lab0_esc_del {} w_move_lab_esc_del {} w_move_k_lab_esc_del {} w_key_lab_esc_del {} w_text_left_del dialog w_image_left_del __tk_filedialog} {
     lappend got [r_of $rw2 $n 2 8] ; lappend exp [list 1 1 $came 0 {0 2 1 0} {} {R1 R2}]
   }
   check "W5-2373 THE LOGS OF W GIVEN AGAIN BESIDE A SEPARATE SCHEMATIC WINDOW, WITH A DISPLAY: each runs to its last line with R1 kept and nothing selected or in hand; the labels' wait nowhere; the text's and the image's opening stand at their form, a stop that is seen (the form is closed here and the log goes on) ({the second window; the window in front}; {answer; the last line reached; the windows that came; in hand; the sheet; the selection; the devices} of each)" \
     [list [lindex $rw2 0] [n_of $rw2 second] $got] [list 0 {1 .drw} $exp]
   set got {} ; set exp {}
-  foreach n {w_lab0_esc_del w_lab2_esc_del w_k_lab0_esc_del w_move_lab_esc_del w_text_left_del} {
+  foreach n {w_lab0_esc_del w_lab2_esc_del w_k_lab0_esc_del w_move_lab_esc_del w_move_k_lab_esc_del w_key_lab_esc_del w_text_left_del} {
     lappend got [r_of $rq $n 2 8] ; lappend exp [list 1 1 {} 0 {0 2 1 0} {} {R1 R2}]
+  }
+  set got10 {} ; set exp10 {}
+  foreach n {w_key_merge_left_del w_key_pin_closed_del w_key_wlab_closed_del w_key_k_pin_closed_del} {
+    lappend got10 [r_of $rw2 $n 2 4] ; lappend exp10 [list 1 1 {}]
   }
   check "W6-2373 THE SAME LOGS GIVEN AGAIN WITH NO DISPLAY (the labels', the typed move's and the text's, in one window): each runs to its last line with R1 kept and nothing selected or in hand ({answer; the last line reached; the windows that came; in hand; the sheet; the selection; the devices} of each)" \
     $got $exp
+  check "W10-2373 THE FOUR LOGS OF W9 GIVEN AGAIN BESIDE A SEPARATE SCHEMATIC WINDOW, WITH A DISPLAY: each runs to its last line and no window comes (with the opening line the Merge form, the pin's and the wire label's form came and stood). What the key's start let go is not let go there, as after that start alone, which has no line: not read here ({answer; the last line reached; the windows that came} of each)" \
+    $got10 $exp10
   foreach {tag r how} [list R $rr {WITH A DISPLAY} Q $rq {WITH NO DISPLAY}] {
     set got {} ; set exp {}
     foreach p $LEFT {

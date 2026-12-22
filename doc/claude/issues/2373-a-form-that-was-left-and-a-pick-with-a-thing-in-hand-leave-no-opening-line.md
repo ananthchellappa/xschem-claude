@@ -86,10 +86,28 @@ only begins a gesture writes no line. The entries of the table had neither.
   writes anything (`xschem get start_let_go`, `start_let_go_state()`: 0 no selection was
   let go, 1 one was and the engine writes its line, 2 one was and no line will say so;
   `::menu_pick_let_go`). With 2 the entry's command is written as it was before this issue,
-  by the menu's entry and by the palette's row, back with a thing in hand or with nothing:
+  by the menu's entry and by the palette's row, back with a thing in hand or with nothing
+  (a label, the text, the image, Merge with a file taken: the next point says which):
   the log is for that pick what it was. Escape then writes `xschem abort_operation 1`, the
   line of a start that is in the log. With tabs alone the answer is never 2 and nothing
   changes.
+* **The command is written for the mark's sake only where, given again, it lets a selection
+  go** (`::menu_pick_opens_for_mark`, read by the menu's wrapper and by the palette's line,
+  `::palette_line_due`). The engine answers for the window's mark, whoever made it: R1
+  selected and a net label by its key given up by Escape leave the mark, and no line since.
+  A pick of a label, of the text or of the image after that writes its command: the
+  label's opening lets go at a replay what the key's start let go, so the label by the
+  menu's entry is then as the session, where the key's start alone is not; the text's and
+  the image's stand at their form, a stop that is seen. `xschem add_symbol_pin` and
+  `xschem add_wire_label` open their placing form and let nothing go, and `xschem merge`
+  lets the selection go only when a file was taken. So the pin's and the wire label's
+  command, and Merge back with nothing in hand, are not written for the mark's sake: they
+  leave what they leave with no mark, no line while the placing form is up and the comment
+  of a door that did nothing for Merge left. Written there, the command only brought its
+  form up again when the log was given again (the Merge form, the pin's, the wire label's),
+  and the replay then deleted R1 all the same. Merge back with a thing in hand keeps its
+  command: without it, Merge answered and given up by Escape and then `xschem delete`
+  deleted R1 at a replay with no stop; with it the replay stands at the Merge form.
 * **A pick of the list that ended what stood armed or in hand says so**
   (`::menu_pick_hand`, `::menu_pick_ended`, `::menu_pick_ended_line`). A start typed in the
   Command window is a line of the log and stands armed when that line is given again; the
@@ -103,9 +121,8 @@ only begins a gesture writes no line. The entries of the table had neither.
   abort_operation 1` where it let none go. The wait for a wrapper's line is ended first, so
   the line is not taken for the start's own: the engine's line of the selection let go is
   written before it, and Escape or `u` on the thing in hand writes no line for it. Three
-  forms of this line were measured before one was built; the other two are the suite's
-  mutants. The palette's row does the same
-  (`::palette_line`).
+  forms of this line were measured before one was built; the other two are not built. The
+  palette's row does the same (`::palette_line`).
 * **`property_search` typed while a form of that Tk name stands** brings no Search form, and
   the typed line is now the comment of a line for which no form came: that arm of
   `property_search` tells `door_press_declined` itself. Written live it brought the Search
@@ -134,17 +151,35 @@ only begins a gesture writes no line. The entries of the table had neither.
 * **Beside a separate schematic window the opening line is back where the pick let a
   selection go**, and a replay does there what it did before this issue: a label's opening
   takes the label in hand and the next line ends it (the session's sheet and selection);
-  the text's and the image's opening stand at their form, also where the session answered
-  the form and put the thing down: a stop that is seen. The opening lets the selection go
+  the text's and the image's opening stand at their form, and Merge's at the Merge form
+  where a file was taken, also where the session answered the form and put the thing down:
+  a stop that is seen. The opening lets the selection go
   in whichever window the replay stands. Not reached there: a start by its KEY (issue
   2303's own open point), and the pin's and the wire label's form, whose start comes with
-  the name typed, after the wrapper is gone.
+  the name typed, after the wrapper is gone. After a start by its key that was given up,
+  Merge left and the pin's or the wire label's form leave no opening (What is built): the
+  replay brings no form and acts on the selection that the key's start let go, as after
+  that start alone.
+* **The palette's rows that write no line of their own leave nothing beside a separate
+  schematic window either** (the rows the table marks `nolog`: Insert text, Merge). R1
+  selected, the palette's `Insert text` with its form left, or the palette's `Merge`
+  answered and given up by Escape, then `xschem delete`: the session keeps R1, the log
+  holds no line of the row, and given again it deletes R1. Older than this issue (Insert
+  text's row measured at the head before it; Merge's row, marked the same way, in this
+  issue's own states); the menu's entries of the two write their command there.
+* **A stretch by its key that a pick ended** (a device selected, Ctrl-M, then Tools >
+  `Insert text` picked and its form left): the device stands moved with no line and no undo
+  step. Older than this issue and not its matter: the same before it.
 * **A start that a pick ended is told only where the window's state shows it.** Not told: a
   typed move after its click, then a label (the move's bit stays up under the label in
   hand); a pick that only begins another gesture after a typed start (Tools > `Insert
   wire` after `xschem move_objects` typed: no line of the pick, and the replay ends with
-  the typed move still armed, the sheet equal); the same starts ended by a KEY. The engine
-  alone knows that a start which has a line was ended.
+  the typed move still armed, the sheet equal); the pin's or the wire label's form after a
+  typed start (the form's own start comes with the name typed, after the wrapper is gone,
+  and ends the typed move with no line: the replay keeps the move armed, and after a pin
+  given up and `xschem delete` it deletes the device that the session kept; with tabs and
+  beside a separate window, by the menu's entry and by the palette's row); the same starts
+  ended by a KEY. The engine alone knows that a start which has a line was ended.
 * **A result comment can stand with no line of its own**: a line typed in the Command window
   that waits at its form, while another pick writes a line or a comment meanwhile, is not
   written when its form is left (the Command window's older rule for a line written inside
@@ -166,10 +201,16 @@ Escape, also with a selection let go; `D7` the wait for the pick's own line; `D8
 pin's and the wire label's form; `D10` the image's pick with a selection; `D11` with tabs
 alone, a selection, a pick given up or left and then `xschem delete` (the control of the
 rows beside a separate window); `D12` Merge's form left with a device selected (the
-selection's bit of the measure). `G1` the screen grab. `W1` to `W4` beside a separate
+selection's bit of the measure); `D13` with tabs alone, a label by its key given up and
+then a pick of the list (the control of `W8` and `W9`). `G1` the screen grab. `W1` to `W4`
+beside a separate
 schematic window: the engine's answer, the opening line back for a label, the input port,
 the palette's row, the text's form and the image's chooser, and the picks that let nothing
-go; `W5`, `W6` those logs given again. `F1`, `F2` a start typed in the Command window and
+go; `W5`, `W6` those logs given again; `W7` the palette's row of the label after a typed
+move; `W8` a label by its key given up and then the label by the menu's entry (the
+command written, R1 kept at a replay); `W9` after the same mark Merge left, the pin's and
+the wire label's form closed and the palette's row of the pin (no opening); `W10` those
+four logs given again (no window comes). `F1`, `F2` a start typed in the Command window and
 then a pick of the list. `T1` every command the list answers for, typed. `K1` to `K3` the
 palette's rows. `R1` to `R6` the logs given again with a display, `Q1` to `Q6` with none
 (`R5`, `Q5` the sessions of `F1` and `F2`; `R6`, `Q6` a move in hand by its key and the
@@ -208,5 +249,5 @@ left, or of a text or an image put down after a pick:
 6. **Make symbol answered** keeps its opening line; a replay waits at the form.
 7. **A start that has a line and is ended with none** (Limits): a typed move after its
    click and then a label; a pick that only begins another gesture after a typed start; the
-   same by a key. The replay ends with the typed start still armed. The cure is the
+   pin's or the wire label's form after a typed start; the same by a key. The replay ends with the typed start still armed. The cure is the
    engine's: it knows that a start which is in the log was ended.

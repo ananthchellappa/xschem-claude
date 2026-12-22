@@ -3271,6 +3271,17 @@ on the socket was empty too.
 * **What is armed cannot be read from the window's state when one armed start takes
   another's place**: the bit that says "armed from a menu or a typed line" stays up. A
   measure by bits sees a start ended only where a bit of it goes down.
+* **The engine's mark of a selection let go has no owner.** `xschem get start_let_go`
+  answers for the window, also for a mark that an EARLIER start left (a label by its key,
+  given up: no line since). A rule that reads "the pick let a selection go" from that answer
+  is driven with such a mark before the pick, for every command of the list, with tabs and
+  beside a separate window: the commands whose opening lets nothing go (a placing form,
+  Merge left) had got an opening line for a mark that was not theirs.
+* **A probe sourced at the top level shares its names with its helpers.** `foreach out
+  {...}` and `foreach d {...}` at the top level of a probe overwrote the helpers' own
+  `::out` (the channel of the probe's report) and `::d`: every session ended at its first
+  scenario with "can not find channel named". The loop of a top-level probe lives in a
+  proc, or its names carry a mark of their own.
 
 ### One typed door pressed while the other waits (issues 2371, 2372)
 
