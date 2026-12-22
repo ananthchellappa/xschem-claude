@@ -2177,6 +2177,59 @@ static int held_drag(int state)
          (xctx->ui_state & (STARTMOVE | STARTCOPY));
 }
 
+/* ISSUE 2318 -- A HELD DRAG WHOSE BUTTON CAME UP WHILE ANOTHER TAB OR WINDOW WAS IN FRONT.
+ * A press on an object begins a move (with Shift a copy) that its button carries and that
+ * ends at the release. When code of the program has brought another tab or another
+ * schematic window to the front by the time the button is let go (a tab it raised or made,
+ * a window it made the current one), the release is carried out for THAT window, and the
+ * window of the drag was left with a move under way and no button down: back in it the
+ * object followed the pointer, and the next click put it down.
+ * Now every release of the left button notes it for each OTHER tab and window that holds
+ * such a drag (held_drag_release_elsewhere()), and a window so noted gives the drag up
+ * before it carries out the designer's next key, press, release or pointer step in it
+ * (held_drag_let_go_watch()): by door_gives_up_in_hand(), which is Escape's road -- the
+ * object back in its place and still selected, no undo step, no `*` that was not there,
+ * and no line in the session log, as Escape writes none for a drag -- with one held
+ * sentence that names the sheet.
+ * Given up THERE and not at the moment the other window comes to the front: code of the
+ * program also visits another window's context and comes back in one step while a button
+ * is down (a Waveforms window that reads its data again, ASE-L), and a drag that is still
+ * held goes on after such a visit, as before; the give-up draws, which it can only do
+ * with its own window in front; and nothing but the designer's own step in that window
+ * sets it off. A move or a copy begun by its key, a thing in hand and a wire being drawn
+ * are held by no button and wait for their click, as before.
+ * Rows of tests/headless/test_held_drag_given_up_when_let_go_elsewhere_2318.tcl. */
+static void held_drag_release_elsewhere(void)
+{
+  Xschem_ctx **save_xctx = get_save_xctx();
+  int i;
+
+  if(!xctx || !save_xctx) return;
+  for(i = 0; i < MAX_NEW_WINDOWS; i++) {
+    Xschem_ctx *c = save_xctx[i];
+    if(c && c != xctx && c->drag_elements && (c->ui_state & (STARTMOVE | STARTCOPY)))
+      c->drag_let_go_elsewhere = 1;
+  }
+}
+
+static void held_drag_let_go_watch(int event)
+{
+  char how[160];
+  int gave;
+
+  if(!xctx || !xctx->drag_let_go_elsewhere) return;
+  if(event != KeyPress && event != ButtonPress && event != ButtonRelease &&
+     event != MotionNotify) return;
+  xctx->drag_let_go_elsewhere = 0;
+  if(!xctx->drag_elements || !(xctx->ui_state & (STARTMOVE | STARTCOPY))) return;
+  gave = door_gives_up_in_hand("Button", 0);
+  if(gave != 1 && gave != 2) return;
+  xctx->drag_elements = 0;
+  my_snprintf(how, S(how), "the button was let go while %.80s was not in front",
+              get_cell_w_ext(xctx->sch[xctx->currsch], 0));
+  door_gave_up_say(gave, how);
+}
+
 /* ISSUE 2259 -- A DRAWING COMMAND GIVES A MOVE OR A COPY UNDER WAY UP FIRST, AS THE KEY `t` DOES
  * SINCE ISSUE 2006 AND AS EVERY OTHER PAIR OF COMMANDS GIVES EACH OTHER UP (the gates above).
  * With a block on the pointer by `m`, the key `r` and two clicks drew a rectangle that was
@@ -13210,6 +13263,11 @@ int callback(const char *win_path, int event, int mx, int my, KeySym key, int bu
   /* issue 2285: the marks of a stretch move that waited and is no longer waiting go down
    * before this event is carried out */
   if(xctx->semaphore == 1) stretch_wait_watch();
+  /* issue 2318: the left button came up: a drag that ANOTHER tab or window holds can no
+   * longer end at its release; and a window so noted gives its drag up before the
+   * designer's next step in it is carried out */
+  if(event == ButtonRelease && button == Button1) held_drag_release_elsewhere();
+  if(xctx->semaphore == 1) held_drag_let_go_watch(event);
 
 
   /* file exists and modification time on disk has changed since file loaded ... */

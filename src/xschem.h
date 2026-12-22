@@ -2552,6 +2552,7 @@ typedef struct {
   int shape_point_selected;
   int drag_elements;
   int drag_given_up; /* callback.c: a key gave a held drag up and its button is still down (issue 2304, held_drag_key()) */
+  int drag_let_go_elsewhere; /* callback.c: the button of a held drag came up while another tab or window was in front (issue 2318, held_drag_let_go_watch()) */
   int hilight_nets;
   int hilight_color;
   int hilight_replace; /* hilight_net(): re-style an already-hilighted net + always advance

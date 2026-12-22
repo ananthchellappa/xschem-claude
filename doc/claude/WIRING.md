@@ -946,6 +946,20 @@ move.c:3671-3672). Don't "unify" them without preserving the domains.
     (`xctx->shape_point_selected`, no `drag_elements`) is NOT under these rules: its release
     is the one that runs `end_shape_point_edit()`, which takes the half selection of the end
     down, so a key's give-up there needs that cleanup too (issue 2304, Limits).
+    **A held drag whose release is carried out for another tab or window (issue 2318).**
+    Code of the program can bring another tab or schematic window to the front while the
+    button is down; `callback()` then carries the release out for THAT window, and the
+    drag's own END never runs: the drag's tab kept a move under way with no button down,
+    and the next click there put the device down. Every release of the left button now
+    notes each OTHER context that holds such a drag (`held_drag_release_elsewhere()`, the
+    mark `xctx->drag_let_go_elsewhere`), and that context gives the drag up before it
+    carries out the designer's next key, press, release or pointer step in it
+    (`held_drag_let_go_watch()`, beside `stretch_wait_watch()`): by
+    `door_gives_up_in_hand()`, so the ABORT's rules for the wire ends hold. Not inside
+    `switch_tab()` or `switch_window()`: the program's own code visits another context and
+    returns while a button is down, and a drag still held goes on after it; and the ABORT
+    draws, which needs its own window in front. Rows:
+    `tests/headless/test_held_drag_given_up_when_let_go_elsewhere_2318.tcl`.
     **The selection file of a copy (`sel_file`, `.selection.sch` in the user's
     configuration folder).** `copy_objects()` START writes it (`save_selection(1)`): a
     second window takes the copy from it, and `handle_enter_notify()` pastes it into a

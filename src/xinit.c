@@ -1069,6 +1069,7 @@ static void alloc_xschem_data(const char *top_path, const char *win_path)
   xctx->shape_point_selected = 0;
   xctx->drag_elements = 0;
   xctx->drag_given_up = 0;
+  xctx->drag_let_go_elsewhere = 0;
   xctx->hilight_nets = 0;
   xctx->hilight_color = 0;
   for(i=0;i<CADMAXHIER; ++i) {
