@@ -2220,6 +2220,14 @@ static int held_drag(int state)
  * its key puts up (DESEL_AREA): no button holds it, it follows the pointer until its click,
  * so a release in another tab is not its own; taken down, the click that was to end it let
  * the whole selection go.
+ * A HELD DRAG GIVEN UP WHILE ITS BUTTON WAS STILL DOWN (Escape, `u`, the redo, a door) holds
+ * no move for the note, and its mark stays up until its button comes up
+ * (handle_button_release()). When that release is carried out for another window the mark
+ * of the drag's window stayed up: a move taken in hand there by its key afterwards was a
+ * held drag, a click in another tab or window noted it, and back in its tab it was given
+ * up with this issue's sentence though no button was let go under it; a wheel notch put it
+ * down. The release takes such a mark down here, in every other window: there is one left
+ * button, and it is up.
  * Rows of tests/headless/test_held_drag_given_up_when_let_go_elsewhere_2318.tcl. */
 static void held_drag_release_elsewhere(void)
 {
@@ -2230,6 +2238,7 @@ static void held_drag_release_elsewhere(void)
   for(i = 0; i < MAX_NEW_WINDOWS; i++) {
     Xschem_ctx *c = save_xctx[i];
     if(!c || c == xctx) continue;
+    if(c->drag_elements && !(c->ui_state & (STARTMOVE | STARTCOPY))) c->drag_elements = 0;
     if((c->drag_elements && (c->ui_state & (STARTMOVE | STARTCOPY))) ||
        ((c->ui_state & STARTSELECT) && !(c->ui_state & DESEL_AREA) && !c->nl_probe))
       c->drag_let_go_elsewhere = 1;

@@ -80,6 +80,14 @@ same holds for a selection box and its bit.
   at rest, take the device in hand as a move by its key, and the pointer step after it
   gives nothing up.
 
+- **A drag given up while its button is still down** (Escape, `u`, Shift-U, a door), with
+  the button then let go in another tab or window: no move is left there to note, and the
+  held drag's mark goes down at that release, as it goes down at a release in its own tab
+  since issue 2304. Before, the mark stayed up in the drag's tab until the next press of
+  the left button there, and a move taken in hand by `m` meanwhile was a held drag: a
+  click in another tab or window noted it, and at the designer's next step in its tab it
+  was given up with this issue's sentence, though no button was let go under it; a wheel
+  notch put it down.
 - A selection box so noted is taken down at the same step, as Escape takes a box down:
   nothing more is selected, nothing is said, and the next click is a plain click. What
   the box had taken by then stays selected, and with the session log on the log gets the
@@ -110,6 +118,9 @@ same holds for a selection box and its bit.
 - The held drag's mark comes down with the note also where the move is gone already (a
   door or a key gave it up first): left up, it made the next move by its key a held drag
   for a wheel notch, whose release put the move down.
+- `held_drag_release_elsewhere()` also takes the held drag's mark down in every other
+  context that holds it with no move or copy under way (the drag was given up while its
+  button was down): there is one left button, and it is up.
 - A key press with the mark up and no move, copy or box under way takes the mark and the
   held drag's own mark down and gives nothing up; the key goes on as it is. Without it a
   move taken in hand by its key right after the key that gave the drag up was given up at
@@ -146,6 +157,14 @@ key turned the device where it stood.
   | a rectangle after its key and one press | goes on | stores the rectangle |
   | the unselect box by its key (Shift-D and a click), a click made in the other tab | still stands and follows the pointer | ends the box; what was selected after its steps stays selected |
 
+- **After a drag given up with its button down and let go elsewhere**, measured with the
+  X server's own pointer and keys, the same before and after: a paste taken in hand stays
+  in hand through a click in the other tab; a wire being drawn goes on; a second drag by a
+  held button is put down at its release. A copy taken in hand by its key is dropped with
+  nothing said when the designer comes back by the tabs' own buttons after a click in the
+  other tab's sheet, with or without a drag before it: that is the pointer's return into
+  the window (`handle_enter_notify()`, the rule for a copy carried to another window), not
+  this issue's note. Not changed.
 - **The other tab, with the button still down: not built.** The tab that came to the
   front takes the held pointer for its own: a pointer step there draws a selection
   rectangle. Measured with the X server's own pointer, three things follow. The release
@@ -187,7 +206,7 @@ key turned the device where it stood.
 ## Rows
 
 `tests/headless/test_held_drag_given_up_when_let_go_elsewhere_2318.tcl`; every row but the last needs a
-display; the rows T, V and K need the X server's own pointer and keys; the rows R need the
+display; the rows T, V, K and M need the X server's own pointer and keys; the rows R need the
 session log.
 
 | row | what it holds |
@@ -198,6 +217,9 @@ session log.
 | D2318-K1 to K5 | the first step back is a key of the X server: `u`, Shift-R, Shift-U, Escape, Right (the table above) |
 | D2318-K7 | `u` and then `m` with the pointer at rest: a move by its key, left in hand by the pointer step after it, put down by the click |
 | D2318-K6 | the first step back is a press of the X server's left button where the pointer stands: given up at the press; the press and its release put nothing down |
+| D2318-M1, M2, M3 | a held drag given up while the button is down (M1 Escape, M2 `u`, M3 a door), the second tab raised by the program and the button let go there: back at the bench's tab the held drag's mark is down; `m` takes the device in hand, and after a click in the second tab's sheet and the way back by the tabs' own buttons the move is still in hand, nothing said |
+| D2318-M4 | the same after Escape, then `m` and a wheel notch in the bench's tab: the move stays in hand, nothing put down |
+| D2318-M5 | the same with a separate schematic window made current by the program and a click in that window's sheet |
 | D2318-C1 | the door of T1 by events handed to the canvas |
 | D2318-C2 | a copy that a held button carries: given up, the sentence says Copy, the next click puts no copy down |
 | D2318-C3 | the bench's tab comes back while the button is still down: the drag goes on (as before) |
@@ -217,11 +239,13 @@ display arm, and R1, R2, R3 with them where the session log is on. Red on the bi
 a key in the watch's list: K1 to K5, C7 and B1 (and, for the sentence's wording alone, the
 rows that read it). V1, V2, C3 and N1 hold what goes on as before. B2 is red on the
 source that took the unselect box down; B3 is green there and red without the call that
-writes the box's line.
+writes the box's line. M1 to M5 are red on the binary before the mark came down at a
+release in another window.
 
 Each line taken out or changed turns rows red. The lines of the table down to the key's
 arm were run on the source before the unselect box was passed over, on the display arm;
-the lines below it on the source as it is, with the session log on.
+the lines below it on the source as it is, with the session log on; the last two lines on
+the source as it is, on the display arm.
 
 | the change | rows red |
 |---|---|
@@ -236,6 +260,8 @@ the lines below it on the source as it is, with the session log on.
 | the call of `rect_line_given_up()` out of the watch | B3 |
 | the unselect box by its key no longer passed over, in the note and in the watch | B2 |
 | the same in the note alone | none |
+| the line of `held_drag_release_elsewhere()` that takes the mark down, out | M1 M2 M3 M4 M5 |
+| that line takes the mark down whatever is under way | T1 T2 T3 K2 K5 K6 C1 C2 C4 C5 C6 |
 
 The unselect box is passed over at two places, the note and the watch, and either alone
 holds row B2: with the note's test out the box is noted, and the watch takes the note down

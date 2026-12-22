@@ -16,6 +16,9 @@
 #       key that moves the view) or a press of the left button, with the X server's own
 #       keys and pointer: a key sets no give-up off; a second key after the first gave
 #       the move up finds nothing of the drag left
+#   M*  the drag given up while its button is still down (Escape, `u`, a door) and the
+#       button then let go in another tab or window: the held drag's mark goes down with
+#       its button, and a move taken in hand by its key afterwards is no held drag
 #   C*  the same doors by events handed to the canvas: a move, and a copy that a held
 #       button carries; a release as the first step back; a door that gives the move up
 #       itself as the first step back
@@ -25,8 +28,8 @@
 #   R*  the lines of the session log given again (with --logdir)
 #   H*  the test home and the X server's pointer are left as the suite found them
 #
-# Every row but the last needs a display (tabs are the window's); the rows T, V and K need the
-# X server's own pointer and keys.
+# Every row but the last needs a display (tabs are the window's); the rows T, V, K and M need
+# the X server's own pointer and keys.
 source [file join [file dirname [info script]] scratch.tcl]
 set suite_name held_drag_let_go_elsewhere_2318
 set here [file dirname [info script]]
@@ -200,7 +203,7 @@ proc again18 {lines {win 0} {made 0}} {
 }
 
 if {!$GUI} {
-    puts "skip: D2318-T1 D2318-T2 D2318-T3 D2318-V1 D2318-V2 D2318-K1 D2318-K2 D2318-K3 D2318-K4 D2318-K5 D2318-K6 D2318-K7 D2318-C1 D2318-C2 D2318-C3 D2318-C4 D2318-C5 D2318-C6 D2318-C7 D2318-B1 D2318-B2 D2318-B3 D2318-N1 D2318-R1 D2318-R2 D2318-R3 tabs, a second schematic window and a pointer -- every row needs a display"
+    puts "skip: D2318-T1 D2318-T2 D2318-T3 D2318-V1 D2318-V2 D2318-K1 D2318-K2 D2318-K3 D2318-K4 D2318-K5 D2318-K6 D2318-K7 D2318-M1 D2318-M2 D2318-M3 D2318-M4 D2318-M5 D2318-C1 D2318-C2 D2318-C3 D2318-C4 D2318-C5 D2318-C6 D2318-C7 D2318-B1 D2318-B2 D2318-B3 D2318-N1 D2318-R1 D2318-R2 D2318-R3 tabs, a second schematic window and a pointer -- every row needs a display"
 } else {
     wm geometry . {}
     set h0 -1
@@ -209,7 +212,7 @@ if {!$GUI} {
     set SESS {}
     set why [real18]
     if {$why ne {}} {
-        puts "skip: D2318-T1 D2318-T2 D2318-T3 D2318-V1 D2318-V2 D2318-K1 D2318-K2 D2318-K3 D2318-K4 D2318-K5 D2318-K6 D2318-K7 the doors and the first step back with the X server's own pointer and keys -- $why"
+        puts "skip: D2318-T1 D2318-T2 D2318-T3 D2318-V1 D2318-V2 D2318-K1 D2318-K2 D2318-K3 D2318-K4 D2318-K5 D2318-K6 D2318-K7 D2318-M1 D2318-M2 D2318-M3 D2318-M4 D2318-M5 the doors and the first step back with the X server's own pointer and keys -- $why"
         puts "skip: D2318-R1 D2318-R2 D2318-R3 the lines of the session log given again -- they are the lines of the rows D2318-T1 to D2318-T3, which did not run"
     } else {
         group T {
@@ -328,6 +331,88 @@ if {!$GUI} {
             end18
             check "D2318-K6 (the X server's own pointer) the same with a PRESS of the left button as the first step back, where the pointer stands: the move is given up at the press, the sentence once; the press is then a plain press on the device under the pointer (a drag of its own while the button is down) and its release with no step puts nothing down (RD in its place, no `*`, no line of a move), and `u` takes back the edit made before the drag" \
                 $e [list {350 0} 1 1 {350 0} 0 0 1 0 -1]
+        }
+        # The drag is given up while its button is still down, and the button is then let go
+        # in the tab or window the program brought to the front. No move is under way in the
+        # drag's tab at that release, so nothing is noted there; the held drag's mark goes
+        # down with its button all the same.
+        group M {
+            # the held drag's mark of the window in front
+            proc mark18 {} { set m ? ; regexp {drag_elements=([0-9]+)} [xschem globals] -> m ; return $m }
+            # a click of the X server's own pointer on a widget's upper left part
+            proc rclick18 {w} {
+                set x [expr {[winfo rootx $w] + 12}] ; set y [expr {[winfo rooty $w] + 8}]
+                rk m:$x,$y w:200 bd:1 w:60 bu:1 w:300 ; update
+            }
+            # the designer's click in the second tab's sheet and the way back to the bench's
+            # tab, the pointer on its sheet again and two steps taken there
+            proc away18 {} {
+                rclick18 .tabs.x1
+                set f [xschem get current_win_path]
+                set x [expr {[winfo rootx .drw] + 300}] ; set y [expr {[winfo rooty .drw] + 260}]
+                rk m:$x,$y w:200 bd:1 w:60 bu:1 w:300 ; update
+                rclick18 .tabs.x0
+                lassign [rootpt 450 60] x y ; lassign [rootpt 470 80] x2 y2
+                rk m:$x,$y w:200 m:$x2,$y2 w:300 ; update
+                return $f
+            }
+            foreach {row end what} {
+                D2318-M1 esc  {Escape}
+                D2318-M2 u    {the key `u`}
+                D2318-M3 door {a door (`xschem give_up_under_way door`)}
+            } {
+                two18
+                held18
+                switch -- $end {
+                    esc  { rk k:Escape w:300 }
+                    u    { rk k:u w:300 }
+                    door { xschem give_up_under_way door ; update }
+                }
+                set e [list [st18]]
+                door18 raise
+                rk bu:1 w:300
+                xschem new_schematic switch .drw ; update
+                lappend e [mark18]
+                rk k:m w:300
+                lappend e [under_way]
+                set f [away18]
+                lappend e [expr {$f ne {.drw}}] [xschem get current_win_path] [under_way] [expr {[at_of RD] ne {350 0}}] [said18]
+                end18
+                check "$row (the X server's own pointer and keys) a held drag of RD given up by $what while the button is down; the program brings the second tab to the front and the button is let go there. Back at the bench's tab the held drag's mark is down; the key `m` takes RD in hand, and after a click in the second tab's sheet and the way back the move is still in hand (RD follows the pointer) and the sentence of this issue is not said: no button was let go under that move" \
+                    $e [list {{350 0} RD 0 0} 0 1 1 .drw 1 1 0]
+            }
+            two18
+            held18
+            rk k:Escape w:300
+            door18 raise
+            rk bu:1 w:300
+            xschem new_schematic switch .drw ; update
+            rk k:m w:300
+            lassign [rootpt 450 60] x y ; rk m:$x,$y w:200
+            set e [list [under_way]]
+            rk bd:5 w:60 bu:5 w:300 ; update
+            lappend e [under_way] [xschem get modified] [told {*given up*}]
+            end18
+            check "D2318-M4 (the X server's own pointer and keys) the same door after Escape, then the key `m` and a notch of the wheel in the bench's tab: the move by its key stays in hand, as a wheel notch leaves it; nothing is put down, no `*`, nothing said" \
+                $e [list 1 1 0 0]
+            two18 1
+            held18
+            rk k:Escape w:300
+            door18 window
+            set f [xschem get current_win_path]
+            rk bu:1 w:300
+            xschem new_schematic switch .drw ; update
+            set e [list [expr {$f ne {.drw}}] [mark18]]
+            rk k:m w:300
+            lappend e [under_way]
+            set x [expr {[winfo rootx $::WIN] + 200}] ; set y [expr {[winfo rooty $::WIN] + 150}]
+            rk m:$x,$y w:250 bd:1 w:60 bu:1 w:300 ; update
+            xschem new_schematic switch .drw ; update
+            hover 450 60 ; hover 470 80
+            lappend e [under_way] [said18]
+            end18
+            check "D2318-M5 (the X server's own pointer and keys) the same with a separate schematic window: Escape with the button down, the program makes that window the current one, the button is let go; back in the main window the mark is down, the key `m` takes RD in hand, and after a click in the other window's sheet the move is still in hand at the pointer's next steps in the main window, nothing said" \
+                $e [list 1 0 1 1 0]
         }
     }
     group C {

@@ -960,7 +960,11 @@ move.c:3671-3672). Don't "unify" them without preserving the domains.
     `DESEL_AREA`, stands with no button by design and is passed over). The watch takes
     `drag_elements` down with
     the note, also where a door or a key gave the move up first: left up, the next move by
-    its key was a held drag for a wheel notch, whose release put it down. A KEY sets no
+    its key was a held drag for a wheel notch, whose release put it down. The release
+    itself takes `drag_elements` down in every OTHER context that holds it with no move or
+    copy under way (a drag given up by Escape, `u` or a door while its button was down,
+    the button then let go elsewhere): left up there, a move by its key was a held drag
+    that a click in another window noted. A KEY sets no
     give-up off: the key itself goes on after the watch, and with the move gone `u` took
     back the edit made before the drag and a turn key turned the device in place. A key
     as the first step back is a key in the middle of a held drag (`held_drag_key()`), and
