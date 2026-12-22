@@ -111,8 +111,9 @@ roads above is taken: the `exit` branch of the `xschem` command (`src/scheduler.
 the sheet where it stands, in one arm for tabs and one for separate windows. Both arms
 now call `only_place_closed()` right after the clear, which asks `rdw::pick_ctx_gone`
 with the name of the place. Every close that leaves an empty sheet comes through that
-branch: the key and File > `Close schematic` (`close_schematic_window`, `close_one_tab`),
-the tab menu's `Close` and a typed `xschem exit` all end in `xschem exit`. The main
+branch: the key (`close_schematic_window`, `close_one_tab`), File > `Close schematic`
+(`close_schematic_entry`), the tab menu's `Close` and a typed `xschem exit` all end in
+`xschem exit`. The main
 window's close button with one tab takes Quit's road and ends xschem; it leaves no empty
 sheet. `clear_schematic()` itself is not the place: File > `Clear Schematic` runs it too,
 and that is no close.

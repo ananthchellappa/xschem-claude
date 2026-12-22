@@ -967,7 +967,9 @@ move.c:3671-3672). Don't "unify" them without preserving the domains.
     that a click in another window noted. Where a box of the program took the release
     in the drag's own tab, the watch takes that mark down at the context's next press,
     release, pointer step or key whose state shows the left button up; with the button
-    still down the mark stays (the pointer draws no selection rectangle then). A KEY sets no
+    still down the mark stays (the pointer draws no selection rectangle then), except at a
+    key bound through `key_binding`, whose state never holds the button's bit (issue
+    2318's Limits). A KEY sets no
     give-up off: the key itself goes on after the watch, and with the move gone `u` took
     back the edit made before the drag and a turn key turned the device in place. A key
     as the first step back is a key in the middle of a held drag (`held_drag_key()`), and

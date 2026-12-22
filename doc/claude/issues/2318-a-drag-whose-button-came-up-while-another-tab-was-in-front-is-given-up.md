@@ -181,11 +181,23 @@ key turned the device where it stood.
   (measured: a refusal box, the property form, the file chooser of File > Open) lets the
   release through to the sheet, and the mark goes down there as in the drag's own tab, as
   before. The question of a close (`Ask Save`) holds the pointer and is the box of rows G.
-- **A key bound through `key_binding`** (a key the designer gave another meaning) reaches
-  the engine with the state of its new meaning, without the button's bit. Pressed while
-  the button of a drag given up by Escape is still down, it takes the mark down, and the
-  pointer then draws a selection rectangle until the release, as before issue 2304. Not
-  driven.
+  The same question at a new sheet (Control-n) and at quit (Control-q), and the question of
+  a reload (Alt-s), hold the pointer too: the fault was the same after them, and the mark
+  goes down the same way.
+- **A key bound through `key_binding`** (a key the designer gave another meaning with
+  `replace_key` in the startup file) reaches the engine with the state of its new meaning,
+  without the button's bit. Pressed while the button of a held drag given up by Escape or
+  by `u` is still down, it takes the mark down. The pointer then draws a selection
+  rectangle from the press point, and the release replaces the selection by what the
+  rectangle holds, with the rectangle's line in the session log. Nothing on the sheet is
+  changed and the sheet is not marked as edited. Without the key press among the watch's
+  events the mark stayed and no rectangle was drawn.
+- **A release lost while the move is still under way: not built.** Measured with a box of
+  a probe's own timer raised over a held move (no key of the program was found that
+  raises a box and leaves the held move under way): the box takes the release, the move
+  stays in hand with no button down, and the next wheel notch puts it down, the sheet
+  marked as edited, nothing said. As before this issue: the watch stands back while a
+  move is under way.
 - **The other tab, with the button still down: not built.** The tab that came to the
   front takes the held pointer for its own: a pointer step there draws a selection
   rectangle. Measured with the X server's own pointer, three things follow. The release
