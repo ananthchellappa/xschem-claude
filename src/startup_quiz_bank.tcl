@@ -10972,7 +10972,7 @@ startup_quiz::add log-four-forms-write-what-they-did {
        search made in Tools > Search and a tick in Visible layers leave their lines too
        (issue 2372).}
   proof {[P_proc ::sheet_prop_write] && [P_proc ::tclcmd_log_end]
-         && [P_body ::tclcmd_ok_button {tclcmd_log_end $log_ $code_ $tclcmd_txt}]
+         && [P_body ::tclcmd_ok_button {tclcmd_log_end $log_ $code_ $text_}]
          && [P_body ::property_search_line {xschem search $how $select $token $value}]
          && [P_body ::select_layers_tick {xschem log_action {xschem enable_layers}}]
          && [P_has src/editprop.c {if(modified) log_sheet_prop_write(form_retval());}]}

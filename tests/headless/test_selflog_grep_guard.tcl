@@ -715,7 +715,13 @@ set lbm [srctext src/library_manager.tcl]
 check "S4 menu_action_logged: reset wired"    [expr {[rxcount $ar {log_action -reset}]   >= 1}]
 check "S4 menu_action_logged: -emitted gates" [expr {[rxcount $ar {log_action -emitted}] >= 2}]
 check "S4 ciw_exec: reset wired"              [expr {[rxcount $cw {log_action -reset}]   >= 1}]
-check "S4 ciw_exec: -emitted gates"           [expr {[rxcount $cw {log_action -emitted}] >= 2}]
+# the Command window writes the line of a typed text through the one writer it shares with
+# Tools > `Execute TCL command` (typed_outcome_line, xschem.tcl, issue 2372): the gates are
+# read in that proc, and the Command window's call of it in ciw.tcl
+set xt_ [srctext src/xschem.tcl] ; set tol {}
+set a_ [string first "\nproc typed_outcome_line " $xt_]
+if {$a_ >= 0} { set b_ [string first "\n\}\n" $xt_ $a_] ; if {$b_ > $a_} { set tol [string range $xt_ $a_ $b_] } }
+check "S4 ciw_exec: -emitted gates"           [expr {[rxcount $cw {\n  typed_outcome_line \$code \$cmd\n}] == 1 && [rxcount $tol {log_action -emitted}] >= 2}]
 check "S4 callback.c: dedup flag resets (ctx menu + dispatch)" \
   [expr {[rxcount $cb {actionlog_cmd_logged = 0}] >= 2}]
 check "S4 callback.c: dedup flag checks (ctx menu + dispatch)" \

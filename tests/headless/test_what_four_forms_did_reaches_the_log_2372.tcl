@@ -21,7 +21,10 @@
 ## X  Tools > `Execute TCL command`
 ## S  Tools > `Search`
 ## L  View > Show/Hide > `Visible layers`
-## R  the logs of P, X, S and L given again with a display, Q with none
+## Y  a text that brings another tab in front, after a text evaluated there
+## D  the doors through Execute TCL command, beside the Command window
+## W  a text evaluated, and a tick made, while a pick of the menu bar waits at its form
+## R  the logs of P, X, S, L, Y, D and W given again with a display, Q with none
 ## H  this suite leaves the test home and the X pointer as it found them
 source [file join [file dirname [info script]] scratch.tcl]
 
@@ -84,7 +87,8 @@ set ::home0 [home_snap] ; set ::ptr0 [pointer_at]
 proc ::store_geom {args} {}
 
 # THE FIXTURE: a bench tbb.sch whose own property (the kind of a SPICE netlist) holds one
-# line, with a resistor, a block x1 with its schematic and a second resistor; its own
+# line, with a resistor, a block x1 with its schematic, a second resistor and one rectangle on
+# each of the layers 4 and 7 (what the engine lets an area take of them: `eng`); its own
 # library list; a stand-in editor that writes one line into the file it is handed
 set BASE {.param base=0}
 set head "v {xschem version=3.4.8RC file_version=1.3}\nG {}\nK {}\nV {}\nS {$BASE}\nF {}\nE {}"
@@ -96,7 +100,7 @@ append SYM "L 4 -20 20 20 20 {}\nL 4 -20 -20 -20 20 {}\nL 4 20 -20 20 20 {}\n"
 append SYM "B 5 -42.5 -2.5 -37.5 2.5 {name=A dir=inout}\nB 5 37.5 -2.5 42.5 2.5 {name=B dir=inout}"
 wfile [file join $FX blk.sym] $SYM
 wfile [file join $FX blk.sch] "v {xschem version=3.4.8RC file_version=1.3}\nG {}\nK {}\nV {}\nS {}\nF {}\nE {}\nC {devices/res} 100 0 0 0 {name=R1 value=1k}"
-wfile [file join $FX tbb.sch] "$head\nC {devices/res} 200 0 0 0 {name=R1 value=1k}\nC {colib/blk.sym} 500 0 0 0 {name=x1}\nC {devices/res} 500 200 0 0 {name=xr value=1k}"
+wfile [file join $FX tbb.sch] "$head\nC {devices/res} 200 0 0 0 {name=R1 value=1k}\nC {colib/blk.sym} 500 0 0 0 {name=x1}\nC {devices/res} 500 200 0 0 {name=xr value=1k}\nB 4 2000 -300 2100 -200 {}\nB 7 2400 -300 2500 -200 {}"
 wfile [file join $FX library.defs] "DEFINE devices [file join $repo xschem_libs_newsym devices]\nDEFINE colib $FX"
 wfile [file join $FX ed.sh] "#!/bin/sh\nprintf '%s' '.param ed=1' > \"\$1\""
 proc fxfiles {} { set o {} ; foreach p [lsort [glob -nocomplain -directory $::FX *]] { lappend o [file tail $p] [expr {[file isfile $p] ? [rbin $p] : {not a file}}] } ; return $o }
@@ -138,6 +142,19 @@ proc sel {} { set o {} ; catch {set o [lsort [xschem selected_set]]} ; return $o
 proc layers {} { set o {} ; foreach n {4 7} { set v ? ; catch {set v $::enable_layer($n)} ; lappend o $v } ; return $o }
 proc misc {} { set c ? ; catch {set c [format %g $::cadsnap]} ; return [list $c [expr {[info exists ::a2372] ? $::a2372 : {}}]] }
 proc state {} { return [list [props] [wl] [sel] [layers] [misc]] }
+# what the ENGINE lets an area take of the two rectangles, the one on layer 4 and the one on
+# layer 7 (a layer that is switched off in the engine gives none); the selection is put back
+proc eng {} {
+  set keep {} ; catch {set keep [xschem selected_set]}
+  set o {}
+  foreach {x1 x2} {1990 2110 2390 2510} {
+    catch {xschem unselect_all}
+    if {[catch {xschem select_inside $x1 -310 $x2 -190 replace}]} { lappend o ? } else { lappend o [xschem get lastsel] }
+  }
+  catch {xschem unselect_all}
+  foreach i $keep { catch {xschem select instance $i} }
+  return $o
+}
 # the fixture loaded anew: nothing selected, no wire, the sheet not marked, both layers shown
 proc fresh {} {
   catch {xschem set_modify 0}
@@ -155,7 +172,8 @@ if {$::GUIC} {
   catch {rename ::tk_messageBox ::tk_messageBox_child}
   proc ::tk_messageBox {args} { set m {} ; catch {set m [dict get $args -message]} ; lappend ::acted [list box $m] ; return ok }
   catch {rename ::ask_save ::ask_save_child}
-  proc ::ask_save {args} { return no }
+  set ::save_answer no
+  proc ::ask_save {args} { return $::save_answer }
   proc tops {} { set o {} ; foreach w [winfo children .] { if {[winfo toplevel $w] eq $w && [winfo class $w] ne {Menu}} { lappend o $w } } ; return [lsort $o] }
   proc newtops {} { set o {} ; foreach w [tops] { if {$w ni $::tops0 && [winfo ismapped $w]} { lappend o $w } } ; return $o }
   proc closew {w} { set h [wm protocol $w WM_DELETE_WINDOW] ; if {$h ne {}} { catch {uplevel #0 $h} } else { catch {destroy $w} } }
@@ -226,13 +244,14 @@ if {$::GUIC} {
   proc search_act {value how} {
     lappend ::acted [wm title .dialog]
     if {$how eq {left}} { .dialog.but.cancel invoke ; return }
-    set ::search_select 1 ; set ::search_exact 0
+    set ::search_select $::s_sel ; set ::search_exact $::s_exact
     .dialog.custom.e delete 0 end ; .dialog.custom.e insert 0 name
     .dialog.val.e delete 0 end ; .dialog.val.e insert 0 $value
     if {$how eq {none}} { set ::s_timer [after 700 [list search_wait {} left 0]] }
     .dialog.but.ok invoke
   }
-  proc search {value how} {
+  proc search {value how {sel 1} {exact 0}} {
+    set ::s_sel $sel ; set ::s_exact $exact
     set m .menubar.tools
     set ::s_timer [after 300 [list search_wait $value $how 0]]
     set guard [after 12000 { lappend ::acted guard ; catch {destroy .dialog} }]
@@ -244,11 +263,40 @@ if {$::GUIC} {
   proc layers_open {} { set m .menubar.view.show ; $m invoke [$m index {Visible layers}] ; update }
   proc tick {n} { if {![winfo exists .sl]} { layers_open } ; .sl.f0.f[expr {$n / 10}].cb$n invoke ; update }
   proc layers_close {} { catch {.sl.f1.ok invoke} ; update }
+  # AN ENTRY OF THE MENU BAR PICKED WHOSE FORM WAITS WITH NO GRAB; while it waits `what` is
+  # done (text: a text evaluated in Execute TCL command; tick: layer 7 ticked in Visible
+  # layers), then the form is left by its Cancel, the button `cancel`
+  proc inner_wait {cancel what try} {
+    if {![winfo exists $cancel] || ![winfo ismapped [winfo toplevel $cancel]]} {
+      if {$try < 40} { set ::i_timer [after 200 [list inner_wait $cancel $what [incr try]]] } else { lappend ::acted noform }
+      return
+    }
+    set ::i_timer [after 300 [list inner_act $cancel $what]]
+  }
+  proc inner_act {cancel what} {
+    lappend ::acted [wm title [winfo toplevel $cancel]]
+    foreach w $what {
+      switch -- $w {
+        text { tcl_eval {set ::a2372 3} }
+        tick { tick 7 }
+      }
+    }
+    $cancel invoke
+  }
+  proc pick_inside {menu label cancel what} {
+    set m .menubar.$menu
+    set ::i_timer [after 300 [list inner_wait $cancel $what 0]]
+    set guard [after 12000 { lappend ::acted guard ; catch {destroy .dialog} ; catch {destroy .load} }]
+    set rc [catch {$m invoke [$m index $label]} e]
+    after cancel $guard ; after cancel $::i_timer ; update
+    return $rc
+  }
   catch {ciw_create} ; update
 }
 # one step of a session on the fixture loaded anew: `before` is carried out first and is no
-# part of what is read; the lines the log gained are reported with what the rows read, and
-# kept as a log of their own with one more line, which says that a replay came to its end
+# part of what is read; the lines the log gained are reported with what the rows read and
+# with what the engine lets an area take, and kept as a log of their own with one more line
+# (the line right after the last line gained), which says that a replay came to its end
 proc step {name script {before {}} {after {}}} {
   fresh
   if {$::GUIC} { set ::tops0 [tops] }
@@ -258,13 +306,14 @@ proc step {name script {before {}} {after {}}} {
   set rc [catch {uplevel #0 $script} e]
   update
   set t [gained $n0]
-  wfile [file join $::d $name.log] "$t\nset ::ran_to_end $name"
-  rep [list s $name [expr {$rc ? [string range $e 0 80] : 0}] $::acted [lines $t] {*}[state]]
+  wfile [file join $::d $name.log] "[string trimright $t \n]\nset ::ran_to_end $name"
+  rep [list s $name [expr {$rc ? [string range $e 0 80] : 0}] $::acted [lines $t] {*}[state] [eng]]
   catch {uplevel #0 $after} ; update
 }
 # logs given again, one after the other, on the fixture loaded anew, through the door's
 # runner: {name; what the runner answered (1: it ran to the last line); whether the last
-# line was reached; what the rows read; the sheet's property and the wires after one undo}
+# line was reached; what the rows read; the sheet's property and the wires after one undo;
+# what the engine lets an area take, read before that undo; the windows that came}
 proc again_all {files} {
   foreach p $files {
     set name [file rootname [file tail $p]]
@@ -274,8 +323,9 @@ proc again_all {files} {
     if {$::GUIC} { after cancel $::watch }
     update
     set a [list r $name [expr {$rc ? "raised" : $r}] [expr {[info exists ::ran_to_end] && $::ran_to_end eq $name}] {*}[state]]
+    set e_ [eng]
     catch {xschem undo} ; update
-    rep [concat $a [list [lindex [props] 0] [wl]]]
+    rep [concat $a [list [lindex [props] 0] [wl] $e_ [expr {[info exists ::came] ? $::came : {}}]]]
   }
 }
 xschem load [file join $fx tbb.sch]
@@ -327,7 +377,7 @@ check "N3-2372 THE LINES OF THE FOUR, WRITTEN BY HAND, GIVEN AGAIN WHERE NO DISP
   [list [lindex $rh 0] [r_of $rh hand 2 7] [r_of $rh hand 9 10]] [list 0 [list 1 1 [list $T {} {} 1] [list $W2] R1 {1 0}] [list $T {}]]
 
 if {!$GUI} {
-  puts "skip: P-2372 X-2372 S-2372 L-2372 R-2372 Q-2372 the four forms driven in a second xschem on the display, and their logs given again (no display: a form is the display's)"
+  puts "skip: P-2372 X-2372 S-2372 L-2372 Y-2372 D-2372 W-2372 R-2372 Q-2372 the four forms driven in a second xschem on the display, and their logs given again (no display: a form is the display's)"
 } elseif {[catch {
   ## P: the sheet's own property
   set rp [child p1 gui [string map [list @T@ $T] {
@@ -400,9 +450,161 @@ leave
     [s_of $rx s_none 3 7] [list [list Search {box {Not found.}} Search] [list {xschem search regex 1 name ZZ9}] [list $BASE {} {} 0] {} {}]
   check "L1-2372 `Visible layers`, layer 4 ticked off and on, layer 7 ticked off: each tick leaves the layer's switch with the value it left and the engine's command ({the lines; the two switches})" \
     [list [s_of $rx l_tick 4 4] [s_of $rx l_tick 8 8]] [list [list $TICKS] {{1 0}}]
+  check "L2-2372 THE ENGINE TOOK THE TICKS OVER: after those ticks an area takes the rectangle on layer 4 and not the one on layer 7 (what the engine lets an area take of the two)" \
+    [s_of $rx l_tick 10 10] {{1 0}}
+
+  ## Y: two tabs. A text evaluated in the second tab, then, with the first tab in front, a
+  ## text that brings the second tab in front: the log holds the text that was evaluated
+  set TWO {
+if {![winfo exists .tabs.add]} { catch {setup_tabbed_interface} ; update }
+xschem new_schematic create {} [file join $fx blk.sch] ; update
+set W2 {} ; foreach {w_ n_} [xschem tab_list] { if {$w_ ne {.drw}} { set W2 $w_ } }
+xschem new_schematic switch .drw ; update
+# the tab in front, the wires of the first tab and of the second, the variable
+proc tabs_state {} {
+  set front [xschem get current_win_path] ; set o {}
+  foreach w [list .drw $::W2] { xschem new_schematic switch $w ; update ; lappend o [wl] }
+  xschem new_schematic switch $front ; update
+  return [list $front {*}$o [expr {[info exists ::a2372] ? $::a2372 : {}}]]
+}
+}
+  set YB $TWO ; append YB {
+tcl_open
+set n0 [log_size]
+ciw_type "xschem new_schematic switch $W2"
+tcl_eval {xschem wire 0 -400 100 -400}
+ciw_type {xschem new_schematic switch .drw}
+tcl_eval "xschem new_schematic switch $W2\nset ::a2372 7"
+set t [gained $n0]
+wfile [file join $d tabs.log] "[string trimright $t "\n"]\nset ::ran_to_end tabs"
+rep [list tabs $W2 [lines $t] {*}[tabs_state]]
+rep [list end $::bgerrs]
+leave
+}
+  set ry [child y1 gui $YB]
+  set SW2 {xschem new_schematic switch .x1.drw}
+  set WT {0 -400 100 -400}
+  check "Y1-2372 A TEXT THAT BRINGS ANOTHER TAB IN FRONT, AFTER A TEXT EVALUATED THERE (the Command window: the second tab in front; Execute TCL command: a wire; the Command window: the first tab in front; Execute TCL command: a text of two lines, the second tab in front and a variable set): the log holds each line once and the last text as it was evaluated, not the text that was evaluated in the other tab ({raised; the second tab; the lines; the tab in front; the wires of the first tab; of the second; the variable})" \
+    [list [lindex $ry 0] [lindex [lindex $ry 1] 0]] \
+    [list 0 [list tabs .x1.drw [list $SW2 "xschem wire $WT" {xschem new_schematic switch .drw} $SW2 {set ::a2372 7}] .x1.drw {} [list $WT] 7]]
+  set ryr [child y2 gui "$TWO
+set ::tops0 \[tops\] ; set ::came {} ; set ::watch \[after 400 watch\]
+set rc \[catch {replay_action_log_run {[seg y1 tabs]}} r\]
+after cancel \$::watch ; update
+rep \[list tabs \[expr {\$rc ? {raised} : \$r}\] \[expr {\[info exists ::ran_to_end\] && \$::ran_to_end eq {tabs}}\] {*}\[tabs_state\]\]
+leave"]
+  check "Y2-2372 THAT LOG GIVEN AGAIN IN A SECOND XSCHEM WITH THE SAME TWO TABS: it runs to its last line and ends as the session: the second tab in front, no wire in the first tab, the one wire in the second, the variable set ({answer; the last line reached; the tab in front; the wires of the first tab; of the second; the variable})" \
+    [list [lindex $ryr 0] [lindex [lindex $ryr 1] 0]] [list 0 [list tabs 1 1 .x1.drw {} [list $WT] 7]]
+
+  ## D: the doors through Execute TCL command, each beside the same line typed in the
+  ## Command window: a door that asked and was given up is no live line through either
+  set rd [child d1 gui [string map [list @LOG@ [seg x1 t_wire]] {
+catch {rename ::load_file_dialog ::load_file_dialog_child}
+proc ::load_file_dialog {args} { return {} }
+set ::save_answer {}
+foreach {n text before} [list clear {xschem clear schematic} {xschem set_modify 1} \
+                              load {xschem load} {} \
+                              reload {xschem reload} {xschem set_modify 1} \
+                              two "xschem load\nxschem wire 0 -700 100 -700" {} \
+                              desc {xschem descend -inst R1} {}] {
+  step d_$n [list tcl_eval $text] "tcl_open ; $before"
+  step c_$n [list ciw_type $text] $before
+}
+# a form called by a text: the window that comes is closed by its window's close (leave),
+# or its one value is typed and OK pressed (ok)
+proc f_wait {how try} {
+  set n [newtops]
+  if {![llength $n]} {
+    if {$try < 40} { set ::f_timer [after 200 [list f_wait $how [incr try]]] } else { lappend ::acted noform }
+    return
+  }
+  lappend ::acted [wm title [lindex $n 0]]
+  if {$how eq {ok}} { .dialog.f1.e delete 0 end ; .dialog.f1.e insert 0 6 ; .dialog.f2.ok invoke } else { closew [lindex $n 0] }
+}
+proc form_from {door how text} {
+  set ::tops0 [tops]
+  set ::f_timer [after 400 [list f_wait $how 0]]
+  set guard [after 12000 { lappend ::acted guard ; foreach w_ [newtops] { catch {destroy $w_} } }]
+  if {$door eq {d}} { tcl_eval $text } else { ciw_type $text }
+  after cancel $guard ; after cancel $::f_timer ; update
+}
+foreach {n text} [list hdr update_schematic_header rel action_reload col change_color srch property_search sym {make_symbol_dialog [xschem get schname]}] {
+  step fd_$n [list form_from d leave $text] tcl_open
+  step fc_$n [list form_from c leave $text]
+}
+step id_ok [list form_from d ok {input_line {a value} {set ::a2372}}] tcl_open
+step ic_ok [list form_from c ok {input_line {a value} {set ::a2372}}]
+step d_stale { tcl_eval {xschem wire 0 -900 100 -900} } { tcl_open ; catch {typed_line_declined} ; set ::door_typed_rest [list {set ::a2372 8}] }
+step d_rep [list tcl_eval {replay_action_log_run @LOG@}] tcl_open
+step c_rep [list ciw_type {replay_action_log_run @LOG@}]
+rep [list end $::bgerrs]
+leave
+}]]
+  set WD {0 -700 100 -700}
+  set DOORS [list clear [list {# declined: xschem clear schematic}] load [list {# declined: xschem load}] reload [list {# declined: xschem reload}] \
+                  two [list {# declined: xschem load} "xschem wire $WD"] desc [list {# declined: xschem descend -inst R1}]]
+  set got {} ; set exp {}
+  foreach {n ls} $DOORS { lappend got [list [s_of $rd d_$n 4 4] [s_of $rd c_$n 4 4]] ; lappend exp [list [list $ls] [list $ls]] }
+  check "D1-2372 A DOOR THAT ASKED AND WAS GIVEN UP, THROUGH Execute TCL command AS THROUGH THE COMMAND WINDOW: `xschem clear schematic` over unsaved work with `save file?` left by Cancel, `xschem load` with its form left, `xschem reload` over unsaved work answered No, a text of two lines (the load given up, then a wire) and `xschem descend -inst` on a device that is no block each leave the comment of a door that did nothing and no live line of the door; the wire typed after the door is its own line ({the lines through Execute TCL command; through the Command window} of each)" \
+    [list [lindex $rd 0] $got] [list 0 $exp]
+  check "D2-2372 THE WIRE AFTER THE DOOR IS DRAWN, through both ({the wires} of each)" \
+    [list [s_of $rd d_two 6 6] [s_of $rd c_two 6 6]] [list [list [list $WD]] [list [list $WD]]]
+  set got {} ; set exp {}
+  foreach {n text title} [list hdr update_schematic_header {Text input} rel action_reload Alert col change_color Color srch property_search Search sym {make_symbol_dialog [xschem get schname]} {Make symbol view}] {
+    lappend got [list [s_of $rd fd_$n 3 4] [s_of $rd fc_$n 3 4]] ; lappend exp [list [list [list $title] [list $text]] [list [list $title] [list $text]]]
+  }
+  check "D3-2372 A FORM OF NO DOOR CALLED BY A TEXT AND LEFT BY ITS WINDOW (the header's text, the reload's question, a layer's colour, the search, the symbol made from the sheet): the text stays its line as typed, through Execute TCL command as through the Command window (the issue's Limits) ({the form; the lines} through each, of each)" \
+    $got $exp
+  check "D4-2372 A FORM OF ONE VALUE CALLED BY A TEXT AND ANSWERED: the value is set, and the text stays its line as typed, through Execute TCL command as through the Command window (the issue's Limits) ({the form; the lines}; the variable; of each)" \
+    [list [s_of $rd id_ok 3 4] [lindex [s_of $rd id_ok 9 9] 0 1] [s_of $rd ic_ok 3 4] [lindex [s_of $rd ic_ok 9 9] 0 1]] \
+    [list [list {{Input number}} [list {input_line {a value} {set ::a2372}}]] 6 [list {{Input number}} [list {input_line {a value} {set ::a2372}}]] 6]
+  check "D5-2372 A NOTE THAT AN EARLIER LINE LEFT IS NOT THE TEXT'S: with the note of a question given up and of commands typed after a door standing before it, a text evaluated in Execute TCL command is its own live line and nothing else (the lines)" \
+    [s_of $rd d_stale 4 4] [list [list {xschem wire 0 -900 100 -900}]]
+  set cl [s_of $rd c_rep 4 4]
+  check "D6-2372 THE DOOR OF A LOG GIVEN AGAIN, TYPED AS ONE COMMAND: through Execute TCL command the line is the one the Command window leaves, the door's own with the record of the log it read; the log's wire is drawn ({the lines; the wires} through Execute TCL command; whether the Command window's line carries a record)" \
+    [list [list [s_of $rd d_rep 4 4] [s_of $rd d_rep 6 6]] [expr {[llength [lindex $cl 0 0]] > 2}]] [list [list $cl [s_of $rd c_rep 6 6]] 1]
+
+  ## W: a write while a pick of the menu bar waits; three more searches; a text beside a
+  ## command that writes its own line; a text that ends in a backslash; a carriage return
+  set rw [child w1 gui {
+step w_text_m { pick_inside file Merge .load.buttons_bot.cancel text } { tcl_open }
+step w_text_s { pick_inside tools Search .dialog.but.cancel text }
+step t_mix   { tcl_eval "xschem set cadsnap 20\nset ::a2372 9" }
+step t_bs    { tcl_eval "error boom \\" }
+step t_lbs   { tcl_eval "set ::a2372 4 \\" }
+step t_cr    { tcl_eval "error boom\rxschem wire 0 -1500 100 -1500" }
+catch {destroy .tclcmd} ; update
+step c_mix   { ciw_type "xschem set cadsnap 20\nset ::a2372 9" }
+step w_tick_m { pick_inside file Merge .load.buttons_bot.cancel tick } { layers_open } { layers_close }
+step w_tick_s { pick_inside tools Search .dialog.but.cancel tick } { layers_open } { layers_close }
+step s_hi    { search R1 ok 0 }
+step s_unsel { search R1 ok -1 } { xschem select instance R1 }
+step s_exact { search R1 ok 1 1 }
+rep [list end $::bgerrs]
+leave
+}]
+  set MERGE {# declined: xschem merge} ; set SRCH {# declined: property_search}
+  check "W1-2372 A TEXT EVALUATED WHILE A PICK OF THE MENU BAR WAITS AT ITS FORM (File > `Merge`, then Tools > `Search`: neither form holds a grab), THE FORM THEN LEFT: the text's line, and after it the line of the pick that waited, which keeps its own account ({raised; the form; the lines} of each)" \
+    [list [lindex $rw 0] [s_of $rw w_text_m 2 4] [s_of $rw w_text_s 2 4]] \
+    [list 0 [list 0 {{Merge file}} [list {set ::a2372 3} $MERGE]] [list 0 Search [list {set ::a2372 3} $SRCH]]]
+  check "W2-2372 A TICK IN `Visible layers` WHILE SUCH A PICK WAITS, THE FORM THEN LEFT: the tick's two lines, and after them the line of the pick that waited ({the form; the lines} of each)" \
+    [list [s_of $rw w_tick_m 3 4] [s_of $rw w_tick_s 3 4]] \
+    [list [list {{Merge file}} [list {set enable_layer(7) 0} {xschem enable_layers} $MERGE]] [list Search [list {set enable_layer(7) 0} {xschem enable_layers} $SRCH]]]
+  check "S3-2372 TOOLS > `Search`, HIGHLIGHT AND UNSELECT: the line says what the form's choice was, 0 for Highlight and -1 for Unselect; R1, selected before the Unselect, is let go by it ({the lines; -; -; the selection} of each)" \
+    [list [s_of $rw s_hi 4 7] [s_of $rw s_unsel 4 7]] \
+    [list [list [list {xschem search regex 0 name R1}] [list $BASE {} {} 0] {} {}] [list [list {xschem search regex -1 name R1}] [list $BASE {} {} 0] {} {}]]
+  check "S4-2372 TOOLS > `Search`, AN EXACT SEARCH: the line says `exact`; R1 is selected ({the lines; -; -; the selection})" \
+    [s_of $rw s_exact 4 7] [list [list {xschem search exact 1 name R1}] [list $BASE {} {} 0] {} R1]
+  check "X4-2372 A TEXT OF TWO COMMANDS, ONE OF WHICH WRITES ITS OWN LINE (a setting of the engine, then a variable): that line is in the log once and the other command, carried out in the session, is in no line, through Execute TCL command as through the Command window (the issue's Limits) ({the lines; the setting and the variable} of each)" \
+    [list [s_of $rw t_mix 4 4] [s_of $rw t_mix 9 9] [s_of $rw c_mix 4 4] [s_of $rw c_mix 9 9]] \
+    [list {{{xschem set cadsnap 20}}} {{20 9}} {{{xschem set cadsnap 20}}} {{20 9}}]
+  check "X5-2372 A TEXT THAT ENDS IN A BACKSLASH: one that raised is its comment; one that came through is written without the backslash, which continued the line onto nothing. A CARRIAGE RETURN IN A TEXT THAT RAISED: the `#` of the comment stands after it too ({the lines} of each; the variable)" \
+    [list [s_of $rw t_bs 4 4] [s_of $rw t_lbs 4 4] [lindex [s_of $rw t_lbs 9 9] 0 1] [s_of $rw t_cr 4 4]] \
+    [list [list [list "# failed: error boom \\"]] {{{set ::a2372 4}}} 4 [list [list "# failed: error boom\r# xschem wire 0 -1500 100 -1500"]]]
 
   ## R, Q: the logs given again
   set segs {} ; foreach n {ok three mode ed vhdl vlog} { lappend segs [seg p1 $n] } ; foreach n {t_wire t_fail t_two s_ok s_none l_tick} { lappend segs [seg x1 $n] }
+  foreach n {d_clear d_two} { lappend segs [seg d1 $n] } ; foreach n {t_bs t_lbs t_cr} { lappend segs [seg w1 $n] }
   set rr [child r1 gui "again_all {$segs}\nrep \[list end \$::bgerrs\]\nleave"]
   set rq [child q1 nogui "again_all {$segs}\nleave"]
   foreach {tag r how} [list R $rr {WITH A DISPLAY} Q $rq {WITH NO DISPLAY}] {
@@ -417,12 +619,16 @@ leave
     check "${tag}4-2372 THE EVALUATED TEXTS GIVEN AGAIN $how: the wire is drawn; the text that raised draws nothing and the replay runs on; the two commands set the variable and draw the wire ({answer; the last line reached}; the wires; the variable)" \
       [list [r_of $r t_wire 2 3] [r_of $r t_wire 5 5] [r_of $r t_fail 2 3] [r_of $r t_fail 5 5] [r_of $r t_two 2 3] [r_of $r t_two 5 5] [lindex [r_of $r t_two 8 8] 0 1]] \
       [list {1 1} [list [list $W2]] {1 1} {{}} {1 1} [list [list $W3]] 5]
-    check "${tag}5-2372 THE SEARCHES AND THE TICKS GIVEN AGAIN $how: no form comes, R1 is selected; the search that found nothing selects nothing and the replay runs on; layer 4 is shown and layer 7 is not ({answer; the last line reached}; the selection; the two switches)" \
-      [list [r_of $r s_ok 2 3] [r_of $r s_ok 6 6] [r_of $r s_none 2 3] [r_of $r s_none 6 6] [r_of $r l_tick 2 3] [r_of $r l_tick 7 7]] \
-      [list {1 1} R1 {1 1} {{}} {1 1} {{1 0}}]
+    check "${tag}5-2372 THE SEARCHES AND THE TICKS GIVEN AGAIN $how: no form comes, R1 is selected; the search that found nothing selects nothing and the replay runs on; layer 4 is shown and layer 7 is not, and the engine took that over: an area takes the rectangle on layer 4 and not the one on layer 7 ({answer; the last line reached}; the selection; the two switches; what the engine lets an area take of the two)" \
+      [list [r_of $r s_ok 2 3] [r_of $r s_ok 6 6] [r_of $r s_none 2 3] [r_of $r s_none 6 6] [r_of $r l_tick 2 3] [r_of $r l_tick 7 7] [r_of $r l_tick 11 11]] \
+      [list {1 1} R1 {1 1} {{}} {1 1} {{1 0}} {{1 0}}]
+    check "${tag}6-2372 THE DOORS' LOGS OF Execute TCL command GIVEN AGAIN $how: the clear that was given up clears nothing, the sheet's property and mark are as they were; the load that was given up asks nothing (no window comes) and the wire after it is drawn ({answer; the last line reached; the property and the mark}; {answer; the last line reached}; the wires; the windows that came)" \
+      [list [r_of $r d_clear 2 4] [r_of $r d_two 2 3] [r_of $r d_two 5 5] [r_of $r d_two 12 12]] [list [list 1 1 [list $BASE {} {} 0]] {1 1} [list [list $WD]] {{}}]
+    check "${tag}7-2372 THE TEXTS THAT END IN A BACKSLASH AND THE TEXT WITH A CARRIAGE RETURN GIVEN AGAIN $how: the line after each runs; the variable is set; the wire of the text that raised is not drawn ({answer; the last line reached} of the three; the variable; the wires)" \
+      [list [r_of $r t_bs 2 3] [r_of $r t_lbs 2 3] [r_of $r t_cr 2 3] [lindex [r_of $r t_lbs 8 8] 0 1] [r_of $r t_cr 5 5]] [list {1 1} {1 1} {1 1} 4 {{}}]
   }
 } e]} {
-  check "P-2372 X-2372 S-2372 L-2372 R-2372 Q-2372 the rows on the display ran to their end" $e {}
+  check "P-2372 X-2372 S-2372 L-2372 Y-2372 D-2372 W-2372 R-2372 Q-2372 the rows on the display ran to their end" $e {}
 }
 
 # nothing of this suite is left behind

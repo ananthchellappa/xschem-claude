@@ -90,28 +90,41 @@ proc fxfiles {} { set o {} ; foreach p [lsort [glob -nocomplain -directory $::FX
 set FX0 [fxfiles]
 set RC [file join $S rc] ; wfile $RC "set no_recent_files 1\nset startup_quiz 0\nset autosave_backup 0"
 
-# THE THREE COMMANDS of a writer (`y` the place of its wire): C one construct of four lines
-# whose second line raises; D two commands on two lines, the first raises and the second was
-# never carried out; E one line that raises
+# THE COMMANDS of a writer (`y` the place of its wire): C one construct of four lines whose
+# second line raises; D two commands on two lines, the first raises and the second was never
+# carried out; E one line that raises; B one line that raises and ends in a backslash; R a
+# command that raises, a bare carriage return and a wire's command behind it (one command for
+# Tcl, which takes the carriage return for a blank; two lines at a replay of the log)
+set KINDS {C D E B R}
 proc cmd_of {k y} {
   switch -- $k {
     C { return "if {1} \{\n  error boom\n  xschem wire 0 $y 100 $y\n\}" }
     D { return "error boom\nxschem wire 0 $y 100 $y" }
     E { return {error {no such thing}} }
+    B { return "error boom \\" }
+    R { return "error boom\rxschem wire 0 $y 100 $y" }
   }
 }
-# the lines each leaves in the log (`said` 1: the Command window's line of the error after them)
-proc lines_of {k y said} {
+# the lines each leaves in the log (`said` 1: the Command window's line of the error after
+# them; `w` the writer: the port reads a carriage return as a line end on its way in)
+proc lines_of {k y said {w {}}} {
   switch -- $k {
     C { set o [list "# failed: if {1} \{" "#   error boom" "#   xschem wire 0 $y 100 $y" "# \}"] ; set e boom }
     D { set o [list {# failed: error boom} "# xschem wire 0 $y 100 $y"] ; set e boom }
     E { set o [list {# failed: error {no such thing}}] ; set e {no such thing} }
+    B { set o [list "# failed: error boom \\ "] ; set e boom }
+    R {
+      if {$w eq {port}} { set o [list {# failed: error boom} "# xschem wire 0 $y 100 $y"] ; set e boom } else {
+        set o [list "# failed: error boom\r# xschem wire 0 $y 100 $y"] ; set e {wrong # args: should be "error message ?errorInfo? ?errorCode?"}
+      }
+    }
   }
   if {$said} { lappend o "#! $e" }
   return $o
 }
+proc all_lines_of {base i said {w {}}} { set o {} ; foreach k $::KINDS { lappend o [lines_of $k [y_of $base $i $k] $said $w] } ; return $o }
 # where a writer's wires are: the i-th writer of a session that begins at `base`
-proc y_of {base i k} { return [expr {$base - ($k eq {C} ? 0 : 200) - 10 * $i}] }
+proc y_of {base i k} { return [expr {$base - [dict get {C 0 D 200 E 200 B 400 R 600} $k] - 10 * $i}] }
 
 # A SECOND XSCHEM: `mode` gui (on this suite's display), nogui (no display at all) or pipe (no
 # display, its commands on the pipe `from`); a session log of its own in <folder>/logdir.
@@ -145,6 +158,8 @@ proc cmd_of {k y} {
     C { return "if {1} \{\n  error boom\n  xschem wire 0 $y 100 $y\n\}" }
     D { return "error boom\nxschem wire 0 $y 100 $y" }
     E { return {error {no such thing}} }
+    B { return "error boom \\" }
+    R { return "error boom\rxschem wire 0 $y 100 $y" }
   }
 }
 # a text sent to the port, its last line ended as every line (the port reads whole lines); 1
@@ -215,21 +230,21 @@ proc drive {w cmd} {
     port { return [tcp_send $cmd] }
   }
 }
-# a session: each writer of the list is handed C, D and E; what the log gained is reported
-# and, for C and D, kept as a log of its own with a wire's line after it
+# a session: each writer of the list is handed every command of KINDS; what the log gained is
+# reported and, for all but E, kept as a log of its own with a wire's line right after it
 proc session {writers base} {
   set i 0 ; set segs {}
   foreach w $writers {
     incr i
-    foreach k {C D E} {
-      set y [expr {$base - ($k eq {C} ? 0 : 200) - 10 * $i}]
+    foreach k {C D E B R} {
+      set y [expr {$base - [dict get {C 0 D 200 E 200 B 400 R 600} $k] - 10 * $i}]
       set n0 [log_size] ; set w0 [xschem get wires]
       set raised [drive $w [cmd_of $k $y]] ; update
       set t [gained $n0]
       if {$k ne {E}} {
         set ye [expr {$base - 1000 - 10 * [llength $segs]}]
         set p [file join $::d seg_${w}_$k.log]
-        wfile $p "$t\nxschem wire 0 $ye 100 $ye"
+        wfile $p "[string trimright $t \n]\nxschem wire 0 $ye 100 $ye"
         lappend segs [list $w $k $p $y $ye]
       }
       rep [list s $w $k $raised [lines $t] [expr {[xschem get wires] - $w0}]]
@@ -269,8 +284,8 @@ update
   return [list $st $rep]
 }
 proc logfile {tag} { return [lindex [glob -nocomplain -directory [file join $::S $tag logdir] *] 0] }
-# of a child's report: what a writer's three commands left ({whether each raised; the lines
-# of C, of D, of E; the wires each drew in the session}), and what a log given again did
+# of a child's report: what a writer's commands left ({whether each raised; the lines
+# of each; the wires each drew in the session}), and what a log given again did
 proc said_of {r w} {
   set raised {} ; set lines {} ; set wires {}
   foreach l [lindex $r 1] { if {[lindex $l 0] eq {s} && [lindex $l 1] eq $w} { lappend raised [lindex $l 3] ; lappend lines [lindex $l 4] ; lappend wires [lindex $l 5] } }
@@ -282,7 +297,7 @@ proc again_of {r w} {
   return $o
 }
 proc segs_of {tag} { set t {} ; catch {set t [string trim [rbin [file join $::S $tag segs.txt]]]} ; return $t }
-set AGAIN {{C 1 0 1} {D 1 0 1}}
+set AGAIN {{C 1 0 1} {D 1 0 1} {B 1 0 1} {R 1 0 1}}
 set NAMES {mal {a menu entry that keeps its own account (menu_action_logged)} menu {an entry of the menu bar} pal {a row of the Command palette} ciw {a line typed in the Command window} port {a text sent to the port} pipe {a text on the pipe}}
 
 ## T (every arm): the helper's texts
@@ -304,6 +319,19 @@ set got {}
 foreach t $TEXTS { if {[catch {door_declined_text $t} c]} { set c "raised: $c" } ; lappend got $c }
 check "T2-2371 A DECLINED COMMAND'S COMMENT READS AS IT DID, LINE FOR LINE (the same seven texts through the proc the doors call)" \
   $got [texts_as declined]
+# a comment whose last line ends in a backslash would take the next line of the log into
+# itself, and a bare carriage return is a line end at a replay of the log
+set ENDS    [list "error boom \\"  "error boom\nset x 1 \\"     "error boom \\\\" "error boom\rset a 1"   "error boom\r\nset a 1"   "set a 1\rset b 2\nset c 3"]
+set ENDS_AS [list "error boom \\ " "error boom\n# set x 1 \\ " "error boom \\\\" "error boom\r# set a 1" "error boom\r\n# set a 1" "set a 1\r# set b 2\n# set c 3"]
+set got {} ; set exp {}
+foreach t $ENDS a $ENDS_AS {
+  foreach {mark helper} {failed {log_comment_text failed} declined door_declined_text} {
+    if {[catch {{*}$helper $t} c]} { set c "raised: $c" }
+    lappend got $c ; lappend exp "# $mark: $a"
+  }
+}
+check "T3-2371 A COMMENT NEVER TAKES THE NEXT LINE OF THE LOG WITH IT, AND A CARRIAGE RETURN INSIDE A TEXT IS A LINE END OF THE COMMENT: one blank stands after a comment's last line where it ends in an odd number of backslashes (a text of one line, the last line of two; two backslashes get none), and the `#` stands after a bare carriage return too (a pair of carriage return and line feed reads as it did), for the failed and the declined comment (the comments of each text)" \
+  $got $exp
 
 ## K (every arm): the engine's key table. Its writer puts its mark before a row's script as
 ## the script stands in the table, so a script of one line is a comment as a whole. The
@@ -329,18 +357,19 @@ check "K1-2371 NO SCRIPT OF THE ENGINE'S KEY TABLE HAS A LINE BREAK (the table r
 ## N (every arm): a second xschem with no display
 set rn [child n1 nogui "session {mal port} -4000\nleave"]
 set pin [file join $S pipe.txt]
-wfile $pin "[cmd_of C -4050]\n[cmd_of E 0]\nexit 0"
+wfile $pin "[cmd_of C -4050]\n[cmd_of E 0]\nerror boom \\\nxschem wire 0 -4070 100 -4070\nexit 0"
+set PIPEB {# failed: error boom  xschem wire 0 -4070 100 -4070}
 set rp [child p1 pipe {} $pin]
-check "N1-2371 A MENU ENTRY'S OWN WRITER, NO DISPLAY: a command of four lines, a command of two lines and a command of one line that raise each leave the mark and the command with a `#` before every line; no wire is drawn ({whether each raised; the lines of each; the wires each drew})" \
+check "N1-2371 A MENU ENTRY'S OWN WRITER, NO DISPLAY: a command of four lines, a command of two lines and a command of one line that raise each leave the mark and the command with a `#` before every line; a line that ends in a backslash has one blank after it, and the `#` stands after a carriage return too; no wire is drawn ({whether each raised; the lines of each; the wires each drew})" \
   [list [lindex $rn 0] [said_of $rn mal]] \
-  [list 0 [list {1 1 1} [list [lines_of C [y_of -4000 1 C] 0] [lines_of D [y_of -4000 1 D] 0] [lines_of E 0 0]] {0 0 0}]]
-check "N2-2371 THE PORT READS AS IT DID, NO DISPLAY (the same three texts sent to the port: every line of each a comment)" \
+  [list 0 [list {1 1 1 1 1} [all_lines_of -4000 1 0] {0 0 0 0 0}]]
+check "N2-2371 THE PORT, NO DISPLAY (the same texts sent to the port: every line of each a comment; the port reads a carriage return as a line end on its way in)" \
   [list [lindex $rn 0] [said_of $rn port]] \
-  [list 0 [list {1 1 1} [list [lines_of C [y_of -4000 2 C] 0] [lines_of D [y_of -4000 2 D] 0] [lines_of E 0 0]] {0 0 0}]]
+  [list 0 [list {1 1 1 1 1} [all_lines_of -4000 2 0 port] {0 0 0 0 0}]]
 set plog {} ; catch {set plog [rbin [logfile p1]]}
 set pl {} ; foreach l [split $plog \n] { if {[string trim $l] ne {} && ([llength $pl] || [string match {# failed:*} $l])} { lappend pl $l } }
-check "N3-2371 THE PIPE READS AS IT DID (a construct of four lines and a command of one line on the pipe of a second xschem: its log from the first failed command on)" \
-  [list [lindex $rp 0] $pl] [list 0 [concat [lines_of C -4050 0] [lines_of E 0 0]]]
+check "N3-2371 THE PIPE READS AS IT DID (a construct of four lines and a command of one line on the pipe of a second xschem; and a line that ends in a backslash, which the pipe joins with the line after it: one comment of one line; its log from the first failed command on)" \
+  [list [lindex $rp 0] $pl] [list 0 [concat [lines_of C -4050 0] [lines_of E 0 0] [list $PIPEB]]]
 
 ## G (every arm): those logs given again with no display
 set pseg [file join $S pipe_again.log]
@@ -361,12 +390,12 @@ if {!$GUI} {
   foreach w $WR {
     incr i
     set said [expr {$w eq {ciw}}]
-    set raised [dict get {menu {1 1 1} mal {1 1 1} pal {0 0 0} ciw {typed typed typed} port {1 1 1}} $w]
-    set what [expr {$w eq {port} ? "THE PORT READS AS IT DID" : "A COMMAND THAT RAISED IS A COMMENT AS A WHOLE"}]
+    set raised [dict get {menu {1 1 1 1 1} mal {1 1 1 1 1} pal {0 0 0 0 0} ciw {typed typed typed typed typed} port {1 1 1 1 1}} $w]
+    set what [expr {$w eq {port} ? "THE PORT" : "A COMMAND THAT RAISED IS A COMMENT AS A WHOLE"}]
     set more [expr {$said ? "; the Command window's line of the error stands after the comment's last line, where it stood" : ""}]
-    check "W$i-2371 $what, [dict get $NAMES $w]: a command of four lines, of two lines and of one line each leave the mark and the command with a `#` before every line, the one line as it always read$more; no wire is drawn ({whether each raised; the lines of each; the wires each drew})" \
+    check "W$i-2371 $what, [dict get $NAMES $w]: a command of four lines, of two lines and of one line each leave the mark and the command with a `#` before every line, the one line as it always read; a line that ends in a backslash has one blank after it, and the `#` stands after a carriage return too$more; no wire is drawn ({whether each raised; the lines of each; the wires each drew})" \
       [list [lindex $rw 0] [said_of $rw $w]] \
-      [list 0 [list $raised [list [lines_of C [y_of -2000 $i C] $said] [lines_of D [y_of -2000 $i D] $said] [lines_of E 0 $said]] {0 0 0}]]
+      [list 0 [list $raised [all_lines_of -2000 $i $said $w] {0 0 0 0 0}]]
   }
   set wsegs [concat [segs_of w1] [list [list pipe C $pseg -4050 -5900]]]
   set rr [child r1 gui "again_all {$wsegs}\nrep \[list end \$::bgerrs\]\nleave"]

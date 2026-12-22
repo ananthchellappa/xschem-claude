@@ -1,6 +1,6 @@
 # 2371 — A command that failed is a comment as a whole in the session log
 
-**STAMP:** `v1 claim=fixed tree=3f47e01f5 stamped=2026-12-21 fix=taken open=5`
+**STAMP:** `v1 claim=fixed tree=3f47e01f5 stamped=2026-12-21 fix=taken open=4`
 
 A menu entry, a row of the Command palette or a line typed in the Command window whose
 command has several lines raised an error. The session log got the mark of a failed command
@@ -52,6 +52,18 @@ already, each with its own copy of one substitution.
   their two copies of the substitution.
 * The engine's key table (`dispatch_input_action()`, `src/callback.c`) is left as it is: its
   scripts are compiled in and each is one line. Row K1 holds that.
+* **A comment never takes the next line of the log with it.** The log is given again by
+  `source`, which continues a comment over a backslash at its line's end: the comment of a
+  text whose last line ends in an odd number of backslashes took the next live line of the
+  log into itself, and that line did not run. `log_comment_text` puts one blank after such
+  a comment, for every writer that goes through it. The Command window was clean (its line
+  of the error follows the comment) and so was the pipe (it joins such a line with the line
+  after it and carries out their one command).
+* **A bare carriage return inside a text is a line end of the comment.** For Tcl it is a
+  blank inside one command; `source` reads it as a line end, so what stood behind it in a
+  comment was a live line at a replay. `log_comment_text` puts its `#` after it too. A pair
+  of carriage return and line feed reads as it did. The port reads a carriage return as a
+  line end on the way in (its comment was two lines before).
 
 ## Limits
 
@@ -66,6 +78,15 @@ already, each with its own copy of one substitution.
   is dropped, as the declined comment drops it.
 * In the port's and the pipe's comment a continuation is one line now, where it was two
   commented lines.
+* **A control-Z inside a text that raised**: the replay ends at that place of the comment
+  and says nothing; the lines after it do not run. The cure is the replay reading the file
+  itself, which changes how every log is read; not built.
+* **Only the comments are cured of the carriage return.** A live line that holds one (a
+  property's text, issue 2372's Limits) is read by the replay with a line end there.
+* **A LIVE line typed in the Command window that ends in a backslash**: the command gets
+  the backslash as its last word. Where it raises, the line is its comment. Where it takes
+  the word (`lappend v \`), the typed line is written as typed and a replay joins the
+  line after it to it. Read in the code, not driven; not built.
 
 ## Rows
 
@@ -91,6 +112,21 @@ Mutants, each put into the built tree and taken out again: the old text back in
 `T2`); the port's reader and the pipe's reader with the mark alone (`N2`, `G2`, `W5`, `R5`,
 `Q5`; `N3`, `G2`, `R6`); the helper without the cut at the ends (`T1`, `T2`).
 
+Added after the first commit of this issue: every writer is handed two more commands,
+a line that raises and ends in a backslash and a text with a bare carriage return before a
+wire's command, and each log is kept with a live line RIGHT after the comment (an empty
+line stood between them before, which hid the backslash). `T3` the helper's and the
+declined comment's texts of both; `N1`, `N2`, `W1` to `W5` the lines of each writer; `G1`,
+`G2`, `R1` to `R5`, `Q1` to `Q5` those logs given again: the line after the comment runs
+and the wire behind the carriage return is not drawn; `N3` a line that ends in a backslash
+on the pipe. The same through Execute TCL command: rows `X5`, `R7`, `Q7` of issue 2372's
+suite. Red on the code before them: `T3`, `N1`, `N2`, `G1`, `G2` on every arm, and with a
+display `W1` to `W5`, `R1` to `R5`, `Q1` to `Q5`. Mutants: the helper without its blank
+(red: `T3`, `N1`, `N2`, `G1`, `G2`, `W1` to `W5`, `R1` to `R3`, `R5`, `Q1` to `Q3`, `Q5`;
+the Command window's `R4`, `Q4` hold, its line of the error follows the comment); the
+helper without the `#` after a carriage return (`T3`, `N1`, `G1`, `W1` to `W4`, `R1` to
+`R4`, `Q1` to `Q4`; the port's rows hold).
+
 One row of an existing suite changed with the code it reads: the row of
 `tests/headless/test_selflog_grep_guard.tcl` that held the two readers' own text holds
 their call of the helper.
@@ -103,10 +139,10 @@ their call of the helper.
    text of several lines is: a `return`, a `break` and a variable's scope behave otherwise),
    or read the line number out of Tcl's error report (it counts lines, not commands, and is
    absent for a raise inside a proc). Neither is built.
-2. **A text whose last line ends in a backslash** takes the log's next line into its
-   comment. The live line of such a command does the same to the next line, so the cure is
-   not the comment's alone. One blank after the backslash in the helper and in the live
-   writers, with a row each.
+2. (Closed.) **A text whose last line ends in a backslash** took the log's next line into
+   its comment: the helper puts one blank after it (What is built). Execute TCL command,
+   where a text that ends so comes through, writes it without the backslash (issue 2372);
+   the pipe joins the line with the next. The Command window's live line is in the Limits.
 3. **The last line of a text sent to the port is read only where a line end follows it.** A
    command of one line sent with none was not carried out and left no line (found while
    writing row `N2`; `xschem_getdata` reads whole lines). A branch at the end of the text

@@ -838,35 +838,16 @@ proc ciw_exec {} {
 ## buffered output then correctly trails that core line too. Split out of ciw_exec so the
 ## ordering is unit-testable without the Tk CIW widget.
 proc ciw_log_outcome {code cmd res} {
+  ## The line of the typed text is written by the one writer of a typed text's line, which
+  ## Tools > `Execute TCL command` calls too (typed_outcome_line, xschem.tcl: the comment of
+  ## a line that raised, issue 2371; of a line whose question was answered No or Cancel,
+  ## issue 2029; the commands typed after a door, issues 2232 and 2296). What the line
+  ## printed follows it, then the line of its error or of its result, as before.
+  typed_outcome_line $code $cmd
+  foreach {kind txt} $::ciw_out_pending { xschem log_action -$kind $txt }
   if {$code} {
-    ## issue 2371: a typed text of several lines that raised is a comment as a whole
-    ## (log_comment_text, xschem.tcl); the error's own line follows it as before
-    if {![xschem log_action -emitted]} { xschem log_action -noecho [log_comment_text failed $cmd] }
-    foreach {kind txt} $::ciw_out_pending { xschem log_action -$kind $txt }
     xschem log_action -error $res   ;# D1 (issue 0070): error output as a source-able comment
-  } else {
-    ## issue 2029: A LINE WHOSE QUESTION WAS ANSWERED No OR Cancel DID NOT RUN (a typed
-    ## `xschem reload`, `xschem clear schematic`, `xschem load`: typed_line_declined in
-    ## xschem.tcl notes it). It was written as a command all the same, and a replay of the
-    ## log, which is a script and is asked nothing, then ran it over the sheet. It goes in as
-    ## a comment, the way a line that raised an error does.
-    ## Issue 2232: THE COMMANDS TYPED AFTER A DOOR THAT WENT ON. A door of the line that was
-    ## answered `Yes` wrote the commands before it, its save and its own line
-    ## (door_typed_first, door_typed_own, xschem.tcl) and kept what was typed after it:
-    ## each is written here as its own line, where those commands wrote nothing themselves
-    ## and no question of theirs was given up (then nothing more is written, as for any
-    ## line that logged itself).
-    if {[info exists ::door_typed_rest] && [llength $::door_typed_rest] && ![info exists ::typed_line_declined]
-        && ![xschem log_action -emitted]} {
-      foreach c_ $::door_typed_rest { xschem log_action -noecho $c_ }
-    }
-    if {[info exists ::typed_line_declined]} {
-      unset -nocomplain ::typed_line_declined
-      if {![xschem log_action -emitted]} { xschem log_action -noecho "# declined: [string map [list \n { }] $cmd]" }
-    } elseif {![xschem log_action -emitted]} { xschem log_action -noecho $cmd }
-    foreach {kind txt} $::ciw_out_pending { xschem log_action -$kind $txt }
-    if {$res ne {}} { xschem log_action -result $res }
-  }
+  } elseif {$res ne {}} { xschem log_action -result $res }
   set ::ciw_out_pending {}
   unset -nocomplain ::door_typed_rest
 }

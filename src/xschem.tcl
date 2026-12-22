@@ -8613,6 +8613,13 @@ proc door_press_wrapper {} {
       set line {} ; catch {set line [lindex $::ciw_history end]}
       return [list ciw_exec $line]
     }
+    ## issue 2372: a text evaluated in Tools > `Execute TCL command` is a typed text for the
+    ## doors: the same wrapper is answered, with the dialog's text (tclcmd_ok_button) as the
+    ## typed line; the text's line is written by the writer of a typed line (tclcmd_log_end)
+    if {[regexp {^(::)?tclcmd_ok_button\M} $c]} {
+      set line {} ; catch {set line $::tclcmd_eval_text}
+      return [list ciw_exec $line]
+    }
     if {[regexp {^(::)?menu_action_logged\s+(\{[^{}$]+\}|[^{}$\s]+)\s*$} $c m colons line]} {
       return [list menu_action_logged [string trim $line {{}}]]
     }
@@ -8818,6 +8825,13 @@ proc door_declined_text {own} { return [log_comment_text declined $own] }
 ## had the same substitution each, call it too. The engine's key table writes its own mark
 ## before a row's script (dispatch_input_action, callback.c): those scripts are compiled in
 ## and each is one line.
+## A COMMENT NEVER TAKES THE NEXT LINE OF THE LOG WITH IT, AND NO LINE OF IT IS LIVE AT A
+## REPLAY. The log is given again by `source`, which continues a comment over a
+## backslash at its line's end and reads a bare carriage return as a line end. So a text
+## whose last line ends in an odd number of backslashes gets one blank after it (the line
+## after the comment stays its own line), and the `#` stands after a bare carriage return
+## too (for Tcl the carriage return was a blank inside one command; a pair of carriage
+## return and line feed is one line end, as before).
 proc log_comment_text {mark own} {
   set t [string trim $own]
   if {[string first \n $t] >= 0} {
@@ -8826,7 +8840,38 @@ proc log_comment_text {mark own} {
     regsub -all {\\\n[ \t]*} $t { } t
     set t [string map [list \n "\n# "] $t]
   }
+  regsub -all {\r(?!\n)} $t "\r# " t
+  if {[regexp {(\\+)$} $t -> bs_] && [string length $bs_] % 2} { append t { } }
   return "# $mark: $t"
+}
+## THE LINE OF A TYPED TEXT, ONCE IT HAS RUN: the one writer for a line typed in the Command
+## window (ciw_log_outcome, ciw.tcl) and for a text evaluated in Tools > `Execute TCL command`
+## (tclcmd_log_end). `how` is the option the caller hands the log's writer (`-noecho` for the
+## Command window, whose pane has shown the typed line; nothing for the dialog).
+##  - A text that raised is its comment as a whole (log_comment_text), where it wrote nothing.
+##  - Issue 2029: a text whose question was answered No or Cancel did not run (a typed `xschem
+##    reload`, `xschem clear schematic`, `xschem load`: typed_line_declined notes it). It goes
+##    in as a comment, the way a text that raised does: a replay of the log is a script, is
+##    asked nothing, and would run it over the sheet.
+##  - Issue 2232: the commands typed after a door that went on, or that was given up (issue
+##    2296), are kept in ::door_typed_rest (door_typed_first, door_typed_given_up): each is
+##    written as its own line, where those commands wrote nothing themselves and no question
+##    of theirs was given up.
+##  - Any other text is written as it was typed, where it wrote no line itself.
+proc typed_outcome_line {code cmd {how -noecho}} {
+  if {$code} {
+    if {![xschem log_action -emitted]} { xschem log_action {*}$how [log_comment_text failed $cmd] }
+    return
+  }
+  if {[info exists ::door_typed_rest] && [llength $::door_typed_rest] && ![info exists ::typed_line_declined]
+      && ![xschem log_action -emitted]} {
+    foreach c_ $::door_typed_rest { xschem log_action {*}$how $c_ }
+  }
+  if {[info exists ::typed_line_declined]} {
+    unset -nocomplain ::typed_line_declined
+    if {![xschem log_action -emitted]} { xschem log_action {*}$how "# declined: [string map [list \n { }] $cmd]" }
+  } elseif {![xschem log_action -emitted]} { xschem log_action {*}$how $cmd }
+  return
 }
 proc door_press_declined {line {how declined}} {
   door_did_nothing_note   ;# issue 2359: counted for a door that is none of the wrappers below
@@ -9128,7 +9173,7 @@ proc door_typed_first {line {own 0}} {
   set t {}
   for {set k 1} {$k < [info frame]} {incr k} {
     if {[catch {info frame $k} fr] || ![dict exists $fr proc] || ![dict exists $fr cmd]} { continue }
-    if {[string trimleft [dict get $fr proc] :] ne {ciw_exec} || ![string match {uplevel #0*} [dict get $fr cmd]]} { continue }
+    if {[string trimleft [dict get $fr proc] :] ni {ciw_exec tclcmd_ok_button} || ![string match {uplevel #0*} [dict get $fr cmd]]} { continue }
     if {![catch {info frame [expr {$k + 1}]} nx] && [dict exists $nx cmd]} { set t [string trim [dict get $nx cmd]] }
     break
   }
@@ -14934,18 +14979,30 @@ proc tclcmd_escape {key time} {
 ## engine. The dialog stays up beside the menus, so a text can be evaluated while a pick of
 ## the menu bar waits at its form: that pick keeps its own account of what it wrote
 ## (menu_pick_inside_begin, menu_pick_inside_end, action_registry.tcl).
+## THE TEXT IS A TYPED TEXT FOR THE DOORS TOO. A door of the text that asked and was given up
+## (`xschem clear schematic` over unsaved work left by Cancel, `xschem load` with its form
+## left, `xschem reload` answered No, a way down that did not go down) found no wrapper, told
+## nobody, and the text was written LIVE: given again, it was asked nothing and carried the
+## door out. A door now finds the dialog's text as its typed line (door_press_wrapper,
+## door_typed_first), what the Command window clears before a line is cleared before a text
+## (tclcmd_log_begin), and the text's line is written by the writer of a typed line
+## (typed_outcome_line): the comment of a door that did nothing, and each command typed
+## after a door as its own line. So a text leaves what the same line typed in the Command
+## window leaves, without that window's lines of a result or of an error.
+## A text that came through and ends in an odd number of backslashes was continued onto
+## nothing (the field's text ends in a line end): it is written without that last backslash,
+## which would take the next line of the log into it.
 proc tclcmd_log_begin {} {
   set outer_ {} ; catch {set outer_ [::menu_pick_inside_begin]}
   catch {xschem log_action -reset}
+  unset -nocomplain ::typed_line_declined ::door_typed_rest
   return [list $outer_]
 }
 proc tclcmd_log_end {note code text} {
   set text [string trim $text]
-  set emitted_ 0 ; catch {set emitted_ [xschem log_action -emitted]}
-  if {!$emitted_ && $text ne {}} {
-    if {$code} { set text [log_comment_text failed $text] }
-    catch {xschem log_action $text}
-  }
+  if {!$code && [regexp {(\\+)$} $text -> bs_] && [string length $bs_] % 2} { set text [string trimright [string range $text 0 end-1]] }
+  if {$text ne {}} { catch {typed_outcome_line $code $text {}} }
+  unset -nocomplain ::typed_line_declined ::door_typed_rest
   catch {::menu_pick_inside_end [lindex $note 0]}
   return
 }
@@ -14960,14 +15017,20 @@ proc tclcmd_ok_button {} {
   if {[tclcmd_under_way]} { tclcmd_say {Nothing was evaluated.} ; return }   ;# issue 2267
   set tclcmd_txt [.tclcmd.t.t get 1.0 end]
   regsub -all -line {^ *= *} $tclcmd_txt {= } tclcmd_txt
+  ## issue 2372: THIS CALL'S OWN TEXT. The global is one of the settings every window keeps
+  ## for itself: a text that brings another tab or window in front leaves the OTHER window's
+  ## text in it, and that text was what the log got. The local is what is evaluated and what
+  ## is written; a door of the text reads it as its typed line (door_press_wrapper).
+  set text_ $tclcmd_txt
+  set ::tclcmd_eval_text [string trim $text_]
   redef_puts
   set log_ [tclcmd_log_begin]   ;# issue 2372: the text reaches the session log (tclcmd_log_end)
   set typed_ [typed_mark_on]
   set ::tclcmd_eval_under_way 1   ;# issue 2267: down again on every way out of the evaluation, an error included
-  set code_ [catch {uplevel #0 $tclcmd_txt} tclcmd_cmd]
+  set code_ [catch {uplevel #0 $text_} tclcmd_cmd]
   set ::tclcmd_eval_under_way 0
   typed_mark_off $typed_
-  tclcmd_log_end $log_ $code_ $tclcmd_txt
+  tclcmd_log_end $log_ $code_ $text_
   set tclcmd_puts [redef_puts_back]   ;# issue 2267: `puts` goes back by the one rule (redef_puts)
   if {$tclcmd_cmd ne {}} {
     if {$tclcmd_puts ne {}} {

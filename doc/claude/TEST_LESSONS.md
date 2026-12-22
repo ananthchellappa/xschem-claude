@@ -1017,6 +1017,12 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   takes no step of `u`; a row that plots with it and presses `u` takes back the edit BEFORE the plot
   (row `H2279-M10` first read a move taken back as a fault). A Direct Plot (`ase::ui::dp_finish`) and a
   run's plot take one (`wviewer::plot_undo_open`): use those for "one key further on".
+- **A regexp with a non-greedy group over the whole of `src/xschem.tcl` may not come back.** A
+  row of `test_selflog_grep_guard` cut one proc's text out of the file with
+  `regexp {\nproc <name> \{[^\n]*\n(.*?)\n\}\n}`: the suite, which takes seconds, did not come
+  back and ended at the runner's timeout (issue 2372). Cut the text with `string first` (the
+  proc's first line, then the first closing brace at a line's start after it) and count in
+  that piece.
 
 ## 3. Tk and event traps
 
@@ -3229,6 +3235,18 @@ on the socket was empty too.
   A tab comes in front under such a form by the tab row's ` + ` (`.tabs.add`, whose command
   is `tab_add_by_hand`), as the suite of issue 2078 does it.
 * **`xschem get cadsnap` answers nothing**: the snap is the Tcl variable `cadsnap`.
+* **A kept log whose witness line stands after an EMPTY line cannot see a comment that
+  takes the next line.** The rows kept each step's lines as a log of its own and added one
+  line that says a replay came to its end (`"$t\n<the witness>"`). The lines read from the
+  log end in a line end already, so an empty line stood between: a comment that ended in a
+  backslash continued onto that empty line, the witness ran, and the row was green on the
+  fault. Cut the line ends off the text first (`[string trimright $t \n]`), so the witness
+  is the very next line.
+* **A row of "the door's log given again" reads the windows that came, not only how the
+  replay ended.** A live `xschem load` in a log brings the file's form at a replay; the
+  suite's watcher closes it, and the replay then ends exactly as it does over the comment
+  of a door that was given up. The row was green on the fault until it read the names of
+  the windows the watcher had to close.
 
 ## 5. Registration, gates and flakes
 
