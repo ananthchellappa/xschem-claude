@@ -19,7 +19,8 @@
 #   C*  the same doors by events handed to the canvas: a move, and a copy that a held
 #       button carries; a release as the first step back; a door that gives the move up
 #       itself as the first step back
-#   B*  a selection box under a held button whose release fell in another tab
+#   B*  a selection box under a held button whose release fell in another tab, also one
+#       that had taken objects by then; the unselect box by its key, which no button holds
 #   N*  a move taken in hand by its key waits for its click, as before
 #   R*  the lines of the session log given again (with --logdir)
 #   H*  the test home and the X server's pointer are left as the suite found them
@@ -199,7 +200,7 @@ proc again18 {lines {win 0} {made 0}} {
 }
 
 if {!$GUI} {
-    puts "skip: D2318-T1 D2318-T2 D2318-T3 D2318-V1 D2318-V2 D2318-K1 D2318-K2 D2318-K3 D2318-K4 D2318-K5 D2318-K6 D2318-K7 D2318-C1 D2318-C2 D2318-C3 D2318-C4 D2318-C5 D2318-C6 D2318-C7 D2318-B1 D2318-N1 D2318-R1 D2318-R2 D2318-R3 tabs, a second schematic window and a pointer -- every row needs a display"
+    puts "skip: D2318-T1 D2318-T2 D2318-T3 D2318-V1 D2318-V2 D2318-K1 D2318-K2 D2318-K3 D2318-K4 D2318-K5 D2318-K6 D2318-K7 D2318-C1 D2318-C2 D2318-C3 D2318-C4 D2318-C5 D2318-C6 D2318-C7 D2318-B1 D2318-B2 D2318-B3 D2318-N1 D2318-R1 D2318-R2 D2318-R3 tabs, a second schematic window and a pointer -- every row needs a display"
 } else {
     wm geometry . {}
     set h0 -1
@@ -449,6 +450,45 @@ if {!$GUI} {
         end18
         check "D2318-B1 (events handed to the canvas) a selection box under a held button, drawn over RD and its two labels; the program brings the second tab to the front and the button is let go there. Back at the bench's tab the box still stands; at the first pointer step it is taken down as Escape takes a box down: nothing is selected, nothing is said; the next click on the empty sheet selects nothing and the log holds no line of a box" \
             $e [list {1 {}} 1 0 {} 0 {} 0 0]
+        # a box that had taken objects by the time its button came up: its line for the log
+        two18
+        clickat 200 0
+        set h [selnames]
+        press 300 -80
+        foreach {x y} {310 -70 320 -60 380 20 420 60 430 70 432 72} { motion $x $y }
+        lappend h [bit 16] [selnames]
+        door18 raise
+        lassign [scr 420 60] sx sy
+        xschem callback .drw 5 $sx $sy 0 1 0 256 ; update idletasks
+        xschem new_schematic switch .drw ; update
+        hover 500 60 ; update idletasks
+        set lines [loggained $::L0]
+        set on [expr {[logfile] ne {}}]
+        set e [list $h [bit 16] [selnames] [told {*given up*}] [llength [lsearch -all -glob $lines {xschem select_inside *}]]]
+        end18
+        lappend e [expr {$on ? [lindex [again18 $lines] 0 1] : {-}}]
+        check "D2318-B3 (events handed to the canvas) R1 selected, then a selection box drawn over RD and its two labels in several steps, so that it has taken them and let R1 go by the time the button comes up in the other tab. At the first pointer step back the box is taken down, what it had taken stays selected and nothing is said; with the session log on the log holds the box's line, and the lines up to that step given again end with the session's selection" \
+            $e [list {R1 1 {RD l10 l9}} 0 {RD l10 l9} 0 $on [expr {$on ? {RD l10 l9} : {-}}]]
+        # a box that stands with no button down by design: unselect by area, by its key
+        two18
+        xschem select_all ; update idletasks
+        set n0 [llength [selnames]]
+        hover 300 -80 ; key 68 1
+        clickat 300 -80
+        foreach {x y} {310 -70 320 -60 380 20 420 60 430 70} { hover $x $y }
+        update idletasks
+        set n1 [llength [selnames]]
+        set h [list [bit 16] [bit 524288] [expr {$n0 - $n1}] [expr {{RD} in [selnames]}]]
+        door18 raise
+        clickat 300 100
+        xschem new_schematic switch .drw ; update
+        hover 440 80 ; update idletasks
+        set e [list $h [bit 16] [bit 524288] [expr {[llength [selnames]] == $n1}] [told {*given up*}]]
+        clickat 440 80
+        lappend e [bit 16] [bit 524288] [expr {[llength [selnames]] == $n1}]
+        esc ; esc ; end18
+        check "D2318-B2 (events handed to the canvas) everything selected, the key Shift-D and a click: the unselect box, which follows the pointer with NO button down, has let RD and its two labels go; the program brings the second tab to the front and a click is made on its sheet. Back at the bench's tab the box still stands after a pointer step, nothing is said, and the click that ends it leaves selected what was selected after the box's steps" \
+            $e [list {1 1 3 0} 1 1 1 0 0 0 1]
     }
     group N {
         two18

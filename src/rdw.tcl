@@ -2911,6 +2911,32 @@ proc rdw::pick_ctx_gone {ctx} {
     return 1
 }
 
+# Issue 2319: the first tab and the main window are never deleted.  At their
+# close their sheet and another tab's or window's change places (swap_tabs(),
+# swap_windows(), src/xinit.c): the names stay with the places, and the place
+# that goes afterwards is the other one's.  A record that is a name then names
+# the other sheet: a pick of the first tab stayed and served the sheet that
+# came, and a pick of the second tab ended though its own sheet stayed.
+# `a`, `b`: the window paths of the two places, told before anything is
+# exchanged or destroyed.  Where both places show on one canvas (tabs) the
+# record follows its sheet to the other name, and `rdw::pick_ctx_gone` then
+# ends the pick whose sheet goes and passes over the one whose sheet stays.
+# Where each place has a canvas of its own (schematic windows) the pick ends
+# here: its sheet goes, or the canvas it took does, and the key starts it
+# again.  Answers 0 where the pick is of neither place, 1 where the record
+# moved, 2 where the pick was ended.
+proc rdw::pick_ctx_moved {a b} {
+    variable pick
+    if {![info exists pick(ctx)] || ($pick(ctx) ne $a && $pick(ctx) ne $b)} { return 0 }
+    set ca [rdw::_pick_canvas $a]
+    if {$ca ne {} && $ca eq [rdw::_pick_canvas $b]} {
+        set pick(ctx) [expr {$pick(ctx) eq $a ? $b : $a}]
+        return 1
+    }
+    catch {rdw::pick_end}
+    return 2
+}
+
 proc rdw::close {} {
     if {![rdw::have_tk]} { return {} }
     # Item R3: the remembered selection is a pair of indices into a buffer that
@@ -5648,9 +5674,14 @@ proc rdw::pick_start {} {
         ## above), and the sentence NAMES the list -- so a re-arm that skipped
         ## this would leave the previous list's sentence on the sheet while
         ## every other surface said `summary`.
-        ## Issue 2319: the tab or window of the key that armed the pick last is
-        ## the one the pick ends with (rdw::pick_ctx_gone).
-        catch {set pick(ctx) [xschem get current_win_path]}
+        ## Issue 2319: the tab of the key that armed the pick last is the one
+        ## the pick ends with (rdw::pick_ctx_gone), where that tab shows on the
+        ## canvas the pick took.  A key given in another schematic window
+        ## leaves the pick on its canvas, and the record with it: moved, the
+        ## record outlived that canvas and no key started a pick any more.
+        set here {}
+        catch {set here [xschem get current_win_path]}
+        if {$here ne {} && [rdw::_pick_canvas $here] eq $pick(canvas)} { set pick(ctx) $here }
         rdw::_hint_start
         return 1
     }

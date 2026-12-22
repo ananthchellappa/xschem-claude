@@ -4196,14 +4196,17 @@ startup_quiz::add rdw-pick-ends-with-window {
        devices to show them in the Results Display Window. Closing that window ends the
        clicking.}
   ok  true
-  why {It also ends when the tab or schematic window it was started in is closed, and with
+  why {It also ends when the tab or schematic window of its sheet is closed, the first tab
+       too, and when the main window is closed beside another schematic window; and with
        Esc, which keeps the window. Before, it outlived the window: the next click on the
        sheet built the window again. Press the key again to pick once more.}
   only  {[llength [info commands ::cadence::q_key]] > 0}
   proof {[P_has src/rdw.tcl {bind .rdw <Destroy> {::rdw::_window_gone %W}}]
          && [P_body ::rdw::_window_gone {rdw::pick_end}]
          && [P_body ::rdw::pick_ctx_gone {rdw::pick_end}]
-         && [P_body ::delete_ctx {rdw::pick_ctx_gone}]}
+         && [P_body ::delete_ctx {rdw::pick_ctx_gone}]
+         && [P_body ::rdw::pick_ctx_moved {rdw::pick_end}]
+         && [P_has src/xinit.c {::rdw::pick_ctx_moved}]}
 }
 startup_quiz::add cad-opa {
   type mc  kind howto  topic {OP Analyzer}

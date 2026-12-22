@@ -2216,7 +2216,10 @@ static int held_drag(int state)
  * same way and taken down at the same step, as Escape takes a box down (the line of what
  * it had changed until then, nothing said): left up, the box followed the pointer with no
  * button down and the next click selected what it held. The band of a pick mode is not
- * this box: the next press ends it (handle_button_press()).
+ * this box: the next press ends it (handle_button_press()). Nor is the unselect box that
+ * its key puts up (DESEL_AREA): no button holds it, it follows the pointer until its click,
+ * so a release in another tab is not its own; taken down, the click that was to end it let
+ * the whole selection go.
  * Rows of tests/headless/test_held_drag_given_up_when_let_go_elsewhere_2318.tcl. */
 static void held_drag_release_elsewhere(void)
 {
@@ -2228,7 +2231,7 @@ static void held_drag_release_elsewhere(void)
     Xschem_ctx *c = save_xctx[i];
     if(!c || c == xctx) continue;
     if((c->drag_elements && (c->ui_state & (STARTMOVE | STARTCOPY))) ||
-       ((c->ui_state & STARTSELECT) && !c->nl_probe))
+       ((c->ui_state & STARTSELECT) && !(c->ui_state & DESEL_AREA) && !c->nl_probe))
       c->drag_let_go_elsewhere = 1;
   }
 }
@@ -2248,7 +2251,7 @@ static void held_drag_let_go_watch(int event)
   xctx->drag_let_go_elsewhere = 0;
   xctx->drag_elements = 0;
   if(!(xctx->ui_state & (STARTMOVE | STARTCOPY))) {
-    if((xctx->ui_state & STARTSELECT) && !xctx->nl_probe) {
+    if((xctx->ui_state & STARTSELECT) && !(xctx->ui_state & DESEL_AREA) && !xctx->nl_probe) {
       int rect = rect_base && rect_base_ctx == xctx;
       abort_operation(0);
       if(rect && !(xctx->ui_state & STARTSELECT)) rect_line_given_up();

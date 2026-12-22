@@ -81,7 +81,11 @@ same holds for a selection box and its bit.
   gives nothing up.
 
 - A selection box so noted is taken down at the same step, as Escape takes a box down:
-  nothing more is selected, nothing is said, and the next click is a plain click.
+  nothing more is selected, nothing is said, and the next click is a plain click. What
+  the box had taken by then stays selected, and with the session log on the log gets the
+  box's line there, so that the log given again ends with the same selection.
+- The unselect box that its key puts up (Shift-D and a click) is not such a box: no
+  button holds it, it follows the pointer until its click. It is not noted and stands.
 - A visit of the program to another tab or window that comes back while the button is
   still down leaves the drag whole, as before: no release was seen elsewhere.
 - The keys that change the tab give a held drag up at the key and change no tab, as since
@@ -93,8 +97,9 @@ same holds for a selection box and its bit.
 
 - `held_drag_release_elsewhere()`, called by `callback()` at every release of the left
   button: for each context of `get_save_xctx()` other than the current one that holds a
-  drag begun by a press with a move or a copy under way, or a selection box that is not
-  the band of a pick mode, it raises the mark `xctx->drag_let_go_elsewhere`.
+  drag begun by a press with a move or a copy under way, or a selection box that is
+  neither the band of a pick mode nor the unselect box by its key (`DESEL_AREA`), it
+  raises the mark `xctx->drag_let_go_elsewhere`.
 - `held_drag_let_go_watch()`, called by `callback()` for an event that is not nested in
   another one, beside `stretch_wait_watch()`: with the mark up and the event a button
   press, a button release or a pointer step, it takes the mark and the held drag's own
@@ -139,21 +144,28 @@ key turned the device where it stood.
   | a copy taken in hand by its key (`c`) | still in hand | puts the copy down |
   | a stretch move that waits (Control and `m`, nothing picked) | waits | a click on nothing cancels it |
   | a rectangle after its key and one press | goes on | stores the rectangle |
+  | the unselect box by its key (Shift-D and a click), a click made in the other tab | still stands and follows the pointer | ends the box; what was selected after its steps stays selected |
 
 - **The other tab, with the button still down: not built.** The tab that came to the
   front takes the held pointer for its own: a pointer step there draws a selection
-  rectangle, which the release ends. It begins where every selection box begins; what it
-  can change is that tab's selection, no data. In the scene driven (pointer steps over a
-  tab whose one device stood aside) nothing was selected after the release.
+  rectangle. Measured with the X server's own pointer, three things follow. The release
+  there selects what that rectangle holds in the tab that came (a wire, in the scene
+  driven). Its line goes into the session log with no line of a change of tab before it.
+  And the box that was left in the first tab loses its own line: the record of a box for
+  the log is one for the whole program, the rectangle of the tab that came takes it, and
+  back in the first tab the box is taken down with no line, so the log given again ends
+  with nothing selected where the session has what the box had taken. No data is touched.
 - **The band of a pick mode** (a selection box drawn while a pick is on) is not noted: the
   pick's own cure at the next press takes it down. No row.
 - **A release that arrives while another event of the same window is being carried out**
   is not lost: measured with that window's busy count up, the release is carried out and
   the object is put down as a drag does. The watch is passed over for such an event.
 - **After a key gave the move up as the first step back** the note and the held drag's
-  mark stay up until the next key, press, release or pointer step in that tab. A command
-  typed or run by a script in between (`xschem move_objects` with no key) meets them: not
-  measured.
+  mark stay up until the next key, press, release or pointer step in that tab. Measured
+  for what can come in between with none of the four: a typed `xschem move_objects` and
+  the menu's Move only arm a move that waits for its click; the pointer step that follows
+  takes the note down, gives nothing up and says nothing, and the click that begins the
+  move is a press, which the watch sees first.
 - **Where the button was let go.** Driven with the X server's own pointer: on the other
   tab's sheet, exactly on the tab row, outside every window, over the Command window, over
   the Results window, in a tab the program made and in a separate schematic window; each
@@ -187,6 +199,8 @@ session log.
 | D2318-C6 | the first step back is a release of the left button: given up at it, nothing put down |
 | D2318-C7 | the first step back is the netlist's door, which gives the move up itself; after a pointer step a move by its key is no held drag for the wheel |
 | D2318-B1 | a selection box over `RD` and its labels, its release in the other tab: taken down at the first pointer step back, nothing selected, the next click selects nothing |
+| D2318-B2 | the unselect box by its key, a click made in the other tab: back, the box still stands after a pointer step, and the click that ends it leaves selected what was selected after its steps |
+| D2318-B3 | `R1` selected, then a box that has taken `RD` and its labels by the time its button comes up in the other tab: taken down at the first pointer step back, what it had taken stays selected; the log holds the box's line, and given again it ends with the session's selection |
 | D2318-N1 | a move taken in hand by its key waits for its click (as before) |
 | D2318-R1, R2, R3 | the lines the session log gained in T1, T2 and T3, given again: no line of a move, and the replay ends as the session did |
 | D2318-H1 | the suite leaves the test home and the X server's pointer as it found them |
@@ -194,26 +208,33 @@ session log.
 Red first, on the binary before the first change: T1, T2, T3, C1, C2, C4 and C5 on the
 display arm, and R1, R2, R3 with them where the session log is on. Red on the binary with
 a key in the watch's list: K1 to K5, C7 and B1 (and, for the sentence's wording alone, the
-rows that read it). V1, V2, C3 and N1 hold what goes on as before.
+rows that read it). V1, V2, C3 and N1 hold what goes on as before. B2 is red on the
+source that took the unselect box down; B3 is green there and red without the call that
+writes the box's line.
 
-Each line taken out or changed turns rows red, with the session log on:
+Each line taken out or changed turns rows red. The lines of the table down to the key's
+arm were run on the source before the unselect box was passed over, on the display arm;
+the lines below it on the source as it is, with the session log on.
 
 | the change | rows red |
 |---|---|
 | a button press out of the watch's list | K6 |
 | a button release out of the list | C6 |
-| a pointer step out of the list | T1 T2 T3 K2 K5 C1 C2 C4 C5 C7 B1 |
-| a key press put into the list | K1 K2 K3 K4 K5 |
-| the held drag's mark taken down only where the watch itself gives up | C7 |
-| the box out of the note's condition | B1 |
-| the box's arm out of the watch | B1 |
+| a pointer step out of the list | T1 T2 T3 K2 K5 C1 C2 C4 C5 B1 |
+| a key press put into the list | K1 K2 K3 K4 K5 K7 |
 | the arm of a key press that finds nothing of the drag left, out of the watch | K7 |
-| the call of `rect_line_given_up()` out of the watch | none |
+| the held drag's mark taken down only where the watch itself gives up | C7 |
+| the box out of the note's condition | B1 B3 |
+| the box's arm out of the watch | B1 B3 |
+| the call of `rect_line_given_up()` out of the watch | B3 |
+| the unselect box by its key no longer passed over, in the note and in the watch | B2 |
+| the same in the note alone | none |
 
-The reset of the mark where a context is made and the exception for the band of a pick
-mode have no row. The call of `rect_line_given_up()` ends the box's record for the session
-log as Escape's road does; in the scenes driven a box under a held button had changed no
-selection before it was taken down, so the call wrote no line there.
+The unselect box is passed over at two places, the note and the watch, and either alone
+holds row B2: with the note's test out the box is noted, and the watch takes the note down
+and leaves the box. The reset of the mark where a context is made and the exception for
+the band of a pick mode have no row. Row B3 needs the session log for its line and its
+replay; with no log it holds the selection alone.
 
 ## Open
 
@@ -223,6 +244,8 @@ selection before it was taken down, so the call wrote no line there.
    reasons above; the cost is that the tab holds the move, out of sight, until the designer
    is back in it.
 2. **The selection rectangle in the tab that came to the front** with the button still
-   down (the second limit). Recommended: a held pointer that a tab did not get the press of
-   draws nothing there; small, its own item.
+   down (the second limit, with its three things: it selects there, its line stands in the
+   log under no change of tab, and the box that was left loses its line). Recommended: a
+   held pointer that a tab did not get the press of draws nothing there, which closes all
+   three; small, its own item.
 3. **A tip of the day.** None added: the behaviour is not one a designer looks up.

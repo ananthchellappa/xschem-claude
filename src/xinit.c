@@ -2673,6 +2673,11 @@ void swap_tabs(void)
       dbg(0, "swap_tabs(): no tab to swap from found\n");
       return;
     }
+    /* issue 2319: the Results window's pick keeps the name of the tab or window it was
+     * started in, and the names stay with the places while the sheets change places: it is
+     * told the two names before anything is exchanged (rdw::pick_ctx_moved, src/rdw.tcl) */
+    tclvareval("if {[llength [info commands ::rdw::pick_ctx_moved]]} {catch {::rdw::pick_ctx_moved {",
+               save_xctx[i]->current_win_path, "} {", save_xctx[j]->current_win_path, "}}}", NULL);
 
     tmp = save_xctx[i]->top_path;
     save_xctx[i]->top_path = save_xctx[j]->top_path;
@@ -2748,6 +2753,11 @@ void swap_windows(int dr)
       return;
     }
     dbg(1, "swap_windows(): i=%d, j=%d\n", i, j);
+    /* issue 2319: the Results window's pick keeps the name of the tab or window it was
+     * started in, and the names stay with the places while the sheets change places: it is
+     * told the two names before anything is exchanged (rdw::pick_ctx_moved, src/rdw.tcl) */
+    tclvareval("if {[llength [info commands ::rdw::pick_ctx_moved]]} {catch {::rdw::pick_ctx_moved {",
+               save_xctx[i]->current_win_path, "} {", save_xctx[j]->current_win_path, "}}}", NULL);
 
     my_snprintf(wp_i, S(wp_i), "%s", save_xctx[i]->current_win_path); /* primary (.drw) window */
     my_snprintf(wp_j, S(wp_j), "%s", save_xctx[j]->current_win_path); /* sub (.x?.drw) window */

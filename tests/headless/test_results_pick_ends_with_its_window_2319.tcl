@@ -16,9 +16,18 @@
 #       no pick
 #   S*  the pick ends with its own sheet: the tab it was started in is closed, the separate
 #       schematic window it was started in is closed, the Results window standing
+#   T*  the first tab's close, at which two sheets change places: a pick of the first tab
+#       ends, a pick of the second goes on, on its own sheet
+#   K*  what a close did rightly before that: a tab or window other than the pick's is
+#       passed over; the pick's own second tab or window ends it, by the tab menu's Close,
+#       the key Control-w and the window manager's close
+#   A*  the key given again while the pick runs: in another schematic window the pick and
+#       its record stay; in another tab the pick becomes that tab's
+#   W*  the main window closed while another schematic window stands: no pick is left
 #   H*  the test home and the X server's pointer are left as the suite found them
 #
-# Every row but the last needs a display (the window and the canvas's bindings are Tk's).
+# Every row but the last needs a display (the window and the canvas's bindings are Tk's);
+# the rows T1, T3, K2 and K4 need the X server's own keys and pointer.
 source [file join [file dirname [info script]] scratch.tcl]
 set suite_name results_pick_ends_with_window_2319
 source [file join [file dirname [info script]] way_down_fixture_1956.tcl]
@@ -90,13 +99,71 @@ proc canvas_click {x y} {
     event generate .drw <ButtonPress-1> -x $sx -y $sy ; update
     event generate .drw <ButtonRelease-1> -x $sx -y $sy ; update
 }
+# the same click with a time of its own: two clicks at one place in two rows are then two
+# clicks, not a double click
+set T19 100000
+proc click19 {x y} {
+    lassign [scr $x $y] sx sy ; incr ::T19 5000
+    event generate .drw <ButtonPress-1> -x $sx -y $sy -time $::T19 ; update
+    event generate .drw <ButtonRelease-1> -x $sx -y $sy -time [expr {$::T19 + 60}] ; update
+}
 proc said {} { set n 0 ; foreach l $::CIW { if {[string match {*Results window*} $l] || [string match {*given up*} $l]} { incr n } } ; return $n }
 proc tidy19 {} { catch {rdw::pick_end} ; catch {destroy .rdw} ; xschem unselect_all ; xschem set_modify 0 ; update }
 
 set T3 [file join $scratch t3_2319.sch]
+# the X server's own keys and pointer (tests/headless/real_keys.py), for the closes a
+# designer makes with them
+set RK19 [file join [file dirname [info script]] real_keys.py]
+proc rk {args} {
+    set ::rk_done 0 ; set ::rk_out {}
+    set fd [open "|python3 [list $::RK19] $::env(DISPLAY) run $args 2>@1" r]
+    fconfigure $fd -blocking 0
+    fileevent $fd readable [list apply {{fd} { append ::rk_out [read $fd] ; if {[eof $fd]} { catch {close $fd} ; set ::rk_done 1 } }} $fd]
+    set t [after 20000 {set ::rk_done 2}]
+    vwait ::rk_done ; after cancel $t
+    update ; after 120 ; update
+    return $::rk_done
+}
+proc rootpt {x y} { lassign [scr $x $y] sx sy ; list [expr {[winfo rootx .drw] + $sx}] [expr {[winfo rooty .drw] + $sy}] }
+proc real19 {} {
+    if {![info exists ::env(DISPLAY)] || [catch {exec python3 $::RK19 $::env(DISPLAY) probe} probe] || ![string match {real_keys: ok*} $probe]} {
+        return "no real pointer here ([expr {[info exists probe] ? [string range $probe 0 80] : {no DISPLAY}}])"
+    }
+    return {}
+}
+# the pick as its records hold it: whether one runs, the tab or window on record, whether
+# the canvas on record still exists, whether the main window's canvas is the pick's
+proc pk {} {
+    list [rdw::pick_running] [expr {[info exists ::rdw::pick(ctx)] ? $::rdw::pick(ctx) : {-}}] \
+        [expr {[info exists ::rdw::pick(canvas)] ? [winfo exists $::rdw::pick(canvas)] : {-}}] [is_pick .drw]
+}
+# the sheet of the tab or window in front
+proc front19 {} { file tail [xschem get schname] }
+# two tabs, the Results window open and a pick started with the first (1) or the second (2)
+# tab in front; answers what the start answered
+proc tabs19 {front} {
+    begin_case ; set ::tabbed_interface 1
+    catch {rdw::pick_end} ; catch {destroy .rdw} ; update
+    xschem new_schematic create {} $::T3 ; update ; xschem set_modify 0
+    if {$front == 1} { xschem new_schematic switch .drw ; update ; xschem set_modify 0 }
+    rdw::open ; update
+    set r [rdw::pick_start] ; update idletasks
+    set ::CIW {}
+    return $r
+}
+# a click on the device R1 of the sheet in front, the whole sheet in view
+proc onR1 {{how handed}} {
+    xschem zoom_full ; update
+    lassign [at_of R1] x y
+    if {$how eq {real}} {
+        lassign [rootpt $x $y] ax ay ; rk m:$ax,$ay w:200 bd:1 w:60 bu:1 w:300 ; update idletasks
+    } else {
+        click19 $x $y
+    }
+}
 
 if {!$GUI} {
-    puts "skip: D2319-P1 D2319-P2 D2319-P3 D2319-P4 D2319-P5 D2319-P6 D2319-E1 D2319-L1 D2319-L2 D2319-L4 D2319-S1 D2319-S2 the Results window and the canvas's bindings -- every row needs a display"
+    puts "skip: D2319-P1 D2319-P2 D2319-P3 D2319-P4 D2319-P5 D2319-P6 D2319-E1 D2319-L1 D2319-L2 D2319-L4 D2319-S1 D2319-S2 D2319-T1 D2319-T2 D2319-T3 D2319-T4 D2319-K1 D2319-K2 D2319-K3 D2319-K4 D2319-K5 D2319-K6 D2319-A1 D2319-A2 D2319-W1 D2319-W2 D2319-W3 D2319-W4 the Results window and the canvas's bindings -- every row needs a display"
 } else {
     file copy -force [file join $scratch blk.sch] $T3
     group P {
@@ -219,12 +286,187 @@ if {!$GUI} {
             $e [list {1 1 1 0} .drw 1 0 0 1 0 {1 1 1} {0 1}]
         tidy19
     }
+    # ------------------------------------------------------------ the closes of tabs and windows
+    # Two tabs: the bench in the first, a second sheet in the second; `front` says which one
+    # is in front when the pick is started. The first tab is never deleted: at its close its
+    # sheet and another tab's change places, and the place that goes is the other one's.
+    group T {
+        set real [real19]
+        # the first tab closed, the pick started in it: by its tab menu's Close
+        set a [tabs19 1]
+        set rc [catch {tab_ctx_cmd .tabs.x0 close} err] ; update
+        set e [list $a $rc [front19] [winfo exists .rdw] [pk] [said]]
+        onR1
+        lappend e [selnames] [rdw::pick_running]
+        check "D2319-T2 two tabs, the pick started in the FIRST tab, and that tab closed by its tab menu's Close: the pick ends with its sheet -- the other sheet stands in the first tab's place, the Results window stays, no pick runs, nothing is said -- and a click on the device of the sheet that came selects it" \
+            $e [list 1 0 t3_2319.sch 1 {0 - - 0} 0 R1 0]
+        tidy19
+        # the first tab closed, the pick started in the second: it goes on, on its own sheet
+        set a [tabs19 2]
+        xschem new_schematic switch .drw ; update ; xschem set_modify 0
+        set rc [catch {tab_ctx_cmd .tabs.x0 close} err] ; update
+        set e [list $a $rc [front19] [winfo exists .rdw] [pk] [said]]
+        onR1
+        lappend e [selnames] [rdw::pick_running]
+        event generate .rdw <Key-Escape> ; update
+        lappend e [pk]
+        check "D2319-T4 two tabs, the pick started in the SECOND tab, and the FIRST tab closed by its tab menu's Close: the pick goes on, on its own sheet, which now stands in the first tab's place -- a click on its device goes to the pick and selects nothing -- and Escape ends it" \
+            $e [list 1 0 t3_2319.sch 1 {1 .drw 1 1} 0 {} 1 {0 - - 0}]
+        tidy19
+        if {$real ne {}} {
+            puts "skip: D2319-T1 D2319-T3 D2319-K2 D2319-K4 the closes by the X server's own keys and pointer -- $real"
+        } else {
+            set a [tabs19 1]
+            raise . ; update ; focus -force .drw ; update ; after 200 ; update
+            lassign [rootpt 300 100] x y ; rk m:$x,$y w:250 k:Control_L+w w:500 ; update
+            set e [list $a [front19] [winfo exists .rdw] [pk] [said]]
+            onR1 real
+            lappend e [selnames] [rdw::pick_running]
+            check "D2319-T1 (the X server's own keys and pointer) two tabs, the pick started in the FIRST tab, and the key Control-w on its sheet: the pick ends with its sheet, the other sheet stands in the first tab's place, nothing is said, and a click on that sheet's device selects it" \
+                $e [list 1 t3_2319.sch 1 {0 - - 0} 0 R1 0]
+            tidy19
+            set a [tabs19 2]
+            raise . ; update ; after 200 ; update
+            set x [expr {[winfo rootx .tabs.x0] + 12}] ; set y [expr {[winfo rooty .tabs.x0] + 8}]
+            rk m:$x,$y w:200 bd:1 w:60 bu:1 w:300 ; update
+            xschem set_modify 0
+            focus -force .drw ; update ; lassign [rootpt 300 100] x y ; rk m:$x,$y w:250 k:Control_L+w w:500 ; update
+            set e [list $a [front19] [winfo exists .rdw] [pk] [said]]
+            onR1 real
+            lappend e [selnames] [rdw::pick_running]
+            check "D2319-T3 (the X server's own keys and pointer) two tabs, the pick started in the SECOND tab, a click on the first tab's button and the key Control-w on the first tab's sheet: the pick goes on, on its own sheet in the first tab's place, and a click on its device goes to the pick" \
+                $e [list 1 t3_2319.sch 1 {1 .drw 1 1} 0 {} 1]
+            tidy19
+        }
+    }
+    # what a close did rightly before the first tab's close was looked at: held as it is
+    group K {
+        set a [tabs19 1]
+        set rc [catch {tab_ctx_cmd .tabs.x1 close} err] ; update
+        set e [list $a $rc [front19] [pk] [said]]
+        click19 350 0
+        lappend e [selnames] [rdw::pick_running]
+        check "D2319-K1 the pick started in the first tab, and the SECOND tab closed by its tab menu's Close: a tab other than the pick's is passed over -- the pick still runs, the canvas is still the pick's, and a click on the bench's device goes to the pick" \
+            $e [list 1 0 tb.sch {1 .drw 1 1} 0 {} 1]
+        tidy19
+        set a [tabs19 2]
+        xschem new_schematic switch .drw ; update ; xschem set_modify 0
+        set rc [catch {tab_ctx_cmd .tabs.x1 close} err] ; update
+        set e [list $a $rc [front19] [pk] [said]]
+        click19 350 0
+        lappend e [selnames] [rdw::pick_running]
+        check "D2319-K5 the pick started in the second tab, the first tab brought to the front, and the second tab closed by its tab menu's Close: the pick ends with its tab, and a click on the bench's device selects it" \
+            $e [list 1 0 tb.sch {0 - - 0} 0 RD 0]
+        tidy19
+        # a separate schematic window closed by the window manager's close
+        foreach {row inmain want what} {
+            D2319-K3 1 {{1 0 1} tb.sch {1 .drw 1 1} 0 {1 1}}
+                {the pick started in the main window: the pick is untouched, and the key arms it again}
+            D2319-K6 0 {{1 1 0} tb.sch {0 - - 0} 0 {1 1}}
+                {the pick started in that window: the pick ends with its window, and a pick started afterwards takes the main window's canvas}
+        } {
+            begin_case ; set ::tabbed_interface 1
+            catch {rdw::pick_end} ; catch {destroy .rdw} ; update
+            xschem new_schematic create_window {} $T3 ; update ; after 300 ; update
+            set W [xschem get current_win_path] ; xschem set_modify 0
+            rdw::open ; update
+            if {$inmain} { raise . ; update ; after 300 ; update ; xschem new_schematic switch .drw }
+            set a [list [rdw::pick_start] [is_pick $W] [is_pick .drw]] ; update idletasks ; set ::CIW {}
+            xschem new_schematic switch $W ; xschem set_modify 0 ; update
+            catch {uplevel #0 [wm protocol [winfo toplevel $W] WM_DELETE_WINDOW]} ; update
+            set e [list $a [front19] [pk] [said]]
+            raise . ; update
+            lappend e [list [rdw::pick_start] [is_pick .drw]]
+            check "$row a separate schematic window beside the main one, closed by the window manager's close; $what" $e $want
+            tidy19
+        }
+        if {$real eq {}} {
+            set a [tabs19 1]
+            raise . ; update ; after 200 ; update
+            set x [expr {[winfo rootx .tabs.x1] + 12}] ; set y [expr {[winfo rooty .tabs.x1] + 8}]
+            rk m:$x,$y w:200 bd:1 w:60 bu:1 w:300 ; update
+            xschem set_modify 0
+            focus -force .drw ; update ; lassign [rootpt 300 100] x y ; rk m:$x,$y w:250 k:Control_L+w w:500 ; update
+            set e [list $a [front19] [pk] [said]]
+            check "D2319-K2 (the X server's own keys and pointer) the pick started in the first tab, a click on the second tab's button and the key Control-w on its sheet: the pick is untouched" \
+                $e [list 1 tb.sch {1 .drw 1 1} 0]
+            tidy19
+            set a [tabs19 2]
+            raise . ; update ; focus -force .drw ; update ; after 200 ; update
+            lassign [rootpt 300 100] x y ; rk m:$x,$y w:250 k:Control_L+w w:500 ; update
+            set e [list $a [front19] [pk] [said]]
+            check "D2319-K4 (the X server's own keys and pointer) the pick started in the second tab, and the key Control-w on its sheet: the pick ends with its tab" \
+                $e [list 1 tb.sch {0 - - 0} 0]
+            tidy19
+        }
+    }
+    # the key given again while the pick runs
+    group A {
+        begin_case ; set ::tabbed_interface 1
+        catch {rdw::pick_end} ; catch {destroy .rdw} ; update
+        xschem new_schematic create_window {} $T3 ; update ; after 300 ; update
+        set W [xschem get current_win_path] ; xschem set_modify 0
+        rdw::open ; update
+        set a [list [rdw::pick_start] [is_pick $W]] ; update idletasks
+        xschem new_schematic switch .drw ; update
+        lappend a [rdw::pick_start] [is_pick .drw] ; update idletasks ; set ::CIW {}
+        xschem new_schematic switch $W ; xschem set_modify 0 ; xschem new_schematic switch .drw ; update
+        catch {xschem new_schematic destroy $W {}} ; update
+        set e [list $a [pk] [said]]
+        raise . ; update
+        lappend e [list [rdw::pick_start] [is_pick .drw]]
+        check "D2319-A1 the pick started in a separate schematic window, the main window made the current one and the key given again there (the pick stays on the canvas it took), and the separate window closed: the pick ends with its window -- no pick is left on record with a canvas that is gone -- and the key then starts a pick on the main window's canvas" \
+            $e [list {1 1 1 0} {0 - - 0} 0 {1 1}]
+        tidy19
+        set a [tabs19 2]
+        xschem new_schematic switch .drw ; update ; xschem set_modify 0
+        lappend a [rdw::pick_start] ; update idletasks ; set ::CIW {}
+        set rc [catch {tab_ctx_cmd .tabs.x1 close} err] ; update
+        set e [list $a $rc [front19] [pk] [said]]
+        check "D2319-A2 two tabs, the pick started in the second, the first brought to the front and the key given again there: the pick is now the first tab's (the tabs share its canvas), and it goes on when the second tab is closed" \
+            $e [list {1 1} 0 tb.sch {1 .drw 1 1} 0]
+        tidy19
+    }
+    # the main window closed while a separate schematic window stands: the two sheets change
+    # places and the other window, with its canvas, is the one that goes
+    group W {
+        foreach {row tabbed inmain what} {
+            D2319-W1 0 1 {separate windows, the pick started in the MAIN window}
+            D2319-W2 0 0 {separate windows, the pick started in the OTHER window}
+            D2319-W3 1 1 {tabs, with a schematic window of its own beside them, the pick started in the MAIN window}
+            D2319-W4 1 0 {tabs, with a schematic window of its own beside them, the pick started in THAT window}
+        } {
+            begin_case
+            catch {rdw::pick_end} ; catch {destroy .rdw} ; update
+            if {!$tabbed} { set ::tabbed_interface 0 ; setup_tabbed_interface ; update } else { set ::tabbed_interface 1 }
+            if {$tabbed} { xschem new_schematic create_window {} $T3 } else { xschem new_schematic create {} $T3 }
+            update ; after 300 ; update
+            set W [xschem get current_win_path] ; xschem set_modify 0
+            rdw::open ; update
+            if {$inmain} { raise . ; update ; after 300 ; update ; xschem new_schematic switch .drw }
+            set a [list [expr {$W ne {.drw} && [winfo exists $W]}] [rdw::pick_start] [is_pick $W] [is_pick .drw]] ; update idletasks ; set ::CIW {}
+            xschem new_schematic switch .drw ; xschem set_modify 0 ; update
+            set rc [catch {xschem exit force} err] ; update ; after 200 ; update
+            set e [list $a $rc [winfo exists $W] [front19] [winfo exists .rdw] [pk] [said]]
+            raise . ; update
+            lappend e [list [rdw::pick_start] [is_pick .drw]]
+            rdw::pick_end ; update idletasks
+            lappend e [pk]
+            tidy19
+            if {!$tabbed} { set ::tabbed_interface 1 ; setup_tabbed_interface ; update }
+            check "$row $what, and the main window closed: the other sheet stands in the main window, the other window is gone with its canvas, and no pick is left -- none on a canvas that is gone, none on a sheet it was not started on; the key starts a pick on the main window's canvas, which ends as a pick ends" \
+                $e [list [list 1 1 [expr {!$inmain}] $inmain] 0 0 t3_2319.sch 1 {0 - - 0} 0 {1 1} {0 - - 0}]
+        }
+    }
     file delete $T3
 }
 catch {rdw::pick_end} ; catch {destroy .rdw}
 door_lib_end
 
 # ---------------------------------------------------------------- H: the suite's end
+if {$GUI && [llength $::ptr0] == 2 && [lindex $::ptr0 0] >= 0 && [pointer_at] ne $::ptr0} {
+    catch {exec python3 $RK19 $::env(DISPLAY) run m:[lindex $::ptr0 0],[lindex $::ptr0 1]}
+}
 if {$::home_is_test} {
     check "D2319-H1 this suite leaves the test home and the X server's pointer as it found them: every file under the home has the name, the size and the hash it had at the suite's start, none is made and none is gone, and the pointer stands where it stood (no row of this suite moves it)" \
         [list [home_diff $::home0 [home_snap]] [pointer_at]] [list {} $::ptr0]
