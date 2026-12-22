@@ -625,6 +625,21 @@ foreach {n text before} [list wcr "xschem wire 0 -700 100 -700\rxschem reload" {
   step d_$n [list tcl_eval $text] "tcl_open ; $before"
   step c_$n [list ciw_type $text] $before
 }
+# the commands typed BEFORE a door that is given up, with a carriage return that no line feed
+# follows: the wire's text and then `xschem clear schematic` with `save file?` left by Cancel;
+# the same and then `xschem load` with `save file?` answered No and its chooser left; and two
+# commands and the door with the pair between them
+foreach {n text ans} [list bcr "xschem wire 0 -700 100 -700\rxschem reload\nxschem clear schematic" {} \
+                           bch "xschem wire 0 -700 100 -700\rxschem reload\nxschem load" no \
+                           bpc "set ::a2372 1\r\nset ::b2372 2\r\nxschem load" {}] {
+  step d_$n [list tcl_eval $text] "tcl_open ; set ::save_answer {$ans}" {set ::save_answer {}}
+  step c_$n [list ciw_type $text] "set ::save_answer {$ans}" {set ::save_answer {}}
+}
+# a carriage return inside the DOOR's own command, the door answered Yes: on a copy of the
+# fixture that is this session's own, which the Yes saves (the fixture itself is not written)
+set OWNSHEET {file copy -force [file join $::fx tbb.sch] [file join $::d own.sch] ; xschem load [file join $::d own.sch] ; set ::save_answer yes}
+step d_ocr [list tcl_eval "xschem wire 0 -700 100 -700\nxschem clear\rschematic"] "tcl_open ; $OWNSHEET" {set ::save_answer {}}
+step c_ocr [list ciw_type "xschem wire 0 -700 100 -700\nxschem clear\rschematic"] $OWNSHEET {set ::save_answer {}}
 # four more forms through Execute TCL command, each answered: the precision (the menu entry's
 # own command), the netlist folder (a stand-in chooser), the dim factor, the compare (a
 # stand-in chooser); the compare is the last step
@@ -700,8 +715,17 @@ leave
     [list [lindex [s_of $rd d_wcr 12 12] 0] [lindex [s_of $rd c_wcr 12 12] 0] [lindex [s_of $rd d_ncr 12 12] 0] [lindex [s_of $rd c_ncr 12 12] 0] [lindex [s_of $rd d_lcr 12 12] 0] [lindex [s_of $rd c_lcr 12 12] 0] \
           [lindex [s_of $rd d_pcr 12 12] 0] [lindex [s_of $rd c_pcr 12 12] 0] [s_of $rd d_wcr 6 6] [s_of $rd c_wcr 6 6]] \
     [list $LW $LW $LN $LN $LL $LL $LP $LP [list [list $WD]] [list [list $WD]]]
+  set BC [list "xschem wire $WD xschem reload" {# declined: xschem clear schematic}] ; set BH [list "xschem wire $WD xschem reload" {# declined: xschem load}]
+  set BP [list {set ::a2372 1} {set ::b2372 2} {# declined: xschem load}]
+  check "D22-2372 THE COMMANDS TYPED BEFORE A DOOR THAT IS GIVEN UP HOLD NO CARRIAGE RETURN THAT NO LINE FEED FOLLOWS, THROUGH Execute TCL command AS THROUGH THE COMMAND WINDOW (a wire's command, a carriage return and `xschem reload`, which is ONE command for Tcl, and then `xschem clear schematic` with `save file?` left by Cancel; the same and then `xschem load` with `save file?` answered No and its chooser left): the wire's line holds a blank there and is one line for the log's reader, then the door's comment; two commands and the door with a carriage return AND a line feed between them leave their lines as they did ({the lines as the file holds them} of the three texts, through each; {the wires} of the first through each)" \
+    [list [lindex [s_of $rd d_bcr 12 12] 0] [lindex [s_of $rd c_bcr 12 12] 0] [lindex [s_of $rd d_bch 12 12] 0] [lindex [s_of $rd c_bch 12 12] 0] \
+          [lindex [s_of $rd d_bpc 12 12] 0] [lindex [s_of $rd c_bpc 12 12] 0] [s_of $rd d_bcr 6 6] [s_of $rd c_bcr 6 6]] \
+    [list $BC $BC $BH $BH $BP $BP [list [list $WD]] [list [list $WD]]]
+  set OC [list "xschem wire $WD" {xschem save} {xschem clear schematic}]
+  check "D25-2372 THE DOOR'S OWN COMMAND, ANSWERED Yes INSIDE A TYPED TEXT OF SEVERAL COMMANDS, HOLDS NO CARRIAGE RETURN THAT NO LINE FEED FOLLOWS, THROUGH Execute TCL command AS THROUGH THE COMMAND WINDOW (a wire's command, then `xschem clear`, a carriage return and `schematic`, with `save file?` answered Yes on a copy of the fixture): the wire's line, the save's line and the door's own line with a blank there, one line for the log's reader ({the lines as the file holds them} through each)" \
+    [list [lindex [s_of $rd d_ocr 12 12] 0] [lindex [s_of $rd c_ocr 12 12] 0]] [list $OC $OC]
   set FAGAIN {
-foreach n {d_rl c_rl d_wrl c_wrl fd_rs fc_rs d_crl c_crl d_hcr c_hcr d_ebs c_ebs d_wcr c_wcr d_ncr c_ncr d_lcr c_lcr} {
+foreach n {d_rl c_rl d_wrl c_wrl fd_rs fc_rs d_crl c_crl d_hcr c_hcr d_ebs c_ebs d_wcr c_wcr d_ncr c_ncr d_lcr c_lcr d_bcr c_bcr d_bch c_bch} {
   fresh
   xschem wire 0 -750 100 -750 ; xschem set_modify 1
   if {$::GUIC} { set ::tops0 [tops] ; set ::came {} ; set ::watch [after 400 watch] }
@@ -713,7 +737,7 @@ foreach n {d_rl c_rl d_wrl c_wrl fd_rs fc_rs d_crl c_crl d_hcr c_hcr d_ebs c_ebs
 leave
 }
   set WK {0 -750 100 -750}
-  foreach {tag mode id id2 id3 how} {fr gui D12 D17 D20 {WITH A DISPLAY} fq nogui D13 D18 D21 {WITH NO DISPLAY}} {
+  foreach {tag mode id id2 id3 id4 how} {fr gui D12 D17 D20 D23 {WITH A DISPLAY} fq nogui D13 D18 D21 D24 {WITH NO DISPLAY}} {
     set rf [child $tag $mode $FAGAIN]
     set got {} ; set exp {}
     foreach n {d_rl c_rl d_wrl c_wrl fd_rs fc_rs} { lappend got [r_of $rf $n 2 6] ; lappend exp [list 1 1 [list $WK] 1 {}] }
@@ -727,6 +751,10 @@ leave
     foreach n {d_wcr c_wcr d_lcr c_lcr} { lappend got [r_of $rf $n 2 6] ; lappend exp [list 1 1 [list $WD $WK] 1 {}] }
     foreach n {d_ncr c_ncr} { lappend got [r_of $rf $n 2 6] ; lappend exp [list 1 1 [list $WK] 1 {}] }
     check "$id3-2372 THE LOGS OF THE LIVE TEXTS WITH A CARRIAGE RETURN GIVEN AGAIN $how, each over an unsaved wire: nothing is reloaded; the wire of the one command is drawn beside the unsaved wire, the note draws nothing ({answer; the last line reached; the wires; the sheet's mark; the windows that came} of the wire's text and of the same after a door, through each; of the note through each)" \
+      $got $exp
+    set got {} ; set exp {}
+    foreach n {d_bcr c_bcr d_bch c_bch} { lappend got [r_of $rf $n 2 6] ; lappend exp [list 1 1 [list $WD $WK] 1 {}] }
+    check "$id4-2372 THE LOGS OF THE TEXTS WITH A CARRIAGE RETURN BEFORE A DOOR THAT WAS GIVEN UP, GIVEN AGAIN $how, each over an unsaved wire: nothing is reloaded and the wire of the one command is drawn beside the unsaved wire ({answer; the last line reached; the wires; the sheet's mark; the windows that came} of the text before `xschem clear schematic` and before `xschem load`, through each)" \
       $got $exp
   }
   set WSPL [list "xschem wire $WD" {*}[three schprop {.param w=1}]]

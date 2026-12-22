@@ -9212,6 +9212,13 @@ proc door_press_is_own {line} {
 ## replay leaves the sheet, and lacks what the text drew before the question. A door that
 ## notes its own question (`xschem clear schematic` or `xschem load` left) writes the commands
 ## before it live, as before.
+## A LIVE line of the commands before the door holds no carriage return that a line feed does
+## not follow: it is written as a blank, as the typed doors' own writer writes it
+## (typed_outcome_line, which says why). A wire's command, a carriage return and `xschem
+## reload` is ONE command for Tcl; written with the carriage return before a door that was
+## left, the log given again reloaded over the work. The door's own command is kept the same
+## way (door_typed_own writes it live): `xschem clear`, a carriage return and `schematic`
+## answered Yes was two lines of the log, and the log given again ended at the second.
 ## typed_command_under_way: the command of the typed text that is under way, as Tcl tells it
 ## (the frame that the typed door's `uplevel #0` made); {} where it cannot be read.
 proc typed_command_under_way {} {
@@ -9245,10 +9252,10 @@ proc door_typed_first {line {own 0}} {
   if {[llength $before] && [typed_question_given_up_before $t]} {
     xschem log_action -noecho [log_comment_text declined [join $before { ; }]]
   } else {
-    foreach c $before { xschem log_action -noecho $c }
+    foreach c $before { xschem log_action -noecho [regsub -all {\r(?!\n)} $c { }] }
   }
   if {$own == 1} {
-    set ::door_typed_cmd $t
+    set ::door_typed_cmd [regsub -all {\r(?!\n)} $t { }]
     set ::door_typed_rest [lrange $cmds [expr {[lindex $at 0] + 1}] end]
   }
   return 1

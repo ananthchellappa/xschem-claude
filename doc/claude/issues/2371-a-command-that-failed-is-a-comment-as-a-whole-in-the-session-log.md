@@ -108,12 +108,14 @@ already, each with its own copy of one substitution.
   log's reader made two lines of each and the second reloaded over the work. Inside
   braces or quotes the session's value held the carriage return and the replay's holds a
   blank (a line feed before); so it is after a backslash, where the replay stopped at
-  that line before. What is left is a live line that the ENGINE writes: a
-  property's text with a carriage return, set through a form (issue 2372's Limits), is
-  read by the replay with a line end there. And one typed road is as it was: the commands
-  that a door which is given up writes live before its own comment (`door_typed_first`) are
-  written as typed (measured: a wire's command, a carriage return and `xschem reload`, then
-  `xschem load` that is left, through both doors: given again the log reloads). Not built.
+  that line before. **So are the lines that a door of a typed text writes**
+  (`door_typed_first`; rows `D22` to `D25` of issue 2372's suite): the commands typed
+  before it, live (a wire's command, a carriage return and `xschem reload`, then a door that
+  was left: given again the log reloaded), and the door's own command where it was answered
+  Yes (`xschem clear`, a carriage return and `schematic`: the log given again ended at
+  `schematic`). What is left is a live line that the ENGINE writes: a property's text with
+  a carriage return, set through a form (issue 2372's Limits), is read by the replay with a
+  line end there.
 * **A LIVE line typed in the Command window that ends in a backslash**: the command gets
   the backslash as its last word. Where it raises, the line is its comment. Where it takes
   the word (`lappend v a \`), the typed line is written as typed and a replay joins the

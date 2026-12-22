@@ -229,7 +229,7 @@ that was answered leaves no such line.
   with a display waits at the form, and with none it ends at that line.
 * **A carriage return inside a property's text**: the property's line holds it as it is,
   and a replay reads it as a line end, so the replayed sheet reads a line feed there (a
-  live TYPED line is cured of it, rows `D19` to `D21`: issue 2371's Limits say what is
+  live TYPED line is cured of it, rows `D19` to `D25`: issue 2371's Limits say what is
   left). A
   control-Z inside a text, or in a line of a result, ends a replay at that place, and
   nothing says so (the replay answers that it ran). The cure is the
@@ -376,6 +376,19 @@ nothing is reloaded, the one command's wire is drawn. Red on the code before, wi
 display and under `--logdir`: `D19`, `D20`, `D21`. Mutants: the whole text written as
 typed again; the commands typed after a door written as typed again (each red: `D19`,
 `D20`, `D21`, by its own texts).
+
+The lines that a door of a typed text writes (`door_typed_first`): `D22` a wire's
+command, a carriage return and `xschem reload`, then `xschem clear schematic` with `save
+file?` left by Cancel, and the same then `xschem load` with `save file?` answered No and
+its chooser left; through both typed doors: the wire's line holds a blank there, then the
+door's comment; two commands and the door with the pair between them leave their lines as
+they did (control); `D23`, `D24` those logs given again over an unsaved wire, with a
+display and with none: nothing is reloaded, the one command's wire is drawn; `D25` the
+door's own command with a carriage return inside it (`xschem clear`, a carriage return,
+`schematic`), answered Yes on a copy of the fixture: the wire's line, the save's line and
+the door's own line, one line each. Red on the code before, with a display and under
+`--logdir`: `D22` to `D25`. Mutants: the commands before the door written as typed again
+(red: `D22`, `D23`, `D24`); the door's own command kept as typed (red: `D25`).
 
 The answer of an ASE-L dialog in a text's own call: row `D2258-L3` of
 `tests/headless/test_ase_kept_state_named_in_log_2258.tcl` (the first save of a launched
