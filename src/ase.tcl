@@ -20535,7 +20535,7 @@ proc ase::needs_eval {sim type id row facts opts {state {}}} {
       # one and got one. `lin 2` is the only value that silently halves, so the
       # rule fires on it alone and names the fix rather than the symptom.
       #
-      # ⚠ AND THE SENTENCE IS PER ANALYSIS, BECAUSE THE ARITHMETIC IS. ⚖ An
+      # ⚠ AND THE SENTENCE IS PER ANALYSIS, BECAUSE THE ARITHMETIC IS. An
       # earlier change took the arithmetic OUT of the field labels: `ac` and `sp`
       # read `Number of points (2 gives ONE point)` while `noise` read
       # `(1 gives ONE point)`, so a user who opened both forms in one session

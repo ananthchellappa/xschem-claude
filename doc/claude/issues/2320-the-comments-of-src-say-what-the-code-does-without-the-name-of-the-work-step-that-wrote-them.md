@@ -4,9 +4,9 @@
 
 A change of comment text only, in the batch `doc/claude/left_1915_batch/`. Nothing a designer sees,
 types or reads in a netlist, a log or a window is different: no statement, no string the product
-shows and no name changed. The receipt is `doc/claude/left_1915_batch/receipts/R15-R-fix.md`; the
-table of every changed line, the scripts of the two proofs and their outputs are in
-`/home/analog/gbs15/R15/R/`.
+shows and no name changed. The record of every changed line is the diff of the commits that carry
+this change; the receipt, `doc/claude/left_1915_batch/receipts/R15-R-fix.md`, holds the count of
+lines by file and the outputs of the two proofs.
 
 ## What it was
 
@@ -25,8 +25,11 @@ Every line that search found was read by itself. Where the line named a step of 
 is gone and the sentence stands as it was. Where the name was the comment's only pointer to its
 reason, the comment now carries the reason in plain words (for example "a wrong number is worse
 than none", "a graph rect with autoload= is left alone", "one place for a sentence"), or the number
-of the issue whose file holds it (2171, 2194, 2252, 0881, 0900), or the path of the decisions
-document that holds it (`doc/claude/results_batch/DECISIONS.md`). The same was done for the like
+of the issue whose file holds it (2171, 2194, 2252, 0881, 0900), or the path of the paper of the
+tree that holds it, with that paper's own name of the rule where it has one
+(`doc/claude/results_batch/DECISIONS.md`; `doc/claude/specs/op_annotation.md` and its `D5-1`;
+`doc/claude/signal_browser_batch/PLAN.md` for the suite that is frozen). A comment puts no
+quotation marks round words that the paper it names does not hold. The same was done for the like
 names seen beside those lines: a role of the work (the one who led it or built it, where the word
 meant a person and not a piece of code) and a numbered round in a heading.
 
@@ -46,11 +49,24 @@ How it was kept to comments:
 
 ## Limits
 
-- Lines the search finds that were left, each for a reason the receipt lists. The largest group
-  names a decision of the user about the product's behaviour with its date: that is the product's
-  own rule, it tells the next person that the choice is not theirs to change, and the spec or the
-  issue beside it holds it. The others use the same words for a piece of code (a drawing pass, a
-  second reader of a file).
+- Of the lines the search finds, 40 were left; the receipt lists each. 35 of them carry a date
+  beside the word the search looks for, and they are of three kinds:
+  - 31 name a decision of the user about the product's behaviour, and a paper of the tree holds
+    that decision under that date (a spec, an issue file or a batch's ledger; the receipt names the
+    paper for each matter). That is the product's own rule, and it tells the next person that the
+    choice is not theirs to change.
+  - 2 name `R-OUT8`, a rule of the spec `doc/claude/specs/ase_l.md` by the spec's own name and with
+    the spec's date (the comment above `ase::saves_narrowed` and one in `render_deck`, both in
+    `src/ase.tcl`). The spec does not call that rule a decision of the user: in its words it was a
+    default "stated to the user and unobjected". A pointer into the tree, left as it is.
+  - 2 name a decision of the user of 2026-11-12 on the read-only view of a property form (in
+    `slickprop::edit_form`, `src/property_form.tcl`, and the comment above `ro_view_bg`,
+    `src/xschem.tcl`). No paper of the tree holds it. Its record is the message of the commit that
+    brought the words, `9283540a4`, which opens "User ruling 2026-11-12, reversing d564910d4's
+    freeze"; the file of issue 0051, which the first of the two comments names, holds neither a
+    ruling nor that date. Left as they are.
+
+  The other 5 use the same words for a piece of code (a drawing pass, a second reader of a file).
 - The search is the note's own and is case-sensitive: a heading in capitals that names a round and
   stands on a line the search does not find was changed only where it stood beside a found line.
   `src/` was not hunted for every such word.
@@ -62,7 +78,8 @@ How it was kept to comments:
 
 1. The dated decisions of the user named in comments: leave them (as built), or reword them to the
    spec's section alone. Left, because the date is the pointer and the sentence is a fact about the
-   product.
+   product. The two of 2026-11-12 have no paper of the tree behind them: the decision could be
+   written into the file of issue 0051.
 2. Capital headings that name a round on lines the note's search does not find: a second sweep with
    a search of its own, if wanted.
 3. Whether this change travels to the other tree with the next patch: the count of lines by file is

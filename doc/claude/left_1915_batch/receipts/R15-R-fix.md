@@ -5,7 +5,9 @@ Built on 22 December 2026 in a linked worktree at `26a78c0de`. Issue file:
 Records (outside the tree): `/home/analog/gbs15/R15/R/`: `table.txt` (every changed line: file, line
 number, the old piece, the new piece), `sweep.py` (applies the table and counts), `quoted.py` (what
 quotes a changed line), `cmp_comments.py` (the first proof), `o_md5_before.txt`, `o_md5_after.txt`,
-`proof_scheduler_o.txt`, `proof_comments.txt`, `make_after.log`, `logs/`.
+`proof_scheduler_o.txt`, `proof_comments.txt`, `make_after.log`, `logs/`; for the second commit
+`table_repair.txt`, `repair.py`, `proof_comments_repair.txt`, `proof_scheduler_o_repair.txt`,
+`make_repair.log`, `logs/queue3.txt`.
 
 **Procs and C functions changed or added: none.** No statement, no string the product shows and no
 name changed. No suite, no row and no tip-of-the-day question was added or turned.
@@ -16,7 +18,7 @@ The note's search (the issue file gives it) found 207 lines in 16 files of `src/
 Each was read with the lines around it. A line that named a step of the work (a round of repair, a
 numbered decision, the person who read or measured) lost the name; the sentence stands. Where the
 name was the only pointer to the reason, the comment got the reason in plain words, the number of
-the issue that holds it, or the path of the decisions document that holds it. The same was done for
+the issue that holds it, or the path of the paper of the tree that holds it. The same was done for
 the like names seen in the lines beside (a role of the work, a numbered round in a heading), and for
 the lines of the second search the brief allowed, judged one by one.
 
@@ -51,13 +53,19 @@ within ten lines of either place was a candidate, so none is listed as left for 
 
 ### Choices that the brief does not spell out
 
-1. **A decision of the user named with its date is left** (35 lines, group A below). The other way:
-   reword each to the section of the spec alone.
+1. **A decision of the user named with its date is left** (31 lines, and with them 4 dated lines
+   of two other kinds: group A below). The other way: reword each to the section of the spec alone.
 2. **Numbered decisions of earlier rounds of the work are cured too**, not only the last round's
    (the brief's own examples name one of them). The other way: leave the earlier ones.
-3. **Where a decision's letter and number point into a decisions document of the tree, the path and
-   the id stay as a pointer** and only the word in front goes (`src/ase_window.tcl` 12341,
-   `src/xschem.tcl` 25758 and 25789, `src/op_param_lists.tcl` 6). The other way: plain words alone.
+3. **Where a decision's letter and number point into a paper of the tree, the path stays as the
+   pointer, with the paper's own name of the rule where it has one**, and only the word in front
+   goes: `doc/claude/results_batch/DECISIONS.md` (`src/ase_window.tcl` 12341, `src/xschem.tcl` 25758
+   and 25789), `doc/claude/op_param_batch/DECISIONS.md` (`src/op_param_lists.tcl` 6),
+   `doc/claude/specs/op_annotation.md` with its `D5-1` (`src/scheduler.c` 3319: the comment says
+   where the spec files the matter, so it names the spec's place and quotes no words the spec does
+   not hold), and `doc/claude/signal_browser_batch/PLAN.md`, which says that
+   `tests/headless/test_wave_sigbrowser.tcl` is frozen (`src/wave_viewer.tcl` 21283, 26131, 26233,
+   26326: one and the same freeze in the four places). The other way: plain words alone.
 4. **The line of `src/startup_quiz_bank.tcl` is a comment between two questions**, not a question's
    text (the brief took it for the text): it named two rounds of repair and was changed as every
    other comment. No designer reads it. The other way: leave it.
@@ -70,8 +78,9 @@ within ten lines of either place was a candidate, so none is listed as left for 
    rule that a sentence about a simulator is made in `ase::sim_why` and only shown elsewhere. The
    words come from the comment of `src/ase.tcl` itself ("in exactly one place") and from
    `doc/claude/ase_simchoice_batch/CREW_BRIEF.md`.
-7. **"a wrong number is worse than none"** stands where a comment pointed at the rule about a
-   number shown on a sheet; the words are those of the comment over the three states in `src/save.c`.
+7. **The words "a wrong number is worse than none"** stand, with no quotation marks, in two
+   comments of `src/xschem.tcl` that pointed at the rule about a number shown on a sheet; they are
+   the words of the comment over the three states in `src/save.c`, not the spec's.
 
 ## Lines left, each with its reason
 
@@ -79,13 +88,35 @@ Line numbers are those of this change's commit; they are the numbers at `26a78c0
 
 Of the note's search, 40 lines are left:
 
-- **A, 35 lines: a decision of the user about the product, named with its date.** It is the
-  product's own rule, the date is the pointer into the spec or issue beside it, and it tells the
-  next person that the choice is not free: `actions.c` 4534; `ase.tcl` 14790, 14801, 16439, 41375,
-  43780; `ase_window.tcl` 9710, 29671, 31810; `calculator.tcl` 4524, 4653, 13338, 13361, 13365;
-  `move.c` 11518; `property_form.tcl` 2965; `wave_viewer.tcl` 281, 716, 5022, 12740, 19475, 26574,
-  28880, 28903, 29262, 33498, 35436, 38698; `xinit.c` 1620, 1639; `xschem.h` 355; `xschem.tcl`
-  22142, 30168, 30176, 30331.
+- **A, 35 lines: a date beside the word the search looks for.** Three kinds, by the record that
+  stands behind each (looked up matter by matter in the tree):
+  - **A1, 31 lines: a decision of the user about the product, held under that date by a paper of
+    the tree.** It is the product's own rule and tells the next person that the choice is not free.
+    The outputs pane, 2026-10-11 and 2026-10-13 (`doc/claude/specs/ase_l.md`: its rules R-OUT2,
+    R-OUT3, R-OUT7): `ase.tcl` 14801, 16439, 43780. The plot destination, 2026-10-16 (the viewer
+    has none, the Calculator and ASE-L have their own, the default is Replace:
+    `doc/claude/specs/waveform_viewer_subwindows.md`, its rule SW26 and its section "As built — the
+    viewer has no destination", and issue 1663): `ase_window.tcl` 29671; `calculator.tcl` 4524,
+    4653, 13338, 13361, 13365; `wave_viewer.tcl` 716, 12740, 26574, 33498, 38698; `xschem.tcl`
+    30168, 30176. The viewer's text size, 2026-10-16 (the same spec, SW27 to SW31):
+    `wave_viewer.tcl` 281, 19475. Caps Lock, 2026-10-16 (the same spec): `wave_viewer.tcl` 28903,
+    35436. A Direct Plot appends, 2026-11-16 (issue 1663): `ase_window.tcl` 9710. The view is kept
+    across a rebuild, 2026-11-16 (`doc/claude/specs/waveform_viewer.md`, issue 1733):
+    `wave_viewer.tcl` 5022, 29262. A re-run keeps the zoom, 2026-11-22 (issue 1733):
+    `ase_window.tcl` 31810. Ctrl-W closes a tab, 2026-08-03
+    (`doc/claude/specs/waveform_viewer_tabs.md`): `wave_viewer.tcl` 28880. The selection look and
+    its default, 2026-11-15 (`doc/claude/selection_look_batch/LEDGER.md` and `PLAN.md`): `xinit.c`
+    1620, 1639; `xschem.h` 355; `xschem.tcl` 30331. The label on a bare device pin, 2026-11-10
+    (`doc/claude/specs/wire_label_ride.md`): `actions.c` 4534; `move.c` 11518.
+  - **A2, 2 lines: a rule of the spec by the spec's own name, `R-OUT8`, with the spec's date**:
+    `ase.tcl` 14790, 41375. `doc/claude/specs/ase_l.md` does not call that rule a decision of the
+    user; in its words it was a default "stated to the user and unobjected". A pointer into the
+    tree, left.
+  - **A3, 2 lines: a decision of the user of 2026-11-12 that no paper of the tree holds** (the
+    read-only view of a property form): `property_form.tcl` 2965, `xschem.tcl` 22142. The record is
+    the message of the commit that brought the words, `9283540a4`, which opens "User ruling
+    2026-11-12, reversing d564910d4's freeze"; the file of issue 0051, which the first of the two
+    names, holds neither a ruling nor that date. Left as they are.
 - **B, 5 lines: the word names a piece of code.** A second reader of a file or of a value (a second
   parser): `ase.tcl` 9097, 38869; `rdw.tcl` 7458. The pass of a drawing or of a computation:
   `move.c` 870; `scheduler.c` 6909.
@@ -96,9 +127,9 @@ Of the second search (the brief's, for the like names), 39 lines are left, 3 of 
   passes, a proc that builds a list or a sentence: `ase.tcl` 25613; `calculator.tcl` 16157, 16371;
   `callback.c` 10609, 10625; `draw.c` 9061, 9065; `move.c` 8442, 8450, 8454, 8609, 8610, 8696, 8797;
   `rdw.tcl` 1602, 1648; `save.c` 10988, 10993, 11028; `scheduler.c` 12422, 12494, 12520, 12531;
-  `spice_netlist.c` 1303, 1304, 1308, 1322, 1345; `xinit.c` 3617. One of the thirty is left because
-  it cannot be told from the code which is meant, the menu's builder or a person:
-  `ase_window.tcl` 25400.
+  `spice_netlist.c` 1303, 1304, 1308, 1322, 1345; `xinit.c` 3617; and `ase_window.tcl` 25400,
+  where the builder is `ase::ui::build`: that proc's own comment says that the three rows named
+  there read the menu's label list.
 - **D, 6 lines: no comment at all**, a statement with a variable whose name ends in `card`:
   `ase.tcl` 15253, 15417; `opa.tcl` 3238, 3240, 3269, 3273.
 
@@ -188,6 +219,51 @@ and 939 checks, `test_selflog_grep_guard` PASS with 394, 394 and 398, no `skip:`
 
 No suite quotes a changed line, so no other suite was run. The whole regression was not run here.
 
+## A second commit: seven comment lines and the two papers
+
+After the first commit three small things were put right, in 7 lines of 4 files, one line for one
+line. All seven are among the 201 lines above, so the table by file stands as it is.
+
+- `src/scheduler.c` 3319 (in `scheduler()`, the comment about `annotate_at` and a measurement the
+  simulator never produced). The sentence says where the spec files the matter, and it had plain
+  words of this change in quotation marks, which the spec does not hold. It now gives the spec's
+  own name of the rule with the spec's path: `D5-1 (doc/claude/specs/op_annotation.md)`.
+- `src/wave_viewer.tcl` 21283, 26131, 26233, 26326. Where a comment says that
+  `tests/headless/test_wave_sigbrowser.tcl` is frozen, the pointer is back, as the path of the paper
+  of the tree that says so: `doc/claude/signal_browser_batch/PLAN.md` (it holds the words
+  "`test_wave_sigbrowser.tcl` IS FROZEN" and says that no item appends to that suite again). The
+  place at 21283 is the same freeze of the same suite and got the same pointer.
+- `src/ase.tcl` 20538 and `src/ase_window.tcl` 19069: the scales sign in front of "An earlier
+  change" is gone; nothing else of the two lines moved.
+
+The papers were set right with it: the issue file names no folder outside the tree and says that the
+record of every changed line is the diff; group A above is told apart by the record behind each
+line; `ase_window.tcl` 25400 is said for what it is.
+
+Proofs of the second commit, with the same two tools:
+
+    ok   src/ase.tcl                  lines:  52339 =  52339   lines that differ:   1   # lines dropped, 0 ;# tails cut
+    ok   src/ase_window.tcl           lines:  39799 =  39799   lines that differ:   1   # lines dropped, 0 ;# tails cut
+    ok   src/scheduler.c              lines:  20621 =  20621   lines that differ:   1   /* */ taken out
+    ok   src/wave_viewer.tcl          lines:  38730 =  38730   lines that differ:   4   # lines dropped, 0 ;# tails cut
+    RESULT: 4 files changed under src/, 7 lines differ, 0 files fail: ONLY COMMENTS CHANGED
+
+Against `26a78c0de` the whole change gives, file for file, the lines of the first proof above
+(15 files, 201 lines differ, 0 fail). `info complete` answers 1 for the three Tcl files; every pair
+of old and new piece has the same count of `{`, `}`, `[`, `]`, `$` and backslash.
+
+The object: `scheduler.c` of the first commit and the repaired one, compiled with the time held
+still, give one object, `8282df04e3fb952548204f1011c29aa6`, the md5 the file of `26a78c0de` gave
+above. `make -C src`: rc 0, `scheduler.c` alone compiled again, no warning; of the 40 objects only
+`scheduler.o` differs from the list after the first build, by its build date.
+
+The old pieces of the seven lines are quoted nowhere under `tests/` and not in the bank. The two
+searches after it: 40 and 39 lines, the same lines as before it.
+
+Suites after it, as above: `test_selflog_grep_guard` PASS with 394, 394 and 398 checks on
+`--nogui`, the display and `--logdir`; `test_startup_quiz` PASS with 854, 939 and 939; no `skip:`
+line. `tclsh tests/headless/issue_stamp.tcl`: `ISSUE-STAMP: ok (0 problems)`.
+
 ## Gaps I know of
 
 - A heading in capitals that names a round of repair, on a line the note's search does not find
@@ -215,5 +291,7 @@ be turned to the landed name in the same step.
 
 ## What is to be decided
 
-1. The 35 lines of group A: leave (as built) or reword.
-2. Whether this change travels to the other tree with the next patch: the table above is the count.
+1. The 31 lines of group A1: leave (as built) or reword.
+2. The 2 lines of group A3: the decision they name has no paper of the tree behind it; it could be
+   written into the file of issue 0051. Not done here (comments and these two papers only).
+3. Whether this change travels to the other tree with the next patch: the table above is the count.

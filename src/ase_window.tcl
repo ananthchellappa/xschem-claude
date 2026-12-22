@@ -19066,7 +19066,7 @@ proc ase::ui::nz_fn_labels {sim type} {
 }
 # An argument with declared `values`: the label shown for a stored value, and
 # the value a shown label stands for. An undeclared value shows as itself.
-# ⚠ THESE THREE ARE NOW WRAPPERS, AND THAT IS THE POINT. ⚖ An earlier change gave the
+# ⚠ THESE THREE ARE NOW WRAPPERS, AND THAT IS THE POINT. An earlier change gave the
 # ANALYSIS form the same "display the readable word, emit the deck word"
 # behaviour these have had since issue 1467, off the same `valuelabels` key. Two
 # implementations of one rule is precisely the drift this batch exists to delete

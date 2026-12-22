@@ -3316,7 +3316,7 @@ static int xschem_cmds_a(Tcl_Interp *interp, int argc, const char *argv[], int *
        * four-point transient attached: `annotate_at abc` gave rc 1 and `xschem raw annot` went
        * from `2 3e-09 0` to `0 0 0`, i.e. a measurement the simulator never produced, on the one
        * surface whose whole purpose is to be read off a schematic. The spec files it under
-       * "a wrong number is worse than none" for that reason, not as a cosmetic defect.
+       * D5-1 (doc/claude/specs/op_annotation.md) for that reason, not as a cosmetic defect.
        *
        * ⚠ THE PREDICATE IS "A NUMBER BEGINS THE TOKEN", NEVER "THE WHOLE TOKEN IS A NUMBER",
        * and that is the difference between a fix and a regression. atof_spice() exists to read

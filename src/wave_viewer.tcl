@@ -21280,7 +21280,7 @@ proc wviewer::browser_build {token top} {
   # searchbar_build (a `foreach {o v}` loop), but item 9's BT05 is a SOURCE grep
   # pinned to the literal `searchbar_build $f -command [list
   # wviewer::browser_search_cb`, and test_wave_sigbrowser.tcl is FROZEN by
-  # decision. Inserting an option in front of `-command` turned that check red
+  # decision (doc/claude/signal_browser_batch/PLAN.md). Inserting an option in front of `-command` turned that check red
   # for no behavioural reason; appending keeps item 9's coverage exactly as
   # shipped and costs nothing.
   wviewer::searchbar_build $f -command [list wviewer::browser_search_cb $token] -alldbs 1
@@ -26128,7 +26128,7 @@ proc wviewer::browser_say_quiet_consume {token} {
 # able to exceed 45% of a toplevel that is now smaller than the one it was
 # measured on, and the clamp may not be factored out into a shared helper
 # either — test_wave_sigbrowser.tcl's BT08 greps four literals inside THIS body
-# and that file is FROZEN. Consequence, declared in the receipt: the
+# and that file is FROZEN (doc/claude/signal_browser_batch/PLAN.md). Consequence, declared in the receipt: the
 # dict field round-trips exactly, the PIXELS do not when the window changed size.
 proc wviewer::browser_width {token {want {}}} {
   variable windows
@@ -26230,7 +26230,7 @@ proc wviewer::browser_grip_path {token} {
 # ⚠⚠ WHY THIS IS A GRIP FRAME AND NOT THE `ttk::panedwindow` ISSUE 0312's THIRD
 # CANDIDATE ASKED FOR. A horizontal panedwindow has to OWN both panes, so
 # `.wvbrowser` and `.drw` would become children of it -- and
-# `test_wave_sigbrowser.tcl` is FROZEN while asserting, on a LIVE
+# `test_wave_sigbrowser.tcl` is FROZEN (doc/claude/signal_browser_batch/PLAN.md) while asserting, on a LIVE
 # widget tree, that `.wvbrowser` is a pack slave of the TOPLEVEL packed before
 # `.drw` (BS24, BS41, BT21) as well as source-grepping `browser_show`'s pack
 # line verbatim (BS01/BS02). Re-parenting reds five checks in a file that may
@@ -26323,7 +26323,7 @@ proc wviewer::browser_grip_press {token X} {
 #
 # ⚠⚠ THE CLAMP IS NOT DUPLICATED HERE, ON PURPOSE. `browser_width`'s 45% cap and
 # 240 px floor are inline in that proc because BT08 greps them there and the
-# file is FROZEN -- so a second copy in this proc would be a second
+# file is FROZEN (doc/claude/signal_browser_batch/PLAN.md) -- so a second copy in this proc would be a second
 # authority on the same rule, and the two would drift the first time one of them
 # was tuned. Item 15 already built the door: a positive integer `want` REPLACES
 # the derived base and then takes THE SAME cap and floor. A drag is just a
