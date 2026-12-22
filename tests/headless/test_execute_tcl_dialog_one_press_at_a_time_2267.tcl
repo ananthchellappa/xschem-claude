@@ -293,7 +293,11 @@ proc menu_pick {top label} {
 # again (the menu's entry), kbd:<widget> (a click's effect: the keyboard there), kbdbox (the
 # keyboard waited for in the box, with a bound: 1 when it came),
 # click:<Yes|Cancel|No> (the box's button), ciw:<line> (a line and Return in the Command
-# window), dlg:<text> (the dialog opened, the text, `Evaluate`).
+# window), dlg:<text> (the dialog opened, the text, `Evaluate`), flags (written down: whether
+# a text of the dialog is under way, whether a line of the Command window is).
+proc two_flags {} {
+  return [list [tclcmd_under_way] [expr {[info exists ::ciw_exec_under_way] && $::ciw_exec_under_way ? 1 : 0}]]
+}
 proc t_step {s} {
   if {![regexp {^([a-z]+)(?::(.*))?$} $s -> how what]} { error "no step: $s" }
   switch -- $how {
@@ -310,6 +314,7 @@ proc t_step {s} {
     ciw    { .ciw.c.e delete 1.0 end ; .ciw.c.e insert end $what ; uplevel #0 ciw_exec }
     dlg    { d_type $what ; .tclcmd.b.ok invoke }
     port   { lappend ::SNAPS [list port [port_answer [port_send $what]]] }
+    flags  { lappend ::SNAPS [list flags {*}[two_flags]] }
     nestciw {
       unset -nocomplain ::T_in ::T_inner
       after 50 [list nest_go 0]
@@ -369,11 +374,11 @@ proc ciw_last {} {
 }
 # a line entered in the Command window while an inner door's text waits by itself, and then
 # that text let go (step nestciw): {ciw, the pane's last line, the Command window's own kept
-# command is still there}
+# command is still there, the two flags right after the line was entered}
 proc nest_go {k} {
   if {![info exists ::T_in]} { if {$k < 100} { after 50 [list nest_go [incr k]] } else { set ::T_inner gaveup } ; return }
   catch { .ciw.c.e delete 1.0 end ; .ciw.c.e insert end {puts ciw_inside_the_two} ; uplevel #0 ciw_exec }
-  lappend ::SNAPS [list ciw [ciw_last] [llength [info commands ::ciw_saved_puts]]]
+  lappend ::SNAPS [list ciw [ciw_last] [llength [info commands ::ciw_saved_puts]] {*}[two_flags]]
   set ::T_inner 1
 }
 # the user's NEXT actions once a row's doors have ended: {the bytes of a file the dialog's
@@ -510,11 +515,11 @@ catch {destroy .tclcmd}
 d_type $Q
 kbd_at .tclcmd.t.t
 set id0 [winfo id .tclcmd]
-drive {snap button snap close snap corner snap again snap kbd:.tclcmd.t.t esc snap {ciw:set ::T_CIW_RAN 1} snap click:No} {t_key Return 1}
+drive {snap button snap close snap corner snap again snap kbd:.tclcmd.t.t esc snap {ciw:set ::T_CIW_RAN 1} flags snap click:No} {t_key Return 1}
 set id1 gone ; if {[winfo exists .tclcmd]} { set id1 [winfo id .tclcmd] }
-check "D6 A BOX WITHOUT A GRAB (a Yes/No question of alert_ asked by the dialog's text) and every door of the dialog pressed while it waits: `Evaluate` evaluates nothing and says its sentence; `Close`, the window's corner, Tools > `Execute TCL command` picked again and Escape in the dialog's text each leave THE SAME dialog up and say the other sentence; a line entered in the Command window meanwhile is carried out; then No: the question's answer is in the pane, no background error, `puts` is whole (the boxes; step by step: the dialog up, a box up, the text, the sentence of a second press, the sentence of a close; the dialog is the same window; the question's answer; the Command window's line ran; the pane's last line; background errors; `puts`)" \
+check "D6 A BOX WITHOUT A GRAB (a Yes/No question of alert_ asked by the dialog's text) and every door of the dialog pressed while it waits: `Evaluate` evaluates nothing and says its sentence; `Close`, the window's corner, Tools > `Execute TCL command` picked again and Escape in the dialog's text each leave THE SAME dialog up and say the other sentence; a line entered in the Command window meanwhile is NOT carried out (issue 2372: the dialog's text is under way; rows C1 and C2 read the sentence) and leaves the dialog's flag up and the Command window's down; then No: the question's answer is in the pane, no background error, `puts` is whole (the boxes; step by step: the dialog up, a box up, the text, the sentence of a second press, the sentence of a close; the dialog is the same window; the question's answer; the Command window's line ran; the pane's last line; background errors; `puts`)" \
   [list $::BOXES $::SNAPS [expr {$id0 eq $id1}] $::T_ANS [info exists ::T_CIW_RAN] [lindex [d_pane] end] $::T_BGERR [puts_state]] \
-  [list Alert [list [list 1 1 $Q 0 0] [list 1 1 $Q 1 0] [list 1 1 $Q 1 1] [list 1 1 $Q 1 2] {again {}} [list 1 1 $Q 1 3] {kbd .tclcmd.t.t} [list 1 1 $Q 1 4] [list 1 1 $Q 1 4]] 1 0 1 0 {} {1 0 1}]
+  [list Alert [list [list 1 1 $Q 0 0] [list 1 1 $Q 1 0] [list 1 1 $Q 1 1] [list 1 1 $Q 1 2] {again {}} [list 1 1 $Q 1 3] {kbd .tclcmd.t.t} [list 1 1 $Q 1 4] {flags 1 0} [list 1 1 $Q 1 4]] 1 0 0 0 {} {1 0 1}]
 heal
 catch {destroy .alert}
 
@@ -565,11 +570,15 @@ check "D7b NOTHING UNDER WAY: `Close` closes and keeps the text for the next ope
 catch {destroy .tclcmd}
 
 # ---- D8: the Command window's line under way, the dialog's Evaluate meanwhile ---------
+# (issue 2372: each of the two typed doors refuses a press while the other is under way; the
+# sentence of each, as its own pane shows it)
+set SAY_OTHER_D {A line of the Command window is still under way: let it end, or answer or close the form it waits at, then press Evaluate again; nothing was evaluated.}
+set SAY_OTHER_C {A text of Tools > Execute TCL command is still under way: let it end, or answer or close the form it waits at, then enter this line again; it was not carried out.}
 set ::T_A2 -
-drive {{dlg:expr {6*7}} snap click:No} {.ciw.c.e delete 1.0 end ; .ciw.c.e insert end {set ::T_A2 [alert_ {Go on?} {} 0 1]} ; uplevel #0 ciw_exec}
-check "D8 A LINE OF THE COMMAND WINDOW UNDER WAY at a question of alert_, and the dialog's `Evaluate` pressed meanwhile: the dialog's text is evaluated (the two places keep a flag each), and when both have ended `puts` is whole and nothing is kept aside (the boxes; the dialog's pane; the answer the line got; `puts`; the Command window's own kept command; background errors)" \
-  [list $::BOXES [d_pane] $::T_A2 [puts_state] [llength [info commands ::ciw_saved_puts]] $::T_BGERR] \
-  [list Alert 42 0 {1 0 1} 0 {}]
+drive {{dlg:expr {6*7}} flags snap click:No} {.ciw.c.e delete 1.0 end ; .ciw.c.e insert end {set ::T_A2 [alert_ {Go on?} {} 0 1]} ; uplevel #0 ciw_exec}
+check "D8 A LINE OF THE COMMAND WINDOW UNDER WAY at a question of alert_, and the dialog's `Evaluate` pressed meanwhile: the dialog's text is NOT evaluated (issue 2372: the two typed doors take one press at a time between them) and the dialog says so in one sentence that names the way out; the press leaves the Command window's flag up and raises none of the dialog's; the line then gets its answer, and when it has ended both flags are down, `puts` is whole and nothing is kept aside (the boxes; the dialog's pane; the two flags right after the press; the answer the line got; the two flags at the end; `puts`; the Command window's own kept command; background errors)" \
+  [list $::BOXES [d_pane] [lsearch -inline -index 0 $::SNAPS flags] $::T_A2 [two_flags] [puts_state] [llength [info commands ::ciw_saved_puts]] $::T_BGERR] \
+  [list Alert [list $SAY_OTHER_D] {flags 0 1} 0 {0 0} {1 0 1} 0 {}]
 heal
 catch {destroy .alert} ; catch {destroy .tclcmd}
 
@@ -614,9 +623,9 @@ fresh
 set ::T_OUT - ; set ::P_a -
 catch {destroy .tclcmd} ; d_open
 drive {nestciw:dialog click:No} {set ::P_a [port_answer [port_send {set ::T_OUT [alert_ {Go on?} {} 0 1]}] 20000]}
-check "C1 A LINE OF THE COMMAND WINDOW, DIALOG UNDER PORT: the port's line waits at a question, the dialog's text waits by itself, a line `puts ...` entered in the Command window meanwhile prints THERE and the Command window's own kept command is gone when it has ended; the dialog's text then ends and shows its own line, the port's line is answered and closed, `puts` whole, nothing kept aside by either (the boxes; the Command window's last line and its kept command, then the dialog's pane; the port's answer and closed; background errors; `puts`; the Command window's kept command; the next actions)" \
+check "C1 A LINE OF THE COMMAND WINDOW, DIALOG UNDER PORT: the port's line waits at a question, the dialog's text waits by itself, a line `puts ...` entered in the Command window meanwhile is NOT carried out (issue 2372: a text of the dialog is under way) and the Command window says so in one sentence that names the way out; it keeps no command aside; the dialog's text then ends and shows its own line, the port's line is answered and closed, `puts` whole, nothing kept aside by either (the boxes; the Command window's last line and its kept command, then the dialog's pane; the port's answer and closed; background errors; `puts`; the Command window's kept command; the next actions)" \
   [list [titles] $::SNAPS $::P_a $::T_BGERR [puts_state] [llength [info commands ::ciw_saved_puts]] [next_actions]] \
-  [list Alert {{ciw ciw_inside_the_two 0} {inner inner_ran}} {0 1} {} {1 0 1} 0 $NEXT]
+  [list Alert [list [list ciw $SAY_OTHER_C 0 1 0] {inner inner_ran}] {0 1} {} {1 0 1} 0 $NEXT]
 heal ; catch {destroy .alert}
 
 fresh
@@ -624,9 +633,9 @@ set ::T_OUT -
 set OUT2 {puts outer_before ; set ::T_OUT [alert_ {Go on?} {} 0 1] ; puts outer_after}
 d_type $OUT2 ; kbd_at .tclcmd.t.t
 drive {nestciw:port click:No} {t_key Return 1}
-check "C2 A LINE OF THE COMMAND WINDOW, PORT UNDER DIALOG: the dialog's text waits at a question, a line of the port waits by itself, a line entered in the Command window meanwhile prints there; the port's line then ends, is answered and closed; then No: the dialog's pane holds what its own text printed before the question and after it, `puts` whole (the boxes; the Command window's last line and its kept command, then the port's answer and closed; the dialog's pane; background errors; `puts`; the Command window's kept command; the next actions)" \
+check "C2 A LINE OF THE COMMAND WINDOW, PORT UNDER DIALOG: the dialog's text waits at a question, a line of the port waits by itself, a line entered in the Command window meanwhile is NOT carried out (issue 2372: the dialog's text is under way) and the Command window says so; the port's line then ends, is answered and closed; then No: the dialog's pane holds what its own text printed before the question and after it, `puts` whole (the boxes; the Command window's last line and its kept command, then the port's answer and closed; the dialog's pane; background errors; `puts`; the Command window's kept command; the next actions)" \
   [list [titles] $::SNAPS [d_pane] $::T_BGERR [puts_state] [llength [info commands ::ciw_saved_puts]] [next_actions]] \
-  [list Alert {{ciw ciw_inside_the_two 0} {inner {inner_ran 1}}} {outer_before outer_after} {} {1 0 1} 0 $NEXT]
+  [list Alert [list [list ciw $SAY_OTHER_C 0 1 0] {inner {inner_ran 1}}] {outer_before outer_after} {} {1 0 1} 0 $NEXT]
 heal ; catch {destroy .alert}
 
 fresh
@@ -634,7 +643,7 @@ set ::T_OUT - ; set ::P_a -
 drive {nestciw:port click:No} {set ::P_a [port_answer [port_send {set ::T_OUT [alert_ {Go on?} {} 0 1]}] 20000]}
 check "C3 A LINE OF THE COMMAND WINDOW, PORT UNDER PORT: a first line of the port waits at a question, a second waits by itself, a line entered in the Command window meanwhile prints there; the second line then ends, is answered and closed; then No: the first is answered and closed, `puts` whole (the boxes; the Command window's last line and its kept command, then the second line's answer and closed; the first line's; background errors; `puts`; the Command window's kept command; the next actions)" \
   [list [titles] $::SNAPS $::P_a $::T_BGERR [puts_state] [llength [info commands ::ciw_saved_puts]] [next_actions]] \
-  [list Alert {{ciw ciw_inside_the_two 0} {inner {inner_ran 1}}} {0 1} {} {1 0 1} 0 $NEXT]
+  [list Alert {{ciw ciw_inside_the_two 0 0 0} {inner {inner_ran 1}}} {0 1} {} {1 0 1} 0 $NEXT]
 heal ; catch {destroy .alert}
 
 # ---- F1: another window named .dialog (the Search form) is up; Escape in the dialog ----

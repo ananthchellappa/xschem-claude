@@ -21,6 +21,8 @@
 #   W6  A REPLAY OF W1's LOG IN A FRESH XSCHEM ends as that session ended: the file's wire
 #       is drawn, the Quit asks, No ends xschem at the quit line, the saved file is as the
 #       session left it
+#   W10 a text of two commands evaluated in Tools > `Execute TCL command`, the second the
+#       door with the file: the text's two lines are written first (issue 2372)
 #   N1  without a display (both arms start it): the quit line runs as written, xschem ends,
 #       and the log holds no line of the replay (no wrapper there; as before)
 #   U1  both arms: with nothing noted nothing is written, and the scope in which a replay
@@ -159,7 +161,7 @@ check "N1 WITHOUT A DISPLAY (a second xschem, the door called by its script, an 
   [list [lindex $r 0] [lindex $r 1] [lsearch -all -inline -regexp [loglines n1] {replay_action_log|exit}]] [list 0 {} {}]
 
 if {!$GUI} {
-  puts "skip: W1 W2 W3 W4 W5 W6 W7 W8 W9 a second xschem on the display, the line typed or picked by the menu, the real box (no display)"
+  puts "skip: W1 W2 W3 W4 W5 W6 W7 W8 W9 W10 a second xschem on the display, the line typed or picked by the menu, the real box (no display)"
 } else {
   set got {}
   foreach {tag button road} {
@@ -215,6 +217,14 @@ if {!$GUI} {
   check "W9 THAT LOG GIVEN AGAIN in a fresh xschem: no chooser, the file with the blank and the `\$` in its name runs again (its wire is drawn, the box sees it), the Quit asks once, No ends xschem with status 0 (the log has lines; status; the report; the saved bench holds the wire)" \
     [list [expr {$LOG8 ne {} && [file size $LOG8] > 0}] [lindex $r 0] [lindex $r 1] [lindex $r 2]] \
     [list 1 0 {{box Ask Save wires 1}} 0]
+
+  # W10: THE SAME THROUGH Tools > `Execute TCL command` (issue 2372: its text is a typed text
+  # for the doors): a text of two commands, a variable set and then the door with the file.
+  # The dialog is opened by its command, so that the pick of its menu entry leaves no line.
+  set road {tclcmd ; update ; .tclcmd.t.t delete 1.0 end ; .tclcmd.t.t insert 1.0 "set ::t_2233_text 1\nreplay_action_log_run [file join $d wire.log]" ; .tclcmd.b.ok invoke}
+  set r [child w10_text_no {gui} "set w0 \[xschem get wires\]\nafter 100 \[list poll b3 \[clock milliseconds\]\]\n$road\nupdate\nrep \"after the door: wires \[expr {\[xschem get wires\] - \$w0}\] modified \[xschem get modified\]\"\nxschem set_modify 0\nexit 7"]
+  check "W10 A TEXT OF TWO COMMANDS EVALUATED IN Tools > `Execute TCL command` (a variable set, then the door with the file), the Quit goes through (No): the process ends inside the text with status 0, and the log holds the text's two lines, written first, as it holds a line typed in the Command window (status; the report; the log's lines)" \
+    [list [lindex $r 0] [lindex $r 1] [loglines w10_text_no]] [list 0 {{box Ask Save wires 1}} [list {set ::t_2233_text 1} {replay_action_log_run wire.log}]]
 }
 
 } e]} { puts "FAIL: suite ABORTED -> $e : FAIL" ; puts $::errorInfo ; incr fail }

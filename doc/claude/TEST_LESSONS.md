@@ -3272,6 +3272,26 @@ on the socket was empty too.
   another's place**: the bit that says "armed from a menu or a typed line" stays up. A
   measure by bits sees a start ended only where a bit of it goes down.
 
+### One typed door pressed while the other waits (issues 2371, 2372)
+
+* **A press that has to be refused is made by a real click or a real key, at a form that
+  holds no grab, and its control is the same steps with nothing pressed meanwhile.** A
+  button's `invoke` passes a grab that a hand does not pass, so a row at the form of one
+  value shows what the code does and not what a person can do. Tools > `Search`'s form
+  holds none. The row reads the lines of the door that waited, and they must be the
+  control's: a refusal that only says its sentence and still clears the other door's notes
+  passes a row that reads the sentence alone.
+* **`exec` of the real-key helper stops the event loop**: the click and the keys are
+  carried out at the next `update`, so the pane and the field are read after it; and the
+  pointer is put back where the second xschem found it, or the row of the suite that reads
+  the pointer's place turns red.
+* **A helper that cuts a line at its ends cannot see a blank there.** The blank after a
+  comment's last backslash, and a text's escaped blank, are read from the line as the file
+  holds it; the replay's variable shows the same from the other side.
+* **"A pick of the menu bar goes on as before" is read with the WIRES, not only with the
+  lines.** Inside the wait of a typed line the pick writes its line and the typed line then
+  writes none: the row that reads the pick's line alone passes on a wire that is in no line.
+
 ## 5. Registration, gates and flakes
 
 - **An issue number can be taken between the mint check and the commit.** The checks of

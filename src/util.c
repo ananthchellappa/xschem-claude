@@ -1086,12 +1086,28 @@ void log_action_noecho(const char *fmt, ...)
  * own prefix -- '#= ' for normal output, '#! ' for an error -- because an
  * un-prefixed embedded newline would turn a continuation line into live Tcl on
  * replay. The CIW pane echo is done by the Tcl caller (ciw_exec / menu wrapper)
- * with the result/error style tag, so this writes to the file only. */
+ * with the result/error style tag, so this writes to the file only.
+ * Issue 2371: NO SUCH LINE TAKES THE NEXT LINE OF THE LOG WITH IT. The log is given again
+ * by `source`, which continues a comment over a backslash at its line's end: a result, an
+ * error or a printed text whose line ended in an odd number of backslashes (`set v a\\`
+ * answers `a\`) took the live line after it into the comment, and that line did not run.
+ * Each physical line that ends so gets one blank after it. The cure is here because every
+ * line of a result, of an error and of printed text is written here, whoever hands it
+ * over: the Command window (ciw_log_outcome, ciw.tcl), a menu entry's wrapper, ASE-L, the
+ * engine's own results (log_action_result()) and the line of an error in the background. */
+static int log_line_ends_odd_backslash(const char *s, size_t n)
+{
+  size_t k = 0;
+  while(k < n && s[n - 1 - k] == '\\') ++k;
+  return (int)(k & 1);
+}
+
 void log_output(int iserr, const char *text)
 {
   const char *pfx = iserr ? "#! " : "#= ";
   const char *p = text;
   const char *q;
+  const char *l; /* where the physical line under way began */
   if(!actionlog_fp || actionlog_suppress || !text) return;
   fputs(pfx, actionlog_fp);
   if(log_external()) { /* issue 2254: each physical line in the system's encoding (log_put()) */
@@ -1100,6 +1116,7 @@ void log_output(int iserr, const char *text)
       for(q = p; *q && *q != '\n'; ++q) ;
       my_strndup(_ALLOC_ID_, &line, p, (size_t)(q - p));
       if(line) log_put(line);
+      if(log_line_ends_odd_backslash(p, (size_t)(q - p))) fputc(' ', actionlog_fp);
       p = q;
       if(*p == '\n') {
         fputc('\n', actionlog_fp);
@@ -1111,11 +1128,16 @@ void log_output(int iserr, const char *text)
     if(p == text || p[-1] != '\n') fputc('\n', actionlog_fp);
     return;
   }
-  for(; *p; ++p) {
+  for(l = p; *p; ++p) {
+    if(*p == '\n' && log_line_ends_odd_backslash(l, (size_t)(p - l))) fputc(' ', actionlog_fp);
     fputc(*p, actionlog_fp);
+    if(*p == '\n') l = p + 1;
     if(*p == '\n' && p[1]) fputs(pfx, actionlog_fp);  /* prefix each further line */
   }
-  if(p == text || p[-1] != '\n') fputc('\n', actionlog_fp);
+  if(p == text || p[-1] != '\n') {
+    if(log_line_ends_odd_backslash(l, (size_t)(p - l))) fputc(' ', actionlog_fp);
+    fputc('\n', actionlog_fp);
+  }
 }
 
 /* Mirror one human-readable OUTCOME line to BOTH sinks the action log feeds: the

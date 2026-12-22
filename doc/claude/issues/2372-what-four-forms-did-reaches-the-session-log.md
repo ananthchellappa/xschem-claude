@@ -58,7 +58,11 @@ session and left no line that makes the change again. Now each writes what it di
     writer that `ciw_log_outcome` calls too. A door that asked and was given up (`xschem
     clear schematic` left by Cancel, `xschem load` with its form left, `xschem reload`
     answered No, `xschem descend -inst` on a device that is no block) is its comment, and a
-    command typed after such a door is its own line. Before, the text was written live: a
+    command typed after such a door is its own line. Two doors differ inside a text of
+    several commands, through the dialog as through the Command window: `xschem reload`
+    answered No makes the WHOLE text one declined comment, with the commands of the text
+    that were carried out, and `xschem descend -inst` that did not go down stays a live
+    line as a second command (Limits). Before, the text was written live: a
     replay is asked nothing and carried the door out. The door of a log given again, typed
     there as one command, leaves the door's own line with the record of the log it read, as
     it does typed in the Command window (the text named the file alone before).
@@ -81,7 +85,23 @@ session and left no line that makes the change again. Now each writes what it di
     the same line typed in the Command window.
   - **A text that came through and ends in a backslash** is written without it (the field's
     text ends in a line end, so the line was continued onto nothing): with it, the line
-    took the next line of the log as its words.
+    took the next line of the log as its words. A blank or a tab right after such a
+    backslash is escaped, the last character of the command's last word: it is written with
+    its backslash (`tclcmd_cut_right`). The cut at the text's ends took it before, and a
+    replay set `abc` where the session had set `abc` and a blank.
+  - **One press at a time across the two typed doors.** A line of the Command window that
+    waits at a form which holds no grab (the Search form) leaves the dialog free, and the
+    other way round. `Evaluate` pressed meanwhile cleared the notes of the line that waited:
+    a `xschem reload` answered No went into the log live and a replay reloaded over the
+    work; and what the line had done before its form (a wire) stood in no line. Now
+    `tclcmd_ok_button` refuses `Evaluate` while a line of the Command window is under way,
+    and `ciw_exec` (`src/ciw.tcl`) refuses a line while a text of the dialog is under way.
+    Each says one sentence where that door says its refusals (the dialog's result pane, the
+    Command window's pane): what is under way, and to let it end, or to answer or close the
+    form it waits at, and then to press, or enter, again (the sentence holds with a form up
+    and with none). Nothing is evaluated or written, the refused text stays
+    where it was typed, and the notes of the door that waits stay as they are. A pick of the
+    menu bar inside such a wait goes on and keeps its own account, as before.
 * **`property_search_line {how select token value}`** (`src/xschem.tcl`), called by the OK
   of `property_search` after the search: the engine's command of the same search, the one
   that shows no box (`xschem search regex|exact <select> <token> <value>`), also where
@@ -114,22 +134,44 @@ that was answered leaves no such line.
 * **The other commands of a text beside a command that wrote its own line are in no line**,
   through Execute TCL command and the Command window alike: `xschem set cadsnap 20` and a
   plain `set` on two lines leave the engine's line alone, the `set` is carried out in the
-  session and a replay ends without it (row `X4` holds it as it is). The cure, the text
-  as a comment after the engine's lines, is not built.
+  session and a replay ends without it (row `X4` holds it as it is). The same beside a
+  FORM's own line: a form answered inside a text of several commands through Execute TCL
+  command leaves the form's line alone, and a `set` or a wire of the same text is in no
+  line. The cure, the text as a comment after the engine's lines, is not built.
+* **Two doors inside a text of several commands**, through both typed doors alike:
+  `xschem reload` answered No makes the whole text one declined comment, so a mark, a wire
+  or a tab switch that the text carried out before it is not replayed; `xschem descend
+  -inst <name>` on a device that is no block, as a second command, stays a live line and a
+  replay ends at it. Not built.
+* **A plain `xschem load <file>` is not the same door through the two**: typed in the
+  Command window it is the asking load of File > Open (`ciw_interactive_load`), which for
+  a file that is open in another tab is given up and is its comment; through Execute TCL
+  command it is the plain load, carried out and written as its live line, and over
+  unsaved work it asks `save file?` and is its comment where that is left. Each log given
+  again ends as its session.
+* **A text or a line that never comes back leaves no typed door until it ends.** One that
+  waits on something only a typed command can give (a `vwait` on a variable that nothing
+  else sets) is under way for good: the dialog and the Command window both refuse, so the
+  `set` that would release it cannot be typed in either. Before, the other door took it
+  (issue 2267 measured that, and its rows `D6`, `D8`, `C1`, `C2` now hold the refusal).
+  The menus, the keys and the command port go on.
+* **A pick of the menu bar inside the wait of a typed line or of a text** is carried out
+  and writes its line; the line or the text that waited then finds a line written and adds
+  none for what it did itself: a wire it drew before its form is in no line (row `E4` holds
+  it as it is). A pick inside another pick's wait keeps the two accounts apart
+  (`::menu_pick_inside_begin`); the same for a typed door that waits is not built.
 * **A form of no door called by a line typed in the Command window** (`input_line ...`,
   `color_dim`, the five forms of issue 2373) leaves the typed line as typed, answered or
   left: a replay with a display waits at the form (rows `D3`, `D4` hold it as it is; issue
-  2364's table). Through Execute TCL command the form writes what it did (What is built).
-  There, a form that the text reaches through a proc of its own and that is then left
-  leaves the text as its line: the wrapper is told only where the text is the form's one
-  command (read in the code, not driven).
+  2364's table). Through Execute TCL command the form writes what it did (What is built);
+  a form left inside a text of several commands leaves the commands before it live and
+  the comment of a door that did nothing (row `E3`). There, a form that the text reaches
+  through a proc of its own and that is then left leaves the text as its line: a replay
+  with a display waits at the form, and with none it ends at that line.
 * **A carriage return inside a property's text**: the property's line holds it as it is,
   and a replay reads it as a line end, so the replayed sheet reads a line feed there. A
   control-Z inside a text ends a replay at that place, and nothing says so. The cure is the
   replay reading the file itself; not built (it changes how every log is read).
-* A text evaluated in Execute TCL command while a line of the Command window waits at a
-  form clears that line's note of a question given up and of the commands typed after a
-  door, as a second line typed in the Command window does. Not driven.
 * A search whose command raises (a pattern the engine refuses) leaves no line: the line is
   written after the search. No pattern was found that raises (`x{` does not); not driven.
 * The `Match case` box of the Search form is not in the line: the form hands the engine the
@@ -194,8 +236,32 @@ without the word for the dialog (red: `D3`, `D4`, `R8`, `Q8`); the writer of the
 one value returning at once for the dialog (`D4`, `R8`, `Q8`); `form_left_tells` returning
 at once for the dialog (`D3`, `R8`, `Q8`); the Command window not told apart, so that the
 forms' writers go on for it too (`D3`, `D4`). The precision, the netlist folder, the dim
-and the compare forms through the dialog are read, not driven; no row holds the two words
-that `replay_quit_line_under_way` hands on.
+and the compare forms through the dialog: row `D8` (each answered: its own lines with the
+value). The two words that `replay_quit_line_under_way` hands on: row `W10` of
+`tests/headless/test_session_ending_in_replay_writes_line_2233.tcl` (a text of two
+commands whose replay ends xschem at its quit line: the text's two lines are written
+first).
+
+One press at a time across the two typed doors: rows `E1` to `E6`, each press a real click
+of the pointer or the real key Return in a second xschem, the form that waits being the
+Search form with no grab held. `E1` a `xschem reload` answered No and then the Search form
+in a line of the Command window, `Evaluate` on an empty field; `E2` a wire and then the
+Search form, a command in the field; `E3` the mirror, a line entered in the Command window
+while a text of the dialog waits; each beside the same steps with nothing pressed
+meanwhile; `E4` what is not refused, as it was (a pick of the menu bar inside either wait,
+both doors after the refusals, a click on `Evaluate` under the grab of the form of one
+value); `E5`, `E6` the three logs given again with a display and two with none. Red on the
+code before: `E1`, `E2`, `E3`, `E5`, `E6` (the reload's line was live and the replay
+reloaded over the wire; the wire of the other two was in no line).
+
+Added with them: `N4`, `N5` a text that ends in an escaped blank, with the lines of a
+result, of an error and of printed text that end in a backslash (issue 2371), written by
+hand and given again on every arm; `X7`, `X8` the same typed in the Command window and
+evaluated in the dialog; `R9`, `Q9` those logs given again (each of these red on the code
+before); `X6` the dialog writes no line of a result or of an error; `X9` a text whose first
+command writes its own line and whose second raises; `D7` a command that writes its own
+line, typed after a door that was given up; `Y3` a door behind a tab switch reads the text
+of its own evaluation.
 
 The answer of an ASE-L dialog in a text's own call: row `D2258-L3` of
 `tests/headless/test_ase_kept_state_named_in_log_2258.tcl` (the first save of a launched
@@ -203,11 +269,15 @@ session as a text of the dialog, with the session log on: the kept state's line 
 of the text; given again it reads the state and writes no file). Red on the code before it:
 the log held the text, and given again the text wrote the state's file anew. Mutants: the
 dialog's text a wrapper for an answer again; the mark put back for the dialog too, so that
-the text is written beside the answer's line. Each turns that row red.
+the text is written beside the answer's line. Each turns that row red. Row `D2258-L4`
+holds the other side: the same save as a line typed in the Command window is written as
+typed, with no line of the kept state beside it; the mutant that takes the Command window
+for the dialog turns it red.
 
 One row of an existing suite changed with the code it reads: `S4 ciw_exec: -emitted gates`
 of `tests/headless/test_selflog_grep_guard.tcl` read the gates in `src/ciw.tcl`; it reads
-them in `typed_outcome_line` now, and the Command window's call of that proc.
+them in `typed_outcome_line` now, one on each of that writer's arms, and the Command
+window's call of that proc.
 
 Red first on the code before: `N1`, `N2` on every arm; with a display and under `--logdir`
 also `P1`, `P2`, `P3`, `P5`, `P6`, `X1`, `X2`, `S1`, `S2`, `L1`, `R1` to `R5`, `Q1` to

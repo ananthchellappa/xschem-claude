@@ -784,6 +784,14 @@ proc ciw_exec {} {
     ciw_echo "A command is still under way (a box may be waiting for its answer): answer it first. This line was not carried out." error
     return
   }
+  ## Issue 2372: ONE PRESS AT A TIME ACROSS THE TWO TYPED DOORS (the note above
+  ## tclcmd_log_begin, xschem.tcl). While a text of Tools > `Execute TCL command` is under
+  ## way, a line entered here is refused the same way: nothing is carried out, nothing is
+  ## written, the text stays in the line and the notes of the text that waits stay as they are.
+  if {[info exists ::tclcmd_eval_under_way] && $::tclcmd_eval_under_way} {
+    ciw_echo "A text of Tools > Execute TCL command is still under way: let it end, or answer or close the form it waits at, then enter this line again; it was not carried out." error
+    return
+  }
   set cmd [ciw_interactive_load $cmd]
   ## record into history (failed commands too, bash-style; consecutive
   ## duplicates collapse) and reset the cursor to the live line

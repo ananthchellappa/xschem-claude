@@ -10977,6 +10977,19 @@ startup_quiz::add log-four-forms-write-what-they-did {
          && [P_body ::select_layers_tick {xschem log_action {xschem enable_layers}}]
          && [P_has src/editprop.c {if(modified) log_sheet_prop_write(form_retval());}]}
 }
+startup_quiz::add typed-doors-one-press-at-a-time {
+  type tf  kind myth  topic {Session log: forms}
+  q   {A line typed in the Command window opened Tools > Search and waits at that form.
+       Evaluate pressed meanwhile in Tools > Execute TCL command evaluates its text.}
+  ok  false
+  why {The two typed doors take one press at a time between them. While a line of the
+       Command window is under way, Evaluate evaluates nothing and says so in the dialog's
+       lower pane; a line entered while a text of the dialog is under way is not carried
+       out and says so there. Let the first end, or answer or close the form it waits at,
+       then press again (issue 2372).}
+  proof {[P_body ::tclcmd_ok_button {if {[info exists ::ciw_exec_under_way] && $::ciw_exec_under_way} }]
+         && [P_has src/ciw.tcl {if {[info exists ::tclcmd_eval_under_way] && $::tclcmd_eval_under_way} }]}
+}
 
 # issue 2368: the editor asked for again for another text says which text it shows.
 startup_quiz::add editor-asked-again-says-which-text {

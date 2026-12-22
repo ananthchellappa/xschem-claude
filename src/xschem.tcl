@@ -14950,16 +14950,20 @@ proc tclcmd_box_up {} {
   if {$g ne {} && [winfo exists $g] && [winfo toplevel $g] ne {.tclcmd}} { return [winfo toplevel $g] }
   return {}
 }
-proc tclcmd_say {what} {
+## one line of the dialog's own, on a line of its own at the end of the result pane
+proc tclcmd_say_line {line} {
   if {![winfo exists .tclcmd.r.r]} { return }
   set at [.tclcmd.r.r index {end - 1 chars}]
   if {[.tclcmd.r.r compare $at != "$at linestart"]} { .tclcmd.r.r insert end \n }
-  if {[tclcmd_box_up] ne {}} {
-    .tclcmd.r.r insert end "A command of this dialog is still under way (a box may be waiting for its answer): answer it first. $what\n"
-  } else {
-    .tclcmd.r.r insert end "A command of this dialog is still running: it has to end before the next one is evaluated. $what\n"
-  }
+  .tclcmd.r.r insert end "$line\n"
   .tclcmd.r.r yview moveto 1
+}
+proc tclcmd_say {what} {
+  if {[tclcmd_box_up] ne {}} {
+    tclcmd_say_line "A command of this dialog is still under way (a box may be waiting for its answer): answer it first. $what"
+  } else {
+    tclcmd_say_line "A command of this dialog is still running: it has to end before the next one is evaluated. $what"
+  }
 }
 ## 1 while a text is under way AND a box is up: the dialog stays up then
 proc tclcmd_held {} {
@@ -15008,9 +15012,36 @@ proc tclcmd_escape {key time} {
 ## writes its own line with the value, as it did before the text was a typed text for the
 ## doors; left, it is the comment of a door that did nothing where the text is that one
 ## command. The text itself is written only where nothing else was.
+## One door differs by what the Command window does to its line before it runs it: a plain
+## `xschem load <file>` typed there is the asking load of File > Open (ciw_interactive_load,
+## ciw.tcl), and through the dialog it is the plain load: carried out and written as its
+## live line, or, over unsaved work with `save file?` left, the comment of a door that did
+## nothing.
 ## A text that came through and ends in an odd number of backslashes was continued onto
 ## nothing (the field's text ends in a line end): it is written without that last backslash,
-## which would take the next line of the log into it.
+## which would take the next line of the log into it. A blank or a tab right after such a
+## backslash is escaped: it is the last character of the command's last word and is written
+## with it (tclcmd_cut_right), where the cut at the text's ends took it and the backslash
+## after it, and a replay set the value without its blank.
+## ONE PRESS AT A TIME ACROSS THE TWO TYPED DOORS. A line of the Command window that waits at
+## a form which holds no grab (Tools > `Search`'s) leaves the dialog free, and the other way
+## round. A text evaluated meanwhile cleared the notes of the line that waited (a `xschem
+## reload` answered No went into the log live, and the log given again reloaded over the
+## work), and what the line had done before its form stood in no line. A text between the two
+## halves of another line has no right place in the log, so the press is refused: `Evaluate`
+## while a line of the Command window is under way (tclcmd_ok_button), and a line entered in
+## the Command window while a text of the dialog is under way (ciw_exec, ciw.tcl). Each says
+## one sentence where that door says its refusals, evaluates nothing, writes nothing and
+## leaves the other door's notes and its own text as they stand. A pick of the menu bar
+## inside such a wait keeps its own account, as before (menu_pick_inside_begin).
+proc tclcmd_cut_right {text} {
+  set t [string trimright $text]
+  if {[regexp {(\\+)$} $t -> bs_] && [string length $bs_] % 2} {
+    set next_ [string index $text [string length $t]]
+    if {$next_ eq { } || $next_ eq "\t"} { append t $next_ }
+  }
+  return $t
+}
 proc tclcmd_log_begin {} {
   set outer_ {} ; catch {set outer_ [::menu_pick_inside_begin]}
   catch {xschem log_action -reset}
@@ -15018,8 +15049,10 @@ proc tclcmd_log_begin {} {
   return [list $outer_]
 }
 proc tclcmd_log_end {note code text} {
-  set text [string trim $text]
-  if {!$code && [regexp {(\\+)$} $text -> bs_] && [string length $bs_] % 2} { set text [string trimright [string range $text 0 end-1]] }
+  set text [tclcmd_cut_right [string trimleft $text]]
+  if {!$code} {
+    while {[regexp {(\\+)$} $text -> bs_] && [string length $bs_] % 2} { set text [tclcmd_cut_right [string range $text 0 end-1]] }
+  }
   if {$text ne {}} { catch {typed_outcome_line $code $text {}} }
   unset -nocomplain ::typed_line_declined ::door_typed_rest
   catch {::menu_pick_inside_end [lindex $note 0]}
@@ -15034,6 +15067,13 @@ proc tclcmd_ok_button {} {
   ## which keeps no text itself, does not lose it
   if {[tclcmd_under_way] && [winfo exists .tclcmd.t.t]} { set tclcmd_txt [.tclcmd.t.t get 1.0 {end - 1 chars}] }
   if {[tclcmd_under_way]} { tclcmd_say {Nothing was evaluated.} ; return }   ;# issue 2267
+  ## issue 2372: one press at a time across the two typed doors (above tclcmd_log_begin). The
+  ## text that is refused stays in the field and is kept as the refusal above keeps it.
+  if {[info exists ::ciw_exec_under_way] && $::ciw_exec_under_way} {
+    if {[winfo exists .tclcmd.t.t]} { set tclcmd_txt [.tclcmd.t.t get 1.0 {end - 1 chars}] }
+    tclcmd_say_line {A line of the Command window is still under way: let it end, or answer or close the form it waits at, then press Evaluate again; nothing was evaluated.}
+    return
+  }
   set tclcmd_txt [.tclcmd.t.t get 1.0 end]
   regsub -all -line {^ *= *} $tclcmd_txt {= } tclcmd_txt
   ## issue 2372: THIS CALL'S OWN TEXT. The global is one of the settings every window keeps
@@ -23985,7 +24025,8 @@ proc typed_reload_ask {} {
 ## the typed clear and the typed load through typed_line_declined() in actions.c). Noted for
 ## the Command window, which writes such a line into the action log as a comment
 ## (ciw_log_outcome, ciw.tcl), so that a replay of the log leaves the sheet as the answer left
-## it. The Execute TCL dialog writes no line of its own into that log.
+## it. A text evaluated in Tools > `Execute TCL command` is written by the same writer
+## (typed_outcome_line, called by tclcmd_log_end), so the note is read for it too.
 proc typed_line_declined {} { set ::typed_line_declined 1 }
 ## `token` is not used here: open_carries_above() (actions.c) hands it in so that it sits in
 ## this proc's frame, where walk_up_token finds it for the dispatcher's `go_back` branch: the
@@ -29043,8 +29084,9 @@ proc replay_quit_line {{level 0}} {
 # menu's entry (door_press_wrapper names both; noted by replay_quit_line before it asks).
 # Written once, through the scope in which a replay writes nothing; the scope is as deep
 # after it as before. A replay of that log runs the file again and asks its Quit again.
-# Nothing is written where no wrapper would have written the line (a script, a key, the
-# Execute TCL dialog), and nothing without a display (the quit line is not asked there).
+# Nothing is written where no wrapper would have written the line (a script, a key), and
+# nothing without a display (the quit line is not asked there). A text of Tools > `Execute
+# TCL command` is a typed text since issue 2372 and is written first as a typed line is.
 # THE MENU'S REPLAY IS WRITTEN WITH ITS FILE (the repair pass, ruling 1). The menu entry's
 # command is replay_action_log_dialog, which names no file: written first, that line made
 # the log, given again, open a chooser with nobody to answer it. Where the line under way

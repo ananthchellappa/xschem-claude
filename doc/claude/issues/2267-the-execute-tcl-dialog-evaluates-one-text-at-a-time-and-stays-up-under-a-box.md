@@ -119,10 +119,14 @@ sentences in the pane. With nothing under way every door of the dialog is as it 
 presses one after the other evaluate twice, `Close` and Escape close and keep the text for
 the next opening, the corner closes, the menu's entry makes the dialog anew.
 
-The two places a command is typed keep a flag each. Measured (rows D6 and D8): a line
-entered in the Command window while the dialog's text waits at a question is carried out,
-and so is the dialog's `Evaluate` while a line of the Command window waits at one; `puts` is
-whole after both.
+The two places a command is typed keep a flag each, and since issue 2372 each reads the
+other's: a line entered in the Command window while the dialog's text is under way is not
+carried out, and the dialog's `Evaluate` while a line of the Command window is under way
+evaluates nothing; each says one sentence that names the way out (rows D6, D8, C1, C2).
+Issue 2372 is the change: until it both were carried out (measured by those rows), and a
+text evaluated between the two halves of a typed line took that line's place in the
+session log. What those rows held of this issue stays: after the refused press `puts` is
+whole, nothing is kept aside, and the flag of the door under way is as it was.
 
 (`redef_puts`, `redef_puts_back`, `xschem_getdata`; `tclcmd_under_way`, `tclcmd_box_up`,
 `tclcmd_held`, `tclcmd_say`, `tclcmd_close`, `tclcmd_escape`, `tclcmd_ok_button`, `tclcmd`
@@ -152,8 +156,10 @@ in `src/xschem.tcl`.)
   way out: Escape typed in the dialog answers the box (Cancel).
 - **A text that does not come back** (`vwait` on something that never happens): the dialog
   can be closed and opened again, and no second text is evaluated in it until the first has
-  ended, which is never: for the rest of that session the dialog evaluates nothing more. The
-  Command window still takes lines (row C1 enters one while a text of the dialog waits).
+  ended, which is never: for the rest of that session the dialog evaluates nothing more.
+  Since issue 2372 the Command window takes no line meanwhile either (row C1 enters one
+  while a text of the dialog waits, and it is refused); the menus, the keys and the command
+  port go on.
 - **What a text printed and its result are dropped when no dialog is up at its end** (the
   dialog closed while the text was under way and not opened again). Only an error is said,
   in one line of the Command window (above; measured with the Command window open).

@@ -56,9 +56,14 @@ already, each with its own copy of one substitution.
   `source`, which continues a comment over a backslash at its line's end: the comment of a
   text whose last line ends in an odd number of backslashes took the next live line of the
   log into itself, and that line did not run. `log_comment_text` puts one blank after such
-  a comment, for every writer that goes through it. The Command window was clean (its line
-  of the error follows the comment) and so was the pipe (it joins such a line with the line
-  after it and carries out their one command).
+  a comment, for every writer that goes through it. The pipe was clean (it joins such a
+  line with the line after it and carries out their one command). **The lines of a result,
+  of an error and of printed text had the same fault**: a variable set to `a` and a
+  backslash in the Command window left `#= a\`, and that line took the live line after it;
+  so did the line of an error and of a printed text that end so. Their one writer is the
+  engine's (`log_output()`, `src/util.c`: every `xschem log_action -result` and `-error`
+  passes it, whoever hands the text over, and the engine's own results too): it puts one
+  blank after each of its lines that ends in an odd number of backslashes.
 * **A bare carriage return inside a text is a line end of the comment.** For Tcl it is a
   blank inside one command; `source` reads it as a line end, so what stood behind it in a
   comment was a live line at a replay. `log_comment_text` puts its `#` after it too. A pair
@@ -85,8 +90,10 @@ already, each with its own copy of one substitution.
   property's text, issue 2372's Limits) is read by the replay with a line end there.
 * **A LIVE line typed in the Command window that ends in a backslash**: the command gets
   the backslash as its last word. Where it raises, the line is its comment. Where it takes
-  the word (`lappend v \`), the typed line is written as typed and a replay joins the
-  line after it to it. Read in the code, not driven; not built.
+  the word (`lappend v a \`), the typed line is written as typed and a replay joins the
+  line after it to it: the command is handed the words of that line, its own result's
+  line where it has one (the list reads `a #= a \` after the replay). No comment takes a
+  line any more; the live line itself is what is left. Not built.
 
 ## Rows
 
@@ -130,6 +137,12 @@ helper without the `#` after a carriage return (`T3`, `N1`, `G1`, `W1` to `W4`, 
 One row of an existing suite changed with the code it reads: the row of
 `tests/headless/test_selflog_grep_guard.tcl` that held the two readers' own text holds
 their call of the helper.
+
+The lines of a result, of an error and of printed text: rows `N4`, `N5` (the engine's
+writer called by hand, and those lines given again, on every arm), `X7` (the three typed
+in the Command window) and `R9`, `Q9` (their logs given again) of issue 2372's suite. Each
+was red on the code before. Mutant: the engine's writer without its blank (red: each of
+them).
 
 ## Open
 

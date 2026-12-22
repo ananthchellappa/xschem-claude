@@ -28,6 +28,7 @@
 #              pick): the kept line, then the close's own line
 #   D2258-L3   the first save as the one command of a text of Tools > `Execute TCL command`:
 #              the kept line and no line of the text; given again it reads, and writes no file
+#   D2258-L4   the same save as a line typed in the Command window: the typed line as typed
 #   D2258-R3   that part given again: the session reads the state and is closed, unasked
 #   D2258-R1   that part given again in a fresh xschem: no simulation, two sentences; the
 #              state file's bytes and time as before; the session named by its state
@@ -221,7 +222,7 @@ s_spy_off
 
 set LOGFN [t_ans xschem get actionlog_filename]
 set LOGOK [expr {$LOGFN ne {} && ![string match RAISED:* $LOGFN] && [file exists $LOGFN]}]
-set LROWS {D2258-L1 D2258-L2 D2258-L3 D2258-R1 D2258-R2 D2258-R3}
+set LROWS {D2258-L1 D2258-L2 D2258-L3 D2258-L4 D2258-R1 D2258-R2 D2258-R3}
 if {!$HAVEX} {
   puts "skip: $LROWS the kept state's line in the session log (no DISPLAY: the form is the session window's)"
 } elseif {!$LOGOK} {
@@ -319,6 +320,23 @@ check "D2258-L3 the first save of a launched session as the one command of a tex
  lines given again; the windows that came; the file's bytes as before; its time as before)" \
   [list $rc $p3 $ans $came [expr {[s_bytes $F63] eq $b0}] [expr {[file mtime $F63] == $m0}]] \
   [list 0 [list $KEPT63] 1 {} 1 1]
+s_close_all
+
+## ── D2258-L4: the same save as a line typed in the Command window ─────────────────────
+s_launch
+s_setup $RDK
+set F64 [file normalize [s_view_file ngspice_state64]]
+set TYPED64 [list ase::ui::do_save_state_as $ukey glib bench ngspice_state64]
+t_mark
+set rc [catch { s_type $TYPED64 ; update } e]
+set p4 [s_part [t_tail]]
+puts "say: D2258-L4 the part of the log: $p4"
+check "D2258-L4 the first save of a launched session as a line typed in the Command window:\
+ the state's file is written and the session log holds the typed line as it was typed, and\
+ no line of the kept state beside it (a typed line is written by the Command window; only a\
+ text of Tools > `Execute TCL command` leaves the answer's line in its place) (the catch\
+ code; the file; the part of the log)" \
+  [list $rc [file isfile $F64] $p4] [list 0 1 [list $TYPED64]]
 s_close_all
 
 ## ── D2258-R1, R2, R3: the parts given again in a FRESH xschem ──────────────────────────
