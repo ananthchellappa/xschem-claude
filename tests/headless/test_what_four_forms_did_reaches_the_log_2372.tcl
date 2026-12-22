@@ -608,6 +608,13 @@ step d_wsps [list form_typed d ok {.param w=1} "$WSP\nset ::a2372 5"] tcl_open
 step d_wspm [list form_typed d mode {.param w=1} $WSP] tcl_open
 step d_wsr  [list srch_typed d "xschem wire 0 -700 100 -700\nproperty_search"] tcl_open
 step c_wsr  [list srch_typed c "xschem wire 0 -700 100 -700\nproperty_search"]
+# the comment of a WHOLE text whose question was given up (`xschem reload` answered No):
+# line ends of a carriage return and a line feed; a carriage return inside a word; a text
+# that ends in a backslash and answers nothing; through each
+foreach {n text} [list crl "xschem wire 0 -700 100 -700\r\nxschem reload\r\n" hcr "xschem reload\nset ::b2372 \"a\rset ::a2372 cr\"" ebs "xschem reload\nunset -nocomplain \\"] {
+  step d_$n [list tcl_eval $text] {tcl_open ; xschem set_modify 1}
+  step c_$n [list ciw_type $text] {xschem set_modify 1}
+}
 # four more forms through Execute TCL command, each answered: the precision (the menu entry's
 # own command), the netlist folder (a stand-in chooser), the dim factor, the compare (a
 # stand-in chooser); the compare is the last step
@@ -670,25 +677,36 @@ leave
   set WCL [list "xschem wire $WD" {# declined: xschem clear schematic}] ; set CLL [list {# declined: xschem clear schematic} {# declined: xschem load}]
   check "D11-2372 A DOOR THAT NOTES ITS OWN QUESTION WRITES THE COMMANDS BEFORE IT LIVE, AS IT DID (controls): a wire's command and then `xschem clear schematic` with `save file?` left by Cancel leave the wire's line and the door's comment; `xschem clear schematic` left and then `xschem load` left leave the two doors' comments ({the lines} of the first text through each; of the second through each)" \
     [list [s_of $rd d_wcl 4 4] [s_of $rd c_wcl 4 4] [s_of $rd d_cll 4 4] [s_of $rd c_cll 4 4]] [list [list $WCL] [list $WCL] [list $CLL] [list $CLL]]
+  # of a step: {how many of its lines are no result's; the carriage returns among them; the
+  # first of them, cut at its right end, its runs of blanks as one}
+  proc one_comment {r name} { set a [lindex [s_of $r $name 12 12] 0] ; return [list [llength $a] [regexp -all {\r} [join $a \n]] [regsub -all { +} [string trimright [lindex $a 0]] { }]] }
+  set C1 [list 1 0 "# declined: xschem wire $WD xschem reload"] ; set C2 [list 1 0 {# declined: xschem reload set ::b2372 "a set ::a2372 cr"}]
+  check "D16-2372 THE COMMENT OF A WHOLE TEXT WHOSE QUESTION WAS GIVEN UP IS ONE LINE WHATEVER ITS LINE ENDS, AND TAKES NO LINE AFTER IT (a wire's command and `xschem reload` answered No, typed with line ends of a carriage return and a line feed; `xschem reload` answered No and a word that holds a carriage return; `xschem reload` answered No and a command that ends in a backslash and answers nothing), THROUGH Execute TCL command AS THROUGH THE COMMAND WINDOW: one comment with no carriage return in it, and one blank after the backslash where the Command window keeps it (the dialog drops it) ({the lines that are no result's; the carriage returns among them; the first, its runs of blanks as one} of the first two texts through each and of the third through the dialog; the third's lines as the file holds them, through the Command window)" \
+    [list [one_comment $rd d_crl] [one_comment $rd c_crl] [one_comment $rd d_hcr] [one_comment $rd c_hcr] [one_comment $rd d_ebs] [lindex [s_of $rd c_ebs 12 12] 0]] \
+    [list $C1 $C1 $C2 $C2 [list 1 0 {# declined: xschem reload unset -nocomplain}] [list "# declined: xschem reload unset -nocomplain \\ "]]
   set FAGAIN {
-foreach n {d_rl c_rl d_wrl c_wrl fd_rs fc_rs} {
+foreach n {d_rl c_rl d_wrl c_wrl fd_rs fc_rs d_crl c_crl d_hcr c_hcr d_ebs c_ebs} {
   fresh
   xschem wire 0 -750 100 -750 ; xschem set_modify 1
   if {$::GUIC} { set ::tops0 [tops] ; set ::came {} ; set ::watch [after 400 watch] }
   set rc [catch {replay_action_log_run [file join $S d1 $n.log]} r]
   if {$::GUIC} { after cancel $::watch }
   update
-  rep [list r $n [expr {$rc ? "raised" : $r}] [expr {[info exists ::ran_to_end] && $::ran_to_end eq $n}] [wl] [xschem get modified] [expr {[info exists ::came] ? $::came : {}}]]
+  rep [list r $n [expr {$rc ? "raised" : $r}] [expr {[info exists ::ran_to_end] && $::ran_to_end eq $n}] [wl] [xschem get modified] [expr {[info exists ::came] ? $::came : {}}] [lindex [misc] 1]]
 }
 leave
 }
   set WK {0 -750 100 -750}
-  foreach {tag mode id how} {fr gui D12 {WITH A DISPLAY} fq nogui D13 {WITH NO DISPLAY}} {
+  foreach {tag mode id id2 how} {fr gui D12 D17 {WITH A DISPLAY} fq nogui D13 D18 {WITH NO DISPLAY}} {
     set rf [child $tag $mode $FAGAIN]
     set got {} ; set exp {}
     foreach n {d_rl c_rl d_wrl c_wrl fd_rs fc_rs} { lappend got [r_of $rf $n 2 6] ; lappend exp [list 1 1 [list $WK] 1 {}] }
     check "$id-2372 THOSE LOGS GIVEN AGAIN $how, each over an unsaved wire: nothing is reloaded (the unsaved wire is there and the sheet is marked still), each log runs to its last line and no form comes; the wire of the second text is in its comment and is not drawn (the issue's Limits) ({answer; the last line reached; the wires; the sheet's mark; the windows that came} of each)" \
       [list [lindex $rf 0] $got] [list 0 $exp]
+    set got {} ; set exp {}
+    foreach n {d_crl c_crl d_hcr c_hcr d_ebs c_ebs} { lappend got [r_of $rf $n 2 7] ; lappend exp [list 1 1 [list $WK] 1 {} {}] }
+    check "$id2-2372 THE LOGS OF THE WHOLE TEXTS WITH A CARRIAGE RETURN OR A LAST BACKSLASH GIVEN AGAIN $how, each over an unsaved wire: nothing is reloaded, nothing that stood after a carriage return runs, and the line right after the comment runs ({answer; the last line reached; the wires; the sheet's mark; the windows that came; the variable a command after a carriage return would set} of each)" \
+      $got $exp
   }
   set WSPL [list "xschem wire $WD" {*}[three schprop {.param w=1}]]
   check "D14-2372 THE SHEET'S OWN PROPERTY FORM ANSWERED INSIDE A TYPED TEXT OF SEVERAL COMMANDS (a wire's command, then `xschem edit_prop` with nothing selected, a text put in and OK), THROUGH Execute TCL command AS THROUGH THE COMMAND WINDOW: the wire's line stands first, then the form's three lines; the wire is on the sheet ({the lines; the wires} through each)" \

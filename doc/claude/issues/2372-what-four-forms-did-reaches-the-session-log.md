@@ -62,12 +62,16 @@ session and left no line that makes the change again. Now each writes what it di
     writer that `ciw_log_outcome` calls too. A door that asked and was given up (`xschem
     clear schematic` left by Cancel, `xschem load` with its form left, `xschem reload`
     answered No, `xschem descend -inst` on a device that is no block) is its comment, and a
-    command typed after such a door is its own line. Two doors differ inside a text of
+    command typed after such a door is its own line where it has a line of the engine (a
+    setting; a command with none is in the Limits). Two doors differ inside a text of
     several commands, through the dialog as through the Command window: `xschem reload`
     answered No makes the WHOLE text one declined comment, with the commands of the text
-    that were carried out (and where a door or a form of the same text is given up after
-    it, the commands before that door are one declined comment and the door's comment
-    follows: `door_typed_first` reads who made the note, `typed_question_given_up_before`;
+    that were carried out (that comment is one line whatever the text's line ends: a
+    carriage return in the text is a blank in it, and a final odd run of backslashes gets
+    its blank, `typed_outcome_line`; and where a door or a form of the same text is given
+    up after it, the commands before that door are one declined comment and the door's
+    comment follows: `door_typed_first` reads who made the note,
+    `typed_question_given_up_before`;
     they were written live there, and the log given again reloaded over the work), and
     `xschem descend -inst` that did not go down stays a live
     line as a second command (Limits). Before, the text was written live: a
@@ -173,6 +177,21 @@ that was answered leaves no such line.
   or `xschem load` left, writes the commands before it live, row `D11`); `xschem descend
   -inst <name>` on a device that is no block, as a second command, stays a live line and a
   replay ends at it. Not built.
+  - **Every maker of the note does the same as the reload**: a typed move or copy answered
+    "not now", a typed load that is refused, a log given again that is asked for over
+    unsaved work and not started. And what the text carries out AFTER the note is in the
+    one comment too, `xschem clear schematic` answered Yes among it (the sheet is cleared
+    in the session and not at the replay); `xschem load` answered writes its own line.
+  - **A wire, then a move or copy answered "not now", then a door that is left**: the wire
+    is in the one comment before the door and the replay lacks it. Before the commands
+    before a door looked at the note, the wire's line was live there and the replay was as
+    the session; it is now what the same text without the door always was. The narrower
+    way, live up to the command that made the note, is not built.
+  - **A command typed after a door that was given up is its own line only where it has a
+    line of the engine** (row `D7`: a setting). A wire typed after `xschem clear schematic`
+    that was left is drawn in the session, and the log holds the door's comment and then
+    the whole text again as a second declined comment; between two doors that are left the
+    wire is in no line. A replay lacks the wire. Not built.
 * **A plain `xschem load <file>` is not the same door through the two**: typed in the
   Command window it is the asking load of File > Open (`ciw_interactive_load`), which for
   a file that is open in another tab is given up and is its comment; through Execute TCL
@@ -210,7 +229,8 @@ that was answered leaves no such line.
   with a display waits at the form, and with none it ends at that line.
 * **A carriage return inside a property's text**: the property's line holds it as it is,
   and a replay reads it as a line end, so the replayed sheet reads a line feed there. A
-  control-Z inside a text ends a replay at that place, and nothing says so. The cure is the
+  control-Z inside a text, or in a line of a result, ends a replay at that place, and
+  nothing says so (the replay answers that it ran). The cure is the
   replay reading the file itself; not built (it changes how every log is read).
 * A search whose command raises (a pattern the engine refuses) leaves no line: the line is
   written after the search. No pattern was found that raises (`x{` does not); not driven.
@@ -332,6 +352,17 @@ code before, with a display and under `--logdir`: `D14`, `R11`, `Q11`, and `D15`
 piece (the lines of the text with a command behind the form lacked the wire); the other
 pieces of `D15` held before and after. Mutant: `sheet_prop_write` without its call of the
 rule (red: `D14`, `D15`, `R11`, `Q11`).
+
+The comment of a whole typed text whose question was given up: `D16` a wire's command and
+`xschem reload` answered No typed with line ends of a carriage return and a line feed, the
+reload and a word that holds a carriage return, the reload and a command that ends in a
+backslash and answers nothing, through both typed doors: one comment, no carriage return in
+it, the blank after the backslash (the dialog drops the backslash); `D17`, `D18` those logs
+given again over an unsaved wire, with a display and with none: nothing is reloaded,
+nothing that stood after a carriage return runs, the line after the comment runs. Red on
+the code before, with a display and under `--logdir`: `D16`, `D17`, `D18`. Mutants: the
+carriage return not made a blank; the blank after the backslash out (each red: `D16`,
+`D17`, `D18`).
 
 The answer of an ASE-L dialog in a text's own call: row `D2258-L3` of
 `tests/headless/test_ase_kept_state_named_in_log_2258.tcl` (the first save of a launched

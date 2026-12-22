@@ -8832,7 +8832,9 @@ proc door_declined_text {own} { return [log_comment_text declined $own] }
 ## several lines the first line became the comment and the lines after it stayed LIVE. A
 ## replay then carried out a line the session never carried out (the second command of two,
 ## where the first raised) or ended early at a line that raises again, and said nothing.
-## log_comment_text is the one maker of such a comment. `mark` is the word after the `#`
+## log_comment_text is the one maker of such a comment but for one: the comment of a WHOLE
+## typed text whose question was given up is one line, made by typed_outcome_line, which
+## keeps the two rules below in its own way. `mark` is the word after the `#`
 ## (failed, declined). The text is cut at its ends; a text of one line reads as it always
 ## did; a text of several lines is its one command where it holds one (a note of its own
 ## above it is dropped), a continuation is joined, and a `#` stands before every line that
@@ -8870,7 +8872,12 @@ proc log_comment_text {mark own} {
 ##  - Issue 2029: a text whose question was answered No or Cancel did not run (a typed `xschem
 ##    reload`, `xschem clear schematic`, `xschem load`: typed_line_declined notes it). It goes
 ##    in as a comment, the way a text that raised does: a replay of the log is a script, is
-##    asked nothing, and would run it over the sheet.
+##    asked nothing, and would run it over the sheet. That comment is ONE line, made here:
+##    every line end of the text is a blank in it, a carriage return too, alone or before a
+##    line feed (`source` reads one as a line end: what stood after it was a live line, and
+##    a wire's command, then `xschem reload` answered No, typed with such line ends, given
+##    again reloaded over the work), and one blank stands after a final odd run of
+##    backslashes (the comment took the next line of the log).
 ##  - Issue 2232: the commands typed after a door that went on, or that was given up (issue
 ##    2296), are kept in ::door_typed_rest (door_typed_first, door_typed_given_up): each is
 ##    written as its own line, where those commands wrote nothing themselves and no question
@@ -8887,7 +8894,11 @@ proc typed_outcome_line {code cmd {how -noecho}} {
   }
   if {[info exists ::typed_line_declined]} {
     unset -nocomplain ::typed_line_declined
-    if {![xschem log_action -emitted]} { xschem log_action {*}$how "# declined: [string map [list \n { }] $cmd]" }
+    if {![xschem log_action -emitted]} {
+      set t_ [string map [list \n { } \r { }] $cmd]
+      if {[regexp {(\\+)$} $t_ -> bs_] && [string length $bs_] % 2} { append t_ { } }
+      xschem log_action {*}$how "# declined: $t_"
+    }
   } elseif {![xschem log_action -emitted]} { xschem log_action {*}$how $cmd }
   return
 }

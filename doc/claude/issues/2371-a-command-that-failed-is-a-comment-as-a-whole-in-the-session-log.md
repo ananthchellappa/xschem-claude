@@ -90,12 +90,19 @@ already, each with its own copy of one substitution.
   is dropped, as the declined comment drops it.
 * In the port's and the pipe's comment a continuation is one line now, where it was two
   commented lines.
-* **A control-Z inside a text that raised**: the replay ends at that place of the comment
-  and says nothing; the lines after it do not run. The cure is the replay reading the file
-  itself, which changes how every log is read; not built.
+* **A control-Z inside a text that raised, or in a line of a result, of an error or of
+  printed text**: the replay ends at that place of the comment and says nothing (it
+  answers that it ran); the lines after it do not run. The cure is the replay reading the
+  file itself, which changes how every log is read; not built.
 * **Only the comments and the lines of a result, of an error and of printed text are cured
-  of the carriage return.** A live line that holds one (a property's text, issue 2372's
-  Limits) is read by the replay with a line end there.
+  of the carriage return.** The comments are those of `log_comment_text` and the comment
+  of a WHOLE typed text whose question was given up, which `typed_outcome_line` makes as
+  one line (a carriage return of the text is a blank in it, and its final odd run of
+  backslashes gets the blank; rows `D16` to `D18` of issue 2372's suite): until then a
+  wire's command and `xschem reload` answered No, typed with line ends of a carriage return
+  and a line feed, left the reload live and the log given again reloaded. A live line that
+  holds a carriage return (a property's text, issue 2372's Limits) is read by the replay
+  with a line end there.
 * **A LIVE line typed in the Command window that ends in a backslash**: the command gets
   the backslash as its last word. Where it raises, the line is its comment. Where it takes
   the word (`lappend v a \`), the typed line is written as typed and a replay joins the
