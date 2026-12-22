@@ -2228,6 +2228,14 @@ static int held_drag(int state)
  * up with this issue's sentence though no button was let go under it; a wheel notch put it
  * down. The release takes such a mark down here, in every other window: there is one left
  * button, and it is up.
+ * THE SAME MARK WHEN A BOX OF THE PROGRAM TOOK THE RELEASE (a question that a key raised
+ * while the button was down holds the pointer; the button is let go under it): no release
+ * reaches the sheet and no other window is in front, so the mark stayed up until the next
+ * left press on that sheet, and a move or a paste taken in hand meanwhile was put down by
+ * a wheel notch. A mark with no move or copy under way now goes down at the sheet's next
+ * press, release, pointer step or key whose own state shows the left button up
+ * (held_drag_let_go_watch()). While the button is still down those events carry its bit:
+ * the mark stays, and the pointer draws no selection rectangle (handle_motion_notify()).
  * Rows of tests/headless/test_held_drag_given_up_when_let_go_elsewhere_2318.tcl. */
 static void held_drag_release_elsewhere(void)
 {
@@ -2245,11 +2253,15 @@ static void held_drag_release_elsewhere(void)
   }
 }
 
-static void held_drag_let_go_watch(int event)
+static void held_drag_let_go_watch(int event, int state)
 {
   int gave, held;
 
-  if(!xctx || !xctx->drag_let_go_elsewhere) return;
+  if(!xctx) return;
+  if(xctx->drag_elements && !(state & Button1Mask) && !(xctx->ui_state & (STARTMOVE | STARTCOPY)) &&
+     (event == ButtonPress || event == ButtonRelease || event == MotionNotify || event == KeyPress))
+    xctx->drag_elements = 0;
+  if(!xctx->drag_let_go_elsewhere) return;
   if(event == KeyPress && !(xctx->ui_state & (STARTMOVE | STARTCOPY | STARTSELECT))) {
     xctx->drag_let_go_elsewhere = 0;
     xctx->drag_elements = 0;
@@ -13310,7 +13322,7 @@ int callback(const char *win_path, int event, int mx, int my, KeySym key, int bu
    * longer end at its release; and a window so noted gives its drag up before the
    * designer's next step in it is carried out */
   if(event == ButtonRelease && button == Button1) held_drag_release_elsewhere();
-  if(xctx->semaphore == 1) held_drag_let_go_watch(event);
+  if(xctx->semaphore == 1) held_drag_let_go_watch(event, state);
 
 
   /* file exists and modification time on disk has changed since file loaded ... */

@@ -19,6 +19,9 @@
 #   M*  the drag given up while its button is still down (Escape, `u`, a door) and the
 #       button then let go in another tab or window: the held drag's mark goes down with
 #       its button, and a move taken in hand by its key afterwards is no held drag
+#   G*  the same drag, and a box of the program takes the release in the drag's own tab:
+#       the mark goes down at the sheet's next event that shows the left button up; while
+#       the button is still down the mark stays and the pointer draws no rectangle
 #   C*  the same doors by events handed to the canvas: a move, and a copy that a held
 #       button carries; a release as the first step back; a door that gives the move up
 #       itself as the first step back
@@ -28,8 +31,8 @@
 #   R*  the lines of the session log given again (with --logdir)
 #   H*  the test home and the X server's pointer are left as the suite found them
 #
-# Every row but the last needs a display (tabs are the window's); the rows T, V, K and M need
-# the X server's own pointer and keys.
+# Every row but the last needs a display (tabs are the window's); the rows T, V, K, M and G
+# need the X server's own pointer and keys.
 source [file join [file dirname [info script]] scratch.tcl]
 set suite_name held_drag_let_go_elsewhere_2318
 set here [file dirname [info script]]
@@ -203,7 +206,7 @@ proc again18 {lines {win 0} {made 0}} {
 }
 
 if {!$GUI} {
-    puts "skip: D2318-T1 D2318-T2 D2318-T3 D2318-V1 D2318-V2 D2318-K1 D2318-K2 D2318-K3 D2318-K4 D2318-K5 D2318-K6 D2318-K7 D2318-M1 D2318-M2 D2318-M3 D2318-M4 D2318-M5 D2318-C1 D2318-C2 D2318-C3 D2318-C4 D2318-C5 D2318-C6 D2318-C7 D2318-B1 D2318-B2 D2318-B3 D2318-N1 D2318-R1 D2318-R2 D2318-R3 tabs, a second schematic window and a pointer -- every row needs a display"
+    puts "skip: D2318-T1 D2318-T2 D2318-T3 D2318-V1 D2318-V2 D2318-K1 D2318-K2 D2318-K3 D2318-K4 D2318-K5 D2318-K6 D2318-K7 D2318-M1 D2318-M2 D2318-M3 D2318-M4 D2318-M5 D2318-G1 D2318-G2 D2318-G3 D2318-G4 D2318-C1 D2318-C2 D2318-C3 D2318-C4 D2318-C5 D2318-C6 D2318-C7 D2318-B1 D2318-B2 D2318-B3 D2318-N1 D2318-R1 D2318-R2 D2318-R3 tabs, a second schematic window and a pointer -- every row needs a display"
 } else {
     wm geometry . {}
     set h0 -1
@@ -212,7 +215,7 @@ if {!$GUI} {
     set SESS {}
     set why [real18]
     if {$why ne {}} {
-        puts "skip: D2318-T1 D2318-T2 D2318-T3 D2318-V1 D2318-V2 D2318-K1 D2318-K2 D2318-K3 D2318-K4 D2318-K5 D2318-K6 D2318-K7 D2318-M1 D2318-M2 D2318-M3 D2318-M4 D2318-M5 the doors and the first step back with the X server's own pointer and keys -- $why"
+        puts "skip: D2318-T1 D2318-T2 D2318-T3 D2318-V1 D2318-V2 D2318-K1 D2318-K2 D2318-K3 D2318-K4 D2318-K5 D2318-K6 D2318-K7 D2318-M1 D2318-M2 D2318-M3 D2318-M4 D2318-M5 D2318-G1 D2318-G2 D2318-G3 D2318-G4 the doors and the first step back with the X server's own pointer and keys -- $why"
         puts "skip: D2318-R1 D2318-R2 D2318-R3 the lines of the session log given again -- they are the lines of the rows D2318-T1 to D2318-T3, which did not run"
     } else {
         group T {
@@ -413,6 +416,98 @@ if {!$GUI} {
             end18
             check "D2318-M5 (the X server's own pointer and keys) the same with a separate schematic window: Escape with the button down, the program makes that window the current one, the button is let go; back in the main window the mark is down, the key `m` takes RD in hand, and after a click in the other window's sheet the move is still in hand at the pointer's next steps in the main window, nothing said" \
                 $e [list 1 0 1 1 0]
+        }
+        # A box of the program takes the release in the drag's own tab: unsaved work, a held
+        # drag given up by Escape with the button down, the key Control-w, which asks; the
+        # button is let go while the box stands, and the box is answered Cancel. No release
+        # reaches the sheet and no other window is in front.
+        group G {
+            # the X server's own pointer and keys from inside a wait of `rk`
+            proc rkn18 {args} {
+                set ::rkn_done 0
+                set fd [open "|python3 [list $::RK18] $::env(DISPLAY) run $args 2>@1" r]
+                fconfigure $fd -blocking 0
+                fileevent $fd readable [list apply {{fd} { read $fd ; if {[eof $fd]} { catch {close $fd} ; set ::rkn_done 1 } }} $fd]
+                set t [after 20000 {set ::rkn_done 2}]
+                vwait ::rkn_done ; after cancel $t
+                update ; after 120 ; update
+            }
+            # the question box of the close: the held button is let go while it stands, then
+            # its Cancel is pressed; records where the grab is and the mark before and after
+            # that release
+            proc box18 {ser {n 0}} {
+                if {$ser != $::SER18} { return }
+                if {![winfo exists .dialog.f1.b2] || ![winfo viewable .dialog.f1.b2]} {
+                    if {$n < 40} { after 250 [list box18 $ser [incr n]] } else { set ::BOX18 none }
+                    return
+                }
+                set b [list [grab current] [mark18]]
+                rkn18 bu:1 w:300
+                lappend b [mark18]
+                .dialog.f1.b2 invoke
+                set ::BOX18 $b
+            }
+            # the scene up to the box's Cancel, the pointer at rest where the drag stood;
+            # answers what the box found
+            proc boxed18 {} {
+                two18 ; xschem set_modify 1
+                held18
+                rk k:Escape w:300 ; update
+                set ::BOX18 - ; incr ::SER18
+                rename ::ask_save ::ask_save_stub18 ; rename ::ask_save_door_lib ::ask_save
+                after 300 [list box18 $::SER18]
+                rk k:Control_L+w w:500
+                for {set i 0} {$i < 120 && $::BOX18 eq {-}} {incr i} { after 100 ; update }
+                rename ::ask_save ::ask_save_door_lib ; rename ::ask_save_stub18 ::ask_save
+                if {$::BOX18 eq {-} || $::BOX18 eq {none}} { rk bu:1 w:300 }
+                after 300 ; update
+                return $::BOX18
+            }
+            set ::SER18 0
+            set b [boxed18]
+            lassign [rootpt 400 10] x y ; lassign [rootpt 390 0] x2 y2
+            rk m:$x,$y w:150 m:$x2,$y2 w:250
+            set e [list $b [file tail [xschem get schname]] [mark18]]
+            rk k:m w:300
+            lappend e [under_way]
+            lassign [rootpt 450 60] x y ; rk m:$x,$y w:200 ; rk bd:5 w:60 bu:5 w:300 ; update
+            lappend e [under_way] [told {*given up*}]
+            end18
+            check "D2318-G1 (the X server's own pointer and keys) unsaved work; a held drag of RD given up by Escape while the button is down; the key Control-w, which asks; the button let go while the box stands (the box holds the pointer: the mark is still up after it); Cancel. The tab is still the bench's; after two pointer steps on its sheet the mark is down; the key `m` takes RD in hand, and a wheel notch leaves the move in hand, nothing said" \
+                $e [list {.dialog 1 1} tb.sch 0 1 1 0]
+            set b [boxed18]
+            rk k:m w:300
+            set e [list $b [mark18] [under_way]]
+            rk bd:5 w:60 bu:5 w:300 ; update
+            lappend e [under_way] [told {*given up*}]
+            end18
+            check "D2318-G2 (the X server's own pointer and keys) the same, the pointer at rest after the box: the key `m` is the sheet's first event, the mark goes down at it, and the wheel notch after it leaves the move in hand" \
+                $e [list {.dialog 1 1} 0 1 1 0]
+            set b [boxed18]
+            # the copy writes the clipboard's file into the home: the row takes its own away
+            set clip [file join $::env(HOME) .xschem .clipboard.sch] ; set had [file exists $clip]
+            xschem copy ; update
+            rk k:Control_L+v w:300
+            set e [list $b [mark18] [under_way]]
+            lassign [rootpt 450 60] x y ; rk m:$x,$y w:200 ; rk bd:5 w:60 bu:5 w:300 ; update
+            lappend e [under_way] [told {*given up*}]
+            end18
+            if {!$had} { file delete $clip }
+            check "D2318-G3 (the X server's own pointer and keys) the same, and a paste by Control-v after the box: the paste stays in hand at a wheel notch" \
+                $e [list {.dialog 1 1} 0 1 1 0]
+            two18
+            held18
+            rk k:Escape w:300 ; update
+            lassign [rootpt 410 20] x y ; lassign [rootpt 430 40] x2 y2 ; rk m:$x,$y w:150 m:$x2,$y2 w:200 ; update
+            set e [list [mark18] [expr {([xschem get ui_state] & 16) != 0}]]
+            rk k:Right w:300 ; rk bd:5 w:60 bu:5 w:300
+            lassign [rootpt 450 60] x y ; rk m:$x,$y w:200 ; update
+            lappend e [mark18] [expr {([xschem get ui_state] & 16) != 0}]
+            rk bu:1 w:300 ; update
+            lappend e [mark18] [selnames] [under_way]
+            end18
+            check "D2318-G4 (the X server's own pointer and keys) a held drag given up by Escape and the button NOT let go: through pointer steps, a key that moves the view, a wheel notch and more steps, all with the button down, the mark stays up and the pointer draws no selection rectangle; the release takes the mark down and selects nothing more" \
+                $e [list 1 0 1 0 0 RD 0]
         }
     }
     group C {

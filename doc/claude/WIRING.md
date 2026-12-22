@@ -964,7 +964,10 @@ move.c:3671-3672). Don't "unify" them without preserving the domains.
     itself takes `drag_elements` down in every OTHER context that holds it with no move or
     copy under way (a drag given up by Escape, `u` or a door while its button was down,
     the button then let go elsewhere): left up there, a move by its key was a held drag
-    that a click in another window noted. A KEY sets no
+    that a click in another window noted. Where a box of the program took the release
+    in the drag's own tab, the watch takes that mark down at the context's next press,
+    release, pointer step or key whose state shows the left button up; with the button
+    still down the mark stays (the pointer draws no selection rectangle then). A KEY sets no
     give-up off: the key itself goes on after the watch, and with the move gone `u` took
     back the edit made before the drag and a turn key turned the device in place. A key
     as the first step back is a key in the middle of a held drag (`held_drag_key()`), and
