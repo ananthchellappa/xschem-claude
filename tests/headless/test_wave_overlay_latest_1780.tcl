@@ -1694,7 +1694,7 @@ proc ov_key {key seq} {
     catch {raise [winfo toplevel $drw]}
     focus -force $drw
     update
-    set had [expr {[focus] eq $drw}]
+    set had [expr {[test_keyboard_where $drw] eq $drw}]
     event generate $drw $seq
     update
     return $had
@@ -4183,7 +4183,7 @@ group OV32 {
         catch {raise [winfo toplevel $drw]}
         focus -force $drw
         update
-        set had [expr {[focus] eq $drw}]
+        set had [expr {[test_keyboard_where $drw] eq $drw}]
         set n [llength [ov_gs $key]]
         if {$n < 1 || $gi < 0} { return NOSTRIP }
         set px [expr {[winfo width $drw] / 2}]
@@ -6782,7 +6782,7 @@ proc ov37_fkey {key gi} {
     catch {raise [winfo toplevel $drw]}
     focus -force $drw
     update
-    set had [expr {[focus] eq $drw}]
+    set had [expr {[test_keyboard_where $drw] eq $drw}]
     set n [llength [ov_gs $key]]
     if {$n < 1 || $gi < 0} { return NOSTRIP }
     set px [expr {[winfo width $drw] / 2}]

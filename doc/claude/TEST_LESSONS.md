@@ -1648,6 +1648,9 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   or counts the sentence it is about. To see such a row red without a loaded machine,
   let the product's own proc write the line at the row's reading
   (`notify_window_active 99 <name>`, the product's note of the last window put back).
+  A row that waits for the Command window to gain a line takes the wait's answer and
+  reads the lines after a line of its OWN: the last line can hold the same sentence from
+  the row before (row `J7` there was green with its door made silent).
   The helper's own rows are `tests/headless/test_keyboard_where_2370.tcl`; which of them a
   changed helper turns red is in issue 2370. **And a row "the keyboard is in W" fences the
   product's own call only where nothing else brings the keyboard to W**: the window

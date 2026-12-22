@@ -2760,9 +2760,11 @@ if {[info exists ::has_x] && [info commands winfo] ne {}} {
         update ; if {[winfo exists $top.saveas]} break ; settle 20 }
       $top.saveas.view delete 0 end
       $top.saveas.view insert 0 ngspice_stateV
-      ## where the keyboard is before the confirm is asked for (the form's own widget): until
-      ## the confirm is on the screen the keyboard still reads there
-      set ::g8c_from {} ; catch {set ::g8c_from [focus -displayof $top]}
+      ## where the keyboard is before the confirm is asked for, the form's own field: until
+      ## the confirm is on the screen the keyboard still reads there. The form came a moment
+      ## ago, so its field is waited for: a reading at once could still name the widget the
+      ## keyboard was in before the form
+      set ::g8c_from [test_keyboard_where $top.saveas.view]
       $top.saveas.btns.proceed invoke
       for {set i 0} {$i < 100} {incr i} {
         update ; if {[winfo exists $top.confirm]} break ; settle 20 }

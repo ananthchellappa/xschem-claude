@@ -712,18 +712,22 @@ set j78 {}
 foreach door {ase::ui::run_for_current ase::show_in_browser_for_current} {
   t_say_both
   set tf [t_tab_front $cv2]
+  ## a line of the row's own before the door: what the door says is read after it, so the
+  ## same sentence in the line of an earlier row cannot stand in for it
+  ciw_echo "asking $door with the other tab in front"
   set n0 [t_ciw_lines]
   set w0 [lsort [wm stackorder .]]
   $door $cv
-  t_until [list expr "\[t_ciw_lines\] > $n0"] 8000
+  set ans [t_until [list expr "\[t_ciw_lines\] > $n0"] 8000]
   set t0 [clock milliseconds]
   while {[clock milliseconds] - $t0 < 300} { update ; after 20 }
+  set own [lrange [t_ciw_own] $n0 end]
   lappend j78 [list $tf [xschem get drw_front_win] [xschem get current_win_path] [t_lbl] \
-    [expr {[string first $NOSESS [t_ciw_last]] >= 0}] [expr {[lsort [wm stackorder .]] eq $w0}] \
+    $ans [expr {[string first $NOSESS [join $own "\n"]] >= 0}] [expr {[lsort [wm stackorder .]] eq $w0}] \
     [t_tabs_read $cv2 $cv]]
-  puts "say: $door asked in the other tab, the editor idle -> [lindex $j78 end]; the Command window's last line {[t_ciw_last]}"
+  puts "say: $door asked in the other tab, the editor idle -> [lindex $j78 end]; the Command window's lines after the row's own {$own}"
 }
-set j78x [list [list $cv2 1 1] $cv2 $cv2 $LB 1 1 [list [list 1 0 $LB] [list 1 0 $LA]]]
+set j78x [list [list $cv2 1 1] $cv2 $cv2 $LB 1 1 1 [list [list 1 0 $LB] [list 1 0 $LA]]]
 check "J7 Tools > Netlist and Run (ASE-L) chosen with the OTHER tab in front, the editor\
  idle, the bench's run under way: it is asked of the tab in front, as the key is (that\
  sheet has no session, and the Command window says so); the other tab stays in view with\

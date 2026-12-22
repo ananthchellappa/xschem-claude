@@ -215,7 +215,7 @@ proc fr_key {key seq} {
     catch {raise [winfo toplevel $drw]}
     focus -force $drw
     update
-    set had [expr {[focus] eq $drw}]
+    set had [expr {[test_keyboard_where $drw] eq $drw}]
     event generate $drw $seq
     update
     return $had

@@ -203,7 +203,7 @@ proc lx_key {key seq} {
     catch {raise [winfo toplevel $drw]}
     focus -force $drw
     for {set i 0} {$i < 100 && [focus] ne $drw} {incr i} { update ; after 10 }
-    set had [expr {[focus] eq $drw}]
+    set had [expr {[test_keyboard_where $drw] eq $drw}]
     event generate $drw $seq
     update
     return $had

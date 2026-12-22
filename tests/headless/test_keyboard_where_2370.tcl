@@ -37,7 +37,8 @@
 ##        goes on to the widget expected
 ##   S10  still there to the bound: that widget, when the bound is over
 ##   S11  already in the widget expected: at once, the event loop not entered
-##   H1   the test home and the X pointer as this suite found them
+##   S12  named, and the keyboard in NO window at the start: waited for, as without it
+##   H1  the test home and the X pointer as this suite found them
 ##
 ## The late hand-over is made by a timer INSIDE the row. Nothing here loads the machine.
 ## A row whose wait is meant to fail arms a rescue first (`kw_rescue`): well after the wait's
@@ -142,7 +143,7 @@ if {!$GUI} {
   set dt [expr {[clock milliseconds] - $t0}]
   check "S0 WITHOUT A DISPLAY the second way answers the same: the empty string, at once, with no error, whatever the bound (raised; the answer; the event loop was entered; it took under a second of a bound of twenty)" \
     [list $rc $r [kw_marked] [expr {$dt < 1000}]] {0 {} 0 1}
-  puts "skip: K1 K2 K3 K4 K5 K6 K9 S1 S2 S3 S4 S5 S6 S8 S9 S10 S11 the keyboard among windows (no display: no window, no window manager, no keyboard to hand over; rows K0 and S0 are this arm's)"
+  puts "skip: K1 K2 K3 K4 K5 K6 K9 S1 S2 S3 S4 S5 S6 S8 S9 S10 S11 S12 the keyboard among windows (no display: no window, no window manager, no keyboard to hand over; rows K0 and S0 are this arm's)"
   kw_finish
 }
 puts "skip: K0 S0 the helper's answer where there is no display (this arm has one; the arm without a display runs it: tests/headless/run_suites.sh --nogui test_keyboard_where_2370)"
@@ -393,7 +394,7 @@ set there [kw_settle .kwa.e]
 set why [kw_other_up]
 if {$why ne {}} {
   kw_other_gone
-  puts "skip: K4 S2 S3 S4 S5 the keyboard with another program, in no window of this xschem ($why)"
+  puts "skip: K4 S2 S3 S4 S5 S12 the keyboard with another program, in no window of this xschem ($why)"
 } else {
   kw_rescue .kwa.e 4200
   set t0 [clock milliseconds]
@@ -446,6 +447,18 @@ if {$why ne {}} {
   set ::kw_late_on 0
   check "S3 THE SECOND WAY WITH THE KEYBOARD IN NO WINDOW, THEN IN A WRONG WIDGET (the detour: 600 ms after the helper was asked for one widget a timer of the row gives the keyboard to ANOTHER, and three seconds later to the one asked for): the answer is the widget the keyboard came to FIRST, given before the keyboard went on, so the row that compares it is red (the other program has the keyboard: why not; the keyboard was read in the other widget; the answer; the detour had ended when the helper answered)" \
     [list $none [expr {$::kw_late_at > 0}] $a $ended] {{} 1 .kwb.e 0}
+
+  # ---- S12: the third argument named, the keyboard in no window, then in the widget ----
+  ## what a window manager does when a window comes: the window the keyboard comes from loses
+  ## it first, and the new one gets it a while later
+  set none [kw_other_take]
+  set ::kw_late_on 1 ; set ::kw_late_at 0 ; after 600 {kw_late .kwa.e 60}
+  kw_mark
+  set a [test_keyboard_first .kwa.e 15000 .kwb.e]
+  set t1 [clock milliseconds]
+  set ::kw_late_on 0
+  check "S12 THE THIRD ARGUMENT NAMED AND THE KEYBOARD IN NO WINDOW AT THE START, THEN IN THE WIDGET (the window the keyboard comes from has lost it and the new one has not got it yet; a timer of the row gives it 600 ms after the helper was asked): the helper waits through `no window` as it does without the argument, and answers the widget soon after the keyboard has come (the other program has the keyboard: why not; the answer; the event loop was entered; the helper answered under 2000 ms after the keyboard was read in the widget, of a bound of 15000)" \
+    [list $none $a [kw_marked] [expr {$::kw_late_at > 0 && $t1 - $::kw_late_at < 2000}]] {{} .kwa.e 1 1}
   kw_other_gone
 }
 

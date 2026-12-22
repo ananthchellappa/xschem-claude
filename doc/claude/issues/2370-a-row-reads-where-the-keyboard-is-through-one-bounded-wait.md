@@ -88,6 +88,11 @@ of `test_rdw_keys_1245` and the first readings of before-against-after rows read
 through `test_keyboard_where`. Row names, expected values and numbers of checks are as
 they were there too.
 
+**A third batch** (under "The third batch"): the helpers of the viewer suites that
+press a real key and answer whether the canvas had the keyboard read it through
+`test_keyboard_where`; three rows of the earlier batches read more firmly; one row more
+in the helper's suite.
+
 **One paragraph for a test writer** in `doc/claude/TEST_LESSONS.md`, section 3.
 
 ## What the helper is not for
@@ -134,7 +139,8 @@ classified from the lines' own text and a few looks, not line by line with what 
 around each: `test_rdw_keys_1245`, `test_wave_viewer`,
 `test_fullscreen_own_window_2345` and `test_fullscreen_step_leaves_no_guard_2351`
 (their subject is where the keyboard lands; their readings after a fixed pause are
-counted in class C).
+counted in class C). Of class C the key helpers named under "The third batch" were
+moved.
 
 The same moment by another road (class D; the first four suites of the list below were
 cured in the second batch): rows over the Command window's lines.
@@ -172,7 +178,7 @@ suites that hold a line of class A.
 | `test_multi_window` | `MWf` | the new window's canvas, right after the window is made, by the second way |
 | `test_ase_saved_results_1705` | `SVR41` | the Save As field, right after the form is opened, by the second way, waited through the widget the keyboard was in before |
 | `test_wave_overlay_latest_1780` | `OV25` (the third) | the plot, right after the small window is closed by a key, by the second way; with the viewer's window gone the row is red by itself |
-| `test_ase_dialogs` | `G8c` (focus rests on Cancel) | the box's Cancel button, right after the box came, by the second way, waited through the widget the keyboard was in before the box was asked for |
+| `test_ase_dialogs` | `G8c` (focus rests on Cancel) | the box's Cancel button, right after the box came, by the second way, waited through the widget the keyboard was in before the box was asked for (the form's field, itself read through the first way) |
 | `test_ase_status_bar_says_it_1948` | `F3` | the form's field before the refusal (the first reading; the second stays) |
 | `test_calc_refusal_ciw` | `R0f0` | the Calculator's buffer before the probe (the first reading; `R0f` stays) |
 | `test_close_other_window_1720` | `Y6.f`, `Y7.f`, `Y8`, `F1` | the second window's canvas before the keys; the main canvas after the pointer came back (`F1`), by the second way, waited through the canvas the keyboard was in before |
@@ -203,7 +209,7 @@ they were read after the `update`.
 | `test_run_key_log_line_2125` | `L2`, `R3` | `t_ciw_last`, the Command window's last line with text, leaves the activation line out |
 | `test_ase_run_entries_write_run_line_2194` | `WA2194-L2`, `WA2194-L5c`, `WA2194-L13` | `t_ciw_last`, and the last four lines `WA2194-L13` takes, over a reader `t_ciw_own` that leaves the activation line out |
 | `test_execute_tcl_dialog_one_press_at_a_time_2267` | `C1` to `C3`, `N1`, `N3`, `P1` to `P3` | `ciw_last` leaves the activation line out |
-| `test_ase_run_key_refused_keyboard_2068` | `J5`, `J7`, `J8` | `t_ciw_lines`, the count the rows wait on, and `t_ciw_last`, over a reader `t_ciw_own` that leaves the activation line out |
+| `test_ase_run_key_refused_keyboard_2068` | `J5`, `J7`, `J8` | `t_ciw_lines`, the count the rows wait on, and `t_ciw_last`, over a reader `t_ciw_own` that leaves the activation line out (`J7` and `J8` read the lines after a line of their own: "The third batch") |
 | `test_rdw_keys_1245` | `E1`, `E6` | the text pane, right after the row's own `focus -force` into it |
 | `test_ase_saved_results_1705` | `SVR41`, `SVR50` | the reading before the form is opened (`SVR41` compares it with "some window" and names it as the widget the keyboard comes from); the first of the two readings of `SVR50` |
 | `test_calc_pick` | `PG27` | the Calculator's buffer, right after the row's own `focus -force` into it |
@@ -265,6 +271,49 @@ Not moved, and why:
   reading after the box in `S2290-B11`), and `PG2` of `test_calc_pick`, which allows
   two widgets.
 
+## The third batch
+
+Helpers that press a real key on a canvas and answer whether the canvas had the keyboard
+when the key went in. Each gives the keyboard itself (`focus -force` and `update`) and
+read it at once; the rows compare the answer with "it had". The reading goes through
+`test_keyboard_where` now, one line in each helper:
+
+| suite | helpers | rows that read the answer |
+|---|---|---|
+| `test_wave_reload_1766` | `rl_key` | `RL2`, `RL5` |
+| `test_ase_replace_keeps_1765` | `rk_key`, `rk_fkey` | `RK25`, `RK27`, `RK28` |
+| `test_wave_follow_at_reload_1987` | `fr_key` | `FV2`, `FV4` |
+| `test_wave_log_strip_own_x_2073` | `lx_key` | `S2073-4` |
+| `test_wave_overlay_latest_1780` | `ov_key`, `ov32_fkey`, `ov37_fkey` | `OV2`, `OV32`, `OV37` |
+| `test_wave_noise_log_x_2024` | `nx_key` | `NX5` |
+
+With every reading of the keyboard answering "no window" from the helper's reading on,
+the rows named are red in the text before and green now. The window was 700 ms a call;
+in the suite of issue 1780, whose helpers are called so often that 700 ms a call runs
+past the runner's own limit of time, 100 ms.
+
+Not moved: `ms_key` of `test_wave_made_strip_x_2027` holds the same line, but no row
+reads its answer, and the key goes to the canvas whatever the keyboard. Under the same
+window that suite is green before and after, so there is nothing to show red.
+
+Beside the helpers, three rows of the earlier batches read more firmly, and the
+helper's suite holds one row more:
+
+- `G8c` of `test_ase_dialogs` names the Save State form's field as the widget the
+  keyboard comes from. That name was read at once after the form came; it is read
+  through `test_keyboard_where` now. With the form's hand-over held (every reading
+  answers the widget before the form for 700 ms) and then the confirm's, the row is red
+  before and green now.
+- `J7` and `J8` of `test_ase_run_key_refused_keyboard_2068` threw the answer of their
+  wait away and searched the sentence in the Command window's last line, where the row
+  before had written the same sentence. Each writes a line of its own before its door
+  now, takes the wait's answer, and searches the sentence in the lines written after its
+  own. With the door of `J7` replaced by a proc that says nothing the suite was green
+  before and `J7` is red now; with a reader that leaves one more line out it was green
+  before and both rows are red now.
+- `S12` of the helper's suite (under "Rows"): the third argument named and the keyboard
+  in no window at the start, which is what a window manager does when a window comes.
+
 ## Limits
 
 - **A keyboard that goes elsewhere and comes back within the bound passes the first
@@ -309,7 +358,10 @@ Not moved, and why:
   still put it in the plot) and `MWf` of `test_multi_window` (the pointer of the test
   display lies in the new window, and the engine gives the canvas the keyboard when the
   pointer enters). Both rows hold a place the keyboard reaches by two roads; neither
-  road alone is fenced by them.
+  road alone is fenced by them. For `MWf` there is a plainer reason too: as the suite
+  runs, the windows the row asks for stand before the row and the canvas has the
+  keyboard already, so the row is green whether or not the engine gives the canvas the
+  keyboard.
 - The three earlier repairs keep their own procs (`kbd_now`, `kbd_settles`,
   `answer_again` with `box_kbd`): `kbd_now` with no widget waits while no window of
   xschem has the keyboard, which is what `test_keyboard_first` does for every suite
@@ -344,6 +396,7 @@ arm prints `skip:`):
 | `S9` | the third argument, still there and then in a WRONG widget: that widget is the answer, given before the keyboard goes on to the widget expected | a second way that leaves the third argument out; one that waits on through a wrong widget; one that reads at once; one that waits out its bound on one timer |
 | `S10` | the third argument, the keyboard never leaves the widget it comes from: that widget, when the bound is over | a second way that leaves the third argument out; one with no bound; one that reads at once |
 | `S11` | the third argument with the keyboard already in the widget expected: at once, the event loop not entered | — |
+| `S12` | the third argument named and the keyboard in NO window at the start, then in the widget: waited for, as without the argument | a second way that, with the third argument, answers "no window" at once (this row alone); one that reads at once |
 | `H1` | the test home and the X pointer as the suite found them | — |
 
 The late hand-over is made by a timer inside the row, and "no window of this xschem" by
