@@ -2236,7 +2236,7 @@ proc calc::busy_msg {} {
 # A fixer may not take that decision, and the reviewer who found this said the
 # same ("DO NOT quietly restore the `self` arm ... that needs the user's word").
 # The gap is therefore FILED, not closed: issue **0516**, with the reviewer's
-# reproducer, for the driver and the user to rule.
+# reproducer, to be ruled on.
 #
 # WHAT **IS** DONE, which is the part that needs no ruling: the Calculator stops
 # giving useless advice in that state.  The test is STRUCTURAL and reads no
@@ -4690,7 +4690,7 @@ proc calc::w13_saved {} {
 # viewer menu names a destination through (one place can go stale, two can
 # disagree).  Replace clears the target subwindow in both plot modes
 # (doc/claude/specs/waveform_viewer_subwindows.md section 6.2, which retired
-# ruling 24's multi-mode limit), so the label is plain; band PL5d measures it.
+# the multi-mode limit), so the label is plain; band PL5d measures it.
 proc calc::plot_rpn {tok rpn dest} {
     # R208c: Plot draws in the database the viewer already shows and never
     # switches it, so a qualified token for ANOTHER analysis is refused rather
@@ -5862,7 +5862,7 @@ proc calc::cross_scalar {rpn level nth edge {dataset 0}} {
 # Fence    tests/headless/test_calc_measure.tcl, bands MT0-MT10.
 #
 # WARN ALL THREE ARE PURE DELEGATES ON `calc::cross`, AND THAT IS A MEASURED
-# DECISION RATHER THAN A STYLISTIC ONE (T1).  The driver's own plan was a shared
+# DECISION RATHER THAN A STYLISTIC ONE (T1).  The first plan was a shared
 # "evaluate once, scan many" helper, so that a verb needing two levels would not
 # evaluate its expression twice.  Recon measured where the time actually goes on
 # a 100 000-point column: one scan costs about 27 times one column read, so
@@ -6824,7 +6824,7 @@ proc calc::delay {rpnA levelA edgeA nthA rpnB levelB edgeB nthB {dataset 0}} {
 #   calc::dutyCycle <rpn> <level> ?<cycle>? ?<dataset>? ?<xaxis>?
 #
 # WARN R420 -- THE X AXIS IS AN ARGUMENT WITH A DEFAULT, AND THE USER REFUSED
-# THE PICK-ONE FRAMING THE DRIVER OFFERED.  Asked to choose one X axis for the
+# THE PICK-ONE FRAMING THAT WAS OFFERED.  Asked to choose one X axis for the
 # per-cycle series out of three candidates, they answered: *"Make it an option
 # to the function. Default can be time the cycle started. Other choices you gave
 # can be supported with non default values to this argument."*  So all three
@@ -14082,7 +14082,7 @@ proc calc::build_stk {} {
 #       y[p-1] — the previous point of the DESTINATION column, which at p==first
 #       is whatever the last evaluation left there (landmine L2).
 #
-# RULING-3 (the driver's, LEDGER.md; already in spec §12.2): NO N-ROUTE
+# RULED (LEDGER.md; already in spec §12.2): NO N-ROUTE
 # FUNCTION SHIPS IN v1.  Every N row, and every X row, is RENDERED IN THE LIST
 # AND DISABLED — greyed and unclickable, exactly the treatment §1.2 gives the RF
 # selectors.  Their absence would be a lie about what the tool is; their
@@ -14152,7 +14152,7 @@ proc calc::fn_reason {route} {
 # It also asserted that this row and spec §7.2 DISAGREED BY ONE WORD on purpose.
 # That conflict no longer exists: §7.2 reads `scalar/list` and so does this row.
 # The stale paragraph is recorded as removed rather than silently dropped,
-# because the driver read it and reproduced its dead claim in the document
+# because a reading of it reproduced its dead claim in the document
 # written to correct dead claims -- which is CLAUDE.md's `grep -c '#pragma'`
 # failure exactly, a correcting sentence becoming its own counterexample.
 #
@@ -17256,7 +17256,7 @@ proc calc::ix_msg {kind {a {}} {b {}}} {
 # the argument is not one signal the cure is written with `<signal>`, never
 # with a net the bench may not have.
 #
-# THE CURE KEEPS THE ARGUMENT'S FAMILY (the closing read of pass 2): for a
+# THE CURE KEEPS THE ARGUMENT'S FAMILY: for a
 # current, `re(if(v1))`, it writes the current's own spelling
 # (`re(if(v1),ph(if(v1)))`), never a voltage's -- `vf(v1)` is the voltage of a
 # net called `v1`, another quantity, or no vector at all.

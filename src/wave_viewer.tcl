@@ -1016,7 +1016,7 @@ proc wviewer::echo {msg {tag {}}} {
 # the session state's design dict, falling back to the token's cell segment
 # (ase_window precedent); view = the token's 3rd segment.
 #
-# ISSUE 2272, the last pass (L1): THE TITLE FOLLOWS THE SESSION, as the ASE-L
+# ISSUE 2272: THE TITLE FOLLOWS THE SESSION, as the ASE-L
 # window does. A session made by Tools > `Launch ASE-L` keeps the view
 # `ase::untitled_view` in its key for good (ase::session_adopt does not re-home
 # the key), and that name holds its own brackets: the title read
@@ -5529,8 +5529,8 @@ proc wviewer::db_xrange {idx} {
   return $r
 }
 # wviewer::db_xlow: the lowest POSITIVE X of the loaded database number `idx`
-# (its first vector, every data set), or {} when it has none. Issue 2187, the
-# closing read's F7: where a data set's X ASCENDS (its first value is not
+# (its first vector, every data set), or {} when it has none. Issue 2187:
+# where a data set's X ASCENDS (its first value is not
 # above its last) the first value above zero is looked up from the front, in
 # a few steps of halving, and nothing is walked: every transient, AC and
 # noise result. A data set that does not ascend is walked (as
@@ -8667,7 +8667,7 @@ proc wviewer::held_same_release {token} {
 }
 
 # --- a plot sent from the schematic leaves the waveforms where they are -------
-# The user's ruling of 2026-11-26 (issue 1780, the builder's fifth choice),
+# The user's ruling of 2026-11-26 (issue 1780, its fifth choice),
 # asked "Direct Plot (Ctrl-4) after a second run: should the waveforms already
 # in the viewer switch to the new run?": "Stay on run 1 -- Direct Plot adds only
 # the net you clicked. OUT and IN keep showing run 1, with names like
@@ -11522,7 +11522,7 @@ proc wviewer::tabs_serialize {token {lay {}}} {
                      mode   [wviewer::base_mode $token] \
                      target [wviewer::target_index $token]]
     } else {
-      # issue 2221 (the last pass): a tab that is not in view is written from
+      # issue 2221: a tab that is not in view is written from
       # its stash, and the X of a strip a delete emptied in it lives in the
       # view the tab was left with (`seen`, wviewer::tab_freeze), not in its
       # layout: the same helper, asked of the stash. The stash is not written.
@@ -15782,7 +15782,7 @@ proc wviewer::move_trace {from_gi from_ti to_gi {token {}} {rule {}}} {
 # all is the switch below.
 
 # 1 = a subwindow whose LAST strip a cross-subwindow move empties keeps that
-# strip, empty (the driver's default, pending the user's answer); 0 = the strip
+# strip, empty (the default, pending the user's answer); 0 = the strip
 # goes too, and with it the subwindow.
 proc wviewer::emptied_subwin_keeps_strip {} { return 1 }
 
@@ -17067,8 +17067,8 @@ proc wviewer::plot_step_mark {token} {
 # before the run, or the windows a move or `Delete Empty Strips` leaves
 # stored, made it another plot, and `u` turned the Bode plot linear again.)
 #
-# NO STRIP IS LEFT ON THE OTHER ANALYSIS' X AXIS (the fourth pass, the reader's
-# T1; the driver's ruling): a strip of the step that comes back with OTHER
+# NO STRIP IS LEFT ON THE OTHER ANALYSIS' X AXIS:
+# a strip of the step that comes back with OTHER
 # traces than the strip in its place on screen (the plotted outputs changed
 # before the run, a split before the run), or where the screen has no strip,
 # and whose X kind is not the plot's own for the data in view (`simtype`,
@@ -17255,7 +17255,7 @@ proc wviewer::ytyped_is {G} {
 # that kind, and the X window of a strip of that kind in its OWN subwindow
 # THAT THIS PLOT FILLED; with none there its X is automatic, the whole range
 # of the data.
-# ISSUE 1987, THE SECOND PASS (the second reader's F1): the window was taken
+# ISSUE 1987: the window was taken
 # from ANY strip of that kind in the subwindow. Where the plot filled none
 # there (a reload, the plot button with nothing ticked, a plot into another
 # subwindow) the only such strip is one whose kind the USER set, and its X
@@ -17376,7 +17376,7 @@ proc wviewer::run_follow {token filled} {
   set view [wviewer::view_take $token]
   set was [dict get [wviewer::layout_for $token] graphs]
   lassign [wviewer::strips_follow $was $filled $st] ngs changed
-  # ISSUE 1987, THE THIRD PASS (the closing read's C1): A STRIP THAT DROPS AN X
+  # ISSUE 1987: A STRIP THAT DROPS AN X
   # WINDOW IT STORED (a range typed or zoomed over the analysis before) and
   # takes none shows the whole range now, and the Y it shows was fitted by the
   # load to the part of the curve INSIDE that window: carried along, the curve
@@ -20182,13 +20182,13 @@ proc wviewer::browser_root_label {path} {
 # selector (spec R3). PURE. Raw-file order (limit D7).
 #
 # ⚠⚠ THIS IS A SECOND PROC, NOT A CHANGE TO `browser_leaf_names`, and that is
-# ruling R6 rather than duplication. `browser_leaf_names` is RECURSIVE BY
+# deliberate rather than duplication. `browser_leaf_names` is RECURSIVE BY
 # CONTRACT — its own header says "a group answers with every leaf beneath it,
-# however deep" — and the driver kept it that way deliberately: plotting
+# however deep" — and it is kept that way deliberately: plotting
 # everything under a block is how you find what is coupling into a signal you
 # can see a kink on. MEASURED on tb_bandgap's `x1`: own-level 43, recursive 406.
 # Two different questions; changing the old proc to answer the new one would
-# red BT13/BM12/BT29/BT32 and delete the gesture the driver asked to preserve.
+# red BT13/BM12/BT29/BT32 and delete the gesture that is to be preserved.
 #
 # ⚠ CASE-INSENSITIVE, and not as a courtesy: ngspice lowercases, so the raw says
 # `x1.x2` while the schematic says `X1`. Spec §10.3-10.4 — the final verify must
@@ -20332,7 +20332,7 @@ proc wviewer::browser_label {e} {
 # All-DBs loop, and by nothing else.
 #
 # ⚠⚠ THE BARS NOW MATCH THIS AND STILL RETURN THE RAW NAME. The pane draws
-# `net1` while the name is `v(x1.net1)`, and ruling 3 anchors wildcards to the
+# `net1` while the name is `v(x1.net1)`, and the rule anchors wildcards to the
 # WHOLE subject — so before this, `net*` matched 0 of tb_bandgap's 43 signals at
 # x1 and only the accidental `*net*` substring form ever worked. MEASURED at
 # that node: `net*` 0 raw / 26 label, `net1*` 0 / 11, `*1` 0 / 4.
@@ -20439,7 +20439,7 @@ proc wviewer::browser_flow_scrollregion {cols colw paneh} {
 # The `#<n>` de-dup below is mandatory for the same reason: two identical names
 # in one raw file are legal.
 #
-# Grouping is per DOT SEGMENT of the entry's `path` (ruling 14: `path`/`leaf`
+# Grouping is per DOT SEGMENT of the entry's `path` (`path`/`leaf`
 # split the UNWRAPPED name, so `v(x1.x2.net5)` -> path `x1.x2`, leaf `net5`,
 # and the tree reads `x1 > x2 > net5` rather than growing a node called `v(x1`).
 # Groups are minted lazily, in first-appearance order.
@@ -20767,7 +20767,7 @@ proc wviewer::browser_match_one {sigs d {key {}}} {
 }
 
 # ⚠⚠ THE AND, AND THE ONLY PLACE IT LIVES. `d1` is the top Search bar, `d2` the
-# bottom Filter bar (settled decision 5 / ruling 20).
+# bottom Filter bar (a settled decision).
 #
 # The AND *IS* THE CHAINING: the second bar filters the FIRST BAR'S OUTPUT,
 # never the original list. Written as two explicit calls rather than a loop so
@@ -21172,7 +21172,7 @@ proc wviewer::rawbar_load {token path} {
   if {$gs2221 ne [wviewer::dget $lay2221 graphs {}]} { wviewer::set_graphs $token $gs2221 }
   catch {wviewer::data_from $token hand}
   wviewer::regenerate $token
-  # issue 1987, the second pass (the second reader's F2): a file of another
+  # issue 1987: a file of another
   # analysis typed here left every strip on the axis of the analysis before
   # (an AC result on a linear `1 .. 1e+09`). The strips take the axis of the
   # analysis in view, unless the user had set their kind: the one rule
@@ -21270,8 +21270,8 @@ proc wviewer::browser_build {token top} {
   pack $f.loc.cb -side left -fill x -expand 1 -padx {6 4} -pady 2
   bind $f.loc.cb <Return>             [list wviewer::rawbar_commit $token]
   bind $f.loc.cb <<ComboboxSelected>> [list wviewer::rawbar_commit $token]
-  # THE TOP BAR KEEPS ITS SEARCH BUTTON (ruling 20); the BOTTOM one is the
-  # `-showbutton 0` variant that ruling reserved, and item 9 is its first user.
+  # THE TOP BAR KEEPS ITS SEARCH BUTTON; the BOTTOM one is the
+  # `-showbutton 0` variant that was reserved, and item 9 is its first user.
   # `-fill x` on both is item 4's stated requirement.
   # item 14: `-alldbs 1` on the TOP bar ONLY. The bottom Filter bar narrows a
   # list that has ALREADY been fetched, so a DB scope there would mean nothing —
@@ -21280,7 +21280,7 @@ proc wviewer::browser_build {token top} {
   # searchbar_build (a `foreach {o v}` loop), but item 9's BT05 is a SOURCE grep
   # pinned to the literal `searchbar_build $f -command [list
   # wviewer::browser_search_cb`, and test_wave_sigbrowser.tcl is FROZEN by
-  # ruling 30. Inserting an option in front of `-command` turned that check red
+  # decision. Inserting an option in front of `-command` turned that check red
   # for no behavioural reason; appending keeps item 9's coverage exactly as
   # shipped and costs nothing.
   wviewer::searchbar_build $f -command [list wviewer::browser_search_cb $token] -alldbs 1
@@ -21683,7 +21683,7 @@ proc wviewer::browser_sea_draw {token} {
 # guard, exactly like browser_refresh and browser_menu_post.
 #
 # ⚠ `browser_level_names`, NOT `browser_leaf_names`. Two different questions
-# (spec §7.6): the tree's plot gesture is RECURSIVE by ruling R6 — MEASURED on
+# (spec §7.6): the tree's plot gesture is RECURSIVE by design — MEASURED on
 # tb_bandgap's x1, own level 43 against 172 recursive under the shipped class
 # filter — and the lower pane is about ONE level. Swapping them here is the
 # sabotage BQ51's *descended* leg exists to catch; its ROOT leg would stay right,
@@ -23616,7 +23616,7 @@ proc wviewer::browser_filter_cb {token args} {
 # the call's own `destover`; the viewer has no setting). Nothing below reads
 # plan_plot or the layout.
 #
-# (The multi-plot "Replace really Appends" limit ruling 24 declared here was
+# (The multi-plot "Replace really Appends" limit once declared here was
 # RETIRED 2026-10-15: dest_prepare empties the target subwindow in both modes,
 # doc/claude/specs/waveform_viewer_subwindows.md §6.2.)
 
@@ -24436,7 +24436,7 @@ proc wviewer::browser_root_id {rows} {
 # `#N` suffix that is not part of the raw name. A top-level signal yields
 # `{ok {}}`, which is a legitimate ascend-only sync to the sim root.
 #
-# ⚠ THE MULTI-ROW RULE, chosen against a silent first-wins (ruling 17): a set of
+# ⚠ THE MULTI-ROW RULE, chosen against a silent first-wins: a set of
 # rows resolves ONLY when every row yields the SAME path. A disagreeing set is
 # an `err`, and the menu entry stays DISABLED. Declared, not hidden.
 proc wviewer::browser_target_path {token ids} {
@@ -26128,7 +26128,7 @@ proc wviewer::browser_say_quiet_consume {token} {
 # able to exceed 45% of a toplevel that is now smaller than the one it was
 # measured on, and the clamp may not be factored out into a shared helper
 # either — test_wave_sigbrowser.tcl's BT08 greps four literals inside THIS body
-# and that file is FROZEN (ruling 30). Consequence, declared in the receipt: the
+# and that file is FROZEN. Consequence, declared in the receipt: the
 # dict field round-trips exactly, the PIXELS do not when the window changed size.
 proc wviewer::browser_width {token {want {}}} {
   variable windows
@@ -26230,7 +26230,7 @@ proc wviewer::browser_grip_path {token} {
 # ⚠⚠ WHY THIS IS A GRIP FRAME AND NOT THE `ttk::panedwindow` ISSUE 0312's THIRD
 # CANDIDATE ASKED FOR. A horizontal panedwindow has to OWN both panes, so
 # `.wvbrowser` and `.drw` would become children of it -- and
-# `test_wave_sigbrowser.tcl` is FROZEN by ruling 30 while asserting, on a LIVE
+# `test_wave_sigbrowser.tcl` is FROZEN while asserting, on a LIVE
 # widget tree, that `.wvbrowser` is a pack slave of the TOPLEVEL packed before
 # `.drw` (BS24, BS41, BT21) as well as source-grepping `browser_show`'s pack
 # line verbatim (BS01/BS02). Re-parenting reds five checks in a file that may
@@ -26323,7 +26323,7 @@ proc wviewer::browser_grip_press {token X} {
 #
 # ⚠⚠ THE CLAMP IS NOT DUPLICATED HERE, ON PURPOSE. `browser_width`'s 45% cap and
 # 240 px floor are inline in that proc because BT08 greps them there and the
-# file is FROZEN (ruling 30) -- so a second copy in this proc would be a second
+# file is FROZEN -- so a second copy in this proc would be a second
 # authority on the same rule, and the two would drift the first time one of them
 # was tuned. Item 15 already built the door: a positive integer `want` REPLACES
 # the derived base and then takes THE SAME cap and floor. A drag is just a
@@ -26467,7 +26467,7 @@ proc wviewer::sync_browser_mirror {token} {
 # principled: THIS PROC changes widget geometry only -- no rect token, no C
 # state, no context switch of its own.
 #
-# ⚠ NARROWED BY ITEM 9 (ruling 17: never let a claim outrun its coverage).
+# ⚠ NARROWED BY ITEM 9 (never let a claim outrun its coverage).
 # Toggling ON now REPOPULATES the tree, and that read DOES take a 0173 context
 # loan -- but one level down, inside `wviewer::signal_list`, which owns the
 # enter_ctx/leave_ctx bracket. So "no context switch" remains literally true of
@@ -27382,7 +27382,7 @@ proc wviewer::emptied_back_x {gs keep} {
 # the same strips, `sharedx` the layout's flag. Only a strip that
 #   holds no waveform,
 #   holds no X end in the model, whatever its Y ends are (a strip with ONE
-#     typed Y end was passed by until the last pass and came up on the window
+#     typed Y end was once passed by and came up on the window
 #     of an empty strip), and
 #   shows an X carried for it: numbers on screen, blank ends in the record's
 #     `left` (the entry wviewer::emptied_carry_x makes). That is what keeps
@@ -27444,7 +27444,7 @@ proc wviewer::emptied_x_held {gs sharedx view} {
 }
 
 # --- UNDER SHARED X A STRIP A DELETE EMPTIED READS THE X OF ITS SUBWINDOW ----
-# (issue 2279, the repair pass; the driver's ruling Y2 on the second reading.)
+# (issue 2279.)
 # Under Shared X the strips of a subwindow read one X. A strip that holds a
 # waveform gets it from the first strip's stored window or, where that is
 # automatic, from the engine's fit of its own data (wviewer::regenerate,
@@ -27507,7 +27507,7 @@ proc wviewer::emptied_shared_x {lay {only {}}} {
 }
 
 # AT THE UNTICK OF SHARED X A STRIP A DELETE OR A MOVE EMPTIED KEEPS THE X IT
-# READ WITH THE OTHERS (issue 2279, the last pass; the closing reader's F1).
+# READ WITH THE OTHERS (issue 2279).
 # Under Shared X such a strip reads the X of its subwindow off its rect
 # (wviewer::emptied_shared_x) and Fit leaves no X stored in it. With Shared X
 # off nothing then gave it a window: it fell to the window of an empty strip,
@@ -29263,7 +29263,7 @@ proc wviewer::sharedx_toggle {token} {
   # itself is about: wviewer::sharedx_keep
   set kept [wviewer::empty_keeps_x [dict get $lay graphs] $keep \
     [wviewer::sharedx_keep [dict get $lay graphs] $keep $was $now]]
-  # (issue 2279, the last pass) at the UNTICK a strip a delete or a move
+  # (issue 2279) at the UNTICK a strip a delete or a move
   # emptied stores the X it shows: wviewer::emptied_untick_x. After `kept`, so
   # that no strip that holds a waveform is judged by what is written there.
   if {$was && !$now} { catch {wviewer::emptied_untick_x $token} }
@@ -30632,7 +30632,7 @@ proc wviewer::x_no_log_place {w} {
 # strip `t` on the window it shows and says nothing (issue 2141, Open 1, as
 # the engine's own gestures do).
 #
-# `low` (issue 2187, the second reading's F3 and the closing read's F2): the
+# `low` (issue 2187): the
 # lowest positive X of the result strip `t` shows, as a value (wviewer::x_low),
 # or {} where nothing says. A LINEAR strip's window handed to a LOGARITHMIC
 # one whose lower end has NO PLACE on a logarithmic scale (zero, a negative
@@ -32941,7 +32941,7 @@ proc wviewer::dest_labels {} {
 
 # item 10: the label a MENU shows for `code` on THIS window. SUBWINDOWS (spec
 # §6.2): Replace clears the target subwindow in BOTH plot modes now, so the
-# multi-plot `-> appends` suffix ruling 24 needed is gone and this is
+# multi-plot `-> appends` suffix that was needed before is gone and this is
 # dest_label. Kept as its own proc because every menu and the Calculator name a
 # destination through it (one place can go stale, two can disagree).
 proc wviewer::dest_menu_label {token code} {
@@ -33604,7 +33604,7 @@ proc wviewer::add_trace_filter {token pat syn case type} {
   # Settled decision 4: an invalid pattern is an ERROR, and the BAR has already
   # written it to its own error label. HOLD the last good list rather than
   # blanking it — item 4's contract comment explicitly delegates this choice to
-  # here. (The legacy .graphdialog blanks; ruling 16 makes that surface the
+  # here. (The legacy .graphdialog blanks; by decision that surface is the
   # exception.) Declared as D3.
   if {[lindex $r 0] ne {ok}} { return }
   $w.vars delete 0 end
@@ -38156,7 +38156,7 @@ proc wviewer::paste_colors {graphs groups sites} {
 # traces keeps its window -- and a second group landing on the same strip in
 # single mode sees the first group's traces, so it correctly does not re-blank.
 #
-# `kinds` (issue 1945, the second reader's L1: a paste lands a trace too): the
+# `kinds` (issue 1945: a paste lands a trace too): the
 # axis kind of the strip each group was copied from (wviewer::clip_kinds).
 # With it a site that was EMPTY follows the rules of a move
 # (wviewer::land_born): a strip nobody has set an axis of takes Log X and the

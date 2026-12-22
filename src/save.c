@@ -845,7 +845,7 @@ static int raw_line_dims_zero(const char *line)
  *
  * THREE STATES, AND THIS PREDICATE SEPARATES THE FIRST TWO. (1) ABSENT -- no
  * column at all, or one the simulator did not compute -- renders BLANK, invariant
- * I3 and ruling D5-1: a plausible wrong number on a schematic is worse than none.
+ * I3: a plausible wrong number on a schematic is worse than none.
  * (2) A REAL COMPUTED 0.0 renders 0 and still counts as an OP number: a transistor
  * that is off has id = 0 and that is a measurement, not a hole. (3) a normal value.
  * Collapsing (1) and (2) toward `absent` hides real zeros from a user reading a
@@ -2519,11 +2519,11 @@ static void update_waves_menu_cue(void)
  * DRAW: this runs only for a caller that set RAW_READ_REBIND (src/xschem.h),
  * i.e. the `raw read` / `raw table_read` / `raw vcd_read` verbs, never for the
  * graph walkers in src/draw.c that reach the same dedupe arm with `autoload`
- * while merely painting a rect (driver ruling U10).
+ * while merely painting a rect (a graph rect with autoload= is left alone).
  *
  * IT RE-BINDS ONE ANALYSIS SLOT, NOT THE WHOLE RUN. The registry key is
  * (rawfile, sim_type) and a file holding a dc and a tran occupies two slots,
- * which ruling U11 calls ONE result; `read`ing one of them leaves the sibling
+ * which the result model counts as ONE result; `read`ing one of them leaves the sibling
  * bound where it was. That boundary is R110's, deliberately: `read` names an
  * analysis, and the run-level gesture is item 3's `xschem raw select`. Recorded
  * in doc/claude/specs/results_selection.md section 3.1 so it is a stated edge
@@ -9576,7 +9576,7 @@ static int carry_check(const char *verb, int walk)
   }
   my_strncpy(cell, get_cell_w_ext(name, 0), S(cell));
   my_strncpy(bakcell, have ? get_cell_w_ext(bak, 0) : "", S(bakcell));
-  /* REPAIR PASS (the second reader's M2, L2): A WAY OUT IS NAMED ONLY WHERE IT WORKS. File > Save
+  /* A WAY OUT IS NAMED ONLY WHERE IT WORKS. File > Save
    * answers "file opening for write failed!" when the sheet's file (or, for a sheet never saved,
    * its folder) cannot be written, and "schematic is read-only" on a sheet that is read-only in
    * the editor. So the save that is named is the one that works for this sheet. */
@@ -9716,7 +9716,7 @@ static int carry_check(const char *verb, int walk)
         "the saved sheet and lose the edits. Nothing was changed.", verb, cell, save_way);
     }
   }
-  /* REPAIR PASS (M1): THE STATUS LINE GETS A SHORT FORM WITH THE WAY OUT FIRST. The line is cut at
+  /* THE STATUS LINE GETS A SHORT FORM WITH THE WAY OUT FIRST. The line is cut at
    * the window's edge, and at the editor's own window width it holds less than any of the whole
    * sentences up to its first way out. The whole sentence goes to the Command window. Rows P* of
    * tests/headless/test_descend_refused_without_autosave_1951.tcl measure the short forms against

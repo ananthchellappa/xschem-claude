@@ -3316,7 +3316,7 @@ static int xschem_cmds_a(Tcl_Interp *interp, int argc, const char *argv[], int *
        * four-point transient attached: `annotate_at abc` gave rc 1 and `xschem raw annot` went
        * from `2 3e-09 0` to `0 0 0`, i.e. a measurement the simulator never produced, on the one
        * surface whose whole purpose is to be read off a schematic. The spec files it under
-       * ruling D5-1 for that reason, not as a cosmetic defect.
+       * "a wrong number is worse than none" for that reason, not as a cosmetic defect.
        *
        * ⚠ THE PREDICATE IS "A NUMBER BEGINS THE TOKEN", NEVER "THE WHOLE TOKEN IS A NUMBER",
        * and that is the difference between a fix and a regression. atof_spice() exists to read
@@ -4757,7 +4757,7 @@ static int xschem_cmds_d(Tcl_Interp *interp, int argc, const char *argv[], int *
            * down was written as a live line, which would now stop the replay of that session's
            * own log where the session went on. Where the typed line is that one command it is
            * written as its comment (descend_inst_no_go, xschem.tcl). */
-          /* THE REPAIR PASS (rulings W2, W5 of rulings14_C1.md). The way down answers 0 also after
+          /* Issue 2252. The way down answers 0 also after
            * the level has changed: a block whose file cannot be read leaves the window one level
            * down on an empty sheet of the block's name. So what happened is asked of the LEVEL:
            * the session's typed line is its comment only where the window stands at the level it
@@ -8756,7 +8756,7 @@ static void net_hilight_interactive(int add, int sel_only)
      * ONLY the noun-verb branch acts immediately -- the verb-noun branch below merely
      * ENTERS interactive click-mode (a gesture start; each click's effect is 0005/0069),
      * so it stays silent, matching the Phase-3 log-the-effect-not-the-start rule. */
-    /* the last pass (issue 2225): called with the word, the line carries the word, so the
+    /* issue 2225: called with the word, the line carries the word, so the
      * log that a log given again writes is as fail safe as the first */
     if(sel_only) log_action(add ? "xschem hilight_net_interactive selection" : "xschem unhilight_net_interactive selection");
     else log_action(add ? "xschem hilight_net_interactive" : "xschem unhilight_net_interactive");
@@ -10020,7 +10020,7 @@ static int is_pristine_untitled(void)
  * replay_tab_stop(): 1 when the replay is stopped (the result is the sentence; the caller
  * returns TCL_ERROR); else it tells the wrapper and answers 0. `line` is the line's first
  * words, `f` the file, `why` what was found. */
-/* THE REPAIR PASS (rulings14_C1.md). The sentence is made by replay_stop_sentence (xschem.tcl):
+/* Issue 2252. The sentence is made by replay_stop_sentence (xschem.tcl):
  * which line, what it did not make and why, that no later line was carried out, and that this
  * xschem is not in the state the session was in; no cure is named. `files` is the count of
  * the command's files: 1 for a command of one file; more where each file can be given again

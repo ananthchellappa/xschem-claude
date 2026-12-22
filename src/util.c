@@ -504,7 +504,7 @@ void log_action_stash_select_at(double x, double y, int add, int inst, int click
    * another one: the line given again found another object than the click, or none (a
    * highlight click replayed onto another net; a click and Delete deleted another device).
    * There the place is written as it was handed in.
-   * click (the last pass): 1 from the interactive funnel (select_object()), 0 from the COMMAND
+   * click: 1 from the interactive funnel (select_object()), 0 from the COMMAND
    * `xschem select_at x y`. The command reads the place it is given, with and without a
    * crosshair, so its line names the place given and is never snapped: snapped, the line of a
    * place off the grid named another place than the command read, and the log given again
@@ -1038,7 +1038,7 @@ void log_action_noecho(const char *fmt, ...)
    * hand (its unselect put the thing down on the sheet) or moved before it selected. The
    * typed line is still written after its command ran, and a `descend` typed there has
    * taken the held click into its own line by then (log_action_descend()).
-   * The last pass: a typed `xschem select_at x y` holds its own line; the held line that IS
+   * A typed `xschem select_at x y` holds its own line; the held line that IS
    * the line about to be written is dropped, or the typed line stood twice. */
   if(actionlog_pending[0] && fmt[0] == '%' && fmt[1] == 's' && !fmt[2]) {
     va_start(args, fmt);

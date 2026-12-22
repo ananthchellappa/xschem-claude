@@ -3,7 +3,7 @@
 ## THE OP PARAMETER LIST STORE -- item B2 of doc/claude/op_param_batch/PLAN.md.
 ## Spec: doc/claude/specs/op_param_lists.md, section 4.3 (the class map) and
 ## section 4.4 (the settings file). Rulings: doc/claude/op_param_batch/
-## DECISIONS.md -- D-4, D-7, and the driver decisions DD-2 and DD-3.
+## DECISIONS.md -- D-4, D-7, DD-2 and DD-3.
 ##
 ## Four things live here and nothing else. There is NO UI (the window is item
 ## B3's, the buttons are B5's) and no C.

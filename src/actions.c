@@ -5334,7 +5334,7 @@ int place_symbol(int pos, const char *symbol_name, double x, double y, short rot
  * current_win_path: switch_tab()/switch_window() both bail on a nonzero semaphore and on a
  * destroyed widget, and a refusal that reported 2 would be a fresh false success of the 0366 class.
  *
- * new_process (Alt+Shift+I) keeps its guard but now refuses OUT LOUD (ruling D5, ledger question):
+ * new_process (Alt+Shift+I) keeps its guard but now refuses OUT LOUD:
  * letting it through would give one .sym two editable views in two processes with no shared modify
  * flag -- a real save-over-each-other path -- so the smallest, least surprising answer is to say
  * why rather than to do nothing.
@@ -7357,7 +7357,7 @@ void get_sch_from_sym(char *filename, xSymbol *sym, int inst, int fallback)
         }
       }
       if(!cancel) {
-        /* The second rendering of the minted sentence (ruling D5-4). With a display
+        /* The second rendering of the minted sentence (minted once, rendered here). With a display
          * the person has just said Yes; without one nobody was asked, and this status
          * line is the only thing that says the sheet on screen is not the file the
          * copy names. Before issue 0979 this path said nothing whatsoever. */
@@ -7873,7 +7873,7 @@ static int descend_no_sch_file(int n, const char *symname, const char *filename)
   tail = tail ? tail + 1 : filename;
   my_strncpy(symcell, get_cell_w_ext(symname ? symname : "", 0), S(symcell));
   if(st != 1) {
-    /* REPAIR PASS 2 (the reader's F2): THE FILE IS THERE AND CANNOT BE READ. The same defect as a
+    /* THE FILE IS THERE AND CANNOT BE READ. The same defect as a
      * file that is not there (the level pushed, then the load fails), asked the way the load
      * opens it (my_fopen(), load_schematic()), with words of its own */
     /* issue 2010: THE FILE IS THERE, CAN BE READ AND IS NOT A SCHEMATIC (a folder; a file whose
@@ -7910,7 +7910,7 @@ static int descend_no_sch_file(int n, const char *symname, const char *filename)
     descend_refusal_say("schematic-file-unreadable", NULL, brief, whole);
     return 1;
   }
-  /* REPAIR PASS 2 (the reader's F3): A CELL THAT HAS NO SCHEMATIC BY DESIGN (type=primitive: a
+  /* A CELL THAT HAS NO SCHEMATIC BY DESIGN (type=primitive: a
    * standard cell, a device of a library) is not told to save one. It says what it is; the one
    * thing there is to look at is its symbol (Edit > Push symbol, row P3 of the suite). */
   type = (xctx->inst[n].ptr + xctx->sym)->type;
@@ -7923,7 +7923,7 @@ static int descend_no_sch_file(int n, const char *symname, const char *filename)
     descend_refusal_say("primitive-no-schematic", NULL, brief, whole);
     return 1;
   }
-  /* REPAIR PASS 2 (the reader's F7): THE PATH THAT IS NAMED IS THE ONE File > Save as MAKES and
+  /* THE PATH THAT IS NAMED IS THE ONE File > Save as MAKES and
    * the way down then finds (descend_sch_home, src/xschem.tcl: the schematic view of a cell of a
    * library); where that is not known, the file's name alone. In a library the file looked for
    * is beside the symbol, which is not where a save puts it. */

@@ -389,8 +389,8 @@ typedef int Tcl_Size;
  * from which a text of the own style gets its band. Measured over a ladder of rendered sizes in
  * doc/claude/selection_look_batch/receipts/A6-labels.md: below it the band fills the letters'
  * counters (o, e, a, 0) in the default sans face and the text reads as a smudge. The ladder put
- * the first open counters at 12 px. The driver judged 12-14 px band text heavy in the composites
- * (worst on the light scheme) and recommended 16; the user approved that (2026-11-15,
+ * the first open counters at 12 px. Band text of 12-14 px looked heavy in the composites
+ * (worst on the light scheme) so 16 was recommended; the user approved that (2026-11-15,
  * doc/claude/selection_look_batch/PLAN.md, "Rulings during the batch"). */
 #define SEL_TEXT_OWN_PX 16.0
 /* selection_dim_percent default, MIRRORED IN TCL (xschem.tcl): how far everything that is not
@@ -3334,7 +3334,7 @@ extern int update_op();
  * merely opening a schematic whose graph names an already-loaded raw silently
  * re-bound that database to the newly opened cell, and the cell the user
  * actually read it under went blind -- 0509's own symptom recreated one door
- * along, and a direct contradiction of driver ruling U10 ("graph rects with
+ * along, and a direct contradiction of the rule ("graph rects with
  * autoload= are left alone", doc/claude/results_batch/DECISIONS.md). So the
  * re-bind is opt-in and only the `read` verbs opt in (src/scheduler.c). */
 #define RAW_READ_REBIND 64

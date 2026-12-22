@@ -2116,7 +2116,7 @@ proc slickprop::adopt_selection {newids} {
 # by its name, through the log's own writer. Nothing is done where the selection already is
 # what it must be.
 #
-# ALL OR NOTHING (the closing read, F1). A replay finds a device of such a line by the word
+# ALL OR NOTHING. A replay finds a device of such a line by the word
 # alone: a word of digits is read as a number of the sheet's list, and of two devices of one
 # name the first is taken. So the lines are written only where EVERY device put back is
 # found again by its name (slickprop::found_by_name: the name is not empty, is not digits

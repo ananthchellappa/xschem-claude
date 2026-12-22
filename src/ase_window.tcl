@@ -1346,7 +1346,7 @@ proc ase::ui::build {key top} {
   # an action_registry[] entry in callback.c, and spec section 16 / D8 give v1
   # no chord.
   #
-  # ⚠ ASE-L ONLY (user ruling U5) and NO CASCADE IS ADDED TO THE WAVEFORM
+  # ⚠ ASE-L ONLY (the schematic editor is not a results holder) and NO CASCADE IS ADDED TO THE WAVEFORM
   # VIEWER'S MENUBAR (R504/D12) -- tests/headless/test_wave_viewer.tcl G2
   # freezes that cascade set at {File View Graph Cursors Options}.
   # ISSUE 1705 (R917): ADE-L's three Results forms grouped, Save first. The
@@ -9597,7 +9597,7 @@ proc ase::ui::dp_finish {key queue {qcolors {}}} {
     ## issue 2210: a Direct Plot of nets that would read a noise result the
     ## viewer does not show, and be refused, is refused BEFORE the read: the
     ## viewer stays as it was (ase::ui::dp_noise_unread has the lines)
-    ## (repair pass, ruling 1: NOT where the selected result is out of reach.
+    ## (NOT where the selected result is out of reach.
     ## The read is then made as before the question existed: the sentence of
     ## issue 2188, the mark, the title and issue 2236's short form come with
     ## it, as at the plot button and Ctrl-R; the viewer moves there, as it
@@ -9605,7 +9605,7 @@ proc ase::ui::dp_finish {key queue {qcolors {}}} {
     set pre2210 {}
     if {$gone2188 eq {}} { catch {set pre2210 [ase::ui::dp_noise_unread $key $pf $rf $sim_t $vcds $queue]} }
     if {[llength $pre2210]} {
-      ## (ruling 4: a short form an EARLIER door left in the two status places
+      ## (a short form an EARLIER door left in the two status places
       ## goes at this press, as it went when the press read first; issue
       ## 2236's stays while its mark stands: nothing was read)
       if {![ase::ui::viewaway_short_is $key]} { catch {ase::ui::plot_why $key} }
@@ -9644,7 +9644,7 @@ proc ase::ui::dp_finish {key queue {qcolors {}}} {
     # the picked file in view was kept again by the load itself and read as
     # left on that file beside the net just drawn from it (the second review)
     if {$read} { catch {ase::ui::plot_same_release $key} }
-    # issue 1987, the second pass (the second reader's F2): the waveforms that
+    # issue 1987: the waveforms that
     # followed this read to a result of ANOTHER analysis stood on the axis of
     # the analysis before (hertz on a linear X beside the net just drawn on a
     # logarithmic one). Their strips take the axis of the analysis in view,
@@ -10627,7 +10627,7 @@ proc ase::ui::pd_finish {key an first second} {
   catch {::ase::echo "$h — plotted $what as trace '$label'"}
   # ...and a difference that landed in a window the result does not reach is named
   catch {ase::ui::plot_unseen_say $key $had}
-  ## issue 2236, the last pass: a difference that is DRAWN takes the short form
+  ## issue 2236: a difference that is DRAWN takes the short form
   ## of a plot that is not made down from both status places, as a Direct Plot
   ## that draws does (ase::ui::dp_finish); issue 2236's own stays while its
   ## result is still not read. One that drew nothing (above) takes nothing down.
@@ -12338,7 +12338,7 @@ proc ase::ui::viewer_is_open {key} {
 # gesture below ends in `results::select` and every sentence below is either
 # the resolver's own or this proc's refusal.
 #
-# ⚠ ASE-L ONLY (user ruling U5, DECISIONS.md). The schematic editor is not a
+# ⚠ ASE-L ONLY (doc/claude/results_batch/DECISIONS.md). The schematic editor is not a
 # results holder and is not given a second door to become one, and NO CASCADE
 # IS ADDED TO THE WAVEFORM VIEWER'S MENUBAR (R504/D12 -- test_wave_viewer G2
 # freezes that cascade set at {File View Graph Cursors Options}).
@@ -14921,7 +14921,7 @@ proc ase::ui::var_find_tokens {attrs} {
 # instance, a net, the letter its line starts with, a model, a file, a symbol,
 # a footprint, a device, a type. A variable called like one of those values
 # (`x` beside `spiceprefix=X`, `nfet` beside `model=nfet`) is not used there.
-# The driver's choice of 2026-12-04 (issue 1909), not yet the user's ruling.
+# A choice of 2026-12-04 (issue 1909), not yet ruled by the user.
 proc ase::ui::var_find_naming {} {
   return {name lab spiceprefix model schematic symname footprint device type}
 }
@@ -15442,7 +15442,7 @@ proc ase::ui::var_find_and {items} {
 # editor's question, a busy window), and the search ends where the window
 # stands. `pass`: this use cannot be reached, and the next one can be tried.
 #
-# THE VIEW (the driver's choice, PLAN.md stage B): arriving on another sheet
+# THE VIEW (a choice of the build, PLAN.md stage B): arriving on another sheet
 # shows it whole, as a descend does; on the sheet already shown the view is
 # kept when the instance lies wholly inside it, else the whole sheet is shown.
 proc ase::ui::var_find_goto {use} {
@@ -18745,7 +18745,7 @@ proc ase::ui::chana_ok_others {key} {
   return $out
 }
 
-# ISSUE 2185, THE REPAIR PASS (the second reading's F1) -- A FORM THAT IS OUT OF DATE
+# ISSUE 2185 -- A FORM THAT IS OUT OF DATE
 # WRITES NOTHING. The form is not modal and addresses its rows by their place and by a
 # name derived from it (`tran1`): with the form up a row can be deleted, added or
 # switched in the Analyses pane, a state can be loaded, a script can write. `OK` then
@@ -19066,7 +19066,7 @@ proc ase::ui::nz_fn_labels {sim type} {
 }
 # An argument with declared `values`: the label shown for a stored value, and
 # the value a shown label stands for. An undeclared value shows as itself.
-# ⚠ THESE THREE ARE NOW WRAPPERS, AND THAT IS THE POINT. ⚖ R9 ruling A2 gave the
+# ⚠ THESE THREE ARE NOW WRAPPERS, AND THAT IS THE POINT. ⚖ An earlier change gave the
 # ANALYSIS form the same "display the readable word, emit the deck word"
 # behaviour these have had since issue 1467, off the same `valuelabels` key. Two
 # implementations of one rule is precisely the drift this batch exists to delete
@@ -22357,7 +22357,7 @@ proc ase::ui::incdlg_open {key} {
     ase::ui::incdlg_status $key $e
     return {}
   }
-  ## ruled 2026-11-22 (issue 1723, ruling 1 part 3): a window with no Save is
+  ## ruled 2026-11-22 (issue 1723): a window with no Save is
   ## locked and says so, here and not in the stock textwindow, whose `ro` the
   ## Help and Keys windows also use. textwindow has inserted the text by now.
   if {$ro ne {}} {
@@ -22827,7 +22827,7 @@ proc ase::ui::gopt_label {key name} {
 # line} ...} ctl {name {line ...} ...} inc {line ...}}`.
 #
 # THE NETLIST IS READ ONLY WHEN IT IS THIS BENCH'S AND NOT OLDER THAN THE SHEET
-# (issue 2283, the last pass). The file <run folder>/<cell>.spice is whatever
+# (issue 2283). The file <run folder>/<cell>.spice is whatever
 # was netlisted there last: another cell of the same name writes the same file,
 # and a sheet edited since has another text than its netlist. So:
 #   * xschem writes the schematic's path into the first line of a netlist
@@ -24913,7 +24913,7 @@ proc ase::ui::simdlg_use {key} {
     ## bench with a pick that cannot run and would then show it back as the
     ## truth. THE REFUSAL IS THE REGISTRY'S OWN WORDS: ase::sim_apply_choice
     ## never raises, so the sentence is asked of ase::sim_select, which refuses
-    ## exactly this and changes nothing while doing it (ruling D5-4 -- no
+    ## exactly this and changes nothing while doing it (the rule: no
     ## sentence is minted in this file).
     set err {}
     catch {ase::sim_select $v} err
@@ -25046,7 +25046,7 @@ proc ase::ui::listdlg_editor {key which idx} {
   ## issue 2283: the name the row had when the editor opened, so that `OK` can
   ## prove the row at that place is still the one that was opened
   set dlg($key,$which,was) [ase::state_get $row [lindex [dict get $cfg cols] 0]]
-  ## and the value it had (the last pass): the proof of a row among rows of one
+  ## and the value it had: the proof of a row among rows of one
   ## name, and what tells an editor that was typed in from one that was not
   set dlg($key,$which,wasv) [ase::state_get $row [lindex [dict get $cfg cols] 1]]
   set r 0
@@ -25129,7 +25129,7 @@ proc ase::ui::listdlg_ok {key which} {
   if {[dict exists $cfg door] && [llength $cols] == 2} {
     set v0 [string trim [$w.[lindex $cols 0] get]]
     set v1 [string trim [$w.[lindex $cols 1] get]]
-    ## the last pass: what the door would refuse is refused HERE, with its one
+    ## what the door would refuse is refused HERE, with its one
     ## sentence, and the editor stays up with what was typed (the list's own
     ## `check`, where it has one)
     if {[dict exists $cfg check]} {
@@ -27576,7 +27576,7 @@ proc ase::ui::do_save_state_as {key l c v} {
   if {$own eq {}} {
     if {[dict exists $meta $key]} { dict set meta $key [list $l $c $v] }
     ase::session_adopt $key $target
-    ## issue 2272, the last pass (L1): and the session's open Waveforms window
+    ## issue 2272: and the session's open Waveforms window
     ## is retitled now (wviewer::title_for reads the two things changed just
     ## above), not at its next FocusIn. Nothing when no such window is open.
     catch {wviewer::retitle $key}
@@ -27657,7 +27657,7 @@ proc ase::ui::refresh_title {key} {
 # registry information: measured on a live window, `Simulator: ngspice` with
 # `ngspice-ver50` selected, with the choice cleared, and with it re-selected.
 # ase::sim_label is the one place that decides what to call it; no sentence and
-# no marker text is written in this file (ruling D5-4, row R9).
+# no marker text is written in this file (row R9).
 #
 # ⚠ AND IT IS WHAT A RUN OF THIS SESSION WILL START (issue 1762): the label is
 # asked through ase::sim_session_label, with this session's own choice, so a
@@ -27975,12 +27975,12 @@ proc ase::ui::set_status {key what} {
   ## (ase::ui::door_refused)
   ase::ui::status_why $key {}
   catch {ase::ui::nocards_show $key}   ;# issue 1938: the reason of a netlist without cards stays
-  ## issue 2236 (repair pass, ruling 2): ...and where the selected result is
+  ## issue 2236: ...and where the selected result is
   ## STILL not read (a Re-run Point's start and a sentence lifted during a run
   ## leave the selection where it is; a plain run and a campaign put it back
   ## on the last run before this call), its short form goes up again in both
   ## places: what it says has not changed. BELOW the notice owed for a run
-  ## (the last pass: ase::ui::nocards_show writes only where nothing stands
+  ## (ase::ui::nocards_show writes only where nothing stands
   ## over the bar, and a short form never writes over a line that is up): a
   ## notice has the line, the Waveforms window's row says the short form
   if {$what eq {running}} { catch {if {[ase::ui::viewaway_is $key]} { ase::ui::viewaway_short $key 1 }} }
@@ -28812,7 +28812,7 @@ proc ase::ui::lacks_field_again {key} {
 namespace eval ase::ui { variable runstale ; array set runstale {} }
 # The question itself, asked of the window that holds the design, whichever
 # window the editor is on (ase::run_stale_why): {} with no such window.
-# THE REPAIR PASS: a block first (ase::run_stale_why); with no block to name,
+# A block first (ase::run_stale_why); with no block to name,
 # the bench itself when it was edited since the netlist `Run` simulates
 # (ase::run_stale_bench_why).
 proc ase::ui::runstale_ask {key} {
@@ -28849,7 +28849,7 @@ proc ase::ui::runsaved_ask {key {full 0}} {
   catch {set why [ase::run_stale_saved_why [ase::ui::design_path $key] $nl $full]}
   return $why
 }
-# THE REPAIR PASS: `runstale(<key>)` IS THE STAMP OF THE NETLIST FILE THAT `Run`
+# `runstale(<key>)` IS THE STAMP OF THE NETLIST FILE THAT `Run`
 # SIMULATED, and it is kept for as long as that file stands: the notice is
 # about that netlist, so the next netlist written (any door of ASE-L, or
 # another hand) ends it, and so does the next `Run`, which asks afresh. While
@@ -29010,12 +29010,12 @@ proc ase::ui::door_done {key} {
   return [ase::ui::door_back $key]
 }
 # WHAT THE STATUS BAR SHOWED WHEN A SENTENCE OF ISSUE 1940'S ENTRIES WENT UP, AND
-# PUT BACK WHEN THAT SENTENCE IS LIFTED (the third pass). Export for Optimizer,
+# PUT BACK WHEN THAT SENTENCE IS LIFTED. Export for Optimizer,
 # `Re-run Point` and Find in design say a failure with `Status: Error` over a
 # bar that may have read the red `Error` of a run that failed or was stopped,
-# the green `Ready` of one that ended well, or `Running`. Lifted, the second
-# pass wrote the resting `Ready` (or `Running`), and the word of the failed run
-# was gone where the code before kept it (the second reader: a failed run,
+# the green `Ready` of one that ended well, or `Running`. Lifted, an earlier
+# cut wrote the resting `Ready` (or `Running`), and the word of the failed run
+# was gone where the code before kept it (the cases: a failed run,
 # `Re-run Point` with no point, a click on a point). So the word and its colour
 # are noted when the sentence goes up (ase::ui::entry_refused) and put back
 # when it comes down (ase::ui::status_back).
@@ -29169,7 +29169,7 @@ proc ase::ui::entry_refused {key msg {chain 0} {under {}} {keep 0}} {
 # 1940 an entry can say a failure during a run (Find in design, `Re-run Point`
 # with no point), and when that sentence was lifted by an entry that worked the
 # status was set to the resting `Status: Ready` with the run still going
-# (the second reader's measurement: Netlist and Run, `Re-run Point` with no
+# (measured: Netlist and Run, `Re-run Point` with no
 # point, a Find that answers). Asked of what the product's own starts record:
 # the run id ase::ui::run_started notes and ase::ui::run_finished clears, and
 # the flag of the form's campaign (ase::ui::campres_running).
@@ -29299,7 +29299,7 @@ proc ase::ui::log_append {key text} {
 proc ase::ui::lbl_log_notice {} {
   return {--- ASE-L about this run (not simulator output; not in the log file) ---}
 }
-# THE REPAIR PASS -- THE LINES THE LOG GOT WHEN THE RUN STARTED ARE THE RECORD OF THAT
+# THE LINES THE LOG GOT WHEN THE RUN STARTED ARE THE RECORD OF THAT
 # RUN: THEY STAY, AND THE END OF THE RUN ONLY ADDS. The first cut took the lines
 # out at the run's end and said the notice that stood THEN: after a File > Save
 # during the run the bar was empty, the log held nothing, and the result was
@@ -29489,8 +29489,8 @@ proc ase::ui::do_netlist_recreate {key} {
   ## the line over the status bar through issue 1940's entry with its `keep`,
   ## so the status word is left as it is found (`Running`) and the run's end
   ## takes the line down. Nothing is reached, written or deleted.
-  if {[ase::ui::no_session_said do_netlist_recreate $key]} { return {} }   ;# issue 2194, the last pass: no such session is open
-  ## ISSUE 2257, THE LAST PASS: A REPLAY HOLDS Netlist > Recreate TOO (the user's answer of
+  if {[ase::ui::no_session_said do_netlist_recreate $key]} { return {} }   ;# issue 2194: no such session is open
+  ## ISSUE 2257: A REPLAY HOLDS Netlist > Recreate TOO (the user's answer of
   ## 13 December 2026). Given again, this line wrote the netlist anew under the replaying
   ## xschem's own settings, said only that it was written and was not counted; Simulation
   ## > `Run` by hand then ran that deck. Asked here, before anything is reached or
@@ -29514,7 +29514,7 @@ proc ase::ui::do_netlist_recreate {key} {
     catch {ase::ui::ciw_front}   ;# issue 2068: the keyboard stays where it is
     catch {ase::ui::entry_refused $key $m 0 {} 1}
     catch {ase::ui::busy_line_note $key $m $busy}
-    ## issue 2194, the last pass: a refused Recreate is a comment in the session log, by
+    ## issue 2194: a refused Recreate is a comment in the session log, by
     ## the run key's rule, at each way out that writes no netlist (the menu's wrapper
     ## wrote the live line there: given again it wrote a netlist the session had not)
     ase::ui::run_entry_logged 0 do_netlist_recreate $key
@@ -29574,7 +29574,7 @@ proc ase::ui::left_above_said {key {run 0}} {
   if {$run} {
     catch {ase::ui::entry_refused $key $m 0 {} 1}
   } else {
-    ## ISSUE 2127, the last pass -- ...AND THE SAME FOR A CAMPAIGN AND A POINT RUN AGAIN. `Run
+    ## ISSUE 2127 -- ...AND THE SAME FOR A CAMPAIGN AND A POINT RUN AGAIN. `Run
     ## Campaign` and `Re-run Point` say this sentence beside `Running` too
     ## (ase::ui::camp_left_above_said), and their ends do not pass ase::ui::run_finished:
     ## the record stayed, and this door's sentence, the same text, was then lifted with
@@ -29642,7 +29642,7 @@ proc ase::ui::camp_left_above_said {key {results 0}} {
   set m [ase::ui::left_above_said $key 1]
   if {$m eq {}} { return {} }
   if {$results} {
-    ## REPAIR PASS 2 (the reader's F4): IN FRONT OF ISSUE 1965'S LINE, IN ITS RECORD
+    ## IN FRONT OF ISSUE 1965'S LINE, IN ITS RECORD
     ## (dlg(<key>,camp,rerunline), which ase::ui::campres_run_line writes through
     ## every repaint and ase::ui::campres_again_line takes down with the point). The
     ## first cut wrote the label before ase::ui::camp_rerun_mark did, so the
@@ -31472,7 +31472,7 @@ proc ase::ui::plot_why {key {text {}}} {
   catch {ase::ui::status_why $key $plotwhy($key)}
   return $plotwhy($key)
 }
-# Issue 2236 (repair pass, ruling 3): THE POINTER LEFT THE PLOT, and the short
+# Issue 2236: THE POINTER LEFT THE PLOT, and the short
 # form is still owed (the record stands; issue 2236's while its mark stands):
 # the Waveforms window's row says it again (wviewer::status_note, whose own
 # refresh writes the row: a pointer that has left has no readout). An edit of
@@ -33226,7 +33226,7 @@ proc ase::ui::do_run {key} {
   incr ::ase::netlist_line_off -1
   if {$rrc} {
     ase::ui::run_raised $key $id
-    ## the last pass: the netlist WAS written and the run then refused (a refusal said
+    ## the netlist WAS written and the run then refused (a refusal said
     ## when the deck is made): the record is what was done, the line of Netlist >
     ## Recreate (ase::ui::run_entry_logged, `as`); the run key's work is told too
     if {$::ase::netlist_made > $nm0} {
@@ -33320,7 +33320,7 @@ proc ase::ui::run_for_current {{win {}}} {
       foreach k [lrange [ase::sessions_for_current] 4 end] { if {[dict exists $wins $k]} { lappend ks $k } }
       if {[llength $ks]} { set key [ase::ui::last_used $ks] }
     }
-    ## (the last pass: with NO session window for this design there is no entry to press;
+    ## (with NO session window for this design there is no entry to press;
     ## the sentence names the cure the key by hand names, ase::no_session_notice)
     if {$key eq {}} {
       ase::ui::replay_held_said {} "ase: the simulation asked for by the run key's line was not run again: a replay starts no simulation. No ASE-L session is open for this design: use Tools > Launch ASE-L (or open its ngspice_state view), then press Simulation > Netlist and Run."
@@ -33426,11 +33426,11 @@ proc ase::ui::run_key_logged {took line} {
 # name typed alone in the Command window). A typed line of several commands, a `source`,
 # a proc that calls the door keep the line their wrapper writes, as before: a line that
 # did work first is never turned into a comment (issue 2171).
-# THE LAST PASS (issue 2194, "The last pass"):
+# ISSUE 2194:
 #  * INSIDE THE RUN KEY'S WORK (`runfrom` is `sheet`) a pick of the session window's own
 #    entry can land (a menu's pick has a wrapper that writes it; the key's own call has
 #    none). For a session on a state view the wrapper's live line is the record. For a
-#    session named `(unsaved)` (issue 2257, the last pass) that live line is the door's own
+#    session named `(unsaved)` (issue 2257) that live line is the door's own
 #    name, which an older xschem and a `source` carry out: there the pick is written
 #    here, under the name that starts nothing (ase::ui::run_line_logged), and the wrapper
 #    finds its record written.
@@ -33461,7 +33461,7 @@ proc ase::ui::run_entry_logged {took door key {as {}}} {
   if {!$took} { catch {xschem log_action -nothing} }
   return $line
 }
-# ISSUE 2194, THE REPAIR PASS, AND ISSUE 2257, THE THIRD REPAIR PASS AND THE LAST PASS: THE
+# ISSUES 2194 AND 2257: THE
 # LINE OF A RUN ENTRY.
 #  * A LIVE LINE FOR EVERY SESSION, FOR A RUN AND FOR A STOP. A run that started is the
 #    line `ase::ui::do_run <session>` (`ase::ui::do_run_existing <session>` for Simulation
@@ -33475,7 +33475,7 @@ proc ase::ui::run_entry_logged {took door key {as {}}} {
 #    note is taken out.
 #  * A SESSION NAMED `(unsaved)` (ase::ui::session_not_in_log: the one Tools > `Launch
 #    ASE-L` makes; it keeps that name in this xschem after Save State too) HAS A NAME OF
-#    ITS OWN FOR THESE THREE LINES (the last pass, on the user's answer of 13 December
+#    ITS OWN FOR THESE THREE LINES (on the user's answer of 13 December
 #    2026 that a replayed log starts no simulation and stops none):
 #    `ase::ui::unsaved_session_did <door> <session>`. The door's own name is carried out
 #    wherever no replay is under way: an xschem of before this rule ran the DEFAULT setup
@@ -33484,7 +33484,7 @@ proc ase::ui::run_entry_logged {took door key {as {}}} {
 #    by any road (ase::ui::unsaved_session_did), and an xschem of before does not know it:
 #    its replay stops at that line, as it does at the load's line.
 #  * NETLIST > RECREATE is the live line `ase::ui::do_netlist_recreate <session>`, which
-#    a replay holds at the door (the last pass: ase::ui::do_netlist_recreate), except for
+#    a replay holds at the door (ase::ui::do_netlist_recreate), except for
 #    a session named `(unsaved)`, where it stays the comment `# not replayed: ...` that
 #    issue 2194 gave it: no xschem, by no road, writes a netlist of that session from a
 #    log.
@@ -33505,7 +33505,7 @@ proc ase::ui::run_line_logged {took line key {fileonly 0}} {
     }
     if {$door in {do_run do_run_existing do_stop}} { set line [list ase::ui::unsaved_session_did $door $key] }
   }
-  ## (the last pass: `fileonly`, a live line that is not echoed in the Command window)
+  ## (`fileonly`, a live line that is not echoed in the Command window)
   if {$took && $fileonly} {
     catch {xschem log_action -noecho $line}
     catch {xschem log_action -nothing}
@@ -33513,7 +33513,7 @@ proc ase::ui::run_line_logged {took line key {fileonly 0}} {
   }
   return [ase::ui::run_key_logged $took $line]
 }
-# ISSUE 2194, THE REPAIR PASS: A LINE THAT NAMES NO OPEN SESSION SAYS ONE TRUE SENTENCE.
+# ISSUE 2194: A LINE THAT NAMES NO OPEN SESSION SAYS ONE TRUE SENTENCE.
 # `ase::ui::do_run`, `ase::ui::do_run_existing` and `ase::ui::do_stop` given a session
 # that is not open in this xschem (a line of a log given again where that session was
 # never opened, a name typed wrong) said that the schematic could not be found in the
@@ -33527,7 +33527,7 @@ proc ase::ui::no_session_said {door key} {
   if {$door ne {}} { catch {ase::ui::run_entry_logged 0 $door $key} }
   return 1
 }
-# ISSUES 2257 AND 2258, THE THIRD REPAIR PASS -- A REPLAY STARTS NO SIMULATION, STOPS NONE,
+# ISSUES 2257 AND 2258 -- A REPLAY STARTS NO SIMULATION, STOPS NONE,
 # AND CHANGES NO SETUP UNDER A RUN.
 # A replay does not wait for a run (issue 2195), and a log is not a whole record of what a
 # run is made of. Three rules that let a replayed run line start its run each left a road
@@ -33679,13 +33679,13 @@ proc ase::ui::run_for_window {win} {
   variable runfrom
   set runfrom sheet
   set ase_run_started 0   ;# issue 2125: ase::ui::do_run sets it, in this frame, once the simulator is started
-  set ase_netlist_made 0  ;# issue 2194, the last pass: ...and this, when it wrote the netlist and the run was then refused
+  set ase_netlist_made 0  ;# issue 2194: ...and this, when it wrote the netlist and the run was then refused
   set rc [catch {ase::ui::do_run $key} r o]
   set runfrom window
   ## issue 2125: the press's line in the session log, live only when the run
   ## started: the simulator was started (ase::ui::do_run notes it, and answers
   ## 1 at its end), whatever was raised after that
-  ## ISSUE 2194, THE REPAIR PASS: WHERE THE KEY STARTED A RUN ITS LINE NAMES THE SESSION, as
+  ## ISSUE 2194: WHERE THE KEY STARTED A RUN ITS LINE NAMES THE SESSION, as
   ## the entries' lines do (`ase::ui::do_run <session>`: what the key did). The key's own
   ## name holds no session and its work is done later: given again with another bench's
   ## tab in front it ran THAT bench, and a stop's line after it found nothing to stop.
@@ -33693,7 +33693,7 @@ proc ase::ui::run_for_window {win} {
   ## it did.
   set took [expr {$ase_run_started || (!$rc && $r eq {1})}]
   if {$took && $mine ne {}} { set mine [list ase::ui::do_run $key] }
-  ## (the last pass: a press that wrote the netlist and was then refused leaves the line
+  ## (a press that wrote the netlist and was then refused leaves the line
   ## of what was done, in the file alone, before the comment of the refused press)
   if {!$took && $ase_netlist_made && $mine ne {}} {
     ase::ui::run_line_logged 1 [list ase::ui::do_netlist_recreate $key] $key 1
@@ -33729,7 +33729,7 @@ proc ase::ui::busy_said {key busy} {
 # (ase::ui::set_status). A second session window on the same results file is
 # not told of that end: `a simulation is running ... wait for it to end` stood
 # there over a `Ready` bar until that window's next entry that worked (the
-# second reader's steps: `Netlist and Run` in one window, Netlist > `Recreate`
+# steps that show it: `Netlist and Run` in one window, Netlist > `Recreate`
 # in the other, the run ends). So the entries that say such a line note it
 # (ase::ui::busy_line_note: the sentence and the results file it names), and
 # every run's end asks each note for its cause NOW (ase::ui::busy_line_lift,
@@ -35333,7 +35333,7 @@ proc ase::ui::lbl_camp_stopped {ran n {stopped 0} {bad 0}} {
   ## issue 1946: a point that Stop interrupted is said as stopped, not failed
   ## (kept shorter than the sentence below: the form is as wide as this line
   ## asks, and a longer one widened it under the user's hand; row W1c)
-  ## THE REPAIR PASS: THE SAME THREE FIGURES AS THE LINE ABOVE THE TABLE OF
+  ## THE SAME THREE FIGURES AS THE LINE ABOVE THE TABLE OF
   ## Campaign Results (ran, failed, stopped). It said `1 stopped, not failed`,
   ## also when an earlier point HAD failed, beside a red `Status: Error`.
   if {$stopped > 0} {
@@ -36420,7 +36420,7 @@ proc ase::ui::camp_axis_cancel {key} {
 # bare `close` would leak the channel -- issue 1461, and row SL1 of
 # test_ase_conv_gui_1460 is a lint over the whole file for exactly this.
 proc ase::ui::camp_netlist_text {key} {
-  ## issue 2194, the last pass: the campaign's netlist leaves no bare line in the session
+  ## issue 2194: the campaign's netlist leaves no bare line in the session
   ## log (it named the session's file and no design: given again with another bench in
   ## front it put that bench's circuit into this session's file). The campaign's entries
   ## have no line of their own, and none is made up here: a replay repeats no campaign.
@@ -36561,8 +36561,8 @@ proc ase::ui::camp_rerun_mark {key on {idx 0} {n 0}} {
 # time, so a window the user brings over it stays over it; the keyboard stays
 # where it is; a minimized window stays so; a box that asks is put back above.
 #
-# THE SECOND PASS -- THE FORM, WHEN IT IS OPEN, COMES IN FRONT TOO (the ruling
-# on the second reader's finding: "a live Stop must be in reach"). The press
+# THE FORM, WHEN IT IS OPEN, COMES IN FRONT TOO (the rule:
+# "a live Stop must be in reach"). The press
 # brings the schematic window forward; with the user's window places the form
 # and its live Stop then lay under it, at 1366x768 the session window too. So
 # the form is raised first, as during a campaign and with the same limits
@@ -36905,7 +36905,7 @@ proc ase::ui::campquit_answer {how} {
   set campquit(stopped) {}
   catch {set campquit(stopped) [dict keys $::ase::campaign_live]}
   catch {ase::campaign_stop {} 1}
-  ## THE REPAIR PASS: THE CLOSE WAITS UNTIL WHAT WAS STOPPED HAS ENDED. The stop
+  ## THE CLOSE WAITS UNTIL WHAT WAS STOPPED HAS ENDED. The stop
   ## ends the simulator; the campaign (or the point run again) then writes its
   ## index, with the stopped point named, when this handler has returned. The
   ## close used to run at once, from inside this handler: xschem ended before
@@ -38919,7 +38919,7 @@ proc ase::ui::campres_scatter_draw {key rows {sufs {}} {width {}}} {
   ## ISSUE 1940: THE LABELS OF THE TWO AXES ARE SHOWN WHOLE. The room left of
   ## the picture was a fixed 44 pixels and the two labels of the Y axis end
   ## there: a value of the table's own form, `1.16865e+00`, is wider, and what
-  ## stood beside the axis was its tail, `6865` (the second reader's picture
+  ## stood beside the axis was its tail, `6865` (the picture
   ## of issue 1932; the user's ruling of 6 December 2026: "The Scatter's axis
   ## labels are shown whole"). The room is now that of the wider of the two
   ## labels, measured in the font they are drawn in, and never less than it
@@ -39003,7 +39003,7 @@ proc ase::ui::campres_scatter_room {key} {
 # THE SECOND PASS: AND A WINDOW DRAGGED WIDE AGAIN GETS ITS PICTURE BACK, up to
 # the width the last repaint drew it for and no further. The first cut left
 # the picture as narrow as the narrowest the window had been, blank to its
-# right until the next repaint (the second reader: `778` wide, down to `342`
+# right until the next repaint (measured: `778` wide, down to `342`
 # and back, the picture ended at 309 of 746 pixels where it had ended at 739).
 # A window made WIDER than at its last repaint is left alone, as it always
 # was: the picture keeps that repaint's width until the next one (the user's
@@ -39082,7 +39082,7 @@ proc ase::ui::campres_selected {key} {
 # (`ase::ui::run_busy` asks for a run under the session's own results file and
 # a campaign's points have files of their own): the re-run netlisted under the
 # campaign, the campaign's next point ended with exit code 1 and the run with
-# `Status: Error` (measured by the second reader on the user's bench, on the
+# `Status: Error` (measured on the user's bench, on the
 # build before too). The button is greyed for the time of the run
 # (ase::ui::campres_refresh) and a script that calls this is told why.
 proc ase::ui::lbl_campres_rerun_busy {} {
@@ -39116,7 +39116,7 @@ proc ase::ui::campres_refused {key msg {kind raise} {id {}}} {
 # second pass). `select a point in the table first` goes when a point is
 # selected; a refusal of the campaign's checks (no analysis enabled, no run
 # directory, ...) goes when the checks no longer make it, and stays while they
-# do. The second reader's measurement: `no analysis is enabled`, the analysis
+# do. Measured: `no analysis is enabled`, the analysis
 # enabled again as the sentence says, and both lines and `Status: Error` stood
 # until a point was clicked or the re-run pressed. What goes: the line over
 # the status bar when it still says that sentence, with the status back to
@@ -39201,7 +39201,7 @@ proc ase::ui::campres_picked {key} {
 # THE THIRD PASS: NOTHING OF WHAT THE LINE SAID IS KEPT. The second pass kept the
 # text it found there, to put it back; with a refusal already on the line that
 # text was the earlier refusal, which came back when the later one was lifted
-# and stayed (the second reader: no analysis, then no run directory, then both
+# and stayed (measured: no analysis, then no run directory, then both
 # cured). Only the sentence now on the line is remembered, and a refusal over
 # a refusal takes its place.
 proc ase::ui::campres_say {key msg} {
@@ -39655,8 +39655,8 @@ proc ase::ui::campres_rerun {key} {
   set word [ase::ui::entry_begin $key]
   catch {ase::ui::set_status $key running}
   ## issue 1983: as `Run Campaign` (ase::ui::camp_left_above_said), and on the
-  ## line above the table of this window, where this button is. REPAIR PASS 2
-  ## (the reader's F4): AFTER the mark, which writes issue 1965's line there: the
+  ## line above the table of this window, where this button is.
+  ## AFTER the mark, which writes issue 1965's line there: the
   ## short form is put in front of that line and goes with it when the point
   ## ends, is stopped or does not start (ase::ui::campres_again_line).
   ## issue 2018: the short form of what was said is kept for a press that runs
@@ -39718,7 +39718,7 @@ proc ase::ui::campres_rerun {key} {
       }
     }
     catch {ase::ui::set_status $key [expr {$bad ? {fail} : {ok}}]}
-    ## issue 2236, the last pass: a Re-run Point reads nothing and leaves the
+    ## issue 2236: a Re-run Point reads nothing and leaves the
     ## selection where it is, so where the selected result is STILL not read
     ## the short form is over the status bar again after the status word
     ## took it, as the Waveforms window's row goes on saying it

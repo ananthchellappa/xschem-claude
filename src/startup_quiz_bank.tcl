@@ -7357,7 +7357,7 @@ startup_quiz::add ase-launched-session-kept-state-replays {
          && [P_body ::ase::ui::do_save_state_as {ase::ui::answer_logged [list ase::ui::state_kept_replay $key [file normalize $target] $l $c $v]}]
          && [P_body ::ase::ui::state_kept_replay {ase::session_adopt $key $path}]}
 }
-# Issue 2257, the third repair pass and the last pass: a replayed log starts no simulation
+# Issue 2257: a replayed log starts no simulation
 # of an ASE-L session and writes no netlist for one.
 startup_quiz::add ase-replay-starts-no-simulation {
   type tf  kind myth  topic {ASE-L in the session log}

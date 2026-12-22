@@ -5647,7 +5647,7 @@ proc rdw::_pick_canvas {ctx} {
 # inverse of the user's ruling that a command mode must not change the selected
 # set.
 #
-# THE FIX is the one cmdmode ruling D6 already describes -- "exactly the first
+# THE FIX is the one cmdmode's own rule already describes -- "exactly the first
 # one to arrive wins" (cmdmode.tcl:36-42).  pick_start arriving first
 # legitimately wins the latch, so clearing the suspend is PART OF TAKING THE
 # CANVAS BACK: the later resume finds nothing suspended and pick_resume's own
@@ -5895,7 +5895,7 @@ proc rdw::pick_suspend {} {
 # its own binding set (set_bindings + clone_canvas_bindings), and the
 # predecessors latched on the parent do not describe it.
 # ase::ui::sod_resume (ase_window.tcl:2039-2046) records the same, and it is
-# the load-bearing half of ruling D2 of issue 0201.  It re-latches by calling
+# the load-bearing half of issue 0201.  It re-latches by calling
 # rdw::_pick_seize, so the count follows that proc and cannot drift from it.
 #
 # `canvas` IS THE NAME OF A WINDOW CONTEXT, as `cmdmode::resume_all` and

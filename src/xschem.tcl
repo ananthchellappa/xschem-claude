@@ -7120,7 +7120,7 @@ proc graph_delete_nodes {} {
 # exceptions (e) and (f) below. Six things here are load-bearing:
 #
 #  (a) THE MATCH SUBJECT IS THE STRIPPED NAME (`out`), not the full raw name
-#      (`v(out)`) — driver ruling 16. The legacy body regsub'd and only THEN ran
+#      (`v(out)`), by decision. The legacy body regsub'd and only THEN ran
 #      `regexp $pattern $i` (`afdd44a0^:src/xschem.tcl:4479-4483`), so a
 #      full-raw-name subject cannot reproduce it: it silently broke a user's
 #      `^out$` against a `v()`-wrapped name, and made a bare `v` return every
@@ -7153,7 +7153,7 @@ proc graph_delete_nodes {} {
 #      without it `v(a)x` would become `ax`.
 #  (e) RULED CHANGE — an invalid regexp yields {} (settled decision 4), where
 #      the legacy `if {$err} {set pattern {}}` showed the ENTIRE signal list.
-#  (f) RULED DIVERGENCE (ruling 16, delta 3) — ARE directors and embedded
+#  (f) RULED DIVERGENCE — ARE directors and embedded
 #      options (`(?i)out`, `***=foo`) are legal only at the very START of an RE,
 #      so the (c) wrap turns them into an error and the dialog shows {} where
 #      the legacy body matched. ACCEPTED rather than hoisted out of the wrap:
@@ -7161,13 +7161,13 @@ proc graph_delete_nodes {} {
 #      of misbehaving silently. Pinned by GS13 so it cannot drift back unnoticed.
 #
 # (e) and (f) are the ONLY two permitted on-screen differences from the
-# pre-retrofit body; ruling 16 reversed the other two this retrofit had (a bare
+# pre-retrofit body; a later decision reversed the other two this retrofit had (a bare
 # `v` matching every voltage, and `^…$` failing on a wrapped name). All four are
 # pinned by GS08/GS12/GS13/GS14 in tests/headless/test_wave_sigsearch.tcl.
 #
 # ⚠ THAT "ONLY TWO" IS MACHINE-CHECKED, not asserted. `tests/headless/
 # test_wave_sigsearch.tcl` carries a DIFFERENTIAL PROPERTY ORACLE (checks
-# GSO01-GSO06, driver ruling 17): a FROZEN copy of the pre-retrofit body
+# GSO01-GSO06): a FROZEN copy of the pre-retrofit body
 # (`git show afdd44a0^:src/xschem.tcl`) is run beside this proc over a generated
 # 52-name x 94-pattern matrix in both sort directions — 10,340 comparisons — and
 # ZERO differences are permitted beyond (e) and (f), each excluded by its own
@@ -7185,7 +7185,7 @@ proc graph_delete_nodes {} {
 # swept one at a time as `(.*)` -> `([^c]*)`, 95/95 caught. Narrowings that
 # exclude only non-printable or non-ASCII characters are NOT caught; that residue
 # is stated as item 4 of the oracle's "WHAT THIS ORACLE STILL CANNOT SEE" list
-# and ruling 17 deliberately withdrew chasing it.
+# and chasing it was deliberately withdrawn.
 #
 # ⚠ This is the FIRST src/xschem.tcl -> wviewer:: call in the tree, so
 # wave_viewer.tcl is now load-bearing for the legacy Graph dialog. It is sourced
@@ -8664,7 +8664,7 @@ proc typed_in_command_window {} {
   set w [door_press_wrapper]
   return [expr {[lindex $w 0] eq {ciw_exec} && [lindex $w 2] ne {dialog}}]
 }
-## ISSUE 2171, RULING R1 OF ITS REPAIR PASS: A TYPED LINE THAT DID WORK IS NEVER TURNED INTO A
+## ISSUE 2171: A TYPED LINE THAT DID WORK IS NEVER TURNED INTO A
 ## COMMENT. The three helpers below told the wrapper "this press did nothing" whatever the
 ## wrapper's own command was. A line typed in the Command window that did work first and then
 ## met a door that was refused or given up (`source <file>`, `replay_action_log_run <file>`,
@@ -8672,7 +8672,7 @@ proc typed_in_command_window {} {
 ## and a replay of the log lost that work. Now the wrapper is told only where its own command
 ## IS the door: one command, and its first word one of the door's names. Every other line is
 ## left to the wrapper, which writes it live, as before the doors were taught to speak.
-## The last pass (ruling L1): "ONE COMMAND" IS DECIDED BY CUTTING THE TEXT INTO TCL COMMANDS,
+## "ONE COMMAND" IS DECIDED BY CUTTING THE TEXT INTO TCL COMMANDS,
 ## not by its list words. The words let `open_sub_schematic x1;xschem wire ...` through as the
 ## door alone (the `;` sat inside the second word), so a wire that was drawn became part of
 ## one comment; and they took `open_sub_schematic x1 ;# a look` and `quit_xschem;` for more
@@ -8736,7 +8736,7 @@ proc newwin_press_declined {} {
 ## written, so the comment `# declined: <line>` is written here in its place; a line typed in
 ## the Command window becomes its comment (typed_line_declined). A press that no wrapper writes
 ## (the key, the main window's close button, a script) writes nothing, as before; so does a
-## wrapper whose own command is not this door (ruling R1 above: a typed `source` of a file
+## wrapper whose own command is not this door (the rule above: a typed `source` of a file
 ## that ends in the Quit, a replay that item C's rule sends through the Quit).
 ## `how` is `declined` (the comment) or `nothing` (a menu's entry writes no line at all: the
 ## second press of a door whose question is up).
@@ -8982,7 +8982,7 @@ proc tab_made_none {line {f {}} {files 1} {moved 1}} {
   lassign [door_press_wrapper] w own
   if {$w eq {}} { return }
   set door [lrange $line 0 [expr {[lindex $line 1] eq {new_schematic} ? 2 : 1}]]
-  ## THE REPAIR PASS (ruling W1 of rulings14_C1.md): EACH FILE BY ITS OWN FATE. One command of
+  ## ISSUE 2252: EACH FILE BY ITS OWN FATE. One command of
   ## several files (`xschem load_new_window A B`, `xschem load -gui A B`) with A given up and B
   ## opened was written whole as its comment, and a replay of the log had one tab fewer. Such
   ## a command, typed as the one command of its line, is written one line per file: the file
@@ -9013,7 +9013,7 @@ proc tab_made_none {line {f {}} {files 1} {moved 1}} {
   if {$told && $moved && [lindex $door 1] eq {new_schematic}} { catch {tab_line_log} }
   return
 }
-## The file of a command of several files that DID make its tab or window (ruling W1): its own
+## The file of a command of several files that DID make its tab or window: its own
 ## live line, where the command is the one command of a typed line. Called by the dispatcher's
 ## `load_new_window` and `load` branches (tab_door_made(), src/scheduler.c) for such commands only.
 proc tab_made_one {line f} {
@@ -9025,7 +9025,7 @@ proc tab_made_one {line f} {
   }
   return
 }
-## THE LAST PASS (ruling N1 of rulings14_C3.md): A DOOR OF SEVERAL FILES INSIDE A TYPED LINE OF
+## A DOOR OF SEVERAL FILES INSIDE A TYPED LINE OF
 ## SEVERAL COMMANDS. `xschem load_new_window A C ; xschem wire ...` with A given up stayed live
 ## as typed, and its own log given again asked the box and stopped at the session's own
 ## answer. The line is taken apart at the door's FIRST file by the one rule (door_typed_first:
@@ -9047,7 +9047,7 @@ proc tab_door_files {line f made} {
   if {[llength $::door_typed_rest]} { catch {xschem log_action -reset} }
   return 1
 }
-## A door given up inside a typed line of several commands (ruling W1): the line is taken apart
+## A door given up inside a typed line of several commands: the line is taken apart
 ## where the door's place in it is certain (door_typed_first, the rule of issue 2232): the
 ## commands before the door are written live, the door is its comment, and the commands typed
 ## after it are written each as its own line when the line has run (::door_typed_rest,
@@ -9076,7 +9076,7 @@ proc tab_door_in_typed_line {door} {
   }
   return 0
 }
-## THE REPAIR PASS, ruling W4: A DOOR THAT WRITES ITS OWN LINE ASKS THE WINDOWS FIRST. The
+## ISSUE 2252: A DOOR THAT WRITES ITS OWN LINE ASKS THE WINDOWS FIRST. The
 ## Library Manager's Open, the file chooser's two loads and the two roads through the Load
 ## form into a new tab (ask_new_file(), src/actions.c; the `load_new_window` branch of the
 ## dispatcher) wrote their live line whatever came of the press: `Already open` answered
@@ -9097,7 +9097,7 @@ proc tab_door_log {line before} {
   catch {xschem log_action [expr {$made ? $line : "# declined: $line"}]}
   return $made
 }
-## THE REPAIR PASS, ruling W5: THE ONE SENTENCE OF A REPLAY STOPPED AT A LINE THAT DID NOT MAKE
+## ISSUE 2252: THE ONE SENTENCE OF A REPLAY STOPPED AT A LINE THAT DID NOT MAKE
 ## WHAT IT MADE IN THE SESSION. It says which line, what it did not make and why, that no line
 ## after it was carried out, and that this xschem is not in the state the session was in at
 ## that line; it names no cure (the user's open rule 1619). `f` is the line's file, by its
@@ -9126,7 +9126,7 @@ proc replay_stop_why {token} {
 ## stands on an empty sheet that carries the block's name.
 proc replay_stop_down {inst token moved} {
   if {$moved} {
-    ## the last pass (ruling N2): the session may have stood on that empty sheet too (its own
+    ## the session may have stood on that empty sheet too (its own
     ## way down into a file that could not be read), so "not as the session was" is not said here
     return [replay_stop_sentence "xschem descend -inst $inst" {} {the window is one level down on an empty sheet} \
       [expr {$token eq {load-failed} ? {the block's sheet could not be loaded} : [replay_stop_why $token]}] \
@@ -9837,8 +9837,8 @@ proc newwin_door_taken_down {line src_win new_win} {
   return -options $o $r
 }
 
-## Issue 2252: THE DOOR'S OWN LINE AT A REPLAY, AND IN THE SESSION (ruling W3 of the repair
-## pass). `open_sub_schematic <name> ...` and `hi_descend_newwin <name> ...` are the lines the
+## Issue 2252: THE DOOR'S OWN LINE AT A REPLAY, AND IN THE SESSION.
+## `open_sub_schematic <name> ...` and `hi_descend_newwin <name> ...` are the lines the
 ## doors into a new tab or window write (issue 2171). Given again where the name is no block,
 ## its schematic is gone or cannot be read, every place is taken, or no instance of that name
 ## is on the sheet, the door said its refusal, answered 0, and the replay went on with one tab
@@ -9890,7 +9890,7 @@ proc tab_door_run {call} {
   lassign [door_press_wrapper] w own
   set door [lindex $call 0]
   ## (only where the wrapper's own command IS the door: a typed line that did work beside the
-  ## door is never turned into a comment, ruling R1 of issue 2171)
+  ## door is never turned into a comment, issue 2171)
   set told [expr {$w ne {} && [door_is_whole_line $own [list $door]]}]
   if {$told && ![catch {xschem log_action -emitted} e_] && !$e_} { catch {door_press_declined $door} }
   set w1 {} ; catch {set w1 [xschem get current_win_path]}
@@ -10349,7 +10349,7 @@ proc hi_descend_finish {instname vtype vpath iter mode {own {}}} {
     # copy whose "schematic" setting names a file that is not there resolves to a
     # dangling path -- and without the flag E would go from opening the WRONG sheet
     # to opening a BLANK one, one level down, with no way back but Pop schematic.
-    # issue 2171 (ruling R3): `own` is the `Yes` of the own-schematic question that the door's
+    # issue 2171: `own` is the `Yes` of the own-schematic question that the door's
     # line carries; given back, nothing is asked (`xschem descend -own`, issue 2119)
     # issue 2234: the line of this way down says the mode it is made in (`-mode edit|read`,
     # descend_log_line(), actions.c): a replay goes down in that mode, not in the start's
@@ -10721,14 +10721,14 @@ proc hi_descend_newwin {instname row dest iter mode {own {}}} {
   catch {xschem log_action -suppress pop}
   if {$rcf} { return -options $fo $ok }
   set doorline [list hi_descend_newwin $instname $row $dest $iter $mode]
-  ## ruling R3: the `Yes` of the own-schematic question is the line's last word
+  ## issue 2171: the `Yes` of the own-schematic question is the line's last word
   if {![catch {set took $::descend_took_own_last}] && $took eq {1}} { lappend doorline own }
   # issue 1982: THE WAY DOWN WAS REFUSED AND NOTHING WAS OPENED IN THE NEW WINDOW OR TAB (a
   # schematic file that is not there, a device that is not a block, a symbol not found): it
   # is not left standing on a copy of the sheet the user came from. Taken down as
   # newwin_descend_failed does for Open in new window (issue 0256); the refusal's sentence
   # has been said, and its short form is said again in the window the user is back on.
-  # REPAIR PASS 2 (the reader's F1, HIGH): ONLY THE TAB OR WINDOW THIS PRESS MADE ($made_here).
+  # ONLY THE TAB OR WINDOW THIS PRESS MADE ($made_here).
   # With every place taken none was made and $new_window_path names a tab the user made
   # earlier: it was closed here, with its unsaved edits and no question. It is left alone.
   # (F6) The block is selected again in the window the user is back on, as it was at the
@@ -16327,7 +16327,7 @@ proc ask_save_kbd_back {w was} {
   if {$w ne {.dialog}} { return }
   if {$was ne {} && [winfo exists $was]} { catch {focus $was} }
 }
-## the last pass, ruling 1: 1 when the widget that holds the keyboard is one a hand types
+## 1 when the widget that holds the keyboard is one a hand types
 ## text into (the one test that decides whether a box takes the keyboard)
 set ask_save_typing_classes {Text Entry TEntry TCombobox Spinbox TSpinbox}
 proc ask_save_kbd_in_text {w} {
@@ -16431,7 +16431,7 @@ proc ask_save { {ask {save file?}} {cancel 1}} {
   ## box is gone Tk holds it nowhere, and a `focus` without `-force` would only be noted).
   ## `focus` without `-force` each time: it moves the keyboard between windows of this
   ## xschem and takes it from no other program.
-  ## NOT FROM A WIDGET A HAND TYPES TEXT INTO (the last pass, ruling 1): with the keyboard in
+  ## NOT FROM A WIDGET A HAND TYPES TEXT INTO: with the keyboard in
   ## a line of text when the box is asked (the Command window's line, a field of a form: the
   ## classes of ask_save_typing_classes) the box is left as it always was: it answers to
   ## clicks, and a letter typed on goes into that line, not into an answer. A hand that types
@@ -22407,7 +22407,7 @@ proc tab_line_log {{place 0}} {
   catch {xschem log_action "xschem new_schematic switch $w"}
 }
 
-## Issue 2171, ruling R2 of its repair pass: A HAND'S CHANGE OF TAB IS A LINE OF THE SESSION
+## Issue 2171: A HAND'S CHANGE OF TAB IS A LINE OF THE SESSION
 ## LOG. The tab buttons ran the bare `xschem new_schematic switch <window>`, which writes
 ## nothing (the product's own switches use it at every turn). A session that pressed a door
 ## into a new tab, clicked the bench's tab and went on had no line for that click, and a
@@ -22418,8 +22418,8 @@ proc tab_line_log {{place 0}} {
 ## new_schematic switch <window>`, as the hop of the Cadence-style keys does
 ## (cadence::focus_window). The keys that go to the next and the previous tab (next_tab,
 ## prev_tab) invoke the button and follow; Ctrl-Tab, which goes to the tab that was in front
-## before, runs this proc from handle_key_press() with `previous` in the window's place (the last
-## pass, ruling L2: it ran new_schematic() in C and wrote nothing). Nothing is written when the tab was in front already; inside a scope
+## before, runs this proc from handle_key_press() with `previous` in the window's place (until then
+## it ran new_schematic() in C and wrote nothing). Nothing is written when the tab was in front already; inside a scope
 ## that writes nothing and in a replay's own run `xschem log_action` writes nothing. The
 ## product's own switches (ASE-L, the viewer, the walks) do not come through the button.
 ## The other tabs' buttons: create_new_tab() of src/xinit.c.
@@ -23435,7 +23435,7 @@ proc by_hand {script} {
   hand_mark_pop
   return -options $o $r
 }
-## SCRIPT TEXT HANDED IN LINE BY LINE (the second reader's S1). The pipe's reader
+## SCRIPT TEXT HANDED IN LINE BY LINE. The pipe's reader
 ## (stdin_repl_read), the TCP port's (xschem_getdata) and the engine's evaluation of --command
 ## count themselves in and out around the line they evaluate; while the count is up no door's
 ## mark counts, so a line that gives a reopen flag (-lastopened, -lastclosed) or feeds a key
@@ -24236,7 +24236,7 @@ proc window_is_viewer {win} {
 }
 ## what close_schematic_entry compares before and after its `xschem exit` (issue 2171): the
 ## number of tabs, the tab in front, its sheet, whether that sheet holds unsaved changes,
-## whether ANY level of the window does (what the engine's box asks by: ruling R4), the level
+## whether ANY level of the window does (what the engine's box asks by), the level
 proc close_schematic_entry_state {} {
   set s {}
   foreach what {ntabs current_win_path schname modified hierarchy_modified currsch} {
@@ -24928,7 +24928,7 @@ proc quit_xschem { {force {}} {door {}}} {
   if {$door ne {}} { set again [list quit_xschem {} $door] }
 
   # Issue 2051: a Quit is under way and its form is up: that form comes to the front
-  # (issue 2171, ruling R5: and the press writes no line of its own into the session log)
+  # (issue 2171: and the press writes no line of its own into the session log)
   if {$force eq {} && [quit_second_press]} { catch {door_press_declined quit_xschem nothing} ; return }
 
   # Issue 1924: QUIT ASKS FIRST. A window that is inside a walk of its hierarchy (a netlist,
@@ -24944,7 +24944,7 @@ proc quit_xschem { {force {}} {door {}}} {
       ciw_echo "Quit: a window is busy, a netlist, a print or a list of its hierarchy is\
  under way in it. Quit when that has ended." error
     }
-    catch {door_press_declined quit_xschem}   ;# issue 2171, ruling R5
+    catch {door_press_declined quit_xschem}   ;# issue 2171
     return
   }
 
@@ -25022,7 +25022,7 @@ proc quit_xschem { {force {}} {door {}}} {
       ## (door_press_declined): File > `Quit Xschem` leaves `# declined: quit_xschem`, the
       ## Command window writes a typed `quit_xschem` as its comment. The live line that stood
       ## there asked the questions again at a replay of the log and, answered No there, ended
-      ## an xschem that the session kept. So for every way the Quit ends nothing (ruling R5):
+      ## an xschem that the session kept. So for every way the Quit ends nothing (issue 2171):
       ## its questions answered Cancel, a run or a campaign kept at its box, a save of its
       ## carry that could not be made (then some sheets may have been saved: the comment
       ## stands for the Quit, a replay does not save them), and above a busy window, a run
@@ -25755,7 +25755,7 @@ proc select_raw {{parent {.}}} {
 
 # ---------------------------------------------------------------------------
 # THE WAVES MENU IS **GATED** ON `cadence_compat`, NOT REPAIRED.
-# User rulings U4 / U12 (doc/claude/results_batch/DECISIONS.md), spec
+# doc/claude/results_batch/DECISIONS.md (U4, U12), spec
 # doc/claude/specs/results_selection.md R505 + section 17.2 + section 7.2,
 # invariant T-L (section 12), issue
 # doc/claude/issues/0508-waves-menu-chooser-discards-the-whole-registry-and-no-test-drives-it.md
@@ -25786,7 +25786,7 @@ proc select_raw {{parent {.}}} {
 # going through `results::select`.
 #
 # WARNING -- THIS GATE DOES NOT FIX 0508. `xschem raw_read` still clears the
-# whole registry, in C, unchanged; that is the repair user ruling U4 declined.
+# whole registry, in C, unchanged; that is the repair that was declined (DECISIONS.md, U4).
 # WITHOUT `cadence_compat` the Waves menu still reaches it and behaves EXACTLY
 # as it always has: a user outside Cadence mode may mess things up if they wish,
 # and 0508's registry-wiping behaviour is DOCUMENTED in that mode rather than
@@ -26065,7 +26065,7 @@ source $XSCHEM_SHAREDIR/save_as_form.tcl
 # twice. Duplicating it is 0658's own rejected alternative #1, and it would
 # re-create the two-byte-identical-builders situation 0650 had just deleted.
 #
-# WHY NOT A NEW src/notify.tcl (the driver floated it and WITHDREW it): a new
+# WHY NOT A NEW src/notify.tcl (it was floated and WITHDRAWN): a new
 # helper needs a src/Makefile.in edit plus a ./configure re-run, which is
 # CLAUDE.md's issue-0424 trap -- a helper missing from the install list ships a
 # binary that SEGFAULTS at startup while the in-tree tree stays green -- and it
@@ -26097,7 +26097,7 @@ namespace eval xschem {
   ## degradation, and it must not burn the latch that belongs to the state
   ## where the user really has lost every visible sink. At HEAD the false
   ## positive burnt it and the genuine degradation that followed announced
-  ## NOTHING -- measured, in the log the driver read.
+  ## NOTHING -- measured, in a run's log.
   variable notify_fault 0
 
   ## THE SINKS-FIRED RECORD (issues 0664/0665). Which sinks a single notice has
@@ -27079,7 +27079,7 @@ proc build_widgets { {topwin {} } } {
          # item is still a one-click "annotate this cell", not one of the additive
          # chords), `& ~4` drops the HELD TRANSIENT SNAPSHOT of issue 0868 because a
          # fresh operating point is not the sample the held sentence was minted about
-         # (ruling D5-1), and bit 3 is left exactly as the user set it.
+         # (a wrong number is worse than none), and bit 3 is left exactly as the user set it.
          # ⚠ `xschem get annot_show`, NEVER `$::annot_show`: the mask is PER-CONTEXT
          # and the Tcl mirror belongs to whichever context wrote it last (row N22c of
          # tests/headless/test_op_annot.tcl pins that trap).
@@ -27620,7 +27620,7 @@ tclcommand=\"xschem raw_read \$netlist_dir/[file tail [file rootname [xschem get
          # item is still a one-click "annotate this cell", not one of the additive
          # chords), `& ~4` drops the HELD TRANSIENT SNAPSHOT of issue 0868 because a
          # fresh operating point is not the sample the held sentence was minted about
-         # (ruling D5-1), and bit 3 is left exactly as the user set it.
+         # (a wrong number is worse than none), and bit 3 is left exactly as the user set it.
          # ⚠ `xschem get annot_show`, NEVER `$::annot_show`: the mask is PER-CONTEXT
          # and the Tcl mirror belongs to whichever context wrote it last (row N22c of
          # tests/headless/test_op_annot.tcl pins that trap).
@@ -28264,7 +28264,7 @@ proc replay_action_log {file {src {}} {bytes {}}} {
 # pushes its OWN undo slot, so a replay is N undo units rather than one, and
 # merging them needs a C-side undo barrier that issue 1619 does not ship (row R2
 # of the fence pins the N so a future barrier shows up as that row moving).
-## Issue 2252, the repair pass (ruling W5): AT A STOP THE COMMAND WINDOW COMES FORWARD. The stop
+## Issue 2252: AT A STOP THE COMMAND WINDOW COMES FORWARD. The stop
 ## is said only there, and by the menu's door the Command window lies under the schematic
 ## window, so nothing on the screen said that the replay had stopped. It is brought forward
 ## by the tree's own way for a sentence said there (ase::ui::ciw_front, src/ase_window.tcl,
@@ -29166,7 +29166,7 @@ proc replay_quit_line {{level 0}} {
 # Nothing is written where no wrapper would have written the line (a script, a key), and
 # nothing without a display (the quit line is not asked there). A text of Tools > `Execute
 # TCL command` is a typed text since issue 2372 and is written first as a typed line is.
-# THE MENU'S REPLAY IS WRITTEN WITH ITS FILE (the repair pass, ruling 1). The menu entry's
+# THE MENU'S REPLAY IS WRITTEN WITH ITS FILE. The menu entry's
 # command is replay_action_log_dialog, which names no file: written first, that line made
 # the log, given again, open a chooser with nobody to answer it. Where the line under way
 # is that entry's command (Tools > `Replay action log...`, or the same action through a
@@ -29220,7 +29220,7 @@ proc replay_quit_write_first {} {
   return
 }
 
-# Ruling RA-7 (the last pass of item RA): A REPLAYED `xschem exit force` DOES NOT TAKE WORK
+# A REPLAYED `xschem exit force` DOES NOT TAKE WORK
 # THAT WAS UNSAVED BEFORE THE REPLAY BEGAN. `xschem exit force` closes the tab or clears the
 # sheet in front with no question. As a line of a replayed file, in an xschem whose sheet in
 # front held unsaved work of its own, it took that work and its autosave copy with no word.

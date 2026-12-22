@@ -1170,7 +1170,7 @@ proc ase::sim_plural {n one many} {
 # know which file was tried, and the entry's name is already in the field above
 # the sentence. They exist because the row editor's Case chooser must say what
 # it knows and how the user changes it, and a dialog that composed its own
-# wording for that would be ruling D5-4's defect. `casemode_measured` has two
+# wording for that would be a second place for one sentence. `casemode_measured` has two
 # arms because an empty measured set is a REAL answer -- a probe that completed
 # and recognised nothing (see the two-empties note on
 # ase::sim_casemode_selectable) -- and "can hand net names back these ways: ."
@@ -1715,7 +1715,7 @@ proc ase::sim_why {kind name path {extra {}}} {
 # WHY THIS EXISTS AT ALL, AND WHAT A READER WOULD OTHERWISE ASSUME (issue
 # 0937). The Simulators dialog has to show the user, IN the dialog, the same
 # sentence the CIW just got. Its two ways to get it are to re-derive it --
-# which is the very defect ruling D5-4 forbids, and which is not even
+# which is the very defect the one-place rule forbids, and which is not even
 # possible for the removal sentences, because after the removal the entry is
 # gone -- or to read back what was actually said. So every render-and-echo
 # site in this section goes through here, and no caller renders a fresh
@@ -2635,7 +2635,7 @@ proc ase::sim_exe {backend} {
 # arms marked here already has one, and the Simulators dialog's own status line
 # shows it verbatim. What the bar owes the user is the shortest true thing that
 # fits beside four other segments. It is still written HERE, in ase.tcl and in
-# exactly one place, so ruling D5-4 holds and row R9's "none of them is written
+# exactly one place, so the one-place rule holds and row R9's "none of them is written
 # in the window file" stays true of it too.
 #
 # ⚠ THE WORDING OF THE MARKER IS THE USER'S RULING and is on their queue as
@@ -2733,7 +2733,7 @@ proc ase::cap_stale {stored live} {
 # WHAT ONE REMEMBERED ANSWER IS ABOUT: A PROGRAM **AND THE WORDS IT IS STARTED
 # WITH**. Issue 1371's adversary: the key was the resolved path alone, and the
 # probe has always run the program with the entry's own extra arguments
-# (ruling A2 -- probe with the real argv). So two questions about one file with
+# (the rule: probe with the real argv). So two questions about one file with
 # two argument lists shared one answer, and the FIRST one taken won.
 #
 # MEASURED 2026-09-06, and it is an A1 breach at the far end. A stub that
@@ -3182,7 +3182,7 @@ proc ase::cap_timeout_again {} {
 # Empty for a file that is missing or unreadable -- which is itself an answer
 # the callers below use: a program that wrote nothing produced nothing.
 #
-# ⚠ THIS READER IS THE PROBE'S OWN, AND THAT IS DELIBERATE (ruling 0881). The
+# ⚠ THIS READER IS THE PROBE'S OWN, AND THAT IS DELIBERATE (issue 0881). The
 # results database the waveform viewer has attached is the USER'S; a probe
 # that read its scratch file through `xschem raw` would detach whatever they
 # are looking at in order to answer a question about a program. So the header
@@ -4517,7 +4517,7 @@ proc ase::casemode_selectable_in {caps} {
 # and was told the thing had not been tried and that they should press Detect.
 # A false statement plus an instruction to repeat the gesture that produced it.
 # Every arm below is a state that was measured arriving here; the mint holds
-# the words (ruling D5-4) and rows S35 and S36 read them back out of it.
+# the words (one place for a sentence) and rows S35 and S36 read them back out of it.
 #
 # THE ONE STATE THIS PROC MAY NOT REPORT is "nobody has asked yet", because
 # every caller has just asked. It survives only as the fall-through, which
@@ -4703,7 +4703,7 @@ proc ase::sim_nospiceinit {backend} {
 # reported whatever the run looks like: never a silent failure.
 #
 # It never re-words, and never echoes the resolver's own `why`: the sentences
-# are minted in ase::sim_why and rendered by ase::sim_say (ruling D5-4), and
+# are minted in ase::sim_why and rendered by ase::sim_say, and
 # run_cmd already owns the resolver's sentence.
 proc ase::cap_report {backend nwrites} {
   set c [ase::sim_capabilities $backend]
@@ -4772,7 +4772,7 @@ proc ase::cap_report {backend nwrites} {
 #
 # THE SPLIT (D34-D37, D51). ASE-L owns the FRAMES -- which of four things is
 # true, and the words around the clauses -- minted in ase::sim_why like every
-# other sentence about a simulator (ruling D5-4). The ADAPTER owns the CLAUSES,
+# other sentence about a simulator. The ADAPTER owns the CLAUSES,
 # in its own nouns, through the optional `variant_notes {caps}` hook.
 # ⚠ A BACKEND WITH NO HOOK GETS NO SENTENCE AT ALL -- no fallback content. A
 # guessed clause about a simulator nobody described is what D34 forbids.
@@ -4921,7 +4921,7 @@ proc ase::variant_report {sim} {
 # The sentence's SECOND and last appearance: the row editor of Setup >
 # Simulators…, on the line directly beneath its case-mode status line. The two
 # procs below decide what that line says; src/ase_window.tcl only paints it
-# (ruling D5-4, and D34-D37 -- no simulator word, no composer, in the window).
+# (no simulator word, no composer, in the window).
 #
 # ⚠ NEITHER STARTS A PROGRAM. ase::variant_status is ase::casemode_status's
 # shape exactly: ase::sim_capabilities_path is reached only when the peek
@@ -6227,8 +6227,8 @@ proc ase::field_default {fd} {
 #
 # ⚠ ONE BODY FOR THE CAPTION RULE. THIS IS THE WHOLE POINT AND IT IS THE EASY
 # THING TO GET WRONG. The obvious implementation is a slot->caption table in
-# the refusal path, and it would have rotted the same day it landed: ⚖ R9
-# rulings A4 and A5 reword FOUR of these captions in the very commit that adds
+# the refusal path, and it would have rotted the same day it landed:
+# FOUR of these captions were reworded in the very commit that adds
 # this. So `ase::caption_of` is the ONLY place the rule -- the mode's relabel,
 # else the declared label, else the title-cased slot, plus the unit in
 # parentheses -- is written down, and every surface asks it.
@@ -8829,7 +8829,7 @@ proc ase::analysis_emit_check {sim row {state {}} {ai {}}} {
             # a text it cannot read has its own sentence already. The two are
             # compared AS DECIMALS (ase::si_cmp): `0.3u` and `300n` are one
             # number on paper and two binary doubles, and the simulator does
-            # not end on `tran 10n 300n 0.3u` (MEASURED by the second reader).
+            # not end on `tran 10n 300n 0.3u` (MEASURED).
             set _os [dict get $fd before]
             if {[dict exists $row $_os] && [dict get $row $_os] ne {} \
                 && ![regexp {\s} [string trim [dict get $row $_os]]]} {
@@ -19076,7 +19076,7 @@ proc ase::run_precheck {state} {
   # been rendered and the run directory prepared; this gate runs before any
   # artefact is read, deleted, rebuilt or written, which is the property item 8
   # asked for and the reason there is a precheck at all. The sentence is
-  # ase::sim_why's, rendered and never re-worded (ruling D5-4).
+  # ase::sim_why's, rendered and never re-worded.
   if {[dict get $p status] ne {ok}} {
     set msg "ase: REFUSED — [dict get $p why] Nothing was generated: no deck, no\
  raw, no log. Any files already in [ase::rundir $state] are from an earlier run."
@@ -20535,8 +20535,8 @@ proc ase::needs_eval {sim type id row facts opts {state {}}} {
       # one and got one. `lin 2` is the only value that silently halves, so the
       # rule fires on it alone and names the fix rather than the symptom.
       #
-      # ⚠ AND THE SENTENCE IS PER ANALYSIS, BECAUSE THE ARITHMETIC IS. ⚖ R9's
-      # ruling A1 took the arithmetic OUT of the field labels: `ac` and `sp`
+      # ⚠ AND THE SENTENCE IS PER ANALYSIS, BECAUSE THE ARITHMETIC IS. ⚖ An
+      # earlier change took the arithmetic OUT of the field labels: `ac` and `sp`
       # read `Number of points (2 gives ONE point)` while `noise` read
       # `(1 gives ONE point)`, so a user who opened both forms in one session
       # read a typo rather than two correct counts. Every form's label is now
@@ -25172,7 +25172,7 @@ proc ase::deck_file {state} {
 #
 # ⚠ WHY THE CARDS ARE BUILT AT NETLIST TIME AND NOT INSIDE render_deck.
 # Every card op_annot emits is ENTRY-RELATIVE: `deck`-based, rooted at the cell
-# you are standing in (ruling D2 / issue 0436). `ase::netlist` is the ONE path
+# you are standing in (issue 0436). `ase::netlist` is the ONE path
 # whose context guard proves the design IS the current schematic, so it is the
 # one place that precondition holds. Measured on this tree: standing in
 # `bandgap_opamp` and calling save_cards yields 103 cards rooted at the WRONG
@@ -26220,7 +26220,7 @@ proc ase::sim_named_path {backend} {
 # about a deck that does not carry it.
 #
 # ⚠ THE SENTENCES ARE MINTED IN ase::sim_why AND SAID THROUGH ase::sim_say
-# (ruling D5-4), never rendered here. The Simulators dialog reads back what was
+# (one place for a sentence), never rendered here. The Simulators dialog reads back what was
 # said; a sentence composed at a say-site cannot be read back, and row S4 greps
 # the comment-stripped file for exactly that construct.
 proc ase::op_tier_report {sim state netlist_text} {
@@ -27194,7 +27194,7 @@ proc ase::run_stale_msg {name} {
  them, save that $what (File > Save) and press Netlist and Run."
 }
 
-# ISSUE 1950, THE REPAIR PASS -- `Run` AFTER AN EDIT ON THE BENCH ITSELF. The
+# ISSUE 1950 -- `Run` AFTER AN EDIT ON THE BENCH ITSELF. The
 # card: "The same holds for edits made on the bench since the last netlist." A
 # netlist of the bench is of the sheet as the window holds it, so an unsaved
 # edit on the bench may or may not be in the netlist `Run` simulates; what
@@ -27335,7 +27335,7 @@ proc ase::run_elsewhere_why {dpath nl {win {}}} {
   }
   return {}
 }
-# ISSUE 1969, THE REPAIR PASS -- WHAT THIS SESSION KNOWS ABOUT A SAVE. The first cut
+# ISSUE 1969 -- WHAT THIS SESSION KNOWS ABOUT A SAVE. The first cut
 # compared file times alone, and said the line over a netlist that held
 # everything that was saved (edit the bench, Netlist and Run, File > Save, Run:
 # the design is netlisted from the window, so the time of its file proves
@@ -28355,7 +28355,7 @@ proc ase::design_trip_home {sheet path view parked {win {}}} {
 # way. The capture's own bracket in op_annot::save_cards covers the callers
 # that do not pass here.
 namespace eval ase { variable netlist_line_off 0 }   ;# issue 2194: >0 while an entry that writes its own line makes the netlist
-namespace eval ase { variable netlist_made 0 }       ;# issue 2194, the last pass: how many netlists ase::netlist_in_place has written
+namespace eval ase { variable netlist_made 0 }       ;# issue 2194: how many netlists ase::netlist_in_place has written
 proc ase::netlist_in_place {state cell} {
   ## issue 1948: the three writes that can fail for the run directory (it
   ## cannot be made, the old netlist cannot be deleted, the new one cannot be
@@ -28379,7 +28379,7 @@ proc ase::netlist_in_place {state cell} {
     if {$nlq} { catch {xschem log_action -suppress pop} }
     if {$nlrc} { return -options $nlopts $nlres }   ;# the engine's error whole: its code and its trace
     if {![file isfile $nl]} { error [ase::rundir_write_why $state "ase: netlist not produced: $nl"] }
-    incr ::ase::netlist_made   ;# the last pass: a netlist was written (ase::ui::do_run reads the count)
+    incr ::ase::netlist_made   ;# issue 2194: a netlist was written (ase::ui::do_run reads the count)
     catch {ase::op_cards_capture $state $nl}
     ## 1435: AND THE SAME BY-PRODUCT, FOR THE CIRCUIT'S OWN FACTS. This is the one
     ## `xschem netlist` in ASE-L and every arm of ase::netlist ends here, so this
@@ -29605,7 +29605,7 @@ proc ase::run_deck {state netlistfile {callback {}}} {
 # reds it alone.
 #
 # ⚠ AND THERE IS NO `dict size` CHECK ON THE META, DELIBERATELY -- A SABOTAGE IS
-# WHY. The first cut had one. The driver's verifier removed it and BOTH SUITES
+# WHY. The first cut had one. With it removed, BOTH SUITES
 # STAYED ALL PASS, which is this batch's definition of a line no row can defend.
 # Re-measured three ways before deleting it, because "no row fails" is a reason
 # to look rather than a verdict:
@@ -29895,7 +29895,7 @@ proc ase::run_log_footer {meta exitcode {stopped 0}} {
     set secs [expr {([clock milliseconds] - [ase::state_get $meta t0]) / 1000.0}]
     if {$secs < 0} { set secs 0.0 }
   }
-  ## ISSUE 1946, THE REPAIR PASS: A POINT THE USER STOPPED CLOSES WITH A WORD OF
+  ## ISSUE 1946: A POINT THE USER STOPPED CLOSES WITH A WORD OF
   ## ITS OWN (`stopped`; ase::campaign_state_stopped). Its simulator was ended,
   ## so the exit code is the kill's and says nothing; the index, the form and
   ## Campaign Results call that point stopped, and so does its log. THE TWO
@@ -29988,7 +29988,7 @@ proc ase::run_log_write {logpath meta data exitcode {stopped 0}} {
 #   which is the only thing `result_probe` parses. ngspice DOES emit
 #   `Warning from checkvalid: vector <name> is not available or has zero
 #   length` -- but on STDERR, where no reader in this tree looks. Measured
-#   by the driver on /usr/bin/ngspice, correcting this crew's first report
+#   on /usr/bin/ngspice, correcting the first report
 #   of "no warning at all": the defect is that nothing PARSEABLE is
 #   produced, not that ngspice is silent.
 #
@@ -34870,7 +34870,7 @@ proc ase::plot_mode_for_current {{mode invert}} {
 #                 own spelling, passed through verbatim
 #   {none}        nothing selected, or the read failed — the caller keeps its
 #                 pre-item-17 answer, the hierarchy position
-#   {many <n>}    two or more (ruling 2)
+#   {many <n>}    two or more
 #
 # ⚠ THE NAME IS NOT CASE-FOLDED HERE, and that is a decision. `browser_node_for`
 # (wave_viewer.tcl:9325) already matches each segment EXACT-first with a
@@ -38043,7 +38043,7 @@ proc ase::campaign_state_stopped {state} {
 # stop between two points) and when no campaign is under way.
 proc ase::campaign_stop {{session {}} {kill 1}} {
   variable campaign_live
-  ## THE REPAIR PASS: A POINT BEING RUN AGAIN IS STOPPED THE SAME WAY (the entry
+  ## A POINT BEING RUN AGAIN IS STOPPED THE SAME WAY (the entry
   ## whose `what` is `point` was passed over: the box that asks at the close
   ## promised a stop, stopped nothing and left the point's simulator running).
   dict for {tok e} $campaign_live {
@@ -39330,7 +39330,7 @@ proc ase::optexport_compose {state netlist_text sentinel} {
   ase::sim_apply_choice $sstate
   if {[ase::run_composes_registry $sim]} { ase::run_precheck $sstate }
   if {$netlist_text eq {}} {
-    ## issue 2194, the last pass: the export's netlist goes into a temp folder of the
+    ## issue 2194: the export's netlist goes into a temp folder of the
     ## export's own; its bare line `xschem netlist <that file>` is not written into the
     ## session log (given again it made that folder anew and left a file in it, of the
     ## sheet in front). The pick's record is no line, as it was no line of the export's.
@@ -40187,7 +40187,7 @@ proc ase::campaign_rerun {sim state netlist_text idx {session {}}} {
     catch {ase::campaign_rerun_undash $state $idx $pre}
     return -options $opts $r
   }
-  ## ISSUE 1946, THE REPAIR PASS: A POINT RUN AGAIN THAT A STOP INTERRUPTED IS A
+  ## ISSUE 1946: A POINT RUN AGAIN THAT A STOP INTERRUPTED IS A
   ## STOPPED POINT: not run, not failed. Its row says `-` (the results it held
   ## went when this run started, as for every run) and it is named as stopped.
   set rstopped [expr {[dict exists $r stopped] && [dict get $r stopped] ? 1 : 0}]
@@ -43448,7 +43448,7 @@ namespace eval ase::backend::ngspice {
   #      `Netlist line no. N:` above the closing line (how 45.2 names an
   #      undefined parameter, with no such word), else NOTHING. The first cut
   #      took whatever line came first there, and a note, a warning or a
-  #      printed row was then shown as the error (the second reader's find):
+  #      printed row was then shown as the error:
   #      a line is quoted only when it is one of the shapes named here;
   #   3. a line that ends in a colon is joined to the next line that is not
   #      empty (`Error on line 3 or its substitute:` and the line it means),
@@ -44859,7 +44859,7 @@ $_leg
     #
     # A CUT-OFF MAKES THE WHOLE ANSWER `known 0`, DELIBERATELY. Keeping the
     # half that was measured would mean either claiming 0 about a question
-    # nobody asked -- ruling D5-1's shape -- or handing every reader a known-1
+    # nobody asked -- a wrong number shown -- or handing every reader a known-1
     # answer with keys missing from it, which this section's own contract
     # forbids. `secs` is how long the user actually waited, so the sentence can
     # say it.
@@ -50924,7 +50924,7 @@ echo [::ase::effective_marker end]
   # `eval_opt()` (`src/frontend/inp.c`, the `seed=` branch) does
   # `int sr = atoi(token); if (sr <= 0) fprintf(cp_err, "Warning: Cannot convert
   # 'option seed=%s' to seed value, skipped!\n", token); else setseed`. MEASURED
-  # by the driver on BOTH binaries, one `trrandom` deck read twice per seed:
+  # on BOTH binaries, one `trrandom` deck read twice per seed:
   #
   #     1, 2147483647                 repeats; $rndseed is the seed
   #     0, -5, 2147483648, 3000000000,

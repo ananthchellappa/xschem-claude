@@ -337,7 +337,7 @@ namespace eval op_annot {
   ##               disagree about this device's model. NOT an under-emission —
   ##               a card IS emitted, under the deck's own spelling — but the
   ##               numbers it brings back were measured for a different device
-  ##               than the schematic claims, which is ruling D5-1's shape.
+  ##               than the schematic claims, which is a plausible wrong number.
   variable _acc
   if {![info exists _acc]} { set _acc {} }
   variable warnings
@@ -1702,8 +1702,8 @@ proc op_annot::db_current {cand} {
     ## against RUN 2's file while holding RUN 1's numbers. Guard G3b then
     ## answered "current" forever and the sheet repainted the previous run's
     ## numbers on every press of `6`, saying they were already loaded. That is
-    ## RULING D5-1 and invariant I3 -- "not the previous run's number" -- and
-    ## driver ruling 0900, every press re-consults the source.
+    ## invariant I3 -- "not the previous run's number" -- and
+    ## issue 0900, every press re-consults the source.
     ##
     ## So: when the attached path IS the path this surface would load itself,
     ## answer NOT CURRENT and let the caller re-attach. One read of a file that
@@ -2511,7 +2511,7 @@ proc op_annot::last_warnings {} {
 ##                    model, but the schematic line says a different model —
 ##                    because the enclosing symbol's `format=` does not pass that
 ##                    setting down. Nothing is missing; what is at stake is
-##                    ruling D5-1, the attribution of the numbers that appear.
+##                    the attribution of the numbers that appear.
 ##                    Do NOT fold it into the three above: they count silence,
 ##                    this counts a disagreement, and an aggregate would report
 ##                    a healthy walk as a broken one.
