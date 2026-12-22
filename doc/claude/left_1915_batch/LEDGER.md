@@ -8069,3 +8069,186 @@ bank and the issue stamps check out. One whole regression ran over the join (bel
   sweep of the test rows that read where the keyboard is (a survey, one shared helper, a first batch of suites),
   with a whole regression of its own. At this landing the three kits stood on that tree's landing branch as
   five commits and not yet on its main line.
+
+## The twelfth round's fourth batch, second half, eleventh landing: test rows that read where the keyboard is wait once and bounded, a command that failed is a comment as a whole, what four forms did reaches the session log, a form that was left leaves no line that opens it again, a drag let go while another tab was in front is given up, a Results window's pick ends with its window
+
+Twenty-four commits on the head `41075414a`, joined in the merge copy `/home/analog/g15j`: five of the test rows
+that read where the keyboard is (issue 2370), twelve of the session log's later part (issues 2371 to 2373), five
+of the held drag and the Results window's pick (issues 2318 and 2319), and two of papers by the driver. Every
+choice is a card of the live page of decisions, built on the driver's recommendation under the user's standing
+instruction of 11 December, for the user to overrule.
+
+- **A row reads where the keyboard is through one bounded wait** (`ab99eb3fa`, `178018703`, `d7bd8d488`,
+  `cca303d0a`, `f9768c7c0`; issue 2370; tests alone, no file of `src/`). The whole regressions of the night of 20
+  to 21 December were red in three suites, in two trees, at rows that read `[focus]` straight after a window was
+  made, raised or closed: on a loaded machine the window manager hands the keyboard over late. Each suite had got
+  a proc of its own. Now `tests/headless/scratch.tcl` holds one helper, `test_keyboard_where <widget>`: it waits,
+  bounded, for the widget the row expects and answers where the keyboard IS at the end, so that a keyboard that
+  stays elsewhere is still a red. The second reading found one HIGH: a row about where the PRODUCT gives the
+  keyboard back must still see a keyboard that went elsewhere first, and the wait hid it (measured on row `T4` of
+  the suite of issue 2196 with the hand-back held 600 ms). Hence a second way, `test_keyboard_first`: it waits
+  only while no window of xschem has the keyboard and answers the first widget that has it, right or wrong; with
+  a third argument it also waits through the widget the keyboard comes from. The closing read found one more
+  HIGH in the driver's own ruling (rows `MWf` and `S2200-K1` had been left on the first way on a detour that held
+  one of the product's two calls; with both held the old text was red and the new one green): both rows moved.
+  Three batches of suites took the helpers: the rows of class A of the issue file's survey, the readers of the
+  Command window's last line (they leave the line of a window's activation out), and the helpers that press a
+  real key on a canvas. A wait of a second or more is said in one `note:` line that no verdict rule reads. What
+  is left is the issue's Open (the readings that stand alone after the product's action; the loops suites
+  already have). Rulings `rulings15_KB.md` R1 to R30.
+- **A command that failed is a comment as a whole in the session log** (`5431fdd36`; issue 2371; Tcl). A menu
+  entry, a row of the Command palette or a line typed in the Command window whose command has several lines
+  raised an error: the log got the mark of a failed command before the first line and the later lines live. Given
+  again, such a log ended at the raise and ran nothing after it, or drew a wire the session never drew, and said
+  nothing. `log_comment_text {mark own}` is now the one maker of a command's comment for these writers and for
+  the port and the pipe, which had the cure each in a copy of its own.
+- **What four forms did reaches the session log** (`0a4c87b44`; issue 2372; Tcl and C). The sheet's own property
+  changed through its form (the key `q` with nothing selected), a text evaluated in Tools > `Execute TCL command`,
+  a search made in Tools > `Search` and a tick in `Visible layers` changed the session and left no line that
+  makes the change again. Each writes what it did now: `sheet_prop_write`, `tclcmd_log_begin` and
+  `tclcmd_log_end`, `property_search_line`, `select_layers_tick`; in the engine `log_sheet_prop_write()`, which
+  writes the same three lines (the undo point, the mark, the property) on the external editor's road.
+- **A form that was left, and a pick that is back with a thing in hand, leave no line that opens the form
+  again** (`d8aefcedc`; issue 2373; Tcl). The menu's entries that open a form or begin a placement wrote their
+  own command whatever came of it; given again the line stood at a form and waited for a person, or left a label
+  on the pointer with nobody at it. A form that was left now leaves the comment of a door that did nothing, and
+  a pick that is back with a thing in hand leaves no line: what is put down writes its own.
+- **The readings of these three and their repairs** (`9be522e12`, `f6c4209df`, `796056d92`, `36b233e28`,
+  `7b2bb4ce0`, `ce913bc4d`, `6578a1207`, `ac773aac7`, `6e35d99b8`). The second reading of the first two found
+  three HIGH (Execute TCL command wrote the text of ANOTHER window after a text that changed the tab in front; a
+  failed text whose last line ends in a backslash took the next live line of the log into its comment; a
+  carriage return inside a text is a line end for the replay and was none for the writers), three MEDIUM and two
+  LOW. The second reading of the third found two HIGH by the letter, both narrow (beside a separate schematic
+  window a replay acted on a selection the session had let go; a typed start that was armed, then a listed pick,
+  left the start armed at a replay), one MEDIUM, four LOW. What the repairs built:
+  - Execute TCL command logs its own text and is a typed text for the doors, through one writer with the Command
+    window's line (`typed_outcome_line`); through it an answered form writes its own line and a form that was
+    left is its comment; the answer of an ASE-L dialog keeps its own line.
+  - A door inside a typed line of several commands is placed by `door_typed_first`, so that the commands typed
+    before it are kept.
+  - No comment and no line of a result, of an error or of printed text takes the next line of the log: one blank
+    after a line that ends in an odd number of backslashes, in `log_comment_text` and in the engine's
+    `log_output()` (`src/util.c`, both branches); a carriage return ends a line for both as it does for the
+    log's reader.
+  - **The two typed doors take one press at a time between them** (`7b2bb4ce0`): a line of the Command window is
+    refused while a text of Execute TCL command is under way, and Evaluate while a line of the Command window is,
+    each with a sentence that names the cure. THIS TURNS what issue 2267 had measured and held with rows (a
+    second press through the other door was carried out); the driver ruled it by reading and learned of the
+    older rows from the builder. Issue 2267's sentences and rows `D6`, `D8`, `C1`, `C2` are turned, the user was
+    told in the next status, and the card says what the rule takes away. The closing read drove ten presses by a
+    real click, Shift-Return and Return: each refused with its sentence.
+  - Beside a separate schematic window a pick keeps its opening, and a pick that ended a typed start says so
+    (`36b233e28`); for a mark that an earlier start by its key left, Merge left and the pin's and the wire
+    label's form write no opening (`ce913bc4d`, `::menu_pick_opens_for_mark`; a probe of 108 scenarios in three
+    columns before it was built: nothing that was right turns).
+  - A reload answered No before a door that was given up is one declined comment with the commands before it
+    (`6578a1207`). Its cost, on the card: a wire typed before a move or copy answered "not now" and a door then
+    left is inside the comment.
+  - The sheet's own property form answered inside a typed text keeps the commands typed before it
+    (`ac773aac7`). The Search form's half of that ruling is NOT built (a card, with the cure as its option).
+  - The declined comment of a whole typed text is one line whatever its line ends (`6e35d99b8`): a carriage
+    return in it left a live line behind the comment at a replay, and a backslash at its end took the next line.
+    This last commit was read by the driver alone; the reader's second look at it was not run before the whole
+    regression.
+  Each repair had a closing read: the first pass's HOLDS WITH 1 (HIGH 1, narrow and new with the repair,
+  MEDIUM 3, LOW 5), the second pass's HOLDS WITH 1 (HIGH 0, MEDIUM 1, LOW 5); the last small passes hold with
+  LOW points, put right in the papers. Older faults
+  found on the way are cards and Limits, not built: a menu pick inside a typed line's wait is logged alone and
+  the typed line writes none; the palette's `Insert text` beside a separate window writes no line for the
+  selection it let go; at a replay with two windows a form closed with the pointer over the other window brings
+  that window in front and the log goes on there (kept for the user with the five proposals on the current
+  window). Rulings `rulings15_M.md` R1 to R147.
+- **A drag whose button came up while another tab or window was in front is given up** (`3a162e681`,
+  `9b92f9ad4`, with `44b4bcd64`; issue 2318; C, `src/callback.c` and one field in `src/xschem.h`). When code of
+  the program brought another tab or schematic window to the front before the button was let go, the tab of the
+  drag was left with a move under way and no button down: back in that tab the object followed the pointer and
+  the next click put it down. Now that tab gives the move up, as Escape does, before it carries out the
+  designer's next press, release or pointer step in it, and says so once; a selection box left the same way is
+  taken down. The second reading found one HIGH made by the first commit: the key `u` as the first step back took
+  back the edit made BEFORE the drag. Repaired: a key sets no give-up off. The last small pass leaves the
+  unselect box by its key alone. Older and not built, in the Limits and on a card: three things with the real
+  pointer in the tab that came to the front, and the unselect box's lost log line.
+- **The Results window's pick ends when that window goes, and with the tab or schematic window of its sheet**
+  (`65105adc2`, `bdde87505`, with `44b4bcd64`; issue 2319; Tcl, `src/rdw.tcl`, one line in `src/xschem.tcl`, and
+  two calls in `src/xinit.c`).
+  With the Cadence key file the keys `1`, `2` and `3` with nothing selected put a pick on the sheet; when the
+  window was closed while it ran, the next click on the sheet went to the pick, which built the window again.
+  The closing read of the repair found one MEDIUM at the first tab's close (the first tab is never deleted: its
+  sheet and another tab's change places): `rdw::pick_ctx_moved`, told by `swap_tabs()` and `swap_windows()`
+  before anything is exchanged, lets the pick follow its sheet among tabs and ends it among separate windows.
+  The reader looked for the same weakness in the Calculator's and ASE-L's picks and found none. Rulings
+  `rulings15_W.md` R1 to R43.
+- **Papers by the driver** (`2c4a1e53b`, `5de33fd89`): the stamps of issues 2372 and 2373 name the tree they
+  landed on (a stamp made in an item's copy named a commit of that copy); one more Limit each of issues 2373
+  and 2318; a paused pick at the first tab's close in issue 2319's file.
+
+## The join and the joined runs in the merge copy (22 December, 01:01 to 02:23)
+
+- **The picks.** Twenty-two commits of the items were picked onto `41075414a` in three goes (eighteen, two, two),
+  with the two commits of papers between and after. Conflicts only in `doc/claude/issues/NUMBERING.md` (four
+  picks: the landed text kept, each held number's paragraph replaced by the commit's taken one) and in
+  `tests/run_regression.tcl` (two picks: the registration blocks joined as a union). After the last pick: the
+  build, the registration lists (632 and 626 entries, six more each than at the head before), the quiz bank
+  (656 questions, four more) and the issue stamps check out.
+- **A slip of the driver's at the picks, caught and undone.** At the first conflicted pick the driver resolved
+  `NUMBERING.md` by hand and missed that the registration list was in conflict too; the continue failed, and the
+  pick script then took the pick still in progress for the next commit: it committed the first under the second's
+  name in its output and started the third without the second. The pick was aborted in the driver's own scratch
+  copy, the top commit checked against the builder's, and the script written again: it refuses to start beside a
+  pick in progress or in a copy that is not clean, and checks after every pick that the top commit carries the
+  picked commit's subject.
+- **The first joined run** (01:01 to 01:43, on eighteen picks): the 42 suites the picks touch and five
+  neighbours (`test_snprintf_fmt_1608`, `test_startup_quiz`, `test_home_isolation`, `test_issue_stamp`,
+  `test_op_annot`) on three arms, one start at a time. 141 runs: 133 pass, 5 skip (the arm with no display of
+  five suites that are the display's), 3 fail: `test_issue_stamp` on its three arms, at the two stamps made in
+  an item's copy, which were set after the last picks.
+- **The second joined run** (01:44 to 02:21, on twenty picks): the 82 suites that name one of the typed doors'
+  procs, on the arm with a session log. 80 pass. `test_ciw_autocomplete` gave no result line (it is not
+  registered and prints no banner; the same at the head before the join). `test_nolog` failed in three rows: it
+  is the smoke of `--nolog`, and the driver ran it with a session log, the opposite of its premise; it is not
+  registered and the range does not touch it.
+- **The scan** of every commit of the join for a suite name of the other tree, a role label in a comment or a
+  suite, and a path outside the tree: the flagged lines were read one by one; none is one.
+- **Not run before the whole regression, the driver's choice (a card):** a third joined run of the suites the
+  last two picks touch (each was green on three arms in its builder's copy, and both picks were clean); the
+  suites that name `wviewer::open` as a set of their own (24 of them ran in the first run); the reader's second
+  look at the last one-line repair (`6e35d99b8`), which ran after the landing.
+- **The load guard of the driver's single test starts stood at 22 instead of 14** from 23:29 on 21 December
+  to 02:23 on 22 December, on the user's word: other sessions' work held the one-minute load at 15 to 22 and
+  three queues of single tests slept behind the guard. The whole regression was never part of it.
+
+## The whole regression over the join, and the landing (22 December)
+
+- **One whole run, green, alone** (`results.960328.log`, 02:25:15 to 04:06:36, 6081 s, 1262 cases, 1261
+  blocks, 0 counted lines, 1097 skips, two lanes, no live-peer or in-use line; the display arm on a private
+  Xvfb). No other session's whole regression was live before it started. The simulator's staged build was the
+  same file from the run's start to its end: its checksum was read at both, and the session that builds it held
+  its install until the run was over.
+- **The skips against the last green run, by name** (1090 to 1097): two lines gone and nine new. The two gone
+  are two of the nine with more rows in them. The seven others are lines of this landing's six new suites: on
+  the arm with no display the rows that need one (one line each of issues 2370, 2371, 2372, 2373, 2318 and
+  2319), and on the display arm the two rows of issue 2370's suite that read the helper's answer where there is
+  no display. No row that ran before is skipped now. The twelve cases more than the last run's 1250 are the six
+  suites this landing registers, on both arms.
+- **The landing:** the user's tree was fast-forwarded from `41075414a` to `5de33fd89` at 04:07 on 22 December
+  (24 commits) and rebuilt there (the binary has the size of the gated copy's; started once off screen).
+- **The simulator's build changed three minutes after the run** (04:08:27 to 04:08:30; by its session's word a
+  message a Verilog-A module issues in its set-up now prints once per analysis). The whole regression has not
+  run on the new build. Instead, the driver's choice (a card): the fourteen registered suites that name `osdi`
+  or a Verilog-A file, on the arm with no display and on a display, at the landed head on the new build:
+  28 runs, all pass (04:09 to 04:16). The suite of the features switch, run once more with its output kept,
+  skips no row: it needs the build that answers `--features`, so the runs were on the installed build.
+- **What the driver learned in this landing.**
+  - Before ruling a refusal, or any change of what a door does, grep the landed issue files and the suites for
+    a row that holds the opposite. The rule "one press at a time between the two typed doors" was ruled by
+    reading; issue 2267 had measured the other behaviour and held it with four rows, and the driver learned of
+    them from the builder. The rule was kept, the rows and the issue's sentences were turned, and the user was
+    told with a card that says what the rule takes away.
+  - A line ruled in by reading is tried in a probe over every scenario that is right today before it is built
+    (the opening a pick writes for a mark: 108 scenarios in three columns, nothing that was right turned).
+  - A builder that hands back while a queue of its own still sleeps behind the load guard names the queue and
+    its process ids in the first line of its hand-back; a brief says so.
+  - A pick script checks for a pick in progress before it starts and the picked commit's subject after.
+- **What follows:** the look cards of this landing; the patch for the private tree with issues 2370 to 2373,
+  2318 and 2319; the third pass of the session log's later part (issue 2374, its number held). No kit waited
+  in that tree at this landing.
