@@ -2938,7 +2938,7 @@ if {[info exists ::has_x] && [info commands winfo] ne {}} {
   toplevel .rg6ase ; wm geometry .rg6ase 300x120+10+200
   entry .rg6ase.e ; pack .rg6ase.e
   update ; focus -force .rg6ase.e ; update
-  set rg6focus0 [focus]
+  set rg6focus0 [test_keyboard_where .rg6ase.e]
   catch {ase::run_deck $rg1st $rg1nl}
   update
   set rg6above 0

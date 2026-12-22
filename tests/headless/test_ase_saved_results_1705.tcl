@@ -1801,7 +1801,7 @@ if {[info exists ::has_x] && [info commands winfo] ne {}} {
   group SVR41 {
     focus -force $top
     update
-    set parked [focus]
+    set parked [test_keyboard_where $top]
     $top.mb.results invoke [ase::ui::lbl_rsave_menu]
     update
     set W $top.rsave
@@ -2014,7 +2014,7 @@ if {[info exists ::has_x] && [info commands winfo] ne {}} {
   group SVR50 {
     focus -force $top
     update
-    set f0 [focus]
+    set f0 [test_keyboard_where $top]
     set ::echoes {}
     ase::result_sel_note $DK [file join $DROOT FIRST dcell_ase.raw]
     ase::ui::result_view_changed $DK

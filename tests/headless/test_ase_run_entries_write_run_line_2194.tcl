@@ -352,9 +352,17 @@ proc t_part {text} {
   }
   return $o
 }
+# (the line that says which window became active, `window <n> activated: <name>`, is written
+#  when the window manager hands the keyboard over, and on a loaded machine that can be after
+#  the row's own line: it is no line of what a row did, and is left out of both readings)
+proc t_ciw_own {} {
+  set o {}
+  foreach x [split [string trim [.ciw.l.t get 1.0 end]] "\n"] { if {![regexp {^window [0-9]+ activated: } $x]} { lappend o $x } }
+  return $o
+}
 proc t_ciw_last {} {
   set l {}
-  foreach x [split [string trim [.ciw.l.t get 1.0 end]] "\n"] { if {[string trim $x] ne {}} { set l $x } }
+  foreach x [t_ciw_own] { if {[string trim $x] ne {}} { set l $x } }
   return $l
 }
 set SIM $gtop.mb.sim
@@ -412,7 +420,7 @@ t_mark
 set r [t_inv [ase::ui::lbl_netlist_and_run]] ; t_settle 700
 set made13 [file exists $nlf13]
 set run13 [t_running]
-set last13 [string match {*pz analysis cannot run*} [join [lrange [split [string trim [.ciw.l.t get 1.0 end]] "\n"] end-3 end] |]]
+set last13 [string match {*pz analysis cannot run*} [join [lrange [t_ciw_own] end-3 end] |]]
 set stx [ase::session_state $gkey]
 dict set stx analyses $an13
 dict set stx options $op13

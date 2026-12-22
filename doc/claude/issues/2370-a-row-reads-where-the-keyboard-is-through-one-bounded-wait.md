@@ -82,6 +82,12 @@ lists of `tests/run_regression.tcl` (rows below).
 (the table under "The first batch"). In each the row's name, its expected value and
 the number of checks are as they were.
 
+**A second batch** (the table under "The second batch"): the four suites that take the
+Command window's last line, or count its lines, leave the activation line out; two rows
+of `test_rdw_keys_1245` and the first readings of before-against-after rows read
+through `test_keyboard_where`. Row names, expected values and numbers of checks are as
+they were there too.
+
 **One paragraph for a test writer** in `doc/claude/TEST_LESSONS.md`, section 3.
 
 ## What the helper is not for
@@ -94,8 +100,12 @@ the number of checks are as they were.
    `test_keyboard_first` is that wait for every suite. For a before-against-after
    row the helper fits the FIRST reading alone, with the widget the row's own
    `focus -force` named: the comparison then starts from a settled keyboard and nothing
-   that moves later is hidden. This change did that only where the row itself compares
-   that first reading with one widget.
+   that moves later is hidden. The first batch did that only where the row itself
+   compares that first reading with one widget; the second batch did it for the rows
+   whose first reading follows straight on the row's own `focus -force` and `update`.
+   Without it such a row fails two ways under a late hand-over: red on a product that
+   is right when the keyboard comes between its two readings, and green on a product
+   that is wrong when both readings come before it ("no window" against "no window").
 2. **A row that compares every line the Command window gained since a mark, its last
    line, or a count of its lines.** A late hand-over writes `window <n> activated:
    <name>` there (`notify_window_active`, `src/ciw.tcl`), and no wait for a widget keeps
@@ -116,19 +126,20 @@ and put in one class:
 | C | inside a helper that answers a box or presses a key (it gives or waits for the keyboard, then sends the key), a reader used by such helpers or by a diagnostic alone, or the suite's own subject or control | 267 | 101 |
 | N | no reading of a hand-over: a comment, a message's text, a literal in a text check, `focus -lastfor` (Tk's own note of a top-level), a move inside a form that holds the keyboard (Tab, a button's `invoke`) | 55 | 21 |
 
-The lines of class A are in the eleven suites of the first batch and were moved, but
-for the rows `E` and `E6` of `test_rdw_keys_1245` (they read the keyboard at once after
-their own `focus -force` into the pane), which wait.
-The classes Aw, B, C and N were left, with the exceptions named under "The first
-batch". Four suites were classified from the lines' own text and a few looks, not line
-by line with what stands around each: `test_rdw_keys_1245`, `test_wave_viewer`,
+The lines of class A are in the eleven suites of the first batch and in
+`test_rdw_keys_1245` (its rows `E1` and `E6`, in the second batch), and were moved.
+The classes Aw, C and N were left; of class B the first readings named under "The second
+batch" were moved, and the readings named under "The first batch". Four suites were
+classified from the lines' own text and a few looks, not line by line with what stands
+around each: `test_rdw_keys_1245`, `test_wave_viewer`,
 `test_fullscreen_own_window_2345` and `test_fullscreen_step_leaves_no_guard_2351`
 (their subject is where the keyboard lands; their readings after a fixed pause are
 counted in class C).
 
-The same moment by another road (class D; none was changed): rows over the Command
-window's lines. `/usr/bin/grep -n -E '\.ciw\.l\.t get' tests/headless/test_*.tcl` named
-78 lines in 47 suites that day. Most search a sentence or keep lines by a pattern, and a
+The same moment by another road (class D; the first four suites of the list below were
+cured in the second batch): rows over the Command window's lines.
+`/usr/bin/grep -n -E '\.ciw\.l\.t get' tests/headless/test_*.tcl` named 78 lines in 47
+suites that day. Most search a sentence or keep lines by a pattern, and a
 late activation line cannot fall into those. Read as exposed, because they take the
 last line, a count of lines, the line under a typed line, or compare the text before
 with the text after:
@@ -184,6 +195,75 @@ the three rows are red under it, with it green.
 Where a row's list holds other live readings (the current window, the window in front)
 the keyboard is read first, into a variable, so that those are read after the wait as
 they were read after the `update`.
+
+## The second batch
+
+| suite | rows | what reads differently now |
+|---|---|---|
+| `test_run_key_log_line_2125` | `L2`, `R3` | `t_ciw_last`, the Command window's last line with text, leaves the activation line out |
+| `test_ase_run_entries_write_run_line_2194` | `WA2194-L2`, `WA2194-L5c`, `WA2194-L13` | `t_ciw_last`, and the last four lines `WA2194-L13` takes, over a reader `t_ciw_own` that leaves the activation line out |
+| `test_execute_tcl_dialog_one_press_at_a_time_2267` | `C1` to `C3`, `N1`, `N3`, `P1` to `P3` | `ciw_last` leaves the activation line out |
+| `test_ase_run_key_refused_keyboard_2068` | `J5`, `J7`, `J8` | `t_ciw_lines`, the count the rows wait on, and `t_ciw_last`, over a reader `t_ciw_own` that leaves the activation line out |
+| `test_rdw_keys_1245` | `E1`, `E6` | the text pane, right after the row's own `focus -force` into it |
+| `test_ase_saved_results_1705` | `SVR41`, `SVR50` | the reading before the form is opened (`SVR41` compares it with "some window" and names it as the widget the keyboard comes from); the first of the two readings of `SVR50` |
+| `test_calc_pick` | `PG27` | the Calculator's buffer, right after the row's own `focus -force` into it |
+| `test_start_offer_not_given_up_2290` | `S2290-B11` | the list of the row's own window, before the box is asked for |
+| `test_ase_campaign_stop_and_front_1946` | `F1` | the first of the row's two readings |
+| `test_ase_campaign_stop_entries_1965` | `D7`, `D12` | the same |
+| `test_ase_campres_other_window_after_campaign_2088` | `W2088-P7`, `W2088-P8`, `W2088-P11` | the same; the keyboard is read before the windows' order and the window's place |
+| `test_ase_core` | `RG6` | the same |
+| `test_wave_subwindows` | `SWA7` | the same |
+
+Every line of this batch follows the row's own `focus -force` and `update` and reads by
+the first way, `test_keyboard_where`, with the widget that `focus -force` named. None
+reads a hand-over of the product's. A row that reads twice keeps its second reading as
+it was.
+
+How each was seen red on the text before, with no load made:
+
+- **The four suites over the Command window** ran with the product's own proc writing
+  the activation line at the row's reading (`notify_window_active`, with a window name
+  of the probe's). Each was red before in the rows named and is green now, but for two
+  rows that were green before too: `J5` counted that line into the number it waits on
+  and was green by it, and `WA2194-L13` searches its sentence in the last four lines,
+  where one line more did not push it out. Both read through the same readers now.
+  With the sentence of the refusal changed in the product at run time, `J7` and `J8`
+  are red in the new text.
+- **A reading compared with one widget** (`E1`, `E6`, `SVR41`, `PG27`, `S2290-B11`)
+  ran with every reading of the keyboard answering "no window" for 700 ms from the
+  row's reading on: red before, green now.
+- **The first of two readings that a row compares** (`F1`, `D7`, `D12`, `W2088-P7`,
+  `W2088-P8`, `W2088-P11`, `RG6`, `SVR50`, `SWA7`) is not seen red that way: both
+  readings fall into the 700 ms, the row compares "no window" with "no window" and is
+  green before and now. A row that is green there holds nothing: with
+  `ase::ui::camp_front` changed at run time to take the keyboard, `F1` stayed green
+  in the old text under that window and is red in the new. These rows ran with the
+  FIRST reading alone answered "no window", a hand-over that comes between the row's
+  two readings: each is red before and green now.
+
+Not moved, and why:
+
+- The other readings of class B that stand alone after the product's action and say
+  "the keyboard is still where it was" or "is not in this widget"
+  (`test_ase_run_key_minimized_ciw_2013`, `test_ase_run_says_no_netlist_1984`,
+  `test_form_stays_above_2272`, `test_info_window_keeps_keyboard_in_sheet_2340`,
+  `test_run_from_session_keeps_windows_2122`, `test_plot_join_keeps_keyboard_2336`,
+  `test_noise_other_doors_2148`, `test_ase_viewer_keys_2220`,
+  `test_wave_selected_to_schematic_2335`, `test_wave_close_tab_asks_2306`,
+  `test_yes_writes_named_device_2281`, `test_level_file_of_another_session_1999`,
+  `test_limits_line_in_form_2167`, `test_rdw_help`, `test_wave_viewer`, and the readers
+  of `test_ase_run_key_refused_keyboard_2068`): a wait for one widget lets a keyboard
+  pass that went away and came back.
+- A first reading that follows no `focus -force` of the row's own
+  (`test_ase_campres_above_form_after_point_2087`, `test_put_down_selects_2303`,
+  `test_insert_text_while_a_form_waits_2349`,
+  `test_same_cell_refusal_where_you_look_2348`,
+  `test_door_refuses_while_another_command_waits_2110`,
+  `test_way_down_busy_other_reason_2172`): the row names no widget to wait for.
+- The second readings (`F3` of `test_ase_status_bar_says_it_1948`, `R0f` of
+  `test_calc_refusal_ciw`, `S2200-K2` of `test_ctrl_w_asks_while_bench_runs_2200`, the
+  reading after the box in `S2290-B11`), and `PG2` of `test_calc_pick`, which allows
+  two widgets.
 
 ## Limits
 
@@ -273,19 +353,23 @@ itself; without a display `K0`, `S0`, `K7`, `K8`, `S7` and `H1` run.
 
 ## Open
 
-1. **The lines of class B.** What would make each kind safe: for a
-   before-against-after row, the keyboard settled through the helper before the FIRST
-   reading, with the widget the row's own `focus -force` named (the second reading as
-   it is); for "in no window" and "not in this widget", a wait of the row's own that
-   lets only the reading it does not expect pass, as rows `K7` and `K9` of the suite of
-   issue 2227 do. None of these was changed but the first readings named above.
+1. **The lines of class B that are left** (the list under "The second batch"). The
+   first readings that follow the row's own `focus -force` are settled through the
+   helper now. What would make the other kinds safe: for a reading that stands alone
+   after the product's action ("still where it was", "not in this widget", "in no
+   window"), a wait of the row's own that lets only the reading it does not expect
+   pass, as rows `K7` and `K9` of the suite of issue 2227 do; for a first reading that
+   follows no `focus -force` of the row's own, the row gives the keyboard a place
+   first. None of these was changed.
 2. **The lines of class Aw** wait in loops of their own. Each could read through the
    helper as a pure replacement; none needs it.
-3. **The rows over the Command window's lines** (class D above): the suites read as
-   exposed, and the road that was not classified.
+3. **The rows over the Command window's lines** (class D above): the last four suites
+   of the list read as exposed (`test_setprop_not_taken_said_2062`,
+   `test_ciw_autocomplete`, `test_unworked_text_said_1972`,
+   `test_one_level_netlist_says_it_2094`), and the road that was not classified.
 4. **The suites classified from their lines alone** (the survey's last paragraph): a
-   later change reads them line by line; the rows `E` and `E6` of `test_rdw_keys_1245`
-   wait for it.
+   later change reads them line by line. Of `test_rdw_keys_1245` the rows `E1` and
+   `E6` were moved; its other readings were not read one by one.
 5. **The three earlier repairs keep their own procs.** Moving `kbd_settles` of
    `test_check_and_save` to the helper would be a pure replacement; it was not done
    here.

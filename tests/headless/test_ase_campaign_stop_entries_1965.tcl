@@ -762,7 +762,7 @@ if {![info exists ::has_x] || [info commands winfo] eq {}} {
     set o [list [t_above $RES $DW]]
     ## the raise of Campaign Results leaves the keyboard where it is
     catch {focus -force $gtop} ; update
-    set fw [focus]
+    set fw [test_keyboard_where $gtop]
     lappend o [list [t_ans ase::ui::campres_front $gkey] [expr {[focus] eq $fw}]]
     ## D8: the user puts Campaign Results behind by hand (a click on the schematic
     ## window raises it): it stays behind...
@@ -809,7 +809,7 @@ if {![info exists ::has_x] || [info commands winfo] eq {}} {
     global RES DW gw gtop gkey
     set o [list [t_above $gw $DW] [t_above $RES $DW] [t_stopstate] [t_over $gw.btns2.stop]]
     catch {focus -force $gtop} ; update
-    set fw [focus]
+    set fw [test_keyboard_where $gtop]
     lappend o [list [t_ans ase::ui::campres_front $gkey] [expr {[focus] eq $fw}] [t_over $gw.btns2.stop]]
     raise $DW ; update
     lappend o [t_above_still $gw $DW] [t_above_still $RES $DW]

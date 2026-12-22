@@ -667,16 +667,28 @@ check "J4 two tabs, the bench's and another sheet's, each with a line of its own
  the label reads its line, neither tab is left marked and each record holds its own line" \
   $j4 [list 1 [list $cv2 1 1] 1 $JAFT $cv2 $LB [list [list 1 0 $LB] [list 1 0 $LA]]]
 
+## the Command window's lines as the rows read them: the line that says which window became
+## active (`window <n> activated: <name>`) is written when the window manager hands the
+## keyboard over, and on a loaded machine that can be between a row's count and its answer,
+## or after the answer: it is no line of what a row did, and is neither counted nor the last
+proc t_ciw_own {} {
+  set o {}
+  foreach l [split [string trimright [.ciw.l.t get 1.0 end]] "\n"] { if {![regexp {^window [0-9]+ activated: } $l]} { lappend o $l } }
+  return $o
+}
+proc t_ciw_lines {} { return [llength [t_ciw_own]] }
+proc t_ciw_last {} { return [lindex [t_ciw_own] end] }
+
 ## J5: the run key typed in the OTHER tab during the bench's run, a box up
 t_say_both
 set box [t_jbox]
 set tf [t_tab_front $cv2]
-set n0 [llength [split [.ciw.l.t get 1.0 end] "\n"]]
+set n0 [t_ciw_lines]
 event generate $cv <Control-Mod1-Shift-KeyPress-R> ; update
 event generate $cv <Control-Mod1-Shift-KeyRelease-R> ; update
-set ans [t_until [list expr "\[llength \[split \[.ciw.l.t get 1.0 end\] \"\\n\"\]\] > $n0"] 8000]
+set ans [t_until [list expr "\[t_ciw_lines\] > $n0"] 8000]
 update
-set said [lindex [split [string trimright [.ciw.l.t get 1.0 end]] "\n"] end]
+set said [t_ciw_last]
 set aft [t_jafter $cv 1]
 set j5 [list $box $tf $ans [lrange $aft 2 end] [xschem get drw_front_win] [t_lbl] [t_tabs_read $cv2 $cv] [expr {[ase::ui::run_busy $gkey] ne {}}]]
 catch {destroy $gtop.confirm} ; update
@@ -695,8 +707,6 @@ check "J5 the run key typed in the OTHER tab while the bench's run is under way,
 ## join: the bench's tab came in front and the entry was asked of the bench (Netlist and
 ## Run: `a simulation is already running`, and with no run under way it started one; Show
 ## in Signal Browser: the bench's browser came up).
-proc t_ciw_lines {} { return [llength [split [string trimright [.ciw.l.t get 1.0 end]] "\n"]] }
-proc t_ciw_last {} { return [lindex [split [string trimright [.ciw.l.t get 1.0 end]] "\n"] end] }
 set NOSESS {other.sch' is not under a registered library}
 set j78 {}
 foreach door {ase::ui::run_for_current ase::show_in_browser_for_current} {

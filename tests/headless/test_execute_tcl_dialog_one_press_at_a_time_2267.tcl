@@ -358,9 +358,14 @@ proc t_until {cond {ms 5000}} {
   }
 }
 # the Command window's pane: its last line
+# (the line that says which window became active, `window <n> activated: <name>`, is written
+#  when the window manager hands the keyboard over, and on a loaded machine that can be after
+#  the row's own line: it is no line of what a row did, and is left out here)
 proc ciw_last {} {
   if {![winfo exists .ciw.l.t]} { return - }
-  return [lindex [split [string trim [.ciw.l.t get 1.0 end]] \n] end]
+  set own {}
+  foreach l [split [string trim [.ciw.l.t get 1.0 end]] \n] { if {![regexp {^window [0-9]+ activated: } $l]} { lappend own $l } }
+  return [lindex [split [string trim [join $own \n]] \n] end]
 }
 # a line entered in the Command window while an inner door's text waits by itself, and then
 # that text let go (step nestciw): {ciw, the pane's last line, the Command window's own kept

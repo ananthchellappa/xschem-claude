@@ -2530,7 +2530,7 @@ group PG27 {
     set top9 [list [pg27_stack $cv] [pg20_calcprev]]
     catch {focus -force .calc.buf}
     update
-    set kb9 [focus]
+    set kb9 [test_keyboard_where .calc.buf]
     pcall rdw::pick_end
     update
     set mid9 [list [pcall rdw::pick_running] [pcall calc::pick_running] [pcall calc::pick_id] \

@@ -653,7 +653,7 @@ if {![info exists ::has_x] || [info commands winfo] eq {}} {
     set o [list [t_above $gw $DW]]
     ## F5: the raise of the form leaves the keyboard where it is
     catch {focus -force $gtop} ; update
-    set fw [focus]
+    set fw [test_keyboard_where $gtop]
     lappend o [list [t_ans ase::ui::camp_front $gkey] [expr {[focus] eq $fw}]]
     ## F2: the user puts the form behind by hand (a click on the schematic
     ## window raises it); the next point does not bring the form back

@@ -1635,12 +1635,19 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   the bound (the detour rows `K7` and `K9` of `test_replayed_quit_box_takes_keyboard_2227`
   keep red, section 5). There the helper is for the FIRST reading alone, with the widget
   the row's own `focus -force` named, so that the comparison starts from a settled
-  keyboard; the second reading stays as it is. (2) A row that compares EVERY line the
+  keyboard; the second reading stays as it is. (A probe that answers "no window" for a
+  fixed time does not show such a row red: both readings fall into it, the row compares
+  nothing with nothing, and it is green even on a product that takes the keyboard. Make
+  the FIRST reading alone late.) (2) A row that compares EVERY line the
   Command window gained since a mark, its last line or a count of its lines: a late
   hand-over writes `window <n> activated: <name>` there (`notify_window_active`,
   `src/ciw.tcl`), and no wait for a widget keeps that line out; such a row leaves the
   line out by its own pattern (`pane` in
-  `test_replay_door_asks_once_over_unsaved_work_2240`) or counts the sentence it is about.
+  `test_replay_door_asks_once_over_unsaved_work_2240`; `t_ciw_own` in
+  `test_ase_run_key_refused_keyboard_2068`, where the count of lines leaves it out too)
+  or counts the sentence it is about. To see such a row red without a loaded machine,
+  let the product's own proc write the line at the row's reading
+  (`notify_window_active 99 <name>`, the product's note of the last window put back).
   The helper's own rows are `tests/headless/test_keyboard_where_2370.tcl`; which of them a
   changed helper turns red is in issue 2370. **And a row "the keyboard is in W" fences the
   product's own call only where nothing else brings the keyboard to W**: the window

@@ -4471,7 +4471,7 @@ if {[info exists ::has_x] && [info commands winfo] ne {}} {
   update
   focus -force $vdrw
   update
-  set foc0 [focus]
+  set foc0 [test_keyboard_where $vdrw]
   set stk0 [wm stackorder .]
   swa_gap
   lassign [swa_zone_px 2] zx zy

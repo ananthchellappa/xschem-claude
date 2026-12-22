@@ -2515,7 +2515,7 @@ if {[rdw::have_tk]} {
   set E_START [rdw::pick_start]
   set E_RUN0  [rdw::pick_running]
   focus -force .rdw.p.t ; update
-  set E_FOCUS [focus]
+  set E_FOCUS [test_keyboard_where .rdw.p.t]
   set E_BOUND [expr {[bind .rdw <Key-Escape>] ne {} ? 1 : 0}]
 
   check {E1 the mode is live and the KEYBOARD IS IN THE TEXT PANE - the state the whole window exists to reach} \
@@ -2586,7 +2586,7 @@ if {[rdw::have_tk]} {
   set E6_STACK [list $E6_START $E6_ARM [rdw::pick_running] [e6_sodup] [e6_press] \
                      [expr {[e6_sodprev] eq [concat $KX_OWN [list $E6_DESTROY]] ? {this mode's} : [e6_sodprev]}]]
   focus -force .rdw.p.t ; update
-  set E6_KB0 [focus]
+  set E6_KB0 [test_keyboard_where .rdw.p.t]
   event generate .rdw.p.t <Key-Escape> ; update
   set E6_MID [list [rdw::pick_running] [e6_sodup] [e6_press] \
                    [expr {[e6_sodprev] eq [concat $KX_FREE [list $E6_DESTROY]] ? {the editor's} : [e6_sodprev]}] \

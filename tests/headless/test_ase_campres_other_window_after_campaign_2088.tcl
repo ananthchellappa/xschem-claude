@@ -162,7 +162,7 @@ if {!$GUI} {
                 wm iconify $top2.campres ; update
                 t_until {expr {[wm state $::top2.campres] eq {iconic}}} 3000
                 raise $::gtop.camp ; focus -force $::gtop.camp ; update
-                set st0 [wm stackorder .] ; set f0 [focus]
+                set f0 [test_keyboard_where $::gtop.camp] ; set st0 [wm stackorder .]
                 set c [campaign]
                 set p7 [list $nt $c [wm state $top2.campres] [winfo exists $top2.campres.tv] [expr {[xid $top2.campres] eq $id0}] [expr {[wm stackorder .] eq $st0}] [expr {[focus] eq $f0}]]
                 wm deiconify $top2.campres ; update
@@ -177,7 +177,7 @@ if {!$GUI} {
             # moved back in, by the rule of every Campaign Results that grows)
             wm geometry $top2.campres +40+0 ; update
             raise $::gtop.camp ; focus -force $::gtop.camp ; update
-            set g0 [place $top2.campres] ; set f0 [focus]
+            set f0 [test_keyboard_where $::gtop.camp] ; set g0 [place $top2.campres]
             set others {}
             foreach w [wm stackorder .] { if {[string match $top2* $w] || [string match $top3* $w]} { lappend others $w } }
             set c [campaign]
@@ -224,7 +224,7 @@ if {!$GUI} {
             t_until [list winfo exists $::gtop.campres.none] 5000
             wm geometry $::gtop.campres +60+0 ; update
             set id0 [xid $::gtop.campres] ; set g0 [place $::gtop.campres]
-            raise $::gtop.camp ; focus -force $::gtop.camp ; update ; set f0 [focus]
+            raise $::gtop.camp ; focus -force $::gtop.camp ; update ; set f0 [test_keyboard_where $::gtop.camp]
             set c [campaign]
             check "W2088-P11 the pressing window's own Campaign Results opened before any campaign ran: after RUN CAMPAIGN it is the same window, holds the table of the file, stands where it stood, and the keyboard is where it was (the campaign; a table; the same window; its rows are the file's; its place; the keyboard)" \
                 [list $c [winfo exists $::gtop.campres.tv] [expr {[xid $::gtop.campres] eq $id0}] \

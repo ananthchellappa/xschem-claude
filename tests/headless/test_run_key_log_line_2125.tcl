@@ -83,9 +83,12 @@ proc t_lines {text} {
                       + 100 * [regexp -all -line {^ase::ui::run_for_current( \S+)?$} $text]}] \
                [regexp -all -line {^# refused: ase::ui::run_for_current( \S+)?$} $text]]
 }
+# (the line that says which window became active, `window <n> activated: <name>`, is written
+#  when the window manager hands the keyboard over, and on a loaded machine that can be after
+#  the row's own line: it is no line of what a row did, and is left out here)
 proc t_ciw_last {} {
   set l {}
-  foreach x [split [string trim [.ciw.l.t get 1.0 end]] "\n"] { if {[string trim $x] ne {}} { set l $x } }
+  foreach x [split [string trim [.ciw.l.t get 1.0 end]] "\n"] { if {[string trim $x] ne {} && ![regexp {^window [0-9]+ activated: } $x]} { set l $x } }
   return $l
 }
 

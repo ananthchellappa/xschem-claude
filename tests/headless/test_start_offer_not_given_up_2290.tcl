@@ -868,7 +868,7 @@ group B {
         toplevel .kb ; listbox .kb.lb ; pack .kb.lb ; .kb.lb insert end one two
         wm geometry .kb +40+40 ; update ; pause 300
         focus -force .kb.lb ; update ; pause 300
-        set kb0 {} ; catch {set kb0 [focus]}
+        set kb0 {} ; catch {set kb0 [test_keyboard_where .kb.lb]}
         rename ::tk_messageBox ::s_standin_box ; rename ::s_real_box ::tk_messageBox
         rename ::tk::SetFocusGrab ::s_real_sfg
         proc ::tk::SetFocusGrab {args} { set r [uplevel 1 [linsert $args 0 ::s_real_sfg]] ; catch {focus -force .kb.lb} ; return $r }
