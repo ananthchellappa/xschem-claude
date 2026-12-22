@@ -2890,6 +2890,13 @@ proc rdw::help {} {
     return $txt
 }
 
+# Issue 2319: the toplevel's own end ends a running pick (the note at the
+# binding in rdw::build).  `w`: the widget the event is for.
+proc rdw::_window_gone {w} {
+    if {$w ne {.rdw}} { return }
+    catch {rdw::pick_end}
+}
+
 proc rdw::close {} {
     if {![rdw::have_tk]} { return {} }
     # Item R3: the remembered selection is a pair of indices into a buffer that
@@ -2980,6 +2987,26 @@ proc rdw::build {} {
     ## down.  Row LX16 asserts there is exactly one setter and that build does
     ## not read `listkind` at all.
     wm protocol .rdw WM_DELETE_WINDOW rdw::close
+    ## ISSUE 2319 -- A RUNNING PICK ENDS WHEN THIS WINDOW GOES.  The pick mode is
+    ## seized on the sheet's canvas, and it stayed there when this window was
+    ## closed: the next click on the sheet still went to the pick, and built this
+    ## window again, until Escape.  Clicks on the sheet went to a window that
+    ## was no longer there.  The end is bound to the window's own end, so it
+    ## holds for every way the window goes -- the column's Close, the window
+    ## manager's X, a `destroy` by any other code -- and `rdw::close` stays what
+    ## it was, with no word of the pick in it.  `%W`: a toplevel's binding is
+    ## also run for every widget inside it, and only the window's own end is
+    ## meant.  The mode is left as Escape leaves it (`rdw::pick_end`: the
+    ## canvas's scripts, the hint on the sheet, the status line's field).
+    ## Nothing is said: a press of this mode does its work at once, so no click
+    ## is under way when a window goes.  NOT ended here: a pick whose own sheet
+    ## goes while this window stays (its tab or its window closed).  Rows of
+    ## tests/headless/test_results_pick_ends_with_its_window_2319.tcl.
+    ## The script names a proc of its own and not the pick's end: the Help
+    ## window lists a key for every binding of this window whose script names
+    ## an action of its table, and it would list this event as a key that ends
+    ## a pick (row HL6 of tests/headless/test_rdw_help.tcl).
+    bind .rdw <Destroy> {::rdw::_window_gone %W}
     ## The FLOOR now; raised to what the button column really requests
     ## once that column exists, at the foot of this proc (issue 1382).
     rdw::apply_minsize
@@ -3301,25 +3328,21 @@ proc rdw::build {} {
     # press whose consequence outlives the click.  A misclick here costs no
     # DUMPS, which is the survival rule doing its second job -- and that is the
     # whole of the claim, not "costs nothing at all", which an earlier spelling
-    # of this comment said and which is false in one measured case: see the
-    # note on the running pick below.  Row CB1's order leg, and row CB5 on the
+    # of this comment said: a running pick ends with the window, see the note
+    # below.  Row CB1's order leg, and row CB5 on the
     # live widget.
     #
-    # ⚠ AND IT DOES NOT END A RUNNING PICK, WHICH IS DELIBERATE AND MEASURED.
-    # The pick mode is seized on the CANVAS (`rdw::_pick_seize`), so after a
-    # real `.rdw.b.close invoke` with a pick live: `.rdw` gone, `pick_running`
-    # still 1, `bind .drw <ButtonPress-1>` still `rdw::pick_click; break`,
-    # `bind .drw <Key-Escape>` still `rdw::pick_end; break`.  The mode is
-    # recoverable by its own documented exit and the next click reopens this
-    # window through `rdw::show`, so nothing is stranded.  Teaching Close to
-    # end the mode was REJECTED for two reasons: it is ruling DD-12's asymmetry
-    # read the other way round (Escape ends the MODE and never closes the
-    # window, so Close closes the WINDOW and never ends the mode -- one
-    # gesture, one job), and it could only be done inside `rdw::close`, where
-    # it would change what the window manager's X does too.  The two doors have
-    # to agree, which is why this is not a one-line addition to the button.
-    # Rows CB8 (source) and CB10 (a real pick and a real press) state the
-    # contract so it is no longer an accident of where the seize lives.
+    # ⚠ A RUNNING PICK ENDS WITH THE WINDOW (issue 2319).  Until that issue it
+    # did not: the pick mode is seized on the CANVAS (`rdw::_pick_seize`), so
+    # after a real `.rdw.b.close invoke` with a pick live the window was gone,
+    # the canvas's press and Escape were still the mode's, and the next click
+    # on the sheet built this window again.  Now the window's own end ends the
+    # mode (the <Destroy> binding at the head of this proc), whichever door
+    # closed it: this button, the window manager's X, a `destroy`.  The two
+    # doors on `rdw::close` agree because neither of them does it: that proc
+    # still names the pick nowhere.  Escape still ends the MODE and never
+    # closes the window.  Rows CB8 (source) and CB10 (a real pick and a real
+    # press) of tests/headless/test_rdw_window_1245.tcl.
     ::button .rdw.b.close -text {Close} -width 8 -command rdw::close
     pack .rdw.b.close -side bottom -fill x -padx 4 -pady {8 2}
     # ITEM 1368 -- THE TEXT SIZE CONTROL, IN THE USER'S OWN WORDS: "the 'aa'

@@ -89,7 +89,9 @@ button's command is a named `rdw::` proc, and only the LIST ACTIONS go through
 vanishing is the feedback, and the dumps survive, so there is nothing to warn
 about. Stated, not ratified.
 
-**E. Close does not end a running pick — added by the repair pass.** SHIPPED:
+**E. Close does not end a running pick — added by the repair pass.** *(No longer
+so since issue 2319: the pick ends when the window goes, by every way it goes;
+what follows is the record of the earlier choice.)* SHIPPED:
 the mode outlives the window. *Alternative:* end it, which can only be done
 inside `rdw::close` so that the button and the window manager's `X` keep
 agreeing (invariant I1). Rejected because it is ruling **DD-12**'s asymmetry

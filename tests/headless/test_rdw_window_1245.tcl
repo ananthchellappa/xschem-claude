@@ -9070,20 +9070,18 @@ check {CB7 THE MINIMUM FOLLOWS THE COLUMN AND THERE IS EXACTLY ONE PLACE IT IS S
   [list {520 260} 1 1 1 1 1 0 2 1 1]
 
 ## ---------------------------------------------------------------------------
-## CB8 — CLOSE DOES NOT END A RUNNING PICK, AND THAT IS A CONTRACT NOW.
-## The comment beside the button used to say a misclick on it "costs nothing at
-## all". MEASURED on :99 and it is one word too strong: with a pick live, a
-## real `.rdw.b.close invoke` leaves `rdw::pick_running` at 1 and the canvas
-## still seized, because the seize lives on `.drw` and rdw::close touches only
-## `.rdw`. It costs no DUMPS, which is the claim that matters and which CB3 and
-## CB6 fence; the mode survives BY DESIGN — ruling DD-12's asymmetry read the
-## other way round (Escape ends the MODE and never closes the window, so Close
-## closes the WINDOW and never ends the mode), and the two doors on rdw::close
-## have to agree, so it could only be changed inside that proc where it would
-## change the window manager's X too. Stated here so the next reader meets a
-## decision instead of an accident of where the seize is bound. CB10 is the
-## live half.
-check {CB8 CLOSING THE WINDOW DOES NOT END A RUNNING PICK: rdw::close names the pick nowhere - no pick_end, no pick_release, no `pick` at all - because the mode is seized on the CANVAS and this proc destroys only the toplevel, and the mode's documented exit stays where rdw::_pick_seize put it, on the canvas's own <Key-Escape>.  One gesture, one job: Escape ends the mode and never closes the window (DD-12), so Close closes the window and never ends the mode} \
+## CB8 — rdw::close NAMES THE PICK NOWHERE, AND A RUNNING PICK ENDS WITH THE
+## WINDOW ALL THE SAME (issue 2319).
+## The comment beside the button once said a misclick on it "costs nothing at
+## all", and a later one that the mode outlives the close by design. A designer
+## met the second as a fault: the window gone, the canvas still seized, the
+## next click on the sheet taken by a pick whose window was no longer there.
+## Now the toplevel's own end ends the pick, whatever way the window goes; the
+## two doors on rdw::close stay one line that destroys the toplevel, which is
+## what this row holds, and Escape still ends the MODE and never closes the
+## window (DD-12). CB10 is the live half; the rows of every way the
+## window goes are tests/headless/test_results_pick_ends_with_its_window_2319.tcl.
+check {CB8 rdw::close NAMES THE PICK NOWHERE: no pick_end, no pick_release, no `pick` at all - its two doors stay one line that destroys the toplevel, and a running pick is ended by the toplevel's own end (issue 2319), not by this proc.  The mode's own exit stays where rdw::_pick_seize put it, on the canvas's own <Key-Escape>: Escape ends the mode and never closes the window (DD-12)} \
   [list [rw_count $CB_CLB {pick}] \
         [rw_count $CB_CLB {rdw::pick_end}] \
         [rw_has [rw_body ::rdw::_pick_seize] {bind $cv <Key-Escape>}] \
@@ -9195,7 +9193,8 @@ if {$live_tk} {
 
   ## -------------------------------------------------------------------------
   ## CB10 — THE LIVE HALF OF CB8.  A real pick, a real press on Close, and the
-  ## mode is still live on the canvas afterwards with its own exit intact.
+  ## pick has ended with the window: the canvas is the sheet's again before any
+  ## Escape (issue 2319).
   set CB10_CV [rw_w xschem get current_win_path]
   set CB10_FOC [rw_w focus]
   set CB10_PREV [rw_w bind $CB10_CV <ButtonPress-1>]
@@ -9209,15 +9208,15 @@ if {$live_tk} {
   set CB10_RUN1 [rw_ans ::rdw::pick_running]
   set CB10_PRESS [rw_has [rw_w bind $CB10_CV <ButtonPress-1>] {rdw::pick_click}]
   set CB10_ESC [rw_has [rw_w bind $CB10_CV <Key-Escape>] {rdw::pick_end}]
+  set CB10_REST [expr {[rw_w bind $CB10_CV <ButtonPress-1>] eq $CB10_PREV ? 1 : 0}]
   rw_ans ::rdw::pick_end
   rw_w update idletasks
   set CB10_RUN2 [rw_ans ::rdw::pick_running]
-  set CB10_REST [expr {[rw_w bind $CB10_CV <ButtonPress-1>] eq $CB10_PREV ? 1 : 0}]
   catch {focus $CB10_FOC}
-  check {CB10 A PICK OUTLIVES THE CLOSE, DRIVEN AS A USER DRIVES IT: with the mode armed and the canvas really seized, a real `.rdw.b.close invoke` destroys the toplevel and leaves rdw::pick_running at 1 with the canvas's press binding still rdw::pick_click and its Escape still rdw::pick_end - so the mode's one documented exit is intact and the next click reopens this window through rdw::show.  Close costs the user no dumps and no mode; the comment that said it "costs nothing at all" was one word too strong, and this row is what makes the remaining claim checkable} \
+  check {CB10 A PICK ENDS WITH THE CLOSE, DRIVEN AS A USER DRIVES IT: with the mode armed and the canvas really seized, a real `.rdw.b.close invoke` destroys the toplevel and leaves rdw::pick_running at 0, the canvas's press binding no longer rdw::pick_click, its Escape no longer rdw::pick_end and the binding that stood before the pick back in place, all BEFORE any call of rdw::pick_end - so the next click on the sheet is the sheet's own and does not open this window again (issue 2319).  Close costs the user no dumps; the pick it ends is one click to start again} \
     [list $CB10_ARM $CB10_RUN0 $CB10_SEIZED $CB10_GONE $CB10_RUN1 \
           $CB10_PRESS $CB10_ESC $CB10_RUN2 $CB10_REST] \
-    [list 1 1 1 0 1 1 1 0 1]
+    [list 1 1 1 0 0 0 0 0 1]
 
   rw_ans ::rdw::close
   catch {update idletasks}
@@ -10567,12 +10566,12 @@ else { set ::ev_precision $RW_EVP_SAVE }
 ## buttons and never re-judged.  Every earlier measurement of this column was
 ## taken at the DEFAULT 893x498, where nothing shows.  TWO both-arm rows: CB7
 ## (the minimum is set in exactly one place, derives from the column, and
-## rdw::build names no literal) and CB8 (closing the window does not end a
-## running pick, which is the other half of a comment that claimed a misclick
-## on Close "costs nothing at all" -- it costs no DUMPS, and the mode outlives
-## it by design).  CB9 (the seven controls read back at the window's own
+## rdw::build names no literal) and CB8 (rdw::close names the pick nowhere,
+## the other half of a comment that claimed a misclick on Close "costs nothing
+## at all" -- it costs no DUMPS, and since issue 2319 the pick it ends with
+## the window).  CB9 (the seven controls read back at the window's own
 ## minimum, the row that would have gone red the day Close landed) and CB10
-## (the live pick surviving a real press) need a display and are
+## (the live pick ending at a real press) need a display and are
 ## `live_tk`-gated, deliberately uncounted.  MEASURED: --nogui 204 checks,
 ## `:99` 251.  A floor is raised when rows are added and NEVER lowered to make
 ## a run pass.

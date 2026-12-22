@@ -2054,6 +2054,10 @@ is also what leaves it `normal` on all three identities, since
 > `rdw::_apply_font`, which is the call that measures — and the only thing in
 > that proc that pumps the idle queue, which is why it is last.
 >
+> *(No longer so since issue 2319: a running pick ends when the window goes, by
+> every way it goes, and row CB10 holds that; the paragraph below is the record
+> of the earlier choice.)*
+>
 > ⚠ **AND CLOSE DOES NOT END A RUNNING PICK.** The pick mode is seized on the
 > CANVAS, so after a real press with a pick live: `.rdw` gone, `pick_running`
 > still 1, `.drw`'s `<ButtonPress-1>` still `rdw::pick_click`, its

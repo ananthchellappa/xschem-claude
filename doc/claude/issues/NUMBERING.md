@@ -5458,6 +5458,8 @@ to a checkout this branch cannot see. Do not "reclaim" them.
 
 - **2374** is HELD by the same driver, minted on 2026-12-21 for the third pass of the session log's later part, built in a copy: for menu picks that only bring up a window to look at, and the Library Manager's opening. Do not mint it: the pointer below is past it.
 
+- **2319** was TAKEN on 2026-12-21, out of the range **2310** to **2325** held above for the SECOND HALF of that batch: the Results window's pick ends when that window goes, by every way it goes (its `Close`, the window manager's close, a `destroy` by other code). It has an issue file. The pointer below stays: 2370 to 2374 are held.
+
 **The next free number is 2375.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**
