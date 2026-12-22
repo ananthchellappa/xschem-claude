@@ -21,7 +21,8 @@
 ##    is written as typed; P the Command palette's row writes no line; K the keys.
 ## F  a session that picked every entry and then typed a wire: its log holds the wire's line
 ##    alone; R that log given to a fresh xschem with a display, Q with none.
-## L  a start that opens the Library Manager writes no line; its log given again.
+## L  a start that opens the Library Manager writes no line; its log given again; the launch
+##    with an empty name is the bare launch.
 ## T  a typed opening given again with no display ends the replay there (the issue's Limits).
 source [file join [file dirname [info script]] scratch.tcl]
 
@@ -84,7 +85,7 @@ check "N3-2374 WHAT A KEY LEAVES, BY THE SAME LISTS: nothing for a command that 
   {0 0 1 2 2}
 
 if {!$GUI} {
-  puts "skip: M1-2374 C1-2374 P1-2374 K1-2374 K2-2374 F1-2374 R1-2374 Q1-2374 L1-2374 L2-2374 L3-2374 T1-2374 T2-2374 a pick of the menu bar and a key (no display: no menu is built)"
+  puts "skip: M1-2374 C1-2374 P1-2374 K1-2374 K2-2374 F1-2374 R1-2374 Q1-2374 L1-2374 L2-2374 L3-2374 L4-2374 T1-2374 T2-2374 a pick of the menu bar and a key (no display: no menu is built)"
   t_finish
 }
 
@@ -276,6 +277,9 @@ step k_hdr    { set ::lf_timer [after 300 {leave_form 0}] ; key 66 1 ; after can
 step k_hdra   { set ::lf_timer [after 300 {answer_form {a header of 2374} 0}] ; key 66 1 ; after cancel $::lf_timer ; set ::r_ [xschem get header_text] }
 step k_pin    {key 112 0}
 step k_label  {key 108 0}
+# the launch with an EMPTY name, as a script or a key of the designer's own gives it where the
+# command that should name the cell answers nothing
+step e_libmgr {xschem library_manager {} ; set ::r_ run}
 # THE FAMILY: every entry picked, its window left up, then a wire typed in the Command window
 fresh
 set ::tops0 [tops] ; set n0 [log_size] ; set cnt 0
@@ -333,6 +337,9 @@ leave
 }]]
   check "L1-2374 A START THAT OPENS THE LIBRARY MANAGER (the rc file's switch) WRITES NO LINE: the manager is up and the log of the start holds no live line; a wire typed then is the one live line ({the manager is up; the live lines of the start; the live lines after the wire; the wires})" \
     [list [lindex $rl 0] [v_of $rl start]] [list 0 [list 1 {} [list $WIRE] [lsort [list $W0 $WD]]]]
+
+  check "L4-2374 THE LAUNCH WITH AN EMPTY NAME IS THE BARE LAUNCH (`xschem library_manager {}`, run as a script or a key of the designer's own runs it where no cell is named): the manager comes up and no line is written ({run; the windows that came; the live lines})" \
+    [s_of $rs e_libmgr 2 4] [list run 1 {}]
 
   ## R, Q: the logs given again, with a display and with none
   set AGAIN [string map [list @FAM@ [file join $S s1 fam.log] @START@ [file join $S l1 start.log] @TYPED@ [file join $S s1 typed.log]] {

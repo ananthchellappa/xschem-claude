@@ -29,7 +29,7 @@ nobody at it, and no later line of a log needs the window up: what is done in it
 writes its own lines. So the bare command writes none now, by any door (the start,
 the menu's entry, a key); typed in the Command window it is written as typed, like
 every typed line. The form that names a cell (below) still writes its line, with the
-cell. Implemented in `xschem_cmds_l`
+cell; a name that is empty names no cell and is the bare launch (it writes no line). Implemented in `xschem_cmds_l`
 (`scheduler.c`), next to `libraries` / `library` / `lib_cells`. The Tcl proc
 `library_manager` stays as the raw (unlogged) entry point used by tests and other
 internal callers; the menu is repointed at `xschem library_manager`.

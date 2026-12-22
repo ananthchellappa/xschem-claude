@@ -11451,7 +11451,10 @@ static int xschem_cmds_l(Tcl_Interp *interp, int argc, const char *argv[], int *
      *   of the menu's entry: given again it brought the manager up with nobody at it, and
      *   nothing a session does needs it up (what is done in the manager writes its own
      *   lines). Typed in the Command window the line is written as typed, by that window. The
-     *   form that names a cell keeps its line: it says which cell was looked for. */
+     *   form that names a cell keeps its line: it says which cell was looked for. A name
+     *   that is EMPTY names no cell (`xschem library_manager [xschem get_inst_lcv]` where the
+     *   inner command answers nothing): it is the bare opening for libmgr::open, and it
+     *   writes no line either (it wrote `xschem library_manager {}`). */
     else if(!strcmp(argv[1], "library_manager"))
     {
       if(has_x) {
@@ -11459,7 +11462,7 @@ static int xschem_cmds_l(Tcl_Interp *interp, int argc, const char *argv[], int *
          * located cell (issue 0055), not just "open the manager". The lcv is one Tcl
          * list arg -- brace it, matching the adjacent libmgr::open call. */
         if(argc > 2) {
-          log_action("xschem library_manager {%s}", argv[2]);
+          if(argv[2][0]) log_action("xschem library_manager {%s}", argv[2]);
           /* issue 0831 -- the lcv list is argv DATA (see tcl_call(), util.c). */
           tcl_call("libmgr::open", argv[2], NULL, NULL);
         } else {

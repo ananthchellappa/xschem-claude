@@ -55,9 +55,10 @@ editor, a net sent from the Results window), or is no line at all.
 
 1. **One list**, `::menu_pick_shows_window` (`src/action_registry.tcl`): the commands of the
    eleven entries as the menu holds them. Every door reads it; there is no second list.
-2. **The menu's entry** (the context menu's too: every menu goes through the wrapper):
-   `::menu_pick_begins_gesture` answers 1 for a command of the list, so
-   `::menu_invoke_logged` writes no line for it, as for a gesture's start.
+2. **The menu's entry**: `::menu_pick_begins_gesture` answers 1 for a command of the list,
+   so `::menu_invoke_logged` writes no line for it, as for a gesture's start. The sheet's
+   right-click menu is no menu of that wrapper: it is a window of buttons whose number the
+   engine carries out (`context_menu_action()`), and it holds none of the eleven.
 3. **The Command palette's row** reads the same switch (`::palette_line_due`). It wrote no
    line for these before (a new window came while the command ran); now by the list.
 4. **The key.** `dispatch_input_action()` asks `::key_line_due` what the key's command
@@ -71,7 +72,15 @@ editor, a net sent from the Results window), or is no line at all.
 5. **The Library Manager's bare launch** writes no line of its own: the `log_action` of the
    bare arm is gone from the `library_manager` branch (`src/scheduler.c`). The start's
    launch, the menu's entry and a key bound to the command leave none; the form that names
-   a cell (`xschem library_manager {lib cell}`) keeps its line.
+   a cell (`xschem library_manager {lib cell}`) keeps its line. A name that is EMPTY names
+   no cell and is the bare launch (`xschem library_manager {}`, which a key or a script
+   gives as `xschem library_manager [xschem get_inst_lcv]` where the inner command answers
+   nothing): it wrote `xschem library_manager {}` and writes no line now (row `L4-2374`);
+   what the launch does with an empty name is what it did.
+   **A typed text whose first command is the bare launch and whose second does something**
+   (`xschem library_manager ; xschem wire 0 -500 100 -500`) is written as typed now. Before,
+   the engine's line stood for the whole text: the log held `xschem library_manager` alone,
+   the wire was drawn and was in no line, and the log given again drew no wire.
 6. **A line typed in the Command window is written as typed**, for every one of them, and
    given again it does what it did (it brings the window up). That is the rule for every
    typed line, and nothing was changed for it.
@@ -134,7 +143,11 @@ How a pick that writes no line sits with the rules of the typed doors and of the
 - **A log written before this change** holds the old lines and reads as it did.
 - **The Library Manager's launch that names a cell** keeps its line (read, not driven
   beyond row `AL10b` of `test_action_log_libmgr`): given again it brings the manager up at
-  that cell.
+  that cell. **In a typed text of two commands that line stands for the whole text**
+  (`xschem library_manager {tlib foo} ; xschem wire 0 -500 100 -500` typed in the Command
+  window): the log holds `xschem library_manager {tlib foo}` alone, the wire is drawn and is
+  in no line, and the log given again has no wire, with a display and with none. The same
+  before this issue; not built.
 - **File > `Component browser`** keeps its line `action_component_browser`. A symbol taken
   from it and put down was not measured (whether the instance's own line alone makes the
   instance again), so the opening stays. Its keys (Shift-Ins, Ctrl-I) were not driven.
@@ -166,7 +179,8 @@ How a pick that writes no line sits with the rules of the typed doors and of the
   `P1-2374` the palette's row; `K1-2374` the keys Ctrl-Shift-Q, `/` and `=`; `K2-2374`
   Shift-B with the header's form left, `p` and `l`; `F1-2374` a session that picked every
   entry and then typed a wire: the log holds the wire's line alone; `L1-2374` a start that
-  opens the Library Manager writes no line.
+  opens the Library Manager writes no line; `L4-2374` the launch with an empty name brings
+  the manager up and writes no line.
 - The logs given again: `R1-2374` the family's log with a display (no window comes, the
   wire is drawn), `Q1-2374` with none; `L2-2374`, `L3-2374` the start's log, with a display
   and with none; `T1-2374`, `T2-2374` a typed opening with a display (the window comes, the
