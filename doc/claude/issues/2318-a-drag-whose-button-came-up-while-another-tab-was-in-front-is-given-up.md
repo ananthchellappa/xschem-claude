@@ -155,6 +155,13 @@ key turned the device where it stood.
   the log is one for the whole program, the rectangle of the tab that came takes it, and
   back in the first tab the box is taken down with no line, so the log given again ends
   with nothing selected where the session has what the box had taken. No data is touched.
+- **The unselect box by its key, and a click in another tab: its line in the log.** The box
+  stands through such a click and its own click then leaves selected what it left (row
+  B2), but with the session log on its line is not written: the log holds what was
+  selected before the box and, given again, ends with that whole selection. Measured the
+  same before this issue; in one tab the line is written. The record of a box for the log
+  is one for the whole program, and the click in the other tab is a whole click of its
+  own there. Selection only. Not built.
 - **The band of a pick mode** (a selection box drawn while a pick is on) is not noted: the
   pick's own cure at the next press takes it down. No row.
 - **A release that arrives while another event of the same window is being carried out**

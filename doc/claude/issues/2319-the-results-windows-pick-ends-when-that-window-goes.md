@@ -57,7 +57,10 @@ a window that is no longer there.
   the canvas it took, and its record with it; among tabs, which share one canvas, the
   pick becomes that tab's.
 - A pick that was paused (`rdw::pick_suspend`, another pick laid over it) ends too: its
-  record goes with the window, so nothing can resume it later.
+  record goes with the window, so nothing can resume it later. At the first tab's close a
+  paused pick follows the rule of a running one: of the first tab it ends; of another tab
+  it stays paused, its record follows its sheet, and with the pause lifted it takes the
+  canvas again (measured; no row).
 - Nothing is said: no sentence in the Command window, none in the status line. The pick
   acts at the press and its release is swallowed, so no click of the pick can be under way
   when the window goes.

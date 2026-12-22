@@ -957,7 +957,8 @@ move.c:3671-3672). Don't "unify" them without preserving the domains.
     pointer step in it (`held_drag_let_go_watch()`, beside `stretch_wait_watch()`): by
     `door_gives_up_in_hand()`, so the ABORT's rules for the wire ends hold; a box is taken
     down as `escape_terminal()` takes one down (the unselect box that its key puts up,
-    `DESEL_AREA`, stands with no button by design and is passed over). The watch takes `drag_elements` down with
+    `DESEL_AREA`, stands with no button by design and is passed over). The watch takes
+    `drag_elements` down with
     the note, also where a door or a key gave the move up first: left up, the next move by
     its key was a held drag for a wheel notch, whose release put it down. A KEY sets no
     give-up off: the key itself goes on after the watch, and with the move gone `u` took
