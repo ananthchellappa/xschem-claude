@@ -8883,6 +8883,14 @@ proc log_comment_text {mark own} {
 ##    written as its own line, where those commands wrote nothing themselves and no question
 ##    of theirs was given up.
 ##  - Any other text is written as it was typed, where it wrote no line itself.
+##  - A LIVE line holds no carriage return that a line feed does not follow: it is written as
+##    a blank. For Tcl a carriage return between words is a blank inside ONE command, and a
+##    comment runs on to the line feed; `source` reads a bare one as a line end. So a wire's
+##    command, a carriage return and `xschem reload`, which drew a wire and asked nothing,
+##    was two lines at a replay, and the second reloaded over the work; a note, a carriage
+##    return and a command ran the command. A pair of carriage return and line feed is one
+##    line end for both and stays. Inside braces or quotes the blank stands where the session
+##    had the carriage return (the reader made a line feed of it).
 proc typed_outcome_line {code cmd {how -noecho}} {
   if {$code} {
     if {![xschem log_action -emitted]} { xschem log_action {*}$how [log_comment_text failed $cmd] }
@@ -8890,7 +8898,7 @@ proc typed_outcome_line {code cmd {how -noecho}} {
   }
   if {[info exists ::door_typed_rest] && [llength $::door_typed_rest] && ![info exists ::typed_line_declined]
       && ![xschem log_action -emitted]} {
-    foreach c_ $::door_typed_rest { xschem log_action {*}$how $c_ }
+    foreach c_ $::door_typed_rest { xschem log_action {*}$how [regsub -all {\r(?!\n)} $c_ { }] }
   }
   if {[info exists ::typed_line_declined]} {
     unset -nocomplain ::typed_line_declined
@@ -8899,7 +8907,7 @@ proc typed_outcome_line {code cmd {how -noecho}} {
       if {[regexp {(\\+)$} $t_ -> bs_] && [string length $bs_] % 2} { append t_ { } }
       xschem log_action {*}$how "# declined: $t_"
     }
-  } elseif {![xschem log_action -emitted]} { xschem log_action {*}$how $cmd }
+  } elseif {![xschem log_action -emitted]} { xschem log_action {*}$how [regsub -all {\r(?!\n)} $cmd { }] }
   return
 }
 proc door_press_declined {line {how declined}} {

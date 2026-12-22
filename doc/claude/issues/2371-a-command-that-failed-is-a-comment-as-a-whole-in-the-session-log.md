@@ -100,9 +100,20 @@ already, each with its own copy of one substitution.
   one line (a carriage return of the text is a blank in it, and its final odd run of
   backslashes gets the blank; rows `D16` to `D18` of issue 2372's suite): until then a
   wire's command and `xschem reload` answered No, typed with line ends of a carriage return
-  and a line feed, left the reload live and the log given again reloaded. A live line that
-  holds a carriage return (a property's text, issue 2372's Limits) is read by the replay
-  with a line end there.
+  and a line feed, left the reload live and the log given again reloaded. **A live TYPED
+  line is cured as well**: a carriage return that no line feed follows is written as a
+  blank there (`typed_outcome_line`; rows `D19` to `D21` of issue 2372's suite), which is
+  what Tcl took it for between two words: a wire's command, a carriage return and `xschem
+  reload` is ONE command for Tcl, and a note runs on over a carriage return, where the
+  log's reader made two lines of each and the second reloaded over the work. Inside
+  braces or quotes the session's value held the carriage return and the replay's holds a
+  blank (a line feed before); so it is after a backslash, where the replay stopped at
+  that line before. What is left is a live line that the ENGINE writes: a
+  property's text with a carriage return, set through a form (issue 2372's Limits), is
+  read by the replay with a line end there. And one typed road is as it was: the commands
+  that a door which is given up writes live before its own comment (`door_typed_first`) are
+  written as typed (measured: a wire's command, a carriage return and `xschem reload`, then
+  `xschem load` that is left, through both doors: given again the log reloads). Not built.
 * **A LIVE line typed in the Command window that ends in a backslash**: the command gets
   the backslash as its last word. Where it raises, the line is its comment. Where it takes
   the word (`lappend v a \`), the typed line is written as typed and a replay joins the

@@ -615,6 +615,16 @@ foreach {n text} [list crl "xschem wire 0 -700 100 -700\r\nxschem reload\r\n" hc
   step d_$n [list tcl_eval $text] {tcl_open ; xschem set_modify 1}
   step c_$n [list ciw_type $text] {xschem set_modify 1}
 }
+# a LIVE typed text with a carriage return that no line feed follows (one command for Tcl):
+# a wire's command and `xschem reload`; a note and `xschem reload`; the same wire's text typed
+# after `xschem load` whose chooser is left; and two commands with the pair between them
+foreach {n text before} [list wcr "xschem wire 0 -700 100 -700\rxschem reload" {xschem set_modify 1} \
+                              ncr "# a note\rxschem reload" {xschem set_modify 1} \
+                              lcr "xschem load\nxschem wire 0 -700 100 -700\rxschem reload" {} \
+                              pcr "set ::a2372 1\r\nset ::b2372 2" {}] {
+  step d_$n [list tcl_eval $text] "tcl_open ; $before"
+  step c_$n [list ciw_type $text] $before
+}
 # four more forms through Execute TCL command, each answered: the precision (the menu entry's
 # own command), the netlist folder (a stand-in chooser), the dim factor, the compare (a
 # stand-in chooser); the compare is the last step
@@ -684,8 +694,14 @@ leave
   check "D16-2372 THE COMMENT OF A WHOLE TEXT WHOSE QUESTION WAS GIVEN UP IS ONE LINE WHATEVER ITS LINE ENDS, AND TAKES NO LINE AFTER IT (a wire's command and `xschem reload` answered No, typed with line ends of a carriage return and a line feed; `xschem reload` answered No and a word that holds a carriage return; `xschem reload` answered No and a command that ends in a backslash and answers nothing), THROUGH Execute TCL command AS THROUGH THE COMMAND WINDOW: one comment with no carriage return in it, and one blank after the backslash where the Command window keeps it (the dialog drops it) ({the lines that are no result's; the carriage returns among them; the first, its runs of blanks as one} of the first two texts through each and of the third through the dialog; the third's lines as the file holds them, through the Command window)" \
     [list [one_comment $rd d_crl] [one_comment $rd c_crl] [one_comment $rd d_hcr] [one_comment $rd c_hcr] [one_comment $rd d_ebs] [lindex [s_of $rd c_ebs 12 12] 0]] \
     [list $C1 $C1 $C2 $C2 [list 1 0 {# declined: xschem reload unset -nocomplain}] [list "# declined: xschem reload unset -nocomplain \\ "]]
+  set LW [list "xschem wire $WD xschem reload"] ; set LN [list {# a note xschem reload}]
+  set LL [list {# declined: xschem load} "xschem wire $WD xschem reload"] ; set LP [list "set ::a2372 1\r" {set ::b2372 2}]
+  check "D19-2372 A LIVE TYPED TEXT HOLDS NO CARRIAGE RETURN THAT NO LINE FEED FOLLOWS, THROUGH Execute TCL command AS THROUGH THE COMMAND WINDOW (a wire's command, a carriage return and `xschem reload`, which is ONE command for Tcl: a wire is drawn and nothing is asked; a note, a carriage return and `xschem reload`, which is a comment for Tcl; the first text typed after `xschem load` whose chooser is left): the carriage return is a blank in the line, so the line is one line for the log's reader too; two commands with a carriage return AND a line feed between them stay as typed ({the lines as the file holds them} of the four texts, through each; {the wires} of the first through each)" \
+    [list [lindex [s_of $rd d_wcr 12 12] 0] [lindex [s_of $rd c_wcr 12 12] 0] [lindex [s_of $rd d_ncr 12 12] 0] [lindex [s_of $rd c_ncr 12 12] 0] [lindex [s_of $rd d_lcr 12 12] 0] [lindex [s_of $rd c_lcr 12 12] 0] \
+          [lindex [s_of $rd d_pcr 12 12] 0] [lindex [s_of $rd c_pcr 12 12] 0] [s_of $rd d_wcr 6 6] [s_of $rd c_wcr 6 6]] \
+    [list $LW $LW $LN $LN $LL $LL $LP $LP [list [list $WD]] [list [list $WD]]]
   set FAGAIN {
-foreach n {d_rl c_rl d_wrl c_wrl fd_rs fc_rs d_crl c_crl d_hcr c_hcr d_ebs c_ebs} {
+foreach n {d_rl c_rl d_wrl c_wrl fd_rs fc_rs d_crl c_crl d_hcr c_hcr d_ebs c_ebs d_wcr c_wcr d_ncr c_ncr d_lcr c_lcr} {
   fresh
   xschem wire 0 -750 100 -750 ; xschem set_modify 1
   if {$::GUIC} { set ::tops0 [tops] ; set ::came {} ; set ::watch [after 400 watch] }
@@ -697,7 +713,7 @@ foreach n {d_rl c_rl d_wrl c_wrl fd_rs fc_rs d_crl c_crl d_hcr c_hcr d_ebs c_ebs
 leave
 }
   set WK {0 -750 100 -750}
-  foreach {tag mode id id2 how} {fr gui D12 D17 {WITH A DISPLAY} fq nogui D13 D18 {WITH NO DISPLAY}} {
+  foreach {tag mode id id2 id3 how} {fr gui D12 D17 D20 {WITH A DISPLAY} fq nogui D13 D18 D21 {WITH NO DISPLAY}} {
     set rf [child $tag $mode $FAGAIN]
     set got {} ; set exp {}
     foreach n {d_rl c_rl d_wrl c_wrl fd_rs fc_rs} { lappend got [r_of $rf $n 2 6] ; lappend exp [list 1 1 [list $WK] 1 {}] }
@@ -706,6 +722,11 @@ leave
     set got {} ; set exp {}
     foreach n {d_crl c_crl d_hcr c_hcr d_ebs c_ebs} { lappend got [r_of $rf $n 2 7] ; lappend exp [list 1 1 [list $WK] 1 {} {}] }
     check "$id2-2372 THE LOGS OF THE WHOLE TEXTS WITH A CARRIAGE RETURN OR A LAST BACKSLASH GIVEN AGAIN $how, each over an unsaved wire: nothing is reloaded, nothing that stood after a carriage return runs, and the line right after the comment runs ({answer; the last line reached; the wires; the sheet's mark; the windows that came; the variable a command after a carriage return would set} of each)" \
+      $got $exp
+    set got {} ; set exp {}
+    foreach n {d_wcr c_wcr d_lcr c_lcr} { lappend got [r_of $rf $n 2 6] ; lappend exp [list 1 1 [list $WD $WK] 1 {}] }
+    foreach n {d_ncr c_ncr} { lappend got [r_of $rf $n 2 6] ; lappend exp [list 1 1 [list $WK] 1 {}] }
+    check "$id3-2372 THE LOGS OF THE LIVE TEXTS WITH A CARRIAGE RETURN GIVEN AGAIN $how, each over an unsaved wire: nothing is reloaded; the wire of the one command is drawn beside the unsaved wire, the note draws nothing ({answer; the last line reached; the wires; the sheet's mark; the windows that came} of the wire's text and of the same after a door, through each; of the note through each)" \
       $got $exp
   }
   set WSPL [list "xschem wire $WD" {*}[three schprop {.param w=1}]]

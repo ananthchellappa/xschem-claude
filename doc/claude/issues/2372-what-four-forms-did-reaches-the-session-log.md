@@ -228,7 +228,9 @@ that was answered leaves no such line.
   through a proc of its own and that is then left leaves the text as its line: a replay
   with a display waits at the form, and with none it ends at that line.
 * **A carriage return inside a property's text**: the property's line holds it as it is,
-  and a replay reads it as a line end, so the replayed sheet reads a line feed there. A
+  and a replay reads it as a line end, so the replayed sheet reads a line feed there (a
+  live TYPED line is cured of it, rows `D19` to `D21`: issue 2371's Limits say what is
+  left). A
   control-Z inside a text, or in a line of a result, ends a replay at that place, and
   nothing says so (the replay answers that it ran). The cure is the
   replay reading the file itself; not built (it changes how every log is read).
@@ -363,6 +365,17 @@ nothing that stood after a carriage return runs, the line after the comment runs
 the code before, with a display and under `--logdir`: `D16`, `D17`, `D18`. Mutants: the
 carriage return not made a blank; the blank after the backslash out (each red: `D16`,
 `D17`, `D18`).
+
+A live typed text with a carriage return that no line feed follows: `D19` a wire's
+command, a carriage return and `xschem reload` (one command for Tcl: a wire, no question);
+a note, a carriage return and `xschem reload` (a comment for Tcl); the first text typed
+after `xschem load` whose chooser is left; through both typed doors: the carriage return is
+a blank in the line; two commands with the pair between them stay as typed (control);
+`D20`, `D21` those logs given again over an unsaved wire, with a display and with none:
+nothing is reloaded, the one command's wire is drawn. Red on the code before, with a
+display and under `--logdir`: `D19`, `D20`, `D21`. Mutants: the whole text written as
+typed again; the commands typed after a door written as typed again (each red: `D19`,
+`D20`, `D21`, by its own texts).
 
 The answer of an ASE-L dialog in a text's own call: row `D2258-L3` of
 `tests/headless/test_ase_kept_state_named_in_log_2258.tcl` (the first save of a launched
