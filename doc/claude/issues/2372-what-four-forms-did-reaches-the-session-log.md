@@ -229,8 +229,12 @@ that was answered leaves no such line.
   with a display waits at the form, and with none it ends at that line.
 * **A carriage return inside a property's text**: the property's line holds it as it is,
   and a replay reads it as a line end, so the replayed sheet reads a line feed there (a
-  live TYPED line is cured of it, rows `D19` to `D25`: issue 2371's Limits say what is
-  left). A
+  live TYPED line is cured of it, rows `D19` to `D28`: issue 2371's Limits say what is
+  left). One text turns by that cure: a wire's command, a carriage return and `xschem
+  reload`, then `xschem clear schematic` answered No at `save file?`. Before, the replay
+  reloaded first and so asked nothing; now it draws the wire and the clear asks `save
+  file?` again at the replay, as the same text with a carriage return and a line feed
+  always did (issue 2232's Limits). A
   control-Z inside a text, or in a line of a result, ends a replay at that place, and
   nothing says so (the replay answers that it ran). The cure is the
   replay reading the file itself; not built (it changes how every log is read).
@@ -389,6 +393,16 @@ door's own command with a carriage return inside it (`xschem clear`, a carriage 
 the door's own line, one line each. Red on the code before, with a display and under
 `--logdir`: `D22` to `D25`. Mutants: the commands before the door written as typed again
 (red: `D22`, `D23`, `D24`); the door's own command kept as typed (red: `D25`).
+
+The comment of a tab's door refused as a later door of a typed text
+(`tab_door_in_typed_line`): `D26` in a session of two tabs, `xschem clear schematic` left at
+`save file?`, then `xschem load_new_window`, a carriage return and the other tab's sheet
+with `Already open` answered No; then one more command, typed by itself; through both typed
+doors: the tab door's comment is one line with a blank there;
+`D27`, `D28` those logs given again over an unsaved wire, with a display and with none: the
+log runs to its last line and the line after the comment runs. Red on the code before, with
+a display and under `--logdir`: `D26`, `D27`, `D28`. Mutant: that comment made from the
+command as typed again (red: `D26`, `D27`, `D28`).
 
 The answer of an ASE-L dialog in a text's own call: row `D2258-L3` of
 `tests/headless/test_ase_kept_state_named_in_log_2258.tcl` (the first save of a launched

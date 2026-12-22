@@ -107,13 +107,18 @@ already, each with its own copy of one substitution.
   reload` is ONE command for Tcl, and a note runs on over a carriage return, where the
   log's reader made two lines of each and the second reloaded over the work. Inside
   braces or quotes the session's value held the carriage return and the replay's holds a
-  blank (a line feed before); so it is after a backslash, where the replay stopped at
-  that line before. **So are the lines that a door of a typed text writes**
+  blank (a line feed before); so it is after a backslash (before, the log's reader joined
+  the two lines there: where the joined command then had a word too many, as a `set` whose
+  value came in two words, the replay stopped at that line; a `lappend` went on with two
+  words). **So are the lines that a door of a typed text writes**
   (`door_typed_first`; rows `D22` to `D25` of issue 2372's suite): the commands typed
   before it, live (a wire's command, a carriage return and `xschem reload`, then a door that
   was left: given again the log reloaded), and the door's own command where it was answered
   Yes (`xschem clear`, a carriage return and `schematic`: the log given again ended at
-  `schematic`). What is left is a live line that the ENGINE writes: a property's text with
+  `schematic`). And the comment of a tab's door that is refused as a LATER door of the
+  text, which is made from that door's command as typed (`tab_door_in_typed_line`; rows
+  `D26` to `D28`: `xschem load_new_window`, a carriage return and a file: the log given
+  again ended behind the carriage return). What is left is a live line that the ENGINE writes: a property's text with
   a carriage return, set through a form (issue 2372's Limits), is read by the replay with a
   line end there.
 * **A LIVE line typed in the Command window that ends in a backslash**: the command gets

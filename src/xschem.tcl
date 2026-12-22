@@ -9055,6 +9055,10 @@ proc tab_door_files {line f made} {
 ## later door of a line already taken apart is the first of the commands left. Where the
 ## place is not certain (a door named twice, a door inside `if` or a proc) nothing is written
 ## and the line stays live as typed, as before issue 2252. 1 where the comment was written.
+## The comment of a LATER door is made from that door's command as typed: a carriage return in
+## it that no line feed follows is a blank in the comment, as it is in the lines of
+## door_typed_first (for Tcl it was a blank inside the one command). Left in, the log's reader
+## took what stood behind it for a line of its own and the log given again ended there.
 proc tab_door_in_typed_line {door} {
   if {[door_typed_first $door 1]} {
     catch {xschem log_action -noecho "# declined: $::door_typed_cmd"}
@@ -9065,7 +9069,7 @@ proc tab_door_in_typed_line {door} {
   if {[info exists ::door_typed_rest] && [llength $::door_typed_rest]
       && [door_line_is [lindex $::door_typed_rest 0] $door]
       && ![catch {xschem log_action -emitted} e_] && !$e_} {
-    catch {xschem log_action -noecho "# declined: [lindex $::door_typed_rest 0]"}
+    catch {xschem log_action -noecho "# declined: [regsub -all {\r(?!\n)} [lindex $::door_typed_rest 0] { }]"}
     set ::door_typed_rest [lrange $::door_typed_rest 1 end]
     if {[llength $::door_typed_rest]} { catch {xschem log_action -reset} }
     return 1

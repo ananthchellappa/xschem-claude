@@ -724,8 +724,28 @@ leave
   set OC [list "xschem wire $WD" {xschem save} {xschem clear schematic}]
   check "D25-2372 THE DOOR'S OWN COMMAND, ANSWERED Yes INSIDE A TYPED TEXT OF SEVERAL COMMANDS, HOLDS NO CARRIAGE RETURN THAT NO LINE FEED FOLLOWS, THROUGH Execute TCL command AS THROUGH THE COMMAND WINDOW (a wire's command, then `xschem clear`, a carriage return and `schematic`, with `save file?` answered Yes on a copy of the fixture): the wire's line, the save's line and the door's own line with a blank there, one line for the log's reader ({the lines as the file holds them} through each)" \
     [list [lindex [s_of $rd d_ocr 12 12] 0] [lindex [s_of $rd c_ocr 12 12] 0]] [list $OC $OC]
+  # a tab's door refused as a LATER door of a text, a carriage return inside its own command,
+  # in a session of two tabs: `xschem clear schematic` left at `save file?`, then `xschem
+  # load_new_window`, a carriage return and the sheet of the other tab (`already open`
+  # answered No); then one more command, typed by itself; their logs go beside the first
+  # session's
+  set rt [child t1 gui "$TWO\n[string map [list @D1@ [file join $S d1]] {
+catch {rename ::load_file_dialog ::load_file_dialog_child}
+proc ::load_file_dialog {args} { return {} }
+proc ::tk_messageBox {args} { lappend ::acted box ; return no }
+set ::save_answer {}
+set TABCR "xschem clear schematic\nxschem load_new_window\r[file join $::fx blk.sch]"
+step d_tcr "tcl_eval {$TABCR} ; tcl_eval {set ::a2372 9}" {tcl_open ; xschem set_modify 1}
+step c_tcr "ciw_type {$TABCR} ; ciw_type {set ::a2372 9}" {xschem set_modify 1}
+foreach n_ {d_tcr c_tcr} { file copy -force [file join $::d $n_.log] [file join {@D1@} $n_.log] }
+rep [list end [llength [xschem tab_list]] $::bgerrs]
+leave
+}]"]
+  set TC [list {# declined: xschem clear schematic} "# declined: xschem load_new_window [file join $FX blk.sch]" {set ::a2372 9}]
+  check "D26-2372 THE COMMENT OF A TAB'S DOOR REFUSED AS A LATER DOOR OF A TYPED TEXT HOLDS NO CARRIAGE RETURN THAT NO LINE FEED FOLLOWS, THROUGH Execute TCL command AS THROUGH THE COMMAND WINDOW (two tabs; `xschem clear schematic` left at `save file?`, then `xschem load_new_window`, a carriage return and the other tab's sheet with `already open` answered No; then one more command, typed by itself): the first door's comment, the tab door's comment as ONE line with a blank there, and the last command's line ({the lines as the file holds them} through each; the variable the last command sets, through each)" \
+    [list [lindex $rt 0] [lindex [s_of $rt d_tcr 12 12] 0] [lindex [s_of $rt c_tcr 12 12] 0] [lindex [s_of $rt d_tcr 9 9] 0 1] [lindex [s_of $rt c_tcr 9 9] 0 1]] [list 0 $TC $TC 9 9]
   set FAGAIN {
-foreach n {d_rl c_rl d_wrl c_wrl fd_rs fc_rs d_crl c_crl d_hcr c_hcr d_ebs c_ebs d_wcr c_wcr d_ncr c_ncr d_lcr c_lcr d_bcr c_bcr d_bch c_bch} {
+foreach n {d_rl c_rl d_wrl c_wrl fd_rs fc_rs d_crl c_crl d_hcr c_hcr d_ebs c_ebs d_wcr c_wcr d_ncr c_ncr d_lcr c_lcr d_bcr c_bcr d_bch c_bch d_tcr c_tcr} {
   fresh
   xschem wire 0 -750 100 -750 ; xschem set_modify 1
   if {$::GUIC} { set ::tops0 [tops] ; set ::came {} ; set ::watch [after 400 watch] }
@@ -737,7 +757,7 @@ foreach n {d_rl c_rl d_wrl c_wrl fd_rs fc_rs d_crl c_crl d_hcr c_hcr d_ebs c_ebs
 leave
 }
   set WK {0 -750 100 -750}
-  foreach {tag mode id id2 id3 id4 how} {fr gui D12 D17 D20 D23 {WITH A DISPLAY} fq nogui D13 D18 D21 D24 {WITH NO DISPLAY}} {
+  foreach {tag mode id id2 id3 id4 id5 how} {fr gui D12 D17 D20 D23 D27 {WITH A DISPLAY} fq nogui D13 D18 D21 D24 D28 {WITH NO DISPLAY}} {
     set rf [child $tag $mode $FAGAIN]
     set got {} ; set exp {}
     foreach n {d_rl c_rl d_wrl c_wrl fd_rs fc_rs} { lappend got [r_of $rf $n 2 6] ; lappend exp [list 1 1 [list $WK] 1 {}] }
@@ -755,6 +775,10 @@ leave
     set got {} ; set exp {}
     foreach n {d_bcr c_bcr d_bch c_bch} { lappend got [r_of $rf $n 2 6] ; lappend exp [list 1 1 [list $WD $WK] 1 {}] }
     check "$id4-2372 THE LOGS OF THE TEXTS WITH A CARRIAGE RETURN BEFORE A DOOR THAT WAS GIVEN UP, GIVEN AGAIN $how, each over an unsaved wire: nothing is reloaded and the wire of the one command is drawn beside the unsaved wire ({answer; the last line reached; the wires; the sheet's mark; the windows that came} of the text before `xschem clear schematic` and before `xschem load`, through each)" \
+      $got $exp
+    set got {} ; set exp {}
+    foreach n {d_tcr c_tcr} { lappend got [r_of $rf $n 2 7] ; lappend exp [list 1 1 [list $WK] 1 {} 9] }
+    check "$id5-2372 THE LOGS OF THE TEXT WITH A CARRIAGE RETURN IN A LATER TAB DOOR THAT WAS REFUSED, GIVEN AGAIN $how, each over an unsaved wire: the log runs to its last line, the line after the tab door's comment runs and nothing that stood behind the carriage return runs as a line ({answer; the last line reached; the wires; the sheet's mark; the windows that came; the variable the last command sets} through each)" \
       $got $exp
   }
   set WSPL [list "xschem wire $WD" {*}[three schprop {.param w=1}]]
