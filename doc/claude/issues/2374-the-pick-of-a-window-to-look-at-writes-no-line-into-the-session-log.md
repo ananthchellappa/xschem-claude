@@ -1,6 +1,6 @@
 # 2374 — The pick of a window to look at writes no line into the session log
 
-**STAMP:** `v1 claim=fixed tree=a4c8feb00 stamped=2026-12-22 fix=taken open=4`
+**STAMP:** `v1 claim=fixed tree=ecdaa0e20 stamped=2026-12-22 fix=taken open=4`
 
 Eleven entries of the menu bar only bring up a window to look at, and the Library Manager
 can come up at the start. Each wrote its opening into the session log. Given again such a
