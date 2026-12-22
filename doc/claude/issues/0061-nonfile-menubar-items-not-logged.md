@@ -12,7 +12,9 @@ handful of items remain. COVERED so far:
   floaters (`floaters_from_selected_inst`); Create labels/pins from highlight nets
   (`print_hilight_net 4|2|0`, this pass).
 - Highlight: Highlight/Rename duplicate names (`check_unique_names 0|1`).
-- sym.list: Print highlight nets (`print_hilight_net 1|3`).
+- sym.list: Print highlight nets (`print_hilight_net 1|3`). (Since issue 2374 these two
+  write no line: they only bring up a window to read, and the line given again left that
+  window up with nobody at it. The forms that make labels and pins keep theirs.)
 All self-log at their scheduler cores → the hand-written menu picks + `xschem <sub>`
 scripts are covered; Tcl-backed registered keys eval the same command and dedup.
 STILL OPEN: Create symbol pins from sch pins (`schpins_to_sympins`, a Tcl proc — needs

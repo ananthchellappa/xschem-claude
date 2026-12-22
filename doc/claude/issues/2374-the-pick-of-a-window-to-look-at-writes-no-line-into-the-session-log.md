@@ -1,11 +1,11 @@
 # 2374 — The pick of a window to look at writes no line into the session log
 
-**STAMP:** `v1 claim=fixed tree=ecdaa0e20 stamped=2026-12-22 fix=taken open=4`
+**STAMP:** `v1 claim=fixed tree=1dd2cb183 stamped=2026-12-22 fix=taken open=3`
 
-Eleven entries of the menu bar only bring up a window to look at, and the Library Manager
+Seventeen entries of the menu bar only bring up a window to look at, and the Library Manager
 can come up at the start. Each wrote its opening into the session log. Given again such a
 line brought the window up with nobody at it, and where there is no display it ended the
-replay for five of them: what was drawn after the window was opened was not drawn. Now the
+replay for six of them: what was drawn after the window was opened was not drawn. Now the
 opening is no line, by any door but a line typed in the Command window. Suite:
 `tests/headless/test_window_to_look_at_writes_no_line_2374.tcl` (registered, both lists).
 
@@ -15,7 +15,7 @@ opening is no line, by any door but a line typed in the Command window. Suite:
   `calc::open` and the wire's line. Given to a fresh xschem by Tools > `Replay action
   log...`, the Calculator came up with nobody at it and the wire was drawn. Given to an
   xschem with no display, the replay ended at `calc::open` and the wire was not drawn.
-- The same with a display for all of these, and the same end with no display for the five
+- The same with a display for all of these, and the same end with no display for the six
   marked `ends`:
 
   | menu entry | the line it wrote | no display |
@@ -31,8 +31,27 @@ opening is no line, by any door but a line typed in the Command window. Suite:
   | View > Show/Hide > `Visible layers` | `select_layers`, `xschem redraw` | ends |
   | Tools > `Execute TCL command` | `tclcmd` | ends |
   | Tools > `Library Manager` | `xschem library_manager` | goes on |
+  | File > `Component browser` | `action_component_browser` | ends |
+  | Symbol > List of nets > `Print list of highlight nets` | `xschem print_hilight_net 1` | goes on |
+  | Symbol > List of nets > `Print list of highlight nets, with buses expanded` | `xschem print_hilight_net 3` | goes on |
+  | Simulation > `Changelog from current hierarchy` | `viewdata [list_hierarchy]` | goes on |
+  | Simulation > `View last job data` | the entry's whole script | goes on |
+  | Simulation > `View last job errors` | the entry's whole script | goes on |
 
-  (File > `Component browser`, `action_component_browser`, ends too: not built, see Limits.)
+- A symbol taken from File > `Component browser` and put down. The log held
+  `action_component_browser` and then the instance's line. Given again with a display the
+  instance was made and a chooser `Insert symbol` was left up with nobody at it; with no
+  display the replay ended at the opening and the instance was NOT made. The chooser's own
+  keys (Shift-Ins, Ctrl-I) wrote the instance's line alone, and that log made the instance
+  again with a display and with none. The same with the other chooser of that entry
+  (`new_file_browser` set, the `File Browser`).
+- The key `j` and its menu entry wrote `xschem print_hilight_net 1`; the menu's entry of
+  the list with buses expanded wrote `xschem print_hilight_net 3`, its key Alt-Ctrl-J
+  nothing. Given again either line left a `View data` window up with a display.
+- Simulation > `Changelog from current hierarchy` wrote `viewdata [list_hierarchy]`: given
+  again with a display its `View data` window was left up. `View last job data` and `View
+  last job errors` wrote their whole script: given again they showed what the replaying
+  session's own last job had left, or said that there is none.
 - A start with the Library Manager switched on (`launch_library_manager`) began its log
   with `xschem library_manager`: every log of such a session brought the manager up again.
 - The key `=` wrote `tclcmd` as the menu's entry did. The Command palette's rows and the
@@ -43,8 +62,9 @@ opening is no line, by any door but a line typed in the Command window. Suite:
 The menu's wrapper (`::menu_invoke_logged`, `src/action_registry.tcl`) writes the command of
 an entry that wrote no line itself, unless the command is of one of its lists (a gesture's
 start, issue 2045; the palette and three Help texts, issue 2342; a thing in hand, issue
-2373). These eleven were of no list. The engine's `library_manager` arm (`src/scheduler.c`)
-wrote its own line for the bare command. The engine's key table writes the script of a row
+2373). These seventeen were of no list. The engine's `library_manager` arm (`src/scheduler.c`)
+wrote its own line for the bare command, and its `print_hilight_net` arm for every form
+of that command, the two lists too. The engine's key table writes the script of a row
 that runs a Tcl command once it is back (`dispatch_input_action()`, `src/callback.c`).
 
 No later line of a log needs such a window up. What is done IN the window writes its own
@@ -54,11 +74,11 @@ editor, a net sent from the Results window), or is no line at all.
 ## What is built
 
 1. **One list**, `::menu_pick_shows_window` (`src/action_registry.tcl`): the commands of the
-   eleven entries as the menu holds them. Every door reads it; there is no second list.
+   seventeen entries as the menu holds them. Every door reads it; there is no second list.
 2. **The menu's entry**: `::menu_pick_begins_gesture` answers 1 for a command of the list,
    so `::menu_invoke_logged` writes no line for it, as for a gesture's start. The sheet's
    right-click menu is no menu of that wrapper: it is a window of buttons whose number the
-   engine carries out (`context_menu_action()`), and it holds none of the eleven.
+   engine carries out (`context_menu_action()`), and it holds none of the seventeen.
 3. **The Command palette's row** reads the same switch (`::palette_line_due`). It wrote no
    line for these before (a new window came while the command ran); now by the list.
 4. **The key.** `dispatch_input_action()` asks `::key_line_due` what the key's command
@@ -86,6 +106,29 @@ editor, a net sent from the Results window), or is no line at all.
 6. **A line typed in the Command window is written as typed**, for every one of them, and
    given again it does what it did (it brings the window up). That is the rule for every
    typed line, and nothing was changed for it.
+7. **File > `Component browser`** is of the list (`action_component_browser`): the menu's
+   entry and a key bound to the command write no opening line; the palette's row wrote
+   none already. What is taken from the chooser and put down writes the instance's own
+   line, as it did, and that line is whole without the opening (rows `B1-2374`,
+   `B2-2374`). The entry's other chooser (`new_file_browser` set) is the same command and
+   the same list entry; it was measured before the change, not driven by a row.
+8. **The two lists of highlighted nets** are of the list (`xschem print_hilight_net 1` and
+   `3`), and the engine's `print_hilight_net` arm (`src/scheduler.c`) writes its own line
+   only for the forms that make things (0, 2, 4: pins and labels taken in hand; the paste
+   that puts them down needs that line before it). So the key `j`, the menu's entries and
+   the palette's rows of the two lists leave no line (rows `K3-2374`, `M1-2374`,
+   `P1-2374`); Alt-Ctrl-J, the engine's own key, left none already. Typed in the Command
+   window the command is written as typed, by that window (row `C1-2374`). The forms that
+   make things write what they wrote (row `H1-2374`).
+   **A landed row became its opposite.** `test_selflog_output` held "print_hilight_net 1
+   (print) self-logs", by the general rule of issue 0061 that every verb of the engine
+   writes its line. It now holds that both lists write no line of the engine. The row of
+   `test_selflog_grep_guard` for that arm pins the guarded line.
+9. **Three texts of the Simulation menu** are of the list: `Changelog from current
+   hierarchy` (`viewdata [list_hierarchy]`, row `M1-2374`), `View last job data` and `View
+   last job errors` (row `J1-2374`). The last two are scripts of the menu itself, with no
+   name of their own: the list knows them by their head. None has a row in the palette
+   or a key.
 
 ## The doors, before and now
 
@@ -102,6 +145,11 @@ editor, a net sent from the Results window), or is no line at all.
 | `select_layers`, `xschem redraw` | the command -> none | (no row) | (no key) | as typed -> as typed |
 | `tclcmd` | the command -> none | none -> none | `=`: the command -> none | as typed -> as typed |
 | `xschem library_manager` | the engine's line -> none | (no row) | (none bound) | as typed -> as typed |
+| `action_component_browser` | the command -> none | none -> none | Shift-Ins, Ctrl-I (the engine's own): none -> none | as typed -> as typed |
+| `xschem print_hilight_net 1` | the engine's line -> none | the engine's line -> none | `j`: the engine's line -> none | the engine's line -> as typed (the same text) |
+| `xschem print_hilight_net 3` | the engine's line -> none | the engine's line -> none | Alt-Ctrl-J (the engine's own): none -> none | the engine's line -> as typed (the same text) |
+| `viewdata [list_hierarchy]` | the command -> none | (no row) | (no key) | as typed -> as typed |
+| the scripts of `View last job data` and `View last job errors` | the script -> none | (no row) | (no key) | (not typed) |
 
 The toolbar's buttons go through no wrapper and wrote no line before or now.
 
@@ -139,10 +187,13 @@ How a pick that writes no line sits with the rules of the typed doors and of the
 
 ## Limits
 
-- **A TYPED opening given again with no display ends the replay at its line** for the five
+- **A TYPED opening given again with no display ends the replay at its line** for the six
   commands marked `ends` above (row `T2-2374` holds it for `calc::open`): the command
   needs a display. With a display it brings the window up, as it did when it was typed.
-- **A log written before this change** holds the old lines and reads as it did.
+- **A log written before this change** holds the old lines and reads as it did. One that
+  holds `action_component_browser` still leaves a chooser up with a display and still ends
+  there with none; one that holds the line of a list of highlighted nets still brings the
+  `View data` window up with a display.
 - **The Library Manager's launch that names a cell** keeps its line (read, not driven
   beyond row `AL10b` of `test_action_log_libmgr`): given again it brings the manager up at
   that cell. **In a typed text of two commands that line stands for the whole text**
@@ -150,9 +201,32 @@ How a pick that writes no line sits with the rules of the typed doors and of the
   window): the log holds `xschem library_manager {tlib foo}` alone, the wire is drawn and is
   in no line, and the log given again has no wire, with a display and with none. The same
   before this issue; not built.
-- **File > `Component browser`** keeps its line `action_component_browser`. A symbol taken
-  from it and put down was not measured (whether the instance's own line alone makes the
-  instance again), so the opening stays. Its keys (Shift-Ins, Ctrl-I) were not driven.
+- **The other chooser of File > `Component browser`** (`new_file_browser` set, the `File
+  Browser`) was measured before the change only: the entry wrote the same opening and
+  then the instance's line, and the log without the opening made the instance again with
+  a display and with none. It is the same command and the same entry of the list; no row
+  drives it. What that chooser's own buttons do (`Open`, `Open in new Window / Tab`, `Save
+  current window`, `Delete`) writes what it wrote (read, not driven).
+- **The key Alt-Shift-J** (labels with a prefix from the highlighted nets) is carried out
+  by the engine itself and writes no line of the form: the log holds the paste's line
+  alone, and given again nothing is put down, with a display and with none. The menu's
+  entry of the same form writes `xschem print_hilight_net 2` before the paste and replays
+  right. Older (the keys of issue 0068); not built.
+- **Entries that show something and stay outside the list**, read against the menu bar,
+  the sheet's right-click menu and the palette's rows:
+  - Symbol > `Check pin names` (`xschem check_pin_names`) keeps its line. It is a check:
+    its report goes to the ERC Info window, which comes up only where the check finds
+    something. Given again the line runs the check on the replayed sheet and goes on, with
+    a display and with none (measured on a clean sheet).
+  - View > Show / Hide > `Show ERC Info window` is a tick: the log holds the setting's
+    value (issue 2327), and a replay shows or hides the window as the session had it.
+  - Tools > `OP Analyzer`, `Show in Signal Browser` and `Launch ASE-L` open a tool's own
+    window and are of no list (read): nothing was picked here, because a pick of a tool
+    could start a simulator, so what they write was not measured.
+  - The palette's row of `Visible layers` holds its command with a semicolon, which the
+    list does not know; it writes no line all the same (a window came while it ran).
+  - The right-click menu holds no such entry: `Insert symbol` is the engine's own start
+    of a placement and writes no opening line; `Edit attributes` leaves a comment.
 - **Not built, as they were:** a way down or up typed in one text with other commands;
   the opening of ASE-L (`Launch ASE-L`) and of `Configure simulators and tools`; View >
   `Change current layer color` and Symbol > `Make symbol from schematic` when answered;
@@ -166,7 +240,7 @@ How a pick that writes no line sits with the rules of the typed doors and of the
   comment where it left its command, as the palette's row does since issue 2359 (the rule
   was read; no other row was driven).
 - **The key that raises the Command window** (`ciw_create`) keeps its line: it is none of
-  the eleven entries. Given again it raises the Command window.
+  the entries of the list. Given again it raises the Command window.
 - **Nothing here brings a window to the front or changes the window in front** from a
   timer, a file event or a job's end.
 
@@ -176,7 +250,7 @@ How a pick that writes no line sits with the rules of the typed doors and of the
 - `N1-2374` to `N3-2374` (every arm): the list answers 1 for each entry's command as its
   menu entry holds it and 0 for a command that acts; the wrapper's switch reads it; what a
   key leaves by the lists.
-- With a display: `M1-2374` each of the eleven entries picked: its window comes and no
+- With a display: `M1-2374` each of fifteen entries of the list picked: its window comes and no
   line is written; `C1-2374` the same line typed in the Command window is written as typed;
   `C2-2374` one typed text of the bare launch and a wire is written as typed, and its log
   given again draws the wire, with a display and with none;
@@ -189,6 +263,15 @@ How a pick that writes no line sits with the rules of the typed doors and of the
   wire is drawn), `Q1-2374` with none; `L2-2374`, `L3-2374` the start's log, with a display
   and with none; `T1-2374`, `T2-2374` a typed opening with a display (the window comes, the
   wire is drawn) and with none (the Limit above).
+- The Component browser and the lists of highlighted nets: `N4-2374` (every arm) the forms
+  that make things are not of the list, and a key leaves nothing for the browser's command
+  and for the two lists; with a display `K3-2374` the key `j` writes no line, Alt-Ctrl-J
+  none as before; `H1-2374` the forms that make pins and labels, picked and put down, write
+  their line and the paste's; `B1-2374` a symbol taken from the Component browser and put
+  down leaves the instance's line alone, the same lines as by Shift-Ins; `B2-2374` that log
+  given again makes the instance and brings no chooser up, with a display and with none;
+  `J1-2374` Simulation > `View last job data` and `View last job errors`, with a text where
+  a job leaves one, bring their `View data` window up and write no line.
 - Rows of other suites that held an old line and were changed: `R2192-L11`
   (`test_given_up_doors_leave_comment_2192`: Properties > `View` under a form writes no
   line), `AL10` and the new `AL10b` (`test_action_log_libmgr`: the bare launch writes none,
@@ -197,17 +280,19 @@ How a pick that writes no line sits with the rules of the typed doors and of the
   of Visible layers leave no line), and fourteen rows of `test_put_down_selects_2303` that
   count the lines of a session after the plain key `l` (`G-lform-sel-...` and
   `G-<thing>-then-l-line-esc`, each with `persistent_command` on and off): one line fewer,
-  the key's opening; what each replay ends with is as it was.
+  the key's opening; what each replay ends with is as it was. With the lists of highlighted
+  nets: the row of `test_selflog_output` for the list (it held that the engine writes the
+  line; it holds that the engine writes none for either list), and the row of
+  `test_selflog_grep_guard` for the engine's arm (it pins the line under its guard).
 
 ## Open
 
-1. **File > `Component browser`** (Limits): one measurement decides it.
-2. **The Library Manager's launch that names a cell** keeps its line. The other option: no
+1. **The Library Manager's launch that names a cell** keeps its line. The other option: no
    line, as for the bare launch (a replay then never brings the manager up).
-3. **A typed opening with no display** ends the replay. The other option: a typed line of
+2. **A typed opening with no display** ends the replay. The other option: a typed line of
    the list is written as a comment (`# form opened:`), as the key `q` writes for its form;
    a replay then never opens the window a person typed for.
-4. **The keys the engine carries out itself** write no opening line, measured here with the
+3. **The keys the engine carries out itself** write no opening line, measured here with the
    key (they are not rows; nothing of their road was changed): `t`, Ctrl-F and `b` with
    their form left by Cancel, `a` with its question answered no, and Alt-L with its form
    closed leave no line; Ctrl-P, Ctrl-Shift-P and Alt-Shift-L leave none at Escape and the

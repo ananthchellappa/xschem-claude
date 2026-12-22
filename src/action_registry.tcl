@@ -1092,8 +1092,22 @@ proc ::menu_pick_begins_gesture {cmd} {
 # row (palette_line_due, the same way) and the key (key_line_due below, asked by
 # dispatch_input_action(), callback.c). A line typed in the Command window is still written
 # as typed, and given again it does what it did.
+# File > `Component browser` (action_component_browser) is of the list: it brings up the
+# chooser `Insert symbol` and does nothing by itself. A symbol taken from it and put down
+# writes the instance's own line, which is whole without the opening; the opening, given
+# again, left a chooser up with nobody at it, and with no display it ended the replay before
+# the instance was made. The chooser's keys are the engine's own and wrote no opening line.
+# So are the two LISTS of highlighted nets, Symbol > List of nets > `Print list of highlight
+# nets` and the one with buses expanded (`xschem print_hilight_net 1` and `3`): a `View data`
+# window to read. The engine's arm writes its own line only for the forms of that command
+# that make things (the dispatcher's print_hilight_net arm, scheduler.c).
+# And three texts of the Simulation menu: `Changelog from current hierarchy`, `View last
+# job data` and `View last job errors`. Each shows a text in a `View data` window, or says
+# that there is none. The last two are scripts of the menu itself and are known by their
+# head. Given again the changelog's line left its window up with nobody at it, and the other
+# two showed what the replaying session's own last job had left.
 proc ::menu_pick_shows_window {cmd} {
-  return [regexp {^\s*(xschem\s+(view_prop|library_manager)|calc::open|rdw::open|list_running_cmds|show_bindkeys|show_keybindings_help|startup_quiz::show|net_hilight_style_editor|tclcmd|select_layers\s+xschem\s+redraw)\s*$} $cmd]
+  return [regexp {^\s*(xschem\s+(view_prop|library_manager|print_hilight_net\s+[13])|action_component_browser|viewdata\s+\[list_hierarchy\]|if\s*\{\s*\[info exists execute\((data|error),last\)\].*|calc::open|rdw::open|list_running_cmds|show_bindkeys|show_keybindings_help|startup_quiz::show|net_hilight_style_editor|tclcmd|select_layers\s+xschem\s+redraw)\s*$} $cmd]
 }
 
 # issue 2373: A PICK THAT IS BACK WITH A THING IN HAND, OR WITH ITS PLACING FORM UP, WRITES NO

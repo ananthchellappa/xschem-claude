@@ -440,9 +440,14 @@ check "check_unique_names 0 (highlight) self-logs" [expr {[count_lines "xschem c
 set b [count_lines "xschem print_hilight_net 4"]
 xschem print_hilight_net 4
 check "print_hilight_net 4 (create labels) self-logs" [expr {[count_lines "xschem print_hilight_net 4"] > $b}]
+# issue 2374: the two lists of that command only bring up a window to read, and the engine
+# writes no line for them (it wrote one: given again it left the window up with nobody at it)
 set b [count_lines "xschem print_hilight_net 1"]
+set b3 [count_lines "xschem print_hilight_net 3"]
 xschem print_hilight_net 1
-check "print_hilight_net 1 (print) self-logs" [expr {[count_lines "xschem print_hilight_net 1"] > $b}]
+xschem print_hilight_net 3
+check "print_hilight_net 1 and 3 (print) write no line of the engine" \
+  [expr {[count_lines "xschem print_hilight_net 1"] == $b && [count_lines "xschem print_hilight_net 3"] == $b3}]
 
 # add_pin_stubs migrated onto the perform_action boundary under option (c) NO-OP-STILL-LOGS (atom 25):
 # a nothing-selected no-op is a TCL_OK success, so it STILL self-logs one line -- the old `if(added>0)`

@@ -13,6 +13,13 @@
 ## after it was not done. The Library Manager's line was the engine's own and stood in the
 ## log of every session that starts with the manager up. The key `=` wrote the opening of
 ## Execute TCL command, and the keys Shift-B, `p` and `l` the opening of their form.
+## File > `Component browser` wrote the opening of its chooser before the line of the
+## instance that was taken from it: given again with no display the replay ended at the
+## opening and the instance was not made. Symbol > List of nets > `Print list of highlight
+## nets` and the one with buses expanded wrote the engine's line, by the menu and by the
+## key `j`: given again it left a `View data` window up. So did the line of Simulation >
+## `Changelog from current hierarchy`; `View last job data` and `View last job errors` wrote
+## their whole script.
 ##
 ## N  every arm: the one list of these commands, the switch of the menu's wrapper and of the
 ##    palette's row, and what a key leaves.
@@ -25,6 +32,12 @@
 ## L  a start that opens the Library Manager writes no line; its log given again; the launch
 ##    with an empty name is the bare launch.
 ## T  a typed opening given again with no display ends the replay there (the issue's Limits).
+## B  File > `Component browser`: a symbol taken and put down leaves the instance's line
+##    alone, as its key does; that log given again makes the instance, no chooser left up.
+## H  the lists of highlighted nets: the key `j` writes no line; the forms that make pins
+##    and labels keep their line and the line of their put-down.
+## J  Simulation > `View last job data` and `View last job errors` show their text and
+##    write no line (the changelog of the hierarchy is one of the entries of M).
 source [file join [file dirname [info script]] scratch.tcl]
 
 set fail 0; set npass 0
@@ -67,11 +80,15 @@ set ENT {
   layers "\n          select_layers\n          xschem redraw\n       " {select_layers ; xschem redraw}
   tclcmd {tclcmd}                          {tclcmd}
   libmgr {xschem library_manager}          {xschem library_manager}
+  cb     {action_component_browser}        {action_component_browser}
+  hl1    {xschem print_hilight_net 1}      {xschem print_hilight_net 1}
+  hl3    {xschem print_hilight_net 3}      {xschem print_hilight_net 3}
+  chlog  "\n    viewdata \[list_hierarchy\]\n  " {viewdata [list_hierarchy]}
 }
 proc ans {p args} { if {[catch {$p {*}$args} r]} { return "raised: $r" } ; return $r }
 set got {} ; set exp {}
 foreach {n cmd typed} $ENT { lappend got [ans ::menu_pick_shows_window $cmd] ; lappend exp 1 }
-check "N1-2374 THE ONE LIST OF THE COMMANDS THAT ONLY BRING UP A WINDOW TO LOOK AT answers 1 for each entry's command as its menu entry holds it (the View data window, the Calculator, the Results Display Window, the list of running commands, the two key windows, the tip of the day, the styles editor, Visible layers, Execute TCL command, the Library Manager), and 0 for a command that goes on after one, for the Library Manager's form that names a cell, for the door that edits, for the layers' command alone and for a command that only begins with one's name" \
+check "N1-2374 THE ONE LIST OF THE COMMANDS THAT ONLY BRING UP A WINDOW TO LOOK AT answers 1 for each entry's command as its menu entry holds it (the View data window, the Calculator, the Results Display Window, the list of running commands, the two key windows, the tip of the day, the styles editor, Visible layers, Execute TCL command, the Library Manager, the Component browser's chooser, the two lists of highlighted nets, the changelog of the hierarchy), and 0 for a command that goes on after one, for the Library Manager's form that names a cell, for the door that edits, for the layers' command alone and for a command that only begins with one's name" \
   [list $got [ans ::menu_pick_shows_window {xschem view_prop ; xschem redraw}] [ans ::menu_pick_shows_window {xschem library_manager {devices res}}] \
         [ans ::menu_pick_shows_window {xschem edit_prop}] [ans ::menu_pick_shows_window {select_layers}] [ans ::menu_pick_shows_window {tclcmd_close}] [ans ::menu_pick_shows_window {calc::open_more}]] \
   [list $exp 0 0 0 0 0 0]
@@ -80,6 +97,12 @@ foreach {n cmd typed} $ENT { lappend got [ans ::menu_pick_begins_gesture $cmd] }
 check "N2-2374 THE SWITCH THAT THE MENU'S WRAPPER AND THE PALETTE'S ROW READ answers 1 for each of them, as before for a gesture's entry (1) and for an entry that acts (0)" \
   [list $got [ans ::menu_pick_begins_gesture {xschem wire}] [ans ::menu_pick_begins_gesture {xschem netlist -erc}]] [list $exp 1 0]
 set d0 [ans ::palette_line_doors]
+check "N4-2374 THE FORMS OF THE HIGHLIGHTED NETS' COMMAND THAT MAKE THINGS ARE NOT OF THE LIST, AND A KEY BOUND TO A COMMAND OF THE LIST LEAVES NOTHING: the forms that make pins and labels answer 0 and a key leaves their command; a key leaves nothing for the Component browser's command and for the two lists ({the list for the three forms that make things; what a key leaves for them; what a key leaves for the browser, the list, the list with buses expanded})" \
+  [list [list [ans ::menu_pick_shows_window {xschem print_hilight_net 0}] [ans ::menu_pick_shows_window {xschem print_hilight_net 2}] [ans ::menu_pick_shows_window {xschem print_hilight_net 4}]] \
+        [list [ans ::key_line_due {xschem print_hilight_net 0} $d0] [ans ::key_line_due {xschem print_hilight_net 2} $d0] [ans ::key_line_due {xschem print_hilight_net 4} $d0]] \
+        [list [ans ::key_line_due action_component_browser $d0] [ans ::key_line_due {xschem print_hilight_net 1} $d0] [ans ::key_line_due {xschem print_hilight_net 3} $d0]]] \
+  {{0 0 0} {1 1 1} {0 0 0}}
+if {!$GUI} { puts "skip: K3-2374 H1-2374 B1-2374 B2-2374 J1-2374 the key of a list, the forms that make things, the Component browser's chooser and the last job's texts (no display: no menu and no chooser is built)" }
 check "N3-2374 WHAT A KEY LEAVES, BY THE SAME LISTS: nothing for a command that only brings up a window to look at; the command for a command outside the lists; the comment of a door that did nothing where a door said so while the command ran; for a command that brings a placing form up, the comment where it is back with no form and nothing in hand ({Execute TCL command; the tip of the day; a zoom; a zoom with a door that did nothing; the wire label's form, not up})" \
   [list [ans ::key_line_due tclcmd $d0] [ans ::key_line_due startup_quiz::show $d0] [ans ::key_line_due {xschem zoom_full} $d0] \
         [ans ::key_line_due {xschem zoom_full} [expr {[string is integer -strict $d0] ? $d0 - 1 : 0}]] [ans ::key_line_due {xschem add_wire_label} $d0]] \
@@ -263,7 +286,7 @@ if {[catch {
   set rs [child s1 gui [string map [list @ENT@ $ENT @WIRE@ $WIRE] {
 foreach {n cmd typed} {@ENT@} {
   set c1 [norm $cmd]
-  set before [expr {$n eq {view} ? {xschem select instance R1} : {}}]
+  set before [expr {$n eq {view} ? {xschem select instance R1} : ($n in {hl1 hl3} ? {xschem select wire 0 ; xschem hilight ; xschem unselect_all} : {})}]
   step m_$n [list pick $c1] $before
   step c_$n [list ciw_type $typed] $before
   step p_$n [list palette_pick $c1] $before
@@ -272,6 +295,75 @@ foreach {n cmd typed} {@ENT@} {
 step k_view   {key 81 5} {xschem select instance R1}
 step k_bk     {key 47 0}
 step k_tclcmd {key 61 0}
+# the lists of highlighted nets, the wire's net highlighted first: the key `j`, and
+# Alt-Ctrl-J, which the engine carries out itself; then the forms that make pins and labels,
+# by the menu's entry, put down by a click
+set HI {xschem select wire 0 ; xschem hilight ; xschem unselect_all}
+proc click {x y} { xschem callback .drw 6 $x $y 0 0 0 0 ; update ; xschem callback .drw 4 $x $y 0 1 0 0 ; update ; xschem callback .drw 5 $x $y 0 1 0 256 ; update }
+proc put_down {} { pause 200 ; set h [expr {[xschem get ui_state] & ~8}] ; click 420 320 ; pause 300 ; xschem callback .drw 2 300 300 65307 0 0 0 ; update ; return $h }
+step k_j    {key 106 0} $HI
+step k_acj  {key 106 12} $HI
+step m_pins {pick {xschem print_hilight_net 0} ; put_down} $HI
+step m_labs {pick {xschem print_hilight_net 4} ; put_down} $HI
+# File > `Component browser`: the resistor taken from the chooser and put down by a click,
+# the chooser closed by its Escape; by the menu's entry (its lines kept as a log of their
+# own), and by Shift-Ins, the engine's own key of the same chooser
+proc cb_take {} {
+  if {![winfo exists .load]} { return {no chooser} }
+  set at -1
+  for {set i 0} {$i < [.load.l.paneleft.list size]} {incr i} {
+    .load.l.paneleft.list selection clear 0 end ; .load.l.paneleft.list selection set $i ; .load.l.paneleft.list activate $i
+    event generate .load.l.paneleft.list <<ListboxSelect>> ; update
+    set at [lsearch -exact [.load.l.paneright.f.list get 0 end] res.sym]
+    if {$at >= 0} break
+  }
+  if {$at < 0} { return {no resistor in the chooser} }
+  .load.l.paneright.f.list selection clear 0 end ; .load.l.paneright.f.list selection set $at ; .load.l.paneright.f.list activate $at
+  file_dialog_right_listboxselect 1 ; update
+  if {!([xschem get ui_state] & 8192)} { catch {file_dialog_place_symbol} ; update }
+  set h [expr {([xschem get ui_state] & 8192) != 0}]
+  click 420 320 ; pause 300 ; xschem callback .drw 2 300 300 65307 0 0 0 ; update
+  if {[winfo exists .load]} { catch {uplevel #0 [bind .load <Escape>]} ; update }
+  return [list $h [xschem get instances]]
+}
+# one door as `step` drives it, the lines it wrote kept as a log of their own
+proc step_kept {name script} {
+  fresh
+  set ::tops0 [tops] ; set ::formsaw {}
+  set n0 [log_size]
+  set guard [after 9000 { lappend ::formsaw guard ; foreach w_ [newtops] { catch {destroy $w_} } }]
+  set rc [catch {uplevel #0 $script} r]
+  pause 350 ; after cancel $guard
+  set t [gained $n0]
+  wfile [file join $::d $name.log] "[string trimright $t \n]\nset ::ran_to_end $name"
+  rep [list s $name [expr {$rc ? "raised: [string range $r 0 60]" : $r}] [llength [newtops]] [live $t] [comments $t] [expr {[xschem get ui_state] & ~8}] $::formsaw]
+}
+step_kept m_cbtake {pick action_component_browser ; pause 300 ; cb_take}
+step k_cbtake {key 65379 1 ; pause 300 ; cb_take}
+# Simulation > `View last job data` and `View last job errors`, with a text in the slot where
+# a job leaves its data and its errors; picked by their label (their command is a script of
+# the menu), the answer is what the one list says of that command
+proc pick_label {label} {
+  set q [list .menubar]
+  while {[llength $q]} {
+    set m [lindex $q 0] ; set q [lrange $q 1 end]
+    catch {uplevel #0 [$m cget -postcommand]}
+    set last [$m index end] ; if {$last eq {none}} continue
+    for {set i 0} {$i <= $last} {incr i} {
+      set ty [$m type $i]
+      if {$ty eq {cascade}} { set sm [$m entrycget $i -menu] ; if {$sm ne {} && [winfo exists $sm]} { lappend q $sm } ; continue }
+      if {$ty eq {command} && [$m entrycget $i -label] eq $label} {
+        set held [$m entrycget $i -command]
+        catch {$m invoke $i} ; update
+        return [::menu_pick_shows_window $held]
+      }
+    }
+  }
+  return {no entry}
+}
+step m_jobdata {pick_label {View last job data}} {set ::execute(data,last) {the data of a job}}
+step m_joberr  {pick_label {View last job errors}} {set ::execute(error,last) {the errors of a job}}
+unset -nocomplain ::execute(data,last) ::execute(error,last)
 # the keys of three forms: Shift-B (the header's form, left by its Cancel), `p` (the pin's
 # placing form), `l` (the wire label's placing form)
 step k_hdr    { set ::lf_timer [after 300 {leave_form 0}] ; key 66 1 ; after cancel $::lf_timer ; set ::r_ key }
@@ -310,7 +402,7 @@ leave
 }]]
   set got {} ; set exp {}
   foreach {n cmd typed} $ENT { lappend got [s_of $rs m_$n 2 4] ; lappend exp [list picked 1 {}] }
-  check "M1-2374 A PICK OF THE MENU'S ENTRY BRINGS ITS WINDOW UP AND WRITES NO LINE INTO THE SESSION LOG: Properties > View, Tools > Calculator, Results Display Window, Simulation > List running sub-processes, Help > Show Keybindings, Keybindings (from table), Tip of the day, Tools > Net highlight styles, View > Show/Hide > Visible layers, Tools > Execute TCL command, Tools > Library Manager ({the entry was picked; the windows that came; the live lines} of each)" \
+  check "M1-2374 A PICK OF THE MENU'S ENTRY BRINGS ITS WINDOW UP AND WRITES NO LINE INTO THE SESSION LOG: Properties > View, Tools > Calculator, Results Display Window, Simulation > List running sub-processes, Help > Show Keybindings, Keybindings (from table), Tip of the day, Tools > Net highlight styles, View > Show/Hide > Visible layers, Tools > Execute TCL command, Tools > Library Manager, File > Component browser, Symbol > List of nets > Print list of highlight nets and the one with buses expanded, Simulation > Changelog from current hierarchy ({the entry was picked; the windows that came; the live lines} of each)" \
     [list [lindex $rs 0] $got] [list 0 $exp]
   set got {} ; set exp {}
   foreach {n cmd typed} $ENT { lappend got [s_of $rs c_$n 2 4] ; lappend exp [list typed 1 [list $typed]] }
@@ -321,8 +413,8 @@ leave
     set v [s_of $rs p_$n 2 4]
     if {[lindex $v 0] eq {no row}} { lappend got {no row} ; lappend exp {no row} } else { lappend got $v ; lappend exp [list row 1 {}] }
   }
-  check "P1-2374 THE COMMAND PALETTE'S ROW OF SUCH A COMMAND BRINGS THE WINDOW UP AND WRITES NO LINE, as before ({the row was run; the windows that came; the live lines} of each; three of them have no row)" \
-    [list $got [llength [lsearch -all -exact $got {no row}]]] [list $exp 3]
+  check "P1-2374 THE COMMAND PALETTE'S ROW OF SUCH A COMMAND BRINGS THE WINDOW UP AND WRITES NO LINE, as before but for the two lists of highlighted nets, whose row left the engine's line ({the row was run; the windows that came; the live lines} of each; four of them have no row)" \
+    [list $got [llength [lsearch -all -exact $got {no row}]]] [list $exp 4]
   check "K1-2374 THE KEYS OF SUCH A COMMAND WRITE NO LINE: Ctrl-Shift-Q brings `View data` up, `/` the key list, `=` Execute TCL command ({the windows that came; the live lines} of each)" \
     [list [s_of $rs k_view 3 4] [s_of $rs k_bk 3 4] [s_of $rs k_tclcmd 3 4]] [list {1 {}} {1 {}} {1 {}}]
   check "K2-2374 THE KEYS OF THREE FORMS LEAVE WHAT THE MENU'S ENTRY LEAVES: Shift-B with the header's form left by its Cancel leaves the comment of a door that did nothing and no live line; `p` and `l` bring their placing form up and write no line; Shift-B with the form answered writes the engine's line of the header alone, as it did ({the windows that stayed; the live lines; the comments of a door; what is in hand; the form that was left} of Shift-B; {the windows that stayed; the live lines; the comments} of `p`; of `l`; {the header; the windows that stayed; the live lines; the comments} of Shift-B answered)" \
@@ -343,6 +435,44 @@ leave
 }]]
   check "L1-2374 A START THAT OPENS THE LIBRARY MANAGER (the rc file's switch) WRITES NO LINE: the manager is up and the log of the start holds no live line; a wire typed then is the one live line ({the manager is up; the live lines of the start; the live lines after the wire; the wires})" \
     [list [lindex $rl 0] [v_of $rl start]] [list 0 [list 1 {} [list $WIRE] [lsort [list $W0 $WD]]]]
+
+  ## H: the lists of highlighted nets by their keys; the forms that make things
+  check "K3-2374 THE KEY OF THE LIST OF HIGHLIGHTED NETS WRITES NO LINE: `j` brings the `View data` window up and leaves no line; Alt-Ctrl-J, the list with buses expanded, which the engine carries out itself, leaves none as before ({the windows that came; the live lines} of each)" \
+    [list [s_of $rs k_j 3 4] [s_of $rs k_acj 3 4]] [list {1 {}} {1 {}}]
+  set got {}
+  foreach {n form} {m_pins 0 m_labs 4} {
+    set v [s_of $rs $n 2 4] ; set l [lindex $v 2]
+    lappend got [list [expr {[lindex $v 0] ni {0 {}}}] [lindex $v 1] [lindex $l 0] [regexp {^xschem paste -?[0-9.]+ -?[0-9.]+$} [lindex $l 1]] [llength $l]]
+  }
+  check "H1-2374 THE FORMS THAT MAKE THINGS KEEP THEIR LINE: Create pins from highlight nets and Create labels from highlight nets, picked in the menu and put down by a click, write the engine's line of the form and then the line of the put-down, two lines ({a thing was in hand; the windows that came; the first line; the second is a paste at a point; how many lines} of each)" \
+    $got [list [list 1 0 {xschem print_hilight_net 0} 1 2] [list 1 0 {xschem print_hilight_net 4} 1 2]]
+
+  ## B: File > Component browser
+  set vm [s_of $rs m_cbtake 2 4] ; set lm [lindex $vm 2] ; set lk [lindex [s_of $rs k_cbtake 2 4] 2]
+  check "B1-2374 A SYMBOL TAKEN FROM File > `Component browser` AND PUT DOWN LEAVES THE INSTANCE'S LINE ALONE: no line of the chooser's opening, the instance's line first, and the same lines as the chooser's own key Shift-Ins leaves ({the symbol was in hand, the instances after; the windows left up; where the opening's line stands; the first line is the instance's; the lines are the key's})" \
+    [list [lindex $vm 0] [lindex $vm 1] [lsearch -exact $lm action_component_browser] [regexp {^xschem instance \S*res\.sym } [lindex $lm 0]] [expr {$lm ne {} && $lm eq $lk}]] \
+    [list {1 2} 0 -1 1 1]
+  set AGAINB [string map [list @CB@ [file join $S s1 m_cbtake.log]] {
+proc again_made {name p} {
+  fresh
+  if {$::GUIC} { set ::tops0 [tops] }
+  set rc [catch {replay_action_log_run $p} r]
+  if {$::GUIC} { pause 500 } else { update }
+  set came {} ; if {$::GUIC} { foreach w [newtops] { lappend came [winfo name $w] } }
+  rep [list r $name [expr {$rc ? "raised" : $r}] [expr {[info exists ::ran_to_end] && $::ran_to_end eq $name}] $came [xschem get instances] [expr {[xschem get ui_state] & ~8}]]
+}
+again_made m_cbtake {@CB@}
+rep [list end $::bgerrs]
+leave
+}]
+  set rb [child r2 gui $AGAINB]
+  set qb [child q2 nogui $AGAINB]
+  check "B2-2374 THAT LOG GIVEN AGAIN MAKES THE INSTANCE AND BRINGS NO CHOOSER UP, with a display and with none: it runs to its last line ({answer; the last line reached; the windows that came; the instances; what is in hand} with a display; with none)" \
+    [list [lindex $rb 0] [r_of $rb m_cbtake] [lindex $qb 0] [r_of $qb m_cbtake]] [list 0 {1 1 {} 2 0} 0 {1 1 {} 2 0}]
+
+  ## J: the texts of the last job
+  check "J1-2374 Simulation > `View last job data` AND `View last job errors` SHOW THE TEXT A JOB LEFT AND WRITE NO LINE: each is of the one list by its command as the menu holds it, brings a `View data` window up and leaves no live line ({the list's answer for the entry's command; the windows that came; the live lines} of each)" \
+    [list [s_of $rs m_jobdata 2 4] [s_of $rs m_joberr 2 4]] [list {1 1 {}} {1 1 {}}]
 
   check "L4-2374 THE LAUNCH WITH AN EMPTY NAME IS THE BARE LAUNCH (`xschem library_manager {}`, run as a script or a key of the designer's own runs it where no cell is named): the manager comes up and no line is written ({run; the windows that came; the live lines})" \
     [s_of $rs e_libmgr 2 4] [list run 1 {}]

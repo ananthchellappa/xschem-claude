@@ -14462,11 +14462,19 @@ static int xschem_cmds_p(Tcl_Interp *interp, int argc, const char *argv[], int *
     {
       if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
       if(argc > 2) {
-        print_hilight_net(atoi(argv[2]));
-        /* self-log at core (0061): the sym.list menu items + script. Modes 0/2/4
-         * create pins/labels (mutate), 1/3 print; all are deterministic + replayable.
-         * Tcl-backed registered keys eval this same command -> deduped here. */
-        log_action("xschem print_hilight_net %d", atoi(argv[2]));
+        int show = atoi(argv[2]);
+        print_hilight_net(show);
+        /* self-log at core (0061): the sym.list menu items + script, for the forms that
+         * MAKE things (0, 2, 4: pins or labels taken in hand). The paste that puts them
+         * down needs this line before it at a replay. Tcl-backed registered keys eval
+         * this same command -> deduped here.
+         * issue 2374: THE TWO LISTS WRITE NO LINE (1, 3: a `View data` window to read).
+         * Given again the line left that window up with nobody at it, and did nothing
+         * where no display is; the key Alt-Ctrl-J wrote none already. The menu's entry,
+         * the palette's row and the key `j` leave none either (::menu_pick_shows_window,
+         * action_registry.tcl); typed in the Command window the command is written as
+         * typed, by that window. */
+        if(show == 0 || show == 2 || show == 4) log_action("xschem print_hilight_net %d", show);
       }
     }
 

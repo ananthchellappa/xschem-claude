@@ -423,7 +423,7 @@ set MANIFEST {
     {const char \*\*aps = my_malloc} 1 {add_pin_stubs FAITHFUL RAW full-call log array lives in core_log_action (atom 25): sized to argc (the flag COUNT is variable, 0..5 tail words -- the image im[] template, NOT the fixed-arity av/pp/mi arms). The array is named `aps` (av/ev/pp/mi/im/rs/ino all taken -- the §36 collision lesson) and is a FRESH heap build, NOT the bare `log_action_argv(argc, argv)` form the OLD branch used (which recurs at paste/... so could not be grep-pinned uniquely)}
     {aps\[j\] = argv\[j\];} 1 {add_pin_stubs SELF-CONTAINED flag-tail copy lives in core_log_action (atom 25): the `xschem`/verb prefix is hardcoded (aps[0]/aps[1], the sibling idiom) and the flag tail argv[2..argc-1] (-prefix <s> / -suffix <s> / -inst-prefix) copied VERBATIM into `aps`, emitted via log_action_argv (Tcl_Merge) so a -prefix VALUE with Tcl metacharacters (a[0]) brace-quotes and REPLAYS (a raw %s would replay `[0]` as a command substitution -- the issue-0048 lesson). UNIQUE to add_pin_stubs (no other verb copies argv[j] into `aps`). At argc==2 (bare verb) the loop copies nothing and logs `xschem add_pin_stubs`. Reached ONLY on TCL_OK (log-on-success)}
     {log_action_argv\(argc, aps\);} 1 {add_pin_stubs's Tcl_Merge emit (atom 25): the whole-call `aps` copy -- distinct from every FIXED-count site (reset_inst_prop (3, av), replace_symbol (4, av), embed (3, ev), apply_pin_prop (4, pp)/(3, pp), reset_symbol (4, rs), instance_number (4, ino)), the variable (k, mi) site, image's (argc, im), AND the bare (argc, argv)/(ac, av) forms -- by the `aps` array name. Exactly ONE such `(argc, aps)` site in scheduler.c (S7 pins exclusivity)}
-    {log_action\("xschem print_hilight_net}           1 {print_hilight_net branch}
+    {if\(show == 0 \|\| show == 2 \|\| show == 4\) log_action\("xschem print_hilight_net} 1 {print_hilight_net branch: the line only for the forms that make things (pins, labels); the two lists write none (issue 2374)}
     {log_action\("xschem exit closewindow force"}     2 {exit hook (both terminating sites)}
     {log_action\("xschem set cadgrid}                 1 {set cadgrid resolved-value}
     {log_action\("xschem set cadsnap}                 1 {set cadsnap resolved-value}
@@ -619,7 +619,8 @@ check "S1d exactly 2 net_hilight_apply invocation sites in apply_hilight.tcl (bo
 #     -emitted` (the menu_action_logged / library_manager pattern).
 # ---------------------------------------------------------------------------
 # Verbs self-logged in C. `set` is keyed per-subcommand (set cadsnap|cadgrid|
-# header_text|rectcolor log in C; `set readonly` is Tcl-owned).
+# header_text|rectcolor log in C; `set readonly` is Tcl-owned). `print_hilight_net`
+# logs in C for its forms that make things; its two lists write no line (issue 2374).
 set CVERBS {
   cut delete copy undo redo save reload saveas align trim_wires break_wires
   flip flipv rotate flip_in_place flipv_in_place rotate_in_place

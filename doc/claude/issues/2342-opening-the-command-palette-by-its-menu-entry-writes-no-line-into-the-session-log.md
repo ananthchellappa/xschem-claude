@@ -85,9 +85,11 @@ case in the writer, and the rows of issue 2327's suites are green.
    picks with a thing in hand by issue 2373; and **the windows to look at by issue 2374**,
    which takes the line off the pick of `xschem view_prop`, `calc::open`, `rdw::open`,
    `list_running_cmds`, `show_bindkeys`, `show_keybindings_help`, `startup_quiz::show`,
-   `net_hilight_style_editor`, `tclcmd`, `select_layers` and the bare `xschem
-   library_manager` (the one list is `::menu_pick_shows_window`, read by
-   `::menu_pick_begins_gesture`).
+   `net_hilight_style_editor`, `tclcmd`, `select_layers`, the bare `xschem
+   library_manager`, `action_component_browser`, the two lists of highlighted nets
+   (`xschem print_hilight_net 1` and `3`) and three texts of the Simulation menu (the
+   changelog of the hierarchy, the last job's data and its errors) (the one list is
+   `::menu_pick_shows_window`, read by `::menu_pick_begins_gesture`).
 2. **A command run from the palette that the engine does not log leaves no line** (the first
    limit). The other option: the palette writes the command as the menu's wrapper does.
    Built by issue 2359 for the entries that act and are done when their command is back.

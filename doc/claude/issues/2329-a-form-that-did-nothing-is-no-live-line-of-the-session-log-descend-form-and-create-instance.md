@@ -218,7 +218,8 @@ say puts the keyboard in the sheet, and the key `w` starts its wire (row `K21`).
   `Configure simulators and tools`, File > `Component browser`. (Of these, issue 2374 took
   the line off the picks that only bring up a window to look at: `Library Manager`, `Net
   highlight styles...`, `Calculator`, `Results Display Window`, `Execute TCL command`,
-  Properties > `View` and View > `Visible layers`; issue 2373 the two of the Symbol menu.)
+  Properties > `View`, View > `Visible layers` and File > `Component browser`; issue 2373
+  the two of the Symbol menu.)
   Two entries were not
   measured (their form did not close by its window: Tools > `Search`, View > `Change current
   layer color`: Tools > `Search` writes the live `property_search`, and a replay stands at
