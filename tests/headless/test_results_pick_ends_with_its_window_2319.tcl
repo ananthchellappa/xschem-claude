@@ -24,10 +24,12 @@
 #   A*  the key given again while the pick runs: in another schematic window the pick and
 #       its record stay; in another tab the pick becomes that tab's
 #   W*  the main window closed while another schematic window stands: no pick is left
+#   O*  the close of the only tab (with separate windows: of the only schematic window),
+#       which deletes no place and clears the sheet where it stands: the pick ends
 #   H*  the test home and the X server's pointer are left as the suite found them
 #
 # Every row but the last needs a display (the window and the canvas's bindings are Tk's);
-# the rows T1, T3, K2 and K4 need the X server's own keys and pointer.
+# the rows T1, T3, K2, K4 and O1 need the X server's own keys and pointer.
 source [file join [file dirname [info script]] scratch.tcl]
 set suite_name results_pick_ends_with_window_2319
 source [file join [file dirname [info script]] way_down_fixture_1956.tcl]
@@ -163,7 +165,7 @@ proc onR1 {{how handed}} {
 }
 
 if {!$GUI} {
-    puts "skip: D2319-P1 D2319-P2 D2319-P3 D2319-P4 D2319-P5 D2319-P6 D2319-E1 D2319-L1 D2319-L2 D2319-L4 D2319-S1 D2319-S2 D2319-T1 D2319-T2 D2319-T3 D2319-T4 D2319-K1 D2319-K2 D2319-K3 D2319-K4 D2319-K5 D2319-K6 D2319-A1 D2319-A2 D2319-W1 D2319-W2 D2319-W3 D2319-W4 the Results window and the canvas's bindings -- every row needs a display"
+    puts "skip: D2319-P1 D2319-P2 D2319-P3 D2319-P4 D2319-P5 D2319-P6 D2319-E1 D2319-L1 D2319-L2 D2319-L4 D2319-S1 D2319-S2 D2319-T1 D2319-T2 D2319-T3 D2319-T4 D2319-K1 D2319-K2 D2319-K3 D2319-K4 D2319-K5 D2319-K6 D2319-A1 D2319-A2 D2319-W1 D2319-W2 D2319-W3 D2319-W4 D2319-O1 D2319-O2 D2319-O3 D2319-O4 the Results window and the canvas's bindings -- every row needs a display"
 } else {
     file copy -force [file join $scratch blk.sch] $T3
     group P {
@@ -456,6 +458,69 @@ if {!$GUI} {
             if {!$tabbed} { set ::tabbed_interface 1 ; setup_tabbed_interface ; update }
             check "$row $what, and the main window closed: the other sheet stands in the main window, the other window is gone with its canvas, and no pick is left -- none on a canvas that is gone, none on a sheet it was not started on; the key starts a pick on the main window's canvas, which ends as a pick ends" \
                 $e [list [list 1 1 [expr {!$inmain}] $inmain] 0 0 t3_2319.sch 1 {0 - - 0} 0 {1 1} {0 - - 0}]
+        }
+    }
+    # The only tab: its close deletes no place and makes no two sheets change places. The
+    # sheet is cleared where it stands and an empty new one takes its place.
+    group O {
+        # what stands after the close: the sheet in front is a new empty one, the Results
+        # window stays, no pick is on record, the canvas holds what it held before the pick,
+        # the pick's line and its reminder are down, nothing is said
+        proc only19 {before} {
+            set green {} ; catch {set green [string trim [.statusbar.10 cget -text]]}
+            list [string match untitled* [front19]] [xschem get instances] [winfo exists .rdw] [pk] \
+                [expr {[slots] eq $before}] [lrange [sheet_side] 2 5] $green [said]
+        }
+        # the next click on the empty sheet is the sheet's own (the pick says a sentence at a
+        # click that finds no device), and the key starts a pick again
+        proc next19 {} {
+            click19 350 0
+            set r [list [rdw::pick_running] [said]]
+            lappend r [list [rdw::pick_start] [pk]]
+            return $r
+        }
+        set real [real19]
+        set gone [list 1 0 1 {0 - - 0} 1 {0 0 0 0} {} 0]
+        set next [list 0 0 {1 {1 .drw 1 1}}]
+        set before [armed]
+        set rc [catch {tab_ctx_cmd .tabs.x0 close} err] ; update
+        set e [list $::ARMED $rc [only19 $before]]
+        lappend e [next19]
+        check "D2319-O2 one tab only, the pick started, and the tab closed by its tab menu's Close: the sheet is given up for an empty new one and the pick ends with it -- the Results window stays, no pick is on record, the canvas holds what it held before the pick, the pick's line and its reminder are down, nothing is said; the next click on the empty sheet is the sheet's own and the key starts a pick again" \
+            $e [list 1 0 $gone $next]
+        tidy19
+        set before [armed]
+        set s [rdw::pick_suspend]
+        set rc [catch {close_schematic_window} err] ; update
+        set e [list $::ARMED $s $rc [only19 $before]]
+        lappend e [list [rdw::pick_resume] [pk]]
+        check "D2319-O3 one tab only, the pick paused, and the tab closed by the proc of the key Control-w: the paused pick ends with its sheet -- its record is gone, and a pause lifted afterwards finds nothing and takes no canvas" \
+            $e [list 1 1 0 $gone {0 {0 - - 0}}]
+        tidy19
+        begin_case
+        catch {rdw::pick_end} ; catch {destroy .rdw} ; update
+        set ::tabbed_interface 0 ; setup_tabbed_interface ; update
+        set before [slots]
+        rdw::open ; update
+        set ::ARMED [rdw::pick_start] ; update idletasks ; set ::CIW {}
+        set rc [catch {close_schematic_window} err] ; update
+        set e [list $::ARMED $rc [only19 $before]]
+        lappend e [next19]
+        tidy19
+        set ::tabbed_interface 1 ; setup_tabbed_interface ; update
+        check "D2319-O4 separate windows, the only schematic window, the pick started, and the window's sheet closed by the proc of the key Control-w: the sheet is given up for an empty new one and the pick ends with it, as with one tab" \
+            $e [list 1 0 $gone $next]
+        if {$real ne {}} {
+            puts "skip: D2319-O1 the close of the only tab by the X server's own keys -- $real"
+        } else {
+            set before [armed]
+            raise . ; update ; focus -force .drw ; update ; after 200 ; update
+            lassign [rootpt 300 100] x y ; rk m:$x,$y w:250 k:Control_L+w w:500 ; update
+            set e [list $::ARMED [only19 $before]]
+            lappend e [next19]
+            check "D2319-O1 (the X server's own keys) one tab only, the pick started, and the key Control-w on its sheet: the sheet is given up for an empty new one and the pick ends with it; the next click on the empty sheet is the sheet's own and the key starts a pick again" \
+                $e [list 1 $gone $next]
+            tidy19
         }
     }
     file delete $T3

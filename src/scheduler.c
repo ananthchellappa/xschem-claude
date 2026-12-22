@@ -5026,6 +5026,21 @@ static int xschem_cmds_d(Tcl_Interp *interp, int argc, const char *argv[], int *
   return TCL_OK;
 }
 
+/* issue 2319: the close of the only tab (with separate windows: of the only schematic
+ * window) deletes no place and makes no two sheets change places: the sheet is cleared
+ * where it stands. So neither delete_ctx (xschem.tcl) nor swap_tabs() / swap_windows()
+ * (xinit.c) told the Results window's pick that its sheet went, and the pick went on
+ * over the empty sheet until Escape. The two arms of `xschem exit` that give the sheet
+ * up in place call this after the clear: the pick whose record names this place ends as
+ * it ends at the close of a tab (rdw::pick_ctx_gone, src/rdw.tcl). Not asked from
+ * clear_schematic(): File > Clear Schematic, a load and a reload are no close, and the
+ * pick stays over the sheet that comes. */
+static void only_place_closed(void)
+{
+  tclvareval("if {[llength [info commands ::rdw::pick_ctx_gone]]} {catch {::rdw::pick_ctx_gone {",
+             xctx->current_win_path, "}}}", NULL);
+}
+
 /* `xschem e...` commands, moved verbatim from the xschem() dispatcher
  * (dispatcher decomposition batch 2). Sets *cmd_found = 0 when argv[1]
  * matches no command in this group; early returns propagate unchanged. */
@@ -5323,6 +5338,7 @@ static int xschem_cmds_e(Tcl_Interp *interp, int argc, const char *argv[], int *
                  if(has_x) tcleval("store_geom [xschem get topwindow] [xschem get current_name]");
                  clear_schematic(0, 0);
                  last_sheet_given_up(); /* issue 2002 */
+                 only_place_closed(); /* issue 2319 */
                }
             }
           }
@@ -5418,6 +5434,7 @@ static int xschem_cmds_e(Tcl_Interp *interp, int argc, const char *argv[], int *
                  }
                  clear_schematic(0, 0);
                  last_sheet_given_up(); /* issue 2002 */
+                 only_place_closed(); /* issue 2319 */
                }
             }
           }
