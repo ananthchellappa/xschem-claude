@@ -170,7 +170,7 @@ editor, a net sent from the Results window), or is no line at all.
 | `action_component_browser` | the command -> none | none -> none | Shift-Ins, Ctrl-I (the engine's own): none -> none | as typed -> as typed |
 | `xschem print_hilight_net 1` | the engine's line -> none | the engine's line -> none | `j`: the engine's line -> none | the engine's line -> as typed (the same text) |
 | `xschem print_hilight_net 3` | the engine's line -> none | the engine's line -> none | Alt-Ctrl-J (the engine's own): none -> none | the engine's line -> as typed (the same text) |
-| `xschem print_hilight_net 2` (a form that makes things: its line stays) | the engine's line -> the same | (a row; not driven) | Alt-Shift-J (the engine's own): none -> the engine's line | the engine's line -> the same |
+| `xschem print_hilight_net 2` (a form that makes things: its line stays) | the engine's line -> the same | the engine's line, once -> the same | Alt-Shift-J (the engine's own): none -> the engine's line | the engine's line -> the same |
 | `viewdata [list_hierarchy]` | the command -> none | (no row) | (no key) | as typed -> as typed |
 | the scripts of `View last job data` and `View last job errors` | the script -> none | (no row) | (no key) | (not typed) |
 
