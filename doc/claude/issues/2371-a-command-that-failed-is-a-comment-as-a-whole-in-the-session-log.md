@@ -63,7 +63,14 @@ already, each with its own copy of one substitution.
   so did the line of an error and of a printed text that end so. Their one writer is the
   engine's (`log_output()`, `src/util.c`: every `xschem log_action -result` and `-error`
   passes it, whoever hands the text over, and the engine's own results too): it puts one
-  blank after each of its lines that ends in an odd number of backslashes.
+  blank after each of its lines that ends in an odd number of backslashes. A carriage
+  return ends a line for that writer as it does for the log's reader: the blank also stands
+  where a carriage return follows the backslashes (`#= a\`, a carriage return and the line
+  end took the next line as before), and after a bare carriage return inside such a text
+  the line's prefix (`#= `, `#! `) is written again. Before, what stood behind it was a
+  live line at a replay: a result of `a`, a carriage return and a command ran that command.
+  Both branches of the writer (the log as it is, and in the system's encoding); rows `N6`,
+  `N7`, `X10`, `R10`, `Q10` of issue 2372's suite.
 * **A bare carriage return inside a text is a line end of the comment.** For Tcl it is a
   blank inside one command; `source` reads it as a line end, so what stood behind it in a
   comment was a live line at a replay. `log_comment_text` puts its `#` after it too. A pair
@@ -86,8 +93,9 @@ already, each with its own copy of one substitution.
 * **A control-Z inside a text that raised**: the replay ends at that place of the comment
   and says nothing; the lines after it do not run. The cure is the replay reading the file
   itself, which changes how every log is read; not built.
-* **Only the comments are cured of the carriage return.** A live line that holds one (a
-  property's text, issue 2372's Limits) is read by the replay with a line end there.
+* **Only the comments and the lines of a result, of an error and of printed text are cured
+  of the carriage return.** A live line that holds one (a property's text, issue 2372's
+  Limits) is read by the replay with a line end there.
 * **A LIVE line typed in the Command window that ends in a backslash**: the command gets
   the backslash as its last word. Where it raises, the line is its comment. Where it takes
   the word (`lappend v a \`), the typed line is written as typed and a replay joins the

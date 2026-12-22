@@ -8846,7 +8846,10 @@ proc door_declined_text {own} { return [log_comment_text declined $own] }
 ## whose last line ends in an odd number of backslashes gets one blank after it (the line
 ## after the comment stays its own line), and the `#` stands after a bare carriage return
 ## too (for Tcl the carriage return was a blank inside one command; a pair of carriage
-## return and line feed is one line end, as before).
+## return and line feed is one line end, as before). The lines of a result, of an error and
+## of printed text are not made here but by the engine's writer (log_output(), util.c),
+## which keeps the same two rules for them: the blank between an odd run of backslashes and
+## a carriage return, and the line's prefix again after a bare carriage return.
 proc log_comment_text {mark own} {
   set t [string trim $own]
   if {[string first \n $t] >= 0} {
@@ -9177,6 +9180,36 @@ proc door_press_is_own {line} {
 ## THE DOOR are kept too (::door_typed_rest): they run after this call, and the Command
 ## window writes each as its own line after the door's, where they wrote nothing themselves
 ## (ciw_log_outcome, ciw.tcl). One door of a line places itself; a second one is answered 0.
+## Issue 2372: NOT LIVE WHERE A QUESTION OF AN EARLIER COMMAND OF THE TEXT WAS GIVEN UP. A
+## command whose question was answered No or Cancel did not run and only notes it for the
+## whole text (typed_line_declined: a typed `xschem reload` answered No; a replay asked for
+## over unsaved work and not started): it writes no comment of its own, so it is one of the
+## commands before a door that is given up later in the same text. Written live there,
+## `xschem reload` answered No and then `xschem load` with its question left put `xschem
+## reload` into the log, and the log given again reloaded over the work. Where that note
+## stands and was made by another command than the door under way
+## (typed_question_given_up_before), the commands before the door are written as ONE
+## comment, `# declined: <the commands>`, as the whole text is where no door follows: a
+## replay leaves the sheet, and lacks what the text drew before the question. A door that
+## notes its own question (`xschem clear schematic` or `xschem load` left) writes the commands
+## before it live, as before.
+## typed_command_under_way: the command of the typed text that is under way, as Tcl tells it
+## (the frame that the typed door's `uplevel #0` made); {} where it cannot be read.
+proc typed_command_under_way {} {
+  for {set k 1} {$k < [info frame]} {incr k} {
+    if {[catch {info frame $k} fr] || ![dict exists $fr proc] || ![dict exists $fr cmd]} { continue }
+    if {[string trimleft [dict get $fr proc] :] ni {ciw_exec tclcmd_ok_button} || ![string match {uplevel #0*} [dict get $fr cmd]]} { continue }
+    if {![catch {info frame [expr {$k + 1}]} nx] && [dict exists $nx cmd]} { return [string trim [dict get $nx cmd]] }
+    break
+  }
+  return {}
+}
+## 1: the note of a question given up stands and was made while another command of the typed
+## text than `cmd` was under way (typed_line_declined keeps that command)
+proc typed_question_given_up_before {cmd} {
+  if {![info exists ::typed_line_declined] || ![info exists ::typed_line_declined_at]} { return 0 }
+  return [expr {$::typed_line_declined_at ne {} && $::typed_line_declined_at ne $cmd}]
+}
 proc door_typed_first {line {own 0}} {
   set ::door_typed_cmd {}
   if {[info exists ::door_typed_rest]} { return 0 }
@@ -9185,17 +9218,16 @@ proc door_typed_first {line {own 0}} {
   if {[catch {xschem log_action -emitted} e] || $e} { return 0 }
   set cmds [door_line_commands $text]
   if {[llength $cmds] < 2} { return 0 }
-  set t {}
-  for {set k 1} {$k < [info frame]} {incr k} {
-    if {[catch {info frame $k} fr] || ![dict exists $fr proc] || ![dict exists $fr cmd]} { continue }
-    if {[string trimleft [dict get $fr proc] :] ni {ciw_exec tclcmd_ok_button} || ![string match {uplevel #0*} [dict get $fr cmd]]} { continue }
-    if {![catch {info frame [expr {$k + 1}]} nx] && [dict exists $nx cmd]} { set t [string trim [dict get $nx cmd]] }
-    break
-  }
+  set t [typed_command_under_way]
   set at [lsearch -all -exact $cmds $t]
   if {$t eq {} || [llength $at] != 1 || ![door_line_is $t $line]} { return 0 }
   if {[regexp -all -- "***=$t" $text] != 1} { return 0 }
-  foreach c [lrange $cmds 0 [expr {[lindex $at 0] - 1}]] { xschem log_action -noecho $c }
+  set before [lrange $cmds 0 [expr {[lindex $at 0] - 1}]]
+  if {[llength $before] && [typed_question_given_up_before $t]} {
+    xschem log_action -noecho [log_comment_text declined [join $before { ; }]]
+  } else {
+    foreach c $before { xschem log_action -noecho $c }
+  }
   if {$own == 1} {
     set ::door_typed_cmd $t
     set ::door_typed_rest [lrange $cmds [expr {[lindex $at 0] + 1}] end]
@@ -24027,7 +24059,13 @@ proc typed_reload_ask {} {
 ## (ciw_log_outcome, ciw.tcl), so that a replay of the log leaves the sheet as the answer left
 ## it. A text evaluated in Tools > `Execute TCL command` is written by the same writer
 ## (typed_outcome_line, called by tclcmd_log_end), so the note is read for it too.
-proc typed_line_declined {} { set ::typed_line_declined 1 }
+## The command of the typed text that was under way at the FIRST such note is kept with it
+## (typed_command_under_way): a door that is given up later in the same text asks whether the
+## note is its own (typed_question_given_up_before, door_typed_first).
+proc typed_line_declined {} {
+  if {![info exists ::typed_line_declined]} { set ::typed_line_declined_at [typed_command_under_way] }
+  set ::typed_line_declined 1
+}
 ## `token` is not used here: open_carries_above() (actions.c) hands it in so that it sits in
 ## this proc's frame, where walk_up_token finds it for the dispatcher's `go_back` branch: the
 ## walk's own way up is let through under the window's busy mark, and nothing else is.

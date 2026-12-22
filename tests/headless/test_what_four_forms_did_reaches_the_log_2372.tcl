@@ -370,6 +370,12 @@ step n_srch { property_search_line regex 1 name R1 }
 step n_tick { set ::enable_layer(7) 0 ; select_layers_tick 7 }
 step n_out  { xschem log_action -result "a\\" ; xschem log_action -error "b\\\nc\\\\" ; xschem log_action -result "d\\\n" }
 step n_eb   { tclcmd_log_end [tclcmd_log_begin] 0 "set ::a2372 abc\\ \n" ; tclcmd_log_end [tclcmd_log_begin] 0 "set ::b2372 a\\ \\\n" }
+# lines with a carriage return, each kind twice: with the log written as it is, and with the
+# log written in the system's encoding (the writer has a branch of its own for that)
+foreach {x enc} {{} utf-8 x iso8859-1} {
+  step n_bcr$x { xschem log_action -error "x\\\r\nz" ; xschem log_action -result "a\\\r" } "set ::enc0 \[encoding system\] ; encoding system $enc" { encoding system $::enc0 }
+  step n_cr$x  { xschem log_action -result "a\rset ::a2372 cr" ; xschem log_action -error "b\rset ::a2372 er\rset ::a2372 e2" } "set ::enc0 \[encoding system\] ; encoding system $enc" { encoding system $::enc0 }
+}
 leave
 }]]
 check "N1-2372 THE WRITER OF THE SHEET'S OWN PROPERTY, CALLED BY HAND WHERE NO DISPLAY IS: the undo point, the sheet's mark and the property are carried out and written as lines in that order, a text of two lines as one word ({raised; -; the lines; the property of three kinds and the mark})" \
@@ -384,9 +390,14 @@ check "N3-2372 THE LINES OF THE FOUR, WRITTEN BY HAND, GIVEN AGAIN WHERE NO DISP
   [list [lindex $rh 0] [r_of $rh hand 2 7] [r_of $rh hand 9 10]] [list 0 [list 1 1 [list $T {} {} 1] [list $W2] R1 {1 0}] [list $T {}]]
 check "N4-2372 A LINE OF A RESULT, OF AN ERROR OR OF PRINTED TEXT THAT ENDS IN AN ODD NUMBER OF BACKSLASHES HAS ONE BLANK AFTER IT, a line that ends in two has none (the engine's writer of those lines, called by hand where no display is: a result `a` and a backslash; an error of two lines, the first with one backslash at its end and the second with two; a result that ends in a backslash and a line end); A TEXT OF Execute TCL command THAT ENDS IN AN ESCAPED BLANK KEEPS IT, also where a backslash on its own follows the blank (the lines as the file holds them)" \
   [list [s_of $rn n_out 11 11] [s_of $rn n_eb 12 12]] [list [list [list "#= a\\ " "#! b\\ " "#! c\\\\" "#= d\\ "]] [list [list "set ::a2372 abc\\ " "set ::b2372 a\\ "]]]
-set rh2 [child h2 nogui "again_all {[list [seg n1 n_out] [seg n1 n_eb]]}\nleave"]
+set rh2 [child h2 nogui "again_all {[list [seg n1 n_out] [seg n1 n_eb] [seg n1 n_bcr] [seg n1 n_cr] [seg n1 n_bcrx] [seg n1 n_crx]]}\nleave"]
 check "N5-2372 THOSE LINES GIVEN AGAIN WHERE NO DISPLAY IS: the line right after each runs (no comment and no text takes it), and the variable reads the value with its blank ({answer; the last line reached} of each; the variable)" \
   [list [lindex $rh2 0] [r_of $rh2 n_out 2 3] [r_of $rh2 n_eb 2 3] [lindex [r_of $rh2 n_eb 8 8] 0 1]] [list 0 {1 1} {1 1} {abc }]
+set CRL [list "#! x\\ \r" "#! z" "#= a\\ \r"] ; set CRB [list "#= a\r#= set ::a2372 cr" "#! b\r#! set ::a2372 er\r#! set ::a2372 e2"]
+check "N6-2372 A CARRIAGE RETURN ENDS A LINE FOR THE LOG'S READER: a line of a result or of an error that ends in a backslash and a carriage return has the blank between the two, and after a bare carriage return inside such a text the line's prefix is written again (the engine's writer called by hand where no display is: an error whose first line ends in a backslash, a carriage return and a line end, then a result of `a`, a backslash and a carriage return; a result and an error with a command after each bare carriage return); the same where the log is written in the system's encoding ({the lines as the file holds them} of the two, written as it is; the same two in the system's encoding)" \
+  [list [s_of $rn n_bcr 11 11] [s_of $rn n_cr 11 11] [s_of $rn n_bcrx 11 11] [s_of $rn n_crx 11 11]] [list [list $CRL] [list $CRB] [list $CRL] [list $CRB]]
+check "N7-2372 THOSE LINES GIVEN AGAIN WHERE NO DISPLAY IS: the line right after the backslash and the carriage return runs, and nothing that stands after a bare carriage return runs ({answer; the last line reached} of the four; the variable the commands after a carriage return would set, after each of the two logs that hold them)" \
+  [list [r_of $rh2 n_bcr 2 3] [r_of $rh2 n_cr 2 3] [r_of $rh2 n_bcrx 2 3] [r_of $rh2 n_crx 2 3] [lindex [r_of $rh2 n_cr 8 8] 0 1] [lindex [r_of $rh2 n_crx 8 8] 0 1]] [list {1 1} {1 1} {1 1} {1 1} {} {}]
 
 if {!$GUI} {
   puts "skip: P-2372 X-2372 S-2372 L-2372 Y-2372 D-2372 W-2372 E-2372 R-2372 Q-2372 the four forms driven in a second xschem on the display, and their logs given again (no display: a form is the display's)"
@@ -564,6 +575,15 @@ step d_rep [list tcl_eval {replay_action_log_run @LOG@}] tcl_open
 step c_rep [list ciw_type {replay_action_log_run @LOG@}]
 step d_rest [list tcl_eval "xschem load\nxschem set cadsnap 20"] tcl_open
 step c_rest [list ciw_type "xschem load\nxschem set cadsnap 20"]
+# a question of an earlier command of the text answered No, then a door given up or a form
+# of no door left, through each
+foreach {n text} [list rl "xschem reload\nxschem load" wrl "xschem wire 0 -700 100 -700\nxschem reload\nxschem load" \
+                       wcl "xschem wire 0 -700 100 -700\nxschem clear schematic" cll "xschem clear schematic\nxschem load"] {
+  step d_$n [list tcl_eval $text] {tcl_open ; xschem set_modify 1}
+  step c_$n [list ciw_type $text] {xschem set_modify 1}
+}
+step fd_rs [list form_from d leave "xschem reload\nproperty_search"] {tcl_open ; xschem set_modify 1}
+step fc_rs [list form_from c leave "xschem reload\nproperty_search"] {xschem set_modify 1}
 # four more forms through Execute TCL command, each answered: the precision (the menu entry's
 # own command), the netlist folder (a stand-in chooser), the dim factor, the compare (a
 # stand-in chooser); the compare is the last step
@@ -616,6 +636,36 @@ leave
   check "D8-2372 FOUR MORE FORMS CALLED BY A TEXT OF Execute TCL command AND ANSWERED (the precision through the menu entry's own command, the netlist folder, the dim factor, the compare): each writes its own lines with the value, and the text is no line ({the form; the lines} of the precision and of the dim factor; {the lines} of the netlist folder and of the compare)" \
     [list [s_of $rd q_prec 3 4] [s_of $rd q_ndir 4 4] [s_of $rd q_dim 3 4] [s_of $rd q_cmp 4 4]] \
     [list [list {{Input number}} [list {set_ev_precision 6}]] [list [list {set local_netlist_dir 0} [list set_netlist_dir 1 [file join $S d1 nets]]]] [list {{Dim colors}} [list {xschem color_dim 1.5}]] [list [list [list xschem compare_schematics [file join $FX blk.sch]] {set compare_sch 1}]]]
+  set RLD [list {# declined: xschem reload} {# declined: xschem load}]
+  set WRL [list "# declined: xschem wire $WD ; xschem reload" {# declined: xschem load}]
+  check "D9-2372 A QUESTION OF AN EARLIER COMMAND ANSWERED No AND THEN A DOOR GIVEN UP, IN ONE TEXT, THROUGH Execute TCL command AS THROUGH THE COMMAND WINDOW (`xschem reload` over unsaved work answered No, then `xschem load` with `save file?` left by Cancel; the same after a wire's command): the commands before the door are ONE comment of a question given up and no live line, then the door's comment; the wire the text drew is on the sheet ({the lines} of the first text through each; of the second through each; {the wires} of the second through each)" \
+    [list [s_of $rd d_rl 4 4] [s_of $rd c_rl 4 4] [s_of $rd d_wrl 4 4] [s_of $rd c_wrl 4 4] [s_of $rd d_wrl 6 6] [s_of $rd c_wrl 6 6]] \
+    [list [list $RLD] [list $RLD] [list $WRL] [list $WRL] [list [list $WD]] [list [list $WD]]]
+  check "D10-2372 THE SAME BEFORE A FORM OF NO DOOR THAT IS LEFT (`xschem reload` answered No, then the Search form left by its window): through Execute TCL command the reload is a comment of a question given up and the search the comment of a door that did nothing; typed in the Command window the text is one comment as a whole, as it was ({the lines} through each)" \
+    [list [s_of $rd fd_rs 4 4] [s_of $rd fc_rs 4 4]] [list [list [list {# declined: xschem reload} {# declined: property_search}]] [list [list {# declined: xschem reload property_search}]]]
+  set WCL [list "xschem wire $WD" {# declined: xschem clear schematic}] ; set CLL [list {# declined: xschem clear schematic} {# declined: xschem load}]
+  check "D11-2372 A DOOR THAT NOTES ITS OWN QUESTION WRITES THE COMMANDS BEFORE IT LIVE, AS IT DID (controls): a wire's command and then `xschem clear schematic` with `save file?` left by Cancel leave the wire's line and the door's comment; `xschem clear schematic` left and then `xschem load` left leave the two doors' comments ({the lines} of the first text through each; of the second through each)" \
+    [list [s_of $rd d_wcl 4 4] [s_of $rd c_wcl 4 4] [s_of $rd d_cll 4 4] [s_of $rd c_cll 4 4]] [list [list $WCL] [list $WCL] [list $CLL] [list $CLL]]
+  set FAGAIN {
+foreach n {d_rl c_rl d_wrl c_wrl fd_rs fc_rs} {
+  fresh
+  xschem wire 0 -750 100 -750 ; xschem set_modify 1
+  if {$::GUIC} { set ::tops0 [tops] ; set ::came {} ; set ::watch [after 400 watch] }
+  set rc [catch {replay_action_log_run [file join $S d1 $n.log]} r]
+  if {$::GUIC} { after cancel $::watch }
+  update
+  rep [list r $n [expr {$rc ? "raised" : $r}] [expr {[info exists ::ran_to_end] && $::ran_to_end eq $n}] [wl] [xschem get modified] [expr {[info exists ::came] ? $::came : {}}]]
+}
+leave
+}
+  set WK {0 -750 100 -750}
+  foreach {tag mode id how} {fr gui D12 {WITH A DISPLAY} fq nogui D13 {WITH NO DISPLAY}} {
+    set rf [child $tag $mode $FAGAIN]
+    set got {} ; set exp {}
+    foreach n {d_rl c_rl d_wrl c_wrl fd_rs fc_rs} { lappend got [r_of $rf $n 2 6] ; lappend exp [list 1 1 [list $WK] 1 {}] }
+    check "$id-2372 THOSE LOGS GIVEN AGAIN $how, each over an unsaved wire: nothing is reloaded (the unsaved wire is there and the sheet is marked still), each log runs to its last line and no form comes; the wire of the second text is in its comment and is not drawn (the issue's Limits) ({answer; the last line reached; the wires; the sheet's mark; the windows that came} of each)" \
+      [list [lindex $rf 0] $got] [list 0 $exp]
+  }
 
   ## W: a write while a pick of the menu bar waits; three more searches; a text beside a
   ## command that writes its own line; a text that ends in a backslash; a carriage return
@@ -634,6 +684,8 @@ step c_selfail { ciw_type "xschem set cadsnap 20\nerror boom" }
 step c_res   { ciw_type "set ::a2372 a\\\\" }
 step c_err   { ciw_type "error a\\\\" }
 step c_put   { ciw_type "puts a\\\\" }
+step c_bcr   { ciw_type {set ::b2372 "a\\\r"} }
+step c_cr    { ciw_type {set ::b2372 "a\rset ::a2372 cr"} ; ciw_type {error "a\rset ::a2372 er"} ; ciw_type {puts "a\rset ::a2372 pr"} }
 step w_tick_m { pick_inside file Merge .load.buttons_bot.cancel tick } { layers_open } { layers_close }
 step w_tick_s { pick_inside tools Search .dialog.but.cancel tick } { layers_open } { layers_close }
 step s_hi    { search R1 ok 0 }
@@ -665,6 +717,8 @@ leave
   check "X7-2372 A RESULT, AN ERROR AND A PRINTED TEXT THAT END IN A BACKSLASH, typed in the Command window (a variable set to `a` and a backslash; an error with that message; the same printed): the line of each has one blank after the backslash ({the typed line or its comment; the line of the result, of the error, of the printed text, as the file holds it} of each; the variable)" \
     [list [list [s_of $rw c_res 4 4] [s_of $rw c_res 11 11]] [list [s_of $rw c_err 4 4] [s_of $rw c_err 11 11]] [list [s_of $rw c_put 4 4] [s_of $rw c_put 11 11]] [lindex [s_of $rw c_res 9 9] 0 1]] \
     [list [list [list [list "set ::a2372 a\\\\"]] [list [list "#= a\\ "]]] [list [list [list "# failed: error a\\\\"]] [list [list "#! a\\ "]]] [list [list [list "puts a\\\\"]] [list [list "#= a\\ "]]] "a\\"]
+  check "X10-2372 LINES WITH A CARRIAGE RETURN, typed in the Command window (a variable set to `a`, a backslash and a carriage return; then a variable set to, an error with and a printed text of `a`, a carriage return and a command): the blank stands between the backslash and the carriage return, and the line's prefix after each bare carriage return ({the lines of a result, of an error and of printed text, as the file holds them} of the two)" \
+    [list [s_of $rw c_bcr 11 11] [s_of $rw c_cr 11 11]] [list [list [list "#= a\\ \r"]] [list [list "#= a\r#= set ::a2372 cr" "#! a\r#! set ::a2372 er" "#= a\r#= set ::a2372 pr"]]]
   check "X8-2372 A TEXT OF Execute TCL command THAT ENDS IN AN ESCAPED BLANK: the session's value ends in the blank and the line is written with the backslash and the blank (the variable; the lines as the file holds them)" \
     [list [lindex [s_of $rw t_eb 9 9] 0 1] [s_of $rw t_eb 12 12]] [list {abc } [list [list "set ::a2372 abc\\ "]]]
   check "X9-2372 A TEXT WHOSE FIRST COMMAND WRITES ITS OWN LINE AND WHOSE SECOND RAISES: the engine's line is in the log once and no comment of a failed command is added, through Execute TCL command as through the Command window ({the lines} of each; the setting)" \
@@ -789,7 +843,7 @@ leave
 
   ## R, Q: the logs given again
   set segs {} ; foreach n {ok three mode ed vhdl vlog} { lappend segs [seg p1 $n] } ; foreach n {t_wire t_fail t_two s_ok s_none l_tick} { lappend segs [seg x1 $n] }
-  foreach n {d_clear d_two} { lappend segs [seg d1 $n] } ; foreach n {t_bs t_lbs t_cr c_res c_err c_put t_eb} { lappend segs [seg w1 $n] } ; foreach n {fd_hdr fd_rel fd_col fd_srch fd_sym id_ok id_left} { lappend segs [seg d1 $n] }
+  foreach n {d_clear d_two} { lappend segs [seg d1 $n] } ; foreach n {t_bs t_lbs t_cr c_res c_err c_put t_eb c_bcr c_cr} { lappend segs [seg w1 $n] } ; foreach n {fd_hdr fd_rel fd_col fd_srch fd_sym id_ok id_left} { lappend segs [seg d1 $n] }
   set rr [child r1 gui "again_all {$segs}\nrep \[list end \$::bgerrs\]\nleave"]
   set rq [child q1 nogui "again_all {$segs}\nleave"]
   foreach {tag r how} [list R $rr {WITH A DISPLAY} Q $rq {WITH NO DISPLAY}] {
@@ -817,6 +871,8 @@ leave
       [list $got [lindex [r_of $r id_ok 8 8] 0 1]] [list $exp 6]
     check "${tag}9-2372 THE LINES OF A RESULT, OF AN ERROR AND OF PRINTED TEXT THAT END IN A BACKSLASH, AND THE TEXT THAT ENDS IN AN ESCAPED BLANK, GIVEN AGAIN $how: the line right after each runs; the variables read the value with its backslash, and with its blank ({answer; the last line reached} of the four; the two variables)" \
       [list [r_of $r c_res 2 3] [r_of $r c_err 2 3] [r_of $r c_put 2 3] [r_of $r t_eb 2 3] [lindex [r_of $r c_res 8 8] 0 1] [lindex [r_of $r t_eb 8 8] 0 1]] [list {1 1} {1 1} {1 1} {1 1} "a\\" {abc }]
+    check "${tag}10-2372 THE LINES WITH A CARRIAGE RETURN, TYPED IN THE COMMAND WINDOW, GIVEN AGAIN $how: the line right after the backslash and the carriage return runs, and nothing that stands after a bare carriage return runs ({answer; the last line reached} of the two; the variable the commands after a carriage return would set)" \
+      [list [r_of $r c_bcr 2 3] [r_of $r c_cr 2 3] [lindex [r_of $r c_cr 8 8] 0 1]] [list {1 1} {1 1} {}]
   }
 } e]} {
   check "P-2372 X-2372 S-2372 L-2372 Y-2372 D-2372 W-2372 E-2372 R-2372 Q-2372 the rows on the display ran to their end" $e {}

@@ -1094,7 +1094,14 @@ void log_action_noecho(const char *fmt, ...)
  * Each physical line that ends so gets one blank after it. The cure is here because every
  * line of a result, of an error and of printed text is written here, whoever hands it
  * over: the Command window (ciw_log_outcome, ciw.tcl), a menu entry's wrapper, ASE-L, the
- * engine's own results (log_action_result()) and the line of an error in the background. */
+ * engine's own results (log_action_result()) and the line of an error in the background.
+ * A CARRIAGE RETURN ENDS A LINE FOR THE LOG'S READER TOO: `source` reads a bare one as a line
+ * end and a pair of carriage return and line feed as one. So the blank also stands after an
+ * odd run of backslashes before a carriage return (`a\`, carriage return, line end took the
+ * next line), and after a bare carriage return inside the text the prefix is written again:
+ * what stood after it was a LIVE line at a replay (a result `a`, carriage return, `set x 1`
+ * set the variable; the progress line of a tool that writes carriage returns is the likely
+ * road). The same in both branches below. */
 static int log_line_ends_odd_backslash(const char *s, size_t n)
 {
   size_t k = 0;
@@ -1113,12 +1120,16 @@ void log_output(int iserr, const char *text)
   if(log_external()) { /* issue 2254: each physical line in the system's encoding (log_put()) */
     char *line = NULL;
     while(*p) {
-      for(q = p; *q && *q != '\n'; ++q) ;
+      for(q = p; *q && *q != '\n' && *q != '\r'; ++q) ;
       my_strndup(_ALLOC_ID_, &line, p, (size_t)(q - p));
       if(line) log_put(line);
       if(log_line_ends_odd_backslash(p, (size_t)(q - p))) fputc(' ', actionlog_fp);
       p = q;
-      if(*p == '\n') {
+      if(*p == '\r') {
+        fputc('\r', actionlog_fp);
+        ++p;
+        if(*p && *p != '\n') fputs(pfx, actionlog_fp); /* a bare one: what follows is a comment */
+      } else if(*p == '\n') {
         fputc('\n', actionlog_fp);
         ++p;
         if(*p) fputs(pfx, actionlog_fp);
@@ -1129,10 +1140,12 @@ void log_output(int iserr, const char *text)
     return;
   }
   for(l = p; *p; ++p) {
-    if(*p == '\n' && log_line_ends_odd_backslash(l, (size_t)(p - l))) fputc(' ', actionlog_fp);
+    int ends = (*p == '\n' || *p == '\r');
+    if(ends && log_line_ends_odd_backslash(l, (size_t)(p - l))) fputc(' ', actionlog_fp);
     fputc(*p, actionlog_fp);
-    if(*p == '\n') l = p + 1;
-    if(*p == '\n' && p[1]) fputs(pfx, actionlog_fp);  /* prefix each further line */
+    if(ends) l = p + 1;
+    /* prefix each further line; a pair of carriage return and line feed is one line end */
+    if((*p == '\n' || (*p == '\r' && p[1] != '\n')) && p[1]) fputs(pfx, actionlog_fp);
   }
   if(p == text || p[-1] != '\n') {
     if(log_line_ends_odd_backslash(l, (size_t)(p - l))) fputc(' ', actionlog_fp);

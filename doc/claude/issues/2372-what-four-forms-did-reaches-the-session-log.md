@@ -61,7 +61,11 @@ session and left no line that makes the change again. Now each writes what it di
     command typed after such a door is its own line. Two doors differ inside a text of
     several commands, through the dialog as through the Command window: `xschem reload`
     answered No makes the WHOLE text one declined comment, with the commands of the text
-    that were carried out, and `xschem descend -inst` that did not go down stays a live
+    that were carried out (and where a door or a form of the same text is given up after
+    it, the commands before that door are one declined comment and the door's comment
+    follows: `door_typed_first` reads who made the note, `typed_question_given_up_before`;
+    they were written live there, and the log given again reloaded over the work), and
+    `xschem descend -inst` that did not go down stays a live
     line as a second command (Limits). Before, the text was written live: a
     replay is asked nothing and carried the door out. The door of a log given again, typed
     there as one command, leaves the door's own line with the record of the log it read, as
@@ -137,10 +141,26 @@ that was answered leaves no such line.
   session and a replay ends without it (row `X4` holds it as it is). The same beside a
   FORM's own line: a form answered inside a text of several commands through Execute TCL
   command leaves the form's line alone, and a `set` or a wire of the same text is in no
-  line. The cure, the text as a comment after the engine's lines, is not built.
+  line. For the two forms whose answer is a line whoever called them, the Search form
+  (`property_search`) and the sheet's own property form (`xschem edit_prop` with nothing
+  selected), the same holds for a line typed in the Command window: answered, the form's
+  line stands alone and the typed line is not written, so a wire typed before the form is
+  in no line and a replay lacks it (before this issue the typed line was written as typed:
+  its replay drew the wire and stood at the form). The cure, the text as a comment after
+  the engine's lines, is not built. Nor is the smaller one, the commands before the form
+  written live first by the rule that places a door (`door_typed_first`): for the sheet's
+  form it is one call (measured: the wire typed before it is then replayed through both
+  doors; a command typed after it stays in no line), but the Search
+  form makes its search and writes its line inside its own OK, inside the wait of the
+  typed text, where `door_press_wrapper` answers nothing on purpose (what is pressed
+  inside a wait is another press's); the place would have to be found before the form
+  opens and kept until its OK.
 * **Two doors inside a text of several commands**, through both typed doors alike:
   `xschem reload` answered No makes the whole text one declined comment, so a mark, a wire
-  or a tab switch that the text carried out before it is not replayed; `xschem descend
+  or a tab switch that the text carried out before it is not replayed (the same where a
+  door of the text is given up after it: the commands before that door are one declined
+  comment, rows `D9` to `D13`; a door that notes its own question, `xschem clear schematic`
+  or `xschem load` left, writes the commands before it live, row `D11`); `xschem descend
   -inst <name>` on a device that is no block, as a second command, stays a live line and a
   replay ends at it. Not built.
 * **A plain `xschem load <file>` is not the same door through the two**: typed in the
@@ -158,14 +178,23 @@ that was answered leaves no such line.
 * **A pick of the menu bar inside the wait of a typed line or of a text** is carried out
   and writes its line; the line or the text that waited then finds a line written and adds
   none for what it did itself: a wire it drew before its form is in no line (row `E4` holds
-  it as it is). A pick inside another pick's wait keeps the two accounts apart
+  it as it is). It is older than this issue: measured at commit `41075414a`, a line of the
+  Command window (a wire, then the Search form) with View > `Zoom Full` picked by real
+  clicks inside the wait left the pick's line alone, the form answered or left, and the
+  log given again lacked the wire. A pick inside another pick's wait keeps the two accounts apart
   (`::menu_pick_inside_begin`); the same for a typed door that waits is not built.
 * **A form of no door called by a line typed in the Command window** (`input_line ...`,
   `color_dim`, the five forms of issue 2373) leaves the typed line as typed, answered or
   left: a replay with a display waits at the form (rows `D3`, `D4` hold it as it is; issue
-  2364's table). Through Execute TCL command the form writes what it did (What is built);
-  a form left inside a text of several commands leaves the commands before it live and
-  the comment of a door that did nothing (row `E3`). There, a form that the text reaches
+  2364's table). Two forms are not so when ANSWERED, the Search form and the sheet's own
+  property form: their answer's line stands alone (the Limit above on the other commands
+  of a text); left, they too leave the typed line as typed. The sheet's own property form
+  left leaves `xschem edit_prop` live through Execute TCL command as well (no writer tells
+  that it was left), and a replay with a display waits at it.
+  Through Execute TCL command the form writes what it did (What is built);
+  a form left inside a text of several commands leaves the commands before it live (as
+  one declined comment where a question of an earlier command of the text was given up,
+  row `D10`) and the comment of a door that did nothing (row `E3`). There, a form that the text reaches
   through a proc of its own and that is then left leaves the text as its line: a replay
   with a display waits at the form, and with none it ends at that line.
 * **A carriage return inside a property's text**: the property's line holds it as it is,
@@ -262,6 +291,25 @@ before); `X6` the dialog writes no line of a result or of an error; `X9` a text 
 command writes its own line and whose second raises; `D7` a command that writes its own
 line, typed after a door that was given up; `Y3` a door behind a tab switch reads the text
 of its own evaluation.
+
+Added after those: `D9` a question of an earlier command answered No
+and then a door given up in one text (`xschem reload`, then `xschem load` with its question
+left; the same after a wire's command), through both typed doors; `D10` the same before the
+Search form that is left; `D11` a door that notes its own question writes the commands
+before it live (control); `D12`, `D13` those logs given again over an unsaved wire, with a
+display and with none: nothing is reloaded; `N6`, `N7` the lines of a result and of an error
+with a carriage return (a backslash before it; a command behind a bare one), written by
+hand on both branches of the engine's writer and given again, on every arm; `X10`, `R10`,
+`Q10` the same typed in the Command window and given again. Red on the code before: `N6`,
+`N7` on every arm; with a display and under `--logdir` also `D9`, `D10`, `D12`, `D13`, `X10`,
+`R10`, `Q10`; `D11` held before and after. Mutants: the writer of the commands before a door
+live again (red: `D9`, `D10`, `D12`, `D13`); the note taken for another command's whoever
+made it (`D11`, and rows `R2232-A14`, `R2232-F2` of issue 2232's suite); in the engine's
+writer, each built in and built back: no blank before a carriage return, and no prefix
+after a bare one (each `N6`, `N7`, by the step written as the log is); the same two in the
+branch of the system's encoding (each `N6`, `N7` by the twin step, and `X10`, `R10`, `Q10`:
+under the suites' launcher the second xschem's locale is not UTF-8, so its typed lines take
+that branch; a UTF-8 locale was not driven).
 
 The answer of an ASE-L dialog in a text's own call: row `D2258-L3` of
 `tests/headless/test_ase_kept_state_named_in_log_2258.tcl` (the first save of a launched

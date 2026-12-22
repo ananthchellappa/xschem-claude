@@ -3302,6 +3302,20 @@ on the socket was empty too.
 * **"A pick of the menu bar goes on as before" is read with the WIRES, not only with the
   lines.** Inside the wait of a typed line the pick writes its line and the typed line then
   writes none: the row that reads the pick's line alone passes on a wire that is in no line.
+* **A row that reads "the line right after it runs" puts the line that ends in a backslash
+  LAST in the piece.** A result's line that ends so and is followed by more lines of a
+  result or of an error takes those comments only, and the piece's last live line still
+  runs: the row is green on the fault. The carriage return's rows of issue 2372's suite
+  write the error of two lines first and the result that ends in a backslash and a
+  carriage return last.
+* **Both branches of the engine's writer are reached from one second xschem** by
+  `encoding system iso8859-1` before the step and the old value after it: the writer asks
+  Tcl for the system's encoding at every line. The lines read the same in both, so only a
+  mutant in one branch shows that the twin step reached it.
+* **A probe's column "at commit X" made of a share directory is X only for the files that
+  were copied into it**: the links follow the tree, so once the fix is in the tree the same
+  directory reads the fix's files. Copy every file that differs between X and the tree, and
+  `cmp` one of them with the text kept from before.
 
 ## 5. Registration, gates and flakes
 
