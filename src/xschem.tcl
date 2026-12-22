@@ -18328,10 +18328,18 @@ proc addlabel::open {} {
 ## property writes the field and nothing else. The property's line is written as a list, so
 ## that a text of several lines stays one word. The external editor's road writes the same
 ## lines in the engine (log_sheet_prop_write(), editprop.c).
+## INSIDE A TYPED TEXT OF SEVERAL COMMANDS (a wire's command, then `xschem edit_prop`, the
+## form answered) the commands typed before the form are written live first, by the rule
+## that places a door in a typed line (door_typed_first, the form of a door that writes its
+## own lines). The form's lines alone left the wire in no line, and the log given again
+## lacked it. What was typed after the form is in no line, as after every door that writes
+## its own line. A write made at a change of the Mode box is made inside the form's wait,
+## where the rule places nothing (door_press_wrapper).
 proc sheet_prop_write {kind text} {
   xschem push_undo
   xschem set_modify 1
   xschem set $kind $text
+  catch {door_typed_first {xschem edit_prop} 2}
   catch {xschem log_action {xschem push_undo}}
   catch {xschem log_action {xschem set_modify 1}}
   catch {xschem log_action [list xschem set $kind $text]}

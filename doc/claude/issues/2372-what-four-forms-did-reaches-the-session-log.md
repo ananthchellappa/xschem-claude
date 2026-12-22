@@ -39,7 +39,11 @@ session and left no line that makes the change again. Now each writes what it di
   the order carried out; the property's line is a list, so a text of several lines stays
   one word. The undo point is a line because the log holds `xschem undo` lines; the mark is
   a line because the engine's command for the property sets no mark. Each write is logged
-  where it is made, with the kind it wrote: the `Mode` box needs no comparison.
+  where it is made, with the kind it wrote: the `Mode` box needs no comparison. Where the
+  form was called by a typed text of several commands (a wire's command, then `xschem
+  edit_prop`), it first writes the commands typed before the form live, by the rule that
+  places a door in a typed line (`door_typed_first`): the form's lines alone left the wire
+  in no line, and the log given again lacked it (Limits for what it does not reach).
 * **`log_sheet_prop_write()`** (`src/editprop.c`), static: `edit_property()` calls it after
   the six arms of the external editor's road, and it writes the same three lines.
 * **`tclcmd_log_begin`, `tclcmd_log_end`** (`src/xschem.tcl`), called by
@@ -143,18 +147,24 @@ that was answered leaves no such line.
   command leaves the form's line alone, and a `set` or a wire of the same text is in no
   line. For the two forms whose answer is a line whoever called them, the Search form
   (`property_search`) and the sheet's own property form (`xschem edit_prop` with nothing
-  selected), the same holds for a line typed in the Command window: answered, the form's
-  line stands alone and the typed line is not written, so a wire typed before the form is
-  in no line and a replay lacks it (before this issue the typed line was written as typed:
-  its replay drew the wire and stood at the form). The cure, the text as a comment after
-  the engine's lines, is not built. Nor is the smaller one, the commands before the form
-  written live first by the rule that places a door (`door_typed_first`): for the sheet's
-  form it is one call (measured: the wire typed before it is then replayed through both
-  doors; a command typed after it stays in no line), but the Search
-  form makes its search and writes its line inside its own OK, inside the wait of the
-  typed text, where `door_press_wrapper` answers nothing on purpose (what is pressed
-  inside a wait is another press's); the place would have to be found before the form
-  opens and kept until its OK.
+  selected), a line typed in the Command window is not written either once the form is
+  answered, and THE TWO FORMS DIFFER there, through both typed doors alike:
+  - **The sheet's own property form keeps what was typed before it.** The commands before
+    it are written live first, then the form's three lines: `sheet_prop_write` calls the
+    rule that places a door in a typed line (`door_typed_first`; rows `D14`, `R11`, `Q11`).
+    Not where the form's first write is made at a change of its Mode box: that write is
+    made inside the form's wait, and the commands before it are in no line (row `D15`).
+  - **The Search form answered there writes the search's line alone**: a wire typed before
+    it is in no line and a replay lacks it (row `D15`; before this issue the Command window
+    wrote the typed line as typed: its replay drew the wire and stood at the form). The
+    form makes its search and writes its line inside its own OK, inside the wait of the
+    typed text, where `door_press_wrapper` answers nothing on purpose (what is pressed
+    inside a wait is another press's); the place would have to be found before the form
+    opens and kept until its OK. Not built.
+  - **What was typed after either form is in no line** (row `D15` for the sheet's form), as
+    after every door that writes its own line.
+
+  The cure for all of these, the text as a comment after the engine's lines, is not built.
 * **Two doors inside a text of several commands**, through both typed doors alike:
   `xschem reload` answered No makes the whole text one declined comment, so a mark, a wire
   or a tab switch that the text carried out before it is not replayed (the same where a
@@ -187,8 +197,9 @@ that was answered leaves no such line.
   `color_dim`, the five forms of issue 2373) leaves the typed line as typed, answered or
   left: a replay with a display waits at the form (rows `D3`, `D4` hold it as it is; issue
   2364's table). Two forms are not so when ANSWERED, the Search form and the sheet's own
-  property form: their answer's line stands alone (the Limit above on the other commands
-  of a text); left, they too leave the typed line as typed. The sheet's own property form
+  property form: their answer's lines stand in the typed line's place, and the Limit above
+  on the other commands of a text says what of the typed line each keeps; left, they too
+  leave the typed line as typed. The sheet's own property form
   left leaves `xschem edit_prop` live through Execute TCL command as well (no writer tells
   that it was left), and a replay with a display waits at it.
   Through Execute TCL command the form writes what it did (What is built);
@@ -310,6 +321,17 @@ after a bare one (each `N6`, `N7`, by the step written as the log is); the same 
 branch of the system's encoding (each `N6`, `N7` by the twin step, and `X10`, `R10`, `Q10`:
 under the suites' launcher the second xschem's locale is not UTF-8, so its typed lines take
 that branch; a UTF-8 locale was not driven).
+
+The sheet's own property form inside a typed text: `D14` a wire's command and then `xschem
+edit_prop`, the form answered, through both typed doors: the wire's line, then the form's
+three; `R11`, `Q11` those logs given again: the wire is drawn and the property reads the
+text; `D15` what the rule does not reach, held as it is: a command typed after the form (in
+no line), the Mode box moved inside the form's wait (the wire in no line), the Search form
+answered after a wire's command, through both doors (the search's line alone). Red on the
+code before, with a display and under `--logdir`: `D14`, `R11`, `Q11`, and `D15` in its first
+piece (the lines of the text with a command behind the form lacked the wire); the other
+pieces of `D15` held before and after. Mutant: `sheet_prop_write` without its call of the
+rule (red: `D14`, `D15`, `R11`, `Q11`).
 
 The answer of an ASE-L dialog in a text's own call: row `D2258-L3` of
 `tests/headless/test_ase_kept_state_named_in_log_2258.tcl` (the first save of a launched

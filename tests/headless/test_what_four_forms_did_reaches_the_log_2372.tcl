@@ -584,6 +584,30 @@ foreach {n text} [list rl "xschem reload\nxschem load" wrl "xschem wire 0 -700 1
 }
 step fd_rs [list form_from d leave "xschem reload\nproperty_search"] {tcl_open ; xschem set_modify 1}
 step fc_rs [list form_from c leave "xschem reload\nproperty_search"] {xschem set_modify 1}
+# the sheet's own property form (`xschem edit_prop` with nothing selected) and the Search
+# form, each answered inside a typed text after a wire's command, through each; the sheet's
+# form with a command typed behind it, and with its Mode box moved before it is left
+proc form_typed {door how text typed} {
+  catch {xschem unselect_all} ; update
+  set ::form_timer [after 300 [list form_wait $how $text 0]]
+  set guard [after 12000 { lappend ::acted guard ; catch {destroy .dialog} }]
+  if {$door eq {d}} { tcl_eval $typed } else { ciw_type $typed }
+  after cancel $guard ; after cancel $::form_timer ; update
+}
+proc srch_typed {door typed} {
+  set ::s_sel 1 ; set ::s_exact 0
+  set ::s_timer [after 300 [list search_wait R1 ok 0]]
+  set guard [after 12000 { lappend ::acted guard ; catch {destroy .dialog} }]
+  if {$door eq {d}} { tcl_eval $typed } else { ciw_type $typed }
+  after cancel $guard ; after cancel $::s_timer ; update
+}
+set WSP "xschem wire 0 -700 100 -700\nxschem edit_prop"
+step d_wsp  [list form_typed d ok {.param w=1} $WSP] tcl_open
+step c_wsp  [list form_typed c ok {.param w=1} $WSP]
+step d_wsps [list form_typed d ok {.param w=1} "$WSP\nset ::a2372 5"] tcl_open
+step d_wspm [list form_typed d mode {.param w=1} $WSP] tcl_open
+step d_wsr  [list srch_typed d "xschem wire 0 -700 100 -700\nproperty_search"] tcl_open
+step c_wsr  [list srch_typed c "xschem wire 0 -700 100 -700\nproperty_search"]
 # four more forms through Execute TCL command, each answered: the precision (the menu entry's
 # own command), the netlist folder (a stand-in chooser), the dim factor, the compare (a
 # stand-in chooser); the compare is the last step
@@ -666,6 +690,12 @@ leave
     check "$id-2372 THOSE LOGS GIVEN AGAIN $how, each over an unsaved wire: nothing is reloaded (the unsaved wire is there and the sheet is marked still), each log runs to its last line and no form comes; the wire of the second text is in its comment and is not drawn (the issue's Limits) ({answer; the last line reached; the wires; the sheet's mark; the windows that came} of each)" \
       [list [lindex $rf 0] $got] [list 0 $exp]
   }
+  set WSPL [list "xschem wire $WD" {*}[three schprop {.param w=1}]]
+  check "D14-2372 THE SHEET'S OWN PROPERTY FORM ANSWERED INSIDE A TYPED TEXT OF SEVERAL COMMANDS (a wire's command, then `xschem edit_prop` with nothing selected, a text put in and OK), THROUGH Execute TCL command AS THROUGH THE COMMAND WINDOW: the wire's line stands first, then the form's three lines; the wire is on the sheet ({the lines; the wires} through each)" \
+    [list [s_of $rd d_wsp 4 4] [s_of $rd d_wsp 6 6] [s_of $rd c_wsp 4 4] [s_of $rd c_wsp 6 6]] [list [list $WSPL] [list [list $WD]] [list $WSPL] [list [list $WD]]]
+  check "D15-2372 WHAT THAT DOES NOT REACH, HELD AS IT IS (the issue's Limits): a command typed after the sheet's form is carried out and is in no line; a write the form makes at a change of its Mode box, inside its wait, stands with its three lines alone, the wire typed before it in no line; the Search form answered after a wire's command writes the search's line alone, through each door ({the lines; the variable} of the first; {the lines; the wires} of the second; {the lines} of the search through each)" \
+    [list [s_of $rd d_wsps 4 4] [lindex [s_of $rd d_wsps 9 9] 0 1] [s_of $rd d_wspm 4 4] [s_of $rd d_wspm 6 6] [s_of $rd d_wsr 4 4] [s_of $rd c_wsr 4 4]] \
+    [list [list $WSPL] 5 [list [three schprop {.param w=1}]] [list [list $WD]] [list [list {xschem search regex 1 name R1}]] [list [list {xschem search regex 1 name R1}]]]
 
   ## W: a write while a pick of the menu bar waits; three more searches; a text beside a
   ## command that writes its own line; a text that ends in a backslash; a carriage return
@@ -843,7 +873,7 @@ leave
 
   ## R, Q: the logs given again
   set segs {} ; foreach n {ok three mode ed vhdl vlog} { lappend segs [seg p1 $n] } ; foreach n {t_wire t_fail t_two s_ok s_none l_tick} { lappend segs [seg x1 $n] }
-  foreach n {d_clear d_two} { lappend segs [seg d1 $n] } ; foreach n {t_bs t_lbs t_cr c_res c_err c_put t_eb c_bcr c_cr} { lappend segs [seg w1 $n] } ; foreach n {fd_hdr fd_rel fd_col fd_srch fd_sym id_ok id_left} { lappend segs [seg d1 $n] }
+  foreach n {d_clear d_two d_wsp c_wsp} { lappend segs [seg d1 $n] } ; foreach n {t_bs t_lbs t_cr c_res c_err c_put t_eb c_bcr c_cr} { lappend segs [seg w1 $n] } ; foreach n {fd_hdr fd_rel fd_col fd_srch fd_sym id_ok id_left} { lappend segs [seg d1 $n] }
   set rr [child r1 gui "again_all {$segs}\nrep \[list end \$::bgerrs\]\nleave"]
   set rq [child q1 nogui "again_all {$segs}\nleave"]
   foreach {tag r how} [list R $rr {WITH A DISPLAY} Q $rq {WITH NO DISPLAY}] {
@@ -873,6 +903,9 @@ leave
       [list [r_of $r c_res 2 3] [r_of $r c_err 2 3] [r_of $r c_put 2 3] [r_of $r t_eb 2 3] [lindex [r_of $r c_res 8 8] 0 1] [lindex [r_of $r t_eb 8 8] 0 1]] [list {1 1} {1 1} {1 1} {1 1} "a\\" {abc }]
     check "${tag}10-2372 THE LINES WITH A CARRIAGE RETURN, TYPED IN THE COMMAND WINDOW, GIVEN AGAIN $how: the line right after the backslash and the carriage return runs, and nothing that stands after a bare carriage return runs ({answer; the last line reached} of the two; the variable the commands after a carriage return would set)" \
       [list [r_of $r c_bcr 2 3] [r_of $r c_cr 2 3] [lindex [r_of $r c_cr 8 8] 0 1]] [list {1 1} {1 1} {}]
+    set WSPR [list 1 1 [list {.param w=1} {} {} 1] [list $WD]]
+    check "${tag}11-2372 THE LOGS OF THE SHEET'S OWN PROPERTY FORM ANSWERED AFTER A WIRE'S COMMAND IN ONE TYPED TEXT, GIVEN AGAIN $how: the wire is drawn and the property reads the text, through Execute TCL command as through the Command window ({answer; the last line reached; the property of three kinds and the mark; the wires} of each)" \
+      [list [r_of $r d_wsp 2 5] [r_of $r c_wsp 2 5]] [list $WSPR $WSPR]
   }
 } e]} {
   check "P-2372 X-2372 S-2372 L-2372 Y-2372 D-2372 W-2372 E-2372 R-2372 Q-2372 the rows on the display ran to their end" $e {}
