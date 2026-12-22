@@ -26,6 +26,8 @@
 #              Save State, run: the first run's live line, the kept line, the second run's
 #   D2258-L2   kept through the question of Session > Close (the form waits inside the
 #              pick): the kept line, then the close's own line
+#   D2258-L3   the first save as the one command of a text of Tools > `Execute TCL command`:
+#              the kept line and no line of the text; given again it reads, and writes no file
 #   D2258-R3   that part given again: the session reads the state and is closed, unasked
 #   D2258-R1   that part given again in a fresh xschem: no simulation, two sentences; the
 #              state file's bytes and time as before; the session named by its state
@@ -219,7 +221,7 @@ s_spy_off
 
 set LOGFN [t_ans xschem get actionlog_filename]
 set LOGOK [expr {$LOGFN ne {} && ![string match RAISED:* $LOGFN] && [file exists $LOGFN]}]
-set LROWS {D2258-L1 D2258-L2 D2258-R1 D2258-R2 D2258-R3}
+set LROWS {D2258-L1 D2258-L2 D2258-L3 D2258-R1 D2258-R2 D2258-R3}
 if {!$HAVEX} {
   puts "skip: $LROWS the kept state's line in the session log (no DISPLAY: the form is the session window's)"
 } elseif {!$LOGOK} {
@@ -282,6 +284,41 @@ check "D2258-L2 the launched session, changed by hand, closed with Session > Clo
  (the pick raised; the question was asked; the file; a session of that name; the part of\
  the log)" [list [string match RAISED:* $r] $::s_asked [file isfile $F62] [ase::session_exists $ukey] $p2] \
   [list 0 1 1 0 [list $KEPT62 $CLOSEL]]
+s_close_all
+
+## ── D2258-L3: the first save as a text of Tools > `Execute TCL command` (issue 2372) ──
+s_launch
+s_setup $RDK
+set F63 [file normalize [s_view_file ngspice_state63]]
+set KEPT63 [list ase::ui::state_kept_replay $ukey $F63 glib bench ngspice_state63]
+t_mark
+set rc [catch {
+  tclcmd ; update
+  .tclcmd.t.t delete 1.0 end
+  .tclcmd.t.t insert 1.0 [list ase::ui::do_save_state_as $ukey glib bench ngspice_state63]
+  tclcmd_ok_button ; update
+} e]
+catch {destroy .tclcmd} ; update
+set p3 [s_part [t_tail]]
+puts "say: D2258-L3 the part of the log: $p3"
+## that part given again in a session newly made; the file is given an old time first, so
+## that a write of the same bytes would show too
+s_launch
+set b0 {} ; set m0 0
+catch { file mtime $F63 1000000000 ; set b0 [s_bytes $F63] ; set m0 [file mtime $F63] }
+set tops0 [winfo children .]
+set ans {}
+foreach l $p3 { lappend ans [t_ans {*}$l] }
+update
+set came {} ; foreach c [winfo children .] { if {$c ni $tops0} { lappend came $c } }
+check "D2258-L3 the first save of a launched session as the one command of a text evaluated\
+ in Tools > `Execute TCL command`: the session log holds the kept state's line, as for the\
+ form's own press, and no line of the text; that part given again in a session newly made\
+ answers 1, brings no window, and leaves the state's file as it was, by its bytes and its\
+ time (the catch code of the dialog's button; the part of the log; the answers of its\
+ lines given again; the windows that came; the file's bytes as before; its time as before)" \
+  [list $rc $p3 $ans $came [expr {[s_bytes $F63] eq $b0}] [expr {[file mtime $F63] == $m0}]] \
+  [list 0 [list $KEPT63] 1 {} 1 1]
 s_close_all
 
 ## ── D2258-R1, R2, R3: the parts given again in a FRESH xschem ──────────────────────────

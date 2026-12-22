@@ -70,6 +70,15 @@ session and left no line that makes the change again. Now each writes what it di
     and asks nothing; a form that was left is the comment of a door that did nothing, where
     the text is that one command. The text was never a line of the log: what it did is, and
     the text itself is written only where nothing else was.
+  - **The same for what an ASE-L dialog was answered with** (`ase::ui::answer_logged`,
+    `src/ase_window.tcl`: the load of a state, a state kept, a results save, the
+    annotation's time). Where the answer comes in the text's own call, the answer's line is
+    written as with no wrapper and the text is no line: given again the text would ask or
+    save once more, where the answer's line only reads what was answered.
+  - **A door of ASE-L reads the text as its typed line**, as every door does:
+    `ase::ui::run_entry_logged` writes a text of the dialog that is the door's name alone,
+    evaluated inside the run key's work, under the name that starts nothing, as it writes
+    the same line typed in the Command window.
   - **A text that came through and ends in a backslash** is written without it (the field's
     text ends in a line end, so the line was continued onto nothing): with it, the line
     took the next line of the log as its words.
@@ -187,6 +196,14 @@ at once for the dialog (`D3`, `R8`, `Q8`); the Command window not told apart, so
 forms' writers go on for it too (`D3`, `D4`). The precision, the netlist folder, the dim
 and the compare forms through the dialog are read, not driven; no row holds the two words
 that `replay_quit_line_under_way` hands on.
+
+The answer of an ASE-L dialog in a text's own call: row `D2258-L3` of
+`tests/headless/test_ase_kept_state_named_in_log_2258.tcl` (the first save of a launched
+session as a text of the dialog, with the session log on: the kept state's line and no line
+of the text; given again it reads the state and writes no file). Red on the code before it:
+the log held the text, and given again the text wrote the state's file anew. Mutants: the
+dialog's text a wrapper for an answer again; the mark put back for the dialog too, so that
+the text is written beside the answer's line. Each turns that row red.
 
 One row of an existing suite changed with the code it reads: `S4 ciw_exec: -emitted gates`
 of `tests/headless/test_selflog_grep_guard.tcl` read the gates in `src/ciw.tcl`; it reads

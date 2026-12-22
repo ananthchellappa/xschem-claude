@@ -26607,16 +26607,26 @@ proc ase::ui::replay_unsaved_sessions {} {
 # the log given again left the session open). The mark is left as it stood before the
 # line: put back by `xschem log_action -reset inside`, which begins no door's command (the
 # `-reset` a command begins with says that one does; issue 2327, the pick inside a pick).
+# Issue 2372: A TEXT EVALUATED IN Tools > `Execute TCL command` IS NO WRAPPER FOR AN ANSWER.
+# The text was never a line of the log: what it DID is. Where the answer comes in the text's
+# own call (door_press_wrapper says with its third word that the press came through the
+# dialog) the line is written as with no wrapper, and the mark is left up: the dialog then
+# writes no line for the text (tclcmd_log_end, src/xschem.tcl), which given again would ask
+# or save once more where the answer's line only reads what was answered.
 proc ase::ui::answer_logged {line} {
   set quiet 1
   catch {set quiet [xschem get actionlog_suppress]}
-  set w ?
-  catch {set w [lindex [::door_press_wrapper] 0]}
-  if {$quiet ne {0} || $w ne {}} { return 0 }
+  set w ? ; set dialog 0
+  catch {
+    set wr [::door_press_wrapper]
+    set w [lindex $wr 0]
+    set dialog [expr {[lindex $wr 2] eq {dialog}}]
+  }
+  if {$quiet ne {0} || ($w ne {} && !$dialog)} { return 0 }
   set was 1
   catch {set was [xschem log_action -emitted]}
   ase::ui::log_action $line
-  if {$was eq {0}} { catch {xschem log_action -reset inside} }
+  if {$was eq {0} && !$dialog} { catch {xschem log_action -reset inside} }
   return 1
 }
 # The load of the browser's `OK` and of the question's `OK`: the worker, and its line.
