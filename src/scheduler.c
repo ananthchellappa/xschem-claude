@@ -7453,6 +7453,14 @@ static int xschem_cmds_g(Tcl_Interp *interp, int argc, const char *argv[], int *
             }
             Tcl_SetResult(interp, path, TCL_VOLATILE);
           }
+          /* (xschem get start_let_go) what the window in front holds of a selection that a start
+           * let go: 0 nothing, 1 a mark whose line the session log gets before its next line, 2 a
+           * mark that gets no line while a separate schematic window is open
+           * (start_let_go_state(), save.c). Read only. Asked by the wrapper of a pick that
+           * leaves no opening line (menu_pick_let_go, action_registry.tcl; issue 2373). */
+          else if(!strcmp(argv[2], "start_let_go")) {
+            Tcl_SetResult(interp, my_itoa(start_let_go_state()), TCL_VOLATILE);
+          }
           else if(!strcmp(argv[2], "symbols")) { /* number of loaded symbols */
             if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
             Tcl_SetResult(interp, my_itoa(xctx->symbols), TCL_VOLATILE);

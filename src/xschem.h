@@ -4281,6 +4281,7 @@ extern int hand_start_in_log(void);
 extern void start_let_go_note(void);
 extern void start_let_go_scope(int what);
 extern void start_let_go_put_down(void);
+extern int start_let_go_state(void);
 extern int start_let_go_due(int live_line);
 extern int start_let_go_at_end(void);
 extern void start_let_go_write(void);

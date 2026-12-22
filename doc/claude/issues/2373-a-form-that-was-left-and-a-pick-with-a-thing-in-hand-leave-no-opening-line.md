@@ -1,9 +1,10 @@
 # 2373 — A form that was left, and a pick that is back with a thing in hand, leave no line that opens the form again
 
-**STAMP:** `v1 claim=fixed tree=6788d027f stamped=2026-12-21 fix=taken open=6`
+**STAMP:** `v1 claim=fixed tree=6788d027f stamped=2026-12-21 fix=taken open=7`
 
-Twelve entries of the menu bar wrote their own command, the OPENING of a form or of a
-placement, into the session log, whatever came of it. Given again such a line stood at
+The entries of the menu bar that open a form or begin a placement (the table below names
+them) wrote their own command, the OPENING of a form or of a placement, into the session
+log, whatever came of it. Given again such a line stood at
 the form and waited for a person, left a label on the pointer with nobody at it, or
 stopped a replay that had no display. Now a form that was left leaves a comment, and a pick
 that is back with a thing in hand leaves no line: what is put down writes its own. Suite:
@@ -33,8 +34,8 @@ The wrapper of every menu pick (`::menu_invoke_logged`, `src/action_registry.tcl
 the entry's command where the command wrote no line itself. That is right for a command
 that does its work and is done; it is wrong for a command that only asks, or only takes a
 thing in hand. Issue 2329 gave the comment of a door that did nothing to the forms of the
-ways down, issue 2364 to twelve forms of one value, issue 2045 the rule that a pick which
-only begins a gesture writes no line. These twelve entries had neither.
+ways down, issue 2364 to the forms of one value, issue 2045 the rule that a pick which
+only begins a gesture writes no line. The entries of the table had neither.
 
 ## What is built
 
@@ -74,12 +75,47 @@ only begins a gesture writes no line. These twelve entries had neither.
   (`::palette_line_due`): nothing where it is back with the thing or the form, the comment
   where it is back with nothing. A row the table marks `nolog` (Insert text, Merge) leaves
   nothing, as before.
+* **Beside a separate schematic window a pick that let a selection go keeps its opening
+  line.** The engine writes no line of a selection let go while a separate schematic window
+  is open (`start_let_go_own()`, `src/save.c`, issue 2303's rule: a log cannot say which of
+  two windows a replay stands in). There the opening was the one line that let the selection
+  go at a replay: R1 selected, Symbol > `Place net wire label` picked and given up by
+  Escape, `xschem delete` typed kept R1 in the session and deleted it when the log was given
+  again; the same after the input port, the text's form left and the image's chooser left.
+  The wrapper asks the engine ONE read-only question when the command is back, before it
+  writes anything (`xschem get start_let_go`, `start_let_go_state()`: 0 no selection was
+  let go, 1 one was and the engine writes its line, 2 one was and no line will say so;
+  `::menu_pick_let_go`). With 2 the entry's command is written as it was before this issue,
+  by the menu's entry and by the palette's row, back with a thing in hand or with nothing:
+  the log is for that pick what it was. Escape then writes `xschem abort_operation 1`, the
+  line of a start that is in the log. With tabs alone the answer is never 2 and nothing
+  changes.
+* **A pick of the list that ended what stood armed or in hand says so**
+  (`::menu_pick_hand`, `::menu_pick_ended`, `::menu_pick_ended_line`). A start typed in the
+  Command window is a line of the log and stands armed when that line is given again; the
+  opening of a pick ended it there, and with no opening the replay kept it armed to its end:
+  R1 selected, `xschem move_objects` typed, a net label picked and put down, `xschem
+  delete` typed deleted the label in the session and R1 in the replay. The wrapper reads
+  what stands armed or in hand before the command (the window's state, the selection's bit
+  left out); where a bit of that is down when the command is back it writes one line
+  before anything else it leaves: `xschem abort_operation` where the command let a
+  selection go (given again it ends what is armed and lets the selection go), `xschem
+  abort_operation 1` where it let none go. The wait for a wrapper's line is ended first, so
+  the line is not taken for the start's own: the engine's line of the selection let go is
+  written before it, and Escape or `u` on the thing in hand writes no line for it. Three
+  forms of this line were measured before one was built; the other two are the suite's
+  mutants. The palette's row does the same
+  (`::palette_line`).
+* **`property_search` typed while a form of that Tk name stands** brings no Search form, and
+  the typed line is now the comment of a line for which no form came: that arm of
+  `property_search` tells `door_press_declined` itself. Written live it brought the Search
+  form up at a replay.
 * A tip of the day, topic `Session log: forms`.
 
 ## Limits
 
 * **A line typed in the Command window is written as typed**, also where its form was left
-  or a thing came in hand: twelve such lines are a row.
+  or a thing came in hand: every command the list answers for is typed in a row.
 * **The keys of these doors write what they wrote.** Read, not driven: the keys that the
   engine carries out itself write no line at the start (`t`, Ctrl-F, the three net labels'
   keys, the keys of Merge, Reload and Make symbol where they have one); the keys whose row
@@ -95,25 +131,50 @@ only begins a gesture writes no line. These twelve entries had neither.
   would write a file with nobody asked.
 * **Tools > `Grab screen area` keeps its line.** Its pick is back with the band armed, and
   what ends a grab was not measured.
-* **A selection let go at the pick while a separate schematic window is open** has no line
-  (the rule of issue 2303 for every start with no line): before, the opening line let it go
-  at a replay, in whichever window the replay stood.
+* **Beside a separate schematic window the opening line is back where the pick let a
+  selection go**, and a replay does there what it did before this issue: a label's opening
+  takes the label in hand and the next line ends it (the session's sheet and selection);
+  the text's and the image's opening stand at their form, also where the session answered
+  the form and put the thing down: a stop that is seen. The opening lets the selection go
+  in whichever window the replay stands. Not reached there: a start by its KEY (issue
+  2303's own open point), and the pin's and the wire label's form, whose start comes with
+  the name typed, after the wrapper is gone.
+* **A start that a pick ended is told only where the window's state shows it.** Not told: a
+  typed move after its click, then a label (the move's bit stays up under the label in
+  hand); a pick that only begins another gesture after a typed start (Tools > `Insert
+  wire` after `xschem move_objects` typed: no line of the pick, and the replay ends with
+  the typed move still armed, the sheet equal); the same starts ended by a KEY. The engine
+  alone knows that a start which has a line was ended.
+* **A result comment can stand with no line of its own**: a line typed in the Command window
+  that waits at its form, while another pick writes a line or a comment meanwhile, is not
+  written when its form is left (the Command window's older rule for a line written inside
+  its wait), and its `#=` comment stands alone. Comments only; a replay does nothing.
 * **With something else in hand that the command did not end** (a wire being drawn while
   File > `Merge` is picked and its form left) the pick writes nothing, not the comment.
 * **What is in hand is read in the window that is in front when the command is back.**
 
 ## Rows
 
-`N1` the list; `N2`, `N3` the menu's wrapper given a stand-in menu where no display is.
+`N1` the list; `N2`, `N3` the menu's wrapper given a stand-in menu where no display is;
+`N4` the engine's answer about a selection let go, in one window.
 `C1`, `C2`, `C3` the five forms left by Cancel, by the window's close and by the real key
 Escape (the last also the text's form, the image's chooser and the Merge form); `C4`
-answered; `C5` picked while the Search form stands. `D1` to `D5` a text, an image, a merged
+answered; `C5` picked while the Search form stands; `C6` `property_search` typed while the
+header's form stands. `D1` to `D5` a text, an image, a merged
 sheet and a label of three kinds, answered and put down, and left; `D6` a label given up by
 Escape, also with a selection let go; `D7` the wait for the pick's own line; `D8`, `D9` the
-pin's and the wire label's form; `D10` the image's pick with a selection. `G1` the screen
-grab. `T1` the twelve commands typed. `K1`, `K2` the palette's rows. `R1` to `R3` the logs given
-again with a display, `Q1` to `Q3` with none. `Z` nothing left behind; `H` the test home
-and the pointer.
+pin's and the wire label's form; `D10` the image's pick with a selection; `D11` with tabs
+alone, a selection, a pick given up or left and then `xschem delete` (the control of the
+rows beside a separate window); `D12` Merge's form left with a device selected (the
+selection's bit of the measure). `G1` the screen grab. `W1` to `W4` beside a separate
+schematic window: the engine's answer, the opening line back for a label, the input port,
+the palette's row, the text's form and the image's chooser, and the picks that let nothing
+go; `W5`, `W6` those logs given again. `F1`, `F2` a start typed in the Command window and
+then a pick of the list. `T1` every command the list answers for, typed. `K1` to `K3` the
+palette's rows. `R1` to `R6` the logs given again with a display, `Q1` to `Q6` with none
+(`R5`, `Q5` the sessions of `F1` and `F2`; `R6`, `Q6` a move in hand by its key and the
+text's form left, which holds the order of the two lines). `Z` nothing left behind; `H`
+the test home and the pointer.
 
 Rows of other suites that changed with this issue, each the line of an entry whose form was
 left, or of a text or an image put down after a pick:
@@ -140,6 +201,12 @@ left, or of a text or an image put down after a pick:
 3. **Tools > `Grab screen area`**: what a finished grab writes and what gives a band up were
    not reached.
 4. **The header's form closed by OK with nothing changed** writes the entry's command live.
-5. **A selection let go at a pick beside a separate schematic window** (Limits) is issue
-   2303's own open point; it now holds for these picks too.
+5. **A selection let go beside a separate schematic window** (Limits) is issue 2303's own
+   open point. The menu's entries and the palette's rows of the list keep their opening
+   line there; a start by its key, and the pin's and the wire label's form, have no line
+   that lets the selection go, and a replay then acts on a selection the session had let go.
 6. **Make symbol answered** keeps its opening line; a replay waits at the form.
+7. **A start that has a line and is ended with none** (Limits): a typed move after its
+   click and then a label; a pick that only begins another gesture after a typed start; the
+   same by a key. The replay ends with the typed start still armed. The cure is the
+   engine's: it knows that a start which is in the log was ended.

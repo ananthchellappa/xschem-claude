@@ -1097,6 +1097,17 @@ proc ::menu_pick_begins_gesture {cmd} {
 # The Command palette's row of such a command leaves the same (palette_line_due). A line
 # typed in the Command window is still written as typed. Tools > `Grab screen area` is not
 # in the list and keeps its line.
+# BESIDE A SEPARATE SCHEMATIC WINDOW the engine writes no line for a selection that a start
+# let go (start_let_go_own(), save.c: a log cannot say which of two windows a replay stands
+# in when it reads that line). There the opening was the one line that let the selection go
+# when the log was given again: without it a replay kept selected what the session had let
+# go, and the next `xschem delete` of the log took it. So where such a command let a
+# selection go and the engine says that no line of its own will tell it
+# (menu_pick_let_go answers 2), the entry's command is written as it was before this issue,
+# back with a thing in hand or with nothing, by the menu's entry and by the palette's row:
+# the log is for that pick what it was. Given again the label's opening takes the label in
+# hand and the next line of the log ends it; the text's and the image's opening stand at
+# their form, a stop that is seen.
 proc ::menu_pick_places {cmd} {
   return [regexp {^\s*xschem\s+(place_text|add_image|merge|net_label\s+[0-3]|add_symbol_pin|add_wire_label)\s*$} $cmd]
 }
@@ -1111,6 +1122,58 @@ proc ::menu_pick_holds {cmd} {
     if {[lindex $cmd 1] eq $verb && [winfo exists $form]} { return 1 }
   }
   return 0
+}
+## what the engine holds of a selection that a start let go in the window in front, asked
+## when a command of the list is back and before any line is written for it: 0 nothing, 1 a
+## mark whose line the engine writes, 2 a mark that gets no line (a separate schematic
+## window is open). The rule is the engine's and is asked there (start_let_go_state(),
+## save.c), read only. 0 for a command that is not of the list.
+proc ::menu_pick_let_go {cmd} {
+  if {![::menu_pick_places $cmd]} { return 0 }
+  set s 0
+  catch {set s [xschem get start_let_go]}
+  return $s
+}
+
+# issue 2373: A PICK OF THE LIST THAT ENDED WHAT STOOD ARMED OR IN HAND SAYS SO. A start typed
+# in the Command window is a line of the log (`xschem move_objects`, `xschem wire`): given
+# again it stands armed until something ends it. The opening of a pick of the list ended it
+# when it was given again; with no opening the replay kept the typed start armed to its end
+# and acted on another selection (R1 selected, `xschem move_objects` typed, Symbol > `Place
+# net wire label` picked and put down, `xschem delete`: the session deleted the label, the
+# replay deleted R1). So the wrapper reads what stands armed or in hand before the command
+# (menu_pick_hand: the window's ui_state, the selection's bit left out) and, where a bit of
+# that is down when the command is back, writes one line before anything else it leaves
+# (menu_pick_ended_line):
+#  - `xschem abort_operation` where the command let a selection go (menu_pick_let_go): given
+#    again it ends what is armed and lets the selection go. The engine's own line of the
+#    selection let go stands before it and does nothing while something is armed.
+#  - `xschem abort_operation 1` where it let none go: the selection is kept.
+# With nothing armed at a replay (a start by its key or by a menu's entry is no line) either
+# line only does what the engine's line before it did. The wait for a wrapper's line is ended
+# first (`xschem log_action -reset inside`): the line is not the start's own, so it takes no
+# mark of a selection let go off unwritten, and Escape or `u` on the thing in hand writes no
+# line for it. The Command palette's row does the same (palette_line).
+# Not reached: a start whose bit stays up under the thing the pick takes in hand (a typed
+# move after its click), and a pick that begins another gesture after a typed start
+# (menu_pick_begins_gesture): the engine alone knows that a start which has a line was ended.
+proc ::menu_pick_hand {cmd} {
+  if {![::menu_pick_places $cmd]} { return 0 }
+  set hand 0
+  catch {set hand [xschem get ui_state]}
+  return [expr {$hand & ~8}]
+}
+## 1: the command of the list ended what stood before it. hand0: what stood armed or in hand
+## before the command (the selection's bit left out); rc: the command raised.
+proc ::menu_pick_ended {cmd hand0 rc} {
+  if {$rc || $hand0 == 0 || ![::menu_pick_places $cmd]} { return 0 }
+  return [expr {($hand0 & ~[::menu_pick_hand $cmd]) != 0}]
+}
+## the line of that; lg: menu_pick_let_go, read before this line
+proc ::menu_pick_ended_line {lg} {
+  catch {xschem log_action -reset inside}
+  catch {xschem log_action [expr {$lg ? {xschem abort_operation} : {xschem abort_operation 1}}]}
+  return
 }
 
 # issue 2327: A LINE OF TK'S OWN DIALOGS IS NO LINE OF THE LOG. Every menu that is made goes
@@ -1388,6 +1451,8 @@ proc ::menu_invoke_logged {w real args} {
   if {$cmd eq {} && $var eq {}} { return [uplevel 1 [list $real {*}$args]] }
   ## issue 2327: what the flag says for the pick this one is made inside, if any
   set outer [::menu_pick_inside_begin]
+  ## issue 2373: what stands armed or in hand before a command of the list (menu_pick_hand)
+  set hand0 [::menu_pick_hand $cmd]
   catch {xschem log_action -reset}
   set log0 [::menu_pick_log_size]
   incr ::menu_pick_depth
@@ -1397,6 +1462,9 @@ proc ::menu_invoke_logged {w real args} {
   ## FAILED becomes a `#` comment so the log file stays source-able.
   set emitted 0
   catch {set emitted [xschem log_action -emitted]}
+  ## issue 2373: what the engine holds of a selection that the command let go, read before
+  ## any line of this pick is written (menu_pick_let_go)
+  set lg [::menu_pick_let_go $cmd]
   ## issue 2327: the setting's own line, with the value the pick LEFT (a pick can put the
   ## value back: switch_undo answered No), before the entry's line; not where the pick
   ## itself wrote the setting with that value (menu_pick_logged_setting).
@@ -1404,6 +1472,10 @@ proc ::menu_invoke_logged {w real args} {
       && !($emitted && [::menu_pick_logged_setting $log0 $var $val])} {
     catch {xschem log_action [list set $var $val]}
   }
+  ## issue 2373: a command of the list that ended what stood armed or in hand says so before
+  ## anything else the pick leaves (menu_pick_ended_line)
+  set said [::menu_pick_ended $cmd $hand0 $rc]
+  if {$said} { ::menu_pick_ended_line $lg }
   if {!$emitted && $cmd ne {}} {
     if {$rc} {
       ## issue 2371: the comment as a whole, also of a command of several lines
@@ -1411,8 +1483,12 @@ proc ::menu_invoke_logged {w real args} {
     } elseif {[::menu_pick_places $cmd]} {
       ## issue 2373: a pick that is back with a thing in hand or with its placing form up
       ## writes no line and ends the wait for one; back with nothing, it leaves the comment
-      ## of a door that did nothing (menu_pick_places)
-      if {[::menu_pick_holds $cmd]} {
+      ## of a door that did nothing (menu_pick_places). Where it let a selection go that the
+      ## engine writes no line for, its command as before this issue: not where the line of
+      ## what it ended was written, which lets that selection go
+      if {$lg == 2 && !$said} {
+        catch {xschem log_action $cmd}
+      } elseif {[::menu_pick_holds $cmd]} {
         catch {xschem log_action -reset inside}
       } else {
         catch {xschem log_action [door_declined_text $cmd]}
@@ -1838,7 +1914,7 @@ proc ::palette_line_ran {} {
 }
 ## what the entry leaves (the rule over palette_line_waited): 1 its own command, 2 the comment
 ## of a door that did nothing, 0 nothing
-proc ::palette_line_due {note row cmd} {
+proc ::palette_line_due {note row cmd {lg 0}} {
   lassign $note log0 waits0 tops0 hand0 doors0
   if {$note eq {} || [string trim $cmd] eq {}} { return 0 }
   if {[dict exists $row nolog] && [dict get $row nolog] ne {}} { return 0 }
@@ -1850,6 +1926,9 @@ proc ::palette_line_due {note row cmd} {
     set l [string trim $l]
     if {$l ne {}} { return 0 }
   }
+  ## issue 2373: a command of the list that let a selection go for which the engine writes
+  ## no line (lg: menu_pick_let_go) leaves its own command, as a pick of its menu entry does
+  if {$lg == 2} { return 1 }
   if {[::palette_line_door_did_nothing $doors0]} { return 2 }
   if {[::menu_pick_begins_gesture $cmd]} { return 0 }
   ## issue 2373: a command that takes a thing in hand or brings its placing form up leaves
@@ -1864,7 +1943,18 @@ proc ::palette_line_due {note row cmd} {
   return 1
 }
 proc ::palette_line {note row cmd rc} {
-  set due [::palette_line_due $note $row $cmd]
+  ## issue 2373: as the menu's wrapper does for a command of the list. What the engine holds
+  ## of a selection let go is read before any line is written (menu_pick_let_go); a command
+  ## that ended what stood armed or in hand says so before anything else it leaves
+  ## (menu_pick_ended, menu_pick_ended_line), and that line lets the selection go, so the
+  ## command's own line is then not asked for. What the entry leaves is read before that
+  ## line is written: it is no line of the command's own run.
+  set lg [::menu_pick_let_go $cmd]
+  set hand0 0
+  catch {set hand0 [expr {[lindex $note 3] & ~8}]}
+  set said [::menu_pick_ended $cmd $hand0 $rc]
+  set due [::palette_line_due $note $row $cmd [expr {$said ? 0 : $lg}]]
+  if {$said} { ::menu_pick_ended_line $lg }
   if {$due == 2} {
     ## door_declined_text (xschem.tcl): a command of several lines stays a comment as a whole
     catch {xschem log_action [door_declined_text $cmd]}

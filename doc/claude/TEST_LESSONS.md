@@ -3248,6 +3248,30 @@ on the socket was empty too.
   of a door that was given up. The row was green on the fault until it read the names of
   the windows the watcher had to close.
 
+### A second schematic window, a form that closes, and a start that a pick ended (issue 2373)
+
+* **A form that closes with the X pointer over another schematic window brings THAT window
+  in front.** The server sends a crossing event to the window under the pointer when the
+  form goes; with two separate schematic windows the next typed line then acts in the
+  other one, and the log holds a `xschem new_schematic switch` line nobody asked for. A
+  suite that never moves the pointer puts its second window in the quarter of the screen
+  farthest from it (`second_window` in the suite of issue 2373) and reads the window in
+  front before its rows.
+* **A line that a wrapper writes right after its question is the start's own line for the
+  engine.** Between `xschem log_action -emitted` (answered 0) and the next line the engine
+  takes a live line for the line of the command that just ran: it takes the mark of a
+  selection let go off unwritten, and it counts the start of the thing in hand as a line of
+  the log, so Escape and `u` write a line for it. A line that is NOT the command's own is
+  written after `xschem log_action -reset inside`; the engine's `xschem unselect_all 1
+  start` then stands before it.
+* **`xschem unselect_all 1 start` does nothing while something is armed or in hand.** A
+  replay that still holds a typed start armed keeps the selection through that line. A row
+  of "the selection is let go again" must give the log again from a session in which
+  something was armed by a LINE (typed in the Command window), not by a key.
+* **What is armed cannot be read from the window's state when one armed start takes
+  another's place**: the bit that says "armed from a menu or a typed line" stays up. A
+  measure by bits sees a start ended only where a bit of it goes down.
+
 ## 5. Registration, gates and flakes
 
 - **An issue number can be taken between the mint check and the commit.** The checks of

@@ -12415,6 +12415,20 @@ static int start_let_go_own(void)
   return 1;
 }
 
+/* asked by a door's wrapper when its command is back (`xschem get start_let_go`): what the
+ * window in front holds of a selection that a start let go. 0: no mark; 1: a mark whose line
+ * the next writer of the log puts before its own; 2: a mark that gets no line, because a
+ * separate schematic window is open (WHERE A MARK HAS ITS LINE above). Read only: the mark
+ * stays as it is. Issue 2373: with 2, the wrapper of a pick that would leave no opening line
+ * writes the pick's command, which lets the selection go when it is given again; with 1 or 2
+ * the line of a pick that ended what stood armed lets the selection go too (menu_pick_let_go,
+ * menu_pick_ended_line, action_registry.tcl). */
+int start_let_go_state(void)
+{
+  if(!xctx || !xctx->start_let_go) return 0;
+  return start_let_go_own() ? 1 : 2;
+}
+
 /* asked by a writer of the log right before its line (live_line: the text is no comment and no
  * click's held line): 1 = the line of a marked window is due first. The marks are off either way. */
 int start_let_go_due(int live_line)

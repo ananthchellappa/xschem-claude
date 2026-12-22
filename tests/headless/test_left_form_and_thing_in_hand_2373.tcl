@@ -21,6 +21,11 @@
 ## D  the entries that take a thing in hand or bring a placing form up: answered and put
 ##    down, left, given up by Escape, with a selection let go at the pick
 ## G  Tools > `Grab screen area` keeps its line
+## W  beside a SEPARATE schematic window: a pick that let a selection go keeps its opening
+##    line (the engine writes no line of a selection let go there), by the menu's entry and
+##    by the palette's row; the same sessions with tabs alone are rows of D and K
+## F  a start TYPED in the Command window and then a pick of the list: the pick says that it
+##    ended the start, and the replay is the session
 ## T  the same commands typed in the Command window are written as typed
 ## K  the Command palette's rows: of two of them, and of three of the five forms and Reload
 ## R  the logs of C and D given again with a display, Q with none
@@ -85,12 +90,13 @@ proc pointer_at {} { set xy {} ; if {$::GUI} { catch {set xy [winfo pointerxy .]
 set ::home0 [home_snap] ; set ::ptr0 [pointer_at]
 proc ::store_geom {args} {}
 
-# THE FIXTURE: a bench tbb.sch with a wire and two resistors, a sheet to merge (one wire), an
-# image of one pixel, and its own library list
+# THE FIXTURE: a bench tbb.sch with a wire and two resistors, a sheet to merge (one wire), a
+# sheet for a second window (one wire), an image of one pixel, and its own library list
 set head "v {xschem version=3.4.8RC file_version=1.3}\nG {}\nK {}\nV {}\nS {}\nF {}\nE {}"
 set FX [file join $S fx] ; file mkdir $FX
 wfile [file join $FX tbb.sch] "$head\nN 100 -300 300 -300 {lab=NA}\nC {devices/res} 200 0 0 0 {name=R1 value=1k}\nC {devices/res} 500 200 0 0 {name=R2 value=1k}"
 wfile [file join $FX mrg.sch] "$head\nN 0 0 60 0 {lab=MRG}"
+wfile [file join $FX two.sch] "$head\nN 0 0 60 0 {lab=TWO}"
 set f [open [file join $FX dot.png] w] ; fconfigure $f -translation binary
 puts -nonewline $f [binary decode base64 {iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==}]
 close $f
@@ -187,6 +193,8 @@ proc brief {ls} {
 proc hand {} { set h ? ; catch {set h [expr {[xschem get ui_state] & ~8}]} ; return $h }
 proc st {} { set o {} ; foreach q {texts instances wires {rects 2}} { set v ? ; catch {set v [xschem get {*}$q]} ; lappend o $v } ; return $o }
 proc sel {} { set o {} ; catch {set o [lsort [xschem selected_set]]} ; return $o }
+# the devices of the sheet by name
+proc who {} { set o {} ; catch { foreach {n s t} [xschem instance_list] { lappend o $n } } ; return [lsort $o] }
 # the fixture loaded anew: nothing in hand, nothing selected, no placing form up
 proc fresh {} {
   catch {xschem abort_operation}
@@ -232,6 +240,8 @@ if {$::GUIC} {
     xschem callback .drw 5 $sx $sy 0 1 0 256 ; catch {update} ; pause 300
   }
   proc esc {x y} { lassign [scr $x $y] sx sy ; xschem callback .drw 6 $sx $sy 0 0 0 0 ; xschem callback .drw 2 $sx $sy 65307 0 0 0 ; catch {update} ; pause 200 }
+  # a key of the sheet there, by its keysym
+  proc key {x y sym} { lassign [scr $x $y] sx sy ; xschem callback .drw 6 $sx $sy 0 0 0 0 ; xschem callback .drw 2 $sx $sy $sym 0 0 0 ; catch {update} ; pause 200 }
   # an entry picked inside another entry's wait: the lines the log gained by it, in short
   proc inner {key} {
     lassign [dict get $::ENT $key] menu label
@@ -270,12 +280,22 @@ if {$::GUIC} {
       escape { catch {raise $w} ; catch {focus -force $w} ; catch {update} ; rk k:Escape w:150 }
       close  { closew $w }
       inside { lappend ::acted [list hdr [inner hdr]] [list search [inner search]] ; .dialog.but.cancel invoke }
+      typed  {
+        # a line typed in the Command window while the form stands: the lines the log gained
+        # by it and the windows that came by it (each is closed); then the form is left
+        set n0 [log_size] ; set t0 [tops]
+        ciw_type $value
+        set new {} ; foreach t [tops] { if {$t ni $t0} { lappend new [winfo name $t] ; catch {destroy $t} } }
+        lappend ::acted [list typed [brief [cmds [gained $n0]]] $new]
+        [btn $w Cancel] invoke
+      }
     }
   }
   # one entry of the menu bar picked, the form that comes met on `road` (none: no form is
   # waited for); answers what the pick raised
-  proc pick {key {road none}} {
+  proc pick {key {road none} {line {}}} {
     lassign [dict get $::ENT $key] menu label kind value
+    if {$road eq {typed}} { set value $line }
     set ::tops0 [tops]
     set m .menubar.$menu ; set idx -1
     catch {set idx [$m index $label]}
@@ -326,6 +346,24 @@ if {$::GUIC} {
     catch {palette_run}
     catch {after cancel $::act_timer} ; after cancel $guard ; catch {destroy .cmd_palette} ; catch {update}
   }
+  # a SEPARATE schematic window beside the first, which stays in front: {the window is
+  # there; the window in front}. The second window is put in the quarter of the screen
+  # that is farthest from the X pointer, which this suite never moves: a form that closes
+  # with the pointer over another schematic window brings THAT window in front (the
+  # server's crossing event), and the next typed line would act there.
+  proc second_window {} {
+    set ::tabbed_interface 0
+    catch {xschem new_schematic create {} [file join $::fx two.sch]} ; catch {update} ; pause 500
+    catch {
+      lassign [winfo pointerxy .] px py
+      set sw [winfo screenwidth .] ; set sh [winfo screenheight .]
+      set gx [expr {$px < $sw / 2 ? $sw / 2 + 60 : 20}] ; set gy [expr {$py < $sh / 2 ? $sh / 2 + 60 : 20}]
+      wm geometry .x1 [expr {$sw / 2 - 140}]x[expr {$sh / 2 - 160}]+$gx+$gy
+      update ; pause 300
+    }
+    catch {xschem new_schematic switch .drw} ; catch {update}
+    return [list [winfo exists .x1] [xschem get current_win_path]]
+  }
   set ::came {}
   proc watch {} { foreach w [newtops] { lappend ::came [winfo name $w] ; catch {closew $w} } ; set ::watch [after 400 watch] }
   catch {ciw_create} ; update
@@ -333,7 +371,7 @@ if {$::GUIC} {
 # one step of a session on the fixture loaded anew: `before` is carried out first and is no
 # part of what is read. Reported: {s, name, what was raised, what was done to a form, what
 # the step noted on its way, the lines the log gained in short, what is in hand at the end,
-# the sheet, the selection}. The lines are kept as a log of their own with one more line,
+# the sheet, the selection, the devices by name}. The lines are kept as a log of their own with one more line,
 # which says that a replay came to its end.
 proc step {name script {before {}}} {
   fresh
@@ -345,12 +383,12 @@ proc step {name script {before {}}} {
   catch {update}
   set t [gained $::n0]
   wfile [file join $::d $name.log] "$t\nset ::ran_to_end $name"
-  rep [list s $name [expr {$rc ? [string range $e 0 80] : 0}] $::acted $::note [brief [cmds $t]] [hand] [st] [sel]]
+  rep [list s $name [expr {$rc ? [string range $e 0 80] : 0}] $::acted $::note [brief [cmds $t]] [hand] [st] [sel] [who]]
 }
 # logs given again, one after the other, on the fixture loaded anew, through the door's
 # runner: {r, name, what the runner answered (1: it ran to the last line), whether the last
 # line was reached, the windows that came or were left up (each is closed), what is in hand, the sheet, the
-# selection}
+# selection, the devices by name}
 proc again_all {files} {
   foreach p $files {
     set name [file rootname [file tail $p]]
@@ -362,7 +400,7 @@ proc again_all {files} {
     catch {update}
     # a window that the log left up counts as one that came
     if {$::GUIC} { foreach w [newtops] { lappend ::came [winfo name $w] ; catch {closew $w} } ; catch {update} }
-    rep [list r $name [expr {$rc ? "raised" : $r}] [expr {[info exists ::ran_to_end] && $::ran_to_end eq $name}] $::came [hand] [st] [sel]]
+    rep [list r $name [expr {$rc ? "raised" : $r}] [expr {[info exists ::ran_to_end] && $::ran_to_end eq $name}] $::came [hand] [st] [sel] [who]]
   }
 }
 xschem load [file join $fx tbb.sch]
@@ -423,6 +461,15 @@ spick lab0 {xschem net_label 0}
 spick lab3 {xschem net_label 3}
 spick text {xschem place_text}
 spick snap {xschem set cadsnap 20}
+# the engine's answer about a selection that a start let go, after a label's command given
+# bare (no wrapper): with nothing selected, and with R1 selected
+foreach {name before} {ask_none {} ask_sel {xschem select instance R1}} {
+  fresh
+  catch {uplevel #0 $before}
+  catch {xschem net_label 0}
+  set a ? ; catch {set a [xschem get start_let_go]}
+  rep [list n $name $a [::menu_pick_let_go {xschem net_label 0}] [::menu_pick_let_go {xschem wire}]]
+}
 leave
 }]
 check "N1-2373 THE COMMANDS THAT ARE MEASURED WHERE THEY ARE BACK: the text's, the image's and the merge's opening, a net label of each of the four kinds, the pin's and the wire label's form, also with blanks around the words; and not a screen grab, a merge that names its file, a form's own `-place`, a label with no kind or an unknown one, a wire, two commands on one line, another proc, nothing (1 or 0 for each)" \
@@ -431,16 +478,18 @@ check "N2-2373 THE MENU'S WRAPPER WHERE NO DISPLAY IS, a net label's command: th
   [list [n_of $rn lab0] [n_of $rn lab3]] [list {0 {} 1 3} {0 {} 1 3}]
 check "N3-2373 THE SAME WRAPPER, the text's command where no form can come: back with nothing in hand, it leaves the comment of a door that did nothing; a command that is not in the list and writes its own line leaves that line once ({raised; the lines; in hand; devices} of each)" \
   [list [n_of $rn text] [n_of $rn snap]] [list [list 0 [list {# declined: xschem place_text}] 0 2] [list 0 [list {xschem set cadsnap 20}] 0 2]]
+check "N4-2373 THE ENGINE'S ANSWER ABOUT A SELECTION THAT A START LET GO (`xschem get start_let_go`), in one window: nothing after a label's command with nothing selected; with R1 selected, a mark whose line the engine writes; the wrapper's reader hands that on for a command of the list and answers nothing for another ({the engine's answer; the reader's for a label's command; for a wire's} of each)" \
+  [list [n_of $rn ask_none] [n_of $rn ask_sel]] [list {0 0 0} {1 1 0}]
 
 if {!$GUI} {
-  puts "skip: C-2373 D-2373 G-2373 T-2373 K-2373 R-2373 Q-2373 the entries picked in a second xschem on the display, and their logs given again (no display: a menu and a form are the display's)"
+  puts "skip: C-2373 D-2373 G-2373 W-2373 F-2373 T-2373 K-2373 R-2373 Q-2373 the entries picked in a second xschem on the display, and their logs given again (no display: a menu and a form are the display's)"
 } elseif {[catch {
   set PC {hdr reload color search mksym}
   ## C: the five forms, left by Cancel and by the window's close; answered; inside another
   set body {}
   foreach k $PC { foreach road {cancel close} { append body "step c_${k}_$road { pick $k $road }\n" } }
   foreach k {hdr reload color search} { append body "step c_${k}_ok { pick $k ok }\n" }
-  append body "step c_inside { pick search inside }\nrep \[list end \$::bgerrs\]\nleave\n"
+  append body "step c_inside { pick search inside }\nstep c_typed { pick hdr typed property_search }\nrep \[list end \$::bgerrs\]\nleave\n"
   set rc [child c1 gui $body]
   foreach {id road how} {C1 cancel {LEFT BY ITS Cancel (the question of Reload by its No)} C2 close {LEFT BY ITS WINDOW'S CLOSE}} {
     set got {} ; set exp {}
@@ -454,6 +503,9 @@ if {!$GUI} {
   check "C5-2373 PICKED WHILE THE SEARCH FORM STANDS (it holds no grab): the header's entry and the Search entry make no second form and each leaves its comment; the form that stands, left by Cancel after them, leaves its own ({the form, what each pick inside wrote; -; all the lines})" \
     [s_of $rc c_inside 3 5] \
     [list [list Search [list hdr [list [declined hdr]]] [list search [list [declined search]]]] {} [list [declined hdr] [declined search] [declined search]]]
+  check "C6-2373 `property_search` TYPED IN THE COMMAND WINDOW WHILE THE HEADER'S FORM STANDS (a form of the Tk name the Search form takes; it holds no grab): no Search form comes, and the typed line is the comment of a line for which no form came; the header's form, left by Cancel after it, leaves its own ({the form, {typed; the lines the typed line left; the windows that came by it}; -; all the lines})" \
+    [s_of $rc c_typed 3 5] \
+    [list [list {Text input} [list typed [list [declined search]] {}]] {} [list [declined search] [declined hdr]]]
 
   ## D: the entries that take a thing in hand or bring a placing form up
   set rd [child d1 gui {
@@ -477,6 +529,11 @@ step d_wlab_left    { pick wlab ; note [list [hand] [sofar] [winfo exists .addla
 step d_image_left_sel { ciw_type {xschem select instance R1} ; pick image cancel }
 step d_image_put_sel  { ciw_type {xschem select instance R1} ; pick image ok ; click 480 -100 }
 step g_grab         { pick grab ; note [list [hand] [sofar]] }
+step d_lab0_esc_del   { ciw_type {xschem select instance R1} ; pick lab0 ; hover 480 -100 ; esc 480 -100 ; ciw_type {xschem delete} }
+step d_lab2_esc_del   { ciw_type {xschem select instance R1} ; pick lab2 ; hover 480 -100 ; esc 480 -100 ; ciw_type {xschem delete} }
+step d_text_left_del  { ciw_type {xschem select instance R1} ; pick text cancel ; ciw_type {xschem delete} }
+step d_image_left_del { ciw_type {xschem select instance R1} ; pick image cancel ; ciw_type {xschem delete} }
+step d_merge_left_sel { ciw_type {xschem select instance R1} ; pick merge cancel }
 rep [list end $::bgerrs]
 leave
 }]
@@ -509,6 +566,68 @@ leave
     [list [list [list $SELR1 $START [declined image]] 0 {0 2 1 0} {}] [list [list $SELR1 {*}$IMGLINES]]]
   check "G1-2373 Tools > `Grab screen area` IS NOT IN THE LIST: its pick is back with the band armed and leaves its line as before ({in hand and the lines after the pick})" \
     [s_of $rd g_grab 4 4] [list [list [list 131072 [list {xschem grabscreen}]]]]
+  set DEL {xschem delete}
+  set got {} ; set exp {}
+  foreach {n mid} [list d_lab0_esc_del {} d_lab2_esc_del {} d_text_left_del [list [declined text]] d_image_left_del [list [declined image]]] {
+    lappend got [s_of $rd $n 5 9] ; lappend exp [list [list $SELR1 $START {*}$mid $DEL] 0 {0 2 1 0} {} {R1 R2}]
+  }
+  check "D11-2373 WITH TABS ALONE, R1 SELECTED BEFORE THE PICK AND `xschem delete` TYPED AFTER IT (a net wire label and an input port given up by Escape, the text's form and the image's chooser left): the engine's line of the selection let go stands in the log, no opening line does, and R1 is kept ({the lines; in hand; the sheet; the selection; the devices} of each)" $got $exp
+  check "D12-2373 File > `Merge` LEFT WITH R1 SELECTED: Merge keeps the selection, so the selection's bit is up when the command is back; nothing is in hand all the same, and the log holds the comment of a door that did nothing ({the form; -; the lines; in hand; the sheet; the selection})" \
+    [s_of $rd d_merge_left_sel 3 8] [list {{Merge file}} {} [list $SELR1 [declined merge]] 0 {0 2 1 0} R1]
+
+  ## W: beside a separate schematic window
+  set rw [child w1 gui {
+rep [list n second {*}[second_window]]
+step w_lab0_esc_del   { ciw_type {xschem select instance R1} ; pick lab0 ; note [list [hand] [sofar]] ; hover 480 -100 ; esc 480 -100 ; ciw_type {xschem delete} }
+step w_lab2_esc_del   { ciw_type {xschem select instance R1} ; pick lab2 ; hover 480 -100 ; esc 480 -100 ; ciw_type {xschem delete} }
+step w_text_left_del  { ciw_type {xschem select instance R1} ; pick text cancel ; ciw_type {xschem delete} }
+step w_image_left_del { ciw_type {xschem select instance R1} ; pick image cancel ; ciw_type {xschem delete} }
+step w_k_lab0_esc_del { ciw_type {xschem select instance R1} ; palette lab0 ; hover 480 -100 ; esc 480 -100 ; ciw_type {xschem delete} }
+step w_lab0_esc_nosel { pick lab0 ; hover 480 -100 ; esc 480 -100 }
+step w_merge_left_sel { ciw_type {xschem select instance R1} ; pick merge cancel }
+step w_move_lab_esc_del { ciw_type {xschem select instance R1} ; ciw_type {xschem move_objects} ; hover 300 100 ; pick lab0 ; hover 480 -100 ; esc 480 -100 ; ciw_type {xschem delete} }
+step w_ask            { xschem select instance R1 ; xschem net_label 0 ; note [list [xschem get start_let_go] [::menu_pick_let_go {xschem net_label 0}]] }
+rep [list end $::bgerrs]
+leave
+}]
+  set ABORT1 {xschem abort_operation 1} ; set ABORT {xschem abort_operation}
+  check "W1-2373 BESIDE A SEPARATE SCHEMATIC WINDOW (the first window in front): after a label's command with R1 selected the engine answers that the selection let go gets no line ({the second window is there; the window in front}; {the engine's answer; the wrapper's reader})" \
+    [list [lindex $rw 0] [n_of $rw second] [lindex [s_of $rw w_ask 4 4] 0]] [list 0 {1 .drw} [list {2 2}]]
+  set got {} ; set exp {}
+  foreach {n open} {w_lab0_esc_del {xschem net_label 0} w_lab2_esc_del {xschem net_label 2} w_k_lab0_esc_del {xschem net_label 0}} {
+    lappend got [s_of $rw $n 5 9] ; lappend exp [list [list $SELR1 $open $ABORT1 $DEL] 0 {0 2 1 0} {} {R1 R2}]
+  }
+  check "W2-2373 THERE, R1 SELECTED, A LABEL PICKED AND GIVEN UP BY Escape, THEN `xschem delete` (Symbol > `Place net wire label`, `Place schematic input port`, the palette's row of the label): the pick let R1 go and no line of the engine says so, so the entry's command is written as before this issue and Escape writes the line of a start that is in the log; R1 is kept ({the lines; in hand; the sheet; the selection; the devices} of each)" $got $exp
+  check "W3-2373 THERE, THE TEXT'S FORM AND THE IMAGE'S CHOOSER LEFT WITH R1 SELECTED, THEN `xschem delete`: the entry's command is written as before this issue, where with tabs the comment stands after the engine's line ({the lines; in hand; the sheet; the selection; the devices} of each)" \
+    [list [s_of $rw w_text_left_del 5 9] [s_of $rw w_image_left_del 5 9]] \
+    [list [list [list $SELR1 [cmd_of text] $DEL] 0 {0 2 1 0} {} {R1 R2}] [list [list $SELR1 [cmd_of image] $DEL] 0 {0 2 1 0} {} {R1 R2}]]
+  check "W4-2373 THERE, WHERE THE PICK LET NO SELECTION GO, THE LOG IS WHAT IT IS WITH TABS: a label given up with nothing selected leaves no line; Merge's form left with R1 selected leaves the comment and keeps R1 selected; AFTER A MOVE TYPED IN THE COMMAND WINDOW the line of what the label's pick ended lets the selection go, and no opening is written ({the lines; in hand; the sheet; the selection} of each)" \
+    [list [s_of $rw w_lab0_esc_nosel 5 8] [s_of $rw w_merge_left_sel 5 8] [s_of $rw w_move_lab_esc_del 5 8]] \
+    [list [list {} 0 {0 2 1 0} {}] [list [list $SELR1 [declined merge]] 0 {0 2 1 0} R1] [list [list $SELR1 {xschem move_objects} $ABORT $DEL] 0 {0 2 1 0} {}]]
+
+  ## F: a start typed in the Command window, then a pick of the list
+  set rf [child f1 gui {
+set SEL {xschem select instance R1} ; set MV {xschem move_objects}
+step f_move_lab_put_del    { ciw_type $SEL ; ciw_type $MV ; hover 300 100 ; pick lab0 ; note [list [hand] [sofar]] ; click 480 -100 ; esc 480 -100 ; ciw_type {xschem delete} }
+step f_wire_lab_put        { ciw_type {xschem wire} ; hover 300 100 ; pick lab0 ; click 480 -100 ; esc 480 -100 }
+step f_move_text_left      { ciw_type $SEL ; ciw_type $MV ; hover 300 100 ; pick text cancel }
+step f_move_lab_esc_del    { ciw_type $SEL ; ciw_type $MV ; hover 300 100 ; pick lab0 ; hover 480 -100 ; esc 480 -100 ; ciw_type {xschem delete} }
+step f_move_image_left_del { ciw_type $SEL ; ciw_type $MV ; hover 300 100 ; pick image cancel ; ciw_type {xschem delete} }
+step f_move_k_lab_put_del  { ciw_type $SEL ; ciw_type $MV ; hover 300 100 ; palette lab0 ; click 480 -100 ; esc 480 -100 ; ciw_type {xschem delete} }
+step f_movekey_text_left   { ciw_type $SEL ; key 200 0 109 ; hover 300 100 ; pick text cancel ; click 300 100 }
+rep [list end $::bgerrs]
+leave
+}]
+  set MVL {xschem move_objects} ; set LABL {xschem instance lab_wire.sym}
+  check "F1-2373 R1 SELECTED, `xschem move_objects` TYPED IN THE COMMAND WINDOW, THEN Symbol > `Place net wire label` PICKED AND PUT DOWN, THEN `xschem delete`: the pick ended the typed move and let R1 go, and says so with the line that does both when it is given again, after the engine's line of the selection let go and before the label's own; `xschem wire` TYPED AND THEN THE LABEL, with nothing selected: the line that keeps the selection ({what the pick is back with: in hand, the lines so far; the lines; in hand; the sheet; the selection; the devices}; {the lines; in hand; the sheet})" \
+    [list [lindex $rf 0] [s_of $rf f_move_lab_put_del 4 9] [s_of $rf f_wire_lab_put 5 7]] \
+    [list 0 [list [list [list 16416 [list $SELR1 $MVL $START $ABORT]]] [list $SELR1 $MVL $START $ABORT $LABL $DEL] 0 {0 2 1 0} {} {R1 R2}] [list [list {xschem wire} $ABORT1 $LABL] 0 {0 3 1 0}]]
+  check "F2-2373 THE SAME TYPED MOVE, THEN: the text's form left; the label given up by Escape and `xschem delete`; the image's chooser left and `xschem delete`; the palette's row of the label, put down, and `xschem delete` ({the lines; in hand; the sheet; the selection; the devices} of each)" \
+    [list [s_of $rf f_move_text_left 5 9] [s_of $rf f_move_lab_esc_del 5 9] [s_of $rf f_move_image_left_del 5 9] [s_of $rf f_move_k_lab_put_del 5 9]] \
+    [list [list [list $SELR1 $MVL $START $ABORT [declined text]] 0 {0 2 1 0} {} {R1 R2}] \
+          [list [list $SELR1 $MVL $START $ABORT $DEL] 0 {0 2 1 0} {} {R1 R2}] \
+          [list [list $SELR1 $MVL $START $ABORT [declined image] $DEL] 0 {0 2 1 0} {} {R1 R2}] \
+          [list [list $SELR1 $MVL $START $ABORT $LABL $DEL] 0 {0 2 1 0} {} {R1 R2}]]
 
   ## the real key Escape on each form
   set body "if {!\[rk_ok\]} { rep norealkeys ; leave }\n"
@@ -524,16 +643,17 @@ leave
       [list [lindex $re 0] $got] [list 0 $exp]
   }
 
-  ## T: the same commands typed in the Command window
+  ## T: the same commands typed in the Command window: every entry of the table but the
+  ## screen grab, and the net label's kind that has no entry of the menu
+  set TK {} ; dict for {k v} $ENT { if {$k ne {grab}} { lappend TK $k } }
   set body {}
-  foreach {k road} {hdr cancel reload cancel color cancel search cancel mksym cancel text cancel image cancel merge cancel lab0 none lab2 none pin none wlab none} {
-    append body "step t_$k { typed $k $road }\n"
-  }
-  append body "leave\n"
+  foreach k $TK { append body "step t_$k { typed $k [expr {[lindex [dict get $ENT $k] 2] eq {hand} ? {none} : {cancel}}] }\n" }
+  append body "step t_lab1 { ciw_type {xschem net_label 1} }\nleave\n"
   set rt [child t1 gui $body]
   set got {} ; set exp {}
-  foreach k {hdr reload color search mksym text image merge lab0 lab2 pin wlab} { lappend got [s_of $rt t_$k 5 5] ; lappend exp [list [list [cmd_of $k]]] }
-  check "T1-2373 THE SAME TWELVE COMMANDS TYPED IN THE COMMAND WINDOW (a form that comes is left by Cancel) are written as typed, each as its one line ({the lines} of each)" \
+  foreach k $TK { lappend got [s_of $rt t_$k 5 5] ; lappend exp [list [list [cmd_of $k]]] }
+  lappend got [s_of $rt t_lab1 5 5] ; lappend exp [list [list {xschem net_label 1}]]
+  check "T1-2373 EVERY COMMAND THE LIST ANSWERS FOR, TYPED IN THE COMMAND WINDOW (the five forms' and the placing commands', the output port's and the net label's kind that has no entry of the menu too; a form that comes is left by Cancel) is written as typed, each as its one line ({the lines} of each)" \
     [list [lindex $rt 0] $got] [list 0 $exp]
 
   ## K: the Command palette's row
@@ -544,6 +664,7 @@ step k_hdr_cancel    { palette hdr cancel }
 step k_color_cancel  { palette color cancel }
 step k_search_cancel { palette search cancel }
 step k_reload_cancel { palette reload cancel }
+step k_lab0_esc_del  { ciw_type {xschem select instance R1} ; palette lab0 ; hover 480 -100 ; esc 480 -100 ; ciw_type {xschem delete} }
 leave
 }]
   check "K1-2373 THE COMMAND PALETTE'S ROW of the image's entry, the chooser left: the comment a pick of the menu's entry leaves; ITS ROW of a net label: the label in hand and no line ({the form; -; the lines}; {in hand; the lines})" \
@@ -552,13 +673,33 @@ leave
   foreach k {hdr color search} { lappend got [s_of $rk k_${k}_cancel 3 5] ; lappend exp [list [list [title_of $k]] {} [list [declined $k]]] }
   check "K2-2373 THE COMMAND PALETTE'S ROWS of the header's text, the layer's colour and Search, each form left by Cancel: the comment a pick of the menu's entry leaves; ITS ROW of Reload, which the palette does not write, the question left by No: no line ({the form; -; the lines} of each)" \
     [list $got [s_of $rk k_reload_cancel 3 5]] [list $exp [list Alert {} {}]]
+  check "K3-2373 WITH TABS ALONE, THE PALETTE'S ROW of a net label with R1 selected, the label given up by Escape, then `xschem delete`: the engine's line of the selection let go, no opening line, and R1 is kept ({the lines; in hand; the sheet; the selection; the devices})" \
+    [s_of $rk k_lab0_esc_del 5 9] [list [list $SELR1 $START $DEL] 0 {0 2 1 0} {} {R1 R2}]
 
   ## R, Q: the logs given again
-  set LEFT {} ; foreach k $PC { lappend LEFT [seg c1 c_${k}_cancel] } ; lappend LEFT [seg c1 c_inside]
-  foreach n {d_text_cancel d_image_cancel d_merge_cancel d_pin_left d_wlab_left d_lab0_esc d_lab0_esc_sel d_image_left_sel} { lappend LEFT [seg d1 $n] }
+  set LEFT {} ; foreach k $PC { lappend LEFT [seg c1 c_${k}_cancel] } ; lappend LEFT [seg c1 c_inside] [seg c1 c_typed]
+  foreach n {d_text_cancel d_image_cancel d_merge_cancel d_pin_left d_wlab_left d_lab0_esc d_lab0_esc_sel d_image_left_sel
+             d_lab0_esc_del d_lab2_esc_del d_text_left_del d_image_left_del d_merge_left_sel} { lappend LEFT [seg d1 $n] }
+  lappend LEFT [seg k1 k_lab0_esc_del]
   set PUT {} ; foreach n {d_text_put d_image_put d_merge_put d_lab0_put d_lab2_put d_lab3_put d_pin_put d_wlab_put d_image_put_sel} { lappend PUT [seg d1 $n] }
-  set rr [child r1 gui "again_all {[concat $LEFT $PUT]}\nrep \[list end \$::bgerrs\]\nleave"]
-  set rq [child q1 nogui "again_all {[concat $LEFT $PUT]}\nleave"]
+  set FL {} ; foreach n {f_move_lab_put_del f_wire_lab_put f_move_text_left f_move_lab_esc_del f_move_image_left_del f_move_k_lab_put_del} { lappend FL [seg f1 $n] }
+  set FC [seg f1 f_movekey_text_left]
+  set WL {} ; foreach n {w_lab0_esc_del w_lab2_esc_del w_k_lab0_esc_del w_move_lab_esc_del w_text_left_del w_image_left_del} { lappend WL [seg w1 $n] }
+  set rr [child r1 gui "again_all {[concat $LEFT $PUT $FL [list $FC]]}\nrep \[list end \$::bgerrs\]\nleave"]
+  set rq [child q1 nogui "again_all {[concat $LEFT $PUT $FL [list $FC] $WL]}\nleave"]
+  set rw2 [child r2 gui "rep \[list n second {*}\[second_window\]\]\nagain_all {$WL}\nrep \[list end \$::bgerrs\]\nleave"]
+  set got {} ; set exp {}
+  foreach {n came} {w_lab0_esc_del {} w_lab2_esc_del {} w_k_lab0_esc_del {} w_move_lab_esc_del {} w_text_left_del dialog w_image_left_del __tk_filedialog} {
+    lappend got [r_of $rw2 $n 2 8] ; lappend exp [list 1 1 $came 0 {0 2 1 0} {} {R1 R2}]
+  }
+  check "W5-2373 THE LOGS OF W GIVEN AGAIN BESIDE A SEPARATE SCHEMATIC WINDOW, WITH A DISPLAY: each runs to its last line with R1 kept and nothing selected or in hand; the labels' wait nowhere; the text's and the image's opening stand at their form, a stop that is seen (the form is closed here and the log goes on) ({the second window; the window in front}; {answer; the last line reached; the windows that came; in hand; the sheet; the selection; the devices} of each)" \
+    [list [lindex $rw2 0] [n_of $rw2 second] $got] [list 0 {1 .drw} $exp]
+  set got {} ; set exp {}
+  foreach n {w_lab0_esc_del w_lab2_esc_del w_k_lab0_esc_del w_move_lab_esc_del w_text_left_del} {
+    lappend got [r_of $rq $n 2 8] ; lappend exp [list 1 1 {} 0 {0 2 1 0} {} {R1 R2}]
+  }
+  check "W6-2373 THE SAME LOGS GIVEN AGAIN WITH NO DISPLAY (the labels', the typed move's and the text's, in one window): each runs to its last line with R1 kept and nothing selected or in hand ({answer; the last line reached; the windows that came; in hand; the sheet; the selection; the devices} of each)" \
+    $got $exp
   foreach {tag r how} [list R $rr {WITH A DISPLAY} Q $rq {WITH NO DISPLAY}] {
     set got {} ; set exp {}
     foreach p $LEFT {
@@ -578,9 +719,21 @@ leave
       [list [lindex $r 0] $got] [list 0 $exp]
     check "${tag}3-2373 THE SELECTION THAT A PICK LET GO IS LET GO AGAIN $how: after the label given up and after the image's chooser left, each begun with R1 selected, nothing is selected (the selection of each)" \
       [list [r_of $r d_lab0_esc_sel 7 7] [r_of $r d_image_left_sel 7 7]] {{{}} {{}}}
+    set got {} ; foreach n {d_lab0_esc_del d_lab2_esc_del d_text_left_del d_image_left_del k_lab0_esc_del} { lappend got [r_of $r $n 7 8] }
+    check "${tag}4-2373 THE SESSIONS WITH TABS THAT END IN `xschem delete`, GIVEN AGAIN $how (two labels given up, the text's form and the image's chooser left, the palette's row of a label given up, each begun with R1 selected): nothing is selected and R1 is kept; MERGE'S FORM LEFT WITH R1 SELECTED: R1 is still selected ({the selection; the devices} of each; the selection)" \
+      [list $got [r_of $r d_merge_left_sel 7 7]] [list [lrepeat 5 [list {} {R1 R2}]] R1]
+    set got {} ; set exp {}
+    foreach p $FL {
+      set n [file rootname [file tail $p]]
+      lappend got [r_of $r $n 2 8] ; lappend exp [list 1 1 {} {*}[s_of $rf $n 6 9]]
+    }
+    check "${tag}5-2373 THE LOGS OF A TYPED START AND THEN A PICK OF THE LIST, GIVEN AGAIN $how (the six sessions of F1 and F2): each runs to its last line, no window comes, and what is in hand, the sheet, the selection and the devices are the session's: the typed start does not stand armed at the end ({answer; the last line reached; the windows that came; in hand; the sheet; the selection; the devices} of each)" \
+      [list [lindex $r 0] $got] [list 0 $exp]
+    check "${tag}6-2373 A MOVE IN HAND BY ITS KEY WITH R1 SELECTED, THEN THE TEXT'S FORM LEFT: the line of what the pick ended stands AFTER the engine's line of the selection let go, so that line is written; given again $how nothing is selected, as in the session ({in hand; the sheet; the selection; the devices} of the session and of the log given again)" \
+      [list [s_of $rf f_movekey_text_left 6 9] [r_of $r f_movekey_text_left 5 8]] [list [list 0 {0 2 1 0} {} {R1 R2}] [list 0 {0 2 1 0} {} {R1 R2}]]
   }
 } e]} {
-  check "C-2373 D-2373 G-2373 T-2373 K-2373 R-2373 Q-2373 the rows on the display ran to their end" $e {}
+  check "C-2373 D-2373 G-2373 W-2373 F-2373 T-2373 K-2373 R-2373 Q-2373 the rows on the display ran to their end" $e {}
 }
 
 # nothing of this suite is left behind

@@ -15394,6 +15394,10 @@ proc property_search_line {how select token value} {
 ## (form_left_tells): by Cancel, by Escape or by its window's close, and where no form was made
 ## because a form of the same Tk name stands (the property form, a text's form, this form
 ## itself: none holds a grab, so the menu bar stays live); that form then comes to the front.
+## Where no form was made the press did nothing by every door, a line typed in the Command
+## window too: its wrapper is told directly (door_press_declined), and the typed line is the
+## comment of a line for which no form came. Written live it brought the Search form up when
+## the log was given again, where the session had none.
 ## A form that made a search and was then left has that search's line (property_search_line)
 ## and tells nothing.
 proc property_search {} {
@@ -15402,7 +15406,7 @@ proc property_search {} {
   global search_select
   global custom_token OS
 
-  if {[winfo exists .dialog]} { catch {raise .dialog} ; catch {form_left_tells property_search} ; return }
+  if {[winfo exists .dialog]} { catch {raise .dialog} ; catch {door_press_declined property_search} ; return }
   set search_found 0
   set ::property_search_made 0
   while { !$search_found} {
