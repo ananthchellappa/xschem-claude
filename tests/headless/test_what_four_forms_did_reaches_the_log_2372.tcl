@@ -534,6 +534,8 @@ foreach {n text} [list hdr update_schematic_header rel action_reload col change_
 }
 step id_ok [list form_from d ok {input_line {a value} {set ::a2372}}] tcl_open
 step ic_ok [list form_from c ok {input_line {a value} {set ::a2372}}]
+step id_left [list form_from d leave {input_line {a value} {set ::a2372}}] tcl_open
+step ic_left [list form_from c leave {input_line {a value} {set ::a2372}}]
 step d_stale { tcl_eval {xschem wire 0 -900 100 -900} } { tcl_open ; catch {typed_line_declined} ; set ::door_typed_rest [list {set ::a2372 8}] }
 step d_rep [list tcl_eval {replay_action_log_run @LOG@}] tcl_open
 step c_rep [list ciw_type {replay_action_log_run @LOG@}]
@@ -551,13 +553,14 @@ leave
     [list [s_of $rd d_two 6 6] [s_of $rd c_two 6 6]] [list [list [list $WD]] [list [list $WD]]]
   set got {} ; set exp {}
   foreach {n text title} [list hdr update_schematic_header {Text input} rel action_reload Alert col change_color Color srch property_search Search sym {make_symbol_dialog [xschem get schname]} {Make symbol view}] {
-    lappend got [list [s_of $rd fd_$n 3 4] [s_of $rd fc_$n 3 4]] ; lappend exp [list [list [list $title] [list $text]] [list [list $title] [list $text]]]
+    lappend got [list [s_of $rd fd_$n 3 4] [s_of $rd fc_$n 3 4]] ; lappend exp [list [list [list $title] [list "# declined: $text"]] [list [list $title] [list $text]]]
   }
-  check "D3-2372 A FORM OF NO DOOR CALLED BY A TEXT AND LEFT BY ITS WINDOW (the header's text, the reload's question, a layer's colour, the search, the symbol made from the sheet): the text stays its line as typed, through Execute TCL command as through the Command window (the issue's Limits) ({the form; the lines} through each, of each)" \
+  check "D3-2372 A FORM OF NO DOOR CALLED BY A TEXT AND LEFT BY ITS WINDOW (the header's text, the reload's question, a layer's colour, the search, the symbol made from the sheet): through Execute TCL command the text is the comment of a door that did nothing; typed in the Command window it stays its line as typed (the issue's Limits) ({the form; the lines} through each, of each)" \
     $got $exp
-  check "D4-2372 A FORM OF ONE VALUE CALLED BY A TEXT AND ANSWERED: the value is set, and the text stays its line as typed, through Execute TCL command as through the Command window (the issue's Limits) ({the form; the lines}; the variable; of each)" \
-    [list [s_of $rd id_ok 3 4] [lindex [s_of $rd id_ok 9 9] 0 1] [s_of $rd ic_ok 3 4] [lindex [s_of $rd ic_ok 9 9] 0 1]] \
-    [list [list {{Input number}} [list {input_line {a value} {set ::a2372}}]] 6 [list {{Input number}} [list {input_line {a value} {set ::a2372}}]] 6]
+  set IL {input_line {a value} {set ::a2372}}
+  check "D4-2372 A FORM OF ONE VALUE CALLED BY A TEXT: answered, the value is set and through Execute TCL command the line is the form's own, the command with the value; left, the text is the comment of a door that did nothing; typed in the Command window the text stays its line as typed, answered or left (the issue's Limits) ({the form; the lines}; the variable; of the answered form through each; {the form; the lines} of the form left, through each)" \
+    [list [s_of $rd id_ok 3 4] [lindex [s_of $rd id_ok 9 9] 0 1] [s_of $rd ic_ok 3 4] [lindex [s_of $rd ic_ok 9 9] 0 1] [s_of $rd id_left 3 4] [s_of $rd ic_left 3 4]] \
+    [list [list {{Input number}} [list {set ::a2372 6}]] 6 [list {{Input number}} [list $IL]] 6 [list {{Input number}} [list "# declined: $IL"]] [list {{Input number}} [list $IL]]]
   check "D5-2372 A NOTE THAT AN EARLIER LINE LEFT IS NOT THE TEXT'S: with the note of a question given up and of commands typed after a door standing before it, a text evaluated in Execute TCL command is its own live line and nothing else (the lines)" \
     [s_of $rd d_stale 4 4] [list [list {xschem wire 0 -900 100 -900}]]
   set cl [s_of $rd c_rep 4 4]
@@ -604,7 +607,7 @@ leave
 
   ## R, Q: the logs given again
   set segs {} ; foreach n {ok three mode ed vhdl vlog} { lappend segs [seg p1 $n] } ; foreach n {t_wire t_fail t_two s_ok s_none l_tick} { lappend segs [seg x1 $n] }
-  foreach n {d_clear d_two} { lappend segs [seg d1 $n] } ; foreach n {t_bs t_lbs t_cr} { lappend segs [seg w1 $n] }
+  foreach n {d_clear d_two} { lappend segs [seg d1 $n] } ; foreach n {t_bs t_lbs t_cr} { lappend segs [seg w1 $n] } ; foreach n {fd_hdr fd_rel fd_col fd_srch fd_sym id_ok id_left} { lappend segs [seg d1 $n] }
   set rr [child r1 gui "again_all {$segs}\nrep \[list end \$::bgerrs\]\nleave"]
   set rq [child q1 nogui "again_all {$segs}\nleave"]
   foreach {tag r how} [list R $rr {WITH A DISPLAY} Q $rq {WITH NO DISPLAY}] {
@@ -626,6 +629,10 @@ leave
       [list [r_of $r d_clear 2 4] [r_of $r d_two 2 3] [r_of $r d_two 5 5] [r_of $r d_two 12 12]] [list [list 1 1 [list $BASE {} {} 0]] {1 1} [list [list $WD]] {{}}]
     check "${tag}7-2372 THE TEXTS THAT END IN A BACKSLASH AND THE TEXT WITH A CARRIAGE RETURN GIVEN AGAIN $how: the line after each runs; the variable is set; the wire of the text that raised is not drawn ({answer; the last line reached} of the three; the variable; the wires)" \
       [list [r_of $r t_bs 2 3] [r_of $r t_lbs 2 3] [r_of $r t_cr 2 3] [lindex [r_of $r t_lbs 8 8] 0 1] [r_of $r t_cr 5 5]] [list {1 1} {1 1} {1 1} 4 {{}}]
+    set got {} ; set exp {}
+    foreach n {fd_hdr fd_rel fd_col fd_srch fd_sym id_ok id_left} { lappend got [list [r_of $r $n 2 3] [r_of $r $n 12 12]] ; lappend exp [list {1 1} {{}}] }
+    check "${tag}8-2372 THE LOGS OF THE FORMS CALLED BY A TEXT OF Execute TCL command GIVEN AGAIN $how: no form comes and each log runs to its last line (the five forms left, the form of one value answered, and left); the answered form's value is set ({answer; the last line reached} and the windows that came, of each; the variable)" \
+      [list $got [lindex [r_of $r id_ok 8 8] 0 1]] [list $exp 6]
   }
 } e]} {
   check "P-2372 X-2372 S-2372 L-2372 Y-2372 D-2372 W-2372 R-2372 Q-2372 the rows on the display ran to their end" $e {}

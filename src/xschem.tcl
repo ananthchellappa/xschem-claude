@@ -2077,7 +2077,7 @@ proc set_ev_precision {v} {
 ## (door_press_declined). A line typed in the
 ## Command window is written as typed and nothing is added.
 proc set_ev_precision_logs {n} {
-  if {[lindex [door_press_wrapper] 0] eq {ciw_exec}} { return }
+  if {[typed_in_command_window]} { return }
   if {$n eq {}} { door_press_declined set_ev_precision ; return }
   catch {xschem log_action [list set_ev_precision $n]}
   return
@@ -8596,7 +8596,8 @@ proc newwin_busy_say {verb} {
 }
 ## The wrapper that will write this press into the session log after the fact, when the press
 ## came through one, AND THAT WRAPPER'S OWN COMMAND: {ciw_exec <the line typed in the Command
-## window>}, {menu_action_logged <its argument>} (the File menu's entry of the door,
+## window>}, {ciw_exec <the text evaluated in Tools > `Execute TCL command`> dialog} (issue
+## 2372), {menu_action_logged <its argument>} (the File menu's entry of the door,
 ## action_registry.tcl), {menu_invoke_logged <the entry's command>} (every other menu entry);
 ## empty otherwise. Looked for going outward from the door, up to the first `tkwait` or
 ## `vwait`: a wrapper beyond that wait belongs to the command that waits, not to this press.
@@ -8615,10 +8616,12 @@ proc door_press_wrapper {} {
     }
     ## issue 2372: a text evaluated in Tools > `Execute TCL command` is a typed text for the
     ## doors: the same wrapper is answered, with the dialog's text (tclcmd_ok_button) as the
-    ## typed line; the text's line is written by the writer of a typed line (tclcmd_log_end)
+    ## typed line; the text's line is written by the writer of a typed line (tclcmd_log_end).
+    ## A third word says that it is the dialog: a form's own writer goes on for it
+    ## (typed_in_command_window)
     if {[regexp {^(::)?tclcmd_ok_button\M} $c]} {
       set line {} ; catch {set line $::tclcmd_eval_text}
-      return [list ciw_exec $line]
+      return [list ciw_exec $line dialog]
     }
     if {[regexp {^(::)?menu_action_logged\s+(\{[^{}$]+\}|[^{}$\s]+)\s*$} $c m colons line]} {
       return [list menu_action_logged [string trim $line {{}}]]
@@ -8648,6 +8651,18 @@ proc door_press_wrapper {} {
     }
   }
   return {}
+}
+## Issue 2372: WHICH OF THE TWO TYPED DOORS A PRESS CAME THROUGH, for the writer of a form.
+## A line typed in the Command window is written as typed, and a form's own writer adds
+## nothing for it: 1 here. A text evaluated in Tools > `Execute TCL command` was never a line
+## of the log: what it DID is. So for the dialog the answer is 0 and the form's writer goes
+## on: a form that was answered writes its own line with the value (a replay sets the value
+## and asks nothing), a form that was left tells its wrapper (door_press_declined), which
+## makes the text the comment of a door that did nothing where the text is that one command;
+## and the text itself is written only where nothing else was (tclcmd_log_end).
+proc typed_in_command_window {} {
+  set w [door_press_wrapper]
+  return [expr {[lindex $w 0] eq {ciw_exec} && [lindex $w 2] ne {dialog}}]
 }
 ## ISSUE 2171, RULING R1 OF ITS REPAIR PASS: A TYPED LINE THAT DID WORK IS NEVER TURNED INTO A
 ## COMMENT. The three helpers below told the wrapper "this press did nothing" whatever the
@@ -8906,7 +8921,7 @@ proc door_press_declined {line {how declined}} {
 ## told for a line typed in the Command window (it is written as typed), and a press that no
 ## wrapper writes (a key, the toolbar) writes what it wrote.
 proc form_left_tells {line} {
-  if {[lindex [door_press_wrapper] 0] eq {ciw_exec}} { return }
+  if {[typed_in_command_window]} { return }
   door_press_declined $line
   return
 }
@@ -14246,7 +14261,7 @@ proc simuldir {} {
 ## nothing; with the chooser left, the setting's line and the comment of a door that did
 ## nothing. A line typed in the Command window is written as typed and nothing is added.
 proc set_netlist_dir_logs {dir} {
-  if {[lindex [door_press_wrapper] 0] eq {ciw_exec}} { return }
+  if {[typed_in_command_window]} { return }
   catch {xschem log_action {set local_netlist_dir 0}}
   if {$dir eq {}} {
     door_did_nothing_note
@@ -14987,8 +15002,12 @@ proc tclcmd_escape {key time} {
 ## door_typed_first), what the Command window clears before a line is cleared before a text
 ## (tclcmd_log_begin), and the text's line is written by the writer of a typed line
 ## (typed_outcome_line): the comment of a door that did nothing, and each command typed
-## after a door as its own line. So a text leaves what the same line typed in the Command
-## window leaves, without that window's lines of a result or of an error.
+## after a door as its own line. So for a DOOR a text leaves what the same line typed in the
+## Command window leaves, without that window's lines of a result or of an error.
+## A FORM of the text is not the Command window's (typed_in_command_window): answered, it
+## writes its own line with the value, as it did before the text was a typed text for the
+## doors; left, it is the comment of a door that did nothing where the text is that one
+## command. The text itself is written only where nothing else was.
 ## A text that came through and ends in an odd number of backslashes was continued onto
 ## nothing (the field's text ends in a line end): it is written without that last backslash,
 ## which would take the next line of the log into it.
@@ -15259,7 +15278,7 @@ proc selection_dim_percent_ask {} {
 ## typed and nothing is added.
 proc color_dim_logs {v0 b0 t0} {
   global dim_bg dim_value enable_dim_bg
-  if {[lindex [door_press_wrapper] 0] eq {ciw_exec}} { return }
+  if {[typed_in_command_window]} { return }
   set v $dim_value ; set b $dim_bg ; set t [expr {$enable_dim_bg ? 1 : 0}] ; set t0 [expr {$t0 ? 1 : 0}]
   set lines {} ; set cur $t0
   if {$b != $b0} {
@@ -19962,7 +19981,7 @@ proc compare_schematics_ask {} {
   global compare_sch
   set r [xschem compare_schematics]
   if {$r >= 0} { set compare_sch 1 }
-  if {[lindex [door_press_wrapper] 0] ne {ciw_exec}} {
+  if {![typed_in_command_window]} {
     if {$r >= 0} {
       catch {xschem log_action [list xschem compare_schematics [xschem get sch_to_compare]]}
       catch {xschem log_action {set compare_sch 1}}
@@ -20018,7 +20037,7 @@ proc swap_compare_schematics {} {
 proc input_line_logs {cmd} {
   set ran {} ; catch {set ran $::input_line_ran}
   set ::input_line_ran {}
-  if {[lindex [door_press_wrapper] 0] eq {ciw_exec}} { return }
+  if {[typed_in_command_window]} { return }
   if {[lindex $ran 0] eq {other}} { return }
   if {[llength $ran] == 4} {
     lassign $ran how value size0 size1
@@ -29054,7 +29073,9 @@ proc replay_quit_line_under_way {} {
       && [info exists ::replay_dialog_press] && $::replay_dialog_press eq {typed}} {
     return [list ciw_exec [replay_door_line $::replay_dialog_file $::replay_dialog_rec]]
   }
-  return $w
+  ## the wrapper and its command, the two words replay_quit_write_first takes (the answer for
+  ## a text of Tools > `Execute TCL command` has a third)
+  return [lrange $w 0 1]
 }
 proc replay_quit_write_first {} {
   global replay_quit_under_way

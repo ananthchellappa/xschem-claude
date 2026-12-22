@@ -62,6 +62,14 @@ session and left no line that makes the change again. Now each writes what it di
     replay is asked nothing and carried the door out. The door of a log given again, typed
     there as one command, leaves the door's own line with the record of the log it read, as
     it does typed in the Command window (the text named the file alone before).
+  - **A form of the text is not the Command window's.** The wrapper's answer says that the
+    press came through the dialog, and the writers of the forms go on for it
+    (`typed_in_command_window`; `input_line_logs`, `set_ev_precision_logs`,
+    `set_netlist_dir_logs`, `color_dim_logs`, `form_left_tells`, `compare_schematics_ask`). A
+    form that was answered writes its own line with the value, and a replay sets the value
+    and asks nothing; a form that was left is the comment of a door that did nothing, where
+    the text is that one command. The text was never a line of the log: what it did is, and
+    the text itself is written only where nothing else was.
   - **A text that came through and ends in a backslash** is written without it (the field's
     text ends in a line end, so the line was continued onto nothing): with it, the line
     took the next line of the log as its words.
@@ -99,12 +107,13 @@ that was answered leaves no such line.
   plain `set` on two lines leave the engine's line alone, the `set` is carried out in the
   session and a replay ends without it (row `X4` holds it as it is). The cure, the text
   as a comment after the engine's lines, is not built.
-* **A form of no door that a text opens and that is then left** (`input_line ...`,
-  `color_dim`, the five forms of issue 2373) is a live line through both doors: a replay
-  with a display waits at the form (row `D3` holds it as it is). A form that was ANSWERED
-  from a typed text keeps the typed text and writes no line of its own, through both doors
-  (row `D4`): older for the Command window; through Execute TCL command the form's own line
-  (the command with the value) was written before the text became a typed text for the doors.
+* **A form of no door called by a line typed in the Command window** (`input_line ...`,
+  `color_dim`, the five forms of issue 2373) leaves the typed line as typed, answered or
+  left: a replay with a display waits at the form (rows `D3`, `D4` hold it as it is; issue
+  2364's table). Through Execute TCL command the form writes what it did (What is built).
+  There, a form that the text reaches through a proc of its own and that is then left
+  leaves the text as its line: the wrapper is told only where the text is the form's one
+  command (read in the code, not driven).
 * **A carriage return inside a property's text**: the property's line holds it as it is,
   and a replay reads it as a line end, so the replayed sheet reads a line feed there. A
   control-Z inside a text ends a replay at that place, and nothing says so. The cure is the
@@ -141,8 +150,10 @@ to `R5` the logs given again with a display, `Q1` to `Q5` with none; `Z`, `H`.
 Added after the first commit of this issue: `Y1`, `Y2` two tabs, a text that brings the
 other tab in front after a text evaluated there, and that log given again; `D1`, `D2` five
 doors through Execute TCL command, each beside the same line typed in the Command window;
-`D3` the five forms of issue 2373 called by a text and left by their window, `D4` a form of
-one value called by a text and answered, through both (they hold the Limits as they are);
+`D3` the five forms of issue 2373 called by a text and left by their window (the comment
+through Execute TCL command, the typed line through the Command window), `D4` a form of one
+value called by a text, answered and left, through both; `R8`, `Q8` the logs of those forms
+through Execute TCL command given again: no form comes;
 `D5` a note that an earlier line left is not the text's; `D6` the door of a log given
 again, typed as one command, through both;
 `W1`, `W2` a text evaluated, and a tick made, while File > `Merge` or Tools > `Search`
@@ -166,6 +177,16 @@ with its backslash (`X5`, `R7`, `Q7`); the helper without the `#` after a carria
 window's account of a pick that waits taken out (`W1`; `W2`); the search's line with a
 fixed choice, and with a fixed kind (`S3`; `S4`); a tick without the line of the engine's
 command (`N2`, `L1`, `W2`, `R5`, `Q5`: the replay leaves the engine's copy as it was).
+
+The forms of a text (`D3`, `D4`, `R8`, `Q8`) were red, with a display and under `--logdir`,
+on the code where the dialog's text was a typed text for the forms' writers too: the text
+stayed its line, and given again it brought each form up. Mutants: the wrapper's answer
+without the word for the dialog (red: `D3`, `D4`, `R8`, `Q8`); the writer of the form of
+one value returning at once for the dialog (`D4`, `R8`, `Q8`); `form_left_tells` returning
+at once for the dialog (`D3`, `R8`, `Q8`); the Command window not told apart, so that the
+forms' writers go on for it too (`D3`, `D4`). The precision, the netlist folder, the dim
+and the compare forms through the dialog are read, not driven; no row holds the two words
+that `replay_quit_line_under_way` hands on.
 
 One row of an existing suite changed with the code it reads: `S4 ciw_exec: -emitted gates`
 of `tests/headless/test_selflog_grep_guard.tcl` read the gates in `src/ciw.tcl`; it reads
