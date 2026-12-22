@@ -29,10 +29,14 @@
 #       that had taken objects by then; the unselect box by its key, which no button holds
 #   N*  a move taken in hand by its key waits for its click, as before
 #   R*  the lines of the session log given again (with --logdir)
-#   H*  the test home and the X server's pointer are left as the suite found them
+#   H*  the test home and the X server's pointer are left as the suite found them; the
+#       clipboard's file of the home holds after the paste row's copy what it held before
 #
-# Every row but the last needs a display (tabs are the window's); the rows T, V, K, M and G
-# need the X server's own pointer and keys.
+# Every row but the rows H needs a display (tabs are the window's); the rows T, V, K, M and G
+# need the X server's own pointer and keys. The windows' places are the home's and the
+# window manager's, not this suite's: a press of the X server's own pointer reads what
+# stands under its point first and brings the window it is meant for on top where another
+# covers it.
 source [file join [file dirname [info script]] scratch.tcl]
 set suite_name held_drag_let_go_elsewhere_2318
 set here [file dirname [info script]]
@@ -74,6 +78,41 @@ proc home_diff {a b} {
     return $o
 }
 proc pointer_at {} { set xy {} ; if {$::GUI} { catch {set xy [winfo pointerxy .]} } ; return $xy }
+# The clipboard's file of the home around a script that writes it: afterwards the home holds
+# what it held before, the old content where a file stood and no file where none did.
+proc wbin18 {p t} { set f [open $p w] ; fconfigure $f -translation binary ; puts -nonewline $f $t ; close $f }
+proc keepclip18 {script} {
+    set clip [file join $::env(HOME) .xschem .clipboard.sch]
+    set had [file exists $clip] ; set old {}
+    if {$had} { set old [rbin $clip] }
+    catch {uplevel 1 $script} r o
+    if {$had} { wbin18 $clip $old } else { file delete $clip }
+    return -options $o $r
+}
+# The ground of a press of the X server's own pointer: what stands under the point, the
+# places of the window it is meant for and of the main window, the windows from the lowest
+# up, and the current window.
+proc ground18 {w x y} {
+    set top [winfo toplevel $w] ; set so ? ; catch {set so [wm stackorder .]}
+    return "under the point $x,$y stands {[winfo containing $x $y]}; $top is at [wm geometry $top], the main window at [wm geometry .], from the lowest up {$so}, the current window is [xschem get current_win_path]"
+}
+# The widget `w` is what stands under the point: where another window covers it, its window
+# is brought on top by the window manager. Answers nothing when it stands there at the end,
+# else a sentence with the ground; ::GROUND18 holds the ground as it was found.
+proc ontop18 {w x y} {
+    set ::GROUND18 [ground18 $w $x $y]
+    for {set i 0} {$i < 3 && [winfo containing $x $y] ne $w} {incr i} {
+        raise [winfo toplevel $w] ; update ; after 300 ; update
+    }
+    if {[winfo containing $x $y] eq $w} { return {} }
+    return "$w is not under the point and the window manager did not bring it there: [ground18 $w $x $y]"
+}
+# the same for a press that many rows share: without its ground the press is still made, so
+# that the scene goes on as its rows expect, and a line of its own says what stood there
+proc must18 {w x y} {
+    set g [ontop18 $w $x $y]
+    if {$g ne {}} { puts "FAIL: a press of the X server's own pointer did not have its ground -> $g : FAIL" ; incr ::fail }
+}
 set ::home0 [home_snap] ; set ::ptr0 [pointer_at]
 # a window that closes writes the places of the windows into the home: not from this suite
 proc ::store_geom {args} {}
@@ -140,6 +179,7 @@ proc end18 {} {
 # button left down
 proc held18 {} {
     lassign [rootpt 350 0] ax ay ; lassign [rootpt 370 0] bx by ; lassign [rootpt 390 0] cx cy
+    must18 .drw $ax $ay
     rk m:$ax,$ay w:250 bd:1 w:150 m:$bx,$by w:80 m:$cx,$cy w:200
 }
 # The door of row T1 with the X server's own pointer up to the designer's return: a held
@@ -345,6 +385,7 @@ if {!$GUI} {
             # a click of the X server's own pointer on a widget's upper left part
             proc rclick18 {w} {
                 set x [expr {[winfo rootx $w] + 12}] ; set y [expr {[winfo rooty $w] + 8}]
+                must18 $w $x $y
                 rk m:$x,$y w:200 bd:1 w:60 bu:1 w:300 ; update
             }
             # the designer's click in the second tab's sheet and the way back to the bench's
@@ -353,6 +394,7 @@ if {!$GUI} {
                 rclick18 .tabs.x1
                 set f [xschem get current_win_path]
                 set x [expr {[winfo rootx .drw] + 300}] ; set y [expr {[winfo rooty .drw] + 260}]
+                must18 .drw $x $y
                 rk m:$x,$y w:200 bd:1 w:60 bu:1 w:300 ; update
                 rclick18 .tabs.x0
                 lassign [rootpt 450 60] x y ; lassign [rootpt 470 80] x2 y2
@@ -409,13 +451,16 @@ if {!$GUI} {
             rk k:m w:300
             lappend e [under_way]
             set x [expr {[winfo rootx $::WIN] + 200}] ; set y [expr {[winfo rooty $::WIN] + 150}]
+            # the main window is on top since the scene's start and may cover the other one
+            lappend e [ontop18 $::WIN $x $y]
             rk m:$x,$y w:250 bd:1 w:60 bu:1 w:300 ; update
             xschem new_schematic switch .drw ; update
             hover 450 60 ; hover 470 80
             lappend e [under_way] [said18]
             end18
-            check "D2318-M5 (the X server's own pointer and keys) the same with a separate schematic window: Escape with the button down, the program makes that window the current one, the button is let go; back in the main window the mark is down, the key `m` takes RD in hand, and after a click in the other window's sheet the move is still in hand at the pointer's next steps in the main window, nothing said" \
-                $e [list 1 0 1 1 0]
+            if {$e ne [list 1 0 1 {} 1 0]} { puts "note: D2318-M5 the ground of its click as it was found: $::GROUND18" }
+            check "D2318-M5 (the X server's own pointer and keys) the same with a separate schematic window: Escape with the button down, the program makes that window the current one, the button is let go; back in the main window the mark is down, the key `m` takes RD in hand, the other window's sheet stands under the point of the click (brought on top where the main window covered it), and after a click in the other window's sheet the move is still in hand at the pointer's next steps in the main window, nothing said" \
+                $e [list 1 0 1 {} 1 0]
         }
         # A box of the program takes the release in the drag's own tab: unsaved work, a held
         # drag given up by Escape with the button down, the key Control-w, which asks; the
@@ -484,15 +529,15 @@ if {!$GUI} {
             check "D2318-G2 (the X server's own pointer and keys) the same, the pointer at rest after the box: the key `m` is the sheet's first event, the mark goes down at it, and the wheel notch after it leaves the move in hand" \
                 $e [list {.dialog 1 1} 0 1 1 0]
             set b [boxed18]
-            # the copy writes the clipboard's file into the home: the row takes its own away
-            set clip [file join $::env(HOME) .xschem .clipboard.sch] ; set had [file exists $clip]
-            xschem copy ; update
-            rk k:Control_L+v w:300
-            set e [list $b [mark18] [under_way]]
-            lassign [rootpt 450 60] x y ; rk m:$x,$y w:200 ; rk bd:5 w:60 bu:5 w:300 ; update
-            lappend e [under_way] [told {*given up*}]
-            end18
-            if {!$had} { file delete $clip }
+            # the copy writes the clipboard's file into the home: the row puts back what stood there
+            keepclip18 {
+                xschem copy ; update
+                rk k:Control_L+v w:300
+                set e [list $b [mark18] [under_way]]
+                lassign [rootpt 450 60] x y ; rk m:$x,$y w:200 ; rk bd:5 w:60 bu:5 w:300 ; update
+                lappend e [under_way] [told {*given up*}]
+                end18
+            }
             check "D2318-G3 (the X server's own pointer and keys) the same, and a paste by Control-v after the box: the paste stays in hand at a wheel notch" \
                 $e [list {.dialog 1 1} 0 1 1 0]
             two18
@@ -704,6 +749,34 @@ if {!$GUI} {
         }
     }
     file delete $T3
+}
+# The paste row's bracket around the same copy, in both states of the home: with a
+# clipboard file standing before it (one of this row's own, so that the row does not hang
+# on what an earlier suite left) the file holds its old content afterwards, and with none
+# standing there is none afterwards. The home's own file, where it has one, is set aside
+# for the row and put back.
+group H {
+    set clip [file join $::env(HOME) .xschem .clipboard.sch] ; set dir [file dirname $clip]
+    set stood [file exists $clip] ; set nodir [expr {![file isdirectory $dir]}] ; set was {}
+    if {$stood} { set was [rbin $clip] }
+    set old "v {xschem version=3.4.8RC file_version=1.3}\nG {}\nK {}\nV {}\nS {}\nF {}\nE {}\nT {a clipboard that stood before the row} 0 0 0 0 0.4 0.4 {}\n"
+    set e {}
+    set rc [catch {
+        begin_case ; xschem unselect_all ; xschem select instance RD
+        file mkdir $dir ; wbin18 $clip $old
+        set during {}
+        keepclip18 { xschem copy ; update ; catch {set during [rbin $clip]} }
+        lappend e [expr {$during ne {} && $during ne $old}] [expr {[file exists $clip] && [rbin $clip] eq $old}]
+        file delete $clip
+        set during 0
+        keepclip18 { xschem copy ; update ; set during [file exists $clip] }
+        lappend e $during [file exists $clip]
+        xschem unselect_all
+    } err]
+    if {$stood} { wbin18 $clip $was } else { file delete $clip ; if {$nodir} { catch {file delete $dir} } }
+    if {$rc} { error $err }
+    check "D2318-H2 the clipboard's file of the home around the paste row's copy: with a file standing before the copy, the copy writes its own over it and the file holds the old content afterwards; with none standing, the copy makes one and there is none afterwards" \
+        $e [list 1 1 1 0]
 }
 door_lib_end
 
