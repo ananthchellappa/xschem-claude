@@ -1,6 +1,6 @@
 # 2372 — What four forms did reaches the session log
 
-**STAMP:** `v1 claim=fixed tree=713954f5d stamped=2026-12-21 fix=taken open=5`
+**STAMP:** `v1 claim=fixed tree=41075414a stamped=2026-12-21 fix=taken open=5`
 
 The sheet's own property changed through its form, a text evaluated in Tools > `Execute TCL
 command`, a search made in Tools > `Search` and a tick in `Visible layers` changed the

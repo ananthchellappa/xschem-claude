@@ -1,6 +1,6 @@
 # 2373 — A form that was left, and a pick that is back with a thing in hand, leave no line that opens the form again
 
-**STAMP:** `v1 claim=fixed tree=6788d027f stamped=2026-12-21 fix=taken open=7`
+**STAMP:** `v1 claim=fixed tree=41075414a stamped=2026-12-21 fix=taken open=7`
 
 The entries of the menu bar that open a form or begin a placement (the table below names
 them) wrote their own command, the OPENING of a form or of a placement, into the session
@@ -185,7 +185,11 @@ only begins a gesture writes no line. The entries of the table had neither.
   written when its form is left (the Command window's older rule for a line written inside
   its wait), and its `#=` comment stands alone. Comments only; a replay does nothing.
 * **With something else in hand that the command did not end** (a wire being drawn while
-  File > `Merge` is picked and its form left) the pick writes nothing, not the comment.
+  File > `Merge` is picked and its form left) the pick writes nothing, not the comment. Not so
+  beside a separate schematic window where an earlier start by its key had let a selection go
+  with no line: what is armed there reads as a thing in hand, `xschem merge` is written for that
+  mark's sake, and the log given again brings the Merge form (measured; a typed start does not
+  reach it, because its line ends the mark).
 * **What is in hand is read in the window that is in front when the command is back.**
 
 ## Rows
