@@ -8252,3 +8252,159 @@ instruction of 11 December, for the user to overrule.
 - **What follows:** the look cards of this landing; the patch for the private tree with issues 2370 to 2373,
   2318 and 2319; the third pass of the session log's later part (issue 2374, its number held). No kit waited
   in that tree at this landing.
+
+## The twelfth round's fourth batch, its last items, twelfth landing: the held drag's mark goes down wherever its button is let go, a typed text of bare carriage returns is logged as Tcl read it, the pick of a window to look at writes no line into the session log, the comments of `src/` no longer name the work step that wrote them (22 December)
+
+Eighteen commits on the head `4a54f9768`, joined in the merge copy `/home/analog/g15t3`: four of the held drag and
+the Results window's pick (issues 2318 and 2319), eight of the session log (issues 2371, 2372 and 2374), two of the
+comment sweep (issue 2320), two of papers by the driver, and two that repair test rows after the first whole run. Every choice is a card of the live page of decisions,
+built on the driver's recommendation under the user's standing instruction of 11 December, for the user to
+overrule.
+
+- **The Results window's pick ends when the close of the only tab empties its sheet** (`a215867ee`; issue 2319).
+  With one tab only, the key `1` with nothing selected starts the pick, and Control-w then gave the sheet up for
+  an empty new one while the pick went on: the status line kept the pick's sentence, a click on the empty sheet
+  said `no device there`, and only Escape ended it. The close of the only tab deletes no place and exchanges
+  none, so nobody told the pick. Both arms of the `exit` branch now call `only_place_closed()` (`src/scheduler.c`)
+  right after the clear; the pick ends as it ends at any tab's close, a paused pick too.
+- **The held drag's mark goes down wherever its button is let go** (`ee55b3979`, `6ed3662c3`, `bf6fbd6f9`; issue
+  2318). A held drag given up while its button is still down keeps its mark until the button comes up. Two roads
+  left the mark up. When the program had brought another tab or window to the front by then, the release was
+  carried out for that window: a move taken in hand by its key in the drag's tab afterwards was then a held drag,
+  given up at the next step with a sentence about a button nobody had let go.
+  `held_drag_release_elsewhere()` (`src/callback.c`) now takes the mark down in every other context that holds it
+  with no move or copy under way. And when a box of the program took the release in the drag's own tab (the
+  question of a close, of a new sheet, of quit, of a reload), no release reached the sheet: a move or a paste
+  taken in hand meanwhile was put down by a wheel notch. `held_drag_let_go_watch()` is given the event's state
+  and takes the mark down at the sheet's next event that shows the left button up. Measured with the X server's
+  own pointer and keys before and after. One limit named and not built: a release lost while the move is still
+  under way.
+- **A typed text whose line ends are carriage returns alone is logged as Tcl read it** (`b666fd72d`, `5370e95e1`,
+  `bdf503dc9`; issues 2371 and 2372). A carriage return between two words is a blank for Tcl and a line end for
+  the log's reader. A wire's command, a carriage return and a reload, which drew a wire and asked nothing in the
+  session, was two lines at a replay, and the second reloaded over the work. The typed doors' writer
+  (`typed_outcome_line`, both live arms), the lines a door of a typed text writes (`door_typed_first`,
+  `door_typed_own`) and the comment of a tab's door refused as a later door (`tab_door_in_typed_line`) now write
+  a carriage return that no line feed follows as a blank. The fault was found by the second reading of the
+  landing before this one, beside its last one-line repair.
+- **The pick of a window to look at writes no line into the session log** (`403ea32dc`, `3597d3e95`,
+  `ecdaa0e20`, the driver's stamp `26a78c0de`; issue 2374, its third pass). Eleven entries of the menu bar only
+  bring up a window to look at; each wrote its opening, and a start with the Library Manager switched on began
+  its log with the launch. Given again such a line brought the window up with nobody at it, and with no display
+  it ended the replay for five of them. One list of those commands, `::menu_pick_shows_window`
+  (`src/action_registry.tcl`), is read by every door: the menu's wrapper and the Command palette's row through
+  `::menu_pick_begins_gesture`, the key through `::key_line_due`. The Library Manager's bare launch writes none,
+  and its launch with an empty name (a script of the designer's own) is the bare launch. The launch that names a
+  cell keeps its line: the user's to rule (the issue's Open 1).
+- **Six more entries that only show a thing write no opening line; the key of the labels with a prefix writes
+  the line that makes them** (`f7b3c6d46`, `6ef7fcb15`; issue 2374, its fourth pass and that pass's repair).
+  File > `Component browser`, the two lists of highlighted nets and three texts of the Simulation menu
+  (`Changelog from current hierarchy`, `View last job data`, `View last job errors`) joined the list; the
+  engine's arm of `print_hilight_net` (`src/scheduler.c`) writes its line only for the three forms that make
+  things. The second reading found the two job entries taken by the HEAD of their script, so an entry of the
+  designer's own that began the same way and did more lost its line: they are compared by their whole text now,
+  their blanks made one, and a row asks the list with the text as the menu bar holds it. The same reading named
+  an older fault of July (issue 0068's section 3a): the key Alt-Shift-J called the engine directly and wrote no
+  line, so its log held the paste alone and a replay put down whatever the replaying session's clipboard held.
+  The key is carried out through the command now, as its two sibling keys are (`handle_key_press()`,
+  `src/callback.c`), tried in a probe by the real key first: nothing but the log's lines moved.
+- **The comments of `src/` say what the code does without the name of the work step that wrote them**
+  (`81b500322`, `1dd2cb183`; issue 2320). 201 comment lines in 15 files lost the labels of this batch's own
+  passes, rulings, cards and roles. No code changed: the reader compared the comment-stripped text of every file
+  and the preprocessed text of the C files, and one object file was identical with the build time held still. A
+  comment keeps a pointer where it names a paper of the tree by its path and that paper's own name of a rule.
+  The repair set seven lines right (an invented quotation in `src/scheduler.c`; the pointer lost four times in
+  `src/wave_viewer.tcl`; two signs). The issue file sorts the 35 dated lines left by what holds each: a paper of
+  the tree, the spec's own word, or the message of the commit that brought it.
+
+## The join and the joined runs in the merge copy (22 December, 09:51 to 11:50)
+
+- **The picks.** Fourteen commits of the items were picked onto `4a54f9768` in four goes (the held drag's four and
+  the session log's six; the sweep's two; the fourth pass and its repair), with the driver's two commits of papers
+  between and after (the stamp of issue 2374; one cell of that issue's door table, driven by the closing read).
+  One conflict in all: the stamp line of issue 2374's file at the fourth pass's pick, where the join and the pass
+  had each set it; resolved to the head the pass was picked on and to the count of the merged file's Open points.
+  A dry run of a pick is `git merge-tree` with the picked commit's parent as the merge base: a merge-tree of two
+  branches that hold picked twins of the same commits shows conflicts that no pick has.
+- **Three joined runs, on the two arms the whole regression uses** (no display; a display with a log folder).
+  The first, over the held drag and the session log's six: 146 runs of 73 suites, 121 pass, 11 skip themselves
+  with no display, 12 have no result (unregistered Library Manager suites that print no banner where Tk is
+  missing, and one suite that wants its own log folder and is run by hand: it passes so), and two fail on the
+  display arm in two rows each: `test_lib_manager_gui` and `test_copy_retarget`. The same rows fail the same way
+  in a copy without any of the session log's commits; the first suite is not registered and the second is
+  registered with no display alone, where it is green. The second run, over the sweep: 62 runs of the 31 suites
+  that read a source file's text, all pass. The third, over the fourth pass and its repair: 82 runs of 41 suites,
+  76 pass, four skip themselves with no display, and the hand-run suite's two starts have no result (run by hand
+  again: 14 `ok`). After the last pick: the build, the registration lists, the quiz bank and the issue stamps
+  check out. Nothing of the join was red.
+
+## The whole regressions over the join, and the landing (22 December)
+
+#### The first whole run of this landing was red in two suites, both of this landing's own making
+
+`T1-RUN-END pid=3947077 cases=1264 blocks=1263 counted_failures=5 skips=1099 elapsed=6149s end=2026-12-22 15:56:50`,
+on the joined head `6364dbe54`, both failing blocks on the display arm:
+
+- **`test_sel_away_short_form_2236`, row W2236-6.** The row looked into the body of `ase::ui::campres_rerun` for two
+  statements together with the comment lines between them, and the comment sweep (issue 2320) worded the first of
+  those lines anew. The procedure's code was as before. The row now reads the body's statements only
+  (`ws_body_code` in `tests/headless/wave_sentences_lib.tcl`). The search that would have found it before the run:
+  every comment line the range takes out of `src/` or changes, looked for in every test file's text; it finds this
+  row and no other.
+- **`test_held_drag_given_up_when_let_go_elsewhere_2318`, rows D2318-M5 and D2318-H1**, both rows that this landing
+  adds. Started alone the suite was green six times of six after that run: alone it gets a fresh
+  test home. M5 clicks with the X server's own pointer in a separate schematic window; in the whole run the click
+  was taken by the main window's sheet and put down the move the row holds in hand (the failed run's own session
+  log holds the `xschem move_objects` line of it in that scene). A saved window place for the start sheet's name in
+  the home's geometry file gives the same value when the suite is started alone in such a home; that the lane's
+  home held such a line is inferred, not read: the home is gone. The row now reads what stands under its point and
+  has the window manager bring the window it means on top where another covers it, and the presses that many rows
+  share read their ground the same way. H1 found the home's clipboard file changed: the paste row took away only a
+  file of its own making, and the lane's home held one of an earlier suite. The row now puts back what stood
+  there, and the new row D2318-H2 holds both states of the home on every arm. Tests only; nothing in `src/`.
+
+What the driver learned from it:
+
+- **A pass that words comments anew inside procedures is searched against the suites before its whole run**: each
+  changed comment line against every test file's text, and every suite that reads the body of a touched procedure
+  goes into the joined runs. A row that holds a comment's words is repaired to hold the code.
+- **A new suite is started once in a test home that earlier suites have used, before its first whole run.** The
+  display lane of the whole run has one test home for all its suites; a suite started alone always gets a fresh
+  one, so a row that writes a file under the home and takes it away "when it was not there before" is green alone
+  and red in the whole run.
+- **A count from a run that has not ended is not the run's result.** The status given at 1248 of 1263 blocks said
+  "one failing row"; the second failing suite ran after it.
+
+#### The second whole run, on the repaired head, and the landing (22 December)
+
+- **The repairs are tests only** (`51aa67088`, `e56ab56bb`): two suites and one test library; nothing under
+  `src/`, and the build of the merge copy was the first run's (`make -q` answered 0). Before the run, in the merge
+  copy: both repaired suites on three arms, one start at a time (six runs, all pass), and the suite of issue 2318
+  once more with a session log in a test home that held a clipboard file and a saved window place for the start
+  sheet's name (pass; the clipboard file as it was put there).
+- **One whole run, green** (`results.1026221.log`, 16:56:59 to 19:11:02, 8043 s, 1264 cases, 1263 blocks, 0
+  counted lines, 1099 skips, two lanes, no live-peer or in-use line; the display arm on a private Xvfb). No other
+  session's whole regression was live before it started. It did not run alone. At the looks taken between 17:00
+  and 17:10 other sessions' work held 7 to 15 of the machine's twenty processors, with the run at low priority
+  beside it. From about 17:40 three other sessions ran their jobs at the lowest priority for two hours, by the
+  user's word to them. From 17:45:40 the private tree's whole regression on the patch ran beside it in the
+  driver's replica, held to ten processors (the driver's choice, a card). The first run of this landing took
+  6149 s for the same cases. The simulator's staged build was the same file from the run's start to its end (its
+  checksum read at 17:06, 17:45 and 19:11).
+- **The skips against the first run, by name:** 1099 and 1099, none gone and none new.
+- **The landing:** the user's tree was fast-forwarded from `4a54f9768` to `e56ab56bb` at 19:12 on 22 December
+  (18 commits) and rebuilt there (serial, 38 s; the five standing warnings; the binary has the size of the gated
+  copy's; started once off screen).
+- **What follows:** the look cards of this landing; the patch for the private tree with issues 2320 and 2374 and
+  the later commits of issues 2318, 2319, 2371 and 2372. It was cut provisionally during the two whole runs, its
+  range ends at the landed head `e56ab56bb` (this record goes with the next patch), and it is marked ready only
+  after that tree's whole regression on the exact cut, which had not ended at this landing. No kit waited in
+  that tree at this landing.
+
+What the driver learned beside it:
+
+- **A suite that is started by hand, with a log folder of its own, is left out of a joined run's list.** There
+  it has no result on either arm, and its lines are read for nothing each time.
+- **While another session's whole regression is live, the driver's own test starts are one process tree.**
+- **A failing line names a window by its Tk path, and the path does not say which window that is**: read the
+  bench's geometry first (the known-flakes list of `doc/claude/TEST_LESSONS.md`, 22 December).

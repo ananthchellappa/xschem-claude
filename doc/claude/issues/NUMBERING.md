@@ -5462,6 +5462,8 @@ to a checkout this branch cannot see. Do not "reclaim" them.
 
 - **2318** was TAKEN on 2026-12-21, out of the same held range: a drag begun by a press whose button came up while another tab or another schematic window was in front is given up, as Escape does, at the designer's next step in its own tab (it was left under way, and the next click put the object down). It has an issue file.
 
+- **2320** was TAKEN on 2026-12-22, out of the same held range: the comments of `src/` say what the code does without the name of the work step that wrote them (the labels of that batch's own passes, rulings, cards and roles are gone from the comments; a comment keeps a pointer where it names a paper of the tree by its path; no code changed). It has an issue file.
+
 **The next free number is 2375.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**

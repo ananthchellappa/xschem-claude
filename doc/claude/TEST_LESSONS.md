@@ -1012,7 +1012,10 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   `H2279-A6` (issue 2279) lists the procs of the viewer that ask `wviewer::emptied_fit_y`; its first
   cut listed `wviewer::delete_items` too, whose body only names that proc in a comment. Take the
   comment lines out of a body before searching it (`hf_nocomment` in that suite; `hu_code` does the
-  same for a file's text), or the row follows the wording of comments.
+  same for a file's text), or the row follows the wording of comments. A pass that words comments
+  anew is searched first, each changed comment line against every test file's text: row `W2236-6` held two
+  statements of a proc together with the comment between them, and went red in a whole run (2026-12-22;
+  `ws_body_code` reads the statements alone).
 - **A row for `u` after a plot needs a plot that takes a step.** The command `wviewer::add_trace`
   takes no step of `u`; a row that plots with it and presses `u` takes back the edit BEFORE the plot
   (row `H2279-M10` first read a move taken back as a fault). A Direct Plot (`ase::ui::dp_finish`) and a
@@ -3517,6 +3520,21 @@ on the socket was empty too.
   missing raw prints `NORAW rc={…} wall={…}ms raw={…}`, so read the rc), and one-off
   fixture-display reds in `test_home_isolation` (`H1a`/`H1b`, `H2b`: a failed Xvfb or
   `openbox` spawn).
+  - 2026-12-22, one observation: `test_plot_join_keeps_keyboard_2336`, display arm, row
+    `J2336-N1` (a first run started while another program has the keyboard: the keyboard
+    expected on the session window after the plot, found on the Waveforms window's canvas):
+    red once in a whole T1 run of another tree on a loaded machine, green in that tree's
+    next whole run at the same commit and in the whole runs of this tree on the same text.
+    Forced in a probe: a hand-over of the keyboard to the Waveforms window that comes after
+    the watch of `ase::ui::kbd_back` has ended stays, and gives the red line to the letter;
+    the same hand-over inside the watch is taken back (the first limit written in the file
+    of issue 2121). What handed the keyboard over a second time in that run was not found:
+    the pointer at rest over the window and a late answer to `xschem activate_window` were
+    ruled out by probes. Nothing was changed. Every row of that suite that expects the
+    keyboard off the Waveforms window after a plot (`F1`, `F3`, `L1`, `C4` to `C7`, `N1`)
+    meets the same limit. A failing line names a window by its Tk path: in that bench the
+    Waveforms window is the first extra window (`.x1`) and the sheet is `.`; read the
+    bench's geometry before saying which window a path is.
   - 2026-12-19, one observation: `test_replay_door_asks_once_over_unsaved_work_2240`,
     display arm, row `C1` (the keyboard expected in the Command window's line after the
     box, found in `.drw`): red once in five runs of the suite alone on a clean tree, green
@@ -4351,6 +4369,17 @@ the full regression. When a row is added that calls `ase::sim_register`, put
   small probe in a suite's shape given by its path before and after the suite, which writes the same listing
   and the pointer (the probe twice before the suite, so that what a plain start leaves by itself is known).
 
+- **The display lane of a whole regression is such a start too** (2026-12-22; the suite of issue 2318). The
+  lane has ONE test home for all its suites, so the regression's own lists do meet an order in which an earlier
+  suite has left a clipboard file and a saved window place for `untitled.sch`. Two rows of a new suite were
+  green alone and red in the whole run. One clicked with the X server's own pointer in a separate schematic
+  window; the main window came up at the saved place and covered the point, and the main sheet took the click.
+  One held that the paste row leaves no clipboard file, and found the earlier suite's. A row that presses the
+  real pointer reads what stands under its point first (`winfo containing`) and has the window it means raised
+  (`ontop18`, `must18`); a row that cannot help writing a file of the home (a copy writes the clipboard file)
+  puts back what stood there, the old bytes where a file stood and no file where none did (`keepclip18`, row
+  `D2318-H2`). Before a new suite's first whole run, start it once in a home seeded like a used one: a
+  `.xschem/geometry` line for `untitled.sch` and a `.xschem/.clipboard.sch`.
 - **A row that walks the whole test home meets the regression's own record** (2026-12-20; the home rows of the
   suites of issues 2358 to 2362). A row that holds "this suite leaves the test home as it found it" by listing
   every file under the home at the suite's start and at its end is right when the suite runs alone and when it
