@@ -8408,3 +8408,105 @@ What the driver learned beside it:
 - **While another session's whole regression is live, the driver's own test starts are one process tree.**
 - **A failing line names a window by its Tk path, and the path does not say which window that is**: read the
   bench's geometry first (the known-flakes list of `doc/claude/TEST_LESSONS.md`, 22 December).
+
+## The fifth batch, first landing: a press on a window's toolbar, or on Netlist or Simulate in its menu bar, acts on that window's sheet (23 December)
+
+Four commits on the head `5b01cb08e`, one item (issue 2375), built in the work copy `/home/analog/g15b5` and gated
+in the copy `/home/analog/g15t4`. The user released the batch's items by name on 23 December (the words stand
+verbatim in the batch's `chosen5.md`): one crew at a time, each item built as its card of the live page of decisions
+recommends; the driver briefs, rules on the readings, gates and lands. Every choice made on the way is a card of
+that page, for the user to overrule.
+
+- **A toolbar button, `Netlist` or `Simulate` in the menu bar, and the status bar's SNAP and GRID entries act on
+  their own window** (`f82d257a7`; issue 2375). With two windows open they acted on the sheet of the OTHER window
+  whenever the pointer had reached them without crossing their own window's drawing area: `Save File` wrote the
+  other window's file, `Delete` removed the other window's selection, a typed grid went to the other window. Every
+  button `toolbar_add` makes now makes its window the current one first, with the call the bar's cascades use
+  (`bar_press_own`, `bar_press_window` in `src/xschem.tcl`); a press that cannot runs nothing and says one sentence.
+  Tcl only in this commit.
+- **The short line of a refused press comes down when it has stopped being true** (`397dcd09b`). After a refused
+  press the line `Not done: ...` stayed on the status line of the window that was pressed after the other window
+  had become free. The line now has a cause of its own, `other`, which is asked of the OTHER window's state
+  (`src/scheduler.c`, `src/xinit.c`, `src/xschem.h`; row E2174-B6 of issue 2174's suite), and rows hold the stop of
+  a run, every button of the bar, and a real Waveforms window. Three windows, and a copy in hand in the other
+  window, were driven by hand in the closing read.
+- **A press on the BUSY window's own bars leaves the other window's line** (`cbb7390ba`): the last small pass, with a
+  row for it and one for a copy in hand in the other window.
+- **Not built, kept for the user:** `Run simulation` pressed in a window as the stop of that window's own run while
+  the OTHER window is busy is refused like every other press (the issue file's Open 2). The busy mark of issues
+  1963 and 2078 is read, never changed.
+
+#### The item's readings
+
+The second reading found 0 HIGH, 1 MEDIUM and 3 LOW (the line that stayed; the suite's own helper destroyed the
+Info window the program keeps for the whole session, which had stalled the suite's first shape; two rows that
+waited for a fixed time; papers that said more than was measured). The closing read of the repair found 0 HIGH,
+0 MEDIUM and 4 LOW; it read the C whole with nothing found. Of the family's 80 runs the second reader made 8 in 94
+minutes, because other sessions' load kept the driver's load guard shut; the builder's repair pass and the closing
+reader made the rest.
+
+#### The first whole run was red in one row that this landing did not write
+
+`T1-RUN-END pid=3675733 cases=1266 blocks=1265 counted_failures=2 skips=1100 elapsed=6259s end=2026-12-23 08:58:21`,
+on `cbb7390ba`. One case: `test_ase_dialogs` on the display arm, row G13 (1 failed, 407 passed) with its harness
+line. The row types into the open Simulation Configuration dialog, runs `update`, asks the short form's case-mode
+question and holds that the question wrote none of the typed text into the settings.
+
+- **Measured in the gate copy after the run:** started alone the suite is green and nothing calls
+  `set_sim_defaults` while the dialog is up. With a redraw of the sheet forced between the typing and the question
+  the suite gives the exact failing line of the whole run: `translate()` asks `sim_is_ngspice` and `sim_is_vacask`
+  at every call, both call `set_sim_defaults`, and that procedure reads every command box of an open dialog back
+  into the settings. So the row counted whatever happened in its `update` against the question.
+- **Not known:** what redrew the sheet in the whole run. The landing's diff names none of these procedures.
+- **The row repair** (`bcbd23759`, tests only): the row puts the setting back to its value from before the typing
+  right before the question, so it holds what the question alone writes. Proofs both ways: with the forced redraw
+  the old row is red with the exact line and the repaired row green (408 checks); with the fault the row is for
+  put back (`set_sim_defaults` called first in `ase::ui::sod_case_mode`) the repaired row is red. No product file
+  changed: Simulate takes the dialog's lines by that procedure, and Cancel puts the settings back from its
+  snapshot. The other way, to run again and change nothing, is on the card.
+
+#### The second whole run, on the repaired head, and the landing
+
+- **One whole run, green** (`results.781875.log`, 09:18:19 to 11:17:18, 7139 s, 1266 cases, 1265 blocks, 0 counted
+  lines, 1100 skips, two lanes, no live-peer or in-use line; the display arm on a private Xvfb). The two cases over
+  the twelfth landing's 1264 are the new suite on both lists (2 checks with no display, 30 on the display arm). No
+  other session's whole regression was live when it started (load 10.2). It did not run alone: at the looks taken
+  at 10:35, 10:37 and 11:17 the machine's one-minute load stood at 17.1, 15.9 and 19.8, other sessions' work beside
+  it. The run's own process tree
+  had taken 6619 s of processor time 4744 s after its start, 1.40 of the twenty processors on average. The simulator's staged
+  build was the same file from the run's start to its end (its checksum read at both; the build had changed at
+  03:47 on 23 December, so the twelfth landing's whole runs used the build before it and this landing's the new
+  one).
+- **The skips against the first run, by name:** 1100 and 1100, none gone and none new (two lines differ only in the
+  name of the run's throwaway home).
+- **The landing:** the user's tree was fast-forwarded from `5b01cb08e` to `bcbd23759` at 11:18 on 23 December (four
+  commits) and rebuilt there (serial, under a minute; the five standing warnings; the binary has the size of the
+  gated copy's; started once off screen, the five new procedures of the bars there). This landing's two whole
+  runs are the first over the library symbols' commit `5b01cb08e`, which landed on 22 December without one.
+- **What follows:** the patch for the private tree with this item (its C of the cause `other`, row E2174-B6, the row
+  repair of G13, and the papers of `905d1512d`; without the symbols' commit, which came from that tree). That
+  tree's rows that read a toolbar button's whole command are turned in the port. No kit waited in that tree at
+  this landing. Then the batch's next items, one crew at a time.
+
+What the driver learned:
+
+- **Never two whole regressions of the driver's at once, also in a window of low load** (22 December: the private
+  tree's whole run beside the public one was red in one time bound and did not count; nothing was gained).
+- **A row about what ONE call writes takes its starting value right before the call.** An `update` between the
+  row's set-up and its call lets anything the event loop does be counted against the call
+  (`doc/claude/TEST_LESSONS.md`, row G13).
+- **A suite's clean-up must not destroy a window the program keeps for the whole session** (the Info window): it
+  hides it.
+- **A tool that swaps text in a tree to make a mutant refuses a swap that is not exact both ways,** and after a
+  mutant in C a row checks the built program: the program file's time does not say which source it was built from.
+- **The estimate depends on the other sessions' load, and that is said beforehand.** With their load at 15 to 26
+  and the guard's limit at 14 a reader made 8 of 80 runs in 94 minutes. On the user's word of 23 December the
+  limit for single starts is 22 until this batch is done; a whole regression keeps its own rule.
+- **A brief that names a "door" of the program is checked against the code first.** The brief for the batch's
+  second item named a file that the program never reads; the builder guarded two calls there for nothing, and
+  they come out in its repair pass.
+- **A processor-share sample that counts only the processes alive at its end undercounts a regression's
+  short-lived children.** A run's share is its process tree's total processor time, the reaped children's
+  included, over its elapsed time.
+- **In the private tree's own gate of the last kit one keyboard row was red once** (row NA2220-K7 of issue 2220's
+  suite; its second gate at the same commit was green). Nothing was built for it and no cause is named.
