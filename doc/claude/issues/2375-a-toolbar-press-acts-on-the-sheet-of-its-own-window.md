@@ -1,0 +1,121 @@
+# 2375 — A press on a window's toolbar, or on Netlist or Simulate in its menu bar, acts on the sheet of that window
+
+**STAMP:** `v1 claim=fixed tree=5b01cb08e stamped=2026-12-23 fix=taken open=3`
+
+With two windows open, a toolbar button, or `Netlist` or `Simulate` in the menu bar, acted on
+the sheet of the OTHER window whenever the pointer had reached the button without crossing
+this window's drawing area. Now each such press makes its own window the current one first,
+and a press that cannot runs nothing and says one sentence. Suite:
+`tests/headless/test_toolbar_own_window_2375.tcl` (registered, both lists).
+
+## What a designer did and saw
+
+The current window follows the pointer onto a drawing area. A press on a toolbar button or
+on `Netlist` / `Simulate` in the menu bar ran its command in the current window, whichever
+window the bar belongs to. Each of these was seen with a real pointer:
+
+- Two windows at the same place and size (two maximized windows). `Create netlist` pressed
+  in the window in front; the other window brought to the front, the pointer not moved, so
+  that it rests on that window's `Create netlist`; a click. The netlist of the FIRST window's
+  sheet was written again and none of the sheet in front.
+- One window above the other on the screen, the pointer straight down from the upper
+  window's drawing area onto the lower window's bars:
+  - `Netlist` in the lower window's menu bar wrote the upper window's netlist;
+  - `Delete` on the lower window's toolbar removed what was selected in the upper window;
+  - `Save File` on the lower window's toolbar wrote the upper window's file and left the
+    lower window's own edit unsaved, its title still carrying the unsaved mark.
+- The same the other way round, onto a second window's toolbar from the main window.
+- A Waveforms window current, the pointer from it straight onto the main window's toolbar:
+  `Create netlist` wrote `untitled.spice`, the netlist of the Waveforms window's own empty
+  sheet, and none of the sheet the main window shows.
+- The status bar's SNAP and GRID entries write their value as the pointer leaves them. A
+  click into one window's GRID entry with the other window still current, `60` typed, the
+  pointer back onto the other window's sheet: the OTHER window's grid was 60, and the
+  window whose entry showed 60 kept its old grid. A pointer that only crossed the entry
+  gave the other window this window's grid.
+
+Nothing was said at any of them. Older than the work of December 2026; issue 1720 cured the
+same cause for a window's menus and its close button and listed the toolbar as left.
+
+## Why
+
+Every button `toolbar_add` makes ran the command it was given as it is, and the menu bar's
+two command entries (`build_widgets`) ran theirs. Only the bar's cascades made their window
+current first, as they are posted (`menu_window_current`). The snap and grid entries'
+`<Leave>` bindings (`set_bindings`) ran `xschem set cadsnap` / `xschem set cadgrid`, which
+write the current window's own setting.
+
+## What it does now
+
+- **A toolbar button acts on the sheet of its window.** Every button `toolbar_add` makes,
+  one that an rc file adds included, first makes its own window the current one, with the
+  call the cascades use (the main window: with tabs, its tab in front; a window of its own:
+  that window), then runs its command. With one window alone, and for a press in the window
+  that is current already, nothing changes.
+- **So do `Netlist` and `Simulate` in the menu bar**, and any other command entry placed on
+  a schematic window's menu bar itself.
+- **A press that cannot make its window current runs nothing and says one sentence.** A
+  window that is busy with a command (a form of a command waits in it, a simulation is
+  waited for in the foreground) is not left, and a window is not left while a copy rides
+  the pointer in it; both are the limits the menus have. Before, the press then acted on
+  that other window's sheet. Now no file is written, nothing is deleted, nothing goes into
+  the session log, and the sentence is whole in the Command window and short, the way out
+  first, in the status line of the window whose bar was pressed:
+  - a command under way in the other window, in the Command window:
+    `Save File: nothing was done. A command is under way in the other window ('sheetB.sch'), so the window of this press could not be made the current one. Let that command end there (close its dialog, or wait for it), then press again.`
+    and in the status line:
+    `Not done: let the command under way in the other window ('sheetB.sch') end, then press again (Save File)`
+  - a copy in hand in the other window:
+    `Probe 2375: nothing was done. A copy is being placed in the other window ('sheetB.sch'), so the window of this press could not be made the current one. Put the copy down there, or give it up with Escape, then press again.`
+    and in the status line:
+    `Not done: put the copy down in the other window ('sheetB.sch') or press Escape there, then press again (Probe 2375)`
+  The first words are the button's own name (its tip) or the entry's label; `sheetB.sch` is
+  the sheet of the window that stayed current; a Waveforms window is named `the Waveforms
+  window`. After the other window is free the same press works.
+- **The snap and grid entries write into their own window.** With their window current
+  they do as before. With another window current, a pointer that only crossed an entry
+  writes nothing and changes no window; a value the designer typed (the entry holds the
+  keyboard) is written into the entry's own window, which becomes the current one, or is
+  refused with the sentence above.
+- **The session log** gets no line for the switch. The line of the command that follows
+  (`xschem save`, `xschem delete`, `xschem netlist -erc`, `simulate_from_button`) is the
+  one it always was, and with a separate window open the log's own writer puts the
+  window's line before it, as before a line of work in another window (issue 2313).
+
+## Limits
+
+- A MOVE in hand in the other window does not stop the press (the menus have the same
+  limit): the press acts on its own window, and the move stays in hand where it was.
+- While the other window is busy, every press on this window's bars is refused, also a
+  button that changes nothing (Redraw, Toggle Color Scheme): this window cannot be made
+  current until the command there has ended.
+- In a main window 1000 or 1100 pixels wide the status line cut the short form near its
+  end (measured on a 1920 by 1080 screen); the way out, which comes first, was whole. At
+  1366 pixels and wider the short form was whole.
+- The short form stays on the status line for its hold time, also when the same press was
+  made again meanwhile and worked.
+- With no Command window the whole sentence goes to the standard error output.
+- The Waveforms window's own menu bar and its hidden toolbar are not part of this.
+- The keys, the cascades (File, Edit, ...), the tab bar and the tab's menu are as they were.
+- A press replayed from a session log: the lines are the ones written before, and the
+  window's line before them is the log's own; a replay was not driven for this issue.
+
+## Open
+
+1. **The refusal when a copy is in hand in the other window.** The menus act on the window
+   with the copy in that case (issue 1720); the toolbar and the two entries now refuse.
+   The other choice: act on the window with the copy, as the menus do.
+2. **A press on a button that changes nothing is refused too while the other window is
+   busy** (Redraw, Toggle Color Scheme, View results). The other choice: let those through
+   in the busy window's place, which would redraw the other window.
+3. **The snap and grid entries for a pointer that only crosses them**: nothing is written
+   into a window that is not the current one, and that window is not made current. The
+   other choice: the crossing makes the entry's window current, as a press does.
+
+## Rows
+
+`tests/headless/test_toolbar_own_window_2375.tcl`: N (every arm), C (one window alone),
+P (a real pointer, two windows: the four roads above), S (the grid entry), R (the refusals
+and the same press once the other window is free), K (what stays), L (the session log,
+with `--logdir`), T (tabs), W (a window marked as a Waveforms window is current: no
+simulation is run and no saved state is read for the row).

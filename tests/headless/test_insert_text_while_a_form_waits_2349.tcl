@@ -180,6 +180,9 @@ if {!$GUI} {
     group F {
         begin $PL_USER
         set BTN [expr {[winfo exists .toolbar.bToolInsertText] ? [.toolbar.bToolInsertText cget -command] : {NO BUTTON}}]
+        # issue 2375: a toolbar button first makes its own window the current one; the last
+        # word of its command is the command the button was given, which this row is about
+        if {[lindex $BTN 0] eq {bar_press_own}} { set BTN [lindex $BTN end] }
         set ::ENT -1 ; catch {set ::ENT [.menubar.tools index {Insert text}]}
         set ECMD {} ; catch {set ECMD [.menubar.tools entrycget $::ENT -command]}
         xschem unselect_all ; xschem select instance [pl_idx R1]

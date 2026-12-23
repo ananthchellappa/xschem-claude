@@ -10857,6 +10857,24 @@ startup_quiz::add fullscreen-key-acts-on-its-own-window {
          && [P_has src/scheduler.c {is not a window of this session}]}
 }
 
+# issue 2375: a press on a window's toolbar, or on Netlist or Simulate in its menu bar, acts
+# on the sheet of that window.
+startup_quiz::add toolbar-press-acts-on-its-own-window {
+  type tf  kind shipped  topic {Separate windows}
+  q   {With two schematic windows open, Save File on a window's toolbar saves the sheet of
+       the window whose toolbar you press, also when the pointer reached the button without
+       crossing that window's drawing area.}
+  ok  true
+  why {A press on a window's toolbar, or on Netlist or Simulate in its menu bar, first makes
+       that window the current one, as its menus do. Before, it acted on the
+       window whose drawing area the pointer crossed last, so Save could write the other
+       sheet's file. Where a command is under way in the other window, or a copy is in hand
+       there, the press runs nothing and says so in this window's status line (issue 2375).}
+  proof {[P_proc ::bar_press_window] && [P_body ::toolbar_add {bar_press_own $topwin}]
+         && [P_body ::menu_invoke_logged {::bar_entry_window $w $real}]
+         && [P_body ::bar_press_refused_say {nothing was done. A command is under way in}]}
+}
+
 # issue 2359: an entry run from the Command palette writes its command into the session log
 # where nothing else says what it did.
 startup_quiz::add log-palette-entry-writes-its-line {

@@ -1503,6 +1503,13 @@ proc ::menu_pick_inside_end {outer} {
 # The intercepted `invoke`. `$real` is the renamed widget command; everything
 # that is not an `invoke` is passed straight through untouched.
 proc ::menu_invoke_logged {w real args} {
+  ## issue 2375: a command entry of a schematic window's menu bar (`Netlist`, `Simulate`) acts
+  ## on THAT window's sheet: its window is made the current one first, and an entry that
+  ## could not is not invoked and writes no line (bar_entry_window, src/xschem.tcl, says the
+  ## one sentence). Asked here, with the log's switch on or off, because the entry's own
+  ## command is the line the session log writes for the pick and is left as it is.
+  if {[lindex $args 0] eq {invoke} && [llength [info commands ::bar_entry_window]]
+      && ![::bar_entry_window $w $real [lindex $args 1]]} { return }
   if {[lindex $args 0] ne {invoke} || ![info exists ::menu_action_log] ||
       !$::menu_action_log} {
     return [uplevel 1 [list $real {*}$args]]

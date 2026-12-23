@@ -21209,8 +21209,12 @@ proc toolbar_add {name cmd { help "" } {topwin {} } } {
        frame $topwin.toolbar -relief raised -bd 0 -background $bg -takefocus 0
     }
     if { ![winfo exists $topwin.toolbar.b$name]} {
+      # issue 2375: the button acts on the sheet of ITS window: its command is run by
+      # bar_press_own, which makes that window the current one first and runs nothing where
+      # it could not (a button an rc file adds here gets the same)
       button $topwin.toolbar.b$name -image img$name -relief flat -bd 0 -takefocus 0 \
-      -background $bg -fg $bg -height $toolbar_icon_size  -padx 0 -pady 0 -command $cmd
+      -background $bg -fg $bg -height $toolbar_icon_size  -padx 0 -pady 0 \
+      -command [list bar_press_own $topwin [expr {$help eq {} ? $name : $help}] $cmd]
       if { $help == "" } { balloon $topwin.toolbar.b$name $name } else { balloon $topwin.toolbar.b$name $help }
     }
 }
@@ -24515,6 +24519,121 @@ proc menu_window_current {{win {}}} {
   return {}
 }
 
+## Issue 2375: A PRESS ON A WINDOW'S TOOLBAR, OR ON A COMMAND ENTRY OF ITS MENU BAR (`Netlist`,
+## `Simulate`), ACTS ON THAT WINDOW'S SHEET. The current context follows the pointer onto a
+## drawing area only, and these two bars ran their commands as they were: with two windows, a
+## press on a button the pointer reached without crossing that window's drawing area (two
+## windows at one place and the other one raised; one window above the other and the pointer
+## straight down onto the lower one's bars; a Waveforms window current) acted on the OTHER
+## window's sheet. Save wrote the other sheet's file and left this one unsaved, Delete took
+## the other sheet's selection, Create netlist wrote the other sheet's netlist, and nothing
+## was said. Only the bar's cascades made their window current (menu_window_current).
+## bar_press_window is the ONE rule, asked by every button toolbar_add makes (bar_press_own)
+## and by a command entry of a window's menu bar (bar_entry_window, asked by the wrapper of
+## every menu pick, ::menu_invoke_logged, src/action_registry.tcl): it makes the window of
+## the press current with the call the cascades use and reads which window is current after
+## it. `topwin` is the window ({}: the main window, which with tabs is its tab in front;
+## `.x1`: a window of its own), `what` the name of what was pressed. 1: the press goes on.
+## A PRESS THAT COULD NOT MAKE ITS WINDOW CURRENT IS REFUSED: 0, its command is not run, and
+## one sentence says so (bar_press_refused_say). menu_window_current keeps its two limits: a
+## window that is busy with a command is not left (switch_window(), src/xinit.c), and none is
+## left while a copy rides the pointer in it. No line is written into the session log here:
+## the line of the command that follows gets its window's line from the log's own writer, as
+## after a cascade (log_front_due(), src/util.c).
+proc bar_press_window {topwin what} {
+  set win [expr {$topwin eq {} ? {} : "$topwin.drw"}]
+  menu_window_current $win
+  set own [expr {$topwin eq {} ? [xschem get drw_front_win] : $win}]
+  set now [xschem get current_win_path]
+  if {$now eq $own} { return 1 }
+  bar_press_refused_say $own $now $what
+  return 0
+}
+## The command of a toolbar button: the rule, then the command the button was given, at the
+## level a button's command runs at.
+proc bar_press_own {topwin what cmd} {
+  if {![bar_press_window $topwin $what]} { return }
+  uplevel #0 $cmd
+}
+## The same rule for entry `idx` of the menu `w` (`real`: its widget command), asked before
+## the entry is invoked: 1 where the pick goes on. Only an entry of type command that can be
+## pressed, on the bar of a schematic window itself (the menu the window carries,
+## `<window>.menubar`, or the copy of it that Tk shows in the window). The cascades make their
+## window current as they are posted, and every other menu is left as it is.
+proc bar_entry_window {w real idx} {
+  set topwin - ; set what {}
+  catch {
+    set top [winfo parent $w]
+    set t [expr {$top eq {.} ? {} : $top}]
+    if {[$real type $idx] eq {command} && [$real entrycget $idx -state] ne {disabled}
+        && [$top cget -menu] eq "$t.menubar" && [winfo exists $t.drw]
+        && ($w eq "$t.menubar" || [$real cget -type] eq {menubar})} {
+      set what [string trim [$real entrycget $idx -label]] ; set topwin $t
+    }
+  }
+  if {$topwin eq {-}} { return 1 }
+  return [bar_press_window $topwin $what]
+}
+## The same cause at the status bar's SNAP and GRID entries: the value an entry holds is
+## written as the pointer leaves it, and it was written into the snap or the grid of the
+## current window, each window keeping its own: with another window current (the pointer
+## came onto this window's status bar without crossing its drawing area) the OTHER window
+## took this window's value. statusbar_entry_leave is the entries' binding (`n`: 3 the snap,
+## 5 the grid; `var`: cadsnap, cadgrid). With this window current it writes the value as
+## before, also for a pointer that only crossed the entry. With another window current: a
+## pointer that only crossed the entry writes nothing and changes no window; where the entry
+## holds the keyboard (the designer clicked into it and typed) the rule above makes this
+## window current first, and a value that could not is not written and says the sentence.
+proc statusbar_entry_leave {topwin n var} {
+  set e $topwin.statusbar.$n
+  set own [expr {$topwin eq {} ? [xschem get drw_front_win] : "$topwin.drw"}]
+  set go 1
+  if {[xschem get current_win_path] ne $own} {
+    set go [expr {[focus] eq $e && [bar_press_window $topwin [expr {$n == 3 ? {SNAP} : {GRID}}]]}]
+  }
+  focus $topwin.drw
+  if {!$go} { return }
+  uplevel #0 [list set $var [$e get]]
+  xschem set $var [$e get]
+}
+## The one sentence of a press that was refused: whole in the Command window (on stderr where
+## there is none), short, the way out first, in the status line of the window whose bar was
+## pressed (`own`), which is the one the designer looks at; `now` is the window that stayed
+## current. The sentence names what holds that window: a copy that rides the pointer there, a
+## command under way there, or neither (then the way out is the pointer's own road into this
+## window's drawing area). Nothing is run, written into the session log or changed.
+proc bar_press_refused_say {own now what} {
+  set other {the other window}
+  catch {
+    if {[window_is_viewer $now]} {
+      set other {the Waveforms window}
+    } else {
+      set f [xschem get schname]
+      if {$f ne {}} { set other "the other window ('[file tail $f]')" }
+    }
+  }
+  set what [string map [list "\n" { }] $what]
+  set copy 0 ; set busy 0
+  catch {set copy [expr {([xschem get ui_state] & 64) != 0}]}
+  catch {set busy [expr {[xschem get semaphore] > 0}]}
+  if {$copy} {
+    set long "$what: nothing was done. A copy is being placed in $other, so the window of this press could not be made the current one. Put the copy down there, or give it up with Escape, then press again."
+    set short "Not done: put the copy down in $other or press Escape there, then press again ($what)"
+  } elseif {$busy} {
+    set long "$what: nothing was done. A command is under way in $other, so the window of this press could not be made the current one. Let that command end there (close its dialog, or wait for it), then press again."
+    set short "Not done: let the command under way in $other end, then press again ($what)"
+  } else {
+    set long "$what: nothing was done. The window of this press could not be made the current one: $other stays current. Move the pointer into this window's drawing area, then press again."
+    set short "Not done: move the pointer into this window's drawing area, then press again ($what)"
+  }
+  if {![llength [info commands winfo]] || ![winfo exists .ciw.l.t]} { catch {puts stderr $long} }
+  catch {ciw_echo $long error}
+  # (the engine puts the status line's text into a braced word: a brace or a backslash of a
+  # sheet's name must not end that word)
+  catch {xschem statusmsg -hold -win $own [string map [list \{ ( \} ) \\ /] $short]}
+  return 0
+}
+
 # Issue 1946: the main window's close button and File > Quit ask first while an ASE-L campaign
 # runs (the box of ase::ui::campquit_ask, src/ase_window.tcl): they ended the process at once,
 # and the campaign with it. Returns 1 when the close goes on, 0 when the box was put up; $again
@@ -25664,10 +25783,9 @@ global env has_x OS autofocus_mainwindow hi_descend_key
     }
 
     if {$parent eq {.}} { set parent {}}
-    bind ${parent}.statusbar.5 <Leave> \
-      "focus ${parent}.drw; set cadgrid \[${parent}.statusbar.5 get\]; xschem set cadgrid \$cadgrid"
-    bind ${parent}.statusbar.3 <Leave> \
-      "focus ${parent}.drw; set cadsnap \[${parent}.statusbar.3 get\]; xschem set cadsnap \$cadsnap"
+    # issue 2375: the value goes into the snap and the grid of THIS window (statusbar_entry_leave)
+    bind ${parent}.statusbar.5 <Leave> [list statusbar_entry_leave $parent 5 cadgrid]
+    bind ${parent}.statusbar.3 <Leave> [list statusbar_entry_leave $parent 3 cadsnap]
 
     focus ${parent}.drw
   }

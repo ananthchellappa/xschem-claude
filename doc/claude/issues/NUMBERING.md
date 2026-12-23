@@ -5464,7 +5464,11 @@ to a checkout this branch cannot see. Do not "reclaim" them.
 
 - **2320** was TAKEN on 2026-12-22, out of the same held range: the comments of `src/` say what the code does without the name of the work step that wrote them (the labels of that batch's own passes, rulings, cards and roles are gone from the comments; a comment keeps a pointer where it names a paper of the tree by its path; no code changed). It has an issue file.
 
-**The next free number is 2375.**
+~~**The next free number is 2375.**~~
+
+- **2375** was TAKEN on 2026-12-23: with two windows open, a press on a window's toolbar button, or on `Netlist` or `Simulate` in its menu bar, acted on the OTHER window's sheet when the pointer had reached the button without crossing this window's drawing area (Save wrote the other sheet's file, Delete took the other sheet's selection, Create netlist wrote the other sheet's netlist). Each such press now makes its own window the current one first, and a press that cannot (a command under way, or a copy in hand, in the other window) runs nothing and says one sentence. File `2375-a-toolbar-press-acts-on-the-sheet-of-its-own-window.md`.
+
+**The next free number is 2376.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**
 It used to carry a trailing clause naming the number just taken, and the recipe's `tail -n1` then

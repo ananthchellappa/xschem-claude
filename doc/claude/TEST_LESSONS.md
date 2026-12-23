@@ -3320,6 +3320,32 @@ on the socket was empty too.
   directory reads the fix's files. Copy every file that differs between X and the tree, and
   `cmp` one of them with the text kept from before.
 
+### Two windows, a real pointer and a window that is busy (issue 2375)
+
+* **A helper that reads another window's state by switching to it reads the BUSY window's
+  state while the current window is busy.** `xschem new_schematic switch <w>` is refused
+  there and raises nothing, so `[xschem get modified]` after it is the current window's.
+  Read files while the mark is on, and a window's own flags after the mark is off.
+* **`xschem copy_objects` and `xschem move_objects` with no distance only arm a copy or a
+  move that waits for its click**: `ui_state` holds no copy bit after them. For "a copy in
+  hand" send the key to the drawing area (`xschem callback <canvas> 2 <x> <y> 99 0 0 0`
+  with something selected) and read the bit before the row acts.
+* **A toolbar button's `-command` is `bar_press_own <window> <name> <command>`**: a row
+  about the command the button was given reads its last word (row `I2349-F1`).
+* **A click on a command entry of a window's menu bar goes to the copy of the bar that Tk
+  shows in the window** (a child of the toplevel of class `Menu` and type `menubar`), by a
+  Motion, a press and a release at the entry's place (`xposition`); say in the row's name
+  whether the click or a fallback `invoke` reached the entry.
+* **A pointer that already rests in a drawing area gets no Enter there.** A helper "into this
+  window's drawing area, so that it is current" does nothing when an earlier row left the
+  pointer there and made the other window current by a call (a cascade's `-postcommand`):
+  the next rows then run with the other window current and may pass or fail for that alone
+  (row `L1-2375` did, only on the `--logdir` arm). Leave the drawing area first.
+* **A row that asks "does this proc call that one" by the callee's bare name is answered by
+  the comment beside the call.** The mutant that took the call out of `toolbar_add` left row
+  `N2-2375` green until the row read the call itself (`-command [list <callee> ...`); keep
+  that text out of every comment.
+
 ## 5. Registration, gates and flakes
 
 - **An issue number can be taken between the mint check and the commit.** The checks of
