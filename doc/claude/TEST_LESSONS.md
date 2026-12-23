@@ -2052,6 +2052,19 @@ fullscreen <window>` acted on the current window whatever name it was given.
   leave the comment of a door that did nothing; they read through a reader that keeps that one comment
   (`segd` of `test_menu_tick_value_in_log_2327`). Before a change turns a live line into a comment, grep the
   suites for readers that filter on the first character.
+- **A row about what ONE call writes takes its starting value right before the call, not before an
+  `update`.** An `update` lets the sheet redraw, and a redraw of a sheet with instances reads an open
+  Simulation Configuration dialog's boxes into `sim()`: `translate()` asks `sim_is_ngspice` and
+  `sim_is_vacask`, both run `set_sim_defaults`, and that proc reads every command box of an open `.sim` back
+  into the array. Row G13 of `test_ase_dialogs` took `sim(spice,0,cmd)`, opened the dialog, typed into its
+  first command box, ran `update` and then asked whether the case-mode resolve had written the typed text
+  into the array: whatever the `update` did was counted against the resolve. It was red in one whole
+  regression and green in every run made of the suite alone; with a redraw forced after the `update` it was
+  red each time, with the regression's own line. The row now puts the array's value back after the `update`
+  and before its question, and it still goes red when the resolve is made to call `set_sim_defaults`. Which
+  event redrew the sheet in that one regression was not found. The proof of such a row has two halves: the
+  write forced from outside the call (the old row red, the new one green) and the defect put back inside
+  the call (the new row red).
 
 ## 4. `xschem` command and data traps
 

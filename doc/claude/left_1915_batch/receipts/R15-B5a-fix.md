@@ -473,3 +473,101 @@ Beside the table, on the second commit's product: the item's own suite in a used
 2174 once more on the three arms: `ALL PASS (22 checks)` each; the second commit's C
 mutant with `--logdir`: R5 alone red. On the first commit's product: the item's own suite
 with `--logdir`, a second time: `ALL PASS (23 checks)`.
+
+## The whole regression's one red row: G13 of the ASE-L dialogs suite (a change of that row only, on top of the third commit)
+
+Tests and papers only: no product file. `tests/headless/test_ase_dialogs.tcl` (row G13),
+`doc/claude/TEST_LESSONS.md`, this file.
+
+### The whole regression
+
+On the third commit (`cbb7390ba`), 23 December 2026, 07:14:02 to 08:58:21: 1266 cases,
+1265 blocks, ONE case red, every other 0:
+
+    headless/test_ase_dialogs (display arm):
+    FAIL: G13 a case-mode resolve leaves an OPEN simconf's unsaved edit uncommitted ->
+          {G13-USER-IS-STILL-TYPING 1} (exp {{$terminal -e {ngspice -i "$N" -a || sh}} 1})
+    RESULT: 1 FAILED (407 passed)
+
+### The row, and what can write the value it reads
+
+The row takes `sim(spice,0,cmd)`, opens the Simulation Configuration dialog (`simconf`),
+types `G13-USER-IS-STILL-TYPING` into its first command box, runs `update`, asks
+`ase::ui::sod_case_mode` and expects the array to hold what it held before the typing: the
+resolve must not write the typed text. But `set_sim_defaults` reads every command box of an
+open `.sim` back into `sim()`, it is run by `sim_is_ngspice`, `sim_is_xyce` and
+`sim_is_vacask`, and `translate()` asks `sim_is_ngspice` and `sim_is_vacask`. So a redraw
+of a sheet with instances while the dialog is up writes the typed text, and a redraw that
+came in the row's `update` was counted against the resolve. None of the three commits
+above names one of these procs.
+
+The resolve itself was read for a way into the event loop or to a redraw, and has none:
+`ase::ui::sod_case_mode`, `ase::session_state`, `ase::state_get`,
+`ase::sim_casemode_requested`, `ase::sim_status`, `ase::sim_why`, `ase::sim_entry_kind`,
+`ase::sim_check`, `ase::sim_is_editor`, `ase::sim_list`, `ase::sim_casemode_floor`,
+`sim_casemode_valid`; and, where the resolver raises, `ase::echo`, `xschem::notify_safe`,
+both `xschem::notify`, `xschem::notify_bootstrap`, `xschem::notify_popup`,
+`xschem::notify_statusbar`, `ciw_echo`. No `update`, `vwait` or `tkwait`, no `after` that
+is waited for, no `xschem redraw`, no call of `set_sim_defaults`. So the row's shape
+(one question, asked after an `update`) could stay, with its starting value put right.
+
+### What was measured
+
+Each run is the suite on a private display through `tests/headless/gated_xschem.sh`,
+under a probe that prints the callers of every `set_sim_defaults` made while `.sim` exists.
+
+| what | verdict | calls of `set_sim_defaults` with the dialog up |
+|---|---|---|
+| the suite as it was, six runs (one made first, then five in a row) | `ALL PASS (408 checks)` each | none |
+| the suite as it was, a redraw forced at the entry of the resolve | the regression's own line, `1 FAILED (407 passed)` | every one from `xschem redraw`, through `sim_is_ngspice` or `sim_is_vacask` |
+| the row as it was, `xschem redraw` put after the typing's `update` | the regression's own line, `1 FAILED (407 passed)` | the same |
+| the repaired row, the same `xschem redraw` before its new line | `ALL PASS (408 checks)`, G13 with it | the same |
+| the repaired row, the defect put back (`::set_sim_defaults` as the first line of `ase::ui::sod_case_mode`) | G13 alone red, the same line, `1 FAILED (407 passed)` | one, from `ase::ui::sod_case_mode` |
+
+Under the defect put back, the headless twin `test_ase_sod_case` is red too, on the display
+and with `--nogui`: rows SC208 and SC208b, `2 FAILED (51 passed)`.
+
+So the row did not go red by itself in six runs alone; it goes red, with the regression's
+exact line, whenever the sheet is redrawn between the typing and the question.
+
+### What was repaired
+
+Row G13 only. After the `update` and before the question it puts `sim(spice,0,cmd)` back
+to the value it took before the typing, with a comment that says why. The check's text and
+its expected value are unchanged. The swaps for the proofs were made with a tool that
+refuses a swap that is not exact in both directions; after the last one the copy held the
+repaired suite and nothing else changed.
+
+### Rows of the same shape
+
+The registered suites were searched for the dialog's widget path and for `simconf`. Two
+suites open the dialog: `test_ase_dialogs` (row G13, the only row that types into it) and
+`test_wait_marks_same_window_1963` (row T8: it opens the dialog, makes a tab and presses
+Cancel; it types nothing and compares no `sim()` value, so a redraw cannot decide it). No
+suite opens the dialog through its menu entry. `test_ase_sod_case` rows SC208 and SC208b
+count the calls of `set_sim_defaults` inside one pick, with no dialog and no `update` in
+the suite. No other row was exposed, and none was changed.
+
+### Runs after the repair
+
+Each through `tests/headless/run_suites.sh` on a private display, one start at a time:
+
+| suite | display | `--logdir` | `--nogui` |
+|---|---|---|---|
+| `test_ase_dialogs` | `ALL PASS (408 checks)`, twice | `ALL PASS (408 checks)` | `ALL PASS (38 checks)` and one `skip:` line |
+| `test_ase_sod_case` | `ALL PASS (53 checks)` | `ALL PASS (53 checks)` | `ALL PASS (53 checks)` |
+
+### What is NOT known
+
+What redrew the sheet, or ran `set_sim_defaults` another way, in the whole regression's
+run. It was not seen again: in the six runs of the suite alone nothing ran that proc while
+the dialog was up. The repair does not rest on a cause for that run: it takes out of the
+row everything that happens before its question.
+
+Not built: the product is as it was. A redraw still reads an open Simulation Configuration
+dialog's boxes into `sim()`, so text typed there and not yet accepted is in the array
+from the sheet's next redraw on, while the dialog is up. The dialog's Cancel puts the
+array back from the copy it took when it opened (`simconf_snapshot_restore`: read, not run
+here). That is the editor's own way with this dialog and older than this item; whether a
+redraw should read the dialog at all is a decision, not part of this row.
+

@@ -3472,6 +3472,12 @@ if {[info exists ::has_x] && [info commands winfo] ne {}} {
     $g13_w delete 1.0 end
     $g13_w insert 1.0 {G13-USER-IS-STILL-TYPING}
     update
+    # The row asks what the RESOLVE writes, so the array starts from the value taken before
+    # the typing. The `update` above lets the sheet redraw, and a redraw of a sheet with
+    # instances reads the open dialog's boxes into `sim()`: translate() asks
+    # `sim_is_ngspice`, which runs `set_sim_defaults`. That write is not the resolve's
+    # doing, and without this line it was counted against the resolve.
+    set ::sim(spice,0,cmd) $g13_before
     set g13_mode {}
     catch {set g13_mode [ase::ui::sod_case_mode $key]}
     check "G13 a case-mode resolve leaves an OPEN simconf's unsaved edit uncommitted" \
