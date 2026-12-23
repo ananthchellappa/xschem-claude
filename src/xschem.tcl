@@ -24540,12 +24540,23 @@ proc menu_window_current {{win {}}} {
 ## left while a copy rides the pointer in it. No line is written into the session log here:
 ## the line of the command that follows gets its window's line from the log's own writer, as
 ## after a cascade (log_front_due(), src/util.c).
+## THE SHORT LINE OF A REFUSED PRESS COMES DOWN WHEN IT HAS STOPPED BEING TRUE (the rule of
+## issue 2174, with a cause of its own, `other`: the line stands in the window whose bar was
+## pressed, and what it says is about ANOTHER window): here, where a press of this window's
+## bars goes through, and in the engine where no window is busy and none holds a copy any
+## more (window_mark_free(), src/xinit.c). It read `Not done: ...` after the same press had
+## worked, for as long as the pointer stayed on the bars.
 proc bar_press_window {topwin what} {
   set win [expr {$topwin eq {} ? {} : "$topwin.drw"}]
   menu_window_current $win
   set own [expr {$topwin eq {} ? [xschem get drw_front_win] : $win}]
   set now [xschem get current_win_path]
-  if {$now eq $own} { return 1 }
+  if {$now eq $own} {
+    ## the short line a press refused here left in a status line (bar_press_refused_say) has
+    ## stopped being true: it comes down where a status line still reads it
+    catch {xschem statusmsg -down other}
+    return 1
+  }
   bar_press_refused_say $own $now $what
   return 0
 }
@@ -24630,7 +24641,14 @@ proc bar_press_refused_say {own now what} {
   catch {ciw_echo $long error}
   # (the engine puts the status line's text into a braced word: a brace or a backslash of a
   # sheet's name must not end that word)
-  catch {xschem statusmsg -hold -win $own [string map [list \{ ( \} ) \\ /] $short]}
+  set short [string map [list \{ ( \} ) \\ /] $short]
+  # the line is a refusal's whose cause can end (a command under way or a copy in hand in the
+  # other window): marked, so that it comes down then. The third wording names no such cause.
+  if {$copy || $busy} {
+    catch {xschem statusmsg -hold -refusal other -win $own $short}
+  } else {
+    catch {xschem statusmsg -hold -win $own $short}
+  }
   return 0
 }
 

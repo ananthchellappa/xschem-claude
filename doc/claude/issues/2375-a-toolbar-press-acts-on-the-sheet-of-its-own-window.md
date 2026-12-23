@@ -72,6 +72,14 @@ write the current window's own setting.
   The first words are the button's own name (its tip) or the entry's label; `sheetB.sch` is
   the sheet of the window that stayed current; a Waveforms window is named `the Waveforms
   window`. After the other window is free the same press works.
+- **The short line comes down when it has stopped being true** (the rule of issue 2174, with
+  a cause of its own, `other`). It read `Not done: ...` on the pressed window's status line
+  after the same press had worked, for as long as the pointer stayed on the bars. Now it
+  comes down when a press of that window's bars goes through, and when no window is busy
+  with a command and none holds a copy any more, with no press at all (asked in the engine
+  where a window gives its busy count back: the end of a form, of a wait, of every event of
+  a drawing area). While the other window stays busy the line stands. A newer line is never
+  taken down. The whole sentence stays in the Command window.
 - **The snap and grid entries write into their own window.** With their window current
   they do as before. With another window current, a pointer that only crossed an entry
   writes nothing and changes no window; a value the designer typed (the entry holds the
@@ -84,30 +92,47 @@ write the current window's own setting.
 
 ## Limits
 
-- A MOVE in hand in the other window does not stop the press (the menus have the same
-  limit): the press acts on its own window, and the move stays in hand where it was.
+- A MOVE in hand in the other window, or a symbol that is being placed there, does not stop
+  the press (the menus have the same limit): the press acts on its own window, and the move
+  or the symbol stays in hand where it was; Escape there gives it up.
 - While the other window is busy, every press on this window's bars is refused, also a
-  button that changes nothing (Redraw, Toggle Color Scheme): this window cannot be made
-  current until the command there has ended.
+  button that changes nothing (Redraw, Toggle Color Scheme) and `Run simulation` as the
+  stop of this window's own running simulation (Open 2): this window cannot be made
+  current until the command there has ended. With the other window free, `Run simulation`
+  pressed from the other window's drawing area stops THIS window's run.
 - In a main window 1000 or 1100 pixels wide the status line cut the short form near its
   end (measured on a 1920 by 1080 screen); the way out, which comes first, was whole. At
   1366 pixels and wider the short form was whole.
-- The short form stays on the status line for its hold time, also when the same press was
-  made again meanwhile and worked.
+- The short line comes down by an event of the editor. A busy mark that code takes off by
+  hand (`xschem set semaphore`, as a suite does) is seen at the next event of a drawing
+  area or the next press of the window's bars, not at once. With three windows, a press
+  that goes through in one takes down such a line in every window.
+- The third wording (neither a command nor a copy in the other window) carries no cause:
+  its line stands until something else is said there.
+- The short form shows a sheet's name with `(`, `)` and `/` in the place of braces and of a
+  backslash (the status line's text is given to the engine in a braced word).
 - With no Command window the whole sentence goes to the standard error output.
-- The Waveforms window's own menu bar and its hidden toolbar are not part of this.
+- The Waveforms window's own menu bar is not part of this. Its toolbar's buttons are made
+  as every toolbar's and carry the rule; that toolbar is hidden, so nothing shows.
 - The keys, the cascades (File, Edit, ...), the tab bar and the tab's menu are as they were.
-- A press replayed from a session log: the lines are the ones written before, and the
-  window's line before them is the log's own; a replay was not driven for this issue.
+- A session log with such presses was replayed, with a display and with none: it ends where
+  the session ended (the same window in front, sheets, selections, unsaved marks and files).
+  The lines are the ones written before, and the window's line before them is the log's
+  own; a log written before this change replays as it did.
 
 ## Open
 
 1. **The refusal when a copy is in hand in the other window.** The menus act on the window
    with the copy in that case (issue 1720); the toolbar and the two entries now refuse.
    The other choice: act on the window with the copy, as the menus do.
-2. **A press on a button that changes nothing is refused too while the other window is
-   busy** (Redraw, Toggle Color Scheme, View results). The other choice: let those through
-   in the busy window's place, which would redraw the other window.
+2. **Every press on this window's bars is refused while the other window is busy**, also a
+   button that changes nothing (Redraw, Toggle Color Scheme, View results) and also `Run
+   simulation` / `Simulate` as the STOP of this window's own running simulation: while the
+   other window has a form up or waits, that run cannot be stopped from this window's bars.
+   Before the change the same press started a run of the OTHER window's sheet (and this
+   window's run went on), so nothing this window had is taken. The other choices: let the
+   buttons that change nothing through in the busy window's place (which would redraw the
+   other window); a stop that acts on a window without making it current (a new way).
 3. **The snap and grid entries for a pointer that only crosses them**: nothing is written
    into a window that is not the current one, and that window is not made current. The
    other choice: the crossing makes the entry's window current, as a press does.
@@ -116,6 +141,9 @@ write the current window's own setting.
 
 `tests/headless/test_toolbar_own_window_2375.tcl`: N (every arm), C (one window alone),
 P (a real pointer, two windows: the four roads above), S (the grid entry), R (the refusals
-and the same press once the other window is free), K (what stays), L (the session log,
-with `--logdir`), T (tabs), W (a window marked as a Waveforms window is current: no
-simulation is run and no saved state is read for the row).
+and the same press once the other window is free; the short line that stays while the other
+window is busy and comes down after; `Run simulation` as the stop of its own window's run,
+with a stand-in command; every button the toolbar holds, read from the toolbar), K (what
+stays), L (the session log, with `--logdir`), T (tabs), W (a window marked as a Waveforms
+window is current; then a real one, a session opened from a saved state with nothing
+simulated).

@@ -22,6 +22,11 @@
 ## R  the refusal: the other window busy, or a copy in hand there: nothing is run, no file is
 ##    written, the sentence is in the Command window and in the pressed window's status line;
 ##    once the other window is free the same press works. With a form of the other window up.
+##    The short line on the pressed window's status line: it stays while the other window is
+##    busy, and comes down when a press of this window's bars goes through and when the other
+##    window is free again with no press at all. `Run simulation` pressed from the other
+##    window's drawing area stops THIS window's run (a stand-in command; no simulator). Every
+##    button the toolbar holds is refused while the other window is busy.
 ## S  the status bar's GRID entry of a window that is not the current one: a pointer that
 ##    only crossed it changes no window's grid; a value typed there lands in its window.
 ## K  what stays: a press in the window that is current, with a copy and with a move in hand
@@ -29,8 +34,9 @@
 ## T  tabs: the main window's toolbar acts on its tab in front.
 ## L  with the session log on: the press writes its command's own line, after the window's
 ##    line that the log's writer gives it; a refused press writes none.
-## W  a Waveforms window current (a window marked as one): the main window's toolbar acts on
-##    the main window's sheet.
+## W  a Waveforms window current (a window marked as one; then a real one, a session opened
+##    from a saved state with nothing simulated): the main window's toolbar acts on the main
+##    window's sheet.
 source [file join [file dirname [info script]] scratch.tcl]
 
 set fail 0; set npass 0
@@ -78,7 +84,9 @@ proc clear_made {} {
     set f [file join $::SIM $n.spice]
     if {[string length $::S] > 8 && [string first $::S/ $f] == 0 && [file exists $f]} { file delete $f }
   }
-  catch {destroy .infotext}
+  # the Info window a netlist may show is the product's for the whole session (a hand cannot
+  # destroy it): it is hidden here, never destroyed
+  catch {if {[winfo exists .infotext]} { wm withdraw .infotext }}
 }
 proc cur {} { return [xschem get current_win_path] }
 proc names_in {w} {
@@ -120,7 +128,7 @@ check "N2-2375 THE TWO PLACES THAT ASK THE RULE ASK IT: the command toolbar_add 
         [expr {[string first {![::bar_entry_window $w $real} [info body ::menu_invoke_logged]] >= 0}]] {1 1}
 
 if {!$GUI} {
-  puts "skip: C1-2375 to W1-2375 the toolbar, the menu bar and a real pointer (no display: no bar is built and no second window is made)"
+  puts "skip: C1-2375 to W2-2375 the toolbar, the menu bar and a real pointer (no display: no bar is built and no second window is made)"
   t_finish
 }
 
@@ -159,6 +167,9 @@ proc click_widget {w} {
 # rests in that drawing area gets no Enter there (a cascade of the other window's menu bar may
 # have made that one current meanwhile): it leaves for the corner of the screen first.
 proc into {cv} {
+  # (the Info window that a netlist showed may lie over a drawing area; on a tree where a
+  # press acted on the other window it is shown where the row does not expect it: hidden first)
+  catch {if {[winfo exists .infotext] && [winfo ismapped .infotext]} { wm withdraw .infotext ; update }}
   lassign [centre $cv] x y
   if {[under] eq $cv} { warp_to [expr {[winfo screenwidth .] - 3}] [expr {[winfo screenheight .] - 3}] }
   warp_to $x $y ; walk_to [expr {$x + 30}] $y
@@ -198,6 +209,33 @@ proc down_to_entry_click {top label} {
   return invoke
 }
 proc lay {top geom} { wm geometry $top $geom ; update ; after 200 ; update }
+# a wait with a bound: the events are served until `script` answers true (1) or `ms` are over (0)
+proc wait_until {ms script} {
+  set end [expr {[clock milliseconds] + $ms}]
+  while {1} {
+    update
+    if {[uplevel #0 $script]} { return 1 }
+    if {[clock milliseconds] >= $end} { return 0 }
+    after 50
+  }
+}
+# the status line of a window, and whether it reads a refused press's short line
+proc line_of {top} { set r {} ; catch {set r [[expr {$top eq {.} ? {} : $top}].statusbar.1 cget -text]} ; return $r }
+proc notdone {top} { return [string match {Not done:*} [line_of $top]] }
+# the form of Tools > Search, opened in the current window as a hand opens it; `script` is run
+# once the form is up (waited for with a bound), and must close it; a second bound closes a
+# form that nobody closed
+proc form_then {n script} {
+  if {[winfo exists .dialog.but.cancel]} { uplevel #0 $script ; return }
+  if {$n <= 0} { return }
+  set ::formt [after 100 [list form_then [expr {$n - 1}] $script]]
+}
+proc with_search_form {script} {
+  set ::formt [after 100 [list form_then 150 $script]]
+  set k [after 40000 {catch {.dialog.but.cancel invoke} ; catch {destroy .dialog}}]
+  catch {property_search}
+  after cancel $::formt ; after cancel $k ; update
+}
 
 # ── C: one window alone, as before ──
 clear_made
@@ -316,7 +354,8 @@ raise $TB ; update ; after 300 ; update
 clear_made ; into $WB
 lassign [centre $TB.toolbar.bNetlist] tx ty ; walk_to $tx $ty ; click_widget $TB.toolbar.bNetlist
 set p7a [made] ; clear_made
-raise . ; update ; after 400 ; update
+raise . ; update
+wait_until 5000 {expr {[under] eq {.toolbar.bNetlist}}}
 set u [under] ; set c0 [cur]
 if {$u eq {.toolbar.bNetlist}} { click_widget .toolbar.bNetlist }
 set p7b [list $u [made] [cur]] ; clear_made
@@ -365,21 +404,99 @@ xschem new_schematic switch $WB ; xschem unselect_all
 
 # a form of the other window up (Tools > Search, as a hand opens it there)
 set ::r3 {no form}
-set ::r3t [after 400 {apply {{} {
-  if {![winfo exists .dialog.but.cancel]} { set ::r3 {no form} ; return }
+into $WB ; set n0 [said_count {Probe 2375: nothing was done. A command is under way in the other window}]
+with_search_form {
   set sem [xschem get semaphore] ; set c0 [cur]
   set ::probe {}
   set b [down_to_button . Probe2375] ; set u [under] ; click_widget $b
   set ::r3 [list [expr {$sem > 0}] $c0 $u $::probe [cur] [said_count {Probe 2375: nothing was done. A command is under way in the other window}]]
   catch {.dialog.but.cancel invoke}
-}}}]
-set ::r3k [after 20000 {catch {.dialog.but.cancel invoke} ; catch {destroy .dialog}}]
-into $WB ; set n0 [said_count {Probe 2375: nothing was done. A command is under way in the other window}]
-catch {property_search}
-after cancel $::r3t ; after cancel $::r3k ; update
+}
 set ::probe {} ; set b [down_to_button . Probe2375] ; click_widget $b
 check "R3-2375 THE FORM OF Tools > Search UP IN THE OTHER WINDOW (opened there as a hand opens it; it marks that window busy): the pointer reaches this window's toolbar, the press runs nothing and says the sentence once more; after the form's Cancel the same press runs in THIS window" \
   [list [expr {[llength $::r3] == 6 ? [lreplace $::r3 5 5 [expr {[lindex $::r3 5] - $n0}]] : $::r3}] $::probe] [list [list 1 $WB .toolbar.bProbe2375 {} $WB 1] [list $WA]]
+
+# ── the short line on the pressed window's status line ──
+# the other window marked busy by the suite; two presses, two sentences; the line stays while
+# the mark stays; the mark is taken off by the suite (no event of the editor says so) and the
+# same press, the pointer still at rest on the button, goes through
+xschem new_schematic switch $WB
+into $WB ; xschem set semaphore 1
+set n0 [said_count {Probe 2375: nothing was done. A command is under way in the other window}]
+set ::probe {} ; set b [down_to_button . Probe2375] ; click_widget $b ; click_widget $b
+set r4 [list $::probe [expr {[said_count {Probe 2375: nothing was done. A command is under way in the other window}] - $n0}] [notdone .]]
+lappend r4 [wait_until 1200 {expr {![notdone .]}}] [notdone .]
+xschem set semaphore 0
+click_widget $b
+lappend r4 $::probe [notdone .] [cur]
+check "R4-2375 THE SHORT LINE OF A REFUSED PRESS, THE OTHER WINDOW MARKED BUSY BY THE SUITE: two presses run nothing and say two sentences, this window's status line reads `Not done: ...` and still reads it a second later with the other window still busy; with the mark off the same press (the pointer at rest on the button) runs in THIS window and the line no longer reads `Not done`" \
+  $r4 [list {} 2 1 0 1 [list $WA] 0 $WA]
+
+# the form of Tools > Search up in the other window: the line stays while the form is up, and
+# comes down when the form is closed, with NO press and the pointer at rest on this window's toolbar
+set ::r5 {no form}
+into $WB
+with_search_form {
+  set ::probe {}
+  set b [down_to_button . Probe2375] ; click_widget $b
+  set l1 [notdone .]
+  set gone [wait_until 1500 {expr {![notdone .]}}]
+  set ::r5 [list [expr {[xschem get semaphore] > 0}] $::probe $l1 $gone]
+  catch {.dialog.but.cancel invoke}
+}
+set u [under]
+set r5b [wait_until 3000 {expr {![notdone .]}}]
+check "R5-2375 THE SHORT LINE AND A FORM OF THE OTHER WINDOW: with the form of Tools > Search up there the press is refused, this window's status line reads `Not done: ...` and still reads it after a second and a half; the form closed, NO press made and the pointer at rest on this window's toolbar, the line comes down" \
+  [list $::r5 $u $r5b [cur]] [list [list 1 {} 1 0] .toolbar.bProbe2375 1 $WB]
+
+# `Run simulation` is also the stop of its window's run. A stand-in command in the simulator's
+# place (no simulator is started) runs for the LOWER window; the pointer comes from the upper
+# window's drawing area, the upper window free
+proc sim_id {w} { set id {} ; catch {set id [set ::tctx::${w}_simulate_id]} ; return $id }
+proc sleepers {} { set n 0 ; catch {set n [llength [split [string trim [exec pgrep -P [pid] -x sleep]] \n]]} ; return $n }
+catch {rename ::tk_messageBox ::tk_messageBox_2375}
+proc ::tk_messageBox {args} { lappend ::boxes $args ; return ok }
+set ::boxes {}
+foreach e [xschem windows] {
+  xschem new_schematic switch [lindex $e 0]
+  set_sim_defaults ; set d $::sim(spice,default)
+  set ::sim(spice,$d,cmd) {sleep 25} ; set ::sim(spice,$d,fg) 0 ; set ::sim(spice,$d,st) 0
+}
+xschem new_schematic switch $WA
+into .drw ; lassign [centre .toolbar.bSimulate] tx ty ; walk_to $tx $ty ; click_widget .toolbar.bSimulate ; update
+wait_until 5000 {expr {[sleepers] == 1}}
+set r6 [list [expr {[sim_id $WA] ne {}}] [sleepers]]
+into $WB ; set c0 [cur] ; set b [down_to_button . Simulate] ; set c1 [cur] ; click_widget $b ; update
+wait_until 3000 {expr {[sleepers] == 0}}
+lappend r6 $c0 $c1 [sim_id $WA] [sim_id $WB] [sleepers] [cur]
+rename ::tk_messageBox {} ; catch {rename ::tk_messageBox_2375 ::tk_messageBox}
+clear_made
+check "R6-2375 `Run simulation` IS ALSO THE STOP OF ITS WINDOW'S RUN: a run of the lower window's sheet is under way (a stand-in command, started by that window's own button); the pointer from the upper window's drawing area straight down onto the lower window's `Run simulation`, the upper window free: THAT window's run is stopped, and no run of the upper window's sheet is started (the upper window is the current one in its drawing area and still is with the pointer at rest on the button)" \
+  $r6 [list 1 1 $WB $WB {} {} 0 $WA]
+
+# every button the toolbar holds, the other window busy: the list is read from the toolbar
+# itself. The added button goes first; where IT is not refused no other button is pressed
+# (they would act on the other window's sheet)
+xschem new_schematic switch $WB
+into $WB ; xschem set semaphore 1
+set ma0 [md5 $FA] ; set mb0 [md5 $FB] ; clear_made
+set pressed 0 ; set notref {}
+set k [said_count {nothing was done}] ; set ::probe {}
+.toolbar.bProbe2375 invoke ; update
+if {[said_count {nothing was done}] != $k + 1 || $::probe ne {}} {
+  set notref {the added button was not refused: no other button was pressed}
+} else {
+  foreach c [winfo children .toolbar] {
+    if {[winfo class $c] ne {Button} || [$c cget -state] eq {disabled}} { continue }
+    incr pressed
+    set k [said_count {nothing was done}]
+    catch {$c invoke} ; update
+    if {[said_count {nothing was done}] != $k + 1 || [cur] ne $WB} { lappend notref [winfo name $c] ; break }
+  }
+}
+xschem set semaphore 0
+check "R7-2375 EVERY BUTTON THE TOOLBAR HOLDS IS REFUSED WHILE THE OTHER WINDOW IS BUSY (the list read from the toolbar itself): each says one sentence and runs nothing: the other window stays current, no file is written and no netlist made" \
+  [list [expr {$pressed > 5}] $notref [expr {[md5 $FA] eq $ma0}] [expr {[md5 $FB] eq $mb0}] [made] [cur]] [list 1 {} 1 1 {} $WB]
 
 # ── K: what stays ──
 xschem new_schematic switch $WA ; xschem unselect_all ; xschem select_all ; update
@@ -479,8 +596,57 @@ if {[catch {
   set w1 [list [expr {$c0 eq $WV}] [window_is_viewer $c0] $u $::probe $m [cur]]
   clear_made
   dict unset ::wviewer::windows t2375
+  xschem new_schematic switch $WV ; xschem set wave_viewer 0 ; xschem new_schematic switch $WA
 } err]} { set w1 "raised: $err" }
 check "W1-2375 A WAVEFORMS WINDOW CURRENT (a window marked as one, above the main window), THE POINTER STRAIGHT DOWN ONTO THE MAIN WINDOW'S TOOLBAR: the added button runs in the main window, and Create netlist then writes the netlist of the sheet the main window shows and none of a sheet with no name" \
   $w1 [list 1 1 .toolbar.bProbe2375 [list $WA] sheetA.spice $WA]
+
+# a REAL Waveforms window current: a session opened from a saved state of the library's own
+# test cell (nothing is simulated), its window opened last and made current by the pointer.
+# A deadman names the step that stood and ends the suite.
+set stf [file join $repo sky130A xschem_libs sky130_tests test_nfet_final ngspice_state1 test_nfet_final.state]
+if {![file exists $stf] || ![llength [info commands ::ase::state_load]] || ![llength [info commands ::wviewer::open]]} {
+  puts "skip: W2-2375 a real Waveforms window current (the saved state of the library's test cell, or the session's commands, are not here)"
+} else {
+  set ::wstep {the start}
+  set ::wdead [after 90000 {
+    check "W2-2375 A REAL WAVEFORMS WINDOW CURRENT: the row stood at the step `$::wstep` (grab: [grab current])" stood {}
+    t_finish
+  }]
+  set w2 {}
+  if {[catch {
+    set ::wstep {the saved state is read}
+    set st [ase::state_load $stf]
+    dict set st rundir [file join $S wrun]
+    set ::wstep {the state is written for the session}
+    ase::state_save [file join $S session.state] $st
+    set tok [ase::session_key sky130_tests test_nfet_final ngspice_state1]
+    set ::wstep {the session is opened}
+    ase::session_open $tok [file join $S session.state]
+    xschem new_schematic switch $WA
+    set ::wstep {the Waveforms window is opened}
+    set opened [wviewer::open $tok] ; update
+    set vtop [wviewer::window_for $tok] ; set vdrw $vtop.drw
+    set ::wstep {the windows are laid out}
+    catch {lay $TV 600x250+1250+300}
+    lay $vtop 1100x330+40+0 ; lay . 1100x420+40+480
+    raise . ; raise $vtop ; update ; after 300 ; update
+    clear_made
+    set ::wstep {the pointer goes into the Waveforms window}
+    into $vdrw ; set c0 [cur]
+    set ::wstep {the added button is pressed}
+    set ::probe {} ; set b [down_to_button . Probe2375] ; set u [under] ; click_widget $b
+    set m {not pressed}
+    if {$::probe eq [list $WA]} {
+      set ::wstep {Create netlist is pressed}
+      set b [down_to_button . Netlist] ; click_widget $b ; update ; set m [made]
+    }
+    set w2 [list $opened [expr {$c0 eq $vdrw}] [window_is_viewer $c0] $u $::probe $m [cur]]
+    clear_made
+  } err]} { set w2 "raised at the step `$::wstep`: $err" }
+  after cancel $::wdead
+  check "W2-2375 A REAL WAVEFORMS WINDOW CURRENT (a session opened from a saved state, nothing simulated; its window above the main window), THE POINTER STRAIGHT DOWN ONTO THE MAIN WINDOW'S TOOLBAR: the added button runs in the main window, and Create netlist writes the netlist of the sheet the main window shows and no other" \
+    $w2 [list 1 1 1 .toolbar.bProbe2375 [list $WA] sheetA.spice $WA]
+}
 
 t_finish

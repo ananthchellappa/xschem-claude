@@ -617,12 +617,37 @@ int window_wait_mark(void)
 static void window_mark_free(Xschem_ctx *ctx)
 {
   Xschem_ctx *here = xctx;
+  int i, other = 0;
 
   if(!window_ctx_alive(ctx)) return; /* a window closed while it was marked is not read */
-  if(ctx->semaphore > 0 || !(ctx->statusmsg_refusal & STATUSMSG_REFUSAL_COMMAND)) return;
-  xctx = ctx; /* the mark, the record and the hold are read and written through xctx */
-  statusmsg_refusal_down(STATUSMSG_REFUSAL_COMMAND);
-  xctx = here;
+  if(ctx->semaphore > 0) return;
+  if(ctx->statusmsg_refusal & STATUSMSG_REFUSAL_COMMAND) {
+    xctx = ctx; /* the mark, the record and the hold are read and written through xctx */
+    statusmsg_refusal_down(STATUSMSG_REFUSAL_COMMAND);
+    xctx = here;
+  }
+  /* ISSUE 2375: THE LINE OF A PRESS THAT ANOTHER WINDOW HELD BACK. A press on a window's
+   * toolbar or menu bar that could not make its window current leaves `Not done: ...` in the
+   * status line of the window whose bar was pressed, marked STATUSMSG_REFUSAL_OTHER. What it
+   * says is true while some window is busy with a command or holds a copy that rides the
+   * pointer. Here, where a window gave its count back, the line comes down once NO window is
+   * busy and none holds a copy: in every window whose line is still that refusal's
+   * (statusmsg_refusal_down(), scheduler.c: a newer line stays). The count and the windows
+   * are only read. */
+  for(i = 0; i < MAX_NEW_WINDOWS; ++i) {
+    Xschem_ctx *w = get_window_ctx(i, NULL);
+    if(!w) continue;
+    if(w->semaphore > 0 || (w->ui_state & STARTCOPY)) return;
+    if(w->statusmsg_refusal & STATUSMSG_REFUSAL_OTHER) other = 1;
+  }
+  if(!other) return;
+  for(i = 0; i < MAX_NEW_WINDOWS; ++i) {
+    Xschem_ctx *w = get_window_ctx(i, NULL);
+    if(!w || !(w->statusmsg_refusal & STATUSMSG_REFUSAL_OTHER)) continue;
+    xctx = w;
+    statusmsg_refusal_down(STATUSMSG_REFUSAL_OTHER);
+    xctx = here;
+  }
 }
 
 int window_wait_unmark(int tok)

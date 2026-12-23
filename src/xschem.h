@@ -2260,7 +2260,8 @@ typedef struct {
   int statusmsg_refusal; /* issue 2174: whose line the status line reads, when it is a refusal's
                        * whose cause can end: STATUSMSG_REFUSAL_AUTOSAVE (an edit whose autosave
                        * file could not be written), _DOWN (a way down refused for what the sheet
-                       * holds), _BUSY (a way down pressed while a point of a campaign runs). 0 for
+                       * holds), _BUSY (a way down pressed while a point of a campaign runs), _OTHER
+                       * (a press of this window's bars refused for what another window holds). 0 for
                        * every other line: statusmsg() takes the mark off whenever it writes the
                        * record, so the mark says "the line still held is that refusal's". Set by
                        * statusmsg_refusal_mark(), read by statusmsg_refusal_down() (scheduler.c). */
@@ -4623,6 +4624,7 @@ extern void statusmsg_hold_clear(void);
 #define STATUSMSG_REFUSAL_DOWN 2
 #define STATUSMSG_REFUSAL_BUSY 4
 #define STATUSMSG_REFUSAL_COMMAND 8 /* issue 2172: another command is under way in the window; down when its busy count is 0 again (window_mark_free(), xinit.c) */
+#define STATUSMSG_REFUSAL_OTHER 16 /* issue 2375: a press of this window's bars was refused for what ANOTHER window holds; down when no window is busy or holds a copy (window_mark_free(), xinit.c) */
 extern void statusmsg_refusal_mark(int cause);
 extern int statusmsg_refusal_down(int causes);
 extern void statusmsg_owed_show(void); /* issue 2011: the tab that came in front is shown a line it was given while not in view */

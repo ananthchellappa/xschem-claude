@@ -22,7 +22,7 @@
 #   E2174-B*  the way down pressed while a point of a campaign runs (descend_busy_say): down
 #             when the point, or the campaign, has ended (ase::campaign_live_end); a newer
 #             line stays; a tab that is not in view; a line given to a tab that is not in
-#             view (`-win`) keeps its mark; a cause that is none of the four is an error (the fourth: issue 2172)
+#             view (`-win`) keeps its mark; a cause that is not one of them is an error (`command`: issue 2172; `other`: issue 2375)
 #
 # Both arms: with a display the rows read the status label, without one the window's
 # record (`xschem get statusmsg`). Seen red on the code before the cure:
@@ -355,9 +355,10 @@ group B {
     set rc2 [catch {xschem statusmsg -down bogus} e2]
     # turned by the join with issue 2172: its line has a cause of its own, the fourth
     # (`command`, ended where the window's busy count is 0 again); the row said "none of the
-    # three" and asked for three names
-    check "E2174-B6 A CAUSE THAT IS NONE OF THE FOUR is a Tcl error that names them, and nothing is written (raised, twice; each names autosave, down, busy and command; the line as it was)" \
-        [list $rc1 $rc2 [regexp {autosave.*down.*busy.*command} $e1] [regexp {autosave.*down.*busy.*command} $e2] [sline]] [list 1 1 1 1 $NEWER]
+    # three" and asked for three names. Turned again with issue 2375, whose line has the
+    # cause `other` (a press of a window's bars refused for what another window holds)
+    check "E2174-B6 A CAUSE THAT IS NOT ONE OF THEM is a Tcl error that names them, and nothing is written (raised, twice; each names autosave, down, busy, command and other; the line as it was)" \
+        [list $rc1 $rc2 [regexp {autosave.*down.*busy.*command.*other} $e1] [regexp {autosave.*down.*busy.*command.*other} $e2] [sline]] [list 1 1 1 1 $NEWER]
 
     rename ::ase::campaign_under_way {}
     if {$have} { rename ::ase::campaign_under_way_2174 ::ase::campaign_under_way }

@@ -214,3 +214,121 @@ folder, before and after.
   in one start on a 1920 by 1080 screen with the window set to each width.
 - The interface with windows only (`tabbed_interface` off) was not driven.
 - The user's own screen was not used for any run.
+
+## The short line of a refused press, and rows added (on top of the first commit)
+
+On top of the first commit. A reading of it with a real pointer found one thing of the
+product (the short line of a refused press stood on the status line after the same press
+had worked) and three of the suite and the papers; each is repaired here.
+
+**Procs and functions changed**: `bar_press_window`, `bar_press_refused_say`
+(`src/xschem.tcl`); `window_mark_free()` (`src/xinit.c`), `statusmsg_refusal_cause()` and the
+rule's comment (`src/scheduler.c`), one constant and one comment (`src/xschem.h`).
+**THIS CHANGE TOUCHES C**: three files of the engine, so the build is needed.
+**Suites changed**: `tests/headless/test_toolbar_own_window_2375.tcl` (new rows, three
+repairs), `tests/headless/test_refusal_line_comes_down_2174.tcl` (row `E2174-B6` names the
+new cause).
+
+### The short line comes down when it has stopped being true
+
+The landed rule is issue 2174's: who holds a refusal's line marks it with its cause
+(`xschem statusmsg -hold -refusal <cause>`), and the event that ends the cause takes the
+line down if it is still that refusal's (`statusmsg_refusal_down()`). The cause that was
+nearest, `command`, does not fit, in two places:
+
+- it is asked of the BUSY window's own line (`window_mark_free()` takes down the line of
+  the window whose count came back to 0), and this line stands in the window whose bar was
+  pressed;
+- it ends when the count of the line's OWN window is 0, and the pressed window's count is 0
+  all along: every event that ends in it (a redraw after the button's tip went away) would
+  take the line down while the other window is still busy.
+
+So the line has a cause of its own, `other`, the smallest thing in the landed way:
+`bar_press_refused_say` writes the line with `-refusal other -win <the pressed window>`;
+`bar_press_window` ends it where a press of that window's bars goes through (`xschem
+statusmsg -down other`); `window_mark_free()`, where a window gave its busy count back
+(the end of a form, of a wait, of every event of a drawing area), ends it once NO window is
+busy and none holds a copy that rides the pointer. A newer line is never taken down, the
+whole sentence stays in the Command window, nothing goes into the session log, and while
+the other window stays busy the line stands. The third wording (neither a command nor a
+copy) carries no cause. The busy count itself is only read: nothing raises or lowers it
+differently.
+
+### Rows added (red on the first commit's product, the suite's new text)
+
+| row | what it holds | on the first commit's product |
+|---|---|---|
+| R4 | the other window marked busy by the suite: two presses, two sentences; the line reads `Not done` and still does a second later; the mark off, the same press (the pointer at rest) runs in this window and the line no longer reads `Not done` | red: the line still read `Not done` after the press that worked |
+| R5 | the form of Tools > Search up in the other window: refused, the line stays a second and a half; the form closed, NO press, the pointer at rest: the line comes down | red: the line stood |
+| R6 | `Run simulation` is the stop of its own window's run (a stand-in command, no simulator): pressed with the pointer from the other window's drawing area, the other window free and current (read before the press), it stops THIS window's run and starts none | green (the first commit built it); on the tree before the item: red: a run of the OTHER window's sheet was started and this window's run went on (`{1 1 .x1.drw .x1.drw 0 1 2 .x1.drw}`) |
+| R7 | every button the toolbar holds is refused while the other window is busy (the list read from the toolbar; the added button first) | green (the first commit built it) |
+| W2 | a REAL Waveforms window current (a session opened from a saved state, nothing simulated), opened after all the other rows: the main window's toolbar acts on the main window's sheet | green on the first commit's product; on this copy never red with the rule in, in every run of the suite on the display and with `--logdir` (more than three running on each) |
+
+Repairs of the suite: `clear_made` hides the Info window and never destroys it (that, and
+nothing of the product, stood the first shape of the suite: Tk's own error box with a
+grab); rows R3 and P7 wait for their form and for their restack with a bound (a watcher
+every 100 ms up to a bound, a second bound that closes a form nobody closed).
+
+Two refused presses that counted one sentence in one probe made after the first commit:
+looked at for a bounded time and NOT FOUND. Read: `ciw_echo` drops nothing and
+`bar_press_refused_say` has no branch that says nothing; nothing in the editor disables the
+menu bar's `Netlist` entry. In this suite no refused press was short of its sentence: row R1
+(the toolbar, then the menu bar), row R4 (the same button twice: two sentences), row R7
+(every button of the toolbar, one sentence each, asked after each press).
+
+### Mutants
+
+Each through `run_suites.sh`, the suite's last text; the mutant tool refuses a swap that is
+not exact in both directions, and after the last one all five were read back as out and
+`make -q -C src` answered 0.
+
+| mutant | display | `--logdir` |
+|---|---|---|
+| the takedown at a press that goes through dropped (Tcl) | R4 alone | R4 alone |
+| the takedown where no window is busy any more dropped (C; built with it, run, taken out, built again) | R5 alone | not run |
+| the call out of `toolbar_add` | N2 P2 P3 P4 P5 P8 P6 P7 R1 R2 R3 R4 R5 R6 R7 T1 T2 W1 W2 | the same and L1 L2 |
+| the test out of `::menu_invoke_logged` | N2 P1 P8 P6 R1 | the same and L2 |
+| the check after the call dropped | P8 R1 R2 R3 R4 R5 R7 | the same and L2 |
+
+So the two rows of the session log were seen red: L1 with the call out of `toolbar_add`, L2
+with each of the three.
+
+A slip on the way: the first shape of the mutant tool could not take the first mutant out
+again (its text was not unique in that direction) and the script went on, so three mutant
+runs and three repeats of the suite carried that mutant too. They are set aside
+(`tainted_*` in the records folder) and were made again; nothing of them is counted here.
+
+### Runs
+
+`make -C src` (serial): rc 0, every file compiled because the header moved; the warnings
+are five `const` qualifiers in files this change does not touch. `make -q -C src`: 0.
+
+The suite, its last text, each through `tests/headless/run_suites.sh` on a private display:
+
+| arm | verdict line |
+|---|---|
+| display | `PASS     | test_toolbar_own_window_2375 run 1/1  RESULT: ALL PASS (26 checks)` and one `skip:` line (L1, L2) |
+| `--logdir` | `PASS     | test_toolbar_own_window_2375 run 1/1  RESULT: ALL PASS (28 checks)` |
+| `--nogui` | `PASS     | test_toolbar_own_window_2375 run 1/1  RESULT: ALL PASS (2 checks)` and one `skip:` line (C1 to W2) |
+| display, a used test home (the suite of issue 2174 had just run in it) | `ALL PASS (26 checks)` (the text before the last two repairs of the suite) |
+
+On the product as the first commit left it: `RESULT: 2 FAILED (24 passed)`, R4 and R5.
+On the tree before the item: `RESULT: 23 FAILED (3 passed)`; green there the controls C1,
+P0, K1.
+
+The suites that read a refusal's line or the busy count, each alone:
+
+| suite | display | `--logdir` | `--nogui` |
+|---|---|---|---|
+| `test_refusal_line_comes_down_2174` | PASS 22 | PASS 22 | PASS 22 |
+| `test_way_down_busy_other_reason_2172` | PASS 27 | PASS 32 | PASS 18 |
+| `test_wait_marks_same_window_1963` | PASS 15 | PASS 15 | PASS 3 |
+
+The family of suites left over from the first commit's runs: what ran and what did not is
+in the builder's report of this change, not here (the queue was still at work when this was written).
+
+What the suite's first R6 taught: on the tree before the item it was GREEN, because the
+Info window (shown by a netlist of the wrong sheet that an earlier row's press made there)
+lay over the upper window, the pointer rested on it, and the press was made with the lower
+window current. The helper that walks into a drawing area hides the Info window first, and
+R6 reads which window is current before its press.

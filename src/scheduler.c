@@ -199,6 +199,15 @@ void statusmsg_front_paint(void)
  *     that window's busy count is 0 again (window_mark_free(), xinit.c: the dialog of the key
  *     or of the menu's command was closed, the wait of the feature ended) and where a way
  *     down is next entered in that window (descend_clear_error(), actions.c).
+ *   THE CAUSE `other` (issue 2375): the line of a press on a window's toolbar or menu bar that
+ *     was refused because ANOTHER window is busy with a command or holds a copy that rides the
+ *     pointer (bar_press_refused_say, xschem.tcl: the line stands in the window whose bar was
+ *     pressed, not in the busy one). The cause `command` does not fit it: that one is asked of
+ *     the busy window's own line, and it ends when the count of the line's own window is 0,
+ *     which the pressed window's is all along. This one ends where no window is busy and none
+ *     holds a copy any more (window_mark_free(), xinit.c, asked at the end of every event of a
+ *     drawing area and of every form) and where a press of that window's bars goes through
+ *     (bar_press_window, xschem.tcl: `xschem statusmsg -down other`).
  * The line comes down ONLY IF THE LINE STILL HELD IS THAT REFUSAL'S (the mark): a newer line
  * stays. Down means a blank line, as `xschem statusmsg` with no text writes it and as the
  * line of a refused Save comes down (save_readonly_clear, xschem.tcl). A tab that is not in
@@ -235,10 +244,11 @@ static int statusmsg_refusal_cause(const char *word)
   if(!strcmp(word, "down")) return STATUSMSG_REFUSAL_DOWN;
   if(!strcmp(word, "busy")) return STATUSMSG_REFUSAL_BUSY;
   if(!strcmp(word, "command")) return STATUSMSG_REFUSAL_COMMAND; /* issue 2172 */
+  if(!strcmp(word, "other")) return STATUSMSG_REFUSAL_OTHER; /* issue 2375 */
   /* a cause nobody ends would hold its line for good: the caller raises this */
   Tcl_ResetResult(interp);
   Tcl_AppendResult(interp, "xschem statusmsg: unknown cause \"", word,
-                   "\": must be autosave, down, busy or command", NULL);
+                   "\": must be autosave, down, busy, command or other", NULL);
   return 0;
 }
 
@@ -18365,12 +18375,12 @@ static int xschem_cmds_s(Tcl_Interp *interp, int argc, const char *argv[], int *
       const char *text;
       if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
       /* issue 2174: statusmsg -down <cause>
-       *   The cause of a refusal has ended (autosave, down, busy, command): in EVERY window and tab
+       *   The cause of a refusal has ended (autosave, down, busy, command, other): in EVERY window and tab
        *   whose status line still reads a refusal's line of that cause, the line comes down
        *   (statusmsg_refusal_down()); a newer line stays. Answers how many came down.
        * statusmsg -hold -refusal <cause> <text>
        *   The held line is a refusal's of that cause (statusmsg_refusal_mark()).
-       * A cause that is none of the four is a Tcl error that names them. */
+       * A cause that is none of these is a Tcl error that names them. */
       if(argc > 3 && !strcmp(argv[2], "-down")) {
         int i, n = 0, causes = statusmsg_refusal_cause(argv[3]);
         if(!causes) return TCL_ERROR;

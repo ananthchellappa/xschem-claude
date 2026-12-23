@@ -3345,6 +3345,38 @@ on the socket was empty too.
   the comment beside the call.** The mutant that took the call out of `toolbar_add` left row
   `N2-2375` green until the row read the call itself (`-command [list <callee> ...`); keep
   that text out of every comment.
+* **A suite never destroys the Info window (`.infotext`).** The editor keeps it for the whole
+  session, withdrawn, and a hand cannot destroy it; with it gone the next thing that names it
+  (the `<Unmap>` binding of every schematic toplevel, the next netlist's messages) raises
+  into Tk's error box, which holds a grab and stands the run to its bound. Hide it
+  (`wm withdraw .infotext`). A run that stands with nothing of the editor waiting: print
+  `grab current` and every toplevel's title from a deadman before looking anywhere else.
+* **A form is waited for with a bound, never met by one fixed timer.** `after 400 {...}` set
+  before the pointer's walk and before the form's own call answers `no form` on a loaded
+  machine with nothing wrong in the editor. Arm a watcher that looks every 100 ms for the
+  form's button, up to a bound, and a second bound that closes a form nobody closed (rows
+  `R3-2375`, `R5-2375`); the same for a restack after `raise` (row `P7-2375`).
+* **A row that presses every button of a bar presses a harmless one first.** While the rule
+  holds, each press is refused and runs nothing; where it does not (the tree before the
+  change, a mutant) the same loop would open the file chooser and start a run in the other
+  window. Row `R7-2375` presses its own added button first and presses no other where that
+  one was not refused.
+* **A line that an event of the editor takes down needs a row with NO event of the row's
+  own.** Rows `R4-2375` and `R5-2375` keep the pointer at rest on the toolbar: a walk into a
+  drawing area would write the pointer's readout over the line and the row would be green
+  with nothing taken down.
+* **The Info window can lie over a drawing area.** A netlist with messages shows it at the
+  screen's corner, over the upper window; a pointer warped "into that drawing area" then
+  rests on the Info window's text and the window stays not current. On the tree before the
+  change a press netlisted the other sheet where the row expected none, the Info window
+  stayed up, and a later row (`R6-2375`) was GREEN there because the press was made with the
+  wrong window current. The helper that walks into a drawing area hides the Info window
+  first, and the row reads which window is current before its press.
+* **A mutant tool checks its swap in both directions.** A take-out whose text was not unique
+  failed, the script went on, and the runs that followed carried that mutant beside their own.
+  Refuse a swap unless the text to replace is there once AND the text to put in is not there
+  at all; dry-check every mutant both ways before the first run; make the script say so
+  loudly when a take-out fails.
 
 ## 5. Registration, gates and flakes
 
