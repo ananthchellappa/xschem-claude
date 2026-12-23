@@ -24543,9 +24543,12 @@ proc menu_window_current {{win {}}} {
 ## THE SHORT LINE OF A REFUSED PRESS COMES DOWN WHEN IT HAS STOPPED BEING TRUE (the rule of
 ## issue 2174, with a cause of its own, `other`: the line stands in the window whose bar was
 ## pressed, and what it says is about ANOTHER window): here, where a press of this window's
-## bars goes through, and in the engine where no window is busy and none holds a copy any
-## more (window_mark_free(), src/xinit.c). It read `Not done: ...` after the same press had
-## worked, for as long as the pointer stayed on the bars.
+## bars goes through in a window that is itself free (no command under way in it, no copy in
+## its hand), and in the engine where no window is busy and none holds a copy any more
+## (window_mark_free(), src/xinit.c). It read `Not done: ...` after the same press had
+## worked, for as long as the pointer stayed on the bars. A press on the bars of the window
+## that IS busy, or that holds the copy, goes through as well (that window is the current
+## one) and takes no line down: what the other window's line says is still true.
 proc bar_press_window {topwin what} {
   set win [expr {$topwin eq {} ? {} : "$topwin.drw"}]
   menu_window_current $win
@@ -24553,8 +24556,11 @@ proc bar_press_window {topwin what} {
   set now [xschem get current_win_path]
   if {$now eq $own} {
     ## the short line a press refused here left in a status line (bar_press_refused_say) has
-    ## stopped being true: it comes down where a status line still reads it
-    catch {xschem statusmsg -down other}
+    ## stopped being true: it comes down where a status line still reads it. Not where this
+    ## window is the busy one or holds the copy: the line of the other window is then still true
+    catch {
+      if {[xschem get semaphore] == 0 && !([xschem get ui_state] & 64)} { xschem statusmsg -down other }
+    }
     return 1
   }
   bar_press_refused_say $own $now $what

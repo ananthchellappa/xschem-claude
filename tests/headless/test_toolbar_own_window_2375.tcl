@@ -24,7 +24,9 @@
 ##    once the other window is free the same press works. With a form of the other window up.
 ##    The short line on the pressed window's status line: it stays while the other window is
 ##    busy, and comes down when a press of this window's bars goes through and when the other
-##    window is free again with no press at all. `Run simulation` pressed from the other
+##    window is free again with no press at all; a press on the BUSY window's own bars leaves
+##    it; with a copy in hand in the other window it stands while the copy rides the pointer
+##    and comes down when the copy is put down or given up. `Run simulation` pressed from the other
 ##    window's drawing area stops THIS window's run (a stand-in command; no simulator). Every
 ##    button the toolbar holds is refused while the other window is busy.
 ## S  the status bar's GRID entry of a window that is not the current one: a pointer that
@@ -497,6 +499,62 @@ if {[said_count {nothing was done}] != $k + 1 || $::probe ne {}} {
 xschem set semaphore 0
 check "R7-2375 EVERY BUTTON THE TOOLBAR HOLDS IS REFUSED WHILE THE OTHER WINDOW IS BUSY (the list read from the toolbar itself): each says one sentence and runs nothing: the other window stays current, no file is written and no netlist made" \
   [list [expr {$pressed > 5}] $notref [expr {[md5 $FA] eq $ma0}] [expr {[md5 $FB] eq $mb0}] [made] [cur]] [list 1 {} 1 1 {} $WB]
+
+# ── a press on the BUSY window's own bars leaves the other window's line ──
+# the upper window's Search form up; the press on this window's toolbar is refused (its
+# line); the added button on the upper window's OWN toolbar goes through there (that window
+# is the current one), and this window's line still reads `Not done`: what it says is still
+# true, and the press here once more is refused again
+set ::r8 {no form}
+into $WB
+with_search_form {
+  set ::probe {}
+  set b [down_to_button . Probe2375] ; click_widget $b
+  set l1 [notdone .]
+  set n1 [said_count {Probe 2375: nothing was done. A command is under way in the other window}]
+  $::TB.toolbar.bProbe2375 invoke ; update
+  set p1 $::probe ; set l2 [notdone .]
+  set ::probe {} ; click_widget $b
+  set ::r8 [list $l1 $p1 $l2 $::probe [expr {[said_count {Probe 2375: nothing was done. A command is under way in the other window}] - $n1}] [notdone .]]
+  catch {.dialog.but.cancel invoke}
+}
+# the same with a copy in hand in the upper window: its own toolbar pressed, the copy still in hand
+xschem new_schematic switch $WB ; xschem unselect_all ; xschem select instance RB ; update
+into $WB ; xschem callback $WB 2 [expr {[winfo width $WB]/2 + 30}] [expr {[winfo height $WB]/2}] 99 0 0 0 ; update
+set ::probe {} ; set b [down_to_button . Probe2375] ; click_widget $b
+set r8c [list [expr {([xschem get ui_state] & 64) != 0}] $::probe [notdone .]]
+$TB.toolbar.bProbe2375 invoke ; update
+lappend r8c $::probe [notdone .] [expr {([xschem get ui_state] & 64) != 0}]
+xschem callback $WB 2 [expr {[winfo width $WB]/2 + 30}] [expr {[winfo height $WB]/2}] 65307 0 0 0 ; update
+xschem unselect_all
+check "R8-2375 A PRESS ON THE BUSY WINDOW'S OWN TOOLBAR LEAVES THE OTHER WINDOW'S LINE: the upper window's Search form up, the press here refused and this window's line reads `Not done`; the added button on the upper window's own toolbar runs there, and this window's line STILL reads `Not done`; the press here once more is refused with one sentence more. The same with a copy in hand in the upper window: its own toolbar pressed, the copy still in hand, this window's line still reads `Not done`" \
+  [list $::r8 $r8c] [list [list 1 [list $WB] 1 {} 1 1] [list 1 {} 1 [list $WB] 1 1]]
+
+# ── the copy case of the line's coming down ──
+# a copy in hand in the upper window, the press here refused; the pointer straight back into
+# the upper window's drawing area, the copy riding it: the line still stands (read at once);
+# the copy put down by a click there, then (a second copy) given up with Escape: each time
+# this window's line comes down with no press here
+set r9 {}
+foreach way {put-down Escape} {
+  xschem new_schematic switch $WB ; xschem unselect_all ; xschem select instance RB ; update
+  set n0 [xschem get instances]
+  into $WB ; xschem callback $WB 2 [expr {[winfo width $WB]/2 + 30}] [expr {[winfo height $WB]/2}] 99 0 0 0 ; update
+  set ::probe {} ; set b [down_to_button . Probe2375] ; click_widget $b
+  set l1 [notdone .]
+  into $WB
+  set l2 [list [expr {([xschem get ui_state] & 64) != 0}] [notdone .]]
+  if {$way eq {put-down}} {
+    click_widget $WB
+  } else {
+    xschem callback $WB 2 [expr {[winfo pointerx .] - [winfo rootx $WB]}] [expr {[winfo pointery .] - [winfo rooty $WB]}] 65307 0 0 0 ; update
+  }
+  update
+  lappend r9 [list $way $::probe $l1 $l2 [expr {([xschem get ui_state] & 64) != 0}] [expr {[xschem get instances] - $n0}] [notdone .] [cur]]
+}
+xschem new_schematic switch $WB ; xschem unselect_all
+check "R9-2375 A COPY IN HAND IN THE OTHER WINDOW AND THE LINE: the press here is refused and this window's line reads `Not done`; the pointer straight back into the other window's drawing area, the copy riding it: the line still reads it; the copy put down there by a click (that sheet holds one device more): the line comes down with no press here; a second copy given up with Escape (no device more): the line comes down" \
+  $r9 [list [list put-down {} 1 {1 1} 0 1 0 $WB] [list Escape {} 1 {1 1} 0 0 0 $WB]]
 
 # ── K: what stays ──
 xschem new_schematic switch $WA ; xschem unselect_all ; xschem select_all ; update

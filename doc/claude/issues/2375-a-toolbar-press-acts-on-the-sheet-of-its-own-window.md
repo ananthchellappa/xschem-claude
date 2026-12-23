@@ -71,15 +71,28 @@ write the current window's own setting.
     `Not done: put the copy down in the other window ('sheetB.sch') or press Escape there, then press again (Probe 2375)`
   The first words are the button's own name (its tip) or the entry's label; `sheetB.sch` is
   the sheet of the window that stayed current; a Waveforms window is named `the Waveforms
-  window`. After the other window is free the same press works.
+  window` (seen with a real one as the other window: the sentence whole in the Command
+  window and short in the status line. At rest that window is not busy and lets the press
+  through, so it was marked busy by hand for the reading; no row reads this wording).
+  After the other window is free the same press works.
 - **The short line comes down when it has stopped being true** (the rule of issue 2174, with
   a cause of its own, `other`). It read `Not done: ...` on the pressed window's status line
   after the same press had worked, for as long as the pointer stayed on the bars. Now it
-  comes down when a press of that window's bars goes through, and when no window is busy
-  with a command and none holds a copy any more, with no press at all (asked in the engine
-  where a window gives its busy count back: the end of a form, of a wait, of every event of
-  a drawing area). While the other window stays busy the line stands. A newer line is never
-  taken down. The whole sentence stays in the Command window.
+  comes down in two places. One: when no window is busy with a command and none holds a
+  copy any more, with no press at all (asked in the engine where a window gives its busy
+  count back: the end of a form, of a wait, of every event of a drawing area), so at the
+  form's close, at the copy put down and at the copy given up with Escape. Two: when a
+  press goes through on the bars of a window that is itself free (no command under way in
+  it, no copy in its hand). A press on the bars of the window that IS busy, or that holds
+  the copy, goes through there as before and takes no line down. How long the line stands
+  until then:
+  - a command under way in the other window: the line stands, as long as the command;
+  - a copy in hand in the other window: the line lives for its hold (the time every held
+    line of the status line has); after it the pointer's readout takes the line's place at
+    the next move of the pointer along this window's bars, the copy still in hand. That is
+    the status line's own way with a held line, not made here. The next press says the
+    sentence again.
+  A newer line is never taken down. The whole sentence stays in the Command window.
 - **The snap and grid entries write into their own window.** With their window current
   they do as before. With another window current, a pointer that only crossed an entry
   writes nothing and changes no window; a value the designer typed (the entry holds the
@@ -105,8 +118,14 @@ write the current window's own setting.
   1366 pixels and wider the short form was whole.
 - The short line comes down by an event of the editor. A busy mark that code takes off by
   hand (`xschem set semaphore`, as a suite does) is seen at the next event of a drawing
-  area or the next press of the window's bars, not at once. With three windows, a press
-  that goes through in one takes down such a line in every window.
+  area or the next press on a free window's bars, not at once.
+- With more windows than two, one press takes a line down that still has a window busy
+  behind it: a tab's form waits, a new tab is brought in front beside it (the tab row's
+  ` + `) and is the current one and free, and a press on the main toolbar goes through in
+  the new tab. The line a refused press left in a separate window comes down then, with the
+  first tab's form still up. That line had stopped being true when the new tab came in
+  front (the same press in the separate window works from then on), so what goes is a line
+  that was already untrue; it had stood late, not wrong.
 - The third wording (neither a command nor a copy in the other window) carries no cause:
   its line stands until something else is said there.
 - The short form shows a sheet's name with `(`, `)` and `/` in the place of braces and of a
@@ -142,8 +161,10 @@ write the current window's own setting.
 `tests/headless/test_toolbar_own_window_2375.tcl`: N (every arm), C (one window alone),
 P (a real pointer, two windows: the four roads above), S (the grid entry), R (the refusals
 and the same press once the other window is free; the short line that stays while the other
-window is busy and comes down after; `Run simulation` as the stop of its own window's run,
-with a stand-in command; every button the toolbar holds, read from the toolbar), K (what
+window is busy and comes down after; the line that stays at a press on the busy window's
+own toolbar, and at one on the toolbar of the window that holds the copy; the copy put down
+and the copy given up; `Run simulation` as the stop of its own window's run, with a
+stand-in command; every button the toolbar holds, read from the toolbar), K (what
 stays), L (the session log, with `--logdir`), T (tabs), W (a window marked as a Waveforms
 window is current; then a real one, a session opened from a saved state with nothing
 simulated).

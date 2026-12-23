@@ -14,7 +14,7 @@ bindings of the status bar's snap and grid entries), `::menu_invoke_logged`
 
 With two windows, a press on a toolbar button, or on `Netlist` or `Simulate` in the menu
 bar, acted on the OTHER window's sheet when the pointer reached the button without crossing
-this window's drawing area (report `report15_O5p2.md`, finding F1). The current window
+this window's drawing area. The current window
 follows the pointer onto a drawing area only (`handle_window_switching()`, with
 `mouse_follows_focus` on, the default); every button `toolbar_add` makes ran its command as
 it was, and so did the two command entries `build_widgets` puts on the menu bar. Only the
@@ -153,9 +153,10 @@ The list is the nearest half of the registered suites that name `toolbar_add`,
 fences (`test_startup_quiz`, `test_selflog_grep_guard`, `test_home_isolation`,
 `test_issue_stamp`, `test_registered_banner_1626`, `test_no_untitled_litter`). The other
 half of that family, the `--logdir` arm of the families and a start of the new suite in a
-used test home were NOT run when this receipt was written (the machine's load held every
-start at the guard for minutes); what ran after it is in the builder's report. No family
-suite was run on the untouched tree: none of those that ran was red.
+used test home were NOT run when this section was written (the machine's load held every
+start at the guard for minutes); what ran after it is in the family's whole table, in this
+file's last section. No family suite was run on the untouched tree: none of those that ran
+was red.
 
 `git status --short` after the runs: the seven changed files and the three new ones of this
 change, nothing else. No file ending in `~.sch` in the tree outside the suites' scratch
@@ -324,11 +325,151 @@ The suites that read a refusal's line or the busy count, each alone:
 | `test_way_down_busy_other_reason_2172` | PASS 27 | PASS 32 | PASS 18 |
 | `test_wait_marks_same_window_1963` | PASS 15 | PASS 15 | PASS 3 |
 
-The family of suites left over from the first commit's runs: what ran and what did not is
-in the builder's report of this change, not here (the queue was still at work when this was written).
+The family of suites left over from the first commit's runs: every run of it is in the
+family's whole table, in this file's last section (the queue was still at work when this
+section was written).
 
 What the suite's first R6 taught: on the tree before the item it was GREEN, because the
 Info window (shown by a netlist of the wrong sheet that an earlier row's press made there)
 lay over the upper window, the pointer rested on it, and the press was made with the lower
 window current. The helper that walks into a drawing area hides the Info window first, and
 R6 reads which window is current before its press.
+
+## A press on the busy window's own bars leaves the line; the copy case's row; the family's whole table (on top of the second commit)
+
+Tcl only, no C: `make -q -C src` answers 0 before and after.
+
+**Proc changed**: `bar_press_window` (`src/xschem.tcl`): one test before its takedown.
+**Suite changed**: `tests/headless/test_toolbar_own_window_2375.tcl` (rows R8 and R9 new).
+
+### What was seen and what changed
+
+`bar_press_window` took the short line of a refused press down (`xschem statusmsg -down
+other`, every window's) whenever the window of the press was the current one. A press on
+the bars of the window that IS busy goes through too (that window is the current one), so
+it took down the other window's `Not done` line while the form was still up, and the same
+with a copy in hand and a press on the toolbar of the window that held it. Nothing was
+lost by it (no file, no log line; the next press said the sentence again), but the line
+went while it was still true.
+
+Now the takedown at a press is made only where the window of the press has no count raised
+and holds no copy (`xschem get semaphore`, `ui_state` and its copy bit). The engine's
+takedown (`window_mark_free()`: no window busy and none with a copy in hand) is as it was:
+the form's close, the copy put down and the copy given up take the line down at once, with
+no press.
+
+What the line does with a COPY in hand in the other window, said as it is in the issue
+file: it lives for its hold, then the pointer's readout takes its place at the next move
+of the pointer along the pressed window's bars. With a command under way there it stands.
+That difference is the status line's own (a held line whose hold has run out gives way to
+the readout), not made by this change and not changed by it.
+
+### Rows
+
+| row | what it holds | on the second commit's product |
+|---|---|---|
+| R8 | the other window's Search form up, the press here refused, this window's line reads `Not done`; the added button on the BUSY window's own toolbar runs there and this window's line still reads `Not done`; the press here once more: one sentence more. The same with a copy in hand in the other window and a press on that window's toolbar | red: `{{1 .x1.drw 0 {} 1 1} {1 {} 1 .x1.drw 0 1}}`, the line gone after the press on the busy window's own toolbar, in both halves |
+| R9 | a copy in hand in the other window, the press here refused; the pointer straight back into that window's drawing area with the copy riding it: the line still reads `Not done`; the copy put down by a click (one device more): the line comes down with no press here; a second copy given up with Escape (no device more): the line comes down | green (the second commit built it; no row read it) |
+
+With both rows in and the second commit's product: `RESULT: 1 FAILED (27 passed)`, R8.
+
+### Mutants
+
+Each through `run_suites.sh`. The tool refuses a swap that is not exact in both directions
+(the text to take out occurs once, the text to put in not at all); both were read back as
+out, `git diff --stat src/xinit.c` was empty and `make -q -C src` answered 0 after.
+
+| mutant | display | `--logdir` |
+|---|---|---|
+| the new test in `bar_press_window` always true (Tcl) | R8 alone | R8 alone |
+| the engine's loop no longer asks for a copy in hand (C: `window_mark_free()`; built with it, run, put back, built again) | R9 alone: `{1 0}` in the place of `{1 1}` in both halves, the line gone at the first motion of the copy | not run |
+
+After the C mutant was put back and the program built again, the first run was the suite
+on the display: `ALL PASS`, row R5 with it.
+
+### Runs
+
+Each through `tests/headless/run_suites.sh` on a private display, one start at a time:
+
+| suite | display | `--logdir` | `--nogui` |
+|---|---|---|---|
+| `test_toolbar_own_window_2375` | `ALL PASS (28 checks)` and one `skip:` line (L1, L2) | `ALL PASS (30 checks)` | `ALL PASS (2 checks)` and one `skip:` line (C1 to W2) |
+| `test_refusal_line_comes_down_2174` | `ALL PASS (22 checks)` | `ALL PASS (22 checks)` | `ALL PASS (22 checks)` |
+
+The case of more windows than two, as the issue file's Limits say it, was made once more
+on this product with a probe (a tab's Search form up; the press on a separate window
+refused, its line reads `Not done`; the tab row's ` + ` brings a new tab in front, current
+and free; the added button on the main toolbar runs in the new tab and the separate
+window's line comes down; the same button on the separate window then RUNS there, the
+first tab's form still up): the line that went had stopped being true.
+
+No family suite was run again for this change: it adds one test in Tcl in front of a
+takedown the second commit's runs had exercised, and the rows that read that takedown (R4,
+R5, the suite of issue 2174) are green above. The fences were, with `--nogui`, on this
+product: `test_startup_quiz` PASS 855, `test_issue_stamp` PASS 102,
+`test_selflog_grep_guard` PASS 394, `test_home_isolation` PASS 123,
+`test_registered_banner_1626` PASS 10 (they are not in the table below, which ends with
+the second commit).
+
+### The family's whole table
+
+Every run of a family suite or a fence made for the three changes of this file, each alone
+through `tests/headless/run_suites.sh` on a private display: `PASS` with its check count;
+`self-skip`: the suite says it needs a display; `-`: not run on that arm. The figure in
+brackets is the product the run was made on: (1) the first commit's, (2) the second
+commit's. Two runs of one suite on one arm are two runs, made at different times.
+
+| suite | display | `--logdir` | `--nogui` |
+|---|---|---|---|
+| `test_startup_quiz` | PASS 940 (1), PASS 940 (2) | PASS 940 (2) | PASS 855 (1), PASS 855 (2) |
+| `test_issue_stamp` | PASS 102 (1) | PASS 102 (2) | PASS 102 (1), PASS 102 (2) |
+| `test_home_isolation` | PASS 123 (1) | PASS 123 (2) | PASS 123 (1), PASS 123 (2) |
+| `test_selflog_grep_guard` | PASS 394 (1) | PASS 398 (2) | PASS 394 (1), PASS 394 (2) |
+| `test_registered_banner_1626` | PASS 10 (1) | PASS 10 (2) | PASS 10 (1), PASS 10 (2) |
+| `test_no_untitled_litter` | PASS 31 (1) | PASS 31 (2) | PASS 30 (1), PASS 30 (2) |
+| `test_insert_text_while_a_form_waits_2349` | PASS 13 (1), PASS 13 (2) | PASS 14 (1), PASS 14 (1) | PASS 3 (1) |
+| `test_close_other_window_1720` | PASS 137 (1) | PASS 137 (2) | self-skip (1) |
+| `test_tab_menu_save_names_its_tab_2344` | PASS 34 (1) | PASS 34 (2) | PASS 0 (1) |
+| `test_window_line_at_change_of_front_2313` | PASS 74 (1), PASS 74 (2) | PASS 74 (1) | PASS 0 (1) |
+| `test_replay_holds_editor_simulate_and_netlist_2298` | PASS 13 (1) | PASS 13 (1) | PASS 2 (1) |
+| `test_window_to_look_at_writes_no_line_2374` | PASS 28 (1) | PASS 28 (1) | PASS 5 (1) |
+| `test_edited_sheets_say_it_1950` | - | PASS 33 (2) | PASS 12 (1) |
+| `test_file_doors_ask_1959` | - | PASS 66 (2) | PASS 16 (1) |
+| `test_save_unwritable_says_1960` | - | PASS 18 (2) | PASS 10 (1) |
+| `test_discard_removes_autosave_1980` | - | PASS 41 (2) | PASS 17 (1) |
+| `test_thing_in_hand_given_up_by_u_2117` | - | PASS 36 (2) | PASS 2 (1) |
+| `test_put_down_selects_2303` | - | PASS 431 (2) | PASS 27 (1) |
+| `test_menu_tick_value_in_log_2327` | PASS 40 (1) | PASS 43 (2) | PASS 6 (1) |
+| `test_netlist_log` | - | PASS (2) | PASS (1) |
+| `test_selflog_output` | - | PASS 90 (2) | self-skip (1) |
+| `test_ase_saved_results_1705` | - | PASS 98 (2) | PASS 85 (1) |
+| `test_ase_find_var_1909` | PASS 296 (2) | PASS 303 (1) | PASS 184 (2) |
+| `test_ase_notice_asked_at_netlist_2126` | PASS 10 (2) | PASS 10 (1) | PASS 2 (2) |
+| `test_ctrl_w_asks_while_simulate_runs_2308` | PASS 33 (2) | PASS 36 (1) | PASS 3 (2) |
+| `test_drag_abort_backup_1716` | PASS 113 (2) | PASS 114 (1) | PASS 75 (2) |
+| `test_form_opened_again_2368` | PASS 22 (2) | PASS 22 (1) | PASS 4 (2) |
+| `test_form_own_answer_2369` | PASS 48 (2) | PASS 48 (1) | PASS 4 (2) |
+| `test_run_key_log_line_2125` | PASS 1 (2) | PASS 16 (2) | PASS 1 (2) |
+| `test_netlist_holds_window_1924` | PASS 133 (2) | PASS 133 (2) | PASS 17 (2) |
+| `test_simulate_no_terminal_said_2061` | PASS 28 (2) | PASS 30 (2) | PASS 26 (2) |
+| `test_key_setting_value_in_log_2327` | PASS 42 (2) | PASS 44 (2) | PASS 2 (2) |
+| `test_one_level_netlist_says_it_2094` | PASS 25 (2) | PASS 25 (2) | PASS 15 (2) |
+| `test_headless_guards_xarm_1492` | PASS 8 (2) | PASS 8 (2) | self-skip (2) |
+| `test_op_annot` | PASS 493 (2) | PASS 494 (2) | PASS 486 (2) |
+| `test_own_deselect_line_2278` | PASS 9 (2) | PASS 38 (2) | PASS 9 (2) |
+| `test_rdw_window_1245` | PASS 274 (2) | PASS 274 (2) | PASS 216 (2) |
+| `test_terminal_doors_no_terminal_said_2159` | PASS 25 (2) | PASS 27 (2) | PASS 14 (2) |
+| `test_terminal_setting_unread_says_one_sentence_2215` | PASS 13 (2) | PASS 15 (2) | PASS 10 (2) |
+| `test_viewjob_silence` | PASS 31 (2) | PASS 31 (2) | self-skip (2) |
+| `test_wave_grid` | PASS 782 (2) | PASS 782 (2) | PASS 525 (2) |
+| `test_wave_viewer` | PASS 538 (2) | PASS 541 (2) | PASS 59 (2) |
+
+Read off this table: display 36 runs, 36 PASS; `--logdir` 43 runs, 43 PASS; `--nogui` 48 runs, 44 PASS and 4 self-skip. No run was other than PASS or
+self-skip. Three of these suites (`test_one_level_netlist_says_it_2094`, `test_op_annot`,
+`test_wave_viewer`) start the simulator by themselves; none was started by hand.
+
+Beside the table, on the second commit's product: the item's own suite in a used test home
+(the suite of issue 2174 had just run in it): `ALL PASS (26 checks)`; the suite of issue
+2174 once more on the three arms: `ALL PASS (22 checks)` each; the second commit's C
+mutant with `--logdir`: R5 alone red. On the first commit's product: the item's own suite
+with `--logdir`, a second time: `ALL PASS (23 checks)`.
