@@ -153,6 +153,9 @@ proc slickprop::gfx_schema {type} {
   set pdir    [dict create tok dir          label {Direction} widget enum \
                  choices [dict create input in output out inout inout]]
   set pshow   [dict create tok show_pinname label {Show name} widget bool on true]
+  # issue 2389: the tick of a pin that owns its name (pin_name_overbar(), src/draw.c): its
+  # name is drawn without a leading underscore and with a bar above
+  set pover   [dict create tok overbar      label {Overbar}   widget bool on true]
   set psize   [dict create tok name_size    label {Text size} widget num]
   set pfont   [dict create tok name_font    label {Font}      widget string width 16]
   # offset/rot/flip use the string widget so an explicit 0 is preserved verbatim (num would
@@ -165,6 +168,7 @@ proc slickprop::gfx_schema {type} {
   set hname   [dict create tok name         hide 1 widget string]
   set hdir    [dict create tok dir          hide 1 widget string]
   set hshow   [dict create tok show_pinname hide 1 widget string]
+  set hover   [dict create tok overbar      hide 1 widget string]
   set hsize   [dict create tok name_size    hide 1 widget string]
   set hfont   [dict create tok name_font    hide 1 widget string]
   set hdx     [dict create tok name_dx      hide 1 widget string]
@@ -172,8 +176,8 @@ proc slickprop::gfx_schema {type} {
   set hrot    [dict create tok name_rot     hide 1 widget string]
   set hflip   [dict create tok name_flip    hide 1 widget string]
   switch -- $type {
-    pin     { return [list $pname $pdir $pshow  $hsize $hfont $hdx $hdy $hrot $hflip] }
-    pinname { return [list $psize $pfont $pdx $pdy $prot $pflip  $hname $hdir $hshow] }
+    pin     { return [list $pname $pdir $pshow $pover  $hsize $hfont $hdx $hdy $hrot $hflip] }
+    pinname { return [list $psize $pfont $pdx $pdy $prot $pflip  $hname $hdir $hshow $hover] }
     rect - rectangle - xRECT { return [list $dash $fill $ellipse] }
     line - LINE              { return [list $dash $bus] }
     poly - polygon - POLYGON { return [list $dash $fill $bezier $bus] }

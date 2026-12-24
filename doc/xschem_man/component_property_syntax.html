@@ -143,6 +143,9 @@ name="mchanged_name" model=\"nmos\" w="20u" l="3u" m="10"
    without that underscore and with a bar above it, the usual way of writing an active-low signal.
    <kbd>lab=_RESET</kbd> is shown as RESET under a bar. In a list of names only the members that begin
    with an underscore get the bar: <kbd>lab=name1,_name2,name3</kbd> shows the bar over name2 alone.
+   Such a list is one label where it is typed into the name field of the label's property form; the
+   Add Wire Label form takes a comma as the end of a name and makes one label of each member, each
+   with the form's <kbd>Overbar</kbd> box.
    For a bus the bar lies over the name and not over the range: <kbd>lab=_data[3:0]</kbd>.
    A name that does not begin with an underscore is drawn as it is.<br>
    Only the drawing changes: the net keeps its name, underscore included, in every netlist.<br>
@@ -151,7 +154,10 @@ name="mchanged_name" model=\"nmos\" w="20u" l="3u" m="10"
    <kbd>set overbar_default 1</kbd> in the xschemrc makes it start ticked.<br>
    A text of a symbol that shows a pin's name takes the same attribute (<kbd>overbar=true</kbd> in the
    text's own attributes), and <kbd>Symbol-&gt;Make symbol from schematic</kbd> carries it there from the
-   schematic's pins, so the instances of the block show the bar as well.<br>
+   schematic's pins, so the instances of the block show the bar as well. In a symbol's window the
+   property form of a pin (key <kbd>q</kbd>) has the <kbd>Overbar</kbd> box too. Adding pins to an
+   existing symbol (the answer Modify) leaves the pins it already has as they are and names the
+   pins whose box differs from the schematic's.<br>
    In the picture: each label and pin on the left has the box ticked, its twin on the right has not.</p>
   <img src="overbar.png">
   <li><kbd>attach</kbd></li>

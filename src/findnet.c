@@ -544,6 +544,7 @@ static void find_closest_text(double mx, double my, int override_lock)
               xctx->text[i].hcenter, xctx->text[i].vcenter,
              xctx->text[i].x0, xctx->text[i].y0,
              &xx1, &yy1, &xx2, &yy2, &tmp, &dtmp);
+   overbar_grow_text(i, estr, rot, &xx1, &yy1); /* issue 2389: a click on the bar's row too */
    my_free(_ALLOC_ID_, &estr);
    #if HAS_CAIRO==1
    if(customfont) {

@@ -374,6 +374,7 @@ static int edit_rect_property(int x)
   int drw = 0;
   int pin_full_redraw = 0; /* a pin's name view is a separate object -> full redraw */
   char olddir[40];         /* pin direction before the edit (to detect re-orient) */
+  int oldob = 0;           /* issue 2389: the pin's Overbar tick before the edit */
   const char *attr;
   int preserve, modified = 0;
   char *oldprop=NULL;
@@ -412,8 +413,10 @@ static int edit_rect_property(int x)
       c = xctx->sel_array[i].col;
       n = xctx->sel_array[i].n;
       olddir[0] = '\0';
-      if(c == PINLAYER) /* capture old dir (own prop) before it is overwritten below */
+      if(c == PINLAYER) { /* capture old dir (own prop) before it is overwritten below */
+        oldob = pin_name_overbar(xctx->rect[c][n].prop_ptr);
         my_snprintf(olddir, S(olddir), "%s", get_tok_value(xctx->rect[c][n].prop_ptr, "dir", 0));
+      }
       oldbus = xctx->rect[c][n].bus;
       if(oldprop && preserve == 1) {
         set_different_token(&xctx->rect[c][n].prop_ptr, (char *) tclgetvar("tctx::retval"), oldprop);
@@ -434,6 +437,7 @@ static int edit_rect_property(int x)
       if(c == PINLAYER) {
         if(strcmp(olddir, get_tok_value(xctx->rect[c][n].prop_ptr, "dir", 0))) pin_reorient(n);
         pin_view_apply(n); /* create/delete the view per show_pinname, then sync it */
+        pin_overbar_to_text(n, oldob); /* issue 2389: a pin whose name is a text of the symbol */
         pin_full_redraw = 1;
       }
 

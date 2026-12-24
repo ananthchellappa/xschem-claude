@@ -33,6 +33,11 @@ begins with an underscore is then drawn without the underscore and with a bar ab
 Only the picture changes. The net is still `_RESET` in the netlist, in the Waveforms window, in
 Find and in the name field of the forms, so nothing downstream has to know about it.
 
+A list such as `name1,_name2,name3` is ONE label where you type it into the name field of the
+label's property form (the key `q`). The create form (Add Wire Label) takes a comma as the end
+of a name, as it always did: there the same line makes three labels, each with the form's
+tick, and the one named `_name2` shows its bar.
+
 The create form remembers the box: the next label comes up as you left it, also after the form
 was closed. In a new session it is empty; put `set overbar_default 1` into your xschemrc if you
 want it ticked from the start.
@@ -40,7 +45,10 @@ want it ticked from the start.
 On a block: make the symbol from the schematic (Symbol, Make symbol from schematic) and the
 names of the ticked pins carry the bar on every instance of the block. The symbol's text that
 shows the pin's name holds `overbar=true`; you can also type that attribute on such a text by
-hand.
+hand, or open the symbol and tick `Overbar` in the form of the pin (the key `q` on the pin).
+If you tick a pin of the schematic later and answer Modify, the symbol's pin keeps what it
+had: Modify tells you which pins differ, and you either tick them in the symbol or make the
+symbol again with Replace.
 
 The bar is in the PNG, SVG, PostScript and PDF exports too. Without the tick nothing changes:
 an underscore stays an underscore.

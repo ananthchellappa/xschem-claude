@@ -595,14 +595,137 @@ int pin_name_overbar(const char *prop)
 
 /* The vector font's bar over the columns [c1, c2) of a line whose cell begins at (x, yy): its
  * two ends before the text's rotation, in the coordinates the glyph strokes are computed in.
- * The capitals of that font reach up to 5 units under the cell's top; the bar runs 1 unit
- * under the top, so it clears them and stays inside the cell, which is the text's box. */
+ * The capitals, the digits and the tall small letters of that font (b d f h k l t) all begin
+ * OVERBAR_VEC_TOP units under the cell's top (the strokes of src/systemlib/font.sch). A bar
+ * inside the cell lies on them as soon as the strokes are a few pixels wide, so the bar runs
+ * ABOVE the cell: OVERBAR_VEC_RISE units over its top; the white between the bar and the
+ * capitals is then about a fifth of a capital's height. The box of such a text is made
+ * taller by OVERBAR_VEC_STRIP units for it (overbar_grow_box()); in a line that is not the
+ * first the bar lies in the white the line above leaves under its letters. */
+#define OVERBAR_VEC_TOP 5.0
+#define OVERBAR_VEC_RISE 3.0
+#define OVERBAR_VEC_STRIP 8.0
 void overbar_vector_bar(int c1, int c2, double xscale, double yscale, double x, double yy,
                         double *bx1, double *by1, double *bx2, double *by2)
 {
   *bx1 = c1 * (FONTWIDTH + FONTWHITESPACE) * xscale + x;
   *bx2 = (c2 * (FONTWIDTH + FONTWHITESPACE) - FONTWHITESPACE) * xscale + x;
-  *by1 = *by2 = 1.0 * yscale + yy;
+  *by1 = *by2 = -OVERBAR_VEC_RISE * yscale + yy;
+}
+
+#if HAS_CAIRO==1
+/* The bar's two measures in pixels at a font of `size` pixels: its thickness (`weight` of the
+ * size) and the clear rows between it and the letters, one pixel at least each. */
+static void overbar_px(double size, double weight, double *lw, double *gap)
+{
+  *lw = floor(size * weight + 0.5);
+  if(*lw < 1.0) *lw = 1.0;
+  *gap = floor(size * 0.09 + 0.5);
+  if(*gap < 1.0) *gap = 1.0;
+}
+#endif
+
+/* The box of a text that carries the tick, for a site that MEASURES one: the box the
+ * selection, the pointer's outline and a thing in hand are drawn with, the box a click is
+ * tested against, the box an instance keeps. `typed` is the text before the rule, x1 and y1
+ * the low corner of the ordered box text_bbox() gave for it at `xscale`, `yscale` and the
+ * turn `rot`. Where the text's first line carries a bar, the box is made taller on the side of
+ * the letters' tops (the low y of a level text, the low x of one turned by a quarter), so
+ * that the bar lies inside it and as many clear rows lie between the bar and the box's edge
+ * as between the bar and the letters. An outline drawn round a barred name would else lie on
+ * the bar, and the two could not be told apart. The bar is set on whole pixels
+ * (cairo_draw_overbars()), so the strip is counted in pixels of the zoom as it is now:
+ * overbar_boxes_sync() measures the boxes that instances keep again when the zoom changes.
+ * The font is the one text_bbox() has just measured with: call this right after it, before
+ * a custom font is given back. */
+void overbar_grow_box(const char *typed, double xscale, double yscale, short rot,
+                      double *x1, double *y1)
+{
+  char *o;
+  int *sp = NULL;
+  int n = 0, eol;
+  double extra = 0.0;
+  const char *nl;
+
+  if(!typed || !strchr(typed, '_')) return;
+  o = overbar_split(typed, &sp, &n);
+  nl = o ? strchr(o, '\n') : NULL;
+  eol = nl ? (int)(nl - o) : (o ? (int)strlen(o) : 0);
+  if(n && sp[0] < eol) {
+#if HAS_CAIRO==1
+    if(xctx->cairo_ctx) {
+      cairo_t *c = xctx->cairo_ctx;
+      cairo_text_extents_t ext;
+      cairo_font_extents_t fext;
+      cairo_font_face_t *face;
+      double size, tall, lw, gap, far, weight = 0.07;
+      int i;
+      char keep;
+
+      size = xscale * 52. * cairo_font_scale * xctx->mooz;
+      if(size >= 3.0 && size <= 1600) {              /* the sizes draw_string_cairo() draws */
+        cairo_set_font_size(c, size);
+        cairo_font_extents(c, &fext);
+        face = cairo_get_font_face(c);
+        if(face && cairo_font_face_get_type(face) == CAIRO_FONT_TYPE_TOY &&
+           cairo_toy_font_face_get_weight(face) == CAIRO_FONT_WEIGHT_BOLD) weight = 0.11;
+        cairo_text_extents(c, "X", &ext);
+        tall = -ext.y_bearing;
+        for(i = 0; i < n && sp[2 * i] < eol; ++i) {
+          keep = o[sp[2 * i + 1]]; o[sp[2 * i + 1]] = '\0';
+          cairo_text_extents(c, o + sp[2 * i], &ext);
+          o[sp[2 * i + 1]] = keep;
+          if(-ext.y_bearing > tall) tall = -ext.y_bearing;
+        }
+        overbar_px(size, weight, &lw, &gap);
+        /* the bar's far edge lies at most this high above the base line: the row that holds
+         * the ink's top, the clear rows, the bar; and never more than two rows above the
+         * line's own box (the limit cairo_draw_overbars() keeps) */
+        far = tall + 1.0 + gap + lw;
+        if(far > fext.ascent + 2.0) far = fext.ascent + 2.0;
+        /* the clear rows, the row of the box's own edge, and what an edge drawn wider than
+         * one pixel (hover_highlight_width) takes of the box's inside */
+        extra = far + gap + 1.0 + (double)(xctx->sel_box_px / 2) - fext.ascent;
+        if(extra < 0.0) extra = 0.0;
+        extra *= xctx->zoom;
+      }
+    } else
+#endif
+    extra = OVERBAR_VEC_STRIP * yscale * tclgetdoublevar("nocairo_font_yscale") * cairo_font_scale;
+  }
+  if(o) my_free(_ALLOC_ID_, &o);
+  if(sp) my_free(_ALLOC_ID_, &sp);
+  if(extra > 0.0) {
+    if(rot & 1) *x1 -= extra;
+    else *y1 -= extra;
+  }
+}
+
+/* overbar_grow_box() for text `n` of the sheet; a text with no tick is left as it is. */
+void overbar_grow_text(int n, const char *typed, short rot, double *x1, double *y1)
+{
+  if(n < 0 || n >= xctx->texts || !(xctx->text[n].flags & TEXT_OVERBAR)) return;
+  overbar_grow_box(typed, xctx->text[n].xscale, xctx->text[n].yscale, rot, x1, y1);
+}
+
+/* The box an instance keeps (symbol_bbox()) holds the strip of overbar_grow_box() in pixels
+ * of the zoom it was measured at. draw() calls this before it draws: where the zoom is
+ * another one now, every instance that shows a bar is measured again, so that the kept box
+ * (what a click is tested against, what a redraw is bounded by) and the outlines measured
+ * at draw time agree. Not while something is in hand: the boxes are then the move's. */
+void overbar_boxes_sync(void)
+{
+  int i;
+
+  if(xctx->overbar_zoom == xctx->zoom) return;
+  if(xctx->ui_state & (STARTMOVE | STARTCOPY | PLACE_SYMBOL | PLACE_TEXT)) return;
+  xctx->overbar_zoom = xctx->zoom;
+  for(i = 0; i < xctx->instances; ++i) {
+    /* only the instances whose kept box holds such a strip (INST_BARBOX, symbol_bbox()):
+     * every other instance keeps the box of its own last measure, as it always did */
+    if(xctx->inst[i].ptr < 0 || !(xctx->inst[i].flags & INST_BARBOX)) continue;
+    symbol_bbox(i, &xctx->inst[i].x1, &xctx->inst[i].y1, &xctx->inst[i].x2, &xctx->inst[i].y2);
+  }
 }
 
 /* A road that writes its text as text leaves the letters to the program that shows the file
@@ -799,10 +922,7 @@ static void cairo_draw_overbars(cairo_t *c, const char *s, const int *bars, int 
      cairo_toy_font_face_get_weight(face) == CAIRO_FONT_WEIGHT_BOLD) weight = 0.11;
   cairo_text_extents(c, "X", &ext);
   cap = -ext.y_bearing;
-  lw = floor(size * weight + 0.5);
-  if(lw < 1.0) lw = 1.0;
-  gap = floor(size * 0.09 + 0.5);
-  if(gap < 1.0) gap = 1.0;
+  overbar_px(size, weight, &lw, &gap);
   my_strdup2(_ALLOC_ID_, &tmp, s);
   for(i = 0; i < nbars; ++i) {
     a = bars[2 * i] - off;
@@ -12477,6 +12597,7 @@ void draw_scope_highlight(void)
                        xctx->text[idx].x0, xctx->text[idx].y0,
                        &tx1, &ty1, &tx2, &ty2, &nlines, &longest)) {
             RECTORDER(tx1, ty1, tx2, ty2);
+            overbar_grow_text(idx, estr, xctx->text[idx].rot, &tx1, &ty1); /* issue 2389 */
             drawtemprect(g, ADD, tx1, ty1, tx2, ty2);
           }
           my_free(_ALLOC_ID_, &estr);
@@ -12749,8 +12870,9 @@ static int inst_text_bbox(int n, short rot_add, short flip_xor,
   double dtmp;
   for(j = 0; j < symptr->texts; ++j) {
     double xscale, yscale, text_x0, text_y0, tx1, ty1, tx2, ty2;
-    const char *tmp_txt;
+    const char *tmp_txt, *typed;
     char *estr;
+    short trot;
     xText text = symptr->text[j];
     #if HAS_CAIRO==1
     int customfont;
@@ -12763,16 +12885,19 @@ static int inst_text_bbox(int n, short rot_add, short flip_xor,
     tmp_txt = sym_text_vstack(n, text.txt_ptr, tmp_txt);
     if(!tmp_txt || !tmp_txt[0]) continue;
     if(!strncmp(tmp_txt, "@spice", 6)) continue; /* annotator texts not part of the visible name */
+    typed = tmp_txt;
     if(sym_text_overbar(n, &text)) tmp_txt = overbar_shown(tmp_txt); /* issue 2389: as drawn */
     ROTATION_PS(ps, rot, flip, text.x0, text.y0, text_x0, text_y0);
     #if HAS_CAIRO==1
     customfont = set_text_custom_font(&text);
     #endif
     estr = my_expand(tmp_txt, tclgetintvar("tabstop"));
-    if(text_bbox(estr, xscale, yscale,
-       (text.rot + ((flip && (text.rot & 1)) ? rot+2 : rot)) & 0x3,
+    trot = (text.rot + ((flip && (text.rot & 1)) ? rot+2 : rot)) & 0x3;
+    if(text_bbox(estr, xscale, yscale, trot,
        flip ^ text.flip, text.hcenter, text.vcenter,
        x0+text_x0, y0+text_y0, &tx1, &ty1, &tx2, &ty2, &tmp, &dtmp)) {
+      /* issue 2389: a barred name's box holds the bar and the clear rows above it */
+      if(typed != tmp_txt) overbar_grow_box(typed, xscale, yscale, trot, &tx1, &ty1);
       if(!found) { *x1 = tx1; *y1 = ty1; *x2 = tx2; *y2 = ty2; found = 1; }
       else {
         if(tx1 < *x1) *x1 = tx1;
@@ -12890,6 +13015,7 @@ void draw_hover_shape(GC g, int type, int n, int c)
                      xctx->text[n].x0, xctx->text[n].y0,
                      &tx1, &ty1, &tx2, &ty2, &nlines, &longest)) {
           RECTORDER(tx1, ty1, tx2, ty2);
+          overbar_grow_text(n, estr, xctx->text[n].rot, &tx1, &ty1); /* issue 2389 */
           drawtemprect(g, ADD, tx1, ty1, tx2, ty2);
         }
         my_free(_ALLOC_ID_, &estr);
@@ -13037,6 +13163,7 @@ void draw(void)
   xctx->show_hidden_texts = tclgetboolvar("show_hidden_texts");
   annot_show_sync_cache(); /* S7: the annotation-class mask read by text_hidden() */
   annot_overlay_sync();    /* S9: epoch compare + wholesale flush of the overlay cache */
+  overbar_boxes_sync();    /* issue 2389: the kept boxes of barred names, at this zoom */
   rebuild_selected_array();
   if(has_x) {
     Iterator_ctx ctx;

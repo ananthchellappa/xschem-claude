@@ -13964,17 +13964,36 @@ proc rotation {x0 y0 x y rot flip} {
   return [list $rx $ry]
 }
 
+## The records of a sheet's or a symbol's text, each WHOLE: a record whose attributes run
+## over several lines is one element. A form writes an attribute it adds on a line of its own
+## (`overbar=true` after Edit Pin or a property form), so code that takes a record to be
+## its first line loses every such attribute (issue 2389).
+proc sch_text_records {text} {
+  set recs {}
+  set rec {}
+  set open 0
+  foreach ln [split $text \n] {
+    if {$open} { append rec \n $ln } else { set rec $ln }
+    set open [expr {![info complete $rec]}]
+    if {!$open} { lappend recs $rec }
+  }
+  if {$open} { lappend recs $rec }
+  return $recs
+}
+
 proc schpins_to_sympins {} {
   global env USER_CONF_DIR
   set pinhsize 2.5
   set first 1
   xschem copy
   set clipboard [read_data_nonewline $USER_CONF_DIR/.clipboard.sch]
-  set lines [split $clipboard \n]
+  ## each pin's record whole, to its closing brace (sch_text_records)
+  set lines [sch_text_records $clipboard]
   set fd [open $USER_CONF_DIR/.clipboard.sch w]
   foreach i $lines {
     set ii [split [regexp -all -inline {\S+} $i]]
     if {[regexp {^C \{.*(i|o|io)pin} $i ]} {
+      set rec $i
       ## `lab` and `dir` are each assigned only when their own regexp matches, inside
       ## a loop over every clipboard line -- so they used to CARRY OVER. A pin with no
       ## lab= token took the PREVIOUS pin's name (two symbol pins called the same
@@ -13994,12 +14013,9 @@ proc schpins_to_sympins {} {
       if {$dir eq {}} { continue }
       set rot [lindex $ii 4]
       set flip [lindex $ii 5]
-      while {1} {
-        if { [regexp {lab=} $i] } {
-          regsub {^.*lab=} $i {} lab
-          regsub {[\} ].*} $lab {} lab
-        }
-        if { [regexp {\}} $i]} { break}
+      if { [regexp {lab=} $rec] } {
+        regsub {^.*lab=} $rec {} lab
+        regsub {[\}\s].*} $lab {} lab
       }
       set x0 [lindex $ii 2]
       set y0 [lindex $ii 3]
@@ -14044,7 +14060,7 @@ proc schpins_to_sympins {} {
       if {[string trim $labtok " \t\n;"] eq {}} { set labtok {""} }
       ## issue 2389: a pin that carries the Overbar tick hands it to the symbol's pin and to
       ## the text that shows its name
-      set obp [expr {[overbar_in_props $i] ? { overbar=true} : {}}]
+      set obp [expr {[overbar_in_props $rec] ? { overbar=true} : {}}]
       set obt [string trim $obp]
       puts $fd "B 5 $pinx1 $piny1 $pinx2 $piny2 \{name=$labtok dir=$dir$obp\}"
       puts $fd "L 4 $linex1 $liney1 $linex2 $liney2 \{\}"
@@ -14293,12 +14309,22 @@ proc modify_symbol_pins {schpath sympath} {
   # 1. existing pins (names) + column x per side + bottommost pin y
   set fp [open $sympath r]; set symtext [read $fp]; close $fp
   array set have {}
+  ## issue 2389: the tick each pin of the symbol carries: on the pin itself, or on a text of
+  ## the symbol that is the pin's name. The records are read whole (sch_text_records): a pin
+  ## whose form wrote an attribute on a line of its own is a pin the symbol has.
+  array set symtick {}
+  array set texttick {}
   set lx -150; set rx 150; set maxy {}
-  foreach ln [split $symtext \n] {
+  foreach ln [sch_text_records $symtext] {
+    if {[regexp {^T \{([^\}]*)\} .*\{(.*)\}$} $ln -> tname tprops]} {
+      if {[overbar_in_props "\{$tprops\}"]} { set texttick($tname) 1 }
+      continue
+    }
     if {[regexp {^B 5 +([-0-9.]+) +([-0-9.]+) +([-0-9.]+) +([-0-9.]+) +\{(.*)\}$} $ln -> x1 y1 x2 y2 props]} {
-      if {![regexp {name=([^ \}]+)} $props -> pname]} continue
-      if {![regexp {dir=([^ \}]+)} $props -> pdir]}  continue
+      if {![regexp {name=([^\s\}]+)} $props -> pname]} continue
+      if {![regexp {dir=([^\s\}]+)} $props -> pdir]}  continue
       set have($pname) 1
+      set symtick($pname) [overbar_in_props "\{$props\}"]
       set cx [expr {($x1+$x2)/2.0}]; set cy [expr {($y1+$y2)/2.0}]
       if {$pdir eq {in}} { set lx $cx } else { set rx $cx }
       if {$maxy eq {} || $cy > $maxy} { set maxy $cy }
@@ -14323,9 +14349,16 @@ proc modify_symbol_pins {schpath sympath} {
 
   # 3. append the missing pins (B box + L stub + T label), matching the canonical style
   set ni 0; set no 0; set add {}
+  set differ {}
   foreach pd $order {
     lassign $pd pname pdir pob
-    if {[info exists have($pname)]} continue
+    if {[info exists have($pname)]} {
+      ## issue 2389: a pin the symbol has is left as it is, its tick too; where the sheet's
+      ## pin and the symbol's differ, the pin is named (modify_overbar_say)
+      set st [expr {$symtick($pname) || [info exists texttick($pname)]}]
+      if {$st != $pob} { lappend differ $pname }
+      continue
+    }
     ## issue 2389: a pin whose sheet instance carries the Overbar tick: the pin and the text
     ## that shows its name are given the attribute, as make_sym.awk gives it
     set obp [expr {$pob ? { overbar=true} : {}}]
@@ -14342,11 +14375,35 @@ proc modify_symbol_pins {schpath sympath} {
       lappend add [format "T {%s} %g %g 0 1 0.2 0.2 {%s}" $pname [expr {$x-25}] [expr {$y-4}] $obt]
     }
   }
+  modify_overbar_say $differ $sympath
   if {[llength $add] == 0} { return $sympath } ;# nothing missing -> symbol untouched
   set fp [open $sympath a]
   foreach rec $add { puts $fp $rec }
   close $fp
   return $sympath
+}
+
+## issue 2389: Modify changes nothing of a pin the symbol already has, so the Overbar tick of
+## such a pin is not carried from the sheet to the symbol. Where the two differ, ONE sentence
+## names the pins and the two cures: whole in the Command window (on stderr where there is
+## none), and short in the status line of the window the editor is on (xschem::short_say).
+## The sentence is left in the variable modify_overbar_said too (what a check reads): empty
+## where no pin differs, and then nothing is said.
+proc modify_overbar_say {differ sympath} {
+  set ::modify_overbar_said {}
+  if {![llength $differ]} return
+  set names [join $differ {, }]
+  set what [expr {[llength $differ] == 1 ? {pin} : {pins}}]
+  set txt "Modify left the symbol's pins as they are: the box Overbar of $what $names is ticked in one of the two (the schematic, the symbol [file tail $sympath]) and not in the other. To make them agree, set the box Overbar of that pin in the symbol (the key q on the pin), or make the symbol again and answer Replace."
+  set ::modify_overbar_said $txt
+  if {[info exists ::has_x] && $::has_x && [info procs ciw_echo] ne {} && [winfo exists .ciw.l.t]} {
+    catch {ciw_echo $txt note}
+    if {![winfo viewable .ciw.l.t]} { puts stderr $txt }
+    catch {xschem::short_say "Overbar of $what $names differs from the symbol: set it there, or Replace"}
+  } else {
+    puts stderr $txt
+  }
+  return
 }
 
 proc make_symbol_lcc {name} {
@@ -17483,7 +17540,13 @@ proc text_line_slick {txtlabel clear preserve_disabled type} {
         if {$ltk} {
           ttk::combobox $f.cb -state readonly -width 10 \
             -textvariable gfxform::fill_label -values [dict keys $gfxform::fillchoices]
-          bind $f.cb <KeyPress> {combo_letter_cycle %W %A; break}
+          # Tab and Shift-Tab leave the box (the rows after it are reached by the keyboard:
+          # issue 2389); every other key is the letter cycle's and goes no further
+          bind $f.cb <KeyPress> {
+            if {"%K" in {Tab ISO_Left_Tab}} continue
+            combo_letter_cycle %W %A
+            break
+          }
         } else {
           entry $f.cb -textvariable gfxform::fill_label -width 10 -font slickPropValue
         }
@@ -18078,7 +18141,13 @@ proc addpin::open {} {
   ttk::label $w.f.ldir  -text "Direction" -anchor w
   ttk::combobox $w.f.edir -textvariable addpin::dir -state readonly \
      -values {input output inout} -width 26
-  bind $w.f.edir <KeyPress> {combo_letter_cycle %W %A; break}
+  # Tab and Shift-Tab leave the box, on to the widgets after and before it; every other key
+  # is the letter cycle's and goes no further (issue 2389: the box below is reached by Tab)
+  bind $w.f.edir <KeyPress> {
+    if {"%K" in {Tab ISO_Left_Tab}} continue
+    combo_letter_cycle %W %A
+    break
+  }
   # issue 2389: a name that begins with an underscore is drawn with a bar above (overbar_first)
   overbar_first addpin
   ttk::checkbutton $w.f.overbar -text "Overbar" -variable addpin::overbar \

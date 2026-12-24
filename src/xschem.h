@@ -213,6 +213,10 @@ typedef int Tcl_Size;
 /* issue 2389: the instance carries overbar=<true> (set_inst_flags()). What it bars, and on
  * which kind of instance: sym_text_overbar() (src/draw.c). */
 #define INST_OVERBAR 524288
+/* issue 2389: the box the instance keeps (x1..y2) holds a strip above a bar that the box for
+ * the wiring code (wx1..wy2) does not. Written by symbol_bbox() at every measure and kept by
+ * set_inst_flags(); read by inst_wire_box(). */
+#define INST_BARBOX 1048576
 #define LVS_IGNORE (LVS_IGNORE_SHORT | LVS_IGNORE_OPEN)
 #define CADMAXGRIDPOINTS 512
 #define CADMAXHIER 40
@@ -2115,6 +2119,8 @@ typedef struct {
   double xorigin,yorigin;
   double zoom;
   double mooz;
+  double overbar_zoom; /* draw.c: the zoom the boxes of barred instances were last measured at,
+                        * see overbar_boxes_sync() */
   double lw;
   int min_lw; /* minimum allowed line width (for UHD displays) */
   unsigned int ui_state;   /* this signals that we are doing a net place,panning etc.
@@ -4042,9 +4048,14 @@ extern const char *overbar_shown(const char *s);
 extern int sym_text_overbar(int inst, const xText *t);
 extern int pin_name_overbar(const char *prop);
 extern void pin_overbar_set(int ri);
+extern void pin_overbar_to_text(int pi, int was);
 extern void overbar_vector_bar(int c1, int c2, double xscale, double yscale, double x, double yy,
                                double *bx1, double *by1, double *bx2, double *by2);
 extern int overbar_can_measure(void);
+extern void overbar_grow_box(const char *typed, double xscale, double yscale, short rot,
+                             double *x1, double *y1);
+extern void overbar_grow_text(int n, const char *typed, short rot, double *x1, double *y1);
+extern void overbar_boxes_sync(void);
 extern int overbar_measure(const char *line, int a, int b, double size, const char *family,
                            int bold, int slant, double *x1, double *x2, double *up, double *lw);
 extern void inst_wire_box(int i, int notext, double *x1, double *y1, double *x2, double *y2); /* issue 2284 */

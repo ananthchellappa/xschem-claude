@@ -3535,6 +3535,36 @@ on the socket was empty too.
   already. Wait for the count AND for the placing bit of `ui_state` to be off.
 * **A property form adds an attribute on a line of its own** (`subst_token()`), so a record of
   a saved sheet may take several lines: read records by `info complete`, not line by line.
+* **A box's edge passes for a bar.** A row that read "a straight run of the ink's colour at
+  the top" of a selected label was green while the selection's box lay fused with the bar:
+  the run it found was the box's own edge. Take the bar's row and columns from a shot of the
+  same place with nothing selected, then read, over those columns only, the rows above the
+  bar in the selected shot: clear rows first, then the edge. The same reading serves the
+  outline under the pointer and the thing in hand (a shot shifted by a whole number of
+  pixels).
+* **A fixture that writes a tick the way one road writes it tests that road only.** Every
+  fixture held ` overbar=true` on the record's first line, and a reader that took records line
+  by line was green; `xschem setprop` and the forms put the attribute on a line of its own.
+  Write one fixture through the command.
+* **Two twins compare only where their boxes were measured at one zoom.** An instance keeps
+  the box of its last measure, and a text's width in units of the sheet moves with the zoom
+  (the letters are fitted to whole pixels). A label measured again at the window's zoom beside
+  a twin still holding its box from the load differed by more than an underscore's width.
+  `xschem update_all_sym_bboxes` after the load brings every box to one zoom.
+* **`xschem instance_bbox` answers in six figures.** Two heights taken at y 400 and y 900
+  differ in the last figure though the boxes are the same: compare with a tolerance, or
+  compare widths of labels that stand at one x.
+* **A form that waits for its own end inside the key that opens it** (`tkwait window`: the
+  form of a symbol's pin) does not come back to the suite's next line: the row stands until
+  the suite's bound. Set the steps up with `after` before the key is pressed, with a second
+  `after` that closes the form at a bound of its own.
+* **A mutant put back leaves a binary that still holds it.** A run of several one-line
+  changes that builds only "for the C ones" runs the next Tcl change on the binary of the C
+  change before it, and its red rows are the other change's. Build before every run.
+* **A row that asks whether a draw site arms a flag needs a text drawn by that site.** Four
+  sites (a text of the sheet, a text selected, a thing in hand, a pin's own name) had no row
+  because no fixture put a ticked text through them; changing each site's own line stayed
+  green. For every site that asks, one row whose fixture goes through it.
 
 ## 5. Registration, gates and flakes
 

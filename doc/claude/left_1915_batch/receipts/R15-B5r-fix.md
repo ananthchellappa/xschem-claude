@@ -1,7 +1,7 @@
 # R15-B5r: the overbar on pins and wire labels (issue 2389)
 
-Built in the worktree `/home/analog/g15r` at `785b782e3`; the tree of before is `5b01cb08e`.
-Records of the runs: `/home/analog/gbs15/R15/B5/r/`. Issue file:
+Built in a linked worktree at `785b782e3`; the tree of before is `5b01cb08e`. The records of
+the runs are kept outside the tree, with the batch's other records. Issue file:
 `doc/claude/issues/2389-the-overbar-on-pins-and-wire-labels.md`. Suite:
 `tests/headless/test_overbar_2389.tcl` (registered in `hcases` and `dcases`).
 
@@ -148,7 +148,76 @@ their order and the two owned tokens.
   narrower font, and it draws turned texts elsewhere than the file says (the twins with no
   tick too). No browser was at hand. Rows E8 and E9 hold the file's coordinates against the
   screen's bar.
-- The form of a symbol's own pin and the form of a text have no `Overbar` box.
+- The form of a symbol's own pin and the form of a text have no `Overbar` box. (The first of
+  the two has it since the second commit: see below.)
+
+## The second commit: what a second reading found, and what was done
+
+A second reading of the first commit found no high fault, six of the middle kind and eight
+low ones. What this commit does about each:
+
+- **Selected, the bar lay on the box's edge.** In the look `Bright with box`, under the
+  pointer and in hand the edge of the box ran along the bar (row 0, 1 and 2 of the box with
+  letters 7, 17 and 58 pixels high). The box of a barred text now holds a strip above the
+  bar (`overbar_grow_box()`), counted in pixels at measure time: the bar's far edge, the gap
+  once more, a row for the edge and half the edge's width, less the font's ascent. Measured
+  after: the bar is row 3, 4 and 7 of the box; a real click on the bar's own row picks the
+  label and the pin at all three sizes (it picked nothing at 7 pixels before). The bar's own
+  pixels did not move. Kept boxes are measured again when the zoom changes
+  (`overbar_boxes_sync()`), and the wiring code reads the box without the strip
+  (`INST_BARBOX`, `inst_wire_box()`). Not done by setting the bar lower: under it are the
+  letters.
+- **A tick on a line of its own was lost on the way to the symbol.** `schpins_to_sympins`
+  took a pin's record to be its first line. It and `modify_symbol_pins` now read records
+  whole (`sch_text_records`).
+- **Tab stopped at the direction's box of Add Pin**, so the box `Overbar` under it could not
+  be reached by the keyboard. The box's key binding lets Tab and Shift-Tab go on; the same
+  binding stood in the form of a symbol's pin, behind which this commit puts its new box,
+  and was cured the same way. The Calculator's two boxes with that binding are not part of
+  this and were left.
+- **Modify left a tick of the sheet's pin unsaid.** Modify keeps its rule; it now names the
+  pins whose tick differs and the two cures.
+- **The vector font's bar ran along the capitals' tops.** It lies above the letters' cell
+  now, inside the strip.
+- **Rows were missing where a draw site asks for the tick.** Eight one-line changes of the
+  second reading stayed green on the first commit's suite. Each is red now in a row of its
+  own; the table is below.
+- **The form of a symbol's own pin** has the box (it was listed under Gaps above).
+- The papers: undo of a tick alone; the Limits (angle brackets, thousands of barred members,
+  a later member in a viewer with another font, Modify, the vector font, the strip in pixels,
+  the look `Classic`); where a comma list is one label.
+
+Each line was changed by itself in the built tree, the suite run, the file put back and
+compared with its kept copy:
+
+| the change | what it breaks | red rows |
+|---|---|---|
+| `draw_temp_symbol_parts()` never arms | a label in hand shows no bar | D13, D13b |
+| `draw_sel_entry()` (move.c) never arms | a text of the sheet in hand shows no bar | D16 |
+| `select_text()` and `unselect_all()` never arm | a selected text in the look `Classic` | D15c |
+| `draw()` never arms a text of the sheet | no text of the sheet shows a bar | D14, D15, D15b, D16, D16b |
+| `draw_symbol()` never arms a pin's own name | the screen | D17 |
+| the same line of svgdraw.c | the SVG file | Y7b |
+| the PostScript bar's lift turned downward | the bar under the text | E10 |
+| the disarm after a symbol's text taken out | the tick stays armed | D18 |
+| the box does not grow | the edge on the bar | D11, D12, D13, D15, D15b, D16 (and E6b: the vector bar then sticks out of the box) |
+| records read line by line again | a tick on its own line | Y5b |
+| Tab trapped in Add Pin's direction box | the keyboard | F17 |
+| Tab trapped in the pin form's direction box | the keyboard | F18 |
+| the pin form without its box | | Y10, Y11, Y12 |
+| Modify says nothing | | Y13 |
+| the vector bar back on the capitals' tops | | E6b |
+| the text of a pin's name does not follow the pin | | Y12 |
+
+Not built on purpose (older, each on a list of its own): a symbol with no text record shows
+no pin's own name on the screen; Edit Pin takes one step of undo for each attribute changed in
+one OK; a form that takes an attribute off leaves a blank before the record's closing brace;
+that Modify follows the tick; PostScript's stacked label.
+
+Still not run: a build without cairo. The rows that read a text of the SVG file or the
+letters of the screen print `skip:` there; that was shown by running a copy of the suite with
+the build's answer forced to "no cairo" (no red row, the `skip:` lines printed). The changed
+C files were compiled for syntax with `HAS_CAIRO 0`.
 
 ## Join
 

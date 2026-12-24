@@ -467,6 +467,7 @@ static void draw_sel_entry(GC g, int type, int n, int c, int parts)
                       xctx->rx1+xctx->deltax, xctx->ry1+xctx->deltay,
                       &bx1, &by1, &bx2, &by2, &nlines, &longest)) {
            RECTORDER(bx1, by1, bx2, by2);
+           overbar_grow_text(n, estr, trot, &bx1, &by1); /* issue 2389 */
            drawtemprect(g, ADD, bx1, by1, bx2, by2);
          }
          my_free(_ALLOC_ID_, &estr);

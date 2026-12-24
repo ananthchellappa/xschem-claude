@@ -890,12 +890,16 @@ int select_dangling_nets(void)
  * `stock` given nothing of the instance is written and the box without texts goes there.
  * The pull and the sync of the 1244 note above are NOT here: symbol_bbox() below does them in
  * its own prologue, once a call, before it measures (a sized pin is measured twice). */
-static void symbol_bbox_at(int i, double ps, double *stock, double *x1,double *y1, double *x2, double *y2)
+/* issue 2389: with `grow` the box of a name that is drawn under a bar holds the bar and the
+ * clear rows above it (overbar_grow_box(), src/draw.c). Answers 1 where such a name was met,
+ * with or without `grow`. */
+static int symbol_bbox_at(int i, double ps, double *stock, double *x1,double *y1, double *x2, double *y2,
+                          int grow)
 {
-   int j, tmp;
+   int j, tmp, barred = 0;
    xText text;
-   const char *tmp_txt;
-   short rot,flip;
+   const char *tmp_txt, *typed;
+   short rot,flip, trot;
    double x0, y0, dtmp;
    double text_x0, text_y0;
    short sym_rot, sym_flip;
@@ -943,16 +947,21 @@ static void symbol_bbox_at(int i, double ps, double *stock, double *x1,double *y
      tmp_txt = sym_text_vstack(i, text.txt_ptr, tmp_txt);
      dbg(1, "symbol_bbox(): translated text: %s\n", tmp_txt);
      if(tmp_txt && !strncmp(tmp_txt, "@spice", 6)) continue; /* annotator texts not used in bbox */
+     typed = tmp_txt;
      if(tmp_txt && sym_text_overbar(i, &text)) tmp_txt = overbar_shown(tmp_txt); /* issue 2389: as drawn */
      ROTATION_PS(ps, rot, flip, text.x0, text.y0,text_x0,text_y0);
      #if HAS_CAIRO==1
      customfont=set_text_custom_font(&text);
      #endif
      estr = my_expand(tmp_txt, tclgetintvar("tabstop"));
-     text_bbox(estr, xscale, yscale,
-       (text.rot + ( (sym_flip && (text.rot & 1) ) ? sym_rot+2 : sym_rot)) &0x3,
+     trot = (text.rot + ( (sym_flip && (text.rot & 1) ) ? sym_rot+2 : sym_rot)) &0x3;
+     text_bbox(estr, xscale, yscale, trot,
        sym_flip ^ text.flip, text.hcenter, text.vcenter,
        x0+text_x0,y0+text_y0, &xx1,&yy1,&xx2,&yy2, &tmp, &dtmp);
+     if(typed != tmp_txt) {
+       barred = 1;
+       if(grow) overbar_grow_box(typed, xscale, yscale, trot, &xx1, &yy1);
+     }
      dbg(1, "symbol bbox: text bbox: %s, %g %g %g %g\n", tmp_txt, xx1, yy1, xx2, yy2);
      dbg(1, "symbol bbox: text bbox: zoom=%g, lw=%g\n", xctx->zoom, xctx->lw);
      my_free(_ALLOC_ID_, &estr);
@@ -967,6 +976,7 @@ static void symbol_bbox_at(int i, double ps, double *stock, double *x1,double *y
      if(yy2>*y2) *y2=yy2;
    }
    dbg(1, "symbol_bbox(): instance=%s %.16g %.16g %.16g %.16g\n", xctx->inst[i].instname, *x1, *y1, *x2, *y2);
+   return barred;
 }
 
 void symbol_bbox(int i, double *x1,double *y1, double *x2, double *y2)
@@ -974,19 +984,27 @@ void symbol_bbox(int i, double *x1,double *y1, double *x2, double *y2)
   double ps; /* issue 2284: 1.0 unless a pin instance carries pin_scale */
   double nt[4];
   xInstance *p;
+  int barred;
   annot_show_pull_cache();
   if(xctx->annot_show & ANNOT_SHOW_NOPARAM) annot_overlay_sync();
   ps = inst_pin_scale(i);
-  symbol_bbox_at(i, ps, NULL, x1, y1, x2, y2);
+  barred = symbol_bbox_at(i, ps, NULL, x1, y1, x2, y2, 1);
   /* The two boxes of the instance at the STOCK size, for the wiring code (inst_wire_box()),
    * are written at EVERY call, for every instance: a pin that has a size is measured a
    * second time, at 1; any other instance has the two boxes just measured. So an instance
    * that is given a size with no measurement (`xschem setprop -fast`, `xschem replace_symbol
    * ... fast`: the caller owns the box) is read by the wiring with the stock box of its own
    * last measurement, never with what another instance left in this slot of the array. */
+  /* issue 2389: the strip a barred name's box holds above the bar is for the eye and the
+   * pointer; the wiring reads the box without it, so such an instance is measured a second
+   * time too. */
   p = &xctx->inst[i];
-  if(ps != 1.0) {
-    symbol_bbox_at(i, 1.0, nt, &p->wx1, &p->wy1, &p->wx2, &p->wy2);
+  if(barred) p->flags |= INST_BARBOX; else p->flags &= ~INST_BARBOX;
+  /* a strip measured at another zoom than the one the kept boxes were last brought to: the
+   * next draw brings them all to its zoom (overbar_boxes_sync(), src/draw.c) */
+  if(barred && xctx->overbar_zoom != xctx->zoom) xctx->overbar_zoom = 0.0;
+  if(ps != 1.0 || barred) {
+    symbol_bbox_at(i, 1.0, nt, &p->wx1, &p->wy1, &p->wx2, &p->wy2, 0);
     p->wxx1 = nt[0]; p->wyy1 = nt[1]; p->wxx2 = nt[2]; p->wyy2 = nt[3];
   } else {
     p->wx1 = *x1; p->wy1 = *y1; p->wx2 = *x2; p->wy2 = *y2;
@@ -997,7 +1015,8 @@ void symbol_bbox(int i, double *x1,double *y1, double *x2, double *y2)
 /* issue 2284 -- THE BOX OF INSTANCE i AS THE WIRING CODE READS IT (`notext`: the box without
  * the instance's texts). It is the box symbol_bbox() left in inst[i], and for a pin that has
  * a size (inst_pin_scale() != 1) the box that pin has at the STOCK size: where a wire may go
- * does not follow the size a pin is drawn at. The drawn box (inst[i].x1..y2, xx1..yy2) stays
+ * does not follow the size a pin is drawn at. For an instance that shows a name under a bar
+ * (INST_BARBOX, issue 2389) it is the box without the strip above the bar. The drawn box (inst[i].x1..y2, xx1..yy2) stays
  * what the click, the hover, the selection, the redraw and `Zoom full` read. Asked by the
  * fluid passes and the exit stub's side (src/move.c: get_pin_escape_normal(),
  * fluid_seg_crosses_body(), fluid_perp_extent(), fluid_reroute_around_obstacles(),
@@ -1005,7 +1024,7 @@ void symbol_bbox(int i, double *x1,double *y1, double *x2, double *y2)
 void inst_wire_box(int i, int notext, double *x1, double *y1, double *x2, double *y2)
 {
   const xInstance *p = &xctx->inst[i];
-  if((p->flags & PIN_SCALED) && inst_pin_scale(i) != 1.0) {
+  if((p->flags & INST_BARBOX) || ((p->flags & PIN_SCALED) && inst_pin_scale(i) != 1.0)) {
     if(notext) { *x1 = p->wxx1; *y1 = p->wyy1; *x2 = p->wxx2; *y2 = p->wyy2; }
     else       { *x1 = p->wx1;  *y1 = p->wy1;  *x2 = p->wx2;  *y2 = p->wy2; }
   } else {
@@ -2562,6 +2581,7 @@ void select_inside(int stretch, double x1,double y1, double x2, double y2, int s
              xctx->text[i].hcenter, xctx->text[i].vcenter,
              xctx->text[i].x0, xctx->text[i].y0,
              &xx1,&yy1, &xx2,&yy2, &tmpint, &dtmp);
+  overbar_grow_text(i, estr, (short)select_rot, &xx1, &yy1); /* issue 2389 */
   my_free(_ALLOC_ID_, &estr);
   #if HAS_CAIRO==1
   if(customfont) {
@@ -2801,6 +2821,7 @@ void select_touch(double x1,double y1, double x2, double y2, int sel) /*added un
              xctx->text[i].hcenter, xctx->text[i].vcenter,
              xctx->text[i].x0, xctx->text[i].y0,
              &xx1,&yy1, &xx2,&yy2, &tmpint, &dtmp);
+  overbar_grow_text(i, estr, (short)select_rot, &xx1, &yy1); /* issue 2389 */
   my_free(_ALLOC_ID_, &estr);
   #if HAS_CAIRO==1
   if(customfont) {

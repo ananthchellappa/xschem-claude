@@ -176,7 +176,9 @@ proc visible_toks {schema} {
   return $t
 }
 set sch [slickprop::gfx_schema pin]
-check "pin form visible fields"  [visible_toks $sch] {name dir show_pinname}
+# issue 2389: the pin form shows a fourth field, the box Overbar (the bar over a name
+# that begins with an underscore)
+check "pin form visible fields"  [visible_toks $sch] {name dir show_pinname overbar}
 check "pin dir is a dropdown"    [dict get [lindex $sch 1] widget] enum
 check "pin dir choices"          [dict keys [dict get [lindex $sch 1] choices]] {input output inout}
 check "pin name is single-line"  [dict get [lindex $sch 0] widget] string

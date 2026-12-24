@@ -882,6 +882,7 @@ static int rect_line_edge_texts(const unsigned short *said, const unsigned short
               (short)xctx->text[i].rot, (short)xctx->text[i].flip,
               xctx->text[i].hcenter, xctx->text[i].vcenter, xctx->text[i].x0, xctx->text[i].y0,
               &x1, &y1, &x2, &y2, &tmpint, &dtmp);
+    overbar_grow_text(i, estr, (short)xctx->text[i].rot, &x1, &y1); /* issue 2389: as select_touch() */
     my_free(_ALLOC_ID_, &estr);
     #if HAS_CAIRO==1
     if(customfont) cairo_restore(xctx->cairo_ctx);

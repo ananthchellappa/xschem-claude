@@ -14,14 +14,20 @@
 ## N  (every arm) the netlist of a sheet with ticked labels and pins, in every format, is the
 ##    netlist of the same sheet with no tick, byte for byte
 ## Y  (every arm) the symbol made from a sheet: the text of a ticked pin carries the tick, on
-##    the four roads that write a symbol's pins from a sheet's pins; an instance of the block
+##    the four roads that write a symbol's pins from a sheet's pins; an instance of the block;
+##    the form of a symbol's own pin; what Modify says where the ticks differ
 ## D  (a display) the bar as pixels: over the name, above the letters, none over the range,
 ##    at two zooms, at the four rotations and both flips, for a wire label, pins of the three
-##    directions, a label on the left and on the right, a block's pin; none without the tick
+##    directions, a label on the left and on the right, a block's pin; none without the tick;
+##    the box of a barred label and of a barred text, selected, under the pointer and in hand:
+##    its edge above the bar with a clear row between, and nothing left behind
 ## F  (a display, real keys and a real pointer) the Add Wire Label form's box, the tick kept
 ##    for the next label and after the form was closed, the Add Pin form's box, the box of
 ##    Edit Properties and of Edit Pin, one `u`; with a session log: its lines given again in a
-##    second xschem end at the same sheet
+##    second xschem end at the same sheet; the Add Pin form by the keyboard alone; the form of
+##    a symbol's own pin
+## A build without cairo prints `skip:` for the rows that read a text of the SVG file or the
+## letters of the screen.
 source [file join [file dirname [info script]] scratch.tcl]
 
 set fail 0; set npass 0
@@ -48,6 +54,15 @@ set here [file normalize [file dirname [info script]]]
 set repo [file normalize [file join $here .. ..]]
 set S [test_scratch overbar_2389]
 set GUI [expr {[info exists ::has_x] && $::has_x && [info commands winfo] ne {}}]
+## Some rows read what only a build with cairo has: a text of the SVG file written as text
+## with its bar as a path of the file's own, and the bar of the screen's letters. A build
+## without cairo draws every text with the vector font; there those rows print `skip:`.
+set CAIRO [expr {![catch {xschem get overbar_measures} r] && $r == 1}]
+proc ccheck {name got exp} {
+  if {$::CAIRO} { check $name $got $exp ; return }
+  regexp {^\S+} $name id
+  puts "skip: $id-2389 [string range $name [string length $id] 90]... (this build has no cairo: its texts are strokes of the vector font)"
+}
 proc wfile {p body} { set f [open $p w]; puts $f $body; close $f }
 proc rfile {p} { set f [open $p r]; fconfigure $f -translation binary; set t [read $f]; close $f; return $t }
 proc ::store_geom {args} {}
@@ -118,6 +133,9 @@ append body "\nT {_free,text} 400 400 0 0 0.4 0.4 {}"
 wfile [file join $S a.sch] $body
 xschem load [file join $S a.sch]
 settle
+## A box is measured in the letters' pixels at the zoom of its measure: the boxes of this
+## sheet are all brought to the one zoom it is seen at, so that a label and its twin compare
+xschem update_all_sym_bboxes
 proc box {i} {
   set l [lindex [split [xschem instance_bbox $i] "\n"] 0]
   lassign [lrange [split $l] 1 4] x1 y1 x2 y2
@@ -126,8 +144,16 @@ proc box {i} {
 proc bw {tag} { lassign [box $::IDX($tag)] x1 y1 x2 y2 ; return [expr {round(($x2 - $x1) * 100)}] }
 proc bh {tag} { lassign [box $::IDX($tag)] x1 y1 x2 y2 ; return [expr {round(($y2 - $y1) * 100)}] }
 check "A1 the sheet came up whole" [xschem get instances] $n
-check "A2 a ticked label's box is narrower than its twin's with no tick and as tall: the box is that of the name AS DRAWN (the underscore is not there, the bar lies inside the line)" \
-  [list [expr {[bw t_one] < [bw u_one]}] [expr {[bh t_one] == [bh u_one]}] [expr {[bw t_user] < [bw u_user]}] [expr {[bw t_bus] < [bw u_bus]}]] {1 1 1 1}
+## the box as the wiring code reads it
+proc wh {tag} { lassign [lrange [split [xschem instance_bbox $::IDX($tag) wiring]] 1 4] x1 y1 x2 y2 ; return [expr {round(($y2 - $y1) * 100)}] }
+## two heights of boxes that stand at different places of the sheet: the same to two
+## hundredths of a unit (the boxes are given in six figures)
+proc near {a b} { return [expr {abs($a - $b) <= 2}] }
+proc ww {tag} { lassign [lrange [split [xschem instance_bbox $::IDX($tag) wiring]] 1 4] x1 y1 x2 y2 ; return [expr {round(($x2 - $x1) * 100)}] }
+check "A2 a ticked label's box is narrower than its twin's with no tick (the box is that of the name AS DRAWN: the underscore is not there) and never lower: it holds a strip above the bar, of less than a third of the letters' height and five pixels" \
+  [list [expr {[bw t_one] < [bw u_one]}] [expr {[bh t_one] >= [bh u_one]}] [expr {[bh t_one] - [bh u_one] < 100 * (0.34 * 0.33 * 52 + 5 * [xschem get zoom])}] [expr {[bw t_user] < [bw u_user]}] [expr {[bw t_bus] < [bw u_bus]}]] {1 1 1 1 1}
+check "A2b the strip is the box's alone: the box the wiring code reads is as high as the twin's, and as wide as the ticked label's own box; a label with no tick, with the attribute false or 0, or ticked with no underscore in its name has the box of its twin; the ticked label's own box is never the lower of its two" \
+  [list [near [wh t_one] [wh u_one]] [expr {[ww t_one] == [bw t_one]}] [near [bh u_false] [bh u_one]] [near [bh u_0] [bh u_one]] [near [bh t_plain] [bh u_plain]] [near [wh u_one] [bh u_one]] [expr {[bh t_one] >= [wh t_one]}]] {1 1 1 1 1 1 1}
 check "A3 the attribute is read as the tree's other true/false attributes: 1 and yes tick it, false and 0 do not" \
   [list [expr {[bw t_1] == [bw t_one]}] [expr {[bw t_yes] == [bw t_one]}] [expr {[bw u_false] == [bw u_one]}] [expr {[bw u_0] == [bw u_one]}]] {1 1 1 1}
 check "A4 pins of the three directions and a wire label of the other kind take the tick too" \
@@ -179,19 +205,19 @@ check "E0 SVG: the bar is never left to the program that shows the file: no deco
 ## With a display or without one the font is measured (a session with no display keeps a
 ## cairo context in memory for its measures), and the bar is a path of the file's own.
 set bu [bars_of $T {name1,name2,name3}]
-check "E1 SVG: the user's example is written without the second member's underscore, and ONE bar follows it that begins after the first member; the twin with no tick is written as typed, with no bar" \
+ccheck "E1 SVG: the user's example is written without the second member's underscore, and ONE bar follows it that begins after the first member; the twin with no tick is written as typed, with no bar" \
   [list [llength $bu] [llength [lindex $bu 0]] [expr {[llength [lindex $bu 0]] && [lindex $bu 0 0 0] > 1 && [lindex $bu 0 0 2] > [lindex $bu 0 0 0]}] [bars_of $T {name1,_name2,name3}]] {1 1 1 {{}}}
 set bb [bars_of $T {data[3:0]}] ; set b1 [bars_of $T data]
-check "E2 SVG: the bar of `_data\[3:0\]` begins at the text's first letter and ends where the bar of `_data` alone ends: before the range" \
+ccheck "E2 SVG: the bar of `_data\[3:0\]` begins at the text's first letter and ends where the bar of `_data` alone ends: before the range" \
   [list [llength $bb] [llength [lindex $bb 0]] [expr {[llength [lindex $bb 0]] && abs([lindex $bb 0 0 0]) < 0.02}] [llength $b1] [expr {[llength [lindex $bb 0]] && [llength [lindex $b1 0]] && abs([lindex $bb 0 0 2] - [lindex $b1 0 0 2]) < 0.02}] [bars_of $T {_data[3:0]}]] {1 1 1 3 1 {{}}}
 set got {} ; set exp {}
 foreach {t n} {RESET 1 READY 1 SDATA 1 write 1 free,text 1} { lappend got $t [llength [bars_of $T $t]] [llength [lindex [bars_of $T $t] 0]] ; lappend exp $t 1 $n }
 foreach t {_RESET _READY _SDATA _write _free,text} { lappend got $t [bars_of $T $t] ; lappend exp $t {{}} }
-check "E3 SVG: the pins, the other label and the sheet's own text each carry one bar; every text with no tick is as typed, with none" $got $exp
+ccheck "E3 SVG: the pins, the other label and the sheet's own text each carry one bar; every text with no tick is as typed, with none" $got $exp
 set bad {}
 foreach e $T { lassign $e t tr fs bars ; foreach bar $bars { lassign $bar x1 y x2 lw
   if {!($y < -0.6 * $fs && $y > -1.1 * $fs && $lw > 0.04 * $fs && $lw < 0.13 * $fs && $x2 > $x1)} { lappend bad [list $t $fs $bar] } } }
-check "E4 SVG: as many bars as ticked names that begin with an underscore; each lies above its text's baseline by about the capitals' height and less than the font's size, whatever the size of the letters in the export (the font's own measures, not the window's pixels), and is thin; none stands without its text" \
+ccheck "E4 SVG: as many bars as ticked names that begin with an underscore; each lies above its text's baseline by about the capitals' height and less than the font's size, whatever the size of the letters in the export (the font's own measures, not the window's pixels), and is thin; none stands without its text" \
   [list [expr {$nbar == $nticked}] [expr {$nbar > 0}] $bad $STRAY] {1 1 {} {}}
 set ps [ps_of a.ps]
 check "E5 PostScript: the bar is a line the printer measures in its own font: the width of the text before the name, then the width of the name; none where no tick is" \
@@ -201,6 +227,21 @@ check "E5 PostScript: the bar is a line the printer measures in its own font: th
         [regexp -all {rlineto} $ps] \
         [regexp {\(name1,_name2,name3\)} $ps] [regexp {\(_data\[3:0\]\)} $ps] [regexp {\(name1,name2,name3\)} $ps]] \
   [list 1 1 1 $nticked 1 1 1]
+## each bar's own numbers: the height it is lifted by above the text's line and its
+## thickness, against the size of the font the text before it was set in
+set psb {} ; set cur {} ; set lift {}
+foreach l [split $ps \n] {
+  if {[regexp {^([-0-9.e+]+) SCF$} $l -> v]} { set cur $v ; continue }
+  if {[regexp {^4 1 roll pop pop pop ([-0-9.e+]+) add$} $l -> v]} { set lift $v ; continue }
+  if {[regexp {^([-0-9.e+]+) setlinewidth 0 setlinecap S GR$} $l -> v]} {
+    if {$cur eq {} || $lift eq {} || $cur <= 0} { lappend psb [list nosize $cur $lift $v] } \
+    elseif {!($lift > 0.05 * $cur && $lift < 0.25 * $cur && $v > 0.04 * $cur && $v < 0.13 * $cur)} { lappend psb [list $cur $lift $v] } \
+    else { lappend psb ok }
+    set lift {}
+  }
+}
+check "E10 PostScript: every bar is lifted above its text's line by a part of the font's size (between a twentieth and a quarter of it, upward) and is thin against it" \
+  [list [llength $psb] [lsort -unique $psb]] [list $nticked ok]
 ## the vector font: ONE label on a sheet, exported with the tick and without. A segment of
 ## the vector font is a path `M x y L x y`; the bar is the longest level one and the topmost.
 proc segs_svg {svg} {
@@ -230,6 +271,26 @@ lassign [level_longest $vt] lt yt topt
 lassign [level_longest $vu] lu yu topu
 check "E6 SVG in the vector font: the ticked label has a level stroke as long as its three letters, at the top of the text, where the twin's longest level stroke is one letter wide (its underscore)" \
   [list [expr {[llength $vt] > 3}] [expr {[llength $vu] > 3}] [expr {$lu > 0 && $lt > 2.2 * $lu}] [expr {$yt == $topt}] [expr {$yu > $topu}]] {1 1 1 1 1}
+## the bar and the letters under it: the strokes of the file less the bar itself. The top of
+## a capital and of an ascender is the letters' topmost point; the bar lies above it by a
+## part of the capitals' height, never on it
+proc vec_clear {segs} {
+  lassign [level_longest $segs] l yb top
+  set ys {}
+  foreach s $segs { lassign $s x1 y1 x2 y2 ; if {abs($y1 - $yb) < 1e-6 && abs($y2 - $yb) < 1e-6} continue ; lappend ys $y1 $y2 }
+  if {![llength $ys]} { return {} }
+  set ltop [tcl::mathfunc::min {*}$ys] ; set lbot [tcl::mathfunc::max {*}$ys]
+  return [list [expr {$yb == $top}] [expr {($ltop - $yb) / double($lbot - $ltop)}]]
+}
+proc one_named {name attr} {
+  wfile [file join $::S v.sch] "$::head\nC {lab_pin.sym} 0 0 0 0 {name=l1 lab=$name$attr}"
+  xschem load [file join $::S v.sch] ; settle
+}
+xschem set text_svg 0
+one_named _dfl { overbar=true} ; set va [segs_svg [svg_of va.svg]]
+xschem set text_svg 1
+set got {} ; foreach v [list $vt $va] { lassign [vec_clear $v] top part ; lappend got [list $top [expr {$part ne {} && $part > 0.12 && $part < 0.45 ? 1 : $part}]] }
+check "E6b SVG in the vector font: the bar stands clear of the capitals (`HHH`) and of the ascenders (`dfl`): above their tops by a part of their height (more than an eighth, less than a half), the topmost stroke of the label" $got {{1 1} {1 1}}
 
 ## ---------------------------------------------------------------------------------------------
 ## N -- the netlist. One sheet, with every label and pin ticked and then with no tick at all
@@ -288,7 +349,8 @@ C {opin.sym} 200 0 0 0 {name=p3 lab=_BUSY@OB@}
 C {opin.sym} 200 40 0 0 {name=p4 lab=DONE}
 C {iopin.sym} 200 80 0 0 {name=p5 lab=_SDA@OB@}"
 proc tline {sym name} { foreach l [split $sym \n] { if {[string match "T \{$name\} *" $l]} { return [lindex $l end] } } ; return MISSING }
-proc bline {sym name} { foreach l [split $sym \n] { if {[regexp "^B 5 .*\{name=$name\[ \}\]" $l]} { return [regexp { overbar=true} $l] } } ; return MISSING }
+## a pin's record is read whole: a form writes the attribute on a line of its own
+proc bline {sym name} { foreach r [sch_text_records $sym] { if {[regexp "^B 5 \[^\n\]*\{name=$name\[ \n\}\]" $r]} { return [regexp {[ \n]overbar="?true} $r] } } ; return MISSING }
 foreach {dir ob} {yt { overbar=true} yu {}} {
   file mkdir [file join $S $dir]
   wfile [file join $S $dir blk.sch] [string map [list @OB@ $ob] $BLK]
@@ -322,6 +384,18 @@ if {![catch {schpins_to_sympins} e]} { catch {set clip [rfile [file join $::USER
 catch {xschem abort_operation} ; catch {xschem unselect_all} ; catch {xschem set_modify 0}
 check "Y5 symbol pins made from the sheet's selected pins: the same" \
   [list [tline $clip _RSTN] [tline $clip CLK] [tline $clip _BUSY] [bline $clip _RSTN] [bline $clip CLK]] {overbar=true {} overbar=true 1 0}
+## the same with the tick given to a pin by a command: the attribute then stands on a line
+## of its own in the pin's record, and the record is read whole
+xschem load [file join $S yu blk.sch] ; settle
+xschem setprop instance 0 overbar true ; xschem setprop instance 2 overbar true
+xschem saveas [file join $S y5b.sch] schematic ; settle
+set rec5 [rfile [file join $S y5b.sch]]
+xschem select_all
+set clip {}
+if {![catch {schpins_to_sympins} e]} { catch {set clip [rfile [file join $::USER_CONF_DIR .clipboard.sch]]} }
+catch {xschem abort_operation} ; catch {xschem unselect_all} ; catch {xschem set_modify 0}
+check "Y5b symbol pins made from pins whose tick stands on a line of its own in the record (a tick set by a command): the tick is carried all the same, and the pins with none get none" \
+  [list [regexp {lab=_RSTN\noverbar=true\}} $rec5] [tline $clip _RSTN] [tline $clip CLK] [tline $clip _BUSY] [tline $clip DONE] [bline $clip _RSTN] [bline $clip CLK] [bline $clip _BUSY]] {1 overbar=true {} overbar=true {} 1 0 1}
 ## an instance of the block on a sheet, beside one of the twin block made with no tick
 wfile [file join $S top.sch] "$head\nC {[file join $S yt blk.sym]} 0 0 0 0 {name=x1}\nC {[file join $S yu blk.sym]} 600 0 0 0 {name=x2}"
 xschem load [file join $S top.sch] ; settle
@@ -332,7 +406,7 @@ set ps [ps_of top.ps]
 check "Y6 an instance of the block shows the ticked pins' names with the bar and the others as they are; the twin block shows the underscores and no bar (PostScript)" \
   [list [ps_bar $ps RSTN] [ps_bar $ps BUSY] [ps_bar $ps SDA] [ps_text $ps CLK] [ps_bar $ps CLK] [ps_text $ps _RSTN] [ps_text $ps _BUSY] [regexp -all {rlineto} $ps]] {1 1 1 1 0 1 1 3}
 set T [svg_texts [svg_of top.svg]]
-check "Y6b the same in the SVG file: one bar after each ticked pin's name, none after the others" \
+ccheck "Y6b the same in the SVG file: one bar after each ticked pin's name, none after the others" \
   [list [llength [lindex [bars_of $T RSTN] 0]] [llength [lindex [bars_of $T BUSY] 0]] [llength [lindex [bars_of $T SDA] 0]] [bars_of $T CLK] [bars_of $T _RSTN]] \
   {1 1 1 {{} {}} {{}}}
 ## a pin that owns its name (the name drawn from the pin's own attributes)
@@ -346,6 +420,15 @@ xschem load [file join $S top2.sch] ; settle
 set ps [ps_of top2.ps]
 check "Y7 a symbol pin that owns its name and carries the attribute shows the bar on an instance; its twin shows the underscore and no bar" \
   [list [ps_bar $ps CSN] [ps_text $ps _CSN] [regexp -all {rlineto} $ps]] {1 1 1}
+## the same in the SVG file, with the symbols that also hold a text of their own
+set OWN2 "$OWN\nT {@name} -15 -35 0 0 0.2 0.2 {}"
+wfile [file join $S own2_t.sym] [string map [list @OB@ { overbar=true}] $OWN2]
+wfile [file join $S own2_u.sym] [string map [list @OB@ {}] $OWN2]
+wfile [file join $S top3.sch] "$head\nC {[file join $S own2_t.sym]} 0 0 0 0 {name=x1}\nC {[file join $S own2_u.sym]} 300 0 0 0 {name=x2}"
+xschem load [file join $S top3.sch] ; settle
+set T [svg_texts [svg_of top3.svg]]
+ccheck "Y7b SVG: the name a symbol pin owns is followed by ONE bar where the pin carries the attribute; the twin's name is written with its underscore and no bar" \
+  [list [llength [bars_of $T CSN]] [llength [lindex [bars_of $T CSN] 0]] [bars_of $T _CSN]] {1 1 {{}}}
 ## a pin made in a symbol's own sheet by the command the session log writes for one: the
 ## word `overbar` after the others gives it the tick, and the pin's name is drawn with the bar
 set SYM0 "v {xschem version=3.4.8RC file_version=1.3}\nG {}\nK {type=subcircuit\nformat=\"@name @pinlist @symname\"\ntemplate=\"name=x1\"}\nV {}\nS {}\nE {}
@@ -361,6 +444,84 @@ set sy [rfile [file join $S ys2.sym]]
 check "Y9 a symbol's own sheet: `add_symbol_pin ... overbar` makes a pin that carries the attribute and whose name is drawn with the bar; the same command without the word makes a pin with neither" \
   [list $rc1 $rc2 [bline $sy _CSN] [bline $sy _WRN] [ps_bar $ps CSN] [ps_text $ps _WRN] [regexp -all {rlineto} $ps]] {0 0 1 0 1 1 1}
 xschem set_modify 0
+
+## the form of a symbol's own pin (the key q on the pin): its fields, and what its box does
+proc visible_toks {schema} { set t {} ; foreach row $schema { if {!([dict exists $row hide] && [dict get $row hide])} { lappend t [dict get $row tok] } } ; return $t }
+proc hidden_toks {schema} { set t {} ; foreach row $schema { if {[dict exists $row hide] && [dict get $row hide]} { lappend t [dict get $row tok] } } ; return $t }
+set sp [slickprop::gfx_schema pin] ; set sn [slickprop::gfx_schema pinname]
+set orow {} ; foreach row $sp { if {[dict get $row tok] eq {overbar}} { set orow $row } }
+check "Y10 the form of a symbol's pin has the box `Overbar` after `Show name`; the form of the pin's name text shows no such box and keeps the attribute as it finds it" \
+  [list [visible_toks $sp] [expr {$orow ne {} && [dict exists $orow label] ? [list [dict get $orow label] [dict get $orow widget]] : {no such row}}] [expr {{overbar} in [visible_toks $sn]}] [expr {{overbar} in [hidden_toks $sn]}]] \
+  {{name dir show_pinname overbar} {Overbar bool} 0 1}
+## the form's own road: the pin's attributes into the form, the box set, the form's answer
+## given to the pins selected. `tick` 1 or 0; out: the attributes as the form wrote them
+proc pin_form_tick {n tick} {
+  if {$n < 0 || $n >= [xschem get rects 5]} { return {{no such pin} {}} }
+  xschem unselect_all ; xschem select rect 5 $n
+  set p0 [xschem getprop rect 5 $n]
+  gfxform::init $p0 pin
+  set was [expr {[info exists gfxform::chk(overbar)] ? $gfxform::chk(overbar) : {no box}}]
+  set gfxform::chk(overbar) $tick
+  set p1 [slickprop::schema_assemble $gfxform::schema $p0 [gfxform::desired] [slickprop::schema_extra $gfxform::schema $p0]]
+  xschem apply_pin_prop $p1
+  xschem unselect_all
+  return [list $was $p1]
+}
+proc pin_named {name} { for {set i 0} {$i < [xschem get rects 5]} {incr i} { if {[xschem getprop rect 5 $i name] eq $name} { return $i } } ; return -1 }
+## a pin that owns its name
+wfile [file join $S y11.sym] $SYM0
+xschem load [file join $S y11.sym] ; settle
+xschem add_symbol_pin -40 0 _CSN in 0 1 selected
+xschem unselect_all ; xschem set_modify 0
+lassign [pin_form_tick 0 1] was0 wrote
+set on {} ; catch {set on [xschem getprop rect 5 0 overbar]} ; set bar1 [ps_bar [ps_of y11a.ps] CSN]
+xschem undo
+set back [list [xschem get rects 5]] ; catch {lappend back [xschem getprop rect 5 0 name] [xschem getprop rect 5 0 overbar]} ; set bar2 [ps_bar [ps_of y11b.ps] CSN]
+lassign [pin_form_tick 0 1] w1 x ; lassign [pin_form_tick 0 0] w2 x
+check "Y11 a pin that owns its name: the box comes up empty; ticked, the pin carries the attribute and its name is drawn under the bar; ONE undo takes the tick off and leaves the pin; the box comes up ticked then, and taken off it leaves no word of the attribute" \
+  [list $was0 $on $bar1 $back $bar2 $w1 $w2 [expr {[xschem get rects 5] ? [regexp -nocase {overbar} [xschem getprop rect 5 0]] : {no pin}}]] {0 true 1 {1 _CSN {}} 0 0 1 0}
+xschem set_modify 0
+## a pin whose name is a text of the symbol (a symbol made from a sheet): the text of that
+## name takes the tick with the pin, and gives it back with it
+file copy -force [file join $S yu blk.sym] [file join $S y12.sym]
+xschem load [file join $S y12.sym] ; settle
+proc sym_now {tag} { xschem saveas [file join $::S y12_$tag.sym] symbol ; settle ; return [rfile [file join $::S y12_$tag.sym]] }
+set pr [pin_named _RSTN]
+pin_form_tick $pr 1 ; set a [sym_now a]
+xschem undo ; set b [sym_now b]
+pin_form_tick $pr 1 ; pin_form_tick $pr 0 ; set c [sym_now c]
+## an edit of the pin that leaves the box alone: the direction
+xschem unselect_all ; xschem select rect 5 $pr
+xschem apply_pin_prop [string map {dir=in dir=out} [xschem getprop rect 5 $pr]] ; xschem unselect_all ; set d [sym_now d]
+check "Y12 a pin whose name is a text of the symbol: ticked in the pin's form, the pin AND the text of its name carry the tick and no other text does; ONE undo takes both off; taken off in the form, both are off; an edit that leaves the box alone (the direction) touches no text" \
+  [list [expr {$pr >= 0}] [bline $a _RSTN] [tline $a _RSTN] [tline $a CLK] [tline $a _BUSY] [bline $b _RSTN] [tline $b _RSTN] [bline $c _RSTN] [tline $c _RSTN] [regexp {name=_RSTN dir=out} $d] [tline $d _RSTN]] \
+  {1 1 overbar=true {} {} 0 {} 0 {} 1 {}}
+xschem set_modify 0
+## Modify (the pins added to a symbol that is there) leaves the pins the symbol has as they
+## are, and says where the tick of a pin differs between the sheet and the symbol
+proc modify_says {sch sym} {
+  set before [rfile $sym] ; set ::modify_overbar_said {NOT SET}
+  catch {modify_symbol_pins $sch $sym}
+  set said $::modify_overbar_said
+  set o {} ; foreach w {_RSTN _BUSY _SDA CLK DONE} { lappend o [expr {[regexp "\\m$w\\M" $said] ? 1 : 0}] }
+  return [list $o [regexp {the box Overbar of th(at|ose) pins? in the symbol} $said] [regexp {answer Replace} $said] [expr {[rfile $sym] eq $before}]]
+}
+file mkdir [file join $S ym]
+file copy -force [file join $S yu blk.sym] [file join $S ym a.sym] ; file copy -force [file join $S yt blk.sch] [file join $S ym a.sch]
+file copy -force [file join $S yt blk.sym] [file join $S ym b.sym] ; file copy -force [file join $S yu blk.sch] [file join $S ym b.sch]
+file copy -force [file join $S yt blk.sym] [file join $S ym c.sym] ; file copy -force [file join $S yt blk.sch] [file join $S ym c.sch]
+## a symbol whose pins carry the tick on a line of their own, as a form writes an attribute
+set own [string map [list " overbar=true\}" "\noverbar=true\}"] [rfile [file join $S yt blk.sym]]]
+wfile [file join $S ym d.sym] [string trimright $own \n] ; file copy -force [file join $S yt blk.sch] [file join $S ym d.sch]
+set ma [modify_says [file join $S ym a.sch] [file join $S ym a.sym]]
+set mb [modify_says [file join $S ym b.sch] [file join $S ym b.sym]]
+catch {modify_symbol_pins [file join $S ym c.sch] [file join $S ym c.sym]} ; set mc $::modify_overbar_said
+catch {modify_symbol_pins [file join $S ym d.sch] [file join $S ym d.sym]} ; set md $::modify_overbar_said
+set dsym [rfile [file join $S ym d.sym]]
+check "Y13 Modify, where the sheet's pins are ticked and the symbol's are not, and the other way round: the symbol is left as it is, and ONE sentence names the three pins that differ (not the two that agree) and both cures: the box `Overbar` of the pin in the symbol, or the answer Replace" \
+  [list $ma $mb] {{{1 1 1 0 0} 1 1 1} {{1 1 1 0 0} 1 1 1}}
+check "Y13b Modify where sheet and symbol agree says nothing of it, also where the symbol's pins carry the tick on a line of their own (CONTROL that symbol does); no pin is added twice" \
+  [list $mc $md [regexp {dir=in\noverbar=true\}} $dsym] [regexp -all {name=_RSTN} $dsym] [regexp -all {\{_RSTN\}} $dsym]] {{} {} 1 1 1}
 
 ## the netlists of a sheet that holds the block. The symbol's pin keeps the attribute beside
 ## its name (Y2), and no netlister may read it: the same top sheet, the same folder, the block
@@ -547,6 +708,14 @@ proc bring {i} {
   xschem origin [expr {-($x1 + $x2) / 2.0 + [winfo width .drw] * $z / 2.0}] [expr {-($y1 + $y2) / 2.0 + [winfo height .drw] * $z / 2.0}]
   settle
 }
+proc bring_at {cx cy} {
+  set z [xschem get zoom]
+  xschem origin [expr {-$cx + [winfo width .drw] * $z / 2.0}] [expr {-$cy + [winfo height .drw] * $z / 2.0}]
+  settle
+}
+if {!$CAIRO} {
+  puts "skip: D-2389 the bar as pixels of the window, and E8 and E9 with it (this build has no cairo: its texts are strokes of the vector font, and these rows' measures are those of a font of the screen)"
+} else {
 foreach k {1 3} {
   view $k
   set got {} ; set exp {}
@@ -626,16 +795,132 @@ foreach k {1 3} {
 view 3 ; bring $RT(0,0)
 lassign [box $RT(0,0)] x1 y1 x2 y2
 check "D7 the instance's own box, with no margin, holds the bar" [verdict [dict merge [measure [shot $x1 $y1 $x2 $y2 0] [expr {0.33 * 52 / [xschem get zoom]}]] [dict create fontpx [expr {0.33 * 52 / [xschem get zoom]}]]]] {bar clear top}
-## a ticked label that is selected, and after the selection is let go: the bar is drawn with
-## the selection's picture and is there afterwards (the selection's own picture may fill the
-## rows between the bar and the letters, so only the bar and its place are read while selected)
-view 3 ; bring $RT(0,0)
-xschem unselect_all ; xschem select instance $RT(0,0) ; settle
-set ms [inst_measure $RT(0,0) 0.33 0]
-xschem unselect_all ; settle
-set ma [inst_measure $RT(0,0) 0.33 0]
-check "D11 a ticked label selected, then let go: the bar is in the selection's picture (a straight run at the top) and the label is as before afterwards" \
-  [list [lrange [verdict $ms] 0 0] [verdict $ma]] {bar {bar clear top}}
+## The box of a barred text. Selected in the look that draws a box, under the pointer and in
+## hand, the box's edge lies above the bar with a row of the background between the two. A
+## shot is read downward over the middle of the bar's columns (which the shot of the same
+## place with nothing selected gives): the first row that carries a mark there is the box's
+## edge, then come the rows with none, then the bar. Out: the edge (`whole` where every
+## column of it is marked, else how many are: an outline of dashes), the clear rows, and 1
+## where the row after them is marked over all those columns.
+proc box_over_bar {rows col run} {
+  set bg [lindex [colours] 0]
+  set c1 [expr {$col + $run / 5}] ; set c2 [expr {$col + $run - 1 - $run / 5}] ; set w [expr {$c2 - $c1 + 1}]
+  set state 0 ; set edge 0 ; set clear 0 ; set bar 0
+  foreach r $rows {
+    set n 0 ; foreach p [lrange $r $c1 $c2] { if {$p ne $bg} { incr n } }
+    if {$state == 0} { if {$n} { set edge $n ; set state 1 } ; continue }
+    if {!$n} { incr clear ; continue }
+    set bar [expr {$n == $w}] ; break
+  }
+  return [list [expr {$edge == $w ? {whole} : $edge}] $clear $bar]
+}
+## the same as three words: `edge` (`dashes` for an outline of dashes), `clear`, `bar`
+proc box_words {rows col run} {
+  lassign [box_over_bar $rows $col $run] edge clear bar
+  return [list [expr {$edge eq {whole} ? {edge} : $edge > 0 ? {dashes} : {noedge}}] [expr {$clear >= 1 ? {clear} : {fused}}] [expr {$bar ? {bar} : {nobar}}]]
+}
+proc wide {x1 y1 x2 y2} { return [shot [expr {$x1 - 8}] [expr {$y1 - 8}] [expr {$x2 + 8}] [expr {$y2 + 8}] 0] }
+proc pointer {px py} { event generate .drw <Motion> -x $px -y $py -when now ; update }
+proc pointer_away {} { pointer 3 3 ; settle }
+## One barred thing at the zoom that is set: its place as a box of the sheet, its letters'
+## height in units, the command that selects it, and how far it is carried in hand (units, a
+## whole number of pixels at the zooms used). Out, by name: `sel` `hov` `hand` as the three
+## words above, and `selgo` `hovgo` `handgo`: 1 where the window is afterwards, to the pixel,
+## what it was before.
+proc box_rows {x1 y1 x2 y2 units selcmd dx dy} {
+  set f [expr {$units / [xschem get zoom]}]
+  pointer_away
+  set U [wide $x1 $y1 $x2 $y2] ; lassign $::SHOT_AT ax ay
+  set m [measure $U $f]
+  set o [dict create sel nobar hov nobar hand nobar selgo - hovgo - handgo -]
+  if {$m eq {} || [dict get $m run] < 1.2 * $f} { return $o }
+  set col [dict get $m col] ; set run [dict get $m run] ; set brow [dict get $m row]
+  uplevel #0 $selcmd ; settle
+  dict set o sel [box_words [wide $x1 $y1 $x2 $y2] $col $run]
+  xschem unselect_all ; settle
+  dict set o selgo [expr {[wide $x1 $y1 $x2 $y2] eq $U}]
+  pointer [expr {$ax + $col + $run / 2}] [expr {$ay + $brow + int(0.6 * $f)}] ; settle
+  dict set o hov [box_words [wide $x1 $y1 $x2 $y2] $col $run]
+  pointer_away
+  dict set o hovgo [expr {[wide $x1 $y1 $x2 $y2] eq $U}]
+  ## in hand: taken up at a point of the sheet and carried by dx, dy
+  uplevel #0 $selcmd ; settle
+  xschem move_objects start 0 0
+  xschem move_objects step $dx $dy ; settle
+  dict set o hand [box_words [wide [expr {$x1 + $dx}] [expr {$y1 + $dy}] [expr {$x2 + $dx}] [expr {$y2 + $dy}]] $col $run]
+  catch {xschem abort_operation} ; xschem unselect_all ; pointer_away
+  dict set o handgo [expr {[wide $x1 $y1 $x2 $y2] eq $U}]
+  return $o
+}
+set style0 $::selection_style ; set hov0 $::hover_highlight
+set ::selection_style brightbox ; set ::hover_highlight 1 ; xschem build_colors
+xschem load [file join $S a.sch]
+foreach key {sel hov hand go} { set G($key) {} ; set X($key) {} }
+foreach k {0.45 1 3.4} {
+  view $k ; bring $IDX(t_one)
+  set o [box_rows {*}[box $IDX(t_one)] [expr {0.33 * 52}] [list xschem select instance $IDX(t_one)] 60 -60]
+  lappend G(sel) $k [dict get $o sel] ; lappend X(sel) $k {edge clear bar}
+  lappend G(hov) $k [dict get $o hov] ; lappend X(hov) $k {dashes clear bar}
+  lappend G(hand) $k [lrange [dict get $o hand] 1 2] ; lappend X(hand) $k {clear bar}
+  lappend G(go) $k [list [dict get $o selgo] [dict get $o hovgo] [dict get $o handgo]] ; lappend X(go) $k {1 1 1}
+}
+check "D11 a ticked label selected in the look that draws a box, its letters about 8, 17 and 58 pixels high: the bar is whole, the box's edge runs above it over its whole length, and a row of the background at least lies between the two" $G(sel) $X(sel)
+check "D12 the same label under the pointer: the outline that follows the pointer lies above the bar with a clear row between" $G(hov) $X(hov)
+check "D13 the same label in hand: it is carried with its bar, and the box of the thing in hand lies above the bar with a clear row between" $G(hand) $X(hand)
+check "D13b let go, the pointer gone, put back: each time the window is, to the pixel, what it was before" $G(go) $X(go)
+## a text of the sheet: on the screen, selected, under the pointer, in hand
+foreach key {scr sel hov hand go cls} { set G($key) {} ; set X($key) {} }
+foreach k {1 3} {
+  view $k
+  set f [expr {0.4 * 52.0 / [xschem get zoom]}]
+  bring_at 461 409 ; set mu [measure [shot 392 386 530 432 0] $f] ; if {$mu ne {}} { dict set mu fontpx $f }
+  bring_at 461 309 ; set mt [measure [shot 392 286 530 332 0] $f] ; if {$mt ne {}} { dict set mt fontpx $f }
+  lappend G(scr) $k [list [verdict $mt] [verdict $mu]] ; lappend X(scr) $k {{bar clear top} none}
+  set o [box_rows 392 286 530 332 [expr {0.4 * 52}] {xschem select text 0} 0 -70]
+  lappend G(sel) $k [dict get $o sel] ; lappend X(sel) $k {edge clear bar}
+  lappend G(hov) $k [dict get $o hov] ; lappend X(hov) $k {dashes clear bar}
+  lappend G(hand) $k [lrange [dict get $o hand] 1 2] ; lappend X(hand) $k {clear bar}
+  lappend G(go) $k [list [dict get $o selgo] [dict get $o hovgo] [dict get $o handgo]] ; lappend X(go) $k {1 1 1}
+  ## the look `Classic` marks a selected text with a box of its own drawing, measured by the
+  ## selection's own hand: the box of the text AS DRAWN ends where the letters end, not the
+  ## width of an underscore further
+  set ::selection_style classic ; xschem build_colors ; xschem redraw ; settle
+  pointer_away
+  set U2 [wide 392 286 530 332] ; set m2 [measure $U2 $f]
+  xschem select text 0 ; settle
+  set m3 [measure [wide 392 286 530 332] $f]
+  xschem unselect_all ; settle
+  if {$m2 eq {} || $m3 eq {}} { lappend G(cls) $k noink } else {
+    set over [expr {[dict get $m3 x1] - [dict get $m2 x1]}]
+    lappend G(cls) $k [list [expr {$over >= 0 && $over <= 0.25 * $f ? 1 : "the box ends $over pixels after the letters"}] [expr {[dict get $m3 y0] < [dict get $m2 y0]}] [expr {[wide 392 286 530 332] eq $U2}]]
+  }
+  lappend X(cls) $k {1 1 1}
+  set ::selection_style brightbox ; xschem build_colors ; xschem redraw ; settle
+}
+check "D14 a ticked text of the sheet on the screen: its first member under a bar, a clear row between, the ink's topmost row; the same text with no tick shows none" $G(scr) $X(scr)
+check "D15 that text selected: drawn with its bar, the box's edge above it with a clear row between" $G(sel) $X(sel)
+check "D15b that text under the pointer: the same" $G(hov) $X(hov)
+check "D16 that text in hand: carried with its bar, the box above it with a clear row between" $G(hand) $X(hand)
+check "D16b let go, the pointer gone, put back: the window is what it was" $G(go) $X(go)
+check "D15c that text selected in the look `Classic`: the selection's own box ends with the letters as drawn (within a quarter of their height: no underscore's width further) and begins above the bar; let go, the window is what it was" $G(cls) $X(cls)
+set ::selection_style $style0 ; set ::hover_highlight $hov0 ; xschem build_colors ; xschem redraw ; settle
+## the name a symbol pin owns, on the screen (the symbols of Y7b)
+xschem load [file join $S top3.sch]
+set got {} ; set exp {}
+foreach k {3 6} {
+  view $k
+  set f [expr {0.2 * 52.0 / [xschem get zoom]}]
+  bring_at 0 0 ; set mt [measure [shot -17 -9 19 8 0] $f] ; if {$mt ne {}} { dict set mt fontpx $f }
+  bring_at 300 0 ; set mu [measure [shot 283 -9 319 8 0] $f] ; if {$mu ne {}} { dict set mu fontpx $f }
+  lappend got $k [list [verdict $mt] [verdict $mu]] ; lappend exp $k {{bar clear top} none}
+}
+check "D17 the name a symbol pin owns, on an instance: under a bar where the pin carries the attribute, with its underscore and no bar on the twin" $got $exp
+## the tick is armed for one text and no longer: a sheet whose last text drawn is a ticked
+## label leaves nothing armed for whatever is drawn next by a place that does not ask
+wfile [file join $S lk.sch] "$head\nC {lab_pin.sym} 0 0 0 0 {name=l1 lab=_x overbar=true}"
+xschem load [file join $S lk.sch] ; settle
+xschem redraw ; set armed [xschem get overbar_armed]
+check "D18 after a redraw of a sheet whose only text is a ticked label nothing stays armed: a text drawn next with no tick of its own gets no bar" $armed 0
 ## a block's pin: the text of the symbol made in Y, measured over the text's own place
 xschem load [file join $S top.sch]
 proc pin_text_measure {ix iy symfile name turned} {
@@ -653,6 +938,7 @@ foreach k {2 5} {
   check "D8 (zoom x$k) an instance of the block made from a sheet with ticked pins: the bar over an input's name (text on the left side) and over an output's (on the right); the twin block shows none" \
     [list [verdict [pin_text_measure 0 0 [file join $S yt blk.sym] _RSTN 0]] [verdict [pin_text_measure 0 0 [file join $S yt blk.sym] _BUSY 0]] \
           [verdict [pin_text_measure 600 0 [file join $S yu blk.sym] _RSTN 0]]] {{bar clear top} {bar clear top} none}
+}
 }
 
 ## ---------------------------------------------------------------------------------------------
@@ -935,6 +1221,65 @@ exit 0
     check "F16 the session log's line of that pin ends with the word that gives the tick again" \
       [regexp -all -line {^xschem add_symbol_pin \S+ \S+ _irq2 \S+ 0 1 selected overbar$} $new] 1
   }
+  xschem set_modify 0
+  ## F17: the Add Pin form by the keyboard alone. Tab from the name's field goes to the
+  ## direction's box, Tab again to the box `Overbar`, the space bar ticks it, Shift-Tab goes
+  ## back, and a letter in the direction's box still picks the direction of that letter.
+  xschem load [file join $S f.sch] ; view 1
+  keys_to_sheet ; xschem unselect_all
+  set addpin::name {} ; set addpin::dir input ; catch {xschem add_sch_pin} ; catch {addpin::open}
+  set up [wait_for {winfo exists .addpin.f.overbar}]
+  park .addpin
+  if {$up && [.addpin.f.overbar instate selected]} { click_widget .addpin.f.overbar }
+  set first [expr {$up ? [.addpin.f.overbar instate selected] : {}}]
+  click_at .addpin.f.ename 20 8
+  type_into .addpin.f.ename _nmi
+  proc focus_is {w} { return [expr {[wait_for [list apply {{w} { expr {[focus] eq $w} }} $w] 2000] ? $w : "not $w but [focus]"}] }
+  rk k:Tab w:200 ; set f1 [focus_is .addpin.f.edir]
+  rk k:Tab w:200 ; set f2 [focus_is .addpin.f.overbar]
+  rk k:space w:200 ; set ticked [expr {$up ? [.addpin.f.overbar instate selected] : {}}]
+  rk k:Shift_L+Tab w:200 ; set f3 [focus_is .addpin.f.edir]
+  rk t:o w:200 ; set dir $addpin::dir
+  sheet_click 200 250
+  set dn [dropped 1]
+  rk k:Escape w:150 ; wait_for {expr {![winfo exists .addpin]}}
+  set pi [inst_of _nmi]
+  check "F17 Add Pin by the keyboard alone: Tab from the name's field reaches the direction's box and Tab again the box `Overbar`; the space bar ticks it; Shift-Tab goes back to the direction's box, where the letter o still picks `output`; the pin put down carries the attribute" \
+    [list $up $first $f1 $f2 $ticked $f3 $dir $dn [expr {$pi >= 0 ? [ob $pi] : {no pin}}] $COVERED $ASTRAY] {1 0 .addpin.f.edir .addpin.f.overbar 1 .addpin.f.edir output 1 true {} {}}
+  xschem set_modify 0
+  ## F18: the form of a symbol's own pin (the key q on the pin), on the pin F15 put down
+  xschem load [file join $S fs2.sym] ; xschem origin 300 300 1 ; settle
+  set pn [pin_named _irq2]
+  xschem unselect_all ; if {$pn >= 0} { xschem select rect 5 $pn } ; settle
+  set ::gfxform_via_name 0
+  keys_to_sheet
+  ## this form waits for its own end inside the key that opens it, so what is done in it is
+  ## set up beforehand; a form that stood would be closed at its bound
+  set up 0 ; set lbl {} ; set shown {} ; set tabs {} ; set ::F18_done 0
+  after 1500 {
+    set up [winfo exists .dialog.appear.overbar.ck]
+    catch {set lbl [.dialog.appear.overbar.ck cget -text]}
+    catch {set shown $gfxform::chk(overbar)}
+    if {$up} {
+      ## by the keyboard: from the name's field Tab goes over the direction's box and the
+      ## box `Show name` to the box `Overbar`, and the space bar takes its tick off
+      click_at .dialog.appear.name.e 20 8
+      foreach n {1 2 3} { rk k:Tab w:200 ; lappend tabs [focus] }
+      rk k:space w:200
+    }
+    set okb [widget_of .dialog {Button TButton} OK]
+    if {$okb ne {}} { click_mid $okb }
+    set ::F18_done 1
+  }
+  set bound [after 12000 { catch {destroy .dialog} ; set ::F18_done 2 }]
+  rk k:q
+  wait_for {expr {$::F18_done != 0 && ![winfo exists .dialog]}} 14000
+  after cancel $bound
+  set off [expr {$pn >= 0 ? [xschem getprop rect 5 $pn overbar] : {?}}]
+  keys_to_sheet ; rk k:u w:200
+  wait_for {expr {[pin_named _irq2] >= 0 && [xschem getprop rect 5 [pin_named _irq2] overbar] eq {true}}} 3000
+  check "F18 the form of a symbol's own pin (the key q on the pin): its box `Overbar` comes up ticked for a ticked pin; Tab from the name's field goes over the direction's box and `Show name` to it; taken off with the space bar and OK pressed, the pin's attribute is gone; ONE `u` gives it back" \
+    [list $up $lbl $shown $tabs $off [expr {[pin_named _irq2] >= 0 ? [xschem getprop rect 5 [pin_named _irq2] overbar] : {gone}}]] {1 Overbar 1 {.dialog.appear.dir.cb .dialog.appear.show_pinname.ck .dialog.appear.overbar.ck} {} true}
   xschem set_modify 0
 }
 catch {wm geometry . $geom0}

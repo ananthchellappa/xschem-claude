@@ -1944,7 +1944,9 @@ int set_wire_flags(xWire *wire)
 int set_inst_flags(xInstance *inst)
 {
   const char *ptr;
-  inst->flags &= IGNORE_INST; /* do not clear IGNORE_INST bit, used in draw_symbol() */
+  /* do not clear IGNORE_INST bit, used in draw_symbol(), nor INST_BARBOX, which says what
+   * the box kept by the last measure holds (symbol_bbox()) */
+  inst->flags &= (IGNORE_INST | INST_BARBOX);
   my_strdup2(_ALLOC_ID_, &inst->instname, get_tok_value(inst->prop_ptr, "name", 0));
   dbg(1, "set_inst_flags(): instname=%s\n", inst->instname);
   if(inst->ptr >=0) {
@@ -3993,6 +3995,36 @@ void pin_overbar_set(int ri)
     my_strcat(_ALLOC_ID_, &xctx->text[v].prop_ptr, xctx->text[v].prop_ptr ? " overbar=true" : "overbar=true");
     set_text_flags(&xctx->text[v]);
   }
+}
+
+/* issue 2389: the Overbar tick of symbol pin `pi` was `was` before an edit of the pin's
+ * attributes (the pin's form, `xschem apply_pin_prop`). Where the edit changed it and the pin
+ * does not own its name (no name view: the name is a text of the symbol, as Make symbol
+ * writes it), every text of the sheet that is the pin's name and belongs to no pin takes the
+ * same tick, so that the block shows what the pin's box says. A pin that owns its name hands
+ * the tick to its view in pin_view_refresh(). An edit that leaves the tick as it was changes
+ * no text. The caller has taken the undo point. */
+void pin_overbar_to_text(int pi, int was)
+{
+  xRect *p;
+  int i, now;
+  char *name = NULL;
+
+  if(!xctx || pi < 0 || pi >= xctx->rects[PINLAYER]) return;
+  p = &xctx->rect[PINLAYER][pi];
+  now = pin_name_overbar(p->prop_ptr);
+  if(now == (was ? 1 : 0)) return;
+  if(pin_name_view_of(p->id) >= 0) return;
+  my_strdup2(_ALLOC_ID_, &name, get_tok_value(p->prop_ptr, "name", 0));
+  if(name && name[0]) {
+    for(i = 0; i < xctx->texts; ++i) {
+      xText *t = &xctx->text[i];
+      if(t->owner_pin_id || !t->txt_ptr || strcmp(t->txt_ptr, name)) continue;
+      my_strdup(_ALLOC_ID_, &t->prop_ptr, subst_token(t->prop_ptr, "overbar", now ? "true" : NULL));
+      set_text_flags(t);
+    }
+  }
+  my_free(_ALLOC_ID_, &name);
 }
 
 /* ---- P3 write-through (Option B): keep pin tokens <-> name view in sync. ---------- */

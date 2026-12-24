@@ -1489,7 +1489,9 @@ static int run_core(const char *verb, int argc, const char *argv[])
     xctx->push_undo();
     for(i = 0; i < ntargets; i++) {
       char olddir[40];
+      int oldob;
       n = targets[i];
+      oldob = pin_name_overbar(xctx->rect[PINLAYER][n].prop_ptr); /* issue 2389 */
       my_snprintf(olddir, S(olddir), "%s", get_tok_value(xctx->rect[PINLAYER][n].prop_ptr, "dir", 0));
       if(base) {
         set_different_token(&xctx->rect[PINLAYER][n].prop_ptr, newprop, base);
@@ -1499,6 +1501,7 @@ static int run_core(const char *verb, int argc, const char *argv[])
       set_rect_flags(&xctx->rect[PINLAYER][n]);
       if(strcmp(olddir, get_tok_value(xctx->rect[PINLAYER][n].prop_ptr, "dir", 0))) pin_reorient(n);
       pin_view_apply(n);   /* create/delete the name view per show_pinname, then sync it */
+      pin_overbar_to_text(n, oldob); /* issue 2389: a pin whose name is a text of the symbol */
     }
     if(base) my_free(_ALLOC_ID_, &base);
     my_free(_ALLOC_ID_, &targets);
@@ -7239,6 +7242,12 @@ static int xschem_cmds_g(Tcl_Interp *interp, int argc, const char *argv[], int *
             if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
             Tcl_SetResult(interp, my_itoa(op_values_mark_shown()),TCL_VOLATILE);
           }
+          else if(!strcmp(argv[2], "overbar_measures")) { /* issue 2389: 1 where this xschem can measure a text in a font (a build with cairo, with a display or without one): the bar of a text written as text into an SVG file is placed by that measure. 0 in a build without cairo */
+            Tcl_SetResult(interp, my_itoa(overbar_can_measure()),TCL_VOLATILE);
+          }
+          else if(!strcmp(argv[2], "overbar_armed")) { /* issue 2389: 1 while a site draws or measures a text that carries the Overbar tick (overbar_arm()); between two such sites it is 0. A test seam: a tick left armed would bar the next text of a site that does not arm */
+            Tcl_SetResult(interp, my_itoa(overbar_armed()),TCL_VOLATILE);
+          }
           break;
           case 'p':
           if(!strcmp(argv[2], "pinlayer")) { /* layer number for pins */
@@ -9590,18 +9599,28 @@ static int xschem_cmds_i(Tcl_Interp *interp, int argc, const char *argv[], int *
       Tcl_AppendResult(interp, sx, " ", sy, NULL);
     }
 
-    /* instance_bbox inst
+    /* instance_bbox inst [wiring]
      *   return instance and symbol bounding boxes
-     *   'inst' can be an instance name or number */
+     *   'inst' can be an instance name or number
+     *   with 'wiring': the box of the instance, texts included, as the wiring code
+     *   reads it (a pin with a size: at the stock size; a name under a bar: without
+     *   the strip its box holds above the bar) */
     else if(!strcmp(argv[1], "instance_bbox"))
     {
       int i;
       char s[200];
+      double wx1, wy1, wx2, wy2;
       if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
       if(argc > 2) {
         if((i = get_instance(argv[2])) < 0 ) {
           Tcl_SetResult(interp, "xschem instance_bbox: instance not found", TCL_STATIC);
           return TCL_ERROR;
+        }
+        if(argc > 3 && !strcmp(argv[3], "wiring")) {
+          inst_wire_box(i, 0, &wx1, &wy1, &wx2, &wy2);
+          my_snprintf(s, S(s), "Wiring: %g %g %g %g", wx1, wy1, wx2, wy2);
+          Tcl_AppendResult(interp, s, NULL);
+          return TCL_OK;
         }
 
         my_snprintf(s, S(s), "Instance: %g %g %g %g", xctx->inst[i].x1, xctx->inst[i].y1,
