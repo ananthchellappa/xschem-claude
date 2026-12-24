@@ -4211,7 +4211,7 @@ extern int point_on_wire_or_pin(double x, double y);
 extern int inst_is_netlabel(int i);  /* wire_label_ride.md §5.2: symbol type is exactly "label" */
 extern int label_on_bare_device_pin(int inst); /* wire_label_ride.md §14.2 (revised): label on a wire-less device pin */
 extern int wire_label_try_commit(void);
-extern void attach_labels_to_inst(int interactive);
+extern int attach_labels_to_inst(int interactive);
 extern void clear_partial_selected_wires(void);
 extern int connect_by_kissing(void);
 extern int backup_last_write_failed(void); /* save.c, issue 1974 */
@@ -4952,7 +4952,7 @@ extern void copy_hilights(void);
 extern void display_hilights(int what, char **str);
 extern void redraw_hilights(int clear);
 extern void set_tcl_netlist_type(void);
-extern void show_unconnected_pins(void);
+extern int show_unconnected_pins(void);
 extern void auto_set_wire_bus(int start, int end);
 extern int prepare_netlist_structs(int for_netlist);
 extern int is_auto_net_name(const char *s); /* "#net<N>", the engine's auto name (issue 0156) */

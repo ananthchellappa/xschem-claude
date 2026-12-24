@@ -952,6 +952,15 @@ static int armed_tool_given_up(void)
   return done;
 }
 
+/* issue 2384: THE ANSWER OF THE VERB'S OWN CORE: 1 where the core that run_core() just carried
+ * out returned for want of one of the editor's own symbols (the stubs, the labels attached
+ * to an instance, the labels on unconnected pins: each core answers by the value it
+ * returns, and the verb's own arm below writes it here). Nothing outside this file can
+ * write it, and perform_action() starts it for every verb and puts the outer verb's back,
+ * so a verb carried out inside another's wait takes nothing of that one's answer and leaves
+ * nothing in it. */
+static int core_no_symbol = 0;
+
 static int run_core(const char *verb, int argc, const char *argv[])
 {
   (void)argc; (void)argv;
@@ -1153,7 +1162,7 @@ static int run_core(const char *verb, int argc, const char *argv[])
      * scripted `xschem attach_labels [interactive]`) crosses. */
     int interactive = 0;
     if(argc > 2) interactive = atoi(argv[2]);
-    attach_labels_to_inst(interactive);
+    if(attach_labels_to_inst(interactive)) core_no_symbol = 1;
     return TCL_OK;
   }
   else if(!strcmp(verb, "toggle_ignore")) {
@@ -1358,7 +1367,7 @@ static int run_core(const char *verb, int argc, const char *argv[])
      * no-op (attach_labels_to_inst places nothing, no push_undo, no set_modify) but the
      * boundary STILL logs one line unconditionally (the floaters no-op-still-logs
      * property, §30). */
-    show_unconnected_pins();
+    if(show_unconnected_pins()) core_no_symbol = 1;
     return TCL_OK;
   }
   else if(!strcmp(verb, "embed_rawfile")) {
@@ -1761,7 +1770,7 @@ static int run_core(const char *verb, int argc, const char *argv[])
       else if(!strcmp(argv[i], "-suffix") && i + 1 < argc) suffix = argv[++i];
       else if(!strcmp(argv[i], "-inst-prefix") || !strcmp(argv[i], "-inst_prefix")) inst_prefix = 1;
     }
-    add_pin_stubs(prefix, suffix, inst_prefix);
+    if(add_pin_stubs(prefix, suffix, inst_prefix) < 0) core_no_symbol = 1;
     return TCL_OK;
   }
   else if(!strcmp(verb, "check_unique_names")) {
@@ -2331,23 +2340,30 @@ static void core_log_action(const char *verb, int argc, const char *argv[])
  * the no-op-still-logs property (§30/§32); a no-op is a SUCCESS, not a failure. */
 int perform_action(const char *verb, int argc, const char *argv[])
 {
-  int rc, said;
+  int rc, outer, refused;
   if(!xctx) { Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR; }
   if(scheduler_readonly_reject(interp, verb)) return TCL_ERROR;   /* ONE readonly gate */
-  said = own_symbol_said();
+  outer = core_no_symbol;
+  core_no_symbol = 0;
   rc = run_core(verb, argc, argv);                                /* the effect */
+  refused = core_no_symbol;
+  core_no_symbol = outer;
   if(rc == TCL_OK) {   /* LOG-ON-SUCCESS + success-only reset (Refactor B atom 13) */
     /* issue 2384: A VERB THAT DID NOTHING FOR WANT OF ONE OF THE EDITOR'S OWN SYMBOLS IS NO
      * LIVE LINE (the stubs, the labels attached to an instance, the labels on unconnected
-     * pins). Its core said the sentence that names the file and the cure (the count of
-     * own_symbol_said() moved) and changed nothing. Given again in a session that finds the
-     * symbol, the line would make what the session never had. The wrapper of the press is
-     * told that the door did nothing, as every door tells it (door_press_declined,
-     * xschem.tcl): the menu's entry leaves `# declined: xschem <verb>`, a line typed in the
-     * Command window becomes its comment, a call by a script writes nothing. Every other
-     * call that changes nothing (nothing selected, nothing to do) is written as before. */
-    if(own_symbol_said() != said && !actionlog_suppress) own_symbol_declined("xschem", verb);
-    else if(own_symbol_said() == said)
+     * pins). Its OWN core answered so by the value it returned (core_no_symbol, above): it
+     * had said the sentence that names the file and the cure, and changed nothing. The
+     * answer is that of the verb that ran and of no other: a sentence that another command
+     * says while this core waits at its form leaves this verb's line as it is, and a verb
+     * carried out inside another's wait answers for itself alone. Given again
+     * in a session that finds the symbol, the line of a verb that did nothing would make what
+     * the session never had. The wrapper of the press is told that the door did nothing, as
+     * every door tells it (door_press_declined, xschem.tcl): the menu's entry leaves
+     * `# declined: xschem <verb>`, a line typed in the Command window becomes its comment, a
+     * call by a script writes nothing. Every other call that changes nothing (nothing
+     * selected, nothing to do) is written as before. */
+    if(refused && !actionlog_suppress) own_symbol_declined("xschem", verb);
+    else if(!refused)
     if(!actionlog_suppress) core_log_action(verb, argc, argv);    /* ONE log site (per-verb form) */
     Tcl_ResetResult(interp);   /* clear on success ONLY -- preserve run_core's error message on TCL_ERROR */
   }
@@ -14618,8 +14634,9 @@ static int xschem_cmds_p(Tcl_Interp *interp, int argc, const char *argv[], int *
          * action_registry.tcl); typed in the Command window the command is written as
          * typed, by that window. */
         /* issue 2384: the pins' or labels' symbol found nowhere: nothing was written or taken
-         * in hand and the sentence was said (the count moved). No live line: the wrapper of
-         * the press is told that the door did nothing (the entry leaves its comment). */
+         * in hand and the sentence was said (the count moved; this core waits for nothing,
+         * so a sentence said while it ran is its own). No live line: the wrapper of the press
+         * is told that the door did nothing (the entry leaves its comment). */
         if(own_symbol_said() != said) own_symbol_declined("xschem", "print_hilight_net");
         else
         if(show == 0 || show == 2 || show == 4) log_action("xschem print_hilight_net %d", show);

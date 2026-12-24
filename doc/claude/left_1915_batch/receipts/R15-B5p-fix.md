@@ -25,6 +25,50 @@ the measurements, the probes and the logs are kept with the batch's papers, outs
 - papers: the issue file, `NUMBERING.md`, a question in `src/startup_quiz_bank.tcl` (topic `Labels and pins`,
   which held five)
 
+## What was added in the third commit
+
+Measured first, on the second commit, with the session log and a private display:
+
+- `xschem attach_labels 1` typed in the Command window in a session that finds the three labels and no pin; while
+  its form waited, a script asked for an input pin (`xschem net_label 2`: the sentence, nothing in hand); the form
+  answered OK. The two labels WERE attached and the log held `# declined: xschem attach_labels 1`, no live line.
+- Three typed lines of a wire or two and one of `xschem print_hilight_net 0`, `4`, `2`, the symbol found nowhere:
+  the wires were drawn, the log held no live line of them and the comments `# declined: create_pins` (or
+  `add_lab_no_prefix`, `add_lab_prefix`) and `# declined: xschem print_hilight_net`. That log given again where
+  the symbol is found ended with 6 wires where the session had ended with 10.
+
+What is built:
+
+- **A verb answers for itself.** The three cores that can return for want of their symbol answer by the value
+  they return (`add_pin_stubs()`, `attach_labels_to_inst()`, `show_unconnected_pins()`); the verb's own arm in
+  `run_core()` writes that answer into a variable local to `src/scheduler.c`, which nothing outside that file
+  can write. `perform_action()` starts it for the verb it runs and puts the outer verb's back after it, so a
+  verb carried out inside another's wait takes nothing of that one's answer and leaves nothing in it. The
+  session's count (`own_symbol_said()`) is read only round `print_hilight_net()`, whose core waits for nothing.
+  After: the labels attached, `xschem attach_labels 1` a LIVE line.
+- **The list helpers.** `create_pins`, `add_lab_no_prefix` and `add_lab_prefix` tell the wrapper of the press only
+  where their own name is a command of the wrapper's line (`own_symbol_helper_declined`, `src/xschem.tcl`); inside
+  `xschem print_hilight_net ...` that command tells the wrapper itself. After: each wire a LIVE line, the door
+  `# declined: xschem print_hilight_net`, and the log given again ends with the session's 10 wires. Typed by its
+  name a helper is still its comment.
+- **`dispatch_input_action()`** (`src/callback.c`) reads as in the first commit: the lines the second commit added
+  there were reached by no key and driven by no row.
+- **Rows.** P1 (the first shape above, with the stubs asked for and refused in the same wait: red on the second
+  commit), P2 (the mirror: the outer verb does nothing, another carried out before it returns does its work), L1
+  and L2 (the three lines, and their log given again: red on the second commit), K4 (a registry whose `devices`
+  holds the file as a cell folder, started where the walk finds another copy: the registry's file, saved as
+  `devices/lab_pin`), R1 reads the selection too, M6 follows the count to the one place that still reads it (a
+  typed `xschem print_hilight_net 0`).
+- **Mutants of this commit.** The session's count back in `perform_action()` (built): P1 red. The helper tells
+  again: L1 and L2 red. The walk's file always taken where the walk finds one: K4 red (and M5, whose own text is
+  then not found).
+- **Papers.** The comment over `own_symbol_path` and the issue file say what is asked of the registry's file (a
+  name of its library), with the limit of a DEFINE line the registry cannot name; the issue file says "no live
+  line" for the door typed alone, by its entry and by its key, and that a proc, `catch` or `source` round a door
+  stays live as typed; the limit of the status line names the entries the sentence now carries; the stamp's day
+  is the day of this commit.
+- Where the section below says that `perform_action()` and the key dispatch read the count, this section holds.
+
 ## What was added in the second commit
 
 Measured first, on the first commit: a session that found no symbol left LIVE lines in its session log at

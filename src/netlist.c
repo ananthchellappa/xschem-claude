@@ -1811,8 +1811,10 @@ static int reset_node_data_and_rehash()
   return err;
 }
 
-/* add lab_show.sym to instance pins that are not connected to wires / labels / other instances */
-void show_unconnected_pins(void)
+/* add lab_show.sym to instance pins that are not connected to wires / labels / other instances.
+ * Issue 2384: answers 1 where it returned for want of one of the labels (the sentence has
+ * been said, nothing was selected or attached), 0 in every other case. */
+int show_unconnected_pins(void)
 {
   int i;
   /* issue 2384: THE LABELS' SYMBOLS ARE ASKED BEFORE THE SELECTION IS TOUCHED, under this
@@ -1820,7 +1822,7 @@ void show_unconnected_pins(void)
    * designer had selected stays selected, and the sentence names the entry they picked
    * (it named `Attach net labels to component instance`, whose core this command shares,
    * and the selection was gone). */
-  if(!attach_labels_symbols_found("Show labels on unconnected instance pins")) return;
+  if(!attach_labels_symbols_found("Show labels on unconnected instance pins")) return 1;
   for(i = 0; i < xctx->instances; ++i)
   {
     select_element(i, SELECTED, 1, 0);
@@ -1834,6 +1836,7 @@ void show_unconnected_pins(void)
   }
   attach_labels_to_inst(2);
   unselect_all(1);
+  return 0;
 }
 
 void auto_set_wire_bus(int start, int end)

@@ -1,6 +1,6 @@
 # 2384 — The editor's own symbols are found through the library registry; where one is not found the command does nothing and says why
 
-**STAMP:** `v1 claim=fixed tree=5b01cb08e stamped=2026-12-23 fix=taken open=3`
+**STAMP:** `v1 claim=fixed tree=5b01cb08e stamped=2026-12-24 fix=taken open=3`
 
 The symbols the editor itself places (the net labels `lab_pin`, `lab_wire`, `lab_show`, the
 pins `ipin`, `opin`, `iopin`, `generic_pin`, the `launcher`) were looked up by a walk of the
@@ -51,12 +51,15 @@ so the Space key fell through to its pan.
   - That library does not hold the file: the walk.
   - Two `library.defs` files define `devices`: the one the registry itself keeps (the file
     read last) is the one asked.
-  - Never worse than the walk: a library `devices` that is a flat folder
-    (`<folder>/lab_pin.sym`) gives its file no name of the form `devices/<cell>`, so an
-    instance of it is saved under the file's path on this machine. Where the walk finds
-    the file too, the walk's file is taken, as before: a session with the stock library
-    path and such a registry saves the bytes it always saved. Where the walk finds
-    nothing, the flat folder's file is taken.
+  - Never worse than the walk. What is asked of the registry's file is the name it is
+    saved under, `devices/<cell>`. A file that has that name is taken, whatever the walk
+    finds (a library of cell folders, started in a folder where the walk meets another
+    copy: the registry's file, saved as `devices/lab_pin`). A file that has no such name
+    would be saved under its path on this machine: a library `devices` that is a flat
+    folder (`<folder>/lab_pin.sym`) gives none. Where the walk finds the file too, the
+    walk's file is then taken, as before: a session with the stock library path and such
+    a registry saves the bytes it always saved. Where the walk finds nothing, the
+    registry's file is taken.
 - In a registry-only session the stubs, the labels and the pins are saved with the
   registry's reference (`devices/lab_pin`), wherever xschem was started.
 - A command whose symbol is found nowhere does nothing to the sheet, the selection or the
@@ -80,16 +83,30 @@ so the Space key fell through to its pan.
 - `xschem add_pin_stubs` answers a script as it did (no error, an empty result) and says the
   sentence.
 - A command that said the sentence and did nothing writes no live line into the session
-  log, at any door: the menu's entry leaves the comment `# declined: <its command>`, a line
-  typed in the Command window becomes its comment, a call by a script writes nothing, a
-  key writes no line. Given again in a session that finds the symbol, a live line would
-  make what the session never had (labels, a pin or a paste in hand, a schematic file).
+  log, for the door typed alone, by its entry and by its key: the menu's entry leaves the
+  comment `# declined: <its command>`, a line typed in the Command window becomes its
+  comment, a call by a script writes nothing, a key writes no line. Given again in a
+  session that finds the symbol, a live line would make what the session never had
+  (labels, a pin or a paste in hand, a schematic file).
   The commands: `xschem add_pin_stubs`, `xschem net_label <n>`, `place_reload_launcher`,
   `xschem attach_labels`, `xschem show_unconnected_pins`, `xschem make_sch`,
   `xschem print_hilight_net 0`, `2` and `4` (the three list entries; `create_pins`,
   `add_lab_no_prefix` and `add_lab_prefix` typed by their names too), and the two forms'
   commands `xschem add_sch_pin -place` and `xschem add_wire_label -place`. The log of
   such a session, given again where the symbol is found, ends as the session ended.
+- A line of several commands typed in the Command window that holds one of these doors is
+  taken apart: the line's other commands are live lines, the door is its comment. That
+  holds for the three list commands too (`xschem wire ...; xschem print_hilight_net 0;
+  xschem wire ...`): the list helper tells the wrapper of the press only where its own
+  name is a command of the typed line, so the comment names the command that was typed
+  (it named `create_pins`, and the wires of the line were in no live line: the log given
+  again lacked them).
+- Each command answers for itself. `xschem add_pin_stubs`, `xschem attach_labels` and
+  `xschem show_unconnected_pins` are written as a door that did nothing only where their
+  own core returned for want of its symbol. `xschem attach_labels 1` waits at its form:
+  a sentence that another command says while the form waits (a script, the command port)
+  leaves the line of the labels that were attached a live line (it was written as
+  `# declined:` although the labels were attached).
 - Highlight > `Show labels on unconnected instance pins` asks for its symbols before it
   touches the selection: found nowhere, what was selected stays selected and the sentence
   names that entry (it named `Attach net labels to component instance`, whose work it
@@ -132,8 +149,18 @@ so the Space key fell through to its pan.
 - The Add Wire Label and Add Pin forms stay open where their symbol is found nowhere; the
   sentence is in the Command window and on the main window's status line, not in the form.
 - At a main window 1366 pixels wide the status line cuts the END of the short form for the
-  two longest command names (`Attach net labels to component instance`, `Add waveform reload
-  launcher`): the way out is whole, the command's name in brackets is cut. At 1920 it is whole.
+  long command names: the way out is whole, the command's name in brackets is cut. Measured
+  for `Attach net labels to component instance` and `Add waveform reload launcher`; the
+  sentence also carries `Show labels on unconnected instance pins` and `Create labels from
+  highlight nets with 'i' prefix`, which are longer than the first and so are cut too (by
+  their length, not measured). At 1920 it is whole.
+- A library `devices` of cell folders whose DEFINE line is written so that the registry
+  cannot name its files (an absolute path with a doubled slash: the folder is compared as
+  the line writes it) counts as a library whose files have no name: where the walk finds
+  a copy, the walk's copy is taken, as before the registry was asked; where it finds
+  none, the registry's file is taken and saved under its full path.
+- A typed line that is not the door itself stays a live line as typed: a proc that calls
+  the door, `catch {xschem attach_labels}`, `source <file>` (the rule of issue 2171).
 - `reroute_inst` and `reroute_net` (script helpers) still go on with their own steps where
   the label was not placed; the sentence is said once a call.
 - A line `reroute_net <old> <new>` typed in the Command window stays a live line (the
@@ -175,11 +202,17 @@ registry is a `library.defs` of the suite's own in a folder outside the tree.
 - C: the file in no library: nothing changes, the sentence in both places, no pan, no live
   line at any door (typed, by the menu's entry, by a script, by real keys); the way out
   each wording names first is followed.
+- P: `xschem attach_labels 1` with its labels found, and in its form's wait a pin and the
+  stubs asked for where their symbol is found nowhere: the labels attached, the line live;
+  the mirror (the outer command does nothing, another carried out before it returns does
+  its work). L: three typed lines of a wire or two and a list command: the wires live, the
+  door its comment, and that log given again ends as the session ended.
 - D: a real Space key where it makes no stubs for another reason.
 - E: Symbol > `Place net wire label` with an instance selected, by a real press on `Symbol`
   and a real press on the entry; the siblings; a symbol view.
 - F: the other commands; the Highlight entry with an instance selected. G: the stock
   session. K: a library `devices` that is a flat folder, with the stock library path and
-  without. R: the log of a session that found no symbol, given again where it is found.
+  without; a library of cell folders started where the walk finds another copy. R: the log
+  of a session that found no symbol, given again where it is found (the selection too).
   M: the lookup with one part taken out.
 - T: the limit of the qualified name. Z: no box of the product on any of these roads.

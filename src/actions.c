@@ -3764,7 +3764,7 @@ static void lab_orient(double dx, double dy, short *rot, short *flip)
  * (own_symbol_path, xschem.tcl): nothing is made, no undo step is pushed, and the sentence
  * that names the file and the cure has been said. The Space key then does not pan
  * (act_add_pin_stubs(), callback.c) and the command writes no live line (perform_action(),
- * scheduler.c, which reads own_symbol_said()). */
+ * scheduler.c: the verb's own arm reads this answer). */
 int add_pin_stubs(const char *prefix, const char *suffix, int inst_prefix)
 {
   Pin_stub_target *t = NULL;
@@ -4740,7 +4740,9 @@ int unselect_partial_sel_wires(void)
  * interactive = 1: present dialog box
  * interactive = 2: attach lab_show to unconnected pins, no dialog box
  */
-void attach_labels_to_inst(int interactive) /*  offloaded from callback.c 20171005 */
+/* Issue 2384: answers 1 where it returned for want of one of its three labels (the sentence
+ * has been said and nothing was attached), 0 in every other case. */
+int attach_labels_to_inst(int interactive) /*  offloaded from callback.c 20171005 */
 {
   xSymbol *symbol;
   int npin, i, j;
@@ -4765,6 +4767,7 @@ void attach_labels_to_inst(int interactive) /*  offloaded from callback.c 201710
   int first_call;
   int use_label_prefix;
   int found=0;
+  int refused=0;
 
   /* issue 2384: the three labels are the editor's own symbols (own_symbol_path, xschem.tcl).
    * The first one that is found nowhere is said, with the file and the cure, and the others
@@ -4792,7 +4795,7 @@ void attach_labels_to_inst(int interactive) /*  offloaded from callback.c 201710
         if(!strcmp(form_rcode(),"") ) {
           bbox(END, 0., 0., 0., 0.);
           my_free(_ALLOC_ID_, &prop);
-          return;
+          return 0;
         }
       }
       if(interactive != 1 ) {
@@ -4899,7 +4902,7 @@ void attach_labels_to_inst(int interactive) /*  offloaded from callback.c 201710
     my_free(_ALLOC_ID_, &prop);
     my_free(_ALLOC_ID_, &labname);
     my_free(_ALLOC_ID_, &type);
-    if(!found) return;
+    if(!found) return 0;
     /*  draw things  */
     if(!first_call) {
       bbox(SET , 0.0 , 0.0 , 0.0 , 0.0);
@@ -4907,7 +4910,9 @@ void attach_labels_to_inst(int interactive) /*  offloaded from callback.c 201710
       bbox(END , 0.0 , 0.0 , 0.0 , 0.0);
     }
   } else {
-    /* issue 2384: said by own_symbol_path above, in the Command window and on the status line */
+    /* issue 2384: said by own_symbol_path above, in the Command window and on the status line;
+     * the answer of this core is that it did nothing for want of its symbol */
+    refused = 1;
     dbg(1, "attach_labels_to_inst(): location of schematic labels not found\n");
   }
   /* if hilights are present in schematic propagate to new added labels */
@@ -4918,6 +4923,7 @@ void attach_labels_to_inst(int interactive) /*  offloaded from callback.c 201710
   my_free(_ALLOC_ID_, &symname_pin);
   my_free(_ALLOC_ID_, &symname_wire);
   my_free(_ALLOC_ID_, &symname_show);
+  return refused;
 }
 
 void delete_files(void)
@@ -4935,10 +4941,13 @@ void delete_files(void)
 }
 
 /* issue 2384: how often a command of this session has said that one of the editor's own
- * symbols is found nowhere (own_symbol_missing_say, xschem.tcl, counts every call). The
- * command that asked did nothing. The places that write a command's line into the session
- * log read this before and after the command; where it moved they leave the comment of a
- * door that did nothing (own_symbol_declined()) in the place of a live line. */
+ * symbols is found nowhere (own_symbol_missing_say, xschem.tcl, counts every call). It is
+ * the SESSION's count, not one command's: it tells what a command did only where nothing
+ * else can run before the command returns. The arm of `xschem print_hilight_net`
+ * (scheduler.c), whose core waits for nothing, reads it before and after the core; where it
+ * moved it leaves the comment of a door that did nothing (own_symbol_declined()) in the place
+ * of a live line. A verb of perform_action() is judged by what its own core answers
+ * (add_pin_stubs(), attach_labels_to_inst(), show_unconnected_pins()), never by this count. */
 int own_symbol_said(void)
 {
   const char *s = Tcl_GetVar(interp, "own_symbol_missing_said", TCL_GLOBAL_ONLY);

@@ -13927,7 +13927,7 @@ proc create_pins {} {
   ## and a line of this proc typed in the Command window becomes its comment (the entries'
   ## own line, `xschem print_hilight_net`, is held back where it is written, scheduler.c)
   set own [own_symbol_path ipin.sym {Create pins from highlight nets}]
-  if {$own eq {}} { catch {door_press_declined create_pins} ; return }
+  if {$own eq {}} { catch {own_symbol_helper_declined create_pins} ; return }
   set dirprefix [file dirname [rel_sym_path $own]]
   if {$dirprefix == {.}} { set dirprefix {}} else {append dirprefix {/}}
 
@@ -14058,7 +14058,7 @@ proc add_lab_no_prefix {} {
 
   ## issue 2384: the labels' symbol is the editor's own; found nowhere, nothing is merged
   set own [own_symbol_path ipin.sym {Create labels from highlight nets}]
-  if {$own eq {}} { catch {door_press_declined add_lab_no_prefix} ; return }
+  if {$own eq {}} { catch {own_symbol_helper_declined add_lab_no_prefix} ; return }
   set dirprefix [file dirname [rel_sym_path $own]]
   if {$dirprefix == {.}} { set dirprefix {}} else {append dirprefix {/}}
   set tctx::retval [ read_data_nonewline $filetmp ]
@@ -14083,7 +14083,7 @@ proc add_lab_prefix {} {
 
   ## issue 2384: the labels' symbol is the editor's own; found nowhere, nothing is merged
   set own [own_symbol_path ipin.sym {Create labels from highlight nets with 'i' prefix}]
-  if {$own eq {}} { catch {door_press_declined add_lab_prefix} ; return }
+  if {$own eq {}} { catch {own_symbol_helper_declined add_lab_prefix} ; return }
   set dirprefix [file dirname [rel_sym_path $own]]
   if {$dirprefix == {.}} { set dirprefix {}} else {append dirprefix {/}}
   set tctx::retval [ read_data_nonewline $filetmp ]
@@ -19933,13 +19933,17 @@ proc find_file_first  { f {paths {}} {maxdepth -1}} {
 ## registry itself keeps is asked (library_defs_registry: the later file), never the other.
 ## The answer is the file's path, {} where it is found nowhere.
 ## NEVER WORSE THAN THE WALK. The registry's file is taken for the name it is saved under,
-## `devices/<cell>`, which resolves wherever that registry is read. A library `devices` that
-## is a flat folder (`<folder>/<cell>.sym`) gives its file no such name (lib_qualified_rel
-## names a cell folder only): an instance of it is saved under the file's path on this
-## machine. So where the walk finds the file too, the walk's file is taken, as it was
-## before the registry was asked (a session with the stock library path and such a registry
-## saves what it always saved); where the walk finds nothing the flat library's file is
-## still better than no symbol.
+## `devices/<cell>`, which resolves wherever that registry is read. What is asked of the
+## registry's file is that name and nothing else: lib_qualified_rel answers it, or answers
+## nothing. It answers nothing for a library `devices` that is a flat folder
+## (`<folder>/<cell>.sym`: it names a cell folder only), and for a library of cell folders
+## whose DEFINE line is written so that the registry cannot name its files (lib_qualified_rel
+## compares the folder as the line writes it: an absolute path with a doubled slash names
+## none). An instance of a file with no name is saved under the file's path on this machine.
+## So where the walk finds the file too, the walk's file is taken, as it was before the
+## registry was asked (a session with the stock library path and such a registry saves what
+## it always saved); where the walk finds nothing the registry's file is still better than
+## no symbol.
 ## `what` names the command that asks. With it, a file found nowhere is SAID
 ## (own_symbol_missing_say): the caller then does nothing to the sheet, the selection or
 ## the hand. `done` is what that sentence says was not done.
@@ -19973,6 +19977,22 @@ proc own_symbol_library {} {
   }
   return $lib
 }
+## A LIST HELPER THAT FOUND NO SYMBOL (create_pins, add_lab_no_prefix, add_lab_prefix) TELLS
+## THE WRAPPER OF THE PRESS ONLY WHERE ITS OWN NAME IS A COMMAND OF THE WRAPPER'S LINE: typed
+## by its name in the Command window, the helper becomes its comment. Carried out inside
+## `xschem print_hilight_net ...` the door is THAT command, which tells the wrapper itself
+## (scheduler.c). A helper that told the wrapper there too named a command the typed line
+## does not hold: its comment was written alone, the line then counted as written, and the
+## line's other commands (a wire typed before or after the door, on the same line) were in
+## no live line, so the session's log given again lacked them. A door that did nothing is
+## counted either way (door_did_nothing_note), for the roads that read that count.
+proc own_symbol_helper_declined {name} {
+  lassign [door_press_wrapper] w own
+  foreach c [door_line_commands $own] {
+    if {[regexp {^\s*(\S+)} $c -> first] && $first eq $name} { door_press_declined $name ; return }
+  }
+  door_did_nothing_note
+}
 ## The one sentence of a command that found its symbol nowhere: whole in the Command window
 ## (on stderr where there is none), short, the way out first, in the status line of the
 ## current window. It names the file, says that nothing was done, and names two ways to make
@@ -19984,10 +20004,14 @@ proc own_symbol_library {} {
 ## that asks again at once (a form that places its symbol anew at every key) does not write
 ## the same line into the Command window a second time while it is the last line there.
 ## Nothing is run, written into the session log or changed.
-## EVERY CALL IS COUNTED (::own_symbol_missing_said): the command that asked did nothing,
-## and the place that writes its line into the session log reads the count before and
-## after (own_symbol_said(), actions.c) and leaves the comment of a door that did nothing
-## where the count moved, never a live line.
+## EVERY CALL IS COUNTED (::own_symbol_missing_said). The count is the session's, not one
+## command's: it says that SOME command found its symbol nowhere. `xschem print_hilight_net`
+## (scheduler.c), whose core waits for nothing, reads it before and after its core
+## (own_symbol_said(), actions.c) and leaves the comment of a door that did nothing where it
+## moved, never a live line. A command whose core can wait at a form (the labels attached to
+## an instance) is not judged by it: its own core answers by the value it returns
+## (perform_action(), scheduler.c), since another command may say this sentence while the
+## form waits.
 set ::own_symbol_missing_said 0
 proc own_symbol_missing_say {name what lib {done {nothing was placed}}} {
   incr ::own_symbol_missing_said
