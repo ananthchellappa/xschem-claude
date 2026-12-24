@@ -3571,6 +3571,7 @@ extern int there_are_floaters(void);
 extern unsigned int hash_file(const char *f, int skip_path_lines);
 extern void here(double i);
 extern void print_version(void);
+extern const char *xschem_build_commit(void); /* build_commit.c: the commit recorded at the build (issue 2391) */
 extern int set_netlist_dir(int what, const char *dir);
 extern int set_netlist_dir_alert(int what, const char *dir, int alert);
 extern void netlist_options(int i);

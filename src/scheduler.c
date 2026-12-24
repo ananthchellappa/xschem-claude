@@ -6235,6 +6235,9 @@ static int xschem_cmds_g(Tcl_Interp *interp, int argc, const char *argv[], int *
             my_snprintf(res, S(res), "%g %g %g %g", boundbox.x1, boundbox.y1, boundbox.x2, boundbox.y2);
             Tcl_SetResult(interp, res, TCL_VOLATILE);
           }
+          else if(!strcmp(argv[2], "build_commit")) { /* commit the program was built from (issue 2391) */
+            Tcl_SetResult(interp, (char *)xschem_build_commit(), TCL_VOLATILE);
+          }
           else if(!strcmp(argv[2], "build_date")) { /* time and date this file was built. */
             char date[] =  __DATE__ " : "  __TIME__;
             Tcl_SetResult(interp, date,  TCL_STATIC);

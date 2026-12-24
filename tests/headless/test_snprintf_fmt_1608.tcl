@@ -1172,6 +1172,9 @@ void Tcl_Free(char *p){ (void)p; }
 /* issue 2358: before a live line the same writer asks xinit.c whether a Waveforms window took a
  * place in this xschem (log_front_due()); with no log open here it is never called */
 int wave_viewer_was_open(int now){ (void)now; return 0; }
+/* issue 2391: the writer of the log's head asks build_commit.c for the commit recorded at the
+ * build (init_action_log()); with no log opened here it is never called */
+const char *xschem_build_commit(void){ return "unknown"; }
 }
 spew [file join $cdir drv.c] {/* issue 1608: one fork per case; prints id|rc|sig|ret|canary|len|out */
 #include <stdio.h>

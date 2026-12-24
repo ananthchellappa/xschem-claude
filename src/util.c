@@ -23,6 +23,14 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA
  */
 
+/* issue 2391: program_file() reads the link /proc/self/exe (readlink()) and resolves a path
+ * (realpath()). The feature level the build names (config.h: _XOPEN_SOURCE with no value)
+ * declares neither, so this file asks for POSIX of 2008, before any header, the way save.c
+ * does. Not where the system declares them all by itself (Apple); the other platform's branch
+ * is not touched. */
+#if defined(__unix__) && !defined(__APPLE__)
+#define _POSIX_C_SOURCE 200809L
+#endif
 #include <stdarg.h>
 #include "xschem.h"
 
@@ -290,12 +298,14 @@ static void actionlog_name(char *out, size_t sz, const char *dir, int n)
  * containing or empty args are brace-wrapped, so the "# launch:" header stays ONE Tcl comment line
  * -- a raw newline inside an argument would break out of the comment and EXECUTE on replay. */
 static char *launch_line = NULL;
+static char *launch_argv0 = NULL; /* issue 2391: the program's name as it was started, for program_file() */
 void snapshot_launch_line(int lc, char **lv)
 {
   size_t need = 1;
   int i;
   const char *p;
   char *o;
+  if(lc > 0 && lv[0]) my_strdup(_ALLOC_ID_, &launch_argv0, lv[0]);
   for(i = 0; i < lc; ++i) need += (lv[i] ? strlen(lv[i]) : 0) * 2 + 4;
   launch_line = my_malloc(_ALLOC_ID_, need);
   o = launch_line;
@@ -313,6 +323,75 @@ void snapshot_launch_line(int lc, char **lv)
     if(wrap) *o++ = '}';
   }
   *o = '\0';
+}
+
+/* issue 2391: the file this program runs from, resolved, into `out` (empty where nothing is
+ * known). On Linux the kernel's own answer: the link /proc/self/exe names the real file, whether
+ * the program was started through a symbolic link, by a bare name found on PATH or by a relative
+ * path. Where that link is not there (another unix): the name as started, a bare name looked up
+ * on PATH the way a shell does, then resolved by realpath(). Elsewhere (Windows), and where
+ * nothing resolves: the name as it was started. doc/claude/issues/2391-*.md */
+static void program_file(char *out, size_t sz)
+{
+  out[0] = '\0';
+#ifdef __unix__
+  {
+    char buf[PATH_MAX];
+    char cand[PATH_MAX];
+    ssize_t n = readlink("/proc/self/exe", buf, sizeof(buf) - 1);
+    if(n > 0) {
+      buf[n] = '\0';
+      my_strncpy(out, buf, sz);
+      return;
+    }
+    if(!launch_argv0 || !launch_argv0[0]) return;
+    cand[0] = '\0';
+    if(strchr(launch_argv0, '/')) my_strncpy(cand, launch_argv0, S(cand));
+    else {
+      const char *path = getenv("PATH");
+      const char *b = path, *e;
+      struct stat st;
+      while(b && *b) {
+        e = strchr(b, ':');
+        if(!e) e = b + strlen(b);
+        if(e > b && (size_t)(e - b) + strlen(launch_argv0) + 2 < sizeof(buf)) {
+          memcpy(buf, b, (size_t)(e - b));
+          buf[e - b] = '/';
+          strcpy(buf + (e - b) + 1, launch_argv0);
+          if(!stat(buf, &st) && S_ISREG(st.st_mode) && !access(buf, X_OK)) {
+            my_strncpy(cand, buf, S(cand));
+            break;
+          }
+        }
+        b = *e ? e + 1 : e;
+      }
+    }
+    if(cand[0] && realpath(cand, buf)) my_strncpy(out, buf, sz);
+    else my_strncpy(out, cand[0] ? cand : launch_argv0, sz);
+  }
+#else
+  if(launch_argv0) my_strncpy(out, launch_argv0, sz);
+#endif
+}
+
+/* issue 2391: one line of the log's head, `# <key>: <text>`, as ONE Tcl comment whatever the
+ * text holds: a newline or a carriage return in it is written as the two characters \n or \r
+ * (a raw one would end the comment, and the rest would be EXECUTED when the log is given
+ * again), and a text that ends in a backslash gets a space after it (a backslash before the
+ * line's end joins the next line of the file to the comment: a command would be lost). */
+static void head_comment(FILE *fp, const char *key, const char *text)
+{
+  const char *p;
+  char last = '\0';
+  fprintf(fp, "# %s: ", key);
+  for(p = text; *p; ++p) {
+    if(*p == '\n') fputs("\\n", fp);
+    else if(*p == '\r') fputs("\\r", fp);
+    else fputc(*p, fp);
+    last = *p;
+  }
+  if(last == '\\') fputc(' ', fp);
+  fputc('\n', fp);
 }
 
 /* Action log (Phase 0).
@@ -413,6 +492,17 @@ void init_action_log(void)
   {
     char cwdbuf[PATH_MAX];
     if(getcwd(cwdbuf, sizeof(cwdbuf))) fprintf(actionlog_fp, "# cwd: %s\n", cwdbuf);
+  }
+  /* issue 2391: which program wrote this log, and what it was built from: the file it runs from
+   * (program_file()) and the version with the commit recorded at its build
+   * (xschem_build_commit(), build_commit.c). Comments, like the lines above them. */
+  {
+    char exe[PATH_MAX];
+    char ver[200];
+    program_file(exe, S(exe));
+    head_comment(actionlog_fp, "executable", exe[0] ? exe : "unknown");
+    my_snprintf(ver, S(ver), "%s commit %s", XSCHEM_VERSION, xschem_build_commit());
+    head_comment(actionlog_fp, "version", ver);
   }
   dbg(1, "init_action_log(): logging actions to %s\n", fname);
 }

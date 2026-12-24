@@ -35,6 +35,17 @@ The plan doc holds the codebase analysis and implementation phasing.
   debug output.
 - The header line is a Tcl comment (`# xschem action log …`) so the file is
   source-able from line 1.
+- **The head** (written by `init_action_log()`, every line a Tcl comment, in this order):
+  `# xschem action log`; `# launch: <the command as it was typed>`; `# cwd: <the folder it
+  was started in>`; `# executable: <the real file the program runs from>`; `# version:
+  <version> commit <word>`. The executable line is the kernel's answer on Linux (through a
+  symbolic link, a bare name found on PATH, a relative path); everything after `# executable: `
+  up to the line's end is the path, with a line end in it written as `\n` or `\r` and a space
+  after a last backslash. The word after `commit` is the one recorded when the program was
+  linked: the abbreviated commit of the checkout, a `+` after it where tracked files under
+  `src/` differed from it, a text given at the build in `XSCHEM_COMMIT`, or `unknown`. The
+  same word is printed by `xschem --version` and read by `xschem get build_commit`
+  (issue 2391, `doc/claude/issues/2391-*.md`).
 
 ## 2. What gets logged — replayable actions
 

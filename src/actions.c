@@ -431,6 +431,9 @@ int set_modify(int mod)
 void print_version()
 {
   printf("XSCHEM V%s\n", XSCHEM_VERSION);
+  /* issue 2391: the commit recorded at the build, on a line of its own after the version's
+   * (the first line stays as it was, for a script that reads it) */
+  printf("Built from commit %s\n", xschem_build_commit());
   printf("Copyright (C) 1998-2024 Stefan Schippers\n");
   printf("\n");
   printf("This is free software; see the source for copying conditions.  There is NO\n");

@@ -474,7 +474,7 @@ proc loglines {pair tag {all 0}} {
   if {$lf eq {}} { return {no log} }
   foreach l [split [rbin $lf] \n] {
     set l [string map [list [file join $::scratch $pair files]/ {} [file join $::scratch $pair $tag]/ {}] $l]
-    if {$l eq {} || [regexp {^# (xschem action log|launch:|cwd:)} $l] || [string match {#=*} $l]} continue
+    if {$l eq {} || [regexp {^# (xschem action log|launch:|cwd:|executable:|version:)} $l] || [string match {#=*} $l]} continue
     if {[string match {xschem select_at *} $l]} { set l {xschem select_at <place>} }
     regsub {add_at (\d+) (\d+) (\d+) \d+ \S+ \S+$} $l {add_at \1 \2 \3 <point> <x> <y>} l
     if {$all || [string index $l 0] ne {#} || [regexp {^(# failed:|# declined:|# not saved|# passed:)} $l]} { lappend o $l }

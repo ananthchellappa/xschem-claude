@@ -223,6 +223,7 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="..\src\actions.c" />
+    <ClCompile Include="..\src\build_commit.c" />
     <ClCompile Include="..\src\cairo_jpg.c" />
     <ClCompile Include="..\src\callback.c" />
     <ClCompile Include="..\src\check.c" />

@@ -11100,6 +11100,23 @@ startup_quiz::add log-window-to-look-at-writes-no-line {
          && [P_body ::key_line_due {[::menu_pick_shows_window $cmd]}]}
 }
 
+# issue 2391: the head of the session log names the program and the commit it was built from.
+startup_quiz::add log-head-names-program-and-commit {
+  type tf  kind shipped  topic {Session log: its head}
+  q   {You find a session log and want to know which xschem wrote it. The first lines of the
+       log name the program's file and the commit that program was built from.}
+  ok  true
+  why {After the lines for the command and the folder the head holds `# executable:` with
+       the real file the program ran from (a link, a bare name and a relative path are
+       resolved) and `# version:` with the version and the commit recorded at the build; a +
+       after the commit says the sources differed from it. xschem --version and `xschem get
+       build_commit` say the same (issue 2391).}
+  proof {[P_has src/util.c {head_comment(actionlog_fp, "executable"}]
+         && [P_has src/util.c {head_comment(actionlog_fp, "version"}]
+         && [P_has src/scheduler.c {argv[2], "build_commit"}]
+         && [P_has src/actions.c {Built from commit}]}
+}
+
 # issue 2368: the editor asked for again for another text says which text it shows.
 startup_quiz::add editor-asked-again-says-which-text {
   type tf  kind myth  topic {A form's answer}
