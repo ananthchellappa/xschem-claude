@@ -1487,7 +1487,12 @@ set gzr_borrow {wviewer::signal_list_all wviewer::trace_cursor_value wviewer::ra
 # may leave another database current in a viewer (attach_is_same's `cur` leg
 # sees it), or act on a schematic window's context, not a viewer's
 set gzr_cur {ase::saved_registry_drop op_annot::db_attach op_annot::db_detach
-             create_graph load_raw hi_descend_newwin open_sub_schematic build_widgets}
+             create_graph load_raw hi_descend_newwin open_sub_schematic build_widgets
+             place_reload_launcher}
+# (place_reload_launcher, issue 2384: the command of the entry `Add waveform reload
+# launcher`, a proc of its own since the launcher's symbol is asked of the library registry.
+# It reads nothing itself: it places a launcher whose attribute holds the read as text, for
+# the press of that launcher on a schematic window. The same text stood in build_widgets.)
 set gzr_known [concat $gzr_drop $gzr_attach $gzr_borrow $gzr_cur]
 set gzr_new {}
 foreach gzr_p $gzr_seen { if {$gzr_p ni $gzr_known} { lappend gzr_new $gzr_p } }
