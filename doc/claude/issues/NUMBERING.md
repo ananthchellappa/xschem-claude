@@ -5468,7 +5468,11 @@ to a checkout this branch cannot see. Do not "reclaim" them.
 
 - **2375** was TAKEN on 2026-12-23: with two windows open, a press on a window's toolbar button, or on `Netlist` or `Simulate` in its menu bar, acted on the OTHER window's sheet when the pointer had reached the button without crossing this window's drawing area (Save wrote the other sheet's file, Delete took the other sheet's selection, Create netlist wrote the other sheet's netlist). Each such press now makes its own window the current one first, and a press that cannot (a command under way, or a copy in hand, in the other window) runs nothing and says one sentence. File `2375-a-toolbar-press-acts-on-the-sheet-of-its-own-window.md`.
 
-**The next free number is 2376.**
+~~**The next free number is 2376.**~~
+
+- **2376** was TAKEN on 2026-12-23: `xschem new_schematic switch <window>` (and `xschem switch <window>`) answers 1 when the switch was not made and raises nothing, so a program that sent one message to the command port (switch to the second window, netlist, name the sheet) while the current window waited for its simulator got the current sheet's netlist under the name it asked for. A switch that stands in a message another program sent (the command port, a line of a `--pipe` session that keeps a session log) and was not made now raises an error with one sentence, and the rest of the message is not carried out; a script gets the same error by the word `-strict` last in the call; every other caller keeps the answer 1. File `2376-a-clients-switch-to-a-window-that-does-not-arrive-is-an-error.md`.
+
+**The next free number is 2377.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**
 It used to carry a trailing clause naming the number just taken, and the recipe's `tail -n1` then

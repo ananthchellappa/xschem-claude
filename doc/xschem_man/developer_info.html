@@ -1260,6 +1260,15 @@ C {verilog_timescale.sym} 1050 -100 0 0 {name=s1 timestep="1ns" precision="1ns" 
               where Tools &gt; Replay action log runs the line, the tab or window of that
               name must show 'file' here; where no other one shows it, the line proves
               that name for the lines after it (issue 2358).
+              Answers 0 when the switch was made and 1 when it was not (a command is
+              under way in the current window, or no tab or window has that name).
+              With the word '-strict' last in the call a switch that was not made
+              raises an error that says why; the word in any other place of the call
+              is an error that says where it goes. Written as a command of a message
+              another program sends (the command port; a line on --pipe of a session
+              that keeps a session log), at the message's top level, it raises that
+              error without the word; in a proc the message calls or a file it reads
+              the answer is 1 as before (issue 2376).
    Main window/tab has win_path set to .drw,
    Additional windows/tabs have win_path set to .x1.drw, .x2.drw and so on...</pre>
    <li><kbd>       only_probes [0|1]</kbd></li><pre>
@@ -1800,7 +1809,13 @@ C {verilog_timescale.sym} 1050 -100 0 0 {name=s1 timestep="1ns" precision="1ns" 
    (only for tabbed interface)
    (no tabs/windows present or no matching win_path / schematic name
    found).
-   With no name, or an empty one, an error is raised and nothing changes.</pre>
+   With no name, or an empty one, an error is raised and nothing changes.
+   With the word '-strict' last, after the name, a switch that was not made raises
+   an error that says why; the word in any other place is an error that says where
+   it goes. Written as a command of a message another program sends (the command
+   port; a line on --pipe of a session that keeps a session log), at the message's
+   top level, it raises that error without the word; in a proc the message calls or
+   a file it reads the answer is 1 as before (issue 2376).</pre>
    <li><kbd>       symbols [n | 'derived_symbols']</kbd></li><pre>
    if 'n' given list symbol with name or number 'n', else list all
    if 'derived_symbols' is given list also symbols derived from base symbol

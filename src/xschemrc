@@ -571,6 +571,21 @@
 ###########################################################################
 #### set xschem listening port; default: not enabled
 # set xschem_listen_port 2021
+#### A program that sends a message to this port acts on the window that is current.
+#### A switch written as a command of the message, at the message's top level
+#### (xschem new_schematic switch <window>, or xschem switch <window>; also inside
+#### if, catch, foreach or eval {...} there), that is not made raises an error, and
+#### the rest of the message is not carried out: a command is under way in the
+#### current window (a simulation is waited for, a form is open), or no tab or
+#### window has that name. The answer on the port is the error's sentence. The same
+#### holds for a line read from --pipe by a session that keeps a session log.
+#### In a proc the message calls and in a file it reads, and in a script of your
+#### own (a --script file, a sourced file, a proc), the switch answers 0 when it was
+#### made and 1 when it was not, and the script goes on.
+#### Write the word -strict last in the call to get the error there too:
+####   xschem new_schematic switch .x1.drw -strict
+####   xschem switch .x1.drw -strict
+#### In any other place of the call the word is an error that says where it goes.
 
 ###########################################################################
 #### BESPICE WAVE SOCKET CONNECTION

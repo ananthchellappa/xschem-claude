@@ -6104,7 +6104,9 @@ proc xschem_getdata {sock} {
   redef_puts
   xschem log_action -reset
   script_text_in   ;# issue 1954: a line on the port is script text (already_open_by_hand)
+  client_text_in $xschem_server_getdata(line,$sock)   ;# issue 2376: and text another program sent (switch_refused)
   set tcp_rc [uplevel #0 [list catch $xschem_server_getdata(line,$sock) tclcmd_puts]]
+  client_text_out
   script_text_out
   set tcp_answer [redef_puts_back]   ;# issue 2267: `puts` goes back by the one rule (redef_puts); this line's answer
   # action-log (issue 0003): record the TCP-driven command AFTER evaluation, the
@@ -23447,6 +23449,84 @@ proc by_hand {script} {
 ## or a menu entry generated in a window from the event loop is a door as before.
 proc script_text_in {} { incr ::script_text_depth }
 proc script_text_out {} { incr ::script_text_depth -1 }
+## TEXT THAT ANOTHER PROGRAM SENT (issue 2376). The command port's reader (xschem_getdata) and
+## the pipe's (stdin_repl_read, a session that keeps a session log) hand the message they are
+## about to evaluate to client_text_in and call client_text_out when its evaluation has ended,
+## with an error too. The messages under way are a list, the innermost last: a second message
+## can arrive while the first one waits, and is evaluated inside that wait. Each is kept with
+## the number of Tcl's frame right above the door that took it in (`info frame`, asked here,
+## in a frame of that number): the frames the message's evaluation makes start there.
+proc client_text_in {text} { lappend ::client_text [list [info frame] $text] }
+proc client_text_out {} {
+  if {[info exists ::client_text]} { set ::client_text [lrange $::client_text 0 end-1] }
+}
+## A SWITCH THAT DID NOT ARRIVE (issue 2376; asked by the engine, switch_refused() in
+## scheduler.c, at the level of the `xschem new_schematic switch` or `xschem switch` call that
+## answered 1). The answer is the sentence the call raises, or nothing where the call answers 1
+## as it always did. It raises where the call ended with the word `-strict`, and where the call
+## is a command of a message another program sent: a door is evaluating a message, the call is
+## made at the top level (in no proc), and Tcl's frames say that the call stands in the
+## message itself. The message's own frame is the first one above the door (the pipe) or the
+## second (the port's `catch` has one between): the lower of the two whose command is a piece
+## of the message. The call stands in that frame, or in a body the message wrote out inside
+## one of its commands (`catch {...}`, `eval {...}`, `foreach ... {...}`): then every frame from
+## the message's up to the call's holds a command that is written in the command of the frame
+## below it. A backslash at a line's end, the line end and the blanks after it count as the
+## ONE blank Tcl makes of them where it reads a braced body, on both sides of each comparison:
+## a switch on a continued line inside a body of the message is the message's own too.
+## Whatever runs while the message WAITS (a timer, a key, a window's close script,
+## the end of a run) stands in a frame above the message's command that waits (`vwait`, a
+## simulation in the foreground), and is not written in it: it gets the answer 1 as before,
+## whatever its text, and so do a proc the message calls and a file it reads. Where Tcl has no
+## `info frame`, or a frame gives no command, nothing is raised.
+## `why` is the test the switch failed: busy (a command is under way in the current window),
+## none (no tab or window of that name), previous (no previous tab to go to), tab (the name is
+## a tab and the tabbed interface is turned off), gone (the name is known and its window is
+## not there to go to).
+proc switch_refused {form win why strict} {
+  global client_text
+  if {!$strict} {
+    if {![info exists client_text] || ![llength $client_text]} { return {} }
+    if {[info level] != 1} { return {} }
+    ## this proc's frame, below it the engine's call of it, below that the frame the call stands in
+    set f [expr {[info frame] - 2}]
+    lassign [lindex $client_text end] above text
+    set own 0
+    catch {
+      ## a body's frame holds its command as Tcl read the braced word (one blank for a backslash,
+      ## the line end and the blanks after it); the frame below still holds the two lines
+      set one {\\\n[ \t]*}
+      regsub -all $one $text { } text
+      set k $above
+      regsub -all $one [string trim [dict get [info frame $k] cmd]] { } below
+      if {$below eq {} || [string first $below $text] < 0} {
+        incr k ; regsub -all $one [string trim [dict get [info frame $k] cmd]] { } below
+      }
+      set ok [expr {$k <= $f && $below ne {} && [string first $below $text] >= 0}]
+      while {$ok && $k < $f} {
+        incr k ; regsub -all $one [string trim [dict get [info frame $k] cmd]] { } c
+        if {$c eq {} || [string first $c $below] < 0} { set ok 0 }
+        set below $c
+      }
+      set own $ok
+    }
+    if {!$own} { return {} }
+  }
+  set head "$form $win: the switch was not made, because"
+  set list {xschem windows lists the tabs and windows there are.}
+  switch -- $why {
+    busy {
+      set cur {} ; set sheet {}
+      catch {set cur [xschem get current_win_path]}
+      catch {set sheet [file tail [xschem get schname]]}
+      return "$head a command is under way in the current window ($cur, '$sheet'). Ask again when that command has ended."
+    }
+    none { return "$head no tab or window of that name is open. $list" }
+    previous { return "$head there is no previous tab to go to. $list" }
+    tab { return "$head that name is a tab, and the tabbed interface is turned off. Turn it on again (set tabbed_interface 1) and ask again, or name a window. $list" }
+    default { return "$head the window of that name is not there any more. $list" }
+  }
+}
 proc already_open_by_hand {} {
   if {[info exists ::script_text_depth] && $::script_text_depth > 0} { return 0 }
   set f [info script]
@@ -31017,7 +31097,9 @@ proc stdin_repl_read {chan} {
   if {$cmd eq {}} return
   xschem log_action -reset
   script_text_in   ;# issue 1954: a line on the pipe is script text (xschem.tcl, already_open_by_hand)
+  client_text_in $cmd   ;# issue 2376: and text another program sent (switch_refused)
   set rc [catch {uplevel #0 $cmd} res]
+  client_text_out
   script_text_out
   if {$rc} {
     catch {puts stderr $res}

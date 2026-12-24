@@ -9847,8 +9847,9 @@ startup_quiz::add switch-with-no-name-refuses {
   ok  false
   why {xschem switch with no name, or with an empty one (what a script hands over when its
        variable is empty), raises an error with one sentence and changes nothing, as
-       xschem new_schematic switch does. A name that belongs to no tab or window still
-       answers 1 and raises nothing; xschem tab_list shows the names (issue 2314).}
+       xschem new_schematic switch does. In a script a name that belongs to no tab or window
+       still answers 1 and raises nothing, unless the word -strict follows it (issue 2376);
+       xschem tab_list shows the names (issue 2314).}
   proof {[P_sub switch]
          && [P_has src/scheduler.c {"xschem switch: the name of a tab or window is "}]}
 }
@@ -10873,6 +10874,28 @@ startup_quiz::add toolbar-press-acts-on-its-own-window {
   proof {[P_proc ::bar_press_window] && [P_body ::toolbar_add {bar_press_own $topwin}]
          && [P_body ::menu_invoke_logged {::bar_entry_window $w $real}]
          && [P_body ::bar_press_refused_say {nothing was done. A command is under way in}]}
+}
+
+# issue 2376: a switch to a window that does not arrive is an error for a message another
+# program sent, and for a script that writes the word -strict.
+startup_quiz::add switch-strict-word-for-a-script {
+  type mc  kind howto  topic {Scripts}
+  q   {A script of yours switches to another window and then writes that window's netlist.
+       How do you make it stop, and not netlist the sheet it is still on, when the switch
+       could not be made?}
+  a   {{Write -strict last: xschem new_schematic switch .x1.drw -strict}
+       {Nothing: in a script a switch that is not made raises an error by itself}
+       {Call xschem switch in the place of xschem new_schematic switch}
+       {Set xschem_listen_port in xschemrc}}
+  ok  0
+  why {In a script the switch answers 1 when it was not made (a command is under way in the
+       current window, or no tab or window has that name) and the script goes on. With
+       -strict last it raises an error that says why. A message another program sends to the
+       command port gets that error without the word, so the rest of the message is not
+       carried out on another sheet (issue 2376).}
+  proof {[P_proc ::switch_refused] && [P_proc ::client_text_in]
+         && [P_has src/scheduler.c {!strcmp(argv[argc - 1], "-strict")}]
+         && [P_body ::xschem_getdata {client_text_in $xschem_server_getdata(line,$sock)}]}
 }
 
 # issue 2359: an entry run from the Command palette writes its command into the session log

@@ -3236,6 +3236,66 @@ of one. Send with `puts`, as `tcp_send` of `test_stdin_tcp_log` does. And where 
 "no line was written", check first that the command was carried out at all: here the answer
 on the socket was empty too.
 
+### A client's message sent while a window waits, and a child that reads a pipe (issue 2376)
+
+* **A client's message that must arrive while a window is busy is sent from inside the
+  wait.** The suite presses Simulate with a stand-in simulator that runs in the foreground
+  (a shell script that ends when a file appears) and, from a timer that sees `xschem get
+  semaphore` above 0, opens a socket of its own process on the command port, sends the
+  message and waits for the answer with a bounded loop of `vwait`. The port's reader runs
+  in that loop, so the message is carried out inside the wait of `simulate`, as a real
+  client's is.
+* **The simulator's settings are each window's own where there is a display** (`::sim`,
+  `netlist_dir` go through `save_ctx` and `restore_ctx`): make the window that is to wait
+  the current one FIRST and set the stand-in's command after, or the settings land in the
+  window the last row left in front and the real simulator's line is looked for.
+* **A child xschem with NO session log that is to read its lines from a pipe is started
+  without `-q`**: with it and `--nolog` the child leaves at the end of its start and reads
+  nothing. A child that keeps a session log (`--logdir <folder>`, the folder made first) reads
+  its lines with `-q` and without it (`test_stdin_tcp_log` starts its child with `-q`). End
+  the child's text with `exit 0` and bound the child with `timeout`. With `--nolog` the pipe
+  is read by Tcl's own reader and `stdin_repl_read` is never called: a row about that reader
+  needs a session log.
+* **"The session log gained exactly these lines" is false for the first line of work after
+  the front changed**: the log's writer puts its own line of the window in front
+  (`xschem new_schematic switch <window> <file>`) before it. Read the last line, and allow
+  that one line before it.
+* **A suite's own proc named `try` replaces Tcl's command of that name** for everything the
+  suite reads in afterwards.
+* **A rule that asks "is this call the message's own" is asked of Tcl's frames, not of the
+  text.** A first rule looked for the call's command text in the message; the program's own
+  close script of the main window holds the same words as a client's most likely message, and
+  raised in its middle while a message waited. `info frame <n>` gives, for every frame under
+  way, the command that frame is at: the frame of a script the event loop runs stands above
+  the message's frame, and that frame is at the command that waits (`vwait`, `update`). Three
+  things to know: a body of `catch`, `foreach`, `eval {...}` has a frame of its own, so "the
+  same frame" is too narrow; a variable's trace set off by a compiled `set` shows NO frame of
+  the script that did the write; and a probe that waits for something a waiting message will
+  do must start it from a timer INSIDE that wait (the outer `vwait` cannot return before the
+  inner one, so a probe that sets the variable after its own wait never gets there).
+* **A row for "the mark is cleared after a failure" asks what a mark left behind would
+  break.** With the frames a stale mark changes nothing for a script that runs afterwards, so
+  "the same command in a script answers 1" passes with the mark never cleared. What it does
+  break is a message that was under way before: the row lets a second message (or a line on
+  the pipe) fail inside the first message's wait and asks that the first one's own switch
+  after the wait still gets the error.
+* **A body's frame holds its command as Tcl READ the braced word**: a backslash at a line's
+  end, the line end and the blanks after it are one blank there, while the frame below (the
+  message's own) still holds the two lines. A rule that compares the two must bring both to
+  that one blank, and a row for "a switch inside a body" needs the continued line beside the
+  one-line form: every row of the one-line form was green while the continued one went
+  through unseen. A message with a backslash-newline, or with a lone brace in a comment,
+  also reaches the port's `catch` in another spelling (`list` cannot brace it), so such a
+  row is the one that holds "the message's frame is found by the message's text".
+* **Two messages in one row get a window name each**, or the row cannot tell whose answer it
+  read.
+* **A script taken from the product to be run by a row is taken from where the product keeps
+  it** (`info body` of the proc that sets it, the braced word found with `info complete`),
+  not typed again in the suite: the row then runs the letters the product would run.
+* **A row that renames a proc of the product aside puts it back before its check**, and
+  guards both renames with `catch`: on a tree before the proc existed the suite must still
+  reach its banner.
+
 ### Forms in a second xschem: a report of several lines, and a tab in front (issue 2372)
 
 * **A report that holds a text of several lines is not a line.** The second xschem wrote

@@ -10101,6 +10101,76 @@ static int replay_line_of_door(Tcl_Interp *interp)
   return top;
 }
 
+/* ISSUE 2376 -- A SWITCH THAT DID NOT ARRIVE RAISES WHERE ANOTHER PROGRAM ASKED IT, AND WHERE
+ * THE CALL ENDS WITH THE WORD `-strict`. `xschem new_schematic switch <window>` and `xschem
+ * switch <window>` answer 1 when the switch was not made and raise nothing; the program's own
+ * callers read that answer, or ask which window is current afterwards. A program that sent one
+ * message to the command port (switch, netlist, name the sheet) while the current window waited
+ * for its simulator got the netlist of the current sheet under the name it asked for.
+ * Called after a `switch` that answered other than 0, with the words of the call (`form`), the
+ * window asked and whether the word was given. The window asked IS the current one (a switch
+ * to the window that is current is refused while it is busy, and nothing would be carried out
+ * elsewhere): nothing is raised. Else the reason is the first test the switch itself failed
+ * (switch_window() and switch_tab(), xinit.c): the current window is busy; `previous` where
+ * there is none; no tab or window of that name; the name is a tab while the tabbed interface
+ * is turned off (switch_window() goes only to a window of its own; the tab is still there,
+ * and the sentence says how to reach it); or a window of that name that is not there to go
+ * to. The order is the switch's own: a name that is not there, asked while the current window
+ * is busy, is told of the busy window first. switch_refused (xschem.tcl) then says whether
+ * this call raises (the word, or a command of a message a door is evaluating: client_text_in)
+ * and makes the sentence: TCL_ERROR with the sentence as the result where it does. Where that
+ * proc is not there or fails, nothing is raised: the answer stays the one every caller had. A
+ * replay's own stops come before the switch and are as they were. */
+static int switch_refused(Tcl_Interp *interp, const char *form, const char *win, int strict)
+{
+  const char *why, *av[5];
+  char *cmd;
+  int n = -1, code;
+
+  if(xctx->current_win_path && !strcmp(win, xctx->current_win_path)) return TCL_OK;
+  if(strcmp(win, "previous")) {
+    n = get_tab_or_window_number(win);
+    if(n >= 0 && get_save_xctx()[n] == xctx) return TCL_OK;
+  }
+  if(xctx->semaphore) why = "busy";
+  else if(!strcmp(win, "previous")) why = "previous";
+  else if(n == -1) why = "none";
+  else if(n > 0 && !tclgetboolvar("tabbed_interface") && get_save_xctx()[n] &&
+          !(get_save_xctx()[n]->top_path && get_save_xctx()[n]->top_path[0])) why = "tab";
+  else why = "gone";
+  av[0] = "switch_refused"; av[1] = form; av[2] = win; av[3] = why; av[4] = strict ? "1" : "0";
+  cmd = Tcl_Merge(5, av);
+  code = Tcl_EvalEx(interp, cmd, -1, 0); /* at the level of the call: the proc asks `info level` */
+  Tcl_Free(cmd);
+  if(code == TCL_OK && Tcl_GetStringResult(interp)[0]) return TCL_ERROR; /* the result is the sentence */
+  Tcl_ResetResult(interp);
+  return TCL_OK;
+}
+
+/* ISSUE 2376 -- THE WORD `-strict` IN A PLACE WHERE IT IS NOT READ IS AN ERROR THAT SAYS WHERE
+ * IT GOES. The word is read as the last word of a `switch` call, after the name of a tab or
+ * window (the callers take it off before they come here). Anywhere else it was taken for a
+ * name, a file or the draw word, and a script whose author had put it in the wrong place got
+ * the answer 1 with nothing said. `first` is the first word looked at: the place of the
+ * window's name, or the sub-word's own place where the word stands before it. Answers 1 with
+ * the sentence as the result where the exact word stands in one of the words left; other
+ * spellings are words like any other. A file really named so is given as ./-strict. */
+static int strict_word_misplaced(Tcl_Interp *interp, int argc, const char *argv[], int first,
+                                 const char *form, const char *shape)
+{
+  int i;
+  for(i = first; i < argc; i++) {
+    if(!strcmp(argv[i], "-strict")) {
+      Tcl_ResetResult(interp);
+      Tcl_AppendResult(interp, form, ": the word -strict is read only as the last word of the "
+        "call, after the name of a tab or window, and once (", shape, "). A file that is really "
+        "named -strict is given as ./-strict. Nothing was changed.", NULL);
+      return 1;
+    }
+  }
+  return 0;
+}
+
 /* issue 2358: a line of the door that names a place is shown to replay_place_line (xschem.tcl)
  * as it was given, with what its place shows here ({} where it is not open; a Waveforms
  * window shows no sheet) and, for a window's line (`sheet`: its sheet, else ""), whether that
@@ -12680,6 +12750,15 @@ static int xschem_cmds_n(Tcl_Interp *interp, int argc, const char *argv[], int *
      *              where Tools > Replay action log runs the line, the tab or window of that
      *              name must show 'file' here; where no other one shows it, the line proves
      *              that name for the lines after it (issue 2358).
+     *              Answers 0 when the switch was made and 1 when it was not (a command is
+     *              under way in the current window, or no tab or window has that name).
+     *              With the word '-strict' last in the call a switch that was not made
+     *              raises an error that says why; the word in any other place of the call
+     *              is an error that says where it goes. Written as a command of a message
+     *              another program sends (the command port; a line on --pipe of a session
+     *              that keeps a session log), at the message's top level, it raises that
+     *              error without the word; in a proc the message calls or a file it reads
+     *              the answer is 1 as before (issue 2376).
      *     made: written by the session log right after the line of a door that made a tab
      *              or window, where a Waveforms window took a place: win_path is the name
      *              that tab or window had in the session. Where Tools > Replay action log
@@ -12693,8 +12772,26 @@ static int xschem_cmds_n(Tcl_Interp *interp, int argc, const char *argv[], int *
       int r = -1;
       int dr = 1;
       int mapped_call; /* issue 2363: this call is a line given again with the name its place has here */
+      int strict = 0;  /* issue 2376: the call ends with the word `-strict` */
       char s[20];
       if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
+      /* ISSUE 2376 -- THE WORD `-strict`, LAST IN A `switch` CALL AFTER THE WINDOW'S NAME, MAKES A
+       * SWITCH THAT DID NOT ARRIVE AN ERROR (switch_refused(), above). It is taken off here, so
+       * every test below reads the call as it is without the word: the file and the `draw` or
+       * `sheet` word keep their places, and a line a replay gives again is the line it was. */
+      if(argc > 4 && !strcmp(argv[2], "switch") && !strcmp(argv[argc - 1], "-strict")) {
+        strict = 1;
+        argc--;
+      }
+      if(argc > 2 && !strcmp(argv[2], "switch") && strict_word_misplaced(interp, argc, argv, 3,
+           "xschem new_schematic switch", "xschem new_schematic switch <window> [file [draw]] -strict"))
+        return TCL_ERROR;
+      /* the word BEFORE the sub-word (`xschem new_schematic -strict switch <window>`) is in a
+       * wrong place like any other: it was read as a sub-word nobody knows, with nothing said */
+      if(argc > 3 && !strcmp(argv[2], "-strict") && !strcmp(argv[3], "switch") &&
+         strict_word_misplaced(interp, argc, argv, 2,
+           "xschem new_schematic switch", "xschem new_schematic switch <window> [file [draw]] -strict"))
+        return TCL_ERROR;
       /* ISSUE 2232 -- A SUB-WORD THAT NEEDS A WINDOW'S NAME AND WAS GIVEN NONE ANSWERS AN ERROR.
        * `xschem new_schematic switch` with no further word handed a null name down and ended
        * xschem with signal 11 (a typed slip lost every unsaved sheet); so did the other
@@ -12860,6 +12957,9 @@ static int xschem_cmds_n(Tcl_Interp *interp, int argc, const char *argv[], int *
         /* issue 2292: `destroy` that closed nothing: at a replay the line stops it (replay_close_stop()) */
         if(close_why && get_window_count() == tabs_before &&
            replay_close_stop(interp, argv[3], close_why)) return TCL_ERROR;
+        /* issue 2376: a switch that did not arrive, asked by another program or with `-strict` */
+        if(r && argc > 3 && !strcmp(argv[2], "switch") &&
+           switch_refused(interp, "xschem new_schematic switch", argv[3], strict) != TCL_OK) return TCL_ERROR;
         my_snprintf(s, S(s), "%d", r);
         Tcl_SetResult(interp, s, TCL_VOLATILE);
       }
@@ -18560,17 +18660,31 @@ static int xschem_cmds_s(Tcl_Interp *interp, int argc, const char *argv[], int *
      *   (no tabs/windows present or no matching win_path / schematic name
      *   found).
      *   With no name, or an empty one, an error is raised and nothing changes.
+     *   With the word '-strict' last, after the name, a switch that was not made raises
+     *   an error that says why; the word in any other place is an error that says where
+     *   it goes. Written as a command of a message another program sends (the command
+     *   port; a line on --pipe of a session that keeps a session log), at the message's
+     *   top level, it raises that error without the word; in a proc the message calls or
+     *   a file it reads the answer is 1 as before (issue 2376).
      */
     else if(!strcmp(argv[1], "switch"))
     {
       int r = 1; /* error: no switch was done */
+      int strict = 0; /* issue 2376: as at `xschem new_schematic switch` */
       if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
+      if(argc > 3 && !strcmp(argv[argc - 1], "-strict")) {
+        strict = 1;
+        argc--;
+      }
+      if(strict_word_misplaced(interp, argc, argv, 2, "xschem switch", "xschem switch <window> -strict"))
+        return TCL_ERROR;
       /* issue 2232: an empty name is no name (it ended xschem with signal 11, as `xschem
        * new_schematic switch {}` did).
        * issue 2314: and it is refused with the sentence `xschem new_schematic switch` has for
        * it, here too: this short form answered 1 and said nothing, so the one rule had two
        * answers. No name at all is the same. A name that is no window's is answered 1 and
-       * nothing is raised, as before. */
+       * nothing is raised, as before (issue 2376: but for another program's message and for a
+       * call with `-strict`, switch_refused()). */
       if(argc < 3 || !argv[2][0]) {
         Tcl_ResetResult(interp);
         Tcl_AppendResult(interp, "xschem switch: the name of a tab or window is "
@@ -18592,6 +18706,7 @@ static int xschem_cmds_s(Tcl_Interp *interp, int argc, const char *argv[], int *
         }
       }
       r = new_schematic("switch", argv[2], NULL, 1);
+      if(r && switch_refused(interp, "xschem switch", argv[2], strict) != TCL_OK) return TCL_ERROR;
       Tcl_SetResult(interp, my_itoa(r), TCL_VOLATILE);
     }
 
