@@ -1,0 +1,144 @@
+# 2389 — The overbar: a pin or a wire label named `_NAME` is shown as NAME with a bar above it
+
+**STAMP:** `v1 claim=fixed tree=5b01cb08e stamped=2026-12-23 fix=taken open=3`
+
+An active-low signal is written with a bar over its name. A net label or a pin whose form has
+the box **Overbar** ticked now shows every name that begins with an underscore without that
+underscore and with a straight bar above it: `_RESET` is drawn as RESET under a bar. Only the
+picture changes. The net is called `_RESET` as before in every netlist, in the Waveforms
+window, in Find, in the status line and in the name field of the forms. Suite:
+`tests/headless/test_overbar_2389.tcl` (registered, both lists).
+
+## What was asked
+
+The request, in the user's words: "_NAME should display as NAME with a bar above it to indicate
+the polarity. The property form (and create form) for label and pin will gain a checkbox for
+'Overbar'. If checked, then any name with a leading underscore will cause the display of that
+name to have a horizontal bar above the name. So, for a bus, name1,_name2,name3 will display as
+name1,name2,name3 with bar only over name2." Asked further, the user chose: the bar is shown
+on the pin names of a block's symbol too, and is carried there when the symbol is made from
+the schematic; for `_data[3:0]` the bar lies over the name only, not over the range; the create
+form remembers the last choice.
+
+## What it does now
+
+**The rule.** The name is taken apart at its commas (a label drawn stacked has line ends where
+its commas were; they separate the same way). A member that begins with ONE underscore is drawn
+without it, with a bar from its first letter to its last letter before a `[`. Everything else
+is drawn as written:
+
+| the name | what is drawn |
+|---|---|
+| `_RESET` | RESET, bar over RESET |
+| `name1,_name2,name3` | name1,name2,name3, bar over name2 only |
+| `_data[3:0]` | data[3:0], bar over data, the range plain |
+| `a,_b[7:0],c` | a,b[7:0],c, bar over b |
+| `__x` | _x, bar over _x (one underscore is taken, the second belongs to the name) |
+| `_` and `_[3:0]` | as written, no bar (nothing is left to put a bar over) |
+| `a_b`, `c_` | as written (an underscore inside or at the end of a name is a letter of it) |
+
+`xschem overbar_split <name>` answers the rule for any name: the string as drawn and the place
+of each bar.
+
+**The bar.** A straight line parallel to the text's baseline, just above the tops of the
+letters, in the text's own colour and about as thick as the letters' strokes. It turns and
+flips with the text, and it is drawn at every zoom: on the screen, in a PNG, in an SVG file and
+in a PostScript or PDF file, also where a label is highlighted or selected. The box of the
+label is the box of the name as drawn, bar included.
+
+**Where the box is.**
+
+- **Add Wire Label** (the key `l`) and **Add Pin**: a box `Overbar` under the other boxes. The
+  label or pin in hand follows the box at once. The form REMEMBERS the box: the next label of
+  the same form, and the form opened again later in the session, come up as it was left. Each
+  of the two forms keeps its own. In a new session the box is empty; with
+  `set overbar_default 1` in the xschemrc it starts ticked.
+- **Edit Properties of a label** (the key `q`): a row `Overbar` beside `Stack V`.
+- **Edit Pin** (the key `q` on a pin of a schematic): a box `Overbar` beside the direction.
+- Ticking writes the attribute `overbar=true` on that label or pin; unticking removes it. A
+  change in a property form is one step of undo. A label typed by hand with `overbar=1` or
+  `overbar=yes` counts as ticked, `overbar=false` and `overbar=0` as not ticked, as the tree's
+  other true/false attributes.
+
+**Symbols.** The name of a pin in a block's symbol is a text of the symbol. That text carries
+the same attribute, `overbar=true`, and an instance of the block then shows the pin's name by
+the same rule. The tick of a schematic's pin is carried to that text by every road that writes
+a symbol's pins from a sheet's pins:
+
+- Symbol, Make symbol from schematic, and the same for a symbol that carries its sheet;
+- the pins added to a symbol that is already there;
+- symbol pins made from the selected pins of the sheet.
+
+A pin of a symbol that owns its name (the name is drawn from the pin's own attributes) takes
+`overbar=true` on the pin itself; the Add Pin form in a symbol's window writes it there.
+
+A text of a sheet that carries `overbar=true` in its own attributes is drawn by the same rule.
+
+**Nothing but the picture.** The netlists of a sheet with every label and pin ticked are, byte
+for byte, the netlists of the same sheet with no tick (spice, verilog, vhdl, tedax, spectre);
+so are the netlists of a sheet that holds a block whose symbol was made from a ticked sheet.
+
+## Limits
+
+- **Where no tick is, nothing changes.** A label, a pin or a text without the attribute is
+  drawn as before, underscore and all.
+- **The names of annotations and probes** (the voltages and currents written beside a net, the
+  texts of a probe) are not labels or pins: they show the net's name as it is.
+- **A text that names a net through `@` other than the label's or pin's own name** (an
+  attribute of a device that happens to hold a net name) is not barred.
+- **`__NAME`** shows `_NAME` with a bar: only the first underscore is the mark.
+- **A member that begins with a count** (`2*_x`) is not barred: it does not begin with an
+  underscore.
+- **An SVG file with its text as text** leaves the letters to the program that shows the file,
+  and the bar is a line of the file's own, placed by xschem's measure of the font the file
+  names. A program that shows the file in another font shows the bar a little too long or too
+  short over the name. The text's own centring has the same fault there. In a build of xschem
+  without cairo no font can be measured: that road then writes the name AS TYPED, with its
+  underscore and no bar, so that a name never loses both.
+- **A PostScript or PDF file** lets the printer measure the name in its own font, so the bar
+  fits the letters there.
+- **Small letters.** Where the letters are a few pixels high the bar may lie one pixel above
+  the line's box; it is drawn and erased with the text.
+- **The property form writes the attribute on a line of its own** in the saved record, as it
+  does for every attribute it adds; a label put down from the create form holds it on the same
+  line as its name. Both read the same.
+- **Each label and each pin has its own box.** Ticking a pin does not tick the labels of the
+  same net on the sheet.
+
+## Open
+
+1. **Should ticking a pin tick the net labels of its net as well?** Renaming a pin of a sheet
+   already renames the labels of its net (`propagate_pin_rename()`, src/editprop.c). That
+   mechanism is driven by the old and the new name; a tick changes no name, so it never runs
+   for one, and which labels would follow a tick is a choice of its own. Not built.
+2. **Two forms have no box yet.** The form of a symbol's own pin (in a symbol's window) and the
+   form of a text: there the attribute is typed by hand (`overbar=true`).
+3. **Two roads were not run on the machine this was built on:** the screen without cairo (the
+   vector font; its bar is drawn by the same code as the SVG file's vector font, which is
+   covered), and PostScript in the vector font, which no setting of a running xschem reaches.
+
+## Rows
+
+`tests/headless/test_overbar_2389.tcl`:
+
+- **S** the rule, asked of the renderer itself (`xschem overbar_split`): the table above, a
+  line end as a separator, a name with letters of several bytes.
+- **A** who carries the tick: the box of a ticked label is the box of the name as drawn; `1`
+  and `yes` tick, `false` and `0` do not; a resistor that carries the attribute is unchanged.
+- **E** the exports: the SVG file's bar is a path of its own after the text, never a
+  decoration left to the viewer; it lies where the screen's bar lies, to three pixels, level,
+  turned and flipped; the PostScript's bar is measured by the printer; the vector font's bar.
+- **N** the netlists, ticked against not ticked, five netlisters.
+- **Y** the symbol roads, an instance of the block, a pin that owns its name, the netlists of a
+  sheet that holds the block.
+- **D** the bar as pixels of the window: two zooms and a sheet seen from far away, a label, a
+  pin of each direction, the user's example, the bus, four rotations and both flips, the
+  block's pins, each beside its twin with no tick.
+- **F** the forms with real keys and a real pointer: the box ticked, remembered, taken off;
+  the sheet as saved before and after; one `u`; the session's log given again in a second
+  xschem ends with the same labels and pin.
+
+## Related
+
+- Issue 1625: the `Stack V` row of the same property form, the neighbour of `Overbar`.
+- `doc/claude/specs/cadence_pin_name_text.md`: a symbol pin that owns its name.

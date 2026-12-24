@@ -3510,6 +3510,32 @@ on the socket was empty too.
   at all; dry-check every mutant both ways before the first run; make the script say so
   loudly when a take-out fails.
 
+### Pixels of small letters, a helper's name, and where a form stands (issue 2389)
+
+* **Small antialiased letters hold almost no pixel of the text's pure colour.** A measure
+  that counts only the exact ink colour sees a 14-pixel lower-case name start rows under its
+  real top, and sees no letter at all under 8 pixels: "the clear rows between the bar and the
+  letters" read 6 and then 0 for a bar that had one clear row. Take the commonest colour as
+  the ink for a straight stroke drawn on whole pixels, and count ANY pixel that is neither
+  the background nor a colour named beforehand (the pins') as a mark of a letter. Switch the
+  grid off first: its points are marks inside a text's box.
+* **A helper proc named after a Tk command replaces it for the product too.** A suite's
+  `proc grab {x1 y1 x2 y2 ...}` took Tk's `grab` away from every form of the session. Check a
+  new helper's name against `info commands` of a plain `wish`.
+* **A form opened by a key stands where the window manager puts it, and the place differs by
+  arm.** With a session log the Command window is up and the main window stands to its right:
+  a form "moved beside the main window" then lay under it, the click meant for the form's
+  field went to the sheet, and the letters typed after it were commands of the sheet (the
+  suite then stood until its timeout, on that arm only). Move the form
+  to the side that has room, bring a form's window to the front before a click into it, wait
+  until `winfo containing` names a widget of that window, and type into a field only once
+  `test_keyboard_where` says the keyboard is in it. A click that would fall on another
+  window, or letters that would go astray, are noted in a list that the row reads.
+* **The count of instances is not "the label was put down".** A label in hand is an instance
+  already. Wait for the count AND for the placing bit of `ui_state` to be off.
+* **A property form adds an attribute on a line of its own** (`subst_token()`), so a record of
+  a saved sheet may take several lines: read records by `info complete`, not line by line.
+
 ## 5. Registration, gates and flakes
 
 - **An issue number can be taken between the mint check and the commit.** The checks of

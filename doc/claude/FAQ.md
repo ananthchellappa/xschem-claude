@@ -14,6 +14,39 @@ Newest entries on top.
 
 ---
 
+## Q116. My active-low nets are named `_RESET`, `_CS`. Can the schematic show them with a bar over the name?
+
+- **Asked:** 2026-12-23 (the user's request for the overbar)
+- **Project state:** branch `fluid-editing`, issue 2389 (`doc/claude/issues/2389-the-overbar-on-pins-and-wire-labels.md`).
+
+Yes. Tick **Overbar** in the form that makes the label or the pin (Add Wire Label, the key
+`l`; Add Pin), or later in its property form (the key `q`): for a label the row `Overbar`
+beside `Stack V`, for a pin the box beside the direction. Every name of that label that
+begins with an underscore is then drawn without the underscore and with a bar above it:
+
+| you type | you see |
+|---|---|
+| `_RESET` | RESET under a bar |
+| `name1,_name2,name3` | name1,name2,name3 with the bar over name2 only |
+| `_data[3:0]` | data[3:0] with the bar over data, not over the range |
+
+Only the picture changes. The net is still `_RESET` in the netlist, in the Waveforms window, in
+Find and in the name field of the forms, so nothing downstream has to know about it.
+
+The create form remembers the box: the next label comes up as you left it, also after the form
+was closed. In a new session it is empty; put `set overbar_default 1` into your xschemrc if you
+want it ticked from the start.
+
+On a block: make the symbol from the schematic (Symbol, Make symbol from schematic) and the
+names of the ticked pins carry the bar on every instance of the block. The symbol's text that
+shows the pin's name holds `overbar=true`; you can also type that attribute on such a text by
+hand.
+
+The bar is in the PNG, SVG, PostScript and PDF exports too. Without the tick nothing changes:
+an underscore stays an underscore.
+
+---
+
 ## Q115. Is there a key that deselects everything?
 
 - **Asked:** 2026-12-23 (the user, in the terminal)

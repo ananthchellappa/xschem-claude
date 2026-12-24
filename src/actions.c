@@ -1961,6 +1961,10 @@ int set_inst_flags(xInstance *inst)
    * bound). Whether the attribute itself is there, on a pin, with a usable value, is asked by
    * inst_pin_scale() with the token reader. */
   if(inst->prop_ptr && strstr(inst->prop_ptr, "pin_scale")) inst->flags |= PIN_SCALED;
+  /* issue 2389: the instance's tick. The word is looked for first, as above. What the tick
+   * bars, and that it does so on a label or a pin only: sym_text_overbar() (src/draw.c). */
+  if(inst->prop_ptr && strstr(inst->prop_ptr, "overbar") &&
+     !strboolcmp(get_tok_value(inst->prop_ptr, "overbar", 0), "true")) inst->flags |= INST_OVERBAR;
 
   if(!strboolcmp(get_tok_value(inst->prop_ptr,"hide",0), "true"))
     inst->flags |= HIDE_INST;
@@ -2211,6 +2215,10 @@ int set_text_flags(xText *t)
     t->flags |= strcmp(str, "italic")  ? 0 : TEXT_ITALIC;
     str = get_tok_value(t->prop_ptr, "weight", 0);
     t->flags |= strcmp(str, "bold")  ? 0 : TEXT_BOLD;
+    /* issue 2389: the text's own tick, see overbar_split() (src/draw.c). The word is looked
+     * for first, so a text without it costs no token read. */
+    if(strstr(t->prop_ptr, "overbar") && !strboolcmp(get_tok_value(t->prop_ptr, "overbar", 0), "true"))
+      t->flags |= TEXT_OVERBAR;
     str = get_tok_value(t->prop_ptr, "hide", 0);
     /* S7: `hide=` now also names an ANNOTATION CLASS. Exact, case-sensitive strcmp,
      * placed before the strboolcmp fallback and mirroring the `instance` branch, so
@@ -3903,6 +3911,9 @@ void synth_pin_views(void)
       const char *nf = get_tok_value(p->prop_ptr, "name_font", 0);
       char *vp = NULL;
       if(nf[0]) my_mstrcat(_ALLOC_ID_, &vp, "font=", nf, NULL);
+      /* issue 2389: the pin's own tick, handed to the view that shows its name
+       * (overbar_split(), draw.c) */
+      if(pin_name_overbar(p->prop_ptr)) my_strcat(_ALLOC_ID_, &vp, vp ? " overbar=true" : "overbar=true");
       name = get_tok_value(p->prop_ptr, "name", 0);
       if(!name[0]) { my_free(_ALLOC_ID_, &vp); continue; } /* nameless pin: nothing to show */
       create_text(0 /* no draw */, cx + dx, cy + dy, (int)rot, (int)flip, name, vp, size, size);
@@ -3967,6 +3978,23 @@ int create_pin(double x, double y, const char *name, const char *dir, unsigned s
   return ri;
 }
 
+/* issue 2389: give the symbol pin `ri` (an index of rect[PINLAYER]) the Overbar tick and hand
+ * it to the view that shows the pin's name, if one is shown. For the Add Pin form in a
+ * symbol's window (`xschem add_symbol_pin -place`), right after create_pin(). */
+void pin_overbar_set(int ri)
+{
+  int v;
+  xRect *p;
+  if(!xctx || ri < 0 || ri >= xctx->rects[PINLAYER]) return;
+  p = &xctx->rect[PINLAYER][ri];
+  my_strcat(_ALLOC_ID_, &p->prop_ptr, " overbar=true");
+  v = pin_name_view_of(p->id);
+  if(v >= 0) {
+    my_strcat(_ALLOC_ID_, &xctx->text[v].prop_ptr, xctx->text[v].prop_ptr ? " overbar=true" : "overbar=true");
+    set_text_flags(&xctx->text[v]);
+  }
+}
+
 /* ---- P3 write-through (Option B): keep pin tokens <-> name view in sync. ---------- */
 
 /* index of the PINLAYER rect whose id == 'id', or -1 */
@@ -4021,7 +4049,9 @@ void pin_view_refresh(int pi)
   xRect *p = &xctx->rect[PINLAYER][pi];
   int ti = pin_name_view_of(p->id);
   double cx, cy, s;
+  int ob;
   if(ti < 0) return;
+  ob = pin_name_overbar(p->prop_ptr);  /* issue 2389: read first, it uses get_tok_value() too */
   cx = (p->x1 + p->x2) / 2.0;
   cy = (p->y1 + p->y2) / 2.0;
   /* copy the name first: get_tok_value's static buffer is clobbered by pin_dtok below */
@@ -4039,9 +4069,15 @@ void pin_view_refresh(int pi)
     const char *nf = get_tok_value(p->prop_ptr, "name_font", 0);
     char *vp = NULL;
     if(nf[0]) my_mstrcat(_ALLOC_ID_, &vp, "font=", nf, NULL);
-    my_strdup(_ALLOC_ID_, &xctx->text[ti].prop_ptr, vp);  /* view prop carries only the font */
+    /* issue 2389: and the pin's Overbar tick, as synth_pin_views() hands it to a new view; a
+     * view made again from its pin would otherwise lose its bar until the symbol is loaded
+     * again */
+    if(ob) my_strcat(_ALLOC_ID_, &vp, vp ? " overbar=true" : "overbar=true");
+    my_strdup(_ALLOC_ID_, &xctx->text[ti].prop_ptr, vp);  /* view prop: the font, the tick */
     my_strdup(_ALLOC_ID_, &xctx->text[ti].font, nf);      /* "" when absent: no custom font */
     my_free(_ALLOC_ID_, &vp);
+    if(ob) xctx->text[ti].flags |= TEXT_OVERBAR;
+    else xctx->text[ti].flags &= ~TEXT_OVERBAR;
   }
 }
 
@@ -5078,7 +5114,7 @@ int wire_label_symbol_found(void)
   return r && r[0];
 }
 
-int place_sch_pin(const char *name, const char *dir)
+int place_sch_pin(const char *name, const char *dir, int overbar)
 {
   char symbuf[PATH_MAX];
   char *prop = NULL;
@@ -5092,6 +5128,9 @@ int place_sch_pin(const char *name, const char *dir)
    * tclevals (abs_sym_path/is_xschem_file), which would clobber it. */
   my_strncpy(symbuf, tcleval(symcmd), S(symbuf));
   my_mstrcat(_ALLOC_ID_, &prop, "name=p1 lab=", name, NULL);
+  /* issue 2389: the form's Overbar tick (overbar_split(), draw.c), written with the name for
+   * the reason place_wire_label() below writes vjust here */
+  if(overbar) my_strcat(_ALLOC_ID_, &prop, " overbar=true");
   r = place_symbol(-1, symbuf, xctx->mousex_snap, xctx->mousey_snap, 0, 0, prop,
                    4 /* select the new instance */, 1 /* first_call */,
                    0 /* to_push_undo: the -place driver owns the undo baseline */);
@@ -5105,7 +5144,7 @@ int place_sch_pin(const char *name, const char *dir)
  * lets new_prop_string uniquify the (netlist-irrelevant) refdes. to_push_undo is 0: the modeless
  * `add_wire_label -place` driver owns the single undo baseline across the per-keystroke re-arms.
  * Returns place_symbol()'s result (1 placed, 0 not). */
-int place_wire_label(const char *name, int vjust)
+int place_wire_label(const char *name, int vjust, int overbar)
 {
   char symbuf[PATH_MAX];
   char *prop = NULL;
@@ -5121,6 +5160,8 @@ int place_wire_label(const char *name, int vjust)
    * this function rebuilds the whole prop each time -- a token applied post-hoc with
    * `xschem setprop instance` would be wiped by the next re-arm (row V20b). */
   my_mstrcat(_ALLOC_ID_, &prop, "name=l1 lab=", name, vjust ? " vjust=1" : "", NULL);
+  /* issue 2389: the form's Overbar tick (overbar_split(), draw.c), written here as vjust is */
+  if(overbar) my_strcat(_ALLOC_ID_, &prop, " overbar=true");
   r = place_symbol(-1, symbuf, xctx->mousex_snap, xctx->mousey_snap, 0, 0, prop,
                    4 /* select the new instance */, 1 /* first_call */,
                    0 /* to_push_undo: the -place driver owns the undo baseline */);
@@ -10407,8 +10448,10 @@ int create_text(int draw_text, double x, double y, int rot, int flip, const char
     #endif
     save_draw=xctx->draw_window;
     xctx->draw_window=1;
+    overbar_arm(t->flags & TEXT_OVERBAR); /* issue 2389 */
     draw_string(textlayer, NOW, get_text_floater(xctx->texts), t->rot, t->flip,
         t->hcenter, t->vcenter, t->x0,t->y0, t->xscale, t->yscale);
+    overbar_arm(0);
     xctx->draw_window = save_draw;
     #if HAS_CAIRO==1
     if((textfont && textfont[0]) || (t->flags & (TEXT_BOLD | TEXT_OBLIQUE | TEXT_ITALIC))) {

@@ -2772,7 +2772,7 @@ static int xschem_cmds_a(Tcl_Interp *interp, int argc, const char *argv[], int *
     else if(!strcmp(argv[1], "apply_pin_prop"))
       return perform_action("apply_pin_prop", argc, argv);
 
-    /* add_symbol_pin [x y name dir [draw [noline [selected]]]]
+    /* add_symbol_pin [x y name dir [draw [noline [selected] [overbar]]]]
      *   place a symbol pin.
      *   x,y : pin coordinates
      *   name = pin name
@@ -2786,6 +2786,8 @@ static int xschem_cmds_a(Tcl_Interp *interp, int argc, const char *argv[], int *
      *     are the selection when the command is done, and what was selected before is
      *     let go (the form the session log writes for a pin that was put down).
      *     With something in hand or being drawn the selection is left as it is.
+     *   overbar: the word `overbar` after these (issue 2389): the pin carries overbar=true,
+     *     so its name is drawn by the overbar rule (overbar_split(), draw.c).
      *   if no parameters given start a GUI placement of a symbol pin */
     else if(!strcmp(argv[1], "add_symbol_pin"))
     {
@@ -2822,6 +2824,15 @@ static int xschem_cmds_a(Tcl_Interp *interp, int argc, const char *argv[], int *
         if(!strcmp(dir, "inout")) linecol = 7;
         /* pin rect + owned name view (Option B); replaces the old rect + standalone T */
         ri = create_pin(x, y, name, dir, 0);
+        /* issue 2389: the word `overbar` after the other arguments gives the pin the Overbar
+         * tick, as the Add Pin form does (the form the session log writes for a pin that was
+         * put down ticked). Before the name's place is written back, as at the drop. */
+        if(ri >= 0) {
+          int k;
+          for(k = 8; k < argc; ++k) {
+            if(!strcmp(argv[k], "overbar")) { pin_overbar_set(ri); break; }
+          }
+        }
         if(noline) {
           /* replay of a `-place` sympin drop (issue 0069 atom 11): the interactive
            * drop MOVES the pin, and in a symbol view the move syncs the name view's
@@ -2879,6 +2890,7 @@ static int xschem_cmds_a(Tcl_Interp *interp, int argc, const char *argv[], int *
          * translate together with the cursor. */
         const char *nm = tclgetvar("pin_new_name");
         const char *dr = tclgetvar("pin_new_dir");
+        const char *ob = tclgetvar("pin_new_overbar"); /* issue 2389: the form's Overbar tick */
         if(!nm || !nm[0]) nm = "XXX";
         if(!dr || !dr[0]) dr = "inout";
         /* issue 0243 F1 -- see leave_wire_draw_for(). In a symbol view the modal draw this
@@ -2948,6 +2960,8 @@ static int xschem_cmds_a(Tcl_Interp *interp, int argc, const char *argv[], int *
         start_let_go_note(); /* issue 2303: the Add Pin form's start lets the selection go (save.c) */
         unselect_all(1);
         create_pin(x, y, nm, dr, SELECTED);
+        /* issue 2389: the pin of a symbol owns its name; the tick goes on the pin */
+        if(ob && !strboolcmp(ob, "true")) pin_overbar_set(xctx->rects[PINLAYER] - 1);
         xctx->need_reb_sel_arr=1;
         rebuild_selected_array();
         move_objects(START,0,0,0);
@@ -2980,6 +2994,9 @@ static int xschem_cmds_a(Tcl_Interp *interp, int argc, const char *argv[], int *
       if(argc == 3 && !strcmp(argv[2], "-place")) {
         const char *nm = tclgetvar("pin_new_name");
         const char *dr = tclgetvar("pin_new_dir");
+        /* issue 2389: the Add Pin form's Overbar tick, read as the direction is. No such
+         * variable (a bare scripted call): no tick. */
+        const char *ob = tclgetvar("pin_new_overbar");
         /* issue 2384: the pin's symbol is asked BEFORE anything under way is ended, the
          * selection is let go or the undo step is pushed. Found nowhere, the sentence has been
          * said (own_symbol_path, xschem.tcl) and nothing at all is done. */
@@ -3031,7 +3048,7 @@ static int xschem_cmds_a(Tcl_Interp *interp, int argc, const char *argv[], int *
         }
         start_let_go_note(); /* issue 2303: see the add_symbol_pin arm above */
         unselect_all(1);
-        if(place_sch_pin(nm, dr)) { /* selects the new instance (place_symbol draw&4) */
+        if(place_sch_pin(nm, dr, ob && !strboolcmp(ob, "true"))) { /* selects the new instance (place_symbol draw&4) */
           xctx->need_reb_sel_arr = 1;
           rebuild_selected_array();
           move_objects(START,0,0,0);
@@ -3099,6 +3116,8 @@ static int xschem_cmds_a(Tcl_Interp *interp, int argc, const char *argv[], int *
          * the Add-Pin form's direction does (`add_sch_pin -place` reads ::pin_new_dir). Absent
          * variable -> NULL -> flag off, which is the right default for a bare scripted call. */
         const char *vj = tclgetvar("label_new_vjust");
+        /* issue 2389: the form's Overbar tick, read the same way */
+        const char *ob = tclgetvar("label_new_overbar");
         if(!nm) nm = "";
         /* issue 0265 -- see the add_symbol_pin arm above. Inside the `-place` branch, not beside
          * the wire gate on the line above: that one deliberately also covers the bare form-open
@@ -3137,7 +3156,7 @@ static int xschem_cmds_a(Tcl_Interp *interp, int argc, const char *argv[], int *
         xctx->wirelabel_preview = 1;  /* mark this preview as a constrained net-label */
         start_let_go_note(); /* issue 2303: the Add Wire Label form's start (the key `l`) lets the selection go (save.c) */
         unselect_all(1);
-        if(place_wire_label(nm, vj && !strboolcmp(vj, "true"))) {
+        if(place_wire_label(nm, vj && !strboolcmp(vj, "true"), ob && !strboolcmp(ob, "true"))) {
           xctx->need_reb_sel_arr = 1;
           rebuild_selected_array();
           move_objects(START,0,0,0);
@@ -13289,6 +13308,35 @@ static int xschem_cmds_o(Tcl_Interp *interp, int argc, const char *argv[], int *
         draw();
       }
       Tcl_ResetResult(interp);
+    }
+
+    /* overbar_split string
+     *   The overbar rule's own answer for a name as it is shown (issue 2389; overbar_split()
+     *   in draw.c): a list of two elements, the string as it is drawn with the tick (the
+     *   first underscore of each barred member taken away) and the bars as a flat list of
+     *   character places `start end start end ...` in that string, each bar running from
+     *   `start` up to but not including `end`. Changes nothing. */
+    else if(!strcmp(argv[1], "overbar_split"))
+    {
+      if(argc > 2) {
+        int *sp = NULL;
+        int n = 0, i;
+        char *o = overbar_split(argv[2], &sp, &n);
+        Tcl_Obj *res = Tcl_NewListObj(0, NULL);
+        Tcl_Obj *bl = Tcl_NewListObj(0, NULL);
+        Tcl_ListObjAppendElement(interp, res, Tcl_NewStringObj(o ? o : "", -1));
+        for(i = 0; i < 2 * n; ++i) {
+          /* a byte place counted in characters, for a name that holds letters of several bytes */
+          Tcl_ListObjAppendElement(interp, bl, Tcl_NewIntObj(Tcl_NumUtfChars(o, sp[i])));
+        }
+        Tcl_ListObjAppendElement(interp, res, bl);
+        Tcl_SetObjResult(interp, res);
+        if(o) my_free(_ALLOC_ID_, &o);
+        if(sp) my_free(_ALLOC_ID_, &sp);
+      } else {
+        Tcl_SetResult(interp, "xschem overbar_split: needs the string", TCL_STATIC);
+        return TCL_ERROR;
+      }
     }
     else { *cmd_found = 0;}
   return TCL_OK;

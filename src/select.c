@@ -943,6 +943,7 @@ static void symbol_bbox_at(int i, double ps, double *stock, double *x1,double *y
      tmp_txt = sym_text_vstack(i, text.txt_ptr, tmp_txt);
      dbg(1, "symbol_bbox(): translated text: %s\n", tmp_txt);
      if(tmp_txt && !strncmp(tmp_txt, "@spice", 6)) continue; /* annotator texts not used in bbox */
+     if(tmp_txt && sym_text_overbar(i, &text)) tmp_txt = overbar_shown(tmp_txt); /* issue 2389: as drawn */
      ROTATION_PS(ps, rot, flip, text.x0, text.y0,text_x0,text_y0);
      #if HAS_CAIRO==1
      customfont=set_text_custom_font(&text);
@@ -1622,10 +1623,12 @@ void unselect_all(int dr)
         #if HAS_CAIRO==1
         customfont = set_text_custom_font(& xctx->text[i]); /* needed for bbox calculation */
         #endif
+        overbar_arm(xctx->text[i].flags & TEXT_OVERBAR); /* issue 2389 */
         draw_temp_string(xctx->gctiled,ADD, get_text_floater(i),
          xctx->text[i].rot, xctx->text[i].flip, xctx->text[i].hcenter, xctx->text[i].vcenter,
          xctx->text[i].x0, xctx->text[i].y0,
          xctx->text[i].xscale, xctx->text[i].yscale);
+        overbar_arm(0);
         #if HAS_CAIRO==1
         if(customfont) {
           cairo_restore(xctx->cairo_ctx);
@@ -1960,6 +1963,7 @@ void select_text(int i, unsigned short select_mode, int fast, int override_lock)
   #if HAS_CAIRO==1
   customfont = set_text_custom_font(&xctx->text[i]);
   #endif
+  overbar_arm(xctx->text[i].flags & TEXT_OVERBAR); /* issue 2389 */
   if(select_mode) {
     if(!(fast & 2)) draw_temp_string(xctx->gc[SELLAYER],ADD, get_text_floater(i),
       xctx->text[i].rot, xctx->text[i].flip, xctx->text[i].hcenter, xctx->text[i].vcenter,
@@ -1971,6 +1975,7 @@ void select_text(int i, unsigned short select_mode, int fast, int override_lock)
       xctx->text[i].x0, xctx->text[i].y0,
       xctx->text[i].xscale, xctx->text[i].yscale);
   }
+  overbar_arm(0);
   #if HAS_CAIRO==1
   if(customfont) {
     cairo_restore(xctx->cairo_ctx);

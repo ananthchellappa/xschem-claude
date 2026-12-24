@@ -11134,3 +11134,23 @@ startup_quiz::add own-symbols-through-the-registry {
          && [P_has src/actions.c {own_symbol_path lab_pin.sym {Add pin stubs + labels}}]
          && [P_body ::own_symbol_missing_say {DEFINE devices in library.defs}]}
 }
+
+# issue 2389: the overbar on pins and wire labels.
+startup_quiz::add overbar-on-labels-and-pins {
+  type tf  kind shipped  topic {Overbar}
+  q   {A wire label named _RESET can be shown as RESET with a bar above it: tick Overbar in
+       the form that makes the label, or in its property form (the key q). The net is still
+       called _RESET in the netlist.}
+  ok  true
+  why {Overbar is a box of the Add Wire Label and Add Pin forms and of the property form of a
+       label or pin. Each name that begins with an underscore is drawn without it, under a
+       bar: name1,_name2,name3 gets the bar over name2 only, _data[3:0] over data and not over
+       the range. Only the picture changes. Make symbol from schematic carries the tick to
+       the block's pin names (issue 2389).}
+  proof {[P_sub overbar_split]
+         && [P_body addlabel::open {-text "Overbar"}]
+         && [P_body addpin::open {-text "Overbar"}]
+         && [P_body slickprop::inst_schema {tok overbar label {Overbar}}]
+         && [P_default overbar_default 0]
+         && [P_has src/make_sym.awk {overbar=true}]}
+}

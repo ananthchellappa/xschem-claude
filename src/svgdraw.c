@@ -464,13 +464,23 @@ static void svg_drawline(int gc, double bus, double linex1,double liney1,double 
 
 static void svg_draw_string_line(int layer, char *s, double x, double y, double size,
             short rot, short flip, int lineno, double fontheight, double fontascent,
-            double fontdescent, int llength, int no_of_lines, double longest_line)
+            double fontdescent, int llength, int no_of_lines, double longest_line,
+            const int *bars, int nbars, int off)
 {
   double ix, iy;
   short rot1;
   double line_delta;
   double lines;
   char col[20];
+  /* issue 2389: the bars of this line (byte places of the whole text, `off` this line's own
+   * first byte), see overbar_split() in draw.c. Each bar is a path of the file's own, written
+   * after the text and turned as the text is: see overbar_measure() in
+   * draw.c for why it is not left to the showing program, and for the measure. A program
+   * that shows the file in another font than the one measured here shows the bar a little
+   * long or short; the text's own centring and right alignment have that fault already. */
+  int bi;
+  const char *line = s;
+  double bx1, bx2, bup, blw;
   /* 1607: the only per-object read of svg_colors[], and it has NO local bounds test -- `layer`
    * is indexed raw. It is safe only because every caller clamps the layer it hands to
    * svg_draw_string() with `if(x < 0 || x >= cadlayers) x = <a real layer>`, all four of them:
@@ -577,6 +587,21 @@ static void svg_draw_string_line(int layer, char *s, double x, double y, double 
     ++s;
   }
   fprintf(fd, "</text>\n");
+  for(bi = 0; bi < nbars; ++bi) {
+    if(!overbar_measure(line, bars[2 * bi] - off, bars[2 * bi + 1] - off, size*xctx->mooz,
+         svg_font_family, !strcmp(svg_font_weight, "bold"),
+         !strcmp(svg_font_style, "italic") ? 1 : !strcmp(svg_font_style, "oblique") ? 2 : 0,
+         &bx1, &bx2, &bup, &blw)) continue;
+    /* Written as every other line of this file is: the layer's class and the page's own
+     * coordinates, no transform (a text turned by a quarter reads up the page: a place x
+     * along it and y above its baseline is ix - y, iy - x there). A program that draws only
+     * what the style block names still draws it; one that reads the element's own style
+     * gives it the text's colour and the bar's thickness. */
+    fprintf(fd, "<path class=\"l%d\" style=\"stroke:%s;stroke-width:%g;stroke-linecap:butt;\" ",
+            layer, col, blw);
+    if(rot1) fprintf(fd, "d=\"M%g %gL%g %g\"/>\n", ix - bup, iy - bx1, ix - bup, iy - bx2);
+    else fprintf(fd, "d=\"M%g %gL%g %g\"/>\n", ix + bx1, iy - bup, ix + bx2, iy - bup);
+  }
 }
 
 static void svg_draw_string(int layer, const char *str, short rot, short flip, int hcenter, int vcenter,
@@ -590,9 +615,13 @@ static void svg_draw_string(int layer, const char *str, short rot, short flip, i
   int llength=0, no_of_lines;
   double longest_line;
   char *estr = NULL; /* expanded string: TABs replaced with spaces */
+  int *bars = NULL;  /* issue 2389: the bars of a text that carries the tick, see overbar_split() */
+  int nbars = 0, bi = 0, nb;
 
   if(str==NULL) return;
   estr = my_expand(str, tclgetintvar("tabstop"));
+  /* issue 2389: with no font to measure the name stays as written, see overbar_can_measure() */
+  if(overbar_can_measure()) estr = overbar_begin(estr, &bars, &nbars);
   size = xscale*52. * cairo_font_scale;
   height =  size*xctx->mooz * 1.147;
   ascent =  size*xctx->mooz * 0.908;
@@ -601,6 +630,7 @@ static void svg_draw_string(int layer, const char *str, short rot, short flip, i
             &textx1,&texty1,&textx2,&texty2, &no_of_lines, &longest_line);
   if(!textclip(xctx->areax1,xctx->areay1,xctx->areax2,xctx->areay2,textx1,texty1,textx2,texty2)) {
     my_free(_ALLOC_ID_, &estr);
+    if(bars) my_free(_ALLOC_ID_, &bars);
     return;
   }
   if(hcenter) {
@@ -630,8 +660,12 @@ static void svg_draw_string(int layer, const char *str, short rot, short flip, i
     c=*ss;
     if(c=='\n' || c==0) {
       *ss='\0';
+      nb = 0;                                      /* issue 2389: the bars that lie in this line */
+      while(bi + nb < nbars && bars[2 * (bi + nb)] < (int)(ss - sss) + 1) ++nb;
       svg_draw_string_line(layer, tt, x, y, size, rot, flip, lineno, height,
-               ascent, descent, llength, no_of_lines, longest_line);
+               ascent, descent, llength, no_of_lines, longest_line,
+               bars ? bars + 2 * bi : NULL, nb, (int)(tt - sss));
+      bi += nb;
       ++lineno;
       if(c==0) break;
       *ss='\n';
@@ -644,6 +678,7 @@ static void svg_draw_string(int layer, const char *str, short rot, short flip, i
   }
   my_free(_ALLOC_ID_, &sss);
   my_free(_ALLOC_ID_, &estr);
+  if(bars) my_free(_ALLOC_ID_, &bars);
 }
 
 
@@ -658,9 +693,12 @@ static void old_svg_draw_string(int layer, const char *str,
  int i, no_of_lines;
  double longest_line;
  char *estr = NULL;
+ int *bars = NULL;  /* issue 2389: the bars of a text that carries the tick, see overbar_split() */
+ int nbars = 0, bi = 0, bar_c1 = 0;
 
  if(str==NULL) return;
  estr = my_expand(str, tclgetintvar("tabstop"));
+ estr = overbar_begin(estr, &bars, &nbars);
  #if HAS_CAIRO==1
  text_bbox_nocairo(estr, xscale, yscale, rot, flip, hcenter, vcenter,
                    x,y, &rx1,&ry1,&rx2,&ry2, &no_of_lines, &longest_line);
@@ -670,6 +708,7 @@ static void old_svg_draw_string(int layer, const char *str,
  #endif
  if(!textclip(xctx->areax1,xctx->areay1,xctx->areax2,xctx->areay2,rx1,ry1,rx2,ry2)) {
    my_free(_ALLOC_ID_, &estr);
+   if(bars) my_free(_ALLOC_ID_, &bars);
    return;
  }
  xscale*=tclgetdoublevar("nocairo_font_xscale") * cairo_font_scale;
@@ -678,8 +717,20 @@ static void old_svg_draw_string(int layer, const char *str,
  if(rot&1) {y=ry2;rot=3;}
  else rot=0;
  flip = 0; yy=y;
- while(estr[pos2])
+ for(;;)
  {
+  /* issue 2389: a bar begins at the column of its first byte and is drawn when the byte after
+   * its last one is reached, as in the screen's vector font (draw_string(), draw.c) */
+  if(bi < nbars && pos2 == bars[2 * bi]) bar_c1 = pos;
+  if(bi < nbars && pos2 == bars[2 * bi + 1]) {
+   overbar_vector_bar(bar_c1, pos, xscale, yscale, x, yy, &curr_x1, &curr_y1, &curr_x2, &curr_y2);
+   ROTATION(rot, flip, x,y,curr_x1,curr_y1,rx1,ry1);
+   ROTATION(rot, flip, x,y,curr_x2,curr_y2,rx2,ry2);
+   ORDER(rx1,ry1,rx2,ry2);
+   svg_drawline(layer, 0, rx1, ry1, rx2, ry2, 0);
+   ++bi;
+  }
+  if(!estr[pos2]) break;
   cc = (unsigned char)estr[pos2++];
   if(cc>127) cc= '?';
   if(cc=='\n')
@@ -703,6 +754,7 @@ static void old_svg_draw_string(int layer, const char *str,
   ++pos;
  }
  my_free(_ALLOC_ID_, &estr);
+ if(bars) my_free(_ALLOC_ID_, &bars);
 }
 
 
@@ -1072,6 +1124,7 @@ static void svg_draw_symbol(int c, int n,int layer,short tmp_flip, short rot,
           my_snprintf(svg_font_style, S(svg_font_style), "italic");
         if( symptr->text[j].flags & TEXT_OBLIQUE)
           my_snprintf(svg_font_style, S(svg_font_style), "oblique");
+        overbar_arm(sym_text_overbar(n, &text)); /* issue 2389 */
         if(text_svg)
           svg_draw_string(textlayer, txtptr,
             (text.rot + ( (flip && (text.rot & 1) ) ? rot+2 : rot) ) & 0x3,
@@ -1082,6 +1135,7 @@ static void svg_draw_symbol(int c, int n,int layer,short tmp_flip, short rot,
             (text.rot + ( (flip && (text.rot & 1) ) ? rot+2 : rot) ) & 0x3,
             flip^text.flip, text.hcenter, text.vcenter,
             x0+x1, y0+y1, xscale, yscale);
+        overbar_arm(0);
       }
     }
 
@@ -1125,6 +1179,7 @@ static void svg_draw_symbol(int c, int n,int layer,short tmp_flip, short rot,
           (pfont && pfont[0]) ? pfont : tclgetvar("svg_font_name"));
         my_snprintf(svg_font_style,  S(svg_font_style),  "normal");
         my_snprintf(svg_font_weight, S(svg_font_weight), "normal");
+        overbar_arm(pin_name_overbar(pin->prop_ptr)); /* issue 2389 */
         if(text_svg)
           svg_draw_string(plw, pnm,
             ((short)lay.rot + ((flip && ((short)lay.rot & 1)) ? rot+2 : rot)) & 0x3,
@@ -1133,6 +1188,7 @@ static void svg_draw_symbol(int c, int n,int layer,short tmp_flip, short rot,
           old_svg_draw_string(plw, pnm,
             ((short)lay.rot + ((flip && ((short)lay.rot & 1)) ? rot+2 : rot)) & 0x3,
             flip ^ (short)lay.flip, 0, 0, x0+x1, y0+y1, lay.size * ps, lay.size * ps);
+        overbar_arm(0);
       }
       my_free(_ALLOC_ID_, &pnm);
       my_free(_ALLOC_ID_, &pfont);
@@ -1517,6 +1573,7 @@ void svg_draw(void)
     if( xctx->text[i].flags & TEXT_OBLIQUE)
       my_snprintf(svg_font_style, S(svg_font_style), "oblique");
 
+    overbar_arm(xctx->text[i].flags & TEXT_OVERBAR); /* issue 2389 */
     if(text_svg)
       svg_draw_string(textlayer, get_text_floater(i),
         xctx->text[i].rot, xctx->text[i].flip, xctx->text[i].hcenter, xctx->text[i].vcenter,
@@ -1527,6 +1584,7 @@ void svg_draw(void)
         xctx->text[i].rot, xctx->text[i].flip, xctx->text[i].hcenter, xctx->text[i].vcenter,
         xctx->text[i].x0,xctx->text[i].y0,
         xctx->text[i].xscale, xctx->text[i].yscale);
+    overbar_arm(0);
   }
 
   if(op_values_mark_shown()) { /* issue 1962: the print holds the line the screen holds, at the same place */

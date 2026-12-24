@@ -971,15 +971,18 @@ check "V24 the create-form control is GONE FROM THE SOURCE, not merely inert: ad
   [list [regexp {vjust} [v_try {info body addlabel::open}]] \
         [expr {[info commands addlabel::on_vjust_change] ne {}}] \
         [regexp {vjust} [v_try {info body addlabel::start_pass}]]] {0 0 0}
-check "V25 slickprop::inst_schema offers exactly ONE bool row for a type=label symbol: the vjust token, whose on-value is the same 1 place_wire_label() writes" \
+# Issue 2389 added a second bool row to the same type: `overbar`, the display flag of the
+# overbar rule (overbar_split(), src/draw.c). The vjust row stays FIRST (V26 reads row 0).
+check "V25 slickprop::inst_schema offers exactly TWO bool rows for a type=label symbol, in this order: the vjust token, whose on-value is the same 1 place_wire_label() writes, and the overbar token of issue 2389, whose on-value is the `true` the create form writes" \
   [v_try {set r [slickprop::inst_schema $::V_LABSYM]
-          list [llength $r] [dict get [lindex $r 0] tok] \
-               [dict get [lindex $r 0] widget] [dict get [lindex $r 0] on]}] {1 vjust bool 1}
+          set o [list [llength $r]]
+          foreach row $r { lappend o [dict get $row tok] [dict get $row widget] [dict get $row on] }
+          set o}] {2 vjust bool 1 overbar bool true}
 check "V26 the row carries the visible checkbox wording, so the control is a TICK BOX beside Center V and not a free-text token entry the user has to spell" \
   [v_try {dict get [lindex [slickprop::inst_schema $::V_LABSYM] 0] label}] {Stack V}
 check "V27 GUARD a non-label symbol is offered NOTHING -- vjust is a net-label display flag, not a generic instance attribute, and a resistor form must not grow a checkbox for it" \
   [v_try {llength [slickprop::inst_schema $::V_RESSYM]}] 0
-check "V28 the form OWNS the token: inst_owned names vjust, and to_fields ALSO lists it (as an undeclared Extra) for a prop that holds it -- so without the owned list ONE token would get TWO widgets and collect_changes would see it twice" \
+check "V28 the form OWNS its tokens: inst_owned names vjust and (issue 2389) overbar, and to_fields ALSO lists vjust (as an undeclared Extra) for a prop that holds it -- so without the owned list ONE token would get TWO widgets and collect_changes would see it twice" \
   [v_try {set p "name=l1 lab=$::V_STORED vjust=1"
           set toks {}
           foreach f [slickprop::to_fields $p [slickprop::template_of $::V_LABSYM]] {
@@ -987,7 +990,7 @@ check "V28 the form OWNS the token: inst_owned names vjust, and to_fields ALSO l
           }
           list [slickprop::inst_owned $::V_LABSYM] \
                [expr {[lsearch -exact $toks vjust] >= 0}] \
-               [expr {[lsearch -exact $toks lab] >= 0}]}] {vjust 1 1}
+               [expr {[lsearch -exact $toks lab] >= 0}]}] {{vjust overbar} 1 1}
 check "V29 GUARD the tick state is read off the token value: absent and vjust=0 open UNTICKED, vjust=1 TICKED -- matching strboolcmp() in sym_text_vstack(), which treats 0 as off" \
   [v_try {list [slickprop::bool_checked vjust {}] [slickprop::bool_checked vjust 0] \
                [slickprop::bool_checked vjust 1]}] {0 0 1}

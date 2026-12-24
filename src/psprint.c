@@ -1042,12 +1042,14 @@ static void ps_annot_link(FILE *f, double llx, double lly, double urx, double ur
 
 static void ps_draw_string_line(int layer, char *s, double x, double y, double size,
            short rot, short flip, int lineno, double fontheight, double fontascent,
-           double fontdescent, int llength, int no_of_lines, double longest_line)
+           double fontdescent, int llength, int no_of_lines, double longest_line,
+           const int *bars, int nbars, int off)
 {
   double ix, iy;
   short rot1;
   double line_delta;
   double lines;
+  int bi; /* issue 2389 */
   dbg(1, "ps_draw_string_line(): drawing |%s| on layer %d\n", s, layer);
   if(s==NULL) return;
   if(llength==0) return;
@@ -1088,6 +1090,30 @@ static void ps_draw_string_line(int layer, char *s, double x, double y, double s
   else if(rot==0 && flip==1) {fprintf(fd, "dup SW pop neg 0 RMT\n");}
   else if(rot==3 && flip==1) {fprintf(fd, "dup SW pop neg 0 RMT\n");}
 
+  /* issue 2389: the bars of this line (byte places of the whole text, `off` this line's own
+   * first byte), see overbar_split() in draw.c. The pen stands at the line's first letter and
+   * the frame is the text's own, so the bar turns with it. The interpreter measures the text
+   * before the name and the name itself in the font it draws them in, and the height of that
+   * font's capital X, so the bar lies over the letters in any font: it runs a tenth of the
+   * font's size above the capitals and is 0.07 of the size thick. The string to show stays
+   * on the stack underneath. */
+  for(bi = 0; bi < nbars; ++bi) {
+    int a = bars[2 * bi] - off, b = bars[2 * bi + 1] - off;
+    char keep;
+    if(a < 0 || b > (int)strlen(s) || a >= b) continue;
+    fprintf(fd, "GS currentpoint translate NP 0 0 MT (X) false charpath flattenpath pathbbox\n");
+    fprintf(fd, "4 1 roll pop pop pop %g add\n", size * xctx->mooz * 0.135);
+    fprintf(fd, "NP (");
+    keep = s[a]; s[a] = '\0';
+    ps_string_body(fd, s);
+    s[a] = keep;
+    fprintf(fd, ") SW pop 1 index MT (");
+    keep = s[b]; s[b] = '\0';
+    ps_string_body(fd, s + a);
+    s[b] = keep;
+    fprintf(fd, ") SW pop 0 rlineto pop\n");
+    fprintf(fd, "%g setlinewidth 0 setlinecap S GR\n", size * xctx->mooz * 0.07);
+  }
   fprintf(fd, "show\n");
   fprintf(fd, "GR\n");
 }
@@ -1105,6 +1131,8 @@ static void ps_draw_string(int layer, const char *str, short rot, short flip, in
   double size, height, ascent, descent;
   int llength=0, no_of_lines;
   double longest_line;
+  int *bars = NULL;  /* issue 2389: the bars of a text that carries the tick, see overbar_split() */
+  int nbars = 0, bi = 0, nb;
 
   if(str==NULL) return;
   size = xscale*53. * cairo_font_scale;
@@ -1113,12 +1141,14 @@ static void ps_draw_string(int layer, const char *str, short rot, short flip, in
   descent = size*xctx->mooz * 0.219; /* was 0.219 */
 
   estr = my_expand(str, tclgetintvar("tabstop"));
+  estr = overbar_begin(estr, &bars, &nbars);
   text_bbox(estr, xscale, yscale, rot, flip, hcenter, vcenter,
           x,y, &textx1,&texty1,&textx2,&texty2, &no_of_lines, &longest_line);
 
   if(!textclip(xctx->areax1,xctx->areay1,xctx->areax2,
                xctx->areay2,textx1,texty1,textx2,texty2)) {
     my_free(_ALLOC_ID_, &estr);
+    if(bars) my_free(_ALLOC_ID_, &bars);
     return;
   }
   if(hcenter) {
@@ -1148,8 +1178,12 @@ static void ps_draw_string(int layer, const char *str, short rot, short flip, in
     c=*ss;
     if(c=='\n' || c==0) {
       *ss='\0';
+      nb = 0;                                      /* issue 2389: the bars that lie in this line */
+      while(bi + nb < nbars && bars[2 * (bi + nb)] < (int)(ss - sss) + 1) ++nb;
       ps_draw_string_line(layer, tt, x, y, size, rot, flip, lineno,
-              height, ascent, descent, llength, no_of_lines, longest_line);
+              height, ascent, descent, llength, no_of_lines, longest_line,
+              bars ? bars + 2 * bi : NULL, nb, (int)(tt - sss));
+      bi += nb;
       ++lineno;
       if(c==0) break;
       *ss='\n';
@@ -1162,6 +1196,7 @@ static void ps_draw_string(int layer, const char *str, short rot, short flip, in
   }
   my_free(_ALLOC_ID_, &sss);
   my_free(_ALLOC_ID_, &estr);
+  if(bars) my_free(_ALLOC_ID_, &bars);
 }
 
 static void old_ps_draw_string(int gctext,  const char *str,
@@ -1175,9 +1210,12 @@ static void old_ps_draw_string(int gctext,  const char *str,
  int i, no_of_lines;
  double longest_line;
  char *estr = NULL;
+ int *bars = NULL;  /* issue 2389: the bars of a text that carries the tick, see overbar_split() */
+ int nbars = 0, bi = 0, bar_c1 = 0;
 
  if(str==NULL) return;
  estr = my_expand(str, tclgetintvar("tabstop"));
+ estr = overbar_begin(estr, &bars, &nbars);
  #if HAS_CAIRO==1
  text_bbox_nocairo(estr, xscale, yscale, rot, flip, hcenter, vcenter,
                    x1,y1, &rx1,&ry1,&rx2,&ry2, &no_of_lines, &longest_line);
@@ -1188,6 +1226,7 @@ static void old_ps_draw_string(int gctext,  const char *str,
 
  if(!textclip(xctx->areax1,xctx->areay1,xctx->areax2,xctx->areay2,rx1,ry1,rx2,ry2)) {
    my_free(_ALLOC_ID_, &estr);
+   if(bars) my_free(_ALLOC_ID_, &bars);
    return;
  }
  xscale*=tclgetdoublevar("nocairo_font_xscale") * cairo_font_scale;
@@ -1197,8 +1236,20 @@ static void old_ps_draw_string(int gctext,  const char *str,
  if(rot&1) {y1=ry2;rot=3;}
  else rot=0;
  flip = 0; yy=y1;
- while(estr[pos2])
+ for(;;)
  {
+  /* issue 2389: a bar begins at the column of its first byte and is drawn when the byte after
+   * its last one is reached, as in the screen's vector font (draw_string(), draw.c) */
+  if(bi < nbars && pos2 == bars[2 * bi]) bar_c1 = pos;
+  if(bi < nbars && pos2 == bars[2 * bi + 1]) {
+   overbar_vector_bar(bar_c1, pos, xscale, yscale, x1, yy, &curr_x1, &curr_y1, &curr_x2, &curr_y2);
+   ROTATION(rot, flip, x1,y1,curr_x1,curr_y1,rx1,ry1);
+   ROTATION(rot, flip, x1,y1,curr_x2,curr_y2,rx2,ry2);
+   ORDER(rx1,ry1,rx2,ry2);
+   ps_drawline(gctext,  rx1, ry1, rx2, ry2, 0, 0);
+   ++bi;
+  }
+  if(!estr[pos2]) break;
   cc = (unsigned char)estr[pos2++];
   if(cc>127) cc= '?';
   if(cc=='\n')
@@ -1223,6 +1274,7 @@ static void old_ps_draw_string(int gctext,  const char *str,
   ++pos;
  }
  my_free(_ALLOC_ID_, &estr);
+ if(bars) my_free(_ALLOC_ID_, &bars);
 }
 
 static void ps_drawgrid()
@@ -1973,6 +2025,7 @@ static void ps_draw_symbol(int c, int n,int layer, int what, short tmp_flip, sho
           my_snprintf(ps_font_family, S(ps_font_family), "%s-Oblique", ps_font_name);
         else if( symptr->text[j].flags & TEXT_OBLIQUE)
           my_snprintf(ps_font_family, S(ps_font_family), "%s-Oblique", ps_font_name);
+        overbar_arm(sym_text_overbar(n, &text)); /* issue 2389 */
         if(text_ps) {
           ps_draw_string(textlayer, txtptr,
             (text.rot + ( (flip && (text.rot & 1) ) ? rot+2 : rot) ) & 0x3,
@@ -1984,6 +2037,7 @@ static void ps_draw_symbol(int c, int n,int layer, int what, short tmp_flip, sho
             flip^text.flip, text.hcenter, text.vcenter,
             x0+x1, y0+y1, xscale, yscale);
         }
+        overbar_arm(0);
       }
       /* 0619: RESTORE c_for_text, NOT c. This pass runs at layer == cadlayers (create_ps()
        * calls ps_draw_symbol(c + 1, i, c + 1, ...) to keep text above geometry), so `c` is a
@@ -2038,6 +2092,7 @@ static void ps_draw_symbol(int c, int n,int layer, int what, short tmp_flip, sho
         ROTATION_PS(ps, rot, flip, tx, ty, x1, y1);
         my_snprintf(ps_font_family, S(ps_font_family), "%s", ps_font_token(pfont)); /* 1351 */
         my_snprintf(ps_font_name,   S(ps_font_name),   "%s", ps_font_token(pfont));
+        overbar_arm(pin_name_overbar(pin->prop_ptr)); /* issue 2389 */
         if(text_ps)
           ps_draw_string(plw, pnm,
             ((short)lay.rot + ((flip && ((short)lay.rot & 1)) ? rot+2 : rot)) & 0x3,
@@ -2046,6 +2101,7 @@ static void ps_draw_symbol(int c, int n,int layer, int what, short tmp_flip, sho
           old_ps_draw_string(plw, pnm,
             ((short)lay.rot + ((flip && ((short)lay.rot & 1)) ? rot+2 : rot)) & 0x3,
             flip ^ (short)lay.flip, 0, 0, x0+x1, y0+y1, lay.size * ps, lay.size * ps);
+        overbar_arm(0);
       }
       if(plw != c_for_text) set_ps_colors(c_for_text);   /* 0619, see the symbol-text pop above */
       my_free(_ALLOC_ID_, &pnm);
@@ -2515,6 +2571,7 @@ void create_ps(char **psfile, int what, int fullzoom, int eps)
       else if( xctx->text[i].flags & TEXT_OBLIQUE)
         my_snprintf(ps_font_family, S(ps_font_family), "%s-Oblique", ps_font_name);
 
+      overbar_arm(xctx->text[i].flags & TEXT_OVERBAR); /* issue 2389 */
       if(text_ps) {
         ps_draw_string(textlayer, get_text_floater(i),
           xctx->text[i].rot, xctx->text[i].flip, xctx->text[i].hcenter, xctx->text[i].vcenter,
@@ -2526,6 +2583,7 @@ void create_ps(char **psfile, int what, int fullzoom, int eps)
           xctx->text[i].x0,xctx->text[i].y0,
           xctx->text[i].xscale, xctx->text[i].yscale);
       }
+      overbar_arm(0);
     }
 
     dbg(1, "ps_draw(): INT_LINE_W(lw)=%d plotfile=%s\n",INT_LINE_W(xctx->lw), xctx->plotfile);

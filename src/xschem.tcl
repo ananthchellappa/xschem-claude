@@ -14042,9 +14042,13 @@ proc schpins_to_sympins {} {
       ## counts as one, see str_is_blank() in token.c -- so trim before testing.
       set labtok $lab
       if {[string trim $labtok " \t\n;"] eq {}} { set labtok {""} }
-      puts $fd "B 5 $pinx1 $piny1 $pinx2 $piny2 \{name=$labtok dir=$dir\}"
+      ## issue 2389: a pin that carries the Overbar tick hands it to the symbol's pin and to
+      ## the text that shows its name
+      set obp [expr {[overbar_in_props $i] ? { overbar=true} : {}}]
+      set obt [string trim $obp]
+      puts $fd "B 5 $pinx1 $piny1 $pinx2 $piny2 \{name=$labtok dir=$dir$obp\}"
       puts $fd "L 4 $linex1 $liney1 $linex2 $liney2 \{\}"
-      puts $fd "T \{$lab\} $textx0 $texty0 $rot $textflip 0.2 0.2 \{\}"
+      puts $fd "T \{$lab\} $textx0 $texty0 $rot $textflip 0.2 0.2 \{$obt\}"
     }
   }
   close $fd
@@ -14310,7 +14314,8 @@ proc modify_symbol_pins {schpath sympath} {
   set fp [open $tmp r]
   foreach ln [split [read $fp] \n] {
     if {[regexp {^B 5 .*name=([^ \}]+) +[^\}]*dir=([^ \}]+)} $ln -> pname pdir]} {
-      lappend order [list $pname $pdir]
+      ## issue 2389: the sheet's pin carries the Overbar tick (make_sym.awk hands it on)
+      lappend order [list $pname $pdir [overbar_in_props $ln]]
     }
   }
   close $fp
@@ -14319,18 +14324,22 @@ proc modify_symbol_pins {schpath sympath} {
   # 3. append the missing pins (B box + L stub + T label), matching the canonical style
   set ni 0; set no 0; set add {}
   foreach pd $order {
-    lassign $pd pname pdir
+    lassign $pd pname pdir pob
     if {[info exists have($pname)]} continue
+    ## issue 2389: a pin whose sheet instance carries the Overbar tick: the pin and the text
+    ## that shows its name are given the attribute, as make_sym.awk gives it
+    set obp [expr {$pob ? { overbar=true} : {}}]
+    set obt [expr {$pob ? {overbar=true} : {}}]
     if {$pdir eq {in}} {
       set x $lx; incr ni; set y [expr {$maxy + 20*$ni}]
-      lappend add [format {B 5 %g %g %g %g {name=%s dir=%s}} [expr {$x-2.5}] [expr {$y-2.5}] [expr {$x+2.5}] [expr {$y+2.5}] $pname $pdir]
+      lappend add [format {B 5 %g %g %g %g {name=%s dir=%s%s}} [expr {$x-2.5}] [expr {$y-2.5}] [expr {$x+2.5}] [expr {$y+2.5}] $pname $pdir $obp]
       lappend add [format {L 4 %g %g %g %g {}} $x $y [expr {$x+20}] $y]
-      lappend add [format "T {%s} %g %g 0 0 0.2 0.2 {}" $pname [expr {$x+25}] [expr {$y-4}]]
+      lappend add [format "T {%s} %g %g 0 0 0.2 0.2 {%s}" $pname [expr {$x+25}] [expr {$y-4}] $obt]
     } else {
       set x $rx; incr no; set y [expr {$maxy + 20*$no}]
-      lappend add [format {B 5 %g %g %g %g {name=%s dir=%s}} [expr {$x-2.5}] [expr {$y-2.5}] [expr {$x+2.5}] [expr {$y+2.5}] $pname $pdir]
+      lappend add [format {B 5 %g %g %g %g {name=%s dir=%s%s}} [expr {$x-2.5}] [expr {$y-2.5}] [expr {$x+2.5}] [expr {$y+2.5}] $pname $pdir $obp]
       lappend add [format {L 4 %g %g %g %g {}} [expr {$x-20}] $y $x $y]
-      lappend add [format "T {%s} %g %g 0 1 0.2 0.2 {}" $pname [expr {$x-25}] [expr {$y-4}]]
+      lappend add [format "T {%s} %g %g 0 1 0.2 0.2 {%s}" $pname [expr {$x-25}] [expr {$y-4}] $obt]
     }
   }
   if {[llength $add] == 0} { return $sympath } ;# nothing missing -> symbol untouched
@@ -17623,6 +17632,34 @@ namespace eval addpin {
   # issue 0246: it is the PIN part of the witness, not the shared total, so a drop committed by
   # the Add-Wire-Label form leaves it equal and this form pauses instead of draining.
   variable drop_snap      0
+  # issue 2389: the `Overbar` box. Its first value in a session is the setting
+  # ::overbar_default (overbar_first); after that it is the last tick this form saw.
+  variable overbar        0
+  variable overbar_seen   0
+}
+
+## issue 2389: THE OVERBAR. A wire label or a pin whose instance carries overbar=true shows a
+## name that begins with an underscore without it and with a bar above (overbar_split(),
+## src/draw.c): display only, the name itself is what it was. The two create forms carry a
+## box `Overbar`. A form reads its box's first value here, once in a session, from the
+## setting ::overbar_default (0 as shipped); from then on the box keeps the last tick, also
+## after the form was closed and opened again.
+## 1 where a value reads as true the way the engine reads the attribute (strboolcmp(),
+## src/util.c): a number that is not 0, or one of the words true, on, yes.
+proc overbar_true {v} {
+  if {[string is integer -strict $v]} { return [expr {$v != 0}] }
+  return [expr {[string tolower $v] in {true on yes}}]
+}
+## 1 where an attribute text (a line of a sheet or of a symbol) carries the tick
+proc overbar_in_props {s} {
+  if {![regexp {(?:^|[\s\{])overbar\s*=\s*"?([^\s\}"]+)} $s -> v]} { return 0 }
+  return [overbar_true $v]
+}
+proc overbar_first {ns} {
+  upvar #0 ${ns}::overbar ob ${ns}::overbar_seen seen
+  if {$seen} return
+  set seen 1
+  set ob [expr {[info exists ::overbar_default] && [overbar_true $::overbar_default] ? 1 : 0}]
 }
 
 proc addpin::status {msg} { catch {.addpin.status configure -text $msg} }
@@ -17733,12 +17770,14 @@ proc addpin::arm {} {
     return
   }
   set d [addpin::dirtok]
+  variable overbar
   # nothing changed AND a preview is still attached -> don't rebuild it (a non-editing key
   # fired KeyRelease).
-  if {[list $current $d] eq $last && [addpin::placing]} return
-  set last [list $current $d]
+  if {[list $current $d $overbar] eq $last && [addpin::placing]} return
+  set last [list $current $d $overbar]
   set ::pin_new_name $current
   set ::pin_new_dir  $d
+  set ::pin_new_overbar [expr {$overbar ? 1 : 0}]   ;# issue 2389: written new at every arm
   xschem [addpin::place_verb] -place ;# self-aborts the previous preview (no undo) and re-arms
   set armed 1
   variable drop_snap
@@ -17751,6 +17790,7 @@ proc addpin::arm {} {
 # Name entry edited -> rebuild the queue. Direction combobox picked -> re-arm current with new dir.
 proc addpin::on_name_change {} { addpin::start_pass }
 proc addpin::on_dir_change  {} { addpin::arm }
+proc addpin::on_overbar_change {} { addpin::arm }   ;# issue 2389: the pin in hand follows the box
 
 # Ctrl+MMB while placing: advance the direction/type and re-arm the CURRENT name so the user
 # can place differently-typed pins from one queue without touching the Direction combobox.
@@ -17860,6 +17900,10 @@ namespace eval schpin {
   variable name0 {}  ;# values at open / last apply, for change detection
   variable dir0 {}
   variable home {}   ;# the sheet the form was opened for (issue 2165, below)
+  # issue 2389: the `Overbar` box (the pin's attribute overbar=true, overbar_split() in
+  # draw.c) and its state at open / last apply
+  variable ob 0
+  variable ob0 0
 }
 
 # symbol basename -> Direction label, and label -> set_pin_type token
@@ -17889,11 +17933,12 @@ proc schpin::dirtok {lbl} {
 # with no form writes as before.
 proc schpin::apply {} {
   variable inst; variable name; variable dir; variable name0; variable dir0; variable home
+  variable ob; variable ob0
   if {$inst eq {}} return
   if {$home ne {} && [winfo exists .dialog.f.cd]} {
     set away [slickprop::home_away $home]
     if {$away eq {closed}} {
-      if {($name ne $name0 && [string trim $name] ne {}) || $dir ne $dir0} { slickprop::closed_say {Edit Pin} $inst }
+      if {($name ne $name0 && [string trim $name] ne {}) || $dir ne $dir0 || $ob != $ob0} { slickprop::closed_say {Edit Pin} $inst }
       destroy .dialog
       return -1
     }
@@ -17913,6 +17958,14 @@ proc schpin::apply {} {
     set dir0 $dir
     set changed 1
   }
+  # issue 2389: a tick writes the attribute, a tick taken away takes the attribute away. A
+  # box left as it was writes nothing, so a value typed by hand (overbar=1) stays as typed.
+  # After the direction: the pin's new symbol keeps the instance's attributes.
+  if {$ob != $ob0} {
+    if {$ob} { xschem setprop instance $inst overbar true } else { xschem setprop instance $inst overbar }
+    set ob0 $ob
+    set changed 1
+  }
   if {$changed} {
     set ::tctx::applied 1
     catch {xschem redraw}
@@ -17925,13 +17978,15 @@ proc schpin::apply {} {
 # front, the one Ctrl-w would close (as slickprop::holds_typed). Reads only.
 proc schpin::holds_typed {{here 0}} {
   variable name; variable dir; variable name0; variable dir0; variable home
+  variable ob; variable ob0
   if {![llength [info commands winfo]] || ![winfo exists .dialog.f.cd] || [wm title .dialog] ne {Edit Pin}} { return 0 }
   if {$here && [lindex $home 0] ne {} && [lindex $home 0] ne [xschem get window_number]} { return 0 }
-  return [expr {($name ne $name0 && [string trim $name] ne {}) || $dir ne $dir0}]
+  return [expr {($name ne $name0 && [string trim $name] ne {}) || $dir ne $dir0 || $ob != $ob0}]
 }
 
 proc schpin::edit_form {} {
   variable inst; variable name; variable dir; variable name0; variable dir0; variable home
+  variable ob; variable ob0
   global symbol
   set ::tctx::rcode {}
   if {[winfo exists .dialog]} { return {} }
@@ -17941,6 +17996,9 @@ proc schpin::edit_form {} {
   set name  [xschem get_tok $::tctx::retval lab 2]
   set dir   [schpin::dir_of_sym $symbol]
   set name0 $name; set dir0 $dir
+  # issue 2389: the box shows the pin's own attribute, read as the drawing reads it
+  set ob [overbar_true [xschem get_tok $::tctx::retval overbar 2]]
+  set ob0 $ob
   toplevel .dialog -class Dialog
   wm title .dialog {Edit Pin}
   set X [expr {[winfo pointerx .dialog] - 60}]
@@ -17970,6 +18028,8 @@ proc schpin::edit_form {} {
     grid [label .dialog.f.ls -text {Size:} -anchor w] -row 2 -column 0 -sticky w -padx 4 -pady 4
     grid [label .dialog.f.vs -text "[format %.6g $psv] times the stock size" -anchor w] -row 2 -column 1 -sticky w -padx 4
   }
+  # issue 2389: a name that begins with an underscore is drawn with a bar above
+  grid [checkbutton .dialog.f.ob -text {Overbar} -variable schpin::ob -anchor w] -row 3 -column 1 -sticky w -padx 4 -pady 2
   grid columnconfigure .dialog.f 1 -weight 1
   pack .dialog.f -side top -fill x
   frame .dialog.b
@@ -18019,6 +18079,10 @@ proc addpin::open {} {
   ttk::combobox $w.f.edir -textvariable addpin::dir -state readonly \
      -values {input output inout} -width 26
   bind $w.f.edir <KeyPress> {combo_letter_cycle %W %A; break}
+  # issue 2389: a name that begins with an underscore is drawn with a bar above (overbar_first)
+  overbar_first addpin
+  ttk::checkbutton $w.f.overbar -text "Overbar" -variable addpin::overbar \
+     -command addpin::on_overbar_change
   catch {$w.f.lname configure -font slickPropLabel}
   catch {$w.f.ename configure -font slickPropValue}
   catch {$w.f.ldir  configure -font slickPropLabel}
@@ -18026,6 +18090,7 @@ proc addpin::open {} {
   grid $w.f.ename -row 0 -column 1 -sticky we -pady 3
   grid $w.f.ldir  -row 1 -column 0 -sticky w  -padx {0 10} -pady 3
   grid $w.f.edir  -row 1 -column 1 -sticky we -pady 3
+  grid $w.f.overbar -row 2 -column 0 -columnspan 2 -sticky w -pady {6 0}
   grid columnconfigure $w.f 1 -weight 1
 
   ttk::label $w.status -anchor w -relief sunken -padding {4 2} \
@@ -18085,6 +18150,10 @@ namespace eval addlabel {
   variable name           {}
   variable split_bus      0   ;# Split bus unchecked by default (user request)
   variable place_multiple 0   ;# reserved (inert)
+  # issue 2389: the `Overbar` box (overbar_first): the setting's value at the first open of a
+  # session, then the last tick this form saw
+  variable overbar        0
+  variable overbar_seen   0
   variable armed          0
   variable hook_installed 0
   variable last           {}
@@ -18292,9 +18361,11 @@ proc addlabel::arm {} {
     addlabel::status_error "'$current' has a syntax error -- fix it to place (use \[\] or <> for buses)"
     return
   }
-  if {$current eq $last && [addlabel::placing]} return
-  set last $current
+  variable overbar
+  if {[list $current $overbar] eq $last && [addlabel::placing]} return
+  set last [list $current $overbar]
   set ::label_new_name $current
+  set ::label_new_overbar [expr {$overbar ? 1 : 0}]   ;# issue 2389: written new at every arm
   # ⚠ ZERO, republished on EVERY arm, and that is load-bearing (issue 1625, row V20c).
   # place_wire_label() (src/actions.c) still reads ::label_new_vjust and writes `vjust=1` from it,
   # but this form no longer offers the flag -- so it must actively CLEAR the global rather than
@@ -18313,6 +18384,7 @@ proc addlabel::arm {} {
 
 proc addlabel::on_name_change  {} { addlabel::start_pass }
 proc addlabel::on_split_change {} { addlabel::start_pass }
+proc addlabel::on_overbar_change {} { addlabel::arm }   ;# issue 2389: the label in hand follows the box
 
 # Called from the C drop gate when a click lands OFF copper: keep the user informed.
 proc addlabel::on_reject {} {
@@ -18378,12 +18450,17 @@ proc addlabel::open {} {
   # NO vertical-justification box here (issue 1625): a comma in this form always separates
   # labels, so every label it makes is a single token and a single token has nothing to stack.
   # The flag is set per instance on the Edit Properties form -- see slickprop::inst_schema.
+  # issue 2389: a name that begins with an underscore is drawn with a bar above (overbar_first)
+  overbar_first addlabel
+  ttk::checkbutton $w.f.overbar -text "Overbar" -variable addlabel::overbar \
+     -command addlabel::on_overbar_change
   catch {$w.f.lname configure -font slickPropLabel}
   catch {$w.f.ename configure -font slickPropValue}
   grid $w.f.lname -row 0 -column 0 -sticky w  -padx {0 10} -pady 3
   grid $w.f.ename -row 0 -column 1 -sticky we -pady 3
   grid $w.f.split -row 1 -column 0 -columnspan 2 -sticky w -pady {6 0}
   grid $w.f.multi -row 2 -column 0 -columnspan 2 -sticky w
+  grid $w.f.overbar -row 3 -column 0 -columnspan 2 -sticky w
   grid columnconfigure $w.f 1 -weight 1
 
   ttk::label $w.status -anchor w -relief sunken -padding {4 2} \
@@ -30118,6 +30195,9 @@ set_paths
 print_help_and_exit
 set_ne text_replace_selection 1
 set_ne sym_pin_name_size 0.2 ;# default text size for a symbol pin's owned name label (Option B)
+## issue 2389: the first value of the `Overbar` box of the Add Wire Label and Add Pin forms in a
+## session (1: ticked). After that each form keeps its own last tick. See overbar_first.
+set_ne overbar_default 0
 if {$text_replace_selection && $OS != "Windows"} {
   # deletes selected text when pasting in text widgets, courtesy Wolf-Dieter Busch
   proc tk_textPaste w {

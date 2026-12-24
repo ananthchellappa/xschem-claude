@@ -73,6 +73,7 @@ function beginfile(f)
 
 /^C \{.*generic_pin(\.sym)?\}/{
   get_end_line()
+  pin_overbar = overbar_of($0) # issue 2389, before the line is taken apart
   process_line()
   type_pin[n_pin]=generic_type
   dir_pin[n_pin]="generic"
@@ -83,6 +84,7 @@ function beginfile(f)
   index_pin[n_pin] = n_pin # one level indirection for sorting pins 20140519
   value_pin[n_pin]=value
   label_pin[n_pin] = pin_label
+  ob_pin[n_pin] = pin_overbar
   props_pin[n_pin] = rest_of_props()
   n_pin++
   ip++
@@ -97,6 +99,7 @@ function beginfile(f)
 
 /^C \{.*ipin(\.sym)?\}/{
   get_end_line()
+  pin_overbar = overbar_of($0) # issue 2389, before the line is taken apart
   process_line()
   type_pin[n_pin]=sig_type
   verilog_pin[n_pin]=verilog_type
@@ -108,6 +111,7 @@ function beginfile(f)
   index_pin[n_pin] = n_pin # one level indirection 20140519
   value_pin[n_pin]=value
   label_pin[n_pin] = pin_label
+  ob_pin[n_pin] = pin_overbar
   props_pin[n_pin] = rest_of_props()
   n_pin++
   ip++
@@ -115,6 +119,7 @@ function beginfile(f)
 
 $0 ~ /^C \{.*opin(\.sym)?\}/ && $0 !~ /^C \{.*iopin(\.sym)?\}/ {
   get_end_line()
+  pin_overbar = overbar_of($0) # issue 2389, before the line is taken apart
   process_line()
   type_pin[n_pin]=sig_type
   verilog_pin[n_pin]=verilog_type
@@ -126,6 +131,7 @@ $0 ~ /^C \{.*opin(\.sym)?\}/ && $0 !~ /^C \{.*iopin(\.sym)?\}/ {
   index_pin[n_pin] = n_pin # one level indirection 20140519
   value_pin[n_pin]=value
   label_pin[n_pin] = pin_label
+  ob_pin[n_pin] = pin_overbar
   props_pin[n_pin] = rest_of_props()
   n_pin++
   op++
@@ -134,6 +140,7 @@ $0 ~ /^C \{.*opin(\.sym)?\}/ && $0 !~ /^C \{.*iopin(\.sym)?\}/ {
 /^C \{.*iopin(\.sym)?\}/{
   print "iopin"
   get_end_line()
+  pin_overbar = overbar_of($0) # issue 2389, before the line is taken apart
   process_line()
   type_pin[n_pin]=sig_type
   verilog_pin[n_pin]=verilog_type
@@ -145,9 +152,25 @@ $0 ~ /^C \{.*opin(\.sym)?\}/ && $0 !~ /^C \{.*iopin(\.sym)?\}/ {
   index_pin[n_pin] = n_pin # one level indirection 20140519
   value_pin[n_pin]=value
   label_pin[n_pin] = pin_label
+  ob_pin[n_pin] = pin_overbar
   props_pin[n_pin] = rest_of_props()
   n_pin++
   op++
+}
+
+# issue 2389: 1 where the pin instance on this line carries the attribute overbar with a value
+# that reads as true (as strboolcmp() in util.c reads it). Its name is then drawn with a bar
+# above (overbar_split() in draw.c), and the text that shows the name in the symbol is given
+# the same attribute, so that an instance of the symbol shows the bar too.
+function overbar_of(s,   v)
+{
+  if(!match(s, /(^|[ \t{])overbar[ \t]*=[ \t]*[^ \t}]+/)) return 0
+  v = substr(s, RSTART, RLENGTH)
+  sub(/^.*=[ \t]*/, "", v)
+  gsub(/"/, "", v)
+  v = tolower(v)
+  if(v ~ /^[0-9]+$/) return ((v + 0) != 0)
+  return (v == "true" || v == "on" || v == "yes")
 }
 
 function rest_of_props()
@@ -334,7 +357,7 @@ function endfile(f,     a) {
    printf "}\n" >sym
    x = get_text_x(label_pin[i], x_pin[i], y_pin[i], box_minx, box_maxx, box_miny, box_maxy)
    y = get_text_y(label_pin[i], x_pin[i], y_pin[i], box_minx, box_maxx, box_miny, box_maxy)
-   print "T {" label_pin[i] "}",x,y,0,0,labsize, labsize, "{}" >sym
+   print "T {" label_pin[i] "}",x,y,0,0,labsize, labsize, (ob_pin[i] ? "{overbar=true}" : "{}") >sym
   }
   if(dir=="ipin")
   {
@@ -345,7 +368,7 @@ function endfile(f,     a) {
    printf "}\n" >sym
    x = get_text_x(label_pin[i], x_pin[i], y_pin[i], box_minx, box_maxx, box_miny, box_maxy)
    y = get_text_y(label_pin[i], x_pin[i], y_pin[i], box_minx, box_maxx, box_miny, box_maxy)
-   print "T {" label_pin[i] "}",x,y,0,0,labsize, labsize, "{}" >sym
+   print "T {" label_pin[i] "}",x,y,0,0,labsize, labsize, (ob_pin[i] ? "{overbar=true}" : "{}") >sym
   }
   if(dir=="opin")
   {
@@ -356,7 +379,7 @@ function endfile(f,     a) {
    printf "}\n" >sym
    x = get_text_x(label_pin[i], x_pin[i], y_pin[i], box_minx, box_maxx, box_miny, box_maxy)
    y = get_text_y(label_pin[i], x_pin[i], y_pin[i], box_minx, box_maxx, box_miny, box_maxy)
-   print "T {" label_pin[i] "}",x,y,0,0,labsize, labsize, "{}" >sym
+   print "T {" label_pin[i] "}",x,y,0,0,labsize, labsize, (ob_pin[i] ? "{overbar=true}" : "{}") >sym
   }
   if(dir=="iopin")
   {
@@ -367,7 +390,7 @@ function endfile(f,     a) {
    printf "}\n" >sym
    x = get_text_x(label_pin[i], x_pin[i], y_pin[i], box_minx, box_maxx, box_miny, box_maxy)
    y = get_text_y(label_pin[i], x_pin[i], y_pin[i], box_minx, box_maxx, box_miny, box_maxy)
-   print "T {" label_pin[i] "}",x,y,0,0,labsize, labsize, "{}" >sym
+   print "T {" label_pin[i] "}",x,y,0,0,labsize, labsize, (ob_pin[i] ? "{overbar=true}" : "{}") >sym
   }
  }
  close(sym)

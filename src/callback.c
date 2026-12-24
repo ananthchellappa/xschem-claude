@@ -5494,7 +5494,8 @@ static void end_move_copy_logged(int is_copy)
       xRect *p = &xctx->rect[PINLAYER][pr];
       char *nm = NULL, *dr = NULL;
       char xb[64], yb[64];
-      const char *av[9];
+      const char *av[10];
+      int ac = 9;
       /* get_tok_value() shares one volatile static buffer -> copy each token out
        * before the next call (cf. create_pin, actions.c) */
       my_strdup(_ALLOC_ID_, &nm, get_tok_value(p->prop_ptr, "name", 0));
@@ -5504,8 +5505,11 @@ static void end_move_copy_logged(int is_copy)
       av[0] = "xschem"; av[1] = "add_symbol_pin"; av[2] = xb; av[3] = yb;
       av[4] = nm ? nm : ""; av[5] = dr ? dr : ""; av[6] = "0"; av[7] = "1";
       av[8] = PUT_DOWN_SELECTS; /* issue 2303: see log_placed_instance() */
+      /* issue 2389: a pin put down with the Overbar tick says so, or the line given again
+       * would make a pin without it */
+      if(pin_name_overbar(p->prop_ptr)) av[ac++] = "overbar";
       start_let_go_put_down();
-      log_action_argv(9, av);
+      log_action_argv(ac, av);
       my_free(_ALLOC_ID_, &nm);
       my_free(_ALLOC_ID_, &dr);
       return;

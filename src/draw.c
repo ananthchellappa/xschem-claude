@@ -449,6 +449,233 @@ int set_text_custom_font(xText *txt)
 #endif
 
 
+/* issue 2389 -- THE OVERBAR. A wire label, a pin of the sheet or a text can carry the attribute
+ * overbar=true. The name such a text shows is then drawn by this ONE rule, on the screen and in
+ * every export, and stays as written everywhere else (the netlist, Find, the highlights, the
+ * Waveforms window, the forms): the string as shown is cut at commas and at line ends into
+ * members; a member whose first character past its leading blanks is an underscore, with a name
+ * after it, is drawn WITHOUT that one underscore and with a straight bar over the name, from the
+ * name's first character to just before its first `[` (the range of a bus stays plain) or to
+ * the member's end, blanks at the end left out. A member that is only an underscore, or holds
+ * nothing but a range after it, is drawn as written. A second underscore belongs to the name.
+ *
+ * overbar_split() is that rule: it answers a new string (the caller frees it), the string as
+ * drawn, and in *spans the bars as pairs of byte places [start, end) in that string, in rising
+ * order (the caller frees the array; *nspans is the number of bars). A bar never crosses a
+ * line end. `xschem overbar_split <string>` gives the same answer to a script.
+ *
+ * The string functions (draw_string(), svg_draw_string(), ps_draw_string() and the vector font
+ * twins) are handed a string and no attributes, so the site that draws a text which carries
+ * the tick ARMS it around its one call: overbar_arm(1) .. overbar_arm(0). A site that does not
+ * arm draws the name as written. Which text of an instance carries the tick is asked of
+ * sym_text_overbar(); a symbol pin's own name (the name drawn from the pin's attributes) of
+ * pin_name_overbar(). */
+static int overbar_on = 0;
+void overbar_arm(int on) { overbar_on = on ? 1 : 0; }
+int overbar_armed(void) { return overbar_on; }
+
+char *overbar_split(const char *str, int **spans, int *nspans)
+{
+  char *out = NULL;
+  int *sp = NULL;
+  int n = 0, cap = 0;
+  size_t len, i, o = 0;
+
+  *spans = NULL;
+  *nspans = 0;
+  if(!str) return NULL;
+  len = strlen(str);
+  out = my_malloc(_ALLOC_ID_, len + 1);
+  i = 0;
+  while(i <= len) {
+    size_t me = i, p, nb = 0, ne = 0;
+    int barred = 0;
+    while(me < len && str[me] != ',' && str[me] != '\n') ++me;       /* the member is [i, me) */
+    p = i;
+    while(p < me && (str[p] == ' ' || str[p] == '\t')) ++p;
+    if(p < me && str[p] == '_') {
+      nb = p + 1;                                                    /* the name is [nb, ne) */
+      ne = nb;
+      while(ne < me && str[ne] != '[') ++ne;
+      while(ne > nb && (str[ne - 1] == ' ' || str[ne - 1] == '\t')) --ne;
+      if(ne > nb) barred = 1;
+    }
+    if(barred) {
+      memcpy(out + o, str + i, p - i); o += p - i;                   /* the blanks before it */
+      if(n >= cap) {
+        cap += 8;
+        my_realloc(_ALLOC_ID_, &sp, sizeof(int) * 2 * (size_t)cap);
+      }
+      sp[2 * n] = (int)o;
+      memcpy(out + o, str + nb, ne - nb); o += ne - nb;              /* the name */
+      sp[2 * n + 1] = (int)o;
+      ++n;
+      memcpy(out + o, str + ne, me - ne); o += me - ne;              /* the range and what follows */
+    } else {
+      memcpy(out + o, str + i, me - i); o += me - i;
+    }
+    if(me < len) out[o++] = str[me];                                 /* the comma or the line end */
+    i = me + 1;
+  }
+  out[o] = '\0';
+  *spans = sp;
+  *nspans = n;
+  return out;
+}
+
+/* For a string function: `estr` is its own copy of the text (tabs expanded). With the tick
+ * armed and a bar to draw, that copy is given up for the string as drawn and the bars are
+ * filled in (the caller frees both); in every other case `estr` comes back as it is, with no
+ * bar. */
+char *overbar_begin(char *estr, int **spans, int *nspans)
+{
+  char *o;
+  *spans = NULL;
+  *nspans = 0;
+  if(!overbar_on || !estr || !strchr(estr, '_')) return estr;
+  o = overbar_split(estr, spans, nspans);
+  if(!*nspans) {
+    my_free(_ALLOC_ID_, &o);
+    return estr;
+  }
+  my_free(_ALLOC_ID_, &estr);
+  return o;
+}
+
+/* For a site that MEASURES a text which carries the tick: the string as drawn. Answers `s`
+ * itself where the rule changes nothing, else a pointer into its own buffer, good until the
+ * next call (the contract of sym_text_vstack()). overbar_shown(NULL) frees the buffer. */
+const char *overbar_shown(const char *s)
+{
+  static char *result = NULL;
+  int *sp = NULL;
+  int n = 0;
+  char *o;
+
+  if(!s) {
+    if(result) my_free(_ALLOC_ID_, &result);
+    return NULL;
+  }
+  if(!strchr(s, '_')) return s;
+  o = overbar_split(s, &sp, &n);
+  if(sp) my_free(_ALLOC_ID_, &sp);
+  if(!n) {
+    my_free(_ALLOC_ID_, &o);
+    return s;
+  }
+  if(result) my_free(_ALLOC_ID_, &result);
+  result = o;
+  return result;
+}
+
+/* 1 where text `t` of the symbol that instance `inst` draws carries the tick: the text's own
+ * attribute (TEXT_OVERBAR), or the attribute of a label's or a pin's instance (INST_OVERBAR)
+ * for the text that shows its name, the one spelled `@lab` (the text sym_text_vstack() stacks).
+ * On an instance of any other kind the attribute is kept and bars nothing. */
+int sym_text_overbar(int inst, const xText *t)
+{
+  const char *type;
+  if(!t) return 0;
+  if(t->flags & TEXT_OVERBAR) return 1;
+  if(!xctx || inst < 0 || inst >= xctx->instances) return 0;
+  if(!(xctx->inst[inst].flags & INST_OVERBAR)) return 0;
+  if(!t->txt_ptr || strcmp(t->txt_ptr, "@lab")) return 0;
+  if(xctx->inst[inst].ptr < 0) return 0;
+  type = xctx->sym[xctx->inst[inst].ptr].type;
+  return (type && IS_LABEL_OR_PIN(type)) ? 1 : 0;
+}
+
+/* 1 where a symbol pin's own attributes carry the tick, for the name drawn from them
+ * (get_pin_name_layout()). Reads with get_tok_value(): call it after the layout was read. */
+int pin_name_overbar(const char *prop)
+{
+  if(!prop || !strstr(prop, "overbar")) return 0;
+  return strboolcmp(get_tok_value(prop, "overbar", 0), "true") ? 0 : 1;
+}
+
+/* The vector font's bar over the columns [c1, c2) of a line whose cell begins at (x, yy): its
+ * two ends before the text's rotation, in the coordinates the glyph strokes are computed in.
+ * The capitals of that font reach up to 5 units under the cell's top; the bar runs 1 unit
+ * under the top, so it clears them and stays inside the cell, which is the text's box. */
+void overbar_vector_bar(int c1, int c2, double xscale, double yscale, double x, double yy,
+                        double *bx1, double *by1, double *bx2, double *by2)
+{
+  *bx1 = c1 * (FONTWIDTH + FONTWHITESPACE) * xscale + x;
+  *bx2 = (c2 * (FONTWIDTH + FONTWHITESPACE) - FONTWHITESPACE) * xscale + x;
+  *by1 = *by2 = 1.0 * yscale + yy;
+}
+
+/* A road that writes its text as text leaves the letters to the program that shows the file
+ * (svg_draw_string_line()). Its bar is a line of the file's own all the same, never a
+ * decoration that program may leave out: a name shown without its underscore AND without
+ * its bar would have lost its polarity with nothing to say so. So such a road asks first
+ * whether a font can be measured here at all; where it cannot (no display, or a build
+ * without cairo) it keeps the name as written, underscore and all. */
+int overbar_can_measure(void)
+{
+#if HAS_CAIRO==1
+  return xctx->cairo_ctx != NULL;
+#else
+  return 0;
+#endif
+}
+
+/* One bar of such a road. `line` is one line of the text as drawn, [a, b) the name's bytes
+ * in it, `size` the font's size in the file's own units; the font is measured as THIS program
+ * draws the named family. Out: where the bar begins and ends along the baseline, counted from
+ * the line's first letter, how far above the baseline its middle lies, and its thickness.
+ * Returns 0 where nothing was measured. */
+int overbar_measure(const char *line, int a, int b, double size, const char *family,
+                    int bold, int slant, double *x1, double *x2, double *up, double *lw)
+{
+#if HAS_CAIRO==1
+  cairo_text_extents_t ext;
+  cairo_font_options_t *fo;
+  cairo_t *c = xctx->cairo_ctx;
+  char *tmp = NULL;
+  double cap, top;
+  int len;
+
+  if(!c || !line) return 0;
+  len = (int)strlen(line);
+  if(a < 0 || b > len || a >= b) return 0;
+  cairo_save(c);
+  if(family && family[0])
+    cairo_select_font_face(c, family,
+      slant == 1 ? CAIRO_FONT_SLANT_ITALIC : slant == 2 ? CAIRO_FONT_SLANT_OBLIQUE : CAIRO_FONT_SLANT_NORMAL,
+      bold ? CAIRO_FONT_WEIGHT_BOLD : CAIRO_FONT_WEIGHT_NORMAL);
+  cairo_set_font_size(c, size);
+  /* The font's own measures, not the ones fitted to this window's pixels: such a file is
+   * shown at any size, and a width rounded to whole pixels at the zoom of the export would
+   * stand beside the letters once the file is enlarged (and, for small letters, far above
+   * them). The save above takes these options back. */
+  fo = cairo_font_options_create();
+  cairo_get_font_options(c, fo);
+  cairo_font_options_set_hint_metrics(fo, CAIRO_HINT_METRICS_OFF);
+  cairo_font_options_set_hint_style(fo, CAIRO_HINT_STYLE_NONE);
+  cairo_set_font_options(c, fo);
+  cairo_font_options_destroy(fo);
+  cairo_text_extents(c, "X", &ext);
+  cap = -ext.y_bearing;
+  my_strdup2(_ALLOC_ID_, &tmp, line);
+  tmp[a] = '\0';
+  cairo_text_extents(c, tmp, &ext);
+  *x1 = ext.x_advance;
+  tmp[a] = line[a];
+  tmp[b] = '\0';
+  cairo_text_extents(c, tmp + a, &ext);
+  *x2 = *x1 + ext.x_advance;
+  top = -ext.y_bearing;
+  my_free(_ALLOC_ID_, &tmp);
+  cairo_restore(c);
+  *lw = size * (bold ? 0.11 : 0.07);
+  *up = (top > cap ? top : cap) + size * 0.09 + *lw / 2.0;
+  return 1;
+#else
+  return 0;
+#endif
+}
+
 #if HAS_CAIRO==1
 /* > 0 only while the selection overlay paints the band of selection_text_style own
  * (draw_temp_string_parts): cairo_draw_string_line() then strokes each line's glyph outlines
@@ -540,10 +767,93 @@ void sel_cairo_bbox_clip(int on)
 
 #if HAS_CAIRO==1
 
+/* issue 2389: the bars of ONE line, drawn in the line's own frame (the origin at the line's
+ * first letter on the baseline, x along the text, the letters' tops towards -y), so that they
+ * turn and flip with the text. `bars` holds `nbars` pairs of byte places of the whole text and
+ * `off` is the place of this line's first byte in it. `size` is the font's size in pixels.
+ * A bar runs from the pen's place before the name to the pen's place after it. It is as thick
+ * as the font's stems (heavier in a bold face) and is set on whole pixels: counted from the
+ * pixel row that holds the top of the taller of the font's capitals and the name's own ink,
+ * `gap` rows stay clear and the bar's rows follow, so that it never touches a letter and is
+ * one clean row at every zoom. Where the letters are small the font leaves less room above
+ * them than that takes (about a fifth of its size): the bar may then lie ONE pixel above the
+ * line's box, never more. A redraw bounded by a box reaches at least one pixel past the box
+ * (bbox(SET), select.c) and the selection's restore two (draw_temp_string_parts()), so that
+ * row is drawn and erased with the text. Where the selection draws its wide outline the bar is
+ * widened like the glyphs. */
+static void cairo_draw_overbars(cairo_t *c, const char *s, const int *bars, int nbars, int off,
+                                double size, double ascent, double band)
+{
+  cairo_text_extents_t ext;
+  cairo_font_face_t *face;
+  double cap, lw, gap, xa, xb, top, tall, edge, limit, weight = 0.07;
+  double dx1, dy1, dx2, dy2, lx, ly;
+  int i, a, b, len;
+  char *tmp = NULL;
+  char keep;
+
+  if(nbars <= 0 || !s) return;
+  len = (int)strlen(s);
+  face = cairo_get_font_face(c);
+  if(face && cairo_font_face_get_type(face) == CAIRO_FONT_TYPE_TOY &&
+     cairo_toy_font_face_get_weight(face) == CAIRO_FONT_WEIGHT_BOLD) weight = 0.11;
+  cairo_text_extents(c, "X", &ext);
+  cap = -ext.y_bearing;
+  lw = floor(size * weight + 0.5);
+  if(lw < 1.0) lw = 1.0;
+  gap = floor(size * 0.09 + 0.5);
+  if(gap < 1.0) gap = 1.0;
+  my_strdup2(_ALLOC_ID_, &tmp, s);
+  for(i = 0; i < nbars; ++i) {
+    a = bars[2 * i] - off;
+    b = bars[2 * i + 1] - off;
+    if(a < 0 || b > len || a >= b) continue;
+    keep = tmp[a]; tmp[a] = '\0';
+    cairo_text_extents(c, tmp, &ext);
+    xa = ext.x_advance;
+    tmp[a] = keep;
+    keep = tmp[b]; tmp[b] = '\0';
+    cairo_text_extents(c, tmp + a, &ext);
+    xb = xa + ext.x_advance;
+    top = -ext.y_bearing;
+    tmp[b] = keep;
+    tall = top > cap ? top : cap;
+    dx1 = xa; dy1 = -tall; dx2 = xb; dy2 = -tall;        /* the ink's top line over the name */
+    lx = 0.0; ly = -ascent;                               /* a point of the line box's top */
+    cairo_user_to_device(c, &dx1, &dy1);
+    cairo_user_to_device(c, &dx2, &dy2);
+    cairo_user_to_device(c, &lx, &ly);
+    if(fabs(dy1 - dy2) < fabs(dx1 - dx2)) {          /* the letters' tops point up the screen */
+      edge = floor(dy1) - gap;                       /* the bar's edge on the letters' side */
+      limit = floor(ly) - 1.0;                       /* its other edge goes no further */
+      if(edge - lw < limit) edge = limit + lw;
+      dy1 = dy2 = edge - lw / 2.0;
+      dx1 = floor(dx1 + 0.5); dx2 = floor(dx2 + 0.5);
+    } else {                                         /* a text turned by a quarter: to the left */
+      edge = floor(dx1) - gap;
+      limit = floor(lx) - 1.0;
+      if(edge - lw < limit) edge = limit + lw;
+      dx1 = dx2 = edge - lw / 2.0;
+      dy1 = floor(dy1 + 0.5); dy2 = floor(dy2 + 0.5);
+    }
+    cairo_save(c);
+    cairo_identity_matrix(c);
+    cairo_new_path(c);
+    cairo_move_to(c, dx1, dy1);
+    cairo_line_to(c, dx2, dy2);
+    cairo_set_line_width(c, lw + band);
+    cairo_set_line_cap(c, band > 0.0 ? CAIRO_LINE_CAP_ROUND : CAIRO_LINE_CAP_BUTT);
+    cairo_stroke(c);
+    cairo_restore(c);
+  }
+  my_free(_ALLOC_ID_, &tmp);
+}
+
 static void cairo_draw_string_line(cairo_t *c_ctx, char *s,
     double x, double y, short rot, short flip,
     int lineno, double fontheight, double fontascent, double fontdescent,
-    int llength, int no_of_lines, double longest_line)
+    int llength, int no_of_lines, double longest_line,
+    const int *bars, int nbars, int off, double size)
 {
   double ix, iy;
   short rot1;
@@ -585,6 +895,7 @@ static void cairo_draw_string_line(cairo_t *c_ctx, char *s,
     cairo_set_line_join(c_ctx, CAIRO_LINE_JOIN_ROUND);
     cairo_stroke(c_ctx);
   } else cairo_show_text(c_ctx, s);
+  if(nbars > 0) cairo_draw_overbars(c_ctx, s, bars, nbars, off, size, fontascent, cairo_text_band_w);
   cairo_restore(c_ctx);
 }
 
@@ -619,6 +930,8 @@ static void draw_string_cairo(int layer, const unsigned short *rgb, int to_win, 
   int llength=0, no_of_lines;
   double longest_line;
   int win_clip = 0;
+  int *bars = NULL;  /* issue 2389: the bars of a text that carries the tick, see overbar_split() */
+  int nbars = 0, bi = 0, nb, off;
 
   if(str==NULL || !has_x ) return;
   size = xscale*52.*cairo_font_scale;
@@ -626,11 +939,13 @@ static void draw_string_cairo(int layer, const unsigned short *rgb, int to_win, 
   if(size*xctx->mooz<3.0) return; /* too small */
   if(size*xctx->mooz>1600) return; /* too big */
   estr = my_expand(str, tclgetintvar("tabstop"));
+  estr = overbar_begin(estr, &bars, &nbars);
   text_bbox(estr, xscale, yscale, rot, flip, hcenter, vcenter, x,y,
             &textx1,&texty1,&textx2,&texty2, &no_of_lines, &longest_line);
   if(!textclip(xctx->areax1,xctx->areay1,xctx->areax2,
                xctx->areay2,textx1,texty1,textx2,texty2)) {
     my_free(_ALLOC_ID_, &estr);
+    if(bars) my_free(_ALLOC_ID_, &bars);
     return;
   }
 
@@ -675,10 +990,16 @@ static void draw_string_cairo(int layer, const unsigned short *rgb, int to_win, 
     if(c=='\n' || c==0) {
       *ss='\0';
       /*fprintf(errfp, "cairo_draw_string(): tt=%s, longest line: %d\n", tt, longest_line); */
+      off = (int)(tt - sss);                       /* issue 2389: the bars that lie in this line */
+      nb = 0;
+      while(bi + nb < nbars && bars[2 * (bi + nb)] < (int)(ss - sss) + 1) ++nb;
       if(to_win) cairo_draw_string_line(xctx->cairo_ctx, tt, x, y, rot, flip,
-         lineno, fext.height, fext.ascent, fext.descent, llength, no_of_lines, longest_line);
+         lineno, fext.height, fext.ascent, fext.descent, llength, no_of_lines, longest_line,
+         bars ? bars + 2 * bi : NULL, nb, off, size * xctx->mooz);
       if(to_pix) cairo_draw_string_line(xctx->cairo_save_ctx, tt, x, y, rot, flip,
-         lineno, fext.height, fext.ascent, fext.descent, llength, no_of_lines, longest_line);
+         lineno, fext.height, fext.ascent, fext.descent, llength, no_of_lines, longest_line,
+         bars ? bars + 2 * bi : NULL, nb, off, size * xctx->mooz);
+      bi += nb;
       ++lineno;
       if(c==0) break;
       *ss='\n';
@@ -692,6 +1013,7 @@ static void draw_string_cairo(int layer, const unsigned short *rgb, int to_win, 
   if(win_clip > 0) cairo_restore(xctx->cairo_ctx);
   my_free(_ALLOC_ID_, &sss);
   my_free(_ALLOC_ID_, &estr);
+  if(bars) my_free(_ALLOC_ID_, &bars);
 }
 
 #else /* !HAS_CAIRO */
@@ -710,6 +1032,8 @@ void draw_string(int layer, int what, const char *str, short rot, short flip, in
  double *char_ptr_x1,*char_ptr_y1,*char_ptr_x2,*char_ptr_y2;
  int i,lines, no_of_lines;
  double longest_line;
+ int *bars = NULL;  /* issue 2389: the bars of a text that carries the tick, see overbar_split() */
+ int nbars = 0, bi = 0, bar_c1 = 0;
 
  if(str==NULL || !has_x ) return;
  dbg(2, "draw_string(): string=%s\n",str);
@@ -719,11 +1043,13 @@ void draw_string(int layer, int what, const char *str, short rot, short flip, in
  }
  else {
   char *estr = my_expand(str, tclgetintvar("tabstop"));
+  estr = overbar_begin(estr, &bars, &nbars);
   text_bbox(estr, xscale, yscale, rot, flip, hcenter, vcenter, x1,y1,
             &textx1,&texty1,&textx2,&texty2, &no_of_lines, &longest_line);
   if(!textclip(xctx->areax1,xctx->areay1,xctx->areax2,xctx->areay2,
                textx1,texty1,textx2,texty2)) {
     my_free(_ALLOC_ID_, &estr);
+    if(bars) my_free(_ALLOC_ID_, &bars);
     return;
   }
   xscale*=tclgetdoublevar("nocairo_font_xscale") * cairo_font_scale;
@@ -733,7 +1059,19 @@ void draw_string(int layer, int what, const char *str, short rot, short flip, in
   else rot=0;
   flip = 0; yy=y1;
   invxscale=1/xscale;
-  while(estr[pos2]) {
+  for(;;) {
+     /* issue 2389: a bar begins at the column of its first byte and is drawn when the byte
+      * after its last one is reached (a comma, a `[`, a line end or the text's end) */
+     if(bi < nbars && pos2 == bars[2 * bi]) bar_c1 = pos;
+     if(bi < nbars && pos2 == bars[2 * bi + 1]) {
+       overbar_vector_bar(bar_c1, pos, xscale, yscale, x1, yy, &curr_x1, &curr_y1, &curr_x2, &curr_y2);
+       ROTATION(rot, flip, x1,y1,curr_x1,curr_y1,rx1,ry1);
+       ROTATION(rot, flip, x1,y1,curr_x2,curr_y2,rx2,ry2);
+       ORDER(rx1,ry1,rx2,ry2);
+       drawline(layer, what, rx1, ry1, rx2, ry2, 0.0, 0, NULL);
+       ++bi;
+     }
+     if(!estr[pos2]) break;
      cc = (unsigned char)estr[pos2++];
      if(cc>127) cc= '?';
      if(cc=='\n') {
@@ -762,6 +1100,7 @@ void draw_string(int layer, int what, const char *str, short rot, short flip, in
      a += FONTWIDTH+FONTWHITESPACE;
   }
   my_free(_ALLOC_ID_, &estr);
+  if(bars) my_free(_ALLOC_ID_, &bars);
  }
 }
 
@@ -870,6 +1209,12 @@ void draw_temp_string_parts(GC gctext, int what, int parts, const char *str, sho
  band = sel_text_band_for(xscale);
 
  estr = my_expand(str, tclgetintvar("tabstop"));
+ { /* issue 2389: with the tick armed the box is that of the string as drawn */
+   int *bars = NULL;
+   int nbars = 0;
+   estr = overbar_begin(estr, &bars, &nbars);
+   if(bars) my_free(_ALLOC_ID_, &bars);
+ }
  dbg(2, "draw_string(): string=%s\n",estr);
  if(!text_bbox(estr, xscale, yscale, rot, flip, hcenter, vcenter, x1,y1,
      &textx1,&texty1,&textx2,&texty2, &tmp, &dtmp)) {
@@ -1430,10 +1775,12 @@ void draw_symbol(int what,int c, int n,int layer,short tmp_flip, short rot,
           const char *vstacked = sym_text_vstack(n, text.txt_ptr, txtptr);
           if(vstacked != txtptr) my_strdup2(_ALLOC_ID_, &txtptr, vstacked);
         }
+        overbar_arm(sym_text_overbar(n, &text)); /* issue 2389 */
         draw_string(textlayer, what, txtptr,
           (text.rot + ( (flip && (text.rot & 1) ) ? rot+2 : rot) ) & 0x3,
           flip^text.flip, text.hcenter, text.vcenter,
           x0+x1, y0+y1, xscale, yscale);
+        overbar_arm(0);
         my_free(_ALLOC_ID_, &txtptr);
         #if HAS_CAIRO!=1
         drawrect(textlayer, END, 0.0, 0.0, 0.0, 0.0, 0.0, 0, -1, -1);
@@ -1501,9 +1848,11 @@ void draw_symbol(int what,int c, int n,int layer,short tmp_flip, short rot,
           cairo_font_face_destroy(xctx->cairo_font);
         }
         #endif
+        overbar_arm(pin_name_overbar(pin->prop_ptr)); /* issue 2389 */
         draw_string(plw, what, pnm,
           ((short)lay.rot + ((flip && ((short)lay.rot & 1)) ? rot + 2 : rot)) & 0x3,
           flip ^ (short)lay.flip, 0, 0, x0 + x1, y0 + y1, lay.size * ps, lay.size * ps);
+        overbar_arm(0);
         #if HAS_CAIRO!=1
         drawrect(plw, END, 0.0, 0.0, 0.0, 0.0, 0.0, 0, -1, -1);
         drawline(plw, END, 0.0, 0.0, 0.0, 0.0, 0.0, 0, NULL);
@@ -1718,9 +2067,11 @@ void draw_temp_symbol_parts(int what, GC gc, int n,int layer,short tmp_flip, sho
        const char *vstacked = sym_text_vstack(n, text.txt_ptr, txtptr);
        if(vstacked != txtptr) my_strdup2(_ALLOC_ID_, &txtptr, vstacked);
      }
+     overbar_arm(sym_text_overbar(n, &text)); /* issue 2389 */
      if(txtptr[0]) draw_temp_string_parts(gc, what, tparts, txtptr,
        (text.rot + ( (flip && (text.rot & 1) ) ? rot+2 : rot) ) & 0x3,
        flip^text.flip, text.hcenter, text.vcenter, x0+x1, y0+y1, xscale, yscale);
+     overbar_arm(0);
      my_free(_ALLOC_ID_, &txtptr);
      #if HAS_CAIRO==1
      if(customfont) {
@@ -12412,6 +12763,7 @@ static int inst_text_bbox(int n, short rot_add, short flip_xor,
     tmp_txt = sym_text_vstack(n, text.txt_ptr, tmp_txt);
     if(!tmp_txt || !tmp_txt[0]) continue;
     if(!strncmp(tmp_txt, "@spice", 6)) continue; /* annotator texts not part of the visible name */
+    if(sym_text_overbar(n, &text)) tmp_txt = overbar_shown(tmp_txt); /* issue 2389: as drawn */
     ROTATION_PS(ps, rot, flip, text.x0, text.y0, text_x0, text_y0);
     #if HAS_CAIRO==1
     customfont = set_text_custom_font(&text);
@@ -12893,10 +13245,12 @@ void draw(void)
       #endif
       txt_ptr =  get_text_floater(i);
       dbg(1, "draw(): drawing string %d = %s\n",i, txt_ptr);
+      overbar_arm(xctx->text[i].flags & TEXT_OVERBAR); /* issue 2389 */
       draw_string(textlayer, ADD, txt_ptr,
         xctx->text[i].rot, xctx->text[i].flip, xctx->text[i].hcenter, xctx->text[i].vcenter,
         xctx->text[i].x0,xctx->text[i].y0,
         xctx->text[i].xscale, xctx->text[i].yscale);
+      overbar_arm(0);
       #if HAS_CAIRO==1
       if( (textfont && textfont[0]) ||
           (xctx->text[i].flags & (TEXT_BOLD | TEXT_OBLIQUE | TEXT_ITALIC))) {

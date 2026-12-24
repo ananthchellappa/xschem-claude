@@ -437,6 +437,7 @@ static void draw_sel_entry(GC g, int type, int n, int c, int parts)
        short trot = (xctx->text[n].rot +
          ( (xctx->move_flip && (xctx->text[n].rot & 1) ) ? xctx->move_rot+2 : xctx->move_rot) ) & 0x3;
        short tflip = xctx->text[n].flip^xctx->move_flip;
+       overbar_arm(xctx->text[n].flags & TEXT_OVERBAR); /* issue 2389: as draw() draws it */
        if(parts & (SELP_TEXTS & ~SELP_GLYPHOWN))
          draw_temp_string_parts(g,ADD, parts & SELP_TEXTS, get_text_floater(n), trot, tflip,
            xctx->text[n].hcenter, xctx->text[n].vcenter,
@@ -456,6 +457,7 @@ static void draw_sel_entry(GC g, int type, int n, int c, int parts)
            #endif
          }
        }
+       overbar_arm(0);
        if(parts & SELP_BOX) { /* the text's bbox, measured as draw_hover_shape() measures it */
          double bx1, by1, bx2, by2, longest;
          int nlines;

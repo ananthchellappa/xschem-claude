@@ -210,6 +210,9 @@ typedef int Tcl_Size;
 #define PIN_SCALE_MIN 0.5
 #define PIN_SCALE_MAX 8.0
 #define PIN_SCALE_STEP 1.1
+/* issue 2389: the instance carries overbar=<true> (set_inst_flags()). What it bars, and on
+ * which kind of instance: sym_text_overbar() (src/draw.c). */
+#define INST_OVERBAR 524288
 #define LVS_IGNORE (LVS_IGNORE_SHORT | LVS_IGNORE_OPEN)
 #define CADMAXGRIDPOINTS 512
 #define CADMAXHIER 40
@@ -556,6 +559,10 @@ typedef int Tcl_Size;
  * A DIFFERENT NAMESPACE FROM ANNOT_SHOW_NOPARAM 8 below, which is a bit of
  * xctx->annot_show. These are xText.flags. Do not confuse the two. */
 #define TEXT_ANNOT_NAME 1024   /* content-classified device name (exemption only)      */
+/* issue 2389: the text carries overbar=<true> in its own attributes (set_text_flags()): a
+ * member of the text as shown that begins with an underscore is drawn without the underscore
+ * and with a bar over its name -- overbar_split() (src/draw.c). */
+#define TEXT_OVERBAR 2048
 /* the annot_show mask bits (xctx->annot_show, MIRRORED IN TCL as ::annot_show) */
 #define ANNOT_SHOW_OP 1
 #define ANNOT_SHOW_VOLTAGE 2
@@ -4026,6 +4033,20 @@ extern void draw_string(int layer,int what, const char *str, short rot, short fl
        double x1, double y1, double xscale, double yscale);
 extern void get_sym_text_size(int inst, int text_n, double *xscale, double *yscale);
 extern double inst_pin_scale(int inst); /* issue 2284 */
+/* issue 2389: the overbar -- see overbar_split() in draw.c */
+extern char *overbar_split(const char *str, int **spans, int *nspans);
+extern void overbar_arm(int on);
+extern int overbar_armed(void);
+extern char *overbar_begin(char *estr, int **spans, int *nspans);
+extern const char *overbar_shown(const char *s);
+extern int sym_text_overbar(int inst, const xText *t);
+extern int pin_name_overbar(const char *prop);
+extern void pin_overbar_set(int ri);
+extern void overbar_vector_bar(int c1, int c2, double xscale, double yscale, double x, double yy,
+                               double *bx1, double *by1, double *bx2, double *by2);
+extern int overbar_can_measure(void);
+extern int overbar_measure(const char *line, int a, int b, double size, const char *family,
+                           int bold, int slant, double *x1, double *x2, double *up, double *lw);
 extern void inst_wire_box(int i, int notext, double *x1, double *y1, double *x2, double *y2); /* issue 2284 */
 extern void get_sym_text_layer(int inst, int text_n, int *layer);
 /* issue 1623: the stacked-bus-label display transform -- see sym_text_vstack() in draw.c.
@@ -4201,8 +4222,8 @@ extern int place_symbol(int pos, const char *symbol_name, double x, double y, sh
                          const char *inst_props, int draw_sym, int first_call, int to_push_undo);
 extern int editing_symbol_view(void);
 extern void place_net_label(int type);
-extern int place_sch_pin(const char *name, const char *dir);
-extern int place_wire_label(const char *name, int vjust);
+extern int place_sch_pin(const char *name, const char *dir, int overbar);
+extern int place_wire_label(const char *name, int vjust, int overbar);
 extern int sch_pin_symbol_found(const char *dir); /* issue 2384 */
 extern int wire_label_symbol_found(void);         /* issue 2384 */
 extern int own_symbol_said(void);                 /* issue 2384 */

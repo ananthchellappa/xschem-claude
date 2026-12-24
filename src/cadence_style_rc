@@ -965,6 +965,14 @@ unset _ut
 # set ::wviewer_text_size 14
 
 
+# --- Overbar ----------------------------------------------------------------
+# A wire label or a pin whose form has the box `Overbar` ticked shows a name that
+# begins with an underscore without it and with a bar above (`_RESET` as RESET
+# under a bar; issue 2389). The create forms remember the box within a session.
+# In a new session it is empty; uncomment to have it ticked from the start:
+# set overbar_default 1
+
+
 # --- CIW text size ----------------------------------------------------------
 # The CIW is where every notice, echo and command result lands, and it ships at
 # Monospace 10 -- small enough on a large or HiDPI display that the pane gets

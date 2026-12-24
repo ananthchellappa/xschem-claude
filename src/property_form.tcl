@@ -360,6 +360,9 @@ proc slickprop::inst_schema {symbol} {
   set rows {}
   if {[slickprop::symbol_type $symbol] eq "label"} {
     lappend rows [dict create tok vjust label {Stack V} widget bool on 1]
+    # issue 2389: the label's name is drawn by the overbar rule (overbar_split(), src/draw.c):
+    # a member that begins with an underscore loses it and gets a bar above. Display only.
+    lappend rows [dict create tok overbar label {Overbar} widget bool on true]
   }
   set cf {}
   catch {set cf [slickprop::cellform_ns $symbol]}
