@@ -3604,6 +3604,41 @@ on the socket was empty too.
   because no fixture put a ticked text through them; changing each site's own line stayed
   green. For every site that asks, one row whose fixture goes through it.
 
+### Reading a saved sheet's wires and shapes, and counting undo steps (issue 2390)
+
+* **A wire with an attribute is two lines of the saved file.** xschem writes the wire's own
+  net name after the attributes on a line of its own (`N 0 0 100 0 {bus=true` and then
+  `lab=#net1}`), so a reader that takes the file line by line gets a record with no closing
+  brace, and a list of such records is no list. Read the whole text and match a record up to
+  its closing brace (`regexp -all -inline -lineanchor`; `-line` stops a `[^}]` at the line
+  end), then take `lab=` out.
+* **The same clicks at the sheet's origin are saved as `-0` with no display and as `0` with
+  one.** A row that compares saved coordinates reads `-0` as `0`, or draws away from zero.
+* **Records sorted as text put `N 2000 ...` before `N 300 ...`.** A row that takes "the
+  first n records" of a sorted list takes the fixture's own far wire with them. Leave the
+  fixture's objects out by value before taking a range.
+* **There is no `xschem get` for the undo position.** Count steps by what `xschem undo`
+  takes: one undo after the second object leaves the sheet as it was before the second, the
+  next as it was before the first; that also shows that what was set between the two was no
+  step.
+* **A list written over several lines is not `eq` to the same list built by `lappend`.**
+  Pass the literal through `lrange $want 0 end` before comparing it as a string.
+* **With the stock settings a wire ends at the click that puts its piece down**
+  (`persistent_command` is 0), so "a second piece of the same run" exists only with the
+  user's settings. A row about what happens between two pieces says which settings it has.
+* **`i` is Create Instance only with the Cadence key file**, whose Tk binding runs `xschem
+  create_instance`; `l` and `p` are rows of the key table. A row that wants that form with
+  the stock key table runs the command.
+* **Many suites given to ONE start of `run_suites.sh` share one test home.** A suite red in
+  the middle of such a list may be red by the order: `test_more_sentences_in_status_line_1988`
+  gave `RESULT: 4 FAIL` as the third of `test_form_frame_in_view_2155`,
+  `test_run_keyboard_stays_2121` and itself, and was green alone. Before blaming the change,
+  start the red suite alone, and start the same short list on the tree before: the same rows
+  red there say it is the order.
+* **A false statement of the quiz bank is kind `myth`.** `shipped` with `ok false` is refused
+  when the bank loads, and the fence then counts one question fewer (rows `A1`, `A2` of
+  `test_startup_quiz`).
+
 ## 5. Registration, gates and flakes
 
 - **An issue number can be taken between the mint check and the commit.** The checks of

@@ -3926,6 +3926,8 @@ extern void view_snap_change(int dbl);
 extern void toggle_stretch_cmd(void);
 extern void toggle_show_netlist_cmd(void);
 extern void toggle_orthogonal_wiring_cmd(void);
+extern void set_manhattan_lines(int v);         /* issue 2390: the corner style, set (callback.c) */
+extern const char *command_active_name(void);   /* issue 2390: the command active in the current window */
 extern void toggle_draw_pixmap_cmd(void);
 /* Phase 3 data-driven input bindings (callback.c); backends for the
  * `xschem bind`/`unbind`/`bindings` subcommands. See

@@ -18564,6 +18564,421 @@ proc addlabel::open {} {
   addlabel::start_pass
 }
 
+## Issue 2390: F3 BRINGS UP THE OPTIONS FORM OF THE COMMAND THAT IS ACTIVE. A wire, a line, a
+## rectangle, an arc, a circle and a polygon were drawn plain, and thick, dashed or filled
+## was typed into the property form of each one afterwards. Now a drawing command still
+## starts with no form, on its options as they stand, and the key of tools.command_options
+## (F3 as shipped; the Command palette's `Command options`) brings up a small form for the
+## command that is active in the window the key was typed in (`xschem get command_active`):
+##   wire, snap wire      Thick; the corner style (as the pointer goes, a straight piece, the
+##                        horizontal piece first, the vertical piece first)
+##   line                 Thick; Dashed with its length
+##   rectangle            Thick; Dashed with its length; the fill
+##   arc, circle          the same (one set of options for both)
+##   polygon              the same
+## WHAT IS SET APPLIES FROM THE NEXT PIECE OR SHAPE ON. The engine asks command_options_prop
+## at the moment it stores an object (drawn_options(), actions.c) and stores the attribute as a
+## designer types it into the property form: `bus=true`, `dash=<length>`, `fill=false`,
+## `fill=true`, `fill=full`. Nothing that is on the sheet changes, the command goes on, and no
+## undo step is made by a tick.
+## THE OPTIONS ARE THE SESSION'S: ::command_options, one value per command and option, for
+## every window and tab. A command started again finds them, form or no form; a new xschem
+## starts from the values below. No file is written.
+## THE FORM STAYS UP WHILE ITS COMMAND IS ACTIVE AND COMES DOWN WHEN IT ENDS (Escape, another
+## command, a shape put down): the engine asks command_options_follow after every event of a
+## drawing area while a form is up (callback(), callback.c). The form belongs to the window
+## whose command it serves (::command_options_served: that window's path and number) and
+## stays above it; with that window gone it comes down. F3 in another window serves that
+## window's command with the same form.
+## THE KEYBOARD STAYS WITH THE SHEET: as the form comes up the keyboard is given back to the
+## drawing area that had it (the watch of issue 2121, ase::ui::kbd_back), and after every
+## click on a tick or a choice (command_options_keys_back). The length of the dashes is typed
+## in the form: Return takes it and gives the keyboard back, Escape puts the old value back.
+## THE SESSION LOG: an option set in the form writes one line, `command_option <command>
+## <option> <value>`, which sets it again when the log is given again; the corner style writes
+## `xschem set orthogonal_wiring <0|1>` and `xschem set manhattan_lines <0|1|2>`. The line of
+## each object drawn carries its attributes itself. A form that only comes up and goes writes
+## nothing (the action is marked nolog, as its row of actions.csv is).
+## F3 WITH NO SUCH COMMAND ACTIVE changes nothing and says one sentence, whole in the Command
+## window and short in the status line of the window (command_options_say). Where one of the
+## forms that come up at once is up (Create Instance, Add Wire Label, Add Pin) and no drawing
+## command is active, F3 brings that form to the front and changes nothing else.
+
+## the options as a new session has them. thick and dashed are ticks; dash is the length a
+## dashed line or shape gets; fill is empty (no attribute: the kind as it is drawn by itself),
+## false, true or full.
+foreach {co_k_ co_v_} {
+  wire,thick 0
+  line,thick 0     line,dashed 0     line,dash 5
+  rect,thick 0     rect,dashed 0     rect,dash 5     rect,fill {}
+  arc,thick 0      arc,dashed 0      arc,dash 5      arc,fill {}
+  polygon,thick 0  polygon,dashed 0  polygon,dash 5  polygon,fill {}
+} { if {![info exists ::command_options($co_k_)]} { set ::command_options($co_k_) $co_v_ } }
+unset -nocomplain co_k_ co_v_
+set_ne ::command_options_served {}
+set_ne ::command_options_cmd {}
+set_ne ::command_options_place {}
+
+## the set of options a command name reads: the circle is an arc, the snap wire a wire
+proc command_options_kind {cmd} {
+  switch -- $cmd {
+    circle { return arc }
+    rectangle { return rect }
+    snap_wire { return wire }
+  }
+  return $cmd
+}
+
+## command_option <command> <option> ?<value>?: an option of a drawing command, read or set.
+## <command>: wire line rect arc polygon (circle reads arc). <option>: thick (0 or 1); for a
+## line and a shape dashed (0 or 1) and dash (the length, 1 to 99); for a shape fill (empty,
+## false, true or full). This is the line the form writes into the session log. It sets the
+## option and nothing else: no form comes up, nothing on the sheet changes.
+proc command_option {cmd opt args} {
+  set k [command_options_kind $cmd]
+  if {![info exists ::command_options($k,$opt)]} {
+    return -code error "command_option: the command `$cmd` has no option `$opt` (commands: wire line rect arc polygon; options: thick, for a line and a shape dashed and dash, for a shape fill)"
+  }
+  if {![llength $args]} { return $::command_options($k,$opt) }
+  if {[llength $args] > 1} { return -code error "usage: command_option <command> <option> ?<value>?" }
+  set v [lindex $args 0]
+  switch -- $opt {
+    thick - dashed {
+      if {![string is boolean -strict $v]} { return -code error "command_option $cmd $opt: `$v` is neither 0 nor 1" }
+      set v [expr {$v ? 1 : 0}]
+    }
+    dash {
+      ## (read as a decimal number: `08` is eight)
+      if {![regexp {^[0-9]{1,2}$} $v] || [scan $v %d n] != 1 || $n < 1} {
+        return -code error "command_option $cmd dash: `$v` is no whole number from 1 to 99"
+      }
+      set v $n
+    }
+    fill {
+      if {$v ni {{} false true full}} { return -code error "command_option $cmd fill: `$v` is none of false, true, full or the empty word" }
+    }
+  }
+  set ::command_options($k,$opt) $v
+  return $v
+}
+
+## The attribute string the options of `cmd` give the object that is stored now, empty where
+## nothing is set: asked by the engine (drawn_options(), actions.c). A length typed into the
+## form and not yet confirmed counts (command_options_dash_take).
+proc command_options_prop {cmd} {
+  set k [command_options_kind $cmd]
+  catch {command_options_dash_take}
+  set o {}
+  if {[info exists ::command_options($k,thick)] && $::command_options($k,thick)} { lappend o bus=true }
+  if {[info exists ::command_options($k,dashed)] && $::command_options($k,dashed)} { lappend o dash=$::command_options($k,dash) }
+  if {[info exists ::command_options($k,fill)] && $::command_options($k,fill) ne {}} { lappend o fill=$::command_options($k,fill) }
+  return [join $o { }]
+}
+
+## the window the editor is on, as the form remembers it: its path and its number (a number
+## is never given twice, a path is)
+proc command_options_window {} {
+  set p {} ; set n {}
+  catch {set p [xschem get current_win_path]}
+  catch {set n [xschem get window_number]}
+  return [list $p $n]
+}
+
+## The one sentence of F3 where no options form can come up: whole in the Command window (on
+## stderr where there is none), short, the way out first, in the status line of the window.
+## `cmd` is what `xschem get command_active` answered. Nothing is changed.
+proc command_options_say {cmd} {
+  if {$cmd eq {}} {
+    set long {Command options (F3): no command is active. Start a wire, a line, a rectangle, an arc, a circle or a polygon, then press F3 for its options form.}
+    set short {Start a wire, a line or a shape, then press F3 for its options}
+  } else {
+    set what {a command with no options}
+    catch {set what [dict get {move {a move} copy {a copy} place {something being placed}} $cmd]}
+    set long "Command options (F3): $what is under way, and it has no options form. End it first; the options form is there for a wire, a line, a rectangle, an arc, a circle and a polygon."
+    set short "No options form here: F3 is for a wire, a line or a shape ($what is under way)"
+  }
+  if {![llength [info commands winfo]] || ![winfo exists .ciw.l.t]} { catch {puts stderr $long} }
+  catch {ciw_echo $long}
+  catch {xschem::field_say $short}
+  return
+}
+
+## The key's command. Answers 1 where a form is up when it returns (the options form, or the
+## placing form that was brought to the front), else 0.
+proc command_options_form {} {
+  set cmd {}
+  catch {set cmd [xschem get command_active]}
+  if {$cmd in {wire line rect arc circle polygon}} { return [command_options_show $cmd] }
+  ## Create Instance, Add Wire Label, Add Pin: the form that is up comes to the front, the
+  ## one that holds the drawing area's Escape first
+  if {[llength [info commands winfo]]} {
+    set forms {.ciform .addlabel .addpin}
+    set esc {}
+    catch {set esc [bind .drw <Key-Escape>]}
+    foreach w {.ciform .addlabel .addpin} {
+      if {[string first "winfo exists $w\]" $esc] >= 0} { set forms [linsert [lsearch -all -inline -not -exact $forms $w] 0 $w] }
+    }
+    foreach w $forms {
+      if {![winfo exists $w]} { continue }
+      if {$w eq {.ciform}} {
+        catch {ciform::raise_to_front}
+      } else {
+        catch {raise_activate_toplevel $w}
+        catch {focus $w.f.ename}
+      }
+      return 1
+    }
+  }
+  command_options_say $cmd
+  return 0
+}
+
+## the keyboard back in the drawing area the form serves (after a click in the form)
+proc command_options_keys_back {} {
+  if {![llength [info commands winfo]]} { return }
+  set kw {}
+  catch {set kw [lindex $::command_options_served 2]}
+  if {$kw ne {} && [winfo exists $kw]} { catch {focus -force $kw} }
+  return
+}
+
+## A tick or a choice of the form was clicked: the widget has set the option; its line goes
+## into the session log and the keyboard goes back to the sheet.
+proc command_options_pick {opt} {
+  set k [command_options_kind $::command_options_cmd]
+  if {[info exists ::command_options($k,$opt)]} {
+    catch {xschem log_action [list command_option $k $opt $::command_options($k,$opt)]}
+  }
+  command_options_keys_back
+  return
+}
+
+## The length typed into the form is taken where it is a number from 1 to 99 and another
+## than the one in use; anything else typed there is left as typed until the entry is left.
+## Answers 1 where a new length was taken.
+proc command_options_dash_take {} {
+  if {![llength [info commands winfo]] || ![winfo exists .cmdopt.f.dash]} { return 0 }
+  set k [command_options_kind $::command_options_cmd]
+  if {![info exists ::command_options($k,dash)]} { return 0 }
+  set t [string trim [.cmdopt.f.dash get]]
+  if {![regexp {^[0-9]{1,2}$} $t] || [scan $t %d n] != 1 || $n < 1 || $n == $::command_options($k,dash)} { return 0 }
+  command_option $k dash $n
+  catch {xschem log_action [list command_option $k dash $n]}
+  return 1
+}
+## the entry is left (Return, the keyboard gone elsewhere; `back`: Escape): the length in use
+## is what it shows
+proc command_options_dash_leave {{back 0}} {
+  if {![llength [info commands winfo]] || ![winfo exists .cmdopt.f.dash]} { return }
+  if {!$back} { command_options_dash_take }
+  set k [command_options_kind $::command_options_cmd]
+  catch {
+    .cmdopt.f.dash delete 0 end
+    .cmdopt.f.dash insert 0 $::command_options($k,dash)
+  }
+  return
+}
+
+## The corner style of the wire, picked in the form: auto (orthogonal wiring: the longer side
+## first, as the pointer goes), 0 a straight piece, 1 the horizontal piece first, 2 the
+## vertical piece first. It is the served window's own setting (the menu's `Enable orthogonal
+## wiring` and the key that cycles the corner), so it is set only while that window is the
+## current one; elsewhere nothing is set and one sentence says so.
+proc command_options_corner {} {
+  set v $::command_options_corner
+  if {[lrange [command_options_window] 0 1] ne [lrange $::command_options_served 0 1]} {
+    set long {Command options: the corner style was not changed. It belongs to the window of the wire, and another window is the current one. Move the pointer into the window of the wire, then pick again.}
+    if {![llength [info commands winfo]] || ![winfo exists .ciw.l.t]} { catch {puts stderr $long} }
+    catch {ciw_echo $long}
+    catch {xschem::field_say {Move the pointer into the window of the wire, then pick the corner style again}}
+    ## the form goes on showing the style that window has
+    if {[info exists ::command_options_corner_was]} { set ::command_options_corner $::command_options_corner_was }
+    command_options_keys_back
+    return
+  }
+  if {$v eq {auto}} {
+    if {!$::orthogonal_wiring} { xschem toggle_orthogonal_wiring }
+  } else {
+    if {$::orthogonal_wiring} { xschem toggle_orthogonal_wiring }
+    xschem set manhattan_lines $v
+    catch {xschem log_action [list xschem set manhattan_lines $v]}
+  }
+  set ::command_options_corner_was $v
+  command_options_keys_back
+  return
+}
+## the corner style as the window has it now
+proc command_options_corner_now {} {
+  if {[info exists ::orthogonal_wiring] && $::orthogonal_wiring} { return auto }
+  set v 0
+  catch {set v [xschem get manhattan_lines]}
+  return $v
+}
+
+## The form comes down (Close, its command ended, its window gone). The command goes on, the
+## options stay as they are, and the form's place is kept for the next time.
+proc command_options_down {} {
+  catch {command_options_dash_take}
+  set ::command_options_served {}
+  set ::command_options_cmd {}
+  if {![llength [info commands winfo]] || ![winfo exists .cmdopt]} { return }
+  ## (the place as the window manager reports the frame's corner, the form `wm geometry` takes)
+  catch {
+    if {[regexp {([+-]-?[0-9]+)([+-]-?[0-9]+)$} [wm geometry .cmdopt] -> x y] && [string index $x 0] eq {+} && [string index $y 0] eq {+}} {
+      set ::command_options_place [list [string range $x 1 end] [string range $y 1 end]]
+    }
+  }
+  catch {destroy .cmdopt}
+  return
+}
+
+## Asked by the engine after every event of a drawing area while a form is up, and by the
+## form when the pointer comes onto it. In the window the form serves: the form comes down
+## where the command that is active is no longer the form's, and the corner style shown is
+## the window's. In another window: the form stays, unless the window it serves is gone.
+proc command_options_follow {} {
+  if {$::command_options_served eq {}} { return }
+  if {![llength [info commands winfo]] || ![winfo exists .cmdopt]} { set ::command_options_served {} ; return }
+  lassign $::command_options_served path number
+  if {[lrange [command_options_window] 0 1] eq [list $path $number]} {
+    set cmd {}
+    catch {set cmd [xschem get command_active]}
+    if {$cmd ne $::command_options_cmd} { command_options_down ; return }
+    if {[winfo exists .cmdopt.f.c0]} {
+      set now [command_options_corner_now]
+      if {$::command_options_corner ne $now} { set ::command_options_corner $now }
+      set ::command_options_corner_was $now
+    }
+    return
+  }
+  set here 0
+  catch { foreach w [xschem windows] { if {[lindex $w 5] eq $number} { set here 1 } } }
+  if {!$here} { command_options_down }
+  return
+}
+
+## The form for `cmd` (wire line rect arc circle polygon), serving the window the editor is
+## on. One form: where it is up for another command or window it is made anew.
+proc command_options_show {cmd} {
+  if {![llength [info commands winfo]] || ![info exists ::has_x] || !$::has_x} {
+    catch {puts stderr {Command options: the options form needs a display. Set an option with: command_option <command> <option> <value>}}
+    return 0
+  }
+  set w .cmdopt
+  set k [command_options_kind $cmd]
+  set kw {}
+  catch {set kw [focus]}
+  set drw "[xschem get top_path].drw"
+  if {$kw eq {} || ![winfo exists $kw] || [winfo toplevel $kw] eq $w} { set kw $drw }
+  set served [concat [command_options_window] [list $drw]]
+  if {[winfo exists $w]} {
+    if {$::command_options_cmd eq $cmd && [lrange $::command_options_served 0 1] eq [lrange $served 0 1]} {
+      ## the same command of the same window: the form is brought back into view
+      catch {wm deiconify $w}
+      catch {raise $w}
+      command_options_keys_back
+      return 1
+    }
+    command_options_down
+  }
+  catch {slickprop::init_fonts}
+  toplevel $w
+  wm title $w "[dict get {wire Wire line Line rect Rectangle arc Arc circle Circle polygon Polygon} $cmd] options"
+  catch {wm transient $w [winfo toplevel $drw]}
+  set ::command_options_cmd $cmd
+  set ::command_options_served $served
+  ## the Close button and the line under it are packed first: a form dragged short keeps them
+  ttk::frame $w.b
+  ttk::button $w.b.close -text "Close" -takefocus 0 -command {command_options_down_by_hand}
+  pack $w.b.close -side right -padx 4 -pady 4
+  pack $w.b -side bottom -fill x
+  ttk::label $w.status -anchor w -relief sunken -padding {4 2} \
+    -text "applies from the next [expr {$k in {wire line} ? {piece} : {shape}}] on; Close leaves the command active"
+  pack $w.status -side bottom -fill x
+  ttk::frame $w.f -padding 8
+  pack $w.f -side top -fill both -expand 1
+  set row 0
+  ttk::checkbutton $w.f.thick -text "Thick" -takefocus 0 -variable ::command_options($k,thick) \
+    -command {command_options_pick thick}
+  grid $w.f.thick -row $row -column 0 -columnspan 4 -sticky w -pady 2
+  incr row
+  if {[info exists ::command_options($k,dashed)]} {
+    ttk::checkbutton $w.f.dashed -text "Dashed, length" -takefocus 0 -variable ::command_options($k,dashed) \
+      -command {command_options_pick dashed}
+    ttk::entry $w.f.dash -width 4 -justify right
+    $w.f.dash insert 0 $::command_options($k,dash)
+    grid $w.f.dashed -row $row -column 0 -columnspan 2 -sticky w -pady 2
+    grid $w.f.dash -row $row -column 2 -sticky w -padx {4 0} -pady 2
+    incr row
+    bind $w.f.dash <Return>   {command_options_dash_leave ; command_options_keys_back ; break}
+    bind $w.f.dash <KP_Enter> {command_options_dash_leave ; command_options_keys_back ; break}
+    bind $w.f.dash <Escape>   {command_options_dash_leave 1 ; command_options_keys_back ; break}
+    bind $w.f.dash <FocusOut> {command_options_dash_leave}
+    ## a click into the length marks it whole: what is typed next takes its place
+    bind $w.f.dash <FocusIn> {after idle {if {[winfo exists %W]} { %W selection range 0 end ; %W icursor end }}}
+  }
+  if {[info exists ::command_options($k,fill)]} {
+    ## what a shape with no fill attribute is: a rectangle takes the fill of its layer, an
+    ## arc and a polygon take none
+    ttk::label $w.f.lfill -text "Fill" -anchor w
+    grid $w.f.lfill -row $row -column 0 -sticky w -pady 2
+    set col 1
+    foreach {name val text} [expr {$k eq {rect}
+        ? {f0 {} {as the layer} f1 false none f2 full solid}
+        : {f0 {} none f1 true {as the layer} f2 full solid}}] {
+      ttk::radiobutton $w.f.$name -text $text -takefocus 0 -value $val -variable ::command_options($k,fill) \
+        -command {command_options_pick fill}
+      grid $w.f.$name -row $row -column $col -sticky w -padx {6 0} -pady 2
+      incr col
+    }
+    incr row
+  }
+  if {$k eq {wire}} {
+    set ::command_options_corner [command_options_corner_now]
+    set ::command_options_corner_was $::command_options_corner
+    ttk::label $w.f.lcorner -text "Corner" -anchor w
+    grid $w.f.lcorner -row $row -column 0 -sticky nw -pady 2
+    foreach {name val text} {ca auto {as the pointer goes} c0 0 {straight piece} c1 1 {horizontal first} c2 2 {vertical first}} {
+      ttk::radiobutton $w.f.$name -text $text -takefocus 0 -value $val -variable ::command_options_corner \
+        -command {command_options_corner}
+      grid $w.f.$name -row $row -column 1 -columnspan 3 -sticky w -padx {6 0} -pady 1
+      incr row
+    }
+  }
+  bind $w <Key-Escape> {command_options_keys_back}
+  bind $w <Enter> {if {{%W} eq {.cmdopt}} {command_options_follow}}
+  bind $w <Destroy> {if {{%W} eq {.cmdopt}} { set ::command_options_served {} ; set ::command_options_cmd {} }}
+  wm protocol $w WM_DELETE_WINDOW {command_options_down_by_hand}
+  ## its place: where it stood last in this session, else the upper right corner of the
+  ## drawing area; always whole inside the screen
+  update idletasks
+  set fw [winfo reqwidth $w] ; set fh [winfo reqheight $w]
+  if {[llength $::command_options_place] == 2} {
+    lassign $::command_options_place x y
+  } else {
+    set x [expr {[winfo rootx $drw] + [winfo width $drw] - $fw - 24}]
+    set y [expr {[winfo rooty $drw] + 24}]
+  }
+  set x [expr {max(0, min($x, [winfo screenwidth $w] - $fw - 8))}]
+  set y [expr {max(0, min($y, [winfo screenheight $w] - $fh - 40))}]
+  wm geometry $w +$x+$y
+  wm minsize $w 1 1
+  ## the form comes up and the keyboard stays in the drawing area: the watch that keeps it
+  ## there when a window comes up (issue 2121)
+  if {$kw ne {} && [winfo exists $kw] && [llength [info commands ::ase::ui::kbd_back]]} {
+    catch {::ase::ui::kbd_back $kw {} 0 0 [list $w]}
+  }
+  return 1
+}
+## Close and the window's own close button: the form goes, the keyboard is the sheet's
+proc command_options_down_by_hand {} {
+  set kw {}
+  catch {set kw [lindex $::command_options_served 2]}
+  command_options_down
+  if {$kw ne {} && [llength [info commands winfo]] && [winfo exists $kw]} { catch {focus -force $kw} }
+  return
+}
+
 ## Issue 2372: THE SHEET'S OWN PROPERTY, WRITTEN THROUGH ITS FORM, REACHES THE SESSION LOG. The
 ## form (text_line_legacy, below) writes the property itself, at a change of its Mode box and
 ## after it is left, each time as three commands of the engine: an undo point, the mark of a

@@ -817,6 +817,19 @@ set descend_readonly 1
 # job and can spell the key (issue 2003, menukeys::engine_for in action_registry.tcl);
 # `xschem bindings dump` and the generated keybindings cheat-sheet always show the live truth.
 
+# --- Command options: F3 (doc/claude/issues/2390-*.md) ------------------------------------
+# While a wire, a line, a rectangle, an arc, a circle or a polygon is being drawn, F3
+# brings up the options form of that command: thick, dashed with its length, the fill, and
+# for a wire its corner style. A command starts with no form, on its options as they stand;
+# what is set applies from the next piece or shape on and is kept for the session.
+#
+#   tools.command_options   default F3
+#
+# F3 is the key of the stock table too. To move it, bind the action to the chord you want
+# and un-bind F3 (keysym of F3 = 65472, of F4 = 65473):
+# xschem bind   key 65473 0 canvas tools.command_options idle   ;# F4 instead
+# xschem unbind key 65472 0 canvas                              ;# free F3
+
 # --- snap / grid / highlight key actions (doc/claude/specs/keybind_snap_grid_actions.md) --
 # These ship UNBOUND: no built-in default chord. Each is a registered action, also
 # reachable from the menus (Options / View). Map any action to any chord with

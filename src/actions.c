@@ -9584,6 +9584,50 @@ static void restore_selection(double x1, double y1, double x2, double y2)
   bbox(END,0.0, 0.0, 0.0, 0.0);
 }
 
+/* ISSUE 2390: THE OPTIONS OF A DRAWING COMMAND REACH WHAT THE COMMAND STORES. A wire, a line,
+ * a rectangle, an arc or a circle and a polygon were stored with no attribute, whatever the
+ * designer wanted: thick, dashed or filled had to be typed into the property form after each
+ * one. The key F3 now brings up an options form while the command is active (command_options_form,
+ * xschem.tcl), and what is set there is asked for HERE, at the moment an object is stored:
+ * drawn_options() answers the attribute string the form's settings make for `cmd` (wire, line,
+ * rect, arc, polygon), spelled as a designer types it into the property form (`bus=true`,
+ * `dash=5`, `fill=full`), or NULL where nothing is set. So an option applies from the next
+ * piece or shape on and never to what is already on the sheet; the settings are the session's
+ * (command_options_prop, xschem.tcl) and a command started again finds them.
+ * THE LINE OF THE SESSION LOG CARRIES THE ATTRIBUTE: the coordinate form of each verb takes
+ * the attribute string as a word (`xschem wire x1 y1 x2 y2 -1 {bus=true}`, `xschem rect ... -1
+ * {dash=5}`, `xschem arc x y r a b layer {fill=full}`, `xschem polygon x y ... {bus=true}`), and
+ * the line of an object drawn with nothing set is the line it was. Given again the log stores
+ * the same object with the same attribute, whatever the replaying session's own options are:
+ * the coordinate forms store what they are given and ask for no option (a script's `xschem
+ * wire 0 0 100 0` stays a plain wire).
+ * Undo: one step for the object, as before; an option that is set pushes none. */
+static const char *drawn_options(const char *cmd, char *buf, size_t size)
+{
+  const char *r;
+  char script[64];
+  Tcl_Obj *stood = Tcl_GetObjResult(interp); /* the interpreter's result is the caller's */
+  buf[0] = '\0';
+  Tcl_IncrRefCount(stood);
+  my_snprintf(script, S(script), "command_options_prop %s", cmd);
+  if(Tcl_GlobalEval(interp, script) == TCL_OK) {
+    r = Tcl_GetStringResult(interp);
+    if(r && r[0]) my_strncpy(buf, r, size);
+  }
+  Tcl_SetObjResult(interp, stood);
+  Tcl_DecrRefCount(stood);
+  return buf[0] ? buf : NULL;
+}
+
+/* the session log's line of a wire or a line just stored: as it was with no option set, the
+ * attribute as a word after the position (-1: at the end) with one */
+static void log_drawn_piece(const char *verb, const char *opt, double x1, double y1, double x2, double y2)
+{
+  if(opt) log_action("xschem %s %.16g %.16g %.16g %.16g -1 {%s}", verb, x1, y1, x2, y2, opt);
+  else if(!strcmp(verb, "wire")) log_action("xschem wire %.16g %.16g %.16g %.16g", x1, y1, x2, y2);
+  else log_action("xschem line %.16g %.16g %.16g %.16g", x1, y1, x2, y2);
+}
+
 /* ISSUE 2007: `u` (redo 0) AND `U` (redo 1) INSIDE A RUN OF WIRE PIECES STEP THE RUN ONE POINT.
  * Before, `u` with a wire in hand took back the last piece put down and left the wire starting at
  * the end of the piece that was gone. Now the piece goes and the wire in hand starts where that
@@ -9650,20 +9694,22 @@ void new_wire(int what, double mx_snap, double my_snap)
                     xctx->head_undo_ptr == xctx->wire_run_head;
     double run_x0 = xctx->nl_x1, run_y0 = xctx->nl_y1;
     if( (xctx->ui_state & STARTWIRE) && (xctx->nl_x1!=xctx->nl_x2 || xctx->nl_y1!=xctx->nl_y2) ) {
+      char optbuf[160];
+      const char *opt = drawn_options("wire", optbuf, S(optbuf)); /* issue 2390: thick */
       xctx->push_undo();
       if(xctx->manhattan_lines & 1) {
         if(xctx->nl_x2!=xctx->nl_x1) {
           nl_xx1 = xctx->nl_x1; nl_yy1 = xctx->nl_y1;
           nl_xx2 = xctx->nl_x2; nl_yy2 = xctx->nl_y2;
           ORDER(nl_xx1,nl_yy1,nl_xx2,nl_yy1);
-          storeobject(-1, nl_xx1,nl_yy1,nl_xx2,nl_yy1,WIRE,0,0,NULL);
+          storeobject(-1, nl_xx1,nl_yy1,nl_xx2,nl_yy1,WIRE,0,0,opt);
           /* action-log Layer C (spec section 2): every gesture path (release,
            * intermediate click, persistent mode, infix gui, context menu)
            * places its segment through these storeobject calls, so this is the
            * single recording point; one line per stored segment (manhattan
            * modes place up to two). Replaying `xschem wire ...` stores
            * directly in the scheduler, NOT through new_wire -> no double-log. */
-          log_action("xschem wire %.16g %.16g %.16g %.16g", nl_xx1, nl_yy1, nl_xx2, nl_yy1);
+          log_drawn_piece("wire", opt, nl_xx1, nl_yy1, nl_xx2, nl_yy1);
           modified = 1;
           hash_wire(XINSERT, xctx->wires-1, 1);
           drawline(WIRELAYER,NOW, nl_xx1,nl_yy1,nl_xx2,nl_yy1, 0.0, 0, NULL);
@@ -9672,8 +9718,8 @@ void new_wire(int what, double mx_snap, double my_snap)
           nl_xx1 = xctx->nl_x1; nl_yy1 = xctx->nl_y1;
           nl_xx2 = xctx->nl_x2; nl_yy2 = xctx->nl_y2;
           ORDER(nl_xx2,nl_yy1,nl_xx2,nl_yy2);
-          storeobject(-1, nl_xx2,nl_yy1,nl_xx2,nl_yy2,WIRE,0,0,NULL);
-          log_action("xschem wire %.16g %.16g %.16g %.16g", nl_xx2, nl_yy1, nl_xx2, nl_yy2);
+          storeobject(-1, nl_xx2,nl_yy1,nl_xx2,nl_yy2,WIRE,0,0,opt);
+          log_drawn_piece("wire", opt, nl_xx2, nl_yy1, nl_xx2, nl_yy2);
           modified = 1;
           hash_wire(XINSERT, xctx->wires-1, 1);
           drawline(WIRELAYER,NOW, nl_xx2,nl_yy1,nl_xx2,nl_yy2, 0.0, 0, NULL);
@@ -9683,8 +9729,8 @@ void new_wire(int what, double mx_snap, double my_snap)
           nl_xx1 = xctx->nl_x1; nl_yy1 = xctx->nl_y1;
           nl_xx2 = xctx->nl_x2; nl_yy2 = xctx->nl_y2;
           ORDER(nl_xx1,nl_yy1,nl_xx1,nl_yy2);
-          storeobject(-1, nl_xx1,nl_yy1,nl_xx1,nl_yy2,WIRE,0,0,NULL);
-          log_action("xschem wire %.16g %.16g %.16g %.16g", nl_xx1, nl_yy1, nl_xx1, nl_yy2);
+          storeobject(-1, nl_xx1,nl_yy1,nl_xx1,nl_yy2,WIRE,0,0,opt);
+          log_drawn_piece("wire", opt, nl_xx1, nl_yy1, nl_xx1, nl_yy2);
           modified = 1;
           hash_wire(XINSERT, xctx->wires-1, 1);
           drawline(WIRELAYER,NOW, nl_xx1,nl_yy1,nl_xx1,nl_yy2, 0.0, 0, NULL);
@@ -9693,8 +9739,8 @@ void new_wire(int what, double mx_snap, double my_snap)
           nl_xx1=xctx->nl_x1;nl_yy1=xctx->nl_y1;
           nl_xx2=xctx->nl_x2;nl_yy2=xctx->nl_y2;
           ORDER(nl_xx1,nl_yy2,nl_xx2,nl_yy2);
-          storeobject(-1, nl_xx1,nl_yy2,nl_xx2,nl_yy2,WIRE,0,0,NULL);
-          log_action("xschem wire %.16g %.16g %.16g %.16g", nl_xx1, nl_yy2, nl_xx2, nl_yy2);
+          storeobject(-1, nl_xx1,nl_yy2,nl_xx2,nl_yy2,WIRE,0,0,opt);
+          log_drawn_piece("wire", opt, nl_xx1, nl_yy2, nl_xx2, nl_yy2);
           modified = 1;
           hash_wire(XINSERT, xctx->wires-1, 1);
           drawline(WIRELAYER,NOW, nl_xx1,nl_yy2,nl_xx2,nl_yy2, 0.0, 0, NULL);
@@ -9703,8 +9749,8 @@ void new_wire(int what, double mx_snap, double my_snap)
         nl_xx1 = xctx->nl_x1; nl_yy1 = xctx->nl_y1;
         nl_xx2 = xctx->nl_x2; nl_yy2 = xctx->nl_y2;
         ORDER(nl_xx1,nl_yy1,nl_xx2,nl_yy2);
-        storeobject(-1, nl_xx1,nl_yy1,nl_xx2,nl_yy2,WIRE,0,0,NULL);
-        log_action("xschem wire %.16g %.16g %.16g %.16g", nl_xx1, nl_yy1, nl_xx2, nl_yy2);
+        storeobject(-1, nl_xx1,nl_yy1,nl_xx2,nl_yy2,WIRE,0,0,opt);
+        log_drawn_piece("wire", opt, nl_xx1, nl_yy1, nl_xx2, nl_yy2);
         modified = 1;
         hash_wire(XINSERT, xctx->wires-1, 1);
         drawline(WIRELAYER,NOW, nl_xx1,nl_yy1,nl_xx2,nl_yy2, 0.0, 0, NULL);
@@ -9860,12 +9906,17 @@ void new_arc(int what, double sweep, double mousex_snap, double mousey_snap)
           xctx->nl_x3, xctx->nl_y3, &xctx->nl_x, &xctx->nl_y, &xctx->nl_r, &xctx->nl_a, &xctx->nl_b);
       if(xctx->nl_sweep_angle==360.) xctx->nl_b=360.;
       if(xctx->nl_r>0.) {
+        char optbuf[160];
+        const char *opt = drawn_options("arc", optbuf, S(optbuf)); /* issue 2390: dashed, thick, the fill */
         xctx->push_undo();
         drawarc(xctx->rectcolor, NOW, xctx->nl_x, xctx->nl_y, xctx->nl_r, xctx->nl_a, xctx->nl_b, 0, 0.0, 0);
-        store_arc(-1, xctx->nl_x, xctx->nl_y, xctx->nl_r, xctx->nl_a, xctx->nl_b, xctx->rectcolor, 0, NULL);
-        log_action("xschem arc %.16g %.16g %.16g %.16g %.16g %d",
+        store_arc(-1, xctx->nl_x, xctx->nl_y, xctx->nl_r, xctx->nl_a, xctx->nl_b, xctx->rectcolor, 0, opt);
+        if(opt) log_action("xschem arc %.16g %.16g %.16g %.16g %.16g %d {%s}",
+          xctx->nl_x, xctx->nl_y, xctx->nl_r, xctx->nl_a, xctx->nl_b, xctx->rectcolor, opt);
+        else log_action("xschem arc %.16g %.16g %.16g %.16g %.16g %d",
           xctx->nl_x, xctx->nl_y, xctx->nl_r, xctx->nl_a, xctx->nl_b, xctx->rectcolor);
         set_modify(1);
+        if(opt) draw(); /* the arc as its attributes make it, at once */
       }
       xctx->ui_state &= ~STARTARC;
       xctx->nl_state=0;
@@ -9957,14 +10008,16 @@ void new_line(int what, double mx_snap, double my_snap)
     double run_x0 = xctx->nl_x1, run_y0 = xctx->nl_y1;
     if( (xctx->nl_x1!=xctx->nl_x2 || xctx->nl_y1!=xctx->nl_y2) && (xctx->ui_state & STARTLINE) )
     {
+      char optbuf[160];
+      const char *opt = drawn_options("line", optbuf, S(optbuf)); /* issue 2390: dashed, thick */
       xctx->push_undo();
       if(xctx->manhattan_lines & 1) {
         if(xctx->nl_x2!=xctx->nl_x1) {
           nl_xx1 = xctx->nl_x1; nl_yy1 = xctx->nl_y1;
           nl_xx2 = xctx->nl_x2; nl_yy2 = xctx->nl_y2;
           ORDER(nl_xx1,nl_yy1,nl_xx2,nl_yy1);
-          storeobject(-1, nl_xx1,nl_yy1,nl_xx2,nl_yy1,LINE,xctx->rectcolor,0,NULL);
-          log_action("xschem line %.16g %.16g %.16g %.16g", nl_xx1, nl_yy1, nl_xx2, nl_yy1);
+          storeobject(-1, nl_xx1,nl_yy1,nl_xx2,nl_yy1,LINE,xctx->rectcolor,0,opt);
+          log_drawn_piece("line", opt, nl_xx1, nl_yy1, nl_xx2, nl_yy1);
           modified = 1;
           drawline(xctx->rectcolor,NOW, nl_xx1,nl_yy1,nl_xx2,nl_yy1, 0.0, 0, NULL);
         }
@@ -9972,8 +10025,8 @@ void new_line(int what, double mx_snap, double my_snap)
           nl_xx1 = xctx->nl_x1; nl_yy1 = xctx->nl_y1;
           nl_xx2 = xctx->nl_x2; nl_yy2 = xctx->nl_y2;
           ORDER(nl_xx2,nl_yy1,nl_xx2,nl_yy2);
-          storeobject(-1, nl_xx2,nl_yy1,nl_xx2,nl_yy2,LINE,xctx->rectcolor,0,NULL);
-          log_action("xschem line %.16g %.16g %.16g %.16g", nl_xx2, nl_yy1, nl_xx2, nl_yy2);
+          storeobject(-1, nl_xx2,nl_yy1,nl_xx2,nl_yy2,LINE,xctx->rectcolor,0,opt);
+          log_drawn_piece("line", opt, nl_xx2, nl_yy1, nl_xx2, nl_yy2);
           modified = 1;
           drawline(xctx->rectcolor,NOW, nl_xx2,nl_yy1,nl_xx2,nl_yy2, 0.0, 0, NULL);
         }
@@ -9982,8 +10035,8 @@ void new_line(int what, double mx_snap, double my_snap)
           nl_xx1 = xctx->nl_x1; nl_yy1 = xctx->nl_y1;
           nl_xx2 = xctx->nl_x2; nl_yy2 = xctx->nl_y2;
           ORDER(nl_xx1,nl_yy1,nl_xx1,nl_yy2);
-          storeobject(-1, nl_xx1,nl_yy1,nl_xx1,nl_yy2,LINE,xctx->rectcolor,0,NULL);
-          log_action("xschem line %.16g %.16g %.16g %.16g", nl_xx1, nl_yy1, nl_xx1, nl_yy2);
+          storeobject(-1, nl_xx1,nl_yy1,nl_xx1,nl_yy2,LINE,xctx->rectcolor,0,opt);
+          log_drawn_piece("line", opt, nl_xx1, nl_yy1, nl_xx1, nl_yy2);
           modified = 1;
           drawline(xctx->rectcolor,NOW, nl_xx1,nl_yy1,nl_xx1,nl_yy2, 0.0, 0, NULL);
         }
@@ -9991,8 +10044,8 @@ void new_line(int what, double mx_snap, double my_snap)
           nl_xx1=xctx->nl_x1;nl_yy1=xctx->nl_y1;
           nl_xx2=xctx->nl_x2;nl_yy2=xctx->nl_y2;
           ORDER(nl_xx1,nl_yy2,nl_xx2,nl_yy2);
-          storeobject(-1, nl_xx1,nl_yy2,nl_xx2,nl_yy2,LINE,xctx->rectcolor,0,NULL);
-          log_action("xschem line %.16g %.16g %.16g %.16g", nl_xx1, nl_yy2, nl_xx2, nl_yy2);
+          storeobject(-1, nl_xx1,nl_yy2,nl_xx2,nl_yy2,LINE,xctx->rectcolor,0,opt);
+          log_drawn_piece("line", opt, nl_xx1, nl_yy2, nl_xx2, nl_yy2);
           modified = 1;
           drawline(xctx->rectcolor,NOW, nl_xx1,nl_yy2,nl_xx2,nl_yy2, 0.0, 0, NULL);
         }
@@ -10000,12 +10053,13 @@ void new_line(int what, double mx_snap, double my_snap)
         nl_xx1 = xctx->nl_x1; nl_yy1 = xctx->nl_y1;
         nl_xx2 = xctx->nl_x2; nl_yy2 = xctx->nl_y2;
         ORDER(nl_xx1,nl_yy1,nl_xx2,nl_yy2);
-        storeobject(-1, nl_xx1,nl_yy1,nl_xx2,nl_yy2,LINE,xctx->rectcolor,0,NULL);
-        log_action("xschem line %.16g %.16g %.16g %.16g", nl_xx1, nl_yy1, nl_xx2, nl_yy2);
+        storeobject(-1, nl_xx1,nl_yy1,nl_xx2,nl_yy2,LINE,xctx->rectcolor,0,opt);
+        log_drawn_piece("line", opt, nl_xx1, nl_yy1, nl_xx2, nl_yy2);
         modified = 1;
         drawline(xctx->rectcolor,NOW, nl_xx1,nl_yy1,nl_xx2,nl_yy2, 0.0, 0, NULL);
       }
       if(modified) set_modify(1);
+      if(modified && opt) draw(); /* issue 2390: the piece as its attributes make it, at once */
     }
     /* a new segment, not stroked yet: see new_wire(). A click that stored nothing keeps the bit
      * only where the stroke on screen is the point clicked: a click with no motion before it may
@@ -10041,6 +10095,8 @@ void new_rect(int what, double mousex_snap, double mousey_snap)
    if( (xctx->nl_x1!=xctx->nl_x2 || xctx->nl_y1!=xctx->nl_y2) && (xctx->ui_state & STARTRECT) )
    {
     int save_draw;
+    char optbuf[160];
+    const char *opt;
     RECTORDER(xctx->nl_x1,xctx->nl_y1,xctx->nl_x2,xctx->nl_y2);
     xctx->push_undo();
     drawrect(xctx->rectcolor, NOW, xctx->nl_x1,xctx->nl_y1,xctx->nl_x2,xctx->nl_y2, 0.0, 0, -1, -1);
@@ -10049,9 +10105,13 @@ void new_rect(int what, double mousex_snap, double mousey_snap)
     /* draw fill pattern even in xcopyarea mode */
     filledrect(xctx->rectcolor, NOW, xctx->nl_x1,xctx->nl_y1,xctx->nl_x2,xctx->nl_y2, 1, -1, -1);
     xctx->draw_window = save_draw;
-    storeobject(-1, xctx->nl_x1,xctx->nl_y1,xctx->nl_x2,xctx->nl_y2,xRECT,xctx->rectcolor, 0, NULL);
-    log_action("xschem rect %.16g %.16g %.16g %.16g",
+    opt = drawn_options("rect", optbuf, S(optbuf)); /* issue 2390: dashed, thick, the fill */
+    storeobject(-1, xctx->nl_x1,xctx->nl_y1,xctx->nl_x2,xctx->nl_y2,xRECT,xctx->rectcolor, 0, opt);
+    if(opt) log_action("xschem rect %.16g %.16g %.16g %.16g -1 {%s}",
+      xctx->nl_x1, xctx->nl_y1, xctx->nl_x2, xctx->nl_y2, opt);
+    else log_action("xschem rect %.16g %.16g %.16g %.16g",
       xctx->nl_x1, xctx->nl_y1, xctx->nl_x2, xctx->nl_y2);
+    if(opt) draw(); /* the rectangle as its attributes make it, at once */
     modified = 1;
    }
    /* a new rectangle, not stroked yet: see new_wire() */
@@ -10104,6 +10164,8 @@ static int polygon_places_below_three(void)
 
 void new_polygon(int what, double mousex_snap, double mousey_snap)
 {
+   char optbuf[160];
+   const char *opt = NULL;
    if( what & PLACE ) xctx->nl_points=0; /*  start new polygon placement */
 
    if(xctx->nl_points >= xctx->nl_maxpoints-1) {  /*  check storage for 2 xctx->nl_points */
@@ -10190,9 +10252,10 @@ void new_polygon(int what, double mousex_snap, double mousey_snap)
        statusmsg_hold("Polygon: fewer than three points, nothing is stored", 1);
        return;
      }
+     opt = drawn_options("polygon", optbuf, S(optbuf)); /* issue 2390: dashed, thick, the fill */
      xctx->push_undo();
      drawtemppolygon(xctx->gctiled, NOW, xctx->nl_polyx, xctx->nl_polyy, xctx->nl_points+1, 0);
-     store_poly(-1, xctx->nl_polyx, xctx->nl_polyy, xctx->nl_points, xctx->rectcolor, 0, NULL);
+     store_poly(-1, xctx->nl_polyx, xctx->nl_polyy, xctx->nl_points, xctx->rectcolor, 0, (char *)opt);
      set_modify(1);   /* ISSUE 0270 -- moved down from the PLACE arm; see the comment there */
      /* action-log Layer C: the stored point list replays through the
       * `xschem polygon x1 y1 ...` coordinate form (Phase 3 slice B);
@@ -10205,6 +10268,11 @@ void new_polygon(int what, double mousex_snap, double mousey_snap)
          my_snprintf(chunk, S(chunk), " %.16g %.16g", xctx->nl_polyx[i], xctx->nl_polyy[i]);
          my_strcat(_ALLOC_ID_, &logcmd, chunk);
        }
+       if(opt) { /* issue 2390: the attribute string, the odd last word of the coordinate form */
+         my_strcat(_ALLOC_ID_, &logcmd, " {");
+         my_strcat(_ALLOC_ID_, &logcmd, opt);
+         my_strcat(_ALLOC_ID_, &logcmd, "}");
+       }
        log_action("%s", logcmd);
        my_free(_ALLOC_ID_, &logcmd);
      }
@@ -10215,6 +10283,7 @@ void new_polygon(int what, double mousex_snap, double mousey_snap)
      my_free(_ALLOC_ID_, &xctx->nl_polyx);
      my_free(_ALLOC_ID_, &xctx->nl_polyy);
      xctx->nl_maxpoints = xctx->nl_points = 0;
+     if(opt) draw(); /* the polygon as its attributes make it, at once */
    }
    if(what & RUBBER)
    {

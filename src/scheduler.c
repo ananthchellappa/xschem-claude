@@ -6259,6 +6259,12 @@ static int xschem_cmds_g(Tcl_Interp *interp, int argc, const char *argv[], int *
             if(color_ps != 0 ) Tcl_SetResult(interp, "1",TCL_STATIC);
             else Tcl_SetResult(interp, "0",TCL_STATIC);
           }
+          else if(!strcmp(argv[2], "command_active")) { /* the command active in the current window, by name (issue 2390) */
+            /* wire line rect arc circle polygon: a drawing command (in hand, started, or the wire
+             * or the line command at rest under persistent_command); move copy place other: a
+             * command with no options form; empty: none. command_active_name(), callback.c */
+            Tcl_SetResult(interp, (char *)command_active_name(), TCL_VOLATILE);
+          }
           else if(!strcmp(argv[2], "constr_mv")) { /* color postscript flag */
             if(xctx->constr_mv != 0 ) Tcl_SetResult(interp, "1",TCL_STATIC);
             else Tcl_SetResult(interp, "0",TCL_STATIC);
@@ -7076,6 +7082,10 @@ static int xschem_cmds_g(Tcl_Interp *interp, int argc, const char *argv[], int *
             my_snprintf(s, S(s), "%g", median_double(v, n));
             my_free(_ALLOC_ID_, &v);
             Tcl_SetResult(interp, s, TCL_VOLATILE);
+          }
+          if(!strcmp(argv[2], "manhattan_lines")) { /* corner style of a wire, a line or a move under way: 0 straight, 1 horizontal first, 2 vertical first (issue 2390) */
+            if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
+            Tcl_SetResult(interp, my_itoa(xctx->manhattan_lines), TCL_VOLATILE);
           }
           if(!strcmp(argv[2], "min_lw")) { /* minimum line width */
             if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
@@ -17574,6 +17584,14 @@ static int xschem_cmds_s(Tcl_Interp *interp, int argc, const char *argv[], int *
             change_linewidth(w);
             tclsetdoublevar("line_width", w);
             Tcl_ResetResult(interp);
+          }
+          else if(!strcmp(argv[2], "manhattan_lines")) { /* corner style of a wire, a line or a move under way: 0 straight, 1 horizontal first, 2 vertical first */
+            /* issue 2390: the value the key of edit.cycle_manhattan steps, set outright; the band
+             * in hand is drawn again in the new style (set_manhattan_lines(), callback.c). No
+             * line is written here: the options form that sets it writes this command as its
+             * line, and this is the form that line takes when it is given again. */
+            if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
+            set_manhattan_lines(atoi(argv[3]));
           }
         } else { /* argv[2][0] >= 'n' */
           if(!strcmp(argv[2], "netlist_name")) { /* set custom netlist name */

@@ -14,6 +14,42 @@ Newest entries on top.
 
 ---
 
+## Q117. I am in the middle of a wire and want the next piece thick. Is there an options form for the command, as in Cadence?
+
+- **Asked:** 2026-12-23 (the user's request for F3)
+- **Project state:** branch `fluid-editing`, issue 2390 (`doc/claude/issues/2390-f3-brings-up-the-options-form-of-the-command-that-is-active.md`).
+
+Yes: press **F3** while the command is active. A small form comes up beside the sheet with
+the options of that command, and the command goes on:
+
+| command | the form shows |
+|---|---|
+| wire, snap wire | `Thick`; the corner style (`as the pointer goes`, `straight piece`, `horizontal first`, `vertical first`) |
+| line | `Thick`; `Dashed, length` |
+| rectangle, arc, circle, polygon | `Thick`; `Dashed, length`; `Fill` (`as the layer`, `none`, `solid`) |
+
+A command shows no form when you start it: it runs on its options as they stand, and the
+form comes only when you ask. What you set holds from the next piece or shape on; what is on
+the sheet already is not touched, and the piece on the pointer stays on the pointer. The
+keyboard stays with the sheet: tick `Thick`, then click the next point and go on typing keys,
+with no click on the sheet between. The form goes when the command ends (Escape, another
+command, the shape put down); `Close` takes it away and leaves the command active.
+
+The object is saved as its property form (the key `q`) would write it: `bus=true` for thick,
+`dash=5` for dashed, `fill=full` for solid. The options are remembered until you leave xschem,
+for every window and tab; the next session starts plain, and no file of yours is written.
+
+With nothing under way, or in a move or a copy, F3 changes nothing and one sentence in the
+Command window and the status line says which commands have an options form. With Create
+Instance, Add Wire Label or Add Pin up, F3 brings that form back to the front.
+
+F3 is the action `tools.command_options`: `Command options` in the Command palette, and one
+line of a key file moves it to another key (`xschem bind key 65473 0 canvas
+tools.command_options idle` for F4). From a script, `command_option wire thick 1` sets an
+option and `command_option wire thick` reads it.
+
+---
+
 ## Q116. My active-low nets are named `_RESET`, `_CS`. Can the schematic show them with a bar over the name?
 
 - **Asked:** 2026-12-23 (the user's request for the overbar)

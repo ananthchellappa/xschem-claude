@@ -8107,6 +8107,76 @@ static int cycle_manhattan_lines(void)
   return 1;
 }
 
+/* issue 2390: the corner style of what is drawn or moved, set to a value (0 a straight piece,
+ * 1 the horizontal piece first, 2 the vertical piece first), as cycle_manhattan_lines() above
+ * steps it: the band is taken off, the style is set, the band is drawn again. With nothing
+ * under way the value is noted for the next wire, line or move. Asked by `xschem set
+ * manhattan_lines` (the options form of the wire command, command_options_form in xschem.tcl). */
+void set_manhattan_lines(int v)
+{
+  if(v < 0 || v > 2) v = 0;
+  if(xctx->ui_state & STARTMOVE) {
+    draw_selection(xctx->gctiled, 0);
+    xctx->manhattan_lines = v;
+    draw_selection(xctx->gc[SELLAYER], 0);
+  } else if(xctx->ui_state & STARTWIRE) {
+    new_wire(RUBBER | CLEAR, xctx->mousex_snap, xctx->mousey_snap);
+    xctx->manhattan_lines = v;
+    new_wire(RUBBER, xctx->mousex_snap, xctx->mousey_snap);
+  } else if(xctx->ui_state & STARTLINE) {
+    new_line(RUBBER | CLEAR, xctx->mousex_snap, xctx->mousey_snap);
+    xctx->manhattan_lines = v;
+    new_line(RUBBER, xctx->mousex_snap, xctx->mousey_snap);
+  } else {
+    xctx->manhattan_lines = v;
+  }
+}
+
+/* issue 2390: THE COMMAND THAT IS ACTIVE IN THE CURRENT WINDOW, BY NAME. The key of
+ * tools.command_options (F3) brings up the options form of that command, and the form stays
+ * up for as long as this answers the same name. A drawing command is active where the status
+ * bar says so (update_statusbar() below): a piece of it is in hand, it was started and waits
+ * for its first click, or, with `persistent_command`, the wire or the line command rests
+ * between two pieces. `wire` is the wire and the snap wire, `arc` the arc and `circle` the
+ * circle (one command, two sweeps). The commands with no options form are named too, for the
+ * one sentence F3 says there: `move`, `copy`, `place` (a symbol, a text, a pin or a merged
+ * sheet in hand), `other` (a zoom box, a pick that waits for its click, a click mode).
+ * The empty string: nothing is active. Reads only. `xschem get command_active`. */
+const char *command_active_name(void)
+{
+  unsigned int u, u2;
+  if(!xctx) return "";
+  u = (unsigned int)xctx->ui_state;
+  u2 = (unsigned int)xctx->ui_state2;
+  if(u & STARTMOVE) return "move";
+  if(u & STARTCOPY) return "copy";
+  if(u & (PLACE_SYMBOL | PLACE_TEXT | START_SYMPIN | STARTMERGE)) return "place";
+  if(u & STARTWIRE) return "wire";
+  if(u & STARTLINE) return "line";
+  if(u & STARTRECT) return "rect";
+  if(u & STARTPOLYGON) return "polygon";
+  if(u & STARTARC) return xctx->nl_sweep_angle == 360. ? "circle" : "arc";
+  if(u & MENUSTART) {
+    if(u2 & (MENUSTARTWIRE | MENUSTARTSNAPWIRE)) return "wire";
+    if(u2 & MENUSTARTLINE) return "line";
+    if(u2 & MENUSTARTRECT) return "rect";
+    if(u2 & MENUSTARTPOLYGON) return "polygon";
+    if(u2 & MENUSTARTARC) return "arc";
+    if(u2 & MENUSTARTCIRCLE) return "circle";
+    if(u2 & MENUSTARTMOVE) return "move";
+    if(u2 & MENUSTARTCOPY) return "copy";
+  }
+  /* the wire or the line command at rest: a pan, a zoom box or a selection rectangle made
+   * meanwhile does not end it */
+  if(tclgetboolvar("persistent_command")) {
+    if(xctx->last_command & STARTWIRE) return "wire";
+    if(xctx->last_command & STARTLINE) return "line";
+  }
+  if(u & (MENUSTART | STARTZOOM | STARTSELECT | STARTPAN | NET_HILIGHT | NET_UNHILIGHT | DESEL_MODE))
+    return "other";
+  return "";
+}
+
 /* Start a drag-pan of the canvas at (mx,my). Off a modal/busy state it first
  * refreshes the selected-object array so the SELECTION ui_state flag reflects
  * reality, exactly as the old `case ' '` pan branch did. */
@@ -8400,6 +8470,15 @@ static ActionDef action_registry[] = {
    *   xschem bind key 65474 alt canvas tools.raise_ciw   ;# move to another chord
    *   xschem unbind key 65474 alt canvas                 ;# un-bind Alt-F5 */
   { "tools.raise_ciw", NULL, "ciw_create", "Raise/open the CIW (Command Interpreter Window)" },
+  /* issue 2390: tools.command_options brings up the options form of the drawing command that
+   * is active (wire, line, rectangle, arc, circle, polygon): a command starts on its options
+   * as they stand and shows no form; this key shows it. Tcl-backed (command_options_form,
+   * xschem.tcl). Default key F3 (init_input_bindings below, mirrored in keybindings.csv).
+   * mutates=0: the form changes no sheet. nolog: a form that comes up is no line of the
+   * session log; an option that is set writes its own line (command_option, xschem.tcl). */
+  { "tools.command_options", NULL, "command_options_form",
+    "Open the options form of the drawing command that is active",
+    0 /* mutates */, NULL /* log_cmd */, 1 /* nolog */ },
   /* Phase 3d.2 sem-gated batch 1 — Tcl-backed, reusing actions.csv ids whose commands
    * are verified identical to the switch branches' C calls (idle_only-bound below). */
   { "toolbar.netlist",      NULL, "xschem netlist -erc",      "Netlist (hierarchical) + ERC" },
@@ -8874,6 +8953,12 @@ static void init_input_bindings(void)
    * 65474 alt canvas <action>` (or `xschem unbind key 65474 alt canvas`). Alt =
    * Mod1Mask, matching the other Alt chords above ('h', the j-cluster). */
   set_input_binding(DEV_KEY, XK_F5, Mod1Mask, ACTX_CANVAS, "tools.raise_ciw");
+  /* issue 2390: F3 brings up the options form of the drawing command that is active. A wire
+   * or a shape in hand does not make the editor busy, so the key acts there; it is skipped
+   * (idle-only) while a dialog of another command waits. Nothing else took the key: the
+   * switch of handle_key_press() has no arm for it. Remap or un-bind as the row above
+   * (`xschem bind key 65472 0 canvas <action>`, `xschem unbind key 65472 0 canvas`). */
+  set_input_binding_idle(DEV_KEY, XK_F3, 0, ACTX_CANVAS, "tools.command_options");
   /* TWO-PANE item 17 (R10): Ctrl-Alt-V reveals the schematic's hierarchy position (or
    * the selected instance's) in the waveform viewer's Signal Browser. 'v' == keysym
    * 118; Ctrl+Alt == ControlMask|Mod1Mask, matching the other Alt chords here, and a
@@ -13749,6 +13834,16 @@ int callback(const char *win_path, int event, int mx, int my, KeySym key, int bu
       if(handle_window_switching(EnterNotify, tclgetboolvar("tabbed_interface"), p, back, 0) && back[0])
         new_schematic("switch_no_tcl_ctx", back, "", 1);
     }
+  }
+  /* issue 2390: THE OPTIONS FORM OF A COMMAND FOLLOWS ITS WINDOW. While the form is up
+   * (::command_options_served names the window whose command it serves) every event that
+   * came through here asks the form's own proc to look: the form comes down where that
+   * window's command has ended or the window is gone, and its corner style follows the key
+   * that cycles it. With no form up this is one lookup of a variable. Reads only: it makes
+   * no window current. */
+  if(has_x) {
+    const char *served = Tcl_GetVar(interp, "command_options_served", TCL_GLOBAL_ONLY);
+    if(served && served[0]) tcleval("catch {command_options_follow}");
   }
   return 0;
 }

@@ -435,6 +435,13 @@ void trim_wires(void)
             xctx->wire[j].x1 == x0 && xctx->wire[j].y1 == y0 &&
             /* no other connecting wires */
             xctx->wire[i].end2 == 0 && xctx->wire[j].end1 == 0 &&
+            /* issue 2390: and the same thickness. Two pieces in one line of which one is thick
+             * (`bus=true`) and one is not stay two wires: welded, the piece that went was the
+             * designer's thick one or the plain one became thick with it (wire i keeps its own
+             * attributes). The options form of the wire command makes such a joint with every
+             * `Thick` ticked in the middle of a run, and a piece made thick in the property
+             * form made it before. */
+            xctx->wire[i].bus == xctx->wire[j].bus &&
             /* and (when splitting is active) no instance pin at the joint: an attachment there
              * is a meaningful segment boundary, do not weld across it (W0 -- pin-aware merge).
              * Also gives free auto-rejoin when the pin is later removed. Gated on split_active
