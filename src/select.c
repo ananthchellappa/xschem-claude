@@ -890,13 +890,15 @@ int select_dangling_nets(void)
  * `stock` given nothing of the instance is written and the box without texts goes there.
  * The pull and the sync of the 1244 note above are NOT here: symbol_bbox() below does them in
  * its own prologue, once a call, before it measures (a sized pin is measured twice). */
-/* issue 2389: with `grow` the box of a name that is drawn under a bar holds the bar and the
- * clear rows above it (overbar_grow_box(), src/draw.c). Answers 1 where such a name was met,
- * with or without `grow`. */
+/* issue 2389: with `strip` given the box of a name that is drawn under a bar holds the bar and
+ * the clear rows above it (overbar_grow_box(), src/draw.c), and strip[0], strip[1] say how much
+ * of the box's low x and low y side that is: the box minus them is the box without it. Answers
+ * 1 where such a name was met, with or without `strip`. */
 static int symbol_bbox_at(int i, double ps, double *stock, double *x1,double *y1, double *x2, double *y2,
-                          int grow)
+                          double *strip)
 {
    int j, tmp, barred = 0;
+   double bx1, by1; /* the box's low corner without the strip */
    xText text;
    const char *tmp_txt, *typed;
    short rot,flip, trot;
@@ -919,6 +921,7 @@ static int symbol_bbox_at(int i, double ps, double *stock, double *x1,double *y1
    RECTORDER(*x1,*y1,*x2,*y2);
    *x1+=x0;*y1+=y0;
    *x2+=x0;*y2+=y0;
+   bx1 = *x1; by1 = *y1;
    if(stock) {
      stock[0] = *x1; stock[1] = *y1; stock[2] = *x2; stock[3] = *y2;
    } else {
@@ -958,9 +961,11 @@ static int symbol_bbox_at(int i, double ps, double *stock, double *x1,double *y1
      text_bbox(estr, xscale, yscale, trot,
        sym_flip ^ text.flip, text.hcenter, text.vcenter,
        x0+text_x0,y0+text_y0, &xx1,&yy1,&xx2,&yy2, &tmp, &dtmp);
+     if(xx1 < bx1) bx1 = xx1;
+     if(yy1 < by1) by1 = yy1;
      if(typed != tmp_txt) {
        barred = 1;
-       if(grow) overbar_grow_box(typed, xscale, yscale, trot, &xx1, &yy1);
+       if(strip) overbar_grow_box(typed, xscale, yscale, trot, &xx1, &yy1);
      }
      dbg(1, "symbol bbox: text bbox: %s, %g %g %g %g\n", tmp_txt, xx1, yy1, xx2, yy2);
      dbg(1, "symbol bbox: text bbox: zoom=%g, lw=%g\n", xctx->zoom, xctx->lw);
@@ -976,19 +981,20 @@ static int symbol_bbox_at(int i, double ps, double *stock, double *x1,double *y1
      if(yy2>*y2) *y2=yy2;
    }
    dbg(1, "symbol_bbox(): instance=%s %.16g %.16g %.16g %.16g\n", xctx->inst[i].instname, *x1, *y1, *x2, *y2);
+   if(strip) { strip[0] = bx1 - *x1; strip[1] = by1 - *y1; }
    return barred;
 }
 
 void symbol_bbox(int i, double *x1,double *y1, double *x2, double *y2)
 {
   double ps; /* issue 2284: 1.0 unless a pin instance carries pin_scale */
-  double nt[4];
+  double nt[4], strip[2];
   xInstance *p;
   int barred;
   annot_show_pull_cache();
   if(xctx->annot_show & ANNOT_SHOW_NOPARAM) annot_overlay_sync();
   ps = inst_pin_scale(i);
-  barred = symbol_bbox_at(i, ps, NULL, x1, y1, x2, y2, 1);
+  barred = symbol_bbox_at(i, ps, NULL, x1, y1, x2, y2, strip);
   /* The two boxes of the instance at the STOCK size, for the wiring code (inst_wire_box()),
    * are written at EVERY call, for every instance: a pin that has a size is measured a
    * second time, at 1; any other instance has the two boxes just measured. So an instance
@@ -1000,11 +1006,16 @@ void symbol_bbox(int i, double *x1,double *y1, double *x2, double *y2)
    * time too. */
   p = &xctx->inst[i];
   if(barred) p->flags |= INST_BARBOX; else p->flags &= ~INST_BARBOX;
+  /* how much of the box just measured is the strip: the box minus it is what the sheet's
+   * extent is taken from (calc_drawing_bbox()) and what stays when the strip is brought to
+   * another zoom (symbol_bbox_strip() below) */
+  p->bar_x = barred ? strip[0] : 0.0;
+  p->bar_y = barred ? strip[1] : 0.0;
   /* a strip measured at another zoom than the one the kept boxes were last brought to: the
    * next draw brings them all to its zoom (overbar_boxes_sync(), src/draw.c) */
   if(barred && xctx->overbar_zoom != xctx->zoom) xctx->overbar_zoom = 0.0;
   if(ps != 1.0 || barred) {
-    symbol_bbox_at(i, 1.0, nt, &p->wx1, &p->wy1, &p->wx2, &p->wy2, 0);
+    symbol_bbox_at(i, 1.0, nt, &p->wx1, &p->wy1, &p->wx2, &p->wy2, NULL);
     p->wxx1 = nt[0]; p->wyy1 = nt[1]; p->wxx2 = nt[2]; p->wyy2 = nt[3];
   } else {
     p->wx1 = *x1; p->wy1 = *y1; p->wx2 = *x2; p->wy2 = *y2;
@@ -1012,12 +1023,36 @@ void symbol_bbox(int i, double *x1,double *y1, double *x2, double *y2)
   }
 }
 
+/* issue 2389: the strip of instance i's kept box, brought to the zoom as it is now. The bar is
+ * set on whole pixels, so the strip above it is another size in sheet units at every zoom; the
+ * NAME under it is not measured into the instance here, at no zoom: the box without the strip
+ * (x1 + bar_x, y1 + bar_y, x2, y2) stays the one of the instance's last measure, as the box
+ * of an instance with no bar does, and so do the boxes of the wiring and the flags. The
+ * strip side is put where a measure at this zoom has it, and never inward of the box
+ * without the strip; where the letters are too small for a bar there is no strip. Only for
+ * an instance symbol_bbox() left INST_BARBOX on. */
+void symbol_bbox_strip(int i)
+{
+  xInstance *p = &xctx->inst[i];
+  double stock[4], strip[2], fx1, fy1, fx2, fy2, bx1, by1;
+
+  bx1 = p->x1 + p->bar_x;
+  by1 = p->y1 + p->bar_y;
+  symbol_bbox_at(i, inst_pin_scale(i), stock, &fx1, &fy1, &fx2, &fy2, strip);
+  p->x1 = bx1; p->bar_x = 0.0;
+  p->y1 = by1; p->bar_y = 0.0;
+  if(strip[0] > 0.0 && fx1 < bx1) { p->x1 = fx1; p->bar_x = bx1 - fx1; }
+  if(strip[1] > 0.0 && fy1 < by1) { p->y1 = fy1; p->bar_y = by1 - fy1; }
+}
+
 /* issue 2284 -- THE BOX OF INSTANCE i AS THE WIRING CODE READS IT (`notext`: the box without
  * the instance's texts). It is the box symbol_bbox() left in inst[i], and for a pin that has
  * a size (inst_pin_scale() != 1) the box that pin has at the STOCK size: where a wire may go
  * does not follow the size a pin is drawn at. For an instance that shows a name under a bar
- * (INST_BARBOX, issue 2389) it is the box without the strip above the bar. The drawn box (inst[i].x1..y2, xx1..yy2) stays
- * what the click, the hover, the selection, the redraw and `Zoom full` read. Asked by the
+ * (INST_BARBOX, issue 2389) it is the box without the strip above the bar, of the instance's
+ * last measure: it does not follow the zoom. The drawn box (inst[i].x1..y2, xx1..yy2) stays
+ * what the click, the hover, the selection, the redraw and `Zoom full` read (`Zoom full`
+ * less that strip: calc_drawing_bbox(), src/actions.c). Asked by the
  * fluid passes and the exit stub's side (src/move.c: get_pin_escape_normal(),
  * fluid_seg_crosses_body(), fluid_perp_extent(), fluid_reroute_around_obstacles(),
  * fluid_offset_foreign_pin_landing()) and by break_wires_at_pins() (src/check.c). */

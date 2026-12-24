@@ -16,6 +16,9 @@
 ## Y  (every arm) the symbol made from a sheet: the text of a ticked pin carries the tick, on
 ##    the four roads that write a symbol's pins from a sheet's pins; an instance of the block;
 ##    the form of a symbol's own pin; what Modify says where the ticks differ
+## Z  (every arm) the fit and the zoom: Zoom full of a sheet whose edges are ticked names is
+##    one view after any zooms, its exports the same bytes; a zoom moves the strip above the
+##    bar and nothing else of an instance's boxes; the undo in memory
 ## D  (a display) the bar as pixels: over the name, above the letters, none over the range,
 ##    at two zooms, at the four rotations and both flips, for a wire label, pins of the three
 ##    directions, a label on the left and on the right, a block's pin; none without the tick;
@@ -259,9 +262,12 @@ proc level_longest {segs} {
   }
   return [list $best $by $top]
 }
+## The view is taken one step out of the fit: these rows read the bar against the letters.
+## At the fit of a sheet that holds one short label and nothing else, the letters' own box
+## fills the view and a stroke above it may lie outside.
 proc one_label {attr} {
   wfile [file join $::S v.sch] "$::head\nC {lab_pin.sym} 0 0 0 0 {name=l1 lab=_HHH$attr}"
-  xschem load [file join $::S v.sch] ; settle
+  xschem load [file join $::S v.sch] ; xschem zoom_out ; settle
 }
 xschem set text_svg 0
 one_label { overbar=true} ; set vt [segs_svg [svg_of vt.svg]]
@@ -284,7 +290,7 @@ proc vec_clear {segs} {
 }
 proc one_named {name attr} {
   wfile [file join $::S v.sch] "$::head\nC {lab_pin.sym} 0 0 0 0 {name=l1 lab=$name$attr}"
-  xschem load [file join $::S v.sch] ; settle
+  xschem load [file join $::S v.sch] ; xschem zoom_out ; settle
 }
 xschem set text_svg 0
 one_named _dfl { overbar=true} ; set va [segs_svg [svg_of va.svg]]
@@ -504,7 +510,7 @@ proc modify_says {sch sym} {
   catch {modify_symbol_pins $sch $sym}
   set said $::modify_overbar_said
   set o {} ; foreach w {_RSTN _BUSY _SDA CLK DONE} { lappend o [expr {[regexp "\\m$w\\M" $said] ? 1 : 0}] }
-  return [list $o [regexp {the box Overbar of th(at|ose) pins? in the symbol} $said] [regexp {answer Replace} $said] [expr {[rfile $sym] eq $before}]]
+  return [list $o [regexp {the box Overbar of those pins in the symbol \(the key q on each pin\)} $said] [regexp {the box Overbar of that pin in the symbol \(the key q on the pin\)} $said] [regexp {answer Replace} $said] [expr {[rfile $sym] eq $before}]]
 }
 file mkdir [file join $S ym]
 file copy -force [file join $S yu blk.sym] [file join $S ym a.sym] ; file copy -force [file join $S yt blk.sch] [file join $S ym a.sch]
@@ -513,13 +519,22 @@ file copy -force [file join $S yt blk.sym] [file join $S ym c.sym] ; file copy -
 ## a symbol whose pins carry the tick on a line of their own, as a form writes an attribute
 set own [string map [list " overbar=true\}" "\noverbar=true\}"] [rfile [file join $S yt blk.sym]]]
 wfile [file join $S ym d.sym] [string trimright $own \n] ; file copy -force [file join $S yt blk.sch] [file join $S ym d.sch]
+## a symbol in which ONE pin differs from the sheet: the tick of _BUSY taken off, from the
+## pin and from the text that shows its name
+set onep [rfile [file join $S yt blk.sym]]
+set nsub [regsub -all {(\{name=_BUSY[^\}]*?)[ \n]overbar=true} $onep {\1} onep]
+incr nsub [regsub -all {(T \{_BUSY\} [^\n]*\{[^\}]*?) ?overbar=true} $onep {\1} onep]
+wfile [file join $S ym e.sym] [string trimright $onep \n] ; file copy -force [file join $S yt blk.sch] [file join $S ym e.sch]
 set ma [modify_says [file join $S ym a.sch] [file join $S ym a.sym]]
 set mb [modify_says [file join $S ym b.sch] [file join $S ym b.sym]]
+set me [modify_says [file join $S ym e.sch] [file join $S ym e.sym]]
 catch {modify_symbol_pins [file join $S ym c.sch] [file join $S ym c.sym]} ; set mc $::modify_overbar_said
 catch {modify_symbol_pins [file join $S ym d.sch] [file join $S ym d.sym]} ; set md $::modify_overbar_said
 set dsym [rfile [file join $S ym d.sym]]
-check "Y13 Modify, where the sheet's pins are ticked and the symbol's are not, and the other way round: the symbol is left as it is, and ONE sentence names the three pins that differ (not the two that agree) and both cures: the box `Overbar` of the pin in the symbol, or the answer Replace" \
-  [list $ma $mb] {{{1 1 1 0 0} 1 1 1} {{1 1 1 0 0} 1 1 1}}
+check "Y13 Modify, where the sheet's pins are ticked and the symbol's are not, and the other way round: the symbol is left as it is, and ONE sentence names the three pins that differ (not the two that agree) and both cures: the box `Overbar` of those pins in the symbol, or the answer Replace" \
+  [list $ma $mb] {{{1 1 1 0 0} 1 0 1 1} {{1 1 1 0 0} 1 0 1 1}}
+check "Y13c Modify where ONE pin differs: the sentence names that pin alone and says `that pin` (CONTROL the fixture's symbol lost one tick)" \
+  [list $me $nsub] {{{0 1 0 0 0} 0 1 1 1} 2}
 check "Y13b Modify where sheet and symbol agree says nothing of it, also where the symbol's pins carry the tick on a line of their own (CONTROL that symbol does); no pin is added twice" \
   [list $mc $md [regexp {dir=in\noverbar=true\}} $dsym] [regexp -all {name=_RSTN} $dsym] [regexp -all {\{_RSTN\}} $dsym]] {{} {} 1 1 1}
 
@@ -546,6 +561,81 @@ foreach t {spice verilog vhdl tedax spectre} {
 }
 check "Y8 a sheet that holds the block: every netlist with the block made from the ticked sheet is, byte for byte, the one with the block made from the sheet with no tick; CONTROL the instance's pin did carry the attribute in the one and not in the other, and each netlist names the pin" \
   [list $same $seent $seenu $named] {{1 1 1 1 1} true {} {1 1 1 1 1}}
+
+## ---------------------------------------------------------------------------------------------
+## Z -- the fit and the zoom. A sheet whose outermost thing on each of its four sides is a
+## ticked name. The strip that a barred name's box holds above the bar is a size in pixels,
+## another one in sheet units at every zoom: the extent of the sheet is taken without it, and
+## a zoom moves that strip alone. The name itself is measured when an instance is, as the name
+## of a label with no tick, and never by a zoom.
+set zf $head
+foreach {nm x y rot flip} {za 0 0 0 0  zb 300 0 0 1  zc 150 -100 1 0  zd 150 100 3 0} {
+  append zf "\nC {lab_pin.sym} $x $y $rot $flip {name=$nm lab=_RESETQ_LONG_NAME overbar=true}"
+}
+wfile [file join $S z.sch] $zf
+proc zview {} { return [format "%.4f %.4f %.6f" [xschem get xorigin] [xschem get yorigin] [xschem get zoom]] }
+proc zsteps {cmd n} { for {set i 0} {$i < $n} {incr i} { xschem $cmd } ; settle }
+proc zfit {} { xschem zoom_full ; settle ; return [zview] }
+## the box an instance keeps, and the box the wiring code reads
+proc zbox {nm} { return [lrange [split [lindex [split [xschem instance_bbox $nm] "\n"] 0]] 1 4] }
+proc zwire {nm} { return [lrange [split [xschem instance_bbox $nm wiring]] 1 4] }
+## of the four labels: the side of the kept box that holds the strip (the low y of a level
+## label, the low x of one turned by a quarter), and the three other sides
+proc zstrip {} { set o {} ; foreach {nm k} {za 1 zb 1 zc 0 zd 0} { lappend o [lindex [zbox $nm] $k] } ; return $o }
+proc zrest {} { set o {} ; foreach {nm k} {za 1 zb 1 zc 0 zd 0} { lappend o [lreplace [zbox $nm] $k $k] } ; return $o }
+proc zwires {} { set o {} ; foreach nm {za zb zc zd} { lappend o [zwire $nm] } ; return $o }
+## a second sheet, on which the STRIP itself is the sheet's edge: a level ticked label at the
+## top of a sheet that is taller than wide, and one turned by a quarter at its left
+wfile [file join $S zt.sch] "$head\nC {lab_pin.sym} 0 0 0 0 {name=zt lab=_RESETQ_LONG_NAME overbar=true}\nC {lab_pin.sym} -400 500 1 0 {name=zl lab=_RESETQ_LONG_NAME overbar=true}\nN 0 0 0 900 {lab=_RESETQ_LONG_NAME}"
+## the fit after the load, again, after twenty steps out (twice), after ten steps in (twice):
+## the six views, how many different files the SVG and the PostScript of the fitted sheet
+## were, and whether the steps did take the zoom far from the fit, both ways
+proc zhistory {name} {
+  xschem load [file join $::S $name.sch] ; settle
+  set v [list [zfit]] ; set sv [list [svg_of ${name}0.svg]] ; set ps [list [ps_of ${name}0.ps]]
+  lappend v [zfit]
+  zsteps zoom_out 20 ; set far [xschem get zoom]
+  lappend v [zfit] ; lappend sv [svg_of ${name}1.svg] ; lappend ps [ps_of ${name}1.ps]
+  lappend v [zfit]
+  zsteps zoom_in 10 ; set near [xschem get zoom]
+  lappend v [zfit] ; lappend sv [svg_of ${name}2.svg] ; lappend ps [ps_of ${name}2.ps]
+  lappend v [zfit]
+  set z [lindex [lindex $v 0] 2]
+  return [list [list [llength [lsort -unique $v]] [llength $v] [expr {$far > 5 * $z}] [expr {$near < $z / 5}]] \
+    [list [llength [lsort -unique $sv]] [llength [lsort -unique $ps]] [expr {[string length [lindex $sv 0]] > 500}] [expr {[string length [lindex $ps 0]] > 500}]]]
+}
+lassign [zhistory zt] zv2 zx2
+lassign [zhistory z] zv zx
+check "Z1 Zoom full of a sheet whose four edges are ticked names gives ONE view: twice in a row, after twenty steps out, after ten steps in (CONTROL the steps did take the zoom far from the fit, both ways)" $zv {1 6 1 1}
+check "Z1b the same where the strip above a bar is itself the sheet's top edge, and its left edge: ONE view" $zv2 {1 6 1 1}
+check "Z2 the SVG and the PostScript of the fitted sheet have the same bytes after such a history, on both sheets (CONTROL each was written)" \
+  [list $zx $zx2] {{1 1 1 1} {1 1 1 1}}
+## the boxes at the fit, six steps in, then far out
+set zw0 [zwires] ; set zr0 [zrest]
+zsteps zoom_in 6 ; xschem redraw ; settle
+set zw1 [zwires] ; set zr1 [zrest] ; set zk1 [zstrip]
+xschem update_all_sym_bboxes ; set zf1 [zstrip] ; set zr1f [zrest]
+zsteps zoom_out 3 ; xschem redraw ; settle
+set zw2 [zwires] ; set zr2 [zrest] ; set zk2 [zstrip]
+xschem update_all_sym_bboxes ; set zf2 [zstrip]
+check "Z3 the box of a ticked label that the wiring code reads is the same at two zooms: a zoom measures no name" \
+  [list [expr {$zw0 eq $zw1}]] {1}
+check "Z4 a zoom moves the strip of a barred name's kept box and nothing else of it: the three other sides are what they were, twice; the side of the strip is where a measure at that zoom has it, twice" \
+  [list [expr {$zr0 eq $zr1}] [expr {$zr1f eq $zr2}] [expr {$zk1 eq $zf1}] [expr {$zk2 eq $zf2}]] {1 1 1 1}
+## the undo in memory: a step holds each instance whole, with the strip of the zoom of its
+## time; the draw after the undo brings the strips to the zoom as it is
+xschem undo_type memory
+xschem load [file join $S z.sch] ; settle ; zfit
+xschem select instance za ; xschem move_objects 0 -20 ; xschem unselect_all ; settle
+set zmoved [lindex [zwire za] 1]
+zsteps zoom_in 5 ; xschem redraw ; settle
+xschem undo ; xschem redraw ; settle
+set zk [zstrip] ; set zback [lindex [zwire za] 1]
+xschem update_all_sym_bboxes ; set zfr [zstrip]
+check "Z5 the undo in memory: a label moved, the zoom changed, the move undone; the strip side of the four kept boxes is where a measure at this zoom has it (CONTROL the move was made and was taken back)" \
+  [list [expr {$zk eq $zfr}] [expr {$zback - $zmoved == 20}]] {1 1}
+xschem undo_type disk
+xschem set_modify 0
 
 ## ---------------------------------------------------------------------------------------------
 ## what needs a display
@@ -1254,9 +1344,14 @@ exit 0
   set ::gfxform_via_name 0
   keys_to_sheet
   ## this form waits for its own end inside the key that opens it, so what is done in it is
-  ## set up beforehand; a form that stood would be closed at its bound
+  ## set up beforehand: the form's box is asked for at short steps, and what is done in the
+  ## form begins when it is on the screen; a form that stood would be closed at its bound
   set up 0 ; set lbl {} ; set shown {} ; set tabs {} ; set ::F18_done 0
-  after 1500 {
+  proc f18_ask {} {
+    if {$::F18_done != 0} return
+    if {[winfo exists .dialog.appear.overbar.ck] && [winfo viewable .dialog.appear.overbar.ck]} { uplevel #0 $::F18_steps } else { after 100 f18_ask }
+  }
+  set ::F18_steps {
     set up [winfo exists .dialog.appear.overbar.ck]
     catch {set lbl [.dialog.appear.overbar.ck cget -text]}
     catch {set shown $gfxform::chk(overbar)}
@@ -1271,6 +1366,7 @@ exit 0
     if {$okb ne {}} { click_mid $okb }
     set ::F18_done 1
   }
+  after 100 f18_ask
   set bound [after 12000 { catch {destroy .dialog} ; set ::F18_done 2 }]
   rk k:q
   wait_for {expr {$::F18_done != 0 && ![winfo exists .dialog]}} 14000
@@ -1280,6 +1376,26 @@ exit 0
   wait_for {expr {[pin_named _irq2] >= 0 && [xschem getprop rect 5 [pin_named _irq2] overbar] eq {true}}} 3000
   check "F18 the form of a symbol's own pin (the key q on the pin): its box `Overbar` comes up ticked for a ticked pin; Tab from the name's field goes over the direction's box and `Show name` to it; taken off with the space bar and OK pressed, the pin's attribute is gone; ONE `u` gives it back" \
     [list $up $lbl $shown $tabs $off [expr {[pin_named _irq2] >= 0 ? [xschem getprop rect 5 [pin_named _irq2] overbar] : {gone}}]] {1 Overbar 1 {.dialog.appear.dir.cb .dialog.appear.show_pinname.ck .dialog.appear.overbar.ck} {} true}
+  xschem set_modify 0
+  ## F19: a zoom with a label in hand, then Escape. The strips follow the zoom at a draw, and
+  ## not while a thing is in hand; the give-up brings them to the zoom the hand left
+  xschem load [file join $S z.sch] ; settle ; zfit
+  keys_to_sheet
+  lassign [zbox za] ax1 ay1 ax2 ay2
+  set z0 [xschem get zoom]
+  lassign [split [sheet_xy [expr {($ax1 + $ax2) / 2.0}] [expr {($ay1 + $ay2) / 2.0}]] ,] rx ry
+  rk m:$rx,$ry w:200 b:1 w:300
+  set sel0 [xschem get lastsel]
+  rk k:m w:250 ; rk m:[expr {$rx + 25}],[expr {$ry + 15}] w:200
+  set hand [expr {([xschem get ui_state] & 32) != 0}]
+  rk b:4 w:300 b:4 w:300 b:4 w:300
+  set z1 [xschem get zoom]
+  rk k:Escape w:350
+  set after [expr {[xschem get ui_state] & (32 | 64)}]
+  set k [zstrip]
+  xschem update_all_sym_bboxes ; set f [zstrip]
+  check "F19 a ticked label taken in hand by the key m, three notches of the wheel, Escape: the strip side of the kept boxes of the three other labels and of the label itself is where a measure at this zoom has it (CONTROL the click selected the label, it was in hand, the wheel changed the zoom, the hand is empty after)" \
+    [list [expr {$k eq $f}] $sel0 $hand [expr {$z1 != $z0}] $after] {1 1 1 1 0}
   xschem set_modify 0
 }
 catch {wm geometry . $geom0}

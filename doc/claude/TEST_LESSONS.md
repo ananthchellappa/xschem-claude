@@ -3557,7 +3557,23 @@ on the socket was empty too.
 * **A form that waits for its own end inside the key that opens it** (`tkwait window`: the
   form of a symbol's pin) does not come back to the suite's next line: the row stands until
   the suite's bound. Set the steps up with `after` before the key is pressed, with a second
-  `after` that closes the form at a bound of its own.
+  `after` that closes the form at a bound of its own. The first `after` asks at short steps
+  whether the form's box is on the screen and begins then: one fixed wait is a guess about
+  how loaded the machine is.
+* **A box that follows the zoom is asked after a history of zooms, not at one zoom.** Zoom
+  full reads the kept boxes of the zoom it LEAVES and draws after it: a box measured again
+  at every zoom gave another view at every press, and a third more from twenty steps out,
+  while every row that asked at one zoom was green. Rows: the fit twice in a row, from far
+  out, from far in; the bytes of an export after each; the box the wiring reads at two
+  zooms. Run them with a display and with none: the two arms keep different boxes. And put
+  the thing that follows the zoom AT the sheet's edge: on a sheet of four labels whose names
+  were the edges, no strip above a bar was one, and a change that let the extent read the
+  strip again was green until a second sheet had a level label on top.
+* **At the fit of a sheet that holds one short label, a row reads the fit and not the
+  label.** The window's edge then lies on the label's own box, and whether the fit goes by
+  the width or by the height follows the window's shape, which differs by arm: a stroke
+  just above the box was in the SVG file on one arm and outside its frame on the other.
+  Take the view a step out of the fit for a row about the label itself.
 * **A mutant put back leaves a binary that still holds it.** A run of several one-line
   changes that builds only "for the C ones" runs the next Tcl change on the binary of the C
   change before it, and its red rows are the other change's. Build before every run.

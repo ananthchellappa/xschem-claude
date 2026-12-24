@@ -596,13 +596,12 @@ int pin_name_overbar(const char *prop)
 /* The vector font's bar over the columns [c1, c2) of a line whose cell begins at (x, yy): its
  * two ends before the text's rotation, in the coordinates the glyph strokes are computed in.
  * The capitals, the digits and the tall small letters of that font (b d f h k l t) all begin
- * OVERBAR_VEC_TOP units under the cell's top (the strokes of src/systemlib/font.sch). A bar
+ * a few units under the cell's top (the strokes of src/systemlib/font.sch). A bar
  * inside the cell lies on them as soon as the strokes are a few pixels wide, so the bar runs
  * ABOVE the cell: OVERBAR_VEC_RISE units over its top; the white between the bar and the
  * capitals is then about a fifth of a capital's height. The box of such a text is made
  * taller by OVERBAR_VEC_STRIP units for it (overbar_grow_box()); in a line that is not the
  * first the bar lies in the white the line above leaves under its letters. */
-#define OVERBAR_VEC_TOP 5.0
 #define OVERBAR_VEC_RISE 3.0
 #define OVERBAR_VEC_STRIP 8.0
 void overbar_vector_bar(int c1, int c2, double xscale, double yscale, double x, double yy,
@@ -635,7 +634,7 @@ static void overbar_px(double size, double weight, double *lw, double *gap)
  * as between the bar and the letters. An outline drawn round a barred name would else lie on
  * the bar, and the two could not be told apart. The bar is set on whole pixels
  * (cairo_draw_overbars()), so the strip is counted in pixels of the zoom as it is now:
- * overbar_boxes_sync() measures the boxes that instances keep again when the zoom changes.
+ * overbar_boxes_sync() brings the strip of the boxes that instances keep to a new zoom.
  * The font is the one text_bbox() has just measured with: call this right after it, before
  * a custom font is given back. */
 void overbar_grow_box(const char *typed, double xscale, double yscale, short rot,
@@ -710,9 +709,13 @@ void overbar_grow_text(int n, const char *typed, short rot, double *x1, double *
 
 /* The box an instance keeps (symbol_bbox()) holds the strip of overbar_grow_box() in pixels
  * of the zoom it was measured at. draw() calls this before it draws: where the zoom is
- * another one now, every instance that shows a bar is measured again, so that the kept box
- * (what a click is tested against, what a redraw is bounded by) and the outlines measured
- * at draw time agree. Not while something is in hand: the boxes are then the move's. */
+ * another one now, the strip of every instance that shows a bar is brought to it
+ * (symbol_bbox_strip(), src/select.c), so that the kept box (what a click is tested against,
+ * what a redraw is bounded by) and the outlines measured at draw time agree on the bar's
+ * side. The strip alone: the rest of the box, the boxes of the wiring and the flags are
+ * written at a measure only, so the sheet's extent (calc_drawing_bbox()) and where a wire
+ * may go do not follow the zooms a session went through. Not while something is in hand:
+ * the boxes are then the move's. */
 void overbar_boxes_sync(void)
 {
   int i;
@@ -721,10 +724,10 @@ void overbar_boxes_sync(void)
   if(xctx->ui_state & (STARTMOVE | STARTCOPY | PLACE_SYMBOL | PLACE_TEXT)) return;
   xctx->overbar_zoom = xctx->zoom;
   for(i = 0; i < xctx->instances; ++i) {
-    /* only the instances whose kept box holds such a strip (INST_BARBOX, symbol_bbox()):
+    /* only the instances whose kept box may hold such a strip (INST_BARBOX, symbol_bbox()):
      * every other instance keeps the box of its own last measure, as it always did */
     if(xctx->inst[i].ptr < 0 || !(xctx->inst[i].flags & INST_BARBOX)) continue;
-    symbol_bbox(i, &xctx->inst[i].x1, &xctx->inst[i].y1, &xctx->inst[i].x2, &xctx->inst[i].y2);
+    symbol_bbox_strip(i);
   }
 }
 

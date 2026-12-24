@@ -148,6 +148,22 @@ with the pins at the stock size (rows M1 to M6 of `test_pins_size_keys_2284`). T
 too. The drawn box stays what a click, the hover, a selection rectangle, the selection's
 footprint (`sel_entry_fp`) and Zoom full read; a captured case (`fluid_case_begin`) records the
 drawn box and its replay measures the pin anew.
+
+A second kind is an instance that shows a name under a bar (issue 2389: a label or a pin of
+the sheet with `overbar=true` whose name begins with an underscore, an instance of a block
+whose pin name is barred). `symbol_bbox()` sets `INST_BARBOX` on it at every measure and
+clears it on every other instance; `set_inst_flags()` keeps the bit. Its drawn box holds a
+strip above the bar, for the eye and the pointer. The strip is counted in pixels, so in
+sheet units it is another size at every zoom: `overbar_boxes_sync()` brings it to the zoom
+at a draw, and the instance says how much of its box the strip is (`bar_x`, `bar_y`). The
+wiring's box is not that drawn box: the helper answers the box WITHOUT the strip, which
+`symbol_bbox()` measures in the same call and keeps in the fields a sized pin's stock box
+is kept in. That box is of the instance's last measure and does not follow the zoom: a zoom
+measures no name, it moves the strip and writes nothing else of the instance (rows Z3 and
+Z4 of `test_overbar_2389`). So where a wire may go beside a barred label is the same at
+every zoom. The
+sheet's extent (`calc_drawing_bbox()`: Zoom full, zoom to the selection, the exports of the
+whole sheet) reads the drawn box less the strip, for the same reason (rows Z1 and Z2).
 ### 1.5 How the window holds a wire is not how the file holds it, and one reload does not tidy (issue 1926, its Limit)
 An ordinary load tidies the wires when `autotrim_wires` is on (`load_schematic()`, save.c:
 `maintain_wire_segments()`): two wires of the file that meet end to end with no pin there are

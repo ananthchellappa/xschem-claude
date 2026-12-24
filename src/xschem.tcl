@@ -14393,8 +14393,11 @@ proc modify_overbar_say {differ sympath} {
   set ::modify_overbar_said {}
   if {![llength $differ]} return
   set names [join $differ {, }]
-  set what [expr {[llength $differ] == 1 ? {pin} : {pins}}]
-  set txt "Modify left the symbol's pins as they are: the box Overbar of $what $names is ticked in one of the two (the schematic, the symbol [file tail $sympath]) and not in the other. To make them agree, set the box Overbar of that pin in the symbol (the key q on the pin), or make the symbol again and answer Replace."
+  set one [expr {[llength $differ] == 1}]
+  set what [expr {$one ? {pin} : {pins}}]
+  set those [expr {$one ? {that pin} : {those pins}}]
+  set each [expr {$one ? {the pin} : {each pin}}]
+  set txt "Modify left the symbol's pins as they are: the box Overbar of $what $names is ticked in one of the two (the schematic, the symbol [file tail $sympath]) and not in the other. To make them agree, set the box Overbar of $those in the symbol (the key q on $each), or make the symbol again and answer Replace."
   set ::modify_overbar_said $txt
   if {[info exists ::has_x] && $::has_x && [info procs ciw_echo] ne {} && [winfo exists .ciw.l.t]} {
     catch {ciw_echo $txt note}

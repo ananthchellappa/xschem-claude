@@ -698,6 +698,10 @@ void mem_restore_slot(Undo_slot *s, int set_modify_status)
   xctx->prep_hi_structs = 0;
   update_conn_cues(WIRELAYER, 0, 0);
   int_hash_free(&xctx->floater_inst_table);
+  /* issue 2389: a slot holds each instance whole, with the box it kept when the slot was
+   * filled; the strip that box holds above a barred name's bar is of the zoom of that time.
+   * The next draw brings the strips to its own zoom (overbar_boxes_sync(), src/draw.c). */
+  xctx->overbar_zoom = 0.0;
 }
 
 void mem_pop_undo(int redo, int set_modify_status)

@@ -213,9 +213,12 @@ typedef int Tcl_Size;
 /* issue 2389: the instance carries overbar=<true> (set_inst_flags()). What it bars, and on
  * which kind of instance: sym_text_overbar() (src/draw.c). */
 #define INST_OVERBAR 524288
-/* issue 2389: the box the instance keeps (x1..y2) holds a strip above a bar that the box for
- * the wiring code (wx1..wy2) does not. Written by symbol_bbox() at every measure and kept by
- * set_inst_flags(); read by inst_wire_box(). */
+/* issue 2389: the instance shows a name under a bar, so the box it keeps (x1..y2) may hold a
+ * strip above that bar (bar_x, bar_y of the instance say how much) that the box for the
+ * wiring code (wx1..wy2) does not. Written by symbol_bbox() at every measure, set or cleared,
+ * and by nothing else; set_inst_flags() keeps it. Read by inst_wire_box() (the wiring's box),
+ * overbar_boxes_sync() (the strip follows the zoom) and calc_drawing_bbox() (the sheet's
+ * extent is taken without the strip). */
 #define INST_BARBOX 1048576
 #define LVS_IGNORE (LVS_IGNORE_SHORT | LVS_IGNORE_OPEN)
 #define CADMAXGRIDPOINTS 512
@@ -1207,6 +1210,10 @@ typedef struct
   double wyy1;
   double wxx2;
   double wyy2;
+  double bar_x; /* issue 2389: how much of the box x1..y2 is the strip above a bar, on its low x */
+  double bar_y; /* and its low y side, in sheet units; 0 where none. x1 + bar_x, y1 + bar_y is the
+                 * low corner of the box without the strip: that corner is written at a measure
+                 * (symbol_bbox()) only, the strip alone follows the zoom (overbar_boxes_sync()) */
   short rot;
   short flip;
   short sel;
@@ -2119,8 +2126,8 @@ typedef struct {
   double xorigin,yorigin;
   double zoom;
   double mooz;
-  double overbar_zoom; /* draw.c: the zoom the boxes of barred instances were last measured at,
-                        * see overbar_boxes_sync() */
+  double overbar_zoom; /* draw.c: the zoom the strips of barred instances' boxes were last brought
+                        * to, see overbar_boxes_sync() */
   double lw;
   int min_lw; /* minimum allowed line width (for UHD displays) */
   unsigned int ui_state;   /* this signals that we are doing a net place,panning etc.
@@ -4056,6 +4063,7 @@ extern void overbar_grow_box(const char *typed, double xscale, double yscale, sh
                              double *x1, double *y1);
 extern void overbar_grow_text(int n, const char *typed, short rot, double *x1, double *y1);
 extern void overbar_boxes_sync(void);
+extern void symbol_bbox_strip(int i);
 extern int overbar_measure(const char *line, int a, int b, double size, const char *family,
                            int bold, int slant, double *x1, double *x2, double *up, double *lw);
 extern void inst_wire_box(int i, int notext, double *x1, double *y1, double *x2, double *y2); /* issue 2284 */

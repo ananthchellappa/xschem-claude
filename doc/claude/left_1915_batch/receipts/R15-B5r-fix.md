@@ -219,6 +219,69 @@ letters of the screen print `skip:` there; that was shown by running a copy of t
 the build's answer forced to "no cairo" (no red row, the `skip:` lines printed). The changed
 C files were compiled for syntax with `HAS_CAIRO 0`.
 
+## The third commit: the fit, the zoom, the undo in memory
+
+What the second commit left wrong. It measured the whole NAME of every barred instance again
+at every zoom, to bring the strip above the bar to the zoom. A name's width in sheet units
+moves with the zoom (the letters are fitted to whole pixels), and Zoom full reads the kept
+boxes of the zoom it leaves. On a sheet whose outermost thing on a side is a ticked name the
+fit therefore followed the zooms before it. Measured on a sheet of four ticked labels at its
+four edges, the scale of the view after Zoom full:
+
+| | the second commit | this commit |
+|---|---|---|
+| after the load, then three more presses (a display) | 0.879190, 0.869162, 0.873241, 0.865446 | 0.879190 four times |
+| the first press after twenty steps out (a display) | 1.136728 | 0.879190 |
+| the first press after twenty steps out (no display) | 1.125361, and it stayed | 0.870398, as after the load |
+| the SVG file of the fitted sheet after 6, 10 and 20 steps out | three other files | the same bytes |
+
+What this commit does:
+
+- **The name is measured when the instance is, never by a zoom.** The instance keeps beside
+  its box how much of it is the strip (`bar_x`, `bar_y`). `overbar_boxes_sync()` no longer
+  measures the instance: `symbol_bbox_strip()` takes the old strip off, measures at the zoom
+  as it is into its own variables, and puts the strip side where that measure has it, never
+  inward of the box without the strip. It writes nothing else of the instance.
+- **The sheet's extent is taken without the strip** (`calc_drawing_bbox()`), so the fit and
+  the exports of the whole sheet do not follow the zoom.
+- **The box the wiring reads is written at a measure only.** It was written again at every
+  zoom by the same call; it is now the same at every zoom.
+- **The undo in memory** puts back each instance whole, with the strip of the zoom of its
+  time: the restore makes the next draw bring the strips to the zoom.
+- **A move, a copy or a placement given up after a zoom in hand** left the other barred
+  instances' strips at the zoom before until the next draw: the give-up's own end now brings
+  them.
+- **Modify's sentence** says `those pins` and `each pin` for several pins, `that pin` for
+  one.
+- The row of the symbol pin's form asks every 100 ms whether the form's box is on the screen
+  in place of one fixed wait.
+- A constant of the vector font's bar that no code read is gone.
+
+Rows: Z1 to Z5 with Z1b, F19, Y13c. Each of the Z rows and F19 was seen red on the binary of
+the second commit, started with the tree's Tcl files, and on built changes of one line each:
+the zoom measuring the instance whole again (Z1, Z1b, Z2, Z3, Z4), the extent reading the
+kept box again (Z1b, Z2), the undo's restore without its line (Z5), the give-up's end without
+its line (F19). The extent's change was green at first: on the sheet of four labels no
+strip is the sheet's edge. Z1b is a second sheet, on which it is.
+
+Looked at, off screen: the PNG, the PostScript and the SVG of a sheet whose top edge is a
+level ticked label, fitted: the bar is whole, in the margin the fit leaves. One case is not:
+the vector font's SVG at the fit of a sheet that holds one short barred label and nothing
+else (the issue file's Limits).
+
+The screen of a build without cairo was built once after the second commit and looked at:
+the bar stands clear of the capitals, and the suite is green there with its `skip:` lines.
+The pictures are kept with the records of that work. No row reads that screen. For this
+commit a binary without cairo was built again from the same source files and the suite run
+on it with the tree's Tcl files: green with a display and with none; the rows Z, Y13c and
+F19 are among those that run there.
+
+Cost, not changed in kind: a zoom step still measures every barred instance once, where the
+second commit measured it twice. 2000 ticked labels, ten zoom steps in a row, the whole
+sheet in view: 310 and 345 ms (the second commit 531 to 611, the same sheet with no tick
+110, the tree before the feature 93 to 113); a part at reading size: 206 ms (the second
+commit 411 to 467, no tick 40, before the feature 33). It is a Limit line of the issue.
+
 ## Join
 
 Places another item of the same batch may touch:

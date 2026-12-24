@@ -316,6 +316,12 @@ static void clear_orphan_gesture_bits(void)
 {
   abort_shape_draw();
   xctx->ui_state &= ~MENUSTART;
+  /* issue 2389: the strip that the kept box of a barred name holds follows the zoom at a
+   * draw, and not while a thing is in hand (overbar_boxes_sync(), src/draw.c). A zoom with a
+   * thing in hand and then this give-up: the early returns that end here run no draw(), and
+   * a click on another barred name would be tested against the strip of the zoom before.
+   * The hand is empty now, so the strips are brought to the zoom here. */
+  overbar_boxes_sync();
 }
 
 /* Is a verb-noun descend pick still waiting for its click? (issue 0257)

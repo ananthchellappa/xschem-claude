@@ -9264,6 +9264,13 @@ void calc_drawing_bbox(xRect *boundbox, int selected)
   rect.y1=xctx->inst[i].y1;
   rect.x2=xctx->inst[i].x2;
   rect.y2=xctx->inst[i].y2;
+  /* issue 2389: the strip above a barred name's bar is a size in pixels, another one in
+   * sheet units at every zoom. The extent of the sheet is taken without it, so a fit and an
+   * export of the whole sheet do not depend on the zoom they were asked at. */
+  if(xctx->inst[i].flags & INST_BARBOX) {
+    rect.x1 += xctx->inst[i].bar_x;
+    rect.y1 += xctx->inst[i].bar_y;
+  }
   ++count;
   updatebbox(count,boundbox,&rect);
  }

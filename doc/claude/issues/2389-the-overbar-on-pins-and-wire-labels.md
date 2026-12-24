@@ -47,7 +47,8 @@ in a PostScript or PDF file, also where a label is highlighted or selected. The 
 label is the box of the name as drawn, bar included, with a strip above the bar: where a box is
 drawn round the label (selected in the look `Bright with box`, under the pointer, in hand) its
 edge lies above the bar with a clear row between the two. A click on the bar picks the label.
-Wires and their routing read the box without the strip.
+Wires and their routing read the box without the strip, and so does the extent of the sheet
+(Zoom full, the exports of the whole sheet).
 
 **Where the box is.**
 
@@ -126,15 +127,35 @@ so are the netlists of a sheet that holds a block whose symbol was made from a t
 - **Small letters.** Where the letters are a few pixels high the bar may lie one pixel above
   the line's box; it is drawn and erased with the text.
 - **The strip above the bar is counted in pixels of the screen.** In units of the sheet the
-  box of a barred label is therefore a little higher seen from far away than seen close; the
-  boxes are measured again when the zoom changes, not while something is in hand. A sheet
-  fitted to the window from far out may be fitted a few pixels differently the first time.
+  box of a barred label is therefore a little higher seen from far away than seen close. The
+  strip alone follows the zoom: at the next draw, not while something is in hand, and when a
+  move, a copy or a placement is given up. The name under the bar is measured when the label
+  is (loaded, put down, edited, moved), as the name of a label with no tick, and never by a
+  zoom. The extent of the sheet is taken without the strip, so Zoom full of a sheet whose
+  outermost thing is a barred name gives one view whatever zooms went before, and an export
+  of the whole sheet the same file. The bar itself then lies in the margin the fit leaves
+  round the sheet.
+- **A zoom step measures every barred name once,** on the screen or not, to bring its strip
+  to the new zoom. On a sheet of 2000 ticked labels ten zoom steps in a row took about 310 to
+  345 ms where the same sheet with no tick took 110 (the whole sheet in view), and about 206
+  ms against 40 with a part of it at reading size.
+- **A ticked text of the sheet keeps the box of the text as typed.** Its bar is drawn and
+  its box holds the strip above it, but the box is as long as the text with its underscore:
+  selected, the box is an underscore's width longer than the letters shown.
 - **The look `Classic`** draws its own grey box round a selected label and round a selected
   text of the sheet: the text's box without the strip. There the bar lies right under the
   box's edge, in the text's colour.
 - **The vector font** (a build without cairo, an SVG file written with the vector font): the
   bar lies above the cell of the letters, clear of the capitals and of `d f l t`, inside the
-  strip the box holds above the line.
+  strip the box holds above the line. In a build without cairo the thick edge of a selected
+  label's box lies right under the bar, and no row reads the bar on the screen there: the
+  rows read the vector font in the SVG file.
+- **The vector font at the fit of a very small sheet.** An SVG file written with the vector
+  font takes the frame of the view, and Zoom full fits the view to boxes measured in the
+  screen's font. On a sheet that holds one short barred label and nothing else the vector
+  letters are larger than that box: a part of the first letter and the bar, which lies above
+  the letters' cell, fall outside the frame. With the font's own text (the screen, a PNG, an
+  SVG file with its text as text, PostScript) the bar of such a sheet is whole.
 - **Modify does not follow a tick.** A pin the symbol already has keeps its tick, set or not,
   whatever the sheet's pin says; Modify names the pins that differ and the two cures.
 - **The property form writes the attribute on a line of its own** in the saved record, as it
@@ -151,9 +172,12 @@ so are the netlists of a sheet that holds a block whose symbol was made from a t
    for one, and which labels would follow a tick is a choice of its own. Not built.
 2. **The form of a text has no box yet:** there the attribute is typed by hand
    (`overbar=true`).
-3. **Two roads were not run on the machine this was built on:** the screen without cairo (the
-   vector font; its bar is drawn by the same code as the SVG file's vector font, which is
-   covered), and PostScript in the vector font, which no setting of a running xschem reaches.
+3. **Two roads have no row.** The screen of a build without cairo (the vector font; its bar
+   is drawn by the same code as the SVG file's vector font, which is covered) was built once
+   after the feature was written and looked at: the bar stands clear of the capitals, the
+   suite is green there with its `skip:` lines (pictures kept with the records of that
+   work). PostScript in the vector font, which no setting of a running xschem reaches, was
+   not run.
 
 ## Rows
 
@@ -171,8 +195,14 @@ so are the netlists of a sheet that holds a block whose symbol was made from a t
 - **N** the netlists, ticked against not ticked, five netlisters.
 - **Y** the symbol roads (also a tick on a line of its own), an instance of the block, a pin
   that owns its name in PostScript and SVG, the form of a symbol's pin (a pin that owns its
-  name, a pin whose name is a text; one undo), what Modify says both ways round and where
-  nothing differs, the netlists of a sheet that holds the block.
+  name, a pin whose name is a text; one undo), what Modify says both ways round, for one pin
+  and for several, and where nothing differs, the netlists of a sheet that holds the block.
+- **Z** the fit and the zoom, on a sheet whose four edges are ticked names and on one whose
+  top and left edge are the strip above a bar itself: Zoom full gives one view twice in a
+  row, from twenty steps out and from ten steps in; the SVG and the PostScript of the fitted
+  sheet are the same bytes after it; the wiring's box is the same at two zooms; a zoom moves
+  the strip side of the kept box to where a measure has it and leaves the three other sides;
+  the undo in memory.
 - **D** the bar as pixels of the window: two zooms and a sheet seen from far away, a label, a
   pin of each direction, the user's example, the bus, four rotations and both flips, the
   block's pins, each beside its twin with no tick; the box of a barred label and of a barred
@@ -182,7 +212,8 @@ so are the netlists of a sheet that holds a block whose symbol was made from a t
 - **F** the forms with real keys and a real pointer: the box ticked, remembered, taken off;
   the sheet as saved before and after; one `u`; the session's log given again in a second
   xschem ends with the same labels and pin; Add Pin by the keyboard alone; the form of a
-  symbol's pin with a real `q`, Tab to its box, the space bar and one `u`.
+  symbol's pin with a real `q`, Tab to its box, the space bar and one `u`; a label in hand by
+  `m`, the wheel, Escape, and the strips of the other labels' boxes.
 - A build without cairo prints `skip:` for the rows that read a text of the SVG file or the
   letters of the screen.
 
