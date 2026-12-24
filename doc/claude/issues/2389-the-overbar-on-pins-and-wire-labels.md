@@ -140,8 +140,12 @@ so are the netlists of a sheet that holds a block whose symbol was made from a t
   `... Selection Export`, and `xschem print png|svg|pdf|eps` with something selected, cut the
   picture at the selection. Where a barred name is in the selection the cut is made larger
   by its strip, as the strip is at the picture's own size and not at the window's zoom: the
-  bar is inside the picture with clear rows round it, and the picture is the same file
-  whatever zooms went before. Everything else that reads the extent of a selection
+  bar is inside the picture with clear rows round it, and for a selection made by a command
+  the picture is the same file whatever zooms went before (rows Q). Not held by a row: a
+  picture asked for by hand, the name picked by a click and the entry taken from the menu.
+  There the cut was seen to move by a pixel between zooms, for a name with no tick as well
+  and on the tree before this issue; what it follows is not established. Everything else
+  that reads the extent of a selection
   (`xschem get bbox_selected`, the point a selected group is turned or flipped round) reads
   it without the strip, as for the same name with no tick.
 - **A zoom step measures every barred name once,** on the screen or not, to bring its strip
