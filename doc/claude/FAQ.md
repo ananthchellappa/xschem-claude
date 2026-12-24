@@ -14,6 +14,17 @@ Newest entries on top.
 
 ---
 
+## Q115. Is there a key that deselects everything?
+
+- **Asked:** 2026-12-23 (the user, in the terminal)
+- **Project state:** branch `fluid-editing`, issue 2388 (`doc/claude/issues/2388-*.md`).
+
+Escape pressed twice quickly, where the setting `double_escape_deselects_ms` is above 0: the Cadence key file sets 400 (milliseconds), the stock session ships 0 (off).
+The second press must come within that time, in the same window, with nothing under way; it does what `xschem unselect_all` does and writes that line to the session log.
+One Escape alone stays what it was (it gives up what is under way and keeps the selection), and a key held down is no double press.
+
+---
+
 ## Q114. I found a size I like in the OP Analyzer. How does it get onto the schematic? And can I ask for an operating point without opening the window?
 
 - **Asked:** 2026-11-30 (the user's answers on the questions page, and a request in the terminal)

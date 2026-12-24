@@ -3905,8 +3905,11 @@ static int xschem_cmds_b(Tcl_Interp *interp, int argc, const char *argv[], int *
 static int xschem_cmds_c(Tcl_Interp *interp, int argc, const char *argv[], int *cmd_found)
 {
   int i;
-    /* callback win_path event mx my key button aux state
-     *   Invoke the callback event dispatcher with a software event */
+    /* callback win_path event mx my key button aux state [time]
+     *   Invoke the callback event dispatcher with a software event.
+     *   time: the X server's time of a key's press or release in milliseconds, as the
+     *   canvas's own bindings give it (%t); Escape's double press reads it (the setting
+     *   `double_escape_deselects_ms`). A key event without it is never part of one. */
     if(!strcmp(argv[1], "callback") )
     {
       if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
@@ -3925,6 +3928,9 @@ static int xschem_cmds_c(Tcl_Interp *interp, int argc, const char *argv[], int *
         int ev = atoi(argv[3]);
         int hand = (ev == KeyPress || ev == ButtonPress || ev == ButtonRelease || ev == -3);
         if(hand) tcleval("hand_mark_push");
+        /* issue 2388: a key event's own time, where the binding gave it */
+        callback_key_time((argc > 10 && (ev == KeyPress || ev == KeyRelease)) ?
+                          (unsigned long)atol(argv[10]) : 0UL);
         callback( argv[2], ev, atoi(argv[4]), atoi(argv[5]), (KeySym)atol(argv[6]),
                  atoi(argv[7]), atoi(argv[8]), atoi(argv[9]) );
         if(hand) tcleval("hand_mark_pop");

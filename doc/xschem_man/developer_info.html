@@ -600,8 +600,11 @@ C {verilog_timescale.sym} 1050 -100 0 0 {name=s1 timestep="1ns" precision="1ns" 
    all inside selected instances will be deleted </pre>
    <li><kbd>       build_colors</kbd></li><pre>
    Rebuild color palette using values of tcl vars dim_value and dim_bg </pre>
-   <li><kbd>       callback win_path event mx my key button aux state</kbd></li><pre>
-   Invoke the callback event dispatcher with a software event </pre>
+   <li><kbd>       callback win_path event mx my key button aux state [time]</kbd></li><pre>
+   Invoke the callback event dispatcher with a software event.
+   time: the X server's time of a key's press or release in milliseconds, as the
+   canvas's own bindings give it (%t); Escape's double press reads it (the setting
+   `double_escape_deselects_ms`). A key event without it is never part of one. </pre>
    <li><kbd>       case_insensitive 1|0</kbd></li><pre>
    Set case insensitive symbol lookup. Use only on case insensitive filesystems </pre>
    <li><kbd>       change_elem_order n</kbd></li><pre>

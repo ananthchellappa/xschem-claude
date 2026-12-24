@@ -8274,6 +8274,25 @@ startup_quiz::add escape-keeps-selection-live {
          && [P_has src/xschem.tcl {-text {Delete selection}}]
          && [P_default escape_deselects 0]}
 }
+startup_quiz::add escape-twice-deselects {
+  type mc  kind howto  topic {Escape and the selection}
+  q   {With the Cadence key file (or double_escape_deselects_ms set above 0), which key lets
+       the whole selection go?}
+  a   {{Escape pressed twice quickly}
+       {Escape pressed once}
+       {Escape held down for a second}
+       {BackSpace}}
+  ok  0
+  why {A second Escape within the setting's milliseconds (400 in the Cadence key file, 0 = off
+       as shipped), in the same window and with nothing under way, does what xschem
+       unselect_all does and writes that line to the session log. One Escape gives up what
+       is under way and keeps the selection; a key held down is no double press; BackSpace
+       goes back to the parent schematic (issue 2388).}
+  proof {[P_default double_escape_deselects_ms 0]
+         && [P_has src/cadence_style_rc {set double_escape_deselects_ms 400}]
+         && [P_has src/callback.c {static int double_esc_press(unsigned long t, int state)}]
+         && [P_has src/keys.help {BackSpace    Back to parent schematic}]}
+}
 
 # Issue 2304 (a topic of its own: Selection is at its cap, Wires has one place left).
 startup_quiz::add drag-out-and-back-gives-wire-ends-back {

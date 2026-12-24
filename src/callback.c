@@ -1277,6 +1277,89 @@ void escape_gesture(void) { escape_do(0, tclgetboolvar("escape_deselects")); }
 /* the same for the `u` key, which never dropped a selection: whatever escape_deselects says */
 void escape_gesture_keeping_selection(void) { escape_do(0, 0); }
 
+/* ISSUE 2388 -- A QUICK DOUBLE PRESS OF ESCAPE LETS THE WHOLE SELECTION GO. With the setting
+ * `double_escape_deselects_ms` above 0 (0 as shipped: nothing here is reached; the Cadence key
+ * file sets it), a press of Escape that comes within that many milliseconds after the press of
+ * Escape before it, in the same window, with nothing under way, does what Escape does and then
+ * what `xschem unselect_all` does: the selected objects and the selected pins are let go and
+ * the line `xschem unselect_all` is written to the session log, when something was selected
+ * before and nothing is after. The first press is Escape as it always was.
+ *
+ * THE TIMES ARE THE X SERVER'S, not this program's clock: the canvas's own bindings of a key's
+ * press and release hand the event's time on (set_bindings, xschem.tcl; the last word of
+ * `xschem callback`), so two presses read the same on a busy machine as on an idle one. A key
+ * event with no time (a script's `xschem callback` without that word, a key a form or the
+ * Waveforms window hands on) is never part of a double press and ends the pair before it.
+ *
+ * A KEY HELD DOWN IS NO DOUBLE PRESS. The server repeats a held key as a release and a press
+ * that carry ONE time, the first after its repeat delay and then one every repeat interval,
+ * which is shorter than any setting a hand would choose. So the second press counts only
+ * where a release of Escape was seen in this window after the first press AND that release
+ * is earlier than the second press by more than ESC_REPEAT_MS: a hand that lifts the key and
+ * presses it again leaves tens of milliseconds between the two, the server's repeat none. A
+ * server that repeats with no release between the presses fails the first half.
+ *
+ * NOTHING UNDER WAY is asked BEFORE this press does Escape's own work, since that work ends
+ * what is under way: no bit of ui_state beside SELECTION (a move or a copy, a thing in hand,
+ * a wire, a line or a shape begun, a selection rectangle, a tool or a click mode that waits),
+ * no descend that waits for its instance, no wire or line command that rests for the next
+ * click, no mouse button held, and a window that is not marked busy (a command of it being
+ * carried out, a box or a form that waits with the mark on the window, as the property forms
+ * wait). With any of them the press is Escape and no more;
+ * the press after it is asked the same way. A press that was the second of a double press
+ * ends its pair: a third quick press is a first press again and does nothing more.
+ * The Waveforms window has its own Escape and no selection of this kind: never there.
+ * Rows of tests/headless/test_double_esc_deselects_2388.tcl. */
+#define ESC_REPEAT_MS 5UL
+#define X_TIME_MASK 0xffffffffUL /* the server's time is 32 bits of milliseconds and wraps */
+static unsigned long key_time_given; /* of the key event `xschem callback` is handing on; 0: none */
+static struct {
+  Xschem_ctx *ctx;       /* the window of the last press of Escape (compared, never read through) */
+  unsigned long press;   /* its time; 0: none */
+  unsigned long release; /* the time of the release of Escape seen in that window after it */
+  int released;
+} esc_last;
+
+void callback_key_time(unsigned long t) { key_time_given = t & X_TIME_MASK; }
+
+static void double_esc_release(unsigned long t)
+{
+  if(!t || !esc_last.press || esc_last.ctx != xctx) return;
+  esc_last.released = 1;
+  esc_last.release = t;
+}
+
+/* 1 when this press of Escape is the second of a double press; notes the press either way */
+static int double_esc_press(unsigned long t, int state)
+{
+  const char *set = Tcl_GetVar(interp, "double_escape_deselects_ms", TCL_GLOBAL_ONLY);
+  unsigned long ms = (set && atoi(set) > 0) ? (unsigned long)atoi(set) : 0UL;
+  int twice = 0;
+  if(ms && t && xctx && !xctx->wave_viewer && esc_last.press && esc_last.ctx == xctx &&
+     ((t - esc_last.press) & X_TIME_MASK) <= ms &&
+     esc_last.released && ((t - esc_last.release) & X_TIME_MASK) > ESC_REPEAT_MS &&
+     xctx->semaphore < 2 && !(xctx->ui_state & ~SELECTION) &&
+     !(xctx->ui_state2 & MENUSTARTDESCEND) &&
+     !(xctx->last_command && tclgetboolvar("persistent_command")) &&
+     !(state & (Button1Mask | Button2Mask | Button3Mask))) twice = 1;
+  esc_last.ctx = xctx;
+  esc_last.press = twice ? 0UL : t; /* a pair is used up: the press after it is a first press */
+  esc_last.release = 0;
+  esc_last.released = 0;
+  return twice;
+}
+
+/* the second half of a double press, after Escape's own work: what `xschem unselect_all` does */
+static void double_esc_deselects(Xschem_ctx *own)
+{
+  int had;
+  if(!xctx || xctx != own) return;
+  had = (sel_marks_walk(4, NULL, NULL, NULL) || xctx->pin_sel_active) ? 1 : 0;
+  unselect_all(1);
+  if(had && !sel_marks_walk(4, NULL, NULL, NULL) && !xctx->pin_sel_active)
+    log_action("xschem unselect_all");
+}
+
 /* Leave any live (or menu-armed) wire/line DRAW, or the RESTING wire/line command mode, before a
  * modal PLACEMENT is armed on top of it
  * (issue 0240). Two modal gestures at once is not a usable state even when every flag is
@@ -9898,7 +9981,8 @@ static void standalone_group_transform(int what, double c_snap)
 static void handle_key_press(int event, KeySym key, int state, int rstate, int mx, int my,
                              int button, int aux, int infix_interface, int enable_stretch,
                              const char *win_path, double c_snap,
-                             int cadence_compat, int wire_draw_active, int snap_cursor)
+                             int cadence_compat, int wire_draw_active, int snap_cursor,
+                             unsigned long key_time)
 {
   /* `snap_cursor` no longer has a reader in this function: the only one was the Escape arm's
    * snap-cursor erase, which moved into escape_terminal() (issue 0245) and re-reads the Tcl
@@ -11423,7 +11507,13 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
       /* the whole body now lives in escape_terminal() (issue 0245), so a Tk form that seized
        * `.drw <Key-Escape>` can forward to it through `xschem escape` instead of swallowing
        * Escape whole. Behaviour here is unchanged. */
-      escape_terminal();
+      {
+        /* issue 2388: asked before Escape's own work, carried out after it */
+        Xschem_ctx *own = xctx;
+        int twice = double_esc_press(key_time, state);
+        escape_terminal();
+        if(twice) double_esc_deselects(own);
+      }
       break;
 
     case XK_Delete:
@@ -13258,7 +13348,11 @@ int callback(const char *win_path, int event, int mx, int my, KeySym key, int bu
                          ((xctx->ui_state2 & MENUSTARTWIRE) && (xctx->ui_state & MENUSTART)) ||
                          (persistent_command && (xctx->last_command & STARTWIRE));
   struct stat buf;
+  /* issue 2388: the time of this key event, taken here: an event carried out inside this one
+   * hands on its own */
+  unsigned long key_time = key_time_given;
 
+  key_time_given = 0;
   /* a key from another window's canvas while a waveform viewer is the current context:
    * see viewer_takes_foreign_key() above */
   if(viewer_takes_foreign_key(win_path, event, key, state)) return 0;
@@ -13495,13 +13589,14 @@ int callback(const char *win_path, int event, int mx, int my, KeySym key, int bu
    case KeyRelease:
      /* force clear (even if mouse pos not changed) */
      /* if(snap_cursor && (key == XK_Shift_L || key == XK_Shift_R) ) draw_snap_cursor(5); */
+     if(key == XK_Escape) double_esc_release(key_time); /* issue 2388 */
      break;
 
    case KeyPress:
      held_drag_key(key, state); /* issue 2304: a key in the middle of a held drag gives it up first */
      handle_key_press(event, key, state, rstate, mx, my, button, aux,
                       infix_interface, enable_stretch, win_path, c_snap,
-                      cadence_compat, wire_draw_active, snap_cursor);
+                      cadence_compat, wire_draw_active, snap_cursor, key_time);
      break;
 
    case ButtonPress:

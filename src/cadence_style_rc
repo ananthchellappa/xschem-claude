@@ -67,6 +67,13 @@ set use_cursor_for_selection 1
 # wire; Q on a selected pin shows its name/dir/net read-only. See
 # doc/claude/specs/pin_selection.md
 set en_pin_select 1
+# Esc pressed twice quickly lets the whole selection go (objects and pins), as the command
+# `xschem unselect_all` does. The figure is the time in milliseconds within which the second
+# press must follow the first, in the same window; with something under way (a move, a wire,
+# a thing in hand) the second press is a plain Esc. One Esc alone stays what it was: it gives
+# up what is under way and keeps the selection. A key held down is no double press.
+# A slower or a faster hand: another figure (e.g. 600, 250). To turn it off: set it to 0.
+set double_escape_deselects_ms 400
 
 # to get around not being able to zoom in with CTRL-scrollwheel, suggestion from SS:
 # didn't work :( Claude explained why

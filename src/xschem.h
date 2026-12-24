@@ -3824,6 +3824,7 @@ extern void abort_operation(int deselect);
 extern void escape_terminal(void);
 extern void escape_gesture(void); /* issue 2007: what Escape gives up, and no more */
 extern void escape_gesture_keeping_selection(void); /* issue 2007: the same for `u`: the selection stays */
+extern void callback_key_time(unsigned long t); /* issue 2388: the server's time of the key event handed on next */
 extern void placed_alone(void); /* issue 2006: a text and a screen grab drop the selection when they start */
 extern int paste_in_hand_given_up(void); /* issue 2005: Delete and Ctrl-x with a paste in hand */
 extern void enter_deselect_mode(void);

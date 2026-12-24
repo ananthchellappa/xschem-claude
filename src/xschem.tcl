@@ -26015,7 +26015,7 @@ global env has_x OS autofocus_mainwindow hi_descend_key
     #### test: show keybindings
     bind $topwin <KeyPress> "
       if {{%K} eq {Escape}} { destroy .ctxmenu }
-      xschem callback %W %T %x %y %N 0 0 %s"
+      xschem callback %W %T %x %y %N 0 0 %s %t"
     # Command palette (UI layer): more-specific binding pre-empts the generic
     # <KeyPress> above, so this never reaches the C keysym dispatcher.
     bind $topwin <Control-Shift-Key-P> "command_palette $parent; break"
@@ -26028,7 +26028,9 @@ global env has_x OS autofocus_mainwindow hi_descend_key
     # (Phase-2 per-key Tcl accelerators were retired at 3d.5a/b: every key goes
     # through the generic <KeyPress> -> C input-binding table; remap via
     # `xschem bind` or keybindings.csv.)
-    bind $topwin <KeyRelease> "xschem callback %W %T %x %y %N 0 0 %s"
+    # (the last word of this binding and of <KeyPress> above is the X server's time of the
+    # event: Escape's double press reads it, double_escape_deselects_ms)
+    bind $topwin <KeyRelease> "xschem callback %W %T %x %y %N 0 0 %s %t"
     # A key typed here while a waveform viewer's context is the current one and
     # the pointer rests in that viewer is the viewer's, whatever this canvas
     # binds for it: a binding tag placed before the canvas's own asks first
@@ -30472,6 +30474,11 @@ set_ne persistent_command 0
 # `xschem unselect_all`, so a user can bind ESC to redraw+deselect either by setting
 # this to 1 or by binding ESC to `xschem unselect_all` in a custom rc.
 set_ne escape_deselects 0
+# A quick double press of ESC lets the whole selection go: the time in milliseconds within
+# which a second press of ESC, in the same window and with nothing under way, also does what
+# `xschem unselect_all` does (and writes that line to the session log). 0 => off: every ESC
+# is as above. A key held down is no double press. src/cadence_style_rc sets 400.
+set_ne double_escape_deselects_ms 0
 set_ne intuitive_interface 1
 set_ne use_cursor_for_selection 0
 set_ne autotrim_wires 0

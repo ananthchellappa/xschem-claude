@@ -6,6 +6,7 @@
 # Items of `run`, carried out in order:  t:<text> (typed, 4 ms a key)  k:<keysym>  w:<ms> (wait)
 #   m:<x>,<y> (the pointer to a place of the screen)  b:<n> (button n pressed and released)
 #   bd:<n> (button n pressed and held)  bu:<n> (button n let go): a drag is bd, m ..., bu.
+#   kd:<keysym> (a key pressed and held: the server repeats it)  ku:<keysym> (that key let go)
 # Used by rows of tests/headless that say "a real key"; a row prints `skip:` where `probe` fails
 # (no python3, no libXtst, no XTEST on the server, a display that is not an Xvfb of this machine).
 # Opens the display it is given, nothing else, and that one only when an Xvfb of this machine serves it.
@@ -77,6 +78,8 @@ elif what == 'run':
         if kind == 't': typed(arg)
         elif kind == 'k': chord(arg)
         elif kind == 'w': time.sleep(int(arg) / 1000.0)
+        elif kind == 'kd': press(kc(arg)[0], True)
+        elif kind == 'ku': press(kc(arg)[0], False)
         elif kind == 'm':
             px, _, py = arg.partition(','); t.XTestFakeMotionEvent(d, -1, int(px), int(py), 0); x.XSync(d, 0)
         elif kind == 'b':

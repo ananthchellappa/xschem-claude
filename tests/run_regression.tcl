@@ -697,6 +697,7 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
                  "headless/test_client_switch_that_does_not_arrive_2376" \
                  "headless/test_port_message_runs_once_2387" \
                  "headless/test_own_symbols_through_the_registry_2384" \
+                 "headless/test_double_esc_deselects_2388" \
                  "headless/test_stdin_tcp_log" \
                  "headless/test_no_untitled_litter"]
 ## `headless/test_undo_move_keep_selection` IS IN BOTH LISTS (issue 2275; the check is of
@@ -2683,6 +2684,7 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                  "headless/test_client_switch_that_does_not_arrive_2376" \
                  "headless/test_port_message_runs_once_2387" \
                  "headless/test_own_symbols_through_the_registry_2384" \
+                 "headless/test_double_esc_deselects_2388" \
                  "headless/test_stdin_tcp_log" \
                  "headless/test_no_untitled_litter"]
 ## `headless/test_undo_move_keep_selection` IS ALSO IN `hcases` (issue 2275; see the note

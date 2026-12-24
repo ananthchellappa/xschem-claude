@@ -2065,6 +2065,16 @@ fullscreen <window>` acted on the current window whatever name it was given.
   event redrew the sheet in that one regression was not found. The proof of such a row has two halves: the
   write forced from outside the call (the old row red, the new one green) and the defect put back inside
   the call (the new row red).
+- **A rule about the time between two keys is tested on the X server's times, and two rows are closer
+  together than the rule's time** (issue 2388, the double press of Escape). The canvas's bindings hand a
+  key event's own time (`%t`) to the engine as the last word of `xschem callback`; a row gives that word
+  itself (`xschem callback .drw 2 <x> <y> 65307 0 0 0 <ms>`, event 3 for the release) and is then exact
+  on every arm, with no wait. A REAL key held down (`real_keys.py`, items `kd:` and `ku:`) is repeated by
+  the server as a release and a press that carry one time. A row with real keys reads the times the
+  canvas was handed (a binding tag ahead of the canvas's own) and says them in its name or its `skip:`
+  line: the helper's wait is the wall clock's, the rule reads the server's. And the last press of one
+  row and the first press of the next are a pair unless something ends it: the first tries were red in
+  three rows whose own keys were right. Start every case with a key that carries no time.
 
 ## 4. `xschem` command and data traps
 
