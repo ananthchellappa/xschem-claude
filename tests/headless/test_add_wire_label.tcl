@@ -458,10 +458,18 @@ check "0241 H6 control: plain move intact" [expr {[xschem get wires]==2 && [xsch
 #       "narrowing" delete objects the UNNARROWED code left standing -- silently, since
 #       set_modify(save) restores the clean flag. Measured before the filter: 3 stretch-selected
 #       wires + `net_label 0` + `w` -> 0 wires. Found by the adversarial review of the 0241 fix.
-#       The arm used here is `net_label 0` with lab_wire.sym made unresolvable, because
-#       place_symbol() then bails BEFORE its own unselect_all() while place_net_label() arms
-#       anyway -- the same "arm keeps the user's pre-existing selection" state the `t` /
-#       context-menu-6 / screen-grab arms are in by design and that no headless path can reach.
+#       The arm these rows were written on was `net_label 0` with lab_wire.sym made
+#       unresolvable: place_symbol() then bailed BEFORE its own unselect_all() while
+#       place_net_label() armed anyway -- the same "arm keeps the user's pre-existing selection"
+#       state the `t` / context-menu-6 / screen-grab arms are in by design and that no headless
+#       path can reach.
+#       ISSUE 2384 TOOK THAT ARM AWAY, AND IT WAS A FAULT: a label whose symbol is found
+#       nowhere now does nothing and says why (place_net_label(), src/actions.c), where it used
+#       to take whatever was selected into the hand, so that Escape deleted a selected block.
+#       The rows below hold what the same road gives now: nothing is armed, the partial
+#       selection is as it was, and the three wires stand through `w` and through Escape. The
+#       filter of select_placement_preview() itself is no longer driven by a row here: no
+#       command a script can give keeps a pre-existing selection under a placement any more.
 rename find_file_first find_file_first_orig0241
 proc find_file_first {f {paths {}} {maxdepth -1}} { return "" }
 set saved_stretch [xschem get enable_stretch]
@@ -479,8 +487,9 @@ xschem delete
 check "0241 H7 control: plain delete no-op" [xschem get wires] 3
 xschem unselect_all
 xschem select_inside -10 -10 10 210
-xschem net_label 0                           ;# arms with the partial selection still live
-check "0241 H7 partial: armed"             [placing_any0241] 1
+xschem net_label 0                           ;# issue 2384: the label's symbol is found nowhere
+check "0241 H7 partial: nothing is armed (issue 2384)" [placing_any0241] 0
+check "0241 H7 partial: the three are still grabbed (issue 2384)" [xschem get lastsel] 3
 xschem wire gui
 check "0241 H7 partial: wires survive"     [xschem get wires] 3
 xschem abort_operation ; xschem abort_operation

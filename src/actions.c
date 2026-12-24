@@ -3759,7 +3759,12 @@ static void lab_orient(double dx, double dy, short *rot, short *flip)
  * net-label "flag" at the far end, oriented so its text reads outward (§4). All targets share one
  * size S + stub length L (compute_pin_stub_sizing). The label net name is
  * [instname_ if inst_prefix][prefix]<pinname>[suffix] (prefix/suffix may be "" ). ONE undo covers
- * the whole operation. Returns the number of stubs added. See doc/claude/specs/wire_stub_netlabel.md. */
+ * the whole operation. Returns the number of stubs added. See doc/claude/specs/wire_stub_netlabel.md.
+ * Issue 2384: -1 where there were stubs to make and the label's symbol was found nowhere
+ * (own_symbol_path, xschem.tcl): nothing is made, no undo step is pushed, and the sentence
+ * that names the file and the cure has been said. The Space key then does not pan
+ * (act_add_pin_stubs(), callback.c) and the command writes no live line (the add_pin_stubs
+ * arms of scheduler.c). */
 int add_pin_stubs(const char *prefix, const char *suffix, int inst_prefix)
 {
   Pin_stub_target *t = NULL;
@@ -3775,8 +3780,8 @@ int add_pin_stubs(const char *prefix, const char *suffix, int inst_prefix)
   nt = collect_pin_stub_targets(&t);
   if(nt <= 0) { my_free(_ALLOC_ID_, &t); return 0; }
   if(!compute_pin_stub_sizing(t, nt, &sz)) { my_free(_ALLOC_ID_, &t); return 0; }
-  lp = tcleval("find_file_first lab_pin.sym");           /* copy before place_symbol's tcleval */
-  if(!lp || !lp[0]) { my_free(_ALLOC_ID_, &t); return 0; }
+  lp = tcleval("own_symbol_path lab_pin.sym {Add pin stubs + labels}"); /* copy before place_symbol's tcleval */
+  if(!lp || !lp[0]) { my_free(_ALLOC_ID_, &t); return -1; } /* issue 2384: said; nothing is made */
   my_strdup(_ALLOC_ID_, &lab_sym, lp);
   my_snprintf(szbuf, S(szbuf), "%g", sz.size);
   xctx->push_undo();
@@ -4761,9 +4766,15 @@ void attach_labels_to_inst(int interactive) /*  offloaded from callback.c 201710
   int use_label_prefix;
   int found=0;
 
-  my_strdup(_ALLOC_ID_, &symname_pin, tcleval("find_file_first lab_pin.sym"));
-  my_strdup(_ALLOC_ID_, &symname_wire, tcleval("find_file_first lab_wire.sym"));
-  my_strdup(_ALLOC_ID_, &symname_show, tcleval("find_file_first lab_show.sym"));
+  /* issue 2384: the three labels are the editor's own symbols (own_symbol_path, xschem.tcl).
+   * The first one that is found nowhere is said, with the file and the cure, and the others
+   * are not asked: one sentence, and nothing is attached. */
+  my_strdup(_ALLOC_ID_, &symname_pin,
+            tcleval("own_symbol_path lab_pin.sym {Attach net labels to component instance}"));
+  if(symname_pin) my_strdup(_ALLOC_ID_, &symname_wire,
+            tcleval("own_symbol_path lab_wire.sym {Attach net labels to component instance}"));
+  if(symname_wire) my_strdup(_ALLOC_ID_, &symname_show,
+            tcleval("own_symbol_path lab_show.sym {Attach net labels to component instance}"));
   if(symname_pin && symname_wire && symname_show) {
     rebuild_selected_array();
     k = xctx->lastsel;
@@ -4896,8 +4907,8 @@ void attach_labels_to_inst(int interactive) /*  offloaded from callback.c 201710
       bbox(END , 0.0 , 0.0 , 0.0 , 0.0);
     }
   } else {
-    fprintf(errfp, "attach_labels_to_inst(): location of schematic labels not found\n");
-    tcleval("alert_ {attach_labels_to_inst(): location of schematic labels not found} {}");
+    /* issue 2384: said by own_symbol_path above, in the Command window and on the status line */
+    dbg(1, "attach_labels_to_inst(): location of schematic labels not found\n");
   }
   /* if hilights are present in schematic propagate to new added labels */
   if(xctx->hilight_nets) {
@@ -4925,6 +4936,36 @@ void delete_files(void)
 
 void place_net_label(int type)
 {
+  /* issue 2384: THE LABEL'S SYMBOL IS ASKED FIRST, AND A PLACEMENT THAT PLACED NOTHING TAKES
+   * NOTHING IN HAND. The symbol is one of the editor's own (own_symbol_path, xschem.tcl: the
+   * library `devices` of the registry where there is one, then the walk of the library path).
+   * Found nowhere, the command does nothing at all: no wire, shape, placement or paste under
+   * way is ended, nothing is unselected, and the sentence that names the file and the cure has
+   * been said. It used to go on: place_symbol() placed nothing and left the selection as it
+   * was, and the move started below took THAT selection into the hand as if it were the label
+   * (a block selected, Symbol > `Place net wire label`: the block rode the pointer, and Escape
+   * deleted it). The same held for every other way place_symbol() places nothing (a symbol
+   * view) and for a type that names no label: the move is started only for an instance that
+   * was placed. */
+  static const char *const own[4] = {
+    "own_symbol_path lab_wire.sym {Place net wire label}",
+    "own_symbol_path lab_pin.sym {Place net pin label}",
+    "own_symbol_path ipin.sym {Place schematic input port}",
+    "own_symbol_path opin.sym {Place schematic output port}" };
+  char lab[PATH_MAX];
+  if(type < 0 || type > 3) return;
+  /* a symbol view takes no instance (place_symbol() places none there): nothing is asked,
+   * ended or taken in hand, as `xschem add_sch_pin` and `xschem add_wire_label` decline there */
+  if(editing_symbol_view()) return;
+  /* copied out of the Tcl result before the calls below write theirs */
+  my_strncpy(lab, tcleval(own[type]), S(lab));
+  if(!lab[0]) {
+    /* nothing was placed: the wrapper of the press is told, as every door that did nothing
+     * tells it (door_press_declined, xschem.tcl), so that a line typed in the Command window
+     * becomes its comment and no live line asks for the label when the log is given again */
+    tcleval("catch {door_press_declined {xschem net_label}}");
+    return;
+  }
   /* phase 2 of doc/claude/suggestions/plan_modal_gesture_exclusion.md (issue 0247) -- see
    * leave_wire_draw_for() in scheduler.c for the rule and why it is not optional. ONE call here
    * covers every route to a net-label placement: Alt+Shift+L (type 0), Ctrl+P (2),
@@ -4946,19 +4987,8 @@ void place_net_label(int type)
    * after leave_placement_for(): the two share xctx->preview_sel (abort_pending_merge(),
    * callback.c). */
   leave_merge_for("Net label");
-  if(type == 1) {
-      const char *lab = tcleval("find_file_first lab_pin.sym");
-      place_symbol(-1, lab, xctx->mousex_snap, xctx->mousey_snap, 0, 0, NULL, 4, 1, 1/*to_push_undo*/);
-  } else if(type == 0) {
-      const char *lab = tcleval("find_file_first lab_wire.sym");
-      place_symbol(-1, lab, xctx->mousex_snap, xctx->mousey_snap, 0, 0, NULL, 4, 1, 1/*to_push_undo*/);
-  } else if(type == 2) {
-      const char *lab = tcleval("find_file_first ipin.sym");
-      place_symbol(-1, lab, xctx->mousex_snap, xctx->mousey_snap, 0, 0, NULL, 4, 1, 1/*to_push_undo*/);
-  } else if(type == 3) {
-      const char *lab = tcleval("find_file_first opin.sym");
-      place_symbol(-1, lab, xctx->mousex_snap, xctx->mousey_snap, 0, 0, NULL, 4, 1, 1/*to_push_undo*/);
-  }
+  if(!place_symbol(-1, lab, xctx->mousex_snap, xctx->mousey_snap, 0, 0, NULL, 4, 1, 1/*to_push_undo*/))
+    return; /* nothing was placed: nothing is taken in hand */
   move_objects(START,0,0,0);
   stamp_placement_preview();   /* issue 0241 -- see stamp_placement_preview() in select.c */
   xctx->ui_state |= START_SYMPIN;
@@ -4971,6 +5001,31 @@ void place_net_label(int type)
  * The port's net name is its lab= property; "name=p1" lets new_prop_string uniquify the refdes.
  * to_push_undo is 0: the modeless `add_sch_pin -place` driver manages one undo baseline across
  * the per-keystroke re-arms itself. Returns place_symbol()'s result (1 placed, 0 not). */
+/* issue 2384: the lookup of the symbol a schematic pin of direction `dir` is an instance of,
+ * one of the editor's own (own_symbol_path, xschem.tcl: the registry's library `devices`
+ * first, then the walk of the library path; found nowhere, it says the sentence). */
+static const char *sch_pin_symbol_ask(const char *dir)
+{
+  if(!dir || !dir[0]) dir = "inout";
+  if(!strcmp(dir, "in"))  return "own_symbol_path ipin.sym {Add Pin}";
+  if(!strcmp(dir, "out")) return "own_symbol_path opin.sym {Add Pin}";
+  return "own_symbol_path iopin.sym {Add Pin}";
+}
+/* issue 2384: asked by `xschem add_sch_pin -place` and `xschem add_wire_label -place` BEFORE
+ * they end what is under way, let the selection go and push their undo step: 1 where the
+ * symbol of the pin (of direction `dir`) or of the wire label is found. 0: it is found
+ * nowhere, the sentence has been said, and the command does nothing. */
+int sch_pin_symbol_found(const char *dir)
+{
+  const char *r = tcleval(sch_pin_symbol_ask(dir));
+  return r && r[0];
+}
+int wire_label_symbol_found(void)
+{
+  const char *r = tcleval("own_symbol_path lab_pin.sym {Add Wire Label}");
+  return r && r[0];
+}
+
 int place_sch_pin(const char *name, const char *dir)
 {
   char symbuf[PATH_MAX];
@@ -4980,9 +5035,7 @@ int place_sch_pin(const char *name, const char *dir)
   if(!xctx) return 0;
   if(!name) name = "";
   if(!dir || !dir[0]) dir = "inout";
-  if(!strcmp(dir, "in"))       symcmd = "find_file_first ipin.sym";
-  else if(!strcmp(dir, "out")) symcmd = "find_file_first opin.sym";
-  else                         symcmd = "find_file_first iopin.sym";
+  symcmd = sch_pin_symbol_ask(dir); /* issue 2384 */
   /* copy the resolved path out of the volatile Tcl result BEFORE place_symbol runs its own
    * tclevals (abs_sym_path/is_xschem_file), which would clobber it. */
   my_strncpy(symbuf, tcleval(symcmd), S(symbuf));
@@ -5009,7 +5062,7 @@ int place_wire_label(const char *name, int vjust)
   if(!name) name = "";
   /* copy the resolved path out of the volatile Tcl result BEFORE place_symbol runs its own
    * tclevals (abs_sym_path/is_xschem_file), which would clobber it. */
-  my_strncpy(symbuf, tcleval("find_file_first lab_pin.sym"), S(symbuf));
+  my_strncpy(symbuf, tcleval("own_symbol_path lab_pin.sym {Add Wire Label}"), S(symbuf)); /* issue 2384 */
   /* issue 1623: `vjust=1` is the per-instance DISPLAY flag read by sym_text_vstack() (draw.c);
    * lab= itself stays the canonical comma list, never a newline. Written HERE rather than from
    * Tcl after placement because the modeless form re-issues `-place` on every keystroke and

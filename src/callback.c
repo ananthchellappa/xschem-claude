@@ -8021,14 +8021,23 @@ static int act_pan(const ActionEvent *e) { start_pan_at(e->mx, e->my); return 1;
  *   - a selection with nothing stubbable (e.g. only a wire, or all pins already wired),
  *     a read-only view, or symbol mode  -> add_pin_stubs returns 0 without mutating, so
  *     decline (SPACE pans -- no dead key, no modal read-only dialog)
+ *   - there were stubs to make and the label's symbol was found nowhere -> consume: the
+ *     sentence was said, nothing is made and nothing pans (issue 2384)
  *   - otherwise it stubbed -> consume (add_pin_stubs already did the one undo + draw). */
 static int act_add_pin_stubs(const ActionEvent *e)
 {
+  int r;
   (void)e;
   if(xctx->ui_state & (STARTMOVE | STARTWIRE | STARTLINE)) return 0;
   rebuild_selected_array();
   if(xctx->lastsel == 0) return 0;
-  return add_pin_stubs("", "", 0) > 0 ? 1 : 0;
+  /* issue 2384: -1 is "there were stubs to make and the label's symbol was found nowhere":
+   * the sentence has been said, so the key is taken (no pan starts under a selection whose
+   * stubs were asked for), nothing was made, and no line of the action goes into the session
+   * log (the dispatch is told that the line is taken care of). */
+  r = add_pin_stubs("", "", 0);
+  if(r < 0) { actionlog_cmd_logged = 1; return 1; }
+  return r > 0 ? 1 : 0;
 }
 
 /* select.same_net_by_label: select the whole LOGICAL net under the pointer --

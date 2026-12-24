@@ -409,10 +409,13 @@ group W {
         }
         # kind, the sheet, the start, the last line's pattern, the lines the log gains without
         # a selection before (with one: one more, the click's), what the session ends with
+        # (the net label's line is matched as `*lab_wire*`: this session has a registry that
+        # defines the library `devices`, and since issue 2384 the editor's own symbols are
+        # named through it, `devices/lab_wire`, where the walk named the file `lab_wire.sym`)
         set KINDS {
             text-key      bench {pl_hover 620 -280 ; pl_key 116}        {xschem text 640 -260 0 0 hello2303 {} 0.4 1 selected} 1 {{text hello2303}}
             symbol-key    bench {pl_hover 620 -280 ; pl_key 73 1}       {xschem instance *blk.sym 640 -260 0 0 * selected} 1 {{inst x2}}
-            label-key     bench {pl_hover 620 -280 ; pl_key 76 9}       {xschem instance *lab_wire.sym 640 -260 0 0 * selected} 1 {{inst p1}}
+            label-key     bench {pl_hover 620 -280 ; pl_key 76 9}       {xschem instance *lab_wire* 640 -260 0 0 * selected} 1 {{inst p1}}
             text-typed    bench {typed2303 {xschem place_text}}         {xschem text 640 -260 0 0 hello2303 {} 0.4 1 selected} 3 {{text hello2303}}
             symbol-typed  bench {typed2303 {xschem place_symbol colib/blk.sym}} {xschem instance *blk.sym 640 -260 0 0 * selected} 3 {{inst x2}}
             schpin-typed  bench {typed2303 {xschem add_sch_pin -place}} {xschem instance * 640 -260 0 0 * selected} 3 {{inst p1}}
@@ -446,8 +449,8 @@ group W {
             lassign [parts $r] lines sess more
             set ok [same $r]
             if {!$ok} { puts "FAIL-why: A2303-W label on a wire $variant: [why $r]" }
-            check "W-user-label-on-wire-$variant ([expr {$variant eq {sel} ? {RD clicked first} : {nothing selected}}]; a net label by its key, put down on V1's upper wire at 0 -60): the put-down's line is `xschem instance *lab_wire.sym 0 -60 0 0 * selected`, the log gained [expr {1 + $extra}] line(s), the session ends with the label alone selected; the lines given again here and in a fresh xschem end as the session did (the wires too), and so do the Delete key, `u`, `u`, `U` after them" \
-                [list [string match {xschem instance *lab_wire.sym 0 -60 0 0 * selected} [lindex $lines end]] [llength $lines] [dict get $sess sel] $ok] \
+            check "W-user-label-on-wire-$variant ([expr {$variant eq {sel} ? {RD clicked first} : {nothing selected}}]; a net label by its key, put down on V1's upper wire at 0 -60): the put-down's line is `xschem instance *lab_wire* 0 -60 0 0 * selected`, the log gained [expr {1 + $extra}] line(s), the session ends with the label alone selected; the lines given again here and in a fresh xschem end as the session did (the wires too), and so do the Delete key, `u`, `u`, `U` after them" \
+                [list [string match {xschem instance *lab_wire* 0 -60 0 0 * selected} [lindex $lines end]] [llength $lines] [dict get $sess sel] $ok] \
                 [list 1 [expr {1 + $extra}] {{inst p1}} 1]
             tidy2303
         }

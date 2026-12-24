@@ -952,6 +952,11 @@ static int armed_tool_given_up(void)
   return done;
 }
 
+/* issue 2384: 1 between the add_pin_stubs arm of run_core() and the add_pin_stubs arm of
+ * core_log_action() where the stubs were not made because the label's symbol was found
+ * nowhere (add_pin_stubs() answered -1). Written by the first at every call. */
+static int pin_stubs_no_symbol = 0;
+
 static int run_core(const char *verb, int argc, const char *argv[])
 {
   (void)argc; (void)argv;
@@ -1761,7 +1766,9 @@ static int run_core(const char *verb, int argc, const char *argv[])
       else if(!strcmp(argv[i], "-suffix") && i + 1 < argc) suffix = argv[++i];
       else if(!strcmp(argv[i], "-inst-prefix") || !strcmp(argv[i], "-inst_prefix")) inst_prefix = 1;
     }
-    add_pin_stubs(prefix, suffix, inst_prefix);
+    /* issue 2384: where the label's symbol was found nowhere nothing was made, and the core
+     * said why: the log arm writes no live line for it (pin_stubs_no_symbol) */
+    pin_stubs_no_symbol = add_pin_stubs(prefix, suffix, inst_prefix) < 0;
     return TCL_OK;
   }
   else if(!strcmp(verb, "check_unique_names")) {
@@ -2260,12 +2267,24 @@ static void core_log_action(const char *verb, int argc, const char *argv[])
      * replayable line (the §30 floaters property); the old `if(added>0)` suppression is dropped. At
      * argc==2 (bare verb) the loop copies nothing and this logs `xschem add_pin_stubs`. C89: decls at
      * block top. */
-    const char **aps = my_malloc(_ALLOC_ID_, (size_t)argc * sizeof(char *));
-    int j;
-    aps[0] = "xschem"; aps[1] = verb;
-    for(j = 2; j < argc; j++) aps[j] = argv[j];
-    log_action_argv(argc, aps);
-    my_free(_ALLOC_ID_, &aps);
+    if(pin_stubs_no_symbol) {
+      /* issue 2384: THE STUBS THAT WERE NOT MADE FOR WANT OF THE LABEL'S SYMBOL ARE NO LIVE
+       * LINE. Given again in a session that finds the symbol, the line would make stubs the
+       * session never had. The wrapper of the press is told that the door did nothing, as
+       * every door tells it (door_press_declined, xschem.tcl): the menu's entry leaves the
+       * comment `# declined: xschem add_pin_stubs`, a line typed in the Command window becomes
+       * its comment, a script writes nothing. Every other call that adds nothing (nothing
+       * selected, nothing to stub) is written as before. */
+      pin_stubs_no_symbol = 0;
+      tcleval("catch {door_press_declined {xschem add_pin_stubs}}");
+    } else {
+      const char **aps = my_malloc(_ALLOC_ID_, (size_t)argc * sizeof(char *));
+      int j;
+      aps[0] = "xschem"; aps[1] = verb;
+      for(j = 2; j < argc; j++) aps[j] = argv[j];
+      log_action_argv(argc, aps);
+      my_free(_ALLOC_ID_, &aps);
+    }
   } else if(!strcmp(verb, "check_unique_names")) {
     /* atom 26: FIXED literal -- only "1" ever crosses the boundary (the branch delegates solely
      * argv[2]=="1"; the Ctrl+# key passes a literal "1"), and the OLD branch log canonicalized
@@ -2952,6 +2971,10 @@ static int xschem_cmds_a(Tcl_Interp *interp, int argc, const char *argv[], int *
       if(argc == 3 && !strcmp(argv[2], "-place")) {
         const char *nm = tclgetvar("pin_new_name");
         const char *dr = tclgetvar("pin_new_dir");
+        /* issue 2384: the pin's symbol is asked BEFORE anything under way is ended, the
+         * selection is let go or the undo step is pushed. Found nowhere, the sentence has been
+         * said (own_symbol_path, xschem.tcl) and nothing at all is done. */
+        if(!sch_pin_symbol_found(dr)) { Tcl_ResetResult(interp); return TCL_OK; }
         leave_wire_draw_for("Add Pin");   /* issue 0243 F1 -- see leave_wire_draw_for() */
         leave_shape_draw_for("Add Pin");   /* issue 0269 -- phase 3, the SHAPE twin: see leave_shape_draw_for() (callback.c) */
         leave_merge_for("Add Pin");       /* issue 0265 -- see the add_symbol_pin twin above for
@@ -3035,6 +3058,13 @@ static int xschem_cmds_a(Tcl_Interp *interp, int argc, const char *argv[], int *
        * open over a symbol view does not push a no-op undo baseline + wipe the selection on every
        * keystroke (add_wire_label.md). Also declines the bare form-open there. */
       if(editing_symbol_view()) { Tcl_ResetResult(interp); return TCL_OK; }
+      /* issue 2384: the label's symbol is asked BEFORE anything under way is ended, the
+       * selection is let go or the undo step is pushed. Found nowhere, the sentence has been
+       * said (own_symbol_path, xschem.tcl) and nothing at all is done. */
+      if(argc >= 3 && !strcmp(argv[2], "-place") && !wire_label_symbol_found()) {
+        Tcl_ResetResult(interp);
+        return TCL_OK;
+      }
       /* issue 0240: `l` pressed WITHOUT first leaving wire-draw mode armed two modal placement
        * gestures at once -- and with STARTWIRE live every click feeds the wire, so the label
        * could never be dropped (callback.c:2872 is tested before :2927) and one ESC then left

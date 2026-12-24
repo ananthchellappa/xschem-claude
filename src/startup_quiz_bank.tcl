@@ -11097,3 +11097,21 @@ startup_quiz::add editor-asked-again-says-which-text {
          && [P_body ::editdata {wm deiconify $window}]
          && [P_body ::editdata_other_text_say {close it with OK or Cancel, then ask again.}]}
 }
+
+# issue 2384: the editor's own symbols are asked of the library registry first; one that is
+# found nowhere places nothing and says why.
+startup_quiz::add own-symbols-through-the-registry {
+  type tf  kind myth  topic {Labels and pins}
+  q   {Your libraries come from a library.defs file alone, and you start xschem in a folder
+       that holds no symbols. Space on a selected instance then finds no label symbol, so it
+       pans the sheet.}
+  ok  false
+  why {The editor's own symbols (the net labels, the pins, the launcher) are asked of the
+       library 'devices' of your library.defs first: the stubs are made and saved as
+       devices/lab_pin. If the file is found nowhere, nothing is placed and one sentence in
+       the Command window and on the status line names the file and the setting to change
+       (issue 2384).}
+  proof {[P_proc ::own_symbol_path] && [P_body ::own_symbol_path {abs_sym_path devices/$name}]
+         && [P_has src/actions.c {own_symbol_path lab_pin.sym {Add pin stubs + labels}}]
+         && [P_body ::own_symbol_missing_say {DEFINE devices in library.defs}]}
+}

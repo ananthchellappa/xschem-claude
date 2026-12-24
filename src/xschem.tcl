@@ -6269,8 +6269,24 @@ proc select_inst {fullinst {redraw 1 } } {
   if {$res} {return $inst} else { return {} }
 }
 
+## Issue 2384: the command of Simulation > Graphs > `Add waveform reload launcher`. The
+## launcher's symbol is one of the editor's own (own_symbol_path); found nowhere, nothing is
+## asked of the placement, the sentence says why, and the session log gets no live line.
+proc place_reload_launcher {} {
+  set own [own_symbol_path launcher.sym {Add waveform reload launcher}]
+  if {$own eq {}} {
+    ## nothing was placed: the wrapper of the press is told, as every door that did nothing
+    ## tells it (the menu's entry leaves `# declined: place_reload_launcher`, no live line)
+    catch {door_press_declined place_reload_launcher}
+    return
+  }
+  xschem place_symbol $own "name=h5\ndescr=\"load waves\"
+tclcommand=\"xschem raw_read \$netlist_dir/[file tail [file rootname [xschem get current_name]]].raw tran\"
+"
+}
+
 proc pin_label {} {
-  return [rel_sym_path [find_file_first lab_pin.sym]]
+  return [rel_sym_path [own_symbol_path lab_pin.sym {Reroute}]] ;# issue 2384
 }
 
 ## given a hierarchical net name x1.xamp.netname go down in the hierarchy and
@@ -6360,7 +6376,10 @@ proc reroute_net {old new} {
     set instname [lindex $i 0]
     set x  [expr {[lindex $i 2] - 10}]
     set y  [expr {[lindex $i 3] - 10}]
-    xschem instance [pin_label] $x $y 0 0 [list name=l1 lab=$new_nopath]
+    ## issue 2384: the label's symbol is asked once for the whole list (a symbol found
+    ## nowhere is said once, not once a device)
+    if {![info exists lab]} { set lab [pin_label] }
+    xschem instance $lab $x $y 0 0 [list name=l1 lab=$new_nopath]
     xschem select instance $instname
   }
   xschem hilight_netname $new_nopath
@@ -13904,7 +13923,10 @@ proc create_pins {} {
   regsub -all {<} $tctx::retval {[} tctx::retval
   regsub -all {>} $tctx::retval {]} tctx::retval
   set lines [split $tctx::retval \n]
-  set dirprefix [file dirname [rel_sym_path [find_file_first ipin.sym]]]
+  ## issue 2384: the pins' symbols are the editor's own; found nowhere, nothing is pasted
+  set own [own_symbol_path ipin.sym {Create pins from highlight nets}]
+  if {$own eq {}} { return }
+  set dirprefix [file dirname [rel_sym_path $own]]
   if {$dirprefix == {.}} { set dirprefix {}} else {append dirprefix {/}}
 
   # viewdata $tctx::retval
@@ -14032,7 +14054,10 @@ proc add_lab_no_prefix {} {
   global env USER_CONF_DIR
   global filetmp
 
-  set dirprefix [file dirname [rel_sym_path [find_file_first ipin.sym]]]
+  ## issue 2384: the labels' symbol is the editor's own; found nowhere, nothing is merged
+  set own [own_symbol_path ipin.sym {Create labels from highlight nets}]
+  if {$own eq {}} { return }
+  set dirprefix [file dirname [rel_sym_path $own]]
   if {$dirprefix == {.}} { set dirprefix {}} else {append dirprefix {/}}
   set tctx::retval [ read_data_nonewline $filetmp ]
   regsub -all {<} $tctx::retval {[} tctx::retval
@@ -14054,7 +14079,10 @@ proc add_lab_prefix {} {
   global env USER_CONF_DIR
   global filetmp
 
-  set dirprefix [file dirname [rel_sym_path [find_file_first ipin.sym]]]
+  ## issue 2384: the labels' symbol is the editor's own; found nowhere, nothing is merged
+  set own [own_symbol_path ipin.sym {Create labels from highlight nets with 'i' prefix}]
+  if {$own eq {}} { return }
+  set dirprefix [file dirname [rel_sym_path $own]]
   if {$dirprefix == {.}} { set dirprefix {}} else {append dirprefix {/}}
   set tctx::retval [ read_data_nonewline $filetmp ]
   regsub -all {<} $tctx::retval {[} tctx::retval
@@ -19881,6 +19909,81 @@ proc find_file_first  { f {paths {}} {maxdepth -1}} {
   set res  [sub_find_file $f $paths $maxdepth 1]
   catch {unset match_file_dir_arr}
   return $res
+}
+
+## Issue 2384: THE EDITOR'S OWN SYMBOLS ARE FOUND THROUGH THE LIBRARY REGISTRY. The symbols
+## the editor itself places (the net labels lab_pin, lab_wire and lab_show, the pins ipin,
+## opin, iopin and generic_pin, the launcher) were looked up by find_file_first alone, a
+## walk of the folders of the library path. A session whose libraries come from a
+## library.defs file alone has an empty library path, which set_paths makes the folder
+## xschem was started in: started anywhere but in a folder that happens to hold the file,
+## the walk found nothing, the Space key panned in place of making its stubs, `Place net
+## wire label` took what was selected into the hand, and nothing was said; started in a
+## folder above several copies of the file, the walk took the first one it met, of a library
+## that no registry names, and the labels were saved with a reference that only resolves
+## from that folder.
+## own_symbol_path is the ONE lookup of these files (`name`: lab_pin.sym and the like).
+## Where a library.defs file defines a library `devices` (own_symbol_library), that library
+## is asked first, as a sheet's own reference `devices/<name>` is resolved (abs_sym_path),
+## and its answer is taken when the file is there. In every other case (no such library, or
+## the file is not in it) the walk answers, as before: a session with no library.defs is
+## answered exactly as it was. Where two library.defs files define `devices`, the one the
+## registry itself keeps is asked (library_defs_registry: the later file), never the other.
+## The answer is the file's path, {} where it is found nowhere.
+## `what` names the command that asks. With it, a file found nowhere is SAID
+## (own_symbol_missing_say): the caller then does nothing to the sheet, the selection or
+## the hand. `done` is what that sentence says was not done.
+proc own_symbol_path {name {what {}} {done {nothing was placed}}} {
+  set f {}
+  set lib [own_symbol_library]
+  if {$lib ne {}} {
+    set r {}
+    catch {set r [abs_sym_path devices/$name]}
+    if {$r ne {} && [file isfile $r]} { set f $r }
+  }
+  if {$f eq {}} { set f [find_file_first $name] }
+  if {$f eq {} && $what ne {}} { own_symbol_missing_say $name $what $lib $done }
+  return $f
+}
+## The folder of the library `devices` that a library.defs file defines ({} where none
+## does): the library the editor's own symbols are asked of first.
+proc own_symbol_library {} {
+  set lib {}
+  catch {
+    set defs [library_defs_registry]
+    if {[dict exists $defs devices]} { set lib [dict get $defs devices] }
+  }
+  return $lib
+}
+## The one sentence of a command that found its symbol nowhere: whole in the Command window
+## (on stderr where there is none), short, the way out first, in the status line of the
+## current window. It names the file, says that nothing was done, and names the two settings
+## that make the file found: the library `devices` of a library.defs file, and the library
+## path. `lib` is the folder of that library where one is defined. A command that asks again
+## at once (a form that places its symbol anew at every key) does not write the same line
+## into the Command window a second time while it is the last line there. Nothing is run,
+## written into the session log or changed.
+proc own_symbol_missing_say {name what lib {done {nothing was placed}}} {
+  set what [string map [list "\n" { }] $what]
+  if {$lib ne {}} {
+    set long "$what: $done. The symbol file '$name' was not found: the library 'devices' of the library registry ($lib) does not hold it, and neither does a folder of the library path. Make the line DEFINE devices of your library.defs file name the library that holds $name, or add that library's folder to XSCHEM_LIBRARY_PATH, then do it again."
+  } else {
+    set long "$what: $done. The symbol file '$name' was not found: no library.defs file defines a library 'devices', and no folder of the library path holds it. Add the folder that holds $name to XSCHEM_LIBRARY_PATH, or define the library 'devices' in a library.defs file that XSCHEM_LIBRARY_DEFS names, then do it again."
+  }
+  set short "Not done: add the folder of '$name' to XSCHEM_LIBRARY_PATH, or DEFINE devices in library.defs ($what)"
+  set shown 0
+  catch {
+    if {[llength [info commands winfo]] && [winfo exists .ciw.l.t]} {
+      set shown 1
+      if {[.ciw.l.t get {end - 2 lines linestart} {end - 2 lines lineend}] ne $long} { ciw_echo $long error }
+    }
+  }
+  if {!$shown} { catch {puts stderr $long} }
+  # (the engine puts the status line's text into a braced word: a brace or a backslash of a
+  # folder's name must not end that word)
+  set short [string map [list \{ ( \} ) \\ /] $short]
+  catch {xschem statusmsg -hold -win [xschem get current_win_path] $short}
+  return
 }
 
 
@@ -27820,9 +27923,7 @@ proc build_widgets { {topwin {} } } {
    -selectcolor $selectcolor  -variable auto_hilight_graph_nodes
   $topwin.menubar.simulation.graph add command -label {Add waveform graph} -command {xschem add_graph}
   $topwin.menubar.simulation.graph add command -label {Add waveform reload launcher} -command {
-      xschem place_symbol [find_file_first launcher.sym] "name=h5\ndescr=\"load waves\"
-tclcommand=\"xschem raw_read \$netlist_dir/[file tail [file rootname [xschem get current_name]]].raw tran\"
-"
+      place_reload_launcher
   }
   $topwin.menubar.simulation.graph add command -label [annot_lbl_annotate_op] \
     -command {

@@ -5474,6 +5474,8 @@ to a checkout this branch cannot see. Do not "reclaim" them.
 
 - **2387** was TAKEN on 2026-12-23, AHEAD of the pointer below, by the same batch: a text sent to the command port is carried out once, also when its client closes its connection, or only its sending side, while the text waits (the port's reader kept its file event on the socket while it carried the text out, was entered again inside the wait and carried the same text out again). It has an issue file. The pointer below stays: **2377** to **2386** are kept for the other items of that batch, and whoever moves the pointer past 2386 steps over 2387.
 
+- **2384** was TAKEN on 2026-12-23, AHEAD of the pointer below, from the numbers kept for that batch: the editor's own symbols (the net labels, the pins, the launcher) are found through the library registry; where one is not found the command does nothing and says why (a session whose libraries come from a library.defs file alone looked them up by a walk of the folder xschem was started in: the Space key panned in place of making its stubs, Symbol > `Place net wire label` took what was selected into the hand, and nothing was said). It has an issue file. The pointer below stays: **2377** to **2383**, **2385** and **2386** are still kept for the other items of that batch, and whoever moves the pointer past them steps over 2384 and 2387.
+
 **The next free number is 2377.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**

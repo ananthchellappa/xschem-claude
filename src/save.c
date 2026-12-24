@@ -14479,10 +14479,18 @@ void create_sch_from_sym(void)
   size_t ln;
   Beside_write bw;
 
-  my_strdup(_ALLOC_ID_, &pinname[0], tcleval("rel_sym_path [find_file_first ipin.sym]"));
-  my_strdup(_ALLOC_ID_, &pinname[1], tcleval("rel_sym_path [find_file_first opin.sym]"));
-  my_strdup(_ALLOC_ID_, &pinname[2], tcleval("rel_sym_path [find_file_first iopin.sym]"));
-  my_strdup(_ALLOC_ID_, &generic_pin, tcleval("rel_sym_path [find_file_first generic_pin.sym]"));
+  /* issue 2384: the four pins are the editor's own symbols (own_symbol_path, xschem.tcl: the
+   * registry's library `devices` first, then the walk of the library path). The first one
+   * that is found nowhere is said, with the file and the cure, and the others are not asked:
+   * one sentence, and no schematic is written. */
+  my_strdup(_ALLOC_ID_, &pinname[0], tcleval(
+    "rel_sym_path [own_symbol_path ipin.sym {Make schematic from symbol} {no schematic was written}]"));
+  if(pinname[0]) my_strdup(_ALLOC_ID_, &pinname[1], tcleval(
+    "rel_sym_path [own_symbol_path opin.sym {Make schematic from symbol} {no schematic was written}]"));
+  if(pinname[1]) my_strdup(_ALLOC_ID_, &pinname[2], tcleval(
+    "rel_sym_path [own_symbol_path iopin.sym {Make schematic from symbol} {no schematic was written}]"));
+  if(pinname[2]) my_strdup(_ALLOC_ID_, &generic_pin, tcleval(
+    "rel_sym_path [own_symbol_path generic_pin.sym {Make schematic from symbol} {no schematic was written}]"));
 
   if(pinname[0] && pinname[1] && pinname[2] && generic_pin) {
     rebuild_selected_array();
@@ -14596,8 +14604,8 @@ void create_sch_from_sym(void)
     my_free(_ALLOC_ID_, &sub2_prop);
     my_free(_ALLOC_ID_, &str);
   } else {
-    fprintf(errfp, "create_sch_from_sym(): location of schematic pins not found\n");
-    tcleval("alert_ {create_sch_from_sym(): location of schematic pins not found} {}");
+    /* issue 2384: said by own_symbol_path above, in the Command window and on the status line */
+    dbg(1, "create_sch_from_sym(): location of schematic pins not found\n");
   }
   my_free(_ALLOC_ID_, &pinname[0]);
   my_free(_ALLOC_ID_, &pinname[1]);

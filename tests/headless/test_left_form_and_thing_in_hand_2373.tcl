@@ -178,6 +178,10 @@ proc cmds {t} {
 # file, a rectangle's as its two words; every other line whole
 proc brief {ls} {
   set o {}
+  # (issue 2384: this session has a registry that defines the library `devices`, and the
+  # labels and pins the editor places are named through it: `devices/lab_wire`, whose last
+  # part the rows read off an `xschem instance` line. They were named as the walk of the
+  # library path named them, `lab_wire.sym`.)
   foreach l $ls {
     if {[string index $l 0] eq {#} || [catch {llength $l}]} { lappend o [cut $l] ; continue }
     switch -glob -- $l {
@@ -554,7 +558,7 @@ leave
     [list [list {{Merge file}} [list [list 288 {}]] [list {xschem paste -file mrg.sch}] 0 {0 2 2 0}] [list {{Merge file}} {} [list [declined merge]] 0]]
   check "D5-2373 A NET LABEL OF THREE KINDS (Symbol > `Place net wire label`, `Place schematic input port`, `Place schematic output port`), PUT DOWN: each pick is back with the label in hand and no line; the log holds the label's own line ({in hand and the lines after the pick; the lines; in hand; the sheet} of each)" \
     [list [s_of $rd d_lab0_put 4 7] [s_of $rd d_lab2_put 4 7] [s_of $rd d_lab3_put 4 7]] \
-    [list [list [list [list 16416 {}]] [list {xschem instance lab_wire.sym}] 0 {0 3 1 0}] [list [list [list 16416 {}]] [list {xschem instance ipin.sym}] 0 {0 3 1 0}] [list [list [list 16416 {}]] [list {xschem instance opin.sym}] 0 {0 3 1 0}]]
+    [list [list [list [list 16416 {}]] [list {xschem instance lab_wire}] 0 {0 3 1 0}] [list [list [list 16416 {}]] [list {xschem instance ipin}] 0 {0 3 1 0}] [list [list [list 16416 {}]] [list {xschem instance opin}] 0 {0 3 1 0}]]
   check "D6-2373 A LABEL GIVEN UP BY Escape: the start is no line of the log, so the give-up writes none, as after the label's key; WITH R1 SELECTED BEFORE THE PICK, the selection that the pick let go has its line before the next line of the log ({the lines; in hand; the sheet; the selection} of each)" \
     [list [s_of $rd d_lab0_esc 5 8] [s_of $rd d_lab0_esc_sel 5 8]] \
     [list [list {} 0 {0 2 1 0} {}] [list [list $SELR1 $START $WIRE] 0 {0 2 2 0} {}]]
@@ -562,10 +566,10 @@ leave
     [s_of $rd d_lab0_wait 5 6] [list [list {xschem set cadsnap 20}] 0]
   check "D8-2373 Symbol > `Place symbol pin`: back with its form up, nothing in hand and no line; A NAME TYPED AND THE PIN PUT DOWN: the pin's own line; THE FORM CLOSED WITH NOTHING PUT DOWN: no line and nothing made ({what the step noted: {in hand, the lines, the form up}, in hand with the name typed, the lines after the click; the lines; the sheet} of each)" \
     [list [s_of $rd d_pin_put 4 5] [lindex [s_of $rd d_pin_put 7 7] 0] [s_of $rd d_pin_left 4 5] [lindex [s_of $rd d_pin_left 7 7] 0]] \
-    [list [list [list [list 0 {} 1] 16416 [list {xschem instance iopin.sym}]] [list {xschem instance iopin.sym}]] {0 3 1 0} [list [list [list 0 {} 1]] {}] {0 2 1 0}]
+    [list [list [list [list 0 {} 1] 16416 [list {xschem instance iopin}]] [list {xschem instance iopin}]] {0 3 1 0} [list [list [list 0 {} 1]] {}] {0 2 1 0}]
   check "D9-2373 Symbol > `Add Wire Label`: back with its form up, nothing in hand and no line; A NAME TYPED AND THE LABEL PUT ON THE WIRE: the label's own line; THE FORM CLOSED WITH NOTHING PUT DOWN: no line and nothing made ({as for the pin} of each)" \
     [list [s_of $rd d_wlab_put 4 5] [lindex [s_of $rd d_wlab_put 7 7] 0] [s_of $rd d_wlab_left 4 5] [lindex [s_of $rd d_wlab_left 7 7] 0]] \
-    [list [list [list [list 0 {} 1] 16416 [list {xschem instance lab_pin.sym}]] [list {xschem instance lab_pin.sym}]] {0 3 1 0} [list [list [list 0 {} 1]] {}] {0 2 1 0}]
+    [list [list [list [list 0 {} 1] 16416 [list {xschem instance lab_pin}]] [list {xschem instance lab_pin}]] {0 3 1 0} [list [list [list 0 {} 1]] {}] {0 2 1 0}]
   check "D10-2373 THE IMAGE'S PICK WITH R1 SELECTED lets R1 go before its chooser comes. THE CHOOSER LEFT: the line of the selection let go stands before the comment; THE IMAGE PUT DOWN: the image's own lines say it and no other line does ({the lines; in hand; the sheet; the selection}; {the lines})" \
     [list [s_of $rd d_image_left_sel 5 8] [s_of $rd d_image_put_sel 5 5]] \
     [list [list [list $SELR1 $START [declined image]] 0 {0 2 1 0} {}] [list [list $SELR1 {*}$IMGLINES]]]
@@ -644,7 +648,7 @@ step f_movekey_text_left   { ciw_type $SEL ; key 200 0 109 ; hover 300 100 ; pic
 rep [list end $::bgerrs]
 leave
 }]
-  set MVL {xschem move_objects} ; set LABL {xschem instance lab_wire.sym}
+  set MVL {xschem move_objects} ; set LABL {xschem instance lab_wire}
   check "F1-2373 R1 SELECTED, `xschem move_objects` TYPED IN THE COMMAND WINDOW, THEN Symbol > `Place net wire label` PICKED AND PUT DOWN, THEN `xschem delete`: the pick ended the typed move and let R1 go, and says so with the line that does both when it is given again, after the engine's line of the selection let go and before the label's own; `xschem wire` TYPED AND THEN THE LABEL, with nothing selected: the line that keeps the selection ({what the pick is back with: in hand, the lines so far; the lines; in hand; the sheet; the selection; the devices}; {the lines; in hand; the sheet})" \
     [list [lindex $rf 0] [s_of $rf f_move_lab_put_del 4 9] [s_of $rf f_wire_lab_put 5 7]] \
     [list 0 [list [list [list 16416 [list $SELR1 $MVL $START $ABORT]]] [list $SELR1 $MVL $START $ABORT $LABL $DEL] 0 {0 2 1 0} {} {R1 R2}] [list [list {xschem wire} $ABORT1 $LABL] 0 {0 3 1 0}]]
