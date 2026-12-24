@@ -3296,6 +3296,44 @@ on the socket was empty too.
   guards both renames with `catch`: on a tree before the proc existed the suite must still
   reach its banner.
 
+### A client that closes while its text waits on the command port (issue 2387)
+
+* **What a suite does WHILE a client's text waits runs from a timer, never from the suite's
+  own next line.** The port's reader is entered from the event loop of the suite's own wait,
+  so the text's `vwait` stands above the suite's step, and a line of the suite that would end
+  that wait is not reached until the wait has ended. A first cut of the suite wrote the steps
+  one after the other: every row took the text's own bound and proved nothing. The suite's
+  proc `during` polls from a timer for the text's "I wait" variable, acts, and ends the wait.
+* **A text that waits carries a bound on its repeats and a timer of its own on each wait.**
+  Where the reader is entered again inside the wait, nothing of the suite can end those
+  waits; with the two bounds the unrepaired reader ends too and the red is a named row.
+* **"The text was not started again" cannot be polled for; a later event can.** The client (a
+  second process) writes a file when it has closed, and the suite then makes one whole
+  exchange of another connection: when that answer is here, the event loop has served the
+  port after the close.
+* **A socket whose other side has gone raises only once it is reset.** The first write after
+  a client's close succeeds (the peer answers it with a reset); a flush after that raises
+  `broken pipe`. A row about an answer that cannot be written lets the text write to its own
+  connection until that write fails, and what that row leaves on the unrepaired tree (the
+  socket, its entries) is taken away before the rows after it.
+* **"A line was written" is ONE flag for the program, so a row about the log of a text that
+  waits makes something ELSE happen in that wait.** A text clears the flag when it begins
+  (`xschem log_action -reset`) and asks it at its end (`-emitted`); whatever is carried out
+  inside its wait (another connection's text, a line of the pipe, a line of the Command
+  window, a timer's script that writes a line) clears and raises the same flag. A row that
+  reads "the log holds the text once" with nothing else in the wait is a control: it was
+  green where the reader carried the text out again and again, because the innermost repeat
+  wrote the one line. The rows that hold the flag put another connection's text into the
+  wait from the timer, read BOTH lines and their order, and one gives the lines the log
+  gained to a child xschem (`replay_action_log_run`) and reads what each text did there: a
+  count of lines passes on a log that holds a command's own line and then the whole text.
+* **A mutant that "behaves the same" is a question about what can run the event loop at that
+  place.** "The file event put back before the answer is written" was green in every row,
+  since nothing ran the event loop between the text's return and the close. A write trace on
+  the port's array that calls `update` when the answer is stored does, and the row with that
+  trace is red under the mutant. Before a mutant is written down as the same behaviour, look
+  for a trace, a `puts` that was renamed, or a callback that stands at that place.
+
 ### Forms in a second xschem: a report of several lines, and a tab in front (issue 2372)
 
 * **A report that holds a text of several lines is not a line.** The second xschem wrote

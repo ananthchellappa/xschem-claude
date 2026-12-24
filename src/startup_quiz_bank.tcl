@@ -10898,6 +10898,21 @@ startup_quiz::add switch-strict-word-for-a-script {
          && [P_body ::xschem_getdata {client_text_in $xschem_server_getdata(line,$sock)}]}
 }
 
+# issue 2387: a text sent to the command port is carried out once, also when its client
+# closes while the text waits.
+startup_quiz::add port-text-runs-once-when-its-client-closes {
+  type tf  kind myth  topic {Command port}
+  q   {A program sends the command port a text that waits (for a run, in a vwait) and
+       closes its connection before the text has ended. xschem then starts the same text
+       again, so a text that waits has to stand being run twice.}
+  ok  false
+  why {The port takes one text per connection, carries it out once, answers and closes. It
+       stops watching the connection before it carries the text out, so a client that
+       closes, or closes only its sending side, while the text waits does not start it
+       again. A client that only stopped sending still reads the answer (issue 2387).}
+  proof {[P_bodyre ::xschem_getdata {fileevent \$sock readable \{\}.*uplevel #0}]}
+}
+
 # issue 2359: an entry run from the Command palette writes its command into the session log
 # where nothing else says what it did.
 startup_quiz::add log-palette-entry-writes-its-line {

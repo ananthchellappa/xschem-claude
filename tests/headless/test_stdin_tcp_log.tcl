@@ -15,29 +15,26 @@
 #   --script bodies stay unlogged by design (issue 0003 "NOT in scope"):
 #     a child run with --script must NOT log the script's commands.
 #
-# Needs the action log open -> registered in full_audit.sh logdir_tests:
-#   ./src/xschem --pipe -q --logdir $(mktemp -d) \
-#     --script tests/headless/test_stdin_tcp_log.tcl
+# Parts 1 and 2 start a child with a session log of its own and run on every arm. Part 3
+# reads THIS session's log: it needs the action log open (`--logdir`: the regression's display
+# arm, `run_suites.sh --logdir`, full_audit.sh logdir_tests) and prints a `skip:` line without:
+#   tests/headless/run_suites.sh --logdir test_stdin_tcp_log
+# Every child runs under `timeout`, every wait has a bound, and the suite's deadman is
+# scratch.tcl's.
+source [file join [file dirname [info script]] scratch.tcl]
 
-set ::fails 0
+set ::fails 0 ; set ::npass 0
 proc check {name ok {info {}}} {
-  set tag [expr {$ok ? {ok:  } : {FAIL:}}]
   if {$info ne {}} { set name "$name  ($info)" }
-  puts "$tag $name"; flush stdout
-  if {!$ok} { incr ::fails }
+  if {$ok} { puts "ok:   $name"; incr ::npass } else { puts "FAIL: $name : FAIL"; incr ::fails }
+  flush stdout
 }
 
 set LOG [xschem get actionlog_filename]
-if {$LOG eq {}} {
-  puts "SKIP: no action log open -- run with --logdir"
-  puts "RESULT: SKIP (no log)"
-  exit 0
-}
 
 set REPO [file normalize [file join [file dirname [info script]] .. ..]]
 set XSCHEM [file join $REPO src xschem]
-set work /tmp/atom6_stdin_tcp_log_work
-file delete -force $work; file mkdir $work
+set work [test_scratch stdin_tcp_log]
 
 # count EXACT-match lines (glob, no wildcard = exact) in any log file
 proc logcountf {f pat} {
@@ -60,7 +57,7 @@ puts $fp "set stdin_probe_ok 1"       ;# plain Tcl success -> logged raw
 puts $fp "exit 0"
 close $fp
 set clogdir $work/stdin_logdir; file mkdir $clogdir
-set rc [catch {exec $XSCHEM --nogui --pipe -q --logdir $clogdir < $cmdf > $work/stdin.out 2> $work/stdin.err} err]
+set rc [catch {exec timeout 150 $XSCHEM --nogui --pipe -q --logdir $clogdir < $cmdf > $work/stdin.out 2> $work/stdin.err} err]
 set clog [file join $clogdir Xschem.log]
 check "stdin child ran and wrote a log" [file exists $clog] "rc=$rc err=[string range $err 0 80]"
 check "stdin: self-logging verb logged EXACTLY once (core-log dedup)" \
@@ -82,7 +79,7 @@ puts $fp "set script_probe_marker 1"
 puts $fp "exit 0"
 close $fp
 set slogdir $work/script_logdir; file mkdir $slogdir
-catch {exec $XSCHEM --nogui --pipe -q --logdir $slogdir --script $scriptf \
+catch {exec timeout 150 $XSCHEM --nogui --pipe -q --logdir $slogdir --script $scriptf \
          < /dev/null > $work/script.out 2> $work/script.err}
 set slog [file join $slogdir Xschem.log]
 check "--script child wrote a log" [file exists $slog]
@@ -104,7 +101,7 @@ proc tcp_send {port cmd} {
     append ::tcp_reply [read $s]
     if {[eof $s]} { catch {close $s}; set ::tcp_done 1 }
   }} $s]
-  set aid [after 5000 {set ::tcp_done timeout}]
+  set aid [after 20000 {set ::tcp_done timeout}]
   vwait ::tcp_done
   after cancel $aid
   return $::tcp_reply
@@ -113,8 +110,13 @@ set snap_save [xschem get cadsnap]
 # setup_tcp_xschem returns the assigned port on success, 0 on failure; port 0
 # asks the OS for any free port
 set port 0; set got 0
-if {![catch {setup_tcp_xschem 0} r] && $r != 0} { set port $r; set got 1 }
-check "TCP server armed (setup_tcp_xschem)" $got "port=$port"
+if {$LOG eq {}} {
+  puts "skip: TCP server armed, TCP: command evaluated, TCP: success logged raw, TCP: self-logging verb logged EXACTLY once, TCP: failing command (two rows), TCP: failed multi-line (three rows): they read this session's own log, and no action log is open -- run with --logdir"
+  flush stdout
+} else {
+  if {![catch {setup_tcp_xschem 0} r] && $r != 0} { set port $r; set got 1 }
+  check "TCP server armed (setup_tcp_xschem)" $got "port=$port"
+}
 if {$got} {
   # 3a) plain Tcl success -> reply + raw log line
   set c0 [logcount {expr {6*7}}]
@@ -158,6 +160,11 @@ xschem set cadsnap $snap_save
 catch {destroy .ciw}; update
 
 puts ""
-puts [expr {$::fails == 0 ? "RESULT: ALL PASS" : "RESULT: $::fails FAILED"}]
+if {$::fails == 0} {
+  puts "OVERALL: ok ($::npass checks)"
+  puts "RESULT: ALL PASS ($::npass checks)"
+} else {
+  puts "RESULT: $::fails FAILED ($::npass passed)"
+}
 flush stdout
 exit [expr {$::fails != 0}]

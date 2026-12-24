@@ -6100,8 +6100,35 @@ proc xschem_getdata {sock} {
     }
   }
   if {$debug_var<=-1} {puts "tcp<-- $xschem_server_getdata(line,$sock)"}
+  ## ISSUE 2387 -- ONE TEXT PER CONNECTION, CARRIED OUT ONCE. This reader answers and closes
+  ## after one text, so it has nothing more to read on this socket: its file event comes off
+  ## BEFORE the text is carried out. A text that waits (a `vwait`, an `update`, a run waited
+  ## for in the foreground) runs the event loop, and a client that closed its end, or only its
+  ## sending side, in that time made the socket readable again: the reader was entered again
+  ## inside the wait and carried the same text out again, and again inside that one. Another
+  ## connection has a socket and a file event of its own, and is served inside the wait as
+  ## before.
+  fileevent $sock readable {}
   # xschem command must be executed at global scope...
   redef_puts
+  ## ISSUE 2387 -- THE LOG'S FLAG OF A TEXT THAT BEGINS INSIDE ANOTHER TEXT'S WAIT. "A line was
+  ## written" is ONE flag for the program (`xschem log_action -reset`, `-emitted`). A text of
+  ## the port that is carried out while another text handed in line by line waits (the port's,
+  ## the pipe's, --command's: ::script_text_depth counts them) cleared that flag and raised it
+  ## with its own line: the text that waited found a line written and wrote none of its own.
+  ## Or it cleared a flag that a command of the waiting text had raised, and that text was
+  ## written whole after its command's own line. So a text that begins inside another notes
+  ## what the flag said before its own `-reset` and puts that back when its own line is
+  ## written, as a menu pick made inside another does (menu_pick_inside_begin,
+  ## menu_pick_inside_end, action_registry.tcl; issue 2327). Not told apart: a line that
+  ## something which is no such text writes in the wait (a key, a menu's pick, a timer's script) counts for
+  ## the text that waits. And not seen from here: a line of the Command window that waits
+  ## around this text (it does not raise that count), and what the pipe's reader or the
+  ## Command window carry out inside this text's wait (they do not note the flag).
+  set log_outer {}
+  if {[info exists ::script_text_depth] && $::script_text_depth >= 1} {
+    set log_outer 0 ; catch {set log_outer [xschem log_action -emitted]}
+  }
   xschem log_action -reset
   script_text_in   ;# issue 1954: a line on the port is script text (already_open_by_hand)
   client_text_in $xschem_server_getdata(line,$sock)   ;# issue 2376: and text another program sent (switch_refused)
@@ -6125,11 +6152,17 @@ proc xschem_getdata {sock} {
       xschem log_action $tcp_cmd
     }
   }
+  catch {::menu_pick_inside_end $log_outer}   ;# issue 2387: the flag of the text around this one, put back
   if {$debug_var<=-1} {puts "tcp--> $tcp_answer"}
   set xschem_server_getdata(res,$sock) "$tcp_answer"
-  puts -nonewline $sock "$xschem_server_getdata(res,$sock)"
-  flush $sock
-  close $sock ;# server closes
+  ## (issue 2387) A client that closed only its sending side reads the answer. One that has
+  ## gone gets none and nothing is said for that: where the write fails (its socket is
+  ## already reset) the socket is closed and its entries go all the same.
+  catch {
+    puts -nonewline $sock "$xschem_server_getdata(res,$sock)"
+    flush $sock
+  }
+  catch {close $sock} ;# server closes
   if {$debug_var<=-1} {puts "Close $xschem_server_getdata(addr,$sock)"}
   unset xschem_server_getdata(addr,$sock)
   unset xschem_server_getdata(line,$sock)

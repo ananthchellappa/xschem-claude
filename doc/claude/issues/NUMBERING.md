@@ -5472,6 +5472,8 @@ to a checkout this branch cannot see. Do not "reclaim" them.
 
 - **2376** was TAKEN on 2026-12-23: `xschem new_schematic switch <window>` (and `xschem switch <window>`) answers 1 when the switch was not made and raises nothing, so a program that sent one message to the command port (switch to the second window, netlist, name the sheet) while the current window waited for its simulator got the current sheet's netlist under the name it asked for. A switch that stands in a message another program sent (the command port, a line of a `--pipe` session that keeps a session log) and was not made now raises an error with one sentence, and the rest of the message is not carried out; a script gets the same error by the word `-strict` last in the call; every other caller keeps the answer 1. File `2376-a-clients-switch-to-a-window-that-does-not-arrive-is-an-error.md`.
 
+- **2387** was TAKEN on 2026-12-23, AHEAD of the pointer below, by the same batch: a text sent to the command port is carried out once, also when its client closes its connection, or only its sending side, while the text waits (the port's reader kept its file event on the socket while it carried the text out, was entered again inside the wait and carried the same text out again). It has an issue file. The pointer below stays: **2377** to **2386** are kept for the other items of that batch, and whoever moves the pointer past 2386 steps over 2387.
+
 **The next free number is 2377.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**
