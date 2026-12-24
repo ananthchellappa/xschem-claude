@@ -47,20 +47,23 @@ With the setting above 0:
   forms wait). The press after it is asked the same way:
   Escape, `m`, Escape, Escape (all quick) gives the move up at the second Escape and lets the
   selection go at the third.
-- A KEY HELD DOWN is no double press, however long it is held. The test: the second press
-  counts only where a release of Escape was seen in the same window after the first press
-  AND the second press is more than 5 ms later than that release. A hand that lifts the key
-  and presses it again leaves tens of milliseconds between the two; the server's repeat is a
-  release and a press at one time. A server that repeats the press with no release between
-  fails the first half of the test.
-- A KEY HELD, LET GO AND PRESSED AGAIN is no double press either. The setting's time runs
-  from the HAND's press: a press that the test above reads as a repeat does not become "the
-  press before". Escape held for a second, let go and pressed again at once is two presses of
-  the hand a second apart, and the selection stays, on a server that repeats the key as on
-  one that does not. A short hold and a quick press count: press, 300 ms down, release, press
-  50 ms later is a double press with the setting 400. Where a repeat and a hand's press
-  cannot be told apart (a press whose release went to another window) the selection is kept:
-  a double press that did not count is pressed again.
+- A DOUBLE PRESS IS TWO TAPS, and a key the server repeated is no tap.
+  - A KEY HELD DOWN is no double press, however long it is held. A press is read as a
+    REPEAT of a held key where it comes within 5 ms of the last release of Escape handed to
+    any window (the server's repeat is a release and a press at one time; a hand that lifts
+    the key and presses it again leaves tens of milliseconds between the two), or where, in
+    the window of the press before it, no release was seen since that press (a server that
+    repeats the press alone). A release is noted with its time in whatever window it is
+    handed, a press noted there or not: the repeats of a held key follow the pointer into
+    another window or tab, and reach a sheet whose form took the hand's press.
+  - A repeat is never "the press before", and once a repeat is read the press before it is
+    no tap either. So A KEY HELD, LET GO AND PRESSED AGAIN is no double press: the press
+    after a hold that the server repeated is a first press, however long the setting, on
+    the sheet where the hold began and on the one the pointer was carried to.
+  - A hold that the server did not repeat (shorter than its repeat delay) and a press
+    within the setting are two taps, the first a slow one: press, 300 ms down, release,
+    press 50 ms later is a double press with the setting 400.
+  - A double press that did not count is pressed again.
 - The times are the X server's own times of the key events (the canvas's bindings hand them
   to the engine), not xschem's clock at the moment it gets to the key: two presses read the
   same on a busy machine as on an idle one.
@@ -133,13 +136,24 @@ manual's key list (`doc/xschem_man/commands.html`); `doc/claude/FAQ.md` Q115; a 
   no line for it; Escape gives the move up and the pin stays let go, while the log given
   again still has the pin selected. Older, the same with the setting 0; not touched here.
 - **A time of 0** is "no time": a press the server stamps with exactly 0 (once in 49.7 days
-  of the server's clock) is a first press.
+  of the server's clock) is no press of a pair, and it ends the pair before it, as a key
+  with no time does.
+- **One repeat from a server that repeats with presses alone.** Where the first press a
+  window sees is ONE such repeat (the hand's press went elsewhere: to a form that closed on
+  it, to another window or tab), and the key is let go and tapped within the setting, the
+  two read as two taps there and the selection is let go. With a second repeat, or with a
+  server that repeats as a release and a press, it is kept.
+- **A press whose release never came** (it went to a form or a box): the next press on that
+  sheet reads as a repeat, so the next double press there does not count and a third press
+  lets the selection go.
+- **The setting is asked at the second press.** The first press is noted whatever the
+  setting says at that moment.
 
 ## Open
 
 1. **The figure and the name.** 400 ms in the Cadence key file and the name
    `double_escape_deselects_ms` are proposals; another figure is one line of the
-   key file, another name is a rename in four files.
+   key file, another name is a rename in every file that carries it.
 2. **A look on the designer's own X server.** Hold Escape for two seconds with something
    selected (it must stay selected), then press it twice quickly (it must be let go). The rows
    with real keys ran on a private Xvfb; the repeat of the Windows X server was not measured.
@@ -156,16 +170,23 @@ manual's key list (`doc/xschem_man/commands.html`); `doc/claude/FAQ.md` Q115; a 
   a key with no time, the time's wrap, `escape_deselects` on, one key further on (Delete,
   `u`), a third and a fourth press; a key held, let go and pressed again (on a server that
   repeats, on one that does not, on one that repeats with presses alone), a short hold and a
-  quick press, a repeat delay shorter than the setting.
+  quick press, a repeat delay shorter than the setting (a short hold with one repeat and a
+  quick press: kept), the repeats of a held key as the first presses the sheet sees (as a
+  release and a press, as presses alone), one repeat first seen as a release and a press at
+  one instant.
 - `Q2388-U*` something under way at the second press, each compared with the same presses at
   the setting 0: a move, a copy, a wire begun, a button held, a busy window, the wire command
   that rests. `U5` is of another kind (a symbol in hand; Limits).
 - `Q2388-B1`, `Q2388-W*` (a display): what the bindings hand on; two windows; two tabs. The
   rows of two windows put the real pointer first (or make the window current where no real
-  pointer can be moved) and check which window each press acted on.
+  pointer can be moved) and check which window each press acted on. `W4`, `W5`: a held
+  key's repeats carried into the second window (several, and one alone) and into the second
+  tab (as a release and a press, as presses alone), the let-go and a press there: kept.
 - `Q2388-K*` (a display with XTEST): real keys 150 ms apart, further apart, held for 1.5 s,
   the setting 0, a move and a copy begun between two real presses, a key held for a second,
-  let go and pressed again, a hold with a setting longer than the server's repeat delay. Each
+  let go and pressed again, a hold with a setting longer than the server's repeat delay, a
+  hold and a press after it with a setting longer than the hold, a key held in the main
+  window while the real pointer is carried into a second window, let go and pressed there. Each
   row prints the times the drawing area was handed in the run it speaks of; the rows of a
   move and a copy try again where the second Escape came later than the setting, and skip
   with the times where it never came in time. A row whose key did not reach the drawing area

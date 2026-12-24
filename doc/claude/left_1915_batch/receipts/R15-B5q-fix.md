@@ -91,6 +91,10 @@ files, green on three arms (below).
 
 The good file was put back and built after them (`cmp` with the kept copy: the same).
 
+This table is of the first cut. The sections "Later the same day" and "The rule as two taps"
+below correct it: with the repeat test dropped K3 and L2 are no longer red, and each later
+change has mutants of its own.
+
 ## What the real presses depend on
 
 The rows with real keys wait by the wall clock in the helper; what decides is the server's
@@ -113,8 +117,8 @@ Held 1.5 s (21 repeats): 3. Escape, `m`, Escape (222 ms): 3, no move. `w`, Escap
 
 ## Runs
 
-See the report `/home/analog/gbs15/driver/build15_B5q.md` for the family's verdict lines
-(`family_*.txt` in the records) and what did not run (`family_rest.txt`).
+The family's verdict lines are in the records of this item (`family_*.txt`), with what did
+not run (`family_rest.txt`).
 
 ## Quiz
 
@@ -224,6 +228,54 @@ put back and built after them (`cmp` with the kept copy: the same; `make -q`: 0)
 19 FAILED (24 passed): T1, T2, T5, T6, T8, T9, T10, T12, T13, T14, U3, U7, B1, W2, W3, K1,
 L1, L3, D1. After: 25, 37 and 43 checks, three times running on each arm in one start, and
 43 in a used test home.
+
+## The rule as two taps
+
+Records: the folder `last/` beside the first records of this item.
+
+**What was found.** The first repeat of a held Escape that reached a window which had not
+noted the hand's press was taken for a press of the hand there: `double_esc_release()`
+dropped a release where no press was noted in that window, so the repeat's own release was
+not seen, the repeat became "the press before", and a press after the hold within the
+setting let that window's selection go. Four shapes, the setting 400, measured before the
+change and after it with the same probes (`pc1`, `pc4`, `pc5` of the records; the figure is
+what is selected in the window the tap went to):
+
+| shape | before | after |
+|---|---|---|
+| two windows, times given: held in the main one, the pointer put into the second, five repeats there, let go, tapped 30 ms later | 1 -> 0 | 1 -> 1 |
+| two windows, real keys and the real pointer: held 0.9 s in the main one, the pointer moved into the second one's sheet, 150 ms later let go, 30 ms later tapped | 1 -> 0 | 1 -> 1 |
+| two tabs, times given: held in the first, the second taken in front while it is held, let go, tapped (repeats as a release and a press; as presses alone) | 1 -> 0, 1 -> 0 | 1 -> 1, 1 -> 1 |
+| one window, no Escape with a time noted on the sheet before: four repeats reach it, let go, tapped (as a release and a press; as presses alone) | 3 -> 0, 3 -> 0 | 3 -> 3, 3 -> 3 |
+
+**What changed.** A double press is two taps. (1) `double_esc_release()` notes a release
+with its time in whatever window it is handed, a press noted there or not, and
+`double_esc_press()` reads a press within 5 ms of the last release seen anywhere as a
+repeat. (2) Once a repeat is read, the press before it is no tap: "the press before" is
+emptied, as a used-up pair empties it, so the press after a hold that the server repeated is
+a first press whatever the setting. With it: a short hold WITH one repeat and a quick press
+keep the selection now (row T14's second shape turned); a real key held 1.2 s with the
+setting 2000, let go and tapped keeps it (it let go before); press, 300 ms down with no
+repeat, release, press 50 ms later is still a double press (row T12).
+
+**Rows.** The new text of the suite on the binary before this change, `--logdir`: 7 FAILED
+(42 passed): T14, T15, T16, W4, W5, K9, K10 (`asis_logdir.out`). After: ALL PASS (49 checks).
+
+| mutant (a changed `src/callback.c`, built, the suite with `--logdir`) | red rows |
+|---|---|
+| a release is noted only in the window of the last press, with a press noted there | T16, W4 |
+| a repeat no longer empties "the press before" | T14, T15, W5, K9 |
+
+K10 and the first halves of W4, W5 and T15 are held by both parts: red with neither, green
+with either alone. The good file was put back and built after the two (`cmp`, `make -q` 0).
+
+**The probes again.** Of their lines, these read otherwise after the change, and no other:
+the four shapes above; a hold with one repeat on a server whose delay is 250 ms and a press
+(let go before, kept now); the real hold with the setting 2000 (the press after it kept, the
+tap after that one lets go); a release with no press before it and a press 2 ms later (that
+press is a repeat now, and the press 150 ms after it a first press: kept); a stray release
+2 ms before the second press of a pair (the second press reads as a repeat, as before, and
+now the press before it is no tap either: the third press is a first press, kept).
 
 ## What is left
 

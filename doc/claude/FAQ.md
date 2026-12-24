@@ -22,7 +22,7 @@ Newest entries on top.
 Escape pressed twice quickly, where the setting `double_escape_deselects_ms` is above 0: the Cadence key file sets 400 (milliseconds), the stock session ships 0 (off).
 The second press must come within that time, in the same window, with nothing under way; it does what `xschem unselect_all` does and writes that line to the session log.
 One Escape alone stays what it was (it gives up what is under way and keeps the selection), and a key held down is no double press.
-Neither is a key held, let go and pressed again: the time runs from the hand's own press, so a hold of a second and a press after it are a second apart.
+Neither is a key held, let go and pressed again: it takes two taps, and a key held until the X server repeats it is no tap, so the press after such a hold is a first press.
 
 ---
 
