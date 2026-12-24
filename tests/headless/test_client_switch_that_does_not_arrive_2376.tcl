@@ -50,6 +50,7 @@ proc t_finish {} {
   global fail npass
   catch {close $::xschem_server_getdata(server)} ; catch {unset ::xschem_server_getdata(server)}
   catch { foreach e [xschem windows] { catch { xschem new_schematic switch [lindex $e 0] ; xschem set_modify 0 } } }
+  catch {xschem new_schematic destroy_all force}   ;# the tab and the window opened here are closed before the end: with no display xschem removes at its end the undo folder of the current window only
   if {$fail == 0} {
     puts "OVERALL: ok ($npass checks)"
     puts "RESULT: ALL PASS ($npass checks)"
