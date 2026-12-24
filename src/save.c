@@ -14604,8 +14604,13 @@ void create_sch_from_sym(void)
     my_free(_ALLOC_ID_, &sub2_prop);
     my_free(_ALLOC_ID_, &str);
   } else {
-    /* issue 2384: said by own_symbol_path above, in the Command window and on the status line */
+    /* issue 2384: said by own_symbol_path above, in the Command window and on the status line.
+     * No schematic was written: the wrapper of the press is told that the door did nothing
+     * (the menu's entry leaves `# declined: xschem make_sch`, a typed line becomes its
+     * comment), so that the line given again where the pins are found writes no file the
+     * session never wrote. */
     dbg(1, "create_sch_from_sym(): location of schematic pins not found\n");
+    own_symbol_declined("xschem", "make_sch");
   }
   my_free(_ALLOC_ID_, &pinname[0]);
   my_free(_ALLOC_ID_, &pinname[1]);

@@ -952,11 +952,6 @@ static int armed_tool_given_up(void)
   return done;
 }
 
-/* issue 2384: 1 between the add_pin_stubs arm of run_core() and the add_pin_stubs arm of
- * core_log_action() where the stubs were not made because the label's symbol was found
- * nowhere (add_pin_stubs() answered -1). Written by the first at every call. */
-static int pin_stubs_no_symbol = 0;
-
 static int run_core(const char *verb, int argc, const char *argv[])
 {
   (void)argc; (void)argv;
@@ -1766,9 +1761,7 @@ static int run_core(const char *verb, int argc, const char *argv[])
       else if(!strcmp(argv[i], "-suffix") && i + 1 < argc) suffix = argv[++i];
       else if(!strcmp(argv[i], "-inst-prefix") || !strcmp(argv[i], "-inst_prefix")) inst_prefix = 1;
     }
-    /* issue 2384: where the label's symbol was found nowhere nothing was made, and the core
-     * said why: the log arm writes no live line for it (pin_stubs_no_symbol) */
-    pin_stubs_no_symbol = add_pin_stubs(prefix, suffix, inst_prefix) < 0;
+    add_pin_stubs(prefix, suffix, inst_prefix);
     return TCL_OK;
   }
   else if(!strcmp(verb, "check_unique_names")) {
@@ -2267,24 +2260,12 @@ static void core_log_action(const char *verb, int argc, const char *argv[])
      * replayable line (the §30 floaters property); the old `if(added>0)` suppression is dropped. At
      * argc==2 (bare verb) the loop copies nothing and this logs `xschem add_pin_stubs`. C89: decls at
      * block top. */
-    if(pin_stubs_no_symbol) {
-      /* issue 2384: THE STUBS THAT WERE NOT MADE FOR WANT OF THE LABEL'S SYMBOL ARE NO LIVE
-       * LINE. Given again in a session that finds the symbol, the line would make stubs the
-       * session never had. The wrapper of the press is told that the door did nothing, as
-       * every door tells it (door_press_declined, xschem.tcl): the menu's entry leaves the
-       * comment `# declined: xschem add_pin_stubs`, a line typed in the Command window becomes
-       * its comment, a script writes nothing. Every other call that adds nothing (nothing
-       * selected, nothing to stub) is written as before. */
-      pin_stubs_no_symbol = 0;
-      tcleval("catch {door_press_declined {xschem add_pin_stubs}}");
-    } else {
-      const char **aps = my_malloc(_ALLOC_ID_, (size_t)argc * sizeof(char *));
-      int j;
-      aps[0] = "xschem"; aps[1] = verb;
-      for(j = 2; j < argc; j++) aps[j] = argv[j];
-      log_action_argv(argc, aps);
-      my_free(_ALLOC_ID_, &aps);
-    }
+    const char **aps = my_malloc(_ALLOC_ID_, (size_t)argc * sizeof(char *));
+    int j;
+    aps[0] = "xschem"; aps[1] = verb;
+    for(j = 2; j < argc; j++) aps[j] = argv[j];
+    log_action_argv(argc, aps);
+    my_free(_ALLOC_ID_, &aps);
   } else if(!strcmp(verb, "check_unique_names")) {
     /* atom 26: FIXED literal -- only "1" ever crosses the boundary (the branch delegates solely
      * argv[2]=="1"; the Ctrl+# key passes a literal "1"), and the OLD branch log canonicalized
@@ -2350,11 +2331,23 @@ static void core_log_action(const char *verb, int argc, const char *argv[])
  * the no-op-still-logs property (§30/§32); a no-op is a SUCCESS, not a failure. */
 int perform_action(const char *verb, int argc, const char *argv[])
 {
-  int rc;
+  int rc, said;
   if(!xctx) { Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR; }
   if(scheduler_readonly_reject(interp, verb)) return TCL_ERROR;   /* ONE readonly gate */
+  said = own_symbol_said();
   rc = run_core(verb, argc, argv);                                /* the effect */
   if(rc == TCL_OK) {   /* LOG-ON-SUCCESS + success-only reset (Refactor B atom 13) */
+    /* issue 2384: A VERB THAT DID NOTHING FOR WANT OF ONE OF THE EDITOR'S OWN SYMBOLS IS NO
+     * LIVE LINE (the stubs, the labels attached to an instance, the labels on unconnected
+     * pins). Its core said the sentence that names the file and the cure (the count of
+     * own_symbol_said() moved) and changed nothing. Given again in a session that finds the
+     * symbol, the line would make what the session never had. The wrapper of the press is
+     * told that the door did nothing, as every door tells it (door_press_declined,
+     * xschem.tcl): the menu's entry leaves `# declined: xschem <verb>`, a line typed in the
+     * Command window becomes its comment, a call by a script writes nothing. Every other
+     * call that changes nothing (nothing selected, nothing to do) is written as before. */
+    if(own_symbol_said() != said && !actionlog_suppress) own_symbol_declined("xschem", verb);
+    else if(own_symbol_said() == said)
     if(!actionlog_suppress) core_log_action(verb, argc, argv);    /* ONE log site (per-verb form) */
     Tcl_ResetResult(interp);   /* clear on success ONLY -- preserve run_core's error message on TCL_ERROR */
   }
@@ -2974,7 +2967,13 @@ static int xschem_cmds_a(Tcl_Interp *interp, int argc, const char *argv[], int *
         /* issue 2384: the pin's symbol is asked BEFORE anything under way is ended, the
          * selection is let go or the undo step is pushed. Found nowhere, the sentence has been
          * said (own_symbol_path, xschem.tcl) and nothing at all is done. */
-        if(!sch_pin_symbol_found(dr)) { Tcl_ResetResult(interp); return TCL_OK; }
+        if(!sch_pin_symbol_found(dr)) {
+          /* the wrapper of the press is told (a line typed in the Command window becomes
+           * its comment; the form's own keys have no wrapper and write no line) */
+          own_symbol_declined("xschem", "add_sch_pin");
+          Tcl_ResetResult(interp);
+          return TCL_OK;
+        }
         leave_wire_draw_for("Add Pin");   /* issue 0243 F1 -- see leave_wire_draw_for() */
         leave_shape_draw_for("Add Pin");   /* issue 0269 -- phase 3, the SHAPE twin: see leave_shape_draw_for() (callback.c) */
         leave_merge_for("Add Pin");       /* issue 0265 -- see the add_symbol_pin twin above for
@@ -3062,6 +3061,9 @@ static int xschem_cmds_a(Tcl_Interp *interp, int argc, const char *argv[], int *
        * selection is let go or the undo step is pushed. Found nowhere, the sentence has been
        * said (own_symbol_path, xschem.tcl) and nothing at all is done. */
       if(argc >= 3 && !strcmp(argv[2], "-place") && !wire_label_symbol_found()) {
+        /* the wrapper of the press is told (a line typed in the Command window becomes
+         * its comment; the form's own keys have no wrapper and write no line) */
+        own_symbol_declined("xschem", "add_wire_label");
         Tcl_ResetResult(interp);
         return TCL_OK;
       }
@@ -14603,6 +14605,7 @@ static int xschem_cmds_p(Tcl_Interp *interp, int argc, const char *argv[], int *
       if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
       if(argc > 2) {
         int show = atoi(argv[2]);
+        int said = own_symbol_said();
         print_hilight_net(show);
         /* self-log at core (0061): the sym.list menu items + script, for the forms that
          * MAKE things (0, 2, 4: pins or labels taken in hand). The paste that puts them
@@ -14614,6 +14617,11 @@ static int xschem_cmds_p(Tcl_Interp *interp, int argc, const char *argv[], int *
          * the palette's row and the key `j` leave none either (::menu_pick_shows_window,
          * action_registry.tcl); typed in the Command window the command is written as
          * typed, by that window. */
+        /* issue 2384: the pins' or labels' symbol found nowhere: nothing was written or taken
+         * in hand and the sentence was said (the count moved). No live line: the wrapper of
+         * the press is told that the door did nothing (the entry leaves its comment). */
+        if(own_symbol_said() != said) own_symbol_declined("xschem", "print_hilight_net");
+        else
         if(show == 0 || show == 2 || show == 4) log_action("xschem print_hilight_net %d", show);
       }
     }

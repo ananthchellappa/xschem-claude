@@ -2,9 +2,8 @@
 
 Asked for by the user on 23 December 2026 ("Can you look at ... FIX_find_file_first_registry_only_session.md and
 incorporate it - it should boost UX"); it has the root of the older fault "Place net wire label with a block
-selected takes the block in hand". Copy `/home/analog/g15p` on `785b782e3`; BEFORE `/home/analog/g15b0` at
-`5b01cb08e`. The full record, with every measurement, is `/home/analog/gbs15/driver/build15_B5p.md`; the probes
-and logs are in `/home/analog/gbs15/R15/B5/p/`.
+selected takes the block in hand". Built on `785b782e3`; the code before it is `5b01cb08e`. The full record of
+the measurements, the probes and the logs are kept with the batch's papers, outside the tree.
 
 **Procs and functions changed or added**
 
@@ -25,6 +24,42 @@ and logs are in `/home/analog/gbs15/R15/B5/p/`.
   (D5, D8, D9, F1, F2) and `tests/headless/test_put_down_selects_2303.tcl` (six `W-` rows of the session log)
 - papers: the issue file, `NUMBERING.md`, a question in `src/startup_quiz_bank.tcl` (topic `Labels and pins`,
   which held five)
+
+## What was added in the second commit
+
+Measured first, on the first commit: a session that found no symbol left LIVE lines in its session log at
+seven doors (`xschem attach_labels`, `xschem show_unconnected_pins`, `xschem make_sch`,
+`xschem print_hilight_net 0` and `4`, `xschem add_sch_pin -place`, `xschem add_wire_label -place`, typed or by
+the menu's entry, and a typed `create_pins`); that log given again where the symbol is found ended with 13
+instances, 6 selected and a paste in hand where the session had ended with 2 instances and nothing in hand.
+
+- **Every door declines.** `own_symbol_missing_say` counts its calls (`::own_symbol_missing_said`); C reads the
+  count (`own_symbol_said()`, `src/actions.c`) before and after a command at the places that write its line:
+  `perform_action()` (the stubs, `attach_labels`, `show_unconnected_pins`), the `print_hilight_net` arm, and the
+  key dispatch for an action carried out in C (`dispatch_input_action()`, `src/callback.c`). Where it moved, the
+  wrapper of the press is told (`own_symbol_declined()`): the comment of a door that did nothing, never a live
+  line. `create_sch_from_sym()`, the two `-place` arms and the three list helpers tell the wrapper themselves.
+  The static `pin_stubs_no_symbol` of the first commit is gone: the stubs go by the same count. After: the same
+  session's log holds its own four live lines, and given again it ends as the session ended (2 instances, 2
+  wires, nothing selected, nothing in hand).
+- **Never worse than the walk.** `own_symbol_path`: where the registry's file has no name of its library
+  (`lib_qualified_rel` answers nothing: a flat folder) and the walk finds the file, the walk's file is taken. A
+  session with the stock library path and a registry whose `devices` is a flat folder outside that path saves the
+  bytes it saved before the first commit; a registry alone with a flat `devices`, started where the walk finds
+  nothing, takes the flat file as before this commit.
+- **The Highlight entry.** `show_unconnected_pins()` (`src/netlist.c`) asks `attach_labels_symbols_found()` under
+  its own name before it selects: found nowhere, the selection is as it was and the sentence names
+  `Show labels on unconnected instance pins`.
+- **The sentence.** For a registry that has a library `devices`: the folder on the library path first, then the
+  cell put into that library; no word of pointing `DEFINE devices` elsewhere. The other wording is as it was.
+- **Rows.** New in the suite: C13 (every door, typed and by its entry), C14 and C14b (real keys, and the
+  control), C15 (by a script), R1 (a session's log given again), C8 and C8b (the way out each wording names
+  first, and the second one of the first wording), F13 and F14 (the Highlight entry), K1 to K3 (the flat
+  folder), M5 and M6 (two more mutants). `test_put_down_selects_2303` holds the exact name
+  `devices/lab_wire`.
+- Where the earlier sections of this receipt say otherwise, this section holds: choice 4 now covers every door;
+  the rows C7 and C8 follow the folder on the library path; finding F4 is narrowed to a session where the walk
+  finds nothing.
 
 ## What the user saw, and why
 

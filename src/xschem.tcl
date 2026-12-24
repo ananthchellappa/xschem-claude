@@ -13923,9 +13923,11 @@ proc create_pins {} {
   regsub -all {<} $tctx::retval {[} tctx::retval
   regsub -all {>} $tctx::retval {]} tctx::retval
   set lines [split $tctx::retval \n]
-  ## issue 2384: the pins' symbols are the editor's own; found nowhere, nothing is pasted
+  ## issue 2384: the pins' symbols are the editor's own; found nowhere, nothing is pasted,
+  ## and a line of this proc typed in the Command window becomes its comment (the entries'
+  ## own line, `xschem print_hilight_net`, is held back where it is written, scheduler.c)
   set own [own_symbol_path ipin.sym {Create pins from highlight nets}]
-  if {$own eq {}} { return }
+  if {$own eq {}} { catch {door_press_declined create_pins} ; return }
   set dirprefix [file dirname [rel_sym_path $own]]
   if {$dirprefix == {.}} { set dirprefix {}} else {append dirprefix {/}}
 
@@ -14056,7 +14058,7 @@ proc add_lab_no_prefix {} {
 
   ## issue 2384: the labels' symbol is the editor's own; found nowhere, nothing is merged
   set own [own_symbol_path ipin.sym {Create labels from highlight nets}]
-  if {$own eq {}} { return }
+  if {$own eq {}} { catch {door_press_declined add_lab_no_prefix} ; return }
   set dirprefix [file dirname [rel_sym_path $own]]
   if {$dirprefix == {.}} { set dirprefix {}} else {append dirprefix {/}}
   set tctx::retval [ read_data_nonewline $filetmp ]
@@ -14081,7 +14083,7 @@ proc add_lab_prefix {} {
 
   ## issue 2384: the labels' symbol is the editor's own; found nowhere, nothing is merged
   set own [own_symbol_path ipin.sym {Create labels from highlight nets with 'i' prefix}]
-  if {$own eq {}} { return }
+  if {$own eq {}} { catch {door_press_declined add_lab_prefix} ; return }
   set dirprefix [file dirname [rel_sym_path $own]]
   if {$dirprefix == {.}} { set dirprefix {}} else {append dirprefix {/}}
   set tctx::retval [ read_data_nonewline $filetmp ]
@@ -19930,6 +19932,14 @@ proc find_file_first  { f {paths {}} {maxdepth -1}} {
 ## answered exactly as it was. Where two library.defs files define `devices`, the one the
 ## registry itself keeps is asked (library_defs_registry: the later file), never the other.
 ## The answer is the file's path, {} where it is found nowhere.
+## NEVER WORSE THAN THE WALK. The registry's file is taken for the name it is saved under,
+## `devices/<cell>`, which resolves wherever that registry is read. A library `devices` that
+## is a flat folder (`<folder>/<cell>.sym`) gives its file no such name (lib_qualified_rel
+## names a cell folder only): an instance of it is saved under the file's path on this
+## machine. So where the walk finds the file too, the walk's file is taken, as it was
+## before the registry was asked (a session with the stock library path and such a registry
+## saves what it always saved); where the walk finds nothing the flat library's file is
+## still better than no symbol.
 ## `what` names the command that asks. With it, a file found nowhere is SAID
 ## (own_symbol_missing_say): the caller then does nothing to the sheet, the selection or
 ## the hand. `done` is what that sentence says was not done.
@@ -19940,6 +19950,14 @@ proc own_symbol_path {name {what {}} {done {nothing was placed}}} {
     set r {}
     catch {set r [abs_sym_path devices/$name]}
     if {$r ne {} && [file isfile $r]} { set f $r }
+  }
+  if {$f ne {}} {
+    set named {}
+    catch {set named [lib_qualified_rel $f]}
+    if {$named eq {}} {
+      set w [find_file_first $name]
+      if {$w ne {}} { set f $w }
+    }
   }
   if {$f eq {}} { set f [find_file_first $name] }
   if {$f eq {} && $what ne {}} { own_symbol_missing_say $name $what $lib $done }
@@ -19957,20 +19975,31 @@ proc own_symbol_library {} {
 }
 ## The one sentence of a command that found its symbol nowhere: whole in the Command window
 ## (on stderr where there is none), short, the way out first, in the status line of the
-## current window. It names the file, says that nothing was done, and names the two settings
-## that make the file found: the library `devices` of a library.defs file, and the library
-## path. `lib` is the folder of that library where one is defined. A command that asks again
-## at once (a form that places its symbol anew at every key) does not write the same line
-## into the Command window a second time while it is the last line there. Nothing is run,
-## written into the session log or changed.
+## current window. It names the file, says that nothing was done, and names two ways to make
+## the file found, the one that takes nothing away first: the folder that holds the file
+## added to the library path. `lib` is the folder of the library `devices` where a
+## library.defs file defines one: the second way is then the cell put into THAT library
+## (to point its DEFINE line elsewhere would take away every cell the sheets have from it);
+## where no library.defs file defines `devices` the second way is to define it. A command
+## that asks again at once (a form that places its symbol anew at every key) does not write
+## the same line into the Command window a second time while it is the last line there.
+## Nothing is run, written into the session log or changed.
+## EVERY CALL IS COUNTED (::own_symbol_missing_said): the command that asked did nothing,
+## and the place that writes its line into the session log reads the count before and
+## after (own_symbol_said(), actions.c) and leaves the comment of a door that did nothing
+## where the count moved, never a live line.
+set ::own_symbol_missing_said 0
 proc own_symbol_missing_say {name what lib {done {nothing was placed}}} {
+  incr ::own_symbol_missing_said
   set what [string map [list "\n" { }] $what]
+  set cell [file rootname $name]
   if {$lib ne {}} {
-    set long "$what: $done. The symbol file '$name' was not found: the library 'devices' of the library registry ($lib) does not hold it, and neither does a folder of the library path. Make the line DEFINE devices of your library.defs file name the library that holds $name, or add that library's folder to XSCHEM_LIBRARY_PATH, then do it again."
+    set long "$what: $done. The symbol file '$name' was not found: the library 'devices' of the library registry ($lib) does not hold it, and neither does a folder of the library path. Add the folder that holds $name to XSCHEM_LIBRARY_PATH, or put the cell '$cell' into that library, then do it again."
+    set short "Not done: add the folder of '$name' to XSCHEM_LIBRARY_PATH, or the cell to the library devices ($what)"
   } else {
     set long "$what: $done. The symbol file '$name' was not found: no library.defs file defines a library 'devices', and no folder of the library path holds it. Add the folder that holds $name to XSCHEM_LIBRARY_PATH, or define the library 'devices' in a library.defs file that XSCHEM_LIBRARY_DEFS names, then do it again."
+    set short "Not done: add the folder of '$name' to XSCHEM_LIBRARY_PATH, or DEFINE devices in library.defs ($what)"
   }
-  set short "Not done: add the folder of '$name' to XSCHEM_LIBRARY_PATH, or DEFINE devices in library.defs ($what)"
   set shown 0
   catch {
     if {[llength [info commands winfo]] && [winfo exists .ciw.l.t]} {

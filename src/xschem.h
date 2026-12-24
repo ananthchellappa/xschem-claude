@@ -4204,6 +4204,9 @@ extern int place_sch_pin(const char *name, const char *dir);
 extern int place_wire_label(const char *name, int vjust);
 extern int sch_pin_symbol_found(const char *dir); /* issue 2384 */
 extern int wire_label_symbol_found(void);         /* issue 2384 */
+extern int own_symbol_said(void);                 /* issue 2384 */
+extern void own_symbol_declined(const char *word, const char *verb); /* issue 2384 */
+extern int attach_labels_symbols_found(const char *what);            /* issue 2384 */
 extern int point_on_wire_or_pin(double x, double y);
 extern int inst_is_netlabel(int i);  /* wire_label_ride.md §5.2: symbol type is exactly "label" */
 extern int label_on_bare_device_pin(int inst); /* wire_label_ride.md §14.2 (revised): label on a wire-less device pin */

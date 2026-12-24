@@ -21,11 +21,14 @@
 ## B  the stubs in a session that has only a registry: made, saved with the registry's
 ##    reference, written into the session log
 ## C  the file in no library: nothing changes, the sentence is in both places, nothing pans,
-##    no line of the session log; the two cures the sentence names are followed
+##    no live line of the session log at any door (the comment of a door that did nothing);
+##    the cure each wording of the sentence names first is followed
 ## D  what the Space key does where it makes no stubs for another reason: as before
 ## E  Symbol > `Place net wire label` with an instance selected, by a real pointer
 ## F  the other commands that place one of these symbols
 ## G  a session with a library path and no library.defs: as before
+## K  a library `devices` that is a flat folder: never worse than the walk
+## R  the session log of a session that found no symbol, given again where it is found
 ## M  the lookup with one part taken out, each seen by the rows of its reason
 ## T  a library path written with its qualified name: the limit that stays
 ## Z  no box of the product came up on any of these roads
@@ -115,6 +118,17 @@ set BLK [file join $O cwd blk.sym]
 wfile $BLK "v {xschem version=3.4.8RC file_version=1.3}\nK {type=subcircuit\nformat=\"@name @pinlist @symname\"\ntemplate=\"name=x1\"}\nB 5 -42.5 -2.5 -37.5 2.5 {name=A dir=in}\nB 5 37.5 -2.5 42.5 2.5 {name=Z dir=out}\nL 4 -40 0 40 0 {}"
 set SHEET2 [file join $O cwd sheet2.sch]
 wfile $SHEET2 "$head\nC {$BLK} 0 0 0 0 {name=x1}"
+# a library `devices` that is a FLAT folder (<folder>/<cell>.sym) outside the library path
+set FLAT [file join $O libs flat]
+file mkdir $FLAT
+foreach n {lab_pin lab_show res} { file copy -force [file join $repo xschem_library devices $n.sym] [file join $FLAT $n.sym] }
+wfile [file join $O reg flat.defs] "DEFINE devices $FLAT"
+# a sheet whose resistors come from the library `parts` (for a registry with no `devices`)
+set SHEET3 [file join $O cwd sheet3.sch]
+wfile $SHEET3 "$head\nC {parts/res.sym} 100 -70 0 0 {name=R1 value=1k}\nC {parts/res.sym} 300 -70 0 0 {name=R2 value=1k}\nN 500 -100 600 -100 {lab=W}"
+# a sheet with a resistor and the suite's own block (for the session that is given again)
+set SHEET4 [file join $O cwd sheet4.sch]
+wfile $SHEET4 "$head\nC {devices/res.sym} 100 -70 0 0 {name=R1 value=1k}\nC {$BLK} 300 -200 0 0 {name=x1}\nN 500 -100 600 -100 {lab=W}"
 
 # THE KINDS OF SESSION. stock: the one the launcher made (a library path, no library.defs).
 # Every other name is a registry-only session: the settings a configuration file of that
@@ -139,6 +153,16 @@ proc session {mode {cwd cwd}} {
   set fs {} ; foreach d $mode { lappend fs [file join $O reg $d.defs] }
   set ::XSCHEM_LIBRARY_DEFS [join $fs :]
   uplevel #0 {set XSCHEM_LIBRARY_PATH {}}
+}
+# a session that has the stock library path AND a registry (what a configuration file that
+# names a library.defs file and nothing else makes), standing in a folder outside the tree
+proc session_both {defs {cwd cwd}} {
+  global O stock
+  catch {xschem abort_operation}
+  cd [file join $O $cwd]
+  set ::library_registry_defs_only 0
+  set ::XSCHEM_LIBRARY_DEFS [file join $O reg $defs.defs]
+  uplevel #0 [list set XSCHEM_LIBRARY_PATH $stock(path)]
 }
 proc fresh {{f {}}} {
   if {$f eq {}} { set f $::SHEET }
@@ -302,12 +326,12 @@ set c1 [list [expr {[state] eq $s0}] [expr {([xschem get ui_state] & 512) != 0}]
 pan_end
 check "C1-2384 $how, THE LABEL'S SYMBOL IN NO LIBRARY: nothing is changed (the instances, the wires, the selection, the hand, the unsaved mark), and no pan starts" \
   $c1 {1 0 1}
-check "C2-2384 THE SENTENCE IS SAID, ONCE, in the Command window (on stderr where there is none) and short on the status line: it names the command, the file, that nothing was placed, the library devices of the registry and the two settings" \
+check "C2-2384 THE SENTENCE IS SAID, ONCE, in the Command window (on stderr where there is none) and short on the status line: it names the command, the file, that nothing was placed, the library devices of the registry, and two ways out, first the one that takes nothing away (the folder on the library path), then the cell put into that library; it does not tell a registry that has a library devices to point it elsewhere" \
   [list [expr {[said_count {The symbol file 'lab_pin.sym' was not found}] - $n0}] \
-        [said_count "Add pin stubs + labels: nothing was placed. The symbol file 'lab_pin.sym' was not found: the library 'devices' of the library registry ([file join $O libs devices]) does not hold it"] \
-        [expr {[said_count {XSCHEM_LIBRARY_PATH}] > 0 && [said_count {DEFINE devices}] > 0}] \
-        [status_says {Not done: add the folder of 'lab_pin.sym' to XSCHEM_LIBRARY_PATH, or DEFINE devices in library.defs (Add pin stubs + labels)}]] \
-  {1 1 1 1}
+        [said_count "Add pin stubs + labels: nothing was placed. The symbol file 'lab_pin.sym' was not found: the library 'devices' of the library registry ([file join $O libs devices]) does not hold it, and neither does a folder of the library path. Add the folder that holds lab_pin.sym to XSCHEM_LIBRARY_PATH, or put the cell 'lab_pin' into that library, then do it again."] \
+        [said_count {Make the line DEFINE devices}] \
+        [status_says {Not done: add the folder of 'lab_pin.sym' to XSCHEM_LIBRARY_PATH, or the cell to the library devices (Add pin stubs + labels)}]] \
+  {1 1 0 1}
 if {$LOG ne {}} {
   set gained [string range [rfile $LOG] [string length $l0] end]
   set live {} ; foreach l [split $gained \n] { if {$l ne {} && [string index $l 0] ne {#}} { lappend live $l } }
@@ -367,25 +391,169 @@ if {$LOG ne {} && $GUI} {
   lassign [live_gained $l0] live comments
   check "C12-2384 xschem net_label 0 TYPED IN THE COMMAND WINDOW, THE SYMBOL IN NO LIBRARY: nothing is changed, and the typed line is no live line of the session log: it is there as a comment" \
     [list [expr {[state] eq $s0}] $live [expr {[lsearch -glob $comments {*xschem net_label 0*}] >= 0}]] {1 {} 1}
+  # EVERY DOOR. A line typed in the Command window, or the menu's entry, with R1 selected:
+  # whether anything changed, the live lines the log gained, and its comments (the Command
+  # window writes a typed line's result as a comment of its own, `#= ...`, which is left out)
+  proc typed2384 {line} { .ciw.c.e delete 1.0 end ; .ciw.c.e insert end $line ; ciw_exec ; catch {update} }
+  proc entry2384 {menu label} { catch {$menu invoke $label} ; catch {update} }
+  proc door2384 {script} {
+    catch {xschem abort_operation} ; xschem unselect_all ; xschem select instance R1 ; catch {update}
+    set l0 [rfile $::LOG] ; set s0 [state]
+    uplevel #0 $script
+    lassign [live_gained $l0] live comments
+    set c {} ; foreach l $comments { if {![string match {#=*} $l]} { lappend c $l } }
+    return [list [expr {[state] eq $s0}] $live $c]
+  }
+  fresh
+  # (a net is highlighted: the three list entries have a list to write)
+  xschem unselect_all ; xschem select wire 0 ; xschem hilight ; xschem unselect_all ; catch {update}
+  set ::pin_new_name PINX ; set ::pin_new_dir in ; set ::label_new_name NETX ; set ::label_new_vjust 0
+  set c13 {} ; set x13 {}
+  foreach {script line} {
+    {typed2384 {xschem attach_labels}}                                            {xschem attach_labels}
+    {entry2384 .menubar.sym {Attach net labels to component instance}}            {xschem attach_labels}
+    {typed2384 {xschem make_sch}}                                                 {xschem make_sch}
+    {entry2384 .menubar.sym {Make schematic from symbol}}                         {xschem make_sch}
+    {typed2384 {xschem print_hilight_net 0}}                                      {xschem print_hilight_net 0}
+    {entry2384 .menubar.sym.list {Create pins from highlight nets}}               {xschem print_hilight_net 0}
+    {entry2384 .menubar.sym.list {Create labels from highlight nets}}             {xschem print_hilight_net 4}
+    {entry2384 .menubar.sym.list {Create labels from highlight nets with 'i' prefix}} {xschem print_hilight_net 2}
+    {typed2384 {xschem show_unconnected_pins}}                                    {xschem show_unconnected_pins}
+    {entry2384 .menubar.hilight {Show labels on unconnected instance pins}}       {xschem show_unconnected_pins}
+    {typed2384 {xschem add_sch_pin -place}}                                       {xschem add_sch_pin -place}
+    {typed2384 {xschem add_wire_label -place}}                                    {xschem add_wire_label -place}
+    {typed2384 {create_pins}}                                                     {create_pins}
+  } {
+    lappend c13 [door2384 $script]
+    lappend x13 [list 1 {} [list "# declined: $line"]]
+  }
+  xschem unhilight ; catch {update}
+  set k 0
+  foreach got $c13 want $x13 {
+    incr k
+    if {$got ne $want} { note "note: C13-2384 door $k: got {$got} want {$want}" }
+  }
+  check "C13-2384 EVERY OTHER DOOR, THE SYMBOL IN NO LIBRARY, AN INSTANCE SELECTED, typed in the Command window and by the menu's entry (Attach net labels to component instance, Make schematic from symbol, the three list entries of highlight nets, Show labels on unconnected instance pins, the two forms' commands, the list helper by its name): nothing is changed, the selection is as it was, and each leaves the comment of a door that did nothing, never a live line" \
+    $c13 $x13
+  # the keys of three of them, as a hand presses them
+  if {$KEYS} {
+    proc key2384 {chord} {
+      catch {xschem abort_operation} ; xschem unselect_all ; xschem select instance R1 ; catch {update}
+      set l0 [rfile $::LOG] ; set s0 [state] ; set n0 [said_count {was not found}]
+      catch {ciw_echo {a line of something else}}
+      realkey $chord {expr {[seen] ne $::w0}} 1200
+      set same [expr {[state] eq $s0}]
+      # (a line typed after the key: whatever the key's own line waited for has come by now)
+      typed2384 {set ::after_key_2384 1}
+      lassign [live_gained $l0] live comments
+      set c {} ; foreach l $comments { if {![string match {#=*} $l]} { lappend c $l } }
+      return [list $same [expr {[said_count {was not found}] - $n0}] $live $c]
+    }
+    fresh
+    set c14 [list [key2384 Shift_L+h] [key2384 Control_L+l] [key2384 Control_L+p]]
+    check "C14-2384 THE REAL KEYS Shift+H, Ctrl+L AND Ctrl+P, THE SYMBOL IN NO LIBRARY: nothing is changed, each says its sentence once, and the session log gains no line of the key, live or comment (the one live line is the row's own, typed after the key)" \
+      $c14 [list [list 1 1 {{set ::after_key_2384 1}} {}] [list 1 1 {{set ::after_key_2384 1}} {}] [list 1 1 {{set ::after_key_2384 1}} {}]]
+    # the control: with the pins found the key Ctrl+L does its work and its line is in the log
+    # (the block is the suite's own: the schematic is written into the suite's folder)
+    session found ; fresh $SHEET2
+    own_rm [file join $O cwd blk.sch]
+    xschem unselect_all ; xschem select instance x1 ; catch {update}
+    set l0 [rfile $LOG]
+    realkey Control_L+l {file exists [file join $::O cwd blk.sch]} 1500
+    set c14b [file exists [file join $O cwd blk.sch]]
+    typed2384 {set ::after_key_2384 1}
+    lappend c14b [lsearch -all -inline -glob [lindex [live_gained $l0] 0] {xschem make_sch*}]
+    own_rm [file join $O cwd blk.sch]
+    session nofile
+    check "C14b-2384 THE CONTROL: with the pins found the real Ctrl+L writes the schematic and its line is in the session log" $c14b {1 {{xschem make_sch}}}
+  } else {
+    puts "skip: C14-2384 C14b-2384 the real keys Shift+H, Ctrl+L and Ctrl+P with the symbol in no library, and the control (python3 and the X server's XTEST are needed)"
+  }
+  # a call by a script writes no line at all
+  fresh ; xschem select instance R1
+  set l0 [rfile $LOG]
+  foreach cmd {{xschem attach_labels} {xschem show_unconnected_pins} {xschem make_sch} {xschem add_sch_pin -place} {xschem add_wire_label -place}} { catch {uplevel #0 $cmd} }
+  check "C15-2384 THE SAME COMMANDS BY A SCRIPT, THE SYMBOL IN NO LIBRARY: the session log gains no line, live or comment" [live_gained $l0] {{} {}}
+  # THE WHOLE SESSION GIVEN AGAIN WHERE THE SYMBOL IS FOUND. A session that found no symbol:
+  # every door once, by a typed line or its entry, each with the instance selected that it
+  # would act on (the selection typed too, so that it is in the log). What the log gained is
+  # then given to a session that finds the symbol, on the same sheet: it ends as the first
+  # session ended. A door's live line would attach labels, write a schematic (into the
+  # suite's folder: the block is the suite's own) or take a pin or a label in hand there.
+  proc end2384 {} {
+    return [list [xschem get instances] [xschem get wires] [expr {[xschem get ui_state] & ~8}] [refs] [file exists [file join $::O cwd blk.sch]]]
+  }
+  session nofile ; fresh $SHEET4
+  own_rm [file join $O cwd blk.sch]
+  set l0 [rfile $LOG]
+  foreach line {
+    {xschem select instance R1} {xschem attach_labels} {xschem show_unconnected_pins} {xschem add_pin_stubs}
+    {xschem add_sch_pin -place} {xschem add_wire_label -place} {xschem net_label 0} {xschem net_label 3}
+    {place_reload_launcher} {create_pins} {xschem unselect_all} {xschem select instance x1} {xschem make_sch}
+  } { typed2384 $line }
+  entry2384 .menubar.sym {Make schematic from symbol}
+  typed2384 {xschem unselect_all} ; typed2384 {xschem select instance R1}
+  foreach label {{Attach net labels to component instance} {Add pin stubs + labels} {Place net wire label} {Place schematic input port}} { entry2384 .menubar.sym $label }
+  entry2384 .menubar.hilight {Show labels on unconnected instance pins}
+  catch {update}
+  set end1 [end2384]
+  set frag [string range [rfile $LOG] [string length $l0] end]
+  wfile [file join $O cwd again.tcl] $frag
+  # the live lines of the fragment: the session's own selections, and nothing of a door. A
+  # door's live line is the row's red as it stands and is NOT given again: two live
+  # `xschem make_sch` would stop at the product's question about the schematic that is there.
+  set nlive 0 ; set doors {}
+  foreach l [split $frag \n] {
+    if {$l eq {} || [string index $l 0] eq {#}} continue
+    incr nlive
+    if {![string match {xschem select *} $l] && ![string match {xschem unselect_all*} $l]} { lappend doors $l }
+  }
+  set rc 0 ; set res {} ; set end2 {not given again}
+  if {$doors eq {}} {
+    session found ; fresh $SHEET4
+    set rc [catch {uplevel #0 [list source [file join $O cwd again.tcl]]} res] ; catch {update}
+    set end2 [end2384]
+    catch {xschem abort_operation}
+  }
+  own_rm [file join $O cwd blk.sch] ; own_rm [file join $O cwd again.tcl]
+  if {$rc} { note "note: R1-2384 the log given again raised: $res" }
+  note "note: R1-2384 the session's log held $nlive live lines, [llength $doors] of them not its own selections; it ended {$end1}; given again {$end2}"
+  check "R1-2384 THE LOG OF A SESSION THAT FOUND NO SYMBOL, GIVEN AGAIN WHERE THE SYMBOL IS FOUND, ENDS AS THE SESSION ENDED: no live line of a door in it, the same instances and wires, nothing in hand, no schematic written (a live line of one door would have attached labels, written a schematic, or taken a pin or a label in hand)" \
+    [list $doors $rc $end2] [list {} 0 $end1]
+  session nofile ; fresh ; xschem select instance R1
 } else {
-  puts "skip: C9-2384 C10-2384 C11-2384 C12-2384 what the session log holds of the command typed in the Command window and of the menu's entries (the session log and a display are needed: run with --logdir)"
+  puts "skip: C9-2384 C10-2384 C11-2384 C12-2384 C13-2384 C14-2384 C15-2384 R1-2384 what the session log holds of the commands typed in the Command window, of the menu's entries and of the keys, and that log given again (the session log and a display are needed: run with --logdir)"
 }
 # the two cures the sentence names, followed in the state the refusal leaves
 uplevel #0 [list set XSCHEM_LIBRARY_PATH [file join $repo xschem_library devices]]
 space
 set c7 [list [xschem get instances] [xschem get wires]]
 pan_end
-check "C7-2384 THE CURE THE SENTENCE NAMES FIRST, FOLLOWED AS WRITTEN: the folder that holds lab_pin.sym is added to XSCHEM_LIBRARY_PATH, and the same press makes the stubs" $c7 {4 3}
+check "C7-2384 THE CURE THE SENTENCE NAMES FIRST WHERE THE REGISTRY HAS A LIBRARY devices, FOLLOWED AS WRITTEN: the folder that holds lab_pin.sym is added to XSCHEM_LIBRARY_PATH, and the same press makes the stubs" $c7 {4 3}
+session other
+fresh $SHEET3
+xschem select instance R1
+set n0 [said_count "no library.defs file defines a library 'devices'"]
+space
+set c8 [list [xschem get instances] [xschem get wires] [expr {[said_count "no library.defs file defines a library 'devices'"] - $n0}]]
+pan_end
+uplevel #0 [list set XSCHEM_LIBRARY_PATH [file join $repo xschem_library devices]]
+space
+lappend c8 [xschem get instances] [xschem get wires]
+pan_end
+check "C8-2384 THE CURE THE SENTENCE NAMES FIRST WHERE NO library.defs FILE DEFINES devices, FOLLOWED AS WRITTEN: the press does nothing and says that wording; the folder that holds lab_pin.sym is added to XSCHEM_LIBRARY_PATH, and the same press makes the stubs" \
+  $c8 {2 1 1 4 3}
 session nofile
 fresh
 xschem select instance R1
-wfile [file join $O reg nofile.defs] "DEFINE devices $NEW"
+file mkdir [file join $O libs devices lab_pin symbol]
+file copy -force [file join $NEW lab_pin symbol lab_pin.sym] [file join $O libs devices lab_pin symbol lab_pin.sym]
 space
-set c8 [list [xschem get instances] [xschem get wires] [lrange [refs] 2 end]]
+set c8b [list [xschem get instances] [xschem get wires] [lrange [refs] 2 end]]
 pan_end
-wfile [file join $O reg nofile.defs] "DEFINE devices [file join $O libs devices]"
-check "C8-2384 THE OTHER CURE: the line DEFINE devices of the library.defs file names the library that holds the file, and the same press makes the stubs, saved as devices/lab_pin" \
-  $c8 [list 4 3 {devices/lab_pin devices/lab_pin}]
+own_rm [file join $O libs devices lab_pin]
+check "C8b-2384 THE SECOND WAY OUT OF THE FIRST WORDING: the cell lab_pin is put into the registry's library devices, and the same press makes the stubs, saved as devices/lab_pin" \
+  $c8b [list 4 3 {devices/lab_pin devices/lab_pin}]
 
 # ── D: the Space key where it makes no stubs for another reason ──
 if {$KEYS} {
@@ -577,16 +745,34 @@ foreach {cmd file} {{xschem add_wire_label -place} lab_pin {xschem add_sch_pin -
 check "F7-2384 THE SAME SIX COMMANDS, THE SYMBOL IN NO LIBRARY, AN INSTANCE SELECTED: nothing is changed (the selection stays, nothing is in hand, no undo step), and each says its sentence once" \
   $f7 {{1 2 1} {1 2 1} {1 2 1} {1 2 1} {1 2 1} {1 2 1}}
 fresh ; xschem select instance R1 ; set s0 [state]
-set n0 [said_count {was not found}]
+set n0 [said_count {was not found}] ; set n1 [said_count {Attach net labels to component instance: nothing was placed.}]
+catch {ciw_echo {a line of something else}}
 catch {xschem attach_labels}
-set f8 [list [expr {[state] eq $s0}] [expr {[said_count {was not found}] - $n0}] [said_count {Attach net labels to component instance: nothing was placed.}]]
+set f8 [list [expr {[state] eq $s0}] [expr {[said_count {was not found}] - $n0}] [expr {[said_count {Attach net labels to component instance: nothing was placed.}] - $n1}]]
 check "F8-2384 Attach net labels to component instance, THE SYMBOLS IN NO LIBRARY: nothing is attached and ONE sentence is said for the three labels it needs" $f8 {1 1 1}
 fresh $SHEET2 ; xschem select instance x1
-set n0 [said_count {was not found}]
+set n0 [said_count {was not found}] ; set n1 [said_count {Make schematic from symbol: no schematic was written.}]
+catch {ciw_echo {a line of something else}}
 catch {xschem make_sch}
-set f9 [list [file exists [file join $O cwd blk.sch]] [expr {[said_count {was not found}] - $n0}] [said_count {Make schematic from symbol: no schematic was written.}]]
+set f9 [list [file exists [file join $O cwd blk.sch]] [expr {[said_count {was not found}] - $n0}] [expr {[said_count {Make schematic from symbol: no schematic was written.}] - $n1}]]
 own_rm [file join $O cwd blk.sch]
 check "F9-2384 Make schematic from symbol, THE PINS IN NO LIBRARY: no schematic is written and ONE sentence is said for the four pins it needs" $f9 {0 1 1}
+# Highlight > `Show labels on unconnected instance pins` shares the core of the entry above
+fresh ; xschem select instance R1 ; set s0 [state]
+set n0 [said_count {was not found}] ; set n1 [said_count {Show labels on unconnected instance pins: nothing was placed.}]
+set n2 [said_count {Attach net labels to component instance: nothing was placed.}]
+catch {ciw_echo {a line of something else}}
+catch {xschem show_unconnected_pins}
+check "F13-2384 Show labels on unconnected instance pins, AN INSTANCE SELECTED, THE SYMBOLS IN NO LIBRARY: nothing is changed and the instance is still selected (the command asks for its symbols before it touches the selection), and ONE sentence is said, under that entry's own name" \
+  [list [expr {[state] eq $s0}] [expr {[said_count {was not found}] - $n0}] \
+        [expr {[said_count {Show labels on unconnected instance pins: nothing was placed.}] - $n1}] \
+        [expr {[said_count {Attach net labels to component instance: nothing was placed.}] - $n2}]] {1 1 1 0}
+session found
+fresh ; xschem select instance R1
+catch {xschem show_unconnected_pins}
+check "F14-2384 THE SAME ENTRY WITH THE SYMBOLS FOUND THROUGH THE REGISTRY does what it did: a label on each of the four open pins of the sheet, an instance of devices/lab_show, and the selection let go" \
+  [list [xschem get instances] [lsort -unique [lrange [refs] 2 end]] [lsort [xschem selected_set]]] {6 devices/lab_show {}}
+session nofile
 fresh
 set n0 [said_count {was not found}]
 catch {create_pins} ; set h1 [expr {[xschem get ui_state] & ~8}] ; catch {xschem abort_operation}
@@ -631,6 +817,31 @@ set g4 [place_try {xschem net_label 0}]
 set ::persistent_command 0
 check "G4-2384 THE STOCK SESSION WITH persistent_command ON: the wire label is in hand as before" $g4 [list 0 3 [rel_sym_path [find_file_first lab_wire.sym]]]
 
+# ── K: a library `devices` that is a flat folder ──
+# A cell of such a library has no name of its library to be saved under (an instance of it
+# is saved under the file's path on this machine), so the walk's file is taken where the
+# walk finds one, as before the registry was asked.
+session stock
+set WALK0 [rel_sym_path [find_file_first lab_pin.sym]]
+session_both flat
+set k1 [list [expr {[ask lab_pin.sym] eq [find_file_first lab_pin.sym]}] [expr {[ask lab_pin.sym] ne [file join $FLAT lab_pin.sym]}] \
+             [expr {[abs_sym_path devices/lab_pin.sym] eq [file join $FLAT lab_pin.sym]}]]
+fresh ; xschem select instance R1
+catch {xschem add_pin_stubs}
+lappend k1 [xschem get instances] [lrange [refs] 2 end] [lsort -unique [saved_refs]]
+check "K1-2384 THE STOCK LIBRARY PATH AND A REGISTRY WHOSE devices IS A FLAT FOLDER THAT IS NOT ON THAT PATH: the lookup answers the walk's file (the registry's own answer is the flat folder's), the stubs are made, and the sheet is saved as a session with no registry saves it" \
+  $k1 [list 1 1 1 4 [list $WALK0 $WALK0] [lsort -unique [list $WALK0 devices/res.sym]]]
+session flat
+set k2 [list [ask lab_pin.sym] [llength [find_file_first lab_pin.sym]]]
+fresh ; xschem select instance R1
+catch {xschem add_pin_stubs}
+lappend k2 [xschem get instances] [xschem get wires] [lrange [refs] 2 end]
+check "K2-2384 A REGISTRY ONLY, ITS devices A FLAT FOLDER, STANDING WHERE THE WALK FINDS NOTHING: the flat folder's file is taken, the stubs are made, and each label is an instance of that file by its path (a flat library gives no shorter name)" \
+  $k2 [list [file join $FLAT lab_pin.sym] 0 4 3 [list [file join $FLAT lab_pin.sym] [file join $FLAT lab_pin.sym]]]
+session flat cwd2
+check "K3-2384 THE SAME REGISTRY, STANDING WHERE THE WALK FINDS ONE OF THE FILES: that file is answered with the walk's, the other with the flat folder's" \
+  [list [ask lab_show.sym] [ask lab_pin.sym]] [list [file join $O cwd2 walk lab_show.sym] [file join $FLAT lab_pin.sym]]
+
 # ── M: the lookup with one part taken out ──
 proc stubs_made {mode} {
   session $mode ; fresh ; xschem select instance R1 ; set s0 [state]
@@ -658,6 +869,31 @@ if {[have own_symbol_path] && [have own_symbol_library] && [have own_symbol_miss
   set m3 [stubs_made nofile]
   proc own_symbol_missing_say $args_ $body
   check "M3-2384 MUTANT, THE SENTENCE DROPPED: nothing is said (the rows C2, E2 and F7's reason)" [lindex $m3 2] 0
+  set body [info body own_symbol_path]
+  set mut [string map [list "\{\$named eq \{\}\}" {{0}}] $body]
+  proc own_symbol_path {name {what {}} {done {nothing was placed}}} $mut
+  session_both flat
+  set m5 [ask lab_pin.sym]
+  proc own_symbol_path {name {what {}} {done {nothing was placed}}} $body
+  check "M5-2384 MUTANT, THE WALK NOT ASKED WHERE THE REGISTRY'S LIBRARY IS A FLAT FOLDER: the session with the stock library path answers the flat folder's file (the row K1's reason)" \
+    [list [expr {$mut ne $body}] $m5] [list 1 [file join $FLAT lab_pin.sym]]
+  set body [info body own_symbol_missing_say] ; set args_ {name what lib {done {nothing was placed}}}
+  set mut [string map [list {incr ::own_symbol_missing_said} {}] $body]
+  proc own_symbol_missing_say $args_ $mut
+  session nofile ; fresh ; xschem select instance R1
+  set m6 {}
+  if {$LOG ne {} && $GUI} {
+    set l0 [rfile $LOG]
+    typed2384 {xschem attach_labels}
+    set m6 [lindex [live_gained $l0] 0]
+  }
+  proc own_symbol_missing_say $args_ $body
+  if {$LOG ne {} && $GUI} {
+    check "M6-2384 MUTANT, THE SENTENCE NOT COUNTED: a typed xschem attach_labels that did nothing is a LIVE line of the session log again (the row C13's reason)" \
+      [list [expr {$mut ne $body}] $m6] [list 1 {{xschem attach_labels}}]
+  } else {
+    puts "skip: M6-2384 the mutant that does not count the sentence, read in the session log (the session log and a display are needed: run with --logdir)"
+  }
   check "M4-2384 THE LOOKUP PUT BACK: the two roads are as they were" [list [stubs_made found] [stubs_made nofile]] $good
 } else {
   check "M0-2384 the three procs of the lookup are there" [list [have own_symbol_path] [have own_symbol_library] [have own_symbol_missing_say]] {1 1 1}

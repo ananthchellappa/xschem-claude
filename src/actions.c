@@ -3763,8 +3763,8 @@ static void lab_orient(double dx, double dy, short *rot, short *flip)
  * Issue 2384: -1 where there were stubs to make and the label's symbol was found nowhere
  * (own_symbol_path, xschem.tcl): nothing is made, no undo step is pushed, and the sentence
  * that names the file and the cure has been said. The Space key then does not pan
- * (act_add_pin_stubs(), callback.c) and the command writes no live line (the add_pin_stubs
- * arms of scheduler.c). */
+ * (act_add_pin_stubs(), callback.c) and the command writes no live line (perform_action(),
+ * scheduler.c, which reads own_symbol_said()). */
 int add_pin_stubs(const char *prefix, const char *suffix, int inst_prefix)
 {
   Pin_stub_target *t = NULL;
@@ -4934,6 +4934,49 @@ void delete_files(void)
   tcleval(str);
 }
 
+/* issue 2384: how often a command of this session has said that one of the editor's own
+ * symbols is found nowhere (own_symbol_missing_say, xschem.tcl, counts every call). The
+ * command that asked did nothing. The places that write a command's line into the session
+ * log read this before and after the command; where it moved they leave the comment of a
+ * door that did nothing (own_symbol_declined()) in the place of a live line. */
+int own_symbol_said(void)
+{
+  const char *s = Tcl_GetVar(interp, "own_symbol_missing_said", TCL_GLOBAL_ONLY);
+  return s ? atoi(s) : 0;
+}
+
+/* issue 2384: the wrapper of the press is told that the command `word verb` did nothing
+ * (door_press_declined, xschem.tcl, which matches the first words of the wrapper's own
+ * line): the menu's entry leaves `# declined: <its command>`, a line typed in the Command
+ * window becomes its comment, a call by a script or by a form's own key writes nothing. */
+void own_symbol_declined(const char *word, const char *verb)
+{
+  char cmd[300];
+  my_snprintf(cmd, S(cmd), "catch {door_press_declined {%s %s}}", word, verb);
+  tcleval(cmd);
+}
+
+/* issue 2384: one of the labels attach_labels_to_inst() needs, asked under the name `what`
+ * of the command that is about to attach them */
+static int own_label_found(const char *file, const char *what)
+{
+  char cmd[400];
+  const char *r;
+  my_snprintf(cmd, S(cmd), "own_symbol_path %s {%s}", file, what);
+  r = tcleval(cmd);
+  return r && r[0];
+}
+
+/* issue 2384: the three labels attach_labels_to_inst() needs, asked BEFORE a command that
+ * selects on its way to it touches the selection (show_unconnected_pins(), netlist.c), under
+ * that command's own name: 1 where all three are found. 0: the first one that is found
+ * nowhere has been said and the others were not asked; the caller does nothing. */
+int attach_labels_symbols_found(const char *what)
+{
+  return own_label_found("lab_pin.sym", what) && own_label_found("lab_wire.sym", what) &&
+         own_label_found("lab_show.sym", what);
+}
+
 void place_net_label(int type)
 {
   /* issue 2384: THE LABEL'S SYMBOL IS ASKED FIRST, AND A PLACEMENT THAT PLACED NOTHING TAKES
@@ -4963,7 +5006,7 @@ void place_net_label(int type)
     /* nothing was placed: the wrapper of the press is told, as every door that did nothing
      * tells it (door_press_declined, xschem.tcl), so that a line typed in the Command window
      * becomes its comment and no live line asks for the label when the log is given again */
-    tcleval("catch {door_press_declined {xschem net_label}}");
+    own_symbol_declined("xschem", "net_label");
     return;
   }
   /* phase 2 of doc/claude/suggestions/plan_modal_gesture_exclusion.md (issue 0247) -- see

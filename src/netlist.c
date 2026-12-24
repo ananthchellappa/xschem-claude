@@ -1815,6 +1815,12 @@ static int reset_node_data_and_rehash()
 void show_unconnected_pins(void)
 {
   int i;
+  /* issue 2384: THE LABELS' SYMBOLS ARE ASKED BEFORE THE SELECTION IS TOUCHED, under this
+   * command's own name. Found nowhere, nothing is selected, attached or let go: what the
+   * designer had selected stays selected, and the sentence names the entry they picked
+   * (it named `Attach net labels to component instance`, whose core this command shares,
+   * and the selection was gone). */
+  if(!attach_labels_symbols_found("Show labels on unconnected instance pins")) return;
   for(i = 0; i < xctx->instances; ++i)
   {
     select_element(i, SELECTED, 1, 0);

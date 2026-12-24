@@ -51,28 +51,49 @@ so the Space key fell through to its pan.
   - That library does not hold the file: the walk.
   - Two `library.defs` files define `devices`: the one the registry itself keeps (the file
     read last) is the one asked.
+  - Never worse than the walk: a library `devices` that is a flat folder
+    (`<folder>/lab_pin.sym`) gives its file no name of the form `devices/<cell>`, so an
+    instance of it is saved under the file's path on this machine. Where the walk finds
+    the file too, the walk's file is taken, as before: a session with the stock library
+    path and such a registry saves the bytes it always saved. Where the walk finds
+    nothing, the flat folder's file is taken.
 - In a registry-only session the stubs, the labels and the pins are saved with the
   registry's reference (`devices/lab_pin`), wherever xschem was started.
 - A command whose symbol is found nowhere does nothing to the sheet, the selection or the
   hand, pushes no undo step, and says one sentence, whole in the Command window (on stderr
   where there is none) and short on the status line:
 
-  `Add pin stubs + labels: nothing was placed. The symbol file 'lab_pin.sym' was not found: the library 'devices' of the library registry (<its folder>) does not hold it, and neither does a folder of the library path. Make the line DEFINE devices of your library.defs file name the library that holds lab_pin.sym, or add that library's folder to XSCHEM_LIBRARY_PATH, then do it again.`
+  `Add pin stubs + labels: nothing was placed. The symbol file 'lab_pin.sym' was not found: the library 'devices' of the library registry (<its folder>) does not hold it, and neither does a folder of the library path. Add the folder that holds lab_pin.sym to XSCHEM_LIBRARY_PATH, or put the cell 'lab_pin' into that library, then do it again.`
 
   and, where no `library.defs` file defines `devices`:
 
   `<command>: nothing was placed. The symbol file 'lab_pin.sym' was not found: no library.defs file defines a library 'devices', and no folder of the library path holds it. Add the folder that holds lab_pin.sym to XSCHEM_LIBRARY_PATH, or define the library 'devices' in a library.defs file that XSCHEM_LIBRARY_DEFS names, then do it again.`
 
-  Status line: `Not done: add the folder of 'lab_pin.sym' to XSCHEM_LIBRARY_PATH, or DEFINE devices in library.defs (Add pin stubs + labels)`
+  Status line: `Not done: add the folder of 'lab_pin.sym' to XSCHEM_LIBRARY_PATH, or the cell to the library devices (Add pin stubs + labels)`; where no `library.defs` file defines `devices`: `... or DEFINE devices in library.defs (<command>)`.
+
+  The way out that takes nothing away is named first: the folder added to the library
+  path. A registry that has a library `devices` is not told to point it elsewhere (that
+  would take away every cell its sheets have from it).
 - The Space key with something selected whose stubs cannot be made for that reason says the
   sentence and does not pan. Where it makes no stubs for another reason (nothing selected, a
   read-only view, nothing to stub, a move under way) it does what it did.
 - `xschem add_pin_stubs` answers a script as it did (no error, an empty result) and says the
-  sentence. Its line is not written live into the session log: the menu's entry leaves the
-  comment `# declined: xschem add_pin_stubs`, a typed line becomes its comment. The same
-  holds for a label or a port that was not placed (`# declined: xschem net_label 0`) and for
-  the launcher (`# declined: place_reload_launcher`): given again in a session that finds
-  the symbol, a live line would place what the session never had.
+  sentence.
+- A command that said the sentence and did nothing writes no live line into the session
+  log, at any door: the menu's entry leaves the comment `# declined: <its command>`, a line
+  typed in the Command window becomes its comment, a call by a script writes nothing, a
+  key writes no line. Given again in a session that finds the symbol, a live line would
+  make what the session never had (labels, a pin or a paste in hand, a schematic file).
+  The commands: `xschem add_pin_stubs`, `xschem net_label <n>`, `place_reload_launcher`,
+  `xschem attach_labels`, `xschem show_unconnected_pins`, `xschem make_sch`,
+  `xschem print_hilight_net 0`, `2` and `4` (the three list entries; `create_pins`,
+  `add_lab_no_prefix` and `add_lab_prefix` typed by their names too), and the two forms'
+  commands `xschem add_sch_pin -place` and `xschem add_wire_label -place`. The log of
+  such a session, given again where the symbol is found, ends as the session ended.
+- Highlight > `Show labels on unconnected instance pins` asks for its symbols before it
+  touches the selection: found nowhere, what was selected stays selected and the sentence
+  names that entry (it named `Attach net labels to component instance`, whose work it
+  shares, and the selection was let go).
 - A label or port that was not placed is never followed by a move of what is selected:
   `place_net_label()` starts the move only for an instance that was placed. That also holds
   in a symbol view, where an instance cannot be placed, and for `xschem net_label` with a
@@ -94,8 +115,16 @@ so the Space key fell through to its pan.
   workarea started in the tree's root may carry stub labels of the form
   `xschem_libraries_oa/devices/lab_pin/symbol/lab_pin.sym`; it resolves as it did.
 - A library `devices` of the registry that is a flat folder (`<folder>/lab_pin.sym`, no
-  `lab_pin/symbol/`) is found, and the instance is then saved with the file's full path:
-  that is how `rel_sym_path` names any symbol of a flat library in a registry-only session.
+  `lab_pin/symbol/`), in a session where the walk finds nothing (a registry alone, started
+  in a folder that holds no symbols): the file is found, and the instance is saved with
+  the file's full path. That is how `rel_sym_path` names any symbol of a flat library
+  there. Before, such a session made no stub at all.
+- The lookup does not ask what kind of symbol `devices/<name>` is. A designer's own
+  library `devices` whose `lab_pin` has another shape is taken as it is: its stubs may
+  name no net, and nothing is said.
+- In a registry session the eight files have three spellings: `devices/<name>` (what the
+  editor places), `devices/<name>.sym` (the three list helpers, and a pin whose direction
+  is changed), and whatever a sheet held. All resolve.
 - The three list helpers and `Make schematic from symbol` take the folder of the other pins
   and of the label from where `ipin.sym` was found. Found by the walk in a library of
   cell folders that no registry names, that folder is the pin's own and the others are not
@@ -107,8 +136,10 @@ so the Space key fell through to its pan.
   launcher`): the way out is whole, the command's name in brackets is cut. At 1920 it is whole.
 - `reroute_inst` and `reroute_net` (script helpers) still go on with their own steps where
   the label was not placed; the sentence is said once a call.
-- `xschem attach_labels` and `xschem print_hilight_net` (the three list entries) write
-  their line into the session log as they did where nothing was attached or pasted.
+- A line `reroute_net <old> <new>` typed in the Command window stays a live line (the
+  helper goes on with its own steps).
+- The keys of these commands write no line at all where nothing was done (the Space key,
+  Shift+H, Ctrl+L and Ctrl+P, by real keys), where the menu's entry leaves its comment.
 - A library path written with its qualified name (`set ::XSCHEM_LIBRARY_PATH ...`) still
   does not set the folders of the walk (`trace_set_vars` compares the name as it was
   written). Row T1 states it.
@@ -123,9 +154,15 @@ so the Space key fell through to its pan.
    No configuration file of a user that was looked at writes it.
 2. The stub labels a workarea session saved with a reference into a library no registry names:
    a utility that lists them (and, asked, rewrites them to `devices/<name>`)?
-3. The rows of issue 0241 that fenced the filter of `select_placement_preview()` for a
-   partial selection used this fault as their road (`net_label 0` with the symbol not
-   found). They now hold that nothing is armed; the filter has no row of its own.
+3. The rows of issue 0241 that fenced the filter for a partial selection
+   (`stamp_placement_preview()`, `src/select.c`: an object that is not wholly selected is
+   left out of the stamp) used this fault as their road (`net_label 0` with the symbol not
+   found). They now hold that nothing is armed. No road reaches the filter any more, so no
+   row holds it: every arm lets the selection go before it makes its thing. Measured with
+   three wire ends grabbed, on six arms: `xschem place_text`, the key `t`,
+   `xschem net_label 0`, `xschem place_symbol`, `xschem add_sch_pin -place` and
+   `xschem add_wire_label -place`; after each the three ends were still grabbed and the
+   new thing alone was selected. The filter stays in the code.
 
 ## Rows
 
@@ -136,9 +173,13 @@ registry is a `library.defs` of the suite's own in a folder outside the tree.
 - B: a real Space key in the registry-only session: the stubs, their reference, the saved
   text, the line of the session log.
 - C: the file in no library: nothing changes, the sentence in both places, no pan, no live
-  line; the two cures followed.
+  line at any door (typed, by the menu's entry, by a script, by real keys); the way out
+  each wording names first is followed.
 - D: a real Space key where it makes no stubs for another reason.
 - E: Symbol > `Place net wire label` with an instance selected, by a real press on `Symbol`
   and a real press on the entry; the siblings; a symbol view.
-- F: the other commands. G: the stock session. M: the lookup with one part taken out.
+- F: the other commands; the Highlight entry with an instance selected. G: the stock
+  session. K: a library `devices` that is a flat folder, with the stock library path and
+  without. R: the log of a session that found no symbol, given again where it is found.
+  M: the lookup with one part taken out.
 - T: the limit of the qualified name. Z: no box of the product on any of these roads.

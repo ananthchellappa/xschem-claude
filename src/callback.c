@@ -8919,10 +8919,18 @@ static int dispatch_input_action(const ActionEvent *e)
      * after the fn reports it handled the event (record-after-evaluation, as
      * for the Tcl branch below). No log_cmd pushed -> silent: gesture starts,
      * graph routing and the not-yet-mintable view actions (spec: Phase 3). */
-    int ret;
+    int ret, said;
     actionlog_cmd_logged = 0;          /* dedup: skip log_cmd if the core self-logged */
+    said = own_symbol_said();
     ret = d->fn(e);
-    if(ret && d->log_cmd && !actionlog_cmd_logged) log_action("%s", d->log_cmd);
+    /* issue 2384: a key whose action did nothing for want of one of the editor's own symbols
+     * (its core said the sentence: the count moved) leaves the comment a pick of the menu's
+     * entry leaves, never the live line: given again where the symbol is found, the line
+     * would place what the session never had. */
+    if(ret && d->log_cmd && !actionlog_cmd_logged) {
+      if(own_symbol_said() != said) log_action("# declined: %s", d->log_cmd);
+      else log_action("%s", d->log_cmd);
+    }
     return ret;
   }
   if(d->tcl) {                         /* Tcl-backed: run the command (Phase 3d.1) */
