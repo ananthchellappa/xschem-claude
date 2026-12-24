@@ -17848,7 +17848,7 @@ static int xschem_cmds_s(Tcl_Interp *interp, int argc, const char *argv[], int *
         } else {
           char *translated_sym = NULL;
           int sym_number = -1;
-          char *subst = NULL, *old_name = NULL;;
+          char *subst = NULL, *old_name = NULL;
           char *old_lab = NULL; /* pin name before the edit (pin-rename propagation) */
           char *old_prop = NULL, *new_prop = NULL; /* before/after, for devlim_clamp */
           char *why = NULL;
