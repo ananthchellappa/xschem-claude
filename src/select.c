@@ -1045,6 +1045,54 @@ void symbol_bbox_strip(int i)
   if(strip[1] > 0.0 && fy1 < by1) { p->y1 = fy1; p->bar_y = by1 - fy1; }
 }
 
+/* issue 2389: the low corner (x1, y1) of an extent, lowered so that the extent holds the
+ * strip above the bar of every SELECTED barred name as a measure at the zoom as it is NOW
+ * has it: an instance that shows a name under a bar (INST_BARBOX) and, with a display, a
+ * text of the sheet that carries the tick. The extent of a selection (calc_drawing_bbox())
+ * is taken without that strip, so that it does not follow the zoom; a picture cut at it
+ * with no margin needs the strip of its own zoom (print_selection_cut(), src/scheduler.c).
+ * Everything is measured into locals: nothing of an instance or a text is written.
+ * Answers 1 where the corner moved. */
+int selection_bars_extent(double *x1, double *y1)
+{
+  int i, moved = 0, tmp;
+  double stock[4], strip[2], fx1, fy1, fx2, fy2, dtmp;
+  char *estr;
+  #if HAS_CAIRO==1
+  int customfont;
+  #endif
+
+  for(i = 0; i < xctx->instances; ++i) {
+    const xInstance *p = &xctx->inst[i];
+    if(!p->sel || p->ptr < 0 || !(p->flags & INST_BARBOX)) continue;
+    symbol_bbox_at(i, inst_pin_scale(i), stock, &fx1, &fy1, &fx2, &fy2, strip);
+    if(strip[0] > 0.0 && fx1 < *x1) { *x1 = fx1; moved = 1; }
+    if(strip[1] > 0.0 && fy1 < *y1) { *y1 = fy1; moved = 1; }
+  }
+  /* the texts of the sheet are in a selection's extent with a display only (calc_drawing_bbox()) */
+  if(has_x) for(i = 0; i < xctx->texts; ++i) {
+    const xText *t = &xctx->text[i];
+    double bx1, by1;
+    if(!t->sel || !(t->flags & TEXT_OVERBAR)) continue;
+    if(text_hidden(t->flags, TEXT_CTX_SCHEMATIC)) continue;
+    #if HAS_CAIRO==1
+    customfont = set_text_custom_font(&xctx->text[i]);
+    #endif
+    estr = my_expand(get_text_floater(i), tclgetintvar("tabstop"));
+    text_bbox(estr, t->xscale, t->yscale, t->rot, t->flip, t->hcenter, t->vcenter,
+              t->x0, t->y0, &fx1, &fy1, &fx2, &fy2, &tmp, &dtmp);
+    bx1 = fx1; by1 = fy1;
+    overbar_grow_text(i, estr, t->rot, &fx1, &fy1);
+    my_free(_ALLOC_ID_, &estr);
+    #if HAS_CAIRO==1
+    if(customfont) cairo_restore(xctx->cairo_ctx);
+    #endif
+    if(fx1 < bx1 && fx1 < *x1) { *x1 = fx1; moved = 1; }
+    if(fy1 < by1 && fy1 < *y1) { *y1 = fy1; moved = 1; }
+  }
+  return moved;
+}
+
 /* issue 2284 -- THE BOX OF INSTANCE i AS THE WIRING CODE READS IT (`notext`: the box without
  * the instance's texts). It is the box symbol_bbox() left in inst[i], and for a pin that has
  * a size (inst_pin_scale() != 1) the box that pin has at the STOCK size: where a wire may go

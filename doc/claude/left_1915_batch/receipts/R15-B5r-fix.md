@@ -282,6 +282,38 @@ sheet in view: 310 and 345 ms (the second commit 531 to 611, the same sheet with
 110, the tree before the feature 93 to 113); a part at reading size: 206 ms (the second
 commit 411 to 467, no tick 40, before the feature 33). It is a Limit line of the issue.
 
+## The fourth commit: the picture of a selection keeps the bar
+
+What the third commit left wrong. The picture of a SELECTION (`xschem print png|svg|pdf|eps`
+with something selected; the menu's `... Selection Export` entries) is cut at the
+selection's extent with no margin, and since the third commit that extent is taken without
+the strip above a bar. Fourteen kinds of ticked name, each exported alone beside its twin:
+in 5 of the 14 the PNG had the twin's bytes, the name stood there with no bar (a label
+turned by a quarter, the same flipped, the same off the grid, an output pin turned by a
+quarter, a level label placed upside down); in the other nine the bar lay on the picture's
+first row; in the SVG the bar's outer edge was 0.4 of a pixel inside the frame.
+
+What this commit does: ONE helper, `print_selection_cut()` (src/scheduler.c), for the six
+cuts of the three print branches (a size given, and none). It sets the view for the
+extent, has the selected barred names measured at THAT zoom (`selection_bars_extent()`,
+src/select.c: instances that show a name under a bar and ticked texts of the sheet, into
+locals, no kept box written), and where the extent grew sets the view again, a few times at
+most. So the cut holds the strip as it is at the picture's own zoom, and the picture is the
+same file whatever zooms the session went through. `calc_drawing_bbox()` and its other
+readers are as they were.
+
+After it: 14 of 14 PNG pictures differ from the twin's and hold the bar by itself, three
+to five clear lines from the edge with no size given, seven to thirteen with one; 14 of 14 EPS
+pictures hold it; the PNG, SVG and EPS of each of the fourteen have the same bytes as
+loaded, after twenty steps out and after ten steps in. The PDF of a turned name and the PDF
+with a size given were looked at, one each: the bar is whole.
+
+Rows Q1 to Q5 (and Q5b); row Z4 has a control that a strip is there. Q1 and Q5 were seen
+red on the binary of the third commit, and on a built change in which the helper does not
+ask for the strip. The other rows of Q hold on that binary too: they keep what the third
+commit made true (the same file after any zooms, the kept boxes after a picture, the
+selection's extent without the strip).
+
 ## Join
 
 Places another item of the same batch may touch:

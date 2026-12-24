@@ -19,6 +19,9 @@
 ## Z  (every arm) the fit and the zoom: Zoom full of a sheet whose edges are ticked names is
 ##    one view after any zooms, its exports the same bytes; a zoom moves the strip above the
 ##    bar and nothing else of an instance's boxes; the undo in memory
+## Q  (every arm; the PNG with a display) the picture of a selection: the bar of a ticked
+##    name at the selection's edge is inside the cut, in SVG and PNG, with a size given and
+##    with none; the same file after any zooms; the kept boxes after it; the selection's extent
 ## D  (a display) the bar as pixels: over the name, above the letters, none over the range,
 ##    at two zooms, at the four rotations and both flips, for a wire label, pins of the three
 ##    directions, a label on the left and on the right, a block's pin; none without the tick;
@@ -612,16 +615,18 @@ check "Z2 the SVG and the PostScript of the fitted sheet have the same bytes aft
   [list $zx $zx2] {{1 1 1 1} {1 1 1 1}}
 ## the boxes at the fit, six steps in, then far out
 set zw0 [zwires] ; set zr0 [zrest]
+## is a strip there: the side of the strip of each kept box lies outside the box the wiring reads
+proc zhas {} { set o 1 ; foreach {nm k} {za 1 zb 1 zc 0 zd 0} { if {!([lindex [zbox $nm] $k] < [lindex [zwire $nm] $k])} { set o 0 } } ; return $o }
 zsteps zoom_in 6 ; xschem redraw ; settle
-set zw1 [zwires] ; set zr1 [zrest] ; set zk1 [zstrip]
+set zw1 [zwires] ; set zr1 [zrest] ; set zk1 [zstrip] ; set zh1 [zhas]
 xschem update_all_sym_bboxes ; set zf1 [zstrip] ; set zr1f [zrest]
 zsteps zoom_out 3 ; xschem redraw ; settle
-set zw2 [zwires] ; set zr2 [zrest] ; set zk2 [zstrip]
+set zw2 [zwires] ; set zr2 [zrest] ; set zk2 [zstrip] ; set zh2 [zhas]
 xschem update_all_sym_bboxes ; set zf2 [zstrip]
 check "Z3 the box of a ticked label that the wiring code reads is the same at two zooms: a zoom measures no name" \
   [list [expr {$zw0 eq $zw1}]] {1}
-check "Z4 a zoom moves the strip of a barred name's kept box and nothing else of it: the three other sides are what they were, twice; the side of the strip is where a measure at that zoom has it, twice" \
-  [list [expr {$zr0 eq $zr1}] [expr {$zr1f eq $zr2}] [expr {$zk1 eq $zf1}] [expr {$zk2 eq $zf2}]] {1 1 1 1}
+check "Z4 a zoom moves the strip of a barred name's kept box and nothing else of it: the three other sides are what they were, twice; the side of the strip is where a measure at that zoom has it, twice (CONTROL where the font is measured: a strip is there at both zooms, on each of the four labels)" \
+  [list [expr {$zr0 eq $zr1}] [expr {$zr1f eq $zr2}] [expr {$zk1 eq $zf1}] [expr {$zk2 eq $zf2}] [expr {$CAIRO ? [list $zh1 $zh2] : {1 1}}]] {1 1 1 1 {1 1}}
 ## the undo in memory: a step holds each instance whole, with the strip of the zoom of its
 ## time; the draw after the undo brings the strips to the zoom as it is
 xschem undo_type memory
@@ -638,11 +643,168 @@ xschem undo_type disk
 xschem set_modify 0
 
 ## ---------------------------------------------------------------------------------------------
+## Q -- the picture of a selection. `xschem print png|svg|pdf|eps` with something selected
+## writes the selection alone, cut at its extent with no margin. That extent is taken without
+## the strip above a bar; the cut takes the strip as it is at the picture's own zoom. Three
+## ticked names whose bar is the edge of their own picture, each beside its twin 1000 units
+## to the right: a label turned by a quarter, an output pin turned by a quarter, a level
+## label placed upside down.
+set qf $head
+foreach {nm sym y rot lab} {qa lab_pin.sym 0 1 RESETQ  qb opin.sym 300 1 ACK  qc lab_pin.sym 600 2 RESETQ} {
+  append qf "\nC {$sym} 0 $y $rot 0 {name=${nm}_t lab=_$lab overbar=true}\nC {$sym} 1000 $y $rot 0 {name=${nm}_u lab=$lab}"
+}
+## and a text of the sheet with the tick, beside its twin (the sheet's first and second text)
+append qf "\nT {_NOTE} 0 900 0 0 0.4 0.4 {overbar=true}\nT {NOTE} 1000 900 0 0 0.4 0.4 {}"
+wfile [file join $S q.sch] $qf
+## the picture of ONE selected instance (the command takes the selection off): its file. The
+## selection is counted first, as the menu's own door does (export_selection): the command
+## reads the count of the selection, which a `select` by script leaves to its next reader
+proc qpic {inst fmt name args} {
+  set f [file join $::S $name] ; file delete $f
+  xschem unselect_all ; xschem select instance $inst
+  if {[xschem get lastsel] != 1} { return [file join $::S not_selected] }
+  catch {xschem print $fmt $f {*}$args}
+  return $f
+}
+## the bar of an SVG picture: is the line inside the frame, and does its outer edge lie a
+## pixel or more inside it on the side of the letters' tops (the left of a turned name, the
+## top of a level one); `bars n` where the file does not hold ONE bar. Along the name the
+## line may end up to a pixel outside: the frame is a whole number of pixels, and the name
+## under the bar ends there with it.
+proc qsvgbar {f} {
+  if {![file exists $f]} { return MISSING }
+  set svg [rfile $f]
+  if {![regexp {<svg [^>]*width="([-0-9.e+]+)" height="([-0-9.e+]+)"} $svg -> W H]} { return NOSIZE }
+  set n [regexp -all -inline {stroke-width:([-0-9.e+]+);stroke-linecap:butt;" d="M([-0-9.e+]+) ([-0-9.e+]+)L([-0-9.e+]+) ([-0-9.e+]+)"} $svg]
+  if {[llength $n] != 6} { return [list bars [expr {[llength $n] / 6}]] }
+  lassign $n -> lw X1 Y1 X2 Y2
+  if {abs($X1 - $X2) < 1e-6} {
+    set in [expr {$X1 + $lw / 2.0 <= $W && min($Y1, $Y2) >= -1 && max($Y1, $Y2) <= $H + 1}] ; set edge [expr {$X1 - $lw / 2.0}]
+  } else {
+    set in [expr {$Y1 + $lw / 2.0 <= $H && min($X1, $X2) >= -1 && max($X1, $X2) <= $W + 1}] ; set edge [expr {$Y1 - $lw / 2.0}]
+  }
+  return [list $in [expr {$edge >= 1.0}]]
+}
+## the frame of an SVG picture and the place of its bar
+proc qsvgplace {svg} {
+  regexp {<svg [^>]*width="([-0-9.e+]+)" height="([-0-9.e+]+)"} $svg -> W H
+  regexp {stroke-linecap:butt;" d="([^"]*)"} $svg -> d
+  return [list $W $H $d]
+}
+## the side of the strip of the three kept boxes, and the extent of ONE selected instance
+proc qstrip {} { set o {} ; foreach {nm k} {qa_t 0 qb_t 0 qc_t 1} { lappend o [lindex [zbox $nm] $k] } ; return $o }
+proc qext {inst} { xschem unselect_all ; xschem select instance $inst ; set b [xschem get bbox_selected] ; xschem unselect_all ; return $b }
+## is the extent of the ticked instance its twin's, 1000 units to the left (to a hundredth)
+proc qtwin {nm} {
+  lassign [qext ${nm}_t] a1 b1 a2 b2 ; lassign [qext ${nm}_u] c1 d1 c2 d2
+  return [expr {abs($a1 + 1000 - $c1) < 0.01 && abs($b1 - $d1) < 0.01 && abs($a2 + 1000 - $c2) < 0.01 && abs($b2 - $d2) < 0.01}]
+}
+## the pictures of the three ticked names in one format as loaded, after twenty steps out and
+## after ten steps in: for each name, how many different files; with `place` how many
+## different frames and places of the bar (an SVG file)
+proc qhistory {fmt {place 0}} {
+  xschem load [file join $::S q.sch] ; settle
+  foreach nm {qa qb qc} { set seen($nm) {} }
+  foreach {h cmd n} {load zoom_in 0 out zoom_out 20 in zoom_in 10} {
+    zsteps $cmd $n ; xschem redraw ; settle
+    foreach nm {qa qb qc} {
+      set f [qpic ${nm}_t $fmt qh_${nm}_$h.$fmt]
+      set b [expr {[file exists $f] ? [rfile $f] : "MISSING $h"}]
+      if {$place && [file exists $f]} { set b [qsvgplace $b] }
+      lappend seen($nm) $b
+    }
+  }
+  set o {} ; foreach nm {qa qb qc} { lappend o [llength [lsort -unique $seen($nm)]] }
+  return $o
+}
+xschem load [file join $S q.sch] ; settle
+set qs {} ; set qs2 {} ; set qu {}
+foreach nm {qa qb qc} {
+  lappend qs [qsvgbar [qpic ${nm}_t svg ${nm}_t.svg]] ; lappend qu [qsvgbar [qpic ${nm}_u svg ${nm}_u.svg]]
+  lappend qs2 [qsvgbar [qpic ${nm}_t svg ${nm}_t_sized.svg 300 400]]
+}
+ccheck "Q1 the SVG of a selected ticked name whose bar is the picture's edge (a label and an output pin turned by a quarter, a level label upside down): the bar's line is whole inside the frame, its outer edge a pixel or more inside; the same with a size given; CONTROL the twin's file holds no bar" \
+  [list $qs $qs2 $qu] {{{1 1} {1 1} {1 1}} {{1 1} {1 1} {1 1}} {{bars 0} {bars 0} {bars 0}}}
+set qt0 {} ; foreach nm {qa qb qc} { lappend qt0 [qtwin $nm] }
+set qhas [expr {[lindex [zbox qa_t] 0] < [lindex [zwire qa_t] 0]}]
+zsteps zoom_in 4 ; xschem redraw ; settle
+set qt1 {} ; foreach nm {qa qb qc} { lappend qt1 [qtwin $nm] }
+check "Q2 the extent of a selected ticked name (`xschem get bbox_selected`) is its twin's, moved by the placing, at two zooms: the strip is no part of it (CONTROL where the font is measured: the kept box does hold a strip)" \
+  [list $qt0 $qt1 [expr {$CAIRO ? $qhas : 1}]] {{1 1 1} {1 1 1} 1}
+## right after a picture, with no draw in between: the kept boxes are of the session's zoom
+qpic qa_t svg qa_after.svg ; qpic qc_t svg qc_after.svg 300 400
+if {$GUI} { qpic qb_t png qb_after.png ; qpic qa_t png qa_after.png 300 400 }
+set qk [qstrip]
+xschem update_all_sym_bboxes ; set qfr [qstrip]
+check "Q3 after the pictures of a selection the strip side of the kept boxes is where a measure at the session's zoom has it: the picture's zoom is not left in them" [expr {$qk eq $qfr}] 1
+## with no display the lines of a picture are as wide as the session's zoom makes them (older
+## than the bar), so the file's bytes are compared with a display only (Q5b)
+ccheck "Q4 the frame of a selection's SVG and the place of the bar in it are the same whatever zooms went before: as loaded, after twenty steps out, after ten steps in, for each of the three names" [qhistory svg 1] {1 1 1}
+xschem set_modify 0
+
+## ---------------------------------------------------------------------------------------------
 ## what needs a display
 if {!$GUI} {
+  puts "skip: Q5-2389 the PNG of a selection, read as pixels, and the bytes of a selection's pictures after a zoom history (no display)"
   puts "skip: D-2389 the bar as pixels of the window (no display)"
   puts "skip: F-2389 the forms with real keys and a real pointer (no display)"
   finish
+}
+
+## ---------------------------------------------------------------------------------------------
+## Q5 -- the PNG of a selection, read as pixels. The ink of each line of the picture from the
+## side of the letters' tops (the columns from the left for a turned name, the rows from the
+## top for a level one); the background is the picture's commonest colour.
+proc qink {f side} {
+  if {![file exists $f] || [catch {image create photo -file $f} img]} { return {} }
+  set W [image width $img] ; set H [image height $img] ; set px {}
+  for {set y 0} {$y < $H} {incr y} { set row {} ; for {set x 0} {$x < $W} {incr x} { lappend row [$img get $x $y] } ; lappend px $row }
+  image delete $img
+  set n {} ; foreach row $px { foreach p $row { dict incr n $p } }
+  set bg {} ; set best 0 ; dict for {k v} $n { if {$v > $best} { set best $v ; set bg $k } }
+  set o {}
+  if {$side eq {x}} {
+    for {set x 0} {$x < $W && $x < 12} {incr x} { set c 0 ; foreach row $px { if {[lindex $row $x] ne $bg} { incr c } } ; lappend o $c }
+  } else {
+    for {set y 0} {$y < $H && $y < 12} {incr y} { set c 0 ; foreach p [lindex $px $y] { if {$p ne $bg} { incr c } } ; lappend o $c }
+  }
+  return $o
+}
+## where the bar is: the first line from the edge that holds ink, where it is a line by itself
+## (ten pixels of ink or more, the next line clear); -1 where the first ink is the letters'
+proc qbar {lines} {
+  set i 0
+  foreach c $lines { if {$c > 0} break ; incr i }
+  if {$i >= [llength $lines] - 1} { return -1 }
+  return [expr {[lindex $lines $i] >= 10 && [lindex $lines [expr {$i + 1}]] == 0 ? $i : -1}]
+}
+if {!$CAIRO} {
+  puts "skip: Q5-2389 the PNG of a selection, read as pixels (this build has no cairo: its texts are strokes of the vector font)"
+} else {
+  xschem load [file join $S q.sch] ; settle
+  set qd {} ; set qb {} ; set qbu {} ; set qd2 {}
+  foreach {nm side} {qa x qb x qc y} {
+    set ft [qpic ${nm}_t png ${nm}_t.png] ; set fu [qpic ${nm}_u png ${nm}_u.png]
+    lappend qd [expr {[file exists $ft] && [file exists $fu] && [rfile $ft] ne [rfile $fu]}]
+    lappend qb [expr {[qbar [qink $ft $side]] >= 1}] ; lappend qbu [qbar [qink $fu $side]]
+    set ft [qpic ${nm}_t png ${nm}_t_sized.png 300 400] ; set fu [qpic ${nm}_u png ${nm}_u_sized.png 300 400]
+    lappend qd2 [expr {[file exists $ft] && [file exists $fu] && [rfile $ft] ne [rfile $fu]}]
+  }
+  check "Q5 the PNG of a selected ticked name whose bar is the picture's edge is not its twin's picture, and the bar is in it: from the edge clear lines, then one line of ink by itself, then a clear line before the letters; with a size given it is not the twin's either; CONTROL the twin's picture has no such line" \
+    [list $qd $qb $qd2 $qbu] {{1 1 1} {1 1 1} {1 1 1} {-1 -1 -1}}
+  ## a selected text of the sheet that carries the tick: its bar is above its own box
+  proc qpict {n name} {
+    set f [file join $::S $name] ; file delete $f
+    xschem unselect_all ; xschem select text $n
+    if {[xschem get lastsel] != 1} { return [file join $::S not_selected] }
+    catch {xschem print png $f}
+    return $f
+  }
+  set ft [qpict 0 qt_t.png] ; set fu [qpict 1 qt_u.png]
+  check "Q6 the PNG of a selected ticked TEXT of the sheet holds its bar too: clear lines, the bar by itself, a clear line, the letters; CONTROL the twin's picture has no such line" \
+    [list [expr {[qbar [qink $ft y]] >= 1}] [qbar [qink $fu y]]] {1 -1}
+  check "Q5b the PNG and the SVG of a selection are the same file whatever zooms went before, for each of the three names" [list [qhistory png] [qhistory svg]] {{1 1 1} {1 1 1}}
+  xschem set_modify 0
 }
 
 ## ---------------------------------------------------------------------------------------------

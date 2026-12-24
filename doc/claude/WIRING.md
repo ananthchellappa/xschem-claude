@@ -162,8 +162,17 @@ is kept in. That box is of the instance's last measure and does not follow the z
 measures no name, it moves the strip and writes nothing else of the instance (rows Z3 and
 Z4 of `test_overbar_2389`). So where a wire may go beside a barred label is the same at
 every zoom. The
-sheet's extent (`calc_drawing_bbox()`: Zoom full, zoom to the selection, the exports of the
-whole sheet) reads the drawn box less the strip, for the same reason (rows Z1 and Z2).
+sheet's extent (`calc_drawing_bbox()`) reads the drawn box less the strip, for the same
+reason (rows Z1 and Z2). Its readers: `zoom_full()` (Zoom full, the zoom to the selection
+and to what is highlighted, the whole-sheet exports; all with the fit's margin), the page's
+direction in `create_ps()`, `xschem get bbox`, `bbox_selected` and `bbox_hilighted`, the
+point a selected group is turned or flipped round (`standalone_group_transform()`,
+src/callback.c), the region a logic step redraws (src/hilight.c), and the pictures of a
+selection (`xschem print pdf|ps|eps|png|svg` with something selected). Those pictures are
+cut at the extent with NO margin, so they alone add the strip back, as it is at the
+picture's own zoom: `print_selection_cut()` (src/scheduler.c) sets the view for the cut and
+`selection_bars_extent()` (src/select.c) measures the selected barred names at that zoom
+into locals; no kept box is written (rows Q1 to Q5).
 ### 1.5 How the window holds a wire is not how the file holds it, and one reload does not tidy (issue 1926, its Limit)
 An ordinary load tidies the wires when `autotrim_wires` is on (`load_schematic()`, save.c:
 `maintain_wire_segments()`): two wires of the file that meet end to end with no pin there are

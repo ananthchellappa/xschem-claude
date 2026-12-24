@@ -4064,6 +4064,7 @@ extern void overbar_grow_box(const char *typed, double xscale, double yscale, sh
 extern void overbar_grow_text(int n, const char *typed, short rot, double *x1, double *y1);
 extern void overbar_boxes_sync(void);
 extern void symbol_bbox_strip(int i);
+extern int selection_bars_extent(double *x1, double *y1);
 extern int overbar_measure(const char *line, int a, int b, double size, const char *family,
                            int bold, int slant, double *x1, double *x2, double *up, double *lw);
 extern void inst_wire_box(int i, int notext, double *x1, double *y1, double *x2, double *y2); /* issue 2284 */

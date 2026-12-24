@@ -13364,6 +13364,34 @@ static int xschem_cmds_o(Tcl_Interp *interp, int argc, const char *argv[], int *
 /* `xschem p...` commands, moved verbatim from the xschem() dispatcher
  * (dispatcher decomposition batch 3). Sets *cmd_found = 0 when argv[1]
  * matches no command in this group; early returns propagate unchanged. */
+/* issue 2389 -- THE CUT OF A SELECTION'S PICTURE. `xschem print pdf|ps|eps|png|svg` with
+ * something selected writes the selection alone: the picture is cut at the selection's
+ * extent, with no margin. That extent (calc_drawing_bbox()) is taken without the strip that
+ * the box of a barred name holds above its bar, so that it does not follow the zoom; the bar
+ * of a name at the selection's edge would lie outside the cut. Here the cut is given that
+ * strip as it is at the PICTURE's own zoom, not at the session's: the view is set for the
+ * extent, the selected barred names are measured at that zoom (selection_bars_extent(),
+ * src/select.c: into locals, no kept box is written), and where the extent grew the view
+ * is set again, a few times at most (a larger extent is a slightly smaller picture of each
+ * name). So the picture is the same file whatever zooms the session went through.
+ * `fit` 0: the picture's size *w, *h was given. `fit` 1: none was, the picture takes one
+ * pixel for a unit of the sheet and *w, *h follow the extent. Called while the selection
+ * stands, after the caller's save_restore_zoom(1, ..); leaves the view set for the cut. */
+static void print_selection_cut(double *x1, double *y1, double *x2, double *y2, int *w, int *h, int fit)
+{
+  int k;
+
+  for(k = 0; ; ++k) {
+    if(fit) {
+      *w = (int) fabs(*x2 - *x1);
+      *h = (int) fabs(*y2 - *y1);
+    }
+    set_viewport_size(*w, *h, xctx->lw);
+    zoom_box(*x1, *y1, *x2, *y2, 1.0);
+    if(k == 3 || !selection_bars_extent(x1, y1)) break;
+  }
+}
+
 static int xschem_cmds_p(Tcl_Interp *interp, int argc, const char *argv[], int *cmd_found)
 {
     /* pan up|down|left|right
@@ -14499,7 +14527,7 @@ static int xschem_cmds_p(Tcl_Interp *interp, int argc, const char *argv[], int *
           save_restore_zoom(1, &zi);
           set_viewport_size(w, h, xctx->lw);
           if(xctx->lastsel) {
-            zoom_box(x1, y1, x2, y2, 1.0);
+            print_selection_cut(&x1, &y1, &x2, &y2, &w, &h, 0); /* issue 2389 */
             unselect_all(0);
           }
           else zoom_full(0, 0, 2 * tclgetboolvar("zoom_full_center"), 0.97);
@@ -14509,10 +14537,10 @@ static int xschem_cmds_p(Tcl_Interp *interp, int argc, const char *argv[], int *
           resetwin(1, 1, 1, xctx->xrect[0].width, xctx->xrect[0].height);
           linewidth_back(save_lw, save_min_lw);
         } else if(argc == 10 || xctx->lastsel) {
-          if(xctx->lastsel) {
+          int cut = xctx->lastsel ? 1 : 0; /* issue 2389: the selection stands until its cut is made */
+          if(cut) {
             xRect boundbox;
             calc_drawing_bbox(&boundbox, 1);
-            unselect_all(0);
             x1 =boundbox.x1;
             y1 =boundbox.y1;
             x2 =boundbox.x2;
@@ -14532,7 +14560,10 @@ static int xschem_cmds_p(Tcl_Interp *interp, int argc, const char *argv[], int *
           if(h == 0) h = (int) fabs(y2 - y1);
           save_restore_zoom(1, &zi);
           set_viewport_size(w, h, xctx->lw);
-          zoom_box(x1, y1, x2, y2, 1.0);
+          if(cut) {
+            print_selection_cut(&x1, &y1, &x2, &y2, &w, &h, 1);
+            unselect_all(0);
+          } else zoom_box(x1, y1, x2, y2, 1.0);
           resetwin(1, 1, 1, w, h);
           ps_draw(7, fullzoom, eps);
           save_restore_zoom(0, &zi);
@@ -14568,7 +14599,7 @@ static int xschem_cmds_p(Tcl_Interp *interp, int argc, const char *argv[], int *
           save_restore_zoom(1, &zi);
           set_viewport_size(w, h, xctx->lw);
           if(xctx->lastsel) {
-            zoom_box(x1, y1, x2, y2, 1.0);
+            print_selection_cut(&x1, &y1, &x2, &y2, &w, &h, 0); /* issue 2389 */
             unselect_all(0);
           }
           else zoom_full(0, 0, 2 * tclgetboolvar("zoom_full_center"), 0.97);
@@ -14578,10 +14609,10 @@ static int xschem_cmds_p(Tcl_Interp *interp, int argc, const char *argv[], int *
           resetwin(1, 1, 1, xctx->xrect[0].width, xctx->xrect[0].height);
           linewidth_back(save_lw, save_min_lw);
         } else if(argc == 10 || xctx->lastsel) {
-          if(xctx->lastsel) {
+          int cut = xctx->lastsel ? 1 : 0; /* issue 2389: the selection stands until its cut is made */
+          if(cut) {
             xRect boundbox;
             calc_drawing_bbox(&boundbox, 1);
-            unselect_all(0);
             x1 =boundbox.x1;
             y1 =boundbox.y1;
             x2 =boundbox.x2;
@@ -14601,7 +14632,10 @@ static int xschem_cmds_p(Tcl_Interp *interp, int argc, const char *argv[], int *
           dbg(1, "w=%d h=%d, lw=%g bbox=%g %g %g %g\n", w, h, xctx->lw, x1, y1, x2, y2);
           save_restore_zoom(1, &zi);
           set_viewport_size(w, h, xctx->lw);
-          zoom_box(x1, y1, x2, y2, 1.0);
+          if(cut) {
+            print_selection_cut(&x1, &y1, &x2, &y2, &w, &h, 1);
+            unselect_all(0);
+          } else zoom_box(x1, y1, x2, y2, 1.0);
           resetwin(1, 1, 1, w, h);
           print_image();
           save_restore_zoom(0, &zi);
@@ -14632,7 +14666,7 @@ static int xschem_cmds_p(Tcl_Interp *interp, int argc, const char *argv[], int *
           save_restore_zoom(1, &zi);
           set_viewport_size(w, h, xctx->lw);
           if(xctx->lastsel) {
-            zoom_box(x1, y1, x2, y2, 1.0);
+            print_selection_cut(&x1, &y1, &x2, &y2, &w, &h, 0); /* issue 2389 */
             unselect_all(0);
           }
           else zoom_full(0, 0, 2 * tclgetboolvar("zoom_full_center"), 0.97);
@@ -14642,10 +14676,10 @@ static int xschem_cmds_p(Tcl_Interp *interp, int argc, const char *argv[], int *
           resetwin(1, 1, 1, xctx->xrect[0].width, xctx->xrect[0].height);
           linewidth_back(save_lw, save_min_lw);
         } else if(argc == 10 || xctx->lastsel) {
-          if(xctx->lastsel) {
+          int cut = xctx->lastsel ? 1 : 0; /* issue 2389: the selection stands until its cut is made */
+          if(cut) {
             xRect boundbox;
             calc_drawing_bbox(&boundbox, 1);
-            unselect_all(0);
             x1 =boundbox.x1;
             y1 =boundbox.y1;
             x2 =boundbox.x2;
@@ -14665,7 +14699,10 @@ static int xschem_cmds_p(Tcl_Interp *interp, int argc, const char *argv[], int *
           dbg(1, "w=%d, h=%d\n", w, h);
           save_restore_zoom(1, &zi);
           set_viewport_size(w, h, xctx->lw);
-          zoom_box(x1, y1, x2, y2, 1.0);
+          if(cut) {
+            print_selection_cut(&x1, &y1, &x2, &y2, &w, &h, 1);
+            unselect_all(0);
+          } else zoom_box(x1, y1, x2, y2, 1.0);
           resetwin(1, 1, 1, w, h);
           svg_draw();
           save_restore_zoom(0, &zi);

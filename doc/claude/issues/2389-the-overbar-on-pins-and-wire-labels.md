@@ -134,7 +134,16 @@ so are the netlists of a sheet that holds a block whose symbol was made from a t
   zoom. The extent of the sheet is taken without the strip, so Zoom full of a sheet whose
   outermost thing is a barred name gives one view whatever zooms went before, and an export
   of the whole sheet the same file. The bar itself then lies in the margin the fit leaves
-  round the sheet.
+  round the sheet: Zoom full, the zoom to the selection and the whole-sheet exports all have
+  that margin.
+- **The picture of a selection has no margin, and takes the strip itself.** The entries
+  `... Selection Export`, and `xschem print png|svg|pdf|eps` with something selected, cut the
+  picture at the selection. Where a barred name is in the selection the cut is made larger
+  by its strip, as the strip is at the picture's own size and not at the window's zoom: the
+  bar is inside the picture with clear rows round it, and the picture is the same file
+  whatever zooms went before. Everything else that reads the extent of a selection
+  (`xschem get bbox_selected`, the point a selected group is turned or flipped round) reads
+  it without the strip, as for the same name with no tick.
 - **A zoom step measures every barred name once,** on the screen or not, to bring its strip
   to the new zoom. On a sheet of 2000 ticked labels ten zoom steps in a row took about 310 to
   345 ms where the same sheet with no tick took 110 (the whole sheet in view), and about 206
@@ -203,6 +212,12 @@ so are the netlists of a sheet that holds a block whose symbol was made from a t
   sheet are the same bytes after it; the wiring's box is the same at two zooms; a zoom moves
   the strip side of the kept box to where a measure has it and leaves the three other sides;
   the undo in memory.
+- **Q** the picture of a selection, for three names whose bar is the edge of their own
+  picture (a label and an output pin turned by a quarter, a level label upside down), each
+  beside its twin: the SVG's bar inside the frame, a pixel or more from its edge, with a size
+  given and with none; the PNG read as pixels (clear lines, the bar by itself, a clear line,
+  the letters); the same file after twenty steps out and ten steps in; the kept boxes right
+  after a picture; `bbox_selected` of the ticked name against its twin's at two zooms.
 - **D** the bar as pixels of the window: two zooms and a sheet seen from far away, a label, a
   pin of each direction, the user's example, the bus, four rotations and both flips, the
   block's pins, each beside its twin with no tick; the box of a barred label and of a barred

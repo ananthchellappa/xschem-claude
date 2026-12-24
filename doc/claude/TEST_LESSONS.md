@@ -3569,6 +3569,20 @@ on the socket was empty too.
   the thing that follows the zoom AT the sheet's edge: on a sheet of four labels whose names
   were the edges, no strip above a bar was one, and a change that let the extent read the
   strip again was green until a second sheet had a level label on top.
+* **`xschem print` reads the COUNT of the selection, and a `select` by script leaves the
+  count to its next reader.** `xschem select instance x` then `xschem print png f` wrote the
+  whole view: every row about "the picture of the selection" read the sheet, and each file
+  held three bars. Ask `xschem get lastsel` first, as the menu's own door does
+  (`export_selection`), and make the row fail where the answer is not what was selected.
+* **Whether a picture holds the bar is read in its pixels, not in its bytes.** "The PNG
+  differs from its twin's" was true of nine placings whose bar lay on the picture's first
+  row. Read the ink of each line from the side of the letters' tops: clear lines, then one
+  line of ink by itself, then a clear line, then the letters; the twin's first ink is
+  followed by more ink. An SVG's bar is asked for a pixel or more inside the frame, not for
+  "inside": it was 0.4 of a pixel inside while the PNG had lost it.
+* **With no display a picture's lines are as wide as the session's zoom makes them.** The
+  bytes of an SVG after a zoom history differ there in every `stroke-width`, bar or no bar:
+  compare the frame and the bar's place on that arm, the bytes with a display.
 * **At the fit of a sheet that holds one short label, a row reads the fit and not the
   label.** The window's edge then lies on the label's own box, and whether the fit goes by
   the width or by the height follows the window's shape, which differs by arm: a stroke
