@@ -8510,3 +8510,136 @@ What the driver learned:
   included, over its elapsed time.
 - **In the private tree's own gate of the last kit one keyboard row was red once** (row NA2220-K7 of issue 2220's
   suite; its second gate at the same commit was green). Nothing was built for it and no cause is named.
+
+## The fifth batch, second landing: the editor's own symbols through the library registry, a quick double press of Escape, the overbar, a port message carried out once, a window switch that does not arrive (24 December)
+
+Eighteen commits on the head `32c52cc0f`, five issues (2376, 2387, 2384, 2388, 2389), each built in a work copy
+of its own and gated together in the copy `/home/analog/g15t5`. The user stopped the batch's first list after its
+item of the command port (23 December 18:57), gave three things by name (20:10: a hand-off of a design session,
+the double press of Escape, the overbar), answered four questions on them (20:15), and asked that these land
+together with the three finished items and that one patch for the private tree be cut before anything else. The
+driver briefs, rules on the readings, joins, gates and lands; every choice made on the way is a card of the live
+page of decisions, for the user to overrule.
+
+- **A switch to a window that does not arrive is an error for a program** (`dce294360`, `fd52e6b62`; issue 2376).
+  `xschem new_schematic switch` for a window that is not there answered as if it had switched; for a program
+  that sends xschem a message, and for a script that writes `-strict`, it is an error now. A key and a menu entry
+  read as before.
+- **The doubled semicolon in the `setprop` branch goes** (`136c931ad`), so the declaration after it follows no
+  statement (C89).
+- **A text sent to the command port is carried out once** (`467c3143d`; issue 2387). A message that waits for
+  something (a simulation's end) was carried out again each time its client's connection reported an end while
+  the text waited: measured on the tree before, one message started a stand-in simulator five times at once in
+  one window, and the real stock simulator four times; with the cure one, and the answer after the run. The
+  session log keeps the line of a message that waited, also where another message was carried out in its wait.
+- **The editor's own symbols are found through the library registry** (`6961db927`, `2cb8b28ff`, `531c00183`,
+  `fad4e4da8`, `5bd060b33`; issue 2384; a hand-off of a design session). In a session whose libraries come from a
+  library registry alone, the net labels, the pins and the launcher were looked up by a walk of the folder xschem
+  was started in: outside the tree's root the key Space on a selected instance made no stubs and panned, with
+  nothing said. All the places that look up one of the editor's own symbols ask the registry's `devices` library
+  first (`own_symbol_path` in `src/xschem.tcl`); a session with no registry is answered as before. A symbol found
+  nowhere: the command does nothing, says one sentence that names the file and the two ways out, and writes no
+  live line into the session log at any door (`perform_action()` judges a verb by its own core's answer).
+  `Place net wire label` no longer takes the selected block in hand where the label's symbol is missing.
+- **A quick double press of Escape deselects everything** (`25deede97`, `af4f2207b`, `7ebb7e09a`, `30716a66c`; issue
+  2388). One setting, `double_escape_deselects_ms`: 0 as shipped, 400 in the Cadence key file. The rule is two
+  TAPS: a key the X server repeated is no tap, in whatever window its repeats arrive, so a held Escape, and a held
+  Escape followed by a tap, keep the selection.
+- **The overbar** (`b0169f505`, `e0dfc7cf4`, `f721f4174`, `c9c41a959`; issue 2389). With the box `Overbar` ticked in the form that
+  makes a wire label or a pin, or in its property form, each name that begins with an underscore is drawn without
+  it and under a bar; in a list only the members that begin with one, and never the range. Only the picture
+  changes: the name stays as typed in the netlist, the Waveforms window and Find. The tick goes with a pin to the
+  block's symbol when the symbol is made from the schematic. The bar is in the PNG, SVG, PostScript and PDF.
+- **Not built, kept for the user** (cards of the page): the command port listening on this machine only; a second
+  line down `--pipe` carried out inside the first one's wait when a session log is kept; an xschem with no display
+  that leaves the undo folders of its other windows; the key `m` that lets a selected pin go with no log line; a
+  registry whose library is one flat folder; five older faults seen beside the overbar and three beside the
+  hand-off fix; a logic step on a net that reaches a resistor with an open pin, which does not come back.
+
+#### The items' readings
+
+| item | second reading | closing read | after it |
+|---|---|---|---|
+| the window switch (2376) | 0 HIGH, 3 MEDIUM, 8 LOW | 0 HIGH, 2 MEDIUM, 4 LOW | a last small pass |
+| the command port (2387) | 0 HIGH, 2 MEDIUM, 6 LOW | 0 HIGH, 1 MEDIUM (made by the repair), 4 LOW | a last small pass |
+| the own symbols (2384) | 0 HIGH, 3 MEDIUM, 4 LOW | 0 HIGH, 2 MEDIUM, 5 LOW | a second look: 1 LOW, one line |
+| the double Escape (2388) | 1 HIGH (in the suite), 1 MEDIUM, 5 LOW | 0 HIGH, 1 MEDIUM, 2 LOW | a second look: 1 LOW, papers |
+| the overbar (2389) | 0 HIGH, 6 MEDIUM, 8 LOW | 0 HIGH, 1 MEDIUM (made by the repair), 10 LOW | a second look: 1 MEDIUM (made by the last pass), 1 LOW; a third: none |
+
+Three of these mediums were made by a repair, and each was found by the reading that followed it:
+
+- **The double Escape.** The repair kept "a key held, let go and pressed again"; the closing read found that the
+  first REPEAT of a held Escape, arriving in a window that had not noted the hand's press, was taken for a press.
+  The rule became two taps.
+- **The overbar, the box.** The second reader saw the bar fused with the selection box in the user's default
+  look. The repair grew the box of a barred name by a strip counted in pixels, and measured every barred name
+  again at every zoom. The closing read found that `Zoom full` and every export of a sheet whose outermost thing
+  on a side is a ticked name then followed the zooms the session had gone through (six presses of the key gave
+  six views; from far out the fit was 31 % small on the reader's sheet). The last pass: the box without the strip
+  is written at a real measure only, a zoom moves the strip alone, the sheet's extent is taken without it.
+- **The overbar, the picture of a selection.** That ruling of the driver's took the strip out of EVERY reader of
+  the extent, and the picture of a selection is cut at its extent with no margin: the second look found the bar
+  gone from the PNG in 5 of 14 placings. One helper at the six cuts takes the strip at the picture's own zoom.
+
+#### The joins, and one red found before the whole run
+
+The three items were joined into the copy that held the finished three: six conflict blocks at the overbar's
+first commit (two lists of papers, the tip-of-the-day bank, three places of C where two items had changed the
+same lines), each resolved by a script that checks the text it expects. Three join checks ran there, one start
+at a time. The third was red in ONE row: row GZP33 of the waveform suite walks every proc body of `src/*.tcl` for
+the verbs that load simulation data and asks that each proc it finds stands in its list. The hand-off fix had
+moved the command of the entry `Add waveform reload launcher` into a proc of its own, whose body holds the
+launcher's attribute with the read as text. The proc reads nothing; it joins the list beside `build_widgets`,
+where that text stood (`5bd060b33`, tests only). Neither the item's own checks nor the first two join checks ran
+that suite; the third did because the overbar's builder had run the suites that print a picture.
+
+#### The whole run and the landing
+
+The first whole run of the joined copy (`5bd060b33`, 1278 cases, 24 December 06:40 to 08:14) was red in ONE
+row: row C5-2359 of `test_doors_write_their_line_2359`, on the display arm with a session log. The row pressed
+the Command palette's `Place schematic input port` on a library path that held the suite's fixture alone and
+took any state beside the selection's for a thing in hand. Before the hand-off fix the command placed nothing
+there and started a move on the block that was selected (the row's own abort then deleted that block); with the
+fix nothing is armed, and the row went red. Run alone on that arm the suite was red in the joined copy and in the
+hand-off fix's copy and green in the three other copies: one item's, and the same at every run. The product
+stands. The row now presses where the symbol is found and measures the instance (the sheet gained one, it is the
+pin's symbol, it alone is selected, the sheet is as before after the abort), and row C5b beside it holds the same
+entry where the symbol is found nowhere (`391b90396`, the suite and two papers). The first run's skip lines differ
+from the last landing's whole run by the new suites' rows alone, compared by text.
+
+The second whole run, at `391b90396` (24 December 08:58 to 10:41, 1278 cases, 1277 blocks): no counted failure,
+1116 skip lines, the first run's by text but for the doors suite's own line, which now names row C5b; no line of
+a live peer. It began after 13 minutes of waiting for the machine's load to fall under 12. Landed by
+fast-forward at 10:42; the user's tree was rebuilt (serial make). The rebuilt program differs from the gated
+copy's in 23 bytes, read one by one: the build id, and the clock time of the build that the program carries (in
+its text and in its code). It starts off screen with the new procs there.
+
+What the driver learned:
+
+- **A repair that makes a box follow the zoom brings a dependence on the session's history.** The closing brief
+  of such a repair asks for `Zoom full` twice in a row and after zooms both ways, an export after such a
+  history, and the box the wiring reads.
+- **A ruling that changes what a shared function answers is read against EVERY caller before it is given.** The
+  ruling that took the strip out of the sheet's extent was right for the fit and wrong for the one caller that
+  cuts a picture with no margin; the caller list was one grep away.
+- **A sheet that is meant to show a fault at an edge must have the thing at the edge.** The first reader's sheet
+  had names at its four edges and no strip there; a mutant of the cure was green on it. The builder said so and
+  made the sheet that tells.
+- **A join check's list holds the suites every item ran, not each item's own alone,** and an item that moves a
+  menu entry's command into a proc runs the waveform suite (row GZP33).
+- **An item that changes what a command does when it declines runs, on the arm with a session log, every
+  registered suite that presses that command.** Rows that run only where a session log is on are reached by no
+  off-screen check and no plain display check; the whole run was the only instrument that reached this one.
+- **A rule about a held key is asked for the first event a window sees,** not only for a press noted there.
+- **A row with real keys puts the pointer first.** Two rows of the double Escape passed or failed by where the
+  real pointer had been left by the suite before them.
+- **One process tree at a time became a mechanism** (`one_tree.sh`, a lock every agent's start takes after the
+  load guard), so two agents never run test trees side by side while another session's whole run is live.
+- **The rebuilt program is compared with the gated copy by bytes,** not by size: two different builds had the
+  same size at the first landing. Two builds of one source differ in the build id and in the clock time the
+  program carries: the differing bytes are read, none is not the expectation.
+- **A brief must not differ from the common rules on a point.** A closing brief forbade listing the shared
+  session logs where the common rules ask an agent to list them at its end; a reader reported its own obedience
+  to the common rules as a breach.
+- **A notes file is not the history.** The driver's own note named a commit as an ancestor of the work copy that
+  was not one (the item had been squashed there); `git` was read before the join.
