@@ -148,6 +148,11 @@ manual's key list (`doc/xschem_man/commands.html`); `doc/claude/FAQ.md` Q115; a 
   lets the selection go.
 - **The setting is asked at the second press.** The first press is noted whatever the
   setting says at that moment.
+- **A setting longer than the server's repeat delay.** A key held longer than that delay,
+  let go and tapped within the setting keeps the selection on a server that repeats the
+  held key (a key the server repeated is no tap) and lets it go on a server that does not
+  repeat keys (there the hold is a slow tap and the tap after it the second). Where the
+  setting is shorter than the server's repeat delay no hand meets it.
 
 ## Open
 
