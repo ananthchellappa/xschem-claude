@@ -152,8 +152,78 @@ See the report `/home/analog/gbs15/driver/build15_B5q.md` for the family's verdi
   setting 0 and on the code before. To see it: the suite's `PICK` steps, then `m`, a motion,
   Escape, with `en_pin_select` on and the session log; `after2_armlogdir_b.out` has the two
   ends (`FAIL-why`). Row L5 uses devices alone for that reason.
-- `src/keys.help` says of Escape "Abort, redraw, unselect"; with `escape_deselects` off (as
-  shipped) one Escape does not unselect. The line was left; the new line stands under it.
+- `src/keys.help` said of Escape that it unselects; with `escape_deselects` off (as shipped)
+  one Escape does not. Corrected later the same day, with the manual's copy (below).
+
+## Later the same day: the hold, the rows of two windows, the key list
+
+Records: the folder `rep/` beside the first records of this item.
+
+**A key held, let go and pressed again.** On a server that repeats the key, the press after
+a hold came within the setting of the server's LAST repeat and let the selection go; on a
+server that does not repeat, the same hand kept it. Now the setting's time runs from the
+hand's press: `double_esc_press()` keeps the time of the hand's press apart from the time of
+the last press, and a press that the repeat test reads as a repeat does not become "the
+press before". Measured with the same probes before and after (times given: `p1_asis.out`,
+`p1_after.out`; real keys on a private Xvfb: `p2_asis.out`, `p2_after.out`), the setting 400,
+three selected, the figure is what is selected at the end:
+
+| the presses | before | after |
+|---|---|---|
+| held 1.7 s as repeated, let go, pressed 50 ms later | 0 | 3 |
+| held 3 s as repeated, let go, pressed 300 ms later | 0 | 3 |
+| held 1.7 s on a server that repeats with presses alone, let go, pressed 50 ms later | 0 | 3 |
+| the same hand on a server that does not repeat (press, release 1.7 s later, press) | 3 | 3 |
+| held 1.7 s as repeated, let go, pressed 500 ms later | 3 | 3 |
+| real keys: held 1 s, let go, pressed 30 ms later (the server repeated it 9 times) | 0 | 3 |
+| real keys: held 1 s, let go, pressed 300 ms later | 0 | 3 |
+| real keys: held 1 s, let go, pressed 600 ms later | 3 | 3 |
+| real keys, the server's repeat switched off: held 1 s, let go, pressed 30 ms later | 3 | 3 |
+| real keys: held 3 s | 3 | 3 |
+
+Every other line of the three probes reads after the change as before it (`cmp.sh`).
+Rows T10 to T14 (times given) and K7, K8 (real keys).
+
+**Rows W1 and W2** were red where the real pointer rested in the main canvas: in the display
+list's order with the session log on (`lane_asis.out`: 2 FAILED, W1 and W2), green after
+(`lane_after.out`, `lane_after2.out`). They put the pointer first now and check which window
+each press acted on. The other rows that give a key: T, U, L and C1 go through the canvas of
+the one window there is, which is the current one; W3 goes through the one canvas the tabs
+share; the K rows move the pointer into the main canvas themselves.
+
+**Rows K.** A row whose key did not reach the canvas prints one `skip:` line that says so
+(seen in a scratch copy of the suite with the keyboard put into an entry of another window:
+eight `skip:` lines, one a row, and no red; `shape_E.out`). K5 and K6 check that the second
+Escape came within the setting in the run with the setting on, try again where it did not,
+and print that run's times (seen in a scratch copy with the helper's waits made long: the
+second Escape 852 ms after the first in each of four tries, both rows `skip:`;
+`shape_D.out`). K2 no longer counts the
+presses. U5 says what it shows.
+
+**The key list.** Escape's first line of `src/keys.help` names the setting that decides the
+unselect; `doc/xschem_man/commands.html` has the same two lines. Row D2 compares them.
+
+**Mutants again** (each a changed `src/callback.c`, built, the suite with `--logdir`;
+`mutants.txt`, `mut_*.out`, `mutant_*.diff` in `rep/`):
+
+| mutant | red rows |
+|---|---|
+| a repeat becomes "the press before" again (the rule as it was) | T10, T13, K7 |
+| the repeat test dropped from the second press | T4, T13, T14, K8 |
+| the time test dropped (`<= ms`) | T2, T10, T11, T13, K2, K7, L2 |
+| the "nothing under way" test dropped | U1, U2, U4, U6, U7, K5, K6, L5 |
+| the log line dropped | L1, L3 |
+| the same-window test dropped | W1, W3 |
+
+K3 and L2 are no longer red with the repeat test dropped: a hold whose first repeat comes
+later than the setting is kept by the time of the hand's press as well. The good file was
+put back and built after them (`cmp` with the kept copy: the same; `make -q`: 0).
+
+**On the code before** (the suite as it is now on that tree's binary; `before_*.out` in
+`rep/`): `--nogui` 13 FAILED (12 passed), the display 17 FAILED (20 passed), `--logdir`
+19 FAILED (24 passed): T1, T2, T5, T6, T8, T9, T10, T12, T13, T14, U3, U7, B1, W2, W3, K1,
+L1, L3, D1. After: 25, 37 and 43 checks, three times running on each arm in one start, and
+43 in a used test home.
 
 ## What is left
 

@@ -30474,10 +30474,12 @@ set_ne persistent_command 0
 # `xschem unselect_all`, so a user can bind ESC to redraw+deselect either by setting
 # this to 1 or by binding ESC to `xschem unselect_all` in a custom rc.
 set_ne escape_deselects 0
-# A quick double press of ESC lets the whole selection go: the time in milliseconds within
-# which a second press of ESC, in the same window and with nothing under way, also does what
-# `xschem unselect_all` does (and writes that line to the session log). 0 => off: every ESC
-# is as above. A key held down is no double press. src/cadence_style_rc sets 400.
+# A quick double press of ESC lets the whole selection go: the time, a whole number of
+# milliseconds, within which a second press of ESC, in the same window and with nothing
+# under way, also does what `xschem unselect_all` does (and writes that line to the session
+# log). 0 => off: every ESC is as above. A key held down is no double press, and neither is
+# a key held, let go and pressed again: the time runs from the hand's own press.
+# src/cadence_style_rc sets 400.
 set_ne double_escape_deselects_ms 0
 set_ne intuitive_interface 1
 set_ne use_cursor_for_selection 0

@@ -1288,8 +1288,10 @@ void escape_gesture_keeping_selection(void) { escape_do(0, 0); }
  * THE TIMES ARE THE X SERVER'S, not this program's clock: the canvas's own bindings of a key's
  * press and release hand the event's time on (set_bindings, xschem.tcl; the last word of
  * `xschem callback`), so two presses read the same on a busy machine as on an idle one. A key
- * event with no time (a script's `xschem callback` without that word, a key a form or the
- * Waveforms window hands on) is never part of a double press and ends the pair before it.
+ * event with no time (a script's `xschem callback` without that word, a key the Waveforms
+ * window hands on) is never part of a double press and ends the pair before it. An Escape
+ * that a placement form hands on by `xschem escape` does not come through this arm: it is no
+ * part of a pair and does not end one.
  *
  * A KEY HELD DOWN IS NO DOUBLE PRESS. The server repeats a held key as a release and a press
  * that carry ONE time, the first after its repeat delay and then one every repeat interval,
@@ -1298,6 +1300,14 @@ void escape_gesture_keeping_selection(void) { escape_do(0, 0); }
  * is earlier than the second press by more than ESC_REPEAT_MS: a hand that lifts the key and
  * presses it again leaves tens of milliseconds between the two, the server's repeat none. A
  * server that repeats with no release between the presses fails the first half.
+ * THE SETTING'S TIME RUNS FROM THE HAND'S PRESS. A press that this test reads as a repeat (the
+ * release before it at the same instant, or no release seen since the press before it) does
+ * not become "the press before": a key held, let go and pressed again is two presses of the
+ * hand as far apart as the hold was long, on a server that repeats as on one that does not.
+ * Noted as the press before, the last repeat stood a repeat interval before the let-go, and
+ * the press after any hold let the selection go. Where a repeat and a hand's press cannot be
+ * told apart (a press whose release went to another window) the selection is kept: a double
+ * press that did not count is pressed again.
  *
  * NOTHING UNDER WAY is asked BEFORE this press does Escape's own work, since that work ends
  * what is under way: no bit of ui_state beside SELECTION (a move or a copy, a thing in hand,
@@ -1315,8 +1325,9 @@ void escape_gesture_keeping_selection(void) { escape_do(0, 0); }
 static unsigned long key_time_given; /* of the key event `xschem callback` is handing on; 0: none */
 static struct {
   Xschem_ctx *ctx;       /* the window of the last press of Escape (compared, never read through) */
-  unsigned long press;   /* its time; 0: none */
-  unsigned long release; /* the time of the release of Escape seen in that window after it */
+  unsigned long last;    /* the time of that press, a hand's or a repeat's; 0: none, or no time */
+  unsigned long hand;    /* the time of the hand's press that is "the press before"; 0: none */
+  unsigned long release; /* the time of the release of Escape seen in that window after `last` */
   int released;
 } esc_last;
 
@@ -1324,7 +1335,7 @@ void callback_key_time(unsigned long t) { key_time_given = t & X_TIME_MASK; }
 
 static void double_esc_release(unsigned long t)
 {
-  if(!t || !esc_last.press || esc_last.ctx != xctx) return;
+  if(!t || !esc_last.last || esc_last.ctx != xctx) return;
   esc_last.released = 1;
   esc_last.release = t;
 }
@@ -1334,16 +1345,21 @@ static int double_esc_press(unsigned long t, int state)
 {
   const char *set = Tcl_GetVar(interp, "double_escape_deselects_ms", TCL_GLOBAL_ONLY);
   unsigned long ms = (set && atoi(set) > 0) ? (unsigned long)atoi(set) : 0UL;
+  int here = (xctx && esc_last.ctx == xctx);
+  /* a repeat of a key that is held, or a press that cannot be told from one */
+  int repeat = (t && here && esc_last.last &&
+                (!esc_last.released || ((t - esc_last.release) & X_TIME_MASK) <= ESC_REPEAT_MS));
   int twice = 0;
-  if(ms && t && xctx && !xctx->wave_viewer && esc_last.press && esc_last.ctx == xctx &&
-     ((t - esc_last.press) & X_TIME_MASK) <= ms &&
-     esc_last.released && ((t - esc_last.release) & X_TIME_MASK) > ESC_REPEAT_MS &&
+  if(ms && t && here && !xctx->wave_viewer && esc_last.hand && !repeat &&
+     ((t - esc_last.hand) & X_TIME_MASK) <= ms &&
      xctx->semaphore < 2 && !(xctx->ui_state & ~SELECTION) &&
      !(xctx->ui_state2 & MENUSTARTDESCEND) &&
      !(xctx->last_command && tclgetboolvar("persistent_command")) &&
      !(state & (Button1Mask | Button2Mask | Button3Mask))) twice = 1;
   esc_last.ctx = xctx;
-  esc_last.press = twice ? 0UL : t; /* a pair is used up: the press after it is a first press */
+  esc_last.last = t;
+  if(twice) esc_last.hand = 0UL; /* a pair is used up: the press after it is a first press */
+  else if(!repeat) esc_last.hand = t; /* a repeat does not become "the press before" */
   esc_last.release = 0;
   esc_last.released = 0;
   return twice;

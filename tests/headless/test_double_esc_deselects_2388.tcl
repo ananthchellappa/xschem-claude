@@ -11,17 +11,25 @@
 #             own bindings hand the X server's time on): within the time, further apart, the
 #             setting 0, a key held down (the server's release and press at one time), no
 #             release between, a key with no time, a third press, the time's wrap,
-#             `escape_deselects` on. Every arm.
-#   Q2388-U*  something under way at the second press: a move, a copy, a wire begun, a symbol in
-#             hand, a mouse button held, a busy window, the wire command that rests. Each ends
-#             as the same presses end with the setting 0. Every arm.
+#             `escape_deselects` on; a key held, let go and pressed again (the setting's time
+#             runs from the hand's press, a repeat is not "the press before"). Every arm.
+#   Q2388-U*  something under way at the second press: a move, a copy, a wire begun, a mouse
+#             button held, a busy window, the wire command that rests. Each ends as the same
+#             presses end with the setting 0. U5 is of another kind: a symbol taken in hand lets
+#             the selection go by itself, and the row shows the second press does no more than
+#             Escape did. Every arm.
 #   Q2388-B*  what the canvas's bindings hand on (a display).
-#   Q2388-W*  two windows, and two tabs of one window: a press in each (a display).
+#   Q2388-W*  two windows, and two tabs of one window: a press in each (a display). A key acts
+#             on the window it is typed in unless the real pointer rests in the canvas of the
+#             window that is current (issue 1720), so W1 and W2 put the pointer first and say
+#             which window each press acted on.
 #   Q2388-K*  REAL keys, made by the X server (a display that is an Xvfb of this machine, with
 #             XTEST): 150 ms apart, further apart, held down, the setting 0, a move and a copy
-#             begun between the two. Each row says the times the canvas was handed.
+#             begun between the two, held then let go and pressed again. Each row says the times
+#             the canvas was handed; a row whose key did not reach the canvas says so and skips.
 #   Q2388-L*  the session log (--logdir): the one line, and the log given again in this xschem
 #             and in a fresh one with no display.
+#   Q2388-D*  the setting as shipped; Escape's lines of the key list and of the manual's copy.
 #
 # Seen red on the code before: doc/claude/left_1915_batch/receipts/R15-B5q-fix.md.
 
@@ -156,6 +164,47 @@ group T {
     check "Q2388-T8 ONE KEY FURTHER ON: after the double press the Delete key deletes nothing and the sheet is not modified; `u` then changes nothing and selects nothing" \
         [list $a [expr {[llength [pl_devs]] == $n0}] [pl_sel]] [list {1 0} 1 {}]
     xschem set_modify 0
+    # A KEY HELD, LET GO AND PRESSED AGAIN. `hold` is the key held from 1000 as a server
+    # repeats it: the first repeat `delay` ms later, then one every 40 ms up to `last`.
+    proc hold {last {delay 660} {pair 1}} {
+        P 1000
+        for {set t [expr {1000 + $delay}]} {$t <= $last} {incr t 40} { if {$pair} { R $t } ; P $t }
+    }
+    q_begin $PL_USER 400
+    hold 2660 ; R 2700 ; P 2750
+    set a [pl_sel]
+    R 2800 ; P 2900 ; R 2950
+    set a2 [pl_sel]
+    q_begin $PL_USER 400
+    hold 3980 ; R 4020 ; P 4320 ; R 4370
+    check "Q2388-T10 A KEY HELD, LET GO AND PRESSED AGAIN IS NO DOUBLE PRESS (the setting's time runs from the hand's press, 1.75 s before): Escape held for 1.7 s as the server repeats it, let go, pressed 50 ms later: the selection stays, though the last repeat came 90 ms before that press; that press is a first press, and one 150 ms after it lets the selection go; held for 3 s and pressed 300 ms after the let-go: the selection stays (after the press that follows the hold; after the one 150 ms later; the 3 s hold)" \
+        [list $a $a2 [pl_sel]] [list $SEL3 {} $SEL3]
+    q_begin $PL_USER 400
+    P 1000 ; R 2700 ; P 2750 ; R 2800
+    set a [pl_sel]
+    q_begin $PL_USER 400
+    hold 2660 ; R 2700 ; P 3200 ; R 3250
+    check "Q2388-T11 THE SAME HAND ON A SERVER THAT DOES NOT REPEAT (a press, the release 1.7 s later, a press 50 ms after it): the selection stays, as on the server that repeats; and a hold as repeated, let go and pressed 500 ms later: the selection stays" \
+        [list $a [pl_sel]] [list $SEL3 $SEL3]
+    q_begin $PL_USER 400
+    P 1000 ; R 1300 ; P 1350 ; R 1400
+    check "Q2388-T12 A SHORT HOLD AND A QUICK PRESS ARE A DOUBLE PRESS: Escape held for 300 ms (shorter than the server's repeat delay), let go, pressed 50 ms later, 350 ms after the first press: the selection is let go" \
+        [list [pl_sel] [xschem get lastsel]] [list {} 0]
+    q_begin $PL_USER 400
+    hold 2660 150 0
+    set a [pl_sel]
+    R 2700 ; P 2750 ; R 2800
+    set b [pl_sel]
+    P 2900 ; R 2950
+    check "Q2388-T13 A SERVER THAT REPEATS WITH PRESSES ALONE (no release until the hand lets go; the first repeat 150 ms after the press): the selection stays through the hold, and stays at the press 50 ms after the let-go; that press is a first press, and one 150 ms after it lets the selection go (after the hold; after the press that follows it; after the one 150 ms later)" \
+        [list $a $b [pl_sel]] [list $SEL3 $SEL3 {}]
+    q_begin $PL_USER 400
+    hold 1650 250
+    set a [pl_sel]
+    q_begin $PL_USER 400
+    hold 1250 250 ; R 1300 ; P 1350 ; R 1400
+    check "Q2388-T14 A SERVER WHOSE REPEAT DELAY IS SHORTER THAN THE SETTING (250 ms, the setting 400): the repeats of a key held for 650 ms keep the selection, though the first comes within the setting; held for 300 ms with one repeat, let go and pressed 50 ms later, 350 ms after the hand's first press: a double press, the selection is let go" \
+        [list $a [pl_sel]] [list $SEL3 {}]
 }
 
 # ── something under way at the second press: every arm ──────────────────────────────────
@@ -183,10 +232,11 @@ group U {
     q_begin $PL_USER 400
     uplevel #0 $SYM
     set had [expr {([xschem get ui_state] & 8192) != 0}]
+    set gone 1 ; foreach s [pl_sel] { if {[lsearch -exact $SEL3 $s] >= 0} { set gone 0 } }
     catch {xschem abort_operation} ; esc
     set r [both $PL_USER "P 1000 ; R 1050 ; $SYM ; P 1150 ; R 1200"]
-    check "Q2388-U5 A SYMBOL TAKEN IN HAND BETWEEN THE TWO PRESSES: the second press takes it off the pointer, as with the setting 0, and the sheet has the devices it had (a symbol was in hand; the same as with 0; under way after)" \
-        [list $had [expr {[lindex $r 0] eq [lindex $r 1]}] [lindex $r 0 1]] {1 1 0}
+    check "Q2388-U5 A SYMBOL TAKEN IN HAND BETWEEN THE TWO PRESSES LETS THE SELECTION GO BY ITSELF (older): none of the three is selected while it is in hand, so nothing is left for the second press to let go and this row says nothing of a selection kept; it says the second press does what Escape did: the symbol is off the pointer and the sheet has the devices it had, as with the setting 0 (a symbol was in hand; none of the three selected beside it; the same as with 0; under way after)" \
+        [list $had $gone [expr {[lindex $r 0] eq [lindex $r 1]}] [lindex $r 0 1]] {1 1 1 0}
     q_begin $PL_USER 400
     P 1000 ; R 1050 ; P 1150 256 ; R 1200
     set a [pl_sel]
@@ -217,12 +267,38 @@ group U {
 
 # ── a display: the bindings, two windows, real keys ─────────────────────────────────────
 if {!$GUI} {
-    puts "skip: Q2388-B1 Q2388-W1 Q2388-W2 Q2388-W3 Q2388-K1 Q2388-K2 Q2388-K3 Q2388-K4 Q2388-K5 Q2388-K6 -- the canvas's bindings, a second window and real keys need a display"
+    puts "skip: Q2388-B1 Q2388-W1 Q2388-W2 Q2388-W3 Q2388-K1 Q2388-K2 Q2388-K3 Q2388-K4 Q2388-K5 Q2388-K6 Q2388-K7 Q2388-K8 -- the canvas's bindings, a second window and real keys need a display"
 } else {
     group B {
         set kp [bind .drw <KeyPress>] ; set kr [bind .drw <KeyRelease>]
         check "Q2388-B1 THE CANVAS'S OWN BINDINGS OF A KEY'S PRESS AND RELEASE HAND THE EVENT'S TIME ON as the last word of `xschem callback`" \
             [list [regexp {xschem callback %W %T %x %y %N 0 0 %s %t\s*$} $kp] [regexp {xschem callback %W %T %x %y %N 0 0 %s %t\s*$} $kr]] {1 1}
+    }
+    # real keys and a real pointer: python3, the X server's XTEST, an Xvfb of this machine
+    set RK [file join $::here real_keys.py]
+    set probe {} ; catch {exec python3 $RK $::env(DISPLAY) probe} probe
+    set XT [string match {real_keys: ok*} $probe]
+    proc rk {args} { catch {exec python3 $::RK $::env(DISPLAY) run {*}$args} o ; return $o }
+    # The place of the next press is made first: the real pointer is moved into that window's
+    # canvas, the window in front (`pointer`): from the window's own corner, above the canvas,
+    # so that the canvas is entered also where the pointer rested in it. Where no real pointer
+    # can be moved, or it did not arrive, the window is made the current one by a script
+    # (`current`). Either way the press that follows goes through the canvas of the window
+    # that is current.
+    proc place_for_press {cv} {
+        if {$::XT} {
+            set top [winfo toplevel $cv]
+            raise $top ; catch {update}
+            set x [expr {[winfo rootx $cv] + [winfo width $cv] / 2}] ; set y [expr {[winfo rooty $cv] + [winfo height $cv] / 2}]
+            rk m:[expr {[winfo rootx $top] + 5}],[expr {[winfo rooty $top] + 5}] w:40 m:[expr {$x + 40}],[expr {$y + 30}] m:$x,$y
+            for {set i 0} {$i < 40} {incr i} {
+                catch {update}
+                if {[winfo containing [winfo pointerx .] [winfo pointery .]] eq $cv && [xschem get current_win_path] eq $cv} { return pointer }
+                after 25
+            }
+        }
+        xschem new_schematic switch $cv {} 0 ; catch {update}
+        return current
     }
     group W {
         set TAB0 $::tabbed_interface
@@ -235,21 +311,26 @@ if {!$GUI} {
         } else {
             xschem unselect_all ; xschem select instance [pl_idx R1] ; catch {update}
             set two [pl_sel]
-            xschem new_schematic switch .drw {} 0 ; catch {update}
+            set how [place_for_press .drw]
             P 1000 ; R 1050
+            set on [list [xschem get current_win_path]]
+            lappend how [place_for_press $w]
             P 1150 0 $w ; R 1200 $w
-            set cur [xschem get current_win_path]
+            lappend on [xschem get current_win_path]
             set s2 [pl_sel]
             xschem new_schematic switch .drw {} 0 ; catch {update}
             set s1 [pl_sel]
-            check "Q2388-W1 TWO WINDOWS, A PRESS IN EACH WITHIN THE TIME: Escape in the main window, Escape in the second window 150 ms later: no double press, both selections stay (the window current after the second press; the second window's selection; the main window's)" \
-                [list $cur $s2 $s1] [list $w $two $SEL3]
-            xschem new_schematic switch $w {} 0 ; catch {update}
-            P 2000 0 $w ; R 2050 $w ; P 2150 0 $w ; R 2200 $w
+            check "Q2388-W1 TWO WINDOWS, A PRESS IN EACH WITHIN THE TIME: Escape in the main window, Escape in the second window 150 ms later: no double press, both selections stay (the window each press acted on; the second window's selection; the main window's) -- the place of each press was made by: $how" \
+                [list $on $s2 $s1] [list [list .drw $w] $two $SEL3]
+            set how [place_for_press $w]
+            P 2000 0 $w ; R 2050 $w
+            set on [list [xschem get current_win_path]]
+            P 2150 0 $w ; R 2200 $w
+            lappend on [xschem get current_win_path]
             set s2 [pl_sel]
             xschem new_schematic switch .drw {} 0 ; catch {update}
-            check "Q2388-W2 A control: the two presses in the second window alone let ITS selection go and leave the main window's (the second window's selection; the main window's)" \
-                [list $s2 [pl_sel]] [list {} $SEL3]
+            check "Q2388-W2 A control: the two presses in the second window alone let ITS selection go and leave the main window's (the window each press acted on; the second window's selection; the main window's) -- the place of the presses was made by: $how" \
+                [list $on $s2 [pl_sel]] [list [list $w $w] {} $SEL3]
             catch { xschem new_schematic switch $w {} 0 ; xschem set_modify 0 ; xschem new_schematic destroy $w {} 0 }
             catch {xschem new_schematic switch .drw {} 0} ; catch {update}
         }
@@ -279,17 +360,14 @@ if {!$GUI} {
         set ::tabbed_interface $TAB0 ; setup_tabbed_interface ; catch {update}
     }
 
-    set RK [file join $::here real_keys.py]
-    set probe {} ; catch {exec python3 $RK $::env(DISPLAY) probe} probe
-    if {![string match {real_keys: ok*} $probe]} {
-        puts "skip: Q2388-K1 Q2388-K2 Q2388-K3 Q2388-K4 Q2388-K5 Q2388-K6 -- the rows with a real key need python3, the X server's XTEST and a display that is an Xvfb of this machine ([string range $probe 0 120])"
+    if {!$XT} {
+        puts "skip: Q2388-K1 Q2388-K2 Q2388-K3 Q2388-K4 Q2388-K5 Q2388-K6 Q2388-K7 Q2388-K8 -- the rows with a real key need python3, the X server's XTEST and a display that is an Xvfb of this machine ([string range $probe 0 120])"
     } else {
         # what the canvas is handed of Escape: {P|R time}, by a tag ahead of its own bindings
         set ::KEV {}
         bind Q2388 <KeyPress> {if {{%K} eq {Escape}} { lappend ::KEV [list P %t] }}
         bind Q2388 <KeyRelease> {if {{%K} eq {Escape}} { lappend ::KEV [list R %t] }}
         bindtags .drw [linsert [bindtags .drw] 0 Q2388]
-        proc rk {args} { catch {exec python3 $::RK $::env(DISPLAY) run {*}$args} o ; return $o }
         # the keyboard in the sheet, the pointer over it (a real motion), the three selected
         proc k_begin {ms} {
             q_begin $::PL_USER $ms
@@ -323,6 +401,20 @@ if {!$GUI} {
             }
             return $o
         }
+        # A real key that did not reach the canvas says nothing of the rule: fewer than `n`
+        # presses of Escape were handed to it. ONE line that says so, and where the keyboard was.
+        proc k_lost {row n} {
+            set got 0 ; foreach e $::KEV { if {[lindex $e 0] eq {P}} { incr got } }
+            if {$got >= $n} { return 0 }
+            puts "skip: $row -- the real key did not reach the canvas here: it was handed $got of $n presses of Escape (the keyboard was in `[focus]`, the pointer over `[winfo containing [winfo pointerx .] [winfo pointery .]]`); nothing is said of the rule"
+            return 1
+        }
+        # of a hold that the server repeated: {the repeats; the last press's distance to the
+        # press before it}. A repeat is a press within 5 ms of the release before it.
+        proc k_hold {seen} {
+            set n 0 ; foreach s [lrange $seen 0 end-1] { lassign $s at lift ; if {$lift ne {none} && $lift <= 5} { incr n } }
+            list $n [expr {[lindex $seen end 0] - ([llength $seen] > 1 ? [lindex $seen end-1 0] : 0)}]
+        }
         group K {
             # 150 ms apart. The helper waits by the wall clock; what counts is the time the
             # server stamped: a case where the machine stretched the wait is tried again.
@@ -334,7 +426,8 @@ if {!$GUI} {
                 lassign [lindex $seen 0] gap lift
                 if {[llength $seen] == 1 && $gap <= 400 && $lift ne {none} && $lift > 5} { set ok 1 }
             }
-            if {!$ok} {
+            if {[k_lost Q2388-K1 2]} {
+            } elseif {!$ok} {
                 puts "skip: Q2388-K1 -- no two real presses came within the setting here: {press after the first one, ms; its distance to the release before it} of each try: $tried"
             } else {
                 check "Q2388-K1 TWO REAL PRESSES OF ESCAPE 150 ms APART (the setting 400, two devices and a pin selected): nothing is selected after them (the canvas was handed the second press $gap ms after the first, $lift ms after the release)" \
@@ -343,14 +436,17 @@ if {!$GUI} {
             k_begin 400
             rk k:Escape w:650 k:Escape ; k_wait 4
             set seen [k_seen]
-            check "Q2388-K2 TWO REAL PRESSES FURTHER APART THAN THE SETTING: the selection stays (the canvas was handed {press after the first, ms; distance to the release before it}: $seen)" \
-                [list [pl_sel] [expr {[llength $seen] == 1 && [lindex $seen 0 0] > 400}]] [list $SEL3 1]
+            if {![k_lost Q2388-K2 2]} {
+                check "Q2388-K2 TWO REAL PRESSES FURTHER APART THAN THE SETTING: the selection stays (the canvas was handed {press after the first, ms; distance to the release before it}: $seen)" \
+                    [list [pl_sel] [expr {[lindex $seen end 0] > 400}]] [list $SEL3 1]
+            }
             k_begin 400
             rk kd:Escape w:1500 ku:Escape ; k_wait 6
             set seen [k_seen]
             set far 0 ; set at1 1
             foreach s $seen { lassign $s at lift ; if {$at > 1200} { set far 1 } ; if {$lift eq {none} || $lift > 5} { set at1 0 } }
-            if {[llength $seen] < 3 || !$far} {
+            if {[k_lost Q2388-K3 1]} {
+            } elseif {[llength $seen] < 3 || !$far} {
                 puts "skip: Q2388-K3 -- the server did not repeat the held key for longer than three times the setting here: {press after the first one, ms; its distance to the release before it}: $seen"
             } else {
                 check "Q2388-K3 A REAL KEY HELD DOWN for 1.5 s, longer than three times the setting: the selection stays; the server repeated it [llength $seen] times, each press within 5 ms of the release before it (the first repeat after [lindex $seen 0 0] ms, the last after [lindex $seen end 0] ms)" \
@@ -358,17 +454,67 @@ if {!$GUI} {
             }
             k_begin 0
             rk k:Escape w:100 k:Escape ; k_wait 4
-            check "Q2388-K4 THE SETTING 0: two real presses 150 ms apart keep the selection (the canvas was handed: [k_seen])" [pl_sel] $SEL3
+            if {![k_lost Q2388-K4 2]} {
+                check "Q2388-K4 THE SETTING 0: two real presses 150 ms apart keep the selection (the canvas was handed: [k_seen])" [pl_sel] $SEL3
+            }
+            # The second Escape must come WITHIN the setting, or the time keeps the selection
+            # and not what is under way: the run with the setting on is tried again where the
+            # machine stretched the helper's waits, and its own times are the ones printed.
             foreach {tag key bit what left} [list K5 m 32 move {{inst R1} {inst V1}} K6 c 64 copy $SEL3] {
-                set got {}
-                foreach ms {400 0} {
-                    k_begin $ms
-                    rk k:Escape w:60 k:$key w:60 m:[expr {[winfo rootx .drw] + [winfo width .drw] / 2 + 30}],[expr {[winfo rooty .drw] + [winfo height .drw] / 2 + 30}] w:60 k:Escape ; k_wait 4
-                    lappend got [list [pl_sel] [under] [pl_devs]]
+                set KEYS [list k:Escape w:60 k:$key w:60 m:[expr {[winfo rootx .drw] + [winfo width .drw] / 2 + 30}],[expr {[winfo rooty .drw] + [winfo height .drw] / 2 + 30}] w:60 k:Escape]
+                set ok 0 ; set lost 0 ; set tried {}
+                for {set n 0} {$n < 4 && !$ok && !$lost} {incr n} {
+                    k_begin 400
+                    rk {*}$KEYS ; k_wait 4
+                    set seen [k_seen] ; lappend tried $seen
+                    set on [list [pl_sel] [under] [pl_devs]]
                     catch {xschem abort_operation} ; esc ; esc ; xschem set_modify 0
+                    if {[k_lost Q2388-$tag 2]} { set lost 1 } elseif {[llength $seen] == 1 && [lindex $seen 0 0] <= 400} { set ok 1 }
                 }
-                check "Q2388-$tag REAL KEYS: Escape, the key `$key` (a $what of the selection begun), Escape, all within the time: the second Escape gives the $what up and keeps the selection, as with the setting 0 (the same as with 0; selected; under way; the canvas was handed: [k_seen])" \
-                    [list [expr {[lindex $got 0] eq [lindex $got 1]}] [lindex $got 0 0] [lindex $got 0 1]] [list 1 $left 0]
+                if {$lost} continue
+                if {!$ok} {
+                    puts "skip: Q2388-$tag -- the second real Escape did not come within the setting here, so the time would keep the selection and not the $what under way: {press after the first one, ms; its distance to the release before it} of each try: $tried"
+                    continue
+                }
+                k_begin 0
+                rk {*}$KEYS ; k_wait 4
+                set off [list [pl_sel] [under] [pl_devs]]
+                catch {xschem abort_operation} ; esc ; esc ; xschem set_modify 0
+                if {[k_lost Q2388-$tag 2]} continue
+                check "Q2388-$tag REAL KEYS: Escape, the key `$key` (a $what of the selection begun), Escape, all within the time: the second Escape gives the $what up and keeps the selection, as with the setting 0 (the same as with 0; selected; under way; with the setting on the canvas was handed the second Escape [lindex $seen 0 0] ms after the first, [lindex $seen 0 1] ms after the release)" \
+                    [list [expr {$on eq $off}] [lindex $on 0] [lindex $on 1]] [list 1 $left 0]
+            }
+            # held for 1 s, let go, pressed again at once: the press after the hold comes
+            # within the setting of the server's last repeat and far from the hand's press
+            set ok 0 ; set lost 0 ; set tried {}
+            for {set n 0} {$n < 4 && !$ok && !$lost} {incr n} {
+                k_begin 400
+                rk kd:Escape w:1000 ku:Escape w:30 k:Escape ; k_wait 4
+                set seen [k_seen] ; lappend tried $seen
+                set kept [pl_sel]
+                if {[k_lost Q2388-K7 2]} { set lost 1 ; break }
+                lassign [k_hold $seen] reps gap
+                if {$reps == 0 || $gap <= 400} { set ok 1 }
+            }
+            if {$lost} {
+            } elseif {!$ok} {
+                puts "skip: Q2388-K7 -- the press after the hold did not come within the setting of the server's last repeat here: {press after the first one, ms; its distance to the release before it} of each try: $tried"
+            } else {
+                set said [expr {$reps ? "the server repeated the held key $reps times; the press after the hold came $gap ms after the last repeat, [lindex $seen end 1] ms after the release and [lindex $seen end 0] ms after the hand's first press" : "the server did NOT repeat the held key here; the second press came [lindex $seen end 0] ms after the first"}]
+                check "Q2388-K7 A REAL KEY HELD for 1 s, LET GO AND PRESSED AGAIN at once (the setting 400): the selection stays ($said)" \
+                    [list $kept [expr {[lindex $seen end 0] > 400}]] [list $SEL3 1]
+            }
+            # a setting longer than the server's repeat delay: the repeats come within it
+            k_begin 2000
+            rk kd:Escape w:1500 ku:Escape ; k_wait 6
+            set seen [k_seen]
+            set reps 0 ; foreach s $seen { lassign $s at lift ; if {$lift ne {none} && $lift <= 5 && $at <= 2000} { incr reps } }
+            if {[k_lost Q2388-K8 1]} {
+            } elseif {!$reps} {
+                puts "skip: Q2388-K8 -- the server did not repeat the held key within the setting here: {press after the first one, ms; its distance to the release before it}: $seen"
+            } else {
+                check "Q2388-K8 A REAL KEY HELD DOWN for 1.5 s WITH THE SETTING 2000, longer than the server's repeat delay: the selection stays, though $reps repeats came within the setting (the first after [lindex $seen 0 0] ms)" \
+                    [pl_sel] $SEL3
             }
         }
         bindtags .drw [lsearch -all -inline -not -exact [bindtags .drw] Q2388]
@@ -433,6 +579,18 @@ group D {
     set fd [open [file join $repo src cadence_style_rc]] ; set rc [read $fd] ; close $fd
     check "Q2388-D1 THE SETTING IS SHIPPED OFF and the Cadence key file switches it on: `set_ne double_escape_deselects_ms 0` in src/xschem.tcl, `set double_escape_deselects_ms 400` in src/cadence_style_rc (each a line of its own); a session that sourced no key file has it 0" \
         [list [regexp -line {^set_ne double_escape_deselects_ms 0$} $xt] [regexp -line {^set double_escape_deselects_ms 400$} $rc] $SHIPPED] {1 1 0}
+    # Escape's lines of a key list: the text behind the key's name, the page's entities undone
+    proc esc_lines {f} {
+        set fd [open $f] ; set o {}
+        foreach l [split [read $fd] \n] { if {[regexp {^-\s+Escape\s+(.*\S)\s*$} $l -> what]} { lappend o [string map {&gt; > &lt; < &amp; &} $what] } }
+        close $fd ; return $o
+    }
+    set kh [esc_lines [file join $repo src keys.help]]
+    set man [esc_lines [file join $repo doc xschem_man commands.html]]
+    # a line that speaks of unselecting names the setting that decides it
+    set named 1 ; foreach l $kh { if {[regexp -nocase {unselect} $l] && ![regexp {escape_deselects} $l]} { set named 0 } }
+    check "Q2388-D2 THE KEY LIST SAYS WHAT IS TRUE OF ESCAPE, and the manual's copy says the same: Escape's lines of src/keys.help ([llength $kh] of them) are those of doc/xschem_man/commands.html; each that speaks of unselecting names the setting that decides it; one names `escape_deselects is on`, one `double_escape_deselects_ms` (lines there are; the two files the same; the setting named in each; the two settings)" \
+        [list [expr {[llength $kh] > 0}] [expr {$kh eq $man}] $named [regexp {\mescape_deselects is on} [join $kh \n]] [regexp {\mdouble_escape_deselects_ms\M} [join $kh \n]]] {1 1 1 1 1}
 }
 
 finish

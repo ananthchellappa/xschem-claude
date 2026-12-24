@@ -53,12 +53,23 @@ With the setting above 0:
   and presses it again leaves tens of milliseconds between the two; the server's repeat is a
   release and a press at one time. A server that repeats the press with no release between
   fails the first half of the test.
+- A KEY HELD, LET GO AND PRESSED AGAIN is no double press either. The setting's time runs
+  from the HAND's press: a press that the test above reads as a repeat does not become "the
+  press before". Escape held for a second, let go and pressed again at once is two presses of
+  the hand a second apart, and the selection stays, on a server that repeats the key as on
+  one that does not. A short hold and a quick press count: press, 300 ms down, release, press
+  50 ms later is a double press with the setting 400. Where a repeat and a hand's press
+  cannot be told apart (a press whose release went to another window) the selection is kept:
+  a double press that did not count is pressed again.
 - The times are the X server's own times of the key events (the canvas's bindings hand them
   to the engine), not xschem's clock at the moment it gets to the key: two presses read the
   same on a busy machine as on an idle one.
 - A press that was the second of a double press ends its pair. A third quick press is a
   first press again and does nothing more; four quick presses are two pairs.
-- A press in another window between the two: no double press. Each window's selection stays.
+- A press in another window between the two: no double press, and each window's selection
+  stays, where the key acts on that window; issue 1720 decides which (a key acts on the
+  window it is typed in unless the real pointer rests in the drawing area of the window that
+  is current: then it acts on that one, and two such presses are a double press there).
 - With `escape_deselects` on, the first press already lets the selection go (and writes its
   line, as before); the second finds nothing selected and writes nothing.
 
@@ -72,8 +83,8 @@ ends the wire command, the second lets the selection go. Three quick presses: no
 ONE line.
 
 Where a designer finds it: the comment in `src/cadence_style_rc`; the note beside
-`escape_deselects` in `src/xschem.tcl`; the Escape lines of `src/keys.help`; `doc/claude/FAQ.md`
-Q115; a tip-of-the-day question (topic `Escape and the selection`).
+`escape_deselects` in `src/xschem.tcl`; the Escape lines of `src/keys.help` and of the
+manual's key list (`doc/xschem_man/commands.html`); `doc/claude/FAQ.md` Q115; a tip-of-the-day question (topic `Escape and the selection`).
 
 ## Limits
 
@@ -94,6 +105,25 @@ Q115; a tip-of-the-day question (topic `Escape and the selection`).
     without the time as its last word: unchanged, never a double press.
 - **What lies between the two presses is not asked**, only what is under way at the second:
   an object selected between them is let go with the rest.
+- **A thing in hand has no selection beside it.** Taking a symbol or a pasted copy in hand
+  lets the selection go by itself (older), so the second press finds nothing to keep or to
+  let go there; row `Q2388-U5` shows that it does what Escape did and no more. What a hand
+  can have under way WITH a selection beside it is a move or a copy of the selection, a wire
+  begun, a held button, a busy window and the wire command that rests: rows `U1`, `U2`, `U4`,
+  `U6`, `U7`.
+- **Escape with a modifier is Escape.** With Shift, Ctrl, Alt or NumLock held Escape does
+  what Escape does (as before), and such a press counts in a pair.
+- **A key that `replace_key` turns into Escape** (the manual's `set replace_key(Control-d)
+  Escape`) reaches the engine with no time: it is never part of a double press.
+- **No row in the binding table.** Escape has no row there and no action does what Escape
+  does, so no other key can be given the double press. A chord of Escape that a user gives a
+  row is carried out in place of Escape, and then there is neither Escape nor a double press.
+- **"The same window" is the window's address.** A window closed and another opened between
+  two presses within the time can get the same address, and the two presses then count as
+  one window's. No hand does that within the setting.
+- **The setting is a whole number of milliseconds.** It is read as a decimal whole number and
+  nothing is said of another spelling: `1e3` is 1 ms, `0x190`, a word or an empty value are
+  off, `400.7` and `400ms` are 400.
 - **One figure for every window.** The setting is not kept per window or per tab.
 - **The 5 ms of the repeat test.** A server that stamped a repeat's release and its press
   more than 5 ms apart would be read as a double press while the key is held. Not seen: on
@@ -124,17 +154,27 @@ Q115; a tip-of-the-day question (topic `Escape and the selection`).
 - `Q2388-T*` the rule with the times given, on every arm: within the time, further apart and
   at the setting's edge, the setting 0 and unset, a key held down (three shapes of a repeat),
   a key with no time, the time's wrap, `escape_deselects` on, one key further on (Delete,
-  `u`), a third and a fourth press.
+  `u`), a third and a fourth press; a key held, let go and pressed again (on a server that
+  repeats, on one that does not, on one that repeats with presses alone), a short hold and a
+  quick press, a repeat delay shorter than the setting.
 - `Q2388-U*` something under way at the second press, each compared with the same presses at
-  the setting 0: a move, a copy, a wire begun, a symbol in hand, a button held, a busy window,
-  the wire command that rests.
-- `Q2388-B1`, `Q2388-W*` (a display): what the bindings hand on; two windows; two tabs.
+  the setting 0: a move, a copy, a wire begun, a button held, a busy window, the wire command
+  that rests. `U5` is of another kind (a symbol in hand; Limits).
+- `Q2388-B1`, `Q2388-W*` (a display): what the bindings hand on; two windows; two tabs. The
+  rows of two windows put the real pointer first (or make the window current where no real
+  pointer can be moved) and check which window each press acted on.
 - `Q2388-K*` (a display with XTEST): real keys 150 ms apart, further apart, held for 1.5 s,
-  the setting 0, a move and a copy begun between two real presses. Each row prints the times
-  the drawing area was handed.
+  the setting 0, a move and a copy begun between two real presses, a key held for a second,
+  let go and pressed again, a hold with a setting longer than the server's repeat delay. Each
+  row prints the times the drawing area was handed in the run it speaks of; the rows of a
+  move and a copy try again where the second Escape came later than the setting, and skip
+  with the times where it never came in time. A row whose key did not reach the drawing area
+  prints one `skip:` line that says so.
 - `Q2388-L*`, `Q2388-C1` (the session log): the one line and its replay in this xschem and in
   a fresh one with no display; no line where nothing is let go; the stock session's lines.
-- `Q2388-D1` the setting as shipped and in the Cadence key file.
+- `Q2388-D1` the setting as shipped and in the Cadence key file. `Q2388-D2` Escape's lines of
+  `src/keys.help` and of the manual's copy (`doc/xschem_man/commands.html`): the same in both,
+  each that speaks of unselecting names the setting that decides it.
 
 ## Related
 

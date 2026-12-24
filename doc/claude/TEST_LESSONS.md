@@ -2075,6 +2075,17 @@ fullscreen <window>` acted on the current window whatever name it was given.
   line: the helper's wait is the wall clock's, the rule reads the server's. And the last press of one
   row and the first press of the next are a pair unless something ends it: the first tries were red in
   three rows whose own keys were right. Start every case with a key that carries no time.
+- **A row with two windows puts the real pointer first, and says which window each key acted on**
+  (issue 2388, rows W1 and W2). A key acts on the window it is typed in unless the real pointer rests in
+  the canvas of the window that is current (issue 1720), and `xschem callback <other>.drw 2 ...` is such
+  a key: the row was green where the pointer rested outside the main canvas and red, both presses on the
+  main window, where a suite before it in the same start left the pointer there (the display list's
+  order with the session log on; the second and third run of `-n 3`). Move the real pointer into the
+  window's canvas from outside it (an Enter is what makes the window current; a motion inside the
+  canvas it rests in does not), or make the window current by a script where no pointer can be moved,
+  and put `xschem get current_win_path` after each press in the row's result. Rows with real keys that
+  find the selection kept check the times the canvas was handed as well: kept by the time and kept by
+  the rule under test read the same, and a key that never reached the canvas keeps everything.
 
 ## 4. `xschem` command and data traps
 
