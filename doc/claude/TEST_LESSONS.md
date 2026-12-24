@@ -2622,6 +2622,14 @@ fullscreen <window>` acted on the current window whatever name it was given.
   place" proves nothing. Read `ui_state` for "in hand" (bit 32), and use the settings of
   the user's form (`user_settings`, `in_hand_keys_2005.tcl`) where the displaced sheet
   matters (the file of a `Yes`, an autosave file).
+- **An armed state is not a thing in hand.** `ui_state` says that a move or a placement is
+  under way, not that anything was placed: a command that places nothing can start the move
+  on what was already selected, and a row that reads `([xschem get ui_state] & ~8) != 0` as
+  "something came in hand" is green on exactly that fault (issue 2384; row C5 of
+  `test_doors_write_their_line_2359` stood on it). For a thing a command PLACES, measure the
+  thing: the sheet gained the instance, it is the symbol asked for, it and nothing more is
+  selected, and after the abort the sheet holds what it held (`t_took` there). A row's own
+  library path decides whether the symbol is found at all: say which case the row is.
 - **A file count is derived from a control save, not from the file before plus the edit.**
   A save writes the wires as it coalesces them, so the cell file after "an edit and a save"
   need not hold one line more than the file a row started from, nor as many as the sheet

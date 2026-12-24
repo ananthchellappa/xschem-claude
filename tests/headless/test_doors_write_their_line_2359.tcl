@@ -413,13 +413,13 @@ check "N4-2359 the key on a note that names no cell, then with every place taken
 
 ## --- C: entries run from the Command palette ---------------------------------------------
 if {!$GUI} {
-  puts "skip: C1-2359 C2-2359 C3-2359 C4-2359 C5-2359 C6-2359 C7-2359 C8-2359 C9-2359 C10-2359 C11-2359 N5-2359 N6-2359 W1-2359 W2-2359 W3-2359 W4-2359 the Command palette, the question about a cell already open and the key beside a Waveforms window (no display: each of them is a window)"
+  puts "skip: C1-2359 C2-2359 C3-2359 C4-2359 C5-2359 C5b-2359 C6-2359 C7-2359 C8-2359 C9-2359 C10-2359 C11-2359 N5-2359 N6-2359 W1-2359 W2-2359 W3-2359 W4-2359 the Command palette, the question about a cell already open and the key beside a Waveforms window (no display: each of them is a window)"
   t_finish
 }
 set LOG {}
 catch {set LOG [xschem get actionlog_filename]}
 if {$LOG eq {} || ![file exists $LOG]} {
-  puts "skip: C1-2359 C2-2359 C3-2359 C4-2359 C5-2359 C6-2359 C7-2359 C8-2359 C9-2359 C10-2359 C11-2359 N5-2359 N6-2359 W1-2359 W2-2359 W3-2359 W4-2359 the session log is off on this arm (run_suites.sh --logdir runs them)"
+  puts "skip: C1-2359 C2-2359 C3-2359 C4-2359 C5-2359 C5b-2359 C6-2359 C7-2359 C8-2359 C9-2359 C10-2359 C11-2359 N5-2359 N6-2359 W1-2359 W2-2359 W3-2359 W4-2359 the session log is off on this arm (run_suites.sh --logdir runs them)"
   t_finish
 }
 set XSCHEM_LIBRARY_PATH $FIX
@@ -462,6 +462,30 @@ proc t_fresh {} {
   catch {xschem set_modify 0}
   xschem load [file join $::FIX top.sch]
   xschem zoom_full ; xschem unselect_all ; xschem select instance x1 ; update
+}
+## what the sheet holds: how many instances, how many wires, every instance with its symbol
+## and its type
+proc t_sheet {} {
+  set o {}
+  foreach l [split [xschem instance_list] \n] { if {[string trim $l] ne {}} { lappend o [lrange $l 0 2] } }
+  return [list [xschem get instances] [xschem get wires] $o]
+}
+## what a press took in hand, measured on the sheet and not by the state alone (`was`: t_sheet
+## before the press): how many instances the sheet gained, the symbol and the type of every
+## new one, whether what is selected is the new ones and nothing more, whether a placement is
+## under way (STARTMOVE and START_SYMPIN, xschem.h). The state is armed just the same with
+## nothing placed where a move starts on what was already selected: the first three say what
+## the fourth cannot.
+proc t_took {was} {
+  set now [t_sheet] ; set new {} ; set names {}
+  foreach i [lindex $now 2] {
+    if {[lsearch -exact [lindex $was 2] $i] >= 0} continue
+    lappend new [list [file tail [lindex $i 1]] [lindex $i 2]] ; lappend names [lindex $i 0]
+  }
+  set u [xschem get ui_state]
+  return [list [expr {[lindex $now 0] - [lindex $was 0]}] $new \
+    [expr {[llength $names] > 0 && [lsort [xschem selected_set]] eq [lsort $names] && [xschem get lastsel] == [llength $names]}] \
+    [expr {($u & 32) != 0 && ($u & 16384) != 0}]]
 }
 ## what a designer sees at the end: the window in front and its sheet, how many windows,
 ## what the sheet in front and the first window's sheet hold, the zoom
@@ -536,11 +560,26 @@ set s0 [t_size]
 set how [lindex [test_dialog_answer {.dim.ok} {t_pal view.dim_colors} 30000] 0]
 set form [t_new $s0]
 t_fresh
+## this press alone happens where the editor's own symbols are found: the tree's own library
+## `devices` behind the fixture's folder, which holds none of them (the bench's block and its
+## device are still found in the fixture, which comes first). The path is the fixture alone
+## again before the next press.
+set XSCHEM_LIBRARY_PATH "$FIX:[file join $repo xschem_library devices]"
+set found [file tail [own_symbol_path ipin.sym]]
 set s0 [t_size]
+set b0 [t_sheet]
 t_pal sym.place_schematic_input_port
-set inhand [expr {([xschem get ui_state] & ~8) != 0}]
+set inhand [t_took $b0]
 set hand [t_new $s0]
+## the pick let the block's selection go and the pin is given up: the engine owes the line of
+## that, written before the next line of the log (start_let_go_note(), save.c). It is brought
+## out here, by a comment of this suite's own, and not left to the next row's first line.
+set s1 [t_size]
 catch {xschem abort_operation}
+lappend inhand [expr {[t_sheet] eq $b0}]
+xschem log_action {# the pin was given up}
+set owed [t_gain $s1]
+set XSCHEM_LIBRARY_PATH $FIX
 t_fresh
 set s0 [t_size]
 t_pal help.keybindings_cheatsheet
@@ -553,11 +592,33 @@ t_pal tools.insert_wire
 set gest [t_new $s0]
 catch {xschem abort_operation}
 check "C5-2359 entries that only begin something leave no live line, as before: a form that waits for its\
- answer (`Dim colors`: {answered; the lines}), a thing that comes in hand (`Place schematic input port`: {in\
- hand; the lines}), a window to read (`Keybindings (from table)`: {up; the lines}), a gesture's start\
+ answer (`Dim colors`: {answered; the lines}), a thing that comes in hand (`Place schematic input port`, where\
+ the pin's symbol is found: {the file found; {how many instances the sheet gained; the symbol and the type of\
+ each; they and nothing more are selected; a placement is under way; after the abort the sheet holds what it\
+ held}; the lines; what the log gains once the pin is given up and a comment is written: {the engine's line\
+ of the selection the pick let go; that comment}}), a window to read (`Keybindings (from table)`: {up; the lines}), a gesture's start\
  (`Insert wire`: the lines)" \
-  [list [list $how $form] [list $inhand $hand] [list $up $look] $gest] \
-  {{answered {}} {1 {}} {1 {}} {}}
+  [list [list $how $form] [list $found $inhand $hand $owed] [list $up $look] $gest] \
+  {{answered {}} {ipin.sym {1 {{ipin.sym ipin}} 1 1 1} {} {{{xschem unselect_all 1 start}} {{# the pin was given up}}}} {1 {}} {}}
+## the same entry where the pin's symbol is found nowhere (the fixture's folder alone, with the
+## block selected): the entry does nothing. The state alone would not tell: what must not be is
+## a move started on the block that was selected.
+t_fresh
+set found [own_symbol_path ipin.sym]
+set s0 [t_size]
+set b0 [t_sheet] ; set u0 [xschem get ui_state]
+t_pal sym.place_schematic_input_port
+set g5 [t_gain $s0]
+set took5 [t_took $b0]
+set now5 [list [expr {[t_sheet] eq $b0}] [xschem selected_set] [expr {[xschem get ui_state] == $u0}]]
+catch {xschem abort_operation}
+check "C5b-2359 the same entry where the pin's symbol is found nowhere takes nothing in hand: the sheet and the\
+ selection are as they were, no move is started on the block that was selected, the log gains no live line\
+ and the entry's command is the comment of a door that did nothing ({the file found; what came in hand, as in\
+ the row before; {the sheet as it was; what is selected; the state as it was}; the sheet after an abort as it\
+ was; the live lines; the comments})" \
+  [list $found $took5 $now5 [expr {[t_sheet] eq $b0}] [lindex $g5 0] [lsearch -all -inline -glob [lindex $g5 1] {# declined:*}]] \
+  [list {} {0 {} 0 0} {1 {{x1}} 1} 1 {} [list "# declined: [string trim [dict get [t_row sym.place_schematic_input_port] command]]"]]
 
 t_fresh
 set s0 [t_size]

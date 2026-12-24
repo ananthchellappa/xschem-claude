@@ -216,3 +216,10 @@ registry is a `library.defs` of the suite's own in a folder outside the tree.
   of a session that found no symbol, given again where it is found (the selection too).
   M: the lookup with one part taken out.
 - T: the limit of the qualified name. Z: no box of the product on any of these roads.
+
+A row of another suite stood on the fault and is turned with it: row C5 of
+`tests/headless/test_doors_write_their_line_2359.tcl` took an armed state with nothing placed
+for a thing in hand (the Command palette's `Place schematic input port` where the suite's
+library path held no `ipin.sym`) and now measures the instance where the symbol is found (the
+sheet gained one, it is the pin's symbol, it alone is selected, the sheet is as before after the
+abort), and row C5b beside it holds the same entry where the symbol is found nowhere.
