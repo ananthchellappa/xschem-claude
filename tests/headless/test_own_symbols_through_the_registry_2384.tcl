@@ -442,6 +442,12 @@ if {$LOG ne {} && $GUI} {
     lappend c13 [door2384 $script]
     lappend x13 [list 1 {} [list "# declined: $line"]]
   }
+  # the list helpers typed with the namespace before their name: the same door
+  set c13b {} ; set x13b {}
+  foreach n {create_pins add_lab_no_prefix add_lab_prefix} {
+    lappend c13b [door2384 [list typed2384 ::$n]]
+    lappend x13b [list 1 {} [list "# declined: ::$n"]]
+  }
   xschem unhilight ; catch {update}
   set k 0
   foreach got $c13 want $x13 {
@@ -450,6 +456,8 @@ if {$LOG ne {} && $GUI} {
   }
   check "C13-2384 EVERY OTHER DOOR, THE SYMBOL IN NO LIBRARY, AN INSTANCE SELECTED, typed in the Command window and by the menu's entry (Attach net labels to component instance, Make schematic from symbol, the three list entries of highlight nets, Show labels on unconnected instance pins, the two forms' commands, the list helper by its name): nothing is changed, the selection is as it was, and each leaves the comment of a door that did nothing, never a live line" \
     $c13 $x13
+  check "C13b-2384 THE LIST HELPERS TYPED WITH A LEADING :: (::create_pins, ::add_lab_no_prefix, ::add_lab_prefix), THE SYMBOL IN NO LIBRARY: nothing is changed, and the typed line is the comment of a door that did nothing, as it is typed, never a live line" \
+    $c13b $x13b
   # the keys of three of them, as a hand presses them
   if {$KEYS} {
     proc key2384 {chord} {
@@ -620,7 +628,7 @@ if {$LOG ne {} && $GUI} {
     [list $doors $rc $end2] [list {} 0 $end1]
   session nofile ; fresh ; xschem select instance R1
 } else {
-  puts "skip: C9-2384 C10-2384 C11-2384 C12-2384 C13-2384 C14-2384 C15-2384 P1-2384 P2-2384 L1-2384 L2-2384 R1-2384 what the session log holds of the commands typed in the Command window, of the menu's entries and of the keys, and that log given again (the session log and a display are needed: run with --logdir)"
+  puts "skip: C9-2384 C10-2384 C11-2384 C12-2384 C13-2384 C13b-2384 C14-2384 C15-2384 P1-2384 P2-2384 L1-2384 L2-2384 R1-2384 what the session log holds of the commands typed in the Command window, of the menu's entries and of the keys, and that log given again (the session log and a display are needed: run with --logdir)"
 }
 # the two cures the sentence names, followed in the state the refusal leaves
 uplevel #0 [list set XSCHEM_LIBRARY_PATH [file join $repo xschem_library devices]]

@@ -19979,7 +19979,8 @@ proc own_symbol_library {} {
 }
 ## A LIST HELPER THAT FOUND NO SYMBOL (create_pins, add_lab_no_prefix, add_lab_prefix) TELLS
 ## THE WRAPPER OF THE PRESS ONLY WHERE ITS OWN NAME IS A COMMAND OF THE WRAPPER'S LINE: typed
-## by its name in the Command window, the helper becomes its comment. Carried out inside
+## by its name in the Command window, the helper becomes its comment (the name is read as
+## door_is_whole_line reads it: `::create_pins` is `create_pins`). Carried out inside
 ## `xschem print_hilight_net ...` the door is THAT command, which tells the wrapper itself
 ## (scheduler.c). A helper that told the wrapper there too named a command the typed line
 ## does not hold: its comment was written alone, the line then counted as written, and the
@@ -19989,7 +19990,8 @@ proc own_symbol_library {} {
 proc own_symbol_helper_declined {name} {
   lassign [door_press_wrapper] w own
   foreach c [door_line_commands $own] {
-    if {[regexp {^\s*(\S+)} $c -> first] && $first eq $name} { door_press_declined $name ; return }
+    if {[catch {lindex $c 0} first]} { set first {} ; regexp {^\s*(\S+)} $c -> first }
+    if {[string trimleft $first :] eq $name} { door_press_declined $name ; return }
   }
   door_did_nothing_note
 }
