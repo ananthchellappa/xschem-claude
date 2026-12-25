@@ -1589,12 +1589,13 @@ foreach {eetag eebin} $EEBINS {
   if {![file executable $eebin]} {
     puts "ok:   EE0/$eetag SKIPPED -- no binary at $eebin"
     incr npass
-    ## issue 2395: the rows of the stock simulator's entry say that they did
-    ## not run, in the words of test_ase_campaign_1462's section EE (the line
-    ## above is counted in their place and tells no reader of a verdict)
-    if {$eetag eq {apt}} {
-      puts "skip: EE1/$eetag to EE7/$eetag, section EE on the entry `$eetag`: there is no binary at $eebin (the stock simulator is not there)"
-    }
+    ## issue 2395: the rows of an entry whose binary is not there say that
+    ## they did not run, in the words of test_ase_campaign_1462's section EE
+    ## (the line above is counted in their place and tells no reader of a
+    ## verdict); the entry of the stock simulator is named as that
+    set eewhy "there is no binary at $eebin"
+    if {$eetag eq {apt}} { append eewhy " (the stock simulator is not there)" }
+    puts "skip: EE1/$eetag to EE7/$eetag, section EE on the entry `$eetag`: $eewhy"
     continue
   }
   catch {ase::sim_register ee$eetag $eebin}

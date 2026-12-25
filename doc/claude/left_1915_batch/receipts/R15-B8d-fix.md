@@ -119,11 +119,14 @@ counted line (six checks fewer) and no `skip:` line told a reader of the verdict
 for that entry, in the words of `test_ase_campaign_1462`'s section EE:
 `skip: EE1/apt to EE7/apt, section EE on the entry `apt`: there is no binary at /usr/bin/ngspice (the stock simulator is not there)`.
 The counted line and every count stay as they were. Measured after the change: display outside the stock
-view `ALL PASS (152 checks)` with the line, inside it `ALL PASS (158 checks)` and no `skip:` line; `--nogui`
-outside `ALL PASS (66 checks)` with the line, inside `ALL PASS (72 checks)` and none.
-Left as it is, and the same branch: the entry `fork` (a build path of another machine) is not there on this
-host either way; its seven rows are one counted line on every arm, inside and outside the view, with no
-`skip:` line.
+view `ALL PASS (152 checks)` with the line, inside it `ALL PASS (158 checks)` and no line for `apt`; `--nogui`
+outside `ALL PASS (66 checks)` with the line, inside `ALL PASS (72 checks)` and none (at the second commit).
+A third commit on top takes the condition on the entry away: every entry whose binary is not there says so.
+The entry `fork` (a build path of another machine) is not there on this host inside or outside the view, so
+each start here also prints
+`skip: EE1/fork to EE7/fork, section EE on the entry `fork`: there is no binary at /home/analog/dev/ngspice/build-ver_50/src/ngspice`.
+The last state: outside the view two `skip:` lines (`apt`, `fork`), inside it one (`fork`); the counts are
+the four above.
 
 ## Tip of the day
 
