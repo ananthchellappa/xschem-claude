@@ -100,6 +100,7 @@ set XS    [info nameofexecutable]
 set ::started {}
 set ::reserved {}
 set ::fixtures {}
+set ::t11dir {}
 proc cleanup {} {
   foreach p $::started { stop_pid $p }
   set ::started {}
@@ -110,6 +111,7 @@ proc cleanup {} {
   set ::fixtures {}
   foreach r $::reserved { if {[string trim [slurp $r]] eq [pid]} { catch {file delete -- $r} } }
   set ::reserved {}
+  if {$::t11dir ne {}} { catch {file delete -force -- $::t11dir} }
 }
 
 ## A display number with no server, lock or socket on it, RESERVED for this run
@@ -850,10 +852,14 @@ foreach h $hlist {
 ## children shared it, and passed when they did not.
 set td11 {} ; set td11ok {}
 set n11 0
-## Every child of this row gets a temp folder inside this fence's scratch, for
+## Every child of this row gets a temp folder of this fence's own, for
 ## row X2217-TD11L below: what a child's own xschem starts write into $TMPDIR
-## is then read here and never lands in the machine's shared /tmp.
-set t11 [file join $S tmp11] ; file mkdir $t11
+## is then read here and never lands loose in the machine's shared /tmp.
+## The folder itself is under /tmp and not in the scratch: Ubuntu's AppArmor profile lets
+## Ghostscript write temporary files only under /tmp, /var/tmp and ~/tmp, so
+## test_ps_valid_1350 failed here on such a host. cleanup removes it.
+set t11 /tmp/xschem-t1da-tmp.[pid] ; file delete -force -- $t11 ; file mkdir $t11
+set ::t11dir $t11
 foreach m $pop {
   lassign $m h f ids
   set rc 0

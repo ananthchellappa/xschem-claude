@@ -1266,10 +1266,12 @@ if {![have Xvfb] || ![have wish]} {
 }
 if {$kdpy > 0} {
   ## PATH without xvfb-run: a farm of links to everything else.
+  ## -L too: /bin is /usr/bin on most systems, and a link there that points nowhere
+  ## (grub-pc's grub-ntldr-img) fails -e the second time round, when it is there.
   set FARM [file join $S farm]
   exec bash -c {mkdir -p "$1"; for d in /usr/local/bin /usr/bin /bin /usr/sbin; do
                   for f in "$d"/*; do b=${f##*/}; [ "$b" = xvfb-run ] && continue
-                    [ -e "$1/$b" ] || ln -s "$f" "$1/$b"; done; done} _ $FARM
+                    [ -e "$1/$b" ] || [ -L "$1/$b" ] || ln -s "$f" "$1/$b"; done; done} _ $FARM
   set KREC [file join $S krec]
   set REC_XS [file join $S recxs.sh]
   spit $REC_XS {#!/bin/bash
