@@ -1,6 +1,6 @@
 # 2394 — A wire through a moved pin is not left as a chevron, and a label at a feed's far end stays
 
-**STAMP:** `v1 claim=fixed tree=396cca1f1 stamped=2026-12-25 fix=taken open=7`
+**STAMP:** `v1 claim=fixed tree=396cca1f1 stamped=2026-12-25 fix=taken open=8`
 
 Two older faults of the move that takes the wires on the pins along, both met while the
 connected move was driven over the example sheets. Suite:
@@ -27,10 +27,23 @@ pin came to stand on the bus's own line: the two halves of the bus between the n
 taps were saved SLANTED, a chevron, and nothing was said. Every corner of either half would
 have joined the tap's two pins, so the move kept its last resort, the two halves carried as
 they are, and the pass that straightens that resort found no corner either. The armed way
-refuses the same move. Two grids, one grid the other way, and any distance along the bus
-were made with straight wires. On the example sheets it was met only at bus taps: the row of
+refuses the same move. Two grids, one grid the other way, and a move along the bus were
+made with straight wires. On the example sheets it was met only at bus taps: the row of
 taps of `test_inv` (both copies of that sheet), two taps of `greycnt` and one of
 `test_bus_tap`.
+
+**The same fault with a turn or a flip (not cured here: see the Limits).** Two resistors, each with a pin ON one straight
+wire, both picked and flipped in place (what a flip during a move by `m` or a drag logs:
+`xschem move_objects 0 0 0 1 -anchor <x> <y> kissing stretch`; the same by the way that adds
+no wire). The flip mirrors the second device to the other side of the first, so the pins
+change places along the wire: no corner keeps the nets, the last resort was kept, and one
+slanted wire (the armed way) or two that do not meet (the way that adds no wire) were saved,
+with nothing said. The same with two bus taps flipped together, with a thick wire, with
+three devices, where the turn or the mirror is made in hand and the devices are put down
+some grids away, and with devices that stand at the end of a wire, at a corner or at the
+foot of a T's stem. ONE device turned or mirrored does it too where no corner keeps the nets
+(a transistor with its drain on a run, mirrored; a resistor turned half round across its
+run).
 
 **2. A net label at the far end of a feed.** A wire from a net label to a resistor's pin; the
 resistor picked, `m`, the pointer taken 60 along the feed, a click (the same by a plain drag
@@ -56,13 +69,42 @@ the run through the moved pin) is refused: the device is where it was, the wires
 were, the sheet is not marked changed and `u` finds nothing of it. The Command window says
 
     move refused: a wire would be left slanted in two pieces, no straight one keeps the nets
-    as they are -- schematic left unchanged (...). Try another distance, or move it without
-    its wires (Edit > Move objects: the wires stay where they are)
+    as they are -- schematic left unchanged (...). Try another distance (two grids, or one
+    grid the other way), or a move along the wire
 
-and the status line `Move refused: a wire would be left slanted`. Both things it names
-work there: two grids across (or one the other way) is made with straight wires, and the
-move without its wires puts the tap one grid across and leaves the bus alone. Every other
-move of that way, and every move of the armed way, is as it was.
+and the status line `Move refused: a wire would be left slanted`. Each thing it names was
+followed on the eight taps of the example sheets, on the state the refusal leaves (the tap
+still picked, the same way of moving): two grids across, one grid the other way and one
+grid along the bus, either way, are made with straight wires and every pin on its net. The
+place itself is refused from every side: reached by two moves (two grids across and one
+back; one grid along the bus and then one across) the last move is refused too, and so is
+the same step by the armed way. The sentence does not name the move without its wires: on
+those taps it takes the tap off its bus and off its own wire (four or five pins on another
+net) and says nothing, as that move does anywhere (rows `C2394-B2`, `B3`, `B4`, `B5`,
+`B6`, `B9`). Every other move of that way, and every move of the armed way, is as it was.
+
+**A move that TURNS or FLIPS what was picked is never refused for a slanted wire**, one
+device or several, in place or in hand during a move, by either way that takes the wires
+along. It is made as before, with the wires the last resort leaves and every pin on the net
+it had; nothing is said for it in the Command window, on the status line or on the standard
+error, and `fluid_last_move_net_change` reads 0. No sentence could name a way that lays
+every such turn straight (each device by itself does for a flip and a quarter turn, not for
+a half turn or a mirror top to bottom, and it is not the same result), and a turn in hand is
+an everyday move. The suite reads the wires from the same step with the refusal switched
+off (rows `C2394-O-*`: one device, two and three, on one run, at wire ends, at a corner, at
+a T's stem, bus taps; flipped, turned a quarter, turned half round, mirrored top to bottom;
+in place and put down two grids away; `C2394-N3`, `N4` where no window is). The older
+refusals of a turned move (a pin off its net, a join) are as they were (row `C2394-O6-K`).
+
+**Where no window is** (a session with no display, a script) the refusal of the chevron is
+one line on the standard error, as the older refusals write theirs
+(`fluid_editing INVARIANT (P4): two wires that meet are left slanted that the move found
+straight, ...`), and `fluid_last_move_net_change` reads 3 after the move (0 nothing, 1 a pin
+off its net, 2 a join; 3: no net changed, two wires that meet are left slanted). The 3 is
+written with the refusal off too, where the wires are kept slanted (rows `C2394-N1`, `N2`,
+`B1v`). Where the Command window is, the status line holds the short form, `Move refused: a
+wire would be left slanted; see the Command window` (row `C2394-B2s`, with the session log
+on).
 
 **2. The label stays.** A label on a wire that a move only stretches (the wire is held by one
 end, and the label does not stand on that end) stays where it is as long as a straight wire
@@ -98,14 +140,40 @@ the figures are in the receipt):
 
 - **With `fluid_enforce_invariants` 0 the chevron is still left.** That setting switches the
   refusal off, there is no copy of the sheet to go back to, and the last resort is kept as
-  before. The sentence of the refusal names the setting.
-- **ONE slanted wire is not refused.** A move whose last resort leaves one wire slanted is
-  made as before. Most of those on the example sheets are the half of a run slanted at a T
-  by the short straight piece at a moved pin, which has its own issue; the first form of this
-  change refused them all, and a row of issue 2390's suite (a device on a T's end, moved
-  along) showed that it must not.
-- **Only the way that adds no wire is read.** The armed way refuses the taps' move before it
-  comes to its last resort.
+  before (the same wires as before this issue, no pin on another net). The sentence of the
+  refusal names the setting.
+- **ONE slanted wire of a move with no turn and no flip is not refused.** It is made as
+  before. Most of those on the example sheets are the half of a run slanted at a T by the
+  short straight piece at a moved pin, which has its own issue; a row of issue 2390's suite
+  (`F2390-M7`, a device on a T's end, moved along) holds such a move as made.
+- **For a move with no turn, only the way that adds no wire is read.** The armed way refuses
+  the taps' move before it comes to its last resort.
+- **A turn or a flip still leaves slanted wires where no straight route keeps the nets.**
+  Devices on one wire turned or flipped together (also at wire ends, at a corner, at a T's
+  stem, bus taps), and ONE device turned or mirrored (a transistor with its drain on a run,
+  mirrored; a device turned half round across its run): made as before, with one or two
+  slanted wires, the nets kept, nothing said. A straight route after a turn is not built
+  here; open point 8.
+- **Three second moves by `m` that were made are refused** (the two-move probe on the
+  example sheets, the user's settings; the probe's names are `35:3:R6:1:R4`,
+  `145:7:R6:16:R4` and `177:7:R6:16:R4`): on `gschem_import/gTAG` the block `S3` moved 60
+  right and then `S1` moved 40 right; on `pcb/pcb_voltage_protection_embed` and on
+  `pcb/pcb_voltage_protection` the transistor `Q6` moved 60 right and then the resistor `R2`
+  moved 40 right. The second move alone, on the sheet as loaded, is refused before and after
+  this issue (`would take a pin off its net`: a net label stands inside a wire whose moved
+  end passes it). Before, it was made as a second move only because the first move had
+  carried that label 60 along its wire, out of the way. With the refusal off the same second
+  move on the sheet as loaded leaves that label off its net before and after this issue
+  alike. The refusal leaves the sheet as it was and says its sentence; that sentence's "If
+  you moved it just before: Undo that move" is said where ANOTHER device was moved just
+  before.
+- **The sentence of issue 2360 names a plain drag where the plain drag is refused.** By the
+  way that adds no wire, the transistor `M1` of `ngspice/comp_65nm`, `inst_sch_select/comp3`
+  and `ngspice/opamp_65nm` moved 40 up (alone, with its neighbour, or as a second move) is
+  made now and says `move made, and 1 pin left its net: ... Undo, then try a plain drag: it
+  lays the wire that keeps the pin on its net`. At that distance the plain drag is refused,
+  before and after this issue. The sentence is issue 2360's and is not changed here; the
+  steps are in the receipt.
 - **A straight route exists that no way lays**: the bus lifted by one grid between the two
   neighbouring taps, around the moved one.
 - **With `autotrim_wires` 0** a run is one wire with no end at the pin: the way that adds no
@@ -116,17 +184,17 @@ the figures are in the receipt):
 - **A label on a wire that the move lays slanted is placed as before** (the last resort of a
   move; a stretched wire where wiring is not kept orthogonal): it is carried and brought back to the wire, and
   where it cannot stand on the slanted wire the move is refused, as before. A label is not
-  left on the end of a slanted wire by this change: the suites of issues 2352, 2355, 2357
-  and 2326 hold moves that are refused for exactly that, and a form of the change that let
-  the label stay there made one of them pass with the slanted wires kept.
+  left on the end of a slanted wire: the suites of issues 2352, 2355, 2357 and 2326 hold
+  moves that are refused for exactly that, and with the label left there one of them is
+  made with the slanted wires kept.
 
 ## Open
 
 1. Should the way that adds no wire leave a run that passes through a moved pin and put one
-   short wire, as the armed way does? Built and measured first, and withdrawn: it refuses
-   moves that are made today (the device's other pin stands in the short wire's way, where
-   today's two corners go round it) and changes the saved sheet of a large part of the moves.
-   The patch and the records are with the receipt.
+   short wire, as the armed way does? Measured: it refuses moves that are made today (the
+   device's other pin stands in the short wire's way, where today's two corners go round it)
+   and changes the saved sheet of a large part of the moves. The patch and the records are
+   with the receipt.
 2. The chevron with `fluid_enforce_invariants` 0.
 3. The last resort that leaves ONE wire slanted where no T is involved: refuse it too? Not
    decided here; with the T cured the count of what is left can be read.
@@ -139,3 +207,6 @@ the figures are in the receipt):
 7. The moves that are made now and take a pin off a net label that stood on it (above):
    issue 2360 ruled that this way of moving makes them and says so. They were refused before
    by the accident of a carried label. Refuse them, or leave them said?
+8. A turn or a flip that cannot be laid straight is made with a slanted wire. Should the
+   pins that change places along a wire be joined by straight copper instead (the wire
+   lifted around them), as point 4 asks for the tap?

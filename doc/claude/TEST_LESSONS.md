@@ -803,6 +803,39 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
 - A probe that tells "the move was made" by comparing the saved sheet with the FILE reads
   every step as made on a sheet whose first save differs from its file. Compare with the
   sheet saved after the undo.
+- **A suite that moves the X server's own pointer takes it out of the window before it
+  ends.** Rows `P1` to `P3` of this issue's suite put the server's pointer over the drawing
+  area (a real pointer, `tests/headless/real_keys.py`). Left there, the next suite of the
+  same display starts with a pointer over its sheet: a picture row of
+  `test_walks_leave_window_1916` (row `C`) was red behind this suite and green behind any
+  other. The suite's last step on a display takes the pointer to the screen's corner, and
+  row `C2394-Z1` reads what window lies under the pointer then (`winfo containing`): none
+  of this xschem. Events given by `xschem callback` move nothing on the server and owe
+  nothing.
+- **A child xschem whose standard error a row reads is started with `--pipe`**, its input
+  from `/dev/null`: without `--pipe` the program sends its own standard output and error to
+  `/dev/null` (`main.c`), and the row reads an empty file whatever the program wrote. And
+  `::has_x` does not exist in a session with no display: ask `[info exists ::has_x]` first.
+- **A typed move with a turn is given its `-anchor`.** `xschem move_objects dx dy rot flip
+  <words>` with no `-anchor x y` turns about the point the last press or pointer motion left,
+  so the same line lands a device at another place in another start (a probe of this issue
+  read two trees apart for that alone). A turn in hand logs the anchor; a row and a probe
+  give it, the device's own place.
+- **Two saves of one sheet are the same bytes only if the nets were named before both.**
+  Naming the nets writes each wire's net into the wire, so a save of a sheet just loaded and
+  a save after a refused move differ though nothing moved. A row that compares a sheet's
+  bytes reads the nets (`xschem rebuild_connectivity`, `xschem instance_net`) before each
+  save.
+- **The status line's short form of a sentence is written only where the Command window
+  is** (`xschem::short_say`): a suite started with `--nolog` has none, and
+  `xschem get statusmsg` then holds what the selection wrote. A row that reads the short form
+  asks `winfo exists .ciw.l.t` and prints `skip:` otherwise (it runs with `--logdir`), and
+  reads the line when the move returns, before the next `xschem unselect_all`
+  (row `C2394-B2s`).
+- **Rows made only where a measured condition holds are counted by a row.** Group O of this
+  suite makes a row for each turned step whose last resort keeps the nets and leaves the
+  others to the older refusals; a last row holds how many of each there are, so a row cannot
+  go away unseen.
 
 ## 2. Text scans, names and Tcl parse traps
 

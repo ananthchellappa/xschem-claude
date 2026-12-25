@@ -408,8 +408,8 @@ group C {
     check "C10 a device pushed along its wire, so that it is shorter: the label is on it, where it stood (issue 2394: a label is not carried along a wire that still holds its place; until then it went 10 with the device)" [at l1] {-50 -140}
     fresh; set ::autotrim_wires 0; res 10 -140 1 0; lab -50 -140 N l1; w {-80 -140 -20 -140}
     sel R1; mv -40 0
-    check "C10b the device pushed 40 along its wire, past the label's place: the wire that is left does not reach that place, and the label is on the wire (it does not stay on nothing)" \
-        [lmap g [segs] { lassign $g a b c d ; lassign [at l1] x y ; expr {$b == $d && $y == $b && $x >= min($a,$c) && $x <= max($a,$c)} }] {1}
+    check "C10b the device pushed 40 along its wire, past the label's place: the move is MADE (the device is 40 on, the wire ends 40 before its old end), so the wire that is left does not reach the label's old place, and the label is on the wire (it does not stay on nothing)" \
+        [list [at R1] [segs] [lmap g [segs] { lassign $g a b c d ; lassign [at l1] x y ; expr {$b == $d && $y == $b && $x >= min($a,$c) && $x <= max($a,$c)} }]] {{-30 -140} {{-80 -140 -60 -140}} 1}
     b_side; set ::label_ride 0; sel R1; mv 40 0
     check "C5 with label_ride off the label stays" [list [at l1] [net R1 P]] {{0 -100} gnd}
     fresh; res 0 0; lab 0 -60 gnd l1; w {0 -30 0 -100}; res 60 -190 0 0 R2; w {60 -160 60 -20}

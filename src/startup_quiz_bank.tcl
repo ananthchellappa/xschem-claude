@@ -447,6 +447,24 @@ startup_quiz::add fluid-refused-case {
          && [P_has src/move.c {tcleval("catch {fluid_case::save} fluid_case_said");}]
          && [P_has src/xschem.tcl {"Start FLUID trace"}]}
 }
+startup_quiz::add move-refused-slanted-two-pieces {
+  type mc  kind howto  topic {Moving with the wires}
+  q   {You move a bus tap one grid across its bus with Edit > Move objects stretching attached
+       wires, and the Command window says "move refused: a wire would be left slanted in two
+       pieces". What does the sentence tell you to try?}
+  a   {{Another distance (two grids, or one grid the other way), or a move along the wire}
+       {The same move once more: the second time it is made}
+       {The move without its wires}}
+  ok  0
+  why {At that one place no straight wire keeps the nets as they are: both halves of the wire
+       that runs through the pin would be left slanted, so the move is refused and the sheet
+       stays as it was. Two grids, one grid the other way, and any move along the wire are
+       made with straight wires. The move without its wires is no cure: it takes the pin off
+       the wire and says nothing.}
+  proof {[P_has src/move.c {move refused: a wire would be left slanted in two pieces, no straight one keeps the nets as they are }]
+         && [P_has src/move.c {. Try another distance (two grids, or one grid the other way), or a move along the wire}]
+         && [P_has src/xschem.tcl {Move objects stretching attached wires}]}
+}
 startup_quiz::add rotate-in-place {
   type tf  kind shipped  topic {Editing}
   q   {Alt+R rotates the selection where it stands, and it also turns objects that are in

@@ -33,20 +33,30 @@ Measured on BEFORE with the Cadence key file sourced.
   `fluid_manhattanize_relay_diagonals()`: after a relay (`diag_relay`), with orthogonal
   wiring and fluid editing, in a move that took the wires along and added none
   (`enf_nokiss`), two wires that the move slanted meet end to end. That is the chevron: a
-  run through the moved pin, each half held at its far end and drawn to the pin. ONE slanted
-  wire is not read (the short slanted wire at a T comes through the same relay and is
-  another item's).
+  run through the moved pin, each half held at its far end and drawn to the pin. In a move
+  with no turn and no flip ONE slanted wire is not read (the short slanted wire at a T comes
+  through the same relay and is another item's). In a move that turned or flipped what was
+  picked (`enf_turned`), by either way that takes the wires along (`enf_armed`), ONE wire
+  that the move slanted sets the flag to 2: devices whose pins stand on one wire change
+  places along it, and the slanted pieces need not meet. What the flag found is published
+  in the verdict: one line on stderr (`fluid_editing INVARIANT (P4): ...`) and
+  `fluid_last_move_net_change` 3 where no net changed, with the refusal on and off.
 - `fluid_wire_made_slanted()` (move.c, new): that question for one wire. The START wire set
   (`fluid_startwire_t`, written by `fluid_snapshot_partition()`) now holds each wire's id;
   the same wire, straight then, was slanted by the move; a wire that was slanted then (the
   user drew it so, the move carries or stretches it) is not counted; a wire the set does not
-  hold was made by the move. The verdict refuses on the flag as it refuses a short or a
+  hold was made by the move, unless it lies whole on a wire that was slanted then (a piece
+  of a wire the user drew slanted). The verdict refuses on the flag as it refuses a short or a
   net change (same block: the sheet, the selection, the undo list, the modified flag and the
-  backup file as the START found them). `said` is 5 where nothing else refuses.
+  backup file as the START found them). `said` is 5 (the chevron) or 6 (a turn or a flip)
+  where nothing else refuses.
 - `fluid_move_said()` (move.c): the fifth sentence, `move refused: a wire would be left
   slanted in two pieces, no straight one keeps the nets as they are -- schematic left
-  unchanged (...). Try another distance, or move it without its wires (...)`, and the status
-  line `Move refused: a wire would be left slanted`.
+  unchanged (...). Try another distance (two grids, or one grid the other way), or a move
+  along the wire`; the sixth, `move refused: the turn or flip would leave a wire slanted, no
+  straight one keeps the nets as they are -- schematic left unchanged (...)`, which ends
+  `. Try the devices one at a time` where more than one device was picked; and for both
+  the status line `Move refused: a wire would be left slanted`.
 - `label_ride_capture()` (move.c): writes `part` into the rider: RIDE, the owner held by ONE
   end (`SELECTED1` or `SELECTED2`), the label not on that end.
 - `label_ride_apply_ride()` (move.c): a rider with `part` whose place is still held by a
@@ -278,11 +288,98 @@ has the names.
 - `doc/claude/issues/1831-a-label-rides-onto-another-nets-wire-and-names-it.md` said under "As before":
   "Where a label goes along a wire held by one end". A dated note at its end says what changed.
 
+## Devices on one wire turned or flipped; what the sentence names; where no window is
+
+(The refusal of a turn or a flip that this section describes was TAKEN OUT before the change
+was committed: see the last section. The parts on the chevron's sentence and on the lines where
+no window is stand.)
+
+**What a designer saw.** Two resistors with a pin each ON one straight wire, both picked and
+flipped in place (`xschem move_objects 0 0 0 1 -anchor <x> <y> kissing stretch`, what a flip
+during a move by `m` or a drag logs; the same with `stretch` alone): made, with one slanted
+wire by the armed way and two that do not meet by the way that adds no wire, nothing said.
+The same with a thick wire, with two bus taps, and with ONE resistor turned half round by
+the way that adds no wire. In the trace of the pair's flip (the tree before the change):
+`attempt=0 ... partition_changed=1 -> ROLLBACK`, `attempt=1 ... -> ROLLBACK to rigid diagonal
+relay`, `attempt=2 done (nlegs=1 diag_relay=1), partition_changed=0 -> ACCEPT`, and
+`fluid_manhattanize_relay_diagonals()` lays what it can and keeps the rest slanted: the
+chevron's road, with pieces that need not meet.
+
+**What changed** (all in `src/move.c`):
+- `move_objects()`, the END: the reading of the kept relay has a second arm. In a move that
+  turned or flipped what was picked (`enf_turned`), by either way that takes the wires along
+  (`enf_armed`), after a relay, with orthogonal wiring and fluid editing: ONE wire that the
+  move slanted sets `relay_slant` to 2. The chevron's arm (two that meet, the way that adds
+  no wire) is asked only of a move with no turn. The verdict's `said` is 6 for the turn.
+  Right after `fluid_check_move_invariants()` the verdict writes what the reading found:
+  `dbg(0, "fluid_editing INVARIANT (P4): ...")` and, where no net changed,
+  `fluid_last_move_net_change` 3, with the refusal on and off.
+- `fluid_wire_made_slanted()`: a wire that the START set does not hold and that lies whole
+  on a START wire that was slanted is not counted (a piece of a wire the user drew slanted).
+- `fluid_move_said()`: the sixth sentence; the fifth sentence's ending; `kind[]` has one more
+  word.
+
+**The sentence names what was followed.** On the eight taps of the example sheets, each on
+the state the refusal leaves, by the same way of moving (`pCure.tcl`, `pcure_c0.out` in the
+records): two grids across, three, one grid the other way, two, one grid along the bus
+either way: made, straight, the netlist the sheet's own, eight of eight each. The place
+reached by two moves (one along and one across; two across and one back): the last move
+refused, eight of eight. The move without its wires: made, four or five pins on another
+net, nothing said, eight of eight: not named any more. The plain drag of the same step:
+refused, eight of eight: not named. For the refused flip of a pair (`pO2.tcl`,
+`pO2_c1.out`): each device by itself, by the same way, right after the refusal: made,
+straight, every pin on its net, in every refused group turn of the probe's arrangements
+(resistors on a plain and a thick wire, bus taps; both ways; both settings of
+`autotrim_wires`). For ONE device turned half round nothing is named.
+
+**Rows** (the same suite). `B1v` what a script reads after the tap's refusal; `B2` the
+sentence's new ending and that it does not name the move without its wires; `B9a`, `B9b`
+the place reached by two moves; `B6` is a control now (the move without its wires takes
+pins off their nets and says nothing). Group **O**: the pair flipped (both ways, both
+settings of `autotrim_wires`, a plain and a thick wire): refused, the sheet as it was, not
+modified, both still picked, `u` finds nothing, the variable 3 (`O1`); the sentence (`O2`);
+the cure it names followed right after (`O3`); the next move with both still picked (`O4`);
+a quarter turn of the pair made (`O5`, a control); one device turned half round (`O6`,
+`O6v`, `O7`); two bus taps flipped (`O8`); the refusal switched off (`O9`). Group **N**: the
+tap's refusal and the pair's, each in an xschem of its own with no display: nothing moved,
+not modified, the variable 3, one line on the standard error (`N1`, `N3`), and a made move
+with no such line (`N2`). Group **Z**: the X server's pointer is over no window of this
+xschem when the suite ends (`Z1`).
+
+**Red on the tree before the change** (the suite's text against that tree's binary; a
+display): `B1v-S-a1`, `B9b`, `N1`, `N3-K`, `N3-S`, every `O1`, `O2` and `O4` of the refused
+cases, `O6-S`, `O6v-S`, `O7-S`, `O8-K`, `O8-S`, `O9-K`, `O9-S`, each in its own words (`N1`
+there: the tap moved, the sheet modified, the variable 0, no line), beside the rows that
+were red there before. **Faults put in** (a build each, the source put back and built
+again): the turn's arm never sets the flag: `N3-K`, `N3-S`, every `O1`, `O2`, `O4` of the
+refused cases, `O6-S`, `O6v-S`, `O7-S`, `O8`, `O9` red; nothing published (no line, no 3):
+`B1v-S-a1`, `B9b`, `N1`, `N3`, every `O1` of the refused cases, `O6v-S`, `O8`, `O9` red.
+The suite's text without the step that takes the pointer away: `Z1` red. Row `C10b` of
+`test_label_ride_net_1831` reads the device's place and the wire beside the label; with
+the preference `label_ride` held off through the suite (the move is refused there) it is
+red.
+
+**The probes.** The four lists of the user's settings (one move and two, both ways of
+moving) give line for line the records of the build before this section's change: no
+step of them turns or flips. The probe of the turned and flipped family (`pO.tcl`: one
+device, a pair, taps; a plain and a thick wire; five turns; both ways; both settings of
+`autotrim_wires`; the refusal on and off; the next move; `u` twice): with the refusal on
+the tree before the change leaves a slanted wire in fifteen of its steps and this one in
+none, those fifteen are refused, and no other step changes sides; with the refusal off the
+wires are that tree's in every step; no pin is on another net in either.
+
+**The three second moves of the Limits** as one move on the sheet as loaded, with the
+refusal off (`p18.tcl`, `r22*_before.out`, `r22*_rep.out`): the tree before the change and
+this one give the same lines by both ways of moving: the move is made and the net label is
+left off its net in both (two pins on `gTAG`, six on each of the two `pcb` sheets).
+
 ## Quiz
 
-No question. Neither part gives a designer a command, a key, a form or a setting: a move
-that left a slanted wire is refused with a sentence, and a label stays where the designer
-left it. `test_startup_quiz` is in the fences below (no question of the bank is made wrong).
+One question, `move-refused-slanted-two-pieces` (topic `Moving with the wires`): what the
+sentence of the refused move at a pin on a through wire tells a designer to try. Its proof
+holds the sentence's two parts in `src/move.c` and the menu entry in `src/xschem.tcl`. The
+label that stays gives a designer no command, key, form or setting: no question for it.
+`test_startup_quiz` is in the fences below.
 
 ## Join
 
@@ -295,7 +392,17 @@ left it. `test_startup_quiz` is in the fences below (no question of the bank is 
   term); a builder who changed the same two lines must take both terms. The block that reads
   `relay_slant` stands between the relay's straightening and the comment "issue 0132
   §11.9c/§11.9d"; it reads the wires only.
-- `fluid_move_said()`: the array `kind[]` has one more word.
+- `fluid_move_said()`: the array `kind[]` has two more words (the fifth and the sixth
+  sentence); the function counts the devices picked for the sixth sentence's ending.
+- `src/move.c`, the END: a second block right behind the one that reads `relay_slant` (a
+  turn or a flip: `enf_turned`, `enf_armed`), and in the verdict, right behind the trace line
+  of `netchg`, the block that writes the line on stderr and `fluid_last_move_net_change` 3.
+  A builder who publishes another value in that variable must keep 1 and 2 first.
+- `doc/claude/WIRING.md`: the paragraph of issue 2394 in section 2.2 is longer (the turn, what
+  is published); one sentence in section 3, step 14, says what the verdict's variable holds.
+- The pass that makes the short piece at a pin (`insert_exit_stubs()`) is still not touched.
+  The turn's arm reads ONE slanted wire because that pass does not run with a turn; if a
+  joined tree lets it run there, the arm must be read again.
 
 ## Decisions that are the user's
 
@@ -309,6 +416,17 @@ left it. `test_startup_quiz` is in the fences below (no question of the bank is 
   measured, withdrawn).
 - Whether a tap moved one grid onto its bus should lift the bus around it (Open 4).
 
+- `fluid_last_move_net_change` reads 3 after a move whose kept last resort left a wire slanted and
+  changed no net (refused, or kept with the refusal off). The other choice: a variable of its own, with
+  `fluid_last_move_net_change` 0 after such a refusal. Chosen so that the variable `doc/claude/WIRING.md`
+  calls the verdict is not 0 after a refused move.
+- The refused half turn of ONE device names nothing to try (no way of moving lays it straight). The other
+  choice: name the turn without its wires, which takes the pins off their nets with no word.
+- The turn's reading is asked of every move that turned or flipped what was picked, in place or with a
+  distance, by both ways that take the wires along. Measured in place only (the probe and the rows).
+- The issue file and the suite keep their names (`...stays-straight...`, `through_wire_stays`); what is
+  built at such a place is a refusal. Renaming them is the join's to decide.
+
 ## Met beside the item
 
 - The armed way, an oblique move of a device whose pin is on a THICK run, `autotrim_wires` 0: the short
@@ -321,10 +439,107 @@ left it. `test_startup_quiz` is in the fences below (no question of the bank is 
 
 ## What is left
 
-- The open points of the issue (seven).
+- The open points of the issue (eight).
+- A turn or a flip made DURING a move with a distance was not driven: the rows give the line such a turn
+  logs. A real key was driven once, by a probe and not by a row: a pair on one wire picked, `m`, Shift-F
+  while the pair is in hand, a click where it was taken up. The tree before this change makes it with one
+  slanted wire; this change refuses it with the turn's sentence and the sheet is as it was. Alt-R in a move
+  was not driven.
 - No row of this suite for the STRAIGHT-wire test of the label (held by the suite of issue 2355).
 - `87:3:U4:12:R4`: one slanted wire at a T on a sheet the label's place made different.
 - Two moves with the refusal off: the 31 steps whose netlist differs from BEFORE's were classed by name, one
   read in its sheets.
 - The menu entry Edit > `Move objects stretching attached wires` was not driven (the real key Control-M
   was); the sentence was read in the Command window's text, not in a picture of the window.
+
+## One device turned or flipped is made; only a group's turn is refused
+
+(TAKEN OUT before the change was committed: see the last section.)
+
+The refusal of a turn or a flip that would leave a wire slanted reached ONE device turned or
+mirrored in hand during a move, an everyday action, with a sentence that had no cure to name
+for it. It is narrowed: the block of `move_objects()` that reads the kept rigid relay of a
+turned move counts the selected instances and reads the wires only where more than one is
+selected. One device turned or flipped, in place or in hand, by either move that takes the
+wires along, is made with what the relay left (the wires of the tree before this issue, every
+pin on its net), nothing said in the Command window or on the standard error, and
+`fluid_last_move_net_change` 0. `fluid_move_said()`'s sixth sentence always ends
+`Try the devices one at a time`. The chevron of a move with no turn, the older refusals and
+the refusal off are as they were.
+
+Measured on a private display with the user's key file, each step on a sheet made anew, the
+turn about the device's own place (`-anchor`), both moves that take the wires along, the
+user's first, `autotrim_wires` 1 and 0, the refusal on and off:
+
+- the turns in place of the earlier section's probe: the one-device steps that were refused
+  for a slanted wire are made, with the wires of the tree before this issue and the nets kept;
+  no step of a pair changes; with the refusal off only the published value changes (3 to 0)
+  on the one-device steps;
+- a second probe with a distance (a quarter turn, a half turn, three quarters, a mirror, put
+  down one, two, four or six grids away) and in place, on a resistor on a plain and a thick
+  run, a bus tap, a transistor with its drain on a run, with drain and source on two runs,
+  with its gate on an upright run, a pair on a plain and a thick run, three devices, two
+  taps: every one-device step that was refused for a slanted wire is made with the wires of
+  the tree before this issue; no group step changes; the groups' refusals stand;
+- a real pointer and real keys: one device picked, `m`, Shift-R in hand, a click two grids
+  on: made with straight wires; `m`, Shift-F in hand, a click one grid on: made with the
+  wires of the tree before this issue (two slanted); a pair picked, `m`, Shift-F in hand, a
+  click: refused, the sentence with `one at a time`.
+
+Rows: `C2394-O6-K-*` and `C2394-O6-S-*` (one device: made, the place and turn, the wires and
+the nets against the same step with the refusal switched off, the value 0, nothing refused),
+`C2394-O10-*` and `C2394-O11-*` (a pair and three devices turned or mirrored in hand: refused,
+the saved sheet's bytes as before the move, the sentence), `C2394-N4` (one device where no
+window is: made, no line). Rows `O6v` and `O7` of the one-device half turn are gone with the
+refusal they read. The rows of `test_mid_drag_other_button_turn_or_key_2304` that hold a flip
+key under a held button (`B3-2304-T6-shift-V`, `B3-2304-T6-alt-v`) were red with no display
+while one device's flip was refused and are green.
+
+What is left: one device turned or flipped still leaves a slanted wire where no straight route
+keeps the nets (the issue's Limits and its open point 8). A typed turn with no `-anchor` was
+not measured: its pivot is where the pointer last was.
+
+## A turned or flipped move is never refused for a slanted wire
+
+The two sections above this one describe a refusal of a turn or a flip (first of any, then
+of more than one device) that is NOT in the tree: it was taken out before the change was
+committed whole. Measured on groups of two and three devices in thirteen arrangements, the
+cure its sentence named (each device by itself) worked for a flip and for a quarter turn and
+failed for most half turns and for every mirror top to bottom; and where it worked it gave
+another result than the group mirrored. A turn in hand is an everyday move, and no sentence
+names a way that lays every such turn straight.
+
+What the tree does: a move that turned or flipped what was picked, one device or several, in
+place or in hand, by either move that takes the wires along, is made as before this issue
+(the wires the move's last resort leaves, every pin on its net), nothing is said for it, and
+`fluid_last_move_net_change` reads 0. In `move_objects()` the block that reads the kept
+rigid relay is asked only of a move with no turn (`!enf_turned`); `fluid_move_said()` has no
+sentence for a turn. `fluid_wire_made_slanted()` keeps its rule for a piece that lies on a
+wire the move found slanted: the block that stays asks for two slanted wires that meet, and
+a user-drawn slanted wire cut at two pins gives two such pieces (reasoned from the cut's new
+ids; not measured on a build without the rule).
+
+What stays of this change: the refusal of a move with NO turn at a pin on a through wire
+(the chevron), its sentence with the cures that were followed on the taps, its line on the
+standard error and the value 3, the status line's short form; the label at a feed's far end.
+
+Rows (`C2394-O-*`): one device, two and three, on one run, at wire ends, at a corner, at a
+T's stem, bus taps; flipped, turned a quarter, turned half round, mirrored top to bottom; in
+place and put down two grids away; both moves that take the wires along, the user's first.
+A row is made for each step whose last resort keeps every pin on its net: the move with the
+refusal on stands, is turned, and is wired as the same step with the refusal off; the value
+0; nothing refused. The steps whose last resort changes a net are the older refusals' and
+get no row; a last row a door holds both counts. `C2394-N3`, `N4`: a pair and one device
+where no window is: made, no line. `C2394-O6-K`: the older refusal of a half turn stands.
+`C2394-B2s`: the status line's short form of the chevron's refusal (with the session log on).
+
+Measured against the tree before this issue, the user's key file, a private display: the
+turns in place of the first probe and the turns in hand of the second: no step's wires or
+nets differ; no step answers 3. `test_mid_drag_other_button_turn_or_key_2304` is green with
+no display, on a display and with the session log.
+
+Quiz: one question, `move-refused-slanted-two-pieces` (what the chevron's sentence tells a
+designer to try), with a proof that holds the sentence's two parts and the menu entry.
+
+What is left: a turn or a flip still leaves slanted wires where no straight route keeps the
+nets (the issue's Limits, open point 8).

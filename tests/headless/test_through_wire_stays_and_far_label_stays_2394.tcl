@@ -10,6 +10,10 @@
 #    and said nothing. Now that move is refused, the sheet is as it was and the Command window
 #    says what to try. Every other move of that door is as it was (also the one that leaves ONE
 #    slanted wire at a T: that is another fault).
+#    Where no window is, the refusal is one line on the standard error, and a script reads
+#    `fluid_last_move_net_change` 3 after it.
+#    A move that TURNS or FLIPS what was picked (one device or several, in place or in hand) is
+#    not refused for a slanted wire: it is made with the wires the move's last resort leaves.
 # 2. A net label on the far end of a wire that a move only stretches (the device on its other end
 #    moved along it): the label was put one move's distance along the wire. It stays where it
 #    is while that place is on its net.
@@ -21,6 +25,12 @@
 #       `autotrim_wires`; the next move of the device and of the one beside it (as before)
 #   A*  the same moves by the armed door (as before)
 #   R*  turned and flipped in place; two devices on the run moved together (as before)
+#   O*  one device, two and three, on one run, at wire ends, at a corner, at a T's stem, bus
+#       taps: flipped, turned a quarter, turned half round, mirrored top to bottom, in place and
+#       in hand: made as with the refusal switched off, nothing said
+#   N*  the refusal in an xschem of its own with no display: the standard error, the variable;
+#       a turn there: made, no line
+#   Z*  the X server's pointer is out of the window when the suite ends (with a display)
 #   L*  the label at the far end of a feed: lengthened, shortened, laid as a corner, turned; a
 #       label inside the feed and one on the moved pin; a pin symbol, a no-connect mark and a
 #       launcher at the far end; the wire moved whole (the label goes with it)
@@ -59,6 +69,8 @@ if {[llength [info procs ciw_echo]]} { rename ciw_echo ciw_echo_2394 }
 proc ciw_echo {line {tag {}}} { lappend ::CIW $line ; return }
 set CIW {}
 proc refusals {} { set o {} ; foreach l $::CIW { if {[string match {move refused*} $l]} { lappend o $l } } ; return $o }
+# what a script reads of the last move
+proc lmv {v} { expr {[info exists ::fluid_last_move_$v] ? [set ::fluid_last_move_$v] : {unset}} }
 
 # the places of the clicks are worked out from the zoom: the window's own size first
 if {$GUI} {
@@ -184,6 +196,7 @@ proc through {kind {pair 0}} {
     append b "C {devices/lab_pin.sym} 0 0 0 0 {name=la lab=A}\n"
     append b "C {devices/res.sym} 400 30 0 0 {name=R3 value=1k}\nN 400 60 400 120 {}\nC {devices/lab_pin.sym} 400 120 0 0 {name=lb lab=B}\n"
     if {$pair} { append b "C {devices/res.sym} 280 30 0 0 {name=R2 value=1k}\nN 280 60 280 120 {}\nC {devices/lab_pin.sym} 280 120 0 0 {name=ly lab=Y}\n" }
+    if {$pair > 1} { append b "C {devices/res.sym} 120 30 0 0 {name=R4 value=1k}\nN 120 60 120 120 {}\nC {devices/lab_pin.sym} 120 120 0 0 {name=lx lab=X}\n" }
     sheet through_$kind $b
 }
 set TPINS {R1 P R1 M R3 P R3 M}
@@ -305,16 +318,33 @@ group B {
         foreach {door words} {stretch {the door that adds none} {kissing stretch} {the armed door}} {
             set dn [expr {$door eq {stretch} ? {S} : {K}}]
             tapsheet
-            xschem select instance l3 ; xschem move_objects 0 -10 {*}$door ; xschem unselect_all
+            xschem select instance l3 ; xschem move_objects 0 -10 {*}$door ; set status [xschem get statusmsg] ; xschem unselect_all
             check "C2394-B1-$dn-a$at (`autotrim_wires` $at) three bus taps side by side on their bus; the middle one moved ONE grid across the bus, so that its tap pin would stand on the bus's own line, by $words: REFUSED: the tap where it was, the wires as they were, every pin on its net, NO SLANTED WIRE" \
                 [list [at l3] [expr {[wl] eq $w0}] [expr {[nets $BPINS] eq $n0}] [slanted]] [list $a0 1 1 0]
+            if {$dn eq {S} && $at} {
+                check "C2394-B1v-$dn-a$at ... and what a script reads after it, with a window or without: `fluid_last_move_net_change` is 3 (no net changed: a wire would be left slanted), not 0" \
+                    [lmv net_change] 3
+            } else {
+                check "C2394-B1v-$dn-a$at (a control) ... and what a script reads after it: one of the three older answers is not 0 (`fluid_last_move_net_change` 1 or 2, `fluid_last_move_violations`, `fluid_last_move_dev_merges`), and `fluid_last_move_net_change` is not 3" \
+                    [list [expr {[lmv net_change] != 0 || [lmv violations] != 0 || [lmv dev_merges] != 0}] [expr {[lmv net_change] == 3}]] {1 0}
+            }
             if {$GUI} {
                 # which sentence: the slanted wire is the reason only where nothing else is (the door
                 # that adds none with the tidy on); the armed door's stub would join the tap's pins,
                 # and with the tidy off the door that adds none takes no wire at the pin
-                set pat [expr {$dn eq {S} && $at ? {move refused: a wire would be left slanted* -- schematic left unchanged *another distance*} : {move refused: would * -- schematic left unchanged *another distance*}}]
-                check "C2394-B2-$dn-a$at ... and the refusal is said once in the Command window, with what to try (another distance, the move without its wires)[expr {$dn eq {S} && $at ? {: `a wire would be left slanted`, and the status line says so} : {}}]" \
-                    [list [llength [refusals]] [string match $pat [lindex [refusals] 0]] [string match {*without its wires*} [lindex [refusals] 0]]] {1 1 1}
+                set slant [expr {$dn eq {S} && $at}]
+                set pat [expr {$slant ? {move refused: a wire would be left slanted in two pieces* -- schematic left unchanged *). Try another distance (two grids, or one grid the other way), or a move along the wire} : {move refused: would * -- schematic left unchanged *another distance*}}]
+                check "C2394-B2-$dn-a$at ... and the refusal is said once in the Command window, with what to try[expr {$slant ? {: `a wire would be left slanted in two pieces`, then another distance (two grids, or one grid the other way) or a move along the wire, and NOT the move without its wires, which takes the tap off its bus (row B6)} : { (the sentence of a pin off its net: another distance, the move without its wires)}}]" \
+                    [list [llength [refusals]] [string match $pat [lindex [refusals] 0]] [string match {*without its wires*} [lindex [refusals] 0]]] [list 1 1 [expr {!$slant}]]
+                if {$slant} {
+                    # the short form is written only where the Command window is (xschem::short_say)
+                    if {[winfo exists .ciw.l.t]} {
+                        check "C2394-B2s-$dn-a$at ... and when the move returned the status line held the short form of it: `Move refused: a wire would be left slanted`, and where to read the rest" \
+                            $status {Move refused: a wire would be left slanted; see the Command window}
+                    } else {
+                        puts "skip: C2394-B2s-$dn-a$at the status line's short form of the refusal -- no Command window here (--nolog); the row runs with --logdir and on the display lane of the full regression"
+                    }
+                }
             } else {
                 puts "skip: C2394-B2-$dn-a$at the refusal's sentence in the Command window -- no display: the sentence is said where a window is; the row runs on the display arm"
             }
@@ -342,12 +372,26 @@ group B {
         tidy
     }
     set ::autotrim_wires 1
-    # the move without its wires, which the sentence names too
+    # the place is refused from every side: reached by two moves, the last one is refused too
+    foreach {tag first words} {a {0 -20} {two grids across and one back} b {10 0} {one grid along the bus, then one across}} {
+        tapsheet
+        set n0 [nets $BPINS]
+        xschem select instance l3 ; xschem move_objects {*}$first stretch ; xschem unselect_all
+        set a1 [at l3] ; set w1 [wl]
+        xschem select instance l3
+        if {$tag eq {a}} { xschem move_objects 0 10 stretch } else { xschem move_objects 0 -10 stretch }
+        set nc [lmv net_change] ; xschem unselect_all
+        check "C2394-B9$tag[expr {$tag eq {a} ? { (as before)} : {}}] the same place reached by two moves ($words, by the door that adds none): the first is made, the LAST is refused: the tap where the first move put it, the wires as that move left them, every pin on its net, no slanted wire; `fluid_last_move_net_change` is [expr {$tag eq {a} ? {1 (from that side the corner of the first move would take a pin off its net)} : {3 (the slanted wire)}}]" \
+            [list [expr {$a1 ne $a0}] [at l3] [expr {[wl] eq $w1}] [expr {[nets $BPINS] eq $n0}] [slanted] $nc] [list 1 $a1 1 1 0 [expr {$tag eq {a} ? 1 : 3}]]
+    }
+    # the move without its wires, which the refusal's sentence does not name: it takes the tap off
+    # its bus and off its own wire, and nothing is said (that move asks nothing, at any place)
     tapsheet
     set n0 [nets $BPINS] ; set w0 [wl] ; set a0 [at l3]
+    set ::CIW {}
     xschem select instance l3 ; xschem move_objects 0 -10 ; xschem unselect_all
-    check "C2394-B6 the same one grid by the move WITHOUT its wires (Edit > Move objects): made, the tap is there, the bus whole and straight where it lay, no slanted wire" \
-        [list [xy l3] [run_h -300 210 760] [slanted]] [list {370 -310} 1 0]
+    check "C2394-B6 (a control: why the sentence does not name it) the same one grid by the move WITHOUT its wires (Edit > Move objects): made, the tap is there, the bus whole and straight where it lay, no slanted wire; and pins of the sheet are on another net than before, with no sentence of the move in the Command window (none that begins `move `)" \
+        [list [xy l3] [run_h -300 210 760] [slanted] [expr {[nets $BPINS] eq $n0}] [llength [lsearch -all -glob $::CIW {move *}]]] [list {370 -310} 1 0 0 0]
     # the refused move leaves nothing to take back, and the sheet is not marked changed by it
     tapsheet ; xschem set_modify 0
     xschem select instance l3 ; xschem move_objects 0 -10 stretch ; xschem unselect_all
@@ -382,6 +426,111 @@ group R {
                 [list [list [expr {200 + $dx}] [expr {30 + $dy}]] [list [expr {280 + $dx}] [expr {30 + $dy}]] {R1.P=A R1.M=Z R2.P=A R2.M=Y R3.P=A R3.M=B} 0]
         }
     }
+    tidy
+}
+
+# ---------------------------------------------------------------- O: turned or flipped
+# A move that TURNS or FLIPS what was picked is never refused for a slanted wire: it is made with
+# the wires the move's last resort leaves. Those are read from the same step with the refusal
+# switched off, which keeps that resort whatever it leaves; so no row holds a wire's place.
+# The typed line is what a turn in hand logs: the anchor is the first device's own place.
+set OPINS {R1 P R1 M R2 P R2 M R3 P R3 M}
+# a transistor with ONE pin on a run that goes through it: its drain on a level run, or its gate on an
+# upright one; the other pins on wires of their own
+proc mossheet {kind} {
+    set b [dict get {drain "N 0 -30 400 -30 {}\n" gate "N 180 -200 180 200 {}\n"} $kind]
+    append b "C {devices/nmos4.sym} 200 0 0 0 {name=M1 model=nmos w=5u l=0.18u m=1}\n"
+    append b "N 220 30 220 120 {}\nC {devices/lab_pin.sym} 220 120 0 0 {name=ls lab=S}\nN 220 0 300 0 {}\nC {devices/lab_pin.sym} 300 0 0 1 {name=lb lab=B}\n"
+    if {$kind eq {drain}} {
+        append b "N 100 0 180 0 {}\nC {devices/lab_pin.sym} 100 0 0 0 {name=lg lab=G}\nC {devices/lab_pin.sym} 0 -30 0 0 {name=la lab=A}\n"
+    } else {
+        append b "N 220 -30 220 -120 {}\nC {devices/lab_pin.sym} 220 -120 0 0 {name=ld lab=D}\nC {devices/lab_pin.sym} 180 -200 0 0 {name=lg lab=G}\n"
+    }
+    sheet mos_$kind $b
+}
+set MPINS {M1 d M1 g M1 s M1 b}
+# two devices that do not stand side by side on one run: each at the END of its own wire; one at a
+# CORNER and one on the wire that leads to it; one at the foot of a T's STEM and one on the bar
+proc twosheet {kind} {
+    set res {{nm x y} { return "C {devices/res.sym} $x $y 0 0 {name=$nm value=1k}\n" }}
+    set lab {{nm x y l} { return "C {devices/lab_pin.sym} $x $y 0 0 {name=$nm lab=$l}\n" }}
+    switch -- $kind {
+        ends {
+            set b "N 0 0 200 0 {}\n[apply $res R1 200 30]N 200 60 200 120 {}\n[apply $lab lz 200 120 Z][apply $lab la 0 0 A]"
+            append b "N 300 0 500 0 {}\n[apply $res R2 300 30]N 300 60 300 120 {}\n[apply $lab ly 300 120 Y][apply $lab lq 500 0 Q]"
+        }
+        corner {
+            set b "N 0 0 200 0 {}\nN 200 0 200 60 {}\n[apply $res R1 200 90]N 200 120 200 180 {}\n[apply $lab lz 200 180 Z][apply $lab la 0 0 A]"
+            append b "[apply $res R2 100 30]N 100 60 100 120 {}\n[apply $lab ly 100 120 Y]"
+        }
+        tee {
+            set b "N 0 0 400 0 {}\nN 200 0 200 60 {}\n[apply $res R1 200 90]N 200 120 200 180 {}\n[apply $lab lz 200 180 Z][apply $lab la 0 0 A]"
+            append b "[apply $res R3 400 30]N 400 60 400 120 {}\n[apply $lab lb 400 120 B][apply $res R2 280 30]N 280 60 280 120 {}\n[apply $lab ly 280 120 Y]"
+        }
+    }
+    sheet two_$kind $b
+}
+# what was picked, turned or flipped about the first one's own place and put down dx dy away, on a
+# sheet made anew: where and how each stood, the nets; where and how each stands, the wires, the nets,
+# and what the move left
+proc turned {make names pins dx dy rot flip door} {
+    {*}$make ; xschem set_modify 0
+    set a0 {} ; foreach n $names { lappend a0 [at $n] }
+    set n0 [nets $pins] ; set ::CIW {}
+    foreach n $names { xschem select instance $n }
+    xschem move_objects $dx $dy $rot $flip -anchor [lindex $a0 0 0] [lindex $a0 0 1] {*}$door
+    set mod [xschem get modified] ; set nc [lmv net_change] ; set nsaid [llength [refusals]]
+    xschem unselect_all
+    set a1 {} ; foreach n $names { lappend a1 [at $n] }
+    return [list $a0 $n0 $a1 [wl] [nets $pins] $mod $nc $nsaid]
+}
+set OWHAT [list \
+    drain     {mossheet drain}   M1         $MPINS {ONE transistor with its drain on a run} \
+    gate      {mossheet gate}    M1         $MPINS {ONE transistor with its gate on an upright run} \
+    one       {through plain}    R1         $TPINS {ONE device with a pin on a run} \
+    onethick  {through thick}    R1         $TPINS {ONE device with a pin on a thick run} \
+    tap       {tapsheet}         l3         $BPINS {ONE bus tap on its bus} \
+    pair      {through plain 1}  {R1 R2}    $OPINS {two devices with a pin each on one run} \
+    pairthick {through thick 1}  {R1 R2}    $OPINS {two devices with a pin each on one thick run} \
+    trio      {through plain 2}  {R1 R2 R4} [concat $OPINS {R4 P R4 M}] {three devices with a pin each on one run} \
+    taps      {tapsheet}         {l3 l4}    $BPINS {two bus taps side by side on their bus} \
+    ends      {twosheet ends}    {R1 R2}    {R1 P R1 M R2 P R2 M} {two devices, each at the end of its own wire} \
+    corner    {twosheet corner}  {R1 R2}    {R1 P R1 M R2 P R2 M} {two devices, one at a corner and one on the wire to it} \
+    tee       {twosheet tee}     {R1 R2}    $OPINS {two devices, one at the foot of a T's stem and one on the bar}]
+set OSTEPS {K {67 29} S {84 12}}
+group O {
+    foreach {door dn dw} {{kissing stretch} K {the armed door, as a turn in hand during a move by `m` or a drag logs it} stretch S {the door that adds none}} {
+        set made 0 ; set older 0
+        foreach {arr make names pins what} $OWHAT {
+            foreach {tag rot flip tw} {FLIP 0 1 flipped ROT 1 0 {turned a quarter} ROT2 2 0 {turned half round} VFLIP 2 1 {mirrored top to bottom}} {
+                foreach {dtag dx dy dwords} {here 0 0 {in place} away 20 0 {in hand and put down two grids on}} {
+                    set ::fluid_enforce_invariants 0
+                    lassign [turned $make $names $pins $dx $dy $rot $flip $door] aS nS aR wR nR
+                    set ::fluid_enforce_invariants 1
+                    # a step whose last resort takes a pin off its net or joins two is the older
+                    # refusals' to answer, not this group's
+                    if {$nR ne $nS} { incr older ; continue }
+                    incr made
+                    lassign [turned $make $names $pins $dx $dy $rot $flip $door] a0 n0 a1 w1 n1 mod nc nsaid
+                    check "C2394-O-$dn-$arr-$tag-$dtag $what, picked and $tw $dwords ($dw): MADE: each stands and is turned as the same step leaves it with the refusal switched off, which is not as it stood; the wires are the wires of that step; every pin on the net it had; marked modified; `fluid_last_move_net_change` 0; nothing refused in the Command window" \
+                        [list [expr {$a1 eq $aR}] [expr {$a1 ne $a0}] [expr {$w1 eq $wR}] [expr {$n1 eq $n0}] $mod $nc $nsaid] {1 1 1 1 1 0 0}
+                }
+            }
+        }
+        # the rows above are made only for the steps whose last resort keeps the nets: how many
+        # those are is held, so that a row cannot go away unseen
+        check "C2394-O-$dn-steps ($dw) of the turned and flipped steps of this group, the ones whose last resort keeps every pin on its net (a row each, above) and the ones the older refusals answer" \
+            [list $made $older] [dict get $OSTEPS $dn]
+    }
+    # the older refusal of a turn is as it was: ONE device turned HALF round by the armed door,
+    # its own wire would join its two pins
+    through plain ; xschem set_modify 0
+    set w0 [wl] ; set a0 [at R1] ; set ::CIW {}
+    xschem select instance R1 ; xschem move_objects 0 0 2 0 -anchor 200 30 kissing stretch
+    set mod [xschem get modified] ; set nc [lmv net_change]
+    xschem unselect_all
+    check "C2394-O6-K (a control) ONE device with its pin on the run, turned HALF round in place by the armed door: its wire would join the device's pins: REFUSED as before: the device as it was, the wires as they were, every pin on its net, not marked modified, `fluid_last_move_net_change` not 0 and not 3" \
+        [list [at R1] [expr {[wl] eq $w0}] [nets $::TPINS] $mod [expr {$nc != 0 && $nc != 3}]] [list $a0 1 $::TNETS 0 1]
     tidy
 }
 
@@ -563,6 +712,74 @@ group G {
             [list [string match {xschem move_objects 30 -20 *stretch*} $ln] [string match {*kissing*} $ln] $rc [expr {[list [xy R1] [wl]] eq $made}]] {1 0 0 1}
         tidy
     }
+}
+
+# ---------------------------------------------------------------- N: where no window is
+# One move in an xschem of its own with NO display (--nogui), on a sheet file of the scratch folder:
+# what that process wrote on its standard error and what a script reads there after the move.
+proc nodisplay_move {file names line} {
+    set out [file join $::scratch child_2394.out] ; set pr [file join $::scratch child_2394.tcl] ; set er [file join $::scratch child_2394.err]
+    set t "set ::autosave_backup 0 ; set ::no_recent_files 1 ; set ::startup_quiz 0\n"
+    append t "foreach v {cadence_compat fluid_editing orthogonal_wiring autotrim_wires fluid_enforce_invariants persistent_command intuitive_interface en_pin_select incremental_select} { set ::\$v 1 }\n"
+    append t "set ::enable_stretch 0 ; set ::infix_interface 0 ; set ::escape_deselects 0\n"
+    append t "xschem load [list $file] ; xschem unselect_all ; xschem set_modify 0\n"
+    append t "set a0 \[xschem instance_coord [lindex $names end]\]\n"
+    foreach n $names { append t "xschem select instance $n\n" }
+    append t "set rc \[catch {$line} e\]\n"
+    append t "set f \[open [list $out] w\]\n"
+    append t "puts \$f \[list raised \$rc window \[expr {\[info exists ::has_x\] && \$::has_x}\] moved \[expr {\[xschem instance_coord [lindex $names end]\] ne \$a0}\] modified \[xschem get modified\] net_change \[expr {\[info exists ::fluid_last_move_net_change\] ? \$::fluid_last_move_net_change : {unset}}\]\]\n"
+    append t "close \$f ; xschem set_modify 0\nexit\n"
+    set fd [open $pr w] ; puts -nonewline $fd $t ; close $fd
+    # --pipe: without it the program sends its own standard error to /dev/null (main.c)
+    catch {exec timeout 150 [info nameofexecutable] --nogui --nolog --pipe -q --script $pr < /dev/null >& $er}
+    set r {no answer} ; set lines {}
+    if {[file exists $out]} { set fd [open $out r] ; set r [string trim [read $fd]] ; close $fd }
+    if {[file exists $er]} {
+        set fd [open $er r]
+        foreach l [split [read $fd] \n] { if {[string match {fluid_editing INVARIANT (P4)*} $l]} { lappend lines $l } }
+        close $fd
+    }
+    file delete $out $pr $er
+    return [list $r $lines]
+}
+group N {
+    tapsheet ; tidy
+    set tapfile [file join $scratch tap.sch]
+    lassign [nodisplay_move $tapfile l3 {xschem move_objects 0 -10 stretch}] r lines
+    check "C2394-N1 (no display, a process of its own) the middle bus tap moved one grid across its bus by the door that adds none: REFUSED there too: nothing raised, the tap not moved, the sheet not marked modified; a script reads `fluid_last_move_net_change` 3; and ONE line on the standard error says it, as the older refusals write theirs" \
+        [list $r [llength $lines] [string match {fluid_editing INVARIANT (P4): two wires that meet are left slanted that the move found straight*} [lindex $lines 0]]] \
+        [list {raised 0 window 0 moved 0 modified 0 net_change 3} 1 1]
+    lassign [nodisplay_move $tapfile l3 {xschem move_objects 0 -20 stretch}] r lines
+    check "C2394-N2 (no display; a control) the same tap moved TWO grids: made: moved, marked modified, `fluid_last_move_net_change` 0, no such line on the standard error" \
+        [list $r [llength $lines]] [list {raised 0 window 0 moved 1 modified 1 net_change 0} 0]
+    mossheet drain ; tidy
+    lassign [nodisplay_move [file join $scratch mos_drain.sch] M1 {xschem move_objects 0 0 0 1 -anchor 200 0 kissing stretch}] r lines
+    check "C2394-N4 (no display, a process of its own) ONE device with its drain on a run, flipped in place (the armed door): MADE there too: it is flipped, the sheet marked modified, `fluid_last_move_net_change` 0, no line about a slanted wire on the standard error" \
+        [list $r [llength $lines]] [list {raised 0 window 0 moved 1 modified 1 net_change 0} 0]
+    through plain 1 ; tidy
+    set pairfile [file join $scratch through_plain.sch]
+    foreach {door dn} {{kissing stretch} K stretch S} {
+        lassign [nodisplay_move $pairfile {R1 R2} "xschem move_objects 0 0 0 1 -anchor 200 30 $door"] r lines
+        check "C2394-N3-$dn (no display, a process of its own) the pair on one run flipped in place ([expr {$dn eq {S} ? {the door that adds none} : {the armed door}}]): MADE there too: the second device moved, the sheet marked modified, `fluid_last_move_net_change` 0, no line about a slanted wire on the standard error" \
+            [list $r [llength $lines]] [list {raised 0 window 0 moved 1 modified 1 net_change 0} 0]
+    }
+}
+
+# ---------------------------------------------------------------- Z: the X server's pointer is taken out of the window
+# Rows P1 to P3 put the server's own pointer over the drawing area. Left there, the next suite of the same
+# display starts with a pointer over its sheet, and a picture row of it is drawn with what a pointer brings.
+proc pointer_over_us {} {
+    lassign [winfo pointerxy .] px py
+    if {$px < 0} { return {another screen} }
+    set w [winfo containing $px $py]
+    return [expr {$w eq {} ? {} : $w}]
+}
+if {$GUI && [real] eq {}} {
+    rk m:[expr {[winfo screenwidth .] - 2}],[expr {[winfo screenheight .] - 2}] w:150 ; update
+    check "C2394-Z1 (a real pointer) when the suite ends the X server's pointer is over no window of this xschem (it was taken to the screen's corner)" \
+        [pointer_over_us] {}
+} else {
+    puts "skip: C2394-Z1 the X server's pointer is out of the window when the suite ends -- [real]; the suite moves the server's pointer only on the display arm"
 }
 
 rename ciw_echo {}

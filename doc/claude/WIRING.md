@@ -628,18 +628,36 @@ the move carries or stretches is not one) and that meet end to end, after a rela
 of that door (`enf_nokiss`), with orthogonal wiring; and the verdict refuses on it as it
 refuses a short (sheet, selection, undo list and modified flag as the START found them). The
 sentence is `fluid_move_said()`'s fifth (`a wire would be left slanted in two pieces`), said
-only where nothing else refuses the move. What it does NOT read, on purpose: ONE slanted
+only where nothing else refuses the move; its ending names what is made at that place (two
+grids, one grid the other way, a move along the wire: each followed on the taps of the
+example sheets) and not the move without its wires, which takes the tap off its bus with no
+word. What it does NOT read, on purpose, in a move with no turn and no flip: ONE slanted
 wire. The half of a run slanted at a T by the short piece at a moved pin comes through the
-same relay (the first form of this reading refused those moves too, and a row of issue
-2390's suite that moves a device on a T's end went red): that fault has its own cure in the
-pass that makes the piece. Edges, all in the issue's Limits: with
-`fluid_enforce_invariants` 0 there is no snapshot to go back to and the relay is kept; the
-armed doors' kept relays are not read; a route that lifts the run around the moved device
-is laid by no door. A cure that made this door leave the run and put the short wire itself,
-as the armed doors do, was built and measured first and withdrawn: it refused moves that are
-made today (the device's other pin in the short wire's way, where today's two corners go
-round it) and changed the saved sheet in a large part of the probe's moves; its patch,
-records and figures are with the receipt.
+same relay, and a row of issue 2390's suite (`F2390-M7`) holds a device on a T's end moved
+along as made: that fault has its own cure in the pass that makes the piece.
+**A move that turned or flipped is not read** (`enf_turned`: `move_rot`, `move_flip`; one
+device or several, in place or made during a move; the block's gate is `!enf_turned`).
+Devices whose pins stand ON one run, at a wire's end, at a corner or at a T's stem, turned
+or flipped together, and one device turned or mirrored: where the pins change places along
+a wire both orthogonal attempts are rolled back, the relay is accepted and step 13 leaves
+what it cannot lay straight; the move is made with those slanted wires, the nets kept, and
+nothing is said. No sentence names a way that lays every such turn straight, and a turn in
+hand is an everyday move: a straight route after a turn is an open point of the issue.
+`fluid_wire_made_slanted()` also answers 0 for a wire that lies whole on a wire that was
+slanted at the START (a piece of a wire the user drew slanted, cut where a pin came to
+stand on it: the cut gives the piece a new id, and two such pieces meet at a pin between
+them, which is the shape the reading asks for).
+**What the reading found is published as the older findings are**: one line on stderr
+(`fluid_editing INVARIANT (P4): ...`, by `dbg(0, ...)` in the verdict) and
+`fluid_last_move_net_change` 3 where no net changed (1 and 2 come first), with the refusal
+on and off; so a session with no window and a script read the refusal (§3 step 14).
+Edges, all in the issue's Limits: with `fluid_enforce_invariants` 0 there is no snapshot to
+go back to and the relay is kept; for a move with no turn the armed doors' kept relays are
+not read; a route that lifts the run around the moved device is laid by no door. Making
+this door leave the run and put the short wire itself, as the armed doors do, is not the
+cure: measured, it refuses moves that are made today (the device's other pin in the short
+wire's way, where today's two corners go round it) and changes the saved sheet in a large
+part of the probe's moves; the patch, records and figures are with the receipt.
 
 ### 2.3 START snapshots (`fluid_snapshot_partition`, move.c:2262)
 Four snapshots, all position-indexed by an instance×pin walk that must be replicated
@@ -817,7 +835,11 @@ Ordered passes per leg (gates in brackets):
     `select_attached_nets()`). A door of that move pressed with nothing picked waits for
     its click, and since issue 2357 the click runs the grab on what it picks
     (`check_menu_start_commands()`), so that move is asked too. The count of changed pins (`fluid_last_move_disconnects`) is still
-    only published; the verdict is `fluid_last_move_net_change`.
+    only published; the verdict is `fluid_last_move_net_change`: 0, 1 a pin off its net, 2 a
+    join, and since issue 2394 3 where no net changed and the kept relay left a wire slanted
+    (§2.2), so that it is not 0 after any move the END refuses for the nets or for a slanted
+    wire (a refusal for a short alone reads `fluid_last_move_violations` or
+    `fluid_last_move_dev_merges`, as before).
 ```
 
 Hard ordering edges (all documented in-code, all discovered by bugs):
@@ -1945,9 +1967,9 @@ spec digest). Enforcement TODAY:
   that is not orthogonal). The straight-wire test is load-bearing: a label cannot ride a
   slanted wire to a grid point, so a relay that slants a labelled feed was refused for the
   label's pin off its net, and the rows of issues 2352, 2355, 2357 and 2326 that hold
-  "refused" for a block moved two pitches of its pins rest on exactly that. Letting the label
-  stay on the slanted wire's end made the armed move of that block pass (the block 40 lower,
-  the relay's wires kept), which those rows caught. A label ON the held end still goes with the pin, a wire carried
+  "refused" for a block moved two pitches of its pins rest on exactly that. With the label left
+  on the slanted wire's end the armed move of that block is made (the block 40 lower, the
+  relay's wires kept): those rows hold it. A label ON the held end still goes with the pin, a wire carried
   whole (`SELECTED`) still carries its label, and the label a move itself carries (LEASH) is
   not touched. Rows L of `test_through_wire_stays_and_far_label_stays_2394.tcl`.
 - P1 **label strand, `cadence_compat` regression as of S2**: `wire_label_ride.md` S2 (2026-08-06)

@@ -5006,7 +5006,10 @@ static void fcase_trace_lines(const char *txt)
  * plain drag first: that one lays a wire at such a place and is made where this one is refused.
  * Where all that was picked is net labels it names the move without its wires first: a plain
  * drag of a label that sits on a wire mostly leaves the label where it was. (A refusal has put
- * the selection back to what the designer picked before this is called.) */
+ * the selection back to what the designer picked before this is called.)
+ * Issue 2394: 5 refused because a run through a moved pin would be left slanted in two pieces;
+ * its ending names what is made at that place (two grids, one grid the other way, a move along
+ * the wire) and not the move without its wires, which takes the pin off the run with no word. */
 static void fluid_move_said(int said, int nokiss)
 {
   static const char *kind[] = {"", "refused", "held", "part held", "refused", "refused"};
@@ -5041,9 +5044,8 @@ static void fluid_move_said(int said, int nokiss)
     if(said == 5) my_mstrcat(_ALLOC_ID_, &msg,       /* issue 2394 */
       "move refused: a wire would be left slanted in two pieces, no straight one keeps the nets as they are "
       "-- schematic left unchanged (set fluid_enforce_invariants 0 to override; ", where ? where :
-      "to save a test case: Help > Debug > Start FLUID trace, then repeat the move", "). "
-      "Try another distance, or move it without its wires (Edit > Move objects: the wires stay "
-      "where they are)", NULL);
+      "to save a test case: Help > Debug > Start FLUID trace, then repeat the move", ")"
+      ". Try another distance (two grids, or one grid the other way), or a move along the wire", NULL);
     else if(said == 1 || said == 4) my_mstrcat(_ALLOC_ID_, &msg, said == 1 ?
       "move refused: would short/merge nets -- schematic left unchanged " :
       "move refused: would take a pin off its net -- schematic left unchanged ",
@@ -6064,16 +6066,30 @@ static int fluid_wire_is_novel_span(int e)
 /* issue 2394: is wire e slanted now, and was it not when the move began? The START wire set is asked
  * by the wire's id: the same wire, straight then, is one the move slanted; a wire that was slanted
  * then (the user drew it so; the move carries it whole or stretches it) is not; a wire the set does
- * not hold was made by the move. Fail-safe: no snapshot => 0. */
+ * not hold was made by the move, unless it lies whole on a wire that was slanted then (a piece of
+ * a wire the user drew slanted, cut where a pin came to stand on it: the cut gives the piece a new
+ * id, and two such pieces meet end to end at a pin between them, which is what the reading of the
+ * kept relay asks for). Fail-safe: no snapshot => 0. */
 static int fluid_wire_made_slanted(int e)
 {
   int j;
-  if(xctx->wire[e].x1 == xctx->wire[e].x2 || xctx->wire[e].y1 == xctx->wire[e].y2) return 0;
+  const xWire *w = &xctx->wire[e];
+  if(w->x1 == w->x2 || w->y1 == w->y2) return 0;
   if(fluid_g.start_nwire == 0 || !fluid_g.start_wire) return 0;
   for(j = 0; j < fluid_g.start_nwire; ++j)
-    if(fluid_g.start_wire[j].id == xctx->wire[e].id)
+    if(fluid_g.start_wire[j].id == w->id)
       return fluid_g.start_wire[j].x1 == fluid_g.start_wire[j].x2 ||
              fluid_g.start_wire[j].y1 == fluid_g.start_wire[j].y2;
+  for(j = 0; j < fluid_g.start_nwire; ++j) {
+    double ax = fluid_g.start_wire[j].x1, ay = fluid_g.start_wire[j].y1;
+    double bx = fluid_g.start_wire[j].x2, by = fluid_g.start_wire[j].y2;
+    if(ax == bx || ay == by) continue;
+    if((bx - ax) * (w->y1 - ay) != (by - ay) * (w->x1 - ax)) continue;
+    if((bx - ax) * (w->y2 - ay) != (by - ay) * (w->x2 - ax)) continue;
+    if(w->x1 < (ax < bx ? ax : bx) || w->x1 > (ax < bx ? bx : ax)) continue;
+    if(w->x2 < (ax < bx ? ax : bx) || w->x2 > (ax < bx ? bx : ax)) continue;
+    return 0;
+  }
   return 1;
 }
 
@@ -12583,7 +12599,9 @@ static int fluid_check_move_invariants(int short_baseline, int armed, int *netch
   tclsetvar("fluid_last_move_label_strands", my_itoa(strands));   /* S0 oracle: labels left off copper */
   tclsetvar("fluid_last_move_disconnects", my_itoa(disconnects));
   tclsetvar("fluid_last_move_dev_merges", my_itoa(dev_merges));
-  tclsetvar("fluid_last_move_net_change", my_itoa(*netchg));     /* issue 2352: 0, 1 a pin off its net, 2 a join */
+  tclsetvar("fluid_last_move_net_change", my_itoa(*netchg));     /* issue 2352: 0, 1 a pin off its net, 2 a join;
+                                                                  * issue 2394: the END of move_objects() writes 3 over a 0
+                                                                  * where a kept relay left two slanted wires that meet */
   tclsetvar("fluid_last_move_failsafes", my_itoa(fluid_move_failsafes));  /* B4: silent-degradation count */
   fltrace("FLTRACE move: fluid_last_move_failsafes=%d (fluid helpers that fail-safe no-op'd)\n",
           fluid_move_failsafes);
@@ -14134,7 +14152,7 @@ void move_objects(int what, int merge, double dx, double dy)
     * kept, as that setting asks). ONE slanted wire is not read here: the half of a run slanted
     * at a T by the short piece at a moved pin is another fault with its own cure, and the
     * relay's single diagonal is the last resort of issue 0108. */
-   if(!commit_now && diag_relay && orthogonal_wiring && enf_nokiss && tclgetboolvar("fluid_editing")) {
+   if(!commit_now && diag_relay && orthogonal_wiring && enf_nokiss && !enf_turned && tclgetboolvar("fluid_editing")) {
      int wi, wj;
      for(wi = 0; wi < xctx->wires && !relay_slant; ++wi) {
        const xWire *p = &xctx->wire[wi];
@@ -14148,6 +14166,10 @@ void move_objects(int what, int merge, double dx, double dy)
      }
      if(relay_slant) fltrace("FLTRACE move: the kept rigid relay left two slanted wires that meet (issue 2394)\n");
    }
+   /* A move that TURNED or FLIPPED what was picked (move_rot, move_flip; one device or several,
+    * in place or in hand) is not read: where the relay of such a move leaves a wire slanted
+    * the move is made with it, as before, and nothing is said. No sentence could name a way
+    * that lays every such turn straight, and a turn in hand is an everyday move. */
    /* issue 0132 §11.9c/§11.9d (after_35/after_36): BODY-driven backbone shove on the accepted
     * PURE-ORTHO path (diag_relay==0 -- the relay path's body-crossing repair lives inside
     * manhattanize above). Runs LIVE on every RUBBER live-commit step AND at the real END -- the
@@ -14274,6 +14296,15 @@ void move_objects(int what, int merge, double dx, double dy)
                enforce, p2bad, enf_short_base, enf_snapped);
        if(netchg) fltrace("FLTRACE move: net change %d (1 a pin off its net, 2 a join not the move's own), kissed=%d\n",
                           netchg, enf_kiss);
+       /* issue 2394: what the reading of the kept relay found is published as the older findings
+        * are, for a session with no window and for a script: one line on stderr, and the answer
+        * in fluid_last_move_net_change (3: no net changed, a wire is left slanted; 1 and 2 come
+        * first). Written whether the move is then refused or, with the refusal off, kept. */
+       if(relay_slant) {
+         dbg(0, "fluid_editing INVARIANT (P4): two wires that meet are left slanted that the move found straight, "
+                "no straight route keeps the nets as they are\n");
+         if(!netchg) tclsetvar("fluid_last_move_net_change", "3");
+       }
        /* issue 1716: the verdict is in -- stop holding, so the accept arm's set_modify(1) declares
         * the edit (flag, modify_seq, backup of the FINAL geometry, title) exactly as before. */
        if(mod_held) { xctx->modify_hold--; mod_held = 0; }
