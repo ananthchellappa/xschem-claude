@@ -84,8 +84,8 @@ Temp folders: the first twenty starts of the suite of issue 1464 on BEFORE ran w
 - `test_ase_campaign_gui_1464`, mine, display, outside the stock view, ten starts in a row: ten of ten
   `RESULT: ALL PASS (152 checks)`, `HY2` green in all ten. One start an arm inside the view: display
   `ALL PASS (158 checks)`, `--nogui` `ALL PASS (72 checks)`, `--logdir` `ALL PASS (158 checks)`; outside it
-  `--nogui` `ALL PASS (66 checks)`, `--logdir` `ALL PASS (152 checks)`. The suite prints no `skip:` line for
-  the checks it leaves out without `/usr/bin/ngspice`.
+  `--nogui` `ALL PASS (66 checks)`, `--logdir` `ALL PASS (152 checks)`. At that commit the suite printed no
+  `skip:` line for the rows it leaves out without `/usr/bin/ngspice`; the last small pass below adds it.
 - The new suite: the table above; at 1366x768 green; green as the second suite of one start (a used test
   home) behind `test_ase_campres_second_beside_first_2133`.
 - The family, each suite on the arm of its list (hcases `--nogui`, dcases the display), one start each, the
@@ -108,6 +108,22 @@ Temp folders: the first twenty starts of the suite of issue 1464 on BEFORE ran w
   `tclsh /home/analog/gbs15/R15/check_lists.tcl /home/analog/g15md`: both lists whole, no entry twice, none
   outside a list. `make -C src` after the last edit of `src/`; `make -q -C src` answers 0.
 - No whole regression.
+
+## Last small pass: the rows of the stock simulator say that they did not run
+
+A second commit on top, one line of `tests/headless/test_ase_campaign_gui_1464.tcl` and no check changed.
+Section EE of that suite runs seven rows for each simulator of its list (`EE1/<entry>` to `EE7/<entry>`);
+where the entry's binary is not there it printed `ok:   EE0/<entry> SKIPPED -- no binary at <path>`, counted
+that line as one check, and went on. So with no `/usr/bin/ngspice` the seven rows of the entry `apt` were one
+counted line (six checks fewer) and no `skip:` line told a reader of the verdict. The suite now also prints,
+for that entry, in the words of `test_ase_campaign_1462`'s section EE:
+`skip: EE1/apt to EE7/apt, section EE on the entry `apt`: there is no binary at /usr/bin/ngspice (the stock simulator is not there)`.
+The counted line and every count stay as they were. Measured after the change: display outside the stock
+view `ALL PASS (152 checks)` with the line, inside it `ALL PASS (158 checks)` and no `skip:` line; `--nogui`
+outside `ALL PASS (66 checks)` with the line, inside `ALL PASS (72 checks)` and none.
+Left as it is, and the same branch: the entry `fork` (a build path of another machine) is not there on this
+host either way; its seven rows are one counted line on every arm, inside and outside the view, with no
+`skip:` line.
 
 ## Tip of the day
 
