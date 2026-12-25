@@ -184,7 +184,7 @@ int find_cc_argstd(const char *det_name, int logdepth, int fatal)
 {
 	char *test_c = "#include <stdio.h>\nint main() { printf(\"OK\\n\");\nreturn 0;}\n";
 	char *out = NULL;
-	char **flg, *flags[] = {"-ansi", "-pedantic", "-Wall", "-std=c89", "-std=c99", "-Werror", "-Wextra", "-W", "-pg", "-no-pie", "-static-pie", NULL};
+	char **flg, *flags[] = {"-ansi", "-pedantic", "-Wall", "-std=c89", "-std=c99", "-Werror", "-Wextra", "-W", "-pg", "-no-pie", "-static-pie", "-ffp-contract=off", NULL};
 	const char *det_target = det_list_target(det_name);
 
 	require("cc/cc", logdepth, fatal);

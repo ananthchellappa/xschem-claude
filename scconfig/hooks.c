@@ -297,6 +297,14 @@ int hook_detect_target()
                                 append("cc/cflags", " -g");
                 }
 
+                /* a*b+c stays two rounded operations, on every CPU target. A compiler that
+                 * targets one with FMA (gcc of Ubuntu's amd64v3 packages does by default) else fuses them,
+                 * and values and the end of a computed sweep move by a rounding. */
+                if (require("cc/argstd/ffp-contract_off",  0, 0) == 0) {
+                        append("cc/cflags", " ");
+                        append("cc/cflags", get("cc/argstd/ffp-contract_off"));
+                }
+
                 if (istrue(get("/local/xschem/profile"))) {
                         if (require("cc/argstd/pg",  0, 0) == 0) {
                                 append("cc/cflags", " ");
