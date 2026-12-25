@@ -11,14 +11,21 @@
 # Rows (the suite's letter F and the issue's number):
 #   F2390-A*  the engine's name of the command that is active (`xschem get command_active`),
 #             in every state of a wire, a line and each shape, of a move and of a copy. Every arm.
-#   F2390-O*  an option read and set (`command_option`), what is refused, and the attribute
-#             string the engine is given (`command_options_prop`). Every arm.
+#   F2390-O*  an option read and set (`command_option`), what is refused and what the refusal
+#             says, and the attribute string the engine is given (`command_options_prop`).
+#             Every arm.
 #   F2390-S*  each command, with the stock settings and with the user's: one object drawn, the
 #             option set, a second drawn, the option taken off, a third drawn. The first and the
 #             third are plain, the second carries the attribute, read from the SAVED sheet;
 #             one undo step per object. The stock keys that begin a wire and a rectangle at
 #             the pointer. Every arm.
 #   F2390-C*  the corner style: `xschem set manhattan_lines`, what the next wire is. Every arm.
+#   F2390-M*  a device moved with its wires where its feed is two pieces in one line (a plain
+#             and a thick one; the halves of a bar with a stem at the joint): no wire is left
+#             that is neither horizontal nor vertical, the pin stays on its net, the trace
+#             says what the pass that makes the exit stub did, a true corner keeps its stub.
+#             Every arm.
+#   F2390-B*  a rectangle drawn on the pin layer of a symbol takes no option. Every arm.
 #   F2390-D*  the form: not up at the command's start, up at F3, its title and what it shows,
 #             down at Escape, at another command and at the shape put down, up between two
 #             wires, Close, where it stands and its buttons at a small height (a display).
@@ -35,10 +42,14 @@
 #             a fresh xschem draws the same objects with the same attributes.
 #   F2390-K*  REAL keys and a real pointer (a display that is an Xvfb of this machine, with
 #             XTEST): F3, a real click on the tick, then drawing with no click on the sheet
-#             between; the key that cycles the corner moves the form.
+#             between; the key that cycles the corner moves the form; a run of pieces with the
+#             tick in its middle, then its device moved by the key `m`; a length that is none
+#             typed into the form, and Escape there; a wire pulled from a pin and from a
+#             wire's end with the button held.
 #   F2390-Y*  the Cadence key file sourced in a child xschem: F3 is still the table's key and
 #             brings the form up there (a display).
-#   F2390-T*  the tables: the row of the key table, the Command palette's row.
+#   F2390-T*  the tables: the row of the key table, the Command palette's row; the key moved
+#             by a key file, and taken off by one: what the sentences name (a child).
 #
 # Seen red on the code before: doc/claude/left_1915_batch/receipts/R15-B7a-fix.md.
 
@@ -80,6 +91,35 @@ if {[info exists ::env(T2390_CHILD)]} {
             puts "CHILD cmd {[xschem get command_active]}"
             xschem save
             puts "CHILD recs [f_recs $::env(T2390_SHEET)]"
+        }
+        keys {
+            # the Command window's stand-in, the key as the drawing area hands it on
+            proc ciw_echo {line {tag {}}} { lappend ::TOLD $line ; return }
+            proc press {k} {
+                set ::TOLD {}
+                xschem callback .drw 2 300 300 $k 0 0 0 ; xschem callback .drw 3 300 300 $k 0 0 0
+                catch {update idletasks}
+                list [llength $::TOLD] [lindex $::TOLD 0] [xschem get statusmsg]
+            }
+            xschem load $::env(T2390_SHEET)
+            xschem callback .drw 6 300 300 0 0 0 0
+            puts "CHILD key0 [command_options_key]"
+            puts "CHILD moved [load_input_bindings_file $::env(T2390_KEYS)] [command_options_key]"
+            puts "CHILD f4 [press 65473]"
+            set s0 [xschem get statusmsg]
+            set r [press 65472]
+            puts "CHILD f3 [lindex $r 0] [expr {[lindex $r 2] eq $s0}]"
+            xschem select wire 0
+            xschem callback .drw 2 300 300 109 0 0 0
+            puts "CHILD move {[xschem get command_active]} [press 65473]"
+            xschem callback .drw 2 300 300 65307 0 0 0 ; catch {xschem abort_operation} ; xschem unselect_all
+            puts "CHILD off [load_input_bindings_file $::env(T2390_KEYS2)] {[command_options_key]}"
+            set s0 [xschem get statusmsg]
+            set r [press 65473]
+            puts "CHILD f4off [lindex $r 0] [expr {[lindex $r 2] eq $s0}]"
+            set ::TOLD {}
+            command_options_form
+            puts "CHILD palette [list [llength $::TOLD] [lindex $::TOLD 0] [xschem get statusmsg]]"
         }
         cadence {
             xschem load $::env(T2390_SHEET)
@@ -241,6 +281,26 @@ proc draw {cmd x1 y1 x2 y2} {
 }
 # the command over, however it rests
 proc over {} { esc ; esc ; catch {xschem abort_operation} ; update idletasks }
+# the sheet written again with `text` after its head, and loaded
+proc body {text} {
+    xschem set_modify 0 ; xschem clear force
+    wfile $::SHEET "$::HEAD\n$text"
+    xschem load $::SHEET ; xschem unselect_all
+    xschem zoom_box -300 -300 700 500 ; update idletasks
+}
+# the wires of a list of records at or above the line y = 0 (the feed of the rows that move a
+# device: what the move does below, at the device's other pin, is not their matter)
+proc feed {recs} {
+    set o {}
+    foreach r $recs { if {[lindex $r 0] eq {N} && [lindex $r 2] <= 0 && [lindex $r 4] <= 0} { lappend o $r } }
+    return $o
+}
+# the wires of a list of records that are neither horizontal nor vertical
+proc slanted {recs} {
+    set o {}
+    foreach r $recs { if {[lindex $r 0] eq {N} && [lindex $r 1] != [lindex $r 3] && [lindex $r 2] != [lindex $r 4]} { lappend o $r } }
+    return $o
+}
 
 # ── the engine's name of the command that is active ───────────────────────────────────────
 group A {
@@ -315,6 +375,14 @@ group O {
     check "F2390-O5 WHAT IS NO OPTION IS REFUSED AND CHANGES NOTHING (a wire has no dash and no fill; a move has no options; a tick that is neither 0 nor 1; a length of 0, of 100, with a letter, below 0; a fill that is none of the three; a line has no fill): each raises, every option as before" \
         $a {{1 1} {1 1} {1 1} {1 1} {1 1} {1 1} {1 1} {1 1} {1 1} {1 1}}
     plain
+    catch {command_option move thick 1} e
+    set names {} ; regexp {\(commands: ([^;]*);} $e -> names
+    set a [list [split [string map {{, } ,} $names] ,]]
+    foreach c {wire snap_wire line rect rectangle arc circle polygon} { lappend a [catch {command_option $c thick}] }
+    catch {command_option line dash {}} e
+    lappend a $e
+    check "F2390-O6 THE SENTENCE OF A COMMAND WITH NO OPTIONS LISTS EVERY COMMAND THE VERB TAKES, and each of them is taken; an empty length is refused by its name (the commands named; each read without an error; the sentence for an empty length)" \
+        $a {{wire snap_wire line rect rectangle arc circle polygon} 0 0 0 0 0 0 0 0 {command_option line dash: an empty length is no whole number from 1 to 99}}
 }
 
 # ── each command: the first as before, the second with the attribute, the third plain ─────
@@ -411,9 +479,102 @@ group C {
     check "F2390-C2 a value that is none of the three is taken as 0" [xschem get manhattan_lines] 0
 }
 
+# ── a device moved with its wires, its feed two pieces in one line ───────────────────────
+# A resistor whose upper pin ends a horizontal feed, a label at the feed's other end and one at
+# the lower pin. The pass that gives a moved pin its exit stub slides the piece at the pin one
+# grid along the pin's normal and takes the end of every wire at that piece's far end along.
+# A wire that goes on there in the piece's own line (the other piece of a feed that changes
+# thickness, which the tidy of the wires keeps apart; the other half of a bar with a stem at the
+# joint) would be left with one end moved sideways.
+set MDEV "C {devices/lab_pin.sym} 0 0 0 0 {name=l1 lab=A}\nC {devices/res.sym} 200 30 0 0 {name=R1 value=1k}\nC {devices/lab_pin.sym} 200 60 0 0 {name=l2 lab=Z}"
+set MFEED [list \
+    "N 0 0 100 0 {}\nN 100 0 200 0 {bus=true}" \
+    "N 0 0 100 0 {bus=true}\nN 100 0 200 0 {}" \
+    "N 0 0 100 0 {}\nN 100 0 200 0 {}\nN 100 -80 100 0 {}"]
+# one move by verbs: the feed as saved after it; the slanted wires of the moved, the undone and
+# the redone sheet; one undo gave the sheet back; one redo gave the moved sheet; the net of the
+# resistor's upper pin after the move (the label at the feed's other end names it A)
+proc mmove {trim wires sel dx dy} {
+    begin user ; set ::autotrim_wires $trim
+    body "$wires\n$::MDEV"
+    set r0 [mine]
+    if {$sel eq {all}} { xschem select_all } else { xschem select instance $sel }
+    xschem move_objects $dx $dy stretch ; xschem unselect_all
+    set r1 [mine]
+    xschem rebuild_connectivity 0
+    set net {}
+    foreach {p n} [lrange [xschem instance_nodemap R1] 1 end] { if {$p eq {P}} { set net $n } }
+    xschem undo ; set ru [mine]
+    xschem redo ; set rr [mine]
+    list [feed $r1] [llength [concat [slanted $r1] [slanted $ru] [slanted $rr]]] [expr {$ru eq $r0}] [expr {$rr eq $r1}] $net
+}
+group M {
+    set a {}
+    foreach wires $MFEED { lappend a [mmove 1 $wires R1 60 0] }
+    check "F2390-M1 A DEVICE MOVED WITH ITS WIRES, ITS FEED TWO PIECES IN ONE LINE, the user's settings, the resistor 60 to the right: a plain piece then a thick one, and a thick then a plain, stay one straight run to the pin, each piece as thick as it was; at a bar of two halves with a stem at the joint the half at the pin is one grid out with its exit stub, its end on the stem, and the other half and the stem stay where they were; nothing slanted in the moved, the undone or the redone sheet, one undo step, the pin still on the net of the feed (for each: the wires as saved, slanted wires, the undo, the redo, the pin's net)" \
+        $a {{{{N 0 0 100 0 {}} {N 100 0 260 0 {bus=true}}} 0 1 1 A} {{{N 0 0 100 0 {bus=true}} {N 100 0 260 0 {}}} 0 1 1 A} {{{N 0 0 100 0 {}} {N 100 -10 260 -10 {}} {N 100 -80 100 0 {}} {N 260 -10 260 0 {}}} 0 1 1 A}}
+    set n 0 ; set bad {} ; set steps 0
+    foreach trim {1 0} {
+        foreach wires $MFEED {
+            foreach {sel dx dy} {R1 60 0 R1 -60 0 R1 0 -50 R1 0 50 all 30 30} {
+                if {$trim && $sel eq {R1} && $dx == 60} { continue }
+                lassign [mmove $trim $wires $sel $dx $dy] r1 sl u r net
+                incr steps ; incr n $sl
+                if {$sl || !$u || !$r || $net ne {A}} { lappend bad [list $trim $wires $sel $dx $dy $r1 $sl $u $r $net] }
+            }
+        }
+    }
+    check "F2390-M2 ... AND EVERY OTHER WAY: the same three feeds with `autotrim_wires` on and off, the resistor moved left, right, up and down and the whole sheet moved: no wire that is neither horizontal nor vertical in any moved, undone or redone sheet, one undo step each, the pin on the net of the feed after each (moves made; slanted wires; the moves that went wrong)" \
+        [list $steps $n $bad] {27 0 {}}
+    # the trace of the move says which pass left the feed alone
+    set TR [file join $scratch trace.txt]
+    proc traced {wires} {
+        begin user
+        body "$wires\n$::MDEV"
+        xschem fluid_trace start $::TR
+        xschem select instance R1 ; xschem move_objects 60 0 stretch ; xschem unselect_all
+        xschem fluid_trace stop
+        set t {} ; catch { set fd [open $::TR] ; set t [read $fd] ; close $fd }
+        file delete $::TR
+        list [expr {[regexp -all -lineanchor {^FLTRACE exitstub: DECLINE [^\n]* goes on across the normal there} $t] > 0}] \
+             [expr {[regexp -all -lineanchor {^FLTRACE exitstub: [^\n]* the leg is slid alone} $t] > 0}] [feed [mine]]
+    }
+    check "F2390-M3 THE TRACE OF THE MOVE SAYS WHAT THE PASS THAT MAKES THE EXIT STUB DID, in the three places: with a plain and a thick piece in one line it says that a wire goes on across the normal at the far end of the piece, declines and slides nothing; at a bar of two halves with a stem at the joint it says that the leg is slid alone, and the piece at the pin is one grid out with its stub while the other half and the stem stay where they were; with a stem alone at the far end (a corner) it says neither and slides the piece with the stem's end, as before (declined, slid alone, the wires; three times)" \
+        [list [traced [lindex $MFEED 0]] [traced [lindex $MFEED 2]] [traced "N 100 0 200 0 {}\nN 100 -80 100 0 {}"]] \
+        {{1 0 {{N 0 0 100 0 {}} {N 100 0 260 0 {bus=true}}}} {0 1 {{N 0 0 100 0 {}} {N 100 -10 260 -10 {}} {N 100 -80 100 0 {}} {N 260 -10 260 0 {}}}} {0 0 {{N 100 -10 260 -10 {}} {N 100 -80 100 -10 {}} {N 260 -10 260 0 {}}}}}
+    plain
+}
+
+# ── a rectangle on the pin layer of a symbol ─────────────────────────────────────────────
+group B {
+    set SYM [file join $scratch pins.sym]
+    set a {}
+    foreach {where layer} {sym 5 sym 4 sch 5} {
+        begin stock
+        if {$where eq {sym}} {
+            xschem set_modify 0 ; xschem clear force
+            wfile $SYM "v {xschem version=3.4.8RC file_version=1.3}\nG {}\nK {type=subcircuit}\nV {}\nS {}\nF {}\nE {}"
+            xschem load $SYM ; xschem unselect_all
+            xschem zoom_box -300 -300 700 500 ; update idletasks
+        }
+        foreach {o v} {thick 1 dashed 1 dash 7 fill full} { command_option rect $o $v }
+        xschem set rectcolor $layer
+        xschem rect ; click 0 0 ; click 20 20 ; over
+        xschem set rectcolor 4
+        xschem save
+        set o {} ; foreach r [f_recs [expr {$where eq {sym} ? $SYM : $::SHEET}]] { if {[lindex $r 0] eq {B}} { lappend o $r } }
+        lappend a $o
+        xschem set_modify 0
+    }
+    begin stock
+    file delete $SYM
+    check "F2390-B1 A RECTANGLE DRAWN ON THE PIN LAYER OF A SYMBOL IS A PIN AND TAKES NO OPTION; on another layer of the symbol, and on the pin layer of a schematic, it takes them as every rectangle does (the rectangle's options set: thick, dashed at 7, solid; the saved rectangle of the symbol's layer 5, of its layer 4, of the schematic's layer 5)" \
+        $a {{{B 5 0 0 20 20 {}}} {{B 4 0 0 20 20 {bus=true dash=7 fill=full}}} {{B 5 0 0 20 20 {bus=true dash=7 fill=full}}}}
+}
+
 # ── the form ─────────────────────────────────────────────────────────────────────────────
 if {!$GUI} {
-    puts "skip: F2390-D1 F2390-D2 F2390-D3 F2390-D4 F2390-D5 F2390-D6 F2390-D7 F2390-D8 F2390-P1 F2390-P2 F2390-P3 F2390-W1 F2390-W2 F2390-W3 F2390-K1 F2390-K2 F2390-K3 F2390-Y1 -- the form, the forms that place, a second window, real keys and the Cadence key file need a display"
+    puts "skip: F2390-D1 F2390-D2 F2390-D3 F2390-D4 F2390-D5 F2390-D6 F2390-D7 F2390-D8 F2390-D9 F2390-D10 F2390-D11 F2390-P1 F2390-P2 F2390-P3 F2390-W1 F2390-W2 F2390-W3 F2390-W4 F2390-K1 F2390-K2 F2390-K3 F2390-K4 F2390-K5 F2390-K6 F2390-K7 F2390-Y1 -- the form, the forms that place, a second window, real keys and the Cadence key file need a display"
     group D0 {
         begin user
         xschem wire ; click 0 0
@@ -510,6 +671,50 @@ if {!$GUI} {
         over
         check "F2390-D8 CLOSE: the form dragged to 60 pixels of height keeps `Close` whole inside it; the form stands inside the screen; `Close` takes the form down and leaves the wire in hand; F3 brings it up again" \
             $a {1 1 0 wire 1}
+        # the form put elsewhere, as a hand drags it: the corner of its frame, once the window
+        # manager has it there
+        proc dragged {x y} {
+            wm geometry .cmdopt +$x+$y
+            for {set i 0} {$i < 40 && ![string match "*+$x+$y" [wm geometry .cmdopt]]} {incr i} { catch {update} ; after 50 }
+            catch {update}
+            list [winfo rootx .cmdopt] [winfo rooty .cmdopt]
+        }
+        proc at {} { catch {update} ; for {set i 0} {$i < 40 && ![winfo ismapped .cmdopt]} {incr i} { catch {update} ; after 50 } ; list [winfo rootx .cmdopt] [winfo rooty .cmdopt] }
+        begin user
+        xschem wire ; click 0 0 ; f3
+        set p0 [at]
+        set p1 [dragged 60 400]
+        esc ; esc
+        set a [list [up] [expr {$p1 ne $p0}]]
+        xschem wire ; click 0 100 ; f3
+        lappend a [up] [expr {[up] && [at] eq $p1}]
+        over
+        xschem line ; click 0 200 ; f3
+        lappend a [up] [expr {[up] && [at] eq $p1}]
+        over
+        check "F2390-D9 THE FORM COMES UP WHERE IT WAS DRAGGED TO: the wire's form dragged away from the corner, the wire ended; the next wire's form, and the form of a line after it, come up at that place (down; the drag moved it; up again; at the place; the line's form; at the place)" \
+            $a {0 1 1 1 1 1}
+        begin user
+        xschem wire ; click 0 0 ; f3
+        at
+        set id [winfo id .cmdopt]
+        set p1 [dragged 80 420]
+        .cmdopt.f.thick invoke
+        f3
+        set a [list [up] [expr {[up] && [winfo id .cmdopt] eq $id}] [expr {[up] && [at] eq $p1}] [expr {[up] && [.cmdopt.f.thick instate selected]}] [active]]
+        over
+        check "F2390-D10 F3 WITH THE FORM UP FOR THE SAME COMMAND MAKES NO FORM ANEW: the same window stays, where it was dragged to, with its tick, the wire in hand (up; the same window; its place; the tick; the command)" \
+            $a {1 1 1 1 wire}
+        begin user
+        xschem line ; click 0 100 ; f3
+        at
+        set h0 [winfo reqheight .cmdopt.status]
+        wm geometry .cmdopt 110x[expr {[winfo reqheight .cmdopt] + 60}]
+        for {set i 0} {$i < 40 && [winfo reqheight .cmdopt.status] <= $h0} {incr i} { catch {update} ; after 50 }
+        set a [list [expr {[winfo reqheight .cmdopt.status] > $h0}] [expr {[winfo width .cmdopt.status] <= 120}]]
+        over
+        check "F2390-D11 THE LINE UNDER THE CHOICES WRAPS IN A FORM MADE NARROW: the form dragged to 110 pixels of width, the line takes more than its one line of height (taller; as narrow as the form)" \
+            $a {1 1}
     }
 }
 
@@ -582,6 +787,8 @@ if {$GUI} {
             if {[winfo exists $form]} {
                 $field delete 0 end ; $field insert 0 abc
                 lower $form ; raise . ; catch {update}
+                # (the window manager restacks when it gets to it: waited for, both ways)
+                for {set i 0} {$i < 40 && [lindex [wm stackorder .] end] eq $form} {incr i} { catch {update} ; after 50 }
                 set under [expr {[lindex [wm stackorder .] end] ne $form}]
                 set ::TOLD {}
                 f3
@@ -627,6 +834,11 @@ if {$GUI} {
         # two windows
         set ::tabbed_interface 0 ; setup_tabbed_interface
         begin user
+        # (the form of the main window, dragged to a place of its own first)
+        xschem wire ; click 0 0 ; f3
+        at
+        set pmain [dragged 30 30]
+        over
         xschem new_schematic create {} $SHEET2 ; catch {update}
         set w2 [xschem get current_win_path]
         if {$w2 eq {.drw} || $w2 eq {}} {
@@ -638,6 +850,16 @@ if {$GUI} {
             set a [list [up] [expr {[lindex $::command_options_served 0] eq $w2}] [expr {[up] ? [wm transient .cmdopt] : {}}]]
             check "F2390-W2 A SECOND WINDOW: F3 typed there with a wire begun there brings the form for THAT window, and the form stays above it (up; it serves the second window; the window it is tied to)" \
                 $a [list 1 1 [winfo toplevel $w2]]
+            # where it stands: the upper right corner of that window's drawing area (its frame's
+            # corner is the place asked for; the frame's own border and title lie between)
+            set p2 [at]
+            set wx [expr {[winfo rootx $w2] + [winfo width $w2] - [winfo reqwidth .cmdopt] - 24}]
+            set wy [expr {[winfo rooty $w2] + 24}]
+            set near [expr {abs([lindex $p2 0] - $wx) <= 40 && abs([lindex $p2 1] - $wy) <= 60}]
+            set far [expr {abs([lindex $p2 0] - [lindex $pmain 0]) > 100 || abs([lindex $p2 1] - [lindex $pmain 1]) > 100}]
+            if {!$near} { puts "note: the form at $p2, the second window's corner asks $wx $wy, the main window's form stood at $pmain" }
+            check "F2390-W4 IN A WINDOW WHERE THE FORM NEVER STOOD IT COMES UP OVER THAT WINDOW: the main window's form was dragged to a place of its own; the form of the second window stands at the upper right corner of the second window's drawing area, not there (at that window's corner; away from the main window's place)" \
+                [list $near $far] {1 1}
             set ::CV .drw
             xschem new_schematic switch .drw {} 0 ; catch {update}
             hover 40 40
@@ -859,6 +1081,109 @@ if {$GUI} {
             rk k:Escape ; settle ; rk k:Escape ; settle
             check "F2390-K3 THE LENGTH OF THE DASHES, real keys: a real click into the length's entry gives it the keyboard and marks the old length; `12` and Return typed there: the new length takes its place and the keyboard is back in the sheet; `Dashed` clicked; the next piece of the line is dashed at 12 (came; the click met the entry; the keyboard there; back in the sheet; the length; the line)" \
                 [list $came $hit $in $back [command_option line dash] [gained $r0]] {1 1 .cmdopt.f.dash .drw 12 {{L 4 0 200 100 200 {dash=12}}}}
+            # a run of wire pieces with `Thick` ticked in its middle, ended on a device's pin;
+            # then the device moved with its wires by the key `m`
+            k_begin user
+            body "C {devices/lab_pin.sym} 0 0 0 0 {name=l1 lab=A}\nC {devices/res.sym} 300 30 0 0 {name=R1 value=1k}\nC {devices/lab_pin.sym} 300 60 0 0 {name=l2 lab=Z}"
+            raise . ; focus -force .drw ; catch {update}
+            rmove 0 0
+            rk t:w ; settle
+            rclick 0 0 ; rclick 150 0
+            rk k:F3
+            set came [waitfor {winfo exists .cmdopt}]
+            test_keyboard_where .drw
+            set hit [expr {$came ? [rwidget .cmdopt.f.thick] : 0}]
+            waitfor {expr {$::command_options(wire,thick) == 1}} 20
+            rclick 300 0
+            rk k:Escape ; settle ; rk k:Escape ; settle
+            set drawn [mine]
+            rclick 300 30
+            set picked [lindex [xschem selected_set] 0]
+            rk t:m ; settle
+            foreach x {310 320 330 340 350 360} { rmove $x 30 }
+            rclick 360 30 ; settle 20
+            rk k:Escape ; settle
+            xschem unselect_all
+            set moved [mine]
+            rmove 100 200
+            rk t:u ; settle 10
+            set undone [mine]
+            check "F2390-K4 THE ROAD, real keys: `w`, a click, a click, F3, a real click on `Thick`, a click on the resistor's pin, Escape; then a click on the resistor, `m`, the pointer 60 to the right, a click: the feed is still one straight run of a plain and a thick piece, now 60 longer, with no wire that is neither horizontal nor vertical, and ONE `u` takes the move back (the form came; the click met the tick; the pieces drawn; what the click picked; the pieces after the move; slanted wires; one undo gives the drawn sheet)" \
+                [list $came $hit $drawn $picked [feed $moved] [slanted $moved] [expr {$undone eq $drawn}]] \
+                {1 1 {{N 0 0 150 0 {}} {N 150 0 300 0 {bus=true}}} R1 {{N 0 0 150 0 {}} {N 150 0 360 0 {bus=true}}} {} 1}
+            plain
+            # a length that is none, typed into the form
+            k_begin user
+            rmove 0 300
+            rk t:L ; settle ; rclick 0 300
+            rk k:F3
+            set came [waitfor {winfo exists .cmdopt}]
+            test_keyboard_where .drw
+            set a [list $came]
+            foreach {typed says} {0 {`0`} 100 {`100`} 1.5 {`1.5`} abc {`abc`} {} {an empty length}} {
+                set hit [rwidget .cmdopt.f.dash]
+                test_keyboard_where .cmdopt.f.dash
+                waitfor {.cmdopt.f.dash selection present} 20
+                set ::TOLD {}
+                if {$typed eq {}} { rk k:Delete k:Return } else { rk t:$typed k:Return }
+                settle
+                set kb [test_keyboard_where .drw]
+                set long "Command options: $says is no whole number from 1 to 99, so the dashes keep the length 5."
+                set short "[string toupper [string index $says 0]][string range $says 1 end] is no whole number from 1 to 99: the dashes keep the length 5"
+                lappend a [list $hit [llength $::TOLD] [expr {[lindex $::TOLD 0] eq $long}] [expr {[sline] eq $short}] [.cmdopt.f.dash get] [command_option line dash] $kb]
+                if {[lindex $::TOLD 0] ne $long || [sline] ne $short} { puts "note: typed {$typed}: told {$::TOLD} status {[sline]}" }
+            }
+            check "F2390-K5 A LENGTH THAT IS NONE, TYPED INTO THE FORM, real keys: `0`, `100`, `1.5`, letters and nothing, each typed into the length's entry and Return: ONE sentence in the Command window that says what is taken and which length stays, its short form in the status line, the entry shows the length in use again, the length is as it was and the keyboard is back in the sheet (the form came; for each: the click met the entry; sentences; the sentence; the status line; the entry; the length; the keyboard)" \
+                $a {1 {1 1 1 1 5 5 .drw} {1 1 1 1 5 5 .drw} {1 1 1 1 5 5 .drw} {1 1 1 1 5 5 .drw} {1 1 1 1 5 5 .drw}}
+            set hit [rwidget .cmdopt.f.dash]
+            test_keyboard_where .cmdopt.f.dash
+            waitfor {.cmdopt.f.dash selection present} 20
+            set ::TOLD {}
+            rk t:77 ; settle
+            set typed [.cmdopt.f.dash get]
+            rk k:Escape ; settle
+            set a [list $hit $typed [.cmdopt.f.dash get] [command_option line dash] [llength $::TOLD] [test_keyboard_where .drw] [up] [active]]
+            rk k:Escape ; settle ; rk k:Escape ; settle
+            check "F2390-K6 ESCAPE IN THE LENGTH'S ENTRY PUTS THE OLD LENGTH BACK AND TAKES NOTHING, real keys: `77` typed there, Escape: the entry shows 5 again, the length is 5, nothing is said, the keyboard is back in the sheet, and the form and the line command are still there (the click met the entry; typed; the entry after Escape; the length; sentences; the keyboard; the form; the command)" \
+                $a {1 77 5 5 0 .drw 1 line}
+            plain
+            # a wire pulled with the button held: from a device's pin (pin selection on) it is a
+            # piece of the wire command; from the free end of a wire it is that wire, longer
+            proc rdrag {x1 y1 x2 y2} {
+                lassign [root $x1 $y1] px py ; lassign [root $x2 $y2] qx qy
+                rk m:[expr {$px + 6}],[expr {$py + 6}] m:$px,$py w:120 bd:1 ; settle
+                for {set i 1} {$i <= 8} {incr i} { rk m:[expr {$px + ($qx - $px) * $i / 8}],[expr {$py + ($qy - $py) * $i / 8}] ; settle 3 }
+                rk w:120 bu:1 ; settle 20
+            }
+            set EPS0 $::en_pin_select ; set ::en_pin_select 1
+            k_begin user
+            body "C {devices/res.sym} 300 30 0 0 {name=R1 value=1k}\nN 0 200 100 200 {}\nN 0 300 100 300 {bus=true}"
+            command_option wire thick 1
+            raise . ; focus -force .drw ; catch {update}
+            rmove 500 100
+            rdrag 300 0 300 -100
+            set a [list [active] [llength [feed [mine]]]]
+            rclick 300 -100
+            rk k:Escape ; settle ; rk k:Escape ; settle
+            xschem unselect_all
+            lappend a [feed [mine]]
+            rmove 500 100
+            rk t:u ; settle 10
+            lappend a [llength [feed [mine]]]
+            rk t:U ; settle 10
+            # the free end of the plain wire pulled 100 to the right with `Thick` set, then the
+            # free end of the thick wire with it taken off
+            rdrag 100 200 200 200
+            rk k:Escape ; settle ; xschem unselect_all
+            command_option wire thick 0
+            rmove 500 100
+            rdrag 100 300 200 300
+            rk k:Escape ; settle ; xschem unselect_all
+            set o {} ; foreach r [mine] { if {[lindex $r 2] > 0} { lappend o $r } }
+            lappend a $o
+            set ::en_pin_select $EPS0
+            check "F2390-K7 A WIRE PULLED WITH THE BUTTON HELD, a real pointer, pin selection on, `Thick` set: pulled from a resistor's pin, the piece is on the pointer when the button is let go and the wire command is active; the click that puts it down stores it THICK, and one `u` takes it. The free end of a wire pulled the same way lengthens that wire, which keeps its own thickness: the plain one stays plain with `Thick` set, the thick one stays thick with it taken off (the command after the pull; pieces stored by the pull alone; the piece after the click; pieces after `u`; the two wires after their ends were pulled)" \
+                $a {wire 0 {{N 300 -100 300 0 {bus=true}}} 0 {{N 0 200 200 200 {}} {N 0 300 200 300 {bus=true}}}}
             plain
         }
     }
@@ -883,6 +1208,22 @@ group T {
     foreach r $::action_table { if {[dict get $r id] eq {tools.command_options}} { set pal [list [dict get $r label] [dict get $r command] [dict get $r nolog]] } }
     check "F2390-T1 THE KEY TABLE AS SHIPPED HOLDS F3 FOR THE ACTION (one row, skipped while a dialog of another command waits), and the action table has its row: the Command palette's `Command options`, which writes no line of its own" \
         [list $row $pal] {{{key 65472 0 canvas tools.command_options idle}} {{Command options} command_options_form 1}}
+    # a key file that moves the action to F4, then one that takes the key off (a child)
+    set CS [file join $scratch keys.sch] ; wfile $CS $HEAD
+    set K1 [file join $scratch keys1.csv] ; wfile $K1 "device,code,mods,ctx,action,idle\nkey,65472,0,canvas,-,\nkey,65473,0,canvas,tools.command_options,1"
+    set K2 [file join $scratch keys2.csv] ; wfile $K2 "device,code,mods,ctx,action,idle\nkey,65473,0,canvas,-,"
+    set c [child keys T2390_SHEET $CS T2390_KEYS $K1 T2390_KEYS2 $K2]
+    file delete $CS $K1 $K2
+    check "F2390-T2 THE SENTENCES NAME THE KEY THE KEY TABLE HOLDS FOR THE ACTION (a child xschem): as shipped it is F3; a key file moves the action to F4 and takes F3 off: F4 with nothing active says its one sentence with F4 in it, whole and short, F3 says nothing and changes no status line, F4 in a move names F4 too; a second key file takes the key off: F4 says nothing, and the Command palette's entry says the sentence with the palette's entry in the key's place" \
+        [list [lindex $c 0] {*}[lindex $c 1]] [list 1 \
+            {key0 F3} \
+            {moved 2 F4} \
+            {f4 1 {Command options (F4): no command is active. Start a wire, a line, a rectangle, an arc, a circle or a polygon, then press F4 for its options form.} {Start a wire, a line or a shape, then press F4 for its options}} \
+            {f3 0 1} \
+            {move {move} 1 {Command options (F4): a move is under way, and it has no options form. End it first; the options form is there for a wire, a line, a rectangle, an arc, a circle and a polygon.} {No options form here: F4 is for a wire, a line or a shape (a move is under way)}} \
+            {off 1 {}} \
+            {f4off 0 1} \
+            {palette 1 {Command options: no command is active. Start a wire, a line, a rectangle, an arc, a circle or a polygon, then pick `Command options` in the Command palette for its options form.} {Start a wire, a line or a shape, then pick `Command options` in the Command palette for its options}}]
 }
 
 # ── the end ──────────────────────────────────────────────────────────────────────────────

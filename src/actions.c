@@ -10105,7 +10105,10 @@ void new_rect(int what, double mousex_snap, double mousey_snap)
     /* draw fill pattern even in xcopyarea mode */
     filledrect(xctx->rectcolor, NOW, xctx->nl_x1,xctx->nl_y1,xctx->nl_x2,xctx->nl_y2, 1, -1, -1);
     xctx->draw_window = save_draw;
-    opt = drawn_options("rect", optbuf, S(optbuf)); /* issue 2390: dashed, thick, the fill */
+    /* issue 2390: dashed, thick, the fill. Not for a rectangle on the pin layer of a symbol:
+     * that one is a pin, and a pin takes none of the rectangle's options */
+    opt = (xctx->rectcolor == PINLAYER && editing_symbol_view()) ? NULL :
+          drawn_options("rect", optbuf, S(optbuf));
     storeobject(-1, xctx->nl_x1,xctx->nl_y1,xctx->nl_x2,xctx->nl_y2,xRECT,xctx->rectcolor, 0, opt);
     if(opt) log_action("xschem rect %.16g %.16g %.16g %.16g -1 {%s}",
       xctx->nl_x1, xctx->nl_y1, xctx->nl_x2, xctx->nl_y2, opt);

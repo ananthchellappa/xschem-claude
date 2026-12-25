@@ -244,8 +244,9 @@ designer's own X server.
 
 - With a circle armed the status bar's mode field is empty (`update_statusbar()` has no arm
   for it; the arc says `DRAW ARC!`). Not touched.
-- A wire drawn by clicks at the sheet's origin is saved with `-0` for its zeros when xschem
-  runs with no display, and with `0` with one. Not touched; the suite reads `-0` as `0`.
+- A wire drawn by clicks at the sheet's origin can be saved with `-0` for its zeros (measured
+  with no display, and with a display and real clicks, before the item and after it). Not
+  touched; the suite reads `-0` as `0`.
 
 ## What is left
 
@@ -255,3 +256,128 @@ designer's own X server.
 - The look on the designer's own X server (the issue file's last open point).
 - `test_more_sentences_in_status_line_1988` depends on the test home the suites before it
   leave (above); it is older than this change and not touched.
+
+## A second commit: the slanted wire after a move, and the smaller repairs
+
+One more commit on `faa917b45`. Functions changed: `insert_exit_stubs()` (`src/move.c`), `new_rect()`
+(`src/actions.c`). Procs added (`src/xschem.tcl`): `command_options_dash_number`,
+`command_options_dash_refused`, `command_options_tell`, `command_options_key`. Procs changed:
+`command_option`, `command_options_prop`, `command_options_say`, `command_options_dash_take`,
+`command_options_dash_leave`, `command_options_down`, `command_options_show`.
+
+### The slanted wire
+
+A device at the end of a feed that changes thickness, moved with its wires, left a wire that was
+neither horizontal nor vertical. The pass is `insert_exit_stubs()`: it slides the piece at the moved
+pin one grid along the pin's normal and moves the end of every wire at that piece's far end with it;
+a wire that goes on there in the piece's own line gets one end moved sideways. Measured before the
+change, each arrangement by `xschem move_objects ... stretch` with the Cadence key file's settings:
+
+| what | the tree before the item | the item's first commit | now |
+|---|---|---|---|
+| a T (a bar of two halves, a stem at the joint) and joints of a thick and a plain piece, eight arrangements, five moves each: sheets with a slanted wire, `autotrim_wires` on and off | 15 and 15 of 40 | 21 and 21 | 0 and 0 |
+| 14 arrangements with a thick piece, 992 moves with their undone and redone sheets, `autotrim_wires` on | 0 (no joint stands there) | 80 | 0 |
+| the same, `autotrim_wires` off | 0 | 72 | 0 |
+| the same 992 moves with every wire plain: sheets other than the tree before gives | | 0 | 0 |
+| the road by real keys (`w`, click, click, F3, a click on `Thick`, a click on the pin, Escape; a click on the device, `m`, 60 to the right, a click) | | `N 0 0 150 -10`, `N 150 -10 360 -10 {bus=true}`, `N 360 -10 360 0 {bus=true}` | `N 0 0 150 0`, `N 150 0 360 0 {bus=true}`; one `u` takes the move back |
+
+So the fault is older than the item (the all-plain T), and the item's weld made the joint that shows
+it at the user's settings.
+
+The pass now drags no wire that goes on across the normal at the far end, and the trace says what
+it did. Its first shape declined wherever such a wire stood; two rows of the tree then went red,
+and each narrowed it:
+
+- Row S6 of `test_move_landing_1822_1824` (a move the row holds as accepted was refused). The trace
+  of that row shows why: the move lays the feed of one resistor across the upper pin of the other,
+  which moved too, and the slide is what takes it off that pin; the accepted sheet of the tree
+  before holds the slanted wire `100 70 120 60`. So where the far end is on a pin of a device that
+  moves too the pass slides as before. That place is named in the issue file's Limits and in
+  `WIRING.md` §7 item 24.
+- `tests/headless/wireedit/test_wireedit_31_tapped_leg_connectivity.tcl` (`exit stub fired at pin
+  M`, both settings of `autotrim_wires`): its fixture is the T itself, and it holds that the stub
+  is made there and the tapped pin stays on its net. So at a T whose stem leaves the far end along
+  the normal at least as far as the slide goes, the leg is slid alone: the stub is made, the leg's
+  new end lands on the stem, the other half and the stem stay. Where no such stem is there (a bare
+  joint, a stem the other way) the pass declines.
+
+The other places that take the wires at a corner along were read and measured: `compute_wire_slide()`
+(the device moved up and down from the same arrangements: a jog, never a slant, with a thick and a
+plain piece the shape an all-plain T gives), `fluid_slide_push_through()` and the straightening of
+reversals (both take perpendicular neighbours only). None is changed.
+
+Beside a thick piece the copper of a move still differs from the same sheet all plain: 220 of the 992
+moves with the user's settings (268 before this change) and 12 with `autotrim_wires` off (72); the
+nets differ in 2 and in none, as before. The lines of `src/move.c` that leave a thick wire out of a
+clean-up pass are not touched.
+
+### The smaller repairs
+
+| what | before this change | now |
+|---|---|---|
+| a length that is none typed into the form (`0`, `100`, `1.5`, letters, nothing) and Return | the old length shown again, nothing said | one sentence in the Command window and its short form in the status line; the old length shown again |
+| the action moved to F4 by a key file, F3 taken off | the sentences and the status line said F3 | they say F4; with no key bound they name the Command palette's entry |
+| a rectangle drawn on the pin layer of a symbol with the rectangle's options set | `B 5 ... {bus=true dash=7 fill=full}` | `B 5 ... {}`; another layer of the symbol and the pin layer of a schematic as before |
+| F3 in a second window after the form stood in the first | the form came up where it stood, over the first window | over the second window's own corner; in the first window where it stood |
+| the form made narrow | the line under the choices cut | it wraps |
+| the verb's sentence for a command with no options | named five commands | names the eight it takes |
+
+A wire pulled with the button held, measured with a real pointer and the Cadence key file's settings
+(`en_pin_select 1`): pulled from a resistor's pin, the piece is on the pointer when the button is
+let go, the wire command is active, F3 brings `Wire options`, and the click stores the piece with
+the options as they stand (`N 300 -100 300 0 {bus=true}` with `Thick` set, plain with it off; one
+`u` takes it). The free end of a wire pulled the same way lengthens that wire, which keeps its own
+thickness with `Thick` set and with it off. Nothing was changed for it; row `K7` holds it.
+
+### Rows added, and what turned each red
+
+Rows `O6`, `M1` to `M3`, `B1`, `D9` to `D11`, `W4`, `K4` to `K7`, `T2`; rows `P1` to `P3` now wait
+for the stacking order both ways. Rows `M1` and `M2` also read the net of the moved pin.
+
+| the fault | how | the suite's last line | rows red |
+|---|---|---|---|
+| the engine as the item's first commit (`src/move.c` and `src/actions.c` of that commit, rebuilt; the two files put back with the same bytes after) | the files | `RESULT: 5 FAILED (64 passed)` | `M1`, `M2` (30 slanted wires over its 27 moves), `M3`, `B1`, `K4` |
+| Escape in the length's entry takes the typed length | the running xschem | `RESULT: 1 FAILED (66 passed)` | `K6` |
+| the form's place is not kept | the running xschem | `RESULT: 1 FAILED (66 passed)` | `D9` |
+| F3 with the form up makes the form anew | the running xschem | `RESULT: 1 FAILED (66 passed)` | `D10` |
+| a length that is none is refused without a word | the running xschem | `RESULT: 1 FAILED (66 passed)` | `K5` |
+| one place for every window | the running xschem | `RESULT: 1 FAILED (66 passed)` | `W4` |
+| the line under the choices does not wrap | the running xschem | `RESULT: 1 FAILED (66 passed)` | `D11` |
+| the sentences say F3 whatever the key table holds | `src/xschem.tcl` itself, with no display (the row reads a child xschem, which a fault in the running one does not reach); the file put back with the same bytes | `RESULT: 1 FAILED (41 passed)` | `T2` |
+
+The engine's fault ran on the display with the suite as it stands. The others ran on the display
+with the suite as it was before rows `O6` and `K7` were added.
+
+### Runs
+
+The suite three times running on each arm, each arm one start: no display `ALL PASS (43 checks)` three
+times; the display (1920x1080) `ALL PASS (69 checks)` three times; with `--logdir` `ALL PASS (72
+checks)` three times; once at 1366x768 `ALL PASS (69 checks)`. On the tree before the item, the
+display: `RESULT: 30 FAILED (0 passed)`. Rows `P1` to `P3` ten times running in one start on the
+display, the load between 9.98 and 10.14 at each: three ok rows and no red each time.
+
+The family of the move, each arm one start: every suite under `tests/headless` that names the exit
+stubs, every `test_fluid*`, every suite with `move_objects` and `stretch` (80 in all, 39 of them
+registered), with no display: 49 `ALL PASS`, 31 that skip themselves for want of a display; the tree
+before gives the same 49 and 31. The 31 on the display: 30 `ALL PASS`, and
+`test_rotate_stretch_short_0104` red in one row (`rot180-ip (-30,70): no NEW dangling endpoints`),
+which the tree before gives red with the same figures. `test_issue_stamp`, `test_snprintf_fmt_1608`,
+`test_home_isolation` and `test_startup_quiz` beside them: green, the last after one proof of the
+second question was set to the new text of `new_rect()`.
+
+The suites of `tests/headless/wireedit/` (not registered; `run_wireedit.sh`, no display), one start:
+every one `ALL PASS`, as on the tree before. The first shape of the repair had
+`test_wireedit_31_tapped_leg_connectivity` red there (above).
+
+Eighteen arrangements of thick and plain pieces (the records' `p2.tcl`: a load, a save, the five
+netlists, edits) against the item's first commit: the 29 netlists the same text apart from the line
+that names the folder; the lines of a load and a save with no edit the
+same, 18 of 18 saved with the same bytes; none of the 624 step sheets differs.
+
+### What is left
+
+- The exception of the exit stub's pass where the far end lies on a pin of a device that moves too
+  (the issue file's Limits, `WIRING.md` §7 item 24): the slanted wire of that place is as old as
+  the pass.
+- The copper beside a thick piece (the issue file's Limits).
+- `test_rotate_stretch_short_0104`, red before and after; it is not registered.

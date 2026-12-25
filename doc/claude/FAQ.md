@@ -19,8 +19,9 @@ Newest entries on top.
 - **Asked:** 2026-12-23 (the user's request for F3)
 - **Project state:** branch `fluid-editing`, issue 2390 (`doc/claude/issues/2390-f3-brings-up-the-options-form-of-the-command-that-is-active.md`).
 
-Yes: press **F3** while the command is active. A small form comes up beside the sheet with
-the options of that command, and the command goes on:
+Yes: press **F3** while the command is active. A small form comes up over the upper right
+corner of the drawing area with the options of that command, and the command goes on (drag
+it where you like: it comes up there the next time):
 
 | command | the form shows |
 |---|---|
@@ -33,7 +34,8 @@ form comes only when you ask. What you set holds from the next piece or shape on
 the sheet already is not touched, and the piece on the pointer stays on the pointer. The
 keyboard stays with the sheet: tick `Thick`, then click the next point and go on typing keys,
 with no click on the sheet between. The form goes when the command ends (Escape, another
-command, the shape put down); `Close` takes it away and leaves the command active.
+command, the shape put down); `Close` takes it away and leaves the command active. The piece
+or shape that is on the pointer when you tick takes the option at its click.
 
 The object is saved as its property form (the key `q`) would write it: `bus=true` for thick,
 `dash=5` for dashed, `fill=full` for solid. The options are remembered until you leave xschem,

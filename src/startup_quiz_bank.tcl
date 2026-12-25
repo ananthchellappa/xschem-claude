@@ -696,9 +696,9 @@ startup_quiz::add f3-options-of-the-command {
        {None: draw the piece, end the wire, then change the piece in its property form}}
   ok  0
   why {F3 (Command options in the palette) opens the options form of the drawing command
-       that is on: thick and the corner style for a wire; dashed, thick and the fill for a
-       line, a rectangle, an arc, a circle, a polygon. A command starts on its options as
-       they stand and shows no form until you ask. With no such command on, one sentence
+       that is on: thick and the corner style for a wire; thick and dashed for a line; with
+       the fill for a rectangle, an arc, a circle, a polygon. A command starts on its options
+       as they stand and shows no form until you ask. With no such command on, one sentence
        says so and the sheet is not touched (issue 2390).}
   proof {[P_bind key 65472 0 canvas tools.command_options]
          && [P_palette tools.command_options]
@@ -717,7 +717,7 @@ startup_quiz::add f3-options-apply-from-the-next {
        xschem; the next session starts plain, and no file of yours is written (issue 2390).}
   proof {[P_proc command_options_prop] && [P_proc command_option]
          && [P_has src/actions.c {opt = drawn_options("wire", optbuf, S(optbuf));}]
-         && [P_has src/actions.c {opt = drawn_options("rect", optbuf, S(optbuf));}]
+         && [P_has src/actions.c {drawn_options("rect", optbuf, S(optbuf));}]
          && [P_body command_options_prop {bus=true}]}
 }
 

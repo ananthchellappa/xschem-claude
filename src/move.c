@@ -3972,7 +3972,7 @@ static void insert_exit_stubs(void)
     rects = (xctx->inst[inst].ptr + xctx->sym)->rects[PINLAYER];
     for(r = 0; r < rects; r++) {
       double px, py, nx, ny, sx, sy, fx, fy, nfx, nfy;
-      int wfound = -1, endsel = 0, cnt = 0, has_corner = 0;
+      int wfound = -1, endsel = 0, cnt = 0, has_corner = 0, inline_m = -1;
       get_inst_pin_coord(inst, r, &px, &py);
       /* outward escape normal (nice_drag_rerouting §6, geometry nearest-edge -- replaces the
        * old crude centroid dominant-axis heuristic; agrees with it on symmetric symbols like
@@ -4002,6 +4002,30 @@ static void insert_exit_stubs(void)
            (xctx->wire[m].x2 == fx && xctx->wire[m].y2 == fy)) { has_corner = 1; break; }
       }
       if(!has_corner) continue;
+      /* issue 2390: A WIRE THAT GOES ON IN THE LEG'S OWN LINE IS NEVER DRAGGED SIDEWAYS. The slide
+       * below moves the far end ALONG THE NORMAL and takes the end of every wire that meets it
+       * there along. A wire that leaves the far end along the normal only grows or shrinks; one
+       * that leaves it ACROSS the normal (it goes on in the leg's own line: the other piece of a
+       * run that changes thickness there, the other half of a bar a stem stands on) got one end
+       * moved sideways and was left neither horizontal nor vertical. The tidy of the wires keeps
+       * two pieces of different thickness in one line apart (trim_wires(), check.c), so such a
+       * joint stands at the user's settings too. inline_m: such a wire stands at the far end;
+       * what the pass then does is decided below, once the row of the slide is known. A piece of
+       * no length is no such wire.
+       * NOT where the far end is on a pin of a device that moves too: a feed the move laid
+       * across the pin of another moved device is taken off that pin by this very slide, and
+       * the move is accepted for it (row S6 of tests/headless/test_move_landing_1822_1824.tcl
+       * holds that move; left on the pin, the nets differ and the whole move is refused). There
+       * the pass slides as it did before. */
+      if(!point_on_moving_pin(fx, fy)) {
+        for(m = 0; m < nwires0; m++) {
+          xWire *w = &xctx->wire[m];
+          if(m == n) continue;
+          if(!((w->x1 == fx && w->y1 == fy) || (w->x2 == fx && w->y2 == fy))) continue;
+          if(w->x1 == w->x2 && w->y1 == w->y2) continue;
+          if((ny != 0.0 && w->x1 != w->x2) || (nx != 0.0 && w->y1 != w->y2)) { inline_m = m; break; }
+        }
+      }
 
       /* slide the pin-incident perpendicular leg out along the escape normal and fill the pin gap with
        * a short exit stub. DISTANCE: normally ONE grid (a cosmetic lead stub). Two per-distance guards
@@ -4094,10 +4118,39 @@ static void insert_exit_stubs(void)
           fltrace("FLTRACE exitstub: D2 outward slide inst=%d pin=%d n=(%g,%g) -> stub=(%g,%g) far=(%g,%g)\n",
                   inst, r, nx, ny, sx, sy, nfx, nfy);
       }
-      for(m = 0; m < nwires0; m++) {                /* drag every neighbour at the corner */
-        if(m == n) continue;
-        if(xctx->wire[m].x1 == fx && xctx->wire[m].y1 == fy) { xctx->wire[m].x1 = nfx; xctx->wire[m].y1 = nfy; order_wire_coords(m); }
-        if(xctx->wire[m].x2 == fx && xctx->wire[m].y2 == fy) { xctx->wire[m].x2 = nfx; xctx->wire[m].y2 = nfy; order_wire_coords(m); }
+      if(inline_m >= 0) {
+        /* issue 2390: the far end is a joint in the leg's line, and nothing there is dragged.
+         * Where a wire leaves it along the normal at least as far as the slide goes (a T: the
+         * stem), the leg's new far end lands on that wire and the leg is slid ALONE: the stub
+         * is made, the stem and the other half of the bar stay, and the leg is tied to them by
+         * its end on the stem. Where no such wire is there (a bare joint, a stem that goes the
+         * other way) the pass declines: the feed stays as the move put it. */
+        int stem = -1;
+        for(m = 0; m < nwires0; m++) {
+          xWire *w = &xctx->wire[m];
+          double ox, oy;
+          if(m == n) continue;
+          if(w->x1 == fx && w->y1 == fy) { ox = w->x2; oy = w->y2; }
+          else if(w->x2 == fx && w->y2 == fy) { ox = w->x1; oy = w->y1; }
+          else continue;
+          if((ny != 0.0 && ox != fx) || (nx != 0.0 && oy != fy)) continue;  /* not along the normal */
+          if((ox - fx) * nx + (oy - fy) * ny >= (nfx - fx) * nx + (nfy - fy) * ny) { stem = m; break; }
+        }
+        if(stem < 0) {
+          fltrace("FLTRACE exitstub: DECLINE inst=%d pin=%d n=(%g,%g) far=(%g,%g) -- wire %d goes on "
+                  "across the normal there (a joint in the leg's line is no corner)\n",
+                  inst, r, nx, ny, fx, fy, inline_m);
+          continue;
+        }
+        fltrace("FLTRACE exitstub: inst=%d pin=%d n=(%g,%g) far=(%g,%g): wire %d goes on across the "
+                "normal there; the leg is slid alone, its end onto wire %d\n",
+                inst, r, nx, ny, fx, fy, inline_m, stem);
+      } else {
+        for(m = 0; m < nwires0; m++) {              /* drag every neighbour at the corner */
+          if(m == n) continue;
+          if(xctx->wire[m].x1 == fx && xctx->wire[m].y1 == fy) { xctx->wire[m].x1 = nfx; xctx->wire[m].y1 = nfy; order_wire_coords(m); }
+          if(xctx->wire[m].x2 == fx && xctx->wire[m].y2 == fy) { xctx->wire[m].x2 = nfx; xctx->wire[m].y2 = nfy; order_wire_coords(m); }
+        }
       }
       if(endsel == 1) { xctx->wire[n].x1 = sx; xctx->wire[n].y1 = sy; xctx->wire[n].x2 = nfx; xctx->wire[n].y2 = nfy; }
       else            { xctx->wire[n].x2 = sx; xctx->wire[n].y2 = sy; xctx->wire[n].x1 = nfx; xctx->wire[n].y1 = nfy; }

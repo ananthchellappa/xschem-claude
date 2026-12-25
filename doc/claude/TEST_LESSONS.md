@@ -3612,8 +3612,23 @@ on the socket was empty too.
   brace, and a list of such records is no list. Read the whole text and match a record up to
   its closing brace (`regexp -all -inline -lineanchor`; `-line` stops a `[^}]` at the line
   end), then take `lab=` out.
-* **The same clicks at the sheet's origin are saved as `-0` with no display and as `0` with
-  one.** A row that compares saved coordinates reads `-0` as `0`, or draws away from zero.
+* **A click at the sheet's origin can be saved as `-0`.** Measured with no display and
+  clicks by `xschem callback`, and with a display and real clicks, in the tree before the
+  issue and after it (`N -0 0 100 0`). A row that compares saved coordinates reads `-0` as
+  `0`, or draws away from zero.
+* **A device moved by a verb and the same device moved by the key need not leave the same
+  wires at its OTHER pins.** A row about the feed of one pin reads the wires of that feed
+  (by where they lie) and counts slanted wires over the whole sheet; it does not compare the
+  whole list.
+* **A row that reads nets and kept segments does not see a slanted wire.** Row S6 of
+  `test_move_landing_1822_1824` held an accepted move whose sheet has one. A row about what a
+  move leaves counts the wires that are neither horizontal nor vertical too.
+* **The suites of `tests/headless/wireedit/` are not registered and not in a `test_*` glob of
+  the top folder**, and they hold rows of the move's passes that no registered suite has (the
+  tapped leg of `test_wireedit_31`). A change of `src/move.c` runs `run_wireedit.sh` too. It
+  starts xschem in the root of its tree, and each of its suites leaves the autosave of an
+  untitled sheet there (`untitled~.sch`, `untitled_unsaved_<date>_<time>*.sch`): look at
+  `git status --short` after it, in every tree it was run in.
 * **Records sorted as text put `N 2000 ...` before `N 300 ...`.** A row that takes "the
   first n records" of a sorted list takes the fixture's own far wire with them. Leave the
   fixture's objects out by value before taking a range.

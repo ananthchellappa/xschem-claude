@@ -18590,6 +18590,11 @@ proc addlabel::open {} {
 ## whose command it serves (::command_options_served: that window's path and number) and
 ## stays above it; with that window gone it comes down. F3 in another window serves that
 ## window's command with the same form.
+## WHERE THE FORM STANDS: over the upper right corner of the drawing area of the window it
+## serves, whole inside the screen. Where it stood when it came down is where it comes up the
+## next time it serves that window (::command_options_place, one place per window, for the
+## session): a form that was dragged stays where it was dragged to. In a window where it never
+## stood it comes up over that window's own corner.
 ## THE KEYBOARD STAYS WITH THE SHEET: as the form comes up the keyboard is given back to the
 ## drawing area that had it (the watch of issue 2121, ase::ui::kbd_back), and after every
 ## click on a tick or a choice (command_options_keys_back). The length of the dashes is typed
@@ -18629,15 +18634,27 @@ proc command_options_kind {cmd} {
   return $cmd
 }
 
+## A length of the dashes as it is typed -> the whole number from 1 to 99 it is, or the empty
+## word (read as a decimal number: `08` is eight). The verb and the form read a length here.
+proc command_options_dash_number {v} {
+  if {![regexp {^[0-9]{1,2}$} $v] || [scan $v %d n] != 1 || $n < 1} { return {} }
+  return $n
+}
+## ... and what is said of one that is none: what is taken
+proc command_options_dash_refused {v} {
+  return "[expr {$v eq {} ? {an empty length} : "`$v`"}] is no whole number from 1 to 99"
+}
+
 ## command_option <command> <option> ?<value>?: an option of a drawing command, read or set.
-## <command>: wire line rect arc polygon (circle reads arc). <option>: thick (0 or 1); for a
+## <command>: wire line rect arc polygon; also snap_wire (the wire's options), rectangle (the
+## rect's) and circle (the arc's). <option>: thick (0 or 1); for a
 ## line and a shape dashed (0 or 1) and dash (the length, 1 to 99); for a shape fill (empty,
 ## false, true or full). This is the line the form writes into the session log. It sets the
 ## option and nothing else: no form comes up, nothing on the sheet changes.
 proc command_option {cmd opt args} {
   set k [command_options_kind $cmd]
   if {![info exists ::command_options($k,$opt)]} {
-    return -code error "command_option: the command `$cmd` has no option `$opt` (commands: wire line rect arc polygon; options: thick, for a line and a shape dashed and dash, for a shape fill)"
+    return -code error "command_option: the command `$cmd` has no option `$opt` (commands: wire, snap_wire, line, rect, rectangle, arc, circle, polygon; options: thick, for a line and a shape dashed and dash, for a shape fill)"
   }
   if {![llength $args]} { return $::command_options($k,$opt) }
   if {[llength $args] > 1} { return -code error "usage: command_option <command> <option> ?<value>?" }
@@ -18648,10 +18665,8 @@ proc command_option {cmd opt args} {
       set v [expr {$v ? 1 : 0}]
     }
     dash {
-      ## (read as a decimal number: `08` is eight)
-      if {![regexp {^[0-9]{1,2}$} $v] || [scan $v %d n] != 1 || $n < 1} {
-        return -code error "command_option $cmd dash: `$v` is no whole number from 1 to 99"
-      }
+      set n [command_options_dash_number $v]
+      if {$n eq {}} { return -code error "command_option $cmd dash: [command_options_dash_refused $v]" }
       set v $n
     }
     fill {
@@ -18664,10 +18679,11 @@ proc command_option {cmd opt args} {
 
 ## The attribute string the options of `cmd` give the object that is stored now, empty where
 ## nothing is set: asked by the engine (drawn_options(), actions.c). A length typed into the
-## form and not yet confirmed counts (command_options_dash_take).
+## form and not yet confirmed is settled first, as it is when the entry is left: taken where it
+## is one, refused in one sentence where it is none (command_options_dash_leave).
 proc command_options_prop {cmd} {
   set k [command_options_kind $cmd]
-  catch {command_options_dash_take}
+  catch {command_options_dash_leave}
   set o {}
   if {[info exists ::command_options($k,thick)] && $::command_options($k,thick)} { lappend o bus=true }
   if {[info exists ::command_options($k,dashed)] && $::command_options($k,dashed)} { lappend o dash=$::command_options($k,dash) }
@@ -18684,22 +18700,45 @@ proc command_options_window {} {
   return [list $p $n]
 }
 
-## The one sentence of F3 where no options form can come up: whole in the Command window (on
-## stderr where there is none), short, the way out first, in the status line of the window.
-## `cmd` is what `xschem get command_active` answered. Nothing is changed.
-proc command_options_say {cmd} {
-  if {$cmd eq {}} {
-    set long {Command options (F3): no command is active. Start a wire, a line, a rectangle, an arc, a circle or a polygon, then press F3 for its options form.}
-    set short {Start a wire, a line or a shape, then press F3 for its options}
-  } else {
-    set what {a command with no options}
-    catch {set what [dict get {move {a move} copy {a copy} place {something being placed}} $cmd]}
-    set long "Command options (F3): $what is under way, and it has no options form. End it first; the options form is there for a wire, a line, a rectangle, an arc, a circle and a polygon."
-    set short "No options form here: F3 is for a wire, a line or a shape ($what is under way)"
-  }
+## One sentence of the key or of the form: whole in the Command window (on stderr where there
+## is none), short in the status line of the window.
+proc command_options_tell {long short} {
   if {![llength [info commands winfo]] || ![winfo exists .ciw.l.t]} { catch {puts stderr $long} }
   catch {ciw_echo $long}
   catch {xschem::field_say $short}
+  return
+}
+
+## The key that brings the form up, as the menus spell the key the engine's key table holds
+## for the action (`F3` as shipped; another where a key file or the key form moved it); the
+## empty word where no key runs it.
+proc command_options_key {} {
+  set key {}
+  catch {set key [menukeys::engine_key tools.command_options [menukeys::engine "[xschem get top_path].drw"] 0]}
+  return $key
+}
+
+## The one sentence of the key where no options form can come up, the way out first in its
+## short form. It names the key by which the form comes (command_options_key), and with no key
+## the Command palette's entry. `cmd` is what `xschem get command_active` answered. Nothing is
+## changed.
+proc command_options_say {cmd} {
+  set key [command_options_key]
+  if {$key ne {}} {
+    set head "Command options ($key)" ; set press "press $key" ; set its "$key is"
+  } else {
+    set head {Command options} ; set press {pick `Command options` in the Command palette} ; set its {`Command options` is}
+  }
+  if {$cmd eq {}} {
+    set long "$head: no command is active. Start a wire, a line, a rectangle, an arc, a circle or a polygon, then $press for its options form."
+    set short "Start a wire, a line or a shape, then $press for its options"
+  } else {
+    set what {a command with no options}
+    catch {set what [dict get {move {a move} copy {a copy} place {something being placed}} $cmd]}
+    set long "$head: $what is under way, and it has no options form. End it first; the options form is there for a wire, a line, a rectangle, an arc, a circle and a polygon."
+    set short "No options form here: $its for a wire, a line or a shape ($what is under way)"
+  }
+  command_options_tell $long $short
   return
 }
 
@@ -18754,24 +18793,34 @@ proc command_options_pick {opt} {
 }
 
 ## The length typed into the form is taken where it is a number from 1 to 99 and another
-## than the one in use; anything else typed there is left as typed until the entry is left.
-## Answers 1 where a new length was taken.
+## than the one in use. Answers 1 where a new length was taken.
 proc command_options_dash_take {} {
   if {![llength [info commands winfo]] || ![winfo exists .cmdopt.f.dash]} { return 0 }
   set k [command_options_kind $::command_options_cmd]
   if {![info exists ::command_options($k,dash)]} { return 0 }
-  set t [string trim [.cmdopt.f.dash get]]
-  if {![regexp {^[0-9]{1,2}$} $t] || [scan $t %d n] != 1 || $n < 1 || $n == $::command_options($k,dash)} { return 0 }
+  set n [command_options_dash_number [string trim [.cmdopt.f.dash get]]]
+  if {$n eq {} || $n == $::command_options($k,dash)} { return 0 }
   command_option $k dash $n
   catch {xschem log_action [list command_option $k dash $n]}
   return 1
 }
-## the entry is left (Return, the keyboard gone elsewhere; `back`: Escape): the length in use
-## is what it shows
+## The entry is left (Return, the keyboard gone elsewhere, an object stored, the form going
+## down): what was typed is taken where it is a length; where it is none it is refused in ONE
+## sentence that says what is taken and which length stays. `back` (Escape): nothing is taken
+## and nothing is said. Either way the entry then shows the length in use.
 proc command_options_dash_leave {{back 0}} {
   if {![llength [info commands winfo]] || ![winfo exists .cmdopt.f.dash]} { return }
-  if {!$back} { command_options_dash_take }
   set k [command_options_kind $::command_options_cmd]
+  if {![info exists ::command_options($k,dash)]} { return }
+  if {!$back} {
+    set t [string trim [.cmdopt.f.dash get]]
+    command_options_dash_take
+    if {[command_options_dash_number $t] eq {}} {
+      set why [command_options_dash_refused $t]
+      command_options_tell "Command options: $why, so the dashes keep the length $::command_options($k,dash)." \
+        "[string toupper [string index $why 0]][string range $why 1 end]: the dashes keep the length $::command_options($k,dash)"
+    }
+  }
   catch {
     .cmdopt.f.dash delete 0 end
     .cmdopt.f.dash insert 0 $::command_options($k,dash)
@@ -18816,16 +18865,19 @@ proc command_options_corner_now {} {
 }
 
 ## The form comes down (Close, its command ended, its window gone). The command goes on, the
-## options stay as they are, and the form's place is kept for the next time.
+## options stay as they are, and the form's place is kept for the next time it serves the same
+## window.
 proc command_options_down {} {
-  catch {command_options_dash_take}
+  catch {command_options_dash_leave}
+  set top {}
+  catch {set top [winfo toplevel [lindex $::command_options_served 2]]}
   set ::command_options_served {}
   set ::command_options_cmd {}
   if {![llength [info commands winfo]] || ![winfo exists .cmdopt]} { return }
   ## (the place as the window manager reports the frame's corner, the form `wm geometry` takes)
   catch {
-    if {[regexp {([+-]-?[0-9]+)([+-]-?[0-9]+)$} [wm geometry .cmdopt] -> x y] && [string index $x 0] eq {+} && [string index $y 0] eq {+}} {
-      set ::command_options_place [list [string range $x 1 end] [string range $y 1 end]]
+    if {$top ne {} && [regexp {([+-]-?[0-9]+)([+-]-?[0-9]+)$} [wm geometry .cmdopt] -> x y] && [string index $x 0] eq {+} && [string index $y 0] eq {+}} {
+      dict set ::command_options_place $top [list [string range $x 1 end] [string range $y 1 end]]
     }
   }
   catch {destroy .cmdopt}
@@ -18895,6 +18947,8 @@ proc command_options_show {cmd} {
   ttk::label $w.status -anchor w -relief sunken -padding {4 2} \
     -text "applies from the next [expr {$k in {wire line} ? {piece} : {shape}}] on; Close leaves the command active"
   pack $w.status -side bottom -fill x
+  ## (a form made narrow wraps the line instead of cutting it)
+  bind $w.status <Configure> {%W configure -wraplength [expr {max(40, %w - 12)}]}
   ttk::frame $w.f -padding 8
   pack $w.f -side top -fill both -expand 1
   set row 0
@@ -18949,12 +19003,13 @@ proc command_options_show {cmd} {
   bind $w <Enter> {if {{%W} eq {.cmdopt}} {command_options_follow}}
   bind $w <Destroy> {if {{%W} eq {.cmdopt}} { set ::command_options_served {} ; set ::command_options_cmd {} }}
   wm protocol $w WM_DELETE_WINDOW {command_options_down_by_hand}
-  ## its place: where it stood last in this session, else the upper right corner of the
-  ## drawing area; always whole inside the screen
+  ## its place: where it stood last while it served this window, else the upper right corner
+  ## of this window's drawing area; always whole inside the screen
   update idletasks
   set fw [winfo reqwidth $w] ; set fh [winfo reqheight $w]
-  if {[llength $::command_options_place] == 2} {
-    lassign $::command_options_place x y
+  set top [winfo toplevel $drw]
+  if {[dict exists $::command_options_place $top]} {
+    lassign [dict get $::command_options_place $top] x y
   } else {
     set x [expr {[winfo rootx $drw] + [winfo width $drw] - $fw - 24}]
     set y [expr {[winfo rooty $drw] + 24}]

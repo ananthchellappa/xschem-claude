@@ -31,7 +31,9 @@ sourced (`persistent_command`, `cadence_compat`, tabs):
 One action, **Command options** (`tools.command_options`), on **F3** as shipped. It is a row
 of the key table (`xschem bind key 65472 0 canvas tools.command_options idle`, so another key
 is one line of a key file) and of the action table (the Command palette lists it). The
-Cadence key file names it in a comment of its own with the line that moves it.
+Cadence key file names it in a comment of its own with the line that moves it. Where "F3"
+stands below it is the key as shipped: the sentences the action says name the key the key
+table holds for it at that moment.
 
 **The forms.** F3 with one of these commands active, in the window the key was typed in:
 
@@ -58,18 +60,53 @@ the moment it stores an object (`drawn_options()` in `src/actions.c`, which asks
 form: `bus=true` for thick, `dash=<length>` for dashed, `fill=false`, `fill=true` or
 `fill=full` for the fill (a rectangle with no `fill` is filled as its layer, an arc and a
 polygon are not, so `none` is `fill=false` for the rectangle and no attribute for the other
-two). A tick ends nothing: the piece on the pointer stays on the pointer. Nothing that is on
-the sheet already changes. A length typed into the form counts at once, also before Return.
+two). A tick ends nothing: the piece on the pointer stays on the pointer. The piece or shape
+that is on the pointer at the moment of the tick takes the option at its click: it is stored
+then, as the options stand then. Nothing that is on the sheet already changes. A length typed
+into the form counts at once, also before Return.
+
+**A rectangle on the pin layer of a symbol takes no option.** Drawn there (a sheet named
+`.sym`, the rectangle's layer the pin layer) it is a pin, and it is stored with no attribute
+whatever the rectangle's options are. On another layer of the symbol, and on the pin layer
+of a schematic, a rectangle takes them as every rectangle does.
 
 **A thick piece in one line with a plain one stays a wire of its own.** With `autotrim_wires`
 the tidy of the wires welded two pieces in one line whatever their thickness, and the piece
 that went took its attribute with it: `Thick` ticked in the middle of a straight run gave one
 long plain wire. The weld is now made only between pieces of the same thickness
 (`trim_wires()` in `src/check.c`), at every piece drawn, at a load and at a stretch; the
-same holds for a piece made thick in its property form. A piece put down along a wire of
-the other thickness has its stretch: a thick piece along a plain wire leaves plain, thick,
-plain, and a plain piece along a thick wire leaves thick, plain, thick (before, the piece
+same holds for a piece made thick in its property form. A piece put down INSIDE a wire of
+the other thickness has its stretch: a thick piece inside a plain wire leaves plain, thick,
+plain, and a plain piece inside a thick wire leaves thick, plain, thick (before, the piece
 went into the wire that covered it).
+
+**A device moved with its wires where its feed changes thickness** (or where the feed is one
+half of a bar with a stem at the joint) leaves no slanted wire. The pass that gives a moved
+pin its exit stub (`insert_exit_stubs()` in `src/move.c`) slides the piece at the pin one grid
+along the pin's normal and takes the end of every wire at that piece's far end along; a wire
+that goes on there in the piece's own line had one end moved sideways and was left neither
+horizontal nor vertical. With the weld above such a joint stands at the user's settings, and
+`w`, a click, a click, F3, `Thick`, a click on a device's pin, then the device moved 60 to the
+right left `N 0 0 150 -10`, `N 150 -10 360 -10 {bus=true}`, `N 360 -10 360 0 {bus=true}`. The
+pass now drags no wire that goes on across the normal at the far end. At a bare joint it
+declines, and the feed stays as the move put it: `N 0 0 150 0`, `N 150 0 360 0 {bus=true}`,
+the copper of the same sheet all plain. The same fault was in the tree before with nothing
+thick, at a bar of two halves with a stem at the joint (the device at the bar's end moved
+sideways, or the whole sheet moved: `N 0 0 100 0`, `N 100 0 200 0`, `N 100 -80 100 0` gave
+`N 0 0 100 -10`). There, where the stem leaves the joint along the normal at least as far
+as the slide goes, the piece at the pin is slid ALONE: it gets its exit stub, its far end
+lands on the stem, and the other half and the stem stay where they were (`N 0 0 100 0`,
+`N 100 -80 100 0`, `N 100 -10 260 -10`, `N 260 -10 260 0`); with the stem the other way the
+pass declines as at a bare joint. A true corner at the far end (a stem alone) keeps its exit
+stub as before.
+
+**A wire pulled with the button held.** With pin selection on (`en_pin_select`, which the
+Cadence key file sets) a press on a device's pin and a drag begin a wire from the pin; when
+the button is let go the piece is on the pointer and the wire command is active, so F3
+brings `Wire options` there too, and the click that puts the piece down stores it with the
+options as they stand (`Thick` set: `N 300 -100 300 0 {bus=true}`). The free end of a wire
+pulled the same way is no new piece: that wire grows and keeps its own thickness, whatever
+`Thick` is.
 
 **With the stock settings** a wire ends at its first click, so F3 is pressed while the piece
 is on the pointer (`w`, F3, tick `Thick`, click), and the form goes with that click. With
@@ -95,10 +132,22 @@ the choices says so (`applies from the next piece on; Close leaves the command a
 form belongs to the window whose command it serves and stays above it; F3 in another window
 or tab serves that window's command with the same form; the window closed, the form goes.
 
+**Where the form stands.** Over the upper right corner of the drawing area of the window it
+serves, whole inside the screen; it does not look at where the pointer or the piece in hand
+is. Where it stood when it came down is where it comes up the next time it serves that
+window (one place per window, for the session), so a form that was dragged stays where it
+was dragged to; in a window where it never stood it comes up over that window's own corner.
+F3 with the form up for the same command makes no form anew. The line under the choices
+wraps in a form made narrow.
+
 **The keyboard stays with the sheet.** The form takes no keys when it comes up, and after a
 click on a tick or a choice the keyboard is back in the drawing area: tick `Thick`, then draw
 and type, with no click on the sheet between. Only the length of the dashes is typed in the
-form: Return takes it and gives the keyboard back, Escape puts the old length back.
+form: Return takes it and gives the keyboard back, Escape puts the old length back and takes
+nothing. A length that is none (`0`, `100`, `1.5`, letters, nothing) is refused in one
+sentence, in the Command window and short in the status line, and the entry shows the length
+in use again: ``Command options: `0` is no whole number from 1 to 99, so the dashes keep the
+length 5.``
 
 **F3 with no such command** changes nothing on the sheet, in the selection or in the undo
 list, and says one sentence, whole in the Command window and short in the window's status
@@ -111,6 +160,11 @@ line:
   under way, and it has no options form. End it first; the options form is there for a wire, a
   line, a rectangle, an arc, a circle and a polygon.` Status line: `No options form here: F3
   is for a wire, a line or a shape (a move is under way)`. The move goes on.
+
+The sentences name the key the key table holds for the action (asked where the menus ask for
+an action's key, `menukeys::engine_key`): with the action moved to F4 by a key file they say
+F4, and F3 does nothing. With no key bound they name the Command palette's entry: `... then
+pick `Command options` in the Command palette for its options form.`
 
 **In Create Instance, Add Wire Label and Add Pin** (`i`, `l`, `p`: they show their form at
 once, as before) F3 typed on the sheet brings that form back to the front with the keyboard
@@ -140,7 +194,33 @@ before. A form that only comes up and goes, and F3 with nothing active, write no
 - **With no display** (`--nogui`) there is no form: the key's command brings up nothing and
   answers 0; `command_option` sets the options there.
 - **The dashes' length** is a whole number from 1 to 99; anything else typed into the form is
-  not taken, and the form shows the length in use again when the entry is left.
+  refused in one sentence, and the form shows the length in use again.
+- **A piece put down PARTLY along a wire of the other thickness**: who keeps the shared
+  stretch goes by where the pieces lie, not by which was drawn last. Plain from 0 to 200 and
+  a thick piece drawn from 100 to 300 leave plain 0 to 200 and thick 200 to 300; plain from
+  100 to 300 and a thick piece drawn from 0 to 200 leave thick 0 to 200 and plain 200 to 300.
+  No row holds this.
+- **A device moved with its wires beside a thick piece does not always lay the copper the
+  same sheet all plain gets.** The clean-up passes of the move leave a thick wire out (they
+  did before), and a joint between a thick and a plain piece is a place where a wire ends:
+  in 992 moves of 14 arrangements, each beside its all-plain twin, the copper differs in 220
+  with the user's settings and in 12 with `autotrim_wires` off (a detour one grid beyond the
+  pin, a jog, a dead-end stub); the nets differ in 2 and in none. No wire is slanted in any
+  of them.
+- **The exit stub's pass still slides where the far end of the piece at the pin lies on a pin
+  of a device that moves too**: there the slide is what takes a feed, laid across that
+  device's pin by the move, off the pin (row S6 of
+  `tests/headless/test_move_landing_1822_1824.tcl` holds the move as accepted). The wire that
+  goes on in the feed's line at that pin is left with one end moved sideways, as the tree
+  before left it: that row's accepted sheet holds the wire `100 70 120 60`.
+- **`as the layer` for an arc, a circle or a polygon is written `fill=true`**, and the
+  property form (`q`) has no choice that writes it: it shows such a shape as `Default`, keeps
+  the attribute at OK with no edit, and after the fill is set to `None` and back to `Default`
+  it writes no attribute, which for these three shapes is no fill. The gap in the property
+  form is older.
+- **With `auto_set_wire_bus` on** (off as shipped and in the Cadence key file) a wire drawn
+  thick on a net that is no bus is plain again at the next redraw: that setting gives every
+  wire the thickness of its net's name.
 - **A corner style picked while another window is the current one** is not set (the setting
   is the window's own): `Command options: the corner style was not changed. It belongs to the
   window of the wire, and another window is the current one. Move the pointer into the window
@@ -165,8 +245,8 @@ before. A form that only comes up and goes, and F3 with nothing active, write no
 8. **Options for the commands that place** (Create Instance, Add Wire Label, Add Pin) stay in
    their own forms; F3 there only raises the form.
 9. **A look on the designer's own X server**: `w`, a click, F3, tick `Thick`, a click, Escape.
-   The form must come up beside the sheet, the next piece must be thick with no click on the
-   sheet between, and the form must go at Escape. The rows with real keys ran on a private
+   The form must come up over the upper right corner of the drawing area, the next piece must
+   be thick with no click on the sheet between, and the form must go at Escape. The rows with real keys ran on a private
    Xvfb under openbox; where the Windows X server puts the form and whether it leaves the
    keyboard in the sheet was not measured.
 
@@ -177,6 +257,7 @@ before. A form that only comes up and goes, and F3 with nothing active, write no
 - `A1`–`A5` the engine's name of the command that is active, through every state of a wire, a
   line, each shape, a move, a copy, a zoom box.
 - `O1`–`O5` an option read and set, what is refused, the attribute string the engine is given.
+  `O6` the sentence of a refusal lists every command the verb takes.
 - `S1`–`S6`, with the stock settings and with the Cadence key file's: each command draws one
   object plain, a second with its options set, a third plain again, read from the saved
   sheet; one undo takes the second and only it, the next the first. `S7` the stock keys that
@@ -184,19 +265,36 @@ before. A form that only comes up and goes, and F3 with nothing active, write no
   which one is thick stay two wires through the tidy and a load. `S10` a piece put down
   along a wire of the other thickness.
 - `C1`, `C2` the corner style set while a wire is in hand.
+- `M1`–`M3` a device moved with its wires, its feed two pieces in one line (a plain and a
+  thick one, both ways; a bar of two halves with a stem at the joint): nothing slanted in the
+  moved, the undone or the redone sheet with `autotrim_wires` on and off, one undo step, the
+  pin still on its net; the trace of the move says what the pass that makes the exit stub
+  did (declined at the bare joint, slid the piece alone at the stem); a true corner keeps
+  its exit stub.
+- `B1` a rectangle on the pin layer of a symbol takes no option; on another layer of the
+  symbol and on the pin layer of a schematic it does.
 - `D0` no display. `D1`–`D8` the form: not up at the start, up at F3, what it shows, stays
   while the command goes on, down at Escape, at another command and at the shape put down, up
-  while the line command rests, `Close`, its buttons at a small height.
+  while the line command rests, `Close`, its buttons at a small height. `D9` it comes up
+  where it was dragged to. `D10` F3 with the form up makes no form anew. `D11` the line
+  under the choices wraps in a form made narrow.
 - `R1`, `R2` remembered for the session; a fresh xschem starts plain.
 - `N1`, `N2` F3 with nothing active and in a move, both settings.
 - `P1`–`P3` F3 with Add Wire Label, Add Pin, Create Instance up.
-- `W1`–`W3` two tabs, two windows, the window closed.
+- `W1`–`W3` two tabs, two windows, the window closed. `W4` in a window where the form never
+  stood it comes up over that window's corner.
 - `L1`–`L3` the session log (`--logdir`): no line of a form that only came and went; the
   lines of a session; the log given again in a fresh xschem.
 - `K1`–`K3` real keys and a real pointer on a private Xvfb: the tick by a real click and the
   next piece with no click on the sheet between; the corner style both ways; the length typed.
+  `K4` the road: a run with `Thick` ticked in its middle, ended on a device's pin, the device
+  moved by the key `m`: a straight feed, one `u` takes the move back. `K5` a length that is
+  none typed into the form (`0`, `100`, `1.5`, letters, nothing). `K6` Escape in the length's
+  entry. `K7` a wire pulled with the button held, from a device's pin and from a wire's free
+  end, with `Thick` set.
 - `Y1` the Cadence key file sourced in a child xschem.
-- `T1` the key table's row and the action table's row.
+- `T1` the key table's row and the action table's row. `T2` the key moved to F4 by a key
+  file, then taken off by one: what the sentences name.
 
 What each row was seen to do on the code before, and the changes that turn each red:
 `doc/claude/left_1915_batch/receipts/R15-B7a-fix.md`.
