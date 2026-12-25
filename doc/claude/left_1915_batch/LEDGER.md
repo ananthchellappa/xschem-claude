@@ -8643,3 +8643,103 @@ What the driver learned:
   to the common rules as a breach.
 - **A notes file is not the history.** The driver's own note named a commit as an ancestor of the work copy that
   was not one (the item had been squashed there); `git` was read before the join.
+
+## The fifth batch, third landing: F3 brings up the options of the drawing command that is active, the session log's head names the program and its commit, a build with no fused multiply-add (25 December)
+
+Twelve commits on the head `88f7281c6`, two issues (2390, 2391) and one hand-over patch, each item built in a
+work copy of its own and gated together in the copy `/home/analog/g15t7`. The user put the options form at the
+top of the list (23 December 21:55: a command runs on its defaults at its start, and F3 then brings up the form
+where its options are set; "Don't need a perfect implementation on first pass"; Create Instance, Add Wire Label
+and Add Pin keep their forms, by the user's answer of 21:56), added the session log's head (22:18), said yes to
+an early start of the form's builder (24 December, about 11:18), and gave the hand-over patch into the batch
+(24 December, about 22:19: `git am`, then `./configure` and a clean build). The driver briefs, rules on the
+readings, joins, gates and lands; every choice made on the way is a card of the live page of decisions, for the
+user to overrule.
+
+- **F3 brings up the options form of the drawing command that is active** (`7beece8c6`, `65360742f`,
+  `5759150e1`, `792dcb295`; issue 2390). One action, `tools.command_options`, on F3 as shipped: a row of the
+  key table and of the action table, a comment line in the Cadence key file. With the wire, the line, the
+  rectangle, the arc, the circle or the polygon command active it brings up that command's form (thick; the
+  wire's corner; dashed with a length; the fill); the keys, the menu and the toolbar start each command as
+  before, on its options as they stand. What is set counts from the next piece or shape on, is kept for the
+  session per command, and writes one line of the session log that sets it again. The form takes no keys. With
+  no such command F3 says one sentence that names the key the key table holds.
+- **A thick piece in one line with a plain one stays a wire of its own** (the same commits). The tidy of the
+  wires welds two pieces in one line only where their thickness is the same (`trim_wires()`), so `Thick`
+  ticked in the middle of a straight run no longer gives one long plain wire.
+- **The exit stub's pass declines at a bare joint in the feed's line** (`5759150e1`). With that weld a joint of
+  a thick and a plain piece stands on the sheet, and a device moved with its wires left the plain piece
+  slanted there. `insert_exit_stubs()` is the function of before the issue plus ONE block that declines where
+  two pieces in one line are all that ends at the far end of the piece at the pin.
+- **The head of the session log names the program's real file and the commit it was built from**
+  (`16629673f`, `342f9c3a0`, `f6537d60a`, `055f0a996`, `68d94540b`; issue 2391). Two lines after the first
+  three: `# executable:` (the kernel's own answer on Linux) and `# version: … commit <word>`, the word
+  recorded at the build (`src/build_commit.c`, `src/build_commit.sh`, a list `SHARES` in `src/Makefile.in`:
+  the word follows the run-time files too). The version option's second line, `xschem get build_commit` and
+  the About box say the same. The folder's line and the launch line stay one comment each whatever a name
+  holds (a line end, the byte 0x1a): a folder's name with a line end RAN as a command when the log was given
+  again. A shipped file that is not there no longer stops `make`. **`./configure` is needed once** (the object
+  list is generated).
+- **A build with no fused multiply-add, and two suites that failed on another Linux host** (`d5b6d65e7`,
+  `de76b32a1`, receipt `bd4091bc2`): a hand-over patch from the private tree, applied with `git am` in the
+  merge copy. `-ffp-contract=off` reaches a build only through `./configure`. Measured here: the flag in every
+  compile line; the same warnings and the same size; on this machine every object file has the same machine
+  code with and without the flag (`scheduler.o` differs by the clock of the build alone: it holds the date and
+  the time, shown with the clock pinned). Not measured: a target with fused multiply-add, the CMake build.
+
+### The readings
+
+- **The form (issue 2390)**: the builder (24 December from 11:25), a second reader (12 findings, one high: a
+  device moved with its wires at a joint of a thick and a plain piece left a slanted wire), a repair pass, and
+  a closing reader who ran 8733 connected moves on 222 of the tree's own example sheets in the tree before the
+  item and after the repair. Its verdict: the repair cures the slant and makes two faults of its own where the
+  repaired tree refuses a move the tree before makes (a T tied by touch; a wire its author drew slanted). The
+  driver ruled to NARROW the repair, not to grow it: the pass declines only at a bare joint, every T is moved
+  as before the item, and the acceptance is that every sampled step comes out byte for byte as before the
+  item. The narrowing pass met it (0 of 8733 single moves differ, 0 of 6816 two-move steps, 0 of 5590 with the
+  stock settings); a fresh reader ran both probes again with the same answer, and then made MIXED copies of
+  the sheets (half of every long wire thick; 195 sheets, 7719 steps): the decline fired in 605 steps, 19 of
+  them refused where the plain twin and the tree before make the move, and 102 more are refused with no
+  decline (49 the other way), cause not looked for. With `fluid_enforce_invariants` 0, 18 of the 19 end in
+  another circuit. The driver ruled that the form lands with this as a written Limit (the sheet stays as it
+  was and a sentence says so, with the settings as shipped and as the Cadence key file sets them), and a last
+  small pass wrote the Limits, one row for a T with a thick half, and the form's place (moved only where it is
+  wider than the one that stood there).
+- **Older faults the readings turned up, in the tree before the item, left unbuilt as cards**: a slanted wire
+  at a T after a connected move (188 of the 8733 sampled moves); xschem ends with signal 11 on a connected
+  move in seven imported example sheets, with the user's settings and with stock, cause not read.
+- **The log's head (issue 2391)**: the builder, a ruling pass, a second reader (one medium: a file of the list
+  of shipped files that is gone stopped `make`), a repair pass, a closing reader (one medium: `make -B` said
+  of all 64 shipped files that are there that they are not), a last small pass read by the driver.
+- **The hand-over patch**: read by the driver (five files); no reader of its own.
+
+### The join, the whole regression and the landing
+
+- The join's checks in the merge copy on the build WITH the flag (24 December, 22:35 to 23:16): 24 suites off
+  screen (23 PASS; `test_readonly_action_dispatch` skips off screen by design), 13 of 13 on the display, 9 of 9
+  with a session log; the stamps and the lists clean. After the last small pass (23:31 to 23:35): both items'
+  suites and `test_startup_quiz` on three arms, 9 of 9.
+- The whole regression on the merge copy at `792dcb295`, two lanes, a throwaway home: 24 December 23:39:13
+  to 25 December 01:33:18, `cases=1282 blocks=1281 counted_failures=0 skips=1120`, no line of a live peer. Its
+  skip lines compared by text with the second landing's whole run: the same lines (two differ only in the
+  throwaway home's own path) and four new ones, each naming rows of one of the two new suites that need a
+  display or a session log on the arm that has neither.
+- The landing (25 December, 01:34): `fluid-editing` fast-forwarded from `88f7281c6` to `792dcb295`, twelve
+  commits; no xschem ran from that tree. Then `./configure` (its output names the flag `-ffp-contract=off`),
+  `make -C src clean` and `make`, each rc 0, with the generated `src/Makefile` naming the new object. The
+  program compared byte by byte with the gated copy's: 28 bytes differ, read one by one: 20 in the build id
+  note, 5 in the code and 3 in the text, each a digit of the build's date and clock time. One start off screen
+  on a private display: the program reports the commit `792dcb295` and holds the proc of the options form.
+
+### What the driver learned
+
+- **A repair of a pass every connected move goes through is read by a DIFFERENTIAL probe on the tree's own
+  sheets before it is believed**: the same moves in the tree before and after, every step compared. The
+  repair's own suite was green while two kinds of move were refused that the tree before made. The probes are kept with the batch's records.
+- **A cure that grows is turned back to the smallest change that meets the item**, and the older fault it
+  wanted to cure beside becomes a card with the instruments: the first try at curing an older slant inside
+  the item made a serious fault.
+- **A patch that arrives while a join check runs**: the driver's own check is stopped by its task, the patch
+  is applied when nothing runs in the copy, and the whole join check is run again on the new build.
+- **"Every object file is the same" is asked with the clock pinned**: an object that holds the date and the
+  time of its build differs between two builds whatever the flags.
