@@ -40,11 +40,13 @@ The plan doc holds the codebase analysis and implementation phasing.
   was started in>`; `# executable: <the real file the program runs from>`; `# version:
   <version> commit <word>`. The executable line is the kernel's answer on Linux (through a
   symbolic link, a bare name found on PATH, a relative path); everything after `# executable: `
-  up to the line's end is the path, with a line end in it written as `\n` or `\r` and a space
-  after a last backslash. The word after `commit` is the one recorded when the program was
-  linked: the abbreviated commit of the checkout, a `+` after it where tracked files under
-  `src/` differed from it, a text given at the build in `XSCHEM_COMMIT`, or `unknown`. The
-  same word is printed by `xschem --version` and read by `xschem get build_commit`
+  up to the line's end is the path. The folder's line and the two after it are written by
+  `head_comment()`: a line end in the text is written as `\n` or `\r` and a space follows a
+  last backslash, so each stays ONE comment. The word after `commit` is the one recorded when
+  `make` last found a C file or a run-time file of the install list changed: the abbreviated
+  commit of the checkout, a `+` after it where tracked files under `src/` differed from it, a
+  text given at the build in `XSCHEM_COMMIT`, or `unknown`. The same word is printed by
+  `xschem --version`, shown by Help > `About XSCHEM` and read by `xschem get build_commit`
   (issue 2391, `doc/claude/issues/2391-*.md`).
 
 ## 2. What gets logged — replayable actions

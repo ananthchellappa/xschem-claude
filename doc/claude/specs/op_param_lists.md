@@ -1024,7 +1024,8 @@ recorded here so it is not "corrected" later.
 new `src/rdw.tcl`, with menu label **Results Display Window**. ⚠ Adding a new
 `src/*.tcl` obliges an install **and** an uninstall line in `src/Makefile.in`
 and a `./configure` re-run — CLAUDE.md's issue 0424 trap; verify with
-`grep -c rdw.tcl src/Makefile`, expect 2.
+`grep -c rdw.tcl src/Makefile`, expect 3 (2 until issue 2391 added the `SHARES`
+line that names every shipped file once more).
 
 **B2. The window.** A singleton toplevel: a scrollable, selectable, read-only
 text pane on the left; a button column on the right. Newest dump on **top**,
@@ -3155,7 +3156,8 @@ Still open:
    its subset**, silently and plausibly.
 2. **A new `src/*.tcl` needs two `Makefile.in` lines and a `./configure` re-run.**
    In-tree it works either way; installed, the binary segfaults at startup
-   (issue 0424). `grep -c rdw.tcl src/Makefile` must be 2.
+   (issue 0424). `grep -c rdw.tcl src/Makefile` must be 3 (the `SHARES` line of
+   issue 2391, the install line, the uninstall line).
 3. **`show`'s catalogue is a superset of the savable set** (§3.2). Prune by
    `dims=0`, never trust the names.
 4. **Over-emission destroys the raw.** R5: good cards plus one bogus card give a

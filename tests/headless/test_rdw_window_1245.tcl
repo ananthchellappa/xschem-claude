@@ -17,8 +17,9 @@
 #     context  rdw::header  rdw::sim  rdw::dump_devpath  rdw::dump  rdw::status
 #     Tk       rdw::have_tk  open  close  build  push  render_pane  set_list
 #              rdw::inert   rdw::palette  rdw::color
-#   src/Makefile.in — rdw.tcl in /local/install_shares (ONE list, TWO generated
-#              lines: the issue 0424 receipt, `grep -c rdw.tcl src/Makefile` 0->2)
+#   src/Makefile.in — rdw.tcl in /local/install_shares (ONE list; an install
+#              line and an uninstall line generated from it: the issue 0424
+#              receipt; since issue 2391 also the SHARES line, row M1)
 #   src/xschem.tcl — the bare `source $XSCHEM_SHAREDIR/rdw.tcl` and the ONE
 #              main-menubar Tools entry "Results Display Window".
 #
@@ -583,13 +584,14 @@ check {S0 CONTROL the machinery B3 builds on is live: the ONE dispatch, the ONE 
 # RED before B3: M1 M2.  GREEN before B3: M3.
 
 set M_MK [rw_slurp $RW_MK]
-set M_INST 0 ; set M_RM 0 ; set M_LINES 0
+set M_INST 0 ; set M_RM 0 ; set M_LIST 0 ; set M_LINES 0
 foreach l [split $M_MK "\n"] {
   if {[rw_has $l {install -f rdw.tcl}]} { incr M_INST }
   if {[rw_has $l {rm "$(XSHAREDIR)"/rdw.tcl}]} { incr M_RM }
+  if {[string match {SHARES =*} $l] && [rw_has $l { rdw.tcl }]} { incr M_LIST }
   if {[rw_has $l {rdw.tcl}]} { incr M_LINES }
 }
-## ⚠ THE THIRD LEG COUNTS *LINES*, WHICH IS WHAT `grep -c` COUNTS, AND THIS
+## ⚠ THE LAST LEG COUNTS *LINES*, WHICH IS WHAT `grep -c` COUNTS, AND THIS
 ## ROW USED TO COUNT SUBSTRING OCCURRENCES AND WAS UNSATISFIABLE BY ANY
 ## CORRECT MAKEFILE. Measured 2026-09-03 on the generated src/Makefile:
 ##   $(SCCBOX) install -f rdw.tcl  "$(XSHAREDIR)"/rdw.tcl
@@ -598,12 +600,17 @@ foreach l [split $M_MK "\n"] {
 ## every shipped helper appears THREE times as a substring and on TWO lines --
 ## op_param_lists.tcl (B2's, landed) and results.tcl measure 3 and 2 likewise.
 ## `grep -c rdw.tcl src/Makefile` -- the receipt CLAUDE.md and the item brief
-## both name -- is 2 because grep counts matching LINES. The first two legs
-## already pin WHICH two lines, so "2" cannot be reached by two install lines
-## and no uninstall line, which is the whole point of asserting by name.
-check {M1 the 0424 receipt, by NAME not by count: src/Makefile carries exactly one generated install line for rdw.tcl and exactly one uninstall line, so grep -c is 2 for the right reason} \
-  [list $M_INST $M_RM $M_LINES] \
-  {1 1 2}
+## both name -- counts matching LINES. The first legs pin WHICH lines, so the
+## count cannot be reached by two install lines and no uninstall line, which
+## is the whole point of asserting by name.
+## SINCE ISSUE 2391 THERE IS A THIRD LINE: the same install list is also
+## written once as `SHARES = ...`, which the rule of build_commit.o reads so
+## that an edit of a shipped run-time file makes the commit word again. The
+## two lines above it in this comment are the 2026-09-03 measurement; the
+## third leg below pins the SHARES line by name and the last leg is the sum.
+check {M1 the 0424 receipt, by NAME not by count: src/Makefile carries exactly one generated install line for rdw.tcl, exactly one uninstall line and the one SHARES line that names it, so grep -c is 3 for the right reason} \
+  [list $M_INST $M_RM $M_LIST $M_LINES] \
+  {1 1 1 3}
 
 ## The Tools entry is found BY LABEL, never by index — every suite in this tree
 ## that reads the main menubar does the same (test_lib_manager_launch:52,

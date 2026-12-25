@@ -11109,12 +11109,13 @@ startup_quiz::add log-head-names-program-and-commit {
   why {After the lines for the command and the folder the head holds `# executable:` with
        the real file the program ran from (a link, a bare name and a relative path are
        resolved) and `# version:` with the version and the commit recorded at the build; a +
-       after the commit says the sources differed from it. xschem --version and `xschem get
-       build_commit` say the same (issue 2391).}
+       after the commit says the sources differed from it. xschem --version, Help > About
+       XSCHEM and `xschem get build_commit` say the same (issue 2391).}
   proof {[P_has src/util.c {head_comment(actionlog_fp, "executable"}]
          && [P_has src/util.c {head_comment(actionlog_fp, "version"}]
          && [P_has src/scheduler.c {argv[2], "build_commit"}]
-         && [P_has src/actions.c {Built from commit}]}
+         && [P_has src/actions.c {Built from commit}]
+         && [P_body ::about {Built from commit [xschem get build_commit]}]}
 }
 
 # issue 2368: the editor asked for again for another text says which text it shows.

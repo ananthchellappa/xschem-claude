@@ -9,9 +9,14 @@ and `dcases`).
 Functions and procs changed or added: `snapshot_launch_line()`, `program_file()` (new),
 `head_comment()` (new), `init_action_log()` (`src/util.c`); `xschem_build_commit()` (new,
 `src/build_commit.c`); `print_version()` (`src/actions.c`); the `get` branch of `xschem()`
-(`src/scheduler.c`: the word `build_commit`). New files: `src/build_commit.c`,
-`src/build_commit.sh`. Build: `src/Makefile.in` (the rule `build_commit.o`, the link line), the
-two project files under `XSchemWin/`.
+(`src/scheduler.c`: the word `build_commit`); the proc `about` (`src/xschem.tcl`). New files:
+`src/build_commit.c`, `src/build_commit.sh`. Build: `src/Makefile.in` (the rule
+`build_commit.o`, the list `SHARES`, the link line), the two project files under `XSchemWin/`.
+
+This receipt describes the last state. Two commits carry the change: the first (the two lines,
+the path, the word at a link) and a second one after the first was read (the word also moves
+with the run-time files; the folder's line; a script that only reads the checkout; Help >
+`About XSCHEM`). The sections below say where the second changed the first.
 
 ## What was asked
 
@@ -39,6 +44,11 @@ batch."
 <version> commit <word>`, each through `head_comment()`, which writes a line end as `\n` or `\r`
 and puts a space after a last backslash: ONE Tcl comment whatever the text holds.
 
+**The folder's line** (the second commit): `# cwd:` goes through `head_comment()` too. It was
+written raw, and a start in a folder whose name holds a line end left the rest of the name on
+a line of its own: measured on the first commit, the log given again set a variable and made a
+file in the folder it was given in. A plain name gives the same bytes as before.
+
 **The path** (`program_file()`): on Linux `readlink("/proc/self/exe")`; where that is not there,
 `argv[0]` as started (kept by `snapshot_launch_line()`), a bare name looked up on the PATH, then
 `realpath()`; on Windows `argv[0]` as started. `src/util.c` asks for POSIX of 2008 at its head,
@@ -46,19 +56,26 @@ the way `src/save.c` does: the build's own feature level declares neither `readl
 `realpath()` (the first make stopped there).
 
 **The commit** (`src/build_commit.c`, `src/build_commit.sh`, the rule in `src/Makefile.in`):
-`build_commit.o` is not in `OBJ`; it depends on `build_commit.c`, `build_commit.sh` and every
-object of `OBJ`, and the link names it. So it is compiled again exactly when another object was
-compiled again, with `-DXSCHEM_COMMIT` set to the one word the script prints: the text given in
-`XSCHEM_COMMIT` (the environment or the make command line, which make hands on to the command),
-else `git rev-parse --short HEAD` with a `+` where `git diff --quiet HEAD -- .` in `src/` says
-tracked files differ, else `unknown` (no git, no checkout, or `src/xschem.h` not tracked where
-the folder lies). The script always ends with status 0 and lets only letters, digits and
+`build_commit.o` is not in `OBJ`; it depends on `build_commit.c`, `build_commit.sh`, every
+object of `OBJ` and (the second commit) every run-time file of the install list, which
+`src/Makefile.in` now also prints as the make variable `SHARES` from the one list it holds
+(a plain variable and a plain list of files: the file had no construct of one make alone and
+has none now). The link names the object. So it is compiled again when another object was
+compiled again or a Tcl file (or another file of that list) changed, with `-DXSCHEM_COMMIT`
+set to the one word the script prints: the text given in `XSCHEM_COMMIT` (the environment or
+the make command line, which make hands on to the command), else `git rev-parse --short HEAD`
+with a `+` where `git status --porcelain --untracked-files=no -- .` in `src/` names a tracked
+file, else `unknown` (no git, no checkout, or `src/xschem.h` not tracked where the folder
+lies). The script asks git with `GIT_OPTIONAL_LOCKS=0`. The first commit asked `git diff
+--quiet HEAD`, which WROTE git's index where a file's time had changed and its bytes had not,
+also with that setting (measured); `git status` with the setting writes nothing. The script always ends with status 0 and lets only letters, digits and
 `. _ + -` through, at most 40. `build_commit.c` reads no header and falls back to `unknown`
 where no word is handed over: the CMake build (it globs `src/*.c`) and the two Windows project
 files (the new file is listed in both) say `unknown`.
 
 **The same from the program**: `print_version()` prints `Built from commit <word>` on a line of
-its own after the version's; `xschem get build_commit` answers the word.
+its own after the version's; `xschem get build_commit` answers the word; Help > `About XSCHEM`
+shows `Built from commit <word>` under the version (the second commit).
 
 ## Measured about the build
 
@@ -114,8 +131,9 @@ Mutants, each built and run alone, then the source put back and the suite green 
 
 ## Decisions that are the user's
 
-1. The word moves at a link (when C is compiled), not at every make and not when only a Tcl
-   file changed (issue file, Open 1; the other way costs `make -q` answering 1 after a Tcl edit).
+1. The word moves when C is compiled AND when a run-time file of the install list changed
+   (the second commit; issue file, Open 1): after a Tcl edit `make -q -C src` answers 1 until
+   a `make`. The first commit moved it at a link only.
 2. The commit on a line of its own in the version option, the first line as it was (Open 2).
 3. The mark looks at tracked files under `src/` alone (Open 3).
 4. The name of the script's word: `xschem get build_commit`, beside `build_date`.
@@ -129,10 +147,7 @@ Mutants, each built and run alone, then the source put back and the suite green 
 
 ## Met beside the item (not changed)
 
-- The folder's line `# cwd:` is written raw: a line end in the folder's name would end the
-  comment and the rest of the name would run at a replay (the launch line and the two new lines
-  escape it). To see it: start xschem with a session log in a folder whose name holds a line
-  end and read the third line of the log.
+- (Cured by the second commit.) The folder's line `# cwd:` was written raw.
 - The Windows project files do not list `src/vcd_read.c`, which `src/Makefile.in` compiles.
   To see it: `/usr/bin/grep -c vcd_read XSchemWin/*.vcxproj`.
 

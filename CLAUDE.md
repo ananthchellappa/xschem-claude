@@ -45,7 +45,10 @@ cd src && ./xschem   # run directly from the source tree, no install needed
   never notices a stale `Makefile`. In-tree the miss is invisible; installed, `xschem.tcl`
   sources a file `make install` never shipped and the binary segfaults at startup
   (exit 139; issues 0423, 0424). Verify with `/usr/bin/grep -c <newfile> src/Makefile`:
-  expect 2, an install and an uninstall line.
+  expect 3: the `SHARES` list, an install and an uninstall line.
+- **After an edit of a file `make install` ships from `src/` (a Tcl file), `make -q -C src`
+  answers 1 until a `make`** (one compile and the link, so that the program names the commit
+  it runs from; issue 2391); the suites need no make for a Tcl edit.
 - Concurrent `make` is unmeasured; nothing here declares it safe.
 
 ### Generated parsers (do not hand-edit the .c)

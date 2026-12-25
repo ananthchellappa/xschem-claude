@@ -4,8 +4,8 @@
 
 A session log found later now says which xschem wrote it: two comment lines after the folder's
 line name the real file the program ran from and the version with the commit recorded when the
-program was built. `xschem --version` prints the same commit, and a script reads it with
-`xschem get build_commit`. Suite: `tests/headless/test_log_head_names_program_and_commit_2391.tcl`
+program was built. `xschem --version` and Help > `About XSCHEM` show the same commit, and a
+script reads it with `xschem get build_commit`. Suite: `tests/headless/test_log_head_names_program_and_commit_2391.tcl`
 (registered, both lists).
 
 ## What was asked
@@ -21,7 +21,7 @@ a relative path name something else than the file that runs. The program knew it
 ## What it does now
 
 **The head.** Five comment lines, in this order (the last two are new; the first three are
-written as they were):
+written as they were, but for a folder's name that holds a line end, below):
 
     # xschem action log
     # launch: xschem --logdir logs bench.sch
@@ -42,6 +42,12 @@ is known the line says `unknown`.
   looked up on the PATH the way a shell does, then resolved by `realpath()`.
 - On Windows: the name as the program was started, not resolved.
 
+**The folder's line** (`# cwd:`) is written the same way now. It was written raw: started in a
+folder whose name holds a line end, the log's third line ended there and the rest of the name
+stood on a line of its own, where it RAN as a command when the log was given again. Now the
+line end is written as `\n` inside the one comment. A folder's name with no line end and no
+backslash at its end gives the same line as before.
+
 **The version line** holds the version and, after the word `commit`, ONE word recorded when the
 program was built:
 
@@ -53,13 +59,23 @@ program was built:
 | `unknown` | the source was no git checkout, git was not there, or the build hands no word over |
 
 **When the word moves.** The word is taken by `src/build_commit.sh` when `src/Makefile` makes
-`build_commit.o`, and that object is made again whenever another object of the program was
-compiled again: so the word is the one of the last make that compiled something and linked the
-program. A make that finds nothing to do takes no word and runs nothing (`make -q -C src`
-answers 0 on a built tree, as before). So a commit that changes only papers, tests or Tcl files
-leaves the older commit in the program; and source changes that were built before they were
-committed leave `<the commit before>+` in it. To take the word anew without compiling anything
-else: remove `src/build_commit.o` and run `make`.
+`build_commit.o`. That object is made again whenever another object of the program was
+compiled again, and whenever a run-time file that `make install` ships from `src/` changed:
+the Tcl files, the awk scripts, the key and menu tables, the help texts (the install list of
+`src/Makefile.in`; the rule reads that list, there is no second one). So after a pull or an
+edit that changes only Tcl, `make` compiles `build_commit.c` alone, links, and the program
+names the commit it now runs from; with an edit that is not committed the word carries the
+`+`. A make that finds nothing to do takes no word and runs nothing: `make -q -C src` answers
+0 on a built tree. The cost: after an edit of a Tcl file `make -q -C src` answers 1 until a
+`make` is run (the program itself is as it was; the suites need no make for a Tcl edit).
+A commit that changes no file under `src/` leaves the older commit in the program, and source
+changes that were built before they were committed leave `<the commit before>+` in it. To
+take the word anew without any change: remove `src/build_commit.o` and run `make`.
+
+The script only reads the checkout: it asks git with `GIT_OPTIONAL_LOCKS=0` and through `git
+status`, which then takes no lock and does not write git's index (a `git diff` would write it
+where a file's time changed and its bytes did not). With a lock file of another git command
+standing in the checkout the word still comes out and the lock file stands.
 
 **A word given from outside.** `XSCHEM_COMMIT=<text> make` (the environment) or `make
 XSCHEM_COMMIT=<text>` (the make command line) puts that text in place of what git says: for a
@@ -85,6 +101,7 @@ compiler is given one clock (`SOURCE_DATE_EPOCH`).
 
 The first line is as it was (a script that reads it finds what it found). In a script:
 `xschem get version` answers `3.4.8RC` as before, `xschem get build_commit` answers the word.
+Help > `About XSCHEM` shows `Built from commit <word>` on a line under the version.
 
 **The other builds.** The CMake build compiles every `src/*.c`, so it compiles
 `build_commit.c` and hands it no word: `unknown`. The two Windows project files under
@@ -92,14 +109,15 @@ The first line is as it was (a script that reads it finds what it found). In a s
 
 ## Limits
 
-1. **The word is the commit of the last link, not of the checkout as it is now.** After a
-   commit, a checkout or a pull that changes no C file the program is not linked again and names
-   the commit of its last link. The Tcl files beside the program (`src/xschem.tcl` and the
-   others) are read at every start: after a change of only those the program runs the new Tcl
-   and still names the older commit.
-2. **The mark looks at tracked files under `src/` only**, at the moment of the link: a changed
-   paper, test or library symbol sets no mark; a file that is not tracked sets none; a change
-   made after the link sets none until the next link.
+1. **The word is the commit of the last make that found something of the program changed, not
+   of the checkout as it is now.** After a pull or an edit of a C file or of a run-time file of
+   the install list, the word is the older one until `make` is run. After a commit that changes
+   no file under `src/` (papers, tests, library symbols) no make has anything to do and the
+   program names the older commit. The symbols under `src/systemlib/` and the files of `utils/`
+   are installed by folder and are not in the list: a change of only those moves no word.
+2. **The mark looks at tracked files under `src/` only**, at the moment `build_commit.o` is
+   made: a changed paper, test or library symbol sets no mark; a file that is not tracked sets
+   none; a change made after that sets none until the next make that has something to do.
 3. **A source folder that lies inside another git checkout** (an unpacked archive inside a
    packager's repository) says `unknown` unless that repository tracks `src/xschem.h` at this
    place; if it does, the word is that repository's commit.
@@ -108,20 +126,20 @@ The first line is as it was (a script that reads it finds what it found). In a s
    after it, the kernel's own words).
 5. **Windows and unix without `/proc/self/exe`** get what the list above says; neither was
    built or run here.
-6. The path and the folder are written in the bytes the system gives, like the folder's line
-   above them; the folder's line and the launch line are written as before (a line end in the
-   FOLDER's name is not escaped there: not changed here).
-7. Help > `About XSCHEM` shows the version as before, without the commit.
+6. The path and the folder are written in the bytes the system gives. The launch line is
+   written as before.
+7. An installed program names the word of its build; `build_commit.sh` is not installed.
 8. A log written before this change has three head lines; it is read and given again as before
    (the head is comments; nothing reads the new lines back).
 
 ## Open
 
-1. **Should the word also move when only a Tcl file under `src/` changed?** Today it moves when
-   C is compiled (Limit 1). One more dependency in the rule would make `make` take the word anew
-   after a change of a Tcl file; then `make -q -C src` answers 1 after such a change until a
-   make is run. Not built: the checks that ask "is the tree built" would say no after every Tcl
-   edit.
+1. **The word also moves when only a run-time file under `src/` changed** (built so: a pull of
+   Tcl alone followed by `make` otherwise left the older commit in the program and in every
+   log's head, and nothing said so). Its cost: `make -q -C src` answers 1 after an edit of a
+   Tcl file until a `make` is run, so a check that asks "is the tree built" says no there. The
+   other way: the word moves only when C is compiled; `make -q` then stays 0 after a Tcl edit
+   and the program names an older commit than the Tcl it runs.
 2. **The place of the commit in the version option**: a line of its own after the version's
    (`Built from commit <word>`), the first line unchanged. The other way: on the first line.
 3. **The mark's reach**: tracked files under `src/` (what the program is compiled from and
@@ -138,16 +156,24 @@ second xschem with a session log of its own; no row holds a commit, only the for
 - **P1 to P3**: started through a symbolic link, by a bare name on a PATH of the row's own, by
   a relative path: the real file. **P4, P5**: the file in a folder whose name holds a space and
   a brace; in a folder whose name holds a line end and under a name that ends in a backslash.
+- **F1, F2**: started IN a folder whose name holds a line end and a command after it: the
+  folder's line is one comment; the log given again sets nothing and makes no file. (H2 holds
+  the folder's line of a plain name byte for byte.)
 - **V1 to V3**: the version line equals what the script reads and what the version option
   prints; the first line of the version option is as it was; the word's alphabet.
 - **S1 to S7**: the word `build_commit.sh` prints: in this tree; where there is no tracked
   source; with no git on the PATH; given from outside; in a checkout of the row's own with
   nothing changed, a tracked file changed outside the folder, a file that is not tracked, a
-  tracked file changed in the folder.
-- **B0 to B6**: the rule of `src/Makefile`, word for word, run in the suite's own folder over
-  the tree's objects with a text given (on the make command line; in the environment): the
-  same bytes twice; the text in the log's head, in the script's answer, in the version option;
-  asked right after the build, make finds nothing to do.
+  tracked file changed in the folder. **S8, S9**: git's index is the same file after the
+  script where a tracked file's time changed and its bytes did not; with a lock file standing
+  the word comes out and the lock file stands.
+- **B0 to B7**: the rule of `src/Makefile`, word for word, run in the suite's own folder over
+  the tree's objects and run-time files with a text given (on the make command line; in the
+  environment): the same bytes twice; the text in the log's head, in the script's answer, in
+  the version option; asked right after the build, make finds nothing to do; after a run-time
+  file of the install list changed, make compiles `build_commit.c` alone and links.
+- **A1** (the display): Help > `About XSCHEM` shows the commit under the version, its Close
+  button on the screen.
 - **R1, R2**: a log given again in a fresh xschem ends where its session ended; nothing of a
   folder's name runs. **L1**: the suite's own session log (the arm with a session log).
 
@@ -161,6 +187,6 @@ stand-in for `xschem_build_commit()`.
 
 - `doc/claude/specs/action_logging.md`, section 1: the head's lines.
 - `init_action_log()`, `program_file()`, `head_comment()` (`src/util.c`); `xschem_build_commit()`
-  (`src/build_commit.c`); `src/build_commit.sh`; the rule `build_commit.o` in `src/Makefile.in`;
-  `print_version()` (`src/actions.c`); the word `build_commit` of `xschem get`
-  (`src/scheduler.c`).
+  (`src/build_commit.c`); `src/build_commit.sh`; the rule `build_commit.o` and the list
+  `SHARES` in `src/Makefile.in`; `print_version()` (`src/actions.c`); the word `build_commit`
+  of `xschem get` (`src/scheduler.c`); the proc `about` (`src/xschem.tcl`).

@@ -15573,6 +15573,9 @@ proc about {} {
   wm title .about {About XSCHEM}
   wm transient .about [xschem get topwindow]
   label .about.xschem -text "XSCHEM V[xschem get version]" -font {Sans 24 bold}
+  ## issue 2391: the commit the program was built from, under the version (the word the
+  ## version option prints and the head of a session log holds)
+  label .about.commit -text "Built from commit [xschem get build_commit]"
   label .about.descr -text "Schematic editor / netlister for VHDL, Verilog, SPICE, tEDAx"
   button .about.link -text {http://repo.hu/projects/xschem} -font Underline-Font -fg blue -relief flat
   button .about.link2 -text {https://github.com/StefanSchippers/xschem} -font Underline-Font -fg blue -relief flat
@@ -15583,6 +15586,7 @@ proc about {} {
  not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE\n"
   button .about.close -text Close -command {destroy .about} -font {Sans 18}
   pack .about.xschem
+  pack .about.commit
   pack .about.link
   pack .about.link2
   pack .about.link3

@@ -491,7 +491,11 @@ void init_action_log(void)
   if(launch_line) fprintf(actionlog_fp, "# launch: %s\n", launch_line);
   {
     char cwdbuf[PATH_MAX];
-    if(getcwd(cwdbuf, sizeof(cwdbuf))) fprintf(actionlog_fp, "# cwd: %s\n", cwdbuf);
+    /* issue 2391: through head_comment() like the two lines after it: a line end in the
+     * folder's name stays inside the comment (written raw, the rest of the name RAN when the
+     * log was given again). A name with no line end and no backslash at its end is written
+     * as it always was. */
+    if(getcwd(cwdbuf, sizeof(cwdbuf))) head_comment(actionlog_fp, "cwd", cwdbuf);
   }
   /* issue 2391: which program wrote this log, and what it was built from: the file it runs from
    * (program_file()) and the version with the commit recorded at its build

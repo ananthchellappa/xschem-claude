@@ -9,13 +9,20 @@
 #   - else (no git, no checkout, this folder not tracked in it) the word `unknown`.
 # Whatever the text, only letters, digits and . _ + - come out (anything else becomes _), and
 # no more than 40 characters: the word goes into a C string and into a comment of the session log.
+# git is only asked: it takes no lock in the repository and does not write its index
+# (GIT_OPTIONAL_LOCKS=0), so a build never stands in the way of a git command of the person's.
 t=${XSCHEM_COMMIT-}
 if [ -z "$t" ]; then
   t=unknown
+  GIT_OPTIONAL_LOCKS=0
+  export GIT_OPTIONAL_LOCKS
   if git ls-files --error-unmatch xschem.h >/dev/null 2>&1; then
     h=$(git rev-parse --short HEAD 2>/dev/null) || h=
     if [ -n "$h" ]; then
-      if git diff --quiet HEAD -- . >/dev/null 2>&1; then t=$h; else t=$h+; fi
+      # `git status` only reads (it honours the setting above); `git diff` would write the
+      # index where a file's time changed and its bytes did not
+      s=$(git status --porcelain --untracked-files=no -- . 2>/dev/null) || s=failed
+      if [ -z "$s" ]; then t=$h; else t=$h+; fi
     fi
   fi
 fi

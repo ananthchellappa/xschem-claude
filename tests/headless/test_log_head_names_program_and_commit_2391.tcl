@@ -17,15 +17,23 @@
 #          relative path: the real file
 #   P4 P5  the real file in a folder whose name holds a space and a brace; in a folder whose
 #          name holds a line end and under a name that ends in a backslash: one comment line
+#   F1 F2  started IN a folder whose name holds a line end and a command after it: the folder's
+#          line is one comment, and the log given again runs nothing of the name
 #   V1-V3  the version line equals what the script reads and what the version option prints;
 #          the first line of the version option is as it was; the word's alphabet
 #   S1-S7  the word build_commit.sh prints: in this tree; in a folder that is no checkout; with
 #          no git on the PATH; given from outside; in a checkout of the row's own with nothing
 #          changed, with a tracked file changed outside the folder, with a file that is not
 #          tracked, with a tracked file changed in the folder (the mark)
-#   B0-B6  the rule of src/Makefile, run in this suite's folder with a text given from outside:
+#   S8 S9  the script only reads the checkout: git's index is the same file after it where a
+#          tracked file's time changed and its bytes did not; with a lock file standing in
+#          the checkout the word comes out and the lock file stands
+#   B0-B7  the rule of src/Makefile, run in this suite's folder with a text given from outside:
 #          the same bytes twice; the text in the log's head, in the version option, in the
-#          script's answer; make finds nothing to do right after the build
+#          script's answer; make finds nothing to do right after the build; a run-time file
+#          of the install list changed: make has one thing to compile, and the link
+#   A1     Help > About XSCHEM shows the commit under the version (the display; a `skip:`
+#          where there is none)
 #   R1 R2  a log given again in a fresh xschem ends where its session ended; nothing of a
 #          folder's name is carried out
 #   L1     this xschem's own session log (the arm with a session log; a `skip:` elsewhere)
@@ -43,6 +51,7 @@ set ::autosave_backup 0
 set here [file normalize [file dirname [info script]]]
 set repo [file normalize [file join $here .. ..]]
 set scratch [test_scratch log_head_2391]
+set GUI [expr {[info exists ::has_x] && $::has_x && [info commands winfo] ne {}}]
 
 proc wfile {p body} { set f [open $p w]; puts $f $body; close $f }
 proc rbin {p} { set f [open $p r]; fconfigure $f -translation binary; set t [read $f]; close $f; return $t }
@@ -66,9 +75,10 @@ proc loglines {tag} {
 proc logfile {tag} { return [lindex [glob -nocomplain -directory [file join $::scratch $tag logdir] *] 0] }
 # a text given to a fresh interpreter with one command after it: {the command after it ran,
 # the name a folder of this suite would set is there}. A comment runs nothing and ends at its
-# own line's end.
+# own line's end. The interpreter is a safe one: a text that is no comment can set a name
+# there and can open no file.
 proc as_comment {text} {
-  set i [interp create]
+  set i [interp create -safe]
   set rc [catch {$i eval "$text\nset probe_after 1"}]
   set r [list [expr {!$rc && [$i eval {info exists probe_after}]}] [$i eval {info exists T_INJECTED}]]
   interp delete $i
@@ -199,6 +209,16 @@ if {[catch {
     [list [lindex $r 0] [lindex $L5 3] [string match {# version: *} [lindex $L5 4]] [as_comment [join [lrange $L5 0 4] \n]]] \
     [list 0 "# executable: [string map [list \n {\n}] $nl] " 1 {1 0}]
 
+  # ---- F: the folder's line ----------------------------------------------------------------
+  # the name's second line is a command that would leave a file in the folder a log is given
+  # again in, and set a name
+  set cwdF [file join $SCRATCH "cw\nclose \[open MARK2391 w\] ; set T_INJECTED 1 ;#"] ; file mkdir $cwdF
+  set r [child f1 $cwdF $XS]
+  set LF [loglines f1]
+  check "R2391-F1 started in a folder whose name holds a line end and a command after it: the folder's line is one line, the line end written as two characters, and the executable's line follows it; the head runs nothing (the end; the third line; the fourth line's first word; the head as a comment)" \
+    [list [lindex $r 0] [lindex $LF 2] [lindex [split [lindex $LF 3] :] 0] [as_comment [join [lrange $LF 0 4] \n]]] \
+    [list 0 "# cwd: [string map [list \n {\n}] $cwdF]" {# executable} {1 0}]
+
   # ---- V: the version and the commit, in three places ---------------------------------------
   set vl [version_lines $XS]
   check "R2391-V1 the version line of the log holds what a script reads: `xschem get version` and `xschem get build_commit` (the line; neither answer is empty)" \
@@ -245,10 +265,11 @@ if {[catch {
   if {$GIT ne {}} {
     set top [file join $SCRATCH gitrepo] ; set gsrc [file join $top src] ; file mkdir $gsrc
     wfile [file join $gsrc xschem.h] "/* a header of this row's own */"
+    wfile [file join $gsrc other.h] "/* a second header of this row's own */"
     wfile [file join $top README] "a paper of this row's own"
     set made [expr {![catch {
       exec $GIT -C $top init -q 2>@1
-      exec $GIT -C $top add src/xschem.h README 2>@1
+      exec $GIT -C $top add src/xschem.h src/other.h README 2>@1
       exec $GIT -C $top -c user.name=row -c user.email=row@example.invalid commit -q -m one 2>@1
     } giterr]}]
     if {$made} {
@@ -263,11 +284,28 @@ if {[catch {
       wfile [file join $gsrc xschem.h] "/* the header, changed */"
       check "R2391-S6 the same checkout with a tracked file of the folder changed: the mark after the commit" \
         [commit_word $gsrc $SH {XSCHEM_COMMIT=}] "$gh+"
+      # the changed header written again as it was committed, and a second tracked file's time
+      # moved: times changed and no byte did, where a git command that tidies its index
+      # would write the index now
+      set idx [file join $top .git index]
+      wfile [file join $gsrc xschem.h] "/* a header of this row's own */"
+      file mtime [file join $gsrc other.h] [expr {[file mtime [file join $gsrc other.h]] - 86400}]
+      set i0 [rbin $idx]
+      set w8 [commit_word $gsrc $SH {XSCHEM_COMMIT=}]
+      check "R2391-S8 the script only reads the checkout: where a tracked file's time changed and its bytes did not, git's index is the same file after the script (the word; the index as it was)" \
+        [list $w8 [expr {[rbin $idx] eq $i0}]] [list $gh 1]
+      set lk [file join $top .git index.lock]
+      wfile $lk "held by another"
+      file mtime [file join $gsrc other.h] [expr {[file mtime [file join $gsrc other.h]] - 86400}]
+      set i1 [rbin $idx]
+      set w9 [commit_word $gsrc $SH {XSCHEM_COMMIT=}]
+      check "R2391-S9 with a lock file standing in the checkout the script prints the word and the lock file stands as it stood (the word; the lock file's text; the index as it was)" \
+        [list $w9 [string trim [rbin $lk]] [expr {[rbin $idx] eq $i1}]] [list $gh {held by another} 1]
     } else {
-      puts "skip: R2391-S5 R2391-S6 a checkout of this row's own could not be made ($giterr)"
+      puts "skip: R2391-S5 R2391-S6 R2391-S8 R2391-S9 a checkout of this row's own could not be made ($giterr)"
     }
   } else {
-    puts "skip: R2391-S5 R2391-S6 no git on the PATH"
+    puts "skip: R2391-S5 R2391-S6 R2391-S8 R2391-S9 no git on the PATH"
   }
   check "R2391-S7 the script is one that the build can run: it is there and ends with status 0 where it is given nothing (the file; the status)" \
     [list [file exists $SH] [catch {exec sh -c {cd "$1" && sh "$2" >/dev/null} sh $nogit $SH}]] [list 1 0]
@@ -280,27 +318,38 @@ if {[catch {
   } elseif {$MAKE eq {}} { set why "no make on the PATH"
   } elseif {[regexp {\s} $repo]} { set why "the tree's path holds white space" }
   if {$why ne {}} {
-    puts "skip: R2391-B0 R2391-B1 R2391-B2 R2391-B3 R2391-B4 R2391-B5 R2391-B6 the rule could not be run: $why"
+    puts "skip: R2391-B0 R2391-B1 R2391-B2 R2391-B3 R2391-B4 R2391-B5 R2391-B6 R2391-B7 the rule could not be run: $why"
   } else {
     set mk [split [rbin $MK] \n]
     set k [lsearch -glob $mk {build_commit.o:*}]
-    set rule {} ; set recipe {} ; set objs {}
+    set rule {} ; set recipe {} ; set objs {} ; set shares {}
     if {$k >= 0} { set rule [lindex $mk $k] ; set recipe [lindex $mk [expr {$k + 1}]] }
     foreach l $mk { if {[regexp {^OBJ = (.*)$} $l -> o]} { foreach x $o { lappend objs [file join $repo src $x] } } }
+    foreach l $mk { if {[regexp {^SHARES = (.*)$} $l -> o]} { set shares $o } }
     set missing 0 ; foreach x $objs { if {![file exists $x]} { incr missing } }
-    check "R2391-B0 src/Makefile holds the rule: build_commit.o is made after the program's objects, by a command that asks build_commit.sh (the rule is there; its command names the script; the link names the object)" \
+    check "R2391-B0 src/Makefile holds the rule: build_commit.o is made after the program's objects and after the run-time files of the install list, by a command that asks build_commit.sh (the rule is there; its command names the script; the link names the object; the rule names the list of run-time files; that list holds xschem.tcl and every file of it is there)" \
       [list [expr {$k >= 0}] [expr {[string first {build_commit.sh} $recipe] >= 0 && [string index $recipe 0] eq "\t"}] \
-            [expr {[lsearch -regexp $mk {^\t\$\(CC\) -o xschem \$\(OBJ\) build_commit\.o }] >= 0}]] [list 1 1 1]
+            [expr {[lsearch -regexp $mk {^\t\$\(CC\) -o xschem \$\(OBJ\) build_commit\.o }] >= 0}] \
+            [expr {[string first {$(SHARES)} $rule] >= 0}] \
+            [expr {[lsearch -exact $shares xschem.tcl] >= 0}] \
+            [llength [lmap x $shares {expr {[file exists [file join $repo src $x]] ? [continue] : $x}}]]] [list 1 1 1 1 1 0]
     if {$k < 0 || ![llength $objs] || $missing} {
-      puts "skip: R2391-B1 R2391-B2 R2391-B3 R2391-B4 R2391-B5 R2391-B6 no rule to run, or the tree's objects are not there ([llength $objs] named, $missing missing)"
+      puts "skip: R2391-B1 R2391-B2 R2391-B3 R2391-B4 R2391-B5 R2391-B6 R2391-B7 no rule to run, or the tree's objects are not there ([llength $objs] named, $missing missing)"
     } else {
       set given given.text-1
       set built {}
       foreach n {1 2} {
         set bd [file join $SCRATCH build$n] ; file mkdir $bd
         file copy [file join $repo src build_commit.c] [file join $repo src build_commit.sh] $bd
-        # the tree's own rule, word for word, over the tree's own objects
-        set mini "include $MC\nOBJ = [join $objs { }]\n$rule\n$recipe\n"
+        # the tree's own rule, word for word, over the tree's own objects and its own run-time
+        # files, but ONE of those, which is a copy in this folder (row B7 changes it)
+        set sh {} ; set mine {}
+        foreach x $shares {
+          if {$mine eq {} && [file exists [file join $repo src $x]]} {
+            set mine [file join $bd runtime_file_2391] ; file copy [file join $repo src $x] $mine ; lappend sh $mine
+          } else { lappend sh [file join $repo src $x] }
+        }
+        set mini "include $MC\nOBJ = [join $objs { }]\nSHARES = [join $sh { }]\n$rule\n$recipe\n"
         append mini "xschem_given: \$(OBJ) build_commit.o\n\t\$(CC) -o xschem_given \$(OBJ) build_commit.o \$(LDFLAGS)\n"
         wfile [file join $bd mini.mk] $mini
         # the first build takes the text from the make command line, the second from the environment
@@ -317,6 +366,18 @@ if {[catch {
       check "R2391-B2 the two builds are the same byte for byte: the object, the linked program" $same [list 1 1]
       check "R2391-B6 the rule runs nothing where everything is built: asked right after the build whether anything is to be made, make answers no (the status of make -q)" \
         [catch {exec env -u XSCHEM_COMMIT $MAKE -q -C $b1 -f mini.mk xschem_given >& /dev/null}] 0
+      # a run-time file of the install list written again (the copy in the second build's folder)
+      set q1 [catch {exec env -u XSCHEM_COMMIT $MAKE -q -C $b2 -f mini.mk xschem_given >& /dev/null}]
+      after 50
+      set rt [file join $b2 runtime_file_2391]
+      if {[file exists $rt]} { wfile $rt "[rbin $rt]\n# a line more" }
+      set q2 [catch {exec env -u XSCHEM_COMMIT $MAKE -q -C $b2 -f mini.mk xschem_given >& /dev/null}]
+      set rm [catch {exec env XSCHEM_COMMIT=$given $MAKE -C $b2 -f mini.mk xschem_given >& [file join $b2 make2.txt]}]
+      set out {} ; catch {set out [split [rbin [file join $b2 make2.txt]] \n]}
+      set q3 [catch {exec env -u XSCHEM_COMMIT $MAKE -q -C $b2 -f mini.mk xschem_given >& /dev/null}]
+      check "R2391-B7 a run-time file of the install list changed: make has something to do, compiles build_commit.c alone and links, and then has nothing to do (make -q before the change; after it; the make's end; the compiles; the links; make -q after the make)" \
+        [list $q1 $q2 $rm [llength [lsearch -all -regexp $out { -c .* -o \S+\.o }]] [llength [lsearch -all -regexp $out { -o xschem_given }]] $q3] \
+        [list 0 1 0 1 1 0]
       set xg [file join $b1 xschem_given]
       set rg [child bg $cwdH $xg]
       set LG [loglines bg]
@@ -344,6 +405,40 @@ leave
   set r2 [child r2 $cwdH $XS {} $again [logfile p5]]
   check "R2391-R2 the log of the program in the folder with a line end in its name, given again: the same end, and nothing of the folder's name ran" \
     $r2 [list 0 [list {door 0} {wires 1} {injected 0}]]
+  set cwdG [file join $SCRATCH cwdG] ; file mkdir $cwdG
+  set r3 [child f2 $cwdG $XS {} $again [logfile f1]]
+  check "R2391-F2 the log of the xschem started in the folder with a line end and a command in its name, given again in a fresh xschem: the same end, no name set, and no file made where it was given (the end and the report; the files of that folder)" \
+    [list $r3 [glob -nocomplain -tails -directory $cwdG *]] [list [list 0 [list {door 0} {wires 1} {injected 0}]] {}]
+
+  # ---- A: Help > About XSCHEM ----------------------------------------------------------------
+  if {!$GUI} {
+    puts "skip: R2391-A1 Help > About XSCHEM is a window (no display)"
+  } else {
+    set hm .menubar.help ; set found 0
+    if {[winfo exists $hm]} {
+      set last [$hm index end]
+      for {set k 0} {$k <= $last} {incr k} {
+        if {![catch {$hm entrycget $k -label} l] && $l eq {About XSCHEM}} { $hm invoke $k ; set found 1 ; break }
+      }
+    }
+    set t0 [clock milliseconds]
+    while {![winfo exists .about.close] || ![winfo ismapped .about.close]} {
+      update ; after 20
+      if {[clock milliseconds] - $t0 > 8000} break
+    }
+    update
+    set got {} ; set under {} ; set inview {}
+    if {[winfo exists .about.commit]} {
+      set got [.about.commit cget -text]
+      set sl [pack slaves .about]
+      set under [expr {[lsearch -exact $sl .about.commit] == [lsearch -exact $sl .about.xschem] + 1}]
+      set inview [expr {[winfo rooty .about.close] >= 0 && [winfo rooty .about.close] + [winfo height .about.close] <= [winfo screenheight .]
+                        && [winfo rootx .about.close] >= 0 && [winfo rootx .about.close] + [winfo width .about.close] <= [winfo screenwidth .]}]
+    }
+    catch {destroy .about} ; update
+    check "R2391-A1 Help > About XSCHEM shows the commit right under the version, the word a script reads, and its Close button is on the screen (the entry was found; the line; its place; the button in view)" \
+      [list $found $got $under $inview] [list 1 "Built from commit $word" 1 1]
+  }
 
   # ---- L: this xschem's own log --------------------------------------------------------------
   set own {} ; catch {set own [xschem get actionlog_filename]}
