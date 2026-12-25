@@ -1348,6 +1348,30 @@ move.c:3671-3672). Don't "unify" them without preserving the domains.
     marks the neighbour's END selected, so the move lays that neighbour as a corner (a jog,
     never a slant; a thick and plain joint there gives the shape an all-plain T gives).
     Before a new pass drags a neighbour's end: ask which way the neighbour leaves the point.
+25. **Every net extraction of a move runs over the move's own wires of no length, and a pin of the sheet need not have a name (issue 2392).**
+    Where a wire is stretched along its own line, `place_moved_wire()` leaves the old record
+    as a leg of no length at the moved pin (item 20), and `check_collapsing_objects()` drops
+    it only AFTER the fluid passes: the passes that call `prepare_netlist_structs(0)` in
+    between (`fluid_shove_connected_wire()` is the first on a pure-axis move with
+    `orthogonal_wiring`) read the nets with that leg on the sheet (seen under gdb with a
+    watchpoint on the wire; `connect_by_kissing()` was not called by the scripted
+    `move_objects <dx> <dy> stretch`, its stubs are the same shape where a door arms them).
+    `touch()` answers yes for a wire of no length and ANY point of its row (§1.2), so in that
+    extraction the leg is one net with every pin of its row inside the same hash square
+    (measured: a pin 112 units away) and, by the same test in `wirecheck()`, with every wire
+    end there (read, not measured): the names a pass reads there can be wider than the
+    copper. With that, a pin rectangle that has no `name=` two units from
+    its named twin on the same row (the symbols of `xschem_library/viewdraw_import` draw every
+    pin so) was handed to `instcheck()` (netlist.c), which gave `strcmp()` the NULL that
+    `my_strdup()` makes of an empty name: signal 11 at any connected move on that folder's
+    seven sheets, and at a plain netlist on three of them. Cured where the NULL was read
+    (`instcheck()`, and the two other readers of a pin's name through `my_strdup()`:
+    `hilight_net_pin_mismatches()`, `net_name()`): a pin with no name is the twin of no pin.
+    NOT cured: `touch()` itself (issue 2392, Open 1). A pass that compares net names read
+    during a move must not take "same name" on a row that holds such a leg for "same copper".
+    Before a new reader of a pin's name, a symbol's type or an instance's name is written:
+    `my_strdup()` gives NULL for an empty value, `my_strdup2()` and `get_tok_value()` do not.
+    Rows: `tests/headless/test_pin_with_no_name_2392.tcl`.
 
 ## 8. Root-cause classes from issues 0079–0111 (name the class before fixing)
 

@@ -6668,7 +6668,11 @@ const char *net_name(int i, int j, int *multip, int hash_prefix_unnamed_net, int
      const char *duplicated_pinname;
      if(k == j) continue;
      duplicated_pinname =  get_tok_value( sym->rect[PINLAYER][k].prop_ptr,"name",0);
-     if(!strcmp(duplicated_pinname , pinname)) {
+     /* issue 2392: a pin with no name= has no twin to take a net from. `pinname` is NULL
+      * for it (my_strdup() frees its destination for an empty source) and strcmp() was handed
+      * that NULL: signal 11 where the pin of an ignored instance, which no pass names, was
+      * asked for its net. It is reported unconnected, as a named pin with no twin is. */
+     if(pinname && !strcmp(duplicated_pinname , pinname)) {
        my_strdup(_ALLOC_ID_, &pinname, duplicated_pinname);
        j = k;
        break;

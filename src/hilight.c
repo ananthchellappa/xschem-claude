@@ -1155,8 +1155,12 @@ void hilight_net_pin_mismatches(void)
       my_strdup(_ALLOC_ID_, &labname,get_tok_value(rct[i].prop_ptr,"name",0));
       my_strdup(_ALLOC_ID_, &lab, expandlabel(labname, &mult));
       my_strdup(_ALLOC_ID_, &netname, net_name(j,i, &mult, 0, 0));
-      dbg(1, "hilight_net_pin_mismatches(): i=%d labname=%s explabname = %s  net = %s\n", i, labname, lab, netname);
-      if(netname && strcmp(lab, netname)) {
+      dbg(1, "hilight_net_pin_mismatches(): i=%d labname=%s explabname = %s  net = %s\n", i,
+          labname ? labname : "", lab ? lab : "", netname ? netname : "");
+      /* issue 2392: a pin with no name= has no name its net could differ from. `lab` is
+       * NULL for it (my_strdup() frees its destination for an empty source), strcmp() was
+       * handed that NULL and the program ended with signal 11. Such a pin is passed over. */
+      if(netname && lab && strcmp(lab, netname)) {
         dbg(1, "hilight_net_pin_mismatches(): hilight: %s\n", netname);
         bus_hilight_hash_lookup(netname, xctx->hilight_color, XINSERT_NOREPLACE);
         if(incr_hi) incr_hilight_color();

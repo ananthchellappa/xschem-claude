@@ -3661,6 +3661,19 @@ on the socket was empty too.
 * **A false statement of the quiz bank is kind `myth`.** `shipped` with `ok false` is refused
   when the bank loads, and the fence then counts one question fewer (rows `A1`, `A2` of
   `test_startup_quiz`).
+* **A row about a death starts the program as a child and reads how it ended; the signal
+  handler EXITS, it is not killed.** `sig_handler()` (main.c) prints `FATAL: signal <n>` and
+  `while editing: <cell>` and calls `exit(1)`: Tcl's `exec` reports `CHILDSTATUS` with status
+  1, not `CHILDKILLED`, so the row reads the child's output for the `FATAL` line (and takes
+  `CHILDKILLED` and status 124 as two more named ends). The child sets `::XSCHEM_TMP_DIR` to
+  a folder of its own WITH a trailing slash (`create_tmpdir()` joins the two words with
+  nothing between): its undo folders and the emergency folder the handler keeps are then
+  under the suite's scratch folder, never in `/tmp`. The child writes what it is about to do
+  to a file before each step, so the row's red names the step (`signal 11 after `device 1
+  one grid right``). Model: `tests/headless/test_pin_with_no_name_2392.tcl`.
+* **`xschem instance_nodemap <n>` begins with the instance's name, and an instance with no
+  name gives a list with one word fewer.** Read the pairs from the end, or drop the first
+  word only where the count is odd; a pin with no name is shown as `--ERROR--`.
 
 ## 5. Registration, gates and flakes
 

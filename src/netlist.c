@@ -1509,8 +1509,25 @@ static int instcheck(int n, int p)
       } else {
         other_pin = get_tok_value(xctx->sym[k].rect[PINLAYER][j].prop_ptr, "name", 0);
       }
-      if(!strcmp(other_pin, pin_name)) {
-        dbg(1, "instcheck: inst %s pin %s(%d) <--> pin %s(%d)\n", inst[n].instname, pin_name, p, other_pin, j);
+      /* ISSUE 2392: A PIN WITH NO NAME HAS NO TWIN. my_strdup() frees its destination for an
+       * empty source, so `pin_name` is NULL for a pin rectangle that carries no name=, and
+       * strcmp() was handed that NULL: the program ended with signal 11 at the first net
+       * extraction after a wire came to touch such a pin, on any symbol that holds two of
+       * them (find_pass_through_symbols() counts two empty names as one name twice) and on
+       * any shorted instance. That is how a connected move ended the program on the sheets
+       * of xschem_library/viewdraw_import: their symbols draw each pin as a bare box on the
+       * pin layer beside the named one, a wire stretched along its own line has no length
+       * at the moved pin until the move's end drops it (place_moved_wire(), move.c), and
+       * touch() (clip.c) takes such a wire to touch every pin of its row.
+       * Two pins are the two ends of one pass-through only where both carry the SAME name
+       * that somebody wrote; a box with no name passes its net to nothing, so three bare
+       * boxes on a transistor's drain, gate and source stay three nets. A shorted instance
+       * joins every pin, named or not: there the name was never the test (the line above
+       * reads the name of pin `p` itself).
+       * See doc/claude/issues/2392-a-pin-with-no-name-ended-the-program.md */
+      if(shorted_inst || (pin_name && !strcmp(other_pin, pin_name))) {
+        dbg(1, "instcheck: inst %s pin %s(%d) <--> pin %s(%d)\n", inst[n].instname,
+            pin_name ? pin_name : "", p, other_pin, j);
         dbg(1, "instcheck: node: %s\n", inst[n].node[p]);
         if(!inst[n].node[j]) {
           set_inst_node(n, j, inst[n].node[p]);
