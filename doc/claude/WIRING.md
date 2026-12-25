@@ -1369,6 +1369,14 @@ move.c:3671-3672). Don't "unify" them without preserving the domains.
     `hilight_net_pin_mismatches()`, `net_name()`): a pin with no name is the twin of no pin.
     NOT cured: `touch()` itself (issue 2392, Open 1). A pass that compares net names read
     during a move must not take "same name" on a row that holds such a leg for "same copper".
+    Looked for since and not found: a move where this takes a pin off its net or ends the
+    program (the swept one-grid moves and two-move sequences read by net group, fixtures with
+    every pin on one row; records named in the receipt `R15-B8a-fix.md`).
+    The words matter: a probe that moves with `xschem move_objects <dx> <dy> stretch` does not
+    make the move of the key `m`, which is logged `kissing stretch` and also lays the stub
+    between two pins that sit on each other. With `stretch` alone such a pin comes off its
+    net (older than issue 2392; the same on the tree before); with `kissing stretch` none
+    did on the seven sheets. Probe and gate with the user's words first.
     Before a new reader of a pin's name, a symbol's type or an instance's name is written:
     `my_strdup()` gives NULL for an empty value, `my_strdup2()` and `get_tok_value()` do not.
     Rows: `tests/headless/test_pin_with_no_name_2392.tcl`.

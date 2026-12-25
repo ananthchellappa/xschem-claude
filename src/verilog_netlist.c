@@ -450,6 +450,8 @@ int verilog_block_netlist(FILE *fd, int i, int alert)
   int err = 0;
   int j, l, tmp;
   int verilog_stop=0;
+  int no_dir = 0;           /* pins of this symbol that carry no dir= */
+  char no_dir_first[256];   /* the name of the first of them */
   char *dir_tmp = NULL;
   char *sig_type = NULL;
   char *port_value = NULL;
@@ -581,6 +583,14 @@ int verilog_block_netlist(FILE *fd, int i, int alert)
         my_strdup(_ALLOC_ID_, &port_value,
           get_tok_value(xctx->sym[i].rect[PINLAYER][j].prop_ptr,"value", 0) );
         my_strdup(_ALLOC_ID_, &dir_tmp, get_tok_value(xctx->sym[i].rect[PINLAYER][j].prop_ptr,"dir",0) );
+        if(!dir_tmp) {
+          /* a pin with no dir= (my_strdup() leaves NULL for an empty value, and strcmp() below
+           * was handed it: issue 2392) is written as inout, the one direction that connects
+           * either way; pin_dir_or_inout() in vhdl_netlist.c does the same there */
+          my_strdup(_ALLOC_ID_, &dir_tmp, "inout");
+          if(!no_dir++) my_snprintf(no_dir_first, S(no_dir_first), "%s",
+                 get_tok_value(xctx->sym[i].rect[PINLAYER][j].prop_ptr,"name",0));
+        }
         if(strcmp(dir_tmp,"in")){
            if(!sig_type || sig_type[0]=='\0') my_strdup(_ALLOC_ID_, &sig_type,"wire"); /* 20070720 changed reg to wire */
         } else {
@@ -598,6 +608,7 @@ int verilog_block_netlist(FILE *fd, int i, int alert)
       }
     }
     int_hash_free(&table);
+    if(no_dir) no_dir_msg(xctx->sym[i].name, no_dir, no_dir_first);
     if(extra2) {
       char *verilog_extra_dir = NULL;
       const char *dir;

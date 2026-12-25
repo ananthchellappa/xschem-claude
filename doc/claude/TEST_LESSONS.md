@@ -3674,6 +3674,15 @@ on the socket was empty too.
 * **`xschem instance_nodemap <n>` begins with the instance's name, and an instance with no
   name gives a list with one word fewer.** Read the pairs from the end, or drop the first
   word only where the count is odd; a pin with no name is shown as `--ERROR--`.
+* **A row that reads a written Verilog netlist reads the file's form, not the back end's
+  `fprintf`.** `verilog_block_netlist()` prints `input A ;` and `wire A ;`, and the file that
+  `xschem netlist` leaves declares the port in the module's head, `input wire A,`: what was
+  written is worked over before it lands. A port whose pin has no name is not in the file at
+  all. Print the file once and write the pattern from it; row D5v of
+  `tests/headless/test_pin_with_no_name_2392.tcl` was red on a right tree for it. And a move
+  scripted with `xschem move_objects <dx> <dy> stretch` is not the move of the key `m`: that
+  one is logged `kissing stretch` (it also lays the stub between two pins that sit on each
+  other). Rows about a connected move use the user's words.
 
 ## 5. Registration, gates and flakes
 

@@ -4270,6 +4270,7 @@ extern void save_schematic_failed_forget(void); /* save.c, issue 2096 */
 extern int unselect_partial_sel_wires(void);
 extern void delete_files(void);
 extern int sym_vs_sch_pins(int all);
+extern void no_dir_msg(const char *symname, int n, const char *first);
 extern char *get_generator_command(const char *str);
 extern int match_symbol(const char name[]);
 extern Sch_pin_record *sort_schematic_pins(int *npins);

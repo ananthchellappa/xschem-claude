@@ -22,6 +22,14 @@
 
 #include "xschem.h"
 
+/* the direction a port is declared with: the pin's dir=, and inout (the one direction that
+ * connects either way) for a pin that carries none (issue 2392); verilog_block_netlist()
+ * does the same in its own words */
+static const char *pin_dir_or_inout(const char *dir)
+{
+  return (dir && dir[0]) ? dir : "inout";
+}
+
 static int vhdl_netlist(FILE *fd , int vhdl_stop)
 {
  int err = 0;
@@ -364,7 +372,7 @@ int global_vhdl_netlist(int global, int alert)  /* netlister driver */
          if(!int_hash_lookup(&table, str_tmp, 1, XINSERT_NOREPLACE)) {
            if(!tmp) fprintf(fd, "port (\n");
            if(tmp) fprintf(fd, " ;\n");
-           fprintf(fd,"  %s : %s %s",str_tmp, dir_tmp ? dir_tmp : "<NULL>", sig_type);
+           fprintf(fd,"  %s : %s %s",str_tmp, pin_dir_or_inout(dir_tmp), sig_type);
            if(port_value &&port_value[0])
              fprintf(fd," := %s", port_value);
            tmp=1;
@@ -535,6 +543,8 @@ int vhdl_block_netlist(FILE *fd, int i, int alert)
   int err = 0;
   int j,k,l, tmp, found;
   int vhdl_stop=0;
+  int no_dir = 0;           /* pins of this symbol that carry no dir= */
+  char no_dir_first[256];   /* the name of the first of them */
   char *dir_tmp = NULL;
   char *sig_type = NULL;
   char *port_value = NULL;
@@ -623,11 +633,12 @@ int vhdl_block_netlist(FILE *fd, int i, int alert)
         if(!sig_type || sig_type[0]=='\0') my_strdup(_ALLOC_ID_, &sig_type,"std_logic");
         my_strdup(_ALLOC_ID_, &dir_tmp, get_tok_value(xctx->sym[i].rect[PINLAYER][j].prop_ptr,"dir",0) );
         str_tmp = get_tok_value(xctx->sym[i].rect[PINLAYER][j].prop_ptr,"name",0);
+        if(!dir_tmp && !no_dir++) my_snprintf(no_dir_first, S(no_dir_first), "%s", str_tmp);
         if(!int_hash_lookup(&table, str_tmp, 1, XINSERT_NOREPLACE)) {
           if(tmp) fprintf(fd, " ;\n");
           if(!tmp)  fprintf(fd,"port (\n");
           fprintf(fd,"  %s : %s %s",str_tmp ? str_tmp : "<NULL>",
-                                             dir_tmp ? dir_tmp : "<NULL>", sig_type);
+                                             pin_dir_or_inout(dir_tmp), sig_type);
           if(port_value &&port_value[0])
             fprintf(fd," := %s", port_value);
           tmp=1;
@@ -637,6 +648,7 @@ int vhdl_block_netlist(FILE *fd, int i, int alert)
     }
     int_hash_free(&table);
     if(tmp) fprintf(fd, "\n);\n");
+    if(no_dir) no_dir_msg(xctx->sym[i].name, no_dir, no_dir_first);
 
     dbg(1, "vhdl_block_netlist():       port attributes\n");
     for(l=0;l<xctx->instances; ++l)
@@ -744,7 +756,7 @@ int vhdl_block_netlist(FILE *fd, int i, int alert)
               if(!int_hash_lookup(&table, str_tmp, 1, XINSERT_NOREPLACE)) {
                 if(!tmp) fprintf(fd, "port (\n");
                 if(tmp) fprintf(fd, " ;\n");
-                fprintf(fd,"  %s : %s %s",str_tmp, dir_tmp ? dir_tmp : "<NULL>", sig_type);
+                fprintf(fd,"  %s : %s %s",str_tmp, pin_dir_or_inout(dir_tmp), sig_type);
                 my_free(_ALLOC_ID_, &dir_tmp);
                 if(port_value &&port_value[0]) fprintf(fd," := %s", port_value);
                 tmp=1;

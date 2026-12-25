@@ -2045,6 +2045,21 @@ int warning_overlapped_symbols(int sel)
 }
 
 /* all: -1: check all symbols, otherwise check only indicated symbol */
+/* A back end that declares a symbol's ports with their directions (Verilog, VHDL) writes a
+ * pin with no dir= as inout, the one direction that connects either way (issue 2392). This
+ * is the one sentence the netlist's info text gets for such a symbol (never the status
+ * line): how many pins, the first by name, and the cure.
+ * first: the name of the first such pin, empty for a pin that has no name either. */
+void no_dir_msg(const char *symname, int n, const char *first)
+{
+  char str[2048];
+  my_snprintf(str, S(str), "Symbol %s: %d pin%s with no direction, written as inout (the first: %s). "
+      "Give each pin dir=in, dir=out or dir=inout.",
+      symname ? symname : "", n, n == 1 ? "" : "s",
+      (first && first[0]) ? first : "a pin with no name");
+  statusmsg(str, 2);
+}
+
 int sym_vs_sch_pins(int all)
 {
   int err = 0;

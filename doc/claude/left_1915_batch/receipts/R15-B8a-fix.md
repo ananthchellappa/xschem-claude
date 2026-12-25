@@ -14,8 +14,14 @@ Records (probes, logs, verdict lines): `/home/analog/gbs15/R15/B8/a/`.
   each list, before `test_no_untitled_litter`).
 - Papers: the issue file, `doc/claude/issues/NUMBERING.md` (2392 taken ahead of the pointer),
   `doc/claude/WIRING.md` (§7, item 25), `doc/claude/TEST_LESSONS.md` (§4, two bullets), this receipt.
-- Nothing in `src/move.c`. No Tcl file, so no tip-of-the-day question: a designer sees nothing
-  new, the program stays up where it ended.
+- On top, in a second commit (the section "The second commit" below): `verilog_block_netlist()`
+  (`src/verilog_netlist.c`); `vhdl_block_netlist()`, `global_vhdl_netlist()` and the new static
+  `pin_dir_or_inout()` (`src/vhdl_netlist.c`); the new `no_dir_msg()` (`src/netlist.c`, declared
+  in `src/xschem.h`); the suite, the issue file, `doc/claude/WIRING.md` and this receipt.
+- Nothing in `src/move.c`. No Tcl file. No tip-of-the-day question: nothing new for a designer
+  to do or to find. Where the program ended it stays up, and the one new sentence (a pin with
+  no direction is written as `inout`) is met only on a symbol whose pin was drawn with no
+  `dir=`, in the Verilog and VHDL netlists of a whole hierarchy; it names its own cure.
 
 ## What the user saw, and why
 
@@ -86,6 +92,9 @@ over (`lab` is NULL for it). `net_name()`: a pin with no name has no twin to tak
 
 ## The rows, and how each was seen red
 
+(This section is the first commit's: 33 checks. The suite as it stands has 42; what was added
+and turned, and how each new row was seen red, is in "The second commit" below.)
+
 Suite `test_pin_with_no_name_2392`: every row that can end the program starts a second
 xschem and reads how it ended. Red three ways:
 
@@ -110,12 +119,16 @@ on the arm with no display (`mut_*.log`):
 | `hilight_net_pin_mismatches()`: `lab &&` taken out | A3, H1 (signal 11) |
 | `net_name()`: `pinname &&` taken out | K1 (signal 11) |
 
-The rows green on the code before are controls and say so: P1 (two pins of one name are one
-net), B1 (the import-style sheet's nets as loaded), B8 and B9 (the first device moved along
-its own row: no extraction met a box there), B12 to B14 (`xschem rotate`, `xschem flip`,
-`xschem copy_objects` of a wired device: alive before and after).
+The rows green on the code before are controls: P1 (two pins of one name are one net), B1
+(the import-style sheet's nets as loaded), B8 and B9 (the first device moved along its own
+row: no extraction met a box there), B12 to B14 (`xschem rotate`, `xschem flip`,
+`xschem copy_objects` of a wired device: alive before and after). In the first commit only
+P1 and B1 said `(control)` in their sentence; since the second commit every one does, and
+the copy row that proves something is a new one (below).
 
 ## What I ran
+
+(The first commit's runs. The runs on the tree as it stands are in "The second commit".)
 
 Every start through the guard and the lock, `nice -n 15 ionice -c 3`, no display of the
 user's (`env -u DISPLAY`, `AUDIT_DISPLAY=private`), `TMPDIR` under my own temp folder.
@@ -157,9 +170,10 @@ that a death would stop at its line and write nothing:
 The third arm is there because with no display the workarea's key file stops at its first
 `bind`: 1,948 instances of 122 sky130 sheets had no symbol in the first two arms (and 1,256
 of `show_all_syms` under `xschem_library/`, in every arm). Not swept on the display: the 182
-sheets of `xschem_library/` (their symbols are found without it). NOT swept: the same with
-the words `kissing stretch`, which the session log writes for the user's own `m` (see F1);
-that form was driven on the seven sheets (608 moves, below) and by rows B10 and B15.
+sheets of `xschem_library/` (their symbols are found without it). Not swept in the first
+commit: the same with the words `kissing stretch`, which the session log writes for the
+user's own `m` (see F1). That sweep has been run since on all three arms: no death, no error
+(the figures and the records are in "The second commit").
 
 **The seven sheets.** The kept single-move probe (`d2.tcl`, the folders' names changed; 49
 steps a sheet, through `gated_xschem.sh` on a private display), which the tree before could
@@ -242,22 +256,132 @@ issues 2393 and 2394 and the batch's known class.)
 - `doc/claude/TEST_LESSONS.md`: two bullets at the end of §4.
 - `src/netlist.c`, `src/hilight.c`, `src/token.c`: no other item of the batch names them.
 
+## The second commit: a pin with no direction, the user's words in the rows, what is measured now
+
+The first commit was read by a second reader on another machine (an AWS host; the trees made
+anew there at the same commits). Its records are in `/home/analog/gbs15/R15/B8/a/read/`; this
+commit's own are in `/home/analog/gbs15/R15/B8/a/repair/`. Every figure of this section was
+measured on that host.
+
+### What the reader measured on the first commit (its records, by name)
+
+- **The sweep with the words of the key `m`** (`xschem move_objects <dx> <dy> kissing stretch`),
+  every sheet, every device with a pin, four ways, under gdb: the user's settings, no display:
+  321 sheets, 37,240 moves, 0 errors, 0 deaths (`swk_user.*`); stock, no display: 37,236 moves,
+  0 and 0 (`swk_stock.*`); the user's settings on a private display with the whole key file,
+  the 139 sky130 sheets: 25,228 moves, 0 and 0 (`swkd_user.*`).
+- **The kept single-move probe with `kissing stretch`** against the tree before, the 222
+  sheets that tree survives: the user's settings 8,733 steps, stock 8,722: moved sheet,
+  netlist, undone and redone sheet differ in 0 steps, and no move is made by one tree alone
+  (`d2k_{after,before}.out`, `d2ks_{after,before}.out`).
+- **A pin off its net on the seven sheets** (every pin by position grouped by its net, 304
+  moves; `rn{k,s}_{user,stock}_{after,before}.out`): with `kissing stretch` 0 of 304, the
+  user's settings and stock. With `stretch` alone 144 and 142 of 304, and that is OLDER than
+  this issue: on every move the tree before survives the groups are the same in the two
+  trees (96 of 96 and 200 of 200).
+- **The tree before, `fluid_editing` 0, the words of the key `m`**: 32 of 200 moves ended the
+  program at the move itself, with `orthogonal_wiring` 0 and with 1 (`rnk_stock_before.skip`,
+  `rnfo_k_before.skip`); with `stretch` alone none did. The cured tree: 304 of 304 alive.
+- **The doors with a pointer on a private display** (the key `m` and a click, a drag, `c`, a
+  turn and a mirror in hand and in place, select all and `m`; `u` and `Shift-U` after each),
+  one device on each of three imported sheets: alive at every one (`ptr_invx1.out`,
+  `ptr_ffqx1.out`, `ptr_nand2.out`).
+- **Rotate, flip, copy and a move with the device turned or mirrored in hand, by the command,
+  every device of the seven sheets** (76 devices; `ops_user_{before,after}.out`): the cured
+  tree alive at all 456 steps; turned in hand: named pins as loaded 76 of 76, a new slanted
+  wire at 16; mirrored in hand: 76 of 76, a new slanted wire at 4. The tree before, on the 50
+  devices of the four sheets it loads alive: `xschem rotate` and `xschem flip` in place never
+  ended it; a copy did at 14, the turn in hand at 18, the mirror in hand at 22.
+- **`touch()` and a wire of no length**: no move found where it takes a pin off its net or
+  ends the program (the moves above read by net group, 4,040 more on the 182 sheets of
+  `xschem_library/`, 380 two-move sequences, fixtures with every pin on one row;
+  `hunt_k_after.out`, `two_user_after.out`, `r14_after.out`). It stays stock.
+- **Found by that reader, and cured in this commit**: the Verilog netlist of the whole
+  hierarchy ended the program on a pin with no `dir=` (`g1_after.xout`).
+
+### What the designer saw, and why
+
+`verilog_block_netlist()` copies each pin's `dir` with `my_strdup()`, which leaves NULL for an
+empty value, and handed it to `strcmp()`: signal 11 at `xschem netlist` with the Verilog
+format on any sheet that holds a symbol of type subcircuit with such a pin. Older than the
+first commit (seen under gdb on the tree before, on a symbol whose pins are named A and B:
+`see_before_nodir.xout`; and on the first commit: `see_7253301e5.xout`). The VHDL back end
+tested the pointer and wrote `A : <NULL> std_logic` (three places).
+
+### What changed
+
+- `verilog_block_netlist()`: a pin with no `dir=` gets `inout` before the comparisons.
+- `vhdl_block_netlist()` (the entity's ports and the component's) and `global_vhdl_netlist()`
+  (the component's): the direction printed is `pin_dir_or_inout()`'s: the pin's own, or `inout`.
+- `no_dir_msg()` says one sentence a symbol into the netlist's info text (`statusmsg(str, 2)`,
+  nothing on the status line, the netlist's error not set), from `verilog_block_netlist()`
+  and from `vhdl_block_netlist()` where the block's own ports are declared:
+  `Symbol nodir.sym: 2 pins with no direction, written as inout (the first: A). Give each pin dir=in, dir=out or dir=inout.`
+  (copied from a run; `see_new2.xout`).
+- Every other reader of a pin's `dir` in `src/*.c` was read (`dir_grep.txt`): none hands a
+  NULL on. `hash_inst_pin()` says `missing all or name or dir attributes on pin` below the top
+  level; `sym_vs_sch_pins()` says `No direction given for pin`; `create_sch_from_sym()` leaves
+  the pin out; `dir_literal()` and the pin viewer of `edit_property()` already read none as
+  `inout`; `name_generics()`, `set_inst_node()`, `set_lab_or_pin_inst_attr()`, `pin_reorient()`
+  and `attach_labels_to_inst()` compare the empty string. `src/check.c` and the SPICE, Spectre
+  and tEDAx back ends read no pin's `dir`.
+
+### The same bytes where every pin has a direction
+
+Twelve sheets of the tree (`0_examples_top`, `TwoStageAmp`, `doublepin`, `mos_power_ampli`,
+`poweramp_xyce`, `test_lm324`, `bf`, `ram_tb`, `and3_ngspice`, `flip_flop_ngspice`,
+`tb_diff_amp`, `pcb_test1`), five formats, three ways (this level alone, the whole
+hierarchy, the whole hierarchy with `flat_netlist` 1), read from each tree with nothing
+saved, under gdb (`g2r.tcl`; `g2r_before.out`, `g2r_after.out`, the texts in
+`keep_g2r_before/`, `keep_g2r_after/`): 180 of 180 netlists the same bytes in the two trees
+(the tree's path, the netlist folder and the working folder taken out), and the info text
+of none holds the new sentence.
+
+### Rows (the suite has 42 checks)
+
+- D1 to D4 (new): a symbol whose two pins have no `dir=` (with no name either; named A and
+  B), the Verilog and the VHDL netlist of the whole hierarchy, each in a second xschem: how
+  it ended, the directions the ports are declared with, no `<NULL>`, one sentence in the info
+  text naming the symbol, the pin and `inout`. D5v, D5h (new, controls): pins with `dir=in`
+  and `dir=out` are declared as given and nothing is said.
+- The four scripted moves of A5, B2 to B9, B11 and M1 to M7 use the words of the key `m`
+  (`kissing stretch`); M1 to M7 make every move with those words and again with `stretch`
+  alone.
+- B8, B9, B12, B13 say `(control)`. The copy on the import-style sheet is now B14c
+  `(control)`; B14 (new) is a copy of the third device of `dti_28hc_6p5t_40_ffqx1.sch`, where
+  the tree before ends at the first reading of the nets after the copy.
+- T1, T2 (new): that device turned, and mirrored, in hand during a connected move: the
+  program lives, the turn or mirror is made, every named pin is on the net it was loaded on.
+  They do not read the wires' shape.
+
+How each was seen red (the arm with no display):
+
+| the binary | verdict | red rows |
+|---|---|---|
+| the tree before, a copy of the suite through its own `run_suites.sh` (`red_BEFORE_nogui.log`) | `33 FAILED (9 passed)` | every row but the nine controls P1, D5v, D5h, B1, B8, B9, B12, B13, B14c. D3: ``signal 11 after `the verilog netlist of the whole hierarchy` ``; D4: `{A <NULL>} {B <NULL>}`; D1, D2: signal 11 in the item's own cause; B14: ``signal 11 after `the nets after the copy` ``; T1, T2: ``signal 11 after `the move` `` |
+| the first commit's binary, before `make` (`red_7253301e5_nogui.log`) | 6 red | D1, D3 (signal 11 at the Verilog netlist), D2, D4 (`<NULL>`), Z (the two children's emergency folders, under the suite's folder), and D5v by a fault of the ROW as first written (it did not read the form the written Verilog declares a port in; corrected before the build) |
+| mutant: the `inout` of `verilog_block_netlist()` taken out (`mut_m5_verilog_no_guard.log`) | 3 red | D1, D3 (signal 11), Z |
+| mutant: `pin_dir_or_inout()` gives `<NULL>` again (`mut_m6_vhdl_no_guard.log`) | 2 red | D2, D4 |
+| mutant: `no_dir_msg()` says nothing (`mut_m7_no_sentence.log`) | 4 red | D1 to D4 |
+
+The mutants are one changed line of one file each, built outside the tree and linked with
+the copy's own objects.
+
+### The join, for this commit
+
+`src/verilog_netlist.c`, `src/vhdl_netlist.c`: no other item of the batch names them.
+`src/netlist.c`: one new function before `sym_vs_sch_pins()`; `src/xschem.h`: one `extern`
+line after `sym_vs_sch_pins`'s. `doc/claude/TEST_LESSONS.md`: one more bullet at the end of
+§4, after the first commit's two. `doc/claude/WIRING.md`: ten lines more inside item 25 of
+§7. `tests/run_regression.tcl` and `NUMBERING.md` are not changed by this commit.
+
 ## What is left
 
-The builder was told to commit and hand back at 12:51 on 25 December; the work goes on on
-another machine. Not done here:
-
 - The whole regression (not run in this batch, on the user's word).
-- The sweep with the words `kissing stretch` over every sheet (queued, not started).
-- The kept single-move probe with `kissing stretch` on the 229 sheets (queued, not started).
-- Stock's own move (`fluid_editing` 0) with `orthogonal_wiring` 1 on the tree before
-  (waiting at the lock at the hand-back; with `orthogonal_wiring` 0: 200 of 200 alive). By
-  reading, the passes that read the nets between `place_moved_wire()` and
-  `check_collapsing_objects()` are all behind `fluid_editing`.
-- After the last build (three lines of a comment in `instcheck()`; `netlist.o` has the same
-  checksum before and after) and the last edit of the suite (five lines of its head comment)
-  the family was started once more on three arms; its verdicts are in the builder's report
-  as far as they had come in.
-- A real pointer on a private display: the key `m`, a drag, rotate and flip of a device in
-  hand. Rows B10 and B15 give the pointer's events to `xschem callback` in a child with no
-  display; B12 to B14 use the commands.
+- A turn or a mirror in hand during a move leaves a new slanted wire on some devices of the
+  seven sheets (the figures above); the wiring passes' matter (issues 2393, 2394), to be
+  measured again on the join.
+- A real pointer was driven by the second reader on three of the seven sheets at 1920x1080;
+  not on the other four, not at 1366x768.
+- The kept two-move probe (`d3.tcl`) was not run on this item; two moves in a row were read
+  by net group on the seven sheets only.
