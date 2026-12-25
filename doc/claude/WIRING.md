@@ -126,17 +126,17 @@ gone. A piece put down INSIDE a wire of the other thickness now has its stretch 
 plain): the break cuts the covering wire at the piece's ends, the dedup drops the covering
 wire's middle, and the weld leaves the three. Rows `F2390-S9` and `F2390-S10` of
 `tests/headless/test_f3_command_options_2390.tcl`. A piece that lies only PARTLY along such a
-wire: who keeps the shared stretch goes by where the pieces lie (plain 0 to 200 and a thick
-piece drawn 100 to 300 leave plain 0 to 200, thick 200 to 300); no row holds it.
+wire: who keeps the shared stretch goes by where the pieces lie; no row holds it.
 **What the kept joint means for a move (issue 2390)**: a joint between a thick and a plain
 piece in one line is a place where two wires END, at every setting. Every pass that reads
 "another wire's end is here" as "a corner is here" meets it (§7 item 24), and the clean-up
 passes of the move leave a thick wire out (`if(xctx->wire[..].bus != 0.0) continue;`, as
 before), so beside a thick piece a move does not always lay the copper the same sheet all
-plain gets: a detour one grid beyond the pin, a jog, a dead-end stub. Measured over 992 moves
-of 14 arrangements beside their all-plain twins: the copper differs in 220 with the user's
-settings and in 12 with `autotrim_wires` off, the nets in 2 and in none; no wire is slanted.
-That is a known limit, not a row.
+plain gets: a detour one grid beyond the pin, a jog, a dead-end stub. That is a known limit;
+no row holds the copper there. What a row does hold: at a BARE joint (the two pieces in one
+line and nothing else ending there) the pass that makes the exit stub declines, so the pieces
+stay one straight run (§7 item 24). At a T one of whose halves is thick the pass does what it
+does at an all-plain T (§11 item 20).
 
 ### 1.4 Spatial hash
 Four toroidal bucket tables (NBOXES=50 mod-aliased, netlist.c:433-444) of **array
@@ -822,7 +822,7 @@ Hard ordering edges (all documented in-code, all discovered by bugs):
 | `fluid_straighten_reversals` :3093 | 0089/0090/0096/0110/0111/**0137**/**0138** | novel-SPAN, deg==1 corners, not prot[], no explicit lab. **0137: ALSO admits a non-novel jog that is a moved-pin escape-stub OVERSHOOT (`fluid_jog_is_moved_pin_escape_overshoot`: same-side reversal, nearer neighbour on a MOVED pin, stub >1 grid, rot==flip==0) — min-copper compaction of the push-only pipeline's un-reclaimed retreat slack; the verified 0111 pin-landing slide then compacts it to the 1-grid escape.** **0138: the escape-overshoot admits EXPLICIT (named) nets too (buses excluded) — the slide is a same-net inward shorten the partition/foreign verify keeps rename-safe; the pass-1 explicit-lab skip is bypassed ONLY for a verified overshoot. Adds an OUTWARD SEARCH (pin+1,+2,… nearest verifying row, ≤8) so a sibling holding the 1-grid row (after_41: TRIANG at y=130) pushes the other net one grid out (CTRL1 y=140), and a mandatory BODY GUARD on every overshoot slide (else a named trunk shoved clear of a device — 0136 — gets pulled back THROUGH it).** | slide jog (near→far; 0111 pin-landing reschedule + 0138 outward search), tail retract | preserve-entry + foreign-merge + (0138) body guard |
 | `fluid_collapse_axis_overshoot_stub` :3362 | 0092 | brand-new dangle (START-deg==0); **deliberately not prot[]-gated**; **1825: not where `fluid_users_part()` finds the user's own free end on the stub (then only what is past it is cut), and no trim of a stub with a wire the user dragged whole on it** | shove riser or trim stub | preserve-entry |
 | `fluid_prune_novel_orphan_stub` :4085 | 0094-tail | `if(ripped)` only; free-end START-deg==0; **1825: not a wire of the user's (`fluid_wire_is_users`), nor a stub with a free end on it that the drag carried** | retract/delete | preserve-entry |
-| `insert_exit_stubs` :1816 | P3 / 0132 / **0135 D2** / **1823** / **2390** | rot-free, one wire exactly on pin; **2390: a wire that goes on ACROSS the normal at the leg's far end (in the leg's own line) is never dragged: at a bare joint the pass declines (`FLTRACE exitstub: DECLINE ... goes on across the normal there`); at a T whose stem leaves the far end along the normal at least as far as the slide, the leg is slid ALONE and its end lands on the stem (`... the leg is slid alone`); except where the far end is on a pin of a device that moves too (§7 item 24);** **1823: not a leg of a wire the drag carries whole that the user's own move put on a net it was not on; 1824: not a wire that stays, of a net a landing is held on (`fluid_leg_was_landed()`)** | slide the perpendicular pin-incident leg out along the escape normal + fill the pin gap with a stub. **DISTANCE: normally 1 grid; 0135 D2 — when the CURRENT feed leg grazes/crosses the moved instance's OWN pin-inclusive body (`graze`), OUTWARD-SEARCH `d=1..6` for the nearest row that clears the body AND shorts no foreign net (walks a grazing whole-TRANSLATED feed off its body edge — the two-leg/diagonal decomposition pure-translates a `SELECTED`-whole feed so the elbow/P6 layer never re-orients it, after_39 REF)** | **0132: DECLINE if stub/leg threads the own PIN-INCLUSIVE body (`fluid_seg_crosses_sel_body`, escape-normal exempt) — guards the `get_pin_escape_normal` text-inflated-bbox mis-pick on corner pins. 0134: DECLINE if the slid stub/leg touches a DIFFERENT-net-label wire (`fluid_seg_touches_foreign_lab`). 0135 D2 search per-distance: own-body-cross → continue; STATIONARY-body cross → BREAK/decline (local beautifier never detours a feed past another device — this is what stops R18's grazing feed from flinging 8 grids past C12 in the 0090 staircase); foreign short → continue (try a farther row → walks REF past LED's row). NON-grazing keeps `dmax==1` → byte-identical. NO partition snapshot: the slide never disconnects by construction (pin gap stubbed, corner + its wires dragged together); the foreign-lab guard is the short guard (as 0134); `mem_restore_slot` `unselect_all`s and would strip the pin loop's `.sel`. Unlabeled-foreign gap pre-existing/shared with 0134, B3-backstopped** |
+| `insert_exit_stubs` :1816 | P3 / 0132 / **0135 D2** / **1823** / **2390** | rot-free, one wire exactly on pin; **2390: at a BARE JOINT in the leg's line (every wire that ends at the leg's far end lies ACROSS the normal, in the leg's own line) the pass declines before anything is searched or slid (`FLTRACE exitstub: DECLINE ... a bare joint in the leg's line`); any other wire that ends there (along the normal's line either way: a T; slanted; of no length) leaves the drag of every end at the corner as it was; not asked where the far end is on a pin of a device that moves too (§7 item 24);** **1823: not a leg of a wire the drag carries whole that the user's own move put on a net it was not on; 1824: not a wire that stays, of a net a landing is held on (`fluid_leg_was_landed()`)** | slide the perpendicular pin-incident leg out along the escape normal + fill the pin gap with a stub. **DISTANCE: normally 1 grid; 0135 D2 — when the CURRENT feed leg grazes/crosses the moved instance's OWN pin-inclusive body (`graze`), OUTWARD-SEARCH `d=1..6` for the nearest row that clears the body AND shorts no foreign net (walks a grazing whole-TRANSLATED feed off its body edge — the two-leg/diagonal decomposition pure-translates a `SELECTED`-whole feed so the elbow/P6 layer never re-orients it, after_39 REF)** | **0132: DECLINE if stub/leg threads the own PIN-INCLUSIVE body (`fluid_seg_crosses_sel_body`, escape-normal exempt) — guards the `get_pin_escape_normal` text-inflated-bbox mis-pick on corner pins. 0134: DECLINE if the slid stub/leg touches a DIFFERENT-net-label wire (`fluid_seg_touches_foreign_lab`). 0135 D2 search per-distance: own-body-cross → continue; STATIONARY-body cross → BREAK/decline (local beautifier never detours a feed past another device — this is what stops R18's grazing feed from flinging 8 grids past C12 in the 0090 staircase); foreign short → continue (try a farther row → walks REF past LED's row). NON-grazing keeps `dmax==1` → byte-identical. NO partition snapshot: the slide never disconnects by construction (pin gap stubbed, corner + its wires dragged together); the foreign-lab guard is the short guard (as 0134); `mem_restore_slot` `unselect_all`s and would strip the pin loop's `.sel`. Unlabeled-foreign gap pre-existing/shared with 0134, B3-backstopped** |
 | `fluid_manhattanize_relay_diagonals` :4214 (`fluid_try_reanchor` :4188) | 0107/0108/0130/0133/0132 | accepted relay, entry partition-clean | re-anchor to live same-net copper (**0132: body-aware — reject a candidate whose leg crosses a moved body**), else `fluid_manh_route` (body-free L/Z/escaped-stub route around the PIN-INCLUSIVE body, else body-crossing, else keep diagonal); stale-feed prune; **then `fluid_reroute_body_crossing_feeds` (0132)**. **2326: a diagonal that is the first wire of a run the user left free (`fluid_run_is_users_free`) is not re-anchored: its far end is no anchor, and `fluid_manh_route` shapes it from the pin to that end** | restore-START per candidate; blind to a run with no pin on it, hence the 2326 guard |
 | `fluid_reroute_body_crossing_feeds` / `_delete_body_crossing_copper` / `_wire_end_on_moved_pin` / `_nearest_outside_body_anchor` / `_net_crosses_sel_body` :4520+ | 0132 (§11.9e P-D) | body dropped on its OWN copper: a moved pin's net crosses the body (2nd incremental drag) | re-route the pin feed to nearest same-net vertex OUTSIDE the union body box (`fluid_manh_route`), then verified-delete the redundant through-body backbone — **deletes even NAMED copper** when the pin partition is provably unchanged without it (§11.1 crack). **§11.9e: NEVER delete a wire whose endpoint is on a moved pin (`fluid_wire_end_on_moved_pin`) — that is the pin's own lead; when the pin sits inside the pin-inclusive box its lead MUST cross the box, and the partition-verify is fooled by a transient relay weld a later prune removes → the delete would orphan the pin (after_37 REF-net-drop)**. **2326: the feed is the FIRST wire at the pin, and a wire the user drew comes before the lead the relay adds for a label on the pin; a run the user left free is not laid anew to an anchor that is no place of its own (the next wire at the pin that is no such run is the feed, or the pin has none), and the delete never takes a wire of such a run (`fluid_run_is_users_free`)** | `fluid_manh_route` partition-verify + per-delete restore-START + moved-pin-lead protect + the 2326 guard for copper with no pin on it |
 | `fluid_manh_route` / `_manh_commit_path` / `_manh_pushpath` :4498 | 0133 | manhattanize per relay diagonal | enumerate L / Z (grid channels) / escaped-stub L/Z, index-sort by (len,legs), commit first body-free (pref0) else any (pref1) | partition-verify + exact revert per candidate |
@@ -1317,26 +1317,28 @@ move.c:3671-3672). Don't "unify" them without preserving the domains.
     moves the end of every wire that meets the leg's far end with it. That is right for a wire
     that leaves the far end along the normal (it grows or shrinks) and wrong for one that
     leaves it ACROSS the normal, in the leg's own line: one end of it moves sideways and the
-    wire is neither horizontal nor vertical. Two things put such a wire there: a T (the leg
-    is one half of a bar, a stem stands at the joint: slanted in the tree before issue 2390,
-    by a device at the bar's end moved sideways and by a move of the whole sheet), and a
-    change of thickness in one line, which `trim_wires` no longer welds (§1.3). The pass now
-    drags nothing at such a far end. At a bare joint it declines and the feed stays as the
-    move put it. At a T whose stem leaves the far end along the normal at least as far as the
-    slide goes, it slides the leg ALONE: the stub is made, the leg's new end lands on the stem
-    (a connection by touch, §1.2), the other half and the stem stay; that keeps the carry of a
-    tap that `tests/headless/wireedit/test_wireedit_31_tapped_leg_connectivity.tcl` holds (the
-    exit stub is made, the tapped pin stays on its net), which a plain decline broke. With the
-    stem the other way it declines. A true corner (a stem alone) keeps its stub. Rows
-    `F2390-M1` to `F2390-M3` and `F2390-K4`.
-    **The one exception is deliberate and is a debt**: where the far end lies on a pin of a
-    device that MOVES TOO the pass slides as before, because there the slide is what takes a
-    feed that the move laid across that device's pin off the pin (the nets are right again and
-    the move is accepted; declined, every attempt fails its check and the whole move is
-    refused). Row S6 of `tests/headless/test_move_landing_1822_1824.tcl` holds that move, and
-    its accepted sheet holds the slanted wire `100 70 120 60`: the row reads the nets and two
-    kept segments, not slanted wires. The cure there is a route that does not cross the other
-    device's pin, not this pass.
+    wire is neither horizontal nor vertical. Issue 2390 made a new place where such a wire
+    stands: a change of thickness in one line, which `trim_wires` no longer welds (§1.3).
+    **What the pass does about it is narrow on purpose.** At a BARE joint (every wire that
+    ends at the far end lies across the normal; nothing ends there along the normal's line,
+    slanted, or with no length) it declines, first of all its questions, and the feed stays as
+    the move put it. With the tidy on, two plain pieces in one line with nothing else at
+    their joint are one wire, so a sheet with no thick wire is moved as before the issue.
+    Rows `F2390-M1` to `F2390-M4`, `F2390-M6` and `F2390-K4`.
+    **Everything else is dragged as it always was**, also where the drag is wrong:
+    - a T (the leg is one half of a bar, a stem stands at the joint): every end at the joint
+      is dragged, the other half is left slanted. Older than the issue, and not cured by it
+      (§11 item 20, with what a cure met). The carry of a tap that
+      `tests/headless/wireedit/test_wireedit_31_tapped_leg_connectivity.tcl` holds (the exit
+      stub is made, the tapped pin stays on its net) is this drag;
+    - a wire that is slanted as its author drew it: its end is taken along (row `F2390-M5`).
+      A decline there left a feed on its own device's edge and the whole move was refused;
+    - a far end on a pin of a device that MOVES TOO: there the slide is what takes a feed
+      that the move laid across that device's pin off the pin (the nets are right again and
+      the move is accepted; declined, every attempt fails its check and the whole move is
+      refused). Row S6 of `tests/headless/test_move_landing_1822_1824.tcl` holds that move as
+      accepted; it reads the nets and two kept segments, not slanted wires. The cure there
+      is a route that does not cross the other device's pin, not this pass.
     The other places that take "the wires at the corner" along already read it right:
     `fluid_slide_push_through` declines on a neighbour that is not perpendicular,
     `fluid_straighten_reversals` takes perpendicular neighbours only, and `compute_wire_slide`
@@ -2301,6 +2303,27 @@ declaring any wiring feature done, convert to xfail tests when touching the area
     pins is refusable): the kept "last resort" result that leaves a pin on another net no
     longer stands, so shape (4) is refused both ways, and so is the block of group D
     dragged by two pitches (rows R3, D12, D18 and D20 of that suite hold the refusal).
+
+20. **A T at the far end of the leg at a moved pin: the other half of the bar is left
+    slanted** (older than issue 2390; met and measured there; OPEN). `insert_exit_stubs`
+    drags every wire end at the leg's far end one grid along the pin's normal; where the leg
+    is one half of a bar with a stem at the joint, the other half gets one end moved sideways
+    (§7 item 24). It shows after a device at the bar's end is moved sideways and after a move
+    of the whole sheet, on sheets with no thick wire, wherever the pass runs (its gate at the
+    call in `move_objects`). Two cures were tried in issue 2390 and taken back, and what each
+    met is the map for the next try:
+    - **decline at every such far end**: the exit stub is no longer made at a tapped leg
+      (`test_wireedit_31` goes red), and where the stub is what takes the feed off its own
+      device's edge the whole move is refused;
+    - **slide the leg alone, its new end onto the stem**: no slanted wire, but the leg is
+      then tied to the stem BY TOUCH (its end on the stem's middle, §1.2), made after the
+      END's own tidy has run. The move's passes do not carry such a tie: the next move of
+      a device at the stem's far end is refused where it was made before, and with
+      `fluid_enforce_invariants` off it is made and a pin comes off its net. With
+      `autotrim_wires` off the file keeps the tie.
+    A cure has to leave ENDS at the joint (cut the stem where the leg lands, in the same
+    pass) and be read by a differential on the tree's own sheets, one move and two moves in
+    a row, before it lands: the tree's suites hold neither the slant nor the next move.
 
 Below-cut (quality, keep on radar): elbow legs through pin-less stationary bodies (no
 body class in `fluid_ml_hazards`); two moved devices sharing a channel (NULL node treated

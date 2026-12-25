@@ -21,9 +21,10 @@
 #             the pointer. Every arm.
 #   F2390-C*  the corner style: `xschem set manhattan_lines`, what the next wire is. Every arm.
 #   F2390-M*  a device moved with its wires where its feed is two pieces in one line (a plain
-#             and a thick one; the halves of a bar with a stem at the joint): no wire is left
-#             that is neither horizontal nor vertical, the pin stays on its net, the trace
-#             says what the pass that makes the exit stub did, a true corner keeps its stub.
+#             and a thick one): no wire is left that is neither horizontal nor vertical, the
+#             pin stays on its net, the next move is made, the trace says what the pass that
+#             makes the exit stub did; a pin whose normal lies; a true corner keeps its stub,
+#             and a wire slanted as drawn at the far end is taken along as it always was.
 #             Every arm.
 #   F2390-B*  a rectangle drawn on the pin layer of a symbol takes no option. Every arm.
 #   F2390-D*  the form: not up at the command's start, up at F3, its title and what it shows,
@@ -45,7 +46,7 @@
 #             between; the key that cycles the corner moves the form; a run of pieces with the
 #             tick in its middle, then its device moved by the key `m`; a length that is none
 #             typed into the form, and Escape there; a wire pulled from a pin and from a
-#             wire's end with the button held.
+#             wire's end with the button held; the next move after the device's move.
 #   F2390-Y*  the Cadence key file sourced in a child xschem: F3 is still the table's key and
 #             brings the form up there (a display).
 #   F2390-T*  the tables: the row of the key table, the Command palette's row; the key moved
@@ -483,50 +484,78 @@ group C {
 # A resistor whose upper pin ends a horizontal feed, a label at the feed's other end and one at
 # the lower pin. The pass that gives a moved pin its exit stub slides the piece at the pin one
 # grid along the pin's normal and takes the end of every wire at that piece's far end along.
-# A wire that goes on there in the piece's own line (the other piece of a feed that changes
-# thickness, which the tidy of the wires keeps apart; the other half of a bar with a stem at the
-# joint) would be left with one end moved sideways.
+# Where the only wire that ends there goes on in the piece's own line (the other piece of a
+# feed that changes thickness, which the tidy of the wires keeps apart), that wire would be left
+# with one end moved sideways: there the pass declines. Every other far end is taken along as
+# it always was.
 set MDEV "C {devices/lab_pin.sym} 0 0 0 0 {name=l1 lab=A}\nC {devices/res.sym} 200 30 0 0 {name=R1 value=1k}\nC {devices/lab_pin.sym} 200 60 0 0 {name=l2 lab=Z}"
+# the same with the lower pin's label on a wire of its own (a move by a verb lays no wire
+# between two pins that part), for the rows that read both pins
+set MDEV2 "C {devices/lab_pin.sym} 0 0 0 0 {name=l1 lab=A}\nC {devices/res.sym} 200 30 0 0 {name=R1 value=1k}\nN 200 60 200 120 {}\nC {devices/lab_pin.sym} 200 120 0 0 {name=l2 lab=Z}"
+# the resistor turned, its pins left and right: the feed comes down onto the right pin
+set MDEVR "C {devices/lab_pin.sym} 230 -200 0 0 {name=l1 lab=A}\nC {devices/res.sym} 200 0 1 0 {name=R1 value=1k}\nN 110 0 170 0 {}\nC {devices/lab_pin.sym} 110 0 0 0 {name=l2 lab=Z}"
 set MFEED [list \
     "N 0 0 100 0 {}\nN 100 0 200 0 {bus=true}" \
-    "N 0 0 100 0 {bus=true}\nN 100 0 200 0 {}" \
-    "N 0 0 100 0 {}\nN 100 0 200 0 {}\nN 100 -80 100 0 {}"]
+    "N 0 0 100 0 {bus=true}\nN 100 0 200 0 {}"]
+set MFEEDR [list \
+    "N 230 -200 230 -100 {}\nN 230 -100 230 0 {bus=true}" \
+    "N 230 -200 230 -100 {bus=true}\nN 230 -100 230 0 {}"]
+# the nets of the resistor's two pins, by the pins' names
+proc rnets {} {
+    xschem rebuild_connectivity 0
+    set o {}
+    foreach {p n} [lrange [xschem instance_nodemap R1] 1 end] { dict set o $p $n }
+    return $o
+}
 # one move by verbs: the feed as saved after it; the slanted wires of the moved, the undone and
-# the redone sheet; one undo gave the sheet back; one redo gave the moved sheet; the net of the
-# resistor's upper pin after the move (the label at the feed's other end names it A)
-proc mmove {trim wires sel dx dy} {
+# the redone sheet; one undo gave the sheet back; one redo gave the moved sheet; the nets of the
+# resistor's pins after the move
+proc mmove {trim wires sel dx dy {dev {}}} {
     begin user ; set ::autotrim_wires $trim
-    body "$wires\n$::MDEV"
+    body "$wires\n[expr {$dev eq {} ? $::MDEV : $dev}]"
     set r0 [mine]
     if {$sel eq {all}} { xschem select_all } else { xschem select instance $sel }
     xschem move_objects $dx $dy stretch ; xschem unselect_all
     set r1 [mine]
-    xschem rebuild_connectivity 0
-    set net {}
-    foreach {p n} [lrange [xschem instance_nodemap R1] 1 end] { if {$p eq {P}} { set net $n } }
+    set nets [rnets]
     xschem undo ; set ru [mine]
     xschem redo ; set rr [mine]
-    list [feed $r1] [llength [concat [slanted $r1] [slanted $ru] [slanted $rr]]] [expr {$ru eq $r0}] [expr {$rr eq $r1}] $net
+    list [feed $r1] [llength [concat [slanted $r1] [slanted $ru] [slanted $rr]]] [expr {$ru eq $r0}] [expr {$rr eq $r1}] $nets
+}
+# two moves one after the other: the resistor 60 to the right, then `sel` by dx dy: the second
+# move changed the sheet; the slanted wires after the first and after the second; the nets of
+# the resistor's pins after the second
+proc mnext {trim enforce wires sel dx dy} {
+    begin user ; set ::autotrim_wires $trim
+    set fe0 $::fluid_enforce_invariants ; set ::fluid_enforce_invariants $enforce
+    body "$wires\n$::MDEV2"
+    xschem select instance R1 ; xschem move_objects 60 0 stretch ; xschem unselect_all
+    set r1 [mine]
+    xschem select instance $sel ; xschem move_objects $dx $dy stretch ; xschem unselect_all
+    set r2 [mine]
+    set nets [rnets]
+    set ::fluid_enforce_invariants $fe0
+    list [expr {$r2 ne $r1}] [llength [concat [slanted $r1] [slanted $r2]]] $nets
 }
 group M {
     set a {}
-    foreach wires $MFEED { lappend a [mmove 1 $wires R1 60 0] }
-    check "F2390-M1 A DEVICE MOVED WITH ITS WIRES, ITS FEED TWO PIECES IN ONE LINE, the user's settings, the resistor 60 to the right: a plain piece then a thick one, and a thick then a plain, stay one straight run to the pin, each piece as thick as it was; at a bar of two halves with a stem at the joint the half at the pin is one grid out with its exit stub, its end on the stem, and the other half and the stem stay where they were; nothing slanted in the moved, the undone or the redone sheet, one undo step, the pin still on the net of the feed (for each: the wires as saved, slanted wires, the undo, the redo, the pin's net)" \
-        $a {{{{N 0 0 100 0 {}} {N 100 0 260 0 {bus=true}}} 0 1 1 A} {{{N 0 0 100 0 {bus=true}} {N 100 0 260 0 {}}} 0 1 1 A} {{{N 0 0 100 0 {}} {N 100 -10 260 -10 {}} {N 100 -80 100 0 {}} {N 260 -10 260 0 {}}} 0 1 1 A}}
+    foreach wires $MFEED { set m [mmove 1 $wires R1 60 0] ; lappend a [lreplace $m 4 4 [dict get [lindex $m 4] P]] }
+    check "F2390-M1 A DEVICE MOVED WITH ITS WIRES, ITS FEED TWO PIECES IN ONE LINE, the user's settings, the resistor 60 to the right: a plain piece then a thick one, and a thick then a plain, stay one straight run to the pin, each piece as thick as it was; nothing slanted in the moved, the undone or the redone sheet, one undo step, the pin still on the net of the feed (for each: the wires as saved, slanted wires, the undo, the redo, the pin's net)" \
+        $a {{{{N 0 0 100 0 {}} {N 100 0 260 0 {bus=true}}} 0 1 1 A} {{{N 0 0 100 0 {bus=true}} {N 100 0 260 0 {}}} 0 1 1 A}}
     set n 0 ; set bad {} ; set steps 0
     foreach trim {1 0} {
         foreach wires $MFEED {
             foreach {sel dx dy} {R1 60 0 R1 -60 0 R1 0 -50 R1 0 50 all 30 30} {
                 if {$trim && $sel eq {R1} && $dx == 60} { continue }
-                lassign [mmove $trim $wires $sel $dx $dy] r1 sl u r net
+                lassign [mmove $trim $wires $sel $dx $dy] r1 sl u r nets
                 incr steps ; incr n $sl
-                if {$sl || !$u || !$r || $net ne {A}} { lappend bad [list $trim $wires $sel $dx $dy $r1 $sl $u $r $net] }
+                if {$sl || !$u || !$r || [dict get $nets P] ne {A}} { lappend bad [list $trim $wires $sel $dx $dy $r1 $sl $u $r $nets] }
             }
         }
     }
-    check "F2390-M2 ... AND EVERY OTHER WAY: the same three feeds with `autotrim_wires` on and off, the resistor moved left, right, up and down and the whole sheet moved: no wire that is neither horizontal nor vertical in any moved, undone or redone sheet, one undo step each, the pin on the net of the feed after each (moves made; slanted wires; the moves that went wrong)" \
-        [list $steps $n $bad] {27 0 {}}
-    # the trace of the move says which pass left the feed alone
+    check "F2390-M2 ... AND EVERY OTHER WAY: the same two feeds with `autotrim_wires` on and off, the resistor moved left, right, up and down and the whole sheet moved: no wire that is neither horizontal nor vertical in any moved, undone or redone sheet, one undo step each, the pin on the net of the feed after each (moves made; slanted wires; the moves that went wrong)" \
+        [list $steps $n $bad] {18 0 {}}
+    # the trace of the move says what the pass did
     set TR [file join $scratch trace.txt]
     proc traced {wires} {
         begin user
@@ -536,12 +565,51 @@ group M {
         xschem fluid_trace stop
         set t {} ; catch { set fd [open $::TR] ; set t [read $fd] ; close $fd }
         file delete $::TR
-        list [expr {[regexp -all -lineanchor {^FLTRACE exitstub: DECLINE [^\n]* goes on across the normal there} $t] > 0}] \
-             [expr {[regexp -all -lineanchor {^FLTRACE exitstub: [^\n]* the leg is slid alone} $t] > 0}] [feed [mine]]
+        set dec [regexp -all -lineanchor {^FLTRACE exitstub: DECLINE [^\n]* a bare joint in the leg's line} $t]
+        list [expr {$dec > 0}] [expr {[regexp -all -lineanchor {^FLTRACE exitstub: } $t] == $dec}] [feed [mine]]
     }
-    check "F2390-M3 THE TRACE OF THE MOVE SAYS WHAT THE PASS THAT MAKES THE EXIT STUB DID, in the three places: with a plain and a thick piece in one line it says that a wire goes on across the normal at the far end of the piece, declines and slides nothing; at a bar of two halves with a stem at the joint it says that the leg is slid alone, and the piece at the pin is one grid out with its stub while the other half and the stem stay where they were; with a stem alone at the far end (a corner) it says neither and slides the piece with the stem's end, as before (declined, slid alone, the wires; three times)" \
-        [list [traced [lindex $MFEED 0]] [traced [lindex $MFEED 2]] [traced "N 100 0 200 0 {}\nN 100 -80 100 0 {}"]] \
-        {{1 0 {{N 0 0 100 0 {}} {N 100 0 260 0 {bus=true}}}} {0 1 {{N 0 0 100 0 {}} {N 100 -10 260 -10 {}} {N 100 -80 100 0 {}} {N 260 -10 260 0 {}}}} {0 0 {{N 100 -10 260 -10 {}} {N 100 -80 100 -10 {}} {N 260 -10 260 0 {}}}}}
+    check "F2390-M3 THE TRACE OF THE MOVE SAYS WHAT THE PASS THAT MAKES THE EXIT STUB DID: with a plain and a thick piece in one line it says that the far end is a bare joint in the leg's line and declines, that line is all it says of the leg, and nothing is slid; with a stem alone at the far end (a corner) it says no such thing and slides the piece with the stem's end, the exit stub at the pin, as it always did (the joint: declined, no other line of the pass, the wires; the corner: declined, the wires)" \
+        [list [traced [lindex $MFEED 0]] [lreplace [traced "N 100 0 200 0 {}\nN 100 -80 100 0 {}"] 1 1]] \
+        {{1 1 {{N 0 0 100 0 {}} {N 100 0 260 0 {bus=true}}}} {0 {{N 100 -10 260 -10 {}} {N 100 -80 100 -10 {}} {N 260 -10 260 0 {}}}}}
+    # the next move after a move at the joint
+    set steps 0 ; set bad {}
+    foreach trim {1 0} {
+        foreach enforce {1 0} {
+            foreach wires $MFEED {
+                foreach {sel dx dy} {R1 0 -50 R1 40 0 l1 0 -40 l1 -40 0} {
+                    lassign [mnext $trim $enforce $wires $sel $dx $dy] made sl nets
+                    incr steps
+                    if {!$made || $sl || $nets ne {P A M Z}} { lappend bad [list $trim $enforce $wires $sel $dx $dy $made $sl $nets] }
+                }
+            }
+        }
+    }
+    check "F2390-M4 THE NEXT MOVE AFTER A MOVE AT THE JOINT IS MADE AND EVERY PIN STAYS ON ITS NET: the resistor 60 to the right, then at once the resistor again (up, further right) or the label at the feed's other end (up, left); the two feeds, `autotrim_wires` on and off, the refusal of a move that changes nets (`fluid_enforce_invariants`) on and off: the second move changes the sheet, no wire is slanted after either move, the resistor's upper pin is on the net of the feed and its lower pin on its own (pairs of moves; those that went wrong)" \
+        [list $steps $bad] {32 {}}
+    # a wire slanted as its author drew it, at the far end of the piece at the pin
+    begin user
+    body "N 100 0 200 0 {}\nN 0 -50 100 0 {}\nC {devices/lab_pin.sym} 0 -50 0 0 {name=l1 lab=A}\nC {devices/res.sym} 200 30 0 0 {name=R1 value=1k}\nC {devices/lab_pin.sym} 200 60 0 0 {name=l2 lab=Z}"
+    set r0 [mine]
+    xschem select instance R1 ; xschem move_objects 60 0 stretch ; xschem unselect_all
+    set r1 [mine]
+    set nets [rnets]
+    xschem undo
+    check "F2390-M5 A WIRE SLANTED AS IT WAS DRAWN, AT THE FAR END OF THE PIECE AT THE PIN, IS NO JOINT IN THE PIECE'S LINE: the resistor 60 to the right: the move is made as it always was, the piece one grid out with its exit stub at the pin and the slanted wire's end taken along; the pin on the net of the feed; one undo step (the wires as saved; the upper pin's net; the undo)" \
+        [list [feed $r1] [dict get $nets P] [expr {[mine] eq $r0}]] {{{N 0 -50 100 -10 {}} {N 100 -10 260 -10 {}} {N 260 -10 260 0 {}}} A 1}
+    # a pin whose normal lies: the resistor turned, the feed coming down onto its right pin
+    set n 0 ; set bad {} ; set steps 0 ; set first {}
+    foreach trim {1 0} {
+        foreach wires $MFEEDR {
+            foreach {sel dx dy} {R1 0 60 R1 0 -50 R1 50 0 R1 -50 0 all 30 30} {
+                lassign [mmove $trim $wires $sel $dx $dy $MDEVR] r1 sl u r nets
+                if {!$steps} { set first [list [slanted $r1] $nets] }
+                incr steps ; incr n $sl
+                if {$sl || !$u || !$r || [dict get $nets P] ne {A} || [dict get $nets M] ne {Z}} { lappend bad [list $trim $wires $sel $dx $dy $sl $u $r $nets] }
+            }
+        }
+    }
+    check "F2390-M6 A PIN WHOSE NORMAL LIES: the resistor turned a quarter, a feed of two pieces in one line (a plain and a thick one, both ways) coming down onto its right pin; `autotrim_wires` on and off; the resistor moved down, up, right and left and the whole sheet moved: no wire that is neither horizontal nor vertical in any moved, undone or redone sheet, one undo step each, both pins on their nets after each (moves made; slanted wires; the moves that went wrong; the first move's slanted wires and nets)" \
+        [list $steps $n $bad $first] {20 0 {} {{} {P A M Z}}}
     plain
 }
 
@@ -574,7 +642,7 @@ group B {
 
 # ── the form ─────────────────────────────────────────────────────────────────────────────
 if {!$GUI} {
-    puts "skip: F2390-D1 F2390-D2 F2390-D3 F2390-D4 F2390-D5 F2390-D6 F2390-D7 F2390-D8 F2390-D9 F2390-D10 F2390-D11 F2390-P1 F2390-P2 F2390-P3 F2390-W1 F2390-W2 F2390-W3 F2390-W4 F2390-K1 F2390-K2 F2390-K3 F2390-K4 F2390-K5 F2390-K6 F2390-K7 F2390-Y1 -- the form, the forms that place, a second window, real keys and the Cadence key file need a display"
+    puts "skip: F2390-D1 F2390-D2 F2390-D3 F2390-D4 F2390-D5 F2390-D6 F2390-D7 F2390-D8 F2390-D9 F2390-D10 F2390-D11 F2390-D12 F2390-D13 F2390-D14 F2390-P1 F2390-P2 F2390-P3 F2390-W1 F2390-W2 F2390-W3 F2390-W4 F2390-K1 F2390-K2 F2390-K3 F2390-K4 F2390-K5 F2390-K6 F2390-K7 F2390-K8 F2390-Y1 -- the form, the forms that place, a second window, real keys and the Cadence key file need a display"
     group D0 {
         begin user
         xschem wire ; click 0 0
@@ -715,6 +783,59 @@ if {!$GUI} {
         over
         check "F2390-D11 THE LINE UNDER THE CHOICES WRAPS IN A FORM MADE NARROW: the form dragged to 110 pixels of width, the line takes more than its one line of height (taller; as narrow as the form)" \
             $a {1 1}
+        begin user
+        xschem line ; click 0 100 ; f3
+        at
+        .cmdopt.f.dash delete 0 end ; .cmdopt.f.dash insert 0 12
+        set ::TOLD {}
+        .cmdopt.b.close invoke
+        set a [list [up] [active] [command_option line dash] [llength [lsearch -all -glob $::TOLD {Command options:*}]]]
+        f3 ; at
+        .cmdopt.f.dash delete 0 end ; .cmdopt.f.dash insert 0 0
+        set ::TOLD {}
+        .cmdopt.b.close invoke
+        lappend a [up] [command_option line dash] [llength [lsearch -all -glob $::TOLD {Command options:*}]] [expr {[lsearch -inline -glob $::TOLD {Command options:*}] eq {Command options: `0` is no whole number from 1 to 99, so the dashes keep the length 12.}}]
+        f3 ; at
+        .cmdopt.f.dash delete 0 end ; .cmdopt.f.dash insert 0 34
+        esc ; esc ; hover 40 140
+        lappend a [up] [active] [command_option line dash]
+        over
+        check "F2390-D12 A LENGTH TYPED AND NOT CONFIRMED IS SETTLED WHEN THE FORM GOES DOWN: the line's form, 12 typed into the length's entry, `Close`: the length is 12 and no sentence is said; `0` typed, `Close`: the length stays 12 and ONE sentence says so; 34 typed, the command ended by Escape: the form is down and the length is 34 (down, the command, the length, sentences; down, the length, sentences, the sentence; down, no command, the length)" \
+            $a {0 line 12 0 0 12 1 1 0 {} 34}
+        begin user
+        xschem wire ; click 0 0 ; f3
+        at
+        set sw [winfo screenwidth .] ; set sh [winfo screenheight .]
+        dragged [expr {$sw - 30}] [expr {$sh - 30}]
+        esc ; esc
+        set kept {}
+        catch {set kept [dict get $::command_options_place [winfo toplevel [xschem get top_path].drw]]}
+        set a [list [up] [expr {[llength $kept] >= 2 && [lindex $kept 0] > $sw - 100 && [lindex $kept 1] > $sh - 100}]]
+        xschem wire ; click 0 100 ; f3
+        at
+        for {set i 0} {$i < 20 && [winfo width .cmdopt] < 20} {incr i} { catch {update} ; after 50 }
+        lappend a [up] [expr {[winfo rootx .cmdopt] >= 0 && [winfo rooty .cmdopt] >= 0 && [winfo rootx .cmdopt] + [winfo width .cmdopt] <= $sw && [winfo rooty .cmdopt] + [winfo height .cmdopt] <= $sh}]
+        if {![lindex $a end]} { puts "note: the form at [winfo rootx .cmdopt],[winfo rooty .cmdopt] [winfo width .cmdopt]x[winfo height .cmdopt] on a screen ${sw}x$sh; kept {$kept}" }
+        over
+        check "F2390-D13 THE FORM COMES UP WHOLE INSIDE THE SCREEN: the wire's form dragged until only its corner shows at the screen's lower right, the wire ended (the place kept is out there); the next wire's form comes up whole inside the screen (down; the place kept is at the screen's edge; up; inside)" \
+            $a {0 1 1 1}
+        begin user
+        xschem wire ; click 0 0 ; f3
+        at
+        for {set i 0} {$i < 20 && [winfo width .cmdopt] < 20} {incr i} { catch {update} ; after 50 }
+        set top [winfo toplevel [xschem get top_path].drw]
+        set right [expr {[winfo rootx $top] + [winfo width $top]}]
+        set w0 [winfo width .cmdopt] ; set x0 [winfo rootx .cmdopt]
+        set a [list [expr {$x0 + $w0 <= $right}]]
+        esc ; esc
+        xschem arc ; hover 0 0 ; f3
+        at
+        for {set i 0} {$i < 20 && [winfo width .cmdopt] < 20} {incr i} { catch {update} ; after 50 }
+        lappend a [up] [expr {[winfo width .cmdopt] > $w0}] [expr {[winfo rootx .cmdopt] < $x0}] [expr {[winfo rootx .cmdopt] + [winfo width .cmdopt] <= $right}]
+        if {![lindex $a end]} { puts "note: the wire's form at $x0, $w0 wide; the arc's at [winfo rootx .cmdopt], [winfo width .cmdopt] wide; the window's right edge $right" }
+        over
+        check "F2390-D14 A WIDER FORM THAT COMES UP WHERE A NARROWER ONE STOOD STAYS INSIDE ITS WINDOW: the wire's form at its first place, inside the main window's right edge; the wire ended; the arc's form, which is wider, comes up further left and ends inside that edge too (the wire's form inside; the arc's form up; wider; further left; inside)" \
+            $a {1 1 1 1 1}
     }
 }
 
@@ -1111,6 +1232,26 @@ if {$GUI} {
             check "F2390-K4 THE ROAD, real keys: `w`, a click, a click, F3, a real click on `Thick`, a click on the resistor's pin, Escape; then a click on the resistor, `m`, the pointer 60 to the right, a click: the feed is still one straight run of a plain and a thick piece, now 60 longer, with no wire that is neither horizontal nor vertical, and ONE `u` takes the move back (the form came; the click met the tick; the pieces drawn; what the click picked; the pieces after the move; slanted wires; one undo gives the drawn sheet)" \
                 [list $came $hit $drawn $picked [feed $moved] [slanted $moved] [expr {$undone eq $drawn}]] \
                 {1 1 {{N 0 0 150 0 {}} {N 150 0 300 0 {bus=true}}} R1 {{N 0 0 150 0 {}} {N 150 0 360 0 {bus=true}}} {} 1}
+            # the move again, and at once a second one of the same device, by the same keys
+            rclick 300 30
+            rk t:m ; settle
+            foreach x {310 320 330 340 350 360} { rmove $x 30 }
+            rclick 360 30 ; settle 20
+            rk k:Escape ; settle
+            xschem unselect_all
+            set once [mine]
+            rclick 360 30
+            rk t:m ; settle
+            foreach y {20 10 0 -10 -20} { rmove 360 $y }
+            rclick 360 -20 ; settle 20
+            rk k:Escape ; settle
+            xschem unselect_all
+            set twice [mine]
+            set where {}
+            catch { set fd [open $::SHEET] ; regexp -lineanchor {^C \{devices/res\.sym\} (\S+) (\S+) } [read $fd] -> wx wy ; close $fd ; set where [list $wx $wy] }
+            set net {} ; catch {set net [dict get [rnets] P]}
+            check "F2390-K8 THE NEXT MOVE AFTER THE ROAD'S MOVE, real keys: the resistor moved 60 to the right by `m` as before, then clicked again, `m`, the pointer 50 up, a click: the second move is made, no wire is slanted after either, the resistor's upper pin is still on the net of the feed (the first move as in the road; the second changed the sheet; where the resistor stands; slanted wires; the pin's net)" \
+                [list [expr {$once eq $moved}] [expr {$twice ne $once}] $where [slanted [concat $once $twice]] $net] {1 1 {360 -20} {} A}
             plain
             # a length that is none, typed into the form
             k_begin user

@@ -80,25 +80,19 @@ the other thickness has its stretch: a thick piece inside a plain wire leaves pl
 plain, and a plain piece inside a thick wire leaves thick, plain, thick (before, the piece
 went into the wire that covered it).
 
-**A device moved with its wires where its feed changes thickness** (or where the feed is one
-half of a bar with a stem at the joint) leaves no slanted wire. The pass that gives a moved
-pin its exit stub (`insert_exit_stubs()` in `src/move.c`) slides the piece at the pin one grid
-along the pin's normal and takes the end of every wire at that piece's far end along; a wire
-that goes on there in the piece's own line had one end moved sideways and was left neither
-horizontal nor vertical. With the weld above such a joint stands at the user's settings, and
-`w`, a click, a click, F3, `Thick`, a click on a device's pin, then the device moved 60 to the
-right left `N 0 0 150 -10`, `N 150 -10 360 -10 {bus=true}`, `N 360 -10 360 0 {bus=true}`. The
-pass now drags no wire that goes on across the normal at the far end. At a bare joint it
-declines, and the feed stays as the move put it: `N 0 0 150 0`, `N 150 0 360 0 {bus=true}`,
-the copper of the same sheet all plain. The same fault was in the tree before with nothing
-thick, at a bar of two halves with a stem at the joint (the device at the bar's end moved
-sideways, or the whole sheet moved: `N 0 0 100 0`, `N 100 0 200 0`, `N 100 -80 100 0` gave
-`N 0 0 100 -10`). There, where the stem leaves the joint along the normal at least as far
-as the slide goes, the piece at the pin is slid ALONE: it gets its exit stub, its far end
-lands on the stem, and the other half and the stem stay where they were (`N 0 0 100 0`,
-`N 100 -80 100 0`, `N 100 -10 260 -10`, `N 260 -10 260 0`); with the stem the other way the
-pass declines as at a bare joint. A true corner at the far end (a stem alone) keeps its exit
-stub as before.
+**A device moved with its wires where its feed changes thickness** leaves no slanted wire at
+the joint. The pass that gives a moved pin its exit stub (`insert_exit_stubs()` in
+`src/move.c`) slides the piece at the pin one grid along the pin's normal and takes the end
+of every wire at that piece's far end along; a wire that goes on there in the piece's own
+line gets one end moved sideways and is left neither horizontal nor vertical. With the weld
+above, a joint between a thick and a plain piece stands at the user's settings, and `w`, a
+click, a click, F3, `Thick`, a click on a device's pin, then the device moved to the right
+left the plain piece slanted. Now, where the two pieces in one line are all that ends at that
+far end (a bare joint), the pass declines and the feed stays as the move put it: one straight
+run to the pin, the copper of the same sheet all plain, each piece as thick as it was; the
+next move of the device, or of what stands at the feed's other end, is made and every pin
+stays on its net. The decline is that narrow on purpose: at every other far end the pass does
+what it did before this issue (see the Limits).
 
 **A wire pulled with the button held.** With pin selection on (`en_pin_select`, which the
 Cadence key file sets) a press on a device's pin and a drag begin a wire from the pin; when
@@ -137,6 +131,9 @@ serves, whole inside the screen; it does not look at where the pointer or the pi
 is. Where it stood when it came down is where it comes up the next time it serves that
 window (one place per window, for the session), so a form that was dragged stays where it
 was dragged to; in a window where it never stood it comes up over that window's own corner.
+A form wider than the one that stood at the kept place (the arc's after the wire's) is moved
+left until it ends inside the window's right edge, where the one before ended inside it and
+the window is wide enough.
 F3 with the form up for the same command makes no form anew. The line under the choices
 wraps in a form made narrow.
 
@@ -196,23 +193,25 @@ before. A form that only comes up and goes, and F3 with nothing active, write no
 - **The dashes' length** is a whole number from 1 to 99; anything else typed into the form is
   refused in one sentence, and the form shows the length in use again.
 - **A piece put down PARTLY along a wire of the other thickness**: who keeps the shared
-  stretch goes by where the pieces lie, not by which was drawn last. Plain from 0 to 200 and
-  a thick piece drawn from 100 to 300 leave plain 0 to 200 and thick 200 to 300; plain from
-  100 to 300 and a thick piece drawn from 0 to 200 leave thick 0 to 200 and plain 200 to 300.
-  No row holds this.
+  stretch goes by where the pieces lie, not by which was drawn last. No row holds this.
 - **A device moved with its wires beside a thick piece does not always lay the copper the
   same sheet all plain gets.** The clean-up passes of the move leave a thick wire out (they
-  did before), and a joint between a thick and a plain piece is a place where a wire ends:
-  in 992 moves of 14 arrangements, each beside its all-plain twin, the copper differs in 220
-  with the user's settings and in 12 with `autotrim_wires` off (a detour one grid beyond the
-  pin, a jog, a dead-end stub); the nets differ in 2 and in none. No wire is slanted in any
-  of them.
+  did before), and a joint between a thick and a plain piece is a place where a wire ends: a
+  detour one grid beyond the pin, a jog or a dead-end stub can stand where the all-plain
+  sheet has none. No row holds the copper there.
+- **A T at the far end of the piece at a moved pin** (the piece is one half of a bar, a stem
+  stands at the joint): the pass that makes the exit stub drags every end at the joint, and
+  the other half of the bar is left slanted. That is older than this issue, it is the same
+  with a thick half and with none, and this issue does not cure it: a cure changes what
+  every such T gets after a move and is a wiring item of its own (`doc/claude/WIRING.md`,
+  the open risks). A wire that is slanted as its author drew it is taken along as before
+  too.
 - **The exit stub's pass still slides where the far end of the piece at the pin lies on a pin
   of a device that moves too**: there the slide is what takes a feed, laid across that
   device's pin by the move, off the pin (row S6 of
-  `tests/headless/test_move_landing_1822_1824.tcl` holds the move as accepted). The wire that
+  `tests/headless/test_move_landing_1822_1824.tcl` holds the move as accepted). A wire that
   goes on in the feed's line at that pin is left with one end moved sideways, as the tree
-  before left it: that row's accepted sheet holds the wire `100 70 120 60`.
+  before left it.
 - **`as the layer` for an arc, a circle or a polygon is written `fill=true`**, and the
   property form (`q`) has no choice that writes it: it shows such a shape as `Default`, keeps
   the attribute at OK with no edit, and after the fill is set to `None` and back to `Default`
@@ -266,18 +265,24 @@ before. A form that only comes up and goes, and F3 with nothing active, write no
   along a wire of the other thickness.
 - `C1`, `C2` the corner style set while a wire is in hand.
 - `M1`–`M3` a device moved with its wires, its feed two pieces in one line (a plain and a
-  thick one, both ways; a bar of two halves with a stem at the joint): nothing slanted in the
-  moved, the undone or the redone sheet with `autotrim_wires` on and off, one undo step, the
-  pin still on its net; the trace of the move says what the pass that makes the exit stub
-  did (declined at the bare joint, slid the piece alone at the stem); a true corner keeps
-  its exit stub.
+  thick one, both ways): nothing slanted in the moved, the undone or the redone sheet with
+  `autotrim_wires` on and off, one undo step, the pin still on its net; the trace of the move
+  says what the pass that makes the exit stub did (declined at the bare joint, and that line
+  only); a true corner keeps its exit stub. `M4` the next move after it (the device again;
+  the label at the feed's other end), with the refusal of a move that changes nets on and
+  off: made, both pins on their nets. `M5` a wire slanted as drawn at the far end: the move
+  is made as it always was. `M6` the same joint at a pin whose normal lies (the device
+  turned a quarter).
 - `B1` a rectangle on the pin layer of a symbol takes no option; on another layer of the
   symbol and on the pin layer of a schematic it does.
 - `D0` no display. `D1`–`D8` the form: not up at the start, up at F3, what it shows, stays
   while the command goes on, down at Escape, at another command and at the shape put down, up
   while the line command rests, `Close`, its buttons at a small height. `D9` it comes up
   where it was dragged to. `D10` F3 with the form up makes no form anew. `D11` the line
-  under the choices wraps in a form made narrow.
+  under the choices wraps in a form made narrow. `D12` a length typed and not confirmed is
+  settled when the form goes down (`Close`, the command ended). `D13` the form comes up whole
+  inside the screen where the place it kept is at the screen's edge. `D14` a wider form that
+  comes up where a narrower one stood stays inside its window.
 - `R1`, `R2` remembered for the session; a fresh xschem starts plain.
 - `N1`, `N2` F3 with nothing active and in a move, both settings.
 - `P1`–`P3` F3 with Add Wire Label, Add Pin, Create Instance up.
@@ -291,7 +296,7 @@ before. A form that only comes up and goes, and F3 with nothing active, write no
   moved by the key `m`: a straight feed, one `u` takes the move back. `K5` a length that is
   none typed into the form (`0`, `100`, `1.5`, letters, nothing). `K6` Escape in the length's
   entry. `K7` a wire pulled with the button held, from a device's pin and from a wire's free
-  end, with `Thick` set.
+  end, with `Thick` set. `K8` the next move of the device after the road's move.
 - `Y1` the Cadence key file sourced in a child xschem.
 - `T1` the key table's row and the action table's row. `T2` the key moved to F4 by a key
   file, then taken off by one: what the sentences name.

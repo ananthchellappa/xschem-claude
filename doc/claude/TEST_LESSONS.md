@@ -3629,6 +3629,14 @@ on the socket was empty too.
   starts xschem in the root of its tree, and each of its suites leaves the autosave of an
   untitled sheet there (`untitled~.sch`, `untitled_unsaved_<date>_<time>*.sch`): look at
   `git status --short` after it, in every tree it was run in.
+* **A change to a pass of the move is read by a differential on the tree's own sheets, not
+  only by its rows.** A repair of `insert_exit_stubs` was green on every suite and on its
+  own fixtures, and on the tree's sheets it changed what every T gets after a move and made
+  the NEXT move refused. The instrument: copies of the tree's sheets, a fixed sample of
+  devices, each moved several ways (and two moves one after the other), the saved sheet of
+  the tree before against the tree after, byte for byte, with the moves each tree refuses.
+  Where the pass is meant to change nothing, "no step differs" is the acceptance; where it
+  is meant to change something, every differing step is read.
 * **Records sorted as text put `N 2000 ...` before `N 300 ...`.** A row that takes "the
   first n records" of a sorted list takes the fixture's own far wire with them. Leave the
   fixture's objects out by value before taking a range.

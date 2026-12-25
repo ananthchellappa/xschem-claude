@@ -18594,7 +18594,9 @@ proc addlabel::open {} {
 ## serves, whole inside the screen. Where it stood when it came down is where it comes up the
 ## next time it serves that window (::command_options_place, one place per window, for the
 ## session): a form that was dragged stays where it was dragged to. In a window where it never
-## stood it comes up over that window's own corner.
+## stood it comes up over that window's own corner. A form wider than the one that stood at
+## the kept place is moved left as far as it takes to stay inside the window's right edge,
+## where the one before was inside it and the window is wide enough.
 ## THE KEYBOARD STAYS WITH THE SHEET: as the form comes up the keyboard is given back to the
 ## drawing area that had it (the watch of issue 2121, ase::ui::kbd_back), and after every
 ## click on a tick or a choice (command_options_keys_back). The length of the dashes is typed
@@ -18866,7 +18868,7 @@ proc command_options_corner_now {} {
 
 ## The form comes down (Close, its command ended, its window gone). The command goes on, the
 ## options stay as they are, and the form's place is kept for the next time it serves the same
-## window.
+## window, with the width it had there.
 proc command_options_down {} {
   catch {command_options_dash_leave}
   set top {}
@@ -18877,7 +18879,7 @@ proc command_options_down {} {
   ## (the place as the window manager reports the frame's corner, the form `wm geometry` takes)
   catch {
     if {$top ne {} && [regexp {([+-]-?[0-9]+)([+-]-?[0-9]+)$} [wm geometry .cmdopt] -> x y] && [string index $x 0] eq {+} && [string index $y 0] eq {+}} {
-      dict set ::command_options_place $top [list [string range $x 1 end] [string range $y 1 end]]
+      dict set ::command_options_place $top [list [string range $x 1 end] [string range $y 1 end] [winfo width .cmdopt]]
     }
   }
   catch {destroy .cmdopt}
@@ -19009,7 +19011,13 @@ proc command_options_show {cmd} {
   set fw [winfo reqwidth $w] ; set fh [winfo reqheight $w]
   set top [winfo toplevel $drw]
   if {[dict exists $::command_options_place $top]} {
-    lassign [dict get $::command_options_place $top] x y
+    lassign [dict get $::command_options_place $top] x y was
+    ## a form wider than the one that stood here does not reach past the right edge of the
+    ## window it serves where that one did not, if it fits inside the window
+    set right [expr {[winfo rootx $top] + [winfo width $top]}]
+    if {$was ne {} && $x + $was <= $right && $x + $fw + 8 > $right && $right - $fw - 8 >= [winfo rootx $top]} {
+      set x [expr {$right - $fw - 8}]
+    }
   } else {
     set x [expr {[winfo rootx $drw] + [winfo width $drw] - $fw - 24}]
     set y [expr {[winfo rooty $drw] + 24}]

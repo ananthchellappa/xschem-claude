@@ -259,6 +259,9 @@ designer's own X server.
 
 ## A second commit: the slanted wire after a move, and the smaller repairs
 
+(What this section says of a T, and of a wire that goes on across the normal being never dragged, was
+taken back by the third commit: see the last section. The rest stands.)
+
 One more commit on `faa917b45`. Functions changed: `insert_exit_stubs()` (`src/move.c`), `new_rect()`
 (`src/actions.c`). Procs added (`src/xschem.tcl`): `command_options_dash_number`,
 `command_options_dash_refused`, `command_options_tell`, `command_options_key`. Procs changed:
@@ -381,3 +384,101 @@ same, 18 of 18 saved with the same bytes; none of the 624 step sheets differs.
   the pass.
 - The copper beside a thick piece (the issue file's Limits).
 - `test_rotate_stretch_short_0104`, red before and after; it is not registered.
+
+## A third commit: the pass that makes the exit stub narrowed again
+
+One more commit. Function changed: `insert_exit_stubs()` (`src/move.c`): against the tree before
+the item it is that tree's function with ONE block added and nothing taken out. The second commit's
+branch "the leg is slid alone" and its decline at every wire that is not along the normal are gone.
+
+Why: a reading of the second commit by a differential on the tree's own sheets (copies of the
+sheets, a fixed sample of devices, each moved nine ways, the whole sheet two ways, two devices
+together; then two moves one after the other) found two things worse than the tree before:
+
+- at every T with a stem along the pin's normal the leg, slid alone, was tied to the stem by touch
+  (its end on the stem's middle); the next move of a device at the stem's far end was refused
+  where the tree before made it, and with `fluid_enforce_invariants` off it was made and a pin
+  came off its net;
+- a wire slanted as its author drew it, at the leg's far end, was taken for a wire in the leg's
+  line; the pass declined, the feed stayed on its own device's edge and the whole move was
+  refused where the tree before made it.
+
+So the pass now declines only at a BARE joint: every wire that ends at the leg's far end lies
+across the normal (level for a normal that stands, upright for one that lies). Any other wire that
+ends there (along the normal's line either way, slanted, of no length) leaves the pass as the tree
+before has it, with its drag of every end at the corner; so does a far end on a pin of a device
+that moves too. The decline is asked before the search for the row, so the trace says one thing for
+one leg. The slanted wire that the tree before leaves at a T is NOT cured by this issue: it is an
+open risk in `doc/claude/WIRING.md` (§11 item 20) with what the two tries met.
+
+### Measured (the tree before the item against this commit)
+
+Each probe ran on this commit only and is compared with the record of the same probe on the tree
+before the item, kept from the reading of the second commit (the probes move devices on COPIES of
+the tree's sheets; nothing is saved in a tree).
+
+| what | result |
+|---|---|
+| the tree's own sheets, the user's settings: 222 sheets, a fixed sample of devices, each moved nine ways, the whole sheet two ways, two devices together: 8733 steps | the saved sheet after the move: 0 steps differ from the tree before; the netlist: 0; the undone sheet: 0; the redone sheet: 0; the same 8238 moves change the sheet in both; no move that one tree makes and the other does not (the second commit: 198 steps differed, one move refused) |
+| two moves one after the other on the same sheets: 6816 steps | the sheet after the first move: 0 differ; the second move is made in 6390 steps in both; made by the tree before and not by this commit: 0 (the second commit: 4); the other way: 0; the sheet and the netlist after both: 0 differ |
+| the same sheets of `xschem_library` with the settings as shipped: 5590 steps | 0 differ (sheet, netlist, undone, redone) |
+| arrangements with a T (the stem up, down, both, as long as the slide, a thick half, a normal that lies; a second device on the stem), one move and two | every line of the record the same as the tree before gives |
+| 14 arrangements with a thick piece, 992 moves with their undone and redone sheets, `autotrim_wires` on and off | sheets with a slanted wire: 0 and 0; the 992 all-plain twins: the same bytes as the tree before, on and off |
+| the road by real keys (`w`, click, click, F3, a click on `Thick`, a click on the pin, Escape; a click on the device, `m`, 60 to the right, a click) | the plain piece and the thick piece one straight run to the pin, the copper of the same road all plain; one `u` takes the move back |
+
+The slanted wire that the tree before leaves at a T is there again, as in the tree before (my own
+probe of eight arrangements: 15 of 40 moves, the same 15).
+
+
+### Rows
+
+`M1` to `M3` hold the two bare joints (the legs with the T are gone; no row holds the older slant
+and none claims its cure). New: `M4` the next move after a move at the joint, `M5` a wire slanted
+as drawn at the far end, `M6` a pin whose normal lies, `D12` a typed length when the form goes
+down, `D13` the form whole inside the screen.
+
+| the row | what it holds | red under | what red showed |
+|---|---|---|---|
+| `M1` | the two bare joints, the device 60 to the right, the user's settings: one straight run, nothing slanted, one undo step, the pin on its net | the engine of the first commit (`src/move.c` of the tree before the item, rebuilt; the file put back with the same bytes after) | the plain piece slanted in the moved and in the redone sheet |
+| `M2` | the two joints, `autotrim_wires` on and off, four ways and the whole sheet: 18 moves | the same | 20 slanted wires over the 18 moves |
+| `M3` | the trace at the joint (declined, and that line only), a true corner slid with its stub | the same; and the engine of the second commit | no decline in the trace; with the second commit's engine its other words |
+| `M4` | the next move after a move at the joint (the device again two ways, the label at the feed's other end two ways; `autotrim_wires` on and off; the refusal on and off): 32 pairs, the second move made, both pins on their nets | the engine of the first commit | a slanted wire in every one of the 32 pairs (the second move made and the pins on their nets in all) |
+| `M5` | a wire slanted as drawn at the far end: the move made as before the issue, the stub at the pin, the slanted wire's end taken along | the engine of the second commit (its `src/move.c`, rebuilt, no display; the file put back with the same bytes) | no stub: the feed left on the pin's line |
+| `M6` | the joint at a pin whose normal lies (the device turned a quarter), both feeds, on and off, four ways and the whole sheet: 20 moves | the engine of the first commit | 24 slanted wires over the 20 moves |
+| `K4`, `K8` | the road by real keys and the next move of the device by the same keys | the engine of the first commit | the plain piece slanted after the first move |
+| `D12` | a length typed and not confirmed is settled when the form goes down (`Close`: taken; `0` and `Close`: one sentence; the command ended: taken) | the form going down without settling the entry (in the running xschem) | `RESULT: 1 FAILED (75 passed)` |
+| `D13` | the form dragged to the screen's lower right corner comes up whole inside the screen the next time | the place not kept inside the screen (in the running xschem) | `RESULT: 1 FAILED (75 passed)` |
+| `D14` | a wider form where a narrower one stood ends inside its window's right edge | the line that moves it left taken out (in the running xschem) | `RESULT: 1 FAILED (75 passed)` |
+
+The engine of the first commit on the display: `RESULT: 7 FAILED (69 passed)` (`M1` to `M4`, `M6`,
+`K4`, `K8`; `M5` green there, as the tree before drags that wire too). The engine of the second
+commit with no display: 2 red (`M3`, `M5`). The same suite with no fault put in, in the fault
+harness: no red.
+
+
+### Runs
+
+The suite three times running on each arm, each arm one start: no display `ALL PASS (46 checks)` three
+times; the display (1920x1080) `ALL PASS (76 checks)` three times; with `--logdir` `ALL PASS (79
+checks)` three times; once at 1366x768 `ALL PASS (76 checks)`. (The first three runs with `--logdir`
+were red in the new row `D12`: with a session log the option's own line is echoed into the Command
+window when a typed length is taken, and the row counted it as a sentence. The row now counts the
+sentences; every arm ran again after that.)
+
+The family of the move as in the second commit's section, each arm one start: with no display 53
+`ALL PASS` (the 49 of the family, `test_startup_quiz`, `test_issue_stamp`, `test_snprintf_fmt_1608`,
+`test_home_isolation`) and 31 that skip themselves for want of a display; on the display 31 `ALL
+PASS` and `test_rotate_stretch_short_0104` red in one row, as on the tree before. The suites of
+`tests/headless/wireedit/`, one start in the copy: every one `ALL PASS`.
+
+Eighteen arrangements of thick and plain pieces (a load, a save, the five netlists, edits) against the
+first and the second commit: the 29 netlists the same text apart from the line that names the folder,
+18 of 18 saved with the same bytes, none of the 624 step sheets differs.
+
+### What is left
+
+- The slanted wire at a T after a move (older than the issue; `doc/claude/WIRING.md` §11 item 20).
+- A joint of a thick and a plain piece with a third wire at the same point that is slanted or has no
+  length is dragged as before the issue; no row holds that case.
+- The exception at a pin of a device that moves too, and the copper beside a thick piece (the issue
+  file's Limits).
