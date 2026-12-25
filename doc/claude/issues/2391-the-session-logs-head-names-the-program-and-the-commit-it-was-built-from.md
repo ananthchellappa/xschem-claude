@@ -34,26 +34,32 @@ own answer (the link `/proc/self/exe`), so a start through a symbolic link, by a
 on the PATH or by a relative path all give the same full path of the file itself. Everything
 after `# executable: ` up to the line's end is the path. The line stays ONE Tcl comment whatever
 the path holds: a line end inside a folder's name is written as the two characters `\n` (a
-carriage return as `\r`), and a path that ends in a backslash gets a space after it, so that
-nothing of a path runs and no line after it is lost when the log is given again. Where nothing
-is known the line says `unknown`.
+carriage return as `\r`), the byte 0x1a as the four characters `\x1a`, and a path that ends in
+a backslash gets a space after it, so that nothing of a path runs and no line after it is lost
+when the log is given again. (The byte 0x1a is where Tcl's `source` ends a file: with a raw one
+in the head, the log given again ran none of the session's lines and the replay still said it
+had gone well.) Where nothing is known the line says `unknown`.
 
 - On another unix with no `/proc/self/exe`: the name as the program was started, a bare name
-  looked up on the PATH the way a shell does, then resolved by `realpath()`.
+  looked up on the entries of the PATH, then resolved by `realpath()`. An empty PATH entry is
+  not tried (a shell takes it for the folder it stands in), and with no PATH nothing is looked
+  up: the line then holds the bare name as it was started.
 - On Windows: the name as the program was started, not resolved.
 
 **The folder's line** (`# cwd:`) is written the same way now. It was written raw: started in a
 folder whose name holds a line end, the log's third line ended there and the rest of the name
 stood on a line of its own, where it RAN as a command when the log was given again. Now the
-line end is written as `\n` inside the one comment. A folder's name with no line end and no
-backslash at its end gives the same line as before.
+line end is written as `\n` inside the one comment, a carriage return as `\r`, the byte 0x1a
+as `\x1a`. A folder's name with none of these and no backslash at its end gives the same line
+as before. **The launch line** (`# launch:`) writes the byte 0x1a as `\x1a` too; it was raw
+there, and a program path or an argument typed with it ended the replay at the head.
 
 **The version line** holds the version and, after the word `commit`, ONE word recorded when the
 program was built:
 
 | the word | when |
 |---|---|
-| `88f7281c6` | the abbreviated commit of the git checkout the program was built in |
+| `88f7281c6` | the abbreviated commit of the git checkout the program was built in; its length is git's own (`git rev-parse --short`, the setting `core.abbrev`) |
 | `88f7281c6+` | the same, where tracked files under `src/` differed from that commit at the build |
 | a text of the builder's | given at the build in `XSCHEM_COMMIT` (below) |
 | `unknown` | the source was no git checkout, git was not there, or the build hands no word over |
@@ -72,10 +78,30 @@ A commit that changes no file under `src/` leaves the older commit in the progra
 changes that were built before they were committed leave `<the commit before>+` in it. To
 take the word anew without any change: remove `src/build_commit.o` and run `make`.
 
+The generated `src/Makefile` therefore names a shipped file on three lines (the line `SHARES`,
+its install line, its uninstall line): `grep -c <file> src/Makefile` answers 3 where it
+answered 2. `xschem_subcommands.txt` is not in `SHARES`: a rule of that Makefile makes it, and
+the rule of `build_commit.o` names it by itself.
+
+**A shipped file that is not there** (a `src/Makefile` generated for another commit's list: a
+checkout of an older commit in a built tree, a landing that removed or renamed a shipped file
+with no `./configure` after it) does not stop the build. For each such file make prints one
+line, `xschem: src/<file> is in the install list of the generated src/Makefile and is not
+there: run ./configure again, or put the file back (the build goes on without it)`, and goes
+on. Until the file is back or `./configure` ran, every `make` prints the line, compiles
+`build_commit.c` and links, and `make -q -C src` answers 1.
+
 The script only reads the checkout: it asks git with `GIT_OPTIONAL_LOCKS=0` and through `git
 status`, which then takes no lock and does not write git's index (a `git diff` would write it
 where a file's time changed and its bytes did not). With a lock file of another git command
 standing in the checkout the word still comes out and the lock file stands.
+
+git is asked first with `GIT_DIR`, `GIT_WORK_TREE` and `GIT_INDEX_FILE` dropped from the
+script's environment, so that it finds the checkout from the folder: a build started from a
+git hook has `GIT_DIR=.git` (right only at the checkout's top; the word was `unknown` there),
+and a `GIT_DIR` that names another repository gave that repository's commit. Only where the
+folder is tracked by no checkout is git asked with the environment as it was given: a source
+folder whose repository is kept elsewhere and named by `GIT_DIR` takes that repository's word.
 
 **A word given from outside.** `XSCHEM_COMMIT=<text> make` (the environment) or `make
 XSCHEM_COMMIT=<text>` (the make command line) puts that text in place of what git says: for a
@@ -102,6 +128,9 @@ compiler is given one clock (`SOURCE_DATE_EPOCH`).
 The first line is as it was (a script that reads it finds what it found). In a script:
 `xschem get version` answers `3.4.8RC` as before, `xschem get build_commit` answers the word.
 Help > `About XSCHEM` shows `Built from commit <word>` on a line under the version.
+`xschem --version` (and `-v`) with `--logdir <folder>` beside it answers and opens no log
+there, and makes no folder: a question for the version is no session. (It made a log file in
+that folder before.)
 
 **The other builds.** The CMake build compiles every `src/*.c`, so it compiles
 `build_commit.c` and hands it no word: `unknown`. The two Windows project files under
@@ -121,16 +150,31 @@ Help > `About XSCHEM` shows `Built from commit <word>` on a line under the versi
 3. **A source folder that lies inside another git checkout** (an unpacked archive inside a
    packager's repository) says `unknown` unless that repository tracks `src/xschem.h` at this
    place; if it does, the word is that repository's commit.
-4. **The executable line is read once, at the start.** A program file replaced or removed while
-   the session runs keeps the name it had (on Linux a removed file is named with ` (deleted)`
-   after it, the kernel's own words).
+4. **The executable line is read once, at the start**, when the log is opened. A program file
+   replaced or removed while the session runs keeps the plain name it had in the head; the
+   file at that path may by then be another build. The version line beside it is the word of
+   the program that wrote the log.
 5. **Windows and unix without `/proc/self/exe`** get what the list above says; neither was
    built or run here.
 6. The path and the folder are written in the bytes the system gives. The launch line is
-   written as before.
+   written as before but for the byte 0x1a. The lines of the session AFTER the head are
+   written as before: only the head was looked at for the bytes that end a line or a file.
 7. An installed program names the word of its build; `build_commit.sh` is not installed.
 8. A log written before this change has three head lines; it is read and given again as before
    (the head is comments; nothing reads the new lines back).
+9. **A shipped file that is not there** costs a compile of `build_commit.c` and a link at
+   every `make` until it is back or `./configure` ran (above); `make install` is as it was.
+   A file put back with the time it had (moved back, where a checkout writes it anew) is older
+   than `build_commit.o`: no make has anything to do, and the word keeps the `+` of the make
+   that ran without the file.
+   The one line is said for the files of `SHARES` only, not for `xschem_subcommands.txt`
+   (make makes that one) and not for the files installed by folder.
+10. **The script drops three names of git's environment** (`GIT_DIR`, `GIT_WORK_TREE`,
+    `GIT_INDEX_FILE`) for its first question and no other. A folder that no checkout tracks,
+    with `GIT_DIR` naming a repository that tracks a file `xschem.h` at its top, takes that
+    repository's commit: there the environment is all that says where the folder belongs.
+11. `xschem --version --nolog --logdir <folder>` ends as before with the words that the two
+    options exclude each other, after it printed the version.
 
 ## Open
 
@@ -158,24 +202,42 @@ second xschem with a session log of its own; no row holds a commit, only the for
   a brace; in a folder whose name holds a line end and under a name that ends in a backslash.
 - **F1, F2**: started IN a folder whose name holds a line end and a command after it: the
   folder's line is one comment; the log given again sets nothing and makes no file. (H2 holds
-  the folder's line of a plain name byte for byte.)
-- **V1 to V3**: the version line equals what the script reads and what the version option
-  prints; the first line of the version option is as it was; the word's alphabet.
+  the folder's line of a plain name byte for byte.) **F3**: the same with a carriage return,
+  proved by the log given again through the door (for `eval` a carriage return is no line
+  end; for the door's `source` it is one).
+- **X1 to X3**: the byte 0x1a in the executable's line alone (the real file in such a folder,
+  started through a link of a plain name), in the folder's name, in the program's path as
+  typed: the line holds the four characters, the log holds no such byte, and given again
+  through the door the session's line runs.
+- **V1 to V4**: the version line equals what the script reads and what the version option
+  prints; the first line of the version option is as it was; the word's alphabet; the version
+  option with `--logdir` beside it opens no log and makes no folder.
 - **S1 to S7**: the word `build_commit.sh` prints: in this tree; where there is no tracked
   source; with no git on the PATH; given from outside; in a checkout of the row's own with
   nothing changed, a tracked file changed outside the folder, a file that is not tracked, a
   tracked file changed in the folder. **S8, S9**: git's index is the same file after the
   script where a tracked file's time changed and its bytes did not; with a lock file standing
-  the word comes out and the lock file stands.
-- **B0 to B7**: the rule of `src/Makefile`, word for word, run in the suite's own folder over
+  the word comes out and the lock file stands. **S10 to S13**: under `GIT_DIR=.git` as a hook
+  has it; under a `GIT_DIR` that names another repository; under both names set to this
+  checkout; in a folder no checkout tracks with `GIT_DIR` naming a repository. **S14**: with
+  `core.abbrev` 5 in the row's checkout the word is git's five characters.
+- **B0 to B6**: the rule of `src/Makefile`, word for word, run in the suite's own folder over
   the tree's objects and run-time files with a text given (on the make command line; in the
-  environment): the same bytes twice; the text in the log's head, in the script's answer, in
-  the version option; asked right after the build, make finds nothing to do; after a run-time
-  file of the install list changed, make compiles `build_commit.c` alone and links.
-- **A1** (the display): Help > `About XSCHEM` shows the commit under the version, its Close
-  button on the screen.
-- **R1, R2**: a log given again in a fresh xschem ends where its session ended; nothing of a
-  folder's name runs. **L1**: the suite's own session log (the arm with a session log).
+  environment): the rule names the objects, the script and the list, each by its own word;
+  the same bytes twice; the text in the log's head, in the script's answer, in the version
+  option; asked right after the build, make finds nothing to do.
+- **B7 to B9**: the same rule in a small build of the rows' own (two objects, two run-time
+  files; every file's time is set, no row waits for a clock): after a run-time file changed,
+  after an object was written again, after the script changed, make compiles `build_commit.c`
+  alone and links, and then has nothing to do; with a run-time file gone, make ends well,
+  says ONE line that names the file and the cure, makes the word, and asks for a make until
+  the file is back.
+- **A1** (the display): Help > `About XSCHEM` shows the commit under the version; its Close
+  button comes into view within the row's wait, is as large as it asks to be and inside the
+  screen, and the dialog's lower edge is on the screen.
+- **R1, R2**: a log given again in a fresh xschem through the door (the door's own answer is
+  read, and the sheet) ends where its session ended; nothing of a folder's name runs. **L1**:
+  the suite's own session log (the arm with a session log).
 
 Readers of the head in other suites: the two that keep every comment line of a log
 (`test_a_replay_goes_on_where_its_session_went_on_2358`,
@@ -186,7 +248,8 @@ stand-in for `xschem_build_commit()`.
 ## Related
 
 - `doc/claude/specs/action_logging.md`, section 1: the head's lines.
-- `init_action_log()`, `program_file()`, `head_comment()` (`src/util.c`); `xschem_build_commit()`
+- `init_action_log()`, `program_file()`, `head_comment()`, `snapshot_launch_line()` (`src/util.c`);
+  the name `cli_opt_version` (`src/options.c`); `xschem_build_commit()`
   (`src/build_commit.c`); `src/build_commit.sh`; the rule `build_commit.o` and the list
   `SHARES` in `src/Makefile.in`; `print_version()` (`src/actions.c`); the word `build_commit`
   of `xschem get` (`src/scheduler.c`); the proc `about` (`src/xschem.tcl`).

@@ -22,7 +22,8 @@
 /* issue 2391: the commit this program was built from, as one short word.
  *
  * src/Makefile compiles this file again whenever another object of the program was compiled
- * (it is the last thing made before the link), and hands it the text build_commit.sh prints:
+ * and whenever a run-time file of its install list changed (it is the last thing made before
+ * the link), and hands it the text build_commit.sh prints:
  * the abbreviated commit of the checkout, with a `+` after it where tracked files under src/
  * differed from that commit, the text given from outside in XSCHEM_COMMIT, or `unknown`.
  * A build that hands nothing over (the CMake build, the Windows project) says `unknown`.

@@ -39,9 +39,15 @@ put /local/obj [@@/local/src@ @]
 gsub /local/obj {\n} { }
 gsub /local/obj {[.]c } {.o }
 
-# the run-time files of the install list on one line, for the rule of build_commit.o
+# the run-time files of the install list on one line, for the rule of build_commit.o.
+# xschem_subcommands.txt is taken out of it: a rule of this file makes that one, and the
+# rule of build_commit.o names it by itself
 put /local/shares [@@/local/install_shares@ @]
 gsub /local/shares {\n} { }
+gsub /local/shares { xschem_subcommands[.]txt } { }
+# the character that fences a name in the text printed below: written there by this name
+# where make itself needs one
+put /local/at {@}
 
 print [@
 ###############################################################
@@ -69,8 +75,15 @@ xschem: $(OBJ) build_commit.o
 # word it holds is the one of the last make that found anything of the program changed, and
 # nothing here runs on a tree that is already built. build_commit.sh prints the word
 # (XSCHEM_COMMIT from the environment or the make command line, else git, else `unknown`).
-build_commit.o: build_commit.c build_commit.sh $(OBJ) $(SHARES)
+build_commit.o: build_commit.c build_commit.sh $(OBJ) $(SHARES) xschem_subcommands.txt
 	$(CC) -c $(CFLAGS) -DXSCHEM_COMMIT="\"`sh ./build_commit.sh`\"" -o build_commit.o build_commit.c
+
+# A file of that list that is not there (this Makefile was generated for another commit's
+# list) does not stop the build. The rule has no prerequisite, so its command runs only for a
+# file that is missing: it says so in one line and make goes on; build_commit.o is then made
+# at every make until the file is back or ./configure wrote this Makefile again.
+$(SHARES):
+	@/local/at@echo "xschem: src/$@/local/at@ is in the install list of the generated src/Makefile and is not there: run ./configure again, or put the file back (the build goes on without it)"
 
 parselabel.c: parselabel.l expandlabel.h
 	flex -l -oparselabel.c  parselabel.l

@@ -176,6 +176,7 @@ static int check_opt(char *opt, char *optval, int type)
 
     } else if( (type == SHORT && *opt == 'v') || (type == LONG && !strcmp("version", opt)) ) {
         print_version();
+        cli_opt_version = 1;
         cli_opt_quit = 1;
         has_x = 0;
     } else if( (type == SHORT && *opt == 't') || (type == LONG && !strcmp("tedax", opt)) ) {

@@ -13,10 +13,39 @@ Functions and procs changed or added: `snapshot_launch_line()`, `program_file()`
 `src/build_commit.c`, `src/build_commit.sh`. Build: `src/Makefile.in` (the rule
 `build_commit.o`, the list `SHARES`, the link line), the two project files under `XSchemWin/`.
 
-This receipt describes the last state. Two commits carry the change: the first (the two lines,
-the path, the word at a link) and a second one after the first was read (the word also moves
+This receipt describes the last state. Three commits carry the change: the first (the two lines,
+the path, the word at a link), a second one after the first was read (the word also moves
 with the run-time files; the folder's line; a script that only reads the checkout; Help >
-`About XSCHEM`). The sections below say where the second changed the first.
+`About XSCHEM`) and a third after the second was read (below, "The third commit"). The
+sections below say where the second changed the first.
+
+## The third commit
+
+- The generated `src/Makefile` names a shipped file on three lines (the line `SHARES`, its
+  install line, its uninstall line): `grep -c <file> src/Makefile` answers 3 where it answered
+  2. `xschem_subcommands.txt` is taken out of `SHARES` (a rule of that Makefile makes it) and
+  the rule of `build_commit.o` names it by itself.
+- A file of `SHARES` that is not there no longer stops the build with `No rule to make
+  target`: a rule with no prerequisite, `$(SHARES):`, prints one line per such file (the file,
+  and the cure `./configure`) and make goes on; until the file is back every make compiles
+  `build_commit.c` and links, and `make -q` answers 1. `src/Makefile.in` writes the at-sign of
+  that command through a name of its own (`/local/at`): a raw one in the printed text is the
+  fence of a name there, and the first try cut the generated Makefile short.
+- `head_comment()` and `snapshot_launch_line()` write the byte 0x1a as the four characters
+  `\x1a`: Tcl's `source` ends a file at that byte, so a log whose head held one ran none of
+  the session's lines when given again, and the door still answered that it had gone well.
+- `src/build_commit.sh` asks git first with `GIT_DIR`, `GIT_WORK_TREE` and `GIT_INDEX_FILE`
+  dropped, and with the environment as given only where the folder is tracked by no checkout:
+  under a hook's `GIT_DIR=.git` the word was `unknown`, under a `GIT_DIR` naming another
+  repository it was that repository's commit.
+- `init_action_log()` opens no log where the version option was given (`cli_opt_version`, set
+  in `process_options()`): `xschem --version --logdir <folder>` made a log file there.
+- Rows: F3 (a carriage return, through the door), X1 to X3 (the byte 0x1a), V4 (the version
+  option beside `--logdir`), S10 to S14 (git's environment; the abbreviation's length is
+  git's), B7 to B9 in a small build of their own with every time set (a run-time file, an
+  object, the script, a file that is not there), A1 (Close viewable and whole, the wait's
+  end told), R1 R2 F2 (the door's own answer). Every `make` and `git` call of the suite runs
+  under `timeout`. `test_snprintf_fmt_1608` gains a stand-in for the new name.
 
 ## What was asked
 

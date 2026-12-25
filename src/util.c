@@ -296,7 +296,9 @@ static void actionlog_name(char *out, size_t sz, const char *dir, int n)
  * "--opt=val" at the '='), so a post-parse dump silently drops flags, duplicates file arguments and
  * amputates =values (adversarial review wf_a23dea5b). Newlines/CRs are escaped and whitespace-
  * containing or empty args are brace-wrapped, so the "# launch:" header stays ONE Tcl comment line
- * -- a raw newline inside an argument would break out of the comment and EXECUTE on replay. */
+ * -- a raw newline inside an argument would break out of the comment and EXECUTE on replay.
+ * Issue 2391: the byte 0x1a is written as the four characters \x1a: Tcl's `source` ends a file
+ * at that byte, so a raw one in the head left every line of the session unread at a replay. */
 static char *launch_line = NULL;
 static char *launch_argv0 = NULL; /* issue 2391: the program's name as it was started, for program_file() */
 void snapshot_launch_line(int lc, char **lv)
@@ -306,7 +308,7 @@ void snapshot_launch_line(int lc, char **lv)
   const char *p;
   char *o;
   if(lc > 0 && lv[0]) my_strdup(_ALLOC_ID_, &launch_argv0, lv[0]);
-  for(i = 0; i < lc; ++i) need += (lv[i] ? strlen(lv[i]) : 0) * 2 + 4;
+  for(i = 0; i < lc; ++i) need += (lv[i] ? strlen(lv[i]) : 0) * 4 + 4;
   launch_line = my_malloc(_ALLOC_ID_, need);
   o = launch_line;
   for(i = 0; i < lc; ++i) {
@@ -318,6 +320,7 @@ void snapshot_launch_line(int lc, char **lv)
     for(p = lv[i]; *p; ++p) {
       if(*p == '\n')      { *o++ = '\\'; *o++ = 'n'; }
       else if(*p == '\r') { *o++ = '\\'; *o++ = 'r'; }
+      else if(*p == '\x1a') { *o++ = '\\'; *o++ = 'x'; *o++ = '1'; *o++ = 'a'; }
       else *o++ = *p;
     }
     if(wrap) *o++ = '}';
@@ -329,8 +332,9 @@ void snapshot_launch_line(int lc, char **lv)
  * known). On Linux the kernel's own answer: the link /proc/self/exe names the real file, whether
  * the program was started through a symbolic link, by a bare name found on PATH or by a relative
  * path. Where that link is not there (another unix): the name as started, a bare name looked up
- * on PATH the way a shell does, then resolved by realpath(). Elsewhere (Windows), and where
- * nothing resolves: the name as it was started. doc/claude/issues/2391-*.md */
+ * on the entries of PATH (an empty entry is not tried, where a shell takes it for the folder
+ * it stands in), then resolved by realpath(). Elsewhere (Windows), and where nothing resolves:
+ * the name as it was started. doc/claude/issues/2391-*.md */
 static void program_file(char *out, size_t sz)
 {
   out[0] = '\0';
@@ -377,8 +381,10 @@ static void program_file(char *out, size_t sz)
 /* issue 2391: one line of the log's head, `# <key>: <text>`, as ONE Tcl comment whatever the
  * text holds: a newline or a carriage return in it is written as the two characters \n or \r
  * (a raw one would end the comment, and the rest would be EXECUTED when the log is given
- * again), and a text that ends in a backslash gets a space after it (a backslash before the
- * line's end joins the next line of the file to the comment: a command would be lost). */
+ * again), the byte 0x1a as the four characters \x1a (Tcl's `source` ends the file at a raw
+ * one: no line of the session would be read), and a text that ends in a backslash gets a
+ * space after it (a backslash before the line's end joins the next line of the file to the
+ * comment: a command would be lost). */
 static void head_comment(FILE *fp, const char *key, const char *text)
 {
   const char *p;
@@ -387,6 +393,7 @@ static void head_comment(FILE *fp, const char *key, const char *text)
   for(p = text; *p; ++p) {
     if(*p == '\n') fputs("\\n", fp);
     else if(*p == '\r') fputs("\\r", fp);
+    else if(*p == '\x1a') fputs("\\x1a", fp);
     else fputc(*p, fp);
     last = *p;
   }
@@ -427,6 +434,9 @@ void init_action_log(void)
     }
     return;
   }
+  /* issue 2391: a question for the version is no session; with --logdir beside it no log is
+   * opened and no folder is made */
+  if(cli_opt_version) return;
   if(!has_x && !cli_opt_logdir[0]) return;
 
   if(cli_opt_logdir[0]) {

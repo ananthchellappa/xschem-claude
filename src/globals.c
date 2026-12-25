@@ -257,6 +257,7 @@ int cli_opt_do_simulation=0;
 int cli_opt_do_waves=0;
 int cli_opt_detach = 0; /* no tcl console if set; batch mode */
 int cli_opt_quit=0;  /* set from process_options (ex netlist from cmdline and quit) */
+int cli_opt_version=0; /* the version option was given: init_action_log() opens no log (issue 2391) */
 int cli_opt_nogui=0; /* --nogui: true headless, never init Tk / map a window */
 int cli_opt_pipe=0;  /* --pipe given: a scripted/automation session (tests drive xschem this way) */
 int cli_opt_norecent=0; /* --norecent: never create/rewrite the user's recent_files list */

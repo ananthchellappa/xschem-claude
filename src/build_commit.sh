@@ -11,20 +11,29 @@
 # no more than 40 characters: the word goes into a C string and into a comment of the session log.
 # git is only asked: it takes no lock in the repository and does not write its index
 # (GIT_OPTIONAL_LOCKS=0), so a build never stands in the way of a git command of the person's.
+# git is asked first with GIT_DIR, GIT_WORK_TREE and GIT_INDEX_FILE dropped, so that it finds
+# the checkout from this folder: a build started from a git hook has GIT_DIR set, relative to
+# another folder or to another repository. Only where that finds no checkout is git asked
+# with the environment as it was given (a source folder whose repository is kept elsewhere).
+
+# the word git gives for this folder, with the mark; nothing where this folder is not tracked
+git_word() {
+  git ls-files --error-unmatch xschem.h >/dev/null 2>&1 || return 0
+  h=$(git rev-parse --short HEAD 2>/dev/null) || h=
+  [ -n "$h" ] || return 0
+  # `git status` only reads (it honours the setting above); `git diff` would write the
+  # index where a file's time changed and its bytes did not
+  s=$(git status --porcelain --untracked-files=no -- . 2>/dev/null) || s=failed
+  if [ -z "$s" ]; then printf '%s' "$h"; else printf '%s+' "$h"; fi
+}
+
 t=${XSCHEM_COMMIT-}
 if [ -z "$t" ]; then
-  t=unknown
   GIT_OPTIONAL_LOCKS=0
   export GIT_OPTIONAL_LOCKS
-  if git ls-files --error-unmatch xschem.h >/dev/null 2>&1; then
-    h=$(git rev-parse --short HEAD 2>/dev/null) || h=
-    if [ -n "$h" ]; then
-      # `git status` only reads (it honours the setting above); `git diff` would write the
-      # index where a file's time changed and its bytes did not
-      s=$(git status --porcelain --untracked-files=no -- . 2>/dev/null) || s=failed
-      if [ -z "$s" ]; then t=$h; else t=$h+; fi
-    fi
-  fi
+  t=$(unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE; git_word)
+  [ -n "$t" ] || t=$(git_word)
+  [ -n "$t" ] || t=unknown
 fi
 t=$(printf '%s' "$t" | LC_ALL=C tr -c 'A-Za-z0-9._+-' '_' 2>/dev/null | cut -c1-40 2>/dev/null)
 [ -n "$t" ] || t=unknown

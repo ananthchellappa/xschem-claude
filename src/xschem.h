@@ -3221,6 +3221,7 @@ extern int cli_opt_do_simulation;
 extern int cli_opt_do_waves;
 extern int cli_opt_detach; /* no TCL console */
 extern int cli_opt_quit;
+extern int cli_opt_version;
 extern int cli_opt_nogui; /* --nogui: true headless, never init Tk / map a window */
 extern int cli_opt_pipe;  /* --pipe given: a scripted/automation session */
 extern int cli_opt_norecent; /* --norecent: never create/rewrite the user's recent_files list */

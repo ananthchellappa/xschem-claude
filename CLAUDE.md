@@ -42,7 +42,8 @@ cd src && ./xschem   # run directly from the source tree, no install needed
 - A `CMakeLists.txt` exists as an alternative build but the Makefile path is canonical.
 - **Editing `src/Makefile.in` obliges you to re-run `./configure`.** `src/Makefile`
   and `config.h` are generated and gitignored with no self-regeneration rule, so `make`
-  never notices a stale `Makefile`. In-tree the miss is invisible; installed, `xschem.tcl`
+  never notices a stale `Makefile` (but for a listed file that is not there: `make` then
+  prints one line naming `./configure`). In-tree the miss is invisible; installed, `xschem.tcl`
   sources a file `make install` never shipped and the binary segfaults at startup
   (exit 139; issues 0423, 0424). Verify with `/usr/bin/grep -c <newfile> src/Makefile`:
   expect 3: the `SHARES` list, an install and an uninstall line.

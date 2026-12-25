@@ -1140,6 +1140,7 @@ int actionlog_suppress_echo = 0;
 int actionlog_cmd_logged = 0;
 char cli_opt_logdir[PATH_MAX];
 int cli_opt_nolog = 0;
+int cli_opt_version = 0;
 char home_dir[PATH_MAX];
 int isonlydigit(const char *s){ (void)s; return 0; }
 double snap_to_grid(double c){ return c; }

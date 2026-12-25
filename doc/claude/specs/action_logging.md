@@ -41,8 +41,11 @@ The plan doc holds the codebase analysis and implementation phasing.
   <version> commit <word>`. The executable line is the kernel's answer on Linux (through a
   symbolic link, a bare name found on PATH, a relative path); everything after `# executable: `
   up to the line's end is the path. The folder's line and the two after it are written by
-  `head_comment()`: a line end in the text is written as `\n` or `\r` and a space follows a
-  last backslash, so each stays ONE comment. The word after `commit` is the one recorded when
+  `head_comment()`: a line end in the text is written as `\n` or `\r`, the byte 0x1a (where
+  Tcl's `source` ends a file) as `\x1a`, and a space follows a last backslash, so each stays
+  ONE comment and the session's lines after the head are read at a replay; the launch line
+  writes the three the same way. The version option (`--version`, `-v`) is no session: with
+  `--logdir` beside it no log is opened. The word after `commit` is the one recorded when
   `make` last found a C file or a run-time file of the install list changed: the abbreviated
   commit of the checkout, a `+` after it where tracked files under `src/` differed from it, a
   text given at the build in `XSCHEM_COMMIT`, or `unknown`. The same word is printed by
