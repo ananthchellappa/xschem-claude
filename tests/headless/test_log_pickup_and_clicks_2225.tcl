@@ -164,9 +164,13 @@ group O {
               [expr {[lsearch -exact [dict get $st devs] {l2 {0 100 0 0}}] >= 0}]] {0 2 1 1}
     set r [replay_of {{xschem select_at 0 0} {xschem move_objects -100 0 kissing stretch}}]
     set st [lindex $r 0]
-    check "RB2225-P-word the same two lines with the word `stretch`: V1 goes with its wires and the labels l1 and l2 on them" \
-        [list [lindex $r 1] [expr {[lsearch -exact [dict get $st devs] {l1 {-100 -100 0 0}}] >= 0}] \
-              [expr {[lsearch -exact [dict get $st devs] {l2 {-100 100 0 0}}] >= 0}]] {0 1 1}
+    # until issue 2394 the two labels were read here at -100,-100 and -100,100: the END carried a label
+    # on a feed's far end along the feed that the move had stretched. They stay now; that the wires
+    # were taken is read from the wires.
+    check "RB2225-P-word the same two lines with the word `stretch`: V1 goes with its wires (each feed is a corner now, from its far end to V1's pin), and the labels l1 and l2 on the far ends are where they stood" \
+        [list [lindex $r 1] [lsearch -exact [dict get $st devs] {V1 {-100 0 0 0}}] \
+              [lsearch -all -inline -glob [dict get $st wires] {-100 *}] [expr {[lsearch -exact [dict get $st devs] {l1 {0 -100 0 0}}] >= 0}] \
+              [expr {[lsearch -exact [dict get $st devs] {l2 {0 100 0 0}}] >= 0}]] {0 2 {{-100 -100 -100 -30} {-100 -100 0 -100} {-100 100 0 100} {-100 30 -100 100}} 1 1}
     # the word `selection` on the line a highlight click writes (the repair pass, F3): with no
     # net selected the line does nothing, on every arm (with no display the plain command
     # printed an error of the status bar); with a net selected it does the key's work
@@ -190,9 +194,9 @@ if {[logfile] eq {}} {
     group P {
         set r [session_replay {mpick 0 0 -100 0}]
         lassign $r lines sess
-        check "RB2225-P1 nothing selected, the key `m`, a click on V1, a click 100 to the left: V1 went with its two wires and the labels l1, l2 on their far ends; the log's line is `xschem move_objects -100 0 kissing stretch`; the log's lines given again end where the session ended (sheet, selection, highlights, nothing in hand)" \
+        check "RB2225-P1 nothing selected, the key `m`, a click on V1, a click 100 to the left: V1 went with its two wires (the feed above it ends on its pin where it stands now; the labels l1, l2 on the feeds' far ends are not carried: issue 2394); the log's line is `xschem move_objects -100 0 kissing stretch`; the log's lines given again end where the session ended (sheet, selection, highlights, nothing in hand)" \
             [list [same $r] [hasline $lines {xschem move_objects -100 0 kissing stretch}] [hasline $lines {xschem select_at *}] \
-                  [expr {[lsearch -exact [dict get $sess devs] {l1 {-100 -100 0 0}}] >= 0}]] {1 1 1 1}
+                  [expr {[lsearch -exact [dict get $sess wires] {-100 -100 -100 -30}] >= 0}]] {1 1 1 1}
         if {![same $r]} { puts "      [why $r]" }
         set r [session_replay {mpick 200 0 260 -140}]
         check "RB2225-P2 the same on R1, taken up and to the right (its wire is laid again in pieces, the label l4 on its lower pin stays): the log's lines given again end where the session ended" \
@@ -268,8 +272,8 @@ if {[logfile] eq {}} {
         # without them)
         set r [session_replay {set ::cadence_compat 0 ; set ::enable_stretch 1 ; mpick 0 0 -100 0 ; set ::cadence_compat 1 ; set ::enable_stretch 0}]
         lassign $r lines sess
-        check "RB2225-P17 without the Cadence keys, `enable_stretch` on, nothing selected, `m`, a click on V1, a click 100 to the left: the click took the wires on V1 (issue 2357), so V1 went with them (the label above it went along), its line is `xschem move_objects -100 0 stretch`, and the log's lines given again leave the session's sheet (until issue 2357 V1 went without its wires and the line had no word)" \
-            [list [hasline $lines {xschem move_objects -100 0 stretch}] [expr {[lsearch -exact [dict get $sess devs] {l1 {-100 -100 0 0}}] >= 0}] [lindex $r 3] [expr {[sheet_of [lindex $r 1]] eq [sheet_of [lindex $r 2]]}]] {1 1 0 1}
+        check "RB2225-P17 without the Cadence keys, `enable_stretch` on, nothing selected, `m`, a click on V1, a click 100 to the left: the click took the wires on V1 (issue 2357), so V1 went with them (the feed above it ends on its pin where it stands now; until issue 2394 the row read it from the label on the feed's far end, which is not carried any more), its line is `xschem move_objects -100 0 stretch`, and the log's lines given again leave the session's sheet (until issue 2357 V1 went without its wires and the line had no word)" \
+            [list [hasline $lines {xschem move_objects -100 0 stretch}] [expr {[lsearch -exact [dict get $sess wires] {-100 -100 -100 -30}] >= 0}] [lindex $r 3] [expr {[sheet_of [lindex $r 1]] eq [sheet_of [lindex $r 2]]}]] {1 1 0 1}
         set ::cadence_compat 1 ; set ::enable_stretch 0
         # a pick-up turned on the way (Shift-R)
         set r [session_replay {hover 200 0 ; key 109 ; clickat 200 0 ; hover 230 -70 ; key 82 1 ; hover 260 -140 ; clickat 260 -140}]

@@ -42,3 +42,9 @@ Fence: `tests/headless/test_label_ride_net_1831.tcl`.
 ## As before
 
 Where a label goes along a wire held by one end. A label that is dragged itself goes back to its wire.
+
+**Later (issue 2394, 2026-12-25).** A label on a wire held by one end no longer goes along it: it stays
+where it stands as long as a straight wire of its net still holds that place (the feed lengthened by a
+device moved along it carried its far label the move's distance, off the wire's end). Where the place
+is left without such a wire the label is taken to the wire as above. Row `C10` of the fence reads the
+place the label stood on; row `C10b` the push that takes the wire from under it.

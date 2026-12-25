@@ -2727,7 +2727,8 @@ static int point_on_moving_pin(double x, double y)
  * Declared HERE (ahead of fluid_slide_push_through, the first field consumer) so all fluid code sees it. */
 typedef struct { double x1, y1, x2, y2; char *lab;
                  char *node; unsigned short sel; /* issue 1819: its net, its held ends */
-                 int user; } fluid_startwire_t;  /* issue 1825: the user selected it */
+                 int user;                       /* issue 1825: the user selected it */
+                 unsigned int id; } fluid_startwire_t;  /* issue 2394: which wire it was */
 typedef struct {
   /* --- START snapshots (validity window: one whole gesture; armed/freed via arm/free) --- */
   int    *snap_id;         /* canonical NAME partition id per instance pin, captured at START. Keyed to
@@ -5008,7 +5009,7 @@ static void fcase_trace_lines(const char *txt)
  * the selection back to what the designer picked before this is called.) */
 static void fluid_move_said(int said, int nokiss)
 {
-  static const char *kind[] = {"", "refused", "held", "part held", "refused"};
+  static const char *kind[] = {"", "refused", "held", "part held", "refused", "refused"};
   char *msg = NULL, *where = NULL;
   int k, labels = nokiss && (said == 1 || said == 4) && xctx->lastsel > 0;
   for(k = 0; labels && k < xctx->lastsel; ++k) {
@@ -5037,7 +5038,13 @@ static void fluid_move_said(int said, int nokiss)
     }
   }
   if(has_x) {
-    if(said == 1 || said == 4) my_mstrcat(_ALLOC_ID_, &msg, said == 1 ?
+    if(said == 5) my_mstrcat(_ALLOC_ID_, &msg,       /* issue 2394 */
+      "move refused: a wire would be left slanted in two pieces, no straight one keeps the nets as they are "
+      "-- schematic left unchanged (set fluid_enforce_invariants 0 to override; ", where ? where :
+      "to save a test case: Help > Debug > Start FLUID trace, then repeat the move", "). "
+      "Try another distance, or move it without its wires (Edit > Move objects: the wires stay "
+      "where they are)", NULL);
+    else if(said == 1 || said == 4) my_mstrcat(_ALLOC_ID_, &msg, said == 1 ?
       "move refused: would short/merge nets -- schematic left unchanged " :
       "move refused: would take a pin off its net -- schematic left unchanged ",
       "(set fluid_enforce_invariants 0 to override; ", where ? where :
@@ -5059,6 +5066,8 @@ static void fluid_move_said(int said, int nokiss)
     tcleval("if {[info procs ciw_echo] ne {}} {ciw_echo $::fluid_case_msg}");
     if(said == 1 || said == 4)
       tcleval("catch {xschem::short_say {Move refused: it would change the nets}}");
+    if(said == 5)
+      tcleval("catch {xschem::short_say {Move refused: a wire would be left slanted}}");
     my_free(_ALLOC_ID_, &msg);
   }
   my_free(_ALLOC_ID_, &where);
@@ -5498,6 +5507,7 @@ static void fluid_snapshot_partition(void)
       my_strdup(_ALLOC_ID_, &fluid_g.start_wire[i].node, xctx->wire[i].node);
       fluid_g.start_wire[i].sel = xctx->wire[i].sel;
       fluid_g.start_wire[i].user = fluid_wire_is_user_selected(i);   /* issue 1825 */
+      fluid_g.start_wire[i].id = xctx->wire[i].id;                   /* issue 2394 */
     }
   }
   /* issue 0104: GEOMETRIC partition at START (see the fluid_g.geo_snap_id declaration). Captured on the
@@ -6048,6 +6058,22 @@ static int fluid_wire_is_novel_span(int e)
   for(j = 0; j < fluid_g.start_nwire; ++j)
     if(fluid_g.start_wire[j].x1 == ax && fluid_g.start_wire[j].y1 == ay &&
        fluid_g.start_wire[j].x2 == bx && fluid_g.start_wire[j].y2 == by) return 0;
+  return 1;
+}
+
+/* issue 2394: is wire e slanted now, and was it not when the move began? The START wire set is asked
+ * by the wire's id: the same wire, straight then, is one the move slanted; a wire that was slanted
+ * then (the user drew it so; the move carries it whole or stretches it) is not; a wire the set does
+ * not hold was made by the move. Fail-safe: no snapshot => 0. */
+static int fluid_wire_made_slanted(int e)
+{
+  int j;
+  if(xctx->wire[e].x1 == xctx->wire[e].x2 || xctx->wire[e].y1 == xctx->wire[e].y2) return 0;
+  if(fluid_g.start_nwire == 0 || !fluid_g.start_wire) return 0;
+  for(j = 0; j < fluid_g.start_nwire; ++j)
+    if(fluid_g.start_wire[j].id == xctx->wire[e].id)
+      return fluid_g.start_wire[j].x1 == fluid_g.start_wire[j].x2 ||
+             fluid_g.start_wire[j].y1 == fluid_g.start_wire[j].y2;
   return 1;
 }
 
@@ -12009,6 +12035,16 @@ static void label_ride_capture(void)
       r->mode = mode;
       r->net = owner >= 0 ? ride_net.w[owner].net : -1;
       r->ax = ax; r->ay = ay;
+      /* issue 2394: a wire the move holds by one end is not carried, it is stretched from that
+       * end. A label on the end that is held goes with it (it marks the pin the wire ends on); a
+       * label anywhere else on the wire is asked at the apply whether its place is still on its
+       * net, and stays if so. */
+      r->part = 0;
+      if(mode == LABEL_RIDE_RIDE && owner >= 0) {
+        const xWire *o = &xctx->wire[owner];
+        if(o->sel == SELECTED1) r->part = !(ax == o->x1 && ay == o->y1);
+        else if(o->sel == SELECTED2) r->part = !(ax == o->x2 && ay == o->y2);
+      }
       if(owner >= 0) {
         r->wid = xctx->wire[owner].id;
         r->sx1 = xctx->wire[owner].x1; r->sy1 = xctx->wire[owner].y1;
@@ -12093,6 +12129,24 @@ static void label_ride_apply_ride(const Label_ride *r, int li)
    * translate both answers coincide; what this protects is ROTATELOCAL and a partially selected
    * owner, where they legitimately differ (spec §16.4). */
   if(xctx->inst[li].sel) return;
+  /* ISSUE 2394 -- A LABEL ON A WIRE THAT IS ONLY STRETCHED STAYS WHILE ITS PLACE IS ON ITS NET.
+   * The steps below carry the label by the WHOLE distance of the move and then ask whether the
+   * wire holds that place. For a wire the move took whole that is the wire's own travel. For a
+   * feed held by the end on the moved pin it is not: the far end stays, the wire grows, the
+   * place one move's distance along it is on the wire, and the label that stood on the far end
+   * was put there (a device moved 60 along its feed: the label 60 from the feed's end). A
+   * wire that is shortened or laid as a corner hid it: the carried place is off the wire and
+   * the clamp brought the label back. Where the label's own place is still held by a straight
+   * wire of its net after the move, nothing is written. Where it is not (the wire was laid
+   * elsewhere), and where the wire that holds it was laid SLANTED (the rigid relay; wiring that
+   * is not orthogonal), the steps below place it as before: a label is not left on the end of
+   * a slanted wire by this rule, so what was refused there before is refused as before. */
+  if(r->part && ride_net.w && ride_net.end) {
+    int k;
+    for(k = 0; k < xctx->wires; ++k)
+      if(ride_net_holds(k, r->ax, r->ay) && ride_net_is(r->net, k) &&
+         (xctx->wire[k].x1 == xctx->wire[k].x2 || xctx->wire[k].y1 == xctx->wire[k].y2)) return;
+  }
   /* (1) TARGET ANCHOR: ROTATION(pivot, START anchor) + TOTAL delta, mirroring the wire commit
    * exactly. Pivot per that commit's own rule: under ROTATELOCAL each wire turns about ITS OWN
    * (x1,y1) -- which is r->sx1/sy1, captured from the very same record -- otherwise the shared
@@ -12923,6 +12977,7 @@ void move_objects(int what, int merge, double dx, double dy)
    int enf_kiss = 0;                             /* issue 2352: the snapshot holds the short wires of the press */
    int enf_armed = 0;                            /* issue 2352: the move was armed to keep what its pins touch */
    int enf_nokiss = 0;                           /* issue 2355: it took the wires along and put none at a pin on a pin */
+   int relay_slant = 0;                          /* issue 2394: the kept rigid relay left a chevron */
    int enf_turned = 0;                           /* issue 2360: the move turned or flipped what was picked */
    int enf_cur = 0, enf_head = 0, enf_tail = 0;   /* pre-push undo counters, to exactly invert the push on refuse */
    int enf_short_base = 0;   /* issue 0123: absolute label-short count at gesture START (pristine) */
@@ -14063,6 +14118,36 @@ void move_objects(int what, int merge, double dx, double dy)
        xctx->deltax = sdx; xctx->deltay = sdy;
      }
    }
+   /* ISSUE 2394 -- THE RIGID RELAY IS NOT KEPT WHERE IT LEAVES A RUN THROUGH A MOVED PIN AS A CHEVRON.
+    * The move that takes the wires along and adds none holds a run that passes through a moved
+    * pin by BOTH halves (select_attached_nets(): the skip of such halves is the armed doors',
+    * which put a short wire at the pin in exchange). A bus tap moved one grid across its bus,
+    * so that its other pin stands on the bus's line: every corner of either half joins the
+    * tap's two pins, the two orthogonal attempts are rolled back, the rigid relay (both halves
+    * carried as they are) keeps the nets and is accepted, and the pass above finds no corner
+    * to put in its place either: two slanted halves that meet at the pin, a chevron, saved and
+    * nothing said. The armed doors refuse that move. Here the result is read, after a relay, in
+    * a move of that door: TWO wires that the move slanted (fluid_wire_made_slanted(): the same
+    * wire by its id, straight in the START wire set, or a wire the move made; not a wire the
+    * user drew slanted) and that meet end to end. The verdict below refuses on it with the
+    * sheet as it was (where the refusal is on: with fluid_enforce_invariants 0 the relay is
+    * kept, as that setting asks). ONE slanted wire is not read here: the half of a run slanted
+    * at a T by the short piece at a moved pin is another fault with its own cure, and the
+    * relay's single diagonal is the last resort of issue 0108. */
+   if(!commit_now && diag_relay && orthogonal_wiring && enf_nokiss && tclgetboolvar("fluid_editing")) {
+     int wi, wj;
+     for(wi = 0; wi < xctx->wires && !relay_slant; ++wi) {
+       const xWire *p = &xctx->wire[wi];
+       if(!fluid_wire_made_slanted(wi)) continue;
+       for(wj = wi + 1; wj < xctx->wires && !relay_slant; ++wj) {
+         const xWire *q = &xctx->wire[wj];
+         if(!((p->x1 == q->x1 && p->y1 == q->y1) || (p->x1 == q->x2 && p->y1 == q->y2) ||
+              (p->x2 == q->x1 && p->y2 == q->y1) || (p->x2 == q->x2 && p->y2 == q->y2))) continue;
+         relay_slant = fluid_wire_made_slanted(wj);
+       }
+     }
+     if(relay_slant) fltrace("FLTRACE move: the kept rigid relay left two slanted wires that meet (issue 2394)\n");
+   }
    /* issue 0132 §11.9c/§11.9d (after_35/after_36): BODY-driven backbone shove on the accepted
     * PURE-ORTHO path (diag_relay==0 -- the relay path's body-crossing repair lives inside
     * manhattanize above). Runs LIVE on every RUBBER live-commit step AND at the real END -- the
@@ -14195,13 +14280,15 @@ void move_objects(int what, int merge, double dx, double dy)
        /* issue 1741: a gesture whose every dragged wire was held in place (junc_frozen 2) moved
         * nothing. It is refused the same way, so it leaves no undo step that undoes nothing and
         * does not mark an untouched sheet modified. */
-       if((enforce && enf_snapped && (p2bad || netchg)) || (enf_snapped && junc_frozen_end == 2)) {
+       if((enforce && enf_snapped && (p2bad || netchg || relay_slant)) || (enf_snapped && junc_frozen_end == 2)) {
          /* REFUSE. Restore ritual mirrors the leg_snap rollback (:7171): preserve ui_state across
           * mem_restore_slot (which zeroes it via unselect_all), put the START id counters back
           * (deterministic tool-wire ids), rebuild sel_array + movelastsel (dce0bea6 overflow guard). */
          unsigned int saved_ui = xctx->ui_state;
          int saved_preview_n = xctx->preview_sel_n; /* issue 0244 -- see fluid_reroute_restore() */
-         said = (junc_frozen_end == 2 && !(enforce && (p2bad || netchg))) ? 2 : (p2bad || netchg != 1) ? 1 : 4;
+         said = (junc_frozen_end == 2 && !(enforce && (p2bad || netchg || relay_slant))) ? 2 :
+                (!p2bad && !netchg && relay_slant) ? 5 :      /* issue 2394: only the slanted wire refuses it */
+                (p2bad || netchg != 1) ? 1 : 4;
          if(fcase_ctx == xctx) fcase_sheet(1, "attempted");    /* issue 1817 */
          mem_restore_slot(&enf_snap, 0);
          xctx->ui_state = saved_ui;

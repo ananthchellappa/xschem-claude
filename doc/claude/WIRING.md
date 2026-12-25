@@ -607,6 +607,40 @@ path must keep the clean-up BEFORE the lines that free `fluid_startsel_id`. The 
 of the END verdict restores a snapshot taken after the grab, so it needs the same clean-up;
 it runs after the ids were freed and works from a copy (`ref_uid`) taken just before.
 
+**A run through a moved pin, by the door that adds no wire (issue 2394).** The ELEMENT arm's
+through-run skip (`wire_through_tap_arm()`) is the armed doors' alone, because only they put a
+short wire at the pin in exchange (`connect_by_kissing()`). The door that takes the wires
+along and adds none (`stretch_select` with `connect_by_kissing` 0) therefore takes BOTH halves
+of the run by their ends at the pin, and the END lays each half as a corner of its own (the
+run is bent where the corners fall that way: that is this door's nature, and stays). With
+`autotrim_wires` 0 a run is one record with no end at the pin (§1.5), nothing is taken, and a
+move off the run's line is refused for a pin off its net. The fault was at the END's ladder
+(§3): a bus tap moved ONE grid across its bus, so that its other pin stands on the bus's
+line, has no corner of either half that keeps the tap's two pins apart; both orthogonal
+attempts are rolled back, the rigid relay keeps the nets and is ACCEPTED, and
+`fluid_manhattanize_relay_diagonals()` finds no corner to put in its place either (0107
+keeps the diagonal then). Two slanted halves that meet at the pin, a chevron, were saved and
+nothing was said; the armed doors refuse the same move (their short wire would join the
+tap's pins). Now `move_objects(END)` reads the result right after that pass (`relay_slant`):
+TWO wires that the move slanted (`fluid_wire_made_slanted()`: the same wire by its id,
+straight in the START wire set, or a wire the move made; a wire the user drew slanted and
+the move carries or stretches is not one) and that meet end to end, after a relay, in a move
+of that door (`enf_nokiss`), with orthogonal wiring; and the verdict refuses on it as it
+refuses a short (sheet, selection, undo list and modified flag as the START found them). The
+sentence is `fluid_move_said()`'s fifth (`a wire would be left slanted in two pieces`), said
+only where nothing else refuses the move. What it does NOT read, on purpose: ONE slanted
+wire. The half of a run slanted at a T by the short piece at a moved pin comes through the
+same relay (the first form of this reading refused those moves too, and a row of issue
+2390's suite that moves a device on a T's end went red): that fault has its own cure in the
+pass that makes the piece. Edges, all in the issue's Limits: with
+`fluid_enforce_invariants` 0 there is no snapshot to go back to and the relay is kept; the
+armed doors' kept relays are not read; a route that lifts the run around the moved device
+is laid by no door. A cure that made this door leave the run and put the short wire itself,
+as the armed doors do, was built and measured first and withdrawn: it refused moves that are
+made today (the device's other pin in the short wire's way, where today's two corners go
+round it) and changed the saved sheet in a large part of the probe's moves; its patch,
+records and figures are with the receipt.
+
 ### 2.3 START snapshots (`fluid_snapshot_partition`, move.c:2262)
 Four snapshots, all position-indexed by an instance×pin walk that must be replicated
 byte-identically in every consumer (§7.5):
@@ -1899,6 +1933,23 @@ spec digest). Enforcement TODAY:
   `fluid_point_on_copper(x, y, skip)`, whose pin arm **skips net labels** — a naming anchor is not
   copper (§5.2). Without that, two labels at one coordinate each read the other as copper, so both
   can be dragged off a wire with the leash declining and the strand oracle scoring 0.
+- P1 **label ride, a wire held by ONE end (issue 2394)**: RIDE gave the label the move's whole
+  transform whenever its owner carried any `sel`, so a label on the FAR end of a feed (or
+  inside it) whose device was moved along the feed was put one move's distance along the
+  lengthened wire: the place it was given is on the wire, so no later test took it back. `label_ride_capture()` now notes in the
+  rider (`Label_ride.part`) that the owner is held by one end (`SELECTED1` or `SELECTED2`)
+  and the label does not stand on that end; `label_ride_apply_ride()` leaves such a label
+  where it is while a STRAIGHT wire of its net (`ride_net_holds()` with `ride_net_is()`)
+  still holds that place, and only otherwise goes on to the ride as it was (the corner that
+  took the wire away from under it; the wire laid slanted by the rigid relay or by wiring
+  that is not orthogonal). The straight-wire test is load-bearing: a label cannot ride a
+  slanted wire to a grid point, so a relay that slants a labelled feed was refused for the
+  label's pin off its net, and the rows of issues 2352, 2355, 2357 and 2326 that hold
+  "refused" for a block moved two pitches of its pins rest on exactly that. Letting the label
+  stay on the slanted wire's end made the armed move of that block pass (the block 40 lower,
+  the relay's wires kept), which those rows caught. A label ON the held end still goes with the pin, a wire carried
+  whole (`SELECTED`) still carries its label, and the label a move itself carries (LEASH) is
+  not touched. Rows L of `test_through_wire_stays_and_far_label_stays_2394.tcl`.
 - P1 **label strand, `cadence_compat` regression as of S2**: `wire_label_ride.md` S2 (2026-08-06)
   stops a `type=label` pin splitting a wire (`break_wires_at_attach_points`) and stops it blocking
   the collinear rejoin (`any_inst_pin_at`'s new skip-labels arg), behind

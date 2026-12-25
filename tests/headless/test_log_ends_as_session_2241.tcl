@@ -185,6 +185,10 @@ proc pickword {l} { expr {[regexp { -pick (\S+)$} $l -> d] && [string is double 
 proc nopick {lines} { set o {} ; foreach l $lines { if {[pickword $l]} { regsub { -pick \S+$} $l {} l } ; lappend o $l } ; return $o }
 proc allpick {lines} { foreach l $lines { if {[string match {xschem select_at *} $l] && ![pickword $l]} { return 0 } } ; return 1 }
 proc place {st nm} { lindex [lsearch -inline -index 0 [dict get $st devs] $nm] 1 }
+# The wires on V1 went with it 100 to the left: the feed above V1 ends on V1's pin where V1 stands now. Until
+# issue 2394 the rows M read that from the label on the feed's far end, which the END carried along; a label on
+# a wire that a move only stretches stays now, so its place tells nothing about the wires.
+proc took {st} { expr {[lsearch -exact [dict get $st wires] {-100 -100 -100 -30}] >= 0} }
 proc at {nm} { lrange [xschem instance_coord [idx $nm]] 2 5 }
 
 # ── the commands (every arm) ─────────────────────────────────────────────────────────
@@ -561,9 +565,9 @@ if {[logfile] eq {}} {
         if {![same $r]} { puts "      [why $r]" }
         set r [session_replay {clickat 0 0 ; typed {xschem move_objects stretch} ; twoclicks 0 0 -100 0}]
         lassign $r lines sess rep
-        check "RD2245-M2 the same with `xschem move_objects stretch` typed: V1 goes with its wires and labels in the session and in the replay, and no move waits; the start is a line of the log, so the move's line has NO word (the typed line takes the wires in the replay)" \
-            [list [same $r] [dict get $rep armed] [place $rep l1] [lrange $lines end-1 end]] \
-            {1 0 {-100 -100 0 0} {{xschem move_objects stretch} {xschem move_objects -100 0}}}
+        check "RD2245-M2 the same with `xschem move_objects stretch` typed: V1 goes with its wires in the session and in the replay (the label on the upper feed's far end stays in both), and no move waits; the start is a line of the log, so the move's line has NO word (the typed line takes the wires in the replay)" \
+            [list [same $r] [dict get $rep armed] [took $rep] [place $rep l1] [lrange $lines end-1 end]] \
+            {1 0 1 {0 -100 0 0} {{xschem move_objects stretch} {xschem move_objects -100 0}}}
         if {![same $r]} { puts "      [why $r]" }
         if {$GUI} {
             set r [session_replay {clickat 0 0 ; set m [xschem get top_path].menubar.edit ; $m invoke [$m index {Move objects}] ; update idletasks ; twoclicks 0 0 -100 0}]
@@ -581,24 +585,24 @@ if {[logfile] eq {}} {
         if {![same $r]} { puts "      [why $r]" }
         set r [session_replay {set ::cadence_compat 0 ; clickat 0 0 ; key 109 4 ; twoclicks 0 0 -100 0 ; set ::cadence_compat 1}]
         lassign $r lines sess rep
-        check "RD2245-M5 the other profile: V1 clicked, Ctrl-m (it takes the wires on V1 and waits), a click on V1, a click 100 to the left: the move's line carries `stretch`; given again the wires and the labels go with V1 as in the session (they stayed behind)" \
-            [list [same $r] [lindex $lines end] [place $rep l1] [place $rep l2]] \
-            {1 {xschem move_objects -100 0 stretch} {-100 -100 0 0} {-100 100 0 0}}
+        check "RD2245-M5 the other profile: V1 clicked, Ctrl-m (it takes the wires on V1 and waits), a click on V1, a click 100 to the left: the move's line carries `stretch`; given again the wires go with V1 as in the session (they stayed behind), and the labels on their far ends stay" \
+            [list [same $r] [lindex $lines end] [took $rep] [place $rep l1] [place $rep l2]] \
+            {1 {xschem move_objects -100 0 stretch} 1 {0 -100 0 0} {0 100 0 0}}
         if {![same $r]} { puts "      [why $r]" }
         set r [session_replay {set ::cadence_compat 0 ; clickat 0 0 ; key 77 5 ; twoclicks 0 0 -100 0 ; set ::cadence_compat 1}]
         lassign $r lines sess rep
         check "RD2245-M6 the same with Ctrl-Shift-M: `xschem move_objects -100 0 kissing stretch`, and the replay ends as the session" \
-            [list [same $r] [lindex $lines end] [place $rep l1]] {1 {xschem move_objects -100 0 kissing stretch} {-100 -100 0 0}}
+            [list [same $r] [lindex $lines end] [took $rep] [place $rep l1]] {1 {xschem move_objects -100 0 kissing stretch} 1 {0 -100 0 0}}
         if {![same $r]} { puts "      [why $r]" }
         set r [session_replay {set ::cadence_compat 0 ; key 109 4 ; twoclicks 0 0 -100 0 ; set ::cadence_compat 1}]
         lassign $r lines sess rep
-        check "RD2245-M7 Ctrl-m with NOTHING selected, a click on V1 (the click picks it up and takes the wires on its pins: issue 2357), a click 100 to the left: the move's line carries `stretch`; the labels go with V1 in the session and in the replay (until issue 2357 the click took no wire, the line had no word and the labels stayed)" \
-            [list [same $r] [lindex $lines end] [place $sess l1] [place $rep l1]] {1 {xschem move_objects -100 0 stretch} {-100 -100 0 0} {-100 -100 0 0}}
+        check "RD2245-M7 Ctrl-m with NOTHING selected, a click on V1 (the click picks it up and takes the wires on its pins: issue 2357), a click 100 to the left: the move's line carries `stretch`; the wires go with V1 in the session and in the replay (until issue 2357 the click took no wire and the line had no word)" \
+            [list [same $r] [lindex $lines end] [took $sess] [took $rep]] {1 {xschem move_objects -100 0 stretch} 1 1}
         if {![same $r]} { puts "      [why $r]" }
         set r [session_replay {set ::cadence_compat 0 ; set ::enable_stretch 1 ; clickat 0 0 ; key 109 4 ; twoclicks 0 0 -100 0 ; set ::cadence_compat 1 ; set ::enable_stretch 0}]
         lassign $r lines sess rep
-        check "RD2245-M8 a control: `enable_stretch` on, V1 clicked, Ctrl-m (there it is the move WITHOUT the wires): no word `stretch`, and the replay ends as the session" \
-            [list [same $r] [lindex $lines end] [place $sess l1]] {1 {xschem move_objects -100 0} {0 -100 0 0}}
+        check "RD2245-M8 a control: `enable_stretch` on, V1 clicked, Ctrl-m (there it is the move WITHOUT the wires): no word `stretch`, the wires stay behind, and the replay ends as the session" \
+            [list [same $r] [lindex $lines end] [took $sess] [place $sess l1]] {1 {xschem move_objects -100 0} 0 {0 -100 0 0}}
         if {![same $r]} { puts "      [why $r]" }
         set r [session_replay {set ::cadence_compat 0 ; clickat 0 0 ; key 109 4 ; esc ; set ::cadence_compat 1 ; xschem unselect_all
                                clickat 200 0 ; typed {xschem move_objects start 200 0} ; hover 200 -20 ; hover 200 -40 ; clickat 200 -40}]
@@ -611,9 +615,9 @@ if {[logfile] eq {}} {
             foreach {row prof} {M10 1 M11 0} {
                 set r [session_replay "set ::cadence_compat $prof ; clickat 0 0 ; set m \[xschem get top_path\].menubar.edit ; \$m invoke \[\$m index {Move objects stretching attached wires}\] ; update idletasks ; set ::u2a \[expr {\[xschem get ui_state2\] & 65536}\] ; twoclicks 0 0 -100 0 ; set ::u2b \[expr {\[xschem get ui_state2\] & 65536}\] ; set ::cadence_compat 1"]
                 lassign $r lines sess rep
-                check "RD2245-$row [expr {$prof ? {the Cadence keys} : {the other profile}}]: V1 clicked, Edit > `Move objects stretching attached wires` (it takes the wires on V1, waits, and writes no line for its start), a click on V1, a click 100 to the left: the move's line carries `stretch`; given again the wires and the labels go with V1 as in the session (they stayed behind); the bit that told the click is up while the move waits and down after the click" \
-                    [list [same $r] [lindex $lines end] [place $sess l1] [place $rep l1] [place $rep l2] $::u2a $::u2b] \
-                    {1 {xschem move_objects -100 0 stretch} {-100 -100 0 0} {-100 -100 0 0} {-100 100 0 0} 65536 0}
+                check "RD2245-$row [expr {$prof ? {the Cadence keys} : {the other profile}}]: V1 clicked, Edit > `Move objects stretching attached wires` (it takes the wires on V1, waits, and writes no line for its start), a click on V1, a click 100 to the left: the move's line carries `stretch`; given again the wires go with V1 as in the session (they stayed behind), the labels on their far ends stay; the bit that told the click is up while the move waits and down after the click" \
+                    [list [same $r] [lindex $lines end] [took $sess] [took $rep] [place $rep l1] [place $rep l2] $::u2a $::u2b] \
+                    {1 {xschem move_objects -100 0 stretch} 1 1 {0 -100 0 0} {0 100 0 0} 65536 0}
                 if {![same $r]} { puts "      [why $r]" }
             }
             set r [session_replay {clickat 0 0 ; set m [xschem get top_path].menubar.edit ; $m invoke [$m index {Move objects adding wires to connected pins}] ; update idletasks ; twoclicks 0 0 -100 0}]
@@ -634,7 +638,7 @@ if {[logfile] eq {}} {
         set r [session_replay {typed {xschem place_text} ; hover 620 -280 ; clickat 620 -280 ; set ::cadence_compat 0 ; clickat 0 0 ; key 109 4 ; twoclicks 0 0 -100 0 ; set ::cadence_compat 1}]
         lassign $r lines sess rep
         check "RD2245-M15 a text asked in the Command window and put down (its start IS a line of the log), then V1 clicked, Ctrl-m, a click, a click: the key's move still carries `stretch` (the key notes its own start; the text's note is not read for it)" \
-            [list [lindex $lines end] [place $sess l1] [place $rep l1]] {{xschem move_objects -100 0 stretch} {-100 -100 0 0} {-100 -100 0 0}}
+            [list [lindex $lines end] [took $sess] [took $rep]] {{xschem move_objects -100 0 stretch} 1 1}
         set ::cadence_compat 1 ; set ::enable_stretch 0
     }
 

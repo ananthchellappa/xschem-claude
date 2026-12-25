@@ -1620,6 +1620,21 @@ The owner resolution has a matching fallback: when no wire contains the transfor
 falls back to the surviving record for the captured id and lets the clamp place the label, with the
 span-length gate of §16.1 bounding a hazard-(B) wrong half.
 
+**A label on an owner held by ONE end stays while its place is on its net (issue 2394).** The
+closed form gives the label the move's whole transform, which is the owner's own travel only
+where the owner is carried whole. An owner that is `SELECTED1` or `SELECTED2` is stretched
+from that end: a feed from a label to a device pin, the device moved along the feed, grows,
+the place one move's distance along it is on the grown wire, and the label on the feed's far
+end was put there (a second label inside the feed too). Shortening the feed or laying it as
+a corner hid it: the given place is off the wire and the clamp brought the label back. Now
+the rider notes it (`Label_ride.part`, written by `label_ride_capture()`: RIDE, the owner
+held by one end, the label not ON that end) and `label_ride_apply_ride()` leaves such a
+label untouched where a STRAIGHT wire of its net still holds its place after the move; where
+none does (the relaid span of the measurement above; an owner laid slanted, whose end the
+label stood on) the closed form and the clamp place it as before, so a move that was refused
+because its label could not ride a slanted wire is refused as before. A label ON the held end is the pin's and goes with it. R3 is unchanged for an owner
+that moves: carried whole, turned, flipped.
+
 ### 16.7 W7b does NOT change, and that refines §8's disposition of issue 0238
 
 The S3 session prompt listed `test_wire_split.tcl` `W7b/S2` among the anchors expected to flip from

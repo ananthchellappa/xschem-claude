@@ -70,3 +70,10 @@ the abandoned stale feed. See doc/claude/issues/0108-fluid-relay-reanchors-to-st
   5/5 PASS including a zero-diagonal-wires assert; sabotage-RED against pre-0107 move.c.
 - Battery green: 0105, 0106, 0098×2, 0088, 0089, 0096, 0099, 0100, 0103, 0104, reconnect,
   wireedit suite, run_regression.
+
+**Later (issue 2394, 2026-12-25).** For the move that takes the wires along and adds none (Control-M,
+Edit > `Move objects stretching attached wires`, a typed `xschem move_objects dx dy stretch`), with
+`fluid_enforce_invariants` on, TWO diagonals of this last resort that meet end to end (the two halves
+of a run through the moved pin: a bus tap moved one grid onto its bus was saved as a chevron and nothing
+was said) are no longer saved: the move is refused and the sheet is as it was. One kept diagonal, the
+armed doors, and every door with the setting 0 keep the last resort above.

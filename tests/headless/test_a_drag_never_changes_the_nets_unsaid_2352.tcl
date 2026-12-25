@@ -238,8 +238,8 @@ group T {
     set r [gesture b9 $n0 {dragby 1000 300 0 20}]
     set s1 [sheet52]
     lappend r [at_of l81]
-    check "D2352-T1 (the user's settings) the block b9, a wire on each of its five left pins and a net label directly on its right pin, dragged 20 down, the pitch of its pins: as before, b9 is there, every pin of the sheet is on the net it had, the Command window is told of no refusal, nothing is selected, the sheet is marked modified; and the END has taken the net label of the second pin along the wire onto that pin (850,300), so the next press on b9 finds a pin of it on another device's pin" \
-        $r {{1000 320} 1 0 0 {} 1 {850 300}}
+    check "D2352-T1 (the user's settings) the block b9, a wire on each of its five left pins and a net label directly on its right pin, dragged 20 down, the pitch of its pins: as before, b9 is there, every pin of the sheet is on the net it had, the Command window is told of no refusal, nothing is selected, the sheet is marked modified; and the net label of the second pin, on the far end of its wire, is where it stood (790,280): since issue 2394 a label on a wire that a move only stretches stays (until then the END carried it along the wire onto that pin, 850,300)" \
+        $r {{1000 320} 1 0 0 {} 1 {790 280}}
     xschem set_modify 0
     set r [gesture b9 $n0 {dragby 1000 320 0 20}]
     set sl [expr {$::SAYS ? [short_line] : {no Command window}}]
@@ -725,6 +725,10 @@ group X {
         set tab0 $::tabbed_interface ; set ::tabbed_interface 0 ; catch {setup_tabbed_interface} ; update
         block kissed
         dragby 1000 300 0 20 ; tidy
+        # the net label of the second pin, put onto that pin (850,300) by hand: until issue 2394 the first drag's END
+        # carried it there along its wire; it stays where it stood now, and the row keeps the sheet it was written
+        # for (the press of `m` puts one short wire where the label stands on the block's pin)
+        xschem select instance l81 ; xschem move_objects 60 20 ; xschem unselect_all ; xschem set_modify 0
         set at $::autotrim_wires ; set ::autotrim_wires 0
         xschem wire 850 320 850 320 ; xschem unselect_all ; xschem set_modify 0
         set ::autotrim_wires $at

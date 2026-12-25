@@ -769,6 +769,41 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   differs between a session and a fresh xschem, vary the ORDER of the profiles before the
   display.
 
+### A fixture cut smaller than the sheet where the fault was met (issue 2394)
+
+- The first fixture for the bus tap's chevron was ONE tap on a bus between a label and a free
+  end. On the tree before the change that move was refused for another reason (a pin off its
+  net), so the row "refused, the sheet as it was" was green before and after and held
+  nothing. The fault needs the neighbours: three taps side by side, the shape of the sheet
+  where it was met. Run a new row on the tree before the change and read WHY it is red
+  there, not only that it is; a row that is green there holds something else.
+- A reader "the run is whole and straight" passed on the tree before for an oblique move with
+  a feed under the device's other pin and failed with a label on that pin: the corner fell the
+  other way. Before a row holds a shape, make the same move on two fixtures that differ in
+  what hangs on the other pin.
+- A refusal that a row holds can be the by-product of another fault. Rows of issues 2352,
+  2355, 2357 and 2326 hold "refused" for a block moved two pitches of its pins; the refusal
+  came from a net label that could not ride the slanted wire of the rigid relay (its pin left
+  its net). A cure that let such a label stay made the armed move of that block pass, with
+  the relay's wires kept. Before a rule changes, run the suites that hold refusals near it and read WHY each is
+  refused (`fluid_last_move_net_change`, the sentence), not only that it is.
+- A net label on the far end of a feed is on most sheets: a change of where such a label is
+  put changes the saved bytes of a large part of a probe's moves while every netlist stays.
+  Compare netlists first, then read a sample of the sheets line by line.
+- A row can tell one thing by another thing's side effect. Rows of
+  `test_log_pickup_and_clicks_2225` and `test_log_ends_as_session_2241` told "the wires went
+  with the device" by the label on a feed's far end standing a move's distance away. That
+  ride was the fault of this issue, and its cure turned red rows that say nothing about
+  labels. Read the thing itself: the wire that ends on the pin where the device stands now
+  (`took` in the second suite).
+- A control row is checked against the build it is a control for. Row `L14` of this issue's
+  suite was written to hold "a label does not stay on a wire left slanted"; with that test
+  taken out of the source the row stayed green, because the move is refused for another
+  reason. Its text now says only what it shows. Build the mutant before trusting the row.
+- A probe that tells "the move was made" by comparing the saved sheet with the FILE reads
+  every step as made on a sheet whose first save differs from its file. Compare with the
+  sheet saved after the undo.
+
 ## 2. Text scans, names and Tcl parse traps
 
 - **An `expr` ternary hands a text that reads as a number back as that number.**

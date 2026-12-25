@@ -84,3 +84,10 @@ back to a full `case` (test_rotate_stretch_short_0104.tcl, now 76/76).
   (needs `XSCHEM_SHAREDIR=<repo>/src PATH=<repo>/src:$PATH` when run from the source tree).
 - Pre-existing, unrelated: test_fluid_editing FE8 (arc control-point drag) fails identically
   on HEAD without 0107/0108; X-only, self-skips under --nogui.
+
+**Later (issue 2394, 2026-12-25).** For the move that takes the wires along and adds none (Control-M,
+Edit > `Move objects stretching attached wires`, a typed `xschem move_objects dx dy stretch`), with
+`fluid_enforce_invariants` on, TWO diagonals of this last resort that meet end to end (the two halves
+of a run through the moved pin: a bus tap moved one grid onto its bus was saved as a chevron and nothing
+was said) are no longer saved: the move is refused and the sheet is as it was. One kept diagonal, the
+armed doors, and every door with the setting 0 keep the last resort above.
