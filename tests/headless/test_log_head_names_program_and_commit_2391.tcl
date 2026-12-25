@@ -25,9 +25,10 @@
 #          (the real file in such a folder, started through a link of a plain name), in the
 #          folder's name, in the program's path as it was typed: written as four characters,
 #          and the log given again through the door runs the session's line
-#   V1-V4  the version line equals what the script reads and what the version option prints;
+#   V1-V5  the version line equals what the script reads and what the version option prints;
 #          the first line of the version option is as it was; the word's alphabet; the
-#          version option with --logdir beside it opens no log and makes no folder
+#          version option alone with --logdir beside it opens no log and makes no folder;
+#          with a script or a command to run after it, it writes the session's log
 #   S1-S7  the word build_commit.sh prints: in this tree; in a folder that is no checkout; with
 #          no git on the PATH; given from outside; in a checkout of the row's own with nothing
 #          changed, with a tracked file changed outside the folder, with a file that is not
@@ -35,9 +36,11 @@
 #   S8 S9  the script only reads the checkout: git's index is the same file after it where a
 #          tracked file's time changed and its bytes did not; with a lock file standing in
 #          the checkout the word comes out and the lock file stands
-#   S10-S13 the script under the environment of a git hook (GIT_DIR=.git), under a GIT_DIR
-#          that names another repository, under both names set to this checkout, and in a
-#          folder that is in no checkout with GIT_DIR naming one
+#   S10-S13 the script where git's environment is set: GIT_DIR as a git started with
+#          --git-dir hands it to its hooks, and as the hooks of a linked worktree get it;
+#          a GIT_DIR that names another repository; both names set to this checkout; a
+#          folder that no checkout tracks with GIT_DIR naming a repository
+#   S15    GIT_WORK_TREE and GIT_INDEX_FILE naming wrong places: the checkout's commit
 #   S14    the abbreviation's length is git's own (core.abbrev 5 in the row's checkout)
 #   B0-B6  the rule of src/Makefile, run in this suite's folder with a text given from outside:
 #          the same bytes twice; the text in the log's head, in the version option, in the
@@ -46,6 +49,7 @@
 #          every file's time SET, no wait): a run-time file changed, an object written again,
 #          the script changed: make has one thing to compile, and the link; a run-time file
 #          that is not there: one line that names it and the cure, and the build goes on
+#   B10    a make told to make everything again (-B) says that line of no file that is there
 #   A1     Help > About XSCHEM shows the commit under the version, and its Close button is
 #          viewable and whole (the display; a `skip:` where there is none)
 #   R1 R2  a log given again in a fresh xschem through the door (the door's own answer is
@@ -119,8 +123,9 @@ set SCRATCH [realfile $scratch]
 # name is looked up on the PATH, with <pathpre> before it), with no display, with a session
 # log in <its folder>/logdir. It reports what a script reads, draws one wire and writes the
 # wire's line, then runs <body>. Returns {status, report lines}. Every one runs under `timeout`.
+# <first>: words put right after the program's name, before the others.
 set ::children {}
-proc child {tag cwd prog {pathpre {}} {body {}} {from {}}} {
+proc child {tag cwd prog {pathpre {}} {body {}} {from {}} {first {}}} {
   set dir [file join $::SCRATCH $tag]
   if {[file exists $dir]} { error "child: the folder of `$tag` is there already (a tag is used once in a run)" }
   file mkdir $dir [file join $dir logdir] [file join $dir tmp]
@@ -149,7 +154,7 @@ leave
   }
   wfile [file join $dir child.tcl] "$pre\n$body"
   set path $::env(PATH) ; if {$pathpre ne {}} { set path $pathpre:$path }
-  set words [list $prog --nogui --pipe -q --logdir [file join $dir logdir] --script [file join $dir child.tcl]]
+  set words [list $prog {*}$first --nogui --pipe -q --logdir [file join $dir logdir] --script [file join $dir child.tcl]]
   set ::launched($tag) $words
   set cmd [list exec timeout 90 env XSCHEM_SHAREDIR=$::SHARE PATH=$path sh -c {cd "$1" && shift && exec "$@"} sh $cwd]
   lappend cmd {*}$words >& [file join $dir out.txt] < /dev/null
@@ -264,14 +269,32 @@ if {[catch {
     [regexp {^[A-Za-z0-9._+-]{1,40}$} $word] 1
   # a question for the version is no session: with --logdir beside it (a folder that is
   # there; a folder that is not) no log is opened and no folder is made
-  set vdir [file join $SCRATCH vlog] ; set vdir2 [file join $SCRATCH vlog2] ; file mkdir $vdir
+  set vdir [file join $SCRATCH vlog] ; file mkdir $vdir
   set vs {}
-  foreach {opt d} [list --version $vdir -v $vdir2] {
-    set st [catch {exec timeout 90 env XSCHEM_SHAREDIR=$::SHARE $XS $opt --logdir $d < /dev/null 2>@1} out]
-    lappend vs [list $st [expr {[lsearch -glob [split $out \n] {XSCHEM V*}] >= 0}] [file exists $d] [llength [glob -nocomplain -directory $d *]]]
+  foreach {d words} [list \
+      $vdir [list --version --logdir $vdir] \
+      [file join $SCRATCH vlog2] [list -v --logdir [file join $SCRATCH vlog2]] \
+      [file join $SCRATCH vlog3] [list --logdir [file join $SCRATCH vlog3] --version] \
+      [file join $SCRATCH vlog4] [list -qv --logdir [file join $SCRATCH vlog4]] \
+      [file join $SCRATCH vlog5] [list --version --nolog --logdir [file join $SCRATCH vlog5]]] {
+    set st [catch {exec timeout 90 env XSCHEM_SHAREDIR=$::SHARE $XS {*}$words < /dev/null 2>@1} out]
+    lappend vs [list $st [expr {[lsearch -glob [split $out \n] {XSCHEM V*}] >= 0}] [file exists $d] [llength [glob -nocomplain -directory $d *]] \
+      [string match {*mutually exclusive*} $out]]
   }
-  check "R2391-V4 the version option with --logdir beside it answers and opens no log: by --version with a folder that is there, by -v with a folder that is not (each: the end; the version's line printed; the folder there; the files in it)" \
-    $vs [list {0 1 1 0} {0 1 0 0}]
+  check "R2391-V4 the version option alone with --logdir beside it answers and opens no log: by --version with a folder that is there; by -v with a folder that is not; with --logdir before it; by -qv; and with --nolog beside --logdir it ends as it did, saying that the two exclude each other (each: the end; the version's line printed; the folder there; the files in it; those words said)" \
+    $vs [list {0 1 1 0 0} {0 1 0 0 0} {0 1 0 0 0} {0 1 0 0 0} {1 1 0 0 1}]
+  # the version option does not end the program where it is read: with something to run after
+  # it, it is a session like any other and its log is written
+  set rV [child v5 $cwdH $XS {} {} {} {-v}]
+  set LV [loglines v5]
+  set vcd [file join $SCRATCH vcmd] ; file mkdir [file join $vcd tmp] ; lappend ::children vcmd
+  set vcmd "set ::XSCHEM_TMP_DIR {[file join $vcd tmp]} ; set no_recent_files 1 ; set ::autosave_backup 0 ; xschem wire 100 100 200 100 ; xschem log_action {xschem wire 100 100 200 100} ; catch {xschem set_modify 0}"
+  set stc [catch {exec timeout 90 env XSCHEM_SHAREDIR=$::SHARE sh -c {cd "$1" && shift && exec "$@"} sh $cwdH $XS -v --logdir [file join $vcd logdir] --command $vcmd < /dev/null 2>@1}]
+  set LV2 {} ; foreach f [glob -nocomplain -directory [file join $vcd logdir] *] { set LV2 [split [string trimright [rbin $f] \n] \n] }
+  check "R2391-V5 the version option with something to run after it is a session like any other and its log is written: with a script that draws (-v before the other words of a second xschem), with a command (-v --logdir <a new folder> --command <the same>) (each: the end; the log's first line; the session's line is in the log)" \
+    [list [list [lindex $rV 0] [lindex $LV 0] [expr {[lsearch -exact $LV {xschem wire 100 100 200 100}] >= 0}]] \
+          [list $stc [lindex $LV2 0] [expr {[lsearch -exact $LV2 {xschem wire 100 100 200 100}] >= 0}]]] \
+    [list [list 0 {# xschem action log} 1] [list 0 {# xschem action log} 1]]
 
   # ---- S: the word build_commit.sh prints ---------------------------------------------------
   set SH [file join $repo src build_commit.sh]
@@ -355,8 +378,9 @@ if {[catch {
         exec timeout 60 $GIT -C $other -c user.name=row -c user.email=row@example.invalid commit -q -m other 2>@1
       }]}]
       set oh {} ; catch {set oh [exec timeout 60 $GIT -C $other rev-parse --short HEAD]}
-      check "R2391-S10 the script started as a git hook starts a build, with GIT_DIR=.git (a name that is right only at the checkout's top): this checkout's commit, not unknown" \
-        [commit_word $gsrc $SH {XSCHEM_COMMIT= GIT_DIR=.git}] $gh
+      check "R2391-S10 the script where git's environment is set for a hook: GIT_DIR=.git and GIT_WORK_TREE=. (what a git started with --git-dir=.git --work-tree=. hands its hooks: right only at the checkout's top); GIT_DIR=.git alone; GIT_DIR naming this checkout's own git folder by its full path and no GIT_WORK_TREE (as the commit hooks of a linked worktree get their own): this checkout's commit each time, not unknown" \
+        [list [commit_word $gsrc $SH {XSCHEM_COMMIT= GIT_DIR=.git GIT_WORK_TREE=.}] [commit_word $gsrc $SH {XSCHEM_COMMIT= GIT_DIR=.git}] \
+              [commit_word $gsrc $SH [list XSCHEM_COMMIT= GIT_DIR=[file join $top .git]]]] [list $gh $gh $gh]
       check "R2391-S11 with GIT_DIR naming ANOTHER repository, one that tracks a file xschem.h at its top: this checkout's commit, not the other's (the other was made; the two commits differ; the word)" \
         [list $made2 [expr {$oh ne {} && $oh ne $gh}] [commit_word $gsrc $SH [list XSCHEM_COMMIT= GIT_DIR=[file join $other .git]]]] [list 1 1 $gh]
       check "R2391-S12 with GIT_DIR and GIT_WORK_TREE both naming this checkout: its commit" \
@@ -367,6 +391,8 @@ if {[catch {
       wfile [file join $apart xschem.h] "/* a header of another repository */"
       check "R2391-S13 a folder that no checkout tracks, with GIT_DIR naming a repository: that repository's commit where it tracks the folder's xschem.h, unknown where it does not" \
         [list [commit_word $apart $SH [list XSCHEM_COMMIT= GIT_DIR=[file join $other .git]]] [commit_word $apart $SH [list XSCHEM_COMMIT= GIT_DIR=[file join $top .git]]]] [list $oh unknown]
+      check "R2391-S15 with GIT_WORK_TREE naming another folder, and with GIT_INDEX_FILE naming another repository's index: this checkout's commit both times (the two names are dropped for the first question, as GIT_DIR is)" \
+        [list [commit_word $gsrc $SH [list XSCHEM_COMMIT= GIT_WORK_TREE=$apart]] [commit_word $gsrc $SH [list XSCHEM_COMMIT= GIT_INDEX_FILE=[file join $other .git index]]]] [list $gh $gh]
       # the abbreviation's length is git's: the row's checkout asks for five
       catch {exec timeout 60 $GIT -C $top config core.abbrev 5 2>@1}
       set g5 {} ; catch {set g5 [exec timeout 60 $GIT -C $top rev-parse --short HEAD]}
@@ -374,10 +400,10 @@ if {[catch {
       check "R2391-S14 the abbreviation's length is git's own: with core.abbrev 5 in the checkout the word is git's five characters (the length of git's own word; the script's word; its form)" \
         [list [string length $g5] $w5 [word_form $w5]] [list 5 $g5 1]
     } else {
-      puts "skip: R2391-S5 R2391-S6 R2391-S8 R2391-S9 R2391-S10 R2391-S11 R2391-S12 R2391-S13 R2391-S14 a checkout of this row's own could not be made ($giterr)"
+      puts "skip: R2391-S5 R2391-S6 R2391-S8 R2391-S9 R2391-S10 R2391-S11 R2391-S12 R2391-S13 R2391-S14 R2391-S15 a checkout of this row's own could not be made ($giterr)"
     }
   } else {
-    puts "skip: R2391-S5 R2391-S6 R2391-S8 R2391-S9 R2391-S10 R2391-S11 R2391-S12 R2391-S13 R2391-S14 no git on the PATH"
+    puts "skip: R2391-S5 R2391-S6 R2391-S8 R2391-S9 R2391-S10 R2391-S11 R2391-S12 R2391-S13 R2391-S14 R2391-S15 no git on the PATH"
   }
   check "R2391-S7 the script is one that the build can run: it is there and ends with status 0 where it is given nothing (the file; the status)" \
     [list [file exists $SH] [catch {exec timeout 60 sh -c {cd "$1" && sh "$2" >/dev/null} sh $nogit $SH}]] [list 1 0]
@@ -390,7 +416,7 @@ if {[catch {
   } elseif {$MAKE eq {}} { set why "no make on the PATH"
   } elseif {[regexp {\s} $repo]} { set why "the tree's path holds white space" }
   if {$why ne {}} {
-    puts "skip: R2391-B0 R2391-B1 R2391-B2 R2391-B3 R2391-B4 R2391-B5 R2391-B6 R2391-B7 R2391-B8 R2391-B9 the rule could not be run: $why"
+    puts "skip: R2391-B0 R2391-B1 R2391-B2 R2391-B3 R2391-B4 R2391-B5 R2391-B6 R2391-B7 R2391-B8 R2391-B9 R2391-B10 the rule could not be run: $why"
   } else {
     set mk [split [rbin $MK] \n]
     set k [lsearch -glob $mk {build_commit.o:*}]
@@ -400,18 +426,26 @@ if {[catch {
     set k2 [lsearch -exact $mk {$(SHARES):}] ; set srule {} ; set srecipe {}
     if {$k2 >= 0} { set srule [lindex $mk $k2] ; set srecipe [lindex $mk [expr {$k2 + 1}]] }
     set pre [lrange [split $rule { }] 1 end]
+    # the names that are the target of a rule of the generated file (the rule for the list apart)
+    set targets {}
+    foreach l $mk {
+      if {[regexp {^([^\t#:=]+):([^=]|$)} $l -> t]} { foreach x [split [string trim $t]] { if {$x ne {} && $x ne {$(SHARES)}} { lappend targets $x } } }
+    }
     foreach l $mk { if {[regexp {^OBJ = (.*)$} $l -> o]} { foreach x $o { lappend objs [file join $repo src $x] } } }
     foreach l $mk { if {[regexp {^SHARES = (.*)$} $l -> o]} { set shares $o } }
     set missing 0 ; foreach x $objs { if {![file exists $x]} { incr missing } }
-    check "R2391-B0 src/Makefile holds the rule: build_commit.o is made after the program's objects, after the script and after the run-time files of the install list, by a command that asks build_commit.sh (the rule is there; its command names the script; the link names the object; the rule names, each as a word of its own: the list of objects, the script, the list of run-time files; that list holds xschem.tcl and every file of it is there)" \
+    check "R2391-B0 src/Makefile holds the rule: build_commit.o is made after the program's objects, after the script and after the run-time files of the install list, by a command that asks build_commit.sh (the rule is there; its command names the script; the link names the object; the rule names, each as a word of its own: the list of objects, the script, the list of run-time files; that list holds xschem.tcl and every file of it is there; the names of that list that are the target of another rule; the rule for a file of the list that is not there has one command, silent, that names its file and the cure; the install rule follows it)" \
       [list [expr {$k >= 0}] [expr {[string first {build_commit.sh} $recipe] >= 0 && [string index $recipe 0] eq "\t"}] \
             [expr {[lsearch -regexp $mk {^\t\$\(CC\) -o xschem \$\(OBJ\) build_commit\.o }] >= 0}] \
             [expr {[lsearch -exact $pre {$(OBJ)}] >= 0}] [expr {[lsearch -exact $pre build_commit.sh] >= 0}] \
             [expr {[lsearch -exact $pre {$(SHARES)}] >= 0}] \
             [expr {[lsearch -exact $shares xschem.tcl] >= 0}] \
-            [llength [lmap x $shares {expr {[file exists [file join $repo src $x]] ? [continue] : $x}}]]] [list 1 1 1 1 1 1 1 0]
+            [llength [lmap x $shares {expr {[file exists [file join $repo src $x]] ? [continue] : $x}}]] \
+            [lmap x $shares {expr {[lsearch -exact $targets $x] >= 0 ? $x : [continue]}}] \
+            [regexp {^\t@.*\$@.*\./configure} $srecipe] [expr {$k2 >= 0 && [lsearch -glob [lrange $mk $k2 end] {install:*}] >= 0}]] \
+      [list 1 1 1 1 1 1 1 0 {} 1 1]
     if {$k < 0 || ![llength $objs] || $missing} {
-      puts "skip: R2391-B1 R2391-B2 R2391-B3 R2391-B4 R2391-B5 R2391-B6 R2391-B7 R2391-B8 R2391-B9 no rule to run, or the tree's objects are not there ([llength $objs] named, $missing missing)"
+      puts "skip: R2391-B1 R2391-B2 R2391-B3 R2391-B4 R2391-B5 R2391-B6 R2391-B7 R2391-B8 R2391-B9 R2391-B10 no rule to run, or the tree's objects are not there ([llength $objs] named, $missing missing)"
     } else {
       set given given.text-1
       set built {}
@@ -500,6 +534,17 @@ if {[catch {
       check "R2391-B8 a run-time file of the install list that is not there does not stop the build: one line names the file and the cure, the word is made, and make goes on asking for a make until the file is back (make -q before; with the file gone; the make: its end, one compile, no other, one link, ONE line; that line names the file; the word is in the object; make -q after it; the file back: the make says no such line; make -q after it)" \
         [list $a1 $a2 $m1 [expr {[llength $said] == 1 && [string match {*r2.tcl*} [lindex $said 0]]}] $inobj $a3 [lindex $m2 4] $a4] \
         [list 0 1 {0 1 0 1 1} 1 1 1 0 0]
+      # a make told to make everything again runs the rule's command for every file of the list
+      proc qmakeB {} {
+        set o [file join $::qb makeB.txt]
+        set st [status_of [list exec timeout 300 env XSCHEM_COMMIT=$::given $::MAKE -B -C $::qb -f q.mk prog_q >& $o]]
+        set l {} ; catch {set l [split [rbin $o] \n]}
+        return [list $st [llength [lsearch -all -glob $l {*is not there*}]] [llength [lsearch -all -glob $l {*r2.tcl*is not there*}]]]
+      }
+      set mB1 [qmakeB]
+      file delete [file join $qb r2.tcl] ; set mB2 [qmakeB]
+      check "R2391-B10 a make told to make everything again (make -B) runs that rule for every file of the list: it says of no file that is there that it is not, and says its one line for a file that is gone (with every file there: the end, the lines that say a file is not there, those of them that name the second file; with the second file gone: the same three)" \
+        [list $mB1 $mB2] [list {0 0 0} {0 1 1}]
       set xg [file join $b1 xschem_given]
       set rg [child bg $cwdH $xg]
       set LG [loglines bg]

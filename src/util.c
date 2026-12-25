@@ -434,9 +434,12 @@ void init_action_log(void)
     }
     return;
   }
-  /* issue 2391: a question for the version is no session; with --logdir beside it no log is
-   * opened and no folder is made */
-  if(cli_opt_version) return;
+  /* issue 2391: a question for the version ALONE is no session; with --logdir beside it no log
+   * is opened and no folder is made. The version option does not end the program where it is
+   * read: where something is given to run after it (a script, a command, Tcl for the start,
+   * a sheet's name) that is a session, and its log is written as it always was. */
+  if(cli_opt_version && !cli_opt_tcl_script[0] && !cli_opt_tcl_post_command && !cli_opt_tcl_command
+     && !cli_opt_preinit_command && !cli_opt_filename[0]) return;
   if(!has_x && !cli_opt_logdir[0]) return;
 
   if(cli_opt_logdir[0]) {

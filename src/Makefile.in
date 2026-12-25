@@ -81,9 +81,11 @@ build_commit.o: build_commit.c build_commit.sh $(OBJ) $(SHARES) xschem_subcomman
 # A file of that list that is not there (this Makefile was generated for another commit's
 # list) does not stop the build. The rule has no prerequisite, so its command runs only for a
 # file that is missing: it says so in one line and make goes on; build_commit.o is then made
-# at every make until the file is back or ./configure wrote this Makefile again.
+# at every make until the file is back or ./configure wrote this Makefile again. The command
+# looks before it speaks: a make told to make everything again (make -B) runs it for every
+# file of the list, and it must say nothing of a file that is there.
 $(SHARES):
-	@/local/at@echo "xschem: src/$@/local/at@ is in the install list of the generated src/Makefile and is not there: run ./configure again, or put the file back (the build goes on without it)"
+	@/local/at@test -e "$@/local/at@" || echo "xschem: src/$@/local/at@ is in the install list of the generated src/Makefile and is not there: run ./configure again, or put the file back (the build goes on without it)"
 
 parselabel.c: parselabel.l expandlabel.h
 	flex -l -oparselabel.c  parselabel.l

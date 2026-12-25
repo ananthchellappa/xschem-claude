@@ -13,10 +13,11 @@ Functions and procs changed or added: `snapshot_launch_line()`, `program_file()`
 `src/build_commit.c`, `src/build_commit.sh`. Build: `src/Makefile.in` (the rule
 `build_commit.o`, the list `SHARES`, the link line), the two project files under `XSchemWin/`.
 
-This receipt describes the last state. Three commits carry the change: the first (the two lines,
+This receipt describes the last state. Four commits carry the change: the first (the two lines,
 the path, the word at a link), a second one after the first was read (the word also moves
 with the run-time files; the folder's line; a script that only reads the checkout; Help >
-`About XSCHEM`) and a third after the second was read (below, "The third commit"). The
+`About XSCHEM`), a third after the second was read and a small fourth after the third was
+read (below, "The third commit", "The fourth commit"). The
 sections below say where the second changed the first.
 
 ## The third commit
@@ -35,9 +36,12 @@ sections below say where the second changed the first.
   `\x1a`: Tcl's `source` ends a file at that byte, so a log whose head held one ran none of
   the session's lines when given again, and the door still answered that it had gone well.
 - `src/build_commit.sh` asks git first with `GIT_DIR`, `GIT_WORK_TREE` and `GIT_INDEX_FILE`
-  dropped, and with the environment as given only where the folder is tracked by no checkout:
-  under a hook's `GIT_DIR=.git` the word was `unknown`, under a `GIT_DIR` naming another
-  repository it was that repository's commit.
+  dropped, and with the environment as given only where the folder is tracked by no checkout.
+  The word was `unknown` in two places that set them for a hook: the commit hooks of a linked
+  worktree (`GIT_DIR` names the worktree's own folder under `.git/worktrees/`, no
+  `GIT_WORK_TREE`) and a git started with `--git-dir=.git --work-tree=.` (`GIT_DIR=.git`,
+  `GIT_WORK_TREE=.`); the hooks of an ordinary checkout get no `GIT_DIR`. Under a `GIT_DIR`
+  naming another repository the word was that repository's commit.
 - `init_action_log()` opens no log where the version option was given (`cli_opt_version`, set
   in `process_options()`): `xschem --version --logdir <folder>` made a log file there.
 - Rows: F3 (a carriage return, through the door), X1 to X3 (the byte 0x1a), V4 (the version
@@ -46,6 +50,22 @@ sections below say where the second changed the first.
   object, the script, a file that is not there), A1 (Close viewable and whole, the wait's
   end told), R1 R2 F2 (the door's own answer). Every `make` and `git` call of the suite runs
   under `timeout`. `test_snprintf_fmt_1608` gains a stand-in for the new name.
+
+## The fourth commit
+
+- The command of the rule `$(SHARES):` looks first (`test -e`) and says its line only of a
+  file that is not there: `make -B` ran it for every file of the list and said of all 64
+  that they were not there. Row B10.
+- `init_action_log()` skips the log for the version option ALONE: with `--script`,
+  `--command`, `--tcl`, `--preinit` or a sheet's name beside it the session's log is written
+  as it always was (the option does not end the program where it is read). Rows V4 (five
+  ways that write no log), V5 (a script, a command).
+- Rows: S10 names the two real places and holds three forms; S15 (`GIT_WORK_TREE`,
+  `GIT_INDEX_FILE` naming wrong places); B0 reads the generated `src/Makefile`: no name of
+  `SHARES` is the target of another rule, the rule's one command is silent and names its
+  file and the cure, the install rule follows it.
+- Words: `make install` compiles `build_commit.c` and links first where the word is to be
+  made again; `make -t` with a shipped file missing makes an empty file of its name.
 
 ## What was asked
 

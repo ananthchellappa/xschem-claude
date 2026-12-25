@@ -1141,6 +1141,11 @@ int actionlog_cmd_logged = 0;
 char cli_opt_logdir[PATH_MAX];
 int cli_opt_nolog = 0;
 int cli_opt_version = 0;
+char cli_opt_tcl_script[PATH_MAX];
+char *cli_opt_tcl_post_command = NULL;
+char *cli_opt_tcl_command = NULL;
+char *cli_opt_preinit_command = NULL;
+char cli_opt_filename[PATH_MAX];
 char home_dir[PATH_MAX];
 int isonlydigit(const char *s){ (void)s; return 0; }
 double snap_to_grid(double c){ return c; }

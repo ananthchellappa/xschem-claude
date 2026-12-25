@@ -12,8 +12,10 @@
 # git is only asked: it takes no lock in the repository and does not write its index
 # (GIT_OPTIONAL_LOCKS=0), so a build never stands in the way of a git command of the person's.
 # git is asked first with GIT_DIR, GIT_WORK_TREE and GIT_INDEX_FILE dropped, so that it finds
-# the checkout from this folder: a build started from a git hook has GIT_DIR set, relative to
-# another folder or to another repository. Only where that finds no checkout is git asked
+# the checkout from this folder. Two places set them for a build that a hook starts: the
+# commit hooks of a linked worktree (GIT_DIR names the worktree's own folder, no
+# GIT_WORK_TREE) and a git started with --git-dir=.git --work-tree=. (both names relative to
+# the checkout's top, wrong in this folder). Only where that finds no checkout is git asked
 # with the environment as it was given (a source folder whose repository is kept elsewhere).
 
 # the word git gives for this folder, with the mark; nothing where this folder is not tracked

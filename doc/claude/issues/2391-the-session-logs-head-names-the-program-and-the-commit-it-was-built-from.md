@@ -89,7 +89,9 @@ with no `./configure` after it) does not stop the build. For each such file make
 line, `xschem: src/<file> is in the install list of the generated src/Makefile and is not
 there: run ./configure again, or put the file back (the build goes on without it)`, and goes
 on. Until the file is back or `./configure` ran, every `make` prints the line, compiles
-`build_commit.c` and links, and `make -q -C src` answers 1.
+`build_commit.c` and links, and `make -q -C src` answers 1. The command looks before it
+speaks: a make told to make everything again (`make -B`) runs it for every file of the list,
+and it says nothing of a file that is there.
 
 The script only reads the checkout: it asks git with `GIT_OPTIONAL_LOCKS=0` and through `git
 status`, which then takes no lock and does not write git's index (a `git diff` would write it
@@ -97,9 +99,13 @@ where a file's time changed and its bytes did not). With a lock file of another 
 standing in the checkout the word still comes out and the lock file stands.
 
 git is asked first with `GIT_DIR`, `GIT_WORK_TREE` and `GIT_INDEX_FILE` dropped from the
-script's environment, so that it finds the checkout from the folder: a build started from a
-git hook has `GIT_DIR=.git` (right only at the checkout's top; the word was `unknown` there),
-and a `GIT_DIR` that names another repository gave that repository's commit. Only where the
+script's environment, so that it finds the checkout from the folder. Two places set them
+for a build that a hook starts: the commit hooks of a linked worktree get `GIT_DIR` naming
+the worktree's own folder under `.git/worktrees/` and no `GIT_WORK_TREE`; a git started with
+`--git-dir=.git --work-tree=.` hands its hooks `GIT_DIR=.git` and `GIT_WORK_TREE=.`, right
+only at the checkout's top. In both the word was `unknown`. (The hooks of a commit, a
+checkout, a merge and a pull in an ordinary checkout get no `GIT_DIR`; the word was right
+there already.) A `GIT_DIR` that names another repository gave that repository's commit. Only where the
 folder is tracked by no checkout is git asked with the environment as it was given: a source
 folder whose repository is kept elsewhere and named by `GIT_DIR` takes that repository's word.
 
@@ -129,8 +135,10 @@ The first line is as it was (a script that reads it finds what it found). In a s
 `xschem get version` answers `3.4.8RC` as before, `xschem get build_commit` answers the word.
 Help > `About XSCHEM` shows `Built from commit <word>` on a line under the version.
 `xschem --version` (and `-v`) with `--logdir <folder>` beside it answers and opens no log
-there, and makes no folder: a question for the version is no session. (It made a log file in
-that folder before.)
+there, and makes no folder: a question for the version alone is no session. (It made a log
+file in that folder before.) The version option does not end the program where it is read:
+with something given to run after it (`--script`, `--command`, `--tcl`, `--preinit`, a
+sheet's name) it is a session like any other and its log is written, as before.
 
 **The other builds.** The CMake build compiles every `src/*.c`, so it compiles
 `build_commit.c` and hands it no word: `unknown`. The two Windows project files under
@@ -163,7 +171,11 @@ that folder before.)
 8. A log written before this change has three head lines; it is read and given again as before
    (the head is comments; nothing reads the new lines back).
 9. **A shipped file that is not there** costs a compile of `build_commit.c` and a link at
-   every `make` until it is back or `./configure` ran (above); `make install` is as it was.
+   every `make` until it is back or `./configure` ran (above). `make install` then says the
+   line, compiles `build_commit.c` and links before it stops at that file's own install line,
+   as it stopped before. (So does any `make install` where the word is to be made again, after
+   an edit of a shipped file with no `make` between: it compiles and links first, as the
+   person who installs.)
    A file put back with the time it had (moved back, where a checkout writes it anew) is older
    than `build_commit.o`: no make has anything to do, and the word keeps the `+` of the make
    that ran without the file.
@@ -175,6 +187,8 @@ that folder before.)
     repository's commit: there the environment is all that says where the folder belongs.
 11. `xschem --version --nolog --logdir <folder>` ends as before with the words that the two
     options exclude each other, after it printed the version.
+12. `make -t` (touch in place of make) with a shipped file missing makes an EMPTY file of its
+    name, as it does for any target that has a rule; `make -q` then answers 0.
 
 ## Open
 
@@ -209,29 +223,37 @@ second xschem with a session log of its own; no row holds a commit, only the for
   started through a link of a plain name), in the folder's name, in the program's path as
   typed: the line holds the four characters, the log holds no such byte, and given again
   through the door the session's line runs.
-- **V1 to V4**: the version line equals what the script reads and what the version option
+- **V1 to V5**: the version line equals what the script reads and what the version option
   prints; the first line of the version option is as it was; the word's alphabet; the version
-  option with `--logdir` beside it opens no log and makes no folder.
+  option alone with `--logdir` beside it opens no log and makes no folder (five ways to give
+  it, the one with `--nolog` ending as it did); with a script or a command to run after it,
+  the session's log is written.
 - **S1 to S7**: the word `build_commit.sh` prints: in this tree; where there is no tracked
   source; with no git on the PATH; given from outside; in a checkout of the row's own with
   nothing changed, a tracked file changed outside the folder, a file that is not tracked, a
   tracked file changed in the folder. **S8, S9**: git's index is the same file after the
   script where a tracked file's time changed and its bytes did not; with a lock file standing
-  the word comes out and the lock file stands. **S10 to S13**: under `GIT_DIR=.git` as a hook
-  has it; under a `GIT_DIR` that names another repository; under both names set to this
-  checkout; in a folder no checkout tracks with `GIT_DIR` naming a repository. **S14**: with
-  `core.abbrev` 5 in the row's checkout the word is git's five characters.
+  the word comes out and the lock file stands. **S10 to S13**: under `GIT_DIR=.git` with
+  `GIT_WORK_TREE=.`, under `GIT_DIR=.git` alone and under `GIT_DIR` naming the checkout's own
+  git folder by its full path (the two places above); under a `GIT_DIR` that names another
+  repository; under both names set to this checkout; in a folder no checkout tracks with
+  `GIT_DIR` naming a repository. **S15**: with `GIT_WORK_TREE` naming another folder and with
+  `GIT_INDEX_FILE` naming another repository's index. **S14**: with `core.abbrev` 5 in the
+  row's checkout the word is git's five characters.
 - **B0 to B6**: the rule of `src/Makefile`, word for word, run in the suite's own folder over
   the tree's objects and run-time files with a text given (on the make command line; in the
   environment): the rule names the objects, the script and the list, each by its own word;
-  the same bytes twice; the text in the log's head, in the script's answer, in the version
+  no name of the list is the target of another rule of the generated `src/Makefile`; the
+  rule for a missing file has one silent command that names its file and the cure, and the
+  install rule follows it (the generated file is whole); the same bytes twice; the text in the log's head, in the script's answer, in the version
   option; asked right after the build, make finds nothing to do.
 - **B7 to B9**: the same rule in a small build of the rows' own (two objects, two run-time
   files; every file's time is set, no row waits for a clock): after a run-time file changed,
   after an object was written again, after the script changed, make compiles `build_commit.c`
   alone and links, and then has nothing to do; with a run-time file gone, make ends well,
   says ONE line that names the file and the cure, makes the word, and asks for a make until
-  the file is back.
+  the file is back. **B10**: `make -B` says that line of no file that is there, and once for
+  a file that is gone.
 - **A1** (the display): Help > `About XSCHEM` shows the commit under the version; its Close
   button comes into view within the row's wait, is as large as it asks to be and inside the
   screen, and the dialog's lower edge is on the screen.
