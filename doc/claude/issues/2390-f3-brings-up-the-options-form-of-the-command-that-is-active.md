@@ -88,11 +88,14 @@ line gets one end moved sideways and is left neither horizontal nor vertical. Wi
 above, a joint between a thick and a plain piece stands at the user's settings, and `w`, a
 click, a click, F3, `Thick`, a click on a device's pin, then the device moved to the right
 left the plain piece slanted. Now, where the two pieces in one line are all that ends at that
-far end (a bare joint), the pass declines and the feed stays as the move put it: one straight
-run to the pin, the copper of the same sheet all plain, each piece as thick as it was; the
-next move of the device, or of what stands at the feed's other end, is made and every pin
-stays on its net. The decline is that narrow on purpose: at every other far end the pass does
-what it did before this issue (see the Limits).
+far end (a bare joint), the pass declines and the feed stays as the move put it, each piece
+as thick as it was. Where the feed's other end is on a pin or a label, that is one straight
+run to the pin, the copper of the same sheet all plain, and the next move of the device, or
+of what stands at the feed's other end, is made with every pin on its net. Where the feed's
+other end is a corner, the sheet all plain gets its bar one grid out and an exit stub at the
+pin; the sheet with the joint keeps the straight run and gets no stub. The decline is that
+narrow on purpose: at every other far end the pass does what it did before this issue. What
+the decline leaves undone is in the Limits.
 
 **A wire pulled with the button held.** With pin selection on (`en_pin_select`, which the
 Cadence key file sets) a press on a device's pin and a drag begin a wire from the pin; when
@@ -199,6 +202,18 @@ before. A form that only comes up and goes, and F3 with nothing active, write no
   did before), and a joint between a thick and a plain piece is a place where a wire ends: a
   detour one grid beyond the pin, a jog or a dead-end stub can stand where the all-plain
   sheet has none. No row holds the copper there.
+- **At a bare joint the moved pin gets no exit stub, and a feed that lies along its own device
+  is not taken off it.** The pass that makes the exit stub is also the one that walks such a
+  feed off the device; where it declines, the connected move can be REFUSED where the same
+  sheet all plain makes it.
+- **On a sheet with a thick and a plain piece in one line more connected moves are refused
+  than on the same sheet all plain**, and some the other way round (made with the thick
+  piece, refused all plain). In most of them the pass that makes the exit stub did not
+  decline; the cause was not looked for.
+- **A refused move leaves the sheet as it was and says its sentence.** With
+  `fluid_enforce_invariants` 0 (it is 1 as shipped, and in the Cadence key file) such a move
+  is made instead and can end in ANOTHER CIRCUIT: two pins of one device on one net, two nets
+  made one, or a pin alone on a net.
 - **A T at the far end of the piece at a moved pin** (the piece is one half of a bar, a stem
   stands at the joint): the pass that makes the exit stub drags every end at the joint, and
   the other half of the bar is left slanted. That is older than this issue, it is the same
@@ -272,7 +287,8 @@ before. A form that only comes up and goes, and F3 with nothing active, write no
   the label at the feed's other end), with the refusal of a move that changes nets on and
   off: made, both pins on their nets. `M5` a wire slanted as drawn at the far end: the move
   is made as it always was. `M6` the same joint at a pin whose normal lies (the device
-  turned a quarter).
+  turned a quarter). `M7` a T one of whose halves is thick is no bare joint: no decline, the
+  exit stub at the pin.
 - `B1` a rectangle on the pin layer of a symbol takes no option; on another layer of the
   symbol and on the pin layer of a schematic it does.
 - `D0` no display. `D1`–`D8` the form: not up at the start, up at F3, what it shows, stays
@@ -282,7 +298,9 @@ before. A form that only comes up and goes, and F3 with nothing active, write no
   under the choices wraps in a form made narrow. `D12` a length typed and not confirmed is
   settled when the form goes down (`Close`, the command ended). `D13` the form comes up whole
   inside the screen where the place it kept is at the screen's edge. `D14` a wider form that
-  comes up where a narrower one stood stays inside its window.
+  comes up where a narrower one stood stays inside its window. `D15` a form that is no wider
+  stays where it stood, also close to the window's edge. `D16` a wider form is not moved
+  where the one before reached past the edge. `D17` nor where its window is too narrow for it.
 - `R1`, `R2` remembered for the session; a fresh xschem starts plain.
 - `N1`, `N2` F3 with nothing active and in a move, both settings.
 - `P1`–`P3` F3 with Add Wire Label, Add Pin, Create Instance up.

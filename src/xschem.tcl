@@ -19015,7 +19015,7 @@ proc command_options_show {cmd} {
     ## a form wider than the one that stood here does not reach past the right edge of the
     ## window it serves where that one did not, if it fits inside the window
     set right [expr {[winfo rootx $top] + [winfo width $top]}]
-    if {$was ne {} && $x + $was <= $right && $x + $fw + 8 > $right && $right - $fw - 8 >= [winfo rootx $top]} {
+    if {$was ne {} && $fw > $was && $x + $was <= $right && $x + $fw + 8 > $right && $right - $fw - 8 >= [winfo rootx $top]} {
       set x [expr {$right - $fw - 8}]
     }
   } else {

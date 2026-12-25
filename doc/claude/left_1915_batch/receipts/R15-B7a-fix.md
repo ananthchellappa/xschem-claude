@@ -482,3 +482,74 @@ first and the second commit: the 29 netlists the same text apart from the line t
   length is dragged as before the issue; no row holds that case.
 - The exception at a pin of a device that moves too, and the copper beside a thick piece (the issue
   file's Limits).
+
+## A fourth commit (24 December 2026): what the decline at a bare joint costs, said; one row; the form moved only where it is wider
+
+No C file is changed by this commit. `insert_exit_stubs()` and `trim_wires()` are as the third commit
+has them.
+
+### Measured on 24 December 2026, in a reading of the third commit (the reading's own measurement, not this commit's)
+
+The instrument is NOT the tree's sheets: it is a set of MIXED COPIES of them. In a copy of each of the
+229 sheets of the differential's list every plain wire that is level or upright and at least three
+grid steps long was cut near its middle into a thick and a plain piece in one line, so that a bare
+joint stands in the middle of most feeds; the copper and the nets are the sheet's own. Each sampled
+device was then moved as in the differential (one move, the user's settings, the move's trace on),
+on this tree only, and each step was set beside the same step on the plain copy.
+
+- 222 mixed copies ran. 27 of them are left out of every figure: there a cut fell on the middle of a
+  wire that another wire crosses, and a wire's end on a wire's middle is a tie, so the mixed copy
+  joined two nets the sheet keeps apart. 195 sheets and 7719 steps stay.
+- The pass that makes the exit stub declined at a bare joint in 605 of the 7719 steps. Of the 605:
+  made on both sheets 542, on neither 39, on the mixed sheet only 5, and **on the plain sheet and
+  NOT on the mixed one 19**. Run again alone, the 19 were refused again; the tree before the item
+  makes all 19 on the same mixed files (its tidy welds the two pieces at the load); and with the
+  joint made not bare (a short stub wire added at it) this tree makes all 19.
+- **With `fluid_enforce_invariants` 0 the same 19 moves are made, and 18 of them end in another
+  circuit** than the plain sheet's after the same move: two pins of one device on one net, two
+  nets made one, or a pin alone on a net.
+- Over all 7719 steps: 121 moves are made on the plain sheet and refused on the mixed one. 19 are
+  the ones above; **in the other 102 the pass did not decline at all**. 21 of the 102 run again were
+  refused again, and the tree before the item makes all 21 on the same mixed files. **The other way
+  round: 49** moves are made on the mixed sheet and refused on the plain one. The cause of the 102
+  and of the 49 was not looked for.
+- No slanted wire at a declined joint in any step.
+
+On the tree's own sheets as they are none of this shows: the differential of the third commit has
+no step that differs from the tree before the item. A bare joint of a thick and a plain piece is
+made by the wire's `Thick` option, or by hand in a wire's properties.
+
+### What this commit does with it
+
+- The issue file's Limits say it in plain words: at a bare joint the moved pin gets no exit stub and
+  a feed that lies along its own device is not taken off it, so a connected move can be refused
+  where the same sheet all plain makes it; more moves are refused on a sheet with a thick and a
+  plain piece in one line than on the same sheet all plain, and some the other way round; a refused
+  move leaves the sheet as it was, and with `fluid_enforce_invariants` 0 it can end in another
+  circuit. `doc/claude/WIRING.md` §11 item 21 is the open risk; §7 item 24 says where the decline
+  stands (after the four older tests of the pin, before anything is searched or slid).
+- The sentence of "What it does now" about the bare joint is narrowed to where it holds (the feed's
+  other end on a pin or a label).
+- Row `M7`: a T one of whose halves is thick is no bare joint (no decline in the trace, the exit stub
+  at the pin). Red with the line `else other = 1;` taken out of `insert_exit_stubs()` (a scratch
+  build, no display; the file put back with the commit's bytes and rebuilt after): two decline lines
+  and no stub in each of its two feeds, `RESULT: 1 FAILED (46 passed)`, no other row red.
+- The form is moved inside its window's edge only where it is WIDER than the one that stood there
+  (before, a form of the same width that stood less than 8 pixels inside the edge was moved too).
+  Rows `D15` (a form that is no wider stays where it stood, 4 pixels inside the edge), `D16` (a wider
+  form is not moved where the one before reached past the edge) and `D17` (nor where its window is
+  too narrow for it). Each red under its own fault put into the running xschem on the display, each
+  `RESULT: 1 FAILED (79 passed)`: the test for "wider" taken out (`D15`); the test for "the one before
+  ended inside the edge" taken out (`D16`); the test for "the window is wide enough" taken out (`D17`).
+
+### Runs
+
+The suite three times running on each arm, each arm one start: no display `ALL PASS (47 checks)`, the
+display (1920x1080) `ALL PASS (80 checks)`, with `--logdir` `ALL PASS (83 checks)`, each three times;
+once at 1366x768 `ALL PASS (80 checks)`. (The first three runs with `--logdir` were red in the new
+rows `D15` and `D16`: on that arm the main window ended close to the screen's right edge, by the
+rows' own readings, and a form is kept whole inside the screen whatever the window's edge is. The
+two rows now put such a window at the screen's left first; every arm ran again after that.)
+`tclsh tests/headless/issue_stamp.tcl`: `ISSUE-STAMP: ok (0 problems)`. The differential on the
+tree's sheets, the family of the move's suites and the wire suites were not run again: no C file is
+changed.

@@ -610,6 +610,19 @@ group M {
     }
     check "F2390-M6 A PIN WHOSE NORMAL LIES: the resistor turned a quarter, a feed of two pieces in one line (a plain and a thick one, both ways) coming down onto its right pin; `autotrim_wires` on and off; the resistor moved down, up, right and left and the whole sheet moved: no wire that is neither horizontal nor vertical in any moved, undone or redone sheet, one undo step each, both pins on their nets after each (moves made; slanted wires; the moves that went wrong; the first move's slanted wires and nets)" \
         [list $steps $n $bad $first] {20 0 {} {{} {P A M Z}}}
+    # a T one of whose halves is thick: a stem stands at the joint, so the joint is not bare
+    proc ttraced {wires} {
+        begin user
+        body "$wires\n$::MDEV"
+        xschem fluid_trace start $::TR
+        xschem select instance R1 ; xschem move_objects 60 0 stretch ; xschem unselect_all
+        xschem fluid_trace stop
+        set t {} ; catch { set fd [open $::TR] ; set t [read $fd] ; close $fd }
+        file delete $::TR
+        list [regexp -all -lineanchor {^FLTRACE exitstub: DECLINE} $t] [expr {[lsearch -glob [mine] {N 260 -10 260 0 *}] >= 0}] [dict get [rnets] P]
+    }
+    check "F2390-M7 A T ONE OF WHOSE HALVES IS THICK IS NO BARE JOINT: a bar of a thick and a plain half with a stem at the joint, the resistor at the bar's end 60 to the right, with the plain half at the pin and with the thick one: the trace holds no line of a decline, the exit stub stands at the pin, the pin is on the net of the feed (decline lines; the stub; the pin's net; twice)" \
+        [list [ttraced "N 0 0 100 0 {bus=true}\nN 100 0 200 0 {}\nN 100 -80 100 0 {}"] [ttraced "N 0 0 100 0 {}\nN 100 0 200 0 {bus=true}\nN 100 -80 100 0 {}"]] {{0 1 A} {0 1 A}}
     plain
 }
 
@@ -642,7 +655,7 @@ group B {
 
 # ── the form ─────────────────────────────────────────────────────────────────────────────
 if {!$GUI} {
-    puts "skip: F2390-D1 F2390-D2 F2390-D3 F2390-D4 F2390-D5 F2390-D6 F2390-D7 F2390-D8 F2390-D9 F2390-D10 F2390-D11 F2390-D12 F2390-D13 F2390-D14 F2390-P1 F2390-P2 F2390-P3 F2390-W1 F2390-W2 F2390-W3 F2390-W4 F2390-K1 F2390-K2 F2390-K3 F2390-K4 F2390-K5 F2390-K6 F2390-K7 F2390-K8 F2390-Y1 -- the form, the forms that place, a second window, real keys and the Cadence key file need a display"
+    puts "skip: F2390-D1 F2390-D2 F2390-D3 F2390-D4 F2390-D5 F2390-D6 F2390-D7 F2390-D8 F2390-D9 F2390-D10 F2390-D11 F2390-D12 F2390-D13 F2390-D14 F2390-D15 F2390-D16 F2390-D17 F2390-P1 F2390-P2 F2390-P3 F2390-W1 F2390-W2 F2390-W3 F2390-W4 F2390-K1 F2390-K2 F2390-K3 F2390-K4 F2390-K5 F2390-K6 F2390-K7 F2390-K8 F2390-Y1 -- the form, the forms that place, a second window, real keys and the Cadence key file need a display"
     group D0 {
         begin user
         xschem wire ; click 0 0
@@ -835,6 +848,62 @@ if {!$GUI} {
         if {![lindex $a end]} { puts "note: the wire's form at $x0, $w0 wide; the arc's at [winfo rootx .cmdopt], [winfo width .cmdopt] wide; the window's right edge $right" }
         over
         check "F2390-D14 A WIDER FORM THAT COMES UP WHERE A NARROWER ONE STOOD STAYS INSIDE ITS WINDOW: the wire's form at its first place, inside the main window's right edge; the wire ended; the arc's form, which is wider, comes up further left and ends inside that edge too (the wire's form inside; the arc's form up; wider; further left; inside)" \
+            $a {1 1 1 1 1}
+        # the form's own width once it is mapped, and the right edge of the window it serves
+        proc fwidth {} { for {set i 0} {$i < 20 && [winfo width .cmdopt] < 20} {incr i} { catch {update} ; after 50 } ; winfo width .cmdopt }
+        proc wright {} { set top [winfo toplevel [xschem get top_path].drw] ; expr {[winfo rootx $top] + [winfo width $top]} }
+        # room to the right of the main window: the next rows put the form at and across its right
+        # edge, and a window that ends at the screen's edge leaves none (the form is kept whole
+        # inside the screen); such a window is put at the screen's left
+        proc room {} {
+            set most [expr {[winfo screenwidth .] - 140}]
+            if {[wright] <= $most} { return }
+            wm geometry . +0+0
+            for {set i 0} {$i < 40 && [wright] > $most} {incr i} { catch {update} ; after 50 }
+        }
+        begin user
+        room
+        xschem wire ; click 0 0 ; f3
+        at
+        set w0 [fwidth] ; set right [wright]
+        set p1 [dragged [expr {$right - $w0 - 4}] 300]
+        esc ; esc
+        set a [list [expr {[lindex $p1 0] + $w0 > $right - 8 && [lindex $p1 0] + $w0 <= $right + 4}]]
+        xschem wire ; click 0 100 ; f3
+        lappend a [up] [expr {[up] && [at] eq $p1}]
+        over
+        check "F2390-D15 A FORM THAT IS NO WIDER STAYS WHERE IT STOOD, also close to its window's edge: the wire's form dragged until it ends 4 pixels inside the main window's right edge, the wire ended; the next wire's form comes up at that place (it stood within 8 pixels of the edge; up; at the place)" \
+            $a {1 1 1}
+        begin user
+        room
+        xschem wire ; click 0 0 ; f3
+        at
+        set w0 [fwidth] ; set right [wright]
+        set p1 [dragged [expr {min($right - $w0 + 20, [winfo screenwidth .] - 340)}] 300]
+        esc ; esc
+        set a [list [expr {[lindex $p1 0] + $w0 > $right}]]
+        xschem arc ; hover 0 0 ; f3
+        lappend a [up] [expr {[up] && [at] eq $p1}] [expr {[up] && [fwidth] > $w0}]
+        over
+        check "F2390-D16 A WIDER FORM IS NOT MOVED WHERE THE ONE BEFORE REACHED PAST THE WINDOW'S EDGE: the wire's form dragged across the main window's right edge, the wire ended; the arc's form comes up at that place (the wire's form reached past the edge; up; at the place; wider)" \
+            $a {1 1 1 1}
+        # the main window made too narrow for the wider form, and given its own size back after
+        begin user
+        wm geometry . 300x[winfo height .]
+        for {set i 0} {$i < 40 && [winfo width .] > 300} {incr i} { catch {update} ; after 50 }
+        xschem wire ; click 0 0 ; f3
+        at
+        set w0 [fwidth] ; set right [wright]
+        set p1 [dragged [expr {$right - $w0 - 30}] 300]
+        esc ; esc
+        set a [list [expr {[winfo width .] <= 300}] [expr {[lindex $p1 0] + $w0 <= $right}]]
+        xschem arc ; hover 0 0 ; f3
+        lappend a [up] [expr {[up] && [at] eq $p1}] [expr {[up] && [fwidth] > $w0}]
+        over
+        wm geometry . {}
+        set h0 -1
+        for {set i 0} {$i < 40 && ([winfo width .] <= 300 || [winfo height .] != $h0)} {incr i} { set h0 [winfo height .] ; update ; after 60 ; update }
+        check "F2390-D17 A WIDER FORM IS NOT MOVED WHERE ITS WINDOW IS TOO NARROW FOR IT: the main window made 300 pixels wide, the wire's form inside its right edge, the wire ended; the arc's form, wider than the window, comes up at that place (the window is narrow; the wire's form inside the edge; up; at the place; wider)" \
             $a {1 1 1 1 1}
     }
 }

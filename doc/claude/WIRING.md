@@ -1321,10 +1321,13 @@ move.c:3671-3672). Don't "unify" them without preserving the domains.
     stands: a change of thickness in one line, which `trim_wires` no longer welds (§1.3).
     **What the pass does about it is narrow on purpose.** At a BARE joint (every wire that
     ends at the far end lies across the normal; nothing ends there along the normal's line,
-    slanted, or with no length) it declines, first of all its questions, and the feed stays as
-    the move put it. With the tidy on, two plain pieces in one line with nothing else at
+    slanted, or with no length) it declines, after the four older tests of the pin (one wire
+    end on the pin, that leg across the normal, its far end on no fixed pin, another wire's
+    end at the far end) and before anything is searched or slid, and the feed stays as the
+    move put it. What that leaves undone is §11 item 21. With the tidy on, two plain pieces in one line with nothing else at
     their joint are one wire, so a sheet with no thick wire is moved as before the issue.
-    Rows `F2390-M1` to `F2390-M4`, `F2390-M6` and `F2390-K4`.
+    Rows `F2390-M1` to `F2390-M4`, `F2390-M6` and `F2390-K4`; row `F2390-M7` holds that a T
+    one of whose halves is thick is not bare.
     **Everything else is dragged as it always was**, also where the drag is wrong:
     - a T (the leg is one half of a bar, a stem stands at the joint): every end at the joint
       is dragged, the other half is left slanted. Older than the issue, and not cured by it
@@ -2324,6 +2327,18 @@ declaring any wiring feature done, convert to xfail tests when touching the area
     A cure has to leave ENDS at the joint (cut the stem where the leg lands, in the same
     pass) and be read by a differential on the tree's own sheets, one move and two moves in
     a row, before it lands: the tree's suites hold neither the slant nor the next move.
+
+21. **A bare joint of a thick and a plain piece in a feed: what the decline of item 24 (§7)
+    leaves undone** (issue 2390; OPEN). (a) The moved pin gets no exit stub there, and the
+    outward search that walks a feed lying along its own device off it is not reached, so a
+    connected move can be refused where the same sheet all plain makes it. (b) On a sheet
+    with a thick and a plain piece in one line more connected moves are refused than on the
+    same sheet all plain, and some the other way round, most of them with no decline of the
+    pass; the cause was not looked for (the clean-up passes leave a thick wire out, §1.3).
+    (c) A refused move leaves the sheet as it was; with `fluid_enforce_invariants` 0 the
+    same move is made and can end in another circuit. The figures are in the issue's
+    receipt. Such a joint is made only by the wire's `Thick` option or by hand in a wire's
+    properties.
 
 Below-cut (quality, keep on radar): elbow legs through pin-less stationary bodies (no
 body class in `fluid_ml_hazards`); two moved devices sharing a channel (NULL node treated
