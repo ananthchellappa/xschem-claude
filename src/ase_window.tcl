@@ -13325,6 +13325,7 @@ proc ase::ui::rsel_dialog {key} {
     return $w
   }
   toplevel $w
+  ase::ui::gone_hook $w [list ase::ui::rsel_gone $key $w %W]   ;# issue 2395: its preview and its tip go with it
   set cell [ase::ui::design_cell_name $key]
   wm title $w [expr {$cell eq {} ? {Select Results} : "Select Results — $cell"}]
   grid columnconfigure $w 0 -weight 1
@@ -37117,6 +37118,7 @@ proc ase::ui::runquit_ask {door} {
   ## gives it back when the box takes itself down)
   set runquit(kbd) {} ; catch {set runquit(kbd) [focus]}
   toplevel $b
+  ase::ui::gone_hook $b [list ase::ui::runquit_gone $b %W]   ;# issue 2395: its poll goes with it
   wm title $b [ase::ui::lbl_runquit_title]
   ## the box belongs to the main window when that is showing (a transient of a
   ## minimized window is never mapped). Issue 2200: at Ctrl-w it belongs to the window the
@@ -38446,6 +38448,8 @@ proc ase::ui::campaign_results {key {inplace 0}} {
   ## the room when its new size arrives
   catch {ase::ui::campres_bounds $key}
   bind $w <Configure> +[list ase::ui::campres_resized $key %W]
+  ## issue 2395: the call that proc leaves pending goes with the window
+  ase::ui::gone_hook $w [list ase::ui::campres_gone $key $w %W]
   ## issue 1940: a window that shows less of the Scatter than its picture is
   ## wide draws the picture again, so that no label is cut at the right
   bind $w <Configure> +[list ase::ui::campres_scatter_fit $key]
@@ -38627,6 +38631,65 @@ proc ase::ui::campres_onscreen_later {key w} {
   variable dlg
   unset -nocomplain dlg($key,campres,mv)
   catch {ase::ui::campres_onscreen $w}
+}
+# ISSUE 2395 -- A WINDOW OF ASE-L THAT GOES TAKES ITS DELAYED CALLS WITH IT.
+# ase::ui::campres_resized answers a new size a moment later, and the Close
+# buttons of Campaign Results are a plain `destroy`: for that moment a call
+# for a window that was no longer there stayed pending (it then did nothing).
+# The same held for the preview and the tip of the Select Results window when
+# the window went with its session and not by its own Close
+# (ase::ui::rsel_close), and for the poll of the box that asks at a close
+# while a run is under way (ase::ui::runquit_follow) once the box was answered.
+# So each of these windows carries one `<Destroy>` script, added where the
+# window is made (ase::ui::gone_hook: once a window, beside what is bound
+# there already). It runs however the window goes: a Close button, Escape,
+# the window manager's close, the end of its session, a destroy of its
+# parent. `ev` is the window of the event: a child's is not it.
+# ⚠ BY THE SCRIPT, NOT BY THE NOTED ID. ase::ui::close clears the session's
+# entries of `dlg` BEFORE it destroys the session window, so at the session's
+# end the id is no longer there to cancel by. The script that was handed to
+# `after` is known here and cancels the same call; where the script holds a
+# text that is not (the tip's), the pending calls are asked
+# (ase::ui::after_drop). The note in `dlg` is cleared as well.
+proc ase::ui::gone_hook {w script} {
+  if {[info commands winfo] eq {} || ![winfo exists $w]} { return 0 }
+  if {[string first $script [bind $w <Destroy>]] >= 0} { return 0 }
+  bind $w <Destroy> +$script
+  return 1
+}
+## The pending calls of the proc `cmd` whose first word is the window `w` or
+## a widget inside it are cancelled; how many there were.
+proc ase::ui::after_drop {cmd w} {
+  set n 0
+  foreach id [after info] {
+    set s {}
+    catch {set s [lindex [after info $id] 0]}
+    if {[catch {lindex $s 0} c] || $c ne $cmd} { continue }
+    set a [lindex $s 1]
+    if {$a eq $w || [string match $w.* $a]} { after cancel $id ; incr n }
+  }
+  return $n
+}
+proc ase::ui::campres_gone {key w {ev {}}} {
+  variable dlg
+  if {$ev ne $w} { return 0 }
+  after cancel [list ase::ui::campres_onscreen_later $key $w]
+  unset -nocomplain dlg($key,campres,mv)
+  return 1
+}
+proc ase::ui::rsel_gone {key w {ev {}}} {
+  variable dlg
+  if {$ev ne $w} { return 0 }
+  after cancel [list ase::ui::rsel_preview $key]
+  unset -nocomplain dlg($key,rselprevid)
+  ase::ui::after_drop ase::ui::rsel_tip_show $w
+  unset -nocomplain dlg($key,rseltipid)
+  return 1
+}
+proc ase::ui::runquit_gone {b {ev {}}} {
+  if {$ev ne $b} { return 0 }
+  after cancel ase::ui::runquit_follow
+  return 1
 }
 # ⚠ FROM THE PLACE `wm geometry` ANSWERS, NEVER FROM `winfo rootx`. The root
 # position is the last one the window manager confirmed, and a move asked for

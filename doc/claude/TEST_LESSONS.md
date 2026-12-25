@@ -4766,6 +4766,21 @@ the full regression. When a row is added that calls `ase::sim_register`, put
   processor count, so for its first minutes a one-lane run loads the machine like any other (a load of 32 on
   20 processors for three minutes on 2026-12-21).
 
+- **A row that reads "no timer is pending" at a suite's end reads the machine's pace as well** (issue 2395).
+  Row `HY2` of `test_ase_campaign_gui_1464` lists `after info` as the suite's last act. A window the suite
+  closed a few lines earlier had left a call armed a moment before (`after <ms>`, cancelled by nobody): on a
+  slow machine the call had run by then, on a fast one it had not, and the same row was green there and red
+  here in ten starts of ten, and green again when six more checks stood between the close and the row. What
+  the row depends on: every delayed call armed for a window is cancelled when that window is destroyed, by
+  every way it can go (its button, Escape, the window manager's close, its session's end, its parent). The
+  cure is in the product (a `<Destroy>` script), never a wait before the row. To force the case with no
+  fixed wait: make the product arm the call (for a size, `wm geometry` and a `vwait` on a variable that a
+  `<Configure>` binding of the test sets when it sees the product's note, behind a bound that names itself),
+  destroy the window IN THE SAME TURN (no `update`, no `after` in between: a timer cannot fire while no event
+  loop runs), and read `after info` and the note at once. A cancel by the noted id is not enough where the
+  note is cleared before the window is destroyed (`ase::ui::close` clears `dlg(<key>,*)` first): have one row
+  for that door. Rows `D2395-W1` to `W5` of `test_ase_window_timers_gone_2395` are the model.
+
 ## 6. Measuring
 
 - **This machine's memory (as CLAUDE.md held it until 2026-11-28)**: 15.35 GiB RAM + 4 GiB
