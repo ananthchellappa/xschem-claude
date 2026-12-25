@@ -93,9 +93,10 @@ as thick as it was. Where the feed's other end is on a pin or a label, that is o
 run to the pin, the copper of the same sheet all plain, and the next move of the device, or
 of what stands at the feed's other end, is made with every pin on its net. Where the feed's
 other end is a corner, the sheet all plain gets its bar one grid out and an exit stub at the
-pin; the sheet with the joint keeps the straight run and gets no stub. The decline is that
-narrow on purpose: at every other far end the pass does what it did before this issue. What
-the decline leaves undone is in the Limits.
+pin; the sheet with the joint keeps the straight run and gets no stub. The decline was that
+narrow on purpose: at every other far end the pass did what it did before this issue. What
+the decline leaves undone is in the Limits; what the pass does at a T, and where a feed is
+laid across a pin of a device that moves too, is issue 2393.
 
 **A wire pulled with the button held.** With pin selection on (`en_pin_select`, which the
 Cadence key file sets) a press on a device's pin and a drag begin a wire from the pin; when
@@ -215,18 +216,15 @@ before. A form that only comes up and goes, and F3 with nothing active, write no
   is made instead and can end in ANOTHER CIRCUIT: two pins of one device on one net, two nets
   made one, or a pin alone on a net.
 - **A T at the far end of the piece at a moved pin** (the piece is one half of a bar, a stem
-  stands at the joint): the pass that makes the exit stub drags every end at the joint, and
-  the other half of the bar is left slanted. That is older than this issue, it is the same
-  with a thick half and with none, and this issue does not cure it: a cure changes what
-  every such T gets after a move and is a wiring item of its own (`doc/claude/WIRING.md`,
-  the open risks). A wire that is slanted as its author drew it is taken along as before
-  too.
-- **The exit stub's pass still slides where the far end of the piece at the pin lies on a pin
-  of a device that moves too**: there the slide is what takes a feed, laid across that
-  device's pin by the move, off the pin (row S6 of
-  `tests/headless/test_move_landing_1822_1824.tcl` holds the move as accepted). A wire that
-  goes on in the feed's line at that pin is left with one end moved sideways, as the tree
-  before left it.
+  stands at the joint) left the other half of the bar slanted when this issue landed: older
+  than this issue, the same with a thick half and with none, and not cured by it. Issue 2393
+  cures it: the piece at the pin is slid alone and the stem is cut where it lands. A wire
+  that is slanted as its author drew it, alone at that far end, is taken along as before.
+- **Where the far end of the piece at the pin lies on a pin of a device that moves too**, the
+  slide is what takes a feed, laid across that device's pin by the move, off the pin (row S6
+  of `tests/headless/test_move_landing_1822_1824.tcl` holds the move as accepted). When this
+  issue landed the wire that goes on in the feed's line at that pin was left with one end
+  moved sideways; issue 2393 slides the feed's whole run instead.
 - **`as the layer` for an arc, a circle or a polygon is written `fill=true`**, and the
   property form (`q`) has no choice that writes it: it shows such a shape as `Default`, keeps
   the attribute at OK with no edit, and after the fill is set to `None` and back to `Default`

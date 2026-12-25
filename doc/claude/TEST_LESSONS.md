@@ -3684,6 +3684,26 @@ on the socket was empty too.
   one is logged `kissing stretch` (it also lays the stub between two pins that sit on each
   other). Rows about a connected move use the user's words.
 
+### Rows about slanted wires after a move, and a fixture for a feed laid along pins (issue 2393)
+
+* **Count slanted wires by NUMBER, not by place.** "A slanted wire stands where the loaded
+  sheet had none" is also true of a wire slanted as its author drew it that the move shifted
+  or took by one end. A row that says a move MAKES no slanted wire compares how many there
+  are, or names the drawn ones and asks that no other is there (row `B2393-T3`).
+* **Where the stretched feed of a moved pin is laid depends on what holds the feed.** With a
+  net label at its far end the label rides and the feed is moved whole; with a corner, or a
+  pin that stays, the feed is moved whole and a jog is laid at the far end. The feed is laid
+  from the pin's old place to its new one (up a column of the device's own pins, when the
+  device moves along the column) only where moving it whole would strand something that
+  stands on its middle, a wire label for one (`FLUID_MLH_SPANLOSS` in `fluid_ml_hazards()`;
+  the `FLTRACE elbow:` line of the move's trace shows the two corners' hazards; row
+  `B2393-P4`). A fixture built to make a feed cross pins is checked by its wires after the
+  move before any row is hung on it.
+* **A move of two devices whose second step is "the one device again" can land a pin on the
+  first move's copper**, which is a connection the user's own move makes and is accepted with
+  the refusal on: such a row asks "made, nothing slanted", not "the nets as before" (row
+  `B2393-P3`).
+
 ## 5. Registration, gates and flakes
 
 - **An issue number can be taken between the mint check and the commit.** The checks of

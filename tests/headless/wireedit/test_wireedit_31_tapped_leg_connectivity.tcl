@@ -5,7 +5,9 @@
 # normal. If a THIRD wire branches off that leg (a T-tap carrying another instance's pin), the
 # slide must carry the branch along, not leave it one grid off the leg -- else that pin is
 # silently disconnected (P1). This test proves connectivity IS preserved: xschem keeps wires
-# split at the junction so the tap is a corner the has_corner neighbour-drag moves with the leg.
+# split at the junction, so the tap ends at the leg's far end. Since issue 2393 the piece of the
+# leg at the pin is slid alone and the tap is cut where that piece lands (the other half of the
+# leg, which goes on in the leg's line, is no longer dragged by one end and left slanted).
 # Checked under BOTH autotrim modes (the review flagged autotrim OFF specifically).
 #
 #   src/xschem --nogui --pipe -q --nolog --script tests/headless/wireedit/test_wireedit_31_tapped_leg_connectivity.tcl

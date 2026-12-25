@@ -3955,6 +3955,9 @@ static int fluid_seg_touches_foreign_lab(double ax, double ay, double bx, double
 }
 
 static int fluid_leg_was_landed(int n);                   /* issue 1823, beside fluid_user_joins() */
+static int fluid_wire_rode_whole(int k);                  /* issue 2393, beside fluid_wire_is_users() */
+
+#define EXIT_STUB_RUN_MAX 8   /* issue 2393: pieces of one run that insert_exit_stubs() follows over moving pins */
 
 static void insert_exit_stubs(void)
 {
@@ -3972,7 +3975,9 @@ static void insert_exit_stubs(void)
     rects = (xctx->inst[inst].ptr + xctx->sym)->rects[PINLAYER];
     for(r = 0; r < rects; r++) {
       double px, py, nx, ny, sx, sy, fx, fy, nfx, nfy;
+      double f0x, f0y, qx, qy, reach = 0.0;
       int wfound = -1, endsel = 0, cnt = 0, has_corner = 0;
+      int run[EXIT_STUB_RUN_MAX], nrun = 0, j, bridge = 0, cut = 0, across = -1, nother = 0, rigid;
       get_inst_pin_coord(inst, r, &px, &py);
       /* outward escape normal (nice_drag_rerouting §6, geometry nearest-edge -- replaces the
        * old crude centroid dominant-axis heuristic; agrees with it on symmetric symbols like
@@ -3993,43 +3998,116 @@ static void insert_exit_stubs(void)
        * exit) or diagonal is left alone. */
       if(ny != 0.0 && xctx->wire[n].y1 != xctx->wire[n].y2) continue; /* vert normal needs horiz leg */
       if(nx != 0.0 && xctx->wire[n].x1 != xctx->wire[n].x2) continue; /* horiz normal needs vert leg */
-      /* never pull the far end off a fixed (non-moving) pin -> would disconnect it */
-      if(point_on_fixed_pin(fx, fy)) continue;
-      /* require a real corner/route at the far end (another wire endpoint there) */
-      for(m = 0; m < nwires0; m++) {
-        if(m == n) continue;
-        if((xctx->wire[m].x1 == fx && xctx->wire[m].y1 == fy) ||
-           (xctx->wire[m].x2 == fx && xctx->wire[m].y2 == fy)) { has_corner = 1; break; }
-      }
-      if(!has_corner) continue;
-      /* issue 2390: A BARE JOINT IN THE LEG'S LINE IS NO CORNER. The slide below moves the far end
-       * along the normal and takes the end of every wire that meets it there along. Where every
-       * wire that ends there lies ACROSS the normal (it goes on in the leg's own line: the other
-       * piece of a run that changes thickness there, which the tidy of the wires keeps apart,
-       * trim_wires() in check.c), the drag would move one end of that wire sideways and leave it
-       * neither horizontal nor vertical. There the pass declines: the feed stays as the move put
-       * it. Any other wire that ends there (one along the normal's line, either way: a T; a
-       * slanted one; a piece of no length) leaves the pass as it always was, with its drag of
-       * every end at the corner (tests/headless/wireedit/test_wireedit_31 holds the carry of a
-       * tap). Not asked where the far end is on a pin of a device that moves too: a feed the move
-       * laid across such a pin is taken off it by this very slide (row S6 of
-       * tests/headless/test_move_landing_1822_1824.tcl holds that move as accepted). */
-      if(!point_on_moving_pin(fx, fy)) {
-        int across = -1, other = 0;
-        for(m = 0; m < nwires0 && !other; m++) {
+      /* issue 2393: THE LEG'S RUN GOES ON OVER A PIN OF A DEVICE THAT MOVES TOO. The tidy of the wires
+       * cuts a wire at every pin it runs over, so a feed that the move laid across the pin of
+       * another moved device ends ON that pin, and the piece beyond it is a wire of its own in the
+       * leg's line. The slide below is what takes such a feed off that pin (row S6 of
+       * tests/headless/test_move_landing_1822_1824.tcl holds that move as accepted); it used to slide
+       * the piece at this pin alone and drag one end of the piece beyond, which was left neither
+       * horizontal nor vertical. Now the far end is looked for beyond such a pin: while the far end
+       * is on a pin of a moving device and exactly one other wire ends there, in the leg's line and
+       * going on away from the leg, that wire is a piece of the leg's run (run[]) and the run's far
+       * end is the far end. The pieces of the run are slid together below. (f0x,f0y): the far end
+       * of the piece at this pin; (qx,qy): the near end of the run's last piece. */
+      f0x = fx; f0y = fy; qx = px; qy = py;
+      while(nrun < EXIT_STUB_RUN_MAX && point_on_moving_pin(fx, fy)) {
+        int k = 0, h = -1;
+        double ox = 0.0, oy = 0.0;
+        for(m = 0; m < nwires0; m++) {
           xWire *w = &xctx->wire[m];
           if(m == n) continue;
-          if(!((w->x1 == fx && w->y1 == fy) || (w->x2 == fx && w->y2 == fy))) continue;
-          if((ny != 0.0 && w->y1 == w->y2 && w->x1 != w->x2) ||
-             (nx != 0.0 && w->x1 == w->x2 && w->y1 != w->y2)) across = m;
-          else other = 1;
+          for(j = 0; j < nrun; j++) if(run[j] == m) break;
+          if(j < nrun) continue;
+          if(w->x1 == fx && w->y1 == fy)      { k++; h = m; ox = w->x2; oy = w->y2; }
+          else if(w->x2 == fx && w->y2 == fy) { k++; h = m; ox = w->x1; oy = w->y1; }
         }
-        if(across >= 0 && !other) {
-          fltrace("FLTRACE exitstub: DECLINE inst=%d pin=%d n=(%g,%g) far=(%g,%g) -- a bare joint in "
-                  "the leg's line: wire %d goes on across the normal and nothing else ends there\n",
-                  inst, r, nx, ny, fx, fy, across);
+        if(k != 1) break;
+        if(ny != 0.0 ? (oy != fy || (ox - fx) * (fx - qx) <= 0.0)
+                     : (ox != fx || (oy - fy) * (fy - qy) <= 0.0)) break;
+        run[nrun++] = h; qx = fx; qy = fy; fx = ox; fy = oy;
+      }
+      /* never pull the far end off a fixed (non-moving) pin -> would disconnect it. A run that was
+       * followed over a moving pin is slid all the same, to come off that pin, and its far end is
+       * left where it is: `bridge`, a piece one slide long from the run's old line to its new one. */
+      if(point_on_fixed_pin(fx, fy)) { if(!nrun) continue; bridge = 1; }
+      /* require a real corner/route at the far end (another wire endpoint there); what ends there is
+       * sorted for the tests below: `across` = a wire of some length that lies ACROSS the normal (it
+       * goes on in the leg's own line), nother = every other wire (along the normal's line either
+       * way, slanted, of no length), reach = how far the longest wire that leaves the far end along
+       * the normal, the way the slide goes, reaches. */
+      rigid = fluid_wire_rode_whole(n);
+      for(j = 0; j < nrun && rigid; j++) rigid = fluid_wire_rode_whole(run[j]);
+      for(m = 0; m < nwires0; m++) {
+        xWire *w = &xctx->wire[m];
+        double ox, oy, t;
+        if(m == n) continue;
+        for(j = 0; j < nrun; j++) if(run[j] == m) break;
+        if(j < nrun) continue;
+        if(w->x1 == fx && w->y1 == fy)      { ox = w->x2; oy = w->y2; }
+        else if(w->x2 == fx && w->y2 == fy) { ox = w->x1; oy = w->y1; }
+        else continue;
+        has_corner = 1;
+        if(rigid) rigid = fluid_wire_rode_whole(m);
+        if((ny != 0.0 && oy == fy && ox != fx) || (nx != 0.0 && ox == fx && oy != fy)) { across = m; continue; }
+        nother++;
+        if((ny != 0.0 && ox != fx) || (nx != 0.0 && oy != fy)) continue;   /* slanted */
+        t = (ox - fx) * nx + (oy - fy) * ny;
+        if(t > reach) reach = t;
+      }
+      if(!has_corner) { if(!nrun) continue; bridge = 1; }
+      /* issue 2393: A RIGID MOVE CHANGES NO WIRE'S SHAPE. Where the leg (every piece of its run) and
+       * every wire that ends at its far end is copper the user selected and the move carried whole
+       * (fluid_wire_rode_whole()), the corner at this pin is the one the sheet had, shifted: the
+       * move laid nothing there, so there is nothing for this pass to tidy, and a slide would bend
+       * wires that a rigid move must leave as they were (the whole sheet selected and moved is the
+       * plain case). A wire that only followed (held by an end, or taken along by the grab) is not
+       * that, and its corner gets the stub as before. */
+      if(rigid) {
+        fltrace("FLTRACE exitstub: inst=%d pin=%d: the leg and every wire at its far end (%g,%g) are the "
+                "user's own, moved whole with the pin; nothing is slid\n", inst, r, fx, fy);
+        continue;
+      }
+      /* issues 2390, 2393: A WIRE THAT GOES ON IN THE LEG'S OWN LINE IS NEVER DRAGGED SIDEWAYS. The
+       * slide below moves the far end along the normal. A wire that leaves the far end along the
+       * normal's line only grows or shrinks when its end is taken along; one that lies ACROSS the
+       * normal would get one end moved sideways and be left neither horizontal nor vertical. So
+       * where such a wire ends at the far end, nothing there is dragged:
+       * - a BARE JOINT (every wire that ends there lies across the normal: the other piece of a run
+       *   that changes thickness there, which the tidy of the wires keeps apart, trim_wires() in
+       *   check.c): the pass declines, the feed stays as the move put it (issue 2390);
+       * - a T whose STEM leaves the far end along the normal, the way the slide goes, at least as
+       *   far as the slide: the leg is slid ALONE, its new end lands on the stem, and the stem is
+       *   CUT there (below), so that three wire ends meet at the leg's new end. A leg that only
+       *   touched the stem's middle would be a tie that the next move does not carry (the device
+       *   at the stem's end, moved next, was refused, or came off its net with the refusal off);
+       * - a T with no such stem (it goes the other way, it is shorter than the slide, it is
+       *   slanted): the pass declines, the leg gets no exit stub.
+       * A run that was followed over a moving pin is not left on that pin by a decline: it is slid
+       * and tied to its far end by the bridge piece. A wire that is slanted as its author drew it
+       * is no wire in the leg's line: with nothing across the normal beside it, every end at the
+       * corner is dragged as it always was. */
+      if(across >= 0 && (!nother || reach < grid)) {
+        if(!nrun) {
+          if(!nother)
+            fltrace("FLTRACE exitstub: DECLINE inst=%d pin=%d n=(%g,%g) far=(%g,%g) -- a bare joint in "
+                    "the leg's line: wire %d goes on across the normal and nothing else ends there\n",
+                    inst, r, nx, ny, fx, fy, across);
+          else
+            fltrace("FLTRACE exitstub: DECLINE inst=%d pin=%d n=(%g,%g) far=(%g,%g) -- a T in the "
+                    "leg's line: wire %d goes on across the normal and no wire leaves the far end "
+                    "along the normal as far as the slide\n", inst, r, nx, ny, fx, fy, across);
           continue;
         }
+        bridge = 1;
+      }
+      /* issue 2393: the bridge of a run that comes off a moving pin stands one grid beyond that pin,
+       * where the run's last piece is longer than that: the piece is cut there (`cut`), what lies
+       * beyond the cut stays as it is, far end included, and only the run up to the cut is
+       * slid. So nothing at the far end, and no device that stands there, is in the slide's way. */
+      if(bridge && fabs(fx - qx) + fabs(fy - qy) > grid) {
+        cut = 1;
+        fx = qx + (fx > qx ? grid : (fx < qx ? -grid : 0.0));
+        fy = qy + (fy > qy ? grid : (fy < qy ? -grid : 0.0));
       }
 
       /* slide the pin-incident perpendicular leg out along the escape normal and fill the pin gap with
@@ -4062,7 +4140,9 @@ static void insert_exit_stubs(void)
        * longer slid backbone cannot walk through ANOTHER device (P5).
        *
        * WHY GEOMETRIC GUARDS, NO PARTITION SNAPSHOT: the slide never DISCONNECTS by construction -- the pin
-       * gap is filled by the stub and the far corner + every wire on it are dragged together, so the net
+       * gap is filled by the stub and the far corner + every wire on it are dragged together (at a T,
+       * issue 2393: the leg's new end lands on the stem, which is cut there; a run that comes off a
+       * moving pin: on the stem or on the bridge piece), so the net
        * stays whole; the only failure mode is a SHORT onto foreign copper, exactly what the foreign-lab
        * guard rejects (identical mechanism to the shipped 0134 single-grid slide). A mem_snapshot verify is
        * the wrong tool here: mem_restore_slot() unselect_all()s, which would strip the inst .sel the pin
@@ -4087,6 +4167,9 @@ static void insert_exit_stubs(void)
         for(d = 1; d <= dmax && !found; d++) {
           double tsx = px + d * grid * nx, tsy = py + d * grid * ny;    /* stub tip = leg's new pin end */
           double tfx = fx + d * grid * nx, tfy = fy + d * grid * ny;    /* leg's new far (corner) end   */
+          /* issue 2393: at a T the leg lands on the stem, and beyond the stem's end there is nothing to
+           * land on. */
+          if(across >= 0 && !bridge && d * grid > reach) break;
           /* (0132) still THREADS the moved instance's own PIN-INCLUSIVE body: not cleared yet -- keep
            * searching outward (the point of the D2 walk is to get the feed off its own body edge). */
           if(fe && (fluid_seg_crosses_sel_body(px, py, tsx, tsy) ||
@@ -4115,19 +4198,87 @@ static void insert_exit_stubs(void)
                   inst, r, nx, ny, graze, dmax);
           continue;
         }
-        if(fe && fluid_leg_was_landed(n)) {               /* issue 1823: the user put this wire on a net */
-          fltrace("FLTRACE exitstub: inst=%d pin=%d: the dragged wire stays where it landed\n", inst, r);
-          continue;
+        if(fe) {                                          /* issue 1823: the user put this wire on a net */
+          int landed = fluid_leg_was_landed(n);
+          for(j = 0; j < nrun && !landed; j++) landed = fluid_leg_was_landed(run[j]);
+          if(landed) {
+            fltrace("FLTRACE exitstub: inst=%d pin=%d: the dragged wire stays where it landed\n", inst, r);
+            continue;
+          }
         }
         if(graze)
           fltrace("FLTRACE exitstub: D2 outward slide inst=%d pin=%d n=(%g,%g) -> stub=(%g,%g) far=(%g,%g)\n",
                   inst, r, nx, ny, sx, sy, nfx, nfy);
       }
-      for(m = 0; m < nwires0; m++) {                /* drag every neighbour at the corner */
-        if(m == n) continue;
-        if(xctx->wire[m].x1 == fx && xctx->wire[m].y1 == fy) { xctx->wire[m].x1 = nfx; xctx->wire[m].y1 = nfy; order_wire_coords(m); }
-        if(xctx->wire[m].x2 == fx && xctx->wire[m].y2 == fy) { xctx->wire[m].x2 = nfx; xctx->wire[m].y2 = nfy; order_wire_coords(m); }
+      if(bridge && cut) {
+        /* issue 2393: the run's last piece is cut one grid beyond the moving pin it came over: the
+         * part beyond the cut keeps the wire's record and its place, the part up to the cut is a new
+         * wire on the run's new line, and the bridge piece ties the two at the cut. */
+        int last = run[nrun - 1];
+        fltrace("FLTRACE exitstub: inst=%d pin=%d n=(%g,%g): the run comes off a moving pin at (%g,%g); "
+                "it is cut at (%g,%g), a piece ties it to (%g,%g)\n", inst, r, nx, ny, qx, qy, fx, fy, nfx, nfy);
+        if(xctx->wire[last].x1 == qx && xctx->wire[last].y1 == qy) { xctx->wire[last].x1 = fx; xctx->wire[last].y1 = fy; }
+        else                                                       { xctx->wire[last].x2 = fx; xctx->wire[last].y2 = fy; }
+        order_wire_coords(last);
+        storeobject(-1, qx + (sx - px), qy + (sy - py), nfx, nfy, WIRE, 0, 0, xctx->wire[last].prop_ptr);
+        order_wire_coords(xctx->wires - 1);
+        storeobject(-1, fx, fy, nfx, nfy, WIRE, 0, 0, xctx->wire[last].prop_ptr);
+        order_wire_coords(xctx->wires - 1);
+        nrun--;                                      /* the last piece is not slid with the run */
+      } else if(across >= 0 || bridge) {
+        /* issue 2393: nothing at the far end is dragged. Where a wire leaves the far end along the
+         * normal at least as far as the slide (the stem of a T), the leg's new end lands on it and
+         * it is cut there: the piece from the far end to the leg's new end keeps the wire's record,
+         * the piece beyond is a new wire, so that wire ENDS, not a wire's middle, tie the leg to the
+         * stem. Where the stem is exactly as long as the slide the leg's new end meets its far end
+         * and nothing is cut. Where no such wire is there (only for a run that must come off a
+         * moving pin), a new piece one slide long ties the far end to the run's new line. */
+        double ox = 0.0, oy = 0.0, slide = (nfx - fx) * nx + (nfy - fy) * ny;
+        int e = 0, stem = -1;
+        for(m = 0; m < nwires0 && stem < 0 && reach >= slide; m++) {
+          xWire *w = &xctx->wire[m];
+          if(m == n) continue;
+          for(j = 0; j < nrun; j++) if(run[j] == m) break;
+          if(j < nrun) continue;
+          if(w->x1 == fx && w->y1 == fy)      { ox = w->x2; oy = w->y2; e = 2; }
+          else if(w->x2 == fx && w->y2 == fy) { ox = w->x1; oy = w->y1; e = 1; }
+          else continue;
+          if((ny != 0.0 && ox != fx) || (nx != 0.0 && oy != fy)) continue;      /* not in the normal's line */
+          if((ox - fx) * nx + (oy - fy) * ny >= slide) stem = m;
+        }
+        if(stem >= 0) {
+          fltrace("FLTRACE exitstub: inst=%d pin=%d n=(%g,%g) far=(%g,%g): a wire goes on across the "
+                  "normal there; the leg is slid alone, wire %d is cut at the leg's new end (%g,%g)\n",
+                  inst, r, nx, ny, fx, fy, stem, nfx, nfy);
+          if(ox != nfx || oy != nfy) {
+            if(e == 2) { xctx->wire[stem].x2 = nfx; xctx->wire[stem].y2 = nfy; }
+            else       { xctx->wire[stem].x1 = nfx; xctx->wire[stem].y1 = nfy; }
+            order_wire_coords(stem);
+            storeobject(-1, nfx, nfy, ox, oy, WIRE, 0, 0, xctx->wire[stem].prop_ptr);
+            order_wire_coords(xctx->wires - 1);
+          }
+        } else {
+          fltrace("FLTRACE exitstub: inst=%d pin=%d n=(%g,%g) far=(%g,%g): the run comes off a moving "
+                  "pin; its far end stays, a piece ties it to (%g,%g)\n", inst, r, nx, ny, fx, fy, nfx, nfy);
+          storeobject(-1, fx, fy, nfx, nfy, WIRE, 0, 0, xctx->wire[nrun ? run[nrun - 1] : n].prop_ptr);
+          order_wire_coords(xctx->wires - 1);
+        }
+      } else {
+        for(m = 0; m < nwires0; m++) {              /* drag every neighbour at the corner */
+          if(m == n) continue;
+          for(j = 0; j < nrun; j++) if(run[j] == m) break;
+          if(j < nrun) continue;
+          if(xctx->wire[m].x1 == fx && xctx->wire[m].y1 == fy) { xctx->wire[m].x1 = nfx; xctx->wire[m].y1 = nfy; order_wire_coords(m); }
+          if(xctx->wire[m].x2 == fx && xctx->wire[m].y2 == fy) { xctx->wire[m].x2 = nfx; xctx->wire[m].y2 = nfy; order_wire_coords(m); }
+        }
       }
+      /* the leg goes one slide out, and with it every piece of its run (issue 2393) */
+      for(j = 0; j < nrun; j++) {
+        xctx->wire[run[j]].x1 += sx - px; xctx->wire[run[j]].y1 += sy - py;
+        xctx->wire[run[j]].x2 += sx - px; xctx->wire[run[j]].y2 += sy - py;
+        order_wire_coords(run[j]);
+      }
+      nfx = f0x + (sx - px); nfy = f0y + (sy - py);  /* the new far end of the piece at this pin */
       if(endsel == 1) { xctx->wire[n].x1 = sx; xctx->wire[n].y1 = sy; xctx->wire[n].x2 = nfx; xctx->wire[n].y2 = nfy; }
       else            { xctx->wire[n].x2 = sx; xctx->wire[n].y2 = sy; xctx->wire[n].x1 = nfx; xctx->wire[n].y1 = nfy; }
       order_wire_coords(n);                          /* keep the slid leg ordered (touch() precond) */
@@ -6264,6 +6415,31 @@ static int fluid_wire_is_users(int k)
   for(j = 0; j < fluid_g.start_nwire; ++j)
     if(fluid_start_wire_is_users(&fluid_g.start_wire[j]) &&
        fluid_wire_lies_on(&xctx->wire[k], &fluid_g.start_wire[j], 1)) return 1;
+  return 0;
+}
+
+/* issue 2393: is wire k copper that the user selected and the move carried whole: does it lie, from end to
+ * end, where ONE wire that the user dragged whole now is? Asked by insert_exit_stubs(): such a wire has
+ * the shape and the place, against its device, that the sheet had, and a rigid move changes no wire's
+ * shape. A wire that the tidy made of two is not that (it lies on no one such wire), nor one the grab
+ * took along by its ends: the pass treats those as it always did. */
+static int fluid_wire_rode_whole(int k)
+{
+  int j;
+  const xWire *n;
+  if(k < 0 || k >= xctx->wires) return 0;
+  if(xctx->fluid_startsel_wires <= 0 || !fluid_g.start_wire) return 0;
+  if(xctx->rotatelocal && (xctx->move_rot || xctx->move_flip)) return 0;  /* each wire has a pivot of its own */
+  n = &xctx->wire[k];
+  for(j = 0; j < fluid_g.start_nwire; ++j) {
+    const fluid_startwire_t *w = &fluid_g.start_wire[j];
+    double ax, ay, bx, by;
+    if(!fluid_start_wire_is_users(w) || (w->x1 == w->x2 && w->y1 == w->y2)) continue;
+    fluid_start_end_moved(w, 0, &ax, &ay);
+    fluid_start_end_moved(w, 1, &bx, &by);
+    ORDER(ax, ay, bx, by);
+    if(touch(ax, ay, bx, by, n->x1, n->y1) && touch(ax, ay, bx, by, n->x2, n->y2)) return 1;
+  }
   return 0;
 }
 
@@ -13364,8 +13540,10 @@ void move_objects(int what, int merge, double dx, double dy)
     * pin, caught by the Phase-1 P1 guard). order_wire_coords() now normalizes every wire the
     * function writes, closing that (endpoint-ordering) disconnect class, so the fluid gate is
     * enabled. P1/connectivity is preserved for the tap cases too: a pin tap on the slid leg is
-    * skipped by the point_on_fixed_pin guard, and a wire tap is a split junction the has_corner
-    * neighbour-drag carries along (tests test_wireedit_29..31). NOT yet handled: the SLIDE can
+    * skipped by the point_on_fixed_pin guard, and a wire tap is a joint of wire ends: at a plain
+    * corner the has_corner neighbour-drag carries it along; where the tapped wire goes on in the
+    * leg's line (a T) the leg is slid alone and the stem is cut at its new end, so that the tap
+    * is a joint of ends again (issue 2393; tests test_wireedit_29..31). NOT yet handled: the SLIDE can
     * still shift the leg/stub one grid onto a DIFFERENT net's wire -> a no-short (P2) hazard,
     * which is nice_drag_rerouting Phase 4 (no-short guard + rip-up) and is caught log-only by
     * fluid_check_move_invariants until then. See doc/claude/specs/nice_drag_rerouting.md. */
