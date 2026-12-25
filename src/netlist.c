@@ -2044,7 +2044,6 @@ int warning_overlapped_symbols(int sel)
   return err;
 }
 
-/* all: -1: check all symbols, otherwise check only indicated symbol */
 /* A back end that declares a symbol's ports with their directions (Verilog, VHDL) writes a
  * pin with no dir= as inout, the one direction that connects either way (issue 2392). This
  * is the one sentence the netlist's info text gets for such a symbol (never the status
@@ -2060,6 +2059,7 @@ void no_dir_msg(const char *symname, int n, const char *first)
   statusmsg(str, 2);
 }
 
+/* all: -1: check all symbols, otherwise check only indicated symbol */
 int sym_vs_sch_pins(int all)
 {
   int err = 0;
