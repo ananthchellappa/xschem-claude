@@ -1,0 +1,155 @@
+# 2378 — The Create Instance form puts the symbol in hand in the window it was opened from
+
+**STAMP:** `v1 claim=fixed tree=5c4b0a0c4 stamped=2026-12-26 fix=taken open=4`
+
+The Create Instance form is a window of its own. Each time its fields changed it put the
+symbol in hand in whatever window was current, and the current window follows the pointer:
+on its way from the sheet to the form the pointer crosses another window's sheet, and the
+symbol was then in hand there. Now the form places in the tab or window it was opened from;
+where that one is closed, shows another tab or cannot be reached, nothing is put in hand
+and the form's status line says so. Suite:
+`tests/headless/test_create_instance_in_the_window_it_was_opened_from_2378.tcl` (registered,
+both lists).
+
+## What a designer did and saw
+
+Two windows side by side (a second window by Ctrl-n), the form to the right of both. The
+key `i` in the left window opens the form; the pointer goes to the form across the window
+in the middle; Library, Cell and View are typed.
+
+- The symbol was in hand in the window in the MIDDLE. Back in the left window none followed
+  the pointer.
+- The first click in the left window put nothing down. It armed a second symbol there, and
+  from then on each of the two sheets held a symbol in hand.
+- Escape typed in the form gave up the symbol of the window the pointer had crossed last
+  and left the other one in hand, with no form.
+- A cell was tested for a recursion against the sheet of the window that was crossed: it
+  could be refused for a sheet it was not going into, or let through for one it was.
+- Opened from a window of its own, the form put ONE symbol in hand: after the drop no next
+  one was armed, where the main window arms the next after every drop. Escape typed in that
+  window's sheet gave up the symbol and left the form up.
+- The form's `Legacy Xschem` button opened the older symbol dialog for the window that was
+  crossed, too.
+
+Nothing wrong reached a file: a symbol in hand is not saved, and Escape in the other window
+took its symbol away.
+
+## What it does now
+
+- **The form places in the tab or window it was opened from**: the one where the key `i`
+  was pressed, or whose Edit > `Create Instance` was picked. Whatever windows the pointer
+  crosses on its way to the form, the symbol comes into hand in that one, and it follows
+  the pointer when the pointer is back there. The window you were in stays the current one;
+  with tabs the tab in front stays in front. While the symbol waits in a window that is not
+  the current one the status line names the sheet:
+
+  > placing tlib/dev (symbol) in 'sheetA.sch' — click its canvas to place; Esc to finish
+
+  Typed with the pointer in the form's own window it reads as it did: `placing tlib/dev
+  (symbol) — click the canvas to place; Esc to finish`.
+- **One symbol in hand, in one place.** No window the form was not opened from gets a
+  symbol, and no second symbol is armed beside one that is still in hand.
+- **Escape typed in the form, the form's `Close` button and the form's own close button**
+  give up the symbol in the window the form was opened from, wherever the pointer went
+  meanwhile.
+- **The recursion test** reads the sheets of the window the form was opened from (the sheet
+  it shows and every sheet above it).
+- **In a window of its own the form goes on as in the main window**: after each drop the
+  next symbol is in hand, and Escape typed in that window's sheet ends the placing and
+  closes the form.
+- **`Legacy Xschem`** opens the older dialog for the window the form was opened from.
+- **Opened again from another tab or window** (the key `i` there), the form moves there:
+  the symbol it held in hand in the place before is given up, and a click in the place
+  before arms nothing.
+- **Nothing is put in hand, and one sentence in the form's status line**, where the place
+  the form was opened from cannot take the symbol:
+
+  > not placing: press i in the sheet you mean (the window this form was opened from is closed)
+
+  > not placing: press i in the sheet you mean (the window this form was opened from shows another sheet now)
+
+  > not placing: let the command under way in the window in front end, then press i in the sheet you mean
+
+  > not placing: let the command under way in the window this form was opened from end, then press i there
+
+  > not placing: put down what is in hand in the window in front, or press Esc there, then press i in the sheet you mean
+
+  The second is said where the form was opened from a tab of the main window and another
+  tab is in front: a symbol the form left in hand in the tab of the key is given up then.
+  Where the key `i` does not open the form (the stock keys) each sentence reads `use Edit >
+  Create Instance` in the place of `press i`. The way out stands before the reason, so
+  that a form made narrow by hand cuts the reason and not the way out. It works as it is
+  written: the key in the sheet that is meant makes that sheet's window the one the form
+  places in. Back in the sheet the form was opened from, the next click there arms the
+  symbol again as well.
+- **A sheet loaded into the window of the key, and a way down or up in it, is still that
+  window**: the form goes on in what its window shows, as it always did with one window.
+- **With one window, and with tabs in one window where the form is used in the tab it was
+  opened from, everything is as it was**: the words of the status line, the drop, the next
+  symbol, Escape.
+- **The session log** gets the lines of a placement as before (the line of the device that
+  was put down), the same whether the pointer crossed another window or not, and no line
+  of a window made current for the arming.
+
+## How
+
+`ciform::open` notes the tab or window that asks by its own number (`ciform::note_place`:
+`xschem get window_number`; no other tab or window is ever given that number, and it stays
+with the sheet where the close of the first tab gives a sheet another name). `ciform::where`
+answers where that place is now (open and shown by its window; a tab with another tab in
+front; closed) and which drawing area its clicks come through. `ciform::visit` carries a
+script out with that place current: where another window is current it makes the place
+current by `xschem new_schematic switch <window> {} 0`, which draws nothing and writes no
+line, reads `xschem get current_win_path` to see that the switch arrived, and goes back by
+`simulate_callback_back` (issue 2377's way back, used as it stands). `ciform::arm`,
+`ciform::abort_in_place` (Escape, the form's end, a re-arm), `ciform::legacy` and the test
+of `ciform::after_drop` go through it; `ciform::is_recursive` reads the place's stack from
+`xschem windows`. `ciform::install_drop_hook` and `ciform::grab_place_esc` put the form's
+two canvas bindings on the own drawing area of a window of its own; `ciform::not_placed`
+says the sentence. All in `src/create_instance.tcl`.
+
+## Limits
+
+- **A symbol the form has in hand while its window cannot be reached** (a command under way
+  in the window in front or in the form's window, a move in hand in the window in front)
+  stays in hand there when the form is closed or its fields change in that moment. It is
+  seen when the pointer is back in that window, and Escape there gives it up.
+- **A move or a copy in hand in a third window** (neither the one in front nor the form's)
+  is not looked for: the engine keeps one record of a gesture under way for the whole
+  program, and a symbol armed by the form then takes that record, as a symbol armed in any
+  window always did.
+- **Escape typed in another tab of the main window** closes the form, as before; a symbol
+  the form holds in hand in its own tab, which is not in front, is given up by a visit.
+- **The other forms that arm for the current window** are as they were: the Add Wire Label
+  form, the Add Pin form (measured, see Open 4) and the Library Manager's `Place symbol`.
+- **The form's status line is one line**, and the form grows as wide as its line, as it
+  did for a long cell name. A form made narrower by hand cuts the line's end; its buttons
+  stay in view.
+- **Without a display** there is no form (`xschem create_instance` does nothing there, as
+  before).
+
+## Open (the user's to decide)
+
+1. **A sheet loaded into the window of the key, or a way down in it, while the form is
+   up**: the form goes on in what that window shows (built: as it always did with one
+   window; rows CI12a to CI12f of `test_create_instance` hold it). The other way: nothing
+   is armed and the sentence `shows another sheet now` until the key is pressed there again.
+2. **Another tab in front of the tab of the key**: nothing is armed and the sentence
+   (built). The other way: the form follows the tab in front, as it did before, where a
+   click in the new tab armed a second symbol while the first stayed in hand in the tab
+   that was left.
+3. **The status line names the sheet** when the symbol was armed from another window
+   (built). The other way: the line as it was, which does not say where the symbol waits.
+4. **The three other doors that put something in hand in the window the pointer crossed
+   last**, each measured with a real pointer and not changed: the Library Manager's `Place
+   symbol`, the Add Wire Label form and the Add Pin form (opened from one window, the
+   pointer across another to the form, the name typed: the label or the pin is in hand in
+   the window that was crossed). The Library Manager has no window it was opened for; the
+   two forms have one, and could take this issue's rule.
+
+## Tests
+
+`tests/headless/test_create_instance_in_the_window_it_was_opened_from_2378.tcl`, on three
+arms (`--nogui`, the display, `--logdir`); a real pointer walks from one window across the
+other to the form. Seen red on the code before the change:
+`doc/claude/left_1915_batch/receipts/R15-B10d-fix.md`.

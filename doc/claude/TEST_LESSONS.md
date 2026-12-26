@@ -3704,6 +3704,50 @@ on the socket was empty too.
   takes the closed one's name: a row about "the window of the press" compares the sixth
   field of `xschem windows`.
 
+### A form of its own, two windows and a real pointer (issue 2378)
+
+* **A form that keeps its fields arms at the key.** The Create Instance form keeps Library,
+  Cell and View from one opening to the next, and arms as it opens when they name a symbol.
+  A row about "the fields are typed after the pointer crossed another window" must begin
+  with the fields empty (the suite's `t_reset` clears `ciform::lib`, `cell`, `view`,
+  `instname`), or the symbol is in hand at the key already and the row shows another fault
+  than the one it names.
+* **Say which way the pointer goes.** With a second window in the middle of the screen,
+  "straight to the form" crosses its sheet and makes it the current window. Every row names
+  its road: across a window (`to_form <canvas>`), round under the windows (`to_form round`,
+  `back_into`), or straight where nothing lies between. A control that must NOT cross takes
+  the road round, and reads the current window on the way to prove it.
+* **Reading what another tab holds moves the order of the tabs.** Every switch of tab,
+  also one that draws nothing, stores the order of the tabs last in front. A helper that
+  visits a tab to read it keeps `::tctx::tab_queue` and puts it back, and a row that holds
+  "the order is as it was" reads the order BEFORE its own visits (`in_win` of the suite).
+* **A command under way in the window in front hides the other window from the row too.**
+  With `xschem set semaphore 1` there, no switch arrives, so a helper that visits another
+  window to read it reads the window in front instead. Take the count off first, then read.
+* **`xschem move_objects` with no word after it puts nothing in hand** (it is the release
+  form with no distance). A move that rides the pointer is `xschem move_objects start <x>
+  <y>` after a selection; read bit 32 of `xschem get ui_state` to see that it does.
+* **The engine's line about a gesture armed while another one was armed goes to stderr**,
+  where a suite cannot read it. The fluid trace has the same event as a line of a file:
+  `xschem fluid_trace start <file>` before the gesture, `xschem fluid_trace stop` after it,
+  and count the lines that hold `leaked-armed`.
+* **A new drawing area keeps its own binding of the button's release**, so a script
+  appended to the main one's (`bind .drw <ButtonRelease> {+...}`) is never copied to the
+  canvas of a window made later (`clone_canvas_bindings` skips a sequence the new canvas
+  already has). A hook that must run in a window of its own is bound on that window's own
+  canvas, and a row drives the drop there.
+* **Three clicks at one place of the main canvas, in three tabs, are a double click.** The
+  rows clicked where `into` had put the pointer, which is the same place each time, with no
+  time on the events: the third click was taken as a double click on nothing, the sheet's
+  own property form (`Text input`) came up and waited, and the suite stood until its
+  bound. Every click of the suite carries a time two seconds after the click before
+  (`click_here`). To see what a suite stands at, run a copy of it with a timer that prints
+  `wm stackorder .`, each window's title and `xschem get semaphore`, and then exits.
+* **A row about a pinned proc body.** `test_create_instance` held the whole body of
+  `ciform::legacy`; the call is made for the window the form was opened from now, so the
+  row holds the call itself with no symbol named. A row that pins a whole body pins every
+  later change of it: pin the least text that proves the point.
+
 ### Pixels of small letters, a helper's name, and where a form stands (issue 2389)
 
 * **Small antialiased letters hold almost no pixel of the text's pure colour.** A measure

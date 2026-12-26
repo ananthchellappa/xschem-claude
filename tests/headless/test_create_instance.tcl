@@ -206,8 +206,10 @@ xschem abort_operation
 
 # === CI11 — Legacy button routes to the no-arg place_symbol dialog ============
 check "CI11a Legacy button calls ciform::legacy" [expr {[.ciform.b.legacy cget -command] eq {ciform::legacy}}] {}
+# (issue 2378: the call is made for the window the form was opened from, so it is no longer
+# the whole body; what this row holds is the call itself, with no symbol named)
 check "CI11b ciform::legacy uses no-arg place_symbol" \
-  [expr {[string trim [info body ciform::legacy]] eq {xschem place_symbol}}] \
+  [expr {[regexp {\{xschem place_symbol\}} [info body ciform::legacy]] && ![regexp {xschem place_symbol [^\}]} [info body ciform::legacy]]}] \
   "(=> '[string trim [info body ciform::legacy]]')"
 
 # === CI12 — recursion guard (self and ancestor) ==============================

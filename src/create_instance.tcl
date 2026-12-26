@@ -31,12 +31,125 @@ namespace eval ciform {
   # PLACE_SYMBOL), so we re-issue it on the canvas ButtonRelease.
   variable armed         0
   variable hook_installed 0
+  # issue 2378: the tab or window the form was opened from, by its own number (see ciform::where)
+  variable place         {}
+  # a sentence of ciform::not_placed stands in the status line: the next click in the sheet the
+  # form was opened from tries again (ciform::after_drop)
+  variable refused       0
+  # what the own canvas of that window had for Escape before the form took it: {canvas script}
+  variable esc_was       {}
 }
 
 proc ciform::status {msg} { catch {.ciform.status configure -text $msg} }
 
 proc ciform::placing {} { return [expr {[xschem get ui_state] & 8192}] }
 proc ciform::abort_if_placing {} { if {[ciform::placing]} { catch {xschem abort_operation} } }
+
+# Issue 2378: THE FORM PUTS THE SYMBOL IN HAND IN THE WINDOW IT WAS OPENED FROM. The form is a
+# window of its own, and every arming called `xschem place_symbol` for whatever window was
+# current. The current window follows the pointer onto a drawing area: on its way from the
+# sheet where the key was pressed to the form the pointer crosses another window's sheet, and
+# the symbol was then in hand THERE. None followed the pointer back in the window of the key,
+# the first click there dropped nothing and armed a second symbol, and Escape typed in the form
+# gave up the one of the window that was crossed last and left the other in hand.
+# ciform::open notes the tab or window that asked (ciform::note_place), by its own number:
+# no other tab or window is ever given that number, and it stays with the sheet where the
+# close of the first tab gives a sheet another name (simulate_callback_own, xschem.tcl, has
+# the same rule). ciform::where answers where that place is now, as a list of three:
+#   ok     <name> <canvas>   it is open and its window shows it
+#   other  <name> <canvas>   it is a tab of the main window and another tab is in front: the
+#                            window the form was opened from shows another sheet
+#   gone   {}     {}         it is closed
+# <canvas> is the drawing area its clicks and keys come through (the main canvas for a tab).
+# A sheet loaded into that same tab or window, and a way down or up in it, is still that
+# place: the form goes on in what its window shows, as it always did with one window.
+# With no note (the form was never opened by ciform::open) the place is the current window.
+proc ciform::where {} {
+  variable place
+  set cur {} ; catch {set cur [xschem get current_win_path]}
+  set win {} ; set top .
+  catch {
+    foreach e [xschem windows] {
+      if {($place ne {} && [lindex $e 5] eq $place) || ($place eq {} && [lindex $e 0] eq $cur)} {
+        set win [lindex $e 0] ; set top [lindex $e 1]
+      }
+    }
+  }
+  if {$win eq {}} { return [list gone {} {}] }
+  if {$top ne {.}} { return [list ok $win $win] }
+  set front $win ; catch {set front [xschem get drw_front_win]}
+  return [list [expr {$front eq $win ? {ok} : {other}}] $win .drw]
+}
+# `script` is carried out, at the caller's level, with the tab or window `win` current. Where
+# another one is current, `win` is made current by a switch that draws nothing and writes no
+# line into the session log, the answer of the switch is read from the window that IS current
+# afterwards, and then the window that was current is current again, with tabs the tab that
+# was in front in front again (simulate_callback_back, xschem.tcl: the way back of issue 2377,
+# used as it stands). Answers {ok <what the script answered>}, or one word where nothing was
+# carried out:
+#   inhand  a move or a copy rides the pointer in the window that is current. The engine keeps
+#           ONE record of a gesture under way for the whole program (fluid_gesture_arm(),
+#           move.c): a symbol put in hand, or given up, in another window would take that
+#           record from the gesture that is under way
+#   held    `win` is in the middle of a command (a window that is cannot be left again)
+#   busy    the window that is current is in the middle of a command and could not be left
+proc ciform::visit {win script} {
+  set cur {} ; catch {set cur [xschem get current_win_path]}
+  if {$cur eq $win} { return [list ok [uplevel 1 $script]] }
+  if {[xschem get ui_state] & 96} { return inhand }
+  set held 1
+  catch {set held [expr {[xschem get semaphore $win] > 0}]}
+  if {$held} { return held }
+  set front {} ; set queue {}
+  catch {set front [xschem get drw_front_win]}
+  catch {set queue $::tctx::tab_queue}
+  catch {xschem new_schematic switch $win {} 0}
+  set now {} ; catch {set now [xschem get current_win_path]}
+  if {$now ne $win} { return busy }
+  set rc [catch {uplevel 1 $script} r o]
+  simulate_callback_back $win $front $cur $queue
+  if {$rc} { return -options $o $r }
+  return [list ok $r]
+}
+# What the form holds in hand is given up where it put it: in the tab or window it was opened
+# from. With that one current this is ciform::abort_if_placing, as it always was. From another
+# window it is a visit, made only while the form has a symbol armed (`armed`), and also to a
+# tab that is not in front: a symbol the form left in hand there is given up, so that none
+# waits in a sheet nobody sees. Called BEFORE `armed` is cleared.
+proc ciform::abort_in_place {} {
+  variable armed
+  lassign [ciform::where] st win
+  if {$st eq {gone}} return
+  set cur {} ; catch {set cur [xschem get current_win_path]}
+  if {$cur eq $win} { ciform::abort_if_placing ; return }
+  if {!$armed} return
+  catch {ciform::visit $win {ciform::abort_if_placing}}
+}
+# The one sentence of a symbol that was not put in hand, in the form's status line. `why`:
+# gone, other (ciform::where), inhand, held, busy (ciform::visit). The way out it names is the
+# one that holds in every case: Create Instance asked again in the sheet that is meant, which
+# makes that sheet's window the one the form places in. What the form held in hand is given
+# up where its window can be reached (ciform::abort_in_place).
+proc ciform::not_placed {why} {
+  variable armed ; variable refused
+  ciform::abort_in_place
+  set armed 0
+  set refused 1
+  # the key `i` is named where the main canvas has it for this form (the Cadence key file)
+  set again {use Edit > Create Instance}
+  catch { if {[string first {xschem create_instance} [bind .drw <Key-i>]] >= 0} { set again {press i} } }
+  # (the way out stands before the reason: the status line is one line, and a form made
+  # narrow by hand cuts its end)
+  switch -exact -- $why {
+    gone    { set s "not placing: $again in the sheet you mean (the window this form was opened from is closed)" }
+    other   { set s "not placing: $again in the sheet you mean (the window this form was opened from shows another sheet now)" }
+    inhand  { set s "not placing: put down what is in hand in the window in front, or press Esc there, then $again in the sheet you mean" }
+    held    { set s "not placing: let the command under way in the window this form was opened from end, then $again there" }
+    default { set s "not placing: let the command under way in the window in front end, then $again in the sheet you mean" }
+  }
+  ciform::status $s
+  return
+}
 
 # Bring the (existing) form to the front with keyboard focus (same withdraw/
 # deiconify trick the Library Manager uses to defeat focus-stealing prevention,
@@ -54,19 +167,35 @@ proc ciform::refocus {w} { if {[winfo exists $w]} { catch {focus -force $w.f.eli
 # Re-arm the same symbol after each canvas drop, so placement continues until Esc.
 # Appended (+) to the canvas ButtonRelease binding so it runs AFTER xschem has
 # handled the drop; a no-op unless a symbol is armed and a drop just completed.
+# Issue 2378: the hook was on the main canvas alone, so in a window of its own the form put ONE
+# symbol in hand and armed no next one after the drop. It is put on the own canvas of the
+# window the form was opened from as well (a canvas made later keeps its own binding of the
+# release, so the main canvas's hook is never copied to it). `w` is the canvas the release came
+# through: a release in a window that is not the one the form was opened from is no drop of
+# its symbol and arms nothing.
 proc ciform::install_drop_hook {} {
   variable hook_installed
-  if {$hook_installed} return
-  if {![winfo exists .drw]} return
-  bind .drw <ButtonRelease> {+ciform::after_drop %b}
-  set hook_installed 1
+  if {!$hook_installed && [winfo exists .drw]} {
+    bind .drw <ButtonRelease> {+ciform::after_drop %b %W}
+    set hook_installed 1
+  }
+  set cv [lindex [ciform::where] 2]
+  if {$cv ne {} && $cv ne {.drw} && [winfo exists $cv]
+      && [string first ciform::after_drop [bind $cv <ButtonRelease>]] < 0} {
+    bind $cv <ButtonRelease> {+ciform::after_drop %b %W}
+  }
 }
-proc ciform::after_drop {b} {
-  variable armed
+proc ciform::after_drop {b {w {}}} {
+  variable armed ; variable refused
   if {$b != 1} return
-  if {!$armed} return
-  if {![winfo exists .ciform]} { set armed 0; return }
-  if {[ciform::placing]} return   ;# preview still attached -> no drop happened
+  if {!$armed && !$refused} return
+  if {![winfo exists .ciform]} { set armed 0; set refused 0; return }
+  lassign [ciform::where] st win cv
+  if {$st ne {gone} && $w ne {} && $w ne $cv} return
+  if {$st eq {ok}} {
+    set did [ciform::visit $win {ciform::placing}]
+    if {[lindex $did 0] eq {ok} && [lindex $did 1]} return   ;# preview still attached -> no drop happened
+  }
   ciform::arm                     ;# a drop completed -> re-arm the same symbol
 }
 
@@ -101,6 +230,7 @@ proc ciform::open {{lcv {}}} {
   # Creating an instance IS an edit: refuse it on a read-only view (issue 0051).
   if {[xschem get readonly]} { readonly_notice; return }
   set w .ciform
+  ciform::note_place   ;# issue 2378: the tab or window that asks is the one the form places in
   ciform::install_drop_hook
   set have [expr {[llength $lcv] > 0}]
   if {[winfo exists $w]} {
@@ -162,6 +292,20 @@ proc ciform::open {{lcv {}}} {
   ciform::arm   ;# pre-filled (or a reopened singleton) -> arm immediately
 }
 
+# Issue 2378: the tab or window the form is opened from (the one that is current at the key or
+# at the menu pick) is noted by its own number. Opened again from another one (the way out
+# every sentence of ciform::not_placed names), the form moves there: what it holds in hand in
+# the place before is given up, and that place's own canvas gets its Escape back.
+proc ciform::note_place {} {
+  variable place
+  set num {} ; catch {set num [xschem get window_number]}
+  if {$place ne {} && $place ne $num} {
+    ciform::abort_in_place
+    ciform::release_place_esc
+  }
+  set place $num
+}
+
 proc ciform::on_change {} { ciform::arm }
 
 # Browse: open the Library Browser, which sends its selection back via set_lcv.
@@ -189,13 +333,22 @@ proc ciform::resolve {} {
 # ancestor. A selection is recursive when its schematic view is ANY schematic in
 # the current hierarchy stack (the open schematic and every parent descended
 # through) -- instantiating it there would close a loop.
-proc ciform::is_recursive {lib cell} {
+# Issue 2378: with `win`, the stack read is the one of that tab or window (`xschem windows`
+# gives every one's stack without making it current): the test was made against the hierarchy
+# of whatever window was current, so a cell could be refused, or let through, for another
+# window's sheet. Without `win` it reads the current window, as before.
+proc ciform::is_recursive {lib cell {win {}}} {
   set sch [xschem cellview_path "$lib/$cell" schematic]
   if {$sch eq {}} { return 0 }
   set sch [file normalize $sch]
-  set top [xschem get currsch]
-  for {set n 0} {$n <= $top} {incr n} {
-    set anc [xschem get schname $n]
+  set stack {}
+  if {$win ne {}} {
+    foreach e [xschem windows] { if {[lindex $e 0] eq $win} { set stack [lindex $e 6] } }
+  } else {
+    set top [xschem get currsch]
+    for {set n 0} {$n <= $top} {incr n} { lappend stack [xschem get schname $n] }
+  }
+  foreach anc $stack {
     if {$anc ne {} && [file normalize $anc] eq $sch} { return 1 }
   }
   return 0
@@ -206,13 +359,19 @@ proc ciform::is_recursive {lib cell} {
 # (with an explanatory status) when the fields are incomplete, name no symbol
 # view, or would recurse. The Instance Name, if set, becomes the instance's
 # name= attribute.
+# Issue 2378: all of it in the tab or window the form was opened from (ciform::where), which
+# is made current for the arming where another window is (ciform::visit); the recursion test
+# reads that window's stack. Where that window is closed, shows another sheet or could not be
+# reached, nothing is armed anywhere and the status line says so (ciform::not_placed). Armed
+# from another window, the status line names the sheet the symbol waits in.
 proc ciform::arm {} {
-  variable lib; variable cell; variable view; variable instname; variable armed
-  if {![winfo exists .ciform]} { set armed 0; return }
+  variable lib; variable cell; variable view; variable instname; variable armed; variable refused
+  if {![winfo exists .ciform]} { set armed 0; set refused 0; return }
+  set refused 0
   set f [ciform::resolve]
   if {$f eq ""} {
+    ciform::abort_in_place
     set armed 0
-    ciform::abort_if_placing
     if {$lib eq "" || $cell eq "" || $view eq ""} {
       ciform::status "specify Library, Cell and View to place an instance"
     } else {
@@ -220,27 +379,41 @@ proc ciform::arm {} {
     }
     return
   }
-  if {[ciform::is_recursive $lib $cell]} {
+  lassign [ciform::where] st win
+  if {$st ne {ok}} { return [ciform::not_placed $st] }
+  if {[ciform::is_recursive $lib $cell $win]} {
+    ciform::abort_in_place
     set armed 0
-    ciform::abort_if_placing
     ciform::status "cannot instantiate $cell here — it is in the current hierarchy (recursion)"
     return
   }
-  ciform::abort_if_placing
-  if {$instname ne ""} {
-    xschem place_symbol $f "name=$instname"
-  } else {
-    xschem place_symbol $f
-  }
+  set there [expr {[xschem get current_win_path] eq $win}]
+  set did [ciform::visit $win {
+    ciform::abort_if_placing
+    if {$instname ne ""} {
+      xschem place_symbol $f "name=$instname"
+    } else {
+      xschem place_symbol $f
+    }
+  }]
+  if {[lindex $did 0] ne {ok}} { return [ciform::not_placed [lindex $did 0]] }
   set armed 1
-  ciform::status "placing $lib/$cell ($view) — click the canvas to place; Esc to finish"
+  # (the canvas of that window can be another one than at the key: a tab made a window of its own)
+  ciform::install_drop_hook
+  ciform::grab_place_esc
+  if {$there} {
+    ciform::status "placing $lib/$cell ($view) — click the canvas to place; Esc to finish"
+  } else {
+    set in {} ; catch { foreach e [xschem windows] { if {[lindex $e 0] eq $win} { set in [file tail [lindex $e 4]] } } }
+    ciform::status "placing $lib/$cell ($view) in '$in' — click its canvas to place; Esc to finish"
+  }
 }
 
 # Esc / close: end placement, dismiss the browser AND the form.
 proc ciform::escape {} {
   variable armed
+  ciform::abort_in_place   ;# issue 2378: in the tab or window the form was opened from
   set armed 0
-  ciform::abort_if_placing
   catch {destroy .mkinst}
   catch {destroy .ciform}
 }
@@ -259,22 +432,60 @@ proc ciform::canvas_escape {} {
 # form gone -> the C terminal, so a grab that outlives its form cannot swallow Escape.
 proc ciform::grab_esc {} {
   bind .drw <Key-Escape> {if {[winfo exists .ciform]} {ciform::canvas_escape} else {xschem escape}; break}
+  ciform::grab_place_esc
 }
 proc ciform::release_esc {} { canvas_esc_release .ciform }
+# Issue 2378: the same Escape on the own canvas of the window the form was opened from (the
+# slot above is the main canvas's): there Escape gave up the symbol in hand and left the form
+# up, and with the hook of ciform::install_drop_hook on that canvas the next click would arm
+# a symbol again. What that canvas had for Escape is kept and put back when the form goes or
+# moves to another window (ciform::release_place_esc), unless something else took the key
+# meanwhile.
+proc ciform::grab_place_esc {} {
+  variable esc_was
+  set cv [lindex [ciform::where] 2]
+  if {$cv eq {} || $cv eq {.drw} || ![winfo exists $cv]} return
+  set mine {if {[winfo exists .ciform]} {ciform::canvas_escape} else {xschem escape}; break}
+  set has [bind $cv <Key-Escape>]
+  if {$has eq $mine} return
+  if {[lindex $esc_was 0] ne $cv} { ciform::release_place_esc }
+  set esc_was [list $cv $has]
+  bind $cv <Key-Escape> $mine
+}
+proc ciform::release_place_esc {} {
+  variable esc_was
+  lassign $esc_was cv was
+  set esc_was {}
+  if {$cv eq {} || ![winfo exists $cv]} return
+  if {[string first ciform::canvas_escape [bind $cv <Key-Escape>]] >= 0} { bind $cv <Key-Escape> $was }
+}
 # Form destroyed by any means: abort an armed placement, hand canvas-Esc to a surviving sibling
 # form, and take the browser down with it. It used to blank the shared slot unconditionally --
 # a teardown that named nothing (0241) and left a still-open Add-Wire-Label form with no canvas
 # Escape at all (issue 0245, measured).
 proc ciform::on_destroy {} {
-  variable armed
-  set armed 0
+  variable armed ; variable refused ; variable place
   catch {ciform::release_esc}
-  ciform::abort_if_placing
+  catch {ciform::release_place_esc}
+  catch {ciform::abort_in_place}   ;# issue 2378: in the tab or window the form was opened from
+  set armed 0
+  set refused 0
+  set place {}
   catch {destroy .mkinst}
 }
 
-# Drop to the classic flat symbol-picker dialog (unchanged behavior).
-proc ciform::legacy {} { xschem place_symbol }
+# Drop to the classic flat symbol-picker dialog. Issue 2378: for the tab or window the form
+# was opened from, as every arming of the form (the dialog waits in that window, and the
+# window that was current is current again when it has answered); where that window is
+# closed, shows another sheet or could not be reached, no dialog comes and the status line
+# says so (ciform::not_placed).
+proc ciform::legacy {} {
+  lassign [ciform::where] st win
+  if {$st ne {ok}} { return [ciform::not_placed $st] }
+  set did [ciform::visit $win {xschem place_symbol}]
+  if {[lindex $did 0] ne {ok}} { ciform::not_placed [lindex $did 0] }
+  return
+}
 
 
 # ===========================================================================

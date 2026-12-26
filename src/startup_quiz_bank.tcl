@@ -10993,6 +10993,22 @@ startup_quiz::add simulate-callback-runs-in-its-own-window {
          && [P_body ::simulate_callback_not_run {the window that started it is closed}]}
 }
 
+# issue 2378: the Create Instance form places in the tab or window it was opened from.
+startup_quiz::add create-instance-places-in-its-own-window {
+  type tf  kind myth  topic {Create Instance}
+  q   {You open the Create Instance form from one window and move the pointer to the form
+       across another window's sheet. The symbol you then choose comes into hand in the
+       window the pointer crossed last.}
+  ok  false
+  why {It comes into hand in the window the form was opened from, and after each drop there
+       the next one is armed, in a window of its own too. If that window is closed or has
+       another tab in front by then, nothing is armed and the form's status line says so:
+       open Create Instance again in the sheet you mean (issue 2378).}
+  proof {[P_proc ::ciform::note_place]
+         && [P_body ::ciform::arm {set did [ciform::visit $win}]
+         && [P_body ::ciform::not_placed {the window this form was opened from is closed}]}
+}
+
 # issue 2376: a switch to a window that does not arrive is an error for a message another
 # program sent, and for a script that writes the word -strict.
 startup_quiz::add switch-strict-word-for-a-script {

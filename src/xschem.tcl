@@ -18152,8 +18152,9 @@ proc canvas_esc_release {self} {
 # form -- clone_canvas_bindings copies a live grab onto every newly created canvas and release_esc
 # only ever unbinds `.drw` (0122-F3) -- and a stale grab with an empty else swallows Escape forever.
 # SCOPE (0122-F3): like the whole form mechanism (the `.drw <ButtonRelease>` drop hook in
-# install_drop_hook, and the sibling ciform), this targets the MAIN window canvas `.drw` only --
-# not a detached window / non-first tab (`.xN.drw`). Pre-existing single-canvas assumption.
+# install_drop_hook), this targets the MAIN window canvas `.drw` only -- not a detached window
+# / non-first tab (`.xN.drw`). Pre-existing single-canvas assumption. (The sibling ciform puts
+# its hook and its Escape on the own canvas of a window of its own as well: issue 2378.)
 proc addpin::grab_esc {} {
   bind .drw <Key-Escape> {if {[winfo exists .addpin]} {addpin::canvas_escape} else {xschem escape}; break}
 }
