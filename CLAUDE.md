@@ -163,7 +163,8 @@ tclsh run_regression.tcl        # T1: all cases (tcases, headless, display arm, 
   `/tmp/xschem_emergencysave_*` are unswept. **A failing-row set that moves between runs
   at one commit is the tell of a flake**, and a flake's red is still a red: re-gate the
   whole T1 at the same commit, and change nothing for one unreproduced observation (D8).
-  Known flakes: `doc/claude/TEST_LESSONS.md` §5.
+  Known flakes: `doc/claude/TEST_LESSONS.md` §5; every judged red is a line of
+  `doc/claude/FLAKES.tsv`: add yours.
 - **Do not serialise on memory, or blame it for a short verdict**: no OOM kill is
   recorded. "~7.8 GB" in older records is a fossil; leave them unedited.
 - **Match shared namespaces by identity, never by pattern or count.** Never ask

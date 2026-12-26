@@ -4021,6 +4021,16 @@ on the socket was empty too.
   with its key, the Results menu's entry; a second, right line inside the dialog's own
   proc made it two and a whole T1 red). Count the line the row is about (there: the menu
   entry's own line) and show the row red with a control that spoils that line.
+- **Every red that was judged is a line of `doc/claude/FLAKES.tsv`**, so that "which row flakes, on which
+  arm, under which load" can be counted and not only read. One line per red, TAB-separated, the columns in the
+  file's first line: the date, the host, the commit, how the run was made (`whole-1piece`, `whole-2lanes`,
+  `whole-8parts`, a suite list and how many ways, `suite-alone`), the machine's load then, the suite, the arm, the
+  row, what the row saw, the verdict (`flake`; `real`: a fault of the product, of the check or of state shared
+  between suites, with what cured it; `unjudged`) and how it was judged. A field the record does not hold is `?`,
+  never a guess. The last column says where the line comes from and ends in `measured` (written when it
+  happened) or `prose` (taken afterwards from a ledger section, an issue file or a commit message; the lines of
+  before 2026-12-25 are all `prose`). Add a line for every red you judge, in the commit that records the run; a
+  red that turned out to be a real fault is a line too.
 - **Known flakes, as CLAUDE.md pointed at them until 2026-11-28**: `test_ase_optier_0963`
   (rows `X1`/`X2`/`X7`, intermittent inside a full T1 only, on a quiet machine too; a
   missing raw prints `NORAW rc={…} wall={…}ms raw={…}`, so read the rc), and one-off
