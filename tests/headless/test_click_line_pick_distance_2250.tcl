@@ -129,7 +129,7 @@ if {[logfile] eq {}} {
             set r [session "$zprocs ; $prof" {pl_click 3 -60 ; pl_key 65535} [list {pl_key 117}] $views]
             lassign [parts $r] lines sess further
             set l0 [lindex $lines 0]
-            set d [expr {[regexp {^xschem select_at (\S+) (\S+) -pick (\S+)$} $l0 -> cx cy pd] ? $pd : -1}]
+            set d [expr {[regexp {^xschem select_at (\S+) (\S+) -pick (\S+)( -wire \S+)?$} $l0 -> cx cy pd] ? $pd : -1}]
             check "B2250-$tag no crosshair ($what): a click 3 beside the wire above V1, then the Delete key: the wire is deleted; the click's line names the arrow's place and ends with `-pick <d>`, <d> above the click's own 3 from the wire; the log's two lines given again in this xschem and in five fresh ones (zoomed in 7, 10 and 15 steps, out 5 and 10) delete THAT wire and nothing else, and `u` gives it back in each" \
                 [list [same $r] [llength $lines] [expr {$d > 2.9}] [lindex $lines 1] \
                       [expr {[lsearch -exact [dict get $sess wires] {0 -100 0 -30}] < 0}] [llength [dict get $sess wires]] \

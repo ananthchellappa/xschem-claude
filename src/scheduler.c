@@ -16954,10 +16954,10 @@ static int xschem_cmds_s(Tcl_Interp *interp, int argc, const char *argv[], int *
      *   the line of a click, so that the line finds the same object at any zoom. A <d>
      *   that is no number above 0 is refused. `-wire <d>` (issue 2385): a WIRE is looked
      *   for within <d>, the other kinds as `-pick` or the view has it; the session log
-     *   writes it where a crosshair stood for the pointer and a wire answered from one
-     *   snap step only. Without it a wire is looked for within the `-pick` distance, and
-     *   with neither word within the view's, which is one snap step at most where a
-     *   crosshair stands for the pointer. Returns the hit object as one `{type index col id}` row
+     *   writes it where a crosshair stood for the pointer and a wire answered from its
+     *   own distance. Without it a wire is looked for within the `-pick` distance, and
+     *   with neither word within the view's, which is the wire's own where a crosshair
+     *   stands for the pointer (view_wire_pick_dist(), findnet.c). Returns the hit object as one `{type index col id}` row
      *   (== an `xschem selection` row), or "" on a miss. Logs `xschem select_at
      *   x y [add]` via the holding area (like the interactive click): deferred one
      *   action, and a following `descend` absorbs it into a single coordinate-free

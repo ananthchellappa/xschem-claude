@@ -633,7 +633,7 @@ void log_action_stash_select_at(double x, double y, int add, int inst, int click
    * without the word, of an older log or typed, is read with the view's own distance, as
    * before. */
   /* AND THE DISTANCE A WIRE ANSWERED FROM, WHERE THAT WAS ANOTHER ONE (issue 2385). Where a
-   * crosshair stands for the pointer a wire answers from one snap step at most (findnet.c),
+   * crosshair stands for the pointer a wire answers from its own distance (findnet.c),
    * the other kinds from the view's distance: `wpick` is the wire's, in the sheet's units, 0
    * for none, and it is written as ` -wire <d>` after the view's word where the two differ.
    * Without it the line of a click that took a device two snap steps from a wire's end, or

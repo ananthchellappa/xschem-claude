@@ -105,6 +105,58 @@ Worked out by a grep, not by names: every `tests/headless/test_*.tcl` that sets 
 - The line of a click gains a word in that setting, in a view where the screen's distance is more
   than one snap step.
 
+## The second commit: a floor for the far views, the readers left, three rows
+
+Records: `/home/analog/gbs15/R15/B10/j/repair/`; account `/home/analog/gbs15/driver/repair15_B10j.md`.
+
+**Seen first, before any change** (a real pointer, six zooms, `repair/out/b1_pk.out` the tree
+before, `b1_pd0.out` the first commit): with one snap step alone a wire answered from 3 pixels
+either side at 2.5 pixels a snap step, from one pixel at 1.25, and at half a pixel a step from
+its own pixel row only; before the first commit from 16.7 pixels in every view.
+
+**Changed.**
+- `src/findnet.c`: `view_wire_pick_dist()` is the one place of the rule. With a crosshair that
+  stands for the pointer: the smaller of the screen's distance and (the larger of one snap
+  step and the screen's distance divided by `WIRE_REACH_MIN_PART`). `wire_pick_dist2()` reads
+  it (and hands back `pick_dist2()` itself where the screen's distance is the bound, and
+  wherever there is no crosshair: those roads are as they were). The log's word comes from
+  the same function through `select_object()`, unchanged.
+- The suite: rows N1 to N6 (the far views: the reach read every half unit, the click, the
+  outline, the control with no crosshair, a device's bar in two far views, the snap steps
+  20 and 40), L6 (the line a given-again line writes), L7 (a click's line under a snap of
+  20), L8 (the line of a far view, given again zoomed in and in a fresh xschem). E1 moved to
+  views where a third of the screen's distance is under one step; L1 to L5 to a view of 28
+  units, where the line ends ` -wire 10` as before.
+- The two readers that still anchored at ` -pick <d>` as the last word: `pickword` and
+  `nopick` of `tests/headless/test_log_ends_as_session_2241.tcl`, the `regexp` that sets `d`
+  in `tests/headless/test_click_line_pick_distance_2250.tcl`.
+- The quiz question `crosshair-wire-one-snap-step` (its statement, options, explanation and
+  proof), the issue file (the rule, the band table, the Limits), `doc/claude/specs/select_at.md`,
+  `doc/new_tcl_commands.md`, `doc/claude/TEST_LESSONS.md`.
+
+**Rows seen red.** On the binary of the first commit: N1 N2 N3 N5 N6 L8. Mutants, each built
+and taken out: the log told no wire distance by the command, with a fixed ten units in place
+of the snap step: E1 E3 N6 L6 L7; the floor at one half: E1 E3 N1 N2 N3 N5 N6 L1 L4 L7 L8;
+the click's line told the distance without the floor: L8.
+
+**The band now** (pixels either side of a wire, the same display; first commit in brackets):
+7 (7) at 5 pixels a step, 4 (4) at 3.3, 6 (3) at 2.5, 4 (2) at 1.95, 5 (1) at 1.25, 5 (0)
+at 0.5. With no crosshair nothing is changed: that road still hands back `pick_dist2()`.
+
+**The counts again** (the bandgap bench in the view it opens in, a third of the screen's
+distance 11.9 units there): over the devices' boxes 518 of 7128 places change (first commit:
+530): 184 to the device as before, 334 to nothing (346); the 12 that moved take a slanted wire
+from between one step and that third. Over every snap point of the view 1826 of 35224 (1843):
+182 to the device, 1644 to nothing (1661). `mos_power_ampli`: 944 of 33221, the same as with
+the first commit (68 to a device, 778 to nothing, 98 to a polygon).
+
+**What it costs, written as a Limit and held by row N5**: where a third of the screen's
+distance reaches 20 units (a snap step of 2 pixels or less at Tk's scaling 1) a click on a
+transistor's bar takes the wire on its base again.
+
+**The pin** was measured and not changed: 3 pixels either side at 2.5 pixels a step, one at
+1.25, the same in the tree before and now.
+
 ## Join
 
 - `tests/run_regression.tcl`: one line in each list, directly after
@@ -112,6 +164,9 @@ Worked out by a grep, not by names: every `tests/headless/test_*.tcl` that sets 
 - `src/startup_quiz_bank.tcl`: the new entry stands directly after `small-device-body-click`.
 - `doc/claude/issues/NUMBERING.md`: one line directly after the line of 2397.
 - `doc/claude/TEST_LESSONS.md`: a section directly before `## 4.`.
+- A session log recorded with this change carries ` -wire <d>`; a build without it passes
+  over the word and looks for a wire within `-pick`: such a log replays as recorded only in
+  a build that has the change (the issue's Limits).
 - `log_action_stash_select_at()` has seven arguments now; its two callers are `select_object()`
   and the `select_at` branch. `tests/headless/test_selflog_grep_guard.tcl` counts the name once in
   `src/scheduler.c`: keep it at one.

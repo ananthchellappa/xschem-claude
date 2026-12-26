@@ -67,11 +67,19 @@ static double pick_dist2(void)
  * So where the place asked is the crosshair's (action_follows_crosshair(), callback.c: every
  * action is then at a snap point) a wire answers from the smaller of the screen's distance and
  * that same snap step, its edge counted as there: on the wire and one snap step beside it.
+ * AND NEVER FROM LESS THAN A FIXED PART OF THE SCREEN'S DISTANCE (1 / WIRE_REACH_MIN_PART of
+ * it). In a view zoomed far out one snap step is a pixel or two of the screen, and a wire that
+ * answered from one step only could not be hit by a hand. So there the wire answers from that
+ * stretch of the screen, which is more than one step of the sheet; where one step is the larger
+ * of the two it is one step, as said above. In such a far view a wire's end near a device's
+ * bar is within the wire's distance again, and the wire is the nearer one there.
  * Without a crosshair the place is the arrow's own, and one snap step seen from far away is a
  * few pixels of the screen: there a wire answers from the screen's distance, as before.
  * Lines, polygons, arcs and the borders of rectangles read pick_dist2() and are not changed.
  * view_wire_pick_dist()   the distance a wire answers from in the view and the settings as
- *                         they are now, in the sheet's units
+ *                         they are now, in the sheet's units: THE ONE PLACE OF THE RULE. The
+ *                         look (wire_pick_dist2()) and the line of a click in the session
+ *                         log (select_object()) both read it, so they cannot disagree.
  * set_wire_pick_dist(d)   d > 0: find_closest_wire() looks with d until set_wire_pick_dist(0)
  *                         is called (`xschem select_at x y -wire <d>`, around its ONE look)
  * A wire's distance given by a command goes first; then the distance a command gave for every
@@ -82,11 +90,13 @@ static double pick_dist2(void)
  * the commands that are given a place (`xschem object_at`, `net_name_at`, `flylines at`,
  * `select_at` with no distance). */
 #define PIN_REACH_MAX 10.0
+#define WIRE_REACH_MIN_PART 3.0
 static double wire_pick_given = 0.0;
 double view_wire_pick_dist(void)
 {
   double t = view_pick_dist();
-  if(action_follows_crosshair()) t = MINOR(t, MAJOR(tclgetcadsnap(), PIN_REACH_MAX));
+  if(action_follows_crosshair())
+    t = MINOR(t, MAJOR(MAJOR(tclgetcadsnap(), PIN_REACH_MAX), t / WIRE_REACH_MIN_PART));
   return t;
 }
 void set_wire_pick_dist(double d)
@@ -96,11 +106,12 @@ void set_wire_pick_dist(double d)
 /* the distance of a wire, squared */
 static double wire_pick_dist2(void)
 {
-  double g;
+  double d;
   if(wire_pick_given > 0.0) return wire_pick_given * wire_pick_given;
   if(pick_given > 0.0 || !action_follows_crosshair()) return pick_dist2();
-  g = MAJOR(tclgetcadsnap(), PIN_REACH_MAX);
-  return MINOR(pick_dist2(), g * g);
+  d = view_wire_pick_dist();
+  if(d >= view_pick_dist()) return pick_dist2(); /* the screen's distance is the smaller one: as it always was */
+  return d * d;
 }
 
 static void find_closest_wire(double mx, double my, int override_lock)
@@ -111,7 +122,7 @@ static void find_closest_wire(double mx, double my, int override_lock)
  int i, w=-1;
  double threshold;
  double d = distance;
- threshold = wire_pick_dist2(); /* issue 2250: the view's, or the one a command was given; issue 2385: one snap step at most where a crosshair stands for the pointer */
+ threshold = wire_pick_dist2(); /* issue 2250: the view's, or the one a command was given; issue 2385: the wire's own where a crosshair stands for the pointer */
 
  dbg(1, "threshold=%g\n", threshold);
  for(i=0;i<xctx->wires; ++i)

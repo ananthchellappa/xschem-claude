@@ -38,8 +38,9 @@ xschem select_at <x> <y> [add] [nodraw] [-pick <d>] [-wire <d>]
 - `-wire <d>` (issue 2385) — a WIRE is looked for within `<d>`; the other kinds as `-pick` or
   the view has it. Without it a wire is looked for within the `-pick` distance, and with
   neither word within the view's own (`view_wire_pick_dist()`, findnet.c): the screen's
-  distance, or one snap step where that is smaller and a crosshair stands for the pointer.
-  Refused as `-pick` is.
+  distance; or, where a crosshair stands for the pointer, one snap step where that is
+  smaller, and never less than a third of the screen's distance (zoomed far out, where one
+  step is a pixel or two). Refused as `-pick` is.
 - **Returns** the hit object as one **bare** `type index col id` row (`type` ∈
   wire|instance|rect|line|poly|arc|text; `id` = stable id where the type carries
   one, else −1). Bare-single mirrors `xschem object` vs the brace-wrapped list rows
@@ -123,8 +124,10 @@ what replaying that click means.
 (issue 2250): every click's line ends with `-pick <d>`, whatever the click found (near a
 wire's end the distance also decides between the wire and the device beside it), and the
 replay looks within that distance at any zoom. **Where a crosshair stood for the pointer and
-a wire answered from one snap step only, the line carries that distance too**, after the
-view's: `xschem select_at 310 -310 -pick 35.75716328 -wire 10` (issue 2385). A line with
+a wire answered from its own distance (one snap step; zoomed far out, a third of the
+screen's), the line carries that distance too**, after the view's: `xschem select_at 310
+-310 -pick 28 -wire 10`, or `... -pick 67 -wire 22.33333333` in a far view (issue 2385).
+The command stashes its own line with both words as it was given them. A line with
 `-pick` alone, as the logs written before have it, looks for a wire within that distance
 and so takes what its own session took. The place the line names is the arrow's own
 where no crosshair stands for the pointer (issue 2225) and the snap point where one does. A

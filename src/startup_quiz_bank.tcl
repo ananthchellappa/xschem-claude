@@ -857,24 +857,25 @@ startup_quiz::add small-device-body-click {
 }
 
 # Issue 2385: where a crosshair stands for the pointer a wire answers no further than a pin
-# does: on the wire and one snap step beside it.
+# does: on the wire and one snap step beside it; zoomed far out, where a step is a pixel or
+# two, from a third of the screen's pick distance.
 startup_quiz::add crosshair-wire-one-snap-step {
   type mc  kind howto  topic {Crosshair}
-  q   {The crosshair stands for the pointer (the Cadence-style settings) and the sheet is
-       zoomed far out. Which click selects a wire?}
-  a   {{A click on the wire, or one snap step beside it}
-       {A click anywhere within about 12 pixels of the wire on the screen}
-       {Only a click exactly on the wire}}
+  q   {The crosshair stands for the pointer (the Cadence-style settings). From how far
+       beside a wire does a click select it?}
+  a   {{From one snap step; zoomed far out, from a few pixels of the screen}
+       {From the whole pick distance of the screen, as with the arrow}
+       {Only from a click exactly on the wire}}
   ok  0
-  why {With the crosshair every click is at a snap point, and there a wire answers from one
-       snap step at most (ten units, or your snap where that is coarser), as a pin does. A
-       click on a transistor's body two steps from the wire on its base takes the
-       transistor. With the arrow and no crosshair a wire still answers within about 12
-       pixels. The dashed outline shows which.}
+  why {With the crosshair every click is at a snap point, and a wire answers from one snap
+       step (ten units, or your snap where that is coarser), as a pin does: a click on a
+       transistor's body two steps from the wire on its base takes the transistor. Zoomed
+       far out, where a step is a pixel or two, it answers from a third of the screen's
+       pick distance, a few pixels. The dashed outline shows which.}
   proof {[P_has src/findnet.c {static double wire_pick_dist2(void)}]
-         && [P_has src/findnet.c {return MINOR(pick_dist2(), g * g);}]
-         && [P_has src/util.c {" -wire %.10g"}]
-         && [P_has src/xschem.h {#define CADWIREMINDIST 12.0}]}
+         && [P_has src/findnet.c {t = MINOR(t, MAJOR(MAJOR(tclgetcadsnap(), PIN_REACH_MAX), t / WIRE_REACH_MIN_PART));}]
+         && [P_has src/findnet.c {#define WIRE_REACH_MIN_PART 3.0}]
+         && [P_has src/util.c {" -wire %.10g"}]}
 }
 
 # Issue 2330: where a plain press would begin a wire from a wire's end, the dashed hover

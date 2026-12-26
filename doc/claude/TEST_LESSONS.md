@@ -2294,9 +2294,29 @@ fullscreen <window>` acted on the current window whatever name it was given.
   (`test_ctrl_press_line_2249.tcl`) read ` -pick <d>` as the LAST word; with the crosshair in a
   far view the line now ends ` -pick <d> -wire <d>`, and rows `B2250-C9`, `B2250-C10`,
   `B2249-R3` and `B2249-R5` went red until the readers took the second word with the first.
-  A row that globs `xschem select_at * -pick *` holds either way. Find the readers by running
-  each suite that reads a click's line with its old text against the new binary: one whose
-  rows stay green keeps its own end-anchored copy (`test_log_ends_as_session_2241.tcl`).
+  A row that globs `xschem select_at * -pick *` holds either way. Running each suite that reads
+  a click's line with its old text against the new binary finds only the readers whose rows
+  click with a crosshair in a far view. **Turn every reader that anchors at the end, also one
+  whose rows are green**: `pickword` and `nopick` of `test_log_ends_as_session_2241.tcl` and
+  the `regexp` of `test_click_line_pick_distance_2250.tcl` were green because their clicks are
+  made with no crosshair or zoomed in, and a row added there later would have read a line
+  with ` -wire <d>` as a line with no distance. Grep the pattern, not the red rows.
+- **A pick rule in units of the sheet is a rule in pixels at each zoom: sweep it.** One snap
+  step beside a wire is 7 pixels either side at 5 pixels a step, 3 at 2.5, one at 1.25, and
+  at half a pixel a step only the wire's own pixel row: rows that click at snap points in one
+  view were all green while a hand could not hit the wire in a far view. Before a pick rule
+  is called done, put a real pointer at every pixel across the object in six zooms and say
+  the band of each (the rows `J2385-N1` to `J2385-N6` hold the cure: a third of the screen's
+  distance at least).
+- **One rule spelled in two functions is fenced only by a row that reads both.** The look and
+  the log's word each had the bound; a mutant that changed the log's and left the look's
+  was green on three arms. The rule now has one place, and rows read the line under another
+  snap step and in a far view (`J2385-L6` to `J2385-L8`).
+- **A view set by a round figure puts a bound exactly on a place.** A third of a screen
+  distance of 66 is 22, and whether `12 * zoom * scaling / 3` comes out a hair over or under
+  22 changes with the display's scaling: the row that reads the reach every half unit would
+  be green on one arm and red on another. The far view of the rows is 67 (a third of it
+  22.33, the reach read 22).
 - **A checksum of the binary does not show that a mutant was taken out.** `src/scheduler.c`
   compiles its own time in, so the binary differs after every compile of that file. What shows
   it is `cmp` of the sources against the copies kept aside, and `make -q -C src`.

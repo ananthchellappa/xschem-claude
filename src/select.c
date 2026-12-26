@@ -2337,8 +2337,8 @@ Selected select_object(double mx,double my, unsigned short select_mode,
       * Whatever was found: a device is found by its box, but WHICH object is the closest
       * depends on what else the distance reaches (a place in a device's box, 7 from the end
       * of a wire: the device in a view zoomed in, the wire in the view of the whole sheet). */
-     /* issue 2385: and with the distance a wire answered from, which is one snap step at most
-      * where a crosshair stands for the pointer */
+     /* issue 2385: and with the distance a wire answered from, which is its own where a
+      * crosshair stands for the pointer (view_wire_pick_dist(), findnet.c) */
      log_action_stash_select_at(mx, my, select_at_add, sel.type == ELEMENT ? sel.n : -1, 1,
                                 view_pick_dist(), view_wire_pick_dist());
    }

@@ -8,7 +8,9 @@
 # the device, and a place two or three steps beside a wire on the empty sheet took the wire.
 # Now a wire answers there from the smaller of the screen's distance and one snap step (ten
 # units, or the snap step where that is larger: the pin's own bound), its edge counted as
-# there. Without a crosshair that stands for the pointer a wire answers as before. The line of
+# there, and never from less than one third of the screen's distance: in a view zoomed far out
+# one snap step is a pixel or two, and there the wire answers from that stretch of the screen.
+# Without a crosshair that stands for the pointer a wire answers as before. The line of
 # a click in the session log carries the wire's distance where it is another one than the
 # view's (`-wire <d>`), so the line given again takes what the session took.
 #
@@ -18,7 +20,10 @@
 #   C*  without a crosshair that stands for the pointer: as before at each of those places;
 #       the full-size crosshair; pin selection off
 #   D*  zoomed in until the screen's distance is the smaller one: as before
-#   E*  the snap step: the wire's bound is the pin's own at every snap
+#   E*  the snap step: the wire's bound is the pin's own at every snap, in the views where one
+#       snap step is more than a third of the screen's distance
+#   N*  the views zoomed far out, where a third of the screen's distance is more than one snap
+#       step: the wire answers from that third, the pin from one step as before
 #   F*  the other doors of the one look: the dashed outline (display), Shift and a click, a
 #       press and a drag, the clicks that deselect, the keys that wait for a click (`m`, `c`,
 #       `d`), the net highlight mode, the commands that are given a place
@@ -163,8 +168,9 @@ set LOGGED [expr {[logfile] ne {} && [file exists [logfile]]}]
 
 # the views: FAR, the screen's distance 35 units (the view the user's start leaves on a bench
 # sheet has about that); WIDE 100; NEAR 8, zoomed in until the screen's distance is less than
-# one snap step
-set FAR 35.0 ; set WIDE 100.0 ; set NEAR 8.0
+# one snap step; ONESTEP 28, where a third of the screen's distance is under one snap step of 10
+# (the wire answers from one step); OUT 67, zoomed out until that third is a little over 22 units
+set FAR 35.0 ; set WIDE 100.0 ; set NEAR 8.0 ; set ONESTEP 28.0 ; set OUT 67.0
 # the places: BAR on the device's bar, 20 from its pin B and from the end of the wire on it;
 # ON the lone wire, T1, T2, T3 one, two and three snap steps beside it
 set BAR {290 -300} ; set ON {700 -300} ; set T1 {700 -290} ; set T2 {700 -280} ; set T3 {700 -270}
@@ -176,8 +182,8 @@ group P {
         [list [lrange [xschem instance_pin_coord X1 name B] 1 2] [lrange [xschem instance_pin_coord X1 name E] 1 2] [wl] [lrange [xschem instance_pin_coord R1 name P] 1 2]] \
         {{270 -300} {350 -300} {200,-300-270,-300 600,-300-800,-300} {1000 -330}}
     set o {}
-    foreach T [list $FAR $WIDE $NEAR] { lappend o [format %.6g [view $T]] }
-    check "J2385-P2 the three views: the screen's pick distance (12 pixels times the display's scaling) is 35, 100 and 8 units of the sheet" $o {35 100 8}
+    foreach T [list $FAR $WIDE $NEAR $ONESTEP $OUT] { lappend o [format %.6g [view $T]] }
+    check "J2385-P2 the views: the screen's pick distance (12 pixels times the display's scaling) is 35, 100, 8, 28 and 67 units of the sheet" $o {35 100 8 28 67}
 }
 
 # ---------------------------------------------------------------- A: inside the device's box
@@ -246,13 +252,13 @@ group D {
 proc wire_reach {} { set r 0 ; for {set d 0.5} {$d <= 60} {set d [expr {$d + 0.5}]} { if {[okey [xschem object_at 700 [expr {-300 + $d}]]] eq {LONE}} { set r $d } } ; return $r }
 proc pin_reach {} { set r 0 ; for {set d 0.5} {$d <= 60} {set d [expr {$d + 0.5}]} { if {[lindex [xschem pin_at 1000 [expr {-330 - $d}]] 2] eq {R1}} { set r $d } } ; return $r }
 group E {
-    xhair 1 ; view $WIDE 700 -300
+    xhair 1
     set w {} ; set p {}
-    foreach s {10 20 40 5 2.5} { xschem set cadsnap $s ; lappend w [format %g [wire_reach]] ; lappend p [format %g [pin_reach]] }
+    foreach {s T} {10 25.0 20 50.0 40 100.0 5 25.0 2.5 25.0} { view $T 700 -300 ; xschem set cadsnap $s ; lappend w [format %g [wire_reach]] ; lappend p [format %g [pin_reach]] }
     xschem set cadsnap 10
-    check "J2385-E1 (a crosshair stands for the pointer; the screen's distance 100) ONE BOUND FOR A WIRE AND A PIN: under the snap steps 10, 20, 40, 5 and 2.5 the wire answers `xschem object_at` from as far as the pin answers `xschem pin_at`: one snap step, never less than ten units" \
+    check "J2385-E1 (a crosshair stands for the pointer; each in a view whose screen distance is two and a half times the bound, so that a third of it is under one step) ONE BOUND FOR A WIRE AND A PIN: under the snap steps 10, 20, 40, 5 and 2.5 the wire answers `xschem object_at` from as far as the pin answers `xschem pin_at`: one snap step, never less than ten units" \
         [list $w $p] {{10 20 40 10 10} {10 20 40 10 10}}
-    xhair 0
+    xhair 0 ; view $WIDE 700 -300
     set w {} ; foreach s {10 20} { xschem set cadsnap $s ; lappend w [format %g [wire_reach]] }
     xschem set cadsnap 10
     check "J2385-E2 CONTROL (no crosshair; the screen's distance 100) the wire answers `xschem object_at` from further than the 60 units the row reads, under the snap steps 10 and 20, as before" $w {60 60}
@@ -267,6 +273,38 @@ group E {
     xschem set cadsnap 10
     check "J2385-E3 (a crosshair stands for the pointer) by the click: under a snap of 20, the screen's distance 50, the wire is taken from 20 away and not from 40; under a snap of 5, the screen's distance 35, from 10 away and not from 15" \
         $a {LONE {} LONE {}}
+}
+
+# ---------------------------------------------------------------- N: zoomed far out
+group N {
+    xhair 1 ; view $OUT 700 -300
+    set a [list [format %g [wire_reach]] [format %g [pin_reach]]]
+    view $WIDE 700 -300 ; lappend a [format %g [wire_reach]] [format %g [pin_reach]]
+    check "J2385-N1 (a crosshair stands for the pointer; zoomed out) THE WIRE ANSWERS FROM A THIRD OF THE SCREEN'S DISTANCE where that is more than one snap step: with the screen's distance 67 `xschem object_at` finds the wire from 22 units and no further, with 100 from 33 (read every half unit); the pin answers `xschem pin_at` from one step, ten units, in both" \
+        $a {22 10 33 10}
+    view $OUT 700 -300
+    check "J2385-N2 (the same, the screen's distance 67) a click two snap steps beside the lone wire (700,-280) takes the wire; three steps beside it (700,-270) takes nothing" \
+        [list [pick 700 -280] [pick 700 -270]] {LONE {}}
+    if {$GUI} {
+        check "J2385-N3 (the same) the dashed outline before the press: on the wire two steps beside it, on nothing three steps beside it" \
+            [list [hov 700 -280] [hov 700 -270]] {LONE {}}
+    } else {
+        puts "skip: J2385-N3 the dashed outline two and three steps beside the wire in the far view -- no display here; the row runs on the display arm"
+    }
+    xhair 0
+    set a [list [pick 700 -270]]
+    xhair 1
+    check "J2385-N4 CONTROL (no crosshair, the screen's distance 67) three steps beside the lone wire: the wire, as before" $a LONE
+    set a {}
+    foreach T {45.0 67.0} { view $T ; lappend a [pick 290 -300] }
+    check "J2385-N5 THE DEVICE'S BAR, 20 UNITS FROM THE END OF THE WIRE ON ITS PIN, IN TWO FAR VIEWS (a crosshair stands for the pointer): with the screen's distance 45 (a third of it is 15) the device; with 67 (a third is over 22, more than those 20 units) the WIRE is the nearer one that answers and is taken" \
+        $a {X1 BASE}
+    xschem set cadsnap 20 ; view $WIDE 700 -300
+    set a [list [format %g [wire_reach]]]
+    xschem set cadsnap 40
+    lappend a [format %g [wire_reach]]
+    xschem set cadsnap 10
+    check "J2385-N6 (a crosshair stands for the pointer, the screen's distance 100: a third of it is 33) under a snap of 20 the wire answers from that third, 33 units; under a snap of 40 from one step, 40: the larger of the two" $a {33 40}
 }
 
 # ---------------------------------------------------------------- F: the other doors of the one look
@@ -453,30 +491,41 @@ proc clicklines {x y} {
 }
 group L {
     if {!$LOGGED} {
-        foreach r {L1 L2 L3 L4 L5} {
+        foreach r {L1 L2 L3 L4 L5 L6 L7 L8} {
             puts "skip: J2385-$r the line of a click in the session log -- the log is off here (--nolog); the row runs with --logdir and on the display lane of the full regression"
         }
     } else {
-        sheet ; xhair 1 ; view $FAR 500 -300
+        sheet ; xhair 1 ; view $ONESTEP 500 -300
         lassign [clicklines 290 -300] took ln
         set line [lindex $ln 0]
-        check "J2385-L1 (the session log; a crosshair stands for the pointer, the screen's distance 35) a click on the device's bar selects the device and writes ONE line, of the place, that ends with the view's distance and the wire's: `-pick 35 -wire 10`" \
-            [list $took [llength $ln] [regexp {^xschem select_at 290 -300 -pick 35 -wire 10$} $line]] {X1 1 1}
+        check "J2385-L1 (the session log; a crosshair stands for the pointer, the screen's distance 28) a click on the device's bar selects the device and writes ONE line, of the place, that ends with the view's distance and the wire's: `-pick 28 -wire 10`" \
+            [list $took [llength $ln] [regexp {^xschem select_at 290 -300 -pick 28 -wire 10$} $line]] {X1 1 1}
         set a {}
         tidy ; uplevel #0 $line ; lappend a [sel]
         xhair 0 ; view $NEAR 500 -300
         tidy ; uplevel #0 $line ; lappend a [sel]
-        xhair 1 ; view $FAR 500 -300
+        xhair 1 ; view $ONESTEP 500 -300
         tidy
         check "J2385-L2 that line given again here selects the device: in the same view, and with no crosshair in a view zoomed in" $a {X1 X1}
         check "J2385-L3 that line given again in a fresh xschem (through the replay door, no display, the stock settings) selects the device there too" \
             [fresh_again [list $line]] {0 X1}
+        # the line given again is itself written into the log of that session: as it was
+        tidy
+        xschem log_action -noecho "# J2385-L begins"
+        set n0 [logsize]
+        uplevel #0 $line
+        set s6 [sel]
+        xschem log_action -noecho "# J2385-L ends"
+        set ln6 [loggained $n0]
+        tidy
+        check "J2385-L6 that line given again writes ITS OWN line into the log of the session it is given in, with both distances as it had them: a log of a replay, given again, takes the device too" \
+            [list $s6 $ln6] [list X1 [list $line]]
         lassign [clicklines 700 -280] took2 ln2
         lassign [clicklines 700 -290] took1 ln1
-        set a [list $took2 $ln2 $took1 [regexp {^xschem select_at 700 -290 -pick 35 -wire 10$} [lindex $ln1 0]]]
+        set a [list $took2 $ln2 $took1 [regexp {^xschem select_at 700 -290 -pick 28 -wire 10$} [lindex $ln1 0]]]
         xhair 0 ; view $NEAR 500 -300
         tidy ; uplevel #0 [lindex $ln1 0] ; lappend a [sel]
-        xhair 1 ; view $FAR 500 -300
+        xhair 1 ; view $ONESTEP 500 -300
         tidy
         check "J2385-L4 (the same) a click two steps beside the lone wire selects nothing and writes no line; a click one step beside it selects the wire, its line carries both distances, and given again in a view zoomed in with no crosshair it selects the wire" \
             $a {{} {} LONE 1 LONE}
@@ -484,10 +533,30 @@ group L {
         lassign [clicklines 700 -280] tookc lnc
         xhair 1 ; view $NEAR 700 -300
         lassign [clicklines 700 -300] tookn lnn
-        view $FAR 500 -300
-        check "J2385-L5 CONTROL where the wire's distance is the view's the line is as before, with the one word: with no crosshair a click two steps beside the lone wire selects it and its line ends `-pick 35`; with the crosshair, zoomed in until the screen's distance is 8 units, a click on the wire writes `xschem select_at 700 -300 -pick 8`" \
-            [list $tookc [llength $lnc] [regexp { -pick 35$} [lindex $lnc 0]] [regexp -- {-wire} [lindex $lnc 0]] $tookn $lnn] \
+        view $ONESTEP 500 -300
+        check "J2385-L5 CONTROL where the wire's distance is the view's the line is as before, with the one word: with no crosshair a click two steps beside the lone wire selects it and its line ends `-pick 28`; with the crosshair, zoomed in until the screen's distance is 8 units, a click on the wire writes `xschem select_at 700 -300 -pick 8`" \
+            [list $tookc [llength $lnc] [regexp { -pick 28$} [lindex $lnc 0]] [regexp -- {-wire} [lindex $lnc 0]] $tookn $lnn] \
             {LONE 1 1 0 LONE {{xschem select_at 700 -300 -pick 8}}}
+        # another snap step: the line carries the step that was used
+        xschem set cadsnap 20 ; view 50.0 700 -300
+        lassign [clicklines 700 -280] took20 ln20
+        set a [list $took20 $ln20]
+        xschem set cadsnap 10 ; xhair 0 ; view $NEAR 500 -300
+        tidy ; uplevel #0 [lindex $ln20 0] ; lappend a [sel]
+        xhair 1 ; tidy
+        check "J2385-L7 (a crosshair stands for the pointer, a snap of 20, the screen's distance 50: a third of it is under one step) a click one step, 20 units, beside the lone wire takes it and its line ends `-pick 50 -wire 20`; given again under the snap of 10, with no crosshair, zoomed in, it takes the wire" \
+            $a {LONE {{xschem select_at 700 -280 -pick 50 -wire 20}} LONE}
+        # zoomed far out: the line carries the third of the screen's distance that was used
+        view $OUT 700 -300
+        lassign [clicklines 700 -280] tookf lnf
+        set a [list $tookf $lnf]
+        xhair 0 ; view $NEAR 500 -300
+        tidy ; uplevel #0 [lindex $lnf 0] ; lappend a [sel]
+        xhair 1 ; tidy
+        lappend a [fresh_again $lnf]
+        view $ONESTEP 500 -300
+        check "J2385-L8 (a crosshair stands for the pointer, zoomed out until the screen's distance is 67) a click two steps beside the lone wire takes it and its line ends `-pick 67 -wire 22.33333333`; given again zoomed in with no crosshair, and in a fresh xschem with no display, it takes the wire" \
+            $a {LONE {{xschem select_at 700 -280 -pick 67 -wire 22.33333333}} LONE {0 LONE}}
     }
 }
 

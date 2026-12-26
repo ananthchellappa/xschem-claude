@@ -180,9 +180,14 @@ proc nlines {lines pat} { llength [lsearch -all -glob $lines $pat] }
 # issue 2250: every click's line ends with the pick distance of
 # its view, the crosshair's too. A row that reads the rest of the lines takes the word off, and
 # says that every click's line had it.
-# 1 when a line ends with `-pick <d>`, <d> a number above 0 (a token that is no number is no distance)
-proc pickword {l} { expr {[regexp { -pick (\S+)$} $l -> d] && [string is double -strict $d] && $d > 0} }
-proc nopick {lines} { set o {} ; foreach l $lines { if {[pickword $l]} { regsub { -pick \S+$} $l {} l } ; lappend o $l } ; return $o }
+# 1 when a line ends with `-pick <d>`, <d> a number above 0 (a token that is no number is no distance).
+# Where a crosshair stood for the pointer and a wire answered from its own distance, that word
+# follows it (issue 2385): `-pick <d> -wire <d>`, read and taken off with it.
+proc pickword {l} {
+    expr {[regexp { -pick (\S+)( -wire (\S+))?$} $l -> d w wd] && [string is double -strict $d] && $d > 0
+          && ($w eq {} || ([string is double -strict $wd] && $wd > 0))}
+}
+proc nopick {lines} { set o {} ; foreach l $lines { if {[pickword $l]} { regsub { -pick \S+( -wire \S+)?$} $l {} l } ; lappend o $l } ; return $o }
 proc allpick {lines} { foreach l $lines { if {[string match {xschem select_at *} $l] && ![pickword $l]} { return 0 } } ; return 1 }
 proc place {st nm} { lindex [lsearch -inline -index 0 [dict get $st devs] $nm] 1 }
 # The wires on V1 went with it 100 to the left: the feed above V1 ends on V1's pin where V1 stands now. Until
