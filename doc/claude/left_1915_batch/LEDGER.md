@@ -8868,3 +8868,99 @@ for the user to overrule.
 - **A wide run a builder made on the join's own commit is the join's wide run**: it is not run twice.
 - **A clock time is read from the clock before it is written.** The host's clock is not the user's; a time
   reckoned from an estimate was wrong on a card.
+
+## The fifth batch, fifth landing: a click on a small device's body picks the device, a move of pins alone says so, and a label on a fed pin leaves no loose wire end (26 December)
+
+Five commits on the head `d7a61429b`, two issues (2396, 2397), each built in a work copy of its own and joined
+in the copy `/home/analog/g15t6`. Both were begun on the other host on 25 December and stopped there at
+checkpoints; at 22:20 the work came back to the machine of the earlier landings, where each item was
+finished, read, repaired and read again. The user's words for the night (25 December 22:31): "full-regression
+on this PC - go ahead if it's started before 6:30 AM." At 22:59 the user passed on that a whole regression
+here uses about two of twenty processors and asked: "See if below information from conversation with another
+session is useful in reducing cycle-time in full-regression runs. Choose a low risk approach for a start".
+The driver briefs, rules on the readings, joins, gates and lands; every choice made on the way is a card of
+the live page of decisions, for the user to overrule.
+
+- **A click on a small device's body picks the device** (`fd7e9b3a0`, `777476268`; issue 2396). With pin
+  selection on, no click on a bus tap's body took the tap: every place of it lies within reach of a pin. A
+  device whose whole drawn body lies within its pins' reach now yields its body: the middle half of a tap's
+  line picks the tap, nearer an end picks that pin (`pin_yields_to_body()`, `pin_gives_way_to()`,
+  `press_takes_body()`); the dashed outline, the press, the deselect click and the Alt click ask the same
+  rule under the same condition. Limits: a click just off a tap's line on the bus side, zoomed in, still
+  takes the bus; a selection box that starts inside a tap's own box drags the tap; a sheet pin drawn at half
+  its stock size is small too (its body picks the symbol; a wire is still begun from its point), and the
+  reach grows with the snap step; on a locked small device the sentence's first advice cannot be followed.
+- **A move, copy, turn or flip with only pins picked takes nothing up and says one sentence** (the same
+  commits). Such a move marked the sheet changed and moved nothing. `pins_alone_block()` refuses at the
+  START; the sheet is not marked, the selection stays; a move or copy TYPED with a distance is refused the
+  same way, goes into the session log as its comment and lets nothing go, with no error for a script or a
+  log given again. Left for the next batch: Delete and Cut with only a pin selected still say nothing.
+- **A label on a pin where a feed ends leaves no loose wire end when its device is moved** (`33c3e563a`,
+  `402bf1883`, `342c3669a`; issue 2397). The press of `m` ties a moving pin to a net label on it by a short
+  wire; where the label went with the pin that wire stayed with a free end. `label_ride_capture()` marks the
+  labels that may go, and `label_ride_drop_tails()` walks from the place a label left and takes out what the
+  move made and nothing else: it stops at a pin, at a wire another wire still touches and at a free end the
+  user drew, and a wire from before the press is cut only along the feed's own line. A label that comes to
+  the pin from the far end of its feed leaves no leftover either. Limits: with the refusal of net-breaking
+  moves switched off the cure does not act (every move ends as before); a second move 40 up the device's own
+  pin column is refused after a first move as it is from the loaded sheet; with the tidy off a corner move
+  keeps a shorter leftover; a move there and back does not always give the loaded sheet; the far label where
+  the press makes no short wire is open.
+
+### The readings
+
+- **The pick and the pins alone (issue 2396)**: the first builder on the other host (a checkpoint), a
+  finishing builder here (tests and papers only; seven faults built and taken back), a second reader beside
+  it: four findings, one high by the table (the typed move with a distance was refused yet written live into
+  the session log, and `deselect` let the selection go; the tree before did the same and marked the sheet),
+  two medium (a half-size sheet pin and the reach at snap 20, named by nobody; a row blind at two doors), one
+  low. A repair pass of six lines of C, read whole by the driver; the closing read measured each repair
+  itself (eleven typed lines by hand, a replay in a fresh program, its own fault, a real pointer in both
+  trees, eight states of the three settings) and found one wrong figure, in a ruling and not in the tree.
+- **The label on a fed pin (issue 2397)**: the first builder on the other host (two checkpoints), a finishing
+  builder here (the last case cured inside the size allowed, the lists of 8733 single moves and 6816 pairs
+  against the tree before), a second reader: no invalid read or write in five runs under a memory checker;
+  one refusal the tree before did not give (accepted: the first Limit's own), a slanted wire and a join that
+  stayed with the refusal off (cured by the smallest rule: the cure does not act there), a leftover with the
+  tidy off (a Limit and a row), three low. The repair pass also took in the far label, after measuring where
+  the reader had READ that its one line could reach (15,552 grid moves on three programs: only loose
+  leftovers gone). The closing read measured that reach again with 42 scenes of its own, found exactly the
+  ten turned rows of the 2394 suite to differ and nothing else, and nothing high or medium; a papers-only
+  commit took its three low points.
+
+### The join, the whole regression and the landing
+
+- The join at `402bf1883` (four commits) and the papers-only `342c3669a` on it. Two files were joined by
+  hand, both sides kept (the registration lists, the numbers). The sources are the sum of the two items,
+  compared line for line; the lists have no double and no stray entry; the stamps are ok. The two new suites
+  and ten neighbours, in the join copy on the arm with no display and on a private display: 24 of 24 pass.
+- The whole regression, for the first time on this machine in TWO PARTS side by side (a tool another session
+  keeps here: each part is a clone of the commit with a share of the cases, a private /tmp, private display
+  numbers and a private network; the merge needs every case run exactly once). A trial on the landed head
+  `d7a61429b` first (00:57 to 01:49): `GREEN cases=1290 counted_failures=0 skips=1149`, 52.6 minutes; the last
+  run in one piece here took 1 h 54 min for 1282 cases. Then the join's commit `402bf1883` (02:56 to 03:43):
+  `GREEN cases=1294 counted_failures=0 skips=1163`, 47.5 minutes, every case once. Its skip lines are the
+  trial's plus fourteen rows of the two new suites, each naming the arm it runs on. No run in one piece was
+  made: a fault that shows only when one case follows another can be missed by the parts.
+- The landing (26 December, 03:44): `fluid-editing` fast-forwarded from `d7a61429b` to `342c3669a`, five
+  commits; then `make`, rc 0, `make -q -C src` 0, no `./configure` (no build file changed). The program has
+  the size of the gated copy's. One start off screen: it reports the commit `342c3669a`; the two new suites
+  pass there on a private display (141 and 30 checks). No xschem ran from that tree before the build.
+
+### What the driver learned
+
+- **A tool that is still being changed is not a gate.** The first trial in parts started 26 seconds after the
+  tool's keeper had changed it and was stopped after a minute; the second started when the tool had stood
+  unchanged for an hour, none of its keeper's runs was alive, and its whole change had been read.
+- **Stopping a run in parts means stopping its parts by name.** The outer unit's stop left both parts
+  running; nothing is removed before no process has its working folder in a clone.
+- **`skips=` of a run in parts is compared by the NAMES of the rows.** One suite runs in every part, so the
+  count is higher than in one piece with no row lost.
+- **A part that sees one group cannot give a file a second one.** The two suites that do it run in one more
+  part outside the private view; a red there was the view's, not the tree's.
+- **The gate may start beside the closing read**, because it tests a commit: a clean read lands at once, and
+  a read that asks for a change costs one more run of 50 minutes instead of 45 minutes of waiting each time.
+- **A line that widens a rule is measured where a reader READ that it can reach**, before it stays: the
+  builder's own lists were clean, and the reach the reader named was a wire the user drew.
+- **The session that keeps the simulator is told before a whole run and after it.** The trial ran without
+  that word and the simulator was replaced under it; no row went red, and the gate was announced.
