@@ -2371,11 +2371,42 @@ static int endpoint_near(double ax, double ay, double bx, double by, double tol)
  * straight line through (px,py). A perpendicular arm (real L-corner) or a lone wire
  * end (true endpoint connection) has no such partner and is still grabbed to follow.
  * The caller only acts on this when connect_by_kissing is armed (so a stub replaces the
- * skipped grab and connectivity is preserved). */
+ * skipped grab and connectivity is preserved).
+ *
+ * issue 2393: A RUN THAT MOVES WHOLE IS NOT A RUN THAT STAYS. The rule above is for a wire that
+ * stays where it is while the pin leaves it. Where BOTH arms end on a pin of something that
+ * moves too (the ties along a device's own pin column: three pins in a line, a wire from each to
+ * the next), neither arm stays: each is carried at its far end by that pin. Left ungrabbed here,
+ * the two ties were held at the middle pin's OLD place and stretched from there, and a move
+ * along the column laid one of them over the new places of the device's other pins, a short
+ * between their nets (refused at the END; made, with the refusal off). Such a run is grabbed at
+ * this pin like any wire end, so the ties ride with the device as they are. A run with one arm
+ * that stays (the feed goes on in the column's line to something that does not move) is the tap
+ * of the rule above, as before. Only with fluid_editing on: there the exit-stub pass leaves a
+ * leg that ends on a moving pin of its own net alone (insert_exit_stubs() in move.c); with it
+ * off that pass drags the corner at such a pin, as it always did, and a tie grabbed whole there
+ * would be pulled off the middle pin, where the tap's short wire kept the pin on its net. */
+static int point_on_selected_inst_pin(double x, double y, double tol)
+{
+  int j, r, rects, inst;
+  double qx, qy;
+  for(j = 0; j < xctx->lastsel; ++j) {
+    if(xctx->sel_array[j].type != ELEMENT) continue;
+    inst = xctx->sel_array[j].n;
+    if(xctx->inst[inst].ptr < 0) continue;
+    rects = (xctx->inst[inst].ptr + xctx->sym)->rects[PINLAYER];
+    for(r = 0; r < rects; r++) {
+      get_inst_pin_coord(inst, r, &qx, &qy);
+      if(endpoint_near(qx, qy, x, y, tol)) return 1;
+    }
+  }
+  return 0;
+}
+
 static int wire_through_tap_arm(int i, double px, double py, double tol)
 {
   double ix, iy, jx, jy, cross, dot;
-  int j, sqx, sqy;
+  int j, sqx, sqy, imoves;
   Wireentry *wptr;
   /* direction from the tap toward wire i's FAR endpoint */
   if(endpoint_near(xctx->wire[i].x1, xctx->wire[i].y1, px, py, tol)) {
@@ -2384,6 +2415,7 @@ static int wire_through_tap_arm(int i, double px, double py, double tol)
     ix = xctx->wire[i].x1 - px; iy = xctx->wire[i].y1 - py;
   }
   if(ix == 0 && iy == 0) return 0; /* degenerate zero-length wire */
+  imoves = -1;
   get_square(px, py, &sqx, &sqy);
   for(wptr = xctx->wire_spatial_table[sqx][sqy]; wptr; wptr = wptr->next) {
     j = wptr->n;
@@ -2400,7 +2432,11 @@ static int wire_through_tap_arm(int i, double px, double py, double tol)
                                      * must NOT be compared to the length tol; split points
                                      * sit on exact grid-aligned coords -> cross is 0. */
     dot   = ix * jx + iy * jy;      /* <0  => opposite sense */
-    if(cross == 0 && dot < 0) return 1; /* straight run through pin */
+    if(cross == 0 && dot < 0) {         /* straight run through pin */
+      if(imoves < 0) imoves = tclgetboolvar("fluid_editing") && point_on_selected_inst_pin(px + ix, py + iy, tol);
+      if(imoves && point_on_selected_inst_pin(px + jx, py + jy, tol)) continue;   /* it moves whole */
+      return 1;
+    }
   }
   return 0;
 }

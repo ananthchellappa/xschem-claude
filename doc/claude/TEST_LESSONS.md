@@ -3703,6 +3703,45 @@ on the socket was empty too.
   first move's copper**, which is a connection the user's own move makes and is accepted with
   the refusal on: such a row asks "made, nothing slanted", not "the nets as before" (row
   `B2393-P3`).
+* **A row about wires does not read where a label that was NOT picked stands.** Whether a move
+  carries such a label is another rule's (issue 2394 changes it), so a row that listed every
+  instance's place went red when the two were joined. Read the label's NET where the label
+  matters: a wire that has its name only from that label proves by the pins' nets that the
+  label is still on it (row `B2393-P4`).
+* **A join of two nets that hold only labels does not show in the pins' nets.** A fixture for
+  "the new copper lands on another net" puts a device on that net, or the row reads the move's
+  verdict with the refusal on (it counts labels) and asks that the sheet with the refusal off
+  is the same sheet (rows `B2393-Q1`, `B2393-Q2`).
+* **The device that makes a net visible stands clear of the rows the move lays wires on.** A
+  capacitor put on the comb of row `B2393-Q3` so that its net column could see a join stood
+  first with its body across the feed's row: the outward search will not go through a device
+  that stays, the row's answers changed, and the row was red for the fixture, not for the code.
+  Put it on the far side of the other net's copper and run the row before trusting it.
+* **A sheet of the tree can hold two instances of one name.** `xschem_library/examples/nand2.sch`
+  has two transistors named `m1`. A probe that reads nets by instance name
+  (`xschem instance_nodemap m1`) answers for the first of them for both, so a line like "pin s
+  of m1 changed its net" can be about the other device. Key pins by instance NUMBER and place,
+  and read the move's own `pchg:` trace lines (place and net) when the two disagree.
+* **With `fluid_editing` off a row sets the two variables after `sheet`** (the suite's `user`
+  puts them back at every sheet): `set ::fluid_editing 0 ; set ::wire_exit_stub 1`, then
+  `user` again before the next group (row `B2393-G1`).
+* **Two moves in a row with the selection KEPT are another road than two picks.** `mv` of
+  most suites unselects after each move; what the first move leaves selected (a stem that was
+  cut: which piece keeps the record) only shows when the second `xschem move_objects` follows
+  with nothing between (row `B2393-S1`). A first move the plain form refuses is counted, not
+  read as a second move that was not made.
+* **`touch(x1,y1,x2,y2,xa,ya)` with a first segment of no length** answers yes for every point
+  with the segment's row: "is this point on that wire" is asked with the stored (ordered) wire
+  first and the point last.
+* **A row about a move with the wires is run with both forms of the move, the user's first.**
+  `xschem move_objects dx dy kissing stretch` (the key `m`) may add a wire at a touching pin,
+  so the END counts a pin that leaves its net as a refusal where the plain `stretch` lets the
+  move through and lays it another way. A fault of the exit-stub pass that slid a feed off a
+  pin of its own net was green in every row that used the plain form only and red with the
+  user's form (rows `B2393-O1`, `B2393-O2`).
+* **"The next move is refused now" compares two sheets when each binary moved its own.** The
+  first move leaves a different sheet on each binary; give both the SAME sheet (save the one,
+  load it in the other) before calling the second move's refusal a fault of the newer one.
 
 ## 5. Registration, gates and flakes
 

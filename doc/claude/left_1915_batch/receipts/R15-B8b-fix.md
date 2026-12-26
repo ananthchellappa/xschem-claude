@@ -1,8 +1,11 @@
 # R15-B8b: the exit stub of a device moved with its wires leaves no slanted wire (issue 2393)
 
-Function changed: `insert_exit_stubs()` (`src/move.c`). Function added: `fluid_wire_rode_whole()`
-(`src/move.c`, static, beside `fluid_wire_is_users()`), with the constant `EXIT_STUB_RUN_MAX`.
-No Tcl proc is changed; no Tcl variable is newly read by C.
+Function changed: `insert_exit_stubs()` (`src/move.c`). Functions added: `fluid_wire_rode_whole()`
+(`src/move.c`, static, beside `fluid_wire_is_users()`), `exit_stub_point_on_foreign()`,
+`exit_stub_pin_on_piece()`, `exit_stub_drag_corner()` (static, above the pass), with the constants
+`EXIT_STUB_RUN_MAX` and `EXIT_STUB_CUT_MAX`. No Tcl proc is changed; `insert_exit_stubs()` newly reads
+`fluid_enforce_invariants`, a variable `src/move.c` already read (it is in `fluid_case::vars`).
+The last section, "What the second commit changed", says what its title says.
 
 Base: `396cca1f1`.
 
@@ -42,8 +45,8 @@ goes, reaches. Then:
 - only wires across the normal (the bare joint of issue 2390): decline, as before;
 - a wire across the normal and `reach` at least one grid (a T with a stem): the search for a
   clean row stops at `reach`; the leg is slid ALONE; the stem is shortened to the piece
-  between the far end and the leg's new end, and the piece beyond is stored as a new wire
-  with the stem's attributes. Where the stem's far end is the leg's new end nothing is cut;
+  beyond the leg's new end (it keeps the stem's record), and the short piece between the far
+  end and the leg's new end is stored as a new wire with the stem's attributes. Where the stem's far end is the leg's new end nothing is cut;
 - a wire across the normal and no such stem: decline, with a trace line of its own;
 - no wire across the normal: the old drag of every end at the corner.
 
@@ -54,7 +57,8 @@ above and the pieces are slid together. Where the far end cannot be taken along 
 device that stays, no other wire there, a wire across the normal with no stem) the run's last
 piece is cut one grid beyond the last moving pin: the part beyond the cut keeps the wire's
 record and its place, the part up to the cut is a new wire on the run's new line, and a piece
-one slide long ties the two. Where the last piece is no longer than a grid, the piece ties the
+one slide long ties the two (the place of the cut and the length of the slide are searched:
+"What the second commit changed"). Where the last piece is no longer than a grid, the piece ties the
 far end itself. `fluid_leg_was_landed()` (issues 1823, 1824) is asked for the leg and for each
 piece of its run.
 
@@ -325,9 +329,10 @@ the designer's own screen.
 
 ## What is left
 
-- The four items of the issue's section `Open`, and its Limits (a pin of a moving device that
+- The five items of the issue's section `Open`, and its Limits (a pin of a moving device that
   is on the feed's own net in the middle of a run; a T with nothing to land on gets no stub;
-  the pieces of a slid run stay pieces; the far piece of a cut stem is not selected).
+  the pieces of a slid run stay pieces; the short piece of a cut stem is not selected; a feed
+  across more than eight moving pins; no clean place for the cut and the tie).
 - The 11 steps of a pin on a through wire, and the label at a feed's far end: another item's.
 - The seven imported sheets on which a move ends the program: another item's; never started
   here, so nothing above is measured on them.
@@ -335,3 +340,266 @@ the designer's own screen.
   own (they repeat `P4`, `T1` and `P1` by another road).
 - No whole regression was run for this commit (the batch runs it once, after the join).
 - A look on the designer's own screen is not recorded in the ledger by this commit.
+
+## The repair, part one
+
+The repair of the first commit is ONE commit on top of it; it was built in three parts, kept
+here in the order they were made. Where a part below says "the second commit" or "the third
+commit" it means that part: the commits of the parts were joined into the one.
+
+What was wrong in the first commit, and what the second commit does about it. The
+sections above describe the first commit except where they point here; the issue file and
+`doc/claude/WIRING.md` hold the last state. Measured on another machine than the figures
+above (another compiler; BEFORE is the base `396cca1f1` built there), and with the move as
+the Cadence key `m` makes it, `xschem move_objects dx dy kissing stretch` (it also arms the
+short wires at touching pins), FIRST, the plain `stretch` second.
+
+**What was wrong.** (1) The cut of a run and its tie piece were laid without asking what
+stands there: the guards were asked the stub and the slid line's two ends only. A wire of
+another net through the cut point, a wire end or a label where the slid cut lands, a wire
+through the slid place of the crossed pin: the move was refused where the base made it (with
+one slanted wire), and with `fluid_enforce_invariants` 0 the two nets were joined (a tie six
+grids long lay along the other net's wire). (2) A feed across nine moving pins was slid off
+eight and left on the ninth. (3) With a stem picked together with the device, the stem's
+record stayed on the short piece at the old joint: the next move of the same selection left
+the long piece behind.
+
+**What changed** (`insert_exit_stubs()`; three helpers above it):
+- per distance of the outward search, for a run: each piece end at the slid place of a
+  moving pin is asked for a wire of another net label through it
+  (`exit_stub_point_on_foreign()`); the slid line for a pin of any instance
+  (`exit_stub_pin_on_piece()`); the tie for a wire of another label that ends on it or goes
+  through one of its ends (the cut point is one) and for a pin beyond its start. A place that
+  is not clean is not taken: the cut is tried further along the last piece
+  (`EXIT_STUB_CUT_MAX` places, short of the piece's far end, never through a device that
+  stays), then the next distance;
+- a run of more pieces than `run[]` holds: nothing is slid at that pin;
+- with `fluid_enforce_invariants` 0, at both of these declines the leg alone is slid the way
+  the base slides it (`exit_stub_drag_corner()`), so that no pin stays on the feed's net that
+  the base took off it;
+- the piece of a cut stem BEYOND the leg's new end keeps the stem's record;
+- the comment that called a short onto other copper "the only failure mode ... exactly what
+  the foreign-lab guard rejects" says what is asked and what is not.
+
+**Rows added**: `Q1` (seven arrangements with other copper, a label or a wire end where the
+cut and the tie would land: made, straight, nets kept, all four ways alike), `Q2` (no clean
+place: refused with the refusal on, the base's wires with it off), `L1` (eight pins, nine
+pins), `S1` (the move again on what is still selected). **Rows changed**: `P4` no longer reads
+where the wire label stands (a label that was not picked may or may not be carried: issue
+2394's rule; the wire has its net name only from that label, so the nets prove it is on the
+wire); `K1`, `K2` wait for the thing they expect with a bound before each read of the sheet
+and list what did not come in time.
+
+**Faults put in** (one edit each of a copy of `src/move.c`, built beside the tree):
+
+| | the fault | rows red |
+|---|---|---|
+| m0 | none | none (32 with no display, 35 on the display arm) |
+| mq1 | the tie piece is not asked what it lands on | Q1 |
+| mq2 | the piece ends at the slid places of the moving pins are not asked | Q1 |
+| mq3 | no pin is asked on the new line of a slid run | Q1 |
+| mq4 | the cut is tried one grid beyond the pin only | Q1 |
+| mq5 | with the refusal off a run with no clean place stays on the pin | Q2 |
+| ml1 | a run beyond the limit is slid in part | L1 |
+| ml2 | beyond the limit nothing is slid with the refusal off either | L1 |
+| ms1 | the short piece of a cut stem keeps the stem's record | S1 |
+| mk1 | the stem is not cut (display arm too) | T1 T2 T9 T10 T11 T12 N1 P2 S1 W3, and K1 |
+| mk2 | the run is not followed over a moving pin (display arm too) | P1 P2 P3 P4 Q1 Q2 L1 S1 X1 E1, and P4b K2 |
+
+The suite on the base's binary: 25 rows red of 32 with no display, 28 of 35 on the display arm
+(the four new rows among them); on the first commit's binary the four new rows are red and
+the other 28 pass.
+
+**Measured, the base against the second commit, the move as `m` makes it:**
+- arrangements by hand (foreign copper where the cut and the tie land; the
+  run at eight pins and beyond; a T with something at the leg's new end), `autotrim_wires`
+  on and off, the refusal on and off: no two nets joined, no pin off its net, no slanted wire
+  that the base does not leave; ONE move the base makes is refused (the arrangement of row
+  `Q2`, the issue's Limits);
+- one move on the tree's own sheets (8733 steps, the seven imported sheets left out): a move
+  that leaves MORE slanted wires than the loaded sheet has: 165 steps on the base, 0 now; a
+  move the base makes and this one refuses: 1 (`switch_level_sim.sch`, the whole sheet moved
+  down and right while armed for touching pins: selected labels on pins stay behind, the
+  issue's Open 3); netlists that differ: 0; undo figures equal;
+- two moves in a row on 30 sheets (591 second moves): second moves the base makes and this
+  one refuses: 5, the same 5 on the first commit's binary. In each the base's first move
+  left a slanted wire. Two (`test_ac.sch`, `test_ac_xyce.sch`: instance 7 left 50, then up
+  40) are refused by the base too when it is given the straight sheet. Three
+  (`comp_65nm.sch` and `comp3.sch`: instance 33 down 10, then up 40; `opamp_65nm.sch`:
+  instance 0 up 10, then up 40) the base MAKES from the same straight sheet: there the run is
+  slid off a pin of the moved device itself that is on the feed's own net, the pin leaves its
+  net and the move is refused (the issue's Limit on such a pin: it is not always "made").
+  Not cured here; the cure is to end the run at a moving pin that was on the fed pin's net at
+  the start (the START partition knows it);
+- the move again with the selection kept (180 sequences, each form): no second move refused
+  that the base makes, no slanted wire after the second move (the base: 56), no net changed.
+
+
+**Runs on the last state** (each through `tests/headless/run_suites.sh`, a private display):
+the suite ALL PASS with no display (32 checks; two `skip:` lines name `P4b`, `K1`, `K2`), on
+the display arm (35) and with the log on (35), and on the display arm in a used test home
+after `test_move_landing_1822_1824` and `test_f3_command_options_2390`; those two and
+`test_fluid_capture_1817` pass on the three arms; the suites of
+`tests/headless/wireedit/` by their runner: `WIREEDIT: ALL PASS`; the move family (65 more
+suites): 43 pass and 21 skip themselves with no display, 63 pass and 1 skips itself on the
+display arm and with the log on; ONE is red on all three arms, `test_start_line_print_exit_code_2190`
+(rows about a PDF print that wrote its file: the conversion to PDF does not end well on the
+machine these runs were made on), and it is red in the same rows in the base's own tree
+there; the six fences pass on both arms. No whole regression was run.
+
+## The repair, part two
+
+**What was wrong.** A feed that ends on a moving pin of its OWN net and goes on beyond it (the
+bulk of a transistor tied to its source by a wire that goes on; two moved devices on one net)
+was followed over that pin like a feed laid across a foreign pin, and slid off it. The move's
+own check then saw that pin leave its net. With the plain form of the move the END laid the
+move again another way; with the user's form (`m`, `kissing stretch`, which may add a wire
+at a touching pin) it refused the move. Three second moves over the tree's sheets that the
+base makes were refused so: comp_65nm.sch and comp3.sch (instance 33 down 10, then 40 up) and
+opamp_65nm.sch (instance 0 up 10, then 40 up).
+
+**What changed** (`insert_exit_stubs()`, `exit_stub_start_net()` in `src/move.c`). The pass
+reads the net each pin had when the move began (the START snapshot's names). A moving pin
+that was on the fed pin's net ends the run, and nothing is pulled off it, as nothing is
+pulled off the pin of a device that stays: with no run before it the pass lays nothing at
+that pin, with a run before it the run is tied there. The trace says `DECLINE ... the leg's
+far end is on a moving pin of the leg's own net; nothing is pulled off it`.
+
+**Rows.** `O1` (another pin of the moved device itself: 40 down, 40 up, then the device again
+four ways), `O2` (the chain of row `P5` with the user's form and the next move), each with
+the user's form first and the plain one second, the refusal on and off; `Q3` (the cut is laid
+at the sixth place along the feed where the first five are taken, and nothing is laid where
+six are).
+
+**Faults put in** (binaries built beside the tree; the suite with no display, 35 checks green
+on the source as it is, 38 with a display):
+
+| fault | red rows |
+|---|---|
+| the run is followed beyond a moving pin of the feed's own net | `O1` `O2` |
+| the run ends there, but the corner at that pin is pulled off it | `O1` |
+| the cut is tried at five places | `Q3` |
+| the cut is tried at seven places | `Q3` |
+| `src/move.c` of the commit before this one | `O1` `O2` (both arms) |
+
+**Measured** (the base against this commit; the user's settings; this machine).
+Two moves in a row over the tree's sheets, the user's form (6816 steps, 198 sheets): first
+move made 6176 and 6180, second move made 6312 and 6316; a second move the base makes and
+this commit refuses: none; refused by the base and made now: 4 (cmos_inv.sch); steps with a
+new slanted wire after both moves: 183 and 37, each of the 37 a step where the base has one
+too (logic_test.sch, rom2_ctrl.sch, test.sch); the netlist's text differs in 8 steps
+(xTAG-ucont.sch), the circuit in none (the pins grouped by net, automatic names left out).
+The shorter probe that moves the same device again (591 second moves): the user's form 525
+and 525 made, the three second moves named above made now with nothing slanted and the nets
+kept, two refused that the base makes (test_ac_xyce.sch, test_ac.sch: Limits); the plain form
+521 and 524, one refused (LD2QHDX4stef.sch: Limits).
+One move (8733 steps), "made" read as "the moved sheet is not the sheet one undo gives". The
+user's form: made 8071 and 8073; steps with more slanted wires than the loaded sheet 165 and
+0; made by the base and refused now: 1 (switch_level_sim.sch, the whole sheet armed for
+touching pins, as before this commit); refused by the base and made now: 3 (cmos_inv.sch
+twice, the circuit as loaded; xTAG-ucont.sch, below). The plain form: made 8177 and 8192;
+more slanted 176 and 11 (the eleven of a pin ON a through wire); refused now: none; made now:
+15 (the four of before; bandgap.sch twice, cmos_inv.sch twice, test_nmos_sizes.sch, the
+circuit as loaded in these five; xTAG-ucont.sch six times, below).
+The counts of moves "made" earlier in this receipt were read from the probe's own field,
+which compares with the file's bytes and says "made" for a refused move on a sheet whose
+load-and-save differs from its file; by the reading above the commit before this one stood
+at 8071 and 8070 (the user's form) and 8177 and 8181 (the plain form), the same steps named.
+The first-move counts of the two-move probe are of that field too; its second-move counts
+compare with the sheet after the first move and are not affected.
+Two things seen in these runs are in the issue's Limits: xTAG-ucont.sch, U1 50 to the left
+(made now; two pins that were on no net are on GND and V3_3 by a landing the move's own
+check accepts, in the base's trace too), and, plain form only, U2 of that sheet moved five
+ways (made now; the label on its pin WP stays behind).
+
+**Runs on the last state** (each through `tests/headless/run_suites.sh`, a private display,
+the temporary folder under `/var/tmp`): the suite ALL PASS with no display (35 checks), on
+the display arm (38) and with the log on (38), and on the display arm in a used test home;
+the three nearest suites pass on the three arms; `WIREEDIT: ALL PASS`; the move family (65
+more suites): 44 pass and 21 skip themselves with no display, 64 pass and 1 skips itself on
+the display arm and with the log on; none is red. `test_start_line_print_exit_code_2190`,
+red in the runs of the section above, passes with the temporary folder under `/var/tmp` (the
+machine lets the PDF converter write only there); it was not a fault of a tree. The six
+fences pass on both arms. No whole regression was run.
+
+## The repair, part three
+
+**What was wrong after part two.**
+1. *A device with ties along its pin column lost its second move.* A device with five pins in a
+   column, the third, fourth and fifth tied by two wires along the column and fed on down the
+   column, moved 40 to the left and then 40 down with the user's key `m`: the second move was
+   refused, and with the refusal off two labelled nets became one. The tree before made both
+   moves. Part two had stopped sliding a feed off a moving pin of its own net, so the ties now
+   stayed in the pin column; the cause of the refusal is older and sat in the grab of the move:
+   at the middle pin the two ties are a straight run through the pin, and the grab left them
+   alone as it leaves a bus that a pin taps (`wire_through_tap_arm()`, `select.c`). They were
+   held at the middle pin's old place and stretched from there.
+2. *The pass's own cut and tie could join two nets or free a pin.* On nand2.sch (the lower
+   transistor moved 70 down, the refusal off) the short wire that the bulk pin gets back to the
+   label standing on it was laid along the drain's feed; the pass took the two for the bulk's
+   run, cut and tied it, and the label's net ended on the upper transistor's source with the
+   drain off its feed. On an arrangement of three resistors the own wire of a crossed pin was
+   taken for the stem of a T, cut, and the next device was then slid off its net.
+3. *With `fluid_editing` off and the Options toggle `wire_exit_stub` on* the new run, cut and
+   declines were live with no net names to read and nothing behind them to refuse: a made move
+   took a pin off its net or left one on the feed.
+
+**What part three does.** (1) A run whose two arms both end on pins of what moves is grabbed at
+the middle pin like any wire end (`point_on_selected_inst_pin()`), with `fluid_editing` on. (2)
+A run is tied only where no pin of another net stands on its last piece beyond the last crossed
+pin (`exit_stub_other_net_pin_on()`), and a T whose far end lies on a moving pin of another net
+is not slid onto; in both nothing is slid, the move is refused, and with the refusal off the
+corner is dragged as it always was. (3) With `fluid_editing` off the pass, and the grab, are
+the ones they were.
+
+**Why the cause and not the tree before's wires.** The tree before laid such ties outside the
+column, a stub at each pin. It got there by accident: its stub pulled the next pin off its net,
+both of its attempts were given up, and its last resort laid the ties. Copying that would have
+meant a pass that fails on purpose or a re-lay of its own at every tied pin, which changes the
+straight feed of rows `O1` and `O2`. The cure of the cause leaves those as they are.
+
+**Rows.** `O3`, `Q4`, `Q5`, `G1` new; `Q3`'s comb carries a capacitor, so that a join of the
+feed with the comb shows in the pins' nets. The suite: 39 checks with no display, 42 on a
+private display. On the binary of part two the four new rows are red and no other. A fault put
+in for each (one object and one link beside the tree): the middle pin's run left ungrabbed:
+`O3` red alone; the run that is another net's wire tied again: `Q4` alone; the T on a pin of
+another net slid onto again: `Q5` alone; the branch for `fluid_editing` off never taken: `G1`
+alone; the questions for another net's copper on the slid line and the tie both off: `Q1`,
+`Q2`, `Q3`, and `Q3`'s net column is 0 with the refusal off (it stayed 1 before the capacitor).
+`G2` came last, with the grab's rule put behind `fluid_editing`: the wider probe of the toggle
+path (below) showed the grab's rule alone taking the middle pin off its net there.
+
+**Measured** (the user's key file and settings unless said; the tree before and part two from
+records taken earlier on this machine with the same probes; seven sheets that die in every tree
+by an older cause are left out of the whole lists, as before).
+
+| what | the tree before | part two | now |
+|---|---|---|---|
+| single moves, `m`, 8733 steps: made | 8071 | 8073 | 8073 |
+| ... made before, refused now | | | 1: switch_level_sim.sch, the whole sheet |
+| ... end with more slanted wires than loaded | 165 | 0 | 0 |
+| two moves, `m`, 6816 steps: second move made | 6312 | 6316 | 6316 |
+| ... second move made before, refused now | | | 0 |
+| the same device again, `m`, 445 tries: second move made | 386 | 385 | 385 |
+| ... made before, refused now | | 10 | 10 (the ten of the issue's Limits) |
+| single moves, plain form: made | 8177 | 8192 | 8192 |
+| two moves, plain form: second move made | 6390 | 6404 | 6404 |
+| ... made before, refused now | | 1 | 1: xnor.sch (Limits) |
+
+- The device with two ties (the sheet of row `O3`), with a real pointer and the key `m` on a
+  private display: 40 left made, 40 down made, nothing slanted, every pin on its net, two `u`
+  give the sheet back; the same with `fluid_enforce_invariants` 0.
+- With `fluid_enforce_invariants` 0, single moves by `m`: steps where the tree before keeps
+  every pin on its net and this one does not: 1, the whole sheet of switch_level_sim.sch; the
+  step on nand2.sch is not among them any more. Two moves: 0.
+- **What the two new guards cost with `fluid_enforce_invariants` 0.** Where a guard finds the
+  run to be another net's wire, the corner is dragged as the tree before drags it, and a
+  slanted wire is back. Single moves that end with more slanted wires than the loaded sheet
+  has: the tree before 314, part two 0, now 117. In 116 of them no tree keeps the pins on their
+  nets (they are moves that every tree refuses with the refusal on); in 30 of them the tree
+  before itself ends with no slanted wire. With the refusal on the count is 0.
+- The toggle alone (`fluid_editing` off, `wire_exit_stub` on): 4160 lines of moves on small
+  sheets with ties and feeds along a pin column, and the 8 lines of row `G1`'s sheets: equal to
+  the tree before's record line for line, wires included.
+- A sheet the probes could not use as its own witness: nand2.sch holds two instances named
+  `m1`; a probe that asks nets by instance name answers for the first.

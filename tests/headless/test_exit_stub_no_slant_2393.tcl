@@ -13,6 +13,12 @@
 #      at the feed's other end, with the refusal of a move that changes nets on and off
 #   P  the feed of one moved device laid across the pin of another moved device (the pair of row S6
 #      of test_move_landing_1822_1824), and across the other pins of the moved device itself
+#   O  a pin of the moved device itself, or of another moved device, that is on the feed's own net:
+#      the feed is not slid off it
+#   Q  other copper, a label or a wire's end where the cut of such a feed and its tie would land:
+#      the next clean place is taken, and where there is none nothing is laid; the last place tried
+#   L  a feed across many moving pins: as many as the pass follows, and one more
+#   S  the move again on what is still selected, with nothing between the two moves
 #   W  a rigid move: the whole sheet, or a pin with all the copper the pass would bend, selected
 #      and moved; and the selections that leave such copper behind, which get the stub as before
 #   X  what the trace of the move says of each case
@@ -353,19 +359,266 @@ group P {
         sheet $OWN $trim 1
         set n0 [nets]
         pick x1 ; mv 0 -40
-        lappend a [list $n0 [places] [slanted] [nets] [wires]]
+        # the wire label was not picked: whether the move carries it is not this row's; that it is still on
+        # its wire shows in the nets (the wire is D1 only by that label)
+        lappend a [list $n0 [lsearch -all -inline -not [places] lw@*] [slanted] [nets] [wires]]
         # with the log on, the Command window also shows the commands as they are logged: only the move's own lines
         lappend said [lmap l $::TOLD { if {![string match {move *} $l]} continue ; string range $l 0 60 }]
     }
     file delete $SYM
-    check "B2393-P4 THE FEED LAID ACROSS THE OTHER PINS OF THE MOVED DEVICE ITSELF: a device with three pins in a column, a wire from the top one to the pin of a resistor that stays, a wire label on that wire's middle (so that the wire is not moved whole), labels standing on the two pins below; the device two pin steps up, so that the stretched feed runs up the column over its two other pins: the move is made; the whole run is slid off the column with one stub at the fed pin and the feed's corner taken along; nothing slanted; the fed pin on its net. The two pins whose labels stayed behind are on no label's net any more: a move with the wires adds no wire (`autotrim_wires` on, then off: the nets before; where things stand; slanted wires; the nets after; the wires)" \
-        $a {{{x1.D=D1 x1.CK=CK x1.RST=RST R9.P=D1 R9.M=A} {x1@300,-40 lw@190,-60 R9@70,-20 la@0,-20 lck@200,0 lr@200,20} {} {x1.D=D1 x1.CK=~1 x1.RST=~2 R9.P=D1 R9.M=A} {0,-20-40,-20 100,-20-190,-20 190,-40-190,-20 190,-60-190,-40 190,-60-200,-60}} {{x1.D=D1 x1.CK=CK x1.RST=RST R9.P=D1 R9.M=A} {x1@300,-40 lw@190,-60 R9@70,-20 la@0,-20 lck@200,0 lr@200,20} {} {x1.D=D1 x1.CK=~1 x1.RST=~2 R9.P=D1 R9.M=A} {0,-20-40,-20 100,-20-190,-20 190,-60-190,-20 190,-60-200,-60}}}
+    check "B2393-P4 THE FEED LAID ACROSS THE OTHER PINS OF THE MOVED DEVICE ITSELF: a device with three pins in a column, a wire from the top one to the pin of a resistor that stays, a wire label on that wire's middle (so that the wire is not moved whole), labels standing on the two pins below; the device two pin steps up, so that the stretched feed runs up the column over its two other pins: the move is made; the whole run is slid off the column with one stub at the fed pin and the feed's corner taken along; nothing slanted; the fed pin on its net, which the wire has only from its label (where that label stands is not read). The two pins whose labels stayed behind are on no label's net any more: a move with the wires adds no wire (`autotrim_wires` on, then off: the nets before; where things stand; slanted wires; the nets after; the wires)" \
+        $a {{{x1.D=D1 x1.CK=CK x1.RST=RST R9.P=D1 R9.M=A} {x1@300,-40 R9@70,-20 la@0,-20 lck@200,0 lr@200,20} {} {x1.D=D1 x1.CK=~1 x1.RST=~2 R9.P=D1 R9.M=A} {0,-20-40,-20 100,-20-190,-20 190,-40-190,-20 190,-60-190,-40 190,-60-200,-60}} {{x1.D=D1 x1.CK=CK x1.RST=RST R9.P=D1 R9.M=A} {x1@300,-40 R9@70,-20 la@0,-20 lck@200,0 lr@200,20} {} {x1.D=D1 x1.CK=~1 x1.RST=~2 R9.P=D1 R9.M=A} {0,-20-40,-20 100,-20-190,-20 190,-60-190,-20 190,-60-200,-60}}}
     if {$GUI} {
         check "B2393-P4b ... AND THE MOVE SAYS SO in the Command window, as every move that leaves a pin on another net does (`autotrim_wires` on, then off: the start of each line that begins with `move`)" \
             $said {{{move made, and 2 pins left their nets, the first pin CK of x1}} {{move made, and 2 pins left their nets, the first pin CK of x1}}}
     } else {
         puts "skip: B2393-P4b -- what the move says in the Command window needs a display"
     }
+}
+
+# ── a moving pin of the feed's own net in the leg's line ─────────────────────────────────
+group O {
+    # the device with three pins in a column: CK and RST tied by a wire, RST's wire going on down to a
+    # label that stays; D on a net of its own
+    set SYM [file join $scratch col3.sym]
+    wfile $SYM "v {xschem version=3.4.8RC file_version=1.3}\nG {}\nK {type=subcircuit\nformat=\"@name @pinlist @symname\"\ntemplate=\"name=x1\"}\nV {}\nS {}\nF {}\nE {}\nL 4 -80 -40 80 -40 {}\nL 4 -80 40 80 40 {}\nL 4 -80 -40 -80 40 {}\nL 4 80 -40 80 40 {}\nL 4 -100 -20 -80 -20 {}\nL 4 -100 0 -80 0 {}\nL 4 -100 20 -80 20 {}\nB 5 -102.5 -22.5 -97.5 -17.5 {name=D dir=in}\nB 5 -102.5 -2.5 -97.5 2.5 {name=CK dir=in}\nB 5 -102.5 17.5 -97.5 22.5 {name=RST dir=in}"
+    set TIED "C {$SYM} 300 0 0 0 {name=x1}\nN 200 0 200 20 {}\nN 200 20 200 100 {}\nC {devices/lab_pin.sym} 200 100 0 0 {name=la lab=A}\nN 100 -20 200 -20 {}\nC {devices/lab_pin.sym} 100 -20 0 0 {name=ld lab=D1}"
+    # one move, then from the sheet it made the same things picked again and moved each of four ways:
+    # each move's answer (made; slanted wires; the nets those of the sheet as loaded)
+    proc again {text sel dx dy how enforce} {
+        sheet $text 1 $enforce
+        set w0 [wires] ; set p0 [places] ; set n0 [nets]
+        pick {*}$sel ; mv $dx $dy $how
+        set r [list [list [expr {[wires] ne $w0 || [places] ne $p0}] [llength [slanted]] [expr {[nets] eq $n0}]]]
+        foreach {ex ey} {0 -40 40 0 0 40 -40 0} {
+            sheet $text 1 $enforce
+            pick {*}$sel ; mv $dx $dy $how
+            set w1 [wires] ; set p1 [places]
+            pick {*}$sel ; mv $ex $ey $how
+            lappend r [list [expr {[wires] ne $w1 || [places] ne $p1}] [llength [slanted]] [expr {[nets] eq $n0}]]
+        }
+        return $r
+    }
+    set a {}
+    foreach how {{kissing stretch} stretch} {
+        set r {}
+        foreach enforce {1 0} { foreach {dx dy} {0 40 0 -40} { lappend r {*}[again $TIED x1 $dx $dy $how $enforce] } }
+        lappend a [lsort -unique $r]
+    }
+    sheet $TIED 1 1 ; pick x1 ; mv 0 40 {kissing stretch}
+    lappend a [wires]
+    file delete $SYM
+    check "B2393-O1 A PIN OF THE MOVED DEVICE ITSELF THAT IS ON THE FEED'S OWN NET IS NOT SLID OFF: a device whose pins CK and RST are tied by a wire, RST's wire going on in the same line to a label that stays, so that the wire at CK ends on RST and goes on beyond it; the device 40 down, 40 up, and after each the device again four ways; the refusal on and off: every move is MADE, nothing is slanted, every pin is on the net it was on; the feed stays straight through the pin (the user's own form of the move, then the plain one: the answers of all the moves, each kind once: made; slanted wires; nets as loaded. Then the wires after the device was moved 40 down by the user's form)" \
+        $a {{{1 0 1}} {{1 0 1}} {100,-20-100,20 100,20-200,20 200,40-200,60 200,60-200,100}}
+    set a {}
+    foreach how {{kissing stretch} stretch} {
+        set r {}
+        foreach enforce {1 0} { lappend r {*}[again $CHAIN {R1 R2} 0 -40 $how $enforce] }
+        lappend a [lsort -unique $r]
+    }
+    check "B2393-O2 ... NOR A PIN OF ANOTHER MOVED DEVICE THAT IS ON THE FEED'S OWN NET: the chain of row P5 (two resistors whose upper pins are joined by one wire that goes on to a corner), both 40 up, and then both again four ways; the refusal on and off: every move is made, nothing is slanted, every pin is on the net it was on (the user's own form, then the plain one: the answers of all the moves, each kind once)" \
+        $a {{{1 0 1}} {{1 0 1}}}
+    # the device with five pins in a column: c, d and e tied by two wires ALONG the column, e's wire going on
+    # down to a label that stays; b, the pin next to c, on a net of its own
+    set SYM5 [file join $scratch col5.sym]
+    set s "v {xschem version=3.4.8RC file_version=1.3}\nG {}\nK {type=subcircuit\nformat=\"@name @pinlist @symname\"\ntemplate=\"name=x1\"}\nV {}\nS {}\nF {}\nE {}\nL 4 -80 -60 80 -60 {}\nL 4 -80 60 80 60 {}\nL 4 -80 -60 -80 60 {}\nL 4 80 -60 80 60 {}"
+    foreach {pn y} {a -40 b -20 c 0 d 20 e 40} { append s "\nL 4 -100 $y -80 $y {}\nB 5 -102.5 [expr {$y - 2.5}] -97.5 [expr {$y + 2.5}] {name=$pn dir=in}" }
+    wfile $SYM5 $s
+    set TIES "C {$SYM5} 300 0 0 0 {name=x1}\nN 200 40 200 100 {}\nC {devices/lab_pin.sym} 200 100 0 0 {name=la lab=A}\nN 200 20 200 40 {}\nN 200 0 200 20 {}\nN 100 -20 200 -20 {}\nC {devices/lab_pin.sym} 100 -20 0 0 {name=lb lab=B1}"
+    set a {}
+    foreach enforce {1 0} {
+        set r {}
+        foreach {dx dy ex ey} {-40 0 0 40  -40 0 0 -40  -40 0 -40 0  40 0 0 40} {
+            sheet $TIES 1 $enforce ; set n0 [nets]
+            pick x1 ; mv $dx $dy {kissing stretch}
+            set w1 [wires] ; set p1 [places]
+            lappend r [list first [llength [slanted]] [expr {[nets] eq $n0}]]
+            pick x1 ; mv $ex $ey {kissing stretch}
+            lappend r [list [expr {[wires] ne $w1 || [places] ne $p1}] [llength [slanted]] [expr {[nets] eq $n0}]]
+        }
+        lappend a [lsort -unique $r]
+    }
+    sheet $TIES 1 1 ; pick x1 ; mv -40 0 {kissing stretch} ; pick x1 ; mv 0 40 {kissing stretch}
+    lappend a [lsearch -all -inline -regexp [wires] {^160,}]
+    file delete $SYM5
+    check "B2393-O3 A DEVICE WITH TIES ALONG ITS PIN COLUMN IS MOVED SIDEWAYS AND THEN ALONG THE COLUMN: five pins in a column, the third, fourth and fifth tied by two wires along the column, the fifth fed on down the column from a label that stays, the second on a net of its own; by the user's own form the device 40 to the left and then 40 down, 40 up or 40 left again, and 40 to the right and then 40 down; the refusal on and off: every second move is MADE, nothing is slanted after either move, every pin is on the net it was on (the two ties are a run through the middle pin whose arms both end on pins that move: they ride with the device; held at the middle pin's old place, one of them was laid over the new places of the second and third pin, a short). (The refusal on, then off: the answers, each kind once: after the first move slanted wires and nets as loaded; after the second made, slanted wires, nets as loaded. Then the wires in the pin column after 40 left and 40 down)" \
+        $a {{{1 0 1} {first 0 1}} {{1 0 1} {first 0 1}} {160,110-200,110 160,40-160,60 160,60-160,110}}
+}
+
+# ── other copper, a pin or a label where the cut of a run and its tie would land ───────────
+group Q {
+    set PR "C {devices/res.sym} 100 100 2 1 {name=R1 value=1k}\nC {devices/res.sym} 0 100 2 1 {name=R2 value=1k}\nN 0 130 100 130 {}"
+    set PF "$PR\nN 60 70 100 70 {}\nC {devices/lab_pin.sym} 60 70 0 0 {name=la lab=A}"
+    set C8 "N 300 120 300 150 {}\nC {devices/capa.sym} 300 180 0 0 {name=C8 value=1p}"
+    # the four ways of making the move: the user's own form (armed for touching pins) and the plain one, the
+    # refusal on and off; one answer where all four agree
+    proc fourways {text} {
+        set r {}
+        foreach how {{kissing stretch} stretch} { foreach enforce {1 0} {
+            sheet $text 1 $enforce
+            set w0 [wires] ; set p0 [places] ; set n0 [nets]
+            pick R1 R2 ; mv 120 0 $how
+            lappend r [list [expr {[wires] ne $w0 || [places] ne $p0}] [slanted] [expr {[nets] eq $n0}] [wires]]
+        } }
+        expr {[llength [lsort -unique $r]] == 1 ? [lindex $r 0] : [linsert $r 0 DIFFER]}
+    }
+    set a {}
+    foreach {name add} [list \
+      wire_through_the_cut "N 110 20 110 120 {}\nN 110 120 300 120 {}\n$C8" \
+      wire_end_on_the_slid_row "N 110 60 110 120 {}\nN 110 120 300 120 {}\n$C8" \
+      slanted_wire_through_the_cut "N 100 90 120 50 {}\nN 120 50 300 50 {}\nN 300 50 300 150 {}\nC {devices/capa.sym} 300 180 0 0 {name=C8 value=1p}" \
+      slanted_wire_through_the_slid_pin "N 110 80 130 40 {}\nN 130 40 300 40 {}\nN 300 40 300 150 {}\nC {devices/capa.sym} 300 180 0 0 {name=C8 value=1p}" \
+      label_at_the_slid_cut "C {devices/lab_pin.sym} 110 60 0 0 {name=lf lab=F}" \
+      wire_end_at_the_slid_cut "N 40 60 110 60 {}\nC {devices/lab_pin.sym} 40 60 0 0 {name=lf lab=F}" \
+      wire_end_on_the_tie "N 110 20 110 60 {}\nC {devices/lab_pin.sym} 110 20 0 0 {name=lf lab=F}" \
+    ] { lappend a $name [fourways "$PF\n$add"] }
+    check "B2393-Q1 THE CUT OF A RUN AND ITS TIE ARE NOT LAID ON ANOTHER NET: the pair moved 120 to the right, the feed's far end on a label that stays, so the run is cut beyond the other device's pin and tied; and where the first place of the cut (one grid beyond that pin, one grid out) holds copper of another net, a label or a wire's end, the cut is laid at the next clean place: a wire of another net through the cut point, one that ends on the slid row there, a slanted one through the cut point, a slanted one through the slid place of the other device's pin, a label standing where the slid cut would land, a wire's end there, a wire's end on the tie. The user's own form of the move and the plain one, the refusal on and off, all four alike: the move is MADE, no wire is slanted but the one that was drawn so, every pin on the net it was on (each arrangement: made; slanted wires; nets as before; the wires)" \
+        $a {wire_through_the_cut {1 {} 1 {100,60-100,70 100,60-120,60 110,120-300,120 110,20-110,120 120,130-220,130 120,60-220,60 220,60-220,70 300,120-300,150 60,70-100,70}} wire_end_on_the_slid_row {1 {} 1 {100,50-100,70 100,50-120,50 110,120-300,120 110,60-110,120 120,130-220,130 120,50-220,50 220,50-220,70 300,120-300,150 60,70-100,70}} slanted_wire_through_the_cut {1 100,90-120,50 1 {100,60-100,70 100,60-120,60 100,90-120,50 120,130-220,130 120,50-300,50 120,60-220,60 220,60-220,70 300,50-300,150 60,70-100,70}} slanted_wire_through_the_slid_pin {1 110,80-130,40 1 {110,50-110,70 110,50-120,50 110,80-130,40 120,130-220,130 120,50-220,50 130,40-300,40 220,50-220,70 300,40-300,150 60,70-110,70}} label_at_the_slid_cut {1 {} 1 {100,50-100,70 100,50-120,50 120,130-220,130 120,50-220,50 220,50-220,70 60,70-100,70}} wire_end_at_the_slid_cut {1 {} 1 {100,50-100,70 100,50-120,50 120,130-220,130 120,50-220,50 220,50-220,70 40,60-110,60 60,70-100,70}} wire_end_on_the_tie {1 {} 1 {100,50-100,70 100,50-120,50 110,20-110,60 120,130-220,130 120,50-220,50 220,50-220,70 60,70-100,70}}}
+    # a device in the rows the slid run would need and other-net copper on the first row: no clean place
+    set X6 "$PF\nC {devices/capa.sym} 110 20 0 0 {name=C8 value=1p}\nN 100 60 110 60 {}\nN 100 60 100 40 {}\nC {devices/lab_pin.sym} 100 40 0 0 {name=lf lab=F}"
+    set a {}
+    foreach how {{kissing stretch} stretch} { foreach enforce {1 0} {
+        sheet $X6 1 $enforce
+        set w0 [wires] ; set p0 [places] ; set n0 [nets]
+        pick R1 R2 ; mv 120 0 $how
+        lappend a [list [expr {[wires] ne $w0 || [places] ne $p0}] [slanted] [expr {[nets] eq $n0}]]
+    } }
+    check "B2393-Q2 WHERE NO PLACE IS CLEAN THE PASS LAYS NOTHING THERE: the same pair, a wire of another net on the first row out and a device that stays in the rows beyond. With the refusal on the move is REFUSED and the sheet is the sheet of before; with the refusal off the move is made, the feed comes off the other device's pin the way it did before the run was followed (one slanted wire) and no pin is on another net (the user's own form with the refusal on, off; the plain form with it on, off: made; slanted wires; nets as before)" \
+        $a {{0 {} 1} {1 60,70-120,60 1} {0 {} 1} {1 60,70-120,60 1}}
+    # the last place tried: the pair moved 220 to the right, the feed's far end a label 180 beyond the other
+    # device's pin; a comb of another net whose teeth cross the feed at the first places of the cut
+    set PL "$PR\nN 40 70 100 70 {}\nC {devices/lab_pin.sym} 40 70 0 0 {name=la lab=A}"
+    proc comb {xs} {
+        set t "N [lindex $xs 0] 20 250 20 {}\nC {devices/lab_pin.sym} 250 20 0 0 {name=lf lab=F}\nC {devices/capa.sym} 250 -10 0 0 {name=C8 value=1p}"
+        foreach x $xs { append t "\nN $x 20 $x 120 {}" }
+        return $t
+    }
+    set a {}
+    foreach xs {{170 180 190 200 210} {160 170 180 190 200 210}} {
+        set r {}
+        foreach how {{kissing stretch} stretch} { foreach enforce {1 0} {
+            sheet "$PL\n[comb $xs]" 1 $enforce
+            set w0 [wires] ; set p0 [places] ; set n0 [nets]
+            pick R1 R2 ; mv 220 0 $how
+            lappend r [list [expr {[wires] ne $w0 || [places] ne $p0}] [slanted] [expr {[nets] eq $n0}] [lsearch -all -inline -regexp [wires] {^1[0-9]0,[0-9]+-1[0-9]0,70$}]]
+        } }
+        lappend a $r
+    }
+    check "B2393-Q3 THE CUT IS TRIED AT SIX PLACES ALONG THE FEED, A GRID APART, AND NO FURTHER: the pair moved 220 to the right, the feed's far end a label 180 beyond the other device's pin. Wires of another net cross the feed at the first FIVE places of the cut: the cut is laid at the SIXTH (160,70), the move is made, nothing slanted, every pin on its net. They cross it at the first SIX: the seventh is not tried: with the refusal on the move is refused, with it off the feed comes off the pin the way it did before the run was followed (five teeth, then six; each the user's own form with the refusal on, off, then the plain form with it on, off: made; slanted wires; nets as before; the tie piece)" \
+        $a {{{1 {} 1 160,60-160,70} {1 {} 1 160,60-160,70} {1 {} 1 160,60-160,70} {1 {} 1 160,60-160,70}} {{0 {} 1 {}} {1 40,70-220,60 1 {}} {0 {} 1 {}} {1 40,70-220,60 1 {}}}}
+    # a transistor whose bulk pin has its net from a label that stands ON the pin; its drain, the next pin up
+    # the column, fed down the column from a resistor; a second resistor on the bulk's net
+    set KISS "C {devices/nmos4.sym} 270 -190 0 0 {name=M1 model=n w=1 l=1}\nC {devices/lab_pin.sym} 290 -190 0 0 {name=lv lab=VSS}\nC {devices/res.sym} 290 -310 0 0 {name=R1 value=1k}\nN 290 -280 290 -220 {}\nN 290 -160 290 -110 {}\nC {devices/lab_pin.sym} 290 -110 0 0 {name=ls lab=S1}\nC {devices/res.sym} 400 -160 0 0 {name=R2 value=1k}\nC {devices/lab_pin.sym} 400 -190 0 0 {name=lw lab=VSS}"
+    set a {}
+    foreach enforce {1 0} {
+        sheet $KISS 1 $enforce
+        set w0 [wires] ; set p0 [places]
+        pick M1 ; mv 0 70 {kissing stretch}
+        lappend a [list [expr {[wires] ne $w0 || [places] ne $p0}] [llength [slanted]] [nets]]
+    }
+    check "B2393-Q4 A RUN IS TIED ONLY TO COPPER OF THE FED PIN'S OWN NET: a transistor whose bulk has its net from a label standing on the pin, its drain fed down the pin column from a resistor; the transistor 70 down by the user's own form: the short wire that the bulk gets from its label is laid along the drain's feed and across the drain. That run goes on to the resistor's pin, a pin of the drain's net: it is not cut and tied (the tie would join the bulk's label to the resistor by the pass's own copper and take the drain off its feed). With the refusal on the move is refused; with it off the corner is dragged as it always was, one slanted wire, and the resistor on the drain's net is NOT on the bulk's net VSS (the refusal on, then off: made; slanted wires; the nets)" \
+        $a {{0 0 {M1.d=~1 M1.g=~2 M1.s=S1 M1.b=VSS R1.P=~3 R1.M=~1 R2.P=VSS R2.M=~4}} {1 1 {M1.d=~1 M1.g=~2 M1.s=S1 M1.b=~3 R1.P=~4 R1.M=~3 R2.P=VSS R2.M=~5}}}
+    # three resistors: the feed of R1 from a label that stays; R2, whose pin has a wire of its own to a label
+    # of another net, and R3, whose pin is on the feed's net by a label, stand where the feed is laid
+    set OWNW "C {devices/res.sym} 100 100 2 1 {name=R1 value=1k}\nN 60 70 100 70 {}\nC {devices/lab_pin.sym} 60 70 0 0 {name=la lab=A}\nC {devices/res.sym} 40 100 2 1 {name=R2 value=1k}\nN 40 70 40 30 {}\nC {devices/lab_pin.sym} 40 30 0 0 {name=lf lab=F}\nC {devices/res.sym} 20 100 2 1 {name=R3 value=1k}\nC {devices/lab_pin.sym} 20 70 0 0 {name=lq lab=A}"
+    set a {}
+    foreach how {{kissing stretch} stretch} { foreach enforce {1 0} {
+        sheet $OWNW 1 $enforce
+        set w0 [wires] ; set p0 [places]
+        pick R1 R2 R3 ; mv 60 0 $how
+        lappend a [list [expr {[wires] ne $w0 || [places] ne $p0}] [llength [slanted]] [nets]]
+    } }
+    check "B2393-Q5 THE STEM OF A T THAT STANDS ON A PIN OF ANOTHER NET IS NOT CUT: three resistors moved 60 to the right, so that the feed of R1 is laid across the pin of R2, which has a wire of its own to a label of another net F, and on to the pin of R3, which is on the feed's net by a label: R2's own wire is not taken for the stem of a T (the leg slid onto it and the cut left R2's pin with one wire end, the feed's next piece, which was then slid off R3's pin). With the refusal on the move is refused; with it off the corner is dragged as it always was and R3 stays on the feed's net A (the user's own form with the refusal on, then off; the plain form on, then off: made; slanted wires; the nets)" \
+        $a {{0 0 {R1.P=~1 R1.M=A R2.P=~2 R2.M=F R3.P=~3 R3.M=A}} {1 1 {R1.P=~1 R1.M=A R2.P=~2 R2.M=~3 R3.P=~4 R3.M=A}} {0 0 {R1.P=~1 R1.M=A R2.P=~2 R2.M=F R3.P=~3 R3.M=A}} {1 1 {R1.P=~1 R1.M=A R2.P=~2 R2.M=~3 R3.P=~4 R3.M=A}}}
+}
+
+# ── the Options toggle alone: `fluid_editing` off, `wire_exit_stub` on ────────────────────
+group G {
+    # three resistors moved together so that the feed of R1 is laid across the pin of R2 (no net) and on to the
+    # pin of R3 (on the feed's net by a label that stays); then the same with R2's other pin on a net F
+    set PR "C {devices/res.sym} 100 100 2 1 {name=R1 value=1k}\nN 60 70 100 70 {}\nC {devices/lab_pin.sym} 60 70 0 0 {name=la lab=A}"
+    set P4 "$PR\nC {devices/res.sym} 40 100 2 1 {name=R2 value=1k}\nC {devices/res.sym} 20 100 2 1 {name=R3 value=1k}\nC {devices/lab_pin.sym} 20 70 0 0 {name=lq lab=A}"
+    set P4F "$PR\nC {devices/res.sym} 40 100 2 1 {name=R2 value=1k}\nN 40 130 40 160 {}\nC {devices/lab_pin.sym} 40 160 0 0 {name=lf lab=F}\nC {devices/res.sym} 20 100 2 1 {name=R3 value=1k}\nC {devices/lab_pin.sym} 20 70 0 0 {name=lq lab=A}"
+    set a {}
+    foreach text [list $P4 $P4F] {
+        set r {}
+        foreach how {{kissing stretch} stretch} { foreach enforce {1 0} {
+            sheet $text 1 $enforce
+            set ::fluid_editing 0 ; set ::wire_exit_stub 1
+            set w0 [wires] ; set p0 [places] ; set n0 [nets]
+            pick R1 R2 R3 ; mv 60 0 $how
+            lappend r [list [expr {[wires] ne $w0 || [places] ne $p0}] [llength [slanted]] [expr {[nets] eq $n0}] [lsearch -all -inline -regexp [wires] {^[0-9]+,[67]0-[0-9]+,[67]0$}]]
+        } }
+        lappend a [lsort -unique $r]
+    }
+    user
+    check "B2393-G1 WITH `fluid_editing` OFF AND THE TOGGLE `wire_exit_stub` ON THE PASS IS THE ONE IT WAS: no net is known at the start of such a move and nothing at its end refuses it, so the run, its cut and tie, the cut of a T's stem and the declines are not asked there. Three resistors moved 60 to the right, the feed of R1 laid across the pin of R2 and on to the pin of R3, which is on the feed's net by a label that stays; then the same with R2's other pin on a net F: every move is made, the leg at R1 is slid one grid and its corner dragged (one slanted wire), and EVERY pin is on the net it was on: R3 is not taken off its net, R2 is not left on the feed (the two sheets; for each the answers of the user's own form and the plain one, the refusal variable 1 and 0, each kind once: made; slanted wires; nets as loaded; the wires of the feed)" \
+        $a {{{1 1 1 {100,60-160,60 160,60-160,70 20,70-80,70 80,70-100,60}} {1 1 1 {100,60-160,60 160,60-160,70 60,70-80,70 80,70-100,60}}} {{1 1 1 {100,60-160,60 160,60-160,70 20,70-80,70 80,70-100,60}} {1 1 1 {100,60-160,60 160,60-160,70 60,70-80,70 80,70-100,60}}}}
+    # the device with two ties along its pin column (the sheet of row O3), on this path
+    set SYM5 [file join $scratch col5g.sym]
+    set s "v {xschem version=3.4.8RC file_version=1.3}\nG {}\nK {type=subcircuit\nformat=\"@name @pinlist @symname\"\ntemplate=\"name=x1\"}\nV {}\nS {}\nF {}\nE {}\nL 4 -80 -60 80 -60 {}\nL 4 -80 60 80 60 {}\nL 4 -80 -60 -80 60 {}\nL 4 80 -60 80 60 {}"
+    foreach {pn y} {a -40 b -20 c 0 d 20 e 40} { append s "\nL 4 -100 $y -80 $y {}\nB 5 -102.5 [expr {$y - 2.5}] -97.5 [expr {$y + 2.5}] {name=$pn dir=in}" }
+    wfile $SYM5 $s
+    set TIES "C {$SYM5} 300 0 0 0 {name=x1}\nN 200 40 200 100 {}\nC {devices/lab_pin.sym} 200 100 0 0 {name=la lab=A}\nN 200 20 200 40 {}\nN 200 0 200 20 {}\nN 100 -20 200 -20 {}\nC {devices/lab_pin.sym} 100 -20 0 0 {name=lb lab=B1}"
+    set a {}
+    foreach enforce {1 0} {
+        sheet $TIES 1 $enforce
+        set ::fluid_editing 0 ; set ::wire_exit_stub 1
+        set w0 [wires] ; set p0 [places] ; set n0 [nets]
+        pick x1 ; mv 40 110 {kissing stretch}
+        lappend a [list [expr {[wires] ne $w0 || [places] ne $p0}] [expr {[nets] eq $n0}]]
+    }
+    user
+    file delete $SYM5
+    check "B2393-G2 ... AND THE GRAB OF THE MOVE IS THE ONE IT WAS: the device with two ties along its pin column, fed down the column from a label, moved 40 to the right and 110 down past that label by the user's own form, with `fluid_editing` off and the toggle on: the move is made and every pin is on the net it was on. The ties are held at the middle pin as a wire that a pin taps and the middle pin gets its short wire (grabbed whole, as with `fluid_editing` on, the old pass dragged the corner at the middle pin and that pin came off its net) (the refusal variable 1, then 0: made; nets as loaded)" \
+        $a {{1 1} {1 1}}
+}
+
+# ── the feed across many moving pins ─────────────────────────────────────────────────────
+group L {
+    # R1's feed goes left to a label that stays; M resistors beside it, all moved right so that the stretched
+    # feed lies across their M upper pins
+    proc across {M enforce how} {
+        set t "C {devices/res.sym} 100 100 2 1 {name=R1 value=1k}\nN 60 70 100 70 {}\nC {devices/lab_pin.sym} 60 70 0 0 {name=la lab=A}"
+        set sel R1
+        for {set i 1} {$i <= $M} {incr i} { append t "\nC {devices/res.sym} [expr {60 - 10 * $i}] 100 2 1 {name=Q$i value=1k}" ; lappend sel Q$i }
+        sheet $t 1 $enforce
+        set w0 [wires] ; set p0 [places]
+        pick {*}$sel ; mv [expr {10 * $M + 20}] 0 $how
+        set on 0 ; foreach pn [nets] { if {[string match {Q*=A} $pn]} { incr on } }
+        list [expr {[wires] ne $w0 || [places] ne $p0}] [llength [slanted]] $on
+    }
+    set a {}
+    foreach M {8 9} { foreach how {{kissing stretch} stretch} { foreach enforce {1 0} { lappend a [across $M $enforce $how] } } }
+    check "B2393-L1 A FEED ACROSS EIGHT MOVING PINS IS SLID OFF ALL OF THEM, ACROSS NINE NOTHING IS SLID: eight resistors moved with the one whose feed then lies across their upper pins: the move is made, nothing is slanted, none of the eight pins is on the feed's net, with the refusal on and off. Nine: with the refusal on the move is refused (nothing made); with it off the move is made as it was before the run was followed: one slanted wire, the pin nearest the fed one off the feed and the eight others on the feed's net (eight, then nine; each the user's own form with the refusal on, off, then the plain form with it on, off: made; slanted wires; crossed pins on the feed's net)" \
+        $a {{1 0 0} {1 0 0} {1 0 0} {1 0 0} {0 0 0} {1 1 8} {0 0 0} {1 1 8}}
+}
+
+# ── the next move with the selection kept ────────────────────────────────────────────────
+group S {
+    proc mvk {dx dy how} { catch {xschem move_objects $dx $dy {*}$how} }
+    set a {} ; set far {} ; set first {}
+    foreach {name fxn sel dx dy} {T_device T_up R1 60 0  T_leg T_up {R1 w:150,0} 60 0  T_leg_stem T_up {R1 w:150,0 w:100,-40} 60 0
+                                  pair S6_free {R1 R2} 120 0  whole_sheet T_up all 30 30} {
+        set r {}
+        foreach how {{kissing stretch} stretch} { foreach enforce {1 0} { foreach {dx2 dy2} [list [expr {-$dx}] [expr {-$dy}] 40 0] {
+            sheet [fx $fxn] 1 $enforce
+            set w0 [wires] ; set p0 [places] ; set n0 [nets] ; set d0 [llength [slanted]]
+            pick {*}$sel ; mvk $dx $dy $how
+            set w1 [wires] ; set p1 [places] ; set n1 [nets]
+            # a first move that is not made is not this row's (the plain form refuses the stem taken off the
+            # pin it stands on): it is counted, and there is no second move to read
+            if {$w1 eq $w0 && $p1 eq $p0} { xschem unselect_all ; lappend first [list $name $how $enforce] ; continue }
+            mvk $dx2 $dy2 $how
+            set w2 [wires] ; set p2 [places] ; set n2 [nets]
+            xschem unselect_all
+            lappend r [list [expr {$w2 ne $w1 || $p2 ne $p1}] [expr {[llength [slanted $w2]] - $d0}] [expr {$n2 eq $n1 || $n2 eq $n0}]]
+            if {$name eq {T_leg_stem} && $dx2 == 40} { lappend far [expr {{200,-80-200,-10} in $w2}] }
+        } } }
+        lappend a $name [lsort -unique $r]
+    }
+    check "B2393-S1 THE MOVE AGAIN ON WHAT IS STILL SELECTED, with no unselect and no new pick between the two: after the T's cut (the resistor alone; with its leg; with its leg and the stem), after the run's cut (the pair) and after the rigid move (the whole sheet), the selection moved back to where it was and, apart, 40 further to the right; the user's own form of the move and the plain one, the refusal on and off: every second move is made, no wire is slanted that was not, the nets are those of before the two moves or those the first move made; and where the stem was picked, its piece beyond the cut goes along with the second move (each case: the answers of its second moves, each kind once: made; slanted wires more than drawn; nets as said. Then: the stem's far piece stands at its moved place; the first moves that were not made, twice each: the plain form with the refusal on does not take the stem off the pin it stands on)" \
+        [list $a [lsort -unique $far] [lsort -unique $first]] {{T_device {{1 0 1}} T_leg {{1 0 1}} T_leg_stem {{1 0 1}} pair {{1 0 1}} whole_sheet {{1 0 1}}} 1 {{T_leg_stem stretch 1}}}
 }
 
 # ── a rigid move ─────────────────────────────────────────────────────────────────────────
@@ -475,6 +728,17 @@ if {!$GUI} {
     } else {
         proc rk {args} { catch {exec python3 $::RK $::env(DISPLAY) run {*}$args} o ; return $o }
         proc settle {{n 8}} { for {set i 0} {$i < $n} {incr i} { catch {update} ; after 25 } }
+        # before the sheet is read: wait for the thing the row expects, with a bound; what did not come in
+        # time is named in the row's evidence (::LATE)
+        proc waitfor {what cond {ms 10000}} {
+            set t0 [clock milliseconds]
+            while {![uplevel 1 [list expr $cond]]} {
+                if {[clock milliseconds] - $t0 > $ms} { lappend ::LATE $what ; return 0 }
+                catch {update} ; after 20
+            }
+            return 1
+        }
+        proc moving {} { expr {([xschem get ui_state] & 32) != 0} }
         proc scr {x y} {
             set xo [xschem get xorigin] ; set yo [xschem get yorigin] ; set zm [xschem get zoom]
             list [expr {int(round(($x + $xo) / $zm))}] [expr {int(round(($y + $yo) / $zm))}]
@@ -490,34 +754,36 @@ if {!$GUI} {
             test_keyboard_where .drw
         }
         group K {
+            set ::LATE {}
             set kb [k_sheet [fx T_up]]
             set w0 [wires] ; set n0 [nets]
-            rclick 200 30
+            rclick 200 30 ; waitfor picked {[xschem selected_set] ne {}}
             set picked [xschem selected_set]
-            rk t:m ; settle
+            rk t:m ; waitfor taken {[moving]}
             foreach x {210 220 230 240 250 260} { rmove $x 30 }
-            rclick 260 30 ; settle 20
-            rk k:Escape ; settle
+            rclick 260 30 ; waitfor put-down {![moving]}
+            rk k:Escape ; waitfor escaped {![moving] && ([xschem get ui_state] & 65536) == 0}
             xschem unselect_all
             set w1 [wires] ; set n1 [nets]
             rmove 300 300
-            rk t:u ; settle 10
-            check "B2393-K1 THE T, A REAL POINTER AND THE KEY `m`: the resistor at the bar's end clicked, `m`, the pointer taken 60 to the right in steps and clicked: the same sheet as the move by verbs: the leg slid alone, the stem cut at its new end, nothing slanted, every pin on its net; the key `u` gives the sheet back (the keyboard in the sheet; what the click picked; slanted wires; the wires; the nets as before; the sheet after `u` is the sheet before)" \
-                [list $kb $picked [slanted $w1] $w1 [expr {$n1 eq $n0}] [expr {[wires] eq $w0}]] {.drw {{R1}} {} {0,0-100,0 100,-10-100,0 100,-10-260,-10 100,-180-100,-140 100,-80-100,-10 200,100-260,100 260,-10-260,0 260,60-260,100} 1 1}
+            rk t:u ; waitfor undone {[wires] eq $w0}
+            check "B2393-K1 THE T, A REAL POINTER AND THE KEY `m`: the resistor at the bar's end clicked, `m`, the pointer taken 60 to the right in steps and clicked: the same sheet as the move by verbs: the leg slid alone, the stem cut at its new end, nothing slanted, every pin on its net; the key `u` gives the sheet back (the keyboard in the sheet; what the click picked; slanted wires; the wires; the nets as before; the sheet after `u` is the sheet before; what did not come within its bound)" \
+                [list $kb $picked [slanted $w1] $w1 [expr {$n1 eq $n0}] [expr {[wires] eq $w0}] $::LATE] {.drw {{R1}} {} {0,0-100,0 100,-10-100,0 100,-10-260,-10 100,-180-100,-140 100,-80-100,-10 200,100-260,100 260,-10-260,0 260,60-260,100} 1 1 {}}
+            set ::LATE {}
             set kb [k_sheet [fx S6]]
             set w0 [wires]
             pick R1 R2
             rmove 100 100
-            rk t:m ; settle
+            rk t:m ; waitfor taken {[moving]}
             foreach x {110 120 140 160 180 200 220} { rmove $x 100 }
-            rclick 220 100 ; settle 20
-            rk k:Escape ; settle
+            rclick 220 100 ; waitfor put-down {![moving]}
+            rk k:Escape ; waitfor escaped {![moving] && ([xschem get ui_state] & 65536) == 0}
             xschem unselect_all
             set w1 [wires] ; set n1 [nets] ; set p1 [places]
             rmove 300 300
-            rk t:u ; settle 10
-            check "B2393-K2 THE PAIR, A REAL POINTER AND THE KEY `m`: the two resistors selected, the pointer over one of them, `m`, the pointer taken 120 to the right in steps and clicked: the move is made, the feed of the one is slid off the pin of the other and no wire is slanted; the key `u` gives the sheet back (the keyboard in the sheet; where the two resistors stand; slanted wires; the nets; the wires; the sheet after `u` is the sheet before)" \
-                [list $kb [lrange $p1 0 1] [slanted $w1] $n1 $w1 [expr {[wires] eq $w0}]] {.drw {R1@220,100 R2@120,100} {} {R1.P=B R1.M=~1 R2.P=B R2.M=~2} {100,-20-100,60 100,60-120,60 120,130-140,130 120,60-220,60 140,-20-140,130 140,130-220,130 220,60-220,70} 1}
+            rk t:u ; waitfor undone {[wires] eq $w0}
+            check "B2393-K2 THE PAIR, A REAL POINTER AND THE KEY `m`: the two resistors selected, the pointer over one of them, `m`, the pointer taken 120 to the right in steps and clicked: the move is made, the feed of the one is slid off the pin of the other and no wire is slanted; the key `u` gives the sheet back (the keyboard in the sheet; where the two resistors stand; slanted wires; the nets; the wires; the sheet after `u` is the sheet before; what did not come within its bound)" \
+                [list $kb [lrange $p1 0 1] [slanted $w1] $n1 $w1 [expr {[wires] eq $w0}] $::LATE] {.drw {R1@220,100 R2@120,100} {} {R1.P=B R1.M=~1 R2.P=B R2.M=~2} {100,-20-100,60 100,60-120,60 120,130-140,130 120,60-220,60 140,-20-140,130 140,130-220,130 220,60-220,70} 1 {}}
         }
     }
 }
