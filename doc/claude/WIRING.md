@@ -1531,6 +1531,24 @@ move.c:3671-3672). Don't "unify" them without preserving the domains.
     the short wire lies over another pin of the device, as before (the short wire is there
     while the passes and the verdict's attempts run). Rows of
     `tests/headless/test_label_on_fed_pin_leaves_no_loose_end_2397.tcl`.
+    **The same leftover where the tail is picked and carried with its device (issue 2386).** A
+    block with fed pins on one side and a label on a pin of the other, a wire drawn from the
+    labelled pin along its way out and picked with the block, both dragged across that wire:
+    where the rigid relay is the move kept, `fluid_reroute_body_crossing_feeds()` reads the
+    carried wire as a run the user left free and the press's short wire as the feed, and
+    `fluid_manh_route()` lays the short wire in three pieces round the first snap step of the
+    carried wire, which is cut there. That is no fault of either: until the ride the label
+    stands at its old place and the three pieces are its feed (with `label_ride` 0, and with
+    no drawn wire, they are what the move ends in, and no end of them is free). The ride then
+    takes the label off their far end; `label_ride_drop_tails()` takes them out and the tidy
+    makes the carried wire one wire again. With the refusal off they are left (above). Whether
+    such a drag is made at all hangs on the order the other pins' feeds have in the sheet: the
+    same block with them written from the top pin down is refused. Rows of
+    `tests/headless/test_no_hook_left_after_a_drag_2386.tcl`: the real pointer's drag, its
+    neighbours, the netlist and the saved sheet before the drag, after it and after the undo.
+    Read them against a change of the walk: its stop at "a wire of the START ended here" (row
+    `H2386-R1` is red where it stops at any copper of the START), the rule for the refusal off
+    (`H2386-C6`), a picked wire whose free end comes to the label's old place (`H2386-C3`).
     **A run is tied only to copper of the fed pin's own net; the stem of a T on a pin of another
     net is not cut.** Both are asked of the START names. (a) Where a pin that was on another
     net stands on the run's last piece beyond the last crossed pin, far end included
@@ -2622,6 +2640,14 @@ declaring any wiring feature done, convert to xfail tests when touching the area
     same move is made and can end in another circuit. The figures are in the issue's
     receipt. Such a joint is made only by the wire's `Thick` option or by hand in a wire's
     properties.
+22. **A drag there and back can leave a wire of one snap step from a fed pin into its block's
+    body, one end free** (issue 2386, its Open 2 and 3; measured, the cause not looked for).
+    A block with fed pins 20 apart on one side, their feeds in the sheet in another order
+    than the pins, dragged 40 along the pin column and back: the first drag is kept as the
+    rigid relay and lays the feeds anew round each other, one of them one snap step inside
+    the box; the drag back leaves that step at the pin. The nets are kept, the sheet is not
+    the loaded one. With a label on a pin of the other side and no wire drawn from it (the
+    label stays there on three pieces, §7 item 24) a second such step is left at the label.
 
 Below-cut (quality, keep on radar): elbow legs through pin-less stationary bodies (no
 body class in `fluid_ml_hazards`); two moved devices sharing a channel (NULL node treated

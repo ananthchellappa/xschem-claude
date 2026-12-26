@@ -4434,6 +4434,33 @@ on the socket was empty too.
   `fluid_last_move_dev_merges` for a script. Compare that variable with 0, not with a count:
   one short of two pins is counted once for each pair it joins (rows `B2393-O6c`, `B2393-O8`).
 
+### A fault that looks like one already cured is measured before anything is built (issue 2386)
+
+- **The order of the feeds in the sheet decided whether the fixture showed anything.** A block
+  with fed pins 20 apart, dragged 40 along its pin column: with the feeds written into the
+  sheet from the top pin down the drag is refused and the sheet is as it was; in the order of
+  the bench the fault was seen on, the rigid relay is kept and the drag is made. A fixture cut
+  down from a sheet keeps the file order of the wires at the moved pins, and the first thing
+  read of a new fixture is whether the move was made (`fluid_last_move_net_change`,
+  `fluid_last_move_violations`, `fluid_last_move_dev_merges`), before any count of free ends.
+- **Compare saved sheets after a netlist, and under one file name.** A netlist writes each
+  wire's `lab=` into the wire, so a sheet saved before the first netlist differs from every
+  later save by those attributes; and `xschem saveas` under a second name renames the sheet,
+  so the netlist written after it differs in its head. Row `H2386-R3`: the netlist first,
+  then every save of the comparison under the one name.
+- **Name a mutant's red rows after it is built, never before.** The guard for a picked wire in
+  `label_ride_drop_tails()` taken out alone reddened no row of the suite: in the row built for
+  it (`H2386-C3`) the wire's id from before the press stops the walk first, and the row is
+  red only with both taken out. Say which condition a row holds by the mutant that was seen,
+  and where a guard is held by another suite's row, name that row.
+- **While a device is in hand the labels at the far ends of its feeds stand off their places**
+  (on the relay's slanted wires), so every feed's far end reads free. A row that counts free
+  ends in hand counts on the side it is about (`H2386-P2`).
+- **A row written after the cure landed is seen red by a mutant of the cure, and run on the
+  tree before as well.** Green there says the rows hold what is; the mutants say each row can
+  fail; the rows that stay green under every mutant are named as what the fault never touched
+  (the netlist, the undo), not counted as its fence.
+
 ## 5. Registration, gates and flakes
 
 - **An issue number can be taken between the mint check and the commit.** The checks of

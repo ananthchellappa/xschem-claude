@@ -1,0 +1,163 @@
+# 2386 — No hook of wire with a free end is left after a block is dragged together with a wire drawn from a pin that carries a net label
+
+**STAMP:** `v1 claim=fixed tree=5c4b0a0c4 stamped=2026-12-26 fix=superseded open=3 super=2397 scope=refusal-off`
+
+A block dragged together with a wire drawn from one of its pins, a net label directly on that
+pin, left a hook of three short wires with a free end where the label had stood. Measured again
+on the tree of the stamp, before anything was written for this number: with the refusal of a
+move that changes nets on (`fluid_enforce_invariants` 1, as shipped and in the Cadence key
+file) the hook no longer comes, on the road and on every neighbour of it that was driven.
+Issue 2397 cured it (`label_ride_drop_tails()` in `src/move.c`, commit `33c3e563a`). So this
+number changes nothing of the program: it adds the rows that hold the road, and writes down
+what was measured. Suite: `tests/headless/test_no_hook_left_after_a_drag_2386.tcl`
+(registered, both lists).
+
+## What a designer did and saw
+
+On a bench with a block that has several fed pins on one side and a net label directly on a
+pin of the other side, with the Cadence key file sourced (`fluid_editing`, `orthogonal_wiring`,
+`autotrim_wires` on, `enable_stretch` 0, the crosshair on and standing for the pointer):
+
+1. a wire drawn from the labelled pin, 80 to the right, to a free end;
+2. the block clicked, the wire Shift-clicked (two things picked);
+3. the block dragged 40 down (two pitches of its pins).
+
+The block, the label and the wire came along, and beside the pin's old place stood a hook: a
+wire of one snap step from the place the label had left, a wire of 40 down from its end, a
+wire of one snap step back to the pin, the drawn wire cut one snap step from the pin. The end
+on the place the label had left was free. The nets were those of before and one press of `u`
+gave the sheet back, so nothing was wrong in the netlist; the hook was copper nobody drew.
+
+## Why it came, read from the move's trace
+
+The trace of the road (`xschem fluid_trace start <file>`, lines `FLTRACE ...`) on the tree of
+the stamp, and the same road with the label ride off (`label_ride` 0):
+
+- The press ties each moving pin to what stays at its place by a wire of no length
+  (`connect_by_kissing()`); the net label under the pin is such a thing.
+- No route with corners keeps the nets of the block's fed pins in that drag, so the END keeps
+  the rigid route. In its step that lays slanted feeds anew,
+  `fluid_reroute_body_crossing_feeds()` reads the drawn wire, which the move carried whole, as
+  a run the user left free (`... is a run the user left free, the anchor (...) is not on it:
+  another wire is the feed`), takes the short wire of the press for the feed, and
+  `fluid_manh_route()` lays it in three pieces round the first snap step of the pin's way out
+  (`manh: ... -> 3-leg route via (...)`). The drawn wire is cut where the third piece ends on
+  it.
+- Up to here nothing is wrong: the label still stands on its old place, and the three pieces
+  are what joins it to the pin. With the label ride off that is the sheet the drag ends in:
+  the label where it stood, the three pieces, no free end. With no drawn wire it is the sheet
+  the drag ends in with the ride on as well (row `H2386-C1`).
+- The label ride runs after those steps (`label_ride_apply()`): the label stood on a pin of the
+  moving block, so it goes with the pin. The three pieces then ran from the pin to a place
+  with nothing on it.
+
+Neither step knows of the other: the routing sees a label that stays (it does, until the
+ride), the ride moves the label and looks at no wire. The step that knows both is the one
+issue 2397 added right after the ride: `label_ride_drop_tails()` starts from the place the
+label left, takes out the pieces the press's short wire was laid in, and has the tidy make
+the drawn wire one wire again (`labeltail: wire=... taken out, its end at (...) was free`,
+twice, then `labeltail: the wires a piece was taken off are tidied`). Its first change
+(commit `33c3e563a`) is enough for the road and every neighbour below; of its second
+(commit `402bf1883`) this road reads only the rule that nothing is taken out with the refusal
+off.
+
+## What it does now, as measured
+
+A real pointer and real keys on a display of its own, the settings above, a block with five
+fed pins 20 apart on its left side and one pin on its right side that carries the label; the
+count is of wire ends with nothing on them after the drag, less those of before it. The same
+on the tree of the stamp and on this one.
+
+- **The road** (the block clicked, the wire Shift-clicked, 40 down): the label on the pin's new
+  place, the drawn wire one wire from the pin to its free end, no other free end, the nets of
+  before, the netlist written after the drag the one written before it, one `u` gives the sheet
+  back and the sheet saved then is byte for byte the one saved before. The same while the block
+  is in hand, by the key `m` and a click, and by the lines the session log writes for the drag.
+- **Other distances and ways**: one snap step, one pitch, a long way; along the wire, against
+  it, and slanted drags: no new free end.
+- **A wire label** where the road has a pin label: the same.
+- **Nothing on the block's other pins** (the routes with corners keep the nets): the same.
+- **A second block that is not picked**, with a label on its pin and a drawn wire of its own,
+  beside the one that is: untouched; and with its wire picked too (carried off its labelled
+  pin): no new free end.
+- **The label on a pin of a block that is not picked**, the wire from it to a pin of the block
+  that is: the label stays, a corner joins its pin to the wire, no free end.
+- **A turn in the middle of the drag** is made, no new free end. **A flip** in the middle of
+  the drag is refused on that block (a short) and the sheet is as it was; with nothing on
+  the other pins it is made, no new free end.
+- **The wire drawn and not picked**: the label goes with the pin and the wire's free end stays
+  where it was drawn, as issue 2326 has it.
+- **The same road on a sheet of the tree's own kind** (a copy of a bench with a five-pin block
+  whose label stands on a pin, the wire drawn by a script, the same click, Shift-click and
+  drag): one wire at the pin, no new free end.
+
+## Limits
+
+- **With the refusal off (`fluid_enforce_invariants` 0) the hook is left**, to the coordinate
+  as it was first seen. Issue 2397 takes nothing out with that setting (its Limits: a move
+  that joins nets is made there, and a wire cut back onto a pin went along with the next
+  move). Row `H2386-C6` holds it as it is, so a change of that rule is seen. (Open 1.)
+- **With no drawn wire the label does not go with the pin**: the three pieces are its
+  connection and it stays where it stood, before issue 2397 and now (row `H2386-C1`): the
+  older rule for a label on a pin that has no wire of its own.
+- **Whether the road is made at all depends on the block's other pins.** With the five feeds
+  written into the sheet from the top pin down, the drag of 40 down is refused (a pin would
+  leave its net) and the sheet is as it was; in the order of the bench it was first seen on
+  (third, fourth, fifth, first, second) the rigid route is kept and the drag is made. The
+  suite's block has that order. 40 UP is refused in either (row `H2386-C5`).
+- **While the block is in hand the far labels of the fed pins are drawn on the slanted
+  wires**, off their places; the count of free ends is right only for the side of the labelled
+  pin until the button is let go (row `H2386-P2` reads that side).
+- **The rows count free ends and compare netlists; they do not say which route is drawn** for
+  the feeds of the other pins.
+
+## Open
+
+1. The hook with the refusal off. Taking the three pieces out there needs issue 2397's rule
+   "nothing with the refusal off" narrowed to a walk that can never end on a pin of the moving
+   device; that issue measured what went wrong when it ran there (its rows `F2397-A3`, `B7`,
+   `D2`, `D8`). Not built.
+2. A drag of that block 40 down and 40 back leaves a wire of one snap step from a fed pin into
+   the block's body, its far end free: with the label and the drawn wire, with the label
+   alone, and with neither. The nets are those of before; the sheet is not the loaded one.
+   Not about a label. Not looked into.
+3. With the label on the pin and no drawn wire, the same drag there and back also leaves a
+   wire of one snap step at the label, its far end free: the second drag starts from the
+   three pieces of the second Limit. Not looked into.
+
+## Rows
+
+`tests/headless/test_no_hook_left_after_a_drag_2386.tcl`. Each row that reads the result of a
+drag reads what was picked, where the label stands, the wires on the labelled pin's side,
+every free end, the nets against those of before, and the sheet after `u`.
+
+- `H2386-P1` to `P3` (display): the road by a real pointer and real keys; the sheet while the
+  block is in hand; the netlist before the drag, after it and after `u`, and the saved sheet.
+- `H2386-R1` to `R3` (every arm): the same presses handed to the engine; the line the session
+  log writes; the netlist and the saved sheet.
+- `H2386-S1` to `S6`: other distances and ways, a wire label, nothing on the other pins, a
+  second block that is not picked, the label on a pin of a block that is not picked, a turn
+  and a flip in the middle of the drag.
+- `H2386-C1` to `C6`: what is as it was: no drawn wire, the wire not picked, a picked wire
+  whose own free end comes to stand where the label stood, there and back, a refused drag, the
+  refusal off.
+- `H2386-L1` (with a session log): the road's lines given again on the sheet as loaded.
+- `H2386-E1`: nothing left beside the suite's sheet.
+
+Seen red, each by a change of `label_ride_drop_tails()` built and taken back: the function
+returning at once reddens `P1`, `P2`, `R1`, `R2`, `S1` to `S4`, `S6`, `C2` and `C4`, and `P1`
+then reads the hook; the walk stopping wherever a wire of before the press lay reddens `P1`,
+`R1`, `R2`, `S1`, `S2`, `S4` and `C2`; the rule for the refusal off taken out reddens `C6`
+alone; the guard for a picked wire taken out together with the test of a wire's id from
+before the press reddens `C3` alone (the guard alone reddens nothing here: issue 2397's rows
+`F2397-C2` and `B2393-O7` hold it). `P3`, `R3`, `S5`, `C1`, `C5`, `L1` and `E1` stay green
+under each: they say what the hook never touched.
+
+## Related
+
+- Issue 2397: the cure, its Limits and its rule for the refusal off.
+- Issue 2352: a drag that would change the nets is made right or refused (the refusals above).
+- Issue 2326: a wire drawn from a pin to a free end stays when its device is dragged.
+- Issue 2385: with the crosshair on, the clicks of rows `P1` and `L1` are on the block and on
+  the wire.
+- `doc/claude/WIRING.md`, section 7 item 24.
