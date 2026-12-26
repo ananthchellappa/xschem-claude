@@ -164,6 +164,35 @@ proc pick {args} {
     }
 }
 proc mv {dx dy {how stretch}} { catch {xschem move_objects $dx $dy {*}$how} ; xschem unselect_all }
+# one move of instance `name` in an xschem of its own with NO display (--nogui), on a sheet file of the
+# scratch folder, the settings of the user's form: whether the instance moved, whether the sheet is
+# marked modified, whether a script reads a device short after it (`fluid_last_move_dev_merges` above 0), and the lines that process wrote on
+# its standard error about a device short
+proc nodisplay_move {file name line} {
+    set out [file join $::scratch child_2393.out] ; set pr [file join $::scratch child_2393.tcl] ; set er [file join $::scratch child_2393.err]
+    set t "set ::autosave_backup 0 ; set ::no_recent_files 1 ; set ::startup_quiz 0\n"
+    append t "foreach v {cadence_compat fluid_editing orthogonal_wiring autotrim_wires fluid_enforce_invariants persistent_command intuitive_interface} { set ::\$v 1 }\n"
+    append t "set ::enable_stretch 0 ; set ::infix_interface 0 ; set ::wire_exit_stub 0\n"
+    append t "xschem load [list $file] ; xschem unselect_all ; xschem set_modify 0\n"
+    append t "set a0 \[xschem instance_coord $name\]\n"
+    append t "xschem select instance $name\n"
+    append t "catch {$line}\n"
+    append t "set f \[open [list $out] w\]\n"
+    append t "puts \$f \[list moved \[expr {\[xschem instance_coord $name\] ne \$a0}\] modified \[xschem get modified\] shorts \[expr {\[info exists ::fluid_last_move_dev_merges\] && \$::fluid_last_move_dev_merges > 0}\]\]\n"
+    append t "close \$f ; xschem set_modify 0\nexit\n"
+    set fd [open $pr w] ; puts -nonewline $fd $t ; close $fd
+    # --pipe: without it the program sends its own standard error to /dev/null (main.c)
+    catch {exec timeout 150 [info nameofexecutable] --nogui --nolog --pipe -q --script $pr < /dev/null >& $er}
+    set r {no answer} ; set lines {}
+    if {[file exists $out]} { set fd [open $out r] ; set r [string trim [read $fd]] ; close $fd }
+    if {[file exists $er]} {
+        set fd [open $er r]
+        foreach l [split [read $fd] \n] { if {[string match {fluid_editing INVARIANT (P2 device)*} $l]} { lappend lines $l } }
+        close $fd
+    }
+    file delete $out $pr $er
+    return [list $r [expr {[llength $lines] > 0}] [string match {fluid_editing INVARIANT (P2 device): instance 'x1' pins * were on distinct nets *device short/merge} [lindex $lines 0]]]
+}
 # one move on a fresh sheet: made; the slanted wires; the nets as they were; the wires; one undo
 # gave the sheet back; one redo gave the moved sheet
 proc one {text trim enforce sel dx dy {how stretch}} {
@@ -455,26 +484,44 @@ group O {
     }
     sheet $LMID 1 1 ; lappend b [nets] ; pick x1 ; mv 40 0 {kissing stretch}
     lappend b [wires]
-    # ties over the first three pins, a label (then a sheet pin) on the middle one: 40 up the column would bring
-    # the free fourth pin down on that label, and short it to the tied pins over the short wire of this very move
-    set d {} ; set said6 {}
-    foreach kind {lab_pin ipin} {
+    # ties over the first three pins, a naming anchor of each kind on the middle one: 40 up the column would
+    # bring the free fourth pin down on that anchor, and short it to the tied pins over the short wire of this very move
+    set d {} ; set said6 {} ; set err6 {} ; set off6 {}
+    foreach kind {lab_pin lab_wire ipin opin iopin} {
         set LCOL "C {$SYM5} 300 0 0 0 {name=x1}\nC {devices/$kind.sym} 200 -20 0 0 {name=lm lab=M1}\nN 200 -40 200 -20 {}\nN 200 -20 200 0 {}"
         sheet $LCOL 1 1 ; set n0 [nets] ; set w0 [wires] ; set p0 [places]
         pick x1 ; mv 0 -40 {kissing stretch}
         lappend d [list [expr {[wires] eq $w0}] [expr {[places] eq $p0}] [expr {[nets] eq $n0}]]
         lappend said6 [lmap l $::TOLD { if {![string match {move *} $l]} continue ; string range $l 0 40 }]
-        # the refusal off: what the move ends in is not this row's, only that the program is there after it
+        # the same move in a process with no display, on the sheet's file as it was just written
+        lappend err6 [nodisplay_move $::SHEET x1 {xschem move_objects 0 -40 kissing stretch}]
+        # the refusal off: the move is made, shorted, and a script reads that it is
         sheet $LCOL 1 0 ; pick x1 ; mv 0 -40 {kissing stretch}
-        lappend d [expr {[xschem get instances] == 2}]
+        lappend off6 [list [lsearch -inline [places] x1@*] [lsearch -inline [places] lm@*] [expr {[nets] eq $n0}] [expr {$::fluid_last_move_dev_merges > 0}]]
     }
-    # a wire the user picks WITH the device: it passes the labelled pin and goes on; 40 right and 40 back
+    # ONE tie (the first and the second pin), a sheet pin (then a net label) on the second: one pin pitch up the
+    # column would bring the free third pin down on that anchor
+    set d8 {}
+    foreach kind {ipin lab_pin} {
+        set LONE "C {$SYM5} 300 0 0 0 {name=x1}\nN 200 -40 200 -20 {}\nC {devices/$kind.sym} 200 -20 0 0 {name=lm lab=M1}"
+        sheet $LONE 1 1 ; set n0 [nets] ; set w0 [wires] ; set p0 [places]
+        pick x1 ; mv 0 -20 {kissing stretch}
+        lappend d8 [list [expr {[wires] eq $w0}] [expr {[places] eq $p0}] [expr {[nets] eq $n0}]] [nodisplay_move $::SHEET x1 {xschem move_objects 0 -20 kissing stretch}]
+    }
+    # a wire the user picks WITH the device, which passes the labelled pin and goes on. As ONE wire (the tidy
+    # off): 40 right and 40 back. In two pieces at the pin (the tidy on; the left piece is what a click takes,
+    # the piece beyond the pin ends free and is held at the pin): 40 left and 40 back
     set LPICK "C {$SYM5} 300 0 0 0 {name=x1}\nC {devices/lab_pin.sym} 200 0 0 0 {name=lm lab=M1}\nN 100 0 240 0 {}\nC {devices/lab_pin.sym} 100 0 0 0 {name=lf lab=F1}"
-    sheet $LPICK 1 1 ; set n0 [nets] ; set p0 [places]
+    sheet $LPICK 0 1 ; set n0 [nets] ; set p0 [places] ; set w0 [wires]
     pick x1 w:150,0 ; mv 40 0 {kissing stretch}
-    set e [list [lsearch -inline [places] lm@*] [llength [slanted]] [expr {[nets] eq $n0}]]
+    set e [list $w0 [lsearch -inline [places] lm@*] [wires] [llength [slanted]] [expr {[nets] eq $n0}]]
     pick x1 w:190,0 ; mv -40 0 {kissing stretch}
-    lappend e [expr {[places] eq $p0}] [expr {[nets] eq $n0}] [wires]
+    lappend e [expr {[places] eq $p0}] [expr {[nets] eq $n0}] [expr {[wires] eq $w0}]
+    sheet $LPICK 1 1 ; set n0 [nets] ; set p0 [places] ; set w0 [wires]
+    pick x1 w:150,0 ; mv -40 0 {kissing stretch}
+    lappend e $w0 [lsearch -inline [places] lm@*] [wires] [expr {[nets] eq $n0}]
+    pick x1 w:110,0 ; mv 40 0 {kissing stretch}
+    lappend e [expr {[places] eq $p0}] [expr {[nets] eq $n0}] [expr {[wires] eq $w0}]
     file delete $SYM5
     # a four-pin transistor of the library: drain, bulk and source in one column and tied, a label on the bulk
     set MOS4 "C {devices/nmos4.sym} 0 0 0 0 {name=M1 model=nmos w=5u l=0.18u m=1}\nC {devices/lab_pin.sym} 20 0 0 0 {name=lb lab=VB}\nN 20 -30 20 0 {}\nN 20 0 20 30 {}\nN 20 30 20 90 {}\nC {devices/lab_pin.sym} 20 90 0 0 {name=lv lab=VSS}\nN -80 0 -20 0 {}\nC {devices/lab_pin.sym} -80 0 0 0 {name=lg lab=IN}"
@@ -489,16 +536,22 @@ group O {
         $b {{lm@200,20 0 1 1 lm@200,20 0 1} {lm@200,20 0 1 1 lm@200,20 0 1} {lm@200,20 0 1 1 lm@200,20 0 1} {x1.a=~1 x1.b=~2 x1.c=M1 x1.d=M1 x1.e=M1} {200,20-240,20 200,40-200,100 200,40-240,40 240,0-240,20 240,20-240,40}}
     check "B2393-O5 ... AND ON THE BULK OF A FOUR-PIN TRANSISTOR WHOSE DRAIN, BULK AND SOURCE ARE TIED: the library's nmos4, its drain, bulk and source tied along their column, a label on the bulk, the source fed on down from a label, the gate on a wire; by the user's own form the transistor 40 to the left and 40 to the right back: both moves are made, the label stands on the bulk's old place meanwhile, nothing is slanted, every pin is on the net it was on, and the sheet after is the loaded sheet again" \
         $c {1 lb@20,0 0 1 1 1 1 {M1.d=VB M1.g=IN M1.s=VB M1.b=VB}}
-    check "B2393-O6 A MOVE UP THE PIN COLUMN THAT WOULD BRING A FREE PIN OF THE DEVICE DOWN ON THE LABEL OF ITS OWN TIED PIN IS REFUSED: the first three pins tied, a label (then a sheet pin) on the middle one that nobody picked, the device 40 up by the user's own form: the label stays on its short wire, so the fourth pin would be shorted to the tied pins over the wire this very move made, which is no landing: the wires, the places and the nets are the loaded ones; with the refusal off the move is not asked what it ends in, only that the program is there after it" \
-        $d {{1 1 1} 1 {1 1 1} 1}
+    check "B2393-O6 A MOVE UP THE PIN COLUMN THAT WOULD BRING A FREE PIN OF THE DEVICE DOWN ON THE NAMING ANCHOR OF ITS OWN TIED PIN IS REFUSED: the first three pins tied, an anchor nobody picked on the middle one (`lab_pin`, `lab_wire`, `ipin`, `opin`, `iopin`, in that order), the device 40 up by the user's own form: the anchor stays on its short wire, so the fourth pin would be shorted to the tied pins over the wire this very move made, which is no landing: the wires, the places and the nets are the loaded ones" \
+        $d {{1 1 1} {1 1 1} {1 1 1} {1 1 1} {1 1 1}}
+    check "B2393-O6c ... AND A PROCESS WITH NO DISPLAY SAYS WHY, for each kind: the device is not moved, the sheet is not marked modified, a script reads a device short in `fluid_last_move_dev_merges`, and a line on the standard error names the device and says its pins were on distinct nets (what the script reads; a line is there; the line's form)" \
+        $err6 [lrepeat 5 {{moved 0 modified 0 shorts 1} 1 1}]
+    check "B2393-O6d ... AND WITH THE REFUSAL OFF THE MOVE IS MADE AS IT IS, SHORT INCLUDED, AND SAYS SO TO A SCRIPT, for each kind: the device stands 40 up, the anchor where it stood, the nets are not the loaded ones, `fluid_last_move_dev_merges` is above 0" \
+        $off6 [lrepeat 5 {x1@300,-40 lm@200,-20 0 1}]
     if {$GUI} {
-        check "B2393-O6b ... AND THE MOVE SAYS SO in the Command window (the start of each line that begins with `move`, the label and the sheet pin)" \
-            $said6 {{{move refused: would short/merge nets -- s}} {{move refused: would short/merge nets -- s}}}
+        check "B2393-O6b ... AND THE MOVE SAYS SO in the Command window (the start of each line that begins with `move`, for each kind)" \
+            $said6 [lrepeat 5 {{move refused: would short/merge nets -- s}}]
     } else {
         puts "skip: B2393-O6b -- what the refused move says in the Command window needs a display"
     }
-    check "B2393-O7 A WIRE PICKED WITH THE DEVICE CARRIES THE LABEL ON THE PIN IT PASSES, AND 40 RIGHT AND 40 BACK IS THE LOADED SHEET: a wire through the labelled pin that goes on, picked together with the device, no tie: after 40 to the right the label stands on the pin's new place, nothing is slanted, the nets are kept; after 40 back every instance stands where it stood, the nets are the loaded ones and the wire is the loaded one in two pieces at the pin" \
-        $e {lm@240,0 0 1 1 1 {100,0-200,0 200,0-240,0}}
+    check "B2393-O8 ONE TIE, AND THE DEVICE MOVED ONE PIN PITCH ALONG THE COLUMN: the first and the second pin tied, a sheet pin (then a net label) nobody picked on the second, the device 20 up by the user's own form, which would bring the free third pin down on that anchor: refused as with two ties: the wires, the places and the nets are the loaded ones, and a process with no display reads the device short and says it on its standard error (for each kind: the sheet as loaded; then what the script reads, a line is there, the line's form)" \
+        $d8 {{1 1 1} {{moved 0 modified 0 shorts 1} 1 1} {1 1 1} {{moved 0 modified 0 shorts 1} 1 1}}
+    check "B2393-O7 A WIRE PICKED WITH THE DEVICE CARRIES THE LABEL ON THE PIN IT PASSES, AND THERE AND BACK IS THE LOADED SHEET. As ONE wire through the pin (the tidy off), both 40 to the right: the label stands on the pin's new place, the wire is the loaded one 40 to the right, nothing is slanted, the nets are kept; 40 back: every instance stands where it stood, the nets and the wire are the loaded ones. In two pieces at the pin (the tidy on), the left piece picked, both 40 to the left: the label goes with the pin, the piece beyond the pin is stretched from its free end; 40 back: the loaded sheet (one wire: the loaded wires, the label, the wires, slanted wires, the nets as loaded; after the move back the places, the nets, the wires as loaded. Two pieces: the loaded wires, the label, the wires, the nets as loaded; after the move back the same three)" \
+        $e {100,0-240,0 lm@240,0 140,0-280,0 0 1 1 1 1 {100,0-200,0 200,0-240,0} lm@160,0 {160,0-240,0 60,0-160,0} 1 1 1 1}
 }
 
 # ── other copper, a pin or a label where the cut of a run and its tie would land ───────────

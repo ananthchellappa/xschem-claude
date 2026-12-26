@@ -3904,6 +3904,53 @@ on the socket was empty too.
   first move leaves a different sheet on each binary; give both the SAME sheet (save the one,
   load it in the other) before calling the second move's refusal a fault of the newer one.
 
+### A wire that looks like a leftover may be working while the move runs (issue 2397)
+
+- **"Leave the leftover out" passed every arrangement made for it and broke a sheet of the
+  tree.** The short wire that the press of a move makes for a label on a pin is left with a
+  free end when the label goes with the pin. Not making it cleared every row on arrangements
+  of one device, one feed and two labels, and refused a move on a real sheet: the label ride
+  is applied after the END's passes, so while they run the short wire is what keeps the label
+  on its net and the net on its name, and with unnamed nets the passes lay feeds onto each
+  other. Arrangements with ONE named net cannot show that: nothing is there to be shorted to.
+  Before a cure that removes copper at the START of a move, run the move on sheets with
+  several named nets side by side (the list probes), and read a refused step's trace for the
+  names the nets had during the attempts (`FLTRACE pchg: ... snap=<name> now=#net<n>`).
+- **A row "there and back is the loaded sheet" says nothing when the first leg is refused**:
+  the move back is then a real move from the loaded sheet, and the row is red for a reason of
+  its own. Give such a move a row of its own that asserts the refusal (row `F2397-C4`).
+- **The free end that a row counts must be told from the user's own.** A wire the user drew
+  with a free far end has that free end after the move too; a wire picked with its device and
+  moved by the length of its part beyond the pin brings its own free end exactly onto the
+  place the label left. The cure took that end for the leftover's until a row moved such a
+  wire (rows `F2397-C2`, `B2393-O7`): build the row where the two coincide.
+- **Count the free ends that are GONE as well as the ones that came.** A probe that named only
+  "a free end the loaded sheet did not have" passed a walk that took out the copper between a
+  pin and a free end the user drew: the end was gone with its wire, so nothing was loose. Read
+  both sets against the loaded sheet (the ends that came, the ends that went), and for a wire
+  the user drew assert its free end by place (row `F2397-D4`).
+- **A scene of a real sheet goes into a suite by its mechanism, not by its looks.** The piece
+  left hanging on a tail came only where the move fell back to the rigid relay and the short
+  wire was laid anew in three pieces; the same tail on a resistor never showed it, because
+  there both orthogonal routes keep the nets. The fixture needs what makes the attempts fail
+  (other fed pins of the same device, moved by their pitch): read the move's trace for
+  `ROLLBACK` and `ACCEPT` before building the row (group D).
+- **The hash of a saved sheet cannot see a wire left in two pieces.** With `autotrim_wires` on
+  a save writes collinear pieces as one wire, so two programs that differ only by a split in
+  memory save the same file. Compare `xschem get wires`, or the wire list in memory, beside the
+  hash; and compare two kept sheets as copper (the union of their wires), not as wire lists.
+- **A second move of a picked wire must pick it where it now is.** A probe that picks "the
+  wire over 440,-40" again after the first move passed on the tree before only because the
+  leftover lay there, and stopped with an error once the leftover was gone.
+- **`run_suites.sh` shows the verdict and the `skip:` lines, not a suite's own lines.** A line
+  a suite prints for a scan is not in its log: write it to a file named in the environment,
+  and take the block out again.
+- **What a refused move says with no display** is read in a process of its own
+  (`nodisplay_move` in `tests/headless/test_exit_stub_no_slant_2393.tcl`, after
+  `test_through_wire_stays_and_far_label_stays_2394.tcl`): the line on its standard error, and
+  `fluid_last_move_dev_merges` for a script. Compare that variable with 0, not with a count:
+  one short of two pins is counted once for each pair it joins (rows `B2393-O6c`, `B2393-O8`).
+
 ## 5. Registration, gates and flakes
 
 - **An issue number can be taken between the mint check and the commit.** The checks of

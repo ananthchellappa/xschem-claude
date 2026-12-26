@@ -1456,6 +1456,58 @@ move.c:3671-3672). Don't "unify" them without preserving the domains.
     ride), and the picture leaves them out, so the move is refused (rows `B2393-O6`,
     `B2393-O6b`). Nothing else of what a landing excuses is changed: a wire that stays and
     passes the labelled pin, or a pin of a device that stays there, is still a place to land.
+    **The short wire made for a label that then goes with the pin is taken out after the ride,
+    never left out at the press (issue 2397).** A label on the end of a feed that the move holds
+    by that end, or under a wire the move carries whole, is a rider and goes with the pin; the
+    short wire that `connect_by_kissing()` made at the pin for it then stands from the place the
+    label left to the pin, one end free, and at the next move that leftover holds the label back
+    (it is copper that stays). Leaving the short wire out at the press is the cure that was tried
+    twice and taken back: `label_ride_apply()` runs AFTER the passes (item 13), so until then
+    the label stands at its old place and the short wire is the only copper that keeps it on
+    its net and the net on its NAME; with none, the passes read the net unnamed, the ones that
+    never touch a named net (section 6) lay feeds of different nets onto each other, and every
+    attempt changes the nets (the move of `x3` in `xschem_library/binto7seg/top.sch` 30 right
+    and 20 up was refused). So: `label_ride_capture()` marks the rider (`Label_ride.tail`: the
+    ride, in a move whose press made short wires, of a label that stands exactly on a pin of a
+    moving device and goes with it), and `label_ride_drop_tails()` runs right after
+    `label_ride_apply()` at both of its sites, before the END's verdict. From the place the
+    label left: no pin of any instance there (the label, if its ride was declined: then the
+    short wire holds it and stays), exactly one wire ending there and nothing else on that end
+    (a second end or a wire passing is the feed's own corner or the feed stretched over the
+    place), the wire not one the user selected and the move carried whole
+    (`fluid_wire_rode_whole()`, `label_ride_users_end_at()`: such a wire is stored anew with a
+    new id, and its own free end can come to stand exactly on that place). Then the wire is cut
+    back to the first place on it where another wire ends, a pin stands, or a free end stands
+    that the user drew and the move did not hold, or taken out and the walk goes on from its
+    other end. The free end: an end of a START wire whose `sel` has neither `SELECTED` nor
+    that end's bit, with no other START wire on it (`fluid_start_deg_at()` 1). It stays where
+    it is (issue 2326), and where the short wire was laid over it the piece from there on is
+    its copper to the pin: a tail from the labelled pin that `fluid_reroute_body_crossing_feeds()`
+    lays anew from the pin out onto the short wire's own pieces (the device moved along the
+    tail by its length and across it), or a tail shorter than the move along it. Taken out
+    whole there, the tail's free end was left on nothing. Beyond the first piece the walk never
+    goes over a place where a wire of the START ENDED (`fluid_start_deg_at()` with
+    `fluid_start_endpoint_at()`): a corner or a free end the user drew is there, and what
+    hangs on it is the user's wire as the move laid it (a tail no longer than the short
+    wire's first piece: its second leg lies under the short wire's and ends on the tail's own
+    free end). It does go over a place where the START had no wire (the short wire laid as a
+    corner by a slanted move) and over a place that a wire of the START only PASSED and no
+    wire passes now: a move that falls back to the rigid relay has the short wire laid anew
+    in three pieces round the pin's way out (`fluid_manh_route()`), and with a tail drawn from
+    the pin along that way out, the device moved across it, the last piece lies on the line
+    the tail had and the middle one ends on it. Do not stop the walk at "the START had copper
+    here": that leaves the middle piece hanging on the tail with a free end nobody drew. Where
+    the walk ends on other wires after it took a piece out, the wire the piece hung on was
+    cut there for the piece's end alone, and `trim_wires()` is run once (the tidy every pass
+    of the END runs after it takes copper out): the tail is one wire again. A wire with an id
+    from before the press is cut only from the label's place back to where the pin went (the
+    tidy off joins the shortened feed and the short wire into the feed's old span), or back to
+    the user's own free end on it (the pin went along a tail past the tail's free end and
+    comes back: the tail, the short wire over it, one wire with the tail's id). It needs the START's wires, so with `fluid_editing`
+    off it does nothing. What it does NOT reach: a move along the pin column is refused where
+    the short wire lies over another pin of the device, as before (the short wire is there
+    while the passes and the verdict's attempts run). Rows of
+    `tests/headless/test_label_on_fed_pin_leaves_no_loose_end_2397.tcl`.
     **A run is tied only to copper of the fed pin's own net; the stem of a T on a pin of another
     net is not cut.** Both are asked of the START names. (a) Where a pin that was on another
     net stands on the run's last piece beyond the last crossed pin, far end included

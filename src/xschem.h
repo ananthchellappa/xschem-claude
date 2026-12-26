@@ -1973,6 +1973,9 @@ typedef struct {
   int part;                    /* issue 2394, RIDE: 1 = the move holds the owner by ONE end and the label
                                 * stood elsewhere on it (its far end, its inside): such a label stays
                                 * where it is as long as that place is still on its net */
+  int tail;                    /* issue 2397, RIDE: 1 = the label stood on a pin of a moving device and goes
+                                * with it, in a move whose press made short wires: the one at its place was
+                                * made for labels alone and is taken out again once the label has left */
 } Label_ride;
 
 /* One PIN MARKER (issue 1724): the cue on an instance pin a caller has chosen -- a

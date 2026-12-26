@@ -248,10 +248,13 @@ group K {
     set r [scene user label_tail {clickat 800 300 ; mkeyby 800 300 20 0} {880 270} 0]
     set k1 [list [selnames] [nsel]]
     delkey
-    set k2 [list [has R9] [has_end 880 270] [joined 800 270 880 270]]
+    set k2 [list [has R9] [has_end 880 270] [joined 820 270 880 270]]
+    set k2b [list [at_of l90] [has_end 800 270] [lsearch -all -inline -glob [wl] *,270,*,270]]
     ukey
     check "B2326-K2 the same by the key `m` and a click: R9 ALONE is selected after it (one thing, no wire); the Delete key takes R9 and no copper (the tail's free end is still an end of a wire, and copper joins the label's pin to it); `u`: R9 is back, 20 to the right, copper joins its pin to the free end" \
         [list $r $k1 $k2 [list [has R9] [at_of R9] [joined {*}[pin9] 880 270]]] {{{820 300} 1} {R9 1} {0 1 1} {1 {820 300} 1}}
+    check "B2326-K2b ... and where the label stands then: it went with R9's pin (20 to the right), the tail is the ONE wire from it to the free end, and no wire ends on the place the label stood on before the move (issue 2397: the tree before it left a piece of wire from that place to the label, one end free) (the label's place, a wire's end on its old place, the wires along the tail's line after the Delete key)" \
+        $k2b {{820 270} 0 820,270,880,270}
     tidy
     set r [scene user label_tail {dragby 800 300 20 0} {880 270} 0]
     dragby 820 300 20 0
@@ -536,7 +539,9 @@ proc loose {} {
     lassign [at_of b9] bx by
     foreach {dx dy} {-150 -40 -150 -20 -150 0 -150 20 -150 40 150 -40} { lappend pins [list [expr {$bx + $dx}] [expr {$by + $dy}]] }
     foreach y {260 280 300 320 340} { lappend pins [list 790 $y] }
-    lappend pins {1150 260}
+    # the label on Z, where it stands now: it goes with Z (issue 2397), so its place is read
+    # from the sheet; a scene with no label on Z has none
+    if {[at_of l96] ne {GONE}} { lappend pins [at_of l96] }
     foreach w $ws {
         lassign [split $w ,] a b c d
         set held 0
@@ -697,11 +702,11 @@ group D {
     clickat 1150 330
     lappend r [nsel]
     delkey
-    lappend r [has_end 1150 340] [joined 1150 280 1150 260]
+    lappend r [has_end 1150 340] [has_end 1150 260]
     ukey ; lappend r [has_end 1150 340]
     ukey ; lappend r [expr {[wl] eq $w0 && [at_of b9] eq {1000 300}}]
-    check "B2326-D12 (the user's settings) one key further on: the label and the tail straight down, b9 dragged 20 down and then 20 down again. The second drag is refused since issue 2352 (it would leave pins of b9 on other nets): b9 stands where the first drag left it, copper still joins Z to the free end, nothing loose, no loop; a click on the tail picks one wire, the Delete key removes it (the free end is no wire's end any more) and leaves the lead from the label to Z; `u` brings the tail back, and ONE more `u` the sheet of before the first drag (the refused drag left no step)" \
-        $r {{1000 320} 1 1 {} 0 1 0 1 1 1}
+    check "B2326-D12 (the user's settings) one key further on: the label and the tail straight down, b9 dragged 20 down and then 20 down again. The second drag is refused since issue 2352 (it would leave pins of b9 on other nets): b9 stands where the first drag left it, copper still joins Z to the free end, nothing loose, no loop; a click on the tail picks one wire, the Delete key removes it (the free end is no wire's end any more) and no wire ends on the place the label stood on before the first drag (the label went with Z; issue 2397); `u` brings the tail back, and ONE more `u` the sheet of before the first drag (the refused drag left no step)" \
+        $r {{1000 320} 1 1 {} 0 1 0 0 1 1}
     tidy
     # two tails and nothing else at Z: neither is the pin's feed
     set r [bscene z_two {dragby 1000 300 0 20} 150 -40 1150 340]
@@ -747,8 +752,8 @@ group D {
     block_lead_alone [wl]
     set r [list [at_of b9] [joined 1150 240 1150 180] [has_end 1150 180] [loose] [loops] $::LEAD26]
     ukey ; lappend r [expr {[wl] eq $w0}]
-    check "B2326-D14 (the user's settings) the label on Z and the tail from Z straight UP along the box's side, b9 dragged 20 up, towards the tail's free end (the label is under the box then, and the tail's own free end is the nearest place outside it): as before, the tail is the wire that is laid anew, round the box's corner to its own free end, and the lead runs from Z straight down to the label; nothing loose, no loop; `u` gives the wires of before" \
-        $r {{1000 280} 1 1 {} 0 {1150,180,1160,180 1150,240,1150,260 1150,240,1160,240 1160,180,1160,240} 1}
+    check "B2326-D14 (the user's settings) the label on Z and the tail from Z straight UP along the box's side, b9 dragged 20 up, towards the tail's free end (the label is under the box then, and the tail's own free end is the nearest place outside it): as before, the tail is the wire that is laid anew, round the box's corner to its own free end, and the label goes with Z, with no wire left to the place it stood on (issue 2397); nothing loose, no loop; `u` gives the wires of before" \
+        $r {{1000 280} 1 1 {} 0 {1150,180,1160,180 1150,240,1160,240 1160,180,1160,240} 1}
     tidy
     # what is as before: copper of the pin's net that the box lands on is no run the user left free
     begin_case ; profile user
@@ -810,8 +815,8 @@ group D {
     block_lead_alone [wl]
     set r [list [at_of b9] [joined 1150 280 1300 200] [loose] [expr {[nets9] eq $n0}] [lindex [xschem instance_nodemap r7] 2] $fd $::LEAD26]
     ukey ; lappend r [expr {[wl] eq $w0}]
-    check "B2326-D27 (the user's settings) the label on Z and a run of three wires from Z (to the right, up, to the right) that ends on the upper pin of a resistor; b9 dragged 20 down: the run is copper of the net and no run the user left free (a pin stands on its third wire): copper joins Z to the resistor's pin, which is on Z's net as before, nothing is left on nothing, b9's six pins are on the nets they had; the END lays no wire of it anew round the box (no feed is named in its trace) and takes the run along as copper: its first wire goes down with Z (1150,280 .. 1230,280), its second reaches down to it, the lead runs from the label to Z; `u` gives the wires of before" \
-        $r {{1000 320} 1 {} 1 XZ {} {1150,260,1150,280 1150,280,1230,280 1230,200,1230,280 1230,200,1300,200} 1}
+    check "B2326-D27 (the user's settings) the label on Z and a run of three wires from Z (to the right, up, to the right) that ends on the upper pin of a resistor; b9 dragged 20 down: the run is copper of the net and no run the user left free (a pin stands on its third wire): copper joins Z to the resistor's pin, which is on Z's net as before, nothing is left on nothing, b9's six pins are on the nets they had; the END lays no wire of it anew round the box (no feed is named in its trace) and takes the run along as copper: its first wire goes down with Z (1150,280 .. 1230,280), its second reaches down to it, the label goes with Z and no wire is left to the place it stood on (issue 2397); `u` gives the wires of before" \
+        $r {{1000 320} 1 {} 1 XZ {} {1150,280,1230,280 1230,200,1230,280 1230,200,1300,200} 1}
     tidy
     # the same for other tails and other picks, 20 down and 20 up
     set o {}

@@ -171,15 +171,13 @@ the figures are in the receipt):
   second label on that pin: the device 40 to the right and then 40 up by `m`. The far label
   now stays where it stood, the second move is refused and the sheet is as it was; before, the
   far label had been carried along and the second move was made with one slanted wire.
-- **Where a label nobody picked goes with the pin, the short wire that `m` makes for it is
-  left behind with a free end.** `m` adds a short wire at every moved pin that touches
-  something that stays, a label on the pin too. A label on the held end of a wire goes with
-  the pin (above), and nothing joins that short wire's far end then. Seen where the device is
-  moved back along a feed that ends on the labelled pin (the feed's last piece stays as a tail
-  beyond the pin), and on a transistor with a label on its gate pin and a gate feed, moved 40
-  up or down, or 40 right and then 40 up or down. The first two shapes are the same before
-  this issue; the last (after a move to the right) is new with this issue. Nets are kept in
-  all of them.
+- **Where a label nobody picked goes with the pin, the short wire that `m` makes for it was
+  left behind with a free end; issue 2397 takes it out.** `m` adds a short wire at every moved
+  pin that touches something that stays, a label on the pin too. A label on the held end of a
+  wire goes with the pin (above), and nothing joined that short wire's far end then. It is
+  taken out after the label has gone
+  (`doc/claude/issues/2397-a-label-on-a-fed-pin-leaves-no-loose-wire-end.md`, with what stays
+  refused).
 - **The sentence of issue 2360 names a plain drag where the plain drag is refused.** By the
   way that adds no wire, the transistor `M1` of `ngspice/comp_65nm`, `inst_sch_select/comp3`
   and `ngspice/opamp_65nm` moved 40 up (alone, with its neighbour, or as a second move) is

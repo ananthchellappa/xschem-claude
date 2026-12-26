@@ -12242,6 +12242,12 @@ static void label_ride_capture(void)
         if(o->sel == SELECTED1) r->part = !(ax == o->x1 && ay == o->y1);
         else if(o->sel == SELECTED2) r->part = !(ax == o->x2 && ay == o->y2);
       }
+      /* issue 2397: such a label standing exactly on a pin of a moving device: the short wire that
+       * connect_by_kissing() made there ties the pin to the label's place and to nothing else (a
+       * wire or a pin that stays there would have held the label, and it would be no rider). Once
+       * the label has gone with the pin that wire has a free end: label_ride_drop_tails(). */
+      r->tail = mode == LABEL_RIDE_RIDE && !r->part && leash_on && xctx->kissing &&
+                label_ride_moving_pin_at(ax, ay);
       if(owner >= 0) {
         r->wid = xctx->wire[owner].id;
         r->sx1 = xctx->wire[owner].x1; r->sy1 = xctx->wire[owner].y1;
@@ -12510,6 +12516,186 @@ static void label_ride_apply(void)
      * the hilight structs derived from them -- omitting the latter two leaves stale wire node
      * names until an unrelated edit clears the flag. */
     xctx->prep_hash_inst  = 0;
+    xctx->prep_net_structs = 0;
+    xctx->prep_hi_structs  = 0;
+    xctx->need_reb_sel_arr = 1;
+  }
+}
+
+/* issue 2397: is a pin of any instance (a net label's and a sheet pin's too) exactly at (x,y)? */
+static int label_ride_any_pin_at(double x, double y)
+{
+  int i, p, np;
+  for(i = 0; i < xctx->instances; ++i) {
+    if(xctx->inst[i].ptr < 0) continue;
+    np = (xctx->inst[i].ptr + xctx->sym)->rects[PINLAYER];
+    for(p = 0; p < np; ++p) {
+      double px, py;
+      get_inst_pin_coord(i, p, &px, &py);
+      if(px == x && py == y) return 1;
+    }
+  }
+  return 0;
+}
+
+static int wire_doomed_one(int n, void *arg) { return n == *(int *)arg; }
+
+/* issue 2397: is (x,y) where the move has put an END of a wire that the user selected and the move
+ * carried whole? Such an end may come to stand exactly where the label stood (a wire that goes on
+ * beyond the pin, picked with the device and moved by the length of the part beyond): it is the
+ * user's own free end, not the end of a short wire. */
+static int label_ride_users_end_at(double x, double y)
+{
+  int j, e;
+  if(xctx->fluid_startsel_wires <= 0 || !fluid_g.start_wire) return 0;
+  if(xctx->rotatelocal && (xctx->move_rot || xctx->move_flip)) return 1;  /* not known: take nothing */
+  for(j = 0; j < fluid_g.start_nwire; ++j) {
+    const fluid_startwire_t *w = &fluid_g.start_wire[j];
+    if(!fluid_start_wire_is_users(w) || (w->x1 == w->x2 && w->y1 == w->y2)) continue;
+    for(e = 0; e < 2; ++e) {
+      double ax, ay;
+      fluid_start_end_moved(w, e, &ax, &ay);
+      if(ax == x && ay == y) return 1;
+    }
+  }
+  return 0;
+}
+
+/* ISSUE 2397 -- THE SHORT WIRE MADE FOR A LABEL THAT THEN WENT WITH THE PIN IS TAKEN OUT AGAIN.
+ * connect_by_kissing() ties a moving pin to whatever stays at its place, a net label nobody picked
+ * included, by a wire of no length whose one end the move takes along. The passes of the END need
+ * that wire: the ride is applied after them, so until then the label stands at its old place and
+ * only the short wire keeps it on its net, and the net on its name (without it the nets of a move
+ * are read unnamed and a move that is made was refused). Where the ride then takes the label to
+ * the pin's new place, nothing is left at the old one: the short wire stood from there to the pin
+ * with a free end that nobody drew, and at the next move it held the label back.
+ * For each rider that label_ride_capture() marked (r->tail), from the place the label left:
+ * while no pin of any instance stands there (the label itself, if its ride was declined: then the
+ * short wire is what holds it, and it stays) and exactly one wire ends there with nothing else on
+ * that end, and that wire is no wire the user selected and the move carried whole
+ * (fluid_wire_rode_whole(), label_ride_users_end_at()) and was made since the press (an id above
+ * xctx->kiss_id_before; an older wire only as said at the test below), the wire is cut back to
+ * the first place on it where another wire ends, a pin stands, or a free end stands that the user
+ * drew and the move did not hold (it stays where it is, and the piece from there on is its copper
+ * to the pin), or taken out whole and the walk goes on from its other end. Beyond the first piece
+ * never over a place where a wire of the START ENDED: a corner or a free end that the user drew is
+ * there, and the piece that hangs on it is the user's wire as the move laid it.
+ * A place with no wire of the START on it is a corner of the short wire (laid as a corner by a
+ * slanted move); a place that a wire of the START only PASSED, with no wire passing it now, is one
+ * too: the wire has gone with its pin, and the short wire was laid anew round the pin's way out,
+ * along the line that wire had (a move that falls back to the rigid relay; a tail drawn from the
+ * pin along its way out, the device moved across it).
+ * A place where a second wire ends, or that another wire passes, is no free end and nothing is
+ * done there: a feed stretched over the old place, a corner of the feed on it. Where the walk
+ * ends on such a place after it took a piece out, the wire that piece hung on was cut there for
+ * the piece's end alone: the tidy every pass of the END runs after it takes copper out welds it.
+ * Called after label_ride_apply() at both of its sites, so the live step shows what the release
+ * leaves; before the END's verdict, which reads the sheet as it then is. */
+#define LABEL_RIDE_TAIL_MAX 4
+static void label_ride_drop_tails(void)
+{
+  int j, n, changed = 0, tidy = 0;
+  /* the START's wires say which copper is the user's own: with no snapshot (`fluid_editing` off)
+   * nothing is taken out and the move is the one it was */
+  if(!fluid_g.start_wire || fluid_g.start_nwire == 0) return;
+  for(j = 0; j < xctx->label_ride_n; ++j) {
+    double px, py;
+    if(!xctx->label_ride[j].tail) continue;
+    px = xctx->label_ride[j].ax; py = xctx->label_ride[j].ay;
+    for(n = 0; n < LABEL_RIDE_TAIL_MAX; ++n) {
+      int k, w = -1, others = 0, found = 0, own = 0, i, p, np;
+      double ox, oy, jx = 0.0, jy = 0.0, best = -1.0;
+      xWire *t;
+      if(n > 0 && fluid_start_deg_at(px, py) && fluid_start_endpoint_at(px, py)) break;
+      if(label_ride_any_pin_at(px, py)) break;
+      for(k = 0; k < xctx->wires; ++k) {
+        const xWire *o = &xctx->wire[k];
+        if(o->x1 == o->x2 && o->y1 == o->y2) {                 /* degenerate: touch() matches all */
+          if(o->x1 == px && o->y1 == py) ++others;
+          continue;
+        }
+        if(!touch(o->x1, o->y1, o->x2, o->y2, px, py)) continue;
+        if(w < 0 && ((o->x1 == px && o->y1 == py) || (o->x2 == px && o->y2 == py))) w = k;
+        else ++others;
+      }
+      if(w < 0 || others) { if(n > 0 && others) tidy = 1; break; }
+      t = &xctx->wire[w];
+      /* ...nor a wire that the user selected and the move carried whole (it is stored anew, so its
+       * id is a new one), nor the user's own end that the move brought to this place */
+      if(fluid_wire_rode_whole(w) || label_ride_users_end_at(px, py)) break;
+      ox = (t->x1 == px && t->y1 == py) ? t->x2 : t->x1;       /* its other end */
+      oy = (t->x1 == px && t->y1 == py) ? t->y2 : t->y1;
+      /* the first place on it, from the free end, where another wire ends or a pin stands */
+      for(k = 0; k < xctx->wires; ++k) {
+        int e;
+        if(k == w) continue;
+        for(e = 0; e < 2; ++e) {
+          double qx = e ? xctx->wire[k].x2 : xctx->wire[k].x1;
+          double qy = e ? xctx->wire[k].y2 : xctx->wire[k].y1;
+          double d;
+          if((qx == px && qy == py) || (qx == ox && qy == oy)) continue;
+          if(!touch(t->x1, t->y1, t->x2, t->y2, qx, qy)) continue;
+          d = (qx - px) * (qx - px) + (qy - py) * (qy - py);
+          if(best < 0.0 || d < best) { best = d; jx = qx; jy = qy; found = 1; }
+        }
+      }
+      for(i = 0; i < xctx->instances; ++i) {
+        if(xctx->inst[i].ptr < 0) continue;
+        np = (xctx->inst[i].ptr + xctx->sym)->rects[PINLAYER];
+        for(p = 0; p < np; ++p) {
+          double qx, qy, d;
+          get_inst_pin_coord(i, p, &qx, &qy);
+          if((qx == px && qy == py) || (qx == ox && qy == oy)) continue;
+          if(!touch(t->x1, t->y1, t->x2, t->y2, qx, qy)) continue;
+          d = (qx - px) * (qx - px) + (qy - py) * (qy - py);
+          if(best < 0.0 || d < best) { best = d; jx = qx; jy = qy; found = 1; }
+        }
+      }
+      /* ...or a free end stands that the user drew and the move did not hold: it stays where it
+       * is, and from there on this piece is what joins it to its pin (the wire that ended there
+       * was laid anew onto the short wire, or the pin went past it along that wire) */
+      for(k = 0; k < fluid_g.start_nwire; ++k) {
+        const fluid_startwire_t *s = &fluid_g.start_wire[k];
+        int e;
+        if(s->x1 == s->x2 && s->y1 == s->y2) continue;
+        for(e = 0; e < 2; ++e) {
+          double qx = e ? s->x2 : s->x1, qy = e ? s->y2 : s->y1, d;
+          if(s->sel & (SELECTED | (e ? SELECTED2 : SELECTED1))) continue;   /* held: it moved */
+          if((qx == px && qy == py) || (qx == ox && qy == oy)) continue;
+          if(!touch(t->x1, t->y1, t->x2, t->y2, qx, qy) || fluid_start_deg_at(qx, qy) != 1) continue;
+          d = (qx - px) * (qx - px) + (qy - py) * (qy - py);
+          if(best < 0.0 || d < best) { best = d; jx = qx; jy = qy; found = 1; own = 1; }
+        }
+      }
+      /* a wire that the sheet held before the press (an older id) is cut only where it is the feed
+       * itself with the short wire joined to it in one line: from the label's old place back to the
+       * place the pin went to, and no further. With the tidy off a feed shortened along its own
+       * line, and the short wire laid where its end had been, are one wire again. Or back to the
+       * user's own free end: the pin went along its wire past that end, the wire now runs from
+       * the pin to the end, and the short wire lies over it and on to the label's old place. */
+      if(t->id <= xctx->kiss_id_before &&
+         !(found && n == 0 && !xctx->move_rot && !xctx->move_flip &&
+           (own || (jx == px + xctx->deltax && jy == py + xctx->deltay)))) break;
+      changed = 1;
+      if(found) {
+        fltrace("FLTRACE labeltail: wire=%d cut back from (%g,%g) to (%g,%g)\n", w, px, py, jx, jy);
+        if(t->x1 == px && t->y1 == py) { t->x1 = jx; t->y1 = jy; } else { t->x2 = jx; t->y2 = jy; }
+        order_wire_coords(w);
+        break;
+      }
+      fltrace("FLTRACE labeltail: wire=%d [%g %g %g %g] taken out, its end at (%g,%g) was free\n",
+              w, t->x1, t->y1, t->x2, t->y2, px, py);
+      wire_delete_compact(wire_doomed_one, &w);
+      xctx->prep_hash_wires = 0;                               /* issue 2331: marked at the drop */
+      px = ox; py = oy;
+    }
+  }
+  if(changed) {
+    if(tidy) {
+      fltrace("FLTRACE labeltail: the wires a piece was taken off are tidied\n");
+      trim_wires();
+    }
+    xctx->prep_hash_wires  = 0;
     xctx->prep_net_structs = 0;
     xctx->prep_hi_structs  = 0;
     xctx->need_reb_sel_arr = 1;
@@ -14408,7 +14594,7 @@ void move_objects(int what, int merge, double dx, double dy)
     * re-derives from the TOTAL delta, so this is never applied twice to the same geometry -- the
     * "absolute, never +=" rule of §5.3, and release == stepwise is asserted by test_label_ride.tcl
     * N8 (LEASH) and V43 (RIDE). The rider set is NOT freed here: the gesture is still open. */
-   if(commit_now) label_ride_apply();
+   if(commit_now) { label_ride_apply(); label_ride_drop_tails(); }
    /* --- END-only post-commit finalizers. A live fluid RUBBER step (commit_now) keeps the gesture
     * state and only repaints. stretch_select / stretch_grabbed_xy MUST be cleared/freed HERE, not
     * inside the shared commit above -- they scope the reroute (remove_move_orphan_wires reads
@@ -14457,6 +14643,7 @@ void move_objects(int what, int merge, double dx, double dy)
       * next edit. Names are re-derived by fluid_check_move_invariants' prepare_netlist_structs
       * below; only the hilight-hash insert is early. */
      label_ride_apply();
+     label_ride_drop_tails();                           /* issue 2397 */
      label_ride_free();
      xctx->move_rot=xctx->move_flip=0;
      xctx->x1=xctx->y1=xctx->x2=xctx->y2=xctx->deltax=xctx->deltay=0.;
