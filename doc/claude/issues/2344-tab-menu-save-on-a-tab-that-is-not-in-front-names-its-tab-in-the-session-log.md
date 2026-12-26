@@ -140,8 +140,11 @@ a private display on 17 December 2026.
   on the other tab closed the tab of `tb.sch`, the one in front, and `t2.sch` was what was
   left. Which sheet the close's box names where the tab in front is edited was not driven.
   See Open, 3.
+  (Since issue 2381 the entry closes nothing there, asks nothing and says its sentence; the
+  box named the sheet in front.)
 - `Edit netlist` in a busy window shows the netlist of the tab in front (by the code: the
   same refused look); it writes nothing and changes no file. Not changed.
+  (Since issue 2381 it shows nothing there and says its sentence.)
 - `Edit netlist`, `Copy filename` and the three entries that start a program write nothing and
   change no sheet: left as they are. With a Waveforms window's place in front before the
   menu, `Edit netlist` comes back to that place, as before.
@@ -193,6 +196,7 @@ a private display on 17 December 2026.
 3. DECIDE. **`Close tab` in a busy window closes the tab in front, not the tab asked.**
    Options: `refuse` (it closes nothing and says the sentence `Save` says there);
    `leave` (as now).
+   (Built as `refuse` by issue 2381.)
 4. CONFIRM. **`Save` in a busy window saves nothing and says its sentence.** Options: as
    built; `wait` (the entry saves once the window is free; not built).
 5. CONFIRM. **The line of `Open symbol` / `Open schematic` is the entry's own command**,

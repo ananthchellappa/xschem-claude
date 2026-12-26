@@ -11170,6 +11170,22 @@ startup_quiz::add tab-menu-reads-its-own-tab {
          && [P_body ::tab_ctx_cmd {cd $netlist_dir_}]}
 }
 
+# issue 2381: in a busy window Close tab on a tab that is not in front closes nothing.
+startup_quiz::add tab-menu-close-in-a-busy-window {
+  type tf  kind myth  topic {A tab's menu}
+  q   {The property form of a wire is open in the tab in front. You right-click the other
+       tab and pick Close tab. The tab in front, the one with the form, is asked about and
+       closed.}
+  ok  false
+  why {Nothing is closed and nothing is asked. A window that waits for a form does not
+       change its tab, so the other tab cannot be brought up for its close. One sentence
+       says so in the Command window and, short, in the status line: close the form, then
+       pick Close tab again. Edit netlist of the same menu does the same there (issue 2381).}
+  proof {[P_proc ::tab_busy_say]
+         && [P_body ::tab_ctx_cmd {tab_busy_say close $filename}]
+         && [P_body ::tab_busy_say {nothing was closed}]}
+}
+
 # issue 2367: an image that was put down gets lines that make it again.
 startup_quiz::add log-image-put-down-its-lines {
   type tf  kind myth  topic {Session log: menu picks}

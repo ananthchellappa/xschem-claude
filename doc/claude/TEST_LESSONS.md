@@ -3910,6 +3910,27 @@ on the socket was empty too.
   then `click_here`, and read the state once before the press.
 * **A press that is used up still sends its release to the engine.** The row reads the sheet
   after the whole click: nothing put down, the new thing in hand; and after the next click.
+### A tab's menu by a real pointer, and a replay row that was green on the code before (issue 2381)
+
+* **A real right click on a tab's button runs the menu's own event loop inside the `update`
+  that carries the click out.** The row's script stands there until the menu goes, so the
+  click on the menu's entry is made by a watcher armed BEFORE the right click, which looks
+  every 100 ms for the entry to be viewable, up to a bound, and a second bound takes down a
+  menu nobody pressed (rows `T2381-H1`, `T2381-H2`). The menu comes up at the pointer; the
+  pointer's walk to the entry stays inside it (leaving it destroys it).
+* **The same nesting for a form that waits**: the form's call stands, so everything done
+  while it is up is done by a watcher armed before the call, and the watcher closes the form
+  itself by the form's own `Cancel`.
+* **A form or the Command window can lie over the tab bar.** Read what lies under the point
+  of the press first (`winfo containing`) and move the form away where it is not the tab's
+  button, as a hand moves it; the row reports that the button was under the pointer.
+* **A row "the log given again ends as the session ended" is green on a tree whose session
+  itself went wrong**: the log of a session that closed the wrong tab closes the wrong tab
+  again. Row `T2381-R1` also pins where the replay ends (which tab is left, how many wires),
+  and that literal is what turned it red on the code before.
+* **A helper that reads every tab by looking at it reads the tab in front for each while the
+  window is busy** (as the first bullet of the section above): rows read `xschem tab_list`
+  while the mark or the form is up, and each sheet's own count and unsaved mark after it.
 
 ### Pixels of small letters, a helper's name, and where a form stands (issue 2389)
 

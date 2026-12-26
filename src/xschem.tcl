@@ -22297,6 +22297,9 @@ proc tab_ctx_cmd {tab_but what} {
       set old [xschem get current_win_path]
       set save [pwd]
       xschem new_schematic switch $win_path {} 0 ;# no draw
+      # issue 2381: where the tab could not be looked at, no netlist is shown: the entry went
+      # on and showed the netlist of the tab in FRONT under the other tab's menu
+      if {[xschem get current_win_path] ne $win_path} { tab_busy_say netlist $filename ; return }
       if {[file exists $netlist_dir] && [file exists "$netlist_dir/[xschem get netlist_name fallback]"]} {
         if {![editor_exists]} {
           textwindow [file join $netlist_dir [xschem get netlist_name fallback]]
@@ -22353,6 +22356,16 @@ proc tab_ctx_cmd {tab_but what} {
       set old [xschem get current_win_path]
       set ntabs [xschem get ntabs]
       xschem new_schematic switch $win_path {} 0 ;# no draw
+      # issue 2381: WHERE THE TAB COULD NOT BE LOOKED AT, NOTHING IS CLOSED. A window that is
+      # busy with another command (the form of a command waits in it, a point of a campaign
+      # holds it) does not change its tab (switch_tab(), src/xinit.c): the entry went on
+      # and closed the tab in FRONT in the place of the tab it was asked for, and its box
+      # named the sheet in front (`<cell>: UNSAVED data: want to exit?`): OK there dropped
+      # that sheet's unsaved edit and left its form on the screen over another sheet. Now
+      # nothing is asked, nothing is closed and one sentence names the cure (tab_busy_say);
+      # no line is written to the session log. `Close tab` on the tab that IS in front does
+      # not come here and is as it was.
+      if {[xschem get current_win_path] ne $win_path} { tab_busy_say close $filename ; return }
       # issue 2292: THE ENTRY OF A TAB THAT IS NOT IN FRONT NAMES ITS TAB IN THE SESSION LOG.
       # The close's line closes the tab in front, and the log held it alone: given again with
       # the bench in front it closed nothing. The tab's own line (tab_line_log: the window
@@ -23614,6 +23627,23 @@ proc tab_save_busy_say {f} {
     catch {ciw_echo "Save of $name: nothing was saved. This window is busy with another command, so the tab could not be brought up for its save. Let the command under way end (close its dialog, or wait for it), then choose Save in the tab's menu again." error}
   }
   catch {xschem::field_say "NOT saved: let the command under way end, then Save again (this window is busy: $name)"}
+  return 0
+}
+## Issue 2381: THE ONE SENTENCE OF THE TAB MENU'S `Close tab` AND `Edit netlist` WHERE THEIR TAB
+## COULD NOT BE LOOKED AT (`what`: close, netlist), in the form of the Save's above: whole in
+## the Command window, short in the status line of the window in front, the way out first.
+## Nothing was closed or shown, so nothing is written to the session log.
+proc tab_busy_say {what f} {
+  set name {that tab} ; if {$f ne {}} { set name "'[file tail $f]'" }
+  if {$what eq {close}} {
+    set long "Close tab of $name: nothing was closed. This window is busy with another command, so the tab could not be brought up for its close. Let the command under way end (close its dialog, or wait for it), then choose Close tab in the tab's menu again."
+    set short "NOT closed: let the command under way end, then Close tab again (this window is busy: $name)"
+  } else {
+    set long "Edit netlist of $name: no netlist was shown. This window is busy with another command, so the tab could not be brought up for its netlist. Let the command under way end (close its dialog, or wait for it), then choose Edit netlist in the tab's menu again."
+    set short "NOT shown: let the command under way end, then Edit netlist again (this window is busy: $name)"
+  }
+  if {[info procs ciw_echo] ne {}} { catch {ciw_echo $long error} }
+  catch {xschem::field_say $short}
   return 0
 }
 ## ISSUE 2032 -- THE WINDOW'S SAVE DOORS ON A SHEET THAT WAS NEVER SAVED DO WHAT THE KEY DOES.
