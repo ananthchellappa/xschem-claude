@@ -19,7 +19,11 @@
 #      (the short wire laid anew in three pieces after a rigid relay); the tails that keep every
 #      piece there; where the walk that takes the short wire out stops and where it does not: a
 #      free end the user drew, a place where wires of the sheet ended or met, an end the move
-#      took along
+#      took along; a label at the FAR end of a short feed that comes to stand on the pin, and a
+#      tail with a label at each end (the piece left where the far label stood); a far label
+#      that stays, with a T or a pin on its feed at the move's distance from the far end
+# With the refusal off (`fluid_enforce_invariants` 0) nothing is taken out: rows A3, B7, D2 and D8
+# hold what the move ends in there, which is what it ended in before this issue.
 #
 #   tests/headless/run_suites.sh --nogui test_label_on_fed_pin_leaves_no_loose_end_2397
 #   tests/headless/run_suites.sh test_label_on_fed_pin_leaves_no_loose_end_2397
@@ -262,10 +266,11 @@ group A {
     foreach kind {lab_pin ipin} { lappend a $kind [there_back [feed $kind] x1 40 0] }
     check "F2397-A2 ... AND 40 AWAY FROM THE FEED'S OTHER END, AND BACK: the feed is stretched over the place the anchor stood on; after the move back the sheet is the loaded sheet, with no piece of wire from the pin to where it had been" \
         $a {lab_pin {lm@240,20 100,20-240,20 {} 0 1 1} ipin {lm@200,20 {100,20-200,20 200,20-240,20} {} 0 1 1}}
-    set a {}
-    foreach {trim enforce} {0 1  1 0  0 0} { lappend a [there_back [feed lab_pin] x1 -40 0 $trim $enforce] [there_back [feed lab_pin] x1 40 0 $trim $enforce] }
-    check "F2397-A3 THE SAME WITH `autotrim_wires` OFF, WITH THE REFUSAL OFF, AND WITH BOTH OFF (40 toward the feed's other end and back, then 40 away and back, for each): no free end, the nets as loaded, the loaded sheet after the move back (each answer once)" \
-        [lsort -unique $a] {{lm@160,20 100,20-160,20 {} 0 1 1} {lm@240,20 100,20-240,20 {} 0 1 1}}
+    set a [list [there_back [feed lab_pin] x1 -40 0 0 1] [there_back [feed lab_pin] x1 40 0 0 1]]
+    set b {}
+    foreach trim {1 0} { lappend b [there_back [feed lab_pin] x1 -40 0 $trim 0] [there_back [feed lab_pin] x1 40 0 $trim 0] }
+    check "F2397-A3 THE SAME WITH `autotrim_wires` OFF (40 toward the feed's other end and back, then 40 away and back): no free end, the nets as loaded, the loaded sheet after the move back. WITH THE REFUSAL OFF (`fluid_enforce_invariants` 0) NOTHING IS TAKEN OUT, AND THE MOVE ENDS AS IT DID BEFORE THIS ISSUE: a move that joins nets is made then, the short wire can lie over another pin of the device, and cut back to that pin it would go along with the next move. So there the short wire is left: 40 toward the feed's other end it stands from the pin to the place the label left, one end free (with the tidy off too it is one wire with the feed), 40 away the feed is stretched over that place; the move back is not the loaded sheet (the tidy off: both moves; then the refusal off: the tidy on, toward and away, and the tidy off, toward and away)" \
+        [list $a $b] {{{lm@160,20 100,20-160,20 {} 0 1 1} {lm@240,20 100,20-240,20 {} 0 1 1}} {{lm@160,20 {100,20-160,20 160,20-200,20} 200,20 0 1 0} {lm@240,20 100,20-240,20 {} 0 1 0} {lm@160,20 100,20-200,20 200,20 0 1 0} {lm@240,20 100,20-240,20 {} 0 1 0}}}
     check "F2397-A4 THE PLAIN FORM OF THE MOVE (Edit > `Move objects stretching attached wires`) MAKES NO SHORT WIRE AND IS AS IT WAS: the label goes with the pin, no wire end is free, the loaded sheet after the move back" \
         [list [there_back [feed lab_pin] x1 -40 0 1 1 stretch] [there_back [feed lab_pin] x1 40 0 1 1 stretch]] \
         {{lm@160,20 100,20-160,20 {} 0 1 1} {lm@240,20 100,20-240,20 {} 0 1 1}}
@@ -273,6 +278,8 @@ group A {
     pick x1 ; mv -40 0
     check "F2397-A5 WITH `fluid_editing` OFF THE MOVE IS THE ONE IT WAS: nothing is taken out there (the START's wires, by which the user's own copper is told, are not recorded): the label, the wires, the free ends, the nets as loaded" \
         [list [lsearch -inline [places] lm@*] [wires] [free_ends] [expr {[nets] eq $n0}]] {lm@160,20 {100,20-160,20 160,20-200,20} 200,20 1}
+    check "F2397-A6 A LIMIT, HELD AS IT IS: WITH `autotrim_wires` OFF A MOVE NEITHER ALONG NOR ACROSS THE FEED LEAVES THE SHORT WIRE'S SECOND PIECE. The device 40 to the left and 40 down: the short wire is laid as a corner, down from the place the label left and along the pin's new line to the pin; the feed is laid from its far end down to that line and along it to the pin. With the tidy off the END welds the short wire's second piece to the feed, the welded wire is the feed's own from before the press, and the walk cuts such a wire only back to where the pin went. So the first piece goes and the second stays: the feed runs on past the pin to under the place the label left, 40 beyond the pin, one end free. It is shorter than what stood there before this issue (both pieces, the free end on the label's old place), the label is on the pin and the nets are the loaded ones. With the tidy on both pieces go (row B6) (the label, the wires, the free ends, slanted wires, the nets as loaded)" \
+        [lrange [there_back [feed lab_pin] x1 -40 40 0 1] 0 4] {lm@160,60 {100,20-100,60 100,60-200,60} 200,60 0 1}
 }
 
 # ── other feeds, other devices, a picked wire, a second move ─────────────────────────────
@@ -317,6 +324,12 @@ group B {
     pick x1 ; mv -40 -20
     check "F2397-B6 A MOVE THAT IS NEITHER ALONG NOR ACROSS THE FEED (40 to the left and 20 up): the short wire is laid as a corner; the label is on the pin, both of its pieces are gone, no wire end is free, the nets are the loaded ones (the label, the wires, the free ends, slanted wires, the nets as loaded)" \
         [list [lsearch -inline [places] lm@*] [wires] [free_ends] [slanted] [expr {[nets] eq $n0}]] {lm@160,0 {100,0-100,20 100,0-160,0} {} 0 1}
+    sheet "C {devices/nmos4.sym} 0 0 0 0 {name=M1 model=nmos w=5u l=0.18u m=1}\n[L lab_pin -20 0 lm IN]\nN -80 0 -20 0 {}\n[L lab_pin -80 0 lg IN]" 0 0
+    set n0 [nets]
+    pick M1 ; mv -60 0 ; set n1 [expr {[nets] eq $n0}]
+    pick M1 ; mv 60 0
+    check "F2397-B7 WITH THE REFUSAL OFF (`fluid_enforce_invariants` 0) A JOIN THAT A MOVE MAKES IS GONE AGAIN AFTER THE MOVE BACK, AS BEFORE THIS ISSUE. A transistor with a label on its fed gate, the tidy off too; 60 along the gate's feed, so that the bulk pin comes to lie on the feed (gate and bulk are joined: the move that the refusal refuses), and back: the nets are the loaded ones. With the short wire cut back there it ended on the bulk pin, went along with the move back, and the join stayed: so nothing is taken out with the refusal off (the nets as loaded after the first move, and after the move back)" \
+        [list $n1 [expr {[nets] eq $n0}]] {0 1}
 }
 
 # ── what stays ───────────────────────────────────────────────────────────────────────────
@@ -339,6 +352,11 @@ group C {
     pick x1 ; mv 0 -40
     check "F2397-C4 A MOVE ALONG THE PIN COLUMN AFTER THE MOVE ALONG THE FEED IS REFUSED AS FROM THE LOADED SHEET, AND THE SHEET IS AS IT WAS: the short wire from the label's place up to the pin would lie over the pin below it; nothing of the refused move is left, the wire taken out at its end included (the sheet after the refused move is the sheet before it; the same move from the loaded sheet leaves the loaded sheet)" \
         [list [expr {[state] eq $s1}] [lindex [there_back [feed lab_pin] x1 0 -40] 1]] {1 100,20-200,20}
+    sheet [feed lab_pin] ; pick x1 ; mv -140 0
+    set s1 [state] ; set w1 [wires]
+    pick x1 ; mv 0 -40
+    check "F2397-C5 THE SAME MOVE AFTER THE DEVICE WAS TAKEN PAST THE FEED'S FAR END (140 to the left: the pin beyond the far label, the feed from the far end to the pin, the label on the pin): 40 up the device's own pin column is refused, as it is from the loaded sheet, and the sheet is as it was. Before this issue that second move was made: the stray piece of the first move, from the pin back to where the label had stood, held the label, and the short wire of the second press went round the pin below. Without the stray piece the sheet is one of the loaded sheet's kind, and the refusal that holds there holds here (the wires after the first move; the sheet after the refused move is the sheet before it)" \
+        [list $w1 [expr {[state] eq $s1}]] {60,20-100,20 1}
 }
 
 # ── a tail drawn from the labelled pin along the pin's way out; the device moved across it ─
@@ -369,9 +387,9 @@ group D {
         [list [across $TAIL 20] [across $TAIL -20]] \
         {{lm@400,-20 {400,-20-480,-20 480,-40-480,-20} 480,-40 0 1 400,-40-480,-40} {lm@400,-60 {400,-60-480,-60 480,-60-480,-40} 480,-40 0 1 400,-40-480,-40}}
     set a {}
-    foreach {trim enforce} {0 1  1 0  0 0} { lappend a [lrange [across $TAIL 20 $trim $enforce] 0 4] }
-    check "F2397-D2 THE SAME WITH `autotrim_wires` OFF, WITH THE REFUSAL OFF, AND WITH BOTH OFF (20 down): the label on the pin, the tail in two wires to its own free end, no other free end, nothing slanted, the nets as loaded (each answer once)" \
-        [lsort -unique $a] {{lm@400,-20 {400,-20-480,-20 480,-40-480,-20} 480,-40 0 1}}
+    foreach trim {1 0} { lappend a [lrange [across $TAIL 20 $trim 0] 0 4] }
+    check "F2397-D2 THE SAME WITH `autotrim_wires` OFF (20 down): the label on the pin, the tail in two wires to its own free end, no other free end, nothing slanted, the nets as loaded. WITH THE REFUSAL OFF (`fluid_enforce_invariants` 0) NOTHING IS TAKEN OUT (row A3 says why): the short wire's pieces stand there as before this issue, the first of them from the place the label left, which is a free end beside the tail's own; the nets are the loaded ones (the tidy off; then the refusal off with the tidy on and off: each answer once)" \
+        [list [lrange [across $TAIL 20 0 1] 0 4] [lsort -unique $a]] {{lm@400,-20 {400,-20-480,-20 480,-40-480,-20} 480,-40 0 1} {{lm@400,-20 {400,-20-410,-20 400,-40-410,-40 410,-20-480,-20 410,-40-410,-20 480,-40-480,-20} {400,-40 480,-40} 0 1}}}
     set SHORT "$BOX\n[L lab_pin 400 -40 lm M1]\nN 400 -40 410 -40 {}"
     set UP    "$BOX\n[L lab_pin 400 -40 lm M1]\nN 400 -40 400 -120 {}"
     check "F2397-D3 WHAT STAYS THERE: A TAIL THAT ENDS WHERE THE SHORT WIRE TURNS (10 long: the short wire's second piece lies on the tail's own second piece and ends on the tail's free end), and A TAIL STRAIGHT UP FROM THE PIN WITH THE DEVICE MOVED UP ALONG IT. Each tail keeps every piece and its free end: the walk that takes the short wire out does not go over a place where a wire of the loaded sheet ended (10 long, 20 down: the label, the wires right of the device, the free ends, slanted wires, the nets as loaded; straight up, 20 up: the same)" \
@@ -399,6 +417,45 @@ group D {
     pick x1 w:440,-40 ; mv 100 0
     check "F2397-D7 AN END THAT THE MOVE TOOK ALONG IS NO STOP EITHER. The tail picked with the device, both 100 to the right: the short wire runs from the place the label left to the pin, over the place where the tail's free end stood before the move, and goes out whole; the tail is the one wire from the pin to its free end, which is the one free end (the label, the wires right of the label's old place, the free ends)" \
         [list [lsearch -inline [places] lm@*] [right] [free_ends]] {lm@500,-40 500,-40-580,-40 580,-40}
+    # the label at the FAR end of a short feed. A second device stands to the left, mirrored, its
+    # middle pin at 60,-20; a long wire with a label on it runs from that pin to the second pin of
+    # the first device, and under it a feed 40 long ends on the third pin, the label `lm` at its
+    # far end. A label `lk` stands on the first device's bare fifth pin: the press ties the two by
+    # a short wire. The first device 30 to the left and 20 up: its third pin lands on the line the
+    # long wire has, 10 short of the label's column, and the two feeds are laid through one corner.
+    set FAR "$X\nC {$SYM5} -40 -20 0 1 {name=x2}\nN 60 -20 200 -20 {}\n[L lab_wire 120 -20 lw S1]\nN 160 0 200 0 {}\n[L lab_pin 160 0 lm M1]\n[L lab_pin 200 40 lk K1]"
+    # the same seen in a mirror: the feeds run to the right, the device 30 to the right and 20 up
+    set RAF "C {$SYM5} 0 0 0 1 {name=x1}\nC {$SYM5} 340 -20 0 0 {name=x2}\nN 100 -20 240 -20 {}\n[L lab_wire 180 -20 lw S1]\nN 100 0 140 0 {}\n[L lab_pin 140 0 lm M1]\n[L lab_pin 100 40 lk K1]"
+    foreach v {a b a0 b0} { set $v {} }
+    foreach {trim enforce} {1 1  0 1  1 0  0 0} {
+        sheet $FAR $trim $enforce ; set n0 [nets]
+        pick x1 ; mv -30 -20
+        lappend [expr {$enforce ? {a} : {a0}}] [list [lsearch -inline [places] lm@*] [lsearch -all -inline -not [wires] *,40] [free_ends] [slanted] [expr {[nets] eq $n0}]]
+        sheet $RAF $trim $enforce ; set n0 [nets]
+        pick x1 ; mv 30 -20
+        lappend [expr {$enforce ? {b} : {b0}}] [list [lsearch -inline [places] lm@*] [lsearch -all -inline -not [wires] *,40] [free_ends] [slanted] [expr {[nets] eq $n0}]]
+    }
+    check "F2397-D8 A LABEL THAT GOES TO THE PIN FROM THE FAR END OF A SHORT FEED LEAVES NO LOOSE WIRE EITHER. Two devices, a long labelled wire between a pin of each, and under it a feed 40 long that ends on the next pin of the moved device, its label at the far end; a label on a bare pin of the moved device; the device 30 to the left and 20 up, so that the fed pin lands on the long wire's line. The label is on the pin, and no wire hangs from the long wire's corner down to the place the label left: there is no free end, nothing is slanted, the nets are the loaded ones; the same with `autotrim_wires` off; and the same with the whole sheet seen in a mirror, the feeds to the right and the device 30 to the right and 20 up. WITH THE REFUSAL OFF NOTHING IS TAKEN OUT (row A3 says why) and that wire hangs there as before this issue, its free end on the place the label left (the label, the wires that do not end on the bare pin's label, the free ends, slanted wires, the nets as loaded: each answer once; the mirrored sheet's; then the two with the refusal off)" \
+        [list [lsort -unique $a] [lsort -unique $b] [lsort -unique $a0] [lsort -unique $b0]] \
+        {{{lm@170,-20 {160,-40-160,-20 160,-40-170,-40 160,20-170,20 60,-20-160,-20} {} 0 1}} {{lm@130,-20 {130,-40-140,-40 130,20-140,20 140,-20-240,-20 140,-40-140,-20} {} 0 1}} {{lm@170,-20 {160,-20-160,0 160,-40-160,-20 160,-40-170,-40 160,20-170,20 60,-20-160,-20} 160,0 0 1}} {{lm@130,-20 {130,-40-140,-40 130,20-140,20 140,-20-140,0 140,-20-240,-20 140,-40-140,-20} 140,0 0 1}}}
+    sheet "$BOX\n[L lab_pin 400 -40 lm M1]\n[L lab_pin 480 -40 lz M1]\nN 400 -40 480 -40 {}" ; set n0 [nets]
+    pick x1 ; mv 0 20
+    check "F2397-D9 NOR DOES A SECOND LABEL OF THE NET, AT THE FAR END OF THE TAIL, WHEN IT COMES ALONG. The device with its five feeds, the label on the pin `z`, a tail from the pin to a second label of the net; the device 20 down. No wire is left with a free end where the second label stood, and the nets are the loaded ones (the free ends, the nets as loaded)" \
+        [list [free_ends] [expr {[nets] eq $n0}]] {{} 1}
+    # the stop that keeps a far label's feed: the label's own pin on the place. The feed of the third pin 80 long, the
+    # label `lm` at its far end, a label on the bare fifth pin (the press makes a short wire, so `lm` is marked); a
+    # T (a wire from the feed's middle down to a free end), or a pin of a resistor, 40 from the far end; the device
+    # 40 to the right: the far end plus the move is exactly the T. `lm` stays, and with it every wire.
+    set a {}
+    foreach {what extra} [list T "N 160 0 160 80 {}" R "C {devices/res.sym} 160 30 0 0 {name=R1 value=1k}"] {
+        foreach trim {1 0} {
+            sheet "$X\n[L lab_pin 200 40 lk K1]\nN 120 0 200 0 {}\n[L lab_pin 120 0 lm M1]\n$extra" $trim ; set n0 [nets]
+            pick x1 ; mv 40 0
+            lappend a [list $what $trim [lsearch -inline [places] lm@*] [lsearch -all -inline [wires] *,0-*,0] [free_ends] [expr {[nets] eq $n0}]]
+        }
+    }
+    check "F2397-D10 A FAR LABEL THAT STAYS KEEPS ITS FEED, ALSO WHERE A T OR ANOTHER DEVICE'S PIN STANDS ON THE FEED AT EXACTLY THE MOVE'S DISTANCE FROM THE FAR END. A feed 80 long with its label at the far end, a wire down from its middle to a free end (then: a pin of a resistor there), 40 from the far end; the device 40 to the right, the tidy on and off. The feed is stretched, the label stays on its far end and is itself the pin that stops the walk there: the feed still runs from the far end to the pin (in one wire, or in two cut where the wire down or the resistor's pin stands on it), the wire down keeps its free end, the nets are the loaded ones. Without that stop the feed, a wire from before the press, would be cut back from the far end to the T, which stands where the rule for the label on the pin looks for the pin (the T or the resistor, the tidy, the label, the wires on the feed's line, the free ends, the nets as loaded)" \
+        $a {{T 1 lm@120,0 {120,0-160,0 160,0-240,0} 160,80 1} {T 0 lm@120,0 {120,0-160,0 160,0-240,0} 160,80 1} {R 1 lm@120,0 {120,0-160,0 160,0-240,0} {} 1} {R 0 lm@120,0 120,0-240,0 {} 1}}
     file delete $SYM6
 }
 

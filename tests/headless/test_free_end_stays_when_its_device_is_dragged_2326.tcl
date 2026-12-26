@@ -539,8 +539,9 @@ proc loose {} {
     lassign [at_of b9] bx by
     foreach {dx dy} {-150 -40 -150 -20 -150 0 -150 20 -150 40 150 -40} { lappend pins [list [expr {$bx + $dx}] [expr {$by + $dy}]] }
     foreach y {260 280 300 320 340} { lappend pins [list 790 $y] }
-    # the label on Z, where it stands now: it goes with Z (issue 2397), so its place is read
-    # from the sheet; a scene with no label on Z has none
+    # the label on Z, where it stands now: it goes with Z, so its place is read from the sheet
+    # (it went with Z before issue 2397 too: that issue takes out the wire that was left where
+    # the label had stood, not the label); a scene with no label on Z has none
     if {[at_of l96] ne {GONE}} { lappend pins [at_of l96] }
     foreach w $ws {
         lassign [split $w ,] a b c d

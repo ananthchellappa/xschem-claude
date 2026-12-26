@@ -3942,6 +3942,22 @@ on the socket was empty too.
 - **A second move of a picked wire must pick it where it now is.** A probe that picks "the
   wire over 440,-40" again after the first move passed on the tree before only because the
   leftover lay there, and stopped with an error once the leftover was gone.
+- **A fixture cut down from a sheet must keep what made the PRESS what it was, not only the
+  wires of the scene.** The far label of `xschem_library/ngspice/counter_6bit_ngspice.sch`
+  was first rebuilt as two devices and two feeds; the row stayed red after the change that
+  cured the sheet. The sheet has a label on another, bare pin of the moved device: the press
+  ties those two by a short wire, `xctx->kissing` is set, and the mark is made only then.
+  Before cutting a scene down, read in the trace of the real move which of its objects the
+  press touched, and keep them (row `F2397-D8`: the label `lk`).
+- **Measure a cure that cuts wires with the refusal off as a setting of its own, against the
+  program before it, line for line.** With `fluid_enforce_invariants` 0 the moves that the
+  refusal refuses are MADE, on sheets the cure never sees with it on: there the short wire
+  lay over another pin, the walk cut it back to that pin, and the next move dragged that end
+  (a slanted wire; a join that the move back no longer healed). The rows of the first form
+  ran the refusal off only in moves that are made either way. A list of scenes, each moved
+  with every setting and then moved again, compared by key with the same list on the program
+  before, finds it; and "the same as before, in every line" is a rule that such a list can
+  hold (rows `F2397-A3`, `B7`, `D2`, `D8`).
 - **`run_suites.sh` shows the verdict and the `skip:` lines, not a suite's own lines.** A line
   a suite prints for a scan is not in its log: write it to a file named in the environment,
   and take the block out again.

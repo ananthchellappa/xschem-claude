@@ -1467,9 +1467,20 @@ move.c:3671-3672). Don't "unify" them without preserving the domains.
     its net and the net on its NAME; with none, the passes read the net unnamed, the ones that
     never touch a named net (section 6) lay feeds of different nets onto each other, and every
     attempt changes the nets (the move of `x3` in `xschem_library/binto7seg/top.sch` 30 right
-    and 20 up was refused). So: `label_ride_capture()` marks the rider (`Label_ride.tail`: the
-    ride, in a move whose press made short wires, of a label that stands exactly on a pin of a
-    moving device and goes with it), and `label_ride_drop_tails()` runs right after
+    and 20 up was refused). So: `label_ride_capture()` marks the rider (`Label_ride.tail`:
+    every label of the ride, in a move whose press made short wires. Not only the one that
+    stands exactly on a pin of a moving device: a label at the FAR end of a short feed comes to
+    the pin too where the feed's piece at the pin is dragged off by a neighbour's exit stub,
+    and the feed's other piece is then left from the neighbour's corner to the place the label
+    stood, one end free, on the neighbour's net; rows `F2397-D8`, `F2397-D9`. A press that
+    made no short wire marks nothing, and that piece stays. In a turned or mirrored step the
+    piece is the whole feed as laid anew, a slanted wire in it; group O of the 2394 suite
+    takes the step with the refusal off as its oracle, so it differs there by exactly those
+    pieces (`OGONE` in that suite). What ends on a far label's place
+    after its feed was laid as a corner is never a wire from before the press:
+    `place_moved_wire()` keeps the old record on the piece at the MOVED end and stores the far
+    end's piece anew; and a far label that stays is itself the pin that stops the walk, row
+    `F2397-D10`), and `label_ride_drop_tails()` runs right after
     `label_ride_apply()` at both of its sites, before the END's verdict. From the place the
     label left: no pin of any instance there (the label, if its ride was declined: then the
     short wire holds it and stays), exactly one wire ending there and nothing else on that end
@@ -1504,7 +1515,19 @@ move.c:3671-3672). Don't "unify" them without preserving the domains.
     tidy off joins the shortened feed and the short wire into the feed's old span), or back to
     the user's own free end on it (the pin went along a tail past the tail's free end and
     comes back: the tail, the short wire over it, one wire with the tail's id). It needs the START's wires, so with `fluid_editing`
-    off it does nothing. What it does NOT reach: a move along the pin column is refused where
+    off it does nothing. With the refusal off (`fluid_enforce_invariants` 0) it does nothing
+    either, and the move ends as it did before issue 2397: a move that joins nets is made
+    then, the short wire can lie over another pin of the device, and cut back "to the first pin
+    on it" it ended on that pin and went along with the next move (a slanted wire; a join of
+    gate and bulk that stayed after the move back; rows `F2397-A3`, `B7`, `D2`, `D8`). Do not
+    let a pass that cuts wires run in the setting where the END's verdict cannot refuse what it
+    left. Where it took wires out it brings the selection's list in step
+    (`rebuild_selected_array()`, `movelastsel`): the repaint of a live step walks that list by
+    index, and a wire picked with the device is in it. With the tidy off a move neither along
+    nor across the feed still leaves the short wire's second piece: the END welds it to the
+    feed as laid anew, the welded wire has the feed's id from before the press, and such a
+    wire is cut only at the walk's first step (row `F2397-A6` holds it as it is). What it does
+    NOT reach: a move along the pin column is refused where
     the short wire lies over another pin of the device, as before (the short wire is there
     while the passes and the verdict's attempts run). Rows of
     `tests/headless/test_label_on_fed_pin_leaves_no_loose_end_2397.tcl`.

@@ -498,6 +498,23 @@ set OWHAT [list \
     corner    {twosheet corner}  {R1 R2}    {R1 P R1 M R2 P R2 M} {two devices, one at a corner and one on the wire to it} \
     tee       {twosheet tee}     {R1 R2}    $OPINS {two devices, one at the foot of a T's stem and one on the bar}]
 set OSTEPS {K {67 29} S {84 12}}
+# issue 2397: where a net label at the far end of a short feed goes to the turned device's pin, the
+# step leaves the feed as it was laid anew, from the pin to the place the label left, one end free
+# (a slanted piece among them). With the refusal on that is taken out; with the refusal switched
+# off nothing is taken out and it stands as before. So in these steps the step with the refusal
+# off holds the pieces named here and the made step does not; in every other step of the group the
+# two hold the same wires.
+set OGONE [dict create \
+    K-drain-FLIP-here {170,0-170,40 170,40-240,40 240,10-240,40 240,10-300,0} \
+    K-drain-FLIP-away {190,0-190,40 190,40-250,40 250,10-250,40 250,10-300,0} \
+    K-gate-FLIP-away {190,0-190,40 190,40-250,40 250,10-250,40 250,10-300,0} \
+    K-gate-ROT2-away {220,0-220,10 220,10-250,10 250,10-300,0} \
+    K-gate-VFLIP-here {220,-50-240,-50 220,120-230,50 230,50-240,50 240,-50-240,50} \
+    K-corner-ROT2-here {200,180-210,120 200,50-220,50 210,120-220,120 220,50-220,120} \
+    K-corner-VFLIP-here {200,180-210,120 200,50-220,50 210,120-220,120 220,50-220,120} \
+    K-tee-ROT2-here {200,180-210,120 200,50-220,50 210,120-220,120 220,50-220,120} \
+    K-tee-ROT2-away {140,110-210,110 210,110-210,130 210,130-280,120} \
+    K-tee-VFLIP-here {200,180-210,120 200,50-220,50 210,120-220,120 220,50-220,120}]
 group O {
     foreach {door dn dw} {{kissing stretch} K {the armed door, as a turn in hand during a move by `m` or a drag logs it} stretch S {the door that adds none}} {
         set made 0 ; set older 0
@@ -512,8 +529,12 @@ group O {
                     if {$nR ne $nS} { incr older ; continue }
                     incr made
                     lassign [turned $make $names $pins $dx $dy $rot $flip $door] a0 n0 a1 w1 n1 mod nc nsaid
-                    check "C2394-O-$dn-$arr-$tag-$dtag $what, picked and $tw $dwords ($dw): MADE: each stands and is turned as the same step leaves it with the refusal switched off, which is not as it stood; the wires are the wires of that step; every pin on the net it had; marked modified; `fluid_last_move_net_change` 0; nothing refused in the Command window" \
-                        [list [expr {$a1 eq $aR}] [expr {$a1 ne $a0}] [expr {$w1 eq $wR}] [expr {$n1 eq $n0}] $mod $nc $nsaid] {1 1 1 1 1 0 0}
+                    set gone {} ; set come {}
+                    foreach w $wR { if {$w ni $w1} { lappend gone $w } }
+                    foreach w $w1 { if {$w ni $wR} { lappend come $w } }
+                    set want [expr {[dict exists $OGONE $dn-$arr-$tag-$dtag] ? [dict get $OGONE $dn-$arr-$tag-$dtag] : {}}]
+                    check "C2394-O-$dn-$arr-$tag-$dtag $what, picked and $tw $dwords ($dw): MADE: each stands and is turned as the same step leaves it with the refusal switched off, which is not as it stood; the wires are the wires of that step, less the pieces that step leaves where a net label stood that went to its pin (issue 2397 takes them out with the refusal on and nothing with it off: `OGONE` names the steps and the pieces; no other wire is gone and none is come); every pin on the net it had; marked modified; `fluid_last_move_net_change` 0; nothing refused in the Command window" \
+                        [list [expr {$a1 eq $aR}] [expr {$a1 ne $a0}] [expr {$come eq {} && $gone eq $want}] [expr {$n1 eq $n0}] $mod $nc $nsaid] {1 1 1 1 1 0 0}
                 }
             }
         }

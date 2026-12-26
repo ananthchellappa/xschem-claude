@@ -12245,9 +12245,13 @@ static void label_ride_capture(void)
       /* issue 2397: such a label standing exactly on a pin of a moving device: the short wire that
        * connect_by_kissing() made there ties the pin to the label's place and to nothing else (a
        * wire or a pin that stays there would have held the label, and it would be no rider). Once
-       * the label has gone with the pin that wire has a free end: label_ride_drop_tails(). */
-      r->tail = mode == LABEL_RIDE_RIDE && !r->part && leash_on && xctx->kissing &&
-                label_ride_moving_pin_at(ax, ay);
+       * the label has gone with the pin that wire has a free end: label_ride_drop_tails().
+       * A label that stood elsewhere on the pin's feed (its far end) and goes to the pin all the
+       * same leaves the like: a leg of the feed as the move laid it, from the place the label
+       * left to a corner of another net's wire. So every such rider is marked, and the walk's own
+       * stops say what is taken: nothing where the label stayed (it is a pin there), nothing
+       * that another wire still touches, nothing older than the press but the feed's own line. */
+      r->tail = mode == LABEL_RIDE_RIDE && leash_on && xctx->kissing;
       if(owner >= 0) {
         r->wid = xctx->wire[owner].id;
         r->sx1 = xctx->wire[owner].x1; r->sy1 = xctx->wire[owner].y1;
@@ -12569,7 +12573,8 @@ static int label_ride_users_end_at(double x, double y)
  * are read unnamed and a move that is made was refused). Where the ride then takes the label to
  * the pin's new place, nothing is left at the old one: the short wire stood from there to the pin
  * with a free end that nobody drew, and at the next move it held the label back.
- * For each rider that label_ride_capture() marked (r->tail), from the place the label left:
+ * For each rider that label_ride_capture() marked (r->tail: every label that may go with a pin
+ * or with a held wire end, in a move whose press made short wires), from the place the label left:
  * while no pin of any instance stands there (the label itself, if its ride was declined: then the
  * short wire is what holds it, and it stays) and exactly one wire ends there with nothing else on
  * that end, and that wire is no wire the user selected and the move carried whole
@@ -12598,6 +12603,11 @@ static void label_ride_drop_tails(void)
   /* the START's wires say which copper is the user's own: with no snapshot (`fluid_editing` off)
    * nothing is taken out and the move is the one it was */
   if(!fluid_g.start_wire || fluid_g.start_nwire == 0) return;
+  /* ...nor with the refusal switched off (`fluid_enforce_invariants` 0): a move that joins nets is
+   * made then, the short wire can lie over another pin of the device, and cut back to that pin it
+   * would end on it and go along with the next move (a slanted wire, a join that stays after the
+   * move back). The move ends as it did before this issue. */
+  if(!tclgetboolvar("fluid_enforce_invariants")) return;
   for(j = 0; j < xctx->label_ride_n; ++j) {
     double px, py;
     if(!xctx->label_ride[j].tail) continue;
@@ -12698,7 +12708,10 @@ static void label_ride_drop_tails(void)
     xctx->prep_hash_wires  = 0;
     xctx->prep_net_structs = 0;
     xctx->prep_hi_structs  = 0;
-    xctx->need_reb_sel_arr = 1;
+    /* the selection's list holds the user's own picked wires by index, and the repaint of a live
+     * step walks it: brought in step here, as after every other delete of the commit block */
+    xctx->need_reb_sel_arr = 1; rebuild_selected_array();
+    xctx->movelastsel = xctx->lastsel;
   }
 }
 

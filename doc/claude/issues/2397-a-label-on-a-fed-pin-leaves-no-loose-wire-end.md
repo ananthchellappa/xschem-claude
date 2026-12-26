@@ -47,11 +47,12 @@ that never touch a named net laid feeds onto each other: a move that the tree ma
 (`xschem_library/binto7seg/top.sch`, `x3` 30 to the right and 20 up) was refused. So the short
 wire is made as before and stays through the passes.
 
-**What takes it out.** `label_ride_capture()` marks a label that goes with a pin of a moving
-device in a move whose press made short wires. At that place nothing stays (a wire or a pin
-that stays there holds the label, and it is no rider), so the short wire there was made for
-labels alone. After the ride is applied, `label_ride_drop_tails()` (`src/move.c`) looks at the
-place each such label left:
+**What takes it out.** `label_ride_capture()` marks every label that may go with a pin, in a
+move whose press made short wires. Where such a label stands exactly on a pin of a moving
+device nothing stays at that place (a wire or a pin that stays there holds the label, and it
+is no rider), so the short wire there was made for labels alone; a label that comes to the pin
+from elsewhere on its feed is said further down. After the ride is applied,
+`label_ride_drop_tails()` (`src/move.c`) looks at the place each such label left:
 
 - a pin of any instance still stands there (the label itself, where its ride was declined):
   nothing is done, the short wire is what holds the label;
@@ -88,6 +89,19 @@ it, past its free end (the short wire lies over the whole tail; moved back, the 
 wire that was drawn). Before, the wire ran on past the free end to the label's old place and
 ended there.
 
+**A label at the far end of a short feed, that comes to stand on the pin.** A feed 40 long
+with its label at the far end, on a pin beside one whose long wire runs the same way; the
+device moved 30 along the feeds and one pin pitch across them, so that the fed pin lands on
+the line the neighbour's wire has. Both feeds are laid through one corner. The piece of the
+short feed at the pin goes with the neighbour's wire when that is set off the pin, the label
+is no longer on its pin's copper and goes to the pin, and the feed's other piece stood from
+the corner of the neighbour's wire to the place the label left, one end free and on the
+neighbour's net (the adder of `xschem_library/ngspice/counter_6bit_ngspice.sch` moved 30 to
+the right and 20 up; whichever way round the feed runs). Now that piece is taken out as the
+short wire is: the label is marked like the one on the pin, and the walk's own stops say what
+goes. The same with a tail that has a label at each end and the device moved across it: the
+piece that stood where the second label had been, both ends free, is gone.
+
 A wire that the user selected and the move carried whole is never cut, also where its own free
 end comes to stand exactly where the label stood. A wire that the sheet held before the press
 is cut only where the short wire is joined to it in one line, and only back to the place the
@@ -96,7 +110,8 @@ whose free end the pin went past).
 
 It runs at the release and at every live step, before the move's own check of the nets, which
 reads the sheet as it then is. A refused move puts the sheet back as it was, the wire that was
-taken out included.
+taken out included. With the refusal switched off (`fluid_enforce_invariants` 0) it does not
+run (Limits).
 
 **A sheet pin** (`ipin`, `opin`, `iopin`) does not go with a pin. It stays where it is, on the
 short wire from its place to the pin, which is no free end; the move back gives the loaded
@@ -111,6 +126,11 @@ sheet. Unchanged.
   40 up): the leftover of its first move held the label back, so the short wire went round,
   and the label was left 40 off its pin beside a free end. A feed that comes up to the lowest
   pin from below: 40 up is made, the 40 back down is refused.
+  The tree before made that 40 up after any first move, since the stray piece of the first
+  move was there to hold the label. Where the first move took the pin past the feed's far end
+  (140 toward and beyond it) its result had the label on its pin and the nets right, with the
+  stray piece beside it. Now that second move is refused there as well, as it is from the
+  loaded sheet in both trees, and the sheet is as it was (row `F2397-C5`).
 - **A transistor with a label on its fed gate, moved along the gate's feed by the distance from
   gate to bulk, is refused** (the bulk pin comes to stand where the gate stood, on the short
   wire's end): 40 toward the feed's other end from the loaded sheet, and the 40 back after 40
@@ -132,20 +152,41 @@ sheet. Unchanged.
   from it to the pin (the rule for a label on a bare pin): the copper is the tail's again, the
   label is at its far end and not on the pin. The tree before gave the loaded sheet back there.
   A tail shorter than the move keeps its free end and its copper to the pin (above).
-- **A label that goes with the pin from elsewhere on the feed is not this issue's label.** A
-  label at the far end of a short feed, the device moved so that the feed is laid anew and the
-  label comes to stand on the pin: the wire that tied the label's old place is left there, one
-  end free (the adder of `xschem_library/ngspice/counter_6bit_ngspice.sch` moved 30 to the
-  right and 20 up).
-  The same with a tail that has a label at each end and the device moved across it. Both as
-  before this issue. Only a label that stands exactly on a pin of the moving device is marked
+  The same with a feed that has a label at its far end and the device moved by the feed's
+  length: the pin stands on the far label, no wire is left and both labels are on the pin;
+  moved back, the wire is there again and both labels stay at its far end. The next move one
+  pin pitch along the pin column then follows the older rule for a label on a bare pin: the
+  neighbour pin that lands on the labels is on their net afterwards, and nothing is said
+  (the question of issues 1819 and 1824). The tree before refused that next move; the same
+  sheet drawn and loaded gives the same in both trees.
+  No row holds the first half (the piece beyond the pin that there and back does not give
+  back): `B2393-O7` moves the picked piece the way that takes no piece up.
+- **Where the press makes no short wire, a label that comes to the pin from the far end of its
+  feed leaves the piece as before.** The mark is made in a move whose press tied a pin of the
+  moving device to something that stays at its place (on that adder: a label on another of its
+  pins, which has no wire). The same two feeds on a device with nothing on its other pins: the
+  piece hangs from the corner of the neighbour's wire with a free end where the label stood
   (Open 4).
 - **With `fluid_editing` off nothing is taken out**: there is no record of the START's wires to
   tell the user's own copper by, and the move is the one it was.
-- **A move that also turns or mirrors the selection is not measured.**
-- **With `fluid_enforce_invariants` 0, after a first move that shorts nets** (refused with the
-  refusal on) the next moves differ from the tree before in wires and in where a label stands;
-  the nets are not the loaded ones in either.
+- **A move that also turns or mirrors the selection is measured only where the suite of issue
+  2394 turns and mirrors its devices.** There a label at the far end of a short feed goes to
+  the turned device's pin, and the feed as laid anew, from the pin to the place the label
+  left, with a slanted piece in it, is taken out like the far label's piece above
+  (`tests/headless/test_through_wire_stays_and_far_label_stays_2394.tcl`, the steps named in
+  its `OGONE`). A wire from before the press is never cut in such a move.
+- **With `fluid_enforce_invariants` 0 (the refusal off) nothing is taken out**: the short wire
+  is left as before this issue, and every move ends as it did then. A move that joins nets is
+  made there; the short wire can then lie over another pin of the device, and cut back to
+  that pin it ended on it and went along with the next move: a slanted wire, and on a
+  transistor moved along its gate's feed and back a join of gate and bulk that stayed.
+- **With `autotrim_wires` off, a move neither along nor across the feed leaves the short
+  wire's second piece.** The device 40 toward the feed's other end and 40 down: the short wire
+  is laid as a corner, and the END welds its second piece to the feed as laid anew; the welded
+  wire is the feed's own from before the press, which is cut only back to where the pin went.
+  The first piece goes, the second stays: the feed runs on past the pin, one end free. It is
+  shorter than what stood there before, the label is on the pin, the nets are kept. With the
+  tidy on both pieces go.
 - **A label on a tied pin, and a tie with a picked wire on the labelled pin** are issue 2393's
   (its Limits): the label stays there and is not this issue's rider.
 
@@ -160,13 +201,16 @@ sheet. Unchanged.
 3. A piece of wire with a free end that a pin is moved onto is taken up (the fourth Limit). It
    comes from the rule that a free end stays where it is while the pin end is moved. Older than
    this issue; not cured.
-4. The wire left where a label stood that went with the pin from elsewhere on the feed (the
-   fifth Limit) goes when `label_ride_capture()` marks every label that rides, not only one
-   on a pin of the moving device. Measured with that one test taken out: no row of the suites
-   of this issue and of issues 2393 and 2326 turns red; of the single moves on the tree's
-   sheets only that adder's ends in another sheet, without the wire; the tail with two labels
-   ends without its wire; no measured move ends worse. Not built: the pairs of moves and the
-   reader's arrangements were not run with it.
+4. The piece left where the press made no short wire (the fifth Limit) goes when the mark is
+   made at every press of the connected move, whether or not that press tied a pin: the press
+   notes the newest wire's id in both cases, and that is all the walk needs to tell its wires
+   from the sheet's. Measured with the mark so made: the suites of this issue and of issues
+   2393 and 2326 pass without a display; no single move and no pair of moves on the tree's
+   sheets ends in another sheet, and none of the arrangements of a device with an anchor on a
+   pin, ties, feeds and a picked wire; on the suite's device the piece is gone whichever way
+   round the feed runs; where such a piece lay over a free end the designer drew, it is cut
+   back to that end. No measured move ends worse. Not built: the suites near the change and
+   the faults were not run with it.
 
 ## Rows
 
@@ -174,22 +218,31 @@ sheet. Unchanged.
 
 - `F2397-K1` (display arm): a real pointer and the key `m`; the sheet while the device is in
   hand and after the click; `u` gives the sheet back.
-- `F2397-A1` to `A4`: each kind of naming anchor, both ways along the feed and back; the tidy
-  and the refusal off; the plain form of the move.
+- `F2397-A1` to `A6`: each kind of naming anchor, both ways along the feed and back; the tidy
+  off, and what is left with the refusal off; the plain form of the move; `fluid_editing` off;
+  the piece that a corner move leaves with the tidy off.
 - `F2397-B1` to `B6`: a feed with a corner (the label goes with the pin; and the case where it
   does not and the short wire holds it); the device mirrored and turned; a transistor of the
   library; the feed picked with the device; a second move; a move neither along nor across the
-  feed.
-- `F2397-C1` to `C4`: a corner of the feed on the label's old place stays; a wire that passes
+  feed; with the refusal off, a join made by a move is gone after the move back (`B7`).
+- `F2397-C1` to `C5`: a corner of the feed on the label's old place stays; a wire that passes
   the pin and goes on, picked (its own free end on the label's old place) and not picked; the
-  refused move along the column leaves the sheet as it was.
+  refused move along the column leaves the sheet as it was, also after the pin was taken past
+  the feed's far end.
 - `F2397-D1` to `D3`: a tail drawn from the labelled pin along the pin's way out, the device
-  moved across it, with the tidy and the refusal on and off; the tails that keep every piece
-  there (one that ends where the short wire turns, one straight up from the pin).
+  moved across it, with the tidy on and off, and what is left with the refusal off; the tails
+  that keep every piece there (one that ends where the short wire turns, one straight up from
+  the pin).
 - `F2397-D4` to `D7`: where the short wire is cut back and where it goes out whole: a free end
   the designer drew on it (kept with its copper to the pin; the move back gives the tail as it
   was drawn), a place where wires of the sheet ended (the walk stops), a place where they met
   and an end the move took along (no stop).
+- `F2397-D8` and `D9`: the label at the far end of a short feed that comes to stand on the pin
+  (the scene of that adder on two devices of the suite, and seen in a mirror, the tidy on and
+  off; with the refusal off the piece is left), and the tail with a label at each end: no free
+  end, the nets as loaded.
+- `F2397-D10`: a far label that stays keeps its feed where a T or another device's pin stands
+  on the feed at exactly the move's distance from the far end.
 
 `tests/headless/test_exit_stub_no_slant_2393.tcl`, rows added with this issue: `B2393-O6` for
 every kind of anchor, `B2393-O6c` (a process with no display says why), `B2393-O6d` (the

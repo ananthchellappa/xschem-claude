@@ -52,9 +52,10 @@ So the short wire is made as before and what is left of it is taken out after th
 `doc/claude/issues/2397-a-label-on-a-fed-pin-leaves-no-loose-wire-end.md` (What it does now)
 and `doc/claude/WIRING.md` section 7 item 24 say it; in short:
 
-- `label_ride_capture()` sets `Label_ride.tail` for a rider that goes with the wire (`part` 0),
-  stands exactly on a pin of a moving device, in a move whose press made short wires
-  (`xctx->kissing`);
+- `label_ride_capture()` sets `Label_ride.tail` for every label of the ride in a move whose
+  press made short wires (`xctx->kissing`). As first built it was set only for one that goes
+  with the wire (`part` 0) and stands exactly on a pin of a moving device: the part "The far
+  label" below says why that was widened;
 - `label_ride_drop_tails()`, after the ride: from the place such a label left, where no pin
   stands and exactly one wire ends with nothing else on that end, the wire is cut back to the
   first place on it where another wire ends, a pin stands, or a free end stands that the user
@@ -63,9 +64,13 @@ and `doc/claude/WIRING.md` section 7 item 24 say it; in short:
   no wire of the START, and over one that a wire of the START only passed. Never a wire the
   user selected and the move carried whole; a wire from before the press only back to where
   the pin went, or to the user's own free end on it. Where the walk ends on other wires after
-  it took a piece out, `trim_wires()` runs once.
+  it took a piece out, `trim_wires()` runs once;
+- with the refusal switched off (`fluid_enforce_invariants` 0) `label_ride_drop_tails()`
+  returns at once, and the move ends as on the base (the part "After the second reading");
+- where it took wires out it brings the selection's list in step (`rebuild_selected_array()`,
+  `movelastsel`), as every other delete of the commit block does.
 
-The size: 131 lines of code and 53 lines of comment in `src/move.c`, a field of three lines in
+The size: 132 lines of code and 65 lines of comment in `src/move.c`, a field of three lines in
 `src/xschem.h`.
 
 ## Measured (the base against this change)
@@ -76,22 +81,26 @@ were run on two machines: at one and the same source they gave the same record l
 
 **The reader's 35 arrangements** (a five-pin device or a transistor of the PDK, an anchor on a
 pin, ties, feeds, a picked wire; each moved four ways, then back or on, by the user's form with
-the refusal on and off, and by the plain form): 1997 lines on each side.
+the refusal on and off, and by the plain form): 1997 lines on each side. The figures are
+those of the final source.
 
-- 135 lines where the base has a free end and the change has none; 26 where the move back is
-  the loaded sheet now and was not;
-- 2 lines where the base makes a move and the change refuses it: the feed that ends on the
+The 735 lines with the refusal off are the base's lines, every one (the change does not act
+there; the part "After the second reading"), and so are the 671 lines of the plain form. Of
+the 591 lines of the user's form with the refusal on, 56 differ, by kind (a line can be of
+two kinds):
+
+- 42 where the base has a free end and the change has none; 13 where the move back is the
+  loaded sheet now and was not;
+- 2 where the base makes a move and the change refuses it: the feed that ends on the
   labelled pin (far end named, and not named), 40 toward the feed's other end and then 40 up
   the pin column. The base refuses that 40 up from the loaded sheet, and after 40 the other
   way, and makes it only here: the leftover of its first move holds the label back, the short
-  wire goes round, the label is left 40 off its pin beside the free end. With the refusal off
-  these two are made with other nets, as the base makes the same move from the loaded sheet;
-- 2 lines where the move back was the loaded sheet and is not: the wire through the pin in two
+  wire goes round, the label is left 40 off its pin beside the free end;
+- 1 where the move back was the loaded sheet and is not: the wire through the pin in two
   pieces, the left one picked with the device, 40 to the right and back (the fourth Limit of
   the issue file);
-- 14 lines that differ in wires or a label's place only: second moves that both sides refuse,
-  whose sheet has no leftover now; and, with the refusal off, moves after a first move that
-  shorts nets.
+- 12 that differ in wires or a label's place only: second moves that both sides refuse,
+  whose sheet has no leftover now.
 
 **The one-tie arrangements** of the same reader (eight cases, the refusal on and off) and
 **its chains of ties** (a tie over three pins and a label on one of them, two moves; the
@@ -105,7 +114,8 @@ runs): 8733 single moves and 6816 pairs of moves.
   both sides in every line; no move made before is refused (step `19:21:DG`, the move of
   `x3` in `xschem_library/binto7seg/top.sch` that the second form above refused, is made),
   none refused is made;
-- 84 single moves and 172 pairs end in another sheet than on the base, on fifteen sheets, all
+- 84 single moves and 172 pairs end in another sheet than on the base (one more single move
+  with the far label, below), on fifteen sheets, all
   with net labels on fed pins of the moved device. Every one was run again on both binaries
   with the sheets kept, and the two sheets compared as copper (the union of the wires, so that
   a wire in two pieces is the same copper as that wire in one) beside the loaded sheet. In
@@ -130,7 +140,16 @@ lists): groups K, A, B, C, D as its head says. Group D is the tail drawn from th
 wire only passed), `D3` the tails that keep every piece, `D4` a free end the user drew on the
 short wire and the move back (seen red before the stop at such an end, and again before the
 older wire was cut back to it), `D5` to `D7` one row for each place the walk must or must not
-stop at.
+stop at. `D8` and `D9` are the far label (below): seen red on the program with the mark as
+first built. `D10` holds the stop that keeps a far label's feed. `A6`, `B7`, `C5` and the
+refusal-off parts of `A3`, `D2` and `D8` came with the second reading (below).
+
+**Rows that are green on the base's binary** (the suite files of this change run on it): of
+the 2397 suite `A4` and `A5` (the plain form of the move; `fluid_editing` off), `B7` and
+`D10` (they hold what must stay as it was), `E1`; every row of the 2393 suite, `B2393-O6`,
+`O6c`, `O6d`, `O7` and `O8` among them: those hold code of issue 2393 that is on the base,
+their evidence is the sheet and the child's standard error, and only the faults below show
+them red; of the 2326 suite every row but `D12`, `D14`, `D27` and `K2b`.
 
 `tests/headless/test_exit_stub_no_slant_2393.tcl`: `B2393-O6` now runs every kind of anchor;
 `B2393-O6c` reads the refusal in a process with no display (the script's variable and the line
@@ -147,21 +166,26 @@ ends on the place it left, and the wires on the tail's line: red on the binary o
 alone no longer tells the two binaries apart. The suite's `proc loose` reads the label's place
 from the sheet (it listed the old place by hand).
 
+`tests/headless/test_through_wire_stays_and_far_label_stays_2394.tcl`: ten rows of its group O
+(turned and mirrored steps) now hold which pieces the made step lacks beside the same step
+with the refusal off, and that nothing else differs (`OGONE`; the part "The far label"). Red
+on the base's binary, which takes nothing out.
+
 ## Faults put in, each seen red in the row that is there for it
 
-Built one after the other in the work copy at the final source, the three suites run on each
-(no display; the second also on a private display).
+Built one after the other in the work copy at the final source (the mark widened, below), the
+three suites run on each (no display; the second also on a private display).
 
 | fault | red |
 |---|---|
-| no call after the ride at the END | `F2397-A1` `A2` `A3` `B1` to `B6` `C1` `C4` `D1` to `D7`; `B2326-D12` `D14` `D27` `K2b` |
+| no call after the ride at the END | `F2397-A1` `A2` `A3` `A6` `B1` to `B6` `C1` `C4` `C5` `D1` to `D9`; `B2326-D12` `D14` `D27` `K2b` |
 | no call in the live step | `F2397-K1` (display arm) |
-| a pin on the place is not asked | `F2397-B1` `C4`; `B2326-D4` `F1` `F4` `K1` `K2` `K2b` `K4` |
+| a pin on the place is not asked | `F2397-A1` `A2` `A3` `A6` `B1` `B2` `B3` `B5` `B6` `C1` `C4` `C5` `D1` to `D4` `D6` `D10`; `B2393-O1` `O2` `S1`; `B2326-D1` to `D5` `D8` `D11` `D12` `D14` to `D19` `D21` to `D27` `F1` `F4` `K1` `K2` `K2b` `K4` |
 | the user's own carried wire is not asked | `F2397-C2`, `B2393-O7` |
 | a wire from before the press is never cut | `F2397-A3` `D4` |
 | a wire from before the press is not cut back to the user's free end | `F2397-D4` |
 | one piece only (no walk over a corner) | `F2397-B6` `D1` `D2` `D5` `D6` |
-| a second wire on the place is not asked | `F2397-D1` `D2` `D5`; `B2326-D17` |
+| a second wire on the place is not asked | `F2397-D1` `D2` `D5` `D9`; `B2326-D17` |
 | the walk stops wherever the START had a wire | `F2397-D1` `D2` |
 | the walk goes on over a place where a wire of the START ended | `F2397-D5` |
 | no tidy after the walk | `F2397-D1` `D2` `D5` |
@@ -170,25 +194,166 @@ Built one after the other in the work copy at the final source, the three suites
 | any place where a wire of the START ended is such a stop | `F2397-D6` |
 | the kept anchor counts as a place to land (issue 2393's code) | `B2393-O6` `O6c` `O6d` `O8` |
 | every carried wire counts as a tie (issue 2393's code) | `B2393-O7`, `F2397-B4` `C2` `D7` |
-| the mark for every rider, not only one on a moving pin | none |
-| a wire from before the press cut wherever it ends free | none |
+| the mark only for a label that stands on a moving pin, as first built | `F2397-D8` `D9` |
+| a wire from before the press cut wherever it ends free | `F2397-A6` |
+| the walk runs with the refusal off too | `F2397-A3` `B7` `D2` `D8` |
+| the selection's list is not rebuilt after the walk | none |
 
-The last two turn no row red. Both were also run over the tree's own sheets (the list of
-single moves) and over the arrangements made for this issue (2,649 lines).
+With the mark for every label of the ride, the test of a pin on the place is what leaves
+alone every label that stays where it stood (its own pin is the pin there): taken out, it
+turns far more rows red than before the widening (then `F2397-B1` `C4` and seven rows of the
+2326 suite).
 
-- **A wire from before the press cut wherever it ends free:** no line and no step differs. No
-  arrangement was found where that test alone decides; it is kept as the safe side.
-- **The mark for every rider:** one step of the list and 17 lines of one arrangement differ,
-  and in each the sheet without the test is the better one. The step is the diagonal move of
-  the adder `x1[5:0]` in `xschem_library/ngspice/counter_6bit_ngspice.sch`: a label at the far
-  end of a wire 40 long from a pin of the adder (not on the pin) goes with the pin, and the
-  wire `460,-320-460,-300` is left from the next net's corner to the place the label stood,
-  one end free; on the base too. The arrangement is a tail with a label at each end, the
-  device moved across it: the far label goes to the pin's corner and a wire 20 long with two
-  free ends is left where it stood; on the base too. With the mark set for every rider both
-  wires go. The mark is left as it was built (a label standing exactly on a pin of the moving
-  device): what a far label leaves is not this issue's wire. It is written in the issue file
-  (Open).
+The last one turns no row red, on the display arm either; the 15 live moves with a picked
+wire under valgrind show nothing with or without it (the part "After the second reading").
+The fault before it, on the second reader's list, gives the first form's record line for line:
+the 33 lines with a slanted wire and the 3 with the join are there again.
+
+## The far label
+
+**What was there.** A label at the far end of a short feed, and a move that brings it to the
+pin: the adder `x1[5:0]` of `xschem_library/ngspice/counter_6bit_ngspice.sch` moved 30 to the
+right and 20 up. The wire `460,-320-460,-300` stood from the next net's corner to the place
+the label had left, one end free; on the base and after the first form of this change alike
+(there the mark was only for a label standing exactly on a pin of the moving device). The
+move's trace says how it comes about: both feeds are laid as corners through one place; the
+pass that sets the neighbour's wire off its pin (`insert_exit_stubs`) takes the end of the
+short feed's piece at the pin along, so that piece has no length and goes; the label is then
+on copper that its pin is not on, and the ride takes it to the pin. What is left of the feed
+hangs on the neighbour's corner.
+
+**The rows first.** `F2397-D8` is that scene on two devices of the suite (a long labelled
+wire between a pin of each, a feed 40 long under it with its label at the far end, a label on
+a bare pin of the moved device as the sheet has one), with the tidy on and off, and the same
+sheet seen in a mirror (with the refusal off it holds what the move ends in on the base). `F2397-D9` is a tail with a label at each end, the
+device moved across it. Both were red on the program before the mark was widened (`D8`: the
+wire `160,-20-160,0` among the wires and `160,0` a free end; `D9`: the free ends
+`480,-20 480,-40`). Then the one statement in `label_ride_capture()`: every label of the ride
+is marked in a move whose press made short wires. Both green.
+
+**Measured again**, each record beside the one made at the source before the widening, line
+for line:
+
+- the 8733 single moves on the tree's sheets: one step differs, that adder's. Its sheet was
+  kept on both programs and read as copper: the wire named above is gone, no other wire
+  differs, no instance stands elsewhere, the nets are the same. Against the base 85 single
+  moves now end in another sheet (the 84 of the part "Measured" and this one); made, refused,
+  slanted wires, pins by net, joined pins, undo and redo are the same number in every line;
+- the 6816 pairs of moves: no line differs;
+- the reader's arrangements (1997 lines), the one-tie arrangements and the chains of ties: no
+  line differs;
+- the arrangements made for this issue (2,649 lines): 17 lines differ, all of the tail with a
+  label at each end. In each the wire `480,-40-480,-20`, which stood with both ends free
+  where the second label had been, is gone; the labels stand where they stood, the nets are
+  the same;
+- the far label's own arrangements (the scene four ways round, the tidy and the refusal on
+  and off, there and back; 96 lines): 48 lines differ, all of the scenes with a label on a
+  bare pin of the moved device. In each the one loose wire is gone (`160,-20-160,0`, or
+  `140,-20-140,0` in the mirror) and its free end with it; nothing has come, the nets are the
+  same.
+
+No measured line ends worse: no pin off its net, no net joined, no wire of the loaded sheet
+gone, no move refused that was made, no new slanted wire. These figures were taken before the
+rule of the part "After the second reading" was in. With it the lines with the refusal on
+are as said (11 of the 17, 24 of the 48, the one step, no pair), and every line with the
+refusal off is the base's.
+
+**Where the widened mark can reach, measured.** With every label of the ride marked, the walk
+starts where a label nobody picked stood on a wire carried whole, on the held end of a wire,
+or anywhere on a feed held by one end, in every move whose press made a short wire anywhere.
+Two grids, one fresh sheet and one move a line, 54 moves each, the tidy on and off, a label
+on a bare pin of the moved device, run on the base, on the mark as first built and on the
+widened mark: (a) a far label on a feed with a T and with another device's pin at 20 to 60
+from the far end, straight and round a corner; (b) a label on a wire picked with the device,
+on a free wire picked with it, on a wire picked alone, on the held end of a wire at a
+corner; (c) the short wire at a second device moved along; (d) each beside a neighbour
+pin's long wire, where the far label goes to the pin. 15,552 moves; 22 lines differ from the
+mark as first built. In each the piece between the far label's old place and the
+neighbour's corner, or the piece left floating there with both ends free, is gone (two
+pieces in three lines); where the walk ended on other wires two pieces in one line are one
+wire; no label stands elsewhere, the nets are the same, no wire of the loaded sheet is cut.
+By reading: `place_moved_wire()` keeps the old record on the piece at the moved end and
+stores the far end's piece anew, so the wire that ends on a far label's place after a feed
+was laid as a corner is never one from before the press; where a feed is only stretched the
+label stays, and its own pin stops the walk. Row `F2397-D10` holds that stop where it
+matters: a T, or another device's pin, on the feed at exactly the move's distance from the
+far end, which is where the rule for a wire from before the press looks for the pin.
+
+**Turned and mirrored steps.** The widened mark also acts where a device is turned or
+mirrored by the armed door and a label at the far end of a short feed goes to its pin: the
+feed as laid anew from the pin to the place the label left, three or four pieces with a
+slanted one among them, one end free, is taken out. Group O of
+`tests/headless/test_through_wire_stays_and_far_label_stays_2394.tcl` has ten such steps (a
+transistor flipped, turned half round and mirrored; two resistors at a corner and at a T
+turned half round and mirrored). That group takes the step with the refusal off as what a
+made step is; with the rule of the next part the two differ in those ten by exactly that
+chain, nothing come, the labels in the same places, the nets as loaded. The ten rows now
+hold it: the suite's `OGONE` names each step and its pieces; the other rows of the group
+hold the same wires on both sides as before.
+
+**What it does not reach.** The mark is made only where the press made a short wire
+(`xctx->kissing`). The scene without the label on the bare pin, so that the press ties
+nothing: the wire is left as before, on the suite's device in all four ways round (the first
+fixture of `D8` was that one, and stayed red after the change).
+
+The mark made at every press of the connected move (in that statement
+`xctx->connect_by_kissing == 2` in place of `leash_on && xctx->kissing`; the press notes the
+newest wire's id in both cases) was built once and measured, for the record. The three suites
+pass without a display. Of the 8733 single moves and the 6816 pairs no step differs from the
+widened mark's record; no line of the reader's arrangements or of its one-tie arrangements
+does. Of the far label's arrangements 70 lines differ: the scene without the label on the bare
+pin loses its loose wire all four ways round, and in two lines a far label's leftover that lay
+over a free end the user drew is cut back to that end, which is free again as on the loaded
+sheet. Not built: the suites near the change and the faults were not run on it. It is the
+issue file's Open 4.
+
+## After the second reading
+
+A second reading of the first form of this change, with a list of its own (24 scenes, each
+with the tidy and the refusal on and off; every first move, the move back, and five second
+moves; 6536 lines, on the base and on the change), found what the rows above did not hold.
+
+**With the refusal off the change left a slanted wire, and on a transistor a join that
+stayed.** Only with `fluid_enforce_invariants` 0, in a move that the refusal refuses or
+after one: 33 lines ended with a slanted wire where the base has none, and in 3 a transistor
+moved 60 along its gate's feed (the bulk comes to lie on the feed) and back kept gate and
+bulk joined where the base gives the loaded nets back. The cause: where the short wire lay
+over another pin, the walk cut it back to that pin, so a wire ended on a pin of the device
+that the short wire had only lain over, and the next move took that end along. The rule that
+was taken is the smallest: with the refusal off nothing is taken out. Measured with that
+list on the final source: the 1807 lines with the tidy off and the refusal off, and the 1807
+with the tidy on and the refusal off, are the base's lines, every one; the 1467 and 1455
+lines with the refusal on are the lines of the first form, every one. Rows `F2397-A3`, `D2`
+and `D8` held the cure with the refusal off; their refusal-off parts now hold what the move
+ends in there, which is the base's answer in each (checked by running them on the base's
+binary). `F2397-B7` is the transistor.
+
+**With the tidy off a corner move leaves the short wire's second piece.** The device 40
+toward the feed's other end and 40 down, `autotrim_wires` off: the END welds the second
+piece to the feed as laid anew, and the welded wire, the feed's own from before the press,
+is cut only back to where the pin went. The feed runs on 40 past the pin, one end free. On
+the base both pieces stand there. Not repaired: it is a Limit of the issue file, and row
+`F2397-A6` holds it as it is. This is the arrangement where the test "a wire from before the
+press is cut only so" alone decides; no row held it before, and that fault now turns `A6` red.
+
+**A second move that the base made is refused.** 40 up the device's own pin column after a
+first move: the base made it after any first move, because the stray piece of the first
+move held the label; from the loaded sheet both refuse it (the issue file's first Limit). In
+74 of the 79 lines the base's result had the label 40 off its pin; in 5 (the pin taken past
+the feed's far end first) it was right but for the stray piece. Kept as the rule; the issue
+file says it under the first Limit, and row `F2397-C5` holds one of the five.
+
+**A feed with a label at its far end, the device moved by the feed's length.** The pin
+stands on the far label and no wire is left; the move back gives the wire with both labels
+at its far end; a next move one pin pitch along the column joins the neighbour pin to the
+labels' net by the older rule for a label on a bare pin, where the base refused. The same
+sheet drawn and loaded gives the same on the base. In the issue file's fourth Limit.
+
+**The selection's list.** The walk set the flag for the list and did not rebuild it; a live
+step's repaint walks the list by index. No measurement showed a fault (15 live moves with a
+real pointer, four of the five scenes with a wire picked, under valgrind: no error, the
+sheets right); the two lines of the block are there now, and the same 15 moves give the same
+45 lines, valgrind clean.
 
 ## The suites near the change, on three arms
 
@@ -198,7 +363,7 @@ arm ran:
 
 | suite | no display | display | display and log |
 |---|---|---|---|
-| `test_label_on_fed_pin_leaves_no_loose_end_2397` | 23 | 24 | 24 |
+| `test_label_on_fed_pin_leaves_no_loose_end_2397` | 29 | 30 | 30 |
 | `test_exit_stub_no_slant_2393` | 47 | 51 | 51 |
 | `test_pin_with_no_name_2392` | 42 | 42 | 42 |
 | `test_through_wire_stays_and_far_label_stays_2394` | 390 | 398 | 400 |
