@@ -815,6 +815,28 @@ startup_quiz::add pin-reach-one-grid-step {
          && [P_has src/xschem.tcl {-label "Enable pin selection (click a pin to select it)"}]}
 }
 
+# Issue 2396: a device that lies wholly within its own pins' reach is taken by a click on its
+# body; with nothing but pins selected a move or a copy takes nothing up and says so.
+startup_quiz::add small-device-body-click {
+  type mc  kind howto  topic {Pin selection}
+  q   {Pin selection is on. A bus tap is one short line between its two pins, and each pin
+       answers a click up to one snap step away. How do you select the tap itself with one
+       click?}
+  a   {{Click on its line, nearer the middle than either end}
+       {It cannot be clicked: drag a rectangle round it}
+       {Click on the wire beside one of its pins}}
+  ok  0
+  why {A device whose whole body lies within one snap step of its own pins (a bus tap, a
+       no-connect mark, a probe) is taken by a click on its body, nearer the body's middle
+       than the pin. Nearer the pin, and on the wire beside it, the click takes the pin. The
+       dashed outline shows which. With only pins selected, m and c take nothing up and say
+       so: a pin is not moved by itself.}
+  proof {[P_has src/findnet.c {int pin_yields_to_body(int i, int j, double rx, double ry)}]
+         && [P_has src/callback.c {static int press_takes_body(const Selected *psel, Selected *sel, int *already_selected)}]
+         && [P_has src/move.c {Nothing taken up: only pins are selected}]
+         && [P_file xschem_library/devices/bus_tap.sym]}
+}
+
 # Issue 2330: where a plain press would begin a wire from a wire's end, the dashed hover
 # outline is a box on that end.
 startup_quiz::add hover-box-on-a-wire-corner {

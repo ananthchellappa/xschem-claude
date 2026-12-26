@@ -6252,6 +6252,37 @@ static int hover_press_pin(double ax, double ay, const Selected *obj, Selected *
   tclvareval("expr {[llength [info commands ::cmdmode::holds]] && [cmdmode::holds {", xctx->top_path,
              ".drw} <ButtonPress-1>]}", NULL);
   if(tclresult()[0] == '1') return 0;
+  /* issue 2396: on the body of a device that lies wholly within its own pins' reach the press
+   * takes the DEVICE (press_takes_body()), and the outline is on it */
+  {
+    int k = pin_gives_way_to((int)psel->n, (int)psel->col, xctx->mousex, xctx->mousey);
+    if(k >= 0) {
+      psel->type = ELEMENT;
+      psel->n = k;
+      psel->col = 0;
+    }
+  }
+  return 1;
+}
+
+/* A PRESS ON THE BODY OF A SMALL DEVICE TAKES THE DEVICE (issue 2396). Asked where a press has
+ * found a pin at its place and would take it before the object: with the pointer on the body
+ * of a device whose whole drawn body lies within the reach of its own pins (a bus tap, a
+ * no-connect mark, a probe), nearer the body's middle than the pin, the pin gives way
+ * (pin_gives_way_to(), findnet.c, has the rule and names the device: the pin's own, or a
+ * small device with a pin on the same point). 1 then, with *sel the device and
+ * *already_selected whether it is selected, the two things the press goes on with; else 0
+ * and nothing is written. The pointer is the raw one, the last motion's or this press's own
+ * (xctx->mousex, xctx->mousey: callback() writes them from the event before it comes here).
+ * The dashed outline asks the same function (hover_press_pin()). */
+static int press_takes_body(const Selected *psel, Selected *sel, int *already_selected)
+{
+  int k = pin_gives_way_to((int)psel->n, (int)psel->col, xctx->mousex, xctx->mousey);
+  if(k < 0) return 0;
+  sel->type = ELEMENT;
+  sel->n = k;
+  sel->col = 0;
+  *already_selected = xctx->inst[k].sel ? 1 : 0;
   return 1;
 }
 
@@ -6578,13 +6609,21 @@ void draw_flylines(int force)
 static void unselect_at_mouse_pos(int mx, int my)
 {
        double ax, ay;  /* the object under the one position: action_pos() (issue 2162) */
-       Selected sel;
-       int was_selected;
+       Selected sel, psel;
+       int was_selected, k = -1;
        xctx->last_command = 0;
        xctx->mx_save = mx; xctx->my_save = my;
        xctx->mx_double_save=xctx->mousex_snap;
        xctx->my_double_save=xctx->mousey_snap;
        action_pos(&ax, &ay);
+       /* issue 2396: on the body of a small device the click is on the DEVICE, as the press that
+        * selects it (press_takes_body()); the position alone names the wire on its pin there */
+       if(tclgetboolvar("en_pin_select") && find_closest_pin(ax, ay, &psel))
+         k = pin_gives_way_to((int)psel.n, (int)psel.col, xctx->mousex, xctx->mousey);
+       if(k >= 0) {
+         psel.type = ELEMENT; psel.n = k; psel.col = 0;
+         sel = select_object(ax, ay, 0, 0, &psel);
+       } else
        sel = select_object(ax, ay, 0, 0, NULL);
        was_selected = xctx->already_selected; /* of the object under the click (select_object()) */
        rebuild_selected_array(); /* sets or clears xctx->ui_state SELECTION flag */
@@ -6637,7 +6676,10 @@ static void deselect_mode_click(int mx, int my)
     Selected psel;
     double ax, ay;  /* the pin under the one position, as the press that selected it (issue 2162) */
     action_pos(&ax, &ay);
-    if(find_closest_pin(ax, ay, &psel)) {
+    /* issue 2396: not where that pin gives way to the body of a small device: the click is
+     * then on the device (unselect_at_mouse_pos()), as the press that selects */
+    if(find_closest_pin(ax, ay, &psel) &&
+       pin_gives_way_to((int)psel.n, (int)psel.col, xctx->mousex, xctx->mousey) < 0) {
       int i = (int)psel.n, j = (int)psel.col;
       if(xctx->inst[i].pin_sel && j < xctx->inst[i].pin_sel_size && xctx->inst[i].pin_sel[j]) {
         select_pin(i, j, 0, 0);          /* deselect just this pin */
@@ -7720,6 +7762,7 @@ static void context_menu_action(double mx, double my)
       break;
     case 16: /* move selection */
       if(!(xctx->ui_state & (STARTMOVE | STARTCOPY))) {
+        if(pins_alone_block()) break;   /* issue 2396: nothing but pins selected */
         leave_draw_for_move("Move");   /* issue 2259: a wire, a line or a shape begun is given up first */
         xctx->mx_double_save=xctx->mousex_snap;
         xctx->my_double_save=xctx->mousey_snap;
@@ -7728,6 +7771,7 @@ static void context_menu_action(double mx, double my)
       break;
     case 17: /* duplicate selection */
       if(!(xctx->ui_state & (STARTMOVE | STARTCOPY))) {
+        if(pins_alone_block()) break;   /* issue 2396: nothing but pins selected */
         leave_draw_for_move("Copy");   /* issue 2259: a wire, a line or a shape begun is given up first */
         xctx->mx_double_save=xctx->mousex_snap;
         xctx->my_double_save=xctx->mousey_snap;
@@ -10285,6 +10329,7 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
       if(rstate==0 && !(xctx->ui_state & (STARTMOVE | STARTCOPY))) {
         if(xctx->semaphore >= 2) break;
         if(readonly_block()) break;
+        if(pins_alone_block()) break;   /* issue 2396: nothing but pins selected */
         leave_draw_for_move("Copy");   /* issue 2259: a wire, a line or a shape begun is given up first */
         rebuild_selected_array();
         if(xctx->lastsel > 0) {
@@ -10314,6 +10359,7 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
       else if(EQUAL_MODMASK && !(xctx->ui_state & (STARTMOVE | STARTCOPY))) {
         if(xctx->semaphore >= 2) break;
         if(readonly_block()) break;
+        if(pins_alone_block()) break;   /* issue 2396: nothing but pins selected */
         leave_draw_for_move("Copy");   /* issue 2259: a wire, a line or a shape begun is given up first */
         xctx->connect_by_kissing = 2; /* 2 will be used to reset var to 0 at end of move */
         if(infix_interface) {
@@ -10666,6 +10712,7 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
           break;
         }
         if(readonly_block()) break;
+        if(pins_alone_block()) break;   /* issue 2396: nothing but pins selected */
         leave_draw_for_move("Move");   /* issue 2259: a wire, a line or a shape begun is given up first */
         if(cadence_compat) {
           /* Cadence 'm' = STRETCH (connectivity-preserving), mirror of the plain LMB drag.
@@ -10709,6 +10756,7 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
           break;
         }
         if(readonly_block()) break;
+        if(pins_alone_block()) break;   /* issue 2396: nothing but pins selected */
         leave_draw_for_move("Move");   /* issue 2259: a wire, a line or a shape begun is given up first */
         if(!enable_stretch) select_attached_nets(); /* stretch nets that land on selected instance pins */
         if(infix_interface) {
@@ -10731,6 +10779,7 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
       /* Move selection adding wires to moved pins */
       else if(EQUAL_MODMASK && !(xctx->ui_state & (STARTMOVE | STARTCOPY))) {
         if(readonly_block()) break;
+        if(pins_alone_block()) break;   /* issue 2396: nothing but pins selected */
         leave_draw_for_move("Move");   /* issue 2259: a wire, a line or a shape begun is given up first */
         xctx->connect_by_kissing = 2; /* 2 will be used to reset var to 0 at end of move */
         if(infix_interface) {
@@ -10757,6 +10806,7 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
           break;
         }
         if(readonly_block()) break;
+        if(pins_alone_block()) break;   /* issue 2396: nothing but pins selected */
         leave_draw_for_move("Move");   /* issue 2259: a wire, a line or a shape begun is given up first */
         if(cadence_compat) {
           /* Cadence Shift+M = MOVE (rigid / disconnected): move selected objects only,
@@ -10788,6 +10838,7 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
       /* move selection, stretch attached nets, create new wires on pin-to-moved-pin connections */
       else if(rstate == ControlMask && !(xctx->ui_state & (STARTMOVE | STARTCOPY))) {
         if(readonly_block()) break;
+        if(pins_alone_block()) break;   /* issue 2396: nothing but pins selected */
         leave_draw_for_move("Move");   /* issue 2259: a wire, a line or a shape begun is given up first */
         xctx->connect_by_kissing = 2; /* armed before select_attached_nets (through-run tap skip) */
         if(!enable_stretch) select_attached_nets(); /* stretch nets that land on selected instance pins */
@@ -12221,6 +12272,7 @@ static void handle_button_press(int event, int state, int rstate, KeySym key, in
        Selected sel;
        double ax, ay;          /* where this press happens: action_pos() (issue 2162) */
        int already_selected = 0;
+       int body_press = 0;     /* issue 2396: a pin at this place gave way to a small device's body */
        int did_snapshot = 0;   /* cadence deferred-selection: pre-press selection was captured */
        int prev_last_sel = xctx->lastsel;
        int no_shift_no_ctrl = !(state & (ShiftMask | ControlMask));
@@ -12304,7 +12356,10 @@ static void handle_button_press(int event, int state, int rstate, KeySym key, in
           * under the crosshair, the place the object pick above looked at. With the raw
           * pointer here and the crosshair there, a press with the crosshair on nothing drew
           * a wire from a pin beside it. */
-         if(find_closest_pin(ax, ay, &psel)) {
+         /* issue 2396: not where the pin gives way to the body of a small device; the press
+          * then goes on with that device as the object it found (press_takes_body()) */
+         if(find_closest_pin(ax, ay, &psel) &&
+            !(body_press = press_takes_body(&psel, &sel, &already_selected))) {
            if(xctx->readonly) {
              /* inert select, no wire (and no readonly_block dialog) */
              log_selection_let_go();          /* issue 2242: this press drops what was selected */
@@ -12345,7 +12400,10 @@ static void handle_button_press(int event, int state, int rstate, KeySym key, in
        if(tclgetboolvar("en_pin_select") && intuitive &&
           (state & ShiftMask) && !(state & ControlMask)) {
          Selected psel;
-         if(find_closest_pin(ax, ay, &psel)) { /* at action_pos(), as the plain press above */
+         /* at action_pos(), as the plain press above; and as there the pin gives way to the
+          * body of a small device (issue 2396): Shift then adds the device */
+         if(find_closest_pin(ax, ay, &psel) &&
+            !(body_press = press_takes_body(&psel, &sel, &already_selected))) {
            xctx->pin_pending     = 1;
            xctx->pin_pending_add = 1;     /* additive: select on click, no wire, no copy */
            xctx->pin_pending_n   = (int)psel.n;
@@ -12356,8 +12414,10 @@ static void handle_button_press(int event, int state, int rstate, KeySym key, in
          }
        }
 
-       /* Clicking and drag on an instance pin -> drag a new wire */
-       if(!xctx->readonly && intuitive && !already_selected) {
+       /* Clicking and drag on an instance pin -> drag a new wire
+        * (not where the press took a small device by its body, issue 2396: the snap point
+        * there is the device's own pin, and the drag is a move of the device) */
+       if(!xctx->readonly && intuitive && !already_selected && !body_press) {
          if(add_wire_from_inst(&sel, xctx->mousex_snap, xctx->mousey_snap)) return;
        }
 
@@ -12391,7 +12451,13 @@ static void handle_button_press(int event, int state, int rstate, KeySym key, in
          /* cadence deferred-selection: snapshot the pre-press selection BEFORE clearing it, so a
           * drag of this (not-yet-selected) object can restore it at release and leave the selection
           * unchanged. Only when an object was actually hit (a drag candidate); armed at drag-start. */
-         if(sel.type) { drag_sel_snapshot(); did_snapshot = 1; }
+         /* issue 2396: the line of a press on a small device's body names the device and not
+          * the place (below), so it does not take the device in place of the selection when
+          * it is given again: what this press lets go is written here, as at a pin */
+         if(sel.type) {
+           drag_sel_snapshot(); did_snapshot = 1;
+           if(body_press) log_selection_let_go();
+         }
          /* issue 2242, the user's ruling of 12 December 2026: a press on the EMPTY sheet (a
           * click there, or the press that begins a selection rectangle) lets the selection go
           * and no later line of the gesture says so: it writes `xschem unselect_all`, once
@@ -12419,7 +12485,16 @@ static void handle_button_press(int event, int state, int rstate, KeySym key, in
          if(!no_shift_no_ctrl) /* the marks are read; the list is made anew below, as it was */
            had_sel = (sel_marks_walk(4, NULL, NULL, NULL) || xctx->pin_sel_active) ? 1 : 0;
          select_at_add = had_sel;
+         /* issue 2396: a small device taken by its body is named in the session log by its
+          * number, the way a pin is (`xschem select pin`): the place of the action is its
+          * pin's, where the line of a place (`xschem select_at`) given again finds the wire
+          * on that pin */
+         if(body_press) select_at_suppress_log = 1;
          select_object(ax, ay, SELECTED, 0, &sel);
+         if(body_press) {
+           select_at_suppress_log = 0;
+           log_action("xschem select instance %d", (int)sel.n);
+         }
          select_at_add = 0;
        }
        rebuild_selected_array();

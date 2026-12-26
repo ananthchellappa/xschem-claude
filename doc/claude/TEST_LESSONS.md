@@ -2155,6 +2155,60 @@ fullscreen <window>` acted on the current window whatever name it was given.
   find the selection kept check the times the canvas was handed as well: kept by the time and kept by
   the rule under test read the same, and a key that never reached the canvas keeps everything.
 
+### Clicks beside a pin: the view, the scaling and the snap point (issue 2396)
+
+- **A pin's reach is a distance on the screen until it is a snap step** (`pins_in_pick_radius()`:
+  12 pixels times Tk's scaling, capped at one snap step), and Tk's scaling is 1 without a display
+  and the display's own with one. A row at a view where the screen's distance is the smaller one
+  reads a different reach on each arm: the rows `A2396-K` were green on the display arm and red
+  with `--nogui` at 15 pixels a snap step. Put such a row at a view where the cap rules (few pixels
+  a snap step) or where the reach is far below the distance it tests (many), and say the view in
+  the row's name.
+- **With the crosshair standing for the pointer the press acts at the snap point, not at the
+  pointer** (issue 2162), so a control "a click inside this box takes the box" is a statement about
+  the snap point of that click. The first control of the suite clicked a box's middle, whose snap
+  point lay outside the box. Work the snap point out for every place of a row, and run the row in
+  both forms (crosshair on, off): they differ exactly where the snap point leaves the object.
+- **The middle of a device one snap step wide is a tie between snap points.** A click there acts at
+  whichever corner the rounding gives, and the corners hold different things (a pin, a wire,
+  nothing). Rows click one unit off the middle; the middle itself is for the real pointer.
+- **The status line's sentence is a row on every arm, the Command window's only with a display.**
+  A sentence written only where `has_x` holds left the `--nogui` rows with an empty status line:
+  what a designer reads in the status line is kept by `statusmsg_hold()` with or without a window,
+  and the row reads `xschem get statusmsg`.
+- **A door's row that counts what the Command window was told counts its own sentence by its first
+  words.** With the session log on, the lines the log echoes there arrive beside it.
+- **Two starts on one copy of a sheet find each other's autosave file**: the second start's first
+  edit says `this edit replaced the autosave file ...` and keeps a copy beside the sheet. Each
+  start of a probe gets its own copy of the sheet.
+- **A mutant's red rows are named after it is built, not before.** The guard of `move_objects()`
+  asks whether a move is under way. With that test taken out nothing went red, in this suite or
+  in the suites about a thing in hand (issues 2259, 2285), though rows had been named for it: no
+  road of a hand leaves only pins selected with a device on the pointer. The rows that hold the
+  test (`A2396-D-c4`, and `A2396-D-c5` for the copy) make that state with a script's lines while
+  the move is in hand (`xschem select instance R2 clear`, `xschem select pin R2 0`) and read
+  that the click puts the move down.
+- **A door guarded twice is not shown by a mutant of the door's own line.** The context menu's
+  Move and Duplicate ask `pins_alone_block()` themselves and `move_objects()` asks again behind
+  them: with the door's line taken out its row stays green. Such a row is seen red on the code
+  before the change (the suite's file started with that tree's binary). And the menu is answered
+  by a stand-in that counts its calls: the row holds that it was asked once.
+- **A click on a locked device reads the same selection whether the lock held or the press took
+  the device**: nothing is selected either way. What tells the two apart is what the press did
+  instead; on a wire's end under the device it begins a wire (`xschem get ui_state`, bit 1).
+  With `persistent_command` on, the clicks after such a row selected nothing until Escape
+  (`key 65307`) was sent after `xschem abort_operation`: end the wire with both.
+- **A click's line can be held past the group that made it.** The `xschem select_at` of a click
+  is written when the next line is. A group that ends with a click on a wire and a move given up
+  leaves it held, and it lands in the part of the log the next group reads: rows `A2396-L1` and
+  `A2396-L2` went red behind a new group and were green before it. A group that reads a part of
+  the log writes a comment line first (`xschem log_action -noecho "# ..."`), which puts the held
+  line out before that part begins.
+- **The standard error of the session itself is read with `xschem log <file>`** before the door
+  and `xschem log` after it (the file is opened anew each time). A sentence that is said on the
+  standard error where there is no window is then a row of the `--nogui` arm, with no child
+  process.
+
 ## 4. `xschem` command and data traps
 
 - **Whether the ENGINE refused a postfix text cannot be read from a figure, and not from

@@ -334,8 +334,8 @@ group B {
                 # and with the tidy off the door that adds none takes no wire at the pin
                 set slant [expr {$dn eq {S} && $at}]
                 set pat [expr {$slant ? {move refused: a wire would be left slanted in two pieces* -- schematic left unchanged *). Try another distance (two grids, or one grid the other way), or a move along the wire} : {move refused: would * -- schematic left unchanged *another distance*}}]
-                check "C2394-B2-$dn-a$at ... and the refusal is said once in the Command window, with what to try[expr {$slant ? {: `a wire would be left slanted in two pieces`, then another distance (two grids, or one grid the other way) or a move along the wire, and NOT the move without its wires, which takes the tap off its bus (row B6)} : { (the sentence of a pin off its net: another distance, the move without its wires)}}]" \
-                    [list [llength [refusals]] [string match $pat [lindex [refusals] 0]] [string match {*without its wires*} [lindex [refusals] 0]]] [list 1 1 [expr {!$slant}]]
+                check "C2394-B2-$dn-a$at ... and the refusal is said once in the Command window, with what to try[expr {$slant ? {: `a wire would be left slanted in two pieces`, then another distance (two grids, or one grid the other way) or a move along the wire, and NOT the move without its wires, which takes the tap off its bus (row B6)} : { (the sentence of a pin off its net: another distance; since issue 2396 it does not name the move without its wires either where a picked device's pin stands on a wire that goes on past it, as the tap's does)}}]" \
+                    [list [llength [refusals]] [string match $pat [lindex [refusals] 0]] [string match {*without its wires*} [lindex [refusals] 0]]] [list 1 1 0]
                 if {$slant} {
                     # the short form is written only where the Command window is (xschem::short_say)
                     if {[winfo exists .ciw.l.t]} {

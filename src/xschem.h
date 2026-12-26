@@ -3963,6 +3963,10 @@ extern int find_closest_pin(double mx, double my, Selected *r);
  * first; returns the count and a my_malloc'd Selected array in *hits (NULL when 0)
  * for the caller to my_free. Read-only. See findnet.c */
 extern int find_pins_at(double mx, double my, Selected **hits);
+/* issue 2396: 1 when pin `pin` of instance `inst` gives way to the instance itself for the
+ * raw pointer at (rx,ry): a device whose whole drawn body lies within its own pins' reach
+ * is taken by a press on its body. Read-only. See findnet.c */
+extern int pin_gives_way_to(int inst, int pin, double rx, double ry);
 /*extern void find_closest_net_or_symbol_pin(double mx,double my, double *x, double *y);*/
 extern int find_closest_net_or_symbol_pin(double mx,double my, double *x, double *y);
 
@@ -4543,6 +4547,10 @@ extern int load_sheet_as_is(const char *fname);
 extern void check_collapsing_objects();
 extern void redraw_w_a_l_r_p_z_rubbers(int force); /* redraw wire, arcs, line, polygon rubbers */
 extern void copy_objects(int what);
+/* issue 2396: nothing but pins selected (sel_pins_alone()); the gate of a door of a move, a
+ * copy, a turn or a flip, which says the sentence and answers 1 then (pins_alone_block()). move.c */
+extern int sel_pins_alone(void);
+extern int pins_alone_block(void);
 extern void find_inst_to_be_redrawn(int what);
 extern void pan(int what, int mx, int my);
 extern void zoom_rectangle(int what);

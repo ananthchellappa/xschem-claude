@@ -2346,6 +2346,16 @@ int perform_action(const char *verb, int argc, const char *argv[])
   int rc, outer, refused;
   if(!xctx) { Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR; }
   if(scheduler_readonly_reject(interp, verb)) return TCL_ERROR;   /* ONE readonly gate */
+  /* issue 2396: a turn or a flip of nothing but pins takes nothing up (pins_alone_block(),
+   * move.c, says the sentence): the verb is not carried out and leaves no live line; the
+   * wrapper of the press is told that the door did nothing, as below */
+  if((!strcmp(verb, "rotate") || !strcmp(verb, "flip") || !strcmp(verb, "flipv") ||
+      !strcmp(verb, "rotate_in_place") || !strcmp(verb, "flip_in_place") ||
+      !strcmp(verb, "flipv_in_place")) && pins_alone_block()) {
+    if(!actionlog_suppress) own_symbol_declined("xschem", verb);
+    Tcl_ResetResult(interp);
+    return TCL_OK;
+  }
   outer = core_no_symbol;
   core_no_symbol = 0;
   rc = run_core(verb, argc, argv);                                /* the effect */
@@ -4466,6 +4476,13 @@ static int xschem_cmds_c(Tcl_Interp *interp, int argc, const char *argv[], int *
        * issue 2285: BEFORE the two lines below. The gate also gives up a stretch move or copy
        * that still waits for its click, with everything its door raised (leave_draw_for_move(),
        * callback.c): after them it would take down what this very line raises. */
+      /* issue 2396: with nothing but pins selected the door raises nothing and waits for nothing;
+       * a line typed for it goes into the session log as its comment */
+      if(!(argc > 3 + nparam) && pins_alone_block()) {
+        typed_line_declined();
+        Tcl_ResetResult(interp);
+        return TCL_OK;
+      }
       if(!(argc > 3 + nparam)) leave_draw_for_move("Copy");
       /* issue 2357: with a move or a copy already in hand the copy that waits arms nothing of
        * its own, as the move that waits (the move_objects arm below): its grab took wire ends
@@ -11841,6 +11858,13 @@ static int xschem_cmds_m(Tcl_Interp *interp, int argc, const char *argv[], int *
          * callback.c); after them it would take down what this very line raises. The form with
          * a distance is the line of a replay and of a script, and it is the waiting move's own
          * carrying out (issue 2245): it is not gated and gives nothing up. */
+        /* issue 2396: with nothing but pins selected the door raises nothing and waits for nothing;
+         * a line typed for it goes into the session log as its comment */
+        if(!(argc > 3 + nparam) && pins_alone_block()) {
+          typed_line_declined();
+          Tcl_ResetResult(interp);
+          return TCL_OK;
+        }
         if(!(argc > 3 + nparam)) leave_draw_for_move("Move");
         /* issue 2357: with a move or a copy already in hand the door that waits takes NO
          * wire. Its grab took the wire ends on the pins of what was in hand: the click then

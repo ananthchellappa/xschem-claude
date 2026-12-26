@@ -742,6 +742,142 @@ int find_closest_pin(double mx, double my, Selected *r)
   return 1;
 }
 
+/* THE BODY OF A SMALL DEVICE GOES BEFORE ITS PIN (issue 2396).
+ * A pin answers a place up to one snap step from itself (pins_in_pick_radius()). A device
+ * whose whole drawn body lies within that step of its own pins has then no place of the
+ * body that takes the device: a bus tap is one line between its two pins, and a click on
+ * the line took the pin at the nearer end in every view, so a hand could not select the
+ * tap by its body. The other kinds of the tree's libraries that are so: the no-connect
+ * mark and the simulator's probe (one pin and a short stub).
+ *
+ * 1 when pin j of instance i gives way to the instance itself for a pointer at (rx,ry),
+ * the RAW pointer in the sheet's units (not the snap point a crosshair acts at: on such a
+ * device the snap points are the pins, and only the pointer says which part is meant):
+ *   - the pointer is on the instance's box, the one find_closest_element() measures,
+ *     and outside the pin's own drawn square (which takes the pin at any zoom, issue 1724);
+ *   - the instance has a drawn body: lines, polygons, arcs and boxes of its symbol; the
+ *     pins' squares and the texts are not the body. A net label has none, and nothing
+ *     changes for it;
+ *   - the pointer is strictly nearer to the middle of the body's rectangle than to the
+ *     pin's point. Nearer the pin, and on the wire beside it, the pin is taken as before;
+ *   - no place of the body's rectangle lies further than the reach's bound from the
+ *     nearest pin of the instance: PIN_REACH_MAX or the snap step, the bound of
+ *     pins_in_pick_radius(), its edge counted as there. Asked on a lattice laid over the
+ *     rectangle (SMALL_BODY_CELLS cells a side, the corners and the middle among its
+ *     points). A device with one place of its body out of every pin's reach is taken by a
+ *     click there already, and no click on it is changed.
+ * Read-only. Asked through pin_gives_way_to() by the pointer's own doors, where a pin would
+ * be taken before the object: the plain press, Shift and a press (handle_button_press()),
+ * the click that takes an object off the selection (unselect_at_mouse_pos(),
+ * deselect_mode_click()) and the dashed outline (hover_press_pin()), all in callback.c. A place given by a command (`xschem pin_at`,
+ * `xschem select_same_net`) has no pointer and is answered as before. */
+#define SMALL_BODY_CELLS 16
+static int pin_yields_to_body(int i, int j, double rx, double ry)
+{
+  const xInstance *inst;
+  const xSymbol *sym;
+  double bx1 = 0.0, by1 = 0.0, bx2 = 0.0, by2 = 0.0, x1, y1, x2, y2, tmp;
+  double px, py, mx, my, reach, ps, qx, qy, d;
+  int c, k, p, have = 0, rects, a, b, in, rot, flip;
+
+  if(i < 0 || i >= xctx->instances || xctx->inst[i].ptr < 0) return 0;
+  inst = &xctx->inst[i];
+  sym = inst->ptr + xctx->sym;
+  rot = inst->rot; flip = inst->flip;
+  rects = sym->rects[PINLAYER];
+  if(j < 0 || j >= rects) return 0;
+  if(!(rx >= inst->xx1 && rx <= inst->xx2 && ry >= inst->yy1 && ry <= inst->yy2)) return 0;
+  if(point_in_inst_pin_rect(i, j, rx, ry)) return 0;
+  /* the body's rectangle, in the symbol's own units */
+#define BODY_PT(x, y) { \
+    if(!have) { bx1 = bx2 = (x); by1 = by2 = (y); have = 1; } \
+    else { \
+      if((x) < bx1) bx1 = (x); \
+      if((x) > bx2) bx2 = (x); \
+      if((y) < by1) by1 = (y); \
+      if((y) > by2) by2 = (y); \
+    } \
+  }
+  for(c = 0; c < cadlayers; ++c) {
+    for(k = 0; k < sym->lines[c]; ++k) {
+      BODY_PT(sym->line[c][k].x1, sym->line[c][k].y1);
+      BODY_PT(sym->line[c][k].x2, sym->line[c][k].y2);
+    }
+    if(c != PINLAYER) for(k = 0; k < sym->rects[c]; ++k) {
+      BODY_PT(sym->rect[c][k].x1, sym->rect[c][k].y1);
+      BODY_PT(sym->rect[c][k].x2, sym->rect[c][k].y2);
+    }
+    for(k = 0; k < sym->polygons[c]; ++k)
+      for(p = 0; p < sym->poly[c][k].points; ++p) BODY_PT(sym->poly[c][k].x[p], sym->poly[c][k].y[p]);
+    for(k = 0; k < sym->arcs[c]; ++k) {
+      BODY_PT(sym->arc[c][k].x - sym->arc[c][k].r, sym->arc[c][k].y - sym->arc[c][k].r);
+      BODY_PT(sym->arc[c][k].x + sym->arc[c][k].r, sym->arc[c][k].y + sym->arc[c][k].r);
+    }
+  }
+#undef BODY_PT
+  if(!have) return 0;
+  /* on the sheet: turned, flipped and sized as the instance is drawn (issue 2284) */
+  ps = inst_pin_scale(i);
+  ROTATION_PS(ps, rot, flip, bx1, by1, x1, y1);
+  ROTATION_PS(ps, rot, flip, bx2, by2, x2, y2);
+  x1 += inst->x0; y1 += inst->y0;
+  x2 += inst->x0; y2 += inst->y0;
+  if(x1 > x2) { tmp = x1; x1 = x2; x2 = tmp; }
+  if(y1 > y2) { tmp = y1; y1 = y2; y2 = tmp; }
+  mx = (x1 + x2) / 2.0; my = (y1 + y2) / 2.0;
+  get_inst_pin_coord(i, j, &px, &py);
+  /* spelled so that a distance that is not a number says no */
+  if(!((rx - mx) * (rx - mx) + (ry - my) * (ry - my) < (rx - px) * (rx - px) + (ry - py) * (ry - py))) return 0;
+  reach = MAJOR(tclgetcadsnap(), PIN_REACH_MAX);
+  for(a = 0; a <= SMALL_BODY_CELLS; ++a) {
+    qx = x1 + (x2 - x1) * a / (double)SMALL_BODY_CELLS;
+    for(b = 0; b <= SMALL_BODY_CELLS; ++b) {
+      qy = y1 + (y2 - y1) * b / (double)SMALL_BODY_CELLS;
+      in = 0;
+      for(p = 0; p < rects && !in; ++p) {
+        get_inst_pin_coord(i, p, &px, &py);
+        d = (qx - px) * (qx - px) + (qy - py) * (qy - py);
+        if(d <= reach * reach) in = 1;
+      }
+      if(!in) return 0;
+    }
+  }
+  return 1;
+}
+
+/* THE DEVICE A FOUND PIN GIVES WAY TO for a pointer at (rx,ry), or -1 where the pin is taken
+ * (issue 2396). The pin's own device first: pin_yields_to_body(). Then a small device with a
+ * pin on the very point of the found pin: a probe that stands on another device's pin, a tap
+ * whose pin is on a device's pin. Where pins share a point find_closest_pin() names the pin of
+ * the lowest instance, so the small device's own pin is not the one found there, and its body
+ * took that other pin. Only where the pointer is NOT on the found pin's device (its drawn
+ * box, texts not counted): a press on that device is as it was. A locked instance is not
+ * looked at, as in pins_in_pick_radius(). Read-only. */
+int pin_gives_way_to(int i, int j, double rx, double ry)
+{
+  double px, py, x, y;
+  int k, p, rects;
+
+  if(i < 0 || i >= xctx->instances || xctx->inst[i].ptr < 0) return -1;
+  if(j < 0 || j >= (xctx->inst[i].ptr + xctx->sym)->rects[PINLAYER]) return -1;
+  if(pin_yields_to_body(i, j, rx, ry)) return i;
+  if(rx >= xctx->inst[i].xx1 && rx <= xctx->inst[i].xx2 &&
+     ry >= xctx->inst[i].yy1 && ry <= xctx->inst[i].yy2) return -1;
+  get_inst_pin_coord(i, j, &px, &py);
+  for(k = 0; k < xctx->instances; ++k) {
+    if(k == i || xctx->inst[k].ptr < 0) continue;
+    if(!(rx >= xctx->inst[k].xx1 && rx <= xctx->inst[k].xx2 &&
+         ry >= xctx->inst[k].yy1 && ry <= xctx->inst[k].yy2)) continue;
+    if(!strboolcmp(get_tok_value(xctx->inst[k].prop_ptr, "lock", 0), "true")) continue;
+    rects = (xctx->inst[k].ptr + xctx->sym)->rects[PINLAYER];
+    for(p = 0; p < rects; ++p) {
+      get_inst_pin_coord(k, p, &x, &y);
+      if(x == px && y == py && pin_yields_to_body(k, p, rx, ry)) return k;
+    }
+  }
+  return -1;
+}
+
 /* qsort order for find_pins_at(): nearest first; at equal distance the lowest
  * instance index, then the lowest pin index -- find_closest_pin()'s own tie-break,
  * spelled out because qsort() is not stable. */

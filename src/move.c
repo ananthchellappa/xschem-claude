@@ -1890,6 +1890,62 @@ static void kiss_take_back(int old_way)
   xctx->kissing = 0;
 }
 
+/* NOTHING BUT PINS SELECTED: A MOVE, A COPY, A TURN OR A FLIP TAKES NOTHING UP (issue 2396).
+ * A selected pin is a mark on a device's pin and not an object of the sheet (INST_PIN,
+ * pin_selection.md): nothing of it can be moved. With only pins selected every door of the
+ * move engine went through its whole course all the same: a move was taken up and put down,
+ * the sheet was marked changed, the session log got the move's line, a door that takes the
+ * wires along let the selection go, and nothing was said.
+ * sel_pins_alone(): 1 when something is selected and all of it is pins. Read-only but for
+ * the list of the selection, which is made anew where it is due.
+ * pins_alone_block(): the gate of a door. 0 when sel_pins_alone() says no. Else it says the
+ * one sentence (held on the status line, whole in the Command window; on the standard error
+ * where there is no display), puts down what the door may have raised before it came here
+ * (the wires a stretch door took and its marks, stretch_wait_given_up(); the word for the
+ * session log; a move or a copy that waited for its click) and answers 1: the door then does
+ * nothing more. The selection stays, nothing is pushed for undo, the sheet is not marked.
+ * Asked by the doors themselves, before they raise anything (the keys of a move and a copy
+ * and the context menu's two entries, callback.c; the commands `xschem move_objects` and
+ * `xschem copy_objects` and the six verbs of a turn or a flip, scheduler.c), and by
+ * move_objects() and copy_objects() below for every door that is none of those: no phase
+ * that begins or ends a move is carried out while no move is under way and only pins are
+ * selected. */
+int sel_pins_alone(void)
+{
+  int i;
+
+  if(!xctx) return 0;
+  rebuild_selected_array();
+  if(xctx->lastsel <= 0) return 0;
+  for(i = 0; i < xctx->lastsel; ++i) if(xctx->sel_array[i].type != INST_PIN) return 0;
+  return 1;
+}
+
+int pins_alone_block(void)
+{
+  static char said[] = "Nothing taken up: only pins are selected. Select the device or a wire instead";
+
+  if(!sel_pins_alone()) return 0;
+  statusmsg_hold(said, 1);
+  if(has_x) {
+    tcleval("if {[info procs ciw_echo] ne {}} {ciw_echo {Nothing taken up: only pins are selected, and a pin "
+            "is not moved, copied, turned or flipped by itself. Select the device (a click on its body) or the "
+            "wire on the pin instead}}");
+  } else {
+    fprintf(errfp, "Nothing taken up: only pins are selected, and a pin is not moved, copied, turned or flipped "
+            "by itself. Select the device or the wire on the pin instead\n");
+  }
+  xctx->move_took_wires = 0;
+  if(!(xctx->ui_state & (STARTMOVE | STARTCOPY))) {
+    if((xctx->ui_state & MENUSTART) && (xctx->ui_state2 & (MENUSTARTMOVE | MENUSTARTCOPY))) {
+      xctx->ui_state &= ~MENUSTART;
+      xctx->ui_state2 &= ~(MENUSTARTMOVE | MENUSTARTCOPY | MENUSTARTSTRETCH | MENUSTARTNETS);
+    }
+    stretch_wait_given_up(1);
+  }
+  return 1;
+}
+
 void copy_objects(int what)
 {
   int tmpi, c, i, n, k /*, tmp */ ;
@@ -1902,6 +1958,12 @@ void copy_objects(int what)
   int customfont;
   #endif
 
+  /* issue 2396: nothing but pins selected and no copy under way: nothing is taken up, and the
+   * phases a door runs after its START find nothing to do (pins_alone_block() above) */
+  if(!(xctx->ui_state & STARTCOPY) && (what & (START | END | ROTATE | FLIP | ROTATELOCAL)) && sel_pins_alone()) {
+    if(what & START) { xctx->rotatelocal = 0; pins_alone_block(); }
+    return;
+  }
   if(what & START)
   {
    xctx->rotatelocal=0;
@@ -5009,16 +5071,52 @@ static void fcase_trace_lines(const char *txt)
  * the selection back to what the designer picked before this is called.)
  * Issue 2394: 5 refused because a run through a moved pin would be left slanted in two pieces;
  * its ending names what is made at that place (two grids, one grid the other way, a move along
- * the wire) and not the move without its wires, which takes the pin off the run with no word. */
+ * the wire) and not the move without its wires, which takes the pin off the run with no word.
+ * Issue 2396, through: a pin of a picked device stands on a wire that goes on past it (a bus tap
+ * on its bus, a pin on a rail). The endings of 1 and 4 then do not name the move without its
+ * wires either: followed on a tap it takes the tap off its bus and puts its other pin on it,
+ * with no word, the change the refusal has just kept away. Not where all that was picked is
+ * net labels: their ending is as it was. */
+static int sel_pin_on_through_wire(void)
+{
+  int k, p, w, e, i, j, rects;
+  double x, y, ux[8], uy[8];
+
+  for(k = 0; k < xctx->lastsel; ++k) {
+    const xInstance *in;
+    if(xctx->sel_array[k].type != ELEMENT) continue;
+    in = &xctx->inst[xctx->sel_array[k].n];
+    if(in->ptr < 0) continue;
+    rects = xctx->sym[in->ptr].rects[PINLAYER];
+    for(p = 0; p < rects; ++p) {
+      get_inst_pin_coord(xctx->sel_array[k].n, p, &x, &y);
+      e = 0;
+      for(w = 0; w < xctx->wires; ++w) {
+        const xWire *wi = &xctx->wire[w];
+        if(wi->x1 == wi->x2 && wi->y1 == wi->y2) continue;
+        if(wi->x1 == x && wi->y1 == y) { if(e < 8) { ux[e] = wi->x2 - x; uy[e] = wi->y2 - y; ++e; } }
+        else if(wi->x2 == x && wi->y2 == y) { if(e < 8) { ux[e] = wi->x1 - x; uy[e] = wi->y1 - y; ++e; } }
+        else if(touch(wi->x1, wi->y1, wi->x2, wi->y2, x, y)) return 1;   /* inside the wire */
+      }
+      /* two wires that end on the pin and leave it in opposite directions: one run, cut there */
+      for(i = 0; i < e; ++i) for(j = i + 1; j < e; ++j)
+        if(ux[i] * uy[j] - uy[i] * ux[j] == 0.0 && ux[i] * ux[j] + uy[i] * uy[j] < 0.0) return 1;
+    }
+  }
+  return 0;
+}
+
 static void fluid_move_said(int said, int nokiss)
 {
   static const char *kind[] = {"", "refused", "held", "part held", "refused", "refused"};
   char *msg = NULL, *where = NULL;
   int k, labels = nokiss && (said == 1 || said == 4) && xctx->lastsel > 0;
+  int through;
   for(k = 0; labels && k < xctx->lastsel; ++k) {
     const xInstance *in = xctx->sel_array[k].type == ELEMENT ? &xctx->inst[xctx->sel_array[k].n] : NULL;
     labels = in && in->ptr >= 0 && xctx->sym[in->ptr].type && !strcmp(xctx->sym[in->ptr].type, "label");
   }
+  through = has_x && (said == 1 || said == 4) && !labels && sel_pin_on_through_wire();
   if(fluid_trace_on()) {
     if(fcase_ctx != xctx) my_strdup(_ALLOC_ID_, &where, "no test case: the trace was started during the move");
     else {
@@ -5054,6 +5152,10 @@ static void fluid_move_said(int said, int nokiss)
       labels ?
       "Try to move it without its wires (Edit > Move objects: the wires stay where they are), "
       "or a plain drag, or another distance" :
+      through ? (nokiss ?
+      "Try a plain drag, or another distance" :
+      "If you moved it just before: Undo that move, then make the whole distance in one drag. "
+      "Else try another distance") :
       nokiss ?
       "Try a plain drag, or another distance, or move it without its wires (Edit > Move objects: "
       "the wires stay where they are)" :
@@ -12834,6 +12936,13 @@ void move_objects(int what, int merge, double dx, double dy)
   xWire *wire = xctx->wire;
 
   dbg(1, "move_objects: what=%d, dx=%g, dy=%g\n", what, dx, dy);
+  /* issue 2396: nothing but pins selected and no move under way: nothing is taken up, and the
+   * phases a door runs after its START (a turn, a flip, the END of a line with a distance) find
+   * nothing to do (pins_alone_block(), above copy_objects()) */
+  if(!(xctx->ui_state & STARTMOVE) && (what & (START | END | ROTATE | FLIP | ROTATELOCAL)) && sel_pins_alone()) {
+    if(what & START) { xctx->rotatelocal = 0; xctx->deltax = xctx->deltay = 0.0; pins_alone_block(); }
+    return;
+  }
   if(what & START)
   {
    xctx->rotatelocal=0;
