@@ -11,12 +11,14 @@
 ## on the upper sheet. The echo of the line said nothing of it.
 ##
 ## H  every arm: the words the echo ends with (ciw_line_target), asked with one window, with
-##    a second window, with two sheets of one file name, with a Waveforms window, with one
+##    a second window, with two sheets of one file name, with a Waveforms window, with two
+##    Waveforms windows of one cell (two states; two titles that read the same), with one
 ##    file in two windows, with two tabs, with a tab detached to a window of its own; and
 ##    where the echo asks for them.
 ## K  every arm: one level down in a window, the words name the sheet of that level.
-## E  every arm: the words of where a line ended, the place they are compared by, and where
-##    the proc that carries a typed line out asks for them.
+## E  the words of where a line ended and the place they are compared by (every arm); the
+##    colour the pane gives that tag (a display); its place among the lines the session log
+##    shows in the pane (the session log on).
 ## C  with a display, one window (alone; again after a second window was closed; with two
 ##    tabs): the echo is the typed line and nothing more.
 ## P  a REAL pointer on the display, two windows: a click in the lower window, the pointer
@@ -24,7 +26,8 @@
 ##    upper window; a line that makes the other window current; a line that fails; a line
 ##    refused while another is under way.
 ## S  two windows on sheets of one file name: the echo says the window's number, the number
-##    the window's title bar shows.
+##    the window's title bar shows; the twin's window closed by a line typed with the other
+##    twin current moves nothing.
 ## L  with the session log on: the log holds the line as it was typed, and the lines the
 ##    log gained, given again, act where the session's line acted.
 ## G  a line of several commands that moves the place itself and then acts (a load, a way
@@ -158,14 +161,20 @@ if {[catch {
   dict set ::wviewer::windows $tok [dict create top $tv win_path $WD]
   set title [wviewer::title_for $tok]
   set h5 [list [string match {Waveforms cell2379 (*)} $title] [tgt $WD] [tgt $WB]]
-  # a second Waveforms window of the same cell (the second window marked as one too, of
-  # another state): the two are told apart by the window's number
-  set tok2 lib2379/cell2379/other2379
+  # a second Waveforms window of the same cell (the second window marked as one too): of
+  # another state first, then of a state of the same name in another library, so that the
+  # two title bars read the same
   set tb {} ; foreach e [xschem windows] { if {[lindex $e 0] eq $WB} { set tb [lindex $e 1] } }
   go $WB ; xschem set wave_viewer 1
+  set tok2 lib2379/cell2379/other2379
   dict set ::wviewer::windows $tok2 [dict create top $tb win_path $WB]
-  lappend h5 [tgt $WD] [tgt $WB]
+  set h9 [list [wviewer::title_for $tok] [wviewer::title_for $tok2] [tgt $WD] [tgt $WB]]
+  go $WD ; lappend h9 [tgt_end]
   dict unset ::wviewer::windows $tok2
+  set tok3 other2379/cell2379/view2379
+  dict set ::wviewer::windows $tok3 [dict create top $tb win_path $WB]
+  set h10 [list [expr {[wviewer::title_for $tok] eq [wviewer::title_for $tok3]}] [tgt $WD] [tgt $WB]]
+  dict unset ::wviewer::windows $tok3
   go $WB ; xschem set wave_viewer 0
   # the mark taken off: the same window is a schematic window on a sheet of that name again
   dict unset ::wviewer::windows $tok
@@ -174,10 +183,16 @@ if {[catch {
 } err]} { set h5 "raised: $err" }
 catch {dict unset ::wviewer::windows lib2379/cell2379/view2379}
 catch {dict unset ::wviewer::windows lib2379/cell2379/other2379}
+catch {dict unset ::wviewer::windows other2379/cell2379/view2379}
 catch { go $WD ; xschem set wave_viewer 0 }
 catch { go $WB ; xschem set wave_viewer 0 }
-check "H5-2379 A WAVEFORMS WINDOW (the third window marked as one): current, it is named by the word Waveforms and its cell, without the state's name its title bar adds; the sheet its context keeps, which nobody sees, is no twin, so the second window's sheet is named alone; two Waveforms windows of one cell are told apart by the window's number; with the marks off the two sheets are twins again and the number comes back" \
-  $h5 [list 1 {   [Waveforms cell2379]} {   [sheetB.sch]} "   \[window $nD, Waveforms cell2379\]" "   \[window $nB, Waveforms cell2379\]" "   \[window $nB, sheetB.sch\]"]
+check "H5-2379 A WAVEFORMS WINDOW (the third window marked as one): current, it is named by the word Waveforms and its cell, without the state's name its title bar adds; the sheet its context keeps, which nobody sees, is no twin, so the second window's sheet is named alone; with the marks off the two sheets are twins again and the number comes back" \
+  $h5 [list 1 {   [Waveforms cell2379]} {   [sheetB.sch]} "   \[window $nB, sheetB.sch\]"]
+if {![info exists h9]} { set h9 $h5 } ; if {![info exists h10]} { set h10 $h5 }
+check "H9-2379 TWO WAVEFORMS WINDOWS OF ONE CELL, OF TWO STATES: each is named by its title bar's own words, the state's name and all, which a designer reads on the window; the tag of where a line ended says the same words (the two titles; the words with the one current, with the other; the tag of the end with the first current)" \
+  $h9 [list {Waveforms cell2379 (view2379)} {Waveforms cell2379 (other2379)} {   [Waveforms cell2379 (view2379)]} {   [Waveforms cell2379 (other2379)]} {   [-> Waveforms cell2379 (view2379)]}]
+check "H10-2379 TWO WAVEFORMS WINDOWS WHOSE TITLE BARS READ THE SAME (one cell and one state's name in two libraries): the titles tell nothing apart, so the window's number stands before the short words (the titles are equal; the words with the one current, with the other)" \
+  $h10 [list 1 "   \[window $nD, Waveforms cell2379\]" "   \[window $nB, Waveforms cell2379\]"]
 
 # the SAME file in two windows: a second view of the second window's file, in a window of
 # its own, beside the two sheets of that name
@@ -237,12 +252,9 @@ set body {} ; catch {set body [info body ciw_exec]}
 set i [string first {[ciw_line_target]} $body] ; set j [string first {uplevel #0 $cmd} $body]
 check "H8-2379 THE ECHO ASKS BEFORE THE LINE IS CARRIED OUT: in the proc that carries a typed line out, the words are asked before the line is evaluated, so a line that makes another window current is named by the window it started in" \
   [list [expr {$i >= 0}] [expr {$j > $i}]] {1 1}
-set k [string first {[ciw_line_target end]} $body] ; set m [string first {ciw_log_outcome $code $cmd $res} $body]
-check "E2-2379 THE TAG OF THE END IS ASKED AFTER THE LINE HAS COME BACK: in that proc it is asked after the line is evaluated and before the session log's lines of the line are written" \
-  [list [expr {$j >= 0 && $k > $j}] [expr {$m > $k}]] {1 1}
 
 if {!$GUI} {
-  puts "skip: C1-2379 to W1-2379 the echo in the Command window, a real pointer, the session log (no display: there is no Command window and no pointer)"
+  puts "skip: C1-2379 to W1-2379, E2-2379 E3-2379 the echo in the Command window, a real pointer, the session log (no display: there is no Command window and no pointer)"
   t_finish
 }
 
@@ -307,8 +319,19 @@ proc typed {text} {
     if {[string match {window * activated: *} $l]} { continue }
     if {[string match {> *} $l]} { lappend echo $l } else { lappend rest $l }
   }
-  set ::t_rest $rest
+  set ::t_rest $rest ; set ::t_from $n
   return [list $echo [lindex $rest 0]]
+}
+# AFTER A TYPED LINE: the pane's tag (its colour) on the echo and on each tag of an end
+set ::t_from 1
+proc colours {} {
+  set o {}
+  set last [lindex [split [.ciw.l.t index end-1c] .] 0]
+  for {set i $::t_from} {$i <= $last} {incr i} {
+    set l [.ciw.l.t get $i.0 "$i.0 lineend"]
+    if {[string match {> *} $l] || [string match {   \[-> *\]} $l]} { lappend o [.ciw.l.t tag names $i.4] }
+  }
+  return $o
 }
 # AFTER A TYPED LINE: the tags of where the line ended that the pane gained (an arrow and a
 # name in brackets after three spaces), and the line that stands before the first of them
@@ -365,6 +388,8 @@ into $WB ; to_line
 set r [typed "xschem new_schematic switch $WA"]
 check "P3-2379 A LINE THAT MAKES THE OTHER WINDOW CURRENT, TYPED WITH THE LOWER WINDOW CURRENT: the echo ends with the sheet of the window the line STARTED in; the other window is current after it, and one tag after the line names the sheet it ENDED on" \
   [list [lindex $r 0] [cur] [lindex [ended] 0]] [list [list "> xschem new_schematic switch $WA   \[sheetB.sch\]"] $WA [list {   [-> sheetA.sch]}]]
+check "E3-2379 THE TAG OF THE END IS IN THE ECHO'S COLOUR: after that line the pane holds the echo and the tag of the end, both in the colour of a typed line, which is not the colour of an answer (the pane's tag on the echo and on the tag of the end; the two colours differ)" \
+  [list [colours] [expr {[.ciw.l.t tag cget input -foreground] ne [.ciw.l.t tag cget result -foreground]}]] [list {input input} 1]
 
 into $WB ; to_line
 set r [typed {nosuch_2379 7}]
@@ -401,7 +426,13 @@ into .drw ; to_line ; set r3 [typed {xschem get schname}]
 check "S1-2379 TWO WINDOWS SHOW A SHEET `sheetB.sch` (of two folders): the echo of a line typed with either current says the window's number before the name, the number that window's title bar shows in brackets; the upper window's sheet, of a name of its own, keeps the name alone" \
   [list $r1 $r2 $r3 [string match "*\\\[$nD\\\]*sheetB.sch*" [wm title $TD]] [string match "*\\\[$nB\\\]*sheetB.sch*" [wm title $TB]]] \
   [list [list [list "> xschem get schname   \[window $nD, sheetB.sch\]"] $FB2] [list [list "> xschem get schname   \[window $nB, sheetB.sch\]"] $FB] [list [list {> xschem get schname   [sheetA.sch]}] $FA] 1 1]
-close_win $WD ; update
+# the twin's window is closed by a line typed with the other twin current: the words of the
+# lower window change (the number goes), the place does not
+into $WB ; to_line
+set r [typed "xschem new_schematic destroy $WD {}"] ; update ; after 200 ; update
+check "S3-2379 THE TWIN'S WINDOW CLOSED BY A LINE TYPED WITH THE OTHER TWIN CURRENT: the echo ends with the number and the name; the lower window stays current and its words are the name alone after the line, yet no tag of an end follows, the place being the same (the echo; the window current after; the twin's window is there; the words now; the tags of an end)" \
+  [list [lindex $r 0] [cur] [winfo exists $TD] [tgt] [lindex [ended] 0]] [list [list "> xschem new_schematic destroy $WD {}   \[window $nB, sheetB.sch\]"] $WB 0 {   [sheetB.sch]} {}]
+if {[lsearch -exact [ctxs] $WD] >= 0} { close_win $WD } ; update
 into $WB ; to_line
 check "S2-2379 THE TWIN'S WINDOW CLOSED: the lower window's sheet is named alone again" \
   [list [tops] [typed {xschem get schname}]] [list 2 [list [list {> xschem get schname   [sheetB.sch]}] $FB]]
@@ -409,7 +440,7 @@ check "S2-2379 THE TWIN'S WINDOW CLOSED: the lower window's sheet is named alone
 # ── L: the session log ──
 set LOG {} ; catch {set LOG [xschem get actionlog_filename]}
 if {$LOG eq {}} {
-  puts "skip: L1-2379 L2-2379 the session log's line of a typed line, and those lines given again (no session log on this arm: run with --logdir)"
+  puts "skip: L1-2379 L2-2379 L3-2379 E2-2379 the session log's line of a typed line, those lines given again, a line that moves, the tag of the end among the log's lines in the pane (no session log on this arm: run with --logdir)"
 } else {
   proc logsize {} { flush stdout ; return [file size $::LOG] }
   proc logsince {n} {
@@ -443,6 +474,22 @@ if {$LOG eq {}} {
   check "L3-2379 A LINE THAT MOVES THE PLACE, THE SESSION LOG ON: the pane gains the tag of where the line ended; no line the log gained and no line of the history holds such a tag, and the history's last line is the line as it was typed (the echo; the tags; such tags in the log's lines; in the history; its last line)" \
     [list [lindex $r 0] [lindex [ended] 0] [regexp -all -- {\[->} [join $got \n]] [lsearch -glob $::ciw_history {*\[->*}] [lindex $::ciw_history end]] \
     [list [list "> $MOVE   \[sheetB.sch\]"] [list {   [-> sheetA.sch]}] 0 -1 $MOVE]
+  # a typed load after work in the other window: the log writes its own line of the window
+  # when the line is logged, and the pane shows it; the tag of the end stands after it
+  proc lograw {n} { flush stdout ; set fd [open $::LOG r] ; seek $fd $n ; set t [read $fd] ; close $fd ; return $t }
+  into .drw ; to_line ; typed {set ::l2379 0}
+  into $WB ; to_line
+  set n [logsize] ; set b [ctxs]
+  set r [typed "xschem load $FC"]
+  set raw [lograw $n]
+  set WN [newest $b]
+  check "E2-2379 THE TAG OF THE END IS THE PANE'S LAST LINE, THE SESSION LOG ON: a typed load with the lower window current, the line before it typed with the upper one: the log writes its own lines of the lower window and of the new tab when the load is logged and the pane shows them after the answer; the tag of where the line ended stands after them, last; the log's file gained what it always gained (the echo; the lines the pane gained after it; the text the log's file gained, its line ends shown as //)" \
+    [list [lindex $r 0] $::t_rest [string map [list \n { // }] $raw]] \
+    [list [list "> xschem load -gui $FC   \[sheetB.sch\]"] \
+          [list $FC "xschem new_schematic switch $WB $FB sheet" "xschem new_schematic made $WN" {   [-> sheetC.sch]}] \
+          "xschem new_schematic switch $WB $FB sheet // xschem load -gui $FC // xschem new_schematic made $WN // #= $FC // "]
+  if {$WN ne {}} { close_win $WN } ; update
+  go $WA
 }
 
 # ── G: a line that moves the place itself and then acts ──

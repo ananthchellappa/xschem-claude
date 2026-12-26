@@ -2191,6 +2191,12 @@ fullscreen <window>` acted on the current window whatever name it was given.
   netlist's file said another sheet. The rows now give the suite a netlist folder of its own and
   compare the files made there. A typed `xschem load` gains `-gui` in its echo, and with tabs on
   its sheet comes up as a tab of the MAIN window whichever window was current.
+- **Where a line lands in the pane is read in the pane, not in the proc's text.** A row that
+  compared the positions of two calls in `info body ciw_exec` stayed green when the tag of where
+  a line ended was written at another place of the pane than the text suggested: with the session
+  log on, the log's own lines of a typed line are shown there when the line is logged, after the
+  answer. The row now types the line with `--logdir` and compares every line the pane gained
+  (issue 2379's row E2); the text the log's file gained is in the same row, as the control.
 - **The family of the typed line is wider than the suites that name `ciw_exec`.** Two fixture
   files hold the helper that types a line (`ase_state_lines_fixture_2257.tcl`,
   `new_tab_doors_fixture_2109.tcl`), and the suites that source them name neither the proc nor

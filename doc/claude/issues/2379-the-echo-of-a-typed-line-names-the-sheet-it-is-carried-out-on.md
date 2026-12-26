@@ -60,8 +60,12 @@ spaces, while more than one window holds a sheet:
       > xschem get instances   [Waveforms test_nfet_final]
 
   The sheet of no name that such a window keeps is not counted as a twin of a schematic
-  window's sheet. Two Waveforms windows of one cell are told apart by the window's number,
-  as two sheets of one name are: `[window 6, Waveforms test_nfet_final]`.
+  window's sheet. Two Waveforms windows of one cell are told apart by their title bars' own
+  words, the state's name and all, which a designer reads on the window (its title bar
+  shows no number): `[Waveforms test_nfet_final (ngspice_state1)]` and
+  `[Waveforms test_nfet_final (unsaved)]`. Only where the two titles read the same too, the
+  window's number stands before the short words (`[window 6, Waveforms test_nfet_final]`),
+  the number the line `window 6 activated:` says.
 - **Where the line started, and where it ended.** The echo's words are read where the echo
   is written, before the line is evaluated: they name the sheet the line started on. A line
   can move the place itself and act afterwards. Typed with `sheetB.sch` current:
@@ -73,7 +77,9 @@ spaces, while more than one window holds a sheet:
   The netlist that line wrote is `sheetC.sch`'s. So when the line has come back and the
   current place is another one than the place it started on, one more tag is written after
   what the line printed and its answer: an arrow and the sheet the line ENDED on, in the
-  same words as the first tag (the window's number for twins, `Waveforms <cell>`). The
+  same words as the first tag (the window's number for twins, `Waveforms <cell>`). With the
+  session log on it is written after the log's own lines of the line, which the pane shows
+  too, so it is the last line the pane gains. It has the echo's colour. The
   place is the window (by its number, which is never given twice), the level and the file,
   compared as they are, not by the words. It holds for a load, for a way down
   (`xschem descend`) and up (`xschem go_back`), for a switch to another window, and for a
@@ -120,7 +126,8 @@ evaluated, the place before and after it.
 - With the session log on, the Command window also shows the log's own line of a window
   (`xschem new_schematic switch <window> <file>`) after the answer of the first line that
   works in another window than the log's last line did. That line is as it was, so the
-  sheet can be read twice there. The tag of the end stands before the log's lines.
+  sheet can be read twice there. The tag of the end stands after the log's lines of the
+  line, last.
 - The tags are in the pane of a line typed in the Command window alone. A text given
   through Tools > `Execute TCL command`, a line of a replayed log, a text sent to the
   command port and a script carry none: they have no echo of this kind.
@@ -148,17 +155,21 @@ evaluated, the place before and after it.
 `tests/headless/test_typed_line_echo_names_its_sheet_2379.tcl`:
 
 - **H** (every arm) the rule's words with one window, two tabs, a second window, two sheets
-  of one file name, a window marked as a Waveforms window and two of one cell, one file in
-  two windows, a tab detached; and that the echo asks before the line is evaluated.
-- **K** (every arm) one level down in a window and up again. **E** (every arm) the tag of
-  the end and the place it is compared by; where the proc that carries a line out asks.
+  of one file name, a window marked as a Waveforms window, two of one cell and two states,
+  two whose titles read the same, one file in two windows, a tab detached; and that the
+  echo asks before the line is evaluated.
+- **K** (every arm) one level down in a window and up again. **E** the tag of the end and
+  the place it is compared by (every arm); its colour in the pane (a display); that it is
+  the pane's last line after the log's own lines, and the log's file as it was (the session
+  log on).
 - **C** (a display) one window alone, one window again after the second was closed, two tabs
   and a line that changes the tab: the echo compared whole, no tag at either end.
 - **P** (a real pointer) the road across the other window's sheet, the road round it, a
   line that makes the other window current, a line that fails, a line refused while another
   is under way.
 - **S** two windows on sheets of one file name: the number in the echo is the number in
-  that window's title bar; the name alone again once the twin's window is closed.
+  that window's title bar; the twin's window closed by a line typed with the other twin
+  current (the words change, the place does not: no tag of an end); the name alone again.
 - **L** (the session log on) the log gains the window's own line and the typed line as it
   was typed; those lines given again act where the session's line acted; a line that moves
   leaves its tag of the end in the pane alone.

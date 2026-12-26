@@ -34,16 +34,21 @@ second window, a detached tab and a Waveforms window each have their own.
   names one window. Else three spaces and, in brackets, the file name of the sheet the current window
   shows (the tab in front, at the level the window is at); a Waveforms window by the word Waveforms
   and its cell (`ciw_waves_name`, from the viewer's own record); `window <n>, <words>` where another
-  open sheet or Waveforms window goes by the same words (the sheet a Waveforms window keeps is not
-  counted). Asked as `ciw_line_target end` it answers the same words with an arrow before them,
-  however many windows are left. It calls nothing of Tk.
+  open sheet goes by the same words (the sheet a Waveforms window keeps is not counted). Two
+  Waveforms windows of one cell are named by their title bars' own words, state's name and all
+  (`ciw_waves_name <context> 1`), and by the number only where the two titles read the same too.
+  Asked as `ciw_line_target end` it answers the same words with an arrow before them, however many
+  windows are left. It calls nothing of Tk.
 - `ciw_line_place` (new): the place a line is compared by, the window's number, the level and the
   file.
 - `ciw_exec`: the echo is `> <line><words>`. The words and the place are read before the echo, under
   a `catch`, before the line is evaluated: they are where the line STARTED. When the line has come
-  back, its answer or its error is written as before; then, only where the echo carried the words and
-  the place is another one, one more tag is written: `   [-> <words>]`, where the line ENDED. The
-  history, the evaluation and the session log's lines get the typed line as before.
+  back, its answer or its error is written as before, and the session log's lines of the line; then,
+  only where the echo carried the words and the place is another one, one more tag is written:
+  `   [-> <words>]`, where the line ENDED. It comes after the log's lines so that it is the pane's
+  last line also where the log writes its own line of a window when the line is logged (a typed load
+  after work in another window). The history, the evaluation and the session log's file get the
+  typed line as before.
 
 ## What the first build did not hold, measured on it before the change
 
@@ -74,7 +79,8 @@ The echo's words stay what they were: where the line started. What is new is the
 2. The sheet's name is its file name without the folder, as the title bar shows it.
 3. A Waveforms window is named by the word Waveforms and its cell, not by the sheet of no name its
    context keeps and without the state's name or `(unsaved)` that its title bar adds. Two Waveforms
-   windows of one cell are told apart by the window's number, as twins are.
+   windows of one cell are told apart by their titles' own words (a Waveforms window's title bar shows
+   no number); by the number only where the two titles read the same.
 4. A sheet in a tab that is not in front counts as a twin too (the rule reads every open sheet).
 5. A line that fails is echoed with the words like any other; a line refused while another is under
    way has no echo, as before.
@@ -136,7 +142,17 @@ compared:
 | the words made part of the line itself | P1 P2 P3 P4 S1 S2 L1 L2 L3 G1 to G9 T1 W1 (with the log) |
 | the words name the window's TOP sheet, not the level it is at | K1 E1 G3 G4 G5 |
 
-The last line is another hand's mutant, which redefines the proc in the running program and then
+Added last, each made in the running program (the proc redefined, then the suite's own text): the
+tag of the end in an answer's colour, E3 red; the end told by the echo's words instead of the place,
+S3 red; the tag of the end written before the session log's lines again, E2 red (with the log); two
+Waveforms windows of one cell by the number, H9 red; two whose titles read the same by the title all
+the same, H10 red. On the commit before these rows' code, H9 is red on the three arms and E2 with the
+log (there the tag stood before the log's two lines); S3, E3 and H10 are green before and after. Row
+E2 in the table above is the row of that name as it was then: it read the proc's text for where the
+tag is asked. It reads the pane with the session log on now, and the text the log's file gained,
+which is the same before and after.
+
+The last line of the table is another hand's mutant, which redefines the proc in the running program and then
 runs the suite's own text; its file was taken with two lines changed (where its note goes; the proc's
 argument list, since the proc has one now). Row G10 was added after these runs and was run under the
 mutant of the place alone.
@@ -196,8 +212,8 @@ pointer goes into another window.
 
 - `src/ciw.tcl`: three new procs above `ciw_exec` (`ciw_waves_name`, `ciw_line_place`,
   `ciw_line_target`); in `ciw_exec` the three lines that end with `ciw_echo "> $cmd$where_" input`,
-  and the block that writes the tag of the end, between the echo of the line's answer and
-  `ciw_log_outcome $code $cmd $res`. The join's greps: `/usr/bin/grep -c 'ciw_echo "> \$cmd\$where_" input' src/ciw.tcl`
+  and the block that writes the tag of the end, after `ciw_log_outcome $code $cmd $res`, the last
+  thing the proc does. The join's greps: `/usr/bin/grep -c 'ciw_echo "> \$cmd\$where_" input' src/ciw.tcl`
   answers 1 and the line stands before `set code [catch {uplevel #0 $cmd} res]`;
   `/usr/bin/grep -c 'set end_ \[ciw_line_target end\]' src/ciw.tcl` answers 1 and the line stands
   after it.

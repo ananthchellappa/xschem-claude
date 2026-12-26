@@ -791,7 +791,10 @@ proc ciw_interactive_load {cmd} {
 ##     words without the state's name, which made the echo long);
 ##   * where another window or tab that is open goes by the same words, the window's number
 ##     stands before them (`window 4, sheetB.sch`), the number the title bar shows in
-##     brackets and the line `window 4 activated:` says.
+##     brackets and the line `window 4 activated:` says. Two Waveforms windows of one cell
+##     are told apart by their title bars' own words instead, the state's name and all
+##     (`Waveforms <cell> (<state>)`: a Waveforms window's title shows no number), and by
+##     the number only where the two titles are the same too.
 ## The echo's words are asked once, where the echo is written: before the line is evaluated.
 ## They name the sheet the line STARTED on. A line of several commands can move the place
 ## itself and act afterwards (`xschem load <file>; xschem netlist`, a way down or up, a
@@ -799,16 +802,18 @@ proc ciw_interactive_load {cmd} {
 ## what it did after the move was done on another sheet than the echo names. So ciw_exec
 ## keeps the place the line started on (ciw_line_place: the window's number, the level and
 ## the file, compared as they are, not by the words) and, when the line has come back and
-## the place is another one, writes one more tag after what the line printed, with an arrow:
-## `   [-> sheetC.sch]`, the sheet the line ENDED on, in the same words (asked as
+## the place is another one, writes one more tag after what the line printed and after the
+## lines the session log shows here for the line, so that it is the pane's last line, with
+## an arrow: `   [-> sheetC.sch]`, the sheet the line ENDED on, in the same words (asked as
 ## `ciw_line_target end`, which names the place however many windows are left: a line that
 ## closed its own window is followed by the sheet of the window that is current after it).
 ## That tag is written only where the echo carried the first one, a line that raised an
 ## error gets it too, and it goes to this window's pane alone: the history and the session
 ## log hold the line as it was typed.
-proc ciw_waves_name {ctx} {
+proc ciw_waves_name {ctx {title 0}} {
   set tok {} ; catch {set tok [wviewer::token_for_canvas $ctx]}
   if {$tok eq {}} { return {} }
+  if {$title} { set t {} ; catch {set t [wviewer::title_for $tok]} ; return $t }
   set cell {} ; catch {set cell [dict get [ase::session_state $tok] design cell]}
   if {$cell eq {}} { set cell [lindex [split $tok /] 1] }
   return [string trim "Waveforms $cell"]
@@ -840,6 +845,16 @@ proc ciw_line_target {{at start}} {
     set other [ciw_waves_name [lindex $e 0]]
     if {$other eq {}} { set other [file tail [lindex $e 4]] }
     if {$other eq $name} { set twin 1 }
+  }
+  ## two Waveforms windows of one cell: each by its title bar's own words, unless those are
+  ## the same too
+  set title [ciw_waves_name $cur 1]
+  if {$twin && $title ne {}} {
+    set same 0
+    foreach e $rows {
+      if {[lindex $e 0] ne $cur && [ciw_waves_name [lindex $e 0] 1] eq $title} { set same 1 }
+    }
+    if {!$same} { set name $title ; set twin 0 }
   }
   set num {} ; catch {set num [xschem get window_number]}
   if {($twin || $name eq {}) && $num ne {}} { set name [string trim "window $num, $name" {, }] }
@@ -915,7 +930,9 @@ proc ciw_exec {} {
   } elseif {$res ne {}} {
     ciw_echo $res result
   }
-  ## issue 2379: a line that moved the place itself is followed by the sheet it ended on
+  ciw_log_outcome $code $cmd $res
+  ## issue 2379: a line that moved the place itself is followed by the sheet it ended on,
+  ## after the lines the session log shows here for the line, so that it is the last word
   if {$where_ ne {}} {
     catch {
       if {[ciw_line_place] ne $from_} {
@@ -924,7 +941,6 @@ proc ciw_exec {} {
       }
     }
   }
-  ciw_log_outcome $code $cmd $res
 }
 
 ## Emit the action-log transcript for a just-run CIW command in console order (issue 0129):
