@@ -77,6 +77,36 @@ second commit on the first.
   the second reading, not measured again here), the kind's limit; issue 2344's file: a note
   at its entry 4.
 
+### The third commit: what was refused stands first in the short form; two stronger rows
+
+A closing read of the second commit found it sound and left two small things.
+
+- **The short form of a refused press names what was refused first** (`bar_press_refused_say`,
+  its three wordings): `Not done (<what>): let the command under way in <the other window>
+  end, then press again`. With the way out first (issue 2375's line) the main window's
+  status line, 677 pixels of a window 1110 pixels wide, showed the same words for every
+  entry of the tab's menu and neither the entry nor its tab. Measured after the change at
+  1366x768 with a cell's real names (`bandgap_core.sch`, `tb_bandgap.sch`): 92 to 95 of 119
+  to 133 characters are shown, each line with its entry and its tab, up to the head of the
+  other window's sheet name; `end, then press again` is cut, the Command window has the
+  whole sentence, which is not changed. The rows of issue 2375's suite that pin the short
+  form (`R1`, `R4`, `R5`, `R8`, its helper `notdone`) and the two issue files' sentences
+  moved with it.
+- **Row `W3`**: the two-window state with ANOTHER tab in front of the main window: the short
+  form stands in the status line the main window shows. Rows `W1` and `W2` hold the first
+  tab in front and could not tell "the tab in front" from "the first tab".
+- **Row `K2`**: a guard in a free window: a symbol kept under a name that does not end in
+  `.sym` is offered a symbol's entries; row `K1` could not tell the kind read by the look
+  from the kind read from the file's name there.
+
+| the fault | suite | rows red |
+|---|---|---|
+| the short form goes to the first tab of the main window, in front or not | 2381 | `W3` |
+| the kind read from the file's name in a free window too | 2381 | `K2` |
+| both (green on the rows of the second commit) | 2381 | `W3` `K2` |
+| the way out first again in the short form of a command under way | 2381 | `W1` `W2` `W3` |
+| the same | 2375 | `R1` `R4` `R5` `R8` |
+
 ## Every entry of the tab's menu in a busy window
 
 Measured on the code before by script (the window marked busy as a point of a campaign marks

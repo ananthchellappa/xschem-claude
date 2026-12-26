@@ -33,9 +33,13 @@
 #          nothing and say the sentence of a press that could not make its window current
 #          (bar_press_refused_say, issue 2375), short in the MAIN window's status line; then
 #          the form closed and the pick again
+#   W3     the same with ANOTHER tab in front of the main window: the short form stands in
+#          the status line the main window shows
 #   O1     `Open symbol` where the symbol is in a tab already, in a busy window: the sentence
 #   K1     the menu put up for a tab that could not be looked at offers the entries of that
 #          tab's own kind
+#   K2     a guard, a FREE window: the kind is what the look at the tab reads, whatever its
+#          file is called (a symbol kept under a name that does not end in .sym)
 #   C1-C4  guards, a FREE window: `Close tab` on the tab that is not in front and on the tab
 #          in front, with an unsaved edit (Cancel, then OK) and without one
 #   Y Z    the test home and the X pointer are left as they were found; nothing of the second
@@ -111,7 +115,7 @@ proc ::store_geom {args} {}
 # and its own library list. The
 # scratch folder is new and empty at every run. `fixture <name>` makes one more copy of it.
 set head "v {xschem version=3.4.8RC file_version=1.3}\nG {}\nK {}\nV {}\nS {}\nF {}\nE {}"
-set ::KEPT {tb.sch t2.sch t3.sch t2.sym}
+set ::KEPT {tb.sch t2.sch t3.sch t2.sym t4.sym.orig}
 set SYM "v {xschem version=3.4.8RC file_version=1.3}\nG {}\n"
 append SYM "K {type=subcircuit\nformat=\"@name @pinlist @symname\"\ntemplate=\"name=x1\"}\n"
 append SYM "V {}\nS {}\nF {}\nE {}\nL 4 -40 0 -20 0 {}\nL 4 20 0 40 0 {}\nL 4 -20 -20 20 -20 {}\n"
@@ -123,6 +127,7 @@ proc fixture {name} {
   wfile [file join $dir t2.sch] "$::head\nC {devices/res} 200 0 0 0 {name=R2 value=2k}"
   wfile [file join $dir t3.sch] "$::head\nC {devices/res} 200 0 0 0 {name=R3 value=3k}"
   wfile [file join $dir t2.sym] $::SYM
+  wfile [file join $dir t4.sym.orig] $::SYM   ;# a symbol kept under a name that does not end in .sym
   set f [open [file join $dir library.defs] w]
   puts $f "DEFINE devices [file join $::repo xschem_libs_newsym devices]"
   puts $f "DEFINE colib $dir"
@@ -155,6 +160,7 @@ set tb [file join $fx tb.sch]
 set t2 [file join $fx t2.sch]
 set t3 [file join $fx t3.sch]
 set t2sym [file join $fx t2.sym]
+set t4 [file join $fx t4.sym.orig]
 set no_recent_files 1 ; set ::autosave_backup 0 ; set ::tabbed_interface 1
 file mkdir [file join $d tmp] ; set ::XSCHEM_TMP_DIR [file join $d tmp]
 file mkdir [file join $d sim] ; set ::netlist_dir [file join $d sim]
@@ -533,7 +539,7 @@ leave
   # the sentence of a press on a window's bars that could not make its window current (issue 2375),
   # with the entry and its tab in the place of the bar's button
   set OLONG {@W@: nothing was done. A command is under way in the other window ('t3.sch'), so the window of this press could not be made the current one. Let that command end there (close its dialog, or wait for it), then press again.}
-  set OSHORT {Not done: let the command under way in the other window ('t3.sch') end, then press again (@W@)}
+  set OSHORT {Not done (@W@): let the command under way in the other window ('t3.sch') end, then press again}
   set TWOWIN [string map [list @OLONG@ $OLONG] {
 if {![winfo exists .ciw.c.e]} { catch {ciw_create} ; update }
 xschem netlist -noalert
@@ -546,6 +552,7 @@ ciw_type {xschem wire 0 0 70 0}
 ciw_type {xschem new_schematic switch .drw}
 ciw_type {xschem wire 0 0 60 0}
 update
+@FRONT@
 # the window of its own is the current one, its wire selected, its property form up (no event
 # is carried out between the three: a pointer that rests in another window's sheet makes that
 # window current at the next event)
@@ -554,13 +561,7 @@ xschem new_schematic switch .x3.drw ; xschem unselect_all ; xschem select wire 0
 with_form {
   rep "state: current [xschem get current_win_path] [file tail [xschem get schname]] in the window {[xschem get top_path]} busy [expr {[xschem get semaphore] > 0}] the main window shows [xschem get drw_front_win] tabs {[tabs]} places [llength [xschem windows]]"
   logmark
-  foreach {key tab label what} {
-    close    .tabs.x1 {Close tab}    {Close tab of 't2.sch'}
-    netlist  .tabs.x1 {Edit netlist} {Edit netlist of 't2.sch'}
-    save     .tabs.x1 Save           {Save of 't2.sch'}
-    open     .tabs.x1 {Open symbol}  {Open symbol of 't2.sch'}
-    front    .tabs.x0 {Close tab}    {Close tab of 'tb.sch'}
-  } {
+  foreach {key tab label what} {@PICKS@} {
     set ::exe {} ; set ::mboxes {} ; set ::alerts {}
     set e [menu_pick $tab $label]
     update
@@ -577,10 +578,17 @@ update
 rep "again: entry {$e} asked {$::mboxes} places [llength [xschem windows]] log {[logsince]}"
 leave
 }]
+  set PICKS5 {
+    close    .tabs.x1 {Close tab}    {Close tab of 't2.sch'}
+    netlist  .tabs.x1 {Edit netlist} {Edit netlist of 't2.sch'}
+    save     .tabs.x1 Save           {Save of 't2.sch'}
+    open     .tabs.x1 {Open symbol}  {Open symbol of 't2.sch'}
+    front    .tabs.x0 {Close tab}    {Close tab of 'tb.sch'}
+  }
   foreach {n tag other how} [list \
       W1 w1 "ciw_type \"xschem new_schematic create {} \$::t3\"\nciw_type {xschem new_schematic switch .drw}\ntab_ctx_cmd .tabs.x3 detach\nupdate\nxschem new_schematic switch .x3.drw\nupdate" {A TAB DETACHED TO A WINDOW OF ITS OWN (the menu's `Detach to window`)} \
       W2 w2 "ciw_type {xschem new_schematic create_window {}}\nupdate\nciw_type \"xschem load {\$::t3}\"\nupdate" {A SECOND SCHEMATIC WINDOW, made as a window}] {
-    set r [child $tag 1 $FX cancel [string map [list @OTHER@ $other] $TWOWIN]]
+    set r [child $tag 1 $FX cancel [string map [list @OTHER@ $other @FRONT@ {} @PICKS@ $PICKS5] $TWOWIN]]
     set made [fxdiff $fx0 [fxget $FX]] ; fxput $FX $fx0
     set exp {}
     foreach {key what} {close {Close tab of 't2.sch'} netlist {Edit netlist of 't2.sch'} save {Save of 't2.sch'} open {Open symbol of 't2.sch'} front {Close tab of 'tb.sch'}} {
@@ -592,9 +600,29 @@ leave
       [list [lindex $r 0] [line_of $r state] $got $made] \
       [list 0 {current .x3.drw t3.sch in the window {.x3} busy 1 the main window shows .drw tabs {.drw=tb.sch .x1.drw=t2.sch .x2.drw=t2.sym .x3.drw=t3.sch} places 4} $exp {}]
     check "T2381-${n}b THEN THE OTHER WINDOW'S FORM IS CLOSED: every sheet keeps its wire and its unsaved mark, the short form has come down from the main window's status line (what it said is no longer true), and the same `Close tab` on the tab of `t2.sch` asks about that tab's own sheet as it asked before (Cancel) (after the form, the place in front left out: it follows the pointer; does the main window's status line still hold the short form; the pick again, its line of the place in front left out)" \
-      [list [regsub { front [^ ]+ [^ ]+ sheets } [regsub { main \{.*\}$} [line_of $r {the form closed}] {}] { sheets }] [regexp { main \{Not done:} [line_of $r {the form closed}]] [regsub { log \{.*\}$} [line_of $r again] {}]] \
+      [list [regsub { front [^ ]+ [^ ]+ sheets } [regsub { main \{.*\}$} [line_of $r {the form closed}] {}] { sheets }] [regexp { main \{Not done \(} [line_of $r {the form closed}]] [regsub { log \{.*\}$} [line_of $r again] {}]] \
       [list {busy 0 places 4 sheets {tb.sch:1:1 t2.sch:1:1 t2.sym:0:0 t3.sch:1:1}} 0 "entry {Close tab} asked {{$ASKS_T2}} places 4"]
   }
+
+  # ── the same with ANOTHER TAB IN FRONT of the main window: the short form stands in the status
+  #    line the main window SHOWS, the one of the tab in front, not in the first tab's ──
+  set r [child w3 1 $FX cancel [string map [list @OTHER@ "ciw_type {xschem new_schematic create_window {}}\nupdate\nciw_type \"xschem load {\$::t3}\"\nupdate" \
+      @FRONT@ "xschem new_schematic switch .x1.drw\nupdate" \
+      @PICKS@ {
+    close    .tabs.x0 {Close tab}    {Close tab of 'tb.sch'}
+    save     .tabs.x0 Save           {Save of 'tb.sch'}
+    front    .tabs.x1 {Close tab}    {Close tab of 't2.sch'}
+  }] $TWOWIN]]
+  set made [fxdiff $fx0 [fxget $FX]] ; fxput $FX $fx0
+  set exp {}
+  foreach {key what} {close {Close tab of 'tb.sch'} save {Save of 'tb.sch'} front {Close tab of 't2.sch'}} {
+    set label [string range $what 0 [expr {[string first { of } $what] - 1}]]
+    lappend exp "entry {$label} places 4 current .x3.drw asked {} told {} started {} disk {} said 1 main {[string map [list @W@ $what] $OSHORT]} other {} log {}"
+  }
+  set got {} ; foreach key {close save front} { lappend got [regsub { other \{[^N][^\}]*\} log } [line_of $r $key] { other {} log }] }
+  check "T2381-W3 THE SAME WITH ANOTHER TAB IN FRONT OF THE MAIN WINDOW: a second schematic window holds `t3.sch`, is the current place and has the property form of its wire up; the main window shows its SECOND tab, `t2.sch`. `Close tab` and `Save` on the first tab (`tb.sch`, not in front) and `Close tab` on the tab in front: nothing is closed, asked or saved, the sentence is said once in the Command window, and THE SHORT FORM STANDS IN THE STATUS LINE THE MAIN WINDOW SHOWS (a line kept for the first tab, which is not in view, is seen by nobody); no line in the log (status; the state; the three picks, the other window's own readout left out; files written)" \
+    [list [lindex $r 0] [line_of $r state] $got $made] \
+    [list 0 {current .x3.drw t3.sch in the window {.x3} busy 1 the main window shows .x1.drw tabs {.drw=tb.sch .x1.drw=t2.sch .x2.drw=t2.sym .x3.drw=t3.sch} places 4} $exp {}]
 
   # ── `Open symbol` / `Open schematic` where the view is in a tab already, in a busy window ──
   set VLONG {@E@ of '@T@': nothing was brought in front. This window is busy with another command, so the tab of '@V@' could not be brought up. Let the command under way end (close its dialog, or wait for it), then choose @E@ in the tab's menu again.}
@@ -649,6 +677,23 @@ leave
   check "T2381-K1 THE MENU PUT UP FOR A TAB THAT COULD NOT BE LOOKED AT (the window is busy) OFFERS THE ENTRIES OF THAT TAB'S OWN KIND, read from its file: the symbol's tab is offered `Open schematic` and no `Edit netlist`, the schematic's tab `Open symbol` and `Edit netlist`, as in a free window (the symbol's tab was offered the entries of the schematic in front); `Open schematic` picked there, its schematic in a tab already, says the sentence; the mirror, a symbol's tab in front and busy: a schematic's tab is offered a schematic's entries (status; the menus in a free window; in the busy window; the pick; the mirror)" \
     [list [lindex $r 0] [line_of $r free] [line_of $r busy] [line_of $r {busy pick}] [line_of $r {symbol in front}]] \
     [list 0 [list $SCH_OFFERS $SYM_OFFERS] [list $SCH_OFFERS $SYM_OFFERS] "entry {Open schematic} tabs {.drw=tb.sch .x1.drw=t2.sch .x2.drw=t2.sym} front .drw tb.sch said 1 status {[string map {@E@ {Open schematic} @T@ t2.sym} $VSHORT]} log {}" "front t2.sym kind symbol ; [list $SCH_OFFERS]"]
+
+  # ── in a FREE window the kind is what the look reads, whatever the file is called ──
+  set r [child k2 1 $FX ok {
+if {![winfo exists .ciw.c.e]} { catch {ciw_create} ; update }
+ciw_type "xschem new_schematic create {} $::t2"
+ciw_type "xschem new_schematic create {} $::t4"
+ciw_type {xschem new_schematic switch .drw}
+update
+rep "free: [list [offers .tabs.x1] [offers .tabs.x2]]"
+xschem new_schematic switch .x2.drw ; update
+rep "kind: file [file tail [xschem get schname]] kind [xschem get netlist_type]"
+leave
+}]
+  fxput $FX $fx0
+  check "T2381-K2 IN A FREE WINDOW THE MENU OFFERS THE ENTRIES OF THE KIND THE LOOK AT ITS TAB READS, WHATEVER THE FILE IS CALLED: a symbol kept under a name that does not end in .sym (`t4.sym.orig`) is offered a symbol's entries (`Open schematic`, no `Edit netlist`), as before; the kind is read from the file's name only where the look could not be made (status; the menus of the schematic's tab and of that tab in a free window; what the engine says of the sheet)" \
+    [list [lindex $r 0] [line_of $r free] [line_of $r kind]] \
+    [list 0 [list $SCH_OFFERS $SYM_OFFERS] {file t4.sym.orig kind symbol}]
 
   # ── guards: `Close tab` in a FREE window asks and does what it did ──
   set FREE2 {

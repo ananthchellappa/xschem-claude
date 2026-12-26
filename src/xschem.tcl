@@ -26271,11 +26271,15 @@ proc statusbar_entry_leave {topwin n var} {
   xschem set $var [$e get]
 }
 ## The one sentence of a press that was refused: whole in the Command window (on stderr where
-## there is none), short, the way out first, in the status line of the window whose bar was
-## pressed (`own`), which is the one the designer looks at; `now` is the window that stayed
-## current. The sentence names what holds that window: a copy that rides the pointer there, a
+## there is none), short, what was refused and then the way out, in the status line of the
+## window whose bar was pressed (`own`), which is the one the designer looks at; `now` is the
+## window that stayed current. The sentence names what holds that window: a copy that rides
+## the pointer there, a
 ## command under way there, or neither (then the way out is the pointer's own road into this
 ## window's drawing area). Nothing is run, written into the session log or changed.
+## THE SHORT FORM NAMES WHAT WAS REFUSED FIRST (issue 2381), then the way out: a status line
+## shows the head of a long line only, and with the way out first the entry and the tab that
+## a tab's menu was asked for (tab_other_window_say) lay past its end.
 proc bar_press_refused_say {own now what} {
   set other {the other window}
   catch {
@@ -26292,13 +26296,13 @@ proc bar_press_refused_say {own now what} {
   catch {set busy [expr {[xschem get semaphore] > 0}]}
   if {$copy} {
     set long "$what: nothing was done. A copy is being placed in $other, so the window of this press could not be made the current one. Put the copy down there, or give it up with Escape, then press again."
-    set short "Not done: put the copy down in $other or press Escape there, then press again ($what)"
+    set short "Not done ($what): put the copy down in $other or press Escape there, then press again"
   } elseif {$busy} {
     set long "$what: nothing was done. A command is under way in $other, so the window of this press could not be made the current one. Let that command end there (close its dialog, or wait for it), then press again."
-    set short "Not done: let the command under way in $other end, then press again ($what)"
+    set short "Not done ($what): let the command under way in $other end, then press again"
   } else {
     set long "$what: nothing was done. The window of this press could not be made the current one: $other stays current. Move the pointer into this window's drawing area, then press again."
-    set short "Not done: move the pointer into this window's drawing area, then press again ($what)"
+    set short "Not done ($what): move the pointer into this window's drawing area, then press again"
   }
   if {![llength [info commands winfo]] || ![winfo exists .ciw.l.t]} { catch {puts stderr $long} }
   catch {ciw_echo $long error}

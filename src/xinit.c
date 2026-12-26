@@ -627,7 +627,7 @@ static void window_mark_free(Xschem_ctx *ctx)
     xctx = here;
   }
   /* ISSUE 2375: THE LINE OF A PRESS THAT ANOTHER WINDOW HELD BACK. A press on a window's
-   * toolbar or menu bar that could not make its window current leaves `Not done: ...` in the
+   * toolbar or menu bar that could not make its window current leaves `Not done (...)` in the
    * status line of the window whose bar was pressed, marked STATUSMSG_REFUSAL_OTHER. What it
    * says is true while some window is busy with a command or holds a copy that rides the
    * pointer. Here, where a window gave its count back, the line comes down once NO window is

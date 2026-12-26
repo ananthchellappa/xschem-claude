@@ -59,16 +59,18 @@ write the current window's own setting.
   waited for in the foreground) is not left, and a window is not left while a copy rides
   the pointer in it; both are the limits the menus have. Before, the press then acted on
   that other window's sheet. Now no file is written, nothing is deleted, nothing goes into
-  the session log, and the sentence is whole in the Command window and short, the way out
-  first, in the status line of the window whose bar was pressed:
+  the session log, and the sentence is whole in the Command window and short in the status
+  line of the window whose bar was pressed, what was refused first and then the way out
+  (until issue 2381 the way out stood first and the name last: a status line shows the head
+  of a long line only, and the name lay past its end):
   - a command under way in the other window, in the Command window:
     `Save File: nothing was done. A command is under way in the other window ('sheetB.sch'), so the window of this press could not be made the current one. Let that command end there (close its dialog, or wait for it), then press again.`
     and in the status line:
-    `Not done: let the command under way in the other window ('sheetB.sch') end, then press again (Save File)`
+    `Not done (Save File): let the command under way in the other window ('sheetB.sch') end, then press again`
   - a copy in hand in the other window:
     `Probe 2375: nothing was done. A copy is being placed in the other window ('sheetB.sch'), so the window of this press could not be made the current one. Put the copy down there, or give it up with Escape, then press again.`
     and in the status line:
-    `Not done: put the copy down in the other window ('sheetB.sch') or press Escape there, then press again (Probe 2375)`
+    `Not done (Probe 2375): put the copy down in the other window ('sheetB.sch') or press Escape there, then press again`
   The first words are the button's own name (its tip) or the entry's label; `sheetB.sch` is
   the sheet of the window that stayed current; a Waveforms window is named `the Waveforms
   window` (seen with a real one as the other window: the sentence whole in the Command

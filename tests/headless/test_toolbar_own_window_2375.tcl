@@ -223,7 +223,7 @@ proc wait_until {ms script} {
 }
 # the status line of a window, and whether it reads a refused press's short line
 proc line_of {top} { set r {} ; catch {set r [[expr {$top eq {.} ? {} : $top}].statusbar.1 cget -text]} ; return $r }
-proc notdone {top} { return [string match {Not done:*} [line_of $top]] }
+proc notdone {top} { return [string match {Not done (*} [line_of $top]] }
 # the form of Tools > Search, opened in the current window as a hand opens it; `script` is run
 # once the form is up (waited for with a bound), and must close it; a second bound closes a
 # form that nobody closed
@@ -376,7 +376,7 @@ set b [down_to_button . FileSave] ; click_widget $b
 set line {} ; catch {set line [.statusbar.1 cget -text]}
 set r1 [list [expr {[md5 $FA] eq $ma0}] [expr {[md5 $FB] eq $mb0}] [cur] \
   [said "Save File: nothing was done. A command is under way in the other window ('sheetB.sch'), so the window of this press could not be made the current one. Let that command end there (close its dialog, or wait for it), then press again."] \
-  [string match "Not done: let the command under way in the other window ('sheetB.sch') end, then press again (Save File)*" $line]]
+  [string match "Not done (Save File): let the command under way in the other window ('sheetB.sch') end, then press again*" $line]]
 set how [down_to_entry_click . Netlist]
 set r1b [list [made] [said "Netlist: nothing was done. A command is under way in the other window ('sheetB.sch')"]]
 xschem set semaphore 0
@@ -431,7 +431,7 @@ lappend r4 [wait_until 1200 {expr {![notdone .]}}] [notdone .]
 xschem set semaphore 0
 click_widget $b
 lappend r4 $::probe [notdone .] [cur]
-check "R4-2375 THE SHORT LINE OF A REFUSED PRESS, THE OTHER WINDOW MARKED BUSY BY THE SUITE: two presses run nothing and say two sentences, this window's status line reads `Not done: ...` and still reads it a second later with the other window still busy; with the mark off the same press (the pointer at rest on the button) runs in THIS window and the line no longer reads `Not done`" \
+check "R4-2375 THE SHORT LINE OF A REFUSED PRESS, THE OTHER WINDOW MARKED BUSY BY THE SUITE: two presses run nothing and say two sentences, this window's status line reads `Not done (...): ...` and still reads it a second later with the other window still busy; with the mark off the same press (the pointer at rest on the button) runs in THIS window and the line no longer reads `Not done`" \
   $r4 [list {} 2 1 0 1 [list $WA] 0 $WA]
 
 # the form of Tools > Search up in the other window: the line stays while the form is up, and
@@ -448,7 +448,7 @@ with_search_form {
 }
 set u [under]
 set r5b [wait_until 3000 {expr {![notdone .]}}]
-check "R5-2375 THE SHORT LINE AND A FORM OF THE OTHER WINDOW: with the form of Tools > Search up there the press is refused, this window's status line reads `Not done: ...` and still reads it after a second and a half; the form closed, NO press made and the pointer at rest on this window's toolbar, the line comes down" \
+check "R5-2375 THE SHORT LINE AND A FORM OF THE OTHER WINDOW: with the form of Tools > Search up there the press is refused, this window's status line reads `Not done (...): ...` and still reads it after a second and a half; the form closed, NO press made and the pointer at rest on this window's toolbar, the line comes down" \
   [list $::r5 $u $r5b [cur]] [list [list 1 {} 1 0] .toolbar.bProbe2375 1 $WB]
 
 # `Run simulation` is also the stop of its window's run. A stand-in command in the simulator's

@@ -3945,6 +3945,12 @@ on the socket was empty too.
   session with a window of its own: the same steps gave the main window's tab once and the
   other window once. A row after the form leaves that word and the way-back line out, and
   makes the state it needs by `xschem new_schematic switch` itself.
+* **A row made with the first tab in front cannot tell "the tab in front" from "the first
+  tab".** `W1` and `W2` stayed green with the short form sent to `.drw` whatever the main
+  window showed. Make the state once more with another tab in front (`T2381-W3`). The same
+  for a rule with two sources: where the kind of a tab comes from the look in a free window
+  and from the file's name in a busy one, a row needs a tab for which the two differ
+  (`T2381-K2`: a symbol under a name that does not end in `.sym`).
 * **One look for the menu at a fixed moment is a flake under load.** The menu put up by
   `tab_context_menu` came later than the one look at 300 ms once in some twenty runs, on a
   machine that ran other work: the row read `no menu`. Look every 100 ms up to a bound and

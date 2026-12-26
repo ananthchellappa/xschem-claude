@@ -99,7 +99,7 @@ place and is not left, so no tab of the main window can be looked at from it.
 
    and short in the status line of the MAIN window, whose tab bar was pressed:
 
-   `Not done: let the command under way in the other window ('t3.sch') end, then press again (Close tab of 't2.sch')`
+   `Not done (Close tab of 't2.sch'): let the command under way in the other window ('t3.sch') end, then press again`
 
    The other window's status line gets no line. Nothing is closed, asked, shown, saved or
    brought in front, and no line is written to the session log. When the other window's
@@ -181,6 +181,17 @@ schematic`, and no `Edit netlist`). Now it offers the entries of the tab's own k
   last 2 pixels; the Command window's last line is the whole sentence. In a narrower main
   window the short form is cut at its end, where the tab's name stands; the way out is
   first. Not driven in the layout of a workarea's own start line.
+  **The short form where another window is busy** is longer than the label: it names WHAT
+  was refused first, the entry and its tab, and then the way out, so that the part in view
+  holds both names. Measured at 1366x768, the main window at the 1110 pixels it comes up
+  with, the label 677 pixels wide, with a cell's real names: `Not done (Close tab of
+  'bandgap_core.sch'): let the command under way in the other window ('tb_bandgap.sch') end,
+  then press again` needs 946 pixels and is shown up to `... in the other window ('t`, 93
+  of its 130 characters; of `Edit netlist`, `Save` and `Close tab of 'a.sch'` 95, 92 and 93
+  characters are shown, each with its entry and its tab. The words that are cut are the end
+  of the other window's sheet name and `end, then press again`; the Command window has the
+  whole sentence. (With the way out first, as issue 2375 wrote the line, the part in view
+  was the same for every entry and named neither the entry nor its tab.)
 - **With no Command window** (a start with no session log) the status line alone says the
   short form.
 - **A window in which a wire or a move is in hand** but no form waits is not busy in this
@@ -239,11 +250,17 @@ saved.
   its tab in front: nothing done, the sentence once in the Command window, the short form
   in the MAIN window's status line and none in the other window's, no line; then the form
   closed: the short form has come down and the same `Close tab` asks about its own tab.
+- `W3`: the same state with ANOTHER tab in front of the main window (`t2.sch`); `Close tab`
+  and `Save` on the first tab and `Close tab` on the tab in front: the short form stands in
+  the status line the main window shows.
 - `O1`: `Open symbol` where the symbol is in a tab already, in a busy window: the sentence;
   free, the symbol's tab comes in front with its line.
 - `K1`: the menus of a schematic's tab and of a symbol's tab in a free window and in a busy
   one are the same; `Open schematic` picked on the symbol's tab there says its sentence;
   the mirror, a symbol's tab in front and busy.
+- `K2`: a guard in a free window: a symbol kept under a name that does not end in `.sym`
+  (`t4.sym.orig`) is offered a symbol's entries, the kind being what the look at the tab
+  reads; the file's name decides only where the look could not be made.
 - `C1` to `C4`: guards in a free window: `Close tab` on the tab that is not in front and on
   the tab in front, with an unsaved edit (`Cancel`, then `OK`) and without one.
 - `Y`, `Z`: the suite leaves the test home and the X pointer as it found them (every second
@@ -253,4 +270,5 @@ The rows that read a sentence in the Command window give it whole, with the name
 tab, and count it: said once is 1.
 
 Seen red on the code before: `H1`, `H1b`, `H2`, `S1`, `R1`, `S3`, `N1`, `W1`, `W2`, `O1`,
-`K1`. `H2b`, `S2`, `W1b`, `W2b`, `C1` to `C4`, `Y` and `Z` are guards and were green there.
+`K1`, `W3`. `H2b`, `S2`, `W1b`, `W2b`, `K2`, `C1` to `C4`, `Y` and `Z` are guards and were
+green there.
